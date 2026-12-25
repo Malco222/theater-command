@@ -1,0 +1,69 @@
+# Your own carriers wait for you (row deckswait; OFF in the ship list until the owner answers, so the one saved game
+# below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch, 16 steps,
+# about three minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1943-06-carriers-wait.json.gz > "<folder of the step file>/usa-1943-06-carriers-wait.json"
+# It is the playtester's own game of America (history stop 3, played by hand from September 1939), taken up in the
+# cloud in April 1943 and saved in June 1943 with the switch turned on by its own act: his admirals run the navy, he
+# keeps the Pacific Carrier Fleet (5 carriers, off Wake Island) under his own orders, and the Japanese 4th Fleet lies
+# in the same sea. Without the rule his admirals flew that fleet's strike as each month
+# opened, before he saw the map. Every sentence quoted below is what the rules gave there on the version this file
+# came with (tests/decks-wait-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known
+# from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off, and each button named below where it is said to be.
+
+# ---- June 1943: the aircraft wait, and he plans nothing ----
+# 001: the saved game opens: America, June 1943. Nothing was flown from the Pacific Carrier Fleet as the month opened.
+# In the chief's list, in amber: YOUR CARRIERS CAN STRIKE A FLEET. Its tip: "The 4th Fleet is off Wake Island, in
+# reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press
+# opens them, and PLAN A STRIKE shows the chance and the losses before you give the order. End the month without one
+# and your admirals fly it for you."
+load	usa-1943-06-carriers-wait.json	does
+# 002: that row pressed: the page THE AIRCRAFT OF THE PACIFIC CARRIER FLEET, headed "5 carriers: 385 of 390 aircraft
+# aboard", the button PLAN A STRIKE at its top. Its strike wing reads "235 of 240 strike aircraft. Reaches 450 km.
+# Readiness 100%." and "Ranged on deck, ready for a strike."
+press	YOUR CARRIERS CAN STRIKE A FLEET
+# 003: Esc puts the page away
+close
+# 004: 1 army at the front still has moves left: the first press shows the nudge
+end-month
+# 005: the second ends the month with no strike planned. July 1943, and the month's card says who flew it: among your
+# staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no strike
+# for them this month", and in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea."
+# with "3 ships sunk"
+end-month		does
+# 006: Esc: the map. The 4th Fleet is still off Wake Island, so the list again shows, in amber, YOUR CARRIERS CAN
+# STRIKE A FLEET
+close
+
+# ---- July 1943: he plans the strike himself ----
+# 007: the strike's own card, as PLAN A STRIKE and the target's PLAN THIS RAID reach it: FLEET STRIKE: THE 4TH FLEET,
+# "Very likely to succeed", against "2 cruisers, 3 destroyers and 7 submarines". It reads "About 4.4 bombs and
+# torpedoes should hit. That should sink 1 destroyer, with a chance of 70% for a cruiser. Carriers and battleships are
+# aimed at first, and every ship hit leaves the fleet less fit for sea." The button FLY THE RAID
+open-page	plan:fleet:33:113	card FLEET STRIKE: THE 4TH FLEET
+# 008: FLY THE RAID: flown at once, and the report opens: THE RAID REPORT · WATERS OFF WAKE ISLAND, headed "Air strike
+# on the 4th Fleet: unopposed". It reads "July 1943. One destroyer of the 4th Fleet is sunk. The raid lost 6 aircraft.
+# No fighters came up."
+press	FLY THE RAID	does
+# 009: Esc: the map. The row of the carriers is gone from the chief's list: the strike is planned and flown
+close
+# 010: 2 armies at the front still have moves left: the first press shows the nudge
+end-month
+# 011: the second ends the month. August 1943, and no line of your staff says the admirals flew the Pacific Carrier
+# Fleet's aircraft: the strike was his own
+end-month		does
+# 012: Esc: the map. With the 4th Fleet gone from that sea the row stands lower in the list and is no longer amber:
+# YOUR CARRIERS CAN STRIKE SHIPPING. Its tip begins "The enemy's shipping crosses the waters off the Marshalls, in
+# reach of the Pacific Carrier Fleet."
+close
+
+# ---- the switch ----
+# 013 to 016: MENU, OPTIONS, the shelf THE SEA: the switch "Your own carriers wait for you" reads ON (the saved game
+# carries it), then BACK TO THE WAR
+press	MENU
+press	OPTIONS
+press	THE SEA
+press	BACK TO THE WAR

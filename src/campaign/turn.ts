@@ -51,6 +51,7 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
+import { decksFlyLate } from './deckstaff';
 import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -285,6 +286,9 @@ export function beginHuman(g: Game): void {
 }
 
 export function endHuman(g: Game): void {
+  // Your own carriers wait for you (release 2, deckstaff.ts): the aircraft of a carrier fleet he kept under his own
+  // orders and gave no strike this month are flown by his admirals now. Nothing with that switch off.
+  decksFlyLate(g);
   // His armies that hid and waited for this month's storm go in, where he has not led them himself (release 2, stormwait.ts).
   stormGoesIn(g);
   entrench(g, current(g));

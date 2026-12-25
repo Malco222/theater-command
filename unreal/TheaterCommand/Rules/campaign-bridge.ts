@@ -184,6 +184,8 @@ import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campai
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { cityShoreSays, cityShoreSet, setCityShore } from '../../../src/campaign/cityshore';
 import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src/campaign/grounded';
+import { DECKSWAIT, decksWait, decksWaitSays, decksWaitSet, setDecksWait } from '../../../src/campaign/deckswait';
+import { decksRow } from '../../../src/campaign/deckstaff';
 import { setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
 import { backNearFight, backOnPatrol, groundRow, restingMissed, standDownQuiet } from '../../../src/campaign/groundstaff';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
@@ -1394,6 +1396,8 @@ function drawView(step = false) {
     cityShore: cityShoreSet(s),
     // (Release 2, grounded.ts) Whether an air group that rests and refits burns a quarter of its oil and is counted nowhere (the switch as set).
     grounded: groundedSet(s),
+    // (Release 2, deckswait.ts) Whether the aircraft of a carrier fleet he keeps under his own orders wait for him to plan their strike (the switch as set).
+    deckswait: decksWaitSet(s),
     // (Release 2, truewatch.ts) Whether the coast watch warns the player only of a landing that can sail as things stand, in place of any troops left on a quay (the switch as set).
     trueWatch: trueWatchSet(s),
     // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
@@ -7014,7 +7018,10 @@ function whoSails(s: Game, id: number): string {
   // they flew its strike and sank five carriers. The carriers' aircraft go with the navy's desk, carriers.ts seaStaff:
   // as his month opens the admirals fly the strike wing of every carrier fleet from where it lies, a kept one too; only
   // its sailing is left to him. Said as it is.)
-  const flies = (s.fleets.find((f) => f.id === id)?.ships.cv ?? 0) > 0 && wingsOfFleet(s, id).length > 0;
+  const fl = s.fleets.find((f) => f.id === id);
+  const flies = (fl?.ships.cv ?? 0) > 0 && wingsOfFleet(s, id).length > 0;
+  // (Release 2, deckswait.ts, where it reads: its aircraft wait for him, and the admirals fly them only as he ends a month with no strike planned.)
+  if (flies && fl && decksWait(s, fl)) return DECKSWAIT.says.who;
   return flies
     ? 'Under your own orders: your admirals leave it where you send it. They still fly its aircraft at ships in reach as each month opens, before your own orders.'
     : 'Under your own orders: your admirals leave it to you, wherever it is.';
@@ -8452,6 +8459,9 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, groundstaff.ts) An air group he stood down to save oil with ground the enemy holds in its reach again: amber, and a press opens OIL.
   // (The playtest of 25 December 2026: amber the first month it names a group, a standing job once he has left them all down before.)
   try { const row = groundRow(s, me.id, (id) => todoStood[`ground:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, deckstaff.ts) A carrier fleet he keeps under his own orders has ships in reach that his admirals would strike, and its aircraft
+  // wait for him: amber, and a press opens that fleet's aircraft. Gone once he has planned the strike. Only in his own month.
+  try { const row = humanUp(s) ? inPicture(s, 'decks wait', () => decksRow(s, me.id)) : null; if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, truewatch.ts) A landing that can sail for a shore of his as things stand: red, and a press goes to the shore. A shore he has covered since his month opened has left it.
   try { const row = watchRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
@@ -12795,6 +12805,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = trueWatchSays(trueWatchSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'deckswaitrule') {
+    // (Release 2, deckswait.ts) Your own carriers wait for you, switched in any month.
+    setDecksWait(s, part[1] === 'on');
+    ok = true;
+    note = decksWaitSays(decksWaitSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'groundedrule') {
     // (Release 2, grounded.ts) Grounded aircraft burn less, switched in any month. Off until the owner answers.
     setGrounded(s, part[1] === 'on');
@@ -15444,6 +15461,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, grounded.ts: Grounded aircraft burn less, 25 December 2026. Its ship list row ships OFF until the
   // owner answers, so this is reached only when that row is turned on or a run asks by name.)
   groundedrule: (s) => { setGrounded(s, true); return true; },
+  // (Release 2, deckswait.ts: Your own carriers wait for you, 25 December 2026. Its ship list row ships OFF until the
+  // owner answers, so this is reached only when that row is turned on or a run asks by name.)
+  deckswaitrule: (s) => { setDecksWait(s, true); return true; },
   // (Release 2, truewatch.ts: The coast watch reports real sailings, 25 December 2026. Its ship list row ships ON since the
   // owner's pick "Use the rebuilt warnings" of that day, for the update after 26 December's.)
   truewatchrule: (s) => setTrueWatch(s, true),
