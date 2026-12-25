@@ -13542,6 +13542,7 @@ void ACampaignMapActor::GetCrowds(TArray<TPair<AArmyPiece*, int32>>& Out) const
 
 void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 {
+	THEATER_SPEED_SCOPE(ShowFleets);
 	UWorld* World = GetWorld();
 	if (!World || !Data.IsLoaded())
 	{
