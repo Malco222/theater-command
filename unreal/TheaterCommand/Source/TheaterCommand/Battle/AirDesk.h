@@ -94,12 +94,28 @@ namespace AirDesk
 	 * PlayerRun, and gives the battle seconds to run. Cover is the black's strength; Says its words, the air minutes
 	 * the cut has passed over counted as they pass ("THE FORMATIONS CLOSE · 7 MINUTES LATER"). Looks only: the same
 	 * battle seconds are flown and nothing counted reads the clock. Off, or never stepped: nothing of it runs.
+	 *
+	 * (Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a waste of
+	 * time"; the row "flyStraightIn", "Straight into the fight"; SetStraight) The same cut as a blink. It has no title, no
+	 * words and no count; the black falls and lifts faster; and under it the battle is not run at a set pace but flown on
+	 * as fast as the Mac can (AAirBattle::StraightOn: in steps of HurryStep battle seconds, of HurryNear once
+	 * the rules, a battle second ahead, say they meet, HurryS real seconds of them a frame), so that it stands for as long as the reckoning takes and no longer. Once there it is held until the picture
+	 * runs again (SettleS real seconds of frames that take under SlowFrame each, never past SettleMost): the first frames
+	 * at a new place may be slow ones.
 	 */
 	class TimeCut
 	{
 	public:
 		double OutS = 0.6, InS = 0.9;
 		double Under = 4.0;
+		static constexpr double HurryStep = 0.8, HurryNear = 0.2, HurryS = 0.03;
+		static constexpr double SettleS = 0.12, SlowFrame = 0.05, SettleMost = 1.0;
+		void SetStraight(bool bOn);
+		bool Straight() const { return bStraight; }
+		/** The row "flyStraightIn", under the whole black with the end of the stretch not reached: the scene flies on. */
+		bool Hurries() const { return bStraight && bRunning && Black >= 1.0; }
+		/** Battle seconds the scene has flown on by itself under this black. */
+		void Flew(double Battle, double Scale);
 		double Step(double Asked, double Player, double Share, bool bHome, double Real, double Scale);
 		double Cover() const { return Black; }
 		const std::string& Says() const { return Words; }
@@ -114,9 +130,19 @@ namespace AirDesk
 		double Black = 0.0;
 		double AirS = 0.0; // air seconds flown under the black in this cut
 		double RealS = 0.0; // real seconds this cut has run, its darkening too
+		double SettledS = 0.0, HeldS = 0.0; // (the row "flyStraightIn": of SettleS and of SettleMost, so far)
 		bool bRunning = false;
+		bool bStraight = false;
 		std::string Words;
 	};
+
+	/**
+	 * (The row "flyStraightIn") Of the effects a step of the hidden stretch leaves behind, those that belong to its own
+	 * moment alone taken out before the next step is flown: rounds, bursts, strikes, the places of trails and falls, and
+	 * sounds. What begins or ends something, or stays, is kept (a trail, a fall, a crash, a bomb, a ship struck, a
+	 * dispatch), so the frame plays the last moment once and not a minute of flak in one bang.
+	 */
+	void KeepLasting(std::vector<AirShow::Fx>& Effects);
 
 	/** One group's tag over its formation. */
 	struct Tag
@@ -327,6 +353,9 @@ namespace AirDesk
 		bool HomeWords() const { return bHomeWords; }
 		const std::map<int, AirFeed::Label>& Labels() const { return LabelsNow; }
 		const AirFeed::Top& Head() const { return HeadNow; }
+		/** (The row "flyStraightIn") When the formations meet, as soon as a view in hand says so, a battle second before it is
+		 * shown; below 0 while none does. */
+		double MeetsAt() const { return HeadNow.Contact >= 0.0 || Ahead.empty() ? HeadNow.Contact : Ahead.back().Head.Contact; }
 		/** The ships under attack that are hit, and those of them lost, in the latest view the battle shown has reached
 		 * (none where the raid is not on ships). */
 		int ShipsHit() const { return HitNow; }

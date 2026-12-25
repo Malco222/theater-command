@@ -2892,7 +2892,13 @@ namespace AirDesk
 			else
 			{
 				Run = Real * 10.0 * std::max(1.0, Under);
+				if (bStraight) Run = std::min(Run, HurryNear); // (a small step here; the scene flies the rest: StraightOn)
 				AirS += Run * std::max(Scale, 0.1);
+			}
+			if (bStraight)
+			{
+				SettledS = HeldS = 0.0;
+				return Run; // (no words, no count)
 			}
 			const long Minutes = static_cast<long>(AirS / 60.0);
 			Words = bHome ? "THE FLIGHT HOME" : "THE FORMATIONS CLOSE";
@@ -2900,8 +2906,50 @@ namespace AirDesk
 			return Run;
 		}
 		bRunning = false;
+		if (bStraight && Black >= 1.0 && SettledS < SettleS && HeldS < SettleMost)
+		{
+			// (there: dark until the picture runs again)
+			HeldS += Real;
+			if (Real < SlowFrame) SettledS += Real;
+			return Asked;
+		}
 		if (Black > 0.0) Black = std::max(0.0, Black - Real / std::max(InS, 0.01));
 		return Asked;
+	}
+
+	void TimeCut::SetStraight(bool bOn)
+	{
+		bStraight = bOn;
+		OutS = bOn ? 0.25 : 0.6;
+		InS = bOn ? 0.5 : 0.9;
+	}
+
+	void TimeCut::Flew(double Battle, double Scale)
+	{
+		if (Battle > 0.0) AirS += Battle * std::max(Scale, 0.1);
+	}
+
+	void KeepLasting(std::vector<AirShow::Fx>& Effects)
+	{
+		const auto Passing = [](const AirShow::Fx& E)
+		{
+			switch (E.Kind)
+			{
+			case AirShow::FxKind::Gun:
+			case AirShow::FxKind::Hit:
+			case AirShow::FxKind::TrailMove:
+			case AirShow::FxKind::Flak:
+			case AirShow::FxKind::FallMove:
+			case AirShow::FxKind::Splash:
+			case AirShow::FxKind::Sound:
+			case AirShow::FxKind::ShipGun:
+			case AirShow::FxKind::MarkGun:
+				return true;
+			default:
+				return false;
+			}
+		};
+		Effects.erase(std::remove_if(Effects.begin(), Effects.end(), Passing), Effects.end());
 	}
 
 	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear)

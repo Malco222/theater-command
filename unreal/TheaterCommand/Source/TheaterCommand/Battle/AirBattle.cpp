@@ -5065,6 +5065,10 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// The screen's clock: x1 is real time; the run-up and the run home at x10; held while a question stands or the card is up.
 	S.Clock.bQuestion = S.Question != 0 || S.bCard;
 	S.Clock.bFlyover = S.bFlying;
+	if (FilmCuts())
+	{
+		S.Clock.bFlyover = false; // (the row "flyStraightIn": its last quarter second is the black coming down)
+	}
 	// (and at the player's pace while the strike is on and 5 s after, so the bombs and the dives are seen at the
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
 	// (and while the last look back at the burning city is on, the row "flyCityBurns")
@@ -5107,6 +5111,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			S.ClockTag = S.Cut.Says();
 		}
 	}
+	FilmStep(); // (the row "flyStraightIn": the film put away under the black; off, nothing)
 	// (the row "flyPaceEase", Brian's item 14: the pace eased between the clock's speeds, never a twentyfold step between two
 	// frames as the formations meet or the fight winds down: AirDesk::PaceEase; off, as it was)
 	const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;
@@ -5152,6 +5157,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
 		S.Show.Advance(S.BattleT);
 	}
+	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -5179,6 +5185,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 				HomeSun(); // (the row "flyHomeField": the sun let through the deck to that field; its ground and works: HomeStep)
 			}
 			S.bFlying = true;
+			S.bFilmCut = false;
 			S.FlyT = 0.0;
 			S.FlyWaited = 0.0;
 			S.GlideT = -1.0;
@@ -5726,6 +5733,16 @@ void AAirBattle::RealPaceRead()
 		UE_LOG(LogTheater, Display, TEXT("Air battle: long flights cut: %s"), State->bTimeCut
 			? TEXT("on (the Battle rules card's Long flights are cut, not fast-forwarded, or -TheaterAirTimeCut): the clock's x10 is flown behind a black")
 			: TEXT("on, but this run is timed or unattended: the clock's x10 runs in view (-TheaterAirTimeCut for the cut)"));
+	}
+	// The Battle rules card's "Straight into the fight" (rule "flyStraightIn"; Brian, 25 December 2026 03:47Z: "i dont like
+	// the minute later count down before the battle", "it is just a waste of time"): the same cut with no title, no words
+	// and no count, from the opening film's last frame to the formations meeting, and as long as the reckoning takes
+	// (AirDesk::TimeCut::SetStraight; FilmCuts, FilmStep and StraightOn in AirBattleHud.cpp). Only where the cut is on.
+	State->bStraightIn = State->bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
+	State->Cut.SetStraight(State->bStraightIn);
+	if (State->bStraightIn)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: straight into the fight: on: the long flights are cut to a blink, with no words"));
 	}
 	// The Battle rules card's "Orders before the formations meet" (rule "flyFirstOrders"; Brian, 24 December 2026 12:37Z):
 	// read with the two above and kept from the same runs, unless -TheaterAirFirstOrders asks for it by name; only a battle
@@ -10693,7 +10710,7 @@ void AAirBattle::AimEye(double Real)
 	if (S.bFlying && S.GlideT < 0.0)
 	{
 		S.FlyT = S.Fly.Clock(S.FlyT, Real, HomeMaking(), S.FlyWaited);
-		if (S.FlyT < S.Fly.Length())
+		if (S.FlyT < S.Fly.Length() || FilmCuts()) // (the row "flyStraightIn": its last pose kept while it goes dark)
 		{
 			const AirDesk::Flyover::Shot Shot = S.Fly.At(S.FlyT, S.Show.Groups(), S.Show.Planes());
 			FVector FlyEye = World(Shot.Eye.X, Shot.Eye.Y, Shot.Eye.Z);
@@ -11951,9 +11968,13 @@ void AAirBattle::Press(const FString& Button)
 		// (a click or a key during the flyover: its shots end and a short glide takes the eye to the battle)
 		if (S.bFlying && S.GlideT < 0.0)
 		{
-			S.GlideT = 0.0;
-			S.GlideLong = 0.8;
-			bLookSet = false;
+			S.bFilmCut = true; // (the row "flyStraightIn", with the formations still apart: the blink takes him there)
+			if (!FilmCuts())
+			{
+				S.GlideT = 0.0;
+				S.GlideLong = 0.8;
+				bLookSet = false;
+			}
 		}
 		return;
 	}

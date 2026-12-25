@@ -825,6 +825,12 @@ namespace
 		// flyClearHud on. No rule changes: the same orders, given sooner. Off here; -TheaterAirFirstOrders turns it on for a
 		// run, a run nobody watches too, -TheaterAirNoFirstOrders off.)
 		{ TEXT("flyFirstOrders"), TEXT("Orders before the formations meet"), TEXT("In the battle in the air, the sky waits up to twenty seconds for your orders before the picture cuts to the formations meeting. One press sends your fighters up above the enemy, where they dive first and hit harder, and N flies on at once. The HIGH button says whether there is still time to climb. Off: the cut comes as soon as the opening ends, as before. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoFirstOrders"), false, TEXT("TheaterAirFirstOrders") },
+		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
+		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
+		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,
+		// Tools/air_show/air_straight_in_test. Only with flyTimeCut on; read with it in AAirBattle::RealPaceRead. Off here;
+		// -TheaterAirStraightIn turns it on for a run, with -TheaterAirTimeCut in one nobody watches; -TheaterAirNoStraightIn off.)
+		{ TEXT("flyStraightIn"), TEXT("Straight into the fight"), TEXT("In the battle in the air, the opening film leads straight into the fight. The minutes in between, and the flight home, pass in a blink of black, with no title, no words and no count of minutes. Off: the black screen counts the minutes until the formations meet. It needs long flights to be cut. Looks only: no result changes."), TEXT("TheaterAirNoStraightIn"), false, TEXT("TheaterAirStraightIn") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }

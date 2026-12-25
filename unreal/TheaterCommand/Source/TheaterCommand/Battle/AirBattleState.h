@@ -401,6 +401,11 @@ struct FAirBattleState
 	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
 	bool bTimeCut = false;
 	AirDesk::TimeCut Cut;
+	/** "Straight into the fight" (flyStraightIn; Brian, 25 December 2026: "i dont like the minute later count down before the
+	 * battle"): that cut as a blink with no words, from the opening film's last frame, or from the moment he ends it
+	 * (bFilmCut), to the formations meeting (AirBattleHud.cpp FilmCuts, FilmStep, StraightOn). Read with the one above. */
+	bool bStraightIn = false;
+	bool bFilmCut = false;
 	/** "Orders before the formations meet" (flyFirstOrders; Brian, 24 December 2026: "easy and fun"): once his fighters are up
 	 * the clock runs at his own pace for a while before that fast run (AirBattleHud.cpp FirstOrdersStep, Tick; the strip is
 	 * SAirBattleScreen::PaintFoot). Read once as a battle begins, with the one above. FirstHand: the hand it last saw. */

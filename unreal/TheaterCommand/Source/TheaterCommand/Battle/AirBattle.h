@@ -183,6 +183,13 @@ public:
 	 * orders and the clock is to run at his own pace; and the strip's two buttons, CLIMB ABOVE THEM and FLY ON. */
 	bool FirstOrdersStep(double Real);
 	void FirstOrdersPress(const FString& Button);
+	/** (release 2, the row flyStraightIn; off, none of it does anything) FilmCuts: the opening film is over, or he has ended
+	 * it, with the formations still apart, so the battle goes to where they meet behind a blink of black. FilmStep, each
+	 * frame after the cut's own step: under the whole black the film is put away with no glide. StraightOn, after the
+	 * show's own step: the hidden stretch flown on, as far as one frame has time for. */
+	bool FilmCuts() const;
+	void FilmStep();
+	void StraightOn();
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);

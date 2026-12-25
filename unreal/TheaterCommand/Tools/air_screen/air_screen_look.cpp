@@ -10,7 +10,8 @@
 //   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
 //   over=<id> (that ship under the pointer, which has rested at x=, y= for a second), first=<real seconds> (with the row
 //   flyFirstOrders: the sky has waited so long for his orders), climbs (and he has sent his fighters up), cut=<real seconds>
-//   (that far into the black of the row flyTimeCut)
+//   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
+//   far out of it again), film (in the opening film's frame)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -150,7 +151,12 @@ int main(int Argc, char** Argv)
 		if (S.First.Waits()) S.ClockTag = S.Words.ClockTag = "WAITING FOR YOUR ORDERS";
 	}
 	S.bTimeCut = Asked.count("cut") > 0;
+	S.bStraightIn = S.bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
+	S.Cut.SetStraight(S.bStraightIn);
+	S.bFlying = Asked.count("film") > 0;
+	S.FlyBars = S.bFlying ? 1.0 : 0.0;
 	for (double T = 0.0; S.bTimeCut && T < Num("cut", 0.0); T += Real) S.Cut.Step(Real, Real / S.Board.Scale, 1.0, false, Real, S.Board.Scale);
+	for (double T = 0.0; S.bTimeCut && T < Num("lift", 0.0); T += Real) S.Cut.Step(Real / S.Board.Scale, Real / S.Board.Scale, 0.0, false, Real, S.Board.Scale);
 	S.Question = static_cast<int>(Num("ask", 0.0));
 	S.bCard = Asked.count("card") > 0;
 	S.Note = Asked["note"];
