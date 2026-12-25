@@ -37,6 +37,7 @@ function places(g: Game, regs: number[]): string {
 
 /** What holds a place at the front and what stands against it, as far as he can see; of a province behind the front, which places it stands behind. */
 function stands(g: Game, f: FrontPlace): string {
+  if (f.seat) return `Your government sits there, and the enemy can land. ${f.held.some((c) => c.kind !== 'fort') ? 'Too few troops hold it' : 'Nobody holds it'} to throw a landing back.`;
   if (f.coast) return 'Nobody holds it. The coast watch has seen enemy ships and troops gather within reach of it: one corps ashore is enough to meet a landing.';
   if (f.behind) {
     const n = f.held.filter((c) => c.kind !== 'fort').length, by = listed(f.behind.slice(0, 3).map((id) => at(g, id)));
@@ -246,9 +247,9 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
     const n = did.went.length, kept = did.went.filter((x) => x.months > 0).length, last = Math.max(0, ...did.went.map((x) => x.months));
     const no = did.stayed.length ? ` ${corpsN(did.stayed.length)} could not go: ${did.stayed[0].why}` : '';
     if (!n) return { ok: false, note: `Nobody could be sent.${no}` };
-    const back = did.goals.filter((x) => x.front.behind).length, coast = did.goals.filter((x) => x.front.coast).length, front = did.goals.length - back - coast;
+    const back = did.goals.filter((x) => x.front.behind).length, coast = did.goals.filter((x) => x.front.coast).length, seat = did.goals.find((x) => x.front.seat), front = did.goals.length - back - coast - (seat ? 1 : 0);
     const fronts = front ? `${front === 1 ? 'one place' : `${front} places`} at the front` : '', behind = back ? `${back === 1 ? 'one province' : `${back} provinces`} just behind ${front ? 'it' : 'the front'}` : '';
-    const to = did.goals.length === 1 ? at(s, did.goals[0].front.region) : listed([fronts, coast ? `${coast === 1 ? 'a coast' : `${coast} coasts`} the watch has named` : '', behind].filter(Boolean));
+    const to = did.goals.length === 1 ? at(s, did.goals[0].front.region) : listed([seat ? `${at(s, seat.front.region)}, where your government sits` : '', fronts, coast ? `${coast === 1 ? 'a coast' : `${coast} coasts`} the watch has named` : '', behind].filter(Boolean));
     return { ok: true, note: `${cap(corpsN(n))} ${n === 1 ? 'is' : 'are'} ${kept ? 'on the road' : 'sent'} to ${to}: ${kept ? `${kept < n ? `${n - kept} ${n - kept === 1 ? 'is' : 'are'} there already, ` : ''}the last in ${aboutMonths(last)} more. Any other order ends a march.` : `${n === 1 ? 'it is' : 'they are'} there this month.`}${no}` };
   }
   if (part[1] === 'keep') {
@@ -279,13 +280,14 @@ export function movesRow(s: Game, now: Reserves | null): { k: string; t: string;
   // (moves-join.ts: small corps that fill the front, and the places it would have with them joined.)
   const joined = opens(planJoins(s, now));
   if (Math.min(n, now.places + now.close + joined) < ROW_FROM) return null;
-  const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), first = now.room.filter((f) => !f.coast).slice(0, 3).map((f) => at(s, f.region)), full = now.places + joined < ROW_FROM;
+  const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), seat = now.room.find((f) => f.seat), first = now.room.filter((f) => !f.coast && !f.seat).slice(0, 3).map((f) => at(s, f.region)), full = now.places + joined < ROW_FROM;
   const small = joined ? ` Its small corps, joined into bigger ones, would open ${joined === 1 ? 'one place' : `${joined} places`} there.` : '';
-  const room = !first.length ? `The front is full${now.close || !joined ? ', but there is room just behind it, a month from the next battle' : ''}.${small}` : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
+  const room = !first.length ? `The front is full${now.close || (!joined && !seat) ? ', but there is room just behind it, a month from the next battle' : ''}.${small}` : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
     : `The front has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}${now.close ? ', and there is room just behind it' : ''}.`;
+  const held = seat ? ` ${at(s, seat.region)}, where your government sits, has too few troops to throw a landing back.` : '';
   const shore = bare.length ? ` The coast watch has named ${listed(bare)}, where nobody stands.` : '';
   return {
     k: 'page:moves', t: `${n} CORPS WAIT IN THE REAR`, cls: 'rear', n, said: `${n} corps wait in the rear (MOVE THE ARMY)`, ...(n < ROW_MANY || full ? { late: true } : { chore: 2 as const }),
-    tip: `${n} corps stand behind the front with no order: ${places(s, now.waiting.map((c) => c.reg))}. ${room}${shore} Open MOVE THE ARMY to see who would go where and send them at one press.${holdOn() ? ' A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.' : ''}`,
+    tip: `${n} corps stand behind the front with no order: ${places(s, now.waiting.map((c) => c.reg))}. ${room}${held}${shore} Open MOVE THE ARMY to see who would go where and send them at one press.${holdOn() ? ' A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.' : ''}`,
   };
 }

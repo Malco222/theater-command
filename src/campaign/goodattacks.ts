@@ -141,7 +141,9 @@ function sparing(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array,
   const force = (cs: Corps[]): Corps[] => { const cut = limitAttackers(g, jointForce(g, cs, r), r); return cut.length < cs.length ? force(cut) : cut; };
   const cap = g.nations[me].capital;
   let can = all;
-  if (can.some((c) => c.reg === cap) && seatLeftOpen(g, me, can.filter((c) => c.reg === cap), r, seen)) can = can.filter((c) => c.reg !== cap);
+  const inSeat = can.filter((c) => c.reg === cap), shut = inSeat.length ? seatLeftOpen(g, me, inSeat, r, seen) : null;
+  // (Nobody leaves a capital that would lie open; at the seat of a government in exile as many stay as a landing there asks for.)
+  if (shut) { const stay = shut.stay ?? inSeat; can = can.filter((c) => !stay.includes(c)); }
   let go = force(can);
   if (!go.some(fights)) return { go: [], bare: [], round: [] };
   const plan = guardFor(g, me, go, r, undefined, (stay) => force(can.filter((c) => !stay.has(c))), seen, beaten);

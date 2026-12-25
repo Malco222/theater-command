@@ -6,6 +6,7 @@
 import { allied, atWar, fights, gunsRule } from './game';
 import { sightOf } from './intel';
 import { armyOf } from './joint';
+import { seatShort, type SeaThreat } from './lastseat';
 import type { Corps, Game, Region } from './types';
 
 /**
@@ -70,8 +71,12 @@ export function openRoadTo(g: Game, nat: string, seat: Region, seen: Uint8Array 
   return best;
 }
 
-/** Why the capital would lie open with troops gone from it: an enemy army beside the city, or one two marches off on an open road. */
-export interface SeatOpen { beside?: number; road?: OpenRoad }
+/**
+ * Why the capital would lie open with troops gone from it: an enemy army beside the city, one two marches off on an open
+ * road, or, at the seat of a government in exile, a landing that those who stay could not throw back (lastseat.ts;
+ * then `stay` is who of them would have to be left, and the others may go).
+ */
+export interface SeatOpen { beside?: number; road?: OpenRoad; sea?: SeaThreat; stay?: Corps[] }
 
 /**
  * (Release 2; found 22 December 2026 while testing the warning rows: Romania, a Yugoslav corps at Oltenia and a
@@ -80,10 +85,12 @@ export interface SeatOpen { beside?: number; road?: OpenRoad }
  * followed up into Oltenia, and Bucharest stood empty beside the army at Ploiesti.) Whether the capital of `nat`
  * would lie open to an enemy army he can see once the corps `gone` had left it to attack `target`: another enemy army
  * stands beside the city (not at the target, which the attack itself deals with), or one two marches off then
- * outweighs its road (openRoad without them; a road through the target is the attack's own). Null where it would
- * not, where none of them stands in the capital, and outside the grand campaign, whose cards are as they were.
+ * outweighs its road (openRoad without them; a road through the target is the attack's own); or, for a government in
+ * exile, fewer would stay than a landing there asks for (seatShort; `ask`: whom the staff may keep at
+ * home). Null where it would not, where none of them stands in the capital, and outside the grand campaign, whose cards
+ * are as they were.
  */
-export function seatLeftOpen(g: Game, nat: string, gone: Corps[], target: Region, seen: Uint8Array = sightOf(g, nat)): SeatOpen | null {
+export function seatLeftOpen(g: Game, nat: string, gone: Corps[], target: Region, seen: Uint8Array = sightOf(g, nat), ask: readonly Corps[] = gone): SeatOpen | null {
   const cap = g.nations[nat]?.capital ?? -1;
   if (g.flags.open !== 1 || cap < 0 || target.id === cap) return null;
   const left = gone.filter((c) => c.reg === cap);
@@ -92,5 +99,5 @@ export function seatLeftOpen(g: Game, nat: string, gone: Corps[], target: Region
   const beside = g.regions[cap].nb.find((j) => j !== target.id && !!seen[j] && g.regions[j].units.some(threat));
   if (beside !== undefined) return { beside };
   const road = openRoad(g, nat, seen, { gone: new Set(left), notVia: target.id });
-  return road ? { road } : null;
+  return road ? { road } : seatShort(g, nat, left, seen, ask.filter((c) => c.reg === cap));
 }
