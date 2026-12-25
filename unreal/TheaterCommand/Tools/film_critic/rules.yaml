@@ -2124,7 +2124,7 @@ rules:
     owner: soldiers
     weight: normal
     known: "off"
-    known_note: "'teamwork' built, OFF"
+    known_note: "'teamwork' built, OFF; the hands at the gun are row 'crewhands', OFF until Brian has seen it (still off in the update of 26 Dec): men kneeling by a gun with rifles is known, not a mend that failed"
 
   - id: hits-shown
     title: A hit man shows the hit

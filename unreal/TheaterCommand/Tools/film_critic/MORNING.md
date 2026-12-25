@@ -57,8 +57,9 @@ python3 -I -B $KIT/report.py $WORK/night-check.json --verdicts $WORK/judges/judg
 ## 5. Route
 - `routing.json` lists each team's faults. Send ONE message to the coordinator with every team's part (rule title,
   scene, what is wrong, the picture's path under /mnt/project-files/film-critic/mornings/<night>/), asking it to pass
-  each part to its team; the land playtester's part (faults from rules-land.yaml) also goes to the land playtester
-  thread ("Playtest land battles for realism and bugs"), which follows them up. Only NEW problems and regressions (a rule marked fixed that failed again); "still there"
+  each part to its team. Land faults (everything from rules-land.yaml, and the land scenes' faults from rules.yaml) go
+  to the thread "Fix the land battle bugs" (cmsg_01KwnqbEzG3AoTGVDjTSJRHPCQj2KJ1uv4WMXwD1hLgiy7), which has owned them
+  since 15 December; the land playtester's own thread is closed, so nothing goes there. Only NEW problems and regressions (a rule marked fixed that failed again); "still there"
   ones are listed once a week (Mondays).
 
 ## 6. Keep
