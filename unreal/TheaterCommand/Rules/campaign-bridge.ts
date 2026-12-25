@@ -11276,10 +11276,10 @@ function wishPress(s: Game, key: string): { ok: boolean; note: string } {
   const { money, gain, board } = raiseBooks(s, me), b = board(-1), u = b?.units.find((x) => x.key.split('@')[0] === key.split('@')[0]);
   const why = u ? whyNoWish(s, me.id, u) : 'Your country cannot raise that.';
   if (!u || why) return { ok: false, note: why ?? 'That cannot be ordered now.' };
-  const ready = wishBook(s, b, money, gain).offer(u).ready;
+  const ready = wishBook(s, b, money, gain).offer(u).ready, days = wishDays(s);
   addWish(s, me.id, u, s.turn + ready);
   const did = wishStep(s, me.id, wishHands(s)).find((x) => x.w.key === key.split('@')[0]);
-  return { ok: true, note: `Your staff is at work on ${unitWords(s, me.id, key)}${ready < FAR ? `: here in ${ready} turn${ready === 1 ? '' : 's'}, ${turnToDate(s.turn + ready).label}` : ''}.${did ? ` ${upFirst(did.did)}.` : ' It puts the money by.'}` };
+  return { ok: true, note: `Your staff is at work on ${unitWords(s, me.id, key)}${ready < FAR ? `: here in ${ready} turn${ready === 1 ? '' : 's'}, ${turnToDate(s.turn + ready).label}` : ''}.${did ? ` ${upFirst(did.did)}.` : ' It puts the money by.'}${did && /later for it$/.test(did.did) ? '' : wishPutOff(s, days)}` };
 }
 
 /** The BUILD screen's own presses: 'raise:order:<how many>:<city or -1>:<key>', 'raise:factory:<region>', 'raise:yard:<region>', 'raise:research:<technology>', 'raise:save:<key>' and 'raise:wish:<key>' (a second press stops each). */

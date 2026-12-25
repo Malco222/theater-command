@@ -9,7 +9,7 @@
 import { BUDGET } from '../../../src/campaign/economy';
 import { FAR, type BoardUnit, type RaiseBoard } from '../../../src/campaign/raiseboard';
 import { townName } from '../../../src/campaign/towns';
-import { aimOf, menPool, saidName, manyOf, plan, roadRows, wholeName, whyNoWish, wishOn, wishesOf, type Aim, type Plan, type Road, type Wish } from '../../../src/campaign/wish';
+import { firstWords, aimOf, menPool, saidName, manyOf, plan, roadRows, wholeName, whyNoWish, wishOn, wishesOf, type Aim, type Plan, type Road, type Wish } from '../../../src/campaign/wish';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { cap, listed } from './page-words';
@@ -53,10 +53,11 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
   const roadOf = (w: Wish): Road | null => list?.roads[going.findIndex((x) => x.w === w)] ?? null;
   /** The turn a wish's unit stands, as things are; FAR turns from now where nothing brings it. */
   const dueOf = (w: Wish): number => (w.order !== undefined ? w.due : s.turn + (roadOf(w)?.ready ?? FAR));
-  /** The road to a unit he has not pressed, behind those he has. (One that could go out today has no such card: he orders it, and is told what comes later for it.) */
+  /** The road to a unit he has not pressed, behind those he has; and which of those come later for it (wish.ts plan). */
   const asked = new Map<string, Plan>();
   const offered = (u: BoardUnit): Plan => { let p = asked.get(u.key); if (!p) asked.set(u.key, p = lay([...going.map((x) => x.aim), aimHere(s, u)])); return p; };
   const offer = (u: BoardUnit): Road => offered(u).roads[going.length];
+  const puts = (u: BoardUnit): { w: Wish; turns: number; men: boolean }[] => offered(u).gives.filter((x) => x.ahead === going.length).map((x) => ({ w: going[x.behind].w, turns: x.turns, men: x.men }));
   /** How many turns sooner it stands if he calls up more of his people for it: 0 where that changes nothing. */
   const sooner = (u: BoardUnit): number => {
     const i = at(u.key), k = i >= 0 ? i : going.length, now = i >= 0 ? list! : offered(u);
@@ -66,16 +67,16 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
     const than = lay(aims).roads[k].ready;
     return than >= FAR ? 0 : Math.max(0, now.roads[k].ready - than);
   };
-  /** Whether the units he asked for before this one hold it up: their price, their men and their factories come first. */
-  const behind = (u: BoardUnit): boolean => {
-    const i = at(u.key);
-    return going.length > (i >= 0 ? 1 : 0) && i !== 0 && (i >= 0 ? list!.roads[i] : offer(u)).ready > lay([i >= 0 ? begun[i] : aimHere(s, u)]).roads[0].ready;
+  /** How many turns later it comes for the units that go before it: their price, their men and their factories come first. */
+  const behind = (u: BoardUnit): number => {
+    const i = at(u.key), p = i >= 0 ? list! : offered(u), k = i >= 0 ? i : going.length;
+    return p.order[0] === k ? 0 : Math.max(0, p.roads[k].ready - lay([i >= 0 ? begun[i] : aimHere(s, u)]).roads[0].ready);
   };
   /** What a division of infantry costs, for a price said in them; 0 where it costs no money (China pays in rifles). */
   const inf = home?.units.find((u) => bare(u.key) === 'corps:inf'), division = inf && inf.men > 0 ? shown(inf.cost) / inf.men : 0;
-  /** The units asked for before this one that are still to be ordered. */
-  const before = (w: Wish): Wish[] => going.slice(0, Math.max(0, going.findIndex((x) => x.w === w))).map((x) => x.w);
-  return { on, card, roadOf, dueOf, offer, sooner, behind, before, division, going: going.map((x) => x.w) };
+  /** The units still to be ordered that go before this one. */
+  const before = (w: Wish): Wish[] => list ? list.order.slice(0, Math.max(0, list.order.indexOf(going.findIndex((x) => x.w === w)))).map((i) => going[i].w) : [];
+  return { on, card, roadOf, dueOf, offer, puts, sooner, behind, before, division, going: going.map((x) => x.w) };
 }
 export type WishBook = ReturnType<typeof wishBook>;
 
@@ -111,7 +112,8 @@ const comeFirst = (list: Wish[]): string => `${listed(list.map((x, i) => `${i ? 
 function lateWords(s: Game, u: BoardUnit, book: WishBook, w: Wish): string {
   const last = (book.roadOf(w)?.legs ?? []).filter((x) => x.k !== 'build').reduce<Road['legs'][number] | null>((x, y) => (x && x.to >= y.to ? x : y), null), first = book.before(w);
   // (The second playtest: Japan's artillery "the money comes in more slowly", five months running. It came in as ever, and lay ready for the heavy tanks.)
-  if (first.length && (!last || ['money', 'men', 'line'].includes(last.k)) && book.behind(u)) return comeFirst(first).replace(/^Your/, 'your');
+  // (And only where they are the most of it: heavy tanks two years late for want of men are not late for the artillery that went before them.)
+  if (first.length && (!last || ['money', 'men', 'line'].includes(last.k)) && book.behind(u) * 2 >= book.dueOf(w) - w.due) return comeFirst(first).replace(/^Your/, 'your');
   switch (last?.k) {
     case 'men': return s.nations[s.human!].atWar.length ? 'the war is taking your men' : 'your reserve of men is short';
     case 'arms': return 'rifles are short';
@@ -144,7 +146,7 @@ export function wishCard(s: Game, u: BoardUnit, book: WishBook, gain: number, up
     share: Math.max(0.03, Math.min(1, (s.turn - w.since) / Math.max(1, due - w.since))), step: held || stepOf(rows, next, road),
   };
   // (With heavy tanks under way, anti-tank guns a turn of saving away read "here in 10 turns" and nothing said why.)
-  const first = up && left < FAR && book.behind(u) ? ` ${comeFirst(book.going)}${u.state === 'poor' ? ': order this unit yourself to have it sooner' : ''}.` : '';
+  const puts = up && left < FAR ? book.puts(u) : [], first = puts.length ? ` ${manyOf(wholeName(u)) ? 'They go' : 'It goes'} before ${firstWords(puts)}.` : up && left < FAR && book.behind(u) > 0 ? ` ${comeFirst(book.going)}${u.state === 'poor' ? ': order this unit yourself to have it sooner' : ''}.` : '';
   const why = !up ? notYet : whyNoWish(s, nat, u) ?? '', total = shown(u.cost) + (u.road.works?.costs ?? []).reduce((x, y) => x + shown(y), 0);
   // (The same playtest: in peace a corps of heavy tanks stood for a third to a half of a small country's new infantry. The choice is his, so its price is said in divisions too.)
   const worth = book.division > 0 ? Math.round(total / book.division) : 0, price = `${num(total)} in all${worth > 1 ? `, the price of about ${num(worth)} infantry divisions` : ''}`;
