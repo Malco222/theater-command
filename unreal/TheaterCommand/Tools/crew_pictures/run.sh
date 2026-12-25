@@ -14,7 +14,7 @@ CONTENT="${CREW_PICTURES_CONTENT:-$ROOT/Content}"
 mkdir -p "$OUT/obj"
 CC="${CXX:-clang++}"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
-SOURCES="LandCrewPicture LandHands LandCrewEye LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun LandField LandHouse LandTree LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
+SOURCES="LandCrewPicture LandHands LandCrewEye LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun LandField LandRiver LandTrench LandGrass LandDay LandDome LandHouse LandTree LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
 NEWEST="$(ls -t "$SRC"/Battle/*.h)"; NEWEST="${NEWEST%%$'\n'*}"
 { for S in $SOURCES; do echo "$SRC/Battle/$S.cpp"; done; echo "$HERE/crew_pictures_test.cpp"; } | while read -r S; do
   O="$OUT/obj/$(basename "$S" .cpp).o"

@@ -227,6 +227,8 @@ namespace AirHullPack
 		struct Place
 		{
 			V3 At, Out, Along;
+			/** The way the triangle itself faces; Out is smoothed across it. */
+			V3 Face;
 			double Side = 1.0, Uv[2] = { 0.0, 0.0 };
 			int Kind = 0;
 			/** How much sheet a metre of her takes here. */
@@ -361,7 +363,8 @@ namespace AirHullPack
 				if (K == 0) Found.Side = From.Along[I * 4 + 3] < 0 ? -1.0 : 1.0;
 			}
 			const V3 Up = (C[1] - C[0]).Cross(C[2] - C[0]);
-			Found.Out = Found.Out.Unit(Up.Unit({ 0.0, 0.0, 1.0 }));
+			Found.Face = Up.Unit({ 0.0, 0.0, 1.0 });
+			Found.Out = Found.Out.Unit(Found.Face);
 			Found.Along = (Found.Along - Found.Out * Found.Along.Dot(Found.Out)).Unit((C[1] - C[0]).Unit({ 1.0, 0.0, 0.0 }));
 			const double Laid = std::fabs((Ways[1][0] - Ways[0][0]) * (Ways[2][1] - Ways[0][1]) - (Ways[1][1] - Ways[0][1]) * (Ways[2][0] - Ways[0][0]));
 			Found.Sheet = std::sqrt(Laid / std::max(1e-12, Up.Size()));
@@ -417,6 +420,7 @@ namespace AirHullPack
 		struct Laid
 		{
 			std::vector<V3> At, Out, Along;
+			std::vector<V3> Up; // the way her triangle faces under each, only on a skin cut coarser (Layer's InMore)
 			std::vector<float> Uv, Side;
 			std::vector<uint8_t> Colour; // three a point
 			std::vector<uint8_t> Over;   // how many coats lie under it: a star's white on its blue
@@ -531,8 +535,9 @@ namespace AirHullPack
 	class Layer
 	{
 	public:
-		/** InBend: how far an edge may cut across her curve (less than the paint is lifted off her, or it sinks in); InEdge: how long one may be. */
-		Layer(const Hull& InHull, const Skin& InSkin, Ink& InInto, double InBend = InkBend, double InEdge = InkEdge) : From(InHull), On(InSkin), Into(InInto), Bend(InBend), Edge(InEdge) {}
+		/** InBend: how far an edge may cut across her curve (less than the paint is lifted off her, or it sinks in); InEdge: how long one may be.
+		 * InMore: how much farther than close to the skin may lie from where the paint was (a skin cut coarser: AirFar.h); no piece is cut shorter than that. */
+		Layer(const Hull& InHull, const Skin& InSkin, Ink& InInto, double InBend = InkBend, double InEdge = InkEdge, double InMore = 0.0) : From(InHull), On(InSkin), Into(InInto), Bend(InBend), Edge(InEdge), More(InMore), Least(std::max(InkLeast, InMore)) {}
 
 		void Lay(const Painted& A, const Painted& B, const Painted& C)
 		{
@@ -569,7 +574,7 @@ namespace AirHullPack
 		const Hull& From;
 		const Skin& On;
 		Ink& Into;
-		const double Bend, Edge;
+		const double Bend, Edge, More, Least;
 		std::unordered_map<Key, uint32_t, Mix> Known[2];
 		uint8_t Over = 0;
 		bool bMark = false;
@@ -586,7 +591,7 @@ namespace AirHullPack
 		{
 			Spot S;
 			S.Is = P;
-			S.bOn = On.On(P.At, P.Out, bMark ? MarkReach : InkReach, S.On);
+			S.bOn = On.On(P.At, P.Out, (bMark ? MarkReach : InkReach) + More, S.On);
 			S.In = S.On;
 			if (bMark && S.bOn) Straight(P.At, P.Out, WayOf(P), S.In);
 			return S;
@@ -631,7 +636,7 @@ namespace AirHullPack
 				for (int R = 0; R < 3; ++R) Mid.Rgb[R] = static_cast<uint8_t>((From0.Is.Rgb[R] + To0.Is.Rgb[R] + 1) / 2);
 				M[K] = Spotted(Mid);
 				const auto Off = [&](const Skin::Place& At, const Skin::Place& From1, const Skin::Place& To1) { return (At.At - (From1.At + To1.At) * 0.5).Size() > Bend; };
-				bCut[K] = Long > Edge || (Long > InkLeast && From0.bOn && To0.bOn && M[K].bOn && (Off(M[K].On, From0.On, To0.On) || (bMark && Off(M[K].In, From0.In, To0.In))));
+				bCut[K] = Long > Edge || (Long > Least && From0.bOn && To0.bOn && M[K].bOn && (Off(M[K].On, From0.On, To0.On) || (bMark && Off(M[K].In, From0.In, To0.In))));
 				Many += bCut[K] ? 1 : 0;
 			}
 			if (Many == 0 || Deep >= 8)
@@ -672,9 +677,11 @@ namespace AirHullPack
 			const V3 Mid = (P[0]->Is.At + P[1]->Is.At + P[2]->Is.At) * (1.0 / 3.0);
 			const V3 Out = (P[0]->Is.Out + P[1]->Is.Out + P[2]->Is.Out).Unit({});
 			Skin::Place Here;
-			const bool bOn = On.On(Mid, Out, bMark ? MarkReach : InkReach, Here);
+			const bool bOn = On.On(Mid, Out, (bMark ? MarkReach : InkReach) + More, Here);
 			if (bMark && bOn) Straight(Mid, Out, (WayOf(P[0]->Is) + WayOf(P[1]->Is) + WayOf(P[2]->Is)).Unit(Out), Here);
-			if (bMark && (!bOn || Here.Out.Dot(Out) < 0.5)) return;
+			// (which way her skin faces there: on one cut coarser, by its triangle, for one smoothed over half a wing's depth leans far from it)
+			const V3 Skinward = More > 0.0 ? Here.Face : Here.Out;
+			if (bMark && (!bOn || Skinward.Dot(Out) < 0.5)) return;
 			// (a marking is a slab, its inner face and its rim turned away from the skin it lies on: within MarkReach they find
 			// the far side of a thin wing or fin, its edge, or a dive brake under it, and the marking showed there too. So it is
 			// left out where the nearest of her skin is turned from it; and what lies under the skin it found, where that is not
@@ -684,8 +691,8 @@ namespace AirHullPack
 				const V3 To = Here.At - Mid;
 				const bool bUnder = To.Dot(Out) > 0.0;
 				Skin::Place Nearer;
-				if (bUnder && (To - Here.Out * To.Dot(Here.Out)).Size() > 0.01) return;
-				if (On.On(Mid, {}, Here.Away, Nearer) && Nearer.Out.Dot(Out) < (bUnder ? 0.5 : -0.5)) return;
+				if (bUnder && (To - Skinward * To.Dot(Skinward)).Size() > 0.01) return;
+				if (On.On(Mid, {}, Here.Away, Nearer) && (More > 0.0 ? Nearer.Face : Nearer.Out).Dot(Out) < (bUnder ? 0.5 : -0.5)) return;
 			}
 			const int Kind = bOn ? Here.Kind : 1;
 			uint32_t Corner[3];
@@ -747,6 +754,7 @@ namespace AirHullPack
 				L.At.push_back(At.At);
 				L.Out.push_back(At.Out);
 				L.Along.push_back(At.Along);
+				if (More > 0.0) L.Up.push_back(At.Face.Unit(At.Out));
 				L.Side.push_back(static_cast<float>(At.Side));
 				L.Uv.push_back(static_cast<float>(At.Uv[0]));
 				L.Uv.push_back(static_cast<float>(At.Uv[1]));

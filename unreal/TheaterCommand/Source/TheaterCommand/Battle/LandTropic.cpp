@@ -212,6 +212,7 @@ namespace LandScape
 				bMainland = F.Lon < 106.0 && F.Lat > 4.0;
 				bPlumeTrial = F.Tried("kunai");
 				bSand = bIsland && F.Tried("islandsand");
+				bRows = F.FieldRows();
 				bClay = F.Lon > 140.0 && F.Lon < 151.5 && F.Lat < -2.0 && F.Lat > -11.0;
 				// The dry season (the kunai straw, the tracks hard): south of the line May to October, north of it
 				// November to April (Burma's monsoon from late May).
@@ -267,6 +268,7 @@ namespace LandScape
 			 * and bent by them, read at each point (nothing finer, as the 4.2 m vertices would show it in cells). */
 			Tone Breakup(const Tone& T, double X, double Y, double Amount) const
 			{
+				if (bRows) Amount *= Calm;
 				const double Fine = Read(X, Y, 5), Broad = Read(X, Y, 6);
 				const double U = 0.8 * X - 0.6 * Y + 9.0 * Broad, V = 0.6 * X + 0.8 * Y + 9.0 * Fine;
 				const double Grain = Noise(U / 11.0 + 0.4, V / 11.0 - 0.9, Seed ^ 0xE0B);
@@ -302,7 +304,13 @@ namespace LandScape
 				return D > 0.0 && D < 25.0 + 60.0 * Read(X, Y, 0);
 			}
 			/** The kunai's thin spots (0 to 1), its trodden paths (0 to 1, a metre wide), its burns (0 to 1, black ash). */
-			double ThinAt(double X, double Y) const { return Smooth(-0.38, -0.55, Read(X, Y, 1)); }
+			double ThinAt(double X, double Y) const
+			{
+				if (!bRows) return Smooth(-0.38, -0.55, Read(X, Y, 1));
+				return Smooth(-0.4, -0.52, Read(X, Y, 1) + Ragged(X, Y));
+			}
+			/** What breaks the edge of a patch up, some metres of it, where the ground is painted finely enough to show it. */
+			double Ragged(double X, double Y) const { return 0.09 * Noise(X / 9.0, Y / 9.0, Seed ^ 0xE0C) + 0.05 * Noise(X / 4.3, Y / 4.3, Seed ^ 0xE0D); }
 			double TrodAt(double X, double Y) const
 			{
 				const double Mask = Smooth(-0.15, 0.0, Read(X, Y, 4));
@@ -310,7 +318,12 @@ namespace LandScape
 			}
 			/** An island's groves: 1 inside one, 0 on the open sand between them (some four in ten of the grove's land). */
 			double GroveAt(double X, double Y) const { return Smooth(-0.12, 0.08, Read(X, Y, 4)); }
-			double BurnAt(double X, double Y) const { return Smooth(0.66, 0.76, Read(X, Y, 2) + 0.6 * Read(X, Y, 4)); } // (some 3 in 100, in a few areas)
+			double BurnAt(double X, double Y) const // (some 3 in 100, in a few areas)
+			{
+				const double Is = Read(X, Y, 2) + 0.6 * Read(X, Y, 4);
+				if (bRows) return Is < 0.45 ? 0.0 : Smooth(0.68, 0.76, Is + 1.2 * Ragged(X, Y));
+				return Smooth(0.66, 0.76, Is);
+			}
 
 			// ------------------------------------------------------------------ the land
 
@@ -415,15 +428,16 @@ namespace LandScape
 			Tone KunaiGround(const Spot& S) const
 			{
 				const Tone Red = bClay ? Rgb(150, 116, 70) : Rgb(158, 92, 56);
-				Tone T = Mixed(Rgb(108, 108, 60), Rgb(146, 136, 84), Clamp01(0.2 + 0.45 * Dry + 0.3 * S.N1));
+				Tone T = Mixed(Rgb(108, 108, 60), bRows ? Rgb(160, 146, 98) : Rgb(146, 136, 84), Clamp01((bRows ? 0.36 : 0.2) + 0.45 * Dry + 0.3 * S.N1));
 				// (the grass in drifts some 10-40 m across, darker and greener where it stands thick, paler straw between, so it
 				// never reads as a lawn from above when the clutter has gone; smooth, never a step, as a track mark's edge takes
 				// the ground's colour a hair off its own point)
-				T = Mixed(T, Rgb(84, 86, 48), 0.4 * Smooth(-0.1, 0.6, Read(S.X, S.Y, 5)));
+				if (!bRows) T = Mixed(T, Rgb(84, 86, 48), 0.4 * Smooth(-0.1, 0.6, Read(S.X, S.Y, 5)));
 				T = Breakup(T, S.X, S.Y, 1.0);
-				T = Mixed(T, Mixed(Rgb(118, 110, 64), Red, Clamp01(0.4 + 0.4 * S.N2)), 0.65 * ThinAt(S.X, S.Y));
+				T = Mixed(T, Mixed(Rgb(118, 110, 64), Red, Clamp01(0.4 + 0.4 * S.N2)), (bRows ? 0.35 : 0.65) * ThinAt(S.X, S.Y));
 				T = Mixed(T, Mixed(Rgb(150, 104, 70), Rgb(146, 134, 92), Clamp01(0.4 + 0.4 * S.N1)), 0.85 * TrodAt(S.X, S.Y));
-				T = Mixed(T, Mixed(Rgb(38, 36, 33), Rgb(70, 67, 60), Clamp01(0.35 + 0.5 * S.N2)), BurnAt(S.X, S.Y));
+				// (seen as finely as it is painted a burn is ash and scorched stalks, the earth between them, not a black hole)
+				T = Mixed(T, bRows ? Rgb(78, 70, 58) : Mixed(Rgb(38, 36, 33), Rgb(70, 67, 60), Clamp01(0.35 + 0.5 * S.N2)), (bRows ? 0.85 : 1.0) * BurnAt(S.X, S.Y));
 				return Varied(T, 1.0 + 0.04 * S.Broad, 0.01);
 			}
 
@@ -462,7 +476,7 @@ namespace LandScape
 				{
 					// a swept bare-earth plaza round the houses, gardens and grass between them
 					const Tone Swept = bClay ? Rgb(170, 138, 92) : Rgb(170, 116, 78), Garden_ = Rgb(108, 122, 54);
-					const double Bare = S.bNear ? 0.9 : Smooth(-0.2, 0.45, S.N1);
+					const double Bare = S.bNear || bRows ? 0.9 : Smooth(-0.2, 0.45, S.N1);
 					return Varied(Breakup(Mixed(Garden_, Swept, Bare), S.X, S.Y, 0.7), 1.0, 0.02);
 				}
 				case KWater: return Varied(Rgb(108, 100, 70), 1.0 + 0.04 * S.N1, 0.0); // (brown-green river water)
@@ -598,12 +612,12 @@ namespace LandScape
 					const double Crest = Read(S.X, S.Y, 2), Drift = Read(S.X, S.Y, 1), Lit_ = Read(S.X, S.Y, 3);
 					Tone T = bSand ? Mixed(Rgb(190, 168, 122), Rgb(212, 190, 144), Clamp01(Bare * Smooth(-0.1, 0.4, Crest)))
 								   : Mixed(Rgb(212, 202, 174), Rgb(238, 232, 212), Clamp01(Bare * Smooth(-0.1, 0.4, Crest)));
-					T = Mixed(T, bSand ? Rgb(164, 148, 116) : Rgb(178, 172, 150), 0.6 * Smooth(-0.1, -0.4, Crest));
+					T = Mixed(T, bSand ? Rgb(164, 148, 116) : Rgb(178, 172, 150), (bRows ? 0.3 : 0.6) * Smooth(-0.1, -0.4, Crest));
 					T = Breakup(T, S.X, S.Y, 0.6);
 					const double Fine = Read(S.X, S.Y, 5);
 					// (on trial "islandsand" the frond litter greyer, so the sand in the palms' shade goes grey-tan, not mustard)
-					T = Mixed(T, bSand ? Mixed(Rgb(150, 138, 116), Rgb(124, 114, 98), Clamp01(0.5 + 0.8 * Fine)) : Mixed(Rgb(158, 140, 108), Rgb(132, 116, 90), Clamp01(0.5 + 0.8 * Fine)), Clamp01(0.6 * Litter * Smooth(-0.35, 0.4, Lit_)));
-					const double Green = Clamp01(Cover * Smooth(0.2, 0.42, Drift));
+					T = Mixed(T, bSand ? Mixed(Rgb(150, 138, 116), Rgb(124, 114, 98), Clamp01(0.5 + 0.8 * Fine)) : Mixed(Rgb(158, 140, 108), Rgb(132, 116, 90), Clamp01(0.5 + 0.8 * Fine)), Clamp01((bRows ? 0.45 : 0.6) * Litter * Smooth(-0.35, 0.4, bRows ? Calm * Lit_ : Lit_)));
+					const double Green = bRows ? 0.0 : Clamp01(Cover * Smooth(0.2, 0.42, Drift));
 					// (on trial "islandsand" the creepers a cooler green and thinner over the sand: in the palms' shade the old
 					// yellow-green read as mustard)
 					T = bSand ? Mixed(T, Mixed(Rgb(100, 124, 78), Rgb(136, 146, 104), Clamp01(0.5 - 0.9 * Fine)), 0.45 * Green)
@@ -611,10 +625,46 @@ namespace LandScape
 					return Varied(T, 1.0 + 0.03 * S.Broad, 0.0);
 			}
 
+			LandField::LiesOver Over() const override { return bIsland ? LandField::LiesOver::Growth : LandField::LiesOver::Tall; }
+			bool RunsOn() const override { return true; }
+			Tone OverTone() const override { return bIsland ? Rgb(112, 124, 76) : Mixed(Rgb(74, 86, 44), Rgb(96, 98, 54), Dry); }
+			/** How much of the ground its second growth covers: in the kunai the taller green stands in the damp places and
+			 * the bushes that come up through it; on an island the creepers over the sand. */
+			double OverAt(const Spot& S) const override
+			{
+				const double Fine = Read(S.X, S.Y, 5), Broad = Read(S.X, S.Y, 6);
+				const int C = S.Crop >= 0 ? S.Crop : bIsland ? Grove : Kunai;
+				if (S.Kind == KLane || S.Kind == KWater || S.Kind == KMarsh || S.Kind == KWorks) return 0.0;
+				if (bIsland)
+				{
+					if (S.Kind == KVillage || S.Kind == KYard) return S.bNear ? 0.0 : std::clamp(0.12 + 0.4 * S.N1, 0.02, 0.5);
+					const double Drift = Read(S.X, S.Y, 1);
+					const double Thick = S.Kind == KWoods ? 1.0 : C == Strand ? Lerp(1.0, 0.45, Inward(S)) : 0.6 + 0.4 * GroveAt(S.X, S.Y);
+					return std::clamp(Thick * (0.26 + 0.8 * Drift + 0.25 * Broad), 0.02, 0.8);
+				}
+				if (S.Kind == KVillage || S.Kind == KYard) return S.bNear ? 0.02 : std::clamp(0.25 + 0.6 * S.N1, 0.03, 0.7);
+				if (S.Kind == KWoods && !Eaten(S.X, S.Y)) return std::clamp(0.4 + 0.5 * Fine, 0.1, 0.8);
+				double Is = 0.38 + 0.6 * Fine + 0.4 * Broad;
+				if (C == Ridge) Is = Lerp(Is, 0.12 + 0.3 * Fine, Inward(S));
+				if (C == Plantation) Is = Lerp(Is, 0.14 + 0.25 * Fine, Inward(S));
+				if (C == Garden) Is = Lerp(Is, 0.4 + 0.4 * Fine, Inward(S));
+				if (C == Paddy) Is = Lerp(Is, 0.0, Inward(S));
+				Is *= 1.0 - 0.6 * ThinAt(S.X, S.Y);
+				Is = Lerp(Is, 0.3 + 0.3 * Fine, BurnAt(S.X, S.Y)); // (green shoots through the ash)
+				return std::clamp(Is * (1.0 - 0.9 * TrodAt(S.X, S.Y)), 0.02, 0.85);
+			}
+
 			Tone Colour(const Spot& S) const override
 			{
 				const int C = S.Crop >= 0 ? S.Crop : bIsland ? Grove : Kunai;
-				return bIsland ? IslandGround(S, C) : JungleGround(S, C);
+				if (!bRows) return bIsland ? IslandGround(S, C) : JungleGround(S, C);
+				Spot Q = S;
+				Q.N1 *= Calm;
+				Q.N2 *= Calm;
+				Q.Broad *= Calm;
+				const Tone T = bIsland ? IslandGround(Q, C) : JungleGround(Q, C);
+				// (past the fields' map, what its two grounds make together)
+				return S.bPlain || S.Ours >= 1.0 ? T : Mixed(T, Mixed(T, OverTone(), 0.85 * OverAt(S)), 1.0 - S.Ours);
 			}
 
 			Tone Far(const Spot& S, bool bWoods, double /*Gap*/) const override
@@ -2061,6 +2111,10 @@ namespace LandScape
 			bool bIsland = false;
 			/** The plumed kunai on trial (Field::Tried("kunai")): one clump in six with its plume, the rest without (KunaiClump). */
 			bool bPlumeTrial = false;
+			/** The ground's own surface draws the grass and what grows through it (Field::FieldRows): the colours here keep to
+			 * broad tones, their patches of a few metres left to it. */
+			bool bRows = false;
+			static constexpr double Calm = 0.3;
 			/** Warm coral sand and a dark wet band at the water on trial (Field::Tried("islandsand")), the islands only. */
 			bool bSand = false;
 			bool bMainland = false, bClay = false;

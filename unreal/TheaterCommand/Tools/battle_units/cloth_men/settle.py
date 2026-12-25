@@ -39,6 +39,7 @@ SEAM = 0.022  # the length of a shoulder strap that goes down into the seam
 BURIED = 0.007  # the sleeve is this deep under its cuff
 SNUG = 0.002  # a chin strap's inside from the fullest of the faces
 CROWN = {'B': 0.004, 'C': 0.007, 'D': 0.007}  # his skull this far under his hat, size by size
+FLAT = {'A': 0.003, **CROWN}  # (a sailor's caps are lower than a head with its hair, at every size)
 
 
 def neighbours(n, t):
@@ -227,10 +228,10 @@ def through(mid, way, e):
     return far
 
 
-def under_hats(levels, hats=('helmet', 'cap', 'cap_turnup', 'fur_crown', 'fur_front', 'fur_sides', 'fur_down')):
+def under_hats(levels, crown=CROWN, hats=('helmet', 'cap', 'cap_turnup', 'fur_crown', 'fur_front', 'fur_sides', 'fur_down')):
     """a hat in few triangles cuts its corners, and his crown would come through: at the smaller sizes the skull is drawn
     in towards its middle until it lies CROWN under every hat he may wear, wherever the fine hat covers him"""
-    for level, clear in CROWN.items():
+    for level, clear in crown.items():
         head = first(levels.get(level, []), 'face')
         if head is None:
             continue

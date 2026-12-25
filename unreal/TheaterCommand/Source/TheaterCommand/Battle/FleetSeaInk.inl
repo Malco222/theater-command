@@ -7,6 +7,7 @@
 // Places are metres round the point of the still sea under the eye, x east, y north, z up ("local"); the material turns
 // them into the engine's own. The numbers a frame needs (Battle/FleetSea.cpp sets them, FleetSeaNumbers.h names them):
 //   Fan0    left (radians), span, near, scale        Fan1    grow, rows, columns, the eye's height
+//   Foot    the fan's own foot, from the eye's (east, north)
 //   Turn0   the eye's place in band 0 and band 1's squares (0 to 1, two each)     Turn1  bands 2 and 3
 //   Per0, Per1  the way each band's square lies, over its length: (cos, sin) of bands 0 and 1, then 2 and 3
 //   Cells   each band's metres a point
@@ -46,11 +47,11 @@ struct FleetSeaFns
 		return 0.6f * V + 0.4f * V4 * V4;
 	}
 	// (where a point of the fan lies on the still sea; Uv: its column and row, 0 to 1)
-	float2 Rest(float2 Uv, float4 Fan0, float4 Fan1)
+	float2 Rest(float2 Uv, float4 Fan0, float4 Fan1, float4 Foot)
 	{
 		float Way = Fan0.x + Fan0.y * Uv.x;
 		float Out = Fan0.z + Fan0.w * (exp(Fan1.x * RowOf(Uv.y)) - 1.0f);
-		return Two(cos(Way) * Out, sin(Way) * Out);
+		return Two(Foot.x + cos(Way) * Out, Foot.y + sin(Way) * Out);
 	}
 	// (how far apart the fan's points lie there: what is finer than that it cannot draw)
 	float Apart(float2 Uv, float4 Fan0, float4 Fan1)

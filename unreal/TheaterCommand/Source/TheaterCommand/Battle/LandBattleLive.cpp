@@ -515,6 +515,13 @@ void ALandBattle::PumpLive()
 	Live->Answers(Said);
 	for (const FLandLive::FAnswer& A : Said)
 	{
+		// (what an attack would cost, for the words by his pointer: release 2, `odds`; asked every second he points, so not
+		// in the log, and never the note in the middle of the screen)
+		if (A.Kind == TEXT("outlook"))
+		{
+			S.General.Odds.Take(NarrowOf(A.Asked), NarrowOf(A.Note));
+			continue;
+		}
 		// (the field's hedges are logged by the rules' thread with their count: "the field's hedges handed to the rules")
 		if (A.Kind != TEXT("hedges"))
 		{
@@ -1063,7 +1070,9 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	}
 	if (Live.IsValid())
 	{
-		Live->Want(To, LiveLead * FMath::Max(1.0, S.SpeedNow));
+		// (release 2, `nextmoment`: while a quiet stretch is passed over, only as far as the next moment needs, so that what
+		// he orders once he is back waits no longer than ever)
+		Live->Want(To, S.Pass.IsOn() ? S.Pass.AheadOf(To) : LiveLead * FMath::Max(1.0, S.SpeedNow));
 	}
 	return To;
 }

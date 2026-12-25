@@ -178,6 +178,7 @@ TSharedPtr<AAirBattle::FSkinSet> AAirBattle::SkinFor(const FString& Name)
 	}
 	TSharedPtr<FSkinSet> Set = MakeShared<FSkinSet>();
 	Set->Of = Of;
+	Set->bTwoSheets = bTwoSheets;
 	AirHull::FLook Laid = Of->Look;
 	Laid.Floor = FMath::Max(Laid.Floor, AirHullKinds::Paint.Floor);
 	Laid.Spec = FMath::Min(Laid.Spec, AirHullKinds::Paint.Spec);
@@ -340,10 +341,15 @@ void AAirBattle::SkinTick()
 	}
 }
 
+int32 AAirBattle::SkinShare(int32 Key) const
+{
+	// (her far shape's with the row flyPlaneGrit on, and one of all of them with it off)
+	return AirGrit::OwnOf(Key, State && State->PlaneGritOn == 1 ? State->PlaneGritOwns : AirGrit::OwnMany);
+}
+
 void AAirBattle::SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const
 {
-	// (her share of the dirt: her far shape's with the row flyPlaneGrit on, and one of all of them with it off)
-	const int32 From = AirGrit::OwnOf(Key, State && State->PlaneGritOn == 1 ? State->PlaneGritOwns : AirGrit::OwnMany) * AirParts::HullGlass;
+	const int32 From = SkinShare(Key) * AirParts::HullGlass;
 	for (int32 Slot = 0; Part && Set.Worn.IsValidIndex(From + AirParts::HullGlass - 1) && Slot < Part->GetNumMaterials(); ++Slot)
 	{
 		for (int32 K = 0; K < AirParts::HullGlass; ++K)

@@ -1,0 +1,23 @@
+{
+	"what": "What a round leaves on the aircraft it strikes, out of the filmed smoke a burning engine already has (AIR-SCENE.md item 192, 25 December 2026; Brian: 'Make this the new go forward standard on all graphicw', and of planes that are hit: 'i like the debris coming off the planes when hit'). A 20 mm shell was a painted star of three points for two frames and then a soft black blob shaped like a spade; a machine gun's round one white chip for a frame. Laid over the air battle's kits (FBattleEffects::LayOver), and drawn only where the kit has a filmed fire on (SetFilmFires); not laid with -TheaterAirOldStrikes, and then every hit is as before, to the byte.",
+	"how": "shell: a 20 mm shell and larger, a ship's 25 and 40 mm among them; round: a machine gun's or a rifle's, and a flak shell's splinter. Metres are for a strike_m (air_guns) of 1.6 for a shell and 0.8 for a round, wider and narrower with it. flash_m: across, for a blink. billows: how many puffs of smoke, smoke_m across at their widest, smoke_s their life in the battle's seconds, alpha, colour young and old; hot and fire_s: how white they start (1 yellow, 1.4 white) and in how many seconds they are out, each in its turn sooner. hole_s: how long the hole trails smoke, a wisp each hole_every_s. sparks and skin: how many, skin_m and skin_most_m the smallest and the largest sheet across, few of them large. From 150 m off fewer of each; from 450 m the flash and two puffs.",
+	"air_hit": {
+		"film": {
+			"shell": {
+				"flash_m": [0.8, 1.2],
+				"billows": [4, 5], "smoke_m": [1.3, 2.2], "smoke_s": [1.3, 2.4], "alpha": 0.92, "colour": [70, 68, 66], "old": [128, 126, 122],
+				"hot": 1.35, "fire_s": [0.02, 0.04],
+				"hole_s": [0.25, 0.6], "hole_every_s": 0.03,
+				"sparks": [5, 9],
+				"skin": [2, 5], "skin_m": 0.08, "skin_most_m": 0.42
+			},
+			"round": {
+				"flash_m": [0.35, 0.7],
+				"billows": [0.6, 2.4], "smoke_m": [0.7, 1.2], "smoke_s": [0.3, 0.65], "alpha": 0.42, "colour": [172, 170, 166], "old": [205, 204, 201],
+				"hole_s": [0, 0],
+				"sparks": [0, 2],
+				"skin": [0, 0.8], "skin_m": 0.04, "skin_most_m": 0.12
+			}
+		}
+	}
+}

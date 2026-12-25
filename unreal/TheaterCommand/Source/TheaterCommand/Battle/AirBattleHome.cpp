@@ -408,7 +408,7 @@ bool AAirBattle::HomeLay(int32 Piece)
 	Piece -= 1;
 	// (the aircraft made before the shot, one a frame: made all at once on its first frame, they held it. Draw hides
 	// what it does not draw, so they stay out of sight till then)
-	std::vector<AirShow::PlaneOut> Shot = S.Fly.Climbers(AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong);
+	std::vector<AirShow::PlaneOut> Shot = S.Fly.Climbers(S.Fly.RaidEnds() + AirDesk::Flyover::TargetLong);
 	HomeFighters(0.0, Shot);
 	if (Piece < static_cast<int32>(Shot.size()))
 	{
@@ -542,7 +542,7 @@ void AAirBattle::HomeStep()
 			const FAirHomeMade& Made = *HomeMade;
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's field, %s: %d faces in %d pieces, %d trees, %d houses, %d fighters on the ground; painted aside in %.2f s, laid %.2f s after it was asked for, %.1f s before its shot."),
 				*HomeWide(Made.Site.Nation), Made.Faces, HomeWorks.Num(), Made.Trees, Made.Houses, static_cast<int32>(Made.Fighters.size()), Made.Seconds,
-				FPlatformTime::Seconds() - Made.Asked, AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong - S.FlyT);
+				FPlatformTime::Seconds() - Made.Asked, S.Fly.RaidEnds() + AirDesk::Flyover::TargetLong - S.FlyT);
 		}
 	}
 	if (bSeen && !bHomeShown)
@@ -577,7 +577,7 @@ void AAirBattle::HomeStep()
 double AAirBattle::HomeInto() const
 {
 	const FAirBattleState& S = *State;
-	return FMath::Max(0.0, S.FlyT - AirDesk::Flyover::RaidLong - AirDesk::Flyover::TargetLong + FMath::Max(0.0, S.GlideT));
+	return FMath::Max(0.0, S.FlyT - S.Fly.RaidEnds() - AirDesk::Flyover::TargetLong + FMath::Max(0.0, S.GlideT));
 }
 
 void AAirBattle::HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const

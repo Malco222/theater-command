@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
+import { aimView, judgeAims, layAim } from '../src/campaign/aims';
 import { redAlarm } from '../src/campaign/danger';
 import { setAsideInAlarm, setCabinetAlarm } from '../src/campaign/government';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -55,6 +56,17 @@ describe('the cabinet heeds the alarm', () => {
     expect(d.text).toContain('Finland is in danger, so the war cabinet asks for one thing only: hold Helsinki to the end of April 1940.');
     expect(cabinetRow()?.t).toBe('A NEW DIRECTIVE');
     expect(news(g, /^A directive from the war cabinet: /)).toHaveLength(1);
+    // (Seen on the Mac, 25 December 2026: the next aim laid beside it was still "Take Belomorsk".) The aim is the same as the cabinet's.
+    expect(aimView(g, 'FIN')).toMatchObject({ state: 'open', id: 'hold', title: 'Hold Helsinki' });
+    // One that sent him out before the alarm is set aside for it, without blame; so is a town to win back that nothing of his reaches.
+    for (const [n, town, why] of [[2, 'Belomorsk', 'your own country is in danger'], [1, 'Stalingrad', 'no road or ship of yours reaches it now']] as const) {
+      const h = game(), told = h.headlines.length;
+      Object.assign(h.flags, { 'aim:row': n, 'aim:at': h.byName[town].id, 'aim:laid': h.turn - 1, 'aim:by': h.turn + 6 });
+      expect(aimView(h, 'FIN').state).toBe('open');
+      expect(judgeAims(h, 'FIN')).toBeNull();
+      expect(h.headlines.slice(told).map((x) => x.text)).toEqual([`Finland's next aim "${n === 1 ? 'Take back' : 'Take'} ${town}" is set aside: ${why}.`]);
+      expect([h.flags['aim:end'], h.flags['aim:won'] ?? 0, layAim(h, 'FIN')]).toEqual([4, 0, 'Hold Helsinki']);
+    }
     // Held through its months with the enemy never at the town, it is withdrawn at no cost; the same job is not asked for
     // twice running, and no town is asked for while the alarm stands.
     let asked = '';

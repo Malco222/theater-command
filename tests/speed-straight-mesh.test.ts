@@ -45,6 +45,8 @@ describe('a land battle\'s still meshes handed straight to the drawing buffers',
     // (Prepare hands back nothing filled, Finish then lays nothing and says so: Build is the two of them)
     const refuse = between(straight, 'bool StraightMesh::Sound(', 'StraightMesh::FFilled StraightMesh::Prepare(');
     expect(refuse).toContain('Level.Corners.Num() < 3');
+    // (the third since the dressed sailors: a further set of picture points that doesn't match the points, or more sets than Unreal keeps)
+    expect(refuse).toContain('Channel.Num() != Level.Points.Num() || Level.MoreUvs.Num() > 7');
     expect(refuse.match(/return false;/g)).toHaveLength(3); // (no level, one with nothing in it, one short of coordinates)
     expect(straight).toMatch(/FFilled Out;\s*if \(!Sound\(Levels\)\)\s*\{\s*return Out;/);
     const nothing = between(straight, 'bool StraightMesh::Finish(', 'Made.NeverStream = true;');

@@ -55,6 +55,7 @@ public:
 	{
 		// (an air battle's painters, if any is still at work: Battle/AirBands.h)
 		AirBands::GoHome();
+		PicturesAhead::Stop();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
 		PicturesAhead::Stop();

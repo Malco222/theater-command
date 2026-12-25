@@ -87,6 +87,39 @@ namespace ShipFineCore
 		return Out;
 	}
 
+	uint32_t LeaveOut(Mesh& Of, const std::vector<std::pair<uint32_t, uint32_t>>& Runs)
+	{
+		std::vector<uint8_t> Out(Of.Points, 0);
+		for (const std::pair<uint32_t, uint32_t>& Run : Runs)
+		{
+			const size_t From = std::min<size_t>(Run.first, Out.size()), To = std::min<size_t>(From + Run.second, Out.size());
+			std::fill(Out.begin() + static_cast<std::ptrdiff_t>(From), Out.begin() + static_cast<std::ptrdiff_t>(To), static_cast<uint8_t>(1));
+		}
+		// (the groups lie one after another in Index, and still do after)
+		size_t Kept = 0;
+		for (Range& Group : Of.Groups)
+		{
+			const size_t From = Group.FirstIndex, To = From + Group.Indices;
+			Group.FirstIndex = static_cast<uint32_t>(Kept);
+			for (size_t K = From; K + 2 < To; K += 3)
+			{
+				if (Out[Of.Index[K]] && Out[Of.Index[K + 1]] && Out[Of.Index[K + 2]])
+				{
+					continue;
+				}
+				for (size_t C = 0; C < 3; ++C)
+				{
+					Of.Index[Kept++] = Of.Index[K + C];
+				}
+			}
+			Group.Indices = static_cast<uint32_t>(Kept) - Group.FirstIndex;
+		}
+		const uint32_t Gone = static_cast<uint32_t>((Of.Index.size() - Kept) / 3);
+		Of.Index.resize(Kept);
+		Of.Triangles -= std::min(Of.Triangles, Gone);
+		return Gone;
+	}
+
 	size_t PackedHead(const uint8_t* File, size_t Bytes, uint32_t& OutUnpacked)
 	{
 		OutUnpacked = 0;

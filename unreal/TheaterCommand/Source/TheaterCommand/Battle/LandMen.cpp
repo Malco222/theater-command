@@ -1350,6 +1350,39 @@ namespace LandMen
 		}
 	}
 
+	bool ReadSailorCloth(const std::string& Text, size_t Bones, Cloth& Out, std::string& OutError)
+	{
+		J Root;
+		if (!ReadJson(Text, Root, OutError)) return false;
+		Out.Name = Root["name"].Text();
+		static const char* LevelNames[Cloth::Levels - 1] = { "A", "B", "C" };
+		for (int L = 0; L + 1 < Cloth::Levels; ++L)
+		{
+			const J& Src = Root["levels"][LevelNames[L]];
+			const J& Hd = Src["head"];
+			Out.Picture[L] = Root["pictures"][LevelNames[L]].Text();
+			bool bOk = !Out.Picture[L].empty() && ReadClothLevel(Src, Src, Bones, true, Out.Body[L]);
+			for (size_t F = 0; bOk && F < Hd["faces"].Size(); ++F)
+			{
+				Out.Heads[L].emplace_back();
+				bOk = ReadClothLevel(Hd, Hd["faces"].At(F), Bones, true, Out.Heads[L].back());
+			}
+			if (!bOk)
+			{
+				OutError = std::string("the dressed sailor's level ") + LevelNames[L] + " is not whole, or not this sailor's";
+				return false;
+			}
+		}
+		for (size_t K = 0; K < Root["kits"].Size() && K < 24; ++K) Out.Kits.push_back(Root["kits"].At(K).Text());
+		const J& Np = Root["new_paints"];
+		for (size_t K = 0; Np.K == J::Obj && K < Np.Vals.size(); ++K)
+		{
+			const int Ix = std::atoi(Np.Keys[K].c_str());
+			if (Ix >= 0 && Ix < 256) Out.Paints[Ix] = Hex(Np.Vals[K]["rgb"].Text(), 0x808080);
+		}
+		return true;
+	}
+
 	bool Soldier::Dress(const std::string& Text, std::string& OutError)
 	{
 		J Root;

@@ -27,6 +27,14 @@ export const SEA = seaData as unknown as {
   carrierBattle: 'field' | 'staff';
   look: { limpSpread: number; limpSpeed: number };
   line: { bend: number; across: number; edge: number; margin: number; crossed: number; settle: number };
+  /** The admiral's orders (sim.ts admiral; read only where the ticket carries it). */
+  orders: {
+    stand: { leg: number; see: number };
+    broadside: { range: number; band: number; bend: number };
+    focus: number;
+    answer: number;
+    fish: { comb: number; evade: number };
+  };
   carriers: { path: Record<string, CarrierWay[]>; grow: string[] };
 };
 

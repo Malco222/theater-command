@@ -167,7 +167,7 @@ namespace LandTopple
 			{
 				return How::Pole;
 			}
-			if (Has(Name, "Fence") || Has(Name, "Post"))
+			if (Has(Name, "Fence") || Has(Name, "Post") || Has(Name, "GardenHut"))
 			{
 				return How::Fence;
 			}

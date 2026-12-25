@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Battle/AirBail.h"
+#include "Battle/AirFlakField.h"
 #include "Battle/AirMarks.h"
 #include "Battle/AirTurret.h"
 #include "Battle/NationKit.h"
@@ -102,6 +104,9 @@ namespace AirShow
 		/** Alt is the height drawn (the view's extra.drawAlt where it gives one, and the show's own let-down for a
 		 * torpedo group, Show::Heights); CountAlt the battle's own height band (extra.alt), which nothing drawn reads. */
 		double CountAlt = 0.0;
+		/** Metres a level bomber box's high squadrons (TightSlotOf's flights stepped up on the lead's right) fly over their
+		 * places in it: a raid with some of its bombers higher than the rest (AirHeights::Level::Mixed). 0: the box as it is. */
+		double StepUp = 0.0;
 		bool bAbreast = false; // a torpedo group on its approach: low abreast, each on its own line to the ships
 		double Ammo = 1.0, Run = 0.0;
 		/** The pilots' brief (shown, never counted; -1 where an older recording does not say): the enemy group a fighter
@@ -401,6 +406,9 @@ namespace AirShow
 		 * from then on once they stand. Read only where bFeathered. Empty with the row off, and for an aircraft with
 		 * no dead engine: the scene stops a feathered airscrew at once where it stands, as before. */
 		std::vector<double> DeadTurned;
+		/** (SetEngineSpent) Its dead airscrew was never feathered: it windmilled until its engine seized, and now stands
+		 * still or runs down to it. bFeathered is told true with it, since it is drawn the same way. */
+		bool bSeized = false;
 		/** A bomber's bay doors, 0 shut to 1 open (the model's bay.port and bay.starboard turned that share of their
 		 * travel): opened on the last seconds of the bomb run, held open while the stick falls away, then shut. */
 		double Bay = 0.0;
@@ -481,6 +489,9 @@ namespace AirShow
 		 * (it carries a hit the battle counted) or one that falls beside her. */
 		int Ship = -1;
 		bool bStrikes = false;
+		/** (SetBail) A parachute: the man himself, from the moment he climbs out (Man.bOn; bOpen from when his canopy is
+		 * full). Which aircraft he left: Man.From, her key. */
+		AirBail::Man Man;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -624,6 +635,9 @@ namespace AirShow
 		int FallsOnTime = 0, FallsOffTime = 0; // falls that struck the sea or ground within a quarter of the battle's dur, or not
 		double MostOffTime = 0.0;            // air seconds, the worst of those
 		int ChutesOffTime = 0;               // parachutes not opened when the battle said
+		// (SetBail) men seen leaving their aircraft; let out sooner than their canopies' time allows, since she was near
+		// the ground; not shown at all, since she was in it or a moment from it; and come down, on land and in the sea
+		int BailsOut = 0, BailsLow = 0, BailsNone = 0, BailsDown = 0, BailsAtSea = 0;
 		int HitsShown = 0, FiresOut = 0, Regained = 0, Ditched = 0;
 		// The fighter pilots (the pilots' section of AirShow.cpp):
 		int Fights = 0;                    // fighter groups that came to blows
@@ -739,6 +753,7 @@ namespace AirShow
 		double ShipBombMove = 0.0;         // the farthest a dive bomb was moved from where it would have come down, metres
 		int WingDrops = 0;                 // engines that died with a wing dropped toward them (SetEngineOut)
 		int Staggers = 0;                  // bombers that fell out of a box and lost way at once (SetEngineOut)
+		int BurntOff = 0;                  // dead engines that did with smoking, their trail thinned out and stopped (SetEngineSpent)
 		int StragsOut = 0;                 // stragglers that went out to their dead engine's side behind a tight box before going down
 		long SweepStationSteps = 0;        // a sweeping escort's pilots' steps flown on station over its bombers (SetEscortOver)
 		int EscortsMadeOnStation = 0;      // escorts made at their station over their bombers as the battle opened
@@ -812,6 +827,8 @@ namespace AirShow
 		/** The day's vapour-trail height, metres over the sea (0: none that day); AirFeed::Apply sets it from the place
 		 * and month (AirFeed::TrailHeight), never a draw of its own. */
 		double TrailM = 0.0;
+		/** And how far over it, metres, a trail is whole. */
+		double TrailWholeM = 600.0;
 		/** Torpedo planes: wave-top over the sea (metres), the height they break away at, and that past a ship's masts. */
 		double TorpedoLowM = 18.0, TorpedoAwayM = 30.0, TorpedoHopM = 55.0;
 		/** A fall begun lower than this over the ground or the sea strikes as soon as it can (the loss is the battle's;
@@ -985,6 +1002,41 @@ namespace AirShow
 		 */
 		void SetEngineOut(bool bOn) { bEngineOut = bOn; }
 		bool EngineOut() const { return bEngineOut; }
+		/**
+		 * A dead engine burns off its oil and is done (AIR-SCENE.md item 175; Brian, 25 December 2026: "once an engine is
+		 * out an done shouldnt it eventually stop smoking?", "the propeller will stop"). Until then its thin dark streak
+		 * never cleared, and one that windmilled poured heavy smoke all the way home with its airscrew turning. With this
+		 * on, on an aircraft of two engines or more, by the air clock (his x1 is half an air second a real second):
+		 * - its oil smoke is heavy for SpentOil (SpentWind where it windmills: the airscrew drives its pump on), or its
+		 *   coolant blows off for SpentCoolant; then the trail is the kit's "spent", which thins to nothing over SpentThin,
+		 *   and it is stopped. A fire put out goes over to "spent" from the extinguisher's puff;
+		 * - an airscrew that windmills seizes SeizeAfter after its engine died, dry of oil, and runs down to its stop over
+		 *   SeizeRunDown (PlaneOut::bSeized; only with SetEngineOut, which tells of airscrews running down);
+		 * - a fire nobody puts out burns on, and a single engine that is only hit, and still turns, smokes on as before;
+		 * - an engine that died stays dead: a bomber that got back into her box on three engines and was knocked out of it
+		 *   again by a second hit had the first one running once more (Craft::DeadBefore).
+		 * One whose smoke has stopped still counts as trailing where a hit looks for somebody to light (Smoked), so every
+		 * hit is shown on the same aircraft as before. Looks only. Off here; the air battle has it on
+		 * (-TheaterAirSmokeForever: off). Off: as before, to the byte.
+		 */
+		void SetEngineSpent(bool bOn) { bEngineSpent = bOn; }
+		bool EngineSpent() const { return bEngineSpent; }
+		double SpentOil = 9.0, SpentWind = 15.0, SpentCoolant = 14.0, SpentThin = 14.0, SeizeAfter = 24.0, SeizeRunDown = 2.2;
+		/**
+		 * Crews who bail out (AIR-SCENE.md item 176; Brian, 25 December 2026: "remember parachutes and realistic graphics if
+		 * they can bail out"). The battle says how many get out of an aircraft and when each canopy opens (Event::Chutes,
+		 * ChuteAt), and that is kept to the frame. Before, a canopy was put into the air under her at that moment, dropped
+		 * 1.6 s unopened, and was gone as it touched the ground. With this on each is a man (AirBail.h): he leaves by his own
+		 * hatch or over the side, OpenS and a free fall of 0.4 to 2.4 s before that moment, at her speed; his canopy is full
+		 * on it; he drifts with the smoke's wind and swings; and he is seen for AirBail::DownS once he is down. The sound is
+		 * where he is as his canopy fills. A man who could not be under an open canopy 30 m up is let out sooner, or, from
+		 * lower than 100 m, not shown (nobody is ever shown to come to harm). The dice the show throws are thrown as before,
+		 * so all else goes as it did. Off here; the air battle has it on (-TheaterAirOldChutes: off). Off: as before, to the
+		 * byte.
+		 */
+		void SetBail(bool bOn, const Vec& Wind = Vec(3.0, -2.0, 0.0)) { bBail = bOn; BailWind = Wind; }
+		bool Bail() const { return bBail; }
+		const Vec& BailsIn() const { return BailWind; }
 		/**
 		 * A ship is struck when the bombs come down (AIR-SCENE.md item 148, 24 December 2026). The battle counts a dive
 		 * strike's hits in the moment its bombers are over the ships, and the show held each a fixed 30 air s; but a dive
@@ -1232,6 +1284,24 @@ namespace AirShow
 		 */
 		void SetShipFlak(bool bOn) { bShipFlak = bOn; }
 		bool ShipFlak() const { return bShipFlak; }
+		/**
+		 * The guns round a target on land (24 December 2026, AIR-SCENE.md item 169; AirFlakField.h). Once the battle has told
+		 * heavy flak on a box of level bombers, and there are no ships below, the batteries fire on it until it is out of
+		 * the ring: salvos of four about the box and a barrage in the air ahead of it, up to some six bursts an air second,
+		 * no more than FlakFieldMost hanging, each clear of every aircraft and of the eye, told as the ships' bursts are by
+		 * how far they are from the eye. So it needs SetShipFlak, whose far bursts are cheap ones. Looks only, on dice of
+		 * its own: every loss, hit and flight stays as it was. Off here; the air battle sets it for a raid by day.
+		 */
+		void SetFlakField(bool bOn) { bFlakField = bOn; }
+		bool FlakFieldOn() const { return bFlakField; }
+		/** The bursts of it that hang at once at most, and how long the kit hangs one (air seconds). */
+		static constexpr int FlakFieldMost = 320;
+		static constexpr double FlakFieldHangS = 50.0;
+		static constexpr double FieldEyeM = 45.0; // (none bursts nearer the eye: its smoke would fill the picture)
+		static constexpr double FieldFullM = 1200.0; // (a burst laid nearer the eye than this is a whole one, farther off one of fewer pieces)
+		/** For the tests and the log: the bursts it has laid, and the most that hung at once. */
+		int FlakFieldLaid() const { return FieldLaid; }
+		int FlakFieldHung() const { return FieldHung; }
 		/**
 		 * (development only: the air battle's -TheaterAirShipFlakMost=rounds,bursts,streams,splashes) The wall's bounds, for
 		 * judging on the Mac how much fire the frame carries: the heavy rounds shown a second, the bursts hanging at once,
@@ -1523,6 +1593,8 @@ namespace AirShow
 			Vec TrailAt2;
 			std::string TrailKind;   // fire, oil, streak, glycol or smoke, as last laid by LayTrail
 			bool bFireOut = false;   // its dead engine's fire put out (the streak stays from then)
+			bool bBurntOff = false;  // (SetEngineSpent) its dead engine has done smoking
+			std::vector<int> DeadBefore; // (SetEngineSpent) engines that died before those of DeadEngines did, their airscrews stopped
 			bool bLiquid = false;    // liquid-cooled engines: white glycol first
 			std::vector<int> DeadEngines;
 			bool bFeathered = false;
@@ -1555,6 +1627,9 @@ namespace AirShow
 			double Ended = -1.0;     // fall seconds when it struck the sea or ground (a ditching floats a while)
 			std::vector<double> ChuteTimes; // fall seconds when each parachute opens, as the battle said
 			int ChuteNext = 0;
+			// (SetBail) when each of her crew leaves her and when his canopy is full (fall seconds), and which is next to go
+			std::vector<double> BailAt, BailFull;
+			int BailNext = 0;
 			std::vector<std::pair<double, std::string>> TrailPlan; // air times its trail changes kind ("" stops it)
 			bool bShown = true;
 			bool bJoining = false;   // a replacement still closing up to its slot
@@ -1968,6 +2043,9 @@ namespace AirShow
 		bool bBoxClose = false;              // (SetBoxClose)
 		bool bStragFall = false;             // (SetStragFall)
 		bool bEngineOut = false;             // (SetEngineOut)
+		bool bEngineSpent = false;           // (SetEngineSpent)
+		bool bBail = false;                  // (SetBail)
+		Vec BailWind = Vec(3.0, -2.0, 0.0);
 		bool bShipStruck = false;            // (SetShipStruck)
 		/** (SetShipStruck) A dive strike on ships, by its group: how many of its bombs have been let go at each ship, the
 		 * air time its first came down (-1: none yet) and that a hit no bomb was left to carry was last shown. */
@@ -1998,6 +2076,10 @@ namespace AirShow
 		bool bGunsTurn = false;             // (SetGunsTurn)
 		void TellGunLines(const Craft& C, PlaneOut& P) const;
 		bool bShipFlak = false;             // (SetShipFlak)
+		bool bFlakField = false;            // (SetFlakField)
+		std::map<int, AirFlakField::Guns> FieldGuns; // (by box, from the first heavy flak the battle tells on it)
+		std::deque<double> FieldHangs;      // when each burst that still hangs was laid (AirT)
+		int FieldLaid = 0, FieldHung = 0;
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
@@ -2367,6 +2449,8 @@ namespace AirShow
 		 * ground or the sea this frame, and flak's splinters on the aircraft it hit. */
 		void LandStray();
 		void FlakRound(double Dt);
+		/** (SetFlakField) The batteries round a target on land, this frame. */
+		void FlakField(double Dt);
 		/** The ships' anti-aircraft guns this frame (ShipGuns.cpp): the light guns' streams at the raiders in their reach,
 		 * the heavy guns' rounds bursting where the raiders were going to be, a few rounds striking home. With no air
 		 * time passing (Dt 0), every stream stopped. */
@@ -2385,6 +2469,12 @@ namespace AirShow
 		ShipGuns::Plane PlaneOf(const Craft& C) const;
 		void ShotsOut(const std::vector<ShipGuns::Shot>& Fired);
 		void SmallThings(double Dt);
+		/** (SetBail) When each of a falling aircraft's crew leaves her; those whose moment it is let out, and those climbing
+		 * out moved along with her (Moved: the way she goes now; bAll: she is coming apart, whoever is left goes now). */
+		void PlanBail(Craft& C, const Event& E);
+		void LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll);
+		/** (SetBail) Dt of a man's way; false once he is to be seen no more. */
+		bool FlyMan(Thing& T, double Dt);
 		void StartFall(Craft& C, const Event& E);
 		/** A falling aircraft blown apart: the flash, the pieces, the model gone (explode, or a burning one's boom). */
 		void BlowApart(Craft& C, bool bFireball);
@@ -2398,6 +2488,14 @@ namespace AirShow
 		/** A dead engine's trail as its state has it: burning, put out (the thin dark streak that stays), or out and
 		 * running oil smoke (white glycol first on a liquid-cooled type; a feathered one thinning to the streak). */
 		void DeadEngineTrail(Craft& C, bool bFire);
+		/** (SetEngineSpent) Its dead engine's trail from From air seconds on: the kit's "spent", thinning to nothing, and
+		 * then none. False where a dead engine smokes on as before: the row off, or its only engine, which still turns. */
+		bool SpentFrom(Craft& C, double From) const;
+		/** Whether it trails smoke, or did until its dead engine had burnt off: a hit that lights a trail goes to another. */
+		static bool Smoked(const Craft& C) { return C.TrailKey != 0 || C.bBurntOff; }
+		/** (SetEngineSpent) When its windmilling airscrew seizes, air time; 0 or under for one that never does. */
+		std::vector<int> DeadSeen(const Craft& C) const;
+		double SeizesAt(const Craft& C) const;
 		/** (SetEngineOut) Told each time an aircraft's dead engines or their feathering change: when each died, and the
 		 * wing drop the newest gives. Nothing with the row off. */
 		void EnginesNow(Craft& C);

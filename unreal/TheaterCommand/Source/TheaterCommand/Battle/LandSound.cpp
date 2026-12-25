@@ -224,6 +224,21 @@ namespace LandSound
 		for (size_t K = 0; K < L.Keys.size(); ++K) if (L.Values[K].IsNumber()) Limits[L.Keys[K]] = L.Values[K].Int(10);
 		WorldTotal = L["worldTotal"].Int(WorldTotal);
 
+		// (the deep mix's rows, there only when it is laid over this one: row "deepsound")
+		DeepSwaps = DeepSound::ReadChoices(M["land"]["swap"]);
+		DeepTrees.Read(M["land"]["trees"]);
+		DeepDepthOf.clear();
+		DeepDepth = Table();
+		if (const Json& Depth = M["land"]["depth"]; Depth.IsObject())
+		{
+			for (const std::string& Name : Takes(Depth["families"])) DeepDepthOf.insert(Name);
+			ReadTable(Depth["dbByMetres"], DeepDepth);
+		}
+		DeepDip = DeepSound::Duck();
+		DeepDip.Read(M["land"]["duck"]);
+		DeepDipClose = DeepDip.BedDb < 0.0 ? std::min(0.0, M["land"]["duck"]["closeDb"].Num(0.0)) : 0.0;
+		DeepDice.Seed(Seed);
+
 		// The takes, by list name.
 		const Json& N = M["byNation"];
 		for (const char* Kind : { "rifle", "bolt", "mg", "smg", "orders", "cheer" })
@@ -855,11 +870,69 @@ namespace LandSound
 		if (Close > 0.0) { HeardList.push_back({ Now, W * Close }); HeatBy[WeightKey] += W * Close; }
 	}
 
+	void Mixer::SwapDeep(Take& T, double Far)
+	{
+		// (a piece from part-way into a take is not the take's own sound but what follows it, the earth coming down, a
+		// whine, a reload: with a whole new blast in its place every near shell would burst twice)
+		if (T.From > 0.0) return;
+		const auto Found = DeepSwaps.find(T.Name);
+		if (Found == DeepSwaps.end()) return;
+		const DeepSound::Choice& Row = Found->second;
+		std::string Name = DeepDice.Pick(Row, Far);
+		if (Name.empty()) return;
+		T.Name = std::move(Name);
+		T.Db += Row.Db;
+		if (!Row.Family.empty()) T.Family = Row.Family;
+		if (Row.bBig && Far < Row.Within) T.bBig = true;
+		T.Cut = T.CutFade = T.FadeIn = 0.0;
+		++Swapped;
+	}
+
+	std::vector<std::string> Mixer::DeepNames() const
+	{
+		std::vector<std::string> Names;
+		for (const auto& Row : DeepSwaps) DeepSound::NamesInto(Row.second, Names);
+		DeepSound::NamesInto(DeepTrees.Light, Names);
+		DeepSound::NamesInto(DeepTrees.Heavy, Names);
+		std::sort(Names.begin(), Names.end());
+		Names.erase(std::unique(Names.begin(), Names.end()), Names.end());
+		return Names;
+	}
+
+	std::string Mixer::DeepLoop(const std::string& Name, long long Number, double& OutDb, std::string& OutFamily) const
+	{
+		const auto Found = DeepSwaps.find(Name);
+		if (Found == DeepSwaps.end()) return Name;
+		const std::string Loop = DeepDice.Loop(Found->second, Number);
+		if (Loop.empty()) return Name;
+		OutDb += Found->second.Db;
+		if (!Found->second.Family.empty()) OutFamily = Found->second.Family;
+		return Loop;
+	}
+
+	void Mixer::HearTree(double Weight, const Vec& At, double Now, double Speed, const Listener& Ear, std::vector<Take>& Out)
+	{
+		// (land.trees: a tree a vehicle knocks down, heard as it strikes the ground; the lighter it is the softer, and a
+		// column through a wood one crash at a time, not all of them on top of each other)
+		const double Far = Distance(At, Ear.At);
+		const DeepSound::Choice* Row = DeepTrees.Due(Weight, Far, Now);
+		if (!Row) return;
+		EarHeight = Ear.CameraHeight;
+		Take T;
+		T.At = At;
+		T.Name = DeepDice.Pick(*Row, Far);
+		T.Family = Row->Family.empty() ? std::string("explosions") : Row->Family;
+		T.Db = Row->Db + DeepSound::Timber::Softer(Weight);
+		T.Delay = FlashToBang(Far, Speed);
+		if (Start(T, Now, Far, OnScreen ? OnScreen(At) : true, Out)) ++TreesHeard;
+	}
+
 	bool Mixer::Start(Take T, double Now, double Far, bool bOnScreen, std::vector<Take>& Out)
 	{
 		bLastTooFar = false;
 		bLastMerged = false;
 		if (T.Name.empty()) return false;
+		if (!DeepSwaps.empty()) SwapDeep(T, Far); // (row "deepsound")
 		const Family& F = FamilyOf(T.Family);
 		// Past the family's silent distance the mix's own law has it at nothing: not a drop, out of hearing.
 		if (T.bSpatial && Far > F.Silent && !T.bBig)
@@ -1127,6 +1200,18 @@ namespace LandSound
 		(T.Name + KeyNow == PieceKey ? Seen : Copies[T.Name + KeyNow]).push_back({ Now + T.Delay, T.Pitch });
 		// Down among the men the whole battle is louder (land.closeView).
 		T.Db += CloseView.At(EarHeight, 0.0);
+		if (!DeepDepthOf.empty() && T.bSpatial && DeepDepthOf.count(T.Family)) T.Db += DeepDepth.At(Far, 0.0); // (row "deepsound", land.depth)
+		if (DeepDip.BedDb < 0.0) // (row "deepsound", land.duck: a big moment by the ear, and what gives way to it)
+		{
+			if (T.bBig)
+			{
+				if (!T.bSpatial || Far < DeepDip.Within) DeepDip.Moment(Now + T.Delay);
+			}
+			else if (T.Family != "voices")
+			{
+				T.Db += DeepDipCloseDb(Now + T.Delay);
+			}
+		}
 		const double Long = Length ? Length(T.Name) : 1.5;
 		Now_.push_back({ Now + T.Delay + (T.Cut > 0.0 ? T.Cut : std::max(0.1, Long - T.From)), Far });
 		++TakesByName[T.Name];
@@ -1990,6 +2075,10 @@ namespace LandSound
 		Place.bSilent = Cover == "water";
 		Place.Db = PlaceDb + (PlaceFullDb - PlaceDb) * MeterNow + (Cover == "buildings" ? PlaceTownDb : 0.0);
 		OutBeds.push_back(Place);
+		if (const double Dip = DeepDip.DbAt(Now); Dip < 0.0) // (row "deepsound", land.duck)
+		{
+			for (Bed& Row : OutBeds) Row.Db += Dip;
+		}
 		// Rain falling (RainShare): over the place's air, sinking a little as the fight swells but heard through it, and
 		// softer the lighter it falls (a light rain a quarter of a downpour's power).
 		if (RainShare > 0.0 && !RainTake.empty())

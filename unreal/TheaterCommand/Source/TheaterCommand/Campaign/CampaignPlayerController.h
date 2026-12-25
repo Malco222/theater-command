@@ -1193,6 +1193,7 @@ public:
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
 	void OrderRaise(const FString& Key, int32 Count);
+	void RingRaise(const FString& Action) const; // what was just ordered there is heard: its engine, its gun, its boots
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
@@ -1663,6 +1664,8 @@ public:
 	bool IsMapShown() const;
 	/** A fleet in hand: picked up like an army, sent to a sea with a right-click, its ships shown as cards. */
 	bool PickUpFleet(int32 FleetId);
+	/** A fleet as the war has it now: null when there is no war, or no fleet of that number is known. (Good until the next order.) */
+	const struct FViewFleet* FleetNow(int32 FleetId) const;
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */
@@ -2095,6 +2098,12 @@ public:
 	 * and nothing done, where that fleet has no figure, no other fleet is in hand, or a card already lies over the table.
 	 */
 	bool RightClickOnFleetFigure(int32 FleetId);
+	/**
+	 * (Release 2, for the step player.) A left click on a fleet's figure, as the mouse gives it: one of his own is picked
+	 * up, or put down where it is in hand already; another country's is looked at, or attacked with the fleet in hand.
+	 * False, and nothing done, where that fleet has no figure or a card lies over the table.
+	 */
+	bool ClickOnFleetFigure(int32 FleetId);
 	/** On the approach order's card: another way up is picked. */
 	void PickApproach(int32 Index);
 	/** True while a card, a page or a screen lies over the table and its clicks do not reach the map. */
@@ -2255,7 +2264,8 @@ private:
 	void Notify(const FString& Text, double Seconds = 5.0);
 	void OpenFaceOff(int32 RegionId, bool bOpening = false, const FAttackPreview* Given = nullptr);
 	/** (tc.Speed.CardAside) OpenFaceOff(RegionId, true) with its forecast worked out on the rules' thread: the card stands at once and fills when it comes. */
-	void OpenFaceOffAside(int32 RegionId);
+	void OpenFaceOffAside(int32 RegionId, bool bWiden = true); // (bWiden: the staff brings in everyone in reach where that is the better attack; not for a row of MOVE THE ARMY, which names its corps)
+	void RowHandBack(); // the card of such a row is put away: the hand is the whole army of its province again
 	/**
 	 * (Rules 84.1.) The army in hand is ordered onto enemy ground with no army in its field. Where the town's guard
 	 * will fight, opens the attack card and returns true. Otherwise returns false (nothing is risked: no card and no
@@ -2365,6 +2375,7 @@ private:
 	int32 ArmyRegion = INDEX_NONE;
 	TArray<int32> PickedCorps;
 	TArray<int32> PickedBeforeMass; // the corps that were in hand before "send everyone" was pressed on the attack card
+	bool bRowHand = false; // the attack card was opened from a row of MOVE THE ARMY: the corps in hand are that row's and may stand in several provinces
 	TArray<FReachRegion> Reach;
 	TSet<int32> EnemyReach; // with an army in hand: the regions the enemy he can see could strike next month
 	/** (release 1) A view of the map that has been kept, to come back to: where it looks, from how far, turned and tipped how. */

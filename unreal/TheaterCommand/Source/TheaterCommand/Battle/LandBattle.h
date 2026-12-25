@@ -49,10 +49,19 @@ namespace LandFeed
 {
 	struct Grown;
 }
+namespace LandReplay
+{
+	struct Map;
+}
 namespace LandKit
 {
 	class Model;
 	struct Mesh;
+}
+namespace LandField
+{
+	struct Mesh;
+	struct ThinPaint;
 }
 struct FLandSky;
 
@@ -176,6 +185,9 @@ public:
 	void ReplayDo(const FString& Word);
 	/** The after card offers REPLAY MAP: its row on and the map laid. */
 	bool ReplayShown() const;
+	/** The key N goes to what is happening (release 2, the rule row `nextmoment`; LandBattleMoments.cpp): his own live battle
+	 * is being fought and the row is on. */
+	bool MomentsShown() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -211,6 +223,11 @@ private:
 	 * without the switch, and the battle as before. */
 	TUniquePtr<FWeatherFall> Fall;
 	bool bFalling = false;
+	/** How wet the rain leaves the open ground, 0 to 1 (RainOnField); 0 in the dry and without the row "falling". */
+	double GroundWet = 0.0;
+	/** Hands the wet ground's surface (M_LandFieldsWet, M_LandFieldTracksWet) how wet it is and the sky's light it gives back,
+	 * once the day's haze is known. */
+	void SoakGround();
 	/** The drops' colour: the haze's as HideTheTable lays it for the weather, times the weather's InkOverHaze. */
 	FLinearColor FallInk = FLinearColor(0.5f, 0.52f, 0.55f, 1.0f);
 	TSharedPtr<SLandBattleScreen> Screen;
@@ -228,6 +245,9 @@ private:
 	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldRowsMap;
+	/** With it, each field's plain tone (FieldMap::Paint). */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> FieldPaintMap;
 	/** The ground's paint under the vehicles' marks (release 2, "trackprints": MakeTracksInk); none, and they are painted
 	 * strips on GroundInk. Whatever GroundInk is told once the battle stands, it is told too. */
 	UPROPERTY()
@@ -339,12 +359,28 @@ private:
 		/** Each a static mesh of its own (GS8: drawn from the engine's cached draw commands), or with
 		 * -TheaterLandTilesProcedural a procedural mesh as before. */
 		TWeakObjectPtr<UMeshComponent> Near, Far, Built;
+		/** Where many field walls stand on it (Tile::BuiltFar): what stands on it with the walls plain, in Built's place from
+		 * LandField::Tile::BuiltFrom metres on. */
+		TWeakObjectPtr<UMeshComponent> BuiltFar;
+		bool bBuiltFarShown = false;
 		/** Once a hole is dug in it, its near ground by parts (LandCrater::Dug), drawn in Near's place. */
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> NearParts;
 		bool bNearShown = false;
 		double FarFrom = 0.0;
+		/** Under a low sun, what throws Near's and Far's shadow in their place (SinkGroundShade); none otherwise. */
+		TWeakObjectPtr<UStaticMeshComponent> SunkNear, SunkFar;
+		/** The same for NearParts (SinkPart), in SunkNear's place once the tile is dug in. */
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> SunkParts;
 	};
 	TArray<FTileDrawn> Tiles;
+	/** The row "lowsunshade": under a sun lower than 24 degrees the ground's shadow is thrown by copies of its tiles laid a
+	 * little under it, and by nothing else of the ground's (holes, torn squares, tracks). Thrown by the ground itself, a
+	 * shadow so slanted falls on the very triangle that throws it wherever the engine's shadow map is a hand too coarse:
+	 * whole triangles dark and others not, changing as the eye moves (Orel, the Mac's night of 25 December). */
+	void SinkGroundShade();
+	/** One part of a tile dug in, as it is now with its holes: its shadow's own copy made or made anew. */
+	void SinkPart(int32 TileIndex, int32 Part);
+	bool bGroundShadeSunk = false;
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> FieldMeshes;
 	/** GS8: the ground tiles' own static meshes and their components. */
@@ -539,6 +575,14 @@ private:
 	 * shade (ClutterCopyOf, -1 none). */
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ClutterCopies;
+	/** The trees that stand on to the horizon ("farcrowns"), how far (their drawing distance, Unreal's units) with
+	 * tc.Battle.FarCrowns at 1 and at 0 (where they ended before), and which of the two they are at (TurnFarCrowns). */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FarCrownCopies;
+	int32 FarCrownsEnd = 0, NearCrownsEnd = 0;
+	bool bFarCrownsShown = true;
+	/** tc.Battle.FarCrowns, looked at every frame and acted on when it changes: the woods to the horizon, or not. */
+	void TurnFarCrowns();
 	TArray<int32> ClutterCopyOf;
 	/** GS9: a clutter mesh's shadowed twin (by ClutterCopies' number; -1 none): the corn's bundles cast their shadow
 	 * only within -TheaterLandCornShadowTo= (25 m) of the eye, laid there in the twin (LandCarpet's ShadowTo). */
@@ -778,6 +822,9 @@ private:
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundAttenuation>> Families;
 	TSet<FName> SoundsMissing;
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music and its background; null with both off. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	void PlaySoundtrack(double RealDt, double EarX, double EarY, double EyeHeight, int32 Fighting);
 	/** The beds, one loop each, at the level the mixer says. */
 	UPROPERTY()
 	TMap<FName, TObjectPtr<UAudioComponent>> BedPlayers;
@@ -1139,6 +1186,15 @@ private:
 	void TickFieldNotes();
 	/** The replay map: laid once the after card is up (its row on), its 20 seconds played (LandBattleReplay.cpp). */
 	void TickReplay(double Real);
+	/** The hedgerows, walls, lanes and houses the scene laid, put on a staff map (LandBattleReplay.cpp). */
+	void GroundOnMap(LandReplay::Map& Out) const;
+	/** The battle's moments, release 2 (LandBattleMoments.cpp). Each frame of a live battle: what has happened read, and
+	 * while a quiet stretch is passed over the clock run fast to the next; the battle time to show, To where nothing is
+	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
+	 * moment's place, its unit in his hand if it is his. */
+	double MomentClock(double From, double To, double Real);
+	void NextMoment();
+	void GoToMoment(int32 Which);
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
@@ -1491,6 +1547,10 @@ private:
 	int32 TeamGunKind(const std::string& File);
 	/** This frame's tracks on the ground: each moving tank's and lorry's marks, the corn laid flat behind her. */
 	void MakeRuts();
+	/** A piece laid on the ground (Kind as TornChanged's: 0 a patch's shell holes, 1 the vehicles' painted marks, 2 a dug
+	 * tile's part; 3 an old wreck's scorched patch, its points told from At) in M_LandFields' colours, or null where the
+	 * ground is drawn without the fields' map ("fieldrows"). Kept: only what changed is worked out again. */
+	const LandField::ThinPaint* ThinOf(int32 Kind, int32 A, int32 B, const LandField::Mesh& M, const FVector& At = FVector::ZeroVector);
 	/** The dug ground's parts (LandCrater::Dug): made when a tile is first dug in, sent again when cut. */
 	void SendDug();
 	/** GS8: a torn piece just sent into its procedural section (its baked mesh, if any, let go). */

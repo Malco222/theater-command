@@ -1,6 +1,7 @@
 #include "Campaign/CampaignSounds.h"
 
 #include "TheaterCommand.h"
+#include "Campaign/CampaignView.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -55,7 +56,8 @@ namespace
 	 * defeat have their recordings too, under the same names; and the train its own (train_loop, of the first
 	 * approved batch). Nothing keeps a synthesised stand-in any more.
 	 * CUT BY BRIAN at the same check, and silent until a new take passes his ear: the horses, the bugle and the
-	 * ship's horn. They have no stand-in either: see Silent below. (The hammer was cut with them; at his third
+	 * ship's horn (ships have had sounds of their own in its place since 25 December 2026: see ShipSounds below). They
+	 * have no stand-in either: see Silent below. (The hammer was cut with them; at his third
 	 * check, 15:51 UTC the same day, a steel hammer on an anvil passed, and the rifles became a line of real
 	 * Lee-Enfields under the same name. The horses and the ship's horn were cut again.)
 	 * The pack's cues for a submarine, a carrier, a landing craft and an aircraft (dive_alarm, surfacing,
@@ -74,6 +76,8 @@ namespace
 		{ TEXT("bomber_drone"), TEXT("bomber_drone"), 6.0f },
 		{ TEXT("fighter_pass"), TEXT("fighter_pass"), 0.0f },
 		{ TEXT("machine_gun"), TEXT("machine_gun"), 0.0f },
+		{ TEXT("mortar_fire"), TEXT("mortar_fire"), 0.0f }, // a mortar brigade ordered on the BUILD screen
+		{ TEXT("parachute_open"), TEXT("parachute_open"), 0.0f }, // and paratroopers
 		{ TEXT("rifles"), TEXT("rifles"), 0.0f },
 		{ TEXT("ship_guns"), TEXT("ship_guns"), 0.0f },
 		{ TEXT("battle"), TEXT("battle_loop"), 5.0f }, // any unit in a fight
@@ -105,46 +109,111 @@ namespace
 	/** The moments Brian cut on 18 November 2026: they play nothing, neither a recording nor a stand-in, until a new take passes his ear. */
 	const TCHAR* const Silent[] = { TEXT("horses"), TEXT("bugle"), TEXT("ship_horn") };
 
+	/** One recording by its file's name, loaded once: nothing where it has not been brought in (the log says so once, with what is heard instead). */
+	USoundBase* Recorded(const TCHAR* Recording, const TCHAR* Name, const TCHAR* Instead)
+	{
+		static TMap<FName, TWeakObjectPtr<USoundBase>> Known;
+		static TSet<FName> Missing;
+		const FName Key(Recording);
+		if (const TWeakObjectPtr<USoundBase>* Found = Known.Find(Key))
+		{
+			if (Found->IsValid())
+			{
+				return Found->Get();
+			}
+		}
+		if (Missing.Contains(Key))
+		{
+			return nullptr;
+		}
+		USoundBase* Sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Sounds/Real/%s.%s"), Recording, Recording), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Sound)
+		{
+			Missing.Add(Key);
+			UE_LOG(LogTheater, Display, TEXT("Sound: the recording %s has not been brought in (run Tools/build_sounds.sh): %s %s"), Recording, Name, Instead);
+			return nullptr;
+		}
+		Known.Add(Key, Sound);
+		return Sound;
+	}
+
 	/** The real recording for one of the game's names, and how long it plays: nothing where there is none, or it has not been brought in. */
 	USoundBase* FindReal(const TCHAR* Name, float& OutSeconds)
 	{
 		static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("TheaterOldSounds"));
-		static TMap<FName, TWeakObjectPtr<USoundBase>> Known;
-		static TSet<FName> Missing;
 		if (bOld)
 		{
 			return nullptr;
 		}
 		for (const FRealSound& Each : RealSounds)
 		{
-			if (FCString::Strcmp(Each.Name, Name) != 0)
+			if (FCString::Strcmp(Each.Name, Name) == 0)
+			{
+				OutSeconds = Each.Seconds;
+				return Recorded(Each.Recording, Name, TEXT("plays its stand-in"));
+			}
+		}
+		return nullptr;
+	}
+
+	/**
+	 * Ships (Brian, 25 December 2026: "Like planes I want ships to have real sounds when I click on them"; row
+	 * shipanswers). Every ship called the horn he had cut, so a click on one was silent where a click on aircraft
+	 * plays a fighter passing. Each kind of ship now has its own answer of four to six seconds, mixed from real
+	 * recordings only and with no horn, whistle or alarm of a ship in trouble: the credits are in Sounds/Real. Where a
+	 * kind has two takes they are played in turn. Only one ship speaks at a time: the next one clicked cuts the last
+	 * one short, so that going quickly through a fleet never piles one on another.
+	 */
+	struct FShipSound
+	{
+		const TCHAR* Name; // the game's name for it, as OfFleet and OfOrder give it
+		const TCHAR* Takes[2]; // the recordings; the second may be null
+	};
+	const FShipSound ShipSounds[] = {
+		{ TEXT("ship_answer_battleship"), { TEXT("ship_answer_battleship_1"), TEXT("ship_answer_battleship_2") } },
+		{ TEXT("ship_answer_carrier"), { TEXT("ship_answer_carrier_1"), TEXT("ship_answer_carrier_2") } },
+		{ TEXT("ship_answer_cruiser"), { TEXT("ship_answer_cruiser_1"), TEXT("ship_answer_cruiser_2") } },
+		{ TEXT("ship_answer_destroyer"), { TEXT("ship_answer_destroyer_1"), TEXT("ship_answer_destroyer_2") } },
+		{ TEXT("ship_answer_submarine"), { TEXT("ship_answer_submarine_1"), TEXT("ship_answer_submarine_2") } },
+		{ TEXT("ship_answer_transport"), { TEXT("ship_answer_transport_1"), nullptr } }, // corps that sail
+		{ TEXT("ship_answer_far"), { TEXT("ship_answer_far_1"), nullptr } }, // known only from a report
+	};
+
+	/** Plays a ship's answer. False: the name is no ship's. */
+	bool PlayShip(const UObject* World, const TCHAR* Name, float Loud, float Pitch)
+	{
+		constexpr int32 Kinds = UE_ARRAY_COUNT(ShipSounds);
+		static int32 Turn[Kinds] = {};
+		static TWeakObjectPtr<UAudioComponent> Speaking;
+		for (int32 Index = 0; Index < Kinds; ++Index)
+		{
+			const FShipSound& Ship = ShipSounds[Index];
+			if (FCString::Strcmp(Ship.Name, Name) != 0)
 			{
 				continue;
 			}
-			OutSeconds = Each.Seconds;
-			const FName Key(Each.Recording);
-			if (const TWeakObjectPtr<USoundBase>* Found = Known.Find(Key))
+			if (!CampaignSounds::ShipsAnswer())
 			{
-				if (Found->IsValid())
-				{
-					return Found->Get();
-				}
+				return true;
 			}
-			if (Missing.Contains(Key))
-			{
-				return nullptr;
-			}
-			USoundBase* Sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Sounds/Real/%s.%s"), Each.Recording, Each.Recording), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			const TCHAR* const Take = Ship.Takes[1] && Turn[Index] % 2 == 1 ? Ship.Takes[1] : Ship.Takes[0];
+			USoundBase* const Sound = Recorded(Take, Name, TEXT("is silent"));
 			if (!Sound)
 			{
-				Missing.Add(Key);
-				UE_LOG(LogTheater, Display, TEXT("Sound: the recording %s has not been brought in (run Tools/build_sounds.sh): %s plays its stand-in"), Each.Recording, Name);
-				return nullptr;
+				return true;
 			}
-			Known.Add(Key, Sound);
-			return Sound;
+			++Turn[Index];
+			const bool bCuts = Speaking.IsValid() && Speaking->IsPlaying();
+			if (bCuts)
+			{
+				Speaking->FadeOut(0.25f, 0.0f);
+			}
+			// (and never quite the same note twice)
+			Speaking = UGameplayStatics::SpawnSound2D(World, Sound, Loud, Pitch * FMath::FRandRange(0.97f, 1.03f), 0.0f, nullptr, false, true);
+			UE_LOG(LogTheater, Verbose, TEXT("Sound: %s answers (%s), at %.2f%s"), Name, Take, Loud, bCuts ? TEXT(", and cuts the last ship short") : TEXT(""));
+			return true;
 		}
-		return nullptr;
+		return false;
 	}
 }
 
@@ -164,6 +233,10 @@ void CampaignSounds::Play(const UObject* World, const TCHAR* Name, float Volume,
 	}
 	// "-TheaterQuiet" plays everything too softly to hear: for trying the sound out without disturbing anyone.
 	static const bool bQuiet = FParse::Param(FCommandLine::Get(), TEXT("TheaterQuiet"));
+	if (PlayShip(World, Name, bQuiet ? Volume * 0.001f : FMath::Min(Volume * 2.5f, 1.0f), Pitch)) // (as loud as the recordings below)
+	{
+		return;
+	}
 	float Seconds = 0.0f;
 	if (USoundBase* Recording = FindReal(Name, Seconds))
 	{
@@ -256,6 +329,39 @@ const TCHAR* CampaignSounds::OfArmy(const TArray<FString>& Kinds, const FString&
 	return TEXT("marching");
 }
 
+const TCHAR* CampaignSounds::OfUnit(const FString& Id)
+{
+	static const TCHAR* const Units[][2] = {
+		{ TEXT("arm"), TEXT("tank_engine") },
+		{ TEXT("heavy"), TEXT("tank_engine") },
+		{ TEXT("mot"), TEXT("truck_engine") },
+		{ TEXT("cav"), TEXT("horses") },
+		{ TEXT("art"), TEXT("field_gun") },
+		{ TEXT("at"), TEXT("tank_gun") },
+		{ TEXT("mg"), TEXT("machine_gun") },
+		{ TEXT("mor"), TEXT("mortar_fire") },
+		{ TEXT("para"), TEXT("parachute_open") },
+		{ TEXT("bmr"), TEXT("bomber_drone") },
+		{ TEXT("ftr"), TEXT("fighter_pass") },
+	};
+	for (const TCHAR* const (&Each)[2] : Units)
+	{
+		if (Id == Each[0])
+		{
+			return Each[1];
+		}
+	}
+	static const TCHAR* const Ships[] = { TEXT("dd"), TEXT("ss"), TEXT("tp"), TEXT("ca"), TEXT("bb"), TEXT("cv") };
+	for (const TCHAR* const Ship : Ships)
+	{
+		if (Id == Ship)
+		{
+			return nullptr;
+		}
+	}
+	return TEXT("marching"); // riflemen, mountain troops, engineers
+}
+
 const TCHAR* CampaignSounds::OfOrder(const FString& Key)
 {
 	if (Key.StartsWith(TEXT("corps:arm"))) return TEXT("tank_engine");
@@ -265,6 +371,31 @@ const TCHAR* CampaignSounds::OfOrder(const FString& Key)
 	if (Key.StartsWith(TEXT("corps:"))) return TEXT("marching");
 	if (Key.StartsWith(TEXT("air:bmr"))) return TEXT("bomber_drone");
 	if (Key.StartsWith(TEXT("air:"))) return TEXT("fighter_pass");
-	if (Key.StartsWith(TEXT("ship:"))) return TEXT("ship_horn");
+	if (Key.StartsWith(TEXT("ship:bb"))) return TEXT("ship_answer_battleship");
+	if (Key.StartsWith(TEXT("ship:cv"))) return TEXT("ship_answer_carrier");
+	if (Key.StartsWith(TEXT("ship:ca"))) return TEXT("ship_answer_cruiser");
+	if (Key.StartsWith(TEXT("ship:dd"))) return TEXT("ship_answer_destroyer");
+	if (Key.StartsWith(TEXT("ship:ss"))) return TEXT("ship_answer_submarine");
+	if (Key.StartsWith(TEXT("ship:"))) return TEXT("ship_answer_transport");
 	return TEXT("hammer");
+}
+
+const TCHAR* CampaignSounds::OfFleet(const FViewFleet* Fleet)
+{
+	if (!Fleet || Fleet->bReport)
+	{
+		return TEXT("ship_answer_far");
+	}
+	if (Fleet->Battleships > 0) return TEXT("ship_answer_battleship");
+	if (Fleet->Carriers > 0) return TEXT("ship_answer_carrier");
+	if (Fleet->Cruisers > 0) return TEXT("ship_answer_cruiser");
+	if (Fleet->Destroyers > 0) return TEXT("ship_answer_destroyer");
+	if (Fleet->Submarines > 0) return TEXT("ship_answer_submarine");
+	return TEXT("ship_answer_far");
+}
+
+bool CampaignSounds::ShipsAnswer()
+{
+	// (read each time: OPTIONS takes the word out and puts it back while the game runs)
+	return FParse::Param(FCommandLine::Get(), TEXT("TheaterShipAnswers"));
 }

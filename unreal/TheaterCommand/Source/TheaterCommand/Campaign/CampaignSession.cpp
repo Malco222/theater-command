@@ -721,6 +721,8 @@ namespace
 			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
 			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
 			TEXT("airRules"),
+			// (and how many aircraft it draws, the row flyFullRaid, told the same way)
+			TEXT("airDrawn"),
 		};
 		return Own.Contains(Function);
 	}
@@ -1533,6 +1535,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("voyageLog"), Out.bVoyageLog); // (release 2, voyage.ts)
 	Object->TryGetBoolField(TEXT("sailors"), Out.bSailors); // (release 2, the sea field's sailor rules: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("ownWater"), Out.bOwnWater); // (release 2, the sea field's own water: battle/sea/ticket.ts)
+	Object->TryGetBoolField(TEXT("seaOrders"), Out.bSeaOrders); // (release 2, the sea field's admiral: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaMines"), Out.bSeaMines); // (release 2, mines.ts)
 	Object->TryGetBoolField(TEXT("heavySeas"), Out.bHeavySeas); // (release 2, heavyseas.ts)
 	Object->TryGetBoolField(TEXT("shadowRelay"), Out.bShadowRelay); // (release 2, shadow.ts)
@@ -1693,6 +1696,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
 	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
+	Object->TryGetBoolField(TEXT("secondfront"), Out.bSecondFront); // (release 2, secondfront.ts: the second front comes when the map says so)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
@@ -5444,6 +5448,7 @@ namespace
 				Entry->TryGetStringField(TEXT("where"), Unit.Where);
 				Entry->TryGetStringField(TEXT("note"), Unit.Note);
 				Entry->TryGetStringField(TEXT("ready"), Unit.Ready);
+				Entry->TryGetStringField(TEXT("tag"), Unit.Tag);
 				Entry->TryGetStringField(TEXT("pays"), Unit.Pays);
 				Entry->TryGetNumberField(TEXT("cost"), Unit.Cost);
 				Entry->TryGetNumberField(TEXT("turns"), Unit.Turns);
@@ -5470,6 +5475,7 @@ namespace
 							(*NeedEntry)->TryGetStringField(TEXT("terms"), Need.Terms);
 							(*NeedEntry)->TryGetStringField(TEXT("act"), Need.Act);
 							(*NeedEntry)->TryGetStringField(TEXT("whyNot"), Need.WhyNot);
+							(*NeedEntry)->TryGetStringField(TEXT("under"), Need.Under);
 							(*NeedEntry)->TryGetNumberField(TEXT("n"), Need.Count);
 							(*NeedEntry)->TryGetBoolField(TEXT("ok"), Need.bOk);
 							(*NeedEntry)->TryGetBoolField(TEXT("can"), Need.bCan);

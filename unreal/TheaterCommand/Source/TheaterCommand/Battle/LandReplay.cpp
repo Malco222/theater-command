@@ -101,6 +101,145 @@ namespace LandReplay
 			return false;
 		}
 
+		/** Every block of the recording's views on the map, each with its marks, its way and its end (Map's Pieces and what is
+		 * read off them), laid afresh. */
+		void LayUnits(const LandFeed::Recording& Rec, Map& M)
+		{
+			M.Pieces.clear();
+			M.bUnfound = M.bDestroyed = M.bFled = M.bFellBack = M.bGone = false;
+			for (std::vector<std::string>& Names : M.Nations)
+			{
+				Names.clear();
+			}
+			// (the views the rules took as the battle ended: they know every block, so a live map takes what his side knew
+			// the view before)
+			auto After = [&](const LandFeed::View& V) { return V.bOver || (Rec.bOver && Rec.End > 0.0 && V.T >= Rec.End - 1.0e-6); };
+			std::map<int, size_t> Index;
+			std::vector<char> Stopped;
+			for (const LandFeed::View& V : Rec.Views)
+			{
+				const bool bAfter = After(V);
+				if (M.Me >= 0 && !bAfter)
+				{
+					M.PlayEnd = V.T;
+					M.Found = 0;
+					M.Enemies = 0;
+					for (const LandFeed::Unit& U : V.Units)
+					{
+						if (U.Side >= 0 && U.Side <= 1 && U.Side != M.Me)
+						{
+							++M.Enemies;
+							M.Found += U.bKnown ? 1 : 0;
+						}
+					}
+				}
+				for (const LandFeed::Unit& U : V.Units)
+				{
+					if (U.Side < 0 || U.Side > 1)
+					{
+						continue;
+					}
+					auto Found = Index.find(U.Id);
+					if (Found == Index.end())
+					{
+						Piece P;
+						P.Id = U.Id;
+						P.Side = U.Side;
+						for (const LandFeed::Block& B : Rec.Blocks)
+						{
+							if (B.Id == U.Id)
+							{
+								P.Nat = B.Nat;
+								if (B.W > 0.0 && B.D > 0.0)
+								{
+									P.W = B.W;
+									P.D = B.D;
+								}
+								break;
+							}
+						}
+						Found = Index.emplace(U.Id, M.Pieces.size()).first;
+						M.Pieces.push_back(P);
+						Stopped.push_back(0);
+					}
+					Piece& P = M.Pieces[Found->second];
+					if (Stopped[Found->second])
+					{
+						// (destroyed: held where it stood)
+						continue;
+					}
+					// (a view twice at one time: the later stands)
+					if (!P.Marks.empty() && P.Marks.back().T >= V.T)
+					{
+						P.Marks.pop_back();
+					}
+					Mark K;
+					K.T = V.T;
+					K.X = U.X;
+					K.Y = U.Y;
+					K.Face = U.Face;
+					K.State = U.State;
+					K.bSeen = M.Me < 0 || U.Side == M.Me || (bAfter ? !P.Marks.empty() && P.Marks.back().bSeen : U.bKnown);
+					P.Marks.push_back(K);
+					if (K.bSeen && U.Str <= 0.0 && U.State != "gone" && U.State != "withdrawn")
+					{
+						P.Ended = End::Destroyed;
+						P.EndedAt = V.T;
+						Stopped[Found->second] = 1;
+					}
+					if (K.bSeen && P.Kind.empty())
+					{
+						for (const LandFeed::Block& B : Rec.Blocks)
+						{
+							if (B.Id == U.Id)
+							{
+								P.Kind = B.Kind;
+								break;
+							}
+						}
+					}
+				}
+			}
+			for (Piece& P : M.Pieces)
+			{
+				if (P.Ended == End::None && !P.Marks.empty() && P.Marks.back().T < M.T1 - 1.0e-6 && P.Marks.back().State != "gone" && P.Marks.back().State != "withdrawn")
+				{
+					// (in no later view, the recording silent on why: gone from the first view without it)
+					P.Ended = End::Gone;
+					P.EndedAt = M.T1;
+					for (const LandFeed::View& V : Rec.Views)
+					{
+						if (V.T > P.Marks.back().T + 1.0e-6)
+						{
+							P.EndedAt = V.T;
+							break;
+						}
+					}
+				}
+				M.bDestroyed = M.bDestroyed || P.Ended == End::Destroyed;
+				M.bGone = M.bGone || P.Ended == End::Gone;
+				for (const Mark& K : P.Marks)
+				{
+					M.bUnfound = M.bUnfound || !K.bSeen;
+					M.bFled = M.bFled || K.State == "gone";
+					M.bFellBack = M.bFellBack || K.State == "withdrawn";
+				}
+				for (size_t K = 0; K < P.Marks.size(); ++K)
+				{
+					const Mark& A = P.Marks[K];
+					if (P.Way.empty() || K + 1 == P.Marks.size() || std::hypot(A.X - P.Way.back().X, A.Y - P.Way.back().Y) >= WayStep)
+					{
+						// (the last mark replaces a kept point too near it, so the way ends where the block does)
+						if (K + 1 == P.Marks.size() && P.Way.size() > 1 && std::hypot(A.X - P.Way.back().X, A.Y - P.Way.back().Y) < WayStep)
+						{
+							P.Way.pop_back();
+						}
+						P.Way.push_back({ A.T, A.X, A.Y });
+					}
+				}
+			}
+		}
+
 		/** When each of the map's fieldworks is found (Shape::bFound), once its blocks' marks are laid. */
 		void FindWorks(const LandFeed::Field& F, Map& M)
 		{
@@ -112,6 +251,8 @@ namespace LandReplay
 				{
 					continue;
 				}
+				S.bFound = false;
+				S.FoundAt = 0.0;
 				bool bOwn = M.Me < 0;
 				for (const Point& Each : S.Rings.front())
 				{
@@ -535,133 +676,7 @@ namespace LandReplay
 			M.bWorks = M.bWorks || Each.Kind == Look::Works;
 		}
 
-		// (the views the rules took as the battle ended: they know every block, so a live map takes what his side knew
-		// the view before)
-		auto After = [&](const LandFeed::View& V) { return V.bOver || (Rec.bOver && Rec.End > 0.0 && V.T >= Rec.End - 1.0e-6); };
-		std::map<int, size_t> Index;
-		std::vector<char> Stopped;
-		for (const LandFeed::View& V : Rec.Views)
-		{
-			const bool bAfter = After(V);
-			if (M.Me >= 0 && !bAfter)
-			{
-				M.PlayEnd = V.T;
-				M.Found = 0;
-				M.Enemies = 0;
-				for (const LandFeed::Unit& U : V.Units)
-				{
-					if (U.Side >= 0 && U.Side <= 1 && U.Side != M.Me)
-					{
-						++M.Enemies;
-						M.Found += U.bKnown ? 1 : 0;
-					}
-				}
-			}
-			for (const LandFeed::Unit& U : V.Units)
-			{
-				if (U.Side < 0 || U.Side > 1)
-				{
-					continue;
-				}
-				auto Found = Index.find(U.Id);
-				if (Found == Index.end())
-				{
-					Piece P;
-					P.Id = U.Id;
-					P.Side = U.Side;
-					for (const LandFeed::Block& B : Rec.Blocks)
-					{
-						if (B.Id == U.Id)
-						{
-							P.Nat = B.Nat;
-							if (B.W > 0.0 && B.D > 0.0)
-							{
-								P.W = B.W;
-								P.D = B.D;
-							}
-							break;
-						}
-					}
-					Found = Index.emplace(U.Id, M.Pieces.size()).first;
-					M.Pieces.push_back(P);
-					Stopped.push_back(0);
-				}
-				Piece& P = M.Pieces[Found->second];
-				if (Stopped[Found->second])
-				{
-					// (destroyed: held where it stood)
-					continue;
-				}
-				// (a view twice at one time: the later stands)
-				if (!P.Marks.empty() && P.Marks.back().T >= V.T)
-				{
-					P.Marks.pop_back();
-				}
-				Mark K;
-				K.T = V.T;
-				K.X = U.X;
-				K.Y = U.Y;
-				K.Face = U.Face;
-				K.State = U.State;
-				K.bSeen = M.Me < 0 || U.Side == M.Me || (bAfter ? !P.Marks.empty() && P.Marks.back().bSeen : U.bKnown);
-				P.Marks.push_back(K);
-				if (K.bSeen && U.Str <= 0.0 && U.State != "gone" && U.State != "withdrawn")
-				{
-					P.Ended = End::Destroyed;
-					P.EndedAt = V.T;
-					Stopped[Found->second] = 1;
-				}
-				if (K.bSeen && P.Kind.empty())
-				{
-					for (const LandFeed::Block& B : Rec.Blocks)
-					{
-						if (B.Id == U.Id)
-						{
-							P.Kind = B.Kind;
-							break;
-						}
-					}
-				}
-			}
-		}
-		for (Piece& P : M.Pieces)
-		{
-			if (P.Ended == End::None && !P.Marks.empty() && P.Marks.back().T < M.T1 - 1.0e-6 && P.Marks.back().State != "gone" && P.Marks.back().State != "withdrawn")
-			{
-				// (in no later view, the recording silent on why: gone from the first view without it)
-				P.Ended = End::Gone;
-				P.EndedAt = M.T1;
-				for (const LandFeed::View& V : Rec.Views)
-				{
-					if (V.T > P.Marks.back().T + 1.0e-6)
-					{
-						P.EndedAt = V.T;
-						break;
-					}
-				}
-			}
-			M.bDestroyed = M.bDestroyed || P.Ended == End::Destroyed;
-			M.bGone = M.bGone || P.Ended == End::Gone;
-			for (const Mark& K : P.Marks)
-			{
-				M.bUnfound = M.bUnfound || !K.bSeen;
-				M.bFled = M.bFled || K.State == "gone";
-				M.bFellBack = M.bFellBack || K.State == "withdrawn";
-			}
-			for (size_t K = 0; K < P.Marks.size(); ++K)
-			{
-				const Mark& A = P.Marks[K];
-				if (P.Way.empty() || K + 1 == P.Marks.size() || std::hypot(A.X - P.Way.back().X, A.Y - P.Way.back().Y) >= WayStep)
-				{
-					// (the last mark replaces a kept point too near it, so the way ends where the block does)
-					if (K + 1 == P.Marks.size() && P.Way.size() > 1 && std::hypot(A.X - P.Way.back().X, A.Y - P.Way.back().Y) < WayStep)
-					{
-						P.Way.pop_back();
-					}
-					P.Way.push_back({ A.T, A.X, A.Y });
-				}
-			}
-		}
+		LayUnits(Rec, M);
 		if (M.Pieces.empty())
 		{
 			OutWhy = "the views hold no units";
@@ -671,6 +686,18 @@ namespace LandReplay
 		NameNations(Rec, M);
 		Out = std::move(M);
 		return true;
+	}
+
+	void Refresh(const LandFeed::Recording& Rec, Map& M)
+	{
+		if (Rec.Views.empty())
+		{
+			return;
+		}
+		M.T1 = Rec.Views.back().T;
+		LayUnits(Rec, M);
+		FindWorks(Rec.Ground, M);
+		NameNations(Rec, M);
 	}
 
 	std::vector<std::pair<double, double>> Across(const Shape& S, double Y)
@@ -978,6 +1005,43 @@ namespace LandReplay
 		return Out;
 	}
 
+	std::vector<std::pair<double, double>> WayKnown(const Piece& P, double From, double T)
+	{
+		std::vector<std::pair<double, double>> Out;
+		const Pose Now = PoseAt(P, T);
+		if (!Now.bThere || !Now.bSeen)
+		{
+			return Out;
+		}
+		// (where it was at From, if he knew it then; each view's place since, from nothing again after one that did not
+		// know it)
+		if (const Pose Then = PoseAt(P, From); From < T && Then.bThere && Then.bSeen)
+		{
+			Out.emplace_back(Then.X, Then.Y);
+		}
+		for (const Mark& K : P.Marks)
+		{
+			if (K.T >= T)
+			{
+				break;
+			}
+			if (K.T <= From)
+			{
+				continue;
+			}
+			if (!K.bSeen)
+			{
+				Out.clear();
+			}
+			else
+			{
+				Out.emplace_back(K.X, K.Y);
+			}
+		}
+		Out.emplace_back(Now.X, Now.Y);
+		return Out;
+	}
+
 	Pose Drawn(const Map& M, const Piece& P, const Pose& At)
 	{
 		Pose Out = At;
@@ -1029,7 +1093,7 @@ namespace LandReplay
 
 	std::pair<double, double> Fit::On(double X, double Y) const
 	{
-		return { X0 + X * Scale, Y0 + (H - Y) * Scale };
+		return { X0 + (bTurned ? W - X : X) * Scale, Y0 + (bTurned ? Y : H - Y) * Scale };
 	}
 
 	void Player::Open()

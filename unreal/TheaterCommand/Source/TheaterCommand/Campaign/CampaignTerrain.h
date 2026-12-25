@@ -62,6 +62,23 @@ public:
 	float MetresAt(double X, double Y) const;
 
 	/**
+	 * (Speed, 25 December 2026: tc.Speed.SunMarch.) A height in metres that MetresAt(X, Y) is not above, answered
+	 * without reading the heights round the place: from a number kept for each small block of the world's heights.
+	 * Where MetresAt reads the map's own heights no such number is kept, and the answer is the largest float there
+	 * is. For asking cheaply whether the ground at a place can stand above some line at all.
+	 */
+	float MetresAtMost(double X, double Y) const;
+
+	/** The same asked once for every place of a box: a height in metres that MetresAt is above nowhere from (MinX, MinY) to (MaxX, MaxY), or the largest float there is. */
+	float MetresAtMostOver(double MinX, double MinY, double MaxX, double MaxY) const;
+
+	/**
+	 * Makes what MetresAtMost answers from, here and now on the calling thread, if nobody has yet: called before
+	 * many threads ask at once, so that none of them is the one to make it.
+	 */
+	void ReadyMetresAtMost() const;
+
+	/**
 	 * The height a fine sheet of the world gives ground at a place well inland, reckoned at the place itself and not
 	 * read off a grid: for what is built once on ground whose fine sheet comes and goes (a town, a river, a railway).
 	 */

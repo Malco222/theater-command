@@ -1,0 +1,16 @@
+# N, straight to the first gun: from the opening card into the fight in some seven seconds, and half a minute of it after.
+# (Battle/SeaLiveDrive.h says what each line does. Tools/sea_live/run.sh plays this same file against the rules first.)
+2.5     picture 01-the-card
+4       key N
++0.12   picture 02-the-dark-coming
++0.8    picture 03-on-the-plot
+@256    picture 04-there-low-beside-his-flagship
++1      picture 05-the-first-guns
++2      key 1
++0.5    order enemy 0
++2      picture 06-in-the-fight
++4      press film
++4      picture 07-the-film
++4      key N
++1      picture 08-nothing-to-pass-over
++2      quit

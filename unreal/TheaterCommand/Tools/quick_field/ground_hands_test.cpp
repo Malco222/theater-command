@@ -76,7 +76,7 @@ namespace
 				for (const double One : { T.X0, T.Y0, T.X1, T.Y1, T.Spacing }) Put(Out, One);
 				Put(Out, T.ZMin);
 				Put(Out, T.ZMax);
-				for (const LandField::Mesh* M : { &T.Near, &T.Far, &T.Built }) PutMesh(Out, *M);
+				for (const LandField::Mesh* M : { &T.Near, &T.Far, &T.Built, &T.BuiltFar }) PutMesh(Out, *M);
 			}
 		for (int K = 0; K < static_cast<int>(LandField::Base::Count); ++K)
 		{
