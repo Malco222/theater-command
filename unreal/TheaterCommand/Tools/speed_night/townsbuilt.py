@@ -104,6 +104,19 @@ def flight(folder, name):
     return done
 
 
+def months(folder, name):
+    """The numbers of a flight's steps that ended a month, in the order of its log."""
+    path = os.path.join(folder, name + '.log')
+    found = []
+    if os.path.exists(path):
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                m = STEP.search(line)
+                if m and m[2] == 'end-month':
+                    found.append(int(m[1]))
+    return found
+
+
 def both(values, fmt='%.0f'):
     """Each flight's figure, one after another; said once where they are the same."""
     said = [fmt % v for v in values]
@@ -225,6 +238,16 @@ def main():
     if lines:
         less, word = told(whole['off'], whole['on'])
         print(f"== SO, the whole sitting after its launch: the towns' buildings take {both(whole['off'])} ms of the game thread off and {both(whole['on'])} on: {word}")
+    # (a month's end builds the towns again only where a town changed in it: a month that changed none prices nothing)
+    ended = sorted(set(k for f in flights for k in months(folder, f['name'])))
+    if ended:
+        said = []
+        for k in ended:
+            most = max(sum(1 for b in f['built'] if b['step'][0] == k) for f in flights)
+            said.append(f"step {k} {'built the towns again' if most else 'changed no town and built none (it prices nothing)'}")
+        print('   the months played: ' + '; '.join(said))
+        if not any('again' in word for word in said):
+            print("   NO MONTH'S END BUILT THE TOWNS AGAIN in these flights: what the switch spares at a month's end is not told here, only at a war's opening")
     parts = {}
     for way in ('off', 'on'):
         built = [b for f in ways[way] for b in f['built'] if b['step'][0] > 0] or [b for f in ways[way] for b in f['built']]
