@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c89854491 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 12b1bc2e9 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -80506,15 +80506,23 @@
     return (g2.intel?.agents ?? []).some((a) => a.nat === viewer && a.ready <= g2.turn && caps.includes(a.reg));
   }
   var seesPatience = (g2, viewer, seller, power) => !!viewer && (viewer === power || viewer === seller || agentIn(g2, viewer, [power]));
-  function cargoOf(g2, row2, h, viewer) {
+  function cargoOf(g2, row2, h, viewer, earns = (nat) => income(g2, nat)) {
     if (!h.buyer || h.share <= 0 || row2.gives.base) return { moved: false, sup: 0, oil: 0, pp: 0 };
     const goods = goodsOf2(g2, row2), out = row2.output?.[h.buyer] ?? 0;
-    const pp = out > 0 ? knowsBooks(g2, h.buyer, viewer) ? r2(out * Math.max(0, income(g2, h.buyer))) : null : 0;
+    const pp = out > 0 ? knowsBooks(g2, h.buyer, viewer) ? r2(out * Math.max(0, earns(h.buyer))) : null : 0;
     return { moved: true, sup: r2(goods.sup * h.share), oil: r2(goods.oil * h.share), pp };
   }
-  function bargainsView(g2, viewer = g2.human) {
+  function bargainsView(g2, viewer = g2.human, ctx = /* @__PURE__ */ new Map()) {
     if (!bargainRules(g2)) return [];
-    const out = [], ctx = /* @__PURE__ */ new Map();
+    const out = [];
+    const earned = /* @__PURE__ */ new Map();
+    const earns = (nat) => {
+      let e = earned.get(nat);
+      if (e === void 0) earned.set(nat, e = income(g2, nat));
+      return e;
+    };
+    let steps = null;
+    const stepsOf3 = (nat) => steps ?? (steps = bidSteps(g2, nat));
     for (const row2 of rowsOf(g2)) {
       const h = book2(g2).rows[row2.id], S5 = g2.nations[row2.seller];
       if (!h || !S5 || !h.buyer && !h.round || !sells(g2, row2.seller)) continue;
@@ -80526,8 +80534,8 @@
         // (Only the bids that can be taken, and that the viewer may see: that a rival has bid at all is part of its sealed bid.)
         bids: Object.entries(bids).filter(([nat]) => viewer && seesBid(g2, viewer, row2, nat)).sort(([a], [b]) => a < b ? -1 : 1).map(([nat, offer]) => ({ nat, offer })),
         mine: viewer ? h.round.bids[viewer] ?? null : null,
-        steps: viewer && viewer !== row2.seller ? bidSteps(g2, viewer) : [],
-        canBid: viewer && viewer !== row2.seller ? h.round.opened === g2.turn ? whyNoBargain(g2, row2, viewer) : "The bids are in: the seller is choosing." : "It is yours to sell.",
+        steps: viewer && viewer !== row2.seller ? stepsOf3(viewer).slice() : [],
+        canBid: viewer && viewer !== row2.seller ? h.round.opened === g2.turn ? whyNoBargain(g2, row2, viewer, ctx) : "The bids are in: the seller is choosing." : "It is yours to sell.",
         accept: viewer === row2.seller
       } : null;
       const patience4 = Object.entries(book2(g2).patience).filter(([k]) => k.endsWith(`:${row2.seller}`)).map(([k, v]) => ({ nat: k.split(":")[0], left: seesPatience(g2, viewer, row2.seller, k.split(":")[0]) ? v : null })).sort((a, b) => (a.left === null ? 1 : 0) - (b.left === null ? 1 : 0) || (a.left ?? 0) - (b.left ?? 0) || (a.nat < b.nat ? -1 : 1));
@@ -80549,7 +80557,7 @@
         seas: h.seas,
         lossAt: lossAt2,
         round: round6,
-        cargo: cargoOf(g2, row2, h, viewer),
+        cargo: cargoOf(g2, row2, h, viewer, earns),
         lean: r2(S5.opinion),
         base: row2.gives.base ? g2.byName[row2.gives.base]?.id ?? -1 : -1,
         patience: patience4
@@ -153201,7 +153209,7 @@
     KEPT.set(g2, kept8);
     const ctx = /* @__PURE__ */ new Map();
     const named8 = new Set(viewer ? [viewer] : []);
-    const rows = bargainsView(g2, viewer).map((v) => {
+    const rows = bargainsView(g2, viewer, ctx).map((v) => {
       named8.add(v.seller);
       if (v.buyer) named8.add(v.buyer);
       for (const b of v.round?.bids ?? []) named8.add(b.nat);
