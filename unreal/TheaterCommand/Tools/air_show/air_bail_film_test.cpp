@@ -97,9 +97,9 @@ namespace
 	struct Seen
 	{
 		int Frames = 0, Cuts = 0, LooseCuts = 0;
-		int HerOut = 0, ManOut = 0, SilkOut = 0, Hidden = 0, Clouded = 0; // frames that failed
+		int HerOut = 0, ManOut = 0, SilkOut = 0, FillOut = 0, Hidden = 0, Clouded = 0; // frames that failed
 		double Real = 0.0, Beside = 0.0, Falling = 0.0, Hanging = 0.0;    // real seconds of each part
-		double Small = 1e9, Big = 0.0, SilkBig = 0.0;                     // of the picture's width: the man, his canopy
+		double Small = 1e9, Big = 0.0, SilkBig = 0.0, FillFar = 0.0, ManFar = 0.0; // of the picture's width: the man, his canopy; and how far to its edge
 		double Her = 1e9, Nearest = 1e9, Low = 1e9;                       // metres: the bomber, another aircraft, the ground
 		double Turn = 0.0, Jolt = 0.0, Pace = 0.0;                        // degrees a real second; metres a real second, squared; air seconds a real one
 		double Fast = 0.0;
@@ -239,6 +239,7 @@ namespace
 					if (Him && Air - Told.OutAt > 0.9)
 					{
 						const bool bIn = InPicture(Shot, Him->At, 1.8, X, Y, Wide);
+						It.ManFar = std::max(It.ManFar, std::max(std::fabs(X), std::fabs(Y)));
 						It.ManOut += bIn && Inside(X, Y, 0.92) ? 0 : 1;
 						It.Small = std::min(It.Small, Wide);
 						It.Big = std::max(It.Big, Wide);
@@ -248,6 +249,13 @@ namespace
 							const bool bSilk = InPicture(Shot, Him->At + Vec(0.0, 0.0, 6.5), 7.0, X, Y, Wide);
 							It.SilkOut += bSilk && Inside(X, Y, 0.92) ? 0 : 1;
 							It.SilkBig = std::max(It.SilkBig, Wide);
+						}
+						if (Him->Age > Him->Man.Opens - 0.8 * AirBail::FillS && Told.FullAt < 0.0)
+						{
+							// (and as the silk fills, streaming from him yet: the moment the take is for)
+							const bool bSilk = InPicture(Shot, Him->At + (Show.BailsIn() - Him->Vel).Unit(Vec(0.0, 0.0, 1.0)) * 6.5, 7.0, X, Y, Wide);
+							It.FillOut += bSilk && Inside(X, Y, 0.95) ? 0 : 1;
+							It.FillFar = std::max(It.FillFar, std::max(std::fabs(X), std::fabs(Y)));
 						}
 						It.Hidden += Her && OffLine(Shot.Eye, Him->At, Her->At) < 0.5 * Her->Span ? 1 : 0;
 						It.Clouded += SeenPast(Shot.Eye, Him->At) ? 0 : 1;
@@ -315,7 +323,8 @@ namespace
 			Check(Told.Men >= AirBailFilm::MenLeast && S.Fast > AirBailFilm::FastLeast, "a crew of four or more, out of a bomber going fast", Said("%.0f men, %.0f m a second", Told.Men, S.Fast));
 			Check(S.Beside > 1.5 && S.Beside < 12.0 && S.Falling > 1.5 && S.Hanging > AirBailFilm::HoldS - 0.2 && S.Real < AirBailFilm::MostS, "beside her, out with one of them, and held on him under his canopy", Said("%.1f, %.1f and %.1f s", S.Beside, S.Falling, S.Hanging));
 			Check(S.HerOut == 0, "she in the picture while the eye is beside her", Said("%.0f frames not", S.HerOut));
-			Check(S.ManOut == 0 && S.SilkOut == 0 && S.Small > 0.012 && S.Big < 0.25, "he in the picture from a second after he is out, and his canopy when it is full", Said("%.0f and %.0f frames not", S.ManOut, S.SilkOut));
+			Check(S.ManOut == 0 && S.SilkOut == 0 && S.Small > 0.012 && S.Big < 0.25, "he in the picture from a second after he is out, and his canopy when it is full", Said("%.0f and %.0f frames not; he %.2f of the way to its edge at the most", S.ManOut, S.SilkOut, S.ManFar));
+			Check(S.FillOut == 0, "and his canopy as it fills", Said("%.0f frames not, %.2f of the way to the picture's edge at the most", S.FillOut, S.FillFar));
 			Check(S.Hidden == 0 && S.Clouded == 0, "neither she nor a cloud between", Said("%.0f and %.0f frames", S.Hidden, S.Clouded));
 			Check(S.Her > 0.95 && S.Nearest > 25.0 && S.Low > 11.0, "nothing in the eye's way", "");
 			Check(S.Cuts >= 1 && S.Cuts <= 2 && S.LooseCuts == 0, "a cut to begin, one more to him at the most, no other", Said("%.0f", S.Cuts));

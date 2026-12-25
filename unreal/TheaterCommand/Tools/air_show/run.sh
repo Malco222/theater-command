@@ -1163,7 +1163,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_bail_film_test.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_bail_film_test"; then echo "FAIL: air_bail_film_test does not build with $C"; STATUS=1; continue; fi
-  RAIDS=("$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/grand/bremen-48.json" "$HERE"/data/{bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json)
+  RAIDS=("$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/grand/bremen-48.json" "$HERE"/data/{bail-soon,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json)
   if "$OUT/air_bail_film_test" --least 6 "${RAIDS[@]}" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_bail_film_test.txt" \
     && "$OUT/air_bail_film_test" --high --least 6 "${RAIDS[@]}" >> "$OUT/air_bail_film_test.txt" \
     && "$OUT/air_bail_film_test" --source "$SRC" >> "$OUT/air_bail_film_test.txt"; then

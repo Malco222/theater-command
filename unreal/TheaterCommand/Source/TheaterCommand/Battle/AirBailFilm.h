@@ -36,14 +36,14 @@ public:
 	/** The eye beside her, in her spans: behind her along her way, out to the side, over her. */
 	static constexpr double Behind = 0.42, Aside = 1.35, Above = 0.26;
 	/** The eye with him, metres off: while he falls, and once his canopy is full; and how far down it looks up from there. */
-	static constexpr double FallM = 15.0, HangM = 29.0, FallUp = 0.05, HangUp = -0.06;
+	static constexpr double FallM = 25.0, HangM = 28.0, FallUp = 0.05, HangUp = -0.06;
 	/** How stiff the springs are that carry the eye with him (an air second): on his way down, round him, and what it looks at. */
 	static constexpr double BaseStiff = 3.4, OffStiff = 3.0, SeesStiff = 4.5;
 	/** He is flown to from no farther off than this (metres); from farther the eye cuts to him. */
 	static constexpr double FlyMostM = 75.0;
 	/** And never nearer the bomber than this many of her spans, once it has let go of her. */
 	static constexpr double KeepOff = 1.05;
-	/** What is looked at: this far over his harness once his canopy is full (metres), and he this far off the picture's middle. */
+	/** What is looked at: this far up his lines from when his canopy streams (metres), and he this far off the picture's middle. */
 	static constexpr double LookUpM = 3.9, OffMiddleM = 4.2;
 	/** Round him, degrees an air second; and the lens, degrees across. */
 	static constexpr double RoundDeg = 2.2, Lens = 50.0;

@@ -281,13 +281,13 @@ bool AirBailFilm::StayWith(const AirShow::Show& Show, const Told& Now, double Ai
 	const AirShow::PlaneOut* P = FallingBy(Show, Plane);
 	const double Hers = P ? AirBail::Smooth(((P->At - Him->At).Length() / Span - 0.6) / 1.2) : 1.0;
 	Freed = std::max(Freed, Hers);
-	const double Near = AirBail::Smooth(Since / 1.7) * Freed, Full = AirBail::Smooth((Him->Age - (Him->Man.Opens - 0.6)) / 2.3);
+	const double Near = AirBail::Smooth(Since / 1.7) * Freed, Full = AirBail::Smooth((Him->Age - (Him->Man.Opens - AirBail::FillS - 0.7)) / 1.5);
 	Turned += RoundDeg * Deg * Step * Full;
 	// Where from: over from the place beside her to his own bearing, and down under him as he hangs.
 	const double Here = std::atan2(From.X, From.Y), Swing = std::remainder(Bearing - Here, 360.0 * Deg);
 	const double Flat = FlatOf(From).Length(), Long = From.Length();
 	const double High = std::atan2(From.Z, std::max(1e-6, Flat));
-	const double Round = Here + Swing * AirBail::Smooth(Since / 4.2) * Freed + (Swing >= 0.0 ? 1.0 : -1.0) * Turned;
+	const double Round = Here + Swing * AirBail::Smooth(Since / 5.0) * Freed + (Swing >= 0.0 ? 1.0 : -1.0) * Turned;
 	const double Rise = AirBail::Between(AirBail::Between(High, FallUp, Near), HangUp, Full);
 	const double Far = AirBail::Between(AirBail::Between(Long, FallM, Near), HangM, Full);
 	const Vec Way = HeadOf(Round) * std::cos(Rise) + Vec(0.0, 0.0, std::sin(Rise));
@@ -299,11 +299,13 @@ bool AirBailFilm::StayWith(const AirShow::Show& Show, const Told& Now, double Ai
 	}
 	// What is looked at: him, then the middle of him and his canopy, and he a little to one side, the raid on the other.
 	const Vec Across(Way.Y, -Way.X, 0.0);
-	const Vec Want = Between(Him->At, Base, 0.45) + Vec(0.0, 0.0, LookUpM * Full) + Across * ((Swing >= 0.0 ? -1.0 : 1.0) * OffMiddleM * Full);
+	const Vec Silk = (Show.BailsIn() - Him->Vel).Unit(Vec(0.0, 0.0, 1.0));
+	const double Lags = AirBail::Between(0.45, 0.0, Full);
+	const Vec Want = Between(Him->At, Base, Lags) + Silk * (LookUpM * Full) + Across * ((Swing >= 0.0 ? -1.0 : 1.0) * OffMiddleM * Full);
 	for (int K = 0; K < Steps; ++K)
 	{
 		Spring(Off, OffGoing, Stand, Vec(), OffStiff);
-		Spring(Sees, SeesGoing, Want - Base, Vec(), SeesStiff);
+		Spring(Sees, SeesGoing, Want - Base, (Him->Vel - BaseGoing) * (1.0 - Lags), SeesStiff);
 	}
 	const Vec Eye = Base + Off;
 	Out.Eye = Eye;
@@ -372,7 +374,7 @@ void AirBailFilm::Watch(const AirShow::Show& Show, const Told& Now)
 		const Vec Flat = FlatOf(Going);
 		Fore = Flat.Length() > 10.0 ? Between(Fore, Flat.Unit(), Ease(Step, 0.8)).Unit(Fore) : Fore;
 		// (from her toward the men behind her, more and more)
-		const double Back = 0.2 + 0.25 * AirBail::Smooth((Air - Began) / BesideS);
+		const double Back = 0.2 + 0.13 * AirBail::Smooth((Air - Began) / BesideS);
 		const Vec Eye = Beside(), Look = At - Fore * (Back * Span) + Vec(0.0, 0.0, 0.04 * Span);
 		const bool bFirst = Out.bCut || Step <= 1e-6;
 		EyeGoing = bFirst ? Going : (Eye - Out.Eye) * (1.0 / Step);
