@@ -399,6 +399,18 @@
 #                            by the clock, 25 s after the game's start). Read: gputurns.py's lines under the flight.
 #   speed-parts-samar 4 min  BY NAME ONLY: the same off Samar (the sea, the foam, the ships, the aircraft, the smoke and fire, and the
 #                            ships' and aircraft's shadows), each window 1 s settled and 1.5 s timed: the battle is three minutes long.
+#   speed-brisk-bremen  8 min  BY NAME ONLY (25 Dec)  WHAT tc.Speed.BriskPuffs SAVES THE PROCESSOR IN AN AIR RAID, unbilled: the raid on Bremen with
+#                            the effects kit's old and new ways of working out a puff's points taking turns, ten seconds each. The kit's own
+#                            ms a frame is read from the speed log's five-second lines by jobturns.py, since the turns' own lines say only
+#                            what the whole game thread took. On 24 Dec the kit took 1.95 ms there (2.8 at the most), done by the game
+#                            thread itself: a third less is expected from the cloud, 0.6 ms, and the switch is worth a row from 0.3 ms on.
+#                            The same picture either way (Tools/fx_brisk holds every place and byte), so no stills. How far to trust it:
+#                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
+#                            to 0.05 ms saved. Only in a game that has the switch
+#   speed-brisk-vin   7 min  BY NAME ONLY (25 Dec)  the same through Vinnitsa's step run, where another core lays the smoke while the
+#                            game thread goes on: look at EffectsWait (what the game thread still stands and waits) beside
+#                            EffectsKitOnWorker. A fifth less is expected of the second, 0.4 to 0.8 ms of a core; a fight's smoke comes
+#                            and goes, so the reading is coarser here (0.2 to 0.3 ms "saved" over a flight that changed nothing)
 #   speed-parts-tula  5 min  what Tula's frame is made of: shadows, instanced meshes, the smoke's see-through pass and the soft
 #                            shade left out in turn, each settled 2.5 s (a ShowFlag's change is followed by a storm of 1 to 2 s
 #                            late in a fight on a hot Mac: with a settle of 1 s the night of 24 December read late savings too high)
@@ -601,6 +613,13 @@ partsbill() { local n="$1" frames="$2" settle="$3" measure="$4" c b took asked G
     if ($0 !~ /hid 0 parts \(0 copies\); tc\.Speed\.ProbeNoShade "[^"]*" took the shadow of 0 parts/) t[k]++ }
     END { for (k in n) if (!t[k]) print "    TOOK NOTHING in any of its " n[k] " windows (a name changed? this log\047s census lines name the parts): " k }' | sort | cut -c1-230 | head -10
   if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ | cut -c1-140 | head -150; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with it"; fi; return $c; }
+# (25 Dec) what a setting saves of the processor's named jobs: two settings in turns, each long enough (ten seconds) to hold a whole five-second line of the
+# speed log, read by jobturns.py. Its name first, the limit in seconds second, the setting third, then the launch's words
+jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/jobturns.py"; [ -e "$b" ] || b="$D/tool/jobturns.py"; mkdir -p "$O/jobs"
+  fly "$D/tool/timed.sh" "$n" "$limit" take "$@" -TheaterFightEveryLook -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/jobs/"
+  grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
+  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # (25 Dec, the freeze asked back on purpose) what two launches of one piece made at first use, side by side: the launch's own first frames, the field's
@@ -928,6 +947,11 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS"
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"; fi;;
+  speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.BriskPuffs yet"
+    elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
+    elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
+    else once "$NOW$n" jobturns "$n" 470 brisk:tc.Speed.BriskPuffs=1 -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"

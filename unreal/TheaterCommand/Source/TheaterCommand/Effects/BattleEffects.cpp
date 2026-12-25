@@ -1328,6 +1328,12 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 		return false;
 	}
 	ReadFilmFires();
+	if (TheaterSpeed::BriskPuffs() != Core.Brisk())
+	{
+		// (between two Draws, on this thread: no task is running. The same picture either way)
+		Core.SetBrisk(!Core.Brisk());
+		UE_LOG(LogTheater, Log, TEXT("Speed: the effects' puffs are worked out %s from now on (tc.Speed.BriskPuffs)"), Core.Brisk() ? TEXT("all points at once") : TEXT("point by point"));
+	}
 	Clock = Now;
 	PlayTest(Now);
 	const TheaterFx::Vec EyeAt = ToFx(Eye);

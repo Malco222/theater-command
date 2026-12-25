@@ -740,6 +740,13 @@ namespace TheaterFx
 		 * scene for the material it draws with, once, before the first Draw; Setup leaves it as it is. false by default. */
 		void SetSrgbBytes(bool bOn) { bSrgbBytes = bOn; }
 		bool SrgbBytes() const { return bSrgbBytes; }
+		/** The same picture in less of the processor's time (the speed thread, 25 December 2026). On: the common kinds of
+		 * piece have all the points of their ring worked out at once (TheaterFxBrisk.inl), and the rows of the recipe that
+		 * every frame asks for by name are read once and kept, so a recipe changed after Setup is not seen again. Every
+		 * place and byte is as with it off: Tools/fx_brisk. Only with SetSrgbBytes, the games' own; between Draws, at any
+		 * time. Off, as at the start: as it always was. */
+		void SetBrisk(bool bOn);
+		bool Brisk() const { return bBrisk; }
 		int PerPuff() const { return PointsPerPuff; }
 		int Room() const { return MaxPuffs + OwnRoom; } // (OwnRoom: the air's own rooms, air_vapour and sky_haze; 0 with them off)
 		/** What the last Draw laid (puffs), and the room asked for as it stands: on the screen at that Draw, and what has
@@ -1469,6 +1476,40 @@ namespace TheaterFx
 			Rgb TopLift; // (and the lift it takes toward: smoke's own lit colour from above, dark_lit_colour for black smoke)
 			double Rim = 0.0; // (over 0, a lump on a lump: its rim keeps this share of its light, however see-through it is there)
 		};
+		// (SetBrisk. A ring's own numbers, one kind after another, each row BriskMost long and past Count its first point
+		// again; BriskWhole every point of the ring, BriskSix the six of a small piece's, LaySix. Slot: which of the ring's
+		// points it is; Side, Along, Far, BowFar, BowNear, FarBy, Within, Billow, BillowOwn: a strip's piece, see Lay)
+		static constexpr int BriskMost = 24;
+		struct BriskTable
+		{
+			double Cos[BriskMost] = {}, Sin[BriskMost] = {}, Cos2[BriskMost] = {}, Sin2[BriskMost] = {}, Cos3[BriskMost] = {}, Sin3[BriskMost] = {}, Cos5[BriskMost] = {}, Sin5[BriskMost] = {};
+			double Side[BriskMost] = {}, Along[BriskMost] = {}, Far[BriskMost] = {}, BowFar[BriskMost] = {}, BowNear[BriskMost] = {}, Within[BriskMost] = {};
+			float FarBy[BriskMost] = {};
+			uint32_t Billow[BriskMost] = {}, BillowOwn[BriskMost] = {};
+			int Slot[BriskMost] = {};
+			int Count = 0;
+		};
+		// (what Lay has worked out for a piece before its ring)
+		struct BriskAsk
+		{
+			size_t First;
+			const Vec* Middle;
+			const Vec* AxisA;
+			const Vec* AxisB;
+			const Vec* Outward;
+			const Rgb* Col;
+			const Rgb* Floor;
+			const Rgb* Through;
+			double HeartAlpha, RimAlpha, In, Point, Tail, Shade, Rough;
+			double C2, S2, C3, S3, C5, S5;
+			double AA, BB, AB, SunA, SunB, SunUp, SunAcross;
+			bool bThrough, bHub;
+		};
+		bool bBrisk = false;
+		BriskTable BriskWhole, BriskSix;
+		std::vector<double> WaveCos, WaveSin; // (of the 1,024 places a rough outline's waves may start at)
+		template <int Wide>
+		void LayBrisk(const BriskAsk& Ask, const BriskTable& Ring);
 		double RoundUp = 0.35;
 		RoundLight Round; // (while laying one oil column puff: each point lit as a point on a round column, by where it sits across it)
 		Rgb EdgeTo; // (while laying one bit: its rim's colour, EdgeK of the way; see Bit::Edge)
@@ -2038,6 +2079,16 @@ namespace TheaterFx
 		bool LandFire(const Source& Fire) const;
 		GlowRow GlowRowOf() const;
 		LateRow LateRowOf() const;
+		// (the rows Run asks for every frame, together; SetBrisk keeps them)
+		struct RunRows
+		{
+			bool bRead = false, bGrade = false, bLandTongues = false, bVentTongues = false;
+			TongueRow Tongues, LandTongues, VentTongues;
+			GlowRow Glow;
+			LateRow Late;
+		};
+		RunRows RowsKept;
+		const RunRows& RowsNow();
 		/** How far a fire lit at Start with seed Seed has burnt down by T (fire.late): 0 not yet, 1 all the way. */
 		static double LateShare(const LateRow& R, uint64_t Seed, double Start, double T);
 		void FireGlow(Source& S, double Now, const GlowRow& R, double Light = 1.0); // (fire.glow: a burning thing's warm light on the ground, by the clock)
