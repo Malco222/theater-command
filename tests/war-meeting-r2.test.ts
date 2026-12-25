@@ -13,9 +13,9 @@ import { fieldCtrl } from '../src/campaign/siege';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import * as M from '../src/campaign/meeting';
 import * as T from '../src/campaign/meetingtable';
-import { openPledges, pledgesDue } from '../src/campaign/pledges';
+import { attacksOwed, openPledges, pledgesDue, troopsOwed } from '../src/campaign/pledges';
 import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
-import type { Game, Pledge, PledgeTerm } from '../src/campaign/types';
+import type { Corps, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { brokenWords, tableAct, tableRow, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
@@ -368,6 +368,65 @@ describe('War meetings: a place to hold', () => {
     if (!B.pledges.at(-1)!.end) month(g);
     expect(M.mineTo(g, 'FRA')[1]).toBe(0);
   }, 60_000);
+  it('corps he joins into bigger ones still count, and his pages can read what he owes where', () => {
+    const g = pressed(), B = M.council(g), at = M.threatsTo(g, 'FRA')[0].at, r = g.regions[at];
+    const four = g.corps.filter((x) => x.nat === 'UK' && !x.dead && x.kind !== 'fort').slice(0, 4);
+    expect(four.length).toBe(4);
+    for (const c of four) { const from = g.regions[c.reg]; if (from) from.units = from.units.filter((u) => u !== c); c.reg = at; c.divs = 1; r.units.push(c); }
+    const join = (into: Corps, gone: Corps): void => { into.divs += gone.divs; gone.dead = true; r.units = r.units.filter((u) => u !== gone); };
+    const v: Pledge = { id: B.next++, by: 'UK', to: 'FRA', kind: 'hold', deal: B.next++, made: g.turn, first: g.turn, last: g.turn + 3, at, n: 4, size: 300 };
+    B.pledges.push(v);
+    expect(troopsOwed(g).get(at)).toEqual({ at, n: 4, to: ['FRA'], first: v.first, last: v.last, met: false });
+    M.judge(g);
+    expect(v).toMatchObject({ met: 1, base: 4 });
+    // Four small corps become one: the same men stand there, and that is his word.
+    join(four[0], four[1]); join(four[0], four[2]); join(four[0], four[3]);
+    expect(M.standing(g, v)).toBe(4);
+    expect(troopsOwed(g).get(at)!.met).toBe(true);
+    // One division of the four is not.
+    four[0].divs = 1;
+    expect(M.standing(g, v)).toBe(1);
+    four[0].divs = 4; g.turn = v.last; M.judge(g);
+    expect(v.end).toBe('kept');
+    expect(troopsOwed(g).size).toBe(0);
+    // Troops brought to a friend's side are free to march once they have stood there at a month's end.
+    const w: Pledge = { id: B.next++, by: 'UK', to: 'FRA', kind: 'lend', deal: B.next++, made: g.turn, first: g.turn + 1, last: g.turn + 2, at, n: 2, size: 200 };
+    B.pledges.push(w);
+    expect(troopsOwed(g).get(at)).toMatchObject({ n: 2, met: false });
+    // (Two corps' worth of divisions in one, by the size his corps had at the handshake.)
+    M.judge(g);
+    expect(w).toMatchObject({ met: 1, base: 4 });
+    expect(troopsOwed(g).size).toBe(0);
+    // An ally's corps are counted as before: it joins none.
+    const x: Pledge = { ...w, id: B.next++, by: 'FRA', to: 'UK' };
+    expect(M.standing(g, { ...x, size: undefined })).toBe(r.units.filter((u) => u.nat === 'FRA' && u.kind !== 'fort').length);
+  });
+  it('the handshake writes down how big his corps are, for his own promises alone', () => {
+    const g = pressed(), at = M.threatsTo(g, 'FRA')[0].at;
+    const deal = M.shake(g, 'FRA', [], [{ kind: 'lend', at, n: 1 }]);
+    expect(deal).not.toBeNull();
+    const own = g.corps.filter((c) => c.nat === 'UK' && !c.dead && c.kind !== 'fort');
+    expect(openPledges(g, 'UK').at(-1)!.size).toBe(Math.max(100, Math.round((own.reduce((s, c) => s + c.divs, 0) * 100) / own.length)));
+    expect(openPledges(g, 'FRA').every((v) => v.size === undefined)).toBe(true);
+  });
+  it('an attack of his that comes too soon does not count, and he is told so once', () => {
+    const g = pressed(), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0], r = g.regions[at], enemy = fieldCtrl(g, r);
+    const v: Pledge = { id: B.next++, by: 'UK', to: 'FRA', kind: 'strike', deal: B.next++, made: g.turn, first: g.turn + 3, last: g.turn + 5, at, enemy };
+    B.pledges.push(v);
+    expect(attacksOwed(g).get(at)).toEqual({ at, to: ['FRA'], from: g.turn + 2, first: v.first, last: v.last });
+    const strikeNow = (): void => { g.reports.push({ ...(g.reports.at(-1) ?? {}), turn: g.turn, attNat: 'UK', defNat: enemy, region: at } as Game['reports'][number]); };
+    for (let k = 0; k < 2; k++) { strikeNow(); M.judge(g); expect(v.end).toBeUndefined(); expect(told(g, 'France still waits for your attack')).toBe(1); g.turn++; }
+    // The month before the one named counts, as it does for an ally.
+    expect(g.turn).toBe(attacksOwed(g).get(at)!.from);
+    strikeNow(); M.judge(g);
+    expect(v.end).toBe('kept');
+    expect(attacksOwed(g).size).toBe(0);
+    // Two friends who wait for the same place: the month that serves both.
+    B.pledges.push({ ...v, id: B.next++, end: undefined, first: g.turn + 2, last: g.turn + 4, made: g.turn }, { ...v, id: B.next++, end: undefined, to: 'BEL', first: g.turn + 4, last: g.turn + 6, made: g.turn });
+    expect(attacksOwed(g).get(at)).toEqual({ at, to: ['FRA', 'BEL'], from: g.turn + 3, first: g.turn + 4, last: g.turn + 4 });
+    M.setMeeting(g, false);
+    expect(attacksOwed(g).size + troopsOwed(g).size).toBe(0);
+  });
   it('he can put a place of either side on the map: the enemy\'s to take it, their own to hold it, and no quiet one', () => {
     const g = pressed();
     T.openMeeting(g, ['FRA']);

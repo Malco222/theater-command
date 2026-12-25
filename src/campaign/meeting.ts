@@ -36,7 +36,7 @@ import { transfer } from './diplomacy';
 import { lendLimit } from './joint';
 import { whyNotLand } from './navy';
 import { turnToDate } from '../core/ticket';
-import { meetingOn, openPledges } from './pledges';
+import { countsFrom, meetingOn, openPledges } from './pledges';
 
 export { meetingOn, openPledges } from './pledges';
 export const MEETING = data;
@@ -601,6 +601,12 @@ export function answer(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeT
 
 // ---- The handshake --------------------------------------------------------------------------------------------------------
 
+/** The divisions a corps of a country has on average, in hundredths. */
+function corpsSize(g: Game, nat: string): number {
+  const own = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort');
+  return own.length ? Math.max(100, Math.round((own.reduce((s, c) => s + c.divs, 0) * 100) / own.length)) : 300;
+}
+
 function write(g: Game, by: string, to: string, deal: number, x: PledgeTerm): Pledge {
   const B = council(g), now = g.turn, v: Pledge = { id: B.next++, by, to, kind: x.kind, deal, made: now, first: now, last: now };
   if (x.at !== undefined) v.at = x.at;
@@ -612,6 +618,7 @@ function write(g: Game, by: string, to: string, deal: number, x: PledgeTerm): Pl
     if (was) v.was = was;
   } else if (x.kind === 'hold' || x.kind === 'lend') {
     v.n = x.n ?? 1; v.first = x.by ?? now + 1; v.last = v.first + M.stay;
+    if (by === g.human) v.size = corpsSize(g, by);
   } else if (x.kind === 'goods') {
     v.good = x.good!; v.amt = x.amt!; v.months = x.months ?? M.goods.months; v.sent = 0; v.last = now + v.months + (x.then ? 12 : 1);
     if (x.then) v.then = 1;
@@ -725,7 +732,7 @@ function blowsMade(g: Game, v: Pledge, from: number): number {
 }
 /** True where a country has made the attack it promised, since the month before the one named (and since the handshake). */
 const struck = (g: Game, v: Pledge): boolean => {
-  const from = Math.max(v.made, v.first - 1);
+  const from = countsFrom(v);
   return blowsMade(g, v, from) > (from === v.made ? v.was ?? 0 : 0);
 };
 
@@ -747,8 +754,19 @@ function send(g: Game, v: Pledge): string | null {
   return null;
 }
 
-/** The corps of the one who promised that stand at the promised place now. */
-export const standing = (g: Game, v: Pledge): number => (v.at === undefined ? 0 : g.regions[v.at].units.filter((c) => c.nat === v.by && !c.dead && c.kind !== 'fort').length);
+/** The troops of the one who promised that are at the promised place now. */
+const troopsAt = (g: Game, v: Pledge): Corps[] => (v.at === undefined ? [] : g.regions[v.at].units.filter((c) => c.nat === v.by && !c.dead && c.kind !== 'fort'));
+/**
+ * The corps of the one who promised that stand at the promised place now. The player's are counted by their divisions as
+ * well: he may join small corps into bigger ones (and an ally counts men, not badges), so what stands there counts as at
+ * least as many corps of the size his had at the handshake, and as many as before while the divisions there are the same.
+ */
+export function standing(g: Game, v: Pledge): number {
+  const there = troopsAt(g, v), n = there.length;
+  if (!v.size) return n;
+  const divs = there.reduce((s, c) => s + c.divs, 0);
+  return Math.max(n, Math.floor((divs * 100) / v.size), v.base ? Math.floor((v.n! * divs) / v.base) : 0);
+}
 
 /** As a month closes: every open promise is judged, and what changed is told in a line. */
 export function judge(g: Game): void {
@@ -779,6 +797,9 @@ export function judge(g: Game): void {
           close(g, v, 'off');
           headline(g, 'info', `${who} cannot keep its promise of ${spoken(g, v)}: the front has moved, and the enemy there is out of its army's reach.`, ally, v.at);
         } else broke(g, v, whyNever(g, v));
+      } else if (mine && r && !v.early && g.turn < countsFrom(v) && blowsMade(g, v, g.turn) > (g.turn === v.made ? v.was ?? 0 : 0)) {
+        v.early = 1;
+        headline(g, 'info', `You attacked ${at(g, r.id)} too soon for ${The(g, ally)} to gain by it. It still counts on your attack there in ${monthName(v.first)}.`, ally, r.id, { head: `${who} still waits for your attack` });
       } else if (g.turn >= v.first && !v.late && !mine && v.last - v.first <= M.grace) {
         v.late = 1;
         headline(g, 'info', `${who} is late: it promised you ${spoken(g, v)} for ${monthName(v.first)}. It says ${monthName(v.last)}.`, ally, v.at, { head: `${who} is late with its promise` });
@@ -796,6 +817,7 @@ export function judge(g: Game): void {
       // (One corps short of three or more is no broken word on either side.)
       if (n >= (v.n! < 3 ? v.n! : v.n! - 1) && !v.met) {
         v.met = 1;
+        if (v.size) v.base = troopsAt(g, v).reduce((s, c) => s + c.divs, 0);
         if (v.kind === 'lend' && !mine) headline(g, 'info', `${who} kept its word to you: ${n} corps ${n === 1 ? 'stands' : 'stand'} at ${at(g, r.id)}.${r.ctrl === me ? ' Open the province to let them march with your army.' : ''}`, ally, r.id, { head: `${who}'s troops are at ${at(g, r.id)}` });
       }
       if (g.turn >= v.last) {

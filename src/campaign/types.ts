@@ -367,6 +367,9 @@ export interface Pledge {
   at?: number;
   /** Corps promised (hold, lend). */
   n?: number;
+  /** The player's own troops (hold, lend): the divisions a corps of his had on average at the handshake, in hundredths, and the divisions that stood there when his word was met. Corps he joins into bigger ones still count. */
+  size?: number;
+  base?: number;
   good?: 'oil' | 'sup' | 'pp';
   /** How much a month, how many months, and how many have been sent. */
   amt?: number;
@@ -382,6 +385,8 @@ export interface Pledge {
   /** The corps are in place (hold, lend): from here on it is kept by staying. */
   met?: 1;
   late?: 1;
+  /** The player made the attack too early for it to count, and has been told. */
+  early?: 1;
   /** The player has reminded the ally of it: it thinks twice before it goes back on it. */
   nudge?: 1;
   end?: 'kept' | 'broken' | 'off';

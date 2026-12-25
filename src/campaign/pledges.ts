@@ -7,6 +7,8 @@
 //     for any other effort, so a promise the staff's own tests refuse is not carried out (and the ally hears why).
 //   - `pledgeOrders`: the corps promised to stand at a place join the month's staging, and a place promised to be attacked is
 //     among the objectives where a general offensive already runs on its front.
+// The player's own word is read here too, by the pages that order many armies at one press (moves-attacks.ts and its like):
+// `troopsOwed` is where corps of his have to stay, `attacksOwed` the attacks that count only from a month on.
 // With the switch off nothing here answers and nothing is written.
 
 import type { Game, Pledge, PlanPhase } from './types';
@@ -48,4 +50,48 @@ export function pledgeOrders(g: Game, nat: string, phase: PlanPhase, attacked: (
     }
   }
   return phase;
+}
+
+/** Troops the player has promised at a place: how many corps, to whom, until when, and whether they stood there at a month's end already. */
+export interface TroopsOwed { at: number; n: number; to: string[]; first: number; last: number; met: boolean }
+/**
+ * The player's open promises of troops, by province. The same corps answer for every promise at a place, so the largest
+ * number counts and the latest month. Troops brought to an ally's side are free to march again once they have stood there
+ * at the end of a month (judge() asks no more of them), so such a promise is no longer among these.
+ */
+export function troopsOwed(g: Game): Map<number, TroopsOwed> {
+  const out = new Map<number, TroopsOwed>();
+  if (g.human === null) return out;
+  for (const v of openPledges(g, g.human)) {
+    if ((v.kind !== 'hold' && v.kind !== 'lend') || v.at === undefined || !v.n || (v.kind === 'lend' && v.met)) continue;
+    const o = out.get(v.at);
+    if (!o) { out.set(v.at, { at: v.at, n: v.n, to: [v.to], first: v.first, last: v.last, met: !!v.met }); continue; }
+    o.n = Math.max(o.n, v.n); o.first = Math.min(o.first, v.first); o.last = Math.max(o.last, v.last); o.met &&= !!v.met;
+    if (!o.to.includes(v.to)) o.to.push(v.to);
+  }
+  return out;
+}
+
+/** The first month in which an attack counts as the one promised: the month before the one named. */
+export const countsFrom = (v: Pledge): number => Math.max(v.made, v.first - 1);
+
+/** An attack the player has promised on a place: to whom, for which month, the last that will do, and the first in which it counts. */
+export interface AttackOwed { at: number; to: string[]; from: number; first: number; last: number }
+/**
+ * The player's open promises to attack a named place, by province. An attack before `from` that is thrown back leaves the
+ * promise as it was; one that takes the place keeps it in any month. With two allies waiting, the later `from` is the
+ * month that serves both.
+ */
+export function attacksOwed(g: Game): Map<number, AttackOwed> {
+  const out = new Map<number, AttackOwed>();
+  if (g.human === null) return out;
+  for (const v of openPledges(g, g.human)) {
+    if (v.kind !== 'strike' || v.at === undefined) continue;
+    const o = out.get(v.at), from = countsFrom(v);
+    if (!o) { out.set(v.at, { at: v.at, to: [v.to], from, first: v.first, last: v.last }); continue; }
+    // (Never later than the first of the last months: past it one of them has been let down.)
+    o.last = Math.min(o.last, v.last); o.from = Math.min(Math.max(o.from, from), o.last); o.first = Math.max(o.first, v.first);
+    if (!o.to.includes(v.to)) o.to.push(v.to);
+  }
+  return out;
 }
