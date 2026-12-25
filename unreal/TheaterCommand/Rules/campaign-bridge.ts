@@ -9615,15 +9615,23 @@ function fleetPage(s: Game, id: number): Page | null {
     };
   });
   // (Release 2, fleetattack.ts) The enemy fleets in its reach it can be sent straight at, each with its odds.
-  const targets: PageRow[] = (o?.attack ?? []).map((t) => {
-    const p = previewFleetAttack(s, id, t);
-    const them = p?.theirs.fleets.find((x) => x.id === t);
+  // (The Pacific, 25 December 2026) Every enemy fleet at sea in one sea is met together (seaplan.ts), so the forces there
+  // that are reported and not identified share one row: America's battle fleet off Japan in September 1943 had six rows
+  // under one another that read "Japanese ships reported. At sea, off the Bonins.", all six the same battle.
+  const aims = (o?.attack ?? []).map((t) => {
+    const p = previewFleetAttack(s, id, t), them = p?.theirs.fleets.find((x) => x.id === t);
+    return { t, p, them, one: p?.where === 'sea' && them?.known === 'report' ? `${p.zone}:${them.nat}` : '' };
+  });
+  const targets: PageRow[] = aims.filter((x, i) => !x.one || aims.findIndex((y) => y.one === x.one) === i).map(({ t, p, them, one }) => {
+    const met = one ? aims.filter((y) => y.one === one) : [];
     // (1.5.3, playtest #25) A fleet only reported is in harbour, and no more: the map gives it no port.
     const where = p ? (p.where === 'harbour' ? `In harbour${them?.known === 'exact' ? ` at ${p.port}` : ''}.` : `At sea, ${seaWhere(p.zoneName)}.`) : '';
+    // (carriers.ts sizeWord: the largest of them, as far as a report tells)
+    const most = ['A fleet', 'A small fleet', 'A few ships'].find((w) => met.some((y) => y.them?.size === w));
     return {
       nat: them?.nat ?? '', title: them?.name ?? 'An enemy fleet',
       // (1.5.3) Hopeless odds read "less than 0.1 to 1", not "0.0 to 1", as on the card.
-      lines: [where, p?.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1.` : 'Its strength is not known.'].filter(Boolean),
+      lines: [where, met.length > 1 ? `${met.length} forces are reported there${most ? `, the largest ${most.toLowerCase()}` : ''}. An attack meets them all.` : '', p?.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1.` : `${met.length > 1 ? 'Their' : 'Its'} strength is not known.`].filter(Boolean),
       buttons: [{ label: 'ATTACK', act: `open:fleetattack:${id}:${t}`, ok: up, tip: 'Shows the odds first. Or drop the fleet on theirs on the map.' }],
     };
   });
