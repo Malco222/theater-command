@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""grandprice.py <log>: what the war on the skyline and the smoke over a long fight cost a land battle, view by view.
+"""grandprice.py [--worst] <log>: what the war on the skyline and the smoke over a long fight cost a land battle, view by view.
 
 The thread "Make land battles grand and epic" (25 December 2026) draws two new things in a land battle: the war beyond
 the field's edge (row farfront: smoke columns, far barrages and gun flashes, one mesh "LandFarWar") and the smoke of
@@ -18,6 +18,11 @@ comes from how far all the turns of the launch swing round their own means (look
 One eye has three to five turns of each, which tells 0.4 ms only on a quiet chip. So the last lines take a view's eyes
 together (the general's two, the film's three), each by the weight of its turns: the price over the whole fight, with
 an error about half an eye's. A view is OVER where its eyes together are, or where one eye alone is for sure.
+
+--worst: the log is speed-grandworst-pro's, the same battle under eyes that stand where the two looks cover most of
+the picture (the land thread's count of 25 December: 125 to 135 % of it, coat over coat, where the field's mean is
+26 %). The reading is the same and so are the budgets, which should hold there too; the words say that OVER there
+alone is the land thread's to cure by thinner smoke near the lens, and no word against the rows.
 
 Not told: the haze that battlesmoke thickens (the same fog pass, no mesh), the grand opening and the film's big shots
 (a camera's path, nothing drawn).
@@ -82,6 +87,7 @@ def judged(mean, err, budget):
 
 def main():
     logs = [a for a in sys.argv[1:] if not a.startswith("--")]
+    worst = "--worst" in sys.argv[1:]
     if not logs:
         print(__doc__)
         return 2
@@ -101,7 +107,8 @@ def main():
     if not run["eyes"] or not look.hides(run["asked"]):
         print(f"== {name}: NO READING: " + ("no placed eye in this log" if not run["eyes"] else "the launch hid nothing in turns"))
         return 0
-    print(f"== WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST, ms of the graphics chip a frame (the game: farfront {'laid, %d pieces' % laid['pieces'] if laid['far'] else 'OFF'}, "
+    head = "THE SAME WHERE THE TWO LOOKS COVER MOST OF THE PICTURE (the land thread's count: 125 to 135 % of it, 26 % on the field's mean)" if worst else "WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST"
+    print(f"== {head}, ms of the graphics chip a frame (the game: farfront {'laid, %d pieces' % laid['pieces'] if laid['far'] else 'OFF'}, "
           f"battlesmoke {'on' if laid['banks'] else 'OFF'}; the budget for both together: {GENERAL} in the general's view, {FILM} in the film's)")
     told = look.prices(run)
     over, views = [], {}
@@ -146,6 +153,11 @@ def main():
         word = judged(one[0], one[1], seen["budget"])
         bad = bad or word == "OVER"
         said_.append(f"{view} ({eyes}) {word} {seen['budget']} ms: {one[0]:.2f} give or take {one[1]:.2f}")
+    if worst:
+        print("== THE BUDGET, where the two looks cover most of the picture: " + "; ".join(said_) + (f". OVER for sure in {', '.join(over)}" if over else "")
+              + (". OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word against the rows."
+                 if bad else ". Look at each eye's still first: these eyes should stand in the thick of the smoke, or they price less than the worst."))
+        return 0
     print("== THE BUDGET, over the whole fight: " + "; ".join(said_) + (f". OVER for sure in {', '.join(over)}" if over else "")
           + (". The stills show what stood in each view." if bad else ". Look at each eye's still first: a view with no skyline or no smoke in it prices nothing."))
     return 0

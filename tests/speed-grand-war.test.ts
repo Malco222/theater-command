@@ -10,6 +10,10 @@
 // inside the fight as it was fought in the cloud, the general's twice and the film's three times, each long enough for
 // three rounds of turns; the reader tells prices put into made-up logs, calls a view over only where it is sure, takes
 // a view's eyes together, and says NO READING when the paint is missing, the rows are off or nothing was hidden.
+// A second piece, speed-grandworst-pro, flies the same battle under four eyes that stand where the land thread counted
+// the most of the picture covered by its cards (135 % low at second 96, 125 % from 70 m at second 220, against 26 % on
+// the field's mean): the same launch but for the eyes, the same reader with the word --worst, which changes what it
+// says of an OVER there and nothing of what it counts.
 // @ts-ignore (node's own modules: the test reads the night's script from the tree and runs the reader)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -28,15 +32,17 @@ const word = (name: string): string => {
   expect(found, name).not.toBeNull();
   return found![1];
 };
-const eyes = (): number[][] => word('GRANDEYES').split(',').map((e) => e.split('/').map(Number));
+const eyes = (name = 'GRANDEYES'): number[][] => word(name).split(',').map((e) => e.split('/').map(Number));
 
 type How = {
   /** ms of the chip each mesh costs in an eye, by the eye's number: [the far war, the banks] */
   costs: number[][];
   swing?: number; paint?: boolean; far?: boolean; banks?: boolean; line?: boolean; turns?: string; cut?: number;
+  /** the eyes' word in the night's script: the five where the armies meet unless the four of the worst places are named */
+  eyes?: string;
 };
 
-/** A made-up flight in the game's own words: the turns under the five eyes, the base drifting as the Mac warms. */
+/** A made-up flight in the game's own words: the turns under the eyes, the base drifting as the Mac warms. */
 function flown(how: How): string {
   const lines: string[] = [];
   let at = Date.UTC(2026, 11, 28, 4, 10, 0);
@@ -47,13 +53,13 @@ function flown(how: How): string {
   const far = how.far ?? true;
   const banks = how.banks ?? true;
   const paint = how.paint ?? true;
-  lines.push(`LogInit: Command Line: -windowed -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none -TheaterLandEyes=${word('GRANDEYES')} -TheaterR2With=farfront,battlesmoke -TheaterLookTime=${asked} -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1`);
+  lines.push(`LogInit: Command Line: -windowed -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none -TheaterLandEyes=${word(how.eyes ?? 'GRANDEYES')} -TheaterR2With=farfront,battlesmoke -TheaterLookTime=${asked} -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1`);
   line('Speed: the machine: heat moderate (2 of 4)');
   if (!paint) line('Land battle look: M_LandVeil is missing (run Tools/build_content.sh): no war on the skyline and no smoke lying over the field.');
   else if (how.line ?? true) line(`Land battle look: the war beyond the field ("farfront") ${far ? 'laid' : 'off'}, ${far ? 23 : 0} pieces, its size 0.71; the smoke over the fight ("battlesmoke") ${banks ? 'on' : 'off'}; one sees 5200 m; in 2.4 ms.`);
   let slot = 0;
   let n = 0;
-  eyes().forEach((e, k) => {
+  eyes(how.eyes).forEach((e, k) => {
     const place = `placed eye 0${k}`;
     line(`Land battle: ${place} from ${e[0].toFixed(1)} s for ${e[1]} s: at ${e[2]}, ${e[3]}, ${e[4].toFixed(1)} m up, looking at ${e[5]}, ${e[6]}`);
     const [farCost, banksCost] = how.costs[k] ?? [0, 0];
@@ -77,11 +83,11 @@ function flown(how: How): string {
   return `${lines.join('\n')}\n`;
 }
 
-function read(log: string): string {
+function read(log: string, ...words: string[]): string {
   const dir = mkdtempSync(join(tmpdir(), 'grandwar-'));
-  const path = join(dir, 'speed-grandwar-pro.log');
+  const path = join(dir, words.includes('--worst') ? 'speed-grandworst-pro.log' : 'speed-grandwar-pro.log');
   writeFileSync(path, log);
-  const ran = spawnSync('python3', ['-I', `${tools}/grandprice.py`, path], { encoding: 'utf8' });
+  const ran = spawnSync('python3', ['-I', `${tools}/grandprice.py`, ...words, path], { encoding: 'utf8' });
   expect(ran.status, ran.stderr).toBe(0);
   return ran.stdout;
 }
@@ -97,7 +103,9 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(body.match(/\bfly /g)).toHaveLength(1);
     // (Prokhorovka's live battle as the graphics thread's far-paint pair flies it, nobody in command)
     expect(body).toContain('-TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none');
-    expect(body).toContain('"-TheaterLandEyes=$GRANDEYES" -TheaterLandEyesEvery=60');
+    // (the five eyes where the armies meet unless the piece hands it others)
+    expect(body).toContain('grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}"');
+    expect(body).toContain('"-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60');
     // (both rows on for this run beside everything that ships; a typed -TheaterLandTrial= would take the place of the
     // whole list of looks, and the price would be told on a bare field)
     expect(body).toContain('-TheaterR2With=farfront,battlesmoke');
@@ -108,7 +116,8 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(body).toContain('case "$r" in *"NO READING"*) c=1;; esac');
     // (the Mac's bash is 3.2: a case inside $( ) does not parse there)
     expect(body).not.toMatch(/\$\([^)]*\bcase\b/);
-    const asks = night.slice(night.indexOf('  speed-grandwar-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
+    const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
+    expect(asks.length).toBeGreaterThan(300);
     expect(asks).toContain(`! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out `);
     expect(asks).toContain('! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out ');
   });
@@ -214,5 +223,70 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(out.match(/      banks  battlesmoke NOT TOLD: its mesh is not in this battle/g)).toHaveLength(5);
     expect(out).toMatch(/      far    farfront    \+0\.1\d give or take/);
     expect(out).toMatch(/the film's view \(eyes 01, 02 and 04 together\) WITHIN 0\.6 ms: 0\.1\d give or take/);
+  });
+
+  it('flies the same battle once more where the two looks fill the picture, by name only (speed-grandworst-pro)', () => {
+    const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
+    expect(list![1]).not.toContain('speed-grandworst');
+    expect(night).toMatch(/^#   speed-grandworst-pro 5 min  BY NAME ONLY/m);
+    // (the same questions of the game as the first piece, then the same launch with its own eyes and the reader's word)
+    const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
+    expect(asks).toContain('elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst\n');
+    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\nhas() {'));
+    expect(body).toContain('python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log"');
+    // (the stills are counted against the eyes flown, not against five)
+    expect(body).toContain("stills of the eyes ($(echo \"$eyes\" | tr ',' '\\n' | grep -c /))");
+    const found = eyes('GRANDWORST');
+    expect(found).toHaveLength(4);
+    let free = 0;
+    for (const [from, secs, x, y, up, lookX, lookY, lookUp, lens] of found) {
+      expect(secs).toBeGreaterThanOrEqual(36);
+      expect(secs).toBeLessThanOrEqual(180);
+      expect(from).toBeGreaterThanOrEqual(free);
+      free = from + secs + 4;
+      // (the land thread's lens, and its gaze 400 m off along one of its twelve headings)
+      expect(lens).toBe(40);
+      expect(Math.hypot(lookX - x, lookY - y)).toBeGreaterThan(395);
+      expect(Math.hypot(lookX - x, lookY - y)).toBeLessThan(405);
+      expect(lookUp).toBe(2);
+      expect(up === 2.5 || up === 70).toBe(true);
+    }
+    expect(free - 4).toBeLessThanOrEqual(315);
+    const low = found.filter((e) => e[4] < 30);
+    const high = found.filter((e) => e[4] >= 30);
+    expect(low).toHaveLength(2);
+    expect(high).toHaveLength(2);
+    // (the two places as the land thread gave them)
+    for (const e of low) expect(e.slice(2, 8)).toEqual([1700, 1200, 2.5, 1900, 1546, 2]);
+    for (const e of high) expect(e.slice(2, 8)).toEqual([1800, 1300, 70, 2146, 1500, 2]);
+    // (each place is under an eye at the second the land thread counted its worst: 96 low, 220 high, some turns before and after)
+    const holds = (e: number[], second: number) => e[0] + 12 <= second && second + 12 <= e[0] + e[1];
+    expect(low.some((e) => holds(e, 96))).toBe(true);
+    expect(high.some((e) => holds(e, 220))).toBe(true);
+  });
+
+  it('reads the worst places as it reads the others, and says whose an OVER there is (--worst)', () => {
+    const dear = read(flown({ eyes: 'GRANDWORST', costs: [[0.1, 1.2], [0.05, 0.2], [0.05, 0.6], [0.1, 0.3]] }), '--worst');
+    expect(dear).toContain('== THE SAME WHERE THE TWO LOOKS COVER MOST OF THE PICTURE');
+    expect(dear).toContain('farfront laid, 23 pieces, battlesmoke on');
+    expect(dear).toContain("eye 00, the film's view, from battle second 80");
+    expect(dear).toContain("eye 02, the general's view, from battle second 196");
+    expect(dear).toMatch(/      OVER the 0\.6 ms of the film's view: 1\.3\d give or take 0\.0\d \(hidden together\)/);
+    expect(dear).toMatch(/      OVER the 0\.4 ms of the general's view: 0\.6\d give or take 0\.0\d \(hidden together\)/);
+    expect(dear).toMatch(/      WITHIN the 0\.4 ms of the general's view: 0\.2\d give or take/);
+    expect(dear).toMatch(/== THE BUDGET, where the two looks cover most of the picture: the film's view \(eyes 00 and 03 together\) OVER 0\.6 ms: 0\.[89]\d give or take 0\.0\d; the general's view \(eyes 01 and 02 together\) [A-Z ]+(?:against )?0\.4 ms/);
+    expect(dear).toMatch(/OVER for sure in eye 00 alone \(1\.3\d\), eye 02 alone \(0\.6\d\)\. OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure \(thinner smoke near the lens\), no word against the rows\./);
+    expect(dear).not.toContain('over the whole fight');
+    const cheap = read(flown({ eyes: 'GRANDWORST', costs: [[0.1, 0.3], [0.05, 0.1], [0.05, 0.2], [0.1, 0.2]] }), '--worst');
+    expect(cheap).not.toMatch(/      OVER |\) OVER |OVER for sure/);
+    expect(cheap.match(/      WITHIN the 0\.[46] ms/g)).toHaveLength(4);
+    expect(cheap).toMatch(/Look at each eye's still first: these eyes should stand in the thick of the smoke, or they price less than the worst\./);
+    // (the word changes what is said, not what is counted)
+    const plain = read(flown({ eyes: 'GRANDWORST', costs: [[0.1, 0.3], [0.05, 0.1], [0.05, 0.2], [0.1, 0.2]] }));
+    expect(plain).toContain('== WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST');
+    const figures = (text: string) => text.split('\n').filter((l) => l.startsWith('      ')).join('\n');
+    expect(figures(plain)).toBe(figures(cheap));
+    // (and it says NO READING there as elsewhere, so a launch that priced nothing is not marked)
+    expect(read(flown({ eyes: 'GRANDWORST', costs: [], paint: false }), '--worst')).toMatch(/M_LandVeil IS MISSING on this Mac .* NO READING/);
   });
 });

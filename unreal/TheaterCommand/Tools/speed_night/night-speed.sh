@@ -160,6 +160,15 @@
 #                            same fog pass), the grand opening and the film's big shots (a camera's path). The eyes were set by that battle
 #                            fought in the cloud (25 Dec: the lines meet round 1550, 1150 from second 100, it ends near second 330), not
 #                            flown: each eye's first still says whether skyline and smoke stood in it
+#   speed-grandworst-pro 5 min  BY NAME ONLY (25 Dec)  THE SAME WHERE THE TWO LOOKS FILL THE PICTURE, beside speed-grandwar-pro and on its terms (the
+#                            night after Saturday 26 December's, only once Brian has said yes to the grand land battles). That piece's eyes stand
+#                            where the armies meet. The land thread counted, in the same battle fought in the cloud (25 Dec), how much of the
+#                            picture its cards cover, coat over coat: 13 to 18 % skyline and 15 to 78 % banks under those five eyes, 26 % on the
+#                            field's mean, but 135 % low at 1700, 1200 looking at 1900, 1546 at second 96, and 125 % from 70 m at 1800, 1300
+#                            looking at 2146, 1500 at second 220: the worst of a 100 m grid and twelve headings, a 40 degree lens. The budget
+#                            should hold there too. So the same battle once more under four eyes: the low place from second 80 and again from
+#                            260, the high one from 144 and from 196, the same turns. grandprice.py --worst reads it. OVER here while
+#                            speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word against the rows
 #   speed-landopen   9 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
 #                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
 #                            times more (26 openings of 24 December). Normandy's live battle opened five times, nobody in command, one placed eye
@@ -1062,16 +1071,22 @@ looksturns() { local n="$1" rows="$2" c b first=""; b="$(dirname "$0")/lookprice
 # general's view and 0.6 ms in the film's): Prokhorovka's live battle, seed 17, nobody in command, both rows on by their trial words whatever they are
 # by then, under five placed eyes of 40 to 60 s (the general's height behind the attack's middle, low as the film stands 350 m short of where the lines meet,
 # a long lens on the far line from there, then the first two again once smoke has gathered; 252 s under an eye, so each mesh has three to five turns
-# in every view), each mesh hidden in turns, and both, the launch's own picture between every two; its name first
+# in every view), each mesh hidden in turns, and both, the launch's own picture between every two
 GRANDEYES="44/48/1550/330/70/1550/1150/2/55,96/48/1520/800/2.5/1560/1250/2/38,148/40/1520/800/4/1560/1250/6/15,192/56/1550/330/70/1550/1150/2/55,252/60/1520/800/2.5/1560/1250/2/38"
 GRANDTURNS="base|far:tc.Speed.ProbeHide=LandFarWar|banks:tc.Speed.ProbeHide=LandBanks|both:tc.Speed.ProbeHide=LandFarWar+LandBanks"
-grandwar() { local n="$1" c b r=""; b="$(dirname "$0")/grandprice.py"; [ -e "$b" ] || b="$D/tool/grandprice.py"; mkdir -p "$O/eyes"
-  fly "$D/tool/timed.sh" "$n" 480 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$GRANDEYES" -TheaterLandEyesEvery=60 -TheaterR2With=farfront,battlesmoke "-TheaterLookTime=$GRANDTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
+# the same battle where the two looks cover most of the picture (the land thread's count of 25 Dec in that battle fought in the cloud, a 100 m grid and twelve
+# headings, a 40 degree lens: 135 % of the picture, coat over coat, low at 1700, 1200 at second 96, and 125 % from 70 m at 1800, 1300 at second 220; the
+# field's mean is 26 %): the low place while its smoke is thickest and again late, the high one before and over its worst second; the gaze is at 2 m over
+# the ground 400 m off, as the first piece's eyes look (the land thread gave the place looked at, not its height)
+GRANDWORST="80/60/1700/1200/2.5/1900/1546/2/40,144/48/1800/1300/70/2146/1500/2/40,196/60/1800/1300/70/2146/1500/2/40,260/52/1700/1200/2.5/1900/1546/2/40"
+# (its name first; then the eyes, the five where the armies meet if none are given, and the reader's word for them)
+grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(dirname "$0")/grandprice.py"; [ -e "$b" ] || b="$D/tool/grandprice.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60 -TheaterR2With=farfront,battlesmoke "-TheaterLookTime=$GRANDTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
   grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|Land battle look: (M_LandVeil is missing|the war beyond the field)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -14
-  if [ -e "$b" ]; then r="$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-320 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  if [ -e "$b" ]; then r="$(python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log" | cut -c1-320 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
-  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes (5), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
@@ -1221,8 +1236,9 @@ piece() { local n="$1"; case "$n" in
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has 'TEXT("LandBuilt")' Battle/LandBattle.cpp; then out "$n" "this game has not the probe, the thinned stills and the buildings' name together yet"
     elif ! has '"fieldrows"' Release2Ship.cpp || ! has '"riverwater"' Release2Ship.cpp || ! has '"trackprints"' Release2Ship.cpp; then out "$n" "this game has not the six looks yet (the land thread's rows of 24 December)"
     elif [ "$n" = speed-looksbare-vin ]; then once "$NOW$n" looksturns "$n" "-TheaterR2Without=$LOOKSROWS"; else once "$NOW$n" looksturns "$n" "-TheaterR2With=$LOOKSROWS"; fi;;
-  speed-grandwar-pro) if ! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out "$n" "this game has not the rows farfront and battlesmoke yet (the thread Make land battles grand and epic, claude/project-thread-5feua7, not built in)"
+  speed-grandwar-pro|speed-grandworst-pro) if ! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out "$n" "this game has not the rows farfront and battlesmoke yet (the thread Make land battles grand and epic, claude/project-thread-5feua7, not built in)"
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills yet"
+    elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst
     else once "$NOW$n" grandwar "$n"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
 [ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
