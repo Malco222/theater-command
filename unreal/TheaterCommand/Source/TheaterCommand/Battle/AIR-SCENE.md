@@ -4805,8 +4805,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **his canopy**: he pulls after a free fall of 0.6 to 2.3 air seconds; the silk streams out in half a second, fills from the crown in 0.8, squids and springs, and is full on the battle's own
      moment, to the frame, with the crack of it there; it swings him, less and less, and carries him with the smoke's wind at 6 to 10 m/s down;
    - **down**: on land he folds at the knees and the silk falls over downwind; in the sea it spreads on the water beside a man in a yellow vest. Seen for 150 air s;
-   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 4,500 triangles within
+   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 6,000 triangles within
      60 m, 1,400 at 400 m, 480 at 1.2 km and 100 far off, all in the one mesh of small things.
+   Mended the same day (found by the thread "Make air battles grand and epic"): tan patches like windows stood in a canopy for the half second it filled. Which side of the silk is seen was asked by the way
+   from the hem's middle, wrong wherever the silk looks down or folds in; now the order of its points gives it, all over. Within 60 m the canopy has 18 rings, no longer 10, so its top is round.
    A man too near the ground for an open canopy leaves sooner, and from under 100 m is not shown: nobody is ever seen to come to harm, as before. Looks only; the dice are thrown as they were, so every
    aircraft, hit and fire goes as before. The crews' radio counts him for the aircraft he left (Thing::Man.From), no longer for the nearest falling one.
    Off: -TheaterAirOldChutes (as before, to the byte). The log: "Air battle: crews who bail out leave by their own hatches and come down under parachutes that stream out and fill".

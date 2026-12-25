@@ -388,7 +388,7 @@ namespace AirBail
 	inline Finish FinishAt(double Away)
 	{
 		Finish F;
-		if (Away < 60.0) F = Finish{ 10, Gores * 2, 10, 24, 0, 0.0 };
+		if (Away < 60.0) F = Finish{ 10, Gores * 2, 18, 24, 0, 0.0 };
 		else if (Away < 160.0) F = Finish{ 7, Gores * 2, 8, 24, 1, 0.0 };
 		else if (Away < 500.0) F = Finish{ 5, Gores, 6, 12, 2, 0.0 };
 		else if (Away < 1500.0) F = Finish{ 4, 12, 4, 6, 3, 0.0 };
@@ -609,7 +609,7 @@ namespace AirBail
 	{
 		const double Fill = Filled(M, Age);
 		if (Fill <= -1.0) return;
-		constexpr int MostRings = 10, MostRound = Gores * 2;
+		constexpr int MostRings = 18, MostRound = Gores * 2;
 		double Wide[MostRings + 1], Under[MostRings + 1];
 		const double Full = Age - M.Opens;
 		Outline(std::max(0.0, Fill), F.Rings, Wide, Under);
@@ -662,6 +662,9 @@ namespace AirBail
 		// Its points twice over: the silk seen from outside, and from under it, where the sun comes through.
 		const double White = Own(M, 37, 0.70, 0.80);
 		const Vec Silk = Vec(White, White * 0.975, White * Own(M, 38, 0.87, 0.93));
+		// (Round it, then down it, is the way out of it all over, so nothing is asked of where a piece lies: by the way from
+		// its hem's middle the silk under the ball of air, which looks down, was taken for its inside, and a row of tan
+		// windows stood in it as it filled.)
 		const int First = static_cast<int>(Out.Points.size());
 		for (const bool bUnder : { false, true })
 		{
@@ -671,9 +674,8 @@ namespace AirBail
 				{
 					const Vec Round_ = At[K][(J + 1) % F.Round] - At[K][(J + F.Round - 1) % F.Round];
 					const Vec Down_ = At[std::min(K + 1, F.Rings)][J] - At[std::max(K - 1, 0)][J];
-					const Vec Away = K == 0 ? A.U : A.F * std::cos(Turn * J / F.Round) + A.R * std::sin(Turn * J / F.Round) + A.U * 0.6;
 					Vec N = Fallen > 0.6 && K > 0 ? Round_.Cross(Down_).Unit(Vec(0.0, 0.0, 1.0)) : K == 0 ? A.U : Round_.Cross(Down_).Unit(A.U);
-					if (N.Dot(Fallen > 0.6 ? Vec(0.0, 0.0, 1.0) : Away) < 0.0) N = -N;
+					if (Fallen > 0.6 && N.Z < 0.0) N = -N;
 					// (thin silk lets half the sun through: from under it the sunlit half glows, and the half turned from the
 					// sun is lit through the other)
 					const double Lit = std::max(0.0, N.Dot(Sun));
@@ -692,10 +694,8 @@ namespace AirBail
 			for (int J = 0; J < F.Round; ++J)
 			{
 				const int P = First + K * F.Round + J, Q = First + K * F.Round + (J + 1) % F.Round;
-				const Vec Mid = (At[K][J] + At[K][(J + 1) % F.Round] + At[K + 1][J] + At[K + 1][(J + 1) % F.Round]) * 0.25;
 				Vec N = (At[K + 1][(J + 1) % F.Round] - At[K][J]).Cross(At[K + 1][J] - At[K][(J + 1) % F.Round]).Unit(A.U);
-				const Vec Middle = Fallen > 0.6 ? Mid - Vec(0.0, 0.0, 1.0) : S.Hem;
-				if (N.Dot(Mid - Middle) < 0.0) N = -N;
+				if (Fallen > 0.6 && N.Z < 0.0) N = -N;
 				if (K > 0) Out.Tri(P, Q, Q + F.Round, N);
 				Out.Tri(P, Q + F.Round, P + F.Round, N);
 				if (K > 0) Out.Tri(P + Whole, Q + Whole, Q + F.Round + Whole, -N);
