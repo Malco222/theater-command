@@ -275,6 +275,9 @@ public:
 	/** Ship Id's length (metres), the level way her bow points (world), and whether she lies in harbour (land within
 	 * two kilometres); false if there is no such ship. */
 	bool ShipLie(int32 Id, double& OutLong, FVector& OutBow, bool& bOutHarbour) const;
+	/** How ship Id lies as she is drawn now: leaning, rocking, settled, or in two parts (FShipLooks::InWorld puts a place of
+	 * hers into the world from it, on whichever part it stands). False if there is no such ship. */
+	bool LieNow(int32 Id, FShipLie& Out) const;
 	/** The model ship Id is drawn with: the battle modeller's file ("Ships/Submarine_GER"; empty: the kit's code-built
 	 * miniature) and the stretch fitting it took (along, across, up). False for a ship not laid. */
 	bool ShipModel(int32 Id, FString& OutFile, FVector& OutStretch) const;

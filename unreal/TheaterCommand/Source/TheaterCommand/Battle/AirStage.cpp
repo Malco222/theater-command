@@ -769,6 +769,18 @@ bool AAirStage::ShipAt(int32 Id, FVector& Out) const
 	return true;
 }
 
+bool AAirStage::LieNow(int32 Id, FShipLie& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship)
+	{
+		return false;
+	}
+	Out = FShipLie();
+	LieOf(*Ship, Out);
+	return true;
+}
+
 bool AAirStage::ShipLie(int32 Id, double& OutLong, FVector& OutBow, bool& bOutHarbour) const
 {
 	const FShip* Ship = Ships.Find(Id);
