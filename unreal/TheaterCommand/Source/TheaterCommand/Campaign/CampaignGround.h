@@ -42,8 +42,14 @@ public:
 	 * At 0 a sheet matches every painted river course in its rows of the world with every ruled stretch of river.
 	 * Otherwise only the courses that some turn of the world brings onto the sheet, and each place against the
 	 * ruled stretches near it alone. The same waters either way.
+	 *
+	 * SunMarch (speed, 25 December 2026: the console's tc.Speed.SunMarch, 0 as it comes, read and handed in the same
+	 * way). At 0 a fine sheet beyond Europe reads the ground's height at every step of every march toward the sun
+	 * that its thrown shadows are worked out by. Otherwise a step is passed over unread where the terrain can tell
+	 * that no ground there stands in the light's way (FCampaignTerrain::MetresAtMost), and a whole cell's marches
+	 * at once where nothing they cross does (MetresAtMostOver). The same shadows either way.
 	 */
-	void Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear = 0);
+	void Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear = 0, int32 SunMarch = 0);
 
 	/**
 	 * A fine sheet let into a coarse one (the whole-world map): well offshore its sea takes the coarse sheet's own

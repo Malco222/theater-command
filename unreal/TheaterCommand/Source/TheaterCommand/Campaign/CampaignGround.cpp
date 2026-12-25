@@ -429,7 +429,7 @@ float FCampaignGround::WashBoost(const FColor& NationColour)
 	return 1.0f + 0.2f * (1.0f - FMath::SmoothStep(0.2f, 0.34f, Colourful));
 }
 
-void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear)
+void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear, int32 SunMarch)
 {
 	NX = Terrain.NX;
 	NY = Terrain.NY;
@@ -1515,6 +1515,18 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 		const float Drop = ToSun.Z / Flat.Size() * Step.Size() * static_cast<float>(Terrain.Cell); // how far the light's line falls each step
 		const int32 Steps = FMath::CeilToInt32(26.0 / (Step.Size() * Terrain.Cell));
 		const bool bFineBeyond = bBeyond && Terrain.Cell <= 3.0 && Terrain.HasElevation() && Outside.Num() == Count;
+		// (tc.Speed.SunMarch: handed in by the caller, see the header. What the terrain answers from is made here, on
+		// this thread, before the rows are shared out among many.)
+		const bool bSunMarch = SunMarch != 0 && bFineBeyond;
+		if (bSunMarch)
+		{
+			Terrain.ReadyMetresAtMost();
+		}
+		// (the box a cell's nine marches stay in, from its middle: a third of a cell either way for the nine points,
+		// the first step to the last along each axis, and a little over for the sums' rounding)
+		const double MarchFirst = Terrain.Cell, MarchLast = Steps * Terrain.Cell, MarchSlack = Terrain.Cell / 3.0 + 1.0 / 64.0;
+		const FVector2D MarchLow(FMath::Min(Step.X * MarchFirst, Step.X * MarchLast) - MarchSlack, FMath::Min(Step.Y * MarchFirst, Step.Y * MarchLast) - MarchSlack);
+		const FVector2D MarchHigh(FMath::Max(Step.X * MarchFirst, Step.X * MarchLast) + MarchSlack, FMath::Max(Step.Y * MarchFirst, Step.Y * MarchLast) + MarchSlack);
 		ParallelFor(NY, [&](int32 J)
 		{
 			for (int32 I = 0; I < NX; ++I)
@@ -1528,9 +1540,56 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 					// of each cell, and the cell takes the share of them that lie in shadow: a step is a third as long.)
 					const FVector2D Middle = Terrain.PointAt(I, J);
 					int32 Dark = 0;
+					// (tc.Speed.SunMarch, see below: first one question for all nine marches of this cell. Their every
+					// step lies in the box from MarchLow to MarchHigh round its middle; the first step is the one the
+					// light's line has climbed least at, since the sun stands above the map and Drop is above nought;
+					// and a point's own height is nought or more. So where nothing in the box can stand above the line
+					// at that first step, no step of the nine darkens anything, and the cell's share is nought as ever.)
+					if (bSunMarch && !(FMath::Max(Terrain.MetresAtMostOver(Middle.X + MarchLow.X, Middle.Y + MarchLow.Y, Middle.X + MarchHigh.X, Middle.Y + MarchHigh.Y), 0.0f) * Tall - 1 * Drop > 0.15f))
+					{
+						Thrown[Idx] = Dark / 9.0f;
+						continue;
+					}
 					for (int32 Sub = 0; Sub < 9; ++Sub)
 					{
 						const FVector2D From = Middle + FVector2D((Sub % 3 - 1) / 3.0, (Sub / 3 - 1) / 3.0) * Terrain.Cell;
+						if (bSunMarch)
+						{
+							// (Speed, 25 December 2026: tc.Speed.SunMarch. The light's line climbs Drop a step, some 89 m of
+							// ground on a fine sheet, so over sea, plains and low hills nothing on the way can stand above
+							// it, and every step was still read through the sixteen heights round it. The terrain keeps a
+							// height that the ground of each small block of the world is not above (MetresAtMost). The test
+							// below never falls as the height rises, so a step that fails it with that height fails it with
+							// the true one, and is passed over unread; any other step is read and tested as it always was.
+							// The point's own height is nought or more, so it is read only once a step could darken ground
+							// that stood at the sea's level. The same shadows, to the bit.)
+							bool bMineRead = false;
+							float MineLate = 0.0f;
+							for (int32 K = 1; K <= Steps; ++K)
+							{
+								const FVector2D Over = From + FVector2D(Step.X, Step.Y) * (K * Terrain.Cell);
+								const float AtMost = FMath::Max(Terrain.MetresAtMost(Over.X, Over.Y), 0.0f) * Tall - K * Drop;
+								if (!(AtMost > 0.15f))
+								{
+									continue;
+								}
+								if (!bMineRead)
+								{
+									MineLate = FMath::Max(Terrain.MetresAt(From.X, From.Y), 0.0f) * Tall;
+									bMineRead = true;
+								}
+								if (!(AtMost > MineLate + 0.15f))
+								{
+									continue;
+								}
+								if (FMath::Max(Terrain.MetresAt(Over.X, Over.Y), 0.0f) * Tall - K * Drop > MineLate + 0.15f)
+								{
+									++Dark;
+									break;
+								}
+							}
+							continue;
+						}
 						const float Mine = FMath::Max(Terrain.MetresAt(From.X, From.Y), 0.0f) * Tall;
 						for (int32 K = 1; K <= Steps; ++K)
 						{

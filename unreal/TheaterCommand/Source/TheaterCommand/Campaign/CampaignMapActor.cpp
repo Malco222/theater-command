@@ -252,6 +252,20 @@ namespace
 		TEXT("0 (as it comes): a sheet of ground matches every painted river course in its rows of the world with every ruled stretch of river, as before. 1: only the courses that some turn of the world brings onto the sheet, and each place against the ruled stretches within 32 units of it alone; the pictures that are painted are the same. The log tells it: \"Ground: N x N pixels of paint ... made in N s\", \"Campaign table built in N s\" and \"fine sheet N,N was modelled in N s\". Read as a sheet's painting begins."),
 		ECVF_Default);
 
+	// (Speed, 25 December 2026: tc.Speed.SunMarch, with the map graphics thread's agreement. A fine sheet of ground
+	// beyond Europe works out its thrown shadows by a march toward the sun from nine points of every cell, up to 17
+	// steps each, and read the world's height at every step through the sixteen heights round it: three quarters of
+	// the sheet's painting, by a profile of the game's own painter, though the light's line climbs some 89 m of ground
+	// a step and over sea, plains and low hills nothing can stand above it. With the switch on a step is passed over
+	// unread where a height kept for each small block of the world shows that no ground there can stand in the
+	// light's way (FCampaignTerrain::MetresAtMost; 1.5 MB, made once), and a whole cell's nine marches at once where
+	// nothing they cross can. The same shadows either way: every picture Build makes is byte for byte what it was
+	// (Tools/ground_rivers). Read and handed to Build as RiversNear is.)
+	TAutoConsoleVariable<int32> CVarSunMarch(
+		TEXT("tc.Speed.SunMarch"), 0,
+		TEXT("0 (as it comes): a fine sheet of ground beyond Europe reads the ground's height at every step of every march toward the sun that its thrown shadows are worked out by, as before. 1: a step is passed over unread where no ground there can stand in the light's way; the pictures that are painted are the same. The log tells it: \"fine sheet X,Y was modelled in N s on other threads\". Read as a sheet's painting begins."),
+		ECVF_Default);
+
 	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
 	bool bLeavesOwed = false;
 	bool bTrimOwed = false;
@@ -3319,8 +3333,8 @@ namespace
 void ACampaignMapActor::PaintGround()
 {
 	const double StartTime = FPlatformTime::Seconds();
-	// (tc.Speed.RiversNear: read here, on the game's own thread, as the painting begins)
-	Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread());
+	// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, as the painting begins)
+	Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread(), CVarSunMarch.GetValueOnGameThread());
 
 	// The pictures the land's colour comes from: one pixel for every point of the terrain.
 	GroundPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
@@ -4496,15 +4510,16 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
 			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			// (tc.Speed.RiversNear: read here, on the game's own thread, and handed to the sheet's painting by value)
+			// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, and handed to the sheet's painting by value)
 			const int32 RiversNearThen = CVarRiversNear.GetValueOnGameThread();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, HazeThen = MoveTemp(Haze)]()
+			const int32 SunMarchThen = CVarSunMarch.GetValueOnGameThread();
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
 				const double Apron = 36.0;
 				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true);
-				Sheet->Paint.Build(*Map, Sheet->Shape, Scale, RiversNearThen);
+				Sheet->Paint.Build(*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen);
 				if (bAside)
 				{
 					PrepareFineSheet(*Sheet, HazeThen, Hard, SouthHard);
