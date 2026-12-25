@@ -365,14 +365,17 @@ namespace LandField
 			return Out;
 		}
 
-		/** A thing's paint dirtied ("gritty"): every colour drained by Drain towards dust of its own value, then Dark. */
-		void GritPaint(std::vector<Rgb8>& Paint, double Dark, double Drain)
+		/** A thing's paint dirtied ("gritty"): every colour drained by Drain towards dust of its own value, then Dark. bWinter:
+		 * snow lies. */
+		void GritPaint(std::vector<Rgb8>& Paint, double Dark, double Drain, bool bWinter)
 		{
 			const Col Dust = Rgb(124, 110, 78);
 			for (Rgb8& P : Paint)
 			{
 				const Col C{ static_cast<double>(P.R), static_cast<double>(P.G), static_cast<double>(P.B) };
-				P = Byte(Scaled(Mixed(C, Scaled(Dust, LumaOf(C) / LumaOf(Dust)), Drain), Dark));
+				// (the snow a bough bears, bluish and light: it lies above the dust, and tan it read as bleached straw)
+				const bool bSnow = bWinter && P.B > P.R && P.R > 110;
+				P = Byte(Scaled(Mixed(C, Scaled(Dust, LumaOf(C) / LumaOf(Dust)), bSnow ? 0.2 * Drain : Drain), Dark));
 			}
 		}
 
@@ -695,7 +698,8 @@ namespace LandField
 		/** The mean paint of the slabs of grass as they stand in the bases (the short grass, the tall, the corn): Clutter brings
 		 * its hue some of the way to the ground's; and the corn's, brought to its own crop's as the ground is painted. */
 		Col SlabMean[3];
-		Col SlabRg[6];         // (its region's own clutter grown as slabs: each slot's mean, black for none)
+		static constexpr int ClutSlots = static_cast<int>(Base::Count) - static_cast<int>(Base::Clut0);
+		Col SlabRg[ClutSlots];         // (its region's own clutter grown as slabs: each slot's mean, black for none)
 		/** Each parcel's plain tone (MapFields' Paint), and a place's: its parcel's, or its strip's; false where nothing is
 		 * painted. */
 		std::vector<Col> PlainOf;
@@ -710,7 +714,8 @@ namespace LandField
 		void TreadPaths(const std::vector<uint8_t>& Said, std::vector<uint8_t>& Px) const;
 		/** How much of what lies over the land the ground's surface draws there itself (LandScape::Spot::Ours). */
 		double Ours(double X, double Y) const;
-		bool PlainTone(double X, double Y, Col& Out) const;
+		/** The plain tone the fields' picture has at a place; bFine: as that picture is painted, narrow paths too. */
+		bool PlainTone(double X, double Y, Col& Out, bool bFine = false) const;
 		/** How much rank grass and weeds stand in a meadow of the bocage or the steppe (a region says its own: OverAt). */
 		double TussocksAt(const LandScape::Spot& S) const;
 		/** The fields' rows, stripes and tufts drawn by the ground's own surface (MapFields), and the tiles' colours without
@@ -1436,7 +1441,7 @@ namespace LandField
 			if (G < 0 || static_cast<size_t>(G) >= Fd.Grounds.size()) continue;
 			const std::string& W = Fd.Grounds[static_cast<size_t>(G)];
 			if (W == "water" || W == "blown" || W == "bridge") Own[K] = 0.0f;
-			else if (W == "buildings" || W == "industry" || W == "suburb" || W == "park") Own[K] = 0.2f;
+			else if (W == "buildings" || W == "industry" || W == "suburb" || W == "park") Own[K] = LookIs == LandScape::Look::City ? 0.0f : 0.2f; // (a city's streets level to the kerb)
 			else if (W == "marsh") Own[K] = 0.3f;
 			else if (W == "works" || W == "bunker") Own[K] = 0.6f;
 			else if (W == "road") Road[K] = 0.1f;
@@ -2154,7 +2159,8 @@ namespace LandField
 			// On trial "openroads", over the open steppe: carts cut the corners the squares make. A road that runs across the
 			// squares aslant went one square over with a jog like a stair every 100 to 200 m; it is drawn straight between the
 			// points that lie two thirds of a square or more off, outside the village, whose houses stand by the squares.
-			const bool bStraight = bOpenRoads && Sp;
+			// (and a city's roads out through its country's fields)
+			const bool bStraight = bOpenRoads && (Sp || (Rg && Rg->RoadsRunStraight()));
 			if (bStraight)
 			{
 				auto InTown = [this](V2 At) { return Fd.bTown && std::hypot(At.X - Fd.TownX, At.Y - Fd.TownY) < Fd.TownR * 1.3; };
@@ -4049,6 +4055,7 @@ namespace LandField
 			Q.Lands = 13.0 + 6.0 * Unit(Q.Key);
 			Q.Seed = CompLabel[C] >= 0 && CompLabel[C] < VBase * 16 ? static_cast<int>(CompLabel[C] >> 4) : -1;
 			Q.Crop = CropOf(Q.Seed, Q.Kind);
+			if (Rg && Q.Crop >= CpRegion) Q.Crop = CpRegion + std::clamp(Rg->CropBy(Q.Crop - CpRegion, Q.Kind, Q.CX, Q.CY, Q.Key), 0, 63);
 			if (Q.Kind == RgVillage && Q.Area > 500.0 && Unit(Mix(Q.Key)) < 0.4) Q.bOrchard = true;
 			if (Q.Kind == RgOpen && !Sp && !Rg && Fd.bTown && std::hypot(Q.CX - Fd.TownX, Q.CY - Fd.TownY) < Fd.TownR + 300.0 && Unit(Mix(Q.Key ^ 0x0C)) < 0.12) Q.bOrchard = true;
 			if (IsFarmland(Q.Kind) && Q.CX > -Band && Q.CY > -Band)
@@ -6614,8 +6621,10 @@ namespace LandField
 		S.Lane = A - Half;
 		S.LaneHalf = Half;
 		const LandScape::Tone T = Rg->Colour(S);
-		const Col C{ T.R, T.G, T.B };
-		return SnowLay ? Snowed(C, X, Y, false) : C;
+		// (the mud under the snow, as the ground beside it: mud laid over the snow turned a road's white sides brown, and left
+		// them white wherever that white was a bluish one, which Gritted takes for water: squares of white along every road)
+		const Col C = Gritted(Col{ T.R, T.G, T.B }, X, Y);
+		return SnowLay ? GrittySnow(Snowed(C, X, Y, false), X, Y) : C;
 	}
 
 	Col Ground::Impl::Snowed(const Col& C, double X, double Y, bool bFar) const
@@ -9325,8 +9334,11 @@ namespace LandField
 						if (bBankFaces) C = BankPaint(Q.X, Q.Y, BankFace, 3.0, true);
 					}
 					else C = GroundColour(Q.X, Q.Y);
-					if (A < Half + LaneWall + 0.01) C = Gritted(C, Q.X, Q.Y);
-					if (SnowLay && !Rg && A < Half + LaneWall + 0.01) C = bSnowLane ? LaneSnowed(C, Mid, Q.X, Q.Y, A, Half) : Snowed(C, Q.X, Q.Y, false);
+					if (!Rg && A < Half + LaneWall + 0.01)
+					{
+						C = Gritted(C, Q.X, Q.Y);
+						if (SnowLay) C = GrittySnow(bSnowLane ? LaneSnowed(C, Mid, Q.X, Q.Y, A, Half) : Snowed(C, Q.X, Q.Y, false), Q.X, Q.Y);
+					}
 					// (rain: the lane's floor and walls soaked and pooled as the ground is, and water lying along its ruts)
 					if (RainWet > 0.0 && A < Half + LaneWall + 0.01)
 					{
@@ -10670,17 +10682,17 @@ namespace LandField
 	void Ground::Impl::GritBase(Base B, BaseMesh& M) const
 	{
 		if (B == Base::Sward) return;
-		const bool bGrass = B == Base::Haystack || (B >= Base::Haycock && B <= Base::Clut5);
+		const bool bGrass = B == Base::Haystack || B >= Base::Haycock;
 		const bool bLeaves = B <= Base::Apple || B == Base::Birch || M.bTree || M.bBoughs || M.Paint == 1;
 		const double Dark = bGrass ? 0.75 : bLeaves ? 0.95 : 0.84;
 		const double Drain = bGrass ? 0.26 : bLeaves ? 0.3 : 0.16;
-		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain);
+		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain, SnowLay != nullptr);
 	}
 
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
-		static const char* const Names[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5" };
+		static const char* const Names[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12" };
 		static_assert(std::size(Names) == static_cast<size_t>(Base::Count), "a name for every base");
 		for (size_t K = 0; K < Bases.size(); ++K) Bases[K].Name = Names[K];
 		auto At = [this](Base B) -> BaseMesh& { return Bases[static_cast<size_t>(B)]; };
@@ -11628,7 +11640,7 @@ namespace LandField
 				// (its trees grown leaf by leaf, on trial: LandTree)
 				if (Fd.LeafTrees()) LandTree::Regrow(M, Name, S + 100 + static_cast<uint64_t>(K), LeavesNow, Fd.FilmTrees());
 			}
-			for (int K = 0; K < 6; ++K) Rg->ClutterMesh(K, At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)));
+			for (int K = 0; K < Rg->Clutters(); ++K) Rg->ClutterMesh(K, At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)));
 			for (int K = static_cast<int>(Base::Tuft); K < static_cast<int>(Base::Clut0); ++K) Rg->OwnClutter(static_cast<Base>(K), At(static_cast<Base>(K)));
 		}
 		// The farmhouses, barns, byres, church and village houses built to the vehicles' detail (the trial "houses"): their three levels in the kit's slots, drawn as
@@ -11669,7 +11681,7 @@ namespace LandField
 			for (const Base B : { Base::Tuft, Base::TallGrass, Base::Wheat, Base::Stalks, Base::Flowers, Base::Sward }) LandGrass::Regrow(B, At(B), S + 0x6A55, Here);
 			// (and what a region grows of its own: LandScape's SlabOf)
 			if (Rg)
-				for (int K = 0; K < 6; ++K) LandGrass::Retuft(Rg->SlabOf(K), At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)), S + 0x6A5B + static_cast<uint64_t>(K), Here.bSnow);
+				for (int K = 0; K < Rg->Clutters(); ++K) LandGrass::Retuft(Rg->SlabOf(K), At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)), S + 0x6A5B + static_cast<uint64_t>(K), Here.bSnow);
 		}
 		// (the land worn and dirty, on trial: every plant and thing on it as grimy as the ground under it)
 		if (bGritty)
@@ -11717,7 +11729,7 @@ namespace LandField
 				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
 		if (bSlabs)
-			for (int K = 0; K < 9; ++K)
+			for (int K = 0; K < 3 + ClutSlots; ++K)
 			{
 				const BaseMesh& M = At(K == 0 ? Base::Tuft : K == 1 ? Base::TallGrass : K == 2 ? Base::Wheat : static_cast<Base>(static_cast<int>(Base::Clut0) + K - 3));
 				if (!M.bGrass) continue;
@@ -11794,7 +11806,7 @@ namespace LandField
 		if (!Sp) Rg = LandScape::Make(LookIs, Fd, Seed ^ 0x5CA9E5ull);
 		if (!Sp && !Rg) LookIs = LandScape::Look::Bocage;
 		SnowIs = LandScape::SnowOf(Fd, LookIs);
-		SnowLay = LandScape::MakeSnow(SnowIs, LookIs, Seed ^ 0x5D0Bull, Fd);
+		SnowLay = LandScape::MakeSnow(SnowIs, Rg ? Rg->Country() : LookIs, Seed ^ 0x5D0Bull, Fd);
 		if (!SnowLay) SnowIs = 0.0;
 		ReadCells();
 		MakeLanes();
@@ -11836,7 +11848,7 @@ namespace LandField
 		// (the field walls and a city's blocks sooty and stained: "gritty")
 		if (bGritty)
 			for (Tile& T : TileList)
-				for (Mesh* M : { &T.Built, &T.BuiltFar }) GritPaint(M->Colours, 0.84, 0.16);
+				for (Mesh* M : { &T.Built, &T.BuiltFar }) GritPaint(M->Colours, 0.84, 0.16, SnowLay != nullptr);
 		// (snow on the roofs and the walls' tops)
 		if (SnowLay)
 			for (Tile& T : TileList)
@@ -12195,7 +12207,7 @@ namespace LandField
 		return Pid[P] >= 0 && (Rgn[P] == RgField || Rgn[P] == RgOpen || Rgn[P] == RgRough) && !(OccR[P] & OcNear);
 	}
 
-	bool Ground::Impl::PlainTone(double X, double Y, Col& Out) const
+	bool Ground::Impl::PlainTone(double X, double Y, Col& Out, bool bFine) const
 	{
 		if (PlainOf.empty() || !InRaster(X, Y)) return false;
 		const size_t P = Pix(X, Y);
@@ -12222,6 +12234,7 @@ namespace LandField
 			LandScape::Spot S = SpotAt(X, Y, false);
 			if (!Rg->RunsOn()) S.Edge = S.Lane = 50.0;
 			S.bPlain = true;
+			S.bFine = bFine;
 			const LandScape::Tone T = Rg->Colour(S);
 			Out = Col{ T.R, T.G, T.B };
 		}
@@ -12440,14 +12453,14 @@ namespace LandField
 			{
 				const double X = RX0 + (static_cast<double>(P % Wide) + 0.5) * Res, Y = RY0 + (static_cast<double>(P / Wide) + 0.5) * Res;
 				LandScape::Spot S = SpotAt(X, Y, false);
-				if (Rg->StripEdge(S) > 0.71 * Res) PlainTone(X, Y, C);
+				if (Rg->StripEdge(S) > 0.71 * Res) PlainTone(X, Y, C, true);
 				else
 				{
 					Col Sum;
 					int Of = 0;
 					for (int J = -1; J <= 1; ++J)
 						for (int I = -1; I <= 1; ++I)
-							if (PlainTone(X + I * Res / 3.0, Y + J * Res / 3.0, C))
+							if (PlainTone(X + I * Res / 3.0, Y + J * Res / 3.0, C, true))
 							{
 								Sum = { Sum.R + C.R, Sum.G + C.G, Sum.B + C.B };
 								++Of;
@@ -12633,7 +12646,7 @@ namespace LandField
 			Strips[K] = G.Rg && Q.Crop >= CpRegion && G.Rg->LiesInStrips(Q.Crop - CpRegion);
 		}
 		const bool bRutted = !G.Rg || G.Rg->LaneRutted();
-		Out.LaneGreen = G.Rg ? G.Rg->LaneGreen() : 1.0;
+		Out.LaneGreen = (G.Rg ? G.Rg->LaneGreen() : 1.0) * (G.SnowLay ? Smooth(0.5, 0.1, G.SnowIs) : 1.0); // (no green over the snow)
 		// (what stands in the grass of a parcel where nothing lies in rows, once for each: how much of its ground rank grass
 		// covers and how much of that is pale with awns, sixteen steps of either in a byte. A region's own as it grows round a
 		// soldier's boots, asked at the first of the parcel's points well inside it)
@@ -12648,7 +12661,7 @@ namespace LandField
 				{
 					const LandScape::Grown Grows = G.Rg->Grow(Seen, (K + 0.5) / 12.0);
 					const int Slot = static_cast<int>(Grows.Kind) - static_cast<int>(Base::Clut0);
-					const LandGrass::Slab Of1 = Grows.Kind == Base::TallGrass ? LandGrass::Slab::Tall : Grows.Kind == Base::Tuft ? LandGrass::Slab::Tuft : Slot >= 0 && Slot < 6 ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
+					const LandGrass::Slab Of1 = Grows.Kind == Base::TallGrass ? LandGrass::Slab::Tall : Grows.Kind == Base::Tuft ? LandGrass::Slab::Tuft : Slot >= 0 && Slot < G.Rg->Clutters() ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
 					const double Of2 = Of1 == LandGrass::Slab::Tall || Of1 == LandGrass::Slab::Feather ? 1.0 : Of1 == LandGrass::Slab::Tuft || Of1 == LandGrass::Slab::Weeds ? 0.7 : 0.0;
 					Cover += Grows.Density * Of2 / 12.0;
 					Awns += Grows.Density * (Of1 == LandGrass::Slab::Feather ? 1.0 : Of1 == LandGrass::Slab::Tall ? 0.6 : 0.0) / 12.0;
@@ -12703,6 +12716,7 @@ namespace LandField
 			Px[2] = 255;
 			Px[3] = static_cast<uint8_t>(std::clamp(16.0 * Edge, 0.0, 255.0));
 			if (bRim || !bRutted || G.LaneD[P] > 5.5 || G.Rgn[P] == RgWater) continue;
+			if (G.Rg && !G.Rg->RutsAt(G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res)) continue;
 			// A lane or its verge: how far from its middle, and to which side, so that the ruts run true between the
 			// raster's points. Where two lanes meet the carts have gone every way: no ruts of either.
 			const V2 At{ G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res };
@@ -13309,13 +13323,13 @@ namespace LandField
 					{
 						const int Slot1 = static_cast<int>(Gr.Kind) - static_cast<int>(Base::Clut0);
 						if (Gr.Kind == Base::Wheat || Gr.Kind == Base::Stubble) Gr.Kind = Base::TallGrass, Gr.Density = std::min(Gr.Density, 0.9);
-						else if (G.LookIs == LandScape::Look::Farmland && (Slot1 == 1 || Slot1 == 3 || Slot1 == 4)) continue;
+						else if (G.Rg && G.Rg->Country() == LandScape::Look::Farmland && (Slot1 == 1 || Slot1 == 3 || Slot1 == 4)) continue;
 					}
 					if (Gr.Kind == Base::Count) continue;
 					Gr.Density *= 1.0 - 0.9 * Tread;
 					// (on trial, "thickgrass": a slab is a few triangles, so a meadow closes over more of its floor)
 					const int Slot = static_cast<int>(Gr.Kind) - static_cast<int>(Base::Clut0);
-					const LandGrass::Slab RgSlab = G.bSlabs && G.Rg && Slot >= 0 && Slot < 6 ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
+					const LandGrass::Slab RgSlab = G.bSlabs && G.Rg && Slot >= 0 && Slot < G.Rg->Clutters() ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
 					const bool bOwnGrass = RgSlab == LandGrass::Slab::Turf || RgSlab == LandGrass::Slab::Tuft || RgSlab == LandGrass::Slab::Tall || RgSlab == LandGrass::Slab::Feather;
 					if (G.bSlabs && (What == Drawn::Pasture || bOwnGrass)) Gr.Density *= RgSlab == LandGrass::Slab::Turf ? 1.7 : Gr.Kind == Base::TallGrass || Gr.Kind == Base::Tuft || bOwnGrass ? 1.35 : 1.1;
 					// (on trial, "bankfaces": a hedge bank's side and a lane's wall are a wall of fern and rank grass, not a

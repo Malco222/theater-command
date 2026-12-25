@@ -427,6 +427,8 @@ namespace LandScape
 			using B = LandField::Base;
 			// (it is winter: no flowers, no corn standing; the steppe's dead grass sparse, a fine stubble through the snow)
 			if (P.Kind == B::Poppies || P.Kind == B::Flowers || P.Kind == B::Stalks || P.Kind == B::Wheat) return false;
+			// (nor the leaves of a city's gardens, LandCity's CLeaf: pressed into the snow they were dark stars on it)
+			if (P.Kind == B::Clut12) return false;
 			if (S.Kind == KWater) return false;
 			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && P.Kind == B::Clut0))
 			{
