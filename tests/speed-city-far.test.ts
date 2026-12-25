@@ -29,7 +29,8 @@ const ship: string = readFileSync(`${source}/Release2Ship.cpp`, 'utf8');
 const trio = `${root}/Tools/speed_night/eyetrio.py`;
 const trioText: string = readFileSync(trio, 'utf8');
 const names: string[] = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
-const piece = night.slice(night.indexOf('  speed-city1-kha|speed-city0-kha|speed-city2-kha|speed-cityparts-kha)'), night.indexOf('  speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro)'));
+// (the capital's four fly through the same branch since 25 December: the last word of a piece's name says which city)
+const piece = night.slice(night.indexOf('  speed-city1-kha|speed-city0-kha|speed-city2-kha|speed-cityparts-kha|speed-city1-war|speed-city0-war|speed-city2-war|speed-cityparts-war)'), night.indexOf('  speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro)'));
 
 /** A made-up log of speed-cityparts-kha: one eye of two minutes, the three settings in turns as the game takes them
  * (the base drifting up as the Mac warms; the shadows `shade` ms and the whole city `all` ms under the base beside). */
@@ -131,8 +132,8 @@ describe('what a city\'s far blocks cost with their windows (speed-city1-kha, sp
     expect(piece).toContain('elif [ ! -e "$CITYTICKET" ]; then out "$n" "no ticket at $CITYTICKET');
     expect(piece).toContain('elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n"');
     expect(piece).toContain(`if has "tc.Speed.ProbeNoShade" Campaign/TheaterSpeed.cpp && has '"CityRow2Holed"' Battle/LandCity.cpp; then once "$NOW$n" cityparts "$n"`);
-    expect(piece).toContain('elif [ "$n" = speed-city0-kha ]; then once "$NOW$n" citytrio "$n" -TheaterR2Without=cityfar speed-city1-kha speed-city0-kha speed-city2-kha');
-    expect(piece).toContain('else once "$NOW$n" citytrio "$n" -TheaterR2With=cityfar speed-city1-kha speed-city0-kha speed-city2-kha; fi;;');
+    expect(piece).toContain('elif [ "$n" = "speed-city0-$cty" ]; then once "$NOW$n" citytrio "$n" -TheaterR2Without=cityfar "speed-city1-$cty" "speed-city0-$cty" "speed-city2-$cty"');
+    expect(piece).toContain('else once "$NOW$n" citytrio "$n" -TheaterR2With=cityfar "speed-city1-$cty" "speed-city0-$cty" "speed-city2-$cty"; fi;;');
     // (a piece left out says so with the list's own word, and is not marked as done)
     expect(night).toContain('out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }');
   });
@@ -192,6 +193,51 @@ describe('the three launches read together (eyetrio.py, for a row that is not th
     expect(found).not.toBeNull();
     expect(new RegExp(found![1]).exec(`Release 2 ship list: ${label} is held back for this run (-TheaterR2Off or -TheaterR2Without): nothing saved`)?.[1]).toBe(label);
     expect(ship).toContain('Release 2 ship list: %s is held back for this run');
+  });
+});
+
+describe('the same for a capital, by name only (speed-city1-war, speed-city0-war, speed-city2-war, speed-cityparts-war)', () => {
+  // The land thread's counts of 25 December: Kharkov has 4,262 buildings and 189,000 triangles in its farthest ring, its
+  // largest city (warsaw-capital-august.json, 13,059 buildings) over a million there, and the row cityfar is what put
+  // windows and holed roofs on them. So Kharkov's trio prices the row for a middling city only.
+  it('are not in the night\'s own list, and are told of in the head', () => {
+    for (const name of ['speed-city1-war', 'speed-city0-war', 'speed-city2-war', 'speed-cityparts-war']) {
+      expect(names).not.toContain(name);
+    }
+    expect(names).toHaveLength(46);
+    expect(night).toMatch(/^#   speed-city1-war, speed-city0-war, speed-city2-war +3 min each +BY NAME ONLY, not in the night's own list +THE SAME TRIO FOR A CAPITAL/m);
+    expect(night).toMatch(/^#   speed-cityparts-war 4 min +BY NAME ONLY +THE CAPITAL'S BUILDINGS AT ALL, AND THEIR SHADOWS ALONE/m);
+  });
+
+  it('fly the capital\'s ticket from its south-west corner, and Kharkov\'s pieces keep Kharkov\'s', () => {
+    expect(piece).toContain('cty="${n##*-}"; cityset "$cty"');
+    const set = night.slice(night.indexOf('cityset() { case "$1" in'), night.indexOf('CITYHELD='));
+    expect(set).toContain('war) CITYTICKET="$S/warsaw-capital-august.json"; CITYEYE="2/75/100/100/80/1203/962/2/55"; CITYPARTSEYE="2/120/100/100/80/1203/962/2/55";;');
+    // (every other word is Kharkov, in the very words the script begins with: one city's ticket never stays for the next)
+    expect(set).toContain('*) CITYTICKET="$S/kharkov-city-july.json"; CITYEYE="2/75/1500/500/80/1500/1300/2/55"; CITYPARTSEYE="2/120/1500/500/80/1500/1300/2/55";;');
+    for (const eye of ['2/75/100/100/80/1203/962/2/55', '2/120/100/100/80/1203/962/2/55']) {
+      const n = eye.split('/').map(Number);
+      // (<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>/<lens>: the land thread's eye, 80 m up, a 55 degree lens as Kharkov's)
+      expect(n).toHaveLength(9);
+      expect(n.slice(2, 7)).toEqual([100, 100, 80, 1203, 962]);
+      expect(n[8]).toBe(55);
+    }
+    // (a ticket that is not there is named in the line that leaves the piece out)
+    expect(piece).toContain('land-fix/mac/tickets/$(basename "$CITYTICKET")');
+  });
+
+  it('runs: a capital\'s piece asks for the capital\'s ticket, and Kharkov\'s after it for Kharkov\'s again', () => {
+    // (only the branch that chooses the city, with the script's own cityset; nothing is flown)
+    const set = night.slice(night.indexOf('cityset() { case "$1" in'), night.indexOf('CITYHELD='));
+    const script = `S=/kit\n${set}\nfor n in speed-city1-war speed-cityparts-war speed-city0-kha speed-cityparts-kha; do cty="\${n##*-}"; cityset "$cty"; echo "$n $CITYTICKET $CITYEYE $CITYPARTSEYE"; done\n`;
+    const run = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout.trim().split('\n')).toEqual([
+      'speed-city1-war /kit/warsaw-capital-august.json 2/75/100/100/80/1203/962/2/55 2/120/100/100/80/1203/962/2/55',
+      'speed-cityparts-war /kit/warsaw-capital-august.json 2/75/100/100/80/1203/962/2/55 2/120/100/100/80/1203/962/2/55',
+      'speed-city0-kha /kit/kharkov-city-july.json 2/75/1500/500/80/1500/1300/2/55 2/120/1500/500/80/1500/1300/2/55',
+      'speed-cityparts-kha /kit/kharkov-city-july.json 2/75/1500/500/80/1500/1300/2/55 2/120/1500/500/80/1500/1300/2/55',
+    ]);
   });
 });
 

@@ -894,6 +894,7 @@ namespace
 	TFuture<void> WarmFuture;
 	int32 WarmSkipped = 0;
 	bool bWarmAll = false;
+	bool bWarmSea = false; // (tc.Speed.ModelWarmSea: the carrier aircraft a sea battle can show are queued, once)
 
 	/** Waits for the file in flight, if there is one, and puts what it read in the table. Game thread. */
 	void AdoptWarm()
@@ -2594,6 +2595,23 @@ void FMiniatureMesh::WarmModels(const TArray<FString>& Nations, int32 CalendarYe
 	// (what is new goes before what waits from an earlier month)
 	WarmQueue.Insert(Soon, 0);
 	WarmQueue.Append(Later);
+	// (tc.Speed.ModelWarmSea, 25 December 2026) The aircraft only a battle shows, which no table of the map names: the
+	// carrier aircraft a sea battle's strikes and covering fighters fly (Battle/SeaBattle.cpp ModelName's list, and every
+	// model Battle/SeaShow.cpp names). The first of each kind to come over a fleet was read in the frame that showed it: 92 ms
+	// of one frame for a Dauntless off Samar on the Mac, 24 December. Queued once, after the nations' own machines and
+	// before the rest; a name with no file of its own is passed over, so one that gets a file later is read with no change
+	// here. tests/speed-model-warm-sea.test.ts holds this list to the sea battle's.
+	if (!bWarmSea && TheaterSpeed::ModelWarmSea() != 0)
+	{
+		bWarmSea = true;
+		TArray<FString> Carried;
+		for (const TCHAR* Each : { TEXT("Wildcat"), TEXT("Hellcat"), TEXT("Seafire"), TEXT("Dauntless"), TEXT("Devastator"), TEXT("Avenger"), TEXT("Kate"), TEXT("Val"), TEXT("Skua"), TEXT("Swordfish") })
+		{
+			Add(Carried, Each, false);
+		}
+		WarmQueue.Append(Carried);
+		UE_LOG(LogTheater, Display, TEXT("Speed: %d carrier aircraft a sea battle can show are queued to be read ahead (tc.Speed.ModelWarmSea)"), Carried.Num());
+	}
 	// Tier D, once: every other file of the tables, the aircraft first, and the figures' files. Read last, and only while the
 	// models read hold less than tc.Speed.ModelWarmMB.
 	if (!bWarmAll && TheaterSpeed::ModelWarmMB() > 0)
@@ -2714,6 +2732,7 @@ void FMiniatureMesh::StopWarm()
 	WarmAsked.Reset();
 	WarmSkipped = 0;
 	bWarmAll = false; // (a table begun again queues the rest again; what is read is not read twice)
+	bWarmSea = false;
 	if (WarmFuture.IsValid())
 	{
 		WarmFuture.Wait(); // (the file in flight is read to its end; what it read is dropped, and read again if asked)

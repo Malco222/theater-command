@@ -199,6 +199,17 @@
 #                            base windows beside it. A building throws its shadow out to 1,200 m with whichever level the eye draws, so
 #                            the far blocks' windows and patches are drawn again into the shadows: if the shadows' share is large, that
 #                            is where a saving lies that changes nothing to the eye (told to the land thread, whose files they are)
+#   speed-city1-war, speed-city0-war, speed-city2-war  3 min each  BY NAME ONLY, not in the night's own list  THE SAME TRIO FOR A CAPITAL
+#                            (since 25 Dec 09:0xZ): Kharkov has 4,262 buildings and 189,000 triangles in its farthest ring; the land
+#                            thread's largest city, warsaw-capital-august.json (13,059 buildings), has over a million there, and the row
+#                            cityfar is what put windows and holed roofs on them. Its eye stands at the city's south-west corner, 80 m up,
+#                            and looks along the avenue over nearly all of it (the worst case, by the land thread's count: 10,565
+#                            buildings past 1,200 m, 9,063 of them in the picture). So Kharkov's trio prices the row for a middling
+#                            city, this one where it costs most. The ticket must lie beside Kharkov's in $S
+#   speed-cityparts-war 4 min  BY NAME ONLY  THE CAPITAL'S BUILDINGS AT ALL, AND THEIR SHADOWS ALONE, as speed-cityparts-kha. There 85 in 100
+#                            of the far buildings stand past the shadow's end at 1,200 m, so the shadows' share should be small and
+#                            the plainest level itself the cost: if so, the saving is a still plainer level or whole blocks as one
+#                            piece (the land thread's offer), not the shadows
 #   speed-shells-nor, speed-spikes-nor, speed-shells-pro, speed-spikes-pro  3.5 min each  WHAT A BARRAGE COSTS AS MOVING PICTURES: the land
 #                            thread's row shellfilm draws a shell that bursts in the ground as ONE piece showing a film of a simulated burst,
 #                            where the kit drew some 900 pieces (in the cloud a barrage of 75 shells has 45% of the pieces and about 37% of
@@ -678,6 +689,12 @@ fartrio() { local n="$1" live="$2" eye="$3" word="$4" one="$5" two="$6" three="$
 # thread's own ticket of Kharkov and from its own hill (its PICTURES-NEXT.md, 20b), held for 75 s. The row is laid with the field and has no live switch, so three launches
 # as fartrio's: its name first, the row's trial word second, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
 CITYTICKET="$S/kharkov-city-july.json"; CITYEYE="2/75/1500/500/80/1500/1300/2/55"; CITYPARTSEYE="2/120/1500/500/80/1500/1300/2/55"; CITYKINDS="LandThing_City"
+# (which city a piece flies, by its name's last word: kha is Kharkov in July, the middling city; war is the land thread's capital of 13,059 buildings from its
+# south-west corner, 80 m up, looking along the avenue at 1203/962, flown BY NAME ONLY. Set for every city piece, so that one city's ticket never stays for the next.)
+cityset() { case "$1" in
+    war) CITYTICKET="$S/warsaw-capital-august.json"; CITYEYE="2/75/100/100/80/1203/962/2/55"; CITYPARTSEYE="2/120/100/100/80/1203/962/2/55";;
+    *) CITYTICKET="$S/kharkov-city-july.json"; CITYEYE="2/75/1500/500/80/1500/1300/2/55"; CITYPARTSEYE="2/120/1500/500/80/1500/1300/2/55";;
+  esac; }
 CITYHELD="city blocks with windows from the hill is held back for this run"
 citytrio() { local n="$1" word="$2" one="$3" two="$4" three="$5" c b; b="$(dirname "$0")/eyetrio.py"; [ -e "$b" ] || b="$D/tool/eyetrio.py"; mkdir -p "$O/eyes"
   fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYEYE" -TheaterLandEyesEvery=24 "$word" "-TheaterLookTime=base|same" -TheaterLookTimeSettle=0.5 -TheaterLookTimeMeasure=2; c=$?
@@ -743,13 +760,14 @@ piece() { local n="$1"; case "$n" in
     elif has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has the live switch $CROWNVAR: speed-crowns-nor prices the far crowns inside one launch"
     elif [ "$n" = speed-far0-nor ]; then once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2Without=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor
     else once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2With=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor; fi;;
-  speed-city1-kha|speed-city0-kha|speed-city2-kha|speed-cityparts-kha) if ! has '"cityfar"' Release2Ship.cpp; then out "$n" "this game has no row cityfar yet (the land thread's ffcd42b0f not built in)"
-    elif [ ! -e "$CITYTICKET" ]; then out "$n" "no ticket at $CITYTICKET (the land thread's land-fix/mac/tickets/kharkov-city-july.json)"
+  speed-city1-kha|speed-city0-kha|speed-city2-kha|speed-cityparts-kha|speed-city1-war|speed-city0-war|speed-city2-war|speed-cityparts-war) cty="${n##*-}"; cityset "$cty"
+    if ! has '"cityfar"' Release2Ship.cpp; then out "$n" "this game has no row cityfar yet (the land thread's ffcd42b0f not built in)"
+    elif [ ! -e "$CITYTICKET" ]; then out "$n" "no ticket at $CITYTICKET (the land thread's land-fix/mac/tickets/$(basename "$CITYTICKET"))"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
-    elif [ "$n" = speed-cityparts-kha ]; then if has "tc.Speed.ProbeNoShade" Campaign/TheaterSpeed.cpp && has '"CityRow2Holed"' Battle/LandCity.cpp; then once "$NOW$n" cityparts "$n"
+    elif [ "$n" = "speed-cityparts-$cty" ]; then if has "tc.Speed.ProbeNoShade" Campaign/TheaterSpeed.cpp && has '"CityRow2Holed"' Battle/LandCity.cpp; then once "$NOW$n" cityparts "$n"
       else out "$n" "this game has no tc.Speed.ProbeNoShade, or its city kit's parts are not named LandThing_City... any more"; fi
-    elif [ "$n" = speed-city0-kha ]; then once "$NOW$n" citytrio "$n" -TheaterR2Without=cityfar speed-city1-kha speed-city0-kha speed-city2-kha
-    else once "$NOW$n" citytrio "$n" -TheaterR2With=cityfar speed-city1-kha speed-city0-kha speed-city2-kha; fi;;
+    elif [ "$n" = "speed-city0-$cty" ]; then once "$NOW$n" citytrio "$n" -TheaterR2Without=cityfar "speed-city1-$cty" "speed-city0-$cty" "speed-city2-$cty"
+    else once "$NOW$n" citytrio "$n" -TheaterR2With=cityfar "speed-city1-$cty" "speed-city0-$cty" "speed-city2-$cty"; fi;;
   speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro) if ! has '"shellfilm"' Release2Ship.cpp; then out "$n" "this game has no row shellfilm yet (the land thread's 7876b38ce not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
     else case "$n" in
