@@ -2909,7 +2909,7 @@ if (LgHow.x > 0.5f && LgOpen * LgIn > 0.0f)
 		LgWideRead = LgOver.SampleGrad(LgOverSampler, LgDrawn * 0.37f + float2(0.31f, 0.57f), LgDrawnX * 0.37f, LgDrawnY * 0.37f);
 }
 FLandLaid LgLaid = Lr.Laid(float4(LgOwn, LgWhole), LgOpen, LrNear, LgRead, LgTone, LgOwnRead, LgWideRead, LgUnder, LgHow, LgIn,
-	sqrt(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x)), LgLit, LrWhere.yx);
+	sqrt(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x)), LgLit, LgFine.yx, float4(ddx(LgFine).yx, ddy(LgFine).yx), LgSaid.w);
 LgLean = LgLaid.Lean;
 LgCover = LgLaid.Cover;
 LgEven = LgLaid.Even;
@@ -3105,7 +3105,8 @@ def build_land_surface(rows=False, tracks=False):
         # (a mark's points say in their alpha what mark they are of; its paint is the ground's own colour, on open land)
         whole = node(m, unreal.MaterialExpressionConstant, -5600, -2100, r=1.0) if tracks else (colour, "A")
         natural = node(m, unreal.MaterialExpressionConstant, -5600, -2000, r=1.0) if tracks else one_in(m, unreal.MaterialExpressionOneMinus, (colour, "A"), -5600, -2000)
-        grounds = {"LrWhere": plain, "LgOwn": colour, "LgWhole": whole, "LgNatural": natural,
+        # (LgFine: the same place in finer steps, for what is read by the centimetre: thrown soil's crumbs, a street's setts)
+        grounds = {"LrWhere": plain, "LgFine": plain_metres(m, metres, -6400, -2300, near=True), "LgOwn": colour, "LgWhole": whole, "LgNatural": natural,
                    "LrMap": node(m, unreal.MaterialExpressionTextureObjectParameter, -5600, -1900, parameter_name="FieldMap", texture=nothing, sampler_type=sampler_for(nothing)),
                    "LrRows": node(m, unreal.MaterialExpressionTextureObject, -5600, -1650, texture=rows_picture, sampler_type=sampler_for(rows_picture)),
                    "LrSward": node(m, unreal.MaterialExpressionTextureObject, -5600, -1400, texture=sward_picture, sampler_type=sampler_for(sward_picture)),

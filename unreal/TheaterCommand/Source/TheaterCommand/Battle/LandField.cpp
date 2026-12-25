@@ -12680,6 +12680,32 @@ namespace LandField
 				}
 			return static_cast<int>(std::lround(15.0 * std::clamp(Cover, 0.0, 1.0))) * 16 + static_cast<int>(std::lround(15.0 * std::clamp(Awns, 0.0, 1.0)));
 		};
+		// (a point of a city's street, its own or one of the rules' lanes: whichever it lies the farther in)
+		auto Street = [&G](size_t P, uint8_t* Px) {
+			if (G.Rgn[P] == RgWater || G.Rgn[P] == RgWoods) return false;
+			const V2 At{ G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res };
+			LandScape::Region::Paving Most;
+			if (!G.Rg->PavedAt(At.X, At.Y, 0.0, Most)) Most.In = -99.0;
+			const std::vector<uint32_t>* Near = G.LaneD[P] < 6.0 ? G.LGrid.At(At.X, At.Y) : nullptr;
+			if (Near)
+				for (const uint32_t S : *Near)
+				{
+					const LaneSeg& L = G.LSegs[S];
+					const double Half = G.Lanes[static_cast<size_t>(L.Lane)].Half;
+					double T;
+					const double Inside = Half - SegDist(At, L.A, L.B, T);
+					LandScape::Region::Paving Lane;
+					if (Inside <= Most.In || Inside < -3.0 || !G.Rg->PavedAt(At.X, At.Y, Half, Lane)) continue;
+					Most = Lane;
+					Most.In = Inside;
+					Most.Rows = std::atan2(L.B.Y - L.A.Y, L.B.X - L.A.X) + 0.5 * Pi;
+				}
+			if (Most.In < -3.0 && !Most.bYard) return false;
+			Px[0] = static_cast<uint8_t>(std::min(255.0, std::floor((Most.Rows / Pi - std::floor(Most.Rows / Pi)) * 256.0)));
+			Px[1] = static_cast<uint8_t>(static_cast<int>(Lies::Paved) * 32 + std::clamp(static_cast<int>(std::lround(31.0 * Most.Dust)), 0, 31));
+			Px[3] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Most.In, 0.0, 255.0));
+			return true;
+		};
 		for (size_t P = 0; P < N; ++P)
 		{
 			const int Id = G.Pid[P];
@@ -12715,6 +12741,7 @@ namespace LandField
 			}
 			Px[2] = 255;
 			Px[3] = static_cast<uint8_t>(std::clamp(16.0 * Edge, 0.0, 255.0));
+			if (!bRim && G.Rg && G.Rg->Paves() && Street(P, Px)) continue;
 			if (bRim || !bRutted || G.LaneD[P] > 5.5 || G.Rgn[P] == RgWater) continue;
 			if (G.Rg && !G.Rg->RutsAt(G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res)) continue;
 			// A lane or its verge: how far from its middle, and to which side, so that the ruts run true between the

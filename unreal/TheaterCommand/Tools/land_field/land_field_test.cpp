@@ -1895,13 +1895,15 @@ int main(int Argc, char** Argv)
 			for (const LandField::Tile& Ti : G.Tiles())
 				bCovers = bCovers && Map.X0 <= Ti.X0 && Map.Y0 <= Ti.Y0 && Map.X0 + Map.W * Map.Metre >= Ti.X1 && Map.Y0 + Map.H * Map.Metre >= Ti.Y1;
 			Check(bCovers, "the fields' map covers every tile of the field and its band", Fmt("%.0f x %.0f points of %.1f m, %.0f ms", Map.W, Map.H, Map.Metre, Took));
-			size_t OfKind[5] = {}, Rim = 0, Wrong = 0, Off = 0, Unlaned = 0, Ruts = 0;
+			const bool bPaves = F.Tried("wallwork") && F.Tried("city"); // (a city's streets in their setts)
+			std::string First;
+			size_t OfKind[6] = {}, Rim = 0, Wrong = 0, Off = 0, Unlaned = 0, Ruts = 0;
 			for (int J = 0; J < Map.H; ++J)
 				for (int I = 0; I < Map.W; ++I)
 				{
 					const uint8_t* Px = &Map.Px[(static_cast<size_t>(J) * Map.W + I) * 4];
 					const int Kind = Px[1] / 32, Half = Px[1] % 32;
-					if (Kind > 4)
+					if (Kind > (bPaves ? 5 : 4))
 					{
 						++Wrong;
 						continue;
@@ -1912,20 +1914,27 @@ int main(int Argc, char** Argv)
 					const double X = Map.X0 + (I + 0.5) * Map.Metre, Y = Map.Y0 + (J + 0.5) * Map.Metre;
 					if (X < 1.0 || Y < 1.0 || X > F.Width() - 1.0 || Y > F.Depth() - 1.0 || (I + J) % 7 != 0) continue;
 					const LandField::Drawn What = G.At(X, Y).What;
+					if (Kind == 5)
+					{
+						if (What != LandField::Drawn::Woods && What != LandField::Drawn::Water) continue;
+						if (++Off == 1) First = Fmt(" (the first at %.0f, %.0f, paved, drawn as %.0f)", X, Y, static_cast<double>(What));
+						continue;
+					}
 					// (a point's own middle: a bank, a yard or a wood there would have rows drawn over it)
-					if (Kind > 0 && (What == LandField::Drawn::Woods || What == LandField::Drawn::Works || What == LandField::Drawn::Yard || What == LandField::Drawn::Floor || What == LandField::Drawn::Water)) ++Off;
+					if (Kind > 0 && (What == LandField::Drawn::Woods || What == LandField::Drawn::Works || What == LandField::Drawn::Yard || What == LandField::Drawn::Floor || What == LandField::Drawn::Water))
+						if (++Off == 1) First = Fmt(" (the first at %.0f, %.0f, lying as %.0f, drawn as %.0f)", X, Y, static_cast<double>(Kind), static_cast<double>(What));
 					if (Half > 0) ++Ruts;
 					// (its half width told to 20 cm)
 					if (Half > 0 && std::abs(static_cast<int>(Px[2]) - 128) > (Half / 5.0 + 2.9) * 16.0) ++Unlaned;
 				}
-			std::printf("  fields' rows: standing %.1f%%, swaths %.1f%%, ploughed %.1f%%, planted %.1f%% of the map; made in %.0f ms\n", 100.0 * OfKind[1] / Points, 100.0 * OfKind[2] / Points, 100.0 * OfKind[3] / Points,
-			            100.0 * OfKind[4] / Points, Took);
+			std::printf("  fields' rows: standing %.1f%%, swaths %.1f%%, ploughed %.1f%%, planted %.1f%%, paved %.1f%% of the map; made in %.0f ms\n", 100.0 * OfKind[1] / Points, 100.0 * OfKind[2] / Points, 100.0 * OfKind[3] / Points,
+			            100.0 * OfKind[4] / Points, 100.0 * OfKind[5] / Points, Took);
 			Check(Wrong == 0 && Rim == 0 && Off == 0, "every point of it says what lies there, none on its rim (past it the picture repeats its last point), none in a wood, a yard, a house or water",
-			      Fmt("%.0f wrong, %.0f on the rim, %.0f out of place", static_cast<double>(Wrong), static_cast<double>(Rim), static_cast<double>(Off)));
+			      Fmt("%.0f wrong, %.0f on the rim, %.0f out of place", static_cast<double>(Wrong), static_cast<double>(Rim), static_cast<double>(Off)) + First);
 			Check(Unlaned == 0, "a lane's width told only on the lane and its verge", Fmt("%.0f of %.0f points told", static_cast<double>(Unlaned), static_cast<double>(Ruts)));
 			// (read between its points, as the surface reads it: the middle of every lane is where its tracks are laid round, but
 			// for where two meet)
-			int Asked = 0, Astray = 0, Bare = 0;
+			int Asked = 0, Astray = 0, Bare = 0, Streets = 0, Kerbed = 0;
 			for (const std::vector<std::pair<double, double>>& L : G.Lanes())
 				for (size_t K = 0; K + 1 < L.size(); ++K)
 				{
@@ -1933,22 +1942,33 @@ int main(int Argc, char** Argv)
 					const double U = (X - Map.X0) / Map.Metre - 0.5, V = (Y - Map.Y0) / Map.Metre - 0.5;
 					const int I = static_cast<int>(std::floor(U)), J = static_cast<int>(std::floor(V));
 					if (I < 1 || J < 1 || I + 2 >= Map.W || J + 2 >= Map.H) continue;
-					double Said = 0.0;
+					double Said = 0.0, FromKerb = 0.0;
 					bool bTold = true, bAny = false;
+					int Setts = 0;
 					for (int B = 0; B < 2; ++B)
 						for (int A = 0; A < 2; ++A)
 						{
 							const uint8_t* Px = &Map.Px[(static_cast<size_t>(J + B) * Map.W + I + A) * 4];
 							Said += (Px[2] - 128.0) / 16.0 * (A ? U - I : 1.0 - (U - I)) * (B ? V - J : 1.0 - (V - J));
-							bTold = bTold && Px[1] % 32 != 0;
-							bAny = bAny || Px[1] % 32 != 0;
+							FromKerb += (Px[3] - 128.0) / 16.0 * (A ? U - I : 1.0 - (U - I)) * (B ? V - J : 1.0 - (V - J));
+							const bool bSetts = Px[1] / 32 == 5;
+							Setts += bSetts ? 1 : 0;
+							bTold = bTold && !bSetts && Px[1] % 32 != 0;
+							bAny = bAny || bSetts || Px[1] % 32 != 0;
 						}
+					if (Setts == 4)
+					{
+						++Streets;
+						Kerbed += FromKerb > 1.2 ? 0 : 1;
+					}
 					Bare += bAny ? 0 : 1;
 					if (!bTold) continue;
 					++Asked;
 					Astray += std::fabs(Said) > 0.5 ? 1 : 0;
 				}
 			const bool bCarts = Ruts > 0; // (a city's streets are paved)
+			if (OfKind[5] > 0)
+				Check(Streets > 50 && Kerbed * 50 <= Streets, "the middle of a city's paved street lies well inside its kerbs", Fmt("%.0f of %.0f places not", Kerbed, Streets));
 			Check(!bCarts || (Asked > 20 && Astray * 50 <= Asked), "a lane's two tracks run either side of its own middle", Fmt("%.0f of %.0f places more than half a metre off, %.0f places told no lane", Astray, Asked, Bare));
 			// The tiles' colours for the painted surface (Unpaint) times the picture of plain tones, as the chip multiplies them, give
 			// the tiles' own colours back; under snow they are the tiles' own as they stand.

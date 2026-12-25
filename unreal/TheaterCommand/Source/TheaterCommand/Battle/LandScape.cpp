@@ -616,6 +616,12 @@ namespace LandScape
 		M.Positions.insert(M.Positions.end(), { static_cast<float>(X), static_cast<float>(Y), static_cast<float>(Z) });
 		M.Normals.insert(M.Normals.end(), { static_cast<float>(NX), static_cast<float>(NY), static_cast<float>(NZ) });
 		M.Colours.push_back(Byte(C));
+		// (what it is made of, where anything of the mesh says so)
+		if (C.Made != LandField::OfNone || !M.Marks.empty())
+		{
+			M.Marks.resize(M.Colours.size() - 1, LandField::OfNone);
+			M.Marks.push_back(C.Made);
+		}
 		return static_cast<uint32_t>(M.Colours.size() - 1);
 	}
 

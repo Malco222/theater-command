@@ -2613,6 +2613,28 @@ the climate's look exactly as it did, byte for byte.
     250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
   - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
     the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
+- **A city's ruins in their own stuff** (the row `wallwork`, OFF, 25 December): its walls were smooth paint, its rubble some 200
+  big flat facets a heap, which read as crumpled paper, its lamps square posts.
+  - `LandScape`'s `Tone` carries what it stands for (`Made`, `Wearing`); City's paints say it (`Work`) and `Writer::Vert` puts it
+    into the marks, so `M_LandWall` lays brick, plaster, stone, slates and broken stuff on the buildings, heaps, lamps and clutter.
+    A code between two codes is a third stuff: a triangle's three points must wear the same one, so where the stuff changes the
+    points are doubled.
+  - A heap (`Debris`) is a slope at the lie of loose stuff with a hollow foot, its rim thinner, bricks and crumbs strewn past it,
+    torn joists and bent pipe in it. Loose bricks, lumps and tiles are broken pieces (`Shard`), not boxes. Lamps and the tram's
+    poles are round iron near by (`Rod`), a bent one lies in the street.
+  - Steep slopes of broken stuff (over about 50 degrees) are read from the side, as the walls: from above their stones ran in streaks.
+- **A city's streets** (the rows `wallwork` and `fieldrows` both, OFF, 25 December): they were a soft brown noise. Now setts lie in
+  rows across the street, with a gutter, a kerb and stone flags along the houses, dust lying in drifts over them, thicker the
+  more the quarter has been shelled, and grit of brick and lime. A shell in a street tears its setts out (`TornStreet`).
+  - It is no mesh: the fields' map (`FieldMap`) says `Lies::Paved` (5) at each of its points, with the way the rows run in the
+    red, how dusty in the green's five low bits and how far in from the kerb in the blue's place in the alpha: 128 on the kerb,
+    16 a metre. A distance read between points is straight and sharp, though the points lie 2 m apart. The ground's own
+    surface (`LandRowsChip.inl`'s `Paved`, `Grit`) draws the stones, so it costs no triangle and no picture read.
+  - `LandScape::Region::PavedAt` answers for a place: the city's own streets outside the suburbs, and the rules' avenues
+    wherever they run through it and 12 m past its last street. A yard (`bYard`) is trodden earth and grit without a kerb.
+  - The setts' place comes from the near metres (the pin `LgFine`, `plain_metres(near=True)`): at 4 mm steps their joints shook.
+  - Round, even dots of grit read as confetti; irregular dull bits, smaller than a thumb, shaded on one side, read as rubble.
+  - After a change to `LandRowsChip.inl`: `TC_REBUILD=M_LandFields,M_LandFieldTracks`, and `M_LandWall` after `LandWallInk.inl`.
 - **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
   `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
   street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`

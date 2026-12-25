@@ -26,8 +26,8 @@ glue = taken["build_land_surface"]
 part = lambda start, end: glue[glue.index(start):glue.index(end)]
 wired = {"grounds": re.findall(r'"(L[rg]\w+)": ', part("grounds = {", 'land = custom(m, ')), "pins": re.findall(r'"(Lr\w+)": ', part("pins = {", "custom(m, -1500, 2500"))}
 given_back = re.findall(r'\("(Lg\w+)", O\.CMOT_FLOAT(\d)\)', part("land = custom(m, ", "paint = land"))
-assert len(wired["grounds"]) == 14 and len(wired["pins"]) == 13 and len(given_back) == 6, f"build_land_surface's pins are not where this looks for them: {wired}, {given_back}"
-width = {"LrWhere": 2, "LgLit": 2, "LgOwn": 3, "LrPlace": 3, "LrSize": 3, "LrHow": 3, "LgUnder": 4, "LgHow": 4, **{name: int(n) for name, n in given_back}}
+assert len(wired["grounds"]) == 15 and len(wired["pins"]) == 13 and len(given_back) == 6, f"build_land_surface's pins are not where this looks for them: {wired}, {given_back}"
+width = {"LrWhere": 2, "LgFine": 2, "LgLit": 2, "LgOwn": 3, "LrPlace": 3, "LrSize": 3, "LrHow": 3, "LgUnder": 4, "LgHow": 4, **{name: int(n) for name, n in given_back}}
 pictures = {"LrMap", "LrRows", "LrSward", "LgPaint", "LgOver"}
 
 

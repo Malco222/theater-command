@@ -133,7 +133,7 @@ struct LandWallFns
 		Said = Said * (1.0f - saturate((0.30f * Own.x + 0.59f * Own.y + 0.11f * Own.z - 0.76f) * 10.0f) * saturate((Facing.z - 0.2f) * 5.0f));
 
 		// Along the wall and up it. What lies flat is read by the field's own east and north (a heap's slopes too).
-		float Level = sqrt(max(Facing.x * Facing.x + Facing.y * Facing.y, 0.000001f)), Flat = Level < 0.35f + 0.45f * Broken + 0.35f * (Sack + Wood) ? 1.0f : 0.0f;
+		float Level = sqrt(max(Facing.x * Facing.x + Facing.y * Facing.y, 0.000001f)), Flat = Level < 0.35f + 0.37f * Broken + 0.35f * (Sack + Wood) ? 1.0f : 0.0f;
 		float2 Way = Along(-Facing.y, Facing.x);
 		// (a slope's length for its height, where it is one plane; on what is round that would draw the picture out in rings)
 		float Steep = Level > 0.955f || Broken + Sack + Wood + Char > 0.5f ? 1.0f : 1.0f / max(Level, 0.35f);

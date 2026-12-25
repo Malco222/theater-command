@@ -165,19 +165,24 @@ namespace LandScape
 		}
 	};
 
-	/** A colour while it is mixed: sRGB 0 to 255, as the art director measures. */
+	/** A colour while it is mixed: sRGB 0 to 255, as the art director measures; and what wears it (LandField::Stuff, release 2,
+	 * "wallwork"; the city's kit alone says so), which it keeps however it is shaded or sooted: what it is mixed with gives its
+	 * own only where it is the greater part. */
 	struct Tone
 	{
 		double R = 0.0, G = 0.0, B = 0.0;
+		uint8_t Made = LandField::OfNone;
 	};
 	inline Tone Rgb(double R, double G, double B) { return Tone{ R, G, B }; }
 	inline Tone Mixed(const Tone& A, const Tone& B, double T)
 	{
 		T = Clamp01(T);
-		return Tone{ A.R + (B.R - A.R) * T, A.G + (B.G - A.G) * T, A.B + (B.B - A.B) * T };
+		return Tone{ A.R + (B.R - A.R) * T, A.G + (B.G - A.G) * T, A.B + (B.B - A.B) * T, T > 0.5 && B.Made != LandField::OfNone ? B.Made : A.Made };
 	}
 	/** Lighter or darker by L, warmer (+) or cooler by W. */
-	inline Tone Varied(const Tone& A, double L, double W) { return Tone{ A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W) }; }
+	inline Tone Varied(const Tone& A, double L, double W) { return Tone{ A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W), A.Made }; }
+	/** The same colour on something else. */
+	inline Tone Wearing(const Tone& A, uint8_t Made) { return Tone{ A.R, A.G, A.B, Made }; }
 	inline LandField::Rgb8 Byte(const Tone& C)
 	{
 		auto B = [](double V) { return static_cast<uint8_t>(V < 0.0 ? 0.0 : V > 255.0 ? 255.0 : std::lround(V)); };
@@ -378,6 +383,21 @@ namespace LandScape
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */
 		virtual LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const { return LiesOf(S.Crop); }
 		/** Metres from a place in a strip field to its strip's edge. */
+		/**
+		 * A city's street (LandField's Lies::Paved), for the ground's own surface to draw its setts and flags: how far in from
+		 * its kerb a place lies (metres, less than nothing outside), which way its rows of setts run (radians from east; across
+		 * the street) and how much dust and grit lies on it (0 to 1). LaneHalf: 0 for the region's own streets, else asked of
+		 * one of the rules' lanes, that many metres to its edge: whether that is paved there (its In and Rows are LandField's).
+		 */
+		struct Paving
+		{
+			double In = -99.0, Rows = 0.0, Dust = 0.0;
+			/** A yard behind the houses: trodden earth with the war's grit on it, however far from the street. */
+			bool bYard = false;
+		};
+		virtual bool PavedAt(double /*X*/, double /*Y*/, double /*LaneHalf*/, Paving& /*Out*/) const { return false; }
+		/** Whether it has any (PavedAt is not asked else). */
+		virtual bool Paves() const { return false; }
 		virtual double StripEdge(const Spot& S) const { return S.Edge; }
 		/** A plot of a rice field that stands under water between its banks: its own number, its middle, the way its rows run
 		 * (radians from east), its length along them and its width, metres of water; and how it looks: Leaf, how much leaf the
