@@ -1166,6 +1166,7 @@ namespace LandFieldPicture
 					bBare = bBeyond;
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
+				if (!bAllNear && !Bm.bBoughs && Bm.Class == LandField::BaseMesh::Draw::House && !Bm.Crown.Empty() && Dist > LandField::BaseMesh::BlocksFrom) Round = &Bm.Crown;
 				const LandField::Mesh& M = Round ? *Round : bNear ? Bm.Near : Bm.Far;
 				if (M.Empty()) return;
 				const double R = std::max(static_cast<double>(Bm.Radius) * P.Scale, 0.5 * Bm.Height * P.ScaleZ) + 0.5;

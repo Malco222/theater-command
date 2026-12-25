@@ -497,6 +497,9 @@ namespace LandField
 		 * false, for every other base.
 		 */
 		Mesh FarCards, Crown, CrownCards;
+		/** A house (Draw::House) with a Crown wears it from here on, metres: a city's 13,000 buildings, whose plain level
+		 * keeps every window (LandCity, the trial "cityfar"). */
+		static constexpr double BlocksFrom = 700.0;
 		bool bBoughs = false;
 		/** Its wood near the eye wears its bark, and the dark within it dead twigs (release 2, the trial "filmtrees"): Near's
 		 * Uvs are its places on the barks' picture (LandTree::RindStep; T_LandBark, M_LandBark). Set before it is grown. */

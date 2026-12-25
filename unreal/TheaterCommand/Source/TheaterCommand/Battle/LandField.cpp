@@ -11699,6 +11699,14 @@ namespace LandField
 					Lay.Near = std::move(Kept);
 					SnowLay->Base(static_cast<Base>(K), Lay);
 					Bases[K].Mid = std::move(Lay.Near);
+					if (Bases[K].Class == BaseMesh::Draw::House && !Bases[K].Crown.Empty())
+					{
+						BaseMesh Last;
+						Last.Name = Bases[K].Name;
+						Last.Far = std::move(Bases[K].Crown);
+						SnowLay->Base(static_cast<Base>(K), Last);
+						Bases[K].Crown = std::move(Last.Far);
+					}
 				}
 			}
 		// (no snow, but the winter's months: the broadleaf trees and the hedges bare all the same)
@@ -11722,7 +11730,7 @@ namespace LandField
 		for (BaseMesh& B : Bases) Measure(B);
 		// (what the things men built are made of, for their surface: "wallwork"; without it nothing is said)
 		for (BaseMesh& B : Bases)
-			for (Mesh* One : { &B.Near, &B.Mid, &B.Far })
+			for (Mesh* One : { &B.Near, &B.Mid, &B.Far, &B.Crown })
 			{
 				if (!bWallWork) std::vector<uint8_t>().swap(One->Marks);
 				else if (!One->Marks.empty()) One->Marks.resize(One->Points(), OfNone);

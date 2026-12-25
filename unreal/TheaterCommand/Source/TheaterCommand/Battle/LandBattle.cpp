@@ -4101,7 +4101,13 @@ void ALandBattle::LayThings()
 			}
 			else if (bHouse)
 			{
-				Further.Add({ &Last, FMath::Max(1200.0, Plain * 1.2), false });
+				// (a city's building has a level plainer than its plain one, for the far half of the town: "cityfar")
+				const bool bBlocks = !Shape.Crown.Empty() && LandField::BaseMesh::BlocksFrom > Plain * 1.2;
+				if (bBlocks)
+				{
+					Further.Add({ &Shape.Crown, LandField::BaseMesh::BlocksFrom, true });
+				}
+				Further.Add({ bBlocks ? &Shape.Crown : &Last, FMath::Max(1200.0, Plain * 1.2), false });
 			}
 		}
 		for (int32 Shade = 0; Shade < Shades; ++Shade)

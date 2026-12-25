@@ -1838,7 +1838,7 @@ int main(int Argc, char** Argv)
 		bool bUvs = (Bm.Near.Uvs.empty() || (Bm.bRinds && Bm.bBoughs && Bm.Near.Uvs.size() == 2 * Bm.Near.Points())) && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty() && Bm.Crown.Uvs.empty();
 		for (size_t K = 0; bUvs && K + 1 < Bm.Near.Uvs.size(); K += 2) bUvs = Bm.Near.Uvs[K] >= 0.0f && Bm.Near.Uvs[K] < 9.0f * LandTree::RindStep && std::fabs(Bm.Near.Uvs[K + 1]) < 64.0f;
 		for (const LandField::Mesh* M : { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards }) bUvs = bUvs && M->Uvs.size() == 2 * M->Points();
-		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && Bm.Crown.Empty() && Bm.CrownCards.Empty())) bUvs = false;
+		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && (Bm.Crown.Empty() || Bm.Class == LandField::BaseMesh::Draw::House) && Bm.CrownCards.Empty())) bUvs = false;
 		if (!bUvs) BadCards += std::string(" ") + BaseNames[B];
 		if (!Bm.Cards.Empty() && !Bm.bGrass) ++Carded; // (the slabs of grass, on trial "thickgrass", have a picture of their own: CheckSlabs)
 	}
@@ -2517,6 +2517,79 @@ int main(int Argc, char** Argv)
 		}
 		std::printf("  far crowns (farcrowns): %zu trees on the field, %zu triangles if every one stood past the reach of its crown\n", Trees, Tris);
 		Check(Made > 0 && Bad.empty(), "the trial \"farcrowns\": a tree past a kilometre stands there still, as high, as wide and as light as its crown, 60 triangles at the most", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
+	}
+	// A city's far half (on trial "cityfar"): every building has a plain level with its windows and, from BlocksFrom on, a
+	// plainest one. Seen from its four sides, a ray every half metre, it hides as much and is about as light as the plain one.
+	if (F.Tried("cityfar") && LandScape::Pick(F) == LandScape::Look::City)
+	{
+		std::string Bad;
+		int Made = 0;
+		size_t Standing = 0, Whole = 0, Lean = 0;
+		// (a mesh from one side, on a grid of half metres over 40 by 40: the light of the nearest piece in each)
+		auto SeenFrom = [](const LandField::Mesh& M, int Side, double& Hides, double& Light) {
+			constexpr int Wide = 80;
+			std::vector<double> Near(Wide * Wide, 1e9), Lit(Wide * Wide, 0.0);
+			const double C = Side % 2 == 0 ? 0.0 : 1.0, S = Side % 2 == 0 ? 1.0 : 0.0, Way = Side < 2 ? 1.0 : -1.0;
+			for (size_t At = 0; At + 2 < M.Triangles.size(); At += 3)
+			{
+				double Px[3], Py[3], Pd[3], L[3];
+				for (size_t K = 0; K < 3; ++K)
+				{
+					const uint32_t I = M.Triangles[At + K];
+					const double X = M.Positions[I * 3], Y = M.Positions[I * 3 + 1];
+					Px[K] = (X * S + Y * C) * 2.0 + 0.5 * Wide;
+					Py[K] = M.Positions[I * 3 + 2] * 2.0;
+					Pd[K] = Way * (X * C + Y * S);
+					L[K] = 0.3 * M.Colours[I].R + 0.59 * M.Colours[I].G + 0.11 * M.Colours[I].B;
+				}
+				const double Area = (Px[1] - Px[0]) * (Py[2] - Py[0]) - (Px[2] - Px[0]) * (Py[1] - Py[0]);
+				if (std::fabs(Area) < 1e-9) continue;
+				const int X0 = std::max(0, static_cast<int>(std::floor(std::min({ Px[0], Px[1], Px[2] })))), X1 = std::min(Wide - 1, static_cast<int>(std::ceil(std::max({ Px[0], Px[1], Px[2] }))));
+				const int Y0 = std::max(0, static_cast<int>(std::floor(std::min({ Py[0], Py[1], Py[2] })))), Y1 = std::min(Wide - 1, static_cast<int>(std::ceil(std::max({ Py[0], Py[1], Py[2] }))));
+				for (int Y = Y0; Y <= Y1; ++Y)
+					for (int X = X0; X <= X1; ++X)
+					{
+						const double Qx = X + 0.5, Qy = Y + 0.5;
+						const double B = ((Qx - Px[0]) * (Py[2] - Py[0]) - (Px[2] - Px[0]) * (Qy - Py[0])) / Area, D = ((Px[1] - Px[0]) * (Qy - Py[0]) - (Qx - Px[0]) * (Py[1] - Py[0])) / Area, A = 1.0 - B - D;
+						if (A < 0.0 || B < 0.0 || D < 0.0) continue;
+						const size_t Cell = static_cast<size_t>(Y * Wide + X);
+						const double Deep = A * Pd[0] + B * Pd[1] + D * Pd[2];
+						if (Deep >= Near[Cell]) continue;
+						Near[Cell] = Deep;
+						Lit[Cell] = A * L[0] + B * L[1] + D * L[2];
+					}
+			}
+			for (size_t Cell = 0; Cell < Near.size(); ++Cell)
+				if (Near[Cell] < 1e9)
+				{
+					Hides += 0.25;
+					Light += 0.25 * Lit[Cell];
+				}
+		};
+		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			if (Bm.bBoughs || Bm.Crown.Empty()) continue;
+			++Made;
+			const size_t Here = G.Instances(static_cast<LandField::Base>(B)).size();
+			Standing += Here;
+			Whole += Here * Bm.Far.Tris();
+			Lean += Here * Bm.Crown.Tris();
+			double Hides[2] = {}, Light[2] = {};
+			for (int Side = 0; Side < 4; ++Side)
+			{
+				SeenFrom(Bm.Far, Side, Hides[0], Light[0]);
+				SeenFrom(Bm.Crown, Side, Hides[1], Light[1]);
+			}
+			for (int Of = 0; Of < 2; ++Of) Light[Of] /= std::max(1.0, Hides[Of]);
+			const bool bCommon = Bm.Name.rfind("CityRow", 0) == 0 || Bm.Name.rfind("CityVilla", 0) == 0;
+			if ((bCommon && Bm.Crown.Tris() > 200) || Bm.Crown.Tris() > Bm.Far.Tris()) Bad += " " + Bm.Name + Fmt(" (%.0f triangles, its plain level %.0f)", static_cast<double>(Bm.Crown.Tris()), static_cast<double>(Bm.Far.Tris()));
+			if (Hides[1] < 0.9 * Hides[0] || Hides[1] > 1.1 * Hides[0]) Bad += " " + Bm.Name + Fmt(" (hides %.0f square metres, its plain level %.0f)", Hides[1], Hides[0]);
+			if (Light[1] < 0.85 * Light[0] || Light[1] > 1.15 * Light[0]) Bad += " " + Bm.Name + Fmt(" (%.0f bright, its plain level %.0f)", Light[1], Light[0]);
+			if (!Bm.Crown.Uvs.empty() || Bm.Crown.Normals.size() != Bm.Crown.Positions.size() || Bm.Crown.Colours.size() != Bm.Crown.Points()) Bad += " " + Bm.Name + " (its points' own numbers)";
+		}
+		std::printf("  a city's far half (cityfar): %zu buildings, %zu triangles if all wore their plain level, %zu their plainest\n", Standing, Whole, Lean);
+		Check(Made > 0 && Lean < 0.65 * Whole && Bad.empty(), "the trial \"cityfar\": a building in the far half of the town hides as much and is about as light as nearer by, a terrace house or villa at no more than 200 triangles", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
 	}
 	// The land worn and dirty (on trial "gritty"): the same field without it, point for point and triangle for triangle,
 	// only its paint another: darker, but no darker than men and tanks still stand out against, and drained of green.

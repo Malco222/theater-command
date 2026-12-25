@@ -599,7 +599,8 @@ every face one smooth paint. With the word:
 
 ### Rice country (release 2, the row `rice`; made anew 25 December)
 
-OFF until Brian has seen it: battles in southern China, Korea and Japan are laid on ordinary farmland. With the word,
+OFF until Brian has seen it: without the word battles in southern China
+and Japan are laid in the palm jungle of the islands and Korea's on farmland. With it,
 `LandScape::Pick` takes `LandAsia` there (month and place decide what stands in the plots):
 
 - **Every plot is a plot.** A parcel is a lattice of plots some 20 by 14 m (`LatticeOf`, `PlotOf`: a plot's middle, size and
@@ -628,7 +629,7 @@ OFF until Brian has seen it: battles in southern China, Korea and Japan are laid
   other (`LandBuiltFar`; the log: `the field walls of N tiles drawn plainly from 300 m`); `-TheaterLandWallsWhole` draws them
   whole, for the price.
 - City blocks on a sloping street stood on their footing, a black block with a ledge up to a stride wide, and the rubble at
-  their walls hung over it (444 of 647 houses of a test city). Walls go 2.2 m into the ground now (`WallsDown`), a mound of
+  their walls hung over it (444 of 647 houses of a test city). Walls go 3.7 m into the ground now (`WallsDown`; a river's bank falls by three along a block), a mound of
   rubble against one runs on down and outward (`Heap`'s `Down`), and beams stick out of it instead of lying across.
 - City blocks kept no middle level under snow, so a winter city stood at full detail to 300 m; they keep it now, snowed on.
 
@@ -2589,6 +2590,10 @@ the climate's look exactly as it did, byte for byte.
   to 7,200. Since it holds up closer, the plain level begins at 240 m (`FarFrom` 112 at the battle's usual lens), which pays
   for some of it: over the town's edge 340,000 triangles all round the eye where there were 360,000, from 300 m before the
   town 174,000 where there were 54,000.
+  A capital has 13,000 buildings, and their plain levels together came to 2.9 million triangles all round the eye (0.5 as
+  boxes). So from 700 m (`BaseMesh::BlocksFrom`) each wears a plainest level in `Crown`, `Make(K, 3)`, `Paints::bPlainest`:
+  a wall one face, a bay's windows one stripe as dark as they and the wall between them are together, no patches, 50 to 190
+  triangles, 1.27 million in all. The ground test holds it against the plain level from four sides (what it hides, how light).
   In the cloud: `SHOT_FARX=9` in the scratch shot tool draws the near models everywhere, the picture to hold it against.
 - **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
   `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
