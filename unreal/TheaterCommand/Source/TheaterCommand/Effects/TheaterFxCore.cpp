@@ -10380,7 +10380,7 @@ namespace TheaterFx
 				const Rgb Grey = Row.FilmCol * (1.0 / SlipInk);
 				B.Col = bAfter ? Tr.Was.Col.Mix(Grey, Over) : Grey;
 				B.Col2 = B.Col.Mix(Grey, 0.5);
-				B.Alpha = bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha;
+				B.Alpha = (bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha) * Thinned * (1.0 + (Row.GoutAlpha - 1.0) * Gout); // (a spent engine's thins to nothing, in puffs)
 				Tr.Laid.Col = B.Col;
 				Tr.Laid.Col2 = B.Col2;
 				Tr.Laid.bInk = true;
@@ -21873,6 +21873,10 @@ namespace TheaterFx
 				B.Col = B.Col2 = (Tr.Was.bInk ? Tr.Was.Col * SlipInk : Tr.Was.Col).Mix(Row.FilmCol, Over);
 				B.Alpha = 0.6 * (Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over);
 				B.ShadowK = 0.0;
+			}
+			if (Row.bFilm && Tr.FadeFor > 0.0)
+			{
+				B.Alpha *= 1.0 - (1.0 - Row.FadeTo) * Clamp01((Now - Tr.KindBorn) / Tr.FadeFor); // (a spent engine's, thinning with the trail it starts)
 			}
 			if (InFlame > 0.0)
 			{

@@ -4779,3 +4779,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: Tools/air_ground/run.sh (air_country_test: off as before to the byte; flat squares; the coarse pictures and the sharp ones agree in brightness in every month; the time it takes).
    Look for: on the way in to Bremen, dark woods with paths and lighter pieces in them, fields with a grain to them, farms with their buildings. Wrong: a pattern that repeats, a
    square seam where the sharp picture ends, woods that go black or grey as the camera climbs, a flicker in the furrows as it moves, or an opening that stands still longer than with the switch off.
+175. **A dead engine burns off and is done** (release 2, 25 December 2026; the owner, of planes in the air battles: "once an engine is out an done shouldnt it eventually stop smoking?", and "the propeller will stop"). What
+   was wrong: the dark streak a dead engine trails never cleared, by design, for as long as she flew; and one whose airscrew the crew could not feather poured heavy smoke all the way home with
+   the airscrew turning like a windmill. Now, on every aircraft with two engines or more, by the air clock (at x1 an air second is two of the owner's):
+   - **the smoke** is heavy while there is something to burn: oil for 9 s, 15 s where the airscrew windmills and drives its pump on, coolant for 14 s. Then it goes over to a trail of its own (the
+     recipe's air_trails.spent), thinner and paler, that comes in puffs and is gone 14 s later. A fire that was put out goes the same way from the extinguisher's puff;
+   - **the propeller**: one that windmills seizes 24 s after its engine died, dry of oil, runs down over 2.2 s and stands. A feathered one stands as before, and no crew says that it
+     feathered one that seized;
+   - an engine that died stays dead. A bomber hit out of her box twice had the first one running again once the second was hit. How she flies is as the battle tells it.
+   A fire nobody puts out burns on, and a single engine that is hit and still turns smokes on. Where a hit looks for somebody to light, a burnt-off aircraft still counts as one that trails,
+   so every hit is shown on the same aircraft as before. Looks only; nothing is counted from it, and less is drawn.
+   Off: -TheaterAirSmokeForever (as before, to the byte). The log: "Air battle: a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes".
+   New content: none (battle-fx.json has the new trail); TC_REBUILD: nothing.
+   Tests: air_engine_spent_test in Tools/air_show/run.sh (nine recordings: every dead engine's trail thins and stops in its time, none starts again of itself, every windmill stands, off as
+   before); Tools/fx_air_ends (the trail drawn: thinner every second, nothing left hanging).
+   Look for: over Bremen, a bomber that drops back with an engine out: dark smoke for half a minute, then puffs, then clean air behind a propeller that stands still. Wrong: smoke cut off all at
+   once, a clean engine whose propeller spins on, a propeller that stops while its engine still burns, or an engine that comes back to life.

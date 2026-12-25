@@ -941,6 +941,11 @@ static bool EngineOutOn()
 static void EngineOutRead(AirShow::Show& Show)
 {
 	Show.SetEngineOut(EngineOutOn());
+	// (AIR-SCENE.md item 175; Brian, 25 December: "once an engine is out an done shouldnt it eventually stop smoking?")
+	Show.SetEngineSpent(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirSmokeForever")));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: %s"), Show.EngineSpent()
+		? TEXT("a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes (-TheaterAirSmokeForever: neither)")
+		: TEXT("a dead engine smokes on for as long as she flies, as before (-TheaterAirSmokeForever)"));
 	if (Show.EngineOut())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"An engine dies where you can see it\" (flyEngineOut) on: a bomber's wing drops toward the engine she loses, she loses way at once, and its feathered airscrew runs down to its stop."));
