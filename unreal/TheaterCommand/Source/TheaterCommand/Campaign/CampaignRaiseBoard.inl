@@ -594,14 +594,18 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 
 	// (Her name lies over the picture's lowest quarter, and tracks, keels and wheels stood behind it. So the picture is
 	// raised by the sky that is empty over her, and where it must be cut lower she keeps her turret or her fin before
-	// her tracks. Measured on the studio's large pictures of 155 machines, 25 December 2026: above the name stands all
-	// of a tank or a ship, where a fourteenth and an eighth of them were hidden. A man keeps his head first.)
+	// her tracks. Measured on the studio's large pictures of 190 machines, 25 December 2026: above the name stands all
+	// of a tank, where a fourteenth was hidden. A ship lies whole from the picture's upper left to its lower right, a
+	// little higher than the room over the name: under a thirtieth of her stern or of her bow is lost, not an eighth.
+	// A man keeps his head first.)
 	const bool bFoot = Unit.Group == TEXT("foot"), bAloft = Unit.Group == TEXT("air"), bAfloat = Unit.Group == TEXT("sea");
-	const float Lift = bFoot ? 0.08f : bAloft ? 0.4f : bAfloat ? 0.75f : 0.6f, Raised = bFoot ? 8.0f : bAloft ? 10.0f : 20.0f;
+	const float Lift = bFoot ? 0.08f : bAloft ? 0.4f : bAfloat ? 0.75f : 0.6f, Raised = bFoot ? 8.0f : bAloft ? 10.0f : bAfloat ? 18.0f : 20.0f;
 
 	TSharedRef<SWidget> Head = SNew(SOverlay)
 		+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, Across, High, false, Lift, Raised)]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(10.0f, 10.0f, 0.0f, 0.0f)[Step || bReady ? RaiseTag(Unit, Plan, 9.5f) : SNullWidget::NullWidget]
+		// (at the right: every ship's stern lies in the left corner, and half of what the sign covered there was ship; the
+		// right corner is sea, sky or field, but for some aircraft's wing)
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.0f, 10.0f, 10.0f, 0.0f)[Step || bReady ? RaiseTag(Unit, Plan, 9.5f) : SNullWidget::NullWidget]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom)
 		[
 			SNew(SBorder).BorderImage(&Look.Plate).Padding(FMargin(14.0f, 4.0f, 12.0f, 6.0f))
