@@ -7,17 +7,46 @@
 //     for any other effort, so a promise the staff's own tests refuse is not carried out (and the ally hears why).
 //   - `pledgeOrders`: the corps promised to stand at a place join the month's staging, and a place promised to be attacked is
 //     among the objectives where a general offensive already runs on its front.
+//   - `keepsPlan`: a landing promised against an enemy keeps the staff's plan for a second front against him alive
+//     (secondfront.ts planFor), and that is all it does: its quay fills, its allies' forces are counted beside its own, and
+//     it sails the month every test of a landing passes. `noteSea` is what the staff tells the promise of it, and
+//     `landedFor` where a landing is entered as made. All of it only while second fronts go by the map.
 // The player's own word is read here too, by the pages that order many armies at one press (moves-attacks.ts and its like):
 // `troopsOwed` is where corps of his have to stay, `attacksOwed` the attacks that count only from a month on.
 // With the switch off nothing here answers and nothing is written.
 
-import type { Game, Pledge, PlanPhase } from './types';
+import type { Game, Pledge, PlanPhase, SeaWord } from './types';
+import { planFor, secondFrontOn } from './secondfront';
 
 /** True where promises between allies are kept in this game: the grand campaign, with the switch on. */
 export const meetingOn = (g: Game): boolean => g.flags.open === 1 && g.flags.warmeeting === 1;
 
 /** The promises a country has open. */
 export const openPledges = (g: Game, by: string): Pledge[] => (meetingOn(g) ? (g.council?.pledges ?? []).filter((v) => v.by === by && !v.end) : []);
+
+/** True where an ally can promise a landing from the sea: with second fronts by the map switched on too. */
+export const landingsOn = (g: Game): boolean => meetingOn(g) && secondFrontOn(g);
+
+/** Before a staff moves: the landings it has promised keep its plans for them. */
+export function keepsPlan(g: Game, nat: string): void {
+  if (landingsOn(g)) for (const v of openPledges(g, nat)) if (v.kind === 'land' && !v.met) planFor(g, nat, v.enemy!);
+}
+/** What an ally's staff notes of its landing as it looks at it, each month: `slot` is its army at home (0) or overseas (1). Null: it has none in hand. */
+export function noteSea(g: Game, nat: string, slot: number, x: Omit<SeaWord, 'turn'> | null): void {
+  if (!landingsOn(g)) return;
+  const k = slot ? `${nat}:o` : nat;
+  if (x) ((g.council ??= { next: 1, pledges: [], word: {}, mine: {} }).sea ??= {})[k] = { turn: g.turn, ...x };
+  else if (g.council?.sea) delete g.council.sea[k];
+}
+/** Troops have come ashore from the sea at a place held by one of these: whoever promised a landing on him, or an attack, has made it. */
+export function landedFor(g: Game, nats: string[], foes: string[], at: number, taken: boolean): void {
+  if (!meetingOn(g)) return;
+  for (const v of g.council?.pledges ?? []) {
+    if (v.end || v.met || (v.kind !== 'land' && v.kind !== 'busy') || !nats.includes(v.by) || !foes.includes(v.enemy!) || g.turn < countsFrom(v)) continue;
+    v.met = 1; v.at = at;
+    if (!taken) v.lost = 1;
+  }
+}
 
 /** An attack promised for the coming month: on whom, and where if a place was named. */
 export interface PledgeDue { enemy: string; at?: number }

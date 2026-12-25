@@ -35,6 +35,7 @@ import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
+import { landingsOn, noteSea } from './pledges';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -2915,11 +2916,15 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
 function crossSea(g: Game, nat: string, slot: number): void {
   const sea = seaFoe(g, nat, slot);
   const why = (w: string): void => crossWatch.tell?.({ nat, slot, why: w });
+  // (Release 2, pledges.ts, behind its switch: an ally of the player's keeps a note of how its landing stands, to answer him from. Nothing is written with it off.)
+  const tells = landingsOn(g) && g.human !== null && allied(g, nat, g.human);
+  if (tells) noteSea(g, nat, slot, null);
   if (!sea) { why('no enemy chosen'); return; }
   const L = sea.L, you = sea.foe;
   const quay = seaBase(g, nat, slot);
   if (!quay) { why(`${sea.foe}: no quay`); return; }
   const sfx = slot ? ':o' : '';
+  const note = (x: { have?: number; no?: string; ashore?: number; rest?: number } = {}): void => { if (tells) noteSea(g, nat, slot, { foe: you, quay: quay.id, have: L.force, need: L.force, ...x }); };
   // (History's list picks the day, ruling 233(u): a staff that has planned for a shore of the list since the first
   // month of its lead lands on it in the shore's month without the monthly dice, where every test passes.)
   const day = sea.second && onTheDay(g, nat, you, sfx);
@@ -2938,6 +2943,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
   if (leavesHome(g, nat, quay)) ready.splice(0, ready.length, ...atQuay.slice(0, mayLeave(g, nat)));
   if (sea.second) {
     const ashore = lodgment(g, nat, slot);
+    if (ashore?.short) note({ ashore: ashore.at.id });
     if (ashore?.short && ashore.ports.length) {
       // (The test of strength, Version 83: nobody more is fed into a harbour where, with him and all the ships can
       // still bring, the men ashore would not be expected to hold.)
@@ -2964,7 +2970,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
   }
   // (With its men ashore on its own side of the ocean and not short, a staff lands nobody else there: the force its
   // forecast asks for and no more. Version 81, ruling 80.)
-  if (sea.second && !slot && neighbourAcrossTheWater(g, nat, you) && lodgment(g, nat)) return;
+  if (sea.second && !slot && neighbourAcrossTheWater(g, nat, you) && lodgment(g, nat)) { note({ ashore: lodgment(g, nat)!.at.id }); return; }
   // (The joint crossing, ruling 233(w): where its own corps at the quay are fewer than the force, corps of its
   // computer-run allies standing ready there, with no crossing of their own staff's from that harbour, fill the
   // force up to its size and sail in it, under every test on the whole force. Torch, Sicily and Salerno were
@@ -3007,16 +3013,17 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // nation that only ships can reach, the staff does not wait for the second front's whole force. See below.)
   const ours = sea.second && !slot && holdsOurs(g, nat, you);
   const own = ours ? atQuay.slice(0, Math.min(L.force, liftLeft(g, nat))) : [];
+  if (force.length < L.force) note(ready.length >= L.force ? { no: 'ships' } : { have: ready.length });
   if (force.length < L.force && !own.length) { why(`${you}: force ${force.length} of ${L.force} at ${quay.name} (ready ${ready.length}, at quay ${atQuay.length}, may leave ${leavesHome(g, nat, quay) ? mayLeave(g, nat) : -1}, lift ${liftLeft(g, nat)})`); return; }
   const went = (k: number): void => { for (const c of force) c.hold = false; g.flags[`st:seaNext:${nat}${sfx}`] = g.turn + k; };
-  if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) { why(`${you}: resting`); return; }
+  if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) { if (force.length >= L.force) note({ rest: g.flags[`st:seaNext:${nat}${sfx}`] }); why(`${you}: resting`); return; }
   // The men already ashore come first: while their harbour is still a front, the next lift goes to them.
   const lodged = g.regions[(g.flags[`st:lodged:${nat}${sfx}`] ?? 0) - 1];
   // (Release 2, secondwave.ts: its beach too, for the months it takes ships. Never with that switch off.)
   if (lodged && lodged.ctrl === nat && (lodged.port || beachOpen(g, nat, lodged)) && lodged.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) {
     let sent = 0;
     for (const c of force) if (c.nat === nat && fits(g, lodged, nat, [c], { rows: placed(g, lodged, nat).length }) && holdsAshore(g, nat, lodged, [c], followUp(g, nat, quay, [c], lodged)) && shipMove(g, c, lodged)) sent++;
-    if (sent) { went(2); return; }
+    if (sent) { note({ ashore: lodged.id }); went(2); return; }
   }
   // Its own country across the water comes first (staff.ts `lostOverSea`; the campaign playtest's find of 22 December
   // 2026: one Irish division held Ulster for five years against a Britain that asked itself for three corps at the
@@ -3066,7 +3073,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // second front by the map, release 2, staff.ts `planGo`. False with that switch off.)
   const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours || !!chance || planGo(g, nat, you));
   const diced = !atOnce && hashString(`descent:${g.seed}:${g.turn}:${nat}${sfx}`) / 4294967296 >= L.chance;
-  if (diced && !day) { why(`${you}: dice`); return; }
+  if (diced && !day) { note(); why(`${you}: dice`); return; }
   let best: Region | null = null, bv = 0, bw = false, bz = -1, bf = force, weak = false, weakMain = false;
   // (An island taken whole, or a colony overseas: the lesser prize beside a beach on a mainland.)
   const lesser = (r: Region): boolean => r.nb.length === 0 || !!r.overseas;
@@ -3119,6 +3126,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // a landing ('every' months) the staff builds up for the mainland sooner than spend its force on the lesser prize.
   // (Where a test refused the list's shore in its month, the dice are back the month after, as before.)
   const told = (): string => Object.entries(no).map(([k, v]) => `${k} ${v.length} (${v.slice(0, 4).join(', ')})`).join('; ');
+  // (The last test its best beach failed, for an ally of the player's to tell him: the tests stand above in this order.)
+  if (!best || (weakMain && lesser(best))) note({ no: ['soon', 'strength', 'army near', 'odds', 'sea behind', 'risk', 'cannot', 'build-up', 'guest', 'dial', 'shut'].find((k) => no[k]) ?? 'reach' });
   if (diced && !best) { why(`${you}: dice, no beach of the day`); return; }
   const since = `st:moreFrom:${nat}${sfx}`;
   if ((g.flags[`st:more:${nat}${sfx}`] ?? 0) < g.turn - 2) delete g.flags[since];
@@ -3126,7 +3135,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
   if (weak && (!best || waits)) { g.flags[`st:more:${nat}${sfx}`] = g.turn; g.flags[since] ??= g.turn; }
   if (!best || waits) { why(`${you}: ${best ? 'waits for the mainland' : 'no beach'} from ${quay.name}: ${told() || 'none in reach'}`); return; }
   const res = landCorps(g, bf, best);
-  if (!res.ok) { why(`${you}: landing refused at ${best.name}`); return; }
+  if (!res.ok) { note({ no: 'cannot' }); why(`${you}: landing refused at ${best.name}`); return; }
+  if (tells) noteSea(g, nat, slot, null);
   for (const c of bf) c.hold = false;
   landingWatch.tell?.({ nat, to: best, force: bf, warned: bw, sea: bz, wave: false, taken: !!res.taken });
   if (chance) openingLanded(g, nat, chance, best.id);

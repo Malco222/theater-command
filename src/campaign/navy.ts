@@ -60,6 +60,7 @@ import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, g
 import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
+import { landedFor, meetingOn } from './pledges';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
@@ -2133,6 +2134,8 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
   // old chart under Units decide at a stop that keeps no book. Below.)
   const field = farOn(g) || unitsFree(g) ? fieldCtrl(g, to) : null;
   const air = airborne(cs);
+  // (Release 2, pledges.ts, behind its switch: whose ground it is, for a landing promised to an ally.)
+  const foes = !air && meetingOn(g) ? [held, ...hostileUnits(g, to, nat).map((c) => c.nat)] : null;
   const surprise = !air && surpriseOn(g, nat, to);
   const rode = air ? [] : riding(g, cs);
   let lostAtSea = 0;
@@ -2163,6 +2166,7 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     // Ashore with no army to meet them: the province is theirs unless its town is held, and then the town is under siege.
     arrive(g, to, nat);
   }
+  if (foes) landedFor(g, [...new Set(cs.map((c) => c.nat))], foes, to.id, taken);
   for (const c of cs) if (!c.dead) c.ap = 0;
   if (taken) for (const c of rode) if (!c.dead) c.hold = false;
   // (The far side: a shore won from the sea is marked with its month, as the ground changes hands or the army is

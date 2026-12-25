@@ -4,6 +4,7 @@
 // pledges.ts, data/campaign/meeting.json, behind g.flags.warmeeting. The gate: off, nothing is written and no staff reads
 // anything. On, an ally agrees only to what is worth it to itself by what its own staff can see, names a price where the
 // player has one, weighs its promise again every month, and the book keeps who stood by his word, the player too.
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createGame, atWar, placeName } from '../src/campaign/game';
