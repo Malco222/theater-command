@@ -89,6 +89,47 @@ namespace AirSky
 		double Across(double D) { return D - Period * Nearest(D / Period); }
 
 		std::atomic<uint64_t> Layings { 0 };
+
+		/**
+		 * The hills and valleys of a deck's top (AIR-SCENE.md item 197): long swells along the wind that bend as they go,
+		 * heaps 2.2 km and lumps 1.1 km across on them, all of it repeating with the laid square. And how much sun each
+		 * place has: its slope toward the sun or away from it, whether a hill between it and the sun stands in the way, and
+		 * how deep in a hollow it lies.
+		 */
+		struct Hills
+		{
+			double High = 0.0; // (from the deepest hollow to the highest crown, metres)
+			Vec SunFlat;
+			double SunAcross = 1.0; // (how much of the sun's light comes from the side: nearly all of it in winter, half from 60 degrees up)
+			double SunSlope = 1.0;  // (how far the sun's line rises over each metre)
+			double OriginX = 0.0, OriginY = 0.0, LatX = 2.0, LatY = 3.0, Turn = 0.0;
+			uint64_t Seed = 0;
+
+			/** 0 in the deepest hollow, 1 on the highest crown. */
+			double At(double X, double Y) const
+			{
+				const double LX = X - OriginX, LY = Y - OriginY;
+				const double Bend = Noise(LX, LY, Period / 8.0, 8, Seed + 11) - 0.5;
+				const double Swell = 0.5 + 0.5 * std::cos(10.0 * Pi * (LatX * LX + LatY * LY) / Period + Turn + 1.6 * Pi * Bend);
+				const double Heap = Noise(LX, LY, Period / 20.0, 20, Seed + 12), Lump = Noise(LX, LY, Period / 40.0, 40, Seed + 13);
+				return Smooth((0.3 * Swell + 0.45 * Heap + 0.25 * Lump - 0.25) / 0.5);
+			}
+
+			/** The light of a tile there, as Puff::Lit counts it for a deck's tile, a quarter of what the painter's Tone is asked
+			 * for: over 1 on a crown's sunny side (a flat lid's tiles have 0.9 to 1), below 0 in a hollow in shade. */
+			double Lit(double X, double Y) const
+			{
+				const double Here = At(X, Y), Step = 500.0;
+				const double Fall = High * (At(X - SunFlat.X * Step, Y - SunFlat.Y * Step) - At(X + SunFlat.X * Step, Y + SunFlat.Y * Step)) / (2.0 * Step);
+				double Shaded = 0.0;
+				for (int J = 1; J <= 5; ++J)
+				{
+					const double T = 450.0 * J;
+					Shaded = std::max(Shaded, (High * (At(X + SunFlat.X * T, Y + SunFlat.Y * T) - Here) - 0.9 * T * SunSlope) / 160.0);
+				}
+				return 0.45 + 3.1 * SunAcross * Fall + Here - 0.5 - 1.1 * Clamp(Shaded, 0.0, 1.0);
+			}
+		};
 	}
 
 	const Vec Wind(3.0, -2.0, 0.0);
@@ -822,6 +863,157 @@ namespace AirSky
 		return S;
 	}
 
+	FarTops FarTopsOf(const Field& F, const Vec& Sun, int Side)
+	{
+		FarTops Out;
+		if (!F.Sky.bDeck || !F.bHills || Side < 8 || F.Clouds.empty())
+		{
+			return Out;
+		}
+		const size_t N = static_cast<size_t>(Side) * static_cast<size_t>(Side);
+		const double Step = Period / Side;
+		auto At = [Side](int X, int Y) { return static_cast<size_t>(((Y % Side) + Side) % Side) * static_cast<size_t>(Side) + static_cast<size_t>(((X % Side) + Side) % Side); };
+		// (from above: over each square the highest of the tiles' tops and their lumps, and its light; edges torn)
+		constexpr uint64_t Torn = 1986;
+		std::vector<double> High(N, -1.0), Lit(N, 0.0);
+		for (size_t I = 0; I < F.Clouds.size(); ++I)
+		{
+			const Cloud& C = F.Clouds[I];
+			const double Shown = C.bScrap ? 0.0 : F.ShownAt(static_cast<int>(I), C.At.X, C.At.Y);
+			if (Shown < 0.5)
+			{
+				continue;
+			}
+			for (int K = C.First; K < C.First + C.Count; ++K)
+			{
+				const Puff& P = F.Puffs[static_cast<size_t>(K)];
+				if (P.bFlatFoot)
+				{
+					continue;
+				}
+				const double Wide = 0.95 * P.R, MX = (P.At.X - F.Origin.X) / Step - 0.5, MY = (P.At.Y - F.Origin.Y) / Step - 0.5;
+				const double Light = Clamp((0.25 * P.Lit + 0.54 - 0.35) / 0.55, 0.0, 1.0);
+				const int Cells = static_cast<int>(std::ceil(Wide / Step));
+				const int X0 = static_cast<int>(std::floor(MX)), Y0 = static_cast<int>(std::floor(MY));
+				for (int Y = Y0 - Cells; Y <= Y0 + Cells + 1; ++Y)
+				{
+					for (int X = X0 - Cells; X <= X0 + Cells + 1; ++X)
+					{
+						const size_t Here = At(X, Y);
+						const double Rag = 0.72 + 0.28 * Hash(static_cast<int64_t>(Here), 7, Torn);
+						const double Away = std::hypot(X - MX, Y - MY) * Step / (Wide * Rag);
+						if (Away >= 1.0)
+						{
+							continue;
+						}
+						const double Top = P.At.Z - F.Base + 0.55 * P.R * P.Flat * std::sqrt(1.0 - Away * Away);
+						if (Top > High[Here])
+						{
+							High[Here] = Top;
+							Lit[Here] = Light;
+						}
+					}
+				}
+			}
+		}
+		// (a flat picture has no sides: the tiles' tops run into one another over some 400 m, as they do from low over them,
+		// where a cloud's height hides the gap behind it, and only the broad breaks stay open)
+		std::vector<double> Cover(N, 0.0), Glow(N, 0.0), Heaped(N, 0.0), Passed(N, 0.0);
+		for (size_t K = 0; K < N; ++K)
+		{
+			Cover[K] = High[K] >= 0.0 ? 1.0 : 0.0;
+			Glow[K] = Cover[K] * Lit[K];
+			Heaped[K] = std::max(0.0, High[K]);
+		}
+		auto Smear = [&](std::vector<double>& V, int Half)
+		{
+			for (int Pass = 0; Pass < 4; ++Pass)
+			{
+				// (along the rows, then along the columns, each a running sum round the square)
+				const size_t Next = Pass % 2 == 0 ? 1 : static_cast<size_t>(Side), Line = Pass % 2 == 0 ? static_cast<size_t>(Side) : 1;
+				for (size_t L = 0; L < static_cast<size_t>(Side); ++L)
+				{
+					double Sum = 0.0;
+					for (int J = -Half; J <= Half; ++J)
+					{
+						Sum += V[L * Line + static_cast<size_t>((J + Side) % Side) * Next];
+					}
+					for (int J = 0; J < Side; ++J)
+					{
+						Passed[L * Line + static_cast<size_t>(J) * Next] = Sum / (2 * Half + 1);
+						Sum += V[L * Line + static_cast<size_t>((J + Half + 1) % Side) * Next] - V[L * Line + static_cast<size_t>((J - Half + Side) % Side) * Next];
+					}
+				}
+				V.swap(Passed);
+			}
+		};
+		const int Half = std::max(1, static_cast<int>(std::lround(260.0 / Step)));
+		Smear(Cover, Half);
+		Smear(Glow, Half);
+		Smear(Heaped, 1);
+		// (its heaps, smaller than a tile, that the painter has from the sheet of cloud shapes: lumps of three sizes)
+		for (int Y = 0; Y < Side; ++Y)
+		{
+			for (int X = 0; X < Side; ++X)
+			{
+				const size_t Here = At(X, Y);
+				// (their places pushed about by up to 700 m, or they would stand in rows)
+				const double MX = (X + 0.5) * Step, MY = (Y + 0.5) * Step;
+				const double LX = MX + 1400.0 * (Noise(MX, MY, Period / 26.0, 26, Torn + 4) - 0.5), LY = MY + 1400.0 * (Noise(MX, MY, Period / 26.0, 26, Torn + 5) - 0.5);
+				const double Lumps = 0.42 * Noise(LX, LY, Period / 44.0, 44, Torn + 1) + 0.32 * Noise(LX, LY, Period / 96.0, 96, Torn + 2) + 0.26 * Noise(LX, LY, Period / 200.0, 200, Torn + 3);
+				Glow[Here] /= std::max(1e-6, Cover[Here]);
+				Cover[Here] = Smooth((Cover[Here] + 0.5 * (Lumps - 0.5) - 0.2) / 0.3);
+				Heaped[Here] += 420.0 * (Lumps - 0.5);
+			}
+		}
+		// (the sun on it: its hill's own light, and more of it on each heap's near side, less on its far one)
+		const Vec Way = Sun.Unit(Vec(0.0, 0.0, 1.0));
+		std::vector<double> Share(N, 0.0);
+		double Want = 0.0, Have = 0.0, Under = 0.0;
+		for (int Y = 0; Y < Side; ++Y)
+		{
+			for (int X = 0; X < Side; ++X)
+			{
+				const size_t Here = At(X, Y);
+				const double SX = (Heaped[At(X + 1, Y)] - Heaped[At(X - 1, Y)]) / (2.0 * Step), SY = (Heaped[At(X, Y + 1)] - Heaped[At(X, Y - 1)]) / (2.0 * Step);
+				const double Facing = (Way.Z - SX * Way.X - SY * Way.Y) / std::sqrt(1.0 + SX * SX + SY * SY) - Way.Z;
+				Share[Here] = 0.5 + 1.3 * (Glow[Here] - 0.5) + 0.7 * Facing;
+				Under += Cover[Here];
+				Want += Cover[Here] * Glow[Here];
+				Have += Cover[Here] * Clamp(Share[Here], 0.0, 1.0);
+			}
+		}
+		// (as bright on the whole as the tiles are: the heaps' light and shade even out)
+		const double Lift = Under > 0.0 ? (0.85 * Want - Have) / Under : 0.0;
+		Out.Side = Side;
+		Out.Origin = F.Origin;
+		Out.Period = Period;
+		Out.Cloud.resize(N * 4);
+		Out.Sun.resize(N * 4);
+		double Sunny = 0.0, Tall = 1.0;
+		for (const double H : Heaped)
+		{
+			Tall = std::max(Tall, H);
+		}
+		for (size_t K = 0; K < N; ++K)
+		{
+			// (squared: the battle's grade goes flat near the top, and half the sun would show as nearly all of it)
+			const double Even = Clamp(Share[K] + Lift, 0.0, 1.0), Here = Even * Even;
+			Sunny += Cover[K] * Here;
+			const uint8_t Shade = static_cast<uint8_t>(127.5 * (0.7 + 0.5 * Even) + 0.5), Crown = static_cast<uint8_t>(127.5 * (0.7 + 0.3 * Smooth(Heaped[K] / Tall)) + 0.5);
+			for (size_t J = 0; J < 3; ++J)
+			{
+				Out.Cloud[K * 4 + J] = Shade;
+				Out.Sun[K * 4 + J] = Crown;
+			}
+			Out.Cloud[K * 4 + 3] = static_cast<uint8_t>(255.0 * Cover[K] + 0.5);
+			Out.Sun[K * 4 + 3] = static_cast<uint8_t>(255.0 * Cover[K] * Here + 0.5);
+		}
+		Out.Covered = Under / static_cast<double>(N);
+		Out.Sunny = Under > 0.0 ? Sunny / Under : 0.0;
+		return Out;
+	}
+
 	double DeckShade::At(const Vec& P, const Vec& Sun) const
 	{
 		if (Side <= 0 || Light.size() != static_cast<size_t>(Side) * static_cast<size_t>(Side) || Period <= 0.0)
@@ -920,6 +1112,7 @@ namespace AirSky
 		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
 		F.bBreak = P.bBreak;
 		F.bFilm = P.bFilm;
+		F.bHills = P.bHills && D.bDeck;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1205,7 +1398,14 @@ namespace AirSky
 						const double Taper = bSmall ? 1.0 - 0.22 * std::fabs(Spot) : 1.0;
 						// (and a little larger, since from afar it stands for the whole layer)
 						const double Fuller = P.bFilm && !bSmall && J == 0 && K > 0 ? 1.18 : 1.0;
-						Puff& Lump = Add(Leaned(PX, PY, PZ), Fuller * Rk * Taper * (bSmall && K > 0 ? Roll.U(0.75, 1.2) : Roll.U(0.7, 1.2)) * (K == 0 ? 1.0 : 1.0 - 0.15 * Lee), Flat, Lit, K == 0 ? 0.92 : 0.82 - 0.14 * Lee, Lod);
+						// (item 194: each real-looking lump has a flat, dark foot of its own, so a small one pressed as flat as the
+						// painted ones and stood on a solid base was a saucer on a plate, the same one in rows before the big
+						// clouds at Midway. Its body domed, its base narrower and half see-through)
+						const bool bDomed = P.bFilm && bSmall;
+						const double Dome = !bDomed ? Flat : K == 0 ? 0.7 : 0.9;
+						const double Narrow = K == 0 ? (bDomed ? 0.7 : 1.0) : 1.0 - 0.15 * Lee;
+						const double Solid = K == 0 ? (bDomed ? 0.5 : 0.92) : (bDomed ? 0.78 - 0.2 * Lee : 0.82 - 0.14 * Lee);
+						Puff& Lump = Add(Leaned(PX, PY, PZ), Fuller * Rk * Taper * (bSmall && K > 0 ? Roll.U(0.75, 1.2) : Roll.U(0.7, 1.2)) * Narrow, Dome, Lit, Solid, Lod);
 						// (a small one's lumps softer, its edges torn: the art director on r2e's sheets)
 						Lump.Soft = K == 0 ? 0.45 : bSmall ? 0.32 + 0.3 * Lee : 0.2 + 0.28 * Lee;
 						Lump.bFlatFoot = K == 0;
@@ -1368,6 +1568,19 @@ namespace AirSky
 				int Index = 0;
 			};
 			std::vector<Spot> Spots;
+			// (item 197: the hills and valleys the tiles stand on, no more than the deck's own thickness has room for)
+			Hills Land;
+			Land.High = std::min(420.0, 0.38 * Thick);
+			Land.SunFlat = SunFlat;
+			Land.SunAcross = std::hypot(Sun.X, Sun.Y);
+			Land.SunSlope = std::max(0.0, Sun.Z) / std::max(1e-6, Land.SunAcross);
+			Land.OriginX = F.Origin.X;
+			Land.OriginY = F.Origin.Y;
+			Land.LatX = LatX;
+			Land.LatY = LatY;
+			Land.Turn = RollTurn;
+			Land.Seed = NoiseSeed;
+			double Bright = 0.0; // (its tiles' sun, for HillsMean)
 			for (int GX = 0; GX < TilesAcross; ++GX)
 			{
 				for (int GY = 0; GY < TilesAcross; ++GY)
@@ -1390,7 +1603,8 @@ namespace AirSky
 					// (one tile in five with a cell standing 100 to 200 m proud of the lid, the rest flat: the art director's
 					// round 18d steer, one lid under the inversion, not a field of heaps)
 					const double LumpRoll = Roll.U();
-					const int Lumps = LumpRoll < 0.2 ? 1 : 0;
+					// (with hills most tiles have one: it is they that make a hill of its tiles)
+					const int Lumps = LumpRoll < (F.bHills ? 0.8 : 0.2) ? 1 : 0;
 					double LumpAt[3][3];
 					for (double (&Each)[3] : LumpAt)
 					{
@@ -1416,10 +1630,22 @@ namespace AirSky
 					const double Room = std::min(200.0, 0.2 * Th);
 					const double FlatTop = std::max(0.15, std::min(0.6, 0.95 * Th / R) - Room / (1.495 * R));
 					const double HalfTop = 0.55 * R * FlatTop;
-					const double TopZ = std::min(Foot + Th - Room, Foot + Th - Room - 0.9 * HalfTop + (N - 0.5) * std::min(60.0, 0.1 * Th));
+					double TopZ = std::min(Foot + Th - Room, Foot + Th - Room - 0.9 * HalfTop + (N - 0.5) * std::min(60.0, 0.1 * Th));
+					if (F.bHills)
+					{
+						// (its body never under the deck's foot, where a thin deck has no room for a valley)
+						TopZ = std::max(TopZ - 0.6 * Land.High * (1.0 - Land.At(X, Y)), std::min(TopZ, Foot + HalfTop));
+					}
 					Puff& Floor = Add(Vec(X, Y, TopZ), R, FlatTop, 0.9 + 0.1 * Clamp((N - 0.22) / 0.78, 0.0, 1.0), 0.85, 2);
 					Floor.Soft = 0.3;
 					Floor.Trough = 0.2;
+					if (F.bHills)
+					{
+						// (its light by the hill it stands on, no two tiles quite the same; its rim darker against the next)
+						Floor.Trough = 0.38;
+						Floor.Lit = Clamp(Land.Lit(X, Y) + 0.5 * (Hash(GX, GY, NoiseSeed + 21) - 0.5), -0.45, 1.4);
+						Bright += Clamp((0.25 * Floor.Lit + 0.54 - 0.35) / 0.55, 0.0, 1.0);
+					}
 					// (its proud cell, broad and low, its top 100 to 200 m over the lid's; drawn out to FarAll)
 					for (int J = 0; J < Lumps; ++J)
 					{
@@ -1428,6 +1654,10 @@ namespace AirSky
 						const double LumpZ = std::min(Foot + Th - 1.0, TopZ + 0.55 * R * FlatTop * 0.9 + Proud - 0.55 * M * Flat);
 						Puff& Lump = Add(Vec(X + LumpAt[J][0] * R, Y + LumpAt[J][1] * R, LumpZ), M, Flat, 0.95, 0.8, 1);
 						Lump.Soft = 0.3;
+						if (F.bHills)
+						{
+							Lump.Lit = Clamp(Land.Lit(Lump.At.X, Lump.At.Y) + 0.15, -0.45, 1.4);
+						}
 					}
 					if ((GX + GY) % 2 == 0)
 					{
@@ -1442,6 +1672,15 @@ namespace AirSky
 					C.Count = static_cast<int>(F.Puffs.size()) - C.First;
 					Spots.push_back({ X, Y, R, static_cast<int>(F.Clouds.size()) - 1 });
 				}
+			}
+			if (F.bHills && !Spots.empty())
+			{
+				// (the share of the way from the shaded side's paint to the sunlit top's that its tiles have, beside the 0.79 of
+				// a flat lid's: the paints as the painter's Tone blends them, the shaded side's under the clouds' ink of 1.3)
+				const double Share = Bright / static_cast<double>(Spots.size()), Flat = 0.79;
+				auto Beside = [Share, Flat](float Sunny, float Shady) { return static_cast<float>((Shady / 1.3 + (Sunny - Shady / 1.3) * Share) / (Shady / 1.3 + (Sunny - Shady / 1.3) * Flat)); };
+				const Rgb& Dark = F.bFilm ? FilmShadeSide : ShadeSide;
+				F.HillsMean = Rgb(Beside(SunSide.R, Dark.R), Beside(SunSide.G, Dark.G), Beside(SunSide.B, Dark.B));
 			}
 			// A few scraps of cloud left in the ships' hole (the art director): small and thin, at the deck's top, none
 			// within 2.4 km of the ships, the hole's edge 700 m off; not tiles of the deck (falls pass through them).
@@ -1480,25 +1719,28 @@ namespace AirSky
 						// (item 168: two or three round lumps, and from 5 km only the first of them, hung over the city as a ball of
 						// cotton. A rag torn off the deck: thin sheets of its own make strung along the wind, give or take, each
 						// drawn out along it, thinner to both ends, all of them drawn from any distance)
+						// (item 194: four sheets a third to a half solid were four plates with cut edges, and seen along the wind, one
+						// behind the other, a white column of cotton wool: the Mac's own picture of 25 December. More of them and
+						// thinner, of mixed sizes and wider apart, so that they only add up in the rag's middle)
 						C.bTorn = true;
 						TheaterFx::Dice Torn(P.Seed * 0x9E3779B97F4A7C15ull + 0x7A60 + static_cast<uint64_t>(K)); // (its own dice: the scraps hang where they did)
 						const double RagWay = std::atan2(P.Wind.Y, P.Wind.X) + Torn.U(-0.5, 0.5);
 						const double AlongX = std::cos(RagWay), AlongY = std::sin(RagWay);
-						constexpr int Shreds = 4;
+						constexpr int Shreds = 9;
 						for (int J = 0; J < Shreds; ++J)
 						{
 							// (each throw on a line of its own: compilers throw the dice within one call in different orders)
 							const double Along = (J + Torn.U(0.2, 0.8)) / Shreds - 0.5;
-							const double Aside = Torn.U(-0.12, 0.12);
-							const double Size = Torn.U(0.2, 0.32);
+							const double Aside = Torn.U(-0.16, 0.16);
+							const double Size = Torn.U(0.1, 0.3);
 							const double High = Torn.U(0.3, 0.7);
 							const double Lit = Torn.U(0.7, 0.95);
-							const double Thin = Torn.U(0.32, 0.52);
+							const double Thin = Torn.U(0.05, 0.14);
 							const double End = 1.0 - 1.5 * std::fabs(Along); // (1 in its middle, a quarter at its ends)
 							const double Rj = W * Size * (0.6 + 0.4 * End);
 							Puff& Shred = Add(Vec(X + W * (Along * AlongX - Aside * AlongY), Y + W * (Along * AlongY + Aside * AlongX), Top - Th * High),
 								Rj, Clamp(0.25 * Th / Rj, 0.2, 0.7), Lit, Thin * (0.5 + 0.5 * End), 2);
-							Shred.Soft = 0.5;
+							Shred.Soft = 0.75;
 							Shred.Long = Torn.U(1.2, 1.9);
 							Shred.LongWay = RagWay + Torn.U(-0.4, 0.4);
 						}

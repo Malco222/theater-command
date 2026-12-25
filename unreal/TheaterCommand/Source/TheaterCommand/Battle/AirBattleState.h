@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirBailFilm.h"
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
@@ -16,6 +17,10 @@
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/DeepSound.h"
+#include "Battle/ShipAlarm.h"
+#include "Battle/AirVapour.h"
+#include "Battle/ShipGunSound.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -166,6 +171,13 @@ struct FAirBattleState
 	AirTorpedoTracks Torpedoes;
 	size_t TracksLaid = 0;
 	std::vector<size_t> TracksOn;
+	/** (Release 2) The Battle rules card's "A crew bails out, filmed" (FLandLive's rule "flyBailFilm"), read once as the
+	 * battle opens: the shot, and how long his hand has been off the camera (AirBattleBailFilm.cpp). Off, nothing of it runs. */
+	bool bBailFilm = false;
+	AirBailFilm BailFilm;
+	double BailQuiet = 0.0;
+	FVector BailAsked = FVector::ZeroVector;
+	std::vector<int> BailHand;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -229,6 +241,7 @@ struct FAirBattleState
 	 */
 	bool bWarming = false;
 	double Curtain = 0.0;
+	double FlyWide = 0.0;       // (the grand opening: its last picture's lens, by which its cuts are told)
 	int FlyPictures = 0;        // (the picture run: the flyover's shots taken, one bit each)
 	FVector GlideEye = FVector::ZeroVector;
 	FRotator GlideFacing = FRotator::ZeroRotator;
@@ -315,15 +328,30 @@ struct FAirBattleState
 	/** GroundFireOn, the row "flyGroundFire": the ground kit's fires (a burning city, a ship's deck, burning oil) from the
 	 * sea battles' filmed sheet (FBattleEffects::SetFilm, M_SeaFire); a build without that sheet burns as before. */
 	int GroundFireOn = -1;
+	/** ShipGunsOn, the row "flyShipGuns": ships' light guns fire out of the guns on their models (AAirStage::LightGunAt), with
+	 * battle-fx-ship-guns.json laid on both kits. Looks only. */
+	int ShipGunsOn = -1;
 	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
 	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).
 	 * -TheaterAirOldSplash: as before. Said anew as each battle opens. */
 	bool bFilmWater = false;
 	bool bRiverMud = false; // (the ground kit holds the row of a bomb in a river: AIR-SCENE.md item 163)
+	/** An aircraft that crashes goes up in her petrol and lies burning (AIR-SCENE.md item 191; -TheaterAirOldCrash: as before);
+	 * how many whole heavies have, and how many fighters and pieces, for the numbers of their fires (AAirBattle::WreckBurns). */
+	bool bRealCrash = false;
+	int WrecksBig = 0, WrecksSmall = 0;
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp; AIR-SCENE.md item 181) GrandTrailsOn: -1 not yet read, 0 the
+	 * kit's contrails as above, 1 the ribbons of Battle/AirVapour in their place. Ribbons: every trail in the sky; RibbonKeys:
+	 * who trailed on the last step, sorted; RibbonSeen: every aircraft there has been to see; RibbonAt: that step's clock. */
+	int GrandTrailsOn = -1;
+	AirVapour::Trails Ribbons;
+	std::vector<int> RibbonKeys;
+	std::set<int> RibbonSeen;
+	double RibbonAt = -1.0;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
@@ -478,4 +506,13 @@ struct FAirBattleState
 		}
 		return false;
 	}
+	/** (Row "deepsound": Battle/AirBattleDeep.cpp.) The deep mix's rows for the air; bOn false, and nothing in it, with the
+	 * row off. And when each ship was last heard struck, real seconds. */
+	DeepSound::Kit Deep;
+	std::map<int, double> DeepHitAt;
+	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
+	ShipAlarm::Watch Alarm;
+	/** (Row "deepsound", shipLightGuns.) The light guns of the ships below, each size with takes of its own. */
+	ShipGunSound::Guns LightGuns;
+	std::set<int> AlarmSinking; // (the ships shown going down)
 };

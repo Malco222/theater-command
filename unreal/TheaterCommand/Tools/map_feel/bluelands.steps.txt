@@ -1,0 +1,21 @@
+# The land of blue and violet countries beyond Europe, on the whole world's map (run with -TheaterWorld): see NOTES-bluelands.md.
+# 001-003: France, September 1939
+start	FRA 1939-09 seed 1
+key	space
+close
+# 004: the fields round Buenos Aires: one country's slate blue, every field softly its own, no gold or purple squares
+look-at	Buenos Aires middle
+# 005: the marsh and the dry plain at Resistencia: no patches of sand and olive
+look-at	Resistencia middle
+# 006: the same mouth of the river from its other bank, Uruguay's violet beside Argentina's blue
+look-at	Montevideo middle
+# 007-010: the other countries the same mend reaches
+look-at	Kimberley middle
+look-at	Tahoua middle
+look-at	Choibalsan middle
+look-at	Havana middle
+# 011: from high up: Argentina's blue, Uruguay's violet and Brazil's gold told at a glance
+look-at	Buenos Aires far
+# 012-013: these must look as before
+look-at	Kansas City middle
+look-at	Corumba middle

@@ -38,7 +38,7 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `../../../Tools/land_look/` | The ground's own detail pictures, made by `make_ground_textures.py` from numbers with a fixed seed (nothing fetched or copied): `T_LandGrain.png` (a grazed sward and a loam's clods, about 2 m a repeat), `T_LandBump.png` (which way each leans) and `T_LandPatch.png` (the broad lie of a field, about 40 m: value, warmth, trodden places, and where the tussocks gather, which the material lays on grass only, never on soil). |
 | `M_LandSurface` (`Tools/build_content.py`, `build_land_surface`) | The ground tiles' material (near, far and the ring): M_MapSurface's vertex colours with that grain over them, strong close by and calm far off, only where the ground faces up. The hedges, trees, grass, houses, tanks and men stay on M_MapSurface, and the campaign map never uses it. Without it the ground falls back to M_MapSurface and the log says so once. |
 | `M_LandFields` (the same function, `rows=True`; `LandRowsChip.inl`, `LandRowsChip.h`) | The same ground with what each field was worked into (release 2, the row `fieldrows`): drill rows, swaths, furrows and plants in rows, turned the field's own way, the rough edge of a field, a lane's two wheel tracks and the grass between them; a finer picture of the lie (`T_LandLie.png`) and the rows' own (`T_LandRows.png`, 24 by 64 m), both by `make_field_textures.py`. Where grass grows and nothing lies in rows, past where it stands as clumps (34 to 62 m), the same Custom node reads `T_LandSward.png` in the rows' place (32 m square: feather grass, a hay meadow, a grazed pasture, each blade by blade from above, and where the pale tops are), so no pixel reads more; how rank the grass is comes with the map (`FieldMap`). Where what lies comes from `Ground::MapFields`, a map of the field at 2 m a point that `ALandBattle::LayFieldRows` hands in as the battle opens; each region says what its crops lie like (`LandScape::Region::LiesOf`, `LiesAt`, `LaneRutted`, `LaneGreen`). The arithmetic is one text for the Custom node and the cloud's painter (`Tools/land_field/land_surface_picture.h`, `LAND_FIELD_SURFACE=1`); `Tools/land_field/rows_chip_check.py` compiles it as a shader. Without the material the ground is on M_LandSurface as before. Three more parts, since 25 December, for every land and out to the horizon (a hill view is every battle's first picture): **the fields' tones** (`FieldMap::Paint`, a picture of its own at 2 m a point with its smaller sizes: each field one plain tone, crisp at its edge; the tiles then hold only what each place differs from its field's tone, 128 = nothing, `Ground::Unpaint`, and how much of the colour is its own in the alpha, since a far tile's points stand 17 m apart and soft colours between them read as stained cloth); **what lies over the open land** (`FieldMap::OverPicture`, `Under`, `How`, each region's `LiesOver`: carved snow, blown sand, a scrub's round bushes, a hay meadow, tall grass, tussocks, from `T_LandDrift`, `T_LandSand`, `T_LandScrub`, `T_LandTall`, by `make_cover_textures.py`, 64 m square, the wind along u, read once more 2.7 times wider so that it does not repeat; two grounds meet crisply along the picture's own height, never as a soft mix); and **shell holes** (`Ground::UnpaintLaid`, `ThinPaint`: a mesh laid on the ground carries the ground's own colour over its field's tone in its UVs, `Lit`, so the Custom node knows both colours and lets clods and crumbs of soil lie on grass, sand or snow; no UVs, no soil to lay; the burnt ground under a wreck, `LandCrater::Field::BurntPoints`, goes to soot by the same clods, not to soil). |
-| `LandGrass.h/.cpp`, `M_LandGrass`, `T_LandGrass.png` (`make_grass_textures.py`) | Grass and corn as slabs of the field (release 2, the row `thickgrass`): a clump is a few standing cards a metre across, each a picture of a hundred blades or forty stalks with ears, and a few solid blades over them. Laid to 62 m and sunk into the field from 34 m on. With snow lying a tuft is a bunch of thirty dead blades, no cards. A region says which of its clutter is grass (`LandScape::Region::SlabOf`). |
+| `LandGrass.h/.cpp`, `M_LandGrass`, `T_LandGrass.png` (`make_grass_textures.py`) | Grass and corn as slabs of the field (release 2, the row `thickgrass`): a clump is a few standing cards a metre across, each a picture of a hundred blades or forty stalks with ears, and a few solid blades over them. Laid to 62 m and sunk into the field from 34 m on. With snow lying a tuft is a bunch of thirty dead blades, no cards. On a bank, a wall, a lane's side, the works and thrown soil a clump is drawn in to half its width and to a third to four fifths of its height (lowest where men tread and dig): narrow and full height it stood on fresh trench earth like a shaving brush. A region says which of its clutter is grass (`LandScape::Region::SlabOf`). |
 | `Content/Data/LandBattles/normandy-1944.json` | The dry run: Le Mesnil, July 1944, a 3 by 2 km field; 113 tracks, 3,725 rounds; American infantry, Shermans and 105 mm howitzers against German infantry dug in, a Tiger platoon beside Panzer IVs, and leFH 18s. (Tigers in Normandy mostly faced the British; the platoon is kept small for that reason.) |
 | `Sounds/Real/*.wav` (95 new) | The ground recordings of the approved battle pack: each army's rifles, machine guns and sub-machine guns, tank guns and engines, artillery and mortars, shells landing, the men's falls, orders and kit. Credits are in `credits.json` and `CREDITS.md`. |
 
@@ -506,6 +506,9 @@ hangs a painted sky behind its set; so does this.
   `make.sh check` checks them, and `Battle/LandDome` against the tool.
 - A cloud's flat base sags in soft lumps and is lit from the bright low sky and the ground under it, not only from overhead: with one
   grey for the whole underside a big cloud read as a flat plate, and most of what a man on the ground sees of it is underside.
+- A small hole low down in a closed wall of cloud shows the dark sky behind it, and read as a balloon that hung over the
+  field (Prokhorovka, looking north). `pack.py` closes such holes, up to a degree and a half across and up to some 14
+  degrees over the horizon, with the cloud beside them; `pack.py --holes` does it to a picture already packed.
 - The pictures hold no colours: the sun's share of the light, the sky's share, how far off, how much cloud. `LandDome`
   picks one by the day (`KindOf`: a deck when the day is closed, Low under 26 degrees of sun, Fair under 0.3 of cover)
   and lights it (`InksOf`); `M_LandFilmSky` hazes it by the day's haze, and the engine's low haze lies over that.
@@ -1200,6 +1203,36 @@ The art director's Mac shots, with `-TheaterLandCraterVariety` against without: 
 from a man's height, on the bocage and on snow or sand. A field after tanks have shot high explosive at a hedge line
 should show the long holes pointing back at the guns.
 
+
+## Shell holes of loose earth (release 2, `loosesoil`, ON as a repair, 25 December)
+
+Watched through the film camera, a shell hole near a man's eyes was a black well with a smooth lip of clay round it, like a
+rubber ring. Four causes, each its own cure (`LandCrater::Field::bLoose`, `-TheaterLandTrial=loosesoil`):
+
+- **The bowl was painted black:** its floor and walls were the ground's darkest soil with up to 45% soot over it. They lean
+  60% to the thrown soil's own colour now, with a third of the soot (`Loosened`). The shade in the bowl is the sun's.
+- **The rim was one even roll:** each point of the crest and of the lip outside it has a height of its own dice (0.35 to 1.2
+  of what it was). The wall's ring at 0.86, under which the ground's cut edge hides, is untouched.
+- **Nothing lay on it:** `Size::Lumps` (12 to 84, by the hole's width) small lumps, five points at the foot and three on top, each
+  on the very face it fell on: most on the crest, then the walls, the floor and the near thrown soil. A body or a wheel does not
+  read them (`TopAt`); the highest stands 17 cm.
+- **On a dug-in line's bare ground no hole was dug at all** (`DigOn` said no to `Drawn::Works` unless trenches are drawn there):
+  a flat dark disc in a raised ring. It is flat earth with nothing built on it, so holes are dug there too.
+
+And a fifth, found while drawing it: **a lid of grass over a small hole.** A big hole's thrown soil is laid in sides that stand
+one to two metres apart far out. Each side stops at an older hole's rim (`Lay`'s Avoid), but the face between two sides that
+passed a mortar bomb's hole left and right lay flat across it: up to 80% of the small bowl, painted as grass.
+`Field::ClearOlder` cuts such faces away along the older hole's own cut; `Lids` says which, and `TopAt` leaves the same ones out.
+Where the older bowl reaches under the new crest, the soil that falls into it stays.
+
+Every hole lies where it lay, as wide, as deep and cut the same way, and without the word every hole is the same to the byte
+(4,800 holes on six soils). `Tools/land_crater` checks it (`LooseSheet`). A 105's hole has about 470 triangles more.
+
+In `M_LandFields` (so with `fieldrows`) the thrown soil has clods of its own in the paint: `LandRowsChip.inl`'s `Clod`, three sizes
+at 31, 14 and 6 cm, leaning the light, near the eye only and only where `Laid` says the soil is a shell's. **The wine-red earth in
+Normandy's beet fields** was there too: the tint that turns a beet field's leaf green to hoed soil also multiplied the soil that
+a shell threw on it. `Tint` takes `Ours` now (`Laid`'s Even) and leaves thrown soil alone, and the tint itself is softer.
+
 ## Tracers as thin sparks, tank shots seen on their way (release 2, ON as a repair)
 
 Watched through the film camera in the cloud (Tools/land_film, Prokhorovka, 25 December): bright white streaks lay on the
@@ -1224,6 +1257,85 @@ look that real also") and the sea on 23 December ("the tracers look to fat"). Th
 - `Tools/land_sparks/run.sh` checks the kit (nothing new without the overlay; place, width, length and colours with it)
   and the replay over both recordings (one Solid for each round at armour, ending where and when its strike is drawn).
   `Tools/land_tracers` stays the check of how a tracer clears a rise in the ground.
+
+## What flies off a hit (release 2, `hotscraps`, ON as a repair)
+
+Seen through the film camera (Prokhorovka at 209 s, Normandy at 176 and 226 s): round a hit tank hung flat orange lozenges, in
+front of a shell burst pale yellow leaves, and the tank's first smoke was a few separate soft balls, blue-grey and black, beside
+the filmed column of its fire. The recipe is `Content/Effects/battle-fx-land-scraps.json` (its twin:
+`tools/battle-fx/fx-land-scraps.json`), laid over `battle-fx.json` for this battle alone; `Battle::ScrapLook` holds what it says.
+
+- **Sparks and embers** (`scraps.hot`, `Battle::IsHot`) were 5 to 10 cm wide and as long as they fly in a thirtieth of a second.
+  They are lines of light now: 1.2 to 2.8 pixels wide however near, as long as a film camera's shutter is open (1/48 s), white
+  as they leave and dull red as they die, fading toward the tail, flickering. Two more fly for each one the hit threw
+  (`MoreHot`), slower and smaller, so it is a spray. They hang on the armour hit, the glance, the cook-off and its jet.
+- **Clods** were lifted by `land_grade` in November to read against that month's burst. In front of the filmed one, near black,
+  they were the brightest thing in the picture. They are dark earth again, more ragged, no longer than 1.8 times their width
+  (3 before: that made the leaf), with a lit and a dark side. Sand keeps its colour.
+- **Splinters** (`scraps.sliver`, `Battle::Splinter`): a third of what flies out of a wood or a hedge is wood, drawn until now as
+  pale clods. Each is 7 to 18 times as long as wide, bark, grey or fresh wood, going end over end, and lies flat where it lands.
+- **The first smoke** (`scraps.smoke`, `Battle::HatchBillow`): a cook-off's puffs, its jet's smoke and the wisps from a hatch
+  (`LandBurn`'s `Wisp`; the `Steam` rows `smoke` and `smoulder` with `film`) are pieces of the same filmed column as the fire's
+  smoke. Where they go and how long they last is as it was. Only with `landfire`; a ship's steam stays steam.
+- **Earth by the lens** (`scraps.lens`): `game.lens_cap` has always had a thrown clod fade out from 8 to 4 m in front of the
+  lens, but it asked for a puff, and clods are streaks along their flight. One a hand wide that flew by 1.5 m off was a black
+  smear across a fifth of the picture for a tenth of a second. The cap holds for clods and splinters now.
+- The dice fall as they did, each new thing has its own, and without the word or the file every frame is the same to the byte.
+- `Tools/land_scraps/run.sh` checks all of it.
+
+## A soldier's own anti-tank weapon (release 2, `launchers`, ON as a repair)
+
+Seen through the film camera at Prokhorovka: a man fired at a tank, and a flat orange star a metre wide stood in front of his
+face, a towed gun's flash (`at_gun`). A launcher is a tube open at both ends. The recipe is
+`Content/Effects/battle-fx-land-launchers.json` (its twin: `tools/battle-fx/fx-land-launchers.json`), laid over `battle-fx.json`
+for this battle alone; `Battle::HandShot` draws it and says what each number is.
+
+- A shot goes off as what the man on the screen holds. Only the American is drawn with a launcher (`soldier_USA_bazooka`;
+  `Crowd::HoldsTube`, `LandPlay::World::HoldsTube`): he fires a bazooka. Every other army's man holds his rifle, and fires a
+  grenade off its muzzle: a short flash, a puff in front, nothing behind him. The first try gave the German the
+  Panzerschreck's fire by his army alone, and it floated 1.6 m behind a man with a rifle at his shoulder.
+- `LauncherOf` has the others' launchers ready (the German Panzerschreck, the British PIAT, an anti-tank rifle for the rest):
+  the day a file `soldier_<ARMY>_bazooka` is made, its man fires his own. The kind goes with the flash's name, "at_gun:rocket88".
+- A rocket launcher: fire out of the back of the tube for two frames, a fan of smoke 3 to 5 m long behind him that rolls and
+  goes off with the wind in 3 to 8 s, dust where the tube is near dry ground, a small flash and a puff in front. The PIAT's
+  spring shows a thud of smoke and no fire. The rifle: a sharp flash with two more out of its muzzle brake.
+- The shot goes along the line to its mark, not along the barrel in his hands: a man still swinging his weapon up would
+  otherwise send its fire into the ground.
+- **He is up as it goes off** (`Crowd::SetUpForShots`). The rules have a man crawl up, and give him his knee with the very
+  round he fires; the drawing shows each man's changes up to a fifth of a second late, so that a line does not move as one. So
+  seven of Normandy's eight shots at tanks left a crawling man, the rifle over his back 16 cm off the ground. Such a man starts
+  to rise 0.85 s (of the film's time) before his round and is on aim with it, the muzzle a metre up; if the rules have him
+  crawl on he goes down again after it. It holds for his rifle's rounds too. Nobody who fires no such round is drawn otherwise
+  (331 man-moments of five million).
+- Its pieces are a hand wide, so they may stand close to the lens (`Bit::LensBy`): the kit fades smoke out within 5 m of it, and
+  whatever is wider than 15% of the picture within 10 m, and a grenade's puff 4 m off was never seen at all.
+- All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
+  file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
+
+## The black smoke over a burnt-out tank (release 2, the row `tanksmoke`, off until passed)
+
+From the far side of a field a burning tank's smoke is the battle's landmark, and it was a straight ribbed cone with a flat
+top: every piece of it went one way at one pace, lived as long as the next and was drawn in close to the middle, so each turn
+of the filmed smoke stood exactly over the last one; and beyond 1,500 m it was not drawn at all. The recipe is
+`Content/Effects/battle-fx-land-column.json` (its twin: `tools/battle-fx/fx-land-column.json`), laid over `battle-fx.json` for
+this battle alone; `Battle::RollColumn` lays the pieces and `Battle::OilRowAt` reads the numbers.
+
+- **It winds.** What leaves the fire together goes together: how far the column swings to its sides, how the wind hurries it
+  and how the fire heaves it up are three slow waves of the time the smoke left the fire, the same for every piece of that
+  moment. What a gust gave a piece dies away with its age: held for good, it tore the old smoke apart.
+- **It billows.** Each piece has a size of its own and rolls out from the middle by as much as the column has widened.
+- **It bends over and trails away.** The wind is stronger aloft (`shear`). Half the pieces live 55 to 95 s and are drawn out
+  along the wind, each fades from its own moment on, so there is no top where all of it ends. A piece that is drawn out lies
+  the way it goes and is hardly turned, and in still air none is drawn out: upright, such a piece looks like a feather.
+- Which piece lives long goes by turns and not by dice: a run of short lives was a hole far down the wind.
+- When the flames die the smoke rises ever slower over half a minute, not all at once: at once, the smoke before it went off
+  and left a gap over the wreck.
+- It is seen from 5 km (`beyond_m`). About 133 pieces a column, at most 143; before 122 to 126 within 1,500 m and none beyond.
+- Only a wreck's column (`fire.land_column`, `S.bLandColumn`), and not that of a vehicle that still drives. It is made of the
+  filmed column, so LandBattle lays the file on only where `landfire` is on.
+- `Tools/land_column/run.sh` checks it with both compilers: still air, a breeze and a strong wind over fires 1.6 and 3.2 m
+  across, and that without the file every frame is the same to the byte. In a strong wind it asks that the first 200 m hang
+  together; farther off the wind may tear it, as it does.
 
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 

@@ -46,7 +46,7 @@ namespace TheaterFx
 		}
 
 		// (SetSrgbBytes: the byte that a material raising it to 2.2 reads as V, from a table made once of 65,536 steps)
-		uint8_t ByteGamma(double V)
+		const std::vector<uint8_t>& GammaBytes()
 		{
 			static const std::vector<uint8_t> Table = []()
 			{
@@ -57,11 +57,30 @@ namespace TheaterFx
 				}
 				return Made;
 			}();
+			return Table;
+		}
+
+		uint8_t ByteGamma(double V)
+		{
 			if (!(V > 0.0))
 			{
 				return 0; // (and a colour that is no number is black, as Byte gives: the pre-check on 8b88db15)
 			}
-			return V >= 1.0 ? 255 : Table[static_cast<size_t>(std::lround(V * 65535.0))];
+			return V >= 1.0 ? 255 : GammaBytes()[static_cast<size_t>(std::lround(V * 65535.0))];
+		}
+
+		// (what std::lround gives for a number that is not under nought and fits, without asking the library: a whole ring
+		// of them can then be worked out in one go, Battle::LayBrisk)
+		inline int32_t Nearest(double V)
+		{
+			const int32_t Whole = static_cast<int32_t>(V);
+			return Whole + (V - static_cast<double>(Whole) >= 0.5 ? 1 : 0);
+		}
+
+		// (ByteGamma's answer by it)
+		inline uint8_t ByteGammaNear(double V)
+		{
+			return GammaBytes()[static_cast<size_t>(Nearest((V > 0.0 ? (V < 1.0 ? V : 1.0) : 0.0) * 65535.0))];
 		}
 
 		uint64_t Mix64(uint64_t V)
@@ -323,6 +342,7 @@ namespace TheaterFx
 			TrailLoomsWhole = SafeNum(Num("game.trail_near_eye_looms.0", 0.06), 0.001, 2.0, 0.06);
 			TrailLoomsGone = SafeNum(Num("game.trail_near_eye_looms.1", 0.2), TrailLoomsWhole + 0.001, 4.0, TrailLoomsWhole + 0.14);
 		}
+		SmokeForm = SafeNum(Num("game.smoke_form", 0.0), 0.0, 3.0, 0.0);
 		TrailWideWhole = TrailWideGone = 0.0;
 		if (TrailNearWhole > 0.0 && Has("game.trail_near_eye_wide.0"))
 		{
@@ -368,6 +388,7 @@ namespace TheaterFx
 		TracerDayEdge = Picture("tracer.day_edge", Rgb::FromPicture(235, 180, 70));
 		TracerDayOver = std::max(1.0, Num("tracer.day_over", 1.0));
 		ReadSpark();
+		ReadScraps();
 		CannonHeartCol = Picture("air_guns.flash_heart", Rgb::FromPicture(240, 220, 150));
 		FlameCol = Picture("fire.flame_colour", Rgb::FromPicture(207, 134, 56));
 		FlashCoreCol = Picture("burst.flash.core_colour", Rgb::FromPicture(236, 168, 72));
@@ -564,6 +585,12 @@ namespace TheaterFx
 			}
 			SixOf[static_cast<size_t>(K)] = Best;
 		}
+		RowsKept.bRead = false;
+		if (bBrisk)
+		{
+			bBrisk = false; // (told before Setup, or a second Setup: its rings are laid out anew, by this recipe's sides)
+			SetBrisk(true);
+		}
 		Out.assign(static_cast<size_t>(MaxPuffs) * PointsPerPuff, Vec());
 		OutRgba.assign(static_cast<size_t>(MaxPuffs) * PointsPerPuff * 4, 0);
 		AirTenSetup(); // (the air's own rooms, air_vapour and sky_haze: places past MaxPuffs, none with them off)
@@ -655,6 +682,8 @@ namespace TheaterFx
 		Flashes.clear();
 		Knocks.clear();
 		Sources.clear();
+		Holes.clear();
+		Mouths.clear();
 		ShotEnds.clear();
 		GlanceAt = -1.0e18;
 		GlanceSame = 0;
@@ -1001,6 +1030,17 @@ namespace TheaterFx
 	// ---------------------------------------------------------------------------------------------------------------
 	// Where a thing is
 
+	// (how far a piece has come of itself on the ship's way it was born with, and how fast it still goes on it: Bit::Carry)
+	static Vec CarriedTo(const Bit& B, double Age)
+	{
+		return B.Carry * (B.CarryFades > 0.0 ? B.CarryFades * (1.0 - std::exp(-Age / B.CarryFades)) : std::min(Age, B.CarryFor));
+	}
+
+	static Vec CarriedOn(const Bit& B, double Age)
+	{
+		return B.CarryFades > 0.0 ? B.Carry * std::exp(-Age / B.CarryFades) : Age < B.CarryFor ? B.Carry : Vec();
+	}
+
 	Vec Battle::Where(const Bit& B, double Age) const
 	{
 		// (a moving ship's flame or fragment, BurnMove: its own flight, and the ship's way it was born with)
@@ -1009,7 +1049,7 @@ namespace TheaterFx
 		{
 			// (smoke going into the air, Lingering: it climbs on, and the cloud grows as it thins, each puff standing
 			// further from the cloud's middle, level with the ground. Here, so whoever asks where it is is told the same)
-			Vec P = B.bCarried ? Own + B.Carry * std::min(Age, B.CarryFor) : Own;
+			Vec P = B.bCarried ? Own + CarriedTo(B, Age) : Own;
 			const double TailFrom = B.Hold * B.Life;
 			const double TailOwn = Clamp01((Age - TailFrom) / std::max(B.Life - TailFrom, 1e-6));
 			const double TailInto = B.TailGoBy > 0.0 ? TailOwn * std::min(B.TailGoBy, 1.0) : TailOwn;
@@ -1023,7 +1063,7 @@ namespace TheaterFx
 			}
 			return P;
 		}
-		return B.bCarried ? Own + B.Carry * std::min(Age, B.CarryFor) : Own;
+		return B.bCarried ? Own + CarriedTo(B, Age) : Own;
 	}
 
 	Vec Battle::WhereOwn(const Bit& B, double Age) const
@@ -1052,7 +1092,7 @@ namespace TheaterFx
 		{
 			// (a standing column's water through its hang, Spout: eased in and out over DriftFor)
 			const double X = Clamp01((Age - B.DriftFrom) / B.DriftFor);
-			P = P + B.Drift * (X * X * (3.0 - 2.0 * X));
+			P = P + B.Drift * (B.bDriftFirst ? 1.0 - (1.0 - X) * (1.0 - X) * (1.0 - X) : X * X * (3.0 - 2.0 * X));
 		}
 		if (B.SweepFor > 0.0)
 		{
@@ -1067,7 +1107,7 @@ namespace TheaterFx
 	{
 		// (a moving ship's flame or fragment: its own going, and the ship's way while it still has it)
 		const Vec Own = GoingOwn(B, Age);
-		return B.bCarried && Age < B.CarryFor ? Own + B.Carry : Own;
+		return B.bCarried && (B.CarryFades > 0.0 || Age < B.CarryFor) ? Own + CarriedOn(B, Age) : Own;
 	}
 
 	Vec Battle::GoingOwn(const Bit& B, double Age) const
@@ -1088,7 +1128,7 @@ namespace TheaterFx
 		if (B.DriftFor > 0.0 && Age > B.DriftFrom && Age < B.DriftFrom + B.DriftFor)
 		{
 			const double X = (Age - B.DriftFrom) / B.DriftFor;
-			return V + B.Drift * (6.0 * X * (1.0 - X) / B.DriftFor);
+			return V + B.Drift * ((B.bDriftFirst ? 3.0 * (1.0 - X) * (1.0 - X) : 6.0 * X * (1.0 - X)) / B.DriftFor);
 		}
 		if (B.SweepFor > 0.0 && Age > B.SweepFrom && Age < B.SweepFrom + B.SweepFor)
 		{
@@ -1172,7 +1212,7 @@ namespace TheaterFx
 		return Has(Switch) && !(Num(Switch, 1.0) >= 0.5) ? "earth" : Ground;
 	}
 
-	void Battle::Shell(double Now, const Vec& AtIn, const char* SizeIn, const char* GroundIn, bool bOnArmour, const Vec& Inboard)
+	void Battle::Shell(double Now, const Vec& AtIn, const char* SizeIn, const char* GroundIn, bool bOnArmour, const Vec& Inboard, const Vec& Goes)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
 		// (a hit whose place or moment is no number, or lies beyond any field or battle, is no hit: every point of it
@@ -1202,7 +1242,7 @@ namespace TheaterFx
 		const double Within = SafeNum(Num(S + "shake_within_m", 40.0), 0.0, 1e5, 40.0);
 		// (a size with quiet 1 is water moved by no explosion, the white water round a sinking ship: no flash and no jolt)
 		const bool bQuiet = Num(S + "quiet", 0.0) > 0.0;
-		if (bOnArmour && DeckBurst(Now, AtIn, Size, D))
+		if (bOnArmour && DeckBurst(Now, AtIn, Goes, Size, D))
 		{
 		}
 		else if (bOnArmour)
@@ -2504,7 +2544,8 @@ namespace TheaterFx
 			B.Gravity = 9.8;
 			B.R0 = B.R1 = LaunchR[I];
 			const bool bShower = I >= ShowerFrom && I < ShowerTo;
-			B.Col = (P.bSplinter && D.U() < 0.35 ? P.Splinter : (bShower ? P.Stone : P.Clod)) * (bShower ? ShowerShade.Pick(D) : ClodTint.Pick(D));
+			bool bWood = false;
+			B.Col = (P.bSplinter && D.U() < 0.35 ? (bWood = true, P.Splinter) : (bShower ? P.Stone : P.Clod)) * (bShower ? ShowerShade.Pick(D) : ClodTint.Pick(D));
 			if (bWet && I < ShowerTo)
 			{
 				B.Col = WetClod * (bShower ? WetShower.Pick(DW) : WetTint.Pick(DW));
@@ -2565,6 +2606,10 @@ namespace TheaterFx
 			const Vec Landed = B.At1;
 			const double Down = B.Born + B.Land;
 			const double R = B.R0;
+			if (bWood && Hits.bSliver && !bWet && I < ShowerTo)
+			{
+				Splinter(B);
+			}
 			if (DustTrails > 0 && !bWet && I < ShowerTo && R > TrailFrom && B.Land > 0.6)
 			{
 				// (thin dust shed along its flight, each puff where the clod was at that moment)
@@ -3524,7 +3569,9 @@ namespace TheaterFx
 			// (SetFilmWater: all that stands and falls over that foam is one filmed piece. One thrown up against a ship's side
 			// brings her oil and smoke with it: its foot is the row's base_colour, for as long as it goes up)
 			const Rgb Own = WaterCol.Mix(Tinted(WaterCol, Look->Tint, 1.0), Look->DyeK);
-			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D);
+			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D, H >= SkirtFromM);
+			// (lean: how much of the wind it goes with. A man's splash, two metres of it, is down again before the wind has it)
+			Bits.back().FilmLean = Bits.back().FilmLean * NumOf("lean", 1.0, 0.0, 1.0);
 			return;
 		}
 		// the surge: a low ring of spray racing out over the sea from the column's foot and settling
@@ -4541,6 +4588,7 @@ namespace TheaterFx
 	void Battle::Armour(double T0, const Vec& At, double Scale, Dice& D)
 	{
 		// A shell that strikes a tank and does not go in: sparks, a small grey puff gone in 2 s, a short flash. No earth.
+		const size_t HotFrom = Bits.size();
 		const Rgb Spark = Picture("on_armour.spark_colour", Rgb::FromPicture(255, 214, 140));
 		const Rgb Flame = Picture("fire.flame_colour", Rgb::FromPicture(207, 134, 56));
 		const double K = std::sqrt(Scale);
@@ -4570,6 +4618,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		for (int I = 0; I < 4; ++I)
 		{
 			Bit B;
@@ -4686,6 +4735,11 @@ namespace TheaterFx
 		// (Effects (R2): "mg:star", the row mg with its own look, muzzle.look.star; a name with no colon as ever)
 		std::string GunBase, LookName;
 		GunIn = LookSplit(GunIn, GunBase, LookName);
+		if (GunBase == "at_gun" && HandShotOn(LookName)) // (a rifle, a machine gun or a tank may have a look of the same name)
+		{
+			HandShot(Now, At, Facing.Unit(Vec(1.0, 0.0, 0.0)), LookName, GroundIn);
+			return;
+		}
 		GunLook GL;
 		const bool bLook = GunLookOf(LookName, GL);
 		if (bLook && GL.bFlicker)
@@ -4760,6 +4814,144 @@ namespace TheaterFx
 		return bFilmLand && bFilmShots && CalibreMm > 0.0 && CalibreMm < 1000.0 && Num("muzzle.shot.on", 0.0) > 0.0 && Num(Row + "shot_k", 0.0) > 0.0;
 	}
 
+	bool Battle::HandShotOn(const std::string& Kind) const
+	{
+		return !Kind.empty() && bFilmLand && HasFilm() && Num("muzzle.hand." + Kind + ".on", 0.0) > 0.0;
+	}
+
+	void Battle::HandShot(double Now, const Vec& At, const Vec& Fw, const std::string& Kind, const char* GroundIn)
+	{
+		// (release 2, "launchers", 25 December 2026, seen through the film camera: a man's bazooka went off with a towed gun's
+		// flat orange star, a metre wide, in front of his face. A launcher is a tube open at both ends: the rocket burns out
+		// in it, so its fire goes out behind him, a stab of flame for two frames and then a fan of pale smoke that strikes
+		// the dust off the ground, with only a small flash and a puff in front. The British PIAT throws its bomb with a spring
+		// and shows next to nothing; an anti-tank rifle has a sharp flash and two more out of the sides of its brake; a
+		// grenade off a rifle's muzzle a short one and a puff.
+		// flash_m: the flash in front, long; jets_m: the brake's, each side. back_m: from the muzzle to the tube's open end;
+		// flame_m: how far the fire reaches behind it. smoke.*: puffs behind and front_puffs before, reach_m how far they
+		// run, wide_m a puff grown, s its life, alpha, colour. dust.*: puffs, reach_m, wide_m, s, alpha, under_m: the tube's
+		// end no higher than that over the ground)
+		const std::string P = "muzzle.hand." + Kind + ".";
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		Dice D(PlaceKey(At) * 0xC2B2AE3D27D4EB4Full ^ (static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Now) * 1000.0)) + 0x7A11ull));
+		const Vec Across = Fw.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0)), Upward = Across.Cross(Fw).Unit(ZUp);
+		const Vec Rear = At - Fw * Of("back_m", 0.0, 0.0, 5.0);
+		const std::string Ground = GroundIn && *GroundIn ? GroundIn : "earth";
+		const Rgb Smoke = Picture(P + "smoke.colour", Rgb::FromPicture(196, 190, 178));
+		auto Filmed = [&](Bit& B, double From, double Upto)
+		{
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(From, Upto) * FilmFrames + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.Turn = D.U(-Pi, Pi);
+			B.FilmPaint = 0.6;
+			B.LensBy = 0.3;
+		};
+		const Vec Seat(At.X, At.Y, Height(At.X, At.Y)); // (what no piece hangs under: the ground, or all of it stood over the muzzle)
+		// (burning gas, Long out along Way and Half wide at its widest: white at its root, its end thin and first out)
+		auto Flame = [&](const Vec& From, const Vec& Way, double Long, double Half, int N, const Span& Hot)
+		{
+			const Vec Beside = Way.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0)), Over = Beside.Cross(Way).Unit(ZUp);
+			for (int I = 0; I < N && Long > 0.0; ++I)
+			{
+				const double T = (I + 0.2 + 0.6 * D.U()) / N, Heart = Clamp01(1.05 - 0.85 * T) * D.U(0.85, 1.0), About = 2.0 * Pi * D.U();
+				const double Size = Half * (0.4 + 0.6 * std::sin(Pi * std::pow(0.12 + 0.88 * T, 0.75))) * D.U(0.8, 1.15);
+				const Vec Out3 = Beside * std::cos(About) + Over * std::sin(About);
+				Bit B;
+				Filmed(B, 0.0, 0.12);
+				B.Born = Now;
+				B.From = From + Way * (0.35 * Size);
+				B.FilmSeat = Seat;
+				B.Drag = D.U(45.0, 65.0); // (out at once: it burns for two frames)
+				B.Vel = (Way * (Long * (0.05 + 0.95 * T)) + Out3 * (0.4 * Half * std::sqrt(D.U()))) * B.Drag;
+				B.Windage = 0.9;
+				B.R0 = 0.45 * Size;
+				B.RMid = 1.1 * Size;
+				B.R1 = 1.25 * Size;
+				B.GrowEarly = 0.45;
+				B.Grow = 0.6;
+				B.Col = B.Col2 = Smoke * 0.3;
+				B.Alpha = D.U(0.85, 1.0);
+				B.FadeIn = 0.003;
+				B.Hold = 0.15;
+				B.FilmHot = 0.36 + 0.42 * Heart; // (orange with a yellow heart: white, its edge was a paper cut-out's)
+				B.FilmWhite = 0.35;
+				B.FilmHotS = SafeNum((Hot.A + (Hot.B - Hot.A) * Heart) * D.U(0.85, 1.1), 0.01, 0.5, 0.05);
+				B.Life = std::max(0.06, 1.7 * B.FilmHotS);
+				B.GrowBy = 0.6 * B.Life;
+				B.FilmRollS = 0.9;
+				B.FilmWay = (Way + Out3 * D.U(0.1, 0.4)).Unit(Way);
+				B.FilmDrawn = D.U(2.0, 3.0);
+				B.FilmTongue = 0.05; // (as long as it burns: round again at once, its pieces stood apart like popcorn)
+				Bits.push_back(B);
+			}
+		};
+		// (smoke or dust shot out along Way: fast and thin at first, stopped by the air, then rolling, widening, going off)
+		auto Puffs = [&](const Vec& From, const Vec& Way, int N, double Reach, double Wide, double Fan, const Span& Lasts, double Thick, const Rgb& Col, double Flat)
+		{
+			const Vec Beside = Way.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0)), Over = Beside.Cross(Way).Unit(ZUp);
+			for (int I = 0; I < N; ++I)
+			{
+				const double T = (I + D.U()) / N, About = 2.0 * Pi * D.U(), Lean = Fan * std::sqrt(D.U());
+				const Vec Out3 = Beside * std::cos(About) + Over * (std::sin(About) * (Flat < 1.0 ? 0.2 : 1.0));
+				Bit B;
+				Filmed(B, 0.16, 0.4);
+				B.Born = Now + 0.03 * T;
+				B.From = From;
+				B.FilmSeat = Seat;
+				B.Drag = D.U(5.0, 8.0);
+				B.Vel = (Way + Out3 * Lean).Unit(Way) * (Reach * (0.12 + 0.88 * T) * B.Drag);
+				B.Rise = D.U(0.1, 0.35);
+				B.Windage = D.U(0.6, 0.9);
+				B.Life = SafeNum(Lasts.Pick(D), 0.3, 30.0, 4.0);
+				B.R1 = Wide * (0.65 + 0.5 * T) * D.U(0.85, 1.2);
+				B.RMid = 0.55 * B.R1;
+				B.R0 = 0.12 * B.R1;
+				B.GrowBy = std::min(0.35, 0.5 * B.Life);
+				B.GrowEarly = 0.5;
+				B.Grow = 0.6;
+				B.FadeIn = 0.03;
+				B.Turn = D.U(-0.6, 0.6);
+				B.Col = B.Col2 = Col * D.U(0.9, 1.04);
+				B.Alpha = D.U(0.6, 0.75);
+				B.FilmSheer = Thick;
+				B.FilmFlat = Flat;
+				B.FilmGlow = 0.6; // (the flame on it, for its own moment)
+				B.FilmHotS = 0.05;
+				B.FilmRollS = 1.2;
+				Bits.push_back(B);
+			}
+		};
+		const Span Hot = Range(P + "hot_s", 0.03, 0.07);
+		const double FlashM = Of("flash_m", 0.0, 0.0, 6.0), JetsM = Of("jets_m", 0.0, 0.0, 6.0), FlameM = Of("flame_m", 0.0, 0.0, 10.0);
+		Flame(At, Fw, FlashM, 0.17 * FlashM, 5, Hot);
+		if (JetsM > 0.0)
+		{
+			for (int Side = 0; Side < 2; ++Side)
+			{
+				Flame(At, (Across * (Side == 0 ? 1.0 : -1.0) - Fw * 0.35 + Upward * D.U(-0.05, 0.12)).Unit(Across), JetsM, 0.2 * JetsM, 2, Hot);
+			}
+		}
+		Flame(Rear, -Fw, FlameM, 0.11 * FlameM, 7, Hot);
+		const Span SmokeS = Range(P + "smoke.s", 3.0, 6.0);
+		const double Reach = Of("smoke.reach_m", 3.0, 0.0, 30.0), Wide = Of("smoke.wide_m", 0.9, 0.02, 10.0), SmokeA = Of("smoke.alpha", 0.5, 0.0, 1.0);
+		Puffs(Rear, -Fw, static_cast<int>(Of("smoke.puffs", 0.0, 0.0, 24.0)), Reach, Wide, 0.32, SmokeS, SmokeA, Smoke, 1.0);
+		Puffs(At, Fw, static_cast<int>(Of("smoke.front_puffs", 0.0, 0.0, 12.0)), 0.4 * Reach, 0.6 * Wide, 0.25, SmokeS, SmokeA, Smoke, 1.0);
+		// (the dust: under the tube's open end, or under a rifle's muzzle where the man lies)
+		const Vec Over_ = FlameM > 0.0 ? Rear : At, Away = FlameM > 0.0 ? -Fw : Fw;
+		const double Foot = Height(Over_.X, Over_.Y), Low = Clamp01(2.0 - (Over_.Z - Foot) / Of("dust.under_m", 1.2, 0.1, 10.0));
+		const double Dusty = Ground == "water" || Ground == "marsh" ? 0.0 : Ground == "earth" ? 1.0 : std::clamp(Num("grounds." + Ground + ".dust", 0.6) / std::max(0.05, Num("grounds.earth.dust", 0.6)), 0.0, 1.4);
+		const int NDust = static_cast<int>(std::lround(Of("dust.puffs", 0.0, 0.0, 24.0) * std::min(1.0, Low * Dusty)));
+		if (NDust > 0)
+		{
+			const Vec Level = Vec(Away.X, Away.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+			const Vec From = Vec(Over_.X, Over_.Y, 0.0) + Level * 0.5;
+			Puffs(Vec(From.X, From.Y, Height(From.X, From.Y) + 0.1), Level, NDust, Of("dust.reach_m", 2.0, 0.0, 20.0), Of("dust.wide_m", 0.9, 0.05, 10.0), 0.8,
+				Range(P + "dust.s", 3.0, 5.0), Of("dust.alpha", 0.45, 0.0, 1.0) * std::min(1.0, 0.35 + 0.65 * Dusty), PaintOf(Ground).Dust * 0.82, 0.5);
+		}
+		GunLamp(Now, At, Fw, P, std::max(FlashM, FlameM), 0.0);
+	}
+
 	void Battle::GunShot(double Now, const Vec& At, const Vec& Fw, const std::string& Row, const char* GroundIn, double CalibreMm, bool bBrake)
 	{
 		// (release 2, "gunfilm", 25 December 2026; the owner, 23 November: "can we make the mussel flash realistic?", and the
@@ -4812,7 +5004,7 @@ namespace TheaterFx
 		// The smoke: one film of a simulated shot.
 		{
 			Bit B;
-			B.Film = 7;
+			B.Film = 9;
 			B.Born = Now;
 			B.FilmSeat = At;
 			B.FilmWay = Fw;
@@ -4874,7 +5066,7 @@ namespace TheaterFx
 				B.FilmRollS = 0.9;
 				B.FilmWay = (Way + Out3 * D.U(0.15, 0.6)).Unit(Way); // (its tongues spread, no two alike)
 				B.FilmDrawn = 1.0 + (DrawnBy - 1.0) * D.U(0.75, 1.1);
-				B.StretchBy = 0.12;
+				B.FilmTongue = 0.12;
 				Bits.push_back(B);
 			}
 		};
@@ -5939,6 +6131,15 @@ namespace TheaterFx
 		const double Gap = Of("gap_s", 0.06, 0.0, 0.5), Alpha = Of("alpha", 0.95, 0.0, 1.0), Brown = Of("paint", 0.8, 0.0, 1.0), Grow = Of("grow", 2.2, 1.0, 8.0);
 		const Span Hot = Range(P + "hot_s", 0.12, 0.4), Lives = Range(P + "smoke_s", 18.0, 30.0), Rise = Range(P + "rise_mps", 0.4, 1.2);
 		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(112, 92, 70));
+		// (thins: from that share of its life each piece thins into the air, Bit::FilmThins; spreads: how far the cloud is
+		// pulled apart on the way, in its own radii, most of it down the wind; drawn: how much longer than high each piece
+		// is by then, along that wind; old: the colour it pales to. No thins: as it was, the same dice. Without them every
+		// salvo's smoke stood till its end as one or two round brown balls, from close by and from afar: the MacBook Air's
+		// pictures of 25 December)
+		const double Thins = Of("thins", 0.0, 0.0, 0.95), Spreads = Of("spreads", 1.6, 0.0, 8.0);
+		const Span Drawn = Range(P + "drawn", 1.4, 2.2);
+		const Rgb Aged = Picture(P + "old", Smoke);
+		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Level), Cross(-Down.Y, Down.X, 0.0);
 		const double Foot = Height(At.X + Level.X * 1.5 * Long, At.Y + Level.Y * 1.5 * Long); // (the sea's face out there, not her deck)
 		auto Filmed = [&](Bit& B)
 		{
@@ -5978,6 +6179,21 @@ namespace TheaterFx
 			B.FilmHotS = SafeNum(Hot.A + (Hot.B - Hot.A) * Heart * D.U(0.8, 1.0), 0.02, 3.0, 0.2);
 			B.FilmPaint = Brown * D.U(0.78, 1.0); // (some of it greyer)
 			B.FilmRollS = 1.6;
+			if (Thins > 0.0)
+			{
+				// (one piece leads, the next lags: spread evenly down the wind, so few of them never come together in one ball)
+				const double Even = I * 0.6180340, Lead = std::clamp((Even - std::floor(Even)) * 2.0 - 1.0 + D.U(-0.15, 0.15), -1.0, 1.0);
+				B.FilmThins = std::clamp(Thins * D.U(0.6, 1.4), 0.01, 0.95);
+				B.Hold = 1.0;
+				B.Windage = 0.82 + 0.34 * Lead; // (its top runs ahead of its foot)
+				B.Col2 = Aged * D.U(0.92, 1.06);
+				B.Turn *= 0.14;
+				B.FilmDrawn = SafeNum(Drawn.Pick(D), 1.0, 5.0, 1.8);
+				B.StretchBy = 0.25 * B.Life;
+				B.Drift = (Down * Lead + Cross * (0.35 * D.U(-1.0, 1.0)) + ZUp * D.U(0.0, 0.35)) * (Ball * Spreads); // (never down into the sea)
+				B.DriftFor = 1.3 * B.Life;
+				B.bDriftFirst = true; // (eased in, she stood under one round clump for her first ten seconds, seen from high above)
+			}
 			Bits.push_back(B);
 		}
 		const double Sea = Of("sea_m", 1.1 * Long, 0.0, 300.0);
@@ -6026,7 +6242,7 @@ namespace TheaterFx
 		}
 	}
 
-	void Battle::FilmBall(double Now, const Vec& At, const Vec& Vel, double Across, double FireS, double Lift, const std::string& P, Dice& D)
+	void Battle::FilmBall(double Now, const Vec& At, const Vec& Vel, const Vec& Goes, double Across, double FireS, double Lift, const std::string& P, Dice& D)
 	{
 		// (petrol going up on a deck or on the ground, 24 December 2026; Battle/AIR-SCENE.md item 162. FuelBall's own is some fifty
 		// lumps of one flat colour each, and on the MacBook Air it was a pale yellow flower at 200 m and an orange ball with an
@@ -6048,6 +6264,11 @@ namespace TheaterFx
 		const int Tongues = static_cast<int>(SafeNum(Num(P + "tongues", 6.0), 0.0, 40.0, 6.0)), Stem = static_cast<int>(SafeNum(Num(P + "stem", 3.0), 0.0, 20.0, 3.0));
 		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(34, 31, 29)), Aged = Picture(P + "old", Rgb::FromPicture(62, 58, 55));
 		const double Foot = std::max(At.Z, Height(At.X, At.Y)), Reach = SafeNum(Num(P + "beyond_m", 0.0), 0.0, 1.0e5, 0.0);
+		// (thins: from that share of its life each piece thins into the air, Bit::FilmThins, the small ones hanging longer; and the
+		// cloud comes apart slowly on the way, spreads of its own width each way, the higher going the faster down the wind.
+		// No such key: as it was, the same dice)
+		const double Thins = SafeNum(Num(P + "thins", 0.0), 0.0, 0.95, 0.0), Spreads = SafeNum(Num(P + "spreads", 0.5), 0.0, 4.0, 0.5);
+		const bool bGoes = Goes.Length() > 0.5 && Goes.Length() < 60.0; // (none, or no number: the same dice as ever)
 		for (int I = 0; I < N + Tongues + Stem; ++I)
 		{
 			const bool bTongue = I >= N && I < N + Tongues, bStem = I >= N + Tongues;
@@ -6091,12 +6312,37 @@ namespace TheaterFx
 			B.FilmRollS = 1.8;
 			B.LeastPx = 2.0;
 			B.LeastKeep = 0.4;
+			if (bGoes)
+			{
+				// (born with her way on it. Its outside loses that to the air at once and its heart later, and what still comes out
+				// of the hole goes on with her longest: so it is drawn out from where it burst to where she is, one smoke. Left to
+				// the air whole it stood over the sea astern of her as a black balloon. The stem's pieces share that way out evenly,
+				// or it comes apart into two or three smokes)
+				B.bCarried = true;
+				B.Carry = Goes;
+				const double Throw = D.U(), Keeps = bStem ? (I - N - Tongues + Throw) / Stem : Throw;
+				// (a small shell's smoke is stopped sooner than a half-ton bomb's: as long a trail of so few pieces would be a row of balls)
+				const double Slowed = std::sqrt(std::clamp(Across / 25.0, 0.04, 1.5));
+				B.CarryFades = Slowed * (bStem ? 1.5 + 3.0 * Keeps : bTongue ? 0.2 + 0.4 * Keeps : 0.4 + (0.5 + 1.6 * (1.0 - T)) * Keeps);
+			}
+			if (Thins > 0.0)
+			{
+				B.FilmThins = std::clamp(Thins * D.U(0.7, 1.3), 0.01, 0.95);
+				B.Hold = 1.0;
+				B.Life *= bTongue ? 2.2 : D.U(0.8, 1.1);
+				B.R1 = Size * (bTongue ? 0.9 * Grow + 0.6 : Grow);
+				B.Windage = std::clamp(0.8 + 0.2 * Up, 0.8, 1.0) + D.U(-0.02, 0.02);
+				const double Aside = D.U(-Pi, Pi);
+				B.Drift = Vec(std::cos(Aside), std::sin(Aside), 0.5 * D.U()) * (Across * Spreads * std::sqrt(D.U()));
+				B.DriftFor = 1.6 * B.Life;
+			}
 			Bits.push_back(B);
 		}
 		// (the air round it alight for a blink, soft to nothing at its edge)
 		Bit H;
 		H.Born = Now;
 		H.From = At + ZUp * (0.4 * Rc);
+		H.Vel = bGoes ? Goes : Vec();
 		H.Life = 0.16;
 		H.R0 = 0.7 * Rc;
 		H.R1 = 1.5 * Rc;
@@ -6114,7 +6360,7 @@ namespace TheaterFx
 		Bits.push_back(H);
 	}
 
-	bool Battle::DeckBurst(double Now, const Vec& At, const std::string& Size, Dice& D)
+	bool Battle::DeckBurst(double Now, const Vec& At, const Vec& Goes, const std::string& Size, Dice& D)
 	{
 		// (AIR-SCENE.md item 162: a bomb that hit a ship was drawn as Armour draws a shell off a tank, a puff a metre or two wide and
 		// some sparks, so from a raid's own distance a half-ton bomb bursting on a carrier's deck was one grey dot. It goes off
@@ -6127,9 +6373,10 @@ namespace TheaterFx
 		}
 		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
 		const double Across = Of("across_m", 16.0, 1.0, 80.0) * D.U(0.88, 1.12), FireS = Of("fire_s", 0.5, 0.05, 5.0), Climb = Of("climb_m", Across, 0.0, 200.0);
-		FilmBall(Now, At, Vec(), Across, FireS, Climb, P, D);
+		FilmBall(Now, At, Vec(), Goes, Across, FireS, Climb, P, D);
 		const int Scraps = static_cast<int>(Of("scraps", 16.0, 0.0, 80.0));
 		const Rgb Hot = Rgb::FromPicture(255, 196, 110), Wood = Rgb::FromPicture(46, 38, 30);
+		const Vec Hers = Goes.Length() < 60.0 ? Goes : Vec();
 		for (int I = 0; I < Scraps; ++I)
 		{
 			// (every third alight; thrown as far as the ball is wide and over it, and down again)
@@ -6139,7 +6386,7 @@ namespace TheaterFx
 			B.Form = Bit::Shape::Streak;
 			B.Born = Now + D.U(0.0, 0.04);
 			B.From = At + ZUp * (0.1 * Across);
-			B.Vel = Vec(std::cos(Way) * (1.1 - Up), std::sin(Way) * (1.1 - Up), Up) * (std::sqrt(2.0 * 9.8 * Across) * D.U(0.9, 1.9));
+			B.Vel = Vec(std::cos(Way) * (1.1 - Up), std::sin(Way) * (1.1 - Up), Up) * (std::sqrt(2.0 * 9.8 * Across) * D.U(0.9, 1.9)) + Hers;
 			B.Gravity = 9.8;
 			B.Drag = 0.35;
 			B.Life = D.U(1.2, 2.6);
@@ -6163,6 +6410,598 @@ namespace TheaterFx
 		F.Strength = Of("lamp", 0.35 * Num("sizes." + Size + ".scale", 1.0), 0.0, 100.0);
 		F.Radius = 5.0 * Across;
 		Flashes.push_back(F);
+		return true;
+	}
+
+	double Battle::WoundFor(const char* Size) const
+	{
+		const std::string P = "sizes." + std::string(Size ? Size : "") + ".wound.";
+		return bFilmSmoke && Has(P + "across_m") ? SafeNum(Range(P + "s", 35.0, 55.0).B, 1.0, 600.0, 55.0) : 0.0;
+	}
+
+	bool Battle::Wound(double Now, int Id, const Vec& At, const char* Size)
+	{
+		// (Battle/SEA-STRUCK.md, "A hit smokes on"; the owner, 25 December 2026, on a film of a destroyer being hit: "The smoke
+		// shouldn't just disappear". A hit's cloud was all the smoke there was: she steamed out from under it and it went off
+		// astern by itself. Here the hole goes on smoking. across_m how wide the hole's smoke is as it comes out; s how long
+		// it smokes; every_s the least and the most between two puffs, by how fast she leaves them behind; smoke_s how long a
+		// puff hangs; grow how many times wider it is by then; rise metres a second; hot the fire in the hole at first; thins
+		// from which share of its life a puff thins into the air; colour, old: young smoke and old; beyond_m, seen from that far)
+		const std::string Name(Size ? Size : ""), P = "sizes." + Name + ".wound.";
+		if (!(WoundFor(Size) > 0.0) || !(At.Length() <= 1.0e7) || !(std::fabs(Now) <= 1.0e9))
+		{
+			return false;
+		}
+		WoundOut(Id);
+		if (Holes.size() >= MostHoles)
+		{
+			return false;
+		}
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Spread = [&](const char* Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		SmokeHole H;
+		H.Id = Id;
+		H.At = At;
+		H.D = Dice(++HoleSeeds * 0x9E3779B97F4A7C15ull ^ PlaceKey(At));
+		H.Born = H.Next = H.Last = Now;
+		H.Ends = Now + std::min(Spread("s", 35.0, 55.0, 1.0, 600.0).Pick(H.D), WoundFor(Size));
+		H.Across = Of("across_m", 6.0, 0.3, 60.0);
+		H.Every = Spread("every_s", 0.16, 0.5, 0.05, 10.0);
+		H.Lives = Spread("smoke_s", 14.0, 22.0, 1.0, 120.0);
+		H.Grow = Of("grow", 4.0, 1.0, 12.0);
+		H.Rise = Of("rise", 1.6, 0.0, 12.0);
+		H.Hot = Of("hot", 0.6, 0.0, 2.0);
+		H.Thins = Of("thins", 0.2, 0.01, 0.95);
+		H.Reach = Of("beyond_m", 0.0, 0.0, 1.0e5);
+		H.Smoke = Picture(P + "colour", Rgb::FromPicture(44, 38, 33));
+		H.Aged = Picture(P + "old", Rgb::FromPicture(110, 104, 98));
+		Holes.push_back(H);
+		return true;
+	}
+
+	void Battle::WoundOut(int Id)
+	{
+		Holes.erase(std::remove_if(Holes.begin(), Holes.end(), [Id](const SmokeHole& H) { return H.Id == Id; }), Holes.end());
+	}
+
+	void Battle::WoundMove(double Now, int Id, const Vec& At, const Vec& GoesIn)
+	{
+		const auto Found = std::find_if(Holes.begin(), Holes.end(), [Id](const SmokeHole& H) { return H.Id == Id; });
+		if (Found == Holes.end() || !(At.Length() <= 1.0e7) || !(std::fabs(Now) <= 1.0e9))
+		{
+			return;
+		}
+		SmokeHole& H = *Found;
+		const Vec Goes = GoesIn.Length() < 60.0 ? GoesIn : Vec(), Was = H.At;
+		const double Since = H.Last;
+		// (after a long pause only the last second is made up)
+		H.Next = std::max(H.Next, Now - 1.0);
+		// (far off, or with the kit's room running out, fewer puffs: they are as wide, and nobody sees the gaps)
+		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 700.0) / 900.0, 0.0, 1.6) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 500.0, 0.0, 2.0);
+		const double Leaves = std::max((Goes - Wind * 0.9).Length(), 0.5); // (how fast the air takes the smoke away from the hole)
+		for (; H.Next <= Now && H.Next < H.Ends; )
+		{
+			const double T = H.Next, Spent = Clamp01((T - H.Born) / (H.Ends - H.Born));
+			// (it burns down: slowly at first and then faster, and it comes in gusts, as smoke does out of a hole)
+			const double Left = std::pow(1.0 - Spent, 0.8), Gust = 0.86 + 0.14 * std::sin(1.7 * T + 0.9 * std::sin(0.61 * T + H.Id)), Strong = Left * Gust;
+			const double Wide = H.Across * (0.42 + 0.58 * Strong) * H.D.U(0.82, 1.18), About = H.D.U(-Pi, Pi), Off = 0.16 * H.Across * std::sqrt(H.D.U());
+			const double K = Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0;
+			const Vec Out_(std::cos(About), std::sin(About), 0.0);
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = H.D.U() < 0.5;
+			B.FilmFrom = H.D.U(0.0, 0.12 * FilmFrames) + (H.D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.Born = T;
+			B.FadeIn = 0.12;
+			B.From = Was + (At - Was) * K + Out_ * Off + ZUp * (0.1 * Wide);
+			B.FilmSeat = Vec(B.From.X, B.From.Y, Height(B.From.X, B.From.Y));
+			B.OwnBeyond = H.Reach;
+			// (out of the hole with a push, and then as the warm smoke it is, slower and slower)
+			B.Drag = 1.1;
+			B.Vel = Out_ * H.D.U(0.2, 1.4) + ZUp * ((2.0 + 4.0 * Strong) * H.D.U(0.8, 1.2));
+			B.Life = H.Lives.Pick(H.D) * (0.55 + 0.45 * Left);
+			B.Rise = H.Rise * (0.55 + 0.45 * Strong) * H.D.U(0.8, 1.2);
+			B.Gravity = 0.7 * B.Rise / B.Life;
+			B.Windage = H.D.U(0.9, 1.0);
+			B.R0 = 0.16 * Wide;
+			B.RMid = 0.5 * Wide;
+			B.R1 = 0.5 * Wide * H.Grow * H.D.U(0.85, 1.15);
+			B.GrowBy = std::min(0.9, 0.3 * B.Life);
+			B.GrowEarly = 0.6;
+			B.Grow = 0.65;
+			B.Col = H.Smoke.Mix(H.Aged, static_cast<float>(0.55 * (1.0 - Left))) * H.D.U(0.86, 1.1);
+			B.Col2 = H.Aged * H.D.U(0.92, 1.08);
+			B.Alpha = 0.62 + 0.36 * Left;
+			B.Hold = 1.0;
+			B.FilmThins = std::clamp(H.Thins * H.D.U(0.7, 1.3), 0.01, 0.95);
+			B.Turn = H.D.U(-Pi, Pi);
+			B.FilmHot = H.Hot * Clamp01(1.0 - 2.2 * Spent) * H.D.U(0.5, 1.0);
+			B.FilmHotS = 0.3;
+			B.FilmPaint = 0.25;
+			B.FilmRollS = 2.5;
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			const double Aside = H.D.U(-Pi, Pi);
+			B.Drift = Vec(std::cos(Aside), std::sin(Aside), 0.4 * H.D.U()) * (0.9 * H.Across * std::sqrt(H.D.U()));
+			B.DriftFor = 1.6 * B.Life;
+			if (Goes.Length() > 0.5)
+			{
+				B.bCarried = true;
+				B.Carry = Goes;
+				B.CarryFades = 0.55 * H.D.U(0.7, 1.3);
+			}
+			Bits.push_back(B);
+			H.Next = T + Far * std::clamp(0.42 * H.Across / Leaves, H.Every.A, std::max(H.Every.A, H.Every.B)) * H.D.U(0.8, 1.2);
+		}
+		H.At = At;
+		H.Last = Now;
+		if (Now >= H.Ends)
+		{
+			Holes.erase(Found);
+		}
+	}
+
+	bool Battle::HullSmoke(double Now, int Id, const HullMouth& Mouth)
+	{
+		// (AIR-SCENE.md item 177; the owner, 25 December 2026, of the clip of a struck carrier: "Shouldn't smoke be coming out of
+		// the windows? It's not just coming out a random side of the ship". A fire inside her fills the rooms round it, and
+		// the smoke leaves by whatever is open. smoke_s how long a puff hangs, out of a small opening and out of a big one;
+		// every_s the least and the most between two puffs, likewise; out_mps how fast it is pushed out, drag how soon that is
+		// spent; rise metres a second once it climbs; spread how much a puff widens for each metre it climbs; billow how wide it
+		// rolls up outside, of the opening's own size; least_m the smallest a puff is born, across; take_s how long the smoke takes to come on; wind how much of the wind takes it in the end;
+		// thins from which share of its life it thins into the air; colour, old: young smoke and old; hot the fire in it as it
+		// comes out; flame_share: flames above that share of the smoke, and at least flame_from_m wide; flame_wide, flame_tall
+		// their width over the opening's, and their height over that; flame_every_s; glow how bright the opening itself is)
+		const auto Sound = [](const Vec& V) { return std::fabs(V.X) <= 1.0e7 && std::fabs(V.Y) <= 1.0e7 && std::fabs(V.Z) <= 1.0e7; };
+		if (!HasHullSmoke() || !(std::fabs(Now) <= 1.0e9) || !Sound(Mouth.At) || !Sound(Mouth.Way) || !(Mouth.Share > 0.0))
+		{
+			return false;
+		}
+		HullSmokeOut(Id);
+		if (Mouths.size() >= MostMouths)
+		{
+			return false;
+		}
+		SmokeMouth M;
+		M.Id = Id;
+		M.Is = Mouth;
+		M.Is.Wide = SafeNum(Mouth.Wide, 0.1, 60.0, 1.0);
+		M.Is.High = SafeNum(Mouth.High, 0.1, 60.0, 1.0);
+		M.Is.Share = std::pow(std::min(Mouth.Share, 1.0), 0.6); // (half the fire is no half of the smoke)
+		M.Is.After = SafeNum(Mouth.After, 0.0, 600.0, 0.0);
+		M.Is.Seconds = SafeNum(Mouth.Seconds, 1.0, 3600.0, 50.0);
+		M.Is.Over = SafeNum(Mouth.Over, 0.0, 60.0, 0.0);
+		M.Is.Out = SafeNum(Mouth.Out, 0.0, 40.0, 0.0);
+		M.Is.Climbs = SafeNum(Mouth.Climbs, 0.2, 4.0, 1.0);
+		M.At = Mouth.At;
+		M.Way = Mouth.Way.Unit(ZUp);
+		M.D = Dice(++MouthSeeds * 0xA0761D6478BD642Full ^ PlaceKey(Mouth.At));
+		M.Born = Now + M.Is.After;
+		M.Ends = M.Born + M.Is.Seconds;
+		M.Next = M.Born;
+		M.NextFlame = M.Born + M.D.U(0.2, 1.4);
+		M.Last = Now;
+		Mouths.push_back(M);
+		return true;
+	}
+
+	void Battle::HullSmokeOut(int Id)
+	{
+		Mouths.erase(std::remove_if(Mouths.begin(), Mouths.end(), [Id](const SmokeMouth& M) { return M.Id == Id; }), Mouths.end());
+	}
+
+	void Battle::HullSmokeMove(double Now, int Id, const Vec& At, const Vec& WayIn, const Vec& GoesIn)
+	{
+		const auto Found = std::find_if(Mouths.begin(), Mouths.end(), [Id](const SmokeMouth& M) { return M.Id == Id; });
+		if (Found == Mouths.end() || !(At.Length() <= 1.0e7) || !(std::fabs(Now) <= 1.0e9))
+		{
+			return;
+		}
+		SmokeMouth& M = *Found;
+		const std::string P = "hull_smoke.";
+		const Vec Goes = GoesIn.Length() < 60.0 ? GoesIn : Vec(), Was = M.At, Way = WayIn.Length() <= 1.0e3 ? WayIn.Unit(M.Way) : M.Way;
+		const double Since = M.Last, Wide = M.Is.Wide, High = M.Is.High, Least = std::min(Wide, High);
+		const double Big = Clamp01((std::sqrt(Wide * High) - 0.4) / 3.6); // (a porthole 0, a hangar's shutter or a lift 1)
+		const bool bUp = Way.Z > 0.7;
+		// (along the opening, level; and what is left, up its height)
+		const Vec Side = bUp ? Vec(1.0, 0.0, 0.0) : Vec(-Way.Y, Way.X, 0.0).Unit(Vec(1.0, 0.0, 0.0)), Upward = bUp ? Vec(0.0, 1.0, 0.0) : ZUp;
+		auto Of = [&](const char* Key, double Usual, double Most) { return SafeNum(Num(P + Key, Usual), 0.0, Most, Usual); };
+		auto By = [&](const char* Key, double A, double B, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return SafeNum(S.A, 0.0, Most, A) + (SafeNum(S.B, 0.0, Most, B) - SafeNum(S.A, 0.0, Most, A)) * Big;
+		};
+		const Rgb Young = Picture(P + "colour", Rgb::FromPicture(44, 38, 33)), Aged = Picture(P + "old", Rgb::FromPicture(112, 106, 100));
+		const double Lives = std::max(1.0, By("smoke_s", 6.0, 12.0, 60.0)) * std::sqrt(M.Is.Climbs), Every = std::max(0.05, By("every_s", 0.5, 0.3, 10.0)), Push = By("out_mps", 2.4, 4.6, 20.0);
+		const double Drag = std::max(0.1, Of("drag", 0.9, 10.0)), Climb = By("rise", 2.6, 4.2, 20.0) * M.Is.Climbs, Spread = Of("spread", 0.2, 2.0), Billow = Of("billow", 1.1, 4.0), LeastM = Of("least_m", 0.9, 10.0);
+		const double Take = std::max(0.1, Of("take_s", 4.0, 60.0)), Blown = Of("wind", 0.85, 2.0), Thins = Of("thins", 0.3, 0.95), Hot = Of("hot", 0.8, 2.0), Reach = Of("beyond_m", 0.0, 1.0e5);
+		const double FlameShare = Of("flame_share", 0.55, 1.0), FlameFrom = Of("flame_from_m", 0.9, 60.0), Glow = Of("glow", 0.8, 4.0);
+		M.Next = std::max(M.Next, Now - 1.0); // (after a long pause only the last second is made up)
+		M.NextFlame = std::max(M.NextFlame, Now - 1.0);
+		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 500.0) / 700.0, 0.0, 2.0) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 400.0, 0.0, 3.0);
+		// (off a ship at speed the air pulls it out into a string of balls: her side drags it along the longer, and it comes closer)
+		const double Rush = std::clamp((Goes - Vec(Wind.X, Wind.Y, 0.0) * Blown).Length() / 7.0, 1.0, 1.9);
+		// (how strongly it smokes: it comes on, comes in gusts, and burns down)
+		auto StrongAt = [&](double T)
+		{
+			const double Spent = Clamp01((T - M.Born) / (M.Ends - M.Born)), Came = Clamp01((T - M.Born) / Take);
+			return M.Is.Share * (0.35 + 0.65 * Came) * std::pow(1.0 - Spent, 0.6) * (0.85 + 0.15 * std::sin(1.9 * T + 0.8 * std::sin(0.7 * T + M.Id)));
+		};
+		auto PlaceAt = [&](double T) { return Was + (At - Was) * (Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0); };
+		for (; M.Next <= Now && M.Next < M.Ends;)
+		{
+			const double T = M.Next, Strong = StrongAt(T), Size = std::max(LeastM, Least * M.D.U(0.8, 1.15)) * (0.65 + 0.35 * Strong);
+			const double Rise = Climb * (0.6 + 0.4 * Strong) * M.D.U(0.8, 1.2), OutAt = std::max(0.3, Push * (0.6 + 0.4 * Strong) * M.D.U(0.8, 1.25));
+			// (as wide as what comes out of it rolls up to once it is outside; under a low edge only what fits there)
+			const bool bUnder = !bUp && M.Is.Over > 0.0 && M.Is.Out > 1.0;
+			double Rolls = (0.5 * Billow * std::max(LeastM, std::sqrt(Wide * High)) + 0.4 * Spread * Rise) * (0.75 + 0.25 * Strong) * M.D.U(0.85, 1.2);
+			if (bUnder)
+			{
+				Rolls = std::min(Rolls, std::max(0.75 * M.Is.Over, 0.5 * Size));
+			}
+			// (when it is up past her side, and out from under what stands out over it: it goes there no faster than it is
+			// pushed, close under that edge, and climbs from there)
+			const double Clears = bUp || !(M.Is.Over > 0.0) ? 0.0 : std::min(9.0, std::max(M.Is.Over / std::max(Rise, 0.5) + 0.9 / Drag, bUnder ? (M.Is.Out + 0.5 * Rolls) / OutAt : 0.0));
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = M.D.U() < 0.5;
+			B.FilmFrom = M.D.U(0.0, 0.12 * FilmFrames) + (M.D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.Born = T;
+			B.Life = Lives * M.D.U(0.8, 1.2) * (0.6 + 0.4 * Strong) + 0.7 * Clears;
+			B.FadeIn = 0.18;
+			// (by the opening's upper half: the air the fire wants comes in underneath)
+			const double Along = M.D.U(-0.5, 0.5) * std::max(0.0, Wide - 0.8 * Least), Up = bUp ? M.D.U(-0.5, 0.5) * std::max(0.0, High - 0.8 * Least) : 0.22 * High;
+			B.From = PlaceAt(T) + Side * Along + Upward * Up + Way * (0.15 * Size);
+			B.R0 = 0.5 * Size;
+			B.RMid = std::max(Rolls, 1.1 * B.R0);
+			B.R1 = B.RMid + Spread * Rise * (B.Life - 0.7 * Clears) * M.D.U(0.5, 0.75);
+			B.GrowBy = std::min(bUnder && M.Is.Over < 6.0 ? std::max(1.3, Clears) : 1.3, 0.5 * B.Life);
+			B.GrowEarly = 0.7;
+			B.Grow = 0.8;
+			// (it starts out flat, and climbs as its push is spent: both on the one clock, drag)
+			double Speed = OutAt, Up1 = Rise;
+			B.Drag = Drag;
+			if (bUnder)
+			{
+				B.Drag = std::min(Drag, 1.2 / Clears);
+				const double Gone = (1.0 - std::exp(-B.Drag * Clears)) / B.Drag;
+				Speed = std::max(OutAt, (M.Is.Out + 0.5 * B.RMid) / Gone);
+				Up1 = std::min(Rise, std::max(0.0, M.Is.Over - 0.8 * B.RMid) / std::max(Clears - 0.92 * Gone, 0.3));
+			}
+			B.Rise = Up1;
+			B.Gravity = 0.6 * Up1 / B.Life;
+			B.Vel = bUp ? ZUp * (0.4 * OutAt) + Vec(M.D.Bell(), M.D.Bell(), 0.0) * 0.5 : Way * Speed + Side * (0.35 * M.D.Bell()) - ZUp * (0.92 * Up1);
+			// (her side keeps the wind off it at first. What blows off her takes it once it is out from under her edge; what blows on to
+			// her pins it to her plates, and has it only when it has climbed past them: it never goes in through them. What goes
+			// along her has it bit by bit)
+			const Vec Air = Vec(Wind.X, Wind.Y, 0.0) * Blown;
+			const double Across = bUp ? 0.0 : Air.Dot(Way), Hides = std::min(bUnder ? 0.85 * Clears : 0.4 * std::max(Clears, 2.0), 0.6 * B.Life);
+			const Vec Along2 = bUp ? Air : Air - Way * Across, Lifts = ZUp * ((Rise - Up1) * (B.Life - Hides));
+			B.Windage = 0.0;
+			B.SweepFrom = 0.0;
+			B.SweepFor = B.Life;
+			B.DriftFrom = Hides;
+			B.DriftFor = 1.35 * (B.Life - Hides);
+			if (Across >= 0.0)
+			{
+				B.Sweep = Along2 * (B.Life / 1.5);
+				B.Drift = Way * (Across * (B.Life - Hides)) + Lifts;
+			}
+			else
+			{
+				if (!bUnder)
+				{
+					B.DriftFrom = 0.0;
+					B.DriftFor = 1.35 * B.Life;
+				}
+				B.Drift = Along2 * (B.Life - B.DriftFrom) + Lifts;
+				B.SweepFrom = B.Life;
+				for (double T2 = Hides; T2 < 0.95 * B.Life; T2 += 0.1)
+				{
+					if (WhereOwn(B, T2).Z - B.From.Z + Up > M.Is.Over + 0.3 * B.RMid)
+					{
+						B.SweepFrom = T2;
+						break;
+					}
+				}
+				B.SweepFor = std::max(0.1, B.Life - B.SweepFrom);
+				B.Sweep = B.SweepFrom < B.Life ? Way * (Across * B.SweepFor / 1.5) : Vec();
+			}
+			B.Col = Young.Mix(Aged, static_cast<float>(0.5 * (1.0 - Strong))) * M.D.U(0.86, 1.1);
+			B.Col2 = Aged * M.D.U(0.92, 1.08);
+			B.Alpha = 0.5 + 0.45 * Strong;
+			B.Hold = 1.0;
+			B.FilmThins = std::clamp(Thins * M.D.U(0.7, 1.3), 0.01, 0.95);
+			B.Turn = M.D.U(-Pi, Pi);
+			B.FilmPaint = 0.25;
+			B.FilmRollS = 2.0;
+			if (M.Is.bFire && Strong > 0.4)
+			{
+				B.FilmHot = Hot * Clamp01((Strong - 0.4) / 0.4) * M.D.U(0.5, 1.0) * std::min(1.0, 1.1 / B.R0); // (a great puff red all over reads as a rag)
+				B.FilmHotS = 0.28;
+			}
+			B.FilmSeat = B.From;
+			B.FilmReach = std::max(1.0, High);
+			B.FilmGlow = M.Is.bFire && Strong > FlameShare ? 0.45 * Strong : 0.0;
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.35;
+			B.OwnBeyond = Reach;
+			if (Goes.Length() > 0.5)
+			{
+				B.bCarried = true;
+				B.Carry = Goes;
+				B.CarryFades = 0.9 * Rush * M.D.U(0.7, 1.3);
+			}
+			Bits.push_back(B);
+			M.Next = T + Far * Every * M.D.U(0.75, 1.25) * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Rush);
+		}
+		// Flames that lick out of it while the fire behind it is strong, and the light of that fire in the opening.
+		for (; M.NextFlame <= Now && M.NextFlame < M.Ends;)
+		{
+			const double T = M.NextFlame, Strong = StrongAt(T);
+			M.NextFlame = T + std::max(0.2, Range(P + "flame_every_s", 1.4, 2.4).Pick(M.D)) * (Far > 2.0 ? 1.5 : 1.0);
+			if (!M.Is.bFire || !(Strong > FlameShare) || Least < FlameFrom)
+			{
+				continue;
+			}
+			const double Fierce = Clamp01((Strong - FlameShare) / std::max(1.0 - FlameShare, 0.05));
+			Bit F;
+			F.Film = 1;
+			F.bLight = true;
+			F.Born = T;
+			F.Life = M.D.U(2.2, 3.8);
+			const double Tongue = std::clamp(std::min(Wide, 2.5 * High) * Range(P + "flame_wide", 0.8, 1.2).Pick(M.D) * (0.6 + 0.4 * Fierce), 0.6, 14.0);
+			F.FilmTall = std::clamp(Range(P + "flame_tall", 1.6, 2.2).Pick(M.D), 0.5, 4.0);
+			F.R0 = F.R1 = 0.5 * Tongue;
+			F.FilmFlip = M.D.U() < 0.5;
+			F.FilmFrom = M.D.U(0.0, static_cast<double>(FilmFrames));
+			F.FilmRate = std::clamp(30.0 * std::sqrt(2.0 * FilmMetres / std::max(Tongue * F.FilmTall, 1.0)), 18.0, 44.0);
+			F.Stretch = F.FilmTall * 1.6;
+			F.FilmLean = bUp ? Vec() : Way * 0.3;
+			F.From = PlaceAt(T) + Side * (M.D.U(-0.35, 0.35) * std::max(0.0, Wide - Tongue)) + Way * (0.12 * Tongue + 0.2) + ZUp * ((bUp ? 0.0 : (High > 3.0 ? -0.5 : -0.2) * High) + 0.5 * Tongue * F.FilmTall); // (a hangar's stand on its floor)
+			F.Nearer = 0.5 * Tongue;
+			F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
+			F.OwnBeyond = Reach;
+			if (Goes.Length() > 0.01)
+			{
+				F.bCarried = true; // (it stays on her)
+				F.Carry = Goes;
+				F.CarryFor = F.Life + 1.0;
+			}
+			Bits.push_back(F);
+			if (Glow > 0.0)
+			{
+				Bit G;
+				G.bLight = true;
+				G.Born = T;
+				G.Life = 1.2 * F.Life;
+				G.From = PlaceAt(T) + Side * (F.From - PlaceAt(T)).Dot(Side) + Way * 0.35;
+				G.R0 = G.R1 = std::min(0.75 * std::max(Least, 0.8), 0.45 * Tongue); // (as far as that flame lights it, not the whole of a hangar's end)
+				G.Along = Side;
+				G.Stretch = std::clamp(std::min(Wide, 1.3 * Tongue) / (2.0 * G.R0), 1.0, 4.0);
+				G.Col = G.Col2 = FlameCol;
+				G.Alpha = std::min(1.0, Glow * (0.4 + 0.6 * Fierce)) * (High > 3.0 ? 0.45 : 1.0);
+				G.FadeIn = 0.3;
+				G.Hold = 0.5;
+				G.Heart = 0.7;
+				G.Nearer = 0.2;
+				G.OwnBeyond = Reach;
+				G.bCarried = F.bCarried;
+				G.Carry = F.Carry;
+				G.CarryFor = G.Life + 1.0;
+				Bits.push_back(G);
+			}
+		}
+		M.At = At;
+		M.Way = Way;
+		M.Last = Now;
+		if (Now >= M.Ends)
+		{
+			Mouths.erase(Found);
+		}
+	}
+
+	bool Battle::Magazine(double Now, const Vec& AtIn, const Hulk& Ship, double Share)
+	{
+		// (Battle/SEA-STRUCK.md, "A magazine"; the owner, 24 December 2026, on all graphics: "Make it look great". Three bursts of
+		// a half-ton bomb on her deck, some 25 m across on a ship of 240, were the end of a battleship. Filmed from the next
+		// ship a magazine is flame over the mastheads, higher than she is long, and then a cloud over the whole fleet.
+		// All lengths are shares of hers. jet: a sheet of fire straight up out of her in its first half second; balls: one ball
+		// of fire after another, FilmBall's (ball its row), each after_s behind the last and step further along her; cloud:
+		// what is left of them, a trunk that is dragged up and a cap that rolls out over it, climb_s slow; surge: the sea
+		// beaten to spray round her and thrown outward, or, where the columns of water are filmed, up along her sides)
+		const std::string P = "magazine.";
+		const auto Sound = [](const Vec& V) { return std::fabs(V.X) <= 1.0e7 && std::fabs(V.Y) <= 1.0e7 && std::fabs(V.Z) <= 1.0e7; };
+		if (!HasMagazine() || !(std::fabs(Now) <= 1.0e9) || !Sound(AtIn) || !Sound(Ship.Middle) || !(std::fabs(Ship.SeaZ) <= 1.0e7))
+		{
+			return false;
+		}
+		auto Of = [&](const std::string& Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Spread = [&](const std::string& Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		Dice D(++MagazineSeeds * 11400714819323198485ull ^ PlaceKey(AtIn));
+		const double Long = std::clamp(2.0 * SafeNum(Ship.HalfLong, 5.0, 200.0, 60.0) * SafeNum(Share, 0.2, 2.0, 1.0), 20.0, 400.0);
+		const Vec Bow = Vec(Ship.Bow.X, Ship.Bow.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+		const Vec Goes = std::hypot(Ship.Goes.X, Ship.Goes.Y) < 60.0 ? Vec(Ship.Goes.X, Ship.Goes.Y, 0.0) : Vec();
+		const Vec At(AtIn.X, AtIn.Y, std::max(AtIn.Z, Ship.SeaZ));
+		const double Reach = Of("beyond_m", 20000.0, 0.0, 1.0e5);
+		auto Filmed = [&](Bit& B, double Born)
+		{
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FadeIn = 0.004;
+			B.FilmSeat = Vec(At.X, At.Y, Ship.SeaZ);
+			B.OwnBeyond = Reach;
+			B.Born = Born;
+			B.Turn = D.U(-Pi, Pi);
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			if (Goes.Length() > 0.5)
+			{
+				B.bCarried = true;
+				B.Carry = Goes;
+				B.CarryFades = 1.2;
+			}
+		};
+		const Rgb Smoke = Picture(P + "cloud.colour", Rgb::FromPicture(62, 52, 43)), Aged = Picture(P + "cloud.old", Rgb::FromPicture(112, 104, 95));
+
+		// The jet: billows one over another, each thrown to its own height, white at their foot and orange at their head.
+		const double High = Of("jet.high", 0.7, 0.0, 4.0) * Long, JetS = Of("jet.s", 0.9, 0.05, 6.0), Wide = Of("jet.across", 0.09, 0.005, 1.0) * Long;
+		const int NJet = High > 0.0 ? static_cast<int>(Of("jet.pieces", 12.0, 0.0, 60.0)) : 0;
+		for (int I = 0; I < NJet; ++I)
+		{
+			const double T = (I + D.U(0.2, 0.8)) / NJet, Size = Wide * (0.55 + 0.75 * T) * D.U(0.85, 1.15), About = D.U(-Pi, Pi);
+			Bit B;
+			Filmed(B, Now + 0.05 * T);
+			B.From = At;
+			B.Drag = 8.0;
+			B.Vel = (ZUp * (High * T) + Vec(std::cos(About), std::sin(About), 0.0) * (0.35 * Size)) * B.Drag;
+			B.Rise = 3.0 * T;
+			B.Gravity = 0.05 * B.Rise;
+			B.Windage = 0.9;
+			B.Life = Spread("jet.smoke_s", 9.0, 16.0, 0.5, 120.0).Pick(D);
+			B.R0 = 0.35 * Size;
+			B.RMid = Size;
+			B.R1 = 2.3 * Size;
+			B.GrowBy = std::min(0.4, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Col = Smoke * D.U(0.9, 1.1);
+			B.Col2 = Aged * D.U(0.9, 1.1);
+			B.Alpha = D.U(0.92, 1.0);
+			B.Hold = 0.2;
+			B.FilmHot = 1.0 - 0.4 * T;
+			B.FilmHotS = JetS * D.U(0.7, 1.0) * (1.0 - 0.3 * T);
+			B.FilmPaint = 0.4;
+			B.FilmRollS = 1.6;
+			Bits.push_back(B);
+		}
+
+		// The balls: the magazine itself, and those beside it that it sets off.
+		const int NBall = static_cast<int>(Of("balls", 3.0, 1.0, 6.0));
+		const Span After = Spread("after_s", 0.3, 0.8, 0.0, 10.0);
+		const double Step = Of("step", 0.13, -0.5, 0.5) * Long, Lessens = Of("lessens", 0.72, 0.2, 1.0);
+		const double Across = Of("ball.across", 0.36, 0.01, 2.0) * Long, FireS = Of("ball.fire_s", 2.0, 0.1, 10.0), Climb = Of("ball.climb", 0.45, 0.0, 4.0) * Long;
+		// (toward her middle: from the forward magazine aft, from the after one forward)
+		const double Way = (Vec(Ship.Middle.X, Ship.Middle.Y, 0.0) - Vec(At.X, At.Y, 0.0)).Dot(Bow) >= 0.0 ? 1.0 : -1.0;
+		double When = Now + Of("from_s", 0.2, 0.0, 5.0), Size = 1.0;
+		for (int I = 0; I < NBall; ++I)
+		{
+			const Vec Seat = At + Bow * (Way * Step * I) + Goes * (When - Now) + ZUp * (0.12 * Across * Size);
+			FilmBall(When, Seat, Vec(), Goes, Across * Size * D.U(0.92, 1.08), FireS * (0.55 + 0.45 * Size), Climb * Size, P + "ball.", D);
+			Flash F;
+			F.At = Seat + ZUp * (0.4 * Across * Size);
+			F.Col = Rgb::FromPicture(255, 190, 104);
+			F.Born = When;
+			F.Life = 1.3 * FireS * Size;
+			F.Strength = Of("lamp", 6.0, 0.0, 100.0) * Size;
+			F.Radius = 4.0 * Across;
+			Flashes.push_back(F);
+			When += After.Pick(D);
+			Size *= Lessens;
+		}
+
+		// The cloud: born in the balls' tops as they go dark, trunk below and cap over it, and climbing long after them.
+		const double Top = Of("cloud.high", 1.5, 0.0, 8.0) * Long, CapR = Of("cloud.across", 0.5, 0.02, 4.0) * 0.5 * Long, ClimbS = Of("cloud.climb_s", 7.0, 0.5, 60.0);
+		const int NTrunk = static_cast<int>(Of("cloud.trunk", 14.0, 0.0, 80.0)), NCap = static_cast<int>(Of("cloud.cap", 16.0, 0.0, 80.0));
+		const Span Stands = Spread("cloud.s", 55.0, 85.0, 1.0, 170.0);
+		const double Thick = Of("cloud.trunk_wide", 0.4, 0.05, 2.0) * CapR, Start = Of("cloud.from_s", 0.5, 0.0, 10.0);
+		for (int I = 0; I < NTrunk + NCap; ++I)
+		{
+			const bool bCap = I >= NTrunk;
+			const double T = bCap ? (I - NTrunk + 0.5) / std::max(NCap, 1) : (I + 0.5) / std::max(NTrunk, 1), About = 2.399963 * I + D.U(-0.4, 0.4);
+			const double Off = bCap ? std::sqrt(T) * D.U(0.75, 1.1) : D.U(0.0, 0.35);
+			// (the cap a flattened dome, higher in its middle; the trunk's pieces evenly up it)
+			const double Up = bCap ? Top - CapR * (0.25 + 0.7 * T) + CapR * D.U(-0.12, 0.12) : Top * (0.06 + 0.84 * T);
+			const double R = bCap ? CapR * D.U(0.4, 0.56) * (1.0 - 0.2 * T) : Thick * (0.8 + 0.5 * std::fabs(2.0 * T - 0.9)) * D.U(0.85, 1.15);
+			Bit B;
+			Filmed(B, Now + Start + (bCap ? D.U(0.0, 0.3) : 0.35 * T * ClimbS * 0.3 + D.U(0.0, 0.2)));
+			B.From = At + ZUp * (0.35 * Across) + Vec(std::cos(About), std::sin(About), 0.0) * (0.3 * Across * Off);
+			// (up fast at first and slower and slower, two thirds of the way in climb_s seconds: as hot gas does)
+			B.Drag = 1.0 / ClimbS * D.U(0.94, 1.06);
+			B.Vel = (ZUp * std::max(0.0, Up - 0.35 * Across) + Vec(std::cos(About), std::sin(About), 0.0) * (bCap ? CapR * Off : Thick * Off)) * B.Drag;
+			B.Rise = 0.8;
+			B.Gravity = 0.03;
+			B.Windage = bCap ? 1.0 : 0.6 + 0.4 * T;
+			B.Life = Stands.Pick(D);
+			B.R0 = 0.5 * std::min(R, 0.35 * Across);
+			B.RMid = 0.75 * R;
+			B.R1 = R * D.U(1.25, 1.5);
+			B.GrowBy = std::min(0.8 * ClimbS, 0.4 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Col = Smoke * D.U(0.88, 1.08);
+			B.Col2 = Aged * D.U(0.9, 1.1);
+			B.Alpha = D.U(0.92, 1.0);
+			B.Hold = 0.35;
+			B.FadeIn = 0.02;
+			// (fire still in the folds of the cap as it leaves the balls, and none after)
+			B.FilmHot = bCap ? 0.62 * (1.0 - 0.5 * T) : 0.5 * (1.0 - T);
+			B.FilmHotS = Of("cloud.hot_s", 2.4, 0.02, 20.0) * D.U(0.7, 1.2);
+			B.FilmPaint = 0.4;
+			B.FilmRollS = 4.0;
+			Bits.push_back(B);
+		}
+
+		// The surge: spray torn off the sea round her and thrown out in a ring, longer along her than across.
+		const int NWalls = bFilmWater ? static_cast<int>(Of("surge.walls", 0.0, 0.0, 40.0)) : 0;
+		const int NSurge = NWalls > 0 ? 0 : static_cast<int>(Of("surge.pieces", 20.0, 0.0, 80.0));
+		const double Ring = Of("surge.across", 0.75, 0.05, 4.0) * 0.5 * Long, SprayHigh = Of("surge.high", 0.07, 0.005, 1.0) * Long;
+		const Rgb White = Picture(P + "surge.colour", Rgb::FromPicture(214, 220, 222));
+		for (int I = 0; I < NSurge; ++I)
+		{
+			const double About = 2.0 * Pi * (I + D.U(-0.35, 0.35)) / NSurge, Far = Ring * D.U(0.75, 1.15);
+			const Vec Out_(std::cos(About), std::sin(About), 0.0);
+			Bit B;
+			Filmed(B, Now + D.U(0.05, 0.25));
+			B.bAfloat = true;
+			B.From = Vec(At.X, At.Y, Ship.SeaZ) + Out_ * (0.16 * Long);
+			B.Drag = D.U(1.6, 2.4);
+			B.Vel = Out_ * (Far * B.Drag);
+			B.Windage = 0.4;
+			B.Life = Spread("surge.s", 4.0, 8.0, 0.2, 60.0).Pick(D);
+			B.RMid = Of("surge.r", 0.1, 0.01, 1.0) * Long * D.U(0.7, 1.3);
+			B.R0 = 0.4 * B.RMid;
+			B.R1 = 1.6 * B.RMid;
+			B.GrowBy = std::min(0.6, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.FilmFlat = std::clamp(SprayHigh * D.U(0.7, 1.3) / std::max(B.R1, 0.1), 0.05, 1.0);
+			B.Col = B.Col2 = White * D.U(0.8, 0.98);
+			B.Alpha = Of("surge.alpha", 0.6, 0.0, 1.0) * D.U(0.6, 1.0);
+			B.Hold = 0.1;
+			B.Turn = D.U(-0.12, 0.12);
+			B.FilmGlow = 0.9;
+			B.FilmHotS = 0.6;
+			B.FilmPaint = 1.0;
+			B.FilmRollS = 0.9;
+			Bits.push_back(B);
+		}
+		// (surge.walls: the blow that comes out through her sides throws the sea up along them in ragged walls of spray,
+		// highest abreast of the burst, in place of that ring: its flat pieces read as slabs of ice from the next ship. They are
+		// the filmed columns' own pictures, drawn out sideways)
+		const Span WallHigh = Spread("surge.wall_high", 0.05, 0.13, 0.005, 1.0), WallS = Spread("surge.wall_s", 4.0, 6.5, 0.5, 30.0);
+		const double WallWide = Of("surge.wall_wide", 2.4, 0.5, 8.0);
+		const Vec Abeam(-Bow.Y, Bow.X, 0.0);
+		for (int I = 0; I < NWalls; ++I)
+		{
+			const double Side = I % 2 == 0 ? 1.0 : -1.0, T = (I / 2 + D.U(0.2, 0.8)) / std::max(1.0, std::ceil(NWalls / 2.0)) * 2.0 - 1.0;
+			const double Near = 1.0 - std::fabs(T), WallUp = (WallHigh.A + (WallHigh.B - WallHigh.A) * Near * D.U(0.7, 1.0)) * Long;
+			const Vec Foot = Vec(At.X, At.Y, Ship.SeaZ) + Bow * (0.5 * Ring * T) + Abeam * (Side * (std::max(Ship.HalfBeam, 1.0) + WallUp * D.U(0.35, 0.9)));
+			FilmColumn(Now + 0.04 + 0.3 * std::fabs(T) + D.U(0.0, 0.08), Foot, WallUp, WallS.Pick(D), White * D.U(0.9, 1.0), White * 0.8, 1.0, Abeam * Side, D);
+			Bit& Wall = Bits.back();
+			Wall.R0 *= WallWide;
+			Wall.R1 *= WallWide;
+			Wall.FilmTall /= WallWide;
+			Wall.Stretch = std::max(1.0, Wall.FilmTall) * 1.3;
+		}
 		return true;
 	}
 
@@ -7411,6 +8250,120 @@ namespace TheaterFx
 		}
 	}
 
+	void Battle::ReadScraps()
+	{
+		Hits = ScrapLook();
+		const std::string P = "scraps.hot.", Q = "scraps.sliver.";
+		Hits.bHot = Num(P + "on", 0.0) > 0.5;
+		if (Hits.bHot)
+		{
+			Hits.Wide = SafeNum(Num(P + "wide", 0.4), 0.05, 4.0, 0.4);
+			Hits.LeastPx = SafeNum(Num(P + "least_px", 1.2), 0.25, 16.0, 1.2);
+			Hits.MostPx = std::max(Hits.LeastPx, SafeNum(Num(P + "most_px", 2.8), 0.25, 64.0, 2.8));
+			Hits.ShutterS = SafeNum(Num(P + "shutter_s", 1.0 / 48.0), 0.001, 0.2, 1.0 / 48.0);
+			Hits.Uneven = SafeNum(Num(P + "uneven", 0.35), 0.0, 0.9, 0.35);
+			Hits.Over = SafeNum(Num(P + "over", 2.0), 1.0, 8.0, 2.0);
+			Hits.WhiteFor = SafeNum(Num(P + "white_for", 0.35), 0.01, 1.0, 0.35);
+			Hits.TailFade = SafeNum(Num(P + "tail_fade", 0.85), 0.0, 1.0, 0.85);
+			Hits.More = SafeNum(Num(P + "more", 0.0), 0.0, 6.0, 0.0);
+			Hits.White = Picture(P + "white", Rgb::FromPicture(255, 232, 178));
+		}
+		Hits.bSliver = Num(Q + "on", 0.0) > 0.5;
+		if (Hits.bSliver)
+		{
+			Hits.Thin = Range(Q + "thin", 0.2, 0.42);
+			Hits.Long = Range(Q + "long", 7.0, 18.0);
+			Hits.Turns = Range(Q + "turns_a_second", 0.6, 2.6);
+			Hits.Bark = Picture(Q + "bark", Rgb::FromPicture(74, 60, 48));
+			Hits.Grey = Picture(Q + "grey", Rgb::FromPicture(122, 108, 90));
+			Hits.Fresh = Picture(Q + "fresh", Rgb::FromPicture(190, 164, 122));
+			Hits.BarkShare = SafeNum(Num(Q + "bark_share", 0.45), 0.0, 1.0, 0.45);
+			Hits.FreshShare = SafeNum(Num(Q + "fresh_share", 0.2), 0.0, 1.0, 0.2);
+		}
+		Hits.bSmoke = Num("scraps.smoke.on", 0.0) > 0.5;
+		Hits.SmokeInk = SafeNum(Num("scraps.smoke.ink", 1.7), 0.1, 8.0, 1.7);
+		Hits.SmokeWide = SafeNum(Num("scraps.smoke.wide", 1.3), 0.2, 4.0, 1.3);
+		Hits.bLens = Num("scraps.lens.on", 0.0) > 0.5;
+	}
+
+	void Battle::MoreHot(size_t First)
+	{
+		if (!Hits.bHot || !(Hits.More > 0.0))
+		{
+			return;
+		}
+		const size_t Last = Bits.size();
+		for (size_t I = First; I < Last; ++I)
+		{
+			if (!IsHot(Bits[I]))
+			{
+				continue;
+			}
+			Dice S(PlaceKey(Bits[I].From) ^ Mix64(static_cast<uint64_t>(I - First) * 0x9E3779B97F4A7C15ull + static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Bits[I].Born) * 1000.0))));
+			for (double Owed = Hits.More; Owed > 0.0; Owed -= 1.0)
+			{
+				if (Owed < 1.0 && !(S.U() < Owed))
+				{
+					break;
+				}
+				// (each from the same place, a little later, its own way and speed: most slower and smaller than the one the
+				// hit was drawn by, so it is a spray of bright grains and never a hand of equal fingers)
+				Bit B = Bits[I];
+				const double Fast = B.Vel.Length();
+				const double X = S.Bell(), Y = S.Bell(), Z = S.Bell();
+				const Vec Way = (B.Vel * (1.0 / std::max(Fast, 1e-6)) + Vec(X, Y, Z) * 0.35).Unit(ZUp);
+				B.Vel = Way * (Fast * S.U(0.35, 1.25));
+				B.Born += S.U(0.0, 0.07);
+				B.Drag *= S.U(0.8, 1.6);
+				B.Life *= S.U(0.45, 1.05);
+				B.R0 = B.R1 = B.R0 * S.U(0.5, 1.0);
+				Bits.push_back(B);
+			}
+		}
+	}
+
+	void Battle::Splinter(Bit& B) const
+	{
+		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x9E3779B97F4A7C15ull ^ 0x5B1Dull);
+		const double Kind = S.U(), Tone = S.U(0.8, 1.15), Thin = Hits.Thin.Pick(S);
+		const Rgb& Wood = Kind < Hits.BarkShare ? Hits.Bark : (Kind > 1.0 - Hits.FreshShare ? Hits.Fresh : Hits.Grey);
+		B.Col = B.Col2 = Wood * Tone;
+		B.R0 = B.R1 = B.R0 * Thin;
+		B.Sliver = std::max(1.0, Hits.Long.Pick(S));
+		// (so many half turns in its flight that it comes down level, and lies as it landed)
+		const double Halves = std::max(1.0, std::round(2.0 * Hits.Turns.Pick(S) * std::max(B.Land2, 0.1)));
+		B.Tumble = (S.U() < 0.5 ? -1.0 : 1.0) * Pi * Halves / std::max(B.Land2, 0.1);
+		B.Turn = B.TurnRate = 0.0;
+		B.Rough = S.U(0.15, 0.4);
+		B.Point = S.U(0.1, 0.9);
+		B.Tail = S.U(0.1, 0.9);
+	}
+
+	void Battle::HatchBillow(Bit& B, double Ink) const
+	{
+		if (!Hits.bSmoke || !bFilmLand || !HasFilm())
+		{
+			return;
+		}
+		// (how it goes, widens and pales stays as it was; its own dice, by its own seed)
+		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x94D049BB133111EBull ^ 0x4A7C4ull);
+		B.Film = 2;
+		B.FilmFlip = S.U() < 0.5;
+		B.FilmFrom = S.U(0.14, 0.36) * FilmFrames + (S.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (either of its two films; past its first pictures, which are one smooth ball)
+		B.Turn = S.U(-0.35, 0.35);
+		B.Rough = B.TwinPx = 0.0;
+		B.Lumps = 0;
+		B.ShadowK = 0.0;
+		B.R0 *= Hits.SmokeWide;
+		B.R1 *= Hits.SmokeWide;
+		B.Col = B.Col * Ink;
+		B.Col2 = B.Col2 * Ink;
+		B.FadeIn = std::max(B.FadeIn, 0.1);
+		B.FilmSeat = B.From;
+		B.FilmReach = 1.0;
+		B.FilmGlow = 0.0;
+	}
+
 	void Battle::ReadSpark()
 	{
 		LandSpark = SparkLook();
@@ -8003,6 +8956,42 @@ namespace TheaterFx
 			R.DwindleWide = SafeNum(Num(P + "dwindle_wide", 1.0), 0.1, 1.0, 1.0);
 			R.TailFade = SafeNum(Num(P + "tail_fade", 0.0), 0.0, 1.0, 0.0);
 			R.CoreTailFade = SafeNum(Num(P + "core_tail_fade", 0.0), 0.0, 1.0, 0.0);
+			// (a light gun on a ship's deck: see AirRow::DeckLook)
+			const std::string K = std::string("air_guns.deck.") + Kind + ".";
+			AirRow::DeckLook& L = R.Deck;
+			L.bOn = Has(K + "flash_m");
+			if (L.bOn)
+			{
+				auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(K + Key, Num(std::string("air_guns.deck.") + Key, Usual)), Least, Most, Usual); };
+				auto Held = [&](const char* Key, const Span& Usual, double Least, double Most)
+				{
+					const Span S = Range(K + Key, Usual.A, Usual.B);
+					return Span{ SafeNum(S.A, Least, Most, Usual.A), SafeNum(S.B, Least, Most, Usual.B) };
+				};
+				L.BelowMps = Of("below_mps", 40.0, 0.0, 1000.0);
+				L.Long = Of("flash_m", 1.0, 0.05, 20.0);
+				L.Wide = Of("flash_wide", 0.4, 0.05, 2.0);
+				L.Gas = static_cast<int>(Of("gas", 4.0, 1.0, 12.0));
+				L.GasPx = Of("gas_px", 14.0, 1.0, 1000.0);
+				L.Dim = Of("dim", 0.15, 0.0, 1.0);
+				L.Hot = Of("hot", 0.8, 0.0, 1.2);
+				L.HotS = Held("hot_s", L.HotS, 0.005, 0.5);
+				L.SmokeWithin = Of("smoke_within_m", 0.0, 0.0, 20000.0);
+				L.SmokeGap = Of("smoke_every_s", 0.25, 0.02, 10.0);
+				L.SmokeAlpha = Of("smoke_alpha", 0.35, 0.0, 1.0);
+				L.SmokeOut = Of("smoke_out_m", 2.0, 0.0, 30.0);
+				L.SmokeS = Held("smoke_s", L.SmokeS, 0.1, 60.0);
+				L.SmokeM = Held("smoke_m", L.SmokeM, 0.05, 30.0);
+				L.SmokeCol = Picture("air_guns.deck.smoke_colour", Rgb::FromPicture(176, 172, 163));
+				L.BrassWithin = Of("brass_within_m", 0.0, 0.0, 500.0);
+				L.BreechM = Of("breech_m", 1.6, 0.0, 10.0);
+				L.DeckM = Of("deck_m", 1.4, 0.1, 6.0);
+				L.LieS = Of("lie_s", 3.0, 0.0, 60.0);
+				L.FallsWithin = Of("falls_within_m", 0.0, 0.0, 20000.0);
+				L.FallsUpDeg = Of("falls_up_deg", 9.0, -5.0, 45.0);
+				L.FallsOneIn = static_cast<int>(Of("falls_one_in", 6.0, 1.0, 1000.0));
+				L.FallsHigh = Held("falls_high_m", L.FallsHigh, 0.2, 20.0);
+			}
 		}
 		R.Name = Kind;
 		AirRows.push_back(R);
@@ -8131,7 +9120,8 @@ namespace TheaterFx
 		// ("Gun smoke trails", AirRow::SmokeSmear: within SmokeWithin of the eye a gun smokes one round in SmokeEveryNear and
 		// each smoked puff is drawn back to the last; else one in SmokeEvery, round, as before)
 		const bool bStream = Row.SmokeSmear > 0.0 && !(Row.SmokeWithin > 0.0 && bEyeKnown && !((LastEye - Muzzle).Length() <= Row.SmokeWithin));
-		const int SmokeOne = bStream && Row.SmokeEveryNear > 0 ? Row.SmokeEveryNear : Row.SmokeEvery;
+		const bool bDeck = Row.Deck.bOn && bFilmSmoke && Carry.Length() < Row.Deck.BelowMps; // (a ship's: one puff of gun smoke every so many seconds, however fast it fires)
+		const int SmokeOne = bDeck ? std::max(1, static_cast<int>(std::lround(Row.Deck.SmokeGap / Gap))) : bStream && Row.SmokeEveryNear > 0 ? Row.SmokeEveryNear : Row.SmokeEvery;
 		for (int Fired = 0; F->Next <= Now && Fired < 64; ++Fired)
 		{
 			const double K = Between > 1e-9 ? Clamp01((F->Next - F->Last) / Between) : 1.0;
@@ -8436,9 +9426,13 @@ namespace TheaterFx
 	void Battle::AirRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bTracer, bool bSmoke, Dice& D, const TracerHue* Hue, double SmokeGapS)
 	{
 		// the flicker: a tongue along the bore, under one frame, carried with the aircraft so it stays on the gun
-		// (machine guns, passed 21:07Z); cannon have their own flash
+		// (machine guns, passed 21:07Z); cannon have their own flash, and a gun on a ship's deck all of its own (DeckRound)
 		const double Len = Row.Flash * D.U(0.8, 1.15);
-		if (Row.Licks > 0)
+		const bool bDeck = Row.Deck.bOn && DeckRound(T, At, Dir, Carry, Row, Mps, bSmoke);
+		if (bDeck)
+		{
+		}
+		else if (Row.Licks > 0)
 		{
 			CannonFlash(T, At, Dir, Carry, Row, D);
 		}
@@ -8572,13 +9566,13 @@ namespace TheaterFx
 			L.bNightOnly = true;
 			Flashes.push_back(L);
 		}
-		if (Row.CaseM > 0.0 && bEyeKnown && (LastEye - At).Length() < Row.CasesWithin && RoomForCases() < static_cast<size_t>(MaxPuffs) * 3 / 5)
+		if (!bDeck && Row.CaseM > 0.0 && bEyeKnown && (LastEye - At).Length() < Row.CasesWithin && RoomForCases() < static_cast<size_t>(MaxPuffs) * 3 / 5)
 		{
 			Spent(T, At, Dir, Carry, Row, D); // (the close view only, and the first thing left out when the room fills)
 		}
 		// gun smoke: a thin grey wisp left hanging in the air where the gun was, so a firing wing trails a short
 		// smoky line behind it
-		if (bSmoke && Row.SmokeAlpha > 0.0 && RoomGate() < static_cast<size_t>(MaxPuffs) * 4 / 5) // (the first thing shed when the room fills; a twin counts its two slots)
+		if (!bDeck && bSmoke && Row.SmokeAlpha > 0.0 && RoomGate() < static_cast<size_t>(MaxPuffs) * 4 / 5) // (the first thing shed when the room fills; a twin counts its two slots)
 		{
 			Bit B;
 			B.Born = T + 0.01;
@@ -8642,6 +9636,196 @@ namespace TheaterFx
 			AirTracerEnds.push_back(T + BurnLife(Row, Vel.Length()));
 			AirTracer(T, At, Vel.Unit(Aim), Vel, Row, *Hue, AirOneFanBeyond > 0.0 && bEyeKnown && !((LastEye - At).Length() <= AirOneFanBeyond));
 		}
+	}
+
+	bool Battle::DeckRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bSmoke)
+	{
+		// (the owner, 25 December 2026: "how about the machine gun fire from the ships". Seen from near, a 20 or 40 mm gun's flash
+		// was seven flat orange shapes, the same every round, its smoke a wisp nobody saw. In the films of the time it is a
+		// tongue of burning gas, white at the muzzle, yellow and then orange out along it, never twice the same and some rounds
+		// hardly there; it is out within two frames, and what is left hangs as pale smoke that the ship leaves behind her, so a
+		// battery that fires stands in its own haze; the cases lie about the gun)
+		const AirRow::DeckLook& L = Row.Deck;
+		if (!bFilmSmoke || !bEyeKnown || !(Carry.Length() < L.BelowMps) || !RealPlace(At) || !std::isfinite(T))
+		{
+			return false;
+		}
+		Dice D(PlaceKey(At) * 0x9E3779B97F4A7C15ull ^ (static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, T) * 10000.0)) + 0x51ull));
+		const double Off = std::max(1.0, (LastEye - At).Length()), Px = L.Long * SafeNum(LastPpr, 1.0, 1.0e7, 1000.0) / Off;
+		const double Strong = D.U() < L.Dim ? D.U(0.15, 0.4) : D.U(0.7, 1.25), Long = L.Long * Strong;
+		const Vec Across = Dir.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0)), Over = Across.Cross(Dir).Unit(ZUp);
+		const Vec Seat(At.X, At.Y, At.Z - L.DeckM - 1.0);
+
+		// the gas: from the muzzle out, each billow the smaller and the sooner cold the farther out it is; small in the picture, one
+		const double Near = Clamp01(Px / L.GasPx);
+		const int N = std::max(1, static_cast<int>(std::lround(L.Gas * Near)));
+		for (int I = 0; I < N; ++I)
+		{
+			const double Out_ = (I + 0.25 + 0.5 * D.U()) / N, Swell = std::sin(Pi * std::pow(0.12 + 0.86 * Out_, 0.75));
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.3 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = Seat;
+			B.Born = T;
+			B.From = At + Dir * (Long * Out_ * 0.8) + (Across * D.Bell() + Over * D.Bell()) * (0.05 * Long);
+			B.Vel = Carry + Dir * (Long * 6.0 * (0.4 + Out_));
+			B.R0 = Long * L.Wide * (0.35 + 0.65 * Swell) * (N == 1 ? 1.2 : 1.0);
+			B.RMid = 1.12 * B.R0;
+			B.R1 = 1.3 * B.R0;
+			B.FilmHot = L.Hot * (1.0 - 0.4 * Out_) * D.U(0.92, 1.05); // (yellow at the muzzle, orange out along it)
+			// (it is gone before it is cold: a flash that is let cool to brown hangs in the picture as a puff of dust)
+			B.Life = 1.2 * (L.HotS.B + (L.HotS.A - L.HotS.B) * Out_);
+			B.FilmHotS = 3.0 * B.Life;
+			B.GrowBy = 0.5 * B.Life;
+			B.Grow = 0.6;
+			B.FilmWhite = 0.45 * (1.0 - Out_);
+			B.Col = B.Col2 = L.SmokeCol * 0.3; // (gone cold it is brown and all but gone, no pale puff of its own)
+			B.Alpha = 1.0 - 0.45 * Out_;
+			B.FadeIn = 0.002;
+			B.Hold = 0.3;
+			B.Turn = D.U(-Pi, Pi);
+			B.FilmPaint = 0.8;
+			B.FilmRollS = 0.12;
+			B.LeastPx = Row.FlashLeastPx;
+			B.LeastKeep = 0.8;
+			Bits.push_back(B);
+		}
+		// (white-hot where it leaves the bore, and brighter than the picture's white: the lens does the rest)
+		Bit H;
+		H.Born = T;
+		H.From = At + Dir * (0.16 * Long);
+		H.Vel = Carry;
+		H.Life = 0.7 * L.HotS.B;
+		H.R0 = 0.42 * L.Wide * Long;
+		H.R1 = 0.3 * L.Wide * Long;
+		H.Along = Dir;
+		H.Stretch = 1.9;
+		H.Point = 0.6;
+		H.Col = Rgb::FromPicture(255, 244, 214);
+		H.Col2 = Row.FlashHot;
+		H.Over = 3.0;
+		H.Alpha = 1.0;
+		H.FadeIn = 0.002;
+		H.Hold = 0.5;
+		H.Heart = 0.9;
+		H.Rim = 0.0;
+		H.Nearer = 0.4;
+		H.LeastPx = 0.7 * Row.FlashLeastPx;
+		H.LeastKeep = 0.8;
+		H.bLight = true;
+		Bits.push_back(H);
+
+		// what is left of it: thrown a little way out, stopped by the air, and left behind by the ship
+		if (bSmoke && Off < L.SmokeWithin && RoomGate() < static_cast<size_t>(MaxPuffs) * 3 / 5)
+		{
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.2 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = Seat;
+			B.Born = T + 0.02;
+			B.From = At + Dir * (0.7 * Long);
+			B.Drag = 5.0;
+			B.Vel = Dir * (L.SmokeOut * B.Drag * D.U(0.6, 1.2)) + (Across * D.Bell() + Over * D.Bell()) * (0.35 * L.SmokeOut);
+			B.bCarried = true;
+			B.Carry = Carry;
+			B.CarryFades = D.U(0.15, 0.4);
+			B.Rise = D.U(0.1, 0.5);
+			B.Windage = D.U(0.8, 1.0);
+			B.Life = std::max(0.1, L.SmokeS.Pick(D));
+			B.R0 = 0.4 * L.SmokeM.A;
+			B.RMid = L.SmokeM.A * D.U(0.85, 1.2);
+			B.R1 = L.SmokeM.B * D.U(0.8, 1.2);
+			B.GrowBy = std::min(0.35, 0.4 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Col = B.Col2 = L.SmokeCol * D.U(0.92, 1.05);
+			B.Alpha = L.SmokeAlpha * D.U(0.75, 1.2);
+			B.FadeIn = 0.03;
+			B.Hold = 1.0;
+			B.FilmThins = 0.12;
+			B.Turn = D.U(-Pi, Pi);
+			B.FilmHot = 0.0;
+			B.FilmHotS = 0.05;
+			B.FilmPaint = 0.7;
+			B.FilmRollS = 1.2;
+			Bits.push_back(B);
+		}
+
+		// its case: out of the breech, down on the deck in half a second, and there it lies
+		if (Row.CaseM > 0.0 && Off < L.BrassWithin && RoomForCases() < static_cast<size_t>(MaxPuffs) * 3 / 5)
+		{
+			const Vec Level = Vec(Dir.X, Dir.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)), Beside = Level.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0));
+			Bit B;
+			B.Form = Bit::Shape::Plate;
+			B.Born = T + D.U(0.02, 0.05);
+			B.From = At - Dir * L.BreechM + Beside * (0.1 * D.Bell());
+			const Vec Throw = Beside * (D.U(0.6, 1.8) * (D.U() < 0.5 ? -1.0 : 1.0)) + Level * D.U(-0.6, 1.0) + ZUp * D.U(0.2, 1.2);
+			const double Drops = (Throw.Z + std::sqrt(Throw.Z * Throw.Z + 2.0 * 9.81 * L.DeckM)) / 9.81;
+			B.Vel = Carry + Throw;
+			B.Gravity = 9.81;
+			B.R0 = B.R1 = 0.5 * Row.CaseD;
+			B.Stretch = std::max(1.0, Row.CaseM / Row.CaseD);
+			B.Col = Row.CaseCol;
+			B.Col2 = Row.CaseDark;
+			B.Glint = Row.CaseGlint;
+			B.Tumble = Row.CaseTumble.Pick(D) * (D.U() < 0.5 ? 1.0 : -1.0);
+			B.Along = Vec(D.Bell(), D.Bell(), D.Bell()).Unit(Beside);
+			B.Face = B.Along.Cross(Vec(D.Bell(), D.Bell(), D.Bell())).Unit(B.Along.Cross(ZUp).Unit(Across));
+			B.Turn = D.U(0.0, 2.0 * Pi);
+			B.Life = Drops;
+			B.Alpha = B.Heart = B.Rim = 1.0;
+			B.FadeIn = 0.002;
+			B.Hold = 1.0;
+			B.Inner = 0.6;
+			B.ShadeK = 0.0;
+			B.LeastPx = Row.CaseLeastPx;
+			B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+			Bits.push_back(B);
+			if (L.LieS > 0.0)
+			{
+				B.From = B.From + Throw * Drops + Carry * Drops - ZUp * (0.5 * 9.81 * Drops * Drops - 0.5 * Row.CaseD);
+				B.Born += Drops;
+				B.Vel = Carry;
+				B.Gravity = 0.0;
+				B.Tumble = 0.0;
+				B.Along = Vec(B.Along.X, B.Along.Y, 0.0).Unit(Beside);
+				B.Face = ZUp;
+				B.Life = L.LieS * D.U(0.7, 1.3);
+				B.Hold = 0.8;
+				B.Glint = 0.3 * Row.CaseGlint;
+				Bits.push_back(B);
+			}
+		}
+
+		// and a round laid low, that comes down in the sea: a small spurt where it does, when it does
+		if (bFilmWater && L.FallsWithin > 0.0 && Dir.Z < std::sin(L.FallsUpDeg * Pi / 180.0) && static_cast<int>(D.U() * L.FallsOneIn) == 0)
+		{
+			const double MostS = SafeNum(Num("air_guns.deck.falls_a_second", 6.0), 0.0, 200.0, 6.0);
+			// (a gun's rounds are laid a frame's worth at a time, so another's may be a little earlier than the last)
+			FallsRoom = std::fabs(T - FallsAt) > 1.0 ? std::max(1.0, 0.5 * MostS) : std::min(std::max(1.0, 0.5 * MostS), FallsRoom + MostS * std::max(0.0, T - FallsAt));
+			FallsAt = std::fabs(T - FallsAt) > 1.0 ? T : std::max(T, FallsAt);
+			const Vec Vel = (Dir + Vec(D.Bell(), D.Bell(), D.Bell()) * Row.Spread).Unit(Dir) * Mps + Carry;
+			const double Sea = Height(At.X, At.Y);
+			for (double Flies = 0.1; FallsRoom >= 1.0 && Flies < 12.0; Flies += 0.1)
+			{
+				const Vec P = At + Vel * ((1.0 - std::exp(-Row.Drag * Flies)) / std::max(Row.Drag, 1.0e-6)) - ZUp * (0.5 * Row.Drop * Flies * Flies);
+				if (P.Z > Sea)
+				{
+					continue;
+				}
+				if ((P - LastEye).Length() < L.FallsWithin && (P - At).Length() > 120.0)
+				{
+					const double High = L.FallsHigh.Pick(D);
+					const Rgb White = Picture("air_guns.deck.falls_colour", Rgb::FromPicture(214, 222, 224));
+					FilmColumn(T + Flies, Vec(P.X, P.Y, Sea), High, 11.0 * std::sqrt(High / 60.0), White, White, 1.0, Vec(), D);
+					FallsRoom -= 1.0;
+				}
+				break;
+			}
+		}
+		return true;
 	}
 
 	void Battle::Spent(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, Dice& D)
@@ -8795,6 +9979,192 @@ namespace TheaterFx
 		}
 	}
 
+	bool Battle::StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell)
+	{
+		// (AIR-SCENE.md item 192, with SetFilmFires alone. A 20 mm shell on an aircraft was a painted star of three points for
+		// two frames and then a soft black blob shaped like a spade, with a round clod or two; a machine gun's round one white
+		// dot. A shell bursts in or on the skin: a white flash, for a blink its burning filling, and the grey-black smoke that
+		// the slipstream draws out from there while she flies out of it; the metal it tears off, which turns over and
+		// glints as it falls behind; sparks; and for a moment the hole smokes. A bullet's flash leaves a wisp and at times a
+		// flake of paint or metal)
+		const std::string P = bShell ? "air_hit.film.shell." : "air_hit.film.round.";
+		if (!bFilmAir || !Has(P + "smoke_m.0"))
+		{
+			return false;
+		}
+		if (!std::isfinite(At.X + At.Y + At.Z) || !std::isfinite(Carry.X + Carry.Y + Carry.Z))
+		{
+			return true; // (a place or a way that is none: nothing to draw)
+		}
+		Dice D(PlaceKey(At) ^ (++Seeds * 0x9E3779B97F4A7C15ull));
+		auto Held = [&](const char* Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			const Span In{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+			return In.A + (In.B - In.A) * D.U();
+		};
+		auto Any = [&D]()
+		{
+			const double X = D.Bell(), Y = D.Bell(), Z = D.Bell();
+			return Vec(X, Y, Z);
+		};
+		const double K = std::clamp(Strike / (bShell ? 1.6 : 0.8), 0.3, 3.0), Speed = Carry.Length();
+		// (how much of the fine of it the eye can see: all within 150 m, and from 450 m on the flash and two puffs of its smoke)
+		const double Fine = bEyeKnown ? Clamp01((450.0 - (At - LastEye).Length()) / 300.0) : 1.0;
+		const Vec Way = Carry.Unit(Vec(1.0, 0.0, 0.0));
+		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(60, 58, 57)), Aged = Picture(P + "old", Rgb::FromPicture(128, 126, 122));
+		const Rgb White = Picture("air_hit.spark_colour", Rgb::FromPicture(255, 236, 180));
+		auto Film = [&](Bit& B)
+		{
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			const double From = D.U(0.0, 0.15 * FilmFrames);
+			B.FilmFrom = From + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = Vec(At.X, At.Y, At.Z - 1.0e5); // (nothing under it to stand on)
+			B.FilmPaint = 0.25;
+			B.Col = Smoke * D.U(0.8, 1.15);
+			B.Col2 = Aged * D.U(0.9, 1.1);
+			B.Hold = 1.0;
+			B.Windage = 1.0;
+		};
+		{
+			// the flash: two torn lights one over the other, a blink (a bullet's: the glow alone, its sparkle over it)
+			const double Lit = 0.5 * K * (bShell ? Held("flash_m", 0.7, 1.1, 0.05, 5.0) : Held("flash_m", 0.3, 0.6, 0.05, 5.0));
+			for (int I = 0; I < (bShell ? 2 : 1); ++I)
+			{
+				Bit B;
+				B.Born = Now;
+				B.From = At + Skin * (0.2 * Lit);
+				B.Vel = Carry;
+				B.Life = I == 0 ? 0.026 : 0.022; // (gone before she has carried it out of its own fire: a disc of light beside it)
+				B.R0 = Lit * (I == 0 ? 0.9 : 0.5);
+				B.R1 = Lit * (I == 0 ? 1.1 : 0.6);
+				B.Col = B.Col2 = I == 0 ? Rgb::FromPicture(255, 190, 104) : White;
+				B.Over = I == 0 ? 1.5 : 3.0;
+				B.Alpha = I == 0 ? 0.55 : 1.0;
+				B.FadeIn = 0.001;
+				B.Hold = 0.5;
+				B.Heart = I == 0 ? 0.1 : 0.8;
+				B.Rim = 0.0;
+				B.Rough = I == 0 ? 0.25 : 0.5;
+				B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+				B.Turn = D.U(0.0, 2.0 * Pi);
+				B.LeastPx = I == 0 ? 0.0 : SafeNum(Num("air_hit.burst.least_px", 5.0), 0.0, 32.0, 5.0);
+				B.LeastKeep = 0.8;
+				B.Nearer = 0.5 * Lit;
+				B.bLight = true;
+				Bits.push_back(B);
+			}
+		}
+		// its smoke. A shell's: billows alight for a blink, that lose her way one after another, the first at once and the last
+		// some metres on, so they lie in a torn line and never as one ball. A bullet's: a wisp, not off every one
+		const double Rolled = Held("billows", 4.0, 5.0, 0.0, 12.0);
+		const int Billows = static_cast<int>(std::lround(std::max(std::min(Rolled, 2.0), Rolled * Fine)));
+		for (int I = 0; I < Billows; ++I)
+		{
+			const double Wide = 0.5 * K * Held("smoke_m", 1.4, 2.2, 0.05, 12.0), Late = (I + D.U()) / std::max(1, Billows);
+			Bit B;
+			Film(B);
+			B.Born = Now;
+			B.From = At + (Skin * 0.5 + Any() * 0.4) * (0.2 * Wide);
+			B.Vel = (Skin * 1.2 + Any()) * (1.5 * Wide);
+			B.Drag = 3.5;
+			B.bCarried = true;
+			B.Carry = Carry;
+			B.CarryFades = bShell ? 0.01 + 0.035 * Late : 0.02;
+			B.Life = Held("smoke_s", 1.3, 2.4, 0.05, 20.0) * (1.0 - 0.35 * Late);
+			B.R0 = 0.22 * Wide;
+			B.RMid = 0.55 * Wide * (1.0 - 0.3 * Late);
+			B.R1 = Wide * (1.0 - 0.3 * Late);
+			B.GrowBy = std::min(0.12, 0.4 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Alpha = SafeNum(Num(P + "alpha", 0.9), 0.0, 1.0, 0.9);
+			B.FadeIn = 0.012;
+			B.Along = Way;
+			B.FilmTall = bShell ? D.U(1.3, 2.0) : D.U(1.8, 2.8);
+			B.Turn = D.U(-0.3, 0.3);
+			B.Turn += D.U() < 0.5 ? Pi : 0.0;
+			B.FilmThins = 0.25;
+			// (alight by its age alone, each less than the one before it: the last are thrown out already burnt)
+			const double Burnt = bShell ? Held("fire_s", 0.05, 0.09, 0.005, 1.0) : 0.004;
+			B.FilmHeat = Burnt * (1.0 - 0.5 * Late);
+			B.FilmBorn = bShell ? SafeNum(Num(P + "hot", 0.9), 0.0, 4.0, 0.9) * D.U(0.7, 1.05) : 0.0;
+			Bits.push_back(B);
+		}
+		// the hole smokes for a moment as she flies on: short wisps torn aft, each from where the hole is by then
+		const double HoleS = Held("hole_s", 0.25, 0.6, 0.0, 5.0), Every = std::max(0.02, SafeNum(Num(P + "hole_every_s", 0.05), 0.0, 1.0, 0.05));
+		const int Wisps = std::min(24, static_cast<int>(Fine * HoleS / Every));
+		for (int I = 0; I < Wisps; ++I)
+		{
+			const double Then = (I + 0.3 + 0.7 * D.U()) * Every, Left = 1.0 - Then / (HoleS + Every);
+			Bit B;
+			Film(B);
+			B.FilmSeat = B.From = At + Carry * Then + Skin * (0.08 * K);
+			B.Born = Now + Then;
+			B.Vel = Carry * 0.5 + (Skin + Any() * 0.6) * 1.5;
+			B.Drag = 6.0;
+			B.Life = D.U(0.35, 0.7);
+			B.R0 = 0.12 * K;
+			B.R1 = D.U(0.55, 0.95) * K * (0.5 + 0.5 * Left);
+			B.Col = Smoke.Mix(Aged, static_cast<float>(D.U(0.3, 0.7)));
+			B.Grow = 0.6;
+			B.Alpha = 0.3 + 0.25 * Left;
+			B.FadeIn = 0.02;
+			B.FilmWay = Way * -1.0;
+			B.FilmTall = 0.75 * Speed * Every;
+			B.Turn = D.U(-0.12, 0.12);
+			B.FilmReach = 0.05;
+			B.FilmThins = 0.3;
+			Bits.push_back(B);
+		}
+		// sparks: fine, fast, and gone in a moment
+		const int Sparks = static_cast<int>(std::lround(Held("sparks", 5.0, 9.0, 0.0, 40.0) * Fine));
+		for (int I = 0; I < Sparks; ++I)
+		{
+			const Vec Off = (Skin * 0.9 + Any() * 0.9).Unit(Skin);
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = Now;
+			B.From = At;
+			B.Vel = Carry + Off * D.U(12.0, 55.0);
+			B.Drag = 4.0;
+			B.Gravity = 9.8;
+			B.HalfLength = D.U(0.08, 0.22) * K;
+			B.Along = Off;
+			B.Life = D.U(0.08, 0.32);
+			B.R0 = B.R1 = bShell ? 0.012 : 0.007;
+			B.Col = White;
+			B.Col2 = FlameCol * 0.7;
+			B.Over = 1.5;
+			B.Alpha = 1.0;
+			B.FadeIn = 0.002;
+			B.Hold = 0.4;
+			B.Heart = 0.9;
+			B.Rim = 0.3;
+			B.LeastPx = 1.0;
+			B.bLight = true;
+			Bits.push_back(B);
+		}
+		// her skin: torn sheets of it, a few larger among smaller ones
+		const double Least = SafeNum(Num(P + "skin_m", 0.1), 0.01, 5.0, 0.1), Most = std::max(Least, SafeNum(Num(P + "skin_most_m", 0.4), 0.01, 5.0, 0.4));
+		const int Flakes = static_cast<int>(std::lround(Held("skin", 2.0, 5.0, 0.0, 40.0) * Fine));
+		for (int I = 0; I < Flakes; ++I)
+		{
+			const double Thrown = D.U(4.0, 16.0), Big = D.U();
+			const Vec Off = (Skin + Any() * 0.6).Unit(Skin);
+			Shed(Now, At + Skin * 0.1, Carry, Off * Thrown, 11.0, At.Z - 400.0, 0, D);
+			Bit& B = Bits.back();
+			B.R0 = B.R1 = 0.5 * K * (Least + (Most - Least) * Big * Big * Big);
+			B.Life = D.U(1.6, 3.2);
+			B.Hold = 0.75;
+			B.Stretch = 1.0 + 0.4 * (B.Stretch - 1.0);
+			B.Tumble *= bShell ? 2.5 : 5.0; // (the smaller the piece, the faster it turns over)
+			B.Glint *= 0.6;
+		}
+		return true;
+	}
+
 	void Battle::AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind)
 	{
 		// Rounds striking an aircraft: incendiary and HE rounds spark and flash on the skin, tear off scraps of it that
@@ -8804,6 +10174,26 @@ namespace TheaterFx
 		Dice D(++Seeds * 67867967ull ^ PlaceKey(At));
 		const Vec Skin = Normal.Unit(Vec(0.0, 0.0, 1.0));
 		const Rgb Spark = Picture("air_hit.spark_colour", Rgb::FromPicture(255, 236, 180));
+		// (a ship's 25 and 40 mm shells, "aa25" and "aa40", have no row of their own and struck as a machine gun's round does:
+		// filmed, they burst as the shells they are)
+		const bool bOffShip = Kind && std::strncmp(Kind, "aa", 2) == 0 && Kind[2] >= '1' && Kind[2] <= '9';
+		if ((Row.bCannon || bOffShip) && StrikeFilm(Now, At, Skin, Carry, bOffShip ? std::max(S, Kind[2] >= '4' ? 2.4 : 1.8) : S, true))
+		{
+			if (!std::isfinite(At.X + At.Y + At.Z))
+			{
+				return;
+			}
+			Flash L;
+			L.At = At + Skin * (0.3 * S);
+			L.Col = Spark;
+			L.Born = Now;
+			L.Life = 0.04;
+			L.Strength = 0.08 * S;
+			L.Radius = 12.0;
+			L.bNightOnly = true;
+			Flashes.push_back(L);
+			return;
+		}
 		// (art director 15:02Z, air-fates-look D: a rifle-calibre or .50 hit is a bright sparkle of one or two frames and
 		// nothing more; a 20 mm hit a small flash, a black-grey puff a metre or two across and a fragment or two. Only
 		// with air_hit.sparkle and air_hit.burst in the recipe; without them every hit is as it was)
@@ -8822,6 +10212,7 @@ namespace TheaterFx
 			const Span Life = Range(P + "life_s", 0.02, 0.035);
 			const Vec Side = Skin.Cross(ZUp).Unit(Skin.Cross(Vec(1.0, 0.0, 0.0)).Unit(Vec(0.0, 1.0, 0.0)));
 			const Vec Fore = Side.Cross(Skin).Unit(Vec(1.0, 0.0, 0.0));
+			const bool bFilmed = StrikeFilm(Now, At, Skin, Carry, S, false);
 			for (int I = 0; I < Points; ++I)
 			{
 				Bit B;
@@ -8843,6 +10234,12 @@ namespace TheaterFx
 				B.LeastPx = SparkLeastPx;
 				B.LeastKeep = 0.9;
 				B.bLight = true;
+				if (bFilmed)
+				{
+					B.Rough = 0.25; // (a light, not a cut chip of white, near by)
+					B.Heart = 0.45;
+					B.Rim = 0.0;
+				}
 				Bits.push_back(B);
 			}
 			Flash L;
@@ -9052,26 +10449,135 @@ namespace TheaterFx
 		{
 			const uint64_t SeedsWas = Seeds;
 			const size_t FlashesWas = Flashes.size();
-			AirFlakLaid(Now, At, "heavy");
-			LingerFrom(First, LingerOf("flak"), Now, At, 1.0, 0.0);
+			if (!AirFlakLaid(Now, At, "heavy"))
+			{
+				LingerFrom(First, LingerOf("flak"), Now, At, 1.0, 0.0);
+			}
 			Bits.erase(Bits.begin() + static_cast<std::ptrdiff_t>(First), Bits.end());
 			Flashes.erase(Flashes.begin() + static_cast<std::ptrdiff_t>(FlashesWas), Flashes.end());
 			Seeds = SeedsWas;
 			LingerAfter = LingerNo;
 			LingerNo = Mix64(PlaceKey(At) ^ (static_cast<uint64_t>(static_cast<int64_t>(std::clamp(Now, 0.0, 1.0e9) * 1000.0)) + 0xF1A4C0ull));
 		}
-		AirFlakLaid(Now, At, Kind);
-		// (a kind with its own linger.flak.by.<kind>.gone_s lingers by that row; any other, heavy too, by linger.flak as
-		// before. Asked by name only where the row is: by a name with none, LingerOf would take no linger at all)
-		const std::string LingerName = Kind && *Kind && Has(std::string("linger.flak.by.") + Kind + ".gone_s") ? std::string(Kind) : std::string();
-		LingerFrom(First, LingerOf("flak", LingerName), Now, At, 1.0, 0.0);
+		// (a filmed burst's own billows hang as long as the painted ones linger: FlakPuff)
+		if (!AirFlakLaid(Now, At, Kind))
+		{
+			// (a kind with its own linger.flak.by.<kind>.gone_s lingers by that row; any other, heavy too, by linger.flak as
+			// before. Asked by name only where the row is: by a name with none, LingerOf would take no linger at all)
+			const std::string LingerName = Kind && *Kind && Has(std::string("linger.flak.by.") + Kind + ".gone_s") ? std::string(Kind) : std::string();
+			LingerFrom(First, LingerOf("flak", LingerName), Now, At, 1.0, 0.0);
+		}
 		if (bOwnCount)
 		{
 			LingerNo = LingerAfter;
 		}
 	}
 
-	void Battle::AirFlakLaid(double Now, const Vec& At, const char* Kind)
+	void Battle::FlakPuff(double Now, const Vec& At, const std::string& Row, Dice& D)
+	{
+		// (AIR-SCENE.md item 170: near the eye the painted burst's soft petals were one grey blur on the MacBook Air, 24
+		// December 2026. Here it is out of the sea fire's filmed billows: a blink of dark red fire in the heart, then a small
+		// hard knot of black smoke with knobs on it and a leg or two flung out of it, that boils for a second, hangs, and
+		// slowly swells, greys and is torn to rags along the wind. Never a ball: no two knobs alike, the heart off the middle)
+		const std::string P = Row + "filmed.";
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		const int N = static_cast<int>(Of("pieces", 7.0, 1.0, 40.0)), Legs = static_cast<int>(std::lround(D.U(Of("legs.0", 0.0, 0.0, 10.0), Of("legs.1", 0.0, 0.0, 10.0))));
+		const double Rc = 0.5 * Of("across_m", 17.0, 0.5, 200.0) * D.U(0.8, 1.2), Grow = Of("grow", 2.4, 1.0, 10.0), Shear = Of("stretch_mps", 0.35, 0.0, 10.0);
+		const double Hot = Of("hot", 0.8, 0.0, 4.0), FireS = Of("fire_s", 0.07, 0.01, 2.0), Reach = Of("beyond_m", 0.0, 0.0, 1.0e5), Alpha = Of("alpha", 0.97, 0.0, 1.0);
+		const Span Lives{ Of("hang_s.0", 22.0, 1.0, 300.0), Of("hang_s.1", 48.0, 1.0, 300.0) };
+		const Rgb Black = Picture(P + "colour", Rgb::FromPicture(24, 23, 23)), Grey = Picture(P + "colour_old", Rgb::FromPicture(92, 89, 86));
+		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+		// (longer one way than the others, whichever way the shell was going when it burst)
+		const Vec Long = Vec(D.Bell(), D.Bell(), 0.6 * D.Bell()).Unit(Down);
+		const auto Billow = [&](const Vec& Toward, double Off, double R, double Heat, double Tall, double Lives_)
+		{
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.15 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.Born = Now;
+			B.Drag = 9.0; // (a shell's gas is stopped dead by the air within a few metres)
+			B.From = At + Toward * (0.35 * Off * Rc);
+			// (thrown there in a blink; and then carried along with the wind, a little faster the farther down it lies)
+			B.Vel = Toward * (0.65 * Off * Rc * B.Drag);
+			B.Windage = 1.0;
+			B.Drift = Down * (Shear * Lives_ * (Toward.Dot(Down) * Off + 0.5 * D.Bell())) + ZUp * (0.3 * Shear * Lives_ * D.Bell());
+			B.DriftFrom = 0.4;
+			B.DriftFor = Lives_;
+			B.Life = Lives_;
+			B.R0 = 0.35 * R * Rc;
+			B.RMid = R * Rc;
+			B.R1 = R * Rc * Grow * D.U(0.85, 1.2);
+			B.GrowBy = 0.35;
+			B.GrowEarly = 0.3;
+			B.Grow = 0.75;
+			B.Along = Toward;
+			B.FilmTall = Tall;
+			B.Turn = Tall > 1.0 ? D.U(-0.25, 0.25) : D.U(-Pi, Pi);
+			B.Col = Black * D.U(0.85, 1.2);
+			B.Col2 = Grey * D.U(0.9, 1.1);
+			B.Alpha = Alpha;
+			B.FadeIn = 0.012;
+			B.Hold = 0.12;
+			B.FilmHeat = FireS * Heat;
+			B.FilmBorn = Hot * Heat;
+			B.OwnBeyond = Reach;
+			B.LeastPx = 1.5;
+			B.LeastKeep = 0.5;
+			Bits.push_back(B);
+		};
+		for (int I = 0; I < N; ++I)
+		{
+			// (first the heart's two or three, then the knobs round it, each smaller the farther out it stands)
+			const double K = N > 1 ? static_cast<double>(I) / (N - 1) : 0.0;
+			const Vec Any = Vec(D.Bell(), D.Bell(), D.Bell()).Unit(ZUp), Toward = (Any + Long * (Any.Dot(Long) * 0.8)).Unit(ZUp);
+			const double Off = I == 0 ? D.U(0.0, 0.15) : 0.3 + 0.6 * K * D.U(0.7, 1.25), R = I == 0 ? D.U(0.5, 0.62) : (0.52 - 0.24 * K) * D.U(0.8, 1.2);
+			// (the small ones gone first, by when the great ones have swollen over them)
+			Billow(Toward, Off, R, 1.0 - 0.6 * K, 1.0, Lives.Pick(D) * (1.0 - 0.55 * K));
+		}
+		for (int I = 0; I < Legs; ++I)
+		{
+			// (a splinter's own smoke, drawn out after it: gone long before the rest)
+			const Vec Toward = Vec(D.Bell(), D.Bell(), D.Bell() - 0.7).Unit(ZUp * -1.0);
+			Billow(Toward, D.U(0.75, 1.2), D.U(0.17, 0.27), 0.3, D.U(1.7, 2.5), Lives.Pick(D) * 0.3);
+		}
+		// (the fire's own light through the smoke: a blink, dark red at its edge and never a disc)
+		if (Hot > 0.0)
+		{
+			Bit H;
+			H.Born = Now;
+			H.From = At + Long * (0.15 * Rc * D.Bell());
+			H.Life = 1.4 * FireS;
+			H.R0 = 0.3 * Rc;
+			H.R1 = 0.75 * Rc;
+			H.Grow = 0.5;
+			H.Col = Rgb::FromPicture(255, 206, 128);
+			H.Col2 = Rgb::FromPicture(255, 120, 40);
+			H.Over = 1.8;
+			H.Alpha = 0.8;
+			H.FadeIn = 0.002;
+			H.Hold = 0.3;
+			H.Heart = 0.2;
+			H.Rim = 0.0;
+			H.Rough = 0.4;
+			H.Nearer = Rc;
+			H.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+			H.OwnBeyond = Reach;
+			H.bLight = true;
+			H.bWhole = true;
+			Bits.push_back(H);
+			Flash L;
+			L.At = At;
+			L.Col = Rgb::FromPicture(255, 170, 60);
+			L.Born = Now;
+			L.Life = FireS;
+			L.Strength = Num(Row + "lamp", 0.35);
+			L.Radius = Num(Row + "lamp_reach_m", 60.0);
+			Flashes.push_back(L);
+		}
+	}
+
+	bool Battle::AirFlakLaid(double Now, const Vec& At, const char* Kind)
 	{
 		// The art director's hanging-smoke brief (2026-11-16 03:44Z), the look Brian picked: smoke, never a body. Five
 		// to eight lobes of different sizes in a crooked chain, longer along the wind and lopsided, with three to five
@@ -9087,6 +10593,11 @@ namespace TheaterFx
 		const std::string P = "air_flak." + Name + ".";
 		const size_t Mine = Bits.size(); // (this burst's pieces, from here on)
 		Dice D(++Seeds * 86028121ull ^ PlaceKey(At));
+		if ((bFilmAir || bFilmSmoke) && Has(P + "filmed.pieces"))
+		{
+			FlakPuff(Now, At, P, D);
+			return true;
+		}
 		const double Half = std::max(0.5, 0.5 * Num(P + "long_m", 22.0)); // (floored: a zero length would divide by nothing below)
 		const double AcrossK = Num(P + "across_m", 16.0) / std::max(2.0 * Half, 1e-3);
 		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)); // (down the wind, level)
@@ -9251,6 +10762,7 @@ namespace TheaterFx
 		{
 			for (size_t I = Mine; I < Bits.size(); ++I) Bits[I].OwnBeyond = OwnFar;
 		}
+		return false;
 	}
 
 	const Battle::TrailRow& Battle::TrailRowOf(const std::string& Kind)
@@ -9294,6 +10806,9 @@ namespace TheaterFx
 			R.ThinRagged = Clamp01(Num(P + "thin_ragged", 0.0));
 			R.OldLumps = static_cast<int>(SafeNum(Num(P + "old_lumps", 0.0), 0.0, 8.0, 0.0));
 			R.OldLumpsPx = SafeNum(Num(P + "old_lumps_px", 60.0), 1.0, 1.0e5, 60.0);
+			R.bOldFilm = Num(P + "old_film", 0.0) > 0.0;
+			R.OldLumpsFrom = SafeNum(Num(P + "old_lumps_from", 1.0), 0.0, 1.0, 1.0);
+			R.bFilmTongue = Num(P + "film_tongue", 0.0) > 0.0;
 			R.OldLumpsAlpha = SafeNum(Num(P + "old_lumps_alpha", 0.6), 0.0, 1.0, 0.6);
 			R.OldLumpsInner = SafeNum(Num(P + "old_lumps_inner", 0.6), 0.0, 0.95, 0.6);
 			R.OldLumpsR = Range(P + "old_lumps_r", 0.5, 0.85);
@@ -9377,6 +10892,7 @@ namespace TheaterFx
 				R.FilmAlpha = SafeNum(Num(P + "film_alpha", 0.6), 0.0, 1.0, 0.6);
 				R.FilmOver = SafeNum(Num(P + "film_over_s", 1.0), 0.01, 60.0, 1.0);
 				R.FilmLong = SafeNum(Num(P + "film_long", 1.0), 0.5, 4.0, 1.0);
+				R.bFilmWhole = Num(P + "film_whole", 0.0) > 0.0;
 			}
 			R.Wisps = SafeNum(Num(P + "wisps", 0.0), 0.0, 1.0, 0.0);
 			R.TailWiden = SafeNum(Num(P + "tail_widen", 0.0), 0.0, 1.0, 0.0);
@@ -10052,7 +11568,10 @@ namespace TheaterFx
 						C.LumpsOut0 = Row.OldLumpsOff.A;
 						C.LumpsOut1 = Row.OldLumpsOff.B;
 						C.bLumpsAlong = true;
+						C.bLumpsFilm = bFilmAir && Row.bOldFilm;
+						C.LumpsSince = C.bLumpsFilm ? Row.OldLumpsFrom : 1.0;
 					}
+					C.bCalm = bFilmAir && (Row.bFilmWhole || Row.bOldFilm);
 					C.FadeIn = 0.0;
 					C.LumpSeed = B.LumpSeed * 2654435761u + 1u;
 					// (each bar lets go a little sooner or later than the next, so the old end tears into lumps of uneven
@@ -10260,7 +11779,7 @@ namespace TheaterFx
 				const Rgb Grey = Row.FilmCol * (1.0 / SlipInk);
 				B.Col = bAfter ? Tr.Was.Col.Mix(Grey, Over) : Grey;
 				B.Col2 = B.Col.Mix(Grey, 0.5);
-				B.Alpha = bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha;
+				B.Alpha = (bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha) * Thinned * (1.0 + (Row.GoutAlpha - 1.0) * Gout); // (a spent engine's thins to nothing, in puffs)
 				Tr.Laid.Col = B.Col;
 				Tr.Laid.Col2 = B.Col2;
 				Tr.Laid.bInk = true;
@@ -10268,6 +11787,10 @@ namespace TheaterFx
 				Tr.Laid.Alpha = Tr.Prev.Alpha = B.Alpha;
 			}
 			SlipBillow(B, Way, Row.bFilm ? Row.FilmLong * Row.Spacing : Row.Spacing, Row.Spacing / Speed, Tr.FilmLong > 0.05 ? std::clamp(0.2 * Tr.FilmLong / Speed, 0.025, 0.12) : 0.0, Sd);
+			if (Row.bOldFilm)
+			{
+				Bits.back().FilmThins = 0.5; // (it thins away over the filmed old smoke, Bit::bLumpsFilm; its last rag by itself was a dark speck)
+			}
 			return;
 		}
 		Bits.push_back(B);
@@ -10496,6 +12019,7 @@ namespace TheaterFx
 		// (SetFilmFires: the flame, and a flamer's stream, are one filmed fire, laid with the aircraft in Draw. Its picture is
 		// longer than the flame in it, which turns to smoke on the way)
 		Tr->FilmLong = bFilmAir ? std::max(StreamPicture * FlameM * (0.45 + 0.55 * Grown), 2.0 * StreamM) : 0.0;
+		Tr->bFilmTongue = Row.bFilmTongue;
 		const Vec TipBack = -Carry.Unit(Vec(1.0, 0.0, 0.0)) * Tr->Tip;
 		// puffs every spacing_m along the path (and at least ten a second, should the point hang nearly still)
 		double Done = Row.Spacing - std::min(Tr->Owed, Row.Spacing); // (the far form's spacing changes with the eye: never a puff laid behind the last)
@@ -10634,7 +12158,7 @@ namespace TheaterFx
 					B.bLight = true;
 					Bits.push_back(B);
 				}
-				if (Row.TipSmoke > 0.0)
+				if (Row.TipSmoke > 0.0 && !(bFilmAir && Row.bOldFilm)) // (old_film: the flame's own filmed smoke begins there. These stood beside it as loose soft balls)
 				{
 					// (art director 04:59Z: the black smoke starts right at the flame's tips, above or below the fuselage as the
 					// tongue is, so there is no gap between flame and smoke. It hangs in the air where the tip was, the aircraft
@@ -10728,6 +12252,17 @@ namespace TheaterFx
 					{
 						B.Heart = 0.55; // (a glow round the tongues' roots, soft at its edge)
 						B.Rim = 0.0;
+					}
+					if (bFilmAir && Row.bFilmTongue)
+					{
+						// (under the filmed flame it was a pale disc behind a strip. Long, slim and the flame's own yellow it is
+						// the root of that flame, which thins out over it: Bit::bTongue)
+						B.R0 = B.R1 = 0.48 * B.R0;
+						B.Stretch = 3.8;
+						B.From = Root + Back * (0.9 * B.Stretch * B.R0);
+						B.Col = B.Col2 = HeartCol.Mix(FlameCol, 0.65);
+						B.Over = 1.35;
+						B.Heart = 0.6;
 					}
 					B.Rough = 0.2;
 					B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
@@ -11628,6 +13163,430 @@ namespace TheaterFx
 		Bits.push_back(B);
 	}
 
+	void Battle::ShipBits(double Now, const Vec& At, const char* Kind, const Hulk& Ship, const Vec& Outboard)
+	{
+		// (AIR-SCENE.md item 171; the owner, 25 December 2026, of a ship that is hit: "i also think debris should come off".
+		// A bomb on a deck threw up fire, smoke and a score of glowing scraps a hand across, gone in two seconds; a torpedo
+		// only water. sheets, planks and plates: how many of each, sheet_m, plank_m and plate_m how long; splinters: small dark
+		// ones, seen as streaks; smoking: how many of the great ones are alight and draw smoke after them, for smoke_s;
+		// up_mps and out_mps: how hard they are thrown; smoke_m: how wide a trail grows; splash_m: a piece that long or longer
+		// throws up a splash; most: pieces of all the ships' debris in the air at once, past which a blow throws fewer)
+		const std::string P = std::string("ship_bits.") + (Kind ? Kind : "") + ".";
+		const auto Sound = [](const Vec& V) { return std::fabs(V.X) <= 1.0e7 && std::fabs(V.Y) <= 1.0e7 && std::fabs(V.Z) <= 1.0e7; };
+		if (!Kind || !Has(P + "up_mps.0") || !(std::fabs(Now) <= 1.0e9) || !Sound(At) || !Sound(Ship.Middle) || !(std::fabs(Ship.SeaZ) <= 1.0e7))
+		{
+			return;
+		}
+		auto Of = [&](const std::string& Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Spread = [&](const std::string& Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		Dice D(++WreckSeeds * 7046029254386353131ull ^ PlaceKey(At));
+		int Flying = 0;
+		for (const Bit& B : Bits)
+		{
+			Flying += B.bWreck && Now < B.Born + B.Life ? 1 : 0;
+		}
+		// (all of them until half the room is taken, then fewer)
+		const double Room = Clamp01(2.0 * (1.0 - Flying / SafeNum(Num("ship_bits.most", 420.0), 1.0, 5000.0, 420.0)));
+		const Span Up = Spread("up_mps", 14.0, 34.0, 0.0, 120.0), Out_ = Spread("out_mps", 4.0, 22.0, 0.0, 120.0);
+		const Vec Bow = Vec(Ship.Bow.X, Ship.Bow.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)), Beam(-Bow.Y, Bow.X, 0.0), Away = Vec(Outboard.X, Outboard.Y, 0.0);
+		const bool bSide = Away.Length() > 0.5;
+		// (a speed no ship has, or no number, is none)
+		const Vec Goes = std::hypot(Ship.Goes.X, Ship.Goes.Y) < 60.0 ? Vec(Ship.Goes.X, Ship.Goes.Y, 0.0) : Vec();
+		const double Reach = SafeNum(Num("ship_bits.beyond_m", 7000.0), 0.0, 1.0e5, 7000.0);
+		const Rgb Plank = Picture("ship_bits.plank", Rgb::FromPicture(96, 88, 76)), Raw = Picture("ship_bits.plank_inside", Rgb::FromPicture(126, 114, 96));
+		const Rgb Steel = Picture("ship_bits.plate", Rgb::FromPicture(96, 104, 112)), Bare = Picture("ship_bits.plate_inside", Rgb::FromPicture(58, 50, 44));
+		const Rgb Char = Picture("ship_bits.char", Rgb::FromPicture(24, 22, 20)), Water = Picture("ship_bits.water", Rgb::FromPicture(214, 224, 226));
+		const Rgb Smoke = Picture("ship_bits.smoke", Rgb::FromPicture(46, 41, 37)), Aged = Picture("ship_bits.smoke_old", Rgb::FromPicture(96, 91, 86));
+		// Where a piece is T seconds after it came off: true flight through the air, as Shed's.
+		auto Where = [&](const Bit& B, double T)
+		{
+			return B.From + B.Vel * ((1.0 - std::exp(-B.Drag * T)) / B.Drag) + Wind * (B.Windage * T) + ZUp * (B.Rise * T);
+		};
+		// Thrown, then down through the air at Sink at the last. Returns whether it comes down in the sea; its life ends there,
+		// or where it falls back on her deck.
+		auto Fly = [&](Bit& B, const Span& High, const Span& Far, double Hard, double Sink)
+		{
+			const double Way = 2.0 * Pi * D.U();
+			const Vec Level = bSide ? (Away * D.U(0.35, 1.0) + Bow * (0.5 * D.Bell())).Unit(Away) : Vec(std::cos(Way), std::sin(Way), 0.0);
+			const Vec Start = Level * (Far.Pick(D) * Hard) + ZUp * (High.Pick(D) * Hard);
+			B.Born = Now + D.U(0.0, 0.07);
+			B.From = At + Vec(D.Bell(), D.Bell(), 0.0) * 0.8;
+			B.Drag = 9.8 / Sink;
+			B.Vel = Start + ZUp * Sink + Goes; // (and the way she has on her)
+			B.Rise = -Sink;
+			B.Gravity = 0.0;
+			B.Windage = std::min(1.0, 8.0 / Sink);
+			B.OwnBeyond = Reach;
+			B.bWreck = true;
+			double T = 0.1;
+			bool bSea = false;
+			for (; T < 14.0; T += 0.04)
+			{
+				const Vec Is = Where(B, T);
+				if (Is.Z <= Ship.SeaZ)
+				{
+					bSea = true;
+					break;
+				}
+				const Vec Off = Is - Ship.Middle - Goes * T;
+				if (Is.Z < At.Z && T > 0.4 && std::fabs(Off.Dot(Bow)) < Ship.HalfLong && std::fabs(Off.Dot(Beam)) < 0.92 * Ship.HalfBeam)
+				{
+					break; // (back on her)
+				}
+			}
+			B.Life = T;
+			B.Hold = 0.97;
+			return bSea;
+		};
+		auto Splash = [&](const Bit& B, double M)
+		{
+			const Vec Ends = Where(B, B.Life);
+			const Vec Foot(Ends.X, Ends.Y, Ship.SeaZ + 0.1);
+			const double T0 = B.Born + B.Life, High = 1.5 + 0.8 * M;
+			if (bFilmWater)
+			{
+				// (the filmed column of a shell's splash, a small one)
+				const size_t First = Bits.size();
+				const Rgb Its = Water * D.U(0.92, 1.04);
+				FilmColumn(T0, Foot, High * D.U(0.8, 1.25), 11.0 * std::sqrt(High / 60.0), Its, Its, 1.0, Vec(), D);
+				for (size_t I = First; I < Bits.size(); ++I)
+				{
+					Bits[I].FilmLean = Bits[I].FilmLean * 0.3; // (so low a one is down again before the wind has it)
+					Bits[I].OwnBeyond = 0.6 * Reach;
+					Bits[I].bWreck = true;
+				}
+				return;
+			}
+			for (int I = 0; I < 3; ++I)
+			{
+				Bit W;
+				W.Form = I == 2 ? Bit::Shape::Flat : Bit::Shape::Puff;
+				W.Born = T0 + (I == 1 ? 0.06 : 0.0);
+				W.From = Foot;
+				W.Col = W.Col2 = Water * D.U(0.92, 1.04);
+				W.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+				W.OwnBeyond = 0.6 * Reach;
+				W.bWreck = true;
+				if (I == 2)
+				{
+					W.R0 = 0.4 * M;
+					W.R1 = 1.3 + 1.1 * M;
+					W.Grow = 0.5;
+					W.Life = D.U(4.0, 7.0);
+					W.Alpha = 0.6;
+					W.FadeIn = 0.15;
+					W.Hold = 0.2;
+					W.Heart = 0.7;
+					W.Rough = 0.5;
+				}
+				else
+				{
+					// (a jet out of the hole it makes, drawn out as it goes up, and a lower, wider one round it)
+					const double Rises = High * (I == 0 ? 1.0 : 0.45), Up_ = std::sqrt(2.0 * 9.8 * Rises);
+					W.Vel = ZUp * Up_ + Vec(D.Bell(), D.Bell(), 0.0) * 0.4;
+					W.Gravity = 9.8;
+					W.R0 = 0.16 * High;
+					W.R1 = (I == 0 ? 0.34 : 0.5) * High;
+					W.Along = ZUp;
+					W.Stretch = I == 0 ? 2.4 : 1.2;
+					W.Life = 2.0 * Up_ / 9.8; // (until it is back in the sea)
+					W.Alpha = 0.85;
+					W.FadeIn = 0.03;
+					W.Hold = 0.35;
+					W.Heart = 0.7;
+					W.Rough = 0.7;
+				}
+				Bits.push_back(W);
+			}
+		};
+		if (bFilmWreck && Has(P + "film_m.0"))
+		{
+			// (AIR-SCENE.md item 173; the owner, 25 December 2026, of the pieces below: "The debris doesn't look good". Each was a
+			// flat scrap of about the same size, so together they hung over the ship like confetti. A real blast is
+			// thousands of fragments, most too small to have a shape, thrown fast, stopped by the air within a second, and only
+			// few great pieces. film_m: how wide the filmed blast stands, metres, films how many of them; pieces, piece_m: how
+			// many great ones and how long; piece_kinds: how often each is a sheet of deck, a plate, a length of catwalk or
+			// timbers; piece_up_mps, piece_out_mps: how hard they are thrown; patter: spots of white where small ones strike
+			// the sea)
+			const Rgb Torn = Picture("ship_bits.piece_steel", Rgb::FromPicture(84, 84, 82)), Timber = Picture("ship_bits.piece_wood", Rgb::FromPicture(112, 101, 87));
+			const Rgb Dust = Picture("ship_bits.dust", Rgb::FromPicture(132, 123, 113));
+			const Span WideM = Spread("film_m", 80.0, 110.0, 2.0, 600.0);
+			const int Films = std::clamp(static_cast<int>(std::lround(Of("films", 1.0, 0.0, 4.0))), 0, 4);
+			double Widest = 1.0;
+			for (int I = 0; I < Films; ++I)
+			{
+				const double Wide = WideM.Pick(D) * (I ? D.U(0.6, 0.85) : 1.0);
+				Widest = std::max(Widest, Wide);
+				Bit B;
+				B.Film = 7;
+				// (through her side it comes up with a torpedo's water, a moment after it and behind it, never a brown lump before it)
+				B.Born = Now + I * D.U(0.12, 0.4) + (bSide ? 0.12 : 0.0);
+				B.Nearer = bSide ? -0.12 * Wide : 0.0;
+				B.From = At + Bow * (I ? D.Bell() * 0.12 * Wide : 0.0);
+				B.Vel = Goes;
+				B.Drag = 0.5; // (the air has soon taken her own way off it)
+				B.Windage = 0.3;
+				B.R0 = B.R1 = 0.5 * Wide;
+				B.Stretch = 1.3; // (only for what is off the screen: all of it is inside this)
+				B.Life = DebrisLastsS * std::sqrt(Wide / DebrisWideM); // (a smaller one is as much sooner down as the root of its size)
+				B.Turn = D.U(-0.12, 0.12);
+				B.FilmFlip = D.U() < 0.5;
+				B.FilmLean = bSide ? Away.Unit(Vec()) * 0.25 : Vec(D.Bell(), D.Bell(), 0.0) * 0.06;
+				B.FilmReach = std::max(0.0, SafeNum(Ship.HalfBeam, 0.0, 60.0, 0.0)) + 1.0;
+				B.Col = Dust * D.U(0.92, 1.06);
+				B.Alpha = 1.0;
+				B.OwnBeyond = Reach;
+				B.bWreck = true;
+				Bits.push_back(B);
+			}
+			const Span LongM_ = Spread("piece_m", 3.0, 8.0, 0.2, 60.0), Rise_ = Spread("piece_up_mps", 14.0, 30.0, 0.0, 120.0), Wide_ = Spread("piece_out_mps", 4.0, 16.0, 0.0, 120.0);
+			int Columns = 2;
+			// (the great pieces. Where one of the greatest falls into the sea it throws up low, broad water, not the needle of a
+			// shell's column; the others only beat it white. A splash to each stood along her side like a row of teeth)
+			auto Plunge = [&](const Bit& B, double M)
+			{
+				const Vec Ends = Where(B, B.Life);
+				const Vec Foot(Ends.X, Ends.Y, Ship.SeaZ + 0.1);
+				const double High = (1.8 + 0.5 * std::min(M, 12.0)) * D.U(0.8, 1.2), Broad = D.U(1.15, 1.5);
+				const size_t First = Bits.size();
+				const Rgb Its = Water * D.U(0.9, 1.02);
+				FilmColumn(B.Born + B.Life, Foot, High, 13.0 * std::sqrt(High / WaterHighM), Its, Its, 1.0, Vec(), D);
+				const bool bHigh = Columns > 0 && M > 0.5 * (LongM_.A + LongM_.B);
+				Columns -= bHigh ? 1 : 0;
+				for (size_t I = First; I < Bits.size(); ++I)
+				{
+					Bit& W = Bits[I];
+					if (W.Film == 5)
+					{
+						W.R0 *= 1.3 * Broad;
+						W.R1 *= Broad;
+						W.FilmTall /= Broad;
+						W.Stretch = 1.3 * std::max(1.0, W.FilmTall);
+						W.Alpha = 0.85;
+					}
+					W.FilmLean = W.FilmLean * 0.3;
+					W.OwnBeyond = 0.6 * Reach;
+					W.bWreck = true;
+				}
+				if (!bHigh && Bits.size() > First)
+				{
+					Bits.pop_back(); // (the column, the last FilmColumn lays: its foam stays)
+				}
+			};
+			const int Pieces = static_cast<int>(std::lround(Of("pieces", 5.0, 0.0, 60.0) * Room));
+			double Odds[WreckKinds] = {}, Sum = 0.0;
+			for (int K = 0; K < WreckKinds; ++K)
+			{
+				Odds[K] = SafeNum(Num(P + "piece_kinds." + std::to_string(K), 1.0), 0.0, 1000.0, 1.0);
+				Sum += Odds[K];
+			}
+			for (int I = 0; I < Pieces && Sum > 0.0; ++I)
+			{
+				int Kind_ = 0;
+				for (double Left = D.U() * Sum - Odds[0]; Left > 0.0 && Kind_ + 1 < WreckKinds; Left -= Odds[Kind_])
+				{
+					++Kind_;
+				}
+				// (few are as long as the longest)
+				const double Big = D.U(), M = LongM_.A + (LongM_.B - LongM_.A) * Big * Big;
+				Bit B;
+				B.Film = 8;
+				// (one that would come down on her own deck, where it would be gone as it lands, is thrown again, a little farther)
+				bool bSea = false;
+				for (int Try = 0; Try < 6 && !bSea; ++Try)
+				{
+					bSea = Fly(B, Rise_, Wide_, 1.0 + 0.15 * Try, D.U(20.0, 34.0) + 1.2 * M);
+				}
+				B.R0 = B.R1 = 0.5 * M / WreckFills;
+				// (the longer the slower: ten metres of deck wheel over once in some three seconds)
+				const double Spin = D.U(0.55, 1.1) / std::max(1.0, std::sqrt(M / 3.0)) * (D.U() < 0.5 ? -1.0 : 1.0);
+				B.FilmRate = Spin * WreckPoses;
+				B.FilmFrom = (Kind_ + 0.999 * D.U()) * WreckPoses;
+				B.FilmFlip = D.U() < 0.5;
+				B.Turn = D.U(-Pi, Pi);
+				B.Cart = Spin * D.U(-1.6, 1.6);
+				const double Burnt = D.U(0.0, 0.6);
+				B.Col = (Kind_ == 1 || Kind_ == 2 ? Torn : Timber).Mix(Char, Burnt);
+				B.LitOver = 1.3;
+				B.Alpha = 1.0;
+				Bits.push_back(B);
+				if (bSea)
+				{
+					Plunge(B, M);
+				}
+			}
+			const int Patter = static_cast<int>(std::lround(Of("patter", 10.0, 0.0, 60.0) * Room));
+			for (int I = 0; I < Patter; ++I)
+			{
+				const double Way = 2.0 * Pi * D.U(), Out__ = Widest * D.U(0.1, 0.42);
+				const Vec Level = bSide ? (Away * D.U(0.3, 1.0) + Bow * D.Bell()).Unit(Away) : Vec(std::cos(Way), std::sin(Way), 0.0);
+				const Vec Foot = Vec(At.X, At.Y, Ship.SeaZ + 0.1) + Level * Out__;
+				const Vec Off = Foot - Ship.Middle;
+				if (std::fabs(Off.Dot(Bow)) < Ship.HalfLong && std::fabs(Off.Dot(Beam)) < Ship.HalfBeam + 1.0)
+				{
+					continue; // (on her)
+				}
+				Bit W;
+				W.Form = Bit::Shape::Flat;
+				W.Born = Now + D.U(1.6, 5.0) * std::sqrt(Widest / DebrisWideM);
+				W.From = Foot;
+				W.Col = W.Col2 = Water * D.U(0.9, 1.02);
+				W.R0 = 0.2;
+				W.R1 = D.U(0.5, 1.6);
+				W.Stretch = D.U(1.0, 1.5);
+				W.Spin = Way;
+				W.Grow = 0.5;
+				W.Life = D.U(1.6, 3.4);
+				W.Alpha = 0.7;
+				W.FadeIn = 0.08;
+				W.Hold = 0.2;
+				W.Heart = 0.6;
+				W.Rough = 0.7;
+				W.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+				W.OwnBeyond = 0.4 * Reach;
+				W.bWreck = true;
+				Bits.push_back(W);
+			}
+			return;
+		}
+		// Her deck, her planks and her plates. Sort 0 a sheet of deck, 1 a plank, 2 a plate.
+		const double SplashM = Of("splash_m", 1.2, 0.0, 100.0), SmokeS = Of("smoke_s", 1.9, 0.0, 10.0), SmokeM = Of("smoke_m", 1.7, 0.1, 20.0);
+		int Smoking = static_cast<int>(std::lround(Of("smoking", 4.0, 0.0, 30.0) * Room));
+		const char* const Many[3] = { "sheets", "planks", "plates" };
+		const Span LongM[3] = { Spread("sheet_m", 3.0, 6.5, 0.1, 40.0), Spread("plank_m", 1.6, 4.5, 0.1, 40.0), Spread("plate_m", 0.6, 2.2, 0.05, 40.0) };
+		for (int Sort = 0; Sort < 3; ++Sort)
+		{
+			const int N = static_cast<int>(std::lround(Of(Many[Sort], Sort == 0 ? 2.0 : 10.0, 0.0, 200.0) * Room));
+			for (int I = 0; I < N; ++I)
+			{
+				const double M = LongM[Sort].Pick(D);
+				Bit B;
+				B.Form = Bit::Shape::Plate;
+				// (long and thin, a plank; a sheet or a plate as long as it is wide or twice)
+				B.Stretch = Sort == 1 ? D.U(7.0, 13.0) : D.U(1.2, 2.2);
+				B.R0 = B.R1 = 0.5 * M / B.Stretch;
+				B.Rough = Sort == 1 ? 0.15 : 0.5;
+				const bool bSea = Fly(B, Up, Out_, Sort == 0 ? 0.72 : 1.0, Sort == 0 ? D.U(17.0, 26.0) : Sort == 1 ? D.U(24.0, 38.0) : D.U(28.0, 55.0));
+				B.Along = Vec(D.Bell(), D.Bell(), D.Bell()).Unit(Vec(1.0, 0.0, 0.0));
+				B.Face = B.Along.Cross(Vec(D.Bell(), D.Bell(), D.Bell())).Unit(B.Along.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0)));
+				// (the longer the slower: a sheet of deck wheels over about once in two seconds)
+				const double Spin = D.U(5.0, 11.0) / std::max(1.0, std::sqrt(M));
+				B.Tumble = Spin * (D.U() < 0.5 ? -1.0 : 1.0) * D.U(0.5, 1.3);
+				B.Cart = Spin * (D.U() < 0.5 ? -1.0 : 1.0) * D.U(0.4, 1.0);
+				const double Burnt = D.U(0.0, 0.75);
+				B.Col = (Sort == 2 ? Steel : Plank).Mix(Char, Burnt);
+				B.Col2 = (Sort == 2 ? Bare : Raw).Mix(Char, 0.8 * Burnt);
+				B.Glint = Sort == 2 ? 0.7 : 0.0;
+				B.Alpha = 1.0;
+				B.FadeIn = 0.004;
+				B.Heart = 1.0;
+				B.Rim = 1.0;
+				B.Inner = 0.6;
+				B.LeastPx = 1.2;
+				B.LeastKeep = 0.55;
+				B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+				if (Sort == 0)
+				{
+					// (a sheet of deck is planks that still hold together: side by side, each broken off where it broke, each
+					// burnt its own share, so its ends are ragged and it is seen to be timber)
+					const double Across = M / B.Stretch;
+					const int Planks = std::clamp(static_cast<int>(std::lround(Across / 0.75)), 3, 7);
+					const double Wide = Across / Planks;
+					for (int K = 0; K < Planks; ++K)
+					{
+						Bit One = B;
+						const double Long = M * D.U(0.62, 1.0);
+						One.R0 = One.R1 = 0.5 * Wide * 1.2; // (its outline draws in at the ends: a little wider, or the sky shows between)
+						One.Stretch = Long / (1.2 * Wide);
+						One.Beside = (K + 0.5) * Wide - 0.5 * Across;
+						One.Ahead = 0.5 * (M - Long) * D.U(-1.0, 1.0);
+						One.Rough = 0.12;
+						const double Scorched = std::clamp(Burnt + D.U(-0.25, 0.25), 0.0, 0.9);
+						One.Col = Plank.Mix(Char, Scorched);
+						One.Col2 = Raw.Mix(Char, 0.8 * Scorched);
+						One.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+						Bits.push_back(One);
+					}
+				}
+				else
+				{
+					Bits.push_back(B);
+				}
+				if (bSea && M >= SplashM)
+				{
+					Splash(B, std::min(M, 6.0));
+				}
+				if (Smoking > 0 && bFilmSmoke && (Sort == 0 || I % 3 == 0))
+				{
+					// (alight: its smoke lies along the way it has come, thickest where it left her, and rolls off down the wind)
+					--Smoking;
+					const double Lasts = std::min(SmokeS * D.U(0.7, 1.3), 0.9 * B.Life);
+					// (so close behind one another that they are one trail, not a row of balls: closer than one is wide)
+					const int Puffs = std::clamp(static_cast<int>(Lasts / 0.1), 3, 36);
+					for (int K = 0; K < Puffs; ++K)
+					{
+						const double T = Lasts * (K + D.U(0.2, 0.8)) / Puffs, Thin = 1.0 - 0.6 * T / Lasts;
+						const Vec Then = Where(B, T), Next = Where(B, T + 0.05);
+						Bit S;
+						S.Film = 2;
+						S.FilmFlip = D.U() < 0.5;
+						S.FilmFrom = D.U(0.0, 0.3 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+						S.FilmSeat = Vec(At.X, At.Y, Ship.SeaZ);
+						S.Born = B.Born + T;
+						S.From = Then;
+						S.Vel = (Next - Then) * (20.0 * 0.22);
+						S.Drag = 2.5;
+						S.Rise = D.U(0.2, 0.7);
+						S.Windage = 0.9;
+						S.Life = D.U(2.6, 5.2) * (0.5 + 0.5 * Thin);
+						S.R0 = 0.42 * SmokeM * Thin;
+						S.RMid = 0.7 * SmokeM * Thin;
+						S.R1 = 1.25 * SmokeM * (0.5 + 0.5 * Thin);
+						S.GrowBy = 0.4;
+						S.GrowEarly = 0.5;
+						S.Grow = 0.6;
+						S.Turn = D.U(-Pi, Pi);
+						S.Col = Smoke * D.U(0.85, 1.1);
+						S.Col2 = Aged * D.U(0.9, 1.1);
+						S.Alpha = D.U(0.75, 0.95) * (0.45 + 0.55 * Thin);
+						S.FadeIn = 0.02;
+						S.Hold = 0.1;
+						S.FilmHot = 0.75 * Thin;
+						S.FilmHotS = 0.28 * Thin;
+						S.FilmPaint = 0.4;
+						S.FilmRollS = 1.6;
+						S.OwnBeyond = Reach;
+						S.LeastPx = 1.5;
+						S.LeastKeep = 0.4;
+						S.bWreck = true;
+						Bits.push_back(S);
+					}
+				}
+			}
+		}
+		// Splinters: too small to have a shape, and by far the most.
+		const int Splinters = static_cast<int>(std::lround(Of("splinters", 24.0, 0.0, 200.0) * Room));
+		for (int I = 0; I < Splinters; ++I)
+		{
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			Fly(B, Up, Out_, D.U(0.6, 1.35), D.U(18.0, 45.0));
+			B.R0 = B.R1 = D.U(0.05, 0.16);
+			B.Col = (I % 3 ? Plank : Raw).Mix(Char, D.U(0.1, 0.8));
+			B.Col2 = B.Col;
+			B.Alpha = 1.0;
+			B.FadeIn = 0.004;
+			B.Heart = 0.8;
+			B.Rim = 0.4;
+			B.LeastPx = 1.0;
+			Bits.push_back(B);
+		}
+	}
+
 	void Battle::TornFireball(double Now, const Vec& At, const Vec& Vel, double SpanM, Dice& D, double Across, double Hang, double Whiter)
 	{
 		// (art director 04:40Z: a short torn fireball, never a ball: the airframe tears along a few ways at once, so the
@@ -12380,6 +14339,7 @@ namespace TheaterFx
 		R.Old = Picture(Has(P + "colour_old.0") ? P + "colour_old" : std::string("steam.colour_old"), Rgb::FromPicture(226, 230, 236));
 		R.Shadow = Picture("steam.shadow", Rgb::FromPicture(186, 194, 208));
 		R.ShadowK = Safe(Num("steam.shadow_k", 0.0), 0.0, 1.0, 0.0);
+		R.bSmoke = Num(P + "film", 0.0) > 0.5;
 		R.SideShade = Safe(Num("steam.side_shade", 0.0), 0.0, 1.0, 0.0);
 		R.Cap = Safe(Num(P + "cap", 0.0), 0.0, 1.0, 0.0);
 		R.CapWide = Safe(Num(P + "cap_wide", 2.0), 1.0, 6.0, 2.0);
@@ -12449,6 +14409,10 @@ namespace TheaterFx
 				B.Col = B.Col.Mix(R.Shadow, R.SideShade * Away);
 				B.Col2 = B.Col2.Mix(R.Shadow, R.SideShade * Away);
 			}
+		}
+		if (R.bSmoke)
+		{
+			HatchBillow(B, Hits.SmokeInk);
 		}
 		Bits.push_back(B);
 		if (R.Cap > 0.0)
@@ -12735,6 +14699,7 @@ namespace TheaterFx
 			B.Rough = 0.3;
 			B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			B.Turn = D.U(0.0, 2.0 * Pi);
+			HatchBillow(B, BillowInk);
 			Bits.push_back(B);
 		}
 		// (the embers: orange, thrown up and out in short arcs, cooling to dull red as they fall)
@@ -12743,6 +14708,7 @@ namespace TheaterFx
 		// over 1: most go low and slow and a few high (the power their heights are skewed by), one in four leaves a
 		// few frames late, they start from across the hatch and some are thrown wide, so the flash is the pop's
 		// first frame and no frame shows an even fan)
+		const size_t HotFrom = Bits.size();
 		const bool bUneven = R.EmberUneven > 1.0;
 		const int NEmbers = static_cast<int>(std::lround(R.Embers.Pick(D)));
 		for (int I = 0; I < NEmbers; ++I)
@@ -12768,6 +14734,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		// (now and then a dark fragment, tumbling: a hatch cover's catch, a shell case; from a tank it lands and lies
 		// a moment, from a ship's deck it is gone when it comes down)
 		if (D.U() < R.FragmentOdds)
@@ -12940,6 +14907,26 @@ namespace TheaterFx
 		R.Col = Picture(P + "column_colour", Rgb::FromPicture(70, 60, 50));
 		R.Top = Picture(P + "column_top", Rgb::FromPicture(110, 100, 88));
 		return R;
+	}
+
+	const Battle::RunRows& Battle::RowsNow()
+	{
+		// (SetBrisk: kept from the first frame on. They hang on the recipe alone, which is Setup's, and on SetLandGrade,
+		// whose colours are other lines of it; about a hundred lines are looked up by name for them, in every frame of
+		// every battle, a fire in it or not)
+		if (!bBrisk || !RowsKept.bRead || RowsKept.bGrade != bLandGrade)
+		{
+			RowsKept.Tongues = TongueRowOf();
+			RowsKept.bLandTongues = Has("fire.land_tongues.every_s");
+			RowsKept.LandTongues = RowsKept.bLandTongues ? TongueRowOf(true) : TongueRow();
+			RowsKept.bVentTongues = Has("fire.vent_tongues.every_s");
+			RowsKept.VentTongues = RowsKept.bVentTongues ? TongueRowOf(true, true) : TongueRow();
+			RowsKept.Glow = GlowRowOf();
+			RowsKept.Late = LateRowOf();
+			RowsKept.bGrade = bLandGrade;
+			RowsKept.bRead = true;
+		}
+		return RowsKept;
 	}
 
 	double Battle::LateShare(const LateRow& R, uint64_t Seed, double Start, double T)
@@ -13558,6 +15545,7 @@ namespace TheaterFx
 			Bits.back().Rim = 0.35;
 		}
 		// (the sparks: up through it and out of its top, falling back cooled)
+		const size_t HotFrom = Bits.size();
 		for (double Owed = R.JetSparks; Owed > 0.0; Owed -= 1.0)
 		{
 			if (Owed < 1.0 && !(D.U() < Owed))
@@ -13587,6 +15575,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		// (its smoke: black, rolling up and off down the wind. First cut: one puff from its top by the dice, a chain
 		// of separate blobs. Now by the clock, a puff each jet_smoke_every_s, two in five from its sides in its upper
 		// half and the rest from its top, each born wider than the way to the one before it)
@@ -13622,6 +15611,7 @@ namespace TheaterFx
 			B.Rough = bRoar ? 0.42 : 0.3;
 			B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			B.Turn = D.U(0.0, 2.0 * Pi);
+			HatchBillow(B, BillowInk);
 			Bits.push_back(B);
 		}
 	}
@@ -13694,6 +15684,7 @@ namespace TheaterFx
 		const double Uneven = Safe(Num(P + "spark_uneven", 1.0), 1.0, 6.0, 1.0);
 		const bool bUneven = Uneven > 1.0;
 		Dice Du(PlaceKey(At) * 0x9E3779B97F4A7C15ull ^ static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Now) * 1000.0)) ^ 0x5BA2C5ull ^ (Own >> 7));
+		const size_t HotFrom = Bits.size();
 		for (int I = 0; I < NSparks; ++I)
 		{
 			const double Out_ = Cone * std::sqrt(D.U()), Round_ = D.U(0.0, 2.0 * Pi);
@@ -13728,6 +15719,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		if (bSmall)
 		{
 			return; // (a small arm's: its flash and its sparks, and its shot takes no place among those followed)
@@ -14364,6 +16356,36 @@ namespace TheaterFx
 		auto Sane = [](const Rgb& C, const Rgb& Usual) { return C.R == C.R && C.G == C.G && C.B == C.B ? C : Usual; };
 		R.PaleUpCol = Sane(Picture(P + "pale_up_colour", R.Col2), R.Col2);
 		R.PaleUpLit = Sane(Picture(P + "pale_up_lit", R.Lit), R.Lit);
+		R.Roll.bOn = Num(P + "roll.on", 0.0) > 0.5;
+		if (R.Roll.bOn)
+		{
+			OilRow::RollRow& W = R.Roll;
+			const std::string Q = P + "roll.";
+			W.SwayLeast = SafeNum(Num(Q + "sway_least_mps", W.SwayLeast), 0.0, 10.0, W.SwayLeast);
+			W.Sway = SafeNum(Num(Q + "sway", W.Sway), 0.0, 2.0, W.Sway);
+			W.Gust = SafeNum(Num(Q + "gust", W.Gust), 0.0, 0.9, W.Gust);
+			W.Puff = SafeNum(Num(Q + "puff", W.Puff), 0.0, 0.9, W.Puff);
+			W.Eddy = SafeNum(Num(Q + "eddy", W.Eddy), 0.0, 2.0, W.Eddy);
+			W.Shear = SafeNum(Num(Q + "shear", W.Shear), 0.0, 5.0, W.Shear);
+			W.BeyondM = SafeNum(Num(Q + "beyond_m", W.BeyondM), 0.0, 20000.0, W.BeyondM);
+			W.LongOdds = SafeNum(Num(Q + "long_odds", W.LongOdds), 0.0, 1.0, W.LongOdds);
+			W.Turn = SafeNum(Num(Q + "turn", W.Turn), 0.0, 3.2, W.Turn);
+			W.ThinUp = SafeNum(Num(Q + "thin_up", W.ThinUp), 0.0, 1.0, W.ThinUp);
+			W.PaleUp = SafeNum(Num(Q + "pale_up", W.PaleUp), 0.0, 1.0, W.PaleUp);
+			W.Ink = SafeNum(Num(Q + "ink", W.Ink), 0.05, 4.0, W.Ink);
+			W.LitInk = SafeNum(Num(Q + "lit_ink", W.LitInk), 0.05, 4.0, W.LitInk);
+			auto Two = [&](Span& V, const char* Key, double Least, double Most)
+			{
+				const Span Usual = V;
+				V = Range(Q + Key, Usual.A, Usual.B);
+				Held2(V, Least, Most, Usual.A, Usual.B);
+			};
+			Two(W.Life, "life_s", 2.0, 300.0);
+			Two(W.LongLife, "long_life_s", 2.0, 300.0);
+			Two(W.Size, "size", 0.05, 4.0);
+			Two(W.Thins, "thins", 0.01, 0.95);
+			Two(W.Drawn, "drawn", 1.0, 8.0);
+		}
 		R.TakeS = SafeNum(Num(P + "take_s", 0.0), 0.0, 3600.0, 0.0);
 		R.TakeFrom = SafeNum(Num(P + "take_from", 0.25), 0.05, 1.0, 0.25);
 		R.FlameBeyond = SafeNum(Num(P + "flame_beyond_m", 0.0), 0.0, 1.0e5, 0.0);
@@ -14539,6 +16561,68 @@ namespace TheaterFx
 		Sources.push_back(S);
 	}
 
+	void Battle::ShipFireMove(double Now, int Id, const Vec& AtIn, const Vec& Lies, const Vec& Velocity)
+	{
+		const double Half = std::hypot(Lies.X, Lies.Y);
+		if (!IsAPlace(AtIn) || !(std::fabs(Now) <= 1.0e9) || !(Half > 1.0) || !(Half < 1000.0))
+		{
+			return;
+		}
+		for (size_t I = Sources.size(); I-- > 0;)
+		{
+			Source& S = Sources[I];
+			if (S.Kind != 2 || S.Id != Id || !S.bLine)
+			{
+				continue;
+			}
+			// (as ShipFire laid it: the burning part of her, about its own middle)
+			const Vec Ahead = Vec(Lies.X, Lies.Y, 0.0) * (1.0 / Half), Was = S.At, WasA = S.SlickA, WasB = S.SlickB;
+			const Vec At = Vec(AtIn.X, AtIn.Y, std::max(AtIn.Z, Height(AtIn.X, AtIn.Y))) + Ahead * (0.5 * (S.Oil.Line.A + S.Oil.Line.B) * Half);
+			const bool bTurned = WasA.Dot(Ahead) < WasA.Length() * (1.0 - 1e-12);
+			if (bTurned)
+			{
+				S.SlickA = Ahead * WasA.Length();
+				S.SlickB = Vec(-Ahead.Y, Ahead.X, 0.0) * WasB.Length();
+			}
+			// (what lies on her goes round with her too, each piece as far along her and to one side as it was: MoveSource
+			// takes them along, and no farther)
+			const double LongSq = std::max(WasA.Dot(WasA), 1e-6), WideSq = std::max(WasB.Dot(WasB), 1e-6);
+			auto Turned = [&](const Vec& P)
+			{
+				const Vec Off = P - Was;
+				return Was + S.SlickA * (Off.Dot(WasA) / LongSq) + S.SlickB * (Off.Dot(WasB) / WideSq) + ZUp * Off.Z;
+			};
+			if (S.Ride != 0 && bTurned)
+			{
+				for (Bit& B : Bits)
+				{
+					if (B.Ride == S.Ride)
+					{
+						B.From = Turned(B.From);
+					}
+				}
+			}
+			for (Vec& Head : S.Heads)
+			{
+				Head = (bTurned ? Turned(Head) : Head) + (At - Was);
+			}
+			MoveSource(S, Now, At, Velocity);
+			return; // (the last of that Id: one lit again stands behind the one it put out)
+		}
+	}
+
+	void Battle::ShipFireShut(int Id)
+	{
+		for (size_t I = Sources.size(); I-- > 0;)
+		{
+			if (Sources[I].Kind == 2 && Sources[I].Id == Id && Sources[I].bLine)
+			{
+				Sources[I].bSides = false;
+				return;
+			}
+		}
+	}
+
 	void Battle::BlockFire(double Now, int Id, const Vec& AtIn, double Reach, const char* Kind, const std::vector<FireSeat>& Seats, double Until, double Since)
 	{
 		const size_t Before = Sources.size();
@@ -14591,7 +16675,7 @@ namespace TheaterFx
 			const Source& S = Sources[I];
 			if (S.Kind == 2 && S.Id == Id)
 			{
-				const bool bOval = S.Oil.SlickLong > 0.0; // (else its heads stand in a round place)
+				const bool bOval = S.Oil.SlickLong > 0.0 || S.bLine; // (else its heads stand in a round place)
 				Long = bOval ? S.SlickA : Vec(S.Oil.HeadSpread * S.Across, 0.0, 0.0);
 				Wide = bOval ? S.SlickB : Vec(0.0, S.Oil.HeadSpread * S.Across, 0.0);
 				return true;
@@ -15805,39 +17889,75 @@ namespace TheaterFx
 		return 1;
 	}
 
-	void Battle::FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D)
+	void Battle::FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt)
 	{
-		// (the sea beaten white where it stands: what is seen of its foot from high up, and under its last mist)
-		Bit Beaten;
-		Beaten.Form = Bit::Shape::Flat;
-		Beaten.Born = T0 + 0.1;
-		Beaten.From = At;
-		Beaten.From.Z = Height(At.X, At.Y) + 0.08;
-		Beaten.R0 = 0.07 * High;
-		Beaten.R1 = 0.27 * High;
-		Beaten.Grow = 0.45;
-		Beaten.Life = 1.5 * Lasts;
-		Beaten.Stretch = D.U(1.0, 1.2);
-		Beaten.Spin = D.U(0.0, 2.0 * Pi);
-		Beaten.Turn = D.U(0.0, 2.0 * Pi);
-		Beaten.Col = Beaten.Col2 = Water;
-		Beaten.Alpha = 0.85;
-		Beaten.FadeIn = 0.3;
-		Beaten.Hold = 0.55;
-		Beaten.Heart = 0.8;
-		Beaten.Inner = 0.5;
-		Beaten.Rim = 0.0;
-		Beaten.Rough = 0.5;
-		Beaten.ShadeK = 0.0;
-		Beaten.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
-		Bits.push_back(Beaten);
+		// (the film is a 60 m column's, 11 s from the hit to its last mist; a lower one is as much sooner over as the root of its
+		// height, and its row's own times have it within a quarter of that)
+		const double Own = WaterLastsS * std::sqrt(High / WaterHighM), Whole = std::clamp(Lasts, 0.8 * Own, 1.25 * Own);
+		// (the sea beaten white where it stands: what is seen of its foot from high up, and under its last mist. A round patch
+		// and smaller ones torn off it on every side, so that from low over the sea its near edge is no ruled line)
+		const int Torn = bSkirt ? 3 : 0, Splashes = bSkirt ? 7 : 0, Early = 4;
+		const double Start = bSkirt ? D.U(0.0, 2.0 * Pi) : 0.0;
+		for (int I = 0; I <= Torn; ++I)
+		{
+			const double Way = I > 0 ? Start + 2.0 * Pi * (I + D.U(-0.3, 0.3)) / Torn : 0.0, Off = I > 0 ? High * D.U(0.2, 0.34) : 0.0;
+			Bit Beaten;
+			Beaten.Form = Bit::Shape::Flat;
+			Beaten.Born = T0 + 0.1 + (I > 0 ? D.U(0.1, 0.5) : 0.0);
+			Beaten.From = At + Vec(std::cos(Way), std::sin(Way), 0.0) * Off;
+			Beaten.From.Z = Height(Beaten.From.X, Beaten.From.Y) + 0.08;
+			Beaten.R1 = High * (I > 0 ? D.U(0.13, 0.22) : 0.27);
+			Beaten.R0 = 0.26 * Beaten.R1;
+			Beaten.Grow = 0.45;
+			Beaten.Life = (I > 0 ? D.U(0.5, 0.9) : 1.5) * Lasts;
+			Beaten.Stretch = D.U(1.0, I > 0 ? 1.8 : 1.2);
+			Beaten.Spin = D.U(0.0, 2.0 * Pi);
+			Beaten.Turn = D.U(0.0, 2.0 * Pi);
+			Beaten.Col = Beaten.Col2 = Water;
+			Beaten.Alpha = I > 0 ? D.U(0.35, 0.55) : 0.85;
+			Beaten.FadeIn = 0.3;
+			Beaten.Hold = I > 0 ? 0.4 : 0.5;
+			Beaten.Heart = I > 0 ? 0.5 : 0.75;
+			Beaten.Inner = 0.45;
+			Beaten.Rim = 0.0;
+			Beaten.Graze = bSkirt ? 0.3 : 1.0;
+			Beaten.Rough = 0.25;
+			Beaten.ShadeK = 0.0;
+			Beaten.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+			Bits.push_back(Beaten);
+		}
+		// (the skirt: low splashes of the water thrown out round its foot, the same film, wide and about an eighth as high; the
+		// first four as it strikes, the further out the later, as the wave under it runs out, and three more as the column
+		// comes down on the sea again)
+		for (int I = 0; I < Splashes; ++I)
+		{
+			const bool bFirst = I < Early;
+			const double Way = Start + 2.0 * Pi * (bFirst ? (I + 0.5 + D.U(-0.3, 0.3)) / Early : (I - Early + D.U(-0.3, 0.3)) / (Splashes - Early));
+			const double Low = High * D.U(0.08, 0.16), Off = High * (bFirst ? D.U(0.1, 0.27) : D.U(0.08, 0.2));
+			Bit S;
+			S.Film = 5;
+			S.Born = T0 + (bFirst ? 0.1 + 0.22 * Whole * Off / High * D.U(0.8, 1.2) : Whole * D.U(0.26, 0.46));
+			S.Life = std::min((bFirst ? 0.6 : 0.36) * Whole, WaterLastsS * std::sqrt(Low / WaterHighM) * D.U(1.2, 1.7));
+			const double Tall = Low * WaterTallM / WaterHighM;
+			S.R1 = 0.25 * Tall * D.U(2.0, 3.4);
+			S.R0 = S.R1 * D.U(0.9, 1.3);
+			S.FilmTall = 0.5 * Tall / S.R1;
+			S.Stretch = std::max(1.0, S.FilmTall) * 1.3;
+			S.From = At + Vec(std::cos(Way), std::sin(Way), 0.0) * Off + ZUp * (0.5 * Tall - Tall * WaterUnderM / WaterTallM);
+			S.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
+			S.FilmFlip = D.U() < 0.5;
+			S.FilmLean = Vec(std::cos(Way), std::sin(Way), 0.0) * (0.05 * High);
+			S.bAfloat = true;
+			S.Col = Water;
+			S.Col2 = Foot;
+			S.LitOver = Over;
+			S.Alpha = D.U(0.7, 0.95);
+			Bits.push_back(S);
+		}
 		Bit B;
 		B.Film = 5;
 		B.Born = T0;
-		// (the film is a 60 m column's, 11 s from the hit to its last mist; a lower one is as much sooner over as the root of its
-		// height, and its row's own times have it within a quarter of that)
-		const double Own = WaterLastsS * std::sqrt(High / WaterHighM);
-		B.Life = std::clamp(Lasts, 0.8 * Own, 1.25 * Own);
+		B.Life = Whole;
 		const double Tall = High * WaterTallM / WaterHighM * D.U(0.92, 1.08);
 		B.R1 = 0.25 * Tall * D.U(0.88, 1.14);
 		B.R0 = B.R1 * D.U(0.84, 1.22); // (the picture's half width at its top, R1 at its foot: two films, and no two columns of one salvo alike)
@@ -15949,6 +18069,148 @@ namespace TheaterFx
 			OutFilm[Tell + 5] = static_cast<float>(Eased((-In.Z - 0.1) / 0.4)); // (from high up its foot is lost in the white water it stands in)
 		}
 		B.bShown = true;
+		return 1;
+	}
+
+	bool Battle::HasWreckRows() const
+	{
+		for (const char* Kind : { "bomb500", "bomb250", "how150", "how105", "torpedo", "boom", "magazine" })
+		{
+			if (Has(std::string("ship_bits.") + Kind + ".film_m.0"))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	double Battle::DebrisPicture(double Share)
+	{
+		// (debris.cpp's Opens the other way round. A picture is of the time from its own moment to the next one's, so it is
+		// whole half way between the two)
+		const double At = (std::sqrt(0.0576 + 3.04 * Clamp01(Share)) - 0.24) / 1.52;
+		return std::clamp(At * DebrisFrames - 0.5, 0.0, DebrisFrames - 1.01);
+	}
+
+	void Battle::LaySided(int Slot, const Bit& B, double Now, const Vec& Side, const Vec& Up_, const Vec& In, double Alpha, const View& Eye)
+	{
+		// The sheet holds how pale each spot is under a light from the right, from above and from the left. How much of its
+		// light comes from the picture's side and from above; the rest, the sky's and what falls from behind the eye, reaches
+		// all of it alike; and seen against the sun it stands in its own shade.
+		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
+		const double Of = Eye.Sun.Dot(Side), Above = std::max(0.0, Eye.Sun.Dot(Up_)), Front = -Eye.Sun.Dot(In);
+		const double All = Day * (std::fabs(Of) + Above + 0.7 * std::max(0.0, Front)) + 0.35;
+		const double Aside = Day * std::fabs(Of) / All, Over = (Day * Above + 0.18) / All;
+		const double Lights = (1.0 - 0.4 * Day * std::max(0.0, -Front)) * std::clamp(B.LitOver, 0.2, LitGain) / LitGain;
+		const double Shares[3] = { B.Col.R * Eye.SmokeLight.R * Lights, B.Col.G * Eye.SmokeLight.G * Lights, B.Col.B * Eye.SmokeLight.B * Lights };
+		uint8_t Inks[4] = { 0, 0, 0, Byte(Clamp01(Alpha)) };
+		for (size_t K = 0; K < 3; ++K)
+		{
+			Inks[K] = bSrgbBytes ? ByteGamma(Clamp01(Shares[K])) : Byte(Clamp01(Shares[K]));
+		}
+		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
+		for (size_t O = First; O < First + PointsPerPuff; ++O)
+		{
+			std::copy(Inks, Inks + 4, OutRgba.begin() + static_cast<std::ptrdiff_t>(O * 4));
+		}
+		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
+		if (OutFilm.size() >= Tell + FilmTold)
+		{
+			const double Age = Now - B.Born;
+			double Picture = DebrisPicture(Age / B.Life);
+			if (B.Film == 8)
+			{
+				// (which piece, and how far round it has come: from its last pose it goes on to its first)
+				const double Row = std::floor(B.FilmFrom / WreckPoses), Pose = std::fmod(B.FilmFrom - Row * WreckPoses + B.FilmRate * Age, WreckPoses);
+				Picture = Row * WreckPoses + std::clamp(Pose < 0.0 ? Pose + WreckPoses : Pose, 0.0, WreckPoses - 0.001);
+			}
+			OutFilm[Tell] = static_cast<float>(B.Film);
+			OutFilm[Tell + 1] = static_cast<float>(Picture);
+			OutFilm[Tell + 2] = static_cast<float>((Of >= 0.0) != B.FilmFlip ? Aside : -Aside);
+			OutFilm[Tell + 3] = static_cast<float>(Over);
+			OutFilm[Tell + 4] = OutFilm[Tell + 5] = 0.0f;
+		}
+		B.bShown = true;
+	}
+
+	int Battle::LayDebris(int Slot, const Bit& B, double Now, const View& Eye)
+	{
+		const double Age = Now - B.Born;
+		if (Age < 0.0 || !(B.Life > 0.0) || Age > B.Life || Now > B.CutAt || !bFilmWreck)
+		{
+			return 0;
+		}
+		auto Eased = [](double K) { K = Clamp01(K); return K * K * (3.0 - 2.0 * K); };
+		const Vec Is = Where(B, Age), To = Is - Eye.Eye;
+		const double Dist = To.Length();
+		if (Dist > std::max(Beyond, B.OwnBeyond) || To.Dot(Eye.Forward) < -B.R1)
+		{
+			return 0;
+		}
+		// (its last haze thins out over the end of the film; and it is never a sheet across a lens that comes into it)
+		const double A = B.Alpha * (1.0 - Eased((Age / B.Life - 0.86) / 0.14)) * Eased((Dist - 0.25 * B.R1) / std::max(0.6 * B.R1, 0.01));
+		if (A < 0.004)
+		{
+			return 0;
+		}
+		// (it stands on her deck and turns to the eye about the upright; from high up it leans back a part of the way, as a
+		// column of water does)
+		const Vec In = To * (1.0 / std::max(Dist, 1e-6));
+		const Vec Level = Vec(In.Y, -In.X, 0.0).Unit(Eye.Right);
+		const Vec Across_ = Level.Dot(Eye.Right) < 0.0 ? Level * -1.0 : Level;
+		const double Steep = Eased((-In.Z - 0.25) / 0.6);
+		const Vec Facing = Across_.Cross(In);
+		const Vec Lifted = (ZUp * (1.0 - 0.8 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.8 * Steep)).Unit(ZUp);
+		const Vec Side = B.FilmFlip ? Across_ * -1.0 : Across_;
+		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * (B.FilmReach * (1.0 - Steep));
+		const double Wide = 2.0 * B.R1, Under = Wide * DebrisUnderM / DebrisWideM, C = std::cos(B.Turn), S = std::sin(B.Turn);
+		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
+		for (int I = 0; I < PointsPerPuff; ++I)
+		{
+			double U = 0.5, V = 0.5;
+			FilmSpot(I, U, V);
+			const double X = (U - 0.5) * Wide, Y = (1.0 - V) * Wide - Under; // (Y: over the deck it broke out of)
+			const double Off = X * C - Y * S, High = X * S + Y * C;
+			Out[First + static_cast<size_t>(I)] = Is + Side * Off + Lifted * High + B.FilmLean * std::max(0.0, High) + Toward * Eased(-High / std::max(0.6 * Under, 0.01));
+		}
+		LaySided(Slot, B, Now, Across_, Lifted, In, A, Eye);
+		return 1;
+	}
+
+	int Battle::LayWreck(int Slot, const Bit& B, double Now, const View& Eye)
+	{
+		const double Age = Now - B.Born;
+		if (Age < 0.0 || !(B.Life > 0.0) || Age > B.Life || Now > B.CutAt || !bFilmWreck)
+		{
+			return 0;
+		}
+		const Vec Is = Where(B, Age), To = Is - Eye.Eye;
+		const double Dist = To.Length();
+		if (Dist > std::max(Beyond, B.OwnBeyond) || To.Dot(Eye.Forward) < 0.0)
+		{
+			return 0;
+		}
+		// (under two points across it is a speck that fades; and it thins before a lens that it would fill)
+		const double Px = 2.0 * B.R1 * std::max(Eye.PixelsPerRadian, 1.0) / std::max(Dist, 1e-6);
+		const double A = B.Alpha * Clamp01((Px - 1.0) / 1.5) * Clamp01((Dist - 0.7 * B.R1) / std::max(1.5 * B.R1, 0.01));
+		if (A < 0.004)
+		{
+			return 0;
+		}
+		// (square to the eye's line to it, wheeling there: how it turns over is in its pictures)
+		const Vec In = To * (1.0 / std::max(Dist, 1e-6));
+		const Vec Level = (Eye.Right - In * Eye.Right.Dot(In)).Unit(Eye.Right), Plumb = Level.Cross(In).Unit(Eye.Up);
+		const Vec Upward = Plumb.Dot(Eye.Up) < 0.0 ? Plumb * -1.0 : Plumb;
+		const double By = B.Turn + B.Cart * Age, C = std::cos(By), S = std::sin(By);
+		const Vec Across_ = Level * C + Upward * S, Lifted = Upward * C - Level * S, Side = B.FilmFlip ? Across_ * -1.0 : Across_;
+		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
+		for (int I = 0; I < PointsPerPuff; ++I)
+		{
+			double U = 0.5, V = 0.5;
+			FilmSpot(I, U, V);
+			Out[First + static_cast<size_t>(I)] = Is + Side * ((2.0 * U - 1.0) * B.R1) + Lifted * ((1.0 - 2.0 * V) * B.R1);
+		}
+		LaySided(Slot, B, Now, Across_, Lifted, In, A, Eye);
 		return 1;
 	}
 
@@ -16165,7 +18427,7 @@ namespace TheaterFx
 		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
 		if (OutFilm.size() >= Tell + FilmTold)
 		{
-			OutFilm[Tell] = 7.0f;
+			OutFilm[Tell] = 9.0f;
 			OutFilm[Tell + 1] = static_cast<float>(B.FilmFrom + (bAhead ? ShotFrames : 0) + ShotPicture(Film));
 			OutFilm[Tell + 2] = static_cast<float>(Of >= 0.0 ? Aside : -Aside);
 			OutFilm[Tell + 3] = static_cast<float>(Over);
@@ -16328,6 +18590,79 @@ namespace TheaterFx
 		B.FilmGlow = bFlames && S.OutAt < 0.0 ? D.U(0.35, 0.75) : 0.0;
 	}
 
+	void Battle::RollColumn(Bit& B, const Source& S, double T, bool bFlames) const
+	{
+		// A burning vehicle's column (the row tanksmoke; the owner, 24 December 2026: "The smoke needs to be more realistic
+		// though"). All its pieces went one way at one pace and lived as long, so from afar it stood as a smooth ribbed cone
+		// with a flat top. A real one is swung about by the wind, whole: smoke that leaves the fire together goes together,
+		// and what leaves it ten seconds later goes a little otherwise, so the column winds. The fire sends it up in
+		// heaves, which stand one over the other as heads. Each piece is a billow of its own size that rolls out from the
+		// column's middle as the column widens. Aloft the wind is stronger: it bends over there, and a part of the smoke
+		// lives on, drawn out down the wind, and thins away; so it has no top, it goes off
+		const OilRow& R = S.Oil;
+		const OilRow::RollRow& W = R.Roll;
+		Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(T * 1000.0)) * 0xD6E8FEB86659FD93ull) ^ 0x7011C01ull);
+		Dice Hers(S.Seed ^ 0x5EA5011ull); // (the same for all of one column)
+		const double Across = std::clamp(S.Across, 0.1, 60.0), Big = std::pow(Across / 100.0, 0.4);
+		const double WindX = Wind.X == Wind.X ? Wind.X : 0.0, WindY = Wind.Y == Wind.Y ? Wind.Y : 0.0;
+		const double Blow = std::min(std::hypot(WindX, WindY), 60.0), Any = Hers.U(0.0, 2.0 * Pi);
+		const Vec Down = Blow > 0.05 ? Vec(WindX, WindY, 0.0).Unit(Vec(1.0, 0.0, 0.0)) : Vec(std::cos(Any), std::sin(Any), 0.0);
+		const Vec Side(-Down.Y, Down.X, 0.0);
+		// (a gust: three waves of times that never come round together, one to minus one, by when the smoke leaves the fire)
+		auto Waves = [&](double A, double B_, double C)
+		{
+			const double Pa = Hers.U(0.0, 2.0 * Pi), Pb = Hers.U(0.0, 2.0 * Pi), Pc = Hers.U(0.0, 2.0 * Pi);
+			return 0.5 * std::sin(2.0 * Pi * T / A + Pa) + 0.3 * std::sin(2.0 * Pi * T / B_ + Pb) + 0.2 * std::sin(2.0 * Pi * T / C + Pc);
+		};
+		const double Swing = Waves(17.0, 9.0, 41.0), Hurry = Waves(23.0, 11.0, 53.0), Heave = Waves(5.3, 2.9, 13.0);
+		const double Usual = 0.5 * (R.ColumnLife.A + R.ColumnLife.B);
+		// (which of it lives on goes by turns, never by chance: a run of short lives was a hole in the smoke far down the wind)
+		const double Turns = std::floor((T - S.Start) / std::max(R.ColumnEvery, 0.01) + 0.5) * 0.6180339887;
+		const bool bLong = Turns - std::floor(Turns) < W.LongOdds;
+		B.Life = (bLong ? W.LongLife : W.Life).Pick(D);
+		// (as wide by its end as the plain column was at that age, and wider if it lives longer)
+		const double Size = W.Size.Pick(D), Whole = 0.5 * (R.R1.A + R.R1.B) * Across * std::pow(B.Life / std::max(Usual, 1.0), 0.75);
+		B.R1 = std::max(B.R0, Whole * Size);
+		const double Go = B.Drag > 1e-6 ? (1.0 - std::exp(-B.Drag * B.Life)) / B.Drag : B.Life;
+		const double Cold = bFlames ? 0.0 : Clamp01((T - S.Flames) / 30.0); // (the flames out, it climbs ever slower: all at once, the smoke before went off and left a hole)
+		const double Climbs = 0.5 * (R.Burst.A + R.Burst.B) * Big * (1.0 + W.Puff * Heave) * (1.0 - 0.4 * Cold);
+		B.Windage = 0.5 * (R.Windage.A + R.Windage.B);
+		// (what a gust gave it dies away with the push of the fire: held for good, it tore the old smoke apart)
+		B.Vel = Side * ((W.SwayLeast + W.Sway * Blow) * Swing) + Down * (W.Gust * B.Windage * Blow * Hurry) + ZUp * Climbs;
+		// (its own roll: out from the middle by as much as the column has widened, to any side and up or down)
+		const double Bearing = D.U(0.0, 2.0 * Pi), High = D.U(-0.7, 0.7), Rolls = std::sqrt(D.U()) * W.Eddy * Whole / std::max(Go, 1.0);
+		B.Vel = B.Vel + Vec(std::cos(Bearing) * std::sqrt(1.0 - High * High), std::sin(Bearing) * std::sqrt(1.0 - High * High), High) * Rolls;
+		B.Sweep = Down * (W.Shear * Blow * B.Life * std::sqrt(std::min(1.0, B.Life / 60.0)));
+		B.SweepFrom = 0.0;
+		B.SweepFor = B.Life;
+		B.FilmThins = W.Thins.Pick(D);
+		const double OffDown = bLong ? Clamp01(0.5 * Blow) : 0.0;
+		if (bLong)
+		{
+			// (what trails off is drawn out along the wind, each piece as far as the next: a torn band, never a row of balls)
+			// (in still air it stands over the fire and is not drawn out at all)
+			B.FilmDrawn = 1.0 + (W.Drawn.Pick(D) - 1.0) * OffDown;
+			B.StretchBy = 0.6 * B.Life;
+		}
+		B.ThinUp *= W.ThinUp;
+		B.PaleUpMost *= W.PaleUp;
+		B.Turn = D.U(-W.Turn, W.Turn) * (1.0 - 0.85 * OffDown); // (one that is drawn out lies the way it goes: turned, it stood up out of the band like a feather)
+		const double Second = D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0; // (either of its two films, and not from its first picture)
+		B.FilmFrom = Second + D.U(0.0, 0.45 * FilmFrames);
+		B.Col = B.Col * W.Ink;
+		B.Col2 = B.Col2 * W.Ink;
+		B.LitCol = B.LitCol * W.LitInk;
+		B.PaleUpCol = B.PaleUpCol * W.Ink;
+		B.PaleUpLit = B.PaleUpLit * W.LitInk;
+		// (and each reaches the next as it leaves the fire: a small fire's went up as a row of beads)
+		const double Spacing = (B.Vel + Down * (Blow * B.Windage)).Length() * R.ColumnEvery * (bFlames ? 1.0 : OilRow::RollRow::ColdStep);
+		B.R0 = std::max(B.R0, std::min(2.5 * Across, 0.75 * R.Overlap * Spacing));
+		B.R1 = std::max(B.R1, B.R0);
+		B.LeastPx = R.ColumnLeastPx;
+		B.LeastKeep = R.ColumnLeastKeep;
+		B.OwnBeyond = W.BeyondM; // (a landmark: seen from the far end of the field)
+	}
+
 	int Battle::LayBurn(int Slot, const Bit& B, double Now, const View& Eye)
 	{
 		const double Age = Now - B.Born;
@@ -16412,10 +18747,15 @@ namespace TheaterFx
 			}
 			const Vec Root = Tr.At + Tr.Carry * Since, Back = -Tr.Carry.Unit(Vec(1.0, 0.0, 0.0));
 			// (a long stream is thicker, but not by as much)
-			const double Long = Tr.FilmLong, Wide = StreamAcross * Long * std::min(1.0, std::pow(14.0 / Long, 0.4));
-			for (int P = 0; P < 2; ++P)
+			const auto WideOf = [](double L) { return StreamAcross * L * std::min(1.0, std::pow(14.0 / L, 0.4)); };
+			const double Long = Tr.FilmLong, Wide = WideOf(Long);
+			// (film_tongue, a burning tank's flame of 20 m and more: drawn from the engine at full strength, its picture was
+			// pressed together at the root and pulled out straight behind it, a pipe with square shoulders. It comes up
+			// farther back, out of a flame as long as an engine's that burns at the root)
+			const double Longer = Tr.bFilmTongue ? EasedIn((Long - 20.0) / 8.0) : 0.0, Short = std::min(0.6 * Long, 24.0);
+			for (int P = 0; P < (Longer > 0.0 ? 3 : 2); ++P)
 			{
-				const double Turn = P == 0 ? 2.3 : 1.7, Over = 0.3; // (seconds each picture burns, and gives way over)
+				const double Turn = P == 0 ? 2.3 : P == 1 ? 1.7 : 1.9, Over = 0.3; // (seconds each picture burns, and gives way over)
 				const uint64_t Own = static_cast<uint64_t>(static_cast<int64_t>(Tr.Id)) * 0x9E3779B97F4A7C15ull ^ (0x51BEull + static_cast<uint64_t>(P));
 				Dice First(Own);
 				const double T = std::max(0.0, Now - Tr.Born) + First.U(0.0, Turn), Is = std::floor(T / Turn), Into = T - Is * Turn;
@@ -16429,13 +18769,15 @@ namespace TheaterFx
 					F.Life = 1.0;
 					F.From = Root;
 					F.Along = Back;
-					F.R0 = F.R1 = 0.5 * Wide * (P == 0 ? D.U(0.9, 1.1) : D.U(0.7, 0.9));
-					F.FilmTall = Long * (P == 0 ? D.U(0.9, 1.1) : D.U(0.5, 0.7)) / (2.0 * F.R1);
+					F.bTongue = Tr.bFilmTongue;
+					F.TongueLong = P < 2 ? Longer : 0.0;
+					F.R0 = F.R1 = 0.5 * (P == 2 ? WideOf(Short) : Wide) * (P == 1 ? D.U(0.7, 0.9) : D.U(0.9, 1.1));
+					F.FilmTall = (P == 2 ? Short : Long) * (P == 1 ? D.U(0.5, 0.7) : D.U(0.9, 1.1)) / (2.0 * F.R1);
 					F.FilmFlip = D.U() < 0.5;
 					F.FilmFrom = D.U(0.0, static_cast<double>(FilmFrames)) + 60.0 * (Into + Old * Turn);
 					F.Turn = D.U(0.0, 2.0 * Pi) + 7.0 * (Into + Old * Turn); // (how it wags: LayStream)
-					F.Alpha = Old == 0 ? EasedIn(2.0 * Into / Over) : 1.0 - EasedIn(2.0 * Into / Over - 1.0);
-					F.Nearer = (P == 0 ? 0.25 : 0.3) * std::max(Tr.Span, 6.0); // (over its own smoke, as the tongues were)
+					F.Alpha = (Old == 0 ? EasedIn(2.0 * Into / Over) : 1.0 - EasedIn(2.0 * Into / Over - 1.0)) * (P == 2 ? Longer : 1.0);
+					F.Nearer = (P == 0 ? 0.25 : P == 1 ? 0.3 : 0.35) * std::max(Tr.Span, 6.0); // (over its own smoke, as the tongues were)
 					F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
 					Streams.push_back(F);
 				}
@@ -16477,10 +18819,27 @@ namespace TheaterFx
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
+			// (film_tongue: the picture's fire is as bright at its first column as anywhere, so near by it began at the
+			// engine with a straight edge, like a strip cut from paper. Its first points close in to a narrow end that thins
+			// to nothing over the heart there, a little askew and never still: a tongue out of the engine. The next points
+			// come up after them, so that it is at its full strength as soon as may be)
+			double Behind = U * Long, Wide_ = 1.0, Thick = 1.0;
+			if (B.bTongue && U < 0.01)
+			{
+				const bool bCorner = std::fabs(2.0 * V - 1.0) > 0.7;
+				Behind = Wide * (bCorner ? 0.28 : 0.08 + (V < 0.5 ? 0.1 : -0.1) * std::sin(B.Turn));
+				Wide_ = bCorner ? 0.75 : 0.45;
+				Thick = bCorner ? 0.0 : 0.1;
+			}
+			else if (B.bTongue && U < 0.3)
+			{
+				Behind += (std::min(Behind, 0.72 * Wide) - Behind) * (1.0 - B.TongueLong);
+				Wide_ = 0.75 + 0.25 * B.TongueLong; // (still widening there: at its full width so soon it had shoulders)
+			}
 			// (fast to the engine, and the farther back the more it wags)
-			Out[O] = B.From + Way * (U * Long) + Side * (1.0 - 2.0 * V + 0.35 * U * U * std::sin(B.Turn - 4.0 * U));
+			Out[O] = B.From + Way * Behind + Side * ((1.0 - 2.0 * V) * Wide_ + 0.35 * U * U * std::sin(B.Turn - 4.0 * U));
 			OutRgba[O * 4 + 0] = OutRgba[O * 4 + 1] = OutRgba[O * 4 + 2] = White;
-			OutRgba[O * 4 + 3] = Seen;
+			OutRgba[O * 4 + 3] = B.bTongue ? Byte(A * Thick) : Seen;
 		}
 		TellFilm(Slot, 4, B.FilmFrom);
 		B.bShown = true;
@@ -16520,6 +18879,13 @@ namespace TheaterFx
 		if (S.bLine || !S.Houses.empty())
 		{
 			B.FilmSeat = Vec(B.From.X, B.From.Y, S.At.Z);
+			if (S.bLine && S.bMoves && S.Vel.Length() > 0.5)
+			{
+				// (a ship under way leaves it astern: it glows while there is still burning deck under it, and goes dark past the end)
+				const Vec Aft = Vec(S.Vel.X, S.Vel.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)) * -1.0;
+				B.FilmSeatGoes = Vec(S.Vel.X, S.Vel.Y, 0.0);
+				B.FilmFree = std::max(0.0, std::fabs(S.SlickA.Dot(Aft)) - (B.From - S.At).Dot(Aft));
+			}
 			B.FilmFloor = S.Oil.LineFoot > 0.0 ? S.At.Z : B.FilmFloor;
 			B.FilmReach = S.Oil.FilmReachM > 0.0 ? S.Oil.FilmReachM : B.FilmReach;
 			B.FilmGlow = B.FilmGlow > 0.0 ? S.Oil.FilmGlow.Pick(D) : 0.0;
@@ -16593,7 +18959,14 @@ namespace TheaterFx
 		return std::clamp(0.5 * Across / Blow, 0.07, 0.4) * (bFlames ? 1.0 : 1.6);
 	}
 
-	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye)
+	double Battle::FormGain(const Vec& Facing, double Day, const View& Eye) const
+	{
+		// (black smoke gives back little of the sun and lets none through: its lit side half as bright again, its shadow half as
+		// dark, and a little from the sky above)
+		return std::max(0.3, 1.0 + SmokeForm * (Day * (0.75 * std::max(0.0, Facing.Dot(Eye.Sun)) - 0.45) + 0.35 * Facing.Z));
+	}
+
+	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye, double Veil)
 	{
 		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
 		// rag: never whole and see-through, for where such a piece hangs out of the column it is a pale flat ghost with an edge)
@@ -16606,10 +18979,11 @@ namespace TheaterFx
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
 		// it thin)
 		const double Eaten = (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
-		const double A = Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0); // (gone off down the wind, it is thin haze by its end)
+		const double Thinned = B.FilmThins > 0.0 ? Clamp01((Old - B.FilmThins) / (1.0 - B.FilmThins)) : 0.0; // (Bit::FilmThins)
+		const double A = Veil * Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
 		{
-			return LayBlast(Slot, B, Age, At, Half, Left, Come, Old, Eaten, Dark, Lit, Eye);
+			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5), Come, Old, Eaten, Dark, Lit, Eye);
 		}
 		// (it stands on the sea and is never cut by it)
 		const double Low = std::max(Height(At.X, At.Y), B.FilmFloor) + 0.8 * Half;
@@ -16628,15 +19002,17 @@ namespace TheaterFx
 		const double Side = Eye.Sun.Dot(Right), Above = std::max(0.0, Eye.Sun.Dot(Up)), Front = std::max(0.0, -Eye.Sun.Dot(Eye.Forward));
 		const double Sky = 0.35 * std::max(0.0, Up.Z) + 0.1; // (and the sky's own, always from above)
 		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
-		const double All = Day * (std::fabs(Side) + Above + FilmFront * Front) + Sky + 0.12;
+		// (SmokeForm: an aircraft's smoke, which has its light from behind the eye by where each part of it faces, below)
+		const bool bFormed = SmokeForm > 0.0 && bSlip;
+		const double All = Day * (std::fabs(Side) + Above + (bFormed ? 0.05 : FilmFront) * Front) + Sky + 0.12;
 		const double Aside = 0.94 * Day * std::fabs(Side) / All, Over = 0.94 * (Day * Above + Sky) / All;
 		// (the fire's glow: on what hangs over its seat, soon gone higher up and beside it)
-		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X, Mid.Y - B.FilmSeat.Y) - 2.0 * B.FilmReach);
+		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X - Age * B.FilmSeatGoes.X, Mid.Y - B.FilmSeat.Y - Age * B.FilmSeatGoes.Y) - (B.FilmFree >= 0.0 ? B.FilmFree : 2.0 * B.FilmReach));
 		const double Now = B.Born + Age, Flicker = 1.0 + 0.10 * std::sin(8.7 * Now) + 0.08 * std::sin(13.9 * Now + 1.3); // (as the flames do, all of a fire's smoke at once)
 		// (a blast's billow: how hot its skin still is, and the fire in its folds, which lasts twice as long)
 		const double Skin = bBlast ? B.FilmBorn * std::exp(-std::pow(Age / B.FilmHeat, 1.6)) : 0.0;
 		const double Folds = bBlast ? 5.0 * B.FilmBorn * std::exp(-std::pow(Age / (2.0 * B.FilmHeat), 1.4)) : 0.0;
-		const double Glow = Folds + Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + Beside) / B.FilmReach)));
+		const double Glow = Folds + Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + (B.FilmFree >= 0.0 ? 3.0 : 1.0) * Beside) / B.FilmReach)));
 		// (burning oil's smoke is black, not brown: most of its colour is its own grey, as in the flames' pictures. Young it
 		// stays near black over the fire)
 		const double Young = std::exp(-Age / 6.0);
@@ -16651,17 +19027,28 @@ namespace TheaterFx
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		uint8_t Ink[4] = {0, 0, 0, Byte(A)};
 		const float Shares[3] = {Col.R, Col.G, Col.B};
-		for (int K = 0; K < 3; ++K)
+		auto InkBy = [&](double Gain)
 		{
-			const double Share = Clamp01(static_cast<double>(Shares[K]) / LitGain);
-			Ink[K] = bSrgbBytes ? ByteGamma(Share) : Byte(Share);
-		}
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Share = Clamp01(Gain * static_cast<double>(Shares[K]) / LitGain);
+				Ink[K] = bSrgbBytes ? ByteGamma(Share) : Byte(Share);
+			}
+		};
+		InkBy(1.0);
 		for (int I = 0; I < PointsPerPuff; ++I)
 		{
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
-			Out[O] = Mid + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half) + Up * ((1.0 - 2.0 * V) * HalfUp);
+			const double OnRight = (B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0), OnUp = 1.0 - 2.0 * V;
+			Out[O] = Mid + Right * (OnRight * Half) + Up * (OnUp * HalfUp);
+			if (bFormed && Skin <= 1e-3)
+			{
+				// (round across the way it lies and half as round along it, where the next billow goes on)
+				const double Across = 0.92 * OnRight, Along = 0.5 * OnUp;
+				InkBy(FormGain((Right * Across + Up * Along - Eye.Forward * std::sqrt(std::max(0.05, 1.0 - Across * Across - Along * Along))).Unit(), Day, Eye));
+			}
 			for (int K = 0; K < 4; ++K)
 			{
 				OutRgba[O * 4 + static_cast<size_t>(K)] = Ink[K];
@@ -16693,10 +19080,21 @@ namespace TheaterFx
 		const double Heat = B.FilmHot > 0.0 ? B.FilmHot * std::exp(-std::pow(Age / B.FilmHotS, 1.7)) : 0.0;
 		const double Swell = B.bAfloat && SeaUp ? SafeNum(SeaUp(At.X, At.Y), -20.0, 20.0, 0.0) : 0.0;
 		// (the skirt is flung up in its first instants and sinks back as it runs)
-		const double HalfUp = Half * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
+		// (old smoke is drawn out down the wind, as far as the eye sees that wind go across the picture)
+		double Turn = B.Turn, Longer = 1.0;
+		if (B.FilmDrawn > 1.0 && B.StretchBy > 0.0)
+		{
+			const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Eye.Right);
+			const double DownRight = Down.Dot(Eye.Right), DownUp = Down.Dot(Eye.Up);
+			const double By = Clamp01(Age / B.StretchBy);
+			Longer = 1.0 + (B.FilmDrawn - 1.0) * std::hypot(DownRight, DownUp) * By * (2.0 - By);
+			Turn += std::atan2(DownRight < 0.0 ? -DownUp : DownUp, std::fabs(DownRight));
+		}
+		const double HalfUp = Half / std::sqrt(Longer) * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
 		const Vec Mid(At.X, At.Y, std::max(At.Z, B.FilmSeat.Z) + Swell);
-		double Cos = std::cos(B.Turn), Sin = std::sin(B.Turn), Drawn = 1.0;
-		if (B.FilmDrawn > 1.0)
+		double Cos = std::cos(Turn), Sin = std::sin(Turn), Drawn = 1.0;
+		const bool bTongue = B.FilmTongue > 0.0 && B.FilmDrawn > 1.0;
+		if (bTongue)
 		{
 			// (a jet of burning gas out of a gun's muzzle, GunShot: drawn out along its way as the eye sees it go, and round
 			// again as it cools into smoke)
@@ -16705,7 +19103,7 @@ namespace TheaterFx
 			{
 				Cos = GoesRight / Seen;
 				Sin = GoesUp / Seen;
-				Drawn = 1.0 + (B.FilmDrawn - 1.0) * Seen * std::exp(-Age / std::max(B.StretchBy, 0.01));
+				Drawn = 1.0 + (B.FilmDrawn - 1.0) * Seen * std::exp(-Age / std::max(B.FilmTongue, 0.01));
 			}
 		}
 		Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin, Stands = Mid;
@@ -16729,14 +19127,14 @@ namespace TheaterFx
 		const Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), static_cast<float>(1.0 - Clamp01(B.FilmPaint)));
 		// (the burning gas: white in its first instant, then yellow in its folds' light and orange down in them, a dull red as
 		// it goes out. As bright all over as the picture goes, it was one flat yellow ball on the MacBook Air, 24 December)
-		const double White = B.FilmHot > 0.0 ? Heat * std::exp(-(Age / 0.04) * (Age / 0.04)) : 0.0;
+		const double White = B.FilmHot > 0.0 ? B.FilmWhite * Heat * std::exp(-(Age / 0.04) * (Age / 0.04)) : 0.0;
 		const double Burns[3] = { 4.0 * std::pow(Heat, 1.9), 1.9 * std::pow(Heat, 2.7) + 1.4 * White, 0.45 * std::pow(Heat, 4.6) + 0.8 * White };
 		const double Glow = B.FilmHot > 0.0 ? 3.4 * std::pow(Heat, 1.1) : B.FilmGlow * std::exp(-Age / B.FilmHotS);
 		// (water is torn from the first: lace where it lies, and rags of spray)
 		const double Torn = B.bFilmLies ? std::max(Eaten, 0.34 + 0.5 * Old) : B.bAfloat ? std::max(Eaten, 0.36 + 0.5 * Old) : Eaten;
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		// (a gun's jet is gone where it no longer burns: its smoke is a film's of its own, GunShot)
-		const double Still = B.FilmDrawn > 1.0 ? Clamp01(1.7 * Heat) : B.FilmSheer < 1.0 ? B.FilmSheer * (1.0 - 0.7 * EasedIn(Old)) : 1.0;
+		const double Still = bTongue ? Clamp01(1.7 * Heat) : B.FilmSheer < 1.0 ? B.FilmSheer * (1.0 - 0.7 * EasedIn(Old)) : 1.0;
 		uint8_t Ink[4] = { 0, 0, 0, Byte(Left * Clamp01(8.0 * Come) * Still) };
 		const float Shares[3] = { Col.R, Col.G, Col.B };
 		for (int K = 0; K < 3; ++K)
@@ -16749,7 +19147,7 @@ namespace TheaterFx
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
-			Vec Point = Stands + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half * Drawn) + Up * ((1.0 - 2.0 * V) * HalfUp);
+			Vec Point = Stands + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half * std::sqrt(Longer) * Drawn) + Up * ((1.0 - 2.0 * V) * HalfUp);
 			if (B.bFilmLies)
 			{
 				// (over the waves, each of its points on its own bit of water, a hand's breadth clear of it)
@@ -17070,13 +19468,14 @@ namespace TheaterFx
 		const Rgb SmokeFoot = bSmokeFoot ? Picture("fire.smoke_foot", Rgb::FromPicture(50, 46, 42)) : Rgb();
 		const double FootClearIs = bSmokeFoot ? Num("fire.smoke_foot_clear", 1.0) : 0.0, FootFromA = Num("fire.smoke_foot_from_m.0", 8.0), FootFromB = Num("fire.smoke_foot_from_m.1", 20.0);
 		const double FootClear = FootClearIs == FootClearIs ? std::min(10.0, std::max(0.0, FootClearIs)) : 0.0;
-		const TongueRow Tongues = TongueRowOf();
-		const bool bLandTongues = Has("fire.land_tongues.every_s");
-		const TongueRow LandTongues = bLandTongues ? TongueRowOf(true) : TongueRow();
-		const bool bVentTongues = Has("fire.vent_tongues.every_s");
-		const TongueRow VentTongues = bVentTongues ? TongueRowOf(true, true) : TongueRow();
-		const GlowRow Glow = GlowRowOf();
-		const LateRow Late = LateRowOf();
+		const RunRows& Rows = RowsNow();
+		const TongueRow& Tongues = Rows.Tongues;
+		const bool bLandTongues = Rows.bLandTongues;
+		const TongueRow& LandTongues = Rows.LandTongues;
+		const bool bVentTongues = Rows.bVentTongues;
+		const TongueRow& VentTongues = Rows.VentTongues;
+		const GlowRow& Glow = Rows.Glow;
+		const LateRow& Late = Rows.Late;
 		// (fire.land_column: a burning vehicle's plain smoke under its own column is only its foot, base_r1 as wide and
 		// base_life as long as it was; the column above carries the rest)
 		const bool bLandBase = Has("fire.land_column.base_r1");
@@ -17136,6 +19535,7 @@ namespace TheaterFx
 						}
 						// (and a moving ship's column, BurnMove, of any width: her puffs are left astern at her own speed, far
 						// apart for their size, a row of beads. Each is as wide as the way to the next, as a small fire's)
+						const bool bRolls = R.Roll.bOn && bFilmLand && S.bLandColumn && !S.bMoves;
 						const double TightM = R.TightM > 0.0 && bFilmSmoke ? std::max(R.TightM, FilmTightM) : R.TightM; // (SetFilm: its lumps have edges, so any that strays shows)
 						if (bFilmSmoke && S.bMoves && S.Vel.Length() > 1.0)
 						{
@@ -17151,6 +19551,10 @@ namespace TheaterFx
 							{
 								Long.FilmDrawn = 2.5;
 							}
+						}
+						else if (bRolls)
+						{
+							// (it goes its own way, RollColumn below)
 						}
 						else if (TightM > 0.0 && (S.Across < TightM || S.bMoves))
 						{
@@ -17244,9 +19648,13 @@ namespace TheaterFx
 						if (bFilmLand && S.bLandColumn)
 						{
 							LandBillow(Bits.back(), S, bFlames && !bPall);
+							if (bRolls && !bPall)
+							{
+								RollColumn(Bits.back(), S, T, bFlames);
+							}
 						}
 					}
-					return bFlames ? 1.0 : 2.0;
+					return bFlames ? 1.0 : R.Roll.bOn && bFilmLand && S.bLandColumn ? OilRow::RollRow::ColdStep : 2.0;
 				};
 				while (S.NextSmoke <= Now && S.NextSmoke < S.End)
 				{
@@ -17828,7 +20236,177 @@ namespace TheaterFx
 		}
 	}
 
-	void Battle::FuelBall(double Now, const Vec& AtIn, double AcrossIn, const Vec& VelIn)
+	bool Battle::HasAirCrash(const char* Kind) const
+	{
+		const std::string P = "air_crash." + std::string(Kind ? Kind : "") + ".";
+		return bFilmSmoke && bFilmFlames && (Has(P + "dirt") || Has(P + "ball.across"));
+	}
+
+	bool Battle::AirCrash(double Now, int Id, const Vec& AtIn, double SpanIn, const Vec& VelIn, const char* Ground, const char* Kind, double Until)
+	{
+		// (AIR-SCENE.md item 191. A heavy bomber flown into the ground was a 250 kg bomb's ring of painted spikes, a ball of fire
+		// gone in half a second, and then one tall yellow flame like a candle's with no smoke over it. She carried tons of
+		// petrol, and she struck at a hundred metres a second: earth goes up ahead of her, the petrol goes up all along
+		// the way she was going, and what is left of her burns for a long time under a black column that crews saw from
+		// one end of a raid's road to the other)
+		const std::string P = "air_crash." + std::string(Kind ? Kind : "") + ".";
+		if (!HasAirCrash(Kind) || !(Now == Now) || std::fabs(Now) > 1.0e9 || !IsAPlace(AtIn))
+		{
+			return false;
+		}
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Held = [&](const char* Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		Dice D(++Seeds * 7919ull ^ PlaceKey(AtIn));
+		// (sizes are told for a heavy bomber, 30 m from tip to tip. A fighter a third as wide carries a tenth of her petrol, and
+		// what goes up over her is near half as wide: small_pow of her share)
+		const double Wide = 30.0 * std::pow(SafeNum(SpanIn, 1.0, 80.0, 12.0) / 30.0, Of("small_pow", 0.65, 0.1, 2.0)), Stands = Height(AtIn.X, AtIn.Y);
+		const Vec At(AtIn.X, AtIn.Y, std::max(AtIn.Z, Stands == Stands ? Stands : AtIn.Z));
+		const Vec Vel = IsAPlace(VelIn) && VelIn.Length() < 400.0 ? VelIn : Vec();
+		const Vec Level(Vel.X, Vel.Y, 0.0);
+		const Vec Ahead = Level.Unit(Vec(1.0, 0.0, 0.0)), Aside(-Ahead.Y, Ahead.X, 0.0);
+		// (how steeply she came in: 1 level, 0 straight down. A steep one throws her earth up round her, a flat one far ahead)
+		const double Flat = Clamp01(Level.Length() / std::max(Vel.Length(), 1.0));
+		const Span RunM = Held("run_m", 5.0, 34.0, 0.0, 200.0);
+		const double Run = std::clamp(Level.Length() * Of("run_s", 0.38, 0.0, 5.0), RunM.A, std::max(RunM.A, RunM.B)) * std::min(1.0, Wide / 30.0);
+		const double Reach = Of("beyond_m", 14000.0, 100.0, 1.0e5);
+		const std::string Struck = Ground ? Ground : "earth";
+		// The earth: dark clods first, then its dust, thrown on the way she was going.
+		const int Dirt = static_cast<int>(Of("dirt", 0.0, 0.0, 60.0));
+		const Span DirtS = Held("dirt_s", 9.0, 18.0, 0.5, 120.0);
+		const double DirtWide = Wide * Of("dirt_wide", 0.55, 0.05, 4.0), DirtOn = Of("dirt_on", 1.6, 0.0, 10.0), DirtUp = Wide * Of("dirt_up", 0.9, 0.0, 6.0), DirtGrow = Of("dirt_grow", 2.2, 1.0, 8.0);
+		const double After = Of("dirt_after_s", 0.25, 0.0, 10.0); // (a belly landing's goes up all the way she slides)
+		const Paint Own = PaintOf(Struck);
+		const double DirtLit = Of("dirt_light", 1.0, 0.0, 3.0), Lit = Of("dirt_fire", 0.0, 0.0, 1.0);
+		const Rgb Turned = Picture(P + "dirt_colour", Own.Soil); // (earth from a spade's depth and more, browner than the field's own top)
+		const double Deep = Of("dirt_deep", 0.0, 0.0, 1.0);
+		const Rgb Dark = Own.Heavy.Mix(Turned * 0.6, Deep) * (0.8 * DirtLit), Dust = Own.Soil.Mix(Own.Dust, 0.45).Mix(Turned, Deep) * (0.85 * DirtLit);
+		for (int I = 0; I < Dirt; ++I)
+		{
+			const double T = (I + 0.5) / Dirt, Way = 2.399963 * I + D.U(-0.5, 0.5);
+			const bool bLow = I % 3 != 0;
+			const Vec Outward(std::cos(Way), std::sin(Way), 0.0);
+			const double Thrown = D.U(0.7, 1.2), Spread = D.U(0.5, 1.1), High = D.U(0.55, 1.1);
+			const Vec To = Ahead * (Flat * DirtOn * Run * T * Thrown) + Outward * (DirtWide * Spread) + ZUp * (DirtUp * (bLow ? 0.16 : High * (1.0 - 0.45 * T)));
+			const double Size = DirtWide * (bLow ? D.U(0.4, 0.62) : D.U(0.36, 0.55));
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = At;
+			B.OwnBeyond = Reach;
+			B.Born = Now + T * Flat * After;
+			B.From = At + To * 0.15 + ZUp * (0.3 * Size);
+			B.Drag = bLow ? 2.0 : 2.6;
+			B.Vel = To * (0.85 * B.Drag);
+			B.Rise = bLow ? 0.2 : D.U(0.4, 1.2);
+			B.Gravity = 0.05 * B.Rise;
+			B.Windage = bLow ? D.U(0.4, 0.65) : D.U(0.7, 1.0);
+			B.Life = DirtS.Pick(D) * (bLow ? 1.0 : 0.8);
+			B.R0 = 0.25 * Size;
+			B.RMid = Size;
+			B.R1 = Size * DirtGrow;
+			B.GrowBy = std::min(0.6, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Rest = bLow ? 0.45 : 0.0;
+			B.Col = Dark.Mix(Dust, bLow ? 0.65 : 0.25) * D.U(0.85, 1.12);
+			B.Col2 = Dust * D.U(0.8, 1.05);
+			B.Alpha = bLow ? D.U(0.6, 0.8) : D.U(0.85, 1.0);
+			B.Hold = 0.12;
+			B.FadeIn = 0.02;
+			B.Turn = D.U(-Pi, Pi);
+			B.FilmGlow = Lit; // (her fire on it, for as long as the ball lasts)
+			B.FilmHotS = 1.6;
+			B.FilmPaint = 1.0; // (the earth's own colour, not the grey of old smoke)
+			B.FilmRollS = 2.0;
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			Bits.push_back(B);
+		}
+		// Her petrol: a ball where she struck and smaller ones on along her way, each a little after the one before.
+		const int Balls = Has(P + "ball.across") ? static_cast<int>(Of("balls", 3.0, 0.0, 8.0)) : 0;
+		const Span BallS = Held("ball.s", 2.0, 3.0, 0.1, 12.0);
+		const double Across = std::clamp(Wide * Of("ball.across", 0.85, 0.05, 4.0), 3.0, 60.0);
+		for (int I = 0; I < Balls; ++I)
+		{
+			const double T = Balls > 1 ? static_cast<double>(I) / (Balls - 1) : 0.0, Share = 1.0 - (1.0 - Of("ball.last", 0.55, 0.05, 1.0)) * T;
+			const Vec Place = At + Ahead * (Run * T) + Aside * (I == 0 ? 0.0 : (I % 2 ? 1.0 : -1.0) * Wide * Of("ball.aside", 0.2, 0.0, 2.0) * D.U(0.5, 1.2));
+			const double Later = T * Of("ball.after_s", 0.5, 0.0, 5.0) * D.U(0.7, 1.2), Broad = Across * Share * D.U(0.9, 1.1), Lasts = BallS.Pick(D) * (0.6 + 0.4 * Share);
+			FilmBall(Now + Later, Place, Level * Of("ball.keeps", 0.35, 0.0, 1.0), Vec(), Broad, Lasts, Across * Share * Of("ball.climb", 1.3, 0.0, 6.0), P + "ball.", D);
+		}
+		if (Balls > 0)
+		{
+			Flash F;
+			F.At = At + ZUp * (0.35 * Across);
+			F.Col = Rgb::FromPicture(255, 176, 90);
+			F.Born = Now;
+			F.Life = 0.7 * BallS.A;
+			F.Strength = Of("lamp", 1.2, 0.0, 100.0);
+			F.Radius = 6.0 * Across;
+			Flashes.push_back(F);
+		}
+		// What is torn off her, most of it dark, some of it alight, flung on over the fire.
+		const int Scraps = static_cast<int>(Of("scraps", 0.0, 0.0, 120.0));
+		const Span ScrapM = Held("scrap_m", 0.3, 1.1, 0.02, 10.0);
+		const double Throw = Of("scrap_mps", 26.0, 0.0, 200.0) * std::sqrt(Wide / 30.0);
+		const Rgb Hot = Rgb::FromPicture(255, 176, 84), Skin = Rgb::FromPicture(40, 38, 36);
+		for (int I = 0; I < Scraps; ++I)
+		{
+			const bool bHot = I % 3 == 0;
+			const double Way = 2.0 * Pi * D.U(), Up = D.U(0.35, 1.0);
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = Now + D.U(0.0, 0.25);
+			B.From = At + Ahead * (Run * D.U(0.0, 0.6)) + ZUp * (0.1 * Wide);
+			const double Hard = D.U(0.4, 1.1), On = D.U(0.2, 1.3);
+			B.Vel = (Vec(std::cos(Way) * (1.05 - Up), std::sin(Way) * (1.05 - Up), Up) * Hard + Ahead * (Flat * On)) * Throw;
+			B.Gravity = 9.8;
+			B.Drag = 0.3;
+			B.Life = D.U(1.4, 3.4);
+			// (what burns is a thin streak along its way, what does not a dark plate of her)
+			B.R0 = B.R1 = ScrapM.Pick(D) * (bHot ? 0.3 : 0.5);
+			B.HalfLength = bHot ? 4.0 : 1.2;
+			B.BySpeed = bHot ? 0.16 : 0.05;
+			B.Along = B.Vel.Unit(ZUp);
+			B.Col = bHot ? Hot : Skin;
+			B.Col2 = bHot ? Hot * 0.35 : Skin;
+			B.Alpha = 1.0;
+			B.FadeIn = 0.002;
+			B.Hold = 0.7;
+			B.Heart = bHot ? 0.9 : 0.6;
+			B.Rim = 0.3;
+			B.LeastPx = 1.0;
+			B.bLight = bHot;
+			Bits.push_back(B);
+		}
+		// And the wreck, alight from her tanks outward along the way she slid.
+		const int Seats = static_cast<int>(Of("seats", 0.0, 0.0, 24.0));
+		std::string Row;
+		// (a small one's fire has a smoke of its own, thinner and sooner gone)
+		const bool bSmall = SafeNum(SpanIn, 1.0, 80.0, 12.0) < Of("small_m", 0.0, 0.0, 100.0) && Book->FindWord((P + "fire_small").c_str(), Row) && !Row.empty();
+		if (Seats > 0 && (bSmall || (Book->FindWord((P + "fire").c_str(), Row) && !Row.empty())))
+		{
+			std::vector<FireSeat> Burns;
+			for (int I = 0; I < Seats; ++I)
+			{
+				const double T = Seats > 1 ? static_cast<double>(I) / (Seats - 1) : 0.0;
+				FireSeat S;
+				const double On = Run * T * D.U(0.75, 1.2), Off = Wide * 0.35 * D.U(-1.0, 1.0);
+				S.At = I == 0 ? At : At + Ahead * On + Aside * Off;
+				S.Size = Wide / 30.0 * (1.0 - 0.6 * T) * D.U(0.85, 1.15);
+				S.After = 0.1 + 1.6 * T;
+				Burns.push_back(S);
+			}
+			BlockFire(Now, Id, At + Ahead * (0.4 * Run), std::max(4.0, Wide * Of("fire_reach", 0.6, 0.05, 4.0)), Row.c_str(), Burns, Until);
+		}
+		return true;
+	}
+
+	void Battle::FuelBall(double Now, const Vec& AtIn, double AcrossIn, const Vec& VelIn, const Vec& Goes)
 	{
 		// fuel_ball, the art director's ruling of 21 November (section 2): bursts are earth and smoke, never a petrol
 		// fireball; "rolling fireballs only from fuel: a vehicle 6 to 10 m for 1 to 1.5 s, an aircraft crash or a dump
@@ -17870,7 +20448,7 @@ namespace TheaterFx
 		const bool bFilmed = bFilmSmoke && Has(P + "filmed.per_m");
 		if (bFilmed)
 		{
-			FilmBall(Now, At, Vel, Across, FireS, Lift, P + "filmed.", D);
+			FilmBall(Now, At, Vel, Goes, Across, FireS, Lift, P + "filmed.", D);
 		}
 		const double Buoy = 2.0 * Lift / std::max(FireS * FireS, 1e-3);
 		const Rgb FireCol = Picture(P + "colour", Rgb::FromPicture(250, 136, 22));
@@ -18807,6 +21385,8 @@ namespace TheaterFx
 	// ---------------------------------------------------------------------------------------------------------------
 	// Drawing
 
+#include "Effects/TheaterFxBrisk.inl"
+
 	void Battle::Lay(int Slot, const Vec& Middle, const Vec& AxisA, const Vec& AxisB, const Rgb& Col, double Alpha, double HeartAlpha, double RimAlpha, double Inner, double Point, double Tail, double Shade, const View& Eye, double Rough, uint32_t LumpSeed, double Turn, const Rgb& Floor, const Rgb& Through, const Vec& Outward, const Rgb& Lift, const Vec& TaperB)
 	{
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
@@ -18814,7 +21394,13 @@ namespace TheaterFx
 		auto Put = [this, &Middle, &AxisA, FadeLen2](size_t I, const Vec& At, const Rgb& C, double A)
 		{
 			Out[I] = LayNear < 1.0 ? LayEye + (At - LayEye) * LayNear : At; // (a lying piece, nearer and smaller: the same picture; SetSoftContact)
-			if (bSrgbBytes)
+			if (bSrgbBytes && bBrisk)
+			{
+				OutRgba[I * 4 + 0] = ByteGammaNear(C.R * PutK);
+				OutRgba[I * 4 + 1] = ByteGammaNear(C.G * PutK);
+				OutRgba[I * 4 + 2] = ByteGammaNear(C.B * PutK);
+			}
+			else if (bSrgbBytes)
 			{
 				OutRgba[I * 4 + 0] = ByteGamma(C.R * PutK);
 				OutRgba[I * 4 + 1] = ByteGamma(C.G * PutK);
@@ -18889,7 +21475,18 @@ namespace TheaterFx
 		// (a clod's lumpy outline: a few waves round it, its own, turning as it tumbles. Each wave is
 		// cos(n * (Angle - Turn) + Pn), worked out from the ring's own table, so a puff costs six cosines, not three a side)
 		double C2 = 1.0, S2 = 0.0, C3 = 1.0, S3 = 0.0, C5 = 1.0, S5 = 0.0;
-		if (Rough > 0.0)
+		if (Rough > 0.0 && bBrisk && Turn == 0.0)
+		{
+			// (one that does not tumble: its waves start at one of 1,024 places each, all worked out once, SetBrisk)
+			const size_t A2 = LumpSeed & 1023u, A3 = (LumpSeed >> 10) & 1023u, A5 = (LumpSeed >> 20) & 1023u;
+			C2 = WaveCos[A2];
+			S2 = WaveSin[A2];
+			C3 = WaveCos[A3];
+			S3 = WaveSin[A3];
+			C5 = WaveCos[A5];
+			S5 = WaveSin[A5];
+		}
+		else if (Rough > 0.0)
 		{
 			const double P2 = (LumpSeed & 1023u) * (2.0 * Pi / 1024.0);
 			const double P3 = ((LumpSeed >> 10) & 1023u) * (2.0 * Pi / 1024.0);
@@ -18913,7 +21510,25 @@ namespace TheaterFx
 		// Not a strip's piece, a tapered or squared one, a hub's, a tube's or a round column's, whose points each have
 		// their own place)
 		const bool bSix = LaySix && !bLayLong && !bTaper && LaySquare <= 0.0 && LayInnerAlong <= 0.0 && !bHub && !Tube.bOn && !Round.bOn;
-		const int RingLaid = bSix ? 6 : Sides;
+		// (SetBrisk: the common kinds of piece, all their points at once. Its answers are the loop's below, to the byte)
+		const bool bBriskly = bBrisk && bSrgbBytes && !bLift && !bTaper && LaySquare <= 0.0 && LayInnerAlong <= 0.0 && !Tube.bOn && !Round.bOn && !(FadeLen2 > 1e-18);
+		if (bBriskly)
+		{
+			const BriskAsk Ask = { First, &Middle, &AxisA, &AxisB, &Outward, &Col, &Floor, &Through, HeartAlpha, RimAlpha, In, Point, Tail, Shade, Rough, C2, S2, C3, S3, C5, S5, AA, BB, AB, SunA, SunB, SunUp, SunAcross, bThrough, bHub };
+			if (bSix)
+			{
+				LayBrisk<6>(Ask, BriskSix);
+			}
+			else if (Sides == 12)
+			{
+				LayBrisk<12>(Ask, BriskWhole);
+			}
+			else
+			{
+				LayBrisk<BriskMost>(Ask, BriskWhole);
+			}
+		}
+		const int RingLaid = bBriskly ? 0 : bSix ? 6 : Sides;
 		for (int Kn = 0; Kn < RingLaid; ++Kn)
 		{
 			const int K = bSix ? SixSlot[Kn] : Kn;
@@ -19064,7 +21679,7 @@ namespace TheaterFx
 				const Vec OnStrip = Middle + LayLong * Along + LayBendFar * (((U - 2.0) * U + 1.0) * U - 0.125) + LayBendNear * ((U - 1.0) * U * U + 0.125);
 				const double LumpAt = LayLump + (LayLumpFar - LayLump) * T;
 				const double Let = Clamp01(4.0 * LumpAt), Soft = Let * Let * (3.0 - 2.0 * Let);
-				const double In_ = Clamp01((LumpAt - 0.1) / 0.5), Draw = In_ * In_ * (3.0 - 2.0 * In_);
+				const double In_ = Clamp01((LumpAt - 0.1) / 0.5), Draw = std::max(In_ * In_ * (3.0 - 2.0 * In_), LayRound);
 				// (and it narrows toward that edge as it pales, so its shoulders are round, never a straight cut across)
 				double Swell = 1.0;
 				if (LayBillow > 0.0 && std::fabs(Along) < 0.999)
@@ -19414,6 +22029,14 @@ namespace TheaterFx
 			return LayBurst(Slot, B, Now, Eye);
 		}
 		if (B.Film == 7)
+		{
+			return LayDebris(Slot, B, Now, Eye);
+		}
+		if (B.Film == 8)
+		{
+			return LayWreck(Slot, B, Now, Eye);
+		}
+		if (B.Film == 9)
 		{
 			return LayShot(Slot, B, Now, Eye);
 		}
@@ -19900,9 +22523,10 @@ namespace TheaterFx
 			if (!B.bLight && !B.bThrown && !B.bKeep && B.Ribbon <= 0.0 && B.Smear <= 0.0)
 			{
 				const double Front = Depth - 0.5 * Rad * std::max(1.0, B.Stretch);
-				if (Front < LensWhole)
+				const double Whole = LensWhole * B.LensBy, Lost = LensGone * B.LensBy;
+				if (Front < Whole)
 				{
-					const double T = Clamp01((Front - LensGone) / (LensWhole - LensGone));
+					const double T = Clamp01((Front - Lost) / (Whole - Lost));
 					A *= T * T * (3.0 - 2.0 * T);
 					if (A < 0.004)
 					{
@@ -19911,7 +22535,11 @@ namespace TheaterFx
 				}
 			}
 		}
-		if ((CapThrownWhole > 0.0 || CapCard > 0.0 || CapLight > 0.0) && (B.Form == Bit::Shape::Puff || B.Form == Bit::Shape::Upright))
+		// (scraps.lens, 25 December 2026: the clods have long been streaks along their flight, not puffs, so the cap below
+		// passed them by: one a hand wide flew by a metre and a half from the lens, a black smear across a fifth of the
+		// picture for a tenth of a second)
+		const bool bClod = Hits.bLens && B.Form == Bit::Shape::Streak && B.bThrown && !B.bLight;
+		if ((CapThrownWhole > 0.0 || CapCard > 0.0 || CapLight > 0.0) && (B.Form == Bit::Shape::Puff || B.Form == Bit::Shape::Upright || bClod))
 		{
 			// (game.lens_cap, the art director 22:46Z 21 November; cut 4's still 06, 22 November: a clod thrown a few
 			// metres in front of the lens filled a twentieth of the picture as a flat black slab. A thrown clod fades out
@@ -19919,7 +22547,7 @@ namespace TheaterFx
 			// card_most of the picture, or a light wider than light_most, within near_m of the lens, fades away over the
 			// last soft of that, so nothing near the lens ever blacks the picture out or blinds it)
 			const double Depth = (P - Eye.Eye).Dot(Eye.Forward);
-			if (Depth > 1e-3)
+			if (Depth > 1e-3 || bClod)
 			{
 				if (B.bThrown && CapThrownWhole > 0.0)
 				{
@@ -19927,7 +22555,7 @@ namespace TheaterFx
 					A *= T * T * (3.0 - 2.0 * T);
 				}
 				const double Most = B.bLight ? CapLight : (B.bThrown ? 0.0 : CapCard);
-				const double NearM = std::max(CapNear, B.LensNear); // (a big burst's own, further: sizes.<size>.lens_near_m)
+				const double NearM = std::max(CapNear, B.LensNear) * B.LensBy; // (a big burst's own, further: sizes.<size>.lens_near_m)
 				if (Most > 0.0 && Eye.HalfAcross > 0.0 && Depth < NearM)
 				{
 					const double Share = Rad / (Depth * Eye.HalfAcross); // (its width over the picture's)
@@ -19993,7 +22621,7 @@ namespace TheaterFx
 		bLayFarCol = false;
 		bLayLean = false;
 		LayTailAlpha = 1.0;
-		LayLump = LayLumpFar = 0.0;
+		LayLump = LayLumpFar = LayRound = 0.0;
 		LayWob = 1.0;
 		LayBillow = 0.0;
 		bLayShowEach = false;
@@ -20307,6 +22935,7 @@ namespace TheaterFx
 						AlongSide = Side;
 						AlongSideFar = SideT;
 						AlongRadFar = RadT;
+						A = std::max(A, 1e-6); // (its near end beside the eye is at nothing, TrailNearK, and its far end is in sight: shared by nothing, the whole strip was one solid slab from the eye out)
 						LayTailAlpha = TailA / A;
 						LayInnerFarBy = T.Core > 0.0 ? std::clamp(T.Core, 0.1, 0.9) - InnerNow : 0.0;
 						if (B.bSoft && !B.bLight)
@@ -20332,10 +22961,34 @@ namespace TheaterFx
 							{
 								LayWob *= 1.0 + B.Torn; // (edge_torn: its two sides in and out by more, a torn outline)
 							}
+							if (B.bCalm)
+							{
+								LayWob *= AlongSeen(B.Along, P - Eye.Eye);
+							}
 						}
 						if (B.SmearHold >= 0.0 && F > B.SmearHold)
 						{
 							LayLump = Clamp01((F - B.SmearHold) / std::max(1.0 - B.SmearHold, 1e-6)); // (its old end: drawing in to a round lump)
+						}
+						if (B.bCalm)
+						{
+							// (film_whole: a length that points at the eye is seen as what it is, the end of a round trail. Laid as
+							// a strip it was a dash as wide as the smoke and a pixel or two long, straight across it, and a row of
+							// them a comb. The rounds of a row lie on one another, so each is the thinner by as many as do.
+							// Whole within three degrees of the eye's line, none from nine on: there a strip is long enough)
+							const Vec OffEye = P - Eye.Eye;
+							const double Slant = Clamp01((B.Along.Cross(OffEye).Length() / std::max(B.Along.Length() * OffEye.Length(), 1e-9) - 0.05) / 0.11);
+							const double EndOn = B.Along.Length() > 0.5 ? 1.0 - Slant * Slant * (3.0 - 2.0 * Slant) : 0.0;
+							if (EndOn > 0.0)
+							{
+								const double RunSeen = (Run - Eye.Forward * Run.Dot(Eye.Forward)).Length();
+								const double Deep = std::clamp(2.0 * Rad / std::max(RunSeen, 1e-6), 1.0, 8.0);
+								const double Thin = 1.0 + EndOn * ((1.0 - std::pow(1.0 - std::min(A, 0.999), 1.0 / Deep)) / std::max(A, 1e-9) - 1.0);
+								A *= Thin;
+								TailA *= Thin;
+								AxA = AxA.Unit(Eye.Right) * (AxA.Length() + EndOn * (Rad + 0.5 * RunSeen - AxA.Length()));
+								LayRound = EndOn;
+							}
 						}
 						LayBillow = B.Billow * Clamp01(Age); // (growing over its first second, never there at once)
 						LayBillowSeed = B.LumpSeed;
@@ -20417,6 +23070,11 @@ namespace TheaterFx
 		case Bit::Shape::Flat:
 			AxA = Vec(std::cos(B.Spin), std::sin(B.Spin), 0.0) * (Rad * B.Stretch);
 			AxB = Vec(-std::sin(B.Spin), std::cos(B.Spin), 0.0) * Rad;
+			if (B.Graze < 1.0) // (Bit::Graze: seen edge-on)
+			{
+				const Vec To = Eye.Eye - Middle;
+				A *= B.Graze + (1.0 - B.Graze) * std::clamp(std::fabs(To.Z) / std::max(0.3 * To.Length(), 1e-6), 0.0, 1.0);
+			}
 			break;
 		case Bit::Shape::Plate:
 		{
@@ -20432,10 +23090,16 @@ namespace TheaterFx
 				break;
 			}
 			const double Th = B.Tumble * Age;
-			const Vec Lv = B.Face * std::cos(Th) + B.Along.Cross(B.Face) * std::sin(Th);
-			const Vec N = B.Along.Cross(Lv);
-			AxA = B.Along * (Rad * B.Stretch);
+			// (Bit::Cart: its long way itself goes round, about Face, so a plank turns end over end as it spins)
+			const Vec Long = B.Cart != 0.0 ? B.Along * std::cos(B.Cart * Age) + B.Face.Cross(B.Along) * std::sin(B.Cart * Age) : B.Along;
+			const Vec Lv = B.Face * std::cos(Th) + Long.Cross(B.Face) * std::sin(Th);
+			const Vec N = Long.Cross(Lv);
+			AxA = Long * (Rad * B.Stretch);
 			AxB = Lv * Rad;
+			if (B.Ahead != 0.0 || B.Beside != 0.0)
+			{
+				Middle = P + Long * B.Ahead + Lv * B.Beside; // (a plank of a sheet of deck: it wheels round the sheet's middle)
+			}
 			const Vec ToEye = (Eye.Eye - P).Unit(-Eye.Forward);
 			const bool bFace = N.Dot(ToEye) >= 0.0;
 			const Rgb Skin = bFace ? B.Col : B.Col2;
@@ -20452,6 +23116,56 @@ namespace TheaterFx
 		}
 		case Bit::Shape::Streak:
 		{
+			if (B.Sliver > 0.0)
+			{
+				// (scraps.sliver: a splinter of wood going end over end in a plane of its own, seen as short as it points at the
+				// eye; level when it lands, and so it lies)
+				const double Az = 2.0 * Pi * static_cast<double>(B.LumpSeed & 0xFFFFu) / 65536.0, Lean = 1.2 * (static_cast<double>(B.LumpSeed >> 16) / 65536.0 - 0.5);
+				const Vec Lies(std::cos(Az), std::sin(Az), 0.0);
+				const Vec Over = Vec(-Lies.Y, Lies.X, 0.0) * std::sin(Lean) + ZUp * std::cos(Lean);
+				const double Th = B.Tumble * std::min(Age, B.Land2);
+				const Vec Points = Lies * std::cos(Th) + Over * std::sin(Th);
+				double Width = Rad;
+				const double Least = B.LeastPx * MetresAPixel * 0.5;
+				if (Width < Least)
+				{
+					A *= Width / Least;
+					Width = Least;
+				}
+				AxA = Points * std::max(Rad * B.Sliver, Width);
+				AxB = Points.Cross(Eye.Eye - P).Unit(Eye.Up) * Width;
+				break;
+			}
+			if (Hits.bHot && IsHot(B))
+			{
+				// (scraps.hot: a spark or an ember as a film sees it: a hair of light as long as it flies while the shutter is
+				// open, a few pixels wide however near, white-hot as it leaves and dull red as it dies, fading toward its tail)
+				const Vec Flies = Going(B, Age);
+				const Vec Seen = Flies - Eye.Forward * Flies.Dot(Eye.Forward);
+				const double L = Seen.Length(), Spent = Clamp01(Age / std::max(B.Life, 1e-6));
+				const double Lot = static_cast<double>(Mix64(B.Serial * 0x9E3779B97F4A7C15ull + 0x407ull) >> 11) * (1.0 / 9007199254740992.0);
+				const double Least = 0.5 * Hits.LeastPx * MetresAPixel;
+				double Width = std::min(Rad * Hits.Wide, 0.5 * Hits.MostPx * MetresAPixel);
+				if (Width < Least)
+				{
+					A *= std::sqrt(std::max(Width, 0.0) / Least);
+					Width = Least;
+				}
+				const double Half = Width + 0.5 * Hits.ShutterS * (1.0 + Hits.Uneven * (2.0 * Lot - 1.0)) * L;
+				const double Young = 1.0 - Clamp01(Spent / Hits.WhiteFor);
+				Col = Col.Mix(Hits.White, Young);
+				PutK = std::clamp(1.0 + (Hits.Over - 1.0) * (1.0 - Spent), 1.0, LitGain) / LitGain;
+				A *= 0.75 + 0.25 * std::sin(40.0 * Age * (0.7 + 0.6 * Lot) + 6.28 * Lot); // (it flickers as it turns)
+				const Vec Ua = L > 1e-6 ? Seen * (1.0 / L) : Eye.Right;
+				AxA = Ua * Half;
+				AxB = Eye.Forward.Cross(Ua).Unit(Eye.Up) * Width;
+				PointNow = 0.2;
+				TailNow = 0.8;
+				LayFadeHead = 1.0;
+				LayFadeTail = 1.0 - Hits.TailFade;
+				bLayFade = true;
+				break;
+			}
 			// (a tracer keeps its own heading, but an air gun's, slowing and falling over a long flight, bends with it)
 			const Vec Way = B.HalfLength > 0.0 ? (B.Gravity > 0.0 ? Going(B, Age).Unit(B.Along) : B.Along) : Going(B, Age);
 			const double Speed = Way.Length();
@@ -20769,7 +23483,9 @@ namespace TheaterFx
 		}
 		else
 		{
-			Lay(Slot, Middle, AxA, AxB, Col, A, A * Heart, A * RimNow, B.FeatherPx > 0.0 ? std::min(InnerNow, InnerSoft) : InnerNow, PointNow, TailNow, ShadeNow, Eye, B.Rough, B.LumpSeed, Turned, Floor, Through, Outward, Lift, TaperB);
+			// (SmokeForm: an old trail's strip in the tone of the billows on it, or it shows between them as a flat pale bar)
+			const double Formed = SmokeForm > 0.0 && B.bLumpsFilm && bAlongLaid && HasFilm() ? 0.9 * FormGain(Eye.Forward * -1.0, Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0), Eye) : 1.0;
+			Lay(Slot, Middle, AxA, AxB, Formed != 1.0 ? Col * static_cast<float>(Formed) : Col, A, A * Heart, A * RimNow, B.FeatherPx > 0.0 ? std::min(InnerNow, InnerSoft) : InnerNow, PointNow, TailNow, ShadeNow, Eye, B.bCalm ? B.Rough * AlongSeen(B.Along, P - Eye.Eye) : B.Rough, B.LumpSeed, Turned, Floor, Through, Outward, Lift, TaperB);
 		}
 		LayShadowK = 0.0; // (its own only: what is laid next has none)
 		LayHeartRound = 0.0;
@@ -20789,7 +23505,7 @@ namespace TheaterFx
 		const double LumpsCame = bLumpsWide ? Clamp01((LumpsWorthNow - LumpsFromPx) / std::max(LumpsBand * LumpsFromPx, 1e-6)) : Clamp01((2.0 * Rad / std::max(MetresAPixel, 1e-9) - LumpsFromPx) / std::max(LumpsBand * LumpsFromPx, 1e-6));
 		// (Bit::bLumpsAlong: a bar's lumps come in as the short pieces laid over it go, between ShowBy, when it is in
 		// sight whole itself, and as long again; the young trail over it is as it was)
-		const double AlongT = B.bLumpsAlong && B.ShowBy > 0.0 ? Clamp01((Age - B.ShowBy) / B.ShowBy) : 1.0;
+		const double AlongT = B.bLumpsAlong && B.ShowBy > 0.0 ? Clamp01((Age - B.LumpsFromS()) / std::max(B.LumpsInS(), 1e-6)) : 1.0;
 		// (and never on a bar seen end on, AlongSeen: there the strip itself is drawn short and thin, and round lumps, which
 		// no angle shortens, would pile one on another from every bar down the trail into a black ball round the aircraft
 		// ahead; the eye in a bomber stream looks along the trails of those ahead all the time)
@@ -20828,7 +23544,7 @@ namespace TheaterFx
 				bLayLean = false;
 				bLayShowEach = false;
 				LayTailAlpha = 1.0;
-				LayLump = LayLumpFar = 0.0;
+				LayLump = LayLumpFar = LayRound = 0.0;
 				LayWob = 1.0;
 				LayBillow = 0.0;
 			}
@@ -20881,6 +23597,29 @@ namespace TheaterFx
 					// (on the strip's own middle line there, bowed as Lay bows it between its two ends)
 					const double U = 1.0 - S;
 					const Vec OnStrip = Middle + LayLong * (1.0 - 2.0 * S) + LayBendFar * (((U - 2.0) * U + 1.0) * U - 0.125) + LayBendNear * ((U - 1.0) * U * U + 0.125);
+					if (B.bLumpsFilm && HasFilm())
+					{
+						// (old_film: a piece of the filmed smoke there, along the strip and nearly round. A round fan on a strip a
+						// few hundred metres off is a ball)
+						Bit W;
+						W.Life = B.Life;
+						W.Alpha = 1.0;
+						W.FadeIn = 0.001;
+						W.Film = 2;
+						W.FilmWay = B.Along * -1.0;
+						W.FilmTall = 1.25 * LumpR;
+						W.FilmFlip = (Mixed & 0x10000u) != 0;
+						W.FilmFrom = 0.2 * FilmFrames * Spot + ((Mixed & 0x20000u) != 0 ? static_cast<double>(FilmFrames) : 0.0);
+						W.Turn = 0.7 * (Spot - 0.5);
+						const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
+						const Rgb Dark = ColAt * Tone;
+						// (as thin as the strip by its opacity: torn up instead, as young smoke is, old haze was a scatter of rags.
+						// And slowly in by how wide it stands on the screen, or one length of a far trail was filmed and the
+						// next was not)
+						const double Wide = Clamp01((2.0 * LumpR / std::max(MetresAPixel, 1e-9) - 18.0) / 50.0);
+						LaySmokeFilm(Slot + Used + K, W, Age, OnStrip + SideAt * (Lean * OutShare * HalfAt), LumpR, Dark, Dark.Mix(Dark * 1.8, static_cast<float>(Day)), 0.6, Eye, Clamp01(1.3 * AK) * Wide * Wide * (3.0 - 2.0 * Wide));
+						continue;
+					}
 					Lay(Slot + Used + K, OnStrip + SideAt * (Lean * OutShare * HalfAt), RunAt * (LumpR * (1.0 + 0.3 * Spot)), SideAt * LumpR, ColAt * Tone, AK, AK * Heart, 0.0, InnerOf, 0.0, 0.0, ShadeNow, Eye, B.Rough, Mixed, Angle, Floor, Through, Outward, Lift);
 					continue;
 				}
@@ -21194,6 +23933,12 @@ namespace TheaterFx
 			{
 				continue;
 			}
+			if (bFilmAir && (Row.bFilmWhole || Row.bFilmTongue) && Tr.FarK <= 1.0)
+			{
+				// (its newest billow reaches the engine by itself, or stands in the filmed flame's sooty half. This strip's square
+				// ends stood out behind the billows, and under a flame's lower side)
+				continue;
+			}
 			Bit B;
 			B.Born = Now - 0.001;
 			B.Life = 1.0;
@@ -21235,6 +23980,10 @@ namespace TheaterFx
 				B.Col = B.Col2 = (Tr.Was.bInk ? Tr.Was.Col * SlipInk : Tr.Was.Col).Mix(Row.FilmCol, Over);
 				B.Alpha = 0.6 * (Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over);
 				B.ShadowK = 0.0;
+			}
+			if (Row.bFilm && Tr.FadeFor > 0.0)
+			{
+				B.Alpha *= 1.0 - (1.0 - Row.FadeTo) * Clamp01((Now - Tr.KindBorn) / Tr.FadeFor); // (a spent engine's, thinning with the trail it starts)
 			}
 			if (InFlame > 0.0)
 			{
@@ -21307,12 +24056,13 @@ namespace TheaterFx
 					}
 				}
 			}
-			if (SkipPxLo > 0.0 && Smoky(B) && 2.0 * MostRad(B, Now) * std::max(Eye.PixelsPerRadian, 1.0) < SkipPxLo * (At - Eye.Eye).Length())
+			if (SkipPxLo > 0.0 && Smoky(B) && !(bBrisk && 2.0 * B.R0 * std::max(Eye.PixelsPerRadian, 1.0) >= SkipPxLo * (At - Eye.Eye).Length()) && 2.0 * MostRad(B, Now) * std::max(Eye.PixelsPerRadian, 1.0) < SkipPxLo * (At - Eye.Eye).Length())
 			{
 				// (FX9, game.smoke_budget.skip_px: a piece of smoke under skip_px.0 across at its biggest takes no place and
 				// is not laid, near or far. At the wide shot of a barrage 518 of the 3,000 places went to smoke under 2 px
 				// across, specks no one reads, and the battle in front of the eye was cut for them. It comes in over
-				// skip_px.1, in LayBit, so none appears at a stroke)
+				// skip_px.1, in LayBit, so none appears at a stroke. SetBrisk: one that was as wide as that when it was
+				// made is never under it, as MostRad is never under R0, so it need not be asked)
 				continue;
 			}
 			const bool bCase = B.bThrown && B.Form == Bit::Shape::Plate;
@@ -21506,7 +24256,7 @@ namespace TheaterFx
 			const double Grown = Clamp01((Now - Piece.Born) / std::max(Piece.LifeOfLooks(), 1e-6));
 			const double RadNow = LumpsRadOf(Piece, Now - Piece.Born, Grown);
 			const double Most = std::max(Piece.R0, RadNow);
-			if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.ShowBy) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
+			if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.LumpsFromS()) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
 			{
 				return 0u; // (an old trail's bar the eye is upon: gone, TrailNearK, and its lumps with it; one still under its young trail, or seen end on: none)
 			}
@@ -21599,7 +24349,7 @@ namespace TheaterFx
 					continue;
 				}
 				const double RadNow = LumpsRadOf(Piece, Now - Piece.Born, Grown);
-				if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.ShowBy) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
+				if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.LumpsFromS()) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
 				{
 					continue; // (an old trail's bar the eye is upon is gone, TrailNearK; one under its young trail, or seen end on, has none: such a bar takes no other puff's lumps)
 				}
@@ -21761,6 +24511,10 @@ namespace TheaterFx
 		// metre, and the view a tenth wider, for the eye's own shake)
 		const Vec D = At - Eye.Eye;
 		const double Z = D.Dot(Eye.Forward), X = std::fabs(D.Dot(Eye.Right)), Y = std::fabs(D.Dot(Eye.Up));
+		if (bBrisk && Z >= 0.0 && X <= Eye.HalfAcross * 1.1 * Z && Y <= (Eye.HalfUp > 0.0 ? Eye.HalfUp : Eye.HalfAcross * 1.25) * 1.1 * Z)
+		{
+			return false; // (SetBrisk: its middle stands in the view, so however small it is, it is on the screen)
+		}
 		const double Ends = 1.0 + std::max({ B.Point, B.Tail, 0.0 });
 		const double Big = std::max(std::max(B.R0, B.R1), B.WakeBy > 0.0 ? (B.WakeOn > 0.0 ? WakeWide(B.R0, B.WakeR, B.WakeBy, B.WakeOn, std::max(B.Life, B.WakeBy)) : B.WakeR) : 0.0);
 		// (one that lingers is by its tail's end TailWide wider again)

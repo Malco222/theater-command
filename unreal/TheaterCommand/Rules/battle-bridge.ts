@@ -130,6 +130,11 @@
 //                                   'air:vet' lines). The game sets them from its Battle rules card before each battle in
 //                                   the air (AAirBattle::BeginLiveCall: rows flyRealUnits, flyDayLuck, flyAces); those
 //                                   given are set, the others kept; with none, it only answers which are on.
+//   TC.airDrawn([full])          -> { drawn }: how many aircraft the battles in the air opened from then on draw at most
+//                                   (src/battle/air/drawn.ts): with true 400, one model for each, with false the book's
+//                                   150, one model standing for several in a bigger battle; with none, it only answers.
+//                                   Looks only: no count, loss or verdict moves with it. The game says it before each
+//                                   battle in the air (row flyFullRaid).
 //   TC.airKinds([kinds])         -> { kinds }: release 2's further kinds of air battle, each behind its own switch, all
 //                                   off until switched on here (src/battle/air/ticket.ts MORE_KINDS; today 'ground', a
 //                                   raid on troops). With a list, those kinds are offered from then on (an empty list
@@ -529,6 +534,7 @@ import { SKY } from '../../../src/battle/air/book';
 import { latLonOf } from '../../../src/battle/air/sky';
 import { AirSim } from '../../../src/battle/air/sim';
 import { airTicket, flyKinds, foughtAir } from '../../../src/battle/air/ticket';
+import { airDrawn } from '../../../src/battle/air/drawn';
 import { airRules } from '../../../src/battle/air/rules';
 import type { AirOutcome, AirUnit } from '../../../src/battle/air/types';
 import { afterLost, type AfterCard, type FoughtAir } from '../../../src/campaign/airfought';
@@ -800,7 +806,7 @@ export function battleCalls(h: BattleHooks) {
     const ses = begin(sim, (r) => { const out = settle(r); return 'after' in out ? out : { ...out, after: seaAfter(ticket, r, ses.me) }; });
     return {
       // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}) },
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}) },
       head: seaHead(ticket, ses.me), look: sceneField(ticket, sim, P), view: viewOut(ses, sim.view(ses.me)),
     };
   }
@@ -1071,6 +1077,10 @@ export function battleCalls(h: BattleHooks) {
     // (The air battle's own rule switches, src/battle/air/rules.ts: the Battle rules card's rows, set before each battle.)
     airRules(to?: Record<string, unknown>) {
       return airRules(to && typeof to === 'object' ? to : undefined);
+    },
+    // (How many aircraft the battles in the air draw, src/battle/air/drawn.ts: looks only, set before each battle too.)
+    airDrawn(full?: boolean) {
+      return { drawn: airDrawn(typeof full === 'boolean' ? full : undefined) };
     },
     airLook(kind: string, target: number, ids: number[]) {
       const t = airTicket(h.game(), kind as RaidKind, target, ids);

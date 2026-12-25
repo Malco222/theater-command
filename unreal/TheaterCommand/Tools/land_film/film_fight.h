@@ -153,6 +153,8 @@ namespace LandFilm
 				Why = "LAND_FIELD_HOLES is not set (run.sh sets it to nothing)";
 				return false;
 			}
+			Holes->Holes.bVariety = true; // (the row "craters", on in the game)
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Holes->Holes.bLoose = ("," + std::string(V) + ",").find(",loosesoil,") != std::string::npos;
 			const LandField::Ground* Gp = G.get();
 			Ruts.Begin([Gp](double X, double Y) { return Gp->HeightAt(X, Y); }, [Gp](double X, double Y) { return Gp->ColourAt(X, Y); }, LandCrater::Ruts::KindOn(*G));
 			Ruts.Snow = G->SnowLying();
@@ -695,6 +697,7 @@ namespace LandFilm
 				if (Twins[K] && !Men->AddGore(Names[K], *Twins[K], Said)) std::fprintf(stderr, "land film: soldier_%s_gore: %s\n", Names[K].c_str(), Said.c_str());
 			Men->SetGore(true);
 			Men->SetLeaveWalk(true);
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Men->SetUpForShots(("," + std::string(V) + ",").find(",launchers,") != std::string::npos);
 			Men->SetCloth(true);
 			std::printf("soldier files %d, dressed %d\n", Files, WithCloth);
 			if (!Men->Build(Text, [this](double X, double Y) {
@@ -1105,7 +1108,10 @@ namespace LandFilm
 			World.Height = [this](double X, double Y) { return G->HeightAt(X, Y); };
 			World.GroundWord = [this](double X, double Y) { return std::string(G->At(X, Y).Fx); };
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bSolidShots = ("," + std::string(V) + ",").find(",landtracers,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bTankSmoke = ("," + std::string(V) + ",").find(",tanksmoke,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bLaunchers = ("," + std::string(V) + ",").find(",launchers,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bGunFilm = ("," + std::string(V) + ",").find(",gunfilm,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bHotScraps = ("," + std::string(V) + ",").find(",hotscraps,") != std::string::npos;
 			World.Muzzle = [this](int Track, double T, const std::string& Socket, LandPlay::Vec& OutAt, LandPlay::Vec& OutWay) {
 				if (const LandKit::Vehicle* V = VehicleAt(Track))
 				{
@@ -1157,6 +1163,7 @@ namespace LandFilm
 				}
 				return false;
 			};
+			World.HoldsTube = [this](int Track) { return Track >= 0 && static_cast<size_t>(Track) < ManOf.size() && Men->HoldsTube(ManOf[static_cast<size_t>(Track)]); };
 			World.Skin = [this](int Track, int Round, double, const std::string&, double, double, LandPlay::Vec& OutAt, LandPlay::Vec& OutN) {
 				const LandKit::Vehicle* V = VehicleAt(Track);
 				LandKit::V3 At, N;
@@ -1218,11 +1225,16 @@ namespace LandFilm
 		}
 
 		bool bGunFilm = false; // (on trial "gunfilm")
+		bool bHotScraps = false; // (on trial "hotscraps")
+		bool bTankSmoke = false; // (on trial "tanksmoke")
 
 		bool LoadCore(std::string& Why)
 		{
-			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json" })
+			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json" })
 			{
+				if (std::string(One) == "battle-fx-land-column.json" && !bTankSmoke) continue; // (release 2, a burning tank's column as it goes)
+				if (std::string(One) == "battle-fx-land-launchers.json" && !World.bLaunchers) continue; // (release 2, soldiers' own anti-tank weapons)
+				if (std::string(One) == "battle-fx-land-scraps.json" && !bHotScraps) continue; // (release 2, sparks, flying earth and a hit vehicle's first smoke)
 				if (std::string(One) == "battle-fx-land-guns.json" && !bGunFilm) continue; // (release 2, a big gun's shot as a film shows it)
 				if (std::string(One) == "battle-fx-land-tracers.json" && !World.bSolidShots) continue; // (release 2, thin sparks and tank shots on their way)
 				const std::string Flat = OutDir() + "/raw/" + One + ".flat";

@@ -103,6 +103,25 @@ describe('split the sale', () => {
     bargainsMonth(g);
     expect(heldOf(g, 'swe-ore')!.buyer).toBeNull();
     expect(heldOf(g, 'swe-ore')!.half).toBeUndefined();
+    expect(g.headlines.map((h) => h.text)).toContain('You no longer sell your Swedish iron ore: you are at war.');
+  });
+
+  it('the news says why a buyer stops: it has fallen, or nothing gets through to it', () => {
+    // (The playtest of 24 December 2026, the third round's find 8: "Belgium can no longer take Greek exports", and not why.)
+    const ended = (change: (g: Game) => void, months = 1): string[] => {
+      const g = round();
+      chooseBuyer(g, 'SWE', 'swe-ore', 'FRA');
+      g.turn++;
+      bargainsMonth(g);
+      expect(heldOf(g, 'swe-ore')!.buyer).toBe('FRA');
+      change(g);
+      for (let i = 0; i < months; i++) { g.turn++; bargainsMonth(g); }
+      expect(heldOf(g, 'swe-ore')!.buyer).toBeNull();
+      return g.headlines.map((h) => h.text).filter((t) => t.includes('at an end'));
+    };
+    expect(ended((g) => { g.nations.FRA.alive = false; })).toEqual(['France has fallen: its term for your Swedish iron ore is at an end.']);
+    // (Every harbour of France in German hands: the ore has nowhere to land.)
+    expect(ended((g) => { for (const r of g.regions) if (r.ctrl === 'FRA' && r.id !== g.nations.FRA.capital) r.ctrl = 'GER'; }, 3)).toEqual(['Nothing has got through to France for 2 months: its term for your Swedish iron ore is at an end.']);
   });
 
   it('a computer-run seller splits only with both sides at its door, and never at stops 1 and 2', () => {

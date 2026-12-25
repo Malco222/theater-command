@@ -78,8 +78,32 @@ int main(int Count, char** Words)
 		Same(LandHudWords::AimAt(Rec, 90.0, false).Line(), "THEIR ARMY HAS BROKEN", "their break");
 		Rec.AfterWinner = 1;
 		Same(LandHudWords::AimAt(Rec, 90.0, false).Line(), "YOUR ARMY HAS BROKEN", "his break");
+		// (the end: told when the battle shown gets there, not when the rules, a few seconds ahead of it, know it)
 		Rec.bOver = true;
-		Same(LandHudWords::AimAt(Rec, 90.0, false).Line(), "", "the battle over");
+		Rec.End = 120.0;
+		Rec.Result.Winner = "def";
+		Rec.Result.How = "rout";
+		Same(LandHudWords::AimAt(Rec, 119.0, false).Line(), "YOUR ARMY HAS BROKEN", "the end known to the rules alone");
+		Rec.After = 0;
+		Same(LandHudWords::AimAt(Rec, 119.0, false).Line(), "BREAK THEIR ARMY" + Dot + "4:01 LEFT", "the same with no pursuit");
+		struct Ended { int Me; const char* Winner; const char* How; const char* Says; };
+		for (const Ended& Each : { Ended{ 0, "def", "rout", "YOUR ARMY HAS BROKEN" }, Ended{ 0, "att", "destroyed", "THEIR ARMY HAS BROKEN" }, Ended{ 0, "def", "spent", "YOUR ATTACK IS CALLED OFF" },
+			Ended{ 1, "def", "spent", "THEIR ATTACK IS CALLED OFF" }, Ended{ 0, "att", "spent", "THEIR ARMY GIVES UP THE GROUND" }, Ended{ 1, "att", "spent", "YOUR ARMY GIVES UP THE GROUND" },
+			Ended{ 0, "def", "withdrew", "YOUR ARMY HAS WITHDRAWN" }, Ended{ 0, "att", "withdrew", "THEIR ARMY HAS WITHDRAWN" }, Ended{ 0, "att", "time", "THE DAY IS OVER" }, Ended{ 1, "att", "time", "THE DAY IS OVER" },
+			Ended{ 0, "att", "objective", "THE BATTLE IS DECIDED" } })
+		{
+			LandFeed::Recording Done = Live(Each.Me);
+			Done.bOver = true;
+			Done.End = 120.0;
+			Done.Result.Winner = Each.Winner;
+			Done.Result.How = Each.How;
+			const bool bHis = LandFeed::SideOf(Each.Winner) == Each.Me;
+			const LandHudWords::Aim Last = LandHudWords::AimAt(Done, 120.0, true);
+			Same(Last.Line(), std::string(Each.Says) + Dot + (bHis ? "THE FIELD IS YOURS" : "THE FIELD IS THEIRS"), "the end");
+			Check(Last.Won == (bHis ? 1 : -1) && !Last.bLast, "who holds the field");
+		}
+		Rec.Result.Winner.clear();
+		Same(LandHudWords::AimAt(Rec, 120.0, false).Line(), "", "an end that names nobody");
 		LandFeed::Recording Def = Live(1);
 		Same(LandHudWords::AimAt(Def, 8.0, false).Line(), "HOLD YOUR GROUND" + Dot + "5:52 LEFT", "a defence");
 		Def.bSetup = true;

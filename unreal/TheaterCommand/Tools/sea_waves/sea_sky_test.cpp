@@ -229,6 +229,12 @@ namespace
 				Take.Draw == SeaSky::Clouds::Dome && InForce(Look, "TheaterSeaClouds=") == "dome", InForce(Look, "TheaterSeaClouds="));
 		}
 		{
+			SeaLookSwitches::Look Look = Asked({ { "TheaterSeaClouds=", "film" }, { "TheaterSeaCloudShade=", "1" } });
+			const SeaSky::Asked Take = SeaSky::Take(Look);
+			Check("-TheaterSeaClouds=film asks for a film sky, its shade with it, and the line says film", Take.Draw == SeaSky::Clouds::Film && Take.bShade && Take.Any()
+				&& InForce(Look, "TheaterSeaClouds=") == "film", InForce(Look, "TheaterSeaClouds="));
+		}
+		{
 			SeaLookSwitches::Look Look = Asked({ { "TheaterSeaClouds=", "2" }, { "TheaterSeaCloudShade=", "yes" } });
 			const SeaSky::Asked Take = SeaSky::Take(Look);
 			Check("anything else asked is off, said as 0", Take.Draw == SeaSky::Clouds::Off && !Take.bShade

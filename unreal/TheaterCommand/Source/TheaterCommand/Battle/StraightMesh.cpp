@@ -18,7 +18,12 @@ namespace
 		FStaticMeshVertexBuffer& Ways = To.VertexBuffers.StaticMeshVertexBuffer;
 		FColorVertexBuffer& Paints = To.VertexBuffers.ColorVertexBuffer;
 		Places.Init(Count, true);
-		Ways.Init(Count, 1, true);
+		if (From.bFine)
+		{
+			Ways.SetUseFullPrecisionUVs(true);
+			Ways.SetUseHighPrecisionTangentBasis(true);
+		}
+		Ways.Init(Count, static_cast<uint32>(1 + From.MoreUvs.Num()), true);
 		Paints.Init(Count, true);
 		for (uint32 I = 0; I < Count; ++I)
 		{
@@ -26,6 +31,10 @@ namespace
 			Places.VertexPosition(I) = P.At;
 			Ways.SetVertexTangents(I, P.Along, FVector3f::CrossProduct(P.Normal, P.Along).GetSafeNormal(), P.Normal);
 			Ways.SetVertexUV(I, 0, P.Uv);
+			for (int32 C = 0; C < From.MoreUvs.Num(); ++C)
+			{
+				Ways.SetVertexUV(I, static_cast<uint32>(C + 1), From.MoreUvs[C][static_cast<int32>(I)]);
+			}
 			Paints.VertexColor(I) = P.Colour;
 		}
 		To.bHasColorVertexData = true;
@@ -107,6 +116,13 @@ bool StraightMesh::Build(UStaticMesh& Made, const TArray<FLevel>& Levels)
 		if (Level.Points.Num() == 0 || Level.Corners.Num() < 3 || Level.Corners.Num() % 3 != 0 || Level.Sections.Num() == 0)
 		{
 			return false;
+		}
+		for (const TArray<FVector2f>& Channel : Level.MoreUvs)
+		{
+			if (Channel.Num() != Level.Points.Num() || Level.MoreUvs.Num() > 7) // (Unreal keeps eight pairs a point at most)
+			{
+				return false;
+			}
 		}
 	}
 	// (from here on as UStaticMesh::BuildFromMeshDescriptions does with bFastBuild, no commit and no simple collision, step

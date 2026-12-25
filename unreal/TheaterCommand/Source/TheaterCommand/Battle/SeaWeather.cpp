@@ -40,6 +40,9 @@ namespace SeaWeatherParts
 	static constexpr double SeaReach = 200000.0, BandFrom = 8.0, BandFull = 60.0;
 	/** The haze's own ink (AirParts::AirHazeInk, written out: the sea scene does not take the air battle's parts). */
 	static const FLinearColor HazeInk(0.80f, 0.84f, 0.88f, 1.0f);
+	/** How far off the film sky hangs, as over the land (ALandBattle::LayFilmSky): inside the haze's start of 15 km, so that
+	 * none of it lies over the clouds, which have their own; what stands on the sea past it stands under where they melt away. */
+	static constexpr double FilmFar = 14000.0;
 
 	static UMaterialInterface* Load(const TCHAR* Path)
 	{
@@ -110,13 +113,18 @@ void FSeaWeather::Begin(const FRoom& InRoom, SeaLookSwitches::Look& InForce, con
 	MiddleNorth = MiddleY;
 	Wind = WindBoard;
 	Switches = SeaSky::Take(InForce);
+	if (Switches.Draw == SeaSky::Clouds::Film)
+	{
+		BeginFilm();
+		return;
+	}
 	// (the day: the rules' field sky, else the stand-in where asked, else none; a review day overrides both)
 	std::string Why;
 	const SeaSky::Given FromRules = SeaSky::ReadRecording(std::string(TCHAR_TO_UTF8(*RecordingText)), &Why);
 	Chosen = SeaSky::Choose(FromRules, Switches);
 	if (!Switches.Any())
 	{
-		UE_LOG(LogTheater, Display, TEXT("Sea weather: nothing asked (\"-TheaterSeaClouds=dome\", \"-TheaterSeaCloudShade=1\", \"-TheaterSeaRain=1\"): the sky is as it was."));
+		UE_LOG(LogTheater, Display, TEXT("Sea weather: nothing asked (\"-TheaterSeaClouds=film\", \"-TheaterSeaClouds=dome\", \"-TheaterSeaCloudShade=1\", \"-TheaterSeaRain=1\"): the sky is as it was."));
 		return;
 	}
 	if (!Chosen.bLaid)
@@ -162,6 +170,124 @@ void FSeaWeather::Begin(const FRoom& InRoom, SeaLookSwitches::Look& InForce, con
 		LayRain();
 	}
 	SetLightEverywhere();
+}
+
+// ---- The film sky ---------------------------------------------------------------------------------------------------
+
+namespace SeaWeatherParts
+{
+	static UTexture2D* FilmPicture(LandDome::Kind Which)
+	{
+		const FString Name = FString(TEXT("T_LandSky")) + ANSI_TO_TCHAR(LandDome::NameOf(Which));
+		return LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Textures/Land/%s.%s"), *Name, *Name));
+	}
+}
+
+bool FSeaWeather::HasFilm(LandDome::Kind Which)
+{
+	const bool bPaint = SeaWeatherParts::Load(TEXT("/Game/Campaign/Materials/M_LandFilmSky.M_LandFilmSky")) != nullptr;
+	if (bPaint && SeaWeatherParts::FilmPicture(Which))
+	{
+		return true;
+	}
+	UE_LOG(LogTheater, Warning, TEXT("Sea weather: %s%s is missing (run Tools/build_content.sh with TC_REBUILD=M_LandFilmSky): no film sky, the sky is as it was."),
+		bPaint ? TEXT("T_LandSky") : TEXT("M_LandFilmSky"), bPaint ? ANSI_TO_TCHAR(LandDome::NameOf(Which)) : TEXT(""));
+	return false;
+}
+
+void FSeaWeather::BeginFilm()
+{
+	if (!Room.Film)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Sea weather: no film sky for this battle: the sky is as it was."));
+		return;
+	}
+	Film = *Room.Film;
+	bFilm = LayFilm();
+	bOn = bFilm;
+	if (!bFilm || !Switches.bShade || Film.ShadeCover <= 0.0)
+	{
+		return;
+	}
+	// (the picture's own clouds stand nowhere: the shade is a cumulus day's of as much cover, laid as the dome's days are)
+	const FVector Sun = Room.Sun.GetSafeNormal();
+	Chosen = SeaSky::Sky();
+	Chosen.bLaid = true;
+	Chosen.Day = SeaSky::StandIn();
+	Chosen.Day.Cover = Film.ShadeCover;
+	Chosen.Cover = Film.ShadeCover;
+	Sky = SeaSky::Lay(Chosen, SeaSky::PlacingFor(Seed, MiddleEast, MiddleNorth, SeaSky::Vec(Sun.Y, Sun.X, Sun.Z), SeaSky::Vec(Wind.X, Wind.Y, 0.0)));
+	LayShade();
+}
+
+bool FSeaWeather::LayFilm()
+{
+	using namespace SeaWeatherParts;
+	UMaterialInterface* Ink = Load(TEXT("/Game/Campaign/Materials/M_LandFilmSky.M_LandFilmSky"));
+	UTexture2D* Sheet = Ink ? FilmPicture(Film.Picture) : nullptr;
+	UTheaterStillMesh* Mesh = Sheet && Room.Owner && Room.Root ? UTheaterStillMesh::Make(Room.Owner, TEXT("SeaFilmSky")) : nullptr;
+	if (!Mesh)
+	{
+		return false;
+	}
+	Dome = Mesh;
+	Mesh->bUseAsyncCooking = false;
+	Mesh->SetupAttachment(Room.Root);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCastShadow(false);
+	Mesh->SetTranslucentSortPriority(-49); // (behind every other see-through thing, as the dome)
+	Mesh->RegisterComponent();
+	const LandDome::Shape Made = LandDome::Make(Film.bTurned);
+	TArray<FVector> Points, Normals;
+	TArray<FVector2D> Places;
+	TArray<FColor> Colours;
+	TArray<int32> Triangles;
+	for (const LandDome::Shape::Point& P : Made.Points)
+	{
+		Points.Add(World(P.X * FilmFar, P.Y * FilmFar, P.Z * FilmFar));
+		Normals.Add(-World(P.X, P.Y, P.Z).GetSafeNormal());
+		Places.Add(FVector2D(P.U, P.V));
+		Colours.Add(FColor(255, 255, 255, static_cast<uint8>(FMath::RoundToInt32(P.Left * 255.0f))));
+	}
+	Triangles.Append(Made.Triangles.data(), static_cast<int32>(Made.Triangles.size()));
+	Mesh->CreateMeshSection(0, Points, Triangles, Normals, Places, Colours, TArray<FProcMeshTangent>(), false);
+	DomeInk = UMaterialInstanceDynamic::Create(Ink, Room.Owner);
+	if (UMaterialInstanceDynamic* Mid = DomeInk.Get())
+	{
+		auto Of = [](const double (&Light)[3]) { return FLinearColor(static_cast<float>(Light[0]), static_cast<float>(Light[1]), static_cast<float>(Light[2]), 1.0f); };
+		Mid->SetTextureParameterValue(TEXT("Dome"), Sheet);
+		Mid->SetVectorParameterValue(TEXT("SunInk"), Of(Film.Inks.Sun));
+		Mid->SetVectorParameterValue(TEXT("SkyInk"), Of(Film.Inks.Sky));
+		Mid->SetVectorParameterValue(TEXT("HazeInk"), Room.Horizon);
+		Mid->SetScalarParameterValue(TEXT("Haze"), static_cast<float>(Film.Haze));
+		Mid->SetScalarParameterValue(TEXT("Depth"), static_cast<float>(Film.Depth));
+		Mesh->SetMaterial(0, Mid);
+	}
+	// (its picture begins at the sun, north on the dome as it is made)
+	FilmFacing = FMath::RadiansToDegrees(FMath::Atan2(Room.Sun.Y, Room.Sun.X));
+	UE_LOG(LogTheater, Display, TEXT("Sea weather: a film sky, T_LandSky%s%s, %s; %d triangles at %.0f km; under it %.2f of the sun's lamp, %.2f of the sky's, %.2f of the horizon's light."),
+		ANSI_TO_TCHAR(LandDome::NameOf(Film.Picture)), Film.bTurned ? TEXT(" the other way round") : TEXT(""), *FString(UTF8_TO_TCHAR(Film.Why.c_str())),
+		Triangles.Num() / 3, FilmFar / 1000.0, Film.Sun, Film.Above, Film.Horizon);
+	return true;
+}
+
+void FSeaWeather::FilmAt(const FVector& EyeWorld, double BattleSeconds)
+{
+	if (UTheaterStillMesh* Mesh = Dome.Get())
+	{
+		// (it goes with the eye, as far off as the sky is, and turns a little with the wind; from under the water it is not seen)
+		Mesh->SetWorldLocationAndRotation(EyeWorld, FRotator(0.0, FilmFacing + LandDome::TurnAt(BattleSeconds, Film.bTurned), 0.0));
+		if (Mesh->IsVisible() != (EyeWorld.Z > 0.0))
+		{
+			Mesh->SetVisibility(EyeWorld.Z > 0.0);
+		}
+	}
+	if (UMaterialInstanceDynamic* Mid = bShade ? ShadeInk.Get() : nullptr)
+	{
+		const SeaSky::Vec Carry = Sky.DriftAt(BattleSeconds);
+		const FVector Corner = ShadeCorner + (Room.Owner ? Room.Owner->GetActorTransform().TransformVector(World(Carry.X, Carry.Y, 0.0)) : FVector::ZeroVector);
+		Mid->SetVectorParameterValue(TEXT("Origin"), FLinearColor(static_cast<float>(Corner.X), static_cast<float>(Corner.Y), 0.0f, 0.0f));
+	}
 }
 
 // ---- The dome -------------------------------------------------------------------------------------------------------
@@ -581,6 +707,7 @@ void FSeaWeather::LayShade()
 	const double U = Room.UnitsPerMetre;
 	const FTransform& Here = Room.Owner->GetActorTransform();
 	const FVector Corner = Here.TransformPosition(World(Shade.Origin.X, Shade.Origin.Y, 0.0));
+	ShadeCorner = Corner;
 	const FVector Middle = Here.TransformPosition(World(0.0, 0.0, Shade.Z));
 	const FVector Tops = Here.TransformPosition(World(0.0, 0.0, Shade.Top));
 	FVector SunWay = Sun;
@@ -695,7 +822,7 @@ void FSeaWeather::SetLightEverywhere()
 {
 	if (UMaterialInstanceDynamic* Mid = DomeInk.Get())
 	{
-		Mid->SetScalarParameterValue(TEXT("DayLight"), static_cast<float>(Lit));
+		Mid->SetScalarParameterValue(bFilm ? TEXT("Brightness") : TEXT("DayLight"), static_cast<float>(Lit));
 	}
 	if (UMaterialInstanceDynamic* Mid = DeckSheetInk.Get())
 	{
@@ -717,6 +844,11 @@ void FSeaWeather::Tick(const FVector& EyeWorld, bool bCut, double BattleSeconds)
 {
 	if (!bOn)
 	{
+		return;
+	}
+	if (bFilm)
+	{
+		FilmAt(EyeWorld, BattleSeconds);
 		return;
 	}
 	if (UTheaterStillMesh* Mesh = Dome.Get())
@@ -764,6 +896,7 @@ void FSeaWeather::GiveBack()
 	}
 	bShade = false;
 	bOn = false;
+	bFilm = false;
 	auto Away = [](TWeakObjectPtr<UProceduralMeshComponent>& Each)
 	{
 		if (UProceduralMeshComponent* Mesh = Each.Get())

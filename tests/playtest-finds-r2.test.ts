@@ -204,6 +204,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const h = loadGame(saveGame(g))! as Game;
     setStood(h, { towns: 3, ruins: 3 });
     expect(TC().load(saveGame(h))).toBeTruthy();
+    TC().act('desk:research:staff'); // (the ground his armies could take has a row since the sixth round: this leaves room for both)
     expect(todo().some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(todo().some((r) => / IS DAMAGED$/.test(r.t))).toBe(true);
 
@@ -211,6 +212,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     const one = loadGame(saveGame(g))! as Game;
     setStood(one, { towns: 2, ruins: 6, 'ruins:at': 1 });
     expect(TC().load(saveGame(one))).toBeTruthy();
+    TC().act('desk:research:staff');
     const after = todo();
     expect(after.some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(after.at(-1)!.t).toMatch(/ IS DAMAGED$/);

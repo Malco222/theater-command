@@ -45,7 +45,7 @@ build gcc "${CXX:-g++}" -O2 $STRICT
 BATTLES=("play gcc 0 0 att 7 UK GER fight" "play gcc 5 2 def 9 GER UK look" "play gcc 3 2 att 5 UK GER staff")
 if [ -z "${SEA_LIVE_SHORT:-}" ]; then
   BATTLES+=("play gcc 0 1 att 6 USA JAP broken" "play gcc 1 0 def 2 GER UK hiccup" "play gcc 6 1 att 10 GER FRA look" "play gcc 2 0 att 4 USA JAP look"
-    "play gcc 3 3 def 21 UK GER look" "play gcc 1 2 att 22 FRA ITA look" "play gcc 0 2 att 26 ITA FRA look" "drive gcc line" "drive gcc big" "drive gcc carriers")
+    "play gcc 3 3 def 21 UK GER look" "play gcc 1 2 att 22 FRA ITA look" "play gcc 0 2 att 26 ITA FRA look" "drive gcc line" "drive gcc big" "drive gcc carriers" "drive gcc skip" "drive gcc orders" "play gcc 0 0 att 7 UK GER skip" "play gcc 5 2 def 9 GER UK skip" "play gcc 2 0 att 4 USA JAP skip" "play gcc 3 2 att 5 UK GER throw" "play gcc 2 0 att 4 USA JAP throw")
   if command -v clang++ > /dev/null; then
     for UNIT in Battle/SeaLive Battle/SeaLiveEye Battle/SeaLiveDrive Battle/SeaDirector; do clang++ -fsyntax-only $STRICT -Wunreachable-code-aggressive -I"$SRC" "$SRC/$UNIT.cpp"; done
   fi

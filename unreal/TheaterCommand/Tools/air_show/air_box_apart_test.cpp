@@ -369,6 +369,12 @@ int main(int Argc, char** Argv)
 	// The game's own setting up, as BeginReplay does it, every row as the Play build ships it.
 	AirShow::SetFineB17(bRows);
 	AirShow::Show Show(SeedGiven ? SeedGiven : Rec.Seed ? Rec.Seed : 238);
+	// (AIR_APART_LEVEL=high or mixed: drawn at its real height, the row flyHighRaid, all of it or its high squadrons over the rest)
+	if (const char* E = std::getenv("AIR_APART_LEVEL"))
+	{
+		AirFeed::RaiseTo(Rec.Board, true, std::string(E) == "mixed" ? AirHeights::Level::Mixed : AirHeights::Level::High);
+		AirFeed::RaiseViews(Rec.Board, Rec.Views);
+	}
 	AirFeed::Apply(Rec.Board, Show);
 	Show.SetSmooth(true);
 	Show.SetBoxKeep(true);

@@ -302,6 +302,8 @@ namespace
 		Map.LayTrueSquares(Squares, Side, Out);
 		const double Took = FPlatformTime::Seconds() - Began;
 		int32 Trees = 0, Dark = 0, Faces = 0, DarkFaces = 0;
+		int32 Bare = 0, BareWhite = 0, Leafed = 0, Onward = 0, Steps = 0;
+		double Carried = 0.0, White = 0.0;
 		for (int32 K = 0; K < Out.Num(); ++K)
 		{
 			const FTrueSquare& One = Out[K];
@@ -330,6 +332,20 @@ namespace
 				}
 				const FColor& Ink = One.Paint[Tree * 4];
 				Wants(Ink.R + Ink.G + Ink.B > 24, "a tree is black", Ink.G);
+				// (snow: none where none lies; a leafless tree carries a little of it, a fir some, each its own share)
+				const FVector2D& Sheet = One.Sheet[Tree * 4];
+				const bool bBare = static_cast<int32>(Sheet.Y * TheaterMapCrowns::Down - 0.01) == 3;
+				const double On = One.Lying[Tree * 4].X, Fallen = Map.WinterHard > 0.0f ? ACampaignMapActor::SnowLying(At, Map.WinterHard) : 0.0;
+				Wants(On >= 0.0 && On <= (bBare ? 0.25 : 0.70) * Fallen + 1.0e-6, bBare ? "a leafless tree is white" : "a tree is white over", On);
+				bBare ? ++Bare : ++Leafed;
+				BareWhite += bBare && On > 0.2 ? 1 : 0;
+				Carried += On;
+				White += Fallen;
+				if (Tree > 0)
+				{
+					++Steps;
+					Onward += At.Y <= Map.WorldToMap(One.Points[Tree * 4 - 4]).Y + 1.5 * TheaterMapWoods::Spacing ? 1 : 0;
+				}
 			}
 			for (int32 F = 0; F + 2 < One.DarkFaces.Num(); F += 3)
 			{
@@ -346,6 +362,12 @@ namespace
 			UProceduralMeshComponent* Mesh = Map.StandTrueSquare(One);
 			Wants((Mesh != nullptr) == (One.Trees > 0 || One.DarkFaces.Num() > 0), "a square has no mesh");
 			delete Mesh;
+		}
+		Wants(Onward > 0.95 * Steps, "a wood is not drawn from the eye's side", static_cast<double>(Onward) / FMath::Max(Steps, 1));
+		if (White > 0.0)
+		{
+			Wants(Carried > 0.05 * White, "no tree carries snow in deep winter", Carried / White);
+			std::printf("  in the snow: %d leafless trees and %d others, which carry %.2f of what lies on the ground\n", Bare, Leafed, Carried / White);
 		}
 		std::printf("  %s: %d trees on %.0f square units (%.2f a unit), %d faces, %d points and %d faces of shade, %.0f ms on one thread\n", bBanks ? "with the banks" : "the woods", Trees, 240.0 * 240.0, Trees / (240.0 * 240.0), Faces, Dark, DarkFaces, 1000.0 * Took);
 	}

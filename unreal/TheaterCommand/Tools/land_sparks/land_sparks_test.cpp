@@ -239,10 +239,12 @@ namespace
 			Check(false, std::string("the recording is read: ") + File + " " + Error);
 			return;
 		}
-		const auto All = [&Rec](bool bOn)
+		const auto All = [&Rec](bool bOn, bool bLaunchers = false, bool bTubes = false)
 		{
 			LandPlay::World Here;
 			Here.bSolidShots = bOn;
+			Here.bLaunchers = bLaunchers;
+			if (bTubes) Here.HoldsTube = [](int) { return true; };
 			LandPlay::Replay Play;
 			Play.Begin(Rec, Here);
 			std::vector<LandPlay::Effect> Fx, Now;
@@ -284,6 +286,31 @@ namespace
 			StrikeOf.erase(It);
 		}
 		Check(Fired > 0, "the recording has shots at armour");
+		// (release 2, "launchers": only the flash of a man's own anti-tank weapon has another name, and goes along his aim)
+		// (with a rifle in his hands, a grenade off it; with a launcher in them, his army's)
+		int Hands = 0;
+		for (const bool bTubes : { false, true })
+		{
+			const std::vector<LandPlay::Effect> Named = All(false, true, bTubes);
+			Hands = 0;
+			bool bElseSame = Named.size() == Off.size(), bKnown = true;
+			for (size_t K = 0; bElseSame && K < Named.size(); ++K)
+			{
+				LandPlay::Effect E = Named[K];
+				if (E.Kind == LandPlay::FxKind::Muzzle && E.Name.rfind("at_gun:", 0) == 0)
+				{
+					++Hands;
+					const bool bTube = E.Name == "at_gun:rocket60" || E.Name == "at_gun:rocket88" || E.Name == "at_gun:spring" || E.Name == "at_gun:atrifle";
+					bKnown = bKnown && E.GunMm == 0.0 && std::fabs(E.Way.Length() - 1.0) < 1e-6 && (bTubes ? bTube : E.Name == "at_gun:grenade");
+					E.Name = "at_gun";
+					E.Way = Off[K].Way;
+				}
+				bElseSame = Same(E, Off[K]);
+			}
+			Check(bElseSame, "with the launchers' names everything else is as it was");
+			Check(bKnown, bTubes ? "each is an army's launcher, a man's" : "each is a grenade off a man's rifle");
+		}
+		std::printf("%s: %d shots of soldiers' own anti-tank weapons\n", Rec.Key.c_str(), Hands);
 		std::printf("%s: %zu effects, %d solid shots on their way, the longest %.0f m, the fastest %.0f m a battle second; %zu strikes at armour whose gun is not seen\n",
 			Rec.Key.c_str(), Off.size(), Fired, Longest, Fastest, StrikeOf.size());
 	}

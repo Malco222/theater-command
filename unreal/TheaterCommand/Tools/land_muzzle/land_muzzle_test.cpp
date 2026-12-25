@@ -313,7 +313,7 @@ namespace
 					}
 					const int Puffs = Kit.Draw(Now, Eye);
 					Most = std::max(Most, Puffs);
-					const std::vector<Shown> All = Pieces(Kit, Puffs, 7.0f), Rest = Pieces(Kit, Puffs, 2.0f);
+					const std::vector<Shown> All = Pieces(Kit, Puffs, 9.0f), Rest = Pieces(Kit, Puffs, 2.0f);
 					// (what is left of the fire's pieces after its time is dust: low, along the ground)
 					if (Frame == 12)
 					{
@@ -394,7 +394,7 @@ namespace
 			{
 				Fire(Kit, 1.0 + 30.0 * I, At, Vec(1.0, 0.0, 0.0), { "tank_gun", Mm, 2.0 }, "earth");
 				Kit.Draw(1.0 + 30.0 * I, Eye);
-				const std::vector<Shown> All = Pieces(Kit, Kit.Draw(1.5 + 30.0 * I, Eye), 7.0f);
+				const std::vector<Shown> All = Pieces(Kit, Kit.Draw(1.5 + 30.0 * I, Eye), 9.0f);
 				Sum += All.empty() ? 0.0 : All[0].Wide() / 20.0;
 			}
 			return Sum;
@@ -412,7 +412,7 @@ namespace
 			Fire(Kit, 1.0, On(22.0 * (I - 6), 0.0, 1.8), Vec(1.0, 0.0, 0.0), Guns[1], "earth");
 		}
 		Kit.Draw(1.0, Eye);
-		const std::vector<Shown> All = Pieces(Kit, Kit.Draw(2.0, Eye), 7.0f);
+		const std::vector<Shown> All = Pieces(Kit, Kit.Draw(2.0, Eye), 9.0f);
 		int Alike = 0;
 		for (size_t I = 0; I < All.size(); ++I)
 		{
@@ -460,7 +460,7 @@ namespace
 				Took[K] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - From).count();
 				Laid[K] += Puffs;
 				Most[K] = std::max(Most[K], Puffs);
-				for (const Shown& B : Pieces(Kits[K], Puffs, 7.0f))
+				for (const Shown& B : Pieces(Kits[K], Puffs, 9.0f))
 				{
 					bRange = bRange && K == 1 && InRange(B, Kits[K].PerPuff());
 				}
@@ -489,7 +489,7 @@ namespace
 				// (the lens flies straight through it: across, then along the bore from behind)
 				const double Now = 1.0 + Frame * Step, Off = -20.0 + 0.25 * Frame;
 				const Vec Eye = Way == 0 ? At + Vec(4.0, Off, 0.4) : At + Vec(Off, 0.3, 0.4), To = Way == 0 ? Vec(0.0, 100.0, 0.0) : Vec(100.0, 0.0, 0.0);
-				const std::vector<Shown> All = Pieces(Kit, Kit.Draw(Now, Looking(Eye, Eye + To)), 7.0f);
+				const std::vector<Shown> All = Pieces(Kit, Kit.Draw(Now, Looking(Eye, Eye + To)), 9.0f);
 				const double Alpha = All.empty() ? 0.0 : All[0].Alpha();
 				const bool bIn = Way == 0 ? std::fabs(Off) < 0.5 : Off > 0.0 && Off < 6.0;
 				Closest = bIn ? std::max(Closest, Alpha) : Closest;
@@ -516,7 +516,7 @@ namespace
 			Sums[0] = FoldFrame(Sums[0], Was, A);
 			Sums[1] = FoldFrame(Sums[1], Is, B);
 			bSame = bSame && A == B;
-			bNone = bNone && Pieces(Is, B, 7.0f).empty();
+			bNone = bNone && Pieces(Is, B, 9.0f).empty();
 		}
 		Check("rifles, machine guns and mortars fire as before", bSame && bNone && Sums[0] == Sums[1]);
 
@@ -527,13 +527,13 @@ namespace
 		{
 			Fire(Kit, Now, On(0.0, 0.0, 1.8), Vec(1.0, 0.0, 0.0), Guns[1], "earth");
 			Kit.Draw(Now, Eye);
-			return Pieces(Kit, Kit.Draw(Now + 0.5, Eye), 7.0f).size();
+			return Pieces(Kit, Kit.Draw(Now + 0.5, Eye), 9.0f).size();
 		};
 		const size_t Plain = After(1.0);
 		Kit.SetFilmShots(true);
 		const size_t Filmed = After(100.0);
 		Kit.SetFilmShots(false);
-		const size_t Gone = Pieces(Kit, Kit.Draw(100.6, Eye), 7.0f).size(), Again = After(200.0);
+		const size_t Gone = Pieces(Kit, Kit.Draw(100.6, Eye), 9.0f).size(), Again = After(200.0);
 		Kit.SetFilmShots(true);
 		Kit.SetFilmFires(false, false);
 		const size_t NoFires = After(300.0);

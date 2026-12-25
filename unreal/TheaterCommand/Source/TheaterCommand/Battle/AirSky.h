@@ -138,6 +138,10 @@ namespace AirSky
 		 * stand on the lumps under them that are drawn from afar too, so that none floats over its cloud, and its shaded
 		 * lumps are less dark beside its lit ones, since each now has light and shade of its own. Off, as before. */
 		bool bFilm = false;
+		/** A deck with hills and valleys (AIR-SCENE.md item 197): its tiles stand on slow swells and the sun picks out the
+		 * swells' near sides, the hollows between them in blue shade, so that seen from over it it is a country of cloud and
+		 * no white sheet. Off, as before: one flat lid. */
+		bool bHills = false;
 	};
 
 	/** The whole-number step across the wind that the rows and rolls repeat on (so they repeat with the square): the
@@ -176,7 +180,7 @@ namespace AirSky
 		Vec At;
 		double R = 200.0;     // metres
 		double Flat = 1.0;    // its upright squashed to this share (a cloud's flat base)
-		double Lit = 1.0;     // 0 to 1: how much of the sun it has (its cloud's top and sunward side)
+		double Lit = 1.0;     // 0 to 1: how much of the sun it has (its cloud's top and sunward side); a deck's hills -0.45 to 1.4
 		double Alpha = 0.7;   // at its heart
 		int Cloud = 0;
 		int Lod = 2;          // drawn: 0 within NearAll of the eye, 1 within FarAll, 2 out to the reach, 3 past NearAll only
@@ -250,6 +254,10 @@ namespace AirSky
 		uint64_t Serial = 0;
 		/** Laid for the sheet of real-looking clouds (Placing::bFilm), and painted for it. */
 		bool bFilm = false;
+		/** Laid with hills and valleys (Placing::bHills), and then how bright its top is as a whole beside a flat lid's (light,
+		 * not the picture's bytes): what is drawn of the deck past the tiles is darker by as much. */
+		bool bHills = false;
+		Rgb HillsMean = Rgb(1.0f, 1.0f, 1.0f);
 		/** The wind it was laid for (Placing::Wind) and its whole-number step across it (WindLattice). */
 		Vec Wind = Vec(3.0, -2.0, 0.0);
 		int AcrossX = 2, AcrossY = 3;
@@ -355,6 +363,27 @@ namespace AirSky
 	 * back at the city after it see no more ground than that. False, and nothing opened, for a sky without a break. */
 	constexpr double TargetSunWhole = 4500.0, TargetSunFade = 3500.0;
 	bool OpenTarget(DeckShade& S, const Field& F, const Vec& Sun);
+
+	/**
+	 * A deck with hills (Field::bHills) as it is drawn past the tiles, where it goes on to the horizon as a flat sheet
+	 * (AIR-SCENE.md item 198): the same hills and gaps seen from above, on one picture of the laid square that repeats as
+	 * the square does, so what stands on it far off is what the tiles show when the eye gets there. Two pictures for the
+	 * two paints: the cloud (its shaded side's paint; how much of it there is), and over it the sun on it (how much of
+	 * the sun's paint). Side 0 for a sky without hills.
+	 */
+	struct FarTops
+	{
+		int Side = 0;               // squares a side over the laid square (0: none)
+		Vec Origin;                 // the laid square's corner
+		double Period = 0.0;        // its side, metres
+		double Sunny = 0.0;         // the share of the cloud's top that has the sun's paint, on the whole
+		double Covered = 0.0;       // the share of the square under cloud
+		/** Side by Side, a row for each y, four numbers a square as M_Cloud reads its sheet: three times half the light,
+		 * then how much is shown. */
+		std::vector<uint8_t> Cloud, Sun;
+	};
+	/** Sun is the way to the sun (Placing::Sun). */
+	FarTops FarTopsOf(const Field& F, const Vec& Sun, int Side = 512);
 
 	/** The deck's place for the raid's bands (the art director's rule): Base and Top in, moved; returns how far the
 	 * top moved. Band and LowBand as in Placing. */

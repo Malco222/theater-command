@@ -207,7 +207,7 @@ namespace SeaShow
 		const bool bFar = FromEye > Far;
 		int FarNow = 0;
 		for (const Lot& L : Lots) if (L.bFar) ++FarNow;
-		if (static_cast<int>(Lots.size()) >= Most || (bFar && FarNow >= FarMost))
+		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost))
 		{
 			++Refused;
 			return false;
@@ -364,14 +364,6 @@ namespace SeaShow
 
 	// ---------------------------------------------------------------------------------------------------------------
 	// The dramatic moments' item 10 (26 November): the side a hit struck her on, and the holes her oil runs out of.
-
-	double OilLeak::RateAt(double T) const
-	{
-		// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
-		if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
-		const double Left = 1.0 - (T - From) / Life;
-		return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
-	}
 
 	void OilLeak::Hashed(uint64_t Seed, OilLeak& Leak)
 	{
@@ -3827,6 +3819,7 @@ namespace SeaShow
 				if (OnHull(Fall, 4.0, -1)) continue;
 				// (a boat's or a merchant's one round throws a light column, which takes none of the kit's room for the big
 				// ones: as a ship's anti-aircraft gun's splash, GunShots)
+				if (!bOneGun && Fell.Calibre < 180.0 && !Columns.RoomForLight(ShownT, Flat(Fall - Eye))) continue;
 				if (!bOneGun && !Columns.Take(ShownT, Flat(Fall - Eye))) continue;
 				Fx& E = Emit(FxKind::Splash, Fall, Splash);
 				E.Size = Fell.Calibre;
@@ -5247,6 +5240,31 @@ namespace SeaShow
 		++Check.Slicks;
 		Check.MenReal += W.Real;
 		Check.MenKept += W.Men;
+	}
+
+	void Show::Leavers(std::vector<Leaver>& Out) const
+	{
+		Out.clear();
+		for (const Wreck& W : Wrecked)
+		{
+			// (one left under the water waits, LeaveUp: nobody leaves her until she is up)
+			if (W.bGone || W.Start > 1e17) continue;
+			Leaver L;
+			L.Ship = W.Ship;
+			L.Start = W.Start;
+			L.End = W.End;
+			L.Men = W.Men;
+			L.Out = W.Out;
+			L.bLeft = W.bLeft;
+			L.bStruck = W.bStruck;
+			Out.push_back(L);
+		}
+	}
+
+	void Show::OverSide(int Ship, double Side)
+	{
+		for (Wreck& W : Wrecked)
+			if (W.Ship == Ship) W.Lee = Side < 0.0 ? -1.0 : 1.0;
 	}
 
 	void Show::AbandonShip(Hull& H, const std::string& Words)

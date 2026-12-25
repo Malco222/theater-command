@@ -1,11 +1,13 @@
 #pragma once
 
+#include "Battle/DeepSound.h"
 #include "Battle/LandPlay.h"
 
 #include <cstdint>
 #include <functional>
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -137,6 +139,35 @@ namespace LandSound
 		double SnowCarry(const std::string& FamilyName) const;
 		bool SnowDeadens() const { return bSnowNow; }
 		double SnowLyingFrom() const { return SnowFrom; }
+		/** The ship list's row "deepsound" (-TheaterDeepSound; Battle/DeepSound.h): the deep mix's land.swap and land.trees,
+		 * read by Begin from the mix it is laid over. mix.json alone has neither, and with both empty every take starts as
+		 * before, to the roll of the dice; the row's own picks are on DeepDice, never this mixer's. DeepDice.Has: the scene
+		 * says which takes the game has (unset, all). A take of today's that is due gives way to one of its row's as it
+		 * starts, whole, from its start; a later piece of a take (the earth coming down after a blast, a whine) keeps its own. */
+		std::map<std::string, DeepSound::Choice> DeepSwaps;
+		DeepSound::Timber DeepTrees;
+		DeepSound::Picker DeepDice;
+		/** land.duck: a big moment near the ear (a shell within its size's bigWithin, a tank knocked out, a row's own "big")
+		 * makes room for itself: the beds dip by bedDb, and every shot, burst and lesser blast that starts under it by closeDb,
+		 * the engines with them; orders and cries keep their level. Without it nothing on the ground gave way, and in a thick fight the
+		 * limiter pressed the blast as flat as the rifles. */
+		DeepSound::Duck DeepDip;
+		double DeepDipClose = 0.0;
+		/** land.depth: dB by metres for the families it names, on top of their distance law, whose fall is a straight line in dB to
+		 * nothing at 4 or 5 km: a gun 400 m off stood 5 dB under one at the camera's side, and a field of guns all sounded near. */
+		std::set<std::string> DeepDepthOf;
+		Table DeepDepth;
+		/** How far the shots and engines are down now (dB, 0 or less); 0 with the row off. */
+		double DeepDipCloseDb(double Now) const { return DeepDipClose < 0.0 ? DeepDip.DbAt(Now) * DeepDipClose / DeepDip.BedDb : 0.0; }
+		/** The takes those rows name, once each. */
+		std::vector<std::string> DeepNames() const;
+		/** The loop that plays for one of today's (a wreck's fire_loop), by the loop's own number, how much louder (dB) and in
+		 * which family; today's own with the row off or none of its row's in the game. */
+		std::string DeepLoop(const std::string& Name, long long Number, double& OutDb, std::string& OutFamily) const;
+		/** A tree striking the ground, knocked down by a vehicle: Weight 0 (a bush) to 1. Nothing without land.trees. */
+		void HearTree(double Weight, const Vec& At, double Now, double Speed, const Listener& Ear, std::vector<Take>& Out);
+		/** For the log and the test: takes swapped for a deeper one, trees heard. */
+		int Swapped = 0, TreesHeard = 0;
 		/** The cover at a place of the field, for the echoes: 0 open ground, 1 woods, 2 a house, 3 water, 4 a hedgerow on
 		 * its bank, and the ground's height there (the scene's field, asked once a cell). Unset: nothing throws a sound
 		 * back. */
@@ -430,6 +461,8 @@ namespace LandSound
 		const std::string& Pick(const std::string& ListName);
 		std::vector<std::string> ListOf(const std::string& Name) const;
 		const Family& FamilyOf(const std::string& Name) const;
+		/** (Row "deepsound".) The take given way to a deeper one, where its row has one for it. */
+		void SwapDeep(Take& T, double Far);
 		/** Starts a take if the limits allow (always when on the screen): false if it was dropped. */
 		bool Start(Take T, double Now, double Far, bool bOnScreen, std::vector<Take>& Out);
 		double FlashToBang(double Far, double Speed) const;

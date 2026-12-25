@@ -10,6 +10,7 @@ import { allied, atWar, voyagesOf } from './game';
 import { NAVY, canPass } from './navy';
 import { stopOf } from './history';
 import { noScript } from './noscript';
+import { secondFrontOn } from './secondfront';
 
 interface Floor { from: number; to: number; share: number }
 interface Reinforce { theatre: string; to: string[]; stop: number; risk: number; cover: number; waves: number; by: string[]; cape: number }
@@ -52,7 +53,13 @@ export function countField(g: Game, nat: string): void {
 export function homeFloor(g: Game, nat: string): number {
   const share = floorShare(g, nat);
   if (share === null) return 0;
-  return Math.ceil(share * fieldSize(g, nat) - 1e-6);
+  const was = Math.ceil(share * fieldSize(g, nat) - 1e-6);
+  // (The second front by the map, release 2, secondfront.ts behind its switch: in the months the record's share is
+  // set, the staff keeps what covers the corps an enemy could really put ashore, as it reckoned them when its month
+  // began (staff.ts homeGuard), and never more than the share: the rule frees corps and pins none. The share stands
+  // until the first reckoning.)
+  const guard = secondFrontOn(g) ? g.flags[`st:guard:${nat}`] : undefined;
+  return guard !== undefined ? Math.min(was, guard) : was;
 }
 
 /** How many more field corps may leave the homeland by sea this month: Infinity where no floor binds. */

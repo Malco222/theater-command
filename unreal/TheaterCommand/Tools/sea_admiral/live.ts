@@ -3,7 +3,7 @@
 // them, and his orders taken as TC.battleOrder takes them. The view's `sea` block is SEA-LIVE.md's, written here from the
 // sim's own questions, as sea-page.ts asks them, so the test needs nothing of the bridge.
 //
-//   node live.mjs serve <practice> <seed> <att|def>            a line in ({"tick":s} {"order":{...}} {"end":1}), a line out
+//   node live.mjs serve <practice> <seed> <att|def> [admiral]  a line in ({"tick":s} {"order":{...}} {"end":1}), a line out
 //   node live.mjs record <practice> <seed> <att|def> <step> <file>   the computer on both sides, every step seconds
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -20,20 +20,25 @@ const ADJ: Record<string, string> = { UK: 'British', GER: 'German', ITA: 'Italia
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
 
-// Beside the rules' own five: a big one with everything in it (24 pieces a side), and carriers on both sides.
+// Beside the rules' own five: a big one with everything in it (24 pieces a side), carriers on both sides, and the most
+// pieces a campaign's battle has brought so far (18 a side).
 const BIG: Practice[] = [
   { name: 'The largest fleets', about: 'Everything both navies have', sea: 'North Sea',
     att: [{ name: 'Home Fleet', nat: 'UK', ships: { bb: 6, cv: 2, ca: 8, dd: 32 } }], def: [{ name: 'Battle Fleet', nat: 'GER', ships: { bb: 7, cv: 1, ca: 9, dd: 28 } }] },
   { name: 'Carriers on both sides', about: 'Carriers, cruisers and destroyers', sea: 'Philippine Sea',
     att: [{ name: '3rd Fleet', nat: 'USA', ships: { bb: 2, cv: 3, ca: 5, dd: 16 } }], def: [{ name: 'Combined Fleet', nat: 'JAP', ships: { bb: 3, cv: 2, ca: 5, dd: 12 } }] },
+  { name: 'Eighteen a side', about: 'As many as a campaign battle brings', sea: 'North Sea',
+    att: [{ name: 'Home Fleet', nat: 'UK', ships: { bb: 4, cv: 1, ca: 5, dd: 32 } }], def: [{ name: 'Battle Fleet', nat: 'GER', ships: { bb: 4, ca: 6, dd: 32 } }] },
 ];
 const ALL = [...PRACTICE, ...BIG];
 
-export function open(which: number, seed: number, me: Side): { sim: SeaSim; t: SeaTicket } {
+/** 'admiral': with the admiral's orders on (the ticket's place.admiral, sea.json orders), as his war has them. */
+export function open(which: number, seed: number, me: Side, admiral = false): { sim: SeaSim; t: SeaTicket } {
   const p = ALL[which];
   if (!p) throw new Error(`no practice ${which}`);
   const t = practiceTicket(p, seed, me);
   for (const s of ['att', 'def'] as Side[]) t[s].adj = ADJ[t[s].nat] ?? t[s].nat;
+  if (admiral) t.place.admiral = true;
   return { sim: new SeaSim(t), t };
 }
 
@@ -73,6 +78,7 @@ export function viewOf(sim: SeaSim, t: SeaTicket, me: Side): Record<string, unkn
     sea: {
       quiet: sim.quiet, broken: sim.brokenSide, near: { att: r3(sim.nearBreak('att')), def: r3(sim.nearBreak('def')) },
       odds: r3((k * (1 - sim.lostShare('att'))) / Math.max(1e-6, 1 - sim.lostShare('def'))), chance: r3(me === 'att' ? p : 1 - p), minutes: minutes(sim, me), orders, called, strike,
+      ...(t.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}),
     },
   };
 }
@@ -81,7 +87,7 @@ export function opened(sim: SeaSim, t: SeaTicket, me: Side): Record<string, unkn
   const c = diceChance(t.reckoning.odds, t.reckoning.dice, t.reckoning.even);
   const side = (s: Side): Record<string, unknown> => ({ nat: t[s].nat, adj: t[s].adj, human: s === me, fleets: t.place.fleets.filter((f) => f.side === s).map((f) => f.name) });
   return {
-    field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: t.place.zoneName },
+    field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: t.place.zoneName, ...(t.place.admiral ? { admiral: true } : {}) },
     head: { title: t.title, date: t.date, zoneName: t.place.zoneName, odds: r3(t.reckoning.odds), chance: r3(me === 'att' ? c : 1 - c), att: side('att'), def: side('def') },
     view: viewOf(sim, t, me),
   };
@@ -111,7 +117,8 @@ export function ended(sim: SeaSim, t: SeaTicket, me: Side): Record<string, unkno
 const [, , mode, which, seed, side, step, file] = process.argv;
 if (mode === 'serve') {
   const me: Side = side === 'def' ? 'def' : 'att';
-  const { sim, t } = open(Number(which), Number(seed), me);
+  // (the word "admiral" after the side: with the admiral's orders)
+  const { sim, t } = open(Number(which), Number(seed), me, step === 'admiral');
   const say = (x: unknown): void => { process.stdout.write(`${JSON.stringify(x)}\n`); };
   let owed = 0;
   say(opened(sim, t, me));

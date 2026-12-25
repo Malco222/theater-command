@@ -44,7 +44,9 @@ describe('a land battle\'s still meshes handed straight to the drawing buffers',
     expect(ground).toContain('Made->BuildFromMeshDescriptions(Levels, Params);');
     const refuse = between(straight, 'bool StraightMesh::Build(', 'Made.NeverStream = true;');
     expect(refuse).toContain('Level.Corners.Num() < 3');
-    expect(refuse.match(/return false;/g)).toHaveLength(2);
+    // (the third since the dressed sailors: a further set of picture points that doesn't match the points, or more sets than Unreal keeps)
+    expect(refuse).toContain('Channel.Num() != Level.Points.Num() || Level.MoreUvs.Num() > 7');
+    expect(refuse.match(/return false;/g)).toHaveLength(3);
   });
 
   it('chooses the levels by distance and drops their shadows as before, whichever way the mesh was made', () => {

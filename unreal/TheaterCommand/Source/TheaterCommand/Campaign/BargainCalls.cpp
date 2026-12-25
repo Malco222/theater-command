@@ -55,6 +55,7 @@ bool FCampaignSession::BargainsLook(FString& OutJson)
 	{
 		return false;
 	}
+	bLookSeen = true; // (tc.Speed.BargainsAhead: the map reads the look, so the next order may ask it ahead; see FCampaignSession::Order)
 	THEATER_SPEED_SCOPE(Rules);
 	const FString Key = TheaterSpeed::RulesMemo() ? FString(TEXT("bargainsLook|[]")) : FString();
 	if (const FString* Known = Key.IsEmpty() ? nullptr : RulesMemo.Find(Key))

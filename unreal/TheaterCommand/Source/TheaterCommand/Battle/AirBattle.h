@@ -5,6 +5,11 @@
 #include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
+
+#include <string>
+#include <vector>
+
+#include "Tasks/Task.h"
 #include "AirBattle.generated.h"
 
 class AAirStage;
@@ -31,6 +36,7 @@ namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; stru
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
+namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/DeepSound.h: the row "deepsound")
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
@@ -38,9 +44,12 @@ class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
+struct FAirDeckTops;
 struct FAirHomeMade;
 struct FAirTownMade;
+struct FTheaterPuffFrame;
 class UTexture2D;
+class UTheaterPuffMesh;
 
 /**
  * An aircraft model's places for an ace's victory marks (its file's tally.kills, the modeller's): each slot in the
@@ -949,6 +958,18 @@ private:
 	TObjectPtr<UTexture2D> TownPicture;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> TownInk;
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: one mesh of ribbons, laid anew for
+	 * the eye each frame on a worker (TrailFrame, begun by TrailsBuild and sent by TrailsShow in the same frame). */
+	UPROPERTY()
+	TObjectPtr<UTheaterPuffMesh> TrailMesh;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrailSheet;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> TrailInk;
+	TSharedPtr<FTheaterPuffFrame, ESPMode::ThreadSafe> TrailFrame;
+	UE::Tasks::FTask TrailsBuilding;
+	bool bTrailsBuilding = false;
+	bool bTrailsDrawn = false; // (the last frame sent had some)
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
 	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
@@ -1029,6 +1050,14 @@ private:
 	/** Each formation's engines, by group, and the kind of loop each was chosen as (B-17, fourEngined, ...). */
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UAudioComponent>> Engines;
+	/** (Row "deepsound".) The loops of what burns: the ships, by their numbers, and the cities, by their first fire's. */
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> ShipFireLoops;
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> CityFireLoops;
+	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships, at its own Volume. */
+	struct FAboard { TWeakObjectPtr<UAudioComponent> Player; int32 Ship; double Along; float Volume; bool bHull; };
+	TArray<FAboard> Aboard;
 	TMap<int32, FName> EngineKind;
 	/** The mix's distance families, by name (mix.json distance). */
 	UPROPERTY()
@@ -1093,6 +1122,10 @@ private:
 	bool bCloseOffBall = false;
 	/** A fuel ball of AcrossMetres goes up at At (world): kept for rule 13. */
 	void NoteFuelBall(const FVector& At, double AcrossMetres);
+	/** An aircraft, or a piece of one, that came down at At (world): what goes up there and the fire she lies in, out of the
+	 * filmed smoke (AIR-SCENE.md item 191). Struck: what is there, BombGround's word. False, and nothing drawn, where the kit has
+	 * none of it: the caller draws it as before. */
+	bool WreckBurns(FBattleEffects* Kit, double Now, const AirShow::Fx& E, const FVector& At, const FString& Struck);
 	/** How far inside a living fuel ball's reach the world point At is (world units; 0 or less: clear), its reach
 	 * widened by Extra (world units). */
 	double IntoFuelBall(const FVector& At, double Extra = 0.0) const;
@@ -1135,7 +1168,7 @@ private:
 	double ShipGunHeardAt = -10.0; // a ship's heavy gun's last boom heard
 	/** The bombs landing heard (BombHit): when the last stick take began and how far off it was, and the last crump. */
 	double StickHeardAt = -10.0, StickHeardMetres = 0.0, CrumpHeardAt = -10.0;
-	struct FLater { double At; FName Name; FVector Where; FName Family; float Volume; float Cut; float From; };
+	struct FLater { double At; FName Name; FVector Where; FName Family; float Volume; float Cut; float From; double BigWithin = 0.0; };
 	TArray<FLater> Later;
 	TSet<FName> SoundsMissing;
 	// The sound director's release 2 air sound (Brian, 21 November 16:20Z: "lets work on the sound effects more",
@@ -1196,6 +1229,13 @@ private:
 	bool bScoreBegun = false, bScoreContact = false, bScoreEnded = false;
 	double ScoreWantDb = 0.0, ScoreShownDb = 0.0, ScoreRampDbPerS = 10.0, LullSince = -1.0;
 	void BattleScore(double Real);
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music, in place of the pieces above, and its
+	 * background; null with both off. FlakHeat: how thick the bursts have been these last seconds, FlakTold how many the
+	 * show has made so far; StreamWhole: the most bombers seen in formation. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	double FlakHeat = 0.0;
+	int32 FlakTold = 0, StreamWhole = 0;
+	void PlaySoundtrack(double Real);
 	/** An aircraft's own engine loop by its model (mix.json air.loops), its kind's when its own is not in the game. */
 	FString EngineLoop(const FString& Model);
 	/** The sound director's mix (Content/Data/Sound/mix.json). */
@@ -1355,6 +1395,23 @@ private:
 	TObjectPtr<UProceduralMeshComponent> DeckSheet;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DeckSheetInk;
+	/** The same hills and gaps as the drawn tiles have, on that sheet from where the tiles end out to 80 km (AIR-SCENE.md
+	 * item 198): two flat rings round the eye, the cloud and the sun on it, each with a picture of the whole laid square
+	 * that repeats as the square does (AirSky::FarTopsOf). Painted aside once a battle (AskDeckTops), laid when it is done
+	 * (LayDeckTops), and moved with the eye 60 m at a time, the picture staying where it is over the ground (DeckTopsAt). */
+	void AskDeckTops();
+	void LayDeckTops();
+	void DeckTopsAt(const FVector& EyeWorld, double Over);
+	TSharedPtr<FAirDeckTops, ESPMode::ThreadSafe> DeckTopsMade;
+	TFuture<void> DeckTopsPainting;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> DeckTops[2];
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> DeckTopsInk[2];
+	UPROPERTY()
+	TObjectPtr<UTexture2D> DeckTopsSheet[2];
+	FVector2D DeckTopsAt60 = FVector2D(1.0e12, 1.0e12);
+	double DeckTopsShown = -1.0;
 	/** A clear day's thin cirrus 8 to 10 km up, in streaks along the wind aloft, and the odd grey rain shaft under a
 	 * heavy day's biggest clouds (the art director, 22:37Z: the kinds of day differ in character). */
 	void LayCirrus();
@@ -1455,8 +1512,32 @@ private:
 	void AimEye(double Real);
 	void PlaceTags();
 	/** A one-shot at a world point, in a distance family of the mix; After: held that many real seconds; Cut: only the first seconds of the take. */
-	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take. */
-	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f);
+	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take.
+	 * BigWithin: a big moment when it is heard this near, metres, whatever its name (row "deepsound"; 0: none). */
+	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f, double BigWithin = 0.0);
+	/** The take itself begun now; Moment is the name it was asked for by, which the mix's big moments go by. */
+	UAudioComponent* SoundNow(const TCHAR* Take, const TCHAR* Moment, const FVector& Where, const TCHAR* Family, float Volume, float Cut, float From, float Priority, double BigWithin);
+	// ---- The row "deepsound" (Battle/AirBattleDeep.cpp): with it off none of these is reached, or returns at once. ----
+	/** The deep mix's air rows read, once as the battle opens. */
+	void DeepOpen(const FString& MixText);
+	/** One of a row's takes, after its flash: false where the row gives none and today's take is to play. */
+	bool SoundDeep(const DeepSound::Choice* Row, const FVector& Where, const TCHAR* Family);
+	/** A bomb of Weight kilograms or a torpedo striking a ship: false where today's sound is to play. */
+	bool SoundShipHit(int32 Ship, const std::string& What, double Weight, const FVector& Where);
+	/** Each frame, the loops of the ships and the cities that burn; and their end. */
+	void DeepFires();
+	/** (shipLightGuns, Battle/ShipGunSound.h.) Each frame: the takes of the ships' light guns due now begun, and those of a
+	 * battery fallen silent let go. */
+	void LightGunsHeard();
+	void DeepLoops(const DeepSound::Blaze& Burn, const std::vector<DeepSound::Fire>& Alight, TMap<int32, TObjectPtr<UAudioComponent>>& Loops);
+	void DeepEnd();
+	// ---- The row "shipalarm" (Battle/ShipAlarm.h; Battle/AirBattleAlarm.cpp): off, both return at once. ----
+	/** The ships' alarms read, once as the battle opens. */
+	void AlarmOpen(const FString& MixText);
+	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
+	void ShipAlarms();
+	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
+	bool DeepMoment(const FVector& Where, double BigWithin);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
 	/** (release 2, the crew radio) A crew's line by its take's name, from /Game/Campaign/Sounds/Radio (Tools/build_sounds.py
 	 * brings Sounds/Radio in); null when it is not there. */
@@ -1705,6 +1786,13 @@ private:
 	void TownSend(const int Box[4]);
 	/** ScarLand's crater on it. */
 	void TownScar(double X, double Y, double Kilograms);
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: the row read as the battle opens,
+	 * once its sky is laid; after EVERY S.Show.Advance, where each trailing aircraft is (a flight under a black frame
+	 * leaves its trail too); once the frame's eye is set, the ribbons begun on a worker; and at its end, sent. */
+	void TrailsRead();
+	void TrailsFly();
+	void TrailsBuild();
+	void TrailsShow();
 	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
 	bool CityPicture() const;
 	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
@@ -1716,6 +1804,10 @@ private:
 	const char* ShipFilmTag() const;
 	void ShipTracks();
 	double ShipStruckSide(int32 Ship, const FString& Strike) const;
+	/** (Release 2, the row "flyBailFilm", AirBattleBailFilm.cpp) A crew that bails out, filmed: the row read as the battle
+	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void BailFilmRead();
+	void BailLook(double Real, bool bRunning);
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

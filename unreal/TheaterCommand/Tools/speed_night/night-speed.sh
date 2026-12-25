@@ -1,8 +1,9 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-seven pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 152 minutes in all. What the day changed:
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: forty-six pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec; speed-crowns-nor second, its stand-in trio speed-far1-nor, speed-far0-nor, speed-far2-nor, and speed-crowns-pro since 25 Dec 03:58Z, for that night too; speed-crowns2k-nor by its name only; speed-wired-nor since 25 Dec 04:20Z, after speed-hold60-vin, and speed-wiredbill-nor by its name only; speed-hidden-nor since 25 Dec 05:40Z, after speed-straight-nor; the city's trio speed-city1-kha, speed-city0-kha, speed-city2-kha and speed-cityparts-kha since 25 Dec 06:26Z, after speed-crowns-pro), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 225 minutes in all (of the far crowns' four Normandy pieces either the one flies or the trio, by what the
+# game has: with the trio 3 minutes more). What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
 #     speed-gpu-vin.
@@ -10,6 +11,11 @@
 #     every view (the same game, the same heat, four minutes apart on 24 December: the general's fight 20.7 ms unbilled, 25.2 billed;
 #     the quiet view 60 a second unbilled, 50 billed). A billed run says what a pass costs beside another pass; whether a way is worth
 #     a frame is read from UNBILLED turns, with base windows of their own. speed-gear-vin says which part of the gear costs.
+#     CORRECTED 25 Dec: those two launches did not draw the same picture. A billed launch never read the game's saved picture levels
+#     and drew at the engine's own (lens effects, effects, bounced light and reflections all at 3; the game Brian plays has 2, 2, 1, 1),
+#     so part or all of the 3.5 to 6 ms is the heavier picture and not the bill's gear. From 25 Dec price() gives every billed launch
+#     the game's saved levels by name (see above price()): the first billed piece of the night of 26 Dec beside an unbilled one says what
+#     the gear itself costs. Bills of 24 and 25 Dec compare with each other, not with a bill flown from here on.
 #   - Frames are whole refreshes of the 60 Hz screen even with r.VSync 0 (16.77 or 33.34 ms each): between 30 and 60 the picture is an
 #     uneven mix of the two, so "does the fight HOLD 60" is the question, and speed-hold60-vin asks it: on a warm Mac the general's
 #     fight needs about 3.7 ms less of 20.
@@ -21,6 +27,7 @@
 #     At the player's own pace the game thread's largest named job in the fight is the effects' end (1.7 to 2.6 ms, at worst 24): in a
 #     game that has the gauge, "phases.py <log> smoke" splits it into its wait for the kit's worker, its sending and what was asked of
 #     the kit meanwhile, with the worker's own time for the kit's Draw beside them.
+# THE SECOND gives the figure a bar on another thread's row asks for (farcrowns: at most 2 frames a second lost); the Mac update manager judges by it, not this script.
 # THE FIRST DECIDES A SWITCH, with the day's pair (row picturesize passes at Vinnitsa); before 24 Dec 15:50Z the first three did: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
 # tc.Speed.Size, ON in this update) "only if battles look right on your Mac"; the first two are pictures and need no warm Mac. (The night of 24 December ran speed-parts-vin and speedlooks before its 1:20 AM cut: read, and no
 # longer in the list. What they said: the picture at 85 hundredths gives Normandy 40 to 46 frames a second where it is
@@ -47,6 +54,99 @@
 #                            the RHI thread's ms and the draw calls a frame, and each moving window has the same on a line of its own
 #                            ("sent in window"): draw calls alike and the RHI thread's time not, and it is what is sent anew
 #                            each frame. held.py beside this script lays it out one row a setting, moving beside held, in this summary
+#   speed-own-nor     8 min  A LAND BATTLE IN BRIAN'S OWN WINDOW, for the first time (since 25 Dec, for the night of 26 Dec; right after
+#                            speed-wired-nor, the same battle in the test window, so the two stand side by side in one night's heat).
+#                            Every timed land flight so far used the test window, 1441 by 878 pixels; he plays in a fine window of 2881
+#                            by 1786, drawn at half its lines and filled out. Sizes that go by the window's pixels (the men's, the
+#                            ships'), the lettering at every pixel and the last doubling are dearer there, and no bill has shown by how
+#                            much. Flown with run.sh's "plain" words (the Play icon's own: his window, his options, his war files, which
+#                            run.sh checks are left as they were), Normandy live with the walk pressed in code, unbilled, one thing set:
+#                            tc.Speed.TidyBattle=1, the clear-out kept out of the fight (it takes one or two frames of some 20 ms out
+#                            of a battle, nothing a five-second line shows). ownside.py beside this script sets it beside the test
+#                            window's flight half minute by half minute; tidybill.py says where every clear-out fell and what the
+#                            switch's own lines said (held off, let go, the memory piled up meanwhile); the dressed men's line says how
+#                            many men his window draws at each size. The picture's size may change in it (row picturesize acts in a
+#                            game with the Play icon's words): the reader counts the changes
+#   speed-ownfilm-vin 6 min  tc.Speed.PictureSizes PRICED AND SHOWN, in his own window (plain words, far down the list): Vinnitsa's
+#                            fight through the film camera, whose close shots are the only place men stand at the two finer sizes
+#                            (in the test window's logs of 24 December Normandy's walk has every man at the farthest size, the film a
+#                            handful finer), in turns of 2.5 s settled and 2 s measured, as built against the switch, and held three
+#                            times (30, 80 and 130 real seconds after the field is laid, as speed-film-vin is) for a still under each:
+#                            ownpairs/held-<n>-<setting>.png, the pairs that show whether anyone could see it; they stay PNGs, six of
+#                            his window's size. Stopped at 300 s. Not flown in a game without the switch
+#   speed-monthwait   5 min  BY NAME ONLY (25 Dec)  HOW LONG A MONTH'S END KEEPS HIM WAITING LATE IN A WAR on the whole world, never timed on a Mac:
+#                            two saved wars (Switzerland, March 1944; Germany, September 1943), two months ended in each. monthends.py beside
+#                            this script says for each month the rules' seconds (13 to 29 reckoned), the frames a second meanwhile (they
+#                            play in a helper of their own, so the map should go on at its pace) and the longest frame as the new month is laid.
+#                            A step run, no picture to judge. Beside it whichcores.py notes twice a second on which of the Mac's cores the rules'
+#                            helper works (proc_pid_rusage: it only reads). On 24 December America's month ends of spring 1942 took 17.5 to 20.1 s,
+#                            twice a cloud machine's time, the helper at work all along: slow cores, a hot chip or neither, the table says which
+#   speed-monthwait-calm 5 min  BY NAME ONLY (25 Dec)  THE SAME FLIGHT DRAWN AT 30 FRAMES A SECOND (t.MaxFPS=30, for this launch alone): whether the
+#                            months get shorter when the game leaves the rules more of the chip and of its heat. Read against speed-monthwait,
+#                            flown straight before it. Nothing to judge by eye
+#   speed-worldmoves  5 min  BY NAME ONLY (25 Dec)  THE COUNT OF THE COUNTRIES ON END THE MONTH (tc.UI.WorldMoves, OFF until Brian has seen it on a
+#                            picture of his Mac): speed-monthwait's flight with the count shown, and beside each month's own picture one taken while
+#                            the month is played, about half way: step-NNN-waiting.png in the run's folder, four of them. To
+#                            judge by eye: the button's words, the hand of its dial and the line under them. Only in a game that has the switch
+#                            and rules that tell
+#   speed-months-jsc  3 min  BY NAME ONLY (25 Dec), NO LAUNCH OF THE GAME: the same four months in the Mac's own JavaScript shell, which is what the
+#                            game's helper is, with the installed version's rules and with the shorter wait (the thread "Shorten the wait
+#                            between months"; its card is still open), in turns: how much shorter on this Mac, and whether both leave the same
+#                            war behind to the letter. Reads the installed rules out of git; two copies (29 MB) lie in speed/months while it
+#                            runs and are taken away. It ends by itself after 7 minutes at the latest
+#   speed-openwar    10 min  BY NAME ONLY (25 Dec)  QUICKER OPENINGS OF A WAR AND QUICKER BUTTONS, for the night after Saturday 26 December's: five
+#                            switches of the whole-game thread, all 0 as they come (tc.Speed.PiecesTogether, LandQuick, LandOnce, HeightsOnce,
+#                            PressAside). One step run on the whole world: four late wars opened in one sitting, then nine buttons of
+#                            pages pressed. Flown three times, as built, with the five on, as built again, so that the first and the third
+#                            say how far two launches differ by themselves. openwar.py beside this script sets the three side by side.
+#                            On 24 December: the first war's frame 3.5 s, of it the pieces' models 1.1 s and the rivers and railways 0.7 s;
+#                            0.7 s of rivers again with every later war; a button 66 ms on average, 162 at worst. TO LOOK AT, since two of
+#                            the five have never run: speed-openwar-2's pictures beside speed-openwar-1's, the same numbers. Steps 2, 5, 6, 8
+#                            and 9: every river, ice in January, the bridges at Kiev and Lublin whole or blown as built; step 3: the armies'
+#                            pieces; the nine buttons' pages. What HeightsOnce gives back (about 100 MB with 19 fine sheets kept) is NOT read
+#                            here: that takes a long flight over the map. Only in a game that has all five
+#   speed-groundstop  6 min  BY NAME ONLY (25 Dec)  WHY THE PICTURE STANDS STILL ON THE WHOLE-WORLD MAP: 2 s as the map first appears, 3 s more just after
+#                            a war opens, 1 to 3 s when the eye goes to a part of the world it has not seen (58 stops in 50 flights of 24
+#                            December). By the logs' times the draw thread waits for one of the engine's four workers while all four model
+#                            the fine ground there. One step run (ground_stop/: a war begun in China, four far places looked at), launched
+#                            five times, the ground modelled another way each time by tc.Speed.QuietModel, which this game has had since
+#                            November: as built, 3 (threads of its own), 2 (the workers, at the background's priority), 1 (one worker a
+#                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
+#                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
+#                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
+#   speed-pictures   4 min  BY NAME ONLY (25 Dec), THE LAST STEP OF AN UPDATE MORE THAN A TEST: every picture of the project made ready for this
+#                            Mac's chip once (-TheaterPicturesAhead; Campaign/PicturesAhead.h), so that no plane or tank is met for the first
+#                            time in a battle: the first Wellington stood the picture for 4.3 s on 24 December, the first LeO 451 for 2.6 s.
+#                            The launch loads one after another, says how many had to be made and quits by itself; a second launch says whether
+#                            they were kept (it should make none). It leaves 1.5 GB of the disk alone. First time some minutes, after an
+#                            update as long as its new pictures take. Only in a game that knows the word
+#   speed-wired-nor   7 min  WHAT STUTTERS NORMANDY ON A WARM MAC, THE CHIP'S HEAT OR THE MAC'S MEMORY: Normandy's live battle as built,
+#                            unbilled, nothing set, and beside it wiredwatch.py notes the Mac's memory five times a second and the graphics
+#                            driver's own counts every 0.4 s (vm_stat, ioreg, sysctl iogpu once: all three only read, none needs a right
+#                            beyond the user's, nothing on the Mac is set or changed; the watcher is stopped by its number when the flight
+#                            ends and stops itself with this script). Normandy's one-second stutters (the chip five to ten times slower
+#                            with nothing made, in rows 4.3 s apart, on a warm Mac only) were read as the fanless Mac holding its chip back.
+#                            The second reading (25 December, from reports of other Metal programs and of Unreal 5.8 on Apple silicon):
+#                            since macOS 15 the system takes a program's graphics memory out of residency some seconds after its last
+#                            declared use and wires it back at the next, and every pass waits meanwhile. wiredstorm.py sets the readings
+#                            under the log's stutters: wired memory moving by hundreds of MB in step with them and the chip idle inside
+#                            them is the memory; wired memory level and the chip busy is the heat. Its last line says which the numbers
+#                            fit; the speed thread judges. IT NEEDS A WARM MAC (no stutter, no reading: its line says the heat levels
+#                            met; fly it again by name straight after other battles). The readings stay in speed/wired/ (under 1 MB).
+#                            MEMWATCH=1 before the command sets the same watcher beside every flight of any pieces named.
+#   speed-wiredbill-nor 7 min  by its name only: the same flight with the engine's bill of the first 12,000 frames (-csvGpuStats and the
+#                            shadow maps' counts), so that stormbill.py says of each stutter in them whether every pass slowed alike
+#                            (the chip as a whole: either reading) or a few passes (the game's own drawing); about 20 MB more on the disk
+#   speed-leanstill-nor 7 min  WHAT THE LEAN STILL MODELS LEAVE OF THE MAC'S MEMORY UNDER A BATTLE (since 25 Dec 06:02Z, after speed-own-nor): the
+#                            whole-game thread's tc.Speed.LeanStill (off as it comes) lets the campaign table's largest still models, the
+#                            ground's tiles and the squares of towns and woods, give Unreal's editing copy of their points back, 96 bytes
+#                            a point. The table lies put away under every battle, so that is memory a battle never uses. speed-wired-nor's
+#                            flight again with the switch on by name (it is read as a model is made), the watcher beside it; memside.py
+#                            beside this script sets the two flights' readings side by side: pages free, wired down and in the compressor
+#                            at the run's middle, pages pressed and written out over the run. RIGHT: the same battle, the same picture,
+#                            more room. Two launches differ by some 150 MB themselves; under that the reader says so. The stutters are
+#                            counted as speed-wired-nor's are: fewer would be the lead worth a second night. A game without the switch
+#                            leaves this piece out, unmarked
 #   speed-lean-gen    6 min  the lean ways of speed-lean-vin in the general's view (Vinnitsa's step run), where the smoke is thickest: the
 #                            day's bills put the fight's extra time beside the smoke's sending there and beside the vehicles' drawing in the film
 #   speed-leaves-vin  7 min  WHAT tc.Speed.StillLeaves GIVES, unbilled, Vinnitsa's step run: "grass" (1), "trees" (2), "both" (3) in turns.
@@ -70,6 +170,9 @@
 #                            draws for the first time after the battle's opening (Battle/LandBattleTell.cpp). Printed (pipes.py beside this
 #                            script): each burst, when it came and what had just happened, and under it the names the game gave there: what a
 #                            cure has to ask for ahead of time. Its frame rate is not a reading. Needs nothing in the game
+#                            (25 Dec) Under it the plain verdict of fightstart.py beside this script, from the log's long frames alone: A FREEZE,
+#                            A HITCH or SMOOTH as the fight begins, at the first thing knocked down and at the film's first close cut. The
+#                            same reader takes any land battle's log, a sitting Brian played himself too: python3 -I fightstart.py <logs>
 #   speed-warm-vin    5 min  DOES THE CURE WORK: the same billed step run as speed-pipes-vin with tc.Speed.WarmField=1: as the field comes up the game
 #                            hangs a sheet of 2 mm in each paint its own meshes wear round the eye, outside the picture, with a fallen copy of each
 #                            kind of tree (Battle/LandBattleWarm.cpp), so that the Mac makes those shaders and pipelines at the opening. Read beside
@@ -80,6 +183,61 @@
 #                            (Brian's card of 24 Dec 19:46Z); if the freeze at the fight's start is back, tell the speed thread and the row goes
 #                            off. The bursts left (the film's first close cuts) now have the game's names under them: the next sheets to hang.
 #                            A game without the switch leaves this piece out, unmarked
+#   speed-pipes2-vin  5 min  BY NAME ONLY (25 Dec)  WHAT THE MAC KEEPS FROM ONE LAUNCH TO THE NEXT: speed-pipes-vin's launch again, word for word. In
+#                            the night of 24 to 25 Dec neither freeze flight froze: the first fallen tree was the same work as on the 24th by the
+#                            engine's own bill (9 shaders, 8 pipelines, 61,000 copies laid again) and took 23 ms, not 991. What differed: on the
+#                            24th the disk was under 2 GiB free and the engine's cache store refused every write (915 in that flight, six in the
+#                            frozen second), so no launch could keep what it prepared. FLY speed-pipes-vin FIRST AFTER A NEW BUILD AND THIS ONE
+#                            RIGHT AFTER IT, with 3 GB or more free: the first pays for whatever the build made new (25 Dec: 14.9 s at the launch,
+#                            3.8 s as the field came up, 71 ms a shader), the second should find it kept (21 ms a shader four minutes later).
+#                            Printed after pipes.py's reading: both flights' sums side by side. Since 25 Dec the speed log also says when the
+#                            engine was at work on shaders (two lines, Campaign/ShaderSpell.h); pipes.py sets each spell under its burst
+#   speed-coldpipes-vin, speed-coldwarm-vin, speed-coldagain-vin  5 min each  BY NAME ONLY (25 Dec)  THE FREEZE ASKED BACK ON PURPOSE, as far as launch
+#                            words can: the billed step run drawn in a colour format of the scene's picture that no flight or sitting on this Mac
+#                            has used (r.SceneColorFormat 1, ten bits a colour; 0, eight bits, for the middle one; the game draws in 3, the bills
+#                            before 25 Dec in 4), so that every pipeline of the lit picture is new to the Mac's own store of them, whatever was
+#                            flown before. coldpipes: tc.Speed.WarmField=0, does the fight's start freeze again when the pipelines are new.
+#                            coldwarm: tc.Speed.WarmField=1 in the other format, does the cure take it out of the fight when all is new.
+#                            coldagain: coldpipes' launch again, after it: does the Mac keep pipelines from one launch to the next (set beside
+#                            coldpipes as speed-pipes2-vin is beside speed-pipes-vin). THE PICTURE OF THESE THREE IS NOT TO BE JUDGED (bright
+#                            parts clip, colours band). What they do NOT make new: the shaders themselves (the engine's cache store keeps those
+#                            by their text, whatever the format) and the passes without a colour picture (depth, shadows). So a smooth coldpipes
+#                            with pipelines made says the freeze of 24 Dec was not the chip's pipelines but shaders compiled anew, which only a
+#                            store that cannot write brings back. Each says whether its format took (the engine's own word at frame 706); a
+#                            flight whose format did not take is a plain one
+#                            (and a test for ONE night a build: what a format's flights made the Mac may keep, so the same format is
+#                            new only until it has been flown)
+#   speed-coldjobs-vin, speed-coldjobswarm-vin  about 8 min each, 25 at most  BY NAME ONLY (25 Dec)  THE FREEZE ASKED BACK ON PURPOSE, THE NEARER WAY,
+#                            AND THE PAIR THAT DECIDES THE ROW warmfield: a plain step run of Vinnitsa (no bill) with the engine's stores of
+#                            compiled shaders switched off for materials (launch word -nomaterialshaderddc, and r.ShaderCompiler.JobCacheDDC=0
+#                            in the -TheaterSet word), so that the Mac compiles everything the battle draws as if it had kept nothing: the
+#                            state of 24 Dec, when the disk was full and the store took no write. coldjobs: tc.Speed.WarmField=0, the first
+#                            thing knocked down should freeze as it did then. coldjobswarm: tc.Speed.WarmField=1, the cure should have its
+#                            paints compiled at the opening and the fight smooth. Read fightstart.py's three lines of each: A FREEZE at THE
+#                            FIRST THING KNOCKED DOWN without the cure and SMOOTH there with it is the card's "shows the same". NEVER FLOWN
+#                            BY 25 DEC, and what the two words do is not read in the engine's source (only their names were found there), so
+#                            each flight says first whether it was A COLD START or NOT (the battle's own wait for its materials, the speed
+#                            log's spells of shader work); a flight that was not cold is a plain one. While the battle waits the screen says
+#                            GETTING THE BATTLEFIELD READY, up to four minutes. They write no shader into the store, and what they compile
+#                            is gone with the launch, so they can be flown any night. FLY THEM AFTER EVERY TIMED FLIGHT OF THE NIGHT OR GIVE
+#                            THE MAC ITS REST AFTER THEM: minutes of compiling on every core warm it. Needs the speed log's two lines
+#                            (Campaign/ShaderSpell.h) in the built game
+#   speed-coldall-vin, speed-coldallwarm-vin  perhaps half an hour each, 45 min at most  BY NAME ONLY (25 Dec)  the same pair with the launch word
+#                            -noshaderddc alone: every store of shaders off from the first moment, the engine's own too, so the launch
+#                            itself compiles for a long time before anything shows. ONLY where coldjobs said NOT A COLD START, and only in a
+#                            night with an hour to spare
+#   speed-twins-vin   5 min  DOES THE NEXT CURE WORK: speed-warm-vin again with tc.Speed.WarmTwins=1 beside tc.Speed.WarmField=1. What the shelf
+#                            left (Mac, 24 Dec): the film's first close shot of men stood 115 ms and its first close shot of a vehicle 153 ms,
+#                            each with one paint first drawn. Those are instanced meshes of kinds no instance of which is in the opening's
+#                            picture (a dressed man's nearer levels wear M_LandCloth, his farthest M_LandClothFar; what is laid only near the
+#                            eye), and in a game run from the editor's binary a paint's shaders come at its first draw. With the switch the
+#                            shelf also holds a twin, a thousandth of its size, of every kind of instanced mesh the battle has made, drawn yet
+#                            or not. Read beside speed-warm-vin (pipes.py prints both alike): "In the battle after that" should lose the two
+#                            bursts at the film's first cuts to a track shot and a tank shot (24 pipelines in 6 bursts, a third of a second,
+#                            on 24 Dec), "As the field came up" grows by the twins' own, and the game's second line names the kinds twinned.
+#                            The names still under a burst (tc.Speed.WarmTell) say what no twin covered. The opening must not be much longer:
+#                            the shelf's line gives its seconds beside speed-warm-vin's. Nothing is switched on by this piece: the variable
+#                            comes 0 and has no row. A game without the switch leaves this piece out, unmarked
 #   speed-warmlean-vin 5 min DOES THE CURE HOLD WITH THE LEAN WAYS, AND DOES ANYTHING OF IT SHOW: speed-warm-vin again with the lean ways on beside
 #                            it (tc.Speed.LeanTracks, LeanPuffs, NewsCores, as this game has them). With them a track's links and the smoke are
 #                            drawn by the game's own proxies and not the procedural mesh's, and whether a sheet hung as a plain procedural mesh
@@ -89,6 +247,77 @@
 #                            (vinnitsa-...-warm-shelf.png among its step pictures; the log's line says where): look at it for a speck or a dark
 #                            dot near the middle and the top of the picture; there should be none. (Taken here and not in speed-warm-vin, whose
 #                            opening is timed.) A game without the switch or without tc.Speed.LeanTracks leaves this piece out, unmarked
+#   speed-crowns-nor, speed-crowns-pro  3 min each  WHAT THE WOODS OUT TO THE SKYLINE COST (the land thread's row farcrowns, ON as a repair since 25 Dec: past the
+#                            trees' reach every tree stands on to 3,200 m as some 25 plain triangles with no picture and no shadow, up to
+#                            1.5 million triangles from Normandy's hill). The land thread and the Mac update manager hold the row to a bar:
+#                            it stays ON only if the Mac loses at most 2 FRAMES A SECOND with it. Two launches cannot settle a bar that
+#                            fine (the night of 24 December's filmtrees pair read 59.1 against 58.3 cool and 50.9 against 52.3 warm: the
+#                            heat between two launches is as large as the bar), the row is laid with the field, and the far crowns are a
+#                            further level of the trees' own instanced components, so the probe cannot hide them by name. So ONE launch,
+#                            unbilled, Normandy's live battle under the land thread's hill eye (the view a battle opens with: 1400/1130,
+#                            70 m up, looking at 1200/1380) for 120 s, the row on by its trial word, and the land thread's live switch
+#                            (tc.Battle.FarCrowns, 0: every tree's reach pulled back to where it ends without the row; the trees are
+#                            drawn anew at a change, so each window settles 3 s) in turns with the launch's own picture between every
+#                            two: about eleven pairs of windows. eyeturns.py reads them: its line "SO what "near" leaves out costs ..."
+#                            gives the chip's ms and, at its end, the FRAMES A SECOND gained without the far crowns with their own
+#                            error: that figure is what the bar asks for. Stills every 24 s, with the far woods and without, on the
+#                            Mac. It judges nothing itself. speed-crowns-pro is the same over Prokhorovka (1200/300, 120 m up, looking
+#                            north at 1200/820): few trees, a small price expected; Normandy decides, so it flies far down the list. If
+#                            Normandy's price is over the bar, the far crowns' reach is the first thing to try (3,200 m as it comes):
+#                            speed-crowns2k-nor, by its name only and not in the night's list, is the same launch with
+#                            -TheaterLandFarTreesTo=2000. A game without the switch flies the trio below instead
+#   speed-far1-nor, speed-far0-nor, speed-far2-nor  2 min each  the same question where the game has no live switch: three launches straight
+#                            after one another under the same eye for 75 s, the row on by its trial word, off by it, and on again, each
+#                            with two settings that change nothing ("base" and "same") in turns, so every launch has windows of 2 s to
+#                            read and its own measure of how much two windows differ by nothing. eyetrio.py (beside this script) reads
+#                            the three once the last has flown: frames a second and the chip's ms with the row and without, and the
+#                            drift between the two launches WITH the row, which is the heat's share and bounds what the three can say
+#                            (a price under that drift is no price). Left out, unmarked, where the game has the switch
+#   speed-city1-kha, speed-city0-kha, speed-city2-kha  3 min each  WHAT A CITY'S FAR BLOCKS COST WITH THEIR WINDOWS (since 25 Dec 06:26Z; the land
+#                            thread's row cityfar, ON as a repair in its ffcd42b0f: past 240 m a city's buildings keep windows, torn
+#                            plaster and holed roofs where they were blank boxes, and wear a plainest level from 700 m; by its own count
+#                            a town's edge draws a little less than before, a capital of 13,000 buildings 1.8 million triangles all
+#                            round the eye where it drew 1.1). No city has been timed on this Mac. The row is laid with the field, so
+#                            three launches as the far crowns' trio, on the land thread's ticket of Kharkov in July ($S, its
+#                            land-fix/mac/tickets) from its own hill (its PICTURES-NEXT.md 20b, the eye held 75 s): the row on by its
+#                            trial word, off by it, on again; eyetrio.py reads the three. The bar is the far crowns': at most 2 frames
+#                            a second lost (this script judges no row). Each launch says if the row was not as asked
+#   speed-cityparts-kha 4 min  WHAT THE CITY'S BUILDINGS COST THERE AT ALL, AND THEIR SHADOWS ALONE, inside one launch: the same hill for two
+#                            minutes, the launch's own picture, then every part of the city's kit (LandThing_City...) throwing no shadow
+#                            (tc.Speed.ProbeNoShade), then hidden (tc.Speed.ProbeHide), in turns; eyeturns.py reads each against the
+#                            base windows beside it. A building throws its shadow out to 1,200 m with whichever level the eye draws, so
+#                            the far blocks' windows and patches are drawn again into the shadows: if the shadows' share is large, that
+#                            is where a saving lies that changes nothing to the eye (told to the land thread, whose files they are)
+#   speed-city1-war, speed-city0-war, speed-city2-war  3 min each  BY NAME ONLY, not in the night's own list  THE SAME TRIO FOR A CAPITAL
+#                            (since 25 Dec 09:0xZ): Kharkov has 4,262 buildings and 189,000 triangles in its farthest ring; the land
+#                            thread's largest city, warsaw-capital-august.json (13,059 buildings), has over a million there, and the row
+#                            cityfar is what put windows and holed roofs on them. Its eye stands at the city's south-west corner, 80 m up,
+#                            and looks along the avenue over nearly all of it (the worst case, by the land thread's count: 10,565
+#                            buildings past 1,200 m, 9,063 of them in the picture). So Kharkov's trio prices the row for a middling
+#                            city, this one where it costs most. The ticket must lie beside Kharkov's in $S
+#   speed-cityparts-war 4 min  BY NAME ONLY  THE CAPITAL'S BUILDINGS AT ALL, AND THEIR SHADOWS ALONE, as speed-cityparts-kha. There 85 in 100
+#                            of the far buildings stand past the shadow's end at 1,200 m, so the shadows' share should be small and
+#                            the plainest level itself the cost: if so, the saving is a still plainer level or whole blocks as one
+#                            piece (the land thread's offer), not the shadows
+#   speed-shells-nor, speed-spikes-nor, speed-shells-pro, speed-spikes-pro  3.5 min each  WHAT A BARRAGE COSTS AS MOVING PICTURES: the land
+#                            thread's row shellfilm draws a shell that bursts in the ground as ONE piece showing a film of a simulated burst,
+#                            where the kit drew some 900 pieces (in the cloud a barrage of 75 shells has 45% of the pieces and about 37% of
+#                            the kit's processor time). Not known: the chip's side, for the one piece is large and see-through close to the
+#                            lens. The row's variable can be turned inside a launch, but not fairly (the land thread, 25 Dec): a burst's
+#                            smoke stays 15 to 38 s, so after the switch goes on the older bursts are still drawn piece by piece, and after
+#                            it goes off the filmed ones are gone at once. So TWO launches of the same live battle (Normandy, then
+#                            Prokhorovka), no seed named in either: "shells" with -TheaterR2With=shellfilm from the start, "spikes" with
+#                            -TheaterR2Without=shellfilm (the fan of separate spikes, whatever the row is by then), each with the engine's
+#                            bill. Two placed eyes, one straight after the other, on the ground the battle shells first (the land thread's
+#                            count: about 40 shells in 75 s round 1050/1370, about 30 round 1690/1385): from battle second 2 a player's
+#                            view of a barrage, 55 m back and 10 m up; from second 58 the worst case, 25 m back and 3 m up, where one
+#                            piece fills the picture. gpupair.py (beside this script) reads a pair once its second launch has flown: battle
+#                            second for battle second from 30 s on (the older bursts on the field in both), what the chip's passes (the
+#                            smoke's is GPU/Translucency) and the game thread's parts take without the films and with them. Its line "ALL
+#                            PASSES but" is the heat between the two launches; its first lines say whether both saw the same shells and
+#                            how many pieces the kit drew (-TheaterFxRoomLog). Five stills a launch (battle seconds 2.5, 26.5, 50.5, 58.5,
+#                            82.5): the same moments as spikes and as films, on the Mac. Frame rates are no reading (billed). Nothing here
+#                            judges the row. A game without the row (the land thread's 7876b38ce) leaves all four out, unmarked
 #   speed-gear-vin    5 min  WHAT THE BILL'S GEAR COSTS: the engine's bill of Vinnitsa's step run WITHOUT the two rhi.Metal.Sample settings.
 #                            Beside the day's vin-gpu (with them) and speed-hold60-vin's base windows (no bill at all), view by view
 #                            (viewbill.py): if the passes are still priced and the frames are near the unbilled ones, later bills fly so
@@ -111,6 +340,20 @@
 #                            on a warm Mac, 21 ms each, as built). And three held views (straightpairs/held-<n>-base.png) at the same seconds
 #                            as speed-trim-stills' (trimpairs/held-<n>-base.png, the game as built): the ground, the holes, the trees, hedges
 #                            and houses must look the same. A game without the switch leaves this piece out, unmarked
+#   speed-hidden-nor  7 min  WHAT IS HIDDEN BEHIND OTHER THINGS IS STILL DRAWN: by the art thread's count 39 to 87 hundredths of Normandy's triangles
+#                            are copies of trees, hedges and houses wholly behind others. A land battle switches the chip's hidden-thing questions
+#                            off as it opens (r.AllowOcclusionQueries 0), so nothing is left out but what is outside the picture. Normandy's live
+#                            battle with four settings in turns of 4.5 s: "base" the game as built; "hidden" the engine's test of each copy against
+#                            last frame's depths, done on the chip (r.InstanceCulling.OcclusionCull, a preview feature by the engine's own word);
+#                            "both" that with r.InstanceCulling.OcclusionQueries, which an outside report says it needs; "classic" the questions
+#                            the battle switches off (on 23 November the questions cost the Mac about 4 frames a second, asked on the processor
+#                            for thousands of single men and props; those are instanced copies now, so the turn says whether that still
+#                            holds; the chip's own test asks nothing of the processor). Read: the sums by setting (frame and chip ms against base), any "names no console variable"
+#                            line (the engine on the Mac lacks it: then that setting is base again), and twelve stills in hiddenpairs
+#                            (held-<n>-<setting>.png at the seconds of speed-straight-nor's): a tree or house missing under a setting is a copy left
+#                            out wrongly. Nothing is switched on by this piece and no setting of it could become a switch on stills alone: a
+#                            still cannot show copies popping in as the eye moves, so a gain of half a millisecond or more is a lead for a filmed
+#                            pair and Brian's look, and less than that closes the question
 #   speed-looks-tula  5 min  the picture at 85 hundredths against the game as built, in turns through the town fight at Tula,
 #                            the slowest battle and the one Brian's card of 24 December could not speak for
 #   speed-lean-vin    7 min  the same film fight as the next piece, the lean ways taking turns, alone and all together ("all"): a near
@@ -172,6 +415,38 @@
 #                            as built, smoke at half size, the plainer upscaler, the picture at 85, bias0 and radius03;
 #                            the same six take turns through the whole battle, which prices half-size smoke at its thick end
 #   speed-gpu-tula    5 min  the same bill at Tula
+#   speed-gpu-samar   4 min  BY NAME ONLY (in no night's own list until a night has room for it): the first bill of the graphics chip in a
+#                            SEA battle, pass by pass: Samar launched as the night's own samar flights launch it, in the test window, at the
+#                            game's saved picture levels. Until 25 Dec every bill and every saving was a land battle's. A sea or air flight
+#                            that holds 60 a second says 14.0 ms for the chip whatever its true load (so did every one of 24 Dec), so only
+#                            the bill says how near the sea is to a frame's 16.7 ms and what water, foam, smoke and fires each take.
+#                            Read: gpubill.py's own lines under the flight (the frame's times, then every pass by its mean).
+#   speed-gpu-oahu    9 min  BY NAME ONLY: the same over Pearl Harbor, launched as the air looks' flight of it is (the slowest air battle of
+#                            24 Dec's flights: 55 frames a second in the middle, the slowest tenth 50, the chip 16.0 ms; Bremen, Midway and
+#                            the B-17 raid held 59). The bill's first 16,000 frames, most of the raid. Leaves itself out where the game has
+#                            no Content/Data/AirBattles/oahu.json.
+#   speed-parts-oahu  9 min  BY NAME ONLY: WHAT EACH PART OF THE PEARL HARBOR RAID'S PICTURE COSTS THE CHIP, pass by pass, inside one launch:
+#                            the same flight with the engine's bill running while whole kinds of part are left out in turn (the clouds, the
+#                            cloud shadows and haze, the sea, the island, its works, the ships, the aircraft, the smoke and fire) and, last,
+#                            while island, ships and aircraft throw no shadow. Each window 1.5 s settled and 2 s timed, the launch's own
+#                            picture between every two. Kinds as the census of 24 Dec's flight names them; a setting whose probe took no
+#                            part is told (a name changed: the census lines of the same log say the new one). Only in a game whose
+#                            Look/WholeLook.cpp knows -TheaterLookTimeFrom= (an air raid and a sea battle lay no field, so the turns begin
+#                            by the clock, 25 s after the game's start). Read: gputurns.py's lines under the flight.
+#   speed-parts-samar 4 min  BY NAME ONLY: the same off Samar (the sea, the foam, the ships, the aircraft, the smoke and fire, and the
+#                            ships' and aircraft's shadows), each window 1 s settled and 1.5 s timed: the battle is three minutes long.
+#   speed-brisk-bremen  8 min  BY NAME ONLY (25 Dec)  WHAT tc.Speed.BriskPuffs SAVES THE PROCESSOR IN AN AIR RAID, unbilled: the raid on Bremen with
+#                            the effects kit's old and new ways of working out a puff's points taking turns, ten seconds each. The kit's own
+#                            ms a frame is read from the speed log's five-second lines by jobturns.py, since the turns' own lines say only
+#                            what the whole game thread took. On 24 Dec the kit took 1.95 ms there (2.8 at the most), done by the game
+#                            thread itself: a third less is expected from the cloud, 0.6 ms, and the switch is worth a row from 0.3 ms on.
+#                            The same picture either way (Tools/fx_brisk holds every place and byte), so no stills. How far to trust it:
+#                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
+#                            to 0.05 ms saved. Only in a game that has the switch
+#   speed-brisk-vin   7 min  BY NAME ONLY (25 Dec)  the same through Vinnitsa's step run, where another core lays the smoke while the
+#                            game thread goes on: look at EffectsWait (what the game thread still stands and waits) beside
+#                            EffectsKitOnWorker. A fifth less is expected of the second, 0.4 to 0.8 ms of a core; a fight's smoke comes
+#                            and goes, so the reading is coarser here (0.2 to 0.3 ms "saved" over a flight that changed nothing)
 #   speed-parts-tula  5 min  what Tula's frame is made of: shadows, instanced meshes, the smoke's see-through pass and the soft
 #                            shade left out in turn, each settled 2.5 s (a ShowFlag's change is followed by a storm of 1 to 2 s
 #                            late in a fight on a hot Mac: with a settle of 1 s the night of 24 December read late savings too high)
@@ -210,6 +485,10 @@ NOW=""; O="$D/speed"; [ $# -gt 0 ] && { NOW="${AS:-now-}"; O="$D/speed/${NOW%-}"
 # game without the mend (its LandCloth.cpp says "held from here on") is flown with that clear-out not asked for; and every run says which men it drew.
 KEEP=""; grep -q "held from here on" "$P/Source/TheaterCommand/Battle/LandCloth.cpp" 2>/dev/null || KEEP="tc.Speed.TidyAside=0"
 undressed() { grep -q "the men dressed in cloth ON" "$D/logs/$1.log" 2>/dev/null && ! grep -q "the men dressed in cloth: .* parts made now" "$D/logs/$1.log"; }
+# The Mac's memory noted beside a flight (since 25 Dec 04:20Z; wiredwatch.py beside this script: vm_stat five times a second and the graphics driver's counts
+# by ioreg every 0.4 s, both only read): for the piece speed-wired-nor, and for every flight of a command begun with MEMWATCH=1. The watcher is stopped by its
+# own number as the flight ends; it also stops itself when this script is gone and after 900 s.
+WATCHER="$(dirname "$0")/wiredwatch.py"; [ -e "$WATCHER" ] || WATCHER="$D/tool/wiredwatch.py"
 # The Mac's own state round every flight (since 24 Dec 22:20Z): room on the disk, swap in use before and after, and how often the
 # engine's cache store refused a write ("Insufficient Storage (507)" from ZenLocal: none in a flight of 24 Dec 16:59Z, 1,072 in
 # one of 19:15Z, when the disk had about 1 GB free). A flight that swapped while its partner did not is set beside it with that said.
@@ -217,9 +496,13 @@ swapped() { sysctl -n vm.swapusage 2>/dev/null | sed -E 's/.*used = ([0-9.]+[KMG
 state() { local n="$1" was="$2" f now z=0; f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); now=$(swapped)
   [ -e "$D/logs/$n.log" ] && z=$(grep -c 'Insufficient Storage (507)' "$D/logs/$n.log")
   echo "    $n: the Mac: ${f:-?} MB free on the disk, swap in use ${was:-?} before and ${now:-?} after, the engine's cache store refused $z writes"; }
-fly() { local a c w set=0 n="$2" s0; w=(); for a in "$@"; do case "$a" in -TheaterSet=*) set=1; a="$a${KEEP:+,$KEEP}";; esac; w+=("$a"); done
-  s0=$(swapped); [ $set = 0 ] && [ -n "$KEEP" ] && w+=("-TheaterSet=$KEEP"); "${w[@]}"; c=$?
-  if undressed "$n"; then echo "    $n: THE MEN WERE DRAWN UNDRESSED: not to be set beside a run that has them dressed"; elif [ -e "$D/logs/$n.log" ]; then echo "    $n: the men dressed in cloth, as they should be"; fi
+fly() { local a c w set=0 n="$2" s0 wp=""; w=(); for a in "$@"; do case "$a" in -TheaterSet=*) set=1; a="$a${KEEP:+,$KEEP}";; esac; w+=("$a"); done
+  s0=$(swapped); [ $set = 0 ] && [ -n "$KEEP" ] && w+=("-TheaterSet=$KEEP")
+  if [ -n "$MEMWATCH" ] && [ -e "$WATCHER" ]; then mkdir -p "$O/wired"; python3 -I "$WATCHER" "$O/wired/$n.tsv" 900 $$ & wp=$!; fi
+  "${w[@]}"; c=$?
+  if [ -n "$wp" ]; then kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null
+    echo "    $n: the Mac's memory noted beside it: $(grep -c "$(printf '\tvm\t')" "$O/wired/$n.tsv" 2>/dev/null) readings, $(grep -c "$(printf '\tgpu\t')" "$O/wired/$n.tsv" 2>/dev/null) of the graphics driver ($(grep -m1 '^# sysctl iogpu' "$O/wired/$n.tsv" 2>/dev/null | cut -c3-240))"; fi
+  if undressed "$n"; then echo "    $n: THE MEN WERE DRAWN UNDRESSED: not to be set beside a run that has them dressed"; elif grep -q "the men dressed in cloth" "$D/logs/$n.log" 2>/dev/null; then echo "    $n: the men dressed in cloth, as they should be"; fi   # (a sea or air flight has no men on a field: nothing said)
   state "$n" "$s0"; return $c; }
 PARTS="-TheaterLookTime=base|shadows:ShowFlag.DynamicShadows=0|instanced:ShowFlag.InstancedStaticMeshes=0|smoke:ShowFlag.Translucency=0|softshade:ShowFlag.AmbientOcclusion=0"
 LOOKS="-TheaterLookTime=base|size85:r.ScreenPercentage=64"
@@ -271,7 +554,27 @@ film() { local n="$1" settle="$2" limit="$3" c; shift 3; mkdir -p "$O/filmpairs"
 # 5200 and 6300 after the step file has left the film: the general's view in the fight (Vinnitsa 45 to 49; Tula 33 to 37 from frame 5,300). A run that makes more frames
 # a second reaches a view later in frames, so the log's own "the film cuts" and "the general's view has a still asked" lines say which view each fell in.
 G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=6500 "-csvExecCmds=1500:ProfileGPU,3600:ProfileGPU,4250:ProfileGPU,5200:ProfileGPU,6300:ProfileGPU,1510:foliage.LogFoliageFrame,3610:foliage.LogFoliageFrame,4260:foliage.LogFoliageFrame,5210:foliage.LogFoliageFrame,6310:foliage.LogFoliageFrame" "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1,r.ProfileGPU.ShowUI=0")
-price() { local n="$1" f; shift; touch "$O/gpu/$n.began"; fly "$D/tool/timed.sh" "$n" 660 take "$@" -TheaterFightEveryLook "${G[@]}"; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/gpu/"
+# (25 Dec) THE BILL'S LAUNCH DREW ANOTHER GAME THAN BRIAN PLAYS. Asked for on the command line, the engine's CSV profiler starts before the engine knows which
+# game it runs ("Doing a boot time capture"), and from then on the whole launch keeps its Saved folder under ~/Library/Application Support/Epic/UnrealEngine/5.8
+# and not in the game's own folder (the Mac's logs of 24 Dec: every billed launch reads its Editor.ini there, every other launch in the game's Saved). So a
+# billed launch never read the game's saved picture levels (GameUserSettings.ini) and drew at the engine's own, all at 3: bounced light and reflections 3 where
+# the game has 1, lens effects (PostProcess) 3 for 2, effects 3 for 2, which also makes the picture's colour buffer twice as wide (r.SceneColorFormat 4 for 3) and
+# doubles the smoke's spawn rate. Every bill up to 25 Dec priced that heavier picture, and "the bill slows the game by 3.5 to 6 ms" set a billed launch beside
+# an unbilled one of other levels. From here on price() reads the game's saved levels and gives them to the launch by name, in its one -TheaterSet word (the
+# game reads only one, so the words of a piece and of G are joined into it). Not given: the picture's size, the upscaler's level and the shadows' level, which
+# the game sets itself by code (a value given here would outrank the game's own at a battle's start). BILLLEVELS=engine before the command flies a bill as it
+# flew until 25 Dec, for a like-for-like repeat of an older one.
+levels() { local f; [ "${BILLLEVELS:-saved}" = engine ] && return 0
+  for f in "$P/Saved/Config/MacEditor/GameUserSettings.ini" "$P/Saved/Config/Mac/GameUserSettings.ini"; do [ -e "$f" ] || continue
+    tr -d '\r' < "$f" | grep -E '^sg\.(ViewDistance|GlobalIllumination|Reflection|PostProcess|Texture|Effects|Foliage|Shading|Landscape)Quality=[0-9]+$' | sort -u | paste -s -d, -; return 0; done; }
+flewat() { grep -a -o 'Section \[[A-Za-z]*Quality@[0-9]\]' "$1" 2>/dev/null | tr -d '[]' | awk '{ split($2, a, "@"); v[a[1]] = a[2] } END { if (!("EffectsQuality" in v)) { printf "nothing (the log names no picture level)"; exit }; printf "bounced light %s, reflections %s, lens effects %s, effects %s", v["GlobalIlluminationQuality"], v["ReflectionQuality"], v["PostProcessQuality"], v["EffectsQuality"] }'; }
+price() { local n="$1" f a q sets="" w=(); shift; q="$(levels)"
+  for a in "$@" -TheaterFightEveryLook "${G[@]}"; do case "$a" in -TheaterSet=*) sets="${sets:+$sets,}${a#-TheaterSet=}";; *) w+=("$a");; esac; done
+  [ -z "$q" ] || sets="${sets:+$sets,}$q"; [ -z "$sets" ] || w+=("-TheaterSet=$sets")
+  touch "$O/gpu/$n.began"; fly "$D/tool/timed.sh" "$n" 660 take "${w[@]}"; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/gpu/"
+  if [ -n "$q" ]; then echo "    $n: billed at the game's own saved picture levels, given by name ($(echo "$q" | sed 's/sg\.//g; s/Quality//g')); the log's last word: $(flewat "$O/gpu/$n.log")"
+  elif [ "${BILLLEVELS:-saved}" = engine ]; then echo "    $n: BILLED AT THE ENGINE'S OWN PICTURE LEVELS, as every bill until 25 Dec (BILLLEVELS=engine): a heavier picture than the game Brian plays; the log's last word: $(flewat "$O/gpu/$n.log")"
+  else echo "    $n: NO SAVED PICTURE LEVELS FOUND under $P/Saved/Config: BILLED AT THE ENGINE'S OWN, a heavier picture than the game Brian plays; the log's last word: $(flewat "$O/gpu/$n.log"). Tell the speed thread"; fi
   f=$(find "$P/Saved/Profiling/CSV" "$HOME/Library/Application Support/Epic/UnrealEngine/5.8/Saved/Profiling/CSV" -name "Profile*.csv" -newer "$O/gpu/$n.began" 2>/dev/null | sort | tail -1)
   if [ -n "$f" ]; then mv "$f" "$O/gpu/$n.csv"; else echo "    $n: NO CSV FILE"; return 1; fi
   echo "    $n: $(wc -l < "$O/gpu/$n.csv") rows; $(grep -a 'GPU/' "$O/gpu/$n.csv" | tail -1 | tr ',' '\n' | grep -c '^GPU/') parts priced; lines of the chip's trees in the log: $(grep -a -c 'LogRHI: Display' "$O/gpu/$n.log"), of tree and hedge meshes drawn: $(grep -a -c 'cast shadow:' "$O/gpu/$n.log")"; }
@@ -319,24 +622,216 @@ size_look() { local c n="speed-size-$1"; size_once "$1"; c=$?; if undressed "$n"
   size_once "$1"; c=$?; fi; return $c; }
 leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undressed "$n"; then echo "    $n: once more"; mv "$D/logs/$n.log" "$D/logs/$NOW$n-undressed.log"; mv "$D/shots/$n" "$D/shots/$NOW$n-undressed"
   leaves_once "$1"; c=$?; fi; return $c; }
+# the first bills at sea and in the air, by name only (speed-gpu-samar, speed-gpu-oahu): price() gives the launch the game's saved picture levels and takes
+# the CSV; billed() prints the head of gpubill.py's reading of it (the whole capture: the frame's own times, then the chip's passes by their mean and by
+# thirds; the rest with: python3 -I gpubill.py <the csv in speed/<prefix>/gpu>)
+billed() { local b; b="$(dirname "$0")/gpubill.py"; [ -e "$b" ] || b="$D/tool/gpubill.py"; [ -e "$O/gpu/$1.csv" ] || return 1
+  if [ -e "$b" ]; then python3 -I "$b" "$O/gpu/$1.csv" -t 10 | cut -c1-150 | head -23; else echo "    $1: no gpubill.py beside this script or in the night's tools: read $O/gpu/$1.csv with it"; fi; }
+seabill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=11000); price samar-gpu -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" || return 1; billed samar-gpu; }
+airbill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=16000); price oahu-gpu -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A || return 1; billed oahu-gpu; }
+# what the parts of a raid's and of a fleet's picture cost the chip, PASS BY PASS, inside one launch (by name only: speed-parts-oahu, speed-parts-samar): the
+# engine's bill running while whole kinds of part are left out in turn (tc.Speed.ProbeHide) or throw no shadow (tc.Speed.ProbeNoShade). An air raid and a sea
+# battle lay no field, so the turns begin by the clock (-TheaterLookTimeFrom=, seconds after the game's start); gputurns.py sets each window's rows of the CSV
+# against the base windows on either side of it. The kinds are the starts of the parts' names as the census of 24 December's flights printed them (a ship of
+# the stage is an unnamed ProceduralMeshComponent or a ShipFineComponent). A flight that holds 60 a second reads 14.0 ms for the chip in every window, so
+# the windows' own lines say nothing there: the bill's passes do.
+OAHUPARTS="-TheaterLookTime=base|noclouds:tc.Speed.ProbeHide=AirClouds|nohaze:tc.Speed.ProbeHide=AirCloudShadows+AirHazeBand|nosea:tc.Speed.ProbeHide=StageSea|noland:tc.Speed.ProbeHide=Stage_land+Stage_shallows+Stage_reef|noworks:tc.Speed.ProbeHide=StageWorks+Stage_works|noships:tc.Speed.ProbeHide=ProceduralMeshComponent+ShipFineComponent|noplanes:tc.Speed.ProbeHide=AirPlane+AirHull+AirScrew+AirWreck+AirSmallThings|nofx:tc.Speed.ProbeHide=BattleEffects|noshade:tc.Speed.ProbeNoShade=Stage+AirPlane+AirHull+AirWreck+ProceduralMeshComponent+ShipFineComponent"
+SAMARPARTS="-TheaterLookTime=base|nosea:tc.Speed.ProbeHide=StageSea|nofoam:tc.Speed.ProbeHide=SeaFoam+SeaMarks|noships:tc.Speed.ProbeHide=ShipFineComponent+ProceduralMeshComponent+SeaWreck|noplanes:tc.Speed.ProbeHide=SeaPlane|nofx:tc.Speed.ProbeHide=BattleEffects|noshade:tc.Speed.ProbeNoShade=ShipFineComponent+ProceduralMeshComponent+SeaPlane+SeaWreck"
+partsbill() { local n="$1" frames="$2" settle="$3" measure="$4" c b took asked G; shift 4
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 "-csvCaptureFrames=$frames" "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
+  price "$n" -TheaterLookTimeFrom=25 "-TheaterLookTimeSettle=$settle" "-TheaterLookTimeMeasure=$measure" "$@"; c=$?
+  [ -e "$O/gpu/$n.log" ] || return 1
+  grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/gpu/$n.log" | clean | cut -c1-230
+  asked=$(grep -a -c 'Speed probe: tc.Speed.Probe' "$O/gpu/$n.log"); took=$(grep -a -c -E 'Speed probe: tc.Speed.ProbeHide "[^"]*" hid [1-9]|Speed probe: .* took the shadow of [1-9]' "$O/gpu/$n.log")
+  echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed; the probe was laid $asked times and took a part in $took of them"
+  grep -a 'Speed probe: tc.Speed.Probe' "$O/gpu/$n.log" | clean | awk '{ h = $0; sub(/^.*ProbeHide "/, "", h); sub(/" hid .*$/, "", h); s = $0; sub(/^.*ProbeNoShade "/, "", s); sub(/" took .*$/, "", s); k = (h == "" ? "no shadow of " s : "hidden " h); n[k]++
+    if ($0 !~ /hid 0 parts \(0 copies\); tc\.Speed\.ProbeNoShade "[^"]*" took the shadow of 0 parts/) t[k]++ }
+    END { for (k in n) if (!t[k]) print "    TOOK NOTHING in any of its " n[k] " windows (a name changed? this log\047s census lines name the parts): " k }' | sort | cut -c1-230 | head -10
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ | cut -c1-140 | head -150; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with it"; fi; return $c; }
+# (25 Dec) what a setting saves of the processor's named jobs: two settings in turns, each long enough (ten seconds) to hold a whole five-second line of the
+# speed log, read by jobturns.py. Its name first, the limit in seconds second, the setting third, then the launch's words
+jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/jobturns.py"; [ -e "$b" ] || b="$D/tool/jobturns.py"; mkdir -p "$O/jobs"
+  fly "$D/tool/timed.sh" "$n" "$limit" take "$@" -TheaterFightEveryLook -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/jobs/"
+  grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
+  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
+# (25 Dec, the freeze asked back on purpose) what two launches of one piece made at first use, side by side: the launch's own first frames, the field's
+# coming up, the battle after it, the engine's work on shaders; the later flight first named, then the earlier one it is read against
+kept() { local x b n="$1" first="$2"; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"
+  if [ ! -e "$b" ] || [ ! -e "$O/gpu/$first.csv" ] || [ ! -e "$O/gpu/$n.csv" ]; then echo "    $n: not set beside $first (no pipes.py, or one of the two has no CSV: fly $first first, in the same night)"; return 0; fi
+  echo "    $n beside $first, what each launch made at first use (the same launch words but for what the names say):"
+  for x in "$first" "$n"; do echo "      $x:"; python3 -I "$b" "$O/gpu/$x.csv" "$O/gpu/$x.log" | grep -E "^ +[01]-[0-9]+ |As the field came up|In the battle after that|The engine's own work on shaders|no lines of the engine's work" | cut -c1-230 | sed 's/^ */        /'; done
+  echo "      (kept by the Mac from one launch to the next: the later flight's lost ms far under the earlier one's, at the launch and as the field came up)"; }
+# whether a cold flight's launch words took: the colour format of the scene's picture as the engine gives it at frame 706 (its name, the format asked)
+coldsaid() { local n="$1" want="$2" got; got=$(grep -a -E 'r\.SceneColorFormat = "?[0-9]' "$O/gpu/$n.log" 2>/dev/null | head -1 | sed -E 's/.*r\.SceneColorFormat = "?([0-9]+).*/\1/')
+  if [ "$got" = "$want" ]; then echo "    $n: the scene's picture was drawn in colour format $want, which no flight or sitting on this Mac had drawn in before the freeze test: the lit picture's pipelines are new to it"
+  else echo "    $n: THE COLOUR FORMAT WAS NOT SET (asked $want, the engine gives '${got:-nothing}'): this flight is a plain one and says nothing of a cold start"; fi; }
+# (25 Dec) THE FREEZE ASKED BACK ON PURPOSE, THE NEARER WAY: a plain step run (no bill: while a battle waits for its materials the frames run on, up to four
+# minutes of them by the land battle's own note of 21 Nov, and a bill of 8,500 frames would end before the fight) with the engine's stores of compiled shaders
+# switched off for materials, so that everything the battle draws is compiled on this machine as on a Mac that kept nothing. Its name, 0 or 1 for the cure
+# (tc.Speed.WarmField), then the launch's own words: coldjobs gives -nomaterialshaderddc with r.ShaderCompiler.JobCacheDDC=0 in the -TheaterSet word (set as the
+# campaign table begins to be laid: the engine's own shaders are read from the store as ever, the launch is the usual one); coldall gives -noshaderddc (every
+# store off from the first moment: the engine's own shaders too, a far longer launch). NEVER FLOWN BY 25 DEC: the two launch words and the variable are in the
+# engine's files by name (a names-only search on the Mac, 25 Dec), what they do is my reading, not read there. So each flight says itself whether it was cold:
+# the battle's own wait for its materials (0.2 s with all kept, 25 Dec) and the speed log's spells of shader work (Campaign/ShaderSpell.h)
+coldjobs() { local n="$1" cure="$2" c f q sets ready waits left sp L; shift 2; f="$(dirname "$0")/fightstart.py"; [ -e "$f" ] || f="$D/tool/fightstart.py"
+  q="$(levels)"; sets="tc.Speed.WarmField=$cure$TELL"; case " $* " in *" -noshaderddc "*) ;; *) sets="$sets,r.ShaderCompiler.JobCacheDDC=0";; esac; [ -z "$q" ] || sets="$sets,$q"
+  fly "$D/tool/timed.sh" "$n" "${COLDLIMIT:-1500}" take "-TheaterSteps=$S/vinnitsa.steps.txt" -TheaterFightEveryLook "-TheaterSet=$sets" "$@"; c=$?
+  L="$D/logs/$n.log"; [ -e "$L" ] || return 1; cp "$L" "$O/"
+  ready=$(grep -a -o 'Land battle: the materials ready after [0-9.]* s' "$L" | head -1 | sed -E 's/.*after ([0-9.]+) s/\1/')
+  waits=$(grep -a -c 'Land battle: waiting for the materials' "$L"); sp=$(grep -a -c 'Speed: shader jobs under way' "$L")
+  left=$(grep -a -o 'Land battle: waiting for the materials, [0-9]* shader jobs left' "$L" | head -1 | sed -E 's/.*materials, ([0-9]+) .*/\1/')
+  if [ "$waits" -gt 0 ] || awk -v w="${ready:-0}" 'BEGIN{exit !(w+0 >= 3)}'; then
+    echo "    $n: A COLD START: the battle waited ${ready:-over 240} s for its materials (${left:-0} shader jobs still to do 5 s in; 0.2 s and none with all kept, 25 Dec), and the speed log has $sp spells of the engine's work on shaders"
+  else echo "    $n: NOT A COLD START (the battle's materials were ready after ${ready:-no wait at all}${ready:+ s}; $sp spells of shader work in the speed log): the engine did not take the launch's words, or reads them only at its own start. This flight is a plain one and says nothing of the freeze"; fi
+  grep -a 'Speed: shader jobs done' "$L" | clean | cut -c1-200 | head -14 | sed 's/^/      /'
+  echo "    $n: $(grep -a -c 'Land battle: first drawn at' "$L") kinds of mesh and paint first drawn after the opening, named by the game (tc.Speed.WarmTell); the engine's cache store refused $(grep -a -c 'Insufficient Storage (507)' "$L") writes (with its stores of shaders off this flight should write none of those)"
+  [ "$cure" = 0 ] || grep -a -E "Land battle: the opening hung" "$L" | clean | cut -c1-420 | head -2
+  if [ -e "$f" ]; then python3 -I "$f" "$L" | grep -E "the cure (ON|off)|THE (FIGHT BEGINS|FIRST THING|FILM'S FIRST)" | cut -c1-250; else echo "    $n: no fightstart.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null): minutes of compiling on every core warm this Mac, so no timed flight right after this one"; return $c; }
 # pipelines made at the moment of drawing: the billed step run (price() reads this G), read by pipes.py; its name first, then any words more for the launch
 # (speed-pipes-vin: tc.Speed.WarmField off by name; speed-warm-vin: on; speed-warmlean-vin: on with the lean ways; each with tc.Speed.WarmTell where the game has it)
-pipes() { local c b n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
-  shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
+pipes() { local c b f n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources,706:r.SceneColorFormat")
+  shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; f="$(dirname "$0")/fightstart.py"; [ -e "$f" ] || f="$D/tool/fightstart.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
   echo "    $n: $(grep -a -c 'Land battle: first drawn at' "$O/gpu/$n.log" 2>/dev/null) kinds of mesh and paint first drawn after the opening, named by the game (tc.Speed.WarmTell: none where the game has none or the launch did not ask)"
-  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi; return $c; }
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi
+  # (25 Dec) when the engine was at work on materials' shaders, by the speed log's own two lines (Campaign/ShaderSpell.h): a freeze inside such a spell is compiling
+  echo "    $n: $(grep -a -c 'Speed: shader jobs under way' "$O/gpu/$n.log" 2>/dev/null) spells of the engine's own work on shaders by the speed log (none where nothing was compiled or fetched, or in a game without the lines)"
+  grep -a 'Speed: shader jobs done' "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-200 | head -12 | sed 's/^/      /'
+  # (25 Dec) the plain verdict beside the pipelines' count: did the picture stand as the fight began, at the first thing knocked down, at the film's first close cut
+  if [ -e "$f" ] && [ -e "$O/gpu/$n.log" ]; then python3 -I "$f" "$O/gpu/$n.log" | grep -E "the cure (ON|off)|THE (FIGHT BEGINS|FIRST THING|FILM'S FIRST)" | cut -c1-250; else echo "    $n: no fightstart.py beside this script or in $D/tool: read in the speed thread"; fi; return $c; }
+# what the Mac does with the game's graphics memory under Normandy's stutters: the live battle as built with the watcher beside it (fly() starts and stops it), then
+# wiredstorm.py sets its readings under the log's stutters. A word after the name makes it the billed flight (the engine's bill of the first 12,000 frames).
+wired() { local n="$1" bill="$2" c b sb L G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=12000); mkdir -p "$O/wired"
+  b="$(dirname "$0")/wiredstorm.py"; [ -e "$b" ] || b="$D/tool/wiredstorm.py"; sb="$(dirname "$0")/stormbill.py"; [ -e "$sb" ] || sb="$D/tool/stormbill.py"
+  [ -e "$WATCHER" ] || { echo "    $n: no wiredwatch.py beside this script or in $D/tool: nothing would be noted, not flown"; return 1; }
+  if [ -n "$bill" ]; then MEMWATCH=1 price "$n" -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}"; c=$?; L="$O/gpu/$n.log"
+  else MEMWATCH=1 fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}"; c=$?; [ -e "$D/logs/$n.log" ] && cp "$D/logs/$n.log" "$O/wired/"; L="$O/wired/$n.log"; fi
+  [ -e "$L" ] || return 1
+  if [ -e "$b" ] && [ -e "$O/wired/$n.tsv" ]; then python3 -I "$b" "$L" "$O/wired/$n.tsv" | cut -c1-330 | sed -n "1,36p"; else echo "    $n: no wiredstorm.py beside this script or in $D/tool, or no readings: read in the speed thread"; fi
+  if [ -n "$bill" ] && [ -e "$sb" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$sb" "$O/gpu/$n.csv" -x 2.0 | cut -c1-230 | sed -n "1,40p"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (25 Dec) A MONTH'S END LATE IN A WAR (month_wait/ beside this script, in the test copy's Tools: the night's folder of tools has files only). monthwait flies the
+# game over two saved wars of the whole world, four months ended; months.py times the same months in the Mac's own JavaScript shell, the game shut, with the
+# installed rules and with the shorter wait, in turns
+MONTHS="$(dirname "$0")/month_wait"; [ -e "$MONTHS/months.py" ] || MONTHS="$T/speed_night/month_wait"
+monthwait() { local n="$1" c b f k kp=""; b="$(dirname "$0")/monthends.py"; [ -e "$b" ] || b="$D/tool/monthends.py"; mkdir -p "$O/months"
+  k="$(dirname "$0")/whichcores.py"; [ -e "$k" ] || k="$D/tool/whichcores.py"; [ -e "$k" ] || k="$T/speed_night/whichcores.py" # (which of the Mac's cores the rules work on meanwhile: only read)
+  for f in sui-1944-03-late-war ger-1943-09-late-war; do gunzip -c "$MONTHS/$f.json.gz" > "$O/months/$f.json" || return 1; done; cp "$MONTHS/month-wait.steps.txt" "$O/months/" || return 1
+  [ -e "$k" ] && { python3 -I "$k" watch "$D/logs/$n.log" "$O/months/$n.cores.tsv" 900 $$ & kp=$!; }
+  fly "$D/tool/timed.sh" "$n" 600 take "-TheaterSteps=$O/months/month-wait.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -n "$kp" ] && { kill "$kp" 2>/dev/null; wait "$kp" 2>/dev/null; }
+  rm -f "$O/months/sui-1944-03-late-war.json" "$O/months/ger-1943-09-late-war.json"; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  if [ -e "$b" ]; then python3 -I "$b" "$O/months/$n.log" | cut -c1-230; else grep -a "over endMonth" "$O/months/$n.log" | clean; fi
+  [ -e "$O/months/$n.cores.tsv" ] && python3 -I "$k" table "$O/months/$n.cores.tsv" "$O/months/$n.log" | cut -c1-230
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # the switch as it ships, through the town fight at Tula
 size_ships() { local n=speed-size-tula c; mkdir -p "$O/size"; fly "$D/tool/timed.sh" "$n" 660 take "-TheaterSteps=$S/tula.steps.txt" -TheaterFightEveryLook -TheaterSet=tc.Speed.Size=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
   grep -E "Speed: the picture is drawn at" "$D/logs/$n.log" | clean | cut -c1-230
   echo "    $n: $(grep -c 'Speed: the picture is drawn at' "$D/logs/$n.log") changes of size, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# four wars opened in one sitting and nine buttons, three launches: as built, with the whole-game thread's five switches, as built again
+OPENWAR="$(dirname "$0")/open_war"; [ -e "$OPENWAR/open-war.steps.txt" ] || OPENWAR="$T/speed_night/open_war"
+OPENSET="tc.Speed.PiecesTogether=1,tc.Speed.LandQuick=1,tc.Speed.LandOnce=1,tc.Speed.HeightsOnce=1,tc.Speed.PressAside=2" # (2: in a run of steps too)
+openwar() { local n="$1" b f i c=0 r; b="$(dirname "$0")/openwar.py"; [ -e "$b" ] || b="$D/tool/openwar.py"; [ -e "$b" ] || b="$T/speed_night/openwar.py"; mkdir -p "$O/openwar"
+  for f in "$MONTHS/ger-1943-09-late-war" "$OPENWAR/ger-1944-01-late-war" "$MONTHS/sui-1944-03-late-war"; do gunzip -c "$f.json.gz" > "$O/openwar/${f##*/}.json" || return 1; done
+  cp "$OPENWAR/open-war.steps.txt" "$O/openwar/" || return 1
+  for i in 1 2 3; do [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ $i = 2 ]; then openwar_once "$n-$i" "-TheaterSet=$OPENSET"; else openwar_once "$n-$i"; fi; r=$?; [ $r = 0 ] || c=$r; done
+  rm -f "$O/openwar/"*-late-war.json; python3 -I "$b" "$O/openwar" "$n-1" "$n-2" "$n-3" | cut -c1-230; return $c; }
+openwar_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 420 take "-TheaterSteps=$O/openwar/open-war.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/openwar/"; cp "$D/shots/$n/steps.jsonl" "$O/openwar/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/openwar/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the stops while the fine ground of a new part of the world is modelled: one step run, launched once for every way of modelling it (tc.Speed.QuietModel)
+GROUND="$(dirname "$0")/ground_stop"; [ -e "$GROUND/ground-stop.steps.txt" ] || GROUND="$T/speed_night/ground_stop"
+groundstop() { local n="$1" b way i=0 c=0 r ways="0 3 2 1 0" told=(); b="$(dirname "$0")/groundstop.py"; [ -e "$b" ] || b="$D/tool/groundstop.py"; [ -e "$b" ] || b="$T/speed_night/groundstop.py"; mkdir -p "$O/groundstop"
+  cp "$GROUND/ground-stop.steps.txt" "$O/groundstop/" || return 1; has "tc.Speed.SheetHands" Campaign/TheaterSpeed.cpp && ways="0 5 3 2 0"
+  for way in $ways; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ $way = 0 ]; then groundstop_once "$n-$i"; r=$?; told+=("$n-$i=as built"); else groundstop_once "$n-$i" "-TheaterSet=tc.Speed.QuietModel=$way"; r=$?; told+=("$n-$i=tc.Speed.QuietModel=$way"); fi; [ $r = 0 ] || c=$r; done
+  python3 -I "$b" "$O/groundstop" "${told[@]}" | cut -c1-230; return $c; }
+groundstop_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/groundstop/ground-stop.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundstop/"; cp "$D/shots/$n/steps.jsonl" "$O/groundstop/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundstop/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# every picture of the project made ready once, and a second launch that should find them all kept (-TheaterPicturesAhead)
+pictures() { local n="$1" i c=0 r; for i in 1 2; do [ $i = 2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-2: no time left, not flown"; break; }
+    fly "$D/tool/timed.sh" "$n-$i" $([ $i = 1 ] && echo 900 || echo 400) plain -TheaterPicturesAhead; r=$?; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n-$i.log" ] || return 1
+    grep -a "Pictures ahead: .* ready in " "$D/logs/$n-$i.log" | clean | cut -c1-260; echo "    $n-$i: the engine says it built $(grep -a -c "LogTexture: .*Building texture" "$D/logs/$n-$i.log")"
+    [ $i = 1 ] && grep -a -E "Pictures ahead: .* took [0-9]+ ms" "$D/logs/$n-$i.log" | sed -E 's/.*Pictures ahead: //' | sort -t' ' -k3 -n -r | head -8 | sed 's/^/      /'; done; return $c; }
+# a land battle in Brian's own window: run.sh's "plain" words in place of "take" (no window asked for, not unattended, his own options and war files, which run.sh
+# checks are left as they were). The walk is pressed in code and the game quits itself when it is done ("the walk done ... the game quits"). The test window's
+# flight of the same battle is the wired piece's, looked for among this night's logs, and set beside it by ownside.py
+own() { local n="$1" c b t other f; b="$(dirname "$0")/ownside.py"; [ -e "$b" ] || b="$D/tool/ownside.py"; t="$(dirname "$0")/tidybill.py"; [ -e "$t" ] || t="$D/tool/tidybill.py"; mkdir -p "$O/own"
+  fly "$D/tool/timed.sh" "$n" 660 plain -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.TidyBattle=1; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/own/"
+  grep -a -E "LogTheater: (Display|Warning): Window: " "$O/own/$n.log" | clean | cut -c1-230 | head -3
+  grep -a -q "Window: 1441 by 878" "$O/own/$n.log" && echo "    $n: THIS FLEW IN THE TEST WINDOW, not his own: run.sh's plain words did not give his window"
+  other=""; for f in "$O/wired/speed-wired-nor.log" "$D/speed/wired/speed-wired-nor.log" "$D/logs/${NOW}speed-wired-nor.log" "$D/logs/speed-wired-nor.log"; do [ -e "$f" ] && { other="$f"; break; }; done
+  if [ -e "$b" ]; then python3 -I "$b" "$O/own/$n.log" ${other:+"$other"} | cut -c1-240 | sed -n "1,44p"; [ -n "$other" ] || echo "    $n: no test-window flight of Normandy among this night's logs: set beside one in the speed thread"
+  else echo "    $n: no ownside.py beside this script or in $D/tool: read in the speed thread"; fi
+  if [ -e "$t" ]; then python3 -I "$t" "$O/own/$n.log" | cut -c1-240 | sed -n "1,16p"; else echo "    $n: no tidybill.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: the picture's size changed $(grep -a -c 'Speed: the picture is drawn at' "$O/own/$n.log") times, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# tc.Speed.PictureSizes in his own window, where alone it acts: the film at Vinnitsa (film()'s launch with plain words), as built against the switch in turns, held
+# three times for a still under each setting
+ownfilm() { local n="$1" c; mkdir -p "$O/ownpairs"
+  fly "$D/tool/timed.sh" "$n" 300 plain "-TheaterLandTicket=$T/land_fix/scenes/vinnitsa.json" -TheaterLandSide=none -TheaterSet=tc.Speed.TidyBattle=1 "-TheaterLookTime=base|sizes:tc.Speed.PictureSizes=1" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2 -TheaterLookTimeHold=30,80,130 "-TheaterLookTimeStills=$O/ownpairs"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"
+  grep -a -E "LogTheater: (Display|Warning): Window: " "$O/$n.log" | clean | cut -c1-230 | sed -n "2p"
+  grep -a -q "Window: 1441 by 878" "$O/$n.log" && echo "    $n: THIS FLEW IN THE TEST WINDOW, where the switch does nothing: run.sh's plain words did not give his window"
+  grep -a -E "Whole look timing: (THE WHOLE BATTLE|no such setting|[0-9]+ settings read|view [0-9]+ held)|names no console variable" "$O/$n.log" | clean | cut -c1-330 | head -12
+  grep -a "dressed men a frame" "$O/$n.log" | clean | sed -E 's/.*near to far: ([0-9, ]+);.*/\1/' | awk -F', ' '{ if ($1 + $2 > m) m = $1 + $2; a += $1; b += $2; n++ } END { if (n) printf "    the dressed men at the two finer sizes: %.1f and %.1f a frame over %d lines, the most in one line %d%s\n", a / n, b / n, n, m, (m > 0 ? "" : ": NONE AT ALL, so the turns say nothing of the men") }'
+  echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/$n.log") windows timed, $(grep -a -c 'the film cuts' "$O/$n.log") cuts of the film, $(ls "$O/ownpairs" 2>/dev/null | grep -c '^held-.*\.png$') stills of 6 in ownpairs, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # tc.Speed.StraightMesh: the opening made with it, then the holes settled with it and without it in turns
 straight() { local n=speed-straight-nor c b; mkdir -p "$O/straightpairs"; b="$(dirname "$0")/settle.py"; [ -e "$b" ] || b="$D/tool/settle.py"
   fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.StraightMesh=1 "-TheaterLookTime=base|old:tc.Speed.StraightMesh=0" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=9 -TheaterLookTimeHold=125,305,330 "-TheaterLookTimeStills=$O/straightpairs"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"; grep -E "names no console variable|Whole look timing: (no such setting|view [0-9]+ held)" "$D/logs/$n.log" | clean | cut -c1-230
   if [ -e "$b" ]; then python3 -I "$b" "$O/$n.log" | cut -c1-300; else echo "    no settle.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(ls "$O/straightpairs" 2>/dev/null | grep -c '^held-.*-base\.png$') stills of 3 with the switch on, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# things wholly hidden behind others (the art thread's count of 25 Dec: 39 to 87 hundredths of Normandy's triangles): a land battle asks the chip no questions about
+# what is hidden (r.AllowOcclusionQueries 0, set as the battle opens), so every copy inside the picture's edges is drawn. Normandy's live battle with the engine's
+# own ways of leaving hidden copies out taking turns: each copy tested on the chip against last frame's depths ("hidden", a preview feature by the engine's own
+# word; "both" with the queries' variable that an outside report names beside it), and the classic questions ("classic"). Three held views with a still under
+# each setting: a copy left out wrongly shows there as a hole. A still cannot show copies popping in as the eye moves, so a gain here is a lead and no switch.
+hidden() { local n=speed-hidden-nor c; mkdir -p "$O/hiddenpairs"
+  fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" "-TheaterLookTime=base|hidden:r.InstanceCulling.OcclusionCull=1|both:r.InstanceCulling.OcclusionCull=1,r.InstanceCulling.OcclusionQueries=1|classic:r.AllowOcclusionQueries=1" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2 -TheaterLookTimeHold=125,305,330 "-TheaterLookTimeStills=$O/hiddenpairs"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"; grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read|view [0-9]+ held)" "$D/logs/$n.log" | clean | cut -c1-230
+  grep -E "Whole look timing: (THE WHOLE BATTLE|so far)" "$D/logs/$n.log" | clean | cut -c1-330 | tail -6
+  echo "    $n: $(grep -a -c 'Whole look timing: window' "$D/logs/$n.log") windows timed, $(ls "$O/hiddenpairs" 2>/dev/null | grep -c '^held-.*\.png$') stills of 12 in hiddenpairs, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (25 Dec) what the whole-game thread's lean still models (tc.Speed.LeanStill, read as a model is made, so by name at the launch) leave of the Mac's memory under a land
+# battle: speed-wired-nor's flight again with the switch on, the watcher beside it; memside.py sets the two flights' readings side by side. The table is put away under a
+# battle, so nothing of it is in the picture, and the flight's stutters are counted as speed-wired-nor's are.
+leanstill() { local n="$1" c b m other f; mkdir -p "$O/wired"
+  b="$(dirname "$0")/wiredstorm.py"; [ -e "$b" ] || b="$D/tool/wiredstorm.py"; m="$(dirname "$0")/memside.py"; [ -e "$m" ] || m="$D/tool/memside.py"
+  [ -e "$WATCHER" ] || { echo "    $n: no wiredwatch.py beside this script or in $D/tool: nothing would be noted, not flown"; return 1; }
+  MEMWATCH=1 fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.LeanStill=1; c=$?; [ -e "$D/logs/$n.log" ] && cp "$D/logs/$n.log" "$O/wired/"
+  [ -e "$O/wired/$n.log" ] || return 1
+  echo "    $n: $(grep -a -c 'Speed: tc.Speed.LeanStill set to 1 (-TheaterSet)' "$O/wired/$n.log") line says the switch was set by name (1 is right; 0: the game did not take it and this flight is speed-wired-nor again)"
+  if [ -e "$b" ] && [ -e "$O/wired/$n.tsv" ]; then python3 -I "$b" "$O/wired/$n.log" "$O/wired/$n.tsv" | cut -c1-330 | sed -n "1,12p"; else echo "    $n: no wiredstorm.py beside this script or in $D/tool, or no readings: read in the speed thread"; fi
+  other=""; for f in "$O/wired/speed-wired-nor.tsv" "$D/speed/wired/speed-wired-nor.tsv"; do [ -e "$f" ] && { other="$f"; break; }; done
+  if [ -e "$m" ] && [ -n "$other" ] && [ -e "$O/wired/$n.tsv" ]; then python3 -I "$m" "$other" "$O/wired/$n.tsv" | cut -c1-300 | sed -n "1,8p"
+  else echo "    $n: no memside.py beside this script or in $D/tool, or no readings of speed-wired-nor from this night to set beside it: read in the speed thread"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what a row's own effects cost where no part of them can be hidden by name and its variable cannot fairly be turned inside a launch: the filmed shell bursts (the land
+# thread's row shellfilm; a burst's smoke outlasts any turn). Two launches of one live battle under the same placed eyes, no seed named, with the engine's bill running
+# (price() reads this G; no ProfileGPU trees, no rhi.Metal.Sample settings): the row on from the start by its trial word, and off by it. Its name first, the live battle
+# second, the eyes third, the trial word fourth, the pair's other launch fifth. Once both have flown gpupair.py reads them, battle second for battle second from 30 s on
+shellpair() { local n="$1" live="$2" eye="$3" word="$4" other="$5" c b stills with without G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500)
+  b="$(dirname "$0")/gpupair.py"; [ -e "$b" ] || b="$D/tool/gpupair.py"
+  stills=$(echo "$eye" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }') # (a still half a second into each eye and every 24 s after)
+  price "$n" "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 -TheaterFxRoomLog "$word"; c=$?
+  [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -a -E "Land battle: placed eye [0-9]+ (from|done)|Battle effects: (fires .*, shell bursts |M_LandFilm is missing)" "$O/gpu/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+  if [ "$word" = -TheaterR2With=shellfilm ]; then with="$n"; without="$other"
+    grep -a -q "shell bursts from theirs (M_LandFilm)" "$O/gpu/$n.log" || echo "    $n: THE FILMED BURSTS WERE NOT DRAWN (the log has no 'shell bursts from theirs (M_LandFilm)': M_LandFilm not built?): both launches of this pair are of bursts piece by piece"
+  else with="$other"; without="$n"
+    ! grep -a -q "shell bursts from theirs (M_LandFilm)" "$O/gpu/$n.log" || echo "    $n: THE FILMED BURSTS WERE DRAWN in the launch that should have none (-TheaterR2Without=shellfilm did not hold): both launches of this pair are of films"; fi
+  if [ ! -e "$O/gpu/$other.csv" ] || [ ! -e "$O/gpu/$n.csv" ]; then echo "    $n: the pair is read once $other has flown too"
+  elif [ -e "$b" ]; then python3 -I "$b" "$O/gpu/$without.csv" "$O/gpu/$without.log" "$O/gpu/$with.csv" "$O/gpu/$with.log" GPU/ Theater/ from=30 | cut -c1-200 | head -60
+  else echo "    $n: no gpupair.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: $(grep -a -c 'Battle effects room' "$O/gpu/$n.log") lines of the kit's own counts, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+SHELLSNOR="2/56/1050/1315/10/1050/1370/1/55,58/32/1050/1345/3/1050/1370/1/55"; SHELLSPRO="2/56/1690/1330/10/1690/1385/1/55,58/32/1690/1360/3/1690/1385/1/55"
 TICKET="$T/land_fix/scenes/vinnitsa.json" # (the film's fight is the land thread's ticket of Vinnitsa in the built game's own tree)
 # a kind of part priced under ONE placed eye held long, or under several one after another with a comma between them (a row cannot be turned inside a launch; what it
 # draws can be hidden): Vinnitsa's ticket with nobody at a side,
@@ -349,6 +844,66 @@ eyeturns() { local n="$1" eye="$2" kinds="$3" c b stills; shift 3; b="$(dirname 
   grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the vehicles' marks (as real prints|are painted as before)|the buildings, walls and bridges in stone)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -10
   grep -E "Speed probe: " "$D/logs/$n.log" | clean | sed -E 's/ProbeHide "([^"+]*\+[^"+]*)\+[^"]*"/ProbeHide "\1+..."/' | cut -c1-200 | tail -2 # (a long list of kinds by its first two: what was hid stays inside the line)
   if [ -e "$b" ]; then python3 -I "$b" ${BESIDE:+"$BESIDE"} "$O/eyes/$n.log" | cut -c1-260 | head -30; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what the far crowns cost (the land thread's row farcrowns; its and the Mac update manager's bar: at most 2 frames a second lost). Its name first, the live battle
+# second, the eye third; the row on by its trial word whatever it is by then, and the land thread's live switch in turns (0: the trees' reach as without the row)
+CROWNVAR="tc.Battle.FarCrowns"; CROWNFILE="Battle/LandBattle.cpp"; CROWNSNOR="2/120/1400/1130/70/1200/1380/2/55"; CROWNSPRO="2/120/1200/300/120/1200/820/2/55"; FARNOR="2/75/1400/1130/70/1200/1380/2/55"
+crowns() { local n="$1" live="$2" eye="$3" c c2 b stills; shift 3; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eye" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns "-TheaterLookTime=base|near:$CROWNVAR=0" -TheaterLookTimeSettle=3 -TheaterLookTimeMeasure=2 "$@"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|[0-9]+ trees stand on past)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+  grep -q "trees stand on past" "$D/logs/$n.log" || echo "    $n: THE FAR CROWNS WERE NOT LAID (the log has no 'trees stand on past': the row's trial word did not hold): both settings are the same picture, no reading"
+  c2=$(grep -c 'Land battle: the trees drawn to' "$D/logs/$n.log")
+  if [ "$c2" -lt 2 ]; then echo "    $n: THE SWITCH $CROWNVAR ACTED $c2 TIMES (the log's 'Land battle: the trees drawn to'): both settings are the same picture, no reading"
+  else echo "    $n: the switch acted $c2 times; its last two: $(grep 'Land battle: the trees drawn to' "$D/logs/$n.log" | tail -2 | clean | sed -E 's/^.*Land battle: //' | cut -c1-90 | tr '\n' ';')"; fi
+  if [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$n.log" | cut -c1-260 | head -12; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: the row's bar is at most 2 frames a second lost: read 'frames a second without it' and its 'give or take' in the line SO above (this script judges no row)"
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the same where the game has no live switch: one launch of three (with, without, with again), two settings that change nothing in turns; its name first, the live
+# battle second, the eye third, the row's trial word fourth, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
+fartrio() { local n="$1" live="$2" eye="$3" word="$4" one="$5" two="$6" three="$7" c b; b="$(dirname "$0")/eyetrio.py"; [ -e "$b" ] || b="$D/tool/eyetrio.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 "$word" "-TheaterLookTime=base|same" -TheaterLookTimeSettle=0.5 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|[0-9]+ trees stand on past)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  if [ "$word" = -TheaterR2With=farcrowns ]; then grep -q "trees stand on past" "$D/logs/$n.log" || echo "    $n: THE FAR CROWNS WERE NOT LAID in a launch that should have them (the log has no 'trees stand on past')"
+  else ! grep -q "trees stand on past" "$D/logs/$n.log" || echo "    $n: THE FAR CROWNS WERE LAID in the launch that should have none (-TheaterR2Without=farcrowns did not hold)"; fi
+  if [ ! -e "$O/eyes/$one.log" ] || [ ! -e "$O/eyes/$two.log" ] || [ ! -e "$O/eyes/$three.log" ]; then echo "    $n: the three are read once $one, $two and $three have all flown"
+  elif [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$one.log" "$O/eyes/$two.log" "$O/eyes/$three.log" | cut -c1-260 | head -16
+  else echo "    $n: no eyetrio.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what a city's far blocks cost with their windows (the land thread's row cityfar, ON as a repair; the bar as the far crowns': at most 2 frames a second lost), on that
+# thread's own ticket of Kharkov and from its own hill (its PICTURES-NEXT.md, 20b), held for 75 s. The row is laid with the field and has no live switch, so three launches
+# as fartrio's: its name first, the row's trial word second, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
+CITYTICKET="$S/kharkov-city-july.json"; CITYEYE="2/75/1500/500/80/1500/1300/2/55"; CITYPARTSEYE="2/120/1500/500/80/1500/1300/2/55"; CITYKINDS="LandThing_City"
+# (which city a piece flies, by its name's last word: kha is Kharkov in July, the middling city; war is the land thread's capital of 13,059 buildings from its
+# south-west corner, 80 m up, looking along the avenue at 1203/962, flown BY NAME ONLY. Set for every city piece, so that one city's ticket never stays for the next.)
+cityset() { case "$1" in
+    war) CITYTICKET="$S/warsaw-capital-august.json"; CITYEYE="2/75/100/100/80/1203/962/2/55"; CITYPARTSEYE="2/120/100/100/80/1203/962/2/55";;
+    *) CITYTICKET="$S/kharkov-city-july.json"; CITYEYE="2/75/1500/500/80/1500/1300/2/55"; CITYPARTSEYE="2/120/1500/500/80/1500/1300/2/55";;
+  esac; }
+CITYHELD="city blocks with windows from the hill is held back for this run"
+citytrio() { local n="$1" word="$2" one="$3" two="$4" three="$5" c b; b="$(dirname "$0")/eyetrio.py"; [ -e "$b" ] || b="$D/tool/eyetrio.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYEYE" -TheaterLandEyesEvery=24 "$word" "-TheaterLookTime=base|same" -TheaterLookTimeSettle=0.5 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the ground's things: )" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  if [ "$word" = -TheaterR2With=cityfar ]; then ! grep -q "$CITYHELD" "$D/logs/$n.log" || echo "    $n: THE ROW cityfar WAS HELD BACK in a launch that should have it (the log says so)"
+  else grep -q "$CITYHELD" "$D/logs/$n.log" || echo "    $n: THE ROW cityfar WAS NOT HELD BACK in the launch that should be without it (-TheaterR2Without=cityfar did not hold: no price)"; fi
+  if [ ! -e "$O/eyes/$one.log" ] || [ ! -e "$O/eyes/$two.log" ] || [ ! -e "$O/eyes/$three.log" ]; then echo "    $n: the three are read once $one, $two and $three have all flown"
+  elif [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$one.log" "$O/eyes/$two.log" "$O/eyes/$three.log" | cut -c1-260 | head -16
+    echo "    $n: the row's bar is at most 2 frames a second lost: read the row's price and the DRIFT in the lines above (this script judges no row)"
+  else echo "    $n: no eyetrio.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what the city's buildings cost there at all, and what their shadows cost alone, inside ONE launch: the same hill for two minutes, the launch's own picture, then every
+# part of the city's kit throwing no shadow (tc.Speed.ProbeNoShade), then hidden (tc.Speed.ProbeHide), in turns; eyeturns.py reads each against the base windows beside it
+cityparts() { local n="$1" c b stills; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$CITYPARTSEYE" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYPARTSEYE" -TheaterLandEyesEvery=24 -TheaterR2With=cityfar "-TheaterLookTime=base|noshade:tc.Speed.ProbeNoShade=$CITYKINDS|hidden:tc.Speed.ProbeHide=$CITYKINDS" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the ground's things: )" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  grep -E 'Speed probe: .*ProbeNoShade "[^"]' "$D/logs/$n.log" | clean | cut -c1-200 | tail -1; grep -E 'Speed probe: tc.Speed.ProbeHide "[^"]' "$D/logs/$n.log" | clean | cut -c1-200 | tail -1
+  grep -q 'Speed probe: .* hid [1-9]' "$D/logs/$n.log" || echo "    $n: THE PROBE HID NOTHING (no part's name begins with $CITYKINDS: not a city's field, or the kit's names changed): no reading"
+  if [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$n.log" | cut -c1-260 | head -14; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 MARKSEYE="172/72/1355/890/4/1383/900/2.2/45"; MARKS="LandRuts+LandTorn1_"
 # (what wears M_LandWall with the row wallwork, by the start of its part's name: a tile's own buildings, LandHouse's nine kinds of house (LandField's Kinds), and of the east
@@ -375,14 +930,73 @@ piece() { local n="$1"; case "$n" in
     else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
   speed-gear-vin) once "$NOW$n" gear;;
   speed-pipes-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; else once "$NOW$n" pipes "$n"; fi;;
+  speed-pipes2-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; kept "$n" speed-pipes-vin
+    else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-coldpipes-vin|speed-coldagain-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL,r.SceneColorFormat=1"; coldsaid "$n" 1
+    [ "$n" != speed-coldagain-vin ] || kept "$n" speed-coldpipes-vin
+    else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-coldwarm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL,r.SceneColorFormat=0"; coldsaid "$n" 0
+    grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
+    else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-coldjobs-vin|speed-coldjobswarm-vin|speed-coldall-vin|speed-coldallwarm-vin) if has "Speed: shader jobs under way" Campaign/TheaterSpeed.cpp; then
+      case "$n" in speed-coldjobs-vin) once "$NOW$n" coldjobs "$n" 0 -nomaterialshaderddc;; speed-coldjobswarm-vin) once "$NOW$n" coldjobs "$n" 1 -nomaterialshaderddc;;
+        speed-coldall-vin) COLDLIMIT=2700 once "$NOW$n" coldjobs "$n" 0 -noshaderddc;; *) COLDLIMIT=2700 once "$NOW$n" coldjobs "$n" 1 -noshaderddc;; esac
+    else out "$n" "this game has not the speed log's two lines on shader work (Campaign/ShaderSpell.h), without which the flight could not say whether it was cold"; fi;;
   speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL"
     grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
     else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-twins-vin) if has "tc.Speed.WarmTwins" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,tc.Speed.WarmTwins=1$TELL"
+    grep -a -E "Land battle: the opening('s shelf held| hung)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-900 | head -3
+    else out "$n" "this game has no tc.Speed.WarmTwins yet (the speed thread's twins not built in)"; fi;;
+  speed-crowns-nor|speed-crowns-pro|speed-crowns2k-nor) if ! has '"farcrowns"' Release2Ship.cpp; then out "$n" "this game has no row farcrowns yet (the land thread's 2ef102e5f not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif ! has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has no live switch $CROWNVAR for the far crowns: speed-far1-nor, speed-far0-nor and speed-far2-nor fly in Normandy's place"
+    elif [ "$n" = speed-crowns-pro ]; then once "$NOW$n" crowns "$n" prokhorovka-1943 "$CROWNSPRO"
+    elif [ "$n" = speed-crowns2k-nor ]; then once "$NOW$n" crowns "$n" normandy-1944 "$CROWNSNOR" -TheaterLandFarTreesTo=2000
+    else once "$NOW$n" crowns "$n" normandy-1944 "$CROWNSNOR"; fi;;
+  speed-far1-nor|speed-far0-nor|speed-far2-nor) if ! has '"farcrowns"' Release2Ship.cpp; then out "$n" "this game has no row farcrowns yet (the land thread's 2ef102e5f not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has the live switch $CROWNVAR: speed-crowns-nor prices the far crowns inside one launch"
+    elif [ "$n" = speed-far0-nor ]; then once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2Without=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor
+    else once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2With=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor; fi;;
+  speed-city1-kha|speed-city0-kha|speed-city2-kha|speed-cityparts-kha|speed-city1-war|speed-city0-war|speed-city2-war|speed-cityparts-war) cty="${n##*-}"; cityset "$cty"
+    if ! has '"cityfar"' Release2Ship.cpp; then out "$n" "this game has no row cityfar yet (the land thread's ffcd42b0f not built in)"
+    elif [ ! -e "$CITYTICKET" ]; then out "$n" "no ticket at $CITYTICKET (the land thread's land-fix/mac/tickets/$(basename "$CITYTICKET"))"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif [ "$n" = "speed-cityparts-$cty" ]; then if has "tc.Speed.ProbeNoShade" Campaign/TheaterSpeed.cpp && has '"CityRow2Holed"' Battle/LandCity.cpp; then once "$NOW$n" cityparts "$n"
+      else out "$n" "this game has no tc.Speed.ProbeNoShade, or its city kit's parts are not named LandThing_City... any more"; fi
+    elif [ "$n" = "speed-city0-$cty" ]; then once "$NOW$n" citytrio "$n" -TheaterR2Without=cityfar "speed-city1-$cty" "speed-city0-$cty" "speed-city2-$cty"
+    else once "$NOW$n" citytrio "$n" -TheaterR2With=cityfar "speed-city1-$cty" "speed-city0-$cty" "speed-city2-$cty"; fi;;
+  speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro) if ! has '"shellfilm"' Release2Ship.cpp; then out "$n" "this game has no row shellfilm yet (the land thread's 7876b38ce not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    else case "$n" in
+      speed-shells-nor) once "$NOW$n" shellpair "$n" normandy-1944 "$SHELLSNOR" -TheaterR2With=shellfilm speed-spikes-nor;;
+      speed-spikes-nor) once "$NOW$n" shellpair "$n" normandy-1944 "$SHELLSNOR" -TheaterR2Without=shellfilm speed-shells-nor;;
+      speed-shells-pro) once "$NOW$n" shellpair "$n" prokhorovka-1943 "$SHELLSPRO" -TheaterR2With=shellfilm speed-spikes-pro;;
+      *) once "$NOW$n" shellpair "$n" prokhorovka-1943 "$SHELLSPRO" -TheaterR2Without=shellfilm speed-shells-pro;; esac; fi;;
   speed-warmlean-vin) if ! has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.WarmField yet"
     elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELLSTILL,$LEANALL"
     grep -a -E "Land battle: (the opening hung|a still of the picture while the opening's shelf hangs)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -3
     else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
+  speed-wired-nor) once "$NOW$n" wired "$n";;
+  speed-worldmoves) if ! has "tc.UI.WorldMoves" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has no tc.UI.WorldMoves yet"
+    elif ! grep -q "TC_HOST_MONTH_PROGRESS" "$P/Content/Rules/campaign-rules.js"; then out "$n" "these rules tell no count yet"
+    elif [ ! -e "$MONTHS/month-wait.steps.txt" ]; then out "$n" "no month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" monthwait "$n" -TheaterWorldMoves; fi;;
+  speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
+    elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
+  speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
+  speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
+    elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
+  speed-monthwait-calm) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n" -TheaterSet=t.MaxFPS=30; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
+  speed-months-jsc) if [ -e "$MONTHS/months.py" ]; then once "$NOW$n" python3 -I "$MONTHS/months.py" "$P" "$O/months" 420; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
+  speed-own-nor) if has "tc.Speed.TidyBattle" Campaign/TheaterSpeed.cpp; then once "$NOW$n" own "$n"; else out "$n" "this game has no tc.Speed.TidyBattle yet"; fi;;
+  speed-ownfilm-vin) if ! has "tc.Speed.PictureSizes" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PictureSizes yet"
+    elif [ -e "$TICKET" ]; then once "$NOW$n" ownfilm "$n"; else out "$n" "no ticket at $TICKET"; fi;;
+  speed-wiredbill-nor) once "$NOW$n" wired "$n" bill;;
+  speed-leanstill-nor) if has "tc.Speed.LeanStill" Campaign/TheaterStillMesh.cpp; then once "$NOW$n" leanstill "$n"; else out "$n" "this game has no tc.Speed.LeanStill yet (the whole-game thread's 95f81118f not built in)"; fi;;
   speed-straight-nor) if has "tc.Speed.StraightMesh" Campaign/TheaterSpeed.cpp; then once "$NOW$n" straight; else out "$n" "this game has no tc.Speed.StraightMesh yet (ded03c5f7 not built in)"; fi;;
+  speed-hidden-nor) if has "TheaterLookTimeHold" Look/WholeLook.cpp; then once "$NOW$n" hidden; else out "$n" "this game cannot hold a view under each setting yet (-TheaterLookTimeHold)"; fi;;
   speed-looks-tula) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/tula.steps.txt" "$LOOKS";;
   speed-film-vin) if [ -e "$TICKET" ]; then once "$NOW$n" film "$n" 1 420 -TheaterLookTimeHold=30,80,130 "-TheaterLookTimeStills=$O/filmpairs" "$FILM"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-filmkinds-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
@@ -402,6 +1016,18 @@ piece() { local n="$1"; case "$n" in
   speed-parts-nor) once "$NOW$n" turns "$n" 2.5 -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" "$PARTSN";;
   speed-trim-stills) once "$NOW$n" stills;;
   speed-gpu-tula) once "$NOW$n" price tula-gpu "-TheaterSteps=$S/tula.steps.txt";;
+  speed-gpu-samar) once "$NOW$n" seabill;;
+  speed-gpu-oahu) if [ -e "$P/Content/Data/AirBattles/oahu.json" ]; then once "$NOW$n" airbill; else out "$n" "this game has no Content/Data/AirBattles/oahu.json"; fi;;
+  speed-parts-oahu|speed-parts-samar) if ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbeHide"
+    elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS"
+    elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
+    else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"; fi;;
+  speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.BriskPuffs yet"
+    elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
+    elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
+    else once "$NOW$n" jobturns "$n" 470 brisk:tc.Speed.BriskPuffs=1 -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
@@ -420,9 +1046,9 @@ piece() { local n="$1"; case "$n" in
       [ ! -e "$O/eyes/$n.log" ] || grep -q 'in stone, limewash, slate and wood ("wallwork")' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN (the log has no 'in stone, limewash, slate and wood (\"wallwork\")': M_LandWall not built?): this reading is of the smooth paint"
     else out "$n" "this game has no row wallwork yet (the land thread's 003c3f670 not built in)"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
-for name in "$@"; do piece "$name"; aside "$name" vin-gpu tula-gpu nor-trims; done
+for name in "$@"; do piece "$name"; aside "$name" vin-gpu tula-gpu samar-gpu oahu-gpu nor-trims; done
 part "night-speed done"; ls -la "$O" "$O/size" "$O/gpu" "$O/pairs" "$O/trimpairs" "$O/farpairs" "$O/filmpairs" "$O/straightpairs" "$O/eyes" 2>/dev/null | cut -c1-160

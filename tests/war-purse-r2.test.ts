@@ -13,6 +13,7 @@ import { quietRowClass } from '../src/campaign/quiet';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { turnedLine, warPurse } from '../src/campaign/warpurse';
 import type { Game } from '../src/campaign/types';
+import { followersInto, worldMonth } from '../src/campaign/world';
 import { bidsFor, bidsSort } from '../unreal/TheaterCommand/Rules/goods-page';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -55,6 +56,22 @@ describe('the question asked before a declaration of war', () => {
     const g = game();
     declareWar(g, 'ITA', 'GRE');
     expect(g.nations.ITA.atWar).toEqual(expect.arrayContaining(['GRE', 'UK', 'FRA']));
+  }, 60000);
+
+  // (The small countries' playtest of 25 December 2026, find 8: Turkey's question on Britain named Britain alone, and a
+  // month later Canada, South Africa, Nepal, Australia and New Zealand were at war with Turkey too.)
+  it('names who follows before the month is out, and they do', () => {
+    start('TUR');
+    const said = plan('GRE').find((t) => /before the month is out/.test(t))!;
+    expect(said).toMatch(/^Canada.* follows? the United Kingdom into it before the month is out, with [\d,]+ divisions?( between them)?\.$/);
+    expect(plan('BUL').some((t) => /before the month is out/.test(t))).toBe(false);
+    const g = game();
+    declareWar(g, 'TUR', 'GRE');
+    const next = followersInto(g, 'TUR', ['GRE', 'UK', 'FRA']);
+    expect(next.length).toBeGreaterThan(0);
+    worldMonth(g);
+    for (const x of next) { expect(x.of).toBe('UK'); expect(said).toContain(g.nations[x.nat].name); expect(g.nations[x.nat].atWar).toContain('TUR'); }
+    expect(followersInto(g, 'TUR', ['GRE', 'UK', 'FRA'])).toEqual([]);
   }, 60000);
 
   it('says nothing of guarantors where nobody has given a guarantee, and puts one bound only to talk at the end', () => {

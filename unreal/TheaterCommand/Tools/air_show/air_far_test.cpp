@@ -1,4 +1,4 @@
-// The painted aircraft past 300 m (Battle/AirFar.h, the row "flyFarPaint", AIR-SCENE.md item 190; Brian, 25 December 2026:
+// The painted aircraft past 300 m (Battle/AirFar.h, the row "flyFarPaint", AIR-SCENE.md item 190a; Brian, 25 December 2026:
 // "find ways to make the graphics in the game better but also removing waste"). tools/plane-skins/far.py takes each painted
 // aircraft's skin down to three levels, Content/Models/Hull/Far/<Kind>.hull; this lays each as the game does, a star on each side
 // of each wing with it:
@@ -310,14 +310,14 @@ namespace
 			Hull = ReadAll(Source + "/Battle/AirHull.cpp"), State = ReadAll(Source + "/Battle/AirBattleState.h"), Card = ReadAll(Source + "/Battle/LandLive.cpp"),
 			Ship = ReadAll(Source + "/Release2Ship.cpp"), Notes = ReadAll(Source + "/Battle/AIR-SCENE.md"), Content = ReadAll(Source + "/../../Tools/build_content.py");
 		Check(Count(Card, "{ TEXT(\"flyFarPaint\"), TEXT(\"Paint on distant aircraft\"), ") == 1 && Count(Card, "TEXT(\"TheaterAirNoFarPaint\"), false, TEXT(\"TheaterAirFarPaint\") }") == 1
-				&& Count(Ship, "{ TEXT(\"flyFarPaint\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyFarPaint\"), ") == 1 && Count(Notes, "\n190. **Distant aircraft keep their paint**") == 1,
+				&& Count(Ship, "{ TEXT(\"flyFarPaint\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyFarPaint\"), ") == 1 && Count(Notes, "\n190a. **Distant aircraft keep their paint**") == 1,
 			"F8 the row on the card, in the ship list and in the scene's notes");
 		Check(Count(State, "int FarPaintOn = 0;") == 1 && Count(Far, "if (!FLandLive::RuleNow(TEXT(\"flyFarPaint\")))") == 1 && Far.find("State->FarPaintOn = 0;") < Far.find("RuleNow(TEXT(\"flyFarPaint\"))")
 				&& Far.find("RuleNow(TEXT(\"flyFarPaint\"))") < Far.find("State->FarPaintOn = 1;") && Count(Far, "if (!State || State->FarPaintOn != 1)") == 2
 				&& Battle.find("\tB17NewRead(); ") < Battle.find("\tPlaneSkinsRead(); ") && Battle.find("\tPlaneSkinsRead(); ") < Battle.find("\tFarPaintRead(); ") && Count(Battle, "\tFarPaintRead(); ") == 1,
 			"F8 off: no far skin opened, no paint laid; read after the two rows it needs one of");
 		Check(Count(Battle, "Made.Far = FarPaint(Made.Shape);") == 1 && Count(Battle, "const bool bFarPainted = FarPaint(ShapeKey).IsValid();") == 1 && Count(Battle, "\tFarTick(); ") == 1 && Count(Battle, "FarDraw(*Lit, Mesh, P, Now, Away / Enlarged, bFeatheredFar)") == 1
-				&& Battle.find("FarDraw(*Lit") < Battle.find("const bool bLightWanted = ") && Count(Battle, "const double Seen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;") == 1,
+				&& Battle.find("FarDraw(*Lit") < Battle.find("const bool bLightWanted = ") && Count(Battle, "const double FarSeen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;") == 1,
 			"F8 her paint begun with her mesh and under the opening's black, made a mesh a frame, and drawn before the copies in plain paint are asked for");
 		Check(Count(Battle, "Lit->bNear || FarStruck(*Lit, P.Key)") == 1 && Count(Near, "Made->bNear || FarStruck(*Made, P.Key)") == 1,
 			"F8 one that shows its strikes stays close to by the same words in both places that ask");
