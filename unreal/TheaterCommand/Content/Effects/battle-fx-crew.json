@@ -4,6 +4,7 @@
   "man_over": {
    "_what": "a man who jumps off a ship that is going down, going into the sea feet first from 4 to 12 m: a column a little lower than he is, up and down again in a second and a half; a small patch of foam. Only as a filmed column (row splashfilm): painted in pieces so small it is a white ghost.",
    "scale": 0.2,
+   "quiet": 1,
    "crown_m": [
     1.1,
     1.9
