@@ -19,7 +19,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { attackOutlook, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { attacksRow, forgetOpened, worth } from '../unreal/TheaterCommand/Rules/moves-attacks';
+import { attacksRow, forgetOpened, worth, worthFighting } from '../unreal/TheaterCommand/Rules/moves-attacks';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
@@ -238,6 +238,26 @@ describe('the page MOVE THE ARMY', () => {
     // A capital says whose it is.
     expect(worth(g, g.byName.Helsinki.id)).toBe("To win: Finland's capital and a factory.");
     expect(worth(g, g.byName.Berlin.id)).toMatch(/^To win: Germany's capital(,| and) .*\.$/);
+  });
+
+  it('names the next largest every other month, so a battle he leaves alone is not named for ever', () => {
+    // (The playtest of 24 December 2026, third look: Helsinki in 31 of 57 months of the Soviet war.)
+    const row = (at: number, foes: number, chance: number): GoodAttack => ({ what: 'attack', at, foes, chance, corps: [1, 2, 3] }) as unknown as GoodAttack;
+    const three = [row(5, 2, 0.6), row(6, 4, 0.5), row(7, 3, 0.8)], all = (): boolean => true, said = (list: GoodAttack[], turn: number, field = all as (x: GoodAttack) => boolean) => { const w = worthFighting(list, turn, field); return w && [w.it.at, w.first]; };
+    expect(said(three, 10)).toEqual([6, true]);
+    expect(said(three, 11)).toEqual([7, false]);
+    expect(said(three, 12)).toEqual([6, true]);
+    // Alone, or with no other that has a field of its own, it is the biggest every month; a walkover is none.
+    expect(said([three[1]], 11)).toEqual([6, true]);
+    expect(said(three, 11, (x) => x.at === 7)).toEqual([7, true]);
+    expect(said([row(6, 4, 0.95)], 10)).toBeNull();
+    // The sentence on the row.
+    const lines = (turn: number): string[] => { const g = open(GER); g.turn = turn; return attacks(page())!.rows.flatMap((r) => r.lines.filter((l) => / battle here that could go either way\./.test(l))); };
+    const at = open(GER).turn + (open(GER).turn % 2);
+    expect(lines(at)).toHaveLength(1);
+    expect(lines(at)[0]).toMatch(/^The biggest battle here/);
+    expect(lines(at + 1)).toHaveLength(1);
+    expect(lines(at + 1)[0]).toMatch(/^(A big|The biggest) battle here/);
   });
 
   it('names the biggest battle that could go either way, once, and opens its card with the row\'s own corps', () => {
