@@ -3211,7 +3211,28 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				KitSign(KindSign(T), Right - 17.0, LineY, 17.0, bGone ? Muted : InkSoft, 14);
 				Right -= 18.0;
 			}
-			if (!OwnerWords.IsEmpty() || Air >= 0.0)
+			// (the plainer screen's narrow cards: an order's time on the air and the chip of how the unit stands do not both
+			// fit on line 2, and the chip ran out of its card over its neighbour's (Volhynia, June 1944: LOSING beside
+			// "1:19", drawn in the cloud 25 December 2026). The chip is the news: the time gives way and the radio's sign
+			// alone, on a narrow chip of its own, says an order is on its way (LOSING and SHAKEN leave it just room on a
+			// card of eight to the page); where even the sign has no room beside the chip, the sign goes too.)
+			int32 AirShown = 2;
+			if (bClear && Air >= 0.0 && !StateWords.IsEmpty())
+			{
+				const double StateNeeds = StateWords.StartsWith(TEXT("HELP IN ")) ? 15.0 + WideOf(StateWords.RightChop(8), ChipFace) + 8.0
+					: DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, ChipH, false, 0);
+				if (DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, ChipH, false, 0) + 4.0 + StateNeeds > Right - (X + 6.0))
+				{
+					AirShown = 17.0 + 2.0 + StateNeeds <= Right - (X + 4.0) ? 1 : 0;
+				}
+			}
+			if (AirShown == 1)
+			{
+				Fill(Right - 17.0, LineY, 17.0, ChipH, OwnerPaper, 14);
+				RadioSign(Right - 15.0, LineY + (ChipH - 13.0) * 0.5, 13.0, OwnerInk, 15);
+				Right -= 19.0;
+			}
+			else if (AirShown == 2 && (!OwnerWords.IsEmpty() || Air >= 0.0))
 			{
 				const double OwnerW = DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, ChipH, false, 0);
 				DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, Right - OwnerW, LineY, ChipH, true, 14);
