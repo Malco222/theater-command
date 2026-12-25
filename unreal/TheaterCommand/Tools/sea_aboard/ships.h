@@ -247,8 +247,11 @@ namespace AboardBench
 		return 0.22 * std::min(Share, 1.0) + 0.14 * std::min(Faces, 4) / 4.0 + 0.28 * std::max(0.0, 1.0 - Close / 0.30) + 0.14 * std::min(1.0, Open / 0.35) + 0.22 * Muzzle;
 	}
 
-	/** Where a ship's men stand at her rail on Side half a minute after the word to leave her, before any has gone over: as the
-	 * game's own crew would. */
+	/** Metres of her that lie outside a place at a rail: next to nothing at her side, more at a rail up on her superstructure. */
+	inline double Inside(const ShipCrew::RailPlace& At) { return At.Edge - std::fabs(At.At.Y); }
+
+	/** Where a ship's men stand at her side on Side half a minute after the word to leave her, before any has gone over: as the
+	 * game's own crew would. Those at the rails of her superstructure, with deck still outside them, are not among these. */
 	inline std::vector<Vec> Crowd(const ShipCrew::Plan& Of, int Side, uint32_t Seed, double List)
 	{
 		ShipCrew::Crew Men;
@@ -257,8 +260,11 @@ namespace AboardBench
 		Men.FromBelow(30);
 		for (double T = 0.1; T < 25.0; T += 0.1) Men.Step(T, false, { 0.0, Side * std::sin(List), std::cos(List) });
 		std::vector<Vec> Out;
+		const std::vector<ShipCrew::RailPlace>& Rail = Of.Rails[Side > 0 ? 1 : 0];
 		for (const ShipCrew::Man& One : Men.Men())
-			if (One.State == ShipCrew::Man::Is::AtRail && One.Side == Side) Out.push_back({ One.At.X, One.At.Y, One.At.Z });
+			if (One.State == ShipCrew::Man::Is::AtRail && One.Side == Side
+				&& std::any_of(Rail.begin(), Rail.end(), [&One](const ShipCrew::RailPlace& R) { return R.Row == 0 && Inside(R) < 1.2 && std::hypot(R.At.X - One.At.X, R.At.Y - One.At.Y) < 1.6 && std::fabs(R.At.Z - One.At.Z) < 0.5; }))
+				Out.push_back({ One.At.X, One.At.Y, One.At.Z });
 		return Out;
 	}
 
@@ -274,11 +280,11 @@ namespace AboardBench
 	}
 
 	/** The picture from off her rail (the director's lens, and level), from one moment of the shot: how many of the men are seen
-	 * in it from near and farther off (Men: so many crews one after the other, the numbers for one), and what it is worth, 0 to 1.
-	 * No room for the camera, or fewer than Few of them near: Near 0. */
+	 * in it from near (Men: so many crews one after the other, the numbers for one), and what it is worth, 0 to 1. No room for the
+	 * camera, or fewer than Few of them near: Near 0. */
 	struct AtRail
 	{
-		double Near = 0.0, Far = 0.0, Worth = 0.0;
+		double Near = 0.0, Worth = 0.0;
 	};
 	inline AtRail RailFrom(const Steel& Hers, const std::vector<std::vector<Vec>>& Men, const SeaDirector::Aboard::Frame& Lies, const SeaDirector::Aboard::Rail& Of, double Share, double Few)
 	{
@@ -287,6 +293,8 @@ namespace AboardBench
 		AtRail Out;
 		const Vec Eye = SeaAboard::RailEye(Lies, Of, Share), Look = Of.At + Vec{ Of.Along, 0.0, 0.0 } + Lies.Up * 0.6;
 		const Vec F = (Look - Eye).Unit(), Up{ 0.0, Lies.Starboard.Z, Lies.Up.Z }, Right = Cross(Up, F).Unit(), Top = Cross(F, Right);
+		// (a man counts for as much as he is large and near the picture's middle)
+		double Shown = 0.0;
 		for (const std::vector<Vec>& Crew : Men)
 			for (const Vec& Man : Crew)
 			{
@@ -294,7 +302,9 @@ namespace AboardBench
 				const double Deep = Dot(To, F), Long = To.Length();
 				if (Deep < 3.0 || Long > 32.0 || std::fabs(Dot(To, Right)) > 0.95 * Half * Deep || std::fabs(Dot(To, Top)) > 0.95 * Half / Aspect * Deep) continue;
 				if (Hers.Hit(Eye, To.Unit(), Long) < Long - 0.35) continue;
-				(Long < 17.0 ? Out.Near : Out.Far) += 1.0 / static_cast<double>(Men.size());
+				const double Aside = Dot(To, Right) / (Half * Deep), One = 1.0 / static_cast<double>(Men.size());
+				Out.Near += Long < 17.0 ? One : 0.0;
+				Shown += One * std::min(1.0, 10.0 / Long) * (1.0 - 0.7 * Aside * Aside);
 			}
 		if (Out.Near < Few || Hers.Room(Eye) < 0.6) return {};
 		double Close = 0.0, Open = 0.0;
@@ -305,7 +315,7 @@ namespace AboardBench
 				Close += Off < 5.0 ? 1.0 / (Wide * Tall) : 0.0;
 				Open += Off >= 25.0 ? 1.0 / (Wide * Tall) : 0.0;
 			}
-		Out.Worth = 0.60 * std::min(1.0, (Out.Near + 0.35 * Out.Far) / 14.0) + 0.20 * std::max(0.0, 1.0 - Close / 0.25) + 0.20 * std::min(1.0, Open / 0.35);
+		Out.Worth = 0.65 * std::min(1.0, Shown / 11.0) + 0.15 * std::max(0.0, 1.0 - Close / 0.25) + 0.20 * std::min(1.0, Open / 0.35);
 		return Out;
 	}
 }

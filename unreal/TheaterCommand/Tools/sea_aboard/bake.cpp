@@ -27,7 +27,7 @@ namespace
 		{
 			const ShipCrew::RailPlace& At = Rail[static_cast<size_t>(K)];
 			// (a step on from the last one tried)
-			if (At.Row != 0 || std::fabs(At.At.X) > 0.38 * Her.Men.Long || std::fabs(At.At.X - Last) < 1.2) continue;
+			if (At.Row != 0 || AboardBench::Inside(At) > 1.2 || std::fabs(At.At.X) > 0.38 * Her.Men.Long || std::fabs(At.At.X - Last) < 1.2) continue;
 			Last = At.At.X;
 			for (int How = 0; How < 4; ++How)
 			{
