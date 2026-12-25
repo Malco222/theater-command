@@ -14062,8 +14062,14 @@ namespace LandField
 					// (a tuft here and there on ploughed or bare ground is a tuft, no clump of the meadow's)
 					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
-					// works, where the ground falls away under it, it is drawn in)
-					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02)) P.Scale *= 0.45f;
+					// works, where the ground falls away under it, it is drawn in; and as low as that, or it stands there like a
+					// shaving brush: lowest where men tread and dig)
+					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02))
+					{
+						const bool bTrodden = What == Drawn::Lane || What == Drawn::Works || Heap > 0.02;
+						P.Scale *= bTrodden ? 0.5f : 0.45f;
+						P.ScaleZ *= static_cast<float>((bTrodden ? 0.34 : 0.6) + 0.22 * Unit(Hash(H, 0x5A7Eull)));
+					}
 					// (on trial, "feet": nothing grows inside a bush's body, a trunk or a stack that would stand more than a
 					// hand's height over its foot, nor so near its edge that its blades would blow through the leaves; the
 					// short sward, a stone, what lies flat and what stands lower down a bank's flank stay)
