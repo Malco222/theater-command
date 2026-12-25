@@ -71,6 +71,8 @@ namespace ShipCrew
 					// (a man goes from there to here)
 					const float Rise = F.Up[Here] - F.Up[static_cast<size_t>(To)];
 					float Step = K < 4 ? 0.5f : 0.7071f;
+					// (round a gun's shield and the gear on her deck, not through it, wherever there is a way round)
+					if (!F.Open(E.second)) Step += 2.5f;
 					if (std::fabs(Rise) > Stride)
 					{
 						if (K >= 4 || Rise > UpMost || Rise < -DownMost) continue;
@@ -136,7 +138,7 @@ namespace ShipCrew
 				{
 					for (size_t Q = std::min(Cells.size() - 1, K + 24); Q > K + 1; --Q)
 					{
-						if (F.Clear(Cells[K], Cells[Q]))
+						if (F.Clear(Cells[K], Cells[Q]) && F.Open(Cells[K], Cells[Q]))
 						{
 							Far = Q;
 							break;
@@ -213,6 +215,23 @@ namespace ShipCrew
 			{
 				const int E = At(X + S * Sx, Y + S * Sy);
 				if (!Stands(E) || std::fabs(static_cast<double>(Up[static_cast<size_t>(E)]) - Was) > static_cast<double>(Stride)) return false;
+			}
+		}
+		return true;
+	}
+
+	bool Floor::Open(const Place& A, const Place& B) const
+	{
+		if (Tight.empty()) return true;
+		const double Far = Flat(A, B);
+		const int Steps = std::max(1, static_cast<int>(std::ceil(Far / (0.5 * Cell))));
+		const double Sx = Far > 1e-6 ? -(B.Y - A.Y) / Far * 0.22 : 0.0, Sy = Far > 1e-6 ? (B.X - A.X) / Far * 0.22 : 0.0;
+		for (int K = 0; K <= Steps; ++K)
+		{
+			const double W = static_cast<double>(K) / Steps, X = A.X + (B.X - A.X) * W, Y = A.Y + (B.Y - A.Y) * W;
+			for (const double S : { -1.0, 0.0, 1.0 })
+			{
+				if (!Open(At(X + S * Sx, Y + S * Sy))) return false;
 			}
 		}
 		return true;
@@ -549,7 +568,7 @@ namespace ShipCrew
 				if (Found->Row == 0) F.Falls(Found->At, S == 1 ? 1 : -1, &Found->bSheer);
 			}
 		}
-		Out.Tight.assign(F.Up.size(), 0);
+		Out.Deck.Tight.assign(F.Up.size(), 0);
 		if (static_cast<size_t>(File["tight"]["of"].Num()) == F.Up.size())
 		{
 			// (runs of cells: how many are free, how many are not, and so on)
@@ -557,7 +576,7 @@ namespace ShipCrew
 			uint8_t Is = 0;
 			for (const LandJson::Json& Many : File["tight"]["runs"].Items)
 			{
-				for (size_t K = static_cast<size_t>(std::max(0.0, Many.Num())); K > 0 && C < Out.Tight.size(); --K) Out.Tight[C++] = Is;
+				for (size_t K = static_cast<size_t>(std::max(0.0, Many.Num())); K > 0 && C < Out.Deck.Tight.size(); --K) Out.Deck.Tight[C++] = Is;
 				Is ^= 1;
 			}
 		}
@@ -573,8 +592,13 @@ namespace ShipCrew
 			if (bDoor && Co % 7 == 3) Out.Doors.push_back(C);
 		}
 
-		// The beats her deck hands walk: between two places on the same stretch, clear of the men at their posts.
+		// The beats her deck hands walk: between two places on the same stretch, clear of the men at their posts and of all that
+		// stands about on her deck.
 		Floor Free = F;
+		for (size_t C = 0; C < Free.Up.size(); ++C)
+		{
+			if (Free.Tight[C] != 0) Free.Up[C] = Floor::Nothing;
+		}
 		for (const Post& P : Out.Posts)
 		{
 			for (int Dr = -1; Dr <= 1; ++Dr)
@@ -765,7 +789,7 @@ namespace ShipCrew
 		const Stations& S = Her->Gong;
 		Doors.assign(S.Doors.size(), Doorman());
 		std::map<int, std::vector<Man*>> Together; // the men on deck, by who is there together
-		const auto Rest = [this, &S](Man& M, int Which, bool bDeck)
+		const auto Rest = [&S](Man& M, int Which, bool bDeck)
 		{
 			M.Berth = Which;
 			const Berth& B = S.Berths[static_cast<size_t>(Which)];
@@ -1606,7 +1630,7 @@ namespace ShipCrew
 		}
 		Field Down;
 		Spread(F, Goals, 1.0e6f, Down);
-		std::vector<uint8_t> Full = Her->Tight;
+		std::vector<uint8_t> Full = Her->Deck.Tight;
 		std::vector<std::pair<double, int>> Near;
 		for (Man& M : All)
 		{

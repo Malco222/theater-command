@@ -66,12 +66,16 @@ namespace ShipCrew
 		std::vector<float> Up;   // Nothing where there is none
 		std::vector<int> Room;   // the level stretch a cell belongs to, -1 none; Rooms[k] its cells
 		std::vector<int> Rooms;
+		std::vector<uint8_t> Tight; // by cells: 1 where her steel leaves nobody room (a gun's shield, a locker, a reel; none: not known)
 		static constexpr float Nothing = -1.0e6f;
 
 		bool Good() const { return Cols > 0 && Rows > 0; }
 		int At(double X, double Y) const;         // the cell, -1 off her
 		Place Middle(int Which) const;
 		bool Stands(int Which) const { return Which >= 0 && Up[static_cast<size_t>(Which)] > Nothing; }
+		bool Open(int Which) const { return Which >= 0 && (Tight.empty() || Tight[static_cast<size_t>(Which)] == 0); }
+		/** Whether the straight line between two places keeps clear of the cells her steel leaves nobody room in. */
+		bool Open(const Place& A, const Place& B) const;
 		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre, and
 		 * room for his shoulders; not that on a gallery (bNarrow), where he goes along sideways if he must. */
 		bool Clear(const Place& A, const Place& B, bool bNarrow = false) const;
@@ -110,7 +114,6 @@ namespace ShipCrew
 		std::vector<RailPlace> Rails[2]; // port, starboard, from forward aft
 		std::vector<int> Doors;          // cells by a bulkhead, where men come up from below
 		std::vector<int> AtGuns;         // by the number of a light gun: how many posts are its
-		std::vector<uint8_t> Tight;      // by the deck's cells: 1 where her steel leaves nobody room to stand (none: not known)
 		Stations Gong;                   // where her men are before it rings, and how they come to their posts (none: always there)
 	};
 	/** From her crew file's text and her decks (ShipDecks::Of her middle form, as the scene has them: her file's words on single

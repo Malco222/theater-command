@@ -126,6 +126,22 @@ int main(int Argc, char** Argv)
 		ShipFineCore::LeaveOut(Her, Figures);
 		const ShipCrewSteel::Steel Hers(Her);
 		const bool bBoat = Name.rfind("Submarine", 0) == 0;
+		// (whoever walks a beat goes round her guns and her gear)
+		int Paced = 0, InHer = 0;
+		for (const Way& Beat : P.Beats)
+		{
+			for (size_t K = 1; K < Beat.size(); ++K)
+			{
+				const Place &A = Beat[K - 1], &B = Beat[K];
+				const int Bits = 1 + static_cast<int>(Off(A, B) / 0.1);
+				for (int S = 0; S < Bits; ++S, ++Paced)
+				{
+					const double W = static_cast<double>(S) / Bits;
+					InHer += Hers.Touches({ A.X + (B.X - A.X) * W, A.Y + (B.Y - A.Y) * W, A.Z + (B.Z - A.Z) * W }, 0.10) ? 1 : 0;
+				}
+			}
+		}
+		Hold(InHer * 100 <= Paced, Name, std::to_string(InHer) + " of " + std::to_string(Paced) + " steps of the beats lie in her steel");
 
 		// At ease, twenty seconds of it: only the watch at its posts, and the others where a man can sit or stand.
 		Crew C;
