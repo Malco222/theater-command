@@ -149810,6 +149810,7 @@
   var pct14 = (x) => Math.min(99, Math.max(1, Math.round(x * 100)));
   var men2 = (n) => (Math.round(n / 100) * 100).toLocaleString("en-US");
   var chance = (x) => pct14(x.lo) === pct14(x.hi) ? `about ${pct14(x.chance)}%` : `${pct14(x.lo)} to ${pct14(x.hi)}%`;
+  var NO_PROMISE = "The chance is your staff's estimate, not a promise: every attack is a battle of its own, and some will be thrown back.";
   var place3 = (s, x) => x.what === "storm" ? townSiege(s, x.at)?.town ?? s.regions[x.at].name : s.regions[x.at].name;
   var struck = null;
   function whoGoes2(s, x) {
@@ -149897,7 +149898,7 @@
       head: n ? `${n === 1 ? "One attack looks" : `${n} attacks look`} worth making` : "",
       sections: [{
         heading: `ATTACKS WORTH MAKING${n ? `  ·  ${n}` : ""}`,
-        text: [...done, n ? `Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all. ${leftOut(s)}` : "No other attack looks worth making this month."].join("\n"),
+        text: [...done, n ? `Every place your armies could take this month at 40% or better. ${NO_PROMISE} Each row has corps of its own, so you can order them all. ${leftOut(s)}` : "No other attack looks worth making this month."].join("\n"),
         rows: [
           ...all.slice(0, ROWS5).map((x) => attackRow(s, up3, x, x !== big?.it ? null : big.first ? "first" : "next", worth8(s, x.at, why))),
           ...more.length ? [{ nat: "", title: `${more.length} more`, lines: [`${listed17(more.map((x) => `${place3(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []
