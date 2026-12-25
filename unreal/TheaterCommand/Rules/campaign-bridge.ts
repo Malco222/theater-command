@@ -242,6 +242,7 @@ import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, 
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf, warWorkLeft } from '../../../src/campaign/world';
 import { footingLine } from '../../../src/campaign/footing';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
+import { tooSmallFor, tooSmallLine } from '../../../src/campaign/toobig';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
 // (Release 2, Japan and the Pacific: ruling 201's two lines, read where the war between the alliances goes on after a great power's fall.)
 import { warGoesOn } from '../../../src/campaign/domination';
@@ -4970,6 +4971,8 @@ function gateLeftOf(ids: number[]) {
   try { line = gateLeft(s, corpsById(s, ids))?.ifLine ?? ''; } catch { line = ''; }
   // (The Pacific playtest of 24 December 2026, A53.) BY SEA, the foot of the tray also says what a sailing leaves behind.
   if (!line) { try { line = behindSailing(s, ids); } catch { line = ''; } }
+  // (The same playtest, J29 and J43.) And which islands the hand is not offered for want of room: after a warning, never in its place.
+  if (seaSmall && seaHand && seaHand === seaKey(s, ids)) line = line ? `${line} ${seaSmall}` : seaSmall;
   return { line };
 }
 
@@ -6008,17 +6011,25 @@ function seaReach(ids: number[]) {
   const s = game();
   seaHand = '';
   const ports = new Set<number>();
-  let beaches: number[] = [];
+  let beaches: number[] = [], small: number[] = [];
+  seaSmall = '';
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
     const able: number[] = [];
     for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && whyNotShip(s, c, r) === null) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
     beaches = landingTargets(s, cs).map((r) => r.id);
+    // (The same playtest, J29 and J43: "its port list silently leaves out every small island"; "the reason is told only if
+    // you aim at the island". The islands left out for their room alone, toobig.ts: named at the tray's foot, and listed
+    // here as `small` for the map. Words only: the offer itself is what it was.)
+    let tight: ReturnType<typeof tooSmallFor> = [];
+    try { tight = cs.length ? tooSmallFor(s, cs) : []; } catch { tight = []; }
+    small = tight.map((x) => x.region.id);
+    try { seaSmall = tight.length ? tooSmallLine(s, cs, tight) : ''; } catch { seaSmall = ''; }
     // (The Pacific playtest of 24 December 2026, A53: the tray's foot, asked next, says what a sailing leaves behind: behindSailing.)
-    seaHand = able.length || beaches.length ? seaKey(s, ids) : '';
+    seaHand = able.length || beaches.length || small.length ? seaKey(s, ids) : '';
     seaAble = beaches.length ? cs.map((c) => c.id) : able;
   });
-  return { ports: [...ports], beaches };
+  return { ports: [...ports], beaches, small };
 }
 
 /**
@@ -6044,6 +6055,8 @@ function bySeaWhy(ids: number[], to: number): { why: string } {
 let seaHand = '';
 /** Those of that hand that a ship could take this month: a corps that has marched stays where it is. */
 let seaAble: number[] = [];
+/** What the tray's foot says of the islands that hand is not offered for want of room (toobig.ts tooSmallLine), or ''. */
+let seaSmall = '';
 const seaKey = (s: Game, ids: number[]): string => `${s.seed}:${s.turn}:${[...ids].sort((a, b) => a - b).join(',')}`;
 
 /**
