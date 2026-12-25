@@ -4146,6 +4146,8 @@ function emptiesWords(s: Game, p: LeftEmpty): string {
   const seat = !!s.human && p.region === s.nations[s.human].capital;
   const name = seat ? `${s.regions[p.region].name}, your capital,` : s.regions[p.region].name, lines = `takes the last of your army from the lines round ${townIn(s, p.region)?.name ?? name}`;
   if (p.siege && !p.foes) return `${lines}: the siege is raised, and that ground is the garrison's again.`;
+  // (Nobody beside it but the army under attack, which can come round once it is beaten.)
+  if (p.beaten) return `empties ${seat && !p.garrison ? name.slice(0, -1) : name}${p.garrison ? ' but for the garrison in its town' : ''}: the army you beat can fall back to ${p.beaten.slice(0, 2).map((j) => s.regions[j].name).join(' or ')}, beside it, and walk in this month.`;
   const stand = `${p.atLeast ? 'at least ' : ''}${p.foes === 1 ? 'one enemy corps stands' : `${p.foes} enemy corps stand`} beside it, at ${listNames(p.from.map((j) => s.regions[j].name))}`;
   const told = !p.reported ? '' : p.reported === p.foes ? (p.foes === 1 ? ', by a report nobody has confirmed' : ', all by reports nobody has confirmed') : `, ${p.reported} of them by reports nobody has confirmed`;
   // (Somebody stays, and is outweighed: said by name where it is one corps, so he knows which.)
@@ -4161,7 +4163,7 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
   const me = s.human;
   if (!me || !corps.length) return null;
   const target = s.regions[to], seen = sightOf(s, me);
-  const all = leftEmpty(s, me, corps, target, seen);
+  const all = leftEmpty(s, me, corps, target, seen, true);
   const cap = s.nations[me].capital;
   const ofSeat = all.places.some((p) => p.region === cap), alone = seat && !ofSeat ? seat : '';
   if (!all.places.length) return alone ? { red: true, text: alone, label: '', guard: '', ids: [] } : null;
@@ -4184,13 +4186,13 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
   else if (all.cutTogether) lines.push(`If ${all.places.length === 2 ? 'both then fall' : 'they all then fall'}, the troops that take ${target.name} have no road back.`);
   // The guard: everyone on the card but the corps that stay, as the card's own front then sends them in.
   const onCard = corpsById(s, cardIds);
-  const plan = guardFor(s, me, corps, target, lead, (stay) => attackers(s, onCard.filter((c) => !stay.has(c)).map((c) => c.id), to), seen);
+  const plan = guardFor(s, me, corps, target, lead, (stay) => attackers(s, onCard.filter((c) => !stay.has(c)).map((c) => c.id), to), seen, true);
   const staying = plan?.go.length ? plan.posts.filter((q) => q.stay.length) : [];
   if (plan && staying.length) {
     // Who stays, a sentence a province: to keep a siege nobody stands beside, or as many as the enemy beside it does not outweigh.
     const said = staying.map((q) => {
       const place = all.places.find((p) => p.region === q.region);
-      return `${listNames(q.stay.map((c) => glanceName(s, c)))} would stay at ${s.regions[q.region].name}${place?.siege && !place.foes ? ' to keep the siege' : ', enough not to be outweighed by the enemy beside it'}.`;
+      return `${listNames(q.stay.map((c) => glanceName(s, c)))} would stay at ${s.regions[q.region].name}${place?.siege && !place.foes ? ' to keep the siege' : place?.beaten ? ', enough to keep out what is left of the army you beat' : ', enough not to be outweighed by the enemy beside it'}.`;
     });
     const none = plan.posts.filter((q) => !q.stay.length).map((q) => s.regions[q.region].name);
     const kept = new Set(staying.flatMap((q) => q.stay.map((c) => c.id)));

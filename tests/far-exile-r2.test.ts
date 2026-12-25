@@ -7,10 +7,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { canRaise, income, provinceYield } from '../src/campaign/economy';
-import { fallWarning } from '../src/campaign/danger';
+import { km } from '../src/campaign/air';
+import { canRaise, deliver, income, orderCorps, provinceYield } from '../src/campaign/economy';
+import { fallWarning, homeAlarms } from '../src/campaign/danger';
 import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
-import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, victorOf } from '../src/campaign/game';
+import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, setWar, victorOf } from '../src/campaign/game';
 import { classNow, homeShare } from '../src/campaign/manpower';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -186,6 +187,56 @@ describe('the colonies are the country', () => {
     expect(abroad(g, 'NED', java)).toBe(false);
   });
 
+  // (The small countries' playtest of 25 December 2026: ordered in Batavia, formed at Curacao, on the other side of the world.)
+  it('a corps ordered where there is no room forms at the nearest place his roads lead to, and the news says so', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    const seat = g.regions[g.nations.NED.capital], far = g.byName['Curacao'];
+    g.nations.NED.pp = 200;
+    expect(orderCorps(g, 'NED', 'inf', seat.id)).not.toBeNull();
+    while (seat.units.length < 5) addCorps(g, 'NED', `Guard ${seat.units.length}`, 'inf', 1, seat.id, {});
+    const had = new Set(g.corps.map((c) => c.id));
+    g.nations.NED.queue[0].eta = g.turn;
+    deliver(g, 'NED');
+    const formed = g.corps.filter((c) => !had.has(c.id));
+    expect(formed).toHaveLength(1);
+    const at = g.regions[formed[0].reg];
+    expect(far.ctrl).toBe('NED');
+    expect(at.id).not.toBe(far.id);
+    const steps = (from: Region): number => { const seen = new Map([[from.id, 0]]); for (const [id, d] of seen) for (const j of g.regions[id].nb) if (!seen.has(j) && allied(g, 'NED', g.regions[j].ctrl)) seen.set(j, d + 1); return seen.get(at.id) ?? 999; };
+    expect(steps(seat)).toBeLessThan(5);
+    expect(g.headlines.at(-1)!.text).toContain(`has finished forming at ${at.name}, the nearest place with room to Batavia, and is ready for orders.`);
+    // With every place that Java's roads lead to full, the next island over takes it, and not the Caribbean.
+    const reached = new Set([seat.id]);
+    for (const id of reached) for (const j of g.regions[id].nb) if (allied(g, 'NED', g.regions[j].ctrl)) reached.add(j);
+    expect(reached.has(far.id)).toBe(false);
+    for (const id of reached) while (canRaise(g, 'NED', g.regions[id]) && g.regions[id].units.length < 5) addCorps(g, 'NED', `Guard ${id}`, 'inf', 1, id, {});
+    g.nations.NED.pp = 200;
+    expect(orderCorps(g, 'NED', 'inf', seat.id)).not.toBeNull();
+    const before = new Set(g.corps.map((c) => c.id));
+    g.nations.NED.queue[0].eta = g.turn;
+    deliver(g, 'NED');
+    const over = g.corps.filter((c) => !before.has(c.id));
+    expect(over).toHaveLength(1);
+    expect(reached.has(over[0].reg)).toBe(false);
+    expect(km(g, seat.id, over[0].reg)).toBeLessThan(3000);
+    expect(km(g, seat.id, far.id)).toBeGreaterThan(10_000);
+  });
+
+  // (The same playtest: four red rows for Holland and Rotterdam every month of the war, and not one quiet month could be skipped.)
+  it('the lost home country raises no alarm every month, until his side stands on it again', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    const lost = home(g, 'NED')[0];
+    addCorps(g, 'GER', 'Garrison', 'inf', 3, lost.id, {});
+    expect(homeAlarms(g, 'NED')).toEqual([]);
+    TC.load(saveGame(g));
+    const needs = (globalThis as unknown as { TC: { needsYou(): { reasons: { key: string }[] } } }).TC.needsYou();
+    expect(needs.reasons.map((r) => r.key)).not.toContain('danger');
+    capture(g, home(g, 'NED')[1], 'NED');
+    expect(homeAlarms(g, 'NED').map((a) => a.region)).toContain(lost.id);
+  });
+
   it('they feed their own garrisons, on their own ground only, and hunger does not take them', () => {
     const hungry = (g: Game): string[] => { computeSupply(g); return g.corps.filter((c) => c.nat === 'NED' && g.regions[c.reg].overseas && !c.supplied).map((c) => g.regions[c.reg].name); };
     const off = war('NED', false);
@@ -250,6 +301,55 @@ describe('the way home', () => {
     expect(g.regions.filter((r) => r.owner === 'FRA' && r.cap).map((r) => r.id)).toEqual([old]);
     expect(seatsMoved(g)).toEqual([]);
     expect(g.headlines.at(-1)!.text).toMatch(/^France is free again\. The French government comes home from /);
+  });
+
+  // (The small countries' playtest of 25 December 2026: a Netherlands in the League led its war from Batavia. The Red Army
+  // freed Holland, Belgium and France came back from their fall, and the one country that never gave in did not.)
+  it('a power that is no ally of his, but beat the conqueror, hands the country back, and what it frees later too', () => {
+    const freed = (hold: (r: Region, k: number) => string): Game => {
+      const g = war('NED');
+      capitulate(g, 'NED', 'GER');
+      for (const [k, r] of home(g, 'NED').entries()) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.prev = 'GER'; r.ctrl = hold(r, k); }
+      if (!atWar(g, 'SOV', 'GER')) setWar(g, 'SOV', 'GER');
+      g.nations.SOV.align = 'allies_cobelligerent';
+      g.nations.NED.league = true;
+      // (No German army stands beside the freed ground.)
+      for (const r of home(g, 'NED')) for (const j of r.nb) for (const u of [...g.regions[j].units, ...(g.regions[j].garr ?? [])]) if (u.nat === 'GER') removeCorps(g, u);
+      return g;
+    };
+    const g = freed(() => 'SOV'), old = g.flags['exhome:NED'];
+    expect([allied(g, 'NED', 'SOV'), atWar(g, 'NED', 'SOV')]).toEqual([false, false]);
+    const red = addCorps(g, 'SOV', 'Rifle Corps', 'inf', 3, old, {});
+    exileMonth(g, 'NED');
+    expect(inExile(g, 'NED')).toBe(false);
+    expect(g.nations.NED.capital).toBe(old);
+    expect(home(g, 'NED').map((r) => r.ctrl)).toEqual(home(g, 'NED').map(() => 'NED'));
+    expect(g.headlines.slice(-3).map((h) => h.text)).toEqual([
+      'The Soviet Union drove the enemy out of Holland, Rotterdam and 3 more provinces and hands them back to you.',
+      'The Soviet corps at Holland goes home: the province has changed hands.',
+      'The Netherlands is free again. The Dutch government comes home from Batavia.']);
+    expect(g.regions[red.reg].ctrl).toBe('SOV');
+
+    // A part of it still in German hands comes back the month after it is freed.
+    const h = freed((r) => (r.name === 'Friesland' ? 'GER' : 'SOV')), last = h.byName['Friesland'];
+    exileMonth(h, 'NED');
+    expect([inExile(h, 'NED'), last.ctrl]).toEqual([false, 'GER']);
+    last.prev = 'GER'; last.ctrl = 'SOV';
+    exileMonth(h, 'NED');
+    expect(last.ctrl).toBe('NED');
+    expect(h.headlines.at(-1)!.text).toBe('The Soviet Union drove the enemy out of Friesland and hands it back to you.');
+
+    // Not from the hands of an enemy, nor of a friend of one, nor while the enemy stands beside it.
+    const kept = (x: Game): boolean => { exileMonth(x, 'NED'); return inExile(x, 'NED') && home(x, 'NED').every((r) => r.ctrl !== 'NED'); };
+    expect(kept(freed(() => 'GER'))).toBe(true);
+    expect(kept(freed(() => 'ITA'))).toBe(true);
+    const near = freed(() => 'SOV'), east = near.byName['Gelderland'], over = east.nb.find((j) => near.regions[j].ctrl === 'GER')!;
+    addCorps(near, 'GER', 'Rearguard', 'inf', 3, over, {});
+    exileMonth(near, 'NED');
+    expect([east.ctrl, near.byName['Holland'].ctrl, inExile(near, 'NED')]).toEqual(['SOV', 'NED', false]);
+    for (const u of [...near.regions[over].units]) removeCorps(near, u);
+    exileMonth(near, 'NED');
+    expect(east.ctrl).toBe('NED');
   });
 });
 

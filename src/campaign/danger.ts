@@ -659,6 +659,11 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   if (!nat) return [];
   const n = g.nations[nat];
   if (!n?.alive || !n.atWar.length) return [];
+  // (The small countries' playtest of 25 December 2026.) A government that leads the war from its colonies has no home
+  // ground left to be alarmed for while its side holds none of it: the Netherlands of April 1940 had four red rows for
+  // Holland and Rotterdam every month of the war, and not one quiet month could be skipped. Its first province freed
+  // brings them back.
+  if (inExile(g, nat) && !g.regions.some((r) => r.owner === nat && !r.overseas && allied(g, nat, r.ctrl))) return [];
   const raise = specOf(g, 'inf')?.months ?? 5;
   const myIndex = g.order.indexOf(nat);
   const cap = n.capital;

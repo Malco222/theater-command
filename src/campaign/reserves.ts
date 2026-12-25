@@ -17,11 +17,12 @@
 // what his side can see is counted (his sightOf, and what his map reports): an enemy the fog hides is not told of. No
 // date and nothing of history is read: the front is where the enemy stands beside his side's ground today.
 import { threatTo } from './alarms';
-import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, placeName, roomForAll } from './game';
+import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, placeName, roomForAll, roomless } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
+import { islandOf } from './islands';
 import { leftBehind, realUnit } from './leftempty';
-import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, type MarchLine } from './marches';
+import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
 import { atFront, holdsLine, standsThisMonth } from './round';
 import { openRoad } from './seat';
 import { fieldCtrl } from './siege';
@@ -30,10 +31,12 @@ import { waitsForStorm } from './stormwait';
 import { mustHold, takenOn } from './takenheld';
 import { isTeam } from './teams';
 import { canOrder, humanUp, onEve } from './turn';
-import type { Corps, Game, Region } from './types';
+import { STACK, type Corps, type Game, type Region } from './types';
 
 /** A corps with less than this share of its men and arms stays in the rear and takes its drafts. */
 export const RESERVE_WORN = 0.5;
+/** The months a march of the staff's stands before a full province until its corps counts among those that wait for a place again. */
+export const RESERVE_STUCK = 2;
 /** A corps whose road to a place is longer than this many months is not sent there by one press. */
 export const RESERVE_FAR = 6;
 /** The most corps, those there and on their way counted, that one press brings to a place with nobody seen beside it; and where he cannot see into all the enemy ground beside it. (The Soviet Union, April 1942: the front full, and six corps marched to the Arctic to look at nobody.) */
@@ -63,7 +66,7 @@ export interface FrontPlace {
 }
 
 /** Why a corps stays where it is. */
-export type StayWhy = 'capital' | 'coast' | 'alarm' | 'taken' | 'border' | 'worn' | 'plan' | 'air' | 'held' | 'sea' | 'cut';
+export type StayWhy = 'capital' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'air' | 'held' | 'sea' | 'cut';
 export interface StayPut { why: StayWhy; region: number; corps: Corps[] }
 
 export interface Reserves {
@@ -166,6 +169,24 @@ function joined(g: Game, me: string, from: number[]): Uint8Array {
   return out;
 }
 
+/**
+ * The provinces no road leads through (the small countries' playtest of 25 December 2026: Yugoslavia's only way south runs
+ * through Macedonia, full all war long, and corps after corps was sent to Epirus and Thrace and stood at Serbia for months):
+ * full of his side's troops that stay, those of `going` and those on the march left out. A march goes round such a
+ * province where it can (marches.ts); so does this reckoning.
+ */
+function wallsOf(g: Game, me: string, going: readonly Corps[]): (id: number) => boolean {
+  const off = new Set(going), kept = new Map<number, boolean>();
+  const stays = (u: Corps): boolean => !u.dead && allied(g, u.nat, me) && u.kind !== 'eng' && !roomless(g, u) && !off.has(u) && (marchOf(g, u) < 0 || g.flags[`marchWait:${u.id}`] !== undefined);
+  return (id) => {
+    let wall = kept.get(id);
+    if (wall === undefined) kept.set(id, (wall = g.regions[id].units.length >= STACK && islandOf(g, g.regions[id]) === null && g.regions[id].units.filter(stays).length >= STACK));
+    return wall;
+  };
+}
+/** A march the staff gave that has stood before a full province for RESERVE_STUCK months: its corps waits, whatever its order says. */
+const stuck = (g: Game, c: Corps): boolean => (g.flags[`marchWait:${c.id}`] ?? 0) >= RESERVE_STUCK && staffMarch(g, c) && g.flags[`marchSea:${c.id}`] === undefined;
+
 const keptNow = new WeakMap<Game, { mark: string; now: Reserves }>();
 /** Whether a coast would lie open to a landing with these corps gone (leftempty.ts leftBehind, a walk over the seas for every enemy with ships): asked once a month of the same corps, and again when a war begins or ends. */
 const keptCoast = new WeakMap<Game, { when: string; by: Map<string, 'one' | 'all' | ''> }>();
@@ -219,7 +240,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const bound = new Map<number, Corps[]>(), mine = new Map<number, Corps[]>();
   for (const c of g.corps) {
     if (c.dead || c.nat !== me || c.kind === 'fort') continue;
-    const to = marchOf(g, c);
+    const to = stuck(g, c) ? -1 : marchOf(g, c);
     if (to >= 0) { const l = bound.get(to); if (l) l.push(c); else bound.set(to, [c]); }
     else { const l = mine.get(c.reg); if (l) l.push(c); else mine.set(c.reg, [c]); }
   }
@@ -289,6 +310,10 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     let go = cs.filter((c) => !holds.includes(c));
     const keep = (why: StayWhy, them: Corps[]): void => { stay(why, reg, them); go = go.filter((c) => !them.includes(c)); };
     keep('air', go.filter((c) => c.airborne));
+    // (The small countries' playtest of 25 December 2026: the garrisons of Medan, Palembang and Ambon, 15% to 25% of a
+    // division at their fullest, were "under half strength" every month of the war.) A garrison small by design is no worn
+    // corps while it has half of its own full strength; it stays all the same.
+    keep('post', go.filter((c) => c.str < RESERVE_WORN && c.full !== undefined && c.full < 1 && c.str >= RESERVE_WORN * c.full));
     keep('worn', go.filter((c) => c.str < RESERVE_WORN));
     if (named.includes(reg)) keep('alarm', go);
     if (reg === quay) keep('plan', go);
@@ -373,6 +398,8 @@ export interface ReservePlan {
   /** Waiting corps the plan has no place for: every place full, or none within RESERVE_FAR months. */
   full: Corps[];
   far: Corps[];
+  /** Waiting corps that no road gets to a place with room: every way there runs through a province full of troops that stay (wallsOf). */
+  jam: Corps[];
 }
 
 const monthsOf = (c: Corps, cost: number): number => (cost <= c.ap ? 0 : c.ap <= 0 ? marchMonths(c, cost) : 1 + marchMonths(c, Math.max(1, cost - c.ap)));
@@ -383,20 +410,21 @@ const monthsOf = (c: Corps, cost: number): number => (cost <= c.ap ? 0 : c.ap <=
  * already on their way counted. Then any two of them change goals where that shortens their roads together. Guns and
  * engineers go last, and only where troops that fight stand or are sent.
  */
-export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly FrontPlace[]): { goals: ReserveGoal[]; full: Corps[]; far: Corps[] } {
-  const grounds = new Map<string, ReturnType<typeof farGround>>();
-  const way = (c: Corps, to: number): ReserveWay | null => {
+export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly FrontPlace[]): { goals: ReserveGoal[]; full: Corps[]; far: Corps[]; jam: Corps[] } {
+  const grounds = new Map<string, ReturnType<typeof farGround>>(), walls = wallsOf(g, g.human!, pool);
+  // (`through`: the road as it would be with no province full.)
+  const way = (c: Corps, to: number, through = false): ReserveWay | null => {
     if (c.reg === to) return { c, cost: 0, months: 0 };
-    const key = `${c.reg}|${c.kind}|${c.nat}`;
+    const key = `${c.reg}|${c.kind}|${c.nat}${through ? '|' : ''}`;
     let ground = grounds.get(key);
-    if (!ground) grounds.set(key, (ground = farGround(g, c)));
+    if (!ground) grounds.set(key, (ground = farGround(g, c, through ? undefined : walls)));
     const end = ground.get(to);
     if (!end) return null;
     const months = monthsOf(c, end.cost);
     return months > RESERVE_FAR ? null : { c, cost: end.cost, months };
   };
   const sent = new Map<FrontPlace, ReserveWay[]>(fronts.map((f) => [f, []]));
-  const full: Corps[] = [], far: Corps[] = [];
+  const full: Corps[] = [], far: Corps[] = [], jam: Corps[] = [];
   const give = (cs: Corps[], may: (f: FrontPlace) => boolean): void => {
     let left = [...cs];
     while (left.length) {
@@ -418,7 +446,11 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
       }
       if (!done) break;
     }
-    for (const c of left) (fronts.some((f) => way(c, f.region)) ? full : far).push(c);
+    for (const c of left) {
+      if (fronts.some((f) => way(c, f.region))) { full.push(c); continue; }
+      const open = fronts.filter((f) => way(c, f.region, true));
+      (open.some((f) => takesOneMore(g, f, sent.get(f)!.map((x) => x.c), c)) ? jam : open.length ? full : far).push(c);
+    }
   };
   give(pool.filter(fights), () => true);
   // (Two corps whose roads cross change goals: the one in Hanover for Riga and the one in Vienna for Odessa, not the other way about.)
@@ -438,7 +470,7 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
     const send = sent.get(f)!.sort((a, b) => a.months - b.months || a.cost - b.cost || a.c.id - b.c.id);
     return { front: f, send, months: Math.max(...send.map((x) => x.months)) };
   });
-  return { goals, full, far };
+  return { goals, full, far, jam };
 }
 
 /** Who would go where at one press, before anything is ordered; null where reservesOf is. */
@@ -447,13 +479,16 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   if (!now) return null;
   // (Those whose road leads to no place with room find none, however much there is beyond the sea.)
   const road = joined(g, g.human!, now.room.map((f) => f.region)), plan = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room);
-  const back = closeUp(g, [...plan.full, ...now.waiting.filter((c) => !road[c.reg])], now.behind);
-  return { now, goals: plan.goals, close: back.goals, ready: back.ready, full: back.full, far: [...plan.far, ...back.far] };
+  const back = closeUp(g, [...plan.full, ...plan.jam, ...now.waiting.filter((c) => !road[c.reg])], now.behind);
+  // (Those the full provinces keep from a place at the front are said so, unless they find one just behind it.)
+  const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam])].filter((c) => !placed.has(c));
+  const but = (cs: Corps[]): Corps[] => cs.filter((c) => !jam.includes(c));
+  return { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam };
 }
 
 /** The corps the front has no room for, brought up close behind it: those that stand there stay, up to what a province keeps, and the rest are shared out as at the front, the most urgent place first and the shortest road to it. */
-function closeUp(g: Game, pool: Corps[], behind: FrontPlace[]): { goals: ReserveGoal[]; ready: Corps[]; full: Corps[]; far: Corps[] } {
-  if (!pool.length || !behind.length) return { goals: [], ready: [], full: pool, far: [] };
+function closeUp(g: Game, pool: Corps[], behind: FrontPlace[]): { goals: ReserveGoal[]; ready: Corps[]; full: Corps[]; far: Corps[]; jam: Corps[] } {
+  if (!pool.length || !behind.length) return { goals: [], ready: [], full: pool, far: [], jam: [] };
   const ready: Corps[] = [], places = behind.map((b) => {
     const here = pool.filter((c) => c.reg === b.region).slice(0, spareBehind(b));
     ready.push(...here);
@@ -461,7 +496,7 @@ function closeUp(g: Game, pool: Corps[], behind: FrontPlace[]): { goals: Reserve
   });
   const rest = pool.filter((c) => !ready.includes(c)), road = joined(g, g.human!, behind.map((b) => b.region));
   const out = shareOut(g, rest.filter((c) => road[c.reg]), places);
-  return { goals: out.goals, ready, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far };
+  return { goals: out.goals, ready, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far, jam: out.jam };
 }
 
 /** Orders the plan, or the part of it for one place: each corps a march by the order a click on the map gives. What came of it: who set out or arrived, and who could not. */
@@ -556,7 +591,7 @@ export function sendNewCorps(g: Game): MarchLine | null {
     // (Where the front is full they come up close behind it, as the reserves do.)
     for (const goal of now && left.length ? closeUp(g, left, now.behind).goals : []) for (const x of goal.send) send(x.c, goal.front.region, true);
     left = left.filter((c) => !gone.some((x) => x.c === c));
-    why = !now?.fronts.length ? 'no enemy stands beside your ground' : !now.room.length || out!.full.some((c) => left.includes(c)) ? 'the front has no room for more' : 'no road of a few months leads to the front';
+    why = !now?.fronts.length ? 'no enemy stands beside your ground' : !now.room.length || out!.full.some((c) => left.includes(c)) ? 'the front has no room for more' : out!.jam.some((c) => left.includes(c)) ? 'every road to the front runs through a full province' : 'no road of a few months leads to the front';
   }
   const by = new Map<number, { region: number; n: number; months: number }>();
   for (const x of gone) { const t = by.get(x.region) ?? { region: x.region, n: 0, months: 0 }; t.n++; t.months = Math.max(t.months, x.months); by.set(x.region, t); }

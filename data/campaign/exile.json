@@ -27,6 +27,7 @@
     "muster": "{troops} {is} all the army it has left.",
     "moves": "{old} is lost. The {adj} government moves to {seat} and fights on from there.",
     "back": "{Home} is free again. The {adj} government comes home from {seat}.",
+    "gives": "{By} drove the enemy out of {places} and hands {them} back to you.",
     "ends": "your government sails for {seat} to fight on from there"
   }
 }

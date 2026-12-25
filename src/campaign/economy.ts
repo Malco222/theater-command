@@ -17,7 +17,7 @@ import { dropBattle, reformNames } from './drawn';
 import { DIPLOMACY, majorsOf, tradePartners } from './diplomacy';
 import { campXp, civicKeep, civicSum, deliverCivic, hallShare, settledFor, settledTownsOn } from './buildings';
 import { dealsOf, tradeIncome } from './trade';
-import { airIncomeLoss } from './air';
+import { airIncomeLoss, km } from './air';
 import { seaIncomeLoss } from './navy';
 import { techMul } from './research';
 import { fallenOf, inherit, noteCorps, raisedXp, revivable } from './stories';
@@ -839,6 +839,19 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   return true;
 }
 
+/** The nearest place with room to a province: the fewest marches by friendly roads, then the lower number; with none by road, the fewest kilometres over the sea. */
+function nearestRoom(g: Game, nat: string, from: Region, room: (x: Region) => boolean): Region | null {
+  const seen = new Set<number>([from.id]);
+  for (let ring = [from.id]; ring.length;) {
+    const next = [...new Set(ring.flatMap((id) => g.regions[id].nb))].filter((id) => !seen.has(id) && allied(g, nat, g.regions[id].ctrl)).sort((a, b) => a - b);
+    const at = next.find((id) => room(g.regions[id]));
+    if (at !== undefined) return g.regions[at];
+    for (const id of next) seen.add(id);
+    ring = next;
+  }
+  return g.regions.filter(room).sort((a, b) => km(g, from.id, a.id) - km(g, from.id, b.id) || a.id - b.id)[0] ?? null;
+}
+
 /** Hands over everything on order that is due this month. */
 export function deliver(g: Game, nat: string): void {
   const n = g.nations[nat];
@@ -875,6 +888,11 @@ export function deliver(g: Game, nat: string): void {
     // (Release 2, billets.ts: his staff's smaller corps fill up those that stand; and where no place is left, a new corps' divisions join one too, or it waits.)
     let at: Region | null = room(r) ? r : null;
     if (!at && n.capital >= 0 && room(g.regions[n.capital])) at = g.regions[n.capital];
+    // (The small countries' playtest of 25 December 2026: ordered in Batavia with Batavia full, a Dutch corps formed at
+    // Curacao, the first place of the map's list with room, and surrendered there two months later.) The player's forms at
+    // the nearest place to where he ordered it, by his side's roads if they lead to one.
+    const near = !at && nat === g.human && g.flags.open === 1 ? nearestRoom(g, nat, r, room) : null;
+    at = at ?? near;
     if (!at) at = g.regions.find((x) => room(x) && x.fac > 0) ?? g.regions.find(room) ?? null;
     if (billeted(g, nat) && (b.joins !== undefined || !at)) {
       if (joinHome(g, nat, b, drilled(r), FRESH.org, !at)) continue;
@@ -906,7 +924,7 @@ export function deliver(g: Game, nat: string): void {
     if (old && old.heir === undefined) inherit(g, c, old.id);
     // (Release 2, unitcards.ts: what veterans brought it, and what a rush order cost it. '' for neither.)
     const how = formedWith(g, c, b);
-    if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.${how}` : `${b.name} has finished forming at ${at.name} and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
+    if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.${how}` : `${b.name} has finished forming at ${at.name}${near ? `, the nearest place with room to ${r.name},` : ''} and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
   }
   const line = airLine(air);
   if (line) headline(g, 'info', line.text, nat, line.region, { ready: 'air' });

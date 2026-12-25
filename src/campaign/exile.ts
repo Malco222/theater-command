@@ -21,7 +21,8 @@
 import data from '../../data/campaign/exile.json';
 import NATIONS from '../../data/campaign/nations.json';
 import { handedOver, holdersNow } from './buildings';
-import { addCorps, allied, armySize, atWar, capitalDistances, headline, homeLost, pluralName, removeCorps, theName } from './game';
+import { addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, placeName, pluralName, removeCorps, theName } from './game';
+import { capitalThreat } from './liberation';
 import { besieged, garrisonOf } from './siege';
 import type { Corps, Game, Region } from './types';
 import { FAR_FIRST, farOn } from './world';
@@ -30,7 +31,7 @@ interface Rules {
   least: number; gone: number; hold: number; purse: number; works: number; court: number; men: number; gold: number;
   muster: { under: number; each: number; least: number; xp: number; names: Record<string, string>; name: string };
   says: { on: string; off: string };
-  lines: { sails: string; muster: string; moves: string; back: string; ends: string };
+  lines: { sails: string; muster: string; moves: string; back: string; gives: string; ends: string };
 }
 export const EXILE = data as unknown as Rules;
 
@@ -179,6 +180,42 @@ export function seatsMoved(g: Game): { nat: string; from: number; to: number }[]
   return out;
 }
 
+/**
+ * (The small countries' playtest of 25 December 2026.) Home ground of the player's that a power took from his enemy which is
+ * not his ally, and would hand back to a fallen country (liberation.ts whyNotFreedBy asks the same of it): one in an
+ * alliance, at peace with him, no friend of anyone he is at war with, with no enemy of its own in the province or beside it.
+ * A player's Netherlands in the League led its war from Batavia; the Red Army drove the Germans out of Holland in August
+ * 1943, and Belgium, France and Norway, which had given in, came back, while the one country that never had stayed Soviet
+ * for good. Yugoslavia's Slovenia, taken back from Italy in 1944, stayed Soviet too. An ally's hand gives ground back as it
+ * is taken (game.ts capture), and only a fallen country was given it by anyone else's. The player's country alone: between
+ * two countries of the computer's nothing is changed.
+ */
+function freedFor(g: Game, nat: string, r: Region): boolean {
+  const by = r.ctrl, H = g.nations[by], took = r.prev ? g.nations[r.prev] : undefined;
+  if (by === nat || !H?.alive || !bloc(H) || allied(g, nat, by) || atWar(g, nat, by)) return false;
+  // (Taken from one who was his enemy, and not from him, nor from one he has made his peace with.)
+  if (!took || took.id === nat || took.id === by || (took.alive && !atWar(g, nat, took.id))) return false;
+  if (g.nations[nat].atWar.some((e) => allied(g, by, e)) || besieged(g, r)) return false;
+  const foe = capitalThreat(g, r, by);
+  return !foe.inIt && !foe.next;
+}
+/** As the player's month opens: every such power hands his ground back, in one line of news each, and its corps there go home. */
+function handedBack(g: Game, nat: string): void {
+  if (g.flags.open !== 1) return;
+  const by = new Map<string, Region[]>();
+  for (const r of g.regions) if (r.owner === nat && !r.overseas && freedFor(g, nat, r)) by.set(r.ctrl, [...(by.get(r.ctrl) ?? []), r]);
+  if (!by.size) return;
+  const was = holdersNow(g);
+  for (const [who, rs] of by) {
+    const names = rs.map((r) => placeName(r.name)), said = names.length < 4 ? names : [...names.slice(0, 2), `${names.length - 2} more provinces`];
+    headline(g, 'event', fill(EXILE.lines.gives, { By: theName(g.nations[who], true), places: said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0], them: rs.length > 1 ? 'them' : 'it' }), nat, rs[0].id);
+    for (const r of rs) { r.prev = r.ctrl; r.ctrl = nat; r.since = g.turn; }
+  }
+  for (const rs of by.values()) for (const r of rs) goHome(g, r);
+  g.supplyDirty = true;
+  handedOver(g, was);
+}
+
 /** As its month opens: the old capital is in its own side's hands again, and the government goes home. */
 export function homeComing(g: Game, nat: string): boolean {
   if (!inExile(g, nat)) return false;
@@ -203,7 +240,9 @@ export function homeComing(g: Game, nat: string): boolean {
  * `gone` of the home country are the enemy's, and moves on from a seat in the colonies that has fallen.
  */
 export function exileMonth(g: Game, nat: string): void {
-  if (nat !== g.human || homeComing(g, nat)) return;
+  if (nat !== g.human) return;
+  handedBack(g, nat);
+  if (homeComing(g, nat)) return;
   const n = g.nations[nat], seat = g.regions[n?.capital ?? -1];
   if (!n?.alive || !seat || !exileSet(g) || !atWar(g, nat, seat.ctrl)) return;
   if (inExile(g, nat) || homeLost(g, nat) >= EXILE.gone) sailAway(g, nat, seat.ctrl);
