@@ -1,0 +1,11 @@
+# What the big northern woods cost in winter (44 to 50 frames a second in the night of 25 December 2026): see NOTES-wintermend.md.
+# Nothing to look at, only to time: with -TheaterSeason=5, once for each launch word in the notes.
+# 001-003: Germany, September 1939, under January's snow
+start	GER 1939-09 seed 1
+key	space
+close
+# 004-007: ten seconds each of moving and zooming over the deepest woods, at working height and from high up
+pan-zoom	Moscow middle
+pan-zoom	Stockholm middle
+pan-zoom	Moscow far
+pan-zoom	Stockholm far

@@ -34,7 +34,9 @@ namespace TrueLand
 		float Shade = 0.62f, Long = 0.8f; // a tree's own shade: how dark at its foot, and how long against what the lamp throws
 		float Floor = 0.7f;      // how dark the ground lies inside a wood
 		float Toward = 3.0f;     // how far a tree is moved to the eye, that its foot is not lost in the slope behind it
-		float Snow = 1.0f;       // how much snow lies on a tree where the ground is white
+		float Snow = 1.0f;       // how much snow lies on a tree where the ground is white, against what MapWoods.h gives it
+		float NearFirst = 1.0f;  // 0: a wood is drawn from its far side, as until 25 December 2026 (the same picture, for pricing)
+		float SnowEven = 0.0f;   // 1: every tree white over, the leafless ones too, as in the night of 25 December 2026
 		// The fields
 		float FieldsNear = 1.1f, Fields = 1.0f; // their strength against the quilt's: close to, and from working height
 		float FieldsFogged = 0.5f; // how far they sink into the haze on ground nobody of the player's can see
