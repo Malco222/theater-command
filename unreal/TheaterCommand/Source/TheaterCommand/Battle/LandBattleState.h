@@ -21,6 +21,7 @@
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
 #include "Battle/LandPlay.h"
+#include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
 #include "Battle/LandSight.h"
 #include "Battle/LandSound.h"
@@ -294,6 +295,17 @@ struct FLandBattleState
 	LandReplay::Map ReplayMap;
 	LandReplay::Player Replay;
 	int ReplayLaid = 0;
+	/** The battle's moments and the way past its quiet stretches (release 2, the rule row `nextmoment`; LandMoments.h,
+	 * LandBattleMoments.cpp): what has happened and is about to; the skip under way; the moment his screen offers him now
+	 * (-1 none), and for how many real seconds nothing has been happening; the map the quiet is passed on, laid at the first
+	 * skip (1 laid, -1 it could not be, 0 not yet), and how many of the rules' views it has. */
+	LandMoments::Book Moments;
+	LandMoments::Skip Pass;
+	int MomentHere = -1;
+	double QuietFor = 0.0;
+	LandReplay::Map PassMap;
+	int PassLaid = 0;
+	size_t PassViews = 0;
 	/** The camera's world as the film has it (Open), kept for the general's view. */
 	LandEye::World EyeWorld;
 	/** The general's view (LandGeneralEye, the camera thread's): his own camera over the field while the film is not

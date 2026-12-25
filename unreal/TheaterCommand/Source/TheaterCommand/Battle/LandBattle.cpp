@@ -9351,7 +9351,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 	S.Battle = FMath::Min(S.Rec.End + 8.0, S.Battle + Real * S.SpeedNow / S.Life);
 	if (Live.IsValid())
 	{
-		S.Battle = LiveClock(From, S.Battle, Real);
+		// (release 2, `nextmoment`: a quiet stretch being passed over runs the clock itself)
+		S.Battle = LiveClock(From, MomentClock(From, S.Battle, Real), Real);
 	}
 	S.Lived += Real * S.SpeedNow;
 	S.Real += bNight ? 0.0 : Real;
@@ -12885,6 +12886,11 @@ void ALandBattle::PlaySound(double RealDt)
 	// nothing waits and this starts nothing).
 	const double SoundPace = FMath::Max(0.25 / S.Life, S.SpeedNow / S.Life);
 	S.Mix.Arrive(S.Real, SoundPace, Ear, S.Takes);
+	// (release 2, `nextmoment`: a quiet stretch passed over goes by without its shots, the beds low under the map)
+	if (S.Pass.Cover() >= LandMoments::Skip::Dark)
+	{
+		S.Noises.clear();
+	}
 	for (const LandPlay::Noise& N : S.Noises)
 	{
 		S.Mix.Hear(N, S.Real, S.Battle, SoundPace, Ear, S.Takes);
@@ -12929,7 +12935,7 @@ void ALandBattle::PlaySound(double RealDt)
 	}
 
 	// The beds: one loop each, at the level the mix says.
-	const float BedGain = LandParts::Gain(BusDb(TEXT("bed")));
+	const float BedGain = LandParts::Gain(BusDb(TEXT("bed"))) * static_cast<float>(1.0 - 0.6 * S.Pass.Cover());
 	for (const LandSound::Bed& Bed : S.Beds)
 	{
 		const FName Name(LandParts::Wide(Bed.Name));

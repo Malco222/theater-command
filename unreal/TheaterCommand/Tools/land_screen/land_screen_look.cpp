@@ -8,7 +8,9 @@
 //   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
 //   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
 //   the pointer, laid at x, y>, tip=<0 to 6: a new general's staff note of that number up>,
-//   film=1 (the film over his battle)
+//   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
+//   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
+//   nothing had been happening for a while)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -109,13 +111,45 @@ int main(int Argc, char** Argv)
 			}
 		}
 	}
+	// (the moments, the row nextmoment: what the screen offers now, or the skip begun here and played on)
+	const bool bMoments = FLandLive::RuleNow(TEXT("nextmoment")) && !S.Rec.bSetup;
+	double Shown = At;
+	if (bMoments)
+	{
+		S.Moments.Read(S.Rec);
+		if (Asked.count("pass"))
+		{
+			std::ifstream In(Folder + "/deltas.jsonl");
+			std::string Line;
+			LandFeed::Grown Grown;
+			LandFeed::Recording Ahead;
+			LandFeed::ReadRecording(Header, Ahead, Error);
+			S.Pass.Start(At);
+			for (double Real = 0.0; Real < Num("pass", 0.0) && S.Pass.IsOn(); Real += 1.0 / 30.0)
+			{
+				while (Ahead.Fought < Shown + S.Pass.AheadOf(Shown) && std::getline(In, Line) && LandFeed::AppendDelta(Line, Ahead, Grown, Error)) {}
+				S.Moments.Read(Ahead);
+				Shown = S.Pass.Step(1.0 / 30.0, Shown, Ahead, S.Moments).Battle;
+			}
+			S.Rec = Ahead;
+			std::string Why;
+			S.PassLaid = LandReplay::Build(S.Rec, S.PassMap, Why) ? 1 : -1;
+			std::printf("pass: from %.1f s to %.1f s, the cover %.2f, came to %d\n", At, Shown, S.Pass.Cover(), S.Pass.CameTo());
+		}
+		else
+		{
+			S.MomentHere = S.Moments.Here(S.Rec, At);
+			S.QuietFor = Asked.count("quiet") || S.Moments.IsQuiet(S.Rec, At) ? 10.0 : 0.0;
+		}
+	}
 	ALandBattle Scene;
+	Scene.bMoments = bMoments;
 	Scene.State = &S;
 	for (int Side = 0; Side < 2; ++Side) Scene.Cloth[Side].Name = "flag:" + S.Rec.Sides[Side].Nat;
 	S.General.bOn = S.Rec.bLive && S.Rec.Me >= 0;
 	S.General.bFilm = Asked.count("film") > 0;
 	S.bFreeView = FLandLive::RuleNow(TEXT("freeview"));
-	S.Battle = At;
+	S.Battle = Shown;
 	S.Real = 100.0;
 	S.Speed = Num("speed", 1.0);
 	S.SpeedNow = S.General.bOn && S.Rec.bSetup ? 0.0 : S.Speed;
@@ -206,6 +240,15 @@ int main(int Argc, char** Argv)
 		S.bOver = S.bCard = true;
 		S.Words.bOver = true;
 	}
+	if (Asked.count("replay"))
+	{
+		std::string Why;
+		S.bCard = true;
+		S.ReplayLaid = LandReplay::Build(S.Rec, S.ReplayMap, Why) ? 1 : -1;
+		S.Replay.Open();
+		S.Replay.Tick(Num("replay", 0.0));
+		Scene.bReplay = S.ReplayLaid > 0;
+	}
 	if (Asked.count("ask")) G.bAllBackAsk = true;
 	if (Asked.count("broke")) { S.Rec.After = std::atoi(Asked["broke"].c_str()); S.Rec.AfterWinner = S.Rec.Me; S.AfterUp = S.Rec.After == 1 ? 1.0 : 0.0; }
 
@@ -251,7 +294,7 @@ int main(int Argc, char** Argv)
 	for (const std::string& Key : List("press"))
 	{
 		FKeyEvent Event;
-		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash } };
+		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash }, { "n", EKeys::N } };
 		const auto It = Keys.find(Key);
 		if (It != Keys.end()) { Event.Key = It->second; Screen.OnKeyDown(Geometry, Event); }
 	}

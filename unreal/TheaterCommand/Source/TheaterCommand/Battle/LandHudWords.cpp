@@ -320,6 +320,7 @@ namespace LandHudWords
 			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },
 			{ "general:topview", "Look straight down on the field. Press again to go back." },
 			{ "general:hillview", "Look along the ground from low down. Press again to go back." },
+			{ "general:moment", "Go to where something is happening. When all is quiet, a map shows the time passing until something does." },
 			{ "general:lockon", "Follow the unit in hand as it moves. Press again to let go." },
 			{ "general:ride", "Watch the unit in hand from close by, as a film. C or Esc brings you back." },
 			{ "general:double", "Then click the ground: they go there at a run, faster but easier to hit, and short of breath on arrival." },

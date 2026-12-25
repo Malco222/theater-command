@@ -1052,7 +1052,9 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	}
 	if (Live.IsValid())
 	{
-		Live->Want(To, LiveLead * FMath::Max(1.0, S.SpeedNow));
+		// (release 2, `nextmoment`: while a quiet stretch is passed over, only as far as the next moment needs, so that what
+		// he orders once he is back waits no longer than ever)
+		Live->Want(To, S.Pass.IsOn() ? S.Pass.AheadOf(To) : LiveLead * FMath::Max(1.0, S.SpeedNow));
 	}
 	return To;
 }
