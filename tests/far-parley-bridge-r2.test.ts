@@ -139,7 +139,7 @@ describe('the foreign office and the room', () => {
     expect(china.parley).toMatchObject({
       nat: 'CHN', name: 'China', label: 'China signs a peace when all three have held for 6 months running',
       // (Japan's war in China is older than the campaign: what it held on the first day is no ground lost in it.)
-      rows: [{ text: 'It cannot come at you by sea', met: true }, { text: 'It cannot come at you by land', met: false }, { text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false }],
+      rows: [{ text: 'It cannot come at you by sea', met: true }, { text: 'It cannot come at you by land', met: false }, { text: 'It has lost more ground to you since this campaign began than it has taken from you, by 5 or more', met: false }],
       n: 0, of: 6, months: '0 of 6 months', then: 'China will not talk yet.', signs: false, offer: false,
     });
     expect(china.note).toBe('At war with Japan and Manchukuo. China will not talk peace yet (0 of 6 months)');
@@ -162,11 +162,15 @@ describe('the foreign office and the room', () => {
       'China signs a peace when all three have held for 6 months running:',
       'It cannot come at you by sea: Yes.',
       'It cannot come at you by land: Not yet. Where your armies meet it has about as many men as you. It must have no more than three men for every five of yours.',
-      'It has lost more ground to you since this campaign began than it has taken from you: Not yet. You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).',
+      'It has lost more ground to you since this campaign began than it has taken from you, by 5 or more: Not yet. You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).',
+      // (the count laid open, the Pacific playtest of December 2026: what counts for him, what against him, and the sum against the lead)
+      'Counted for you, 20, its own ground that you or your allies hold: Nanking (3), Shanghai (3), Canton (2), Hankow (2), Peiping (2) and 7 more worth 8. Of no count: Amoy, Anking, Anyang and 24 more.',
+      'Counted against you, 0: it and its allies hold none of your own ground that counts.',
+      '20 for you less 0 against you, less 20 that stood for you on the first day of this campaign, leaves nothing either way. It takes 5 for you.',
       '0 of 6 months.',
       'China will not talk yet.',
     ]);
-    expect(row.tones).toEqual(['muted', 'green', 'muted', 'muted', '', '']);
+    expect(row.tones).toEqual(['muted', 'green', 'muted', 'muted', 'muted', 'muted', 'muted', '', '']);
     expect(row.buttons).toEqual([{ label: 'ASK FOR PEACE', act: 'parley:ask:CHN', ok: true, tip: 'Ask China for peace. It answers at once, and asking costs nothing.' }]);
     for (const w of pageWords(p)) plainWords(w);
     // No chip while nobody offers.
@@ -178,7 +182,7 @@ describe('the foreign office and the room', () => {
     TC.act('parleyrule:on');
     const before = TC.save().text;
     const a = TC.act('parley:ask:CHN');
-    expect(a).toMatchObject({ ok: false, open: '', note: 'China will not talk yet: it can still come at you by land and it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
+    expect(a).toMatchObject({ ok: false, open: '', note: 'China will not talk yet: it can still come at you by land and it has not lost more ground to you since this campaign began than it has taken from you by the 5 it takes (you are 5 short; what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
     expect(TC.save().text).toBe(before);
     expect(TC.act('parley:ask:GER')).toMatchObject({ ok: false, note: 'There is nobody there to ask for peace.' });
     expect(TC.act('parley:accept:CHN')).toMatchObject({ ok: false, note: 'China has made you no offer of peace.' });

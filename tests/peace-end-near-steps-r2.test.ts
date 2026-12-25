@@ -57,17 +57,22 @@ describe('the picture steps of the end that needs no treaty say what the rules g
     expect([page.title, page.headline]).toEqual(['PEACE TALKS', 'Japan is about to give up.']);
     says('the room PEACE TALKS. Headline "Japan is about to give up."');
     const row = page.sections.flatMap((s) => s.rows).find((r) => r.nat === 'JAP')!;
-    expect(row.lines).toHaveLength(7);
-    says('Under Japan seven lines');
+    expect(row.lines).toHaveLength(10);
+    says('Under Japan ten lines');
     expect(row.lines[1]).toMatch(/by sea: Yes\.$/);
     expect(row.lines[2]).toMatch(/by land: Yes\.$/);
     expect(row.lines[3]).toContain('Not yet. You are 20 short; ');
     says('"Not yet. You are 20 short; ..."');
-    expect(row.lines.slice(4, 6)).toEqual(['0 of 4 months.', 'Japan will not talk yet.']);
+    // (the count laid open under the ground's row, three lines)
+    expect(row.lines[4]).toMatch(/^Counted for you, 16, its own ground that you or your allies hold: Tokyo \(6\), Yokohama \(2\), /);
+    expect(row.lines[5]).toMatch(/^Counted against you, 31, your own ground that it or its allies hold: Manila \(3\), /);
+    expect(row.lines[6]).toBe('16 for you less 31 against you leaves 15 against you. It takes 5 for you.');
+    says('then the count in three lines: "Counted for you, 16, ...", "Counted against you, 31, ..." and "16 for you less 31 against you leaves 15 against you. It takes 5 for you."');
+    expect(row.lines.slice(7, 9)).toEqual(['0 of 4 months.', 'Japan will not talk yet.']);
     says('"0 of 4 months.", "Japan will not talk yet."');
     const line = 'Japan is about to give up without a treaty. Its capital is yours. 38% of its homeland is in enemy hands. It has no will to fight left, and gives up within the month unless its side wins ground back first. That needs no peace talks.';
-    expect(row.lines[6]).toBe(line);
-    expect(row.tones[6]).toBe('green');
+    expect(row.lines[9]).toBe(line);
+    expect(row.tones[9]).toBe('green');
     says(`in green, the new line: "${line}"`);
     expect(chip.tip).toBe(line);
     expect(row.buttons.map((b) => b.label)).toEqual(['ASK FOR PEACE']);

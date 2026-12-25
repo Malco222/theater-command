@@ -13,8 +13,10 @@
 
 # 001: the saved game opens: America, August 1943. In the chief's list stands the row JAPAN IS ABOUT TO GIVE UP
 load	usa-1943-08-japan-near-its-end.json	does
-# 002: that row pressed: the room PEACE TALKS. Headline "Japan is about to give up." Under Japan seven lines: by sea
-# "Yes", by land "Yes", the ground "Not yet. You are 20 short; ...", "0 of 4 months.", "Japan will not talk yet.", and
+# 002: that row pressed: the room PEACE TALKS. Headline "Japan is about to give up." Under Japan ten lines: by sea
+# "Yes", by land "Yes", the ground "Not yet. You are 20 short; ...", then the count in three lines: "Counted for you,
+# 16, ...", "Counted against you, 31, ..." and "16 for you less 31 against you leaves 15 against you. It takes 5 for
+# you.", then "0 of 4 months.", "Japan will not talk yet.", and
 # then, in green, the new line: "Japan is about to give up without a treaty. Its capital is yours. 38% of its homeland
 # is in enemy hands. It has no will to fight left, and gives up within the month unless its side wins ground back
 # first. That needs no peace talks." The button ASK FOR PEACE beside it

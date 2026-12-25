@@ -29,6 +29,7 @@ interface Rules {
   sea: number; land: number; lead: number; months: number; truce: number; roused: number;
   sand: { months: number; fleet: number; share: number; held: number; stand: number; tired: number };
   fall: { alarm: number };
+  ledger: { shown: number; nil: number };
   names: Record<string, string>;
   far: { sea: [number, string][]; land: [number, string][] };
   says: Record<string, string>;
@@ -633,7 +634,10 @@ export interface ParleyAnswer { ok: boolean; said: string }
 function refusal(g: Game, x: string, y: string): string {
   const S = PARLEY.says, read = parleyRead(g, x, y), n = parleyMonths(g, y);
   const count = fill(S.count, { n: Math.min(n, parleyNeed(g)), months: parleyNeed(g) });
-  const why = [...(read.sea ? [] : [S.whySea]), ...(read.land ? [] : [S.whyLand]), ...(read.ground ? [] : [parleyOld(g, x, y) ? S.whyGroundOld : S.whyGround])];
+  // (The Pacific playtest: "it has not lost more ground to you than it has taken from you", said to a Japan that held
+  // Guam and had lost nothing. It had; not by the lead it takes. The refusal names the lead and how far short he is.)
+  const q = parleyGround(g, x, y), lead = parleyLead(g, y), short = lead - (q.lost - q.taken - q.before);
+  const why = [...(read.sea ? [] : [S.whySea]), ...(read.land ? [] : [S.whyLand]), ...(read.ground ? [] : [fill(parleyOld(g, x, y) ? S.whyGroundOld : S.whyGround, { lead, n: short })])];
   if (!why.length) return fill(S.refuseMonths, { Name: nameOf(g, y, true), count });
   return fill(S.refuse, { Name: nameOf(g, y, true), why: why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0], months: parleyNeed(g), count });
 }
@@ -728,6 +732,8 @@ export interface ParleyRow { text: string; met: boolean; now: string }
 export interface ParleyCard {
   nat: string; name: string;
   label: string; rows: ParleyRow[];
+  /** The ground count laid open under its row, where that row is not met (groundLedger): what counts for him, what against him, and the sum against the lead it takes. Empty where the row is met. */
+  ledger: string[];
   /** The months counted of the months wanted, and the same in words: "3 of 6 months". */
   n: number; of: number; months: string;
   /** Why the count stands at nothing though every row reads met today (the count is the month's opening's, the rows are now's); '' otherwise. */
@@ -813,6 +819,37 @@ export function parleyFalls(g: Game): ParleyFall[] {
 }
 
 /**
+ * The ground count laid open, for the row that is not met. (The Pacific playtest of December 2026, America against
+ * Japan: "You are 2 short", two islands taken, "1 short", another group taken, "3 short", and nothing on the page said
+ * what had been counted: that an ally's gain or loss moves it, that an atoll may count for nothing, or how large a lead
+ * it takes.) Three lines: what counts for him place by place, what counts against him, and the sum against the lead.
+ * Words only: every number is parleyGround's and parleyLead's.
+ */
+function groundLedger(g: Game, x: string, y: string): string[] {
+  const S = PARLEY.says, L = PARLEY.ledger, q = parleyGround(g, x, y), lead = parleyLead(g, y);
+  const sx = side(g, x, y), sy = side(g, y, x);
+  const byWorth = (a: Region, b: Region): number => worth(g, b) - worth(g, a) || (a.name < b.name ? -1 : 1);
+  const said = (rs: Region[]): string => {
+    const by = rs.filter((r) => worth(g, r) > 0).sort(byWorth), shown = by.slice(0, L.shown), rest = by.slice(L.shown);
+    return `${shown.map((r) => `${r.name} (${worth(g, r)})`).join(', ')}${rest.length ? fill(S.ledgerMore, { n: rest.length, worth: rest.reduce((t, r) => t + worth(g, r), 0) }) : ''}`;
+  };
+  // (An atoll of no worth: named, so that taking one more is not mistaken for a step toward the lead.)
+  const nil = (rs: Region[]): string => {
+    const by = rs.filter((r) => !worth(g, r)).sort((a, b) => (a.name < b.name ? -1 : 1)), names = by.slice(0, L.nil).map((r) => r.name);
+    return by.length ? ` ${fill(S.ledgerNil, { places: `${names.join(', ')}${by.length > names.length ? fill(S.ledgerNilMore, { n: by.length - names.length }) : ''}` })}` : '';
+  };
+  const held = g.regions.filter((r) => r.ctrl !== r.owner && r.owner === y && sx.has(r.ctrl));
+  const gone = g.regions.filter((r) => r.ctrl !== r.owner && r.owner === x && sy.has(r.ctrl));
+  const base = q.before > 0 ? fill(S.ledgerBaseFor, { n: q.before }) : q.before < 0 ? fill(S.ledgerBaseAgainst, { n: -q.before }) : '';
+  const have = q.lost - q.taken - q.before;
+  return [
+    `${q.lost ? fill(S.ledgerFor, { n: q.lost, places: said(held) }) : S.ledgerForNone}${nil(held)}`,
+    `${q.taken ? fill(S.ledgerAgainst, { n: q.taken, places: said(gone) }) : S.ledgerAgainstNone}${nil(gone)}`,
+    fill(S.ledgerSum, { lost: q.lost, taken: q.taken, base, have: have > 0 ? fill(S.ledgerHaveFor, { n: have }) : have < 0 ? fill(S.ledgerHaveAgainst, { n: -have }) : S.ledgerHaveNone, lead }),
+  ];
+}
+
+/**
  * How far off each condition is, for the player to work by: his enemy's fleet and its army at the front against his
  * own in words, and how much ground he is short of with the places that would count most (what the enemy owns that his
  * side does not hold, and what of his own the enemy's side holds), those that touch ground his side holds first.
@@ -867,7 +904,8 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const tip = settle ? fill(settle.kind === 'claim' ? S.claimTip : S.tiredTip, words) : '';
   const tips = settle ? { ask: tip, accept: tip, chip: `${fill(settle.kind === 'claim' ? (rival ? S.rivalChipTip : S.claimChipTip) : S.tiredChipTip, words)}${stands ? ` ${stands}` : ''}` } : undefined;
   const off = howFar(g, me.id, y, read);
-  const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: parleyOld(g, me.id, y) ? S.groundOld : S.ground, met: read.ground, now: off.ground }];
+  const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: fill(parleyOld(g, me.id, y) ? S.groundOld : S.ground, { lead: parleyLead(g, y) }), met: read.ground, now: off.ground }];
+  const ledger = read.ground ? [] : groundLedger(g, me.id, y);
   const months = fill(S.count, { n, months: need });
   const label = fill(S.label, { Name, months: need });
   // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
@@ -877,12 +915,13 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const lines = [
     `${label}:`,
     ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
+    ...ledger,
     `${cap(months)}.${late ? ` ${late}` : ''}`,
     offer ? offered : then,
     ...(fall ? [fall] : []),
     ...(signs || offer ? terms : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
 }
 
 /** True where the player has something to read of it: a war the rule reads, a truce he stands in, or an enemy near its end. Cheap, for the list of rooms. */
