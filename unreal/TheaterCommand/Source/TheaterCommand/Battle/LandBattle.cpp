@@ -1278,6 +1278,12 @@ namespace LandParts
 	}
 
 	/** Kind: the class to make, UProceduralMeshComponent's or one of its own kind (a track: ULandTrackMesh). */
+	/** How far under the ground the copy that throws its shadow lies under a low sun (SinkGroundShade), metres: deeper than a
+	 * shadow map's own coarseness at that distance (a hand within 700 m, some paces for the far level, seen from further), so
+	 * that no ground can shade itself by a rounding; shallow enough that a bank, a sunken lane or a trench's wall still
+	 * shades what lies behind it. */
+	constexpr double NearSink = 0.35, FarSink = 1.5;
+
 	static UProceduralMeshComponent* NewMesh(AActor* Owner, USceneComponent* Parent, const FName& Name, bool bShadow, const UClass* Kind = UProceduralMeshComponent::StaticClass())
 	{
 		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Owner, Kind, Name);
@@ -4418,6 +4424,22 @@ void ALandBattle::ShowField(const FVector& EyeWorld, double Battle)
 				}
 			}
 			Tile.Far->SetVisibility(!bNear);
+			// (their shadow's own copies with them: SinkGroundShade)
+			if (Tile.SunkNear.IsValid())
+			{
+				Tile.SunkNear->SetCastShadow(bNear && Tile.SunkParts.IsEmpty());
+			}
+			for (const TWeakObjectPtr<UProceduralMeshComponent>& Part : Tile.SunkParts)
+			{
+				if (Part.IsValid())
+				{
+					Part->SetCastShadow(bNear);
+				}
+			}
+			if (Tile.SunkFar.IsValid())
+			{
+				Tile.SunkFar->SetCastShadow(!bNear);
+			}
 		}
 		// (a tile of many field walls: plain ones from afar, with a few metres' play so an eye that rests there never flickers)
 		if (Tile.BuiltFar.IsValid() && Tile.Built.IsValid())
@@ -8364,6 +8386,7 @@ void ALandBattle::HideTheTable()
 	LightTheBattle();
 	LaySky();
 	LayRiver();
+	SinkGroundShade();
 	UE_LOG(LogTheater, Display, TEXT("Land battle look: %s, cover %.2f (overcast %.2f), clouds from %.0f m; the sun %.0f degrees up; key %.2f at %.0f K, the sky's fill %.2f at %.0f K and the sky light %.2f, shaded open ground %.2f of sunlit in light before the grade; the haze from %.0f m, %.4f at the ground (%.0f m), falloff %.3f, at most %.2f; the sky %.2f bright (its own pixels %.2f, for the sun's height), air %.2f, dust %.2f, haze over it %.2f (%d skies)"),
 		Day.bDeck ? TEXT("a deck") : TEXT("cumulus"), Day.Cover, Day.Overcast, Day.Base, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0))),
 		Day.Key, Day.KeyKelvin, Day.Fill, Day.FillKelvin, Day.SkyLight, Day.Shade, HazeStart, HazeDensity, GroundMean, HazeFalloff, HazeMost, SkyShine, Lift, SkyAir, SkyDust, HazeOver, Atmospheres.Num());
@@ -8423,6 +8446,126 @@ void ALandBattle::LightTheBattle()
 			Sky->SetIntensity(Day->SkyLight);
 		}
 	}
+}
+
+void ALandBattle::SinkGroundShade()
+{
+	// (sin 24 degrees; every sun of the summer's days stands higher, and their shadows are thrown as before)
+	constexpr double LowSun = 0.4067;
+	if (bGroundShadeSunk || !LandParts::OnTrial("lowsunshade") || TowardSun.Z >= LowSun)
+	{
+		return;
+	}
+	int32 Copies = 0;
+	auto Sink = [&](const TWeakObjectPtr<UMeshComponent>& Of, double Metres, bool bThrows) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* Ground = Cast<UStaticMeshComponent>(Of.Get());
+		if (!Ground || !Ground->CastShadow || !Ground->GetStaticMesh())
+		{
+			return nullptr; // (a tile of the far ring throws none; one drawn procedurally keeps its own)
+		}
+		Ground->SetCastShadow(false);
+		UStaticMeshComponent* Shade = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("LandGroundShade")));
+		Shade->SetupAttachment(Root);
+		Shade->SetStaticMesh(Ground->GetStaticMesh());
+		Shade->SetMaterial(0, Ground->GetMaterial(0));
+		Shade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Shade->SetCanEverAffectNavigation(false);
+		Shade->SetRelativeLocation(FVector(0.0, 0.0, -Metres * UnitsPerMetre));
+		// (never drawn, and throwing a shadow all the same, as LandCrowd's coarse far copies do)
+		Shade->SetHiddenInGame(true);
+		Shade->bCastHiddenShadow = true;
+		Shade->SetCastShadow(bThrows);
+		Shade->RegisterComponent();
+		GroundKept.Add(Shade);
+		++Copies;
+		return Shade;
+	};
+	for (FTileDrawn& Tile : Tiles)
+	{
+		const bool bFar = Tile.Far.IsValid();
+		Tile.SunkNear = Sink(Tile.Near, LandParts::NearSink, Tile.bNearShown || !bFar);
+		Tile.SunkFar = Sink(Tile.Far, LandParts::FarSink, !Tile.bNearShown);
+		for (const TWeakObjectPtr<UProceduralMeshComponent>& Part : Tile.NearParts)
+		{
+			if (Part.IsValid())
+			{
+				Part->SetCastShadow(false);
+			}
+		}
+	}
+	if (Copies == 0)
+	{
+		return;
+	}
+	bGroundShadeSunk = true;
+	bRutsShade = false;
+	// (tiles dug in already, by old shell holes: their parts' own copies, with the holes in them)
+	for (int32 TileIndex = 0; TileIndex < Tiles.Num(); ++TileIndex)
+	{
+		for (int32 Part = 0; Part < Tiles[TileIndex].NearParts.Num(); ++Part)
+		{
+			SinkPart(TileIndex, Part);
+		}
+	}
+	for (const TArray<TObjectPtr<UProceduralMeshComponent>>* Torn : { &RutMeshes, &CraterMeshes })
+	{
+		for (UProceduralMeshComponent* Mesh : *Torn)
+		{
+			if (Mesh)
+			{
+				Mesh->SetCastShadow(false);
+			}
+		}
+	}
+	for (UStaticMeshComponent* Baked : TornBaked)
+	{
+		if (Baked)
+		{
+			Baked->SetCastShadow(false);
+		}
+	}
+	UE_LOG(LogTheater, Display, TEXT("Land battle: under a sun %.1f degrees up the ground's shadow is thrown by %d copies of its tiles, %.2f m under it near and %.1f m far (lowsunshade)."),
+		FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0))), Copies, LandParts::NearSink, LandParts::FarSink);
+}
+
+void ALandBattle::SinkPart(int32 TileIndex, int32 Part)
+{
+	if (!bGroundShadeSunk || !State.IsValid() || !Tiles.IsValidIndex(TileIndex) || !Tiles[TileIndex].NearParts.IsValidIndex(Part) || !State->Dug.IsSplit(TileIndex))
+	{
+		return;
+	}
+	FTileDrawn& Tile = Tiles[TileIndex];
+	const LandField::Mesh& M = State->Dug.PartOf({ TileIndex, Part });
+	if (M.Empty())
+	{
+		return;
+	}
+	if (Tile.SunkParts.IsEmpty())
+	{
+		// (the whole tile's copy has no holes in it: its parts' stand in for it from now on)
+		Tile.SunkParts.SetNum(Tile.NearParts.Num());
+		if (Tile.SunkNear.IsValid())
+		{
+			Tile.SunkNear->SetCastShadow(false);
+		}
+	}
+	UProceduralMeshComponent* Shade = Tile.SunkParts[Part].Get();
+	if (!Shade)
+	{
+		Shade = LandParts::NewMesh(this, Root, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("LandDugShade")), Tile.bNearShown || !Tile.Far.IsValid());
+		Shade->SetRelativeLocation(FVector(0.0, 0.0, -LandParts::NearSink * UnitsPerMetre));
+		Shade->SetHiddenInGame(true);
+		Shade->bCastHiddenShadow = true;
+		Shade->SetMaterial(0, GroundInk);
+		FieldMeshes.Add(Shade);
+		Tile.SunkParts[Part] = Shade;
+	}
+	TArray<FVector> P, N;
+	TArray<FColor> C;
+	TArray<int32> T;
+	LandParts::FromField(M, UnitsPerMetre, P, N, C, T);
+	Shade->CreateMeshSection(0, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 }
 
 void ALandBattle::LaySky()
@@ -8805,6 +8948,12 @@ bool ALandBattle::LayFilmSky()
 	}
 	double SunTimes = 1.0, SkyTimes = 1.0, Haze = 0.4, Depth = 1.5;
 	LandLook::Asked(TEXT("TheaterLandFilmSky="), { &SunTimes, &SkyTimes, &Haze, &Depth, &Day.DomePace });
+	// (under rain or snow falling, a darker lid still, as the old deck is: the weather's SkyTimes, LandWeather)
+	if (bFalling && State.IsValid() && State->Weather.Kind != WeatherFall::Kind::None)
+	{
+		SunTimes *= State->Weather.SkyTimes;
+		SkyTimes *= State->Weather.SkyTimes;
+	}
 	const LandDome::Ink Lit = LandDome::InksOf(Which, SunUp, Day.Overcast);
 	auto Ink = [](const double (&Of)[3], double Times) { return FLinearColor(static_cast<float>(Of[0] * Times), static_cast<float>(Of[1] * Times), static_cast<float>(Of[2] * Times), 1.0f); };
 	UMaterialInstanceDynamic* DomeInk = UMaterialInstanceDynamic::Create(Paint, this);
@@ -12116,7 +12265,7 @@ void ALandBattle::MakeCraters()
 		// (a patch is numbered when its first hole is laid: a new one is always the next mesh)
 		while (CraterMeshes.Num() <= Where.Patch)
 		{
-			CraterMeshes.Add(LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandCraters%d"), CraterMeshes.Num())), true));
+			CraterMeshes.Add(LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandCraters%d"), CraterMeshes.Num())), !bGroundShadeSunk));
 		}
 		UProceduralMeshComponent* Mesh = CraterMeshes[Where.Patch];
 		if (!Mesh)
@@ -12643,13 +12792,14 @@ void ALandBattle::SendDug()
 				continue;
 			}
 			LandParts::FromField(M, UnitsPerMetre, P, N, C, T, nullptr, ThinOf(2, TileIndex, Part, M));
-			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandDug%d_%d"), TileIndex, Part)), true);
+			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandDug%d_%d"), TileIndex, Part)), !bGroundShadeSunk);
 			Mesh->CreateMeshSection(0, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(0, GroundInk);
 			Mesh->SetVisibility(bShow);
 			FieldMeshes.Add(Mesh);
 			Tile.NearParts[Part] = Mesh;
 			TornChanged(2, TileIndex, Part);
+			SinkPart(TileIndex, Part);
 		}
 		if (Tile.Near.IsValid())
 		{
@@ -12670,6 +12820,7 @@ void ALandBattle::SendDug()
 		LandParts::FromField(S.Dug.PartOf(Where), UnitsPerMetre, P, N, C, T, nullptr, ThinOf(2, Where.Tile, Where.Part, S.Dug.PartOf(Where)));
 		Mesh->CreateMeshSection(0, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 		TornChanged(2, Where.Tile, Where.Part);
+		SinkPart(Where.Tile, Where.Part);
 	}
 }
 
@@ -12847,6 +12998,10 @@ void ALandBattle::SettleTorn()
 			Baked->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Baked->SetCanEverAffectNavigation(false);
 			Baked->SetCastShadow(Piece->Kind != 1 || bRutsShade);
+			if (bGroundShadeSunk)
+			{
+				Baked->SetCastShadow(false); // (under a low sun the tiles' own copies throw the ground's shadow: SinkGroundShade)
+			}
 			if (bTornShade)
 			{
 				// (it never moves: its shadow kept from the first, not drawn with the moving things' until Unreal is sure)

@@ -664,6 +664,19 @@ whose contrast darkens it again. With the word:
 - `LAND_FIELD_LAMPS=1` paints a field in the cloud with these very lamps, the film sky and the game's grade (GameTone, fitted to
   the Mac's stills); `LAND_FIELD_HOUR=19` its hour. The painter's older light stays without it.
 
+### The ground's own shadow under a low sun (release 2, the row `lowsunshade`)
+
+ON as a repair (the Mac's night of 25 December: at Orel in January, a sun 11 degrees up, the open snow lay pale and dark by whole
+triangles that changed from second to second). The pale parts were the right ones. A shadow map keeps one depth for a square of
+the ground; with a light that comes in almost along the ground the depth inside that square differs by more than the engine's
+allowance, so the ground lies in its own shadow, and Unreal's virtual shadow maps then darken the triangle to its edges. Under a
+sun lower than 24 degrees (`SinkGroundShade`, after the day's light is set) no part of the ground throws a shadow by itself any
+more: not the tiles, their dug parts, the torn squares or the tracks. A hidden copy of each tile (the same mesh, none made anew)
+throws it from 0.35 m under the ground, 1.5 m under it for the far level. Banks, sunken lanes and trenches still shade what lies
+behind them, a hand shorter; what stands on the ground throws its shadow as before. With a higher sun nothing differs. The log:
+`Land battle: under a sun N degrees up the ground's shadow is thrown by M copies of its tiles`. To compare:
+`-TheaterR2Without=lowsunshade`. The evening light of `hours` (suns of 11 to 16 degrees) needs it too.
+
 ### Rivers (release 2, the row `riverwater`)
 
 OFF until Brian has seen it. (Brian, 23 and 24 December 2026: "the tanks are driving in the
