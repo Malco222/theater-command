@@ -10552,9 +10552,13 @@ void AAirBattle::PlayEffects()
 				Stage->Sink(E.Key, AirParts::Wide(E.What), E.Size >= 1.0, Now);
 				FVector Lies = At;
 				Stage->ShipAt(E.Key, Lies);
-				if (E.What == "explode" || E.What == "break")
+				if (S.Alarm.bOn) // (row "shipalarm")
 				{
-					S.Alarm.Lost(E.Key); // (row "shipalarm": no one is left to sound it)
+					S.AlarmSinking.insert(E.Key);
+					if (E.What == "explode" || E.What == "break")
+					{
+						S.Alarm.Lost(E.Key); // (no one is left to sound it)
+					}
 				}
 				if (SoundDeep(S.Deep.BlowUpFor(E.What), Lies, TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking; off, nothing)
 				{

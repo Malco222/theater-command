@@ -471,4 +471,5 @@ struct FAirBattleState
 	std::map<int, double> DeepHitAt;
 	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
 	ShipAlarm::Watch Alarm;
+	std::set<int> AlarmSinking; // (the ships shown going down)
 };

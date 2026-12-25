@@ -996,7 +996,7 @@ private:
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UAudioComponent>> CityFireLoops;
 	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships, at its own Volume. */
-	struct FAboard { TWeakObjectPtr<UAudioComponent> Player; int32 Ship; double Along; float Volume; };
+	struct FAboard { TWeakObjectPtr<UAudioComponent> Player; int32 Ship; double Along; float Volume; bool bHull; };
 	TArray<FAboard> Aboard;
 	TMap<int32, FName> EngineKind;
 	/** The mix's distance families, by name (mix.json distance). */

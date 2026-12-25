@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -100,7 +101,7 @@ namespace
 		Check(A.size() == 1, "one call to battle stations in a fight, not " + std::to_string(A.size()));
 		if (!A.empty())
 		{
-			Check(A[0].What.Ship == 2 && A[0].What.Take == "ship_alarm_gong", "from the nearest warship (no submarine, no merchant), her navy's own: " + A[0].What.Take);
+			Check(A[0].What.Ship == 2 && A[0].What.Take == "ship_alarm_gong", "from the nearest warship (no submarine, no merchant): " + A[0].What.Take);
 			Check(Near(A[0].At, 1.0) && A[0].What.Family == "sea_alarm" && A[0].What.Db == -4.0, "a second in, in the alarms' family, at its level");
 		}
 		Check(F.Said("order_english_11", 4.0, 4.4) && F.Said("order_english_11", 7.2, 7.6), "her men answer it");
@@ -119,12 +120,23 @@ namespace
 		Late.Ships[0].Metres = 200.0;
 		Late.Run(80.0);
 		Check(Late.Alarms().empty() && !Late.Watch.Busy(), "past the opening: no call in the middle of a sea fight");
-		Fight Air(true);
+		LandJson::Json NoRaid = Mix["shipAlarm"], Off_;
+		std::string Error;
+		Check(LandJson::Parse(R"({"alerts":{"planes":{"on":false}}})", Off_, Error), "reads");
+		DeepSound::Lay(NoRaid, Off_);
+		Fight Air(true, 5, &NoRaid);
 		Air.Add(1, "USA", "cv", 9000.0);
 		Air.Run(200.0);
 		Air.Ships[0].Metres = 800.0;
 		Air.Run(201.0);
-		Check(Air.Alarms().size() == 1, "an air battle's ships call as the aircraft reach them, however long that took");
+		Check(Air.Alarms().size() == 1 && Air.Alarms()[0].What.Take == "ship_alarm_gong", "without the raid's own alarm an air battle's ships call as the ear reaches them, however long that took");
+		Fight Raid(true);
+		Raid.Add(1, "USA", "cv", 800.0);
+		Raid.Run(100.0);
+		Check(Raid.Alarms().empty(), "with it no gong");
+		Raid.Ships[0].Planes = 3000.0;
+		Raid.Run(130.0);
+		Check(Raid.Alarms().size() == 1 && Raid.Alarms()[0].What.Take == "alert_planes" && Raid.Alarms()[0].At < 100.3, "the raid's alarm is their call, as the aircraft come near");
 		Fight Struck;
 		Struck.Add(1, "USA", "ca", 5000.0);
 		Struck.Run(5.0);
@@ -150,11 +162,10 @@ namespace
 			F.Run(60.0);
 			const std::vector<Heard> A = F.Alarms();
 			Check(A.size() == 2 && Near(A.back().At, 41.7), std::string("a heavy one, told twice, sounds one alarm 1.7 s after it: ") + Nation);
-			const std::string Want = std::string(Nation) == "USA" ? "ship_alarm_siren" : std::string(Nation) == "UK" ? "ship_alarm_rattler_hit" : "ship_alarm_bell_hit";
-			Check(!A.empty() && A.back().What.Take == Want, std::string("her navy's own: ") + Nation + " " + (A.empty() ? "" : A.back().What.Take));
+			Check(!A.empty() && A.front().What.Take == "ship_alarm_gong" && A.back().What.Take == "ship_alarm_siren", std::string("the same two on every nation's ships: ") + Nation);
 			Check(F.Said("charge_cry", 44.5, 44.7), std::string("men cry out as it fades: ") + Nation);
 			const bool bSpoken = F.Said("order", 40.0, 60.0) || F.Said("german", 40.0, 60.0) || F.Said("crew", 40.0, 60.0);
-			Check(bSpoken == (Want != "ship_alarm_bell_hit" || std::string(Nation) == "GER"), std::string("words only in a tongue the pack has for her: ") + Nation);
+			Check(bSpoken == (std::string(Nation) == "USA" || std::string(Nation) == "UK" || std::string(Nation) == "GER"), std::string("words only in a tongue the pack has for her: ") + Nation);
 			for (const Heard& One : F.Began)
 				Check(One.What.bAlarm ? One.What.Family == "sea_alarm" : One.What.Family == "sea_voices", "each in its own family");
 		}
@@ -170,16 +181,308 @@ namespace
 		F.Watch.Struck(1, true, F.Now);
 		F.Run(50.0);
 		Check(F.Alarms().size() == 2 && F.Alarms().back().What.Ship == 1, "two struck together: the nearer sounds, not both");
-		F.Watch.Struck(1, true, F.Now);
-		F.Run(60.0);
-		Check(F.Alarms().size() == 2, "the same ship again within 45 s: not again");
 		F.Watch.Struck(2, true, F.Now);
-		F.Run(62.0);
-		Check(F.Alarms().size() == 3 && F.Alarms().back().What.Ship == 2, "another ship after 14 s: hers");
-		F.Run(100.0);
+		F.Run(60.0);
+		Check(F.Alarms().size() == 2, "another ship 20 s later: too soon after the first");
+		F.Run(70.0);
+		F.Watch.Struck(2, true, F.Now);
+		F.Run(72.0);
+		Check(F.Alarms().size() == 3 && F.Alarms().back().What.Ship == 2, "another ship after 35 s: hers");
+		F.Run(110.0);
 		F.Watch.Struck(1, true, F.Now);
-		F.Run(103.0);
-		Check(F.Alarms().size() == 4, "and the first again once the 45 s are over");
+		F.Run(115.0);
+		Check(F.Alarms().size() == 3, "the same ship again within 90 s: not again");
+		F.Run(125.0);
+		F.Watch.Struck(1, true, F.Now);
+		F.Run(128.0);
+		Check(F.Alarms().size() == 4, "and once they are over she does");
+	}
+
+	std::string Told(const Fight& F, size_t K)
+	{
+		const std::vector<Heard> A = F.Alarms();
+		return K < A.size() ? A[K].What.Take + " on " + std::to_string(A[K].What.Ship) + " at " + std::to_string(A[K].At) : std::string("nothing");
+	}
+	bool Is(const Fight& F, size_t K, const char* Take, int Ship, double From, double Till)
+	{
+		const std::vector<Heard> A = F.Alarms();
+		return K < A.size() && A[K].What.Take == Take && A[K].What.Ship == Ship && A[K].At >= From && A[K].At <= Till;
+	}
+
+	/** Each danger alone: its own sound, the same on every nation's ships and either side's, once, and again when due. */
+	void Dangers()
+	{
+		for (const char* Nation : { "USA", "UK", "GER", "JAP", "nowhere" })
+		{
+			const std::string Of = std::string(" (") + Nation + ")";
+			auto Quiet = [Nation](Fight& F) { F.Add(1, Nation, "dd", 200.0); F.Run(30.0); };
+			Fight Planes;
+			Quiet(Planes);
+			Planes.Ships[0].Planes = 4000.0;
+			Planes.Run(40.0);
+			Check(Planes.Alarms().size() == 1, "aircraft far off: nothing yet" + Of);
+			Planes.Ships[0].Planes = 3400.0;
+			Planes.Run(300.0);
+			Check(Planes.Alarms().size() == 2 && Is(Planes, 1, "alert_planes", 1, 40.0, 40.3), "aircraft near: once, however long they stay: " + Told(Planes, 1) + Of);
+			Planes.Run(345.0);
+			Check(Planes.Alarms().size() == 3 && Is(Planes, 2, "alert_planes", 1, 339.9, 340.5), "and again after five minutes of them" + Of);
+			Fight Sonar;
+			Quiet(Sonar);
+			Sonar.Watch.Found(1, Sonar.Now);
+			Sonar.Run(60.0);
+			Check(Sonar.Alarms().size() == 2 && Is(Sonar, 1, "alert_submarine", 1, 30.0, 30.3), "a boat found: the sonar: " + Told(Sonar, 1) + Of);
+			Sonar.Watch.Found(1, Sonar.Now);
+			Sonar.Run(119.0);
+			Check(Sonar.Alarms().size() == 2, "found again within a minute and a half: not again" + Of);
+			Sonar.Run(140.0);
+			Sonar.Watch.Found(1, Sonar.Now);
+			Sonar.Run(142.0);
+			Check(Sonar.Alarms().size() == 3, "found again later: again" + Of);
+			Fight Torpedo;
+			Quiet(Torpedo);
+			Torpedo.Ships[0].Torpedo = 30.0;
+			Torpedo.Ships[0].FaintTorpedo = 20.0;
+			Torpedo.Run(40.0);
+			Check(Torpedo.Alarms().size() == 1, "a torpedo half a minute off, one with no track 20 s off: not seen yet" + Of);
+			Torpedo.Ships[0].Torpedo = 24.0;
+			Torpedo.Run(70.0);
+			Check(Torpedo.Alarms().size() == 2 && Is(Torpedo, 1, "alert_torpedo", 1, 40.0, 40.3), "a torpedo running at her: the klaxon: " + Told(Torpedo, 1) + Of);
+			Torpedo.Ships[0].Torpedo = ShipAlarm::Never;
+			Torpedo.Run(110.0);
+			Torpedo.Ships[0].FaintTorpedo = 7.0;
+			Torpedo.Run(112.0);
+			Check(Torpedo.Alarms().size() == 3, "one with no track: at the last moment" + Of);
+			Fight Fire;
+			Quiet(Fire);
+			Fire.Ships[0].bFire = true;
+			Fire.Run(35.0);
+			Fire.Ships[0].bFire = false;
+			Fire.Run(36.0);
+			Fire.Ships[0].bFire = true;
+			Fire.Run(44.5);
+			Check(Fire.Alarms().size() == 1, "a fire soon out: nothing" + Of);
+			Fire.Run(1000.0);
+			Check(Fire.Alarms().size() == 2 && Is(Fire, 1, "alert_fire", 1, 44.9, 45.6), "a fire that has taken hold: the bell, once a ship: " + Told(Fire, 1) + Of);
+			Fight Sinks;
+			Quiet(Sinks);
+			Sinks.Ships[0].bSinking = true;
+			Sinks.Ships[0].bFire = true;
+			Sinks.Ships[0].Planes = 500.0;
+			Sinks.Ships[0].Torpedo = 5.0;
+			Sinks.Run(50.0);
+			Check(Sinks.Alarms().size() == 2 && Is(Sinks, 1, "alert_abandon", 1, 32.9, 33.4), "she is going down: the order to leave her, and no other alarm: " + Told(Sinks, 1) + Of);
+			Sinks.Ships[0].Down = 0.41;
+			Sinks.Ships[0].bUp = false;
+			Sinks.Run(50.5);
+			auto Groans = [](const Fight& F) { int Out = 0; for (const Heard& One : F.Began) Out += One.What.bHull && One.What.Family == "sea_hull" && One.What.Take.rfind("hull_groan_", 0) == 0; return Out; };
+			Check(Groans(Sinks) == 1, "well down: her hull groans" + Of);
+			Sinks.Run(120.0);
+			Check(Groans(Sinks) == 1, "not again at once" + Of);
+			Sinks.Run(130.0);
+			Check(Groans(Sinks) == 2, "and again after a while" + Of);
+			Sinks.Ships[0].Down = 0.95;
+			Sinks.Run(200.0);
+			Check(Groans(Sinks) == 2 && Sinks.Alarms().size() == 2, "all but under: no more" + Of);
+		}
+	}
+
+	/** One at a time; which goes first. */
+	void Together()
+	{
+		Fight All;
+		All.Add(1, "USA", "dd", 200.0);
+		All.Ships[0].Planes = 1000.0;
+		All.Ships[0].bFire = true;
+		All.Watch.Found(1, 0.0);
+		All.Run(4.0);
+		Check(Is(All, 0, "ship_alarm_gong", 1, 0.9, 1.1), "battle stations come first: " + Told(All, 0));
+		All.Run(200.0);
+		const std::vector<Heard> A = All.Alarms();
+		Check(A.size() == 3 && Is(All, 1, "alert_planes", 1, 15.9, 17.0) && Is(All, 2, "alert_fire", 1, 37.0, 39.5), "then the aircraft, then the fire, each after the last has ended; the find is long stale: " + Told(All, 1) + ", " + Told(All, 2));
+		Check(All.Hushed.empty(), "and none is cut short");
+
+		Fight Cut;
+		Cut.Add(1, "USA", "dd", 300.0);
+		Cut.Add(2, "UK", "ca", 500.0);
+		Cut.Run(30.0);
+		Cut.Ships[0].Planes = 900.0;
+		Cut.Run(33.0);
+		Cut.Ships[1].Torpedo = 20.0;
+		Cut.Run(34.0);
+		Check(Is(Cut, 2, "alert_torpedo", 2, 33.0, 33.3) && Cut.Hushed.size() == 1 && Cut.Hushed[0].second == 1, "a torpedo's cuts the raid's short, on another ship too: " + Told(Cut, 2));
+		Cut.Watch.Struck(1, true, Cut.Now);
+		Cut.Run(36.5);
+		Check(Cut.Alarms().size() == 3 && Cut.Hushed.size() == 1, "a hit on another ship does not cut that warning");
+		Cut.Ships[1].Torpedo = ShipAlarm::Never;
+		Cut.Watch.Struck(2, true, Cut.Now);
+		Cut.Run(39.0);
+		Check(Is(Cut, 3, "ship_alarm_siren", 2, 38.1, 38.4), "her own does: " + Told(Cut, 3));
+
+		Fight Hurt;
+		Hurt.Add(1, "GER", "ca", 200.0);
+		Hurt.Run(30.0);
+		Hurt.Watch.Struck(1, true, Hurt.Now);
+		Hurt.Ships[0].bSinking = true;
+		Hurt.Ships[0].bFire = true;
+		Hurt.Run(80.0);
+		Check(Hurt.Alarms().size() == 3 && Is(Hurt, 1, "ship_alarm_siren", 1, 31.6, 31.9) && Is(Hurt, 2, "alert_abandon", 1, 40.0, 43.0), "a blow that sinks her: the siren, her men, then the order to leave her: " + Told(Hurt, 2));
+		int Groans = 0;
+		for (const Heard& One : Hurt.Began) Groans += One.What.bHull;
+		Check(Groans == 1, "going down 45 s and still high in the water, she groans too");
+
+		Fight Torn;
+		Torn.Add(1, "GER", "ca", 200.0);
+		Torn.Run(30.0);
+		Torn.Watch.Lost(1);
+		Torn.Ships[0].bSinking = true;
+		Torn.Ships[0].bFire = true;
+		Torn.Ships[0].Down = 0.5;
+		Torn.Run(40.0);
+		Check(Torn.Alarms().size() == 1 && Torn.Began.back().What.bHull, "one that blew up rings nothing; her steel is still heard");
+		Torn.Ships[0].bUp = false;
+		Torn.Run(41.0);
+		Check(Torn.Hushed.empty(), "and no Hush takes that away");
+
+		// (a groan waiting or sounding is no part of an alarm: neither holds the next one up nor is dropped with one)
+		Fight Two;
+		Two.Add(1, "GER", "ca", 200.0);
+		Two.Add(2, "GER", "ca", 400.0);
+		Two.Run(30.0);
+		Two.Ships[0].bSinking = true;
+		Two.Ships[0].bUp = false;
+		Two.Ships[0].Down = 0.5;
+		Two.Ships[1].Torpedo = 10.0;
+		Two.Run(30.5);
+		Check(Two.Alarms().size() == 2 && Two.Began.size() >= 3, "a groan lies under another ship's alarm");
+
+		Fight Far;
+		Far.Add(1, "USA", "dd", 5000.0);
+		Far.Run(30.0);
+		Far.Ships[0].Planes = 100.0;
+		Far.Ships[0].Torpedo = 5.0;
+		Far.Ships[0].bFire = true;
+		Far.Watch.Found(1, Far.Now);
+		Far.Run(100.0);
+		Check(Far.Began.empty(), "out of hearing: nothing");
+		Fight Boat;
+		Boat.Add(1, "GER", "ss", 100.0);
+		Boat.Run(30.0);
+		Boat.Ships[0].Planes = 100.0;
+		Boat.Ships[0].bFire = true;
+		Boat.Ships[0].Torpedo = 5.0;
+		Boat.Run(60.0);
+		Boat.Ships[0].bSinking = true;
+		Boat.Ships[0].Down = 0.5;
+		Boat.Run(100.0);
+		Check(Boat.Began.empty(), "a submarine sounds none of these: her klaxon is her dive's");
+		Fight Merchant;
+		Merchant.Add(1, "UK", "mv", 100.0);
+		Merchant.Run(50.0);
+		Merchant.Watch.Found(1, Merchant.Now);
+		Merchant.Ships[0].Torpedo = 20.0;
+		Merchant.Run(52.0);
+		Merchant.Ships[0].bSinking = true;
+		Merchant.Run(70.0);
+		Check(Merchant.Alarms().size() == 2 && Is(Merchant, 0, "alert_torpedo", 1, 50.0, 50.3) && Is(Merchant, 1, "alert_abandon", 1, 55.0, 58.0), "a merchant ship: the torpedo and the order to leave her, no gong and no sonar: " + Told(Merchant, 1));
+
+		Fight Late;
+		Late.Add(1, "UK", "mv", 100.0);
+		Late.Add(2, "UK", "ca", 5000.0);
+		Late.Run(5.0);
+		Late.Ships[0].Torpedo = 10.0;
+		Late.Run(20.0);
+		Late.Ships[1].Metres = 200.0;
+		Late.Run(44.0);
+		Check(Late.Alarms().size() == 1 && Is(Late, 0, "alert_torpedo", 1, 5.0, 5.3), "no call to battle stations once a danger has been told: " + Told(Late, 1));
+
+		// (however thick the dangers come, never two alarms at once, and quiet between them)
+		uint64_t Dice = 12345;
+		auto Roll = [&Dice]() { Dice = Dice * 6364136223846793005ull + 1442695040888963407ull; return static_cast<double>(Dice >> 33) / 2147483648.0; };
+		Fight Wild;
+		for (int K = 1; K <= 12; ++K) Wild.Add(K, K % 2 ? "USA" : "JAP", K % 3 ? "dd" : "bb", 100.0 + 60.0 * K);
+		while (Wild.Now < 600.0)
+		{
+			ShipAlarm::Ship& One = Wild.Ships[static_cast<size_t>(Roll() * 12.0) % 12];
+			const double What = Roll();
+			if (What < 0.2) One.Planes = Roll() < 0.5 ? 800.0 : ShipAlarm::Never;
+			else if (What < 0.4) One.Torpedo = Roll() < 0.3 ? 15.0 : ShipAlarm::Never;
+			else if (What < 0.6) One.bFire = Roll() < 0.5;
+			else if (What < 0.75) Wild.Watch.Struck(One.Key, Roll() < 0.4, Wild.Now);
+			else if (What < 0.95) Wild.Watch.Found(One.Key, Wild.Now);
+			else if (Roll() < 0.3) One.bSinking = true;
+			Wild.Run(Wild.Now + 1.0);
+		}
+		const std::map<std::string, double> Long = { { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
+		const std::vector<Heard> W = Wild.Alarms();
+		std::set<std::string> Kinds;
+		double Rang = 0.0;
+		int Over = 0;
+		for (size_t K = 0; K < W.size(); ++K)
+		{
+			Kinds.insert(W[K].What.Take);
+			double Ends = W[K].At + Long.at(W[K].What.Take);
+			for (const std::pair<double, int>& H : Wild.Hushed)
+				if (H.first >= W[K].At && H.first < Ends && H.second == W[K].What.Ship) Ends = H.first;
+			if (K + 1 < W.size() && W[K + 1].At < Ends - 0.05) ++Over;
+			Rang += Ends - W[K].At;
+		}
+		Check(Over == 0, "ten wild minutes: never two alarms at once, not " + std::to_string(Over) + " times");
+		Check(Kinds.size() == 7, "and all seven are heard in them: " + std::to_string(Kinds.size()));
+		std::printf("ten wild minutes, 12 ships near the ear: %d alarms, ringing %.0f%% of the time\n", static_cast<int>(W.size()), Rang / 6.0);
+	}
+
+	void Tracks()
+	{
+		using ShipAlarm::Mover;
+		using ShipAlarm::Never;
+		using ShipAlarm::RunsAtHer;
+		const Mover Still{ 0.0, 0.0, 0.0, 0.0 };
+		Check(Near(RunsAtHer({ 0.0, -500.0, 0.0, 20.0 }, Still, 120.0, 60.0), 25.0), "straight at her: 500 m at 20 m/s, 25 s");
+		Check(Near(RunsAtHer({ 110.0, -500.0, 0.0, 20.0 }, Still, 120.0, 60.0), 25.0), "110 m ahead of her middle: close enough to fear");
+		Check(RunsAtHer({ 130.0, -500.0, 0.0, 20.0 }, Still, 120.0, 60.0) >= Never, "130 m: wide");
+		Check(RunsAtHer({ 0.0, 100.0, 0.0, 20.0 }, Still, 120.0, 60.0) >= Never, "past her and running on: nothing");
+		Check(RunsAtHer({ 0.0, -500.0, 0.0, 20.0 }, { 0.0, 0.0, 15.0, 0.0 }, 120.0, 60.0) >= Never, "she steams clear of it");
+		Check(Near(RunsAtHer({ 375.0, -500.0, 0.0, 20.0 }, { 0.0, 0.0, 15.0, 0.0 }, 120.0, 60.0), 25.0), "laid ahead of her as she steams: at her");
+		Check(RunsAtHer(Still, Still, 120.0, 60.0) >= Never, "neither moving: nothing");
+	}
+
+	/** What a frame costs the scene: a quiet sea is looked over five times a second, not sixty. */
+	void Cheap()
+	{
+		ShipAlarm::Watch Watch;
+		Watch.Read(Mix["shipAlarm"], false);
+		std::vector<ShipAlarm::Cue> Play;
+		std::vector<int> Hush;
+		std::vector<ShipAlarm::Ship> Ships(1);
+		Ships[0].Nation = "USA";
+		Ships[0].Class = "ca";
+		Ships[0].Metres = 5000.0;
+		int Looked = 0;
+		for (int K = 0; K < 6000; ++K)
+		{
+			const double Now = K / 60.0;
+			if (!Watch.Looks(Now)) continue;
+			if (K >= 3000) ++Looked;
+			Watch.Frame(Now, Ships, Play, Hush);
+		}
+		Check(Looked >= 200 && Looked <= 252, "a quiet sea: five looks a second: " + std::to_string(Looked) + " in 50 s");
+		Check(Watch.Has("torpedo") && Watch.Has("hull") && !Watch.Has("stations"), "it knows which dangers have a sound");
+	}
+
+	/** Brian's stamps: one word in the file leaves a sound out, and nothing else changes. */
+	void Dropped()
+	{
+		for (const char* Kind : { "torpedo", "abandon", "planes", "submarine", "fire", "hull" })
+		{
+			LandJson::Json Block = Mix["shipAlarm"], No;
+			std::string Error;
+			Check(LandJson::Parse("{\"alerts\":{\"" + std::string(Kind) + "\":{\"on\":false}}}", No, Error), "reads");
+			DeepSound::Lay(Block, No);
+			ShipAlarm::Watch Without, With;
+			Without.Read(Block, false);
+			With.Read(Mix["shipAlarm"], false);
+			Check(!Without.Has(Kind) && With.Has(Kind) && Without.Names().size() + (std::string(Kind) == "hull" ? 2 : 1) == With.Names().size(), std::string("on: false leaves out: ") + Kind);
+		}
 	}
 
 	void Ends()
@@ -276,7 +579,7 @@ namespace
 		std::set<std::string> New;
 		for (const std::string& Name : Mix["distance"].Keys)
 			if (!Was["distance"].Has(Name.c_str())) New.insert(Name);
-		Check(New == std::set<std::string>{ "sea_alarm", "sea_voices" }, "it adds two families and changes none");
+		Check(New == std::set<std::string>{ "sea_alarm", "sea_hull", "sea_voices" }, "it adds three families and changes none");
 		Check(Mix["distance"]["voices"]["silent"].Num() == Was["distance"]["voices"]["silent"].Num() && Mix["variety"]["pitchPercent"]["mg"].Num() == Was["variety"]["pitchPercent"]["mg"].Num(), "the field's own stay");
 		ShipAlarm::Watch Watch;
 		Watch.Read(Mix["shipAlarm"], false);
@@ -298,6 +601,11 @@ int main(int Many, char** Words)
 	Files(Words[1], Many > 2 && !std::strcmp(Words[2], "--takes"));
 	Opening();
 	Hits();
+	Dangers();
+	Together();
+	Tracks();
+	Cheap();
+	Dropped();
 	Ends();
 	Weights();
 	Off();

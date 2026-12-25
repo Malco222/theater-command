@@ -586,6 +586,7 @@ private:
 		TWeakObjectPtr<UAudioComponent> Player;
 		int32 Ship = 0;
 		double Along = 0.0;
+		bool bHull = false; // (her steel groaning: no alarm, and none is hushed with it)
 	};
 	TArray<FAboard> Aboard;
 	void RefilterSounds();
