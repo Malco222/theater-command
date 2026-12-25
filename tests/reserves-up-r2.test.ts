@@ -165,7 +165,7 @@ describe('one press', () => {
     expect(bound.length).toBeGreaterThan(0);
     const stop = TC.act(`moves:stop:${to}`);
     expect(stop.ok).toBe(true);
-    expect(stop.note).toMatch(/ stops? at .+ and waits? for your orders\.$/);
+    expect(stop.note).toMatch(/ stops? (?:at|in|on) .+ and waits? for your orders\.$/);
     const end = now();
     expect(end.corps.some((c) => marchOf(end, c) >= 0)).toBe(false);
   });
@@ -206,7 +206,7 @@ describe('who stays', () => {
     // (Some stand ready in a province just behind the front; the others are told why they wait.)
     for (const c of left) expect([...plan.full, ...plan.ready].some((x) => x.id === c.id)).toBe(true);
     expect([...plan.goals, ...plan.close].flatMap((x) => x.send).filter((w) => left.some((c) => c.id === w.c.id))).toEqual([]);
-    expect(section(TC.page('moves')!, 'BRING THE RESERVES UP').text).toMatch(/ corps find no place: .*the front is full, and so is the ground behind it\. They wait at /);
+    expect(section(TC.page('moves')!, 'BRING THE RESERVES UP').text).toMatch(/ corps find no place: .*the front is full, and so is the ground behind it\. They wait in /);
   });
 
   // (The playtest of round five, find 2: September 1941, the front full, and 22 corps left on the Saar and at Warsaw,
@@ -322,7 +322,7 @@ describe("the chief's list", () => {
     expect(rows[0].t).toBe(`${n} CORPS WAIT IN THE REAR`);
     expect(rows[0].t.length).toBeLessThanOrEqual(34);
     expect(rows[0].tone).toBeUndefined();
-    expect(rows[0].tip).toMatch(new RegExp(`^${n} corps stand behind the front with no order: .+ The front has room( for \\d+ of them)?, first of all at .+, and there is room just behind it\\. Open MOVE THE ARMY to see who would go where and send them at one press\\.`));
+    expect(rows[0].tip).toMatch(new RegExp(`^${n} corps stand behind the front with no order: .+ The front has room( for \\d+ of them)?, first of all in .+, and there is room just behind it\\. Open MOVE THE ARMY to see who would go where and send them at one press\\.`));
     // (HOLD THIS LINE is named only where the order can be given.)
     const flags = globalThis as Record<string, unknown>, was = flags.TC_HOLD_ORDER;
     flags.TC_HOLD_ORDER = false;

@@ -123,6 +123,54 @@ describe('one press for the armies with nothing worth doing', () => {
   }, 90000);
 });
 
+// (The campaign playtest of 25 December 2026: with four desks of the staff at work, HOLD is the chore left over, in 19 of
+// China's 24 months and 17 of the Soviet Union's. SEND THEM UP had its own EVERY MONTH, HOLD had none.)
+describe('the same order given once, for every month', () => {
+  interface Row { title: string; lines: string[]; buttons: Button[] }
+  const row = (): Row | undefined => (page().sections.find((x) => x.heading === 'EVERY MONTH')?.rows as Row[]).find((r) => r.buttons[0].act.startsWith('moves:hold:'));
+  const noted = (): string => (TC().page('moves') as { note: string }).note;
+
+  it('stands under EVERY MONTH beside the one for the rear, holds those that have nothing to do now, and can be taken back', () => {
+    const was = open(), kharkov = at(was, 'Kharkov').id;
+    expect([row()!.title, row()!.buttons[0].label]).toEqual(['Armies at the front with nothing to do wait for your order', 'HOLD THEM EVERY MONTH']);
+    expect(noted()).not.toContain('hold by themselves');
+    const did = act('moves:hold:1');
+    expect(did.ok).toBe(true);
+    expect(did.note).toMatch(/^From now on armies at the front with nothing to do hold their lines as each month opens\. One army holds its line now /);
+    expect(lulled(game())).toEqual([kharkov]);
+    expect([row()!.title, row()!.buttons[0].label]).toEqual(['Armies at the front with nothing to do hold their lines by themselves', 'STOP HOLDING THEM']);
+    expect(noted()).toContain('Armies at the front with nothing to do hold by themselves.');
+    // Taken back, the army that holds goes on holding, and the next month's wait for his order.
+    expect(act('moves:hold:0')).toMatchObject({ ok: true, note: 'From next month armies with nothing to do wait for your order.' });
+    expect(lulled(game())).toEqual([kharkov]);
+    expect(Object.keys(game().flags).filter((k) => k.startsWith('holdk'))).toEqual([]);
+    expect(row()!.buttons[0].act).toBe('moves:hold:1');
+  }, 60000);
+
+  it('does as each month opens what the press would do then, so the press never comes back', () => {
+    open(); act('moves:hold:1');
+    const kept = (TC().save() as { text: string }).text;
+    let pressed = 0;
+    for (let i = 0; i < 4; i++) {
+      TC().endMonth();
+      expect([i, frontNow(game()).idle]).toEqual([i, []]);
+      expect(page().top.some((x) => x.act === 'postidle')).toBe(false);
+    }
+    // The same months without the order: the press is asked for again.
+    const g = loadGame(kept)!; delete g.flags['holdk:SOV'];
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+    for (let i = 0; i < 4; i++) { TC().endMonth(); if (act('postidle').ok) pressed++; }
+    expect(pressed).toBeGreaterThan(0);
+  }, 200000);
+
+  it('is not there where the game does not offer HOLD THIS LINE', () => {
+    open(); delete doors.TC_HOLD_ORDER;
+    expect(row()).toBeUndefined();
+    expect(act('moves:hold:1').ok).toBe(false);
+    expect(game().flags['holdk:SOV']).toBeUndefined();
+  }, 60000);
+});
+
 describe('the count of the armies that wait', () => {
   it('counts those with a fair attack, open ground or danger beside them, and the newly raised; the others still come up last', () => {
     const g = open(), f = frontNow(g), round = (TC().view() as Did['view']).round;

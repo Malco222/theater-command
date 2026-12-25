@@ -26,6 +26,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townName } from '../src/campaign/towns';
 import { orderRepair } from '../src/campaign/turn';
+import { planKeeps } from '../src/campaign/townworth';
 import { sizeTerms } from '../src/campaign/unitcards';
 import { turnToDate } from '../src/core/ticket';
 import type { Game, Region } from '../src/campaign/types';
@@ -133,9 +134,9 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     start('GER');
     TC().endMonth();
     expect(stoodIn(game())?.towns).toBe(1);
-    // He spends the treasury on other things: as the month ends no town can pay for anything, and the row is gone.
+    // He spends the treasury on other things: as the month ends it holds no more than his staff keeps in hand, and the row is gone.
     const g = game();
-    g.nations.GER.pp = 0;
+    g.nations.GER.pp = planKeeps(g, 'GER');
     expect(TC().load(saveGame(g))).toBeTruthy();
     expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(false);
     // The next month opens with its income, the row is back (among the chores: the French beside the Saar take a row of
@@ -236,7 +237,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     g.nations.SWE.pp += 400000;
     const damaged = (n: number, at: number): Todo[] => {
       const h = loadGame(saveGame(g))! as Game;
-      for (const r of towns.slice(0, n)) setDamage(h, r, 12);
+      for (const r of towns.slice(0, n)) setDamage(h, r, 30); // (enough in the poorest of the five to be worth its price, repairs.ts REPAIR_BACK)
       setStood(h, { ruins: 6, 'ruins:at': at });
       expect(TC().load(saveGame(h))).toBeTruthy();
       TC().endMonth();

@@ -7602,7 +7602,7 @@ function cutOffNews(g: Game): void {
     if (!fresh || ring.corps < 3 || ring.men < 60000) continue;
     g.flags[`ring:${reg}`] = g.turn;
     const who = Object.keys(ring.by).sort((a, b) => ring.by[b] - ring.by[a]);
-    const adj = who.map((id) => g.nations[id].adj).join(' and ');
+    const adjs = who.map((id) => g.nations[id].adj), adj = adjs.length > 2 ? `${adjs.slice(0, -1).join(', ')} and ${adjs[adjs.length - 1]}` : adjs.join(' and ');
     // An army that has been living on a surrounded town's stores was told of the ring when it closed.
     const spent = g.flags[`pktx:${reg}`] === 1;
     headline(g, 'battle', spent

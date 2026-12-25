@@ -392,7 +392,9 @@ function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void 
  * use of the Azores": no ground changes hands, and "Portugal sells the Azores to Australia" read as if it did (24
  * December 2026, from a war as America). Words only.
  */
-const sellsWords = (row: BargainRow): string => (row.gives.base ? `leases the use of ${row.name}` : `sells ${row.name}`);
+const sellsWords = (row: BargainRow, goods = row.name): string => (row.gives.base ? `leases the use of ${goods}` : `sells ${goods}`);
+/** A contract's goods in a sale to this country: the old buyer's name is no part of them in a sale to another ("Romania sells Romanian oil for Italy to Japan", 25 December 2026). Words only. */
+export const goodsTo = (row: BargainRow, B: Nation): string => row.name.replace(/ for ([A-Z][a-z]+)$/, (all: string, old: string) => (old === B.name ? all : ''));
 
 /** Starts a term: the seller sells to this buyer (or to nobody) for the next 'term' months. */
 function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, ctx: TradeCtx, quiet = false, from = g.turn): void {
@@ -403,8 +405,8 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
   if (quiet) return;
   const S = g.nations[row.seller], B = buyer ? g.nations[buyer] : null;
   // (The price is the winning sealed bid: only the seller and the buyer are told it. Everyone else hears who buys.)
-  const plain = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
-  const words = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
+  const plain = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
+  const words = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
   const me = g.human;
   if (me && (me === row.seller || me === buyer)) headline(g, 'info', words, me, capOf(g, row.seller));
   else if (me && was === me) headline(g, 'info', `${plain} Your term is over.`, me, capOf(g, row.seller));
@@ -513,7 +515,7 @@ function setSplit(g: Game, row: BargainRow, a: string, b: string, bids: Record<s
   h.half = { buyer: b, price: bids[b], way: 'none', seas: [], lost: 0, share: 0 };
   refresh(g, row, h, ctx);
   const S = g.nations[row.seller], A = g.nations[a], B = g.nations[b], me = g.human;
-  const plain = `${S.name} sells ${row.name} half to ${theName(A)} and half to ${theName(B)} for a year.`;
+  const plain = `${S.name} sells ${goodsTo(row, A)} half to ${theName(A)} and half to ${theName(B)} for a year.`;
   if (me && (me === row.seller || me === a || me === b)) {
     const priced = me === row.seller ? ` ${The(A)} pays ${money(bids[a] * SPLIT.part)} a month and ${theName(B)} ${money(bids[b] * SPLIT.part)}; neither side's patience with you falls for it.` : ` Your half costs ${money(bids[me] * SPLIT.part)} a month.`;
     headline(g, 'info', plain + priced, me, capOf(g, row.seller));

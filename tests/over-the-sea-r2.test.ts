@@ -14,6 +14,7 @@ import { FAIR } from '../src/campaign/openground';
 import { planReserves } from '../src/campaign/reserves';
 import { SEA_LOST, SEA_MOST, SEA_SAFE, planSea } from '../src/campaign/seareserves';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { placesSaid } from '../src/campaign/towns';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -113,7 +114,8 @@ describe('corps that only ships can bring to the front', () => {
       const g = game();
       // (Two corps wait at Stettin in the German war, and so few have no row.)
       // (And Misrata stands empty beside six divisions, four months away: nobody would be there in time. So Italy holds it here.)
-      if (save === 'feel2-ger-may1941') { addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(g, 'ITA', 'Misrata Corps', 'inf', 5, 'Misrata', {}); addCorps(g, 'UK', 'Sirte Corps', 'inf', 3, 'Sirte', {}); }
+      // (And the two Norwegian divisions beside an empty Oslo are gone: they are a row of their own, which takes this one's place.)
+      if (save === 'feel2-ger-may1941') { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(g, 'ITA', 'Misrata Corps', 'inf', 5, 'Misrata', {}); addCorps(g, 'UK', 'Sirte Corps', 'inf', 3, 'Sirte', {}); }
       TC().load(saveGame(g)); TC().r2Ship(SHIP);
       const row = (TC().view() as { todo: { t: string; tip: string }[] }).todo.find((x) => / CORPS WAIT FOR SHIPS$/.test(x.t))!, press = page().top.find((b) => b.act === 'moves:sea');
       told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);
@@ -206,7 +208,7 @@ describe('the shores he could land on', () => {
     expect(byId(after, x.corps).some((c) => c && c.reg === x.to)).toBe(true);
     expect(allied(after, 'UK', after.regions[x.to].ctrl)).toBe(true);
     const twice = act(what);
-    expect([twice.ok, twice.note]).toEqual([false, `Nobody at ${g.regions[x.from].name} can sail there now: the troops, the ships or the sea have changed since.`]);
+    expect([twice.ok, twice.note]).toEqual([false, placesSaid(g, `Nobody at ${g.regions[x.from].name} can sail there now: the troops, the ships or the sea have changed since.`)]);
   });
 
   it('says nothing to a country at peace, or to one whose ships carry nobody', () => {

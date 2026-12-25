@@ -43,9 +43,9 @@ const once = (words: string): void => {
 };
 
 describe('the seventh round\'s picture steps say what the rules give', () => {
-  it('has seventeen steps, each numbered above it', () => {
-    expect(orders).toHaveLength(17);
-    for (let i = 1; i <= 17; i++) expect(steps).toMatch(new RegExp(`^# ${String(i).padStart(3, '0')}: `, 'm'));
+  it('has twenty-two steps, each numbered above it', () => {
+    expect(orders).toHaveLength(22);
+    for (let i = 1; i <= 22; i++) expect(steps).toMatch(new RegExp(`^# ${String(i).padStart(3, '0')}: `, 'm'));
   });
 
   it('Belgium, May 1940: the stronger enemy beside Antwerp', () => {
@@ -101,5 +101,19 @@ describe('the seventh round\'s picture steps say what the rules give', () => {
     says(`"${sea[0].lines.at(-1)}"`);
     press('SHIP 2 CORPS OUT');
     says(`"${moves().headline}"`);
+  }, 120000);
+
+  it('the Soviet Union, December 1941: an order to hold, given once', () => {
+    load('feel3-sov-dec1941');
+    expect(orders).toContain(`press\t${row('22 CORPS WAIT IN THE REAR').t}`);
+    expect(row('22 CORPS WAIT IN THE REAR').k).toBe('page:moves');
+    const every = part('EVERY MONTH');
+    expect(every).toHaveLength(2);
+    for (const r of every) says(`"${r.title}"`);
+    says(`under it "${every[1].lines[0]}"`);
+    once('HOLD THEM EVERY MONTH');
+    press('HOLD THEM EVERY MONTH');
+    const now = part('EVERY MONTH')[1];
+    says(`"${now.title}" with ${now.buttons[0].label}`);
   }, 120000);
 });

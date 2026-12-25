@@ -2,7 +2,8 @@
 // to 13,591 in seventeen months with nothing on order, and RUN QUIET MONTHS went past every one of them).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { idleMonth, idleTold } from '../src/campaign/townworth';
+import { arsenalOffers } from '../src/campaign/turn';
+import { TOWN_WORTH, bankFull, idleMonth, idleTold, planKeeps } from '../src/campaign/townworth';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -95,6 +96,67 @@ describe('money that does nothing', () => {
     const left = row();
     if (left) { expect(left.k).toBe('page:home'); expect(left.tip).toMatch(/^[\d,]+ lies idle: it would pay for an? [a-z ]+ at /); }
   });
+
+  // (Find 46 of the campaign playtest of 25 December 2026: one market hall counted as an order, so Germany's treasury went
+  // from 4,421 to 62,000 in 24 months of building in towns with no word of it.)
+  it('speaks also while he builds in his towns, once the treasury fills all the same, and is silent once a corps is ordered', () => {
+    const builds = (): void => {
+      const towns = (TC().page('home') as { home: { towns: { region: number; best: { act: string; ok: boolean } | null }[] } }).home.towns;
+      const act = towns.filter((t) => t.region >= 0).map((t) => t.best).find((b) => b?.ok && b.act.startsWith('civic:'))?.act;
+      if (act) expect((TC().act(act) as { ok: boolean }).ok).toBe(true);
+    };
+    const germany = (pp: number): void => {
+      TC().start({ human: 'GER', seed: 5, view: 'grand' });
+      change((g) => { g.nations.GER.pp = pp / 100; });
+      builds();
+    };
+    germany(20000);
+    expect(war().nations.GER.queue.map((b) => b.what)).toEqual(['civic']);
+    TC().quietBegin();
+    for (let k = 0; k < 2; k++) { TC().endMonth(); expect([row(), idleStops()]).toEqual([undefined, []]); builds(); }
+    TC().endMonth();
+    expect(war().nations.GER.queue.length).toBeGreaterThan(0);
+    const said = row()!;
+    expect(said.tip).toMatch(/^[\d,]+ lies idle: it would pay for an? [a-z ]+ corps, or an? .+\. What you build takes only a part of it: the treasury has grown for 3 months, and no corps, aircraft or ship is on order\. Open BUILD to spend it\.$/);
+    expect(said.k).toBe('arsenal');
+    expect(idleStops()).toHaveLength(1);
+    // With corps on order for half of it or more it is no idle money; one brigade among all of it changes nothing but the words.
+    const kept = text(), corps = (cost: number): void => change((g) => { const b = g.nations.GER.queue[0]; g.nations.GER.queue.push({ ...b, id: b.id + 1000, what: 'corps', kind: 'inf', divs: 3, name: 'Test Corps', item: undefined, cost }); });
+    corps(war().nations.GER.pp / 2);
+    expect(row()).toBeUndefined();
+    TC().load(kept);
+    corps(5);
+    expect(row()!.tip).toContain('What is on order takes only a part of it: the treasury has grown for 3 months. Open BUILD to spend it.');
+    // Said once, not month after month, until the money has doubled.
+    TC().load(kept);
+    expect(row()!.tip).toBe(said.tip);
+    builds();
+    TC().endMonth();
+    expect([row(), idleStops()]).toEqual([undefined, []]);
+    // A treasury of an army's month is none, while something is built.
+    germany(6000);
+    for (let k = 0; k < 3; k++) { TC().endMonth(); expect(row()).toBeUndefined(); builds(); }
+  }, 120000);
+
+  // (The same playtest's second round: America's treasury went to 15,920 and Turkey's to 11,768 with no word of it, for the
+  // staff's plan was paid each month and what it left was looked at, not what the month had opened with.)
+  it('looks at the treasury the month opened with, whatever the plan took of it', () => {
+    TC().start({ human: 'GER', seed: 5, view: 'grand' });
+    change((g) => { g.nations.GER.pp = 124; });
+    const left: number[] = [];
+    let told: Todo | undefined;
+    for (let k = 0; k < 6 && !(told = row()); k++) {
+      const plan = (TC().page('home') as { home: { towns: { region: number; best: { act: string; ok: boolean } | null }[] } }).home.towns.find((t) => t.region === -1)?.best;
+      expect((TC().act(plan!.act) as { ok: boolean }).ok).toBe(true);
+      const g = war(), price = arsenalOffers(g).find((o) => o.key === 'corps:inf')!.cost;
+      left.push((g.nations.GER.pp - planKeeps(g, 'GER')) / price);
+      expect(bankFull(g, 'GER', price, 200)).toBe(true);
+      TC().endMonth();
+    }
+    expect(told?.tip).toMatch(/^1\d,\d{3} lies idle: it would pay for .+\. What you build takes only a part of it: the treasury has grown for 3 months, and no corps, aircraft or ship is on order\./);
+    // (What the plan left would have paid for less than two infantry corps over what it keeps, in the first of those months.)
+    expect(left[0]).toBeLessThan(TOWN_WORTH.bank);
+  }, 120000);
 
   it('leaves no trace in a war while he has nothing idle', () => {
     romania(100);

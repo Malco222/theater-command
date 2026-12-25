@@ -4,7 +4,7 @@
 
 import { frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft } from '../../../src/campaign/openground';
 import type { Game } from '../../../src/campaign/types';
-import { cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
+import { NOT_UP, cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** Rows of each kind on the page; the rest are counted in one line. */
 const ROWS = 8, LEFT_ROWS = 3;
@@ -140,6 +140,32 @@ export function holdTheIdle(s: Game): { ok: boolean; note: string } {
     note: !n ? 'No army at the front is waiting with nothing to do.'
       : `${cap(armies(n))} ${one ? 'holds its line' : 'hold their lines'} now and ${one ? 'asks' : 'ask'} for no more orders. ${one ? 'It comes' : 'Each comes'} back by itself when an attack from there looks fair, ground beside it lies open, an enemy army comes close or the front has moved on.`,
   };
+}
+
+/**
+ * The same order given once for every month (the playtest of 25 December 2026: of the chores of a month at the front this is the
+ * one the staff left over, 19 months of 24 as China and 17 as the Soviet Union). As each month opens, after the marches and
+ * the corps sent up, it does what the button would do then; the armies come back by themselves as they do from the button.
+ */
+export const holdKept = (g: Game): boolean => g.flags[`holdk:${g.human}`] === 1;
+/** What that order does as his month opens: the provinces whose armies it told to hold. */
+export const holdMonth = (g: Game): number[] => (g.human && holdKept(g) ? holdIdle(g) : []);
+/** Its row under EVERY MONTH. */
+export function everyMonthHold(g: Game, me: string, up: boolean): PageRow {
+  const on = holdKept(g);
+  return {
+    nat: me, title: on ? 'Armies at the front with nothing to do hold their lines by themselves' : 'Armies at the front with nothing to do wait for your order',
+    lines: [on ? 'As each month opens they are told to hold. Each comes back when an attack from there looks fair, ground beside it lies open or an enemy army comes close.' : `You can say it once: then they are told to hold as each month opens, as HOLD ... WITH NOTHING TO DO does.`],
+    buttons: [on ? { label: 'STOP HOLDING THEM', act: 'moves:hold:0', ok: up, tip: up ? 'Takes the order back: from next month such armies wait for you. Those that hold now go on holding until something changes.' : NOT_UP }
+      : { label: 'HOLD THEM EVERY MONTH', act: 'moves:hold:1', ok: up, tip: up ? 'Tells those with nothing to do now to hold their lines, and from now on the ones that have nothing to do as each month opens, without another press.' : NOT_UP }],
+  };
+}
+/** A press on that row's button. */
+export function keepHolding(g: Game, on: boolean): { ok: boolean; note: string } {
+  if (!on) { delete g.flags[`holdk:${g.human}`]; return { ok: true, note: 'From next month armies with nothing to do wait for your order.' }; }
+  g.flags[`holdk:${g.human}`] = 1;
+  const now = holdTheIdle(g);
+  return { ok: true, note: `From now on armies at the front with nothing to do hold their lines as each month opens.${now.ok ? ` ${now.note}` : ''}` };
 }
 
 /**

@@ -23,9 +23,11 @@ import { wishMoney } from './wish';
  * `back`: a building that earns its price back within this many months is worth its place on his list; a slower one is
  * a small gain. `save`: the plan would rather wait this many months for the best building than buy a poor one.
  * `upkeep`: the months of upkeep and orders the plan keeps in hand. `grown`: the months the treasury grows with nothing
- * bought before the money is called idle. `wounded`: the men a month a hospital must bring back to count while men are short.
+ * bought before the money is called idle. `bank`: how many infantry corps the treasury would pay for, over what the plan
+ * keeps in hand, before it is idle although towns are being built. `wounded`: the men a month a hospital must bring back
+ * to count while men are short.
  */
-export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, wounded: 500 } as const;
+export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, wounded: 500 } as const;
 
 const TOP = 3;
 
@@ -297,6 +299,20 @@ export interface IdleMoney { months: number; at: number; fresh: boolean }
 export function idleMonth(was: IdleMoney, spare: boolean, had: number, has: number): IdleMoney {
   if (!spare) return { months: 0, at: 0, fresh: false };
   return { months: Math.min(999, was.months + (has > had + 1e-9 ? 1 : 0)), at: was.at, fresh: false };
+}
+
+/**
+ * Whether a treasury fills although something is on order: what the plan does not keep in hand of `purse` would pay for
+ * TOWN_WORTH.bank infantry corps (`price` each), and the corps, aircraft and ships on order come to less than half of that.
+ * (Find 46 of the campaign playtest of 25 December 2026: a player who builds in his towns every month always has something
+ * on order, so Germany's treasury went from 4,421 to 26,670 in 24 months, and to 62,000 without the staff's plan, with no
+ * word of it. And its second round: one brigade on order among 15,000 kept the row silent, and so did the plan itself. A
+ * player who pays it each month hands the month over with what it left, 57 to 110 points in America, while the treasury
+ * opened higher month after month, 159 at the last: so `purse` is what the month opened with.)
+ */
+export function bankFull(g: Game, nat: string, price: number, purse = g.nations[nat].pp): boolean {
+  const idle = purse - planKeeps(g, nat), units = g.nations[nat].queue.reduce((sum, b) => sum + (b.what === 'corps' || b.what === 'air' || b.what === 'ship' ? b.cost : 0), 0);
+  return idle >= TOWN_WORTH.bank * price && units < idle / 2;
 }
 
 /** Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again only when it has doubled since. */
