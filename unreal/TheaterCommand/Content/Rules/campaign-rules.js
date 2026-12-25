@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6bf5f384e 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7fe2c014f 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32430,7 +32430,7 @@
     hasAirfield: () => hasAirfield,
     heldOf: () => heldOf3,
     homeCommand: () => homeCommand,
-    homeOf: () => homeOf3,
+    homeOf: () => homeOf2,
     hoursOf: () => hoursOf,
     isOffensive: () => isOffensive,
     joinPilots: () => joinPilots,
@@ -66055,421 +66055,6 @@
     return best;
   }
 
-  // ../../src/campaign/lastseat.ts
-  var DESCENT = open_default.descent;
-  var LANDS_AT = DESCENT?.odds ?? 1.5;
-  var WAVE2 = Math.min(STACK, DESCENT?.strength?.wave ?? 3);
-  var SEAT_LEAST = 3;
-  var SEAT_MARGIN = 1.25;
-  var weight3 = (cs) => cs.reduce((s, c) => s + c.divs * c.str, 0);
-  var holding = (g2, nat, r) => [...r.units, ...r.garr ?? []].filter((u) => !u.dead && allied(g2, u.nat, nat) && (fights(u) || u.kind === "fort"));
-  var SEAT_NEAR = 0.1;
-  function seatIsLast(g2, nat) {
-    const n = g2.nations[nat];
-    if (nat !== g2.human || !n?.alive || n.capital < 0 || !inExile(g2, nat)) return null;
-    const seat5 = g2.regions[n.capital];
-    if (!allied(g2, nat, seat5.ctrl) || seatAfter(g2, nat, SEAT_NEAR)) return null;
-    const inside2 = g2.corps.reduce((s, c) => c.nat === nat && !c.dead && c.reg === seat5.id ? s + c.divs * c.str : s, 0);
-    const army2 = n.armyPeak > 0 ? Math.max(0, Math.min(1, (armySize(g2, nat) - inside2) / n.armyPeak)) : 1;
-    const score = (more) => COLLAPSE.capital + COLLAPSE.home * (homeLost(g2, nat) + seatShare(g2, nat) + more) + COLLAPSE.army * (1 - army2) + exhausted(g2, nat) + willLost(g2, nat);
-    if (score(SEAT_NEAR) < n.resilience) return null;
-    return !seatAfter(g2, nat) && score(0) >= n.resilience ? "sure" : "near";
-  }
-  var seaThreat = (g2, nat, seen2 = sightOf(g2, nat)) => seatIsLast(g2, nat) ? landingAt(g2, nat, seen2) : null;
-  function landingAt(g2, nat, seen2) {
-    if (nat !== g2.human || !g2.nations[nat]?.alive || g2.nations[nat].capital < 0 || !inExile(g2, nat)) return null;
-    const seat5 = g2.regions[g2.nations[nat].capital], last = seatIsLast(g2, nat);
-    if (!allied(g2, nat, seat5.ctrl) || !seat5.seas.length || besieged(g2, seat5)) return null;
-    const { ports, ships } = seaComers(g2, nat, seat5, seen2, -1, false);
-    const mine6 = holding(g2, nat, seat5), own2 = weight3(mine6);
-    let best = null;
-    for (const p of ports) {
-      const wave = p.troops.filter((c) => c.nat === p.nat).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id).slice(0, Math.min(WAVE2, g2.nations[p.nat].sealift));
-      if (!wave.length) continue;
-      const odds2 = hostileUnits(g2, seat5, p.nat).length ? assess(g2, wave, seat5, landingOpts(g2, wave, seat5)).odds : townHeld(g2, seat5) ? assess(g2, wave, seat5, { town: true }).odds : Infinity;
-      if (!best || odds2 > best.odds) best = { nat: p.nat, at: p.at, wave, weight: weight3(wave), odds: odds2, corps: mine6.length, own: own2, open: odds2 >= LANDS_AT || own2 < 1, last };
-    }
-    if (best) return best;
-    const who = ports[0]?.nat ?? ships?.nat;
-    return who && atWar(g2, nat, who) ? { nat: who, at: -1, wave: [], weight: 0, odds: 0, corps: mine6.length, own: own2, open: own2 < 1, last } : null;
-  }
-  function seatGuard(g2, nat, seen2 = sightOf(g2, nat)) {
-    const t = landingAt(g2, nat, seen2);
-    if (!t) return 0;
-    return !t.last ? SEAT_LEAST : Math.max(SEAT_LEAST, Number.isFinite(t.odds) ? t.own * t.odds * SEAT_MARGIN / LANDS_AT : t.weight * SEAT_MARGIN);
-  }
-  function seatShort(g2, nat, gone, seen2 = sightOf(g2, nat), ask = gone) {
-    const asked4 = seatGuard(g2, nat, seen2);
-    if (!asked4) return null;
-    const going2 = new Set(gone);
-    let left = weight3(holding(g2, nat, g2.regions[g2.nations[nat].capital]).filter((c) => !going2.has(c)));
-    if (left >= asked4) return null;
-    const stay = [];
-    for (const c of [...ask].filter(fights).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id)) {
-      if (left >= asked4) break;
-      stay.push(c);
-      left += c.divs * c.str;
-    }
-    return { sea: landingAt(g2, nat, seen2), stay };
-  }
-
-  // ../../src/campaign/seat.ts
-  function openRoad(g2, nat, seen2 = sightOf(g2, nat), asIf2 = {}) {
-    const n = g2.nations[nat];
-    return n && n.capital >= 0 ? openRoadTo(g2, nat, g2.regions[n.capital], seen2, asIf2) : null;
-  }
-  function openRoadTo(g2, nat, seat5, seen2 = sightOf(g2, nat), asIf2 = {}) {
-    if (g2.flags.open !== 1) return null;
-    const ours2 = (u) => !u.dead && allied(g2, u.nat, nat);
-    const weight9 = (cs) => cs.reduce((sum4, u) => sum4 + u.divs * u.str, 0);
-    const inSeat = [...seat5.units, ...seat5.garr ?? []].filter((u) => ours2(u) && !asIf2.gone?.has(u));
-    let best = null, most = 0;
-    for (const mid of seat5.nb) {
-      if (mid === asIf2.notVia) continue;
-      const via = g2.regions[mid];
-      const held4 = allied(g2, nat, via.ctrl);
-      if (!held4 && !atWar(g2, via.ctrl, nat)) continue;
-      const onRoad = held4 ? [...via.units, ...via.garr ?? []].filter(ours2) : [];
-      const own2 = weight9(onRoad) + weight9(inSeat);
-      for (const far2 of via.nb) {
-        if (far2 === seat5.id || seat5.nb.includes(far2) || !seen2[far2]) continue;
-        const foes = g2.regions[far2].units.filter((u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, nat) && (!gunsRule(g2) || fights(u)));
-        const foe = weight9(foes);
-        if (!foes.length || foe <= own2) continue;
-        const by2 = /* @__PURE__ */ new Map();
-        for (const u of foes) by2.set(armyOf(u), (by2.get(armyOf(u)) ?? 0) + u.divs * u.str);
-        const over = foe / (own2 + 0.1);
-        if (best && over <= most) continue;
-        most = over;
-        best = { by: [...by2.keys()].sort((a, b) => by2.get(b) - by2.get(a) || (a < b ? -1 : 1))[0], from: far2, via: mid, foe, own: own2, barred: onRoad.length, bare: !inSeat.length };
-      }
-    }
-    return best;
-  }
-  function seatLeftOpen(g2, nat, gone, target, seen2 = sightOf(g2, nat), ask = gone) {
-    const cap25 = g2.nations[nat]?.capital ?? -1;
-    if (g2.flags.open !== 1 || cap25 < 0 || target.id === cap25) return null;
-    const left = gone.filter((c) => c.reg === cap25);
-    if (!left.length) return null;
-    const threat2 = (u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, nat) && (!gunsRule(g2) || fights(u));
-    const beside = g2.regions[cap25].nb.find((j) => j !== target.id && !!seen2[j] && g2.regions[j].units.some(threat2));
-    if (beside !== void 0) return { beside };
-    const road = openRoad(g2, nat, seen2, { gone: new Set(left), notVia: target.id });
-    return road ? { road } : seatShort(g2, nat, left, seen2, ask.filter((c) => c.reg === cap25));
-  }
-
-  // ../../data/campaign/liberation.json
-  var liberation_default = {
-    _about: "The fall of nations and their return. Every fall is kept on a roll that both interfaces read, in every campaign. The return is a rule of the grand campaign only: a country beaten in the field comes back at a month's end, when its capital is in the hands of an alliance member at war with the country that conquered it (or whose conqueror has itself fallen) and no corps at war with that holder stands in the capital or next to it (forts left out): never in the middle of a month's fighting (ruling 229, part 2). 'gap' is how many months must pass after the fall first: it never returns at the end of the month it fell in. The freed country joins its liberator's alliance, is at war with its liberator's enemies, and takes back every province of its own that its new allies hold. 'never' lists countries that do not return (Vichy is a government, not a country: its ground goes back to a freed France). A country annexed outright or divided by treaty does not return either, and nor does anyone in the last act of the grand campaign, when there are no alliances left to join. The League frees only countries that could be members of it. 'army' is what a freed country puts in the field the day it returns: one corps, and one more for every 'perVp' victory points of home ground it has on the map, up to 'most', each of 'divs' divisions of infantry at 'str' strength, 'org' organisation and 'xp' experience. A freed country stands for as long as its capital does: it cannot be brought down again while the capital is in its own side's hands.",
-    gap: 1,
-    never: ["VIC"],
-    army: { perVp: 12, most: 3, divs: 2, str: 0.8, org: 0.6, xp: 0.1 },
-    finish: { _note: "Finishing the war together (rulings 111 and 115; finish.ts; the grand campaign, never its last act). When an alliance's chief enemy falls (the leader of the other alliance, diplomacy.json 'leaders': Germany for the Allies), every computer-run great power that was at war with it gives notice to each great power its allies are still fighting and it is at peace with, and is at war with it 'notice' months after the fall (the Soviet Union and Japan, three months after Germany's surrender); its staff then presses that war for 'push' months at least, as it does the wars it is in already against the great powers still standing. The same holds for a great power left with no enemy great power of its own standing, whoever it was that fell; one that still has an enemy great power to beat, and has not seen the chief enemy fall, goes on as it was. It holds at every stop of the history dial and never binds the player's own country. Vichy does not outlive Germany, nor a France that is free again in its own capital: at the end of the month in which France stands free in Paris, or of the month Germany falls with France free, Vichy's ground at home and overseas is France's and its troops answer to France, unless a player is playing it (it ended so in August 1944, with Germany standing). A freed country takes up again, as it returns, every war it was in when it fell that its liberator's alliance is still fighting. 'before' true is this, the letter of ruling 115(b) and (c) (the design director's b498: three wars nobody plays of twenty-four end a month or two earlier, the middle war and the quarters unchanged). 'before' false makes both wait for the chief enemy's fall, so that a war nobody plays goes as it did until then.", notice: 3, push: 4, before: true },
-    lines: {
-      freed: "{Name} is liberated. {adj} troops hold {capital}, and {name} returns to the war {side}.",
-      freedAfter: "{Name} is liberated. With {foe} beaten, {capital} is in {adj} hands, and {name} returns {side}.",
-      freedSelf: "{Name} is liberated. {adj} troops hold {capital}: the country is yours to lead again, {side}.",
-      sides: { allies: "beside the Allies", axis: "beside the Axis", league: "as a member of the League" }
-    }
-  };
-
-  // ../../src/campaign/liberation.ts
-  var LIB = liberation_default;
-  var fill9 = (line, vars) => line.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
-  var liberationRules = (g2) => g2.flags.open === 1 && !g2.flags.dom;
-  var homeOf = (X, r) => !r.overseas && (r.owner === X.id || X.id === "FRA" && r.owner === "VIC" && r.vichy);
-  function recordFall(g2, nat, by2, how) {
-    const X = g2.nations[nat];
-    if (!X) return;
-    let provinces = 0;
-    for (const r of g2.regions) if (r.owner === nat && !r.overseas) provinces++;
-    const week = newsWeek(g2);
-    g2.passings.push({
-      id: g2.passings.length + 1,
-      turn: g2.turn,
-      week,
-      kind: "fell",
-      nat,
-      by: by2,
-      how,
-      capital: X.capital,
-      provinces,
-      weeks: (g2.turn - 1) * 4 + week,
-      ...g2.human === nat ? { player: true } : {}
-    });
-  }
-  function rememberWars(g2, nat) {
-    if (g2.flags.open !== 1) return;
-    for (const k of Object.keys(g2.flags)) if (k.startsWith(`fw:${nat}:`)) delete g2.flags[k];
-    for (const e of g2.nations[nat]?.atWar ?? []) if (g2.nations[e]?.alive) g2.flags[`fw:${nat}:${e}`] = g2.turn;
-  }
-  var warsAtFall = (g2, nat) => Object.keys(g2.flags).filter((k) => k.startsWith(`fw:${nat}:`)).map((k) => k.slice(4 + nat.length)).sort();
-  function chiefFallen(g2, nat) {
-    const b = g2.nations[nat] ? bloc(g2.nations[nat]) : null;
-    if (b !== "allies" && b !== "axis") return false;
-    const chief = g2.nations[leaderOf(g2, b === "allies" ? "axis" : "allies", DIPLOMACY.leaders)];
-    return !!chief && !chief.alive;
-  }
-  function rejoinWars(g2, nat, by2) {
-    const out = [];
-    for (const e of warsAtFall(g2, nat)) {
-      if (e === nat || !g2.nations[e]?.alive || allied(g2, nat, e) || atWar(g2, nat, e)) continue;
-      if (!Object.values(g2.nations).some((A3) => A3.alive && A3.id !== nat && allied(g2, A3.id, by2) && A3.atWar.includes(e))) continue;
-      if (truceBars(g2, nat, e)) continue;
-      setWar(g2, nat, e);
-      g2.flags[`war:${nat}:${e}`] = g2.turn;
-      out.push(e);
-    }
-    return out;
-  }
-  function rollFromMemory(g2) {
-    const out = [];
-    for (const X of Object.values(g2.nations)) {
-      if (X.alive || X.dormant || !X.fellOn) continue;
-      let provinces = 0;
-      for (const r of g2.regions) if (homeOf(X, r)) provinces++;
-      const how = X.fellOn.how ?? (X.capital >= 0 && g2.regions[X.capital].owner !== X.id ? "annexed" : "beaten");
-      out.push({ id: 0, turn: X.fellOn.turn, week: X.fellOn.week, kind: "fell", nat: X.id, by: X.fellOn.to, how, capital: X.capital, provinces, weeks: (X.fellOn.turn - 1) * 4 + X.fellOn.week });
-    }
-    out.sort((a, b) => a.turn - b.turn || a.week - b.week || (a.nat < b.nat ? -1 : 1));
-    out.forEach((p, i) => {
-      p.id = i + 1;
-    });
-    return out;
-  }
-  var passingsIn = (g2, turn2) => turn2 === void 0 ? g2.passings : g2.passings.filter((p) => p.turn === turn2);
-  function whyNoReturn(g2, nat) {
-    const X = g2.nations[nat];
-    if (!X || X.alive) return "It has not fallen.";
-    if (g2.flags.open !== 1) return "Countries return only in the grand campaign.";
-    if (g2.flags.dom) return "In the last act there are no alliances left to restore it.";
-    if (X.dormant || !X.fellOn || X.capital < 0 || LIB.never.includes(nat)) return "It has no country on the map to return to.";
-    const cap25 = g2.regions[X.capital];
-    if (X.fellOn.how === "annexed" || cap25.owner !== nat) return "It was annexed outright: there is no country left to restore.";
-    if (X.fellOn.how === "terms" || !cap25.cap) return "It left the war by treaty and was divided by the terms.";
-    return null;
-  }
-  function whyNotFreedBy(g2, nat, by2, soon = false) {
-    const never = whyNoReturn(g2, nat);
-    if (never) return never;
-    const X = g2.nations[nat], H = g2.nations[by2];
-    if (!H || !H.alive || by2 === nat) return "Nobody is there to free it.";
-    const V = g2.nations[X.fellOn.to];
-    const side6 = bloc(H);
-    if (V && (by2 === V.id || allied(g2, by2, V.id))) return `${theName(H, true)} stands with its conqueror.`;
-    if (V?.alive && !atWar(g2, by2, V.id)) return `${theName(H, true)} is not at war with ${theName(V)}.`;
-    if (!side6) return `${theName(H, true)} belongs to no alliance: what it takes it keeps as a conquest.`;
-    if (side6 === "league" && !small(nat)) return "The League restores only countries that could be members of it.";
-    if (!soon && g2.turn - X.fellOn.turn < LIB.gap) return "It fell only this month.";
-    return null;
-  }
-  function capitalThreat(g2, cap25, holder) {
-    const foe = (r) => [...r.units, ...r.garr ?? []].some((u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, holder));
-    return { inIt: foe(cap25), next: cap25.nb.some((j) => foe(g2.regions[j])) };
-  }
-  var monthsEnd = (g2, X) => g2.turn - (X.fellOn?.turn ?? -Infinity) < LIB.gap ? "the end of next month" : "the month's end";
-  function handBack(g2, X) {
-    let back = 0;
-    for (const r of g2.regions) {
-      const mine6 = r.owner === X.id || X.id === "FRA" && r.owner === "VIC" && r.vichy;
-      if (!mine6 || r.ctrl === X.id || r.ctrl === "VIC" || !allied(g2, X.id, r.ctrl)) continue;
-      r.ctrl = X.id;
-      if (r.owner !== X.id) {
-        r.owner = X.id;
-        r.cap = false;
-      }
-      back++;
-      if (farOn(g2)) goHome(g2, r);
-    }
-    if (back) g2.supplyDirty = true;
-    return back;
-  }
-  function musterAt(g2, X) {
-    const room2 = (r) => roomForDivision(g2, r, X.id, r.units.filter((u) => u.kind !== "eng" && allied(g2, u.nat, X.id) && !roomless(g2, u)).length);
-    const seen2 = new Uint8Array(g2.regions.length);
-    const q = [X.capital];
-    seen2[X.capital] = 1;
-    for (let i = 0; i < q.length; i++) {
-      const r = g2.regions[q[i]];
-      if (room2(r)) return r;
-      for (const j of r.nb) if (!seen2[j] && g2.regions[j].ctrl === X.id) {
-        seen2[j] = 1;
-        q.push(j);
-      }
-    }
-    return null;
-  }
-  function liberate(g2, nat, by2, after) {
-    if (whyNotFreedBy(g2, nat, by2)) return false;
-    const X = g2.nations[nat], H = g2.nations[by2];
-    const side6 = bloc(H);
-    const cap25 = g2.regions[X.capital];
-    X.alive = true;
-    X.league = false;
-    if (side6 === "league") enrol2(g2, X);
-    else {
-      if (bloc(X) !== side6) X.align = side6 === "allies" ? "allies" : "axis_cobelligerent";
-      X.opinion = X.home = homeOpinion(nat, X.align);
-    }
-    X.atWar = [];
-    for (const e of [...H.atWar]) if (e !== nat && g2.nations[e]?.alive && !allied(g2, nat, e) && !truceBars(g2, nat, e)) setWar(g2, nat, e);
-    if (LIB.finish?.before || chiefFallen(g2, by2)) rejoinWars(g2, nat, by2);
-    cap25.cap = true;
-    const provinces = handBack(g2, X);
-    let vp = 0;
-    for (const r of g2.regions) if (homeOf(X, r)) vp += r.vp;
-    const want = clamp(1 + Math.floor(vp / LIB.army.perVp), 1, LIB.army.most);
-    let corps2 = 0;
-    for (let k = 0; k < want; k++) {
-      const at5 = musterAt(g2, X);
-      if (!at5) break;
-      const c = addCorps(g2, nat, corpsName(nat, "inf", X.corpsNo++), "inf", LIB.army.divs, at5.id, { xp: LIB.army.xp });
-      c.str = LIB.army.str;
-      c.org = LIB.army.org;
-      c.ap = 0;
-      riflesFormed(g2, c);
-      corps2++;
-    }
-    X.armyPeak = armySize(g2, nat);
-    X.pp = Math.max(0, X.pp);
-    X.queue = [];
-    X.freedOn = { turn: g2.turn, week: g2.week, by: by2 };
-    g2.supplyDirty = true;
-    const player2 = g2.human === null && g2.flags[`was:${nat}`] !== void 0;
-    if (player2) {
-      g2.human = nat;
-      delete g2.flags[`was:${nat}`];
-    }
-    const foe = after ? g2.nations[after] : null;
-    headline(g2, "event", fill9(player2 ? LIB.lines.freedSelf : foe ? LIB.lines.freedAfter : LIB.lines.freed, { Name: theName(X, true), name: theName(X), adj: H.adj, capital: cap25.name, side: LIB.lines.sides[side6], foe: foe ? theName(foe) : "" }), nat, cap25.id, { arm: "land", won: by2 });
-    g2.passings.push({ id: g2.passings.length + 1, turn: g2.turn, week: newsWeek(g2), kind: "freed", nat, by: by2, how: "freed", capital: cap25.id, provinces, corps: corps2, side: side6, ...after ? { after } : {}, ...player2 ? { player: true } : {} });
-    return true;
-  }
-  function liberationMonth(g2) {
-    if (!liberationRules(g2)) return;
-    const week = g2.week;
-    g2.week = 4;
-    for (const X of Object.values(g2.nations)) {
-      if (X.alive || !X.fellOn || X.capital < 0) continue;
-      const cap25 = g2.regions[X.capital], by2 = cap25.ctrl;
-      if (whyNotFreedBy(g2, X.id, by2)) continue;
-      const t = capitalThreat(g2, cap25, by2);
-      if (t.inIt || t.next) continue;
-      const V = g2.nations[X.fellOn.to];
-      liberate(g2, X.id, by2, V && !V.alive ? V.id : void 0);
-    }
-    g2.week = week;
-  }
-  function retaken(g2, r) {
-    if (!liberationRules(g2)) return;
-    const F2 = g2.nations.FRA;
-    if (r.owner === "VIC" && r.vichy && F2?.alive && F2.freedOn && r.ctrl !== "VIC" && allied(g2, r.ctrl, "FRA")) {
-      r.owner = "FRA";
-      r.ctrl = "FRA";
-      r.cap = false;
-      g2.supplyDirty = true;
-    }
-  }
-  function afterFall(g2, nat) {
-    if (!liberationRules(g2)) return;
-    const F2 = g2.nations.FRA;
-    if (nat === "VIC" && F2?.alive && F2.freedOn) handBack(g2, F2);
-  }
-  var standsFreed = (g2, n) => !!n.freedOn && g2.flags.open === 1 && n.capital >= 0 && allied(g2, n.id, g2.regions[n.capital].ctrl);
-  function standDown2(g2) {
-    const was = g2.human;
-    if (!was) return null;
-    g2.flags[`was:${was}`] = g2.turn;
-    g2.human = null;
-    if (g2.townQueue?.[was]) {
-      delete g2.townQueue[was];
-      if (!Object.keys(g2.townQueue).length) delete g2.townQueue;
-    }
-    return was;
-  }
-  function fallenNations(g2, viewer = g2.human) {
-    const out = [];
-    for (const X of Object.values(g2.nations)) {
-      if (X.alive || X.dormant || !X.fellOn) continue;
-      const never = whyNoReturn(g2, X.id);
-      const cap25 = X.capital >= 0 ? g2.regions[X.capital] : null;
-      const V = g2.nations[X.fellOn.to];
-      const me = viewer ? g2.nations[viewer] : null;
-      const why = never ?? (me ? whyNotFreedBy(g2, X.id, me.id, true) : null);
-      const yours3 = !never && !!me && why === null;
-      const side6 = yours3 ? bloc(me) : null;
-      const wait = g2.turn - X.fellOn.turn < LIB.gap;
-      const anyEnd = `${wait ? "at the end of next month or later" : "at the end of a month"}, with no enemy corps in or next to it`;
-      const generic = `It returns if a member of an alliance at war with ${V ? theName(V) : "its conqueror"} holds ${cap25?.name ?? "its capital"} ${anyEnd}.`;
-      let note4;
-      if (never) note4 = never;
-      else if (yours3 && cap25) {
-        if (cap25.ctrl === me.id || allied(g2, cap25.ctrl, me.id)) {
-          const t = capitalThreat(g2, cap25, cap25.ctrl);
-          note4 = t.inIt || t.next ? `Your side holds ${cap25.name}, but enemy corps stand ${t.inIt && t.next ? "in it and next to it" : t.inIt ? "in it" : "next to it"}: ${theName(X)} returns at the end of a month with none in or next to ${cap25.name}.` : `Your side holds ${cap25.name}: ${theName(X)} returns at ${monthsEnd(g2, X)} if no enemy corps stands in or next to it then.`;
-        } else note4 = `Take ${cap25.name} and hold it to ${monthsEnd(g2, X)}, with no enemy corps in or next to it, and ${theName(X)} is liberated: it returns to the war ${LIB.lines.sides[side6]}.`;
-      } else if (me && why) note4 = `${why} ${generic}`;
-      else note4 = generic;
-      out.push({
-        nat: X.id,
-        name: X.name,
-        fell: { turn: X.fellOn.turn, week: X.fellOn.week, to: X.fellOn.to, how: X.fellOn.how ?? "beaten" },
-        capital: X.capital,
-        capitalName: cap25?.name ?? "",
-        holder: cap25?.ctrl ?? "",
-        canReturn: !never,
-        yours: yours3,
-        side: side6,
-        note: note4
-      });
-    }
-    return out.sort((a, b) => b.fell.turn - a.fell.turn || b.fell.week - a.fell.week || (a.nat < b.nat ? -1 : 1));
-  }
-  var NTH = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
-  var count = (n, one2, many2 = `${one2}s`) => `${n} ${n === 1 ? one2 : many2}`;
-  function passingCard(g2, p) {
-    const X = g2.nations[p.nat], B3 = g2.nations[p.by];
-    const when2 = turnToDate(p.turn).label;
-    const cap25 = p.capital >= 0 ? g2.regions[p.capital] : null;
-    const Name2 = theName(X, true), name = theName(X);
-    const freedBy = p.kind === "fell" ? g2.passings.filter((q) => q.kind === "freed" && q.after === p.nat && q.turn === p.turn && q.id > p.id).map((q) => q.nat) : [];
-    const base = { id: p.id, kind: p.kind, nat: p.nat, by: p.by, region: p.capital, freed: freedBy, after: p.after ?? null, player: !!p.player };
-    if (p.kind === "freed") {
-      const side6 = LIB.lines.sides[p.side ?? "allies"];
-      const army2 = p.corps ? `${count(p.corps, "new corps", "new corps")} ${p.corps === 1 ? "is" : "are"} forming${cap25 ? ` at ${cap25.name}` : ""}` : "its army has yet to be raised";
-      return {
-        ...base,
-        kicker: `Liberated · ${when2}`,
-        title: `${Name2} is free`,
-        text: `${p.after && g2.nations[p.after] ? `With ${theName(g2.nations[p.after])} beaten, ${cap25?.name ?? "the capital"} is in ${B3.adj} hands` : `${B3.adj} troops hold ${cap25?.name ?? "the capital"}`}. ${Name2} returns to the war ${side6}: ${p.provinces ? `${count(p.provinces, "province")} ${p.provinces === 1 ? "is" : "are"} back under its own flag` : "its flag flies over its capital again"}, and ${army2}.`,
-        more: p.player ? "The country is yours to lead again. What its allies win back of it from now on is handed over to you at once." : `It is run by its own government as ${p.by === g2.human ? "your ally" : `an ally of ${theName(B3)}`}. What its allies win back of its ground from now on is handed over to it at once, and it stands for as long as ${cap25?.name ?? "its capital"} does.`,
-        facts: [{ label: "Freed by", value: B3.name }, { label: "Provinces returned", value: String(p.provinces) }, { label: "Army raised", value: count(p.corps ?? 0, "corps", "corps") }]
-      };
-    }
-    if (p.nat === "VIC" && p.by === "FRA" && p.how === "annexed") {
-      return {
-        ...base,
-        kicker: `Dissolved · ${when2}`,
-        title: "The government at Vichy is no more",
-        text: `${Name2} ended in ${when2}. Its ${count(p.provinces, "province")} at home, and its ground overseas, ${p.provinces === 1 ? "is" : "are"} France's again.`,
-        more: "France is whole again under its own government, and what was Vichy's fights beside it.",
-        facts: [{ label: "Passed to", value: B3.name }, { label: "Home provinces", value: String(p.provinces) }, { label: "Week of the war", value: String(p.weeks ?? (p.turn - 1) * 4 + p.week) }]
-      };
-    }
-    const week = p.weeks !== void 0 ? (p.weeks - 1) % 4 + 1 : p.week;
-    const text = p.how === "annexed" ? `${Name2} was annexed by ${theName(B3)} in ${when2}. Its ${count(p.provinces, "province")} ${p.provinces === 1 ? "is" : "are"} part of ${theName(B3)} now.` : p.how === "terms" ? `${Name2} left the war in ${when2}. Its ground is divided by the terms, and its armies have laid down their arms.` : `${Name2} asked ${theName(B3)} for terms in the ${NTH[week] ?? "last"} week of ${when2}. Its armies have laid down their arms, and its ${count(p.provinces, "home province")} ${p.provinces === 1 ? "is" : "are"} under foreign flags.`;
-    const never = X.alive ? null : whyNoReturn(g2, p.nat);
-    const more = X.alive ? `${Name2} has since been liberated and is back in the war.` : never ? g2.flags.open === 1 ? `${Name2} will not return. ${never}` : "" : `${Name2} can come back. If a member of an alliance at war with ${theName(B3)} holds ${cap25?.name ?? "its capital"} ${g2.turn - p.turn < LIB.gap ? "at the end of next month or later" : "at the end of a month"}, with no enemy corps in or next to it, ${name} is liberated and returns to the war on that side${p.player ? ", and you are given it back to lead" : ""}.`;
-    return {
-      ...base,
-      kicker: `${p.how === "annexed" ? "Annexed" : p.how === "terms" ? "Out of the war" : "Eliminated"} · ${when2}`,
-      title: p.how === "annexed" ? `${Name2} is annexed` : p.how === "terms" ? `${Name2} is out of the war` : `${Name2} has fallen`,
-      text,
-      more,
-      facts: [{ label: p.how === "annexed" ? "Annexed by" : "Fell to", value: B3.name }, { label: "Home provinces", value: String(p.provinces) }, { label: "Week of the war", value: String(p.weeks ?? (p.turn - 1) * 4 + p.week) }]
-    };
-  }
-
   // ../../src/campaign/seamarch.ts
   var SEA_DANGER = 0.2;
   var SEA_WAIT = 2;
@@ -67479,7 +67064,7 @@
   var shareOf2 = (s) => ATOM.plants.pace[paceOf(s)];
   var onBook2 = (g2, nat) => !!stopDef(g2).book && nat !== g2.human;
   function siteFits(g2, nat, r) {
-    return !!r && r.owner === nat && r.ctrl === nat && homeOf2(g2, r) === nat && r.fac >= ATOM.plants.site.fac;
+    return !!r && r.owner === nat && r.ctrl === nat && homeOf(g2, r) === nat && r.fac >= ATOM.plants.site.fac;
   }
   function siteChoices(g2, nat) {
     const far2 = /* @__PURE__ */ new Map();
@@ -67721,7 +67306,7 @@
   function strikeTargets(g2, nat) {
     const out = [];
     for (const r of g2.regions) {
-      const v = homeOf2(g2, r);
+      const v = homeOf(g2, r);
       if (!v || v !== r.ctrl || !atWar(g2, nat, v) || !g2.nations[v]?.alive) continue;
       const size = townSize(g2, r);
       if (size !== "city" && size !== "capital") continue;
@@ -67740,7 +67325,7 @@
     if (!(s?.bombs ?? 0)) return "There is no atomic bomb in hand.";
     if (s?.struck === g2.turn) return "One strike a month at most.";
     if (!hasTech(g2, nat, ATOM.strike.need)) return "It needs Four-engined bombers to carry it.";
-    const v = homeOf2(g2, r);
+    const v = homeOf(g2, r);
     if (townSize(g2, r) === "capital") return "Never a capital: a government must be left to give in.";
     if (!v || v !== r.ctrl || !atWar(g2, nat, v)) return "Only a city on the home ground of a country you are at war with.";
     if (townSize(g2, r) !== "city") return "Only a city.";
@@ -69501,7 +69086,7 @@
   var kindFlown = (m) => m === "strike" || m === "fleet" || m === "harbour" || m === "town" || m === "airfield" ? m : "bomb";
   var homeName = (g2, f) => carrierOf(g2, f)?.name ?? g2.regions[f.base].name;
   function apart2(g2, a, b) {
-    if (homeOf3(a) === homeOf3(b)) return 0;
+    if (homeOf2(a) === homeOf2(b)) return 0;
     const c = carrierOf(g2, b);
     if (!c) return afloat(b) ? Infinity : kmTo(g2, a, b.base);
     return atSea(c) ? kmToSea(g2, a, c.zone) : c.base >= 0 ? kmTo(g2, a, c.base) : Infinity;
@@ -70137,7 +69722,7 @@
     else {
       const near2 = [...can2].sort((a2, b) => dist3(a2) - dist3(b) || a2.id - b.id);
       const lead2 = kind === "recon" ? near2[0] : kind === "superiority" ? near2.find((f) => f.ftr > 0) ?? near2[0] : near2.find((f) => f.bmr > 0) ?? (row2.needs === "any" ? near2[0] : void 0);
-      const same6 = lead2 ? can2.filter((f) => homeOf3(f) === homeOf3(lead2) && (lead2.bmr > 0 ? f.bmr > 0 : f.ftr > 0)) : [];
+      const same6 = lead2 ? can2.filter((f) => homeOf2(f) === homeOf2(lead2) && (lead2.bmr > 0 ? f.bmr > 0 : f.ftr > 0)) : [];
       going2 = kind === "recon" ? same6.slice(0, 1) : same6;
     }
     if (kind === "recon") going2 = going2.slice(0, 1);
@@ -70250,10 +69835,10 @@
     if (kind === "line") plan.wear = fc.cut;
     const bombers = going2.filter((f) => f.bmr > 0);
     if (bombers.length >= 2) {
-      const alone = bombers.map((b) => assessAir(g2, [b, ...going2.filter((x) => x.bmr <= 0 && homeOf3(x) === homeOf3(b))], m, target, known)).filter((x) => !x.why).map((x) => x.bomberLoss);
+      const alone = bombers.map((b) => assessAir(g2, [b, ...going2.filter((x) => x.bmr <= 0 && homeOf2(x) === homeOf2(b))], m, target, known)).filter((x) => !x.why).map((x) => x.bomberLoss);
       if (alone.length) {
         const lo = Math.min(...alone), hi = Math.max(...alone);
-        const fields = new Set(bombers.map(homeOf3)).size;
+        const fields = new Set(bombers.map(homeOf2)).size;
         const from2 = bombers.some(afloat) ? plural3(fields, "fleet or airfield", "fleets and airfields") : plural3(fields, "airfield");
         plan.massed = hi > a.bomberLoss + 5e-3 ? `Meeting up pays: ${plural3(bombers.length, "bomber group")} from ${from2} flying together should lose about ${pct7(a.bomberLoss)} of their bombers. Sent one group at a time it would be ${pct7(lo)}${pct7(lo) !== pct7(hi) ? ` to ${pct7(hi)}` : ""}.` : `${plural3(bombers.length, "bomber group")} fly together from ${from2}. Here it changes the losses little: ${a.D < 1 ? "no fighters will come up" : "the defenders are too many, or the escort too strong, for numbers to tell"}.`;
       }
@@ -70581,6 +70166,318 @@
     ]
   };
 
+  // ../../data/campaign/liberation.json
+  var liberation_default = {
+    _about: "The fall of nations and their return. Every fall is kept on a roll that both interfaces read, in every campaign. The return is a rule of the grand campaign only: a country beaten in the field comes back at a month's end, when its capital is in the hands of an alliance member at war with the country that conquered it (or whose conqueror has itself fallen) and no corps at war with that holder stands in the capital or next to it (forts left out): never in the middle of a month's fighting (ruling 229, part 2). 'gap' is how many months must pass after the fall first: it never returns at the end of the month it fell in. The freed country joins its liberator's alliance, is at war with its liberator's enemies, and takes back every province of its own that its new allies hold. 'never' lists countries that do not return (Vichy is a government, not a country: its ground goes back to a freed France). A country annexed outright or divided by treaty does not return either, and nor does anyone in the last act of the grand campaign, when there are no alliances left to join. The League frees only countries that could be members of it. 'army' is what a freed country puts in the field the day it returns: one corps, and one more for every 'perVp' victory points of home ground it has on the map, up to 'most', each of 'divs' divisions of infantry at 'str' strength, 'org' organisation and 'xp' experience. A freed country stands for as long as its capital does: it cannot be brought down again while the capital is in its own side's hands.",
+    gap: 1,
+    never: ["VIC"],
+    army: { perVp: 12, most: 3, divs: 2, str: 0.8, org: 0.6, xp: 0.1 },
+    finish: { _note: "Finishing the war together (rulings 111 and 115; finish.ts; the grand campaign, never its last act). When an alliance's chief enemy falls (the leader of the other alliance, diplomacy.json 'leaders': Germany for the Allies), every computer-run great power that was at war with it gives notice to each great power its allies are still fighting and it is at peace with, and is at war with it 'notice' months after the fall (the Soviet Union and Japan, three months after Germany's surrender); its staff then presses that war for 'push' months at least, as it does the wars it is in already against the great powers still standing. The same holds for a great power left with no enemy great power of its own standing, whoever it was that fell; one that still has an enemy great power to beat, and has not seen the chief enemy fall, goes on as it was. It holds at every stop of the history dial and never binds the player's own country. Vichy does not outlive Germany, nor a France that is free again in its own capital: at the end of the month in which France stands free in Paris, or of the month Germany falls with France free, Vichy's ground at home and overseas is France's and its troops answer to France, unless a player is playing it (it ended so in August 1944, with Germany standing). A freed country takes up again, as it returns, every war it was in when it fell that its liberator's alliance is still fighting. 'before' true is this, the letter of ruling 115(b) and (c) (the design director's b498: three wars nobody plays of twenty-four end a month or two earlier, the middle war and the quarters unchanged). 'before' false makes both wait for the chief enemy's fall, so that a war nobody plays goes as it did until then.", notice: 3, push: 4, before: true },
+    lines: {
+      freed: "{Name} is liberated. {adj} troops hold {capital}, and {name} returns to the war {side}.",
+      freedAfter: "{Name} is liberated. With {foe} beaten, {capital} is in {adj} hands, and {name} returns {side}.",
+      freedSelf: "{Name} is liberated. {adj} troops hold {capital}: the country is yours to lead again, {side}.",
+      sides: { allies: "beside the Allies", axis: "beside the Axis", league: "as a member of the League" }
+    }
+  };
+
+  // ../../src/campaign/liberation.ts
+  var LIB = liberation_default;
+  var fill9 = (line, vars) => line.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  var liberationRules = (g2) => g2.flags.open === 1 && !g2.flags.dom;
+  var homeOf3 = (X, r) => !r.overseas && (r.owner === X.id || X.id === "FRA" && r.owner === "VIC" && r.vichy);
+  function recordFall(g2, nat, by2, how) {
+    const X = g2.nations[nat];
+    if (!X) return;
+    let provinces = 0;
+    for (const r of g2.regions) if (r.owner === nat && !r.overseas) provinces++;
+    const week = newsWeek(g2);
+    g2.passings.push({
+      id: g2.passings.length + 1,
+      turn: g2.turn,
+      week,
+      kind: "fell",
+      nat,
+      by: by2,
+      how,
+      capital: X.capital,
+      provinces,
+      weeks: (g2.turn - 1) * 4 + week,
+      ...g2.human === nat ? { player: true } : {}
+    });
+  }
+  function rememberWars(g2, nat) {
+    if (g2.flags.open !== 1) return;
+    for (const k of Object.keys(g2.flags)) if (k.startsWith(`fw:${nat}:`)) delete g2.flags[k];
+    for (const e of g2.nations[nat]?.atWar ?? []) if (g2.nations[e]?.alive) g2.flags[`fw:${nat}:${e}`] = g2.turn;
+  }
+  var warsAtFall = (g2, nat) => Object.keys(g2.flags).filter((k) => k.startsWith(`fw:${nat}:`)).map((k) => k.slice(4 + nat.length)).sort();
+  function chiefFallen(g2, nat) {
+    const b = g2.nations[nat] ? bloc(g2.nations[nat]) : null;
+    if (b !== "allies" && b !== "axis") return false;
+    const chief = g2.nations[leaderOf(g2, b === "allies" ? "axis" : "allies", DIPLOMACY.leaders)];
+    return !!chief && !chief.alive;
+  }
+  function rejoinWars(g2, nat, by2) {
+    const out = [];
+    for (const e of warsAtFall(g2, nat)) {
+      if (e === nat || !g2.nations[e]?.alive || allied(g2, nat, e) || atWar(g2, nat, e)) continue;
+      if (!Object.values(g2.nations).some((A3) => A3.alive && A3.id !== nat && allied(g2, A3.id, by2) && A3.atWar.includes(e))) continue;
+      if (truceBars(g2, nat, e)) continue;
+      setWar(g2, nat, e);
+      g2.flags[`war:${nat}:${e}`] = g2.turn;
+      out.push(e);
+    }
+    return out;
+  }
+  function rollFromMemory(g2) {
+    const out = [];
+    for (const X of Object.values(g2.nations)) {
+      if (X.alive || X.dormant || !X.fellOn) continue;
+      let provinces = 0;
+      for (const r of g2.regions) if (homeOf3(X, r)) provinces++;
+      const how = X.fellOn.how ?? (X.capital >= 0 && g2.regions[X.capital].owner !== X.id ? "annexed" : "beaten");
+      out.push({ id: 0, turn: X.fellOn.turn, week: X.fellOn.week, kind: "fell", nat: X.id, by: X.fellOn.to, how, capital: X.capital, provinces, weeks: (X.fellOn.turn - 1) * 4 + X.fellOn.week });
+    }
+    out.sort((a, b) => a.turn - b.turn || a.week - b.week || (a.nat < b.nat ? -1 : 1));
+    out.forEach((p, i) => {
+      p.id = i + 1;
+    });
+    return out;
+  }
+  var passingsIn = (g2, turn2) => turn2 === void 0 ? g2.passings : g2.passings.filter((p) => p.turn === turn2);
+  function whyNoReturn(g2, nat) {
+    const X = g2.nations[nat];
+    if (!X || X.alive) return "It has not fallen.";
+    if (g2.flags.open !== 1) return "Countries return only in the grand campaign.";
+    if (g2.flags.dom) return "In the last act there are no alliances left to restore it.";
+    if (X.dormant || !X.fellOn || X.capital < 0 || LIB.never.includes(nat)) return "It has no country on the map to return to.";
+    const cap25 = g2.regions[X.capital];
+    if (X.fellOn.how === "annexed" || cap25.owner !== nat) return "It was annexed outright: there is no country left to restore.";
+    if (X.fellOn.how === "terms" || !cap25.cap) return "It left the war by treaty and was divided by the terms.";
+    return null;
+  }
+  function whyNotFreedBy(g2, nat, by2, soon = false) {
+    const never = whyNoReturn(g2, nat);
+    if (never) return never;
+    const X = g2.nations[nat], H = g2.nations[by2];
+    if (!H || !H.alive || by2 === nat) return "Nobody is there to free it.";
+    const V = g2.nations[X.fellOn.to];
+    const side6 = bloc(H);
+    if (V && (by2 === V.id || allied(g2, by2, V.id))) return `${theName(H, true)} stands with its conqueror.`;
+    if (V?.alive && !atWar(g2, by2, V.id)) return `${theName(H, true)} is not at war with ${theName(V)}.`;
+    if (!side6) return `${theName(H, true)} belongs to no alliance: what it takes it keeps as a conquest.`;
+    if (side6 === "league" && !small(nat)) return "The League restores only countries that could be members of it.";
+    if (!soon && g2.turn - X.fellOn.turn < LIB.gap) return "It fell only this month.";
+    return null;
+  }
+  function capitalThreat(g2, cap25, holder) {
+    const foe = (r) => [...r.units, ...r.garr ?? []].some((u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, holder));
+    return { inIt: foe(cap25), next: cap25.nb.some((j) => foe(g2.regions[j])) };
+  }
+  var monthsEnd = (g2, X) => g2.turn - (X.fellOn?.turn ?? -Infinity) < LIB.gap ? "the end of next month" : "the month's end";
+  function handBack(g2, X) {
+    let back = 0;
+    for (const r of g2.regions) {
+      const mine6 = r.owner === X.id || X.id === "FRA" && r.owner === "VIC" && r.vichy;
+      if (!mine6 || r.ctrl === X.id || r.ctrl === "VIC" || !allied(g2, X.id, r.ctrl)) continue;
+      r.ctrl = X.id;
+      if (r.owner !== X.id) {
+        r.owner = X.id;
+        r.cap = false;
+      }
+      back++;
+      if (farOn(g2)) goHome(g2, r);
+    }
+    if (back) g2.supplyDirty = true;
+    return back;
+  }
+  function musterAt(g2, X) {
+    const room2 = (r) => roomForDivision(g2, r, X.id, r.units.filter((u) => u.kind !== "eng" && allied(g2, u.nat, X.id) && !roomless(g2, u)).length);
+    const seen2 = new Uint8Array(g2.regions.length);
+    const q = [X.capital];
+    seen2[X.capital] = 1;
+    for (let i = 0; i < q.length; i++) {
+      const r = g2.regions[q[i]];
+      if (room2(r)) return r;
+      for (const j of r.nb) if (!seen2[j] && g2.regions[j].ctrl === X.id) {
+        seen2[j] = 1;
+        q.push(j);
+      }
+    }
+    return null;
+  }
+  function liberate(g2, nat, by2, after) {
+    if (whyNotFreedBy(g2, nat, by2)) return false;
+    const X = g2.nations[nat], H = g2.nations[by2];
+    const side6 = bloc(H);
+    const cap25 = g2.regions[X.capital];
+    X.alive = true;
+    X.league = false;
+    if (side6 === "league") enrol2(g2, X);
+    else {
+      if (bloc(X) !== side6) X.align = side6 === "allies" ? "allies" : "axis_cobelligerent";
+      X.opinion = X.home = homeOpinion(nat, X.align);
+    }
+    X.atWar = [];
+    for (const e of [...H.atWar]) if (e !== nat && g2.nations[e]?.alive && !allied(g2, nat, e) && !truceBars(g2, nat, e)) setWar(g2, nat, e);
+    if (LIB.finish?.before || chiefFallen(g2, by2)) rejoinWars(g2, nat, by2);
+    cap25.cap = true;
+    const provinces = handBack(g2, X);
+    let vp = 0;
+    for (const r of g2.regions) if (homeOf3(X, r)) vp += r.vp;
+    const want = clamp(1 + Math.floor(vp / LIB.army.perVp), 1, LIB.army.most);
+    let corps2 = 0;
+    for (let k = 0; k < want; k++) {
+      const at5 = musterAt(g2, X);
+      if (!at5) break;
+      const c = addCorps(g2, nat, corpsName(nat, "inf", X.corpsNo++), "inf", LIB.army.divs, at5.id, { xp: LIB.army.xp });
+      c.str = LIB.army.str;
+      c.org = LIB.army.org;
+      c.ap = 0;
+      riflesFormed(g2, c);
+      corps2++;
+    }
+    X.armyPeak = armySize(g2, nat);
+    X.pp = Math.max(0, X.pp);
+    X.queue = [];
+    X.freedOn = { turn: g2.turn, week: g2.week, by: by2 };
+    g2.supplyDirty = true;
+    const player2 = g2.human === null && g2.flags[`was:${nat}`] !== void 0;
+    if (player2) {
+      g2.human = nat;
+      delete g2.flags[`was:${nat}`];
+    }
+    const foe = after ? g2.nations[after] : null;
+    headline(g2, "event", fill9(player2 ? LIB.lines.freedSelf : foe ? LIB.lines.freedAfter : LIB.lines.freed, { Name: theName(X, true), name: theName(X), adj: H.adj, capital: cap25.name, side: LIB.lines.sides[side6], foe: foe ? theName(foe) : "" }), nat, cap25.id, { arm: "land", won: by2 });
+    g2.passings.push({ id: g2.passings.length + 1, turn: g2.turn, week: newsWeek(g2), kind: "freed", nat, by: by2, how: "freed", capital: cap25.id, provinces, corps: corps2, side: side6, ...after ? { after } : {}, ...player2 ? { player: true } : {} });
+    return true;
+  }
+  function liberationMonth(g2) {
+    if (!liberationRules(g2)) return;
+    const week = g2.week;
+    g2.week = 4;
+    for (const X of Object.values(g2.nations)) {
+      if (X.alive || !X.fellOn || X.capital < 0) continue;
+      const cap25 = g2.regions[X.capital], by2 = cap25.ctrl;
+      if (whyNotFreedBy(g2, X.id, by2)) continue;
+      const t = capitalThreat(g2, cap25, by2);
+      if (t.inIt || t.next) continue;
+      const V = g2.nations[X.fellOn.to];
+      liberate(g2, X.id, by2, V && !V.alive ? V.id : void 0);
+    }
+    g2.week = week;
+  }
+  function retaken(g2, r) {
+    if (!liberationRules(g2)) return;
+    const F2 = g2.nations.FRA;
+    if (r.owner === "VIC" && r.vichy && F2?.alive && F2.freedOn && r.ctrl !== "VIC" && allied(g2, r.ctrl, "FRA")) {
+      r.owner = "FRA";
+      r.ctrl = "FRA";
+      r.cap = false;
+      g2.supplyDirty = true;
+    }
+  }
+  function afterFall(g2, nat) {
+    if (!liberationRules(g2)) return;
+    const F2 = g2.nations.FRA;
+    if (nat === "VIC" && F2?.alive && F2.freedOn) handBack(g2, F2);
+  }
+  var standsFreed = (g2, n) => !!n.freedOn && g2.flags.open === 1 && n.capital >= 0 && allied(g2, n.id, g2.regions[n.capital].ctrl);
+  function standDown2(g2) {
+    const was = g2.human;
+    if (!was) return null;
+    g2.flags[`was:${was}`] = g2.turn;
+    g2.human = null;
+    if (g2.townQueue?.[was]) {
+      delete g2.townQueue[was];
+      if (!Object.keys(g2.townQueue).length) delete g2.townQueue;
+    }
+    return was;
+  }
+  function fallenNations(g2, viewer = g2.human) {
+    const out = [];
+    for (const X of Object.values(g2.nations)) {
+      if (X.alive || X.dormant || !X.fellOn) continue;
+      const never = whyNoReturn(g2, X.id);
+      const cap25 = X.capital >= 0 ? g2.regions[X.capital] : null;
+      const V = g2.nations[X.fellOn.to];
+      const me = viewer ? g2.nations[viewer] : null;
+      const why = never ?? (me ? whyNotFreedBy(g2, X.id, me.id, true) : null);
+      const yours3 = !never && !!me && why === null;
+      const side6 = yours3 ? bloc(me) : null;
+      const wait = g2.turn - X.fellOn.turn < LIB.gap;
+      const anyEnd = `${wait ? "at the end of next month or later" : "at the end of a month"}, with no enemy corps in or next to it`;
+      const generic = `It returns if a member of an alliance at war with ${V ? theName(V) : "its conqueror"} holds ${cap25?.name ?? "its capital"} ${anyEnd}.`;
+      let note4;
+      if (never) note4 = never;
+      else if (yours3 && cap25) {
+        if (cap25.ctrl === me.id || allied(g2, cap25.ctrl, me.id)) {
+          const t = capitalThreat(g2, cap25, cap25.ctrl);
+          note4 = t.inIt || t.next ? `Your side holds ${cap25.name}, but enemy corps stand ${t.inIt && t.next ? "in it and next to it" : t.inIt ? "in it" : "next to it"}: ${theName(X)} returns at the end of a month with none in or next to ${cap25.name}.` : `Your side holds ${cap25.name}: ${theName(X)} returns at ${monthsEnd(g2, X)} if no enemy corps stands in or next to it then.`;
+        } else note4 = `Take ${cap25.name} and hold it to ${monthsEnd(g2, X)}, with no enemy corps in or next to it, and ${theName(X)} is liberated: it returns to the war ${LIB.lines.sides[side6]}.`;
+      } else if (me && why) note4 = `${why} ${generic}`;
+      else note4 = generic;
+      out.push({
+        nat: X.id,
+        name: X.name,
+        fell: { turn: X.fellOn.turn, week: X.fellOn.week, to: X.fellOn.to, how: X.fellOn.how ?? "beaten" },
+        capital: X.capital,
+        capitalName: cap25?.name ?? "",
+        holder: cap25?.ctrl ?? "",
+        canReturn: !never,
+        yours: yours3,
+        side: side6,
+        note: note4
+      });
+    }
+    return out.sort((a, b) => b.fell.turn - a.fell.turn || b.fell.week - a.fell.week || (a.nat < b.nat ? -1 : 1));
+  }
+  var NTH = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
+  var count = (n, one2, many2 = `${one2}s`) => `${n} ${n === 1 ? one2 : many2}`;
+  function passingCard(g2, p) {
+    const X = g2.nations[p.nat], B3 = g2.nations[p.by];
+    const when2 = turnToDate(p.turn).label;
+    const cap25 = p.capital >= 0 ? g2.regions[p.capital] : null;
+    const Name2 = theName(X, true), name = theName(X);
+    const freedBy = p.kind === "fell" ? g2.passings.filter((q) => q.kind === "freed" && q.after === p.nat && q.turn === p.turn && q.id > p.id).map((q) => q.nat) : [];
+    const base = { id: p.id, kind: p.kind, nat: p.nat, by: p.by, region: p.capital, freed: freedBy, after: p.after ?? null, player: !!p.player };
+    if (p.kind === "freed") {
+      const side6 = LIB.lines.sides[p.side ?? "allies"];
+      const army2 = p.corps ? `${count(p.corps, "new corps", "new corps")} ${p.corps === 1 ? "is" : "are"} forming${cap25 ? ` at ${cap25.name}` : ""}` : "its army has yet to be raised";
+      return {
+        ...base,
+        kicker: `Liberated · ${when2}`,
+        title: `${Name2} is free`,
+        text: `${p.after && g2.nations[p.after] ? `With ${theName(g2.nations[p.after])} beaten, ${cap25?.name ?? "the capital"} is in ${B3.adj} hands` : `${B3.adj} troops hold ${cap25?.name ?? "the capital"}`}. ${Name2} returns to the war ${side6}: ${p.provinces ? `${count(p.provinces, "province")} ${p.provinces === 1 ? "is" : "are"} back under its own flag` : "its flag flies over its capital again"}, and ${army2}.`,
+        more: p.player ? "The country is yours to lead again. What its allies win back of it from now on is handed over to you at once." : `It is run by its own government as ${p.by === g2.human ? "your ally" : `an ally of ${theName(B3)}`}. What its allies win back of its ground from now on is handed over to it at once, and it stands for as long as ${cap25?.name ?? "its capital"} does.`,
+        facts: [{ label: "Freed by", value: B3.name }, { label: "Provinces returned", value: String(p.provinces) }, { label: "Army raised", value: count(p.corps ?? 0, "corps", "corps") }]
+      };
+    }
+    if (p.nat === "VIC" && p.by === "FRA" && p.how === "annexed") {
+      return {
+        ...base,
+        kicker: `Dissolved · ${when2}`,
+        title: "The government at Vichy is no more",
+        text: `${Name2} ended in ${when2}. Its ${count(p.provinces, "province")} at home, and its ground overseas, ${p.provinces === 1 ? "is" : "are"} France's again.`,
+        more: "France is whole again under its own government, and what was Vichy's fights beside it.",
+        facts: [{ label: "Passed to", value: B3.name }, { label: "Home provinces", value: String(p.provinces) }, { label: "Week of the war", value: String(p.weeks ?? (p.turn - 1) * 4 + p.week) }]
+      };
+    }
+    const week = p.weeks !== void 0 ? (p.weeks - 1) % 4 + 1 : p.week;
+    const text = p.how === "annexed" ? `${Name2} was annexed by ${theName(B3)} in ${when2}. Its ${count(p.provinces, "province")} ${p.provinces === 1 ? "is" : "are"} part of ${theName(B3)} now.` : p.how === "terms" ? `${Name2} left the war in ${when2}. Its ground is divided by the terms, and its armies have laid down their arms.` : `${Name2} asked ${theName(B3)} for terms in the ${NTH[week] ?? "last"} week of ${when2}. Its armies have laid down their arms, and its ${count(p.provinces, "home province")} ${p.provinces === 1 ? "is" : "are"} under foreign flags.`;
+    const never = X.alive ? null : whyNoReturn(g2, p.nat);
+    const more = X.alive ? `${Name2} has since been liberated and is back in the war.` : never ? g2.flags.open === 1 ? `${Name2} will not return. ${never}` : "" : `${Name2} can come back. If a member of an alliance at war with ${theName(B3)} holds ${cap25?.name ?? "its capital"} ${g2.turn - p.turn < LIB.gap ? "at the end of next month or later" : "at the end of a month"}, with no enemy corps in or next to it, ${name} is liberated and returns to the war on that side${p.player ? ", and you are given it back to lead" : ""}.`;
+    return {
+      ...base,
+      kicker: `${p.how === "annexed" ? "Annexed" : p.how === "terms" ? "Out of the war" : "Eliminated"} · ${when2}`,
+      title: p.how === "annexed" ? `${Name2} is annexed` : p.how === "terms" ? `${Name2} is out of the war` : `${Name2} has fallen`,
+      text,
+      more,
+      facts: [{ label: p.how === "annexed" ? "Annexed by" : "Fell to", value: B3.name }, { label: "Home provinces", value: String(p.provinces) }, { label: "Week of the war", value: String(p.weeks ?? (p.turn - 1) * 4 + p.week) }]
+    };
+  }
+
   // ../../src/campaign/yield.ts
   var YIELD_ROWS = capitulations_default.rows;
   var yieldRule = (g2) => g2.flags.open === 1 && g2.flags.yieldRule === 1;
@@ -70592,7 +70489,7 @@
   }
   var onHome = (g2, nat, c) => {
     const r = g2.regions[c.reg];
-    return !!r && homeOf2(g2, r) === nat;
+    return !!r && homeOf(g2, r) === nat;
   };
   function fieldArmy2(g2, nat) {
     ensureSupply(g2);
@@ -70603,7 +70500,7 @@
   }
   var fieldBeaten = (g2, nat) => fieldArmy2(g2, nat).length === 0 && !ownRelief(g2, nat);
   function enemyOnHome(g2, nat, foes) {
-    return g2.regions.filter((r) => homeOf2(g2, r) === nat && r.units.some((u) => !u.dead && foes.has(u.nat)));
+    return g2.regions.filter((r) => homeOf(g2, r) === nat && r.units.some((u) => !u.dead && foes.has(u.nat)));
   }
   function stepsFrom2(g2, from2, most) {
     const d = /* @__PURE__ */ new Map([[from2, 0]]);
@@ -70666,7 +70563,7 @@
     }
     return null;
   }
-  var weight4 = (g2, c) => corpsBase(g2, c) * KIND[c.kind].atk;
+  var weight3 = (g2, c) => corpsBase(g2, c) * KIND[c.kind].atk;
   var PLANS2 = 64;
   function standThem(g2, ally, cs) {
     const stays = (x) => x.from.length === 1 && x.from[0] === x.c.reg;
@@ -70685,7 +70582,7 @@
     const sent = /* @__PURE__ */ new Map();
     const room2 = (c, id) => fits(g2, g2.regions[id], ally, [c], { rows: at5(id).line, eng: at5(id).eng, with: sent.get(id) });
     const out = cs.filter(stays).map((x) => x.c);
-    for (const { c, from: from2 } of cs.filter((x) => !stays(x)).sort((a, b) => weight4(g2, b.c) - weight4(g2, a.c) || a.c.id - b.c.id)) {
+    for (const { c, from: from2 } of cs.filter((x) => !stays(x)).sort((a, b) => weight3(g2, b.c) - weight3(g2, a.c) || a.c.id - b.c.id)) {
       const open4 = from2.filter((id) => room2(c, id)).sort((a, b) => at5(a).line - at5(b).line || a - b);
       if (!open4.length) continue;
       if (c.kind === "eng") at5(open4[0]).eng++;
@@ -70700,7 +70597,7 @@
     for (const x of shipped) {
       const o = opts.get(x.quay) ?? { to: [], w: 0 };
       for (const id of x.from) if (!o.to.includes(id)) o.to.push(id);
-      o.w = Math.max(o.w, weight4(g2, x.c));
+      o.w = Math.max(o.w, weight3(g2, x.c));
       opts.set(x.quay, o);
     }
     let plans = [/* @__PURE__ */ new Map()];
@@ -70717,7 +70614,7 @@
       const s = sent.get(id) ?? [];
       return fits(g2, g2.regions[id], ally, [c], { rows: friendlyUnits(g2, g2.regions[id], ally).length + s.length, with: s });
     };
-    const can2 = shipped.filter((x) => !skip.has(x.c.id) && x.from.includes(plan.get(x.quay))).sort((a, b) => weight4(g2, b.c) - weight4(g2, a.c) || a.c.id - b.c.id);
+    const can2 = shipped.filter((x) => !skip.has(x.c.id) && x.from.includes(plan.get(x.quay))).sort((a, b) => weight3(g2, b.c) - weight3(g2, a.c) || a.c.id - b.c.id);
     const pick5 = [];
     for (const x of can2) {
       if (pick5.length >= lift2) break;
@@ -70735,7 +70632,7 @@
     return pick5;
   }
   function strongest2(g2, xs, n, corps2) {
-    const by2 = [...xs].sort((a, b) => weight4(g2, corps2(b)) - weight4(g2, corps2(a)) || corps2(a).id - corps2(b).id);
+    const by2 = [...xs].sort((a, b) => weight3(g2, corps2(b)) - weight3(g2, corps2(a)) || corps2(a).id - corps2(b).id);
     const top = by2.slice(0, Math.max(0, n));
     if (top.length && gunsRule(g2) && !top.some((x) => fights(corps2(x)))) {
       const f = by2.find((x) => fights(corps2(x)));
@@ -70823,9 +70720,9 @@
         const rep = g2.reports[i];
         if (rep.turn < g2.turn - 1) break;
         const r = g2.regions[rep.region];
-        if (rep.attNat === e && r && homeOf2(g2, r) === nat) at5 = Math.min(at5 ?? rep.turn, rep.turn);
+        if (rep.attNat === e && r && homeOf(g2, r) === nat) at5 = Math.min(at5 ?? rep.turn, rep.turn);
       }
-      if (at5 === void 0 && g2.regions.some((r) => homeOf2(g2, r) === nat && (r.ctrl === e || r.units.some((u) => !u.dead && u.nat === e)))) at5 = g2.order.indexOf(e) > g2.order.indexOf(nat) ? g2.turn - 1 : g2.turn;
+      if (at5 === void 0 && g2.regions.some((r) => homeOf(g2, r) === nat && (r.ctrl === e || r.units.some((u) => !u.dead && u.nat === e)))) at5 = g2.order.indexOf(e) > g2.order.indexOf(nat) ? g2.turn - 1 : g2.turn;
       if (at5 !== void 0) g2.flags[key10] = at5;
     }
   }
@@ -72243,7 +72140,7 @@
     for (const id of coasts) if (probe2 && !guard(id)) room2.push({ region: id, war: true, foes: 0, weight: 0, dark: false, held: [], coming: bound3.get(id) ?? [], coast: true });
     room2 = room2.filter((f) => !f.coast || takesOneMore(g2, f, [], probe2));
     const cap25 = g2.nations[me].capital, asked4 = cap25 >= 0 ? seatGuard(g2, me, seen2) : 0, around = new Set(asked4 > 0 ? g2.regions[cap25].nb.flatMap((j) => [j, ...g2.regions[j].nb]) : []);
-    const inSeat = asked4 > 0 ? [...g2.regions[cap25].units, ...g2.regions[cap25].garr ?? []].filter((u) => !u.dead && allied(g2, u.nat, me)) : [];
+    const inSeat = asked4 > 0 ? [...g2.regions[cap25].units, ...g2.regions[cap25].garr ?? []].filter((u) => !u.dead && allied(g2, u.nat, me) && !marchesOff(g2, u)) : [];
     const seat5 = asked4 > 0 && !fronts2.some((f) => f.region === cap25) ? { region: cap25, war: true, foes: 0, weight: 0, dark: false, held: inSeat, coming: bound3.get(cap25) ?? [], seat: asked4 } : null;
     const calls = !!seat5 && !!probe2 && takesOneMore(g2, seat5, [], probe2), seatRoad = calls ? joined2(g2, me, [cap25]) : null;
     let short = calls ? asked4 - weigh3(seat5.held) - weigh3(seat5.coming) : 0;
@@ -72288,7 +72185,7 @@
       if (reg === cap25) {
         if (!left().some(realUnit)) keep4("capital", go.filter(realUnit).slice(0, 1));
         while (go.length && openRoad(g2, me, seen2, { gone: new Set(go) })) keep4("capital", go.slice(-1));
-        while (go.some(fights) && weigh3(left()) < asked4) keep4("capital", go.filter(fights).slice(-1));
+        while (go.some(fights) && weigh3(left().filter((c) => !marchesOff(g2, c))) < asked4) keep4("capital", go.filter(fights).slice(-1));
       } else if (nearSeat && r.nb.includes(cap25)) keep4("capital", go);
       if (go.length && r.seas.length) {
         const asks2 = coastAsks(g2, me, reg, go, seen2);
@@ -77482,6 +77379,113 @@
     sweepHot(g2);
     ensureSupply(g2);
     return { ended, went: [...new Set(went)], told: told3, waiting: waiting3 };
+  }
+
+  // ../../src/campaign/lastseat.ts
+  var DESCENT = open_default.descent;
+  var LANDS_AT = DESCENT?.odds ?? 1.5;
+  var WAVE2 = Math.min(STACK, DESCENT?.strength?.wave ?? 3);
+  var SEAT_LEAST = 3;
+  var SEAT_MARGIN = 1.25;
+  var weight4 = (cs) => cs.reduce((s, c) => s + c.divs * c.str, 0);
+  var marchesOff = (g2, c) => {
+    const to = marchOf(g2, c);
+    return to >= 0 && to !== c.reg;
+  };
+  var holding = (g2, nat, r) => [...r.units, ...r.garr ?? []].filter((u) => !u.dead && allied(g2, u.nat, nat) && (fights(u) || u.kind === "fort"));
+  var SEAT_NEAR = 0.1;
+  function seatIsLast(g2, nat) {
+    const n = g2.nations[nat];
+    if (nat !== g2.human || !n?.alive || n.capital < 0 || !inExile(g2, nat)) return null;
+    const seat5 = g2.regions[n.capital];
+    if (!allied(g2, nat, seat5.ctrl) || seatAfter(g2, nat, SEAT_NEAR)) return null;
+    const inside2 = g2.corps.reduce((s, c) => c.nat === nat && !c.dead && c.reg === seat5.id ? s + c.divs * c.str : s, 0);
+    const army2 = n.armyPeak > 0 ? Math.max(0, Math.min(1, (armySize(g2, nat) - inside2) / n.armyPeak)) : 1;
+    const score = (more) => COLLAPSE.capital + COLLAPSE.home * (homeLost(g2, nat) + seatShare(g2, nat) + more) + COLLAPSE.army * (1 - army2) + exhausted(g2, nat) + willLost(g2, nat);
+    if (score(SEAT_NEAR) < n.resilience) return null;
+    return !seatAfter(g2, nat) && score(0) >= n.resilience ? "sure" : "near";
+  }
+  var seaThreat = (g2, nat, seen2 = sightOf(g2, nat)) => seatIsLast(g2, nat) ? landingAt(g2, nat, seen2) : null;
+  function landingAt(g2, nat, seen2) {
+    if (nat !== g2.human || !g2.nations[nat]?.alive || g2.nations[nat].capital < 0 || !inExile(g2, nat)) return null;
+    const seat5 = g2.regions[g2.nations[nat].capital], last = seatIsLast(g2, nat);
+    if (!allied(g2, nat, seat5.ctrl) || !seat5.seas.length || besieged(g2, seat5)) return null;
+    const { ports, ships } = seaComers(g2, nat, seat5, seen2, -1, false);
+    const all = holding(g2, nat, seat5), mine6 = all.filter((c) => !marchesOff(g2, c)), own2 = weight4(mine6), share2 = own2 > 0 ? weight4(all) / own2 : 0;
+    let best = null;
+    for (const p of ports) {
+      const wave = p.troops.filter((c) => c.nat === p.nat).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id).slice(0, Math.min(WAVE2, g2.nations[p.nat].sealift));
+      if (!wave.length) continue;
+      const odds2 = share2 > 0 && hostileUnits(g2, seat5, p.nat).length ? assess(g2, wave, seat5, landingOpts(g2, wave, seat5)).odds * share2 : townHeld(g2, seat5) ? assess(g2, wave, seat5, { town: true }).odds : Infinity;
+      if (!best || odds2 > best.odds) best = { nat: p.nat, at: p.at, wave, weight: weight4(wave), odds: odds2, corps: mine6.length, own: own2, open: odds2 >= LANDS_AT || own2 < 1, last };
+    }
+    if (best) return best;
+    const who = ports[0]?.nat ?? ships?.nat;
+    return who && atWar(g2, nat, who) ? { nat: who, at: -1, wave: [], weight: 0, odds: 0, corps: mine6.length, own: own2, open: own2 < 1, last } : null;
+  }
+  function seatGuard(g2, nat, seen2 = sightOf(g2, nat)) {
+    const t = landingAt(g2, nat, seen2);
+    if (!t) return 0;
+    return !t.last ? SEAT_LEAST : Math.max(SEAT_LEAST, Number.isFinite(t.odds) ? t.own * t.odds * SEAT_MARGIN / LANDS_AT : t.weight * SEAT_MARGIN);
+  }
+  function seatShort(g2, nat, gone, seen2 = sightOf(g2, nat), ask = gone) {
+    const asked4 = seatGuard(g2, nat, seen2);
+    if (!asked4) return null;
+    const going2 = new Set(gone);
+    let left = weight4(holding(g2, nat, g2.regions[g2.nations[nat].capital]).filter((c) => !going2.has(c) && !marchesOff(g2, c)));
+    if (left >= asked4) return null;
+    const stay = [];
+    for (const c of [...ask].filter(fights).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id)) {
+      if (left >= asked4) break;
+      stay.push(c);
+      left += c.divs * c.str;
+    }
+    return { sea: landingAt(g2, nat, seen2), stay };
+  }
+
+  // ../../src/campaign/seat.ts
+  function openRoad(g2, nat, seen2 = sightOf(g2, nat), asIf2 = {}) {
+    const n = g2.nations[nat];
+    return n && n.capital >= 0 ? openRoadTo(g2, nat, g2.regions[n.capital], seen2, asIf2) : null;
+  }
+  function openRoadTo(g2, nat, seat5, seen2 = sightOf(g2, nat), asIf2 = {}) {
+    if (g2.flags.open !== 1) return null;
+    const ours2 = (u) => !u.dead && allied(g2, u.nat, nat);
+    const weight9 = (cs) => cs.reduce((sum4, u) => sum4 + u.divs * u.str, 0);
+    const inSeat = [...seat5.units, ...seat5.garr ?? []].filter((u) => ours2(u) && !asIf2.gone?.has(u));
+    let best = null, most = 0;
+    for (const mid of seat5.nb) {
+      if (mid === asIf2.notVia) continue;
+      const via = g2.regions[mid];
+      const held4 = allied(g2, nat, via.ctrl);
+      if (!held4 && !atWar(g2, via.ctrl, nat)) continue;
+      const onRoad = held4 ? [...via.units, ...via.garr ?? []].filter(ours2) : [];
+      const own2 = weight9(onRoad) + weight9(inSeat);
+      for (const far2 of via.nb) {
+        if (far2 === seat5.id || seat5.nb.includes(far2) || !seen2[far2]) continue;
+        const foes = g2.regions[far2].units.filter((u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, nat) && (!gunsRule(g2) || fights(u)));
+        const foe = weight9(foes);
+        if (!foes.length || foe <= own2) continue;
+        const by2 = /* @__PURE__ */ new Map();
+        for (const u of foes) by2.set(armyOf(u), (by2.get(armyOf(u)) ?? 0) + u.divs * u.str);
+        const over = foe / (own2 + 0.1);
+        if (best && over <= most) continue;
+        most = over;
+        best = { by: [...by2.keys()].sort((a, b) => by2.get(b) - by2.get(a) || (a < b ? -1 : 1))[0], from: far2, via: mid, foe, own: own2, barred: onRoad.length, bare: !inSeat.length };
+      }
+    }
+    return best;
+  }
+  function seatLeftOpen(g2, nat, gone, target, seen2 = sightOf(g2, nat), ask = gone) {
+    const cap25 = g2.nations[nat]?.capital ?? -1;
+    if (g2.flags.open !== 1 || cap25 < 0 || target.id === cap25) return null;
+    const left = gone.filter((c) => c.reg === cap25);
+    if (!left.length) return null;
+    const threat2 = (u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, nat) && (!gunsRule(g2) || fights(u));
+    const beside = g2.regions[cap25].nb.find((j) => j !== target.id && !!seen2[j] && g2.regions[j].units.some(threat2));
+    if (beside !== void 0) return { beside };
+    const road = openRoad(g2, nat, seen2, { gone: new Set(left), notVia: target.id });
+    return road ? { road } : seatShort(g2, nat, left, seen2, ask.filter((c) => c.reg === cap25));
   }
 
   // ../../src/campaign/danger.ts
@@ -82728,7 +82732,7 @@
     let most = Math.floor(leads.length * A3.landShare + rng.range(0, 1));
     for (const lead2 of leads) {
       if (most <= 0) break;
-      const escorts = airFleetsOf(g2, nat).filter((x) => x.kind === "ftr" && x.ftr > 0 && fit4(x) && homeOf3(x) === homeOf3(lead2));
+      const escorts = airFleetsOf(g2, nat).filter((x) => x.kind === "ftr" && x.ftr > 0 && fit4(x) && homeOf2(x) === homeOf2(lead2));
       const b = bestBlow(g2, nat, lead2, escorts, hit, true, trade);
       if (!b) continue;
       send2(b);
@@ -83646,7 +83650,7 @@
   var afloat = (f) => f.ship !== void 0;
   var deckBred = (f) => f.ship !== void 0 || f.ashore !== void 0;
   var carrierOf = (g2, f) => f.ship === void 0 ? null : g2.fleets.find((x) => x.id === f.ship) ?? null;
-  var homeOf3 = (f) => f.ship === void 0 ? f.base : -1 - f.ship;
+  var homeOf2 = (f) => f.ship === void 0 ? f.base : -1 - f.ship;
   var MISSION = {
     support: { label: "Support the armies", what: "Flies for the armies and defends its own sky." },
     superiority: { label: "Win the sky", what: "Fighters and bombers go for the enemy air force and its airfields over one region." },
@@ -85360,7 +85364,8 @@
     f.ready = Math.max(AIR.ready.floor, f.ready - AIR.ready.move);
     f.mission = "support";
     f.target = -1;
-    headline(g2, "event", `With ${old.name} ${allied(g2, f.nat, old.ctrl) && besieged(g2, old) ? "under siege" : "lost"}, ${f.name} falls back to airfields in ${best.name}.`, f.nat, best.id);
+    const mine6 = allied(g2, f.nat, old.ctrl);
+    headline(g2, "event", `With ${mine6 && besieged(g2, old) ? `${old.name} under siege` : mine6 && prizeOut(g2, old, "airfield") > 0 ? `the airfield at ${old.name} knocked out` : `${old.name} lost`}, ${f.name} falls back to airfields in ${best.name}.`, f.nat, best.id);
     return true;
   }
   function airOnFall(g2, nat) {
@@ -86884,7 +86889,7 @@
     const seeing = () => foggy ? look ?? (look = staffLook(g2, nat)) : void 0;
     const fit4 = (f) => !used.has(f.id) && f.flew !== g2.turn && f.mission === "support" && !f.close && !plan?.named.has(f.id);
     const leads = () => mine6.filter((f) => fit4(f) && f.kind !== "ftr" && f.bmr >= rules.least && f.ready >= R3.ready);
-    const fightersAt = (base) => mine6.filter((x) => fit4(x) && x.kind === "ftr" && x.ftr > 0 && homeOf3(x) === base && x.ready >= AIRWAR.ai.escortReady);
+    const fightersAt = (base) => mine6.filter((x) => fit4(x) && x.kind === "ftr" && x.ftr > 0 && homeOf2(x) === base && x.ready >= AIRWAR.ai.escortReady);
     const front = /* @__PURE__ */ new Map();
     for (const c of g2.corps) {
       if (c.nat !== nat || c.dead || c.kind === "fort") continue;
@@ -86956,7 +86961,7 @@
     let flown2 = 0;
     for (let k = 0; k < R3.sweeps && (front.size || beaches.length); k++) {
       let best = null;
-      const bases = [...new Set(mine6.filter((f) => fit4(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= R3.ready).map(homeOf3))];
+      const bases = [...new Set(mine6.filter((f) => fit4(f) && f.kind === "ftr" && f.ftr > 0 && f.ready >= R3.ready).map(homeOf2))];
       const spots = [...beaches.filter((t) => !hit.has(t)).map((t) => [t, 6]), ...[...front.entries()].filter(([t]) => !hit.has(t) && (pushed(t) || !!FB && fought2.has(t)) && skyOver(g2, t) === null).sort((a, b) => b[1] - a[1] || a[0] - b[0])].slice(0, R3.look);
       for (const base of bases) {
         for (const [t, divs] of spots) {
@@ -86987,7 +86992,7 @@
       const bombers = leads().filter((f) => whyNotMission(g2, f, "line", t) === null).sort((a, b) => b.bmr - a.bmr || a.id - b.id);
       if (!bombers.length) return;
       const fleets = [...bombers];
-      for (const base of new Set(bombers.map(homeOf3))) fleets.push(...fightersAt(base).filter((e) => whyNotMission(g2, e, "line", t) === null));
+      for (const base of new Set(bombers.map(homeOf2))) fleets.push(...fightersAt(base).filter((e) => whyNotMission(g2, e, "line", t) === null));
       const { fc } = staffWeigh(g2, nat, fleets, "line", t, seeing());
       if (!fc) return;
       if (fc.bomberLoss > rules.loss || fc.success < R3.success || fc.cut < rivals_default.soften.raid) return;
@@ -87007,8 +87012,8 @@
       const photos = [];
       const fields = /* @__PURE__ */ new Set();
       for (const f of leads().sort((a, b) => b.bmr - a.bmr || a.id - b.id)) {
-        if (fields.has(homeOf3(f))) continue;
-        fields.add(homeOf3(f));
+        if (fields.has(homeOf2(f))) continue;
+        fields.add(homeOf2(f));
         for (const r of worksFor2(f)) if (!photos.includes(r.id)) photos.push(r.id);
       }
       staffScouts(g2, nat, mine6, photos);
@@ -87019,9 +87024,9 @@
       const pick5 = { best: null };
       const seen2 = /* @__PURE__ */ new Set();
       for (const f of leads().sort((a, b) => b.bmr - a.bmr || a.id - b.id)) {
-        if (seen2.has(homeOf3(f))) continue;
-        seen2.add(homeOf3(f));
-        const escorts = fightersAt(homeOf3(f));
+        if (seen2.has(homeOf2(f))) continue;
+        seen2.add(homeOf2(f));
+        const escorts = fightersAt(homeOf2(f));
         const weigh5 = (m, r, fleets) => {
           if (soured(m, r.id)) return;
           if (FB && (m === "bomb" || m === "night") && r.owner === nat) return;
@@ -102172,9 +102177,9 @@
   }
   function seatShare(g2, nat) {
     const seat5 = g2.regions[g2.nations[nat].capital];
-    if (!inExile(g2, nat) || !seat5 || homeOf2(g2, seat5) !== nat || !allied(g2, nat, seat5.ctrl)) return 0;
+    if (!inExile(g2, nat) || !seat5 || homeOf(g2, seat5) !== nat || !allied(g2, nat, seat5.ctrl)) return 0;
     let all = 0;
-    for (const r of g2.regions) if (homeOf2(g2, r) === nat) all += newHomeWorth(r);
+    for (const r of g2.regions) if (homeOf(g2, r) === nat) all += newHomeWorth(r);
     return all ? newHomeWorth(seat5) / all : 0;
   }
   function seatAfter(g2, nat, more = 0) {
@@ -109380,7 +109385,7 @@
   var yieldMarks = (g2) => g2.flags.open === 1 && g2.flags.yieldRule === 1;
   var ANNEXED = /* @__PURE__ */ new Map();
   for (const a of CAP_MARKS.annexed ?? []) for (const name of a.regions) ANNEXED.set(name, { by: a.by, from: a.from });
-  function homeOf2(g2, r) {
+  function homeOf(g2, r) {
     if (r.owner === g2.human && inExile(g2, r.owner)) return r.overseas ? r.owner : null;
     if (overseasRead(g2, r)) return null;
     if (yieldMarks(g2)) {
@@ -109400,12 +109405,12 @@
   function homeLost(g2, nat) {
     let vp = 0, held4 = 0;
     if (inExile(g2, nat)) {
-      for (const r of g2.regions) if (homeOf2(g2, r) === nat) {
+      for (const r of g2.regions) if (homeOf(g2, r) === nat) {
         const w = newHomeWorth(r);
         vp += w;
         if (allied(g2, nat, r.ctrl)) held4 += w;
       }
-    } else for (const r of g2.regions) if (homeOf2(g2, r) === nat) {
+    } else for (const r of g2.regions) if (homeOf(g2, r) === nat) {
       vp += r.vp;
       if (allied(g2, nat, r.ctrl)) held4 += r.vp;
     }
@@ -109461,7 +109466,7 @@
   }
   function homeTaken(g2, nat, also) {
     let vp = 0, taken3 = 0;
-    for (const r of g2.regions) if (homeOf2(g2, r) === nat) {
+    for (const r of g2.regions) if (homeOf(g2, r) === nat) {
       vp += r.vp;
       if (r === also || atWar(g2, nat, r.ctrl)) taken3 += r.vp;
     }
@@ -109508,7 +109513,7 @@
       if (atWar(g2, nat, who) && g2.nations[who]?.alive) score[who] = (score[who] ?? 0) + v;
     };
     for (const r of g2.regions) {
-      if (homeOf2(g2, r) !== nat) continue;
+      if (homeOf(g2, r) !== nat) continue;
       add(r.ctrl, 2 + r.vp);
       for (const u of r.units) if (!u.dead) add(u.nat, 0.5 * u.divs * u.str);
       if (allied(g2, nat, r.ctrl)) for (const j of r.nb) {
@@ -149980,7 +149985,7 @@
     }
     return out;
   }
-  function sparing(g2, me, all, r, seen2, beaten) {
+  function sparing(g2, me, all, r, seen2, beaten, strip = false) {
     const force4 = (cs) => {
       const cut3 = limitAttackers(g2, jointForce(g2, cs, r), r);
       return cut3.length < cs.length ? force4(cut3) : cut3;
@@ -149988,7 +149993,7 @@
     const cap25 = g2.nations[me].capital;
     let can2 = all;
     const inSeat = can2.filter((c) => c.reg === cap25), shut = inSeat.length ? seatLeftOpen(g2, me, inSeat, r, seen2) : null;
-    if (shut) {
+    if (shut && !(strip && shut.stay)) {
       const stay = shut.stay ?? inSeat;
       can2 = can2.filter((c) => !stay.includes(c));
     }
@@ -150041,8 +150046,8 @@
     };
   }
   function attackBy(g2, me, all, r, seen2, spare2 = true) {
-    const ask = (cs, beaten) => {
-      const { go, bare: bare2, round: round7 } = sparing(g2, me, cs, r, seen2, beaten);
+    const ask = (cs, beaten, strip = false) => {
+      const { go, bare: bare2, round: round7 } = sparing(g2, me, cs, r, seen2, beaten, strip);
       if (!go.length) return null;
       const look = attackOutlook(g2, go, r);
       if (!look || look.chance < FAIR2) return null;
@@ -150050,7 +150055,11 @@
       return { row: rowOf3("attack", r.id, go, look, all.length - go.length, hostileUnits(g2, r, me).length, bare2, round7, thin.map((x) => x.region)), go, thin };
     };
     const whole4 = ask(all, false);
-    if (!spare2 || !whole4) return whole4?.row ?? null;
+    if (!whole4) {
+      const over = inExile(g2, me) && all.some((c) => c.reg === g2.nations[me].capital) ? ask(all, false, true) : null;
+      return over ? { ...over.row, seat: true, sure: false } : null;
+    }
+    if (!spare2) return whole4.row;
     const round6 = whole4.row.round.length > 0, kept8 = round6 ? ask(all, true) : null;
     if (kept8?.row.sure) return kept8.row;
     const first2 = kept8?.thin.length ? kept8 : whole4;
@@ -150165,6 +150174,7 @@
   };
   function yours2(s, x) {
     if (x.sure) return "";
+    if (x.seat) return `It takes troops out of ${s.regions[s.nations[s.human].capital].name}, where your government sits and the enemy can land, so it is yours to call.`;
     if (x.report) return "It turns on a report nobody has checked, so it is yours to call.";
     if (x.bare.length) return `It would leave ${names2(s, x.bare)} open to the enemy behind it, so it is yours to call.`;
     if (x.round.length) return `A win would leave ${names2(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? "it" : "them"} and walk in this month, so it is yours to call.`;

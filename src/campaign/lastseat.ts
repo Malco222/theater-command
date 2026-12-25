@@ -20,6 +20,7 @@ import { COLLAPSE, allied, armySize, assess, atWar, exhausted, fights, homeLost,
 import { inExile, seatAfter, seatShare } from './exile';
 import { sightOf } from './intel';
 import { seaComers } from './leftempty';
+import { marchOf } from './marches';
 import { landingOpts } from './navy';
 import { willLost } from './resources';
 import { besieged, townHeld } from './siege';
@@ -36,6 +37,11 @@ export const SEAT_LEAST = 3;
 const SEAT_MARGIN = 1.25;
 
 const weight = (cs: readonly Corps[]): number => cs.reduce((s, c) => s + c.divs * c.str, 0);
+/**
+ * A corps under orders to march away from the place it stands in: it guards nothing there next month. (The same playtest,
+ * find 23, November 1942: Batavia asked for three divisions and kept three, one of them on its way to Padang, and stood with two until February.)
+ */
+export const marchesOff = (g: Game, c: Corps): boolean => { const to = marchOf(g, c); return to >= 0 && to !== c.reg; };
 /** His side's troops in the place, in the field and inside the town. */
 const holding = (g: Game, nat: string, r: Region): Corps[] => [...r.units, ...(r.garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, nat) && (fights(u) || u.kind === 'fort'));
 
@@ -69,7 +75,7 @@ export interface SeaThreat {
   weight: number;
   /** Its odds against the troops in the place, as a landing is reckoned: 0 where nobody is seen, Infinity where nobody holds the place. */
   odds: number;
-  /** The troops of his side in the place: corps, and their weight. */
+  /** The troops of his side that stay in the place: corps, and their weight. */
   corps: number;
   own: number;
   /** The place could be taken next month: the odds are those a staff goes ashore at, or it stands all but empty. */
@@ -89,12 +95,13 @@ function landingAt(g: Game, nat: string, seen: Uint8Array): SeaThreat | null {
   // (The Dutch fleet closed the Java Sea against every ship it had found in December 1942, and the landing came through it
   // all the same: with the war at stake no sea counts as shut.)
   const { ports, ships } = seaComers(g, nat, seat, seen, -1, false);
-  const mine = holding(g, nat, seat), own = weight(mine);
+  const all = holding(g, nat, seat), mine = all.filter((c) => !marchesOff(g, c)), own = weight(mine), share = own > 0 ? weight(all) / own : 0;
   let best: SeaThreat | null = null;
   for (const p of ports) {
     const wave = p.troops.filter((c) => c.nat === p.nat).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id).slice(0, Math.min(WAVE, g.nations[p.nat].sealift));
     if (!wave.length) continue;
-    const odds = hostileUnits(g, seat, p.nat).length ? assess(g, wave, seat, landingOpts(g, wave, seat)).odds : townHeld(g, seat) ? assess(g, wave, seat, { town: true }).odds : Infinity;
+    // (Read against all who stand there today, and raised by the share of them that marches off this month.)
+    const odds = share > 0 && hostileUnits(g, seat, p.nat).length ? assess(g, wave, seat, landingOpts(g, wave, seat)).odds * share : townHeld(g, seat) ? assess(g, wave, seat, { town: true }).odds : Infinity;
     if (!best || odds > best.odds) best = { nat: p.nat, at: p.at, wave, weight: weight(wave), odds, corps: mine.length, own, open: odds >= LANDS_AT || own < 1, last };
   }
   if (best) return best;
@@ -123,7 +130,7 @@ export function seatShort(g: Game, nat: string, gone: readonly Corps[], seen: Ui
   const asked = seatGuard(g, nat, seen);
   if (!asked) return null;
   const going = new Set(gone);
-  let left = weight(holding(g, nat, g.regions[g.nations[nat].capital]).filter((c) => !going.has(c)));
+  let left = weight(holding(g, nat, g.regions[g.nations[nat].capital]).filter((c) => !going.has(c) && !marchesOff(g, c)));
   if (left >= asked) return null;
   const stay: Corps[] = [];
   for (const c of [...ask].filter(fights).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id)) { if (left >= asked) break; stay.push(c); left += c.divs * c.str; }
