@@ -175,6 +175,13 @@ public:
 	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
 	 * what is in the air here does not fray at its end (game.trail_fray). */
 	void TrailStop(int32 Id, bool bGoesOn = false);
+	/** The same, joined (a falling aircraft passing the clouds' base): a trail lit in From goes on in this kit, one line of
+	 * smoke with no gap. In place of From's TrailMove, each frame until it is taken: Soon, it is still From's, moved on;
+	 * No, it cannot be (no such trail there, its smoke no strip, or a kit is drawing): then TrailStop it there, going on, and
+	 * TrailStart it here. */
+	TheaterFx::Battle::Handover TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity);
+	/** After each TrailMove and TrailStop of a trail taken from From: what it left there ends as the rest of it does. */
+	void TrailTell(FBattleEffects& From, int32 Id);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at
