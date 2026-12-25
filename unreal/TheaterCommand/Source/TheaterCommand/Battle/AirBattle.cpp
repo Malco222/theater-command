@@ -2600,6 +2600,14 @@ void AAirBattle::Raise()
 			{
 				UE_LOG(LogTheater, Display, TEXT("Air battle: ships' decks are weathered wood in the sun (-TheaterAirPaleDecks: pale, as before)."));
 			}
+			// (AIR-SCENE.md item 209: by day each surface ship flies her nation's flag, as in the sea battles, down the wind her
+			// smoke goes with, 6 m/s of it at the masthead [EST])
+			if (!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipFlags")))
+			{
+				const FVector Lee = WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0).GetSafeNormal();
+				Stage->SetFlags(true, FVector2D(Lee.X, Lee.Y) * 6.0);
+				UE_LOG(LogTheater, Display, TEXT("Air battle: a flag on every ship (-TheaterAirNoShipFlags: none, as before)."));
+			}
 			// The ships as the battle lays them (the first view that carries them).
 			if (S.bReplay)
 			{
