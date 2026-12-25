@@ -576,6 +576,8 @@ const DR = data as unknown as {
     rout: [number, number];
     react: { rise: number; leash: number; calm: number; ground: [number, number]; raw: number; up: [number, number]; settle: [number, number]; back: [number, number]; break: [number, number]; rally: [number, number] };
     watch: { open: number; cover: number; works: number; keep: [number, number]; sentries: number; turn: [number, number]; far: number; easy: number; glasses: number };
+    /** Of the men on field works with no trench before them, the share who shoot from the knee; the rest lie down to it. */
+    bare: number;
     scan: { own: number; every: [number, number]; arc: number; rest: number; lying: number; rate: number; back: number };
     pause: { every: [number, number]; for: [number, number]; gun: [number, number]; gunFor: [number, number] };
     ready: [number, number];
@@ -3933,7 +3935,7 @@ export class Drill {
     for (let k = 0; k < W.sentries && n > W.sentries && at >= 0; k++) if ((rota + Math.floor((k * n) / W.sentries)) % n === at) { m.sentry = true; return 'wait'; }
     const keep = W.keep[0] + (W.keep[1] - W.keep[0]) * roll(this.seed, u.id, m.n, 115), win = Math.floor((t + keep * roll(this.seed, u.id, m.n, 116)) / keep);
     if (near >= W.far && roll(this.seed, u.id, m.n, win, 118) < W.easy) return 'idle';
-    const lying = m.cover === 'works' || m.cover === 'building' ? W.works : m.cover === 'woods' || m.cover === 'rock' || m.cover === 'wreck' || m.cover === 'rough' || m.cover === 'crest' ? W.cover : W.open;
+    const lying = this.bare(m) ? W.open : m.cover === 'works' || m.cover === 'building' ? W.works : m.cover === 'woods' || m.cover === 'rock' || m.cover === 'wreck' || m.cover === 'rough' || m.cover === 'crest' ? W.cover : W.open;
     return roll(this.seed, u.id, m.n, win, 117) < lying ? 'hide' : 'wait';
   }
 
@@ -5302,9 +5304,21 @@ export class Drill {
     else m.v = Math.min(pace, Math.max(1.4, d / BODY.rush));
   }
 
+  /**
+   * Squad life: on ground the rules call field works, with nothing before him all the same. The 3D field digs trenches
+   * there and gives most of the men a place at their wall (trenchesOn, digIn); where it has none (a man over their number,
+   * one who took the works from their owners, a field drawn without them) a whole line stood upright in the open to shoot.
+   * Such a man goes down as he would on any open ground.
+   */
+  private bare(m: Man): boolean { return this.life && m.cover === 'works' && m.dig === undefined; }
+
+  /** Which of those shoot from the knee (DR.life.bare), each man always the same way. */
+  private knees(m: Man): boolean { return roll(this.seed, m.n, 171) < DR.life.bare; }
+
   /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
   private firePose(m: Man): Pose {
     if (m.role === 'mg') return 'lmg_burst';
+    if (this.bare(m)) return this.knees(m) ? 'fire_kneel' : 'fire_prone';
     switch (m.cover) {
       case 'works': case 'building': return 'fire_stand';
       case 'woods': case 'rock': case 'wreck': case 'rough': return 'fire_kneel';
@@ -5320,6 +5334,7 @@ export class Drill {
    */
   private lowPose(m: Man): Pose {
     if (m.role === 'mg') return 'hide';
+    if (this.bare(m)) return this.knees(m) ? 'cower' : 'hide';
     switch (m.cover) {
       case 'works': case 'building': return 'wait';
       case 'woods': case 'rock': case 'wreck': case 'rough': return 'cower';
@@ -5928,8 +5943,8 @@ export class Drill {
       const r = roll(this.seed, u.id, m.n, t, 8);
       if (m.role === 'mg') { m.pose = 'lmg_burst'; m.aim = this.aimAt(m, e); m.until = t + 2 + r * 2; }
       else if (m.role === 'officer') { m.pose = 'wait'; m.aim = undefined; m.until = t + 2; }
-      else if (r < 0.35) { m.pose = 'cower'; m.aim = undefined; m.until = t + 2 + r * 4; }
-      else { m.pose = m.cover === 'works' || m.cover === 'building' ? 'fire_kneel' : 'fire_prone'; m.aim = this.aimAt(m, e); m.until = t + 2 + r * 3; }
+      else if (r < 0.35) { m.pose = this.bare(m) ? this.lowPose(m) : 'cower'; m.aim = undefined; m.until = t + 2 + r * 4; }
+      else { m.pose = this.bare(m) ? this.firePose(m) : m.cover === 'works' || m.cover === 'building' ? 'fire_kneel' : 'fire_prone'; m.aim = this.aimAt(m, e); m.until = t + 2 + r * 3; }
     }
   }
 

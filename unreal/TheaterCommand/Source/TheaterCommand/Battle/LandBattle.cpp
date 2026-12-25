@@ -4464,6 +4464,11 @@ void ALandBattle::LayThings()
 		UMaterialInterface* const Paint = Inks.Paint;
 		UMaterialInterface* const Leaves = Inks.Leaves;
 		const bool bOnBark = Inks.bOnBark, bSways = Inks.bSways;
+		// (to the horizon with the far crowns stand the trees, and of the big things those that show there: not a jungle's
+		// 45,000 clumps of elephant grass and bananas nor an island's boulders, under 6 m high, two lines of the picture at
+		// 1,200 m, which have no crown of their own and stood on with all their leaves. A few dozen stacks may)
+		const bool bLostFar = bBig && Shape.Height < 6.0f && Shape.Crown.Empty() && Shape.CrownCards.Empty() && Its.Them.size() > 500;
+		const bool bToHorizon = bFarCrowns && (bTree || bBig) && !bLostFar;
 		for (int32 Shade = 0; Shade < Shades; ++Shade)
 		{
 			if (!Its.Has(Shade))
@@ -4518,8 +4523,8 @@ void ALandBattle::LayThings()
 			// (GS9: a hedge shrub or a haycock not drawn past ShrubsTo, a tree past TreesTo: some two lines of the picture)
 			else if ((bShrub && ShrubsTo > 0.0f) || ((bTree || bBig) && TreesTo > 0.0f))
 			{
-				Copies->SetCullDistances(0, FMath::RoundToInt32((bTree || bBig ? (bFarCrowns ? FarTreesTo : TreesTo) : ShrubsTo) * U));
-				if (bFarCrowns && (bTree || bBig))
+				Copies->SetCullDistances(0, FMath::RoundToInt32((bToHorizon ? FarTreesTo : bTree || bBig ? TreesTo : ShrubsTo) * U));
+				if (bToHorizon)
 				{
 					FarCrownCopies.Add(Copies);
 				}
