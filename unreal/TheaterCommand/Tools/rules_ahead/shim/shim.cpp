@@ -132,6 +132,7 @@ JSValueRef JSEvaluateScript(JSContextRef, JSStringRef, JSObjectRef, JSStringRef,
 bool JSValueIsObject(JSContextRef, JSValueRef) { return false; }
 bool JSValueIsUndefined(JSContextRef, JSValueRef) { return true; }
 JSObjectRef JSValueToObject(JSContextRef, JSValueRef, JSValueRef*) { return nullptr; }
+double JSValueToNumber(JSContextRef, JSValueRef, JSValueRef*) { return 0.0; }
 JSStringRef JSValueToStringCopy(JSContextRef, JSValueRef, JSValueRef*) { return nullptr; }
 JSValueRef JSValueMakeString(JSContextRef, JSStringRef) { return nullptr; }
 JSValueRef JSValueMakeUndefined(JSContextRef) { return nullptr; }

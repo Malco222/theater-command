@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -142,6 +143,13 @@ inline FString operator+(const FString& A, const char* B) { return FString(A.S +
 inline FString operator+(const char* A, const FString& B) { return FString(std::string(A) + B.S); }
 
 struct FCString { static int32 Atoi(const TCHAR* C) { return std::atoi(C); } };
+struct FMath
+{
+	template <class T> static T Clamp(T X, T Low, T High) { return X < Low ? Low : (High < X ? High : X); }
+	template <class T> static T Max(T A, T B) { return A < B ? B : A; }
+	template <class T> static T Min(T A, T B) { return B < A ? B : A; }
+	static bool IsFinite(double X) { return std::isfinite(X); }
+};
 
 /** Text as bytes for a pipe: here it is bytes already. */
 struct FTCHARToUTF8
