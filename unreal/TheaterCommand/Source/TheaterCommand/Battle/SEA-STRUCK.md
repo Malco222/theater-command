@@ -38,7 +38,7 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 
 ## Her magazine (`seamagazine`)
 
-`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves, the sea boiling white only where it still breaks along each of them (`ShipTorn::Awash`). Needs `seastruck`. Off: three bursts, and she goes down whole.
+`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves, the sea boiling white only where it still breaks along each of them (`ShipTorn::Awash`). What burns inside her pours out of her longer part where its deck goes into the sea (`ShipTorn::Mouth`, `AAirStage::TornMouth`): thick filmed smoke with fire at its foot, some 100 m high, and white steam beside it, until she is under (`ASeaBattle::RunTrails`). Without that smoke, or with `-TheaterSeaNoHullSmoke`, a thin grey haze stands there. Needs `seastruck`. Off: three bursts, and she goes down whole.
 
 ## The light guns up close (`seaguns`, `flyShipGuns`)
 
@@ -67,7 +67,7 @@ Right:
 
 - smoke comes out of portholes, doors and the hole on the struck side, and thins away over a minute;
 - a ship struck by a torpedo lurches, rolls back and comes to rest within half a minute, with everything on her;
-- `seamagazine`: the cloud stands, the two halves go down apart.
+- `seamagazine`: the cloud stands, the two halves go down apart; black smoke and steam pour from the longer one where it meets the sea, and stop when it is under.
 
 Wrong, and the row stays off:
 - flames beside her or behind her, or a fire that jumps when she turns or when the battle's speed is changed;

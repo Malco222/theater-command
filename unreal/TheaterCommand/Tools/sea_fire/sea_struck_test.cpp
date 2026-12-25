@@ -545,6 +545,23 @@ namespace
 					if (Dry < 0.0 && From >= Of) { Dry = T; }
 				}
 				Check(bAll && bInside && Widest < 0.2 * Whole && Dry > 0.5 * Gone && Dry <= Gone, Which + ": the sea boils only where it breaks along it", Say("%.0f m of it at most once it is steep, none after %.0f s", Widest, Dry));
+				// (where what burns inside comes out: at the torn end at first, then up along the deck with the sea, never under it)
+				// (a deck that still lies nearly level goes under fast, a destroyer's at 30 metres a second: under 40 is no jump)
+				double Off = 0.0, Over = 0.0, WasOff = -1.0e9, Hop = 0.0, Shut = -1.0, Highest = 0.0;
+				bool bOver = true, bOn = true;
+				for (int F = 0; F <= 50 * 10 && Shut < 0.0; ++F)
+				{
+					const ShipTorn::Part Is = ShipTorn::Lies(F / 10.0, bShort, Of, High);
+					if (!ShipTorn::Mouth(Is, Of, Board, Off, Over)) { Shut = F / 10.0; break; }
+					const double Turned = Is.Rise * 3.14159265358979 / 180.0, S = Off * std::cos(Turned) + (Over + Is.Depth) * std::sin(Turned), N = (Over + Is.Depth) * std::cos(Turned) - Off * std::sin(Turned);
+					bOver = bOver && Over >= 0.0;
+					bOn = bOn && S > -0.01 && S < Of && std::fabs(N - Board) < 0.01; // (on her deck, whichever way she lies)
+					if (F > 0) { Hop = std::max(Hop, std::fabs(Off - WasOff) * 10.0); }
+					WasOff = Off;
+					Highest = std::max(Highest, Over);
+				}
+				Check(bOver && bOn && Hop < 40.0 && Highest <= Board + 0.01 && std::fabs(Shut - Dry) < 0.3, Which + ": its smoke comes out on her deck where that meets the sea, until it is under",
+					Say("%.1f m a second along her at most, %.1f m over the sea, shut after %.1f s", Hop, Highest, Shut));
 			}
 		}
 	}
@@ -616,6 +633,8 @@ namespace
 		Check(Has(Rows, "TEXT(\"-TheaterSeaStruck=1\")"), "it stands on the release 2 list");
 		Check(Has(Rows, "TEXT(\"-TheaterSeaMagazine=1\")") && Has(Open, "TakeOnOffWhere(SeaLook, \"TheaterSeaMagazine=\", bStruck, &bRefused)") && Has(Open, "\t\tif (bMagazine)\n\t\t{\n\t\t\tEffects->LayOver(TEXT(\"battle-fx-sea-magazine.json\"));"), "and a magazine that goes up has a switch of its own, that counts only with this one");
 		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, ") && Has(Stage, "ShipTorn::Awash(ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
+		Check(Has(Open, "Kit->HasHullSmoke() && Stage->TornMouth(Pair.Key, Now, Inside)") && Has(Open, "Kit->HullSmokeMove(Id, Inside, FVector::UpVector, Way);") && Has(Open, "if (Age < 40.0 && !B.bOpen)") && Has(Stage, "ShipTorn::Mouth(ShipTorn::Lies(T, false, Long, Ship->High), Long, 0.25 * Ship->Beam, Off, Over)"),
+			"and the filmed smoke pours out of her longer part until it is under, in place of the funnel's haze");
 	}
 
 	/** How much of the sky the filmed smoke hides: every piece's own size by its cover. */

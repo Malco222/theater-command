@@ -213,7 +213,7 @@ private:
 		FVector2D At = FVector2D::ZeroVector;
 		double T = 0.0, Heading = 0.0, Long = 100.0, Beam = 12.0, NextSteam = 0.0;
 		int32 Puffs = 0;
-		bool bSmoke = false;
+		bool bSmoke = false, bOpen = false, bShut = false; // (black smoke from the cut; or, torn in two by her magazine, out of her longer part, until that is under)
 	};
 	/** A sound held back (flash before bang), on the real clock. */
 	struct FLater

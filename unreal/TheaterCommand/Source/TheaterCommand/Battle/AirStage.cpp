@@ -1140,6 +1140,25 @@ bool AAirStage::BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const
 	return true;
 }
 
+bool AAirStage::TornMouth(int32 Id, double Now, FVector& OutWorld) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->Fore || !Ship->bTorn || Ship->SunkAt < 0.0)
+	{
+		return false;
+	}
+	// (as MoveShip lays that part: from the cut it goes on toward amidships and past it)
+	const double T = FMath::Max(0.0, Now - Ship->SunkAt) / FMath::Max(Ship->Pace, 0.25), Long = (0.5 + FMath::Abs(Ship->Cut)) * Ship->Long;
+	double Off = 0.0, Over = 0.0;
+	if (!ShipTorn::Mouth(ShipTorn::Lies(T, false, Long, Ship->High), Long, 0.25 * Ship->Beam, Off, Over))
+	{
+		return false;
+	}
+	const FVector Along = FRotator(0.0, Ship->Yaw, 0.0).RotateVector(FVector::ForwardVector);
+	OutWorld = GetActorTransform().TransformPosition(Ship->Base + (Along * (Ship->Cut * Ship->Long + (Ship->Cut < 0.0 ? Off : -Off)) + FVector(0.0, 0.0, Over + 1.0)) * UnitsPerMetre);
+	return true;
+}
+
 FVector AAirStage::TowardSun() const
 {
 	const double Heading = FMath::DegreesToRadians(SunAzimuth) - StageTurn, Up = FMath::DegreesToRadians(SunElevation);

@@ -18,6 +18,7 @@
 #include "Battle/ShipFineMesh.h" // (the finer ships, 22 December)
 #include "Battle/ShipGuns.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
+#include "Battle/ShipTorn.h"
 #include "Battle/ShipTurrets.h" // (the ocean plan's step 16: the turrets trained)
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -6823,15 +6824,47 @@ void ASeaBattle::RunTrails()
 		}
 		const FVector Gap = World(B.At.X, B.At.Y, 1.5);
 		const int32 Id = SeaParts::BreakIds + Pair.Key;
-		if (Age < 30.0 && Now >= B.NextSteam)
+		// (torn in two by her magazine, she burns inside: thick filmed smoke with fire at its foot pours out of her longer part
+		// where that goes into the sea, up along her as she goes down, until she is under; the steam stands beside it, off one
+		// side and then the other. The owner, 25 December: "The smoke shouldn't just disappear". The funnel's kind of smoke, from
+		// the cut, was a grey haze there. Without the filmed smoke, or a ship whose back is broken: as it was)
+		FVector Inside = FVector::ZeroVector;
+		const bool bPours = Stage && Kit->HasHullSmoke() && Stage->TornMouth(Pair.Key, Now, Inside);
+		if (bPours && !B.bOpen)
+		{
+			B.bOpen = true;
+			FBattleEffects::FHullMouth Is;
+			Is.At = Inside;
+			Is.Wide = static_cast<float>(0.55 * B.Beam);
+			Is.High = static_cast<float>(0.35 * B.Beam);
+			Is.Seconds = static_cast<float>(1.4 * ShipTorn::Seconds);
+			Is.Climbs = 1.8f;
+			Kit->HullSmoke(Id, Is);
+		}
+		if (bPours)
+		{
+			Kit->HullSmokeMove(Id, Inside, FVector::UpVector, Way);
+		}
+		else if (B.bOpen && !B.bShut)
+		{
+			B.bShut = true;
+			Kit->HullSmokeOut(Id);
+		}
+		const FVector2D HalfBeam = SeaParts::Ahead(B.Heading) * (B.Beam * 0.5);
+		const auto SteamAt = [&](int32 Puff) { return bPours ? Inside + WorldVector(-HalfBeam.Y, HalfBeam.X, 0.0) * (Puff % 2 ? 1.0 : -1.0) : Gap; };
+		if (Age < 30.0 && Now >= B.NextSteam && (bPours || !B.bOpen))
 		{
 			// (a new puff each time, under its own number: one number called again starts its puff over)
 			const double Seconds = 3.0 + 2.0 * SeaParts::Hash01(Pair.Key * 5.0 + B.Puffs);
-			SeaParts::SteamPuff(Kit, SeaParts::BreakSteamIds + Pair.Key * 8 + (B.Puffs % 8), Gap, FVector::UpVector, static_cast<float>(B.Beam * 0.45), static_cast<float>(Seconds));
+			SeaParts::SteamPuff(Kit, SeaParts::BreakSteamIds + Pair.Key * 8 + (B.Puffs % 8), SteamAt(B.Puffs), FVector::UpVector, static_cast<float>(B.Beam * 0.45), static_cast<float>(Seconds));
 			++B.Puffs;
 			B.NextSteam = Now + Seconds * 0.8;
 		}
-		if (Age < 40.0)
+		else if (bPours && B.Puffs > 0)
+		{
+			Kit->SteamMove(SeaParts::BreakSteamIds + Pair.Key * 8 + ((B.Puffs - 1) % 8), SteamAt(B.Puffs - 1), FVector::UpVector, Way);
+		}
+		if (Age < 40.0 && !B.bOpen)
 		{
 			if (B.bSmoke)
 			{

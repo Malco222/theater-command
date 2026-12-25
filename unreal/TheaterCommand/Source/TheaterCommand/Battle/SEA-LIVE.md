@@ -69,6 +69,9 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   sent elsewhere (a glide, the film, a ride), he is off her again. He swings over where the way is open, else it is a cut. Beside a
   ship the quiet runs at the battle's own pace, not at eight times it (`Desk::Beside`), and N leaves her. Over the open sea, and with the
   row off, nothing of this is there.
+- The view keeps above the ships it passes. The wheel can bring it in or out past several of them in a second, so it looks two
+  seconds along its own way and climbs before the first of them stands under it (SeaLiveEye `ClimbBy`); Tools/sea_live plays a
+  whole battle of nothing else (manner "throw").
 - One line at the top centre says THE AIM: what wins. Over it the bar between the two flags, WHO BREAKS OFF FIRST: its knot runs to the
   flag of the fleet that is nearer to it; under the pointer it gives both in figures.
 - The news at the upper left, three lines at most: what a commander would be told, from the first gun on. The first salvos, the
