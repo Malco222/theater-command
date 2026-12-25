@@ -27,6 +27,7 @@ BEFORE="${BEFORE:-}"
 OUT="${OUT:-/tmp/towns_changed}"
 CXX="${CXX:-g++}"
 WHAT="${1:-}"
+[ -f "$AFTER/../../src/generated/campaign-map.json" ] && [ -f "$AFTER/../../data/campaign/nations.json" ] || { echo "No src/generated or data/campaign two folders up (the maps are read from there): run it from a whole checkout"; exit 1; }
 mkdir -p "$OUT"
 Verdicts="$OUT/verdicts.txt"
 : > "$Verdicts"
