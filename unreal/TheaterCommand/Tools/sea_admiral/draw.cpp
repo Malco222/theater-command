@@ -167,6 +167,13 @@ int main(int N, char** V)
 		PointAt(Of(S, false, "bb"));
 	}
 	else if (Moment == "tip") { S.D.Press("begin"); Rest(S, R, 2.0); }
+	else if (Moment == "closing" || Moment == "skip")
+	{
+		S.D.Press("begin");
+		Behind(S, 1500.0, 330.0, 7.0, 0.05);
+		Rest(S, R, 2.0);
+		if (Moment == "skip") { S.D.Press("nextmoment"); Rest(S, R, 0.8); }
+	}
 	else if (Moment.compare(0, 5, "range") == 0)
 	{
 		// (nearly in range: the last two minutes of the way)
