@@ -148,6 +148,46 @@ shows a ship's end or a magazine the battle runs at its true pace, whatever the 
 and goes back to the desk's at the cut; nothing of it is made good. Where the picture before was already of a great ship going
 down, her end cuts in as it begins. A battle run faster than two and a half times shows neither her end nor the sweep.
 
+### The alarm (row `seaopening`, `-TheaterSeaOpening=1`, OFF until the owner's yes; only with `seagrand`, `seaaboard` and `crewstations` ON, and only in a battle he commands)
+
+The sailors run to their guns when the gong rings (`Battle/DECK-CREW.md`, "Battle stations"), and nobody saw it: it rang a
+second after the scene opened, behind the opening card, and by the time he had read that and pressed BEGIN the run was over.
+With this row the gong waits for him, and the battle opens as a film would:
+
+1. **At ease** (4.5 s). BEGIN; he is on his flagship's deck among men off watch. A second later the gong, and they jump up.
+2. **To their stations** (4.75 s). Along her decks and up her ladders.
+3. **At the guns** (5.5 s). A light gun as its men come to it, their helmets on, shells handed along.
+
+Then a straight cut to what every battle opens on: low beside the flagship and up over the fleet. About a quarter of a minute,
+at the battle's own pace; what the quiet approach would have run faster meanwhile is made good at that cut (section 1, at most
+90 battle seconds), so the first gun comes about when it did. Any key, and his hand on the camera, ends it at once with the view
+over his fleet, and he has the command (`SeaAdmiral::Desk::OpensOnFilm`). His flagship is his heaviest ship with a living crew.
+
+**Nobody is placed for the camera.** Who takes which way to his post is each crew's own chance. So the camera looks ahead:
+`ShipCrew::Fleet::Foresee` plays a copy of her crew some seconds on, in a thousandth of a second, and tells where each man will
+be. What was foreseen up to seven seconds ahead is 9 cm out in the middle; one man in fifty is more than 0.6 m from there, for
+he was kept waiting at a ladder. Which place shows those men best is `SeaRush::Judge`'s choice: how many, how near and how
+clear, whether they run, the sun on them; and it turns the camera with them. **A place a man would run through is none.**
+
+**The places** are baked, as those at her guns are: `Tools/sea_aboard/bake.sh` tries some thousands on every ship, on her decks
+and just off her rails, against her finest model, with a dozen crews running past, and writes the 13 to 30 best into
+`Content/Data/SeaRush.json`, each with a coarse picture of how far off her steel is every way it can look (576 cells). Judging
+one in the game reads that, and never the model. The places for the third picture are those of the shots at her guns above.
+Where no gun makes a picture, the third is of men still on their way, from a place of the second kind: Arizona's light guns, as
+she was in 1941, have one man each. On all 36 surface ships with a crew the film had its three pictures in each of 180 battles.
+**Submarines have none**: the few men of theirs come up out of the tower, and nobody runs. There, and where a ship's finest form
+is not at hand, the battle opens as it does without the row, only that the gong still waits for BEGIN.
+
+**So that nothing stands still at a cut.** While the card stands the scene keeps the flagship's finest form at hand
+(`AAirStage::KeepAtHand`) and looks at one place a frame; at BEGIN only the four best are looked at once more. The next picture
+is looked for while the one before it runs. In the cloud BEGIN takes at most 10 ms, a frame of the film 0.05 ms.
+
+**The ships' alarm** (`ShipAlarms`) waits for the same moment, so what is heard and what the men do are one. Off, every bit of
+it is as before: the gong a second after the scene opens.
+
+**Run `bake.sh` again** when a ship's finest model, her crew's file or her men's ways (`Content/Models/Ships/Stations`) have
+changed: first `Ships/Crew`, then `Ships/Stations`, then this. It says when it is old.
+
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
 It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of
@@ -180,7 +220,9 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
   gun that turns at six turns between those it was baked at, a living crew about it (`ShipCrew::Crew`) against where the camera
   takes the men to be; six of `sea_director`'s battles are filmed with those shots, with the
   guns as built and with guns that turn, and it looks whether the gun fires, whether men go over, and where the barrel points
-  while they last.
+  while they last. `opening_test` films the alarm five times aboard each ship: men in the picture, nobody through the camera, the
+  camera clear of her steel, and the men where they were foreseen. `battle_test` plays 24 battles of the game's own rules from the
+  opening card to the first gun: the film to its end, cut short by a key, by his hand on the camera, and with the row off.
 - `Tools/sea_live/run.sh`, `Tools/sea_admiral/run.sh`: the desk and the clock behind it, unchanged without the row.
 
 ## Owed on the Mac
@@ -195,3 +237,6 @@ twice), and that no gun swings round in the first moments of a shot.
 For `seaepic`: frames a second while a great ship goes under close by (filmed steam, boil and smoke at once, 90 to 350 m off),
 the light on a hull seen from the water against a low sun, and whether the last breath meets the sea without a seam.
 `Tools/sea_live/mac/end` is a battle for it (add `-TheaterSeaEpic=1` while the row is off).
+For `seaopening`: the cut at BEGIN from the view over the fleet to three metres from a face (is the finest form there, are the
+men dressed, does the picture stand still?), and whether gong and men start together. `Tools/sea_live/mac/opening` is a battle
+for it (add `-TheaterSeaOpening=1` while the row is off).

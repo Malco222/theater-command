@@ -22,8 +22,8 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with Struck", "with Guns" or "with
-		 * DeckCrew" (only with that switch), "review" (review pictures only), "extra" (one at a time) or "none". */
+		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with Struck", "with Guns", "with
+		 * DeckCrew", "with Grand" or "with Aboard" (only with that switch), "review" (review pictures only), "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
 		const char* Step;
@@ -152,6 +152,9 @@ namespace SeaLookSwitches
 		// (and "keep going", 25 December: a ship filmed until the sea has closed over her, a magazine seen whole, long glasses and a
 		// sweep along the flagship to begin with, Battle/SEA-GRAND.md, "To her very end")
 		{ "TheaterSeaEpic=", "0", "with Grand", "grand", true },
+		// (and that film's beginning in a battle the player commands: BEGIN rings the alarm and his flagship's men run to their
+		// guns, Battle/SeaOpening.h)
+		{ "TheaterSeaOpening=", "0", "with Aboard", "grand", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

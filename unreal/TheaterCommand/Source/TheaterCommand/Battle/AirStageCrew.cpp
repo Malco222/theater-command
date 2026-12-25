@@ -124,6 +124,12 @@ bool AAirStage::CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const
 	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Running(Id, Out);
 }
 
+bool AAirStage::CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().Foresee(Id, Every, Many, GongIn, Out);
+}
+
 void AAirStage::LayCrew(FShip& Ship)
 {
 	const ShipDecks::Grid* Decks = DecksOf(Ship);
@@ -386,8 +392,8 @@ void AAirStage::ShowCrews(double Now)
 	Eye.PerMetre = Across / (2.0 * Half);
 	Eye.Wide = FMath::Atan(Half * FMath::Sqrt(1.0 + FMath::Square(High / Across))) + 0.05;
 	ShipCrew::Fleet& Men = Crews->Men();
-	const double Clock = CrewClock(Now);
-	Men.Begin(Clock, Eye);
+	const double CrewTime = CrewClock(Now);
+	Men.Begin(CrewTime, Eye);
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -401,7 +407,7 @@ void AAirStage::ShowCrews(double Now)
 		{
 			ShipCrew::Happening Out;
 			Out.What = ShipCrew::Happening::Is::FiresOut;
-			Out.At = Clock;
+			Out.At = CrewTime;
 			Men.Tell(Id, Out);
 		}
 		Ship.bCrewFire = bFire;

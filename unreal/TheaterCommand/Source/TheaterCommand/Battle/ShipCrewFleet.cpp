@@ -272,6 +272,45 @@ namespace ShipCrew
 		return true;
 	}
 
+	bool Fleet::Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out)
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || Lost(Id) || !(Every > 0.0)) return false;
+		Aboard Her = It->second; // (a copy: what these do has not happened)
+		const auto IsGong = [](const Happening& H) { return H.What == Happening::Is::Stations; };
+		if (GongIn >= 0.0 && std::none_of(Her.Told.begin(), Her.Told.end(), IsGong))
+		{
+			Happening Gong;
+			Gong.What = Happening::Is::Stations;
+			Gong.At = Clock + GongIn;
+			const auto After = std::find_if(Her.Told.begin(), Her.Told.end(), [&Gong](const Happening& H) { return H.At > Gong.At; });
+			Her.Told.insert(After, Gong);
+		}
+		for (int K = 0; K <= Many; ++K)
+		{
+			Play(Her, Clock + K * Every);
+			std::vector<Foreseen>& Then = Out.emplace_back();
+			const std::vector<Man>& Hands = Her.Men.Men();
+			for (size_t M = 0; M < Hands.size(); ++M)
+			{
+				const Man& One = Hands[M];
+				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::Down || One.State == Man::Is::OnRope) continue;
+				Foreseen F;
+				F.Feet = MineOf(One, Her.How, F.Facing);
+				const bool bLow = One.Now == Move::SitDeck, bSits = One.Now == Move::Sit;
+				F.High = static_cast<float>(One.Tall * (bLow ? 0.80f : bSits ? 1.16f : 1.64f));
+				F.Whose = static_cast<int>(M);
+				F.Gun = One.Post >= 0 ? Her.Her->Posts[static_cast<size_t>(One.Post)].Gun : 0;
+				F.bLadder = One.bLadder;
+				F.bRuns = One.State == Man::Is::Called && (One.Stage > 0 || One.Now == Move::Run || One.Now == Move::RunB || One.Now == Move::RunC || One.Now == Move::RunD);
+				F.bThere = One.State == Man::Is::AtPost && !One.bCalled;
+				Then.push_back(F);
+			}
+		}
+		return true;
+	}
+
 	void Fleet::Begin(double Now, const Eye& From)
 	{
 		if (!bBegun) Before = Now;

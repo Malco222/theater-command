@@ -33,8 +33,10 @@ class UProceduralMeshComponent;
 class UTheaterStillMesh;
 namespace ShipCrew
 {
+	struct Foreseen;
 	struct GunHand;
 	struct Plan;
+	struct Runner;
 }
 namespace AirGround
 {
@@ -425,8 +427,15 @@ public:
 	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
 	 * them. False: not known. */
 	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
+	/** Where her men on deck will be, now and every Every seconds from now on, Many times more; GongIn: the gong rings so many
+	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
+	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */
+	bool CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
+	/** Ship Id's finest form is kept at hand, however small she is in the picture: a film is about to go aboard her (AboardOf).
+	 * INDEX_NONE: nobody's but those the picture asks for. */
+	void KeepAtHand(int32 Id) { AtHand = Id; }
 	/** What the film camera needs of a ship to stand among her men (Battle/SeaAboard.h): where her decks stand, her men's posts and
 	 * rails, her light guns (null until one has fired), the finer model she is drawn with, and how she lies as she is drawn now:
 	 * amidships at her waterline and a metre from there ahead, to starboard and up (world). Good till the stage next moves on. */
@@ -677,6 +686,7 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	int32 AtHand = INDEX_NONE; // (KeepAtHand)
 	/** The living crews (SetCrews; Battle/AirStageCrew.cpp), and what they are drawn with. None by default. */
 	TSharedPtr<FShipCrews> Crews;
 	bool bCrewsOfAir = false;

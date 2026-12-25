@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/SeaDirector.h"
+#include "Battle/SeaRush.h"
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipGunPlaces.h"
@@ -90,6 +91,9 @@ namespace SeaAboard
 		std::function<bool(int Gun, Laid& Out)> Lay; // how one of them lies now (AAirStage::LightGunPose); empty or false: as built
 		// Where the men at a gun have their heads now, her own frame; empty or false: not known, they are where her crew's rule takes them.
 		std::function<bool(int Gun, std::vector<Vec>& Out)> Heads;
+		const SeaRush::Hers* Rush = nullptr; // the places to film her men from as they run to their guns (Battle/SeaOpening)
+		// Where her men will be from now on, as ShipCrew::Fleet::Foresee; empty or false: not known.
+		std::function<bool(double Every, int Many, double GongIn, SeaRush::Crew& Out)> Foresee;
 		SeaDirector::Aboard::Frame Lies;
 	};
 

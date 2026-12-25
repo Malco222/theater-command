@@ -91,6 +91,13 @@ namespace SeaDirector
 		}
 	}
 
+	double Leans(const Aboard::Frame& Deck, const Vec& Eye, const Vec& Look)
+	{
+		const Vec F = (Look - Eye).Unit(), R = Vec{ F.Y, -F.X, 0.0 }.Unit();
+		const Vec Top{ R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X };
+		return std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
+	}
+
 	const ShipOut* Director::Afloat(const Seen& In, int Key)
 	{
 		const ShipOut* Ship = In.Show && Key >= 0 ? In.Show->Ship(Key) : nullptr;
@@ -1258,9 +1265,7 @@ namespace SeaDirector
 			}
 			Hers += Follows;
 			Out.Look = Deck.Point(Hers);
-			const Vec F = (Out.Look - Out.Eye).Unit(), R = Vec{ F.Y, -F.X, 0.0 }.Unit();
-			const Vec Top{ R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X };
-			Out.Roll = std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
+			Out.Roll = Leans(Deck, Out.Eye, Out.Look);
 			return Out;
 		}
 		// Off her rail, in the air as from a boat's davit: level while she leans, and slow to follow as she settles.

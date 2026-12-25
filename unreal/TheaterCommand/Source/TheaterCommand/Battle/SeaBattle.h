@@ -49,6 +49,7 @@ namespace DeepSound { struct Choice; }
 namespace SeaGrand { class Body; }
 namespace SeaAboard { class Men; }
 namespace SeaDirector { struct Doom; }
+namespace SeaLiveEye { struct Shot; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -527,6 +528,13 @@ private:
 	/** And their battle stations (-TheaterSeaCrewStations=1, only with bDeckCrew; Battle/ShipCrewStations.h): as the battle opens
 	 * only the watch is at its posts, and when the gong rings the others run to theirs. Off: all are there from the start. */
 	bool bCrewStations = false;
+	/** And a battle he commands opens among them (-TheaterSeaOpening=1, only with FilmMen and bCrewStations; Battle/SeaOpening.h,
+	 * Battle/SEA-GRAND.md, "The alarm"): the gong waits for his BEGIN (BeganAt, by RealT; below 0: the card stands), and the film
+	 * camera is aboard his flagship as her men run to their guns. Off: it rings a second after the battle opened, behind the card. */
+	bool bSeaOpening = false;
+	double BeganAt = -1.0;
+	/** Whether the gong that calls the crews to their stations is due. */
+	bool GongDue() const { return bSeaOpening ? BeganAt >= 0.0 && RealT >= BeganAt + 1.0 : RealT >= 1.0; }
 	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
 	TSet<int32> CrewsLeaving;
 	double CrewsToldAt = -1.0;
@@ -761,6 +769,12 @@ private:
 	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
 	void LiveNote(const SeaShow::Show& Show, double BattleT);
 	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
+	/** (bSeaOpening.) The film of his men running to their guns, while the desk leaves it the picture: this frame's. False: his own
+	 * view's, or the ordinary film's. */
+	bool OpensOn(const SeaShow::Show& Show, double Dt, SeaLiveEye::Shot& Out);
+	/** Where the sun stands for the film cameras: from there on the board, degrees from north toward east, and so high. False: straight
+	 * above, or not known. */
+	bool FilmSun(double& OutFrom, double& OutUp) const;
 	/** The camera has just cut (only with GrandBody): the ships, their guns and their men as they are to be seen from there, in
 	 * this same picture; and a gun it goes to is on its plane already. */
 	void LiveCut(double BattleT);

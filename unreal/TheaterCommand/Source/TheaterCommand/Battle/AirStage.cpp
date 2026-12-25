@@ -3927,7 +3927,7 @@ void AAirStage::ShowFine()
 	for (const ShipFineCore::Seen& Her : Seen)
 	{
 		FShip& Ship = Ships[Her.Key];
-		if (Her.bFetch && !bFineAtOnce)
+		if ((Her.bFetch || Her.Key == AtHand) && !bFineAtOnce)
 		{
 			FineShips->Shape(Ship.FineName, ShipFineCore::Form::Near, false, Her.Key, Ship.Given.Face, Clock); // (asked for, or kept in hand)
 		}
