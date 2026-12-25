@@ -5610,6 +5610,7 @@ int main(int Argc, char** Argv)
 				for (int C = 0; C < 3; ++C) Sk.FallHaze[C] = W.HazeInk[C];
 				Sk.LightTimes = W.LightTimes;
 				Sk.SkyTimes = W.SkyTimes;
+				Sk.DomeTimes = W.DomeTimes;
 				WeatherFallPicture::Asked Drops;
 				Drops.Kind = W.Kind;
 				Drops.Strength = W.Strength;

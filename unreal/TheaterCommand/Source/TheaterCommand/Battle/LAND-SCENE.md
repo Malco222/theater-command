@@ -792,15 +792,16 @@ What the battle does for it (all looks; nothing in any fight reads it):
   it is near; none shows within 0.6 m of the lens or at a box's edge; none is drawn under a pixel and a quarter wide.
   The drops hang still while the battle is held, and fall through the night's own shots.
 - The sky: rain and snow always fall from a closed sky (a forced rain on a fair day too), the deck a darker grey lid
-  under them (its brightness times 1 - 0.12 x strength in rain, 1 - 0.45 x in snow, so the grey lid sits 15 or more
-  under the snow lying). The art director's R1 and S2. (Rain's was 0.4 until 25 December: the film sky's own rain clouds
-  are dark already, and with it the day was night.)
+  under them (its brightness times 1 - 0.12 x strength in rain, 1 - 0.15 x in snow, so the grey lid sits 15 or more
+  under the snow lying). The art director's R1 and S2. (Rain's was 0.4 and snow's 0.45 until 25 December: the film sky's
+  own rain clouds are dark already, and with it the day was night.) Under snow the film sky's clouds are made paler, 1 + 3.5 x
+  strength (`DomeTimes`): the same dark clouds behind white flakes read as a night full of stars.
 - The haze: thicker (1 + 1.8 x strength squared for rain, so a light rain keeps the field's depth and a downpour closes
-  it; 1 + 0.6 x for snow, so the far village still reads in heavy snow over the winter's own white haze) and drawn,
-  the square root of the strength's share of the way, toward a rain grey (0.42, 0.435, 0.455 linear) or the snow's
-  grey lid itself (0.38, 0.40, 0.45: the haze is laid over the sky at the horizon, so it must not be lighter than the
-  lid, or the lid and the snow meet as one pane; round 2). The drops take the haze's colour, a little brighter (snow's
-  flakes three times, light discs about L225 to 240 against the lid, a wood or a hull).
+  it; 1 + 5 x strength to the power 1.5 for snow, over the winter's own white haze: a wood 900 m off is a faint grey
+  shape in a heavy fall, a house at 400 m plain) and drawn, the square root of the strength's share of the way, toward a
+  rain grey (0.42, 0.435, 0.455 linear) or the snow's grey lid itself (0.50, 0.52, 0.56: the haze is laid over the sky at
+  the horizon, so it must not be lighter than the lid, or the lid and the snow meet as one pane; round 2). The drops take
+  the haze's colour, a little brighter (snow's flakes twice, about L225 to 240 against the lid, a wood or a hull).
 - The light: the day's lamps 0.94 to 1 of the day's (rain); snow leaves them as they were, so the snow lying stays white.
 - The wet: under rain the open earth is the thaw's mud for the effects (the holes' soil, torn ruts, thrown mud, a deep
   hole's water), and LandField's `Field::Rain` soaks the ground's colour: deeper, never greyer (the paler and drier the
@@ -836,7 +837,11 @@ What the battle does for it (all looks; nothing in any fight reads it):
   times the strength to the 1.5th power (strength_alpha 0, strength_alpha_curve 1.5; the layers' alphas 0.45, 0.35,
   0.22), so a light rain's streaks lift a third less off the ground than a downpour's (round 2's C). The three layers
   lean about 5 degrees apart in the same wind (wind_share 1.25, 1, 0.75). A snow's flakes keep their alpha as it
-  lightens, only fewer (snow_strength_alpha 0.7); near flakes 3 cm, middle 2.5 cm (the art director's S3).
+  lightens, only fewer (snow_strength_alpha 0.7); near flakes 3 cm, middle 2.5 cm (the art director's S3). Since 25
+  December there are three times as many round the eye (5, 3.5 and 0.6 a cubic metre, the far box 44 m), and each is drawn
+  out along its way by as far as it drifts while a film camera's shutter stands open (`snow_shutter_s`, a fortieth of a
+  second; `WeatherFallChip.inl`): round flakes that hang still look like lamps. In a heavy fall some 2,400 are in the
+  picture and cover a tenth of it once, half of what a downpour does. The change needs `TC_REBUILD=M_LandFall`.
 - The sound: the mix's `beds.place.rain` (`rain_loop`), over the place's air, softer the lighter it falls.
 
 Switches for the Mac's stills: `-TheaterLandFall=rain,0.8`, `=snow,0.5`, `=0.6` (snow where it lies, else rain) or
