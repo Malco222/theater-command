@@ -282,7 +282,10 @@ namespace
 				continue;
 			}
 			const char* Holds = "";
-			if (Last + 1 < Stop && Is(Last + 1, { "ammo", "gunmetal", "brass" }) && Apart(Runs[Last + 1].Mid, Runs[H - 1].Mid) < 0.75)
+			// (before his chest, or in his hands over his head)
+			const V3 &HandA = Runs[Hands.empty() ? Arms[0] : Hands[0]].Mid, &HandB = Runs[Hands.size() > 1 ? Hands[1] : Arms[1]].Mid;
+			const V3 Between{ 0.5 * (HandA.X + HandB.X), 0.5 * (HandA.Y + HandB.Y), 0.5 * (HandA.Z + HandB.Z) };
+			if (Last + 1 < Stop && Is(Last + 1, { "ammo", "gunmetal", "brass" }) && (Apart(Runs[Last + 1].Mid, Runs[H - 1].Mid) < 0.75 || Apart(Runs[Last + 1].Mid, Between) < 0.45))
 			{
 				++Last;
 				Holds = Is(Last, { "gunmetal" }) ? "drum" : "round";
