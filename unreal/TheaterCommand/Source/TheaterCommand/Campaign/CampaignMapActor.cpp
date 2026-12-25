@@ -277,6 +277,15 @@ namespace
 		TEXT("0 (as it comes): the map's own terrain, the world's coarse one and every fine sheet of the world beyond it each read the map's file of heights and keep a list of their own (5.1 MB), as before. 1: the file is read once and they all read one list; the ground is the same. The log tells it: \"The map's heights are read once and kept for every sheet of ground\". Read as a terrain's building begins, so it is set before the launch."),
 		ECVF_Default);
 
+	// (Loading, 25 December 2026: tc.Speed.PiecesTogether.) Opening a war, the table's pieces are built in one frame, and each
+	// model the first of them asks for is read there and then, one after another: 460 to 1033 ms of the laying's 1.1 to 3.3 s
+	// in 13 launches on the MacBook Air the night of 24 December 2026. The same files, read by the same reader, on four threads
+	// instead (FMiniatureMesh::ReadTogether, as an air battle's opening has them), begun before the land is laid.
+	TAutoConsoleVariable<int32> CVarPiecesTogether(
+		TEXT("tc.Speed.PiecesTogether"), 0,
+		TEXT("0 (as it comes): as a war is laid on the table each model file its armies, fleets and agents want is read in the frame that first asks for it, one after another, as before. 1: they are read at once on other threads from the moment the laying begins, and each is waited for only where it is not in yet; the pieces are the same. The log tells it: \"model files of the war's pieces read at once\", then \"read aside in N ms, with others; waited for N ms\" for each."),
+		ECVF_Default);
+
 	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
 	bool bLeavesOwed = false;
 	bool bTrimOwed = false;
@@ -12536,6 +12545,110 @@ void ACampaignMapActor::WarmModels(const FCampaignView& View)
 	}
 	// (the year as ShowArmies counts it)
 	FMiniatureMesh::WarmModels(Nations, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12, View.DesignYears);
+}
+
+void ACampaignMapActor::ReadPieces(const FCampaignView& View)
+{
+	if (CVarPiecesTogether.GetValueOnGameThread() == 0 || FMiniatureMesh::bOldPieces || FMiniatureMesh::bCodeBuilt)
+	{
+		return; // (the pieces built in code want no files)
+	}
+	// (the name functions go by the year and the designs, which ShowArmies is about to set: set here as it sets them, and put
+	// back as they stood)
+	const TGuardValue<int32> YearShown(FMiniatureMesh::Year, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12);
+	const TGuardValue<TMap<FString, FIntVector>> DesignsShown(FMiniatureMesh::DesignYears, View.DesignYears);
+	TArray<FString> Files; // (in the order the pieces ask: the armies, the fleets, the air fleets, the agents)
+	auto Want = [&Files](FString Model)
+	{
+		int32 Colon = INDEX_NONE;
+		if (Model.FindChar(TEXT(':'), Colon))
+		{
+			Model.LeftInline(Colon); // ("Truck:SOV" is the file Truck)
+		}
+		if (!Model.IsEmpty())
+		{
+			Files.AddUnique(Model);
+		}
+	};
+	// What stands on an army's base (FMiniatureMesh::Force) and behind it (BuildGunLines), by each kind of corps a nation has.
+	// (One too many is no waste: tc.Speed.ModelWarm reads all of these in the months that follow. One missed is read when it
+	// is asked for, as before.)
+	TSet<FString> Seen;
+	for (const FViewCorps& Unit : View.Corps)
+	{
+		const FString Kind = Unit.Elite == TEXT("heavy") ? Unit.Elite : Unit.Kind;
+		bool bSeen = false;
+		Seen.Add(Unit.Nation + TEXT("|") + Kind, &bSeen);
+		if (bSeen)
+		{
+			continue;
+		}
+		if (Kind == TEXT("arm") || Kind == TEXT("heavy"))
+		{
+			const FString HeavyTank = Kind == TEXT("heavy") ? FMiniatureMesh::HeavyTankOf(Unit.Nation) : FString();
+			Want(HeavyTank.IsEmpty() ? FMiniatureMesh::MainTankOf(Unit.Nation) : HeavyTank);
+		}
+		else if (Kind == TEXT("art"))
+		{
+			Want(FMiniatureMesh::MainGunOf(Unit.Nation));
+		}
+		else if (Kind == TEXT("mot"))
+		{
+			Want(FMiniatureMesh::MainCarrierOf(Unit.Nation));
+		}
+		else if (Kind == TEXT("cav"))
+		{
+			Want(FMiniatureMesh::FigureFile(Unit.Nation, 1));
+		}
+		else if (Kind == TEXT("eng"))
+		{
+			Want(FMiniatureMesh::FigureFile(Unit.Nation, 2));
+		}
+		Want(FMiniatureMesh::FigureFile(Unit.Nation, 0)); // (men stand about a tank or a gun too)
+	}
+	// A battleship's or a cruiser's floatplane and a carrier's deck are the navy's own fighter (CampaignShips.cpp). A fleet
+	// known only from a report is a marker, with no ships.
+	for (const FViewFleet& Fleet : View.Fleets)
+	{
+		if (!Fleet.bReport && Fleet.Battleships + Fleet.Carriers + Fleet.Cruisers > 0)
+		{
+			Want(FMiniatureMesh::MainFighterOf(Fleet.Nation));
+		}
+	}
+	// An air fleet has a piece only where the table shows no airfield for it (ShowFleets).
+	TSet<int32> WithAirfield;
+	for (const FViewAirfield& Field : View.Airfields)
+	{
+		WithAirfield.Add(Field.Region);
+	}
+	for (const FViewAirFleet& Wing : View.AirFleets)
+	{
+		if (WithAirfield.Contains(Wing.Base))
+		{
+			continue;
+		}
+		if (Wing.Bombers > 0)
+		{
+			Want(FMiniatureMesh::MainBomberOf(Wing.Nation));
+		}
+		if (Wing.Fighters > 0)
+		{
+			Want(FMiniatureMesh::MainFighterOf(Wing.Nation));
+		}
+	}
+	if (View.Agents.Num() > 0 || View.FoeAgents.Num() > 0)
+	{
+		Want(TEXT("AgentReader"));
+	}
+	if (View.AgentMarks.Num() > 0)
+	{
+		Want(TEXT("AgentReaderMark"));
+	}
+	const int32 Many = FMiniatureMesh::ReadTogether(Files);
+	if (Many > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Speed: %d model files of the war's pieces read at once on other threads as it is laid (tc.Speed.PiecesTogether)"), Many);
+	}
 }
 
 void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom)

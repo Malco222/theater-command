@@ -153,6 +153,11 @@ public:
 	void ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr);
 	/** (tc.Speed.ModelWarm) Queues the model files this view's nations could ask for, to be read on a thread of their own. */
 	void WarmModels(const FCampaignView& View);
+	/**
+	 * (tc.Speed.PiecesTogether) As a war's laying begins: the model files its armies, fleets and agents are about to be built
+	 * from, read at once on a few threads while the land and the towns are laid. Nothing with the switch at 0.
+	 */
+	void ReadPieces(const FCampaignView& View);
 
 	/** The piece a line from Origin along Direction passes through, nearest first. */
 	AArmyPiece* PieceAtRay(const FVector& Origin, const FVector& Direction, double* OutDistance = nullptr, const AArmyPiece* PassOver = nullptr) const;
