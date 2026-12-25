@@ -78,7 +78,7 @@ describe('a land battle\'s field made ready over the cores', () => {
     // up in the fight it reads itself, as before)
     const look = between(kit, 'bool Battle::LoadLook(', 'bool Battle::ReadAsked(');
     expect(look.indexOf('Skins(File, SkinBytes)')).toBeLessThan(look.indexOf('if (Asking)'));
-    expect(look).toContain('if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr))');
+    expect(look).toContain('if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr, bHasFar ? &FarBytes : nullptr))');
     const read = between(kit, 'bool Battle::ReadAsked(', 'bool ReadFireOdds(');
     for (const word of ['Skins(', 'OwnCoat', 'OwnMachine', 'Reader(']) expect(read, word).not.toContain(word);
     expect(kit).toContain('Asking = Run ? &Ahead : nullptr;');

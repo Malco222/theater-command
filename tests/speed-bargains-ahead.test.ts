@@ -63,7 +63,8 @@ describe('the map\'s look at the bargains, asked together with the order', () =>
     const given = between(order, 'Job->Then = MoveTemp(InThen);', 'Aside = Job;');
     expect(given).toContain('if (!IsQuestion(Function) && !IsWrittenOut(Function) && !IsBeforeAnyWar(Function) && bRunning && bLookSeen && TheaterSpeed::BargainsAhead() && TheaterSpeed::RulesMemo())\n\t{\n\t\tJob->bLook = true;\n\t\tbLookSeen = false;\n\t}');
     expect(count(session, 'Job->bLook = true;')).toBe(1);
-    expect(session).toContain('\tbool bLook = false;\n\tstd::atomic<bool> bDone{ false };');
+    // (above bDone, which is set last: only the page asked ahead, tc.Speed.PressAside, stands between them)
+    expect(session).toMatch(/\tbool bLook = false;\n\t\/\*\* \(tc\.Speed\.PressAside\)[^\n]*\*\/\n\tTArray<FAskedAhead> Ahead;\n\tstd::atomic<bool> bDone\{ false \};/);
     // (the order given at once, the step player's and a picture run's, asks nothing ahead: it is all one thread there)
     const atOnce = between(order, 'Deliver(true);', 'RulesMemo.Reset(); // (an order: nothing asked before it holds');
     expect(atOnce).not.toContain('bLook');
