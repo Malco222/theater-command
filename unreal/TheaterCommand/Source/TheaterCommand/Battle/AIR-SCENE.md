@@ -4057,6 +4057,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: in a raid of 48, the bombers beside the one you ride all with guns, glass and rivets, also after many presses of
    AIRCRAFT >; a cut to a B-17 with her letters on her from its first frame. "-TheaterAirB17FineNear=48" doubles the room, if
    the Mac has the time to spare; the frames after a cut into the box are the ones to time.
+   **And item 206, near by how near she looks** (25 December 2026; a repair, no row, no asset). In the Mac's look back at Bremen
+   one of two B-17s beside each other had an empty white triangle on her fin and airscrews that stood still: 320 m off, she
+   was on her far shape, which has the triangle but not her group's letter. The shot's lens is 34 degrees and narrows to 18,
+   so she looked as near as one at 190 m does through the battle's own 55. `AirNearest::Seen` now counts the lens: a B-17 or a
+   painted bomber is drawn close to from 300 m times what the lens enlarges, at most twice as far (`LensMost`), and still only
+   the nearest two dozen at once. Through the battle's own lens, or a wider one, nothing changes; nor for fighters, which are
+   small at that distance. `-TheaterAirNoNearLens` turns it off for a run; the log says "a bomber drawn close to by how near she
+   looks through a long lens". Tests: air_nearest_test N7. Not built by Unreal yet, not on the Mac. Look for: the look back
+   and the parachute shot, every B-17 as big as your thumb with the letter in her triangle and turning airscrews.
 137. **The Wildcat's number stands clear of her star** (release 2, 24 December 2026; two model files' lists of marks, nothing else).
    It stood ahead of the star, 23 cm into its white bar. It is now behind it, on the rear fuselage, tilted as the skin is there.
    The Mustang's moves 5 cm aft: a number of two figures touched her star's edge. Measured on all 41 files that carry a number:
