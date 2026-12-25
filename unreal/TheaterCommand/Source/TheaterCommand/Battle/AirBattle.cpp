@@ -953,6 +953,16 @@ static bool EngineOutOn()
 static void EngineOutRead(AirShow::Show& Show)
 {
 	Show.SetEngineOut(EngineOutOn());
+	// (AIR-SCENE.md item 175; Brian, 25 December: "once an engine is out an done shouldnt it eventually stop smoking?")
+	Show.SetEngineSpent(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirSmokeForever")));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: %s"), Show.EngineSpent()
+		? TEXT("a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes (-TheaterAirSmokeForever: neither)")
+		: TEXT("a dead engine smokes on for as long as she flies, as before (-TheaterAirSmokeForever)"));
+	// (AIR-SCENE.md item 176; Brian, 25 December: "remember parachutes and realistic graphics if they can bail out")
+	Show.SetBail(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldChutes")), AirShow::Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: %s"), Show.Bail()
+		? TEXT("crews who bail out leave by their own hatches and come down under parachutes that stream out and fill (-TheaterAirOldChutes: as before)")
+		: TEXT("crews who bail out as before (-TheaterAirOldChutes)"));
 	if (Show.EngineOut())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"An engine dies where you can see it\" (flyEngineOut) on: a bomber's wing drops toward the engine she loses, she loses way at once, and its feathered airscrew runs down to its stop."));
@@ -2228,6 +2238,13 @@ bool AAirBattle::Open(const FString& Why)
 			GroundFx->LayOver(TEXT("battle-fx-air-shipbits.json"));
 			UE_LOG(LogTheater, Display, TEXT("Air battle: what strikes a ship tears deck, planks and plates off her (-TheaterAirNoShipDebris: as before)."));
 		}
+		// (AIR-SCENE.md item 177; the owner, 25 December 2026, of a struck carrier: "Shouldn't smoke be coming out of the windows?
+		// It's not just coming out a random side of the ship")
+		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoHullSmoke")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-hullsmoke.json"));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a ship that is hit smokes out of her own windows, doors, hangars and gun ports (-TheaterAirNoHullSmoke: as before)."));
+		}
 		// (AIR-SCENE.md item 163: a level raid's bombs on a town, seen from more than 500 m, each a flash in a column of dark
 		// dust from the filmed smoke; from low over the town only the first fifteen of a hundred had been drawn at all)
 		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombDust")))
@@ -2461,10 +2478,11 @@ void AAirBattle::Raise()
 			{
 				GroundFx->SetSun(Stage->TowardSun());
 			}
-			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one)
+			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one; and item 178: painted as waves
+			// break, which low over the sea the torn ones did not pass for)
 			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCaps")))
 			{
-				Stage->AirWaves();
+				Stage->AirWaves(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirCutCaps")));
 			}
 			// (AIR-SCENE.md item 167: the sun on it as sparkle, not white lumps)
 			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldShine")))
@@ -2781,6 +2799,9 @@ void AAirBattle::PaintLand()
 	// (the town on streets of its own, every block another: AIR-SCENE.md item 172. -TheaterAirOldTown: the rows of like
 	// houses that ran on across a whole quarter, as before)
 	P.bStreets = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldTown"));
+	// (the country as it lies, woods in stands and worked fields: AIR-SCENE.md item 174. -TheaterAirOldCountry: every field
+	// and every wood one flat colour, as before)
+	P.bCountry = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCountry"));
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
 	P.SunY = Sun.X;
@@ -3049,6 +3070,8 @@ void AAirBattle::LayLand()
 	{
 		UE_LOG(LogTheater, Log, TEXT("Air battle ground: the town in its older rows, or none (-TheaterAirOldTown, or a place without a town)."));
 	}
+	UE_LOG(LogTheater, Log, TEXT("Air battle ground: the country %s (-TheaterAirOldCountry: the older fields and woods)."),
+		Count.bCountry ? TEXT("as it lies, woods in stands, worked fields, hedges, farms and river meadows") : TEXT("in its older flat fields and woods"));
 	// (the pictures are on the drawing thread now: the copies here are let go, all but the near picture's own texels
 	// and the painter, for the craters)
 	if (Made.Levels.Num() > 0 && Made.Levels[0].Each.Num() > 0 && LandPictures.Num() > 0)
@@ -9718,6 +9741,11 @@ void AAirBattle::Draw(double Real)
 			ChuteFar = FMath::Max(600.0, Aways[MostChutes - 1]);
 		}
 	}
+	// (one man at a time, laid here and copied into the mesh; the sun as the show's axes have it)
+	static AirBail::Mesh BailMesh;
+	TArray<int32> BailAt;
+	const FVector SunHere = GetActorTransform().InverseTransformVectorNoScale(TowardSun()).GetSafeNormal();
+	const AirShow::Vec BailSun(SunHere.Y, SunHere.X, SunHere.Z);
 	for (const AirShow::Thing& T : S.Show.Things())
 	{
 		const FVector At = World(T.At.X, T.At.Y, T.At.Z);
@@ -9728,6 +9756,27 @@ void AAirBattle::Draw(double Real)
 			const double Away = FVector::Dist(At, EyeAt) / U;
 			if (Away > ChuteFar)
 			{
+				break;
+			}
+			// (a man of his own, SetBail: his way out, his fall, the silk as it fills and what he does under it; the
+			// kit's metres to the world's as World does it, X east and Y north to Y and X)
+			if (T.Man.bOn)
+			{
+				BailMesh.Clear();
+				AirBail::Draw(BailMesh, T.Man, T.At, T.Vel, T.Age, Away / Enlarged, BailSun, S.Show.BailsIn());
+				for (int32 K = 0; K < static_cast<int32>(BailMesh.Points.size()); ++K)
+				{
+					const AirShow::Vec& P = BailMesh.Points[K];
+					const AirShow::Vec& N = BailMesh.Facings[K];
+					const AirShow::Vec& Ink = BailMesh.Colours[K];
+					BailAt.Add(Things.Add(At + FVector(P.Y, P.X, P.Z) * U, FVector(N.Y, N.X, N.Z), FLinearColor(Ink.X, Ink.Y, Ink.Z).ToFColor(true)));
+				}
+				for (int32 K = 0; K < static_cast<int32>(BailMesh.Outward.size()); ++K)
+				{
+					const AirShow::Vec& Out = BailMesh.Outward[K];
+					Things.Face(BailAt[BailMesh.Triangles[K * 3]], BailAt[BailMesh.Triangles[K * 3 + 1]], BailAt[BailMesh.Triangles[K * 3 + 2]], FVector(Out.Y, Out.X, Out.Z));
+				}
+				BailAt.Reset();
 				break;
 			}
 			const int32 Sides = Away < 600.0 ? 14 : Away < 2500.0 ? 8 : 5;
@@ -11406,7 +11455,7 @@ void AAirBattle::AimEye(double Real)
 		for (const AirShow::Thing& T : S.Show.Things())
 		{
 			const FVector ChuteAt = World(T.At.X, T.At.Y, T.At.Z);
-			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && FVector::Dist(ChuteAt, ChutesWorld) < 1500.0 * U)
+			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && T.Man.Down < 0.0 && FVector::Dist(ChuteAt, ChutesWorld) < 1500.0 * U)
 			{
 				ChuteSum += ChuteAt;
 				++ChuteCount;
@@ -13245,7 +13294,7 @@ void AAirBattle::TakeShots(double Real)
 		TArray<FVector> Open;
 		for (const AirShow::Thing& T : S.Show.Things())
 		{
-			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen)
+			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && T.Man.Down < 0.0)
 			{
 				Open.Add(World(T.At.X, T.At.Y, T.At.Z));
 			}
@@ -13536,7 +13585,7 @@ void AAirBattle::TakeShots(double Real)
 				int32 Hung = 0;
 				for (const AirShow::Thing& T : S.Show.Things())
 				{
-					if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && FVector::Dist(World(T.At.X, T.At.Y, T.At.Z), ChutesWorld) < 1500.0 * UnitsPerMetre)
+					if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && T.Man.Down < 0.0 && FVector::Dist(World(T.At.X, T.At.Y, T.At.Z), ChutesWorld) < 1500.0 * UnitsPerMetre)
 					{
 						++Hung;
 					}

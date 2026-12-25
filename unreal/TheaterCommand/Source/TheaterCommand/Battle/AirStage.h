@@ -125,8 +125,9 @@ public:
 	void TearCaps(UTexture2D* Lace);
 	/** The breaking waves as an air battle's eye sees them, from the wave tops to a few kilometres up (the air scene's, after Raise;
 	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
-	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */
-	void AirWaves();
+	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. bBreakers: each painted as a wave breaks, a
+	 * crest with its foam behind it (Battle/AirBreakers.h, item 178), hardly torn. Nothing where the sea lies still. */
+	void AirWaves(bool bBreakers = false);
 	/** The sun on the sea as an air battle's eye sees it, fine sparkle that thins out softly (the air scene's, after Raise;
 	 * Battle/AirShine.h, AIR-SCENE.md item 167). Never called, as by Pearl Harbor, Midway and the sea battles: the sea as made. Nothing
 	 * where it lies still. */
@@ -395,6 +396,12 @@ private:
 		double BurnsFrom = 0.0;   // and where: a share of half her length from the fire's own middle, her bow plus (ShipFireRun)
 		double BurnsDeck = 0.0;   // the deck it burns on, over her waterline (metres, in her own frame)
 		bool bBurnsGoing = false; // a ship under way takes it with her (RideWhole)
+		struct FMouth
+		{
+			int32 Id = 0;
+			FVector Mine = FVector::ZeroVector, Way = FVector::UpVector; // in her own frame, metres
+		};
+		TArray<FMouth> BurnsOut;  // (OpenWhole) her own openings it smokes out of
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -492,6 +499,9 @@ private:
 	/** What tears the whitecaps under an air battle (FleetSwell::MakeLace), made once, AirWaves. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaLace;
+	/** The breaking waves under an air battle (AirBreakers::Paint), made once, AirWaves. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> SeaBreakers;
 	/** Its shore: where the water lies calm, in a lee, open to the ocean, and how far from the edge (SeaFace::MakeShore),
 	 * made from this stage's land, reef and works when it is raised. */
 	UPROPERTY()
@@ -546,7 +556,10 @@ private:
 	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
 	 * of her (-TheaterShipFireAtOnce: all of her at once, as it was). */
 	void BurnWhole(FShip& Ship, double Now);
-	/** (Advance.) The fire of one that still moves, laid where she is now. */
+	/** (BurnWhole.) And out of her sides, by her own openings (Battle/ShipFireMouths), in place of the fire's flames at places
+	 * of its own on them. Nothing without the kit's row "hull_smoke", or on a ship with no openings known. */
+	void OpenWhole(FShip& Ship, const FShipLie& Lie, bool bAtOnce);
+	/** (Advance.) The fire of one that still moves, laid where she is now; and what comes out of her openings, wherever she lies. */
 	void RideWhole(FShip& Ship);
 	static double WholeShift(int32 Id);
 	/** (Advance.) What goes off along a ship as her fire reaches it. */

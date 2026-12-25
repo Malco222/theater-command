@@ -1,5 +1,6 @@
 #include "Battle/AirStage.h"
 
+#include "Battle/AirBreakers.h"
 #include "Battle/AirCaps.h"
 #include "Battle/AirShine.h"
 #include "Battle/AirFeed.h"
@@ -9,6 +10,7 @@
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineMesh.h"
+#include "Battle/ShipFireMouths.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -913,6 +915,7 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 	Lie.bSteel = bSteelHits;
 	Lie.bAtSea = !Ship.bHarbour && !Ship.bDocked;
 	Lie.Decks = DecksOf(Ship);
+	Lie.Model = Ship.FineName.IsEmpty() ? nullptr : &Ship.FineName;
 	if (!Lie.Decks || !Ship.Hull)
 	{
 		return;
@@ -2713,6 +2716,7 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since, bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom));
 	Ship.BurnsDeck = DeckZ;
 	Ship.bBurnsGoing = Ship.bUnderWay;
+	OpenWhole(Ship, Lie, bAtOnce);
 	RideWhole(Ship);
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
@@ -2732,16 +2736,69 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 	}
 }
 
+void AAirStage::OpenWhole(FShip& Ship, const FShipLie& Lie, bool bAtOnce)
+{
+	// (AIR-SCENE.md item 177; the owner, 25 December 2026, of a struck carrier: "Shouldn't smoke be coming out of the windows? It's
+	// not just coming out a random side of the ship". The fire's flames on her sides stood at places of the kit's own choosing)
+	for (const FShip::FMouth& Was : Ship.BurnsOut)
+	{
+		Effects->HullSmokeOut(Was.Id);
+	}
+	Ship.BurnsOut.Reset();
+	if (Ship.FineName.IsEmpty() || !Effects->HasHullSmoke())
+	{
+		return;
+	}
+	const std::vector<ShipOpenings::Opening> Lit = ShipFireMouths::Of(FShipLooks::Openings(), std::string(TCHAR_TO_UTF8(*Ship.FineName)), 0.5 * Ship.Long, WholeShift(Ship.Given.Id),
+		Ship.BurnsFrom, bAtOnce, static_cast<uint32>(Ship.Given.Id));
+	if (Lit.empty())
+	{
+		return;
+	}
+	Effects->ShipFireShut(238000 + Ship.Given.Id);
+	int32 Next = 340000 + (Ship.Given.Id % 1000) * 32;
+	for (const ShipOpenings::Opening& One : Lit)
+	{
+		FShip::FMouth& Mouth = Ship.BurnsOut.AddDefaulted_GetRef();
+		Mouth.Id = Next++;
+		Mouth.Mine = FVector(One.X, One.Y, One.Z);
+		Mouth.Way = FVector(One.WayX, One.WayY, One.WayZ);
+		FBattleEffects::FHullMouth Is;
+		Is.At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		Is.Way = FShipLooks::WayInWorld(Lie, Mouth.Way);
+		Is.Wide = static_cast<float>(One.Wide);
+		Is.High = static_cast<float>(One.High);
+		Is.Share = static_cast<float>(One.Share);
+		Is.After = static_cast<float>(One.After);
+		Is.Seconds = 1800.0f; // (as long as the battle lasts: she burned for hours)
+		Is.Over = static_cast<float>(One.Over);
+		Is.Out = static_cast<float>(One.Out);
+		Effects->HullSmoke(Mouth.Id, Is);
+	}
+}
+
 void AAirStage::RideWhole(FShip& Ship)
 {
 	// A ship lost to fire runs on for a minute or two before her way is off her, and her fire goes with her: its place each frame
 	// as BurnWhole laid it, and how she goes, by which its flames lean and its smoke is left astern.
-	if (!Ship.bBurnsGoing || !Effects)
+	if (!Effects || (!Ship.bBurnsGoing && Ship.BurnsOut.IsEmpty()))
 	{
 		return;
 	}
 	FShipLie Lie;
 	LieOf(Ship, Lie);
+	for (const FShip::FMouth& Mouth : Ship.BurnsOut)
+	{
+		const FVector At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		if (Lie.World.InverseTransformPosition(At).Z > Lie.SeaZ) // (none smokes under water)
+		{
+			Effects->HullSmokeMove(Mouth.Id, At, FShipLooks::WayInWorld(Lie, Mouth.Way), Lie.Goes);
+		}
+	}
+	if (!Ship.bBurnsGoing)
+	{
+		return;
+	}
 	const double Half = 0.5 * Ship.Long;
 	Effects->ShipFireMove(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-WholeShift(Ship.Given.Id) * Half, 0.0, Ship.BurnsDeck)),
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, Ship.Goes);
@@ -3866,7 +3923,7 @@ void AAirStage::TearCaps(UTexture2D* Lace)
 	SeaInk->SetScalarParameterValue(TEXT("CapNearKeep"), 1.0f);
 }
 
-void AAirStage::AirWaves()
+void AAirStage::AirWaves(bool bBreakers)
 {
 	const FLinearColor ReadA = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamA")) : FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
 	const FLinearColor ReadB = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamB")) : ReadA;
@@ -3881,8 +3938,8 @@ void AAirStage::AirWaves()
 		const float By = static_cast<float>(1.0 / Times);
 		return FLinearColor(Read.R * By, Read.G * By, Read.B * By, Read.A);
 	};
-	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, AirCaps::Small));
-	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, AirCaps::Large));
+	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, bBreakers ? AirCaps::BreakersSmall : AirCaps::Small));
+	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, bBreakers ? AirCaps::BreakersLarge : AirCaps::Large));
 	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
 	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(AirCaps::Near * WorldPerMetre));
 	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(AirCaps::Span * WorldPerMetre));
@@ -3908,10 +3965,36 @@ void AAirStage::AirWaves()
 	{
 		TearCaps(SeaLace);
 	}
-	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
-	SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
-	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
-		bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+	if (!bBreakers)
+	{
+		SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
+		SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
+		UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
+			bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+		return;
+	}
+	// (item 178: each a crest that topples, with its foam behind it, painted as it is; the picture the material reads is another,
+	// the material the same)
+	if (!SeaBreakers)
+	{
+		const double Began = FPlatformTime::Seconds();
+		const std::vector<uint8_t> Painted = AirBreakers::Paint(AirCaps::BreakersSide, AirCaps::BreakersMetres, AirCaps::Breakers);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(AirCaps::BreakersSide * AirCaps::BreakersSide);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Painted[K * 4], Painted[K * 4 + 1], Painted[K * 4 + 2], Painted[K * 4 + 3]);
+		}
+		SeaBreakers = CampaignTextures::Create(AirCaps::BreakersSide, AirCaps::BreakersSide, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaBreakers")));
+		UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves' own picture painted in %.0f ms."), 1000.0 * (FPlatformTime::Seconds() - Began));
+	}
+	SeaInk->SetTextureParameterValue(TEXT("Foam"), SeaBreakers);
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), static_cast<float>(bTears ? AirCaps::BreakersLace : 0.0));
+	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(AirCaps::BreakersShare));
+	SeaInk->SetScalarParameterValue(TEXT("TailShare"), 1.0f);
+	SeaInk->SetVectorParameterValue(TEXT("HeadColour"), FLinearColor(AirCaps::Crest[0], AirCaps::Crest[1], AirCaps::Crest[2], 1.0f));
+	SeaInk->SetVectorParameterValue(TEXT("TailColour"), FLinearColor(AirCaps::Stain[0], AirCaps::Stain[1], AirCaps::Stain[2], 1.0f));
+	UE_LOG(LogTheater, Display, TEXT("Stage: each breaking wave a crest with its foam behind it (AIR-SCENE.md item 178; -TheaterAirCutCaps: as torn chips, before)."));
 }
 
 void AAirStage::AirShine()

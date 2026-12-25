@@ -4487,6 +4487,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    says which: "Stage: the breaking waves of many sizes ..., torn into foam" or "whole: M_StageSea was made before it could".
    Tests: air_caps_test (the material's own sums over 300 m of sea: a third as many great white places, twice as many small ones; the
    names of its numbers against Tools/build_content.py). Picture: 18 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   (Low over the sea the torn ones still stood as scraps of paper on the Mac: item 178 has them now.)
    Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
    flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
    camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.
@@ -4763,6 +4764,91 @@ with what they send (nothing of it is in any recording today, so every golden st
    over it; afterwards smoke that stays on the deck where it burns and drifts off paler and paler. Wrong: a square edge or a hard rim round the burst, pieces that are white, black or
    transparent all over, a picture of flames or water where debris should be (the sheet is not the one the kit thinks), brown bursts in front of a torpedo's water, a cloud that goes out at once,
    or fewer pictures a second than with -TheaterAirNoShipDebris.
+174. **The country as it lies** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"). What was wrong: round the town the country was a
+   clean quilt. Every field was one flat colour with a ruled edge, a wood a flat sheet of mauve with dark blots, a farm a ring with a red spot in it, and a small river's meadows
+   the teeth of a zip, all of one length. The fields' lines stay where they were; what fills them is new (Battle/AirLandCountry.inl, painted by the same painter):
+   - **woods in stands**: rides and older, crooked lines cut a wood into pieces of one kind and one age, old oak and beech with the brown floor between bare crowns in December, poles,
+     thickets, spruce and pine that stay dark, now and then a felling with a few trees left;
+   - **worked fields**: one soil runs on under many of them, with damp hollows and dry backs, so a hedge no longer divides two paints; furrows lie along a field's length, and here and there the
+     plough has done only half of it;
+   - **hedges** with trees in them and gaps, lone trees in the pastures; **farms** as a yard with a house, barns and sheds round it, trees on the weather side and an orchard on the other;
+   - **river meadows** as wide as the river made them, here broad and there none.
+   Measured over Bremen: of a hundred squares of 25 m, 18 were one flat colour in December and 25 in June; now 3 of a hundred in both. The painting takes 1.25 to 1.4 times as long as before,
+   off the game's thread; nothing is added to a frame.
+   Off: -TheaterAirOldCountry (then as before, to the byte). The log: "Air battle ground: the country as it lies, woods in stands, worked fields, hedges, farms and river meadows". New content:
+   none; TC_REBUILD: nothing.
+   Tests: Tools/air_ground/run.sh (air_country_test: off as before to the byte; flat squares; the coarse pictures and the sharp ones agree in brightness in every month; the time it takes).
+   Look for: on the way in to Bremen, dark woods with paths and lighter pieces in them, fields with a grain to them, farms with their buildings. Wrong: a pattern that repeats, a
+   square seam where the sharp picture ends, woods that go black or grey as the camera climbs, a flicker in the furrows as it moves, or an opening that stands still longer than with the switch off.
+175. **A dead engine burns off and is done** (release 2, 25 December 2026; the owner, of planes in the air battles: "once an engine is out an done shouldnt it eventually stop smoking?", and "the propeller will stop"). What
+   was wrong: the dark streak a dead engine trails never cleared, by design, for as long as she flew; and one whose airscrew the crew could not feather poured heavy smoke all the way home with
+   the airscrew turning like a windmill. Now, on every aircraft with two engines or more, by the air clock (at x1 an air second is two of the owner's):
+   - **the smoke** is heavy while there is something to burn: oil for 9 s, 15 s where the airscrew windmills and drives its pump on, coolant for 14 s. Then it goes over to a trail of its own (the
+     recipe's air_trails.spent), thinner and paler, that comes in puffs and is gone 14 s later. A fire that was put out goes the same way from the extinguisher's puff;
+   - **the propeller**: one that windmills seizes 24 s after its engine died, dry of oil, runs down over 2.2 s and stands. A feathered one stands as before, and no crew says that it
+     feathered one that seized;
+   - an engine that died stays dead. A bomber hit out of her box twice had the first one running again once the second was hit. How she flies is as the battle tells it.
+   A fire nobody puts out burns on, and a single engine that is hit and still turns smokes on. Where a hit looks for somebody to light, a burnt-off aircraft still counts as one that trails,
+   so every hit is shown on the same aircraft as before. Looks only; nothing is counted from it, and less is drawn.
+   Off: -TheaterAirSmokeForever (as before, to the byte). The log: "Air battle: a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes".
+   New content: none (battle-fx.json has the new trail); TC_REBUILD: nothing.
+   Tests: air_engine_spent_test in Tools/air_show/run.sh (nine recordings: every dead engine's trail thins and stops in its time, none starts again of itself, every windmill stands, off as
+   before); Tools/fx_air_ends (the trail drawn: thinner every second, nothing left hanging).
+   Look for: over Bremen, a bomber that drops back with an engine out: dark smoke for half a minute, then puffs, then clean air behind a propeller that stands still. Wrong: smoke cut off all at
+   once, a clean engine whose propeller spins on, a propeller that stops while its engine still burns, or an engine that comes back to life.
+176. **Crews who bail out** (release 2, 25 December 2026; the owner: "remember parachutes and realistic graphics if they can bail out"). What was wrong: a parachute appeared in the air under a falling aircraft, a
+   cone on a stick, 1.6 s later open, and was gone as it touched the ground. How many get out and when each canopy opens is the battle's, and stays so. Now each is a man (AirShow::Show::SetBail,
+   Battle/AirBail.h, no engine lines in it):
+   - **his way out**: a fighter's pilot and a carrier plane's crew climb out of the seat and go over the side, the hood gone first; a heavy bomber's men by the nose hatch, the bomb bay, the side door and
+     the tail hatch, a two-engined one's by the floor, the nose and the side, one after another, each hatch's door off with the first. He goes at her speed, is slowed by the air as a man is, turns over
+     as he falls, and passes her tail wide of it, however she spins;
+   - **his canopy**: he pulls after a free fall of 0.6 to 2.3 air seconds; the silk streams out in half a second, fills from the crown in 0.8, squids and springs, and is full on the battle's own
+     moment, to the frame, with the crack of it there; it swings him, less and less, and carries him with the smoke's wind at 6 to 10 m/s down;
+   - **down**: on land he folds at the knees and the silk falls over downwind; in the sea it spreads on the water beside a man in a yellow vest. Seen for 150 air s;
+   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 4,500 triangles within
+     60 m, 1,400 at 400 m, 480 at 1.2 km and 100 far off, all in the one mesh of small things.
+   A man too near the ground for an open canopy leaves sooner, and from under 100 m is not shown: nobody is ever seen to come to harm, as before. Looks only; the dice are thrown as they were, so every
+   aircraft, hit and fire goes as before. The crews' radio counts him for the aircraft he left (Thing::Man.From), no longer for the nearest falling one.
+   Off: -TheaterAirOldChutes (as before, to the byte). The log: "Air battle: crews who bail out leave by their own hatches and come down under parachutes that stream out and fill".
+   New content: none; TC_REBUILD: nothing.
+   Tests: Tools/air_bail/run.sh (Bremen, Midway, Oahu: off to the byte; as many men as the battle lets out, each full canopy on its moment, none down without one, 2 m or more from her tail; the same
+   way at 15 frames a second as at 120; every point and facing of what is drawn).
+   Look for: over Bremen, a B-17 going down with a string of men behind her, and their canopies opening one by one. Wrong: a man who stands still in the air, one who goes through her wing or tail, a
+   canopy black on the sunlit side or see-through from one side, lines that do not meet the silk or the man, a parachute that pops from nothing to full, or fewer pictures a second than with
+   -TheaterAirOldChutes.
+177. **Smoke comes out of a ship's own openings** (release 2, 25 December 2026; the owner, of the clip of a struck carrier: "Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the
+   ship"). What was wrong: each hit smoked from its hole in the deck alone, and a carrier lost to fire had flames at places on her side that the effects kit chose by chance, on blank plate. Now:
+   - **where**: the sea battles' table (SEA-STRUCK.md, Battle/ShipOpenings, Content/Data/Battle/ship-openings.json) has every porthole, door, casemate, hangar shutter, hangar end and lift of the 44 finer
+     ships, read off their models. A hit's openings are chosen in FShipLooks::Smoke, for this battle and the sea battles alike: the hole, then up to seven near it, each later and thinner the
+     farther the smoke has to come;
+   - **a carrier that burns from end to end** (AAirStage::OpenWhole, Battle/ShipFireMouths.h): fourteen of her openings on both sides, the hangar's ends and shutters first, each from when the fire has
+     run along her to it. The kit's own flames on her side are put out (ShipFireShut);
+   - **how it looks** (the kit's HullSmoke, rows hull_smoke of battle-fx-hullsmoke.json): it is pushed out flat, rolls along under what stands out over it, a flight deck or a gun gallery, comes round
+     its edge and climbs from there; what the wind blows on to her side stays against the plates until it is up past them, and never goes in through them. While it is thick, flames stand in the
+     opening, in a hangar's end on its floor, and light it. Smoke and flames ride with her, list and all, and none comes out under water.
+   It costs a carrier ablaze some 570 of the kit's 3,000 pieces, a hit about 150; fewer from afar, and fewer when the kit is full.
+   Off: -TheaterAirNoHullSmoke (as before, to the byte). The log: "Air battle: a ship that is hit smokes out of her own windows, doors, hangars and gun ports" and "Ship looks: smoke comes out of ships'
+   openings". New content: battle-fx-hullsmoke.json and ship-openings.json; TC_REBUILD: nothing. An older ship with no finer model smokes from the hole alone.
+   Tests: Tools/hull_smoke/run.sh (off to the byte; every puff out of 170 openings followed for its whole life, in still air and with 8 m/s on that side; the carrier's fourteen; the cost), Tools/ship_openings/run.sh.
+   Clip and picture 30 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, a carrier struck by a bomb: within five seconds smoke rolls out of the shutters along her hangar and from under the after end of her flight deck, with fire behind it. Wrong: smoke
+   that starts on blank plate, a puff cut off along a straight line where it meets her side, smoke coming up through the flight deck, a glowing disc in an opening, or fewer pictures a second than
+   with -TheaterAirNoHullSmoke.
+178. **Waves that break like waves** (release 2, 25 December 2026; Battle/AirBreakers.h, AirCaps.h, `AAirStage::AirWaves`). What was wrong, on the MacBook Air's Midway of 24 December, low over the sea: the breaking waves
+   lay on the water like scraps of torn paper, item 159 or not. The whitecaps' picture that every stage reads (SeaFace::MakeFoam) paints a wave as an oval of one white with a cut edge; tearing it with the lace only made
+   smaller scraps with cut edges. Now an air battle has a picture of its own, painted once as its stage is raised (1,024 points for 160 m, some 0.15 s):
+   - each wave is a **crest** that bows across the wind, thick where it topples, patchy along it, a long one breaking in lengths; its front is the only quick edge it has;
+   - **behind it** foam lies in strands that thin out up the wind to nothing;
+   - most are 1 to 3 m wide and faint, a few up to 12 m; a crest is a shade off white, and the foam it leaves has the water's own colour, paler.
+   The material is the same and so are its sums: a crest still runs, goes dull and leaves its foam as in item 159, and far off they turn to faint flecks. The lace tears them only a quarter as much.
+   Pearl Harbor's and Midway's set pieces and the sea battles keep theirs.
+   Off: -TheaterAirCutCaps (item 159's torn ones), -TheaterAirOldCaps (the sea as made). The log: "Stage: the breaking waves' own picture painted in N ms" and "Stage: each breaking wave a crest with its foam behind it".
+   New content: none; TC_REBUILD: nothing of its own (with a sea made before 24 December they are whole, and still no chips).
+   Tests: air_caps_test (the picture: the same each time, foam behind each crest and none before it, no two waves touching, no seam; the material's sums over 300 m of sea: each white crest in more than twice the pale foam
+   a torn chip had, no more of the sea white; every name against Tools/build_content.py). Picture 32 in /mnt/project-files/air-raid-looks-1224/, tool sea-waves-tool beside it.
+   Look for: at Midway, along the camera over the wave tops, small curved crests with a soft tail, here and there a big one. Wrong: a white patch with a cut edge all round, round dots in rows, a tail on the side the wind
+   blows to, or fewer pictures a second over open sea than with -TheaterAirCutCaps.
+
 181. **A trail from every engine** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "how about vapor trails for bombers at high levels", "make it
    realistic and cinimatic feeling"; the row "flyGrandTrails", "Vapor trails from every engine"). (Items 174 to 180 are two other threads' and come with their branches.) The kit's contrails (item 64)
    are a strip a piece in a room of 2,000, made for a few fighters: a box of 48 bombers with minutes of trail behind each would want some 40,000. Here a trail is the line of places its aircraft

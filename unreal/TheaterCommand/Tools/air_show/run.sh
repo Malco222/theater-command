@@ -929,6 +929,23 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- A dead engine burns off its oil and is done (AirShow::Show::SetEngineSpent, 25 December 2026; AIR-SCENE.md item 175;
+# Brian: "once an engine is out an done shouldnt it eventually stop smoking?", "the propeller will stop").
+# air_engine_spent_test: off, as a show never told of it; on, every aircraft flies, is hit and falls as before, each dead
+# engine's smoke thins and stops, a fire goes on, a windmilling airscrew seizes. Both compilers. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_engine_spent_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_engine_spent_test"; then echo "FAIL: air_engine_spent_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_engine_spent_test" "$SRC" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirBattles/midway-fleet.json" "$HERE/data/lancaster-day.json" > "$OUT/air_engine_spent_test.txt"; then
+    echo "pass: a dead engine's smoke thins and stops, and its airscrew with it ($C)"
+  else
+    echo "FAIL: a dead engine that burns off its oil ($C; $OUT/air_engine_spent_test.txt):"
+    grep "FAIL" "$OUT/air_engine_spent_test.txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/engine-out"
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/engine-out/tight-bremen-b17.txt" || { echo "FAIL: with flyEngineOut on, Bremen's tight box ($OUT/engine-out/tight-bremen-b17.txt)"; STATUS=1; }
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/engine-out/tight-oahu.txt" || { echo "FAIL: with flyEngineOut on, Oahu's tight box ($OUT/engine-out/tight-oahu.txt)"; STATUS=1; }

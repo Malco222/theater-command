@@ -2003,7 +2003,14 @@ namespace AirShow
 		// (the art director's three states, 15:38Z: burning, the densest black; out and windmilling, heavy dark oil
 		// smoke that pulses; the fire put out and feathered, about half that, a thin dark streak that never clears)
 		C.TrailPlan.clear();
+		C.bBurntOff = false;
 		if (bFire) { LayTrail(C, "fire"); return; }
+		// (SetEngineSpent: heavy while there is oil or coolant to burn off, then thinning to nothing)
+		if (SpentFrom(C, C.bFireOut ? 0.0 : C.bLiquid ? SpentCoolant : C.bFeathered ? SpentOil : SpentWind))
+		{
+			LayTrail(C, C.bFireOut ? "streak" : C.bLiquid ? "glycol" : "oil");
+			return;
+		}
 		if (C.bFireOut) { LayTrail(C, "streak"); return; }
 		// (a liquid-cooled engine: white glycol first, thinning over 30 to 60 s as the coolant runs out, then the thin
 		// dark streak that never clears; the kit from the effects thread's 17:34Z head hands over on its own, an
@@ -2012,6 +2019,33 @@ namespace AirShow
 		if (C.bLiquid) { C.TrailPlan.push_back({ AirT + 45.0, "streak" }); return; }
 		// (a radial feathered with no fire, its oil spent: it thins to the streak and keeps it)
 		if (C.bFeathered) C.TrailPlan.push_back({ AirT + 20.0, "streak" });
+	}
+
+	bool Show::SpentFrom(Craft& C, double From) const
+	{
+		if (!bEngineSpent || C.bFighter || C.Form.Engines.size() < 2) return false;
+		C.TrailPlan.push_back({ AirT + From, "spent" });
+		C.TrailPlan.push_back({ AirT + From + SpentThin, "" });
+		return true;
+	}
+
+	std::vector<int> Show::DeadSeen(const Craft& C) const
+	{
+		// (SetEngineSpent: the engines told dead now and those that died before; of two, only the one that died first)
+		if (C.Form.Engines.size() == 2 && !C.DeadBefore.empty()) return C.DeadBefore;
+		std::vector<int> All = C.DeadEngines;
+		All.insert(All.end(), C.DeadBefore.begin(), C.DeadBefore.end());
+		return All;
+	}
+
+	double Show::SeizesAt(const Craft& C) const
+	{
+		if (!bEngineSpent || !bEngineOut || C.bFighter || C.Form.Engines.size() < 2 || C.DeadAt.empty()) return 0.0;
+		// (by the first of them to die; one feathered before then never comes to it)
+		double At = C.DeadAt.front().second;
+		for (const auto& Was : C.DeadAt) At = std::min(At, Was.second);
+		At += SeizeAfter;
+		return C.FeatherAt >= 0.0 && C.FeatherAt <= At ? 0.0 : At;
 	}
 
 	void Show::StopTrails(Craft& C)
@@ -5676,6 +5710,7 @@ namespace AirShow
 		if (C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup)
 		{
 			C.bShown = false;
+			if (bBail) LetOut(C, Velocity(C) * 0.8, Dt, C.FallT > 0.8);
 			if (C.FallT > 1.0) C.Doing = Role::Gone;
 			return;
 		}
@@ -5904,7 +5939,15 @@ namespace AirShow
 			}
 		}
 		// Parachutes, one after another, as the crew get out: when the battle says, else every second or two.
-		if (C.ChutesLeft > 0 && C.FallT > C.ChuteAt)
+		if (bBail) LetOut(C, Moved, Dt, false);
+		if (bBail && C.ChutesLeft > 0 && C.FallT > C.ChuteAt)
+		{
+			// (his canopy is full now, wherever he is: FlyMan. The clock and the dice go on as without him)
+			C.ChutesLeft--;
+			C.ChuteNext++;
+			C.ChuteAt = C.ChuteNext < static_cast<int>(C.ChuteTimes.size()) ? C.ChuteTimes[static_cast<size_t>(C.ChuteNext)] : C.ChuteAt + Roll.U(1.0, 2.5);
+		}
+		else if (C.ChutesLeft > 0 && C.FallT > C.ChuteAt)
 		{
 			Thing Chute;
 			Chute.Kind = ThingKind::Chute;
@@ -6259,6 +6302,7 @@ namespace AirShow
 		if (C.Falling == FallHow::Struck && C.FireAt < 0.0) C.FireAt = 0.0;
 		C.FallDeck = DeckFor(C.P);
 		C.bFallOpen = C.FallDeck <= 0.0;
+		if (bBail) PlanBail(C, E);
 		Check.Falls++;
 		Check.FallsBy[C.FallName]++;
 		Check.FlakFalls += E.bByFlak ? 1 : 0;
@@ -6800,7 +6844,8 @@ namespace AirShow
 					C.bFeathered = C.bFeathered || E.bFeather;
 					EnginesNow(C);
 					LayTrail(C, "doused");
-					C.TrailPlan = { { AirT + 2.0, "streak" } };
+					C.TrailPlan.clear();
+					if (!SpentFrom(C, 2.0)) C.TrailPlan = { { AirT + 2.0, "streak" } };
 					Check.FiresOut++;
 				}
 				else
@@ -6829,13 +6874,13 @@ namespace AirShow
 		for (size_t K = 0; bLights && K < Flying.size(); ++K)
 		{
 			const size_t Try = (Pick + K) % Flying.size();
-			if (!Find(Flying[Try])->TrailKey) { Pick = Try; break; }
+			if (!Smoked(*Find(Flying[Try]))) { Pick = Try; break; }
 		}
 		// (among fighters in a fight, the one an enemy's guns were on within the last 6 s shows the hit)
 		for (size_t K = 0; K < Flying.size(); ++K)
 		{
 			const Craft& O = *Find(Flying[K]);
-			if (!O.bFighter || O.Doing != Role::Fight || AirT - O.ShotAt > 6.0 || (bLights && O.TrailKey)) continue;
+			if (!O.bFighter || O.Doing != Role::Fight || AirT - O.ShotAt > 6.0 || (bLights && Smoked(O))) continue;
 			if (AirT - Find(Flying[Pick])->ShotAt > 6.0 || O.ShotAt > Find(Flying[Pick])->ShotAt) Pick = K;
 		}
 		// (the one the burst that carried this hit struck, before any of those)
@@ -6884,7 +6929,7 @@ namespace AirShow
 				      V * 0.9 + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(0.0, 1.0)) * 6.0, C.Form.Span * Roll.U(0.04, 0.08), Roll.U(5.0, 9.0), nullptr, 25.0);
 			}
 		}
-		if ((E.Mark == "smoke" || E.Mark == "fireout") && !C.TrailKey)
+		if ((E.Mark == "smoke" || E.Mark == "fireout") && !Smoked(C))
 		{
 			// From the engine the battle names (0 port to 1 starboard): a puff, then a thin trail for its time, then
 			// clear; or an engine fire in the box that its crew put out: it burns for its time, the extinguisher's puff,
@@ -6903,7 +6948,8 @@ namespace AirShow
 				if (C.SootAt < 0.0) C.SootAt = AirT;
 				EnginesNow(C);
 				LayTrail(C, "fire");
-				C.TrailPlan = { { AirT + For, "doused" }, { AirT + For + 2.0, "streak" } };
+				C.TrailPlan = { { AirT + For, "doused" } };
+				if (!SpentFrom(C, For + 2.0)) C.TrailPlan.push_back({ AirT + For + 2.0, "streak" });
 				Check.FiresOut++;
 			}
 			else
@@ -7758,16 +7804,31 @@ namespace AirShow
 				// (the bomber by name the battle says this is, for her nose art: read by the scene only)
 				C.NamedArt = E.BomberArt;
 				// (each dead engine trails from its own nacelle for as long as it is out, a second one its own ribbon)
+				const std::vector<int> DeadWas = C.DeadEngines;
 				C.DeadEngines = E.Eng.empty() ? std::vector<int>{ 1 } : E.Eng;
+				// (SetEngineSpent: those that died before this stay dead, and one of hers at least always runs)
+				if (bEngineSpent)
+				{
+					C.DeadBefore.insert(C.DeadBefore.end(), DeadWas.begin(), DeadWas.end());
+					std::vector<int> Before;
+					for (const int Engine : C.DeadBefore)
+					{
+						const auto Has = [Engine](const std::vector<int>& In) { return std::find(In.begin(), In.end(), Engine) != In.end(); };
+						if (!Has(C.DeadEngines) && !Has(Before) && C.DeadEngines.size() + Before.size() + 1 < C.Form.Engines.size()) Before.push_back(Engine);
+					}
+					// (of two engines, with one gone already: seen to be struck in that one again, for on none she could not fly
+					// on. How she flies is as told)
+					if (C.Form.Engines.size() == 2 && C.DeadEngines.size() == 1 && C.DeadBefore.size() == 1) Before = C.DeadBefore;
+					C.DeadBefore = Before;
+				}
 				C.bFeathered = E.bFeather;
 				C.bFireOut = false;
 				if (C.SootAt < 0.0) C.SootAt = AirT;
 				EnginesNow(C);
 				if (bEngineOut) Check.Staggers++;
-				const Vec Socket = EngineOf(C, C.DeadEngines.front());
-				C.Hand = Socket.Y < 0.0 ? -1.0 : 1.0;
+				C.Hand = EngineOf(C, C.DeadEngines.front()).Y < 0.0 ? -1.0 : 1.0;
 				if (C.TrailKey2) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey2); C.TrailKey2 = 0; }
-				C.TrailAt = Socket;
+				C.TrailAt = EngineOf(C, DeadSeen(C).front());
 				if (C.DeadEngines.size() > 1 && C.Form.Engines.size() > 1 && C.DeadEngines[1] != C.DeadEngines[0])
 				{
 					C.TrailKey2 = C.Key * 8 + 7;
@@ -8740,7 +8801,7 @@ namespace AirShow
 			{
 				// (a hit survived: on one in the air, and one that lights a trail on one not trailing already)
 				if (V.Doing == Role::Ground) continue;
-				if ((E.Mark == "smoke" || E.Mark == "fireout") && V.TrailKey) continue;
+				if ((E.Mark == "smoke" || E.Mark == "fireout") && Smoked(V)) continue;
 			}
 			// (an aircraft lost before one shot out of its box, that before a hit survived; of a kind, the longest held)
 			const int Rank = E.What == "air:lost" ? 0 : E.What == "air:straggle" ? 1 : 2;
@@ -8770,7 +8831,7 @@ namespace AirShow
 			const Held& H = Later[K];
 			if (!H.bForShot || H.E.Unit != V.Group || H.E.By != By || BoxOf(H.E) >= 0) continue;
 			if (H.E.What == "air:lost" || H.E.What == "air:straggle") continue;
-			if ((H.E.Mark == "smoke" || H.E.Mark == "fireout") && V.TrailKey) continue;
+			if ((H.E.Mark == "smoke" || H.E.Mark == "fireout") && Smoked(V)) continue;
 			if (Hit < 0 || H.At < Later[static_cast<size_t>(Hit)].At) Hit = static_cast<int>(K);
 		}
 		return Hit >= 0 ? Hit : At;
@@ -9190,7 +9251,7 @@ namespace AirShow
 			if (V.Group != E.Unit || !Live(V) || V.ShotOn != 0 || V.StruckBy != Guns || V.StruckAt <= Latest) continue;
 			if (bLost && (E.Strag >= 0 ? V.StragId != E.Strag : V.StragId >= 0)) continue;
 			if (E.What == "air:straggle" && (V.bFighter || V.StragId >= 0 || V.Doing != Role::Slot)) continue;
-			if (E.What == "air:hit" && (V.Doing == Role::Ground || (bLights && V.TrailKey))) continue;
+			if (E.What == "air:hit" && (V.Doing == Role::Ground || (bLights && Smoked(V)))) continue;
 			Best = V.Key;
 			Latest = V.StruckAt;
 		}
@@ -10718,11 +10779,159 @@ namespace AirShow
 		FlakHits.clear();
 	}
 
+	void Show::PlanBail(Craft& C, const Event& E)
+	{
+		C.BailAt.clear();
+		C.BailFull.clear();
+		C.BailNext = 0;
+		const int Of = std::min(E.Chutes, 10);
+		// (nobody is seen to climb out of one that comes apart as she is hit: they are thrown clear of her)
+		const bool bApart = C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;
+		double Before = -10.0, Full = C.ChuteAt;
+		for (int K = 0; K < Of; ++K)
+		{
+			const uint32_t Own = static_cast<uint32_t>(C.Key) * 97u + static_cast<uint32_t>(K) * 13u + 5u;
+			// (an old recording says only how many: the first when the show's own clock has it, the rest a second or two apart)
+			if (K > 0) Full = K < static_cast<int>(C.ChuteTimes.size()) ? C.ChuteTimes[static_cast<size_t>(K)] : Full + 1.0 + 1.5 * AirBail::Own01(Own, 1);
+			const double Free = 0.6 + 1.7 * AirBail::Own01(Own, 2);
+			const double At = bApart ? std::min(0.1 + 0.12 * K, std::max(0.0, Full - AirBail::OpenS - 0.4)) : AirBail::LeavesAt(Full, Free, Before);
+			C.BailAt.push_back(At);
+			C.BailFull.push_back(Full);
+			Before = At;
+		}
+	}
+
+	void Show::LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll)
+	{
+		const bool bRolling = C.Falling == FallHow::Wing || C.Falling == FallHow::Spin || C.Falling == FallHow::Tail || C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;
+		// Her own axes as she is drawn, for a way in her frame.
+		auto InHer = [this, &C](const Vec& L) { return Local(C, L) - C.P; };
+		// Those climbing out go with her, up out of the seat, till they let go.
+		for (Thing& T : Small)
+		{
+			if (T.Kind != ThingKind::Chute || !T.Man.bOn || !T.Man.bHeld || T.Man.From != C.Key) continue;
+			AirBail::Man& M = T.Man;
+			const size_t N = static_cast<size_t>(M.Nth);
+			const AirBail::Door D = AirBail::DoorOf(M.Nth, M.Of, C.bFighter, static_cast<int>(C.Form.Engines.size()), C.Form.Long, C.Form.Body, C.Hand);
+			const double Left = N < C.BailAt.size() ? C.BailAt[N] - C.FallT : 0.0;
+			const double Risen = AirBail::Smooth(1.0 - Left / AirBail::ClimbS); // (0 in his seat, 1 out of it)
+			T.At = Local(C, Vec(D.At.X, D.At.Y * (0.25 + 0.75 * Risen), D.At.Z - 0.55 * (1.0 - Risen)));
+			T.Vel = Moved;
+			M.Head = InHer(Vec(-0.25, D.Push.Y > 0.0 ? 0.35 * Risen : -0.35 * Risen, 1.0)).Unit();
+			M.Chest = InHer(Vec(0.7, D.Push.Y > 0.0 ? 0.7 : -0.7, 0.0)).Unit();
+			if (Left > 0.0 && !bAll) continue;
+			M.bHeld = false;
+			M.Left = T.Age;
+			T.Vel = Moved + InHer(D.Push);
+		}
+		while (C.BailNext < static_cast<int>(C.BailAt.size()))
+		{
+			const size_t N = static_cast<size_t>(C.BailNext);
+			const AirBail::Door D = AirBail::DoorOf(C.BailNext, static_cast<int>(C.BailAt.size()), C.bFighter, static_cast<int>(C.Form.Engines.size()), C.Form.Long, C.Form.Body, C.Hand);
+			const bool bClimbs = D.By == AirBail::Way::Side && !bRolling && C.BailAt[N] > AirBail::ClimbS;
+			if (!bAll && C.FallT < C.BailAt[N] - (bClimbs ? AirBail::ClimbS : 0.0)) return;
+			C.BailNext++;
+			const Vec At = Local(C, D.At);
+			// (his canopy is full after Left more air seconds, from 30 m up at the least; near the ground he pulls at once,
+			// and from too low he is not shown)
+			double Left = std::max(AirBail::OpenS + 0.1, C.BailFull[N] - C.FallT);
+			const double High = At.Z - GroundAt(At.X, At.Y), Falls = std::max(12.0, -Moved.Z);
+			if (High < 100.0) { Check.BailsNone++; continue; }
+			if (High - 30.0 < Falls * Left + 12.0 * Left)
+			{
+				Left = std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
+				Check.BailsLow++;
+			}
+			else if (C.FallT > C.BailFull[N] - AirBail::OpenS) Check.ChutesOffTime++;
+			Thing T;
+			T.Kind = ThingKind::Chute;
+			T.At = At;
+			T.Vel = bClimbs ? Moved : Moved + InHer(D.Push);
+			T.Size = 7.0;
+			T.Deck = DeckFor(At);
+			AirBail::Man& M = T.Man;
+			M.bOn = true;
+			M.From = C.Key;
+			M.Nth = static_cast<int>(N);
+			M.Of = static_cast<int>(C.BailAt.size());
+			M.Wears = AirBail::DressOf(C.Nation);
+			M.By = D.By;
+			M.bPilot = C.bFighter;
+			M.bHeld = bClimbs;
+			M.Own = static_cast<uint32_t>(C.Key) * 97u + static_cast<uint32_t>(N) * 13u + 5u;
+			// (FlyMan ages him by this frame's air seconds as he is made, as every small thing)
+			M.Opens = Left + Dt;
+			M.Left = 0.0;
+			const double Side = D.Push.Y >= 0.0 ? 1.0 : -1.0;
+			// (through a hatch head first; out of a door or over the side upright, his chest where he goes)
+			if (D.By == AirBail::Way::Side || D.By == AirBail::Way::Waist || D.By == AirBail::Way::Tail)
+			{
+				M.Head = InHer(Vec(0.15, 0.45 * Side, 0.9)).Unit();
+				M.Chest = InHer(Vec(0.25, Side, -0.4)).Unit();
+			}
+			else
+			{
+				M.Head = InHer(Vec(0.35, 0.1 * Side, -0.93)).Unit();
+				M.Chest = InHer(Vec(-0.95, 0.0, -0.3)).Unit();
+			}
+			M.About = Vec(AirBail::Own(M, 3, -1.0, 1.0), AirBail::Own(M, 4, -1.0, 1.0), AirBail::Own(M, 5, -0.4, 0.4)).Unit();
+			M.Turning = AirBail::Own(M, 6, 1.4, 3.0) * (bRolling ? 1.4 : 1.0);
+			M.bPlate = D.bPlate;
+			M.PlateAt = At + InHer(Vec(0.0, 0.0, D.By == AirBail::Way::Side ? 0.35 : 0.0));
+			M.PlateVel = Moved + InHer(D.By == AirBail::Way::Side ? Vec(-3.0, -1.5 * Side, 7.0) : Vec(-1.0, D.Push.Y * 0.8, D.Push.Z * 0.8));
+			Small.push_back(T);
+			Check.BailsOut++;
+		}
+	}
+
+	bool Show::FlyMan(Thing& T, double Dt)
+	{
+		AirBail::Man& M = T.Man;
+		if (M.bHeld)
+		{
+			// (she may be gone from under him: a fire that reached her tanks, the ground)
+			const Craft* C = Find(M.From);
+			if (C && C->Doing == Role::Fall && C->bShown) return true;
+			M.bHeld = false;
+			M.Left = T.Age;
+		}
+		if (M.Down >= 0.0) return T.Age - M.Down < AirBail::DownS;
+		// (in the moment after he lets go: past her tail, however she turns under him)
+		if (T.Age - M.Left < 2.5)
+		{
+			if (const Craft* C = Find(M.From); C && C->bShown)
+			{
+				const Vec F = Local(*C, Vec(1.0, 0.0, 0.0)) - C->P, R = Local(*C, Vec(0.0, 1.0, 0.0)) - C->P, Over = Local(*C, Vec(0.0, 0.0, 1.0)) - C->P, Off = T.At - C->P;
+				const Vec Past = AirBail::PastTail(Vec(Off.Dot(F), Off.Dot(R), Off.Dot(Over)), C->Form.Long, C->Form.Span);
+				T.Vel += (R * Past.Y + Over * Past.Z) * std::min(Dt, 0.1);
+			}
+		}
+		AirBail::Step(M, T.At, T.Vel, T.Age, Dt, BailWind);
+		if (!T.bOpen && T.Age >= M.Opens - 1e-9)
+		{
+			T.bOpen = true;
+			Check.Chutes++;
+			Emit(FxKind::Sound, T.At, "parachute_open");
+		}
+		const double Floor = GroundAt(T.At.X, T.At.Y);
+		// (his harness is as high as a standing man's hips; in the sea it is under water)
+		const double Hips = Floor > 0.5 ? 0.9 : -0.35;
+		if (T.At.Z > Floor + Hips) return !IntoDeck(T.Deck, T.At) && T.Age < 1500.0;
+		if (!T.bOpen) return false;
+		T.At.Z = Floor + Hips;
+		T.Vel = Vec();
+		M.Down = T.Age;
+		M.bSea = Floor <= 0.5;
+		(M.bSea ? Check.BailsAtSea : Check.BailsDown)++;
+		return true;
+	}
+
 	void Show::SmallThings(double Dt)
 	{
 		for (Thing& T : Small)
 		{
 			T.Age += Dt;
+			if (T.Kind == ThingKind::Chute && T.Man.bOn) continue; // (a man of his own: FlyMan, below)
 			if (T.Kind == ThingKind::Chute)
 			{
 				// Out and falling, then the canopy open and drifting down with the wind.
@@ -10757,6 +10966,12 @@ namespace AirShow
 		for (size_t K = 0; K < Small.size();)
 		{
 			Thing& T = Small[K];
+			if (T.Kind == ThingKind::Chute && T.Man.bOn)
+			{
+				if (FlyMan(T, Dt)) ++K;
+				else Small.erase(Small.begin() + static_cast<long>(K));
+				continue;
+			}
 			const double Floor = GroundAt(T.At.X, T.At.Y);
 			// (a piece fluttering down drifts as it goes: one that drifts into a drawn tile's side is gone into it there)
 			bool bCloud = T.Kind != ThingKind::Bomb && IntoDeck(T.Deck, T.At);
@@ -10914,7 +11129,13 @@ namespace AirShow
 					const std::string Kind = C.TrailPlan.front().second;
 					C.TrailPlan.erase(C.TrailPlan.begin());
 					if (!C.TrailKey) continue;
-					if (Kind.empty()) { StopTrails(C); break; }
+					if (Kind.empty())
+					{
+						// (SetEngineSpent: a dead engine burnt off, not a hit's thin trail that has cleared)
+						if (bEngineSpent && C.TrailKind == "spent") { C.bBurntOff = true; Check.BurntOff++; }
+						StopTrails(C);
+						break;
+					}
 					LayTrail(C, Kind);
 				}
 				if (C.TrailKey && C.Doing != Role::Fall) Emit(FxKind::TrailMove, Local(C, C.TrailAt), std::string(), C.TrailKey).Vel = Velocity(C);
@@ -10995,18 +11216,29 @@ namespace AirShow
 				if (L && L->Group == C.Group && Live(*L)) P.Leader = C.Lead;
 			}
 			P.Speed = C.Spd;
-			P.DeadEngines = C.DeadEngines;
+			P.DeadEngines = DeadSeen(C);
 			// (its vapour trail: from the day's trail height, full 600 m over it; none falling or with every engine dead)
-			const bool bEngines = C.Form.Engines.empty() || C.DeadEngines.size() < C.Form.Engines.size();
+			const bool bEngines = C.Form.Engines.empty() || P.DeadEngines.size() < C.Form.Engines.size();
 			P.Vapour = TrailM > 0.0 && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground && bEngines ? Clamp((C.P.Z - TrailM) / 600.0, 0.0, 1.0) : 0.0;
 			P.bFeathered = C.bFeathered;
+			// (SetEngineSpent: one that windmilled seizes, dry of oil, and is told as a feathered one is, running down)
+			const double Seizes = SeizesAt(C);
+			P.bSeized = Seizes > 0.0 && AirT >= Seizes;
+			P.bFeathered = P.bFeathered || P.bSeized;
 			P.Soot = C.SootAt >= 0.0 ? std::max(0.0, std::min(1.0, (AirT - C.SootAt) / 30.0)) : 0.0;
 			// (SetEngineOut: each dead engine's airscrew running down, from when it died or was feathered, the later)
 			if (bEngineOut) for (int Engine : C.DeadEngines)
 			{
 				double Died = AirT;
 				for (const auto& Was : C.DeadAt) if (Was.first == Engine) Died = Was.second;
-				P.DeadTurned.push_back(ScrewTurned(AirT - std::max(Died, C.FeatherAt), ScrewRunDown, ScrewSeenTurns, ScrewSeenUnder));
+				if (P.bSeized) P.DeadTurned.push_back(ScrewTurned(AirT - std::max(Died, Seizes), SeizeRunDown, ScrewSeenTurns, ScrewSeenUnder));
+				else P.DeadTurned.push_back(ScrewTurned(AirT - std::max(Died, C.FeatherAt), ScrewRunDown, ScrewSeenTurns, ScrewSeenUnder));
+			}
+			// (SetEngineSpent: those that died before stand still, whether this one turns yet or not)
+			if (bEngineOut && !C.DeadBefore.empty())
+			{
+				P.bFeathered = true;
+				P.DeadTurned.resize(P.DeadEngines.size(), ScrewTurned(ScrewRunDown, ScrewRunDown, ScrewSeenTurns, ScrewSeenUnder));
 			}
 			P.Bay = C.Bay * C.Bay * (3.0 - 2.0 * C.Bay); // (eased at both ends)
 			P.bBombsGone = C.StickDone >= 0.0;
