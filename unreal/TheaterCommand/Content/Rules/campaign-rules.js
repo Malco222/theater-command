@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b4840f6d8 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7ff50d579 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -67394,6 +67394,7 @@
     swapChoices: () => swapChoices,
     swapWhy: () => swapWhy,
     techTree: () => techTree,
+    toldToStay: () => toldToStay,
     townBuildings: () => townBuildings,
     townIn: () => townIn,
     townSiege: () => townSiege,
@@ -70963,6 +70964,188 @@
     return cityOrders(g2, nat).find((c) => c.region === region) ?? null;
   }
 
+  // ../../src/campaign/round.ts
+  var key5 = (id) => `stood:${id}`;
+  var stamp = (g2, c) => g2.turn * 1e5 + c.reg + 1;
+  var standsThisMonth = (g2, c) => g2.flags[key5(c.id)] === stamp(g2, c);
+  var heldKey = (id) => `held:${id}`;
+  var wokeKey = (id) => `woke:${id}`;
+  var lullKey = (id) => `lull:${id}`;
+  var holdsLine = (g2, c) => {
+    const v = g2.flags[heldKey(c.id)];
+    return v !== void 0 && v >> 1 === c.reg + 1 && !c.job && marchOf(g2, c) < 0;
+  };
+  var postedByHim = (g2, c) => holdsLine(g2, c) && g2.flags[lullKey(c.id)] >> 1 !== c.reg + 1;
+  var couldHold = (g2, c) => canOrder(g2, c) && c.kind !== "fort" && c.town === void 0 && !c.job && marchOf(g2, c) < 0;
+  var fresh2 = (c) => c.ap >= c.apMax && !c.fought;
+  function couldStand(g2, c) {
+    if (!canOrder(g2, c) || c.kind === "fort" || c.town !== void 0 || c.ap <= 0) return false;
+    if (c.digs || c.job || marchOf(g2, c) >= 0) return false;
+    return fresh2(c) || reach(g2, c).size > 0;
+  }
+  var wantsOrder = (g2, c) => couldStand(g2, c) && !standsThisMonth(g2, c) && !holdsLine(g2, c) && !waitsForStorm(g2, c);
+  function atFront(g2, reg) {
+    const me = g2.human;
+    if (!me) return false;
+    const near2 = [reg, ...g2.regions[reg].nb];
+    if (near2.some((j) => {
+      const r = g2.regions[j];
+      return !!r.ctrl && atWar(g2, me, r.ctrl) && (j === reg || atWar(g2, me, fieldCtrl(g2, r)));
+    })) return true;
+    let sight2 = null;
+    return near2.some((j) => g2.regions[j].units.some((c) => !c.dead && atWar(g2, me, c.nat)) && !!(sight2 ?? (sight2 = sightOf(g2, me)))[j]);
+  }
+  var rank = (a) => (a.bright ? 0 : 4) + (a.untouched ? 0 : 2) + (a.front ? 0 : 1);
+  function armyRound(g2, worth9) {
+    if (!g2.human || !humanUp(g2) || onEve(g2)) return [];
+    const out = [];
+    const opening2 = g2.corps.every((c) => c.nat !== g2.human || c.dead || c.born === g2.turn);
+    for (const r of g2.regions) {
+      const cs = r.units.filter((c) => wantsOrder(g2, c));
+      if (!cs.length) continue;
+      const untouched = cs.some(fresh2), front = atFront(g2, r.id), raised = !opening2 && cs.some((c) => c.born === g2.turn && fresh2(c));
+      out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised, bright: front && untouched && (!worth9 || worth9.has(r.id)) || raised });
+    }
+    return out.sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
+  }
+  function roundCount(g2, worth9) {
+    const all = armyRound(g2, worth9);
+    const bright = all.filter((a) => a.bright);
+    return { bright: bright.length, quiet: all.filter((a) => !a.bright && a.untouched && !a.front).length, front: bright.filter((a) => a.front).length };
+  }
+  function roundWords(c) {
+    const raised = c.bright - c.front;
+    return c.front && raised ? `${c.front} at the front and ${raised} newly raised` : c.front ? `${c.front} at the front` : raised ? `${raised} newly raised` : "";
+  }
+  function roundQuestion(c) {
+    const n = c.bright, raised = n - c.front;
+    if (c.front && raised) return `${n} armies still have moves left: ${roundWords(c)}`;
+    return `${n} ${n === 1 ? "army" : "armies"} ${c.front ? "at the front" : "newly raised"} still ${n === 1 ? "has" : "have"} moves left`;
+  }
+  function nextArmy(g2, seen2, from2, span2 = 0, worth9) {
+    const all = armyRound(g2, worth9);
+    if (!all.length) return { army: null, seen: [], again: false };
+    let left = all.filter((a) => !seen2.includes(a.reg));
+    const again = !left.length;
+    if (again) left = all;
+    const far2 = (a) => {
+      if (!from2) return 0;
+      const r = g2.regions[a.reg];
+      let dx = Math.abs(r.x - from2.x);
+      if (span2 > 0) dx = Math.min(dx, span2 - dx);
+      return Math.hypot(dx, r.y - from2.y);
+    };
+    const best = left.map((a) => ({ a, d: far2(a) })).sort((p, q) => rank(p.a) - rank(q.a) || p.d - q.d || p.a.reg - q.a.reg)[0].a;
+    return { army: best, seen: [...again ? [] : seen2.filter((k) => all.some((a) => a.reg === k)), best.reg], again };
+  }
+  function armyStands(g2, reg) {
+    const cs = g2.regions[reg]?.units.filter((c) => couldStand(g2, c)) ?? [];
+    if (!cs.length) return null;
+    const n = cs.filter((c) => standsThisMonth(g2, c)).length;
+    return n === cs.length ? "all" : n ? "some" : "none";
+  }
+  function standArmy(g2, reg, on2) {
+    let n = 0;
+    for (const c of g2.regions[reg]?.units ?? []) {
+      if (!couldStand(g2, c) || standsThisMonth(g2, c) === on2) continue;
+      if (on2) g2.flags[key5(c.id)] = stamp(g2, c);
+      else delete g2.flags[key5(c.id)];
+      n++;
+    }
+    return n;
+  }
+  function frontIdle(g2) {
+    return armyRound(g2).filter((a) => a.front && g2.regions[a.reg].units.every((c) => !canOrder(g2, c) || c.kind === "fort" || fresh2(c))).map((a) => a.reg);
+  }
+  function armyHolds(g2, reg) {
+    const cs = g2.regions[reg]?.units.filter((c) => couldHold(g2, c)) ?? [];
+    if (!cs.length) return null;
+    const n = cs.filter((c) => holdsLine(g2, c)).length;
+    return n === cs.length ? "all" : n ? "some" : "none";
+  }
+  function holdArmy(g2, reg, on2) {
+    let n = 0;
+    if (!g2.regions[reg]) return n;
+    const front = on2 && atFront(g2, reg) ? 1 : 0;
+    for (const c of g2.regions[reg].units) {
+      if (!couldHold(g2, c) || holdsLine(g2, c) === on2) continue;
+      if (on2) g2.flags[heldKey(c.id)] = (c.reg + 1) * 2 + front;
+      else delete g2.flags[heldKey(c.id)];
+      delete g2.flags[wokeKey(c.id)];
+      delete g2.flags[lullKey(c.id)];
+      n++;
+    }
+    return n;
+  }
+  function rearToPost(g2) {
+    if (!g2.human || !humanUp(g2) || onEve(g2)) return [];
+    const out = [];
+    for (const r of g2.regions) if (r.units.some((c) => couldHold(g2, c) && !holdsLine(g2, c)) && !atFront(g2, r.id)) out.push(r.id);
+    return out;
+  }
+  function heldArmies(g2) {
+    if (!g2.human) return [];
+    const out = [];
+    for (const r of g2.regions) if (r.units.some((c) => canOrder(g2, c) && holdsLine(g2, c))) out.push(r.id);
+    return out;
+  }
+  function holdRear(g2) {
+    return rearToPost(g2).filter((reg) => holdArmy(g2, reg, true) > 0);
+  }
+  function releaseHolds(g2) {
+    return heldArmies(g2).filter((reg) => holdArmy(g2, reg, false) > 0);
+  }
+  function wokenArmies(g2) {
+    if (!g2.human || !humanUp(g2) || onEve(g2)) return [];
+    const out = [];
+    for (const r of g2.regions) if (r.units.some((c) => g2.flags[wokeKey(c.id)] === stamp(g2, c) && fresh2(c) && wantsOrder(g2, c))) out.push(r.id);
+    return out;
+  }
+  function settleStands(g2) {
+    const woke = /* @__PURE__ */ new Set();
+    let byId2 = null;
+    for (const k of Object.keys(g2.flags)) {
+      if (k.startsWith("stood:") || k.startsWith("woke:")) {
+        if (Math.floor(g2.flags[k] / 1e5) !== g2.turn) delete g2.flags[k];
+        continue;
+      }
+      if (!k.startsWith("held:")) continue;
+      byId2 ?? (byId2 = new Map(g2.corps.map((c2) => [c2.id, c2])));
+      const c = byId2.get(Number(k.slice(5))), v = g2.flags[k];
+      if (!c || c.dead || !g2.human || c.nat !== g2.human && c.joint !== g2.human || v >> 1 !== c.reg + 1 || c.job || marchOf(g2, c) >= 0 || c.kind === "fort" || c.town !== void 0) {
+        delete g2.flags[k];
+        continue;
+      }
+      const front = atFront(g2, c.reg);
+      if (front && !(v & 1)) {
+        delete g2.flags[k];
+        g2.flags[wokeKey(c.id)] = stamp(g2, c);
+        woke.add(c.reg);
+      } else if (!front && v & 1) g2.flags[k] = v - 1;
+    }
+    return [...woke].sort((a, b) => a - b);
+  }
+
+  // ../../src/campaign/promised.ts
+  var NONE7 = /* @__PURE__ */ new Map();
+  function boundBy(g2) {
+    if (!meetingOn(g2) || !g2.human) return NONE7;
+    const out = /* @__PURE__ */ new Map();
+    for (const o of troopsOwed(g2).values()) {
+      const here = g2.regions[o.at].units.filter((c) => !c.dead && c.nat === g2.human && c.kind !== "fort" && (marchOf(g2, c) < 0 || staffMarch(g2, c)));
+      const still = (c) => Number(holdsLine(g2, c) || !!c.job || !!c.digs);
+      here.sort((a, b) => Number(fights(b)) - Number(fights(a)) || still(b) - still(a) || a.divs * a.str - b.divs * b.str || a.id - b.id);
+      for (const c of here.slice(0, o.n)) out.set(c.id, o);
+    }
+    return out;
+  }
+  var unmet = (g2) => new Set(meetingOn(g2) ? [...troopsOwed(g2).values()].filter((o) => !o.met).map((o) => o.at) : []);
+  function vowOf(g2, at10) {
+    const owed = meetingOn(g2) ? attacksOwed(g2).get(at10) : void 0;
+    return owed ? { owed, early: g2.turn < owed.from } : null;
+  }
+  var vowKey = (g2) => !meetingOn(g2) ? "" : `${[...troopsOwed(g2).values()].map((o) => `${o.at}.${o.n}.${o.met ? 1 : 0}`).join()}/${[...attacksOwed(g2).values()].map((o) => `${o.at}.${o.from}`).join()}`;
+
   // ../../data/campaign/capitulations.json
   var capitulations_default = {
     _about: "The record's capitulations for the yield form at stops 1-2 (the design director's 05:30Z, 07:20Z and 07:28Z of 22 November 2026; the historian's historian/capitulations-1939-45.md, corrected 07:20Z, whose Turn column reads first blow to yield). A row: [nation, the enemy it yields to, months from that enemy's first blow on its home ground to the yield, the book's theatre or null, mark]. At stops 1-2 a computer-run country yields at its month's opening once that many months have passed since the first blow of the enemy victorOf names; if victorOf names an enemy whose blow the row does not date, or the theatre's book is closed, the row lapses and the country yields by the cause, as at stops 3-5. The player's own country never yields by a row (ruling 99; the dial never leashes the player).",
@@ -71342,7 +71525,7 @@
     }
     return d;
   }
-  function fresh2(c, f) {
+  function fresh3(c, f) {
     const had = c.ap;
     c.ap = Math.max(c.ap, c.apMax ?? c.ap);
     try {
@@ -71360,7 +71543,7 @@
     if (hops2 !== void 0 && hops2 <= RAIL_HOPS && beside2.length) {
       let r = kept10.rails.get(c.id);
       if (!r) {
-        r = fresh2(c, () => railReachFor(g2, [c]));
+        r = fresh3(c, () => railReachFor(g2, [c]));
         kept10.rails.set(c.id, r);
       }
       for (const p of beside2) if (r.has(p.id) && !blocked(g2, c, t, p.id)) from2.add(p.id);
@@ -72488,187 +72671,6 @@
     if (!said.length) said.push("None of them asks for an order this month that the three above do not.");
     return { case: "more", region: good[0]?.a.region ?? open4[0]?.region ?? ids2[0], by: "", lines: [first2, ...said], help: -1, pick: [], to: good[0]?.a.region ?? open4[0]?.region ?? ids2[0], hand: "" };
   }
-
-  // ../../src/campaign/round.ts
-  var key5 = (id) => `stood:${id}`;
-  var stamp = (g2, c) => g2.turn * 1e5 + c.reg + 1;
-  var standsThisMonth = (g2, c) => g2.flags[key5(c.id)] === stamp(g2, c);
-  var heldKey = (id) => `held:${id}`;
-  var wokeKey = (id) => `woke:${id}`;
-  var lullKey = (id) => `lull:${id}`;
-  var holdsLine = (g2, c) => {
-    const v = g2.flags[heldKey(c.id)];
-    return v !== void 0 && v >> 1 === c.reg + 1 && !c.job && marchOf(g2, c) < 0;
-  };
-  var couldHold = (g2, c) => canOrder(g2, c) && c.kind !== "fort" && c.town === void 0 && !c.job && marchOf(g2, c) < 0;
-  var fresh3 = (c) => c.ap >= c.apMax && !c.fought;
-  function couldStand(g2, c) {
-    if (!canOrder(g2, c) || c.kind === "fort" || c.town !== void 0 || c.ap <= 0) return false;
-    if (c.digs || c.job || marchOf(g2, c) >= 0) return false;
-    return fresh3(c) || reach(g2, c).size > 0;
-  }
-  var wantsOrder = (g2, c) => couldStand(g2, c) && !standsThisMonth(g2, c) && !holdsLine(g2, c) && !waitsForStorm(g2, c);
-  function atFront(g2, reg) {
-    const me = g2.human;
-    if (!me) return false;
-    const near2 = [reg, ...g2.regions[reg].nb];
-    if (near2.some((j) => {
-      const r = g2.regions[j];
-      return !!r.ctrl && atWar(g2, me, r.ctrl) && (j === reg || atWar(g2, me, fieldCtrl(g2, r)));
-    })) return true;
-    let sight2 = null;
-    return near2.some((j) => g2.regions[j].units.some((c) => !c.dead && atWar(g2, me, c.nat)) && !!(sight2 ?? (sight2 = sightOf(g2, me)))[j]);
-  }
-  var rank = (a) => (a.bright ? 0 : 4) + (a.untouched ? 0 : 2) + (a.front ? 0 : 1);
-  function armyRound(g2, worth9) {
-    if (!g2.human || !humanUp(g2) || onEve(g2)) return [];
-    const out = [];
-    const opening2 = g2.corps.every((c) => c.nat !== g2.human || c.dead || c.born === g2.turn);
-    for (const r of g2.regions) {
-      const cs = r.units.filter((c) => wantsOrder(g2, c));
-      if (!cs.length) continue;
-      const untouched = cs.some(fresh3), front = atFront(g2, r.id), raised = !opening2 && cs.some((c) => c.born === g2.turn && fresh3(c));
-      out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised, bright: front && untouched && (!worth9 || worth9.has(r.id)) || raised });
-    }
-    return out.sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
-  }
-  function roundCount(g2, worth9) {
-    const all = armyRound(g2, worth9);
-    const bright = all.filter((a) => a.bright);
-    return { bright: bright.length, quiet: all.filter((a) => !a.bright && a.untouched && !a.front).length, front: bright.filter((a) => a.front).length };
-  }
-  function roundWords(c) {
-    const raised = c.bright - c.front;
-    return c.front && raised ? `${c.front} at the front and ${raised} newly raised` : c.front ? `${c.front} at the front` : raised ? `${raised} newly raised` : "";
-  }
-  function roundQuestion(c) {
-    const n = c.bright, raised = n - c.front;
-    if (c.front && raised) return `${n} armies still have moves left: ${roundWords(c)}`;
-    return `${n} ${n === 1 ? "army" : "armies"} ${c.front ? "at the front" : "newly raised"} still ${n === 1 ? "has" : "have"} moves left`;
-  }
-  function nextArmy(g2, seen2, from2, span2 = 0, worth9) {
-    const all = armyRound(g2, worth9);
-    if (!all.length) return { army: null, seen: [], again: false };
-    let left = all.filter((a) => !seen2.includes(a.reg));
-    const again = !left.length;
-    if (again) left = all;
-    const far2 = (a) => {
-      if (!from2) return 0;
-      const r = g2.regions[a.reg];
-      let dx = Math.abs(r.x - from2.x);
-      if (span2 > 0) dx = Math.min(dx, span2 - dx);
-      return Math.hypot(dx, r.y - from2.y);
-    };
-    const best = left.map((a) => ({ a, d: far2(a) })).sort((p, q) => rank(p.a) - rank(q.a) || p.d - q.d || p.a.reg - q.a.reg)[0].a;
-    return { army: best, seen: [...again ? [] : seen2.filter((k) => all.some((a) => a.reg === k)), best.reg], again };
-  }
-  function armyStands(g2, reg) {
-    const cs = g2.regions[reg]?.units.filter((c) => couldStand(g2, c)) ?? [];
-    if (!cs.length) return null;
-    const n = cs.filter((c) => standsThisMonth(g2, c)).length;
-    return n === cs.length ? "all" : n ? "some" : "none";
-  }
-  function standArmy(g2, reg, on2) {
-    let n = 0;
-    for (const c of g2.regions[reg]?.units ?? []) {
-      if (!couldStand(g2, c) || standsThisMonth(g2, c) === on2) continue;
-      if (on2) g2.flags[key5(c.id)] = stamp(g2, c);
-      else delete g2.flags[key5(c.id)];
-      n++;
-    }
-    return n;
-  }
-  function frontIdle(g2) {
-    return armyRound(g2).filter((a) => a.front && g2.regions[a.reg].units.every((c) => !canOrder(g2, c) || c.kind === "fort" || fresh3(c))).map((a) => a.reg);
-  }
-  function armyHolds(g2, reg) {
-    const cs = g2.regions[reg]?.units.filter((c) => couldHold(g2, c)) ?? [];
-    if (!cs.length) return null;
-    const n = cs.filter((c) => holdsLine(g2, c)).length;
-    return n === cs.length ? "all" : n ? "some" : "none";
-  }
-  function holdArmy(g2, reg, on2) {
-    let n = 0;
-    if (!g2.regions[reg]) return n;
-    const front = on2 && atFront(g2, reg) ? 1 : 0;
-    for (const c of g2.regions[reg].units) {
-      if (!couldHold(g2, c) || holdsLine(g2, c) === on2) continue;
-      if (on2) g2.flags[heldKey(c.id)] = (c.reg + 1) * 2 + front;
-      else delete g2.flags[heldKey(c.id)];
-      delete g2.flags[wokeKey(c.id)];
-      delete g2.flags[lullKey(c.id)];
-      n++;
-    }
-    return n;
-  }
-  function rearToPost(g2) {
-    if (!g2.human || !humanUp(g2) || onEve(g2)) return [];
-    const out = [];
-    for (const r of g2.regions) if (r.units.some((c) => couldHold(g2, c) && !holdsLine(g2, c)) && !atFront(g2, r.id)) out.push(r.id);
-    return out;
-  }
-  function heldArmies(g2) {
-    if (!g2.human) return [];
-    const out = [];
-    for (const r of g2.regions) if (r.units.some((c) => canOrder(g2, c) && holdsLine(g2, c))) out.push(r.id);
-    return out;
-  }
-  function holdRear(g2) {
-    return rearToPost(g2).filter((reg) => holdArmy(g2, reg, true) > 0);
-  }
-  function releaseHolds(g2) {
-    return heldArmies(g2).filter((reg) => holdArmy(g2, reg, false) > 0);
-  }
-  function wokenArmies(g2) {
-    if (!g2.human || !humanUp(g2) || onEve(g2)) return [];
-    const out = [];
-    for (const r of g2.regions) if (r.units.some((c) => g2.flags[wokeKey(c.id)] === stamp(g2, c) && fresh3(c) && wantsOrder(g2, c))) out.push(r.id);
-    return out;
-  }
-  function settleStands(g2) {
-    const woke = /* @__PURE__ */ new Set();
-    let byId2 = null;
-    for (const k of Object.keys(g2.flags)) {
-      if (k.startsWith("stood:") || k.startsWith("woke:")) {
-        if (Math.floor(g2.flags[k] / 1e5) !== g2.turn) delete g2.flags[k];
-        continue;
-      }
-      if (!k.startsWith("held:")) continue;
-      byId2 ?? (byId2 = new Map(g2.corps.map((c2) => [c2.id, c2])));
-      const c = byId2.get(Number(k.slice(5))), v = g2.flags[k];
-      if (!c || c.dead || !g2.human || c.nat !== g2.human && c.joint !== g2.human || v >> 1 !== c.reg + 1 || c.job || marchOf(g2, c) >= 0 || c.kind === "fort" || c.town !== void 0) {
-        delete g2.flags[k];
-        continue;
-      }
-      const front = atFront(g2, c.reg);
-      if (front && !(v & 1)) {
-        delete g2.flags[k];
-        g2.flags[wokeKey(c.id)] = stamp(g2, c);
-        woke.add(c.reg);
-      } else if (!front && v & 1) g2.flags[k] = v - 1;
-    }
-    return [...woke].sort((a, b) => a - b);
-  }
-
-  // ../../src/campaign/promised.ts
-  var NONE7 = /* @__PURE__ */ new Map();
-  function boundBy(g2) {
-    if (!meetingOn(g2) || !g2.human) return NONE7;
-    const out = /* @__PURE__ */ new Map();
-    for (const o of troopsOwed(g2).values()) {
-      const here = g2.regions[o.at].units.filter((c) => !c.dead && c.nat === g2.human && c.kind !== "fort" && (marchOf(g2, c) < 0 || staffMarch(g2, c)));
-      const still = (c) => Number(holdsLine(g2, c) || !!c.job || !!c.digs);
-      here.sort((a, b) => Number(fights(b)) - Number(fights(a)) || still(b) - still(a) || a.divs * a.str - b.divs * b.str || a.id - b.id);
-      for (const c of here.slice(0, o.n)) out.set(c.id, o);
-    }
-    return out;
-  }
-  var unmet = (g2) => new Set(meetingOn(g2) ? [...troopsOwed(g2).values()].filter((o) => !o.met).map((o) => o.at) : []);
-  function vowOf(g2, at10) {
-    const owed = meetingOn(g2) ? attacksOwed(g2).get(at10) : void 0;
-    return owed ? { owed, early: g2.turn < owed.from } : null;
-  }
-  var vowKey = (g2) => !meetingOn(g2) ? "" : `${[...troopsOwed(g2).values()].map((o) => `${o.at}.${o.n}.${o.met ? 1 : 0}`).join()}/${[...attacksOwed(g2).values()].map((o) => `${o.at}.${o.from}`).join()}`;
 
   // ../../data/campaign/takenheld.json
   var takenheld_default = {
@@ -77449,9 +77451,15 @@
     const back = why?.stay ?? extra;
     return why && back.length ? { corps: back, why } : null;
   }
+  function toldToStay(g2, picked, target) {
+    if (g2.human === null) return [];
+    const sworn = boundBy(g2);
+    return candidates(g2, target).filter((c) => !picked.includes(c) && (postedByHim(g2, c) || sworn.has(c.id))).map((c) => ({ c, word: sworn.has(c.id) }));
+  }
   function openingForce(g2, picked, target) {
     const back = seatHeldBack(g2, picked, target);
-    const all = back ? candidates(g2, target).filter((c) => !back.corps.includes(c)) : candidates(g2, target);
+    const stay = /* @__PURE__ */ new Set([...back?.corps ?? [], ...toldToStay(g2, picked, target).map((x) => x.c)]);
+    const all = stay.size ? candidates(g2, target).filter((c) => !stay.has(c)) : candidates(g2, target);
     if (all.length <= picked.length) return { corps: picked, widened: false };
     const mine6 = previewAttack(g2, picked, target), full2 = previewAttack(g2, all, target);
     if (full2 && (!mine6 || full2.odds > mine6.odds * 1.02)) return { corps: all, widened: true };
@@ -79937,12 +79945,12 @@
       memo2 = { turn: g2.turn, by: /* @__PURE__ */ new Map() };
       lookKept.set(g2, memo2);
     }
-    const mark4 = (u) => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}:${u.general ?? ""}:${u.dug ? 1 : 0}:${g2.intel.known?.[u.id] ?? ""}`;
+    const mark4 = (u) => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}:${u.general ?? ""}:${u.dug ? 1 : 0}:${g2.intel.known?.[u.id] ?? ""}:${postedByHim(g2, u) ? 1 : 0}`;
     const beside2 = [];
     for (const j of r.nb) for (const u of g2.regions[j].units) if (!u.dead && allied(g2, u.nat, nat)) beside2.push(mark4(u));
     let sky = g2.airReports.length;
     for (const f of g2.airFleets) if (f.nat === nat) sky = (sky * 31 + f.id * 7 + f.base * 5 + f.target * 3 + f.mission.length + Math.round(f.ftr + f.bmr)) % 1000000007;
-    const key10 = `${r.id}|${sky}|${picked.map((c) => c.id).join(",")}|${beside2.join(",")}|${r.units.filter((u) => !u.dead).map(mark4).join(",")}`;
+    const key10 = `${r.id}|${sky}|${vowKey(g2)}|${picked.map((c) => c.id).join(",")}|${beside2.join(",")}|${r.units.filter((u) => !u.dead).map(mark4).join(",")}`;
     const known = memo2.by.get(key10);
     if (known !== void 0) return known;
     let look = null;
@@ -153339,7 +153347,7 @@
   function chanceAt(g2, r, seat5, air2, asked5) {
     const key10 = `${seat5 ? "c" : "f"}${r.id}`, was = asked5.get(key10);
     if (was !== void 0) return was;
-    const all = candidates(g2, r);
+    const stay = toldToStay(g2, [], r), all = stay.length ? candidates(g2, r).filter((c) => !stay.some((x) => x.c === c)) : candidates(g2, r);
     const v = !all.length ? -1 : keep3(g2, key10, `${mark3(all)}/${mark3(r.units)}/${r.ctrl}${r.fort?.lv ?? 0}/${air2}`, () => {
       const back = seatHeldBack(g2, [], r);
       if (seat5 && !back) return -1;
@@ -153769,7 +153777,7 @@
   var DEAR = 4e4;
   var DEAR_CORPS = 5e3;
   var unbidden = (g2, c) => (marchOf(g2, c) < 0 || staffMarch(g2, c)) && atEase(g2, c);
-  var atEase = (g2, c) => !c.job && !c.digs && !standsThisMonth(g2, c) && !waitsForStorm(g2, c) && !quietArmyOf(g2, c) && (!holdsLine(g2, c) || g2.flags[lullKey(c.id)] >> 1 === c.reg + 1);
+  var atEase = (g2, c) => !c.job && !c.digs && !standsThisMonth(g2, c) && !waitsForStorm(g2, c) && !quietArmyOf(g2, c) && !postedByHim(g2, c);
   var atTheGate = (g2, c, to) => marchOf(g2, c) === to && g2.regions[c.reg].nb.includes(to) && atEase(g2, c);
   function shownAt(g2, me, j) {
     const flags = /* @__PURE__ */ new Map();
@@ -162210,6 +162218,21 @@
       defenders: foes2.map(named8)
     };
   }
+  function postsOf(s, told3) {
+    const where2 = (word4) => [...new Set(told3.filter((x) => x.word === word4).map((x) => s.regions[x.c.reg].name))];
+    const held5 = where2(false), word3 = where2(true);
+    return { held: held5.length ? `your ${held5.length === 1 ? "army" : "armies"} at ${listOf11(held5)}` : "", word: word3.length ? `the troops you promised an ally at ${listOf11(word3)}` : "", many: held5.length > 1 };
+  }
+  function leftAtPost(s, told3, said, own2) {
+    const p = postsOf(s, told3);
+    if (own2) return `${said} ${upFirst12([p.held, p.word].filter(Boolean).join(" and "))} ${p.many || p.word ? "stay" : "stays"} too, as you ordered.`;
+    const who = [p.held ? `${p.held}, which you told to hold ${p.many ? "their lines" : "its line"}` : "", p.word].filter(Boolean).join(", and ");
+    return said.replace("every corps the roads will carry.", `every corps the roads will carry, except ${who}.`);
+  }
+  function offPost(s, told3, also) {
+    const p = postsOf(s, told3);
+    return [p.held ? `That would ${also ? "also " : ""}take ${p.held} off the ${p.many ? "lines" : "line"} you told ${p.many ? "them" : "it"} to hold.` : "", p.word ? `That would ${also || p.held ? "also " : ""}take away ${p.word}.` : ""].filter(Boolean).join(" ");
+  }
   function preview(ids2, to, open4 = false, glance = false) {
     const s = game();
     let pickedIds = [];
@@ -162246,11 +162269,14 @@
     const seatWhy = back ? seatSaid(back.why) : "";
     const part2 = !!s.human && onCard.some((c) => c.reg === s.nations[s.human].capital);
     if (back && mass2) mass2 = { ...mass2, note: `${mass2.note} That would take ${part2 ? "the rest of your army" : "your army"} out of ${seat5}, your capital, while ${seatWhy}.` };
+    const told3 = glance ? [] : toldToStay(s, onCard, s.regions[to]).filter((x) => !back?.corps.includes(x.c));
+    if (told3.length && mass2) mass2 = { ...mass2, note: `${mass2.note} ${offPost(s, told3, !!back)}` };
     let opened3 = "";
     if (pickedIds.length && look) {
       const mine6 = corpsById(s, pickedIds), mineLook = mine6.length ? attackOutlook(s, mine6, s.regions[to]) : null;
       opened3 = `The staff has brought in every corps the roads will carry. ${corps2.length === 1 ? "One corps goes" : `${corps2.length} corps go`} in at ${look.odds.toFixed(2)} to 1${mineLook ? `, where the ${mine6.length === 1 ? "corps" : `${mine6.length} corps`} you picked ${mine6.length === 1 ? "reads" : "read"} ${mineLook.odds.toFixed(2)} to 1` : ""}.`;
       if (back) opened3 = opened3.replace("The staff has brought in every corps the roads will carry.", `The staff has brought in every corps the roads will carry, except ${part2 ? "the rest of your army" : "your army"} in ${seat5}: it holds your capital, and ${seatWhy}.`);
+      if (told3.length) opened3 = leftAtPost(s, told3, opened3, !!back);
     }
     let ownSeat = null, someStay = false;
     try {
@@ -166449,6 +166475,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       if (domAsked === 0) top.push({ label: "WORLD DOMINATION", act: "dom:ask", ok: up3 && why === null, tip: why ?? "Turn on every nation still standing. You will be asked twice whether you mean it.", danger: true });
       else top.push({ label: domAsked === 1 ? "YES, I MEAN IT" : "YES. BEGIN THE LAST ACT. IT CANNOT BE UNDONE", act: domAsked === 1 ? "dom:ask2" : "dom:yes", ok: up3 && why === null, tip: why ?? "", danger: true }, { label: "NO", act: "dom:no", ok: true, tip: "Leave things as they are." });
       if (!act2.peace) top.push({ label: "TAKE THE VICTORY AND KEEP THE PEACE", act: "dom:peace", ok: up3, tip: `${goOn2 ? `The war between the alliances is won, and the world stays as it is. ${goOn2}` : "The war is won. The world stays as it is, and"}${goOn2 ? " The" : " the"} last act can still be chosen in a later month.` });
+      if (goOn2 && parleyAll(s).length) top.push({ label: PARLEY.says.pageTitle, act: "open:peace", ok: true, tip: goOn2 });
     }
     return {
       id: "lastact",
