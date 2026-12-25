@@ -190,12 +190,12 @@ namespace
 			const FWay Stands(Yard.Turn);
 			Check(Yard.bStands && Stands.AlongX * Way.AlongX + Stands.AlongY * Way.AlongY > 0.985, "slips that run askew to the shore");
 			Check(!Coast(Yard.X + Stands.AlongX * YardAhead, Yard.Y + Stands.AlongY * YardAhead).Dry() && Coast(Yard.X - Stands.AlongX * YardBack, Yard.Y - Stands.AlongY * YardBack).Dry(), "a yard that does not stand at the water's edge");
-			const FField Field = SeatField(3.0, 5.0, 9.0, 4, {}, {}, {}, Coast, Any);
+			const FAirfieldSeat Field = SeatField(3.0, 5.0, 9.0, 4, {}, {}, {}, Coast, Any);
 			Check(Field.bStands && Field.Wet == 0 && Field.Share == 1.0, "an airfield with no room on an open plain");
 		}
 		Check(!SeatYard(0.0, 0.0, 9.0, {}, {}, {}, [](double, double) { return FGround{ 1.0, 0.0 }; }, [](double, double) { return true; }).bStands, "a shipyard with no sea");
 		// (nothing in the way: the airfield stands where it was always wished, south-west of the town and its long side to it)
-		const FField Plain = SeatField(0.0, 0.0, 9.0, 2, {}, {}, {}, [](double, double) { return FGround{ 1.0, 0.0 }; }, [](double, double) { return true; });
+		const FAirfieldSeat Plain = SeatField(0.0, 0.0, 9.0, 2, {}, {}, {}, [](double, double) { return FGround{ 1.0, 0.0 }; }, [](double, double) { return true; });
 		Check(std::fabs(std::atan2(Plain.X, -Plain.Y) * 180.0 / Pi + 142.43) < 0.1 && std::fabs(Plain.Turn - 307.57) < 1e-9, "the wished place is not taken first");
 		// (off an oblong, whichever way either is turned)
 		for (double X = -14.0; X <= 14.0; X += 1.0)
@@ -414,7 +414,7 @@ int main(int Count, char** Args)
 		{
 			++Fields;
 			Ask.Asked = Own.Asked = 0;
-			const FField Field = SeatField(Town.X, Town.Y, Town.Roofs, Size, Places, Blocks, Lines, Ask, Own);
+			const FAirfieldSeat Field = SeatField(Town.X, Town.Y, Town.Roofs, Size, Places, Blocks, Lines, Ask, Own);
 			AskedField += Ask.Asked;
 			OwnField += Own.Asked;
 			Most = std::max(Most, static_cast<long>(Ask.Asked));

@@ -737,10 +737,10 @@ ACampaignMapActor::FWorksSeats ACampaignMapActor::SeatOf(int32 RegionId, bool bS
 		{
 			Lines[K].Cost = 90.0;
 		}
-		FField Field = SeatField(Middle.X, Middle.Y, Roofs, 4, Places, Yards, Lines, Ground, Own);
+		FAirfieldSeat Field = SeatField(Middle.X, Middle.Y, Roofs, 4, Places, Yards, Lines, Ground, Own);
 		if (Planes < 4 && (Field.Share < 1.0 || Field.Cost > 45.0))
 		{
-			const FField Smaller = SeatField(Middle.X, Middle.Y, Roofs, Planes, Places, Yards, Lines, Ground, Own);
+			const FAirfieldSeat Smaller = SeatField(Middle.X, Middle.Y, Roofs, Planes, Places, Yards, Lines, Ground, Own);
 			Field = Smaller.Cost + 8.0 < Field.Cost ? Smaller : Field;
 		}
 		Out.bField = Field.bStands;
