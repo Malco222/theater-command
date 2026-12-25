@@ -76,7 +76,7 @@ export interface SeaPlace {
    *  on (ticket.ts seaOrdersOn). Absent, the field is as before to the byte. */
   admiral?: true;
   /** The action is fought by night (release 2; sim.ts lookOut, data/battle/sea.json night): only with the campaign's
-   *  switch on (ticket.ts nightOf). Absent, the field is as before to the byte. */
+   *  switch on (ticket.ts byNight). Absent, the field is as before to the byte. */
   night?: SeaNight;
 }
 
@@ -87,6 +87,23 @@ export interface SeaNight {
   moon: { lit: number; up: number; from: number };
   /** The sides whose guns find their range by radar. */
   radar?: Partial<Record<Side, true>>;
+}
+
+/** What a side's screens show of a night action (sim.ts nightOf). */
+export interface SeaNightState {
+  moon: SeaNight['moon'];
+  /** Its pieces with guns to fire, and how many of them hold their fire. */
+  guns: number;
+  held: number;
+  /** Seconds until it can fire a star shell, and whether an enemy is near enough for one. */
+  star: number;
+  inReach: boolean;
+  /** Whether it has made out an enemy yet, whether no enemy has made it out, and the nearest one in sight (m; null: none). */
+  sighted: boolean;
+  hidden: boolean;
+  near: number | null;
+  /** Whether a gun has fired. */
+  met: boolean;
 }
 
 /** The band of the water men go into (data/battle/sailors.json water): cold, temperate or warm. */

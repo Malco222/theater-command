@@ -24,7 +24,7 @@ import { drawUp, type PieceInfo } from './pieces';
 import { SEA_CUES } from './cues';
 import { none, seaLevel, seaRatio, shipsIn, shipWords, sunkCaps } from './result';
 import { headCount, hurtAfloat, ofFleet, theFleet } from './words';
-import type { SeaClass, SeaCommand, SeaNight, SeaOrder, SeaSailors, SeaShips, SeaSpeed, SeaStyle, SeaTicket, SeaUnit, SideOn } from './types';
+import type { SeaClass, SeaCommand, SeaNight, SeaNightState, SeaOrder, SeaSailors, SeaShips, SeaSpeed, SeaStyle, SeaTicket, SeaUnit, SideOn } from './types';
 import type { CarrierWay, StyleNumbers } from './numbers';
 import { seaWhat, seaWhere } from '../../campaign/sea-words';
 
@@ -91,6 +91,12 @@ interface Strike { at: number; side: Side; target: number; weight: number; from:
  * director, 08:10Z and 11:25Z).
  */
 interface Run { target: number; phase: 'in' | 'away'; until: number; away: number; face: number; turned: number; launched: number; near: boolean; shot: boolean; div: number; guard: boolean }
+/** Why ships that held their fire open it (openFire), in words. */
+const OPENED = {
+  fired: 'The enemy has opened fire: your ships answer.',
+  point: 'The enemy is close aboard: your ships open fire.',
+  light: 'Star shell lights the enemy: your ships open fire.',
+} as const;
 /**
  * A torpedo salvo in the water: it falls torp.travel seconds after its launch. 'drawn' is the part of it the guns had
  * not yet earned (loaded), owed by its side when it lands. 'dir' is the tracks' bearing, from the launcher's place at
@@ -300,6 +306,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private readonly nextStar: Record<Side, number> = { att: 0, def: 0 };
   /** The range at which the computer's admiral lights the enemy before a gun has fired (night.star.first). */
   private readonly lightAt: Record<Side, number> = { att: 0, def: 0 };
+  /** The range at which a side that holds its fire of its own accord opens (night.bide; the computer's admiral). */
+  private readonly openAt: Record<Side, number> = { att: 0, def: 0 };
   /** The salvo each ship the player has told to turn away is turning from, by her id, until it lands (evade). */
   private readonly evading = new Map<number, Torp>();
   /** The computer's side whose line has turned side-on as the player's did (answers), and since when his has lain so. */
@@ -457,12 +465,19 @@ export class SeaSim implements BattleSim<SeaUnit> {
     this.admiral = ticket.place.admiral === true;
     this.dark = ticket.place.night;
     if (this.dark) {
-      const [near, far] = SEA.night.star.first;
-      for (const side of ['att', 'def'] as Side[]) this.lightAt[side] = near + (far - near) * mix((ticket.seed ^ (side === 'att' ? 0x2c1b3c6d : 0x297a2d39)) >>> 0);
+      const drawn = (side: Side, salt: number, [near, far]: [number, number]): number => near + (far - near) * mix((ticket.seed ^ salt ^ (side === 'att' ? 0x2c1b3c6d : 0x297a2d39)) >>> 0);
+      for (const side of ['att', 'def'] as Side[]) {
+        this.lightAt[side] = drawn(side, 0x33f2a5c7, [0, 1]) < SEA.night.star.share ? drawn(side, 0, SEA.night.star.first) : 0;
+        this.openAt[side] = drawn(side, 0x5bd1e995, SEA.night.bide.open);
+      }
     }
     this.caps = sunkCaps(ticket.place.fleets, ticket.reckoning.odds);
     this.plainCaps = sunkCaps(ticket.place.fleets, ticket.reckoning.odds, true);
     this.ai = { att: !ticket.att.human, def: !ticket.def.human };
+    // The computer's admiral holds his fire in some of his night actions, and lets the enemy come (night.bide).
+    if (this.dark) for (const side of ['att', 'def'] as Side[]) {
+      if (this.ai[side] && mix((ticket.seed ^ (side === 'att' ? 0x1b873593 : 0x6c078965)) >>> 0) < SEA.night.bide.share) for (const u of units) if (u.side === side && u.extra.cls !== 'cv') this.holds.add(u.id);
+    }
     // Each side's captains know their main effort from the start: the enemy nearest the middle of their fleet as it is drawn up.
     for (const side of ['att', 'def'] as Side[]) this.focus[side] = this.nearestToMiddle(side);
     for (const side of ['att', 'def'] as Side[]) this.drawScreen(side);
@@ -1341,14 +1356,16 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const light = up > 0 ? lit * Math.sin(Math.min(90, up) * DEG) : 0;
     // (A low moon lights the sea little and still shows a ship black against its path.)
     const behind = up > 0 ? lit * Math.max(0, Math.cos(turn(bearing(from.x, from.y, e.x, e.y), at))) : 0;
-    const eye = N.see[e.extra.cls as SeaClass] * (1 + N.moon * light + N.behind * behind);
-    return this.dark!.radar?.[from.side] ? Math.max(eye, N.radar) : eye;
+    const eye = N.see[e.extra.cls as SeaClass] * (1 + N.moon * light + N.behind * behind), hush = this.holds.has(e.id) ? N.hush : 1;
+    // (A ship that holds her fire keeps her own radar silent with it: she finds nobody by it, and gives herself away to nobody.)
+    return hush * (this.dark!.radar?.[from.side] && !this.holds.has(from.id) ? Math.max(eye, N.radar) : eye);
   }
 
   /**
    * Once a second: what each side makes out (night). A ship within a lookout's sight (outTo) is seen; one whose guns have
    * just fired, one ablaze, and one under a star shell of the side's are seen as far as night.flash. The first enemy made out lays the
-   * side's guns (night.lay). Ships holding their fire open once the enemy is within night.point of one of them.
+   * side's guns (night.lay). Ships holding their fire open once the enemy is within night.point of one of them, or their
+   * side's star shell bursts over him.
    */
   private lookOut(): void {
     const N = SEA.night;
@@ -1369,7 +1386,10 @@ export class SeaSim implements BattleSim<SeaUnit> {
         const by = this.nearest(mine, seen);
         this.say({ what: 'sea:sighted', unit: by.id, side, text: `${this.told(by, true)} ${this.many(by) ? 'make' : 'makes'} out ships in the dark.`, extra: { only: side } });
       }
-      if (this.holds.size && mine.some((u) => this.holds.has(u.id) && theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= N.point))) this.openFire(side, 'point');
+      const open = this.ai[side] ? this.openAt[side] : N.point;
+      if (this.holds.size && mine.some((u) => this.holds.has(u.id) && theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= open))) this.openFire(side, 'point');
+      // (Whoever lights the enemy means to fire on him.)
+      if (this.holds.size && this.stars.some((s) => s.side === side && s.at <= this.t)) this.openFire(side, 'light');
       // Captains call for light by themselves once the guns have met, and the computer's admiral may do so first.
       if (this.broken !== null || this.t < this.nextStar[side] || mine.some((u) => this.holds.has(u.id))) continue;
       const first = this.ai[side] && this.contactAt === null && mine.some((u) => theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= this.lightAt[side]));
@@ -1385,17 +1405,17 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private flashes(u: SeaUnit): void {
     this.flashed.set(u.id, this.t);
     const foe = other(u.side);
-    if (this.laid[foe] === Infinity) this.laid[foe] = this.t + SEA.night.lay;
+    if (this.laid[foe] === Infinity) this.laid[foe] = this.t + SEA.night.shock;
     this.openFire(foe, 'fired');
   }
 
   /** The ships of a side that hold their fire open it: they stood ready, so their guns are laid. */
-  private openFire(side: Side, why: 'fired' | 'point'): void {
+  private openFire(side: Side, why: 'fired' | 'point' | 'light'): void {
     const held = this.units.filter((u) => u.side === side && this.holds.has(u.id));
     if (!held.length) return;
     for (const u of held) this.holds.delete(u.id);
     this.laid[side] = Math.min(this.laid[side], this.t);
-    this.say({ what: 'sea:openFire', unit: held[0].id, side, text: why === 'fired' ? 'The enemy has opened fire: your ships answer.' : 'The enemy is close aboard: your ships open fire.', extra: { why, only: side } });
+    this.say({ what: 'sea:openFire', unit: held[0].id, side, text: OPENED[why], extra: { why, only: side } });
   }
 
   /** One of these ships fires star shells over the enemy nearest any of them: false with none in reach, or too soon. */
@@ -1412,7 +1432,11 @@ export class SeaSim implements BattleSim<SeaUnit> {
     this.nextStar[side] = this.t + N.again;
     const x = at.x + Math.sin(at.face) * at.extra.way * N.flight, y = at.y + Math.cos(at.face) * at.extra.way * N.flight;
     this.stars.push({ side, x, y, at: this.t + N.flight, until: this.t + N.flight + N.burn });
-    this.flashes(by);
+    // (Her side's guns are trained on the place already. One small gun's flash far off tells the enemy nothing until the light
+    // is over him.)
+    this.laid[side] = Math.min(this.laid[side], this.t + N.flight + N.ready);
+    const foe = other(side);
+    if (this.laid[foe] === Infinity) this.laid[foe] = this.t + N.flight + SEA.night.lay;
     this.mark(`${side}:stars`, 1);
     this.say({ what: 'sea:starshell', unit: by.id, side, text: `${this.told(by, true)} ${this.many(by) ? 'fire' : 'fires'} star shell.`, extra: { by: by.id, x: Math.round(x), y: Math.round(y), in: N.flight, burn: N.burn } });
     return true;
@@ -1431,14 +1455,17 @@ export class SeaSim implements BattleSim<SeaUnit> {
   }
 
   /** What the screens show of a night action to a side: its ships holding their fire, whether a star shell can be fired, and
-   *  the seconds until it can; whether it has made the enemy out, and whether he has fired yet. Null by day. */
-  nightOf(side: Side): { moon: SeaNight['moon']; held: number; star: number; inReach: boolean; sighted: boolean; met: boolean } | null {
+   *  the seconds until it can; whether it has made the enemy out, how near the nearest of his ships in sight is, whether he
+   *  has made out this side, and whether a gun has fired yet. Null by day. */
+  nightOf(side: Side): SeaNightState | null {
     if (!this.dark) return null;
-    const mine = this.units.filter((u) => u.side === side && steady(u) && u.extra.cls !== 'cv');
+    const mine = this.units.filter((u) => u.side === side && steady(u) && u.extra.cls !== 'cv'), theirs = this.units.filter((e) => e.side !== side && live(e));
+    const nearest = (es: SeaUnit[]): number => Math.min(...mine.flatMap((u) => es.map((e) => dist(u.x, u.y, e.x, e.y))));
+    const near = nearest(theirs.filter((e) => this.sees(side, e)));
     return {
-      moon: this.dark.moon, held: mine.filter((u) => this.holds.has(u.id)).length, star: Math.max(0, Math.ceil(this.nextStar[side] - this.t)),
-      inReach: mine.some((u) => this.units.some((e) => e.side !== side && live(e) && dist(u.x, u.y, e.x, e.y) < SEA.night.star.reach)),
-      sighted: this.sighted[side] !== null, met: this.contactAt !== null,
+      moon: this.dark.moon, guns: mine.length, held: mine.filter((u) => this.holds.has(u.id)).length, star: Math.max(0, Math.ceil(this.nextStar[side] - this.t)),
+      inReach: nearest(theirs) < SEA.night.star.reach, sighted: this.sighted[side] !== null, hidden: this.sighted[other(side)] === null,
+      near: Number.isFinite(near) ? Math.round(near / 50) * 50 : null, met: this.contactAt !== null,
     };
   }
 
@@ -2446,7 +2473,10 @@ export class SeaSim implements BattleSim<SeaUnit> {
     // One punch per unit of weight whatever the class (b415): the card already prices a battleship above a cruiser.
     let w = SEA.fire.rate * this.output(u) * range * arc * nerve * this.day(u.side) * DT;
     // An enemy whose guns are not laid yet is caught by it.
-    if (this.dark && this.t < this.laid[foe.side]) w *= SEA.night.caught;
+    if (this.dark && this.t < this.laid[foe.side]) {
+      const N = SEA.night, [near, far] = N.caught;
+      w *= near + (far - near) * clamp((d - N.point) / (N.see.bb - N.point), 0, 1);
+    }
     // While she combs (R6), her fire at her own angle against her fire at the angle of the course her helm would have
     // steered without the comb, every other term the same (combLost, signed, measured). What her guns could not bring to
     // bear is the bank's, as a destroyer's idle guns' weight is (store; the design director, 11:58Z, by 08:12Z (a): the
@@ -3827,7 +3857,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       units: this.units.map((u) => ({ ...u, extra: { ...u.extra }, abilities: u.abilities?.map((a) => ({ ...a })) })),
       balance: this.balance(),
       events: this.dark && as ? events.flatMap((e) => this.toldTo(as, e)) : events,
-      zones: this.zones.map((z) => ({ ...z })),
+      zones: (this.dark && as ? this.zones.filter((z) => z.kind !== 'torpedo' || z.side === as || !this.torps.some((s) => s.from === z.unit && s.at === z.until && !this.tracks(s))) : this.zones).map((z) => ({ ...z })),
       ai: { ...this.ai },
       over: this.over,
       breaking: { att: this.nearBreak('att'), def: this.nearBreak('def') },
