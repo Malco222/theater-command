@@ -344,22 +344,33 @@ namespace
 		return G->Job == "hunt" || G->Job == "intercept" ? TEXT("HUNTING") : G->Job == "strafe" ? TEXT("STRAFING") : TEXT("PATROLLING");
 	}
 
-	/** A squadron's name for a card or a plate: capitals, the longer words shortened where it does not fit. */
+	/** A squadron's name for a card or a plate: capitals, made shorter where it does not fit so that what tells it from its
+	 * neighbors stays (AirHudWords::ShorterNames). */
 	FString CardName(const FAirPens& Pen, const std::string& Of, double Room, FSlateFontInfo& Face)
 	{
+		const FSlateFontInfo Full = Face;
 		FString Name = Wide(Of).ToUpper();
-		if (Pen.WideOf(Name, Face) > Room)
+		if (Pen.WideOf(Name, Face) <= Room)
 		{
-			Face = Typed(8.0f, true);
+			return Name;
 		}
-		static const TCHAR* const Shorter[][2] = { { TEXT(" AND "), TEXT(" & ") }, { TEXT("SQUADRON"), TEXT("SQN.") }, { TEXT("FIGHTER"), TEXT("FTR.") }, { TEXT("BOMBERS"), TEXT("BMRS.") }, { TEXT("GROUP"), TEXT("GP.") } };
-		for (const auto& Pair : Shorter)
+		Face = Typed(8.0f, true);
+		if (Pen.WideOf(Name, Face) <= Room)
 		{
+			return Name;
+		}
+		for (const AirHudWords::ShortName& Short : AirHudWords::ShorterNames(Of))
+		{
+			Name = Wide(Short.Text).ToUpper();
+			if (Short.bCode && Pen.WideOf(Name, Full) <= Room)
+			{
+				Face = Full;
+				return Name;
+			}
 			if (Pen.WideOf(Name, Face) <= Room)
 			{
-				break;
+				return Name;
 			}
-			Name.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
 		}
 		return Pen.Cut(Name, Face, Room);
 	}
@@ -1906,58 +1917,64 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	Foot.ColumnLeft = CX - 5.0;
 	Foot.ColumnTop = CY - 5.0;
 
-	// ---- A card for each of his squadrons: its number, its name, how many still fly and what it is doing. ----
+	// ---- A card for each of his squadrons: its number, its name, how many still fly and what it is doing. Where there are
+	// so many that a card is too narrow for a count and a task side by side, the task has a line of its own; more than one
+	// row holds stand in two. ----
 	const double Right = CX - 16.0;
 	const TArray<const AirDesk::Tag*> Mine = OwnSquadrons(S);
 	double Top = Size.Y - FootUnder;
 	if (!S.bClose && Mine.Num() > 0)
 	{
-		Top -= CardH;
-		const double Gap = 6.0, Room = Right - FootIn;
-		const double CW = FMath::Clamp((Room - Gap * (Mine.Num() - 1)) / Mine.Num(), 96.0, 260.0);
-		const int32 Fit = FMath::Max(1, static_cast<int32>((Room + Gap) / (CW + Gap)));
-		for (int32 K = 0; K < FMath::Min(Fit, Mine.Num()); ++K)
+		constexpr double Gap = 6.0, Least = 96.0, Narrow = 132.0;
+		const double Room = Right - FootIn;
+		const int32 Fit = FMath::Max(1, static_cast<int32>((Room + Gap) / (Least + Gap)));
+		const int32 Rows = Mine.Num() > Fit ? 2 : 1, Across = FMath::Min(Fit, (Mine.Num() + Rows - 1) / Rows);
+		const double CW = FMath::Clamp((Room - Gap * (Across - 1)) / Across, Least, 260.0);
+		const bool bTall = CW < Narrow;
+		const double High = CardH + (bTall ? 13.0 : 0.0);
+		Top -= Rows * High + (Rows - 1) * Gap;
+		for (int32 K = 0; K < FMath::Min(Rows * Across, Mine.Num()); ++K)
 		{
 			const AirDesk::Tag& T = *Mine[K];
 			const AirShow::Group* G = GroupOf(S, T.Id);
-			const double X = FootIn + K * (CW + Gap);
+			const double X = FootIn + (K % Across) * (CW + Gap), Y = Top + (K / Across) * (High + Gap);
 			const bool bHeld = InHand(S, T.Id);
 			if (bHeld)
 			{
-				Pen.Fill(X - 2.0, Top - 2.0, CW + 4.0, CardH + 4.0, BrightBrass, 6);
+				Pen.Fill(X - 2.0, Y - 2.0, CW + 4.0, High + 4.0, BrightBrass, 6);
 			}
-			Pen.Fill(X, Top, CW, CardH, T.bGone ? Track : Paper, 7);
+			Pen.Fill(X, Y, CW, High, T.bGone ? Track : Paper, 7);
 			if (K < 9)
 			{
-				Pen.Fill(X + 5.0, Top + 5.0, 15.0, 15.0, T.bGone ? Leather : DeskInk, 8);
-				Pen.Write(FString::FromInt(K + 1), X + 8.6, Top + 4.0, Typed(9.5f, true), T.bGone ? Muted : BrightBrass, 9);
+				Pen.Fill(X + 5.0, Y + 5.0, 15.0, 15.0, T.bGone ? Leather : DeskInk, 8);
+				Pen.Write(FString::FromInt(K + 1), X + 8.6, Y + 4.0, Typed(9.5f, true), T.bGone ? Muted : BrightBrass, 9);
 			}
 			FSlateFontInfo NameFace = Typed(9.5f, true);
 			const FString Name = CardName(Pen, T.Name, CW - 26.0 - 8.0, NameFace);
-			Pen.Write(Name, X + 26.0, Top + (NameFace.Size < 9.0f ? 5.5 : 4.0), NameFace, T.bGone ? Muted : DeskInk, 8);
-			Pen.Aircraft(T.bFighter, X + CW - 25.0, Top + 21.0, 19.0, T.bGone ? Muted : InkSoft, 8);
+			Pen.Write(Name, X + 26.0, Y + (NameFace.Size < 9.0f ? 5.5 : 4.0), NameFace, T.bGone ? Muted : DeskInk, 8);
+			Pen.Aircraft(T.bFighter, X + CW - 25.0, Y + (bTall ? 19.0 : 21.0), 19.0, T.bGone ? Muted : InkSoft, 8);
 			bool bWarn = false;
 			const FString Doing = DoingOf(T, G, !T.bFighter && BombsGone(S, T.Id), bWarn);
 			const FSlateFontInfo UnderFace = Typed(8.7f), DoingFace = Typed(8.7f, bWarn);
 			const FString Count = T.bGone ? FString() : FString::FromInt(FCString::Atoi(*Wide(T.Count))) + (CW >= 200.0 ? TEXT(" AIRCRAFT  ") : TEXT("  "));
-			const double UnderRoom = CW - 7.0 - 28.0, CountW = Pen.WideOf(Count, UnderFace);
-			Pen.Write(Count, X + 7.0, Top + 23.0, UnderFace, DeskInk, 8);
+			const double CountW = bTall ? 0.0 : Pen.WideOf(Count, UnderFace), DoingRoom = CW - 7.0 - (bTall ? 4.0 : 28.0 + CountW);
+			Pen.Write(Count, X + 7.0, Y + (bTall ? 21.0 : 23.0), UnderFace, DeskInk, 8);
 			FString Said = Doing;
-			static const TCHAR* const Least[][2] = { { TEXT("BESIDE THE BOMBERS"), TEXT("ESCORTING") }, { TEXT("ABOVE THE BOMBERS"), TEXT("ESCORTING") }, { TEXT("AHEAD OF THE BOMBERS"), TEXT("AHEAD") },
-				{ TEXT("HEADING HOME"), TEXT("GOING HOME") }, { TEXT("ON THE GROUND"), TEXT("WAITING") }, { TEXT("PATROLLING"), TEXT("PATROL") } };
-			for (const auto& Pair : Least)
+			static const TCHAR* const Fewer[][2] = { { TEXT("BESIDE THE BOMBERS"), TEXT("ESCORTING") }, { TEXT("ABOVE THE BOMBERS"), TEXT("ESCORTING") }, { TEXT("AHEAD OF THE BOMBERS"), TEXT("AHEAD") },
+				{ TEXT("ON THE BOMB RUN"), TEXT("BOMB RUN") }, { TEXT("HEADING HOME"), TEXT("GOING HOME") }, { TEXT("ON THE GROUND"), TEXT("WAITING") }, { TEXT("PATROLLING"), TEXT("PATROL") } };
+			for (const auto& Pair : Fewer)
 			{
-				if (Pen.WideOf(Said, DoingFace) > UnderRoom - CountW && Said == Pair[0])
+				if (Pen.WideOf(Said, DoingFace) > DoingRoom && Said == Pair[0])
 				{
 					Said = Pair[1];
 				}
 			}
-			Pen.Write(Pen.Cut(Said, DoingFace, UnderRoom - CountW), X + 7.0 + CountW, Top + 23.0, DoingFace, T.bGone ? Muted : bWarn ? InkRed : InkSoft, 8);
+			Pen.Write(Pen.Cut(Said, DoingFace, DoingRoom), X + 7.0 + CountW, Y + (bTall ? 37.0 : 23.0), DoingFace, T.bGone ? Muted : bWarn ? InkRed : InkSoft, 8);
 			if (!T.bGone)
 			{
-				Pen.Fill(X, Top + CardH - 4.0, CW, 4.0, Leather, 8);
-				Pen.Fill(X, Top + CardH - 4.0, CW * LeftOf(G), 4.0, BarGold, 9);
-				Press(X, Top, CW, CardH, FString::Printf(TEXT("group:%d"), T.Id));
+				Pen.Fill(X, Y + High - 4.0, CW, 4.0, Leather, 8);
+				Pen.Fill(X, Y + High - 4.0, CW * LeftOf(G), 4.0, BarGold, 9);
+				Press(X, Y, CW, High, FString::Printf(TEXT("group:%d"), T.Id));
 			}
 		}
 		Top -= 8.0;
