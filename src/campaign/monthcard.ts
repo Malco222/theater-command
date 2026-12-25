@@ -2014,7 +2014,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const bombed = ranked.filter((x) => x.flew && x.flew.att === att && x.row.picture === 'factories' && x.row !== card.lead);
     if (bombed.length < RAIDED_ROWS) continue;
     const hit = bombed.filter((x) => x.flew!.hit), off = bombed.filter((x) => !x.flew!.hit), keep = hit[0] ?? bombed[0], row = keep.row;
-    const at = (xs: Ranked[], most: number): string => { const names = xs.map((x) => (named ? placeName(x.flew!.report.place) : x.flew!.report.place)); return names.length > most ? `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more` : listOf(names); };
+    const at = (xs: Ranked[], most: number): string => { const names = xs.map((x) => placeName(x.flew!.report.place)); return names.length > most ? `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more` : listOf(names); };
     const sum = (of: (f: NonNullable<Ranked['flew']>) => number): number => bombed.reduce((t, x) => t + of(x.flew!), 0);
     const theirs = sum((f) => f.theirs), ours = sum((f) => f.ours), whose = att ? 'Your' : 'Their', plane = bombed.every((x) => x.flew!.report.att.every((u) => !u.lostFtr)) ? 'bomber' : 'aircraft';
     row.head = hit.length ? `${att ? 'Your bombers' : 'Bombers'} hit factories in ${at(hit, 4)}` : `${att ? 'Your' : 'The'} bombers are beaten off over ${at(off, 4)}`;
