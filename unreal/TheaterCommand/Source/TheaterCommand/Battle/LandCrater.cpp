@@ -2991,6 +2991,7 @@ namespace LandCrater
 		Squares.clear();
 		Count = 0;
 		Serial = OutCount = GoneCount = 0;
+		std::fill(std::begin(Stands), std::end(Stands), Stand());
 	}
 
 	double Ruts::TrackWidthOf(const std::string& Name, const std::string& Kind)
@@ -3084,6 +3085,17 @@ namespace LandCrater
 		return Over > 0.0 && Over < HollowMost ? Over : 0.0;
 	}
 
+	const Ruts::Stand& Ruts::StandAt(double X, double Y) const
+	{
+		Stand& At = Stands[static_cast<size_t>(PlaceShare(X, Y, 0x57a2ull) * static_cast<double>(std::size(Stands)))];
+		if (At.X != X || At.Y != Y)
+		{
+			const Up Here = GroundUp(Lit, Height, X, Y);
+			At = { X, Y, HollowAt(X, Y), { Here.X, Here.Y, Here.Z } };
+		}
+		return At;
+	}
+
 	double Ruts::SnowOn(const Rgb8& Paint)
 	{
 		const double T = std::min(1.0, std::max(0.0, ((Paint.R + Paint.G + Paint.B) / 765.0 - 0.49) / 0.2));
@@ -3148,7 +3160,7 @@ namespace LandCrater
 		// Each end its own widths and tones from its place, so the edges run ragged and the pressed strip mottled piece to
 		// piece, and one piece's end is the next one's start (the art director's cut 4, shot 07: "the track marks are
 		// hard-edged flat stripes", "feather it").
-		const Up Here = GroundUp(Lit, Height, Cx, Cy);
+		const Stand Here = StandAt(Cx, Cy);
 		double Off[StripAcross];
 		Rgb8 Colour[StripAcross];
 		const bool bMarked = Ink.Mark != NoMark;
@@ -3159,7 +3171,7 @@ namespace LandCrater
 			for (int K = 0; K < StripAcross; ++K)
 			{
 				Off[K] = PrintAcross(Ink, K, 1.0);
-				Colour[K] = UnderColour ? UnderColour(Cx + Nx * Off[K], Cy + Ny * Off[K]) : Ink.Paint;
+				Colour[K] = UnderColour && !Ink.bCarried ? UnderColour(Cx + Nx * Off[K], Cy + Ny * Off[K]) : Ink.Paint;
 			}
 		}
 		for (int Side = 0; Side < 2 && !bMarked; ++Side)
@@ -3175,13 +3187,12 @@ namespace LandCrater
 			Colour[BandK] = Mixed(Ink.Paint, Ground, Ink.BandGround < 0.0 ? 0.35 + 0.3 * PlaceShare(Cx, Cy, Own ^ 0x5f4ull) : Ink.BandGround + 0.08 * (PlaceShare(Cx, Cy, Own ^ 0x5f4ull) - 0.5));
 			Colour[PressK] = Toned(Ink.Paint, 0.88 + 0.18 * PlaceShare(Cx, Cy, Own ^ 0x7c5ull));
 		}
-		const double Hollow = HollowAt(Cx, Cy);
 		uint32_t First = Ink.End;
 		for (int K = 0; K < StripAcross; ++K)
 		{
 			const double Lies = bMarked && Lip < 1.0 ? PrintAcross(Ink, K, Lip) : Off[K];
 			const double Px = Cx + Nx * Lies, Py = Cy + Ny * Lies;
-			const double Pz = Height(Px, Py) + Hollow + PrintUp(Ink, K, Px, Py, bMarked ? Lip : 1.0, bMarked ? SnowOn(Colour[K]) : 1.0);
+			const double Pz = Height(Px, Py) + Here.Hollow + PrintUp(Ink, K, Px, Py, bMarked ? Lip : 1.0, bMarked ? SnowOn(Colour[K]) : 1.0);
 			uint32_t P = Ink.End + static_cast<uint32_t>(K);
 			if (bAgain)
 			{
@@ -3195,9 +3206,9 @@ namespace LandCrater
 				P = Put(Out, Px, Py, Pz, Colour[K]);
 				First = K == 0 ? P : First;
 			}
-			Out.Normals[static_cast<size_t>(P) * 3] = Here.X;
-			Out.Normals[static_cast<size_t>(P) * 3 + 1] = Here.Y;
-			Out.Normals[static_cast<size_t>(P) * 3 + 2] = Here.Z;
+			Out.Normals[static_cast<size_t>(P) * 3] = Here.Normal[0];
+			Out.Normals[static_cast<size_t>(P) * 3 + 1] = Here.Normal[1];
+			Out.Normals[static_cast<size_t>(P) * 3 + 2] = Here.Normal[2];
 			if (bPrints)
 			{
 				if (!bAgain)
@@ -3232,7 +3243,9 @@ namespace LandCrater
 			return;
 		}
 		const std::pair<double, double> AtA = AcrossWay(Dx, Dy, HullA ? HullA[0] : 0.0, HullA ? HullA[1] : 0.0), AtB = AcrossWay(Dx, Dy, HullB ? HullB[0] : 0.0, HullB ? HullB[1] : 0.0);
-		const uint32_t A = StripEnd(Out, AX, AY, AtA.first, AtA.second, Ink, Ink.Along, false, LipA);
+		StripInk Start = Ink;
+		Start.Lift += Ink.From;
+		const uint32_t A = StripEnd(Out, AX, AY, AtA.first, AtA.second, Start, Ink.Along, false, LipA);
 		const uint32_t B = StripEnd(Out, BX, BY, AtB.first, AtB.second, Ink, Ink.Along + Long / Ink.Link, false, LipB);
 		for (uint32_t K = 0; K + 1 < static_cast<uint32_t>(StripAcross); ++K)
 		{
@@ -3360,7 +3373,7 @@ namespace LandCrater
 		const double Moved = std::sqrt((MX - PX) * (MX - PX) + (MY - PY) * (MY - PY));
 		auto Mark = [&]() { L.bOn = true; L.LX = LX; L.LY = LY; L.RX = RX; L.RY = RY; };
 		// (her mark ends here: its last lips stay as narrow as they lie)
-		auto Stop = [&]() { L.bOpen = false; L.Lips.clear(); L.bRan[0] = L.bRan[1] = L.bRan[2] = false; };
+		auto Stop = [&]() { L.bOpen = false; L.Lips.clear(); L.bRan[0] = L.bRan[1] = L.bRan[2] = false; L.Ran[0] = L.Ran[1] = Under::None; };
 		if (!L.bOn || Moved > 8.0 * Step)
 		{
 			// (her first sight, or a jump: no mark across it)
@@ -3384,8 +3397,10 @@ namespace LandCrater
 			return false;
 		}
 		const double Apart = std::sqrt((LX - RX) * (LX - RX) + (LY - RY) * (LY - RY));
-		const Under Mid = Kind(0.5 * (MX + PX), 0.5 * (MY + PY));
-		const Under Of[2] = { Kind(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), Kind(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
+		// (snow on a street takes her mark as it does anywhere)
+		const auto KindAt = [&](double X, double Y) { const Under On = Kind(X, Y); return On == Under::Street && Snow >= 0.5 ? Under::Earth : On; };
+		const Under Mid = KindAt(0.5 * (MX + PX), 0.5 * (MY + PY));
+		const Under Of[2] = { KindAt(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), KindAt(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
 		// Past the battle's first pieces, away from the eye, her last piece is drawn out while she runs straight on (Fine).
 		const bool bLong = Count >= Fine;
 		const double LZ = bLong ? Height(LX, LY) : 0.0, RZ = bLong ? Height(RX, RY) : 0.0;
@@ -3419,7 +3434,9 @@ namespace LandCrater
 		L.Driven += Moved;
 		const double HullWas[2] = { L.LX - L.RX, L.LY - L.RY }, HullNow[2] = { LX - RX, LY - RY };
 		const double* const HullEnd = bPrint ? HullWas : HullNow;
-		// (bTorn: a print of her tracks torn where she turns, no strip that runs on)
+		// (prints: the newest on top, as far as twelve heights go, for a new print treads the old one's lip down)
+		const double Own = bPrints ? 0.0012 * static_cast<double>((Serial / 32) % 12) + 0.00025 * (V % 4) : 0.001 * (V % 16); // (each tank her own millimetre, so two crossing never flicker, nor a column on one line)
+		// (bTorn: a print of her tracks torn where she turns, or dirt carried onto a street: no strip that runs on)
 		const auto Lay = [&](double AX, double AY, double BX, double BY, StripInk Ink, bool bTorn)
 		{
 			const size_t Before = Out.Colours.size();
@@ -3434,6 +3451,7 @@ namespace LandCrater
 				const bool bWidens = std::any_of(L.Lips.begin(), L.Lips.end(), [&](const LipEnd& E) { return E.bFar && E.Which == Which && E.At == DrivenThen; });
 				Lip[0] = !L.bRan[Which] ? LipLeast : bWidens ? LipAt(Moved, Behind) : 1.0;
 				Lip[1] = bPlain ? 1.0 : LipLeast;
+				Ink.From = L.bRan[Which] ? L.Own - Own : 0.0;
 			}
 			Strip(Out, AX, AY, BX, BY, Ink, bTorn ? nullptr : HullWas, bTorn ? nullptr : HullEnd, Lip[0], Lip[1]);
 			if (Out.Colours.size() > Before)
@@ -3444,8 +3462,10 @@ namespace LandCrater
 					if (Lip[End] < 1.0 && (End ? !bPrint : L.bRan[Which]))
 					{
 						const std::pair<double, double> Left = AcrossWay(BX - AX, BY - AY, End ? HullEnd[0] : HullWas[0], End ? HullEnd[1] : HullWas[1]);
-						Fresh.push_back({ In, P.Books[static_cast<size_t>(In.Section)].Turns, static_cast<uint32_t>(Before) + static_cast<uint32_t>(End * StripAcross), Ink,
-							End ? BX : AX, End ? BY : AY, Left.first, Left.second, End ? L.Driven : DrivenThen, HollowAt(End ? BX : AX, End ? BY : AY), Which, End == 1 });
+						StripInk Lies = Ink;
+						Lies.Lift += End ? 0.0 : Ink.From;
+						Fresh.push_back({ In, P.Books[static_cast<size_t>(In.Section)].Turns, static_cast<uint32_t>(Before) + static_cast<uint32_t>(End * StripAcross), Lies,
+							End ? BX : AX, End ? BY : AY, Left.first, Left.second, End ? L.Driven : DrivenThen, StandAt(End ? BX : AX, End ? BY : AY).Hollow, Which, End == 1 });
 					}
 				}
 				if (!bTorn)
@@ -3453,7 +3473,7 @@ namespace LandCrater
 					L.Gone[Which] = std::fmod(Ink.Along + std::hypot(BX - AX, BY - AY) / Ink.Link, Wrap);
 				}
 				Ink.End = static_cast<uint32_t>(Before) + static_cast<uint32_t>(StripAcross);
-				if (!bPrint)
+				if (!bPrint && !bTorn)
 				{
 					L.Strips[L.StripCount++] = Ink;
 				}
@@ -3464,8 +3484,6 @@ namespace LandCrater
 			if (On == Under::Sand && !bSnow) return static_cast<uint8_t>(8 * (24 + What) + 4);
 			return static_cast<uint8_t>(8 * ((bSnow ? 3 : On == Under::Grass ? 0 : On == Under::Corn ? 1 : 2) + 4 * What) + 4);
 		};
-		// (prints: the newest on top, as far as twelve heights go, for a new print treads the old one's lip down)
-		const double Own = bPrints ? 0.0012 * static_cast<double>((Serial / 32) % 12) + 0.00025 * (V % 4) : 0.001 * (V % 16); // (each tank her own millimetre, so two crossing never flicker, nor a column on one line)
 		// In standing corn, the corn between her tracks (and under them) laid flat: straw pressed down, greyer than the
 		// standing ears and darker than the open ground, its stalks' shadows and the earth showing between them (a paler
 		// straw read as a mat laid under her: the art director's cut 4, shot 07), its edges as ragged as the tracks'.
@@ -3489,7 +3507,17 @@ namespace LandCrater
 			const double AX = bPrint ? (Side ? RX : LX) - AheadX : Side ? L.RX : L.LX, AY = bPrint ? (Side ? RY : LY) - AheadY : Side ? L.RY : L.LY;
 			const double BX = (Side ? RX : LX) + (bPrint ? AheadX : 0.0), BY = (Side ? RY : LY) + (bPrint ? AheadY : 0.0);
 			const Under Here = Of[Side];
-			if (Here == Under::None)
+			const Under Yard = Here == Under::Street ? L.Ran[Side] : Here;
+			if (bPrints && !bPrint && (Here == Under::Street) != (L.Ran[Side] == Under::Street) && (Yard == Under::Sand || Yard == Under::Earth || Yard == Under::Grass))
+			{
+				// (from the yard onto the street or back: the yard's dirt on the setts, over the straight end of her mark)
+				const double Long = std::max(1e-6, std::hypot(BX - AX, BY - AY)), WX = (BX - AX) / Long, WY = (BY - AY) / Long;
+				const double Back = Here == Under::Street ? -1.0 : 1.0, Half = 0.5 * Width;
+				StripInk Dirt{ 0, Half, (PrintRim - 1.0) * Half, 0.008 + Own, 0.0, -1.0, UnderColour ? UnderColour(AX + Back * WX, AY + Back * WY) : Rgb(100, 100, 70), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), MarkOn(Yard, false, Churned), -1.0, 0.5 * Carried };
+				Dirt.bCarried = true;
+				Lay(AX - 0.5 * Carried * WX, AY - 0.5 * Carried * WY, AX + 0.5 * Carried * WX, AY + 0.5 * Carried * WY, Dirt, true);
+			}
+			if (Here == Under::None || Here == Under::Street)
 			{
 				continue;
 			}
@@ -3550,6 +3578,9 @@ namespace LandCrater
 			{
 				L.bRan[K] = bOn[K] && !bPrint;
 			}
+			L.Own = Own;
+			L.Ran[0] = Of[0];
+			L.Ran[1] = Of[1];
 			L.bAstern = (MX - PX) * HullWas[1] - (MY - PY) * HullWas[0] < 0.0;
 		}
 		Piece Pc;
@@ -3690,7 +3721,7 @@ namespace LandCrater
 				{
 					const std::vector<std::pair<double, double>>& Line = Side ? Right : Left;
 					Sides[Side] = Kind(0.5 * (Line[K].first + Line[K + 1].first), 0.5 * (Line[K].second + Line[K + 1].second));
-					bAny = bAny || (Sides[Side] != Under::None && Sides[Side] != Under::Corn);
+					bAny = bAny || (Sides[Side] != Under::None && Sides[Side] != Under::Street && Sides[Side] != Under::Corn);
 				}
 				if (!bAny)
 				{
@@ -3702,7 +3733,7 @@ namespace LandCrater
 				for (int Side = 0; Side < 2; ++Side)
 				{
 					++Salt;
-					if (Sides[Side] == Under::None || Sides[Side] == Under::Corn)
+					if (Sides[Side] == Under::None || Sides[Side] == Under::Street || Sides[Side] == Under::Corn)
 					{
 						continue;
 					}
