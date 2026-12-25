@@ -1649,7 +1649,8 @@ namespace
 					const FLinearColor Ground = !bLive ? Desk700 : bStop ? Desk700 : (Over == 1 ? BrightBrass : Brass);
 					Fill(Button.Min.X, Button.Min.Y, Button.GetSize().X, Button.GetSize().Y, Ground, 3);
 					Edge(Button.Min.X + 0.5, Button.Min.Y + 0.5, Button.GetSize().X - 1.0, Button.GetSize().Y - 1.0, bLive ? BrightBrass : Brass700, 1.0f, 4);
-					const FString Says = bStop ? FString(TEXT("STOP")) : FString::Printf(TEXT("RESEARCH  \u00B7  %d MONTHS"), Node.Months);
+					// (release 2, labgoals.ts: a goal's own words, WORK TOWARD IT, DO IT NEXT, PUT IT IN LINE or DROP THIS GOAL)
+					const FString Says = bStop ? FString(TEXT("STOP")) : !Node.Go.IsEmpty() ? Node.Go : FString::Printf(TEXT("RESEARCH  \u00B7  %d MONTHS"), Node.Months);
 					const FSlateFontInfo Face = Typed(Px(12.0f), true, 80);
 					Write(Says, Button.GetCenter().X - Wide(Says, Face) * 0.5, Button.Min.Y + 12.0, Face, !bLive ? Dim : bStop ? Cream : FLinearColor(FColor::FromHex(TEXT("1F1808"))), 5);
 					if (!bLive && !Node.Why.IsEmpty())

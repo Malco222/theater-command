@@ -1,0 +1,54 @@
+# A goal for the research teams, 25 December 2026 (release 2, row labgoals, OFF until Brian picks it). He presses a technology
+# on the research chart that is still locked, or one no team is free for, and his teams work toward it by themselves.
+# (Before, three small countries played 24 months at peace were stopped by an idle research team in 8 months of 24.)
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878),
+# with -TheaterWorld -TheaterFar (the saved war is of the whole world), -TheaterScreenSize=medium and WITHOUT -TheaterR2RowsAsShipped
+# (the row ships off, and only a test run shows its switch). Each step's picture is step-NNN.png.
+# The chart is drawn, not built of buttons: the step "research" presses the brass button of the card with that name, and
+# "research" with "look " before the name only chooses the card. A step's note in the log says what its button read.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/lab-goals-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The saved war is a plain player's Belgium, August 1940, in the Congo after the loss of its homeland. It has two research
+# teams: the spies' own is at work, the other is idle.
+
+# 001: the war loaded. In the chief's list A DESIGN TEAM IS IDLE
+load	feel7-far-bel-aug1940.save.json
+# 002-004: MENU, OPTIONS, then the shelf THIS WAR
+press	MENU
+press	OPTIONS
+press	THIS WAR
+# 005: its row brought into view. Must show "Goals for your research teams" reading OFF
+scroll-to	Goals for your research teams
+# 006: pressed. The row reads ON
+press	Goals for your research teams
+# 007: back to the war
+press	BACK TO THE WAR
+# 008: the research chart
+open-page	research
+# 009: the card Heavy tanks chosen, still locked. Its brass button must be lit and read WORK TOWARD IT · 10 MONTHS, whole within
+# the button, and the strip still says "Needs Medium tanks first."
+research	look Heavy tanks
+# 010: pressed. The notice says "Your goal is Heavy tanks, in about 10 months. A team begins with Medium tanks and goes on by
+# itself, step by step." The card carries the sign YOUR GOAL, the card Medium tanks the sign ON THE WAY with a team at work on
+# it, and the button reads DROP THIS GOAL
+research	Heavy tanks
+# 011: the card Medium tanks chosen: its button reads STOP
+research	look Medium tanks
+# 012: Monoplane fighters pressed, with no team free: the button read PUT IT IN LINE · 15 MONTHS. The notice says "Monoplane
+# fighters is in line, in about 15 months. Heavy tanks has the first call on a free team."
+research	Monoplane fighters
+# 013: Esc. The list has no row about an idle team any more
+close
+# 014: YOUR STAFF, its last row of EVERY MONTH: "Your research teams work toward Heavy tanks and Monoplane fighters", under it
+# "Heavy tanks: about 10 months from now. Monoplane fighters: about 15 months from now. Each free team takes the next step by
+# itself." and a button OPEN RESEARCH
+open-page	staff
+# 015: that button brought into view
+scroll-to	OPEN RESEARCH
+# 016: and pressed. The chart is open again
+press	OPEN RESEARCH
+# 017: Monoplane fighters pressed once more: its button read DROP THIS GOAL. The notice says "Monoplane fighters is no goal any more.
+# What your teams are at work on goes on."
+research	Monoplane fighters
+# 018: Esc
+close

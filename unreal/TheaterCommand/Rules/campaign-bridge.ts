@@ -235,6 +235,8 @@ import { landNow, shoreHalf } from './moves-shores';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
 import { keepTowns, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
+import { goalMarks, goalRows } from './lab-goals';
+import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
 import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
@@ -1440,6 +1442,8 @@ function drawView(step = false) {
     parley: parleySet(s),
     // (Release 2, parley.ts) Whether every country he still fights signs a peace once the war between the alliances is decided (the switch as set).
     afterWar: afterSet(s),
+    // (Release 2, labgoals.ts) Whether his research teams can be given a goal to work toward (the switch as set).
+    labGoals: labGoalsSet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     shoreFree: shoreFreeSet(s),
     // (Release 2, takenheld.ts) Whether taken ground nobody holds goes back to its people (the switch as set: it reads beyond Europe on the whole-world chart, at the stops that keep no book).
@@ -8700,9 +8704,11 @@ function todoRows(s: Game): TodoRow[] {
       k: 'research',
       t: spies === idle ? (spies === 1 ? 'THE SPIES\' RESEARCH TEAM IS IDLE' : `${spies} SPY RESEARCH TEAMS ARE IDLE`)
         : spies > 0 ? `${idle} RESEARCH TEAMS ARE IDLE` : idle === 1 ? 'A DESIGN TEAM IS IDLE' : `${idle} DESIGN TEAMS ARE IDLE`,
-      tip: spies === idle ? `The secret service has ${spies === 1 ? 'a research team' : `${spies} research teams`} of its own, with nothing to do. ${spies === 1 ? 'It works' : 'They work'} only on the Intelligence branch. Open RESEARCH and choose a project there.`
+      tip: (spies === idle ? `The secret service has ${spies === 1 ? 'a research team' : `${spies} research teams`} of its own, with nothing to do. ${spies === 1 ? 'It works' : 'They work'} only on the Intelligence branch. Open RESEARCH and choose a project there.`
         : spies > 0 ? `${spies === 1 ? 'One of them is' : `${spies} of them are`} the secret service's own, for the Intelligence branch alone. A team with nothing to do finds nothing. Open RESEARCH and give them work.`
-        : 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.',
+        : 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.')
+        // (Release 2, labgoals.ts) And what makes the row stay away: a goal further along.
+        + (labGoalsOn(s) ? ' Choose a technology further along there and it goes on by itself, step by step.' : ''),
       chore: 2, offer: true, said: `${spies === idle ? (spies === 1 ? "the spies' research team is" : `${spies} spy research teams are`) : spies > 0 ? `${idle} research teams are` : idle === 1 ? 'a design team is' : `${idle} design teams are`} idle (RESEARCH)`,
     });
   }
@@ -8972,7 +8978,7 @@ function todoRows(s: Game): TodoRow[] {
     if (can > 0) {
       out.push({
         k: 'page:home', t: can === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${can} TOWNS ARE WORTH BUILDING IN`,
-        tip: `The treasury holds ${inHand(spare).toLocaleString('en-US')}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') && buys.some((o) => o.line !== 'factory') ? ` Your staff can see to ${buys.some((o) => o.line === 'factory') ? 'all but the factory' : 'this'} every month: say so once on YOUR STAFF.` : ''}${townsKept(s, 'plan') ? ' Your staff builds up your towns every month, but a factory is yours to decide.'`,
+        tip: `The treasury holds ${inHand(spare).toLocaleString('en-US')}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') && buys.some((o) => o.line !== 'factory') ? ` Your staff can see to ${buys.some((o) => o.line === 'factory') ? 'all but the factory' : 'this'} every month: say so once on YOUR STAFF.` : ''}${townsKept(s, 'plan') ? ' Your staff builds up your towns every month, but a factory is yours to decide.' : ''}`,
         cls: 'towns', offer: true, said: `${can === 1 ? 'a town is' : `${can} towns are`} worth building in (${townsDoor()})`,
       });
     } else if (waits.length) {
@@ -12928,7 +12934,7 @@ function everyMonth(s: Game): Page['sections'] {
   const towns = homeFrontOn() && !!townBuildings(s, s.nations[me].capital) && !staffRunsDesk(s, 'towns');
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
-    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []),
+    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
       ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay with the colours.' : 'It is not your month.' }] }] : [])],
   }];
 }
@@ -13564,6 +13570,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setParley(s, part[1] === 'on');
     ok = true;
     note = parleySet(s) ? parleyWords(noScript(s) ? PARLEY.says.onSand : PARLEY.says.on, { months: parleyNeed(s), truce: PARLEY.truce }) : PARLEY.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'labgoalsrule') {
+    // (Release 2, labgoals.ts) A goal for the research teams, switched in any month. Built switched off.
+    setLabGoals(s, part[1] === 'on');
+    ok = true;
+    note = labGoalsSet(s) ? 'Research goals are on: choose a technology that is still locked on the RESEARCH chart, and your teams work toward it by themselves, step by step.' : 'Research goals are off: a team that is done waits for your word. What is being worked on goes on.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'afterwarrule') {
@@ -15202,6 +15215,8 @@ function tech() {
   const spyNote = !t.spyTeams ? ''
     : `${t.spyTeams === 1 ? `One of your ${t.teams} research teams is the secret service's own: it works` : `${t.spyTeams} of your ${t.teams} research teams are the secret service's own: they work`} only on the Intelligence branch.`
       + (t.spyFree > 0 && t.free === 0 ? ` ${t.spyFree === 1 ? 'It is the team standing idle: give it a project' : 'They are the teams standing idle: give them projects'} from the Intelligence branch.` : '');
+  // (Release 2, labgoals.ts) What a card's button does where the technology cannot be begun yet, and which are his goals.
+  const marks = goalMarks(s, up);
   return {
     ok: true, nation: me.name, date: turnToDate(s.turn).label, up,
     teams: t.teams, busy: t.busy, idle: Math.max(0, t.teams - t.busy), done: t.done, total: t.total,
@@ -15220,14 +15235,20 @@ function tech() {
       // (Release 2, wish.ts: its team was taken off for a unit he asked for.)
       why: n.state === 'ready' ? (!up ? 'It is not your month.' : n.why !== null && n.kept !== undefined ? `Its team was needed for a unit you asked for. ${n.kept > 0 ? `${n.kept === 1 ? 'The month of work' : `The ${n.kept} months of work`} on it ${n.kept === 1 ? 'is' : 'are'} kept, and a` : 'A'} team goes back to it when one is free.` : n.why ?? '') : '',
       stop: up && n.state === 'work',
+      ...(({ lead, ...m }) => ({ ...m, ...(lead ? { text: `${lead} ${n.text}` } : {}), ...(m.can ? { why: '' } : {}) }))(marks.get(n.id) ?? {}),
     })),
   };
 }
 
-/** Puts one of the player's free research teams to work on a technology. */
+/** Puts one of the player's free research teams to work on a technology, or makes it a goal of theirs. */
 function techStart(id: string) {
   const s = game();
   const why = whyNotOrderResearch(s, id);
+  // (Release 2, labgoals.ts) One that cannot be begun yet becomes a goal, or is one no longer: `why` is then what was done.
+  if (why !== null && labGoalsOn(s) && humanUp(s) && !onEve(s)) {
+    const done = pressGoal(s, id);
+    return { ok: done.ok, why: done.note, view: view() };
+  }
   return { ok: orderResearch(s, id), why: why ?? '', view: view() };
 }
 
@@ -16255,6 +16276,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
   // that day. The rule itself is off until this or the options row turns it on.)
   afterwarrule: (s) => setAfterWar(s, true),
+  // (Release 2, labgoals.ts: a goal for the research teams, 25 December 2026. Built switched off: its ship list row ships
+  // OFF until Brian says yes.)
+  labgoalsrule: (s) => { setLabGoals(s, true); return labGoalsSet(s); },
   // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Its ship list row ships ON
   // since Brian chose it on 22 December. The rule itself is off until this or the options row turns it on.)
   shorefreerule: (s) => setShoreFree(s, true),
