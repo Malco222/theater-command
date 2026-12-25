@@ -3588,6 +3588,15 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	}
 }
 
+bool AAirStage::PaintDecksForTheAir()
+{
+	if (FineShips.IsValid())
+	{
+		FineShips->PaintForTheAir();
+	}
+	return FineShips.IsValid();
+}
+
 UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Long)
 {
 	if (!WornInk)

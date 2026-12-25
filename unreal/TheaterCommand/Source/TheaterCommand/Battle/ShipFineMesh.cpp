@@ -360,6 +360,10 @@ const FShipFineHead* FShipFineStore::Head(const FString& Name)
 		Made->Kinds.Add(ShipGritCore::KindOf(PaintNames.back()));
 	}
 	Paints.Names(PaintNames);
+	if (bAir)
+	{
+		Paints.ForTheAir(PaintNames);
+	}
 	// (her rust, the dried salt and her black for soot, as the older models' reader has them: Campaign/CampaignMiniatures)
 	FString Rust = TEXT("8A4E28");
 	File->TryGetStringField(TEXT("rust"), Rust);
