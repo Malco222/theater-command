@@ -14,7 +14,7 @@
  * Two modes. SEED (the default, today): the numbers the scene uses now, passed through as the scene holds them: the
  * stage's sun from the seed's hour kept 12 to 70 degrees up (ASeaBattle::OpenOn), and its sky, haze and sea material
  * after their switches (TodayScene: SkyColour, SeaSkyLight, MovingSea's SkyHigh, HazeTop and HazeReach, the kept fog after
- * BattleLook::AirHaze); the key 7.0 and the fills 0.75 at 5,800 K, the sky light 0.72: every share 1, so the lamps get
+ * BattleLook::AirHaze); the key 7.0 and the fills 0.75 at 6,500 K, the sky light 0.72: every share 1, so the lamps get
  * today's numbers bit for bit. With no TodayScene passed, its built-in numbers (SeaSkyLight's 229/230/231, HazeInk,
  * SkyOnScreen's 221/221/223, the haze from 15 km at twice the room's), which are the scene's only on a command line with
  * none of -TheaterSeaSky=, -TheaterSeaGrade=, -TheaterBattleGrade=, -TheaterSeaHigh=, -TheaterSeaHaze= or
@@ -57,7 +57,7 @@ namespace SeaDay
 	// Battle/AirStage.cpp), each pinned against its source by the cloud test.
 
 	/** LightTheBattle: the key and each fill (intensity), the key's warmth (K), the sky light. */
-	inline constexpr double KeyDay = 7.0, FillDay = 0.75, KelvinDay = 5800.0, SkyDay = 0.72;
+	inline constexpr double KeyDay = 7.0, FillDay = 0.75, KelvinDay = 6500.0, SkyDay = 0.72;
 	/** OpenOn: the hour from the seed, 8 in the morning plus up to 7 hours; "-TheaterSeaHour=" taken from 5 to 19; the
 	 * stage's sun kept 12 to 70 degrees up. */
 	inline constexpr double SeedHourFrom = 8.0, AskedHourLeast = 5.0, AskedHourMost = 19.0, ClampLow = 12.0, ClampHigh = 70.0;
@@ -101,7 +101,8 @@ namespace SeaDay
 	 * against a clear day's at the same sun, the day's at UnlitDayLowest degrees for any sun under it. */
 	inline constexpr double FillsOnSea = 2.0, UnlitDayLowest = 6.0;
 	/** The key's warmth: exactly KelvinDay above KelvinEaseHigh, easing to TwilightKelvin by KelvinEaseLow (the
-	 * atmosphere's per-pixel transmittance then reddens a low sun), and the moon's and the glow's NightKelvin. */
+	 * atmosphere's per-pixel transmittance then reddens a low sun; since 25 December the two are the same, so nothing is
+	 * left to ease), and the moon's and the glow's NightKelvin. */
 	inline constexpr double KelvinEaseHigh = 12.0, KelvinEaseLow = 6.0, TwilightKelvin = 6500.0, NightKelvin = 8000.0;
 	/** The sun's lamp: from the glow's at KeyRampLow to the day's at KeyRampHigh, log-linear in her height (she keys only
 	 * above -4, where under the horizon she puts nothing on the water). Below -4 the night's own body, faded in from

@@ -17,6 +17,7 @@
 #include "Battle/ShipFineMesh.h" // (the finer ships, 22 December)
 #include "Battle/ShipGuns.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
+#include "Battle/ShipTorn.h"
 #include "Battle/ShipTurrets.h" // (the ocean plan's step 16: the turrets trained)
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -1488,11 +1489,12 @@ namespace SeaParts
 	/** The sun's warmth (K), "-TheaterSeaWarmth=" to try others. The table's 4,900 K (red over blue 1.66), the grade's
 	 * contrast (1.42, which raises that ratio to 2.05) and the air's own reddening turned the Royal Navy's blue-grey hulls
 	 * (110, 119, 126) desert sand on the Mac (24 December: 205, 185, 161 on a gun house in the sun, red over blue 1.71).
-	 * At 5,800 K a sunlit hull is grey with a little warmth, about 1.15. (Land raids in the air took theirs to 6,500 K for
-	 * the same cause, without the grade's gain.) */
+	 * 5,800 K (24 December) was half of the cure: in the night's pictures her sunlit turret still showed 1.47 and her funnel
+	 * 1.26, sand beside the Americans' plain grey, so what is shown goes with about the square root of the lamp's own red over
+	 * blue. At 6,500 K, the land raids' own, that lamp is white, and the turret comes to about 1.3, the hull's side under 1.2. */
 	static float KeyWarmth()
 	{
-		float Warmth = 5800.0f;
+		float Warmth = 6500.0f;
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaWarmth="), Warmth);
 		return FMath::Clamp(Warmth, 1700.0f, 12000.0f);
 	}
@@ -2145,6 +2147,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	{
 		Effects->LayOver(TEXT("battle-fx-ship-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near (-TheaterSeaGuns=1, release 2)"));
+	}
+	// (anti-aircraft bursts out of the filmed smoke, as the air battles have them: the painted ones stood over the sea as a
+	// row of round dots, the MacBook Air's pictures of 25 December. Read by the kit only with the film's sheet)
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaOldFlakPuffs")))
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-flak.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: anti-aircraft bursts of filmed smoke (off with -TheaterSeaOldFlakPuffs, release 2)"));
 	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
@@ -2891,7 +2900,7 @@ void ASeaBattle::LightTheBattle()
 		}
 		if (bMain && bFieldDay)
 		{
-			// (field mode's warmth: today's 5,800 K above 12 degrees of sun, easing to twilight's, then the night's)
+			// (field mode's warmth: today's 6,500 K above 12 degrees of sun, easing to twilight's, then the night's)
 			if (!FMath::IsNearlyEqual(Light->Temperature, static_cast<float>(Day.Kelvin), 1.0f))
 			{
 				Light->SetTemperature(static_cast<float>(Day.Kelvin));
@@ -4966,6 +4975,10 @@ bool ASeaBattle::OpenFoam()
 	if (Stage)
 	{
 		Stage->TearCaps(FoamLace);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaOldCaps")))
+		{
+			Stage->RoughCaps();
+		}
 	}
 	return true;
 }
@@ -6803,15 +6816,47 @@ void ASeaBattle::RunTrails()
 		}
 		const FVector Gap = World(B.At.X, B.At.Y, 1.5);
 		const int32 Id = SeaParts::BreakIds + Pair.Key;
-		if (Age < 30.0 && Now >= B.NextSteam)
+		// (torn in two by her magazine, she burns inside: thick filmed smoke with fire at its foot pours out of her longer part
+		// where that goes into the sea, up along her as she goes down, until she is under; the steam stands beside it, off one
+		// side and then the other. The owner, 25 December: "The smoke shouldn't just disappear". The funnel's kind of smoke, from
+		// the cut, was a grey haze there. Without the filmed smoke, or a ship whose back is broken: as it was)
+		FVector Inside = FVector::ZeroVector;
+		const bool bPours = Stage && Kit->HasHullSmoke() && Stage->TornMouth(Pair.Key, Now, Inside);
+		if (bPours && !B.bOpen)
+		{
+			B.bOpen = true;
+			FBattleEffects::FHullMouth Is;
+			Is.At = Inside;
+			Is.Wide = static_cast<float>(0.55 * B.Beam);
+			Is.High = static_cast<float>(0.35 * B.Beam);
+			Is.Seconds = static_cast<float>(1.4 * ShipTorn::Seconds);
+			Is.Climbs = 1.8f;
+			Kit->HullSmoke(Id, Is);
+		}
+		if (bPours)
+		{
+			Kit->HullSmokeMove(Id, Inside, FVector::UpVector, Way);
+		}
+		else if (B.bOpen && !B.bShut)
+		{
+			B.bShut = true;
+			Kit->HullSmokeOut(Id);
+		}
+		const FVector2D HalfBeam = SeaParts::Ahead(B.Heading) * (B.Beam * 0.5);
+		const auto SteamAt = [&](int32 Puff) { return bPours ? Inside + WorldVector(-HalfBeam.Y, HalfBeam.X, 0.0) * (Puff % 2 ? 1.0 : -1.0) : Gap; };
+		if (Age < 30.0 && Now >= B.NextSteam && (bPours || !B.bOpen))
 		{
 			// (a new puff each time, under its own number: one number called again starts its puff over)
 			const double Seconds = 3.0 + 2.0 * SeaParts::Hash01(Pair.Key * 5.0 + B.Puffs);
-			SeaParts::SteamPuff(Kit, SeaParts::BreakSteamIds + Pair.Key * 8 + (B.Puffs % 8), Gap, FVector::UpVector, static_cast<float>(B.Beam * 0.45), static_cast<float>(Seconds));
+			SeaParts::SteamPuff(Kit, SeaParts::BreakSteamIds + Pair.Key * 8 + (B.Puffs % 8), SteamAt(B.Puffs), FVector::UpVector, static_cast<float>(B.Beam * 0.45), static_cast<float>(Seconds));
 			++B.Puffs;
 			B.NextSteam = Now + Seconds * 0.8;
 		}
-		if (Age < 40.0)
+		else if (bPours && B.Puffs > 0)
+		{
+			Kit->SteamMove(SeaParts::BreakSteamIds + Pair.Key * 8 + ((B.Puffs - 1) % 8), SteamAt(B.Puffs - 1), FVector::UpVector, Way);
+		}
+		if (Age < 40.0 && !B.bOpen)
 		{
 			if (B.bSmoke)
 			{

@@ -646,12 +646,13 @@ namespace TheaterFx
 		/** An opening in a ship's side or deck that smoke comes out of, metres (AIR-SCENE.md item 177; Battle/ShipOpenings
 		 * says which of hers do). Way: the way it faces, level out of a side, up out of a hatch. Share: how thickly, 0 to 1.
 		 * After: seconds from the call until it begins; Seconds: how long it smokes from then on. Over: how far her side goes on
-		 * up above it; Out: how far what is above stands out past it, which the smoke has to get round. bFire: with fire
-		 * behind it. */
+		 * up above it; Out: how far what is above stands out past it, which the smoke has to get round. Climbs: so many times
+		 * as fast as the recipe has it does it climb, and hangs the longer for it (a whole ship open, not a room of hers).
+		 * bFire: with fire behind it. */
 		struct HullMouth
 		{
 			Vec At, Way = Vec(0.0, 0.0, 1.0);
-			double Wide = 1.0, High = 1.0, Share = 1.0, After = 0.0, Seconds = 50.0, Over = 0.0, Out = 0.0;
+			double Wide = 1.0, High = 1.0, Share = 1.0, After = 0.0, Seconds = 50.0, Over = 0.0, Out = 0.0, Climbs = 1.0;
 			bool bFire = true;
 		};
 		/** Smoke out of a ship's own opening (the recipe's hull_smoke; without it, or without the filmed smoke, nothing, and

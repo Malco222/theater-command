@@ -226,6 +226,7 @@ void FBattleEffects::End()
 	bFilmFires = bNoFilmFires = bFilmBursts = bNoFilmBursts = false;
 	Holder.Reset();
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
+	LampShine = UsualLampShine;
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
@@ -384,7 +385,7 @@ UPointLightComponent* FBattleEffects::MakeLamp(AActor* Owner, USceneComponent* P
 	Lamp->SetCastShadows(false);
 	Lamp->IntensityUnits = ELightUnits::Candelas;
 	Lamp->bUseInverseSquaredFalloff = true;
-	Lamp->SetSpecularScale(0.1f);
+	Lamp->SetSpecularScale(LampShine);
 	Lamp->SetIntensity(0.0f);
 	Lamp->RegisterComponent();
 	Lamp->SetVisibility(false);
@@ -396,10 +397,8 @@ void FBattleEffects::LampsByRule()
 	// (the look review of 25 November: under a scene's rule (the sea's) a lamp is a gun flash of 6,600 to 58,000 cd
 	// reaching 115 to 360 m and lit for 6 to 12 frames. Lumen's surface cache is lit over several frames and cannot
 	// follow it: it would cost GPU time and leave an after-glow on hulls and water. So such lamps light directly
-	// only, and put nothing into the volumetric fog. Nor any shine: on the sea's smooth face the point of a lamp that
-	// strong stood as a ruled line of white dashes under a burning ship (the Mac's pictures of 24 December). Lamps made
-	// without a rule (ground, air) are never touched: the engine's defaults, 1 and 1, and MakeLamp's 0.1, as ever; a rule
-	// taken back to the default puts them back)
+	// only, and put nothing into the volumetric fog. Lamps made without a rule (ground, air) are never touched: the
+	// engine's defaults, 1 and 1, as ever; a rule taken back to the default puts them back. Their shine is SetLampShine's)
 	const float Indirect = AskedRule.Asks() ? 0.0f : 1.0f;
 	for (int32 Index = 0; Index < LampsInUse; ++Index)
 	{
@@ -407,7 +406,18 @@ void FBattleEffects::LampsByRule()
 		{
 			LampLights[Index]->SetIndirectLightingIntensity(Indirect);
 			LampLights[Index]->SetVolumetricScatteringIntensity(Indirect);
-			LampLights[Index]->SetSpecularScale(0.1f * Indirect);
+		}
+	}
+}
+
+void FBattleEffects::SetLampShine(float Share)
+{
+	LampShine = FMath::Clamp(Share, 0.0f, 1.0f);
+	for (TWeakObjectPtr<UPointLightComponent>& Lamp : LampLights)
+	{
+		if (Lamp.IsValid())
+		{
+			Lamp->SetSpecularScale(LampShine);
 		}
 	}
 }
@@ -698,6 +708,7 @@ void FBattleEffects::HullSmoke(int32 Id, const FHullMouth& Mouth)
 		Is.Seconds = Mouth.Seconds;
 		Is.Over = Mouth.Over;
 		Is.Out = Mouth.Out;
+		Is.Climbs = Mouth.Climbs;
 		Is.bFire = Mouth.bFire;
 		Core.HullSmoke(Time(), Id, Is);
 	});

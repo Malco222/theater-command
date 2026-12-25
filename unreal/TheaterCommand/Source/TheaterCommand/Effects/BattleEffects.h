@@ -208,11 +208,12 @@ public:
 	double WoundFor(const FString& Size) const;
 	/** One of a ship's own openings that smoke comes out of (AIR-SCENE.md item 177; which of hers: Battle/ShipOpenings): its
 	 * place and the way it faces in the world, its size in metres; how thickly it smokes (0 to 1), how many seconds from now
-	 * it begins and how long it goes on; how far her side goes on up over it and how far what is above stands out past it. */
+	 * it begins and how long it goes on; how far her side goes on up over it and how far what is above stands out past it;
+	 * how many times as fast as the recipe has it does it climb (a whole ship open, not a room of hers). */
 	struct FHullMouth
 	{
 		FVector At = FVector::ZeroVector, Way = FVector::UpVector;
-		float Wide = 1.0f, High = 1.0f, Share = 1.0f, After = 0.0f, Seconds = 50.0f, Over = 0.0f, Out = 0.0f;
+		float Wide = 1.0f, High = 1.0f, Share = 1.0f, After = 0.0f, Seconds = 50.0f, Over = 0.0f, Out = 0.0f, Climbs = 1.0f;
 		bool bFire = true;
 	};
 	/** The recipe has hull_smoke (battle-fx-hullsmoke.json laid over it) and the smoke is filmed: else none of these draws. */
@@ -470,6 +471,11 @@ public:
 	 *     on her side); with the hour's own light (step 11) at night every row lights at full (about 1.6 lux by the gun).
 	 * Rows and numbers: Content/Effects/battle-fx.json muzzle._naval, and the sea's effects-lamps-for-sea.md. */
 	void SetLampRule(const TheaterFx::Battle::LampRule& Rule);
+
+	/** How much a flash's or a fire's lamp shines in what it lights (a light's specular scale): 0.1 as ever, 0 over water.
+	 * On the sea's smooth face the point of so strong a lamp stood as a ruled, broken white line under every burning ship
+	 * (the Mac's pictures of 24 and 25 December); its light stays. The stage asks for it with its sea. Kept until End. */
+	void SetLampShine(float Share);
 	/** Everything gone: a new battle. */
 	void Clear();
 
@@ -537,6 +543,8 @@ private:
 	TWeakObjectPtr<UPointLightComponent> LampLights[MostLamps];
 	int32 LampsInUse = 2;
 	TheaterFx::Battle::LampRule AskedRule; // (SetLampRule's, kept for Begin; the default until a scene asks)
+	static constexpr float UsualLampShine = 0.1f;
+	float LampShine = UsualLampShine; // (SetLampShine's)
 	UPointLightComponent* MakeLamp(AActor* Owner, USceneComponent* Parent);
 	int32 LampsAsked() const; // (the rule's Most, else game.max_lamps; never over MostLamps)
 	void LampsByRule(); // (under a scene's rule, its lamps light directly only: no Lumen bounce, no fog)

@@ -456,10 +456,10 @@ namespace
 				FLampStandIn Lamp;
 				Lamp.Temperature = 6500.0f;
 				const float Warm = Today::KelvinAfter(true, &Lamp);
-				FLampStandIn Kept5800;
-				Kept5800.Temperature = 5800.0f;
-				Today::KelvinAfter(true, &Kept5800);
-				Must("the key's warmth, 5,800 K", SameFloat(L.Kelvin, Warm) && Kept5800.Sets == 0 && !L.bPerPixelTransmittance, Name);
+				FLampStandIn Kept6500;
+				Kept6500.Temperature = 6500.0f;
+				Today::KelvinAfter(true, &Kept6500);
+				Must("the key's warmth, 6,500 K", SameFloat(L.Kelvin, Warm) && Kept6500.Sets == 0 && !L.bPerPixelTransmittance, Name);
 				Must("no exposure, grade or smoke hour of its own", L.Bias == 0.0 && L.Saturation == 1.0 && L.BlueGain == 1.0 &&
 					SameColour(L.HourLight, FLinearColor::White), Name);
 				Must("the unlit and the self-lit pieces at 1, no stars", L.UnlitShare == 1.0 && L.SelfLitShare == 1.0 && L.StarShare == 0.0 && L.Stars.Visible == 0.0, Name);
@@ -484,7 +484,7 @@ namespace
 			}
 		}
 		DayShim::Line.clear();
-		const char* Order[] = { "mode", "the hour", "the stage's sun, untouched", "the key, Want's 7.0", "the fills, Want's 0.75", "the sky light, SkyWant's 0.72", "the key's warmth, 5,800 K",
+		const char* Order[] = { "mode", "the hour", "the stage's sun, untouched", "the key, Want's 7.0", "the fills, Want's 0.75", "the sky light, SkyWant's 0.72", "the key's warmth, 6,500 K",
 			"no exposure, grade or smoke hour of its own", "the unlit and the self-lit pieces at 1, no stars", "SkyOnScreen as SkyColour (221/221/223 bare, -TheaterSeaSky=)", "SeaSkyLight as SeaParts' (229/230/231 under the fit's grade bare; the grade's switches)",
 			"the sea material's sky, MovingSea's SkyColour and SkyHigh", "the sea material's own haze, MovingSea's HazeTop and HazeReach (0.6 and 5 km bare, -TheaterSeaHaze=)",
 			"the haze, TakeTheRoom's then AirHaze's (bare: from 15 km, twice the room's 0.00045, falloff 0.006, wholly opaque at most; -TheaterAirHaze=), in HazeInk", "the day under the water, ReadSun's",
@@ -1149,7 +1149,7 @@ namespace
 				Last = K;
 			}
 			const Look Six = LookOf(Lit(6.0), StageSun{}, A), Five = LookOf(Lit(2.0), StageSun{}, A);
-			Check("field: the key exactly 5,800 K above 12 degrees, easing to 6,500 K by 6, with the atmosphere's per-pixel transmittance on",
+			Check("field: the key 6,500 K at every height of the sun, with the atmosphere's per-pixel transmittance on",
 				bExact && bDown && Six.Kelvin == TwilightKelvin && Five.Kelvin == TwilightKelvin && Six.bPerPixelTransmittance, "6 deg " + Num(Six.Kelvin, 0) + " K");
 		}
 		// Overcast and rain.

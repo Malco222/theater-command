@@ -125,6 +125,10 @@ public:
 	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). An air battle comes to it through AirWaves,
 	 * below. Never called, as by Pearl Harbor and Midway, or with a sea made before it: the whitecaps as ever. */
 	void TearCaps(UTexture2D* Lace);
+	/** The sea battle's own breaking waves, after TearCaps (Battle/SeaCaps.h): a picture torn from the first in place of the smooth
+	 * ovals drawn for the view from high over Pearl Harbor, which stood round the ships like scraps of paper. Nothing where
+	 * TearCaps could do nothing. Never called by the air battles, Pearl Harbor and Midway: theirs as they are. */
+	void RoughCaps();
 	/** What lies on this sea told how it moves and what it mirrors (the sea battle's oil, Battle/SeaOilInk.inl): the picture of its
 	 * ripples, the six vectors it is read by, how the waves fold far off and the sky in them, by the names M_StageSea has for them.
 	 * False, and To as it was, where the sea lies still. */
@@ -332,6 +336,9 @@ public:
 	/** Where ship Id broke in two: the sea's face over her cut where she lies now (world) and when her end came (the
 	 * scene's seconds, as Sink was given them); false unless she has broken in two. */
 	bool BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const;
+	/** Where the longer part of a ship her magazine tore in two goes into the sea (world, a metre over it): what burns inside
+	 * her comes out there. False for any other ship, and once that part is under. */
+	bool TornMouth(int32 Id, double Now, FVector& OutWorld) const;
 	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
 	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
 	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
@@ -543,6 +550,9 @@ private:
 	/** What tears the whitecaps under an air battle (FleetSwell::MakeLace), made once, AirWaves. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaLace;
+	/** The sea battle's breaking waves' picture (RoughCaps), once it is wanted. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SeaRough;
 	/** Its shore: where the water lies calm, in a lee, open to the ocean, and how far from the edge (SeaFace::MakeShore),
 	 * made from this stage's land, reef and works when it is raised. */
 	UPROPERTY()

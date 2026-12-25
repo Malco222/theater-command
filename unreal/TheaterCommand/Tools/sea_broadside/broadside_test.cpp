@@ -9,6 +9,8 @@
 //     to the most a second; without the film, or without the overlay, every frame as it was to the byte;
 //   - the camera: for every recording that has a broadside, on the side she fires to, off her bow or her quarter, low, clear
 //     of the fire, with the ship and the blast in the picture, and no other ship between;
+//   - anti-aircraft bursts over the fleet: black, then grey and pulled apart down the wind, none a round dot, and in every
+//     recording few enough for the kit's room;
 //   - that the scene (Battle/SeaBattle.cpp) asks this core for each of them, and only under the switch.
 //
 //     Tools/sea_broadside/run.sh [out folder]
@@ -353,6 +355,41 @@ namespace
 			std::printf("       what it costs, seen from the broadside's own camera: %d pieces at most (%d with today's rows), the picture covered %.1f times over at most (%.1f), %.0f picture-seconds in all (%.0f)\n",
 				MostPieces, WasPieces, MostCover, WasCover, SumCover, SumWas);
 
+			// One turret's old smoke, from across the wind: drawn out down it and thin, not the round ball it stood as until 25 December
+			// (each piece weighed by how much it covers; the same without "thins", as it was, beside it).
+			double LongFor[2] = { 0.0, 0.0 }, Thick[2] = { 0.0, 0.0 };
+			const std::string Mine = std::string("muzzle.") + R.Row + ".blast.";
+			const double Aged = 0.6 * Over.Numbers[Mine + "smoke_s.0"];
+			for (int Way = 0; Way < 2; ++Way)
+			{
+				FxLamps::JsonRecipe Rows2 = Over;
+				if (Way == 0) { Rows2.Numbers[Mine + "thins"] = 0.0; }
+				const Vec DownWind = Vec(-3.0, 6.0, 0.0).Unit(Vec()), Cloud = Vec(0.0, 0.5 * Long, R.High) + Vec(-3.0, 6.0, 0.0) * Aged;
+				const Battle::View Across = Looking(Cloud + Vec(-DownWind.Y, DownWind.X, 0.05) * (12.0 * Long), Cloud);
+				Battle One;
+				Begin(One, Rows2, true);
+				Look(One, 0.9, Across);
+				One.Muzzle(1.0, Vec(0.0, 0.0, R.High), Vec(0.0, 1.0, 0.25).Unit(Vec()), R.Row, "water");
+				for (double T = 1.0; T < 1.0 + Aged; T += 0.1) { Look(One, T, Across); }
+				const int Laid = One.Draw(1.0 + Aged, Across);
+				const size_t Each = static_cast<size_t>(One.PerPuff());
+				double Weight = 0.0, X = 0.0, Z = 0.0, Xx = 0.0, Zz = 0.0, Dense = 0.0;
+				for (size_t I = 0; I < static_cast<size_t>(Laid) * Each; ++I)
+				{
+					const double W = One.Colours()[I * 4 + 3] / 255.0, Px = (One.Points()[I] - Cloud).Dot(DownWind), Pz = One.Points()[I].Z;
+					Weight += W;
+					X += W * Px;
+					Z += W * Pz;
+					Xx += W * Px * Px;
+					Zz += W * Pz * Pz;
+					Dense = std::max(Dense, W);
+				}
+				Weight = std::max(Weight, 1.0e-9);
+				LongFor[Way] = std::sqrt(std::max(Xx / Weight - X * X / (Weight * Weight), 0.0) / std::max(Zz / Weight - Z * Z / (Weight * Weight), 1.0e-9));
+				Thick[Way] = Dense;
+			}
+			Check(LongFor[1] > 2.0 && LongFor[1] > 1.4 * LongFor[0] && Thick[1] < 0.8 && Thick[1] < 0.8 * Thick[0], "its old smoke is drawn out down the wind and thin, no round ball", Say("%.1f times as long as high (%.1f as it was)", LongFor[1], LongFor[0]) + Say(", at its thickest %.2f (%.2f)", Thick[1], Thick[0]));
+
 			// Its light on her own side, her deck and the water by her: a lamp of the kit's, which the engine hangs. As bright as
 			// today's row's, and going down with the ball.
 			double Lit[3] = { 0.0, 0.0, 0.0 };
@@ -686,6 +723,137 @@ namespace
 		Check(With > 0 || Recordings.empty(), "recordings with a broadside", Say("%.0f of %.0f", With, static_cast<double>(Recordings.size())));
 	}
 
+	// ---- Anti-aircraft bursts over the fleet (battle-fx-sea-flak.json) ----
+
+	/** One frame's bursts from across the wind: Pieces, how many of them film, the thickest of them, the mean of their colour
+	 * (0 black to 1 white), and how much longer than high the smoke stands. */
+	struct Puffs { int Pieces = 0, Filmed = 0; double Thick = 0.0, Pale = 0.0, LongFor = 0.0; };
+	Puffs PuffsOf(Battle& Kit, double Now, const Battle::View& Eye, const Vec& DownWind)
+	{
+		Puffs Out;
+		const size_t Laid = static_cast<size_t>(Kit.Draw(Now, Eye)), Each = static_cast<size_t>(Kit.PerPuff());
+		double Weight = 1.0e-9, X = 0.0, Z = 0.0, Xx = 0.0, Zz = 0.0;
+		for (size_t K = 0; K < Laid; ++K)
+		{
+			double Most = 0.0;
+			for (size_t I = K * Each; I < (K + 1) * Each; ++I)
+			{
+				const uint8_t* C = &Kit.Colours()[I * 4];
+				const double W = C[3] / 255.0, Px = Kit.Points()[I].Dot(DownWind), Pz = Kit.Points()[I].Z;
+				Most = std::max(Most, W);
+				Weight += W;
+				X += W * Px;
+				Z += W * Pz;
+				Xx += W * Px * Px;
+				Zz += W * Pz * Pz;
+				Out.Pale += W * (C[0] + C[1] + C[2]) / 765.0;
+			}
+			Out.Pieces += Most > 0.0 ? 1 : 0;
+			Out.Filmed += Most > 0.0 && Kit.Films().size() >= (K + 1) * Battle::FilmTold && Kit.Films()[K * Battle::FilmTold] > 1.5f ? 1 : 0;
+			Out.Thick = std::max(Out.Thick, Most);
+		}
+		Out.Pale /= Weight;
+		Out.LongFor = std::sqrt(std::max(Xx / Weight - X * X / (Weight * Weight), 0.0) / std::max(Zz / Weight - Z * Z / (Weight * Weight), 1.0e-9));
+		return Out;
+	}
+
+	void Bursts(const std::string& Project, const std::vector<std::string>& Recordings)
+	{
+		std::printf("anti-aircraft bursts\n");
+		const std::string Rows = Project + "/Content/Effects/";
+		FxLamps::JsonRecipe Painted, Filmed, Alone;
+		if (!Lay(Rows + "battle-fx.json", Painted) || !Lay(Rows + "battle-fx.json", Filmed) || !Lay(Rows + "battle-fx-sea-flak.json", Filmed) || !Lay(Rows + "battle-fx-sea-flak.json", Alone))
+		{
+			Check(false, "their recipe read");
+			return;
+		}
+		bool bOwn = !Alone.Numbers.empty();
+		for (const auto& [Path, Number] : Alone.Numbers) { bOwn = bOwn && Path.rfind("air_flak.heavy.filmed.", 0) == 0; }
+		Check(bOwn, "the overlay changes no number the recipe already has");
+		const Vec DownWind = Vec(-3.0, 6.0, 0.0).Unit(Vec());
+		auto Fly = [&](int Number, const std::vector<double>& Ages)
+		{
+			const Vec At(170.0 * Number, 90.0 * Number, 420.0);
+			Battle Kit;
+			Begin(Kit, Filmed, true);
+			const Battle::View Eye = Looking(At + Vec(-DownWind.Y, DownWind.X, 0.0) * 900.0, At);
+			Kit.Draw(0.9, Eye);
+			Kit.AirFlak(1.0, At, "heavy");
+			std::vector<Puffs> Out;
+			for (const double Age : Ages) { Out.push_back(PuffsOf(Kit, 1.0 + Age, Eye, DownWind)); }
+			return Out;
+		};
+		constexpr int Many = 40;
+		double Pale[2] = { 0.0, 0.0 }, LongFor[2] = { 0.0, 0.0 };
+		int Most = 0, NotFilmed = 0, Left = 0, Alive[2] = { 0, 0 };
+		for (int K = 0; K < Many; ++K)
+		{
+			const std::vector<Puffs> Is = Fly(K, { 0.6, 14.0, 24.0, 32.0, 45.0 });
+			Most = std::max(Most, Is[0].Pieces);
+			NotFilmed += Is[0].Pieces - Is[0].Filmed;
+			for (size_t I = 0; I < 2; ++I) { Pale[I] += Is[I].Pale / Many; LongFor[I] += Is[I].LongFor / Many; }
+			Alive[0] += Is[2].Pieces > 0 ? 1 : 0;
+			Alive[1] += Is[3].Pieces > 0 ? 1 : 0;
+			Left += Is[4].Pieces;
+		}
+		Check(NotFilmed == 0 && Most <= 11, "all of it billows, eleven at most", Say("%.0f painted, %.0f at most", NotFilmed, Most));
+		Check(Pale[0] < 0.25 && Pale[1] > 1.4 * Pale[0], "black as it bursts, grey after", Say("%.2f of white after half a second, %.2f after 14", Pale[0], Pale[1]));
+		Check(LongFor[1] > 1.3 * LongFor[0] && LongFor[1] > 1.4, "and pulled apart down the wind, no round dot", Say("%.2f times as long as high, %.2f after 14 s", LongFor[0], LongFor[1]));
+		Check(Alive[0] > Many / 2 && Alive[1] < Alive[0] && Alive[1] > 0 && Left == 0, "not all gone at once, and none left after 45 s", Say("of %.0f, %.0f stand after 24 s, %.0f after 32", Many, Alive[0], Alive[1]));
+		{
+			Battle Was, Is;
+			Begin(Was, Painted, false);
+			Begin(Is, Filmed, false);
+			const Battle::View Eye = Looking(Vec(900.0, 0.0, 300.0), Vec(0.0, 0.0, 420.0));
+			bool bSame = true;
+			for (Battle* Kit : { &Was, &Is }) { Kit->Draw(0.9, Eye); Kit->AirFlak(1.0, Vec(0.0, 0.0, 420.0), "heavy"); }
+			for (const double T : { 1.05, 2.0, 6.0, 12.0 }) { Was.Draw(T, Eye); Is.Draw(T, Eye); bSame = bSame && SumOf(Was) == SumOf(Is); }
+			Check(bSame, "without the film's sheet every puff to the byte as before");
+		}
+		for (const std::string& Path : Recordings)
+		{
+			SeaFeed::Recording Rec;
+			std::string Error;
+			if (!SeaFeed::ReadRecording(ReadAll(Path), Rec, Error) || Rec.Views.empty())
+			{
+				continue; // (said by the cameras)
+			}
+			SeaShow::Show Show(Rec.Seed ? Rec.Seed : 239);
+			Show.SetField(Rec.Board);
+			Show.SetMine(SeaFeed::SideOf(Rec.Views.front().Head.Me));
+			const double Mid = Rec.Board.Size * 0.5;
+			Show.Eye = SeaShow::Vec(Mid, Mid - 3000.0, 900.0);
+			Battle Kits[2];
+			Begin(Kits[0], Painted, true);
+			Begin(Kits[1], Filmed, true);
+			size_t Given = 0;
+			int Fell = 0, High[2] = { 0, 0 };
+			for (double T = Rec.Views.front().Head.T, Ends = Rec.Views.back().Head.T; T <= Ends + 1e-6; T += 0.5)
+			{
+				for (; Given < Rec.Views.size() && (Given == 0 || Rec.Views[Given - 1].Head.T <= T + 1e-9); ++Given) { const SeaFeed::Frame& F = Rec.Views[Given]; Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact); }
+				Show.Advance(T);
+				Vec Seen;
+				bool bAny = false;
+				for (const SeaShow::Fx& E : Show.Effects)
+				{
+					if (E.Kind != SeaShow::FxKind::Flak) { continue; }
+					Seen = Vec(E.At.X, E.At.Y, E.At.Z);
+					bAny = true;
+					++Fell;
+					for (Battle& Kit : Kits) { Kit.AirFlak(T, Seen, E.What.c_str()); }
+				}
+				Show.Effects.clear();
+				if (!bAny) { continue; }
+				const Battle::View Eye = Looking(Seen + Vec(2500.0, -4000.0, 500.0), Seen);
+				for (int K = 0; K < 2; ++K) { High[K] = std::max(High[K], Kits[K].Draw(T, Eye)); }
+			}
+			if (Fell > 0)
+			{
+				Check(High[1] <= 1200, Path.substr(Path.find_last_of('/') + 1) + ": its bursts leave the kit's 3,000 pieces room", Say("%.0f bursts, %.0f pieces at most, %.0f as they were painted", Fell, High[1], High[0]));
+			}
+		}
+	}
+
 	// ---- The scene ----
 
 	void Scene(const std::string& Project)
@@ -701,6 +869,7 @@ namespace
 				Pin{ "her lean, added to her heel under it", "Ship.Heel + (Under ? Under->Shudder(Ship.Key, S.BattleT) : 0.0) + (bBroadside ? LeanOf(Ship) : 0.0)" },
 				Pin{ "her turrets' ripple by it, else as before", "bBroadside ? SeaBroadside::Of(Ship.Class).Between : ShipTurrets::RippleOf(bBattleship, bDestroyer)" },
 				Pin{ "their run back by it, else as before", ": ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer))" },
+				Pin{ "the bursts' rows laid over, unless the old ones are asked for", "TEXT(\"TheaterSeaOldFlakPuffs\")))\n\t{\n\t\tEffects->LayOver(TEXT(\"battle-fx-sea-flak.json\"));" },
 				Pin{ "the eye of the broadside from the core", "SeaBroadside::EyeOf(" }, Pin{ "its end chosen as the shot is planned", "SeaBroadside::EndOf(" } })
 		{
 			Check(Has(Cpp, P.Line), P.What, "SeaBattle.cpp");
@@ -722,7 +891,9 @@ int main(int Count, char** Args)
 	Leans();
 	Guns();
 	Blasts(Project);
-	Cameras(std::vector<std::string>(Args + 2, Args + Count));
+	const std::vector<std::string> Recordings(Args + 2, Args + Count);
+	Bursts(Project, Recordings);
+	Cameras(Recordings);
 	Scene(Project);
 	std::printf(Failed ? "sea_broadside: %d FAILED\n" : "sea_broadside: all passed\n", Failed);
 	return Failed ? 1 : 0;
