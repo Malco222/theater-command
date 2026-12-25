@@ -211,6 +211,178 @@ namespace
 		Check(Plates == 0 && Wide * 20 < Small, "and its foot narrower than it was and half see-through, hardly ever wider than its body: no plate under it");
 	}
 
+	/** The deck's hills and valleys (item 197): the same tiles on swells, the sun on the swells' near sides. */
+	void TheHills()
+	{
+		int Moved = 0, Out = 0, Skies = 0, Other = 0, Tiles = 0, Lit = 0, Dark = 0, MostDrawn = 0, MostFlat = 0, Untold = 0;
+		// (how alike the heights of two neighbours are: 1 the same, 0 nothing to do with each other)
+		struct Alike
+		{
+			double N = 0.0, A = 0.0, B = 0.0, AA = 0.0, BB = 0.0, AB = 0.0;
+			void Add(double X, double Y)
+			{
+				N += 1.0;
+				A += X;
+				B += Y;
+				AA += X * X;
+				BB += Y * Y;
+				AB += X * Y;
+			}
+			double Is() const { return (AB / N - A / N * (B / N)) / std::sqrt(std::max(1e-9, (AA / N - A / N * (A / N)) * (BB / N - B / N * (B / N)))); }
+		} Seam, Within;
+		double Sunny = 0.0, Shady = 0.0, High = 0.0, Low = 0.0, HighAll = 0.0, Mean = 0.0;
+		long SunnyN = 0, ShadyN = 0;
+		for (uint64_t Seed = 1; Seed <= 12; ++Seed)
+		{
+			for (const double Thick : { 1100.0, 600.0, 320.0 })
+			{
+				AirSky::Day Day;
+				Day.bGiven = true;
+				Day.bDeck = true;
+				Day.Base = 900.0;
+				Day.Top = 900.0 + Thick;
+				AirSky::Placing At;
+				At.Seed = Seed;
+				At.TargetX = 50000.0;
+				At.TargetY = 70000.0;
+				At.bBreak = true;
+				At.bFilm = true;
+				const double Bearing = 0.7 * static_cast<double>(Seed);
+				const AirGroundLight::Way Winter = SunAt(13.0, Bearing * 180.0 / Pi), Summer = SunAt(60.0, Bearing * 180.0 / Pi);
+				At.Sun = AirSky::Vec(Winter.X, Winter.Y, Winter.Z);
+				const AirSky::Field Flat = AirSky::Lay(Day, At);
+				At.bHills = true;
+				const AirSky::Field Now = AirSky::Lay(Day, At);
+				At.Sun = AirSky::Vec(Summer.X, Summer.Y, Summer.Z);
+				const AirSky::Field Noon = AirSky::Lay(Day, At);
+				++Skies;
+				Untold += Flat.bHills || !Now.bHills || Flat.HillsMean.G != 1.0f || !(Now.HillsMean.G > 0.66f && Now.HillsMean.G < 0.95f) || Noon.HillsMean.G < Now.HillsMean.G - 0.02f;
+				Mean += static_cast<double>(Now.HillsMean.G);
+				Moved += Flat.Clouds.size() != Now.Clouds.size();
+				double Deepest = 1e9, Tallest = -1e9;
+				for (size_t K = 0; K < std::min(Flat.Clouds.size(), Now.Clouds.size()); ++K)
+				{
+					const AirSky::Cloud &A = Flat.Clouds[K], &B = Now.Clouds[K];
+					Moved += A.At.X != B.At.X || A.At.Y != B.At.Y || A.At.Z != B.At.Z || A.W != B.W || A.H != B.H || A.Fate != B.Fate || A.bScrap != B.bScrap;
+					if (B.bScrap)
+					{
+						continue;
+					}
+					++Tiles;
+					const AirSky::Puff &Top = Now.Puffs[static_cast<size_t>(B.First)], &Lid = Flat.Puffs[static_cast<size_t>(A.First)];
+					const double Foot = std::min(Now.Base, Lid.At.Z - 0.55 * Lid.R * Lid.Flat); // (the thinnest decks' flat tiles hang 20 m under)
+					for (int J = B.First; J < B.First + B.Count; ++J)
+					{
+						const AirSky::Puff& P = Now.Puffs[static_cast<size_t>(J)];
+						if (!P.bFlatFoot)
+						{
+							Out += P.At.Z + 0.55 * P.R * P.Flat > Now.Top + 20.0 || P.At.Z - 0.55 * P.R * P.Flat < Foot - 1.0;
+						}
+						Other += P.Lit < -0.46 || P.Lit > 1.41;
+					}
+					Deepest = std::min(Deepest, Top.At.Z + 0.55 * Top.R * Top.Flat);
+					Tallest = std::max(Tallest, Top.At.Z + 0.55 * Top.R * Top.Flat);
+					Lit += Top.Lit > 0.7;
+					Dark += Top.Lit < 0.1;
+				}
+				if (Thick > 1000.0)
+				{
+					High += Tallest - Deepest;
+					HighAll += 1.0;
+				}
+				Low = std::max(Low, (Tallest - Deepest) / Thick);
+				// (a tile that has a higher one sunward of it is in shade more often than one that has a lower one there)
+				for (size_t K = 0; Thick > 1000.0 && K < Now.Clouds.size(); K += 5)
+				{
+					const AirSky::Cloud& C = Now.Clouds[K];
+					if (C.bScrap)
+					{
+						continue;
+					}
+					double Near = 1e18, NextZ = 0.0;
+					for (const AirSky::Cloud& O : Now.Clouds)
+					{
+						const double D = std::hypot(O.At.X - C.At.X - 1000.0 * std::cos(Bearing), O.At.Y - C.At.Y - 1000.0 * std::sin(Bearing));
+						if (!O.bScrap && D < Near)
+						{
+							Near = D;
+							NextZ = Now.Puffs[static_cast<size_t>(O.First)].At.Z;
+						}
+					}
+					const AirSky::Puff& Mine = Now.Puffs[static_cast<size_t>(C.First)];
+					if (Near < 500.0 && std::fabs(NextZ - Mine.At.Z) > 40.0)
+					{
+						(NextZ > Mine.At.Z ? Shady : Sunny) += Mine.Lit;
+						++(NextZ > Mine.At.Z ? ShadyN : SunnyN);
+					}
+				}
+				// (across the laid square's edge, where its copy stands: no step in the hills there)
+				if (Thick > 1000.0)
+				{
+					for (const AirSky::Cloud& C : Now.Clouds)
+					{
+						if (C.bScrap || C.At.X - Now.Origin.X > 900.0)
+						{
+							continue;
+						}
+						const double Mine = Now.Puffs[static_cast<size_t>(C.First)].At.Z;
+						for (const AirSky::Cloud& O : Now.Clouds)
+						{
+							if (!O.bScrap && std::hypot(O.At.X - AirSky::Period - C.At.X, O.At.Y - C.At.Y) < 900.0)
+							{
+								Seam.Add(Mine, Now.Puffs[static_cast<size_t>(O.First)].At.Z);
+							}
+							else if (!O.bScrap && O.At.X - C.At.X > 0.0 && std::hypot(O.At.X - C.At.X, O.At.Y - C.At.Y) < 900.0)
+							{
+								Within.Add(Mine, Now.Puffs[static_cast<size_t>(O.First)].At.Z);
+							}
+						}
+					}
+				}
+				if (Seed <= 3)
+				{
+					AirSky::Painter Before, After;
+					std::vector<AirSky::Vec> Points;
+					std::vector<uint8_t> Paints;
+					for (const double Up : { 2300.0, 4600.0 })
+					{
+						const AirSky::Vec Eye(At.TargetX - 6000.0, At.TargetY - 14000.0, Up);
+						Before.Paint(Flat, Eye, AirSky::Vec(), At.Sun, AirSky::Rgb(1.0f, 1.0f, 1.0f), Points, Paints);
+						After.Paint(Now, Eye, AirSky::Vec(), At.Sun, AirSky::Rgb(1.0f, 1.0f, 1.0f), Points, Paints);
+						MostFlat = std::max(MostFlat, Before.Drawn());
+						MostDrawn = std::max(MostDrawn, After.Drawn());
+					}
+				}
+			}
+		}
+		AirSky::Day Fair;
+		Fair.bGiven = true;
+		AirSky::Placing At;
+		At.bFilm = true;
+		const AirSky::Field Heaps = AirSky::Lay(Fair, At);
+		At.bHills = true;
+		const AirSky::Field Still = AirSky::Lay(Fair, At);
+		bool bSame = !Still.bHills && Heaps.Puffs.size() == Still.Puffs.size();
+		for (size_t K = 0; bSame && K < Heaps.Puffs.size(); ++K)
+		{
+			bSame = Heaps.Puffs[K].At.Z == Still.Puffs[K].At.Z && Heaps.Puffs[K].Lit == Still.Puffs[K].Lit;
+		}
+		std::printf("  %d tiles in %d skies, %.0f m from the lowest top to the highest in a deck 1,100 m thick; %.0f in 100 in full sun, %.0f in shade\n", Tiles, Skies, High / std::max(1.0, HighAll),
+			100.0 * Lit / std::max(1, Tiles), 100.0 * Dark / std::max(1, Tiles));
+		std::printf("  %.2f lit where the ground of cloud falls toward the sun, %.2f where it rises; the whole %.2f as bright as a flat lid; %d lumps drawn at most, %d before\n", Sunny / static_cast<double>(std::max(1L, SunnyN)),
+			Shady / static_cast<double>(std::max(1L, ShadyN)), Mean / std::max(1, Skies), MostDrawn, MostFlat);
+		Check(Moved == 0, "every tile lies where it did, as wide, as thick and as soon cleared: the same gaps over the target");
+		Check(Out == 0 && Low < 0.55, "every tile's body stays inside the deck, thick or thin");
+		Check(High > 170.0 * HighAll, "hills and valleys: 170 m or more between them");
+		Check(Lit * 4 > Tiles && Dark * 8 > Tiles && Dark * 2 < Tiles, "a quarter or more in full sun, an eighth or more in shade, never half");
+		Check(SunnyN > 200 && ShadyN > 200 && Sunny / static_cast<double>(SunnyN) > Shady / static_cast<double>(ShadyN) + 0.35, "the slopes toward the sun are bright, those behind a hill in shade");
+		Check(Untold == 0 && Other == 0, "the whole is up to a third less bright, which the far sheet is told, and no less so under a high sun");
+		std::printf("  neighbours' heights %.2f alike across the laid square's edge, %.2f within it\n", Seam.Is(), Within.Is());
+		Check(Seam.N > 100.0 && Seam.Is() > 0.35 && Seam.Is() > Within.Is() - 0.15, "no step where the laid square repeats");
+		Check(MostDrawn < 1.3 * MostFlat, "for at most three lumps in ten more to draw");
+		Check(bSame, "a day of single clouds has none of it");
+	}
+
 	std::string Read(const std::string& Path)
 	{
 		std::ifstream In(Path);
@@ -234,6 +406,12 @@ namespace
 		size_t Lids = 0;
 		for (size_t K = Sky.find("(!Cl.bScrap || Cl.bTorn)"); K != std::string::npos; K = Sky.find("(!Cl.bScrap || Cl.bTorn)", K + 1)) ++Lids;
 		Check(Lids == 2, "a rag is drawn from the deck's own shapes by the painter and on the graphics chip alike");
+		const size_t Asked = Main.find("S.SkyPlace.bHills = "), Laid = Main.find("S.Sky = AirSky::Lay(S.Board.Cloud, S.SkyPlace);");
+		const std::string Hills = Asked == std::string::npos ? "" : Main.substr(Asked, Main.find(";", Asked) - Asked);
+		Check(Asked < Laid && Has(Hills, "S.SkyPlace.bFilm &&") && Has(Hills, "!S.Board.bNight") && Has(Hills, "TheaterAirFlatDeck"), "a deck by day gets its hills before it is laid, with the real-looking clouds alone and not with -TheaterAirFlatDeck");
+		const size_t Sheet = Main.find("void AAirBattle::LayDeckSheet()"), Ends = Main.find("\n}\n", Sheet);
+		const std::string Far = Sheet == std::string::npos ? "" : Main.substr(Sheet, Ends - Sheet);
+		Check(Has(Far, "Byte(Sky.HillsMean.R)") && Has(Far, "FColor(Red, Green, Blue, Share)"), "the sheet that carries it on to the horizon is as bright as its tiles taken together");
 	}
 }
 
@@ -245,6 +423,8 @@ int main(int Argc, char** Argv)
 	TheScraps();
 	std::printf("The small clouds at sea\n");
 	TheSmallOnes();
+	std::printf("The deck's hills and valleys\n");
+	TheHills();
 	if (Argc > 2 && std::string(Argv[1]) == "--source")
 	{
 		std::printf("The scene\n");

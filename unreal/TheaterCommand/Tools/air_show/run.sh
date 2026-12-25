@@ -1286,7 +1286,8 @@ for C in "$CXX" clang++; do
 done
 # ---- A target on land at a winter noon (AIR-SCENE.md item 168, release 2, 24 December 2026). air_noon_ground_test: the light the
 # flat country gets from a sun 4 to 90 degrees up; the scraps of cloud in the break over the target, rags and no longer balls of
-# cotton, over 40 skies; the small clouds at sea, domed and on no plate, over 20 (item 194); and the scene's side, read from its source. A few seconds. Built and run with clang++ too where it is. ----
+# cotton, over 40 skies; the small clouds at sea, domed and on no plate, over 20 (item 194); a deck's hills and valleys, thick and thin, over 36
+# (item 197); and the scene's side, read from its source. A few seconds. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_noon_ground_test.cpp" \

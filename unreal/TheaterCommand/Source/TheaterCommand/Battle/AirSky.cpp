@@ -89,6 +89,47 @@ namespace AirSky
 		double Across(double D) { return D - Period * Nearest(D / Period); }
 
 		std::atomic<uint64_t> Layings { 0 };
+
+		/**
+		 * The hills and valleys of a deck's top (AIR-SCENE.md item 197): long swells along the wind that bend as they go,
+		 * heaps 2.2 km and lumps 1.1 km across on them, all of it repeating with the laid square. And how much sun each
+		 * place has: its slope toward the sun or away from it, whether a hill between it and the sun stands in the way, and
+		 * how deep in a hollow it lies.
+		 */
+		struct Hills
+		{
+			double High = 0.0; // (from the deepest hollow to the highest crown, metres)
+			Vec SunFlat;
+			double SunAcross = 1.0; // (how much of the sun's light comes from the side: nearly all of it in winter, half from 60 degrees up)
+			double SunSlope = 1.0;  // (how far the sun's line rises over each metre)
+			double OriginX = 0.0, OriginY = 0.0, LatX = 2.0, LatY = 3.0, Turn = 0.0;
+			uint64_t Seed = 0;
+
+			/** 0 in the deepest hollow, 1 on the highest crown. */
+			double At(double X, double Y) const
+			{
+				const double LX = X - OriginX, LY = Y - OriginY;
+				const double Bend = Noise(LX, LY, Period / 8.0, 8, Seed + 11) - 0.5;
+				const double Swell = 0.5 + 0.5 * std::cos(10.0 * Pi * (LatX * LX + LatY * LY) / Period + Turn + 1.6 * Pi * Bend);
+				const double Heap = Noise(LX, LY, Period / 20.0, 20, Seed + 12), Lump = Noise(LX, LY, Period / 40.0, 40, Seed + 13);
+				return Smooth((0.3 * Swell + 0.45 * Heap + 0.25 * Lump - 0.25) / 0.5);
+			}
+
+			/** The light of a tile there, as Puff::Lit counts it for a deck's tile, a quarter of what the painter's Tone is asked
+			 * for: over 1 on a crown's sunny side (a flat lid's tiles have 0.9 to 1), below 0 in a hollow in shade. */
+			double Lit(double X, double Y) const
+			{
+				const double Here = At(X, Y), Step = 500.0;
+				const double Fall = High * (At(X - SunFlat.X * Step, Y - SunFlat.Y * Step) - At(X + SunFlat.X * Step, Y + SunFlat.Y * Step)) / (2.0 * Step);
+				double Shaded = 0.0;
+				for (int J = 1; J <= 5; ++J)
+				{
+					const double T = 450.0 * J;
+					Shaded = std::max(Shaded, (High * (At(X + SunFlat.X * T, Y + SunFlat.Y * T) - Here) - 0.9 * T * SunSlope) / 160.0);
+				}
+				return 0.45 + 3.1 * SunAcross * Fall + Here - 0.5 - 1.1 * Clamp(Shaded, 0.0, 1.0);
+			}
+		};
 	}
 
 	const Vec Wind(3.0, -2.0, 0.0);
@@ -920,6 +961,7 @@ namespace AirSky
 		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
 		F.bBreak = P.bBreak;
 		F.bFilm = P.bFilm;
+		F.bHills = P.bHills && D.bDeck;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1375,6 +1417,19 @@ namespace AirSky
 				int Index = 0;
 			};
 			std::vector<Spot> Spots;
+			// (item 197: the hills and valleys the tiles stand on, no more than the deck's own thickness has room for)
+			Hills Land;
+			Land.High = std::min(420.0, 0.38 * Thick);
+			Land.SunFlat = SunFlat;
+			Land.SunAcross = std::hypot(Sun.X, Sun.Y);
+			Land.SunSlope = std::max(0.0, Sun.Z) / std::max(1e-6, Land.SunAcross);
+			Land.OriginX = F.Origin.X;
+			Land.OriginY = F.Origin.Y;
+			Land.LatX = LatX;
+			Land.LatY = LatY;
+			Land.Turn = RollTurn;
+			Land.Seed = NoiseSeed;
+			double Bright = 0.0; // (its tiles' sun, for HillsMean)
 			for (int GX = 0; GX < TilesAcross; ++GX)
 			{
 				for (int GY = 0; GY < TilesAcross; ++GY)
@@ -1397,7 +1452,8 @@ namespace AirSky
 					// (one tile in five with a cell standing 100 to 200 m proud of the lid, the rest flat: the art director's
 					// round 18d steer, one lid under the inversion, not a field of heaps)
 					const double LumpRoll = Roll.U();
-					const int Lumps = LumpRoll < 0.2 ? 1 : 0;
+					// (with hills most tiles have one: it is they that make a hill of its tiles)
+					const int Lumps = LumpRoll < (F.bHills ? 0.8 : 0.2) ? 1 : 0;
 					double LumpAt[3][3];
 					for (double (&Each)[3] : LumpAt)
 					{
@@ -1423,10 +1479,22 @@ namespace AirSky
 					const double Room = std::min(200.0, 0.2 * Th);
 					const double FlatTop = std::max(0.15, std::min(0.6, 0.95 * Th / R) - Room / (1.495 * R));
 					const double HalfTop = 0.55 * R * FlatTop;
-					const double TopZ = std::min(Foot + Th - Room, Foot + Th - Room - 0.9 * HalfTop + (N - 0.5) * std::min(60.0, 0.1 * Th));
+					double TopZ = std::min(Foot + Th - Room, Foot + Th - Room - 0.9 * HalfTop + (N - 0.5) * std::min(60.0, 0.1 * Th));
+					if (F.bHills)
+					{
+						// (its body never under the deck's foot, where a thin deck has no room for a valley)
+						TopZ = std::max(TopZ - 0.6 * Land.High * (1.0 - Land.At(X, Y)), std::min(TopZ, Foot + HalfTop));
+					}
 					Puff& Floor = Add(Vec(X, Y, TopZ), R, FlatTop, 0.9 + 0.1 * Clamp((N - 0.22) / 0.78, 0.0, 1.0), 0.85, 2);
 					Floor.Soft = 0.3;
 					Floor.Trough = 0.2;
+					if (F.bHills)
+					{
+						// (its light by the hill it stands on, no two tiles quite the same; its rim darker against the next)
+						Floor.Trough = 0.38;
+						Floor.Lit = Clamp(Land.Lit(X, Y) + 0.5 * (Hash(GX, GY, NoiseSeed + 21) - 0.5), -0.45, 1.4);
+						Bright += Clamp((0.25 * Floor.Lit + 0.54 - 0.35) / 0.55, 0.0, 1.0);
+					}
 					// (its proud cell, broad and low, its top 100 to 200 m over the lid's; drawn out to FarAll)
 					for (int J = 0; J < Lumps; ++J)
 					{
@@ -1435,6 +1503,10 @@ namespace AirSky
 						const double LumpZ = std::min(Foot + Th - 1.0, TopZ + 0.55 * R * FlatTop * 0.9 + Proud - 0.55 * M * Flat);
 						Puff& Lump = Add(Vec(X + LumpAt[J][0] * R, Y + LumpAt[J][1] * R, LumpZ), M, Flat, 0.95, 0.8, 1);
 						Lump.Soft = 0.3;
+						if (F.bHills)
+						{
+							Lump.Lit = Clamp(Land.Lit(Lump.At.X, Lump.At.Y) + 0.15, -0.45, 1.4);
+						}
 					}
 					if ((GX + GY) % 2 == 0)
 					{
@@ -1449,6 +1521,15 @@ namespace AirSky
 					C.Count = static_cast<int>(F.Puffs.size()) - C.First;
 					Spots.push_back({ X, Y, R, static_cast<int>(F.Clouds.size()) - 1 });
 				}
+			}
+			if (F.bHills && !Spots.empty())
+			{
+				// (the share of the way from the shaded side's paint to the sunlit top's that its tiles have, beside the 0.79 of
+				// a flat lid's: the paints as the painter's Tone blends them, the shaded side's under the clouds' ink of 1.3)
+				const double Share = Bright / static_cast<double>(Spots.size()), Flat = 0.79;
+				auto Beside = [Share, Flat](float Sunny, float Shady) { return static_cast<float>((Shady / 1.3 + (Sunny - Shady / 1.3) * Share) / (Shady / 1.3 + (Sunny - Shady / 1.3) * Flat)); };
+				const Rgb& Dark = F.bFilm ? FilmShadeSide : ShadeSide;
+				F.HillsMean = Rgb(Beside(SunSide.R, Dark.R), Beside(SunSide.G, Dark.G), Beside(SunSide.B, Dark.B));
 			}
 			// A few scraps of cloud left in the ships' hole (the art director): small and thin, at the deck's top, none
 			// within 2.4 km of the ships, the hole's edge 700 m off; not tiles of the deck (falls pass through them).
