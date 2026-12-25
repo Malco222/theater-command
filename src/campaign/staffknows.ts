@@ -169,7 +169,34 @@ export interface StaffEye {
 /** A staff's eye for this reading, or null where it reads the true map (the switch off, the player's country, the fog lifted). */
 export function staffEye(g: Game, nat: string, character: StaffCharacter): StaffEye | null {
   if (!underFog(g, nat)) return null;
-  return { nat, sight: sightOf(g, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g, nat), typical: new Map(), located: null, spread: new Map() };
+  const K = eyesNow !== null && eyesNow.g === g ? eyesNow : null;
+  if (!K) return freshEye(g, nat, character);
+  const k = `${nat}|${character}`;
+  let eye = K.eyes.get(k);
+  if (!eye) K.eyes.set(k, (eye = freshEye(g, nat, character)));
+  return eye;
+}
+const freshEye = (g: Game, nat: string, character: StaffCharacter): StaffEye =>
+  ({ nat, sight: sightOf(g, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g, nat), typical: new Map(), located: null, spread: new Map() });
+
+/**
+ * (Speed, the far map: the month's wait, 25 December 2026.) A staff's eyes kept between its own orders. An eye works
+ * out what it sees, what its side has located and where it reckons the rest to stand once, and keeps that for as long
+ * as it is used (`typical`, `located`, `spread`). But a staff weighing its landings (ai.ts hop, by staff.ts
+ * holdsAshore) asked for a new eye for every force, harbour and shore it tried, and each walked the whole chart and
+ * every corps again: a tenth of a late month's wait. Inside `staffEyesKept` the same staff of the same character is
+ * handed the eye it had, with what that eye has worked out. The staff asks its questions inside and gives its orders
+ * outside, and empties `eyes` with every order of its own (as navy.ts seaReadingKept has it), so no eye is read
+ * across a move, a fight or a new report, and each answer is the one a new eye would give. Inside another it adds nothing.
+ */
+export interface EyesKept { g: Game | null; eyes: Map<string, StaffEye> }
+let eyesNow: EyesKept | null = null;
+export const eyesKept = (): EyesKept => ({ g: null, eyes: new Map() });
+export function staffEyesKept<T>(g: Game, kept: EyesKept, f: () => T): T {
+  if (eyesNow) return f();
+  if (kept.g !== g) { kept.g = g; kept.eyes.clear(); }
+  eyesNow = kept;
+  try { return f(); } finally { eyesNow = null; }
 }
 
 /**

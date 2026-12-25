@@ -23,7 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
-import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
+import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { cratesLeft, cratesSailed } from './cratedair';
@@ -54,7 +54,7 @@ import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { REARGUARD, rearguardOn, staffRearguard } from './rearguard';
 import { SIGHT, divisionsBand, sightOf } from './intel';
-import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
+import { STAFF_FOG, eyesKept, genericDiv, reckonSeen, staffEye, staffEyesKept, staffKnows, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
 import { helpAsks, helpTold, openingLanded, openingTold, standsBy } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, byLorry, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fedNextMonth, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
@@ -2574,6 +2574,12 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     else cameFor.set(c.id, r.id);
   }
   const forShore = (c: Corps, r: Region): boolean => { const f = cameFor.get(c.id); return f === undefined || f === r.id; };
+  // (Speed, the month's wait: the seas are read once between this staff's own orders, and its eye made once, not again
+  // for every shore, harbour and force. A question is asked inside the reading (`ask`), an order never; each order
+  // gives up what was kept (`moved`). navy.ts seaReadingKept, staffknows.ts staffEyesKept.)
+  const seas = seaKept(), eyes = eyesKept();
+  const ask = <T>(f: () => T): T => seaReadingKept(g, seas, () => staffEyesKept(g, eyes, f));
+  const moved = (): void => { seas.r = null; eyes.eyes.clear(); };
   // The nearest harbour with a force that will do, and that force. With `now`, only one that can sail this month.
   const pickFor = (r: Region, now: boolean): { q: Region; w: Corps[]; far: number; warned: boolean; sea: number } | null => {
     const defended = fought(r);
@@ -2603,10 +2609,11 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
   for (const r of rank) {
     if (liftLeft(g, nat) < 1) break;
     if (!mine(r, false)) continue;
-    const pick = pickFor(r, true);
+    const pick = ask(() => pickFor(r, true));
     if (!pick) continue;
     taken(pick.w);
     done.add(r.id);
+    moved();
     const res = landCorps(g, pick.w, r);
     if (!res.ok) continue;
     for (const c of pick.w) { c.hold = false; delete g.flags[`st:hopUp:${c.id}`]; delete g.flags[`st:hopFor:${c.id}`]; }
@@ -2621,9 +2628,9 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (aims >= HOP_AIMS) break;
     const ahead = S.soon.includes(r);
     if (done.has(r.id) || !mine(r, ahead) || aside(r)) continue;
-    const pick = pickFor(r, false);
+    const pick = ask(() => pickFor(r, false));
     if (!pick) { wanting.push(r); continue; }
-    const plan = ahead ? null : planLanding(g, pick.w, r);
+    const plan = ahead ? null : ask(() => planLanding(g, pick.w, r));
     const cnt = `st:hopStuck:${nat}:${r.id}`, at = `st:hopStuckAt:${nat}:${r.id}`;
     if (plan && !plan.why && plan.risk > D.risk) {
       const k = g.flags[at] === g.turn - 1 ? g.flags[cnt] ?? 0 : 0;
@@ -2669,22 +2676,33 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     const near: Corps[] = [], far: Corps[] = [];
     for (const [id, cs] of quays) {
       const q = g.regions[id];
-      const inReach = !!seaPath(g, nat, q, r, { max: range, surprise: true });
+      const inReach = !!ask(() => seaPath(g, nat, q, r, { max: range, surprise: true }));
       for (const c of cs) { if (inReach) { if (forShore(c, r)) near.push(c); } else if (fresh(c) && !(leavesHome(g, nat, q) && mayLeave(g, nat) < 1)) far.push(c); }
     }
     if (!far.length) continue;
     near.sort(byWorth); far.sort(byWorth);
-    const havens = g.regions
+    const havens = ask(() => g.regions
       .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !harbourShut(g, nat, p) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
       // (Release 2, twooceans.ts, behind its switch: only to a harbour with a way to that shore open to the troopships now.)
       .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: !twoOceansOn(g) })?.length ?? Infinity }))
       .filter((x) => x.far < Infinity)
-      .sort((a, b) => a.far - b.far || a.p.id - b.p.id);
+      .sort((a, b) => a.far - b.far || a.p.id - b.p.id));
     const room = (p: Region): number => roomLeft(g, p, nat, friendlyUnits(g, p, nat).length);
+    // (Speed, the month's wait: a force is put to this shore's tests once, not again for every harbour it might be
+    // brought up to. The tests read the force and the shore, nothing of the harbour, and no order is given before the
+    // harbours have all been tried. Kept apart by whether supply had been drawn afresh when it was asked, so that a
+    // kept answer is one asked of the same supply.)
+    const tried = new Map<string, boolean>();
+    const will = (w: Corps[]): boolean => {
+      const k = `${g.supplyDirty ? 0 : 1}:${w.map((c) => c.id).join(',')}`;
+      let v = tried.get(k);
+      if (v === undefined) tried.set(k, (v = ask(() => shipsFor(g, w, r) && enough(w, r, defended) && holdsAshore(g, nat, r, w))));
+      return v;
+    };
     // (One of them alone, the weakest that will do; failing that, as many of the strongest as make the wave with those
     // in reach that stand at one harbour with room, the nearest such: a wave sails from one harbour, `pickFor`.)
     // (Nobody is brought up for a shore the landing ships will not carry him to: `shipsFor`, as in `does`.)
-    let send: Corps[] | null = [...far].reverse().filter((c) => shipsFor(g, [c], r) && enough([c], r, defended) && holdsAshore(g, nat, r, [c])).slice(0, 1);
+    let send: Corps[] | null = [...far].reverse().filter((c) => will([c])).slice(0, 1);
     let at: Region | null = null;
     if (!send.length) {
       send = null;
@@ -2699,7 +2717,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
           if (!havenTakes(g, p, nat, add, c, space)) { if (islandOf(g, p)) continue; break; }
           if (!lands(g, r, [...w, ...add, c])) continue;
           add.push(c);
-          if (shipsFor(g, [...w, ...add], r) && enough([...w, ...add], r, defended) && holdsAshore(g, nat, r, [...w, ...add])) { send = add; at = p; break; }
+          if (will([...w, ...add])) { send = add; at = p; break; }
         }
         if (send) break;
       }
@@ -2709,6 +2727,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       if (liftLeft(g, nat) < 1) break;
       const from = g.regions[c.reg];
       const to = at ? (room(at) > 0 && shipMove(g, c, at) ? at : null) : havens.find((x) => room(x.p) > 0 && shipMove(g, c, x.p))?.p;
+      moved();
       if (!to) continue;
       c.hold = true;
       g.flags[`st:hopUp:${c.id}`] = g.turn;

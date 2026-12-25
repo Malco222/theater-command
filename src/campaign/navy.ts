@@ -713,6 +713,24 @@ export function seaReading<T>(g: Game, f: () => T): T {
 }
 const readingOf = (g: Game): SeaReading | null => (reading !== null && reading.g === g ? reading : null);
 
+/**
+ * (Speed, the far map: the month's wait, 25 December 2026.) A sea reading a staff keeps between its own orders. ai.ts
+ * hop asks, for every shore it wants and from every harbour it holds, the way by sea and with it each sea's balance,
+ * and only now and then gives an order: in a late month of the whole world the same search from the same harbour was
+ * made again for every shore, and every sea's two sides counted again inside each (a fifth of the month's wait, and
+ * more where two navies hop). The staff opens the reading for a question (`seaReadingKept`) and it is closed as the
+ * question returns, so no order is ever given inside one; what it found is kept for the staff's next question, and
+ * the staff gives it up (sets `r` to null) with every order of its own. So nothing kept is read across a move, as
+ * `seaReading` has it, and the answers are the ones asking afresh would give. Inside another reading it adds nothing.
+ */
+export interface SeaKept { r: SeaReading | null }
+export const seaKept = (): SeaKept => ({ r: null });
+export function seaReadingKept<T>(g: Game, kept: SeaKept, f: () => T): T {
+  if (reading) return f();
+  reading = kept.r !== null && kept.r.g === g ? kept.r : (kept.r = { g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
+  try { return f(); } finally { reading = null; }
+}
+
 /** A sea is closed to a nation's troopships and supply ships when the enemy is much the stronger there. */
 export function closedTo(g: Game, z: number, nat: string): boolean {
   const R = readingOf(g);
