@@ -1,8 +1,9 @@
 // How a land battle the player fights opens (the speed thread, 25 December 2026). In the Mac's logs of 24 December 26 of
 // them: from the click the campaign's map stood still 3 to 8 s, the field showed for a third of a second and stood still
-// again three to seven times. Two switches go at it, both 0 as they come: tc.Speed.StraightCloth makes the dressed men's
+// again three to seven times. Two switches go at it, both 0 as they come and set on by their rows of the ship list
+// (Brian's card of 25 December, "Show the name and date"): tc.Speed.StraightCloth makes the dressed men's
 // meshes over all the cores (shorter), tc.Speed.BattleCard stands a title card before it until the picture runs (hidden,
-// and the first of these switches the player sees). Held here: neither on by itself, the old ways whole behind them,
+// and the first of these switches the player sees). Held here: each on by its row alone, the old ways whole behind them,
 // nothing of the battle lost behind the card, its rule played over the Mac's own openings, and the night's piece that
 // times them. The meshes point by point: Tools/straight_cloth/run.sh. The card drawn: Tools/battle_card/run.sh.
 // @ts-ignore (node's own modules)
@@ -35,12 +36,17 @@ const compiler = ['g++', 'clang++'].find((c) => {
 });
 
 describe('a land battle\'s opening', () => {
-  it('has both switches off as they come, on no list of the game\'s', () => {
-    for (const name of ['StraightCloth', 'BattleCard']) {
+  it('has both switches off as they come, and each set on by one row of the ship list, by Brian\'s card', () => {
+    const rows = source('Release2Ship.cpp').split('\n');
+    for (const [name, id] of [['StraightCloth', 'straightcloth'], ['BattleCard', 'battlecard']]) {
       expect(speed).toMatch(new RegExp(`CVar${name}\\(\\s*TEXT\\("tc\\.Speed\\.${name}"\\), 0,`));
       expect(speed).toMatch(new RegExp(`bool ${name}\\(\\)\\s*\\{\\s*return CVar${name}\\.GetValueOnGameThread\\(\\) != 0;`));
-      expect(source('Release2Ship.cpp')).not.toContain(`tc.Speed.${name}`);
-      expect(source('Campaign/TheaterSpeed.h')).toContain(` *   tc.Speed.${name}`);
+      const own = rows.filter((line) => line.includes(`tc.Speed.${name}`));
+      expect(own).toHaveLength(1);
+      expect(own[0]).toMatch(new RegExp(`^\\t\\t\\{ TEXT\\("${id}"\\), EKind::Variable, TEXT\\("Speed: [^"]+"\\), TEXT\\("[^"]{80,}Off: [^"]+"\\), TEXT\\("tc\\.Speed\\.${name}"\\), true, TEXT\\("ON by `));
+      expect(own[0]).toContain('card of 25 Dec 2026 15:09Z');
+      const entry = between(source('Campaign/TheaterSpeed.h'), ` *   tc.Speed.${name} `, name === 'BattleCard' ? ' * And the census' : ' *   tc.Speed.BattleCard ');
+      expect(entry).toContain(`the ship list's row "${id}" sets it on`);
     }
   });
 });
@@ -119,12 +125,15 @@ describe('the title card', () => {
 describe('the night\'s piece that times them', () => {
   const piece = between(night, '\nlandopen() {', '\n# every picture of the project made ready once');
 
-  it('is flown by its name only, as built first and last, in a game that has both switches', () => {
+  it('is flown by its name only, without either switch first and last, in a game that has both', () => {
     const byDefault = night.split('\n').find((l) => l.startsWith('[ $# -gt 0 ] || set -- ')) ?? '';
     expect(byDefault).not.toBe('');
     expect(byDefault).not.toContain('speed-landopen');
     expect(night).toContain('speed-landopen) if has "tc.Speed.StraightCloth" Campaign/TheaterSpeed.cpp && has "tc.Speed.BattleCard" Campaign/TheaterSpeed.cpp; then once "$NOW$n" landopen "$n"');
-    expect(piece).toContain('for way in "" tc.Speed.StraightCloth=1 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" "";');
+    // (the ship list sets both on, so the launches without them say so)
+    expect(piece).toContain('bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0;');
+    expect(piece).toContain('for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" "$bare";');
+    expect(piece).toContain('"-TheaterSet=$way"');
   });
 
   it('is read by the words the game writes', () => {

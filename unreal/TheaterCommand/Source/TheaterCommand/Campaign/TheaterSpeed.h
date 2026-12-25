@@ -627,15 +627,17 @@ class APlayerController;
  *                         266 at Normandy, and a sixth again in the middle of that fight as men of two new kinds arrive
  *                         (the Mac, 24 December 2026). Read as men come. The same points, triangles, colours and
  *                         settings in the same order, held to the old way's by Tools/straight_cloth, so the same
- *                         picture, on less memory a point (four or five pairs of coordinates for eight). STILL FOR
- *                         MEASURING.
+ *                         picture, on less memory a point (four or five pairs of coordinates for eight). Since 25
+ *                         December 2026 the ship list's row "straightcloth" sets it on, by Brian's card, while the Mac
+ *                         shows no fault of it.
  *   tc.Speed.BattleCard   0 (default). 1: a land battle the player fights opens behind a title card, its name and date on
  *                         black, which goes up before the field is laid and clears once the men and vehicles are there
  *                         and eight frames in a row were quick; the battle's clock stands with it. Before, the
  *                         campaign's map stood still 3 to 8 s after the click, and then the field, shown for a blink,
  *                         stood still again three to seven times, 0.8 to 2.2 s in all (26 battles' openings on the Mac,
  *                         24 December 2026). It hides those waits and does not shorten them. The first of these switches
- *                         that the player sees, so it stays off until it has been shown to him.
+ *                         that the player sees: Brian's card of 25 December 2026, "Show the name and date", and since then
+ *                         the ship list's row "battlecard" sets it on, while the Mac shows no fault of it.
  *                         "-TheaterNoBattleCard" leaves it out of a run. Read as a battle opens.
  *                         Battle/LandBattleCard.cpp, Battle/BattleOpening.h (when it may lift), Tools/battle_card.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
