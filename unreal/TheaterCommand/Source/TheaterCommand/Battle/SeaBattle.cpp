@@ -1908,6 +1908,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaSplashFilm=1 refused: its pictures are drawn with the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
+		// (and what they fling out on every side, the kit's own: FBattleEffects::SetFilm reads the same word, for the air battles'
+		// columns too)
+		bFlungWater = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaFling=", bFilmedColumns, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaFling=1 refused: it is part of the filmed columns of water, and -TheaterSeaSplashFilm=1 is not on. Taken as off."));
+		}
 	}
 	// (and a hit on a ship, which from where the camera watches showed nothing at all: a tank shell's few sparks and a puff three
 	// metres wide. -TheaterSeaStruck=1: a ball of fire that turns into its own smoke, out of the filmed fires' sheet, and a ship
@@ -3960,7 +3967,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		case SeaShow::FxKind::Splash:
 			if (Kit)
 			{
-				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(SeaSplashRows::Shell(E.What, E.Size, bSplashRows)), TEXT("water"));
+				const char* Column = SeaSplashRows::Shell(E.What, E.Size, bSplashRows);
+				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
+				if (bFlungWater)
+				{
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong); // (its water coming down on a ship beside it)
+				}
 			}
 			if (E.Size >= 280.0)
 			{
@@ -3989,7 +4001,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		case SeaShow::FxKind::NearMiss:
 			if (Kit)
 			{
-				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(SeaSplashRows::NearMiss(E.What, bSplashRows)), TEXT("water"));
+				const char* Column = SeaSplashRows::NearMiss(E.What, bSplashRows);
+				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
+				if (bFlungWater)
+				{
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong);
+				}
 			}
 			if (E.What == "bomb250")
 			{

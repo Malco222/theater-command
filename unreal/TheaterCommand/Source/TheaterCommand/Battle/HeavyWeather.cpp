@@ -1,6 +1,7 @@
 #include "Battle/HeavyWeather.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/SeaDeluge.h"
 #include "Battle/SeaShow.h"
 #include "Battle/ShipIce.h"
 #include "Effects/BattleEffects.h"
@@ -25,6 +26,9 @@ namespace HeavyWeatherParts
 		FHoldWater(const FHoldWater&) = delete;
 		FHoldWater& operator=(const FHoldWater&) = delete;
 	};
+
+	/** Metres from the eye's ground point: further off no splash on a deck is seen (Deluge). */
+	static constexpr double DelugeFarM = 4000.0;
 }
 
 void FHeavyWeather::Open(TUniquePtr<FHeavyWeather>& Held, bool bSpray, bool bGale, uint64 Seed)
@@ -123,6 +127,42 @@ void FHeavyWeather::Ice(AAirStage* Stage, const SeaShow::Field& Board, double Wi
 		Stage->SetFrost(Frost);
 	}
 	UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(ShipIce::Line(Frost, Board.Month).c_str()));
+}
+
+void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
+                           const TMap<int32, double>& DrawnLong)
+{
+	using namespace HeavyWeatherParts;
+	const double High = Kit && Stage && Kit->HasFilmFling() ? SeaDeluge::HighOf(Row) : 0.0;
+	if (!(High > 0.0) || FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM))
+	{
+		return;
+	}
+	for (const SeaShow::ShipOut& S : Show.Ships())
+	{
+		if (!S.bShown || S.Dived > 0.5 || S.Doing == SeaShow::Fate::Sinking || S.Doing == SeaShow::Fate::Gone)
+		{
+			continue;
+		}
+		SeaDeluge::Ship Her;
+		const double* Drawn = DrawnLong.Find(S.Key);
+		Her.X = S.At.X;
+		Her.Y = S.At.Y;
+		Her.Heading = FMath::DegreesToRadians(S.Heading);
+		Her.Speed = S.Speed;
+		Her.Long = Drawn ? *Drawn : S.Long;
+		Her.Beam = S.Beam;
+		const FVector Goes = World(S.Speed * FMath::Sin(Her.Heading), S.Speed * FMath::Cos(Her.Heading), 0.0, UnitsPerMetre);
+		const uint64 Seed = static_cast<uint64>(static_cast<int64>(X * 16.0)) * 73856093ull ^ static_cast<uint64>(static_cast<int64>(Y * 16.0)) * 19349663ull ^ static_cast<uint64>(S.Key);
+		for (const SeaDeluge::Fall& F : SeaDeluge::Over(X, Y, High, Her, Seed))
+		{
+			FVector Deck;
+			if (Stage->DeckUnder(World(F.X, F.Y, 0.0, UnitsPerMetre), Deck))
+			{
+				Kit->WaterAboard(Deck, Goes, static_cast<float>(F.After), static_cast<float>(F.High));
+			}
+		}
+	}
 }
 
 void FHeavyWeather::Say(const TUniquePtr<FHeavyWeather>& Held)

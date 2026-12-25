@@ -128,6 +128,9 @@ namespace SeaLookSwitches
 		{ "TheaterSeaBroadside=", "0", "with Fire", "broadside", true },
 		// (and the columns of water, which stood like white claws on the Mac that day: moving pictures, in the filmed fires' material)
 		{ "TheaterSeaSplashFilm=", "0", "with Fire", "splashes", true },
+		// (the next day, "Make the water missed shots dramatic", "With water splashing out everywhere": they fling water out on
+		// every side, and it comes down on a ship close by, Battle/SeaDeluge.h)
+		{ "TheaterSeaFling=", "0", "with SplashFilm", "splashes", true },
 		// (and a hit on a ship, which showed nothing from where the camera watches: a ball of fire that turns into its own smoke)
 		{ "TheaterSeaStruck=", "0", "with Fire", "struck ships", true },
 		// (and a magazine that goes up: the great blast, its cloud, and her hull torn in two)

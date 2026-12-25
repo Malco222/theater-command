@@ -479,6 +479,9 @@ private:
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
+	/** And what those columns fling out on every side (-TheaterSeaFling=1, only with them: the kit's SetFilm reads the same word),
+	 * which comes down on a ship close by (FHeavyWeather::Deluge). Off: a miss is one straight column. */
+	bool bFlungWater = false;
 	/** And what a hit on a ship shows (-TheaterSeaStruck=1, only with the fires: battle-fx-sea-struck.json over the kit's recipe):
 	 * a ball of fire as big as the shell that turns into its own black smoke, left astern of her; and a ship lost to fire burns
 	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
