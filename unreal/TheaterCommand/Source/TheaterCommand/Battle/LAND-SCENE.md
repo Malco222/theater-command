@@ -689,6 +689,15 @@ of the trunk. In `LandTree.cpp`, for the Near trees' wood only (the far levels a
   trunk's, and its lower points are drawn down along it, so the two read as one piece.
 - Bends in limbs of 8 cm and more are rounded (they were from 14 cm). A tree's triangles are as many as before.
 
+### Spruce woods with a skyline (a repair, the row `sprucedepth`, ON; written 25 November, switched on 25 December)
+
+Seen from a field or from the hill a spruce wood was a box with a comb on it: every tree of a stand of one height, in
+rows 4.6 m apart. In `LandFarm.cpp` (farmland, summer and winter), with the word: a stand's age changes over some 60 m,
+every tree has its own height, one in twelve is gone, one in twelve stands proud of its stand, and young spruces fill the
+wood's edge. About 2,900 trees fewer on a farmland field (58,488 things standing against 61,380 at Vinnitsa), nothing new
+to load. The trunks that tanks drive round (`bigtrees`) are read from the trees as they stand. Off:
+`-TheaterR2Without=sprucedepth`.
+
 ### Rivers (release 2, the row `riverwater`)
 
 OFF until Brian has seen it. (Brian, 23 and 24 December 2026: "the tanks are driving in the
