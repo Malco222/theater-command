@@ -3229,6 +3229,8 @@ bool ALandBattle::Open()
 	S.Holes.Lit = GroundLit;
 	// (the thrown soil laid on the ground as drawn, its flat triangles, so its thin edge never sinks under them)
 	S.Holes.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
+	// (and never over a hedge bank: it ends at the bank's foot)
+	S.Holes.Bank = [FieldPtr](double X, double Y) { return FieldPtr->BankRise(X, Y); };
 	// (release 2: the trenches of a dug-in line, -TheaterLandTrial=trenches: whoever stands in one stands on its floor, and
 	// a hole torn over it is laid over its walls; off: none are dug, and nothing here asks)
 	S.Holes.Trench = nullptr;
