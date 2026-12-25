@@ -42,6 +42,10 @@ namespace AirDesk
 		/** The row "flyNextMoment": he passes a quiet stretch over (N), so the clock runs fast as before the formations meet,
 		 * for as long as this stands (set each frame before Step). False: never, as it was. */
 		bool bPass = false;
+		/** (Release 2, a raid by night, the row flyNight) The raid has come to the target's lights (Desk::AtTheLights, set
+		 * each frame before Step): the run-up is over as if the formations had met. By night no fighter may meet it before
+		 * the bombs, and the searchlights, the flares and the choice between them are what he came for. */
+		bool bLights = false;
 		/** Battle seconds to run for Real seconds; Tag is the field's top-left tag (empty for none). */
 		double Step(double Real, const AirFeed::Top& Head, double Scale, std::string& Tag);
 		/** The last Step ran fast (past half way from the player's pace to x10): a bomb's rush near the eye, timed for
@@ -401,6 +405,14 @@ namespace AirDesk
 		bool CanStrafe() const { return OnTroops() && ColumnTheirs(); }
 		/** (Release 2, the row flyNight) It is his own raid, by night: the night's orders are his to give. */
 		bool ByNight() const { return Sky.Dark.bGiven && Me == "att"; }
+		/**
+		 * (The same) The foremost bombers are within LightsM of the target, or the first flares are down; from then on true.
+		 * The rules drop the first flares as the leaders come within 12 km (data/battle/air-night.json, flares.lead:
+		 * air_night_test holds the two together); a kilometre before that is some 23 real seconds at x1, in which he sees the
+		 * searchlights sweep and finds his orders before he has to choose. Never by day.
+		 */
+		static constexpr double LightsM = 13000.0;
+		bool AtTheLights() const { return bLightsNear; }
 
 	private:
 		AirFeed::Sky Sky;
@@ -413,6 +425,7 @@ namespace AirDesk
 		RaidClock Raid;
 		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
 		bool bStarted = false;
+		bool bLightsNear = false;              // (release 2, a raid by night: AtTheLights)
 		double KnotShown = 0.5;                // the bar's knot as drawn, eased toward KnotOf
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed
 		std::map<int, AirFeed::Label> LabelsNow;
