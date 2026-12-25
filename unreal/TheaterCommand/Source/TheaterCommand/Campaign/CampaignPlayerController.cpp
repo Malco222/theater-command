@@ -12650,6 +12650,12 @@ int32 ACampaignPlayerController::SeaNear(const FVector2D& MapPoint) const
 	return Best;
 }
 
+const FViewFleet* ACampaignPlayerController::FleetNow(int32 FleetId) const
+{
+	const FCampaignSession* Session = GetSession();
+	return Session ? Session->GetView().Fleets.FindByPredicate([FleetId](const FViewFleet& Each) { return Each.Id == FleetId; }) : nullptr;
+}
+
 bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 {
 	FCampaignSession* Session = GetSession();
@@ -12673,7 +12679,7 @@ bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 	AdviserSaw(3);
 	FleetNext = Fleet->Stance == TEXT("raid") ? TEXT("raid") : Fleet->Stance == TEXT("hunt") ? TEXT("hunt") : TEXT("patrol");
 	FleetHoverSea = INDEX_NONE;
-	CampaignSounds::Play(this, TEXT("ship_horn"), 0.35f);
+	CampaignSounds::Play(this, CampaignSounds::OfFleet(Fleet), 0.35f);
 	RefreshOrders();
 	return true;
 }
@@ -12693,7 +12699,7 @@ bool ACampaignPlayerController::AttackFleetWith(int32 Target, FString* Said)
 	{
 		return true;
 	}
-	CampaignSounds::Play(this, TEXT("ship_horn"), 0.4f);
+	CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.4f);
 	OpenPage(Card);
 	return true;
 }
@@ -13017,7 +13023,7 @@ void ACampaignPlayerController::OrderFleetTo(int32 Zone)
 	FString Note;
 	if (Session->OrderForce(FString::Printf(TEXT("fleet:%d:%d:%s"), FleetInHand, Zone, *FleetNext), Note))
 	{
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.45f);
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
 		Notify(FString::Printf(TEXT("%s sails for the %s, to %s."), *Name, *Sea, FleetNext == TEXT("raid") ? TEXT("raid merchant shipping") : FleetNext == TEXT("hunt") ? TEXT("hunt submarines") : TEXT("patrol")), 5.0);
@@ -13076,7 +13082,7 @@ void ACampaignPlayerController::FleetToNewBase(int32 RegionId)
 	}
 	if (Session->OrderForce(FString::Printf(TEXT("fleetbase:%d:%d"), FleetInHand, RegionId), Note))
 	{
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.45f);
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
 		Notify(FString::Printf(TEXT("%s moves its base to %s, and lies in harbour there for the month."), *Name, *Port), 6.0);
@@ -13104,7 +13110,7 @@ void ACampaignPlayerController::FleetToHarbour()
 	}
 	if (Session->OrderForce(FString::Printf(TEXT("fleet:%d:%d:port"), FleetInHand, Home), Note))
 	{
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.45f);
 		// (1.5.2) Cut off beyond a shut strait it makes for a harbour on its side instead, which becomes its base: the
 		// harbour named is the one it is in now.
 		const FViewFleet* Now = Session->GetView().Fleets.FindByPredicate([this](const FViewFleet& Each) { return Each.Id == FleetInHand; });
@@ -13271,7 +13277,7 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 			PutDownFleet();
 		}
 		ShowForce(Piece->IsFleet(), Piece->GetForceId());
-		CampaignSounds::Play(this, Piece->IsFleet() ? TEXT("ship_horn") : TEXT("fighter_pass"), 0.35f);
+		CampaignSounds::Play(this, Piece->IsFleet() ? CampaignSounds::OfFleet(FleetNow(Piece->GetForceId())) : TEXT("fighter_pass"), 0.35f);
 		return;
 	}
 	if (FleetInHand != INDEX_NONE && !Piece)
@@ -15726,7 +15732,7 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 		}
 		ShowWar(Session->GetView(), Convoys, CarriedFrom);
 		CampaignSounds::Play(this, TEXT("stamp"), 0.7f);
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.4f);
+		CampaignSounds::Play(this, TEXT("ship_answer_transport"), 0.4f);
 		PickedCorps.Reset();
 		for (const FCorpsMove& Convoy : Convoys)
 		{

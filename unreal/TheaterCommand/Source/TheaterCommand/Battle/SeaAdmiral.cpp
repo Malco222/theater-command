@@ -661,6 +661,12 @@ namespace SeaAdmiral
 		if (Sounds.size() < 8 && (Sounds.empty() || Sounds.back() != Sound)) Sounds.emplace_back(Sound);
 	}
 
+	/** A ship picked or marked answers for herself, by the arsenal's key for her kind: the scene turns it into her sound (or a click). */
+	void Desk::Inner::RingShip(Kind What)
+	{
+		Ring(What == Kind::Battleship ? "ship:bb" : What == Kind::Carrier ? "ship:cv" : What == Kind::Cruiser ? "ship:ca" : "ship:dd");
+	}
+
 	// ---- Which ships --------------------------------------------------------------------------------------------------------
 
 	bool Desk::Inner::InHand(int Id) const { return std::find(Hand.begin(), Hand.end(), Id) != Hand.end(); }
@@ -735,7 +741,12 @@ namespace SeaAdmiral
 		Armed = Wanted::None;
 		if (!Hand.empty())
 		{
-			Ring("click");
+			// (the largest of those just taken speaks for them all)
+			const Piece* Speaks = nullptr;
+			for (const int Id : Ids)
+				if (const Piece* P = Find(Id); P && (!Speaks || P->What < Speaks->What)) Speaks = P;
+			if (Speaks) RingShip(Speaks->What);
+			else Ring("click");
 			Learn(0);
 			bCardFolded = true;
 		}
@@ -781,7 +792,8 @@ namespace SeaAdmiral
 	void Desk::Inner::MarkFoe(int Id)
 	{
 		Marked = Marked == Id ? -1 : Id;
-		Ring("click");
+		if (const Piece* P = Find(Marked)) RingShip(P->What);
+		else Ring("click");
 	}
 
 	void Desk::Inner::LookAt(double X, double Y)
