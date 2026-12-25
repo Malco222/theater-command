@@ -33,7 +33,7 @@ namespace AirHudWords
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
 	struct Standing
 	{
-		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; how the battle ended once it is over. */
+		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; how the battle ended once it is over. */
 		std::string Word;
 		/** "Aircraft lost: yours 16, German 1 · the bombs are still to fall". */
 		std::string Why;
