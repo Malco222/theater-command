@@ -701,6 +701,10 @@ namespace LandField
 		/** The mean paint of the slabs of grass as they stand in the bases (the short grass, the tall, the corn): Clutter brings
 		 * its hue some of the way to the ground's; and the corn's, brought to its own crop's as the ground is painted. */
 		Col SlabMean[3];
+		/** On trial, "fullcorn": the eastern and central farmland's corn as thick as the bocage's, and as green or as gold as
+		 * its own field; the mean paint of a bundle as it stands in the bases, sun-linear. */
+		bool bFullCorn = false;
+		Col CornMean;
 		static constexpr int ClutSlots = static_cast<int>(Base::Count) - static_cast<int>(Base::Clut0);
 		Col SlabRg[ClutSlots];         // (its region's own clutter grown as slabs: each slot's mean, black for none)
 		/** Each parcel's plain tone (MapFields' Paint), and a place's: its parcel's, or its strip's; false where nothing is
@@ -1795,6 +1799,7 @@ namespace LandField
 		bWornPaths = !Fd.Trial.empty() && Fd.Tried("worndown");
 		bWallWork = !Fd.Trial.empty() && Fd.Tried("wallwork") && !Fd.bNoWalls;
 		bSlabs = Fd.ThickGrass();
+		bFullCorn = !Fd.Trial.empty() && Fd.Tried("fullcorn");
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
 		bTrenches = !Fd.Trial.empty() && !Fd.bNoTrenches && Fd.Tried("trenches") && LookIs != LandScape::Look::City && LookIs != LandScape::Look::Desert && LookIs != LandScape::Look::Med && !LandScape::IsCityField(Fd);
@@ -4784,6 +4789,13 @@ namespace LandField
 			case Base::Birch: return 15.0;
 			default: return 1.0;
 			}
+		}
+
+		/** A paint's number as the light it gives back, 0 to 1 (the screens' own curve). */
+		double SunLinear(double Byte)
+		{
+			const double V = std::clamp(Byte / 255.0, 0.0, 1.0);
+			return V <= 0.04045 ? V / 12.92 : std::pow((V + 0.055) / 1.055, 2.4);
 		}
 
 		Rgb8 Tint8(double R, double G, double B)
@@ -11782,6 +11794,15 @@ namespace LandField
 				const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
 				(K < 3 ? SlabMean[K] : SlabRg[K - 3]) = Col{ std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
 			}
+		if (bFullCorn)
+		{
+			const BaseMesh& M = At(Base::Wheat);
+			Col Sum;
+			const std::vector<Rgb8>& Cs = M.bGrass ? M.Cards.Colours : M.Near.Colours;
+			for (const Rgb8& C : Cs) Sum = { Sum.R + SunLinear(C.R), Sum.G + SunLinear(C.G), Sum.B + SunLinear(C.B) };
+			const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
+			CornMean = Col{ std::max(0.01, Sum.R / N), std::max(0.01, Sum.G / N), std::max(0.01, Sum.B / N) };
+		}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (what the things men built are made of, for their surface: "wallwork"; without it nothing is said)
 		for (BaseMesh& B : Bases)
@@ -13631,7 +13652,17 @@ namespace LandField
 					}
 					// (and the corn that of its own field as it is painted, light and all, so that from above it is the same crop
 					// that runs on beyond where the bundles end)
-					if (G.bSlabs && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
+					if (G.bFullCorn && G.Rg && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
+					{
+						// (on trial, "fullcorn": a region's corn ripens by its month, green in June and gold in July. A tint
+						// multiplies light, not paint's numbers, so it is reckoned in light: by the numbers a green field's corn
+						// stood orange on it)
+						const Col Paint = Scaled(PaintAt(X, Y, What), 0.96);
+						constexpr double Share = 0.92;
+						P.Tint = Tint8(P.Tint.R / 128.0 * Lerp(1.0, SunLinear(Paint.R) / G.CornMean.R, Share), P.Tint.G / 128.0 * Lerp(1.0, SunLinear(Paint.G) / G.CornMean.G, Share),
+							P.Tint.B / 128.0 * Lerp(1.0, SunLinear(Paint.B) / G.CornMean.B, Share));
+					}
+					else if (G.bSlabs && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
 					{
 						// (a little under the paint and greyer: what stands up takes more of the sun than the ground, and lets some
 						// of it through)
