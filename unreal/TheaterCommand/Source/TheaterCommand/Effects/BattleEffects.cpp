@@ -698,6 +698,7 @@ void FBattleEffects::HullSmoke(int32 Id, const FHullMouth& Mouth)
 		Is.Seconds = Mouth.Seconds;
 		Is.Over = Mouth.Over;
 		Is.Out = Mouth.Out;
+		Is.Climbs = Mouth.Climbs;
 		Is.bFire = Mouth.bFire;
 		Core.HullSmoke(Time(), Id, Is);
 	});

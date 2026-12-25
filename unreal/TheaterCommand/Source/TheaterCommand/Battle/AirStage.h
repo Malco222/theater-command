@@ -333,6 +333,9 @@ public:
 	/** Where ship Id broke in two: the sea's face over her cut where she lies now (world) and when her end came (the
 	 * scene's seconds, as Sink was given them); false unless she has broken in two. */
 	bool BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const;
+	/** Where the longer part of a ship her magazine tore in two goes into the sea (world, a metre over it): what burns inside
+	 * her comes out there. False for any other ship, and once that part is under. */
+	bool TornMouth(int32 Id, double Now, FVector& OutWorld) const;
 	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
 	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
 	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }

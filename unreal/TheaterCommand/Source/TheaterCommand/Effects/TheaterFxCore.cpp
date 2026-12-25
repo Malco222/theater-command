@@ -6160,6 +6160,7 @@ namespace TheaterFx
 		M.Is.Seconds = SafeNum(Mouth.Seconds, 1.0, 3600.0, 50.0);
 		M.Is.Over = SafeNum(Mouth.Over, 0.0, 60.0, 0.0);
 		M.Is.Out = SafeNum(Mouth.Out, 0.0, 40.0, 0.0);
+		M.Is.Climbs = SafeNum(Mouth.Climbs, 0.2, 4.0, 1.0);
 		M.At = Mouth.At;
 		M.Way = Mouth.Way.Unit(ZUp);
 		M.D = Dice(++MouthSeeds * 0xA0761D6478BD642Full ^ PlaceKey(Mouth.At));
@@ -6199,8 +6200,8 @@ namespace TheaterFx
 			return SafeNum(S.A, 0.0, Most, A) + (SafeNum(S.B, 0.0, Most, B) - SafeNum(S.A, 0.0, Most, A)) * Big;
 		};
 		const Rgb Young = Picture(P + "colour", Rgb::FromPicture(44, 38, 33)), Aged = Picture(P + "old", Rgb::FromPicture(112, 106, 100));
-		const double Lives = std::max(1.0, By("smoke_s", 6.0, 12.0, 60.0)), Every = std::max(0.05, By("every_s", 0.5, 0.3, 10.0)), Push = By("out_mps", 2.4, 4.6, 20.0);
-		const double Drag = std::max(0.1, Of("drag", 0.9, 10.0)), Climb = By("rise", 2.6, 4.2, 20.0), Spread = Of("spread", 0.2, 2.0), Billow = Of("billow", 1.1, 4.0), LeastM = Of("least_m", 0.9, 10.0);
+		const double Lives = std::max(1.0, By("smoke_s", 6.0, 12.0, 60.0)) * std::sqrt(M.Is.Climbs), Every = std::max(0.05, By("every_s", 0.5, 0.3, 10.0)), Push = By("out_mps", 2.4, 4.6, 20.0);
+		const double Drag = std::max(0.1, Of("drag", 0.9, 10.0)), Climb = By("rise", 2.6, 4.2, 20.0) * M.Is.Climbs, Spread = Of("spread", 0.2, 2.0), Billow = Of("billow", 1.1, 4.0), LeastM = Of("least_m", 0.9, 10.0);
 		const double Take = std::max(0.1, Of("take_s", 4.0, 60.0)), Blown = Of("wind", 0.85, 2.0), Thins = Of("thins", 0.3, 0.95), Hot = Of("hot", 0.8, 2.0), Reach = Of("beyond_m", 0.0, 1.0e5);
 		const double FlameShare = Of("flame_share", 0.55, 1.0), FlameFrom = Of("flame_from_m", 0.9, 60.0), Glow = Of("glow", 0.8, 4.0);
 		M.Next = std::max(M.Next, Now - 1.0); // (after a long pause only the last second is made up)

@@ -5,7 +5,7 @@
 //   live_test play <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <manner>
 //       a whole battle by an admiral who points and clicks. Manner: fight (to the end), look (to the end, his hands at the
 //       camera all the time), staff (handed over at 90 s), broken (the rules stop answering at 60 s), hiccup (one call in
-//       fifty fails)
+//       fifty fails), throw (as look, but all he does is to spin the wheel at a ship of his from far off, and out again)
 //   live_test drive <serve.mjs> <rules.js> <spec.json> <drive.txt>
 //       the Mac's own check (Tools/sea_live/mac), played here first: every step of it has to be taken
 
@@ -194,7 +194,9 @@ namespace
 	int Play(int Argc, char** Argv)
 	{
 		if (Argc < 11) return 2;
-		const std::string Manner = Argv[10];
+		// (throw: as look, but all he does is to go to a ship of his, spin the wheel at her, and out again)
+		const bool bThrows = std::string(Argv[10]) == "throw";
+		const std::string Manner = bThrows ? "look" : Argv[10];
 		LiveBench::Pipe Rules(Argv[2], Argv[3]);
 		std::string Spec, Error;
 		if (!Rules.Ask("~spec", std::string("[") + Argv[4] + "," + Argv[5] + ",\"" + Argv[6] + "\"," + Argv[7] + ",\"" + Argv[8] + "\",\"" + Argv[9] + "\"]", Spec, Error)) throw std::runtime_error(Error);
@@ -241,6 +243,7 @@ namespace
 		}
 
 		const double Dt = 1.0 / 30.0;
+		double ThrowAt[2] = { -1.0, -1.0 };
 		double LeastUp = 1e9, WorstKick = 0.0, KickAt = 0.0, LastT = S.T, Longest = 0.0, OverFor = 0.0, LowFor = 0.0, LowLost = 0.0, LowShip = 0.0, LockLost = 0.0, RideFor = 0.0, RideLost = 0.0;
 		int Inside = 0, Cuts = 0, Bad = 0, Backs = 0, Frames = 0, Steady = 0, Starved = 0, Filmed = 0, Empty = 0, Ends = 0, EndsEmpty = 0;
 		Vec WasEye = S.Seen.Eye, WasSpeed;
@@ -287,9 +290,11 @@ namespace
 					const auto Mine = His.Of(true);
 					const bool bFromFilm = D.Looking() == SeaAdmiral::View::Film;
 					if (bFromFilm) { D.Press("back"); FilmLeft = 2; }
-					LookKind = bFromFilm ? -1 : std::uniform_int_distribution<int>(0, 9)(Dice);
+					LookKind = bFromFilm ? -1 : bThrows ? 3 : std::uniform_int_distribution<int>(0, 9)(Dice);
 					His.NextLook = His.Real + Roll(4.0, 14.0);
 					KeepUntil = His.Real + 1.5;
+					ThrowAt[0] = bThrows ? His.Real + 2.5 : -1.0;
+					ThrowAt[1] = bThrows ? His.Real + 5.5 : -1.0;
 					if (!Mine.empty())
 					{
 						const SeaShow::ShipOut* One = Mine[std::uniform_int_distribution<size_t>(0, Mine.size() - 1)(Dice)];
@@ -307,6 +312,13 @@ namespace
 						if (LookKind == 9) { D.Press("film"); LastLook = "film"; His.NextLook += 15.0; }
 					}
 				}
+			}
+			for (int Out = 0; Out < 2; ++Out)
+			{
+				if (ThrowAt[Out] < 0.0 || His.Real < ThrowAt[Out] || S.Live.Over()) continue;
+				S.Hands.Wheel = Out ? -11.0 : 14.0;
+				LastLook = Out ? "wheel out" : "wheel in";
+				ThrowAt[Out] = -1.0;
 			}
 			// (a key still down as the battle ends is let go soon after: flown on over empty water, the card stands there by his own hand)
 			if (Manner == "look" && S.Live.Over() && OverFor > 1.5) S.Hands = SeaFreeEye::Hands();
