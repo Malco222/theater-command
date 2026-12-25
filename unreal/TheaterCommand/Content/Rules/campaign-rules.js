@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6f529b23d 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d257278d7 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -52067,12 +52067,18 @@
     }
     return out;
   }
-  function repairAllPlan(g2, nat) {
-    const towns2 = damagedTowns(g2, nat);
+  var REPAIR_BACK = 36;
+  function repairAllPlan(g2, nat, towns2 = damagedTowns(g2, nat)) {
     const pick5 = [];
+    const idle = { n: 0, cost: 0 };
     let left = g2.nations[nat]?.pp ?? 0, cost = 0, all = 0, short = 0;
     for (const t of towns2) {
       if (t.why && !t.poor) continue;
+      if (t.cost > t.lost * REPAIR_BACK) {
+        idle.n++;
+        idle.cost = tenth2(idle.cost + t.cost);
+        continue;
+      }
       all += t.cost;
       if (t.cost <= left) {
         pick5.push(t);
@@ -52080,7 +52086,7 @@
         cost += t.cost;
       } else short++;
     }
-    return { towns: towns2, pick: pick5, cost: tenth2(cost), gain: repairGain(g2, nat, pick5.map((t) => t.region)), all: tenth2(all), short };
+    return { towns: towns2, pick: pick5, cost: tenth2(cost), gain: repairGain(g2, nat, pick5.map((t) => t.region)), all: tenth2(all), short, idle };
   }
   var undoable = (g2, nat, r) => nat === g2.human && g2.flags[`rpt:${r.id}`] === g2.turn && r.ctrl === nat;
   function forget(g2, id) {
@@ -78771,8 +78777,8 @@
   function damagedCities(g2) {
     return g2.human && damageRules(g2) ? damagedTowns(g2, g2.human) : [];
   }
-  function repairAllOutlook(g2) {
-    return g2.human && damageRules(g2) ? repairAllPlan(g2, g2.human) : null;
+  function repairAllOutlook(g2, towns2) {
+    return g2.human && damageRules(g2) ? repairAllPlan(g2, g2.human, towns2) : null;
   }
   function damageMarks(g2) {
     return townsDamaged(g2);
@@ -151511,6 +151517,46 @@
     return out.sort((a, b) => a.from - b.from || (a.nat < b.nat ? -1 : 1));
   }
 
+  // ../../data/campaign/unitnotes.json
+  var unitnotes_default = {
+    _: "Notes that stand in brackets behind a unit's name in the order of battle and tell the historian where the name comes from: a date, a list of its parts, the ground it was raised for. The rules and the saves keep the whole name; a screen shows it without these (src/campaign/unitnotes.ts). A note that tells two units of one name apart, like (62nd Division), is not here.",
+    notes: [
+      "the 1st African until November 1940",
+      "the 2nd African until November 1940",
+      "the Burma Rifles; the 1st Burma Division from July 1941",
+      "from India, August 1939",
+      "Fourteenth Air Force from March 1943",
+      "9th Air Army from August 1942",
+      "10th Air Army from August 1942",
+      "12th Air Army from August 1942",
+      "the Sudan and Eritrea",
+      "the 2nd and 5th Brigades",
+      "two Punjab battalions",
+      "the Frontier Battalion and the 2nd Ethiopian",
+      "Free French: the 13th Foreign Legion Demi-Brigade",
+      "the Belgian Congo, under Gilliaert",
+      "a colonial battalion of the Amhara command",
+      "the Eritrea command's two colonial brigades and cavalry",
+      "the Eastern sector: five colonial brigades, three Blackshirt battalions and bande",
+      "the Camel Corps and Chater's battalions",
+      "less the 9th Tank Regiment",
+      "less the 11th Tank Regiment",
+      "less the 3rd and 9th Tank Regiments",
+      "with the 5th Foreign Infantry Regiment",
+      "with the 38th Division's headquarters",
+      "with Dalforce and the Jind battalion",
+      "with the 11th and 13th Construction Units",
+      "paratroops of the 1st Raiding Group",
+      "the Hsuchow division's detachment and the naval guard",
+      "the KNIL's South Celebes command",
+      "the KNIL's West Borneo detachment"
+    ]
+  };
+
+  // ../../src/campaign/unitnotes.ts
+  var NOTES = new RegExp(` \\((?:${unitnotes_default.notes.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\)`, "g");
+  var nameSaid = (text) => text.includes(" (") ? text.replace(NOTES, "") : text;
+
   // ../../src/campaign/newsfold.ts
   var FLOOD = 3;
   var NAMED2 = 3;
@@ -159738,14 +159784,14 @@
         if (kn.level === "report") {
           const card = corpsKnownAs(s, c);
           const lo = card?.strLo ?? c.str, hi = card?.strHi ?? c.str, mid = (lo + hi) / 2;
-          return { id: c.id, nat: c.nat, name: c.name, kind: c.kind, elite: "", divs: c.divs, str: mid, org: 0.5, reg: c.reg, ap: 0, apMax: 0, gen: null, posture: postureOf(c), canOrder: false, supplied: true, men: Math.round(c.divs * 15e3 * mid), xp: 0, grade: "", nick: null, honours: [], dim: false, stale: kn.age, strLo: lo, strHi: hi, carry: carriedBy(s, c), ...markOf4(c) };
+          return { id: c.id, nat: c.nat, name: nameSaid(c.name), kind: c.kind, elite: "", divs: c.divs, str: mid, org: 0.5, reg: c.reg, ap: 0, apMax: 0, gen: null, posture: postureOf(c), canOrder: false, supplied: true, men: Math.round(c.divs * 15e3 * mid), xp: 0, grade: "", nick: null, honours: [], dim: false, stale: kn.age, strLo: lo, strHi: hi, carry: carriedBy(s, c), ...markOf4(c) };
         }
         const lentHere = lentCard(s, c);
         return {
           id: c.id,
           nat: s.human && c.joint === s.human ? s.human : c.nat,
           ally: s.human && c.joint === s.human ? c.nat : "",
-          name: c.name,
+          name: nameSaid(c.name),
           kind: c.kind,
           elite: c.elite ?? "",
           divs: c.divs + (lentHere ? 1 : 0),
@@ -163694,7 +163740,7 @@
   }
   function wellSaid(s, x) {
     if (typeof x === "string") {
-      const said = theWords(x);
+      const said = nameSaid(theWords(x));
       return placesSaid(s, said.startsWith("The ") && !x.startsWith("The ") ? said.slice(4) : said);
     }
     if (Array.isArray(x)) return x.map((y) => wellSaid(s, y));
@@ -163703,7 +163749,7 @@
   function pageSaid(s, x) {
     if (Array.isArray(x)) return x.map((y) => pageSaid(s, y));
     if (!x || typeof x !== "object") return wellSaid(s, x);
-    return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === "k" || k === "key" ? y : k === "title" && typeof y === "string" ? placesSaid(s, y) : pageSaid(s, y)]));
+    return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === "k" || k === "key" ? y : k === "title" && typeof y === "string" ? placesSaid(s, nameSaid(y)) : pageSaid(s, y)]));
   }
   function shownCard(s, c) {
     const tone = (x) => x === "good" ? 1 : x === "bad" ? -1 : x === "warn" ? 2 : 0;
@@ -166827,14 +166873,22 @@ ${next.text}` : ""}` : next ? next.also : "";
       }
     } catch {
     }
-    const ruins = pictureDamaged(s).filter((t) => t.why === null && shown2(t.lost) > 0);
+    const ruins = pictureDamaged(s).filter((t) => t.why === null && shown2(t.lost) > 0 && t.cost <= t.lost * REPAIR_BACK);
     if (ruins.length) {
       const word3 = ruins.every(inRuins) ? "IN RUINS" : "DAMAGED";
       const one2 = `${ruins[0].town.toUpperCase()} IS ${word3}`;
+      let plan = null;
+      try {
+        plan = repairCalls.plan?.(s, pictureDamaged(s)) ?? null;
+      } catch {
+        plan = null;
+      }
+      const n = plan?.pick.length ?? 0, back = plan && n && plan.gain > 0 ? Math.max(1, Math.ceil(plan.cost / plan.gain)) : 0;
+      const press = (plan && n ? `One press on DAMAGED TOWNS repairs ${ruins.length === 1 ? "it" : n >= ruins.length ? "them all" : n === 1 ? "the one that costs you most" : `${n} of them`} for ${moneyWords(plan.cost)}, done at once${back ? ` and earned back in ${monthsWords(back)}` : ""}.` : "Open DAMAGED TOWNS to repair them.") + (deskBar(s, "towns")?.staff === false ? " Your staff can see to this every month: let it run Towns and trade." : "");
       out.push({
         k: "page:repairs",
         t: ruins.length > 1 ? `${ruins.length} TOWNS ${word3}` : one2.length <= 34 ? one2 : `A TOWN IS ${word3}`,
-        tip: `${listNames2(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? "they pay" : "it pays"} that much less until repaired. Open DAMAGED TOWNS to repair them.`,
+        tip: `${listNames2(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? "they pay" : "it pays"} ${moneyWords(ruins.reduce((n2, t) => n2 + t.lost, 0))} a month less until repaired. ${press}`,
         // (A standing job with its number: once folded it is news again only when a quarter more towns are damaged.)
         cls: "ruins",
         n: ruins.length,
@@ -168577,13 +168631,14 @@ ${standing10}`,
     const me = s.human ? s.nations[s.human] : null;
     let plan = null;
     try {
-      plan = repairCalls.plan?.(s) ?? null;
+      plan = repairCalls.plan?.(s, pictureDamaged(s)) ?? null;
     } catch {
       plan = null;
     }
     if (!me || !plan) return null;
     const up3 = humanUp(s) && !onEve(s);
     const lost = plan.towns.reduce((t, x) => t + x.lost, 0);
+    const idle = plan.idle?.n ? ` It leaves ${plan.idle.n === 1 ? "one town" : `${plan.idle.n} towns`} whose damage costs next to nothing: ${plan.idle.n === 1 ? "that repair" : "those repairs"} would cost ${moneyWords(plan.idle.cost)}.` : "";
     const rows = plan.towns.map((t) => ({
       nat: "",
       title: `${t.town}  ·  ${t.pct < 1 ? "UNDER 1" : t.pct}% ${inRuins(t) ? "IN RUINS" : "DAMAGED"}${t.hit ? "  ·  HIT THIS MONTH" : ""}`,
@@ -168600,7 +168655,7 @@ ${standing10}`,
       title: "DAMAGED TOWNS",
       headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? "" : "s"} ${plan.towns.some(inRuins) ? "in ruins" : "damaged"}, costing ${moneyWords(lost)} a month` : "Every one of your towns stands whole",
       note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered.",
-      top: [{ label: `REPAIR ALL YOU CAN AFFORD · ${moneyWords(plan.cost)}`, act: "repair:all", ok: up3 && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ""}` : "The treasury cannot cover a repair now." }],
+      top: [{ label: `${plan.idle?.n ? "REPAIR ALL WORTH ITS PRICE" : "REPAIR ALL YOU CAN AFFORD"} · ${moneyWords(plan.cost)}`, act: "repair:all", ok: up3 && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ""}${idle}` : plan.short ? "The treasury cannot cover a repair now." : `Nothing here is worth its price now.${idle}` }],
       sections: [{ heading: "THE TOWNS, THE ONES THAT COST YOU MOST FIRST", text: rows.length ? "" : "Nothing to repair.", rows }]
     };
   }
