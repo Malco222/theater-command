@@ -4230,6 +4230,8 @@ namespace LandEye
 					Vec Lk;
 					if (K == 0) Eyes[K] = Now.Eye;
 					else Intended(Times[K], Eyes[K], Lk);
+					// (under a grand shot's lens too, as it is chosen: LandEyeGrand.cpp)
+					if (bGrandNow) Eyes[K].Z -= 0.2;
 				}
 				bBad = Crossing(Eyes, Times, 3, Subject);
 			}

@@ -917,6 +917,59 @@ namespace LandFilm
 			P.bEach = std::min(std::hypot(X[1] - X[0], Y[1] - Y[0]), std::hypot(X[3] - X[0], Y[3] - Y[0])) < 5.0f;
 		}
 
+		// (two numbers for a place, and what lies smoothly between them: the shader's own)
+		static void Dice(float X, float Y, float Out[2])
+		{
+			const auto Fr = [](float A) { return A - std::floor(A); };
+			float A = Fr(X * 0.1031f), Bq = Fr(Y * 0.1030f), C = Fr(X * 0.0973f);
+			const float D = A * (Bq + 33.33f) + Bq * (C + 33.33f) + C * (A + 33.33f);
+			A += D; Bq += D; C += D;
+			Out[0] = Fr((A + Bq) * C);
+			Out[1] = Fr((A + C) * Bq);
+		}
+		static void Stir(float X, float Y, float Out[2])
+		{
+			const float Ix = std::floor(X), Iy = std::floor(Y);
+			float Fx = X - Ix, Fy = Y - Iy;
+			Fx = Fx * Fx * (3.0f - 2.0f * Fx);
+			Fy = Fy * Fy * (3.0f - 2.0f * Fy);
+			float A[2], Bq[2], C[2], D[2];
+			Dice(Ix, Iy, A); Dice(Ix + 1.0f, Iy, Bq); Dice(Ix, Iy + 1.0f, C); Dice(Ix + 1.0f, Iy + 1.0f, D);
+			for (int K = 0; K < 2; ++K)
+			{
+				const float Up = A[K] + (Bq[K] - A[K]) * Fx, Dn = C[K] + (D[K] - C[K]) * Fx;
+				Out[K] = (Up + (Dn - Up) * Fy) * 2.0f - 1.0f;
+			}
+		}
+		static void CloseLook(float Shows[4], float Fine)
+		{
+			for (int K = 0; K < 3; ++K) Shows[K] *= 1.0f + 0.11f * Fine;
+			Shows[3] = std::clamp(Shows[3] + Fine * Shows[3] * (1.0f - Shows[3]), 0.0f, 1.0f);
+		}
+		/** Close by a film's dots are larger than the picture's: its place shaken by eddies smaller than a dot (CloseBy in
+		 * build_content.py's BATTLE_FIRE_LOOK_HLSL, number for number). */
+		static float CloseBy(float& U, float& V, float Frame, float Size)
+		{
+			const float Nearness = std::clamp(1.5f - 2.5f * Size, 0.0f, 1.0f);
+			if (Nearness <= 0.0f) return 0.0f;
+			float Dx = U * 256.0f, Dy = V * 256.0f, Fine = 0.0f, Sx = 0.0f, Sy = 0.0f, Long = 3.5f;
+			const float Tx = 1.2f * std::cos(Frame * 0.0490874f), Ty = 1.2f * std::sin(Frame * 0.0490874f);
+			for (int Wave = 0; Wave < 4; ++Wave)
+			{
+				const float Holds = std::clamp(Long / std::max(Size, 0.0001f) / 3.0f - 1.0f, 0.0f, 1.0f), Px = Dx, Py = Dy, By = static_cast<float>(Wave);
+				Dx = 0.8f * Px - 0.6f * Py;
+				Dy = 0.6f * Px + 0.8f * Py;
+				float N[2];
+				Stir(Dx / Long + 17.3f * By + Tx * (By + 1.0f) + Fine, Dy / Long + 9.1f * By + Ty * (By + 1.0f), N);
+				Sx += N[0] * 0.26f * Long * Holds;
+				Sy += N[1] * 0.26f * Long * Holds;
+				Fine += (N[0] - N[1]) * 0.5f * Holds;
+				Long *= 0.47f;
+			}
+			U += Sx * Nearness / 256.0f;
+			V += Sy * Nearness / 256.0f;
+			return Fine * Nearness;
+		}
 		void LayFlake(const Flake& F, const PieceOf& P, int From, int To)
 		{
 			static const Curve P12(1.2), P14(1.4), P15(1.5);
@@ -937,11 +990,15 @@ namespace LandFilm
 				for (int C = 0; C < 4; ++C) Cr[K][C] = static_cast<float>(F.C[K] >> (8 * C) & 255u) / 255.0f;
 			const float Light = static_cast<float>(Is.EffectsLight);
 			int Lv = 0;
+			float TexPerPx = 1.0f;
+			// (the row "nearsmoke", on in the game; CLOSE=0 leaves it out)
+			static const bool bClose = [] { const char* Said = std::getenv("CLOSE"); return !Said || *Said != '0'; }();
 			if (P.Sheet)
 			{
 				const double Told = std::fabs((static_cast<double>(F.U[1]) - F.U[0]) * (static_cast<double>(F.V[2]) - F.V[0]) - (static_cast<double>(F.U[2]) - F.U[0]) * (static_cast<double>(F.V[1]) - F.V[0]));
 				const Pic::Level& Top = P.Sheet->P->L[0];
 				Lv = P.Sheet->LevelFor(std::sqrt(Told * Top.W / P.Sheet->Across * Top.H / P.Sheet->Down / std::fabs(Area)));
+				TexPerPx = static_cast<float>(std::sqrt(Told * Top.W / P.Sheet->Across * Top.H / P.Sheet->Down / std::fabs(Area)));
 			}
 			const int All = P.Sheet ? P.Sheet->All : 1, One = P.Sheet ? std::max(0, static_cast<int>(P.Told[1])) % All : 0;
 			const int Next = P.Own ? One / 64 * 64 + (One % 64 + 1) % 64 : (One + 1) % All; // (a card keeps to its film of 64)
@@ -983,9 +1040,10 @@ namespace LandFilm
 					}
 					if (!bAny) continue;
 					float Shows[4] = { 1.0f, 1.0f, 1.0f, 1.0f }, Glow[3] = { 0.0f, 0.0f, 0.0f };
-					const float U = W0 * F.U[0] + W1 * F.U[1] + W2 * F.U[2], V = W0 * F.V[0] + W1 * F.V[1] + W2 * F.V[2];
+					float U = W0 * F.U[0] + W1 * F.U[1] + W2 * F.U[2], V = W0 * F.V[0] + W1 * F.V[1] + W2 * F.V[2];
 					if (P.Sheet)
 					{
+						const float Fine = bClose && (P.Kind == 6 || P.Kind == 2) ? CloseBy(U, V, P.Told[1], TexPerPx) : 0.0f;
 						P.Sheet->Read(One, U, V, Lv, Shows);
 						if (On > 0.002f)
 						{
@@ -1002,6 +1060,7 @@ namespace LandFilm
 							const float Shade[3] = { 0.14f, 0.15f, 0.17f };
 							for (int K = 0; K < 3; ++K) Shows[K] = Shade[K] + (1.0f - Shade[K]) * Lit;
 							Shows[3] = 1.0f - Thin * std::sqrt(Thin);
+							if (Fine != 0.0f) CloseLook(Shows, Fine);
 						}
 						else if (P.Kind == 2)
 						{
@@ -1016,6 +1075,7 @@ namespace LandFilm
 								Glow[K] = Under[K] * Below;
 							}
 							Shows[3] = 1.0f - Thin * Thin * Thin;
+							if (Fine != 0.0f) CloseLook(Shows, Fine);
 						}
 						else
 						{

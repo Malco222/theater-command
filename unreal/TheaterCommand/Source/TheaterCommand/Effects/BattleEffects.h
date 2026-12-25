@@ -485,6 +485,7 @@ private:
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)
 	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
 	bool bFilmBursts = false, bNoFilmBursts = false; // (the same for a land battle's shell bursts: Ink is M_LandFilm's)
+	bool bCloseInk = false; // (tc.Battle.CloseSmoke as Ink has it, a land battle's alone)
 	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts; } // (Ink reads pictures, so the mesh must have their places)
 	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, tc.Battle.ShellFilm, before each frame the kit draws)
 	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)

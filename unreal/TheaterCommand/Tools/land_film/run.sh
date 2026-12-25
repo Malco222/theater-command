@@ -17,6 +17,7 @@
 #     key N T ex ey ez lx ly lz fov [roll [haze]]
 # and "cut" between two shots. T is the battle's time: real speed is 1/48 of it a frame at 24 a second.
 #
+# CLOSE=0: smoke and bursts close to the lens without the row nearsmoke's fine wisps (the game has it on).
 # HOOKS=my.cpp: one's own see-through cards and haze (film_cards.h). LAND_FIELD_HOUR=19 another hour of the day.
 # WORDS="..." other looks on trial (LAND_FIELD_TRIAL). LAND_FILM_OUT: where it builds and unpacks (/tmp/land_film; 200 MB).
 set -euo pipefail

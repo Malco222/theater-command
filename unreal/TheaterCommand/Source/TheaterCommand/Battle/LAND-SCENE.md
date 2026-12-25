@@ -929,6 +929,13 @@ are **one piece that shows a film of a simulated burst**, as the sea's columns o
 - `M_LandFilm` (`Tools/build_content.py`, `LAND_FILM_BURST_HLSL`) draws all that `M_LandFire` does, and piece kind 6, the
   burst. `FBattleEffects::ReadFilmFires` hangs it while `tc.Battle.ShellFilm` is 1 and `M_LandFire` otherwise; without it a
   log line, once, and the bursts as before.
+- **Close to the lens** (a repair, the row `nearsmoke`, ON, `tc.Battle.CloseSmoke`; 25 December): a burst or a column of
+  smoke that filled the picture showed its film's own dots, soft squares a hand wide. Where a dot is wider than a pixel
+  `M_LandFire` and `M_LandFilm` (their number `CloseBy`) shake the place they read at with four waves of eddies smaller than a
+  dot. Traps: a shake of half the wave's length looks like melted glass, light that changes by a fifth from eddy to eddy like camouflage cloth; thinning by a power tears holes in solid
+  smoke, so only what is half thick changes; each wave's lattice must be turned, or its squares show in place of the dots;
+  the eddies move round a circle in the film's 128 pictures, or they jump where it starts again. The film maker in the cloud
+  (`Tools/land_film`) shows it, the effects' preview does not.
 - **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
   eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
 - In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a
@@ -2964,6 +2971,8 @@ tank: what they show is what the battle has.
 - **`grandshots`, the film (`LandEyeGrand.cpp`, `LandEye::Settings::bGrand`).** About one shot in ten: a crane from a few men
   to the line, a long lens along an advancing line, a drive behind tanks, a barrage walking over the field. Each is flown
   beforehand against the field, the men and the vehicles as they will stand, and is taken only where all of it is clear.
+  With `findmen` on, reeds and a country's own maize and rice count as corn does: no wave sunk in them, no lens among them
+  (the opening keeps over them either way). A man close under the lens counts as one before it.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
   and size: 140 pieces for a skirmish, about 520 for two corps. Scenery: no unit stands there, nothing of it is counted.
