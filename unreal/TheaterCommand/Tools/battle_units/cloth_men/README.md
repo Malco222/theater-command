@@ -22,6 +22,12 @@ Playwright. Each step reads the last one's file in `$CLOTH_WORK` (`/tmp/cloth_me
 | `kin.py NAME` | a man of that army with another weapon or dress (USA_radio, GER_lmg, ITA_desert), in the army's pictures | `arms.py` |
 | `limbs.py NAME` | his uniform torn at the elbows, shoulders, knees and hips: `Cloth/soldier_<NAME>_gore.json` | |
 
+The ships' crews (Battle/DECK-CREW.md) are six more: `UK_sailor`, `USA_sailor`, `GER_sailor`, `ITA_sailor`, `JAP_sailor`
+and `SOV_sailor`, `./make.sh UK_sailor` as any army. `sailors.py` cuts what is theirs: slacks over the shoes, a sewn life
+jacket of the navy's kind and its tapes, the hats. The cloth falls on his army's soldier's body; the points go into the
+sailor's own file, whose skeleton is the same. After a change look at him at rest and at a gun (`filed.py UK_sailor A
+gun_loader`): a jacket's edge that is clean with his arms out may cut through his shirt once they are down.
+
 A man's hair is made in two halves that the game multiplies: the picture (`cloths.py`) lays an army haircut that keeps
 half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
 the shade with the battle camera's contrast on: without that, hair that will come out black looks right.

@@ -1,4 +1,4 @@
-{"name": "Submarine_UK", "about": "Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); points, the figure's in her near form. Rails: places of the top wire, from forward aft.", "near_points": 33099,
+{"name": "Submarine_UK", "about": "Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; points, the figure's in her near form. Rails: places of the top wire, from forward aft.", "near_points": 33099,
 "rails": {"port": [[-1.80, -1.15, 5.55], [-3.10, -1.13, 5.55], [-3.80, -0.87, 5.55]],
 "starboard": [[-1.80, 1.14, 5.56], [-3.10, 1.13, 5.56], [-3.80, 0.87, 5.56]]},
 "men": [
@@ -6,8 +6,8 @@
   {"at": [2.45, 0.84, 4.55], "yaw": 62, "does": "look", "seat": 1.04, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [16548, 378]},
   {"at": [1.00, 0.90, 4.55], "yaw": 110, "does": "ease", "seat": 1.04, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [16926, 394]},
   {"at": [-1.95, 0.35, 4.55], "yaw": 155, "does": "look", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [17320, 400]},
-  {"at": [-2.90, -0.50, 4.55], "yaw": -150, "does": "look", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [17720, 400]},
-  {"at": [-4.94, 0.00, 3.73], "yaw": -180, "does": "gun", "seat": 1.00, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [21151, 380]},
-  {"at": [-5.40, 0.78, 3.73], "yaw": -145, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "drum", "group": 0, "points": [21531, 421]},
+  {"at": [-2.90, -0.50, 4.55], "yaw": -150, "does": "look", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "gun": 1, "points": [17720, 400]},
+  {"at": [-4.94, 0.00, 3.73], "yaw": -180, "does": "gun", "seat": 1.00, "wears": "helmet", "vest": true, "holds": "", "group": 0, "gun": 1, "points": [21151, 380]},
+  {"at": [-5.40, 0.78, 3.73], "yaw": -145, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "drum", "group": 0, "gun": 1, "points": [21531, 421]},
   {"at": [7.20, 0.60, 1.84], "yaw": -15, "does": "ease", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [30142, 392]}
 ]}

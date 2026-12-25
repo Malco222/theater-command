@@ -108,6 +108,10 @@ namespace ShipCrew
 	const char* FileOf(const std::string& Nation);
 	const char* HelmetOf(const std::string& Nation);
 
+	/** A pose of the bank as the bones of a sailor's file carry it, OutBones as many as the file has: from his rest to his place
+	 * in his own axes, lifted as he is there (Battle/ShipCrewCloth dresses him by them). True where he holds a thing. */
+	bool BonesOf(const LandMen::Soldier& S, int Pose, LandMen::Xform* OutBones);
+
 	/** A navy's men. */
 	class Body
 	{
@@ -121,6 +125,9 @@ namespace ShipCrew
 		const std::vector<float>& Facing(Size How) const { return Facings[static_cast<int>(How)]; }
 		/** A look's triangles of a size, and its colours, sRGB, three bytes a point. */
 		void Dressed(Size How, const LookRow& Look, std::vector<uint32_t>& OutTriangles, std::vector<uint8_t>& OutRgb) const;
+
+		/** The triangles of what he may hold alone, in the same points and their colours: for a man whose body is drawn otherwise. */
+		void HeldOnly(Size How, std::vector<uint32_t>& OutTriangles, std::vector<uint8_t>& OutRgb) const;
 
 		/** Lets the poses go, once they are where the scene draws them from; its shapes and looks stay. */
 		void Forget();

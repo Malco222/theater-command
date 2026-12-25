@@ -6,7 +6,7 @@
 // A figure is a run of points painted in a set order (tools/battle-models/shipfit.py's man, and the older one of the big
 // ships): his trunk, his vest, his head and his hat between his limbs. From the middles of those runs come where he stands,
 // the way he faces, what he does with his hands and what he holds. With them go her guard rails: the top wire's places, from
-// forward aft, for the men who crowd to it when she is lost.
+// forward aft, for the men who crowd to it when she is lost, and which of her light guns each gunner is at.
 //
 // Usage: stations FOLDER-OF-Fine FOLDER-OF-Crew [NAME ...]     (no names: every ship in the folder)
 #include "Battle/LandJson.h"
@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -73,6 +74,48 @@ namespace
 		return "stand";
 	}
 
+	/** A light gun of hers: her socket "aa.N", which sits at the muzzle, and the way it looks, level, a unit long. */
+	struct LightGun
+	{
+		int N = 0;
+		V3 Muzzle, Way;
+	};
+	std::vector<LightGun> LightGuns(const LandJson::Json& Head)
+	{
+		std::vector<LightGun> Out;
+		for (const LandJson::Json& S : Head["sockets"].Items)
+		{
+			const std::string Name = S["name"].Str();
+			const std::vector<LandJson::Json>& At = S["at"].Items;
+			const std::vector<LandJson::Json>& Way = S["facing"].Items;
+			if (Name.compare(0, 3, "aa.") != 0 || At.size() != 3 || Way.size() != 3) continue;
+			const double Level = std::hypot(Way[0].Num(), Way[1].Num());
+			if (Level < 1e-6) continue;
+			Out.push_back({ std::atoi(Name.c_str() + 3), { At[0].Num(), At[1].Num(), At[2].Num() }, { Way[0].Num() / Level, Way[1].Num() / Level, 0.0 } });
+		}
+		return Out;
+	}
+	/** The light gun whose crew he is of: he stands by its breech, half a metre to five behind the muzzle and under it, and
+	 * looks more or less where it does. Of two, the one whose crew's middle he is nearest to. 0: none. */
+	int GunOf(const std::vector<LightGun>& Guns, const V3& Sole, const V3& Ahead)
+	{
+		int Best = 0;
+		double Least = 1e9;
+		for (const LightGun& G : Guns)
+		{
+			const double X = Sole.X - G.Muzzle.X, Y = Sole.Y - G.Muzzle.Y, Under = G.Muzzle.Z - Sole.Z;
+			const double Behind = -(X * G.Way.X + Y * G.Way.Y), Beside = X * G.Way.Y - Y * G.Way.X;
+			if (Behind < 0.4 || Behind > 5.2 || std::fabs(Beside) > 2.2 || Under < 0.4 || Under > 4.0 || Ahead.X * G.Way.X + Ahead.Y * G.Way.Y < 0.26) continue;
+			const double Off = std::hypot(Behind - 3.0, Beside);
+			if (Off < Least)
+			{
+				Least = Off;
+				Best = G.N;
+			}
+		}
+		return Best;
+	}
+
 	bool One(const std::string& From, const std::string& Into, const std::string& Name)
 	{
 		ShipFineCore::Mesh M;
@@ -120,8 +163,9 @@ namespace
 				Heads.push_back(I);
 			}
 		}
+		const std::vector<LightGun> Guns = LightGuns(Head);
 		std::string Men;
-		size_t Count = 0, Broken = 0;
+		size_t Count = 0, Broken = 0, AtGuns = 0;
 		for (size_t Q = 0; Q < Heads.size(); ++Q)
 		{
 			const size_t H = Heads[Q], Trunk = H - 2, Stop = Q + 1 < Heads.size() ? Heads[Q + 1] - 2 : Runs.size();
@@ -165,10 +209,13 @@ namespace
 			const bool bCap = Is(H + 1, { "flash" });
 			const char* Wears = Is(H + 1, { "helmet" }) ? "helmet" : bCap ? (Runs[H + 1].Top - Runs[H + 1].Low > 0.2 ? "hood" : "cap") : "bare";
 			const size_t P0 = Runs[First].First, P1 = Runs[Last].First + Runs[Last].Many;
-			char Line[320];
-			std::snprintf(Line, sizeof(Line), "%s\n  {\"at\": [%.2f, %.2f, %.2f], \"yaw\": %.0f, \"does\": \"%s\", \"seat\": %.2f, \"wears\": \"%s\", \"vest\": %s, \"holds\": \"%s\", \"group\": %d, \"points\": [%zu, %zu]}",
+			const int Gun = GunOf(Guns, { Seat.X, Seat.Y, Sole }, Ahead);
+			const std::string Serves = Gun > 0 ? "\"gun\": " + std::to_string(Gun) + ", " : "";
+			AtGuns += Gun > 0 ? 1 : 0;
+			char Line[340];
+			std::snprintf(Line, sizeof(Line), "%s\n  {\"at\": [%.2f, %.2f, %.2f], \"yaw\": %.0f, \"does\": \"%s\", \"seat\": %.2f, \"wears\": \"%s\", \"vest\": %s, \"holds\": \"%s\", \"group\": %d, %s\"points\": [%zu, %zu]}",
 				Count > 0 ? "," : "", Seat.X, Seat.Y, Sole, std::atan2(Ahead.Y, Ahead.X) * 57.29577951308232, Does(Seat.Z - Sole, Foot.X, Hand[0], Hand[1]), Seat.Z - Sole, Wears, Is(H - 1, { "vest" }) ? "true" : "false", Holds,
-				Group[P0], P0, P1 - P0);
+				Group[P0], Serves.c_str(), P0, P1 - P0);
 			Men += Line;
 			++Count;
 		}
@@ -210,8 +257,8 @@ namespace
 		}
 		std::ofstream File(Into + "/" + Name + ".json");
 		File << "{\"name\": \"" << Name << "\", \"about\": \"Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; "
-			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); points, the figure's in her near form. Rails: places of the top wire, from forward aft.\", \"near_points\": " << M.Points << ",\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Men << "\n]}\n";
-		std::printf("%-18s %3zu men, %zu + %zu places of rail%s\n", Name.c_str(), Count, static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
+			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; points, the figure's in her near form. Rails: places of the top wire, from forward aft.\", \"near_points\": " << M.Points << ",\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Men << "\n]}\n";
+		std::printf("%-18s %3zu men, %zu of them at %zu light guns, %zu + %zu places of rail%s\n", Name.c_str(), Count, AtGuns, Guns.size(), static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
 		return File.good() && Count > 0;
 	}
 }

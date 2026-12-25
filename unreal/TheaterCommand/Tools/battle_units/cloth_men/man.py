@@ -125,7 +125,7 @@ def hexrgb(h):
 def paints(army, man):
     t = {}
     for i, n in enumerate(NAMES):
-        e = ARM[army]['paints'].get(n, '808080')
+        e = ARM[army.split('_')[0] if army not in ARM else army]['paints'].get(n, '808080')
         t[i] = hexrgb(e if isinstance(e, str) else e['rgb'])
     for k, i in man.d.get('new_paints', {}).items():
         t[i] = hexrgb(man.d['colours'][k])

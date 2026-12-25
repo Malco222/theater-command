@@ -13,11 +13,14 @@ def cut(**k):
     d = dict(
         hem=0.785,
         blouse=False,
+        loose=False,  # a jumper worn outside his trousers
         neck=1.505,
         leg='boots',
         leg_top=0.452,
         full=1.0,
         collar='fold',
+        tall=0.040,  # a collar that stands
+        vest=None,  # his life jacket
         straps='loop',
         front=(1.462, 1.396, 1.330, 1.264, 1.198, 1.132, 0.965),
         pockets=(),
@@ -28,6 +31,8 @@ def cut(**k):
         ease=1.0,  # how much of the cloth's own fullness is left to fall in folds
         stiff=2e-6,  # how easily it bends: ten times less for padding
         felt=False,  # boots pressed whole from felt
+        sea=False,  # aboard: no mud, but grease where he wipes his hands
+        knit=False,  # a jersey, not woven cloth
     )
     d.update(k)
     return d
@@ -243,5 +248,99 @@ ARMIES = {
 }
 
 
+# ---------------------------------------------------------------- the navies
+# A sailor is cut on his own army's man (`body`: today's soldier file, whose painted clothes are the shape the cloth falls
+# on, whose face, hands and helmet he keeps) and written on the bones of the plain sailor file, soldier_<ARMY>_sailor.json,
+# whose poses the ships' crews move by (Battle/ShipCrewMen): export.py carries each point by the few millimetres the two
+# skeletons differ. His paints are the plain file's numbers, so a crew's looks (ShipCrew::LooksOf) dress him alike.
+HAT = 44
+RENUMBERED = {0: 42, 1: 43}  # shirt, trousers
+JUMPER = dict(blouse=True, loose=True, sea=True, hem=0.930, collar='stand', straps=None, front=(), cuff=0.050)
+
+
+def sailor(name, body, vest, hat, legs, **k):
+    c = dict(leg='slacks', leg_top=0.066, legs=legs, vest=vest, **{**JUMPER, **k.pop('cut', {})})
+    return dict(
+        name=name,
+        body=body,
+        cut=cut(**c),
+        gun=None,
+        hats=[hat, *k.pop('more_hats', [])],
+        belt=k.pop('belt', None),
+        gear=k.pop('gear', []),
+        paints={},
+        issue=dict(cap=0.5, one_of=[dict(share=1.0, kits=[])], each={}, load=[], own_finishes={}),
+        **k,
+    )
+
+
+# legs: how far the cloth stands off his thigh, his calf and the hem (metres): dungarees hang straight, blues are bells
+NAVIES = {
+    'USA_sailor': sailor(
+        'The American sailor in chambray, dungarees and kapok (our own design)',
+        'USA',
+        'kapok',
+        dict(kind='white', paint=HAT, tilt=0.10, lean=0.05),
+        (0.016, 0.026, 0.040),
+        cut=dict(
+            loose=False,
+            hem=1.046,
+            collar='fold',
+            open=0.16,
+            front=(1.440, 1.372, 1.304, 1.236, 1.168, 1.100),
+            pockets=(dict(BREAST, pleat=False),),
+        ),
+        belt=dict(kind='canvas', paint='straps', hw=0.0165, buckle='plate', over=0.003),
+        gear=['waistband'],
+    ),
+    'UK_sailor': sailor(
+        'The British sailor in his blue jersey and lifebelt (our own design)',
+        'UK',
+        'lifebelt',
+        dict(kind='round', paint=HAT, tilt=0.05, lean=0.03),
+        (0.015, 0.030, 0.056),
+        cut=dict(knit=True),
+    ),
+    'GER_sailor': sailor(
+        'The German sailor in his pullover and life jacket (our own design)',
+        'GER',
+        'tubes',
+        dict(kind='round', paint=HAT, wide=1.06, ribbons=True, tilt=0.05, lean=0.05),
+        (0.015, 0.028, 0.050),
+        cut=dict(knit=True),
+    ),
+    'ITA_sailor': sailor(
+        'The Italian sailor in his working dress and cork jacket (our own design)',
+        'ITA',
+        'cork',
+        dict(kind='round', paint=HAT, wide=0.97, tilt=0.06, lean=0.04),
+        (0.015, 0.026, 0.044),
+    ),
+    'JAP_sailor': sailor(
+        'The Japanese sailor in working whites and life jacket (our own design)',
+        'JAP',
+        'tubes',
+        dict(kind='cap', shape='soft', paint=HAT, tilt=0.02, lean=0.02),
+        (0.014, 0.022, 0.030),
+        own_hats=True,
+        more_hats=[dict(kind='dome')],
+    ),
+    'SOV_sailor': sailor(
+        'The Soviet sailor in his flannel jumper and kapok bib (our own design)',
+        'SOV',
+        'bib',
+        dict(kind='round', paint=HAT, wide=0.98, ribbons=True, tilt=0.08, lean=0.02),
+        (0.015, 0.028, 0.050),
+    ),
+}
+
+ARMIES.update(NAVIES)
+
+
 def spec(army):
     return ARMIES[army]
+
+
+def body(army):
+    """the soldier file he is cut on"""
+    return ARMIES[army].get('body', army)
