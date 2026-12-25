@@ -63,7 +63,7 @@ import * as everyRule from '../../../src/campaign/turn';
 import * as everyAirRule from '../../../src/campaign/air';
 import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
 import { shownAlarms } from '../../../src/campaign/alarms';
-import { cityThreats, cornered, goalThreatWords, goalThreats, threatWhy, type GoalThreat } from '../../../src/campaign/troubleabroad';
+import { cityThreats, cornered, goalThreatWords, goalThreats, ofFull, threatWhy, type GoalThreat } from '../../../src/campaign/troubleabroad';
 import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
@@ -8140,7 +8140,8 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
   const out: TodoRow[] = [], groups = cornered(s, me.id, pictureSight(s));
   if (groups.length) {
     const n = groups.reduce((sum, x) => sum + x.corps.length, 0), one = n === 1, sea = groups.every((x) => x.sea);
-    const pct = (c: Corps): number => Math.round(c.str * 100);
+    // (25 December 2026: of what each can hold, as the reading itself counts it. A detachment at its full quarter of a division is at 100%.)
+    const pct = (c: Corps): number => Math.round(ofFull(c) * 100);
     const told = groups.slice(0, 3).map((x) => {
       const lo = Math.min(...x.corps.map(pct)), hi = Math.max(...x.corps.map(pct)), r = s.regions[x.region], m = x.corps.length;
       const way = x.ships ? `Your ships can take ${x.ships < m ? `${inWords(x.ships)} of them` : m === 1 ? 'it' : 'them'} off to ${placeName(s.regions[x.port].name)} this month: BY SEA on the army's tray.`

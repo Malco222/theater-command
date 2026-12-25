@@ -25,6 +25,10 @@ import { besieged, besiegerOf, fieldCtrl } from './siege';
 import { townName } from './towns';
 import type { Corps, Fleet, Game, Region } from './types';
 
+/** A corps' strength as a share of what it can hold: a detachment at its full quarter of a division is at 1. */
+export const ofFull = (c: Corps): number => c.str / Math.max(0.01, c.full ?? 1);
+const weight = (cs: Corps[]): number => cs.reduce((sum, c) => sum + c.divs * c.str, 0);
+
 /** Friendly ground of this many provinces or fewer, with no road home and the enemy beside it, is nowhere to fall back to. */
 const POCKET = 3;
 
@@ -43,6 +47,13 @@ export interface Cornered {
  * (Find 7.) His corps outside his home ground that were beaten since his last month opened, or stand under half strength,
  * with an enemy army he can see in their province or beside it, and no friendly land behind them: all they can walk to is
  * three provinces or fewer, none of them his home. The province with the most of them first.
+ *
+ * (The Pacific playtest by hand of 25 December 2026, mend 6: "7, then 11 CORPS WITH BACKS TO THE SEA ... take them off
+ * by sea" stood on Japan's list while that army, landed at Lingayen as the landing card advised, was besieging Manila.
+ * Two things were misread. Half strength is half of what the formation can hold, `full`: a detachment whose whole
+ * strength is a quarter of a division stood "at 24% of its strength" at full strength, `ofFull`. And an army that
+ * outweighs every enemy army he can see in its province and beside it is not cornered, beaten in its last attack or
+ * not: it is the one attacking. All his side's corps in the field there are weighed against all of those.)
  */
 export function cornered(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): Cornered[] {
   const n = g.nations[nat];
@@ -56,7 +67,7 @@ export function cornered(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat
   const home = (r: Region): boolean => r.owner === nat && !abroad(g, nat, r);
   const at = new Map<number, Corps[]>();
   for (const c of g.corps) {
-    if (c.dead || c.nat !== nat || c.kind === 'fort' || c.leave !== undefined || home(g.regions[c.reg]) || (c.str >= 0.5 && !beaten.has(c.name))) continue;
+    if (c.dead || c.nat !== nat || c.kind === 'fort' || c.leave !== undefined || home(g.regions[c.reg]) || (ofFull(c) >= 0.5 && !beaten.has(c.name))) continue;
     const r = g.regions[c.reg];
     if (r.units.includes(c) || r.garr?.includes(c)) at.set(c.reg, [...(at.get(c.reg) ?? []), c]);
   }
@@ -64,6 +75,9 @@ export function cornered(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat
   for (const [id, corps] of at) {
     const r = g.regions[id];
     if (!r.units.some(foe) && !r.nb.some((j) => seen[j] && g.regions[j].units.some(foe))) continue;
+    const ours = weight(r.units.filter((c) => !c.dead && c.kind !== 'fort' && allied(g, nat, c.nat)));
+    const theirs = weight(r.units.filter(foe)) + r.nb.reduce((sum, j) => sum + (seen[j] ? weight(g.regions[j].units.filter(foe)) : 0), 0);
+    if (ours > theirs) continue;
     const walk = [id];
     for (let i = 0; i < walk.length && walk.length <= POCKET; i++) for (const j of g.regions[walk[i]].nb) if (!walk.includes(j) && allied(g, nat, fieldCtrl(g, g.regions[j]))) walk.push(j);
     if (walk.length > POCKET || walk.some((j) => home(g.regions[j]))) continue;

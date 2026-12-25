@@ -39,15 +39,15 @@ const list = (g: Game): Todo[] => { TC.load(saveGame(g)); return TC.view().todo;
 const row = (rows: Todo[], what: RegExp): Todo | undefined => rows.find((r) => what.test(r.t));
 const BACKS = /BACKS? TO THE SEA$|NO WAY BACK$/, GOAL = /(IS|ARE) THREATENED$|IS UNDER SIEGE$/;
 
-/** Three British corps at Calais with everything round it in German hands. */
-function calais(str: number, ring = true): Game {
+/** Three British corps at Calais with everything round it in German hands (a German army of `foe` divisions in each province). */
+function calais(str: number, ring = true, foe = 12): Game {
   const g = britain(), r = at(g, 'Calais');
   clear(g, r);
   for (const name of ['1st Test', '2nd Test', '3rd Test']) put(g, 'UK', name, 3, r).str = str;
   for (const j of r.nb) {
     const x = g.regions[j];
     if (!ring && x !== g.regions[r.nb[0]]) continue;
-    clear(g, x); x.ctrl = 'GER'; put(g, 'GER', `Test ${x.name}`, 12, x);
+    clear(g, x); x.ctrl = 'GER'; put(g, 'GER', `Test ${x.name}`, foe, x);
   }
   return g;
 }
@@ -68,6 +68,30 @@ describe('an army abroad with nowhere to fall back to', () => {
     const x = row(TC.view().todo, BACKS)!;
     expect(x).toBeDefined();
     expect(x.tone).toBe(1);
+  });
+
+  // (The Pacific playtest by hand of 25 December 2026, mend 6: Japan's landing force at Lingayen, detachments at their
+  // full quarter of a division, stood "at 24 to 39% of their strength, with their backs to the sea" while it besieged Manila.)
+  it('half strength is half of what a formation can hold: a detachment at its full quarter of a division is whole', () => {
+    const g = calais(0.24);
+    for (const c of g.corps) if (c.nat === 'UK' && c.reg === at(g, 'Calais').id) c.full = 0.25;
+    expect(row(list(g), BACKS)).toBeUndefined();
+    for (const c of g.corps) if (c.nat === 'UK' && c.reg === at(g, 'Calais').id) c.str = 0.1;
+    const x = row(list(g), BACKS)!;
+    expect(x.t).toBe('3 CORPS WITH BACKS TO THE SEA');
+    expect(x.tip).toContain('at 40% of their strength');
+  });
+
+  it('is not said of an army that outweighs every enemy army it can see beside it, worn or beaten: it is the one attacking', () => {
+    // (Nine British divisions at 45% weigh about four; one German division stands in each province round them.)
+    const g = calais(0.45, true, 1);
+    expect(at(g, 'Calais').nb.length).toBeLessThan(4);
+    expect(row(list(g), BACKS)).toBeUndefined();
+    const ids = g.corps.filter((c) => c.nat === 'UK' && !c.dead && c.reg === at(g, 'Calais').id).map((c) => c.id);
+    TC.attack(ids, at(g, 'Calais').nb[0]);
+    expect(row(TC.view().todo, BACKS)).toBeUndefined();
+    // Outweighed, the same corps are cornered as before.
+    expect(row(list(calais(0.45)), BACKS)).toBeDefined();
   });
 
   it('is not said where friendly land lies behind them, nor of an army at home', () => {
