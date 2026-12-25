@@ -12,7 +12,7 @@
  * left them sideways. Plain C++, no engine: AAirStage (Battle/AirStageGuns.cpp) draws what this lays, Tools/ship_gun_mounts
  * holds it to its word on every ship the game has.
  *
- * tools/battle-models/gunmounts.py measures each ship once and writes Content/Models/Ships/Fine/<Name>.mounts.json: which
+ * tools/battle-models/gunmounts.py measures each ship once and writes Content/Models/Ships/Mounts/<Name>.json: which
  * points of her near form turn with each mount (its shield, its seats, the men on it) and which lift besides (the guns),
  * what it turns about, and how low its barrels may point every ten degrees round without touching anything of hers.
  *

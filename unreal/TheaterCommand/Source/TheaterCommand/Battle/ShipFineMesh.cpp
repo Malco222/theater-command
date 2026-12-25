@@ -579,7 +579,7 @@ TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> FShipFineStore::GunsApart(c
 		return *Known;
 	}
 	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe>& Kept = GunFiles.Add(Name);
-	const FString Path = ShipFineParts::Folder() / (Name + TEXT(".mounts.json"));
+	const FString Path = FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Ships") / TEXT("Mounts") / (Name + TEXT(".json"));
 	FString Text;
 	if (FPaths::FileExists(Path) && FFileHelper::LoadFileToString(Text, *Path))
 	{

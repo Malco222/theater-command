@@ -52,9 +52,13 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 
 Until 25 December the light guns stood as their models' maker had set them, and the tracer left many of them sideways.
 
-- `tools/battle-models/gunmounts.py` measures each ship once and writes `Content/Models/Ships/Fine/<Name>.mounts.json`: which points of her near form turn with each mounting, which lift besides, what it turns about, and how low its barrels may point every ten degrees round without touching anything of hers. A ship built anew needs it run again; a file that was measured on another form is refused and her guns stand still.
+- `tools/battle-models/gunmounts.py` measures each ship once and writes `Content/Models/Ships/Mounts/<Name>.json`: which points of her near form turn with each mounting, which lift besides, what it turns about, and how low its barrels may point every ten degrees round without touching anything of hers. A ship built anew needs it run again; a file that was measured on another form is refused and her guns stand still.
 - `Battle/ShipGunMounts` (plain C++) says how a mounting is laid: no faster than its crew or motor swings such a gun, clear of whatever stands about it, home again after 12 seconds with nothing to follow. It holds its fire while its barrels are more than 25 degrees off the plane; while they come onto it the stream goes where the barrels point, so it walks onto the plane.
 - `Battle/AirStageGuns.cpp` draws the 20 mountings nearest the eye, within 300 m, on ships in their nearest form, as pieces of their own; the rest of her hull stays one piece. The shows say whom a gun follows while it does not fire (`GunLay`, only for the ships the stage asks for). `AAirStage::LightGunPose` tells whoever serves a gun how it stands.
+- For the men who serve a gun (`LightGunPose`, asked each frame):
+  - It answers true only for a gun that is drawn as a piece of its own: one of those 20 or on its way home, on any finer ship in her near form that has a file in `Ships/Mounts`, with living crews or without. False is a gun that stands as it was built, `Turn` and `Raise` both nothing.
+  - A mounting turns at most 85 degrees a second (the hand-swung 20 mm), 48 (German and other light flak), 40 (the 25 mm type 96) or 32 (the 40 mm), and lifts at most 60, 36, 28 or 27. It gathers way and slows again over about a fifth of a second.
+  - When it stops firing it goes on following the plane it is told of (`GunLay`). With none for 12 seconds it swings home to how it was built, at 0.35 of its pace. A gun that leaves the 20 is swung home the same way before it joins the hull again (32 drawn as pieces at most).
 - Looks only: the gunnery's dice, its hits and every recorded battle are the same with it on or off.
 - Test: `Tools/ship_gun_mounts/run.sh`.
 

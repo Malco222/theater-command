@@ -13,6 +13,7 @@
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipGritCore.h"
+#include "Battle/ShipGunMounts.h"
 #include "Battle/ShipGunPlaces.h"
 #include "Battle/ShipOpenings.h"
 #include "Battle/ShipRock.h"
@@ -48,10 +49,12 @@ namespace Chip
 
 namespace
 {
+	constexpr double Deg = FleetSwell::Pi / 180.0;
+
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without, Flyer;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -228,6 +231,7 @@ namespace
 		std::vector<uint32_t> Index;
 		float Long = 100.0f, Beam = 10.0f;
 		std::vector<ShipGunPlaces::Place> Light; // (her light guns' muzzles: "aa.1" and on)
+		uint32_t Own = 0;                        // (the points of her own form: men laid on her come after them)
 	};
 	std::vector<std::string> Strings(const std::string& Json, const std::string& Name)
 	{
@@ -318,6 +322,7 @@ namespace
 			}
 		}
 		Out.Index = Mesh.Index;
+		Out.Own = Mesh.Points;
 		return true;
 	}
 
@@ -352,6 +357,144 @@ namespace
 	}
 
 	/** A ship where she stands (the board's metres; Way the way her bow points, radians from east toward north). */
+	/** Her light guns as the battle has them ("aa", so many mounts), played from "aafrom" to the moment drawn, a sixtieth of a
+	 * second at a time: ShipGuns' two rows along her decks, or with "real" each at a gun of her own model (ShipGunPlaces), and
+	 * with "turns" those that turn (her file in Ships/Mounts, ShipGunMounts) laid on the plane as AAirStage::PickLightGun lays them.
+	 * They fire in bursts at a plane on the bearing "aim" off her bow, "foe" metres off and "rise" degrees up, that goes round
+	 * her "swing" degrees a second; or with "fly" flies straight at so many metres a second, "flyto" degrees off her bow and
+	 * "climb" down (below 0) or up a second, and is there at "flyat". Metres in her own frame: fore of her middle, right of her
+	 * keel, up from the water. */
+	struct LightFire
+	{
+		struct Spot { double Fore = 0.0, Right = 0.0, Up = 0.0; };
+		struct Shot { int Key = 0; bool bFires = false, b40 = false; Spot Muzzle, Aim; };
+		struct Frame { double Now = 0.0; std::vector<Shot> Shots; };
+		std::vector<Frame> Frames;
+		ShipGunMounts::File File;
+		std::vector<ShipGunMounts::Lay> Lays; // (at the moment drawn)
+
+		static Spot FoeAt(const Asked& Ask, double Now)
+		{
+			const double Fly = Ask.Of("fly", 0.0), Off = Ask.Of("foe", 900.0), Rise = Ask.Of("rise", 14.0) * Deg, Bears = (Ask.Of("aim", 90.0) + (Fly > 0.0 ? 0.0 : Ask.Of("swing", 0.0) * Now)) * Deg;
+			Spot At{ std::cos(Bears) * Off * std::cos(Rise), std::sin(Bears) * Off * std::cos(Rise), 10.0 + Off * std::sin(Rise) };
+			if (Fly > 0.0)
+			{
+				const double To = Ask.Of("flyto", 180.0) * Deg, Since = Now - Ask.Of("flyat", 0.0);
+				At.Fore += Fly * Since * std::cos(To);
+				At.Right += Fly * Since * std::sin(To);
+				At.Up += Ask.Of("climb", 0.0) * Since;
+			}
+			return At;
+		}
+
+		void Play(const Asked& Ask, const Hull& Her, double Ends)
+		{
+			const int Mounts = static_cast<int>(std::clamp(Ask.Of("aa", 0.0), 0.0, 40.0));
+			ShipGunPlaces::Ship Guns(Her.Light);
+			const bool bReal = Ask.Of("real", 0.0) > 0.0;
+			std::vector<int> MountOf(Her.Light.size(), -1);
+			if (bReal && Ask.Of("turns", 0.0) > 0.0)
+			{
+				const std::vector<uint8_t> Told = Bytes(Ask.Ship.substr(0, Ask.Ship.find_last_of('/') + 1) + "../Mounts/" + Ask.Ship.substr(Ask.Ship.find_last_of('/') + 1) + ".json");
+				if (!ShipGunMounts::Read(std::string(Told.begin(), Told.end()), File) || File.Near != Her.Own)
+				{
+					std::printf("no guns of hers were measured on this form: they stand as built\n");
+					File = ShipGunMounts::File();
+				}
+				Lays.resize(File.Mounts.size());
+				for (size_t G = 0; G < Her.Light.size(); ++G)
+				{
+					for (size_t K = 0; K < File.Mounts.size(); ++K)
+					{
+						if (File.Mounts[K].N == Her.Light[G].N)
+						{
+							MountOf[G] = static_cast<int>(K);
+							Guns.SetTurns(G, &File.Mounts[K]);
+						}
+					}
+				}
+			}
+			const double Long = Her.Long, Beam = Her.Beam, Deck = Ask.Of("aadeck", Long > 200.0 ? 12.0 : Long > 150.0 ? 9.0 : 6.0) + 1.5;
+			const double From = Ask.Of("aafrom", std::floor((Ends - Ask.Of("aafor", 6.0)) * 60.0) / 60.0); // (a film gives all its pictures one "aafrom")
+			for (double Now = From; Mounts > 0 && Now < Ends - 1.0e-9;)
+			{
+				const double Before = Now;
+				Now = std::min(Ends, Now + 1.0 / 60.0);
+				Frame& One = Frames.emplace_back();
+				One.Now = Now;
+				const Spot Foe = FoeAt(Ask, Now);
+				const double Level = std::max(1.0e-6, std::hypot(Foe.Fore, Foe.Right)), Ahead = Foe.Fore / Level, Star = Foe.Right / Level;
+				for (int Mo = 0; Mo < Mounts; ++Mo)
+				{
+					// (ShipGuns::Gunnery::Fire: along her length, port and starboard by turns)
+					Spot At{ Long * (-0.42 + 0.84 * (Mo + 0.5) / Mounts), (Mo % 2 == 0 ? 0.42 : -0.42) * Beam, Deck };
+					const double Sends = (Mo * 0.61803 - std::floor(Mo * 0.61803)) * 4.0, Beat = std::fmod(Now + Sends + 40.0, 4.0);
+					const bool bBears = Star * (Mo % 2 == 0 ? 1.0 : -1.0) > -0.3, bFires = bBears && Beat <= 2.9, b40 = Mo % 3 == 0;
+					const int Gun = bReal && bBears && (bFires || !Lays.empty()) ? Guns.Of(Mo, At.Fore, At.Right, Ahead, Star, Now, (Foe.Up - At.Up) / Level, bFires) : -1;
+					const int Laid = Gun < 0 ? -1 : MountOf[static_cast<size_t>(Gun)];
+					bool bHolds = !bFires || (bReal && Gun < 0);
+					if (Gun >= 0) { At = { Her.Light[static_cast<size_t>(Gun)].Fore, Her.Light[static_cast<size_t>(Gun)].Right, Her.Light[static_cast<size_t>(Gun)].Up }; }
+					if (Laid >= 0)
+					{
+						const ShipGunMounts::Mount& Of = File.Mounts[static_cast<size_t>(Laid)];
+						ShipGunMounts::Lay& Lay = Lays[static_cast<size_t>(Laid)];
+						const bool bOwn = ShipGunMounts::Claims(Lay, Mo, bFires, Now);
+						if (bOwn) { ShipGunMounts::Follow(Lay, Of, Foe.Fore - Of.Fore, Foe.Right - Of.Right, Foe.Up - Of.Up, Now); }
+						bHolds = !bOwn || !ShipGunMounts::Fires(Lay, Of) || bHolds;
+					}
+					for (int K = 0; K < (b40 ? 2 : 1); ++K)
+					{
+						Shot& Each = One.Shots.emplace_back();
+						Each.Key = 400 + 2 * Mo + K;
+						Each.b40 = b40;
+						Each.bFires = !bHolds;
+						Each.Muzzle = { At.Fore + (b40 ? (K - 0.5) * 0.6 : 0.0), At.Right, At.Up };
+						Each.Aim = Foe;
+						if (Laid >= 0 && Each.bFires)
+						{
+							const ShipGunMounts::Mount& Of = File.Mounts[static_cast<size_t>(Laid)];
+							const ShipGunMounts::Lay& Lay = Lays[static_cast<size_t>(Laid)];
+							ShipGunMounts::Muzzle(Lay, Of, K * 0.3, Each.Muzzle.Fore, Each.Muzzle.Right, Each.Muzzle.Up);
+							Spot To{ Foe.Fore - Each.Muzzle.Fore, Foe.Right - Each.Muzzle.Right, Foe.Up - Each.Muzzle.Up };
+							ShipGunMounts::Goes(Lay, Of, To.Fore, To.Right, To.Up);
+							Each.Aim = { Each.Muzzle.Fore + To.Fore, Each.Muzzle.Right + To.Right, Each.Muzzle.Up + To.Up };
+						}
+					}
+				}
+				for (size_t K = 0; K < Lays.size(); ++K) { ShipGunMounts::Move(Lays[K], File.Mounts[K], Now - Before, Now); }
+			}
+		}
+
+		/** Her points as her guns lie now. */
+		void Lay(Hull& Her) const
+		{
+			for (size_t K = 0; K < Lays.size(); ++K)
+			{
+				for (const bool bGuns : { false, true })
+				{
+					const ShipGunMounts::Stance By = ShipGunMounts::Stands(Lays[K], File.Mounts[K], bGuns);
+					// (the mesh's frame has x aft and y to port, this one x ahead and y to starboard)
+					auto Turned = [&By](const float3& V)
+					{
+						const double X = -V.x, Y = -V.y, Z = V.z;
+						const double Tx = 2.0 * (By.QY * Z - By.QZ * Y), Ty = 2.0 * (By.QZ * X - By.QX * Z), Tz = 2.0 * (By.QX * Y - By.QY * X);
+						return std::array<double, 3>{ X + By.QW * Tx + By.QY * Tz - By.QZ * Ty, Y + By.QW * Ty + By.QZ * Tx - By.QX * Tz, Z + By.QW * Tz + By.QX * Ty - By.QY * Tx };
+					};
+					for (const std::pair<uint32_t, uint32_t>& Run : bGuns ? File.Mounts[K].Lifts : File.Mounts[K].Turns)
+					{
+						for (uint32_t I = Run.first; I < Run.first + Run.second; ++I)
+						{
+							Hull::Corner& C2 = Her.Corners[I];
+							const std::array<double, 3> At = Turned(C2.At), To = Turned(C2.Facing);
+							C2.At = float3(static_cast<float>(-At[0] - By.X), static_cast<float>(-At[1] - By.Y), static_cast<float>(At[2] + By.Z));
+							C2.Facing = float3(static_cast<float>(-To[0]), static_cast<float>(-To[1]), static_cast<float>(To[2]));
+						}
+					}
+				}
+			}
+		}
+	};
+
 	struct Stood
 	{
 		const Hull* Of = nullptr;
@@ -465,10 +608,10 @@ int main(int Argc, char** Argv)
 		else if (Name == "skyis") { Ask.SkyIs = Value; }
 		else if (Name == "men") { Ask.Men = Value; }
 		else if (Name == "swimmers") { Ask.Swimmers = Value; }
+		else if (Name == "flyer") { Ask.Flyer = Value; }
 		else if (Name == "without") { Ask.Without = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
-	constexpr double Deg = FleetSwell::Pi / 180.0;
 	const int Super = static_cast<int>(Ask.Of("super", 2)), Wide = static_cast<int>(Ask.Of("wide", 1280)) * Super, High = static_cast<int>(Ask.Of("high", 720)) * Super;
 	Moment Told0;
 	const bool bMoment = !Ask.Scene.empty();
@@ -554,6 +697,18 @@ int main(int Argc, char** Argv)
 		return 1;
 	}
 	const double ShipX = EyeX + std::cos(Facing) * Away + std::sin(Facing) * Aside, ShipY = EyeY + std::sin(Facing) * Away - std::cos(Facing) * Aside;
+	LightFire Crews; // (her light guns; "flyer=FILE", a model as "men" are, is the plane they fire at)
+	Hull Plane;
+	if (bShip)
+	{
+		Crews.Play(Ask, Her, Ask.Of("burnt", 60.0));
+		Crews.Lay(Her);
+		if (!Ask.Flyer.empty() && !ReadMen(Ask.Flyer, Plane))
+		{
+			std::printf("the plane cannot be read\n");
+			return 1;
+		}
+	}
 	{
 		// (the men in the water ride the waves that are drawn)
 		const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
@@ -569,6 +724,11 @@ int main(int Argc, char** Argv)
 	{
 		Standing.push_back({ &Her, ShipX, ShipY, 0.0, Head });
 		if (!Afloat.Index.empty()) { Standing.push_back({ &Afloat, ShipX, ShipY, 0.0, Head }); }
+		if (!Plane.Index.empty())
+		{
+			const LightFire::Spot At = LightFire::FoeAt(Ask, Ask.Of("burnt", 60.0));
+			Standing.push_back({ &Plane, ShipX + At.Fore * std::cos(Head) + At.Right * std::sin(Head), ShipY + At.Fore * std::sin(Head) - At.Right * std::cos(Head), At.Up, Head - Ask.Of("flyto", 180.0) * Deg });
+		}
 	}
 	// Her big guns fired ("guns=ROW", a row of the recipe's muzzle table; "over=FILE,...", recipes laid over it): her turrets
 	// trained "aim" degrees off her bow and lifted "lift", one after another "ripple" seconds apart, "since" seconds before
@@ -1750,47 +1910,20 @@ int main(int Argc, char** Argv)
 				Kit->Draw(Now, Eye);
 			}
 		}
-		// Her light guns as the battle has them ("aa", so many mounts): ShipGuns' two rows along her decks, or with "real" each
-		// at a gun of her own model (ShipGunPlaces); in bursts, at a plane on the bearing "aim" off her bow, "foe" metres off and
-		// "rise" degrees up, that goes round her "swing" degrees a second. "aarows": so many of them on that side alone.
-		const int Mounts = static_cast<int>(std::clamp(Ask.Of("aa", 0.0), 0.0, 40.0));
-		if (Mounts > 0 && bShip)
+		// Her light guns' fire (LightFire)
+		for (const LightFire::Frame& One : Crews.Frames)
 		{
-			ShipGunPlaces::Ship Guns2(Her.Light);
-			const bool bReal = Ask.Of("real", 0.0) > 0.0;
-			const double Long = Her.Long, Beam = Her.Beam, Deck = Ask.Of("aadeck", Long > 200.0 ? 12.0 : Long > 150.0 ? 9.0 : 6.0) + 1.5, From = Ask.Of("aafrom", std::floor((Ends - Ask.Of("aafor", 6.0)) * 60.0) / 60.0); // (a film gives all its frames the same "aafrom": then every round is fired at the same moment in each)
-			for (double Now = From; Now < Ends - 1.0e-9; Now = std::min(Ends, Now + 1.0 / 60.0))
+			const double Left = Speed * (Ends - One.Now); // (she has gone on since)
+			auto Placed = [&](const LightFire::Spot& At)
 			{
-				const double Bears = (Ask.Of("aim", 90.0) + Ask.Of("swing", 0.0) * Now) * Deg, Off = Ask.Of("foe", 900.0), Rise = Ask.Of("rise", 14.0) * Deg, Left = Speed * (Ends - Now);
-				for (int Mo = 0; Mo < Mounts; ++Mo)
-				{
-					// (ShipGuns::Gunnery::Fire: along her length, port and starboard by turns)
-					double Fore = Long * (-0.42 + 0.84 * (Mo + 0.5) / Mounts), Right = (Mo % 2 == 0 ? 0.42 : -0.42) * Beam, Up = Deck;
-					const double Sends = (Mo * 0.61803 - std::floor(Mo * 0.61803)) * 4.0, Beat = std::fmod(Now + Sends + 40.0, 4.0);
-					const bool bBears = std::sin(Bears) * (Mo % 2 == 0 ? 1.0 : -1.0) > -0.3;
-					if (!bBears || Beat > 2.9) { Kit->Kit.AirGunStop(400 + 2 * Mo); Kit->Kit.AirGunStop(401 + 2 * Mo); continue; }
-					if (bReal)
-					{
-						const int Which = Guns2.Of(Mo, Fore, Right, std::cos(Bears), std::sin(Bears), Now);
-						if (Which < 0) { continue; }
-						Fore = Her.Light[static_cast<size_t>(Which)].Fore;
-						Right = Her.Light[static_cast<size_t>(Which)].Right;
-						Up = Her.Light[static_cast<size_t>(Which)].Up;
-					}
-					const bool b40 = Mo % 3 == 0;
-					for (int K = 0; K < (b40 ? 2 : 1); ++K)
-					{
-						auto Placed = [&](double Ahead, double Star, double High2)
-						{
-							return Vec(ShipY + (Ahead - Left) * std::sin(Head) - Star * std::cos(Head), ShipX + (Ahead - Left) * std::cos(Head) + Star * std::sin(Head), High2);
-						};
-						const Vec Muzzle = Placed(Fore + (b40 ? (K - 0.5) * 0.6 : 0.0), Right, Up);
-						const Vec Foe = Placed(std::cos(Bears) * Off * std::cos(Rise), std::sin(Bears) * Off * std::cos(Rise), 10.0 + Off * std::sin(Rise));
-						Kit->Kit.AirGun(Now, 400 + 2 * Mo + K, Muzzle, Foe, Vec(Speed * std::sin(Head), Speed * std::cos(Head), 0.0), b40 ? "aa40" : "aa25", b40 ? 240.0 : 450.0, b40 ? 881.0 : 830.0, Ask.Of("us", 0.0) > 0.0 ? "us" : "jp");
-					}
-				}
-				Kit->Draw(Now, Eye);
+				return Vec(ShipY + (At.Fore - Left) * std::sin(Head) - At.Right * std::cos(Head), ShipX + (At.Fore - Left) * std::cos(Head) + At.Right * std::sin(Head), At.Up);
+			};
+			for (const LightFire::Shot& Each : One.Shots)
+			{
+				if (!Each.bFires) { Kit->Kit.AirGunStop(Each.Key); continue; }
+				Kit->Kit.AirGun(One.Now, Each.Key, Placed(Each.Muzzle), Placed(Each.Aim), Vec(Speed * std::sin(Head), Speed * std::cos(Head), 0.0), Each.b40 ? "aa40" : "aa25", Each.b40 ? 240.0 : 450.0, Each.b40 ? 881.0 : 830.0, Ask.Of("us", 0.0) > 0.0 ? "us" : "jp");
 			}
+			Kit->Draw(One.Now, Eye);
 		}
 		for (double Now = Ends - 3.0; Light > 0.0 && Now < Ends; Now += 1.0 / 30.0)
 		{

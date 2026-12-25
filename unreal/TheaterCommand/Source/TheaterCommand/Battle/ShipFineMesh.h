@@ -79,7 +79,7 @@ public:
 	 * she is laid, before her near form is asked for. */
 	void LeaveOut(const FString& Name, const std::vector<std::pair<uint32_t, uint32_t>>& Runs, uint32_t NearPoints);
 	/** Her light guns' pieces kept apart in her near form when that is read, so that each can be drawn on its own (Battle/
-	 * ShipGunMounts, <Name>.mounts.json): said before her near form is asked for. Null where she has none measured. */
+	 * ShipGunMounts, Ships/Mounts/<Name>.json): said before her near form is asked for. Null where she has none measured. */
 	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> GunsApart(const FString& Name);
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);

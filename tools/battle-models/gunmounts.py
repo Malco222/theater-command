@@ -9,7 +9,7 @@ about it) and what is lifted besides (the guns). A ship whose finished file lies
 have no maker here) is read from that, by its parts: a light gun's socket on a part "<mounting>.guns". The game's own
 packed mesh keeps its points in another order and has more of them (they are cut finer for their shade), so each of its
 pieces takes the word of the points it lies on. A gun that stands otherwise in the game's file than her maker has it now,
-and one on a turret's roof, which turns with that, is left as it is. Writes <out>/<name>.mounts.json:
+and one on a turret's roof, which turns with that, is left as it is. Writes <out>/<name>.json (the game's: Content/Models/Ships/Mounts):
 
     near     how many points the near form has that this was read off
     mounts   a list: n (the N of her socket "aa.N"), at (the middle of the trunnions, metres: forward, right, up), axis
@@ -277,7 +277,7 @@ def ship(name, points, mounts, count, fine, out):
                             "long": round((g["muzzle"] - g["at"]).length, 3), "sill": sill(g, tree), "turns": runs(turns), "lifts": runs(lifts)})
     d["mounts"].sort(key=lambda q: q["n"])
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, name + ".mounts.json"), "w") as f:
+    with open(os.path.join(out, name + ".json"), "w") as f:
         json.dump(d, f, separators=(",", ":"))
     print("  %-16s %2d of %2d light guns turn; %d points, %d runs; %d%% of the ways round are free low down, %d%% not at all; %.0f s" % (
         name, len(d["mounts"]), count, sum(r[1] for q in d["mounts"] for r in q["turns"] + q["lifts"]),

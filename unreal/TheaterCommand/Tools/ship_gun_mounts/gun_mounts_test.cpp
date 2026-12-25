@@ -2,7 +2,7 @@
 // Battle/ShipFineCore's SetApart and Without; rows seagunsturn and flyShipGunsTurn; the owner, 25 December 2026: "how about the
 // machine gun fire from the ships"), on the game's own code and the game's own ship models, no engine. Run by run.sh.
 //
-//   1. Every <Name>.mounts.json reads, was measured on the near form the game has, and gives each gun the place and the number
+//   1. Every Ships/Mounts/<Name>.json reads, was measured on the near form the game has, and gives each gun the place and the number
 //      of a light gun of hers; no point is two guns' own.
 //   2. Her pieces set apart: her hull whole is what it was, triangle for triangle; with some of them left out, what is left and
 //      what is out make up the whole.
@@ -53,7 +53,8 @@ namespace
 		return Buf;
 	}
 
-	std::string Folder;
+	std::string Folder;                          // (Content/Models/Ships/Fine/)
+	const std::string Mounts = "../Mounts/";     // (her measured guns, from there)
 
 	std::string Text(const std::string& File)
 	{
@@ -84,13 +85,11 @@ namespace
 	{
 		std::vector<Model> Out;
 		std::set<std::string> Names;
-		for (const auto& Entry : std::filesystem::directory_iterator(Folder))
+		for (const auto& Entry : std::filesystem::directory_iterator(Folder + Mounts))
 		{
-			const std::string File = Entry.path().filename().string();
-			const size_t At = File.find(".mounts.json");
-			if (At != std::string::npos)
+			if (Entry.path().extension() == ".json")
 			{
-				Names.insert(File.substr(0, At));
+				Names.insert(Entry.path().stem().string());
 			}
 		}
 		for (const std::string& Name : Names)
@@ -138,7 +137,7 @@ namespace
 		for (Model& M : All)
 		{
 			ShipFineCore::Mesh Near;
-			if (!ShipGunMounts::Read(Text(M.Name + ".mounts.json"), M.File) || !NearOf(M.Name, Near))
+			if (!ShipGunMounts::Read(Text(Mounts + M.Name + ".json"), M.File) || !NearOf(M.Name, Near))
 			{
 				++Unread;
 				std::printf("       %s does not read\n", M.Name.c_str());
@@ -615,7 +614,7 @@ namespace
 	void Broken(const std::vector<Model>& All)
 	{
 		std::printf("a file that is broken:\n");
-		const std::string Good = Text(All.front().Name + ".mounts.json");
+		const std::string Good = Text(Mounts + All.front().Name + ".json");
 		int Bad = 0, Read = 0;
 		for (size_t Cut = 0; Cut < Good.size(); Cut += 37)
 		{
