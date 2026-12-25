@@ -3668,7 +3668,7 @@ void AAirStage::ShowFlags()
 			UMaterialInstanceDynamic* Ink = UMaterialInstanceDynamic::Create(Cloth, this);
 			TArray<FLinearColor> Pixels;
 			CampaignFlags::PaintAtSea(Pair.Key, FLinearColor(0.4f, 0.4f, 0.4f), Pixels);
-			Ink->SetTextureParameterValue(TEXT("Flag"), CampaignFlags::MakeTexture(Pixels, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("ShipFlag"))));
+			Ink->SetTextureParameterValue(TEXT("Flag"), CampaignFlags::MakeTexture(Pixels, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("ShipFlag"))));
 			// (lit by the battle's own sun and sky, with only a little light of its own, as thin cloth lets some through; and
 			// weathered: the table's flags carry half their light themselves, to be read on the map)
 			Ink->SetScalarParameterValue(TEXT("Glow"), 0.10f);

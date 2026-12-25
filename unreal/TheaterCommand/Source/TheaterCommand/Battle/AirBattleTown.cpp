@@ -132,7 +132,7 @@ void AAirBattle::TownStep()
 		TownMade.Reset();
 		return;
 	}
-	UTexture2D* Picture = CampaignTextures::CreateFromLevels(Made.Levels, false, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("AirTownPicture")), false, true);
+	UTexture2D* Picture = CampaignTextures::CreateFromLevels(Made.Levels, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirTownPicture")), false, true);
 	UMaterialInstanceDynamic* Ink = Picture ? TownInkOf(Picture) : nullptr;
 	if (!Ink)
 	{
