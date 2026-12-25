@@ -4116,6 +4116,11 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 	{
 		return FReply::Unhandled();
 	}
+	// (tc.Speed.BattleCard: the opening's title card stands before the field; no key reaches what he cannot see)
+	if (S->bOpening)
+	{
+		return FReply::Handled();
+	}
 	const FKey Key = Event.GetKey();
 	// (a key while the night before the attack plays: on to the dawn)
 	if (S->NightNow.bNight)

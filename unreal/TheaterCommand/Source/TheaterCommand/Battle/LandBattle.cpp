@@ -8685,6 +8685,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	HoldCard(DeltaSeconds); // (tc.Speed.BattleCard: the opening's title card, where one is up)
 	// The battle's clock waits, the first time the game is run on a machine, for the materials' shaders: while one
 	// compiles Unreal draws its stand-in grey, and the second cut's opening picture was of grey fields (the builder,
 	// 21 November). A packaged game has none to wait for. While it waits the screen says so in the middle note (the
@@ -8728,7 +8729,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	// rises over the battle's opening after (Dark and Black, on the lens: NightLook).
 	if (!S.Night.Done())
 	{
-		S.NightNow = S.Night.Update(Real);
+		S.NightNow = S.Night.Update(S.bOpening ? 0.0 : Real);
 	}
 	else if (S.NightNow.bNight || S.NightNow.Dark > 0.0 || S.NightNow.Black > 0.0 || !S.NightNow.Flares.empty())
 	{
@@ -8775,7 +8776,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	{
 		S.Speed = S.Battle < Contact - 10.0 ? 2.0 * S.Life : 1.0;
 	}
-	S.SpeedNow = S.bCard || bNight ? 0.0 : S.Speed;
+	S.SpeedNow = S.bCard || bNight || S.bOpening ? 0.0 : S.Speed;
 	const double From = S.Battle;
 	S.Battle = FMath::Min(S.Rec.End + 8.0, S.Battle + Real * S.SpeedNow / S.Life);
 	if (Live.IsValid())
@@ -8783,7 +8784,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		S.Battle = LiveClock(From, S.Battle, Real);
 	}
 	S.Lived += Real * S.SpeedNow;
-	S.Real += bNight ? 0.0 : Real;
+	S.Real += bNight || S.bOpening ? 0.0 : Real;
 
 	// The cores, in order: the tanks and the men posed first (their muzzles and hulls are where the rounds start and
 	// strike), then the fire, then the camera, then the words.
@@ -13349,6 +13350,7 @@ void ALandBattle::ShowScreen()
 
 void ALandBattle::HideScreen()
 {
+	DropCard();
 	if (ScreenFrame.IsValid() && GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(ScreenFrame.ToSharedRef());

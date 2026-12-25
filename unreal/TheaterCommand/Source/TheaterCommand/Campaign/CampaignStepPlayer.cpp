@@ -1708,6 +1708,10 @@ bool FStepPlayer::LandWaiting() const
 	{
 		return false; // (handed back, or nothing asked: nothing left to wait for)
 	}
+	if (S->bOpening)
+	{
+		return true; // (tc.Speed.BattleCard: the field still behind the opening's title card)
+	}
 	if (LandWait == TEXT("card"))
 	{
 		return !S->bCard;

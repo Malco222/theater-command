@@ -2216,6 +2216,11 @@ void ALandBattle::TickScript()
 		return;
 	}
 	FLandBattleState& S = *State;
+	if (S.bOpening)
+	{
+		ScriptAt = RealT; // (tc.Speed.BattleCard: his steps begin when the title card has lifted, as his hand would)
+		return;
+	}
 	FLandGeneralShown& G = S.General;
 	LandCommand::General& Clip = G.Clipboard;
 	const double Since = RealT - ScriptAt;

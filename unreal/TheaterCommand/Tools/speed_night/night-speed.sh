@@ -114,6 +114,15 @@
 #                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
 #                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
 #                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
+#   speed-landopen   7 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
+#                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
+#                            times more (26 openings of 24 December). Normandy's live battle opened four times, nobody in command, one placed eye
+#                            among the men for eight seconds and out: as built, with tc.Speed.StraightCloth (the men's meshes made over all the
+#                            cores: the first piece, 1.2 s there, should fall under half), with that and tc.Speed.BattleCard (a title card before
+#                            it all until the picture runs), as built again. landopen.py beside this script tells it, firstpiece.py the parts of
+#                            it. TO LOOK AT: the stills of speed-landopen-2 beside speed-landopen-1's, every man dressed the same; and in
+#                            speed-landopen-3's folder normandy-1944-warm-shelf.png, the card itself as Slate draws it (a still taken behind it,
+#                            which costs that launch one stop). Only in a game that has the two; no switch of Brian's is set by this
 #   speed-pictures   4 min  BY NAME ONLY (25 Dec), THE LAST STEP OF AN UPDATE MORE THAN A TEST: every picture of the project made ready for this
 #                            Mac's chip once (-TheaterPicturesAhead; Campaign/PicturesAhead.h), so that no plane or tank is met for the first
 #                            time in a battle: the first Wellington stood the picture for 4.3 s on 24 December, the first LeO 451 for 2.6 s.
@@ -755,6 +764,12 @@ groundstop() { local n="$1" b way i=0 c=0 r ways="0 3 2 1 0" told=(); b="$(dirna
 groundstop_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/groundstop/ground-stop.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundstop/"; cp "$D/shots/$n/steps.jsonl" "$O/groundstop/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundstop/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# a land battle opened and left, four times: the wait from the click, the stops after the field, with and without the two switches that go at them
+landopen() { local n="$1" b f way i=0 c=0 r told=() logs=(); b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
+  for way in "" tc.Speed.StraightCloth=1 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" ""; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    fly "$D/tool/timed.sh" "$n-$i" 240 take -TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none -TheaterLandEyesEvery=2 -TheaterLandEyes=3/8/1106/1018/3/922/1202/7/55 ${way:+"-TheaterSet=$way"}; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$n-$i.log" ] || return 1; cp "$D/logs/$n-$i.log" "$O/landopen/"; case "$way" in "") told+=("$n-$i=as built");; *Card*) told+=("$n-$i=both, behind the card");; *) told+=("$n-$i=the cloth over the cores");; esac; logs+=("$O/landopen/$n-$i.log"); echo "    $n-$i: heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  python3 -I "$b" "$O/landopen" "${told[@]}" | cut -c1-230; [ -e "$f" ] && python3 -I "$f" "${logs[@]}" | cut -c1-260 >"$O/landopen/firstpiece.txt"; return $c; }
 # every picture of the project made ready once, and a second launch that should find them all kept (-TheaterPicturesAhead)
 pictures() { local n="$1" i c=0 r; for i in 1 2; do [ $i = 2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-2: no time left, not flown"; break; }
     fly "$D/tool/timed.sh" "$n-$i" $([ $i = 1 ] && echo 900 || echo 400) plain -TheaterPicturesAhead; r=$?; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n-$i.log" ] || return 1
@@ -984,6 +999,7 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$MONTHS/month-wait.steps.txt" ]; then out "$n" "no month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" monthwait "$n" -TheaterWorldMoves; fi;;
   speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
     elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
+  speed-landopen) if has "tc.Speed.StraightCloth" Campaign/TheaterSpeed.cpp && has "tc.Speed.BattleCard" Campaign/TheaterSpeed.cpp; then once "$NOW$n" landopen "$n"; else out "$n" "this game has not the two switches yet (tc.Speed.StraightCloth, tc.Speed.BattleCard)"; fi;;
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;

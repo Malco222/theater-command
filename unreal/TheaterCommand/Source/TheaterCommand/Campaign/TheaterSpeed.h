@@ -629,6 +629,15 @@ class APlayerController;
  *                         settings in the same order, held to the old way's by Tools/straight_cloth, so the same
  *                         picture, on less memory a point (four or five pairs of coordinates for eight). STILL FOR
  *                         MEASURING.
+ *   tc.Speed.BattleCard   0 (default). 1: a land battle the player fights opens behind a title card, its name and date on
+ *                         black, which goes up before the field is laid and clears once the men and vehicles are there
+ *                         and eight frames in a row were quick; the battle's clock stands with it. Before, the
+ *                         campaign's map stood still 3 to 8 s after the click, and then the field, shown for a blink,
+ *                         stood still again three to seven times, 0.8 to 2.2 s in all (26 battles' openings on the Mac,
+ *                         24 December 2026). It hides those waits and does not shorten them. The first of these switches
+ *                         that the player sees, so it stays off until it has been shown to him.
+ *                         "-TheaterNoBattleCard" leaves it out of a run. Read as a battle opens.
+ *                         Battle/LandBattleCard.cpp, Battle/BattleOpening.h (when it may lift), Tools/battle_card.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -720,6 +729,7 @@ namespace TheaterSpeed
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
 	bool WarmTwins(); // (tc.Speed.WarmTwins, with tc.Speed.WarmField) and a twin of every kind of instanced mesh the battle has made, drawn yet or not: false as before
+	bool BattleCard(); // (tc.Speed.BattleCard) a live land battle opens behind a title card, from before its field is laid until its picture runs: false the map and then the field standing still, as before
 	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
 	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before

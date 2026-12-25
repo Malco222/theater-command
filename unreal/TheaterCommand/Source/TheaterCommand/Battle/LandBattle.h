@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/BattleOpening.h"
 #include "Effects/BattleEffects.h"
 #include "Effects/WeatherFall.h"
 #include "GameFramework/Actor.h"
@@ -17,6 +18,7 @@ class FLandArmourInk; // (release 2: the vehicles as the war leaves them)
 class FLandVat; // SO1
 class FLandLive;
 class FFrameGrabber;
+class SBattleCard;
 class SLandBattleScreen;
 class SWidget;
 class UAudioComponent;
@@ -1034,6 +1036,23 @@ private:
 	int32 BodyRound = 0;
 	/** A live battle's opening, frame by frame: true while it has the frame (the scene not open yet). */
 	bool TickLiveOpening(float DeltaSeconds);
+	/**
+	 * tc.Speed.BattleCard (off as it comes; LandBattleCard.cpp, where the why stands): the title card a live battle opens
+	 * behind. RaiseCard, once its header is read (Readied, its State only when the field is laid): the card put up, true
+	 * while it is still to be drawn before the long frame that lays the field; false at once with the switch off. HoldCard,
+	 * each frame of the open field: the card stands, the battle's clock with it (FLandBattleState::bOpening), until what
+	 * the field opens with is drawn (BattleOpening::Hold), and clears. DropCard: gone, wherever it was.
+	 */
+	bool RaiseCard();
+	void HoldCard(float DeltaSeconds);
+	void DropCard();
+	TSharedPtr<FLandBattleState> Readied;
+	TSharedPtr<SBattleCard> Card;
+	TSharedPtr<SWidget> CardFrame;
+	BattleOpening::Hold CardHold;
+	int32 CardDrawn = 0;
+	/** Seconds of the machine's clock: when it went up, when the field was laid behind it, when it began to clear (-1 not yet). */
+	double CardUp = -1.0, CardLaid = -1.0, CardClears = -1.0;
 	/** Each frame before the clock: the rules' answers, then the pieces fought, laid into the recording and the cores. */
 	void PumpLive();
 	/** Each track's man and vehicle from TracksFrom on (all of them after a reset), and the new vehicles' meshes. */
