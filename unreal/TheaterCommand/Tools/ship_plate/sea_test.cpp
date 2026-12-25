@@ -214,6 +214,87 @@ int main(int Count, char** Said)
 	std::printf("  %ld places on %zu ships; wet up to %.1f m, the brightest point %.1f times the mean\n", Asked, Models.size(), Wettest, Hottest);
 	Check(Models.size() >= 44 && Asked > 100000, "all of them asked", Num(static_cast<double>(Asked)));
 
+	std::printf("Her corners' shade\n");
+	{
+		// A plate six metres square with a porthole's rim of eight points in its middle, and beside it a wall whose foot is dark.
+		auto Made = [](std::vector<std::pair<float3, int>> Points, std::vector<uint32_t> Index)
+		{
+			ShipFineCore::Mesh Of;
+			for (const std::pair<float3, int>& P : Points)
+			{
+				Of.At.insert(Of.At.end(), { P.first.x, P.first.y, P.first.z });
+				Of.Facing.insert(Of.Facing.end(), { int8_t(0), int8_t(127), int8_t(0) });
+				Of.Shade.push_back(static_cast<uint8_t>(P.second));
+			}
+			Of.Points = static_cast<uint32_t>(Points.size());
+			Of.Index = std::move(Index);
+			Of.Triangles = static_cast<uint32_t>(Of.Index.size() / 3);
+			return Of;
+		};
+		std::vector<std::pair<float3, int>> Points = { { float3(-3, 0, -3), 240 }, { float3(3, 0, -3), 240 }, { float3(3, 0, 3), 240 }, { float3(-3, 0, 3), 240 } };
+		std::vector<uint32_t> Index;
+		for (uint32_t K = 0; K < 8; ++K)
+		{
+			const double Turn = 0.785398 * K + 0.392699;
+			Points.push_back({ float3(static_cast<float>(0.2 * std::cos(Turn)), 0.0f, static_cast<float>(0.2 * std::sin(Turn))), 120 });
+			// (each rim point to the next one and to the corner on their side of the plate, and that corner to the next)
+			const uint32_t Corner = Turn < 1.5708 ? 2 : Turn < 3.1416 ? 3 : Turn < 4.7124 ? 0 : 1, After = Corner == 3 ? 0 : Corner + 1;
+			Index.insert(Index.end(), { 4 + K, 4 + (K + 1) % 8, K % 2 == 0 ? Corner : After });
+			if (K % 2 == 1) { Index.insert(Index.end(), { 4 + K, Corner, After }); }
+		}
+		ShipFineCore::Mesh Plate = Made(Points, Index);
+		const uint32_t Lifted = ShipFineCore::EvenShade(Plate);
+		int Rim = 255;
+		for (size_t K = 4; K < 12; ++K) { Rim = std::min(Rim, static_cast<int>(Plate.Shade[K])); }
+		Check(Lifted == 8 && Rim >= 220 && Rim < 240 && Plate.Shade[0] == 240, "a porthole in a bare plate keeps a breath of its dark, no star of it", std::to_string(Lifted) + ", " + std::to_string(Rim));
+		ShipFineCore::Mesh Wall = Made({ { float3(0, 0, 0), 130 }, { float3(3, 0, 0), 130 }, { float3(6, 0, 0), 130 }, { float3(0, 0, 2.4f), 250 }, { float3(3, 0, 2.4f), 250 }, { float3(6, 0, 2.4f), 250 } }, { 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4 });
+		Check(ShipFineCore::EvenShade(Wall) == 0 && Wall.Shade[1] == 130, "a wall's dark foot stays dark");
+		ShipFineCore::Mesh Bare = Made(Points, Index), None;
+		Bare.Shade.clear();
+		Check(ShipFineCore::EvenShade(Bare) == 0 && Bare.Shade.empty() && ShipFineCore::EvenShade(None) == 0, "a mesh without shade, or without anything, is left alone");
+		// Every ship: triangles over a metre long with one corner much darker than both the others are the smudges.
+		auto Smudges = [](const ShipFineCore::Mesh& Of)
+		{
+			long Many = 0;
+			for (size_t T = 0; T + 2 < Of.Index.size(); T += 3)
+			{
+				int Shade[3];
+				double Long = 0.0;
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const size_t A = Of.Index[T + C], B = Of.Index[T + (C + 1) % 3];
+					Shade[C] = Of.Shade[A];
+					Long = std::max(Long, std::hypot(static_cast<double>(Of.At[A * 3] - Of.At[B * 3]), static_cast<double>(Of.At[A * 3 + 1] - Of.At[B * 3 + 1]), static_cast<double>(Of.At[A * 3 + 2] - Of.At[B * 3 + 2])));
+				}
+				std::sort(Shade, Shade + 3);
+				Many += Long > 1.0 && Shade[1] - Shade[0] > 38 ? 1 : 0;
+			}
+			return Many;
+		};
+		long Before = 0, After = 0, Points2 = 0, Raised = 0;
+		for (const std::string& Name : Models)
+		{
+			ShipFile File;
+			if (!File.Read(Fine, Name, ShipFineCore::Form::Near)) { Check(false, "her near form reads", Name); continue; }
+			ShipFineCore::Mesh Even = File.Mesh;
+			const uint32_t Many = ShipFineCore::EvenShade(Even);
+			uint32_t Other = 0;
+			bool bNeverDarker = Even.Shade.size() == File.Mesh.Shade.size();
+			for (size_t K = 0; bNeverDarker && K < Even.Shade.size(); ++K)
+			{
+				bNeverDarker = Even.Shade[K] >= File.Mesh.Shade[K];
+				Other += Even.Shade[K] != File.Mesh.Shade[K] ? 1 : 0;
+			}
+			const long Was = Smudges(File.Mesh), Is = Smudges(Even);
+			Check(bNeverDarker && Other <= Many && Many > 0 && Many < Even.Points / 15, "a few of her points lifted, none made darker", Name + ", " + std::to_string(Many) + " of " + std::to_string(Even.Points));
+			Check(Even.At == File.Mesh.At && Even.Facing == File.Mesh.Facing && Even.Index == File.Mesh.Index && Even.Paint == File.Mesh.Paint && Even.Wear == File.Mesh.Wear && Even.Soot == File.Mesh.Soot && Even.Salt == File.Mesh.Salt, "and nothing of her but the shade", Name);
+			Check(Is < Was, "fewer smudges on her", Name + ", " + std::to_string(Was) + " to " + std::to_string(Is));
+			Before += Was; After += Is; Points2 += Even.Points; Raised += Many;
+		}
+		std::printf("  %ld of %ld points lifted; long triangles with one dark corner: %ld, now %ld\n", Raised, Points2, Before, After);
+		Check(After * 100 < Before * 80, "a fifth of the smudges and more are gone", std::to_string(Before) + " to " + std::to_string(After));
+	}
+
 	std::printf("The game's own lines\n");
 	{
 		auto Text = [&Source](const char* File) { return ShipFile::Text(Source + File); };
@@ -230,6 +311,9 @@ int main(int Count, char** Said)
 		Check(Has(Head, "bSeaLitSteel = false;") && Has(Head, "return bSeaLitSteel && WornInk != nullptr;") && Has(Stage, "if (!SeaLitSteel() || !Sun)\n\t{\n\t\treturn;\n\t}"), "off, nothing is worked out");
 		const size_t InkAt = Stage.find("UMaterialInterface* AAirStage::FineInk("), Asks = Stage.find("if (SeaLitSteel())", InkAt), Sets = Stage.find("TEXT(\"SeaLong\")", InkAt), Ends = Stage.find("return Hers;", InkAt);
 		Check(InkAt != std::string::npos && InkAt < Asks && Asks < Sets && Sets < Ends && Sets == Stage.rfind("TEXT(\"SeaLong\")"), "and her ink is told nothing of it");
+		const std::string Mesh = Text("/Battle/ShipFineMesh.cpp");
+		const size_t InJob = Mesh.find("ShipFineCore::EvenShade(Mesh);"), InModel = Mesh.rfind("ShipFineCore::EvenShade(Mesh);"), Paints = Mesh.find("ShipFineCore::PaintAll(Mesh, Head->Paints"), Halves = Mesh.find("ShipFineCore::PaintAll(Mesh, Hers->Paints");
+		Check(InJob != std::string::npos && InJob < Paints && Paints < InModel && InModel < Halves && Has(Stage, "MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr, SeaLitSteel());"), "her corners' shade is evened before she is painted, and only with the sea's light");
 		const size_t Row = List.find("TEXT(\"shipsealight\"), EKind::Launch,");
 		Check(Row != std::string::npos && List.find("TEXT(\"-TheaterSeaShipSeaLight=1\"),", Row) < List.find('\n', Row), "its row is on the release 2 list");
 	}
