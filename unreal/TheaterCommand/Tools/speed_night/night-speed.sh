@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: forty-two pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec; speed-crowns-nor second, its stand-in trio speed-far1-nor, speed-far0-nor, speed-far2-nor, and speed-crowns-pro since 25 Dec 03:58Z, for that night too; speed-crowns2k-nor by its name only; speed-wired-nor since 25 Dec 04:20Z, after speed-hold60-vin, and speed-wiredbill-nor by its name only; speed-hidden-nor since 25 Dec 05:40Z, after speed-straight-nor), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 212 minutes in all (of the far crowns' four Normandy pieces either the one flies or the trio, by what the
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: forty-six pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec; speed-crowns-nor second, its stand-in trio speed-far1-nor, speed-far0-nor, speed-far2-nor, and speed-crowns-pro since 25 Dec 03:58Z, for that night too; speed-crowns2k-nor by its name only; speed-wired-nor since 25 Dec 04:20Z, after speed-hold60-vin, and speed-wiredbill-nor by its name only; speed-hidden-nor since 25 Dec 05:40Z, after speed-straight-nor; the city's trio speed-city1-kha, speed-city0-kha, speed-city2-kha and speed-cityparts-kha since 25 Dec 06:26Z, after speed-crowns-pro), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 225 minutes in all (of the far crowns' four Normandy pieces either the one flies or the trio, by what the
 # game has: with the trio 3 minutes more). What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
@@ -184,6 +184,21 @@
 #                            the three once the last has flown: frames a second and the chip's ms with the row and without, and the
 #                            drift between the two launches WITH the row, which is the heat's share and bounds what the three can say
 #                            (a price under that drift is no price). Left out, unmarked, where the game has the switch
+#   speed-city1-kha, speed-city0-kha, speed-city2-kha  3 min each  WHAT A CITY'S FAR BLOCKS COST WITH THEIR WINDOWS (since 25 Dec 06:26Z; the land
+#                            thread's row cityfar, ON as a repair in its ffcd42b0f: past 240 m a city's buildings keep windows, torn
+#                            plaster and holed roofs where they were blank boxes, and wear a plainest level from 700 m; by its own count
+#                            a town's edge draws a little less than before, a capital of 13,000 buildings 1.8 million triangles all
+#                            round the eye where it drew 1.1). No city has been timed on this Mac. The row is laid with the field, so
+#                            three launches as the far crowns' trio, on the land thread's ticket of Kharkov in July ($S, its
+#                            land-fix/mac/tickets) from its own hill (its PICTURES-NEXT.md 20b, the eye held 75 s): the row on by its
+#                            trial word, off by it, on again; eyetrio.py reads the three. The bar is the far crowns': at most 2 frames
+#                            a second lost (this script judges no row). Each launch says if the row was not as asked
+#   speed-cityparts-kha 4 min  WHAT THE CITY'S BUILDINGS COST THERE AT ALL, AND THEIR SHADOWS ALONE, inside one launch: the same hill for two
+#                            minutes, the launch's own picture, then every part of the city's kit (LandThing_City...) throwing no shadow
+#                            (tc.Speed.ProbeNoShade), then hidden (tc.Speed.ProbeHide), in turns; eyeturns.py reads each against the
+#                            base windows beside it. A building throws its shadow out to 1,200 m with whichever level the eye draws, so
+#                            the far blocks' windows and patches are drawn again into the shadows: if the shadows' share is large, that
+#                            is where a saving lies that changes nothing to the eye (told to the land thread, whose files they are)
 #   speed-shells-nor, speed-spikes-nor, speed-shells-pro, speed-spikes-pro  3.5 min each  WHAT A BARRAGE COSTS AS MOVING PICTURES: the land
 #                            thread's row shellfilm draws a shell that bursts in the ground as ONE piece showing a film of a simulated burst,
 #                            where the kit drew some 900 pieces (in the cloud a barrage of 75 shells has 45% of the pieces and about 37% of
@@ -612,6 +627,33 @@ fartrio() { local n="$1" live="$2" eye="$3" word="$4" one="$5" two="$6" three="$
   elif [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$one.log" "$O/eyes/$two.log" "$O/eyes/$three.log" | cut -c1-260 | head -16
   else echo "    $n: no eyetrio.py beside this script or in $D/tool: read in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what a city's far blocks cost with their windows (the land thread's row cityfar, ON as a repair; the bar as the far crowns': at most 2 frames a second lost), on that
+# thread's own ticket of Kharkov and from its own hill (its PICTURES-NEXT.md, 20b), held for 75 s. The row is laid with the field and has no live switch, so three launches
+# as fartrio's: its name first, the row's trial word second, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
+CITYTICKET="$S/kharkov-city-july.json"; CITYEYE="2/75/1500/500/80/1500/1300/2/55"; CITYPARTSEYE="2/120/1500/500/80/1500/1300/2/55"; CITYKINDS="LandThing_City"
+CITYHELD="city blocks with windows from the hill is held back for this run"
+citytrio() { local n="$1" word="$2" one="$3" two="$4" three="$5" c b; b="$(dirname "$0")/eyetrio.py"; [ -e "$b" ] || b="$D/tool/eyetrio.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYEYE" -TheaterLandEyesEvery=24 "$word" "-TheaterLookTime=base|same" -TheaterLookTimeSettle=0.5 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the ground's things: )" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  if [ "$word" = -TheaterR2With=cityfar ]; then ! grep -q "$CITYHELD" "$D/logs/$n.log" || echo "    $n: THE ROW cityfar WAS HELD BACK in a launch that should have it (the log says so)"
+  else grep -q "$CITYHELD" "$D/logs/$n.log" || echo "    $n: THE ROW cityfar WAS NOT HELD BACK in the launch that should be without it (-TheaterR2Without=cityfar did not hold: no price)"; fi
+  if [ ! -e "$O/eyes/$one.log" ] || [ ! -e "$O/eyes/$two.log" ] || [ ! -e "$O/eyes/$three.log" ]; then echo "    $n: the three are read once $one, $two and $three have all flown"
+  elif [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$one.log" "$O/eyes/$two.log" "$O/eyes/$three.log" | cut -c1-260 | head -16
+    echo "    $n: the row's bar is at most 2 frames a second lost: read the row's price and the DRIFT in the lines above (this script judges no row)"
+  else echo "    $n: no eyetrio.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what the city's buildings cost there at all, and what their shadows cost alone, inside ONE launch: the same hill for two minutes, the launch's own picture, then every
+# part of the city's kit throwing no shadow (tc.Speed.ProbeNoShade), then hidden (tc.Speed.ProbeHide), in turns; eyeturns.py reads each against the base windows beside it
+cityparts() { local n="$1" c b stills; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$CITYPARTSEYE" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYPARTSEYE" -TheaterLandEyesEvery=24 -TheaterR2With=cityfar "-TheaterLookTime=base|noshade:tc.Speed.ProbeNoShade=$CITYKINDS|hidden:tc.Speed.ProbeHide=$CITYKINDS" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the ground's things: )" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  grep -E 'Speed probe: .*ProbeNoShade "[^"]' "$D/logs/$n.log" | clean | cut -c1-200 | tail -1; grep -E 'Speed probe: tc.Speed.ProbeHide "[^"]' "$D/logs/$n.log" | clean | cut -c1-200 | tail -1
+  grep -q 'Speed probe: .* hid [1-9]' "$D/logs/$n.log" || echo "    $n: THE PROBE HID NOTHING (no part's name begins with $CITYKINDS: not a city's field, or the kit's names changed): no reading"
+  if [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$n.log" | cut -c1-260 | head -14; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 MARKSEYE="172/72/1355/890/4/1383/900/2.2/45"; MARKS="LandRuts+LandTorn1_"
 # (what wears M_LandWall with the row wallwork, by the start of its part's name: a tile's own buildings, LandHouse's nine kinds of house (LandField's Kinds), and of the east
 # kit's models the one its paints call built, the rick. Parts hidden that wear another paint do no harm: both launches hide the same, and their difference is the surface's)
@@ -654,6 +696,13 @@ piece() { local n="$1"; case "$n" in
     elif has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has the live switch $CROWNVAR: speed-crowns-nor prices the far crowns inside one launch"
     elif [ "$n" = speed-far0-nor ]; then once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2Without=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor
     else once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2With=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor; fi;;
+  speed-city1-kha|speed-city0-kha|speed-city2-kha|speed-cityparts-kha) if ! has '"cityfar"' Release2Ship.cpp; then out "$n" "this game has no row cityfar yet (the land thread's ffcd42b0f not built in)"
+    elif [ ! -e "$CITYTICKET" ]; then out "$n" "no ticket at $CITYTICKET (the land thread's land-fix/mac/tickets/kharkov-city-july.json)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif [ "$n" = speed-cityparts-kha ]; then if has "tc.Speed.ProbeNoShade" Campaign/TheaterSpeed.cpp && has '"CityRow2Holed"' Battle/LandCity.cpp; then once "$NOW$n" cityparts "$n"
+      else out "$n" "this game has no tc.Speed.ProbeNoShade, or its city kit's parts are not named LandThing_City... any more"; fi
+    elif [ "$n" = speed-city0-kha ]; then once "$NOW$n" citytrio "$n" -TheaterR2Without=cityfar speed-city1-kha speed-city0-kha speed-city2-kha
+    else once "$NOW$n" citytrio "$n" -TheaterR2With=cityfar speed-city1-kha speed-city0-kha speed-city2-kha; fi;;
   speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro) if ! has '"shellfilm"' Release2Ship.cpp; then out "$n" "this game has no row shellfilm yet (the land thread's 7876b38ce not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
     else case "$n" in
@@ -710,7 +759,7 @@ piece() { local n="$1"; case "$n" in
       [ ! -e "$O/eyes/$n.log" ] || grep -q 'in stone, limewash, slate and wood ("wallwork")' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN (the log has no 'in stone, limewash, slate and wood (\"wallwork\")': M_LandWall not built?): this reading is of the smooth paint"
     else out "$n" "this game has no row wallwork yet (the land thread's 003c3f670 not built in)"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }

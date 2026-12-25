@@ -317,8 +317,8 @@ describe('the Mac\'s list times the cure beside the run without it', () => {
     expect(names[names.indexOf('speed-pipes-vin') + 1]).toBe('speed-warm-vin');
     // (and says in its head what the piece is for)
     expect(night).toMatch(/^#   speed-warm-vin +5 min +DOES THE CURE WORK/m);
-    expect(names).toHaveLength(42);
-    expect(night).toContain('forty-two pieces');
+    expect(names).toHaveLength(46);
+    expect(night).toContain('forty-six pieces');
   });
 
   it('flies it once more with the lean ways on, whose own proxies a plain sheet may not cover', () => {
