@@ -484,8 +484,12 @@ namespace SeaAdmiral
 		}
 		else if (What == "sea:torpedoHit")
 		{
-			if (P && X["miss"].Truth()) Tell(P->bMine ? 1 : 0, 5, (P->bMine ? "Torpedoes missed " : "Our torpedoes missed ") + Hers(*P, false) + (P->bMine ? "!" : "."));
-			else if (P) Tell(P->bMine ? -1 : 1, 5, P->bMine ? "Torpedo hit on " + Hers(*P, false) + "!" : "Our torpedoes hit " + Hers(*P, false) + "!");
+			if (P) Tell(P->bMine ? -1 : 1, 5, P->bMine ? "Torpedo hit on " + Hers(*P, false) + "!" : "Our torpedoes hit " + Hers(*P, false) + "!");
+		}
+		// (the rules' own event for a salvo that found nothing: with `admiral` only)
+		else if (What == "sea:torpedoMiss")
+		{
+			if (P) Tell(P->bMine ? 1 : 0, 5, (P->bMine ? "Torpedoes missed " : "Our torpedoes missed ") + Hers(*P, false) + (P->bMine ? "!" : "."));
 		}
 		// (where he turns them away himself, `fish` alone says who is turning)
 		else if (What == "sea:comb") { if (P && P->bMine && !bAdmiral) Tell(0, 2, Hers(*P, true) + (P->Ships0 > 1 ? " turn" : " turns") + " away from the torpedoes.", "comb"); }

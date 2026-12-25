@@ -1451,7 +1451,7 @@ namespace
 		Check(A.Got.empty() && Says(A.Frame(), "turning away already"), "T again sends nothing");
 		A.M.Of(2).Fish = A.M.Of(5).Fish = -1.0;
 		A.M.Of(2).bEvading = A.M.Of(5).bEvading = false;
-		A.M.Events = "[{\"t\":300,\"what\":\"sea:torpedoHit\",\"unit\":2,\"side\":\"def\",\"extra\":{\"miss\":true}}]";
+		A.M.Events = "[{\"t\":300,\"what\":\"sea:torpedoMiss\",\"unit\":2,\"side\":\"def\",\"extra\":{\"turned\":true}}]";
 		A.Give();
 		A.M.Events = "[]";
 		Check(!Says(A.Frame(), "Torpedoes at"), "past: the warning is gone");

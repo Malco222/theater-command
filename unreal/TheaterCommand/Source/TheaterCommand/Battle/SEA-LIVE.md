@@ -128,9 +128,14 @@ sea: {
   bears: { "<id>": 0.4 to 1 },                        // his gun ships: the share of her guns that bear on the enemy she fires at
 }
 ```
-- With `field.admiral` also: `{do:'sea:broadside',units}`, `{do:'sea:evade',units}`, and `miss: true` in the `extra` of a `sea:torpedoHit`
-  whose salvo missed. Until the rules answer them, `Tools/sea_admiral/live.ts` has a stand-in (the word `admiral` after the side),
-  which shows the answers and changes nothing of the fight.
+- With `field.admiral` also: `{do:'sea:broadside',units}`, `{do:'sea:evade',units}`, and the event `sea:torpedoMiss` (`unit` the ship it was
+  fired at, `extra.from` the ship that fired, `extra.turned` where she had turned on his order) in place of `sea:torpedoHit` for a salvo that missed.
+  The scene draws nothing for it: its tracks run on past her, as an empty salvo's always did.
+- `field.admiral` is the rule "Your orders at sea" (row `seaorders`, Options row `seaordersrule`, campaign flag `seaOrders`, a battle of his own's rule
+  word `seaordersrule`; `src/battle/sea/sim.ts` admiral, its numbers and why in `data/battle/sea.json` orders): ships that hold or have arrived keep way
+  on side-on; BROADSIDE and TURN AWAY; the battleships and cruisers fire on the ship F names; a salvo can miss. The computer's line turns side-on
+  too, a minute or so after his has (`sea:line` with `why: 'answer'`, and a line in the log). Off, every battle is as before, to the byte.
+  `Tools/sea_admiral/live.ts` opens a battle with it by the word `admiral` after the side.
 - Orders: `TC.battleOrder(command)`, which answers `{ ok }` (an object either way: read its `ok`): `{do:'move',units,x,y}`, `{do:'attack',units,target}` (two or more pieces: the fleet's
   main effort), `{do:'line',units,x0,y0,x1,y1}`, `{do:'hold',units}`, `{do:'withdraw',units}`, `{do:'withdrawAll',side:'att'|'def'}` (his own),
   `{do:'dice'}`, `{do:'sea:speed',units,speed:'slow'|'cruise'|'flank'}`, the strike `{do:'ability',key:'strike',...}` as `sea-page.ts` sends it.
