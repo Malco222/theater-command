@@ -17,6 +17,7 @@
 #include <deque>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -740,6 +741,11 @@ namespace LandField
 		void PaintFields(const std::vector<uint8_t>& Rows, std::vector<std::vector<uint8_t>>& Out) const;
 		void StandBushes(double SX, double SY, double Wide, const std::array<double, 4>& Box, std::vector<Placed>& Out) const;
 		void StandLines(double SX, double SY, double Wide, const std::array<double, 4>& Box, std::vector<Placed>& Out) const;
+		/** The fields' map of a land under snow, made at the first asking (Ground::ShownAt asks it place by place). */
+		const FieldMap& SnowMap(const Ground& Of) const;
+		mutable std::once_flag MapOnce;
+		mutable FieldMap MapKept;
+		void ChurnWays(const std::vector<uint8_t>& Said, std::vector<uint8_t>& Px) const;
 		void TreadPaths(const std::vector<uint8_t>& Said, std::vector<uint8_t>& Px) const;
 		/** How much of what lies over the land the ground's surface draws there itself (LandScape::Spot::Ours). */
 		double Ours(double X, double Y) const;
@@ -751,6 +757,7 @@ namespace LandField
 		 * what their points, four metres apart, can only smear: from the general's height the fields were soft blots (on
 		 * trial, "fieldrows"). */
 		bool bFieldRows = false;
+		bool bSnowMud = false; // (on trial, "snowmud": what shows through the snow in rags, and what drove over it in clods)
 		bool bSandy = false; // (and the land is the desert's, the dry steppe's or the tropics': LiesOver::Sand, Grass, RunsOn)
 		/** In open country, a road that the rules' field works are dug across runs on through them, and one that runs across
 		 * their squares aslant bends as carts would drive it, not from square to square like a stair (on trial, "openroads").
@@ -1910,6 +1917,7 @@ namespace LandField
 		bBeetRows = !Fd.Trial.empty() && Fd.Tried("beetrows") && !SnowLay && Season >= 6 && Season <= 10;
 		if (!Rg && !Sp && !Fd.Trial.empty() && Fd.Tried("fieldmonths") && Season != 7) FieldMonth = std::clamp(Season, 0, 12);
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
+		bSnowMud = bFieldRows && SnowLay && Fd.Tried("snowmud");
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
 		bTrenches = !Fd.Trial.empty() && !Fd.bNoTrenches && Fd.Tried("trenches") && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
@@ -6790,6 +6798,7 @@ namespace LandField
 		S.X = X;
 		S.Y = Y;
 		S.Ours = Ours(X, Y);
+		S.Torn = bSnowMud ? 0.72 * S.Ours : 0.0;
 		if (bNoise)
 		{
 			S.N1 = Fbm(X, Y, 30.0, 2, Seed ^ 0x11);
@@ -12876,6 +12885,38 @@ namespace LandField
 		}
 	}
 
+	/** What tanks, lorries and boots tear out of the snow along the recording's ways: more of the ground shows there, and it is
+	 * mud. More here and less there, as they went; the surface draws it in clods, along the furrows and between the tufts. */
+	void Ground::Impl::ChurnWays(const std::vector<uint8_t>& Said, std::vector<uint8_t>& Px) const
+	{
+		const size_t Wide = static_cast<size_t>(NX), High = static_cast<size_t>(NY);
+		const double Deep = Smooth(0.03, 0.3, SnowIs);
+		if (Deep <= 0.0 || Wide < 3 || High < 3) return;
+		// (the raster's own steps smoothed out of a way's edge: a third of each point's neighbours, along and across)
+		std::vector<float> Torn(Wide * High), Line(std::max(Wide, High));
+		for (size_t P = 0; P < Torn.size(); ++P) Torn[P] = (OccR[P] & OcVehicle) ? 1.0f : (OccR[P] & OcMan) ? 0.24f : 0.0f;
+		auto Soften = [&Torn, &Line](size_t From, size_t Step, size_t Many) {
+			for (size_t K = 0; K < Many; ++K) Line[K] = Torn[From + K * Step];
+			for (size_t K = 1; K + 1 < Many; ++K) Torn[From + K * Step] = (Line[K - 1] + Line[K] + Line[K + 1]) / 3.0f;
+		};
+		for (size_t J = 0; J < High; ++J) Soften(J * Wide, 1, Wide);
+		for (size_t I = 0; I < Wide; ++I) Soften(I, Wide, High);
+		const Col Dirt = Weathered(Rgb(112, 98, 78));
+		for (size_t P = 0; P < Torn.size(); ++P)
+		{
+			if (Said[P] != 0 || Torn[P] <= 0.02f) continue;
+			const double X = RX0 + (static_cast<double>(P % Wide) + 0.5) * Res, Y = RY0 + (static_cast<double>(P / Wide) + 0.5) * Res;
+			const double Lie = 0.6 * Noise(X / 17.0, Y / 17.0, Seed ^ 0xC4A1) + 0.4 * Noise(X / 6.0, Y / 6.0, Seed ^ 0xC4A2);
+			const double Way = Deep * static_cast<double>(Torn[P]), More = Way * std::clamp(0.4 + 0.55 * Lie, 0.06, 0.82);
+			uint8_t* C = &Px[P * 4];
+			const double Mud = 0.75 * std::min(1.0, 1.6 * Way);
+			C[0] = static_cast<uint8_t>(std::lround(Lerp(C[0], std::clamp(Dirt.R, 0.0, 255.0), Mud)));
+			C[1] = static_cast<uint8_t>(std::lround(Lerp(C[1], std::clamp(Dirt.G, 0.0, 255.0), Mud)));
+			C[2] = static_cast<uint8_t>(std::lround(Lerp(C[2], std::clamp(Dirt.B, 0.0, 255.0), Mud)));
+			C[3] = static_cast<uint8_t>(std::lround(C[3] + (255.0 - C[3]) * More));
+		}
+	}
+
 	/** The ways trodden through a village's snow: from each door to the lane, and to the nearest neighbour's. */
 	void Ground::Impl::TreadPaths(const std::vector<uint8_t>& Said, std::vector<uint8_t>& Px) const
 	{
@@ -13035,6 +13076,7 @@ namespace LandField
 				Px[P * 4 + 3] = static_cast<uint8_t>(std::lround(255.0 * std::clamp(Is + Poke * (1.0 - Is), 0.0, 1.0)));
 			}
 		}
+		if (bSnowMud) ChurnWays(Said, Px);
 		if (SnowLay) TreadPaths(Said, Px);
 		// (what is not painted takes on the tone of the field beside it, some 20 m far: a tile's far points stand 17 m apart)
 		for (uint8_t Step = 1; Step <= 10 && !Edge.empty(); ++Step)
@@ -13097,6 +13139,39 @@ namespace LandField
 
 	Ground::FieldMap Ground::MapFields() const
 	{
+		if (!In->bSnowMud) return MakeMap();
+		return In->SnowMap(*this);
+	}
+
+	const Ground::FieldMap& Ground::Impl::SnowMap(const Ground& Of) const
+	{
+		std::call_once(MapOnce, [this, &Of]() { MapKept = Of.MakeMap(); });
+		return MapKept;
+	}
+
+	Rgb8 Ground::ShownAt(double X, double Y) const
+	{
+		const Impl& G = *In;
+		const double Here = G.bSnowMud && G.InRaster(X, Y) ? G.Ours(X, Y) : 0.0;
+		if (Here <= 0.0) return ColourAt(X, Y);
+		const FieldMap& Map = G.SnowMap(*this);
+		const Col Own = G.GroundColour(X, Y);
+		if (Map.Paint.empty()) return Byte(Own);
+		const double U = (X - G.RX0) / Res - 0.5, V = (Y - G.RY0) / Res - 0.5;
+		const int I = static_cast<int>(std::floor(U)), J = static_cast<int>(std::floor(V));
+		double Is[4] = {};
+		for (int B = 0; B < 2; ++B)
+			for (int A = 0; A < 2; ++A)
+			{
+				const size_t P = static_cast<size_t>(std::clamp(J + B, 0, G.NY - 1)) * static_cast<size_t>(G.NX) + static_cast<size_t>(std::clamp(I + A, 0, G.NX - 1));
+				const double By = (A ? U - I : 1.0 - (U - I)) * (B ? V - J : 1.0 - (V - J));
+				for (size_t C = 0; C < 4; ++C) Is[C] += By * Map.Paint[0][P * 4 + C];
+			}
+		return Byte(Mixed(Own, Col{ Is[0], Is[1], Is[2] }, Here * Is[3] / 255.0));
+	}
+
+	Ground::FieldMap Ground::MakeMap() const
+	{
 		FieldMap Out;
 		const Impl& G = *In;
 		const size_t N = G.Rgn.size();
@@ -13148,7 +13223,7 @@ namespace LandField
 			break;
 		default: break;
 		}
-		Out.How[0] = static_cast<float>(static_cast<int>(Out.Over));
+		Out.How[0] = static_cast<float>(static_cast<int>(Out.Over)) + (G.bSnowMud ? 0.25f : 0.0f); // (a quarter over snow's own 1: "snowmud")
 		if (Out.Over == LiesOver::Tussocks)
 		{
 			// (how the meadow's own colour turns in them: a deeper green while it grows, straw from the autumn on)

@@ -243,6 +243,8 @@ namespace LandScape
 		/** How much of what lies over the land the ground's own surface draws there, 0 to 1 (Ground::MapFields: none beyond the
 		 * map's rim, none without "fieldrows"): a region or the snow leaves so much of it out of its colours. */
 		double Ours = 0.0;
+		/** And how much of the mud that vehicles and boots tear out of snow, 0 to 1 ("snowmud"). */
+		double Torn = 0.0;
 	};
 
 	/** One clutter thing's choice: its kind (a LandField::Base from Tuft on; Count for nothing) and the things a square
