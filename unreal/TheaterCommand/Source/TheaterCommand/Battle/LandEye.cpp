@@ -300,16 +300,44 @@ namespace LandEye
 
 	double Director::CropAt(double X, double Y) const
 	{
+		if (Set.bFindMen && Here.Growth)
+		{
+			// (what is lower than a man lying down is short grass to a lens, as it always was)
+			const double G = GrowthAt(X, Y);
+			return G > LowInCrop ? G : 0.0;
+		}
 		if (!Here.Crop) return 0.0;
 		const double C = Here.Crop(X, Y);
 		return C == C ? std::clamp(C, 0.0, 3.0) : 0.0;
 	}
+
+	double Director::GrowthAt(double X, double Y) const
+	{
+		if (!Here.Growth) return CropAt(X, Y);
+		constexpr double Square = 0.5;
+		constexpr size_t Kept = 4096;
+		if (Grown.empty()) Grown.assign(Kept, { std::numeric_limits<int64_t>::min(), 0.0f });
+		const int64_t I = static_cast<int64_t>(std::floor(X / Square)), J = static_cast<int64_t>(std::floor(Y / Square));
+		const int64_t Place = I * 1000003 + J;
+		std::pair<int64_t, float>& Slot = Grown[static_cast<size_t>(static_cast<uint64_t>(I * 73 + J * 181) % Kept)];
+		if (Slot.first != Place)
+		{
+			// (some twenty times a height's cost)
+			RaySteps += 20;
+			const double G = Here.Growth((static_cast<double>(I) + 0.5) * Square, (static_cast<double>(J) + 0.5) * Square);
+			Slot = { Place, static_cast<float>(G == G ? std::clamp(G, 0.0, 3.0) : 0.0) };
+		}
+		return static_cast<double>(Slot.second);
+	}
+
+	double Director::OverTheEars() const { return Set.bFindMen ? Set.FindOver : OverEars; }
 
 	bool Director::Begin(const LandFeed::Recording& InRecording, const World& InWorld, const Settings& InSettings)
 	{
 		Rec = &InRecording;
 		Here = InWorld;
 		Set = InSettings;
+		Grown.clear();
 		Dice = Set.Seed * 0xD1B54A32D192ED03ull + 7;
 		for (double& P : Phase) P = Roll() * 2.0 * Pi;
 		Shot = Kind::Open;
@@ -1723,6 +1751,116 @@ namespace LandEye
 		return Stalks >= 2;
 	}
 
+	bool Director::LostInGrowth(size_t Who, double Battle) const
+	{
+		const Track& Tr = Rec->Tracks[Who];
+		const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
+		if (Tr.IsVehicle() || !C || !IsDown(C->Pose) || InTrench(C)) return false;
+		const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+		return CropAt(S.X, S.Y) > LowInCrop;
+	}
+
+	double Director::ShownIn(const Pose& P, double Battle, int Who, double Least) const
+	{
+		const Track& Tr = Rec->Tracks[static_cast<size_t>(Who)];
+		const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+		const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
+		if (C && C->Pose == "mounted") return 0.0;
+		const bool bVehicle = Tr.IsVehicle(), bGone = Tr.Fell >= 0.0 && Tr.Fell <= Battle;
+		const bool bLying = !bVehicle && !InTrench(C) && (bGone || (C && IsDown(C->Pose)));
+		const double High = bVehicle ? 2.4 : bLying ? 0.4 : InTrench(C) ? 0.6 : C && (C->Pose == "fire_kneel" || C->Pose == "wait") ? 1.2 : 1.75;
+		const double Tan = std::tan(0.5 * P.Fov * Pi / 180.0);
+		const double Away = std::hypot(S.X - P.Eye.X, S.Y - P.Eye.Y);
+		// (a man lying down is as long as he is tall: three times his height counts; the fallen and the wrecks are what a
+		// battle leaves, not who is in it)
+		const double Size = High / (2.0 * std::max(1.0, Away) * Tan) * (bLying ? 3.0 : 1.0) * (bGone ? 0.4 : 1.0);
+		if (Size < Least) return 0.0;
+		const double Foot = HeightAt(S.X, S.Y);
+		const Vec Mid(S.X, S.Y, Foot + 0.65 * High);
+		if (!InPicture(P, Mid, 0.95)) return 0.0;
+		if ((Here.Open && !Here.Open(P.Eye, Mid)) || !SeenFrom(P.Eye, Mid, Who)) return 0.0;
+		// Three heights of him, and the line from each to the lens: behind the ground once, or in the growth at two places,
+		// it is hid. Past where the lowest line runs over a man's height nothing grows into it, but round the lens again.
+		constexpr double From[] = { 0.7, 1.4, 2.1, 2.8, 3.8, 5.0, 6.5, 8.5, 11.0, 14.0, 18.0, 23.0, 30.0 };
+		constexpr double Close[] = { 2.6, 1.6, 0.8 };
+		constexpr double At[] = { 0.35, 0.65, 0.95 };
+		int Stalks[3] = { 0, 0, 0 };
+		auto Look = [&](double D)
+		{
+			const double Share = D / std::max(Away, 0.1);
+			const double X = S.X + (P.Eye.X - S.X) * Share, Y = S.Y + (P.Eye.Y - S.Y) * Share;
+			const double Under = HeightAt(X, Y);
+			double Lowest = 1e9;
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Z = Foot + At[K] * High + (P.Eye.Z - Foot - At[K] * High) * Share;
+				if (Stalks[K] < 2) Lowest = std::min(Lowest, Z - Under);
+			}
+			if (Lowest > 2.2) return false;
+			const double Ears = GrowthAt(X, Y);
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Z = Foot + At[K] * High + (P.Eye.Z - Foot - At[K] * High) * Share;
+				if (Z < Under) Stalks[K] = 2;
+				else if (Z < Under + 0.9 * Ears) ++Stalks[K];
+			}
+			return true;
+		};
+		const double Own = bVehicle ? 2.5 : 0.0;
+		for (const double D : From)
+		{
+			if (Own + D > Away - 0.6) break;
+			if (!Look(Own + D)) break;
+			if (Stalks[0] >= 2 && Stalks[1] >= 2 && Stalks[2] >= 2) return 0.0;
+		}
+		for (const double D : Close)
+			if (Away - D > Own + 3.0) Look(Away - D);
+		int Clear = 0;
+		for (int K = 0; K < 3; ++K) Clear += Stalks[K] < 2 ? 1 : 0;
+		return Size * static_cast<double>(Clear) / 3.0;
+	}
+
+	double Director::MostShown(const Pose& P, double Battle, double Enough) const
+	{
+		if (!Rec) return 0.0;
+		const double Tan = std::tan(0.5 * P.Fov * Pi / 180.0);
+		const double Least = 0.3 * Enough;
+		// (the largest first by what they would be with nothing before them; the first few settle it)
+		constexpr int Few = 8;
+		std::pair<double, int> Top[Few];
+		for (std::pair<double, int>& T : Top) T = { 0.0, -1 };
+		auto Weigh = [&](int Who, double X, double Y, double High)
+		{
+			const double Away = std::hypot(X - P.Eye.X, Y - P.Eye.Y);
+			const double Size = High / (2.0 * std::max(1.0, Away) * Tan);
+			if (Size < Least || Size <= Top[Few - 1].first) return;
+			if (!InPicture(P, Vec(X, Y, P.Eye.Z + (P.Look.Z - P.Eye.Z) * Away / std::max(1.0, std::hypot(P.Look.X - P.Eye.X, P.Look.Y - P.Eye.Y))), 0.95)) return;
+			int K = Few - 1;
+			for (; K > 0 && Size > Top[K - 1].first; --K) Top[K] = Top[K - 1];
+			Top[K] = { Size, Who };
+		};
+		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
+		{
+			const Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || Tr.Start() > Battle || (Tr.Out >= 0.0 && Tr.Out < Battle) || HiddenNow(static_cast<int>(I))) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+			const bool bVehicle = Tr.IsVehicle();
+			if (std::abs(S.X - P.Eye.X) > 400.0 || std::abs(S.Y - P.Eye.Y) > 400.0) continue;
+			const bool bGone = Tr.Fell >= 0.0 && Tr.Fell <= Battle;
+			const LandFeed::Change* C = bVehicle ? nullptr : LandFeed::ChangeAt(Tr, Battle);
+			Weigh(static_cast<int>(I), S.X, S.Y, (bVehicle ? 2.4 : bGone || (C && IsDown(C->Pose)) ? 1.2 : 1.75) * (bGone ? 0.4 : 1.0));
+		}
+		RaySteps += static_cast<long>(Rec->Tracks.size() / 16);
+		double Most = 0.0;
+		for (const std::pair<double, int>& T : Top)
+		{
+			if (T.second < 0 || T.first <= Most) break;
+			Most = std::max(Most, ShownIn(P, Battle, T.second, Least));
+			if (Most >= Enough) break;
+		}
+		return Most;
+	}
+
 	bool Director::MovingIn(double Battle) const
 	{
 		if (!Rec) return false;
@@ -2061,7 +2199,7 @@ namespace LandEye
 			if (Shot == Kind::Low && St.Fell >= 0.0 && St.Fell <= Battle && BodyOf(Subject, Battle, Lying)) OutLook = Lying + Vec(0.0, 0.0, 0.1);
 			if (Shot != Kind::Tank) OutEye = ClearOfOwn(OutEye, Battle);
 			const double Crop = CropAt(OutEye.X, OutEye.Y);
-			if (Crop > 0.0) OutEye.Z = std::max(OutEye.Z, HeightAt(OutEye.X, OutEye.Y) + Crop + OverEars);
+			if (Crop > 0.0) OutEye.Z = std::max(OutEye.Z, HeightAt(OutEye.X, OutEye.Y) + Crop + OverTheEars());
 		}
 		OutEye = KeepAbove(OutEye, Shot == Kind::Low ? 0.25 : 0.9);
 	}
@@ -2069,6 +2207,11 @@ namespace LandEye
 	int Director::FitsParts() const
 	{
 		if (Shot == Kind::Open || Shot == Kind::Wide) return 0;
+		return FitsRoom() + (Set.bFindMen && !bChoiceAsked ? 1 : 0);
+	}
+
+	int Director::FitsRoom() const
+	{
 		return !bLoose && (Shot == Kind::Track || Shot == Kind::Tank || Shot == Kind::Shoulder || Shot == Kind::Low) ? 4 : 2;
 	}
 
@@ -2081,6 +2224,26 @@ namespace LandEye
 		// Sedan's woods the loose ones were a third trees from start to end; nor one over a man's shoulder or beside him,
 		// trunks a third of it for three seconds: the long lenses alone may look through the edge of a wood)
 		const bool bScreenLoose = bLoose && (Shot == Kind::Watch || Shot == Kind::Track);
+		// (Settings::bFindMen, the last of its parts: somebody to be seen in it, as it begins and a moment on)
+		if (Part == FitsRoom())
+		{
+			Pose At;
+			At.Eye = E;
+			At.Look = L;
+			At.Fov = Now.Fov;
+			const double Least = Set.FindLeast * (bLoose ? Set.FindLoose : 1.0);
+			// (one that looks at him, or at her, must show him: a tank twice as large as a man must be)
+			const bool bOfHim = Subject >= 0 && ((Shot == Kind::Watch && ShotHouse < 0 && !bShotSalvo) || Shot == Kind::Track);
+			auto Share = [&](double T) { return bOfHim ? ShownIn(At, T, Subject, 0.0) * (Shot == Kind::Track ? 0.5 : 1.0) : MostShown(At, T, Least); };
+			double Most = Share(Battle);
+			if (!bLoose && Most >= Least)
+			{
+				Intended(Battle + Soon(Set.FindOn), At.Eye, At.Look);
+				Most = std::min(Most, Share(Battle + Soon(Set.FindOn)));
+			}
+			TryShown = Most;
+			return Most >= Least;
+		}
 		if (Part == 1)
 		{
 			// (the village still: its house in the picture and seen)
@@ -2411,7 +2574,7 @@ namespace LandEye
 			bScanFighting = bFighting;
 			Coming = -1;
 		}
-		else if (MassDue(Battle, Coming))
+		else if (MassDue(Battle, Coming) && MassSeen(Battle))
 		{
 			// The whole mass, once in the middle of the battle (Settings::MassFrom).
 			Options.push_back({ Kind::Wide, MassSubject, false });
@@ -2436,6 +2599,7 @@ namespace LandEye
 					if (std::find(Appointed.begin(), Appointed.end(), static_cast<int>(I)) != Appointed.end()) continue;
 					Appointed.push_back(static_cast<int>(I));
 					if (!Tr.IsVehicle() && (bTankTurn || Real - LastFallCut < 6.0 || Roll() > 0.75)) continue;
+					if (Set.bFindMen && LostInGrowth(I, Battle)) continue;
 					Coming = static_cast<int>(I);
 					break;
 				}
@@ -2548,6 +2712,7 @@ namespace LandEye
 		bScanMenOnly = false;
 		ChoiceBattle = Battle;
 		ChoiceReal = Real;
+		BestShown = -1.0;
 		bTrying = false;
 		ChoiceComing = Coming;
 		ChoiceStage = 0;
@@ -2636,6 +2801,8 @@ namespace LandEye
 				Score += (InLead(I, Battle) ? 6.0 : 0.0) + (InRush(I, Battle) ? 1.5 : 0.0);
 			if (static_cast<int>(I) == Subject) Score *= 0.3; // not the same man twice running
 			else if (!bTank && Real - ShownAt[I] < 20.0) Score *= 0.6;
+			// (a man no lens can find: weighed low; asked only of those near the top, the growth being dear to ask)
+			if (Set.bFindMen && !bTank && Score + 2.5 > ChoiceTop[3].Score && LostInGrowth(I, Battle)) Score *= Set.FindHid;
 			Score += Roll() * 2.5;
 			for (int K = 0; K < 4; ++K)
 			{
@@ -2724,12 +2891,90 @@ namespace LandEye
 			}
 			if (!FitsPart(TryBattle, TryPart))
 			{
+				// (fit but for nobody to see: the best of those is what is taken if nothing better comes)
+				if (TryPart == FitsRoom() && TryShown > BestShown)
+				{
+					BestShown = TryShown;
+					BestShot = KeepShot();
+				}
 				bTrying = false;
 				return 0;
 			}
 		}
 		bTrying = false;
 		return 1;
+	}
+
+	bool Director::WeighRide(double Battle)
+	{
+		// (riding with a unit, or going to the men the general just sent, and no place fit on any of them: first its other
+		// men, away from those four (a unit of a hundred has more than four places to stand: Kursk's ride left its men 7 s
+		// in 80), then the field weighed for this one cut instead, the ride kept, before the aerial: the ride over
+		// Normandy's platoon battle went up to one in the middle of the fight)
+		if (bScanRide && ScanElsewhere == 0 && Set.ElsewhereRide > 0.0)
+		{
+			++ScanElsewhere;
+			for (const Pick& P : ChoiceTop)
+			{
+				Vec At;
+				double Facing = 0.0;
+				if (P.Who >= 0 && WhereIs(P.Who, Battle, At, Facing)) ScanAvoid.push_back(At);
+			}
+			if (!ScanAvoid.empty())
+			{
+				bScanning = true;
+				ChoiceScan = 0;
+				for (Pick& P : ChoiceTop) P = Pick();
+				Options.clear();
+				ChoiceStage = 0;
+				ChoiceO = 0;
+				ChoiceV = 0;
+				ChoiceTries = 0;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool Director::WeighElsewhere(double Battle)
+	{
+		// (and still none, on men packed shoulder to shoulder or every place in a burst's cloud: the field weighed again,
+		// both sides, for men away from these and those tried before, before the aerial; Sedan's army waiting in the woods
+		// sent it up)
+		if (ScanElsewhere < Set.ElsewhereTimes && Set.Elsewhere > 0.0)
+		{
+			++ScanElsewhere;
+			bool bAllTanks = true, bAny = false;
+			for (const Pick& P : ChoiceTop)
+			{
+				Vec At;
+				double Facing = 0.0;
+				if (P.Who >= 0 && WhereIs(P.Who, Battle, At, Facing)) ScanAvoid.push_back(At);
+				if (P.Who >= 0)
+				{
+					bAny = true;
+					bAllTanks = bAllTanks && Rec->Tracks[static_cast<size_t>(P.Who)].IsVehicle();
+				}
+			}
+			// (every one of them a tank, in the woods: the men on foot instead, the tanks' turn let go)
+			if (bAny && bAllTanks) bScanMenOnly = true;
+			// (or none weighed at all, the turn's own men all riding or gone: the turn let go)
+			if (!ScanAvoid.empty() || bScanTanksOnly || bScanSquadOnly)
+			{
+				bScanTanksOnly = false;
+				bScanSquadOnly = false;
+				bScanning = true;
+				ChoiceScan = 0;
+				for (Pick& P : ChoiceTop) P = Pick();
+				Options.clear();
+				ChoiceStage = 0;
+				ChoiceO = 0;
+				ChoiceV = 0;
+				ChoiceTries = 0;
+				return true;
+			}
+		}
+		return false;
 	}
 
 	bool Director::TryChoice(double Battle, long Budget)
@@ -2805,6 +3050,8 @@ namespace LandEye
 			ChoiceV = 0;
 			ChoiceTries = 0;
 		}
+		// (Settings::bFindMen: men elsewhere before a looser look at these, who mostly lie in the growth)
+		if (ChoiceStage == 1 && ChoiceO == 0 && ChoiceV == 0 && ChoiceTries == 0 && !bTrying && Set.bFindMen && bMiddle && (bScanRide ? WeighRide(Battle) : WeighElsewhere(Battle))) return false;
 		// (none fit in the middle of the battle: the same again, a little less choosy (a place used before, a man not yet
 		// in sight, more screened), before the high view: the art director's rule is no aerial in the middle of it)
 		if (ChoiceStage == 1)
@@ -2858,7 +3105,7 @@ namespace LandEye
 						if (Fit > 0) return true;
 					}
 				}
-				for (size_t O = 0; O < Options.size(); ++O)
+				for (size_t O = 0; !Set.bFindMen && O < Options.size(); ++O)
 					if (Options[O].Who >= 0 && Place(Kind::Watch, Options[O].Who, Battle, 6)) return true;
 				bLoose = false;
 			}
@@ -2866,32 +3113,7 @@ namespace LandEye
 		}
 		bNearWatch = false;
 		TrySp = Special::None;
-		// (riding with a unit, or going to the men the general just sent, and no place fit on any of them: first its other
-		// men, away from those four (a unit of a hundred has more than four places to stand: Kursk's ride left its men 7 s
-		// in 80), then the field weighed for this one cut instead, the ride kept, before the aerial: the ride over
-		// Normandy's platoon battle went up to one in the middle of the fight)
-		if (bMiddle && bScanRide && ScanElsewhere == 0 && Set.ElsewhereRide > 0.0)
-		{
-			++ScanElsewhere;
-			for (const Pick& P : ChoiceTop)
-			{
-				Vec At;
-				double Facing = 0.0;
-				if (P.Who >= 0 && WhereIs(P.Who, Battle, At, Facing)) ScanAvoid.push_back(At);
-			}
-			if (!ScanAvoid.empty())
-			{
-				bScanning = true;
-				ChoiceScan = 0;
-				for (Pick& P : ChoiceTop) P = Pick();
-				Options.clear();
-				ChoiceStage = 0;
-				ChoiceO = 0;
-				ChoiceV = 0;
-				ChoiceTries = 0;
-				return false;
-			}
-		}
+		if (bMiddle && WeighRide(Battle)) return false;
 		if (bMiddle && bScanRide)
 		{
 			// (and then the field, its own elsewhere passes counted afresh, still away from the men tried)
@@ -2908,41 +3130,17 @@ namespace LandEye
 			ChoiceTries = 0;
 			return false;
 		}
-		// (and still none, on men packed shoulder to shoulder or every place in a burst's cloud: the field weighed again,
-		// both sides, for men away from these and those tried before, before the aerial; Sedan's army waiting in the woods
-		// sent it up)
-		if (bMiddle && ScanElsewhere < Set.ElsewhereTimes && Set.Elsewhere > 0.0)
+		if (bMiddle && WeighElsewhere(Battle)) return false;
+		// (nowhere with anybody to be seen: the try that showed the most, before the aerial)
+		if (bMiddle && Set.bFindMen)
 		{
-			++ScanElsewhere;
-			bool bAllTanks = true, bAny = false;
-			for (const Pick& P : ChoiceTop)
+			if (BestShown >= 0.0)
 			{
-				Vec At;
-				double Facing = 0.0;
-				if (P.Who >= 0 && WhereIs(P.Who, Battle, At, Facing)) ScanAvoid.push_back(At);
-				if (P.Who >= 0)
-				{
-					bAny = true;
-					bAllTanks = bAllTanks && Rec->Tracks[static_cast<size_t>(P.Who)].IsVehicle();
-				}
+				PutShot(BestShot);
+				return true;
 			}
-			// (every one of them a tank, in the woods: the men on foot instead, the tanks' turn let go)
-			if (bAny && bAllTanks) bScanMenOnly = true;
-			// (or none weighed at all, the turn's own men all riding or gone: the turn let go)
-			if (!ScanAvoid.empty() || bScanTanksOnly || bScanSquadOnly)
-			{
-				bScanTanksOnly = false;
-				bScanSquadOnly = false;
-				bScanning = true;
-				ChoiceScan = 0;
-				for (Pick& P : ChoiceTop) P = Pick();
-				Options.clear();
-				ChoiceStage = 0;
-				ChoiceO = 0;
-				ChoiceV = 0;
-				ChoiceTries = 0;
-				return false;
-			}
+			for (size_t O = 0; O < Options.size(); ++O)
+				if (Options[O].Who >= 0 && Place(Kind::Watch, Options[O].Who, Battle, 6)) return true;
 		}
 		Place(Kind::Wide, -1, Battle);
 		return true;
@@ -3499,6 +3697,29 @@ namespace LandEye
 			if (Tr.Fell >= Battle && Tr.Fell < Battle + Soon(Set.MassLength + 1.0) && Tr.IsVehicle() && !Tr.bTwin && !HiddenNow(static_cast<int>(I))) return false;
 		}
 		return true;
+	}
+
+	bool Director::MassSeen(double Battle)
+	{
+		if (!Set.bFindMen) return true;
+		// (every tenth man will do: how far they stand from their middle)
+		double Sx = 0.0, Sy = 0.0, Sq = 0.0;
+		int N = 0;
+		for (size_t I = 0; I < Rec->Tracks.size(); I += 10)
+		{
+			const Track& Tr = Rec->Tracks[I];
+			if (Tr.bTwin || !Tr.IsMan() || Tr.Start() > Battle || (Tr.Out >= 0.0 && Tr.Out < Battle) || HiddenNow(static_cast<int>(I))) continue;
+			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+			Sx += S.X;
+			Sy += S.Y;
+			Sq += S.X * S.X + S.Y * S.Y;
+			++N;
+		}
+		const double Spread = N > 1 ? std::sqrt(std::max(0.0, Sq / N - (Sx * Sx + Sy * Sy) / (static_cast<double>(N) * N))) : 0.0;
+		// (the lens stands about twice their spread off, 150 m at the least, at 50 degrees)
+		if (1.75 / (2.0 * std::max(150.0, 2.0 * Spread) * std::tan(25.0 * Pi / 180.0)) >= Set.FindMass) return true;
+		bMassDone = true;
+		return false;
 	}
 
 	bool Director::PlaceMass(double Battle)
@@ -4357,7 +4578,7 @@ namespace LandEye
 			if (Shot == Kind::Low || Shot == Kind::Shoulder || Shot == Kind::Tank)
 			{
 				const double Crop = CropAt(Now.Eye.X, Now.Eye.Y);
-				if (Crop > 0.0) HardCorn = Under + Crop + OverEars;
+				if (Crop > 0.0) HardCorn = Under + Crop + OverEars; // (a hand at once; the rest of FindOver on the spring)
 				// (each over the ground where it stands, a bank's rise in front included)
 				double Ears = -1e9;
 				// (and the corn round it, a metre and more off: beside the edge of a field the hand's sway carried the lens
@@ -4404,7 +4625,7 @@ namespace LandEye
 					const double There = CropAt(P.X, P.Y);
 					if (There > 0.0) Ears = std::max(Ears, HeightAt(P.X, P.Y) + There - Set.Climb * (Step - AheadSteps[3]));
 				}
-				if (Ears > -1e8) CornZ = Ears + OverEars;
+				if (Ears > -1e8) CornZ = Ears + OverTheEars();
 				CornZ = std::max(CornZ, HardCorn);
 			}
 			// (the corn under it lifts it at once, and holds it, coming down over a second as it leaves the corn: patchy

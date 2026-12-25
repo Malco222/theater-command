@@ -107,9 +107,10 @@ namespace LandReveal
 			return His;
 		}
 
+		/** How high the corn stands there, or anything else that grows as tall (reeds, a country's own maize and rice). */
 		double CornAt(const LandEye::World& World, double X, double Y)
 		{
-			return World.Crop ? World.Crop(X, Y) : 0.0;
+			return World.Growth ? World.Growth(X, Y) : World.Crop ? World.Crop(X, Y) : 0.0;
 		}
 
 		/** Whether a thing (not a man) stands within Far of a point, asked on two rings and over and under it. */

@@ -254,7 +254,19 @@ private:
 	{
 		TSharedPtr<FSkinKind> Of;
 		TArray<UMaterialInstanceDynamic*> Inks, Worn;
+		bool bTwoSheets = true;
 	};
+	/** The row "flyFarPaint" (AirBattleFar.inl, Battle/AirFar.h): a painted type past 300 m in a nation's colours, her far skin,
+	 * its inks in AirFar::Part's order, how far she reaches to one side and whether her second sheet is her own (AirFar::Make);
+	 * and one of the battle's shapes of her with its paint on, a mesh a level. What they point to is kept by FarKept. */
+	struct FFarSet
+	{
+		TSharedPtr<const AirHull::FPack, ESPMode::ThreadSafe> Pack;
+		TArray<UMaterialInstanceDynamic*> Inks;
+		double Half = 24.0;
+		bool bTwoSheets = true;
+	};
+	struct FFarPaint;
 	/** What each aircraft's mesh was made as; whether it has a far shape (section 0) and its near one made (section 1),
 	 * and which is shown. */
 	struct FPlaneMade
@@ -321,6 +333,11 @@ private:
 		 * motion (bWas false: not drawn the frame before). */
 		bool bCopy = false;
 		bool bLight = false;
+		/** (the row "flyFarPaint") Her shape painted past 300 m (null: not a painted aircraft), the level she was last drawn at
+		 * (-1: none yet), and whether her own mesh is shown beside her copy for a stopped airscrew's blades alone. */
+		TSharedPtr<FFarPaint> Far;
+		int32 FarLevel = -1;
+		bool bBlades = false;
 		FTransform Was;
 		bool bWas = false;
 		/**
@@ -391,6 +408,11 @@ private:
 		TArray<FTransform> Before;
 		/** Its mesh carries its airscrews' haze (the row "flyPropSpin"): sorted as ScrewSort. */
 		bool bHaze = false;
+		/** (the row "flyFarPaint") The numbers its material reads of each copy, how many a place, and whose each place has now:
+		 * sent again only where another aircraft takes it. */
+		int32 Numbers = 0;
+		TArray<float> Own;
+		TArray<int32> Sent;
 	};
 	TMap<FString, FPlaneCopies> PlaneCopies;
 	/** The copies' meshes, by shape and level ("<shape>|far", "<shape>|light"; null kept where none can be made); and
@@ -406,8 +428,11 @@ private:
 	/** The mesh of an aircraft's shape (ShapeKey) at a level: its far shape, or its light one (made the first time). */
 	UStaticMesh* PlaneStill(const FString& Shape, bool bLight);
 	/** The copies under Key (an aircraft's "<shape>|far|shadow", "<shape>|light|plain"; "bomb", "torpedo"): made the
-	 * first time, of Mesh on Ink, casting shadows or not, hidden until one is placed. */
-	FPlaneCopies* CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink);
+	 * first time, of Mesh on Ink, casting shadows or not, hidden until one is placed. Name: the component's (those on their
+	 * mesh's own inks, Ink null, are given one); Numbers: how many go with each copy. */
+	FPlaneCopies* CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink, const TCHAR* Name = nullptr, int32 Numbers = 0);
+	/** An aircraft from her own mesh to a copy: her near shape put by, the mesh, its airscrews and her strikes hidden. */
+	void OffOwnMesh(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	/** AS2: the bombs and torpedoes falling, copies of one mesh each (made the first time), not rods laid afresh in the
 	 * small things' mesh every frame; and the air clock as last drawn, for each one's place a frame before. */
 	/** The row "flyBombLook": the copies of a real bomb or torpedo (Battle/AirBombs.h's Kinds, by its place there), its
@@ -878,6 +903,12 @@ private:
 	TArray<TObjectPtr<UObject>> SkinKept;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SkinPane;
+	/** The painted aircraft past 300 m (the row "flyFarPaint"): each nation's inks of a type there, and each shape's meshes by
+	 * its paint's key (null: asked for, and not to be had); and what they hold. Empty with State->FarPaintOn off. */
+	TMap<FString, TSharedPtr<FFarSet>> FarSets;
+	TMap<FString, TSharedPtr<FFarPaint>> FarPaints;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> FarKept;
 	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
 	 * alike), not M_MapSurface's. */
 	bool bPlaneInksAir = false;
@@ -1607,6 +1638,19 @@ private:
 	TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> SkinOwnOf(const FPlaneMade& Made, int32 Key) const;
 	bool SkinOwnInks(int32 Key, TArray<UMaterialInterface*>& Inks, const UStaticMesh*& Body);
 	void SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const;
+	/** The share of the raid's dirt she wears (AirHullKinds::DirtOf), by her key. */
+	int32 SkinShare(int32 Key) const;
+	/** The row "flyFarPaint" (AirBattleFar.inl): read as a battle opens; a painted shape's inks past 300 m; its paint begun on a
+	 * thread of the painters' (null: she is drawn there as before), and made a mesh a frame; an aircraft drawn so for this frame,
+	 * as a copy (false: not ready, or not one of them); her own mesh whole again, after showing a stopped airscrew's blades alone;
+	 * and whether she stays close to for the strikes on her, which are laid on her near skin. */
+	void FarPaintRead();
+	TSharedPtr<FFarSet> FarSetFor(const FString& Shape);
+	TSharedPtr<FFarPaint> FarPaint(const FString& Shape);
+	void FarTick();
+	bool FarDraw(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, const FTransform& Now, double Seen, bool bStopped);
+	void FarBladesOff(FPlaneMade& Made, UProceduralMeshComponent* Mesh);
+	bool FarStruck(const FPlaneMade& Made, int32 Key) const;
 	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
 	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
 	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */

@@ -20,8 +20,8 @@
 //   Eye    the eye (metres, the same frame)
 //   Box    x the box's side (metres), y the clock (seconds, within the period), z the period (seconds), w the strength
 //   Move   x, y the wind's carry (metres a second), z one step of fall (metres a second), w the flutter (metres)
-//   Look   x the width (rain) or the flake's size (snow), y the streak's length (metres), z where it starts to show
-//          near the eye, w where it is whole (metres)
+//   Look   x the width (rain) or the flake's size (snow), y the streak's length (rain, metres) or how long the lens
+//          stands open on a flake (snow, seconds), z where it starts to show near the eye, w where it is whole (metres)
 //   Lens   x one pixel's angle (radians), y the least it is drawn across (pixels), z the kind (0 rain, 1 snow),
 //          w where the far fade begins, as a share of half the box
 // The period is the box's side over one step, so in one period every drop falls and drifts a whole number of boxes and
@@ -106,7 +106,19 @@ struct FFallChip
 			float3 Facing = Toward / max(D, 0.001f);
 			float3 A = Across(float3(0.0f, 0.0f, 1.0f), Facing);
 			float3 B = cross(Facing, A);
-			Out.At = Mid + A * (Corner.x * 0.5f * Wide) + B * ((Corner.y - 0.5f) * Wide);
+			// Drawn out along its way by as far as it drifts while the lens stands open, as film shows it, and so much
+			// fainter: a flake that hangs still, or comes straight at the lens, stays round.
+			float3 Way = float3(Move.x, Move.y, 0.0f - Fall);
+			Way = Way - Facing * dot(Way, Facing);
+			float Pace = length(Way);
+			float Long = Wide + Pace * Look.y;
+			if (Pace > 0.001f)
+			{
+				B = Way / Pace;
+				A = cross(B, Facing);
+			}
+			Shown = Shown * sqrt(Wide / Long);
+			Out.At = Mid + A * (Corner.x * 0.5f * Wide) + B * ((Corner.y - 0.5f) * Long);
 		}
 		else
 		{

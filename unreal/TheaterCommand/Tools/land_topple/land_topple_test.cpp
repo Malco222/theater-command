@@ -84,7 +84,7 @@ namespace
 		}
 		std::string Folder;
 		std::vector<std::string> Names;
-		if (LandScape::KitWanted(Words, Folder, Names))
+		for (int Part = 0; LandScape::KitWanted(Words, Folder, Names, Part); ++Part)
 		{
 			for (const std::string& Kit : Names)
 			{

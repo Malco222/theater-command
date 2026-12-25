@@ -464,7 +464,8 @@ namespace LandEye
 			if (!Here.Crop) return 0.0;
 			const Vec At = GrandSpot(I, T + Soon(Real));
 			RaySteps += 24;
-			return std::clamp(Here.Crop(At.X, At.Y) - 0.5, 0.0, 0.6) / 0.6;
+			// (with "findmen", reeds and a country's own maize and rice hide him as corn does)
+			return std::clamp(CropAt(At.X, At.Y) - 0.5, 0.0, 0.6) / 0.6;
 		};
 		double Corn = 0.0;
 		{
@@ -936,6 +937,8 @@ namespace LandEye
 					for (const int V : Vehicles)
 						if (LevelGap(GrandSpot(V, Times[K]), Eyes[K]) < 7.0) return false;
 			}
+			// (nor close under it: a lens a hand over a helmet counts as one among them)
+			for (Vec& Low : Eyes) Low.Z -= 0.2;
 			if (Crossing(Eyes, Times, Many, -1, std::max(Set.ManClear, Set.CrossClear) + 0.3)) return false;
 			// (a long lens looks through nothing's smoke near it: the bursts of the last seconds before what it is of)
 			if (P.Lens < 26.0 && P.Of != Grand::Barrage)

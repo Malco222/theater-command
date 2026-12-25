@@ -334,7 +334,7 @@ int main(int Argc, char** Argv)
 			"ModelFor names the finer file while the battle's row is on, and only then");
 		Check(Count(Battle, "B17FineRead();") == 2, "the row read as each battle begins (a recording's and a live one's), before any shape is made");
 		Check(Count(Battle, "B17.json") == 0 && Count(Colours, "B17.json") == 0 && Count(Art, "B17.json") == 0, "nothing in the air battle names B17.json");
-		Check(Count(Battle, "if (!Made.bFine || Made.bNearMade)") == 1 && Count(Battle, "(bRidden || (AirNearest::Wanted(Lit->bNear, Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));") == 1,
+		Check(Count(Battle, "if (!Made.bFine || Made.bNearMade)") == 1 && Count(Battle, "(bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));") == 1,
 			"the close-up copies' bound passes every aircraft but a finer B-17 at once (row off: none is one), and never the ridden one");
 		Check(Count(Battle, "TEXT(\"TheaterAirTimeEye=\")") == 1 && Count(Battle, "if (Asked == 0 || !Eye || !bBegun || !State.IsValid())") == 1,
 			"the timing eye does nothing without its word (-TheaterAirTimeEye=box, =far or =both)");

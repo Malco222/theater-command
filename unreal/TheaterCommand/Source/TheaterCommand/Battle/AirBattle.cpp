@@ -5512,6 +5512,7 @@ void AAirBattle::B17FineRead()
 	}
 	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
 	PlaneSkinsRead(); // (and painted sheets for any other aircraft that has them: AirBattleSkins.inl)
+	FarPaintRead(); // (the row "flyFarPaint", for both past 300 m: AirBattleFar.inl)
 	WreckRead(); // (the row "flyRealWreck": AirBattleWreck.inl)
 }
 
@@ -6111,6 +6112,14 @@ TArray<UMaterialInstanceDynamic*> AAirBattle::AirInks() const
 		{
 			Out.Append(Each.Value->Inks);
 			Out.Append(Each.Value->Worn);
+		}
+	}
+	// (and theirs past 300 m, AirBattleFar.inl; none with the row flyFarPaint off)
+	for (const TPair<FString, TSharedPtr<FFarSet>>& Each : FarSets)
+	{
+		if (Each.Value.IsValid())
+		{
+			Out.Append(Each.Value->Inks);
 		}
 	}
 	return Out;
@@ -7711,6 +7720,82 @@ namespace AirParts
 		return Laid && Laid->Triangles.Num() > 0 ? Laid : nullptr;
 	}
 
+	/** A far shape's airscrews, each an even haze at its hub, as a section of a mesh's one level, "Haze" (StillOf says which). */
+	static void HazeOn(FMeshDescription& D, const FShape& Shape)
+	{
+		FStaticMeshAttributes Attributes(D);
+		auto Positions = Attributes.GetVertexPositions();
+		auto Normals = Attributes.GetVertexInstanceNormals();
+		auto Tangents = Attributes.GetVertexInstanceTangents();
+		auto Signs = Attributes.GetVertexInstanceBinormalSigns();
+		auto Colours = Attributes.GetVertexInstanceColors();
+		auto Uvs = Attributes.GetVertexInstanceUVs();
+		const FPolygonGroupID Hazed = D.CreatePolygonGroup();
+		Attributes.GetPolygonGroupMaterialSlotNames()[Hazed] = TEXT("Haze");
+		for (const FShape::FScrewAt& Screw : Shape.Screws)
+		{
+			const AirScrew::DiscMade Disc = Shape.bCloudVeil ? AirLooks::MakeCloudBlurDisc(Screw.Radius, Screw.Blades, Shape.CloudVeil)
+				: Shape.bBlurDisc ? AirScrew::MakeBlurDisc(Screw.Radius, Screw.Blades) : AirScrew::MakeDisc(Screw.Radius, Screw.Blades, true);
+			const int32 Many = static_cast<int32>(Disc.Points.size());
+			TArray<FVertexInstanceID> Faces;
+			Faces.SetNum(Many * 2);
+			for (int32 I = 0; I < Many; ++I)
+			{
+				const FVertexID Vertex = D.CreateVertex();
+				const AirScrew::Vec3& P = Disc.Points[static_cast<size_t>(I)];
+				Positions[Vertex] = FVector3f(Screw.Hub + FVector(P.X, P.Y, P.Z));
+				const FLinearColor Tone(FColor(Disc.Red[static_cast<size_t>(I)], Disc.Green[static_cast<size_t>(I)], Disc.Blue[static_cast<size_t>(I)], Disc.Alpha[static_cast<size_t>(I)]));
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
+					Normals[Corner] = Side == 0 ? FVector3f::ForwardVector : -FVector3f::ForwardVector;
+					Tangents[Corner] = FVector3f::RightVector;
+					Signs[Corner] = 1.0f;
+					Colours[Corner] = FVector4f(Tone);
+					Uvs.Set(Corner, 0, FVector2f::ZeroVector);
+					Faces[I * 2 + Side] = Corner;
+				}
+			}
+			for (size_t T = 0; T + 2 < Disc.Triangles.size(); T += 3)
+			{
+				const int32 Side = T < Disc.Front ? 0 : 1;
+				const FVertexInstanceID Three[3] = { Faces[Disc.Triangles[T] * 2 + Side], Faces[Disc.Triangles[T + 1] * 2 + Side], Faces[Disc.Triangles[T + 2] * 2 + Side] };
+				D.CreateTriangle(Hazed, TArrayView<const FVertexInstanceID>(Three, 3));
+			}
+		}
+	}
+
+	/** One level as a mesh the engine keeps, built fast, with no collision. */
+	static UStaticMesh* BuiltOf(UObject* Owner, const FMeshDescription& D, const TArray<FStaticMaterial>& Inks)
+	{
+		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(TEXT("AirPlaneStill"))));
+		Made->GetStaticMaterials() = Inks;
+		TArray<const FMeshDescription*> Levels;
+		Levels.Add(&D);
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bMarkPackageDirty = false;
+		Params.bBuildSimpleCollision = false;
+		Params.bCommitMeshDescription = false;
+		Params.bFastBuild = true;
+		Made->BuildFromMeshDescriptions(Levels, Params);
+		return Made;
+	}
+
+	/** That haze as a mesh of its own (the row "flyFarPaint": her skin there is another, AirBattleFar.inl); null for a shape with no airscrews out of it. */
+	static UStaticMesh* HazeStillOf(UObject* Owner, const FShape& Shape, UMaterialInterface* Haze)
+	{
+		if (!Owner || !Haze || Shape.Screws.Num() == 0)
+		{
+			return nullptr;
+		}
+		FMeshDescription D;
+		FStaticMeshAttributes Attributes(D);
+		Attributes.Register();
+		Attributes.GetVertexInstanceUVs().SetNumChannels(1);
+		HazeOn(D, Shape);
+		return BuiltOf(Owner, D, { FStaticMaterial(Haze, TEXT("Haze")) });
+	}
+
 	/**
 	 * A shape as a mesh the engine keeps (AS1: the aircraft's copies): its points, facings and colours (sRGB bytes, as
 	 * the procedural meshes carry them; the material makes them linear), all on Ink. Null for a shape with no triangles.
@@ -7778,55 +7863,14 @@ namespace AirParts
 		const bool bHaze = Haze && Shape.Screws.Num() > 0;
 		if (bHaze)
 		{
-			const FPolygonGroupID Hazed = D.CreatePolygonGroup();
-			Attributes.GetPolygonGroupMaterialSlotNames()[Hazed] = TEXT("Haze");
-			for (const FShape::FScrewAt& Screw : Shape.Screws)
-			{
-				const AirScrew::DiscMade Disc = Shape.bCloudVeil ? AirLooks::MakeCloudBlurDisc(Screw.Radius, Screw.Blades, Shape.CloudVeil)
-					: Shape.bBlurDisc ? AirScrew::MakeBlurDisc(Screw.Radius, Screw.Blades) : AirScrew::MakeDisc(Screw.Radius, Screw.Blades, true);
-				const int32 Many = static_cast<int32>(Disc.Points.size());
-				TArray<FVertexInstanceID> Faces;
-				Faces.SetNum(Many * 2);
-				for (int32 I = 0; I < Many; ++I)
-				{
-					const FVertexID Vertex = D.CreateVertex();
-					const AirScrew::Vec3& P = Disc.Points[static_cast<size_t>(I)];
-					Positions[Vertex] = FVector3f(Screw.Hub + FVector(P.X, P.Y, P.Z));
-					const FLinearColor Tone(FColor(Disc.Red[static_cast<size_t>(I)], Disc.Green[static_cast<size_t>(I)], Disc.Blue[static_cast<size_t>(I)], Disc.Alpha[static_cast<size_t>(I)]));
-					for (int32 Side = 0; Side < 2; ++Side)
-					{
-						const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
-						Normals[Corner] = Side == 0 ? FVector3f::ForwardVector : -FVector3f::ForwardVector;
-						Tangents[Corner] = FVector3f::RightVector;
-						Signs[Corner] = 1.0f;
-						Colours[Corner] = FVector4f(Tone);
-						Uvs.Set(Corner, 0, FVector2f::ZeroVector);
-						Faces[I * 2 + Side] = Corner;
-					}
-				}
-				for (size_t T = 0; T + 2 < Disc.Triangles.size(); T += 3)
-				{
-					const int32 Side = T < Disc.Front ? 0 : 1;
-					const FVertexInstanceID Three[3] = { Faces[Disc.Triangles[T] * 2 + Side], Faces[Disc.Triangles[T + 1] * 2 + Side], Faces[Disc.Triangles[T + 2] * 2 + Side] };
-					D.CreateTriangle(Hazed, TArrayView<const FVertexInstanceID>(Three, 3));
-				}
-			}
+			HazeOn(D, Shape);
 		}
-		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(TEXT("AirPlaneStill"))));
-		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
+		TArray<FStaticMaterial> Inks = { FStaticMaterial(Ink, TEXT("Ink")) };
 		if (bHaze)
 		{
-			Made->GetStaticMaterials().Add(FStaticMaterial(Haze, TEXT("Haze")));
+			Inks.Add(FStaticMaterial(Haze, TEXT("Haze")));
 		}
-		TArray<const FMeshDescription*> Levels;
-		Levels.Add(&D);
-		UStaticMesh::FBuildMeshDescriptionsParams Params;
-		Params.bMarkPackageDirty = false;
-		Params.bBuildSimpleCollision = false;
-		Params.bCommitMeshDescription = false;
-		Params.bFastBuild = true;
-		Made->BuildFromMeshDescriptions(Levels, Params);
-		return Made;
+		return BuiltOf(Owner, D, Inks);
 	}
 }
 
@@ -8103,6 +8147,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 
 #include "Battle/AirBattleHull.inl"
 #include "Battle/AirBattleSkins.inl"
+#include "Battle/AirBattleFar.inl"
 #include "Battle/AirBattleWreck.inl"
 
 UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
@@ -8230,6 +8275,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	Made.Shape = UnitColoursShape(Key, Mesh, Made.Shape, Shapes); // (a group's earned colours: AirBattleUnitColours.inl)
 	HullPaint(Made.Shape); // (the row "flyB17New": her stars, number and colours laid on her painted skin, aside)
 	SkinPaint(Made.Shape); // (and any other painted aircraft's on hers; nothing for one that is not)
+	Made.Far = FarPaint(Made.Shape); // (the row "flyFarPaint": and on what either is past 300 m)
 	PlaneMade.Add(Key, Made);
 	return Mesh;
 }
@@ -8737,24 +8783,33 @@ UStaticMesh* AAirBattle::PlaneStill(const FString& Shape, bool bLight)
 	return Made;
 }
 
-AAirBattle::FPlaneCopies* AAirBattle::CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink)
+AAirBattle::FPlaneCopies* AAirBattle::CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink, const TCHAR* Name, int32 Numbers)
 {
 	if (FPlaneCopies* Have = PlaneCopies.Find(Key); Have && Have->Copies.IsValid())
 	{
 		return Have;
 	}
-	if (!Mesh || !Ink)
+	if (!Mesh || (!Ink && !Name))
 	{
 		return nullptr;
 	}
 	FPlaneCopies& Group = PlaneCopies.FindOrAdd(Key);
-	UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), FName(TEXT("AirPlaneCopies"))));
+	UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), FName(Name ? Name : TEXT("AirPlaneCopies"))));
 	Copies->SetupAttachment(Root);
 	Copies->SetStaticMesh(Mesh);
-	Copies->SetMaterial(0, Ink);
+	if (Ink)
+	{
+		Copies->SetMaterial(0, Ink);
+	}
+	if (Numbers > 0)
+	{
+		Copies->SetNumCustomDataFloats(Numbers);
+	}
+	Group.Numbers = Numbers;
+	Group.Sent.Reset();
 	// (a far shape's airscrews' haze, the row "flyPropSpin": its mesh's second section, on its own see-through ink,
 	// sorted against the clouds as the air fight's effects are)
-	if (Mesh->GetStaticMaterials().Num() > 1)
+	if (Ink && Mesh->GetStaticMaterials().Num() > 1)
 	{
 		Copies->SetMaterial(1, Mesh->GetStaticMaterials()[1].MaterialInterface);
 		Copies->SetTranslucentSortPriority(ScrewSort());
@@ -8775,6 +8830,17 @@ AAirBattle::FPlaneCopies* AAirBattle::CopiesFor(const FString& Key, bool bShadow
 	PlaneKeep.Add(Copies);
 	Group.Copies = Copies;
 	return &Group;
+}
+
+void AAirBattle::OffOwnMesh(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made)
+{
+	PlaneNear(Key, Mesh, false);
+	Mesh->SetVisibility(false);
+	ShowDiscs(Made, false);
+	if (Made.StrikeSkin.IsValid())
+	{
+		Made.StrikeSkin->SetVisibility(false); // (the row "flyHitSkin": her strikes go with her own mesh)
+	}
 }
 
 AAirBattle::FPlaneCopies* AAirBattle::BombCopies(bool bTorpedo)
@@ -8880,6 +8946,18 @@ void AAirBattle::SendCopies()
 			if (Want > 0)
 			{
 				Copies->BatchUpdateInstancesTransforms(0, Group.At, Group.Before, false, false, false);
+				// (the row "flyFarPaint": what is each aircraft's own, where another took the place)
+				if (Group.Numbers > 0 && Group.Own.Num() == Want * Group.Numbers)
+				{
+					const int32 Known = FMath::Min(Have, Group.Sent.Num());
+					for (int32 Slot = 0; Slot < Want; ++Slot)
+					{
+						if (Slot >= Known || Group.Sent[Slot] != Group.Keys[Slot])
+						{
+							Copies->SetCustomData(Slot, TArrayView<const float>(Group.Own.GetData() + Slot * Group.Numbers, Group.Numbers), false);
+						}
+					}
+				}
 				Copies->MarkRenderInstancesDirty();
 				++CopiesMeshes;
 			}
@@ -8887,6 +8965,11 @@ void AAirBattle::SendCopies()
 			{
 				Copies->SetVisibility(Want > 0);
 			}
+		}
+		if (Group.Numbers > 0)
+		{
+			Group.Sent = Group.Keys;
+			Group.Own.Reset();
 		}
 		Group.Keys.Reset();
 		Group.At.Reset();
@@ -9129,10 +9212,15 @@ void AAirBattle::WarmShapes()
 		}
 		Done.Add(ShapeKey);
 		// (and its copies' meshes, far and light, as Draw asks for them: PlaneStill keeps them for the raid)
+		// (the row "flyFarPaint": one painted past 300 m has no light shape; her far one is drawn until her paint there is laid)
+		const bool bFarPainted = FarPaint(ShapeKey).IsValid();
 		if (AirParts::Shapes().Contains(ShapeKey + TEXT("|far")))
 		{
 			PlaneStill(ShapeKey, false);
-			PlaneStill(ShapeKey, true);
+			if (!bFarPainted)
+			{
+				PlaneStill(ShapeKey, true);
+			}
 		}
 		HullPaint(ShapeKey); // (the row "flyB17New": her marks laid on her skin, aside; nothing for any other shape)
 		SkinPaint(ShapeKey); // (and any other painted aircraft's; nothing for one that is not)
@@ -9264,6 +9352,7 @@ void AAirBattle::Draw(double Real)
 	FAirBattleState& S = *State;
 	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
 	SkinTick(); // (and any other painted aircraft's)
+	FarTick(); // (the row "flyFarPaint": and both past 300 m)
 	WreckTick(); // (the row "flyRealWreck": pieces no longer told of taken down; nothing with it off)
 	// Every aircraft where the flight core has it: its nose along its path, banked into its turn. The models are built
 	// nose toward -X with the right hand at -Y, so each is turned half round before its heading, climb and bank.
@@ -9417,7 +9506,7 @@ void AAirBattle::Draw(double Real)
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
 		// one while so many are nearer; the ridden one never: B17FineNearRoom, the rule "b17Fine")
-		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear, Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));
+		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));
 		// (the row "flyTornOff": one that has lost a wing or her tail stays on her own torn shape, or it would grow back far off)
 		const bool bNearShape = bNearAsked || (Lit && Lit->bTwoShapes && HullTorn(*Lit, P));
 		if (Lit && Lit->bFine && !bNearShape)
@@ -9436,9 +9525,18 @@ void AAirBattle::Draw(double Real)
 		const bool bStruckHeld = S.HitSkinOn == 1 && MarkHeld.Contains(P.Key);
 		// (the row "flyRealWreck": one that has lost a wing or her tail and still falls is drawn as what is left of her)
 		const bool bTornHeld = Lit && WreckHolds(*Lit, P, Away);
+		// (the row "flyFarPaint": in her painted sheets to the horizon, AirBattleFar.inl; false for any that is not, or not yet)
+		if (!bTornHeld && bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bStruckHeld && FarDraw(*Lit, Mesh, P, Now, Away / Enlarged, bFeatheredFar))
+		{
+			++CopiesDrawn;
+			continue;
+		}
 		if (!bTornHeld && bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
 		{
-			const bool bLightWanted = Away * Enlarged > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0);
+			// (with the row "flyFarPaint" a narrower lens carries the light shape farther out, as it does the bombs'; without it
+			// it brings it nearer, as it always has. One whose paint is still being laid has none)
+			const double Seen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;
+			const bool bLightWanted = Seen > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0) && !(Lit->Far.IsValid() && !Lit->Far->bFailed);
 			UStaticMesh* Still = bLightWanted ? PlaneStill(Lit->Shape, true) : nullptr;
 			const bool bLight = Still != nullptr;
 			if (!Still)
@@ -9450,14 +9548,7 @@ void AAirBattle::Draw(double Real)
 			{
 				if (!Lit->bCopy)
 				{
-					// (from its own mesh: its near shape put by and the mesh hidden, its airscrews with it)
-					PlaneNear(P.Key, Mesh, false);
-					Mesh->SetVisibility(false);
-					ShowDiscs(*Lit, false);
-					if (Lit->StrikeSkin.IsValid())
-					{
-						Lit->StrikeSkin->SetVisibility(false); // (the row "flyHitSkin": her strikes go with her own mesh)
-					}
+					OffOwnMesh(P.Key, Mesh, *Lit);
 					Lit->bCopy = true;
 				}
 				Lit->bLight = bLight;
@@ -9473,6 +9564,10 @@ void AAirBattle::Draw(double Real)
 		// On its own mesh: moved before it is shown, so that one coming back from a copy is not drawn a frame where it
 		// was when it became one.
 		Mesh->SetWorldLocationAndRotation(Where, Attitude);
+		if (Lit)
+		{
+			FarBladesOff(*Lit, Mesh); // (the row "flyFarPaint": the whole of her on it again)
+		}
 		if (bTornHeld && WreckRest(*Lit, Mesh, P, Away))
 		{
 			Lit->bCopy = false;

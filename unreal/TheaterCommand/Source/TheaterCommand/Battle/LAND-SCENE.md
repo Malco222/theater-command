@@ -55,7 +55,8 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
    `TC_REBUILD=M_LandSurface Tools/build_content.sh` to bring them in again. Should anything in it fail, the log says
    so and the rest of `build_content.py` goes on; the battle then draws its ground on M_MapSurface. `M_LandFields` with
    `T_LandLie`, `T_LandRows`, `T_LandSward`, `T_LandDrift`, `T_LandSand`, `T_LandScrub` and `T_LandTall` is made the same way
-   when it is missing; `TC_REBUILD=M_LandFields,M_LandFieldTracks` after a change to it (both hold `LandRowsChip.inl`'s text).
+   when it is missing; `TC_REBUILD=M_LandFields,M_LandFieldTracks` after a change to it (both hold `LandRowsChip.inl`'s text,
+   and so do their forms for rain, `M_LandFieldsWet` and `M_LandFieldTracksWet`).
 3. `-TheaterLandBattle=normandy-1944` on the command line plays the recorded battle once the table is up. The table is
    hidden while it plays. The clock runs at twice life until the armies are about to meet, then at life.
 4. Adding `-TheaterLandBattleShots=<folder>` takes the art director's pictures and then quits: `01-opening`,
@@ -325,6 +326,23 @@ camera comes back to its shot.
   low shot the camera chooses for itself where the crop stands over 0.45 m becomes a shoulder shot instead. A low shot
   asked for by name keeps its subject and rises over the ears. The cloud test fails if any frame of those shots has its
   lens fewer than 0.05 m over the crop.
+- **The film camera finds the men (a repair, the row `findmen`, ON since 25 December).** Both recorded battles were watched
+  shot by shot in the cloud: 45 of 255 shots never showed the man they were about, because he lay in tall grass or corn and
+  only the strictest of the choice's tries ever asked. With `Settings::bFindMen`:
+  - the lens knows everything that grows and stands high (`World::Growth`, from `LandField::Ground::GrowthAt`: a country's own
+    maize, millet, rice, reeds, bracken and ferns, not only wheat and tall grass) and stands 0.4 m over the ears, not a hand;
+  - a shot is only taken if somebody can be seen in it, now and 1.8 s on: its own man or tank for Watch and Track, anybody for
+    the others, at least 0.055 of the picture's height (`FitsPart`'s last part, `MostShown`, `ShownIn`);
+  - a man down in tall growth counts for a quarter in the choice, and men elsewhere are weighed before the looser tries;
+  - of the tries that failed only for having nobody in them the best is kept, and taken if nothing else is found;
+  - the shot of the whole mass from the air is skipped where its men would be under 0.005 of the picture's height (it hung
+    471 m over empty fields).
+
+  Time with nobody to be seen: Prokhorovka 17.5% to 5.4%, Normandy 13.6% to 3.8%. Without the row every pose is what it was.
+  **`World::Crop` stays the wheat's and the tall grass's**: the general's camera and the grand shots read it too, so a wider
+  list has a function of its own. The ears' last 0.28 m come on the spring, not at once: added to what lifts the lens in a
+  frame, they jolted the picture (1,256 degrees a second a second; the test's limit is 1,200).
+  `LAND_PLAY_FINDMEN=1` runs `Tools/land_play`'s test with it, which then allows one shot in twenty among the men with nobody in it.
 - **Near the lens the corn is stalks, not bundles (the art director's cut 4, fix 4).** While the eye is under 2.5 m
   over the ground (until it rises past 3 m), the wheat's bundles within 3.5 m of it along the ground are taken away
   and each clump is drawn as its own stalks (`LandField`'s `Stalks`: 48 thin stems of two strips, two or three
@@ -597,6 +615,42 @@ every face one smooth paint. With the word:
   seen edge on and leaves its head in the air); field stones are broken stones (`Writer::Stone`: a ball cut by planes,
   soil at its foot, lichen on top).
 
+### Rice country (release 2, the row `rice`; made anew 25 December)
+
+OFF until Brian has seen it: without the word battles in southern China
+and Japan are laid in the palm jungle of the islands and Korea's on farmland. With it,
+`LandScape::Pick` takes `LandAsia` there (month and place decide what stands in the plots):
+
+- **Every plot is a plot.** A parcel is a lattice of plots some 20 by 14 m (`LatticeOf`, `PlotOf`: a plot's middle, size and
+  bund). `BasinAt` says which stand under water that month (flooded for the planting, planted out, young rice until it hides
+  the water); `LandField`'s `LayBasins` lays each a level sheet a hand over its mud, in one mesh with the river's
+  (`WaterSheet`), and `MapRiver` maps what stands round it, so `M_LandRiver` mirrors banks, trees and clouds in it. The
+  points' alpha tells the river (255) from a plot (under 251: the rice's leaf times 125), the blue the plot's own shade,
+  red and green the way its rows run. The young rice is drawn on the water as rows by `River.Rice` and `RiceLooks`
+  (`LandRiverInk.inl`) and stands there itself round the eye.
+- **What lies by the line:** `InLines` lays the banks length by length along the lattice and the rice hill by hill, row by
+  row from bank to bank (`StandLines` in LandField; the clutter's dice leave such places alone). A bank is heaped earth
+  (`Bank`), grown over by `LandGrass` (`Slab::Bank`). From afar the banks are ridges of the tiles themselves.
+- **The ground's surface** (with `fieldrows`): each plot its own way and stage (`LiesInStrips`, `LiesAt`, `StripEdge`).
+- **On the Mac:** `TC_REBUILD=M_LandRiver` (its text and its alpha pin changed), also where `riverwater` stays off. The log:
+  `... N triangles, M flooded rice plots, ...`. To look at: May (flooded, seedlings), August (green), October (gold),
+  January (stubble); from 2 m and from 60 m; no water over a bank, none on a slope.
+- **Trap:** a clutter thing whose near mesh is empty is laid by neither the game nor the painter, also when it has cards.
+
+### What stands beside a house, and Italy's walls (repairs without a row, 25 December)
+
+- The desert houses' gate step stuck out of the slope as a bare ledge: a ramp of trodden earth leads up to it, and a heap of
+  fallen plaster closes at its ends. The steppe cottages' doorstep, barrel and woodpile go down as deep as the walls do. The
+  rule: whatever stands beside a house goes as deep as its walls (`Spec.Below`) and has no open end.
+- Italy's and Greece's broken field walls had one level at any distance, 518,000 triangles before one eye. A tile with many of
+  them has a plain second level from 300 m (`Tile::BuiltFar`, `BuiltFrom`): 202,000 at the most. The game shows one or the
+  other (`LandBuiltFar`; the log: `the field walls of N tiles drawn plainly from 300 m`); `-TheaterLandWallsWhole` draws them
+  whole, for the price.
+- City blocks on a sloping street stood on their footing, a black block with a ledge up to a stride wide, and the rubble at
+  their walls hung over it (444 of 647 houses of a test city). Walls go 3.7 m into the ground now (`WallsDown`; a river's bank falls by three along a block), a mound of
+  rubble against one runs on down and outward (`Heap`'s `Down`), and beams stick out of it instead of lying across.
+- City blocks kept no middle level under snow, so a winter city stood at full detail to 300 m; they keep it now, snowed on.
+
 ### The groove beside every lane (a repair, under the row `worndown`)
 
 The Mac's pictures of 24 December showed a dark line, dead straight, along the roads, and a dark hole at a bridge's end. The near
@@ -627,6 +681,39 @@ whose contrast darkens it again. With the word:
   `-TheaterLandLowSun=open,shade,kelvin,colour` other numbers (0.9,0.6,3000,0.8).
 - `LAND_FIELD_LAMPS=1` paints a field in the cloud with these very lamps, the film sky and the game's grade (GameTone, fitted to
   the Mac's stills); `LAND_FIELD_HOUR=19` its hour. The painter's older light stays without it.
+
+### The ground's own shadow under a low sun (release 2, the row `lowsunshade`)
+
+ON as a repair (the Mac's night of 25 December: at Orel in January, a sun 11 degrees up, the open snow lay pale and dark by whole
+triangles that changed from second to second). The pale parts were the right ones. A shadow map keeps one depth for a square of
+the ground; with a light that comes in almost along the ground the depth inside that square differs by more than the engine's
+allowance, so the ground lies in its own shadow, and Unreal's virtual shadow maps then darken the triangle to its edges. Under a
+sun lower than 24 degrees (`SinkGroundShade`, after the day's light is set) no part of the ground throws a shadow by itself any
+more: not the tiles, their dug parts, the torn squares or the tracks. A hidden copy of each tile (the same mesh, none made anew)
+throws it from 0.35 m under the ground, 1.5 m under it for the far level. A tile with shell holes in it has a copy a part
+(`SinkPart`), with the same holes, so that light still falls into them. Banks, sunken lanes and trenches still shade what lies
+behind them, a hand shorter; what stands on the ground throws its shadow as before. With a higher sun nothing differs. The log:
+`Land battle: under a sun N degrees up the ground's shadow is thrown by M copies of its tiles`. To compare:
+`-TheaterR2Without=lowsunshade`. The evening light of `hours` (suns of 11 to 16 degrees) needs it too.
+
+### Where a limb leaves its trunk (a repair, under the row `filmtrees`; 25 December)
+
+The Mac's pictures showed a soft ring where trunk and fork of a film tree meet: a limb was a pipe whose open end stood out
+of the trunk. In `LandTree.cpp`, for the Near trees' wood only (the far levels are as they were):
+
+- A limb starts inside the trunk and below the fork, swells as it comes out of it, and is at its own thickness a trunk's
+  width further on (`Timber`). A `Crotch` tells `Tube` which wood it leaves: close to it the limb's shading leans to the
+  trunk's, and its lower points are drawn down along it, so the two read as one piece.
+- Bends in limbs of 8 cm and more are rounded (they were from 14 cm). A tree's triangles are as many as before.
+
+### Spruce woods with a skyline (a repair, the row `sprucedepth`, ON; written 25 November, switched on 25 December)
+
+Seen from a field or from the hill a spruce wood was a box with a comb on it: every tree of a stand of one height, in
+rows 4.6 m apart. In `LandFarm.cpp` (farmland, summer and winter), with the word: a stand's age changes over some 60 m,
+every tree has its own height, one in twelve is gone, one in twelve stands proud of its stand, and young spruces fill the
+wood's edge. About 2,900 trees fewer on a farmland field (58,488 things standing against 61,380 at Vinnitsa), nothing new
+to load. The trunks that tanks drive round (`bigtrees`) are read from the trees as they stand. Off:
+`-TheaterR2Without=sprucedepth`.
 
 ### Rivers (release 2, the row `riverwater`)
 
@@ -731,15 +818,17 @@ What the battle does for it (all looks; nothing in any fight reads it):
   it is near; none shows within 0.6 m of the lens or at a box's edge; none is drawn under a pixel and a quarter wide.
   The drops hang still while the battle is held, and fall through the night's own shots.
 - The sky: rain and snow always fall from a closed sky (a forced rain on a fair day too), the deck a darker grey lid
-  under them (its brightness times 1 - 0.4 x strength in rain, 1 - 0.45 x in snow, so the grey lid sits 15 or more
-  under the snow lying). The art director's R1 and S2.
-- The haze: thicker (1 + 1.3 x strength squared for rain, so a light rain keeps the field's depth and a downpour closes
-  it; 1 + 0.6 x for snow, so the far village still reads in heavy snow over the winter's own white haze) and drawn,
-  the square root of the strength's share of the way, toward a darker rain grey (0.2, 0.21, 0.23 linear) or the snow's
-  grey lid itself (0.38, 0.40, 0.45: the haze is laid over the sky at the horizon, so it must not be lighter than the
-  lid, or the lid and the snow meet as one pane; round 2). The drops take the haze's colour, a little brighter (snow's
-  flakes three times, light discs about L225 to 240 against the lid, a wood or a hull).
-- The light: the day's lamps 0.88 to 1 of the day's (rain); snow leaves them as they were, so the snow lying stays white.
+  under them (its brightness times 1 - 0.12 x strength in rain, 1 - 0.15 x in snow, so the grey lid sits 15 or more
+  under the snow lying). The art director's R1 and S2. (Rain's was 0.4 and snow's 0.45 until 25 December: the film sky's
+  own rain clouds are dark already, and with it the day was night.) Under snow the film sky's clouds are made paler, 1 + 3.5 x
+  strength (`DomeTimes`): the same dark clouds behind white flakes read as a night full of stars.
+- The haze: thicker (1 + 1.8 x strength squared for rain, so a light rain keeps the field's depth and a downpour closes
+  it; 1 + 5 x strength to the power 1.5 for snow, over the winter's own white haze: a wood 900 m off is a faint grey
+  shape in a heavy fall, a house at 400 m plain) and drawn, the square root of the strength's share of the way, toward a
+  rain grey (0.42, 0.435, 0.455 linear) or the snow's grey lid itself (0.50, 0.52, 0.56: the haze is laid over the sky at
+  the horizon, so it must not be lighter than the lid, or the lid and the snow meet as one pane; round 2). The drops take
+  the haze's colour, a little brighter (snow's flakes twice, about L225 to 240 against the lid, a wood or a hull).
+- The light: the day's lamps 0.94 to 1 of the day's (rain); snow leaves them as they were, so the snow lying stays white.
 - The wet: under rain the open earth is the thaw's mud for the effects (the holes' soil, torn ruts, thrown mud, a deep
   hole's water), and LandField's `Field::Rain` soaks the ground's colour: deeper, never greyer (the paler and drier the
   darker: a lane's dust to about 55% of dry, green grass hardly darker), the corn, the stubble and the hay to about three
@@ -749,16 +838,42 @@ What the battle does for it (all looks; nothing in any fight reads it):
   grass or standing corn, where soft pools read as bruises until the ground's material carries a wet mask with a firm
   edge: round 2's B) and along the lanes' ruts, the overcast's grey it mirrors. The ground, the hedges' and the clutter's paint and the steel shine wet (Roughness and
   Specular: grass and leaves no smoother than 0.75, steel 0.5).
+- The water on it (25 December, with `fieldrows`): the ground in rain is drawn by a form of its own, `M_LandFieldsWet`
+  (`M_LandFieldTracksWet` for the tanks' tracks), made only for battles in the rain, so a dry day pays nothing.
+  `LandRowsChip.inl` has it in four parts, and the painter runs the same text:
+  - `Standing` says how much of a place's hollows hold water: most in a lane's two wheel ruts, then a street's gutters and
+    worn hollows, ploughland and trodden earth; hardly any in grass, none in standing corn, which drinks it.
+  - `Wetted` puts it there. The edge is firm (a hand's width), with a rim of sodden earth, because soft pools read as
+    bruises. A puddle's bed is the soil's own colour, darker, so it never looks like a hole or like paint. All the rest
+    wears a film of water, most on a street's setts, least on grass. Water and film give the sky back by the angle they are
+    seen at (water's own law: 2% straight down, nearly all of it along the ground), less where trees or a street's houses
+    stand in the way. So a street shines toward its end and shows its stones at one's feet.
+  - `Rings` are the drops' rings on standing water, in two lattices, out to where a point of the picture covers a finger's
+    width; the drops that burst on hard ground are sparks close by.
+  - `Heavens` is the sky's light by height: the skyline's grey, and a darker one overhead.
+  - `ALandBattle::SoakGround` hands in how wet, how hard the rain beats and the sky's two greys (the haze's own ink, 0.82 of
+    it). `-TheaterLandWetGround=mirror,beats,skyline,zenith` tries other numbers.
+  - `LandField` paints no pools on the points then (`bPoolsDrawn`), only churned mud in the lanes' ruts, and soaks a region's
+    straw, stones, litter and tufts once. Without `fieldrows` the painted pools stay.
+- The walls (25 December, with `wallwork`): `WallHow`'s fourth number is the wet. Plaster is stained dark in broad patches
+  from the top and the foot, brick and wood darken evenly, slate and tile least, and all shine more. Trap: this paint is mixed
+  in the screen's coded colours, where a factor of 0.76 already halves the light; and strong thin streaks turned plaster into
+  planks.
 - The streaks: a light rain's shorter and fainter than a downpour's: its length times 0.3 + 0.7 x strength, its alpha
   times the strength to the 1.5th power (strength_alpha 0, strength_alpha_curve 1.5; the layers' alphas 0.45, 0.35,
   0.22), so a light rain's streaks lift a third less off the ground than a downpour's (round 2's C). The three layers
   lean about 5 degrees apart in the same wind (wind_share 1.25, 1, 0.75). A snow's flakes keep their alpha as it
-  lightens, only fewer (snow_strength_alpha 0.7); near flakes 3 cm, middle 2.5 cm (the art director's S3).
+  lightens, only fewer (snow_strength_alpha 0.7); near flakes 3 cm, middle 2.5 cm (the art director's S3). Since 25
+  December there are three times as many round the eye (5, 3.5 and 0.6 a cubic metre, the far box 44 m), and each is drawn
+  out along its way by as far as it drifts while a film camera's shutter stands open (`snow_shutter_s`, a fortieth of a
+  second; `WeatherFallChip.inl`): round flakes that hang still look like lamps. In a heavy fall some 2,400 are in the
+  picture and cover a tenth of it once, half of what a downpour does. The change needs `TC_REBUILD=M_LandFall`.
 - The sound: the mix's `beds.place.rain` (`rain_loop`), over the place's air, softer the lighter it falls.
 
 Switches for the Mac's stills: `-TheaterLandFall=rain,0.8`, `=snow,0.5`, `=0.6` (snow where it lies, else rain) or
 `=none`, whatever the day (it turns the look on too, falling snow's switch or not). `-TheaterFxSet=fall.rain.far.density=0.1` sets any recipe number
-at launch. Build the material once: `TC_REBUILD=M_LandFall` (it is made by `build_content.sh` when missing). Without it
+at launch. Build the material once: `TC_REBUILD=M_LandFall` (it is made by `build_content.sh` when missing). `M_LandFieldsWet` and
+`M_LandFieldTracksWet` are made the same way when missing; if they are, the log warns and the ground is drawn by its dry form. Without it
 nothing falls and the log says so; the haze, the light and the wet ground are laid anyway.
 
 The cloud test: `Tools/land_weather/run.sh` (the pick, the recipe file against the code, and the chip's own arithmetic:
@@ -2544,10 +2659,90 @@ the climate's look exactly as it did, byte for byte.
   courtyards, worn grass in the parks, gardens and open ground gone wild (tussocks in clumps, bare between), the city's
   dust over all of it; beyond the field the roofs run on under the haze,
   so the city never ends in a hard edge in the middle of a field. Its air is smoke and brick dust (sight some 3,300 m).
+- **Far blocks with windows** (the row `cityfar`, ON as a repair, 25 December): a building's plain level was a bare box of
+  some 14 triangles, so from the hill a battle opens with a whole town past 300 m was blank grey blocks. With the word
+  `Mason::BuildFar` lays each wall from the same `WallLay` as the near levels: one flat face in a few wide pieces with their
+  colours averaged, its broken top and the inner face behind it, a dark pane 5 cm proud for every window, soot over the
+  burnt ones, seven-sided shell holes in a ring of brick, and where plaster is off the brick (`BarePatches`: read from
+  `SkinAt` on a line every 1.6 m and joined from line to line). Roofs carry their hole as a torn dark patch, half-fallen
+  blocks their floors in one strip each. 110 to 650 triangles a building (the station 1,250) where the middle level has 700
+  to 7,200. Since it holds up closer, the plain level begins at 240 m (`FarFrom` 112 at the battle's usual lens), which pays
+  for some of it: over the town's edge 340,000 triangles all round the eye where there were 360,000, from 300 m before the
+  town 174,000 where there were 54,000.
+  A capital has 13,000 buildings, and their plain levels together came to 2.9 million triangles all round the eye (0.5 as
+  boxes). So from 700 m (`BaseMesh::BlocksFrom`) each wears a plainest level in `Crown`, `Make(K, 3)`, `Paints::bPlainest`:
+  a wall one face, a bay's windows one stripe as dark as they and the wall between them are together, no patches, 50 to 190
+  triangles, 1.27 million in all. The ground test holds it against the plain level from four sides (what it hides, how light).
+  In the cloud: `SHOT_FARX=9` in the scratch shot tool draws the near models everywhere, the picture to hold it against.
+- **The country round it** (the row `outskirts`, OFF, 25 December): a city's battle opens on some 800 m of open ground,
+  which was one worn lawn. With the word City makes the region of the country it stands in (`LandScape::CountryOf`: the
+  climate's look, whatever the rules built there; open farmland where that is the bocage or the steppe, which are
+  LandField's own) and asks it for everything outside its own squares: parcels, crops, colours, walls, woods, trees, clutter.
+  `Afield` says whose a place is, `Gap` how many metres it lies from the last street. What the country plants goes through
+  `RoundIt`, a host that lets nothing stand in the city, builds no farm, and puts the country's models into the kit slots
+  after the city's own 51 (`LandKit`; its houses are left out). Its clutter fills Clut0 to Clut5, the city's own Clut6 to
+  Clut12.
+  - *The gardens.* Within 260 m of the houses four parcels in five are the townsfolk's plots (crop 63): 10 to 14 m wide,
+    26 to 36 m long, two or three beds each (dug over, potatoes, cabbages, roots, corn, or let go to grass, by the month),
+    trodden paths between, board fences with boards gone for firewood (`GardenFence`), a hut in one plot of seven
+    (`GardenHut`), fruit trees. A vehicle takes fence and hut down as any fence. Under snow the beds' leaves are gone.
+  - *The high road* (`Host::HighRoad`: a lane that reaches the first houses and has 150 m or more outside them) runs straight
+    and between its trees, a quarter of them felled.
+  - *The hills* rise from the last street, one in eleven at most: a town that reaches the field's end has its streets run on
+    250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
+  - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
+    the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
+- **A city's ruins in their own stuff** (the row `wallwork`, OFF, 25 December): its walls were smooth paint, its rubble some 200
+  big flat facets a heap, which read as crumpled paper, its lamps square posts.
+  - `LandScape`'s `Tone` carries what it stands for (`Made`, `Wearing`); City's paints say it (`Work`) and `Writer::Vert` puts it
+    into the marks, so `M_LandWall` lays brick, plaster, stone, slates and broken stuff on the buildings, heaps, lamps and clutter.
+    A code between two codes is a third stuff: a triangle's three points must wear the same one, so where the stuff changes the
+    points are doubled.
+  - A heap (`Debris`) is a slope at the lie of loose stuff with a hollow foot, its rim thinner, bricks and crumbs strewn past it,
+    torn joists and bent pipe in it. Loose bricks, lumps and tiles are broken pieces (`Shard`), not boxes. Lamps and the tram's
+    poles are round iron near by (`Rod`), a bent one lies in the street.
+  - Steep slopes of broken stuff (over about 50 degrees) are read from the side, as the walls: from above their stones ran in streaks.
+  - A barricade (`BarricadeWorked`) is a bank of the same rubble with three courses of sandbags on its crown and a gap to fire
+    through, a step to stand on behind it, tram rails and snapped beams pushed out toward the enemy, doors and a shutter leaned
+    against it. The wire before it is a thin barbed coil on corkscrew pickets (`WireCoil`), a tram pole's fallen wire one smooth
+    curve. All of it near by only: from the middle level on they are the barricade and the coil of before.
+  - A region may take its models from more than one folder (`Region::KitFolder`): a city has its burnt cars from `City`, its own
+    kit from none (it is built here) and the country round it from that country's folder. So `LandScape::KitWanted` answers one
+    folder at a time (`Part`), and whoever loads a kit asks again until it says no.
+- **A city's streets** (the rows `wallwork` and `fieldrows` both, OFF, 25 December): they were a soft brown noise. Now setts lie in
+  rows across the street, with a gutter, a kerb and stone flags along the houses, dust lying in drifts over them, thicker the
+  more the quarter has been shelled, and grit of brick and lime. A shell in a street tears its setts out (`TornStreet`).
+  - It is no mesh: the fields' map (`FieldMap`) says `Lies::Paved` (5) at each of its points, with the way the rows run in the
+    red, how dusty in the green's five low bits and how far in from the kerb in the alpha: 128 on the kerb,
+    16 a metre. A distance read between points is straight and sharp, though the points lie 2 m apart. The ground's own
+    surface (`LandRowsChip.inl`'s `Paved`, `Grit`) draws the stones, so it costs no triangle and no picture read.
+  - `LandScape::Region::PavedAt` answers for a place: the city's own streets outside the suburbs, and the rules' avenues
+    wherever they run through it and 12 m past its last street. A yard (`bYard`) is trodden earth and grit without a kerb.
+  - The setts' place comes from the near metres (the pin `LgFine`, `plain_metres(near=True)`): at 4 mm steps their joints shook.
+  - Round, even dots of grit read as confetti; irregular dull bits, smaller than a thumb, shaded on one side, read as rubble.
+  - After a change to `LandRowsChip.inl`: `TC_REBUILD=M_LandFields,M_LandFieldTracks,M_LandFieldsWet,M_LandFieldTracksWet`,
+    and `M_LandWall` after `LandWallInk.inl`.
 - **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
   `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
   street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
   writes test fields from the rules' own city builder.
+
+## A desert town struck by shells (release 2, off until passed: rows `deserthouses`, `desertland`, `trigh`)
+
+- `LandHouse`'s Kind 10 (its `Dsr`) builds the desert's flat-roofed houses. `Spec::Hurt` says what the war did to one: 1 a shell
+  through its roof and a bite out of the wall behind it, 2 a corner of the main room down with the roof over it and a length of the
+  yard's wall, 3 burnt out, its roofs gone and its walls standing in jags. `MakePlants` hurts about two houses in five, two looks to
+  each hurt, so that the kit's 64 slots hold them all.
+- What is left of a wall is one height round it (`CutAt`): every row of its cells is cut there, so the torn edge, the wall's
+  thickness (`Torn`), the openings (none where the wall over them is gone: `WholeOver`), the lintels and the soot agree. The mud
+  brick shows a hand or two below a tear. A struck roof is its deck in cells, those over the hole left out, on palm trunks
+  that break off there (`DeckLeft`).
+- What came down (`Down`) is earth again, not stones: it wears `OfLoose`, with whole bricks and slabs of plaster lying on it. Under
+  `OfRubble` it read as a heap of cobbles.
+- The houses need `wallwork` for their plaster and brick close by and `fieldrows` for the ground round them; alone they are plain
+  but right.
+- Sand (`LandRowsChip.inl`'s `Laid`) lets six tenths of the ground's own grain through where a pixel spans less than 2 cm: its
+  picture's points lie a hand apart and were a blur at a man's feet.
 
 ## The support teams' machine guns and mortars (release 2, off until passed)
 

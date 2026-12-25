@@ -1419,8 +1419,9 @@ namespace LandScape
 						Longest = L;
 					}
 					const double ULine = Unit(Hash(Seed ^ 0x7EE5, static_cast<uint64_t>(L)));
-					if (ULine > (bEast ? 0.6 : 0.5)) continue;
+					if (ULine > (bEast ? 0.6 : 0.5) && !H.HighRoad(L)) continue;
 					const double Half = H.LaneHalf(L), Apart = bEast ? R.Range(7.0, 10.0) : R.Range(9.0, 13.0);
+					const double Gone = H.HighRoad(L) ? 0.25 : 0.08; // (a city's high road has lost more to the war)
 					double Since = 0.0;
 					for (size_t K = 1; K + 1 < P.size(); ++K)
 					{
@@ -1436,7 +1437,7 @@ namespace LandScape
 						{
 							const double Off = Half + 1.2 + 1.6, UMiss = R.Next(), USize = R.Next(), UYaw = R.Range(0.0, 2.0 * Pi);
 							const double X = P[K].first - DY * Side * Off, Y = P[K].second + DX * Side * Off;
-							if (UMiss < 0.08 || !H.Free(X, Y, 1.6)) continue;
+							if (UMiss < Gone || !H.Free(X, Y, 1.6)) continue;
 							const Spot S = H.At(X, Y);
 							if (S.Kind == KWoods || S.Kind == KVillage || S.Kind == KWater) continue;
 							if (bEast || bBare)

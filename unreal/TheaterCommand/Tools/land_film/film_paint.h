@@ -632,7 +632,7 @@ namespace LandFilm
 			const double SkyFront = 0.55 + 0.45 * N.Z, SkyBack = 0.55 - 0.45 * N.Z;
 			const Sheen Gloss = bBough ? SheenOf(N, Ray, L.Sun, LeafGloss()) : Sheen{};
 			double Water[3] = { 0.0, 0.0, 0.0 }, Own[3];
-			if (Mat == MatWater) WaterAt(L, V, P, Ray, T.Depth[K], T.W, Lit, Paint, Water);
+			if (Mat == MatWater) WaterAt(L, V, P, Ray, T.Depth[K], T.W, Lit, Paint, static_cast<float>(T.Whole[K]) / 255.0f, Water);
 			for (int C = 0; C < 3; ++C)
 			{
 				const double A = Paint[C] * Swept;

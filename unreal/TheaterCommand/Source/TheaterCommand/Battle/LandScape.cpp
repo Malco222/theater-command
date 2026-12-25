@@ -104,7 +104,7 @@ namespace LandScape
 	}
 
 	/** The country's look at a place from the climate (Pick's, without a recording's word or the city's). */
-	static Look CountryOf(const LandField::Field& F)
+	Look CountryOf(const LandField::Field& F)
 	{
 		const char* C = ClimateOf(F);
 		if (F.Terrain == "desert" || Is(C, "desert")) return Look::Desert;
@@ -565,18 +565,26 @@ namespace LandScape
 			}
 	}
 
-	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames)
+	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames, int Part)
 	{
 		OutFolder.clear();
 		OutNames.clear();
 		if (F.Steppe.bOn) return false;
 		const std::unique_ptr<Region> R = Make(Pick(F), F, F.Seed);
 		if (!R) return false;
-		OutFolder = R->Folder();
+		std::vector<std::string> Folders; // (in the order their first slots come)
 		for (int K = 0; K < LandField::KitSlots; ++K)
-			if (const char* Name = R->KitName(K); Name && !R->KitBuilt(K))
-				if (std::find(OutNames.begin(), OutNames.end(), Name) == OutNames.end()) OutNames.push_back(Name);
-		return !OutFolder.empty() && !OutNames.empty();
+		{
+			const char* const Name = R->KitName(K);
+			const std::string From = Name && !R->KitBuilt(K) ? R->KitFolder(K) : "";
+			if (From.empty()) continue;
+			const size_t Which = static_cast<size_t>(std::find(Folders.begin(), Folders.end(), From) - Folders.begin());
+			if (Which == Folders.size()) Folders.push_back(From);
+			if (static_cast<int>(Which) != Part) continue;
+			OutFolder = From;
+			if (std::find(OutNames.begin(), OutNames.end(), Name) == OutNames.end()) OutNames.push_back(Name);
+		}
+		return !OutNames.empty();
 	}
 
 	std::unique_ptr<Region> Make(Look L, const LandField::Field& F, uint64_t S)
@@ -616,6 +624,12 @@ namespace LandScape
 		M.Positions.insert(M.Positions.end(), { static_cast<float>(X), static_cast<float>(Y), static_cast<float>(Z) });
 		M.Normals.insert(M.Normals.end(), { static_cast<float>(NX), static_cast<float>(NY), static_cast<float>(NZ) });
 		M.Colours.push_back(Byte(C));
+		// (what it is made of, where anything of the mesh says so)
+		if (C.Made != LandField::OfNone || !M.Marks.empty())
+		{
+			M.Marks.resize(M.Colours.size() - 1, LandField::OfNone);
+			M.Marks.push_back(C.Made);
+		}
 		return static_cast<uint32_t>(M.Colours.size() - 1);
 	}
 

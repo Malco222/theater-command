@@ -133,6 +133,17 @@ namespace LandSurfacePicture
 		double Faces = 0.0; // (the grain laid on steep faces too, by their own side: "bankfaces", "trenches", "riverwater")
 		std::array<double, 3> WornColour{ 0.17, 0.14, 0.085 };
 
+		/** The ground in the rain (M_LandFieldsWet; the row "falling" with "fieldrows"): how wet it is, how hard it rains, the
+		 * seconds, how strong the mirror is; the sky it gives back (low, and its falling off; overhead). Rain[0] 0: dry. */
+		std::array<float, 4> Rain{}, SkyLow{}, SkyHigh{};
+		/** What Lay is asked besides of a wet place, and hands back: from the eye to it, the sky's light it gives back, how dull it is to the lamps. */
+		struct Wet
+		{
+			double Ray[3] = {};
+			double Shine[3] = {};
+			double Rough = 1.0;
+		};
+
 		void Open()
 		{
 			const char* On = std::getenv("LAND_FIELD_SURFACE");
@@ -224,8 +235,9 @@ namespace LandSurfacePicture
 		 * eye, a pixel Across metres wide there and running (AlongE, AlongN) metres over the ground the other way, or, on a
 		 * steep face, Down the way the eye looks along it (east, north, up). Whole: 1 where the colour is the ground's own, 0
 		 * where it is what the place's differs from its field's tone (LandField::Ground::Unpaint). LitG, LitR: under a shell's hole, its ThinPaint's. */
-		void Lay(double East, double North, double High, double Depth, double Across, double AlongE, double AlongN, const double Down[3], float Colour[3], double Normal[3], float Whole = 1.0f, float LitG = 0.0f, float LitR = 0.0f) const
+		void Lay(double East, double North, double High, double Depth, double Across, double AlongE, double AlongN, const double Down[3], float Colour[3], double Normal[3], float Whole = 1.0f, float LitG = 0.0f, float LitR = 0.0f, Wet* Soaked = nullptr) const
 		{
+			const double Level = Normal[2];
 			auto Sat = [](double V) { return std::clamp(V, 0.0, 1.0); };
 			auto Mix = [](double A, double B, double T) { return A + (B - A) * T; };
 			// The ground itself: the field's own tone, and what lies over the land (the game's own text, Battle/LandRowsChip.inl's
@@ -266,7 +278,8 @@ namespace LandSurfacePicture
 				auto Kept = [&](int C) { return static_cast<float>(std::pow(std::max(0.0f, Colour[C]), 1.0 / 2.2)); };
 				Ground = Fn.Laid(Chip::float4(Kept(0), Kept(1), Kept(2), Whole), 1.0f - Whole, Near, Four(R), Tone, Four(Own), Four(Wide), Chip::float4(Map.Under[0], Map.Under[1], Map.Under[2], Map.Under[3]),
 					Chip::float4(Map.How[0], Map.How[1], Map.How[2], Map.How[3]), static_cast<float>(In), static_cast<float>(std::sqrt(Across * Long)),
-					Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)));
+					Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)),
+					Chip::float4(static_cast<float>(Across * AlongN / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(-Across * AlongE / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(AlongE), static_cast<float>(AlongN)), Said.w);
 				Colour[0] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.x), 2.2f));
 				Colour[1] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.y), 2.2f));
 				Colour[2] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.z), 2.2f));
@@ -337,6 +350,24 @@ namespace LandSurfacePicture
 			Normal[1] += Ground.Lean.y * Up;
 			const double Len = std::max(1e-9, std::sqrt(Normal[0] * Normal[0] + Normal[1] * Normal[1] + Normal[2] * Normal[2]));
 			for (int C = 0; C < 3; ++C) Normal[C] /= Len;
+			// The rain on it (the game's own text again: Wetted, build_content.py's third Custom node of M_LandFieldsWet).
+			if (Soaked && Rain[0] > 0.0f && !Map.Px.empty())
+			{
+				auto F = [](double V) { return static_cast<float>(V); };
+				const double Long = std::max(Across, std::hypot(StepE, StepN));
+				const Chip::FLandWet Made = Fn.Wetted(Chip::float3(Colour[0], Colour[1], Colour[2]), Chip::float3(F(Normal[0]), F(Normal[1]), F(Normal[2])), F(Level),
+					Chip::float3(F(Soaked->Ray[0]), F(Soaked->Ray[1]), F(Soaked->Ray[2])), Near, Said, Chip::float4(F(R[0]), F(R[1]), F(R[2]), F(R[3])), LitG > 0.01f ? 1.0f - Whole : 1.0f,
+					F(Bare > 0.0 ? 1.0 : 0.0), F(Green), F(Worn), F(Lum), F(PA[0]), Chip::float2(F(OwnE), F(OwnN)), F(std::sqrt(Across * Long)),
+					Chip::float4(Rain[0], Rain[1], Rain[2], Rain[3]), Chip::float4(SkyLow[0], SkyLow[1], SkyLow[2], SkyLow[3]), Chip::float4(SkyHigh[0], SkyHigh[1], SkyHigh[2], SkyHigh[3]));
+				const float Paint[3] = { Made.Paint.x, Made.Paint.y, Made.Paint.z }, Shine[3] = { Made.Shine.x, Made.Shine.y, Made.Shine.z }, Facing[3] = { Made.Facing.x, Made.Facing.y, Made.Facing.z };
+				for (int C = 0; C < 3; ++C)
+				{
+					Colour[C] = Paint[C];
+					Soaked->Shine[C] = Shine[C];
+					Normal[C] = Facing[C];
+				}
+				Soaked->Rough = Made.Rough;
+			}
 		}
 	};
 }

@@ -96,6 +96,7 @@ namespace Grand
 				}
 				return Top;
 			};
+			World.Growth = [this](double X, double Y) { return Field->GrowthAt(X, Y); };
 			World.Solid = [this](const Vec& At, int Except) { return static_cast<int>(Sight.At(At, Except)); };
 			return true;
 		}

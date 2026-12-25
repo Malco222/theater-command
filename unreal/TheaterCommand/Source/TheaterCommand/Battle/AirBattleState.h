@@ -253,6 +253,10 @@ struct FAirBattleState
 	 * of the row flyPlaneGrit's dirt, for the sheets carry it: UnitColoursLay) */
 	std::set<std::string> PlaneSkinned;
 
+	/** The Battle rules card's "Paint on distant aircraft" (rule "flyFarPaint", 25 December 2026), read with those two, which it needs one
+	 * of (AAirBattle::FarPaintRead): 0 off (past 300 m a painted aircraft is her file's far shape in plain paint, as before), 1 on. */
+	int FarPaintOn = 0;
+
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
 	int PlanesFineOn = -1;

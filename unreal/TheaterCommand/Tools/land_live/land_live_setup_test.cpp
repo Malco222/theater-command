@@ -217,6 +217,7 @@ int main(int Argc, char** Argv)
 		}
 		return Top;
 	};
+	EW.Growth = [&Field](double X, double Y) { return Field.GrowthAt(X, Y); };
 	EW.Solid = [&Sight](const Vec& P, int Except) { return static_cast<int>(Sight.At(P, Except)); };
 	// (the scene's own: where a track's man or vehicle is now, his chest, and the enemy hidden from the film)
 	std::vector<int> ManOf, VehicleOf;

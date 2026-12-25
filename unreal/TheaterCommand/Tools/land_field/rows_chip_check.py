@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M_LandFields' two texts (Battle/LandRowsChip.inl and their glue; M_LandFieldTracks' first besides) compiled as the shaders they
+"""M_LandFields' two texts and M_LandFieldsWet's third (Battle/LandRowsChip.inl and their glue; M_LandFieldTracks' first besides) compiled as the shaders they
 become, no Unreal needed: the functions of Tools/build_content.py that make them are taken out, each text wrapped as the engine
 wraps a Custom node's, and a shader compiler asked: glslang's (Ubuntu's glslang-tools) or Microsoft's own, dxc.
 
@@ -18,6 +18,7 @@ taken = {n.name: ast.get_source_segment(source, n) for n in ast.parse(source).bo
 room = {"_battle_text": lambda name: open(os.path.join(here, "..", "..", "Source", "TheaterCommand", "Battle", name), encoding="utf-8").read()}
 exec(taken["_land_ground_text"], room)
 exec(taken["_land_rows_text"], room)
+exec(taken["_land_wet_text"], room)
 compiler = sys.argv[1] if len(sys.argv) > 1 else "glslangValidator"
 microsofts = "dxc" in os.path.basename(compiler)
 
@@ -26,8 +27,11 @@ glue = taken["build_land_surface"]
 part = lambda start, end: glue[glue.index(start):glue.index(end)]
 wired = {"grounds": re.findall(r'"(L[rg]\w+)": ', part("grounds = {", 'land = custom(m, ')), "pins": re.findall(r'"(Lr\w+)": ', part("pins = {", "custom(m, -1500, 2500"))}
 given_back = re.findall(r'\("(Lg\w+)", O\.CMOT_FLOAT(\d)\)', part("land = custom(m, ", "paint = land"))
-assert len(wired["grounds"]) == 14 and len(wired["pins"]) == 13 and len(given_back) == 6, f"build_land_surface's pins are not where this looks for them: {wired}, {given_back}"
-width = {"LrWhere": 2, "LgLit": 2, "LgOwn": 3, "LrPlace": 3, "LrSize": 3, "LrHow": 3, "LgUnder": 4, "LgHow": 4, **{name: int(n) for name, n in given_back}}
+wired["waters"] = re.findall(r'"(L[rg]\w+|We\w+)": ', part("waters = {", "water = custom(m, "))
+shone = re.findall(r'\("(We\w+)", O\.CMOT_FLOAT(\d)\)', part("water = custom(m, ", 'to_property(water, "", '))
+assert len(wired["waters"]) == 18 and len(shone) == 3, f"the wet ground's pins are not where this looks for them: {wired['waters']}, {shone}"
+assert len(wired["grounds"]) == 15 and len(wired["pins"]) == 13 and len(given_back) == 6, f"build_land_surface's pins are not where this looks for them: {wired}, {given_back}"
+width = {"LrWhere": 2, "LgFine": 2, "LgLit": 2, "LgOwn": 3, "LrPlace": 3, "LrSize": 3, "LrHow": 3, "LgUnder": 4, "LgHow": 4, "WePaint": 3, "WeFacing": 3, "WeEye": 3, "WetHow": 4, "WetLow": 4, "WetHigh": 4, **{name: int(n) for name, n in given_back + shone}}
 pictures = {"LrMap", "LrRows", "LrSward", "LgPaint", "LgOver"}
 
 
@@ -69,3 +73,4 @@ def compiled(what, text, pins, back):
 for tracks in (False, True):
     compiled("M_LandFieldTracks' ground" if tracks else "M_LandFields' ground", room["_land_ground_text"](tracks), wired["grounds"], [name for name, _ in given_back])
 compiled("M_LandFields' rows", room["_land_rows_text"](), wired["pins"], [])
+compiled("M_LandFieldsWet's water", room["_land_wet_text"](), wired["waters"], [name for name, _ in shone])

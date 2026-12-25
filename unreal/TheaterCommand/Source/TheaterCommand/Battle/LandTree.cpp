@@ -216,7 +216,7 @@ namespace LandTree
 				const Vec Before = K > 1 ? P[K - 2] : P[0] * 2.0 - P[1], After = K + 1 < P.size() ? P[K + 1] : P[K] * 2.0 - P[K - 1];
 				const Vec Along = Way(P[K] - P[K - 1]);
 				const double Bend = std::min(Dot(Along, Way(P[K - 1] - Before)), Dot(Along, Way(After - P[K])));
-				if (R[K - 1] > 0.135 && Bend < 0.91 && Size(P[K] - P[K - 1]) > 1.6 * R[K - 1])
+				if (R[K - 1] > 0.075 && Bend < 0.92 && Size(P[K] - P[K - 1]) > 1.6 * R[K - 1])
 				{
 					Bent.push_back((P[K - 1] + P[K]) * 0.5625 - (Before + After) * 0.0625);
 					Thin.push_back(0.5 * (R[K - 1] + R[K]));
@@ -226,21 +226,30 @@ namespace LandTree
 			}
 		}
 
+		/** Where a limb leaves the wood it grew from: a place on that wood's middle, the way it runs there and its thickness. */
+		struct Crotch
+		{
+			Vec P, Along;
+			double R = 0.0;
+		};
+
 		/** One length of wood along a run of knots: rings turned with it, sharing their points, its bark darker and
 		 * mossier at its foot, its thickness swelling and pinching as Gnarl says. Sides by its thickness, at most Most. It
 		 * wears Of, a whole number of times round, so that the picture meets itself where a ring closes; with a bark on, near
-		 * the eye, it bends along a curve through its knots. */
-		void Tube(Mesh& M, const std::vector<Vec>& Knots, const std::vector<double>& Thicks, const Paint& Bark, double High, double Gnarl, int Most, uint64_t Seed, bool bFoot, double Dim, Rind Of = Rind::None)
+		 * the eye, it bends along a curve through its knots. A limb (Leaves) runs over into the wood it leaves: its bark turns the
+		 * way that wood's does and it stands on a foot drawn down along it, or it looks like a pipe pushed on. */
+		void Tube(Mesh& M, const std::vector<Vec>& Knots, const std::vector<double>& Thicks, const Paint& Bark, double High, double Gnarl, int Most, uint64_t Seed, bool bFoot, double Dim, Rind Of = Rind::None, const Crotch* Leaves = nullptr)
 		{
 			if (Knots.size() < 2) return;
 			std::vector<Vec> Bent;
 			std::vector<double> Thin;
 			// (not a forest giant's: its every limb is as thick as an oak's trunk, and thirty metres from the eye)
-			const bool bBends = Of != Rind::None && Knots.size() > 2 && Thicks[0] > 0.135 && High < 25.0;
+			// (a limb's first ring lies hidden in the wood it leaves: how thick it is shows at its second)
+			const double Thick = Leaves ? std::max(Thicks[0], Thicks[1]) : Thicks[0];
+			const bool bBends = Of != Rind::None && Knots.size() > 2 && Thick > 0.075 && High < 25.0;
 			if (bBends) Curve(Knots, Thicks, Bent, Thin);
 			const std::vector<Vec>& P = bBends ? Bent : Knots;
 			const std::vector<double>& R = bBends ? Thin : Thicks;
-			const double Thick = R[0];
 			const double Round = Of == Rind::None ? 0.0 : std::clamp(std::round(2.0 * TreePi * Thick / RindMetres(Of)), 1.0, 7.0);
 			// (up it by the same measure, or a twig's bark is drawn out long; each length from a place of its own)
 			const double Metres = Of == Rind::None ? 1.0 : std::max(0.25, 2.0 * TreePi * Thick / Round);
@@ -280,14 +289,25 @@ namespace LandTree
 						// (the roots: the foot spread wide, a buttress here and there)
 						if (bFoot) Rr *= 1.0 + (0.55 + 0.35 * std::sin(3.0 * A + static_cast<double>(Seed % 7))) * std::exp(-std::max(0.0, P[K].Z + 0.25) * 2.2);
 					}
-					const Vec Q = P[K] + Out * Rr;
+					Vec Q = P[K] + Out * Rr;
+					Vec Faces = Way(Out + Along * (bLast ? 0.4 : 0.0));
+					if (Leaves)
+					{
+						const Vec From = Q - Leaves->P, Aside = From - Leaves->Along * Dot(From, Leaves->Along);
+						const double Joins = Within01((1.9 * Leaves->R - Size(Aside)) / Leaves->R);
+						if (Joins > 0.0)
+						{
+							Faces = Way(Faces * (1.0 - 0.7 * Joins) + Way(Aside) * (0.7 * Joins));
+							Q = Q - Leaves->Along * (0.8 * Joins * Rr * std::max(0.0, -Dot(Out, Leaves->Along)));
+						}
+					}
 					const double Clear = Within01(P[K].Z / std::max(1.0, 0.35 * High));
 					const double Grain = Rough(Q.X * 5.0, Q.Y * 5.0, Q.Z * 2.0, 0xBA4C);
 					Paint C = Blend(Moss, Bark, 0.25 + 0.75 * Clear);
 					C = Times(C, (0.86 + 0.18 * Grain) * Dim * (0.9 + 0.1 * Out.Z));
 					// (and near the eye a twig is darker than its trunk: as pale as that, it stood out of the leaves like a bone)
 					if (Of != Rind::None) C = Times(C, 0.6 + 0.4 * Within01((R[K] - 0.02) / 0.13));
-					Now.push_back(Put(M, Q, Way(Out + Along * (bLast ? 0.4 : 0.0)), C));
+					Now.push_back(Put(M, Q, Faces, C));
 					if (Of != Rind::None || !M.Uvs.empty()) OnRind(M, Of, Round * S / Sides, Up);
 				}
 				if (K > 0)
@@ -351,12 +371,39 @@ namespace LandTree
 			{
 				std::vector<Vec> P;
 				std::vector<double> R;
+				Crotch Leaves;
 				int At = Starts[S].first;
 				if (Starts[S].second >= 0)
 				{
 					const Knot& In = W.K[static_cast<size_t>(Starts[S].second)];
-					P.push_back(In.P);
-					R.push_back(std::min(In.R * 0.95, W.K[static_cast<size_t>(At)].R * 1.25));
+					const Knot& First = W.K[static_cast<size_t>(At)];
+					if (Of != Rind::None && Skip == 1 && First.R > 0.03)
+					{
+						// (near the eye: from well inside the wood it leaves and from below, or its open end stands out of the bark as
+						// the ring of a pipe pushed on; so it comes out of the bark a little at a time, swollen, as a limb does)
+						const Vec Goes = First.P - In.P, Along = Way(Goes), Up = W.WayAt(Starts[S].second);
+						const double Len = Size(Goes), Aside = std::max(0.35, std::sqrt(std::max(0.0, 1.0 - Dot(Along, Up) * Dot(Along, Up))));
+						const Vec Side = Way(Along - Up * Dot(Along, Up), Square({ 1.0, 0.13, 0.07 }, Up));
+						P.push_back(In.P - Up * (1.5 * In.R) + Side * (0.4 * In.R));
+						R.push_back(std::min(0.42 * In.R, First.R));
+						Leaves = { In.P, Up, In.R };
+						const double Out = 0.95 * In.R / Aside, Slim = Out + 1.3 * In.R;
+						if (Out < 0.55 * Len)
+						{
+							P.push_back(In.P + Along * Out);
+							R.push_back(std::min(0.85 * In.R, First.R * 1.4));
+							if (Slim < 0.75 * Len)
+							{
+								P.push_back(In.P + Along * Slim);
+								R.push_back(First.R * 1.06);
+							}
+						}
+					}
+					else
+					{
+						P.push_back(In.P);
+						R.push_back(std::min(In.R * 0.95, First.R * 1.25));
+					}
 				}
 				int Since = 0;
 				while (At >= 0)
@@ -376,7 +423,7 @@ namespace LandTree
 					}
 					At = bEnds ? -1 : Best;
 				}
-				Tube(M, P, R, Bark, High, Gnarl, Most, Seed + S * 13, S == 0 && Twigs == 0, Dim, Of);
+				Tube(M, P, R, Bark, High, Gnarl, Most, Seed + S * 13, S == 0 && Twigs == 0, Dim, Of, Leaves.R > 0.0 ? &Leaves : nullptr);
 			}
 		}
 
@@ -389,7 +436,9 @@ namespace LandTree
 		// twigs are half snow, and far off the picture keeps no gaps between them), and a wood of such crowns is a field of
 		// cauliflowers, whiter than the snow it stands in. So: wet twigs under a frost (FrostPaint), and here and there a bough
 		// that bears its snow, a day or two old (LadenPaint; new snow's, which the pictures are made for, is SNOW_PAINT there).
-		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 66, 59, 53 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
+		// (A shrub is a closed heap of twigs that shades itself, beside white ground: in a wet twig's paint it stood in a snowy
+		// village as a black ball. Its thorn and hazel are the dry grey-brown of frozen bark.)
+		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 118, 109, 99 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
 
 		/** Whether a bough bears snow: one in so many (Share) of those that lie level and high enough for it (Open, 0 to 1).
 		 * Taken from where it grows, so that no tree changes its shape for it. */

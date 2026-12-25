@@ -137,6 +137,10 @@ namespace LandEye
 		 * picture like planks): over corn the low shot is lifted just over the ears, and the director takes a shoulder
 		 * shot over a man in tall corn rather than a low one. */
 		std::function<double(double X, double Y)> Crop;
+		/** How high anything that grows and hides a man stands over the ground round a place, metres: Crop's corn and tall
+		 * grass, and the bracken, the reeds and a country's own maize, millet, rice and kunai (LandField's GrowthAt). Asked
+		 * only with Settings::bFindMen. Unset: Crop's answer. */
+		std::function<double(double X, double Y)> Growth;
 		/** What a point is inside besides the ground: 0 nothing, 1 a man, 2 any other thing the scene draws (a tank, a
 		 * gun, a tree's trunk or crown, a hedge's shrubs, a house, a wall; LandSight::Room). Except: a track left out
 		 * (the man or the tank the shot is on). Unset: nothing anywhere, and only the ground, Free and Open are asked. */
@@ -394,6 +398,19 @@ namespace LandEye
 		 * seconds ahead) is asked again, at most AskAgainMost times, not where it was left. */
 		double AskHold = 3.0;
 		int AskAgainMost = 2;
+		/** The film finds men one can see (release 2, the trial word "findmen"; off: every pose is to the bit what it was).
+		 * Watched through its own camera on 25 December, one shot in six of Prokhorovka and Normandy never showed the man it
+		 * was of: he lay in grass to the hip, and with the tries used up the looser ones never asked whether he was in sight.
+		 * On, a shot among the men is taken only where somebody stands clear of the ground and of all that grows (World::
+		 * Growth): the largest of them at least FindLeast of the picture's height as it begins and FindOn real seconds on (a
+		 * loose shot FindLoose of that, as it begins). A man down in tall growth is weighed at FindHid of his score and his
+		 * fall is not gone to. Where no try passes, the one that showed the most is taken. And a lens near the ground stands
+		 * FindOver metres over the ears, not a hand: at a hand the ears' tips filled the picture's lower half. */
+		bool bFindMen = false;
+		double FindLeast = 0.055, FindOn = 1.8, FindLoose = 0.7, FindHid = 0.25, FindOver = 0.4;
+		/** And the whole mass (MassFrom) is shot only where a man stands at least this share of the picture's height in it:
+		 * over Prokhorovka and Normandy its lens hung 470 m up, seven seconds of fields with every man two pixels tall. */
+		double FindMass = 0.005;
 		/** The village still (Ask's Building): a man within HouseNear metres of a house first, else within HouseFar; the
 		 * look turned HouseLook of the way from him toward the house; the house at least HouseLeast of the picture's height
 		 * across (half its width over the distance) and seen at HouseSeen of its points in the picture at the least. */
@@ -590,6 +607,10 @@ namespace LandEye
 		int SquadK() const { return HeroK; }
 		/** How near the lens its own man's head or chest is (metres; 1e9 with none). */
 		double OwnGap(const Pose& P, double Battle) const { return OwnDistance(P.Eye, P.Subject, Battle); }
+		/** How large the man or vehicle best seen stands in a pose's picture, clear of the ground and of all that grows, a
+		 * share of its height (ShownIn's largest over the men and vehicles there); Enough: the first that large ends the
+		 * look. */
+		double MostShown(const Pose& P, double Battle, double Enough) const;
 		/** Whether a man of the recording walks within CrossClear of a pose's lens between two battle times. */
 		bool MenCross(const Pose& P, double From, double To) const;
 		/** How much of a pose's picture leaves or a trunk fill within EdgeNear of the lens. */
@@ -721,6 +742,12 @@ namespace LandEye
 		bool bAskedUnfit = false;
 		/** A cut's second, less choosy pass (no fit found in the middle of the battle). */
 		bool bLoose = false;
+		/** (Settings::bFindMen) of this choice's tries that were fit but for having nobody to see, the one that showed the
+		 * most, and how much. */
+		double BestShown = -1.0;
+		mutable double TryShown = 0.0;
+		/** (GrowthAt's store: a place's number and its answer) */
+		mutable std::vector<std::pair<int64_t, float>> Grown;
 		/** The whole mass (Settings::MassFrom): the shot placed is it, it has been taken, when. MassDue: whether a cut
 		 * begun now goes to it (Coming: a tank's end or a fall the cut was going to, -1 none). PlaceMass: its place, the
 		 * men drawn now and at its end weighed from the own side's rear and round it, nearest first. */
@@ -781,6 +808,8 @@ namespace LandEye
 		void ChooseHero(double Until, double StandingAt);
 		bool RideStands(double Battle) const;
 		bool MassDue(double Battle, int Coming) const;
+		/** Whether the men would be seen in it at all (Settings::FindMass). */
+		bool MassSeen(double Battle);
 		bool PlaceMass(double Battle);
 		/** The operator's nerves after a burst near the lens (0 to 1), and where they are going. */
 		double Nerves = 0.0, NervesWant = 0.0;
@@ -864,6 +893,8 @@ namespace LandEye
 		 * a shot that follows its subject the picture in 1.5 s (2) and 3 s (3). FitsParts: how many the shot has (none for
 		 * the high views: always fit); it fits when every part does. */
 		int FitsParts() const;
+		/** Those of them that ask whether the lens has room and its picture is open (Settings::bFindMen adds one). */
+		int FitsRoom() const;
 		bool FitsPart(double Battle, int Part) const;
 		/** Something happening in a pose's picture between two battle times: a round fired or landing, a man falling. */
 		bool ActionIn(const Pose& In, double From, double To) const;
@@ -901,6 +932,10 @@ namespace LandEye
 		 * asked at the same place): a cut's tries are counted by it. */
 		mutable long RaySteps = 0;
 		void BeginChoice(double Battle, double Real);
+		/** A cut that fits nowhere on the men weighed: the unit's other men, or the field's men away from those tried, weighed
+		 * next (true: the choice begins again with them). */
+		bool WeighRide(double Battle);
+		bool WeighElsewhere(double Battle);
 		bool TryChoice(double Battle, long Budget);
 		void FinishChoice(double Battle, double Real);
 		/** The weighing of the men and tanks for a cut, a frame's share at a time: ChoiceScan the next track, ChoiceTop the
@@ -992,6 +1027,7 @@ namespace LandEye
 		int TryPart = 0;
 		double TryBattle = 0.0;
 		ShotKept TryShot;
+		ShotKept BestShot;
 		int TryPlace(Kind K, int Who, double Battle, int Variant, long Start, long Budget);
 		/** Places a shot of a kind on a track; Variant 0, 1, 2 ... asks another side, distance or height. */
 		bool Place(Kind K, int Track, double Battle, int Variant = 0);
@@ -1043,6 +1079,16 @@ namespace LandEye
 		/** Whether its own man is out of the picture or down in corn taller than he lies, seen from the eye. */
 		bool OwnLost(double Battle) const;
 		bool OwnLostFrom(const Pose& From, double Battle) const;
+		/** How large somebody stands in a pose's picture clear of the ground and of all that grows, a share of its height
+		 * (Settings::bFindMen): a man lying down counts by his length, a fallen one and a wreck less than half. Least: a
+		 * smaller one than this is not looked for at all. */
+		double ShownIn(const Pose& P, double Battle, int Who, double Least) const;
+		/** World::Growth, each half metre's answer kept: the ground does not grow in a battle. */
+		double GrowthAt(double X, double Y) const;
+		/** Whether a man lies down in growth taller than he: no lens but one over him finds him. */
+		bool LostInGrowth(size_t Who, double Battle) const;
+		/** How far over the ears a lens near the ground is held. */
+		double OverTheEars() const;
 		/** The same of another man of the recording (a last stand's men). */
 		bool ManLostFrom(const Pose& From, double Battle, int Who) const;
 		/** Whether anything moves in the picture now (before the armies meet: the advance is the action). */

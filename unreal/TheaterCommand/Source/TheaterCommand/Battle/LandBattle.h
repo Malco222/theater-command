@@ -222,6 +222,11 @@ private:
 	 * without the switch, and the battle as before. */
 	TUniquePtr<FWeatherFall> Fall;
 	bool bFalling = false;
+	/** How wet the rain leaves the open ground, 0 to 1 (RainOnField); 0 in the dry and without the row "falling". */
+	double GroundWet = 0.0;
+	/** Hands the wet ground's surface (M_LandFieldsWet, M_LandFieldTracksWet) how wet it is and the sky's light it gives back,
+	 * once the day's haze is known. */
+	void SoakGround();
 	/** The drops' colour: the haze's as HideTheTable lays it for the weather, times the weather's InkOverHaze. */
 	FLinearColor FallInk = FLinearColor(0.5f, 0.52f, 0.55f, 1.0f);
 	/** How dense that haze is at the field's ground, as HideTheTable lays it (0.0069 the bocage's summer air). */
@@ -362,12 +367,28 @@ private:
 		/** Each a static mesh of its own (GS8: drawn from the engine's cached draw commands), or with
 		 * -TheaterLandTilesProcedural a procedural mesh as before. */
 		TWeakObjectPtr<UMeshComponent> Near, Far, Built;
+		/** Where many field walls stand on it (Tile::BuiltFar): what stands on it with the walls plain, in Built's place from
+		 * LandField::Tile::BuiltFrom metres on. */
+		TWeakObjectPtr<UMeshComponent> BuiltFar;
+		bool bBuiltFarShown = false;
 		/** Once a hole is dug in it, its near ground by parts (LandCrater::Dug), drawn in Near's place. */
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> NearParts;
 		bool bNearShown = false;
 		double FarFrom = 0.0;
+		/** Under a low sun, what throws Near's and Far's shadow in their place (SinkGroundShade); none otherwise. */
+		TWeakObjectPtr<UStaticMeshComponent> SunkNear, SunkFar;
+		/** The same for NearParts (SinkPart), in SunkNear's place once the tile is dug in. */
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> SunkParts;
 	};
 	TArray<FTileDrawn> Tiles;
+	/** The row "lowsunshade": under a sun lower than 24 degrees the ground's shadow is thrown by copies of its tiles laid a
+	 * little under it, and by nothing else of the ground's (holes, torn squares, tracks). Thrown by the ground itself, a
+	 * shadow so slanted falls on the very triangle that throws it wherever the engine's shadow map is a hand too coarse:
+	 * whole triangles dark and others not, changing as the eye moves (Orel, the Mac's night of 25 December). */
+	void SinkGroundShade();
+	/** One part of a tile dug in, as it is now with its holes: its shadow's own copy made or made anew. */
+	void SinkPart(int32 TileIndex, int32 Part);
+	bool bGroundShadeSunk = false;
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> FieldMeshes;
 	/** GS8: the ground tiles' own static meshes and their components. */

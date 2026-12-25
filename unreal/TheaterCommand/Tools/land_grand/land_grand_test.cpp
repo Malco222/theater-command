@@ -273,8 +273,9 @@ namespace
 	};
 
 	/** The whole film of a battle with the grand shots on. Pace 0: a recording's film (twice life's clock up to ten seconds
-	 * before the armies meet); else battle seconds a real second throughout, as his own battle plays. */
-	void CheckFilm(const std::string& Path, int Side, double Pace, bool bHide)
+	 * before the armies meet); else battle seconds a real second throughout, as his own battle plays. bFind: the row
+	 * "findmen" with it, as the game has it. */
+	void CheckFilm(const std::string& Path, int Side, double Pace, bool bHide, bool bFind = true)
 	{
 		Ground G;
 		if (!G.Read(Path)) { ++Failed; return; }
@@ -283,6 +284,7 @@ namespace
 		Set.Seed = 11;
 		Set.ChooseMs = 0.0;
 		Set.bGrand = true;
+		Set.bFindMen = bFind;
 		// (two of the other side's units on foot hidden from the player all battle long, as ones he has not found)
 		std::vector<int> Hidden;
 		if (bHide)
@@ -332,7 +334,7 @@ namespace
 					if (std::hypot(S.X - P.Eye.X, S.Y - P.Eye.Y) < 400.0 && LandEye::InPicture(P, Vec(S.X, S.Y, G.World.Height(S.X, S.Y) + 1.0), 0.5)) ++Shown;
 				}
 		}
-		const std::string Where = Say("%s, side %d%s%s", NameFrom(Path).c_str(), Side, Pace > 0.0 ? ", life's pace" : "", bHide ? ", two units hidden" : "");
+		const std::string Where = Say("%s, side %d%s%s%s", NameFrom(Path).c_str(), Side, Pace > 0.0 ? ", life's pace" : "", bHide ? ", two units hidden" : "", bFind ? "" : ", findmen off");
 		int Of[5] = { 0, 0, 0, 0, 0 };
 		for (const Taken& S : Shots) ++Of[static_cast<int>(S.Beat.Of)];
 		std::printf("The film, %s: %zu grand shots in %.0f real seconds (%d line, %d rise, %d charge, %d barrage) of %d shots; %d looks, %d places flown; %.3f ms a frame, most %.1f, most steps %ld\n",
@@ -423,7 +425,7 @@ namespace
 		LandEye::Settings Set;
 		Set.Own = Side;
 		Set.ChooseMs = 0.0;
-		Set.bGrand = true;
+		Set.bGrand = Set.bFindMen = true;
 		Set.GrandFirst = 1e9;
 		LandEye::Director Eye;
 		double Battle = std::max(0.0, From - 6.0), Real = 0.0;
@@ -513,7 +515,7 @@ int main(int Count, char** Args)
 			CheckFilm(Path, 1, 0.0, false);
 			CheckFilm(Path, 0, 0.5, false);
 			CheckFilm(Path, 0, 0.5, true);
-			CheckFilm(Path, 1, 0.5, true);
+			CheckFilm(Path, 1, 0.5, true, false);
 		}
 		CheckOff(Path);
 	}

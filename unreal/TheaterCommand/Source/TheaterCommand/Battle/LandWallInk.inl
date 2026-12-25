@@ -121,7 +121,8 @@ struct LandWallFns
 	float Beside(LandWallStone S, float Reach) { return saturate(1.0f + S.In / Reach) * (0.62f + 0.38f * (0.6f * S.To.x - 0.8f * S.To.y)); }
 
 	// At: the place in metres, east, north and up; Facing: the mesh's own; Ax, Ay: how At changes over the picture's pixel;
-	// Own: the point's paint. How: how strong the relief is, how much of the wash is gone, how far stone from stone in tone, 0.
+	// Own: the point's paint. How: how strong the relief is, how much of the wash is gone, how far stone from stone in tone, how
+	// wet the rain has made it (the row "falling"; 0 in the dry).
 	LandWallLook Look(float3 At, float3 Facing, float3 Ax, float3 Ay, float Code, float3 Own, float4 How, LT_TEXTURE(Stone), LT_TEXTURE(Daub))
 	{
 		float What = floor(Code * 31.875f), Said = Code > 0.99f ? 0.0f : 1.0f;
@@ -133,7 +134,7 @@ struct LandWallFns
 		Said = Said * (1.0f - saturate((0.30f * Own.x + 0.59f * Own.y + 0.11f * Own.z - 0.76f) * 10.0f) * saturate((Facing.z - 0.2f) * 5.0f));
 
 		// Along the wall and up it. What lies flat is read by the field's own east and north (a heap's slopes too).
-		float Level = sqrt(max(Facing.x * Facing.x + Facing.y * Facing.y, 0.000001f)), Flat = Level < 0.35f + 0.45f * Broken + 0.35f * (Sack + Wood) ? 1.0f : 0.0f;
+		float Level = sqrt(max(Facing.x * Facing.x + Facing.y * Facing.y, 0.000001f)), Flat = Level < 0.35f + 0.37f * Broken + 0.35f * (Sack + Wood) ? 1.0f : 0.0f;
 		float2 Way = Along(-Facing.y, Facing.x);
 		// (a slope's length for its height, where it is one plane; on what is round that would draw the picture out in rings)
 		float Steep = Level > 0.955f || Broken + Sack + Wood + Char > 0.5f ? 1.0f : 1.0f / max(Level, 0.35f);
@@ -202,7 +203,8 @@ struct LandWallFns
 		float3 Paint = Mixed(Washed * (1.0f - 0.20f * Rim), Clay, 0.88f * Bare);
 		// Render: lime and sand floated on, harder than the wash. The rain runs down it in streaks, the frost lifts it in chips,
 		// lighter at their broken edge and grey with old mortar within; it weathers in broad clouds.
-		float Runs = (LT_READ_LOD(Daub, Two(Uv.x * 0.83f + 0.19f, Uv.y * 0.036f), 1.0f).z - 0.5f) * saturate(0.45f + 3.0f * Broad + 2.0f * Cloud);
+		float Streaks = LT_READ_LOD(Daub, Two(Uv.x * 0.83f + 0.19f, Uv.y * 0.036f), 1.0f).z - 0.5f;
+		float Runs = Streaks * saturate(0.45f + 3.0f * Broad + 2.0f * Cloud);
 		float Lifts = -0.055f + 0.55f * Cloud + 0.45f * Broad;
 		float Chip = saturate((D.w - 1.0f + Lifts) * 18.0f) * Coat, Lip = saturate((D.w - 0.975f + Lifts) * 18.0f) * Coat * (1.0f - Chip);
 		float3 Coated = Own * (1.0f + Speak * (0.30f * Fine + 0.42f * Cloud + 0.34f * min(Runs, 0.06f)));
@@ -310,6 +312,13 @@ struct LandWallFns
 		float Back = Flat > 0.5f ? 0.0f : clamp(Facing.z, -0.94f, 0.94f), Hold = 1.0f / Level;
 		Out.Lean = float3(lerp(Way.x * Right - Facing.x * Hold * Back * Up, Right, Flat), lerp(Way.y * Right - Facing.y * Hold * Back * Up, Up, Flat), Up * Rises * sqrt(max(1.0f - Back * Back, 0.0f))) * By;
 		Out.Rough = lerp(1.0f, 1.0f - 0.34f * Slate - 0.10f * Tile - 0.10f * Cut, Said);
+		// Rain on it: what lies open to the sky soaked through, a wall in streaks and broad stains with drier places between;
+		// what drinks water darkens and its colour deepens, and a film of it shines on slates, tiles and cut stone.
+		float Soaked = How.w * lerp(saturate(0.62f + 1.3f * Streaks + 3.2f * Broad + 1.9f * Cloud), 1.0f, saturate(2.5f * Facing.z));
+		float Drinks = 0.24f - 0.07f * (Slate + Tile + Cut) * Said;
+		float Grey = 0.30f * Out.Paint.x + 0.59f * Out.Paint.y + 0.11f * Out.Paint.z, Deeper = 1.0f + 0.22f * Soaked, Darker = 1.0f - Drinks * Soaked;
+		Out.Paint = float3(max(Grey + (Out.Paint.x - Grey) * Deeper, 0.0f) * Darker, max(Grey + (Out.Paint.y - Grey) * Deeper, 0.0f) * Darker, max(Grey + (Out.Paint.z - Grey) * Deeper, 0.0f) * Darker);
+		Out.Rough = Out.Rough * (1.0f - (0.25f + 0.25f * (Slate + Tile + Cut) * Said) * Soaked);
 		return Out;
 	}
 };
