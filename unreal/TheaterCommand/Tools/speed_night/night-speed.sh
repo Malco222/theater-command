@@ -94,6 +94,26 @@
 #                            between months"; its card is still open), in turns: how much shorter on this Mac, and whether both leave the same
 #                            war behind to the letter. Reads the installed rules out of git; two copies (29 MB) lie in speed/months while it
 #                            runs and are taken away. It ends by itself after 7 minutes at the latest
+#   speed-openwar    10 min  BY NAME ONLY (25 Dec)  QUICKER OPENINGS OF A WAR AND QUICKER BUTTONS, for the night after Saturday 26 December's: five
+#                            switches of the whole-game thread, all 0 as they come (tc.Speed.PiecesTogether, LandQuick, LandOnce, HeightsOnce,
+#                            PressAside). One step run on the whole world: four late wars opened in one sitting, then nine buttons of
+#                            pages pressed. Flown three times, as built, with the five on, as built again, so that the first and the third
+#                            say how far two launches differ by themselves. openwar.py beside this script sets the three side by side.
+#                            On 24 December: the first war's frame 3.5 s, of it the pieces' models 1.1 s and the rivers and railways 0.7 s;
+#                            0.7 s of rivers again with every later war; a button 66 ms on average, 162 at worst. TO LOOK AT, since two of
+#                            the five have never run: speed-openwar-2's pictures beside speed-openwar-1's, the same numbers. Steps 2, 5, 6, 8
+#                            and 9: every river, ice in January, the bridges at Kiev and Lublin whole or blown as built; step 3: the armies'
+#                            pieces; the nine buttons' pages. What HeightsOnce gives back (about 100 MB with 19 fine sheets kept) is NOT read
+#                            here: that takes a long flight over the map. Only in a game that has all five
+#   speed-groundstop  6 min  BY NAME ONLY (25 Dec)  WHY THE PICTURE STANDS STILL ON THE WHOLE-WORLD MAP: 2 s as the map first appears, 3 s more just after
+#                            a war opens, 1 to 3 s when the eye goes to a part of the world it has not seen (58 stops in 50 flights of 24
+#                            December). By the logs' times the draw thread waits for one of the engine's four workers while all four model
+#                            the fine ground there. One step run (ground_stop/: a war begun in China, four far places looked at), launched
+#                            five times, the ground modelled another way each time by tc.Speed.QuietModel, which this game has had since
+#                            November: as built, 3 (threads of its own), 2 (the workers, at the background's priority), 1 (one worker a
+#                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
+#                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
+#                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
 #   speed-wired-nor   7 min  WHAT STUTTERS NORMANDY ON A WARM MAC, THE CHIP'S HEAT OR THE MAC'S MEMORY: Normandy's live battle as built,
 #                            unbilled, nothing set, and beside it wiredwatch.py notes the Mac's memory five times a second and the graphics
 #                            driver's own counts every 0.4 s (vm_stat, ioreg, sysctl iogpu once: all three only read, none needs a right
@@ -707,6 +727,28 @@ monthwait() { local n="$1" c b f k kp=""; b="$(dirname "$0")/monthends.py"; [ -e
 size_ships() { local n=speed-size-tula c; mkdir -p "$O/size"; fly "$D/tool/timed.sh" "$n" 660 take "-TheaterSteps=$S/tula.steps.txt" -TheaterFightEveryLook -TheaterSet=tc.Speed.Size=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
   grep -E "Speed: the picture is drawn at" "$D/logs/$n.log" | clean | cut -c1-230
   echo "    $n: $(grep -c 'Speed: the picture is drawn at' "$D/logs/$n.log") changes of size, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# four wars opened in one sitting and nine buttons, three launches: as built, with the whole-game thread's five switches, as built again
+OPENWAR="$(dirname "$0")/open_war"; [ -e "$OPENWAR/open-war.steps.txt" ] || OPENWAR="$T/speed_night/open_war"
+OPENSET="tc.Speed.PiecesTogether=1,tc.Speed.LandQuick=1,tc.Speed.LandOnce=1,tc.Speed.HeightsOnce=1,tc.Speed.PressAside=2" # (2: in a run of steps too)
+openwar() { local n="$1" b f i c=0 r; b="$(dirname "$0")/openwar.py"; [ -e "$b" ] || b="$D/tool/openwar.py"; [ -e "$b" ] || b="$T/speed_night/openwar.py"; mkdir -p "$O/openwar"
+  for f in "$MONTHS/ger-1943-09-late-war" "$OPENWAR/ger-1944-01-late-war" "$MONTHS/sui-1944-03-late-war"; do gunzip -c "$f.json.gz" > "$O/openwar/${f##*/}.json" || return 1; done
+  cp "$OPENWAR/open-war.steps.txt" "$O/openwar/" || return 1
+  for i in 1 2 3; do [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ $i = 2 ]; then openwar_once "$n-$i" "-TheaterSet=$OPENSET"; else openwar_once "$n-$i"; fi; r=$?; [ $r = 0 ] || c=$r; done
+  rm -f "$O/openwar/"*-late-war.json; python3 -I "$b" "$O/openwar" "$n-1" "$n-2" "$n-3" | cut -c1-230; return $c; }
+openwar_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 420 take "-TheaterSteps=$O/openwar/open-war.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/openwar/"; cp "$D/shots/$n/steps.jsonl" "$O/openwar/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/openwar/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the stops while the fine ground of a new part of the world is modelled: one step run, launched once for every way of modelling it (tc.Speed.QuietModel)
+GROUND="$(dirname "$0")/ground_stop"; [ -e "$GROUND/ground-stop.steps.txt" ] || GROUND="$T/speed_night/ground_stop"
+groundstop() { local n="$1" b way i=0 c=0 r ways="0 3 2 1 0" told=(); b="$(dirname "$0")/groundstop.py"; [ -e "$b" ] || b="$D/tool/groundstop.py"; [ -e "$b" ] || b="$T/speed_night/groundstop.py"; mkdir -p "$O/groundstop"
+  cp "$GROUND/ground-stop.steps.txt" "$O/groundstop/" || return 1; has "tc.Speed.SheetHands" Campaign/TheaterSpeed.cpp && ways="0 5 3 2 0"
+  for way in $ways; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ $way = 0 ]; then groundstop_once "$n-$i"; r=$?; told+=("$n-$i=as built"); else groundstop_once "$n-$i" "-TheaterSet=tc.Speed.QuietModel=$way"; r=$?; told+=("$n-$i=tc.Speed.QuietModel=$way"); fi; [ $r = 0 ] || c=$r; done
+  python3 -I "$b" "$O/groundstop" "${told[@]}" | cut -c1-230; return $c; }
+groundstop_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/groundstop/ground-stop.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundstop/"; cp "$D/shots/$n/steps.jsonl" "$O/groundstop/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundstop/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # a land battle in Brian's own window: run.sh's "plain" words in place of "take" (no window asked for, not unattended, his own options and war files, which run.sh
 # checks are left as they were). The walk is pressed in code and the game quits itself when it is done ("the walk done ... the game quits"). The test window's
 # flight of the same battle is the wired piece's, looked for among this night's logs, and set beside it by ownside.py
@@ -929,6 +971,10 @@ piece() { local n="$1"; case "$n" in
   speed-worldmoves) if ! has "tc.UI.WorldMoves" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has no tc.UI.WorldMoves yet"
     elif ! grep -q "TC_HOST_MONTH_PROGRESS" "$P/Content/Rules/campaign-rules.js"; then out "$n" "these rules tell no count yet"
     elif [ ! -e "$MONTHS/month-wait.steps.txt" ]; then out "$n" "no month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" monthwait "$n" -TheaterWorldMoves; fi;;
+  speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
+    elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
+  speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
+    elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
   speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
   speed-monthwait-calm) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n" -TheaterSet=t.MaxFPS=30; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
   speed-months-jsc) if [ -e "$MONTHS/months.py" ]; then once "$NOW$n" python3 -I "$MONTHS/months.py" "$P" "$O/months" 420; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;

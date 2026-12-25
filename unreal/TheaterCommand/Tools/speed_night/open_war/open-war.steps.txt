@@ -1,0 +1,45 @@
+# open-war.steps.txt (speed thread, 25 December 2026): what the whole-game thread's five switches give on the Mac, all in one
+# sitting: a war opened, a second and a third after it, the first once more, and then nine buttons of pages pressed. Flown
+# three times by the piece speed-openwar of night-speed.sh, which unpacks the saved wars beside a copy of this file.
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped. The three wars are late ones of the thread "Shorten the
+# wait between months", the January one the German war played on for four months by the rules in the cloud.
+# Looked at under a war just opened, the same places every time: the Dnieper at Kiev (January: ice; its bridge towards
+# Sumy stands in the German war and is blown in the Swiss one) and the Bug at Lublin (the bridge towards Brest the other
+# way about). Read with openwar.py beside night-speed.sh: the loads by the log, the buttons by steps.jsonl.
+# 001: the first war of the sitting: Germany, September 1943
+load	ger-1943-09-late-war.json	does
+# 002, 003: its rivers, and its armies' pieces from near by
+look-at	Kiev middle
+look-at	Berlin near
+# 004: a second war on the same land: the same one in January 1944
+load	ger-1944-01-late-war.json	does
+# 005, 006: ice on the rivers; the bridge towards Sumy stands, the one towards Brest is blown
+look-at	Kiev middle
+look-at	Lublin middle
+# 007: a third: Switzerland, March 1944
+load	sui-1944-03-late-war.json	does
+# 008, 009: no ice; the bridge towards Sumy is blown, the one towards Brest stands
+look-at	Kiev middle
+look-at	Lublin middle
+# 010: the first one again
+load	ger-1943-09-late-war.json	does
+# 011 to 029: nine buttons, each an order that the rules answer in 90 to 120 ms on a cloud machine, the page read again after it
+open-page	forces
+press	HOLD THE REAR
+open-page	staff
+scroll-to	LET MY STAFF RUN IT
+press	LET MY STAFF RUN IT
+press	LET MY STAFF RUN IT
+open-page	trade
+scroll-to	SIGN
+press	SIGN
+press	LET MY STAFF RUN TOWNS
+open-page	cabinet
+press	DECREES
+press	MINUTES
+open-page	heroes
+scroll-to	A BOND TOUR
+press	A BOND TOUR
+open-page	spies
+press	BUILD RADIO-DETECTION VANS
+close
