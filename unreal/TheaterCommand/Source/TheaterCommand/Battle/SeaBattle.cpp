@@ -8585,7 +8585,8 @@ void ASeaBattle::DeepBeds(double Dt)
 	const double Share = (bBattleBedUp ? static_cast<double>(SeaParts::FromDb(S.Deep.FarBedBattleDb)) : 1.0) * (bBelow ? 0.15 : 1.0);
 	const double Step = Dt * (bBelow || S.FarBedShare < 0.5 * Share ? 2.0 : 0.15);
 	S.FarBedShare += FMath::Clamp(Share - S.FarBedShare, -Step, Step);
-	const float Volume = static_cast<float>(S.FarBedShare) * SeaParts::FromDb(S.Deep.FarBedDb + Dip);
+	// (it stands back with the rest while Brian's recording plays, as the ships' fires do: row "layeredscore")
+	const float Volume = static_cast<float>(S.FarBedShare) * SeaParts::FromDb(S.Deep.FarBedDb + Dip) * (Soundtrack.IsValid() ? Soundtrack->BackShare() : 1.0f);
 	if (FarBed)
 	{
 		FarBed->SetVolumeMultiplier(Volume);
@@ -8654,12 +8655,13 @@ void ASeaBattle::DeepFires()
 		It.RemoveCurrent(); // (put out, or gone out of hearing and stopped by the engine: begun again below if it is kept)
 	}
 	const bool bBelow = Under && Under->IsUnder();
+	const float Back = Soundtrack.IsValid() ? Soundtrack->BackShare() : 1.0f; // (row "layeredscore": the battle stands back while Brian's recording plays)
 	for (const size_t K : Keep)
 	{
 		const DeepSound::Fire& One = Alight[K];
 		const int32 Key = static_cast<int32>(One.Number);
 		const FVector At = FVector(One.X, One.Y, One.Z) * UnitsPerMetre;
-		const float Volume = SeaParts::FromDb(Burn.Loops.Db + DeepSound::LouderBy(One.Size) - (bBelow ? 14.0 : 0.0));
+		const float Volume = SeaParts::FromDb(Burn.Loops.Db + DeepSound::LouderBy(One.Size) - (bBelow ? 14.0 : 0.0)) * Back;
 		TObjectPtr<UAudioComponent>* Found = FireLoops.Find(Key);
 		UAudioComponent* Player = Found ? Found->Get() : nullptr;
 		if (!Player)
