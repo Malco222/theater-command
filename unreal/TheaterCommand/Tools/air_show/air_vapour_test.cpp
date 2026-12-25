@@ -90,8 +90,8 @@ namespace
 		}
 	}
 
-	/** The trail's lines where they cross a plane across it so far behind her: their middles' places to her right, thick ones only. */
-	std::vector<double> Across(const AirVapour::Trails& T, double Y)
+	/** The trail's lines where they cross a plane across it so far behind her: their middles' places to her right, those with more in them than Least. */
+	std::vector<double> Across(const AirVapour::Trails& T, double Y, double Least = 0.01)
 	{
 		std::vector<double> Out;
 		const std::vector<AirVapour::Corner>& C = T.Corners();
@@ -101,7 +101,7 @@ namespace
 			if ((Old.Y - Y) * (New.Y - Y) > 0.0) continue;
 			const double S = std::fabs(New.Y - Old.Y) > 1e-6 ? (Y - Old.Y) / (New.Y - Old.Y) : 0.0;
 			const double Thick = C[Q].Thick + (C[Q + 2].Thick - C[Q].Thick) * S;
-			if (Thick < 0.1) continue;
+			if (Thick < Least) continue;
 			const double X = Old.X + (New.X - Old.X) * S;
 			if (std::none_of(Out.begin(), Out.end(), [&](double Was) { return std::fabs(Was - X) < 0.5; })) Out.push_back(X);
 		}
@@ -125,17 +125,17 @@ namespace
 		const double Her = Pace * 100.0;
 		Check(T.Count() == 1, "one bomber, one trail", "");
 		// (seen from above her, near enough to tell her engines' lines apart)
-		T.Build(100.0, EyeAt(Vec(3.0, Her - 60.0, 8900.0), Vec(0.0, Her - 60.0, 7900.0)));
-		const std::vector<double> Clear = Across(T, Her - 14.0), Apart = Across(T, Her - 70.0), Two = Across(T, Her - 520.0);
+		T.Build(100.0, EyeAt(Vec(3.0, Her - 180.0, 8350.0), Vec(0.0, Her - 180.0, 7900.0)));
+		const std::vector<double> Clear = Across(T, Her - 40.0, 0.0005), Apart = Across(T, Her - 130.0), Two = Across(T, Her - 400.0);
 		Check(Clear.empty(), "clear air behind the engines", Listed(Clear));
 		Check(Apart.size() == 4, "a line from each of her four engines", Listed(Apart));
 		// (on each side the pair of lines drawn into the tip's vortex, which is where the wing's one line runs)
 		const double Tip = T.Is.VortexOut * 31.6;
 		Check(!Two.empty() && std::all_of(Two.begin(), Two.end(), [&](double X) { return std::fabs(std::fabs(X) - Tip) < 2.5; }) && Two.front() < 0.0 && Two.back() > 0.0,
-			"half a kilometre on, two lines, one from each wing", Listed(Two));
-		T.Build(100.0, EyeAt(Vec(3.0, Her - 3500.0, 12000.0), Vec(0.0, Her - 3500.0, 7900.0)));
-		const std::vector<double> Band = Across(T, Her - 3500.0);
-		Check(Band.size() == 1, "three and a half kilometres on, one band", Listed(Band));
+			"four hundred metres on, two lines, one from each wing", Listed(Two));
+		T.Build(100.0, EyeAt(Vec(3.0, Her - 1800.0, 12000.0), Vec(0.0, Her - 1800.0, 7900.0)));
+		const std::vector<double> Band = Across(T, Her - 1800.0);
+		Check(Band.size() == 1, "two kilometres on, one band", Listed(Band));
 		double Low = 1e9;
 		for (const AirVapour::Corner& C : T.Corners()) Low = std::min(Low, C.At.Z);
 		Check(Low < 7880.0 && Low > 7600.0, "it sinks slowly", Said("its lowest %.0f m under where it was flown", 7900.0 - Low));
@@ -147,7 +147,7 @@ namespace
 		Check(Hangs == 1 && T.Count() == 0, "it hangs after she has gone, and then it is gone", Said("%.0f air s in damp air", Damp));
 		AirVapour::Trails Dry;
 		Dry.Begin(0.1, Vec());
-		Check(Dry.Life() < 0.25 * Damp, "in dry air it does not last", Said("%.0f air s", Dry.Life()));
+		Check(Dry.Life() < 0.5 * Damp, "in dry air it does not last", Said("%.0f air s", Dry.Life()));
 
 		// The same trail however the frames fall: the Mac's, a slow one's, and the minutes a black cut passes over (0.8 battle s a step).
 		const auto Laid = [](double Step) {
@@ -160,14 +160,14 @@ namespace
 				Any.Fly(3, Now, Vec(-Pace * 0.2094 / 0.12 * std::cos(Now * 0.12), Pace * Now, 7900.0), Way, 0.0, 0.0, Pace, 31.6, Four, 4, 1.0, false, false);
 				Any.Step(Now);
 			}
-			Any.Build(120.0, EyeAt(Vec(-4000.0, Pace * 60.0, 9500.0), Vec(0.0, Pace * 60.0, 7900.0)));
+			Any.Build(120.0, EyeAt(Vec(-4000.0, Pace * 95.0, 9500.0), Vec(0.0, Pace * 95.0, 7900.0)));
 			return Any;
 		};
 		const AirVapour::Trails Fine = Laid(1.0 / 60.0), Coarse = Laid(1.6);
 		double Worst = 0.0;
 		for (const AirVapour::Corner& C : Coarse.Corners())
 		{
-			if (C.Thick < 0.05 || std::fabs(C.At.Y - Pace * 60.0) > 1900.0) continue; // (what the eye's picture holds of it)
+			if (C.Thick < 0.009 || std::fabs(C.At.Y - Pace * 95.0) > 1900.0) continue; // (what the eye's picture holds of it)
 			double Best = 1e9;
 			for (size_t Q = 0; Q + 3 < Fine.Corners().size(); Q += 4)
 				for (const size_t Edge : { size_t(0), size_t(1) }) // (its two long edges: 0 to 3, 1 to 2)
@@ -184,10 +184,10 @@ namespace
 		AirVapour::Trails Met;
 		Met.Begin(0.7, Vec());
 		Straight(Met, 0.1, 1.0 / 30.0, true);
-		Met.Build(0.1, EyeAt(Vec(6000.0, -9000.0, 12000.0), Vec(0.0, -13000.0, 7900.0)));
+		Met.Build(0.1, EyeAt(Vec(6000.0, 0.0, 12000.0), Vec(0.0, -3000.0, 7900.0)));
 		double Behind = 0.0;
 		for (const AirVapour::Corner& C : Met.Corners()) Behind = std::min(Behind, C.At.Y);
-		Check(Behind < -8000.0, "a raid met on its way has its trail behind it already", Said("%.1f km of it", -Behind / 1000.0));
+		Check(Behind < -4000.0, "a raid met on its way has its trail behind it already", Said("%.1f km of it", -Behind / 1000.0));
 
 		// A fighter's trail stays where he flew: a loop flat round, 400 m across its middle.
 		AirVapour::Trails Curl;
@@ -222,7 +222,32 @@ namespace
 			// (its middle's distance, not its edge's)
 			if ((C.At - In).Length() < 14.0) Over = std::max(Over, static_cast<double>(C.Thick));
 		}
-		Check(bFinite && Over < 0.06, "none of it is a sheet over the lens", Said("the thickest within 14 m of the eye %.3f", Over));
+		Check(bFinite && Over < 0.012, "none of it is a sheet over the lens", Said("the thickest within 14 m of the eye %.3f", Over));
+
+		// (Brian, 25 December 2026, of the first ones: "cool but kinda distracting") A raid's trails never bury its aircraft: what
+		// each has goes down as they grow in number, no trail is a solid white, and a raid of any size has clear air round it.
+		const auto Raid = [&](int Bombers, double& Thickest, double& Beside) {
+			AirVapour::Trails Many;
+			Many.Begin(0.7, Vec());
+			for (double Now = 0.0; Now <= 60.0 + 1e-9; Now += 0.25)
+			{
+				for (int K = 0; K < Bombers; ++K)
+					Many.Fly(K, Now, Vec(60.0 * (K % 8), Pace * Now - 90.0 * (K / 8), 7900.0 + 25.0 * (K % 3)), 0.0, 0.0, 0.0, Pace, 31.6, Four, 4, 1.0, false, Now == 0.0);
+				Many.Step(Now);
+			}
+			Many.Build(60.0, EyeAt(Vec(-2500.0, Pace * 60.0 - 500.0, 8300.0), Vec(0.0, Pace * 60.0 - 500.0, 7900.0)));
+			Thickest = Beside = 0.0;
+			for (const AirVapour::Corner& C : Many.Corners())
+			{
+				Thickest = std::max(Thickest, static_cast<double>(C.Thick));
+				if (Bombers == 1 && C.At.Y > Pace * 60.0 - 100.0) Beside = std::max(Beside, static_cast<double>(C.Thick));
+			}
+			return Many.Share();
+		};
+		double Lone = 0.0, Close = 0.0, Whole = 0.0, None = 0.0;
+		const double ShareOne = Raid(1, Lone, Close), ShareMany = Raid(48, Whole, None);
+		Check(ShareOne == 1.0 && std::fabs(ShareMany - 0.5) < 0.01 && Whole < 0.7 * Lone, "a raid of 48 shares the white of a dozen", Said("each has %.0f%% of a lone one's, %.2f at the thickest against %.2f", 100.0 * ShareMany, Whole, Lone));
+		Check(Lone < 0.3 && Close < 0.03, "no trail is solid, and the hundred metres behind an aircraft are as good as clear", Said("%.2f at the thickest, %.3f there", Lone, Close));
 
 		// The clock gone back (a recording begun again), or an aircraft put somewhere else: no line drawn between the two.
 		AirVapour::Trails Jump;

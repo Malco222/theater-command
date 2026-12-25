@@ -53,6 +53,8 @@ namespace AirVapour
 		Out.clear();
 		Raw.clear();
 		Strips.clear();
+		ShareNow = 1.0;
+		ShareAt = -1.0;
 	}
 
 	int Trails::Places() const
@@ -159,6 +161,14 @@ namespace AirVapour
 
 	void Trails::Step(double Now)
 	{
+		int Flying = 0;
+		for (const Line& L : Lines) Flying += L.bFlown && !L.bFighter ? 1 : 0;
+		const double Want = std::sqrt(Is.Crowd / std::max(Is.Crowd, static_cast<double>(Flying)));
+		if (Flying > 0) // (none left: what hangs stays as it is)
+		{
+			ShareNow = ShareAt < 0.0 || Now < ShareAt ? Want : ShareNow + (Want - ShareNow) * (1.0 - std::exp(-(Now - ShareAt) / 6.0));
+			ShareAt = Now;
+		}
 		for (Line& L : Lines)
 		{
 			if (L.bLive && !L.bFlown)
@@ -202,7 +212,7 @@ namespace AirVapour
 		{
 			// (the two pull at each other in long waves, until they touch and are one: the way a pair of vortices ends)
 			const double Sign = Strand == StrandBoard ? 1.0 : -1.0;
-			const double Wave = std::sin(P.Along * (2.0 * Pi / 265.0) + 31.0 * L.Seed) * Smooth(9.0, Is.JoinEnd, Age);
+			const double Wave = std::sin(P.Along * (2.0 * Pi / 265.0) + 31.0 * L.Seed) * Smooth(Is.JoinStart, Is.JoinEnd, Age);
 			Across = Sign * Tip * (1.0 - 0.75 * Join) * (1.0 - 0.55 * Wave);
 			High = -0.2 * Tip * Wave;
 		}
@@ -243,7 +253,7 @@ namespace AirVapour
 			if (Strand < 4)
 			{
 				N.Wide = Mix(Is.Thin, bOne ? 0.62 * Is.Rolled : 0.62 * Is.Rolled, std::pow(Clamp01(Age / Is.RollEnd), 0.6));
-				if (bOne) N.Wide = Mix(N.Wide, 0.42 * Is.BandOld, std::sqrt(Clamp01((Age - Is.RollEnd) / Is.LifeDamp)));
+				if (bOne) N.Wide = Mix(N.Wide, 0.28 * Is.BandOld, std::sqrt(Clamp01((Age - Is.RollEnd) / Is.LifeDamp)));
 				Thick = Mix(1.2, 0.55, Clamp01(Age / Is.RollEnd));
 				if (!bOne) Thick *= Fine * (1.0 - Smooth(Is.RollEnd - 1.5, To, Age));
 				else Thick *= std::pow(std::max(1.0, N.Wide / (0.62 * Is.Rolled)), -0.75);
@@ -251,7 +261,7 @@ namespace AirVapour
 			else if (Strand < StrandBand)
 			{
 				N.Wide = Mix(Is.Rolled, 2.1 * Is.Rolled, Clamp01((Age - Is.RollEnd) / (Is.JoinEnd - Is.RollEnd))) * Mix(0.35, 1.0, std::sqrt(Clamp01(Age / Is.RollEnd)));
-				Thick = 0.62 * Mix(1.0, Smooth(Is.RollEnd - 2.0, Is.RollEnd + 1.0, Age), Fine) * (1.0 - Smooth(Is.JoinStart + 8.0, To, Age));
+				Thick = 0.62 * Mix(1.0, Smooth(Is.RollEnd - 2.0, Is.RollEnd + 1.0, Age), Fine) * (1.0 - Smooth(0.4 * (Is.JoinStart + Is.JoinEnd), To, Age));
 			}
 			else
 			{
@@ -261,8 +271,8 @@ namespace AirVapour
 			// (no trail for a wing's length or two behind the engine, then quickly whole; and gone at its life's end)
 			const double Behind = L.Head.Along - P.Along;
 			Thick *= Smooth(Gap, Gap + Fill, Behind);
-			Thick *= 1.0 - Smooth(0.55 * L.Life, L.Life, Age);
-			N.Thick = Thick * Full * P.Strength;
+			Thick *= 1.0 - Smooth(Is.Ends * L.Life, L.Life, Age);
+			N.Thick = Thick * Full * P.Strength * (L.bFighter ? Is.IceFighter : Is.Ice * ShareNow);
 			K.push_back(N);
 		};
 		// (only the places of these ages, and one to either side of them: the line runs old to new)

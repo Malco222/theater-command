@@ -49,7 +49,7 @@ struct FVapourChip
 		float Reach = 1.0f - (0.16f + 0.42f * Torn) * (1.0f - Lumps);
 		float Off = abs(Ribbon.x) / max(Reach, 0.05f);
 		float Round = max(0.0f, 1.0f - Off * Off);
-		float Body = Round * sqrt(max(Round, 0.0001f));
+		float Body = Round * Round;
 		Body = Body * (1.0f + (Lumps * 2.3f - 1.25f) * (0.30f + 0.70f * Torn));
 		Body = Body * (1.0f + (Small.y - 0.5f) * 0.5f);
 		float Ice = Ribbon.z * max(0.0f, Body) * 1.9f;
