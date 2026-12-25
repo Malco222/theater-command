@@ -1,0 +1,140 @@
+#pragma once
+// The air battle's moments (release 2, the row flyNextMoment; Brian, 24 December 2026 12:37Z: "making sure the gameplay
+// during the battles is easy and fun yet realistic like I'm watching a World War II movie"): the key N of the land battle,
+// in the air. A big raid is a sky of dots, and what decides it happens out of the picture: in the raid on the Rhineland
+// that the Mac flew on 25 December, eight of his ten fighter squadrons were on one beaten enemy formation while three
+// fresh ones, a hundred fighters, came round at his bombers and nobody was in their way. Nothing on the screen said so.
+//
+// So a plate under the top band says the thing that matters most now, and N takes the eye there. Like the officer beside
+// the table with the raid on it, who taps the one marker the general has not looked at.
+//
+// And where the fight is won early there is nothing to see at all: with that same raid's defenders beaten, it flew on for five
+// and a half real minutes at x1 with nobody fighting, and four and a half over Oahu. There the plate says ALL QUIET, as the
+// land battle's does, and N passes the stretch over in the blink that leads from the opening film into the fight
+// (AirDesk::TimeCut). CalmFor says how long nothing can happen, at the least, so that no fight is ever passed over. It ends
+// where the target's guns open too, for that is a thing to see; N again passes the flak over, as far as the bomb run.
+//
+// It tells only what his side sees (the show holds nothing else), gives no order and leaves the hand as it is. No engine
+// code: Tools/air_screen/moments.sh builds and tries it anywhere.
+
+#include "Battle/AirShow.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace AirMoments
+{
+	/** What there is to go to, the weightiest first. */
+	enum class Kind
+	{
+		/** Enemy fighters are firing at his bombers. */
+		AtBombers,
+		/** The enemy's bombers are on their bomb run (he defends). */
+		TheirRun,
+		/** Enemy fighters come at his bombers, near, and none of his fighters is on them. */
+		Coming,
+		/** The enemy's bombers fly in, none of his fighters is on them or making for them, and one of his is free (he
+		 * defends). */
+		Loose,
+		/** One of his squadrons wavers. */
+		Wavering,
+		/** His bombers are on their bomb run. */
+		OurRun,
+		/** The hardest of his fights: the plate does not tell of it, but N finds it when nothing else is there. */
+		Fight
+	};
+
+	struct Moment
+	{
+		Kind What = Kind::Fight;
+		/** The squadron the eye goes to, his or the enemy's. */
+		int Group = -1;
+		/** How many squadrons it tells of, and the enemy's aircraft in them where it tells of theirs. */
+		int Count = 1;
+		int Planes = 0;
+		/** It asks for something of his. */
+		bool bTrouble = false;
+	};
+
+	/** Enemy fighters this near his bombers are coming at them (metres): some 20 battle seconds before they fire. */
+	constexpr double NearM = 25000.0;
+
+	/** Whether most of a bomber squadron have let their bombs go: the rules keep it flying in until it leaves the board. */
+	bool BombsGone(const std::vector<AirShow::PlaneOut>& Planes, int Id);
+
+	/** All there is now, the weightiest first. Side is his (0 the raider, 1 the defender). */
+	std::vector<Moment> Now(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, int Side);
+
+	/** The plate's words, in capitals; Name the squadron's, short, for those that tell of one of his. Aircraft in tens, as
+	 * the plotters told them ("30+"), so that the words stand still while they fall. */
+	std::string Says(const Moment& M, const std::string& Name);
+
+	/** The raid's target, its middle, its ring and its guns' (metres), and the air seconds in a battle second: the board's. */
+	struct Field
+	{
+		double X = 50000.0, Y = 70000.0, Ring = 6000.0, Guns = 12000.0, Scale = 2.0;
+	};
+
+	/** The rules' fastest (book.ts SKY, metres an air second) and the distance at which two groups are at each other. */
+	constexpr double FighterMs = 120.0, BomberMs = 85.0, MeetM = 3000.0;
+
+	/**
+	 * For how many battle seconds nothing can happen, at the least. None while anybody fights or a bomb run is on; else the
+	 * soonest that a fighter which presses could be at an enemy, both flying straight at each other as fast as they can, or
+	 * that a bomber with its bombs aboard could be under the target's guns, and once it is, at the target's ring. CalmMost
+	 * where none of it can be. (Whether a target has guns at all the board does not say: where it has none, the stretch ends
+	 * at their ring all the same, and N passes the rest from a kilometre inside it.)
+	 */
+	double CalmFor(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At);
+
+	/** Whether the target's guns are at any bomber that is still flying in. */
+	bool UnderFlak(const std::map<int, AirShow::Group>& Groups);
+
+	/** A quiet stretch is offered from so many battle seconds of it on (at x1 one is four real seconds), and given back with
+	 * so many left, for he is to see what comes and have time for a word. */
+	constexpr double CalmMost = 600.0, CalmWorth = 9.0, CalmLeft = 2.5;
+
+	/** What he has been told and shown. */
+	class Book
+	{
+	public:
+		/** Every frame: what there is at a battle time, and the squadron his eye follows (-1 none). */
+		void Read(std::vector<Moment> There, double Battle, int Watched);
+		/** The one to offer: the weightiest he has not been to of late. Null where there is none. */
+		const Moment* Offered() const { return Offer >= 0 ? &All[static_cast<size_t>(Offer)] : nullptr; }
+		/** N: the squadron to go to; where nothing is offered, the next of all there is, round and round. -1 none. */
+		int Take(double Battle);
+		/** Every frame, after Read: for how long nothing can happen (CalmFor; 0 where the clock may not be moved), and whether
+		 * the guns are at the bombers (UnderFlak). */
+		void Rest(double Calm, bool bFlak, double Battle);
+		/** All is quiet, and has been long enough to say so: N passes it over, where nothing is offered to go to. */
+		bool Quiet() const { return bQuiet && Offer < 0; }
+		/** The plate's words then. */
+		const char* QuietSays() const { return bGuns ? "ONLY FLAK UNTIL THE TARGET" : "ALL QUIET"; }
+		void Clear() { *this = Book(); }
+
+		/** One he has been to is told again after this many battle seconds, if it still stands; one told of stays told for at
+		 * least so many, so that the plate can be read. */
+		static constexpr double Again = 40.0, Stays = 2.0;
+		/** All quiet is said after so many battle seconds of it, and no longer with so many fewer than CalmWorth left. */
+		static constexpr double QuietIn = 0.5, QuietOut = 3.0;
+
+	private:
+		struct Been
+		{
+			double At = 0.0;
+			int Count = 0;
+		};
+		std::vector<Moment> All;
+		int Offer = -1;
+		double OfferedAt = -1.0e9;
+		Moment Last;
+		std::map<std::pair<int, int>, Been> Seen;
+		std::pair<int, int> Went{ -1, -1 };
+		double QuietFrom = -1.0;
+		bool bQuiet = false, bGuns = false;
+
+		bool IsNews(const Moment& M, double Battle) const;
+	};
+}

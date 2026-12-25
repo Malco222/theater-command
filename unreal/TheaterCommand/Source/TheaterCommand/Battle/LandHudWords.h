@@ -77,9 +77,10 @@ namespace LandHudWords
 	/**
 	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
 	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
-	 * rules' own. Nothing is guessed: a tip names only what the recording shows.
+	 * rules' own. Nothing is guessed: a tip names only what the recording shows, or what he ordered: Attacks he sent in,
+	 * Against of them where his pointer said COSTLY or A BAD TRADE (0 and 0 without the row `nexttime`).
 	 */
-	Day DayOf(const LandFeed::Recording& Rec);
+	Day DayOf(const LandFeed::Recording& Rec, int Attacks = 0, int Against = 0);
 
 	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
 	bool TellsLossesOnly(const std::string& Line);

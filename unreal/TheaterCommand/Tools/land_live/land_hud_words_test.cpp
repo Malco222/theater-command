@@ -253,9 +253,24 @@ int main(int Count, char** Words)
 		for (int K = 0; K < 3; ++K) Tell(Rec, 10.0 * K, "flanked", "def", 11, "11th Infantry Division is hit from the flank.");
 		Tell(Rec, 40.0, "flanked", "att", 1, "1st Infantry Division is hit from the flank.");
 		Same(LandHudWords::DayOf(Rec).Tip, "Your units were hit from the side or from behind 3 times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.", "hit from the side");
+		// (his attacks against the word by his pointer go before all else, once there are two, and a third of those he sent)
+		const std::string Side = LandHudWords::DayOf(Rec).Tip, Told = " where your pointer said COSTLY or A BAD TRADE. ";
+		Same(LandHudWords::DayOf(Rec, 7, 3).Tip, "You held this ground, and 3 of your 7 attacks went out" + Told + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR.", "a defence, against the word");
+		Same(LandHudWords::DayOf(Rec, 2, 2).Tip, "You held this ground, and both your attacks went out" + Told + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR.", "every one of them");
+		Same(LandHudWords::DayOf(Rec, 1, 1).Tip, Side, "one alone is no habit");
+		Same(LandHudWords::DayOf(Rec, 7, 2).Tip, Side, "nor two among seven");
+		Same(LandHudWords::DayOf(Rec, 6, 0).Tip, Side, "nor none at all");
 		Rec.Result.Winner = "def";
 		Rec.Result.Level = "Decisive defeat";
 		Same(LandHudWords::DayOf(Rec).Tip, "", "a clear win needs no tip");
+		Same(LandHudWords::DayOf(Rec, 7, 7).Tip, "", "however it was won");
+		Rec.Me = 0;
+		Same(LandHudWords::DayOf(Rec, 7, 3).Tip, "3 of your 7 attacks went in" + Told + "Look for one where it says IN YOUR FAVOR.", "an attack, against the word");
+		Same(LandHudWords::DayOf(Rec, 3, 3).Tip, "All 3 of your attacks went in" + Told + "Look for one where it says IN YOUR FAVOR.", "every one of his attacks");
+		Rec.Result.How = "withdrew";
+		Same(LandHudWords::DayOf(Rec, 3, 3).Tip, "", "a battle he broke off himself needs none");
+		Rec.Result.How = "rout";
+		Rec.Me = 1;
 		Check(!LandHudWords::DayOf(Live(0)).bShow, "nothing to read");
 		Check(LandHudWords::TellsLossesOnly("By the day's end, your attack had lost about 17% of its strength in all, the defence about 11%.")
 			&& !LandHudWords::TellsLossesOnly("Your attack was called off after two and a half minutes of fighting."), "the losses' line");

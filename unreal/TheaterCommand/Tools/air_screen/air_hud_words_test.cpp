@@ -122,6 +122,14 @@ int main(int Count, char** Words)
 		Heard.Say("contact", "Dawn Flight is in a fight.", 0, 1, true);
 		Heard.Say("contact", "Dusk Flight is in a fight.", 0, 2, true);
 		Heard.Say("contact", "Red Flight is in a fight.", 1, 7, false);
+		{
+			AirHudWords::Feed Back;
+			Back.Say("air:back", "Dawn Flight goes back to the bombers.", 0, 1, true);
+			Check(AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dawn Flight") == "Dawn Flight goes back to the bombers.", "one squadron back in its own words");
+			Back.Say("air:back", "Dusk Flight goes back to the bombers.", 0, 2, true);
+			const std::string Both = AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dusk Flight");
+			Check(Both == "2 of your squadrons go back to the bombers.", "two in one line: " + Both);
+		}
 		Check(Heard.Lines().size() == 4, "a kind of news is a line for each side");
 		if (Heard.Lines().size() == 4)
 		{
@@ -155,6 +163,19 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+		// (what an order does, the row flyOrderWords: only orders of the screen's own, short enough for the line over them, and
+		// a defender, who has no bombers of his own, is told of none)
+		for (const char* One : { "close", "ahead", "hunt", "hold", "low" })
+		{
+			Check(Seen.count(One) == 1, std::string("the screen has the order ") + One);
+			for (const bool bDefends : { false, true })
+			{
+				const std::string Says = AirHudWords::OrderSays(One, bDefends);
+				Check(!Says.empty() && Says.back() == '.' && Says.size() <= 110, std::string("what it does, in one line: ") + One + ": " + Says);
+			}
+		}
+		Check(AirHudWords::OrderSays("hunt", true).find("They leave the bombers") == std::string::npos && AirHudWords::OrderSays("hold", true).find("bombers") == std::string::npos, "a defender has no bombers to leave");
+		Check(AirHudWords::OrderSays("group:3", false).empty() && AirHudWords::OrderSays("map", false).empty(), "a button that is no order has none");
 	}
 	// ---- What the thing under the pointer is for: told once the pointer rests on it, long enough to read, then gone. ----
 	{

@@ -360,6 +360,11 @@ void ALandBattle::ShowGeneral()
 		{
 			Live->Outlook(WideOf(Question));
 		}
+		if (const LandOdds::Read* Said = G.Odds.Now())
+		{
+			// (sent in before the rules had answered: the answer that comes then is its)
+			G.Attacks.Heard(G.Clipboard.Chosen(), G.OddsFoe, *Said);
+		}
 	}
 	LandFell::Phase("general: the tags and routes");
 	const std::vector<LandCommand::Tag>& Tags = G.Clipboard.Tags();
@@ -627,6 +632,23 @@ void ALandBattle::ShowGeneral()
 		if (R.Points.size() >= 2 && RouteLong > 0.5)
 		{
 			G.Routes.push_back(std::move(R));
+		}
+	}
+	// The way his chief of staff means, while he points an opening out (release 2, `opening`; LandBattleOpening.cpp).
+	if (const LandOpening::Read* const Up = OpeningsShown() ? S.Opening.Up(S.Battle) : nullptr)
+	{
+		const LandCommand::Tag* const Unit = G.Clipboard.TagOf(Up->Unit);
+		const LandCommand::Tag* const Foe = G.Clipboard.TagOf(Up->Target);
+		if (Unit && Foe && FMath::Square(Foe->X - Unit->X) + FMath::Square(Foe->Y - Unit->Y) > 0.25)
+		{
+			FLandGeneralShown::Route R;
+			R.Block = Up->Unit;
+			R.bAttack = R.bOpening = true;
+			Along(R.Points, Unit->X, Unit->Y, Foe->X, Foe->Y, 0.6);
+			if (R.Points.size() >= 2)
+			{
+				G.Routes.push_back(std::move(R));
+			}
 		}
 	}
 	// His ground, while he stands his blocks on it; and the woods on and near it, where a block starts hidden.
@@ -1268,6 +1290,11 @@ void ALandBattle::GeneralRelease(const FVector2D& Pixel, int32 Button, bool bShi
 			S.NoteAge = 0.0;
 			return;
 		}
+		if (!bFire)
+		{
+			// (for the after card, row `nexttime`: what stood by his pointer as he sent them)
+			G.Attacks.Took(Hand, Foe, G.OddsFoe == Foe ? G.Odds.Now() : nullptr);
+		}
 		GiveGeneral(WideOf(Command), bFire ? TEXT("fire") : TEXT("attack"), Foe, TArray<FVector2D>(), Target ? Target->X : X, Target ? Target->Y : Y);
 		G.Armed.clear();
 		return;
@@ -1522,7 +1549,7 @@ void ALandBattle::GeneralView(double Real)
 	}
 	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
 	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
-	if (S.bCard || G.bFilm)
+	if (S.bCard || G.bFilm || S.ScreenAway > 0.0)
 	{
 		In.EdgeRight = In.EdgeAhead = 0.0;
 	}
@@ -1914,6 +1941,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		G.bFilm = false;
 		S.Eye.Ride(-1);
 	}
+	else if (Word == TEXT("takeview"))
+	{
+		// (any key or button of his while the battle's first shot is filmed with his screen away: the camera ends it)
+		S.bScreenTaken = true;
+	}
 	else if (Word == TEXT("topview"))
 	{
 		// (O or TOP VIEW: his view swings to look down on the field from about 100 m up; again, back as it was)
@@ -2015,6 +2047,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 	{
 		// (N, release 2: to what is happening, or on to the next thing that does; LandBattleMoments.cpp)
 		NextMoment();
+	}
+	else if (Word == TEXT("opening") || Word == TEXT("opening:show"))
+	{
+		// (Y, release 2: the order his chief of staff points out, given; a press on his words: the view to the unit first)
+		AnswerOpening(Word == TEXT("opening:show"));
 	}
 	else if (Word == TEXT("next") || Word == TEXT("back"))
 	{

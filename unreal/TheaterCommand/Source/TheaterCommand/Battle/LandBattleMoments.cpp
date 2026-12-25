@@ -23,13 +23,73 @@ bool ALandBattle::MomentsShown() const
 	return Live.IsValid() && !bLiveBroken && S.General.bOn && !S.NightNow.bNight && S.Rec.Me >= 0 && !S.Rec.bSetup && !S.General.Clipboard.Deploying() && !S.bCard && S.Stalled == 0;
 }
 
+void ALandBattle::ScoutTheQuiet()
+{
+	FLandBattleState& S = *State;
+	if (!S.Pass.WantsScout())
+	{
+		if (S.bScoutOut)
+		{
+			S.bScoutOut = false;
+			S.PassScout.Clear();
+			Live->ScoutHome();
+		}
+		return;
+	}
+	if (!S.bScoutOut)
+	{
+		S.bScoutOut = true;
+		S.PassScout.Clear();
+		Live->ScoutOut();
+	}
+	if (!S.PassScout.IsOut())
+	{
+		// (he rides from where the rules stand: first what they had fought by then, which PumpLive is still taking in)
+		const double At = Live->ScoutFrom();
+		if (At < 0.0 || S.Rec.Fought < At - 1e-6)
+		{
+			return;
+		}
+		S.PassScout.Begin(S.Rec, S.Moments);
+	}
+	// (his report, some milliseconds of it a frame)
+	const double Began = FPlatformTime::Seconds();
+	std::string Piece, Why;
+	bool bHalt = false;
+	while ((FPlatformTime::Seconds() - Began) * 1000.0 < 4.0 && Live->TakeScouted(Piece, bHalt))
+	{
+		if (!S.PassScout.Take(Piece, Why))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land moments: a scout's piece not read (%s): the quiet is run fast"), UTF8_TO_TCHAR(Why.c_str()));
+			Live->ScoutHome();
+			return;
+		}
+		// (no moment, and he can see no further: the battle ends there, or asks him something)
+		const double At = S.PassScout.Goal(S.Battle) >= 0.0 || !bHalt ? S.PassScout.Goal(S.Battle) : S.PassScout.Seen();
+		if (At >= 0.0)
+		{
+			S.Pass.Goal(At);
+			ScoutTheQuiet();
+			return;
+		}
+	}
+}
+
 double ALandBattle::MomentClock(double From, double To, double Real)
 {
 	FLandBattleState& S = *State;
 	S.MomentHere = -1;
+	S.bPassJump = false;
 	if (!MomentsShown())
 	{
+		// (the rules already on their way, which cannot be called back: the clock goes to where they have got to)
+		if (S.Pass.IsPassing() && !bLiveBroken)
+		{
+			S.bPassJump = true;
+			To = FMath::Max(To, S.Rec.Fought - 1.0);
+		}
 		S.Pass.Clear();
+		ScoutTheQuiet();
 		S.QuietFor = 0.0;
 		return To;
 	}
@@ -67,7 +127,13 @@ double ALandBattle::MomentClock(double From, double To, double Real)
 		S.GeneralIn.EdgeRight = S.GeneralIn.EdgeAhead = S.GeneralIn.PanRight = S.GeneralIn.PanAhead = 0.0;
 	}
 	const double Began = S.Pass.From();
+	ScoutTheQuiet();
 	const LandMoments::Skip::Frame Now = S.Pass.Step(Real, From, S.Rec, S.Moments);
+	if (Now.PassTo >= 0.0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land moments: the scout found the next moment after %.1f s; the rules go from %.1f s to %.1f s with nobody drawn"), S.Pass.Took(), S.Rec.Fought, Now.PassTo);
+		Live->PassTo(Now.PassTo);
+	}
 	// (its map: the ground laid once a battle, in the first frame nothing of the field shows, and the units as the rules'
 	// views come)
 	if (S.PassLaid == 0 && S.Pass.Cover() >= LandMoments::Skip::Dark)
@@ -91,9 +157,17 @@ double ALandBattle::MomentClock(double From, double To, double Real)
 	}
 	if (Now.bArrived)
 	{
-		UE_LOG(LogTheater, Display, TEXT("Land moments: from %.0f s to %.0f s passed over, the rules at %.1f s; %s"), Began, Now.Battle, S.Rec.Fought,
+		UE_LOG(LogTheater, Display, TEXT("Land moments: from %.0f s to %.0f s passed over in %.1f s%s, the rules at %.1f s; %s"), Began, Now.Battle, S.Pass.Took(), Now.bJumped ? TEXT(" (unseen)") : TEXT(""), S.Rec.Fought,
 			Now.Which >= 0 ? UTF8_TO_TCHAR(LandMoments::Plate(S.Moments.All()[static_cast<size_t>(Now.Which)]).c_str()) : TEXT("stopped"));
 		GoToMoment(Now.Which);
+	}
+	if (Now.bJumped)
+	{
+		// (over all of it in one frame, whatever the clock was set to: the scene plays none of it, and its smoke is that old)
+		S.bPassJump = true;
+		S.SpeedNow = 1.0;
+		S.Lived += (Now.Battle - From) * S.Life;
+		return Now.Battle;
 	}
 	const double Next = S.Speed > 0.0 ? Now.Battle : From;
 	S.SpeedNow = Real > 1.0e-6 ? (Next - From) * S.Life / Real : 0.0;
@@ -166,7 +240,7 @@ void ALandBattle::NextMoment()
 	{
 		SetSpeed(1.0);
 		GeneralDo(TEXT("letgo"));
-		S.Pass.Start(S.Battle);
+		S.Pass.Start(S.Battle, FLandLive::RuleNow(TEXT("quickpass")));
 		return;
 	}
 	if (S.General.bFilm)

@@ -1147,7 +1147,8 @@ static void ShowRowsRead(FAirBattleState& S)
 // (Release 2, the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026.) The Battle rules card's three
 // air rules rows, which the rules count, not the show: "Fighters fly in their real units" (flyRealUnits; -TheaterAirRealUnits
 // on, -TheaterAirNoRealUnits off), "Every battle has its day" (flyDayLuck; -TheaterAirDayLuck, -TheaterAirNoDayLuck) and
-// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces). Read once as a battle opens and told to the
+// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces); and since 25 December 2026 a fourth, "Squadrons
+// take up their next task" (flyRejoin; -TheaterAirRejoin, -TheaterAirNoRejoin). Read once as a battle opens and told to the
 // rules before it starts (TC.airRules, src/battle/air/rules.ts): the battle is fought to its end by the rules it opened
 // with. A rules bundle without TC.airRules answers an error, which is logged, and the battle opens as before.
 static FString AirRulesArgs()
@@ -1155,7 +1156,9 @@ static FString AirRulesArgs()
 	const bool bUnits = FLandLive::RuleNow(TEXT("flyRealUnits"));
 	const bool bDay = FLandLive::RuleNow(TEXT("flyDayLuck"));
 	const bool bAces = FLandLive::RuleNow(TEXT("flyAces"));
-	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"), bAces ? TEXT("true") : TEXT("false"));
+	const bool bRejoin = FLandLive::RuleNow(TEXT("flyRejoin"));
+	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s,\"rejoin\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"),
+		bAces ? TEXT("true") : TEXT("false"), bRejoin ? TEXT("true") : TEXT("false"));
 }
 
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
@@ -1512,7 +1515,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		else if (RulesArgs.Contains(TEXT("true")))
 		{
 			// (in the log only with a row on, for the Mac's check, so that with all three off the log is as it was)
-			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces): the rules answer %s"), *RulesArgs, *RulesReply);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces, flyRejoin): the rules answer %s"), *RulesArgs, *RulesReply);
 		}
 	}
 	// (Brian, 25 December 2026, "why is the bomber movie showing only a few bombers?": the row "flyFullRaid", every
@@ -5504,6 +5507,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
 	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
 	S.Clock.bStrike = S.Clock.bStrike || S.BailFilm.On(); // (and while a crew that bails out is filmed, the row "flyBailFilm")
+	S.Clock.bPass = PassGoesOn(); // (the row "flyNextMoment": N where all is quiet; off, never)
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
 	// the last of them: never as they burst; 1 with no bombs ridden down)
@@ -5590,6 +5594,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
+	FirstWordStep(); // (the row "flyFirstOrders": his word in the opening film, carried out; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -5781,6 +5786,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	Play(Real);
 	PlaceTags();
+	ReadMoments();
 	if (S.NoteAge >= 0.0 && !S.Note.empty())
 	{
 		S.NoteAge += Real;
@@ -5825,6 +5831,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 				if (bEnded && AirFeed::Parse(AirParts::Narrow(Reply), Ended, Why) && AirFeed::ReadAfter(Ended["after"], After))
 				{
 					S.Card = S.Desk.CardOf(After);
+					TipFor();
 					// (release 1.5, the playtester's finding 2: the bar and the music end on the side the card books, not on
 					// the view's stamp, which a raid handed to the staff or an unopposed sky fight can contradict)
 					S.Desk.SettleFrom(After);
@@ -6198,12 +6205,26 @@ void AAirBattle::RealPaceRead()
 	// the minute later count down before the battle", "it is just a waste of time"): the same cut with no title, no words
 	// and no count, from the opening film's last frame to the formations meeting, and as long as the reckoning takes
 	// (AirDesk::TimeCut::SetStraight; FilmCuts, FilmStep and StraightOn in AirBattleHud.cpp). Only where the cut is on.
+	State->bNextMoment = NextMomentOn();
 	State->bStraightIn = State->bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
 	State->Cut.SetStraight(State->bStraightIn);
 	if (State->bStraightIn)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: straight into the fight: on: the long flights are cut to a blink, with no words"));
 	}
+	// The Battle rules card's "Orders before the formations meet" (rule "flyFirstOrders"; Brian, 24 December 2026 12:37Z):
+	// read with the two above and kept from the same runs, unless -TheaterAirFirstOrders asks for it by name; only a battle
+	// he fights himself, on the plainer screen (flyClearHud), whose keys and buttons it shares.
+	const bool bFirstRow = FLandLive::RuleNow(TEXT("flyFirstOrders"));
+	State->bFirstOrders = bFirstRow && ClearHudOn() && (FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFirstOrders")) || !(bTimed || FApp::IsUnattended()));
+	if (bFirstRow)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: orders before the formations meet: %s"), State->bFirstOrders
+			? TEXT("on: the opening film asks whether his fighters climb above the enemy first")
+			: TEXT("on, but not with the old screen, nor in a run that is timed or unattended (-TheaterAirFirstOrders asks for it by name)"));
+	}
+	// The Battle rules card's "Say what an order does" (rule "flyOrderWords", 25 December 2026): the plainer screen's.
+	State->bOrderWords = FLandLive::RuleNow(TEXT("flyOrderWords")) && ClearHudOn();
 }
 
 int32 AAirBattle::B17FineNearMost()
@@ -11362,6 +11383,7 @@ void AAirBattle::PlayEffects()
 		}
 		case AirShow::FxKind::Dispatch:
 			S.Desk.Say(E.What, E.Text, E.Side, E.Key);
+			S.Ledger.Told(E.What, E.Side, E.Key);
 			break;
 		case AirShow::FxKind::ShipHit:
 			if (Stage)
@@ -12786,7 +12808,7 @@ void AAirBattle::OrderAt(const FVector2D& Pixel)
 	}
 }
 
-bool AAirBattle::Order(const FString& Command)
+bool AAirBattle::Order(const FString& Command, bool bQuiet)
 {
 	FAirBattleState& S = *State;
 	if (Command.IsEmpty())
@@ -12805,7 +12827,16 @@ bool AAirBattle::Order(const FString& Command)
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: TC.battleOrder failed: %s"), *Error);
 		return false;
 	}
-	if (!Reply.Contains(TEXT("true")))
+	const bool bTaken = Reply.Contains(TEXT("true"));
+	if (bTaken)
+	{
+		S.Ledger.Took(AirParts::Narrow(Command), S.Desk.Head().Contact >= 0.0);
+	}
+	if (bQuiet)
+	{
+		return bTaken;
+	}
+	if (!bTaken)
 	{
 		S.Note = "That order cannot be given now.";
 		S.NoteAge = 0.0;
@@ -12903,6 +12934,11 @@ void AAirBattle::Press(const FString& Button)
 		return;
 	}
 	const std::vector<int>& Hand = S.Hand;
+	if (S.bOrderWords && S.HandHas(true))
+	{
+		S.Ordered = Button;
+		S.OrderedAt = FPlatformTime::Seconds();
+	}
 	if (Button == TEXT("hold")) { Order(AirParts::Wide(S.Desk.Hold(Hand))); }
 	else if (Button == TEXT("breakoff")) { Order(AirParts::Wide(S.Desk.BreakOff(Hand))); }
 	else if (Button == TEXT("breakoffall")) { S.Question = 2; }

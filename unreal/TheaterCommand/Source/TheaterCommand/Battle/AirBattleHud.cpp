@@ -3,16 +3,23 @@
 // its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
 // (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
 // (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
-// here is called.
+// here is called. With them, all his fighters taken at once (the row flyAllFighters), the eye taken to what matters most
+// (the row flyNextMoment) and, at the end, the word he gives in the opening film (the row flyFirstOrders).
 
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirFirstOrders.h"
+#include "Battle/AirHand.h"
+#include "Battle/AirMoments.h"
+#include "Battle/AirNextTime.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
+#include "Campaign/CampaignSounds.h"
+#include "TheaterCommand.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include <algorithm>
@@ -48,6 +55,118 @@ void AAirBattle::TakeSquadron(int32 Id, bool bAdd)
 	{
 		S.Watch = Id;
 	}
+	if (S.bClose && Id != S.RideGroup)
+	{
+		const int Key = AirDesk::RideStep(S.Show.Planes(), Id, -1, 0);
+		if (Key >= 0)
+		{
+			RideOn(Id, Key);
+		}
+	}
+}
+
+bool AAirBattle::AllFightersOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
+}
+
+void AAirBattle::TakeFighters()
+{
+	FAirBattleState& S = *State;
+	if (S.bCard || S.bFlying || S.bReplay || S.Question != 0)
+	{
+		return;
+	}
+	const int Side = S.Desk.MySideIndex();
+	const std::vector<int> Took = AirHand::Next(S.Show.Groups(), Side, S.Hand);
+	if (!Took.empty())
+	{
+		S.Hand = Took;
+	}
+	const std::string Says = AirHand::Says(S.Show.Groups(), Side, Took);
+	if (!Says.empty())
+	{
+		Tell(FString(UTF8_TO_TCHAR(Says.c_str())));
+	}
+}
+
+bool AAirBattle::NextMomentOn()
+{
+	// (it stays with a squadron, so it needs the row that stays with one)
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyFollowKeep")) && FLandLive::RuleNow(TEXT("flyNextMoment"));
+}
+
+void AAirBattle::ReadMoments()
+{
+	FAirBattleState& S = *State;
+	if (!S.bNextMoment || S.bFlying || S.bCard)
+	{
+		return;
+	}
+	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
+	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+}
+
+double AAirBattle::CalmNow() const
+{
+	const FAirBattleState& S = *State;
+	const AirFeed::Top& Head = S.Desk.Head();
+	// (before they meet and on the way home the clock is cut by itself; held, or with a question or a shot of the game's own
+	// on, it stands or runs for that)
+	if (!S.bStraightIn || Head.Contact < 0.0 || Head.bWinding || Head.bOver || S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard || S.Clock.bStrike || S.Show.StrikeOn())
+	{
+		return 0.0;
+	}
+	AirMoments::Field At;
+	At.X = S.Board.TargetX;
+	At.Y = S.Board.TargetY;
+	At.Ring = S.Board.TargetR;
+	At.Guns = S.Board.FlakR;
+	At.Scale = S.Board.Scale;
+	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), At);
+}
+
+bool AAirBattle::PassGoesOn()
+{
+	FAirBattleState& S = *State;
+	if (S.bPassing && CalmNow() < AirMoments::CalmLeft)
+	{
+		S.bPassing = false;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: all quiet from battle second %.1f to %.1f, passed over on his word (N)"), S.PassFrom, S.Show.Shown());
+	}
+	return S.bPassing;
+}
+
+void AAirBattle::PassQuiet()
+{
+	FAirBattleState& S = *State;
+	S.bPassing = true;
+	S.PassFrom = S.Show.Shown();
+}
+
+void AAirBattle::NextMoment()
+{
+	FAirBattleState& S = *State;
+	if (!S.bNextMoment || S.bCard || S.bFlying || S.Question != 0)
+	{
+		return;
+	}
+	if (S.Moments.Quiet())
+	{
+		PassQuiet();
+		return;
+	}
+	const int Id = S.Moments.Take(S.Show.Shown());
+	if (Id < 0 || !S.TagOf(Id))
+	{
+		Tell(TEXT("Nothing in the sky needs you yet."));
+		return;
+	}
+	if (S.LockKey >= 0)
+	{
+		LockLetGo(TEXT("N, the next moment"));
+	}
+	S.Watch = Id;
 	if (S.bClose && Id != S.RideGroup)
 	{
 		const int Key = AirDesk::RideStep(S.Show.Planes(), Id, -1, 0);
@@ -164,6 +283,62 @@ void AAirBattle::Tell(const FString& Words)
 	State->NoteAge = 0.0;
 }
 
+bool AAirBattle::FirstWordOffered() const
+{
+	const FAirBattleState& S = *State;
+	return S.bFirstOrders && !S.bReplay && S.bFlying && S.GlideT < 0.0 && !S.First.Given() && S.Desk.Head().Contact < 0.0
+		&& AirFirstOrders::Asks(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
+}
+
+void AAirBattle::GiveFirstWord()
+{
+	FAirBattleState& S = *State;
+	if (!FirstWordOffered())
+	{
+		return;
+	}
+	S.First.Give();
+	CampaignSounds::Play(this, TEXT("stamp"));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: his word in the opening film, battle second %.1f: the fighters climb above them first"), S.BattleT);
+	FirstWordStep();
+}
+
+void AAirBattle::FirstWordStep()
+{
+	FAirBattleState& S = *State;
+	if (!S.Ledger.Asked() && FirstWordOffered())
+	{
+		S.Ledger.FilmAsked();
+	}
+	if (!S.bFirstOrders || !S.First.Given() || S.First.Over())
+	{
+		return;
+	}
+	const AirFeed::Top& Head = S.Desk.Head();
+	const std::vector<int> Up = S.First.Next(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale, Head.Contact >= 0.0 || Head.bOver);
+	if (!Up.empty())
+	{
+		// (quietly: the stamp was heard as he gave his word)
+		const bool bTaken = Order(FString(UTF8_TO_TCHAR(S.Desk.Band(Up, 2).c_str())), true);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: %d of his fighter squadrons sent up at battle second %.1f, on his word in the film: %s"), static_cast<int32>(Up.size()), S.BattleT,
+			bTaken ? TEXT("they climb") : TEXT("the rules did not take it"));
+	}
+	if (S.First.Over() && !Head.bOver)
+	{
+		Tell(FString(UTF8_TO_TCHAR(AirFirstOrders::MetSays(S.First.Sent(), S.First.There()).c_str())));
+	}
+}
+
+void AAirBattle::TipFor()
+{
+	FAirBattleState& S = *State;
+	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort"))), S.Ledger) : std::string();
+	if (!S.NextTime.empty())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: next time: %s"), UTF8_TO_TCHAR(S.NextTime.c_str()));
+	}
+}
+
 bool AAirBattle::FilmCuts() const
 {
 	const FAirBattleState& S = *State;
@@ -208,9 +383,9 @@ void AAirBattle::StraightOn()
 	{
 		S.Desk.Reach(S.Show.Shown());
 		const AirFeed::Top& Head = S.Desk.Head();
-		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding) || S.Show.StrikeOn() || TickFailures > 0)
+		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding && !PassGoesOn()) || S.Show.StrikeOn() || TickFailures > 0)
 		{
-			break; // (there: they meet, or the bombs are about to fall, or the last are home)
+			break; // (there: they meet, or the bombs are about to fall, or the last are home, or a quiet stretch is over)
 		}
 		const double Was = S.BattleT;
 		S.BattleT = FMath::Min(End, Was + (Head.Contact < 0.0 && S.Desk.MeetsAt() >= 0.0 ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));
@@ -225,6 +400,7 @@ void AAirBattle::StraightOn()
 		}
 		AirDesk::KeepLasting(S.Show.Effects);
 		S.Show.Advance(S.BattleT);
+		FirstWordStep();
 		S.Cut.Flew(S.BattleT - Was, S.Board.Scale);
 		bLookSet = false; // (kilometres on in one frame: the eye is put there, not swept)
 	}

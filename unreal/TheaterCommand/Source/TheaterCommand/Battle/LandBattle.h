@@ -186,6 +186,9 @@ public:
 	/** The key N goes to what is happening (release 2, the rule row `nextmoment`; LandBattleMoments.cpp): his own live battle
 	 * is being fought and the row is on. */
 	bool MomentsShown() const;
+	/** An opening may be pointed out to him (release 2, the rule row `opening`; LandBattleOpening.cpp): his own live battle is
+	 * being fought from his own view, with nothing asked of him. */
+	bool OpeningsShown() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -1174,8 +1177,16 @@ private:
 	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
 	 * moment's place, its unit in his hand if it is his. */
 	double MomentClock(double From, double To, double Real);
+	/** The quick way past a quiet stretch (release 2, the rule row `quickpass`): a scout sent when the skip wants one, his
+	 * report read as it comes, and called home. */
+	void ScoutTheQuiet();
 	void NextMoment();
 	void GoToMoment(int32 Which);
+	/** An opening his chief of staff points out (release 2, the rule row `opening`; LandBattleOpening.cpp). Each frame: the
+	 * staff told to think or not, and its newest word read. AnswerOpening, the key Y or a press on the sign: the order given,
+	 * or with bShow his view taken to the unit first. */
+	void TickOpening();
+	void AnswerOpening(bool bShow);
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);

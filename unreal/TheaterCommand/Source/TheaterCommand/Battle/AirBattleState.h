@@ -8,9 +8,12 @@
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
+#include "Battle/AirFirstOrders.h"
 #include "Battle/AirGrit.h"
 #include "Battle/AirHold.h"
 #include "Battle/AirLookBack.h"
+#include "Battle/AirMoments.h"
+#include "Battle/AirNextTime.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
@@ -437,6 +440,26 @@ struct FAirBattleState
 	 * (bFilmCut), to the formations meeting (AirBattleHud.cpp FilmCuts, FilmStep, StraightOn). Read with the one above. */
 	bool bStraightIn = false;
 	bool bFilmCut = false;
+	/** "Orders before the formations meet" (flyFirstOrders; Brian, 24 December 2026: "easy and fun"): the opening film asks
+	 * whether his fighters climb above the enemy first (SAirBattleScreen::PaintFirstWord), and his word is carried out as
+	 * each squadron flies (AirBattleHud.cpp FirstWordStep). Read once as a battle begins, with the one above. */
+	bool bFirstOrders = false;
+	AirFirstOrders::FirstWord First;
+	/** "Go to what matters" (flyNextMoment, 25 December 2026): what there is to go to, and what he has seen of it. */
+	bool bNextMoment = false;
+	AirMoments::Book Moments;
+	/** He passes a quiet stretch over (N; AAirBattle::PassGoesOn), and the battle second he began at. */
+	bool bPassing = false;
+	double PassFrom = 0.0;
+	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
+	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
+	bool bOrderWords = false;
+	FString Ordered;
+	double OrderedAt = -1.0e9;
+	/** (The same row) What he ordered and how the height went, and the one line the result's card draws from it after a
+	 * day that went badly (AAirBattle::TipFor); empty, none. */
+	AirNextTime::Ledger Ledger;
+	std::string NextTime;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

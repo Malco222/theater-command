@@ -119302,6 +119302,8 @@
     }
     return [least, nx, ny];
   }
+  var WAY = ["vx", "vy", "heading", "speed", "pushed", "front", "track", "wx", "wy", "net", "trod", "jam", "stuck", "fast", "slow", "lastX", "lastY", "harm", "phase", "since"];
+  var BACK3 = { stood: 3, turned: 0.15 };
   var LEADS = { loader: ["mg", "at", "hmg", "mortar"], crew: ["gun"], rifle: ["officer"], holder: ["holder"], spotter: ["sniper"] };
   var SPACE = { men: 1.6, crew: 1.1, cell: 2, pass: 0.6 };
   var NOBODY = [];
@@ -119376,6 +119378,8 @@
       __publicField(this, "narrow", []);
       __publicField(this, "seed");
       __publicField(this, "settled", false);
+      /** Where each block stood as the steps nobody watches began (unseen); null while the men are watched. */
+      __publicField(this, "left", null);
       /**
        * Platoon cam (release 2; Brian, 22 November: "Do 2 and 3"): the squad leading each side's assault, as [block, group
        * (grp)], chosen every half second (Drill.pickLeads), and the battle time the next choice is made.
@@ -119581,7 +119585,7 @@
      * (thin). They are kept under the block's id less one, negative, so no lookup by a block's id finds them, and the 3D
      * game draws them with the block's own men (view).
      */
-    addMech(u) {
+    addMech(u, was) {
       const key10 = -(u.id + 1);
       this.squads.delete(key10);
       if (!this.b.mech || u.kind !== "arm") return;
@@ -119599,7 +119603,7 @@
         tray: { value: c, enumerable: true },
         men0: { value: Math.round(u.men0 * M2.share), enumerable: true }
       });
-      this.squads.set(key10, this.make(v, { base, n: c, carriers, of: u.id }));
+      this.squads.set(key10, this.make(v, { base, n: c, carriers, of: u.id }, was));
     }
     /**
      * An armoured block's carriers, its tray over four of them (one at least). What its corps carries where the campaign
@@ -119933,7 +119937,7 @@
       });
     }
     // ---- Who is in a block ------------------------------------------------------------------------------------------
-    make(u, mech) {
+    make(u, mech, was) {
       const men3 = [], veh = [];
       const n = mech ? mech.n : Math.max(0, u.figures0);
       const roles = rolesFor(u.kind, u.tray, n, u.team);
@@ -120050,6 +120054,7 @@
         lost: 0,
         ...mech ? { of: mech.of } : {}
       };
+      if (was) for (const k of WAY) sq[k] = was[k];
       this.layStart(sq);
       return sq;
     }
@@ -120078,10 +120083,11 @@
     layStart(sq) {
       const u = sq.u;
       sq.phase = this.phaseOf(sq);
-      const tpl = u.kind === "arm" || u.kind === "art" ? "line" : sq.phase === "rest" ? "rest" : "line";
+      const files = sq.phase === "column" && u.kind !== "arm" && u.kind !== "art";
+      const tpl = files ? "column" : u.kind === "arm" || u.kind === "art" ? "line" : sq.phase === "rest" ? "rest" : "line";
       for (const m of sq.men) {
         const [a, l] = this.slot(sq, m, tpl);
-        const s = toWorld(u, u.face, a, l);
+        const s = toWorld(u, files ? sq.heading : u.face, a, l);
         const best = this.seek(sq, m, s, this.threatDir(sq), sq.men);
         m.x = best.x;
         m.y = best.y;
@@ -120152,28 +120158,7 @@
       }
       for (const sq of this.squads.values()) {
         const u = sq.u;
-        const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
-        sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
-        sq.lastStr = u.str;
-        const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
-        sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
-        sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
-        sq.lastX = u.x;
-        sq.lastY = u.y;
-        sq.track.push(u.x, u.y);
-        if (sq.track.length > 2) sq.trod += moved;
-        if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
-          const [x0, y0, x1, y1] = sq.track;
-          sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
-          sq.track.splice(0, 2);
-        }
-        const span2 = (sq.track.length / 2 - 1) * DT;
-        sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
-        sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
-        sq.net = Math.hypot(sq.wx, sq.wy);
-        this.gait(sq, span2, moved);
-        sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
-        sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+        this.goes(sq);
         this.dooms(sq);
         if (this.exits && this.leaves(sq)) continue;
         this.falls(sq);
@@ -120211,6 +120196,186 @@
       if (t >= this.leadAt) {
         this.leadAt = t + 0.5;
         this.pickLeads();
+      }
+    }
+    /** What a block has lost and the ground it has made, a step on: what its men go by (its harm, its way, its pace). */
+    goes(sq) {
+      const u = sq.u;
+      const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
+      sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
+      sq.lastStr = u.str;
+      const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
+      sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
+      sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
+      sq.lastX = u.x;
+      sq.lastY = u.y;
+      sq.track.push(u.x, u.y);
+      if (sq.track.length > 2) sq.trod += moved;
+      if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
+        const [x0, y0, x1, y1] = sq.track;
+        sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
+        sq.track.splice(0, 2);
+      }
+      const span2 = (sq.track.length / 2 - 1) * DT;
+      sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
+      sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
+      sq.net = Math.hypot(sq.wx, sq.wy);
+      this.gait(sq, span2, moved);
+      sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
+      sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+    }
+    /**
+     * A step of the fight that nobody watches (LiveBattle.pass, release 2, row `quickpass`; looks only, as all the drill):
+     * the men stay where they are, and only what must not stand still goes on: their blocks' ways and paces, a killing
+     * round in the air, a stretcher on its way, the men of a block that has left the fight. back() stands the rest again.
+     */
+    unseen() {
+      if (this.b.over) return;
+      if (!this.left) {
+        this.left = /* @__PURE__ */ new Map();
+        for (const [key10, sq] of this.squads) this.left.set(key10, { x: sq.u.x, y: sq.u.y, face: sq.u.face });
+      }
+      this.hullGrid = null;
+      this.footGrid = null;
+      this.drawOn();
+      for (const sq of this.squads.values()) {
+        this.goes(sq);
+        this.dooms(sq);
+        if (this.exits && this.leaves(sq)) continue;
+        if (sq.carries?.length) {
+          for (const c of sq.carries) this.carryStep(sq, c);
+          sq.carries = sq.carries.filter((c) => c.front.job === c || c.rear.job === c);
+        }
+      }
+      this.shellKills.clear();
+      this.byOf.clear();
+      this.landAt.clear();
+      this.hitNow.clear();
+      this.bursts.length = 0;
+    }
+    /**
+     * The men back after steps nobody watched (unseen): those of a block that has gone on are drawn up afresh where it is
+     * now, as it goes now, by what draws them up when the battle opens (make); those of one that has stood stay as they
+     * are. The fallen lie where they fell, and a stretcher and its bearers are where they have got to. Whom the block lost
+     * meanwhile lies on the field at once, with no round for him now. The steps after this one settle the rest: the
+     * picture comes back a few seconds on.
+     */
+    back() {
+      const left = this.left, t = this.b.t;
+      this.left = null;
+      if (!left) return;
+      for (const u of this.b.units) this.join(u);
+      const gone = /* @__PURE__ */ new Set();
+      for (const [key10, was] of left) {
+        const sq = this.squads.get(key10), u = sq?.u;
+        if (!sq || !u) continue;
+        sq.nextThink = t + roll(this.seed, u.id, key10, 6) * 0.3;
+        if (key10 !== u.id || !live4(u) || Math.hypot(u.x - was.x, u.y - was.y) < BACK3.stood && Math.abs(wrap(u.face - was.face)) < BACK3.turned) continue;
+        const its = [key10, -(key10 + 1), -(key10 + 1) - 1e6, -(key10 + 1) - 2e6, -(key10 + 1) - 3e6];
+        const old = its.map((k) => this.squads.get(k)), h = this.trails.get(key10);
+        this.digs?.leave(key10);
+        this.squads.set(key10, this.make(u, void 0, sq));
+        this.addMech(u, old[1]);
+        this.addEscorts(u);
+        if (h && this.trails.has(key10)) this.trails.set(key10, h);
+        its.forEach((k, i) => {
+          const now2 = this.squads.get(k);
+          if (old[i] && now2) this.takeUp(old[i], now2, gone);
+          if (now2) this.rolls(now2);
+        });
+        this.priMemo.delete(key10);
+      }
+      for (const [k, list10] of this.escorts) this.escorts.set(k, list10.filter((m) => !gone.has(m)));
+      this.tankMemo = { t: -1, at: {} };
+      this.layApart();
+      const shot = this.shots.length;
+      for (const sq of this.squads.values()) if (live4(sq.u) || !this.exits) {
+        this.falls(sq);
+        this.dooms(sq, true);
+      }
+      this.shots.push(...this.shots.splice(shot).filter((r) => r.fc));
+      this.bursts.length = 0;
+    }
+    /** A block's men drawn up afresh (back) take over from those before them: the fallen, the stretchers and whoever is leaving are as they were, the rest are new. */
+    takeUp(old, now2, gone) {
+      const keeps2 = (m) => m.fell !== void 0 || !!m.job || m.lv !== void 0 || !!m.light;
+      for (const f of ["men", "veh"]) for (let i = 0; i < now2[f].length; i++) {
+        const m = old[f][i];
+        if (!m || m.n !== now2[f][i].n) continue;
+        if (keeps2(m)) now2[f][i] = m;
+        else gone.add(m);
+      }
+      for (const m of old.fo ?? []) gone.add(m);
+      now2.lost = old.lost;
+      now2.lastStr = old.lastStr;
+      now2.shelledAt = old.shelledAt;
+      now2.lying = old.lying;
+      now2.dressing = old.dressing;
+      now2.carries = old.carries;
+      now2.brs = old.brs?.map((m) => keeps2(m) ? m : now2.men.find((x) => x.n === m.n) ?? m);
+      for (const m of now2.brs ?? []) m.br = true;
+      now2.flank = old.flank;
+      now2.flankOf = old.flankOf;
+      now2.smokeAt = old.smokeAt;
+      now2.smokeLeft = old.smokeLeft;
+      now2.closeAt = old.closeAt;
+      now2.nextThink = this.b.t;
+      now2.memo = void 0;
+      if (now2.tier >= 1) {
+        for (const m of now2.men) if (m.j === void 0 && m.fell !== void 0) this.regroup(now2, m);
+      }
+    }
+    /**
+     * Vehicles drawn up afresh while their block is on its way (back) are on their way with it: its lorries in their file
+     * with the men aboard, its tanks under way. Drawn up as a battle opens they stood behind it or at a halt, each took its
+     * order in its own moment, and they closed up on the block for the next twenty seconds.
+     */
+    rolls(sq) {
+      const v = sq.speed, u = sq.u;
+      if (v <= 0.4 || sq.phase === "hold" || sq.phase === "startline") return;
+      const way = this.bearing(sq), under = (m) => {
+        m.pose = "drive";
+        m.face = way;
+        m.v = v;
+        m.went = v;
+      };
+      if (u.kind === "arm") {
+        if (!this.tankmind) return;
+        for (const m of sq.men) if (m.role === "tank" && m.fell === void 0 && !m.tm && this.stands(sq, m)) {
+          under(m);
+          m.way = v;
+          m.tm = this.mindOf(sq, m, this.b.t);
+          const s = this.tankPlace(sq, m);
+          m.x = s[0];
+          m.y = s[1];
+          m.spot = s;
+          m.slotAt = s;
+          m.cover = "none";
+        }
+        if (this.trunks) this.clearTrunks(sq);
+        this.clearAll(sq);
+        this.dryAll(sq);
+        return;
+      }
+      if (u.kind !== "mot" || sq.down || !sq.veh.length || sq.men.some((m) => m.fell === void 0 && !m.job && m.pose !== "mounted")) return;
+      sq.veh.forEach((c, i) => {
+        const s = toWorld(u, way, 0, u.d / 2 - 8 - i * 18);
+        under(c);
+        c.x = s[0];
+        c.y = s[1];
+        c.spot = s;
+        c.slotAt = s;
+        c.cover = "none";
+        if (this.b.trucks) c.roadF = way;
+      });
+      if (this.trunks) this.clearTrunks(sq);
+      this.clearAll(sq);
+      this.dryAll(sq);
+      for (const m of sq.men) if (m.pose === "mounted" && m.fell === void 0) {
+        const p = this.seat(sq, m);
+        m.x = p[0];
+        m.y = p[1];
+        m.spot = p;
       }
     }
     /**
@@ -125204,7 +125369,7 @@
       if (!tanks.length) return;
       let e, behind5;
       for (const m of tanks) {
-        const tm = m.tm ?? (m.tm = { next: t + lerpIn(T2.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220)), ph: sq.phase, bnd: m.k % 2 ? "cover" : "go", halt: 0, settle: lerpIn(T2.settle, roll(this.seed, u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed });
+        const tm = m.tm ?? (m.tm = this.mindOf(sq, m, t + lerpIn(T2.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220))));
         if ((m.went ?? 0) < 0.3) tm.still ?? (tm.still = t);
         else tm.still = void 0;
         if (t < tm.next) continue;
@@ -125250,6 +125415,10 @@
         this.mind(sq, m, tm, tanks, e, behind5);
         if (m.pose === "halt" && m.shot !== void 0 && t - m.shot < 1.5) m.pose = "fire";
       }
+    }
+    /** A tank's own mind as she is given her first order: she takes it up at battle time next. */
+    mindOf(sq, m, next) {
+      return { next, ph: sq.phase, bnd: m.k % 2 ? "cover" : "go", halt: 0, settle: lerpIn(DR.tankmind.settle, roll(this.seed, sq.u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed };
     }
     /**
      * Where a tank left behind by her block makes for: the place her own orders give her (mind, tanks). Sent to a rifleman's
@@ -130209,7 +130378,7 @@
         this.pending = this.pending.filter((p) => !(p.id === w.unit && p.held));
         if (u && now2.some((p) => !p.smoke)) delete u.orderAt;
         if (u && fighting2(u)) for (const p of now2) {
-          p.go();
+          p.go(this, u);
           p.held.went = r35(this.t);
         }
       }
@@ -130234,7 +130403,7 @@
       this.pending = this.pending.filter((p) => !slot(p));
       if (held4.due <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
-        go();
+        go(this, u);
         held4.went = r35(this.t);
         return;
       }
@@ -130275,6 +130444,22 @@
      */
     known(u) {
       return !this.fog || this.ticket[u.side].human || this.seen.has(u.corps) || !!u.found || this.over !== null;
+    }
+    /**
+     * For a copy of the battle alone (ahead.ts), on which one side's staff thinks something through (counsel.ts): what it
+     * does not know leaves the copy. The other side's blocks it has not met or that lie hidden, those still coming up that
+     * it has not been told of, and where the other army will break: that is read as its bar is shown to it (shownLevel).
+     */
+    asKnownTo(me) {
+      const he = me === "att" ? "def" : "att", k = this.ticket.reckoning.spread;
+      this.units = this.units.filter((u) => u.side === me || !live5(u) || !u.hid && this.known(u));
+      this.coming = this.coming.filter((c) => c.u.side === me || this.known(c.u));
+      if (this.led) this.led.draw[he] = 1;
+      if (k) this.ticket = { ...this.ticket, reckoning: { ...this.ticket.reckoning, spread: { ...k, W: { ...k.W, [he]: this.shownLevel(he) } } } };
+    }
+    /** For a copy of the battle alone (counsel.ts): other dice from here on, so that what comes of an order is no one throw's luck. */
+    rollAnew(seed) {
+      this.rng = new Rng(seed);
     }
     /** A block's name in a dispatch: the side nobody plays carries its country, so it never reads like the player's own (ruling 226(7)). */
     named(u) {
@@ -130350,7 +130535,7 @@
           const back = !!this.aftermath && by2 === this.aftermath.side;
           for (const u of us) {
             const o = back ? { kind: "withdraw", x: c.x + (us.length > 1 ? u.x - cx : 0), y: by2 === "att" ? 0 : this.field.h, via: true, ...c.run ? { run: true } : {} } : { kind: "move", x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...c.run ? { run: true } : {} };
-            give(u, () => this.send(u, o));
+            give(u, (b, w) => b.send(w, { ...o }));
           }
           this.say({ what: "contact", side: by2, text: "" });
           this.events.pop();
@@ -130363,7 +130548,7 @@
           hands(us);
           for (const p of lineUp(us, by2, c.x0, c.y0, c.x1, c.y1, 150)) {
             const u = this.unit(p.id);
-            give(u, () => this.send(u, { kind: "move", x: p.x, y: p.y, face: p.face }));
+            give(u, (b, w) => b.send(w, { kind: "move", x: p.x, y: p.y, face: p.face }));
           }
           return true;
         }
@@ -130373,12 +130558,12 @@
           if (!t || t.side === by2 || !live5(t) || t.hid && !(this.staffing && this.lostTrack(t)) || !all.length) return false;
           hands(all);
           const lone = all.some((u) => u.team !== "snp") ? all.filter((u) => u.team === "snp") : [];
-          for (const u of lone) give(u, () => {
-            u.order = null;
-            u.path = [];
-            u.keepFace = null;
-            u.aim = t.id;
-            delete u.cut;
+          for (const u of lone) give(u, (_, w) => {
+            w.order = null;
+            w.path = [];
+            w.keepFace = null;
+            w.aim = t.id;
+            delete w.cut;
           });
           const us = lone.length ? all.filter((u) => u.team !== "snp") : all;
           if (!us.length) return true;
@@ -130396,33 +130581,33 @@
               const e = foes.reduce((m, f) => dist(f.x, f.y, px, py) < dist(m.x, m.y, px, py) ? f : m, t);
               if (e !== t) {
                 const o2 = { kind: "attack", x: e.x, y: e.y, target: e.id, press: true, lane: lane - ((e.x - t.x) * rx + (e.y - t.y) * ry), axis: axis2, ...together2 };
-                give(u, () => this.send(u, o2));
+                give(u, (b, w) => b.send(w, { ...o2 }));
                 return;
               }
             }
             const o = { kind: "attack", x: t.x, y: t.y, target: t.id, press: us.length > 1, ...us.length > 1 ? { lane, axis: axis2 } : {}, ...together2 };
-            give(u, () => this.send(u, o));
+            give(u, (b, w) => b.send(w, { ...o }));
           });
           return true;
         }
         case "hold": {
           const us = mine6(c.units);
           hands(us);
-          for (const u of us) give(u, () => {
-            u.order = null;
-            u.path = [];
-            u.keepFace = null;
-            delete u.aim;
-            delete u.search;
-            delete u.searchR;
-            delete u.cut;
+          for (const u of us) give(u, (_, w) => {
+            w.order = null;
+            w.path = [];
+            w.keepFace = null;
+            delete w.aim;
+            delete w.search;
+            delete w.searchR;
+            delete w.cut;
           });
           return us.length > 0;
         }
         case "withdraw": {
           const us = mine6(c.units);
           hands(us);
-          for (const u of us) give(u, () => this.send(u, { kind: "withdraw", x: u.x, y: by2 === "att" ? 0 : this.field.h }));
+          for (const u of us) give(u, (b, w) => b.send(w, { kind: "withdraw", x: w.x, y: by2 === "att" ? 0 : b.field.h }));
           return us.length > 0;
         }
         case "withdrawAll": {
@@ -130487,7 +130672,7 @@
             this.fallBar[by2] = this.breaking(by2);
             this.coming = this.coming.filter((k) => k.u.side !== by2);
             hands(us);
-            for (const u of us) give(u, () => this.send(u, { kind: "withdraw", x: u.x, y: by2 === "att" ? 0 : this.field.h }));
+            for (const u of us) give(u, (b, w) => b.send(w, { kind: "withdraw", x: w.x, y: by2 === "att" ? 0 : b.field.h }));
             this.say({ what: "land:fallBack", side: by2, text: `${this.army(by2)} falls back.` });
             return true;
           }
@@ -130497,7 +130682,7 @@
             const us = all.filter((_, i) => whys[i] === null);
             if (!us.length) return false;
             hands(us);
-            for (const u of us) give(u, () => this.wait(u));
+            for (const u of us) give(u, (b, w) => b.wait(w));
             return true;
           }
           if (c.do === "land:cut") {
@@ -130512,7 +130697,7 @@
             for (const u of us) {
               const k = (u.x - cx) * ax + (u.y - cy) * ay, q = us.length > 1 ? this.hedgeNear(p.x + ax * k, p.y + ay * k, LAND.cutters.near) : null;
               const [px, py] = q ? [q.x, q.y] : [x, y];
-              give(u, () => this.cutGo(u, px, py));
+              give(u, (b, w) => b.cutGo(w, px, py));
             }
             return true;
           }
@@ -130522,7 +130707,7 @@
             if (!l.every(Number.isFinite)) return false;
             const us = mine6(c.units ?? []).filter((u) => this.smokeWhy(u, l[0], l[1], l[2], l[3]) === null);
             if (!us.length) return false;
-            for (const u of us) give(u, () => this.lay(u, l), true);
+            for (const u of us) give(u, (b, w) => b.lay(w, l), true);
             return true;
           }
           if (c.do === "land:staff") {
@@ -130545,14 +130730,14 @@
             const us = mine6(c.units ?? []).filter((u) => u.kind !== "fort");
             if (!Number.isFinite(x) || !Number.isFinite(y) || !us.length) return false;
             hands(us);
-            for (const u of us) give(u, () => {
-              u.order = null;
-              u.path = [];
-              u.keepFace = null;
-              delete u.aim;
-              u.search = [x, y];
-              delete u.searchR;
-              delete u.cut;
+            for (const u of us) give(u, (_, w) => {
+              w.order = null;
+              w.path = [];
+              w.keepFace = null;
+              delete w.aim;
+              w.search = [x, y];
+              delete w.searchR;
+              delete w.cut;
             });
             return true;
           }
@@ -130561,12 +130746,12 @@
             const guns2 = mine6(c.units ?? []).filter((u) => u.kind === "art");
             if (!t || t.side === by2 || !live5(t) || t.hid || !guns2.length) return false;
             hands(guns2);
-            for (const u of guns2) give(u, () => {
-              u.order = null;
-              u.path = [];
-              u.keepFace = null;
-              u.aim = t.id;
-              delete u.cut;
+            for (const u of guns2) give(u, (_, w) => {
+              w.order = null;
+              w.path = [];
+              w.keepFace = null;
+              w.aim = t.id;
+              delete w.cut;
             });
             return true;
           }
@@ -130592,7 +130777,7 @@
         return;
       }
       if (!air2) {
-        go();
+        go(this, u);
         return;
       }
       const R3 = LAND.radio, hit = u.state === "wavering" || u.str < R3.hqAt * u.str0;
@@ -130600,7 +130785,7 @@
       this.pending = this.pending.filter((p) => p.id !== u.id || !p.smoke !== !smoke);
       if (at5 <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
-        go();
+        go(this, u);
         return;
       }
       this.pending.push(smoke ? { at: at5, id: u.id, go, smoke } : { at: at5, id: u.id, go });
@@ -130617,7 +130802,7 @@
         if (!u) continue;
         if (!p.smoke) delete u.orderAt;
         if (fighting2(u)) {
-          p.go();
+          p.go(this, u);
           if (p.held) p.held.went = Math.round(this.t * 1e3) / 1e3;
         }
       }
@@ -139247,8 +139432,8 @@
   }
 
   // ../../src/battle/air/rules.ts
-  var AIR_RULES = ["units", "day", "aces"];
-  var set = { units: false, day: false, aces: false };
+  var AIR_RULES = ["units", "day", "aces", "rejoin"];
+  var set = { units: false, day: false, aces: false, rejoin: false };
   function airRules(to) {
     if (to) {
       for (const k of AIR_RULES) if (k in to) set[k] = !!to[k];
@@ -139615,6 +139800,10 @@
       __publicField(this, "openTold", /* @__PURE__ */ new Set());
       /** The enemy group each close escort has broken off to engage, if any. */
       __publicField(this, "chasing", /* @__PURE__ */ new Map());
+      /** The fighter groups the player sent at an enemy, each with what it did before, to go back to (the switch 'rejoin'). */
+      __publicField(this, "sent", /* @__PURE__ */ new Map());
+      /** The watch over the target such a group was left on for want of a raider in sight: not an order of the player's. */
+      __publicField(this, "idle", /* @__PURE__ */ new Map());
       /** A strike on ships (ships.ts, ruling 238): the ships under attack, and what the guns' toll is scaled by once carrier groups fly at their own heights. */
       __publicField(this, "sea", null);
       __publicField(this, "flakNorm", 1);
@@ -140309,8 +140498,9 @@
       }
       return true;
     }
-    think(side6, first2 = false) {
+    think(side6, first2 = false, only) {
       for (const u of this.units) {
+        if (only && !only.has(u.id)) continue;
         if (u.side !== side6 || off2(u) || u.job.do === "home" || u.job.do === "wait" || u.state === "routing") continue;
         if (u.air === "bmr") {
           if (u.job.do !== "route") u.job = { do: "route" };
@@ -140366,6 +140556,42 @@
         }
       }
       this.aimAll();
+    }
+    /**
+     * The switch 'rejoin' (rules.ts), a side in the player's hand: a fighter group whose task is over takes up the next by
+     * itself. Without it one whose quarry is beaten follows it home or circles where it was, and an escort whose bombers
+     * are gone circles too, until the player sees it. A raid's group goes back to what it did before he sent it (its
+     * bombers, or its hunt), a defender goes for the next raider still coming on, as its staff would send it (think). An
+     * order that stands is never touched: a quarry still in the fight, a place to hold, a height, a hunt. Told only of a
+     * group he sent.
+     */
+    takeUp(side6) {
+      const free2 = /* @__PURE__ */ new Set();
+      for (const u of this.units) {
+        if (u.side !== side6 || u.air !== "ftr" || off2(u) || u.state === "routing") continue;
+        const j = u.job;
+        if (j.do === "escort" ? this.valid(u, j) : j.do !== "intercept" && this.idle.get(u.id) !== j) continue;
+        const e = j.do === "intercept" ? this.unit(j.on) : void 0;
+        if (e && flying2(e) && !away(e)) continue;
+        if (j.do !== "intercept") this.sent.delete(u.id);
+        free2.add(u.id);
+        if (side6 === "def") continue;
+        const was = this.sent.get(u.id), box = was?.do === "escort" ? this.unit(was.on) : void 0;
+        if (was?.do === "hunt") u.job = { do: "hunt" };
+        else if (was?.do === "escort" && box && this.valid(u, was)) {
+          u.job = { ...was };
+          u.to = was.top ? Math.min(2, box.band + 1) : box.band;
+        } else u.job = { do: "patrol", x: u.x, y: u.y };
+      }
+      if (!free2.size) return;
+      this.think(side6, false, free2);
+      for (const id of free2) {
+        const u = this.unit(id);
+        if (u.job.do === "patrol") this.idle.set(id, u.job);
+        if (!this.sent.delete(id)) continue;
+        if (u.job.do === "escort") this.say("air:back", u, told(this.called(u), "{N} [goes|go] back to the bombers."));
+        else if (u.job.do === "intercept") this.say("air:next", u, told(this.called(u), "{N} [turns|turn] on the next of the raiders."));
+      }
     }
     /**
      * The bomber box a fighter group has been given as its quarry (its job, by the computer or by the player's order):
@@ -140481,6 +140707,9 @@
       const dt = DT * SKY.scale;
       this.t = Math.round((this.t + DT) * 1e3) / 1e3;
       for (const side6 of ["att", "def"]) if (this.ai[side6] && this.t >= this.thinkAt) this.think(side6);
+      if (this.rules.rejoin && this.t >= this.thinkAt) {
+        for (const side6 of ["att", "def"]) if (!this.ai[side6]) this.takeUp(side6);
+      }
       if (this.t >= this.thinkAt) this.thinkAt = this.t + SKY.think;
       this.scramble();
       if (this.holds.size || this.catching.size) this.dayHolds();
@@ -140604,7 +140833,7 @@
           return e && this.valid(u, j) ? [e.x, e.y, e] : [u.x, u.y];
         }
         case "hunt": {
-          const e = this.nearest(u, (v) => v.air === "ftr") ?? this.nearest(u, () => true);
+          const e = (this.rules.rejoin && !this.ai[u.side] ? this.nearest(u, (v) => v.air === "ftr" && !away(v)) : null) ?? this.nearest(u, (v) => v.air === "ftr") ?? this.nearest(u, () => true);
           return e ? [e.x, e.y, e] : [T2.x, T2.y];
         }
         case "escort": {
@@ -142031,6 +142260,9 @@
           const e = this.unit(c.target);
           if (!e || e.side === by2 || !flying2(e)) return false;
           const us = fighters(c.units);
+          if (this.rules.rejoin) {
+            for (const u of us) if (u.job.do !== "intercept" || !this.sent.has(u.id)) this.sent.set(u.id, { ...u.job });
+          }
           for (const u of us) u.job = { do: "intercept", on: e.id };
           this.keptUp(us);
           this.aimAll();
@@ -165988,6 +166220,26 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
     if (kind === "town") return "town";
     return (s.regions[target]?.fac ?? 0) > 0 ? "factories" : "rail";
   }
+  function raidEscortOf(s, k, target, p, carry, link) {
+    if (p.why || p.bombers < 1 || k === "night" || k === "recon" || k === "superiority") return null;
+    const more = p.seats.filter((x) => x.kind === "ftr" && !x.why && !x.picked && x.aircraft >= 1);
+    if (!more.length) return null;
+    const q = previewRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
+    if (q.why) return null;
+    const share2 = (n) => `${Math.round(n * 100)}%`, count6 = (n) => Math.round(n).toLocaleString("en-US");
+    const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better2 = Math.round(q.success * 100) - Math.round(p.success * 100);
+    if (better2 < 0 || better2 < 1 && saved < 1) return null;
+    const ftr = count6(q.fighters - p.fighters), alone = p.fighters < 1;
+    const chance2 = better2 >= 1 ? `the chance goes from ${share2(p.success)} to ${share2(q.success)}` : "";
+    const lost = saved >= 1 ? `about ${count6(q.bomberLossN)} bombers are lost, not ${count6(p.bomberLossN)}` : "";
+    return {
+      label: alone ? "SEND FIGHTERS TOO" : "SEND MORE FIGHTERS",
+      head: alone ? "Your bombers fly without fighters." : `${ftr} more fighters could go with your bombers.`,
+      words: `${alone ? `With your ${ftr} fighters in reach` : "With them"} ${[chance2, lost].filter(Boolean).join(", and ")}.`,
+      tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the bombers and ${more.length === 1 ? "leaves its patrol" : "leave their patrols"} at home for the rest of the month.`,
+      act: link(target, [...carry, ...more.map((x) => x.id)])
+    };
+  }
   function raidCardOf(s, kind, target, picked) {
     try {
       const k = kind;
@@ -166101,6 +166353,12 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
             act: stays ? link(target, carry.filter((id) => id !== x.id)) : x.why ? "" : x.picked ? link(target, carry.filter((id) => id !== x.id)) : link(target, [...carry, x.id])
           };
         }),
+        // (Release 2, for the Battle rules card's row flySendEscort; Brian, 24 December 2026 12:37Z: "making sure the gameplay during
+        // the battles is easy and fun".) The staff's proposal sends the bombers of the nearest airfield and no fighters, unless
+        // a group stands ordered to stick with them: of 63 cards checked not one had any, and most of those raids are lost.
+        // Every fighter group that could still go, as one press, with this card's own two forecasts beside each other. Null
+        // where none could go, or where going would not help. The 3D card draws it with its row on; nothing else reads it.
+        escort: raidEscortOf(s, k, target, p, carry, link),
         ways: dn ? (() => {
           const one2 = (w) => ({
             label: w.label,

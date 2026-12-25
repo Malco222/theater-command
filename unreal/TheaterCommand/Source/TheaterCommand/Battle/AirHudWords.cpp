@@ -172,7 +172,9 @@ namespace AirHudWords
 			{ "air:spent:plain", "are out of ammunition and heading home" },
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
-			{ "routing", "break off and head for home" } };
+			{ "routing", "break off and head for home" },
+			{ "air:back", "go back to the bombers" },
+			{ "air:next", "turn on the next of the raiders" } };
 	}
 
 	std::string Aim::Line() const
@@ -392,6 +394,8 @@ namespace AirHudWords
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
 			{ "close", "Your fighters stay beside the bombers and fight only what comes at them." },
 			{ "ahead", "Your fighters fly ahead of the bombers and clear the way. The bombers are more alone while they do." },
+			{ "fighters", "Take all your fighter squadrons in hand at once. Press it again for only those not in a fight." },
+			{ "moment", "Go to what matters most now and stay with it. No order is given. Esc goes back to the whole fight." },
 			{ "hunt", "Your fighters leave the bombers and go after the enemy's fighters." },
 			{ "strafe", "Your fighters go down to the road and shoot up the column. Its guns shoot back." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
@@ -408,6 +412,20 @@ namespace AirHudWords
 		{
 			if (Action == One.Action) return One.Says;
 		}
+		return std::string();
+	}
+
+	std::string OrderSays(const std::string& Action, bool bDefends)
+	{
+		if (Action == "close") return "They stay beside the bombers and turn on whatever comes at them. It is the bombers' best cover.";
+		if (Action == "ahead") return "They clear the way ahead. The bombers have less cover while they do.";
+		if (Action == "hunt")
+		{
+			return bDefends ? "They go after the enemy's fighters first, not the bombers."
+				: "They leave the bombers and go after the enemy's fighters. Expect to lose more bombers.";
+		}
+		if (Action == "hold") return bDefends ? "They circle here until you send them on." : "They circle here until you send them on. The bombers fly on without them.";
+		if (Action == "low") return "They go down low. Enemy fighters above can dive on them, and guns on the ground hit more often.";
 		return std::string();
 	}
 }

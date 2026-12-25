@@ -297,12 +297,56 @@ namespace LandMoments
 		return true;
 	}
 
-	void Skip::Start(double Battle)
+	Book Book::Onward() const
+	{
+		Book Out = *this;
+		Out.EventsRead = Out.ViewsRead = 0;
+		Out.ReadTo = -1.0;
+		return Out;
+	}
+
+	void Scout::Begin(const LandFeed::Recording& Rec, const Book& Of)
+	{
+		Clear();
+		bOut = true;
+		// (what the book asks of a recording, and nothing of the men)
+		Ahead.bLive = Rec.bLive;
+		Ahead.Me = Rec.Me;
+		Ahead.Limit = Rec.Limit;
+		Ahead.Contact = Rec.Contact;
+		Ahead.Fought = Rec.Fought;
+		Ahead.Blocks = Rec.Blocks;
+		Found = Of.Onward();
+	}
+
+	bool Scout::Take(const std::string& Piece, std::string& OutWhy)
+	{
+		LandFeed::Grown Grown;
+		if (!bOut || !LandFeed::AppendDelta(Piece, Ahead, Grown, OutWhy)) return false;
+		Found.Read(Ahead);
+		return true;
+	}
+
+	double Scout::Goal(double Battle) const
+	{
+		const int Which = bOut ? Found.Next(Battle) : -1;
+		const double At = Which >= 0 ? Found.All()[static_cast<size_t>(Which)].T : -1.0;
+		// (the day's last minute is known from the start: told only once he has seen that nothing comes before it)
+		return At >= 0.0 && At <= Ahead.Fought + 1e-6 ? At : -1.0;
+	}
+
+	void Skip::Start(double Battle, bool bQuickly)
 	{
 		if (IsOn()) return;
 		Clear();
 		Now = Phase::Down;
-		Began = Battle;
+		Began = Sweep = Battle;
+		bQuick = bQuickly;
+	}
+
+	void Skip::Goal(double At)
+	{
+		if (bQuick && GoalAt < 0.0) GoalAt = At;
 	}
 
 	void Skip::Stop()
@@ -319,11 +363,24 @@ namespace LandMoments
 		// still be seen to happen; a battle fought to its end is known to its end)
 		const double Most = std::max(Battle, Rec.bOver ? Rec.End : Rec.Fought - Before - 0.1);
 		Age += Real;
+		All += Real;
+		if (bQuick && !bPassing && GoalAt >= 0.0 && !bStopped && Cover() >= Dark)
+		{
+			// (nothing he orders reaches the battle from here on, so what the scout found is what will be)
+			const double To = GoalAt - Before - Settle;
+			bPassing = To - Rec.Fought >= LeastPass;
+			bQuick = bPassing;
+			if (bPassing)
+			{
+				Out.PassTo = To;
+				SetOut = LastFought = Rec.Fought;
+			}
+		}
 		switch (Now)
 		{
 		case Phase::Down:
 			Out.Battle = std::min(Most, Battle + Real * Plain);
-			if (bStopped)
+			if (bStopped && !bPassing)
 			{
 				// (thought better of: the cover lifts from where it has come to)
 				Age = UpS * (1.0 - std::clamp(Age / DownS, 0.0, 1.0));
@@ -337,6 +394,11 @@ namespace LandMoments
 			break;
 		case Phase::Under:
 		{
+			if (bQuick)
+			{
+				Quickly(Real, Battle, Rec, Of, Out);
+				break;
+			}
 			const int Ahead = Of.Next(Battle);
 			Found = Ahead;
 			FoundAt = Ahead >= 0 ? Of.All()[static_cast<size_t>(Ahead)].T : -1.0;
@@ -378,9 +440,56 @@ namespace LandMoments
 		return Out;
 	}
 
+	void Skip::Quickly(double Real, double Battle, const LandFeed::Recording& Rec, Book& Of, Frame& Out)
+	{
+		if (!bPassing)
+		{
+			// (the scout is still out: he is stopped, or no longer waited for, and the quiet is run fast as without him)
+			if (bStopped)
+			{
+				Now = Phase::Up;
+				Age = 0.0;
+				Out.bArrived = true;
+			}
+			else if (Age > ScoutS)
+			{
+				bQuick = false;
+				Age = 0.0;
+			}
+			return;
+		}
+		// The map runs over what the rules have fought since, never past them.
+		const double End = GoalAt - Before;
+		if (Rec.Fought > SetOut + 1.0)
+		{
+			SweepAge += Real;
+			const double U = std::clamp(SweepAge / SweepS, 0.0, 1.0), Most = (End - Began) / SweepS * 2.5 * Real;
+			Sweep = std::max(Sweep, std::min({ Began + (End - Began) * U * U * (3.0 - 2.0 * U), Rec.Fought, Sweep + Most }));
+		}
+		Still = Rec.Fought > LastFought + 1e-6 ? 0.0 : Still + Real;
+		LastFought = Rec.Fought;
+		// (rules that have put a question to him, whether to fight on after an army has broken, wait for his answer)
+		const bool bStood = Rec.bOver || Rec.Fought >= GoalAt + 0.1 || Rec.After == 1;
+		if (!(bStood && Sweep >= End - 1e-6) && Still <= RulesS) return;
+		// There: the clock goes over all of it in this one frame. (rules that never came so far are the scene's to deal with)
+		const int Ahead = Of.Next(Battle);
+		FoundAt = Ahead >= 0 ? Of.All()[static_cast<size_t>(Ahead)].T : -1.0;
+		const bool bThere = bStood && Ahead >= 0 && FoundAt <= GoalAt + Before;
+		Out.Battle = std::clamp(bThere ? FoundAt - Before : End, Battle, std::max(Battle, Rec.bOver ? Rec.End : Rec.Fought - 0.5));
+		Out.bJumped = Out.Battle > Battle + 1e-6;
+		Out.bArrived = true;
+		Out.Which = Found = bThere ? Of.BestFrom(Ahead, Before) : -1;
+		if (Found >= 0) Of.See(Found, FoundAt + Before);
+		if (Found >= 0 && Found != Ahead) Of.See(Ahead, FoundAt);
+		Now = Found >= 0 ? Phase::Arrive : Phase::Up;
+		Age = 0.0;
+	}
+
 	double Skip::AheadOf(double Battle) const
 	{
 		if (Now != Phase::Down && Now != Phase::Under) return LeadAfter;
+		// (the quick way: no further while the scout is out; then up to the moment he found, the men drawn on the last of it)
+		if (bQuick) return bPassing ? std::max(LeadAfter, GoalAt + 0.5 - Battle) : LeadAfter;
 		return FoundAt >= 0.0 ? std::clamp(FoundAt + 0.5 - Battle, LeadAfter, Lead) : Lead;
 	}
 

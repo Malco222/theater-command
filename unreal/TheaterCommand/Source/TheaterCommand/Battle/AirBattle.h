@@ -188,6 +188,14 @@ public:
 	// off none of it is called. ----
 	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
 	static bool ClearHudOn();
+	/** (release 2, the row flyFirstOrders; off, none of it does anything) FirstWordOffered: the opening film asks whether his
+	 * fighters are to climb above the enemy first. GiveFirstWord: he says so, and the film runs on. FirstWordStep, after each
+	 * step of the show: the squadrons that can go up now are sent, and what came of it is told as the formations meet. */
+	bool FirstWordOffered() const;
+	void GiveFirstWord();
+	void FirstWordStep();
+	/** (release 2, the row flyOrderWords) The one line his result's card gives after a day that went badly (Battle/AirNextTime). */
+	void TipFor();
 	/** (release 2, the row flyStraightIn; off, none of it does anything) FilmCuts: the opening film is over, or he has ended
 	 * it, with the formations still apart, so the battle goes to where they meet behind a blink of black. FilmStep, each
 	 * frame after the cut's own step: under the whole black the film is put away with no glide. StraightOn, after the
@@ -198,6 +206,23 @@ public:
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);
+	/** (Release 2, the row flyAllFighters) All his fighter squadrons taken with the key 0; pressed again, those not in a
+	 * fight (Battle/AirHand). A squadron followed stays followed. */
+	void TakeFighters();
+	static bool AllFightersOn();
+	/** (Release 2, the row flyNextMoment) The key N: the eye goes to what matters most now and stays with it, his squadron
+	 * or the enemy's (Battle/AirMoments says which); in the film view it rides there. Nothing is ordered, and the hand
+	 * stays as it is. ReadMoments, once a frame after the tags: what there is to go to. */
+	void NextMoment();
+	void ReadMoments();
+	/** The same key where all is quiet: the stretch is flown behind the blink that leads from the opening film into the
+	 * fight (StraightOn; the row flyStraightIn), until something can happen (AirMoments::CalmFor), and no fight is passed
+	 * over. PassGoesOn: whether it still may; asked before each step of it. CalmNow: for how long nothing can happen, 0
+	 * where the clock is not his to move. */
+	void PassQuiet();
+	bool PassGoesOn();
+	double CalmNow() const;
+	static bool NextMomentOn();
 	/** The hand emptied (Esc). */
 	void LetGoOfHand();
 	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */
@@ -1548,7 +1573,8 @@ private:
 	void TakeShots(double Real);
 	/** The picture run's log line for a strategy picture: how it was framed and where the aircraft stood from the look. */
 	void StrategyShotLog(const FString& Name) const;
-	bool Order(const FString& Command);
+	/** An order to the rules; bQuiet: with no stamp heard, and nothing said where it cannot be given. */
+	bool Order(const FString& Command, bool bQuiet = false);
 	FVector World(double X, double Y, double Z) const;
 	FVector WorldVector(double X, double Y, double Z) const;
 	bool BoardUnder(const FVector2D& Pixel, double Height, FVector2D& OutBoard) const;

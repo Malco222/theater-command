@@ -2,8 +2,10 @@
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleState.h"
+#include "Battle/AirHand.h"
 #include "Battle/AirHudWords.h"
 #include "Battle/AirShipStay.h"
+#include "Battle/LandLive.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/CompositeFont.h"
@@ -276,6 +278,13 @@ namespace
 		return Found == S.Show.Groups().end() ? nullptr : &Found->second;
 	}
 
+	/** The formation a squadron's mark on the map of the sky stands for: none where it is gone, or has not come up yet. */
+	const AirShow::Group* OnMap(const FAirBattleState& S, const AirDesk::Tag& T)
+	{
+		const AirShow::Group* G = GroupOf(S, T.Id);
+		return T.bGone || !G || G->Figures <= 0 || G->Job == "wait" ? nullptr : G;
+	}
+
 	bool InHand(const FAirBattleState& S, int Id)
 	{
 		return std::find(S.Hand.begin(), S.Hand.end(), Id) != S.Hand.end();
@@ -285,22 +294,6 @@ namespace
 	double LeftOf(const AirShow::Group* G)
 	{
 		return G && G->Figures0 > 0 ? FMath::Clamp(static_cast<double>(G->Figures) / G->Figures0, 0.0, 1.0) : 1.0;
-	}
-
-	/** Whether most of a bomber squadron have let their bombs go: the rules keep it flying in until it leaves the board. */
-	bool BombsGone(const FAirBattleState& S, int Id)
-	{
-		int Flying = 0, Gone = 0;
-		for (const AirShow::PlaneOut& P : S.Show.Planes())
-		{
-			if (P.Group != Id || P.bFalling)
-			{
-				continue;
-			}
-			++Flying;
-			Gone += P.bBombsGone ? 1 : 0;
-		}
-		return Gone * 2 > Flying;
 	}
 
 	/** What a squadron is doing, in a word or two for its card; bWarn: a word he should act on. */
@@ -387,6 +380,9 @@ void SAirBattleScreen::Construct(const FArguments& Args)
 {
 	Battle = Args._Battle;
 	bClear = AAirBattle::ClearHudOn();
+	bSkyZoom = bClear && FLandLive::RuleNow(TEXT("flySkyZoom"));
+	bAllFighters = AAirBattle::AllFightersOn();
+	bNextMoment = AAirBattle::NextMomentOn();
 	SetVisibility(EVisibility::Visible);
 }
 
@@ -428,6 +424,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const
 {
 	Buttons.Reset();
+	FirstWordAt = FSlateRect(0.0f, 0.0f, 0.0f, 0.0f);
 	const FAirBattleState* State = Battle.IsValid() ? Battle->GetState() : nullptr;
 	if (!State)
 	{
@@ -534,6 +531,14 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			// (the art director on build 1750: the line under the title 1.3 times its first size, its capitals some 21
 			// pixels at the Mac's 1786; like every word on this screen it grows with the window)
 			Centred(Wide(S.ClockTag), Size.X * 0.5, Size.Y - Band + Band * 0.58, Typed(13.0f, true, 30), Muted, 1);
+			PaintFirstWord(Geometry, OutDrawElements, LayerId, S, Size.Y - Band);
+		}
+		if (S.bStraightIn && S.Cut.Cover() > 0.0)
+		{
+			// (the row "flyStraightIn": the film's last quarter second, going dark; ended in its first half second, never
+			// lighter than the opening's own black still is)
+			Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, FMath::Max(CurtainA, static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)))), 2);
+			return LayerId + 3;
 		}
 		if (S.bStraightIn && S.Cut.Cover() > 0.0)
 		{
@@ -653,7 +658,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	// ---- The field's top left: the clock's tag, the kicker, the aim slip, the near line; each on a plate or slip so
 	// that it reads over any sky. ----
 	// (the plainer screen has the aim, the countdown and how it stands on one plate under the bar instead)
-	const FSlateRect Stands = bClear && !S.bCard ? PaintStanding(Geometry, OutDrawElements, LayerId, S) : FSlateRect();
+	const FSlateRect Stands = bClear && !S.bCard ? PaintMoment(Geometry, OutDrawElements, LayerId, S, PaintStanding(Geometry, OutDrawElements, LayerId, S)) : FSlateRect();
 	double Y = BarH + 12.0;
 	double PanelRight = 22.0;
 	if (!S.ClockTag.empty() && !(bClear && S.bOver)) // (the last are home: nothing runs fast any more)
@@ -1435,12 +1440,15 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			}
 		}
 		const TArray<FString> ReckonLines = Reckoning.IsEmpty() ? TArray<FString>() : Wrap(Reckoning, ReckonFace, Room);
+		// (the row flyOrderWords: one thing to do better after a day that went badly, as the land battle's card has it)
+		const TArray<FString> TipLines = bClear && !S.NextTime.empty() ? Wrap(Wide(S.NextTime), LineFace, Room) : TArray<FString>();
+		const double TipH = TipLines.Num() > 0 ? 28.0 + 18.0 * TipLines.Num() : 0.0;
 		// (the plainer screen: what each side sent up and lost, side by side, as the land battle's card has it)
 		const bool bTally = bClear && C.bTally;
 		const int32 TallyRows = !bTally ? 0 : (C.Fighters[0].Flew + C.Fighters[1].Flew > 0 ? 1 : 0) + (C.Bombers[0].Flew + C.Bombers[1].Flew > 0 ? 1 : 0);
 		const int32 HitShips = TallyRows > 0 ? S.Desk.ShipsHit() : 0;
 		const double TallyH = TallyRows > 0 ? 6.0 + 22.0 + 24.0 * (TallyRows + (HitShips > 0 ? 1 : 0)) + 10.0 : 0.0;
-		const double CH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * Laid.Num() + 18.0 * ReckonLines.Num() + 58.0 + TallyH;
+		const double CH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * Laid.Num() + 18.0 * ReckonLines.Num() + TipH + 58.0 + TallyH;
 		const double CX = (Size.X - CW) * 0.5, CY = FMath::Max(BarH + 20.0, (Size.Y - CH) * 0.5);
 		Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.35f), 20);
 		Fill(CX, CY, CW, CH, Paper, 21);
@@ -1518,6 +1526,17 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Write(Piece, CX + 26.0, CY2, ReckonFace, InkSoft, 22);
 			CY2 += 18.0;
 		}
+		if (TipLines.Num() > 0)
+		{
+			CY2 += 10.0;
+			Write(TEXT("NEXT TIME"), CX + 26.0, CY2, SmallCaps(), InkSoft, 22);
+			CY2 += 18.0;
+			for (const FString& Piece : TipLines)
+			{
+				Write(Piece, CX + 26.0, CY2, LineFace, DeskInk, 22);
+				CY2 += 18.0;
+			}
+		}
 		// (the plainer screen: its right edge on the words' own, as the land battle's)
 		Button(TEXT("CONTINUE"), TEXT("continue"), CX + CW - 26.0 - (bClear ? WideOf(TEXT("CONTINUE"), Typed(10.0f, true, 30)) + 22.0 : 110.0), CY + CH - 40.0, true, true, 25);
 	}
@@ -1533,6 +1552,14 @@ void SAirBattleScreen::Do(const FString& Action)
 	if (Action.StartsWith(TEXT("group:")))
 	{
 		Battle->TakeSquadron(FCString::Atoi(*Action.Mid(6)), false);
+	}
+	else if (Action == TEXT("fighters"))
+	{
+		Battle->TakeFighters();
+	}
+	else if (Action == TEXT("moment"))
+	{
+		Battle->NextMoment();
 	}
 	else if (Action == TEXT("map"))
 	{
@@ -1565,6 +1592,12 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 {
 	if (Battle.IsValid() && Battle->GetState() && Battle->GetState()->bFlying)
 	{
+		const FVector2D Film = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+		if (FirstWordAt.Right > FirstWordAt.Left && FirstWordAt.ContainsPoint(Film))
+		{
+			Battle->GiveFirstWord(); // (the row "flyFirstOrders": the film's one button, and the film runs on)
+			return FReply::Handled();
+		}
 		Battle->Press(TEXT("skip")); // (any click during the flyover takes command)
 		return FReply::Handled();
 	}
@@ -1580,7 +1613,8 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 			if (SkyMap.Holds(Local) && SkyMap.Scale > 0.0)
 			{
 				bPointed = bPointed || Battle->GetState()->HandHas(true);
-				Battle->OrderOnBoard(SkyMap.Middle + (Local.Y - SkyMap.Y - SkyMap.H * 0.5) / SkyMap.Scale, (Local.X - SkyMap.X) / SkyMap.Scale, Squadron);
+				const AirSkyMap::Spot There = SkyMap.ToBoard(Local.X, Local.Y);
+				Battle->OrderOnBoard(There.X, There.Y, Squadron);
 			}
 			return FReply::Handled();
 		}
@@ -1720,7 +1754,12 @@ FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& E
 	{
 		// (any key pressed during the flyover takes command; a key still held from before it began only repeats, and
 		// keeps the film: the cloud pre-check's note on round 5)
-		if (!Event.IsRepeat())
+		// (the row "flyFirstOrders": U is the word the film asks for, and again nothing once given; the film runs on)
+		if (Key == EKeys::U && S->bFirstOrders && (S->First.Given() || Battle->FirstWordOffered()))
+		{
+			Battle->GiveFirstWord();
+		}
+		else if (!Event.IsRepeat())
 		{
 			Battle->Press(TEXT("skip"));
 		}
@@ -1917,6 +1956,72 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	return FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht));
 }
 
+FSlateRect SAirBattleScreen::PaintMoment(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, const FSlateRect& Under) const
+{
+	if (!bNextMoment)
+	{
+		return Under;
+	}
+	// (its room is kept for it whether it is up or not: the messages at the left and the words at the right do not wrap anew
+	// or hop as it comes and goes)
+	const double Width = Geometry.GetLocalSize().X, Most = 560.0;
+	const FSlateRect Room(FMath::Min(Under.Left, static_cast<float>((Width - Most) * 0.5)), Under.Top, FMath::Max(Under.Right, static_cast<float>((Width + Most) * 0.5)), Under.Bottom + 33.0f);
+	const AirMoments::Moment* M = !S.bFlying && S.Question == 0 ? S.Moments.Offered() : nullptr;
+	const bool bQuiet = !M && !S.bFlying && S.Question == 0 && S.Moments.Quiet();
+	if (!M && !bQuiet)
+	{
+		return Room;
+	}
+	const FAirPens Pen(Geometry, Out, LayerId);
+	const FSlateFontInfo Face = Typed(10.0f, true, 20);
+	const FString Key = TEXT("N"), Does = bQuiet ? TEXT("SKIP AHEAD") : TEXT("GO THERE");
+	const double CapW = Pen.WideOf(Key, FAirPens::KeyFace()) + 11.0, DoesW = Pen.WideOf(Does, Face), Beside = 14.0 + 18.0 + DoesW + 8.0 + CapW + 10.0;
+	FString Name;
+	if (const AirDesk::Tag* Of = M ? S.TagOf(M->Group) : nullptr; Of && Of->bMine)
+	{
+		FSlateFontInfo NameFace = Face;
+		Name = CardName(Pen, Of->Name, 190.0, NameFace);
+	}
+	const FString Words = M ? Wide(AirMoments::Says(*M, std::string(TCHAR_TO_UTF8(*Name)))) : Wide(S.Moments.QuietSays());
+	const bool bTrouble = M && M->bTrouble;
+	const double Wd = Pen.WideOf(Words, Face) + Beside, Ht = 28.0, X = (Width - Wd) * 0.5, Y = Under.Bottom + 5.0;
+	Pen.Edged(X, Y, Wd, Ht, bTrouble ? Amber : Brass, Leather, 5);
+	if (bTrouble)
+	{
+		Pen.Fill(X + 1.0, Y + 1.0, 4.0, Ht - 2.0, Amber, 7);
+	}
+	Pen.Write(Words, X + 14.0, Y + 6.0, Face, Cream, 7);
+	const double CapX = X + Wd - 10.0 - CapW;
+	Pen.Write(Does, CapX - 8.0 - DoesW, Y + 6.0, Face, BrightBrass, 7);
+	Pen.Edged(CapX, Y + 5.0, CapW, 18.0, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), Leather, 7);
+	Pen.Write(Key, CapX + 5.5, Y + 6.0, FAirPens::KeyFace(), Cream, 9);
+	Buttons.Add({ FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht)), TEXT("moment") });
+	return Room;
+}
+
+void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, double BandTop) const
+{
+	const bool bGiven = S.bFirstOrders && S.First.Given();
+	if (!Battle.IsValid() || !(bGiven || Battle->FirstWordOffered()))
+	{
+		return;
+	}
+	const FAirPens Pen(Geometry, Out, LayerId);
+	const FVector2D Size = Geometry.GetLocalSize();
+	const FString Label = bGiven ? TEXT("YOUR FIGHTERS GO HIGH") : TEXT("SEND YOUR FIGHTERS HIGH"), Says = Wide(AirFirstOrders::FilmSays(bGiven));
+	const FSlateFontInfo Face = Typed(12.0f, true), SaysFace = Serif(TEXT("Regular"), 13.0f);
+	const double Wd = Pen.CapWidth(Label, TEXT("U"), Face) + 14.0, Ht = 32.0, SaysW = Pen.WideOf(Says, SaysFace);
+	// (over the picture's lower edge, in the middle, where the film's own words stand under it)
+	const double X = FMath::RoundToDouble((Size.X - Wd) * 0.5), Y = FMath::RoundToDouble(BandTop - 66.0);
+	Pen.Fill((Size.X - SaysW) * 0.5 - 10.0, Y + Ht + 3.0, SaysW + 20.0, 23.0, FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 1);
+	Pen.Write(Says, (Size.X - SaysW) * 0.5, Y + Ht + 5.0, SaysFace, Cream, 2);
+	Pen.CapButton(Label, TEXT("U"), X, Y, Ht, Face, bGiven, 1, Wd);
+	if (!bGiven)
+	{
+		FirstWordAt = FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht));
+	}
+}
+
 SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
 	const FAirPens Pen(Geometry, Out, LayerId);
@@ -1952,12 +2057,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		else
 		{
 			CY -= MapH;
-			SkyMap.X = CX;
-			SkyMap.Y = CY;
-			SkyMap.W = ColumnW;
-			SkyMap.H = MapH;
-			SkyMap.Scale = ColumnW / FMath::Max(S.Board.H, 1000.0);
-			SkyMap.Middle = S.Board.TargetX;
+			static_cast<AirSkyMap::Frame&>(SkyMap) = SkyMapNow(S, CX, CY, ColumnW, MapH);
 			PaintSkyMap(Geometry, Out, LayerId, S);
 		}
 		CY -= 4.0;
@@ -2020,7 +2120,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			Pen.Write(Name, X + 26.0, Y + (NameFace.Size < 9.0f ? 5.5 : 4.0), NameFace, T.bGone ? Muted : DeskInk, 8);
 			Pen.Aircraft(T.bFighter, X + CW - 25.0, Y + (bTall ? 19.0 : 21.0), 19.0, T.bGone ? Muted : InkSoft, 8);
 			bool bWarn = false;
-			const FString Doing = DoingOf(T, G, !T.bFighter && BombsGone(S, T.Id), bWarn);
+			const FString Doing = DoingOf(T, G, !T.bFighter && AirMoments::BombsGone(S.Show.Planes(), T.Id), bWarn);
 			const FSlateFontInfo UnderFace = Typed(8.7f), DoingFace = Typed(8.7f, bWarn);
 			const FString Count = T.bGone ? FString() : FString::FromInt(FCString::Atoi(*Wide(T.Count))) + (CW >= 200.0 ? TEXT(" AIRCRAFT  ") : TEXT("  "));
 			const double CountW = bTall ? 0.0 : Pen.WideOf(Count, UnderFace), DoingRoom = CW - 7.0 - (bTall ? 4.0 : 28.0 + CountW);
@@ -2064,6 +2164,11 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	else if (S.Hand.empty())
 	{
 		Lead = S.bClose ? FString() : FString(TEXT("Click a squadron, or press its number, to give it orders."));
+		// (the row "flyAllFighters": and all his fighters at once, where there are several)
+		if (bAllFighters && !S.bClose && S.Question == 0 && AirHand::Fighters(S.Show.Groups(), S.Desk.MySideIndex(), false).size() > 1)
+		{
+			Orders.Add({ TEXT("ALL FIGHTERS"), TEXT("0"), TEXT("fighters"), false });
+		}
 	}
 	else
 	{
@@ -2114,7 +2219,8 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		Orders.Add({ TEXT("BREAK OFF"), TEXT("R"), TEXT("breakoff"), false });
 	}
 	const double OrderGap = 6.0;
-	const FSlateFontInfo LeadFace = Orders.Num() > 0 ? Typed(10.0f, true) : Typed(10.0f);
+	const bool bNamed = Orders.Num() > 0 && !S.Hand.empty(); // (whose orders these are)
+	const FSlateFontInfo LeadFace = bNamed ? Typed(10.0f, true) : Typed(10.0f);
 	const double LeadW = Lead.IsEmpty() ? 0.0 : Pen.WideOf(Lead, LeadFace) + 16.0;
 	// (the rows: what goes in each, from the first)
 	TArray<TArray<FOrder>> Rows;
@@ -2142,7 +2248,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	if (!Lead.IsEmpty())
 	{
 		Pen.Fill(FootIn, RowY, LeadW, OrderH, Plate, 6);
-		Pen.Write(Lead, FootIn + 8.0, RowY + 6.0, LeadFace, Orders.Num() > 0 ? BrightBrass : Cream, 7);
+		Pen.Write(Lead, FootIn + 8.0, RowY + 6.0, LeadFace, bNamed ? BrightBrass : Cream, 7);
 	}
 	for (int32 K = 0; K < Rows.Num(); ++K)
 	{
@@ -2155,9 +2261,29 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		}
 		RowY += OrderH + 4.0;
 	}
+	// (the row flyOrderWords: what the order he just gave with a key does, for as long as it takes to read twice; under the
+	// pointer the button says it itself)
+	const FString Given = S.bOrderWords && bLive && bFighters && !S.bClose && S.Question == 0 && FPlatformTime::Seconds() - S.OrderedAt < AirHudWords::OrderStands && !ButtonAt(HoverAt)
+		? OrderSays(S, S.Ordered) : FString();
+	if (!Given.IsEmpty())
+	{
+		const TArray<FString> Lines = Pen.Broken(Given, Typed(10.0f), Right - FootIn - 16.0);
+		double Wd = 0.0;
+		for (const FString& Each : Lines)
+		{
+			Wd = FMath::Max(Wd, Pen.WideOf(Each, Typed(10.0f)));
+		}
+		const double High = 8.0 + 16.0 * Lines.Num();
+		Top -= OrderGap + High;
+		Pen.Fill(FootIn, Top, Wd + 16.0, High, Plate, 6);
+		for (int32 K = 0; K < Lines.Num(); ++K)
+		{
+			Pen.Write(Lines[K], FootIn + 8.0, Top + 4.0 + 16.0 * K, Typed(10.0f), Cream, 7);
+		}
+	}
 	// (with fighters in hand, until the player has sent some with the right button once: that it can be done. It gives way
 	// to the sentence of a button under the pointer)
-	if (bLive && bFighters && !bPointed && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
+	else if (bLive && bFighters && !bPointed && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
 	{
 		const FString Tip = Pen.Cut(TEXT("Right-click an enemy to attack it, or a place in the sky or on the map to fly there."), Typed(10.0f), Right - FootIn - 16.0);
 		Top -= OrderGap + 24.0;
@@ -2168,18 +2294,68 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	return Foot;
 }
 
+FString SAirBattleScreen::OrderSays(const FAirBattleState& S, const FString& Action) const
+{
+	// (the rows flyFirstOrders and flyOrderWords: HIGH says whether the fighters in hand would be up in time)
+	if ((S.bFirstOrders || S.bOrderWords) && Action == TEXT("high"))
+	{
+		return Wide(AirFirstOrders::HighSays(AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, S.Board.TargetX, S.Board.TargetY, S.Board.Scale).Now));
+	}
+	return S.bOrderWords ? Wide(AirHudWords::OrderSays(std::string(TCHAR_TO_UTF8(*Action)), S.Desk.DefendRead())) : FString();
+}
+
+AirSkyMap::Frame SAirBattleScreen::SkyMapNow(const FAirBattleState& S, double X, double Y, double Wd, double Ht) const
+{
+	const AirSkyMap::Frame All = AirSkyMap::Whole(X, Y, Wd, Ht, S.Board.H, S.Board.TargetX);
+	if (!bSkyZoom)
+	{
+		return All;
+	}
+	const double Now = FPlatformTime::Seconds(), Dt = MapLookOf == static_cast<const void*>(&S) ? FMath::Clamp(Now - MapLookAt, 0.0, 0.25) : 0.0;
+	if (MapLookOf != static_cast<const void*>(&S))
+	{
+		MapLookOf = static_cast<const void*>(&S);
+		MapLook = AirSkyMap::Frame();
+		MapAim = AirSkyMap::Aim();
+	}
+	MapLookAt = Now;
+	// (still under his pointer, for three seconds from its last move: what he is about to press stays where it is)
+	if (MapLook.W > 0.0 && All.Holds(HoverAt.X, HoverAt.Y) && Now - RestedFrom < 3.0)
+	{
+		MapLook.X = X;
+		MapLook.Y = Y;
+		return MapLook;
+	}
+	std::vector<AirSkyMap::Formation> Sky;
+	for (const AirDesk::Tag& T : S.Words.Tags)
+	{
+		if (const AirShow::Group* G = OnMap(S, T))
+		{
+			Sky.push_back({ { G->X, G->Y }, T.bMine });
+		}
+	}
+	MapLook = AirSkyMap::Ease(MapLook, AirSkyMap::Fit(All, Sky, { S.Board.TargetX, S.Board.TargetY }, S.Board.TargetR, MapAim), Dt);
+	return MapLook;
+}
+
 void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
 	const FAirPens Pen(Geometry, Out, LayerId);
 	const FSkyMap& M = SkyMap;
 	// (the raid flies from the map's left to the target at its right: the board's north is the map's right, its east down)
-	auto Put = [&M](double BoardX, double BoardY) { return FVector2D(M.X + BoardY * M.Scale, M.Y + M.H * 0.5 + (BoardX - M.Middle) * M.Scale); };
+	auto Put = [&M](double BoardX, double BoardY)
+	{
+		const AirSkyMap::Spot At = M.ToMap({ BoardX, BoardY });
+		return FVector2D(At.X, At.Y);
+	};
 	auto Held = [&M](FVector2D P, double In) { return FVector2D(FMath::Clamp(P.X, M.X + In, M.X + M.W - In), FMath::Clamp(P.Y, M.Y + In, M.Y + M.H - In)); };
 	Pen.Edged(M.X, M.Y, M.W, M.H, Brass, FLinearColor(FColor::FromHex(TEXT("1F2830"))), 7);
-	// The land under it, once a battle: along each row of the map where the coast's rings are crossed.
-	if (MapLandOf != static_cast<const void*>(&S) || MapLand.Num() == 0)
+	// The land under it, once a battle and as the map draws closer: along each row of the map where the coast's rings are
+	// crossed.
+	if (MapLandOf != static_cast<const void*>(&S) || MapLand.Num() == 0 || !AirSkyMap::Alike(MapLandAt, M))
 	{
 		MapLandOf = static_cast<const void*>(&S);
+		MapLandAt = M;
 		MapLand.Reset();
 		const double Step = 2.0;
 		for (double Row = 1.0; Row < M.H - 1.0; Row += Step)
@@ -2194,7 +2370,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 					const auto& B = Ring[(K + 1) % Ring.size()];
 					if ((A.first <= BoardX) != (B.first <= BoardX))
 					{
-						Cuts.push_back((A.second + (B.second - A.second) * (BoardX - A.first) / (B.first - A.first)) * M.Scale);
+						Cuts.push_back((A.second + (B.second - A.second) * (BoardX - A.first) / (B.first - A.first) - M.Left) * M.Scale);
 					}
 				}
 			}
@@ -2222,6 +2398,28 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	auto Ring = [&](double Radius, const FLinearColor& Ink, float Thick)
 	{
 		TArray<FVector2D> Points;
+		if (bSkyZoom)
+		{
+			// (closer, a circle can be larger than the map: only its arcs inside, none laid along the edge)
+			for (int32 K = 0; K <= 64; ++K)
+			{
+				const double Turn = 2.0 * UE_DOUBLE_PI * K / 64.0;
+				const FVector2D P(Target.X + Radius * FMath::Cos(Turn), Target.Y + Radius * FMath::Sin(Turn));
+				if (M.Holds(P))
+				{
+					Points.Add(P);
+				}
+				if ((!M.Holds(P) || K == 64) && Points.Num() > 0)
+				{
+					if (Points.Num() > 1)
+					{
+						Pen.Line(Points, Ink, Thick, 10);
+					}
+					Points.Reset();
+				}
+			}
+			return;
+		}
 		for (int32 K = 0; K <= 32; ++K)
 		{
 			const double Turn = 2.0 * UE_DOUBLE_PI * K / 32.0;
@@ -2230,7 +2428,11 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		Pen.Line(Points, Ink, Thick, 10);
 	};
 	const bool bSky = S.Board.PlaceKind == "sky" || S.Board.PlaceKind == "superiority";
-	Pen.Line({ FVector2D(M.X + 2.0, Target.Y), FVector2D(Target.X - S.Board.TargetR * M.Scale, Target.Y) }, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.25f), 1.0f, 10);
+	const double WayTo = FMath::Min(Target.X - S.Board.TargetR * M.Scale, M.X + M.W - 2.0);
+	if (!bSkyZoom || (WayTo > M.X + 2.0 && FMath::Abs(Target.Y - M.Y - M.H * 0.5) < M.H * 0.5 - 2.0))
+	{
+		Pen.Line({ FVector2D(M.X + 2.0, Target.Y), FVector2D(WayTo, Target.Y) }, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.25f), 1.0f, 10);
+	}
 	if (!bSky)
 	{
 		Ring(S.Board.FlakR * M.Scale, Alarm * FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), 1.0f);
@@ -2260,8 +2462,8 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	TArray<FMark> Marks;
 	auto Mark = [&](const AirDesk::Tag& T, int32 Number)
 	{
-		const AirShow::Group* G = GroupOf(S, T.Id);
-		if (T.bGone || !G || G->Figures <= 0 || G->Job == "wait")
+		const AirShow::Group* G = OnMap(S, T);
+		if (!G)
 		{
 			return;
 		}
@@ -2271,7 +2473,8 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		const FVector2D Place = Held(Put(G->X, G->Y), 8.0);
 		auto Free = [&](const FVector2D& At)
 		{
-			return !Marks.ContainsByPredicate([&At](const FMark& Was) { return FMath::Abs(Was.At.X - At.X) < 15.0 && FMath::Abs(Was.At.Y - At.Y) < 15.0; });
+			return (!bSkyZoom || At.X < M.X + M.W - 29.0 || At.Y > M.Y + 29.0) // (nor over the map's own key)
+				&& !Marks.ContainsByPredicate([&At](const FMark& Was) { return FMath::Abs(Was.At.X - At.X) < 15.0 && FMath::Abs(Was.At.Y - At.Y) < 15.0; });
 		};
 		// (its own column first; where that is full from edge to edge, as over a raid of ten squadrons, the next one behind
 		// it, then the next ahead, and so on)
@@ -2288,6 +2491,12 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 			}
 		}
 		One.Nose = FVector2D(FMath::Cos(G->Face), FMath::Sin(G->Face));
+		if (bSkyZoom && FVector2D::Distance(One.At, Place) > 5.0)
+		{
+			// (stepped aside for another: a thread to the place it is at)
+			Pen.Line({ Place, One.At }, T.bMine ? BarGold : BarSlate, 1.0f, 12);
+			Pen.Fill(Place.X - 1.5, Place.Y - 1.5, 3.0, 3.0, T.bMine ? BarGold : BarSlate, 12);
+		}
 		Marks.Add(One);
 	};
 	{
@@ -2302,6 +2511,45 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 			{
 				Mark(T, 0);
 			}
+		}
+	}
+	if (!bSkyZoom)
+	{
+		// The target's name at the map's foot, or at its top (left of the map's own key) where a squadron's mark stands on it.
+		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
+		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 40.0);
+		const double Wd = Pen.WideOf(Place, PlaceFace);
+		const double X = FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd), Foot = M.Y + M.H - 16.0, Top = M.Y + 4.0;
+		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
+		auto Under = [&Marks, Wd](double From, double Y)
+		{
+			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 6.0 && One.At.Y < Y + 19.0; });
+		};
+		const bool bTop = Under(X, Foot) && !Under(TopX, Top);
+		Pen.Write(Place, bTop ? TopX : X, bTop ? Top : Foot, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
+	}
+	if (bSkyZoom)
+	{
+		// The target's name: under it, or over it where a mark stands there; off the map, at the edge it lies beyond, with an
+		// arrow that way.
+		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
+		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 60.0);
+		const double Wd = Pen.WideOf(Place, PlaceFace);
+		const FLinearColor Ink = Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f);
+		const bool bRight = Target.X > M.X + M.W, bLeft = Target.X < M.X;
+		const double X = bRight ? M.X + M.W - 21.0 - Wd : bLeft ? M.X + 21.0 : FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd);
+		auto Clear = [&](double Y)
+		{
+			return !Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > X - 9.0 && One.At.X < X + Wd + 9.0 && One.At.Y > Y - 7.0 && One.At.Y < Y + 19.0; });
+		};
+		const double Low = M.Y + M.H - 16.0, High = M.Y + 4.0;
+		const double Y = !Clear(Low) && Clear(High) && X + Wd < M.X + M.W - 24.0 ? High : Low;
+		Pen.Write(Place, X, Y, PlaceFace, Ink, 11);
+		if (bRight || bLeft)
+		{
+			const double Tip = bRight ? M.X + M.W - 5.0 : M.X + 5.0, Back = bRight ? -1.0 : 1.0, Line = Y + 6.5;
+			Pen.Line({ FVector2D(Tip + 11.0 * Back, Line), FVector2D(Tip, Line) }, Ink, 1.4f, 11);
+			Pen.Line({ FVector2D(Tip + 4.0 * Back, Line - 3.5), FVector2D(Tip, Line), FVector2D(Tip + 4.0 * Back, Line + 3.5) }, Ink, 1.4f, 11);
 		}
 	}
 	for (const FMark& One : Marks)
@@ -2378,6 +2626,8 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	else if (Over)
 	{
 		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
+		const FString Order = S.HandHas(true) ? OrderSays(S, Over->Action) : FString();
+		Says = Order.IsEmpty() ? Says : Order;
 	}
 	else if (SkyMap.Holds(HoverAt))
 	{
@@ -2446,6 +2696,16 @@ bool SAirBattleScreen::ClearKey(const FKeyEvent& Event, const FAirBattleState& S
 			}
 			return true;
 		}
+	}
+	if (bAllFighters && Key == EKeys::Zero)
+	{
+		Battle->TakeFighters();
+		return true;
+	}
+	if (bNextMoment && Key == EKeys::N)
+	{
+		Battle->NextMoment();
+		return true;
 	}
 	if (Key == EKeys::Tab)
 	{

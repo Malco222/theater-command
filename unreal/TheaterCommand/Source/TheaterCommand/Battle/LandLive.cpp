@@ -222,6 +222,12 @@ namespace
 		// (release 1.5, 24 November 03:42Z: ON. The playtester passed it on 4351110c, the Mac held 49-60 fps in flight (Part B on
 		// 6c676061) and the art director passed every raid's stills on 8913978d. -TheaterAirNoCampaignLive turns it off for a run.)
 		{ TEXT("flyLive"), TEXT("Fly raids yourself"), TEXT("On a bombing raid by day or a fight for the sky, FLY IT YOURSELF takes you into the battle in the air, where you give your groups their orders. Off: your crews fly every raid."), TEXT("TheaterAirNoCampaignLive"), true, TEXT("TheaterAirCampaignLive") },
+		// (release 2, 25 December 2026; Brian, 24 December 2026 12:37Z: "making sure the gameplay during the battles is easy and
+		// fun": the staff's proposal on a raid's card sends the bombers alone, 63 cards of 63 checked, and a raid flown so is
+		// lost nearly always. The campaign's raid card reads it (CampaignHUD, above FLY THE RAID; the words and the figures are
+		// the rules', campaign-bridge.ts raidEscortOf, tests/raid-escort-offer-r2); no battle does. Off here;
+		// -TheaterAirSendEscort turns it on for a run, -TheaterAirNoSendEscort off.)
+		{ TEXT("flySendEscort"), TEXT("Offer your fighters for a raid"), TEXT("Where a raid is planned without fighters that could go with it, its card says so above FLY THE RAID, with the chance and the bombers lost both ways. One press sends them all along. They leave their patrols at home for the rest of the month. Off: you add fighter groups yourself, one at a time, from those that could join."), TEXT("TheaterAirNoSendEscort"), false, TEXT("TheaterAirSendEscort") },
 		// (release 2, the air battles over an army: Brian, 24 November 2026, "if a bomber group is bombing troops instead of a
 		// factory or town and they get intercepted than i want that playable". FLY IT YOURSELF on the raid card of a raid on
 		// troops: the 3D stands the army's column on its road under the planes (its tanks, lorries, guns and men), and every
@@ -820,18 +826,74 @@ namespace
 		// scene's part, SLandBattleScreen::PaintPass the map. The rules' clock alone runs faster: no result changes. Off
 		// here; -TheaterLandRuleNextMoment turns it on for a run, -TheaterLandNoNextMoment off.)
 		{ TEXT("nextmoment"), TEXT("Go to the action, skip the quiet"), TEXT("While you command a battle, a small sign at the top says what is happening: a unit of yours in trouble, the first shots, a march that has ended. Press N, or the sign, and your view goes there. When all is quiet, N shows a staff map with both armies on the move and brings you back just before the next thing happens. No fight of your units is ever skipped, and any key stops it. Off: no sign, and you wait or speed the battle up yourself. Looks and controls only: no result changes."), TEXT("TheaterLandNoNextMoment"), false, TEXT("TheaterLandRuleNextMoment") },
+		// (release 2, 25 December 2026, 03:47Z: Brian on the wait before an air battle, "it is just a waste of time". N took 12
+		// to 15 seconds over three quiet minutes, because the rules worked out every soldier's steps under a map where nobody
+		// sees them: 97 parts in 100 of their work. With this a scout, a copy of the battle with no men in it, finds the next
+		// moment first; the rules then fight up to it with nobody drawn, the men find their feet again, and the clock goes over
+		// it in one frame: 4 to 6 seconds in all. The same fight to the last shot (tests/land-quickpass). Only with nextmoment.
+		// Off here; -TheaterLandRuleQuickPass turns it on for a run, -TheaterLandNoQuickPass off.)
+		{ TEXT("quickpass"), TEXT("Skip the quiet faster"), TEXT("When you press N in a quiet stretch, the staff map takes you to the next thing that happens in about five seconds, however far off it is. Off: about twelve. Looks and controls only: the battle goes just the same."), TEXT("TheaterLandNoQuickPass"), false, TEXT("TheaterLandRuleQuickPass") },
 		// (release 2, 25 December 2026, from the same words of Brian's: the second find of the 80 battles played. Pointing at an
 		// enemy said ATTACK and nothing of what it would cost, and two thirds of what an attacker loses comes from the units
 		// beside the one he goes at. The rules are asked (TC.landOutlook, src/battle/land/outlook.ts: only what his staff may
 		// know) and the pointer says it, LandOdds the words. Words only: no result changes. Off here; -TheaterLandRuleOdds
 		// turns it on for a run, -TheaterLandNoOdds off.)
 		{ TEXT("odds"), TEXT("Say what an attack would cost"), TEXT("With up to three units in hand, point at an enemy unit you have met, and the pointer says whether attacking it is in your favor, about even, costly or a bad trade, how many enemy units stand in your way and how many can fire on you there. It only counts enemies you have met. Off: the pointer says ATTACK. Words only: no result changes."), TEXT("TheaterLandNoOdds"), false, TEXT("TheaterLandRuleOdds") },
+		// (release 2, 25 December 2026, for the same words of Brian's: battles played in the cloud as a new player might, an
+		// order to attack every 15 seconds, were lost far more often by the defender, and it was the attacks the pointer calls
+		// COSTLY or A BAD TRADE that lost them. The card of a lost battle spoke of units that never fired and of blows from the
+		// side, and not of that. LandOdds::Ledger keeps what he sent in and what stood by his pointer, LandHudWords::DayOf has
+		// the words. Only with clearhud and odds on. Words only. Off here; -TheaterLandRuleNextTime turns it on for a run,
+		// -TheaterLandNoNextTime off.)
+		{ TEXT("nexttime"), TEXT("The result says which attacks cost you"), TEXT("After a land battle you lost or barely won, the result says how many of your attacks went in where the pointer said COSTLY or A BAD TRADE, and what to do instead. It needs the plainer battle screen and the row that says what an attack would cost. Off: the result does not mention them. Words only: no result changes."), TEXT("TheaterLandNoNextTime"), false, TEXT("TheaterLandRuleNextTime") },
+		// (release 2, 25 December 2026, for the same words of Brian's: 2,000 battles fought in the cloud with orders given by a
+		// plain rule (the flank, two on one, only at good odds) were won LESS often than with none given, and those with the one
+		// or two orders thought through on copies of the battle more often. So the staff that thinks is his: the rules' thread
+		// does it in its spare time (TC.landCounsel, src/battle/land/counsel.ts: only what his side knows), LandOpening has the
+		// words, LandBattleOpening.cpp the scene's part. He gives the order or lets it go; until he does the battle is the one
+		// fought without it. Off here; -TheaterLandRuleOpening turns it on for a run, -TheaterLandNoOpening off.)
+		{ TEXT("opening"), TEXT("Your chief of staff points out an opening"), TEXT("Now and then your chief of staff sees an attack that promises much: a sign at the top says which unit to send at which enemy and why, and an arrow on the ground shows the way. Press Y to give the order, press the words to see the unit first, or let it pass. He only counts enemies you have met, and gives no order himself. Off: no such signs."), TEXT("TheaterLandNoOpening"), false, TEXT("TheaterLandRuleOpening") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
 		// pointer; the keys are the land battle's own. AirBattleScreen reads it as it opens, Battle/AirHudWords has the words.
 		// Looks and words only. Off here; -TheaterAirClearHud turns it on for a run, -TheaterAirNoClearHud off.)
 		{ TEXT("flyClearHud"), TEXT("A plainer air battle screen"), TEXT("In the battle in the air, the top of the screen says what wins the raid and who is ahead. Every squadron of yours has its card and its number at the foot, a small map shows the whole sky, the keys are the same as in a land battle, and a button under the pointer says what it does. The result shows what each side lost, side by side. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterAirNoClearHud"), false, TEXT("TheaterAirClearHud") },
+		// (release 2, 25 December 2026, for the same words of Brian's: that small map drew the whole way in from first to
+		// last, so over the target every squadron lay on one spot, their marks pushed apart to where nobody was. It draws
+		// closer to the fight, up to four times, and out again; Battle/AirSkyMap fits it, Tools/air_screen/sky_map.sh holds
+		// it. Only with flyClearHud on. Looks only. Off here; -TheaterAirSkyZoom turns it on for a run, -TheaterAirNoSkyZoom
+		// off.)
+		{ TEXT("flySkyZoom"), TEXT("The map of the sky follows the fight"), TEXT("In the battle in the air, the small map of the sky moves in closer to where the squadrons fight, and out again when they part. A right click on it sends a squadron to a place more exactly. If the target lies off the map, an arrow points the way. Off: the map always shows the whole way in. It needs the plainer air battle screen. Looks only: no result changes."), TEXT("TheaterAirNoSkyZoom"), false, TEXT("TheaterAirSkyZoom") },
+		// (release 2, 25 December 2026, for the same words of Brian's: the opening film runs straight into the fight, so a
+		// battle in the air gave no moment to command before its first shot, and that is when height is decided. The film asks
+		// once, and nothing waits for the answer. Battle/AirFirstOrders has whom it asks and who is sent up when,
+		// Tools/air_screen/first_orders.sh holds it; read with the pace in AAirBattle::RealPaceRead. Only with flyClearHud on.
+		// No rule changes: the same orders, given sooner. Off here; -TheaterAirFirstOrders turns it on for a run, a run nobody
+		// watches too, -TheaterAirNoFirstOrders off.)
+		{ TEXT("flyFirstOrders"), TEXT("Send your fighters high from the opening film"), TEXT("In the battle in the air, the opening film has one button, SEND YOUR FIGHTERS HIGH (the U key). Press it and your fighters climb above the enemy on the way in, if there is time. From above, they dive first and hit harder. The film runs on, and nothing waits for your answer. The HIGH button in the battle says whether there is still time to climb. Off: the film has no button. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoFirstOrders"), false, TEXT("TheaterAirFirstOrders") },
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: a big raid is eleven squadrons and
+		// more, and an order for all his fighters took ten clicks with Shift held. Battle/AirHand says whom the key takes,
+		// Tools/air_screen/all_fighters.sh holds it. Only with flyClearHud on. Controls only: no rule changes. Off here;
+		// -TheaterAirAllFighters turns it on for a run, -TheaterAirNoAllFighters off.)
+		{ TEXT("flyAllFighters"), TEXT("One key for all your fighters"), TEXT("In the battle in the air, the 0 key or the button ALL FIGHTERS takes every fighter squadron of yours in hand at once, so that one order reaches them all. Press it again for only the squadrons not in a fight. Off: you take squadrons one at a time, or several with Shift held. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoAllFighters"), false, TEXT("TheaterAirAllFighters") },
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: in the Rhineland raid the Mac flew,
+		// three fresh enemy squadrons came round at his bombers with nobody in their way, and nothing on the screen said so.
+		// The land battle's key N (nextmoment), in the air: Battle/AirMoments says what there is to go to,
+		// Tools/air_screen/moments.sh holds it. Only with flyClearHud and flyFollowKeep on. Looks and camera only: no rule
+		// changes, no order is given. Off here; -TheaterAirNextMoment turns it on for a run, -TheaterAirNoNextMoment off.)
+		{ TEXT("flyNextMoment"), TEXT("Go to what matters in the air"), TEXT("In the battle in the air, a line under the raid's plate says what matters most: enemy fighters coming at your bombers with nobody in their way, a squadron that wavers, the bomb run. The N key takes you there and stays with it. Esc goes back to the whole fight. Where nobody fights and nobody can for a while, the line says ALL QUIET, and N skips ahead to the next thing that happens: the first flak, the bomb run, enemy fighters. No order is given, and the squadrons in hand stay in hand. Off: no line, and N does nothing. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoNextMoment"), false, TEXT("TheaterAirNextMoment") },
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: only a side the computer flies gave
+		// its squadrons new tasks, so one the player sent at an enemy followed it home once it was beaten, or circled on the
+		// spot, while the bombers flew on alone. A rule of the rules (src/battle/air/rules.ts 'rejoin', AirSim takeUp), told
+		// with the three above as a battle opens; tests/air-rules-rejoin holds it. Off here; -TheaterAirRejoin turns it on for
+		// a run, -TheaterAirNoRejoin off.)
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: 392 test raids for each order showed
+		// that HUNT, HOLD and a climb in the middle of a fight cost a raid far more than they bring, and nothing on the screen
+		// said so. AirHudWords::OrderSays and AirFirstOrders::HighSays have the sentences. Only with flyClearHud on. Words
+		// only: no rule changes. Off here; -TheaterAirOrderWords turns it on for a run, -TheaterAirNoOrderWords off.)
+		{ TEXT("flyOrderWords"), TEXT("Say what an order does"), TEXT("In the battle in the air, the order you give your fighters says in a sentence what it brings and what it costs: over the orders for a few seconds when you use a key, and at the button under the pointer. HIGH says whether they would be up in time. After a battle that went badly the result's card says one thing to do better next time. Off: the buttons say only what the order is, and the card only what was lost. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoOrderWords"), false, TEXT("TheaterAirOrderWords") },
+		{ TEXT("flyRejoin"), TEXT("Squadrons take up their next task"), TEXT("In the battle in the air, a fighter squadron you sent at an enemy goes back to your bombers by itself once that enemy is beaten, and the dispatches say so. In the defense it turns on the next raider. An order that still stands is never touched. Off: it chases a beaten enemy home or circles on the spot until you send it on."), TEXT("TheaterAirNoRejoin"), false, TEXT("TheaterAirRejoin") },
 		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
 		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
 		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,
@@ -1065,6 +1127,44 @@ bool FLandLive::TakeOne(std::string& OutDelta)
 	return Deltas.Dequeue(OutDelta);
 }
 
+void FLandLive::ScoutOut()
+{
+	ScoutOn.store(++Scouts);
+	if (Wake) Wake->Trigger();
+}
+
+void FLandLive::ScoutHome()
+{
+	ScoutOn.store(0);
+	if (Wake) Wake->Trigger();
+}
+
+double FLandLive::ScoutFrom() const
+{
+	return Scouts > 0 && ScoutSet.load() == Scouts ? ScoutAt.load() : -1.0;
+}
+
+bool FLandLive::TakeScouted(std::string& OutDelta, bool& bOutHalt)
+{
+	FScouted Next;
+	while (Scouted.Dequeue(Next))
+	{
+		if (Next.Scout == Scouts)
+		{
+			OutDelta = MoveTemp(Next.Delta);
+			bOutHalt = Next.bHalt;
+			return true;
+		}
+	}
+	return false;
+}
+
+void FLandLive::PassTo(double T)
+{
+	PassT.store(T);
+	ScoutHome();
+}
+
 void FLandLive::Order(const FString& CommandJson)
 {
 	Requests.Enqueue({ TEXT("order"), TEXT("landOrder"), TEXT("[") + CommandJson + TEXT("]"), CommandJson });
@@ -1075,6 +1175,16 @@ void FLandLive::Outlook(const FString& ArgumentsJson)
 {
 	Requests.Enqueue({ TEXT("outlook"), TEXT("landOutlook"), ArgumentsJson, ArgumentsJson });
 	if (Wake) Wake->Trigger();
+}
+
+void FLandLive::Think(bool bOn)
+{
+	bThink.store(bOn);
+}
+
+bool FLandLive::TakeOpening(std::string& OutNote)
+{
+	return Openings.Dequeue(OutNote);
 }
 
 void FLandLive::Place(int32 Id, double X, double Y, double Face)
@@ -1118,10 +1228,11 @@ void FLandLive::Answers(TArray<FAnswer>& Out)
 	}
 }
 
-double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk)
+double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk, bool* bOutHalt)
 {
 	// {"t":12.3,"end":12.3,... : the rules write t first, and end straight after it on the battle's last delta; or
-	// "ask":true there while the player who won has not chosen between PURSUE and END (release 2, `pursue`).
+	// "ask":true there while the player who won has not chosen between PURSUE and END (release 2, `pursue`); or, in a
+	// scout's word, "halt":true where he can see no further (release 2, `quickpass`).
 	bOutLast = false;
 	bOutAsk = false;
 	if (Delta.compare(0, 5, "{\"t\":") != 0)
@@ -1137,6 +1248,7 @@ double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk
 	}
 	bOutLast = std::strncmp(Past, ",\"end\":", 7) == 0;
 	bOutAsk = std::strncmp(Past, ",\"ask\":true", 11) == 0;
+	if (bOutHalt) *bOutHalt = std::strncmp(Past, ",\"halt\":true", 12) == 0;
 	return T;
 }
 
@@ -1220,6 +1332,16 @@ uint32 FLandLive::Run()
 	// (after the break, release 2 `pursue`: the player who won is asked and the rules fight nothing more until he
 	// answers, so no more is asked of them; an order they take while he is asked is his answer)
 	bool bAsked = false;
+	// (the way past a quiet stretch, release 2 `quickpass`: the scout under way, and how far he has seen; one who can see no
+	// further, or whose word no longer holds because an order was taken, sends nothing more)
+	int32 Scout = 0;
+	double Seen = 0.0;
+	bool bScoutDone = false;
+	// (the chief of staff, release 2 `opening`: his last word, whether he has more to think about at once, whether he may be
+	// asked, the battle time he last was at, and until when he rests)
+	std::string Counsel;
+	bool bThinking = false, bCounsel = true;
+	double CounselAt = -1.0, RestTo = 0.0;
 	const double HeaderAt = FPlatformTime::Seconds();
 	while (!bStopping.load())
 	{
@@ -1253,6 +1375,7 @@ uint32 FLandLive::Run()
 			if (A.bOk && (Asked.Kind == TEXT("place") || Asked.Kind == TEXT("drawup"))) bNeedPiece = true;
 			if (A.bOk && Asked.Kind == TEXT("begin")) { bDeploying = false; bNeedPiece = true; }
 			if (A.bOk && Asked.Kind == TEXT("order") && bAsked) { bAsked = false; bNeedPiece = true; }
+			if (Asked.Kind == TEXT("order")) bScoutDone = true;
 			// (the hedges in, the blocks on their lines hide: their men stand again; given or not, the clock may run)
 			if (Asked.Kind == TEXT("hedges"))
 			{
@@ -1266,19 +1389,59 @@ uint32 FLandLive::Run()
 		const double Target = WantT.load() + AheadT.load();
 		const double Now = FoughtT.load();
 		const bool bFieldWait = !bFieldIn.load() && FPlatformTime::Seconds() - HeaderAt < 20.0;
-		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && !bAsked && LandLivePace::Due(Now, Target, bEmptyPieces);
+		const bool bMayFight = !bDeploying && !bFieldWait && !bOver.load() && !bAsked;
+		// (release 2, `quickpass`: while the scout is out the battle stands, and he goes on five battle seconds a call)
+		const int32 Out = bMayFight ? ScoutOn.load() : 0;
+		if (Out != 0 && !bNeedPiece)
+		{
+			if (Out != Scout)
+			{
+				Scout = Out;
+				Seen = Now;
+				bScoutDone = false;
+				ScoutAt.store(Now);
+				ScoutSet.store(Out);
+			}
+			if (!bScoutDone)
+			{
+				FString Word;
+				CallFrom.store(FPlatformTime::Seconds());
+				const bool bSeen = Host->Call(TEXT("landScout"), FString::Printf(TEXT("[%.3f]"), Seen + 5.0), Word, Error);
+				CallFrom.store(0.0);
+				const FTCHARToUTF8 Narrow(*Word);
+				FScouted Piece;
+				Piece.Scout = Scout;
+				Piece.Delta.assign(Narrow.Get(), static_cast<size_t>(Narrow.Length()));
+				bool bLast = false, bAsk = false;
+				const double T = bSeen ? TimeOf(Piece.Delta, bLast, bAsk, &Piece.bHalt) : -1.0;
+				if (T < 0.0)
+				{
+					// (the battle itself is as it was: the quiet is then run fast, as without him)
+					UE_LOG(LogTheater, Warning, TEXT("Land battle (live): TC.landScout failed at %.1f s: %s"), Seen, *Error);
+				}
+				bScoutDone = T <= Seen || Piece.bHalt;
+				Seen = FMath::Max(Seen, T);
+				if (T >= 0.0) Scouted.Enqueue(MoveTemp(Piece));
+				continue;
+			}
+		}
+		// (told to fight on with nobody drawn: twenty battle seconds a call, for nothing he orders comes meanwhile)
+		const double Pass = PassT.load();
+		const bool bUnseen = bMayFight && Pass > Now + 0.05;
+		const bool bBehind = bUnseen || (bMayFight && Out == 0 && LandLivePace::Due(Now, Target, bEmptyPieces));
 		if (bNeedPiece || bBehind)
 		{
 			// At most half a battle second a call, so orders given meanwhile wait no longer than that.
-			const double To = bBehind ? LandLivePace::To(Now, Target) : Now;
+			const double To = bUnseen ? FMath::Min(Pass, Now + 20.0) : bBehind ? LandLivePace::To(Now, Target) : Now;
+			const TCHAR* const Function = bUnseen ? TEXT("landPass") : TEXT("landTo");
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
 			CallFrom.store(Began);
-			const bool bStepped = Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			const bool bStepped = Host->Call(Function, bUnseen ? FString::Printf(TEXT("[%.3f]"), To) : FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
 			CallFrom.store(0.0);
 			if (!bStepped)
 			{
-				Fail(FString::Printf(TEXT("TC.landTo failed at %.1f s: %s"), Now, *Error));
+				Fail(FString::Printf(TEXT("TC.%s failed at %.1f s: %s"), Function, Now, *Error));
 				break;
 			}
 			const double Ms = (FPlatformTime::Seconds() - Began) * 1000.0;
@@ -1290,7 +1453,7 @@ uint32 FLandLive::Run()
 			const double T = TimeOf(Delta, bLast, bAsk);
 			if (T < 0.0)
 			{
-				Fail(TEXT("TC.landTo's answer is not a delta"));
+				Fail(FString::Printf(TEXT("TC.%s's answer is not a delta"), Function));
 				break;
 			}
 			if (bLast)
@@ -1318,7 +1481,36 @@ uint32 FLandLive::Run()
 			if (bLast) bOver.store(true);
 			bAsked = bAsk;
 			bNeedPiece = false;
+			// (there, or no further to be had: the men stand again in the next piece asked for)
+			if (bUnseen && (T >= Pass - 0.05 || T <= Now || bLast || bAsk)) PassT.store(-1.0);
 			bDidSomething = true;
+		}
+		// (release 2, `opening`: nothing to fight and nothing asked: the chief of staff thinks on, sixty steps of a copy at a
+		// time, so that an order or the next step waits no longer than that, and rests half as long as each piece took, for the
+		// Mac has no fan; with nothing more to think about he is asked again once the battle has gone on)
+		if (!bDidSomething && bMayFight && Out == 0 && bCounsel && bThink.load() && FPlatformTime::Seconds() >= RestTo && (bThinking || FMath::Abs(FoughtT.load() - CounselAt) >= 0.5))
+		{
+			FString Word;
+			const double Began = FPlatformTime::Seconds();
+			CounselAt = FoughtT.load();
+			CallFrom.store(Began);
+			const bool bAnswered = Host->Call(TEXT("landCounsel"), TEXT("[60]"), Word, Error);
+			CallFrom.store(0.0);
+			if (!bAnswered)
+			{
+				// (the battle itself is as it was: it goes on without him)
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): TC.landCounsel failed at %.1f s, and is not asked again: %s"), CounselAt, *Error);
+				bCounsel = false;
+			}
+			bThinking = bAnswered && Word.Contains(TEXT("\"busy\":true"));
+			RestTo = FPlatformTime::Seconds() + 0.5 * (FPlatformTime::Seconds() - Began);
+			const FTCHARToUTF8 Narrow(*FieldText(Word, TEXT("note")));
+			const std::string Said(Narrow.Get(), static_cast<size_t>(Narrow.Length()));
+			if (Said != Counsel)
+			{
+				Counsel = Said;
+				Openings.Enqueue(Said);
+			}
 		}
 		if (!bDidSomething && Wake)
 		{

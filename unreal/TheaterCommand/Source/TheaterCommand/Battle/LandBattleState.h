@@ -20,6 +20,7 @@
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
+#include "Battle/LandOpening.h"
 #include "Battle/LandPlay.h"
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
@@ -309,10 +310,18 @@ struct FLandBattleState
 	 * skip (1 laid, -1 it could not be, 0 not yet), and how many of the rules' views it has. */
 	LandMoments::Book Moments;
 	LandMoments::Skip Pass;
+	/** The quick way past them (the row `quickpass`): the scout's report, whether one is out, and whether the clock went over
+	 * the whole quiet in this one frame (nothing in between is played). */
+	LandMoments::Scout PassScout;
+	bool bScoutOut = false, bPassJump = false;
 	int MomentHere = -1;
 	double QuietFor = 0.0;
 	/** His screen says ALL QUIET from this many real seconds of it on. */
 	static constexpr double QuietSaid = 1.5;
+	/** The opening his chief of staff points out (release 2, the rule row `opening`; LandOpening.h, LandBattleOpening.cpp), and
+	 * the last one the log has told of. */
+	LandOpening::Desk Opening;
+	int OpeningTold = 0;
 	LandReplay::Map PassMap;
 	int PassLaid = 0;
 	size_t PassViews = 0;
@@ -332,6 +341,11 @@ struct FLandBattleState
 	/** The shot the battle opens on (release 2, the trial word "openshot") has had its moment: come down, or left out
 	 * where he had a view of his own as the battle began. */
 	bool bOpenShotDone = false;
+	/** How far his screen is away while that shot is filmed, 0 (as it is) to 1 (only the top bar and one line at the foot);
+	 * the camera sets it every frame. bScreenTaken: he has pressed a key or a button, and the shot is to end; the camera
+	 * sets it too where the shot ends by itself, and clears it once ScreenAway is back at 0. */
+	double ScreenAway = 0.0;
+	bool bScreenTaken = false;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;

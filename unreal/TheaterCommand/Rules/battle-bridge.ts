@@ -121,14 +121,15 @@
 //   TC.airLook(kind, target, ids) -> { ticket } for the raid the raid card shows, or { ticket: null, why } where it
 //                                   cannot be fought out (src/battle/air FOUGHT_KINDS: 'bomb', 'superiority'; and the
 //                                   kinds TC.airKinds has switched on)
-//   TC.airRules({ units, day, aces }) -> { units, day, aces }: the air battle's own rule switches (src/battle/air/rules.ts;
+//   TC.airRules({ units, day, aces, rejoin }) -> the same four, as now set: the air battle's own rule switches (src/battle/air/rules.ts;
 //                                   the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026), each
 //                                   off until switched on here: 'units' the fighters in their air force's tactical units
 //                                   (each Gruppe its own group, extra.squad on a fighter group's view), 'day' the day of
 //                                   the battle (cloud, controllers, rendezvous; 'air:day' lines), 'aces' aces and veteran
 //                                   crews (extra.ace on a fighter group's view, extra.vets on a box's; 'air:ace' and
-//                                   'air:vet' lines). The game sets them from its Battle rules card before each battle in
-//                                   the air (AAirBattle::BeginLiveCall: rows flyRealUnits, flyDayLuck, flyAces); those
+//                                   'air:vet' lines), 'rejoin' the player's squadrons take up their next task ('air:back'
+//                                   and 'air:next' lines). The game sets them from its Battle rules card before each battle in
+//                                   the air (AAirBattle::BeginLiveCall: rows flyRealUnits, flyDayLuck, flyAces, flyRejoin); those
 //                                   given are set, the others kept; with none, it only answers which are on.
 //   TC.airDrawn([full])          -> { drawn }: how many aircraft the battles in the air opened from then on draw at most
 //                                   (src/battle/air/drawn.ts): with true 400, one model for each, with false the book's
