@@ -30,6 +30,7 @@ struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeaso
 class UTexture2D;
 struct FCampaignMeshBuffers;
 struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
+namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
 /**
  * The campaign table: Europe as a relief model set into a table, with the
@@ -515,7 +516,11 @@ public:
 	/** (Release 2, tc.UI.WornCards or "-TheaterWornCards"; the row cardpaint.) Whether the studio takes tanks, lorries, guns and
 	 * aircraft in the battles' worn paint: Campaign/CampaignWornCards.cpp. Off: in flat colours, as before. */
 	static bool IsWornCardStyle();
-	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures; false with the switch off. */
+	/** (Release 2, tc.UI.CardGround, on with tc.UI.WornCards.) Whether a machine's picture has a field, a sky or a sea behind her
+	 * in place of the studio's black: Campaign/CampaignCardGround.cpp. */
+	static bool IsCardGroundStyle();
+	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures, or her paint got ready; false with
+	 * the switch off. */
 	bool AreWornCardsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
@@ -1092,6 +1097,16 @@ private:
 	 * is framed on into OutFraming (his own; a standing man's box while his file is still being read). False where no
 	 * battle figure can be had (no soldier file): the painted figure then stands as before. */
 	bool StageBattleFigure(const FString& Model, const FString& Kind, const FString& Tag, FMiniatureMesh& Built, TArray<FVector>& OutFraming);
+	// (Release 2, tc.UI.CardGround: Campaign/CampaignCardGround.cpp.) What stands behind a machine, one for each stage, made the first
+	// time one stands there: three sections, a field, a sky and a sea, of which one is seen; still while the showpiece turns.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> PortraitGround;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> ShowGround;
+	/** The machine just laid on the stage set in her field, sky or sea, where the switches ask for one: how big she is, how high her
+	 * ground or water lies from the stage's middle, and what is close round her (laid on the stage as its last section). */
+	void SetCardGround(UProceduralMeshComponent* Stage, const FString& Model, double Radius, double GroundZ, const CardGround::Sheet& Under);
+	void PutAwayCardGround(UProceduralMeshComponent* Stage);
 	/** The backdrop of that stage shown (his feet FeetZ under the stage's middle) or put away. */
 	void SetStudioBackdrop(UProceduralMeshComponent* Stage, bool bOn, double FeetZ);
 	/** The colour a battle figure's picture is cleared to before it is first taken: the backdrop's horizon. */
@@ -1109,7 +1124,19 @@ private:
 	bool StageWornMachine(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
 	/** Each frame, before UpdateBattlePortraits: the machines put together aside brought in, and the switch turned. */
 	void UpdateWornCards();
-	int32 WornCardsWere = -1; // (the switch at the last frame: -1 before the first)
+	int32 WornCardsWere = -1; // (the switches at the last frame: -1 before the first)
+	/** Whether the engine has everything a held machine's paint needs, so that her picture shows it and not a grey stand-in. */
+	bool IsWornPaintReady(const FString& Model) const;
+	/** Each frame, from UpdateWornCards: the first machine whose paint is not ready is photographed on trial until it is. */
+	void SettleWornCards();
+	/** The paints' own materials and the pictures they share, held for as long as the table stands: let go, they would be made
+	 * ready all over again for the next card. */
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> WornCardShared;
+	/** Where the trial pictures go, which nobody sees. */
+	UPROPERTY()
+	TObjectPtr<UTextureRenderTarget2D> WornCardTrial;
+	int32 WornPaintsProven = 0; // (a bit a paint, WornStudio::BitOf: it has been drawn with nothing of it still to come)
 	/** The models last staged, and their inks, UnitCard::PaintSorts a model, which hold their sheets loaded. */
 	TArray<FString> WornCardsHeld;
 	UPROPERTY()
