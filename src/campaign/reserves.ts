@@ -21,7 +21,7 @@ import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, pl
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { islandOf, roomForDivision } from './islands';
-import { seatGuard } from './lastseat';
+import { marchesOff, seatGuard } from './lastseat';
 import { leftBehind, realUnit } from './leftempty';
 import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
 import { atFront, holdsLine, standsThisMonth } from './round';
@@ -286,7 +286,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   // at Semarang beside it, and SEND brought it nobody.) The seat of a government in exile that has too few for a landing is
   // a place too, and the first to be served, also by those whom no road joins to the front.
   const cap = g.nations[me].capital, asked = cap >= 0 ? seatGuard(g, me, seen) : 0, around = new Set(asked > 0 ? g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]) : []);
-  const inSeat: Corps[] = asked > 0 ? [...g.regions[cap].units, ...(g.regions[cap].garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, me)) : [];
+  const inSeat: Corps[] = asked > 0 ? [...g.regions[cap].units, ...(g.regions[cap].garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, me) && !marchesOff(g, u)) : [];
   const seat: FrontPlace | null = asked > 0 && !fronts.some((f) => f.region === cap) ? { region: cap, war: true, foes: 0, weight: 0, dark: false, held: inSeat, coming: bound.get(cap) ?? [], seat: asked } : null;
   const calls = !!seat && !!probe && takesOneMore(g, seat, [], probe), seatRoad = calls ? joined(g, me, [cap]) : null;
   let short = calls ? asked - weigh(seat!.held) - weigh(seat!.coming) : 0;
@@ -338,7 +338,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       // (The small countries' playtest of 25 December 2026, find 15: the Netherlands led from Batavia, one press left one
       // corps of the five there, and a landing the month after ended the campaign.) The seat of a government in exile
       // keeps what a landing would need to be thrown back, the strongest first.
-      while (go.some(fights) && weigh(left()) < asked) keep('capital', go.filter(fights).slice(-1));
+      while (go.some(fights) && weigh(left().filter((c) => !marchesOff(g, c))) < asked) keep('capital', go.filter(fights).slice(-1));
     } else if (nearSeat && r.nb.includes(cap)) keep('capital', go); // (nor do the troops on that road, with an enemy two marches off)
     // A harbour or a coast that is worth something to him and that an enemy could land at: leftempty.ts's own reading of
     // a march of months. One corps stays, or all of them where he has landed or shelled lately.

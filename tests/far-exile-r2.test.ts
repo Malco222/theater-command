@@ -13,7 +13,8 @@ import { fallWarning, homeAlarms, redAlarm } from '../src/campaign/danger';
 import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, newHomeWorth, seatAfter, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
 import { GOALS } from '../src/campaign/goals';
 import { SEAT_LEAST, seatGuard, seatIsLast, seaThreat } from '../src/campaign/lastseat';
-import { attacksNow } from '../src/campaign/goodattacks';
+import { attacksNow, readAgain } from '../src/campaign/goodattacks';
+import { orderMarch } from '../src/campaign/marches';
 import { planReserves, reservesOf, sendReserves } from '../src/campaign/reserves';
 import { seatLeftOpen } from '../src/campaign/seat';
 import { openingForce } from '../src/campaign/turn';
@@ -543,6 +544,20 @@ describe('the last seat of a government in exile', () => {
     expect(planReserves(java(5))!.now.room.every((f) => !f.seat)).toBe(true);
   }, 60_000);
 
+  // (Find 23: Batavia asked for three divisions and kept three, one of them under orders for Padang, and stood with two.)
+  it('and a corps under orders to march away counts for no guard there', () => {
+    const g = java(5), city = g.byName['Batavia'], cs = city.units.filter((u) => u.nat === 'NED'), weigh = (list: typeof cs): number => list.reduce((n, c) => n + c.divs * c.str, 0);
+    const before = seaThreat(g, 'NED')!, asked = seatGuard(g, 'NED');
+    cs[0].ap = 0;
+    expect(orderMarch(g, cs[0], g.byName['Soerabaja'].id)).toMatchObject({ kept: true, moved: 0 });
+    const now = seaThreat(g, 'NED')!;
+    expect([now.corps, now.own, now.odds > before.odds]).toEqual([4, 4, true]);
+    expect(seatGuard(g, 'NED')).toBeCloseTo(asked, 6);
+    const stay = reservesOf(g)!.stays.filter((x) => x.region === city.id && x.why === 'capital').flatMap((x) => x.corps);
+    expect(stay.includes(cs[0])).toBe(false);
+    expect(weigh(stay)).toBeGreaterThanOrEqual(Math.min(4, asked));
+  }, 60_000);
+
   it('and no attack takes them along: the list and the card keep them at home, and the card says what his own order would do', () => {
     // Bandoeng, beside the city, is lost to one Japanese corps; eight divisions stand in Batavia.
     const beside = (n: number): Game => {
@@ -569,6 +584,15 @@ describe('the last seat of a government in exile', () => {
     expect(weigh(inCity.filter((c) => !opened.includes(c)))).toBeGreaterThanOrEqual(need);
     // The whole of a smaller garrison on his own order: his to say, and told in red.
     const small = beside(4);
+    // (Find 22: Bandoeng, his own town next door, 88% with Batavia's corps and nothing without them, and the page of every
+    // place his armies could take did not name it.) The row stands, and the press for the safe ones leaves it alone.
+    const none = beside(3), called = attacksNow(none).find((x) => x.at === target.id)!;
+    expect([called.seat, called.sure, called.chance >= 0.7]).toEqual([true, false, true]);
+    expect(readAgain(none, called)).toMatchObject({ seat: true, sure: false, corps: called.corps });
+    expect(row.seat).toBeUndefined();
+    TC.load(saveGame(none));
+    const page = TC.page('moves'), said = page.sections.flatMap((x: { rows?: { title: string; lines: string[] }[] }) => x.rows ?? []).find((x: { title: string }) => /BANDOENG/i.test(x.title));
+    expect(said.lines.join(' ')).toContain('It takes troops out of Batavia, where your government sits and the enemy can land, so it is yours to call.');
     TC.load(saveGame(small));
     const card = TC.previewAttack(small.byName['Batavia'].units.map((c) => c.id), target.id, false);
     expect(card.empties.red).toBe(true);

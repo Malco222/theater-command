@@ -36,6 +36,7 @@ import { FAIR, weight } from './openground';
 import { quietArmyOf } from './radiosilence';
 import { blocked } from './rivers';
 import { holdsLine, lullKey, standsThisMonth } from './round';
+import { inExile } from './exile';
 import { seatLeftOpen } from './seat';
 import { ghostAt } from './spyreport';
 import { waitsForStorm } from './stormwait';
@@ -72,6 +73,8 @@ export interface GoodAttack {
   bare: number[];
   /** Towns of his a win would leave empty with nobody beside them but the army just beaten, which can come round into them the same month. (The attack card's own warning.) */
   round: number[];
+  /** It takes troops from the seat of his government in exile that a landing there asks for, and without them there is no attack worth making (lastseat.ts seatShort). */
+  seat?: true;
   /** Provinces where his army is the stronger today and would be no stronger than the enemy beside it with these corps gone. */
   thin: number[];
   /** A win is likely to cost DEAR men or more. */
@@ -131,16 +134,17 @@ function leastOf(g: Game, cs: Corps[], want: number): Corps[] {
 /**
  * Who may go and who stays, for an attack by these corps: the staff's guard kept back, the capital never left open, and
  * taken ground never left to its own people. Nobody where no such force is left. `beaten`: a guard also against the army
- * under attack, where it could come round into a town the attack empties.
+ * under attack, where it could come round into a town the attack empties. `strip`: also with those whom the seat of a
+ * government in exile asks for.
  */
-function sparing(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array, beaten: boolean): { go: Corps[]; bare: number[]; round: number[] } {
+function sparing(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array, beaten: boolean, strip = false): { go: Corps[]; bare: number[]; round: number[] } {
   // (Asked until it settles, as the order itself asks once more: a force trimmed to fewer sides finds less room on the roads.)
   const force = (cs: Corps[]): Corps[] => { const cut = limitAttackers(g, jointForce(g, cs, r), r); return cut.length < cs.length ? force(cut) : cut; };
   const cap = g.nations[me].capital;
   let can = all;
   const inSeat = can.filter((c) => c.reg === cap), shut = inSeat.length ? seatLeftOpen(g, me, inSeat, r, seen) : null;
   // (Nobody leaves a capital that would lie open; at the seat of a government in exile as many stay as a landing there asks for.)
-  if (shut) { const stay = shut.stay ?? inSeat; can = can.filter((c) => !stay.includes(c)); }
+  if (shut && !(strip && shut.stay)) { const stay = shut.stay ?? inSeat; can = can.filter((c) => !stay.includes(c)); }
   let go = force(can);
   if (!go.some(fights)) return { go: [], bare: [], round: [] };
   const plan = guardFor(g, me, go, r, undefined, (stay) => force(can.filter((c) => !stay.has(c))), seen, beaten);
@@ -183,8 +187,8 @@ function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook,
 
 /** One attack on a province by such of these corps as can be spared for it; null under FAIR. Where it would thin a front too much, the same with enough of them kept at home, if that is a sure one (`spare` false: these corps as they are). */
 function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array, spare = true): GoodAttack | null {
-  const ask = (cs: Corps[], beaten: boolean): { row: GoodAttack; go: Corps[]; thin: ReturnType<typeof thinned> } | null => {
-    const { go, bare, round } = sparing(g, me, cs, r, seen, beaten);
+  const ask = (cs: Corps[], beaten: boolean, strip = false): { row: GoodAttack; go: Corps[]; thin: ReturnType<typeof thinned> } | null => {
+    const { go, bare, round } = sparing(g, me, cs, r, seen, beaten, strip);
     if (!go.length) return null;
     const look = attackOutlook(g, go, r);
     if (!look || look.chance < FAIR) return null;
@@ -192,7 +196,14 @@ function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array
     return { row: rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, bare, round, thin.map((x) => x.region)), go, thin };
   };
   const whole = ask(all, false);
-  if (!spare || !whole) return whole?.row ?? null;
+  if (!whole) {
+    // (The Netherlands led from Batavia, April 1943, find 22 of the small countries' playtest: Bandoeng, a town of its own
+    // under siege next door, 88% with Batavia's corps and nothing without them, and the page of "every place your armies
+    // could take" did not name it.) The row stands, says what the attack takes from the seat, and is his to call.
+    const over = inExile(g, me) && all.some((c) => c.reg === g.nations[me].capital) ? ask(all, false, true) : null;
+    return over ? { ...over.row, seat: true, sure: false } : null;
+  }
+  if (!spare) return whole.row;
   // (Yugoslavia, October 1942: 68% on Vojvodina with both corps of Zagreb, and the Italians beaten there walked into Zagreb the
   // same month. Where a guard leaves a sure attack, it stays; where it would cost him the attack, the row says what a win
   // leaves open, and the attack is his to call.)
