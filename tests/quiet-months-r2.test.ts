@@ -145,8 +145,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (56 since that was played: left there it stops a run again after three months and a year, and stands between; and what
     // the savings wait for besides, research, a factory or men, is a row that stops a run when it is new.)
     // (57 since the campaign's sixth round: the ground his armies could take this month is an offer, which stops no run.)
-    expect(QUIET_ROWS.length).toBe(57);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(57);
+    // (59 since MAKE IT HAPPEN was played: a unit he asked for comes later, and money is free beside one.)
+    expect(QUIET_ROWS.length).toBe(59);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(59);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();

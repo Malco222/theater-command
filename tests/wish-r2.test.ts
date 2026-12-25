@@ -175,7 +175,7 @@ describe('beside his staff and his own orders', () => {
   it('a unit held up by one he asked for before it says so, and that he can have it sooner by his own order', () => {
     start('HUN');
     const alone = unit('elite').wish!; // (his rapid corps: nothing but the price is missing)
-    expect(alone.under).toMatch(/in all\.$/);
+    expect(alone.under).toMatch(/in all, the price of about \d+ infantry divisions\.$/);
     press('elite:heavy');
     const u = unit('elite'), w = u.wish!;
     expect(u.state).toBe('poor');
