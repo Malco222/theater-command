@@ -157,14 +157,21 @@ describe('a full treasury and no men', () => {
 
 describe('the ministries that stand empty', () => {
   it('one row counts them, opens the cabinet, and goes as they are filled or the political capital is spent', () => {
+    // (Two Norwegian divisions stand beside Oslo and nobody is in it: that warning takes the row's place on a full list.)
     open('feel2-ger-may1941');
+    expect(row(/MINISTR/)).toBeUndefined();
+    expect(row(/STRONGER ENEMY/)).toMatchObject({ t: 'A STRONGER ENEMY BESIDE OSLO' });
+    const calm = (g: Game): void => { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); };
+    open('feel2-ger-may1941', calm);
+    expect(row(/STRONGER ENEMY/)).toBeUndefined();
     const said = row(/MINISTR/)!;
     expect(said).toMatchObject({ k: 'page:cabinet', t: '4 MINISTRIES STAND EMPTY' });
     expect(said.tone).toBeUndefined();
     expect(said.tip).toMatch(/^Chief of the General Staff, .+: these offices have only a caretaker, who changes nothing\. A minister costs \d+ political capital and you hold \d+, enough for .+\. Open THE CABINET and choose under MINISTERS\.$/);
-    open('feel2-ger-may1941', (g) => { g.nations.GER.pc = 0; });
+    open('feel2-ger-may1941', (g) => { calm(g); g.nations.GER.pc = 0; });
     expect(row(/MINISTR/)).toBeUndefined();
     open('feel2-ger-may1941', (g) => {
+      calm(g);
       g.nations.GER.pc = 60;
       const seats = government(g)!.seats;
       for (const s of seats.slice(1)) expect(appoint(g, 'GER', s.id, s.options.find((o) => o.id !== 'caretaker' && o.why === null)!.id)).toBeTruthy();

@@ -62,7 +62,7 @@ import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
 import { enemyWords, gunsAlone, helpTo, homeAlarms, landingWords, seatEnds } from '../../../src/campaign/danger';
-import { arrivals, enemyBeside, noteArrivals } from '../../../src/campaign/arrived';
+import { HELP_HOLDS, arrivals, chanceAgainst, enemyBeside, noteArrivals, type Arrival } from '../../../src/campaign/arrived';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { cornered, goalThreatWords, goalThreats, helpWords, type GoalThreat } from '../../../src/campaign/troubleabroad';
 import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
@@ -3247,6 +3247,8 @@ const pictureGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns',
 const goalTownsNear = (s: Game): number[] => pictureGoalThreats(s).map((x) => x.region);
 /** The corps that wait in the rear, as MOVE THE ARMY counts them. */
 const waitsInRear = (s: Game): Set<number> => new Set(reservesOf(s, pictureSight(s), goalTownsNear(s))?.waiting.map((c) => c.id) ?? []);
+/** So many of the places a stronger enemy stands beside are asked about: what help would change is a forecast each. */
+const HELP_TRIED = 4;
 /** The towns his list calls threatened or besieged, in its order and with its sentence, for the help MOVE THE ARMY can send them (moves-help.ts). */
 function helpTowns(s: Game): HelpTown[] {
   const me = s.human!, sight = pictureSight(s), goals = pictureGoalThreats(s);
@@ -3257,6 +3259,9 @@ function helpTowns(s: Game): HelpTown[] {
       const { who, many } = enemyWords(s, v.region, v.by!, me, false, sight);
       return { region: v.region, town: v.town, words: `${who} ${many ? 'are' : 'is'} round ${v.town}. ${helpWords(helpTo(s, me, v.region, [v.region], sight), v.inside > 0)}`, shut: true };
     }),
+    // (The campaign playtest of 25 December 2026, find 42.) A place a stronger enemy stands beside, where the help that can come would hold it.
+    ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).filter((x) => { const h = arrivalHelp(s, x); return !!h.help && h.then !== null && h.then < HELP_HOLDS; })
+      .map((x): HelpTown => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true })),
   ];
 }
 
@@ -8023,6 +8028,8 @@ function noteTodoOpened(s: Game): void {
   }
   // (forgotten.ts) A fleet left in harbour under his own orders: counted here where no voyage log tells its months.
   if (s.human) for (const id of fleetsUncounted(s, s.human)) next[`fleet:${id}`] = (todoStood[`fleet:${id}`] ?? 0) + 1;
+  // (arrived.ts) A town away from home with a stronger enemy beside it, whether its own row or another's sentence names it.
+  for (const x of pictureArrivals(s)) if (x.stands && next[`foe:${x.region}`] === undefined) next[`foe:${x.region}`] = (todoStood[`foe:${x.region}`] ?? 0) + 1;
   // (The playtest of 24 December 2026, J53 and J63.) And how the oil and the supplies stand, so that a row of theirs is
   // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
   try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
@@ -8278,28 +8285,49 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
   return out;
 }
 
+/** So many months a town away from home with a stronger enemy beside it keeps its amber; then its row is a standing one (TODO_STALE). */
+const STANDS_FRESH = 2;
+const standsFresh = (x: Arrival): boolean => !x.stands || (todoStood[`foe:${x.region}`] ?? 0) < STANDS_FRESH;
+/** The provinces of his that a stronger enemy stands beside (arrived.ts), once a picture. */
+const pictureArrivals = (s: Game): Arrival[] => inPicture(s, 'arrivals', () => { try { return arrivals(s, pictureSight(s)); } catch { return []; } });
+/** The help that can come to such a place, and the enemy's chance once it is there. */
+function arrivalHelp(s: Game, x: Arrival): { help: ReturnType<typeof helpTo>; then: number | null } {
+  const help = helpTo(s, s.human!, x.region, [x.region], pictureSight(s));
+  return { help, then: help ? chanceAgainst(s, s.regions[x.region], pictureSight(s), help.corps.map((id) => s.corps.find((c) => c.id === id)).filter((c): c is Corps => !!c)) : null };
+}
+/** What such a place's row says before the help that can come: who stands where, how strong, and the enemy's chance. */
+function arrivalWords(s: Game, x: Arrival): string {
+  const r = s.regions[x.region], adj = s.nations[x.by]?.adj ?? 'enemy', n = Math.round(x.held), divs = (k: number): string => (k < 1 ? 'less than one division' : `about ${inWords(k)} ${k === 1 ? 'division' : 'divisions'}`);
+  // (Where nobody stands the chance says nothing new.)
+  const odds = x.chance === null || x.held < 0.1 ? '' : x.chance >= 0.95 ? ', and is all but certain to take it' : `, and about ${Math.round(x.chance * 100)} chances in a hundred of taking it`;
+  return `${upFirst(adj)} troops ${x.stands ? 'stand at' : 'have come up to'} ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there${odds}.`;
+}
+
 /**
  * (Release 2; the small countries' playtest of 25 December 2026, find 18: eleven German divisions new beside Salonika's
  * seven, and a list that said "NEXT AIM: TAKE TIRANA".) The row for an enemy army that came up beside a province of his
  * this month, outweighs his side there and has a real chance of taking it (arrived.ts): one row, the dearest place named
- * and the others in its sentence.
+ * and the others in its sentence. And (the campaign playtest of the same day, find 42: Rangoon, Algiers and Tunis fell with
+ * the enemy in sight next door and no word) for a town away from home that he could take without anybody new: amber for two
+ * months, and then a standing row like any other. It says what the help that can come would change, since that saved Rangoon
+ * in January 1941 in three games of three and Algiers in none.
  * A place that another row of the list speaks of already is not said twice. A press takes the army there in hand.
  */
 function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
-  const me = s.human!, all = arrivals(s, pictureSight(s)).filter((x) => !said.has(x.region)), x = all[0];
+  const open = pictureArrivals(s).filter((x) => !said.has(x.region)), all = [...open.filter(standsFresh), ...open.filter((x) => !standsFresh(x))], x = all[0];
   if (!x) return null;
-  const r = s.regions[x.region], adj = s.nations[x.by]?.adj ?? 'enemy', long = `A STRONGER ENEMY BESIDE ${r.name.toUpperCase()}`;
-  const n = Math.round(x.held), divs = (k: number): string => `${inWords(k)} ${k === 1 ? 'division' : 'divisions'}`;
-  const own = r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), help = helpTo(s, me, r.id, [r.id], pictureSight(s));
+  const me = s.human!, r = s.regions[x.region], long = `A STRONGER ENEMY BESIDE ${r.name.toUpperCase()}`, fresh = standsFresh(x);
+  const own = x.held >= 0.1 && r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), { help, then } = arrivalHelp(s, x);
   const rest = all.slice(1), more = rest.length ? ` The same goes for ${listNames([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...(rest.length > 3 ? [`${rest.length - 3} more`] : [])])}.` : '';
-  // (Where nobody stands the chance says nothing new.)
-  const odds = x.chance === null || x.held < 0.1 ? '' : x.chance >= 0.95 ? ', and is all but certain to take it' : `, and about ${Math.round(x.chance * 100)} chances in a hundred of taking it`;
+  const late = !!help && then !== null && then >= HELP_HOLDS;
   // (Belgium led from the Congo, August 1940: nobody at Buta, no army that could come, and "dig in, or fall back".)
-  const advice = own ? (help ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
-    : help ? 'Send troops there before it comes, or be ready to lose it.' : 'Raise troops near it (BUILD), or be ready to lose it.';
+  const advice = own ? (help && !late ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
+    : help && !late ? 'Send troops there before it comes, or be ready to lose it.' : 'Raise troops near it (BUILD), or be ready to lose it.';
+  const with_ = !help || then === null ? '' : ` With ${help.corps.length === 1 ? 'it' : 'them'} there the enemy would ${late ? 'still ' : ''}have ${then < 0.01 ? 'no chance' : then >= 0.95 ? 'it all but certain' : `about ${Math.max(1, Math.round(then * 100))} chances in a hundred`}.`;
   return {
-    k: `${own ? 'siege' : 'goto'}:${r.id}`, tone: 1, t: long.length <= 34 ? long : 'A STRONGER ENEMY HAS COME UP',
-    tip: `${upFirst(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there${odds}. ${help ? `Nearest ${own ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.` : `No ${own ? 'other ' : ''}army of yours can come by road or rail.`} ${advice}${more}`,
+    k: `${own ? 'siege' : 'goto'}:${r.id}`, ...(fresh ? { tone: 1 } : { sort: 'old', cls: `foe:${r.id}`, said: `a stronger enemy stands beside ${r.name}` }),
+    t: long.length <= 34 ? long : `A STRONGER ENEMY ${x.stands ? 'STANDS NEXT DOOR' : 'HAS COME UP'}`,
+    tip: `${arrivalWords(s, x)} ${helpWords(help, own)}${with_} ${advice}${more}`,
   };
 }
 
@@ -8584,7 +8612,7 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.
-  try { const row = arrivedRow(s, new Set(out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1])))); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  try { const row = arrivedRow(s, new Set([...pictureGoalThreats(s).map((x) => x.region), ...out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1]))])); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
   try { const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }

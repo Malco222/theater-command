@@ -129,6 +129,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
   // by itself, and names the place; so the row adds only the months in which an army there has grown.
+  // (A town away from home that he has stood beside for longer, find 42 of the campaign's playtest, stopped it when it was new.)
+  { id: 'arrived-old', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: null, by: 'there', why: '', sort: ['old'] },
   { id: 'arrived', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },

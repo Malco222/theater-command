@@ -11,6 +11,7 @@ import { attacksNow } from '../src/campaign/goodattacks';
 import { marchOf, orderMarch } from '../src/campaign/marches';
 import { siegeView } from '../src/campaign/siege';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { helpWords } from '../src/campaign/troubleabroad';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -65,7 +66,7 @@ describe('help for a town in danger', () => {
     expect(p.sections[0]).toBe(part);
     expect(part.rows.map((r) => r.title)).toEqual(['Cairo  \u00B7  threatened']);
     expect(row.tip.startsWith(part.rows[0].lines[0])).toBe(true); // (the list's own sentence)
-    expect(part.rows[0].lines.at(-1)).toBe('That leaves nobody at Faiyum, with the enemy beside it.');
+    expect(part.rows[0].lines.at(-1)).toBe('That leaves nobody at Faiyum, with the enemy near it.');
     expect(part.rows[0].tones!.length).toBe(part.rows[0].lines.length);
     expect(part.rows[0].buttons[0]).toMatchObject({ label: 'SEND THIS ONE', act: `moves:help:${cairo}`, ok: true });
     const did = act(`moves:help:${cairo}`);
@@ -74,6 +75,27 @@ describe('help for a town in danger', () => {
     // There is no other army that can come, and the page says no more of it.
     expect(help(page())).toBeUndefined();
     expect(act(`moves:help:${cairo}`)).toMatchObject({ ok: false, note: 'No army can come there now.' });
+  });
+
+  // (Find 41: the corps of Alexandria saved Cairo in four games of four, and Alexandria behind it was besieged in four and lost in two.)
+  it('of two armies that can come as soon, the one that lays no place of its own open; and where two would go, one stays', () => {
+    const g = open((s) => { egypt(s); addCorps(s, 'UK', 'Test reserve', 'inf', 1, 'Suez', {}); addCorps(s, 'UK', 'Test watch', 'inf', 1, 'Alexandria', {}); }), cairo = at(g, 'Cairo').id;
+    expect(todo().find((t) => t.t === 'CAIRO IS THREATENED')!.tip).toContain('Nearest help: Test reserve at Suez, in reach this month.');
+    // (It guards nothing where it stands, so it is among those the staff sends up; and it goes to Cairo.)
+    expect(help(page())).toBeUndefined();
+    expect(page().sections.find((x) => x.heading === 'BRING THE RESERVES UP')!.rows[0].lines[0]).toBe('1 corps from Suez: there this month.');
+    act('moves:send');
+    expect(field(game(), 'Cairo').map((c) => c.name)).toEqual(['Test reserve']);
+    expect(field(game(), 'Faiyum').map((c) => c.name)).toEqual(['Test division']);
+    // (Where a nearer army was passed over for it, the row does not call it the nearest.)
+    expect(helpWords({ region: 0, months: 0, rail: false, corps: [1], name: 'X Corps at Suez', to: 1, past: true }, false)).toBe('Best help: X Corps at Suez, in reach this month.');
+
+    open((s) => { egypt(s); addCorps(s, 'UK', 'Test regiment', 'inf', 0.5, 'Faiyum', {}); });
+    const two = help(page())!.rows[0];
+    expect(two.lines.at(-1)).toBe('Test regiment stays at Faiyum, with the enemy near it.');
+    expect(two.buttons[0].label).toBe('SEND THIS ONE');
+    expect(act(`moves:help:${cairo}`)).toMatchObject({ ok: true, note: 'Test division at Faiyum is at Cairo.' });
+    expect(field(game(), 'Faiyum').map((c) => c.name)).toEqual(['Test regiment']);
   });
 
   it('a besieged town: the row names who can come, and the army marches to the province beside it', () => {

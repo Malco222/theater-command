@@ -4,8 +4,9 @@
 // @ts-ignore (node's own module: the test reads a played save from the tree)
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ARRIVED_CHANCE, ARRIVED_LEAST, ARRIVED_OVER, arrivals, enemyBeside, noteArrivals } from '../src/campaign/arrived';
+import { ARRIVED_CHANCE, ARRIVED_LEAST, ARRIVED_OVER, arrivals, chanceAgainst, enemyBeside, noteArrivals } from '../src/campaign/arrived';
 import { addCorps, allied, removeCorps } from '../src/campaign/game';
+import { sightOf } from '../src/campaign/intel';
 import { quietRowClass } from '../src/campaign/quiet';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game, Region } from '../src/campaign/types';
@@ -31,6 +32,9 @@ function flanders(up: number, were = 0, change?: (g: Game, A: Region) => void): 
 /** All but so many divisions of the men in Antwerp gone. */
 const thin = (divs: number) => (g: Game, A: Region): void => { for (const u of [...A.units, ...(A.garr ?? [])]) removeCorps(g, u); addCorps(g, 'GER', 'The guard', 'inf', divs, A.id, {}); };
 
+/** Strong guards for Luxembourg and Liege, which the French could take in this April too. */
+const quiet = (g: Game): void => { for (const name of ['Luxembourg', 'Liege']) for (let k = 0; k < 5; k++) addCorps(g, 'GER', `${name} ${k + 1}`, 'inf', 4, g.byName[name].id, {}); };
+
 describe('an enemy army new beside his ground', () => {
   it('is told in the month it comes, with where it stands, what is there against it and who could help', () => {
     const { g, A, F } = flanders(11, 0, thin(4)), [x] = arrivals(g);
@@ -38,19 +42,18 @@ describe('an enemy army new beside his ground', () => {
     expect(Math.round(x.weight)).toBe(11);
     const r = row(g)!;
     expect([r.k, r.t, r.tone]).toEqual([`siege:${A.id}`, 'A STRONGER ENEMY BESIDE ANTWERP', 1]);
-    expect(r.tip).toMatch(/^French troops have come up to Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. Nearest other help: /);
+    expect(r.tip).toMatch(/^French troops have come up to Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With them there the enemy would /);
     expect(r.tip).toContain('Bring more troops there, dig in, or fall back before it comes.');
     // (Belgium led from the Congo, August 1940: with nobody at Buta there was nothing to dig in or fall back with.)
     const bare = row(flanders(11, 0, (h, B) => { for (const u of [...B.units, ...(B.garr ?? [])]) removeCorps(h, u); }).g)!;
-    expect(bare.tip).toMatch(/against nobody of yours there\. Nearest help: .+\. Send troops there before it comes, or be ready to lose it\./);
+    expect(bare.tip).toMatch(/against nobody of yours there\. (Nearest|Best) help: .+\. (Send troops there before it comes|Raise troops near it \(BUILD\)), or be ready to lose it\./);
     expect(bare.k).toBe(`goto:${A.id}`);
     // A month he does not see tells it by the row's own words.
     expect(quietRowClass(r).id).toBe('arrived');
   });
 
   it('is not told for a front\'s coming and going, for an army that stood there before, or where his own men are a match for it', () => {
-    expect(row(flanders(ARRIVED_LEAST - 1, 0, thin(1)).g)).toBeUndefined();
-    expect(row(flanders(0, 11, thin(4)).g)).toBeUndefined();
+    expect(arrivals(flanders(ARRIVED_LEAST - 1, 0, thin(1)).g).filter((x) => !x.stands)).toEqual([]);
     expect(arrivals(flanders(11, 0, thin(10)).g).some((x) => x.region === flanders(0).A.id)).toBe(false);
   });
 
@@ -62,7 +65,7 @@ describe('an enemy army new beside his ground', () => {
     expect(arrivals(sure.g)[0].chance!).toBeGreaterThan(arrivals(flanders(11, 0, thin(4)).g)[0].chance!);
     expect(arrivals(sure.g)[0].chance!).toBeGreaterThan(ARRIVED_CHANCE);
     // Nobody there: the sentence says so, and no chance is needed.
-    expect(row(flanders(11, 0, (h, B) => { for (const u of [...B.units, ...(B.garr ?? [])]) removeCorps(h, u); }).g)!.tip).not.toContain('chances in a hundred');
+    expect(row(flanders(11, 0, (h, B) => { for (const u of [...B.units, ...(B.garr ?? [])]) removeCorps(h, u); }).g)!.tip).toContain('against nobody of yours there. ');
   });
 
   it('goes once he has brought up enough, and with the month', () => {
@@ -71,8 +74,43 @@ describe('an enemy army new beside his ground', () => {
     expect(arrivals(g).some((x) => x.region === A.id)).toBe(false);
     const next = flanders(11, 0, thin(4)).g;
     next.turn++;
-    expect(arrivals(next)).toEqual([]);
+    expect(arrivals(next).filter((x) => !x.stands)).toEqual([]);
     noteArrivals(next, enemyBeside(next), new Set());
     expect(Object.keys(next.flags).filter((k) => k.startsWith('came:'))).toEqual([]);
+  });
+
+  // (The campaign playtest of the same day, find 42: Rangoon, Algiers and Tunis fell with the enemy in sight next door and no word.)
+  it('a town away from home is told although nobody new came: amber for two months, then a standing row', () => {
+    const { g, A } = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); }), [x] = arrivals(g);
+    expect(x).toMatchObject({ region: A.id, by: 'FRA', stands: true });
+    const r = row(g)!;
+    expect([r.t, r.tone]).toEqual(['A STRONGER ENEMY BESIDE ANTWERP', 1]);
+    expect(r.tip).toMatch(/^French troops stand at Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
+    expect(quietRowClass(r).id).toBe('arrived');
+    // Home ground has its own alarms, and a place worth nothing no row at all.
+    const own = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); B.owner = 'GER'; });
+    expect(arrivals(own.g)).toEqual([]);
+    const bare = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); B.vp = 0; });
+    expect(arrivals(bare.g)).toEqual([]);
+    // His own men a match for it: nothing.
+    expect(arrivals(flanders(0, 11, thin(10)).g).some((y) => y.region === A.id)).toBe(false);
+    // Left there: the bridge counts the months, the amber goes, and no quiet run stops for it again.
+    const old = JSON.parse(saveGame(g)) as { flags: Record<string, unknown> };
+    old.flags.todoStood = { [`foe:${A.id}`]: 2 };
+    TC.load(JSON.stringify(old));
+    const late = TC.view().todo.find((y) => y.t.startsWith('A STRONGER ENEMY'));
+    expect(late?.tone).toBeUndefined();
+    expect(quietRowClass({ ...r, sort: 'old' }).id).toBe('arrived-old');
+  });
+
+  it('what help would change is worked out with it there, and nothing is written', () => {
+    const { g, A } = flanders(0, 11, thin(1)), before = saveGame(g), seen = sightOf(g);
+    const alone = chanceAgainst(g, A, seen)!, eight = [1, 2].map((k) => { const h = flanders(0).g; return addCorps(h, 'GER', `Help ${k}`, 'inf', 4, h.byName['Rhineland'].id, {}); });
+    const with_ = chanceAgainst(g, A, seen, eight)!;
+    expect(with_).toBeLessThan(alone);
+    expect(saveGame(g)).toBe(before);
+    // As the forecast reads it once they stand there.
+    for (const c of eight) addCorps(g, 'GER', c.name, 'inf', 4, A.id, {});
+    expect(Math.abs(chanceAgainst(g, A, seen)! - with_)).toBeLessThan(0.05);
   });
 });

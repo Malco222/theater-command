@@ -504,7 +504,7 @@ function keptNow(g: Game, nat?: string, seen?: Uint8Array): Kept {
   };
 }
 
-function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails: Map<number, Set<number>>, walkIn = false, kept: Kept = keptNow(g)): HomeAlarm['help'] {
+function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails: Map<number, Set<number>>, walkIn = false, kept: Kept = keptNow(g), bares?: (h: Helper) => boolean): TownHelp | null {
   const t = g.regions[target];
   const mine = (id: number): boolean => allied(g, nat, g.regions[id].ctrl) && !g.regions[id].units.some((u) => !u.dead && atWar(g, u.nat, nat));
   const goals = [...(mine(target) ? [target] : []), ...t.nb.filter(mine)];
@@ -523,12 +523,23 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   const near = [...all].sort((a, b) => a.hops - b.hops || a.region - b.region);
   type Best = { h: Helper; months: number; rail: boolean; to: number };
   let best: Best | null = null;
-  const better = (h: Helper, months: number, rail: boolean): boolean =>
-    !best || months < best.months || (months === best.months && ((rail && !best.rail) || (rail === best.rail && h.hops < best.h.hops)));
+  // (`bares`, helpTo's alone: of those that come as soon, this month by rail as this month on foot, first one that lays no place of
+  // its own open. Asked once for each army.)
+  const open = new Map<Helper, boolean>(), lays = (h: Helper): boolean => { let y = open.get(h); if (y === undefined) { y = !!bares?.(h); open.set(h, y); } return y; };
+  const better = (h: Helper, months: number, rail: boolean): boolean => {
+    if (!best) return true;
+    if (bares) {
+      const soon = (rail ? 0 : months) - (best.rail ? 0 : best.months);
+      if (soon) return soon < 0;
+      if (lays(h) !== lays(best.h)) return !lays(h);
+    }
+    return months < best.months || (months === best.months && ((rail && !best.rail) || (rail === best.rail && h.hops < best.h.hops)));
+  };
   const turnOf = current(g) === nat;
   for (const h of near) {
     // (Help in reach this month is the best there is, and the nearest first: none further off can be better.)
-    if (best?.months === 0) break;
+    // (But for one that lays its own place open: then on a little, for one that does not.)
+    if (best?.months === 0 && (!lays(best.h) || h.hops > best.h.hops + BESIDE_HELP)) break;
     // This month: a fighting corps beside it with a move in hand (or, onto empty ground, the moves to walk in).
     if (turnOf && h.fighters.some((c) => { const e = kept.reach(c)().get(target); return !!e && (e.attack || (walkIn && c.reg !== target)); })) { if (better(h, 0, false)) best = { h, months: 0, rail: false, to: target }; continue; }
     // By rail, this month, to his ground beside it.
@@ -538,7 +549,7 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
     if (by !== undefined && better(h, 1, true)) best = { h, months: 1, rail: true, to: by };
   }
   // By road: the three nearest armies, each to the nearest of his provinces beside it.
-  for (const h of near.slice(0, 3)) {
+  for (const h of bares ? near.filter((x, i) => i < 3 || (i < 12 && !lays(x))).slice(0, 5) : near.slice(0, 3)) {
     if (h.hops >= 99 || best?.months === 0) break;
     let months = Infinity, to = -1, steps = Infinity;
     for (const goal of goals) {
@@ -557,15 +568,51 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   }
   if (!best) return null;
   const b: Best = best;
-  return { region: b.h.region, months: b.months, rail: b.rail, corps: b.h.corps.map((c) => c.id), name: helperName(g, nat, b.h), to: b.to };
+  const past = !!bares && near.some((h) => h.hops < b.h.hops && open.get(h));
+  return { region: b.h.region, months: b.months, rail: b.rail, corps: b.h.corps.map((c) => c.id), name: helperName(g, nat, b.h), to: b.to, ...(past ? { past } : {}) };
+}
+
+/** The help for a town. `past`: a nearer army was passed over, since its own place would lie open to the enemy without it. */
+export type TownHelp = NonNullable<HomeAlarm['help']> & { past?: boolean };
+
+/** So many marches beyond the nearest help, one that lays its own place open, another is looked for. */
+const BESIDE_HELP = 6;
+
+/** An enemy so many marches off, with none of his side's troops on the road between, finds a place open once its army is gone (as seat.ts emptyRoadTo reads it). */
+const OPEN_ROAD = 3;
+
+/**
+ * (The campaign playtest of 25 December 2026, find 41: "Nearest help: 1st South African Division at Alexandria, in reach this
+ * month". Sent to Cairo it saved Cairo in four games of four, and Alexandria behind it was besieged in four and lost in two; the
+ * garrison of Palestine, with no enemy near it, could have come the same month.) True where an enemy he can see could walk into
+ * a place once these corps are gone from it to `to`: within three marches of it, with none of his side's field troops on the road.
+ */
+export function laysOpen(g: Game, nat: string, region: number, gone: ReadonlySet<Corps>, to: readonly number[], seen: Uint8Array): boolean {
+  const held = (j: number): boolean => to.includes(j) || g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, nat) && !gone.has(u));
+  if (held(region)) return false;
+  let edge = [region];
+  const been = new Set(edge);
+  for (let d = 0; d < OPEN_ROAD; d++) {
+    const next: number[] = [];
+    for (const i of edge) for (const j of g.regions[i].nb) {
+      if (been.has(j)) continue;
+      been.add(j);
+      if (seen[j] && g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat))) return true;
+      if (!held(j)) next.push(j);
+    }
+    edge = next;
+  }
+  return false;
 }
 
 /**
  * (troubleabroad.ts; the campaign playtest of 24 December 2026, find 7.) The nearest army of his that can come to a town of his
- * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already.
+ * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already. Of those that can come as
+ * soon, one that lays no place of its own open goes before the nearest (laysOpen).
  */
-export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): HomeAlarm['help'] {
-  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, keptNow(g, nat, seen));
+export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): TownHelp | null {
+  const kept = keptNow(g, nat, seen);
+  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, kept, (h) => laysOpen(g, nat, h.region, new Set(h.corps), [target], kept.sight(nat)));
 }
 
 /**

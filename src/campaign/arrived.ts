@@ -10,6 +10,12 @@
 //                 chance of taking the place, the dearest first.
 // It is told in the month it happens and while it is true: once he has brought up enough, the row is gone. All of it is
 // what his own side can see (his sightOf). The marks are flags, dated, in the player's own save; no computer country reads them.
+//
+// And a town away from home that nothing else names (the campaign playtest of the same day, find 42). Japan takes Burma with
+// corps of one division, so no army's weight ever came up beside Rangoon: it fell twice with the enemy in sight next door
+// and no word, and so did Algiers, Tunis, Mandalay, Medan and Kunming, ten towns in eight wars. The chance does the work,
+// not the three divisions: of 36 towns the enemy had a chance in three of taking, 14 were lost within two months, and of
+// 12 below that none was. So a town of his worth a point that is no home ground is told while that is so (`stands`), a government's in exile too.
 import { threatTo } from './alarms';
 import { allied, assess, chanceOn, fights, limitAttackers } from './game';
 import { sightOf } from './intel';
@@ -29,6 +35,13 @@ export const ARRIVED_OVER = 1.25;
  * places were lost within two months, every one at 39 chances in a hundred or more; of the 27 below 33 none was.)
  */
 export const ARRIVED_CHANCE = 1 / 3;
+
+/**
+ * Help that brings the enemy's chance below this is worth sending. (The same playtest's replays, three dice each: one corps to
+ * Rangoon in January 1941 left Japan 57 chances in a hundred, and Rangoon and Mandalay stood in all three; one to Algiers
+ * left Germany 78, and it fell in all three, as without.)
+ */
+export const HELP_HOLDS = 0.6;
 
 /** The mark of a province an army came up beside: the month it did, and where most of it came to. */
 const CAME = 'came:';
@@ -73,41 +86,54 @@ export interface Arrival {
   held: number;
   /** The chance the best army among them would have of taking it, or null where the position cannot be read without writing to it. */
   chance: number | null;
+  /** No army came up beside it this month: a town away from home that the enemy next door could take all the same. */
+  stands?: true;
 }
 
-/** The best chance an enemy army he can see beside a province would have against what stands there now. Nothing is written, no dice are thrown. */
-function chanceAgainst(g: Game, r: Region, seen: Uint8Array): number | null {
+/** The best chance an enemy army he can see beside a province would have against what stands there now. `more`: with these corps of his in it as well. Nothing is written, no dice are thrown. */
+export function chanceAgainst(g: Game, r: Region, seen: Uint8Array, more: Corps[] = []): number | null {
   if (g.supplyDirty) return null; // (A forecast draws the supply picture afresh where it is stale; a row may not.)
+  const at = more.length ? { ...r, units: [...r.units, ...more.filter((c) => !r.units.includes(c)).map((c) => ({ ...c, reg: r.id, dug: false }))] } : r;
   const foe = threatTo(g, g.human!), armies = new Map<string, Corps[]>();
   for (const j of r.nb) if (seen[j]) for (const c of g.regions[j].units) if (!c.dead && foe(c) && c.kind !== 'fort') armies.set(armyOf(c), [...(armies.get(armyOf(c)) ?? []), c]);
   let best = 0;
   for (const cs of armies.values()) {
-    const going = limitAttackers(g, cs, r);
+    const going = limitAttackers(g, cs, at);
     if (!going.some(fights)) continue;
-    const a = assess(g, going, r);
+    const a = assess(g, going, at);
     best = Math.max(best, chanceOn(a.odds, a.dice));
   }
   return best;
 }
 
-/** The arrivals of this month, the capital first, then by what the place is worth. */
+/** A town away from home is told by the enemy that stands beside it from so much of him, in divisions at full strength. */
+const STANDS_LEAST = 0.5;
+
+/** The arrivals of this month, the capital first, then by what the place is worth; and after them the towns away from home that the enemy next door could take (`stands`), dearest first. */
 export function arrivals(g: Game, seen?: Uint8Array): Arrival[] {
   const me = g.human;
-  if (!me || !humanUp(g) || onEve(g)) return [];
-  const out: Arrival[] = [];
-  let now: Map<number, number> | null = null, sight: Uint8Array | null = null;
+  if (!me || !humanUp(g) || onEve(g) || !g.nations[me]?.atWar.length) return [];
+  const out: Arrival[] = [], sight = seen ?? sightOf(g, me), now = enemyBeside(g, sight), foe = threatTo(g, me);
+  if (!now.size) return [];
+  const beside = (r: Region): number => r.nb.reduce((n, j) => n + (now.get(j) ?? 0), 0);
+  const tell = (r: Region, from: number, least: number, stands?: true): void => {
+    if (fieldCtrl(g, r) !== me || besieged(g, r)) return;
+    const there = g.regions[from]?.units.filter((c) => !c.dead && foe(c)).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id) ?? [];
+    const weight = beside(r), held = holders(g, me, r);
+    if (!now.has(from) || !there.length || weight < least || weight < held * ARRIVED_OVER) return;
+    const chance = chanceAgainst(g, r, sight);
+    if (chance === null || chance >= ARRIVED_CHANCE) out.push({ region: r.id, from, by: there[0].nat, weight, held, chance, ...(stands ? { stands } : {}) });
+  };
   for (const k of Object.keys(g.flags)) {
     if (!k.startsWith(CAME) || Math.floor(g.flags[k] / 100000) !== g.turn) continue;
     const r = g.regions[Number(k.slice(CAME.length))];
-    if (!r || fieldCtrl(g, r) !== me || besieged(g, r)) continue;
-    sight ??= seen ?? sightOf(g, me);
-    now ??= enemyBeside(g, sight);
-    const from = g.flags[k] % 100000, foe = threatTo(g, me), there = g.regions[from]?.units.filter((c) => !c.dead && foe(c)).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id) ?? [];
-    const weight = r.nb.reduce((n, j) => n + (now!.get(j) ?? 0), 0), held = holders(g, me, r);
-    if (!now.has(from) || !there.length || weight < ARRIVED_LEAST || weight < held * ARRIVED_OVER) continue;
-    const chance = chanceAgainst(g, r, sight);
-    if (chance === null || chance >= ARRIVED_CHANCE) out.push({ region: r.id, from, by: there[0].nat, weight, held, chance });
+    if (r) tell(r, g.flags[k] % 100000, ARRIVED_LEAST);
+  }
+  const came = new Set(out.map((x) => x.region));
+  for (const r of g.regions) {
+    if (r.vp < 1 || r.ctrl !== me || came.has(r.id) || (r.owner === me && !r.overseas) || !r.nb.some((j) => now.has(j))) continue;
+    tell(r, r.nb.reduce((a, j) => ((now.get(j) ?? 0) > (now.get(a) ?? 0) ? j : a), r.nb[0]), STANDS_LEAST, true);
   }
   const cap = g.nations[me].capital, at = (x: Arrival): Region => g.regions[x.region];
-  return out.sort((a, b) => Number(b.region === cap) - Number(a.region === cap) || Number(at(b).cap) - Number(at(a).cap) || at(b).vp - at(a).vp || at(b).fac - at(a).fac || b.weight / (b.held + 1) - a.weight / (a.held + 1) || a.region - b.region);
+  return out.sort((a, b) => Number(!!a.stands) - Number(!!b.stands) || Number(b.region === cap) - Number(a.region === cap) || Number(at(b).cap) - Number(at(a).cap) || at(b).vp - at(a).vp || at(b).fac - at(a).fac || b.weight / (b.held + 1) - a.weight / (a.held + 1) || a.region - b.region);
 }
