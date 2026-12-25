@@ -515,6 +515,10 @@ public:
 	 * On the sea's smooth face the point of so strong a lamp stood as a ruled, broken white line under every burning ship
 	 * (the Mac's pictures of 24 and 25 December); its light stays. The stage asks for it with its sea. Kept until End. */
 	void SetLampShine(float Share);
+	/** How much of its own light the lamp of whatever burns on gives (a fire, burning oil, a fireball), 0 to 1 (1 as made;
+	 * kept until End); a shot's flash keeps all of its own. For a scene whose lens stands open, a film's night at sea, where
+	 * a burning ship's fires bleached her side to a white patch and a gun's flash alone was right. */
+	void SetFireLampShare(float Share);
 	/** Everything gone: a new battle. */
 	void Clear();
 
@@ -585,6 +589,7 @@ private:
 	TheaterFx::Battle::LampRule AskedRule; // (SetLampRule's, kept for Begin; the default until a scene asks)
 	static constexpr float UsualLampShine = 0.1f;
 	float LampShine = UsualLampShine; // (SetLampShine's)
+	float FireLampShare = 1.0f; // (SetFireLampShare's)
 	UPointLightComponent* MakeLamp(AActor* Owner, USceneComponent* Parent);
 	int32 LampsAsked() const; // (the rule's Most, else game.max_lamps; never over MostLamps)
 	void LampsByRule(); // (under a scene's rule, its lamps light directly only: no Lumen bounce, no fog)

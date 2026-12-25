@@ -1696,6 +1696,7 @@ struct FCampaignView
 	bool bSailors = false; // (release 2, the sea field's sailor rules: battle/sea/ticket.ts) men go into the water when a ship goes down
 	bool bOwnWater = false; // (release 2, the sea field's own water: battle/sea/ticket.ts) captains mind their own side's torpedoes
 	bool bSeaOrders = false; // (release 2, the sea field's admiral: battle/sea/ticket.ts) the player's orders in a fleet action count
+	bool bSeaNights = false; // (release 2, the sea field by night: battle/sea/ticket.ts) some fleet actions are fought by night
 	bool bSeaMines = false; // (release 2, mines.ts) fleets can lay minefields at sea
 	bool bHeavySeas = false; // (release 2, heavyseas.ts) gales blow at sea: fleets slowed, convoys late, shadows lost
 	bool bShadowRelay = false; // (release 2, shadow.ts) a fresh squadron takes over a shadow whose fuel has run out (the switch as set)
@@ -2164,6 +2165,7 @@ struct FSeaOffer
 	int32 Zone = INDEX_NONE;
 	FString ZoneName;
 	FString Words;
+	FString Light; // by night only (the row seanights): the moon, and whose radar finds the range
 	FSeaOfferSide Mine;
 	FSeaOfferSide Theirs;
 	float Chance = 0.5f;

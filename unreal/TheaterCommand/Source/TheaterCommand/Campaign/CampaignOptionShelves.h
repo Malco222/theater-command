@@ -100,7 +100,7 @@ namespace OptionShelves
 			{ TEXT("splitsalerule"), TEXT("towns") }, { TEXT("borderwatchrule"), TEXT("towns") }, { TEXT("surplusrule"), TEXT("towns") },
 			// ---- THE SEA
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
-			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
+			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaordersrule"), TEXT("sea") }, { TEXT("seanightsrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
 			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
 			{ TEXT("secondwaverule"), TEXT("sea") },

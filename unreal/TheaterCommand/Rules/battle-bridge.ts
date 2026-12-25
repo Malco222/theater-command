@@ -821,10 +821,12 @@ export function battleCalls(h: BattleHooks) {
   function seaBegin(ticket: SeaTicket, P: FieldLook, settle: (r: FieldResult) => object) {
     const sim = new SeaSim(ticket);
     const ses = begin(sim, (r) => { const out = settle(r); return 'after' in out ? out : { ...out, after: seaAfter(ticket, r, ses.me) }; });
+    const look = sceneField(ticket, sim, P);
     return {
-      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}) },
-      head: seaHead(ticket, ses.me), look: sceneField(ticket, sim, P), view: viewOut(ses, sim.view(ses.me)),
+      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before. By night the
+      // desk hears of it here: the moon, whose radar finds the range, and how far star shell reaches)
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}), ...(look.night ? { night: look.night } : {}) },
+      head: seaHead(ticket, ses.me), look, view: viewOut(ses, sim.view(ses.me)),
     };
   }
   /** What battleEnd answers of a fleet action beside its after card. */

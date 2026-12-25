@@ -88,6 +88,7 @@ namespace SeaFeed
 			Out.MoonFrom = Moon.IsObject() ? Moon["from"].Num(180.0) : 180.0;
 			Out.Seeing = std::max(0.0, Light["vis"].Num(0.0));
 		}
+		Out.bByNight = Out.bLight && J["night"]["star"].IsObject();
 		const Json& Subs = J["subs"];
 		Out.ScopeKeel = std::max(1.0, Subs["scope"].Num(Out.ScopeKeel));
 		Out.DeepKeel = std::max(Out.ScopeKeel, Subs["deep"].Num(Out.DeepKeel));
@@ -189,6 +190,7 @@ namespace SeaFeed
 				}
 			}
 			P.GunOn = X["gun"].IsNumber() ? X["gun"].Int() : -1;
+			P.bUnseen = X["unseen"].Truth(false);
 			// (her gun's bore where the battle names it, as last told: a boat's gun is the same gun all night; a bore past any
 			// ship's deck gun is not read)
 			if (X["gunMm"].IsNumber() && X["gunMm"].Num() > 0.0 && X["gunMm"].Num() <= 200.0) P.GunMm = X["gunMm"].Num();
@@ -235,6 +237,10 @@ namespace SeaFeed
 			Out.Share = X["share"].Num(0.0);
 			Out.Cls = X["cls"].Str("");
 			Out.Why = X["why"].Str("");
+			// (a fleet action by night: a salvo let go by ships the other side has not made out; a star shell's flight and burning)
+			Out.bUnseen = X["unseen"].Truth(false);
+			Out.In = std::clamp(X["in"].Num(0.0), 0.0, 120.0);
+			Out.Burn = std::clamp(X["burn"].Num(0.0), 0.0, 300.0);
 			Out.Hand = X["hand"].Int(0);
 			Out.Course = X["course"].Num(0.0);
 			// (a negative hull is "not known", as absent: never read as a ship worn through)

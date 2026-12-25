@@ -437,7 +437,7 @@ struct FCustomPage
 	TArray<FCustomChip> Places; // the battlefields of the kind chosen, only those that passed the art director and the Mac
 	TArray<FCustomChip> Sizes; // the treasury
 	TArray<FCustomChip> Roles; // attack, defend
-	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky
+	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky; at sea, where it is offered: by day or by night
 	FText PlaceBlurb;
 	FCustomSideView Mine;
 	FCustomSideView Theirs;
@@ -452,11 +452,13 @@ struct FCustomState
 {
 	TSharedPtr<FJsonObject> Offer; // TC.customOffer, read once
 	bool bOfferSea = false; // it was asked for with the sea (read again when the row seacommand is turned on or off)
+	bool bOfferNight = false; // and with battles at sea by night (the row seanights)
 	FString Domain = TEXT("land");
 	FString Place, AirPlace, SeaPlace;
 	FString Size = TEXT("battle");
 	FString Role = TEXT("att");
-	FString Kind = TEXT("bomb");
+	FString Kind = TEXT("bomb"); // in the air
+	FString SeaKind = TEXT("day"); // at sea, where a night battle is offered
 	int32 Nat[2] = { 0, 1 }; // his and the computer's, as places in the offer's list of nations
 	int32 Kit[2] = { 3, 3 };
 	int32 Train[2] = { 2, 2 }; // 1 raw to 4 veteran
@@ -466,6 +468,9 @@ struct FCustomState
 	bool bPicked = false; // his own army has been made at least once
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
+
+	/** A battle at sea by night is on the page. */
+	bool IsSeaNight() const { return bOfferNight && Domain == TEXT("sea") && SeaKind == TEXT("night"); }
 };
 
 /** The opening screen: where a campaign can begin and as whom, and the campaign saved on this computer if there is one. */
