@@ -107,6 +107,44 @@ in 100 of the turned guns the test asks for have one. Then:
 
 Off, or on a ship without a measured file (`Content/Models/Ships/Mounts`), the guns stand as built and all is as before.
 
+### To her very end (row `seaepic`, `-TheaterSeaEpic=1`, OFF until the owner's yes; only with `seagrand` ON)
+
+Eight whole battles, watched as section 1 films them, fell short in one way above all: the camera left a sinking ship after a few
+seconds, while she had only begun to lean, and a magazine was seen from so near that most of it was out of the picture. Five shots
+more (`Director::bEpic`); without the row not one picture of a battle changes (23 films, byte for byte).
+
+- **Going under** (`LastOf`): from a boat that lies still, 4 m over the water among her people, as she rears up, rolls over or
+  slides down, until the sea has closed over her and her last air has come up. A battleship, a cruiser and a carrier get two such
+  pictures where there is time, a destroyer one, and never one destroyer straight after another; the third destroyer to go in a
+  battle, and those after her, give way to other pictures.
+- **Blowing up** (`Blast`): from low on the water, 560 to 1,500 m off (5.4 times her length), so that the column of fire and the
+  cloud, one and a half times her length high within seconds, stand whole in it. It cuts in at once, whatever else is on.
+- **Past her guns** (`Shoulder`): a long glass behind a ship and a little to one side of her line of fire. She fills half the
+  picture and fires; the one she fires at, a mile or ten off, stands small beside her with the salvo falling round him.
+- **Bracketed** (`Bracket`): a long glass from 750 to 1,700 m at a ship as a salvo falls round her: the columns of water before and
+  behind her stand as tall as she does. (Columns are kept for shells near the eye, `SeaShow::ColumnRoom::KeptWithin`; for this
+  shot that reaches as far as the ship, `Director::KeepsWithin`.)
+- **Sweeping in** (`Sweep`): the film's first picture, 12 seconds along the player's flagship from astern, up past her masts, and
+  to rest over her guns looking the way the enemy is.
+
+**How she goes** is written once, in `Battle/ShipEnd.h`: `Lies` (depth, pitch, roll, break by the clock) is what
+`AAirStage::MoveShip` lays her by, moved there without a change (`end_test`: 456,960 poses, bit for bit), and what the camera and
+the cloud's drawings know her end by. `Boards` is how high her side stands over the water, measured on the finer models; `Shows`
+the stretch of her still over the sea; `Under` when the last of it goes; `LastAir` where and when her last air comes up (over the
+end that goes last, 2.5 seconds before that); `Acts` what of it is worth a picture. The stage tells the camera of each ship's end
+(`SeaDirector::Doom`, `AAirStage::GoesDown`).
+
+**The frame** looks at the middle of what still stands over the water, not at her middle, which is long under by then, and in the
+end at where the last air comes up. The boat lies as near as shows that stretch, the water before it and the top of the raised end
+the whole time: about 90 to 350 m.
+
+**Steam and boiling water.** Seen from there, the kit's painted steam and boil read as balls of cotton wool. `battle-fx-sea-end.json`
+is laid over the kit's recipe with this row only: `steam.vent` out of the filmed smoke (`Battle::SteamFilm`), `sizes.churn` out of
+the filmed water (`Battle::FilmBoil`, `FilmVeil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off.
+They need the film's sheets (rows `seafire` and `splashfilm`); without those the painted ones stay.
+
+A battle run faster than two and a half times shows neither her end nor the sweep: a ship that goes under that fast is a toy's.
+
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
 It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of
@@ -131,7 +169,9 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 
 - `Tools/sea_grand/run.sh`: the shaking, the hour and its light, and the scene's lines (seconds).
 - `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
-  pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact.
+  pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact. Word `epic` in a
+  line films it with `seaepic` too: that what still shows of a sinking ship, and the place of her last air, are in the picture.
+  `end_test` holds `ShipEnd` to the poses the stage laid ships by before, and its acts, sides and last air to every kind of end.
 - `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
   gun that turns at six turns between those it was baked at, a living crew about it (`ShipCrew::Crew`) against where the camera
   takes the men to be; six of `sea_director`'s battles are filmed with those shots, with the
@@ -148,3 +188,6 @@ beside a real hull, the tags over ships while the picture leans, and frames a se
 flash and smoke hide its crew; with `seagunsturn`, how long the picture of the cut itself takes (it lays ships, guns and men
 twice), and that no gun swings round in the first moments of a shot.
 `Tools/sea_live/mac/aboard` is a battle for it, with a picture wherever such a shot came in the cloud.
+For `seaepic`: frames a second while a great ship goes under close by (filmed steam, boil and smoke at once, 90 to 350 m off),
+the light on a hull seen from the water against a low sun, and whether the last breath meets the sea without a seam.
+`Tools/sea_live/mac/end` is a battle for it (add `-TheaterSeaEpic=1` while the row is off).

@@ -5,6 +5,7 @@
 #include "Battle/ShipLooks.h"
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
 #include "Battle/SeaFlags.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipGunPlaces.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
@@ -385,6 +386,12 @@ public:
 	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
 	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
 	void LightOil(int32 Id, double Now);
+	/** How a ship goes down (Battle/ShipEnd.h), for the film camera, which waits for the moment she rears up or rolls over: what the
+	 * stage lays her by, the seconds since her end began at her end's own pace, and that pace. False: she is afloat, or gone. */
+	bool GoesDown(int32 Id, double Now, ShipEnd::Hers& Out, double& OutT, double& OutPace) const;
+	/** Whether a ship that the sea closes over sends up her last air in one great boil (the recipe's churn_last, which
+	 * battle-fx-sea-end.json has: lay that over first). Off unless said. */
+	void LastBreath(bool bOn) { bLastBreath = bOn; }
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/**
@@ -499,6 +506,8 @@ private:
 		FVector GoesFrom = FVector::ZeroVector;
 		double GoesAt = -1.0;
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
+		double BreathesAt = -1.0, BreathesOver = 0.0; // (LastBreath: ShipEnd::LastAir; below 0, not worked out yet)
+		bool bBreathed = false;
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		ShipRock::Rock Rocks;     // (SetRocking) the blows she still moves from
@@ -764,6 +773,11 @@ private:
 	FVector2D ShoreAt(double East, double North) const;
 	void LayShip(const FStageShip& Given);
 	void MoveShip(FShip& Ship, double Now);
+	/** The side she lists to as she goes down (1: her port side down), and all that lays her then. */
+	static double EndSideOf(const FShip& Ship);
+	static ShipEnd::Hers EndOf(const FShip& Ship);
+	bool bLastBreath = false;
+	void Breathe(FShip& Ship, const FVector& At, double T); // (LastBreath)
 	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();

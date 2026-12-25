@@ -273,6 +273,20 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	return true;
 }
 
+void ASeaBattle::WatchEnds()
+{
+	struct FEnds : SeaDirector::Doom
+	{
+		explicit FEnds(const ASeaBattle& In) : Of(In) {}
+		virtual bool Goes(int Key, double BattleT, ShipEnd::Hers& Out, double& OutT, double& OutPace) const override
+		{
+			return Of.Stage && Of.Stage->GoesDown(Key, BattleT, Out, OutT, OutPace);
+		}
+		const ASeaBattle& Of;
+	};
+	FilmDoom = MakeShared<FEnds>(*this);
+}
+
 void ASeaBattle::BoardShips()
 {
 	// (what every place at every gun and off every rail shows, worked out beforehand on her finest model: Tools/sea_aboard/bake.sh)
@@ -387,6 +401,8 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		{
 			L.Film.bGrand = true;
 			L.Film.Men = FilmMen.Get();
+			L.Film.bEpic = FilmDoom.IsValid();
+			L.Film.Dying = FilmDoom.Get();
 			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
 		}
 		Filmed = L.Film.Frame(In, BattleT);
@@ -403,6 +419,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		GrandFelt = bFilm ? 1.0 : 0.35;
 		GrandRoll = L.Seen.Roll;
 		GrandKept = bFilm ? L.Film.KeepsColumns() : 0;
+		GrandKeptWithin = L.Film.KeepsWithin();
 	}
 	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;
