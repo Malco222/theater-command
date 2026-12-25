@@ -37,7 +37,7 @@ import { boundBy, vowOf } from './promised';
 import { quietArmyOf } from './radiosilence';
 import { covered } from './reserves';
 import { blocked } from './rivers';
-import { holdsLine, lullKey, standsThisMonth } from './round';
+import { postedByHim, standsThisMonth } from './round';
 import { inExile } from './exile';
 import { seatLeftOpen } from './seat';
 import { ghostAt } from './spyreport';
@@ -93,8 +93,7 @@ export interface GoodAttack {
 /** True for a corps he has given no order of his own: only these are put into an attack for him. */
 export const unbidden = (g: Game, c: Corps): boolean => (marchOf(g, c) < 0 || staffMarch(g, c)) && atEase(g, c);
 /** The same, his marches left aside. */
-const atEase = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c)
-  && (!holdsLine(g, c) || g.flags[lullKey(c.id)] >> 1 === c.reg + 1);
+const atEase = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c) && !postedByHim(g, c);
 /**
  * A corps he sent on a march of its own that stands at the gate: the place it marches to is held or besieged by the enemy,
  * and beside it. The attack there is what he sent it for. (Find 38 of the playtest of 25 December 2026: two corps sent to

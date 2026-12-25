@@ -31,7 +31,7 @@ import { armyRound, atFront, holdArmy, holdsLine, lullKey, wantsOrder } from './
 import { seatLeftOpen } from './seat';
 import { ghostAt, ghostsOf } from './spyreport';
 import { heldNow, mustHold, takenOn } from './takenheld';
-import { attackOutlook, candidates, marchOutlook, openingForce, reach, seatHeldBack, stormOutlook, townSiege, whyNotAttack } from './turn';
+import { attackOutlook, candidates, marchOutlook, openingForce, reach, seatHeldBack, stormOutlook, toldToStay, townSiege, whyNotAttack } from './turn';
 
 /** The chance from which an attack is worth asking him about: find 10's own line, a toss-up or better on the attack's card. */
 export const FAIR = 0.4;
@@ -98,12 +98,13 @@ const wings = (g: Game): string => { let n = 0; for (const f of g.airFleets) if 
 
 /**
  * The chance the attack's card would open with for this province: everyone the roads will carry, but not the army of his
- * capital where its going would leave the city open (turn.ts openingForce), or with that army where `seat` asks.
+ * capital where its going would leave the city open, nor the armies he told to stay where they are (turn.ts openingForce); or
+ * with his capital's army where `seat` asks.
  */
 function chanceAt(g: Game, r: Region, seat: boolean, air: string, asked: Map<string, number>): number {
   const key = `${seat ? 'c' : 'f'}${r.id}`, was = asked.get(key);
   if (was !== undefined) return was; // (two armies beside one province: one attack)
-  const all = candidates(g, r);
+  const stay = toldToStay(g, [], r), all = stay.length ? candidates(g, r).filter((c) => !stay.some((x) => x.c === c)) : candidates(g, r);
   const v = !all.length ? -1 : keep(g, key, `${mark(all)}/${mark(r.units)}/${r.ctrl}${r.fort?.lv ?? 0}/${air}`, () => {
     const back = seatHeldBack(g, [], r);
     if (seat && !back) return -1; // (nobody was held back: the forecast without `seat` is the same one)

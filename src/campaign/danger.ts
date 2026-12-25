@@ -40,6 +40,8 @@ import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeV
 import { townName } from './towns';
 import { noScript } from './noscript';
 import { PARLEY, claimShut } from './parley';
+import { vowKey } from './promised';
+import { postedByHim } from './round';
 import { yieldBand } from './yield';
 import { attackOutlook, current, openingForce, reach, verdictOf, type Outlook, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
@@ -637,12 +639,12 @@ function attackLook(g: Game, nat: string, picked: Corps[], r: Region): Outlook |
   if (!picked.length || nat !== g.human || g.supplyDirty) return null;
   let memo = lookKept.get(g);
   if (!memo || memo.turn !== g.turn) { memo = { turn: g.turn, by: new Map() }; lookKept.set(g, memo); }
-  const mark = (u: Corps): string => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}:${u.general ?? ''}:${u.dug ? 1 : 0}:${g.intel.known?.[u.id] ?? ''}`;
+  const mark = (u: Corps): string => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}:${u.general ?? ''}:${u.dug ? 1 : 0}:${g.intel.known?.[u.id] ?? ''}:${postedByHim(g, u) ? 1 : 0}`;
   const beside: string[] = [];
   for (const j of r.nb) for (const u of g.regions[j].units) if (!u.dead && allied(g, u.nat, nat)) beside.push(mark(u));
   let sky = g.airReports.length;
   for (const f of g.airFleets) if (f.nat === nat) sky = (sky * 31 + f.id * 7 + f.base * 5 + f.target * 3 + f.mission.length + Math.round(f.ftr + f.bmr)) % 1000000007;
-  const key = `${r.id}|${sky}|${picked.map((c) => c.id).join(',')}|${beside.join(',')}|${r.units.filter((u) => !u.dead).map(mark).join(',')}`;
+  const key = `${r.id}|${sky}|${vowKey(g)}|${picked.map((c) => c.id).join(',')}|${beside.join(',')}|${r.units.filter((u) => !u.dead).map(mark).join(',')}`;
   const known = memo.by.get(key);
   if (known !== undefined) return known;
   let look: Outlook | null = null;

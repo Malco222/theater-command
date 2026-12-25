@@ -51,6 +51,8 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
+import { boundBy } from './promised';
+import { postedByHim } from './round';
 import { parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -687,6 +689,19 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /**
+ * (Release 2, 25 December 2026) The corps in reach of an attack that stand where they stand by his own word and that he
+ * did not pick for it: told to hold their line (round.ts), or promised to an ally in that place (promised.ts). The staff
+ * leaves them where they are when it widens an attack, as the presses of MOVE THE ARMY do: until then a right-click beside
+ * an army he had posted took it off its post, for every corps that fights follows up. On his own order they go: picked by
+ * hand, or by "send everyone".
+ */
+export function toldToStay(g: Game, picked: readonly Corps[], target: Region): { c: Corps; word: boolean }[] {
+  if (g.human === null) return [];
+  const sworn = boundBy(g);
+  return candidates(g, target).filter((c) => !picked.includes(c) && (postedByHim(g, c) || sworn.has(c.id))).map((c) => ({ c, word: sworn.has(c.id) }));
+}
+
+/**
  * The force an attack card opens with (both interfaces): the corps the player picked, unless everyone the roads
  * will carry makes a better attack of it, in which case everyone in reach, for the player to take corps out of.
  * 'widened' says the staff brought more in than were picked.
@@ -694,7 +709,9 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 export function openingForce(g: Game, picked: Corps[], target: Region): { corps: Corps[]; widened: boolean } {
   // (Release 2) ...but never, by itself, the army that holds his capital where its going would leave the city open.
   const back = seatHeldBack(g, picked, target);
-  const all = back ? candidates(g, target).filter((c) => !back.corps.includes(c)) : candidates(g, target);
+  // (...nor an army he told to hold its line, or promised an ally there.)
+  const stay = new Set([...(back?.corps ?? []), ...toldToStay(g, picked, target).map((x) => x.c)]);
+  const all = stay.size ? candidates(g, target).filter((c) => !stay.has(c)) : candidates(g, target);
   if (all.length <= picked.length) return { corps: picked, widened: false };
   const mine = previewAttack(g, picked, target), full = previewAttack(g, all, target);
   if (full && (!mine || full.odds > mine.odds * 1.02)) return { corps: all, widened: true };

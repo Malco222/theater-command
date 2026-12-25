@@ -251,7 +251,7 @@ import { warGoesOn } from '../../../src/campaign/domination';
 import { atSea as fleetAtSea, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
 import { arrivalWaitOf, FROMWAIT_ROW, fromWaitOn, setFromWait } from '../../../src/campaign/arrivalwaits';
-import { airfieldsSeen, announcements, attackOutlook, turnsOnReport, openingForce, seatHeldBack, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap, chanceAfterProbe } from '../../../src/campaign/turn';
+import { airfieldsSeen, announcements, attackOutlook, turnsOnReport, openingForce, seatHeldBack, toldToStay, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap, chanceAfterProbe } from '../../../src/campaign/turn';
 import { STARTS } from './starts';
 import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
@@ -4370,6 +4370,25 @@ function barredCard(s: Game, ids: number[], to: number, alone: string) {
   };
 }
 
+/** The corps the staff left where he told them to stay (turn.ts toldToStay), by place: those on his order to hold, and those on his word to an ally. */
+function postsOf(s: Game, told: ReturnType<typeof toldToStay>): { held: string; word: string; many: boolean } {
+  const where = (word: boolean): string[] => [...new Set(told.filter((x) => x.word === word).map((x) => s.regions[x.c.reg].name))];
+  const held = where(false), word = where(true);
+  return { held: held.length ? `your ${held.length === 1 ? 'army' : 'armies'} at ${listOf(held)}` : '', word: word.length ? `the troops you promised an ally at ${listOf(word)}` : '', many: held.length > 1 };
+}
+/** What the staff brought in, `said`, with those it left at their posts: in the same sentence, or in one of its own where that sentence names his capital's army already. */
+function leftAtPost(s: Game, told: ReturnType<typeof toldToStay>, said: string, own: boolean): string {
+  const p = postsOf(s, told);
+  if (own) return `${said} ${upFirst([p.held, p.word].filter(Boolean).join(' and '))} ${p.many || p.word ? 'stay' : 'stays'} too, as you ordered.`;
+  const who = [p.held ? `${p.held}, which you told to hold ${p.many ? 'their lines' : 'its line'}` : '', p.word].filter(Boolean).join(', and ');
+  return said.replace('every corps the roads will carry.', `every corps the roads will carry, except ${who}.`);
+}
+/** Beside the offer to send everyone: whom it would take off a post. `also`: his capital's army was named before. */
+function offPost(s: Game, told: ReturnType<typeof toldToStay>, also: boolean): string {
+  const p = postsOf(s, told);
+  return [p.held ? `That would ${also ? 'also ' : ''}take ${p.held} off the ${p.many ? 'lines' : 'line'} you told ${p.many ? 'them' : 'it'} to hold.` : '', p.word ? `That would ${also || p.held ? 'also ' : ''}take away ${p.word}.` : ''].filter(Boolean).join(' ');
+}
+
 // (Speed, second round.) `glance` is the pointer's tip, which reads only the odds: it leaves out the row that offers to
 // soften the line first, which asks after every air group that could fly at it and was nineteen parts in twenty of the
 // time this took. The attack card never asks with `glance`, and gets the whole answer as before.
@@ -4419,12 +4438,16 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   // (..."the rest of" it, here and in the staff's sentence below, where some of that army is on the card by his own pick.)
   const part = !!s.human && onCard.some((c) => c.reg === s.nations[s.human!].capital);
   if (back && mass) mass = { ...mass, note: `${mass.note} That would take ${part ? 'the rest of your army' : 'your army'} out of ${seat}, your capital, while ${seatWhy}.` };
+  // (Release 2, toldToStay) The armies he posted himself, or promised an ally, that the staff leaves where they are.
+  const told = glance ? [] : toldToStay(s, onCard, s.regions[to]).filter((x) => !back?.corps.includes(x.c));
+  if (told.length && mass) mass = { ...mass, note: `${mass.note} ${offPost(s, told, !!back)}` };
   // (Version 63) What was brought in over the pick, in a sentence.
   let opened = '';
   if (pickedIds.length && look) {
     const mine = corpsById(s, pickedIds), mineLook = mine.length ? attackOutlook(s, mine, s.regions[to]) : null;
     opened = `The staff has brought in every corps the roads will carry. ${corps.length === 1 ? 'One corps goes' : `${corps.length} corps go`} in at ${look.odds.toFixed(2)} to 1${mineLook ? `, where the ${mine.length === 1 ? 'corps' : `${mine.length} corps`} you picked ${mine.length === 1 ? 'reads' : 'read'} ${mineLook.odds.toFixed(2)} to 1` : ''}.`;
     if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except ${part ? 'the rest of your army' : 'your army'} in ${seat}: it holds your capital, and ${seatWhy}.`);
+    if (told.length) opened = leftAtPost(s, told, opened, !!back);
   }
   // (Release 2, seat.ts) His own order takes troops out of his capital while an enemy army is near the city (picked by
   // hand, or by the offer to send everyone): the ticket says what a win would do, since every corps that fights follows up.
