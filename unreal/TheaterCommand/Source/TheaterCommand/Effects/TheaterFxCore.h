@@ -401,6 +401,8 @@ namespace TheaterFx
 		// last game.trail_cut_fade_s before it, and the trail goes from its old end)
 		uint32_t TrailRun = 0;
 		double CutAt = 1.0e18;
+		// (Battle::PlumePast: laid with its age on it, it comes into sight from here, over as long as a cut piece takes to go)
+		double DawnAt = -1.0e18;
 		Rgb PaleUpCol, PaleUpLit;
 		// (the far form, Battle::FarLay: 0, anything else, drawn as ever. 1, a piece of a near burst that has a far form
 		// too (a bomb of a stick), drawn while FarAt, where it struck, is within the draw range; 2, a piece of that far
@@ -776,6 +778,15 @@ namespace TheaterFx
 		/** That vent is on a moving ship: once a frame, where it is now, the way it blows and the ship's velocity
 		 * there (metres a second). Its steam is born at the vent as it moves and torn astern. */
 		void SteamMove(double Now, int Id, const Vec& At, const Vec& Way, const Vec& Velocity);
+		/** A running funnel's smoke made whole, for a scene that cuts or leaps ahead: called in TrailMove's place. After a
+		 * leap of a few seconds the smoke she let go meanwhile is laid; after a longer one, or on a funnel just started, all
+		 * that hangs behind a ship who has steamed so for as long as it lasts, and what the funnel had in the air goes.
+		 * Eye: where she is seen from now (a far ship's puffs are laid fewer and bigger). bAtOnce: there in the next picture
+		 * (behind a cut), else come into sight as PlumeGone's goes out of it. */
+		void PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce);
+		/** A funnel's trail stopped and its smoke taken away, at once or over a few seconds. TrailStop leaves it to drift, as
+		 * it should where her fires are out; where she steams on, the end it leaves hangs by itself in the empty air. */
+		void PlumeGone(double Now, int Id, bool bAtOnce);
 		/** Ammunition cooking off inside a burning tank (or a ship's gun mount, or aircraft parked on a deck), seen at
 		 * its hatch, At, Across metres wide, opening along Up: Pops sharp pops (held to 0..40) at ragged, quickening
 		 * moments over Over seconds, each a small flash by the flash rule, a grey-black puff, orange embers in short
@@ -1419,6 +1430,7 @@ namespace TheaterFx
 			// and that power a few seconds late, for a sharp rise is her ringing up; the black surge that follows; and the
 			// slow wander of its puffs' climb and drift, each taking most of the last one's)
 			double PlumeOwed = 1.0e9, PowerLate = -1.0, SurgeFrom = 0.0, SurgeUntil = -1.0e18, PlumeRise = 1.0, PlumeSide = 0.0;
+			double PlumeKeeps = -1.0e18; // (PlumePast, laying smoke with its age on it: a puff gone by then is not kept)
 			double Squeeze = 1.0; // (longest_m: the share of its row's time the trail was last laid by, 1 when not squeezed; TrailKind's closing bar takes it)
 			// (Bit::CutAt: this kind's run of the trail, a new one at each TrailKind, and when the row's life ends for the
 			// last piece TrailMove laid; a later call whose first piece would end sooner cuts the pieces before it)
@@ -2501,6 +2513,8 @@ namespace TheaterFx
 		const DustRow& DustRowOf(const std::string& Ground);
 		void TrailPuff(double T, const Vec& At, const Vec& Carry, Trailing& Tr, const TrailRow& Row, Dice& D);
 		void PlumeMove(double Now, Trailing& Tr, const TrailRow& Row, const Vec& At, const Vec& Carry, double PowerIn); // (a funnel's plume, laid by time)
+		static uint32_t PlumeSeedOf(int Id); // (Bit::EvenSeed: one to a trail)
+		void PlumeLift(double Now, int Id, bool bAtOnce); // (PlumeGone's smoke alone: the trail goes on)
 		void Shed(double Now, const Vec& At, const Vec& Vel, const Vec& Throw, double SpanM, double DeckZ, int Sort, Dice& D); // (one piece: Sort 0 a skin plate, 1 a heavy piece, 2 a wing)
 		void FilmBlast(double Now, const Vec& At, const Vec& Vel, double SpanM, double Across, double Hang, double Whiter, uint64_t Seed); // (the ruled fire cloud out of the sea fire's filmed billows: SetFilmFires)
 		void TornFireball(double Now, const Vec& At, const Vec& Vel, double SpanM, Dice& D, double Across = 0.0, double Hang = 0.0, double Whiter = 1.0); // (Across over 0: the ruled fire cloud, that many spans across, its smoke hanging Hang s)

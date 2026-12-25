@@ -298,6 +298,12 @@ public:
 	/** That leak is on something under way: its opening is now at WorldAt, facing Way, going at Velocity (world units
 	 * a second). Every frame while she moves, as BurnMove. The jet leaves the opening and bends astern. */
 	void SteamMove(int32 Id, const FVector& WorldAt, const FVector& Way, const FVector& Velocity);
+	/** A ship's funnel smoke ("funnel") made whole after a cut or a leap of the clock, in TrailMove's place: what she let go
+	 * meanwhile, or, on a trail just started, all that would hang behind her, seen from Eye. bAtOnce: behind a cut; else it
+	 * comes into sight over some seconds. PlumeGone ends such a trail and takes its smoke away the same way, for a ship who
+	 * steams on. */
+	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce);
+	void PlumeGone(double Now, int32 Id, bool bAtOnce);
 	/** Ammunition cooking off at WorldAt (a tank's hatch, a ship's gun mount, aircraft parked on a deck), Up the way
 	 * out of it, the opening AcrossMetres wide: Pops small pops over OverSeconds, each a small flash, a grey-black
 	 * puff, embers in short arcs and now and then a tumbling fragment (never a glowing round going skyward); and
