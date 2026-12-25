@@ -385,7 +385,7 @@ export function promises(g: Game, most = 7): TablePromise[] {
     const mine = v.by === me, who = mine ? v.to : v.by, its = open.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
     // (The month is judged as it closes: a place that fell since then says so at once.)
     const troops = v.kind === 'hold' || v.kind === 'lend', there = troops ? M.standing(g, v) : 0, fell = troops && !v.end && !allied(g, me, fieldCtrl(g, g.regions[v.at!]));
-    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'NO LONGER NEEDED' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.last).toUpperCase()}`;
+    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.last).toUpperCase()}`;
     const tone: Tone = v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
     const buttons: TableButton[] = [];
     if (!v.end && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
