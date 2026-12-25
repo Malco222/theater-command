@@ -235,6 +235,23 @@ namespace
 	TAutoConsoleVariable<int32> CVarLateSheets(
 		TEXT("tc.Speed.LateSheets"), 0,
 		TEXT("0 (as it comes): as the campaign table is built its materials ask for the trees' painted sheet and the towns' at once, and the game's thread waits for their painting (1.6 to 1.8 s of every launch on the Mac). 1: the two pictures are given to their materials just before the towns and woods are built, by when they are painted; the table that stands is the same. The log tells it: \"The campaign map's sheet of trees: painted in N s, N s of them waited for\" and \"Campaign table built in N s\"."));
+	// (Waste, 25 December 2026.) On the whole-world map the rules cross 145 rivers of the wider chart, in 8,257
+	// stretches, and the heights give 3,228 painted courses. To know which painted course is a ruled river itself,
+	// FCampaignGround::Build holds every point of a course against every stretch. A sheet did that for every course in
+	// its own rows of the world, whether any turn of the world brought the course onto the sheet or not: Europe's own
+	// sheet for the rivers of North America and Asia, the two sheets west of Ireland for every river of their
+	// latitudes, of which not one reaches them. Counted in the cloud on stand-ins, five sixths of Europe's matching
+	// went to courses that were then laid nowhere; the Mac's logs of 24 December have "Ground: 995 x 1143 pixels of
+	// paint ... made in 2.4 s" on the whole world against 0.8 to 1.1 s on the smaller map, on the game's own thread at
+	// every launch. With the switch on such a course is passed over before the work, and a place is held against the
+	// ruled stretches within 32 units of it alone. The same waters either way: every picture Build makes is byte for
+	// byte what it was (Tools/ground_rivers). Read here, on the game's own thread, as a sheet's painting begins, and
+	// handed to Build, which may run on another.
+	TAutoConsoleVariable<int32> CVarRiversNear(
+		TEXT("tc.Speed.RiversNear"), 0,
+		TEXT("0 (as it comes): a sheet of ground matches every painted river course in its rows of the world with every ruled stretch of river, as before. 1: only the courses that some turn of the world brings onto the sheet, and each place against the ruled stretches within 32 units of it alone; the pictures that are painted are the same. The log tells it: \"Ground: N x N pixels of paint ... made in N s\", \"Campaign table built in N s\" and \"fine sheet N,N was modelled in N s\". Read as a sheet's painting begins."),
+		ECVF_Default);
+
 	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
 	bool bLeavesOwed = false;
 	bool bTrimOwed = false;
@@ -3302,7 +3319,8 @@ namespace
 void ACampaignMapActor::PaintGround()
 {
 	const double StartTime = FPlatformTime::Seconds();
-	Paint.Build(Data, Terrain, VerticalScale);
+	// (tc.Speed.RiversNear: read here, on the game's own thread, as the painting begins)
+	Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread());
 
 	// The pictures the land's colour comes from: one pixel for every point of the terrain.
 	GroundPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
@@ -4478,13 +4496,15 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
 			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, HazeThen = MoveTemp(Haze)]()
+			// (tc.Speed.RiversNear: read here, on the game's own thread, and handed to the sheet's painting by value)
+			const int32 RiversNearThen = CVarRiversNear.GetValueOnGameThread();
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
 				const double Apron = 36.0;
 				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true);
-				Sheet->Paint.Build(*Map, Sheet->Shape, Scale);
+				Sheet->Paint.Build(*Map, Sheet->Shape, Scale, RiversNearThen);
 				if (bAside)
 				{
 					PrepareFineSheet(*Sheet, HazeThen, Hard, SouthHard);
