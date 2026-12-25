@@ -22,7 +22,14 @@ most it took in any one frame, and the long frames it had a share of (not the fr
 switch back to 0 and the game pays every piece still owed at once: that one is said apart). The same for each stop of the tour, and for the
 frame that opens the war.
 
-    python3 -I piecesspread.py <the launch's log, .gz or not>
+    python3 -I piecesspread.py [--switch=tc.Speed.KeepShips] <the launch's log, .gz or not>
+
+Another switch of the same frames is read the same way (--switch=NAME: the blocks are cut at ITS set lines; the piece
+speed-keepships, keep-ships.steps.txt, tc.Speed.KeepShips 0, 1, 1, 0: a fleet made again keeps the ships that stand
+there). Its flight also holds one view still, several "look-at" steps of one place in a row, and the reader takes the
+five seconds' lines that lie wholly inside that stretch,
+    Speed: 5.0 s, 47.0 frames a second (worst frame 51.5 ms; ...); game 12.0 ms, draw 21.3 ms, graphics chip 16.9 ms
+for the draw thread's ms a frame each way: the ships of a fleet at sea are handed to it every frame without the switch.
 
 SPARES where every twin with the switch is under every twin without it; NOT TO BE TOLD where they overlap. NO READING
 where the log has no step that set the switch, the switch did not hold, a block has no month's laying, or the game
@@ -47,8 +54,20 @@ STOP = re.compile(r'Tour near him: stop (\d+) of (\d+) \(([^)]*)\)')
 OVER = re.compile(r'Tour near him: over after (\d+) of (\d+) stops')
 STALL = re.compile(r"Calm travel: a frame of (\d+) ms fell in the eye's travel")
 ENDED = re.compile(r'Speed: the rules took ([\d.]+) ms over endMonth')
+FRAMES = re.compile(r'Speed: ([\d.]+) s, ([\d.]+) frames a second \(worst frame ([\d.]+) ms;[^)]*\); game ([\d.]+) ms, draw ([\d.]+) ms, graphics chip ([\d.]+) ms')
+STEP = re.compile(r'Steps: (\d+) \(line \d+\) (\S+) ?(.*?): [A-Z]')
+OWN = 'tc.Speed.PiecesSpread'    # (the switch this reader was written for; --switch names another)
+SWITCH = OWN
 AFTER = 2.0    # (s after a month's laying in which a long frame with KeepPieces is "the frames after")
 SHARE = 5.0    # (ms of KeepPieces in a long frame from which the frame is named)
+
+
+def for_switch(name):
+    """The blocks cut at another switch's lines than the pieces' own."""
+    global SET, LAUNCH, SWITCH
+    SWITCH = name
+    SET = re.compile(SET.pattern.replace(re.escape(OWN), re.escape(name)))
+    LAUNCH = re.compile(LAUNCH.pattern.replace(re.escape(OWN), re.escape(name)))
 
 
 def lines(path):
@@ -70,7 +89,7 @@ def number(word):
 
 
 def new_block(way, how):
-    return dict(way=way, how=how, opened=None, months=[], stalls=[], keep_worst=0.0, keep_frames=[], windows=0, named=False, turned_off=False, paid=[])
+    return dict(way=way, how=how, opened=None, months=[], stalls=[], keep_worst=0.0, keep_frames=[], windows=0, named=False, turned_off=False, paid=[], steady=[], place=None)
 
 
 def new_month():
@@ -81,6 +100,7 @@ def read(path):
     """The log cut into blocks at each step that set the switch; None for the first block's way where the launch did not say."""
     blocks = [new_block(None, 'as launched')]
     month, last, laid_at, wants_month = None, None, None, False
+    look = None    # (a view held still: the place of the look-at step last done, since when, and the five seconds' lines since)
     for t, text in lines(path):
         m = LAUNCH.search(text)
         if m and len(blocks) == 1 and blocks[0]['way'] is None:
@@ -94,8 +114,27 @@ def read(path):
             # doing between two wars, which no month of play has)
             blocks[-1]['turned_off'] = bool(before and before > 0.0 and blocks[-1]['way'] is not None and blocks[-1]['way'] <= 0.0)
             month, last, laid_at, wants_month = None, None, None, False
+            look = None
             continue
         b = blocks[-1]
+        m = STEP.search(text)
+        if m:
+            # (a step's line is written when the step is done: after a look-at's the eye stands at its place, and it stands
+            # there until a step that is no look-at of the same place is done)
+            if m[2] == 'look-at' and look is not None and look['place'] == m[3]:
+                b['steady'] += [w for w in look['pending'] if w['t'] - w['secs'] >= look['since']]
+                b['place'] = m[3]
+                look['pending'] = []
+            elif m[2] == 'look-at':
+                look = dict(place=m[3], since=t, pending=[])
+            else:
+                look = None
+            continue
+        m = FRAMES.search(text)
+        if m:
+            if look is not None:
+                look['pending'].append(dict(t=t, secs=float(m[1]), rate=float(m[2]), game=float(m[4]), draw=float(m[5]), chip=float(m[6])))
+            continue
         if ENDED.search(text):
             # (the rules have played a month: what is laid from here on is that month's tour and its last picture)
             month = new_month()
@@ -153,16 +192,18 @@ def both(values, fmt='%.0f'):
     return 'none' if not said else said[0] if len(set(said)) == 1 else ' and '.join(said)
 
 
-def told(off, on):
+def told(off, on, fmt='%.0f'):
     """What the switch does to a figure: every twin with it under every twin without it, or not to be told."""
     if not off or not on:
         return 'no twin to set beside it'
     less = st.mean(off) - st.mean(on)
     if max(on) < min(off):
-        return 'SPARES %.0f ms' % less + ('' if len(off) > 1 and len(on) > 1 else ' with a single twin on one side: a hint')
+        return ('SPARES ' + fmt + ' ms') % less + ('' if len(off) > 1 and len(on) > 1 else ' with a single twin on one side: a hint')
     if min(on) > max(off):
-        return 'COSTS %.0f ms MORE WITH THE SWITCH' % -less
-    return 'NOT TO BE TOLD (%+.0f ms with the switch, the twins overlap)' % -less
+        return ('COSTS ' + fmt + ' ms MORE WITH THE SWITCH') % -less
+    if (fmt % abs(less)).strip('0.') == '':
+        return 'NOT TO BE TOLD (no difference, the twins overlap)'
+    return ('NOT TO BE TOLD (' + fmt.replace('%', '%+') + ' ms with the switch, the twins overlap)') % -less
 
 
 def pieces(frame):
@@ -196,11 +237,17 @@ def say_frame(frame):
 
 
 def main(argv):
-    if len(argv) != 1:
+    named = [a.split('=', 1)[1] for a in argv if a.startswith('--switch=')]
+    argv = [a for a in argv if not a.startswith('--switch=')]
+    if len(argv) != 1 or len(named) > 1 or any(not n.startswith('tc.') for n in named):
         print(__doc__)
         return 2
+    if named and named[0] != OWN:
+        for_switch(named[0])
     blocks = read(argv[0])
     head = "== THE CAMPAIGN MAP'S ARMIES AND FLEETS AT A MONTH'S END, ALL MADE AT ONCE OR ONLY THOSE IN SIGHT (tc.Speed.PiecesSpread)"
+    if SWITCH != OWN:
+        head = "== THE CAMPAIGN MAP'S ARMIES AND FLEETS AT A MONTH'S END AND IN A VIEW HELD STILL, WITHOUT AND WITH %s" % SWITCH
     if len(blocks) == 1:
         print(head + ': NO READING: the log has no step that set the switch ("set" is not a verb of this game\'s step player, or the step file is another)')
         return 0
@@ -242,11 +289,16 @@ def main(argv):
             for j, frame in enumerate(month['stops']):
                 print('         a frame that lays a stop: ' + say_frame(frame))
             print('         the frame that lays the month: ' + say_frame(month['laid']))
+        if b['steady']:
+            print('      the view held still (look-at %s): %d five seconds\' lines wholly inside it, the draw thread %.1f ms a frame at the median (%.1f to %.1f), the game thread %.1f, the graphics chip %.1f, %.1f frames a second' % (
+                b['place'], len(b['steady']), st.median(w['draw'] for w in b['steady']), min(w['draw'] for w in b['steady']), max(w['draw'] for w in b['steady']),
+                st.median(w['game'] for w in b['steady']), st.median(w['chip'] for w in b['steady']), st.median(w['rate'] for w in b['steady'])))
         keep = sorted(b['keep_frames'], key=lambda f: -f['keep'])
-        print('      KeepPieces: at most %.1f ms in any one frame by the five seconds\' lines (%d of them); %d long frames had %g ms of it or more%s' % (
-            b['keep_worst'], b['windows'], len(keep), SHARE,
-            '' if not keep else ', the most %.1f ms in a frame of %.0f on the game thread; %d of them within %g s after a month was laid' % (
-                keep[0]['keep'], keep[0]['game'], sum(1 for f in keep if f['after']), AFTER)))
+        if SWITCH == OWN or keep or b['keep_worst'] > 0.0:
+            print('      KeepPieces: at most %.1f ms in any one frame by the five seconds\' lines (%d of them); %d long frames had %g ms of it or more%s' % (
+                b['keep_worst'], b['windows'], len(keep), SHARE,
+                '' if not keep else ', the most %.1f ms in a frame of %.0f on the game thread; %d of them within %g s after a month was laid' % (
+                    keep[0]['keep'], keep[0]['game'], sum(1 for f in keep if f['after']), AFTER)))
         print('      frames over a tenth of a second in the eye\'s calm travel: %d%s' % (
             len(b['stalls']), '' if not b['stalls'] else ' (%s ms)' % ', '.join(str(s) for s in b['stalls'][:12])))
     # (the same war opened again plays the same months: where it did not, a frame has no twin)
@@ -276,6 +328,9 @@ def main(argv):
         print('      ShowArmies in it %s at 0, %s with the switch; made in it at 0: %s; with the switch: %s' % (both(armies['off']), both(armies['on']), many('off'), many('on')))
         if not any('ShowFleets' in f['jobs'] for f in laid['off'] + laid['on']):
             print('      (ShowFleets is no timed job of this game: the fleets\' pieces are in BuildPiece, their laying in ShowWar\'s other jobs)')
+        else:
+            fleets = {way: [f['jobs'].get('ShowFleets', 0.0) for f in laid[way]] for way in laid}
+            print('      ShowFleets in it %s ms at 0, %s with the switch: %s' % (both(fleets['off'], '%.1f'), both(fleets['on'], '%.1f'), told(fleets['off'], fleets['on'], '%.1f')))
         stops = dict(off=[[f['game'] for f in b['months'][i]['stops']] for b in off], on=[[f['game'] for f in b['months'][i]['stops']] for b in on])
         if any(stops['off']) or any(stops['on']):
             each = min(len(s) for s in stops['off'] + stops['on'])
@@ -299,14 +354,31 @@ def main(argv):
         got = stalls[way]
         return 'none' if not got else '%d, median %.0f ms, longest %d' % (len(got), st.median(got), max(got))
     print('== frames over a tenth of a second in the eye\'s calm travel: at 0 %s; with the switch %s' % (travel('off'), travel('on')))
+    # (a view held still: each block's median of its five seconds' lines is one twin)
+    still = dict(off=[b for b in off if b['steady']], on=[b for b in on if b['steady']])
+    if SWITCH != OWN and not still['off'] and not still['on']:
+        print('== no view held still in this log (no five seconds\' line lies wholly between the first and the last of several looks at one place): nothing told of the draw thread')
+    if still['off'] or still['on']:
+        if not still['off'] or not still['on']:
+            print('== the view held still: its five seconds\' lines are not in blocks of both ways (%d at 0, %d with the switch): not set side by side' % (len(still['off']), len(still['on'])))
+        else:
+            for what, key in (('the draw thread', 'draw'), ('the game thread', 'game'), ('the graphics chip', 'chip')):
+                a, c = [st.median(w[key] for w in b['steady']) for b in still['off']], [st.median(w[key] for w in b['steady']) for b in still['on']]
+                print('%s %s, ms a frame: %s at 0, %s with the switch: %s' % ('== the view held still (look-at %s),' % still['off'][0]['place'] if key == 'draw' else '      in it', what, both(a, '%.1f'), both(c, '%.1f'), told(a, c, '%.1f')))
+            print('      (%s five seconds\' lines at 0, %s with the switch; a line is taken only where all of it lies between the first and the last look of the stretch)' % (
+                both([len(b['steady']) for b in still['off']], '%d'), both([len(b['steady']) for b in still['on']], '%d')))
     worst = max(b['keep_worst'] for b in on)
     keep = sorted((f for b in on for f in b['keep_frames']), key=lambda f: -f['keep'])
-    print('== KeepPieces with the switch (the pieces made after, and those that come into sight): at most %.1f ms in any one frame; %s' % (
-        worst, 'no long frame had %g ms of it' % SHARE if not keep else '%d long frames had %g ms of it or more, the most %.1f ms in a frame of %.0f on the game thread%s' % (
-            len(keep), SHARE, keep[0]['keep'], keep[0]['game'], ': A FRAME OVER 33 MS THAT THE SWITCH MADE, to be weighed against what it spares' if keep[0]['game'] > 33.4 and keep[0]['keep'] > 0.5 * keep[0]['game'] else '')))
+    if SWITCH == OWN or keep or worst > 0.0:
+        print('== KeepPieces with the switch (the pieces made after, and those that come into sight): at most %.1f ms in any one frame; %s' % (
+            worst, 'no long frame had %g ms of it' % SHARE if not keep else '%d long frames had %g ms of it or more, the most %.1f ms in a frame of %.0f on the game thread%s' % (
+                len(keep), SHARE, keep[0]['keep'], keep[0]['game'], ': A FRAME OVER 33 MS THAT THE SWITCH MADE, to be weighed against what it spares' if keep[0]['game'] > 33.4 and keep[0]['keep'] > 0.5 * keep[0]['game'] else '')))
     if count and all(sums[way] for way in sums) and any(s > 0 for s in sums['off']):
         print('== SO, the %d months\' laying frames together: %s ms of the game thread at 0, %s with the switch: %s' % (count, both(sums['off']), both(sums['on']), told(sums['off'], sums['on'])))
-    print('   TO LOOK AT: the pictures after each month of a block with the switch beside the same month of one without (the steps\' pictures, the same step numbers a block apart): the same armies and fleets, none missing and none with an old number')
+    if SWITCH == OWN:
+        print('   TO LOOK AT: the pictures after each month of a block with the switch beside the same month of one without (the steps\' pictures, the same step numbers a block apart): the same armies and fleets, none missing and none with an old number')
+    else:
+        print('   TO LOOK AT: the pictures of the view held still and after each month, a block with the switch beside one without (the steps\' pictures, the same step numbers a block apart): the same picture')
     return 0
 
 
