@@ -867,7 +867,7 @@ namespace AirRadio
 			M.Engines.insert(E);
 			Ask(Make("enghit." + EngineName(P.Model, false, E), "", 7.0, 4.0), M);
 		}
-		if (P.bFeathered && !M.bFeathered && !P.DeadEngines.empty())
+		if (P.bFeathered && !P.bSeized && !M.bFeathered && !P.DeadEngines.empty()) // (one that seized was never feathered)
 			Ask(Make("feather." + EngineName(P.Model, false, P.DeadEngines.back()), "pilot", 6.5, 6.0), M);
 		M.bFeathered = P.bFeathered;
 		bool bFlakHit = false;

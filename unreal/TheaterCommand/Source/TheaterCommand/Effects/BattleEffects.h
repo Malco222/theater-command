@@ -206,6 +206,24 @@ public:
 	void WoundMove(int32 Id, const FVector& WorldAt, const FVector& Goes);
 	void WoundOut(int32 Id);
 	double WoundFor(const FString& Size) const;
+	/** One of a ship's own openings that smoke comes out of (AIR-SCENE.md item 177; which of hers: Battle/ShipOpenings): its
+	 * place and the way it faces in the world, its size in metres; how thickly it smokes (0 to 1), how many seconds from now
+	 * it begins and how long it goes on; how far her side goes on up over it and how far what is above stands out past it. */
+	struct FHullMouth
+	{
+		FVector At = FVector::ZeroVector, Way = FVector::UpVector;
+		float Wide = 1.0f, High = 1.0f, Share = 1.0f, After = 0.0f, Seconds = 50.0f, Over = 0.0f, Out = 0.0f;
+		bool bFire = true;
+	};
+	/** The recipe has hull_smoke (battle-fx-hullsmoke.json laid over it) and the smoke is filmed: else none of these draws. */
+	bool HasHullSmoke() const { return Core.HasHullSmoke(); }
+	/** Smoke, and flames while it is thick, out of that opening: flat out, up along her side and away. One opening to an Id; it
+	 * smokes only while HullSmokeMove says each frame where it is and how fast it goes (world units a second). */
+	void HullSmoke(int32 Id, const FHullMouth& Mouth);
+	void HullSmokeMove(int32 Id, const FVector& WorldAt, const FVector& Way, const FVector& Goes);
+	void HullSmokeOut(int32 Id);
+	/** The fire of that Id (ShipFire) burns on her deck alone: her sides burn where HullSmoke has an opening. */
+	void ShipFireShut(int32 Id);
 	/** A flak shell bursting at At, at the bombers' height, on the same clock as AirGun. Kind: an air_flak row
 	 * ("heavy", the 88 mm class). A soft flash, then see-through lobes of smoke in a crooked chain that hang where
 	 * they burst, drift with the wind, grey and stretch, and are gone in about 9 s. The battle decides where and how

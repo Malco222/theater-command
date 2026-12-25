@@ -9,6 +9,7 @@
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineMesh.h"
+#include "Battle/ShipFireMouths.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -913,6 +914,7 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 	Lie.bSteel = bSteelHits;
 	Lie.bAtSea = !Ship.bHarbour && !Ship.bDocked;
 	Lie.Decks = DecksOf(Ship);
+	Lie.Model = Ship.FineName.IsEmpty() ? nullptr : &Ship.FineName;
 	if (!Lie.Decks || !Ship.Hull)
 	{
 		return;
@@ -2713,6 +2715,7 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since, bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom));
 	Ship.BurnsDeck = DeckZ;
 	Ship.bBurnsGoing = Ship.bUnderWay;
+	OpenWhole(Ship, Lie, bAtOnce);
 	RideWhole(Ship);
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
@@ -2732,16 +2735,69 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 	}
 }
 
+void AAirStage::OpenWhole(FShip& Ship, const FShipLie& Lie, bool bAtOnce)
+{
+	// (AIR-SCENE.md item 177; the owner, 25 December 2026, of a struck carrier: "Shouldn't smoke be coming out of the windows? It's
+	// not just coming out a random side of the ship". The fire's flames on her sides stood at places of the kit's own choosing)
+	for (const FShip::FMouth& Was : Ship.BurnsOut)
+	{
+		Effects->HullSmokeOut(Was.Id);
+	}
+	Ship.BurnsOut.Reset();
+	if (Ship.FineName.IsEmpty() || !Effects->HasHullSmoke())
+	{
+		return;
+	}
+	const std::vector<ShipOpenings::Opening> Lit = ShipFireMouths::Of(FShipLooks::Openings(), std::string(TCHAR_TO_UTF8(*Ship.FineName)), 0.5 * Ship.Long, WholeShift(Ship.Given.Id),
+		Ship.BurnsFrom, bAtOnce, static_cast<uint32>(Ship.Given.Id));
+	if (Lit.empty())
+	{
+		return;
+	}
+	Effects->ShipFireShut(238000 + Ship.Given.Id);
+	int32 Next = 340000 + (Ship.Given.Id % 1000) * 32;
+	for (const ShipOpenings::Opening& One : Lit)
+	{
+		FShip::FMouth& Mouth = Ship.BurnsOut.AddDefaulted_GetRef();
+		Mouth.Id = Next++;
+		Mouth.Mine = FVector(One.X, One.Y, One.Z);
+		Mouth.Way = FVector(One.WayX, One.WayY, One.WayZ);
+		FBattleEffects::FHullMouth Is;
+		Is.At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		Is.Way = FShipLooks::WayInWorld(Lie, Mouth.Way);
+		Is.Wide = static_cast<float>(One.Wide);
+		Is.High = static_cast<float>(One.High);
+		Is.Share = static_cast<float>(One.Share);
+		Is.After = static_cast<float>(One.After);
+		Is.Seconds = 1800.0f; // (as long as the battle lasts: she burned for hours)
+		Is.Over = static_cast<float>(One.Over);
+		Is.Out = static_cast<float>(One.Out);
+		Effects->HullSmoke(Mouth.Id, Is);
+	}
+}
+
 void AAirStage::RideWhole(FShip& Ship)
 {
 	// A ship lost to fire runs on for a minute or two before her way is off her, and her fire goes with her: its place each frame
 	// as BurnWhole laid it, and how she goes, by which its flames lean and its smoke is left astern.
-	if (!Ship.bBurnsGoing || !Effects)
+	if (!Effects || (!Ship.bBurnsGoing && Ship.BurnsOut.IsEmpty()))
 	{
 		return;
 	}
 	FShipLie Lie;
 	LieOf(Ship, Lie);
+	for (const FShip::FMouth& Mouth : Ship.BurnsOut)
+	{
+		const FVector At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		if (Lie.World.InverseTransformPosition(At).Z > Lie.SeaZ) // (none smokes under water)
+		{
+			Effects->HullSmokeMove(Mouth.Id, At, FShipLooks::WayInWorld(Lie, Mouth.Way), Lie.Goes);
+		}
+	}
+	if (!Ship.bBurnsGoing)
+	{
+		return;
+	}
 	const double Half = 0.5 * Ship.Long;
 	Effects->ShipFireMove(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-WholeShift(Ship.Given.Id) * Half, 0.0, Ship.BurnsDeck)),
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, Ship.Goes);

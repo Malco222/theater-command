@@ -684,6 +684,49 @@ double FBattleEffects::WoundFor(const FString& Size) const
 	return Core.WoundFor(Named(Size).c_str());
 }
 
+void FBattleEffects::HullSmoke(int32 Id, const FHullMouth& Mouth)
+{
+	Do([=, this]()
+	{
+		TheaterFx::Battle::HullMouth Is;
+		Is.At = ToFx(Mouth.At);
+		Is.Way = ToFxWay(Mouth.Way);
+		Is.Wide = Mouth.Wide;
+		Is.High = Mouth.High;
+		Is.Share = Mouth.Share;
+		Is.After = Mouth.After;
+		Is.Seconds = Mouth.Seconds;
+		Is.Over = Mouth.Over;
+		Is.Out = Mouth.Out;
+		Is.bFire = Mouth.bFire;
+		Core.HullSmoke(Time(), Id, Is);
+	});
+}
+
+void FBattleEffects::HullSmokeMove(int32 Id, const FVector& WorldAt, const FVector& Way, const FVector& Goes)
+{
+	Do([=, this]()
+	{
+		Core.HullSmokeMove(Time(), Id, ToFx(WorldAt), ToFxWay(Way), ToFx(Goes));
+	});
+}
+
+void FBattleEffects::HullSmokeOut(int32 Id)
+{
+	Do([=, this]()
+	{
+		Core.HullSmokeOut(Id);
+	});
+}
+
+void FBattleEffects::ShipFireShut(int32 Id)
+{
+	Do([=, this]()
+	{
+		Core.ShipFireShut(Id);
+	});
+}
+
 void FBattleEffects::AirFlak(double Now, const FVector& At, const FString& Kind)
 {
 	Do([=, this]()
