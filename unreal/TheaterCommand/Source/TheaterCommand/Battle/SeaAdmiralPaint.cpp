@@ -1393,14 +1393,21 @@ namespace SeaAdmiral
 						I.Marks.push_back(M);
 					}
 				}
+			// (the longest round measure that takes no more than a third of its width)
+			double Long = 100.0;
+			for (const double Next : { 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
+				if (Next * K <= Z.W * (bBig ? 0.3 : 0.36)) Long = Next;
+			const double Rule0 = Long * K, Ry = Z.Y + Z.H - 9.0;
+			const double Nx = Z.X + 14.0, Ny = Z.Y + (bBig ? 58.0 : 15.0);
 			// Names on the large one: the ship he points at, those he has in hand or means, then the great ships that have room for theirs.
-			Zone Said[40];
-			int Names0 = 0;
+			// (the measure and the north have their places first)
+			Zone Said[42] = { { Z.X + 9.0, Ry - 7.0, Rule0 + 34.0, 14.0 }, { Nx - 8.0, Ny - 9.0, I.bWind ? 76.0 : 16.0, 24.0 } };
+			int Names0 = 2;
 			for (int Turn = 0; bBig && Turn < 3; ++Turn)
 				for (const Piece& P : I.Pieces)
 				{
 					const bool bPoint = P.Id == Pointed, bFirst = bPoint || P.Id == I.Marked || (P.bMine && I.InHand(P.Id));
-					if (Turn != (bPoint ? 0 : bFirst ? 1 : 2) || (!bFirst && !P.Big()) || !P.Live() || !P.bSeen || Names0 >= 40) continue;
+					if (Turn != (bPoint ? 0 : bFirst ? 1 : 2) || (!bFirst && !P.Big()) || !P.Live() || !P.bSeen || Names0 >= 42) continue;
 					double Px = 0.0, Py = 0.0;
 					I.BoardToPlot(C, P.PlaceX(), P.PlaceY(), Px, Py);
 					if (!In.Has(Px, Py)) continue;
@@ -1409,8 +1416,10 @@ namespace SeaAdmiral
 					for (int Try = 0; Try < 4; ++Try)
 					{
 						Zone At{ Try == 1 ? Px - 17.0 - Tw : Try == 0 ? Px + 17.0 : Px - Tw / 2.0, Try == 2 ? Py - 30.0 : Try == 3 ? Py + 16.0 : Py - 7.0, Tw, 14.0 };
-						bool bFree = At.X > In.X + 4.0 && At.X + At.W < In.X + In.W - 4.0 && At.Y > In.Y + 36.0 && At.Y + At.H < In.Y + In.H - 4.0;
-						for (int J = 0; J < Names0 && bFree; ++J) bFree = At.X > Said[J].X + Said[J].W + 5.0 || At.X + At.W + 5.0 < Said[J].X || At.Y > Said[J].Y + Said[J].H || At.Y + At.H < Said[J].Y;
+						if (At.X <= In.X + 4.0 || At.X + At.W >= In.X + In.W - 4.0 || At.Y <= In.Y + 36.0 || At.Y + At.H >= In.Y + In.H - 4.0) continue;
+						bool bWord = false, bFree = true;
+						for (int J = 0; J < Names0 && !bWord; ++J) bWord = At.X <= Said[J].X + Said[J].W + 5.0 && At.X + At.W + 5.0 >= Said[J].X && At.Y <= Said[J].Y + Said[J].H && At.Y + At.H >= Said[J].Y;
+						if (bWord) continue;
 						for (const Desk::Inner::Painted& M : I.Marks)
 							if (bFree && M.bPlot && M.Piece != P.Id) bFree = At.X > M.At.X + M.At.W || At.X + At.W < M.At.X || At.Y > M.At.Y + M.At.H || At.Y + At.H < M.At.Y;
 						for (const Slick& S : I.Slicks)
@@ -1419,6 +1428,7 @@ namespace SeaAdmiral
 							I.BoardToPlot(C, S.X, S.Y, Sx, Sy);
 							bFree = bFree && (Sx < At.X - 5.0 || Sx > At.X + At.W + 5.0 || Sy < At.Y - 5.0 || Sy > At.Y + At.H + 5.0);
 						}
+						// (the one he points at has hers over anything but words)
 						if (!bFree && !(bPoint && Try == 3)) continue;
 						// (his in his own gold: both fleets have a Battleship 1)
 						B.Say(L + 4, At.X, At.Y + 7.0, P.Name, 9, bFirst, (P.bMine ? Gold : SlateWord).At(bFirst ? 1.0 : 0.85));
@@ -1427,7 +1437,6 @@ namespace SeaAdmiral
 					}
 				}
 			// North, and the measure.
-			const double Nx = Z.X + 14.0, Ny = Z.Y + (bBig ? 58.0 : 15.0);
 			B.Tri(L + 3, Nx - 3.5, Ny + 1.0, Nx + 3.5, Ny + 1.0, Nx, Ny - 8.0, Cream.At(0.7));
 			B.Say(L + 4, Nx, Ny + 7.0, "N", 8, true, Cream.At(0.7), 0.5);
 			if (I.bWind)
@@ -1438,11 +1447,6 @@ namespace SeaAdmiral
 				B.Tri(L + 3, Wx + Ds * 1.5, Wy + Dc * 1.5, Wx + Ds * 0.6 - Dc * 0.45, Wy + Dc * 0.6 + Ds * 0.45, Wx + Ds * 0.6 + Dc * 0.45, Wy + Dc * 0.6 - Ds * 0.45, Cream.At(0.7));
 				if (bBig) B.Say(L + 4, Wx + 14.0, Wy, "wind", 8, false, Cream.At(0.7));
 			}
-			// (the longest round measure that takes no more than a third of its width)
-			double Long = 100.0;
-			for (const double Next : { 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
-				if (Next * K <= Z.W * (bBig ? 0.3 : 0.36)) Long = Next;
-			const double Rule0 = Long * K, Ry = Z.Y + Z.H - 9.0;
 			B.Line(L + 3, Z.X + 9.0, Ry, Z.X + 9.0 + Rule0, Ry, Cream.At(0.6), 1.2);
 			B.Say(L + 4, Z.X + 13.0 + Rule0, Ry, Long < 1000.0 ? std::to_string(static_cast<int>(Long)) + " m" : std::to_string(static_cast<int>(Long / 1000.0)) + " km", 8, false, Cream.At(0.7));
 			// A box being drawn on it, or a line.

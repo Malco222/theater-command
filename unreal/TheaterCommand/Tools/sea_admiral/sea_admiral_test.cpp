@@ -765,6 +765,25 @@ namespace
 		Check(A.S.D.Wheel(A.S.Wide() * 0.5, A.S.High() * 0.5, 2.0) && !A.S.D.Wheel(20.0, 300.0, 2.0), "the wheel off the plot is the camera's");
 		A.Key("O");
 		Check(!A.S.D.Wheel(A.S.Wide() * 0.5, A.S.High() * 0.5, 2.0), "O closes it");
+		{
+			// A battleship in every place of the plot in turn: her name never lies on its measure, its north or its head.
+			Table C;
+			C.Key("Space");
+			C.ClickCard(1);
+			C.Key("O");
+			C.Rest(0.5);
+			C.S.D.Wheel(C.S.Wide() * 0.3, C.S.High() * 0.75, 3.0);
+			C.Rest(0.5);
+			const int Was = Failed;
+			for (double Y0 = 1500.0; Y0 <= 9000.0; Y0 += 50.0)
+				for (double X0 = 5000.0; X0 <= 13000.0; X0 += 350.0)
+				{
+					C.M.Of(1).X = X0;
+					C.M.Of(1).Y = Y0;
+					C.Give(0.0);
+				}
+			Check(Failed == Was, "a ship's name on the large plot stays off its measure, its north and its head");
+		}
 		A.Key("M");
 		Check(Says(A.Frame(), "PLOT"), "M folds the small plot");
 		A.Key("M");
