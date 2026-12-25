@@ -153,6 +153,7 @@ namespace AirDesk
 		bool bFighter = true;
 		std::string Name;   // the player's own by name; the enemy's with its country word (sim.called)
 		std::string Count;  // "12 aircraft"
+		int Strength = 0;   // those 12, as a number
 		std::string Doing;  // "wavering", "heading home", "landed" or empty
 		bool bGone = false;
 	};
@@ -469,8 +470,12 @@ namespace AirDesk
 	 */
 	std::vector<int> RideSquadrons(const std::vector<Tag>& Tags, const std::vector<AirShow::PlaneOut>& Planes);
 	int RideSquadronStep(const std::vector<Tag>& Tags, const std::vector<AirShow::PlaneOut>& Planes, int Current, int Step);
-	/** The chase view's count: "Aircraft 3 of 12", Current's place along its squadron's line; "" when not on it. */
-	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current);
+	/**
+	 * The chase view's count: "Aircraft 3 of 12", Current's place along its squadron's line; "" when not on it. Strength
+	 * the squadron's own count (Tag): where fewer of it are drawn, "One of 22 aircraft", never the drawn ones for all it
+	 * has (the MacBook Air's pictures of 25 December: "Aircraft 1 of 9" beside the same squadron's "22 aircraft").
+	 */
+	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current, int Strength = 0);
 
 	/**
 	 * Where the strategy camera looks (the Mac's release 2 check: the middle of groups kilometres apart was empty sky,

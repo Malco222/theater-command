@@ -562,6 +562,7 @@ namespace AirDesk
 			T.Name = T.bMine || C == Called.end() || C->second.empty() ? G.Name : C->second;
 			auto L = LabelsNow.find(G.Id);
 			const int N = L != LabelsNow.end() ? L->second.N : G.N;
+			T.Strength = N;
 			T.Count = std::to_string(N) + " aircraft";
 			// (The rules' aces and veteran crews, the Battle rules card's row flyAces: its ace by name and victories, a
 			// box's veteran crews. The rules send them only with the row on, so with it off the tag is as it was.)
@@ -896,11 +897,12 @@ namespace AirDesk
 		return Ones[static_cast<size_t>(((Here + (Step < 0 ? -1 : 1)) % N + N) % N)];
 	}
 
-	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current)
+	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current, int Strength)
 	{
 		const std::vector<int> Line = RideLine(Planes, Group);
 		const auto At = std::find(Line.begin(), Line.end(), Current);
 		if (At == Line.end()) return std::string();
+		if (Strength > static_cast<int>(Line.size())) return "One of " + std::to_string(Strength) + " aircraft";
 		return "Aircraft " + std::to_string(At - Line.begin() + 1) + " of " + std::to_string(Line.size());
 	}
 

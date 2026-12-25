@@ -250,6 +250,20 @@ int main(int Argc, char** Argv)
 			"a track out of turn is refused");
 	}
 
+	// Units told apart by a number at the end of their full names alone have it on their short ones too; no other changes.
+	{
+		LandFeed::Recording R;
+		const bool bRead = LandFeed::ReadRecording("{\"men\":[],\"field\":{},\"blocks\":["
+			"{\"id\":1,\"side\":\"def\",\"name\":\"Town guard of Tula (1)\",\"short\":\"Tula guard\"},"
+			"{\"id\":2,\"side\":\"def\",\"name\":\"Town guard of Tula (2)\",\"short\":\"Tula guard\"},"
+			"{\"id\":3,\"side\":\"att\",\"name\":\"Town guard of Oryol (1)\",\"short\":\"Oryol guard\"},"
+			"{\"id\":4,\"side\":\"def\",\"name\":\"4th Rifle Division\",\"short\":\"4th Rifle\"},"
+			"{\"id\":5,\"side\":\"def\",\"name\":\"4th Rifle Division (reserve)\",\"short\":\"4th Rifle\"}]}", R, Error);
+		std::string Shorts;
+		for (const LandFeed::Block& B : R.Blocks) Shorts += B.Short + "|";
+		Check(bRead && Shorts == "Tula guard 1|Tula guard 2|Oryol guard|4th Rifle|4th Rifle|", "two units with one short name told apart by their number");
+	}
+
 	std::printf("%s: %d deltas to t=%.1f; worst %.3f m over %ld samples; append %.2f ms a delta (most %.1f ms, biggest %.0f KB); %zu tracks, %zu rounds, %zu views; taken %d, on the air %d\n",
 		Live.Key.c_str(), Deltas, Live.Fought, Worst, Samples, AppendMs / std::max(1, Deltas), MostMs, MostBytes / 1024.0, Live.Tracks.size(), Live.Rounds.size(), Live.Views.size(), Taken, OnAir);
 	std::printf("the fire: %ld frames, %ld effects, %ld sounds, %ld losses played the same; places within %.3f m (%ld over 0.5 m); blasts paired %d (whole %d), alone %d (%d)\n",

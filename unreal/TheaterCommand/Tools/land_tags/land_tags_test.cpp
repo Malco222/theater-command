@@ -228,10 +228,11 @@ namespace
 			Was = Next;
 			WasHome = NextHome;
 		}
-		std::printf("  at %.0f frames a second: %d frames, %.1f names in one; names on each other in %.0f%% of the frames before, %.1f%% now (one sliding past another)\n", Fps, Frames, static_cast<double>(Names) / Frames,
+		std::printf("  at %.0f frames a second: %d frames, %.1f names in one; names on each other in %.0f%% of the frames before, %.1f%% now\n", Fps, Frames, static_cast<double>(Names) / Frames,
 			100.0 * OldClash / Frames, 100.0 * Clash / Frames);
-		Check(Clash * 4 < Frames, Say("a name slides past another in under a quarter of the frames of a flight (%.1f%%)", 100.0 * Clash / Frames));
-		Check(Jumps * 2000 < Names, Say("none jumps: over 60 from its unit in one frame %.0f times in %.0f names (the most %.0f)", Jumps, Names, Fastest));
+		// (what is left lies over a message that has just come up; a name in another's way goes to its place at once)
+		Check(Clash * 25 < Frames, Say("a name lies on something in under one in twenty-five frames of a flight (%.1f%%)", 100.0 * Clash / Frames));
+		Check(Jumps * 1000 < Names, Say("hardly one jumps: over 60 from its unit in one frame %.0f times in %.0f names (the most %.0f)", Jumps, Names, Fastest));
 		Check(StillMoves == 0, Say("the view at rest, the names at rest (%.0f of %.0f moved)", StillMoves, Still));
 		Check(Deep < 0.6, Say("the view at rest, no name on another (deepest %.2f)", Deep));
 		Check(Spent / Frames < 0.25 && Slowest < 4.0, Say("cheap: %.3f ms a frame, the slowest %.2f", Spent / Frames, Slowest));
