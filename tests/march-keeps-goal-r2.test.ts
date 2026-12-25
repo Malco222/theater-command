@@ -210,7 +210,7 @@ describe('several corps sent to a place that cannot hold them all', () => {
     const said: string[] = [];
     for (let m = 0; m < 4 && TC.view().corps.some((c) => ids.includes(c.id) && c.marchTo >= 0); m++) said.push(...TC.endMonth().headlines.filter((h) => h.nat === ME && /arrived| halted | waits? /.test(h.text)).map((h) => h.text));
     expect(said.some((t) => / halted /.test(t))).toBe(false);
-    expect(said.some((t) => /has arrived at Gascony\.$/.test(t))).toBe(true);
+    expect(said.some((t) => /has arrived in Gascony\.$/.test(t))).toBe(true);
     expect(said.some((t) => /beside Gascony/.test(t))).toBe(true);
     const ends = TC.view().corps.filter((c) => ids.includes(c.id)).map((c) => c.reg);
     expect(ends.filter((r) => r === at(g, 'Gascony')).length).toBe(1);

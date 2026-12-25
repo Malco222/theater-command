@@ -258,7 +258,7 @@ import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
-import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
+import { TRADE as TRADE_RULES, dealWorth as tradeWorthOf, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRoute as tradeRouteOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
 import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicOffers, civicReach, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import type { GovernorKind } from '../../../src/campaign/buildings';
 import { helpersSaid, warPurse } from '../../../src/campaign/warpurse';
@@ -610,6 +610,8 @@ interface PictureTrade {
   deals: { nat: string; pays: number; full: number; state: 'open' | 'raided' | 'cut'; path: [number, number][] }[];
   /** Whether a country would sign now: the book's `offers.some((o) => o.why === null)`. */
   anyReady: () => boolean;
+  /** Of those that would sign now, the one that pays most, as the page TRADE AGREEMENTS has it, and how many more there are. */
+  bestReady: () => { nat: string; pays: number; more: number } | null;
 }
 let pictureDepth = 0;
 let pictureTradeKept: { s: Game; trade: PictureTrade | null } | null = null;
@@ -646,6 +648,13 @@ function workOutPictureTrade(s: Game): PictureTrade | null {
         ready = n.pc >= TRADE_RULES.sign.pc && deals.length < houses && Object.values(s.nations).some((b) => whyNoTradeWith(s, nat, b.id, ctx, false) === null);
       }
       return ready;
+    },
+    bestReady: () => {
+      if (ready === false || n.pc < TRADE_RULES.sign.pc || deals.length >= houses) return null;
+      const ctx = new Map(), all = Object.values(s.nations).filter((b) => whyNoTradeWith(s, nat, b.id, ctx, false) === null)
+        .map((b) => { const r = tradeRouteOf(s, nat, b.id, ctx); return { nat: b.id, pays: tradeWorthOf(s, nat, b.id, r.way === 'none' ? 1 : r.keeps) * (1 - r.lost) * (1 + boost) }; })
+        .sort((x, y) => y.pays - x.pays || (x.nat < y.nat ? -1 : 1));
+      return all.length ? { ...all[0], more: all.length - 1 } : null;
     },
   };
 }
@@ -8686,7 +8695,11 @@ function todoRows(s: Game): TodoRow[] {
     const cut = book.deals.filter((d) => d.state === 'cut').length;
     if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.', chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
     else if (book.houses > book.used && book.pc >= book.cost && book.anyReady()) {
-      out.push({ k: 'page:trade', t: 'A TRADING HOUSE STANDS IDLE', tip: 'A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.', cls: 'house', offer: true, said: 'a trading house stands idle (TRADE AGREEMENTS)' });
+      // (It said "A country is ready to sign", in up to 6 of 14 months, and which one stood only on the page.)
+      const best = book.bestReady(), who = best ? theName(s, best.nat) : '';
+      const tip = best ? `${who[0].toUpperCase()}${who.slice(1)} would sign a trade agreement with you, worth about ${moneyWords(best.pays)} a month, and a trading house of yours is free for it. Signing costs ${book.cost} political capital, and you have ${Math.floor(book.pc)}.${best.more ? ` ${best.more === 1 ? 'One more country' : `${best.more} more countries`} would sign too.` : ''} Open TRADE AGREEMENTS.`
+        : 'A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.';
+      out.push({ k: 'page:trade', t: 'A TRADING HOUSE STANDS IDLE', tip, cls: 'house', offer: true, said: 'a trading house stands idle (TRADE AGREEMENTS)' });
     }
   }
   // (Version 86, the design director's b448; the UI director, 18 November 2026.) His crowded airfields, in one row:
