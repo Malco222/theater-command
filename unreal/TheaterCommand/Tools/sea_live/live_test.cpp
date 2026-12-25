@@ -122,7 +122,9 @@ namespace
 			bQuit = Step->Verb == "quit";
 		}
 		Is(S.Live.Closed() || bQuit, "it plays to its end");
-		Is(S.Live.OrdersSent > 0 && S.Live.OrdersRefused == 0, Said("the rules take its orders: %.0f sent, %.0f refused", S.Live.OrdersSent, S.Live.OrdersRefused));
+		// (a battle only watched, as a film, gives none)
+		const bool bOrders = std::any_of(Drive.Steps.begin(), Drive.Steps.end(), [](const SeaLive::DriveStep& Step) { return Step.Verb == "order" || Step.Verb == "pick" || Step.Verb == "key"; });
+		Is((S.Live.OrdersSent > 0 || !bOrders) && S.Live.OrdersRefused == 0, Said("the rules take its orders: %.0f sent, %.0f refused", S.Live.OrdersSent, S.Live.OrdersRefused));
 		std::printf("  %s: %.0f battle s in %.0f s, %d pictures, %d orders\n", Argv[5], S.T, Real, Pictures, S.Live.OrdersSent);
 		return Failed ? 1 : 0;
 	}

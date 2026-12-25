@@ -147,3 +147,4 @@ beside a real hull, the tags over ships while the picture leans, and frames a se
 `seaaboard`: the men's faces and clothes from 5 m, the cut to a ship whose nearest form has only just come, and whether the gun's
 flash and smoke hide its crew; with `seagunsturn`, how long the picture of the cut itself takes (it lays ships, guns and men
 twice), and that no gun swings round in the first moments of a shot.
+`Tools/sea_live/mac/aboard` is a battle for it, with a picture wherever such a shot came in the cloud.
