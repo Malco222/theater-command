@@ -303,7 +303,7 @@ describe.runIf(python)('the night\'s reader counts what the shelf took out of th
 describe('the Mac\'s list times the cure beside the run without it', () => {
   it('flies the same billed step run with the switch on, right after the run without, and only in a game that has it', () => {
     // (one launch for both pieces: the name first, then any words more)
-    expect(night).toMatch(/^pipes\(\) \{ local c b n="\$1" G=\(/m);
+    expect(night).toMatch(/^pipes\(\) \{ local c b f n="\$1" G=\(/m);
     expect(night).toContain('price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?');
     // (the run without it says so by name: the ship list sets the switch on, and a word on the command line outranks it)
     expect(night).toContain('speed-pipes-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; else once "$NOW$n" pipes "$n"; fi;;');
