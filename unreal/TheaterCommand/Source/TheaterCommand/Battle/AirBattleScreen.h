@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Widgets/SLeafWidget.h"
+#include "Battle/AirSkyMap.h"
 
 class AAirBattle;
 struct FAirBattleState;
@@ -87,16 +88,24 @@ private:
 	double RestedFrom = -1.0e9;
 	uint32 ViewKeys = 0;
 	/** The map of the sky as last drawn: its box (local units; no width: none), and the board in it, the raid flying from
-	 * its left to its right: units a metre, and the board's x at its middle. */
-	struct FSkyMap
+	 * its left to its right (AirSkyMap.h). */
+	struct FSkyMap : AirSkyMap::Frame
 	{
-		double X = 0.0, Y = 0.0, W = 0.0, H = 0.0, Scale = 0.0, Middle = 0.0;
-		bool Holds(const FVector2D& At) const { return W > 0.0 && At.X >= X && At.X <= X + W && At.Y >= Y && At.Y <= Y + H; }
+		bool Holds(const FVector2D& At) const { return AirSkyMap::Frame::Holds(At.X, At.Y); }
 	};
 	mutable FSkyMap SkyMap;
-	/** The land under the board on the map, as runs of it (x, y, width in the map's own units), made once a battle. */
+	/** (Release 2, the row flySkyZoom, read as the battle opens) The map draws closer to the fight: the look it has come to,
+	 * in which battle and when, and what it is fitted to. */
+	bool bSkyZoom = false;
+	mutable AirSkyMap::Frame MapLook;
+	mutable AirSkyMap::Aim MapAim;
+	mutable const void* MapLookOf = nullptr;
+	mutable double MapLookAt = 0.0;
+	/** The land under the board on the map, as runs of it (x, y, width in the map's own units), made once a battle, and
+	 * again as the map draws closer. */
 	mutable TArray<FVector> MapLand;
 	mutable const void* MapLandOf = nullptr;
+	mutable AirSkyMap::Frame MapLandAt;
 	/** Where the foot of the screen begins, and the column at its right: no tag, line or note goes there. */
 	struct FFoot
 	{
@@ -108,6 +117,8 @@ private:
 	FSlateRect PaintStanding(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** The cards of his squadrons, the orders the ones in hand can take, the views, the map and the staff. */
 	FFoot PaintFoot(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** The look the map of the sky has now: the whole board, or with bSkyZoom on its way to the fight. */
+	AirSkyMap::Frame SkyMapNow(const FAirBattleState& S, double X, double Y, double Wd, double Ht) const;
 	void PaintSkyMap(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** What the button, card or bar under the pointer is for, in a sentence on paper beside it. */
 	void PaintHint(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
