@@ -117321,7 +117321,7 @@
     return [...open4, ...done].slice(0, most).map((v) => {
       const mine6 = v.by === me, who = mine6 ? v.to : v.by, its = open4.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing3(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
-      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "NO LONGER NEEDED" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.last).toUpperCase()}`;
+      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.last).toUpperCase()}`;
       const tone = v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
       const buttons = [];
       if (!v.end && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
