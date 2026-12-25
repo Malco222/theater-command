@@ -4105,6 +4105,22 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: `Tools/fx_air_ends`, new: 18 checks, 13 of which the kit fails as it was. A fire put out 2.5 km off: the largest step
    along the trail 0.4 pixels, before 10.6; the fold's 0.2, before 62.9. `Tools/battle_fire/golden-film-off.txt` is made again.
    Look for: a bomber whose crew puts out an engine: the black trail stays, turns white at the engine and thins away.
+   **And item 203, the same smoke at the clouds' base** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of
+   that night trails still ended in a square cut in mid-air, or had a clean gap with two square ends (Midway). Over the clouds'
+   base one effects kit draws and under it another; an aircraft that fell past it (510 m up at Midway, 26 of them in that one
+   battle) was stopped in the first and started anew in the second. The long lengths that outlive the young smoke ended at the last
+   of them, up to 100 m short of the place, and the new ones began past it, so six seconds later there was the gap.
+   - Handed over now (`TrailTake`, `AAirBattle::HandTrail`): the kit it leaves closes its smoke with the next piece that falls
+     due, and the kit it comes to reaches back to that very piece, as wide, dark and old. It has to be a piece that falls due by
+     itself: one laid just for this, a metre past the last, left a notch.
+   - What it left behind hears how it goes on (`TrailTell`): cut shorter as the fall gathers speed, and frayed with it at its end.
+   - A trail stopped and lit again in one moment (an aircraft that smokes begins to fall) goes on; before, it left a gap too.
+   - A stopped trail's filmed pieces thin with its strip; before, a loose tuft of them hung past its end.
+   Off: -TheaterAirOldTrailEnds (the clouds' base as before; the last two are faults of the kit and have no switch). The log
+   says it once a battle: "a trail of smoke passes the clouds' base".
+   Tests: `Tools/fx_air_ends`, 34 checks and the scene's side: no gap and no step where it passed, for fire, smoke and streak.
+   Look for: Midway, aircraft falling to the sea: each black trail one line from where she was hit to where she is, thinning away
+   at its old end. Wrong: a gap about 500 m up, a square end, a darker band where it passed.
 142. **Wheeler Field under the American take-off** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no
    asset). The Mac's night of 24 December, Oahu: the Warhawks took off over bare golden hills. Items 121 and 127 lay a field only
    over a country the painter painted; a stage's land is a mesh, a point every 150 m, made to be seen from the raid's height.
