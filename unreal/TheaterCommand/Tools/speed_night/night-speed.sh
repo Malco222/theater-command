@@ -361,6 +361,16 @@
 #                            Normandy's price is over the bar, the far crowns' reach is the first thing to try (3,200 m as it comes):
 #                            speed-crowns2k-nor, by its name only and not in the night's list, is the same launch with
 #                            -TheaterLandFarTreesTo=2000. A game without the switch flies the trio below instead
+#   speed-crowns-vin  4 min  BY NAME ONLY (25 Dec)  THE SAME WHERE THE FAR CROWNS WEIGH MOST. The graphics thread counted Saturday's tree in the
+#                            cloud (25 December, /mnt/project-files/art-waste/reports/saturday-looks.md): Normandy is the row's LIGHT case.
+#                            Farmland with spruce woods has about twice its far crowns in one picture: Vinnitsa in July 13,600 in the long
+#                            view (285,000 triangles more, 30 %) and 17,200 at man height (501,000 more, 57 %), the same under snow and
+#                            round a city. So a pass at Normandy's hill does not say the farmland passes. ONE launch of Vinnitsa's ticket,
+#                            nobody in command, under two eyes of 100 s: the long view that was counted (Normandy's place and gaze, 70 m
+#                            up) and the count's film shot at man height (1530/1010, 2.2 m up, looking at 1480/1030, a 40 degree lens),
+#                            the row on by its trial word and the live switch in turns as in Normandy: about ten pairs an eye.
+#                            eyeturns.py's line SO of each eye ends with the frames a second gained without the far crowns and their
+#                            error, the figure for the bar. Unmarked where the far crowns were not laid or the switch did not act
 #   speed-far1-nor, speed-far0-nor, speed-far2-nor  2 min each  the same question where the game has no live switch: three launches straight
 #                            after one another under the same eye for 75 s, the row on by its trial word, off by it, and on again, each
 #                            with two settings that change nothing ("base" and "same") in turns, so every launch has windows of 2 s to
@@ -1044,6 +1054,22 @@ crowns() { local n="$1" live="$2" eye="$3" c c2 b stills; shift 3; b="$(dirname 
   if [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$n.log" | cut -c1-260 | head -12; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: the row's bar is at most 2 frames a second lost: read 'frames a second without it' and its 'give or take' in the line SO above (this script judges no row)"
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the far crowns where they weigh most (the graphics thread's count of 25 December: farmland with spruce woods has about twice Normandy's far crowns in a picture):
+# Vinnitsa's ticket, nobody in command, the long view that was counted and then the count's film shot at man height. A function of its own, so that not a word of
+# Normandy's launch changes on the eve of its night
+CROWNSVIN="4/100/1400/1130/70/1200/1380/2/55,108/100/1530/1010/2.2/1480/1030/1.2/40"
+crownsvin() { local n="$1" c c2 b stills; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$CROWNSVIN" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$TICKET" -TheaterLandSide=none "-TheaterLandEyes=$CROWNSVIN" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns "-TheaterLookTime=base|near:$CROWNVAR=0" -TheaterLookTimeSettle=3 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|[0-9]+ trees stand on past)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -10
+  grep -q "trees stand on past" "$D/logs/$n.log" || { echo "    $n: THE FAR CROWNS WERE NOT LAID (the log has no 'trees stand on past': the row's trial word did not hold): both settings are the same picture, no reading"; c=1; }
+  c2=$(grep -c 'Land battle: the trees drawn to' "$D/logs/$n.log")
+  if [ "$c2" -lt 2 ]; then echo "    $n: THE SWITCH $CROWNVAR ACTED $c2 TIMES (the log's 'Land battle: the trees drawn to'): both settings are the same picture, no reading"; c=1
+  else echo "    $n: the switch acted $c2 times; its last two: $(grep 'Land battle: the trees drawn to' "$D/logs/$n.log" | tail -2 | clean | sed -E 's/^.*Land battle: //' | cut -c1-90 | tr '\n' ';')"; fi
+  if [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$n.log" | cut -c1-260 | head -16; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: the row's bar is at most 2 frames a second lost: read 'frames a second without it' and its 'give or take' in each eye's line SO above, beside speed-crowns-nor's (this script judges no row)"
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # the same where the game has no live switch: one launch of three (with, without, with again), two settings that change nothing in turns; its name first, the live
 # battle second, the eye third, the row's trial word fourth, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
 fartrio() { local n="$1" live="$2" eye="$3" word="$4" one="$5" two="$6" three="$7" c b; b="$(dirname "$0")/eyetrio.py"; [ -e "$b" ] || b="$D/tool/eyetrio.py"; mkdir -p "$O/eyes"
@@ -1207,6 +1233,10 @@ piece() { local n="$1"; case "$n" in
   speed-twins-vin) if has "tc.Speed.WarmTwins" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,tc.Speed.WarmTwins=1$TELL"
     grep -a -E "Land battle: the opening('s shelf held| hung)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-900 | head -3
     else out "$n" "this game has no tc.Speed.WarmTwins yet (the speed thread's twins not built in)"; fi;;
+  speed-crowns-vin) if ! has '"farcrowns"' Release2Ship.cpp; then out "$n" "this game has no row farcrowns yet (the land thread's 2ef102e5f not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif ! has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has no live switch $CROWNVAR for the far crowns: no price of them inside one launch"
+    elif [ -e "$TICKET" ]; then once "$NOW$n" crownsvin "$n"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-crowns-nor|speed-crowns-pro|speed-crowns2k-nor) if ! has '"farcrowns"' Release2Ship.cpp; then out "$n" "this game has no row farcrowns yet (the land thread's 2ef102e5f not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
     elif ! has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has no live switch $CROWNVAR for the far crowns: speed-far1-nor, speed-far0-nor and speed-far2-nor fly in Normandy's place"
