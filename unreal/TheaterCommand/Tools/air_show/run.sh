@@ -430,6 +430,7 @@ for C in "$CXX" clang++; do
     "$HERE/air_bomb_ride_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/AirCityFire.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_bomb_ride_test" -pthread; then echo "FAIL: air_bomb_ride_test does not build with $C"; STATUS=1; continue; fi
   if "$OUT/air_bomb_ride_test" "$ROOT/Content/Data/AirGround/towns.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE"/data/{bremen-b17-1944,bremen-b17-typical,lancaster-day,lancaster-1944,he111-1940,leo-1940}.json > "$OUT/air_bomb_ride_test.txt" \
+    && "$OUT/air_bomb_ride_test" "$ROOT/Content/Data/AirGround/towns.json" --high "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/lancaster-day.json" >> "$OUT/air_bomb_ride_test.txt" \
     && "$OUT/air_bomb_ride_test" --source "$SRC" >> "$OUT/air_bomb_ride_test.txt"; then
     echo "the bombs ridden down ($C): passed"
   else
@@ -1232,6 +1233,27 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- A crew that bails out, filmed (AIR-SCENE.md item 185, release 2, 25 December 2026; the row flyBailFilm; Brian's "make it
+# realistic and cinimatic feeling", "remember parachutes"). air_bail_film_test, over every recorded raid, at the rules' height
+# and at its real one: one crew a battle at the most, she in the picture and then the man and his canopy, nothing between, no
+# jolt and no fast turn, never with the bomb run's eye or just before it, and his hand ending it; and the scene's side, read
+# from its source. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_bail_film_test.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_bail_film_test"; then echo "FAIL: air_bail_film_test does not build with $C"; STATUS=1; continue; fi
+  RAIDS=("$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/grand/bremen-48.json" "$HERE"/data/{bail-soon,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json)
+  if "$OUT/air_bail_film_test" --least 6 "${RAIDS[@]}" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_bail_film_test.txt" \
+    && "$OUT/air_bail_film_test" --high --least 6 "${RAIDS[@]}" >> "$OUT/air_bail_film_test.txt" \
+    && "$OUT/air_bail_film_test" --source "$SRC" >> "$OUT/air_bail_film_test.txt"; then
+    echo "pass: a crew that bails out, filmed ($C)"
+  else
+    echo "FAIL: a crew that bails out, filmed ($C; $OUT/air_bail_film_test.txt):"
+    grep "FAIL" "$OUT/air_bail_film_test.txt" || true
+    STATUS=1
+  fi
+done
 # ---- Staying with a ship (AIR-SCENE.md item 158, release 2, 24 December 2026; the row flyLockOn). air_ship_stay_test: a click
 # on or near a ship takes that ship; and for every ship of every recorded fleet, from the strategy camera's heights, the eye is
 # down to her in a few seconds, never in the sea, a hull or her smoke, with her side to it, and clear of her turned all round;
@@ -1353,6 +1375,44 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: a ship that is struck in an air battle ($C; $OUT/air_ship_rock_test.txt):"
     grep "FAIL" "$OUT/air_ship_rock_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- The high bombers' trails and the height a raid is drawn at (AIR-SCENE.md items 181 and 182, release 2, 25 December 2026;
+# the rows flyGrandTrails and flyHighRaid; Brian: "how about vapor trails for bombers at high levels"). air_vapour_test: what a
+# trail does behind made-up aircraft, its sheet and its chip's text, the heights; every recording flown with the raise and
+# without; the scene's side, read from its source. About 40 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$HERE" \
+    "$HERE/air_vapour_test.cpp" "$SRC/Battle/AirVapour.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_vapour_test" -pthread; then echo "FAIL: air_vapour_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_vapour_test" --laws > "$OUT/air_vapour_test.txt" \
+    && "$OUT/air_vapour_test" "$HERE/data/grand/bremen-48.json" "$ROOT"/Content/Data/AirBattles/*.json "$HERE/data/bremen-b17-1944.json" "$HERE/data/lancaster-day.json" "$HERE/data/he111-1940.json" "$HERE/data/fleet-us-1944.json" >> "$OUT/air_vapour_test.txt" \
+    && "$OUT/air_vapour_test" --source "$ROOT" >> "$OUT/air_vapour_test.txt"; then
+    echo "pass: the high bombers' trails, at the height they flew ($C)"
+  else
+    echo "FAIL: the high bombers' trails ($C; $OUT/air_vapour_test.txt):"
+    grep "FAIL" "$OUT/air_vapour_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- The big shots a raid opens with (AIR-SCENE.md item 183, release 2, 25 December 2026; the row flyGrandOpen; Brian: "i want
+# the air battles to be grand and epic feeling", "why is the bomber movie showing only a few bombers?"). air_grand_test, over
+# every recorded raid's opening: every one of its bombers in the picture as the first shot ends, begun close beside one of them,
+# even all the way; the second from under them; the shots after them as they were; raids too small for it; and the scene's side,
+# read from its source. About 5 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_grand_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_grand_test" -pthread; then echo "FAIL: air_grand_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_grand_test" "$HERE/data/grand/bremen-48.json" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/*.json > "$OUT/air_grand_test.txt" \
+    && "$OUT/air_grand_test" --source "$SRC" >> "$OUT/air_grand_test.txt"; then
+    echo "pass: the big shots a raid opens with ($C)"
+  else
+    echo "FAIL: the big shots a raid opens with ($C; $OUT/air_grand_test.txt):"
+    grep "FAIL" "$OUT/air_grand_test.txt" || true
     STATUS=1
   fi
 done

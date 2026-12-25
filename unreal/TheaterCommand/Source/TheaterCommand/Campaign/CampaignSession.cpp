@@ -712,6 +712,8 @@ namespace
 			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
 			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
 			TEXT("airRules"),
+			// (and how many aircraft it draws, the row flyFullRaid, told the same way)
+			TEXT("airDrawn"),
 		};
 		return Own.Contains(Function);
 	}

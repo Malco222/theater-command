@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/AirHeights.h"
 #include "Battle/AirMarks.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirSky.h"
@@ -92,6 +93,9 @@ namespace AirFeed
 		int TargetProvince = -1;
 		/** The day's vapour-trail height, metres (TrailHeight: from the place's weather zone and month, never a draw). */
 		double TrailM = 0.0;
+		/** (the row "flyHighRaid", Battle/AirHeights) The heights drawn over the rules' own: off as read, set by the scene
+		 * (RaiseTo) before the first view is read. */
+		AirHeights::Raise High;
 		/** The day's sky (place.cloud): a deck or scattered cumulus, its base and top; absent, cumulus. */
 		AirSky::Day Cloud;
 		/**
@@ -232,6 +236,11 @@ namespace AirFeed
 	};
 	/** One TC.battleView() (or one recorded view) read against the sky. */
 	bool ReadView(const Json& J, const Sky& S, Frame& Out);
+	/** (the row "flyHighRaid") The battle's heights drawn as they were flown (AirHeights::For, by its kind and the raider's
+	 * bomber), for every view read from then on. Off: every height the rules' own. */
+	void RaiseTo(Sky& S, bool bOn);
+	/** The same for views already read (a recording's), once. */
+	void RaiseViews(const Sky& S, std::vector<Frame>& Views);
 
 	/** The after card (TC.battleEnd().after, or the recording's after). */
 	struct AfterRow

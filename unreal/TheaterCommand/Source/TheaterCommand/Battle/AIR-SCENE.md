@@ -5022,3 +5022,79 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_noon_ground_test (8 skies: sunny where the tiles are sunny, blue where they are in shade, open where the break is, no line where it repeats, the scene's side).
    Picture 44 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
    Look for: at Bremen, from the bombers' height, cloud that rolls on to the horizon. Wrong: a pattern that slides or stutters as the eye moves, a ring round the eye where it begins, stripes that shimmer, tops seen from under the deck.
+
+181. **A trail from every engine** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "how about vapor trails for bombers at high levels", "make it
+   realistic and cinimatic feeling"; the row "flyGrandTrails", "Vapor trails from every engine"). (Items 174 to 180 are two other threads' and come with their branches.) The kit's contrails (item 64)
+   are a strip a piece in a room of 2,000, made for a few fighters: a box of 48 bombers with minutes of trail behind each would want some 40,000. Here a trail is the line of places its aircraft
+   has been, and one ribbon is drawn through them (Battle/AirVapour, engine-free; Battle/AirBattleVapour.cpp puts it in the scene).
+   - Each engine draws a thin hard line that begins 20 to 60 m behind it, no two alike in where they begin and how much is in them. Within some 500 m the lines of each wing are drawn into that wing's tip vortex, four become two; within two kilometres
+     the two run together into one lumpy band that spreads, sinks some 80 m and wanders with the air. It hangs 45 air seconds in dry air, 260 in damp (the day's cloud cover).
+   - A fighter leaves one line, and it stays where he flew: turns stand in the sky as curls.
+   - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls, and thins out there the longer the air has had it.
+   - It is lit as a round thing, in its material alone (M_AirVapour, unlit, two-sided; Battle/AirVapourChip.inl is its text, and the cloud's test runs the same): bright toward the sun, blue in the shade,
+     burning white where the eye looks toward the sun through it. Near the eye, where it is dense, its lumps stand out as on a rope, the side away from the sun is dark and the seam between
+     two lines darker still; far off, where it is thin, that evens out. Its lumps are a sheet made by arithmetic at the first battle that needs it (256 by 1,024): no picture in the repository.
+   - The whole sky's trails are one mesh of one section, at most 9,000 quads (1,000 to 3,300 over Bremen), laid each frame on a worker thread between Draw and the frame's end: 0.4 to 1.4 ms a frame there
+     in the cloud, 0.04 ms on the game's own thread. The Mac's price is not known yet.
+   - Near the eye it fades (from 55 m), so that no trail is ever a sheet over the lens (item 150).
+   - It forms at the day's own trail height, as before (AirFeed::TrailHeight: 4,600 m over north Germany in winter, 7,600 in summer), and nowhere lower.
+   It needs flyVapour on, and M_AirVapour, which Tools/build_content.sh makes where it is missing (TC_REBUILD: nothing the first time, M_AirVapour after a change of its text). Without the material the log says so and
+   the kit's contrails are drawn. With the row on the kit's are not drawn as well. Off: -TheaterAirNoGrandTrails (item 64's contrails, to the byte). For a run: -TheaterAirGrandTrails.
+   To try by eye: tc.Battle.TrailBright and tc.Battle.TrailThick (1 as drawn).
+   **Trap for whoever flies the show in a loop of its own** (item 180's StraightOn): the places are taken after each S.Show.Advance, so `TrailsFly();` belongs behind every such call; without it a trail has one
+   straight piece over what was flown there.
+   The log: "Air battle: "Vapor trails from every engine" (flyGrandTrails) on: from 4600 m up, each hangs 260 s".
+   Tests: air_vapour_test (made-up aircraft, the sheet, the chip's text, every recording, the scene's side).
+   Look for: over Bremen in December, from the opening on, white lines behind every B-17 that become broad ribbons running back to the horizon, and hooks and curls where the fighters turn. Wrong: a line that starts
+   at the wing itself, a ribbon with a hard edge or one that turns with the camera like a card, a zigzag or a gap in it, trails in front of clouds that lie nearer, black trails, a square pattern in them, or fewer
+   pictures a second than with -TheaterAirNoGrandTrails.
+182. **A raid drawn as high as it flew** (release 2, 25 December 2026; the same ask; the row "flyHighRaid", "Bombers at their real height"). The rules start every raid in the middle one of their three bands, 4,500 m, whatever
+   flies it; trails form from 4,600 m up at the lowest: no bomber ever left one, in eleven recordings not for one second. Now a raid by day on a target on land is drawn at the height such bombers flew
+   (Battle/AirHeights.h, with the record it is from): the B-17 at 7,900 m, the Lancaster at 5,900, the He 111 at 5,200, the SM.79 at 5,400, the G4M at 7,300, the G3M at 6,400; the others as they were. A fight
+   for the sky alone is drawn at 7,000.
+   - Everything in the battle goes up by one rising curve: the ground stays the ground, what was above stays above, a climb is a climb. A strike on ships, a raid on troops and a night raid keep the rules' heights.
+   - Looks only: the bands, the odds, every number on the screen and the clouds are the rules' own (Group::CountAlt), and the battle ends the same.
+   - With it a bomb falls longer, by the root of the height (a third over Bremen). While only the bombs fall the clock runs so much quicker still (BombEye::SetFar, Raise::FallsLonger; with the row off 1, nothing
+     changes): the bombs ridden down over Bremen take 47 real seconds from release to the last look at x1, for 44 from the rules' height; without it 53. At the bursts the clock is the player's own, as before.
+   - The city is seen from farther up: the look back at it burning from 8.2 km for 4.7, seven of its eight fires in the picture.
+   Off: -TheaterAirNoHighRaid. TC_REBUILD: nothing. The log: "Air battle: the raid is drawn at 7900 m, as such aircraft flew".
+   Tests: air_vapour_test; air_bomb_ride_test --high (the ride from up there). Look for: B-17s far above the clouds with their trails, the ground hazy and small. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the screen that has changed, bombs
+   that burst in the air.
+183. **The big shots a raid opens with** (release 2, 25 December 2026; "grand and epic", and "why is the bomber movie showing only a few bombers?"; the row "flyGrandOpen", "Grand opening shots"). The opening's
+   first shot stood behind the raid's last three aircraft for 5 s. In its place two (Battle/AirGrand, in AirDesk::Flyover::BeginGrand):
+   - 7.5 s: from 25 m beside one bomber of the raid's sunny side, her crew in their windows, away ahead and up without a cut until every bomber of the raid is in the picture with its trail behind it. The eye flies with
+     the raid; its distance grows by the same share each second, so that the box is felt to grow; another group of bombers within 4 km is held too.
+   - 3.5 s: from 185 m under them (a wide formation from farther down), over the clouds, looking up as they come over, through a wider lens (68 degrees).
+   The target's shot and the third follow as they were, 6 s later: whoever asks when the raid's part ends asks Flyover::RaidEnds(), not RaidLong. A raid of fewer than three bombers opens as before. The player ends it with a key as
+   ever. Off: -TheaterAirNoGrandOpen. TC_REBUILD: nothing. The log: "Air battle: the grand opening ("Grand opening shots", flyGrandOpen): 11.0 s of the raid, from beside aircraft N."
+   Tests: air_grand_test, over every recorded raid. The picture run's 00-flyover-raid (at 3 s) is taken in the middle of the first shot.
+   Look for: at Bremen a B-17 filling the picture, then the whole box. Wrong: a wing through the lens, a bomber that changes its look as the eye draws away (its far shape taken too near), a jump, or some of the raid
+   outside the picture as the shot ends.
+184. **Every aircraft drawn** (release 2, 25 December 2026; the same question; the row "flyFullRaid", "Every aircraft drawn"). The rules draw at most 150 aircraft a battle, all sides together, and let one stand for several beyond that:
+   over Bremen 24 B-17s for 48, 233 aircraft shown as 117. On, up to 400 are drawn one for one (src/battle/air/drawn.ts; the 3D game tells the rules before each battle, TC.airDrawn). A bigger battle has one stand
+   for two. No count, loss or verdict moves (tests/battle-air-scale.test.ts), nor the numbers on the screen.
+   A recording shows as many as it was made with: Content/Data/AirBattles/bremen-b17.json, which the test flights replay, draws 12 B-17s for 48, with this row or without. Tools/air_show/data/grand/bremen-48.json is
+   that raid fought with every aircraft drawn: copied into Content/Data/AirBattles/ for a run, `-TheaterAirBattle=bremen-48` plays it.
+   What it costs: in the cloud the flight core takes 0.5 ms a frame for 233 aircraft, 3.2 at the worst. The Mac's price for drawing twice as many is NOT known: price this row by itself before it is on.
+   Off: -TheaterAirNoFullRaid. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). The log: "Air battle: "Every aircraft drawn" (flyFullRaid) on: the rules answer {"drawn":400}".
+   Tests: tests/air-drawn.test.ts. Look for: the raid card's 48 bombers, and 48 in the sky.
+185. **A crew that bails out, filmed** (release 2, 25 December 2026; "make it realistic and cinimatic feeling", "remember parachutes"; the row "flyBailFilm", "A crew bails out, filmed"). Crews leave by their own hatches and come
+   down under real parachutes (item 176), but the strategy camera holds the formations from a kilometre off, where a man is less than a dot. Once a battle it is taken for one crew, in one take (Battle/AirBailFilm,
+   AirBattleBailFilm.cpp), 14 to 19 real seconds at x1:
+   - beside her: off a bomber going down, a little behind and over her, as the first man drops away behind (2 to 7 s). From the sunny side and low (11 degrees over her) where it can; but **no man is to look as if he fell
+     through her fire**, so Begin tries both sides at five heights (Overs, to 54 degrees) and takes the first from which neither of her first two men passes before her flames (PastFlames, from the doors, the wind and where the
+     fall's trail starts), and as she rolls and dives the eye rises or sinks round her to keep it so for the next man (RiseClear). A crew who would be seen before them for longer than half a real second from everywhere is
+     left alone, and the next one is looked at;
+   - with the next man out: the bomber flies on out of the picture, the eye closes in to 25 m as he falls, looks up his lines as they stream so that the silk fills inside the picture, stands 28 m
+     off man and canopy, and goes slowly round under him, looking up past him at the rest of the raid (8 s once his canopy is full).
+   Only a bomber of whom four or more get out, still going 60 m a second or more over the ground, over the deck with room under her: in a flat spin she and her men come down side by side. One that has slowed by the time
+   the next man leaves, or a man already far behind her, is cut to instead. The eye goes with him on springs, so nothing jolts it, and never nearer her than a span.
+   Never while the bomb run's eye, the look back or the attacks on ships have the camera, nor with a box 4.6 km or less from the target on its way in, for the bomb run's eye takes it there. Picking a group, a drag or the
+   wheel ends it for the battle. Some battles have no such crew, and nothing is filmed: in two of eight recorded raids where a crew of four or more got out.
+   It reads Show::Things() and Planes() and changes nothing in the show. It needs item 176's crews (off with -TheaterAirOldChutes). Off: -TheaterAirNoBailFilm; for a run: -TheaterAirBailFilm. TC_REBUILD: nothing.
+   The log: "Air battle: a crew bails out, filmed: begins at air 714.5 s (bomber 19, 7 men)." and "... over at air 723.0 s, 8.5 air seconds, man 1, his canopy seen full."
+   To see it soon: -TheaterAirBattle=../../../Tools/air_show/data/bail-soon -TheaterAirBailFilm at x1, hands off the camera: the take begins 45 to 65 real seconds in (sooner where the opening film is skipped) and lasts 19 (cut from
+   Tools/air_show/data/grand/bremen-48.json, battle seconds 320 to 365).
+   Tests: air_bail_film_test, over every recorded raid at both heights (no man where her flames are for half a second, most in 0.0 to 0.4). Look for: at Bremen (bremen-b17) about 24 real minutes in at x1, the burning bomber large on the right, the first man already behind her, then the second
+   man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast, a man
+   seen against the flames.

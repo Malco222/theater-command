@@ -132,7 +132,8 @@ export const SKY = {
    * aircraft. No side's numbers are ever cut to make a battle look even: the count is the campaign's.
    * 'all' is the 3D game's budget (the production lead's scale plan of 22 November, item AR4: its first step, S1; the
    * next, 400, waits on the flight core's speed work, AR3, and a warm Mac reading). 'page' is the browser page's own,
-   * which draws every model on a flat map and keeps the old 60.
+   * which draws every model on a flat map and keeps the old 60. 'full' is the 3D game's with "Every aircraft drawn"
+   * switched on (drawn.ts): one model an aircraft up to that many.
    * A model falls only for its share of the losses (AR1, Brian's ask of 22 November 04:07Z: "the bombers get destroyed
    * a lot"): its group's losses stand for round(lost / per) models, so falls x per = losses, and every aircraft lost is
    * still told in the dispatches. At one model an aircraft, every loss is a fall, as before.
@@ -141,7 +142,7 @@ export const SKY = {
    * spares, or two squadrons' worth at a coarse scale). A group with more models flies more boxes, in trail
    * ('boxes' in the view's extra), and its box is never drawn wider than one: a big raid is a stream, not a wall.
    */
-  look: { all: 150, page: 60, gap: { ftr: 140, bmr: 110 }, rows: { ftr: 3, bmr: 3 }, box: { ftr: 20, bmr: 24 } },
+  look: { all: 150, full: 400, page: 60, gap: { ftr: 140, bmr: 110 }, rows: { ftr: 3, bmr: 3 }, box: { ftr: 20, bmr: 24 } },
   /**
    * The sounds that answer what happens: every name is a file in the approved pack (/mnt/project-files/sound/battle-pack/wav/),
    * as the sound director's mix renamed them (18 November, /mnt/project-files/sound/mix/mix.json "rename"). How loud, how

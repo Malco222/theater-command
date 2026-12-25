@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Tasks/Task.h"
 #include "AirBattle.generated.h"
 
 class AAirStage;
@@ -46,7 +47,9 @@ struct FAirLandMade;
 struct FAirDeckTops;
 struct FAirHomeMade;
 struct FAirTownMade;
+struct FTheaterPuffFrame;
 class UTexture2D;
+class UTheaterPuffMesh;
 
 /**
  * An aircraft model's places for an ace's victory marks (its file's tally.kills, the modeller's): each slot in the
@@ -949,6 +952,18 @@ private:
 	TObjectPtr<UTexture2D> TownPicture;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> TownInk;
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: one mesh of ribbons, laid anew for
+	 * the eye each frame on a worker (TrailFrame, begun by TrailsBuild and sent by TrailsShow in the same frame). */
+	UPROPERTY()
+	TObjectPtr<UTheaterPuffMesh> TrailMesh;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrailSheet;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> TrailInk;
+	TSharedPtr<FTheaterPuffFrame, ESPMode::ThreadSafe> TrailFrame;
+	UE::Tasks::FTask TrailsBuilding;
+	bool bTrailsBuilding = false;
+	bool bTrailsDrawn = false; // (the last frame sent had some)
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
 	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
@@ -1761,6 +1776,13 @@ private:
 	void TownSend(const int Box[4]);
 	/** ScarLand's crater on it. */
 	void TownScar(double X, double Y, double Kilograms);
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: the row read as the battle opens,
+	 * once its sky is laid; after EVERY S.Show.Advance, where each trailing aircraft is (a flight under a black frame
+	 * leaves its trail too); once the frame's eye is set, the ribbons begun on a worker; and at its end, sent. */
+	void TrailsRead();
+	void TrailsFly();
+	void TrailsBuild();
+	void TrailsShow();
 	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
 	bool CityPicture() const;
 	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
@@ -1772,6 +1794,10 @@ private:
 	const char* ShipFilmTag() const;
 	void ShipTracks();
 	double ShipStruckSide(int32 Ship, const FString& Strike) const;
+	/** (Release 2, the row "flyBailFilm", AirBattleBailFilm.cpp) A crew that bails out, filmed: the row read as the battle
+	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void BailFilmRead();
+	void BailLook(double Real, bool bRunning);
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

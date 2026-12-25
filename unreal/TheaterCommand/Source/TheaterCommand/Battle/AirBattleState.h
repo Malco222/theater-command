@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirBailFilm.h"
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
@@ -17,6 +18,7 @@
 #include "Battle/AirUnitColours.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
+#include "Battle/AirVapour.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -167,6 +169,13 @@ struct FAirBattleState
 	AirTorpedoTracks Torpedoes;
 	size_t TracksLaid = 0;
 	std::vector<size_t> TracksOn;
+	/** (Release 2) The Battle rules card's "A crew bails out, filmed" (FLandLive's rule "flyBailFilm"), read once as the
+	 * battle opens: the shot, and how long his hand has been off the camera (AirBattleBailFilm.cpp). Off, nothing of it runs. */
+	bool bBailFilm = false;
+	AirBailFilm BailFilm;
+	double BailQuiet = 0.0;
+	FVector BailAsked = FVector::ZeroVector;
+	std::vector<int> BailHand;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -230,6 +239,7 @@ struct FAirBattleState
 	 */
 	bool bWarming = false;
 	double Curtain = 0.0;
+	double FlyWide = 0.0;       // (the grand opening: its last picture's lens, by which its cuts are told)
 	int FlyPictures = 0;        // (the picture run: the flyover's shots taken, one bit each)
 	FVector GlideEye = FVector::ZeroVector;
 	FRotator GlideFacing = FRotator::ZeroRotator;
@@ -332,6 +342,14 @@ struct FAirBattleState
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp; AIR-SCENE.md item 181) GrandTrailsOn: -1 not yet read, 0 the
+	 * kit's contrails as above, 1 the ribbons of Battle/AirVapour in their place. Ribbons: every trail in the sky; RibbonKeys:
+	 * who trailed on the last step, sorted; RibbonSeen: every aircraft there has been to see; RibbonAt: that step's clock. */
+	int GrandTrailsOn = -1;
+	AirVapour::Trails Ribbons;
+	std::vector<int> RibbonKeys;
+	std::set<int> RibbonSeen;
+	double RibbonAt = -1.0;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
