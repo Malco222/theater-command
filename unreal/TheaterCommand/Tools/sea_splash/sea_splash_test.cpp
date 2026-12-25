@@ -239,7 +239,7 @@ namespace
 			Shortest = std::min(Shortest, Last - First);
 		}
 		Check(Name + "one filmed piece from the hit to its end, over its foam", bOne && bPlain && Shortest > 0.0);
-		Check(Name + "low splashes round its foot, gone before it is", bSkirt && MostLow == 4 && SkirtLast > 0.3 * Shortest && SkirtLast < 0.95 * Shortest, Said("%.0f of them, the last gone at %.1f s", MostLow, SkirtLast));
+		Check(Name + "low splashes round its foot, gone before it is", bSkirt && MostLow >= 3 && MostLow <= 7 && SkirtLast > 0.4 * Shortest && SkirtLast < 0.99 * Shortest, Said("%.0f of them at once, the last gone at %.1f s", MostLow, SkirtLast));
 		Check(Name + "once through one film, never backward", bForward);
 		Check(Name + "every number told of it is in its range, every point a number", bRange && bNumbers);
 		Check(Name + "it stands on the sea where it struck", bSeated);

@@ -16925,9 +16925,12 @@ namespace TheaterFx
 
 	void Battle::FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt)
 	{
+		// (the film is a 60 m column's, 11 s from the hit to its last mist; a lower one is as much sooner over as the root of its
+		// height, and its row's own times have it within a quarter of that)
+		const double Own = WaterLastsS * std::sqrt(High / WaterHighM), Whole = std::clamp(Lasts, 0.8 * Own, 1.25 * Own);
 		// (the sea beaten white where it stands: what is seen of its foot from high up, and under its last mist. A round patch
 		// and smaller ones torn off it on every side, so that from low over the sea its near edge is no ruled line)
-		const int Torn = bSkirt ? 4 : 0, Splashes = bSkirt ? 4 : 0;
+		const int Torn = bSkirt ? 3 : 0, Splashes = bSkirt ? 7 : 0, Early = 4;
 		const double Start = bSkirt ? D.U(0.0, 2.0 * Pi) : 0.0;
 		for (int I = 0; I <= Torn; ++I)
 		{
@@ -16940,31 +16943,35 @@ namespace TheaterFx
 			Beaten.R1 = High * (I > 0 ? D.U(0.13, 0.22) : 0.27);
 			Beaten.R0 = 0.26 * Beaten.R1;
 			Beaten.Grow = 0.45;
-			Beaten.Life = (I > 0 ? D.U(0.6, 1.2) : 1.5) * Lasts;
+			Beaten.Life = (I > 0 ? D.U(0.5, 0.9) : 1.5) * Lasts;
 			Beaten.Stretch = D.U(1.0, I > 0 ? 1.8 : 1.2);
 			Beaten.Spin = D.U(0.0, 2.0 * Pi);
 			Beaten.Turn = D.U(0.0, 2.0 * Pi);
 			Beaten.Col = Beaten.Col2 = Water;
-			Beaten.Alpha = I > 0 ? D.U(0.4, 0.65) : 0.85;
+			Beaten.Alpha = I > 0 ? D.U(0.35, 0.55) : 0.85;
 			Beaten.FadeIn = 0.3;
 			Beaten.Hold = I > 0 ? 0.4 : 0.5;
 			Beaten.Heart = I > 0 ? 0.5 : 0.75;
 			Beaten.Inner = 0.45;
 			Beaten.Rim = 0.0;
+			Beaten.Graze = bSkirt ? 0.3 : 1.0;
 			Beaten.Rough = 0.25;
 			Beaten.ShadeK = 0.0;
 			Beaten.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			Bits.push_back(Beaten);
 		}
 		// (the skirt: low splashes of the water thrown out round its foot, the same film, wide and about an eighth as high; the
-		// further out the later, as the wave under it runs out)
+		// first four as it strikes, the further out the later, as the wave under it runs out, and three more as the column
+		// comes down on the sea again)
 		for (int I = 0; I < Splashes; ++I)
 		{
-			const double Way = Start + 2.0 * Pi * (I + 0.5 + D.U(-0.3, 0.3)) / Splashes, Low = High * D.U(0.08, 0.16), Off = High * D.U(0.1, 0.27);
+			const bool bFirst = I < Early;
+			const double Way = Start + 2.0 * Pi * (bFirst ? (I + 0.5 + D.U(-0.3, 0.3)) / Early : (I - Early + D.U(-0.3, 0.3)) / (Splashes - Early));
+			const double Low = High * D.U(0.08, 0.16), Off = High * (bFirst ? D.U(0.1, 0.27) : D.U(0.08, 0.2));
 			Bit S;
 			S.Film = 5;
-			S.Born = T0 + 0.1 + 0.22 * Lasts * Off / High * D.U(0.8, 1.2);
-			S.Life = std::min(0.6 * Lasts, WaterLastsS * std::sqrt(Low / WaterHighM) * D.U(1.2, 1.7));
+			S.Born = T0 + (bFirst ? 0.1 + 0.22 * Whole * Off / High * D.U(0.8, 1.2) : Whole * D.U(0.26, 0.46));
+			S.Life = std::min((bFirst ? 0.6 : 0.36) * Whole, WaterLastsS * std::sqrt(Low / WaterHighM) * D.U(1.2, 1.7));
 			const double Tall = Low * WaterTallM / WaterHighM;
 			S.R1 = 0.25 * Tall * D.U(2.0, 3.4);
 			S.R0 = S.R1 * D.U(0.9, 1.3);
@@ -16984,10 +16991,7 @@ namespace TheaterFx
 		Bit B;
 		B.Film = 5;
 		B.Born = T0;
-		// (the film is a 60 m column's, 11 s from the hit to its last mist; a lower one is as much sooner over as the root of its
-		// height, and its row's own times have it within a quarter of that)
-		const double Own = WaterLastsS * std::sqrt(High / WaterHighM);
-		B.Life = std::clamp(Lasts, 0.8 * Own, 1.25 * Own);
+		B.Life = Whole;
 		const double Tall = High * WaterTallM / WaterHighM * D.U(0.92, 1.08);
 		B.R1 = 0.25 * Tall * D.U(0.88, 1.14);
 		B.R0 = B.R1 * D.U(0.84, 1.22); // (the picture's half width at its top, R1 at its foot: two films, and no two columns of one salvo alike)
@@ -21606,6 +21610,11 @@ namespace TheaterFx
 		case Bit::Shape::Flat:
 			AxA = Vec(std::cos(B.Spin), std::sin(B.Spin), 0.0) * (Rad * B.Stretch);
 			AxB = Vec(-std::sin(B.Spin), std::cos(B.Spin), 0.0) * Rad;
+			if (B.Graze < 1.0) // (Bit::Graze: seen edge-on)
+			{
+				const Vec To = Eye.Eye - Middle;
+				A *= B.Graze + (1.0 - B.Graze) * std::clamp(std::fabs(To.Z) / std::max(0.3 * To.Length(), 1e-6), 0.0, 1.0);
+			}
 			break;
 		case Bit::Shape::Plate:
 		{

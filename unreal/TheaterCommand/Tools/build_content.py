@@ -5955,7 +5955,7 @@ if (Shows.x > 0.5)
 		float Gone = 1.0 - saturate((1.0 - Own.y) * 6.0);
 		float Edge = 2.0 * Own.x - 1.0;
 		float Rag = 0.5 + 0.3 * sin(17.0 * Own.x + 0.21 * Frame) + 0.2 * sin(41.0 * Own.x - 0.33 * Frame);
-		float Stands = smoothstep(0.0, 1.0, (0.985 - Own.y) / (0.012 + (0.035 + 0.07 * Edge * Edge) * Rag));
+		float Stands = smoothstep(0.0, 1.0, (0.985 - Own.y) / (0.012 + (0.06 + 0.08 * Edge * Edge) * Rag));
 		There *= (1.0 - Thin * sqrt(Thin)) * (1.0 - Wear.y * Gone * Gone) * Stands;
 	}
 	else
