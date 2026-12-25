@@ -2626,6 +2626,9 @@ function runOthers(s: Game, steps: unknown[] | null): void {
   }
 }
 
+/** What a campaign just won says of its ground lost between the day it was judged and his turn. */
+const goneSince = (names: string[]): string => `The enemy took ${listNames(names)} in the weeks after, but the campaign was won by then.`;
+
 /**
  * The card for a player whose country has fallen with campaigns won: which they were, each goal's end at its foot, and
  * the rules' own words on how the country can come back (`back`, from the roll's entry for its fall). Null when none
@@ -5725,12 +5728,16 @@ function endMonth() {
       // page's "Not taken up", and no card: there is nothing to mourn.)
       if (key === 'bold' && now === 'lost') return;
       const longOpen = key === 'short' && goalState(s, 'long') === 'open' && !!goalOf(s, me0, 'long');
+      // (The small countries' playtest of 25 December 2026, find 17: "Brussels is still Belgian when July 1940 opens. It is
+      // done", beside "Belgium is lost, but the war is not".) A campaign is judged as the month opens, and the enemy moves
+      // before the player does: ground of it lost in those weeks is said on the card.
+      const gone = now === 'won' ? goalChecks(s, me0, goal).filter((c) => !c.done && (c.kind === 'own' || c.kind === 'hold') && c.place !== undefined).map((c) => s.regions[c.place!].name) : [];
       announce.unshift({
         nat: me0, title: now === 'won' ? `VICTORY: ${goal.title.toUpperCase()}` : `${goal.title.toUpperCase()}: THE CHANCE IS GONE`,
-        text: now === 'won' ? `${goal.text} It is done. The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
+        text: now === 'won' ? `${goal.text} It is done.${gone.length ? ` ${goneSince(gone)}` : ''} The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
         more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
         kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
-        facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : 'not done' })),
+        facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });

@@ -26,6 +26,7 @@
     "sails": "{Home} is lost, but the war is not. The {adj} government sails for {seat} and fights on from there. The army at home has laid down its arms.",
     "muster": "{troops} {is} all the army it has left.",
     "moves": "{old} is lost. The {adj} government moves to {seat} and fights on from there.",
+    "last": "No other port is left to lead from: if {seat} falls, your campaign ends.",
     "back": "{Home} is free again. The {adj} government comes home from {seat}.",
     "gives": "{By} drove the enemy out of {places} and hands {them} back to you.",
     "ends": "your government sails for {seat} to fight on from there"

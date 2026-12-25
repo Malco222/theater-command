@@ -1037,7 +1037,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const was = mark.before[i];
     if (was === undefined || was === r.ctrl) return;
     // (A province whose news tells how it changed hands, a landing or a town that opened its gates, has that row: it is in no count beside it.)
-    if (r.ctrl === me && (givenBack.length || homeAgain) && r.owner === me && !r.overseas && !fought.has(i) && r.since >= mark.turn && !!r.prev && r.prev !== me && !atWar(g, me, r.prev)) { provWon++; freed.add(i); return; }
+    // (Belgium, of the Allies, May 1944: the ground his allies free is his from that day, with the enemy as its last holder.
+    // In the month his government comes home it is freed ground all the same, where no troops of his own marched in.)
+    if (r.ctrl === me && (givenBack.length || homeAgain) && r.owner === me && !r.overseas && !fought.has(i) && r.since >= mark.turn && !!r.prev && r.prev !== me
+      && (!atWar(g, me, r.prev) || (!!homeAgain && !r.units.some((u) => !u.dead && u.nat === me)))) { provWon++; freed.add(i); return; }
     if (r.ctrl === me) { provWon++; if (!allied(g, was, me)) { (tookFrom[was] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (wonFrom[was] ??= []).push(i); } }
     else if (was === me) { provLost++; if (!allied(g, r.ctrl, me)) { (goneTo[r.ctrl] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (lostTo[r.ctrl] ??= []).push(i); } }
   });
@@ -1158,7 +1161,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // government comes home with it, that is the news, and it can lead the card (newsLead).
   let home: Ranked | undefined;
   if (freed.size) {
-    const ids = [...freed].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b), by = [...new Set(ids.map((i) => g.regions[i].prev!))].filter((x) => !!g.nations[x]);
+    const ids = [...freed].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b), by = [...new Set(ids.map((i) => g.regions[i].prev!))].filter((x) => !!g.nations[x] && !atWar(g, me, x));
     const left = g.regions.filter((r) => r.owner === me && !r.overseas && r.ctrl !== me).length, back = homeAgain && HOME_AGAIN.exec(homeAgain.text), news = homeAgain ?? givenBack[0];
     const row = blank();
     row.arm = 'land'; row.sign = 'inf'; row.picture = 'town'; row.kind = 'LIBERATION';
@@ -1172,7 +1175,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.head = back ? back[1] : `${cap(listOf(by.map((x) => theName(g.nations[x]))))} ${by.length > 1 ? 'hand' : 'hands'} ${ids.length === 1 ? theIn(g.regions[ids[0]].name) : `${count(ids.length).toLowerCase()} provinces`} back to you`;
     const rest = left ? `${count(left)} ${left === 1 ? 'province' : 'provinces'} of your home country ${left === 1 ? 'is' : 'are'} still in other hands.` : back ? '' : 'All of your home country is in your hands.';
     row.follows = [...(back ? [back[2], given] : []), rest].filter(Boolean).join(' ');
-    row.facts = [{ n: String(ids.length), label: ids.length === 1 ? 'province handed back' : 'provinces handed back' }, ...(left ? [{ n: String(left), label: 'still to free' }] : [])];
+    row.facts = [{ n: String(ids.length), label: `${ids.length === 1 ? 'province' : 'provinces'} ${by.length ? 'handed back' : 'freed'}` }, ...(left ? [{ n: String(left), label: 'still to free' }] : [])];
     row.region = back ? homeAgain!.region : ids[0];
     for (const h of [...givenBack, ...(homeAgain ? [homeAgain] : [])]) used.add(h);
     const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0), x: Ranked = { row, sub: back ? GROUND_HOME : GROUND_PROVINCES, weight: ids.length * PROVINCE_MEN + moved, moved };

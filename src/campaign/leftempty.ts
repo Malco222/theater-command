@@ -378,9 +378,30 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
     const b = g.shoreReports[i];
     if (b.region === r.id && atWar(g, b.nat, nat)) return { how: 'shelled', nat: b.nat, months: g.turn - b.turn };
   }
+  const { ports, ships } = seaComers(g, nat, r, seen, to);
+  let port: Extract<Comer, { how: 'port' }> | null = null;
+  for (const { nat: n, at, seas, troops: { length: corps }, dark } of ports) {
+    // (Troops he can see before a harbour he cannot see into; then the nearer; then the more of them.)
+    if (!port || Number(dark) - Number(port.dark) < 0 || (dark === port.dark && (seas < port.seas || (seas === port.seas && corps > port.corps)))) port = { how: 'port', nat: n, at, seas, corps, dark };
+  }
+  return port && !port.dark ? port : ships ?? port;
+}
+
+/** An enemy harbour from which a landing could come: the seas between, and the enemy corps he can see on it (none, and `dark`, where he cannot see it). */
+export interface SeaPort { nat: string; at: number; seas: number; troops: Corps[]; dark: boolean }
+
+/**
+ * Where a landing on this place could come from, as his side can see: every enemy harbour within the landing rules' own
+ * range with troops in it or that he cannot see into, and the nearest enemy warships he has found within that range.
+ * `to` is a shore that does not count as a harbour (the one a landing of his own goes to). `bars` false leaves the
+ * seas his side closes open: his fleet holds them today against the ships he has found, and nobody knows of the rest.
+ */
+export function seaComers(g: Game, nat: string, r: Region, seen: Uint8Array, to = -1, bars = true): { ports: SeaPort[]; ships: Extract<Comer, { how: 'ships' }> | null } {
+  const foe = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u));
   // The seas his side closes to an enemy's troopships, each asked once.
   const shut = new Map<number, boolean>();
   const closes = (z: number): boolean => {
+    if (!bars) return false;
     let v = shut.get(z);
     if (v === undefined) {
       const ours = seaSide(g, z, nat, false).total;
@@ -393,7 +414,8 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
     }
     return v;
   };
-  let port: Extract<Comer, { how: 'port' }> | null = null, ships: Extract<Comer, { how: 'ships' }> | null = null;
+  const ports: SeaPort[] = [];
+  let ships: Extract<Comer, { how: 'ships' }> | null = null;
   for (const n of g.nations[nat].atWar) {
     const N = g.nations[n];
     if (!N?.alive || N.sealift <= 0) continue; // (a country with no shipping lands nobody)
@@ -409,17 +431,15 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
       let seas = 0;
       for (const z of p.seas) if (d[z] > 0 && (!seas || d[z] < seas)) seas = d[z];
       if (!seas) continue;
-      const corps = seen[p.id] ? p.units.filter(foe).length : 0, dark = !seen[p.id];
-      if (!corps && !dark) continue;
-      // (Troops he can see before a harbour he cannot see into; then the nearer; then the more of them.)
-      if (!port || Number(dark) - Number(port.dark) < 0 || (dark === port.dark && (seas < port.seas || (seas === port.seas && corps > port.corps)))) port = { how: 'port', nat: n, at: p.id, seas, corps, dark };
+      const dark = !seen[p.id], troops = dark ? [] : p.units.filter(foe);
+      if (troops.length || dark) ports.push({ nat: n, at: p.id, seas, troops, dark });
     }
     for (const f of g.fleets) {
       if (f.nat !== n || surfaceShips(f) <= 0 || inPassage(f) || !(d[f.zone] > 0) || fleetKnown(g, f, nat) === 'none') continue;
       if (!ships || d[f.zone] < ships.seas) ships = { how: 'ships', nat: n, sea: f.zone, seas: d[f.zone] };
     }
   }
-  return port && !port.dark ? port : ships ?? port;
+  return { ports, ships };
 }
 
 /**
