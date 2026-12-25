@@ -446,8 +446,10 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       while (beyond > 0 && go.some(realUnit) && weigh(left()) * YIELD_ODDS < beyond) keep('border', go.filter(realUnit).slice(0, 1));
     }
     // A harbour far from home is not emptied for the front by one press, though no enemy could land there today.
-    // (America's ships, September 1943, on the whole world: the only corps at Muscat, at Colombo, at Reykjavik.)
-    if (go.length && r.port && fronts.length && !road[reg] && (r.overseas || r.owner !== me) && !left().some(realUnit)) keep('harbour', go.filter(realUnit).slice(0, 1));
+    // (America's ships, September 1943, on the whole world: the only corps at Muscat, at Colombo, at Reykjavik.) The coast
+    // guns of a fortress are no corps. (Find 35 of the playtest of 25 December 2026: April 1940, the only troops in Singapore
+    // were shipped to Luxembourg, and its guns alone lost it the March after Japan came in, 5 wars of 5.)
+    if (go.length && r.port && fronts.length && !road[reg] && (r.overseas || r.owner !== me) && !left().some((u) => u.kind !== 'fort' && realUnit(u))) keep('harbour', go.filter(realUnit).slice(0, 1));
     // No friendly road from here to any place at the front: over the sea, or cut off. (Where the places it leads to are
     // full they wait, and the page says that: nine corps at Lwow were told they had no road once the front had filled.)
     if (go.length && fronts.length && !road[reg]) {

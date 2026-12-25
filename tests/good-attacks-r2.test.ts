@@ -12,7 +12,7 @@ import { DEAR, DEAR_CORPS, SURE, SURE_LOW, attacksNow, readAgain, type GoodAttac
 import { armiesSeen, sightOf } from '../src/campaign/intel';
 import { followers, leftEmpty } from '../src/campaign/leftempty';
 import { marchOf, staffMarch } from '../src/campaign/marches';
-import { FAIR, weight } from '../src/campaign/openground';
+import { FAIR, OUTWEIGHED, weight } from '../src/campaign/openground';
 import { quietArmies } from '../src/campaign/radiosilence';
 import { holdsLine, lullKey } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -188,6 +188,30 @@ describe('what the list never touches', () => {
     expect([now.sure, now.thin, turned(h, now)]).toEqual([true, [], []]);
   });
 
+  it('a place next door to a far stronger enemy: a win would only put the force in front of it', () => {
+    // (September 1940: Mersa Matruh at about 90% with 1.1 divisions, and 6.1 Italian ones at Sidi Barrani beside it.)
+    const stand = (g: Game, x: GoodAttack): number => weight(g, followers(g, byId(g, x.corps), g.regions[x.at]));
+    const near = (g: Game, x: GoodAttack): number => g.regions[x.at].nb.reduce((n, j) => n + shown(g, j), 0);
+    for (const name of [SOV, GER]) {
+      const g = open(name);
+      for (const x of attacksNow(g)) if (x.what === 'attack') expect([x.at, !!x.trap && x.sure, near(g, x) > OUTWEIGHED * stand(g, x) + 0.01]).toEqual([x.at, false, !!x.trap]);
+    }
+    // Two worn Italian corps at Mersa Matruh, and the two British ones of El Alamein: a safe attack while nobody stands behind it.
+    const matruh = (host: number): { x: GoodAttack; press: string[]; line: string } => {
+      const g = open('feel3-uk-nov1940', (s) => {
+        for (const c of s.regions.find((r) => r.name === 'Mersa Matruh')!.units) c.str = 0.3;
+        if (host) addCorps(s, 'ITA', 'Test host', 'inf', host, 'Sidi Barrani', {});
+      });
+      const p = page(), x = attacksNow(g).find((q) => g.regions[q.at].name === 'Mersa Matruh')!;
+      return { x, press: p.top.map((b) => b.label), line: attacks(p)!.rows.find((r) => r.title.startsWith('Mersa Matruh'))!.lines.at(-1)! };
+    };
+    const alone = matruh(0), weak = matruh(2), strong = matruh(6);
+    expect([alone, weak].map(({ x, press }) => [x.sure, x.trap, press.includes('ATTACK MERSA MATRUH')])).toEqual([[true, undefined, true], [true, undefined, true]]);
+    expect([strong.x.sure, strong.x.trap, strong.press.some((l) => l.startsWith('ATTACK'))]).toEqual([false, { behind: strong.x.from }, false]);
+    expect(strong.x.chance).toBe(weak.x.chance);
+    expect(strong.line).toBe('More than twice their weight of the enemy stands next door to Mersa Matruh, and may drive them out again with nobody left at El Alamein behind them, so it is yours to call.');
+  });
+
   it('a dear win: it stands on the list with its price, for him to call', () => {
     for (const name of [SOV, GER]) for (const x of attacksNow(open(name))) if (x.sure && x.won !== null) expect(x.won).toBeLessThan(Math.min(DEAR, DEAR_CORPS * x.corps.length));
     // (Germany, once its three sieges are over: Latvia at 72%, for about 68,000 men.)
@@ -196,7 +220,14 @@ describe('what the list never touches', () => {
     const g = game(), latvia = attacksNow(g).find((x) => g.regions[x.at].name === 'Latvia')!;
     expect(Math.round(latvia.chance * 100)).toBeGreaterThanOrEqual(SURE * 100);
     expect([latvia.dear, latvia.sure]).toEqual([true, false]);
-    expect(attacks(page())!.rows.find((r) => r.title.startsWith('Latvia'))!.lines.at(-1)).toBe('It is dear even if it is won, so it is yours to call.');
+    const line = (): string => attacks(page())!.rows.find((r) => r.title.startsWith('Latvia'))!.lines.at(-1)!;
+    // (With two reasons the row has the graver one: here a stronger enemy next door as well.)
+    expect(line()).toBe('More than twice their weight of the enemy stands next door to Latvia, and may drive them out again, so it is yours to call.');
+    const near = new Set(g.regions[latvia.at].nb.flatMap((j) => g.regions[j].units).filter((c) => c.nat === 'SOV').map((c) => c.id));
+    g.corps = g.corps.filter((c) => !near.has(c.id));
+    for (const j of g.regions[latvia.at].nb) g.regions[j].units = g.regions[j].units.filter((c) => !near.has(c.id));
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+    expect(line()).toBe('It is dear even if it is won, so it is yours to call.');
   });
 });
 

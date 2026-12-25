@@ -16,8 +16,8 @@
 //
 // `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, with nobody left
 // open behind it, no front left no stronger than the enemy beside it that was the stronger before (the beaten counted where
-// they can fall back beside it), and at no dear price. What is not stays on the list with its own press, since it is his to
-// call.
+// they can fall back beside it), no far stronger enemy next door to the place it takes, and at no dear price. What is not
+// stays on the list with its own press, since it is his to call.
 //
 // A corps he has given an order of his own is on nobody's list: told to hold its line or to stand, to dig in, to wait for a
 // storm, at work, on a march he sent it on himself, or off the air: an attack ends an army's radio silence, and with it the
@@ -32,7 +32,7 @@ import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, limitAttac
 import { armyBand, sightOf } from './intel';
 import { followers, guardFor, leftEmpty } from './leftempty';
 import { marchOf, staffMarch } from './marches';
-import { FAIR, weight } from './openground';
+import { FAIR, OUTWEIGHED, weight } from './openground';
 import { boundBy, vowOf } from './promised';
 import { quietArmyOf } from './radiosilence';
 import { blocked } from './rivers';
@@ -78,6 +78,8 @@ export interface GoodAttack {
   seat?: true;
   /** Provinces where his army is the stronger today and would be no stronger than the enemy beside it with these corps gone. */
   thin: number[];
+  /** The enemy next door to the place weighs more than OUTWEIGHED times what would stand in it after a win, and may take it back. `behind`: the provinces they come from where nobody of his side would be left. */
+  trap?: { behind: number[] };
   /** A win is likely to cost DEAR men or more. */
   dear: boolean;
   /** The odds turn on a report nobody has checked. */
@@ -122,6 +124,18 @@ function thinned(g: Game, me: string, go: Corps[], r: Region, seen: Uint8Array):
     if (want > 0) out.push({ region: id, movers, want });
   }
   return out;
+}
+/**
+ * Whether a win would only put this force in front of a far stronger enemy: what openground.ts asks of ground nobody holds,
+ * asked of ground he fights for. (Find 36 of the playtest of 25 December 2026: September 1940, "ATTACK MERSA MATRUH, about
+ * 90%", 1.1 divisions from El Alamein with 6.1 Italian ones at Sidi Barrani beside it. The month after, Matruh and El Alamein
+ * were both Italian, 4 wars of 4, and nobody stood before Cairo.)
+ */
+function trapAt(g: Game, me: string, go: Corps[], r: Region, seen: Uint8Array): GoodAttack['trap'] {
+  const inside = new Set([...followers(g, go, r), ...r.units.filter((u) => !u.dead && allied(g, u.nat, me))]);
+  const near = r.nb.reduce((sum, j) => sum + (seen[j] ? shownAt(g, me, j) : 0), 0);
+  if (near <= OUTWEIGHED * weight(g, [...inside])) return undefined;
+  return { behind: fromOf(go).filter((id) => !g.regions[id].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !inside.has(u))) };
 }
 /** The fewest of these corps that together weigh `want`, and of those the lightest: one that will do, or the heaviest and then again. */
 function leastOf(g: Game, cs: Corps[], want: number): Corps[] {
@@ -177,14 +191,14 @@ const fromOf = (cs: Corps[]): number[] => {
   return [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || a - b);
 };
 
-function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook, guard: number, foes: number, bare: number[], round: number[], thin: number[]): GoodAttack {
+function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook, guard: number, foes: number, bare: number[], round: number[], thin: number[], trap?: GoodAttack['trap']): GoodAttack {
   const report = turnsOnReport(look), lo = look.exact ? look.chance : look.chanceLo, hi = look.exact ? look.chance : look.chanceHi;
   const price = look.cost.won?.ours ?? 0, dear = price >= Math.min(DEAR, DEAR_CORPS * go.length);
   return {
     what, at, corps: go.map((c) => c.id), from: fromOf(go), guard, chance: look.chance, lo, hi, foes,
-    won: look.cost.won?.ours ?? null, lost: look.cost.lost?.ours ?? null, bare, round, thin, dear, report,
+    won: look.cost.won?.ours ?? null, lost: look.cost.lost?.ours ?? null, bare, round, thin, ...(trap ? { trap } : {}), dear, report,
     // (Read in whole percents, as the page prints it: "about 70%" never stands over "under 70%".)
-    sure: Math.round(look.chance * 100) >= SURE * 100 && lo >= SURE_LOW && !report && !bare.length && !round.length && !thin.length && !dear,
+    sure: Math.round(look.chance * 100) >= SURE * 100 && lo >= SURE_LOW && !report && !bare.length && !round.length && !thin.length && !trap && !dear,
   };
 }
 
@@ -196,7 +210,7 @@ function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array
     const look = attackOutlook(g, go, r);
     if (!look || look.chance < FAIR) return null;
     const thin = thinned(g, me, go, r, seen);
-    return { row: rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, bare, round, thin.map((x) => x.region)), go, thin };
+    return { row: rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, bare, round, thin.map((x) => x.region), trapAt(g, me, go, r, seen)), go, thin };
   };
   const whole = ask(all, false);
   if (!whole) {

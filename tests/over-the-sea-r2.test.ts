@@ -123,6 +123,19 @@ describe('corps that only ships can bring to the front', () => {
     expect([kept.map((c) => c.name), gone.map((c) => c.name)]).toEqual([['Far Corps 1'], ['Far Corps 2']]);
     for (const x of planSea(g, planReserves(g))!.goals) for (const w of x.send) expect(w.c.name).not.toBe('Far Corps 1');
   });
+
+  it('counts no coast guns as the corps that keeps it (Singapore, April 1940)', () => {
+    let port = -1;
+    const g = open((x) => {
+      calm(x);
+      const r = x.regions.find((q) => q.port && q.seas.length && q.owner !== 'UK' && allied(x, 'UK', q.ctrl) && !q.units.some((u) => fights(u)) && !(q.garr ?? []).length && q.nb.every((j) => allied(x, 'UK', x.regions[j].ctrl) && !x.regions[j].units.some((u) => u.nat === 'UK')))!;
+      port = r.id;
+      addCorps(x, 'UK', 'Coast Guns', 'fort', 1, port, {});
+      addCorps(x, 'UK', 'Garrison', 'inf', 1, port, {});
+    });
+    const there = planReserves(g)!.now.stays.filter((x) => x.region === port);
+    expect(there.map((x) => [x.why === 'harbour' || x.why === 'coast', x.corps.map((c) => c.name)])).toEqual([[true, ['Garrison']]]);
+  });
 });
 
 describe('the shores he could land on', () => {
