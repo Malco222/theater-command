@@ -1205,7 +1205,14 @@ namespace AirSky
 						const double Taper = bSmall ? 1.0 - 0.22 * std::fabs(Spot) : 1.0;
 						// (and a little larger, since from afar it stands for the whole layer)
 						const double Fuller = P.bFilm && !bSmall && J == 0 && K > 0 ? 1.18 : 1.0;
-						Puff& Lump = Add(Leaned(PX, PY, PZ), Fuller * Rk * Taper * (bSmall && K > 0 ? Roll.U(0.75, 1.2) : Roll.U(0.7, 1.2)) * (K == 0 ? 1.0 : 1.0 - 0.15 * Lee), Flat, Lit, K == 0 ? 0.92 : 0.82 - 0.14 * Lee, Lod);
+						// (item 194: each real-looking lump has a flat, dark foot of its own, so a small one pressed as flat as the
+						// painted ones and stood on a solid base was a saucer on a plate, the same one in rows before the big
+						// clouds at Midway. Its body domed, its base narrower and half see-through)
+						const bool bDomed = P.bFilm && bSmall;
+						const double Dome = !bDomed ? Flat : K == 0 ? 0.7 : 0.9;
+						const double Narrow = K == 0 ? (bDomed ? 0.7 : 1.0) : 1.0 - 0.15 * Lee;
+						const double Solid = K == 0 ? (bDomed ? 0.5 : 0.92) : (bDomed ? 0.78 - 0.2 * Lee : 0.82 - 0.14 * Lee);
+						Puff& Lump = Add(Leaned(PX, PY, PZ), Fuller * Rk * Taper * (bSmall && K > 0 ? Roll.U(0.75, 1.2) : Roll.U(0.7, 1.2)) * Narrow, Dome, Lit, Solid, Lod);
 						// (a small one's lumps softer, its edges torn: the art director on r2e's sheets)
 						Lump.Soft = K == 0 ? 0.45 : bSmall ? 0.32 + 0.3 * Lee : 0.2 + 0.28 * Lee;
 						Lump.bFlatFoot = K == 0;
@@ -1480,25 +1487,28 @@ namespace AirSky
 						// (item 168: two or three round lumps, and from 5 km only the first of them, hung over the city as a ball of
 						// cotton. A rag torn off the deck: thin sheets of its own make strung along the wind, give or take, each
 						// drawn out along it, thinner to both ends, all of them drawn from any distance)
+						// (item 194: four sheets a third to a half solid were four plates with cut edges, and seen along the wind, one
+						// behind the other, a white column of cotton wool: the Mac's own picture of 25 December. More of them and
+						// thinner, of mixed sizes and wider apart, so that they only add up in the rag's middle)
 						C.bTorn = true;
 						TheaterFx::Dice Torn(P.Seed * 0x9E3779B97F4A7C15ull + 0x7A60 + static_cast<uint64_t>(K)); // (its own dice: the scraps hang where they did)
 						const double RagWay = std::atan2(P.Wind.Y, P.Wind.X) + Torn.U(-0.5, 0.5);
 						const double AlongX = std::cos(RagWay), AlongY = std::sin(RagWay);
-						constexpr int Shreds = 4;
+						constexpr int Shreds = 9;
 						for (int J = 0; J < Shreds; ++J)
 						{
 							// (each throw on a line of its own: compilers throw the dice within one call in different orders)
 							const double Along = (J + Torn.U(0.2, 0.8)) / Shreds - 0.5;
-							const double Aside = Torn.U(-0.12, 0.12);
-							const double Size = Torn.U(0.2, 0.32);
+							const double Aside = Torn.U(-0.16, 0.16);
+							const double Size = Torn.U(0.1, 0.3);
 							const double High = Torn.U(0.3, 0.7);
 							const double Lit = Torn.U(0.7, 0.95);
-							const double Thin = Torn.U(0.32, 0.52);
+							const double Thin = Torn.U(0.05, 0.14);
 							const double End = 1.0 - 1.5 * std::fabs(Along); // (1 in its middle, a quarter at its ends)
 							const double Rj = W * Size * (0.6 + 0.4 * End);
 							Puff& Shred = Add(Vec(X + W * (Along * AlongX - Aside * AlongY), Y + W * (Along * AlongY + Aside * AlongX), Top - Th * High),
 								Rj, Clamp(0.25 * Th / Rj, 0.2, 0.7), Lit, Thin * (0.5 + 0.5 * End), 2);
-							Shred.Soft = 0.5;
+							Shred.Soft = 0.75;
 							Shred.Long = Torn.U(1.2, 1.9);
 							Shred.LongWay = RagWay + Torn.U(-0.4, 0.4);
 						}

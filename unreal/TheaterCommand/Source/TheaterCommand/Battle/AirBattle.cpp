@@ -2831,6 +2831,8 @@ void AAirBattle::PaintLand()
 	// (the country as it lies, woods in stands and worked fields: AIR-SCENE.md item 174. -TheaterAirOldCountry: every field
 	// and every wood one flat colour, as before)
 	P.bCountry = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCountry"));
+	// (craters torn each its own way: AIR-SCENE.md item 195. -TheaterAirOldCraters: every bomb the same dark spot in a ring)
+	P.bCraters = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCraters"));
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
 	P.SunY = Sun.X;
@@ -3102,6 +3104,8 @@ void AAirBattle::LayLand()
 	}
 	UE_LOG(LogTheater, Log, TEXT("Air battle ground: the country %s (-TheaterAirOldCountry: the older fields and woods)."),
 		Count.bCountry ? TEXT("as it lies, woods in stands, worked fields, hedges, farms and river meadows") : TEXT("in its older flat fields and woods"));
+	UE_LOG(LogTheater, Log, TEXT("Air battle ground: bomb craters %s (-TheaterAirOldCraters: the older spots)."),
+		FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCraters")) ? TEXT("all the same dark spot") : TEXT("each torn its own way"));
 	// (the pictures are on the drawing thread now: the copies here are let go, all but the near picture's own texels
 	// and the painter, for the craters)
 	if (Made.Levels.Num() > 0 && Made.Levels[0].Each.Num() > 0 && LandPictures.Num() > 0)

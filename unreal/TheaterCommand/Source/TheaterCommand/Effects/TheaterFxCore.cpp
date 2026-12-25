@@ -323,6 +323,7 @@ namespace TheaterFx
 			TrailLoomsWhole = SafeNum(Num("game.trail_near_eye_looms.0", 0.06), 0.001, 2.0, 0.06);
 			TrailLoomsGone = SafeNum(Num("game.trail_near_eye_looms.1", 0.2), TrailLoomsWhole + 0.001, 4.0, TrailLoomsWhole + 0.14);
 		}
+		SmokeForm = SafeNum(Num("game.smoke_form", 0.0), 0.0, 3.0, 0.0);
 		TrailWideWhole = TrailWideGone = 0.0;
 		if (TrailNearWhole > 0.0 && Has("game.trail_near_eye_wide.0"))
 		{
@@ -10141,6 +10142,7 @@ namespace TheaterFx
 			R.OldLumps = static_cast<int>(SafeNum(Num(P + "old_lumps", 0.0), 0.0, 8.0, 0.0));
 			R.OldLumpsPx = SafeNum(Num(P + "old_lumps_px", 60.0), 1.0, 1.0e5, 60.0);
 			R.bOldFilm = Num(P + "old_film", 0.0) > 0.0;
+			R.OldLumpsFrom = SafeNum(Num(P + "old_lumps_from", 1.0), 0.0, 1.0, 1.0);
 			R.bFilmTongue = Num(P + "film_tongue", 0.0) > 0.0;
 			R.OldLumpsAlpha = SafeNum(Num(P + "old_lumps_alpha", 0.6), 0.0, 1.0, 0.6);
 			R.OldLumpsInner = SafeNum(Num(P + "old_lumps_inner", 0.6), 0.0, 0.95, 0.6);
@@ -10902,6 +10904,7 @@ namespace TheaterFx
 						C.LumpsOut1 = Row.OldLumpsOff.B;
 						C.bLumpsAlong = true;
 						C.bLumpsFilm = bFilmAir && Row.bOldFilm;
+						C.LumpsSince = C.bLumpsFilm ? Row.OldLumpsFrom : 1.0;
 					}
 					C.bCalm = bFilmAir && (Row.bFilmWhole || Row.bOldFilm);
 					C.FadeIn = 0.0;
@@ -18054,6 +18057,13 @@ namespace TheaterFx
 		return std::clamp(0.5 * Across / Blow, 0.07, 0.4) * (bFlames ? 1.0 : 1.6);
 	}
 
+	double Battle::FormGain(const Vec& Facing, double Day, const View& Eye) const
+	{
+		// (black smoke gives back little of the sun and lets none through: its lit side half as bright again, its shadow half as
+		// dark, and a little from the sky above)
+		return std::max(0.3, 1.0 + SmokeForm * (Day * (0.75 * std::max(0.0, Facing.Dot(Eye.Sun)) - 0.45) + 0.35 * Facing.Z));
+	}
+
 	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye, double Veil)
 	{
 		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
@@ -18090,7 +18100,9 @@ namespace TheaterFx
 		const double Side = Eye.Sun.Dot(Right), Above = std::max(0.0, Eye.Sun.Dot(Up)), Front = std::max(0.0, -Eye.Sun.Dot(Eye.Forward));
 		const double Sky = 0.35 * std::max(0.0, Up.Z) + 0.1; // (and the sky's own, always from above)
 		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
-		const double All = Day * (std::fabs(Side) + Above + FilmFront * Front) + Sky + 0.12;
+		// (SmokeForm: an aircraft's smoke, which has its light from behind the eye by where each part of it faces, below)
+		const bool bFormed = SmokeForm > 0.0 && bSlip;
+		const double All = Day * (std::fabs(Side) + Above + (bFormed ? 0.05 : FilmFront) * Front) + Sky + 0.12;
 		const double Aside = 0.94 * Day * std::fabs(Side) / All, Over = 0.94 * (Day * Above + Sky) / All;
 		// (the fire's glow: on what hangs over its seat, soon gone higher up and beside it)
 		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X - Age * B.FilmSeatGoes.X, Mid.Y - B.FilmSeat.Y - Age * B.FilmSeatGoes.Y) - (B.FilmFree >= 0.0 ? B.FilmFree : 2.0 * B.FilmReach));
@@ -18113,17 +18125,28 @@ namespace TheaterFx
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		uint8_t Ink[4] = {0, 0, 0, Byte(A)};
 		const float Shares[3] = {Col.R, Col.G, Col.B};
-		for (int K = 0; K < 3; ++K)
+		auto InkBy = [&](double Gain)
 		{
-			const double Share = Clamp01(static_cast<double>(Shares[K]) / LitGain);
-			Ink[K] = bSrgbBytes ? ByteGamma(Share) : Byte(Share);
-		}
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Share = Clamp01(Gain * static_cast<double>(Shares[K]) / LitGain);
+				Ink[K] = bSrgbBytes ? ByteGamma(Share) : Byte(Share);
+			}
+		};
+		InkBy(1.0);
 		for (int I = 0; I < PointsPerPuff; ++I)
 		{
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
-			Out[O] = Mid + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half) + Up * ((1.0 - 2.0 * V) * HalfUp);
+			const double OnRight = (B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0), OnUp = 1.0 - 2.0 * V;
+			Out[O] = Mid + Right * (OnRight * Half) + Up * (OnUp * HalfUp);
+			if (bFormed && Skin <= 1e-3)
+			{
+				// (round across the way it lies and half as round along it, where the next billow goes on)
+				const double Across = 0.92 * OnRight, Along = 0.5 * OnUp;
+				InkBy(FormGain((Right * Across + Up * Along - Eye.Forward * std::sqrt(std::max(0.05, 1.0 - Across * Across - Along * Along))).Unit(), Day, Eye));
+			}
 			for (int K = 0; K < 4; ++K)
 			{
 				OutRgba[O * 4 + static_cast<size_t>(K)] = Ink[K];
@@ -21929,6 +21952,7 @@ namespace TheaterFx
 						AlongSide = Side;
 						AlongSideFar = SideT;
 						AlongRadFar = RadT;
+						A = std::max(A, 1e-6); // (its near end beside the eye is at nothing, TrailNearK, and its far end is in sight: shared by nothing, the whole strip was one solid slab from the eye out)
 						LayTailAlpha = TailA / A;
 						LayInnerFarBy = T.Core > 0.0 ? std::clamp(T.Core, 0.1, 0.9) - InnerNow : 0.0;
 						if (B.bSoft && !B.bLight)
@@ -22425,7 +22449,9 @@ namespace TheaterFx
 		}
 		else
 		{
-			Lay(Slot, Middle, AxA, AxB, Col, A, A * Heart, A * RimNow, B.FeatherPx > 0.0 ? std::min(InnerNow, InnerSoft) : InnerNow, PointNow, TailNow, ShadeNow, Eye, B.bCalm ? B.Rough * AlongSeen(B.Along, P - Eye.Eye) : B.Rough, B.LumpSeed, Turned, Floor, Through, Outward, Lift, TaperB);
+			// (SmokeForm: an old trail's strip in the tone of the billows on it, or it shows between them as a flat pale bar)
+			const double Formed = SmokeForm > 0.0 && B.bLumpsFilm && bAlongLaid && HasFilm() ? 0.9 * FormGain(Eye.Forward * -1.0, Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0), Eye) : 1.0;
+			Lay(Slot, Middle, AxA, AxB, Formed != 1.0 ? Col * static_cast<float>(Formed) : Col, A, A * Heart, A * RimNow, B.FeatherPx > 0.0 ? std::min(InnerNow, InnerSoft) : InnerNow, PointNow, TailNow, ShadeNow, Eye, B.bCalm ? B.Rough * AlongSeen(B.Along, P - Eye.Eye) : B.Rough, B.LumpSeed, Turned, Floor, Through, Outward, Lift, TaperB);
 		}
 		LayShadowK = 0.0; // (its own only: what is laid next has none)
 		LayHeartRound = 0.0;
@@ -22445,7 +22471,7 @@ namespace TheaterFx
 		const double LumpsCame = bLumpsWide ? Clamp01((LumpsWorthNow - LumpsFromPx) / std::max(LumpsBand * LumpsFromPx, 1e-6)) : Clamp01((2.0 * Rad / std::max(MetresAPixel, 1e-9) - LumpsFromPx) / std::max(LumpsBand * LumpsFromPx, 1e-6));
 		// (Bit::bLumpsAlong: a bar's lumps come in as the short pieces laid over it go, between ShowBy, when it is in
 		// sight whole itself, and as long again; the young trail over it is as it was)
-		const double AlongT = B.bLumpsAlong && B.ShowBy > 0.0 ? Clamp01((Age - B.ShowBy) / B.ShowBy) : 1.0;
+		const double AlongT = B.bLumpsAlong && B.ShowBy > 0.0 ? Clamp01((Age - B.LumpsFromS()) / std::max(B.LumpsInS(), 1e-6)) : 1.0;
 		// (and never on a bar seen end on, AlongSeen: there the strip itself is drawn short and thin, and round lumps, which
 		// no angle shortens, would pile one on another from every bar down the trail into a black ball round the aircraft
 		// ahead; the eye in a bomber stream looks along the trails of those ahead all the time)
@@ -23195,7 +23221,7 @@ namespace TheaterFx
 			const double Grown = Clamp01((Now - Piece.Born) / std::max(Piece.LifeOfLooks(), 1e-6));
 			const double RadNow = LumpsRadOf(Piece, Now - Piece.Born, Grown);
 			const double Most = std::max(Piece.R0, RadNow);
-			if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.ShowBy) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
+			if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.LumpsFromS()) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
 			{
 				return 0u; // (an old trail's bar the eye is upon: gone, TrailNearK, and its lumps with it; one still under its young trail, or seen end on: none)
 			}
@@ -23288,7 +23314,7 @@ namespace TheaterFx
 					continue;
 				}
 				const double RadNow = LumpsRadOf(Piece, Now - Piece.Born, Grown);
-				if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.ShowBy) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
+				if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.LumpsFromS()) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
 				{
 					continue; // (an old trail's bar the eye is upon is gone, TrailNearK; one under its young trail, or seen end on, has none: such a bar takes no other puff's lumps)
 				}

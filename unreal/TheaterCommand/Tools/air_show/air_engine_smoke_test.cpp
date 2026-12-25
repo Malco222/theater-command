@@ -83,6 +83,7 @@ namespace
 			Out = I->second;
 			return true;
 		}
+		void Set(const char* Path, double Value) { Numbers[Path] = Value; }
 		bool FindWord(const char* Path, std::string& Out) const override
 		{
 			const auto I = Words.find(Path);
@@ -124,6 +125,9 @@ namespace
 		// the flame's first points against the rest of its picture: strength and width, and how far they are from the engine
 		double RootThick = 0.0, CornerThick = 0.0, RootWide = 0.0, RootOff = 0.0;
 		double Wide5 = 0.0, Wide20 = 0.0; // how wide the widest flame's body is 5 m and 20 m behind the engine
+		// how bright the filmed smoke's points are above and below their pieces' middles, and all together (0 to 255)
+		double FilmTop = 0.0, FilmFoot = 0.0, FilmAll = 0.0;
+		int Slabs = 0;     // soft pieces as solid at their outer edge as anywhere, over a tenth of the picture long
 		bool bNumbers = true;
 		uint64_t Told = 1469598103934665603ull;
 	};
@@ -182,6 +186,7 @@ namespace
 			Seen S;
 			const TheaterFx::Battle::View V = ViewFrom(P);
 			S.Drawn = Fx.Draw(Now, V);
+			double Tops = 0.0, Feet = 0.0, Points = 0.0;
 			const size_t Per = static_cast<size_t>(Fx.PerPuff()), Ring = static_cast<size_t>(Fx.Ring());
 			for (size_t E = 0; E < static_cast<size_t>(S.Drawn); ++E)
 			{
@@ -203,8 +208,10 @@ namespace
 				const float Kind_ = Fx.HasFilm() ? Fx.Films()[E * TheaterFx::Battle::FilmTold] : 0.0f;
 				if (Fx.HasFilm()) Mix(S.Told, &Fx.Films()[E * TheaterFx::Battle::FilmTold], sizeof(float) * TheaterFx::Battle::FilmTold);
 				// (its outer ring on the screen, in pixels: how long and how wide)
+				std::vector<int> Edges;
 				for (size_t I = Per - Ring; I < Per; ++I)
 				{
+					Edges.push_back(Col[I * 4 + 3]);
 					const Vec D = At[I] - V.Eye;
 					const double Z = std::max(0.1, D.Dot(V.Forward)), X = D.Dot(V.Right) / Z * V.PixelsPerRadian, Y = D.Dot(V.Up) / Z * V.PixelsPerRadian, N = static_cast<double>(Ring);
 					Cx += X / N; Cy += Y / N; Xx += X * X / N; Yy += Y * Y / N; Xy += X * Y / N;
@@ -254,7 +261,17 @@ namespace
 				{
 					++S.Film;
 					if (Thick >= 40) S.FilmFrom = std::max(S.FilmFrom, Ahead);
+					const double Half_ = std::fabs((At[Per - 1] - At[0]).Dot(V.Up)) + std::fabs((At[Per - 1] - At[0]).Dot(V.Right));
+					for (size_t I = 0; I < Per; ++I)
+					{
+						const double Up = (At[I] - At[0]).Dot(V.Up), Share = Col[I * 4 + 3], Ink = Col[I * 4];
+						if (Up > 0.3 * Half_) { S.FilmTop += Share * Ink; Tops += Share; }
+						if (Up < -0.3 * Half_) { S.FilmFoot += Share * Ink; Feet += Share; }
+						S.FilmAll += Share * Ink;
+						Points += Share;
+					}
 				}
+				else if (Thick >= 200 && LongPx > 128.0 && *std::min_element(Edges.begin(), Edges.end()) >= 200) ++S.Slabs;
 				else if (bSeen)
 				{
 					S.Spikes += LongPx > 4.0 * WidePx ? 1 : 0;
@@ -263,6 +280,9 @@ namespace
 					S.SootNear += Middle < 0.0 && Middle > -25.0 && Bright < 30 ? 1 : 0;
 				}
 			}
+			S.FilmTop /= std::max(1.0, Tops);
+			S.FilmFoot /= std::max(1.0, Feet);
+			S.FilmAll /= std::max(1.0, Points);
 			All.push_back(S);
 		}
 		return All;
@@ -317,9 +337,37 @@ namespace
 		Check(bNumbers, "every point a number", "all views");
 	}
 
+	/** Its light (item 193): round, where the films alone have none from behind the eye; and no slab beside an old trail. */
+	void PartLight(const JsonRecipe& Now)
+	{
+		std::printf("F. its light, and an old trail beside the eye\n");
+		JsonRecipe Flat = Now;
+		Flat.Set("game.smoke_form", 0.0);
+		const Vec Sun = Vec(0.5, -0.55, 0.67).Unit(), Mid(-40.0, 0.0, 0.0);
+		// (with the sun behind the eye; level beside it; and from its shadow side)
+		const std::vector<Place> From = { { Mid + Sun * 70.0, Mid, 50.0 }, { Mid + Vec(0.0, -70.0, 0.0), Mid, 50.0 }, { Mid - Sun * 70.0, Mid, 50.0 } };
+		for (const char* Kind : { "smoke", "oil" })
+		{
+			const std::vector<Seen> A = Fly(Flat, Kind, 12.0, From), B = Fly(Now, Kind, 12.0, From);
+			Check(B[0].FilmAll > 1.15 * B[2].FilmAll, Said("%s: brighter from the sun's side than from its own shadow's", Kind), Said("%.1f and %.1f; by the films alone %.1f and %.1f", B[0].FilmAll, B[2].FilmAll, A[0].FilmAll, A[2].FilmAll));
+			Check(B[1].FilmTop > 1.25 * B[1].FilmFoot && A[1].FilmTop < 1.1 * A[1].FilmFoot, Said("%s: a lit top and a dark underside", Kind), Said("%.1f and %.1f; by the films alone %.1f and %.1f", B[1].FilmTop, B[1].FilmFoot, A[1].FilmTop, A[1].FilmFoot));
+			Check(A[0].Drawn == B[0].Drawn && A[1].Drawn == B[1].Drawn && B[0].bNumbers && B[1].bNumbers && B[2].bNumbers, "of as many pieces", Said("%d and %d", B[0].Drawn, B[1].Drawn));
+		}
+		// (a long length's near end beside the eye is at nothing and its far end is in sight)
+		int Slabs = 0, Looks = 0;
+		std::vector<Place> Beside;
+		for (int I = 0; I < 160; ++I)
+		{
+			const Vec At(-900.0 - 2.5 * I, -3.0 - 2.0 * (I % 8), 2.0 * (I % 3));
+			Beside.push_back({ At, At + Vec(I % 2 ? 100.0 : -100.0, 12.0, 0.0), 60.0 });
+		}
+		for (const Seen& S : Fly(Now, "oil", 24.0, Beside)) { Slabs += S.Slabs; Looks += S.Drawn > 0; }
+		Check(Slabs == 0 && Looks > 150, "beside an old trail no solid block from the eye out", Said("%d in %d looks", Slabs, Looks));
+	}
+
 	void PartOff(const JsonRecipe& Was, const JsonRecipe& Now)
 	{
-		std::printf("E, F. without filmed fires, and what it leaves alone\n");
+		std::printf("G, H. without filmed fires, and what it leaves alone\n");
 		const std::vector<Place> From = { { Vec(80.0, -12.0, 8.0), Vec(-220.0, 0.0, 0.0), 25.0 }, { Vec(-300.0, -260.0, 60.0), Vec(-360.0, 0.0, 0.0), 50.0 } };
 		for (const char* Kind : { "smoke", "oil", "spent", "fire", "fuel" })
 		{
@@ -367,6 +415,7 @@ int main(int ArgC, char** ArgV)
 	if (!bWas || !bNow) return 1;
 	Check(Now.Has("air_trails.smoke.film_colour.0") && Now.Has("air_trails.oil.film_colour.0") && !Now.Has("air_trails.glycol.film_colour.0") && !Now.Has("air_trails.glycol.old_film"), "smoke and oil are filmed, a radiator's vapour is not", "air_trails");
 	PartLooks(Was, Now);
+	PartLight(Now);
 	PartOff(Was, Now);
 	std::printf("%s\n", Failures > 0 ? "FAILED" : "passed");
 	return Failures > 0 ? 1 : 0;
