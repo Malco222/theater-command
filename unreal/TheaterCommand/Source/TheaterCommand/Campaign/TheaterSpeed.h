@@ -370,6 +370,18 @@ class APlayerController;
  *                         nothing in the war changes, the table takes every key and press meanwhile, and anything else
  *                         asked of the rules that is not already kept waits for them first. Needs tc.Speed.RulesAside
  *                         and tc.Speed.RulesMemo. 0: asked in the press's frame, as before. The same answers either way.
+ *   tc.Speed.BargainsAhead 0 (default, until the Mac has timed it; 25 December 2026, a lead of the thread "Make the whole
+ *                         game run faster" from the Mac's logs of the 23rd and 24th: 81 asks of 4.3 ms on average, 37.9
+ *                         at worst, the first after a month's end, each in the frame that shows the war again): the
+ *                         map's look at the bargains (TC.bargainsLook, Campaign/BargainCalls.cpp) is asked together with
+ *                         an order that changes the war and kept as tc.Speed.RulesMemo keeps a question's answer, so
+ *                         BargainLayer::ShowOnMap finds it answered. With an order answered on the rules' own thread
+ *                         (FCampaignSession::Order) it is asked there, after the hand's questions; with a month ended
+ *                         at once (FCampaignSession::EndMonth) it is asked in the press's own frame, which is a pause
+ *                         of a second or more already. The look is asked once an order, as before (the rules keep each
+ *                         bargain's last sea way from look to look), only sooner; where something forgets the kept
+ *                         answers in between, the map asks again as it always has. Needs tc.Speed.RulesMemo. 0: asked
+ *                         in the frame after the order, as before. The same look either way.
  *   tc.Speed.WarSpread    1 (default): a war begun or continued from the opening screen puts a plate over the screen at
  *                         once; the rules start it a few frames on, and the table is laid under the plate a step a
  *                         frame (the land, the towns, the holders, the armies, the works, the season, the war's marks,
@@ -670,6 +682,7 @@ namespace TheaterSpeed
 	bool PieceStill(); // (tc.Speed.PieceStill) a piece's body without a wake is a still model: false a plain procedural mesh, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool HandAhead(); // (tc.Speed.HandAhead) what an army asks as it is taken in hand, asked ahead on the rules' thread while the pointer rests on its flag: false in the press's frame, as before
+	bool BargainsAhead(); // (tc.Speed.BargainsAhead) the map's look at the bargains asked together with an order that changes the war: false in the frame after it, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before
 	bool NationsAside(); // (tc.Speed.NationsAside) the opening screen's countries worked out on the rules' thread: false in the press's frame, as before

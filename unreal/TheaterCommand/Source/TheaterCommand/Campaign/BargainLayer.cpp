@@ -470,6 +470,17 @@ namespace BargainLayer
 			TArray<FVector2D> UVs;
 			TArray<FColor> Colors;
 			TArray<FProcMeshTangent> Tangents;
+			/**
+			 * (Speed, 25 December 2026: the ground's share of BargainMeshes told from the sections'.) A strip as AddStrip
+			 * laid it: where its points begin among Vertices, and how many pairs across it. Until Stand has run, each of
+			 * those points holds its place on the map and its lift, not yet its place on the table.
+			 */
+			struct FRun
+			{
+				int32 First = 0;
+				int32 Pairs = 0;
+			};
+			TArray<FRun> Runs;
 
 			void Reset()
 			{
@@ -479,6 +490,7 @@ namespace BargainLayer
 				UVs.Reset();
 				Colors.Reset();
 				Tangents.Reset();
+				Runs.Reset();
 			}
 
 			int32 Add(const FVector& Position, const FColor& Colour)
@@ -688,31 +700,67 @@ namespace BargainLayer
 			return Mesh;
 		}
 
-		/** One strip as triangles: Outer[k] and Inner[k] across it, each side in its own colour. */
-		void AddStrip(FMeshBuild& Build, const ACampaignMapActor& Map, const Bargains::FStrip& Strip, double Lift, const FColor& OuterInk, const FColor& InnerInk)
+		/**
+		 * One strip: Outer[k] and Inner[k] across it, each side in its own colour. Its points are laid by their place on
+		 * the map and their lift; Stand puts them on the ground and makes the triangles, as the section is committed.
+		 */
+		void AddStrip(FMeshBuild& Build, const Bargains::FStrip& Strip, double Lift, const FColor& OuterInk, const FColor& InnerInk)
 		{
 			const size_t Count = FMath::Min(Strip.Outer.size(), Strip.Inner.size());
-			int32 LastOuter = INDEX_NONE, LastInner = INDEX_NONE;
+			if (Count == 0)
+			{
+				return;
+			}
+			FMeshBuild::FRun& Run = Build.Runs.AddDefaulted_GetRef();
+			Run.First = Build.Vertices.Num();
+			Run.Pairs = static_cast<int32>(Count);
 			for (size_t K = 0; K < Count; ++K)
 			{
-				const int32 Outer = Build.Add(Map.SurfacePointOver(Strip.Outer[K].X, Strip.Outer[K].Y, Lift), OuterInk);
-				const int32 Inner = Build.Add(Map.SurfacePointOver(Strip.Inner[K].X, Strip.Inner[K].Y, Lift), InnerInk);
-				if (LastOuter != INDEX_NONE)
-				{
-					Build.Face(LastOuter, LastInner, Outer);
-					Build.Face(LastInner, Outer, Inner);
-				}
-				LastOuter = Outer;
-				LastInner = Inner;
+				Build.Add(FVector(Strip.Outer[K].X, Strip.Outer[K].Y, Lift), OuterInk);
+				Build.Add(FVector(Strip.Inner[K].X, Strip.Inner[K].Y, Lift), InnerInk);
 			}
 		}
 
-		void Commit(FState& S, UProceduralMeshComponent* Mesh, int32 Section)
+		/**
+		 * (Speed, 25 December 2026; the Mac's logs of 23 and 24 December: BargainMeshes 13 to 26 ms in 110 long frames,
+		 * the ribbons laid again on each 8.5% of the eye's height.) Every point AddStrip laid is put on the ground, clear
+		 * of every bump within a short reach (five questions of the ground a point), and each strip's triangles are made:
+		 * the very points and triangles, in the very order, that AddStrip made strip by strip before. Done in one go so
+		 * that the speed log names the ground's share (BargainGround) apart from the sections' (BargainSections).
+		 */
+		void Stand(FMeshBuild& Build, const ACampaignMapActor& Map)
 		{
+			{
+				THEATER_SPEED_SCOPE(BargainGround);
+				for (const FMeshBuild::FRun& Run : Build.Runs)
+				{
+					for (int32 Each = Run.First; Each < Run.First + 2 * Run.Pairs; ++Each)
+					{
+						const FVector Flat = Build.Vertices[Each];
+						Build.Vertices[Each] = Map.SurfacePointOver(Flat.X, Flat.Y, Flat.Z);
+					}
+				}
+			}
+			for (const FMeshBuild::FRun& Run : Build.Runs)
+			{
+				for (int32 Pair = 1; Pair < Run.Pairs; ++Pair)
+				{
+					const int32 LastOuter = Run.First + 2 * (Pair - 1), LastInner = LastOuter + 1, Outer = LastOuter + 2, Inner = LastOuter + 3;
+					Build.Face(LastOuter, LastInner, Outer);
+					Build.Face(LastInner, Outer, Inner);
+				}
+			}
+			Build.Runs.Reset();
+		}
+
+		void Commit(FState& S, const ACampaignMapActor& Map, UProceduralMeshComponent* Mesh, int32 Section)
+		{
+			Stand(S.Build, Map);
 			if (S.Build.Triangles.Num() == 0)
 			{
 				return;
 			}
+			THEATER_SPEED_SCOPE(BargainSections);
 			Mesh->CreateMeshSection(Section, S.Build.Vertices, S.Build.Triangles, S.Build.Normals, S.Build.UVs, S.Build.Colors, S.Build.Tangents, false);
 			if (UMaterialInstanceDynamic* Ink = S.Ink.Get())
 			{
@@ -758,10 +806,10 @@ namespace BargainLayer
 				const FColor Border = VertexOf(Tint.Ink, static_cast<float>(Tint.Alpha)), Inside = VertexOf(Tint.Ink, 0.0f);
 				for (const Bargains::FStrip& Strip : Shape.Strips)
 				{
-					AddStrip(S.Build, *Map, Strip, TintLift, Border, Inside);
+					AddStrip(S.Build, Strip, TintLift, Border, Inside);
 				}
 			}
-			Commit(S, Mesh, 0);
+			Commit(S, *Map, Mesh, 0);
 		}
 
 		/** Sections 1 and 2, the lanes: the paper casing under, then the dashes from the seller and the cut's two ticks. */
@@ -780,10 +828,10 @@ namespace BargainLayer
 			{
 				for (size_t Strip = 0; Strip < Lane.Shape.CasingCount && Strip < Lane.Shape.Casing.size(); ++Strip)
 				{
-					AddStrip(S.Build, *Map, Lane.Shape.Casing[Strip], CasingLift, Paper, Paper);
+					AddStrip(S.Build, Lane.Shape.Casing[Strip], CasingLift, Paper, Paper);
 				}
 			}
-			Commit(S, Mesh, 1);
+			Commit(S, *Map, Mesh, 1);
 			S.Build.Reset();
 			for (size_t Each = 0; Each < S.Lanes.size(); ++Each)
 			{
@@ -792,7 +840,7 @@ namespace BargainLayer
 				for (size_t Dash = 0; Dash < Lane.Shape.Dashes.Num(); ++Dash)
 				{
 					Bargains::Casing(Lane.Shape.Dashes[Dash], Bargains::Lane::DashW * 0.5 * Pixel, S.Strip);
-					AddStrip(S.Build, *Map, S.Strip, DashLift, Holder, Holder);
+					AddStrip(S.Build, S.Strip, DashLift, Holder, Holder);
 				}
 				if (S.Look.Lanes[Each].bCut && Lane.Shape.Gap.bOk)
 				{
@@ -800,11 +848,11 @@ namespace BargainLayer
 					{
 						const Bargains::FPath Across = { Tick.A, Tick.B };
 						Bargains::Casing(Across, Bargains::Lane::TickW * 0.5 * Pixel, S.Strip);
-						AddStrip(S.Build, *Map, S.Strip, DashLift, Holder, Holder);
+						AddStrip(S.Build, S.Strip, DashLift, Holder, Holder);
 					}
 				}
 			}
-			Commit(S, Mesh, 2);
+			Commit(S, *Map, Mesh, 2);
 		}
 
 		/**

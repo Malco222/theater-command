@@ -3448,6 +3448,20 @@ FMonthResult FCampaignSession::EndMonth()
 	}
 	FMonthResult Out = ReadMonth(Object, true);
 	TakeView(Object);
+	// (Speed, tc.Speed.BargainsAhead: see Order.) The month played at once is a pause of a second or more in the
+	// press's own frame; the look the next frames ask for (37.9 ms at worst on the Mac, the first after a month's end)
+	// is asked inside that pause and kept, where the map has read the one before.
+	if (bLookSeen && bRunning && TheaterSpeed::BargainsAhead() && TheaterSpeed::RulesMemo())
+	{
+		const double LookBegan = FPlatformTime::Seconds();
+		FString Look;
+		const bool bLooked = BargainsLook(Look);
+		bLookSeen = false; // (asked ahead, not by the map: it is asked ahead again once the map has read this one)
+		if (bLooked)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed: the bargains' look was asked ahead with endMonth, in %.1f ms of the press's own frame (tc.Speed.BargainsAhead)"), (FPlatformTime::Seconds() - LookBegan) * 1000.0);
+		}
+	}
 	return Out;
 }
 
@@ -6659,6 +6673,8 @@ struct FCampaignSession::FAside
 		double Seconds = 0.0;
 	};
 	TArray<FKept> Kept;
+	/** (tc.Speed.BargainsAhead) Set on the game thread as the order is given: the map's look at the bargains is asked after it, and kept. */
+	bool bLook = false;
 	std::atomic<bool> bDone{ false };
 };
 
@@ -6723,6 +6739,17 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 	Job->Arguments = ArgumentsJson;
 	Job->Guess = MoveTemp(InGuess);
 	Job->Then = MoveTemp(InThen);
+	// (Speed, tc.Speed.BargainsAhead; 25 December 2026, a lead of the thread "Make the whole game run faster".) The frame
+	// that shows the war again after an order asks the rules for the map's look at the bargains (BargainLayer::ShowOnMap,
+	// by BargainsLook: 4.3 ms of that frame on average in the Mac's logs of 23 and 24 December, 37.9 at worst). With an
+	// order that changes the war it is asked on this thread instead, after the hand's questions, and kept with them,
+	// so that frame finds it answered. Only where the map has read the look since it was last asked ahead (bLookSeen):
+	// the rules keep each bargain's last sea way from one look to the next, so they are asked once an order, as before.
+	if (!IsQuestion(Function) && !IsWrittenOut(Function) && !IsBeforeAnyWar(Function) && bRunning && bLookSeen && TheaterSpeed::BargainsAhead() && TheaterSpeed::RulesMemo())
+	{
+		Job->bLook = true;
+		bLookSeen = false;
+	}
 	Aside = Job;
 	FRulesHost* Rules = Host.Get();
 	// (A thread of its own, not the pool, where the world's fine sheets are modelled: the answer never waits behind them.
@@ -6841,6 +6868,10 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 			{
 				Ask(TEXT("province"), RegionArgs(Next.Selected));
 			}
+			if (Job->bLook)
+			{
+				Ask(TEXT("bargainsLook"), TEXT("[]")); // (tc.Speed.BargainsAhead: kept by SettleOrder, found by BargainsLook)
+			}
 		}
 		Job->bDone.store(true, std::memory_order_release);
 	}, 8 * 1024 * 1024);
@@ -6884,6 +6915,10 @@ void FCampaignSession::SettleOrder()
 	for (FAside::FKept& Kept : Job->Kept)
 	{
 		TheaterSpeed::NoteRulesCall(Kept.Function, Kept.Seconds, false);
+		if (Job->bLook && Kept.Function == TEXT("bargainsLook"))
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed: the bargains' look was asked ahead with %s, in %.1f ms on the rules' own thread (tc.Speed.BargainsAhead)"), *Job->Function, Kept.Seconds * 1000.0);
+		}
 		if (TheaterSpeed::RulesMemo() && IsQuestion(Kept.Function))
 		{
 			RulesMemo.Add(Kept.Function + TEXT("|") + Kept.Arguments, MoveTemp(Kept.Json));
