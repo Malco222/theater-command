@@ -506,7 +506,7 @@ namespace LandCrater
 	{
 	public:
 		/** What the ground is at a point, for the strips' colour: none where no mark is left (water, a floor, a wall). */
-		enum class Under : uint8_t { None, Grass, Corn, Earth };
+		enum class Under : uint8_t { None, Grass, Corn, Earth, Sand };
 		using KindFn = std::function<Under(double X, double Y)>;
 
 		static constexpr double PatchSize = 64.0;
@@ -574,7 +574,8 @@ namespace LandCrater
 
 		void Begin(HeightFn InHeight, ColourFn InUnder, KindFn InKind);
 		/** What a track leaves on this ground (the game's and the checks' one reading): standing corn laid flat, pasture,
-		 * rough and gardens pressed grass, stubble, plough, woods and marsh torn earth; nothing on a lane's floor (its own
+		 * rough and gardens pressed grass, stubble, plough, woods and marsh torn earth, a desert's plain and bare stone
+		 * sand; nothing on a lane's floor (its own
 		 * ruts), a cobbled place, a bank, a wall's line, a house's floor or water. G must outlive the function. */
 		static KindFn KindOn(const LandField::Ground& G)
 		{
@@ -584,6 +585,7 @@ namespace LandCrater
 				const LandField::Surface Su = Gp->At(X, Y);
 				const std::string Fx = Su.Fx;
 				if (Fx == "town" || Fx == "water") return Under::None;
+				const Under Bare = Fx == "sand" || Fx == "rock" ? Under::Sand : Under::Earth;
 				switch (Su.What)
 				{
 				case LandField::Drawn::Crop: return Gp->CornAt(X, Y) ? Under::Corn : Under::Earth;
@@ -591,11 +593,11 @@ namespace LandCrater
 				case LandField::Drawn::Rough:
 				case LandField::Drawn::Village:
 				case LandField::Drawn::Beyond:
-					return Fx == "earth" ? Under::Grass : Under::Earth;
+					return Fx == "earth" ? Under::Grass : Bare;
 				case LandField::Drawn::Works:
 				case LandField::Drawn::Woods:
 				case LandField::Drawn::Marsh:
-					return Under::Earth;
+					return Bare;
 				default: return Under::None; // (a lane's floor, a yard, a bank, a wall's line, a floor, water)
 				}
 			};

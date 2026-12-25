@@ -567,6 +567,8 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
   pressed stalks). `TC_REBUILD=M_LandTracks,M_LandFieldTracks` after a change to them, to the .inl or to `build_land_surface`.
   `Tools/land_field/track_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
+- On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
+  same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
