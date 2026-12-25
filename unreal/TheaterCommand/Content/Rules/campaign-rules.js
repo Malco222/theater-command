@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a8ef1ac81 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 14a6a11ea 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -49045,6 +49045,7 @@
     }
     return phase;
   }
+  var countsFrom = (v) => Math.max(v.made, v.first - 1);
 
   // ../../data/campaign/twooceans.json
   var twooceans_default = {
@@ -74355,6 +74356,10 @@
     if (price3) return say3(`${down} But I will do it if ${price3.map((x) => wants4(g2, x)).join(", and ")}.`, { price: price3 });
     return say3(`No. ${down}`, {});
   }
+  function corpsSize(g2, nat) {
+    const own2 = g2.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== "fort");
+    return own2.length ? Math.max(100, Math.round(own2.reduce((s, c) => s + c.divs, 0) * 100 / own2.length)) : 300;
+  }
   function write(g2, by2, to, deal3, x) {
     const B3 = council(g2), now2 = g2.turn, v = { id: B3.next++, by: by2, to, kind: x.kind, deal: deal3, made: now2, first: now2, last: now2 };
     if (x.at !== void 0) v.at = x.at;
@@ -74368,6 +74373,7 @@
       v.n = x.n ?? 1;
       v.first = x.by ?? now2 + 1;
       v.last = v.first + M.stay;
+      if (by2 === g2.human) v.size = corpsSize(g2, by2);
     } else if (x.kind === "goods") {
       v.good = x.good;
       v.amt = x.amt;
@@ -74461,7 +74467,7 @@
     return n;
   }
   var struck = (g2, v) => {
-    const from2 = Math.max(v.made, v.first - 1);
+    const from2 = countsFrom(v);
     return blowsMade(g2, v, from2) > (from2 === v.made ? v.was ?? 0 : 0);
   };
   function send2(g2, v) {
@@ -74481,7 +74487,13 @@
     v.sent = (v.sent ?? 0) + 1;
     return null;
   }
-  var standing3 = (g2, v) => v.at === void 0 ? 0 : g2.regions[v.at].units.filter((c) => c.nat === v.by && !c.dead && c.kind !== "fort").length;
+  var troopsAt = (g2, v) => v.at === void 0 ? [] : g2.regions[v.at].units.filter((c) => c.nat === v.by && !c.dead && c.kind !== "fort");
+  function standing3(g2, v) {
+    const there2 = troopsAt(g2, v), n = there2.length;
+    if (!v.size) return n;
+    const divs = there2.reduce((s, c) => s + c.divs, 0);
+    return Math.max(n, Math.floor(divs * 100 / v.size), v.base ? Math.floor(v.n * divs / v.base) : 0);
+  }
   function judge(g2) {
     const me = g2.human;
     if (!meetingOn(g2) || me === null || !g2.nations[me]) return;
@@ -74514,6 +74526,9 @@
             close2(g2, v, "off");
             headline(g2, "info", `${who} cannot keep its promise of ${spoken(g2, v)}: the front has moved, and the enemy there is out of its army's reach.`, ally, v.at);
           } else broke(g2, v, whyNever(g2, v));
+        } else if (mine6 && r && !v.early && g2.turn < countsFrom(v) && blowsMade(g2, v, g2.turn) > (g2.turn === v.made ? v.was ?? 0 : 0)) {
+          v.early = 1;
+          headline(g2, "info", `You attacked ${at(g2, r.id)} too soon for ${The2(g2, ally)} to gain by it. It still counts on your attack there in ${monthName(v.first)}.`, ally, r.id, { head: `${who} still waits for your attack` });
         } else if (g2.turn >= v.first && !v.late && !mine6 && v.last - v.first <= M.grace) {
           v.late = 1;
           headline(g2, "info", `${who} is late: it promised you ${spoken(g2, v)} for ${monthName(v.first)}. It says ${monthName(v.last)}.`, ally, v.at, { head: `${who} is late with its promise` });
@@ -74531,6 +74546,7 @@
         const left = v.kind === "hold" && n < v.n / 2;
         if (n >= (v.n < 3 ? v.n : v.n - 1) && !v.met) {
           v.met = 1;
+          if (v.size) v.base = troopsAt(g2, v).reduce((s, c) => s + c.divs, 0);
           if (v.kind === "lend" && !mine6) headline(g2, "info", `${who} kept its word to you: ${n} corps ${n === 1 ? "stands" : "stand"} at ${at(g2, r.id)}.${r.ctrl === me ? " Open the province to let them march with your army." : ""}`, ally, r.id, { head: `${who}'s troops are at ${at(g2, r.id)}` });
         }
         if (g2.turn >= v.last) {
