@@ -1065,35 +1065,31 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	return true;
 }
 
-int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds)
 {
 	FShip* Ship = Ships.Find(Id);
+	OutHolds = false;
 	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
 	{
 		return 0;
 	}
-	if (!Ship->LightGuns.IsValid())
+	const int32 Gun = PickLightGun(Id, *Ship, Stream, Now, true, InOutAim, InOutMuzzle, OutHolds);
+	if (Gun > 0 && !OutHolds)
+	{
+		CrewGunFires(Id, Gun);
+	}
+	return Gun;
+}
+
+ShipGunPlaces::Ship& AAirStage::LightGunsOf(FShip& Ship) const
+{
+	if (!Ship.LightGuns.IsValid())
 	{
 		std::vector<ShipGunPlaces::Place> Guns;
-		StageParts::SocketsOf(Ship->File, &Guns);
-		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
-		Ship->LightGuns->Served = [this, Id](int N) { return CrewAtGun(Id, N); };
+		StageParts::SocketsOf(Ship.File, &Guns);
+		Ship.LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
 	}
-	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
-	const FTransform Frame = Ship->Hull->GetComponentTransform();
-	const FVector Fit = Ship->Stretch * UnitsPerMetre;
-	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
-	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
-	if (Gun < 0)
-	{
-		return 0;
-	}
-	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
-	CrewGunFires(Id, At.N);
-	// (a mount's second stream a barrel's breadth beside the first)
-	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
-	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
-	return At.N;
+	return *Ship.LightGuns;
 }
 
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)
@@ -1372,6 +1368,7 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 		}
 	}
 	ShipMeshes.Reset();
+	DropGunPieces();
 	Ships.Reset();
 	if (Crews.IsValid())
 	{
@@ -2584,6 +2581,8 @@ void AAirStage::PartHull(FShip& Ship)
 		Ship.Guns.Reset();
 		if (Ship.FineHull)
 		{
+			FoldGuns(Ship);
+			Ship.GunsTurn.Reset();
 			Ship.FineHull->SetVisibility(false);
 			Ship.FineHull = nullptr;
 		}
@@ -3494,6 +3493,10 @@ void AAirStage::Advance(double Now)
 	{
 		ShowFine();
 	}
+	if (bGunsTurn)
+	{
+		TurnGuns(Now); // (after her form is chosen, which her pieces go by)
+	}
 	if (bFlags)
 	{
 		ShowFlags();
@@ -3504,18 +3507,64 @@ void AAirStage::Advance(double Now)
 	}
 }
 
+bool AAirStage::EyeNow(FEyeSeen& Out) const
+{
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	if (!Player || !Player->PlayerCameraManager)
+	{
+		return false;
+	}
+	Player->GetViewportSize(Out.Wide, Out.Tall);
+	if (EyeCut)
+	{
+		Out.At = EyeCut->At;
+		Out.Ahead = EyeCut->Ahead;
+		Out.Lens = EyeCut->Lens;
+		return true;
+	}
+	Out.At = Player->PlayerCameraManager->GetCameraLocation();
+	Out.Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
+	Out.Lens = Player->PlayerCameraManager->GetFOVAngle();
+	return true;
+}
+
+void AAirStage::CutTo(const FVector& Eye, const FVector& Ahead, double Lens, double Now, int32 Id, const TArray<TPair<int32, FVector>>& Aims)
+{
+	FEyeSeen Seen;
+	Seen.At = Eye;
+	Seen.Ahead = Ahead;
+	Seen.Lens = Lens;
+	EyeCut = &Seen;
+	ShowNearOrFar();
+	if (FineShips.IsValid())
+	{
+		ShowFine();
+	}
+	if (bGunsTurn)
+	{
+		GunsChosenAt = -1.0; // (others are the nearest now)
+		TurnGuns(Now);
+		GunsAreOn(Id, Aims, Now);
+	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now); // (after her guns, which her men stand by)
+	}
+	EyeCut = nullptr;
+}
+
 void AAirStage::ShowNearOrFar()
 {
 	// Each ship with the modeller's two models shows the near one while the camera is within about 15 of her lengths
 	// (a destroyer 1.7 km, a submarine 1 km), the far one past it, with a tenth either way so that she does not flicker
 	// between them at the edge.
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Seen;
+	if (!EyeNow(Seen))
 	{
 		return;
 	}
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+	const FVector Eye = Seen.At;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -3564,6 +3613,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	}
 	FineParts.Reset();
 	DropCrews(); // (they stand on these: SetCrews after this)
+	SetGunsTurn(false); // (likewise)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -3771,6 +3821,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	{
 		LayCrew(Ship); // (before her near form is asked for)
 	}
+	if (bGunsTurn)
+	{
+		LayTurningGuns(Ship); // (likewise)
+	}
 	return true;
 }
 
@@ -3801,17 +3855,15 @@ bool AAirStage::DrawFine(FShip& Ship, ShipFineCore::Form Which)
 
 void AAirStage::ShowFine()
 {
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Now;
+	if (!EyeNow(Now))
 	{
 		return;
 	}
 	FineShips->Tidy(FPlatformTime::Seconds());
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation(), Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
-	const double Lens = Player->PlayerCameraManager->GetFOVAngle();
-	int32 Wide = 0, Tall = 0;
-	Player->GetViewportSize(Wide, Tall);
+	const FVector Eye = Now.At, Ahead = Now.Ahead;
+	const double Lens = Now.Lens;
+	const int32 Wide = Now.Wide;
 	std::vector<ShipFineCore::Seen> Seen;
 	for (const TPair<int32, FShip>& Pair : Ships)
 	{
@@ -4110,6 +4162,7 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		}
 	}
 	ShipMeshes.Reset();
+	DropGunPieces();
 	Ships.Reset();
 	if (Crews.IsValid())
 	{

@@ -110,7 +110,9 @@ TABLE = [
     ("TheaterSeaWreckage=", "0, 1 (deck planks, plates and splinters fly off a ship that is hit, battle-fx-sea-shipbits.json)", "0", "own", "struck ships", True),
     ("TheaterSeaGrand=", "0, 1 (the film camera's great shots, a low sun more often than not, a camera the guns shake when their sound arrives, Battle/SEA-GRAND.md)", "0", "own", "grand", True),
     ("TheaterSeaGuns=", "0, 1 (the ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near, battle-fx-ship-guns.json; only with -TheaterSeaFire=1)", "0", "with Fire", "light guns", True),
+    ("TheaterSeaGunsTurn=", "0, 1 (those guns turn and lift after the aircraft they fire at, Battle/ShipGunMounts; only with -TheaterSeaGuns=1 and -TheaterSeaFineShips=1)", "0", "with Guns", "light guns", True),
     ("TheaterSeaDeckCrew=", "0, 1 (a living crew on every finer ship's deck in place of her model's still figures: at her guns, at her fires, over her side when she is lost, Battle/ShipCrew)", "0", "with FineShips", "struck ships", True),
+    ("TheaterSeaAboard=", "0, 1 (the film camera among those men: beside a light gun's crew while it fires, and off the rail of a ship going down as they go over it, Battle/SeaAboard.h; only with -TheaterSeaDeckCrew=1 and -TheaterSeaGrand=1)", "0", "with DeckCrew", "grand", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

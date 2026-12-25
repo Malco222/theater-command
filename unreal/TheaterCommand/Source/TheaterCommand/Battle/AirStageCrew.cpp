@@ -107,6 +107,40 @@ bool AAirStage::HasCrew(int32 Id) const
 	return Ship && Ship->bCrew && Crews.IsValid();
 }
 
+bool AAirStage::AboardOf(int32 Id, FAboard& Out) const
+{
+	Out = FAboard();
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->bCrew || !Crews.IsValid() || !FineShips.IsValid() || !Ship->Hull || Ship->bGone || Ship->bHidden
+		|| !(bFineAtOnce || FineShips->InHand(Ship->FineName, ShipFineCore::Form::Near, Id)))
+	{
+		return false;
+	}
+	Out.Decks = DecksOf(*Ship);
+	Out.Men = Crews->PlanOf(Ship->FineName);
+	FShipLie Lie;
+	LieOf(*Ship, Lie);
+	if (!Out.Decks || !Out.Men || Lie.bBroken)
+	{
+		return false;
+	}
+	Out.Guns = Ship->LightGuns.IsValid() ? &Ship->LightGuns->Places() : nullptr;
+	Crews->Men().Burns(Id, Out.Burns);
+	Out.Model = Ship->FineName;
+	Out.At = FShipLooks::InWorld(Lie, FVector::ZeroVector);
+	Out.Ahead = FShipLooks::InWorld(Lie, FVector(-1.0, 0.0, 0.0));
+	Out.Starboard = FShipLooks::InWorld(Lie, FVector(0.0, -1.0, 0.0));
+	Out.Up = FShipLooks::InWorld(Lie, FVector(0.0, 0.0, 1.0));
+	return true;
+}
+
+const SeaDeckEye::Shape* AAirStage::BesideShip(int32 Id) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	const ShipDecks::Grid* Decks = Ship && Ship->bCrew && Crews.IsValid() ? DecksOf(*Ship) : nullptr;
+	return Decks ? Crews->Beside(Ship->FineName, *Decks) : nullptr;
+}
+
 void AAirStage::CrewFires(int32 Id, double Until)
 {
 	if (FShip* Ship = Ships.Find(Id))
@@ -129,6 +163,18 @@ int32 AAirStage::CrewAtGun(int32 Id, int32 Gun) const
 {
 	const FShip* Ship = Ships.Find(Id);
 	return Ship && Ship->bCrew && Crews.IsValid() ? Crews->Men().Serves(Id, Gun) : 1;
+}
+
+bool AAirStage::CrewStandsAtGun(int32 Id, int32 Gun, std::vector<ShipCrew::GunHand>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().AtGun(Id, Gun, Out);
+}
+
+bool AAirStage::CrewAtRail(int32 Id, int32 Side, std::vector<double>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().AtRail(Id, Side, Out);
 }
 
 void AAirStage::CrewOff(int32 Id)
@@ -260,9 +306,8 @@ void AAirStage::CrewSinks(const FShip& Ship, double Now)
 
 void AAirStage::ShowCrews(double Now)
 {
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Seen;
+	if (!EyeNow(Seen))
 	{
 		return;
 	}
@@ -273,12 +318,10 @@ void AAirStage::ShowCrews(double Now)
 		return Stage.InverseTransformPosition(World) / U;
 	};
 	ShipCrew::Eye Eye;
-	Eye.At = AirStageCrew::Placed(Local(Player->PlayerCameraManager->GetCameraLocation()));
-	Eye.Ahead = AirStageCrew::Placed(Stage.InverseTransformVectorNoScale(Player->PlayerCameraManager->GetCameraRotation().Vector()));
-	int32 Wide = 0, Tall = 0;
-	Player->GetViewportSize(Wide, Tall);
-	const double Across = Wide > 0 ? Wide : 1440.0, High = Tall > 0 ? Tall : 900.0;
-	const double Half = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(static_cast<double>(Player->PlayerCameraManager->GetFOVAngle()), 2.0, 170.0) * 0.5));
+	Eye.At = AirStageCrew::Placed(Local(Seen.At));
+	Eye.Ahead = AirStageCrew::Placed(Stage.InverseTransformVectorNoScale(Seen.Ahead));
+	const double Across = Seen.Wide > 0 ? Seen.Wide : 1440.0, High = Seen.Tall > 0 ? Seen.Tall : 900.0;
+	const double Half = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Seen.Lens, 2.0, 170.0) * 0.5));
 	Eye.PerMetre = Across / (2.0 * Half);
 	Eye.Wide = FMath::Atan(Half * FMath::Sqrt(1.0 + FMath::Square(High / Across))) + 0.05;
 	ShipCrew::Fleet& Men = Crews->Men();
@@ -341,6 +384,21 @@ void AAirStage::ShowCrews(double Now)
 				const FVector Pivot = Gun.Mount->GetRelativeLocation() / U;
 				House.Pivot = { -Pivot.X, -Pivot.Y, Pivot.Z };
 				House.Turn = FMath::DegreesToRadians(Gun.Mount->GetRelativeRotation().Yaw);
+			}
+		}
+		// (her light guns that turn: their men go round with them)
+		if (const ShipCrew::Plan* Plan = Ship.GunsTurn.IsValid() ? Crews->PlanOf(Ship.FineName) : nullptr)
+		{
+			for (const ShipCrew::Turner& Gun : Plan->Turning)
+			{
+				ShipCrew::Laid Laid;
+				Laid.N = Gun.N;
+				FVector2D Axis;
+				FVector Trunnions;
+				if (LightGunPose(Id, Gun.N, Laid.Turn, Laid.Raise, Axis, Trunnions))
+				{
+					How.Guns.push_back(Laid);
+				}
 			}
 		}
 		Men.Lies(Id, How);

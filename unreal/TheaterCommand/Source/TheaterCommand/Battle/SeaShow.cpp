@@ -2872,6 +2872,9 @@ namespace SeaShow
 			case ShipGuns::ShotKind::StreamStop:
 				Emit(FxKind::GunStop, Vec(), std::string(), S.Key);
 				break;
+			case ShipGuns::ShotKind::Lay:
+				Emit(FxKind::GunLay, S.At, std::string(), S.Key).Aim = S.Aim;
+				break;
 			case ShipGuns::ShotKind::Round:
 			{
 				Fx& E = Emit(FxKind::ShipGun, S.At, S.What, S.Ship);

@@ -17,7 +17,7 @@ One() {
   # (clang's -Wconversion takes in -Wsign-conversion, which the kit has never been held to; g++'s does not)
   if [ "$CC" = "clang++" ]; then EXTRA="-Wno-sign-conversion -Wno-keyword-macro"; fi
   local FLAGS="-std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Wconversion $EXTRA -Werror -I$SRC"
-  for FILE in "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" "$HERE/ship_guns_test.cpp"; do
+  for FILE in "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/ShipGunMounts.cpp" "$HERE/ship_guns_test.cpp"; do
     nice -n 10 $CC $FLAGS -c "$FILE" -o "$OUT/$CC-$(basename "$FILE" .cpp).o" &
     JOBS+=($!)
   done

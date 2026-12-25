@@ -575,6 +575,7 @@ namespace ShipGuns
 			};
 
 			// The light guns: each crew on its plane, in its bursts, laid with its own error.
+			const bool bLays = std::find(LaysOn.begin(), LaysOn.end(), H.Id) != LaysOn.end();
 			const std::vector<Slot> Slots = LightSlots(B);
 			const int M = static_cast<int>(Slots.size());
 			for (int Mo = 0; Mo < M; ++Mo)
@@ -598,11 +599,11 @@ namespace ShipGuns
 				const double Side = Mo % 2 == 0 ? 1.0 : -1.0;
 				const Vec Muzzle = H.At + Ahead(H.Face) * (H.Long * (-0.42 + 0.84 * (Mo + 0.5) / std::max(1, M))) + RightOf(H.Face) * (Side * H.Beam * 0.42) + Up * (Deck + 1.5);
 				const Vec Outboard = RightOf(H.Face) * Side;
-				auto Bears = [&](const Plane& P)
+				auto Bears = [&](const Plane& P, double Further = 1.0)
 				{
 					const Vec To = P.P - Muzzle;
 					const double D = Len(To);
-					if (D > G.Reach || D < 25.0) return false;
+					if (D > G.Reach * Further || D < 25.0) return false;
 					const double Elev = std::asin(std::clamp(To.Z / D, -1.0, 1.0)) / Deg;
 					if (Elev < -6.0 || Elev > G.MostUp) return false;
 					// (not across her own decks, low down)
@@ -634,6 +635,30 @@ namespace ShipGuns
 					C.Target = Index >= 0 ? Planes[static_cast<size_t>(Index)].Key : -1;
 					C.Pick = Now + Roll.U(4.0, 8.0);
 				}
+				// (LaysOn: the scene told whom its barrels follow)
+				auto Lay = [&](const Plane& P)
+				{
+					Shot S;
+					S.Kind = ShotKind::Lay;
+					S.Key = First;
+					S.Ship = H.Id;
+					S.At = Muzzle;
+					S.Aim = P.P;
+					Out.push_back(S);
+				};
+				if (Index < 0 && bLays)
+				{
+					double Best = 1e18;
+					for (size_t K = 0; K < Planes.size(); ++K)
+					{
+						const Plane& P = Planes[K];
+						if (P.Side == H.Side || P.bFalling || P.bHold || Guarded[K] == H.Side || !Bears(P, LaysFrom)) continue;
+						const double D = Len(P.P - Muzzle) * (P.V.Dot(Muzzle - P.P) > 0.0 ? 0.6 : 1.0);
+						if (D < Best) { Best = D; Index = static_cast<long>(K); }
+					}
+					if (Index >= 0) Lay(Planes[static_cast<size_t>(Index)]);
+					continue;
+				}
 				if (Index < 0) continue;
 				// Its bursts, and its drum, box or clip changed when it runs dry.
 				bool bFiring = false;
@@ -655,6 +680,7 @@ namespace ShipGuns
 					}
 					if (C.Burst <= 0.0) NextBurst(Roll, G, C.Burst, C.Rest);
 				}
+				if (!bFiring && bLays) Lay(Planes[static_cast<size_t>(Index)]);
 				if (!bFiring) continue;
 				// Laid short of the full lead and wandering about the plane: most rounds pass behind it or beside it,
 				// now and then the stream walks across it.

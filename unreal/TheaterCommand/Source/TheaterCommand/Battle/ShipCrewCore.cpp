@@ -12,6 +12,7 @@ namespace ShipCrew
 	namespace
 	{
 		constexpr double Pi = 3.14159265358979;
+		constexpr double Degree = Pi / 180.0;
 		/** A step he takes in his stride; how far he climbs up over something in his way; how far down he takes a ladder. */
 		constexpr float Stride = 0.35f, UpMost = 1.3f, DownMost = 3.6f;
 
@@ -474,6 +475,10 @@ namespace ShipCrew
 		for (const float Z : F.Up) Floored += Z > Floor::Nothing ? 1 : 0;
 		Out.bCarrier = Flight > 9.f && Widest > 0.55 * static_cast<double>(Floored) && Out.Long > 120.0;
 
+		for (const LandJson::Json& M : File["mounts"].Items)
+		{
+			if (M.Items.size() == 4) Out.Turning.push_back({ static_cast<int>(M.Items[0].Num()), M.Items[1].Num(), M.Items[2].Num(), M.Items[3].Num() });
+		}
 		uint32_t N = 0;
 		for (const LandJson::Json& M : File["men"].Items)
 		{
@@ -503,6 +508,18 @@ namespace ShipCrew
 				++Out.AtGuns[static_cast<size_t>(P.Gun)];
 			}
 			else P.Gun = 0;
+			const std::string Goes = M["goes"].Str();
+			for (size_t K = 0; K < Out.Turning.size() && !Goes.empty(); ++K)
+			{
+				if (Out.Turning[K].N == P.Gun) P.Turns = static_cast<int>(K);
+			}
+			P.bOn = Goes == "with";
+			if (P.Turns >= 0 && !P.bOn && Goes.size() != P.Room.size())
+			{
+				OutError = "a man's way round his gun";
+				return false;
+			}
+			for (size_t K = 0; K < Goes.size() && Goes.size() == P.Room.size(); ++K) P.Room[K] = static_cast<int8_t>(Goes[K] >= '0' && Goes[K] <= '9' ? Goes[K] - '0' : -1);
 			Out.Posts.push_back(P);
 		}
 
@@ -613,13 +630,29 @@ namespace ShipCrew
 
 	void Shown(const Man& Of, int& OutA, int& OutB, float& OutShare)
 	{
+		// (at a gun that turns: between standing and crouched, at the same moment of his step)
+		if (Of.Now == Move::Sidle && Of.Over >= 1.0 && Of.Low > 0.0)
+		{
+			PosesAt(Move::Sidle, Of.Time, OutA, OutB, OutShare);
+			const int Down = FirstPose(Move::SidleLow) - FirstPose(Move::Sidle);
+			if (Of.Low >= 1.0)
+			{
+				OutA += Down;
+				OutB += Down;
+				return;
+			}
+			OutA = OutShare < 0.5f ? OutA : OutB;
+			OutB = OutA + Down;
+			OutShare = static_cast<float>(Of.Low);
+			return;
+		}
 		if (Of.Over < 1.0)
 		{
 			int A = 0, B = 0;
 			float W = 0.f;
-			PosesAt(Of.Was, Of.WasTime, A, B, W);
+			PosesAt(Of.Was == Move::Sidle && Of.Low > 0.5 ? Move::SidleLow : Of.Was, Of.WasTime, A, B, W);
 			OutA = W < 0.5f ? A : B;
-			PosesAt(Of.Now, Of.Time, A, B, W);
+			PosesAt(Of.Now == Move::Sidle && Of.Low > 0.5 ? Move::SidleLow : Of.Now, Of.Time, A, B, W);
 			OutB = W < 0.5f ? A : B;
 			const double E = std::clamp(Of.Over, 0.0, 1.0);
 			OutShare = static_cast<float>(E * E * (3.0 - 2.0 * E));
@@ -650,7 +683,7 @@ namespace ShipCrew
 		// ladder's head, he goes down where he is.
 		const double C = std::cos(M.Facing), S = std::sin(M.Facing);
 		auto Room = [this, &M, C, S](double Far) { return Her->Deck.Clear(M.At, { M.At.X + Far * C, M.At.Y + Far * S, M.At.Z }); };
-		const bool bFloor = M.Group == 0 && !M.bLadder, bBack = bFloor && Room(-1.9), bAhead = bFloor && Room(1.9);
+		const bool bFloor = M.Group == 0 && !M.bLadder && !M.bAboard, bBack = bFloor && Room(-1.9), bAhead = bFloor && Room(1.9);
 		M.State = Man::Is::Dead;
 		Do(M, !bBack && !bAhead ? Move::Duck : bBack && (!bAhead || Roll() < 0.5) ? Move::FallBack : Move::FallAhead);
 	}
@@ -662,6 +695,8 @@ namespace ShipCrew
 		Clock = Now;
 		Dice = Stir(Seed | 1u);
 		AtGuns = Of.AtGuns;
+		Lies.assign(Of.Turning.size(), Bearing());
+		bLaid = false;
 		Taken[0].assign(Of.Rails[0].size(), 0);
 		Taken[1].assign(Of.Rails[1].size(), 0);
 		uint32_t N = 0;
@@ -683,6 +718,7 @@ namespace ShipCrew
 			M.At = P.At;
 			M.Facing = P.Facing;
 			M.Group = P.Group;
+			M.bAboard = P.bOn && P.Turns >= 0;
 			M.Now = M.Was = P.Does;
 			M.Time = Own(M.Seed, 3) * ShipCrew::LongOf(P.Does);
 			M.Next = Now + 14.0 * Own(M.Seed, 4);
@@ -754,11 +790,212 @@ namespace ShipCrew
 		return M.Leg >= M.Path.size();
 	}
 
+	namespace
+	{
+		/** How much nearer to his gun a man has to step so far round from his post, metres. */
+		double Nearer(const Post& P, double Round)
+		{
+			const double At = Round / 10.0 - 36.0 * std::floor(Round / 360.0);
+			const size_t A = static_cast<size_t>(At) % 36, B = (A + 1) % 36;
+			const double W = At - std::floor(At);
+			return 0.15 * (std::max(0, static_cast<int>(P.Room[A])) * (1.0 - W) + std::max(0, static_cast<int>(P.Room[B])) * W);
+		}
+		/** The way from Round to where he is to stand for a gun turned to Turn, degrees: the shorter way round, or, where he has not
+		 * room all the way, the one he can go, as far as he can go it. */
+		double WayRound(const Post& P, double Round, double Turn)
+		{
+			const double Short = Turned((Turn - Round) * Degree) / Degree;
+			if (P.bOn || std::find(P.Room.begin(), P.Room.end(), static_cast<int8_t>(-1)) == P.Room.end()) return Short;
+			int Ahead = 0, Back = 0;
+			while (Ahead < 35 && P.Room[static_cast<size_t>(Ahead) + 1] >= 0) ++Ahead;
+			while (Back < 35 && P.Room[static_cast<size_t>(35 - Back)] >= 0) ++Back;
+			// (Round is from -Back to Ahead, in tens of degrees: whichever of the ways she can have come there is nearest to those)
+			double Best = 0.0, Least = 1e9;
+			for (const double To : { Turned(Turn * Degree) / Degree - 360.0, Turned(Turn * Degree) / Degree, Turned(Turn * Degree) / Degree + 360.0 })
+			{
+				const double Stops = std::clamp(To, -10.0 * Back, 10.0 * Ahead), Off = 1000.0 * std::fabs(To - Stops) + std::fabs(Stops - Round);
+				if (Off < Least)
+				{
+					Least = Off;
+					Best = Stops;
+				}
+			}
+			return Best - Round;
+		}
+		/** How far down the man at her shoulder rests is, 0 to 1: as she points up her grips come down to his belt, and he under her. */
+		double UnderHer(const Turner& Gun, double Raise)
+		{
+			return std::clamp((Gun.Lift + Raise - 26.0) / 34.0, 0.0, 1.0);
+		}
+		/** Where a man at a gun that turns stands, so far round her from his post. */
+		Place About(const Turner& Gun, const Post& P, double Round, double Low)
+		{
+			const double X = P.At.X - Gun.X, Y = P.At.Y - Gun.Y, Off = std::max(1e-3, std::hypot(X, Y));
+			double By = P.bOn ? 1.0 : 1.0 - Nearer(P, Round) / Off;
+			// (at her shoulder rests: these come in toward her as she points up)
+			if (Low > 0.0) By = std::min(By, std::max(By - 0.18 * Low / Off, 0.62 / Off));
+			const double C = By * std::cos(Round * Degree), S = By * std::sin(Round * Degree);
+			return { Gun.X + X * C - Y * S, Gun.Y + X * S + Y * C, P.At.Z };
+		}
+	}
+
+	Beside StoodBy(const Plan& Her, const Post& P, const Laid& Lies)
+	{
+		const Turner& Gun = Her.Turning[static_cast<size_t>(P.Turns)];
+		const double Round = WayRound(P, 0.0, Lies.Turn);
+		Beside Out;
+		Out.Left = Turned((Lies.Turn - Round) * Degree) / Degree;
+		Out.Low = !P.bOn && P.Does == Move::Aim ? UnderHer(Gun, Lies.Raise) : 0.0;
+		Out.At = About(Gun, P, Round, Out.Low);
+		return Out;
+	}
+
+	void Crew::Lay(const std::vector<Laid>& Guns)
+	{
+		for (Bearing& B : Lies)
+		{
+			B.Turn = B.Raise = 0.0;
+			B.bTold = false;
+		}
+		for (const Laid& G : Guns)
+		{
+			for (size_t K = 0; K < Lies.size(); ++K)
+			{
+				if (Her->Turning[K].N != G.N) continue;
+				Lies[K].Turn = G.Turn;
+				Lies[K].Raise = G.Raise;
+				Lies[K].bTold = true;
+			}
+		}
+		const double Most = bLaid ? 20.0 * Degree : 0.0;
+		bLaid = true;
+		for (Man& M : All)
+		{
+			const int Turns = M.Post < 0 || (M.State != Man::Is::AtPost && !M.bAboard) ? -1 : Her->Posts[static_cast<size_t>(M.Post)].Turns;
+			if (Turns < 0 || std::fabs(Turned((Lies[static_cast<size_t>(Turns)].Turn - Lies[static_cast<size_t>(Turns)].Was) * Degree)) <= Most) continue;
+			if (M.bAboard) Carried(M);
+			if (M.State != Man::Is::AtPost) continue;
+			const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
+			M.Round += WayRound(P, M.Round, Lies[static_cast<size_t>(Turns)].Turn);
+			M.At = Stood(P, M.Round, M.Low);
+			M.Facing = P.Facing + M.Round * Degree;
+			M.Owes = 0.0;
+			M.bRounds = false;
+		}
+		for (Bearing& B : Lies)
+		{
+			if (std::fabs(Turned((B.Turn - B.Was) * Degree)) > Most) B.Was = B.Turn;
+		}
+	}
+
+	Place Crew::Stood(const Post& P, double Round, double Low) const
+	{
+		return About(Her->Turning[static_cast<size_t>(P.Turns)], P, Round, Low);
+	}
+
+	void Crew::Sidles(Man& M, double Dt)
+	{
+		if (M.Now != Move::Sidle)
+		{
+			Do(M, Move::Sidle);
+			M.Owes = 0.0;
+			return;
+		}
+		// (his time is how far he is through a step, -1 to 1, to his left below 0. A foot goes out once she has taken him half a step
+		// from where they stand, and a step once begun is made to its end)
+		double At = M.Time - Dt;
+		const double To = At > 1e-6 ? 1.0 : At < -1e-6 ? -1.0 : M.Owes > 0.55 * SidleStep ? 1.0 : M.Owes < -0.55 * SidleStep ? -1.0 : 0.0;
+		At += To * std::clamp(3.0 * std::fabs(M.Owes) / SidleStep, 1.6, 3.5) * Dt;
+		if (At * To >= 1.0)
+		{
+			M.Owes -= To * SidleStep;
+			At = M.Owes * To > 0.55 * SidleStep ? At - To : 0.0;
+		}
+		M.Time = To == 0.0 ? 0.0 : At;
+	}
+
+	void Crew::Around(Man& M)
+	{
+		if (M.Post < 0 || M.Path.empty()) return;
+		const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
+		if (P.Turns < 0 || std::fabs(M.Round - M.Since) < 5.0) return;
+		const double Back = P.bOn ? Turned((M.Since - M.Round) * Degree) / Degree : M.Since - M.Round;
+		const int Steps = static_cast<int>(std::ceil(std::fabs(Back) / 20.0));
+		Way First;
+		for (int K = 0; K < Steps; ++K) First.push_back(Stood(P, M.Round + Back * K / Steps));
+		M.Path.insert(M.Path.begin(), First.begin(), First.end());
+		M.Since = M.Round;
+	}
+
+	void Crew::Carried(Man& M)
+	{
+		const int Turns = Her->Posts[static_cast<size_t>(M.Post)].Turns;
+		const Turner& Gun = Her->Turning[static_cast<size_t>(Turns)];
+		const double By = Turned((Lies[static_cast<size_t>(Turns)].Turn - Lies[static_cast<size_t>(Turns)].Was) * Degree);
+		const double X = M.At.X - Gun.X, Y = M.At.Y - Gun.Y, C = std::cos(By), S = std::sin(By);
+		M.At.X = Gun.X + X * C - Y * S;
+		M.At.Y = Gun.Y + X * S + Y * C;
+		M.Facing += By;
+		M.Round += By / Degree;
+	}
+
+	bool Crew::GoesRound(Man& M, double Dt)
+	{
+		const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
+		if (P.Turns < 0 || (!M.bAboard && Flat(M.At, Stood(P, M.Round, M.Low)) > 0.6)) return true;
+		const Turner& Gun = Her->Turning[static_cast<size_t>(P.Turns)];
+		const Bearing& Lie = Lies[static_cast<size_t>(P.Turns)];
+		const bool bRests = P.Does == Move::Aim && !P.bOn;
+		const double Off = std::max(0.3, Flat(M.At, { Gun.X, Gun.Y, 0.0 }));
+		const double Left = WayRound(P, M.Round, Lie.Turn), Arc = std::fabs(Left) * Degree * Off;
+		if (!P.bOn && !bRests && !M.bRounds)
+		{
+			// (whoever stands about her stays where he is until she has gone some way round from him; not with a round half in)
+			const bool bIdle = P.Does == Move::Stand || P.Does == Move::Ease || P.Does == Move::Rail || P.Does == Move::Point || P.Does == Move::Look;
+			const double Lets = bIdle ? 0.45 + 0.35 * Own(M.Seed, 14) : 0.25 + 0.20 * Own(M.Seed, 14);
+			M.bRounds = Arc > Lets && (!M.bBusy || Arc > Lets + 0.3);
+		}
+		// (she has gone through where he has no room, and he can only come to her from the other side)
+		if (bRests && std::fabs(Left) > 20.0) M.bRounds = true;
+		if (M.bRounds)
+		{
+			const Move Gait = Arc > (M.Now == Move::Run ? 0.5 : 1.3) ? Move::Run : P.Does == Move::Load || P.Does == Move::Reach ? Move::Carry : Move::Walk;
+			const double Most = PaceOf(Gait) * M.Pace * Dt / Off / Degree;
+			M.bRounds = std::fabs(Left) > Most + 0.06 / Off / Degree;
+			M.Round += std::clamp(Left, -Most, Most);
+			if (M.bRounds)
+			{
+				Do(M, Gait, -1.0);
+				const double Goes = std::atan2(M.At.Y - Gun.Y, M.At.X - Gun.X) + (Left > 0.0 ? 0.5 : -0.5) * Pi;
+				M.Facing += std::clamp(Turned(Goes - M.Facing), -7.0 * Dt, 7.0 * Dt);
+				M.bBusy = false;
+			}
+			else if (!bRests) Do(M, P.Does, P.For == Job::Gunner ? 0.0 : -1.0);
+		}
+		else if (bRests)
+		{
+			// (his shoulders are in her rests: he goes as she goes)
+			M.Round += Left;
+			M.Facing += Left * Degree;
+			M.Owes += Left * Degree * Off;
+		}
+		const double Under = bRests && !M.bRounds && Lie.bTold ? UnderHer(Gun, Lie.Raise) : 0.0;
+		M.Low += std::clamp(Under - M.Low, -2.0 * Dt, 2.0 * Dt);
+		// (no faster than a man can: he may come back to his post from beside it, or have to step in past a locker)
+		const Place At = Stood(P, M.Round, M.Low);
+		const double Far = Flat(M.At, At), By = M.bAboard || Far <= 6.0 * Dt ? 1.0 : 6.0 * Dt / Far;
+		M.At = { M.At.X + (At.X - M.At.X) * By, M.At.Y + (At.Y - M.At.Y) * By, M.At.Z + std::clamp(At.Z - M.At.Z, -2.5 * Dt, 2.5 * Dt) };
+		return !M.bRounds;
+	}
+
 	void Crew::Works(Man& M, double Dt, bool bFights, const std::vector<double>* Guns)
 	{
 		const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
 		if (Guns && P.Gun > 0) bFights = !bLost && static_cast<size_t>(P.Gun) < Guns->size() && (*Guns)[static_cast<size_t>(P.Gun)] > Clock;
-		const double Off = Turned(P.Facing - M.Facing);
+		if (!GoesRound(M, Dt)) return;
+		// (she has gone where he has no room to follow: he waits with it in his hands)
+		if (P.Turns >= 0 && !P.bOn && bFights) bFights = std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) * Flat(M.At, { Her->Turning[static_cast<size_t>(P.Turns)].X, Her->Turning[static_cast<size_t>(P.Turns)].Y, 0.0 }) < 1.1;
+		const double Off = Turned(P.Facing + M.Round * Degree - M.Facing);
 		M.Facing += std::clamp(Off, -4.0 * Dt, 4.0 * Dt);
 		M.Group = P.Group;
 		const bool bLoads = P.Does == Move::Load || P.Does == Move::Reach || P.Does == Move::Drum || P.Does == Move::Pass;
@@ -770,7 +1007,17 @@ namespace ShipCrew
 				M.bBusy = bFights && !M.bBusy;
 				M.Next = Clock + (M.bBusy ? 0.8 + 1.8 * Roll() : 0.7 + 2.5 * Roll());
 			}
-			Do(M, M.bBusy ? Move::Fire : Move::Aim);
+			if (P.Turns < 0 || P.bOn || !Lies[static_cast<size_t>(P.Turns)].bTold)
+			{
+				M.Kick = 0.0;
+				Do(M, M.bBusy ? Move::Fire : Move::Aim);
+				return;
+			}
+			// (she turns: he goes round with her step by step, or, where steel shuts his way, lets her go on without him)
+			const bool bWith = std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) < ServesWithin * Degree;
+			M.Kick = M.bBusy && bWith ? 0.018 * std::sin(10.0 * Pi * Clock + 6.0 * Own(M.Seed, 15)) : 0.0;
+			if (bWith) Sidles(M, Dt);
+			else Do(M, Move::Stand, -1.0);
 			return;
 		}
 		if (bLoads)
@@ -896,6 +1143,7 @@ namespace ShipCrew
 			if (!Trace(F, To, M.At, W)) continue;
 			W.push_back(P.Stand[P.Members.size()]);
 			M.Path = std::move(W);
+			M.Since = M.Round;
 			M.Leg = 1;
 			M.Team = static_cast<int>(Parties.size());
 			M.InTeam = static_cast<int>(P.Members.size());
@@ -988,6 +1236,9 @@ namespace ShipCrew
 		M.State = Man::Is::Leaving;
 		M.Group = 0;
 		M.Team = -1;
+		Around(M);
+		M.bAboard = false;
+		M.Kick = M.Low = 0.0;
 		M.Leg = 1;
 	}
 
@@ -1080,6 +1331,7 @@ namespace ShipCrew
 			M.Rail = Best;
 			M.Side = S == 1 ? 1 : -1;
 			M.Path = std::move(W);
+			M.Since = M.Round;
 			M.Leg = 1;
 			M.After = Man::Is::Leaving;
 			// (the word goes round: her deck hands first, her gun crews last)
@@ -1255,7 +1507,7 @@ namespace ShipCrew
 			Man& M = All[Index];
 			if (M.State == Man::Is::Away) continue;
 			M.Time += Dt;
-			M.WasTime += Dt;
+			if (M.Was != Move::Sidle) M.WasTime += Dt;
 			if (M.Over < 1.0) M.Over = std::min(1.0, M.Over + Dt / (M.Now == Move::FallBack || M.Now == Move::FallAhead || M.Now == Move::Duck ? 0.14 : 0.28));
 			const Move Gait = Own(M.Seed, 8) < 0.4 ? Move::Run : Own(M.Seed, 8) < 0.6 ? Move::RunB : Own(M.Seed, 8) < 0.8 ? Move::RunC : Move::RunD;
 			// (the sea has reached him: SeaShow's from here on)
@@ -1273,6 +1525,7 @@ namespace ShipCrew
 				if (M.State != Man::Is::Leaving) Do(M, Move::Stand);
 				continue;
 			}
+			if (M.bAboard) Carried(M);
 			switch (M.State)
 			{
 			case Man::Is::AtPost:
@@ -1323,6 +1576,9 @@ namespace ShipCrew
 				break;
 			case Man::Is::Down:
 				if (Clock >= M.Next) Do(M, Move::Duck, -1.0);
+				// (whoever is on his feet at a gun has let go of her)
+				M.bRounds = true;
+				M.Kick = 0.0;
 				if (Clock >= M.Until)
 				{
 					M.State = M.After;
@@ -1331,7 +1587,13 @@ namespace ShipCrew
 						if (M.Path.empty()) M.State = Man::Is::AtPost;
 						else Leave(M);
 					}
-					else if (M.State == Man::Is::Going) M.Group = 0;
+					else if (M.State == Man::Is::Going)
+					{
+						M.Group = 0;
+						Around(M);
+						M.bAboard = false;
+						M.Low = 0.0;
+					}
 				}
 				break;
 			case Man::Is::Going:
@@ -1357,6 +1619,8 @@ namespace ShipCrew
 				{
 					M.Team = -1;
 					M.State = M.Beat >= 0 ? Man::Is::OnBeat : Man::Is::AtPost;
+					M.bRounds = true;
+					M.bAboard = M.Post >= 0 && Her->Posts[static_cast<size_t>(M.Post)].bOn && Her->Posts[static_cast<size_t>(M.Post)].Turns >= 0;
 					if (M.Beat >= 0)
 					{
 						M.Path = Her->Beats[static_cast<size_t>(M.Beat)];
@@ -1413,12 +1677,21 @@ namespace ShipCrew
 			}
 		}
 
+		for (Bearing& B : Lies) B.Was = B.Turn;
 		// Who is at each light gun now.
 		std::fill(AtGuns.begin(), AtGuns.end(), 0);
 		for (const Man& M : All)
 		{
 			const int Gun = !bLost && M.State == Man::Is::AtPost && M.Post >= 0 ? Her->Posts[static_cast<size_t>(M.Post)].Gun : 0;
 			if (Gun > 0) ++AtGuns[static_cast<size_t>(Gun)];
+		}
+		// (one whose gunner cannot follow her where she points, or has not come round to her yet, fires at nobody)
+		for (const Man& M : All)
+		{
+			if (bLost || M.State != Man::Is::AtPost || M.Post < 0) continue;
+			const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
+			if (P.Turns < 0 || P.bOn || P.Does != Move::Aim || !Lies[static_cast<size_t>(P.Turns)].bTold) continue;
+			if (std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) > ServesWithin * Degree) AtGuns[static_cast<size_t>(P.Gun)] = 0;
 		}
 
 		// The hoses: from the hydrant by the men who hold them to the nozzle, and the water once its man stands to it.
