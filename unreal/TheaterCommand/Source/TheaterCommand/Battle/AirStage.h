@@ -20,6 +20,7 @@ class ACameraActor;
 class FJsonObject;
 class FShipFineShape;
 class FShipFineStore;
+struct FStageWakes;
 class UMeshComponent;
 class UShipFineComponent;
 class UMaterialInstanceDynamic;
@@ -183,6 +184,15 @@ public:
 	 * top of how she is steered, whose own ride on the sea is left alone.
 	 */
 	void SetRocking(bool bOn, bool bUnderWayToo = false) { bRocking = bOn; bRockUnderWay = bOn && bUnderWayToo; }
+	/**
+	 * Every ship on the open sea that nobody steers makes way through the water (the air battle's; AIR-SCENE.md item 196): a wave
+	 * at her bow, white water along her and a wake behind her, that she loses with her speed when she is struck or lost
+	 * (Battle/AirWakes.h, drawn by Battle/SeaFoam.h with the sea battles' M_SeaFoam). She stays where the battle has her; the
+	 * water goes by. False, and all as before, where that material has not been built.
+	 */
+	bool SetWakes(bool bOn);
+	/** The day's light on that water, as shares of a clear day's: the sun's and the sky's. */
+	void LightWakes(double Sun, double Sky);
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
 	void NearMiss(const FVector& WorldAt, double Kilos, double Now);
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
@@ -551,6 +561,16 @@ private:
 	/** (SetRocking.) What a blow is to ShipRock, and the ship it struck told of it; and every such ship laid as she lies now. */
 	void Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share = 1.0);
 	void RockShips(double Now);
+	/** (SetWakes.) The ships' ways through the water, and the one sheet all of their foam is laid in, afresh as often as the
+	 * nearest of them wants it. */
+	void LayWakes(double Now);
+	TSharedPtr<FStageWakes> Wakes;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> WakeMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> WakeInk;
+	/** The lace the sea's foam is torn by (FleetSwell::MakeLace), made the first time it is asked for. */
+	UTexture2D* LaceOfSea();
 	static ShipRock::Body BodyOf(const FShip& Ship);
 	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
 	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
