@@ -9,7 +9,7 @@ import { townMoney } from '../src/campaign/buildings';
 import { DAMAGE, battlePoints, damageCity, damageOf, damageRules, keepOf, lastHit, raidPoints, setDamage, siegeGunPoints } from '../src/campaign/citydamage';
 import { income, provinceYield } from '../src/campaign/economy';
 import { createGame } from '../src/campaign/game';
-import { aiRepair, cityHit, damagedTowns, lostPay, repairAllPlan, repairCity, repairCost, repairGain, repairPays, repairView, townsDamaged, whyNotRepair } from '../src/campaign/repairs';
+import { REPAIR_BACK, aiRepair, cityHit, damagedTowns, lostPay, repairAllPlan, repairCity, repairCost, repairGain, repairPays, repairView, townsDamaged, whyNotRepair } from '../src/campaign/repairs';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townAt } from '../src/campaign/towns';
@@ -283,6 +283,27 @@ describe('repairing', () => {
     expect(g.nations.GER.pp).toBeCloseTo(10_000 - all.cost, 6);
     expect(income(g, 'GER') - before).toBeCloseTo(all.gain, 6);
     expect(damagedCities(g)).toEqual([]);
+  }, 60_000);
+
+  it('repair all leaves a town whose damage costs next to nothing: the least price would never come back (25 December 2026)', () => {
+    const g = playing('GER');
+    const berlin = g.byName['Berlin'];
+    // (the poorest place of his at the lightest damage: a desert post with a broken roof)
+    const poor = g.regions.filter((r) => r.ctrl === 'GER' && r.owner === 'GER' && r.fac === 0 && r.id !== berlin.id).sort((a, b) => lostPay(g, a, 'GER') - lostPay(g, b, 'GER') || a.id - b.id)[0];
+    damageCity(g, berlin, 30);
+    damageCity(g, poor, 1);
+    const plan = repairAllOutlook(g)!, idle = plan.towns.find((t) => t.region === poor.id)!;
+    expect(idle.cost).toBeGreaterThan(idle.lost * REPAIR_BACK);
+    expect(plan.pick.map((t) => t.region)).toEqual([berlin.id]);
+    expect(plan.idle).toEqual({ n: 1, cost: idle.cost });
+    expect([plan.all, plan.short]).toEqual([plan.cost, 0]);
+    expect(orderRepairAll(g)).toEqual(['Berlin']);
+    expect(damageOf(g, poor)).toBeCloseTo(0.01, 9);
+    // With nothing else to repair the press orders nothing, and the town's own button still does.
+    expect(repairAllOutlook(g)!.pick).toEqual([]);
+    expect(orderRepairAll(g)).toEqual([]);
+    expect(orderRepair(g, poor.id)).toBe(true);
+    expect(damageOf(g, poor)).toBe(0);
   }, 60_000);
 
   it('a computer nation repairs out of its purse, never on the front line or soon after a hit', () => {

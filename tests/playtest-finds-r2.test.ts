@@ -237,7 +237,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     g.nations.SWE.pp += 400000;
     const damaged = (n: number, at: number): Todo[] => {
       const h = loadGame(saveGame(g))! as Game;
-      for (const r of towns.slice(0, n)) setDamage(h, r, 12);
+      for (const r of towns.slice(0, n)) setDamage(h, r, 30); // (enough in the poorest of the five to be worth its price, repairs.ts REPAIR_BACK)
       setStood(h, { ruins: 6, 'ruins:at': at });
       expect(TC().load(saveGame(h))).toBeTruthy();
       TC().endMonth();

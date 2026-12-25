@@ -211,6 +211,7 @@ import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, placesSaid, townName } from '../../../src/campaign/towns';
 import { nameSaid } from '../../../src/campaign/unitnotes';
+import { REPAIR_BACK } from '../../../src/campaign/repairs';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
@@ -3183,12 +3184,12 @@ const inMarchOrder = (g: Game, corps: Corps[]): Corps[] => { try { return leadCa
 // back with the money in the month it was ordered. Asked for by name, so that this bridge builds on rules without
 // damaged cities too: there no town is ever damaged and nothing here shows.
 interface RepairLike { region: number; town: string; province: string; damage: number; pct: number; holder: string; lost: number; cost: number; months: number; hit: boolean; why: string | null; poor: boolean; undo: boolean }
-interface RepairAllLike { towns: RepairLike[]; pick: RepairLike[]; cost: number; gain: number; all: number; short: number }
+interface RepairAllLike { towns: RepairLike[]; pick: RepairLike[]; cost: number; gain: number; all: number; short: number; idle?: { n: number; cost: number } }
 const repairCalls = {
   on: rulesByName['setCityDamage'] as ((g: Game, on: boolean) => boolean) | undefined,
   view: rulesByName['cityDamage'] as ((g: Game, region: number, gain?: boolean) => RepairLike | null) | undefined,
   mine: rulesByName['damagedCities'] as ((g: Game) => RepairLike[]) | undefined,
-  plan: rulesByName['repairAllOutlook'] as ((g: Game) => RepairAllLike | null) | undefined,
+  plan: rulesByName['repairAllOutlook'] as ((g: Game, towns?: RepairLike[]) => RepairAllLike | null) | undefined,
   marks: rulesByName['damageMarks'] as ((g: Game) => { region: number; town: string; damage: number; holder: string; hit: boolean }[]) | undefined,
   order: rulesByName['orderRepair'] as ((g: Game, region: number) => boolean) | undefined,
   all: rulesByName['orderRepairAll'] as ((g: Game) => string[]) | undefined,
@@ -8734,12 +8735,20 @@ function todoRows(s: Game): TodoRow[] {
   // (The campaign playtest of 22 December 2026: "LONDON IS IN RUINS" stood here at 6 per cent for a whole war.) A town
   // is IN RUINS from two fifths, DAMAGED below that; and one whose damage costs nothing a month is no chore, so it
   // stays on the page and off this list.
-  const ruins = pictureDamaged(s).filter((t) => t.why === null && shown(t.lost) > 0);
+  const ruins = pictureDamaged(s).filter((t) => t.why === null && shown(t.lost) > 0 && t.cost <= t.lost * REPAIR_BACK);
   if (ruins.length) {
     const word = ruins.every(inRuins) ? 'IN RUINS' : 'DAMAGED';
     const one = `${ruins[0].town.toUpperCase()} IS ${word}`;
+    // (The wars read line by line on 25 December 2026: "it pays that much less" stood nine months of twelve in Britain's
+    // list and named neither the loss nor the price.) What the one press on that page repairs, for how much, and how soon
+    // that is earned back; and that a desk does it by itself.
+    let plan: RepairAllLike | null = null;
+    try { plan = repairCalls.plan?.(s, pictureDamaged(s)) ?? null; } catch { plan = null; }
+    const n = plan?.pick.length ?? 0, back = plan && n && plan.gain > 0 ? Math.max(1, Math.ceil(plan.cost / plan.gain)) : 0;
+    const press = (plan && n ? `One press on DAMAGED TOWNS repairs ${ruins.length === 1 ? 'it' : n >= ruins.length ? 'them all' : n === 1 ? 'the one that costs you most' : `${n} of them`} for ${moneyWords(plan.cost)}, done at once${back ? ` and earned back in ${monthsWords(back)}` : ''}.` : 'Open DAMAGED TOWNS to repair them.')
+      + (deskBar(s, 'towns')?.staff === false ? ' Your staff can see to this every month: let it run Towns and trade.' : '');
     out.push({
-      k: 'page:repairs', t: ruins.length > 1 ? `${ruins.length} TOWNS ${word}` : one.length <= 34 ? one : `A TOWN IS ${word}`, tip: `${listNames(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? 'they pay' : 'it pays'} that much less until repaired. Open DAMAGED TOWNS to repair them.`,
+      k: 'page:repairs', t: ruins.length > 1 ? `${ruins.length} TOWNS ${word}` : one.length <= 34 ? one : `A TOWN IS ${word}`, tip: `${listNames(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? 'they pay' : 'it pays'} ${moneyWords(ruins.reduce((n, t) => n + t.lost, 0))} a month less until repaired. ${press}`,
       // (A standing job with its number: once folded it is news again only when a quarter more towns are damaged.)
       cls: 'ruins', n: ruins.length, said: `${ruins.length > 1 ? `${ruins.length} towns are` : `${ruins[0].town} is`} ${word === 'IN RUINS' ? 'in ruins' : 'damaged'} (DAMAGED TOWNS)`,
     });
@@ -10602,10 +10611,12 @@ function townPage(s: Game, region: number): Page | null {
 function repairsPage(s: Game): Page | null {
   const me = s.human ? s.nations[s.human] : null;
   let plan: RepairAllLike | null = null;
-  try { plan = repairCalls.plan?.(s) ?? null; } catch { plan = null; }
+  try { plan = repairCalls.plan?.(s, pictureDamaged(s)) ?? null; } catch { plan = null; }
   if (!me || !plan) return null;
   const up = humanUp(s) && !onEve(s);
   const lost = plan.towns.reduce((t, x) => t + x.lost, 0);
+  // (repairs.ts REPAIR_BACK: towns that pay next to nothing cost the least price all the same, so the one press leaves them.)
+  const idle = plan.idle?.n ? ` It leaves ${plan.idle.n === 1 ? 'one town' : `${plan.idle.n} towns`} whose damage costs next to nothing: ${plan.idle.n === 1 ? 'that repair' : 'those repairs'} would cost ${moneyWords(plan.idle.cost)}.` : '';
   const rows: PageRow[] = plan.towns.map((t) => ({
     nat: '', title: `${t.town}  \u00B7  ${t.pct < 1 ? 'UNDER 1' : t.pct}% ${inRuins(t) ? 'IN RUINS' : 'DAMAGED'}${t.hit ? '  \u00B7  HIT THIS MONTH' : ''}`,
     // (The same playtest: "Pays for itself in 3197.1 months" for a town losing 0 a month.) Damage that costs nothing
@@ -10622,7 +10633,7 @@ function repairsPage(s: Game): Page | null {
     id: 'repairs', title: 'DAMAGED TOWNS',
     headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? '' : 's'} ${plan.towns.some(inRuins) ? 'in ruins' : 'damaged'}, costing ${moneyWords(lost)} a month` : 'Every one of your towns stands whole',
     note: 'Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered.',
-    top: [{ label: `REPAIR ALL YOU CAN AFFORD \u00B7 ${moneyWords(plan.cost)}`, act: 'repair:all', ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? '' : 's'}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ''}` : 'The treasury cannot cover a repair now.' }],
+    top: [{ label: `${plan.idle?.n ? 'REPAIR ALL WORTH ITS PRICE' : 'REPAIR ALL YOU CAN AFFORD'} \u00B7 ${moneyWords(plan.cost)}`, act: 'repair:all', ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? '' : 's'}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ''}${idle}` : plan.short ? 'The treasury cannot cover a repair now.' : `Nothing here is worth its price now.${idle}` }],
     sections: [{ heading: 'THE TOWNS, THE ONES THAT COST YOU MOST FIRST', text: rows.length ? '' : 'Nothing to repair.', rows }],
   };
 }

@@ -54,13 +54,14 @@ describe('what only offers him something waits while the house burns', () => {
     // (Find 1 of the third playtest of 24 December 2026: 23 corps wait in the rear and the front has room for 22. That is a
     // row of its own. The treasury holds less than the staff keeps in hand, so no town asks for a building: find 48 of
     // the playtest of 25 December.)
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '22 CORPS WAIT IN THE REAR', '3 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH']);
+    // (Petrozavodsk's damage costs 1 a month and its repair 50: the row counts the towns worth repairing, repairs.ts REPAIR_BACK.)
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '22 CORPS WAIT IN THE REAR', '2 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
     // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
     expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);
     // With the reserves on their way the list is what it was.
     reservesUp();
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '2 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
   }, 120000);
 
   it('Britain in November 1940: a quiet home and no red row leave the order as it was; a corps that starves turns it', () => {
