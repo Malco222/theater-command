@@ -80,6 +80,8 @@ struct FLandBattleState
 	LandTopple::Field Topple;
 	std::vector<LandTopple::Hull> ToppleHulls;
 	std::vector<LandTopple::Thud> ToppleThuds;
+	/** (Row "deepsound", land.trees.) The trees that struck the ground this frame, for the sound (PlaySound empties it). */
+	std::vector<LandTopple::Thud> TreesDown;
 	/** The ground drawn, cut over the dug holes' bowls (a tile's near ground split into parts once dug in). */
 	LandCrater::Dug Dug;
 	std::unique_ptr<LandMen::Crowd> Men;

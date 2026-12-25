@@ -1,0 +1,46 @@
+{
+	"_what": "The deep mix (the ship list's row deepsound, -TheaterDeepSound): laid over mix.json, objects field by field, lists and single values replaced. PLACEHOLDER: one entry of each kind the code reads (Battle/DeepSound.h); the sound director's own numbers replace it.",
+	"distance": {
+		"sea_guns": { "full": 300, "silent": 20000, "lpf": [[600, 20000], [6000, 3500], [20000, 700]] },
+		"ship_fire": { "full": 40, "silent": 1500, "lpf": [[60, 20000], [1500, 1500]] },
+		"city_fire": { "full": 150, "silent": 6000, "lpf": [[300, 20000], [6000, 900]] }
+	},
+	"sea": {
+		"swap": {
+			"torpedo_hit": { "takes": ["deep_torpedo_01", "deep_torpedo_02"], "db": 0, "big": true }
+		},
+		"guns": {
+			"bb": { "takes": ["deep_gun_bb_01", "deep_gun_bb_02", "deep_gun_bb_03", "deep_gun_bb_04"], "far": ["deep_gun_sea_far_01", "deep_gun_sea_far_02", "deep_gun_sea_far_03"], "farFrom": 2500, "db": 0, "family": "sea_guns", "big": true, "within": 600 },
+			"ca": { "takes": ["deep_gun_ca_01", "deep_gun_ca_02", "deep_gun_ca_03"], "far": ["deep_gun_sea_far_01", "deep_gun_sea_far_02", "deep_gun_sea_far_03"], "farFrom": 2500, "db": 0, "family": "sea_guns" },
+			"dd": { "takes": ["deep_gun_dd_01", "deep_gun_dd_02", "deep_gun_dd_03"], "db": 0 }
+		},
+		"hits": {
+			"heavy": { "takes": ["deep_shiphit_heavy_01", "deep_shiphit_heavy_02", "deep_shiphit_heavy_03"], "db": 0, "big": true },
+			"medium": { "takes": ["deep_shiphit_01", "deep_shiphit_02", "deep_shiphit_03", "deep_shiphit_04"], "db": 0 }
+		},
+		"blowUp": { "takes": ["deep_blowup_01", "deep_blowup_02"], "db": 0, "big": true, "within": 6000 },
+		"duck": { "within": 1500, "bedDb": -8, "attackMs": 40, "holdMs": 900, "releaseMs": 1800 },
+		"fires": { "take": "deep_ship_fire_loop", "family": "ship_fire", "db": 0, "most": 3, "fadeIn": 1.5, "fadeOut": 2.5 },
+		"farBed": true,
+		"farBedBattleDb": -6
+	},
+	"air": {
+		"swap": {
+			"bomb_stick_01": { "takes": ["deep_stick_01", "deep_stick_02"], "db": 0 }
+		},
+		"shipHits": {
+			"bomb": { "takes": ["deep_shiphit_01", "deep_shiphit_02", "deep_shiphit_03", "deep_shiphit_04"], "db": 0 },
+			"heavy": { "takes": ["deep_shiphit_heavy_01", "deep_shiphit_heavy_02", "deep_shiphit_heavy_03"], "db": 0, "big": true }
+		},
+		"blowUp": { "takes": ["deep_blowup_01", "deep_blowup_02"], "db": 0, "big": true, "within": 6000 },
+		"shipFires": { "take": "deep_ship_fire_loop", "family": "ship_fire", "db": 0, "most": 3, "fadeIn": 1.5, "fadeOut": 2.5 },
+		"cityFires": { "take": "deep_city_fire_loop", "family": "city_fire", "db": 0, "most": 3, "together": 400, "fadeIn": 2.5, "fadeOut": 2.5 }
+	},
+	"land": {
+		"swap": {
+			"shell_impact_near": { "takes": ["deep_shell_near_01", "deep_shell_near_02", "deep_shell_near_03", "deep_shell_near_04"], "db": 0 },
+			"fire_loop": { "takes": ["deep_tank_fire_loop"], "db": 0 }
+		},
+		"trees": { "takes": ["deep_tree_01", "deep_tree_02", "deep_tree_03"], "heavy": ["deep_tree_heavy_01", "deep_tree_heavy_02"], "heavyFrom": 0.6, "db": -3, "within": 250, "gap": 0.35, "family": "explosions" }
+	}
+}

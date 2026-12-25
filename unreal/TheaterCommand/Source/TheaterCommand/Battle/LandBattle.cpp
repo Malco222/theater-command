@@ -4,6 +4,7 @@
 #include "Async/ParallelFor.h"
 
 #include "Battle/AirSky.h"
+#include "Battle/BattleMix.h" // (the mix, and the deep one over it: row "deepsound")
 #include "Battle/LandArmourInk.h"
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
@@ -1950,7 +1951,8 @@ bool ALandBattle::Open()
 
 	// The mix: read here as a tree for the distance families and the buses, and by the sound core as text.
 	FString MixText;
-	if (FFileHelper::LoadFileToString(MixText, *(FPaths::ProjectContentDir() / TEXT("Data/Sound/mix.json"))))
+	bool bDeepMix = false; // (row "deepsound": mix-deep.json lies over it)
+	if (BattleMix::Load(MixText, bDeepMix))
 	{
 		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(MixText), Mix);
 	}
@@ -2046,6 +2048,15 @@ bool ALandBattle::Open()
 			Weak->TakeSeconds.Add(Take, Long > 0.0f && Long < 600.0f ? Long : 1.5f);
 			return static_cast<double>(Weak->TakeSeconds[Take]);
 		};
+		if (bDeepMix)
+		{
+			// (row "deepsound": which of its takes the game has, and all of them fetched now, not in the fight)
+			S.Mix.DeepDice.Has = [Weak](const std::string& Name) { return Weak.IsValid() && Weak->SoundOf(FName(LandParts::Wide(Name))) != nullptr; };
+			for (const std::string& Name : S.Mix.DeepNames())
+			{
+				SoundOf(FName(LandParts::Wide(Name)));
+			}
+		}
 	}
 
 	// The ground (LandField): the bocage, the lanes, the village, out to the haze.
@@ -12894,6 +12905,11 @@ void ALandBattle::PlaySound(double RealDt)
 			S.General.RangeHeard[N.Veiled] = S.Real;
 		}
 	}
+	for (const LandTopple::Thud& Tree : S.TreesDown) // (row "deepsound", land.trees; off, none is ever put here)
+	{
+		S.Mix.HearTree(Tree.Heavy, LandPlay::Vec(Tree.X, Tree.Y, Tree.Z), S.Real, SoundPace, Ear, S.Takes);
+	}
+	S.TreesDown.clear();
 	// The beds by how much of the battle is fighting round the ear, and the ground the ear stands on.
 	int32 Fighting = 0, Blocks = 0;
 	if (const LandFeed::View* V = S.Rec.ViewAt(S.Battle))
@@ -13427,14 +13443,21 @@ void ALandBattle::PlayEngines()
 			continue;
 		}
 		const FVector At = World(V.Root.At.X, V.Root.At.Y, V.Root.At.Z + 1.2);
+		// (row "deepsound", land.swap's fire_loop: a wreck burns by a deeper loop, the same one as long as she burns)
+		const bool bDeepFire = bFire && !S.Mix.DeepSwaps.empty();
+		double DeepDb = 0.0;
+		std::string DeepFamily("fire");
+		const FName Burning = bDeepFire ? FName(LandParts::Wide(S.Mix.DeepLoop("fire_loop", K, DeepDb, DeepFamily))) : Cue;
+		const float Loud = bDeepFire ? Volume * LandParts::Gain(DeepDb) : Volume;
 		if (!Player)
 		{
-			USoundBase* Loop = SoundOf(Cue, true);
+			USoundBase* Loop = bDeepFire ? BattleMix::RoundAndRound(SoundOf(Burning)) : SoundOf(Cue, true);
 			if (!Loop)
 			{
 				continue;
 			}
-			Player = UGameplayStatics::SpawnSoundAtLocation(this, Loop, At, FRotator::ZeroRotator, Volume, 1.0f, 0.0f, FamilyOf(bFire ? TEXT("fire") : TEXT("engines")), nullptr, false);
+			Player = UGameplayStatics::SpawnSoundAtLocation(this, Loop, At, FRotator::ZeroRotator, Loud, 1.0f, 0.0f,
+				FamilyOf(bDeepFire ? FName(LandParts::Wide(DeepFamily)) : FName(bFire ? TEXT("fire") : TEXT("engines"))), nullptr, false);
 			if (!Player)
 			{
 				continue;
@@ -13447,7 +13470,7 @@ void ALandBattle::PlayEngines()
 		}
 		else
 		{
-			Player->SetVolumeMultiplier(Volume);
+			Player->SetVolumeMultiplier(Loud);
 		}
 		Player->SetWorldLocation(At);
 	}

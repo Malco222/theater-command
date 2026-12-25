@@ -491,6 +491,10 @@ void ALandBattle::KnockDown()
 	// A tree landing beats the dust out of the ground all round its crown.
 	S.ToppleThuds.clear();
 	S.Topple.TakeThuds(S.Battle, S.ToppleThuds);
+	if (S.Mix.DeepTrees.Any())
+	{
+		S.TreesDown.insert(S.TreesDown.end(), S.ToppleThuds.begin(), S.ToppleThuds.end()); // (row "deepsound": heard as they land)
+	}
 	int32 Spurts = 0;
 	for (const LandTopple::Thud& T : S.ToppleThuds)
 	{
