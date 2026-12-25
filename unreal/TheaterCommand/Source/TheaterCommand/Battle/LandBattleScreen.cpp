@@ -2510,14 +2510,57 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		PointerWasY = G.PointerY;
 		PointerMoved = S.Real;
 	}
-	const bool bPointerRests = bClear && G.Armed.empty() && S.Real - PointerMoved > 2.0;
+	// (what an attack would cost, release 2 `odds`, is a few words to read: it stays longer)
+	const LandOdds::Read* Odds = G.Would == "ATTACK" ? G.Odds.Now() : nullptr;
+	const bool bPointerRests = bClear && G.Armed.empty() && S.Real - PointerMoved > (Odds ? 8.0 : 2.0);
+	constexpr double OddsH = 70.0;
+	const FSlateFontInfo OddsFace = Typed(11.0f, true, 30), OddsWhyFace = Serif(TEXT("Regular"), 13.0f);
+	auto OddsWide = [&]() -> double
+	{
+		return 22.0 + FMath::Max(WideOf(TEXT("ATTACK: ") + Wide(LandOdds::Head(*Odds)), OddsFace), FMath::Max(WideOf(Wide(LandOdds::Trade(*Odds)), OddsWhyFace), WideOf(Wide(LandOdds::Others(*Odds)), OddsWhyFace)));
+	};
+	// (ATTACK: COSTLY, and why in two lines, on a dark plate PW wide, over everything of his screen)
+	auto PaintOdds = [&](double PX, double PY, double PW)
+	{
+		// (green, brass, amber and red, so that the word is known before it is read)
+		const FLinearColor Ink = Odds->Says == LandOdds::Word::Good ? Leaf : Odds->Says == LandOdds::Word::Even ? BrightBrass : Odds->Says == LandOdds::Word::Costly ? Amber : FLinearColor(FColor::FromHex(TEXT("E27159")));
+		const FString Told = TEXT("ATTACK: ");
+		Fill(PX, PY, PW, OddsH, FLinearColor(Plate.R, Plate.G, Plate.B, 0.92f), 31);
+		Fill(PX, PY, 3.0, OddsH, Ink, 32);
+		Write(Told, PX + 11.0, PY + 6.0, OddsFace, BrightBrass, 32);
+		Write(Wide(LandOdds::Head(*Odds)), PX + 11.0 + WideOf(Told, OddsFace), PY + 6.0, OddsFace, Ink, 32);
+		Write(Wide(LandOdds::Trade(*Odds)), PX + 11.0, PY + 25.0, OddsWhyFace, Cream, 32);
+		Write(Wide(LandOdds::Others(*Odds)), PX + 11.0, PY + 44.0, OddsWhyFace, Muted, 32);
+	};
+	// (the pointer is on the tag of the very enemy asked about: its card is up, and the chances stand on it)
+	auto OddsOn = [&](int32 Block) -> bool { return Odds && Block >= 0 && GeneralHeld < 0 && Block == G.OddsFoe; };
 	if (!G.Would.empty() && G.PointerX >= 0.0 && !bPointerRests && !AfterAsking(&S) && !(bClear && G.bAllBackAsk))
 	{
 		const FVector2D At = Local(G.PointerX, G.PointerY);
 		const FString Words = Wide(G.Would);
 		const FSlateFontInfo Face = Typed(11.0f, true, 30);
-		Fill(At.X + 16.0, At.Y + 16.0, WideOf(Words, Face) + 12.0, 20.0, Plate, 10);
-		Write(Words, At.X + 22.0, At.Y + 17.0, Face, BrightBrass, 11);
+		if (Odds)
+		{
+			// (on its own plate by the pointer, clear of the reports; on the enemy's card instead where that is up: below)
+			if (!OddsOn(HoverBlock))
+			{
+				std::vector<LandOdds::Box> NewsTaken;
+				for (const FSlateRect& News : NewsBoxes)
+				{
+					if (News.Right > News.Left)
+					{
+						NewsTaken.push_back({ News.Left, News.Top, News.Right, News.Bottom });
+					}
+				}
+				const LandOdds::Box On = LandOdds::Place(At.X, At.Y, OddsWide(), OddsH, { 8.0, FieldTop, Size.X - 8.0, OrdersY - 8.0 }, NewsTaken);
+				PaintOdds(On.Left, On.Top, On.Right - On.Left);
+			}
+		}
+		else
+		{
+			Fill(At.X + 16.0, At.Y + 16.0, WideOf(Words, Face) + 12.0, 20.0, Plate, 10);
+			Write(Words, At.X + 22.0, At.Y + 17.0, Face, BrightBrass, 11);
+		}
 	}
 
 	// ---- The setup step's word, on the desk strip under the title band: one line in sentence case, then the woods'. ----
@@ -3189,7 +3232,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			PW = FMath::Max(PW, WideOf(Line, SaidFace));
 		}
 		PW += 20.0;
-		const double PH = 26.0 + 19.0 * Said.Num();
+		// (what an attack on it would cost, release 2 `odds`, at the card's foot)
+		const bool bOdds = OddsOn(Over->Block);
+		if (bOdds)
+		{
+			PW = FMath::Max(PW, OddsWide());
+		}
+		const double SaidH = 26.0 + 19.0 * Said.Num() + (bOdds ? 4.0 : 0.0), PH = SaidH + (bOdds ? OddsH : 0.0);
 		// (its tag as drawn this frame, where it has one; else the pointer)
 		const FTagBox* Box = nullptr;
 		for (const FTagBox& B : TagBoxes)
@@ -3225,6 +3274,24 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 		PX = FMath::Clamp(PX, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
 		PY = FMath::Clamp(PY, FieldTop, FMath::Max(FieldTop, Size.Y - PH - 8.0));
+		if (bTagRoom)
+		{
+			// (the reports and the sign of what is happening are drawn over it, and covered its name: it stands under them,
+			// and beside its tag where that would lay it on the tag)
+			auto OnIt = [&](const FSlateRect& R) -> bool { return R.Right > R.Left && PX < R.Right && R.Left < PX + PW && PY < R.Bottom && R.Top < PY + PH; };
+			for (int32 Pass = 0; Pass < NewsBoxes.Num(); ++Pass)
+			{
+				for (const FSlateRect& News : NewsBoxes)
+				{
+					PY = OnIt(News) ? News.Bottom + 6.0 : PY;
+				}
+			}
+			if (Box && OnIt(Box->Rect))
+			{
+				PX = Size.X - Box->Rect.Right >= Box->Rect.Left ? Box->Rect.Right + 8.0 : Box->Rect.Left - PW - 8.0;
+				PX = FMath::Clamp(PX, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
+			}
+		}
 		// (over everything of his screen, the map of the field too: layers 31 and 32)
 		Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 31);
 		Fill(PX, PY, PW, PH, Paper, 31);
@@ -3232,6 +3299,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		for (int32 K = 0; K < Said.Num(); ++K)
 		{
 			Write(Said[K], PX + 10.0, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
+		}
+		if (bOdds)
+		{
+			PaintOdds(PX, PY + SaidH, PW);
 		}
 	}
 	return CardsH;

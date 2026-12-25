@@ -504,6 +504,13 @@ void ALandBattle::PumpLive()
 	Live->Answers(Said);
 	for (const FLandLive::FAnswer& A : Said)
 	{
+		// (what an attack would cost, for the words by his pointer: release 2, `odds`; asked every second he points, so not
+		// in the log, and never the note in the middle of the screen)
+		if (A.Kind == TEXT("outlook"))
+		{
+			S.General.Odds.Take(NarrowOf(A.Asked), NarrowOf(A.Note));
+			continue;
+		}
 		// (the field's hedges are logged by the rules' thread with their count: "the field's hedges handed to the rules")
 		if (A.Kind != TEXT("hedges"))
 		{

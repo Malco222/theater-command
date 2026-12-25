@@ -1,0 +1,47 @@
+# What an attack would cost, said on the enemy unit's own card (row odds, on in the ship list by Brian's pick of
+# 25 December 2026). In the practice battle, which opens from the front door without a campaign.
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
+# -TheaterLandRuleOdds, in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes (neither
+# -TheaterFieldNotesRun nor -TheaterKeepFieldNotes): their paper would stand over the field.
+# "land-click enemy" presses nothing: the pointer rests on the name of the enemy unit nearest the middle, through any wait
+# after it. Its log line gives the unit and the words said, and "odds" passes only where the words are there.
+# To judge: the words in the picture are the log's; the plate hangs on the enemy's card, whole inside the window, clear of
+# the reports at the top and of the unit cards below; IN YOUR FAVOR green, ABOUT EVEN brass, COSTLY amber, A BAD TRADE red;
+# both lines read easily; no unit's order changed. The frame rate over 012 beside a run with -TheaterLandNoOdds.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: x4 until the armies meet
+land-key	3	running
+land-wait	contact
+# 009: x1
+land-key	1	running
+# 010: a unit in hand
+land-key	tab	does
+# 011: KEY: an enemy unit pointed at with one unit in hand: its card, and at the card's foot what an attack would cost
+land-click	enemy	odds
+# 012: KEY: ten seconds on, the pointer still there: the words follow the fight
+land-wait	10s
+# 013: another unit in hand
+land-key	tab	does
+# 014: KEY: the same question for this one: other words, or the same for another price
+land-click	enemy	odds
+# 015: Esc: nobody in hand
+land-key	esc
+# 016: KEY: the same enemy pointed at with nobody in hand: its card alone, no word of an attack
+land-click	enemy
+# 017: paused, a unit in hand
+land-key	space	paused
+land-key	tab	does
+# 019: KEY: the words stand while the battle does
+land-click	enemy	odds
+# 020: running again
+land-key	space	running

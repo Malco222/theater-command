@@ -11,7 +11,8 @@
 //   own, 5, wants quiet=1 too>,
 //   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
 //   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
-//   nothing had been happening for a while)
+//   nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
+//   cost, at x, y; on an enemy's tag there, on its card)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -228,6 +229,16 @@ int main(int Argc, char** Argv)
 		G.PointerX = Num("x", 600.0) * Scale;
 		G.PointerY = Num("y", 300.0) * Scale;
 	}
+	// (what an attack would cost, by the pointer: the rules' own note, as "costly 1.8 3 1")
+	if (Asked.count("odds"))
+	{
+		std::string Question;
+		G.Would = "ATTACK";
+		G.PointerX = Num("x", 600.0) * Scale;
+		G.PointerY = Num("y", 300.0) * Scale;
+		G.Odds.Ask({ 1 }, 2, 0.0, Question);
+		G.Odds.Take(Question, Asked["odds"]);
+	}
 	if (FLandLive::RuleNow(TEXT("fieldmap")))
 	{
 		LandPlay::Vec Corner[4];
@@ -292,6 +303,8 @@ int main(int Argc, char** Argv)
 		FPointerEvent Move;
 		Move.At = FVector2D(Num("x", 0.0), Num("y", 0.0)) * Scale;
 		Screen.OnMouseMove(Geometry, Move);
+		// (what an attack would cost, asked of the enemy whose tag he points at: on its card; of nobody's: by the pointer)
+		G.OddsFoe = Asked.count("odds") ? S.FieldHover : -1;
 	}
 	for (const std::string& Key : List("press"))
 	{
