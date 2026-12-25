@@ -92,3 +92,29 @@ export function townRows(g: Game, up: boolean): PageRow[] {
     },
   ];
 }
+
+type Chore = Order | 'send' | 'hold';
+/** The presses of a month's chores, and where the order stands that has each done every month. */
+const CHORES: { what: Chore; press: RegExp; where: string }[] = [
+  { what: 'plan', press: /^home:plan:\d+$/, where: 'BUILD THEM UP EVERY MONTH, on YOUR STAFF,' },
+  { what: 'repairs', press: /^repair:all$/, where: 'REPAIR THEM EVERY MONTH, on the same page,' },
+  { what: 'send', press: /^moves:send$/, where: 'SEND THEM UP EVERY MONTH, on the same page,' },
+  { what: 'hold', press: /^postidle$/, where: 'HOLD THEM EVERY MONTH, on MOVE THE ARMY,' },
+];
+const CHORE = { told: 3, again: 6, gap: 2 };
+let pressed: { nat: string; turn: number; by: Partial<Record<Chore, { turn: number; n: number }>> } = { nat: '', turn: 0, by: {} };
+/**
+ * What the answer to a chore adds the third time he gives it in a row (a month between is let pass), and every six times
+ * after that: that he can say it once. '' otherwise. Counted while he plays, not in the saved war.
+ */
+export function sayOnce(g: Game, act: string): string {
+  const c = CHORES.find((x) => x.press.test(act)), nat = g.human;
+  if (!c || !nat) return '';
+  if (pressed.nat !== nat || g.turn < pressed.turn) pressed = { nat, turn: g.turn, by: {} };
+  pressed.turn = g.turn;
+  const was = pressed.by[c.what];
+  if (was?.turn === g.turn) return '';
+  const n = was && g.turn - was.turn <= CHORE.gap ? was.n + 1 : 1;
+  pressed.by[c.what] = { turn: g.turn, n };
+  return n >= CHORE.told && (n - CHORE.told) % CHORE.again === 0 ? `You give this order nearly every month. ${c.where} has it done by itself until you stop it.` : '';
+}

@@ -9,7 +9,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { setSavesFor, spentOf } from '../src/campaign/staffspends';
 import { planKeeps } from '../src/campaign/townworth';
 import type { Game } from '../src/campaign/types';
-import { keepTowns, planPart, townsMonth } from '../unreal/TheaterCommand/Rules/every-month';
+import { keepTowns, planPart, sayOnce, townsMonth } from '../unreal/TheaterCommand/Rules/every-month';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -153,4 +153,27 @@ describe('repairs, said once', () => {
     expect(g2.flags[damageKey(gorky.id)]).toBeGreaterThan(0);
     expect(act('repair:keep:0')).toMatchObject({ ok: true, note: 'From next month damaged towns wait until you repair them.' });
   }, 240000);
+});
+
+describe('a chore he gives month after month', () => {
+  it('has its answer say, the third time and every six times after that, that he can say it once', () => {
+    const says = (turns: number[], press: string, nat = 'GER'): number[] => turns.filter((turn) => sayOnce({ human: nat, turn } as unknown as Game, press) !== '');
+    // Once a month counts once, a month let pass in between counts too, and two of them begin it again.
+    expect(says([1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10], 'repair:all')).toEqual([3, 9]);
+    expect(says([1, 3, 5], 'moves:send', 'UK')).toEqual([5]);
+    expect(says([10, 11, 14, 15], 'moves:send', 'UK')).toEqual([]);
+    // Each chore for itself, and only the whole of it: one corps sent is no chore.
+    expect(says([20, 21], 'postidle', 'ITA').concat(says([22], 'home:plan:50', 'ITA'))).toEqual([]);
+    expect(says([23, 24, 25, 26], 'moves:send:0', 'ITA')).toEqual([]);
+    expect(says([1, 2], 'repair:all', 'JAP').concat(says([3], 'repair:all', 'USA'))).toEqual([]);
+  });
+
+  it('is told of in the notice of the press itself', () => {
+    TC().start({ human: 'GER', seed: 5, view: 'grand' });
+    const g = game(); g.nations.GER.pp = 200; TC().load(saveGame(g)); TC().r2Ship(SHIP);
+    const notes: string[] = [];
+    for (let k = 0; k < 4; k++) { const r = act('home:plan:25'); expect(r.ok).toBe(true); notes.push(r.note); TC().endMonth(); }
+    expect(notes.map((n) => n.includes('every month'))).toEqual([false, false, true, false]);
+    expect(notes[2]).toMatch(/ Any of them can be taken back this month\. You give this order nearly every month\. BUILD THEM UP EVERY MONTH, on YOUR STAFF, has it done by itself until you stop it\.$/);
+  }, 120000);
 });
