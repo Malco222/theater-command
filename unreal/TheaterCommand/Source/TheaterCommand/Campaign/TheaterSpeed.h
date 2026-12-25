@@ -66,6 +66,15 @@ class APlayerController;
  *                         first asks, as before. The same models and paints either way.
  *   tc.Speed.ModelWarmMB  400 (default): the megabytes of read models after which the queue stops reading the files that no
  *                         nation on the table is named for; 0 reads only those.
+ *   tc.Speed.ModelWarmSea 0 (default, until the Mac has timed it; 25 December 2026, from the Mac's sea flights of the 24th):
+ *                         1 puts in that queue, after the nations' own machines, the carrier aircraft a sea battle's strikes
+ *                         and covering fighters fly (Wildcat, Hellcat, Dauntless, Devastator, Kate, Val; Seafire, Avenger,
+ *                         Skua and Swordfish once they have files). No table of the map names them, so the first to come over a
+ *                         fleet was read in the frame that showed it, in sight: one frame of 92 ms for a Dauntless off Samar.
+ *                         Some 4 MB held for each, read once in a sitting whether a sea battle comes or not. A battle begun
+ *                         by a launch word opens before the queue has run and shows nothing of it: the proof is a campaign
+ *                         launch's lines "Speed: model Dauntless read aside in N ms". 0: read in the frame that first shows
+ *                         one, as before. The same models and paints either way.
  *   tc.Speed.RegionGrid   1 (default): the province at a place is looked for among those whose bounds reach into its
  *                         square of the map (FCampaignMapData::FindRegionAt), the same province as before. 0: every
  *                         province is looked at, as before.
@@ -653,6 +662,7 @@ namespace TheaterSpeed
 	bool FogAside();
 	int32 ModelWarm(); // 1 reads the model files ahead on a thread of its own, 0 in the frame that first asks, as before
 	int32 ModelWarmMB(); // the megabytes of read models after which the queue leaves the files no nation is named for
+	int32 ModelWarmSea(); // (tc.Speed.ModelWarmSea) 1 also queues the carrier aircraft a sea battle can show; 0 leaves them to the frame that first shows one
 	bool RegionGrid();
 	bool RiverInks();
 	bool FrontWeights();
