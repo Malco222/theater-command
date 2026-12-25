@@ -1187,6 +1187,21 @@ look that real also") and the sea on 23 December ("the tracers look to fat"). Th
   and the replay over both recordings (one Solid for each round at armour, ending where and when its strike is drawn).
   `Tools/land_tracers` stays the check of how a tracer clears a rise in the ground.
 
+## Grain that stands thick on the eastern fields (release 2, ON as a repair)
+
+The MacBook Air's picture of Vinnitsa of 25 December (June 1944, at 0:32): yellow clumps leaning on a bare green field.
+Two causes, both in the farmland's look (`LandFarm`: Germany, Poland, the Ukraine, the west's plains). Its `Grow` laid
+standing corn at 0.42 of a thing a half square metre, where the bocage and the steppe lay 2.0; and the bundles stand in
+July's gold whatever the month, so in June they were orange on a green field.
+
+- The word `fullcorn`: 1.95, with a poppy in twenty-five and a little grass, thinner and weedier within 4 m of the field's
+  edge. With `thickgrass` every second bundle is left out as everywhere (its slabs cover twice the ground).
+- A bundle is tinted to its own field's paint at its place. **A tint multiplies light and not paint's numbers**, so it is
+  reckoned in light (`SunLinear`): reckoned by the numbers, as `thickgrass` does for the bocage's gold corn, green came
+  out orange. The bocage and the steppe are left as they were.
+- Only the small growth round the camera changes, which is laid as the camera moves; the ground itself (the ground test's
+  digest at Vinnitsa) is the same with the word and without it. Off, both places take the old path word for word.
+
 ## Each gun its own flash (release 2, off until passed)
 
 Brian, 23 November: "how does the gun fire look when they shoot? can we make the mussel flash realistic?" Behind

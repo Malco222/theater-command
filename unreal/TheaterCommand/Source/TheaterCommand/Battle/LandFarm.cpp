@@ -523,6 +523,13 @@ namespace LandScape
 				case Corn:
 				{
 					const bool bStanding = (C != Corn && (Month == 6 || Month == 7)) || (C == Corn && Month == 7);
+					if (bStanding && F().Tried("fullcorn"))
+					{
+						// (on trial, "fullcorn": as thick as the bocage's and the steppe's. At a fifth of it the corn stood in
+						// clumps with bare ground between them; on the headland thinner, with poppies and weeds)
+						if (S.Edge > 4.0) return Pick < 0.93 ? Grown{ LandField::Base::Wheat, 1.95 } : Pick < 0.97 ? Grown{ LandField::Base::Poppies, 1.95 } : Grown{ CGrass, 1.95 };
+						return Pick < 0.55 ? Grown{ LandField::Base::Wheat, 1.5 } : Pick < 0.75 ? Grown{ LandField::Base::Poppies, 1.2 } : Pick < 0.92 ? Grown{ CGrass, 1.4 } : Grown{ CStalks, 0.5 };
+					}
 					if (bStanding) return Grown{ LandField::Base::Wheat, 0.42 };
 					if ((C == Corn && Month >= 8 && Month <= 10) || (C != Corn && (Month == 8 || Month == 9))) return Grown{ CStubble, 0.75 };
 					const bool bShoots = C != Corn ? (Month >= 10 || Month <= 5) : (Month >= 4 && Month <= 6);
