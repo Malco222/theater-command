@@ -4380,6 +4380,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    after another, black smoke off all her length, her side and the sea lit orange, her deck black. Wrong: flames hanging beside her
    or over the sea, separate stalks of smoke, a ship that floats or sits too deep, a deck fire inside the hull, a jerk as a ship comes near
    (her nearest form being read), or fewer pictures a second than with -TheaterAirNoFineShips.
+   **And item 208, decks that are wood again** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Midway Kaga's flight deck was one flat cream sheet from bow to stern, no line on it, the red on it salmon.
+   The models' wood is as pale as the sea battles' softer light wants it; the air battles' lens is set for dark aircraft on a bright sky, and there a deck in the noon sun lay past where the film goes flat (worked back with
+   Tools/air_film/film_lens.py: 254, 236, 187 of 255 drawn, 249, 233, 194 measured). Now each ship read for an air battle by day has her deck's paint ("planks", "flight") brought down to weathered wood, about 204, 167, 116 on the screen,
+   and the red, the white and the lines at half their light, so that they stand clear on it (`ShipFineCore::Paints::ForTheAir`, asked for by `AAirStage::PaintDecksForTheAir`). It is still clean paint, as the owner picked: no grain, no
+   dirt. Blue and grey decks, the hulls, the guns and all of the sea battles' ships are untouched, and so are the older models. Cost: none, a ship's paints are changed once as she is read. TC_REBUILD: nothing.
+   Off: -TheaterAirPaleDecks. The log: "ships' decks are weathered wood in the sun". Tests: Tools/ship_fine (every ship's decks: under the limit, still wood, the lines twice as bright, no other paint touched, never asked for at sea).
+   Picture 48 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud with that lens. Look for: at Midway, from above, a tan deck with white lines and red and white stripes at the stern. Wrong: orange or chocolate decks, or men and
+   aircraft on it hard to see. Not seen on the Mac yet.
+   **And item 209, a flag on every ship** (25 December 2026; a repair, no row, no asset). The sea battles' ships fly their nations' flags; the air battles' flew none, since only the sea battle asked its stage for them. Now by day the air
+   battle asks too (`AAirStage::SetFlags`), and each warship and merchant has the same cloth at the same place on her mast or staff (Battle/SeaFlags), torn a little more by each hit; a submarine flies none, and by night they are down. They
+   blow the way the ships' smoke drifts, 6 m/s of wind [EST]; a ship at sea makes way by her wake while she herself stands still (item 196), so her way is told to her flag from there and it streams aft. The sea battles keep their own wind,
+   and their flags are as they were. Cost: some 90 points a ship laid again each frame while one is wide enough to be a point of the picture; from a raid's height none is, and nothing is laid or drawn (which the sea battles gain too).
+   TC_REBUILD: nothing (M_Flag is there). Off: -TheaterAirNoShipFlags. The log: "a flag on every ship", then "the flag "JAP" on 9 ships" and the like. Tests: Tools/sea_flags (asked for by day only, before the ships are laid; the smoke's
+   wind; a flag streams aft with the wind ahead, abeam and astern). Picture 49 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud. Look for: low over a carrier, her flag at the mast behind the island, moving, streaming aft.
+   Wrong: a flag in the air beside its mast, one that streams forward, or one that stays behind when a ship goes down. Not seen on the Mac yet.
 153. **A quarter of the town on fire, house to house** (release 2, 24 December 2026; Brian of the burning carrier: "Make it look great",
    "Make this the new go forward standard on all graphicw"; no row of its own: it is item 145's city, flyCityBurns, with item 151's filmed
    fire, flyGroundFire. With flyGroundFire off the city burns as item 145 has it).
@@ -5058,6 +5073,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_noon_ground_test (36 skies: the tiles' places, the deck's room, the light toward and away from the sun, the laid square's edge, the lumps drawn, the scene's side); air_sky_chip_test (the graphics chip draws them as the painter does).
    Picture 43 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
    Look for: at Bremen, from the bombers' height, rows of white crowns with blue hollows between them. Wrong: single tiles that stand out like tiles, a hard line where the far sheet begins, hollows as dark as the ground in the gaps.
+   **And item 207, clouds with relief seen from over them** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Midway the scattered clouds under the aircraft were white cotton balls: every top seen from above lay
+   where the battle's grade goes flat, so nothing on it showed (8 to 36 of 100 of the cloud's dots over 235 of 255 there). Two changes, for cumulus alone (`AirSky::Placing::bRelief`). Each lump's light is spread out, high and sunward
+   ones brighter, low and lee ones darker, no two alike, and it is darker where it meets the next (`Puff::Lit`, `Puff::Trough`). And as the eye climbs from the clouds' foot to just over their tops their paint comes down to half
+   (`AirSky::DimFrom`), where the grade is steep: white crowns, grey hollows, shaded sides, nothing burnt out. From under them they are painted as bright as ever. Each cloud lies where it did, with as many lumps; the deck, the night and
+   the land and sea battles' skies are untouched. Only numbers in the clouds' table change, not the text the graphics chip runs: TC_REBUILD: nothing. Cost: none.
+   Off: -TheaterAirWhiteClouds (as before, to the byte); -TheaterAirOldClouds takes it too. The log: "the clouds have relief seen from over them".
+   Tests: air_noon_ground_test ("single clouds seen from over them": how far the lumps stand apart in the picture, none burnt out, no lump moved, the low eye's light, the scene's side); air_sky_chip_test (the chip draws it as the
+   painter does). Picture 47 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned as the Mac's own picture. Look for: at Midway, from over the clouds, heaps with grey folds. Wrong: grey, dirty clouds, or clouds that
+   visibly darken as the camera climbs past them. Not seen on the Mac yet.
 198. **Cloud out to the horizon** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night). What was wrong: the deck's tiles end 14 to 20 km from the eye, and past them it went
    on as one plain sheet, a blank white band a fifth of the picture high between the clouds and the sky. Now the hills and hollows of item 197 go on over that sheet from 14 km out to 80, thinning from 30: two flat rings round the eye
    (`AAirBattle::LayDeckTops`), the cloud and over it the sun on it, in the drawn tiles' two paints. Each has one picture of the whole laid square from above (`AirSky::FarTopsOf`, 512 dots a side, 86 m a dot), which repeats as the

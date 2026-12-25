@@ -451,6 +451,34 @@ namespace ShipFineCore
 		}
 	}
 
+	void Paints::ForTheAir(const std::vector<std::string>& PaintNames)
+	{
+		constexpr float Darkest = 0.09f, Palest = 0.125f; // (how bright a deck may be: left alone below the first, never above the second)
+		constexpr float Hue = 0.65f, Marks = 0.5f;  // (how much of the wood's colour is kept, and of the red's and the white's light)
+		for (size_t K = 0; K < Colours.size() && K < PaintNames.size(); ++K)
+		{
+			ShipPaintCore::Linear& Of = Colours[K];
+			const std::string& Name = PaintNames[K];
+			if (Name == "red" || Name == "white" || Name == "line")
+			{
+				Of.R *= Marks;
+				Of.G *= Marks;
+				Of.B *= Marks;
+				continue;
+			}
+			const float Bright = 0.2126f * Of.R + 0.7152f * Of.G + 0.0722f * Of.B;
+			if ((Name != "planks" && Name != "flight") || Bright <= Darkest)
+			{
+				continue;
+			}
+			const float Now = Darkest + (Palest - Darkest) * (1.0f - std::exp((Darkest - Bright) / (Palest - Darkest)));
+			for (float* Part : { &Of.R, &Of.G, &Of.B })
+			{
+				*Part = Now * (1.0f + Hue * (*Part / Bright - 1.0f));
+			}
+		}
+	}
+
 	void PaintAll(const Mesh& Of, const Paints& With, const ShipPaintCore::Options& Options, std::vector<Coat>& Out)
 	{
 		Out.assign(Of.Points, Coat());

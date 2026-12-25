@@ -13346,6 +13346,15 @@ namespace LandField
 		return Byte(In->GroundColour(X, Y));
 	}
 
+	Ground::Town Ground::TownAt(double X, double Y) const
+	{
+		const LandScape::Region* Rg = In->Rg.get();
+		LandScape::Region::Paving P;
+		if (!Rg || !Rg->Paves() || !Rg->PavedAt(X, Y, 0.0, P)) return Town::None;
+		// (a ruined block's street lies so deep in brick dust that no sett shows: it takes a mark as its yards do)
+		return P.In > 0.0 && P.Dust < 0.5 ? Town::Setts : P.In > 0.0 || P.bYard ? Town::Grit : Town::None;
+	}
+
 	bool Ground::CornAt(double X, double Y) const
 	{
 		const Impl& G = *In;

@@ -83,6 +83,8 @@ public:
 	/** Her light guns' pieces kept apart in her near form when that is read, so that each can be drawn on its own (Battle/
 	 * ShipGunMounts, Ships/Mounts/<Name>.json): said before her near form is asked for. Null where she has none measured. */
 	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> GunsApart(const FString& Name);
+	/** Every ship read from here on with her decks as the air battles' lens can show them (ShipFineCore::Paints::ForTheAir). */
+	void PaintForTheAir() { bAir = true; }
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);
 
@@ -102,6 +104,8 @@ private:
 		std::vector<std::pair<uint32_t, uint32_t>> Runs;
 		uint32_t NearPoints = 0;
 	};
+	/** (PaintForTheAir.) */
+	bool bAir = false;
 	double UnitsPerMetre = 100.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;

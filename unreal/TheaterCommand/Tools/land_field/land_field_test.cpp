@@ -5398,13 +5398,14 @@ int main(int Argc, char** Argv)
 		int CornMid = 0, CornMidFlat = 0, OtherMid = 0, OtherMidFlat = 0, Under_ = 0, UnderFlat = 0, Beyond = 0, BeyondFlat = 0;
 		for (const Laid& L : Pieces)
 		{
-			if (L.Mid == LandCrater::Ruts::Under::None) continue;
+			if (L.Mid == LandCrater::Ruts::Under::None || L.Mid == LandCrater::Ruts::Under::Street) continue;
 			const double MX = 0.25 * (L.LX + L.RX) + 0.5 * L.PX, MY = 0.25 * (L.LY + L.RY) + 0.5 * L.PY;
 			const double Ax = (L.LX - L.RX) / L.Apart, Ay = (L.LY - L.RY) / L.Apart; // (right to left, unit)
 			const bool bMid = R.Flat(MX, MY);
 			if (L.Mid == LandCrater::Ruts::Under::Corn) { ++CornMid; CornMidFlat += bMid; }
 			else { ++OtherMid; OtherMidFlat += bMid; }
-			if (Kind(MX + Ax * 0.5 * L.Apart, MY + Ay * 0.5 * L.Apart) != LandCrater::Ruts::Under::None)
+			const LandCrater::Ruts::Under Side_ = Kind(MX + Ax * 0.5 * L.Apart, MY + Ay * 0.5 * L.Apart);
+			if (Side_ != LandCrater::Ruts::Under::None && Side_ != LandCrater::Ruts::Under::Street)
 			{
 				++Under_;
 				UnderFlat += R.Flat(MX + Ax * 0.5 * L.Apart, MY + Ay * 0.5 * L.Apart);
@@ -5428,8 +5429,8 @@ int main(int Argc, char** Argv)
 		for (size_t K = 0; K < KeepN; ++K) Kept += DriveEach[K];
 		const double FlatUs = Seconds(F0) / 100000.0 * 1e6, DriveUs = Kept / std::max<double>(1.0, static_cast<double>(KeepN)) * 1e6;
 		const double DriveAllUs = DriveSeconds / std::max(1L, Drives) * 1e6;
-		std::printf("  track marks: %d pieces (corn %d, grass %d, earth %d, none %d) by 16 tanks, %ld points, %ld triangles; edges off the ground's colour by %.2f (worst %d); pressed strip over the drawn ground: 5%% %.3f, median %.3f, 95%% %.3f m, %.1f%% under it (%zu places); flat between the tracks in corn %d of %d, on grass or earth %d of %d, under a track %d of %d, 2.5 m beyond %d of %d; Drive %.2f us a frame, Flat %.2f us (%d)\n",
-			R.Pieces(), ByKind[2], ByKind[1], ByKind[3], ByKind[0], Points, Tris, EdgeOff / std::max(1L, Edges), WorstEdge, Pctl(Over, 0.05), Pctl(Over, 0.5), Pctl(Over, 0.95), 100.0 * Buried, Over.size(),
+		std::printf("  track marks: %d pieces (corn %d, grass %d, earth %d, sand %d, a city's street %d, none %d) by 16 tanks, %ld points, %ld triangles; edges off the ground's colour by %.2f (worst %d); pressed strip over the drawn ground: 5%% %.3f, median %.3f, 95%% %.3f m, %.1f%% under it (%zu places); flat between the tracks in corn %d of %d, on grass or earth %d of %d, under a track %d of %d, 2.5 m beyond %d of %d; Drive %.2f us a frame, Flat %.2f us (%d)\n",
+			R.Pieces(), ByKind[2], ByKind[1], ByKind[3], ByKind[4], ByKind[5], ByKind[0], Points, Tris, EdgeOff / std::max(1L, Edges), WorstEdge, Pctl(Over, 0.05), Pctl(Over, 0.5), Pctl(Over, 0.95), 100.0 * Buried, Over.size(),
 			CornMidFlat, CornMid, OtherMidFlat, OtherMid, UnderFlat, Under_, BeyondFlat, Beyond, DriveUs, FlatUs, FlatHits);
 		if (bRegion)
 			Check(R.Pieces() > 2000, "tanks driven across the field leave their marks", Fmt("%.0f pieces", R.Pieces()));
@@ -5582,7 +5583,7 @@ int main(int Argc, char** Argv)
 			}
 		}
 		const auto Diff3 = [](const LandField::Rgb8& A, const LandField::Rgb8& B) { return std::abs(A.R - B.R) + std::abs(A.G - B.G) + std::abs(A.B - B.B); };
-		long Points = 0, Told = 0, Tint = 0, Kinds = 0, Codes = 0, Broken = 0, Pieces = 0, Tris[2] = {}, Seen[6] = {};
+		long Points = 0, Told = 0, Tint = 0, Kinds = 0, Codes = 0, Broken = 0, Pieces = 0, Carried = 0, Tris[2] = {}, Seen[6] = {};
 		constexpr size_t Across = static_cast<size_t>(LandCrater::Ruts::StripAcross);
 		for (int Of = 0; Of < 2; ++Of)
 		{
@@ -5604,6 +5605,11 @@ int main(int Argc, char** Argv)
 						const bool bSand = M.Marks[A] >= 8 * 24 && M.Marks[A] != 255; // (24 + the print: on sand, gravel or bare stone)
 						const int Code = M.Marks[A], Ground = bSand ? 2 : (Code / 8) % 4, What = bSand ? Code / 8 - 24 : Code / 32;
 						if (Code == 255) continue;
+						if (What == LandCrater::Ruts::Churned) // (none turns on the spot here: the dirt carried onto a city's street)
+						{
+							++Carried;
+							continue;
+						}
 						++Pieces;
 						Seen[std::min(What, 5)]++;
 						Codes += Code % 8 != 4 || M.Marks[B] != Code || M.Marks[B + Across - 1] != Code;
@@ -5629,7 +5635,8 @@ int main(int Argc, char** Argv)
 		std::printf("  the marks as prints: %ld pieces (%ld with bars, %ld a waffle, %ld chevrons, %ld a tyre's), %ld triangles for the painted ones' %ld; points off the ground's paint %ld of %ld\n",
 			Pieces, Seen[0], Seen[1], Seen[2], Seen[3], Tris[1], Tris[0], Tint, Points);
 		Check(Told == 0 && Pieces > 1000 && Seen[0] && Seen[1] && Seen[2] && Seen[3], "every point of a print says its mark and its place on it, a painted mark's none", Fmt("%.0f pieces", static_cast<double>(Pieces)));
-		Check(Tris[1] == Tris[0], "a print takes no triangle more than the painted mark", Fmt("%.0f for %.0f", static_cast<double>(Tris[1]), static_cast<double>(Tris[0])));
+		if (Carried > 0) std::printf("  at a city's kerbs %ld patches of dirt carried onto the setts\n", Carried);
+		Check(Tris[1] - 10 * Carried == Tris[0] && Carried <= Pieces / 5, "a print takes no triangle more than the painted mark", Fmt("%.0f for %.0f", static_cast<double>(Tris[1]), static_cast<double>(Tris[0])) + Fmt(", %.0f patches at a kerb", static_cast<double>(Carried)));
 		Check(Codes == 0 && Broken == 0, "one mark a piece, and its links as many as its metres hold", Fmt("%.0f and %.0f wrong", static_cast<double>(Codes), static_cast<double>(Broken)));
 		Check(Kinds <= Pieces / 50, "a print knows corn from grass and earth", Fmt("%.0f of %.0f wrong", static_cast<double>(Kinds), static_cast<double>(Pieces)));
 		Check(Tint <= Points / 200, "a print carries the ground's own paint", Fmt("%.0f of %.0f points off", static_cast<double>(Tint), static_cast<double>(Points)));
@@ -5668,6 +5675,55 @@ int main(int Argc, char** Argv)
 		Check(std::fabs(Least - Whole) < 0.01, "behind her the lip is whole", Fmt("%.2f of %.2f m", Least, Whole));
 		Check(Apart == 0, "two strips that meet are as wide and as high there", Fmt("%.0f do not", static_cast<double>(Apart)));
 		Check(First < 1.2 * Width, "a mark begins as narrow as her track, not at a straight cut", Fmt("%.2f m", First));
+	}
+
+	// One mark is one band: where two of its strips meet they lie at one height, however many machines drive at once (each
+	// piece has its own height, and a step of a centimetre between two showed the snow under it as a pale line across her
+	// track). And at a city's street a mark ends in the yard's dirt on the setts, or runs on where snow lies on them.
+	{
+		constexpr double Width = 0.5, From = 40.0, Kerb = 60.0, Over = 72.0;
+		constexpr size_t Across = static_cast<size_t>(LandCrater::Ruts::StripAcross);
+		for (const bool bSnow : { true, false })
+		{
+			LandCrater::Ruts R;
+			R.Begin([](double, double) { return 0.0; }, [](double, double) { return LandField::Rgb8{ 150, 140, 120 }; },
+				[](double X, double) { return X > Kerb && X < Over ? LandCrater::Ruts::Under::Street : LandCrater::Ruts::Under::Sand; });
+			R.bPrints = true;
+			R.Snow = bSnow ? 1.0 : 0.0;
+			for (double X = From; X < From + 60.0; X += 0.25)
+				for (int V = 0; V < 12; ++V) R.Drive(V, X, 101.3 + 20.0 * V, X, 98.7 + 20.0 * V, Width, LandCrater::Ruts::Bars, 1.8);
+			long Ends = 0, Stepped = 0, Dirt = 0, OnStreet = 0, FarDirt = 0;
+			double Highest = 0.0, Lowest = 1e9;
+			std::vector<std::array<double, 3>> Met; // (an end's place and its floor's height)
+			for (int P = 0; P < R.Patches(); ++P)
+				for (const LandField::Mesh& M : R.PatchAt(P).Sections)
+					for (size_t A = 0; A + 2 * Across <= M.Points(); A += 2 * Across)
+					{
+						const bool bDirt = (M.Marks[A] >= 8 * 24 ? M.Marks[A] / 8 - 24 : M.Marks[A] / 32) == LandCrater::Ruts::Churned;
+						const float* const At = &M.Positions[(A + 2) * 3];
+						const float* const To = &M.Positions[(A + Across + 2) * 3];
+						if (bDirt)
+						{
+							++Dirt;
+							const double Mid = 0.5 * (static_cast<double>(At[0]) + To[0]);
+							FarDirt += std::min(std::fabs(Mid - Kerb), std::fabs(Mid - Over)) > LandCrater::Ruts::Step;
+							continue;
+						}
+						OnStreet += 0.5 * (At[0] + To[0]) > Kerb && 0.5 * (At[0] + To[0]) < Over;
+						for (const float* const E : { At, To })
+						{
+							++Ends;
+							Highest = std::max(Highest, static_cast<double>(E[2]));
+							Lowest = std::min(Lowest, static_cast<double>(E[2]));
+							for (const std::array<double, 3>& O : Met) Stepped += std::fabs(O[0] - E[0]) < 0.01 && std::fabs(O[1] - E[1]) < 0.01 && std::fabs(O[2] - E[2]) > 0.0005;
+							Met.push_back({ E[0], E[1], E[2] });
+						}
+					}
+			std::printf("  marks that meet%s: %ld ends, %.1f to %.1f mm up, %ld with a step; over a street %ld strips, %ld patches of dirt at its kerbs\n", bSnow ? " in snow" : "", Ends, 1000.0 * Lowest, 1000.0 * Highest, Stepped, OnStreet, Dirt);
+			Check(Ends > 1000 && Highest - Lowest > 0.01 && Stepped == 0, "two strips of one mark meet at one height", Fmt("%.0f of %.0f ends with a step", static_cast<double>(Stepped), static_cast<double>(Ends)));
+			Check(bSnow ? OnStreet > 200 && Dirt == 0 : OnStreet == 0 && Dirt == 48 && FarDirt == 0, "a mark stops at a street's kerb in the dirt she carries onto it, and runs on over snow",
+				Fmt("%.0f strips, %.0f patches", static_cast<double>(OnStreet), static_cast<double>(Dirt)));
+		}
 	}
 
 	if (Argc >= 3)

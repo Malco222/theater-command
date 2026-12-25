@@ -105,6 +105,15 @@ namespace ShipFineCore
 		/** Which paints are steel, which painted steel that rusts and salts, and which a wooden deck's planks, by their names
 		 * (the same lists as Campaign/CampaignMiniatures.cpp's ReadModelFile: the test holds the two together). */
 		void Names(const std::vector<std::string>& PaintNames);
+		/**
+		 * Her decks as the air battles' lens can show them (AIR-SCENE.md item 208). That lens is set for dark aircraft on a
+		 * bright sky, and a wooden deck in full sun, as pale as a file has it for the sea battles' softer light, lies past where
+		 * its film goes flat: cream from bow to stern, no line on it, and the red on it salmon. The deck's wood ("planks" and
+		 * "flight") is brought down to weathered wood, dark enough for its lines to show, a little nearer grey; a deck already
+		 * dark, a blue one, stays as it is. The red, the white and the line paint give half their light back. All of it stays
+		 * clean paint: no dirt, no grain, no two points of one paint apart. Names: PaintNames, as Names was given them.
+		 */
+		void ForTheAir(const std::vector<std::string>& PaintNames);
 	};
 
 	/** One point's coat: its colour (linear) and its finish (the material's metal, 128 less half its wear on steel; 255 not metal). */

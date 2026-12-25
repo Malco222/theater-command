@@ -737,6 +737,10 @@ namespace LandField
 		 * over it, a shell hole's thrown soil, to fade into it (a hole's edge was a hard olive outline on a pale field
 		 * of stubble: the second cut's stills, 21 November). Any thread. */
 		Rgb8 ColourAt(double X, double Y) const;
+		/** What a city has laid over the ground there (LandScape::Region::PavedAt): nothing, a street's setts and flags, or the
+		 * trodden grit, ash and broken brick of a yard behind its houses. Any thread. */
+		enum class Town : uint8_t { None, Setts, Grit };
+		Town TownAt(double X, double Y) const;
 		/** Whether ripe or green corn stands here (wheat, barley, oats in a field's crop, not its stubble or a meadow's
 		 * grass): where a tank's tracks lay it flat between them. Any thread. */
 		bool CornAt(double X, double Y) const;
