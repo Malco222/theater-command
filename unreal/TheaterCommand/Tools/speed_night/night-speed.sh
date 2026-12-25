@@ -146,6 +146,20 @@
 #                            this script tells it: each look in each view with its error, the dearest first, and the fewest to take off so that
 #                            the rest stays within 2 frames a second. It judges no row; it names the row to try. Not told: openshot, hours,
 #                            trenches, longshadows (laid only in the general's own view), shell bursts, rain, snow, city, desert, rice
+#   speed-grandwar-pro  5 min  BY NAME ONLY (25 Dec)  WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER A LONG FIGHT COST, for the night after Saturday
+#                            26 December's and only once Brian has said yes to the grand land battles: the rows farfront (smoke columns, far
+#                            barrages and gun flashes beyond the field's edge, one mesh LandFarWar) and battlesmoke (the smoke of shells, guns
+#                            and burning tanks gathered in banks, one mesh LandBanks) of the thread "Make land battles grand and epic". The
+#                            speed thread's budget for both together is 0.4 ms of the chip in the general's view and 0.6 ms in the film's,
+#                            which no pair of flights can tell (two launches differ by 2 ms from the heat alone). So ONE launch: Prokhorovka's
+#                            live battle, seed 17, nobody in command, both rows on by their trial words, under five placed eyes of 40 to 60 s:
+#                            the general's height from battle second 44, low as the film stands, a long lens on the far line, then the first
+#                            two again from second 192, when smoke has gathered. Each mesh is hidden in turns, and both, the launch's own
+#                            picture between every two (1 s a window, settled 1 s). grandprice.py beside this script tells each view: the far war,
+#                            the banks, both together WITHIN or OVER that view's budget, or NOT TO BE TOLD. Not told: the thicker haze (the
+#                            same fog pass), the grand opening and the film's big shots (a camera's path). The eyes were set by that battle
+#                            fought in the cloud (25 Dec: the lines meet round 1550, 1150 from second 100, it ends near second 330), not
+#                            flown: each eye's first still says whether skyline and smoke stood in it
 #   speed-landopen   9 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
 #                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
 #                            times more (26 openings of 24 December). Normandy's live battle opened five times, nobody in command, one placed eye
@@ -1001,6 +1015,21 @@ looksturns() { local n="$1" rows="$2" c b first=""; b="$(dirname "$0")/lookprice
   [ "$n" = speed-lookswith-vin ] || { [ -e "$O/eyes/speed-lookswith-vin.log" ] && first="$O/eyes/speed-lookswith-vin.log"; }
   if [ -e "$b" ]; then python3 -I "$b" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -40; else echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what the grand land battle's two drawn looks cost the chip (the thread "Make land battles grand and epic": row farfront, the war on the skyline, one mesh
+# "LandFarWar", and row battlesmoke, the smoke over a long fight, one mesh "LandBanks"; the speed thread's budget for both together is 0.4 ms in the
+# general's view and 0.6 ms in the film's): Prokhorovka's live battle, seed 17, nobody in command, both rows on by their trial words whatever they are
+# by then, under five placed eyes of 40 to 60 s (the general's height behind the attack's middle, low as the film stands 350 m short of where the lines meet,
+# a long lens on the far line from there, then the first two again once smoke has gathered; 252 s under an eye, so each mesh has three to five turns
+# in every view), each mesh hidden in turns, and both, the launch's own picture between every two; its name first
+GRANDEYES="44/48/1550/330/70/1550/1150/2/55,96/48/1520/800/2.5/1560/1250/2/38,148/40/1520/800/4/1560/1250/6/15,192/56/1550/330/70/1550/1150/2/55,252/60/1520/800/2.5/1560/1250/2/38"
+GRANDTURNS="base|far:tc.Speed.ProbeHide=LandFarWar|banks:tc.Speed.ProbeHide=LandBanks|both:tc.Speed.ProbeHide=LandFarWar+LandBanks"
+grandwar() { local n="$1" c b r=""; b="$(dirname "$0")/grandprice.py"; [ -e "$b" ] || b="$D/tool/grandprice.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$GRANDEYES" -TheaterLandEyesEvery=60 -TheaterR2With=farfront,battlesmoke "-TheaterLookTime=$GRANDTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|Land battle look: (M_LandVeil is missing|the war beyond the field)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -14
+  if [ -e "$b" ]; then r="$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-320 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes (5), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
@@ -1143,6 +1172,9 @@ piece() { local n="$1"; case "$n" in
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has 'TEXT("LandBuilt")' Battle/LandBattle.cpp; then out "$n" "this game has not the probe, the thinned stills and the buildings' name together yet"
     elif ! has '"fieldrows"' Release2Ship.cpp || ! has '"riverwater"' Release2Ship.cpp || ! has '"trackprints"' Release2Ship.cpp; then out "$n" "this game has not the six looks yet (the land thread's rows of 24 December)"
     elif [ "$n" = speed-looksbare-vin ]; then once "$NOW$n" looksturns "$n" "-TheaterR2Without=$LOOKSROWS"; else once "$NOW$n" looksturns "$n" "-TheaterR2With=$LOOKSROWS"; fi;;
+  speed-grandwar-pro) if ! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out "$n" "this game has not the rows farfront and battlesmoke yet (the thread Make land battles grand and epic, claude/project-thread-5feua7, not built in)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills yet"
+    else once "$NOW$n" grandwar "$n"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
 [ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
