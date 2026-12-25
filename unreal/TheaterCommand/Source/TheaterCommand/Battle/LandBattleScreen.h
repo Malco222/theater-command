@@ -114,6 +114,12 @@ private:
 	 * plate names what it belongs to, its real men and the drawing ratio. */
 	mutable int32 HoverBlock = -1;
 	FVector2D HoverAt = FVector2D(-1.0, -1.0);
+	/** Where the pointer was when it last really moved, and the clock then (the screen's own, that runs on while the battle is
+	 * paused): what it rests on says what it is for a few seconds only (LandHudWords::HintShown). A press ends it at once. */
+	FVector2D RestedAt = FVector2D(-1.0, -1.0);
+	double RestedFrom = -1.0e9;
+	/** How plainly a sentence so long under the pointer still shows, 1 to 0. */
+	float HintShown(const FString& Says) const;
 	/** The view's keys held handed to the scene (and let go of all at once when the screen loses the keyboard). */
 	void HandViewKeys();
 	/** The film in a corner's picture (release 2, -TheaterLandCorner), as a brush. */

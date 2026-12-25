@@ -13,6 +13,7 @@
 
 #include "Battle/LandHudWords.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <regex>
@@ -132,6 +133,25 @@ int main(int Count, char** Words)
 		}
 		Check(!LandHudWords::HintOf("general:view:2").empty(), "a kept view has its sentence");
 		Check(LandHudWords::HintOf("pick:3").empty(), "a card has none");
+	}
+	// ---- What the thing under the pointer is for: told once the pointer rests on it, long enough to read, then gone. ----
+	{
+		Check(LandHudWords::HintShown(0.1, 80) <= 0.0, "nothing while the pointer passes over");
+		for (const size_t Letters : { 4u, 80u, 258u })
+		{
+			Check(LandHudWords::HintShown(0.3, Letters) >= 1.0, "there as soon as it rests");
+			Check(LandHudWords::HintShown(std::max(3.5, static_cast<double>(Letters) / 12.0), Letters) >= 1.0, "a slow reader reads it to its end");
+			Check(LandHudWords::HintShown(33.0, Letters) <= 0.0 && LandHudWords::HintShown(1.0e9, Letters) <= 0.0, "and none stays under a mouse that lies still");
+			double Was = 1.0, Drop = 0.0;
+			for (double T = 0.3; T < 40.0; T += 1.0 / 60.0)
+			{
+				const double Is = LandHudWords::HintShown(T, Letters);
+				Check(Is <= Was && Is >= 0.0, "it only fades");
+				Drop = std::max(Drop, Was - Is);
+				Was = Is;
+			}
+			Check(Drop < 0.05, "and never at a stroke");
+		}
 	}
 	// ---- The day in numbers ----
 	{
