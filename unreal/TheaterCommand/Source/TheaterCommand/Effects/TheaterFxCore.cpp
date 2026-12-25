@@ -18262,6 +18262,7 @@ namespace TheaterFx
 			B.Vel = On * Keeps + Out_ * Aside;
 			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
 			B.FilmFlip = D.U() < 0.5;
+			B.FilmBeam = Out_ * D.U(0.5, 0.75);
 			B.FilmLean = Out_ * (Up * D.U(0.3, 0.8)) + Blows * std::min(0.4, 5.0 / std::max(Blows.Length(), 1e-3));
 			B.bAfloat = true;
 			B.Col = B.Col2 = White * D.U(0.93, 1.0);
