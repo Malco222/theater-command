@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2e3e2b213 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f7404e399 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -112654,6 +112654,7 @@
   // ../../src/campaign/arrived.ts
   var ARRIVED_LEAST = 3;
   var ARRIVED_OVER = 1.25;
+  var ARRIVED_CHANCE = 1 / 3;
   var CAME = "came:";
   var weigh6 = (cs, who) => cs.reduce((n, c) => !c.dead && who(c) ? n + c.divs * c.str : n, 0);
   function enemyBeside(g2, seen2) {
@@ -112678,19 +112679,37 @@
       g2.flags[CAME + id] = g2.turn * 1e5 + r.nb.reduce((a, j) => more(j) > more(a) ? j : a, r.nb[0]);
     }
   }
+  function chanceAgainst(g2, r, seen2) {
+    if (g2.supplyDirty) return null;
+    const foe = threatTo2(g2, g2.human), armies2 = /* @__PURE__ */ new Map();
+    for (const j of r.nb) if (seen2[j]) {
+      for (const c of g2.regions[j].units) if (!c.dead && foe(c) && c.kind !== "fort") armies2.set(armyOf(c), [...armies2.get(armyOf(c)) ?? [], c]);
+    }
+    let best = 0;
+    for (const cs of armies2.values()) {
+      const going2 = limitAttackers(g2, cs, r);
+      if (!going2.some(fights)) continue;
+      const a = assess(g2, going2, r);
+      best = Math.max(best, chanceOn(a.odds, a.dice));
+    }
+    return best;
+  }
   function arrivals(g2, seen2) {
     const me = g2.human;
     if (!me || !humanUp(g2) || onEve(g2)) return [];
     const out = [];
-    let now2 = null;
+    let now2 = null, sight2 = null;
     for (const k of Object.keys(g2.flags)) {
       if (!k.startsWith(CAME) || Math.floor(g2.flags[k] / 1e5) !== g2.turn) continue;
       const r = g2.regions[Number(k.slice(CAME.length))];
       if (!r || fieldCtrl(g2, r) !== me || besieged(g2, r)) continue;
-      now2 ?? (now2 = enemyBeside(g2, seen2));
+      sight2 ?? (sight2 = seen2 ?? sightOf(g2, me));
+      now2 ?? (now2 = enemyBeside(g2, sight2));
       const from2 = g2.flags[k] % 1e5, foe = threatTo2(g2, me), there2 = g2.regions[from2]?.units.filter((c) => !c.dead && foe(c)).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id) ?? [];
       const weight9 = r.nb.reduce((n, j) => n + (now2.get(j) ?? 0), 0), held5 = holders(g2, me, r);
-      if (now2.has(from2) && there2.length && weight9 >= ARRIVED_LEAST && weight9 >= held5 * ARRIVED_OVER) out.push({ region: r.id, from: from2, by: there2[0].nat, weight: weight9, held: held5 });
+      if (!now2.has(from2) || !there2.length || weight9 < ARRIVED_LEAST || weight9 < held5 * ARRIVED_OVER) continue;
+      const chance3 = chanceAgainst(g2, r, sight2);
+      if (chance3 === null || chance3 >= ARRIVED_CHANCE) out.push({ region: r.id, from: from2, by: there2[0].nat, weight: weight9, held: held5, chance: chance3 });
     }
     const cap26 = g2.nations[me].capital, at10 = (x) => g2.regions[x.region];
     return out.sort((a, b) => Number(b.region === cap26) - Number(a.region === cap26) || Number(at10(b).cap) - Number(at10(a).cap) || at10(b).vp - at10(a).vp || at10(b).fac - at10(a).fac || b.weight / (b.held + 1) - a.weight / (a.held + 1) || a.region - b.region);
@@ -164491,12 +164510,13 @@ ${next.text}` : ""}` : next ? next.also : "";
     const n = Math.round(x.held), divs3 = (k) => `${inWords5(k)} ${k === 1 ? "division" : "divisions"}`;
     const own2 = r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== "fort"), help = helpTo(s, me, r.id, [r.id], pictureSight(s));
     const rest = all.slice(1), more = rest.length ? ` The same goes for ${listNames2([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...rest.length > 3 ? [`${rest.length - 3} more`] : []])}.` : "";
+    const odds2 = x.chance === null || x.held < 0.1 ? "" : x.chance >= 0.95 ? ", and is all but certain to take it" : `, and about ${Math.round(x.chance * 100)} chances in a hundred of taking it`;
     const advice = own2 ? help ? "Bring more troops there, dig in, or fall back before it comes." : "Dig in, or fall back before it comes." : help ? "Send troops there before it comes, or be ready to lose it." : "Raise troops near it (BUILD), or be ready to lose it.";
     return {
       k: `${own2 ? "siege" : "goto"}:${r.id}`,
       tone: 1,
       t: long.length <= 34 ? long : "A STRONGER ENEMY HAS COME UP",
-      tip: `${upFirst12(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs3(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? "nobody" : n < 1 ? "less than one" : inWords5(n)} of yours there. ${help ? `Nearest ${own2 ? "other " : ""}help: ${help.name}, ${help.months === 0 ? "in reach this month" : `${help.months} ${help.months === 1 ? "month" : "months"} by ${help.rail ? "rail" : "road"}`}.` : `No ${own2 ? "other " : ""}army of yours can come by road or rail.`} ${advice}${more}`
+      tip: `${upFirst12(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs3(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? "nobody" : n < 1 ? "less than one" : inWords5(n)} of yours there${odds2}. ${help ? `Nearest ${own2 ? "other " : ""}help: ${help.name}, ${help.months === 0 ? "in reach this month" : `${help.months} ${help.months === 1 ? "month" : "months"} by ${help.rail ? "rail" : "road"}`}.` : `No ${own2 ? "other " : ""}army of yours can come by road or rail.`} ${advice}${more}`
     };
   }
   function openRoadRow(s, me) {
