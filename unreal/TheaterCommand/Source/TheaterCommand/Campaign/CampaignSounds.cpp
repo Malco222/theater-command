@@ -76,6 +76,8 @@ namespace
 		{ TEXT("bomber_drone"), TEXT("bomber_drone"), 6.0f },
 		{ TEXT("fighter_pass"), TEXT("fighter_pass"), 0.0f },
 		{ TEXT("machine_gun"), TEXT("machine_gun"), 0.0f },
+		{ TEXT("mortar_fire"), TEXT("mortar_fire"), 0.0f }, // a mortar brigade ordered on the BUILD screen
+		{ TEXT("parachute_open"), TEXT("parachute_open"), 0.0f }, // and paratroopers
 		{ TEXT("rifles"), TEXT("rifles"), 0.0f },
 		{ TEXT("ship_guns"), TEXT("ship_guns"), 0.0f },
 		{ TEXT("battle"), TEXT("battle_loop"), 5.0f }, // any unit in a fight
@@ -325,6 +327,39 @@ const TCHAR* CampaignSounds::OfArmy(const TArray<FString>& Kinds, const FString&
 		return TEXT("horses");
 	}
 	return TEXT("marching");
+}
+
+const TCHAR* CampaignSounds::OfUnit(const FString& Id)
+{
+	static const TCHAR* const Units[][2] = {
+		{ TEXT("arm"), TEXT("tank_engine") },
+		{ TEXT("heavy"), TEXT("tank_engine") },
+		{ TEXT("mot"), TEXT("truck_engine") },
+		{ TEXT("cav"), TEXT("horses") },
+		{ TEXT("art"), TEXT("field_gun") },
+		{ TEXT("at"), TEXT("tank_gun") },
+		{ TEXT("mg"), TEXT("machine_gun") },
+		{ TEXT("mor"), TEXT("mortar_fire") },
+		{ TEXT("para"), TEXT("parachute_open") },
+		{ TEXT("bmr"), TEXT("bomber_drone") },
+		{ TEXT("ftr"), TEXT("fighter_pass") },
+	};
+	for (const TCHAR* const (&Each)[2] : Units)
+	{
+		if (Id == Each[0])
+		{
+			return Each[1];
+		}
+	}
+	static const TCHAR* const Ships[] = { TEXT("dd"), TEXT("ss"), TEXT("tp"), TEXT("ca"), TEXT("bb"), TEXT("cv") };
+	for (const TCHAR* const Ship : Ships)
+	{
+		if (Id == Ship)
+		{
+			return nullptr;
+		}
+	}
+	return TEXT("marching"); // riflemen, mountain troops, engineers
 }
 
 const TCHAR* CampaignSounds::OfOrder(const FString& Key)

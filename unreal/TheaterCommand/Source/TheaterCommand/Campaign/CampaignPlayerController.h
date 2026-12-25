@@ -1189,6 +1189,7 @@ public:
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
 	void OrderRaise(const FString& Key, int32 Count);
+	void RingRaise(const FString& Action) const; // what was just ordered there is heard: its engine, its gun, its boots
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
