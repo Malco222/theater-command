@@ -114,7 +114,7 @@
     "off": "Peace by asking is off: no country signs a peace for the asking."
   },
   "after": {
-    "_about": "Peace after the great war (the switch 'afterwar', built 25 December 2026, off until Brian says yes; parley.ts, 'Once the great war is over'). From the month the war between the alliances is decided every country the player still fights will sign: it wants back the ground he took from it and hands back what it took from him. Where it holds more of his than he of its, or its side has taken nothing from him for 'quiet' months running, each side keeps what it holds instead. 'quiet' is half a year, as the six months of the rule above.",
+    "_about": "Peace after the great war (the switch 'afterwar', built 25 December 2026, on by Brian's pick of that day; parley.ts, 'Once the great war is over'). From the month the war between the alliances is decided every country the player still fights will sign: it wants back the ground he took from it and hands back what it took from him. Where it holds more of his than he of its, or its side has taken nothing from him for 'quiet' months running, each side keeps what it holds instead. 'quiet' is half a year, as the six months of the rule above.",
     "quiet": 6,
     "says": {
       "label": "The great war is decided, and {Name} has nothing more to gain from this one.",

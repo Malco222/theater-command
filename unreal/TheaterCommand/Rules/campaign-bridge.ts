@@ -307,7 +307,7 @@ import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
 import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
 import { shownLevel } from '../../../src/campaign/shownlevel';
 import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
-import { cabinetAlarmOn, setCabinetAlarm } from '../../../src/campaign/government';
+import { cabinetAlarmOn, setCabinetAlarm, peaceOvertakes } from '../../../src/campaign/government';
 import { shareLastRow } from '../../../src/campaign/morewarnings';
 import { ARMISTICE, armisticeArmyOn, setArmisticeArmy } from '../../../src/campaign/armistice';
 import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
@@ -12575,6 +12575,8 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // room stays open while it has anything left to show.
     const up = humanUp(s) && !onEve(s);
     const r = part[1] === 'accept' ? parleyAccept(s, part[2] ?? '', up) : part[1] === 'ask' ? (part[2] === 'all' ? parleyAskAll(s, up) : parleyAsk(s, part[2] ?? '', up)) : { ok: false, said: '' };
+    // (A directive to take a town from a country he has just signed with is over at once, not at the month's end.)
+    if (r.ok) peaceOvertakes(s, s.human!);
     return { ok: r.ok, note: r.said, fly, flies, open: r.ok && !parleyHas(s) ? 'close' : '', view: view() };
   }
   if (part[0] === 'annex') {
@@ -15659,8 +15661,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace by asking, 15 December 2026. Its ship list row ships ON since Brian chose it on 22
   // December. The rule itself is off until this or the options row turns it on.)
   parleyrule: (s) => setParley(s, true),
-  // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Built switched off: its ship list row ships OFF
-  // until Brian says yes.)
+  // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
+  // that day. The rule itself is off until this or the options row turns it on.)
   afterwarrule: (s) => setAfterWar(s, true),
   // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Its ship list row ships ON
   // since Brian chose it on 22 December. The rule itself is off until this or the options row turns it on.)

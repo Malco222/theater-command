@@ -1,5 +1,5 @@
 // Peace after the great war (release 2, src/campaign/parley.ts 'Once the great war is over'; 25 December 2026, built
-// switched off). The small countries' playtest of that day, find 13: the war between the alliances was decided, and a
+// switched off and on since Brian's pick of that day). The small countries' playtest of that day, find 13: the war between the alliances was decided, and a
 // Turkey at war with Britain, France and five more had no way to end it. With the switch on, every country the player
 // still fights signs from then on: it wants back the ground he took from it and hands back what it took from him; where
 // it holds more of his than he of its, or has taken nothing from him for half a year, each side keeps what it holds; a
@@ -319,10 +319,10 @@ describe('what he reads', () => {
     expect(TC.view().afterWar).toBe(true);
   });
 
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON by his pick', () => {
     const src = (p: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string;
     const pc = src('Campaign/CampaignPlayerController.cpp');
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("afterwar"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("afterwarrule"\), false, TEXT\("OFF until Brian says yes [^\n]*"\), false \},/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("afterwar"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("afterwarrule"\), true, TEXT\("ON since 25 Dec 2026, Brian's pick [^\n]*"\), false \},/);
     expect(pc).toContain('Add(TEXT("afterwarrule"), TEXT("Peace after the great war")');
     expect(pc).toContain('Now.bAfterWar ? TEXT("ON") : TEXT("OFF"), Now.bAfterWar);');
     expect(pc).toContain('|| Id == TEXT("afterwarrule")');
