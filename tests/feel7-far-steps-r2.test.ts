@@ -73,8 +73,11 @@ describe('the way home\'s picture steps say what the rules give', () => {
     says(`"${done.note.split(' It cost you')[0]}"`);
     const after: Page = TC().page('moves');
     says(`"${after.headline.split('. ')[0]}."`);
-    expect(after.sections.map((s) => s.heading)).not.toContain(first.heading);
-    expect(todo().some((t) => /CALCUTTA/i.test(t.t))).toBe(false);
+    // (The enemy next door shuts the town in again the next month, on any dice: so the page and the list go on to the help that could stop it.)
+    const [next] = after.sections, [help] = next.rows!;
+    expect([next.heading, next.rows!.length]).toEqual([first.heading, 1]);
+    says(`"${help.title}", under it "${help.lines[0].split('. ')[0]}.", with the button ${help.buttons[0].label}`);
+    says(`a list whose second row is ${todo()[1].t} where`);
   }, 120000);
 
   it('Germany, February 1941: another way round, and its price', () => {

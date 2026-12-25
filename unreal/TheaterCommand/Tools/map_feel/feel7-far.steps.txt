@@ -39,9 +39,12 @@ load	feel7-far-uk-apr1942.save.json
 # its losses, and can try once a month." and the buttons SALLY OUT and GO THERE
 press	6 PROVINCES LIE OPEN
 # 008: SALLY OUT. Must show the notice "Decisive victory at Calcutta: the garrison of Calcutta breaks the ring: the siege is raised.",
-# with its losses, and the page without that section: its headline now begins "6 attacks look worth making."
+# with its losses, and the page at once with the next thing to do: its headline now begins "Help can reach Calcutta.", and the first
+# section has "Calcutta  ·  threatened", under it "Japanese troops stand at Chittagong, beside Calcutta, and can attack it next month.", with
+# the button SEND THIS ONE
 press	SALLY OUT
-# 009: Esc. The map, and a list that no longer names Calcutta
+# 009: Esc. The map, and a list whose second row is A STRONGER ENEMY BESIDE CALCUTTA where the first was its siege: without help the
+# town is shut in again next month
 close
 
 # ---- Germany, February 1941: another way round --------------------------------------------------------------------------------
