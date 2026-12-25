@@ -4987,3 +4987,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_crater_test (Tools/air_ground/run.sh): the older one to the byte; 200 bombs, 200 craters; its light; many on one spot; in two pictures; its box; its cost; the scene's side.
    Picture 41 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Bremen, after the bombs: torn holes with pale rubble round them, no two alike. Wrong: rows of like ovals, a black patch, a crater on the river.
+196. **Ships that make way** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night, a carrier at Midway standing on the sea as if parked). What was wrong: the
+   rules give a ship one place for the whole battle, for the bombs are aimed at it, and she was drawn there with still water round her. Now every ship on the open sea has a wave at her bow, white water along her sides and a wake about
+   a kilometre long behind her in one slow curve, all of them the same way, and the foam runs aft past her (`Battle/AirWakes.h`; laid by `Battle/SeaFoam.h` and drawn with M_SeaFoam, both the sea battles' own and untouched). She stays
+   where the battle has her: the water goes by. Warships 25 knots, a submarine 16, a merchant 10.
+   - a bomb costs her a fifth of her speed, a torpedo nearly half, over a minute, and her wake shortens and thins with it; one the battle keeps afloat goes on at a third of her speed at the least;
+   - one that is lost stops within a minute and a half (within half a minute where she blows up), and the last of her wake runs out astern and fades.
+   Her speed is for the water alone: nothing in the battle asks for it. None in a harbour, a dock or on a stage of a harbour (Pearl, Oahu); none for the sea battles, whose ships steam and have their own.
+   Cost: all 20 ships of Midway 3,100 to 4,900 points in one sheet, 0.3 to 0.5 ms here to lay, and laid again only when the water has gone by about a point of the picture (every frame beside a ship, some twice a second from 3 km up at x1).
+   Off: -TheaterAirNoWakes (as before). Without M_SeaFoam: none, and the log says so. The log: "Air battle: ships at sea make bow waves and wakes". New content: none; TC_REBUILD: nothing where the row seafoam's M_SeaFoam is built.
+   Tests: air_wakes_test (her way at any run of frames; struck, lost, wound back; the recorded fleet with its foam; the scene's side).
+   Picture 42 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, from the dive bombers' height, white lines behind every ship; low beside a carrier, a torn white wave at her bow; the burning ones without. Wrong: foam that slides over a ship's deck, a wake with a cut edge, foam seen
+   through a cloud below the camera, foam brighter than the breaking waves, or one that stutters aft in steps.

@@ -1318,6 +1318,25 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The water the ships make under an air battle (AIR-SCENE.md item 196, release 2, 25 December 2026). air_wakes_test: a ship's way
+# and her wake (AirWakes.h), how she loses them, the recorded fleet at Midway with its foam on it, and the scene's side, read from
+# its source. It runs in a second; built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_wakes_test.cpp" "$SRC/Battle/AirWakes.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/FleetWake.cpp" \
+    "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_wakes_test"; then echo "FAIL: air_wakes_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_wakes_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_wakes_test.txt" \
+    && "$OUT/air_wakes_test" --source "$SRC" >> "$OUT/air_wakes_test.txt"; then
+    echo "pass: the water the ships make under an air battle ($C)"
+  else
+    echo "FAIL: the water the ships make under an air battle ($C; $OUT/air_wakes_test.txt):"
+    grep "FAIL" "$OUT/air_wakes_test.txt" || true
+    STATUS=1
+  fi
+done
+
 # ---- A ship that is struck in an air battle (AIR-SCENE.md item 171, release 2, 25 December 2026). air_ship_rock_test: how she
 # heels, pitches and shudders, by her own weight (ShipRock.h); the deck, planks and plates torn off her, up over her masts and
 # down into the sea; every other burst as it was, to the byte; and the scene's side, read from its source. About 20 seconds. Built

@@ -2517,6 +2517,9 @@ void AAirBattle::Raise()
 			const bool bRocks = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipRock"));
 			Stage->SetRocking(bRocks);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: ships %s."), bRocks ? TEXT("ride the swell, and rock when they are struck (-TheaterAirNoShipRock: they lie still, as before)") : TEXT("lie still, as before (-TheaterAirNoShipRock)"));
+			// (AIR-SCENE.md item 196: the ships at sea make way, and lose it as they are struck)
+			const bool bWakes = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoWakes")) && Stage->SetWakes(true);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: ships at sea %s."), bWakes ? TEXT("make bow waves and wakes (-TheaterAirNoWakes: none, as before)") : TEXT("make no wakes, as before"));
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))
 			{
 				// (at most two in the nearest form; in a picture run it is read in the frame that wants it; clean paint, as the
@@ -5484,6 +5487,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	if (Stage)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
+		Stage->LightWakes(WeatherSun, WeatherSky);
 		Stage->Advance(S.Show.AirNow());
 	}
 	// (flyDeckCrew: men who jumped off a ship going down go into the sea with a splash, a filmed column like a shell's, as high
