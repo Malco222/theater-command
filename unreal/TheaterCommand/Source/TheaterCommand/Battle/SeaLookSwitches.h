@@ -116,6 +116,8 @@ namespace SeaLookSwitches
 		{ "TheaterSeaShipScars=", "0", "with FineShips", "ship scars", true },
 		// (and the plating under their clean paint, Battle/ShipPlateInk.inl: laps, rivets, welds, plates dished between the frames)
 		{ "TheaterSeaShipPlates=", "0", "with FineShips", "ship plates", true },
+		// (and the sea's light on it, Battle/ShipSeaInk.inl: the sun off the waves over their sides, and those wet along the waterline)
+		{ "TheaterSeaShipSeaLight=", "0", "with FineShips", "ship sea light", true },
 		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
 		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
 		{ "TheaterSeaTracers=", "0", "own", "tracers", true },

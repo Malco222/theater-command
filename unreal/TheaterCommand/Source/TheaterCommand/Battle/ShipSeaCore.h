@@ -101,6 +101,15 @@ namespace ShipSeaCore
 	/** What the open sea gives back by itself, as a share of the light that falls on it: blue-green and dim. */
 	inline constexpr double GlowShare[3] = { 0.020, 0.050, 0.062 };
 
+	/** What the air leaves of the sun by the time it is down at the water, by colour, the sun standing Up: the battles' lamp is
+	 * told as it shines over the air, and the engine takes the air off what it lights by itself (Battle/AIR-SCENE.md's figures). */
+	inline double AirLeaves(int Colour, double Up)
+	{
+		constexpr double Takes[3] = { 0.050, 0.135, 0.255 };
+		const double High = std::clamp(Up, 0.0, 1.0), Degrees = std::asin(High) * 57.2957795;
+		return std::exp(-Takes[Colour] / (High + 0.50572 * std::pow(Degrees + 6.07995, -1.6364)));
+	}
+
 	/** One of the material's vectors of four numbers. */
 	struct Four
 	{
@@ -110,7 +119,7 @@ namespace ShipSeaCore
 	 * lux) standing Up; and her deck's height. */
 	inline Four LightOf(const double (&Key)[3], double Up, const std::string& Name)
 	{
-		const double Share = Strength * ThrownShare(Up) / 3.14159265;
+		const double Share = Up > 0.0 ? Strength * ThrownShare(Up) / 3.14159265 : 0.0; // (none from a sun that is down)
 		return { static_cast<float>(Key[0] * Share), static_cast<float>(Key[1] * Share), static_cast<float>(Key[2] * Share), DeckOf(Name) };
 	}
 	/** "SeaGlow": the light a white face turned down at the open sea sends on; and half her beam. */

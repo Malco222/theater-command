@@ -2483,9 +2483,13 @@ void AAirBattle::Raise()
 				// word as at sea, the row "shipplates")
 				FString Plates;
 				const bool bPlates = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaShipPlates="), Plates, false) && Plates == TEXT("1");
+				// (and the sea's light on it, the same way: the row "shipsealight")
+				FString SeaLit;
+				Stage->SetSeaLight(FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaShipSeaLight="), SeaLit, false) && SeaLit == TEXT("1"));
 				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their steel %s; their hits %s."),
-					Stage->PlatedSteel() ? TEXT("plated, on clean paint (-TheaterSeaShipPlates=1)") : TEXT("plain"), Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their steel %s, %s; their hits %s."),
+					Stage->PlatedSteel() ? TEXT("plated, on clean paint (-TheaterSeaShipPlates=1)") : TEXT("plain"),
+					Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline (-TheaterSeaShipSeaLight=1)") : TEXT("with no light off the waves"), Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 				// (Battle/DECK-CREW.md; the owner, 25 December 2026: "What about soldiers on deck", "Should
 				// they be jumping off if going down?")
 				if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
@@ -5396,6 +5400,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	if (Stage)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
+		Stage->SeaLitBy(BattleKey.Get());
 		Stage->Advance(S.Show.AirNow());
 	}
 	// (flyDeckCrew: men who jumped off a ship going down go into the sea with a splash, a filmed column like a shell's, as high

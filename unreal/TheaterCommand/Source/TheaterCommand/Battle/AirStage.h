@@ -22,6 +22,7 @@ class FJsonObject;
 class FShipCrews;
 class FShipFineShape;
 class FShipFineStore;
+class UDirectionalLightComponent;
 class UMeshComponent;
 class UShipFineComponent;
 class UMaterialInstanceDynamic;
@@ -172,6 +173,15 @@ public:
 	bool WornSteel() const { return bWornSteel && WornInk != nullptr; }
 	bool ScarredSteel() const { return bScarredSteel && WornInk != nullptr; }
 	bool PlatedSteel() const { return bPlatedSteel && !bWornSteel && WornInk != nullptr; }
+	/**
+	 * The sea's light on the finer ships' steel (before SetFineShips, under -TheaterSeaShipSeaLight=1; Battle/ShipSeaInk.inl in
+	 * M_ShipSteel): the sun off the waves wandering over their sides, and those sides wet along the waterline. SeaLitBy, each
+	 * frame before Advance: the lamp that is the battle's sun, by which that light goes, brighter and duller with the day's
+	 * clouds. Off, or never called, as at Pearl Harbor and Midway: none.
+	 */
+	void SetSeaLight(bool bOn) { bSeaLitSteel = bOn; }
+	bool SeaLitSteel() const { return bSeaLitSteel && WornInk != nullptr; }
+	void SeaLitBy(const UDirectionalLightComponent* Sun);
 	/**
 	 * A flag on every ship (the sea battle's, after RaiseSea and SetSeaWind, under -TheaterSeaFlags=1; Battle/SeaFlags): each
 	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called, as by the air
@@ -595,10 +605,14 @@ private:
 	/** The side of her that stands high as she goes, or is going to: 1 her starboard, -1 her port. */
 	int32 HighSideOf(const FShip& Ship) const;
 	void DropCrews();
-	/** M_ShipSteel, where the finer ships' steel is worn, scarred or plated (SetFineShips); none by default. */
+	/** M_ShipSteel, where the finer ships' steel is worn, scarred, plated or lit by the sea (SetFineShips); none by default. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> WornInk = nullptr;
-	bool bWornSteel = false, bScarredSteel = false, bPlatedSteel = false;
+	bool bWornSteel = false, bScarredSteel = false, bPlatedSteel = false, bSeaLitSteel = false;
+	/** (SeaLitBy.) The way to the battle's sun and its light at the water by colour, as the ships' inks were last told them. */
+	FVector SeaSun = FVector::UpVector;
+	FLinearColor SeaKey = FLinearColor::Black;
+	void TellSeaLight(UMaterialInstanceDynamic& Hers, const FString& Name) const;
 	/** (Advance.) The marks the hits' looks have left since the last frame laid on the ships they struck, and each ship's own
 	 * ink told of what is new on her, or of a fire's soot that has spread. */
 	void LayScars(double Now);

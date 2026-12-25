@@ -96,6 +96,8 @@ TABLE = [
     ("TheaterSeaShipScars=", "0, 1 (torn holes, burnt paint and soot where each hit struck)", "0", "with FineShips", "ship scars", True),
     # (the plating under their clean paint: M_ShipSteel, Battle/ShipPlateInk.inl)
     ("TheaterSeaShipPlates=", "0, 1 (the finer ships' plate laps, rivets, welds and dished plates)", "0", "with FineShips", "ship plates", True),
+    # (and the sea's light on it: M_ShipSteel, Battle/ShipSeaInk.inl)
+    ("TheaterSeaShipSeaLight=", "0, 1 (the sun off the waves on the finer ships' sides, and those wet along the waterline)", "0", "with FineShips", "ship sea light", True),
     # (the owner's words of 23 December: the ships' anti-aircraft tracers thin streaks, and each ship her nation's flag)
     ("TheaterSeaTracers=", "0, 1 (the ships' anti-aircraft tracers thin streaks, battle-fx-sea-tracers.json)", "0", "own", "tracers", True),
     ("TheaterSeaFlags=", "0, 1 (each ship flies her nation's flag, moving in the wind)", "0", "own", "flags", True),

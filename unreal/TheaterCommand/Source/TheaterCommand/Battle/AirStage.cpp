@@ -13,6 +13,7 @@
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
 #include "Battle/ShipPlateCore.h"
+#include "Battle/ShipSeaCore.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -3370,7 +3371,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	bWornSteel = bWorn;
 	bScarredSteel = bScarred;
 	bPlatedSteel = bPlated;
-	if (bOn && (bWorn || bScarred || bPlated))
+	if (bOn && (bWorn || bScarred || bPlated || bSeaLitSteel))
 	{
 		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!WornInk)
@@ -3404,7 +3405,48 @@ UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Lon
 		Hers->SetVectorParameterValue(TEXT("Plates"), FLinearColor(Laid.X, Laid.Y, Laid.Z, Laid.W));
 		Hers->SetVectorParameterValue(TEXT("Strakes"), FLinearColor(Strakes.X, Strakes.Y, Strakes.Z, Strakes.W));
 	}
+	if (SeaLitSteel())
+	{
+		Hers->SetScalarParameterValue(TEXT("SeaLong"), static_cast<float>(0.5 * Long)); // (without it the ink lays neither light nor wet)
+		TellSeaLight(*Hers, Name);
+	}
 	return Hers;
+}
+
+void AAirStage::TellSeaLight(UMaterialInstanceDynamic& Hers, const FString& Name) const
+{
+	const FShipFineHead* Head = FineShips.IsValid() ? FineShips->Head(Name) : nullptr;
+	const double Key[3] = { SeaKey.R, SeaKey.G, SeaKey.B };
+	const ShipSeaCore::Four Light = ShipSeaCore::LightOf(Key, SeaSun.Z, std::string(TCHAR_TO_UTF8(*Name))), Glow = ShipSeaCore::GlowOf(Key, SeaSun.Z, Head && Head->Beam > 1.0 ? Head->Beam : 20.0);
+	Hers.SetVectorParameterValue(TEXT("SeaSun"), FLinearColor(static_cast<float>(SeaSun.X), static_cast<float>(SeaSun.Y), static_cast<float>(SeaSun.Z), 0.0f));
+	Hers.SetVectorParameterValue(TEXT("SeaLight"), FLinearColor(Light.X, Light.Y, Light.Z, Light.W));
+	Hers.SetVectorParameterValue(TEXT("SeaGlow"), FLinearColor(Glow.X, Glow.Y, Glow.Z, Glow.W));
+}
+
+void AAirStage::SeaLitBy(const UDirectionalLightComponent* Sun)
+{
+	if (!SeaLitSteel() || !Sun)
+	{
+		return;
+	}
+	const FVector Toward = -Sun->GetForwardVector();
+	const FLinearColor Lamp = Sun->GetLightColor() * (Sun->bUseTemperature ? FLinearColor::MakeFromColorTemperature(Sun->Temperature) : FLinearColor::White) * Sun->Intensity;
+	const FLinearColor Key(Lamp.R * static_cast<float>(ShipSeaCore::AirLeaves(0, Toward.Z)), Lamp.G * static_cast<float>(ShipSeaCore::AirLeaves(1, Toward.Z)), Lamp.B * static_cast<float>(ShipSeaCore::AirLeaves(2, Toward.Z)));
+	// (the ships' inks are told again only where a step would be seen: a fiftieth of its light, a quarter of a degree of its way)
+	if (Key.Equals(SeaKey, 0.02f * FMath::Max(0.05f, FMath::Max3(SeaKey.R, SeaKey.G, SeaKey.B))) && FVector::DotProduct(Toward, SeaSun) > 0.99999)
+	{
+		return;
+	}
+	SeaKey = Key;
+	SeaSun = Toward;
+	for (const TPair<int32, FShip>& Pair : Ships)
+	{
+		const FShip& Ship = Pair.Value;
+		if (UMaterialInstanceDynamic* Hers = Ship.Hull && !Ship.FineName.IsEmpty() ? Cast<UMaterialInstanceDynamic>(Ship.Hull->GetMaterial(0)) : nullptr)
+		{
+			TellSeaLight(*Hers, Ship.FineName);
+		}
+	}
 }
 
 void AAirStage::LayScars(double Now)
