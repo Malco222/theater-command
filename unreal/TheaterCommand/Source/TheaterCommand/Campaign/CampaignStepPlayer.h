@@ -77,6 +77,14 @@ struct FKey;
  * Each logs the eye before and after (where it looks, its zoom, heading and tilt) and how far the place pointed at
  * (wheel) or double-clicked (the screen's middle) lies from where it should. Expect words: "view" (the eye moved) and
  * "stays" (it moved, and the place pointed at is still under the pointer, within 6 points).
+ *
+ * (Release 2, row shipanswers; Brian, 25 December 2026: "Like planes I want ships to have real sounds when I click on
+ * them".) "click-fleet NAME": a left click on that fleet's figure. "select-unit" picks up one of his own fleets and no
+ * other; this looks at another country's, or at one known only from a report ("German ships reported": the first of that
+ * name), and attacks an enemy's with the fleet in hand. MISSING where no such fleet has a figure, or a card lies over
+ * the table.
+ * "press-option TITLE": the button on a row of the OPTIONS page, which must be open, found by words of the row's title:
+ * the button itself reads only ON or OFF, as its neighbours do. The note says what it read and what it reads now.
  */
 class FStepPlayer
 {
@@ -201,6 +209,7 @@ private:
 	bool bPointerSpot = false;
 	int32 PointerRegion = INDEX_NONE;
 	bool bFingers = false, bFingersDid = false, bFingersStayed = false;
+	bool bOptionDid = false; // (press-option: the row's button reads otherwise than before the step)
 	FVector EyeFocusBefore = FVector::ZeroVector;
 	float EyeZoomBefore = 0.0f, EyeYawBefore = 0.0f, EyeTiltBefore = 0.0f;
 	int32 FingersRegion = INDEX_NONE; // the place that should stand at FingersSpot once the eye has settled

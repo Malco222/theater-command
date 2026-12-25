@@ -694,6 +694,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	LandPass.Reset();
 	LandHeld = NAME_None;
 	bFingers = bFingersDid = bFingersStayed = false; // (release 2, tc.Map.Trackpad)
+	bOptionDid = false;
 	FingersRegion = INDEX_NONE;
 	OnScreen = -1;
 	Note.Reset();
@@ -907,6 +908,21 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else
 		{
 			Player.OpenPage(FString::Printf(TEXT("group:%d"), Group));
+		}
+	}
+	else if (Verb == TEXT("click-fleet"))
+	{
+		// (Release 2, row shipanswers) A left click on a fleet's figure, his own or another country's: "select-unit" picks up
+		// his own alone, and never passes the click that looks at a foreign fleet.
+		if (!Find(Step.Target) || Fleet == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no fleet of that name");
+		}
+		else if (!Player.ClickOnFleetFigure(Fleet))
+		{
+			bMissing = true;
+			Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that fleet's figure") : TEXT("that fleet has no figure on the table");
 		}
 	}
 	else if (Verb == TEXT("also-select-unit"))
@@ -1200,6 +1216,42 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Scrolled == 0)
 		{
 			Note = TEXT("found with no list that scrolls round it: nothing to do");
+		}
+	}
+	else if (Verb == TEXT("press-option"))
+	{
+		// (Release 2, row shipanswers) The button on a row of the OPTIONS page, found by the row's title: the button itself
+		// reads only ON or OFF, as its neighbours do, so "press" cannot tell one from another. The page must be open.
+		const FString Want = Plain(Step.Target);
+		auto Named = [&Player, &Want]() -> TOptional<FGameOption>
+		{
+			for (const FGameOption& Option : Player.GetOptions())
+			{
+				if (!Want.IsEmpty() && Plain(Option.Name.ToString()).Contains(Want))
+				{
+					return Option;
+				}
+			}
+			return TOptional<FGameOption>();
+		};
+		const TOptional<FGameOption> Row = Named();
+		if (!Player.GetOpening().bVisible || Player.GetOpening().Tab != 2)
+		{
+			bMissing = true;
+			Note = TEXT("the OPTIONS page is not open");
+		}
+		else if (!Row.IsSet())
+		{
+			bMissing = true;
+			Note = TEXT("no row of that title on the OPTIONS page");
+		}
+		else
+		{
+			Player.PressOption(Row->Id);
+			const TOptional<FGameOption> Now = Named();
+			const FString Read = Row->State.ToString(), Reads = Now.IsSet() ? Now->State.ToString() : FString(TEXT("nothing"));
+			bOptionDid = Read != Reads;
+			Note = FString::Printf(TEXT("\"%s\" read %s and now reads %s"), *Row->Name.ToString(), *Read, *Reads);
 		}
 	}
 	else if (Verb == TEXT("press-each"))
@@ -2029,7 +2081,7 @@ void FStepPlayer::Log(ACampaignPlayerController& Player, const FStep& Step)
 		Note = Note.IsEmpty() ? Eye : Note + TEXT("; ") + Eye;
 	}
 	// (an air step is judged on the battle it was given to, which the table's reading does not see)
-	const bool bChanged = bAirDid || bLandDid || bFingersDid || After.Bare != Before.Bare || After.Open != Before.Open || After.Hand != Before.Hand;
+	const bool bChanged = bAirDid || bLandDid || bFingersDid || bOptionDid || After.Bare != Before.Bare || After.Open != Before.Open || After.Hand != Before.Hand;
 	// (the pointer's slip counts as an answer only for a step that points: for a click it only names what is under the pointer)
 	const bool bPointing = Step.Verb == TEXT("point-at");
 	FString Words = After.Words;
