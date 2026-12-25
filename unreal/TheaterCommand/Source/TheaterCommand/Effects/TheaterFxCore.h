@@ -602,15 +602,6 @@ namespace TheaterFx
 		void TrailStart(double Now, int Id, const Vec& At, const Vec& Carry, const char* Kind, double SpanM = 0.0, int Look = -1);
 		void TrailMove(double Now, int Id, const Vec& At, const Vec& Carry, double Power = -1.0);
 		void TrailStop(int Id, bool bGoesOn = false);
-		/** A running funnel's smoke made whole, for a scene that cuts or leaps ahead: called in TrailMove's place. After a
-		 * leap of a few seconds the smoke she let go meanwhile is laid; after a longer one, or on a funnel just started, all
-		 * that hangs behind a ship who has steamed so for as long as it lasts, and what the funnel had in the air goes.
-		 * Eye: where she is seen from now (a far ship's puffs are laid fewer and bigger). bAtOnce: there in the next picture
-		 * (behind a cut), else come into sight as PlumeGone's goes out of it. */
-		void PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce);
-		/** A funnel's trail stopped and its smoke taken away, at once or over a few seconds. TrailStop leaves it to drift, as
-		 * it should where her fires are out; where she steams on, the end it leaves hangs by itself in the empty air. */
-		void PlumeGone(double Now, int Id, bool bAtOnce);
 		/** A falling aircraft's debris row (art director 04:40Z). Kind: "explode" sheds every piece at once with a short
 		 * torn fireball; "burn" sheds 5 to 10 over its fall; "spin" a few, sometimes a wing. Mostly light torn skin plates
 		 * that flutter and glint, with a few heavy dark pieces that drop straight. AirFall once as the fall starts, with
@@ -745,6 +736,15 @@ namespace TheaterFx
 		/** That vent is on a moving ship: once a frame, where it is now, the way it blows and the ship's velocity
 		 * there (metres a second). Its steam is born at the vent as it moves and torn astern. */
 		void SteamMove(double Now, int Id, const Vec& At, const Vec& Way, const Vec& Velocity);
+		/** A running funnel's smoke made whole, for a scene that cuts or leaps ahead: called in TrailMove's place. After a
+		 * leap of a few seconds the smoke she let go meanwhile is laid; after a longer one, or on a funnel just started, all
+		 * that hangs behind a ship who has steamed so for as long as it lasts, and what the funnel had in the air goes.
+		 * Eye: where she is seen from now (a far ship's puffs are laid fewer and bigger). bAtOnce: there in the next picture
+		 * (behind a cut), else come into sight as PlumeGone's goes out of it. */
+		void PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce);
+		/** A funnel's trail stopped and its smoke taken away, at once or over a few seconds. TrailStop leaves it to drift, as
+		 * it should where her fires are out; where she steams on, the end it leaves hangs by itself in the empty air. */
+		void PlumeGone(double Now, int Id, bool bAtOnce);
 		/** Ammunition cooking off inside a burning tank (or a ship's gun mount, or aircraft parked on a deck), seen at
 		 * its hatch, At, Across metres wide, opening along Up: Pops sharp pops (held to 0..40) at ragged, quickening
 		 * moments over Over seconds, each a small flash by the flash rule, a grey-black puff, orange embers in short
