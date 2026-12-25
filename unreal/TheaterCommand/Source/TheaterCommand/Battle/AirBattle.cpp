@@ -10075,6 +10075,14 @@ void AAirBattle::Draw(double Real)
 	}();
 	const double Lens = Eye && Eye->GetCameraComponent() ? FMath::Clamp(static_cast<double>(Eye->GetCameraComponent()->FieldOfView), 5.0, 120.0) : 55.0;
 	const double Enlarged = FMath::Tan(FMath::DegreesToRadians(55.0 * 0.5)) / FMath::Tan(FMath::DegreesToRadians(Lens * 0.5));
+	// (a film shot's long lens: the new B-17 and the painted bombers in full from as far as they look near, letters and all)
+	static const bool bNearByLens = []
+	{
+		const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoNearLens"));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: a bomber drawn close to by how near she looks through a long lens, up to %.1f times as far: %s."), AirNearest::LensMost, bOff ? TEXT("off (-TheaterAirNoNearLens)") : TEXT("on"));
+		return !bOff;
+	}();
+	NearLens = bNearByLens ? Enlarged : 1.0;
 	// (the row "flyBombLook": a falling bomb's fine shape within this of the eye through the battle's 55 degree lens, a
 	// narrower lens carrying it as much farther as it enlarges; its lighter shape past it. Development only:
 	// -TheaterAirBombNearM=<metres>)
@@ -10194,7 +10202,8 @@ void AAirBattle::Draw(double Real)
 				Lit->bShadow = bShadow;
 			}
 		}
-		// The near shape within 300 m of the eye (and for the ridden aircraft), the far one past 450 m.
+		// The near shape within 300 m of the eye (and for the ridden aircraft), the far one past 450 m; through a long lens a
+		// bomber whose meshes are shared by as far as she looks (NearAway).
 		// (the timing eye's "box" rider, -TheaterAirTimeEye, ridden as the close view rides: TimeEyeKey is -1 otherwise)
 		// (release 2, row flyBombEye: the bomber the bomb run's eye goes with, ridden as the close view's)
 		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (bBombEyeOn && S.BombEye.Now().Plane == P.Key)
@@ -10205,7 +10214,7 @@ void AAirBattle::Draw(double Real)
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
 		// one while so many are nearer; the ridden one never: B17FineNearRoom, the rule "b17Fine")
-		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));
+		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, NearAway(*Lit, Away)) && B17FineNearRoom(*Lit, P.Key)));
 		// (the row "flyTornOff": one that has lost a wing or her tail stays on her own torn shape, or it would grow back far off)
 		const bool bNearShape = bNearAsked || (Lit && Lit->bTwoShapes && HullTorn(*Lit, P));
 		if (Lit && Lit->bFine && !bNearShape)
