@@ -12106,6 +12106,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 					else if (bByRail || bBySea)
 					{
 						Line += bByRail ? TEXT("\nRight-click: send them here by rail.") : TEXT("\nRight-click: send them here by sea.");
+						// (Release 2; the Pacific playtest of 24 December 2026, A25: "men are lost on an Atlantic crossing with
+						// no warning before the order".) A sailing has no card, so the crossing's danger is said here, in the
+						// rules' sentence, before the click that sends them.
+						if (bBySea && !bByRail)
+						{
+							const FString Hunted = Session->CrossingWarn(PickedCorps, TipRegion);
+							if (!Hunted.IsEmpty())
+							{
+								Line += TEXT("\n") + Hunted;
+							}
+						}
 					}
 					else if (There->bTake)
 					{
