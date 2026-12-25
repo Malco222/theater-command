@@ -75,6 +75,7 @@ describe('help for a town in danger', () => {
     expect(part.rows.map((r) => r.title)).toEqual(['Cairo  \u00B7  threatened']);
     expect(row.tip.startsWith(part.rows[0].lines[0])).toBe(true); // (the list's own sentence)
     expect(part.rows[0].lines.at(-1)).toBe('That leaves nobody at Faiyum, with the enemy near it.');
+    expect(part.rows[0].lines.join(' ')).not.toContain('next move'); // (it is there this month)
     expect(part.rows[0].tones!.length).toBe(part.rows[0].lines.length);
     expect(part.rows[0].buttons[0]).toMatchObject({ label: 'SEND THIS ONE', act: `moves:help:${cairo}`, ok: true });
     const did = act(`moves:help:${cairo}`);
@@ -83,6 +84,15 @@ describe('help for a town in danger', () => {
     // There is no other army that can come, and the page says no more of it.
     expect(help(page())).toBeUndefined();
     expect(act(`moves:help:${cairo}`)).toMatchObject({ ok: false, note: 'No army can come there now.' });
+  });
+
+  // ("Nearest help for Calcutta: 1 month by road", April 1942: the regiment next door had shut the town in before it was there, four dice of four.)
+  it('says so where the help gets there only after the enemy has moved', () => {
+    open((s) => { egypt(s); for (const c of field(s, 'Faiyum')) c.ap = 0; });
+    const row = help(page())!.rows[0], i = row.lines.indexOf("It gets there only after the enemy's next move.");
+    expect([row.title, i]).toEqual(['Alexandria  \u00B7  threatened', 1]);
+    expect(row.tones!.length).toBe(row.lines.length);
+    expect(act(row.buttons[0].act).note).toBe('Test division at Faiyum is on the road to Alexandria, there in about a month.');
   });
 
   // (Find 41: the corps of Alexandria saved Cairo in four games of four, and Alexandria behind it was besieged in four and lost in two.)

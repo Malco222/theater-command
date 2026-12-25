@@ -136,7 +136,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
   // a run the month it comes, and not again while it stands, whichever provinces they are.
-  { id: 'open-ground', k: '^page:moves$', t: ' PROVINCES LIE OPEN$', key: 'list', by: 'there', why: '{t}.' },
+  { id: 'open-ground', k: '^page:moves$', t: '(^A PROVINCE LIES| PROVINCES LIE) OPEN$', key: 'list', by: 'there', why: '{t}.' },
   // (The sixth round, goodattacks.ts.) What his armies could take is an offer that stands for as long as the war does: it stops no run.
   { id: 'strikes', k: '^page:moves$', t: '^GROUND YOU COULD TAKE', key: null, by: 'there', why: '' },
   // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops

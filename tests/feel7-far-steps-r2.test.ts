@@ -57,7 +57,7 @@ describe('the way home\'s picture steps say what the rules give', () => {
 
   it('Britain, April 1942: Calcutta breaks out by itself', () => {
     load('feel7-far-uk-apr1942');
-    const [town] = todo(), open = row('6 PROVINCES LIE OPEN');
+    const [town] = todo(), open = row('3 PROVINCES LIE OPEN');
     says(`chief's list, ${town.t}.`);
     expect(town.k.startsWith('goto:')).toBe(true);
     says(`"${town.tip.slice(town.tip.indexOf('Its garrison can break out'))}"`);

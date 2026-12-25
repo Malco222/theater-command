@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { arsenalOffers } from '../src/campaign/turn';
-import { TOWN_WORTH, bankFull, idleMonth, idleTold, planKeeps } from '../src/campaign/townworth';
+import { TOWN_WORTH, bankFull, idleMonth, idleTold, planKeeps, type IdleMoney } from '../src/campaign/townworth';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -32,16 +32,19 @@ beforeEach(() => { flags.TC_HOME_FRONT = 1; flags.TC_BUILD_DOOR = 1; });
 afterEach(() => { delete flags.TC_HOME_FRONT; delete flags.TC_BUILD_DOOR; });
 
 describe('money that does nothing', () => {
-  it('is counted from the month it could pay for something, and told once until it is spent or doubles', () => {
-    const none = { months: 0, at: 0, fresh: false };
+  it('is counted from the month it could pay for something, and told once until it is spent or doubles, and while something is on order also after half a year more', () => {
+    const none: IdleMoney = { months: 0, at: 0, fresh: false };
     expect(idleMonth(none, false, 10, 20)).toEqual(none);
     let i = none;
     for (const has of [20, 30, 40]) i = idleTold(idleMonth(i, true, has - 10, has), has);
-    expect(i).toEqual({ months: 3, at: 40, fresh: true });
+    expect(i).toEqual({ months: 3, at: 40, fresh: true, told: 3 });
     i = idleTold(idleMonth(i, true, 40, 50), 50);
-    expect(i).toEqual({ months: 4, at: 40, fresh: false });
-    expect(idleTold(idleMonth(i, true, 50, 45), 45)).toEqual({ months: 4, at: 40, fresh: false }); // (a month of loss)
-    expect(idleTold(idleMonth(i, true, 70, 80), 80)).toEqual({ months: 5, at: 80, fresh: true });
+    expect(i).toEqual({ months: 4, at: 40, fresh: false, told: 3 });
+    expect(idleTold(idleMonth(i, true, 50, 45), 45)).toEqual({ months: 4, at: 40, fresh: false, told: 3 }); // (a month of loss)
+    expect(idleTold(idleMonth(i, true, 70, 80), 80)).toEqual({ months: 5, at: 80, fresh: true, told: 5 });
+    // (Germany, building in its towns all the while, was told at 18,941 in April 1941 and heard no more of it until 37,827, eleven months later.)
+    const later = (gone: boolean): number[] => { let x = i; const told: number[] = []; for (let has = 51; has < 66; has++) { x = idleTold(idleMonth(x, true, has - 1, has), has, gone); if (x.fresh) told.push(x.months); } return told; };
+    expect([later(true), later(false)]).toEqual([[9, 15], []]);
     expect(idleMonth(i, false, 50, 60)).toEqual(none);
   });
 

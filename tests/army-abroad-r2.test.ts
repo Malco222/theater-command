@@ -117,10 +117,14 @@ describe('a goal town under threat', () => {
     expect(goalThreats(g, 'UK')).toEqual([]);
   });
 
-  it('beside the town it is told as beside it, whatever its weight', () => {
-    const g = egypt(1, 'El Alamein'), x = row(list(g), GOAL)!;
+  it('beside the town it is told as beside it, where the enemy has a real chance of taking it', () => {
+    const g = egypt(16, 'El Alamein'), x = row(list(g), GOAL)!; // (cut off from its supplies there)
     expect(x.t).toBe('CAIRO IS THREATENED');
     expect(x.tip).toContain('stands at El Alamein, beside Cairo, and can attack it next month.');
+    // (The playtest of 25 December 2026, its fourth round: red for sixteen months in a row, at 0 to 3 chances in a hundred.)
+    const weak = egypt(1, 'El Alamein');
+    expect(goalThreats(weak, 'UK')).toMatchObject([{ how: 'beside', by: 'ITA' }]);
+    expect(row(list(weak), GOAL)).toBeUndefined();
   });
 
   it('an army that does not outweigh its road, or that he cannot see, threatens nothing on his list', () => {

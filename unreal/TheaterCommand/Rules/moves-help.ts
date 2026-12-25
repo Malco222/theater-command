@@ -23,9 +23,9 @@ import { NOT_UP, cap, listed, type PageRow } from './page-words';
 /** The most towns the section lists, the first of the chief's list first. */
 const ROWS = 3;
 
-/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts). */
-export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true }
-interface Help { x: HelpTown; go: Corps[]; to: number; from: number; name: string; months: number; bare: '' | 'open' | 'empty'; past: boolean; keep: Corps | null; /** Its attack on the army round a besieged town, as far as the staff can say today. */ ring: Outlook | null }
+/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `leave`, places whose last troops do not go to it. */
+export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[] }
+interface Help { x: HelpTown; go: Corps[]; to: number; from: number; name: string; months: number; bare: '' | 'open' | 'empty'; past: boolean; keep: Corps | null; /** Whether it gets there only once the enemy has moved. */ late: boolean; /** Its attack on the army round a besieged town, as far as the staff can say today. */ ring: Outlook | null }
 
 /** The chance the staff would name: the forecast's own, or its best guess where the enemy is partly a guess. */
 const chanceOf = (o: Outlook): number => (o.exact ? o.chance : o.guess);
@@ -79,25 +79,28 @@ function helpFor(g: Game, me: string, x: HelpTown, seen: Uint8Array, idle: Reado
   const stays = r.units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !go.includes(u));
   // (No press of the page's leaves his own capital with nobody in it.)
   if (!stays && h.region === g.nations[me].capital) return null;
-  // (Nor with nobody in another town of the same list: Lingayen's corps for Manila, and Manila's for Lingayen.)
-  if (!stays && x.near && towns.some((t) => t.region === h.region)) return null;
+  // (Nor with nobody in another town of the same list: Lingayen's corps for Manila, and Manila's for Lingayen. Nor in a goal town
+  // with the enemy next door, though the corps that came to it made it safe enough to be off that list.)
+  if (!stays && x.near && (towns.some((t) => t.region === h.region) || x.leave?.includes(h.region))) return null;
   // (Find 45: help that could not break the ring, or that left its own place to the enemy, did a besieged town no good.)
   const ring = x.shut ? attackOutlook(g, [...go, ...others(g, me, to, go)], g.regions[x.region]) : null;
   if (x.shut && ((open && !stays) || (ring && chanceOf(ring) < FAIR))) return null;
   const name = !keep ? h.name : go.length === 1 ? `${go[0].name} at ${r.name}` : `${inWords(go.length)} corps of ${h.name}`;
-  return { x, go, to, from: h.region, name, months: h.months, bare: stays ? '' : open ? 'open' : 'empty', past: !!h.past, keep, ring };
+  return { x, go, to, from: h.region, name, months: h.months, bare: stays ? '' : open ? 'open' : 'empty', past: !!h.past, keep, late: go.some((c) => !planMarch(g, c, to).now), ring };
 }
 
 /** Its row: what the chief's list says, what the march costs, and its button. */
 function helpRow(g: Game, h: Help, up: boolean): PageRow {
   const n = h.go.length, one = n === 1, to = placeName(g.regions[h.to].name), from = placeName(g.regions[h.from].name);
   const beside = h.to === h.x.region ? '' : h.x.shut ? `${one ? 'It would march' : 'They would march'} to ${to}, beside the town, and attack from there${h.ring ? `, with a chance of ${chanceSaid(h.ring)} as things stand` : ''}.` : `${one ? 'It would march' : 'They would march'} to ${to}, beside the town.`;
+  // (Calcutta, April 1942: "1 month by road", and the regiment next door had shut the town in before the help was there, four dice of four.)
+  const late = h.late ? `${one ? 'It gets' : 'They get'} there only after the enemy's next move.` : '';
   // (The troops round his capital stay there by the staff's own press, SEND n CORPS UP: this one says what it takes away.)
   const seat = g.human ? g.nations[g.human].capital : -1, gate = seat >= 0 && g.regions[seat].nb.includes(h.from) ? `, on the way to ${placeName(g.regions[seat].name)}, your capital` : '';
   const bare = h.bare ? `That leaves nobody at ${from}${gate}${h.bare === 'open' ? ', with the enemy near it' : ''}.` : '', stay = h.keep ? `${h.keep.name} stays at ${from}, with the enemy near it.` : '';
   return {
     nat: g.regions[h.x.region].ctrl, title: `${h.x.town}  \u00B7  ${h.x.shut ? 'besieged' : 'threatened'}`,
-    lines: [h.x.words, beside, stay, bare].filter(Boolean), tones: ['', ...(beside ? [''] : []), ...(stay ? [''] : []), ...(bare ? ['amber'] : [])],
+    lines: [h.x.words, beside, late, stay, bare].filter(Boolean), tones: ['', ...(beside ? [''] : []), ...(late ? [''] : []), ...(stay ? [''] : []), ...(bare ? ['amber'] : [])],
     buttons: [
       { label: one ? 'SEND THIS ONE' : `SEND THESE ${n}`, act: `moves:help:${h.x.region}`, ok: up, tip: up ? `Orders ${h.name} to march to ${to}, as a click on the map would. ${one ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends the march.` : NOT_UP },
       { label: 'GO THERE', act: `goto:region:${h.x.region}`, ok: true, tip: 'Looks at the place on the map.' },

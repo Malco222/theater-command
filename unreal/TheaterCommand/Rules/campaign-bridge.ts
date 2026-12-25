@@ -62,7 +62,7 @@ import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
 import { enemyWords, gunsAlone, helpTo, homeAlarms, landingWords, seatEnds } from '../../../src/campaign/danger';
-import { HELP_HOLDS, arrivals, chanceAgainst, enemyBeside, noteArrivals, type Arrival } from '../../../src/campaign/arrived';
+import { ARRIVED_CHANCE, HELP_HOLDS, arrivals, chanceAgainst, enemyBeside, noteArrivals, type Arrival } from '../../../src/campaign/arrived';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { cornered, goalThreatWords, goalThreats, helpWords, type GoalThreat } from '../../../src/campaign/troubleabroad';
 import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
@@ -3314,6 +3314,15 @@ function alarmsOf(s: Game) {
 const pictureSight = (s: Game): Uint8Array => inPicture(s, 'own sight', () => sightOf(s, s.human!));
 /** The towns away from home his campaign asks for that an enemy threatens (troubleabroad.ts), once a picture: the list asks in two places. */
 const pictureGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns', () => { try { return goalThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
+/**
+ * Those of them his list warns of. (The campaign playtest of 25 December 2026, its fourth round: "CAIRO IS THREATENED" stood red for sixteen
+ * months, thirteen of them with up to seven divisions in the town and 0 to 3 chances in a hundred for the enemy beside it.) A town the
+ * enemy next door has no real chance of taking (arrived.ts ARRIVED_CHANCE, below which one of 158 fell) is no warning.
+ */
+const pictureGoalWarned = (s: Game): GoalThreat[] => inPicture(s, 'goal towns warned', () => pictureGoalThreats(s).filter((x) => {
+  if (x.how !== 'beside') return true;
+  try { const c = chanceAgainst(s, s.regions[x.region], pictureSight(s)); return c === null || c >= ARRIVED_CHANCE; } catch { return true; }
+}));
 /** The same as ids, for MOVE THE ARMY: an army at such a town stays there (reserves.ts). */
 const goalTownsNear = (s: Game): number[] => pictureGoalThreats(s).map((x) => x.region);
 /** The corps that wait in the rear, as MOVE THE ARMY counts them. */
@@ -3322,7 +3331,7 @@ const waitsInRear = (s: Game): Set<number> => new Set(reservesOf(s, pictureSight
 const HELP_TRIED = 4;
 /** The towns his list calls threatened or besieged, in its order and with its sentence, for the help MOVE THE ARMY can send them (moves-help.ts). */
 function helpTowns(s: Game): HelpTown[] {
-  const me = s.human!, sight = pictureSight(s), goals = pictureGoalThreats(s);
+  const me = s.human!, sight = pictureSight(s), goals = pictureGoalWarned(s);
   const shut = pictureSieges(s).filter((v) => v.by && v.holder === me && !goals.some((x) => x.region === v.region));
   return [
     ...goals.map((x): HelpTown => ({ region: x.region, town: x.town, words: goalThreatWords(s, me, x, sight), ...(x.road ? { via: x.road.via } : {}), shut: x.how === 'siege' })),
@@ -3332,7 +3341,7 @@ function helpTowns(s: Game): HelpTown[] {
     }),
     // (The campaign playtest of 25 December 2026, find 42.) A place a stronger enemy stands beside, where the help that can come would hold it.
     ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).filter((x) => { const h = arrivalHelp(s, x); return !!h.help && h.then !== null && h.then < HELP_HOLDS; })
-      .map((x): HelpTown => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true })),
+      .map((x): HelpTown => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, leave: goalTownsNear(s) })),
   ];
 }
 
@@ -8202,11 +8211,11 @@ function idleUnit(s: Game, me: Nation, best = false, purse = freeMoney(s, me)): 
   const open = staffRunsDesk(s, 'build') ? [] : pictureOffers(s).filter((o) => (!o.why || o.poor) && o.cost <= purse);
   return pick(open.filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng')) ?? pick(open.filter((o) => /^(air|ship):/.test(o.key)));
 }
-/** Whether something is on order or was bought this month, and the treasury the month opened with was not so full that it lies idle all the same (townworth.ts bankFull). */
-function idleSpent(s: Game, me: Nation): boolean {
+/** Whether something is on order or was bought this month, and the treasury the month opened with was not so full that it lies idle all the same (townworth.ts bankFull). `most`: how full, for the months that are counted before he is told. */
+function idleSpent(s: Game, me: Nation, most: number = TOWN_WORTH.bank): boolean {
   if (!idleOrdered(s, me)) return false;
   const purse = idlePurse(s, me), u = idleUnit(s, me, false, purse);
-  return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === 'corps:inf')?.cost ?? u.cost, purse + wishMoney(s, me.id)); // (what the plan keeps in hand holds the units' share already)
+  return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === 'corps:inf')?.cost ?? u.cost, purse + wishMoney(s, me.id), most); // (what the plan keeps in hand holds the units' share already)
 }
 function noteIdle(s: Game, next: Record<string, number>): void {
   const me = s.human ? s.nations[s.human] : null;
@@ -8214,11 +8223,12 @@ function noteIdle(s: Game, next: Record<string, number>): void {
   const hand = idleHand?.turn === s.turn - 1 ? idleHand : null, has = freeMoney(s, me), ordered = elseOrdered(s, me);
   // (While he builds, a month counts in which the treasury opened higher than the month before, whatever he paid in it.)
   const had = Math.max(hand ? hand.pp : has, ordered && idleOpen?.turn === s.turn - 1 ? idleOpen.pp : 0);
-  let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood['idle:at'] ?? 0, fresh: false }, (hand?.spare ?? (todoStood.idle ?? 0) > 0) && !(ordered && idleSpent(s, me)), had, has);
+  let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood['idle:at'] ?? 0, fresh: false, told: todoStood['idle:told'] ?? 0 }, (hand?.spare ?? (todoStood.idle ?? 0) > 0) && !(ordered && idleSpent(s, me, TOWN_WORTH.begins)), had, has);
   idleOpen = { turn: s.turn, pp: has };
-  if (i.months >= TOWN_WORTH.grown) { try { if (idleBuys(s, me)) i = idleTold(i, has); } catch { /* told in a month that can be read */ } }
+  if (i.months >= TOWN_WORTH.grown) { try { if (!idleSpent(s, me) && idleBuys(s, me)) i = idleTold(i, has, ordered); } catch { /* told in a month that can be read */ } }
   if (i.months) next.idle = i.months;
   if (i.at) next['idle:at'] = i.at;
+  if (i.told) next['idle:told'] = i.told;
   if (i.fresh) next['idle:new'] = 1;
 }
 /** What he saves for on the BUILD screen (staffspends.ts), at today's price, and whether the treasury holds it; null for nothing. */
@@ -8295,7 +8305,7 @@ function noteTodoDone(s: Game): void {
   const me = s.human;
   if (!me) return;
   idleHand = { turn: s.turn, pp: freeMoney(s, s.nations[me]), spare: false }; // (noteIdle)
-  if (!idleSpent(s, s.nations[me])) { try { idleHand.spare = idleBuys(s, s.nations[me], idlePurse(s, s.nations[me])) !== null; } catch { /* a month that cannot be read is not counted */ } }
+  if (!idleSpent(s, s.nations[me], TOWN_WORTH.begins)) { try { idleHand.spare = idleBuys(s, s.nations[me], idlePurse(s, s.nations[me])) !== null; } catch { /* a month that cannot be read is not counted */ } }
   const forget = (cls: string): void => { delete todoStood[cls]; delete todoStood[`${cls}:at`]; };
   if (s.nations[me]?.queue.some((b) => b.what === 'civic' && b.ordered === s.turn)) forget('towns');
   if (s.nations[me]?.queue.some((b) => b.what === 'work' && b.item === 'factory' && b.ordered === s.turn)) { forget('plant'); forget('towns'); }
@@ -8436,7 +8446,7 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
       tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} Beaten again, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. A press takes ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'} in hand.`,
     });
   }
-  const towns = pictureGoalThreats(s).filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
+  const towns = pictureGoalWarned(s).filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
   if (x) {
     const named = `${x.town.toUpperCase()} IS ${x.how === 'siege' ? 'UNDER SIEGE' : 'THREATENED'}`;
     out.push({
@@ -8784,7 +8794,7 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.
-  try { const row = arrivedRow(s, new Set([...pictureGoalThreats(s).map((x) => x.region), ...out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1]))])); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  try { const row = arrivedRow(s, new Set([...pictureGoalWarned(s).map((x) => x.region), ...out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1]))])); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
   try { const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
@@ -8906,7 +8916,10 @@ function todoRows(s: Game): TodoRow[] {
       // (The playtest of 24 December 2026: while the southern army gathers it takes the month's money, and the row
       // said nothing was being raised. The row's own words only: when it shows and where it stands are unchanged.)
       tip: ((): string => {
-        const plain = `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`;
+        // (The campaign playtest of 25 December 2026: China's first month had money for fighters and for no corps, and the row did not say so.)
+        let pays = '';
+        try { const buys = idleBuys(s, me); if (buys) pays = ` It would pay for ${buys.words}.`; } catch { /* the BUILD screen says it */ }
+        const plain = `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury.${pays} Open ${orderDoor()} to order corps, aircraft, ships or works.`;
         try {
           const v = seatView(s);
           if (!v || v.state !== 'gathering') return plain;

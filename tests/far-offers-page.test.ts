@@ -102,7 +102,7 @@ const UK_WAITS = [
   '2nd Tank Regiment waits for its war: it forms once you are at war with the United Kingdom.',
   // (This one would take his 11th Army (33rd Division): when its war begins it comes as an offer, and says so. The second marks, section 6.)
   '15th Army (33rd and 55th Divisions) is offered once you are at war with the United Kingdom.',
-  '2nd Raiding Regiment (paratroops of the 1st Raiding Group) waits for its war: it forms once you are at war with the United Kingdom.',
+  '2nd Raiding Regiment waits for its war: it forms once you are at war with the United Kingdom.',
   '16th Army troops (landing with the 2nd Division) waits for its war: it forms once you are at war with the United Kingdom.',
 ];
 
