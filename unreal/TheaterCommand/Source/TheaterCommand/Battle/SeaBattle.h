@@ -486,6 +486,9 @@ private:
 	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
 	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
 	bool bLightGuns = false;
+	/** And those guns turn and lift after the aircraft they fire at (the same words; -TheaterSeaGunsTurn=1, only with bLightGuns and
+	 * the finer ships: AAirStage::SetGunsTurn, Battle/ShipGunMounts.h). Off: they lie as the model was built. */
+	bool bGunsTurn = false;
 	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */

@@ -313,6 +313,9 @@ struct FAirBattleState
 	/** ShipGunsOn, the row "flyShipGuns": ships' light guns fire out of the guns on their models (AAirStage::LightGunAt), with
 	 * battle-fx-ship-guns.json laid on both kits. Looks only. */
 	int ShipGunsOn = -1;
+	/** ShipGunsTurnOn, the row "flyShipGunsTurn": those guns turn and lift after the aircraft they fire at
+	 * (AAirStage::SetGunsTurn, Battle/ShipGunMounts), where the finer ships are on (flyFineShips). Looks only. */
+	int ShipGunsTurnOn = -1;
 	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
 	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).

@@ -1630,6 +1630,15 @@ static void AirRowsRead(FAirBattleState& S)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: ships' machine guns up close: on (the Battle rules card's row flyShipGuns, or -TheaterAirShipGuns): every stream leaves a gun on the ship's model; battle-fx-ship-guns.json laid on both kits."));
 		}
 	}
+	if (S.ShipGunsTurnOn < 0)
+	{
+		// (they are guns of the finer ships' models, and those of the row above)
+		S.ShipGunsTurnOn = FLandLive::RuleNow(TEXT("flyShipGunsTurn")) && S.ShipGunsOn == 1 && FLandLive::RuleNow(TEXT("flyFineShips")) ? 1 : 0;
+		if (S.ShipGunsTurnOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: ships' machine guns turn to the aircraft: on (the Battle rules card's row flyShipGunsTurn, or -TheaterAirShipGunsTurn), on the ships near the eye."));
+		}
+	}
 	// (The aircraft's looks of 11 December 2026, Brian's raid of 10 December; Battle/AirLooks.h. Each said only when on.)
 	if (S.NoseArtSkinOn < 0)
 	{
@@ -2483,6 +2492,7 @@ void AAirBattle::Raise()
 				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);
 				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their hits %s."),
 					Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+				Stage->SetGunsTurn(FLandLive::RuleNow(TEXT("flyShipGunsTurn")) && FLandLive::RuleNow(TEXT("flyShipGuns")) && FLandLive::RuleNow(TEXT("flyGroundFire")));
 				// (Battle/DECK-CREW.md; the owner, 25 December 2026: "What about soldiers on deck", "Should
 				// they be jumping off if going down?")
 				if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
@@ -5227,6 +5237,13 @@ void AAirBattle::Tick(float DeltaSeconds)
 	{
 		const FVector At = Eye->GetActorLocation() / UnitsPerMetre;
 		S.Show.Eye = AirShow::Vec(At.Y, At.X, At.Z);
+	}
+	if (S.ShipGunsTurnOn == 1 && Stage)
+	{
+		// (whose light guns may turn as the last picture saw them: the show tells whom those follow while they do not fire)
+		std::vector<int> May;
+		Stage->GunsMayTurnOn(May);
+		S.Show.SetGunLays(May);
 	}
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_ShowAdvance);
@@ -9996,12 +10013,18 @@ void AAirBattle::PlayEffects()
 				// (the row "flyGunsTurn": from the muzzle as it is drawn turned, to the same place; none kept with it off)
 				const FVector* const Swung = GunSwung.Find(E.Key);
 				// (the row "flyShipGuns": a ship's stream out of a real gun on her model, as she lies this frame)
-				FVector Muzzle = Swung ? At + *Swung : At;
+				FVector Muzzle = Swung ? At + *Swung : At, GunAim = World(E.Aim.X, E.Aim.Y, E.Aim.Z);
+				bool bGunHolds = false; // (the row "flyShipGunsTurn": its barrels are not on the plane yet)
 				if (S.ShipGunsOn == 1 && Stage && ShipGuns::IsStream(E.Key))
 				{
-					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
+					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, GunAim, Muzzle, bGunHolds);
 				}
-				AirParts::AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
+				if (bGunHolds)
+				{
+					Kit->AirGunStop(E.Key);
+					break;
+				}
+				AirParts::AirGun(Kit, Now, E.Key, Muzzle, GunAim, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
 				                 static_cast<float>(E.Mv * U), Nation ? *Nation : FString());
 			}
 			// The burst heard (mix.json air.gunsByCalibre): takes laid end to end while the trigger is down, each the
@@ -10157,6 +10180,13 @@ void AAirBattle::PlayEffects()
 			}
 			break;
 		}
+		case AirShow::FxKind::GunLay:
+			// (the row "flyShipGunsTurn") one with its crew on a plane and not firing, or waiting for one: its barrels follow it
+			if (Stage)
+			{
+				Stage->LightGunFollows((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), At);
+			}
+			break;
 		case AirShow::FxKind::GunStop:
 		{
 			FBattleEffects* Kit = nullptr;

@@ -22,8 +22,8 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire" or "with Struck" (only with that switch), "review" (review pictures only),
-		 * "extra" (one at a time) or "none". */
+		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with Struck" or "with Guns" (only with
+		 * that switch), "review" (review pictures only), "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
 		const char* Step;
@@ -135,6 +135,8 @@ namespace SeaLookSwitches
 		// (and "how about the machine gun fire from the ships": her light guns fire out of the guns on her model, with burning gas,
 		// gun smoke and brass seen from near, Battle/ShipGunPlaces.h)
 		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },
+		// (and those guns turn to the aircraft they fire at, Battle/ShipGunMounts.h)
+		{ "TheaterSeaGunsTurn=", "0", "with Guns", "light guns", true },
 		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
 		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the

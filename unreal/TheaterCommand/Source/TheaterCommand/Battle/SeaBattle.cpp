@@ -1969,6 +1969,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// -TheaterSeaTurrets=1: their turrets trained on what they fire at; without the finer ships there are no turrets to turn,
 	// so it is refused and taken as off.)
 	const bool bFineShips = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFineShips=");
+	// (and those guns on the plane they fire at: -TheaterSeaGunsTurn=1)
+	{
+		bool bRefused = false;
+		bGunsTurn = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaGunsTurn=", bLightGuns && bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGunsTurn=1 refused: it turns the finer ships' own guns, and -TheaterSeaGuns=1 or -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	const SeaLookSwitches::Number FineNear = SeaLookSwitches::TakeReviewNumber(SeaLook, "TheaterSeaFineNear=", bFineShips, 1.0f, 8.0f);
 	{
 		bool bRefused = false;
@@ -2267,6 +2276,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
 			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : TEXT("plain"),
 			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+		if (bGunsTurn)
+		{
+			Stage->SetGunsTurn(true);
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' light guns near the eye turn to the aircraft they fire at (-TheaterSeaGunsTurn=1, release 2)."));
+		}
 		if (bDeckCrew)
 		{
 			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene);
@@ -3258,6 +3272,13 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 	Feed(T);
 	const FVector Seen = BoardOf(EyeAt);
 	S.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));
+	if (bGunsTurn && Stage)
+	{
+		// (whose light guns may turn as the last picture saw them: the show tells whom those follow while they do not fire)
+		std::vector<int> May;
+		Stage->GunsMayTurnOn(May);
+		S.Show.SetGunLays(May);
+	}
 	S.Show.Advance(T);
 	S.BattleT = T;
 	LayAndSteer();
@@ -3810,15 +3831,28 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// stream of tracer from her deck, laid each step while it fires, in her nation's colour.
 			if (Kit)
 			{
-				FVector Muzzle = At;
+				FVector Muzzle = At, Aim = World(E.Aim.X, E.Aim.Y, E.Aim.Z);
+				bool bHolds = false; // (bGunsTurn: its barrels are not on the plane yet)
 				if (bLightGuns && Stage)
 				{
-					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
+					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, Aim, Muzzle, bHolds);
 				}
-				AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
+				if (bHolds)
+				{
+					Kit->AirGunStop(E.Key);
+					break;
+				}
+				AirGun(Kit, Now, E.Key, Muzzle, Aim, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
 				       static_cast<float>(E.Mv * UnitsPerMetre), KitNation(E.Text));
 			}
 			GunFired(E.Key, ShipGuns::KindSlot(E.What), At);
+			break;
+		case SeaShow::FxKind::GunLay:
+			// (bGunsTurn) one with its crew on a plane and not firing, or waiting for one: its barrels follow it
+			if (Stage)
+			{
+				Stage->LightGunFollows((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), At);
+			}
 			break;
 		case SeaShow::FxKind::ShipGun:
 		{

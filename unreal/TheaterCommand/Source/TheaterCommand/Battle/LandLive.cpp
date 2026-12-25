@@ -332,6 +332,9 @@ namespace
 		// both kits and the muzzles out of AAirStage::LightGunAt; needs flyGroundFire. Off here and in Release2Ship.cpp until the owner
 		// has picked it; -TheaterAirShipGuns on for a run, -TheaterAirNoShipGuns off.)
 		{ TEXT("flyShipGuns"), TEXT("Ships' machine guns up close"), TEXT("In the battle in the air, a ship's fire at aircraft comes out of the guns you see on her, with a flash of burning gas, gun smoke that drifts along the deck and brass that falls beside the gun. Off: flat orange flashes in two even rows along the deck."), TEXT("TheaterAirNoShipGuns"), false, TEXT("TheaterAirShipGuns") },
+		// (and those guns turn: Battle/ShipGunMounts, AAirStage::SetGunsTurn; needs flyShipGuns and flyFineShips. Off here and in
+		// Release2Ship.cpp until the owner has picked it; -TheaterAirShipGunsTurn on for a run, -TheaterAirNoShipGunsTurn off.)
+		{ TEXT("flyShipGunsTurn"), TEXT("Ships' machine guns follow the planes"), TEXT("In the battle in the air, the light guns of the ships near you swing round and lift after the plane they fire at, and hold their fire until the barrels are on it. Needs the two switches Ships' machine guns up close and the finer ships. Off: the guns stand still while they fire."), TEXT("TheaterAirNoShipGunsTurn"), false, TEXT("TheaterAirShipGunsTurn") },
 		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
 		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
 		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
@@ -937,7 +940,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyHoldFight, flyShipStruck, flyShipFilm, flyShipGuns, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyHoldFight, flyShipStruck, flyShipFilm, flyShipGuns, flyShipGunsTurn, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

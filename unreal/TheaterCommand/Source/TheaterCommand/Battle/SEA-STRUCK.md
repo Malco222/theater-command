@@ -9,6 +9,7 @@ Release 2, 24 and 25 December 2026. Every row here stays only if it passes the M
 | `searock` ships rock when hit | `-TheaterSeaRock=1` | ON for Saturday | "if a boat gets hit shouldnt it rock a bit or a lot?" |
 | `seawreckage` wreckage flies off them | `-TheaterSeaWreckage=1` | ON for Saturday | "i also think debris should come off", then "The debris doesn't look good" of its first film |
 | `seaguns` (sea), `flyShipGuns` (air): machine guns up close | `-TheaterSeaGuns=1`, `-TheaterAirShipGuns` | ON for Saturday 26 December, once the owner has seen it beside today's; a no turns it off | "how about the machine gun fire from the ships" |
+| `seagunsturn` (sea), `flyShipGunsTurn` (air): those guns turn and follow the planes | `-TheaterSeaGunsTurn=1`, `-TheaterAirShipGunsTurn` | OFF until the owner has picked it; meant for the update after Saturday 26 December's | the same words |
 
 It began with the owner's words on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
 
@@ -46,6 +47,16 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 - `Content/Effects/battle-fx-ship-guns.json`, `Battle::DeckRound`: a short tongue of burning gas that is never twice the same and is gone before it turns brown (a flash that cools to brown looks like a puff of dust), thin gun smoke that drifts off along the deck, cases that fall beside the gun, small spurts where low fire meets the sea. Smoke within 320 m of the eye, cases within 60.
 - It costs less than before: eight ships firing seen from 600 m take 383 pieces of the kit's 3,000 against 851.
 - Test: `Tools/ship_guns/run.sh`, over all 44 ships.
+
+### The guns turn (`seagunsturn`, `flyShipGunsTurn`)
+
+Until 25 December the light guns stood as their models' maker had set them, and the tracer left many of them sideways.
+
+- `tools/battle-models/gunmounts.py` measures each ship once and writes `Content/Models/Ships/Fine/<Name>.mounts.json`: which points of her near form turn with each mounting, which lift besides, what it turns about, and how low its barrels may point every ten degrees round without touching anything of hers. A ship built anew needs it run again; a file that was measured on another form is refused and her guns stand still.
+- `Battle/ShipGunMounts` (plain C++) says how a mounting is laid: no faster than its crew or motor swings such a gun, clear of whatever stands about it, home again after 12 seconds with nothing to follow. It holds its fire while its barrels are more than 25 degrees off the plane; while they come onto it the stream goes where the barrels point, so it walks onto the plane.
+- `Battle/AirStageGuns.cpp` draws the 20 mountings nearest the eye, within 300 m, on ships in their nearest form, as pieces of their own; the rest of her hull stays one piece. The shows say whom a gun follows while it does not fire (`GunLay`, only for the ships the stage asks for). `AAirStage::LightGunPose` tells whoever serves a gun how it stands.
+- Looks only: the gunnery's dice, its hits and every recorded battle are the same with it on or off.
+- Test: `Tools/ship_gun_mounts/run.sh`.
 
 It needs the filmed fires (row `seafire`) and nothing new is made for it: no material, no picture. Without the filmed fires the word is refused with a line in the log. With the row off, everything is as before; the kit's test holds the old sums.
 
