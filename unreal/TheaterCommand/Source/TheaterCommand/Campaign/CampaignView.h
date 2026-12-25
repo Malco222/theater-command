@@ -1675,6 +1675,7 @@ struct FCampaignView
 	bool bCityShore = false; // (release 2, cityshore.ts) a city that enemy troops hold is shut to landings from the sea, where there is ground beside it to come by (the switch as set)
 	bool bTrueWatch = false; // (release 2, truewatch.ts) in the Pacific the coast watch warns of a landing only where one can sail as things stand, by a card and a red row (the switch as set)
 	bool bGrounded = false; // (release 2, grounded.ts) an air group that rests and refits burns a quarter of its oil and is counted nowhere (the switch as set)
+	bool bCede = false; // (release 2, cedepeace.ts) an enemy that will not sign as things stand names a price in ground, dominions sign with Britain, and a broken truce costs a year of talks (the switch as set)
 	bool bDecksWait = false; // (release 2, deckswait.ts) the aircraft of a carrier fleet he keeps under his own orders wait for him to plan their strike (the switch as set)
 	bool bSecondWave = false; // (release 2, secondwave.ts) a coast just taken from the sea takes more troops for some months without a port (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)

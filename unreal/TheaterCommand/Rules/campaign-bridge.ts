@@ -174,7 +174,7 @@ import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn,
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
-import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleyNeed, parleySet, parleyView, parleyWarLine, setParley, truceBars } from '../../../src/campaign/parley';
+import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleyNeed, parleyPay, parleySet, parleyView, parleyWarLine, setParley, truceBars } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -184,6 +184,7 @@ import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campai
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { cityShoreSays, cityShoreSet, setCityShore } from '../../../src/campaign/cityshore';
 import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src/campaign/grounded';
+import { CEDE, cedeSays, cedeSet, setCede } from '../../../src/campaign/cedepeace';
 import { DECKSWAIT, decksWait, decksWaitSays, decksWaitSet, setDecksWait } from '../../../src/campaign/deckswait';
 import { decksRow } from '../../../src/campaign/deckstaff';
 import { setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
@@ -1400,6 +1401,8 @@ function drawView(step = false) {
     cityShore: cityShoreSet(s),
     // (Release 2, grounded.ts) Whether an air group that rests and refits burns a quarter of its oil and is counted nowhere (the switch as set).
     grounded: groundedSet(s),
+    // (Release 2, cedepeace.ts) Whether an enemy that will not sign as things stand names a price in ground (the switch as set: it reads where Peace by asking reads).
+    cede: cedeSet(s),
     // (Release 2, deckswait.ts) Whether the aircraft of a carrier fleet he keeps under his own orders wait for him to plan their strike (the switch as set).
     deckswait: decksWaitSet(s),
     // (Release 2, truewatch.ts) Whether the coast watch warns the player only of a landing that can sail as things stand, in place of any troops left on a quay (the switch as set).
@@ -7418,6 +7421,27 @@ function peaceCostsGoal(s: Game, nat: string): string {
   return '';
 }
 
+/**
+ * (Peace at a price, cedepeace.ts.) What a price would cost him in objectives beside "beaten": each open objective that
+ * asks for a place in his hands that he holds today and this peace gives away. Empty where none does.
+ */
+function priceCostsGoals(s: Game, gone: number[]): string {
+  const me = s.human, out: string[] = [];
+  if (!me || !gone.length) return '';
+  try {
+    for (const key of GOAL_KEYS) {
+      const goal = goalOf(s, me, key);
+      if (!goal || goalState(s, key) !== 'open') continue;
+      const lost = goalChecks(s, me, goal).filter((c) => (c.kind === 'hold' || c.kind === 'own') && c.done && c.place !== undefined && gone.includes(c.place)).map((c) => s.regions[c.place!].name);
+      if (lost.length) out.push(parleyWords(CEDE.says.goal, { goal: goal.title, places: listOf(lost) }));
+    }
+  } catch { /* the page stands without the line */ }
+  return out.join(' ');
+}
+
+/** A country's name in the middle of a sentence: "the Soviet Union". */
+const midName = (name: string): string => name.replace(/^The /, 'the ');
+
 function peacePage(s: Game): Page | null {
   if (!s.human || !parleyHas(s)) return null;
   const v = parleyView(s);
@@ -7430,15 +7454,20 @@ function peacePage(s: Game): Page | null {
     // (What a peace with this enemy would cost him in objectives, said where the peace can be made today: a line of
     // the row in amber, and the last sentence of the button's own words.)
     const goal = open ? peaceCostsGoal(s, c.nat) : '';
-    const costs = goal ? parleyWords(P.goalCost, { goal, name: c.name }) : '';
+    const costs = goal ? parleyWords(P.goalCost, { goal, name: midName(c.name) }) : '';
     // (The ground count laid open, three muted lines under the rows, where the ground row is not met: parley.ts groundLedger.)
-    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), ...c.ledger, `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? c.offered : c.then, ...(c.fall ? [c.fall] : []), ...(open ? c.terms : []), ...(c.price ? [c.price] : []), ...(costs ? [costs] : [])];
-    const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), ...c.ledger.map(() => 'muted'), '', open ? 'amber' : '', ...(c.fall ? ['green'] : []), ...(open ? c.terms.map(() => 'muted') : []), ...(c.price ? ['amber'] : []), ...(costs ? ['amber'] : [])];
+    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), ...c.ledger, `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? c.offered : c.then, ...(c.cede ? [c.cede.line] : []), ...(c.with ? [c.with] : []), ...(c.fall ? [c.fall] : []), ...(open ? c.terms : []), ...(c.price ? [c.price] : []), ...(costs ? [costs] : [])];
+    const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), ...c.ledger.map(() => 'muted'), '', open ? 'amber' : '', ...(c.cede ? [c.cede.deal ? 'amber' : 'muted'] : []), ...(c.with ? ['muted'] : []), ...(c.fall ? ['green'] : []), ...(open ? c.terms.map(() => 'muted') : []), ...(c.price ? ['amber'] : []), ...(costs ? ['amber'] : [])];
     const button: PageButton = c.offer
-      ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${c.tips ? c.tips.accept : parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${c.price ? ` ${c.price}` : ''}${costs ? ` ${costs}` : ''}`, danger: true }
-      : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && c.price ? ` ${c.price}` : ''}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
+      ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${c.tips ? c.tips.accept : parleyWords(P.acceptTip, { name: midName(c.name), truce: PARLEY.truce })}${c.price ? ` ${c.price}` : ''}${costs ? ` ${costs}` : ''}`, danger: true }
+      : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: midName(c.name), truce: PARLEY.truce })}${c.signs && c.price ? ` ${c.price}` : ''}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
+    // (Peace at a price, cedepeace.ts: a second button pays what it asks today. Its own words name every place, what the
+    // peace does to his money and which of his objectives it gives up.)
+    const deal = c.cede?.deal, beaten = deal ? peaceCostsGoal(s, c.nat) : '';
+    const mind = deal ? [deal.purse, priceCostsGoals(s, deal.gone), beaten ? parleyWords(P.goalCost, { goal: beaten, name: midName(c.name) }) : ''].filter(Boolean) : [];
+    const pay: PageButton[] = deal ? [{ label: deal.label, act: `parley:price:${c.nat}`, ok: up, tip: [deal.tip, ...mind].join(' '), danger: true }] : [];
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
-    return { nat: c.nat, title: c.name, lines, tones, buttons: [button], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
+    return { nat: c.nat, title: c.name, lines, tones, buttons: [button, ...pay], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });
   const truces: PageRow[] = v.truces.map((t) => ({ nat: t.nat, title: t.name, lines: [t.line], tones: [''], buttons: [] }));
   // (The playtest by hand of 25 December 2026.) Enemies near their end with whom there are no talks: the line alone,
@@ -7446,15 +7475,17 @@ function peacePage(s: Game): Page | null {
   // it stood last of seven lines under "Nobody you are fighting will talk yet".
   const falls: PageRow[] = v.falls.map((f) => ({ nat: f.nat, title: f.name, lines: [f.line], tones: ['green'], buttons: [] }));
   const due = [...v.cards.filter((c) => c.fallDue).map((c) => c.name), ...v.falls.filter((f) => f.due).map((f) => f.name)];
-  const willing = v.cards.filter((c) => c.signs || c.offer);
+  const willing = v.cards.filter((c) => c.signs || c.offer), priced = v.cards.filter((c) => c.cede?.deal);
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : due.length === 1 ? parleyWords(P.pageFall, { Name: due[0] })
     : due.length > 1 ? parleyWords(P.pageFallMany, { n: due.length })
+    : priced.length === 1 ? parleyWords(CEDE.says.pageOne, { name: midName(priced[0].name) })
+    : priced.length > 1 ? parleyWords(CEDE.says.page, { n: priced.length })
     : v.cards.length ? P.pageWont : v.truces.length ? P.pageTruce : P.pageFallOnly;
   // (A room with neither talks nor a truce in it says how a country gives up, not how peace is asked for.)
   const asks = v.cards.length > 0 || v.truces.length > 0;
-  const note = !asks ? P.fallNote : `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}`;
+  const note = !asks ? P.fallNote : `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}${cedeSet(s) ? ` ${parleyWords(CEDE.says.note, { young: CEDE.young, broke: CEDE.broke })}` : ''}`;
   return {
     id: 'peace', title: P.pageTitle, headline, note, top: [],
     sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headFall, text: '', rows: falls }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
@@ -12412,9 +12443,9 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'parley') {
     // (Release 2, parley.ts) PEACE TALKS: 'parley:ask:<nat>' asks an enemy for peace and 'parley:accept:<nat>' takes
     // its offer. The answer is the act's note: the peace's own news, or the refusal with what is not yet true. The
-    // room stays open while it has anything left to show.
+    // room stays open while it has anything left to show. 'parley:price:<nat>' pays the ground it asks today (cedepeace.ts).
     const up = humanUp(s) && !onEve(s);
-    const r = part[1] === 'accept' ? parleyAccept(s, part[2] ?? '', up) : part[1] === 'ask' ? parleyAsk(s, part[2] ?? '', up) : { ok: false, said: '' };
+    const r = part[1] === 'accept' ? parleyAccept(s, part[2] ?? '', up) : part[1] === 'ask' ? parleyAsk(s, part[2] ?? '', up) : part[1] === 'price' ? parleyPay(s, part[2] ?? '', up) : { ok: false, said: '' };
     return { ok: r.ok, note: r.said, fly, flies, open: r.ok && !parleyHas(s) ? 'close' : '', view: view() };
   }
   if (part[0] === 'annex') {
@@ -12871,6 +12902,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setGrounded(s, part[1] === 'on');
     ok = true;
     note = groundedSays(groundedSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'cederule') {
+    // (Release 2, cedepeace.ts) Peace at a price, switched in any month. Off until the owner answers.
+    setCede(s, part[1] === 'on');
+    ok = true;
+    note = cedeSays(cedeSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'ground') {
@@ -14257,7 +14295,7 @@ function diplomacy() {
   const talkOf = (id: string) => talks?.cards.find((c) => c.nat === id) ?? null;
   const talkNote = (id: string): string => {
     const c = talkOf(id), t = talks?.truces.find((x) => x.nat === id);
-    if (c) return ` ${parleyWords(c.offer ? PARLEY.says.powerOffer : c.signs ? PARLEY.says.powerSign : PARLEY.says.powerWont, { Name: c.name, count: c.months })}`;
+    if (c) return ` ${parleyWords(c.offer ? PARLEY.says.powerOffer : c.signs ? PARLEY.says.powerSign : c.cede?.deal ? CEDE.says.power : PARLEY.says.powerWont, { Name: c.name, count: c.months })}`;
     return t ? ` ${parleyWords(PARLEY.says.truceNote, { n: t.left, truce: t.of })}` : '';
   };
   /** A living power at war with an ally of his and at peace with him: "At peace with you: that war is yours to declare, or Japan's to bring." */
