@@ -229,6 +229,8 @@ public:
 	/** They are left as they stand until this time of the world's clock: others are on their way to join them. */
 	void HoldTroops(double Until) { TroopsHeld = Until; }
 	double TroopsHeldTill() const { return TroopsHeld; }
+	/** How far round its flag it is taken hold of: as far as its troops stand, at the size they are drawn now, and never less than a disc's breadth. */
+	double TroopsRoom() const;
 	/** Each frame, from the map: shows what an eye at this distance sees of them, at the size it sees it. */
 	void StandTroops(double EyeDistance, bool bInSight);
 	/** They march: a model of his own for each of them (StandInWorld), along the road, and what is laid at its end shown when they are in. */

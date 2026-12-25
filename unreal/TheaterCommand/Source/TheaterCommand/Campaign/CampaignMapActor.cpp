@@ -12666,7 +12666,7 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 		// (Release 2, tc.Map.TrueArmies: a small island, a town that fills its province, or more armies than a small country
 		// has fields for. An army stands where most of the ground round it is open, and closer to the houses than
 		// elsewhere; the second and third of a full province each take what the ones before them have left.)
-		TArray<FVector2D, TInlineAllocator<4>> Taken;
+		TArray<FVector2D> Taken;
 		for (int32 Which = Slot == 0 ? 0 : FMath::Min(Spots.Num(), Slot); Which <= Slot; ++Which)
 		{
 			Taken.Reset();

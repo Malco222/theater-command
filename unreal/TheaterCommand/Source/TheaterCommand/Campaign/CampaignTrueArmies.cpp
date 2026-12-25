@@ -382,6 +382,11 @@ void AArmyPiece::DropFineTroops()
 	}
 }
 
+double AArmyPiece::TroopsRoom() const
+{
+	return FMath::Max(BaseRadius, 1.1 * TroopsReach * TheaterMapArmies::Grown(TroopsEye, TroopsMost));
+}
+
 void AArmyPiece::StandTroops(double EyeDistance, bool bInSight)
 {
 	TroopsEye = EyeDistance;
@@ -1057,11 +1062,11 @@ void ACampaignMapActor::LayTroops(AArmyPiece* Piece, bool bFine)
 	const double Metre = Plan.Metre * Plan.Most;
 	const bool bSand = Data.Regions.IsValidIndex(Piece->GetRegionId()) && Data.Regions[Piece->GetRegionId()].Terrain == TEXT("desert");
 
-	// The ground they stand on: trodden in a ragged patch, dry and pale on its high places and mud in its low ones, with
-	// the ruts of what rolled in over it.
+	// The ground they stand on: trodden in a ragged patch, dry on its high places and mud in its low ones, with the ruts of what
+	// rolled in over it. It is darker than the fields round it, so that khaki shows on it.
 	{
-		const FLinearColor Dry = bSand ? FLinearColor(FColor(160, 134, 96)) : FLinearColor(FColor(150, 125, 92)), Wet = bSand ? FLinearColor(FColor(110, 90, 62)) : FLinearColor(FColor(98, 78, 55));
-		const FLinearColor Cut = bSand ? FLinearColor(FColor(88, 72, 50)) : FLinearColor(FColor(52, 42, 31));
+		const FLinearColor Dry = bSand ? FLinearColor(FColor(146, 120, 84)) : FLinearColor(FColor(94, 75, 52)), Wet = bSand ? FLinearColor(FColor(100, 81, 56)) : FLinearColor(FColor(55, 44, 32));
+		const FLinearColor Cut = bSand ? FLinearColor(FColor(84, 68, 47)) : FLinearColor(FColor(40, 32, 24));
 		const double Step = 1.0;
 		const int32 Half = FMath::CeilToInt32((Plan.Army.Reach + 2.5) / Step), Across = 2 * Half + 1;
 		TArray<int32> Laying;

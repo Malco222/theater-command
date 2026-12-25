@@ -1636,7 +1636,7 @@ bool AArmyPiece::HitByRay(const FVector& Origin, const FVector& Direction, doubl
 	const FVector Flag = Place.TransformPosition(OnStandard(FlagCenter));
 	return Near(Flag, Flag, FlagRadius * StandardScale)
 		|| Near(Place.TransformPosition(bHeaded ? FRotator(0.0f, StandardTurnNow(), 0.0f).RotateVector(PoleFoot) : PoleFoot), Place.TransformPosition(OnStandard(PoleFoot + FVector(0.0, 0.0, PoleTop))), BaseRadius * 0.3)
-		|| Near(Place.TransformPosition(FVector::ZeroVector), Place.TransformPosition(FVector(0.0, 0.0, BodyTop)), BaseRadius);
+		|| Near(Place.TransformPosition(FVector::ZeroVector), Place.TransformPosition(FVector(0.0, 0.0, BodyTop)), StandsInField() ? TroopsRoom() : BaseRadius); // (release 2, tc.Map.TrueArmies: on any of its troops)
 }
 
 bool AArmyPiece::ColoursHitByRay(const FVector& Origin, const FVector& Direction) const
