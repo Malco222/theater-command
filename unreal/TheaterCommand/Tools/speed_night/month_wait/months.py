@@ -16,10 +16,14 @@ the line sent to the answer read, so a figure here is the "N ms over endMonth" o
 the rules (29 MB) lie in the folder of the figures while it runs and are taken away again. Nothing of the game, of its
 saves or of git is written to, and no window opens.
 
+Under each month stands on which of the Mac's cores the shell worked and how fast (whichcores.py in the folder above):
+with the game shut, that is what the same line of a flight is to be set beside.
+
 For a rehearsal away from a Mac: TC_RULES_SHELL gives the words that start another shell with print, readline and load.
 """
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -60,6 +64,18 @@ for (;;) {
   } catch (__e) { print('!' + __ascii(String(__e))); }
 }
 '''
+
+
+def cores():
+    """whichcores.py's two functions: what a program has used of the Mac's cores so far, and two such readings in words."""
+    path = os.path.join(os.path.dirname(HERE), 'whichcores.py')
+    if not os.path.exists(path):
+        return None, None
+    sys.dont_write_bytecode = True  # (nothing is left beside the tools)
+    spec = importlib.util.spec_from_file_location('whichcores', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.reader(), module.told
 
 
 def say(text):
@@ -149,11 +165,11 @@ class Shell:
 
 
 def play(words, doorway, rules, war, rows):
-    """One war opened with one rules file and played on: [(month, ms, the war's fingerprint, armies waiting before it)]."""
+    """One war opened with one rules file and played on: [(month, ms, the war's fingerprint, armies waiting before it, the cores it used)]."""
     with gzip.open(os.path.join(HERE, war + '.json.gz'), 'rt', encoding='utf-8') as f:
         text = f.read()
     shell = Shell(words, doorway)
-    out = []
+    out, (used, told) = [], cores()
     try:
         shell.ask('E' + json.dumps(TOLD))
         shell.ask('L' + json.dumps(rules))
@@ -162,9 +178,11 @@ def play(words, doorway, rules, war, rows):
         view = json.loads(shell.call('view')[0])
         for _ in range(MONTHS_A_WAR):
             turn, waiting = view['turn'], (view.get('round') or {}).get('bright', 0)
+            began = used(shell.p.pid) if used else None
             ms = shell.call('endMonth')[1]
+            ended = used(shell.p.pid) if began else None
             left = json.loads(shell.call('save')[0])['text']
-            out.append((month(turn), ms, sha(left)[:12], waiting))
+            out.append((month(turn), ms, sha(left)[:12], waiting, told(began, ended, ms / 1e3)[1] if ended else ''))
             view = json.loads(shell.call('view')[0])
             if view['turn'] == turn:
                 raise RuntimeError('%s did not end (the rules hold it for an answer)' % month(turn))
@@ -202,10 +220,10 @@ def main():
                     wrong += 1
                     say('speed-months-jsc: %s with the %s rules: %s' % (war, side, e))
         with open(os.path.join(folder, 'months.tsv'), 'w', encoding='utf-8') as f:
-            f.write('war\trules\tmonth\tms\twar after it\tarmies without orders\n')
+            f.write('war\trules\tmonth\tms\twar after it\tarmies without orders\tthe cores\n')
             for (war, side), months in got.items():
-                for name, ms, after, waiting in months:
-                    f.write('%s\t%s\t%s\t%.0f\t%s\t%d\n' % (war, side, name, ms, after, waiting))
+                for name, ms, after, waiting, core in months:
+                    f.write('%s\t%s\t%s\t%.0f\t%s\t%d\t%s\n' % (war, side, name, ms, after, waiting, core))
         say('speed-months-jsc: the wait at a month\'s end late in a war, in seconds, %d rules of the ship list on:' % len(rows))
         for war, whose, _ in WARS:
             old, new = got.get((war, 'old'), []), got.get((war, 'new'), [])
@@ -218,6 +236,8 @@ def main():
                     line += '  (%.1f times)  %s' % (a[1] / b[1], 'the same war after it' if a[2] == b[2] else 'NOT THE SAME WAR AFTER IT')
                     wrong += a[2] != b[2]
                 say('  ' + line)
+                if a and a[4]:
+                    say('      as it is: ' + a[4])
     finally:
         for name in ('rules-old.js', 'rules-new.js', 'doorway.js'):
             if os.path.exists(os.path.join(folder, name)):
