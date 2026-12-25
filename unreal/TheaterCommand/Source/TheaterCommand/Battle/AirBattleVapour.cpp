@@ -78,7 +78,7 @@ void AAirBattle::TrailsRead()
 			const uint8_t* C = &Made[static_cast<size_t>(I) * 4];
 			Pixels[I] = FColor(C[0], C[1], C[2], C[3]);
 		}
-		TrailSheet = CampaignTextures::Create(AirVapour::SheetWide, AirVapour::SheetLong, Pixels, false, true, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("AirTrailSheet")));
+		TrailSheet = CampaignTextures::Create(AirVapour::SheetWide, AirVapour::SheetLong, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirTrailSheet")));
 	}
 	if (!TrailMesh)
 	{
