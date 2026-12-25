@@ -1046,7 +1046,7 @@ rules:
     owner: air
     weight: high
     known: open
-    known_note: "asked for on 25 Dec, being built; not in the update of 26 Dec"
+    known_note: "built, and due in the update of 26 Dec (row flyCrashes): the others bank away, one that is hit breaks by weight and speed, and nobody jumps into the blow"
 
   - id: falls-turn-at-followable-rate
     title: Falling aircraft spin believably
@@ -2123,8 +2123,8 @@ rules:
       nothing, or the crew are posed as identical copies. CAN'T TELL if no crewed gun can be seen.
     owner: soldiers
     weight: normal
-    known: "off"
-    known_note: "'teamwork' built, OFF; the hands at the gun are row 'crewhands', OFF until Brian has seen it (still off in the update of 26 Dec): men kneeling by a gun with rifles is known, not a mend that failed"
+    known: open
+    known_note: "'teamwork' built, OFF; the hands at the gun (row 'crewhands', Brian's pick of 25 Dec 'Show them working the cannon') are due in the update of 26 Dec, if they look right and battles stay smooth: until then men kneeling round a gun with rifles are known. At a big cannon about three of the seven still kneel near it and wait: his card said so, no fault"
 
   - id: hits-shown
     title: A hit man shows the hit
@@ -3329,7 +3329,7 @@ rules:
     owner: navy
     weight: high
     known: open
-    known_note: "the cause was read in SeaBattle.cpp on 25 Dec (the foam's sheet has no sort priority) and sent to the sea thread"
+    known_note: "the mend (foam, marks and oil drawn before all that stands over the sea) is due in the update of 26 Dec"
 
   - id: map-places-stand-on-land
     title: Towns, airfields and yards stand on their own ground
@@ -3349,6 +3349,7 @@ rules:
     owner: map
     weight: high
     known: open
+    known_note: "every shipyard, airfield and harbor on ground of its own is due in the update of 26 Dec"
 
   - id: fire-light-stays-near-the-fire
     title: A fire lights what is near it, no more
@@ -3367,6 +3368,7 @@ rules:
     owner: map
     weight: normal
     known: open
+    known_note: "the mend (tc.Map.FireGlow) is due in the update of 26 Dec"
 
   - id: screen-never-contradicts-itself
     title: Two places on the screen never say opposite things
@@ -3390,6 +3392,7 @@ rules:
     owner: ui
     weight: high
     known: open
+    known_note: "the four seen on 25 Dec are due in the update of 26 Dec; one half of 'gone to ground' beside ADVANCING, a unit still marching through a wood, is mended only in the update after it"
 
   - id: units-have-their-own-names
     title: No two units share a name
@@ -3407,6 +3410,7 @@ rules:
     owner: ui
     weight: normal
     known: open
+    known_note: "due in the update of 26 Dec: the number of the full name goes on the short one"
 
   - id: open-hatches-are-open
     title: Under an open hatch there is a hole
@@ -3425,3 +3429,4 @@ rules:
     owner: models
     weight: normal
     known: open
+    known_note: "real holes under open lids and side doors (row 'openhatches') are due in the update of 26 Dec"
