@@ -52,6 +52,8 @@ if [ -n "${SEA_ADMIRAL_PICTURES:-}" ]; then
 19-after-lost after-lost 1280 720 night
 20-fight-few-2560 fight-few 2560 1664 day
 21-setup-720 setup 1280 720 bright
+22-fight-18 fight-18 1920 1080 day
+23-chase-few chase-few 1440 900 day
 MOMENTS
   exit 0
 fi

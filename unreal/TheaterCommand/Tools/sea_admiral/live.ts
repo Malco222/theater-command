@@ -20,12 +20,15 @@ const ADJ: Record<string, string> = { UK: 'British', GER: 'German', ITA: 'Italia
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
 
-// Beside the rules' own five: a big one with everything in it (24 pieces a side), and carriers on both sides.
+// Beside the rules' own five: a big one with everything in it (24 pieces a side), carriers on both sides, and the most
+// pieces a campaign's battle has brought so far (18 a side).
 const BIG: Practice[] = [
   { name: 'The largest fleets', about: 'Everything both navies have', sea: 'North Sea',
     att: [{ name: 'Home Fleet', nat: 'UK', ships: { bb: 6, cv: 2, ca: 8, dd: 32 } }], def: [{ name: 'Battle Fleet', nat: 'GER', ships: { bb: 7, cv: 1, ca: 9, dd: 28 } }] },
   { name: 'Carriers on both sides', about: 'Carriers, cruisers and destroyers', sea: 'Philippine Sea',
     att: [{ name: '3rd Fleet', nat: 'USA', ships: { bb: 2, cv: 3, ca: 5, dd: 16 } }], def: [{ name: 'Combined Fleet', nat: 'JAP', ships: { bb: 3, cv: 2, ca: 5, dd: 12 } }] },
+  { name: 'Eighteen a side', about: 'As many as a campaign battle brings', sea: 'North Sea',
+    att: [{ name: 'Home Fleet', nat: 'UK', ships: { bb: 4, cv: 1, ca: 5, dd: 32 } }], def: [{ name: 'Battle Fleet', nat: 'GER', ships: { bb: 4, ca: 6, dd: 32 } }] },
 ];
 const ALL = [...PRACTICE, ...BIG];
 
