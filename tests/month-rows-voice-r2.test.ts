@@ -194,6 +194,27 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ tag: 'HIT', tone: 'good', line: 'One of two raids hit its factories; the other was beaten off.', figures: [{ n: '12', label: 'bombers lost' }] });
   });
+  it('the raids on his factories in a month are one row from three places on, and his own stay a row each (25 December 2026)', () => {
+    const g = game(), mark = monthMark(g, ME), towns = g.regions.filter((r) => r.owner === ME && r.ctrl === ME && (prizeOf(g, r.id, ME)?.factories ?? 0) > 0).slice(0, 5), [a] = fields(g);
+    const name = (r: Region): string => (r.name === 'Ruhr' ? 'the Ruhr' : r.name);
+    land(g, a, { attLost: 40000, defLost: 60000 });
+    air(g, towns[0], { mission: 'night', attLost: 1 });
+    air(g, towns[1], { mission: 'night', attLost: 2 });
+    // Two places: a row each, as before.
+    expect(order(card(g, mark)).filter((r) => r.sign === 'bmr').map((r) => r.region).sort()).toEqual([towns[0].id, towns[1].id].sort());
+    air(g, towns[2], { mission: 'night', attLost: 9 });
+    air(g, towns[3], { mission: 'night', attLost: 5 });
+    air(g, towns[4], { mission: 'night', attLost: 30, won: false });
+    for (const r of fields(g).slice(1, 5)) air(g, r, { attNat: ME, defNat: 'POL', attLost: 3 });
+    const rows = order(card(g, mark)).filter((r) => r.sign === 'bmr');
+    expect(rows.filter((r) => r.tone === 'good')).toHaveLength(4);
+    const one = rows.filter((r) => r.tone === 'bad');
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ place: 'Five provinces', tag: 'HIT', region: towns[2].id, figures: [{ n: '47', label: 'shot down' }],
+      line: `Their bombers hit factories in ${name(towns[2])}, ${name(towns[3])}, ${name(towns[1])} and ${name(towns[0])} by night. They were beaten off over ${name(towns[4])}.` });
+    // It opens the report of the heaviest raid that hit.
+    expect(one[0].report).toEqual({ type: 'air', id: g.airReports.find((r) => r.region === towns[2].id)!.id });
+  });
   it('a sky won and then lost is lost, whoever flew at whom', () => {
     const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
     air(g, a, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 5, defLost: 8 });

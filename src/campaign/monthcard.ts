@@ -558,6 +558,8 @@ const STORY_MEN = { great: 12 * CORPS_MEN, small: 4 * CORPS_MEN };
 const CAMPAIGN_DECIDED = /'s? (short|long|bold) campaign is (won|lost): (.+)\.$/, PEACE_HEAD = /^Peace between .+ and .+$/;
 /** How many honours have a row each; the rest are one row that counts them. */
 const HONOUR_ROWS = 3;
+/** From so many places bombed for their factories in a month, the raids on his side's factories are one row that names them. */
+const RAIDED_ROWS = 3;
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
 const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
 const NEWS_GATES = 1, NEWS_LANDING = 2, NEWS_AIRBORNE = 3, NEWS_SIEGE_LAID = 5;
@@ -1947,6 +1949,23 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (told.band) banded.splice(banded.indexOf(told.band), 1);
     if (told.goal) ranked.splice(ranked.indexOf(told.goal), 1);
     ranked.push({ row: told.row, sub: -1, weight: 0 });
+  }
+  // ---- The raids on his side's factories, one row ------------------------------------------------------------
+  // (Two German wars of 25 December 2026, 14 months each: "Their bombers hit its factories by night." stood on two to
+  // six of a card's seven rows, 62 times in all, and a siege or an ally's landing lay under the fold.) From three places
+  // on they are one row that names the heaviest first and opens the heaviest's report. The raid that leads keeps the
+  // lead, and what his own bombers did stays a row a target: he ordered each.
+  const bombed = ranked.filter((x) => x.flew && !x.flew.att && x.row.picture === 'factories' && x.row !== card.lead);
+  if (bombed.length >= RAIDED_ROWS) {
+    const hit = bombed.filter((x) => x.flew!.hit), off = bombed.filter((x) => !x.flew!.hit), keep = hit[0] ?? bombed[0], row = keep.row;
+    const at = (xs: Ranked[], most: number): string => { const names = xs.map((x) => (named ? placeName(x.flew!.report.place) : x.flew!.report.place)); return names.length > most ? `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more` : listOf(names); };
+    const theirs = bombed.reduce((t, x) => t + x.flew!.theirs, 0), ours = bombed.reduce((t, x) => t + x.flew!.ours, 0);
+    row.head = hit.length ? `Bombers hit factories in ${at(hit, 4)}` : `The bombers are beaten off over ${at(off, 4)}`;
+    row.place = `${count(bombed.length)} ${card.lead?.picture === 'factories' && card.lead.tone === 'bad' ? 'more ' : ''}provinces`;
+    row.line = hit.length ? `Their bombers hit factories in ${at(hit, 4)}${hit.every((x) => x.flew!.report.mission === 'night') ? ' by night' : ''}.${off.length ? ` They were beaten off over ${at(off, 3)}.` : ''}` : `The bombers were beaten off over ${at(off, 4)}.`;
+    row.figures = theirs ? [{ n: num(theirs), label: 'shot down' }] : ours ? [{ n: num(ours), label: ours === 1 ? 'fighter lost' : 'fighters lost' }] : [];
+    row.facts = [{ n: num(bombed.reduce((t, x) => t + x.flew!.flown, 0)), label: 'aircraft came' }, { n: num(ours), label: 'lost' }, { n: num(theirs), label: 'of theirs shot down' }];
+    for (const x of bombed) if (x !== keep) ranked.splice(ranked.indexOf(x), 1);
   }
   card.bands = banded.slice(0, 2).map((b) => b.band);
   // An item that finds no band keeps its class's colour (red for a warning, brass for the rest) and sits above the first
