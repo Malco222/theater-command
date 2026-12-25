@@ -127,7 +127,9 @@ describe('the switch (off by default, bit for bit as before)', () => {
   });
 
   it('on through the environment, the bridge, or the call', () => {
-    expect(flyKinds(['ground', 'night'])).toEqual(['ground']);
+    // (25 December 2026: the night raid is a kind of its own since, tests/air-night.test.ts. A name nobody knows is dropped.)
+    expect(flyKinds(['ground', 'night'])).toEqual(['ground', 'night']);
+    expect(flyKinds(['ground', 'moonshine'])).toEqual(['ground']);
     flyKinds([]);
     (globalThis as { TC_FLY?: string }).TC_FLY = 'ground';
     try { expect(flyKinds()).toEqual(['ground']); } finally { delete (globalThis as { TC_FLY?: string }).TC_FLY; }

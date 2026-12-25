@@ -138,13 +138,27 @@
 //                                   battle in the air (row flyFullRaid).
 //   TC.airKinds([kinds])         -> { kinds }: release 2's further kinds of air battle, each behind its own switch, all
 //                                   off until switched on here (src/battle/air/ticket.ts MORE_KINDS; today 'ground', a
-//                                   raid on troops). With a list, those kinds are offered from then on (an empty list
+//                                   raid on troops, and 'night', a night raid: its own words below). With a list, those kinds are offered from then on (an empty list
 //                                   switches them all off); with none, it only answers which are on. A raid on troops
 //                                   carries its troops on the ticket (place.marks) and each view (marks: { fire, cut,
 //                                   pieces }, the pieces changed since the view before); its events 'air:mark-hit' and
 //                                   'air:strafe' (/mnt/project-files/air-battles/every-kind/CONTRACT.md sections 2 to 4).
 //                                   Its own order: TC.battleOrder({ do: 'air:strafe', units }) sends fighters down on
 //                                   the troops now, { do: 'air:strafe', units, hold: true } keeps them up with the bombers
+//                                   A NIGHT RAID (src/battle/air/night.ts; row flyNight) carries on the ticket and the
+//                                   board place.dark { lamps, moon }: the searchlights round the target, and the moon
+//                                   (0..1, shown, never counted). Each view carries night { lamps (0 when the cloud keeps
+//                                   the lights off the raid), moon, flares: [{ colour: 'red'|'green', x, y, off, how:
+//                                   'good'|'fair'|'poor', at }] }, the target flares that have fallen; and each of the
+//                                   raid's bomber groups in extra: flares 'red'|'green' (which it will bomb on), been
+//                                   (it has gone round), round 0..1 (how much of its circle is flown), screw and rest 0..1
+//                                   (what is left of the corkscrew, and of the wait for the next), lit (the number of the
+//                                   searchlight that holds it). Events: 'air:flares' { colour, off, aim, how, x, y } as they
+//                                   fall, 'air:lit' { id, left } and 'air:unlit' { id } (with words only the first time a
+//                                   light finds each group), 'air:round' { wait }, 'air:corkscrew' { for }, and
+//                                   'air:bombs' extra flares and aim. Its own orders: { do: 'air:flares', units, wait:
+//                                   true } sends bombers round once more for the green flares, wait: false has them bomb
+//                                   on the red (and turns one back in off its circle); { do: 'air:corkscrew', units }.
 //   TC.airStart(kind, target, ids) -> { sky, view }: the air battle opens paused; sky is the board, sent once
 //                                   ({ w, h, scale, target, flakR, bands, place, title, date, att, def }: att and def
 //                                   { nat, adj, human }). Each view of an air battle also carries sky: { chance, fired,
@@ -706,6 +720,8 @@ function viewOut(s: Session, v: BattleView): Record<string, unknown> {
     // A raid on troops carries the troops under it (src/battle/air/troops.ts, release 2): the guns' fire, the cut so far
     // and the pieces changed since the view before. The air thread's; passed as it comes.
     ...((v as BattleView & { marks?: unknown }).marks ? { marks: (v as BattleView & { marks?: unknown }).marks } : {}),
+    // A night raid's flares, lights and moon (src/battle/air/night.ts; TC.airKinds 'night' above).
+    ...((v as BattleView & { night?: unknown }).night ? { night: (v as BattleView & { night?: unknown }).night } : {}),
   };
 }
 

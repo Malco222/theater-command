@@ -9,7 +9,7 @@ import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, f
 import { unitsDecide } from '../../campaign/units';
 import { planRaid, type RaidKind } from '../../campaign/airwar';
 import { armedAt } from '../../campaign/atom';
-import { cityDefences } from '../../campaign/citydefences';
+import { cityDefences, lightsAt } from '../../campaign/citydefences';
 import { placeName } from '../../campaign/game';
 import { seatsOf } from '../../campaign/bombers';
 import { orderRaid } from '../../campaign/turn';
@@ -25,6 +25,7 @@ import { bomberOf, designYear, fighterOf, type Role } from './doctrine';
 import { bomberGuns, fighterGuns } from './guns';
 import { groundOf, type AirGround } from './ground';
 import { shipPlace } from './ships';
+import { lampsAt } from './night';
 import { cloudOf } from './sky';
 import { troopPlace } from './troops';
 import { acesOf, type AirAce } from './aces';
@@ -37,7 +38,8 @@ import type { AirOutcome, AirPlace } from './types';
  * The raids that can be fought out in the first slice (ruling of 2026-11-17 17:51Z): the player's day raids and fights
  * for the sky. A night raid is not (the design director, b384(c)): its bombers' only choices on the field were their
  * height and whether to jettison, so the staff settles it, as it settles any raid. The sim keeps what it knows of the
- * night for the day it has choices worth giving the player.
+ * night for the day it has choices worth giving the player: since 25 December that day is behind a switch, MORE_KINDS'
+ * 'night' (night.ts: which target flares to bomb on, and the corkscrew).
  */
 export const FOUGHT_KINDS: RaidKind[] = ['bomb', 'superiority'];
 
@@ -54,10 +56,10 @@ export const SHIP_KINDS: RaidKind[] = ['harbour', 'fleet'];
  * The raids release 2 can fight out beside those, each behind a switch that is off until the kind has passed its gate
  * (Brian, 24 November 2026: "i want every air battle playable"; "if a bomber group is bombing troops instead of a
  * factory or town and they get intercepted than i want that playable"; the design director's rulings of 22:28Z,
- * design-director/air-every-battle-1124.md). A raid on troops is the first. With none switched on, a raid is ticketed
- * exactly as before.
+ * design-director/air-every-battle-1124.md). A raid on troops is the first; a night raid the second (the owner, 25
+ * December 2026, night.ts). With none switched on, a raid is ticketed exactly as before.
  */
-export const MORE_KINDS: RaidKind[] = ['ground'];
+export const MORE_KINDS: RaidKind[] = ['ground', 'night'];
 let asked: RaidKind[] = [];
 /**
  * The switch: the kinds of MORE_KINDS that are offered. The battle bridge sets them (TC.airKinds), a cloud run or a
@@ -99,7 +101,8 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
   // A kind of release 2 is offered only where it can be opposed (the design director, 22:28Z, rule 2): enemy fighters
   // may rise, or the guns round the target are more than light. Otherwise the staff flies it, and the card says why.
   // (Until the raid card's band is built, by the fighters the assessment has rising: the 22:10Z fog ruling's to do.)
-  if (more && a.D <= 0 && a.aa <= 0) return { ticket: null, why: 'No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it.' };
+  // (By night the searchlights and the light guns every target has are opposition enough: the flares still give a choice.)
+  if (more && a.D <= 0 && a.aa <= 0 && !(m === 'night' && a.gunLoss > 0)) return { ticket: null, why: 'No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it.' };
   const fc = forecastAir(g, a, m, target);
   const C = AIR.combat;
   const night = m === 'night';
@@ -256,6 +259,9 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     saved: { att: AIR.pilots.away, def: AIR.pilots.home },
     ...(ships ? { ships } : {}),
     ...(marks ? { marks } : {}),
+    // A night raid flown by the player (release 2, night.ts): the searchlights round the target, by the guns and the
+    // levels of lights built there, and the moon, drawn from the battle's own seed.
+    ...(more && night ? { dark: { lamps: lampsAt(lightsAt(g, target), a.guns.heavy), moon: Math.round((hashString(`moon:${seed}`) % 1000) / 10) / 100 } } : {}),
     // When it is fought, the aircraft each side's groups are, as the 3D game draws them (doctrine.ts), and their guns
     // that month (guns.ts).
     when,
@@ -283,7 +289,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),
@@ -405,6 +411,7 @@ export function foughtAir(o: AirOutcome): FoughtAir {
     ...(o.gaveUp ? { gaveUp: o.gaveUp } : {}), ...(o.sunk ? { sunk: o.sunk } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.staff ? { staff: o.staff } : {}), ...(o.rolls ? { rolls: o.rolls } : {}),
     ...(Object.keys(fell).length ? { fell, shot } : {}), ...(Object.keys(guns).length ? { guns } : {}),
     ...(o.day ? { day: { aim: o.day.aim, told: [...o.day.told] } } : {}),
+    ...(o.night ? { night: { aim: o.night.aim, told: [...o.night.told] } } : {}),
     ...(o.aces ? { aces: { seen: o.aces.seen.map((a) => ({ ...a })), told: [...o.aces.told] } } : {}),
   };
 }

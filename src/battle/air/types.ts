@@ -12,6 +12,7 @@ import type { AirGround } from './ground';
 import type { Form, Pass, Role, Style, When } from './doctrine';
 import type { Loadout } from './guns';
 import type { ShipPlace, Strike } from './ships';
+import type { DarkPlace } from './night';
 import type { MarkPlace } from './troops';
 import type { AirCloud } from './sky';
 import type { AceBack, AirAce } from './aces';
@@ -230,6 +231,8 @@ export interface AirPlace {
   ships?: ShipPlace | null;
   /** A raid on troops (release 2): the army under the raid as pieces on the board, and the campaign's law for it (troops.ts). */
   marks?: MarkPlace | null;
+  /** A night raid flown by the player (release 2, night.ts): the searchlights round the target and the moon. Absent for any other raid. */
+  dark?: DarkPlace;
   /**
    * How the computer flies the defence (styles.ts; the tactics panel's item 5, ruling 239): the share of its weight
    * sent at the escort, and how far its staff climbs above a raid radar warned it of. Absent for a human defender,
@@ -388,6 +391,8 @@ export interface AirOutcome {
    * x aim in the campaign, as on the field; 1 but on a raid on a province), and the after card's account of the day.
    */
   day?: { aim: number; told: string[] };
+  /** (A night raid, night.ts) How its bombs counted, by the flares they fell on (1 the average night), and the after card's line on them. */
+  night?: { aim: number; told: string[] };
   /** (Switch 'aces', aces.ts) The aces seen in the battle, what each scored and whether he fell, and the after card's lines on them and the veteran crews. */
   aces?: { seen: AceBack[]; told: string[] };
   /** And, where damage control is in play (ruling 240), those its repair parties kept afloat (ShipBook.kept). */
