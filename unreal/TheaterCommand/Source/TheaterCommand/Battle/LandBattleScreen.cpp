@@ -3078,6 +3078,31 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Fit = FMath::Max(1, static_cast<int32>((Room + CardGap) / (CW + CardGap)));
 			First = FMath::Clamp(CardFirst, 0, Count - Fit);
 		}
+		// (the plainer screen in a big battle, release 2: at Voronezh, a campaign battle of 68 units drawn in the cloud on
+		// 25 December 2026, eight cards are in view, the arrows turned the row one card at a press, sixty presses to its
+		// end, and a unit taken in hand on the field kept its card out of sight. An army of more than two rows full is
+		// turned a row at a press; and when the units in hand change and none of them has its card in view, the row turns
+		// so that it begins with the first of them. Only then: the arrows still turn the row freely while he holds a unit.)
+		CardStep = bClear && bScroll && Count > 2 * Fit ? Fit : 1;
+		{
+			int32 HandFirst = -1, HandCount = 0;
+			bool bHandInView = false;
+			for (int32 K = 0; K < Count; ++K)
+			{
+				if (Mine[K]->bChosen)
+				{
+					HandFirst = HandFirst < 0 ? K : HandFirst;
+					++HandCount;
+					bHandInView = bHandInView || (K >= First && K < First + Fit);
+				}
+			}
+			const int32 HandMark = HandFirst < 0 ? -1 : Mine[HandFirst]->Block * 1000 + HandCount;
+			if (bClear && bScroll && HandMark != CardHand && HandFirst >= 0 && !bHandInView)
+			{
+				First = FMath::Clamp(HandFirst, 0, Count - Fit);
+			}
+			CardHand = HandMark;
+		}
 		CardFirst = First;
 		// (the UI director, 20:52Z: line 1 the full name alone, bold at about 13 px as Brian sees it; line 2 the kind word at
 		// about 12, and at its right the command chip and at most one mark of how it stands)
@@ -4759,8 +4784,9 @@ void SLandBattleScreen::Do(const FString& Action)
 	}
 	else if (Action == TEXT("cards:next") || Action == TEXT("cards:back"))
 	{
-		// (the card row scrolled a card at a time; the painting keeps it in range)
-		CardFirst = FMath::Max(0, CardFirst + (Action == TEXT("cards:next") ? 1 : -1));
+		// (the card row scrolled a card at a time, or a row at a time on the plainer screen where the army fills more than
+		// two rows (CardStep, set by the painting); the painting keeps it in range)
+		CardFirst = FMath::Max(0, CardFirst + (Action == TEXT("cards:next") ? CardStep : -CardStep));
 	}
 	else if (Action.StartsWith(TEXT("pick:")))
 	{
