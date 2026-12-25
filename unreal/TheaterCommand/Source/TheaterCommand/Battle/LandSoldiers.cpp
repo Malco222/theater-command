@@ -16,35 +16,33 @@ namespace
 		return std::string(Utf8.Get(), static_cast<size_t>(Utf8.Length()));
 	}
 
-	/** A file's text as its bytes stand: these are plain UTF-8, and reading 10 MB of numbers into Unreal's two-byte letters
-	 * and back again was a sixth of the work. A file in two-byte letters still goes that way round. */
-	bool TextOf(const FString& Path, std::string& Out)
-	{
-		TArray<uint8> Bytes;
-		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent))
-		{
-			return false;
-		}
-		int32 From = 0;
-		if (Bytes.Num() >= 2 && ((Bytes[0] == 0xFF && Bytes[1] == 0xFE) || (Bytes[0] == 0xFE && Bytes[1] == 0xFF)))
-		{
-			FString Wide;
-			FFileHelper::BufferToString(Wide, Bytes.GetData(), Bytes.Num());
-			Out = Bytes8(Wide);
-			return true;
-		}
-		if (Bytes.Num() >= 3 && Bytes[0] == 0xEF && Bytes[1] == 0xBB && Bytes[2] == 0xBF)
-		{
-			From = 3;
-		}
-		Out.assign(reinterpret_cast<const char*>(Bytes.GetData()) + From, static_cast<size_t>(Bytes.Num() - From));
-		return true;
-	}
-
 	FString Folder()
 	{
 		return FPaths::ProjectContentDir() / TEXT("Models/Soldiers");
 	}
+}
+
+bool LandSoldiers::TextOf(const FString& Path, std::string& Out)
+{
+	TArray<uint8> Bytes;
+	if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent))
+	{
+		return false;
+	}
+	int32 From = 0;
+	if (Bytes.Num() >= 2 && ((Bytes[0] == 0xFF && Bytes[1] == 0xFE) || (Bytes[0] == 0xFE && Bytes[1] == 0xFF)))
+	{
+		FString Wide;
+		FFileHelper::BufferToString(Wide, Bytes.GetData(), Bytes.Num());
+		Out = Bytes8(Wide);
+		return true;
+	}
+	if (Bytes.Num() >= 3 && Bytes[0] == 0xEF && Bytes[1] == 0xBB && Bytes[2] == 0xBF)
+	{
+		From = 3;
+	}
+	Out.assign(reinterpret_cast<const char*>(Bytes.GetData()) + From, static_cast<size_t>(Bytes.Num() - From));
+	return true;
 }
 
 TSet<FString> LandSoldiers::FilesOf(const LandFeed::Recording& Rec, const LandMen::Crowd& Rows, bool bSectionGunners)

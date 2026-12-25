@@ -6068,8 +6068,15 @@ void ALandBattle::MakeArmour()
 		}
 	}
 	const FString Folder = FPaths::ProjectContentDir() / TEXT("Models/Battle");
-	const LandKit::Battle::ReadFn Read = [Folder](const std::string& FileName, std::string& OutText)
+	// (tc.Speed.QuickField 8: the models of both sides' vehicles read and painted over the cores, their files' bytes taken as
+	// they are; only while the battle opens: one that turns up in the fight is read alone)
+	const bool bQuick = (TheaterSpeed::QuickField() & 8) != 0;
+	const LandKit::Battle::ReadFn Read = [Folder, bQuick](const std::string& FileName, std::string& OutText)
 	{
+		if (bQuick)
+		{
+			return LandSoldiers::TextOf(Folder / LandParts::Wide(FileName), OutText);
+		}
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *(Folder / LandParts::Wide(FileName))))
 		{
@@ -6245,7 +6252,16 @@ void ALandBattle::MakeArmour()
 		}
 	}
 	const bool bFates = !S.FatesTable.Ways().empty();
-	if (!Armour->Load(S.RecText, Read, GroundAt, bFates ? &S.FatesTable : nullptr, S.Rec.Seed ? S.Rec.Seed : 1, Error))
+	if (bQuick)
+	{
+		Armour->SetRun([](int Count, const std::function<void(int)>& Job) { ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced); });
+	}
+	const double KitFrom = LandParts::Seconds();
+	const bool bKit = Armour->Load(S.RecText, Read, GroundAt, bFates ? &S.FatesTable : nullptr, S.Rec.Seed ? S.Rec.Seed : 1, Error);
+	Armour->SetRun(LandKit::Battle::RunFn()); // (the battle's own frames give it theirs, tc.Speed.NewsCores)
+	UE_LOG(LogTheater, Display, TEXT("Land battle: %d models of tanks, guns and lorries read and painted in %.0f ms%s"), static_cast<int32>(Armour->Models().size()), (LandParts::Seconds() - KitFrom) * 1000.0,
+		bQuick ? TEXT(" over the cores (tc.Speed.QuickField)") : TEXT(""));
+	if (!bKit)
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Land battle: the tanks could not be made (%s): none are drawn."), *LandParts::Wide(Error));
 		return;

@@ -1,7 +1,7 @@
 // tc.Speed.QuickField (the speed thread, 25 December 2026): what is done on more than one core between the click on a land
 // battle and its field, the one long frame of 3 to 8 s in which the campaign's map stands still on the Mac. The sum of
 // 1 the soldiers' files read ahead (Battle/LandSoldiers), 2 the ground shaped by many hands (LandField::Field::Share),
-// 4 its meshes and its things' worked out over the cores. Held here: 0 as it comes with no row on the ship list, the old way
+// 4 its meshes and its things' worked out over the cores, 8 the vehicles' models read over them. Held here: 0 as it comes with no row on the ship list, the old way
 // whole behind each part, nothing of the engine's objects touched from another core, and the words the night's reader goes
 // by. That the ground, the meshes and the men come out the same to the bit: Tools/quick_field/run.sh.
 // @ts-ignore (node's own modules)
@@ -29,6 +29,8 @@ const soldiers = source('Battle/LandSoldiers.cpp');
 const field = between(battle, '\nvoid ALandBattle::LayField()\n', '\nvoid ALandBattle::LayThings()\n');
 const things = between(battle, '\nvoid ALandBattle::LayThings()\n', '\nvoid ALandBattle::');
 const men = between(battle, '\nvoid ALandBattle::MakeMen()\n', '\nvoid ALandBattle::');
+const armour = between(battle, '\nvoid ALandBattle::MakeArmour()\n', '\nvoid ALandBattle::');
+const kit = source('Battle/LandKit.cpp');
 const night: string = readFileSync(`${game}/Tools/speed_night/night-speed.sh`, 'utf8');
 /** The bodies of a text's ParallelFor calls, each to the line that closes it. */
 const aside = (text: string): string[] => text.split('ParallelFor(').slice(1).map((rest) => rest.slice(0, rest.search(/\n\t+\}, |\}, EParallel/) + 1));
@@ -41,12 +43,13 @@ describe('a land battle\'s field made ready over the cores', () => {
     expect(source('Campaign/TheaterSpeed.h')).toContain(' *   tc.Speed.QuickField   0 (default).');
   });
 
-  it('does each of its three parts under its own figure, and all of them where they stood', () => {
+  it('does each of its four parts under its own figure, and all of them where they stood', () => {
     expect(battle).toMatch(/if \(QuickField & 1\)\s*\{/);
     expect(battle).toMatch(/if \(QuickField & 2\)\s*\{\s*Lay\.Share = /);
     expect(field).toMatch(/if \(bStaticTiles && \(TheaterSpeed::QuickField\(\) & 4\)\)/);
     expect(things).toContain('const bool bQuick = (TheaterSpeed::QuickField() & 4) != 0;');
-    expect(battle.match(/TheaterSpeed::QuickField\(\)/g)).toHaveLength(3);
+    expect(armour).toContain('const bool bQuick = (TheaterSpeed::QuickField() & 8) != 0;');
+    expect(battle.match(/TheaterSpeed::QuickField\(\)/g)).toHaveLength(4);
     // (nobody else shares the ground out, so without the figure it is one hand's as before)
     expect(battle.match(/\.Share = /g)).toHaveLength(1);
     // (on one core the same loop runs in its own order on the game thread)
@@ -64,6 +67,21 @@ describe('a land battle\'s field made ready over the cores', () => {
     // (never left running behind a battle that is gone)
     expect(soldiers).toMatch(/LandSoldiers::FAhead::~FAhead\(\)\s*\{\s*Wait\(\);\s*\}/);
     expect(source('Battle/LandBattleState.h')).toContain('std::unique_ptr<LandSoldiers::FAhead> SoldiersAhead;');
+  });
+
+  it('reads the vehicles\' models over the cores only while the battle opens, and asks the engine for their sheets before', () => {
+    const run = armour.indexOf('Armour->SetRun([]'), load = armour.indexOf('Armour->Load(S.RecText'), back = armour.indexOf('Armour->SetRun(LandKit::Battle::RunFn());');
+    expect(armour.slice(run - 40, run)).toMatch(/if \(bQuick\)\s*\{\s*$/);
+    expect(load).toBeGreaterThan(run);
+    expect(back).toBeGreaterThan(load);
+    // (LoadLook, on the caller's thread, asks for the text, the sheet and the coat, and only notes the rest; one that turns
+    // up in the fight it reads itself, as before)
+    const look = between(kit, 'bool Battle::LoadLook(', 'bool Battle::ReadAsked(');
+    expect(look.indexOf('Skins(File, SkinBytes)')).toBeLessThan(look.indexOf('if (Asking)'));
+    expect(look).toContain('if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr))');
+    const read = between(kit, 'bool Battle::ReadAsked(', 'bool ReadFireOdds(');
+    for (const word of ['Skins(', 'OwnCoat', 'OwnMachine', 'Reader(']) expect(read, word).not.toContain(word);
+    expect(kit).toContain('Asking = Run ? &Ahead : nullptr;');
   });
 
   it('touches no object of the engine\'s from another core', () => {
@@ -94,9 +112,9 @@ describe('the night\'s launch that times it', () => {
   const piece = between(night, '\nlandopen() {', '\n# every picture of the project made ready once');
 
   it('is one more way of speed-landopen, in a game that has the switch', () => {
-    expect(piece).toContain('has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=7;');
+    expect(piece).toContain('has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=15;');
     expect(piece).toContain('$TELLSTILL" $quick "$bare"; do');
-    expect(piece).toContain('*QuickField=7) told+=("$n-$i=the field over the cores");;');
+    expect(piece).toContain('*QuickField=15) told+=("$n-$i=the field over the cores");;');
   });
 
   it('is read by the words the game writes', () => {
@@ -109,7 +127,10 @@ describe('the night\'s launch that times it', () => {
         "Land battle: the ground's things by their parts, ms: the clutter sampled 31, before those seconds; in them the kinds sorted 12, the meshes' buffers filled ahead 44 over the cores (tc.Speed.QuickField), the meshes 90, their copies' places 60, the copies handed over 300, the rest 15"],
       ['Land battle: %s opened: the ground built in %.2f s and laid in %.2f s, the men in %.2f s (%d), the tanks in %.2f s (%d)%s',
         'Land battle: normandy-1944 opened: the ground built in 0.61 s and laid in 1.02 s, the men in 0.31 s (412), the tanks in 0.40 s (11)'],
+      ['Land battle: %d models of tanks, guns and lorries read and painted in %.0f ms%s',
+        'Land battle: 9 models of tanks, guns and lorries read and painted in 118 ms over the cores (tc.Speed.QuickField)'],
     ];
+    said.push(said.splice(3, 1)[0]); // (the opened line is the last of them)
     for (const [words] of said) expect(battle, words).toContain(words);
     const out = mkdtempSync(join(tmpdir(), 'quick-'));
     const say = (s: string, words: string): string => `[2026.12.25-04.17.${s}][  1]LogTheater: Display: ${words}\n`;
@@ -118,7 +139,7 @@ describe('the night\'s launch that times it', () => {
     try {
       const read: string = execFileSync('python3', ['-I', `${game}/Tools/speed_night/landopen.py`, out, 'q=the field over the cores'], { encoding: 'utf8' });
       expect(read).toMatch(/the field over the cores +3\.1 s /);
-      expect(read).toContain('before the field: the ground shaped 0.61 s, the men 0.31, the tanks 0.40, the field laid 1.02');
+      expect(read).toContain('before the field: the ground shaped 0.61 s, the men 0.31, the tanks 0.40 (9 models in 118 ms), the field laid 1.02');
       expect(read).toContain("of the laying, ms: the clutter sampled 31, the things' kinds sorted 12, their buffers filled ahead 44, their meshes 90, the copies' places 60, the copies handed over 300, the rest 15");
       expect(read).toContain('over the cores (tc.Speed.QuickField): 10 soldier files read while the ground was shaped, 1.61 s of work, 0.12 s waited for; 462 ground meshes filled in 0.21 s');
     } finally {

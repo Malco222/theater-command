@@ -34,6 +34,7 @@ MADE = re.compile(r"Land battle: \S+ opened: the ground built in ([\d.]+) s and 
 FILES = re.compile(r"Land battle: (\d+) soldier files and their gore twins read while the ground was shaped \(tc\.Speed\.QuickField\): ([\d.]+) s of work on the other cores, ([\d.]+) s waited for")
 FILLED = re.compile(r"Land battle: (\d+) of those meshes were filled over the cores first, in ([\d.]+) of those seconds \(tc\.Speed\.QuickField\)")
 THINGS = re.compile(r"Land battle: the ground's things by their parts, ms: the clutter sampled (\d+), .*?the kinds sorted (\d+), the meshes' buffers filled ahead (\d+).*?, the meshes (\d+), their copies' places (\d+), the copies handed over (\d+), the rest (\d+)")
+KIT = re.compile(r"Land battle: (\d+) models of tanks, guns and lorries read and painted in (\d+) ms")
 STOP, WINDOW, APART = 100.0, 10.0, 2.0
 
 
@@ -45,7 +46,7 @@ def clock(line):
 def read(path):
     """The first land battle of a log: its times and what the game said of it; None where there is none."""
     got = {"click": None, "field": None, "stops": [], "piece": None, "card": None, "lifted": None, "cloth": None, "ahead": None,
-           "made": None, "files": None, "filled": None, "things": None}
+           "made": None, "files": None, "filled": None, "things": None, "kit": None}
     with (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8", errors="replace") as f:
         for line in f:
             now = clock(line)
@@ -59,7 +60,7 @@ def read(path):
                 got["field"] = now
             if got["click"]:
                 # (told while the field is laid, before the line that ends it, and the last of them with that line)
-                for key, what in (("files", FILES), ("filled", FILLED), ("things", THINGS), ("made", MADE)):
+                for key, what in (("files", FILES), ("filled", FILLED), ("things", THINGS), ("kit", KIT), ("made", MADE)):
                     m = what.search(line)
                     if m and got[key] is None:
                         got[key] = m.groups()
@@ -104,7 +105,8 @@ def main():
         stops += " (+%d)" % more if more else ""
         print("%-28s %12.1f s %13s %9s  %-34s %12.1f s" % (what or name, wait, got["piece"][0] + " ms" if got["piece"] else "under 50 ms", got["piece"][1] + " ms" if got["piece"] else "", stops, wait + last))
         if got["made"]:
-            print("    before the field: the ground shaped %s s, the men %s, the tanks %s, the field laid %s" % (got["made"][0], got["made"][2], got["made"][3], got["made"][1]))
+            print("    before the field: the ground shaped %s s, the men %s, the tanks %s%s, the field laid %s" % (
+                got["made"][0], got["made"][2], got["made"][3], " (%s models in %s ms)" % got["kit"] if got["kit"] else "", got["made"][1]))
         if got["things"]:
             print("    of the laying, ms: the clutter sampled %s, the things' kinds sorted %s, their buffers filled ahead %s, their meshes %s, the copies' places %s, the copies handed over %s, the rest %s" % got["things"])
         if got["files"] or got["filled"]:

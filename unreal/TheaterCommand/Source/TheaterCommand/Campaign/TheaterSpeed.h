@@ -649,8 +649,10 @@ class APlayerController;
  *                         (LandField::Field::Share; 1.2 s); 4: the ground's meshes, the clutter's sample, the things' kinds and
  *                         their meshes' buffers worked out over the cores, and only finished on the game thread, past
  *                         Unreal's editing format as tc.Speed.StraightMesh does (Battle/StraightMesh.h's Prepare and Finish;
- *                         4.2 s with the laying itself). 7: all three. The same ground to the bit (Tools/quick_field), the
- *                         same men, the same meshes and copies in the same order. Read as a battle opens; the log's lines
+ *                         4.2 s with the laying itself); 8: the models of its tanks, guns and lorries read and painted
+ *                         over the cores, a model each (LandKit::Battle::Load; 0.15 to 0.6 s). 15: all four. The same ground to
+ *                         the bit (Tools/quick_field), the same men and vehicles, the same meshes and copies in the same
+ *                         order. Read as a battle opens; the log's lines
  *                         "Land battle: the ground's things by their parts" and those that name this switch say what each
  *                         took.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
@@ -744,7 +746,7 @@ namespace TheaterSpeed
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
 	bool WarmTwins(); // (tc.Speed.WarmTwins, with tc.Speed.WarmField) and a twin of every kind of instanced mesh the battle has made, drawn yet or not: false as before
-	int32 QuickField(); // (tc.Speed.QuickField) a land battle's field made ready over the cores: the sum of 1 the soldiers' files, 2 the ground, 4 the meshes; 0 all on the game thread, as before
+	int32 QuickField(); // (tc.Speed.QuickField) a land battle's field made ready over the cores: the sum of 1 the soldiers' files, 2 the ground, 4 the meshes, 8 the vehicles' models; 0 all on the game thread, as before
 	bool BattleCard(); // (tc.Speed.BattleCard) a live land battle opens behind a title card, from before its field is laid until its picture runs: false the map and then the field standing still, as before
 	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
 	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before

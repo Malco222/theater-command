@@ -830,7 +830,10 @@ namespace LandKit
 		/** (tc.Speed.NewsCores) Extend's working out again and Update's posing spread over the cores, a stretch of the
 		 * vehicles each: every vehicle has only her own words, and the ground is asked from several threads at once.
 		 * Every vehicle and every event the same to the bit, in the same order (Tools/land_news). Empty: one vehicle after
-		 * another on the caller's thread, as before. May be given or taken back between any two calls. */
+		 * another on the caller's thread, as before. May be given or taken back between any two calls.
+		 * (tc.Speed.QuickField) And Load's models read and painted over the cores, a model each, once all of them are known:
+		 * Read, Skins, OwnMachine and OwnCoat are still asked on the caller's thread, one after another; Skinned on any. The
+		 * same models to the bit, and the same first fault (Tools/quick_field). */
 		void SetRun(RunFn InRun) { Run = std::move(InRun); }
 
 		/** Poses every vehicle at battle time T; what happened since the last Update is added to Events. */
@@ -929,8 +932,23 @@ namespace LandKit
 		std::vector<size_t> Due; // (Extend with it: the vehicles to work out again)
 		std::vector<std::vector<Event>> RunOut; // (Update with it: what each stretch's vehicles did)
 
+		/** (Load with Run) A model asked for and not read yet: what it is read from, and its place in Looks. */
+		struct AskedLook
+		{
+			std::string Key, Called, Text, Skin, Why;
+			Dress Wants;
+			Model* Into = nullptr;
+			bool bSkin = false, bRead = false;
+		};
+		std::vector<AskedLook>* Asking = nullptr; // (while Load asks for its models: LoadLook only notes them here)
+		/** Reads them all over the cores. False: the first of them, in the order asked, that could not be read, and why; it and
+		 * those after it are out of Looks again. */
+		bool ReadAsked(std::vector<AskedLook>& Them, std::string& OutError);
+		/** Load's asking: every model its tracks need, and a live header's blocks name. */
+		bool AskLooks(const std::vector<TrackWords>& Tracks, std::string& OutError);
+
 		const Block* BlockOf(int Id) const;
-		/** The model for a vehicle of block B in Role, read and painted if it is not yet; its key into Looks. */
+		/** The model for a vehicle of block B in Role, read and painted if it is not yet (or noted in Asking); its key into Looks. */
 		bool LoadLook(const Block& B, const std::string& Role, std::string& OutKey, std::string& OutError, const std::string& Carrier = std::string(),
 			const std::map<std::string, std::string>& Choose = {});
 		/** How a kill looks (its fate key, and whether it brews up) from the picker, her end first drawn by her fire odds

@@ -67,6 +67,10 @@ namespace LandSoldiers
 	 * a crowd that has read armies.json. bSectionGunners: the sections' machine gunners too (the trial "gunners"). */
 	TSet<FString> FilesOf(const LandFeed::Recording& Rec, const LandMen::Crowd& Rows, bool bSectionGunners);
 
+	/** A file's text as its bytes stand (these are plain UTF-8: to read 10 MB of numbers into Unreal's two-byte letters and
+	 * back again was a sixth of a soldier's file; one in two-byte letters still goes that way round). On any thread. The
+	 * tanks' files are read so too under tc.Speed.QuickField. */
+	bool TextOf(const FString& Path, std::string& Out);
 	/** One file read. On any thread. */
 	FMan Read(const FString& Army, const FHow& How);
 	/** The twin of a man read so, dressed as he is. On any thread; Own is only read. bDetail: Own is the detailed one. */
