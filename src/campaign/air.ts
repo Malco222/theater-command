@@ -884,6 +884,24 @@ export function fightersOverFrom(g: Game, region: number, against: string): Map<
 export const skyOnLand = (g: Game): { land: number; attack: number; defence: number; both: boolean } =>
   airWar(g) ? { land: AIRWAR.sky.land, attack: AIRWAR.sky.attack, defence: AIRWAR.sky.defence, both: true } : { land: AIR.sky.land, attack: 0.3, defence: 0.2, both: false };
 
+// (Speed, the far map: the month's wait, 25 December 2026.) The air over a battle, kept while a staff only asks. A
+// staff weighing a landing asks the odds of the same shore for one force after another, and each asking counted every
+// air group within reach of it again for both sides, and every group on call. Who can fly over a place changes only
+// when something is ordered, flown or fought, so between a staff's own orders the count of each side over each place
+// is made once (`skyReadingKept`), and given up by the staff at each order. Outside such a reading nothing is kept.
+// What is kept: airOverBattle's count by sides and place, and closeOf's groups on call by sides, place and whose sky.
+export interface SkyKept { g: Game | null; over: Map<string, number>; close: Map<string, CloseSide> }
+let skyNow: SkyKept | null = null;
+export const skyKept = (): SkyKept => ({ g: null, over: new Map(), close: new Map() });
+/** Runs `f` with the air over battles kept in `kept`: for a staff's questions between two of its own orders, never round an order. */
+export function skyReadingKept<T>(g: Game, kept: SkyKept, f: () => T): T {
+  if (skyNow) return f();
+  if (kept.g !== g) { kept.g = g; kept.over.clear(); kept.close.clear(); }
+  skyNow = kept;
+  try { return f(); } finally { skyNow = null; }
+}
+const closeCopy = (c: CloseSide): CloseSide => ({ W: c.W, share: c.share, strikes: c.strikes, groups: c.groups.map((k) => ({ ...k })) });
+
 /**
  * The aircraft a side can bring over a battle in the air war (ruling 227, b444 and b446): the fighters of every group
  * within its fighters' reach of the place and the bombers within its bombers' reach, of the nations on that side and of
@@ -891,6 +909,14 @@ export const skyOnLand = (g: Game): { land: number; attack: number; defence: num
  * the Soviet row) and at one everywhere else: raw numbers mislead.
  */
 export function airOverBattle(g: Game, side: Set<string>, foes: Set<string>, region: number): number {
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
+  if (!K) return airOverNow(g, side, foes, region);
+  const k = `${[...side].join(',')}|${[...foes].join(',')}|${region}`;
+  let v = K.over.get(k);
+  if (v === undefined) K.over.set(k, (v = airOverNow(g, side, foes, region)));
+  return v;
+}
+function airOverNow(g: Game, side: Set<string>, foes: Set<string>, region: number): number {
   const on = new Map<string, boolean>();
   const ours = (nat: string): boolean => {
     let v = on.get(nat);
@@ -1082,6 +1108,15 @@ export const closeEdge = (W: number): number => CLOSE.most * Math.min(1, Math.ma
  * fighters x reach x airfields x readiness x technology x fuel. `underFoe`: the other side holds the sky over it.
  */
 export function closeOf(g: Game, nats: Set<string>, enemies: Set<string>, region: number, underFoe = false): CloseSide {
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
+  if (!K) return closeNow(g, nats, enemies, region, underFoe);
+  // (The asker writes its share and strikes into what it is handed, so a copy is kept and a copy handed out.)
+  const k = `${[...nats].join(',')}|${[...enemies].join(',')}|${region}|${underFoe ? 1 : 0}`;
+  let v = K.close.get(k);
+  if (v === undefined) K.close.set(k, (v = closeCopy(closeNow(g, nats, enemies, region, underFoe))));
+  return closeCopy(v);
+}
+function closeNow(g: Game, nats: Set<string>, enemies: Set<string>, region: number, underFoe: boolean): CloseSide {
   const out: CloseSide = { W: 0, share: 0, strikes: 0, groups: [] };
   if (!closeRules(g)) return out;
   // Weather (ruling 127): under a closed sky over the battle nobody flies on call, and a group whose own sky is closed,

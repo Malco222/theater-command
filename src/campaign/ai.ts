@@ -7,7 +7,7 @@ import { phantoms } from './spyops';
 import { chartDist } from './wrap';
 import plan from '../../data/campaign/plan-historical.json';
 import theatreData from '../../data/campaign/theatres.json';
-import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, whyNotBase } from './air';
+import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, skyKept, skyReadingKept, whyNotBase } from './air';
 import { aiProduction, aiTeams, armyWorn, gunsWanted, income } from './economy';
 import { planSet } from './plannow';
 import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
@@ -2574,12 +2574,13 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     else cameFor.set(c.id, r.id);
   }
   const forShore = (c: Corps, r: Region): boolean => { const f = cameFor.get(c.id); return f === undefined || f === r.id; };
-  // (Speed, the month's wait: the seas are read once between this staff's own orders, and its eye made once, not again
-  // for every shore, harbour and force. A question is asked inside the reading (`ask`), an order never; each order
-  // gives up what was kept (`moved`). navy.ts seaReadingKept, staffknows.ts staffEyesKept.)
-  const seas = seaKept(), eyes = eyesKept();
-  const ask = <T>(f: () => T): T => seaReadingKept(g, seas, () => staffEyesKept(g, eyes, f));
-  const moved = (): void => { seas.r = null; eyes.eyes.clear(); };
+  // (Speed, the month's wait: the seas are read once between this staff's own orders, its eye made once and the air over
+  // each shore counted once, not again for every shore, harbour and force. A question is asked inside the reading
+  // (`ask`), an order never; each order gives up what was kept (`moved`). navy.ts seaReadingKept, staffknows.ts
+  // staffEyesKept, air.ts skyReadingKept.)
+  const seas = seaKept(), eyes = eyesKept(), skies = skyKept();
+  const ask = <T>(f: () => T): T => seaReadingKept(g, seas, () => staffEyesKept(g, eyes, () => skyReadingKept(g, skies, f)));
+  const moved = (): void => { seas.r = null; eyes.eyes.clear(); skies.over.clear(); skies.close.clear(); };
   // The nearest harbour with a force that will do, and that force. With `now`, only one that can sail this month.
   const pickFor = (r: Region, now: boolean): { q: Region; w: Corps[]; far: number; warned: boolean; sea: number } | null => {
     const defended = fought(r);
