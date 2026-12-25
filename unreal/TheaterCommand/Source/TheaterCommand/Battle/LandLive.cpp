@@ -626,6 +626,9 @@ namespace
 		// (A crew that bails out, filmed, release 2: Brian, 25 December 2026, "make it realistic and cinimatic feeling",
 		// "remember parachutes": AIR-SCENE.md item 185, AirBailFilm, AirBattleBailFilm.cpp. It needs the crews of item 176.)
 		{ TEXT("flyBailFilm"), TEXT("A crew bails out, filmed"), TEXT("In the battle in the air, once a battle, when the crew of a bomber going down bails out, the camera flies beside her as they leave, then goes down with one of them until he hangs under his parachute. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays with the formations."), TEXT("TheaterAirNoBailFilm"), false, TEXT("TheaterAirBailFilm") },
+		// (The first attack, filmed, release 2: Brian, 25 December 2026, "i want the air battles to be grand and epic feeling":
+		// AIR-SCENE.md item 201, AirClashFilm, AirBattleClashFilm.cpp.)
+		{ TEXT("flyClashFilm"), TEXT("The first attack, filmed"), TEXT("In the battle in the air, once a battle, when enemy fighters first dive at a formation of bombers, the camera goes in behind one of them, then flies beside the bomber he fires at, then goes in with the next and comes to rest beside the formation. About 15 to 30 seconds. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays with the formations."), TEXT("TheaterAirNoClashFilm"), false, TEXT("TheaterAirClashFilm") },
 		{ TEXT("flyRealWreck"), TEXT("Wreckage cut from the aircraft"), TEXT("When an aircraft breaks up, what falls is its own wing, tail, body and nose, in its own paint, torn ragged and scorched with broken ribs showing, and one that has lost a wing falls without it. Off: every piece is a flat grey board."), TEXT("TheaterAirNoRealWreck"), false, TEXT("TheaterAirRealWreck") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
 		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
@@ -948,7 +951,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyClashFilm, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

@@ -1188,6 +1188,28 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The first attack, filmed (AIR-SCENE.md item 201, release 2, 25 December 2026; the row flyClashFilm; Brian's "i want the air
+# battles to be grand and epic feeling"). air_clash_film_test, over every recorded raid, at the rules' height and at its real one:
+# one film a battle at the most, who it is with large in the picture and whom he goes for in it, no cloud between, no jolt, no
+# fast turn, nothing near the eye, never with the bomb run's eye or just before it, and his hand ending it; and the scene's
+# side, read from its source. Four raids at a time, about a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_clash_film_test.cpp" "$SRC/Battle/AirClashFilm.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_clash_film_test" -pthread; then echo "FAIL: air_clash_film_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_clash_film_test*.txt
+  if "$OUT/air_clash_film_test" --source "$SRC" > "$OUT/air_clash_film_test-source.txt" \
+    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+         for H in "" --high; do printf '%s\0%s\0%s\0' "$H" "$R" "$OUT/air_clash_film_test$H-$(basename "$R" .json).txt"; done
+       done | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_clash_film_test"; then
+    echo "pass: the first attack, filmed ($C)"
+  else
+    echo "FAIL: the first attack, filmed ($C; $OUT/air_clash_film_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_clash_film_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Staying with a ship (AIR-SCENE.md item 158, release 2, 24 December 2026; the row flyLockOn). air_ship_stay_test: a click
 # on or near a ship takes that ship; and for every ship of every recorded fleet, from the strategy camera's heights, the eye is
 # down to her in a few seconds, never in the sea, a hull or her smoke, with her side to it, and clear of her turned all round;

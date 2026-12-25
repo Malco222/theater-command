@@ -4962,3 +4962,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
    Tests: tests/battle-air-crash.test.ts; air_collide_test (also: a hit on a wing takes that wing, a fighter into her middle cuts her in two, two bombers come clear of one another); air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
    folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.
+201. **The first attack, filmed** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "make it realistic and cinimatic feeling"; the row "flyClashFilm", "The first attack, filmed", off until his card).
+   The moment a raid turns on, enemy fighters going in at the bombers, was a few dots from the strategy camera, a kilometre off. Once a battle the camera is taken for it (Battle/AirClashFilm, AirBattleClashFilm.cpp), 14 to 32 real
+   seconds at x1, in up to four takes:
+   - **in with the first**: 27 m behind a fighter as he goes in, the formation growing before him (2.6 to 5 air seconds);
+   - **beside the bomber he comes at**: off her far side, she large in the picture and he beyond her, larger and larger, his guns firing, until he rolls away under her; held a moment longer. Where he has brought her down she is
+     watched as she goes, until the first of her crew leaves her: a crew that bails out, filmed (item 185), may begin there;
+   - **in with the next**, where another goes in soon after: behind him to where he fires;
+   - **let go of him**: the eye slackens as he dives away under them, and comes to rest off the bombers, looking along them.
+   Only for a formation of five bombers or more, where someone is truly going in at one of them (his way passes her within 350 m). From beside her the eye tries three distances, six heights and six ways round, and takes the
+   first with the sun behind it, no cloud between and no other aircraft near.
+   Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
+   It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoClashFilm; for a run: -TheaterAirClashFilm. TC_REBUILD: nothing.
+   The log: "Air battle: the first attack, filmed: begins at air ... s, behind fighter ... as he goes in at bomber ...", "... beside bomber ...", "... in with fighter ...", "... over at air ... s".
+   Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
+   her, the formation large as it ends. Wrong: a wing across the lens, the camera swinging fast, the eye inside a cloud, a fighter who only flies past.

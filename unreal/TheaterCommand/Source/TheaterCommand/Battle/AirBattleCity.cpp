@@ -178,7 +178,7 @@ void AAirBattle::CityLook(double Real, bool bRunning)
 	Told.QuietFor = S.LookQuiet;
 	// (only the strategy camera's: not the close view, one aircraft ridden, the flyover, the bomb run's own eye, a question
 	// asked, a cut's black, a picture run or the timing eye)
-	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.ShipFilm.On() && !S.BailFilm.On()
+	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.ShipFilm.On() && !S.BailFilm.On() && !S.ClashFilm.On()
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (bWasOn || !S.Clock.bQuestion);
 	Told.bHomeward = S.Desk.Head().bWinding;
 	Told.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)

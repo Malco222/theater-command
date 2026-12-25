@@ -5,6 +5,7 @@
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
+#include "Battle/AirClashFilm.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
@@ -174,6 +175,13 @@ struct FAirBattleState
 	double BailQuiet = 0.0;
 	FVector BailAsked = FVector::ZeroVector;
 	std::vector<int> BailHand;
+	/** (Release 2) The Battle rules card's "The first attack, filmed" (FLandLive's rule "flyClashFilm"): the same of the enemy
+	 * fighters' first going in at the bombers (AirBattleClashFilm.cpp). Off, nothing of it runs. */
+	bool bClashFilm = false;
+	AirClashFilm ClashFilm;
+	double ClashQuiet = 0.0;
+	FVector ClashAsked = FVector::ZeroVector;
+	std::vector<int> ClashHand;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
