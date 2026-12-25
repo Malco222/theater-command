@@ -2117,7 +2117,7 @@ public:
 	/** True while the game plays something through by itself: the other countries' month, a newsreel, an announcement. */
 	bool IsBusyForSteps() const;
 	/** Answers what a month's end puts in the way, as a player in a hurry would: the question, the newsreel, the announcements, the replay. */
-	void StepThroughMonth();
+	void StepThroughMonth(bool bLetTourPlay = false); // (bLetTourPlay, "end-month	watched": the screens are answered, the tour of the month is not skipped)
 	bool RestoreCampaign(const FString& SaveText);
 	/**
 	 * Begins a grand campaign as this country from this month, with these dice, this level and this depth, as the opening

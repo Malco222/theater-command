@@ -655,6 +655,18 @@ class APlayerController;
  *                         order. Read as a battle opens; the log's lines
  *                         "Land battle: the ground's things by their parts" and those that name this switch say what each
  *                         took.
+ * (25 December 2026, the calm tour of a month's end; found by the whole-game thread in the Mac's logs of 24 December.)
+ *   tc.Speed.SteadyGlide  0 (default): the campaign eye's calm travel eases by each frame's own length. A stop of the
+ *                         tour near the player lays the whole war as it stood at that step in the frame that sends
+ *                         the eye on (some 0.4 s on the whole world), and the month's last picture is laid in the frame
+ *                         that sends it home (0.6 s): the frame after such a stall carries the eye most or all of its
+ *                         way in one step, a cut where the calm tour (tc.UI.SmoothMonth) meant a glide. 1: on a calm
+ *                         travel (the tour, the way home, a moment at the front) a long frame counts as a thirtieth of
+ *                         a second (as the sides view's fade has it), so the eye sets off from where it stood once the
+ *                         table moves again; and the way home's second and a half is of travel, not of the clock.
+ *                         Nothing drawn changes. The log's
+ *                         lines "Calm travel: a frame of N ms fell in the eye's travel ..." are written either way,
+ *                         in a flight and in a played month alike.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -748,6 +760,9 @@ namespace TheaterSpeed
 	bool WarmTwins(); // (tc.Speed.WarmTwins, with tc.Speed.WarmField) and a twin of every kind of instanced mesh the battle has made, drawn yet or not: false as before
 	int32 QuickField(); // (tc.Speed.QuickField) a land battle's field made ready over the cores: the sum of 1 the soldiers' files, 2 the ground, 4 the meshes, 8 the vehicles' models; 0 all on the game thread, as before
 	bool BattleCard(); // (tc.Speed.BattleCard) a live land battle opens behind a title card, from before its field is laid until its picture runs: false the map and then the field standing still, as before
+	constexpr float SteadyGlideStep = 1.0f / 30.0f; // (tc.Speed.SteadyGlide) the most seconds one frame counts for on the eye's calm travel
+	float GlideStep(float DeltaSeconds); // (tc.Speed.SteadyGlide) the seconds a frame counts for on the eye's calm travel: its own, as before, or at most SteadyGlideStep
+	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate); // (tc.Speed.SteadyGlide) the log's line when a long frame fell in a calm travel with a way still to go
 	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
 	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before

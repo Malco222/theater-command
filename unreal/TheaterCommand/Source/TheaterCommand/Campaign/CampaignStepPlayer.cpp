@@ -688,6 +688,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
 	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = bWaitSeen = false;
+	bMonthWatched = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -1304,6 +1305,10 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	{
 		bMonth = true;
 		Player.EndMonth();
+		// (Speed, 25 December 2026: "end-month	watched". The month's tour is left to play, as it does for a player who
+		// watches it: a hurried month skips the watch a second in, so the stops of the tour near him, the frames that lay
+		// the war at each and the eye's travel between them were in no flight. Its questions and screens are answered as ever.)
+		bMonthWatched = Step.Target.Equals(TEXT("watched"), ESearchCase::IgnoreCase);
 		Context.Reset();
 	}
 	else if (Verb == TEXT("air-key") || Verb == TEXT("air-wait"))
@@ -2442,7 +2447,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			}
 			if (bMonth && Clock > 1.0f)
 			{
-				Player.StepThroughMonth(); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
+				Player.StepThroughMonth(bMonthWatched); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
 			}
 			return true;
 		}

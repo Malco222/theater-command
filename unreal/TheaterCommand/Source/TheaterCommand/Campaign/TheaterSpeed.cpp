@@ -331,6 +331,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarBattleCard(
 		TEXT("tc.Speed.BattleCard"), 0,
 		TEXT("0 (as it comes): from the click on a land battle the campaign's map stands still until the field is laid, and the field stands still again a few times as its men and vehicles come, as before. 1: the battle's name and date stand on black meanwhile, from before the field is laid until its picture runs smoothly, and the battle's clock waits with them. Read as a battle the player fights opens (Battle/LandBattleCard.cpp); -TheaterNoBattleCard leaves it out of a run. Off until it has been seen on the Mac."));
+	TAutoConsoleVariable<int32> CVarSteadyGlide(
+		TEXT("tc.Speed.SteadyGlide"), 0,
+		TEXT("0 (as it comes): the campaign eye's calm travel (the tour of the enemy's month near you, the way home after it, a moment at the front) eases by each frame's own length, so a frame that stood still a third of a second while the war was laid carries the eye most or all of its way in one step, as before. 1: on a calm travel a long frame counts as a thirtieth of a second, so the eye sets off from where it stood once the table moves again, and the way home keeps its second and a half of travel. The same table either way; only where the eye stands in the frames after a stall. The log's lines \"Calm travel: a frame of N ms ...\" are written either way."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -964,6 +967,28 @@ namespace TheaterSpeed
 	bool BattleCard()
 	{
 		return CVarBattleCard.GetValueOnGameThread() != 0;
+	}
+
+	// (Speed, 25 December 2026: tc.Speed.SteadyGlide. The whole-game thread's reading of the Mac's logs of 24 December:
+	// each stop of the calm tour lays the whole war as it stood at that step, some 0.4 s of one frame on the whole world,
+	// and the month's last picture is 0.6 s more as the eye is sent home. The eye eases by Dist * min(seconds * rate, 1):
+	// at the calm tour's rate of 3.75 a frame of 0.27 s and more is the whole way in one step, so the travel Brian asked
+	// to be calm (16 December 2026: "right now its very choppy, clunky") is a cut on the very frames it was made for.
+	// With the switch a frame counts for a thirtieth of a second at most: an eighth of the way that is left.)
+	float GlideStep(float DeltaSeconds)
+	{
+		return CVarSteadyGlide.GetValueOnGameThread() != 0 ? FMath::Min(DeltaSeconds, SteadyGlideStep) : DeltaSeconds;
+	}
+
+	void NoteGlide(float DeltaSeconds, double Left, double Far, float Rate)
+	{
+		// (a long frame with a way still to go; under a fiftieth of the eye's own distance the eye has as good as arrived)
+		if (DeltaSeconds > 0.1f && Left > 0.02 * FMath::Max(Far, 1.0))
+		{
+			const double Took = FMath::Max(FApp::GetDeltaTime(), static_cast<double>(DeltaSeconds)); // (the world's own seconds stop at 0.4)
+			UE_LOG(LogTheater, Display, TEXT("Calm travel: a frame of %.0f ms fell in the eye's travel, and the eye went %.0f hundredths of the way it had left in one step (tc.Speed.SteadyGlide %d)"),
+				Took * 1000.0, 100.0f * FMath::Clamp(GlideStep(DeltaSeconds) * Rate, 0.0f, 1.0f), CVarSteadyGlide.GetValueOnGameThread() != 0 ? 1 : 0);
+		}
 	}
 
 	bool HoldAway()

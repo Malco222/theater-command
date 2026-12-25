@@ -135,6 +135,20 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-calmtour    9 min  BY NAME ONLY (25 Dec)  THE CALM TOUR AFTER A MONTH'S END, WHERE THE EYE GOES AFTER EACH STOP, for a night after
+#                            Saturday 26 December's (tc.Speed.SteadyGlide, 0 as it comes; it leaves itself out in a game without it). Each
+#                            stop of the tour near the player lays the whole war as it stood at that step in the frame that sends the eye
+#                            on, and the month's last picture is laid in the frame that sends it home: 0.4 to 0.6 s on the whole world
+#                            by the whole-game thread's reading of the logs of 24 December. The eye eases by its frame's seconds, so the
+#                            frame after such a stall is the whole way in one step: a cut where Brian's calm tour meant a glide. No
+#                            flight has shown it, since a flight's month skips the watch a second in. Here the month is ended WATCHED
+#                            (month_wait/calm-tour.steps.txt, "end-month watched": the step player answers the month's screens and
+#                            lets the tour play): Germany, September to November 1943, the whole world, TWO launches, the switch 0 and
+#                            then 1. calmtour.py beside this script reads the game's own lines "Tour near him: ..." and "Calm travel:
+#                            a frame of N ms ... the eye went H hundredths of the way it had left in one step": stop by stop, then THE
+#                            CALM TOUR IS CUT, THE EYE GLIDES or NOTHING TO CURE HERE for each launch. It also gives the first figures
+#                            of the stops' own long frames. Unmarked where a launch has NO READING (no tour, or none calm). Nothing
+#                            is judged by eye: a still shows no glide
 #   speed-launchtrim 11 min  BY NAME ONLY (25 Dec)  THE GAME STARTED WITHOUT THE ENGINE ADD-ONS IT NEVER TOUCHES, for a night after Saturday 26
 #                            December's: the whole-game thread's launch trim (8cd7f0c8b on claude/project-thread-9ilk9l, Tools/launch_trim),
 #                            a TRIAL and no game code. A launch mounts 263 of Unreal's plugins and loads 250 libraries out of them, 2.5 s
@@ -1018,6 +1032,21 @@ launchtrim_once() { local n="$1" cap="$2" lim="$3" c wp=""; [ -n "${4:-}" ] && {
   [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/launchtrim/"; cp "$D/shots/$n/steps.jsonl" "$O/launchtrim/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/launchtrim/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the calm tour after a month's end (25 Dec): the eye's travel between the tour's stops and home, without and with tc.Speed.SteadyGlide. The months are ended
+# "watched" (the step player lets the tour play), so the stops of the tour near him and the frames that lay the war at each are in a flight for the first time
+calmtour() { local n="$1" w c=0 r b kind told=(); b="$(dirname "$0")/calmtour.py"; [ -e "$b" ] || b="$D/tool/calmtour.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no calmtour.py beside this script or in the night's tools"; return 1; }
+  for w in 0 1; do [ $w = 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$w: not begun, too late"; c=1; break; }
+    gunzip -c "$MONTHS/ger-1943-09-late-war.json.gz" > "$O/months/ger-1943-09-late-war.json" || return 1; cp "$MONTHS/calm-tour.steps.txt" "$O/months/" || return 1
+    fly "$D/tool/timed.sh" "$n-$w" 480 take "-TheaterSteps=$O/months/calm-tour.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.SteadyGlide=$w"; r=$?
+    rm -f "$O/months/ger-1943-09-late-war.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n-$w.log" ] || { echo "    $n-$w: no log"; c=1; break; }; cp "$D/logs/$n-$w.log" "$O/months/"
+    grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n-$w.log" | clean | cut -c1-200 | head -8
+    kind="as it comes"; [ $w = 1 ] && kind="with tc.Speed.SteadyGlide"; told+=("$kind=$O/months/$n-$w.log"); echo "    $n-$w: heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  [ ${#told[@]} -gt 0 ] || return 1
+  r=$(python3 -I "$b" "${told[@]}" | cut -c1-330); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: a launch told nothing of the tour: not marked, to be flown again"; c=1;; esac
+  [ ${#told[@]} = 2 ] || c=1
+  echo "    $n: nothing here is judged by eye (a still shows no glide). Whether the switch goes on is asked of Brian with these lines, by the speed thread"; return $c; }
 # a land battle opened and left, five times: the wait from the click, the stops after the field, with and without the three switches that go at them
 landopen() { local n="$1" b f way i=0 c=0 r told=() logs=() quick= bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0; has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=15; b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
   for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" $quick "$bare"; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
@@ -1370,6 +1399,8 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-calmtour) if ! has "tc.Speed.SteadyGlide" Campaign/TheaterSpeed.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game has no tc.Speed.SteadyGlide, or its step player no watched month"
+    elif [ ! -e "$MONTHS/calm-tour.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no calm-tour.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" calmtour "$n"; fi;;
   speed-launchtrim) if [ ! -e "$TRIM/trimwords.py" ] || [ ! -e "$TRIM/trimread.py" ]; then out "$n" "this game's tree has no Tools/launch_trim yet (the whole-game thread's 8cd7f0c8b on claude/project-thread-9ilk9l)"
     elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" launchtrim "$n"; fi;;
   speed-groundahead) if ! has "tc.Speed.GroundAhead" Campaign/GroundAhead.cpp && ! has "tc.Speed.AssetsAhead" LaunchAhead.cpp; then out "$n" "this game has neither tc.Speed.GroundAhead nor tc.Speed.AssetsAhead of the whole-game thread yet (0db98f449, 4aef2c6ca not built in)"

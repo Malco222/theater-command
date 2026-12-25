@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = 'unreal/TheaterCommand';
 const night: string = readFileSync(`${root}/Tools/speed_night/night-speed.sh`, 'utf8');
-const fn = night.slice(night.indexOf('launchtrim() {'), night.indexOf('\n# a land battle opened and left, five times'));
+const fn = night.slice(night.indexOf('launchtrim() {'), night.indexOf("\n# the calm tour after a month's end"));
 const piece = night.slice(night.indexOf('  speed-launchtrim) if'), night.indexOf('  speed-groundahead) if'));
 const ways = (): string[] => fn.match(/for way in ([^;]+);/)![1].trim().split(/\s+/);
 
