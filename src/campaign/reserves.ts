@@ -20,7 +20,7 @@ import { threatTo } from './alarms';
 import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, placeName, roomForAll, roomless } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
-import { islandOf } from './islands';
+import { islandOf, roomForDivision } from './islands';
 import { leftBehind, realUnit } from './leftempty';
 import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
 import { atFront, holdsLine, standsThisMonth } from './round';
@@ -31,7 +31,7 @@ import { waitsForStorm } from './stormwait';
 import { mustHold, takenOn } from './takenheld';
 import { isTeam } from './teams';
 import { canOrder, humanUp, onEve } from './turn';
-import { STACK, type Corps, type Game, type Region } from './types';
+import type { Corps, Game, Region } from './types';
 
 /** A corps with less than this share of its men and arms stays in the rear and takes its drafts. */
 export const RESERVE_WORN = 0.5;
@@ -180,7 +180,7 @@ function wallsOf(g: Game, me: string, going: readonly Corps[]): (id: number) => 
   const stays = (u: Corps): boolean => !u.dead && allied(g, u.nat, me) && u.kind !== 'eng' && !roomless(g, u) && !off.has(u) && (marchOf(g, u) < 0 || g.flags[`marchWait:${u.id}`] !== undefined);
   return (id) => {
     let wall = kept.get(id);
-    if (wall === undefined) kept.set(id, (wall = g.regions[id].units.length >= STACK && islandOf(g, g.regions[id]) === null && g.regions[id].units.filter(stays).length >= STACK));
+    if (wall === undefined) kept.set(id, (wall = islandOf(g, g.regions[id]) === null && !roomForDivision(g, g.regions[id], me, g.regions[id].units.filter(stays).length)));
     return wall;
   };
 }
