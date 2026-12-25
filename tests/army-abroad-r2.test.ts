@@ -93,16 +93,18 @@ describe('a goal town under threat', () => {
 
   it('two marches off with the road open: amber, with who, how far, the goal and the help', () => {
     const g = egypt(12, 'Mersa Matruh'), x = row(list(g), GOAL)!;
-    expect(x).toMatchObject({ k: `goto:${at(g, 'Cairo').id}`, t: 'CAIRO IS THREATENED', tone: 1 });
+    // (25 December 2026: Alexandria, a city of Britain's own overseas within the same army's reach, shares the row,
+    // after the goal's town: troubleabroad.ts cityThreats, tests/city-overseas-r2.)
+    expect(x).toMatchObject({ k: `goto:${at(g, 'Cairo').id}`, t: '2 TOWNS OF YOURS ARE THREATENED', tone: 1 });
     expect(x.tip).toMatch(/^An Italian corps( of infantry)? stands at Mersa Matruh, two marches from Cairo\. Next month it can reach the town: /);
     expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for. You have one corps in it. ');
-    expect(x.tip).toMatch(/(Nearest other help: .+|No other army of yours can come by road or rail)\.$/);
+    expect(x.tip).toMatch(/(Nearest other help: .+|No other army of yours can come by road or rail)\. The enemy threatens Alexandria too\.$/);
     expect(TC.view().alarms).toEqual([]);
   });
 
   it('beside the town it is told as beside it, whatever its weight', () => {
     const g = egypt(1, 'El Alamein'), x = row(list(g), GOAL)!;
-    expect(x.t).toBe('CAIRO IS THREATENED');
+    expect(x.t).toBe('2 TOWNS OF YOURS ARE THREATENED');
     expect(x.tip).toContain('stands at El Alamein, beside Cairo, and can attack it next month.');
   });
 
@@ -123,7 +125,8 @@ describe('a goal town under threat', () => {
     const rows = list(g), x = row(rows, /^CAIRO IS BESIEGED$/)!;
     expect(x.tone).toBe(2);
     expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for.');
-    expect(row(rows, GOAL)).toBeUndefined();
+    // (No second row for Cairo. The army round it stands beside Alexandria, whose own row that is: tests/city-overseas-r2.)
+    expect(rows.filter((r) => GOAL.test(r.t)).map((r) => r.t)).toEqual(['ALEXANDRIA IS THREATENED']);
   });
 });
 

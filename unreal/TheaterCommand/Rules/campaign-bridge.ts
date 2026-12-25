@@ -63,7 +63,7 @@ import * as everyRule from '../../../src/campaign/turn';
 import * as everyAirRule from '../../../src/campaign/air';
 import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
 import { shownAlarms } from '../../../src/campaign/alarms';
-import { cornered, goalThreatWords, goalThreats, type GoalThreat } from '../../../src/campaign/troubleabroad';
+import { cityThreats, cornered, goalThreatWords, goalThreats, threatWhy, type GoalThreat } from '../../../src/campaign/troubleabroad';
 import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
@@ -3213,6 +3213,8 @@ function alarmsOf(s: Game) {
 const pictureSight = (s: Game): Uint8Array => inPicture(s, 'own sight', () => sightOf(s, s.human!));
 /** The towns away from home his campaign asks for that an enemy threatens (troubleabroad.ts), once a picture: the list asks in two places. */
 const pictureGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns', () => { try { return goalThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
+// (25 December 2026.) His own cities overseas that no goal names, threatened by land: troubleabroad.ts cityThreats.
+const pictureCityThreats = (s: Game): GoalThreat[] => inPicture(s, 'cities overseas', () => { try { return cityThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
 /** The same as ids, for MOVE THE ARMY: an army at such a town stays there (reserves.ts). */
 const goalTownsNear = (s: Game): number[] => pictureGoalThreats(s).map((x) => x.region);
 
@@ -8151,11 +8153,15 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
       tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} Beaten again, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. A press takes ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'} in hand.`,
     });
   }
-  const towns = pictureGoalThreats(s).filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
+  // (The Pacific playtest by hand of 25 December 2026, mend 3: eight Japanese corps stood beside Manila for two months
+  // and America's list said nothing. His own cities overseas that no goal names stand in the same row, after the goals'.)
+  const towns = [...pictureGoalThreats(s), ...pictureCityThreats(s)].filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
   if (x) {
     const named = `${x.town.toUpperCase()} IS ${x.how === 'siege' ? 'UNDER SIEGE' : 'THREATENED'}`;
+    const goals = towns.every((y) => y.goal);
     out.push({
-      k: `goto:${x.region}`, tone: x.how === 'siege' ? 2 : 1, t: towns.length > 1 ? `${towns.length} GOAL TOWNS ARE THREATENED` : named.length <= 34 ? named : 'A GOAL TOWN IS THREATENED',
+      k: `goto:${x.region}`, tone: x.how === 'siege' ? 2 : 1,
+      t: towns.length > 1 ? `${towns.length} ${goals ? 'GOAL TOWNS' : 'TOWNS OF YOURS'} ARE THREATENED` : named.length <= 34 ? named : x.goal ? 'A GOAL TOWN IS THREATENED' : 'A CITY OF YOURS IS THREATENED',
       tip: `${goalThreatWords(s, me.id, x, pictureSight(s))}${towns.length > 1 ? ` The enemy threatens ${listNames(towns.slice(1).map((y) => y.town))} too.` : ''}`,
     });
   }
@@ -8377,8 +8383,9 @@ function todoRows(s: Game): TodoRow[] {
     const lone = new Set(pictureGunsAlone(s).map((a) => a.region));
     const mine = all.filter((v) => v.holder === me.id), theirs = all.filter((v) => v.by === me.id && !lone.has(v.region));
     // (The campaign playtest of 24 December 2026, find 7: Alexandria besieged for eleven months.) One his campaign asks for makes the row red, and is named as such.
-    const asked = pictureGoalThreats(s).filter((x) => x.how === 'siege' && x.mine);
-    if (mine.length) out.push({ k: `goto:${mine[0].region}`, ...(asked.length ? { tone: 2 } : {}), t: mine.length === 1 ? `${mine[0].town.toUpperCase()} IS BESIEGED` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}: ${mine[0].lines[mine[0].lines.length - 1]} Attack the army round it to raise the siege, or let the garrison sally out.${asked.length ? ` ${asked[0].town} is a town ${asked[0].goal}, asks for.` : ''}` });
+    // (25 December 2026: and so does a city of his own overseas, which the home alarms leave out.)
+    const asked = [...pictureGoalThreats(s), ...pictureCityThreats(s)].filter((x) => x.how === 'siege' && x.mine);
+    if (mine.length) out.push({ k: `goto:${mine[0].region}`, ...(asked.length ? { tone: 2 } : {}), t: mine.length === 1 ? `${mine[0].town.toUpperCase()} IS BESIEGED` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}: ${mine[0].lines[mine[0].lines.length - 1]} Attack the army round it to raise the siege, or let the garrison sally out.${asked.length ? ` ${threatWhy(asked[0])}` : ''}` });
     // (Brian, 18 November 2026: he had beaten an army into its town and found no way to attack it again. A press takes the
     // besieging army in hand at the town, where its own card carries STORM <TOWN>.)
     // (The playtest of 24 December 2026: YOU BESIEGE BATAVIA stood two months while the town's own card offered a

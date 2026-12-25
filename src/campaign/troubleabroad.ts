@@ -5,6 +5,7 @@
 // a town Britain's campaign asks for, had Italians two marches off and no word. Two readings for that list:
 //   cornered     his corps abroad, beaten or under half strength, with the enemy beside them and nowhere to fall back;
 //   goalThreats  the towns his campaign's goals name, away from home, that an enemy army besieges or can come to.
+//   cityThreats  (25 December 2026) his own cities overseas that no goal names, read the same way by land.
 // Both are the map as it stands and only what his own side can see (his sightOf). Nothing is written, no dice are thrown
 // and no computer country reads it: only the bridge imports this file.
 import { turnToDate } from '../core/ticket';
@@ -153,25 +154,60 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
       const r = g.byName[name];
       if (!goal || !r || out.some((x) => x.region === r.id) || (r.owner === nat && !abroad(g, nat, r) && r.nb.length > 0) || !allied(g, nat, r.ctrl)) continue;
       const base = { region: r.id, town: townName(r), mine: r.ctrl === nat, goal: `your ${GOAL_NAME[key]}, ${goal.title}` };
-      const ring = seen[r.id] && besieged(g, r) ? besiegerOf(g, r) : null;
-      if (ring) { out.push({ ...base, how: 'siege', by: ring, from: r.id, road: null }); continue; }
-      let by = '', from = -1, most = 0;
-      for (const j of r.nb) {
-        if (!seen[j]) continue;
-        const w = new Map<string, number>();
-        for (const u of g.regions[j].units) if (foe(u)) w.set(armyOf(u), (w.get(armyOf(u)) ?? 0) + u.divs * u.str);
-        for (const [who, weight] of w) if (weight > most) { most = weight; by = who; from = j; }
-      }
-      if (from >= 0) { out.push({ ...base, how: 'beside', by, from, road: null }); continue; }
-      const road = openRoadTo(g, nat, r, seen);
-      if (road) { out.push({ ...base, how: 'road', by: road.by, from: road.from, road }); continue; }
+      const land = landThreat(g, nat, r, seen, foe);
+      if (land) { out.push({ ...base, ...land }); continue; }
       const sea = seaThreat(g, nat, r);
       if (sea) out.push({ ...base, how: 'sea', ...sea, road: null });
     }
   }
-  const order = { siege: 0, beside: 1, road: 2, sea: 3 };
-  return out.sort((a, b) => order[a.how] - order[b.how]);
+  return out.sort((a, b) => HOW_ORDER[a.how] - HOW_ORDER[b.how]);
 }
+
+const HOW_ORDER = { siege: 0, beside: 1, road: 2, sea: 3 };
+
+/** How an enemy army he can see threatens a town by land: round it, beside it (the heaviest there), or two marches off with the road open. Null for none. */
+function landThreat(g: Game, nat: string, r: Region, seen: Uint8Array, foe: (u: Corps) => boolean): Pick<GoalThreat, 'how' | 'by' | 'from' | 'road'> | null {
+  const ring = seen[r.id] && besieged(g, r) ? besiegerOf(g, r) : null;
+  if (ring) return { how: 'siege', by: ring, from: r.id, road: null };
+  let by = '', from = -1, most = 0;
+  for (const j of r.nb) {
+    if (!seen[j]) continue;
+    const w = new Map<string, number>();
+    for (const u of g.regions[j].units) if (foe(u)) w.set(armyOf(u), (w.get(armyOf(u)) ?? 0) + u.divs * u.str);
+    for (const [who, weight] of w) if (weight > most) { most = weight; by = who; from = j; }
+  }
+  if (from >= 0) return { how: 'beside', by, from, road: null };
+  const road = openRoadTo(g, nat, r, seen);
+  return road ? { how: 'road', by: road.by, from: road.from, road } : null;
+}
+
+/**
+ * (The Pacific playtest by hand of 25 December 2026, mend 3: America's chair, Japan ashore at Lingayen since January
+ * 1941 with eight corps beside Manila, and for two months no row said so; the list led with an objective in France.
+ * The home alarms leave out ground overseas, and Manila is no goal's town.) His own cities overseas, held by his side,
+ * that an enemy army he can see besieges, stands beside, or could reach in two marches with the road open: the same
+ * three readings as for a goal's town, of the same map. A city an open goal names is that reading's and is not said
+ * twice; a coming over the sea is the coast watch's. `goal` is empty. The besieged first, then the nearest enemy.
+ */
+export function cityThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): GoalThreat[] {
+  const n = g.nations[nat];
+  if (!n?.alive || !n.atWar.length) return [];
+  const asked = new Set<number>();
+  for (const key of GOAL_KEYS) {
+    const goal = goalState(g, key) === 'open' ? goalOf(g, nat, key) : undefined;
+    for (const name of [...(goal?.hold ?? []), ...(goal?.own ?? [])]) { const r = g.byName[name]; if (r) asked.add(r.id); }
+  }
+  const foe = threatTo(g, nat), out: GoalThreat[] = [];
+  for (const r of g.regions) {
+    if (r.owner !== nat || !r.overseas || r.terrain !== 'urban' || asked.has(r.id) || !allied(g, nat, r.ctrl)) continue;
+    const land = landThreat(g, nat, r, seen, foe);
+    if (land) out.push({ region: r.id, town: townName(r), mine: r.ctrl === nat, goal: '', ...land });
+  }
+  return out.sort((a, b) => HOW_ORDER[a.how] - HOW_ORDER[b.how] || a.region - b.region);
+}
+
+/** Why a threatened town matters to him: the goal that asks for it, or that it is a city of his own overseas (`cityThreats`). */
+export const threatWhy = (x: GoalThreat): string => (x.goal ? `${x.town} is a town ${x.goal}, asks for.` : `${x.town} is one of your own cities overseas.`);
 
 /** What a threat to a goal town says: who and how far, which goal asks for it, and what of his can come. */
 export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint8Array): string {
@@ -184,7 +220,7 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
   // (Never the troops already on that road, whose leaving would open it wider: danger.ts says the same of the capital's.)
   const help = helpTo(g, nat, x.region, x.road ? [x.region, x.road.via] : [x.region], seen);
   const can = !help ? `No ${there ? 'other ' : ''}army of yours can come by road or rail.` : `Nearest ${there ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
-  return `${where} ${x.town} is a town ${x.goal}, asks for. ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${can}`;
+  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${can}`;
 }
 
 /** The same for a town he can come to over the sea: what was seen, which goal asks for the town, who is in it, and how more can get there. */
