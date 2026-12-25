@@ -12,7 +12,7 @@ import { marchOf } from '../src/campaign/marches';
 import { planLanding } from '../src/campaign/navy';
 import { FAIR } from '../src/campaign/openground';
 import { planReserves } from '../src/campaign/reserves';
-import { SEA_MOST, SEA_SAFE, planSea } from '../src/campaign/seareserves';
+import { SEA_LOST, SEA_MOST, SEA_SAFE, planSea } from '../src/campaign/seareserves';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -86,6 +86,25 @@ describe('corps that only ships can bring to the front', () => {
     expect(planSea(h, planReserves(h))!.goals.map((x) => x.front.region)).not.toContain(bergen);
   }, 60000);
 
+  // (Find 39 of the playtest of 25 December 2026: eight of twelve corps shipped to Borneo and Sumatra were turned back on
+  // the way, the place they were bound for lost before they came.)
+  it('ships nobody on a long crossing to a place that will fall before they come, coast guns or no', () => {
+    // (Germany, May 1941: Misrata is three months away for the corps at Stettin, and nine British divisions stand next door.)
+    const sent = (divs: number, guns = 0): { months: number[]; times: number } => {
+      TC().load(read('Tools/map_feel/feel2-ger-may1941.save.json')); TC().r2Ship(SHIP);
+      const x = game();
+      addCorps(x, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(x, 'UK', 'Sirte Corps', 'inf', 3, 'Sirte', {});
+      addCorps(x, 'ITA', 'Misrata Corps', 'inf', divs, 'Misrata', {});
+      if (guns) addCorps(x, 'ITA', 'Coast Guns', 'fort', guns, 'Misrata', {});
+      TC().load(saveGame(x)); TC().r2Ship(SHIP);
+      const g = game(), plan = planReserves(g)!, at = plan.now.fronts.find((y) => g.regions[y.region].name === 'Misrata')!;
+      return { months: planSea(g, plan)!.goals.find((y) => y.front.region === at.region)?.send.map((w) => w.months) ?? [], times: at.weight / divs };
+    };
+    const strong = sent(5), weak = sent(4), guns = sent(4, 3);
+    expect([strong.times < SEA_LOST, weak.times > SEA_LOST, guns.times > SEA_LOST]).toEqual([true, true, true]);
+    expect([strong.months, weak.months, guns.months]).toEqual([[3, 3, 3], [], []]);
+  }, 60000);
+
   it('the list\'s row promises one press only where the page has it, and says whose front it is where none of his own needs them', () => {
     // (A British war of October 1941 read "your ships could take 9 corps to the front, first of all to Voronezh ... at one press".)
     const told: string[] = [];
@@ -93,7 +112,8 @@ describe('corps that only ships can bring to the front', () => {
       TC().load(read(`Tools/map_feel/${save}.save.json`)); TC().r2Ship(SHIP);
       const g = game();
       // (Two corps wait at Stettin in the German war, and so few have no row.)
-      if (save === 'feel2-ger-may1941') addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {});
+      // (And Misrata stands empty beside six divisions, four months away: nobody would be there in time. So Italy holds it here.)
+      if (save === 'feel2-ger-may1941') { addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {}); addCorps(g, 'ITA', 'Misrata Corps', 'inf', 5, 'Misrata', {}); addCorps(g, 'UK', 'Sirte Corps', 'inf', 3, 'Sirte', {}); }
       TC().load(saveGame(g)); TC().r2Ship(SHIP);
       const row = (TC().view() as { todo: { t: string; tip: string }[] }).todo.find((x) => / CORPS WAIT FOR SHIPS$/.test(x.t))!, press = page().top.find((b) => b.act === 'moves:sea');
       told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);

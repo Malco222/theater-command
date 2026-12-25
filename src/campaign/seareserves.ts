@@ -23,6 +23,13 @@ export const SEA_SAFE = 0.1;
 export const SEA_FAR = 5;
 /** A place is short of troops while the enemy he can see beside it weighs more than this share of what stands there or is on its way. */
 export const SEA_WANT = 0.7;
+/**
+ * A place whose own troops are outweighed more than this many times falls before a slow ship is there: nobody is sent on a
+ * crossing of more than a month to it. (Find 39 of the playtest of 25 December 2026, Britain from April 1941, eight months:
+ * of twelve corps shipped to Borneo and Sumatra eight were turned back on the way, the place lost before they came, and
+ * three landed; with this eight went and eight landed, for the same ground in all.) Coast guns hold nobody off for months.
+ */
+export const SEA_LOST = 2;
 /** The most corps one press brings over the sea to one place. */
 export const SEA_MOST = 3;
 /** The fewest it brings to a front where none of his own troops stand, and the most such fronts it offers. */
@@ -88,13 +95,16 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
     if (way === undefined) l.ways.set(to, (way = seaMarchTo(g, c, to, l.ground)));
     return way && way.risk < SEA_SAFE ? { c, way, months: way.arrives } : null;
   };
+  /** Whether the place would fall before a corps that takes longer than a month could stand in it (SEA_LOST). */
+  const lost = (x: (typeof places)[number]): boolean => x.f.weight > SEA_LOST * (weigh(x.f.held.filter((c) => c.kind !== 'fort')) + weigh(x.f.coming));
   /** The corps that would be there first of those left, room and a safe crossing given. */
   const first = (x: (typeof places)[number], cs: Corps[]): SeaWay | null => {
+    const most = lost(x) ? 1 : SEA_FAR;
     let best: SeaWay | null = null;
     for (const c of cs) {
       if (!roomForAll(g, g.regions[x.f.region], [...x.f.coming, ...x.send.map((w) => w.c), c])) continue;
       const w = wayTo(c, x.f.region);
-      if (w && (!best || w.months < best.months)) best = w;
+      if (w && w.months <= most && (!best || w.months < best.months)) best = w;
     }
     return best;
   };
