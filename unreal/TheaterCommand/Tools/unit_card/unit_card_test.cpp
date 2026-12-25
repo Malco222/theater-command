@@ -5,14 +5,16 @@
 // its places on the sheet for every point, no corner past the points, nothing that is no number), its triangles facing out, few
 // enough points for a card, the mark on her skin and as large as it was painted, blades wherever she has engines with screws,
 // and the few points that a picture is framed on reaching as far as all of them do. Then what she stands before on her card
-// (Battle/CardGround: a field, a sky; a sea for six ships), through every camera of the studio: nothing seen past it, and
-// light enough round her outline to tell a dark machine by.
+// (Battle/CardGround: a field, a sky, a sea), through every camera of the studio: nothing seen past it, light enough round her
+// outline to tell a dark machine by, and no ship or aircraft cut off at the picture's edge. The warships are the cards' own,
+// which the game builds in code (built_ships), for seven navies, and six of the sea battles' ships, whose trooper has a card.
 // Usage: unit_card_test <Content folder> [name ...]
 
 #include "Battle/AirHullKinds.h"
 #include "Battle/LandKit.h"
 #include "Battle/NationKit.h"
 #include "Battle/UnitCard.h"
+#include "built_ships/built_ships.h"
 #include "card_ground_check.h"
 
 #include <algorithm>
@@ -254,7 +256,36 @@ namespace
 		L.Tell();
 	}
 
-	/** A ship of the sea battles, for the sea on the ships' cards (theirs are built in the game's code, of the same sizes). */
+	/** A ship in the studio's axes, centimetres: laid on the stage as StageModel lays her, and her sea looked at. */
+	void AtSea(Line& L, std::vector<float> Points, std::vector<uint8_t> Colour, std::vector<uint32_t> Corners)
+	{
+		CardGroundCheck::Shape S;
+		S.Name = L.Name;
+		S.Of = CardGround::Place::Sea;
+		double Slant = 0.0, Middle[3] = { 0.0, 0.0, 0.0 };
+		for (size_t X = 0; X < 3; ++X)
+		{
+			std::vector<float> Along;
+			for (size_t K = X; K < Points.size(); K += 3) Along.push_back(Points[K]);
+			std::sort(Along.begin(), Along.end());
+			Middle[X] = 0.5 * (static_cast<double>(Along.front()) + Along.back());
+			Slant += std::pow(Along.back() - Middle[X], 2.0);
+			// (StagedExtent: without the outermost hundredth of her points each way)
+			const size_t Skip = Along.size() / 100;
+			S.Half[X] = std::max(std::fabs(Along[Skip] - Middle[X]), std::fabs(Along[Along.size() - 1 - Skip] - Middle[X]));
+		}
+		S.Radius = std::sqrt(Slant);
+		S.Ground = -Middle[2];
+		for (size_t K = 0; K < Points.size(); ++K) S.At.push_back(static_cast<float>(Points[K] - Middle[K % 3]));
+		S.Colour = std::move(Colour);
+		S.Corners = std::move(Corners);
+		S.Outermost = S.At;
+		const char* const Pictures = std::getenv("UNIT_CARD_PICTURES");
+		const std::string Wrong = CardGroundCheck::Look(S, Pictures ? Pictures : "", L.Said);
+		if (!Wrong.empty()) L.Fault(Wrong);
+	}
+
+	/** A ship of the sea battles, whose troopship is on a card too. */
 	void Ship(const std::string& Content, const std::string& Kind)
 	{
 		Line L;
@@ -265,31 +296,42 @@ namespace
 		if (!ReadFile(Content + "/Models/Ships/" + Kind + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("her file cannot be read " + Why);
 		if (L.Why.empty())
 		{
-			CardGroundCheck::Shape S;
-			S.Name = Kind;
-			S.Of = CardGround::Place::Sea;
-			float Low[3] = { 1e9f, 1e9f, 1e9f }, High[3] = { -1e9f, -1e9f, -1e9f };
-			for (size_t K = 0; K < Shape.At.size(); ++K)
+			std::vector<float> Points;
+			for (size_t K = 0; K < Shape.At.size(); ++K) Points.push_back(Shape.At[K] * (K % 3 == 2 ? 100.0f : -100.0f));
+			AtSea(L, std::move(Points), std::move(Shape.Colour), std::move(Shape.Corners));
+		}
+		L.Tell();
+	}
+
+	/** A warship as the game builds her in code, which is the one on her card (her aircraft the plain fighter, whole: a third of a battleship's points and
+	 * nearly all of a carrier's). */
+	void Built(const std::string& Content, const std::string& Kind, const std::string& Nation)
+	{
+		Line L;
+		L.Name = Kind + ":" + Nation;
+		BuiltShips::Shape Ship;
+		{
+			static std::mutex Yard;
+			static BuiltShips::Shape Plane;
+			const std::lock_guard<std::mutex> Lock(Yard);
+			if (Plane.At.empty())
 			{
-				Low[K % 3] = std::min(Low[K % 3], Shape.At[K]);
-				High[K % 3] = std::max(High[K % 3], Shape.At[K]);
+				std::string Text, Why;
+				LandKit::Json Doc;
+				UnitCard::Flat Shape;
+				if (!ReadFile(Content + "/Models/Fighter.json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("the plane on her deck cannot be read " + Why);
+				Plane.At.assign(Shape.At.begin(), Shape.At.end());
+				Plane.Out.assign(Shape.Out.begin(), Shape.Out.end());
+				Plane.Colour = Shape.Colour;
+				Plane.Corners = Shape.Corners;
 			}
-			const double Way[3] = { -100.0, -100.0, 100.0 };
-			double Slant = 0.0;
-			for (int X = 0; X < 3; ++X)
-			{
-				S.Half[X] = 50.0 * (High[X] - Low[X]);
-				Slant += S.Half[X] * S.Half[X];
-			}
-			S.Radius = std::sqrt(Slant);
-			S.Ground = -50.0 * (High[2] + Low[2]);
-			for (size_t K = 0; K < Shape.At.size(); ++K) S.At.push_back(static_cast<float>((Shape.At[K] - 0.5 * (Low[K % 3] + High[K % 3])) * Way[K % 3]));
-			S.Colour = Shape.Colour;
-			S.Corners = Shape.Corners;
-			S.Outermost = S.At;
-			const char* const Pictures = std::getenv("UNIT_CARD_PICTURES");
-			const std::string Wrong = CardGroundCheck::Look(S, Pictures ? Pictures : "", L.Said);
-			if (!Wrong.empty()) L.Fault(Wrong);
+			if (L.Why.empty() && !BuiltShips::Make(Kind, Nation, Plane, Ship)) L.Fault("she is not built");
+		}
+		if (L.Why.empty())
+		{
+			std::vector<float> Points;
+			for (const double V : Ship.At) Points.push_back(static_cast<float>(V * 100.0));
+			AtSea(L, std::move(Points), std::move(Ship.Colour), std::move(Ship.Corners));
 		}
 		L.Tell();
 	}
@@ -426,6 +468,14 @@ int main(int argc, char** argv)
 		if (std::filesystem::exists(Content + "/Models/Ships/" + Kind + ".json")) Jobs.push_back({ 3, Kind, "" });
 		else std::printf("  (%s is not in this checkout: her sea is not looked at)\n", Kind);
 	}
+	for (const std::string& Kind : BuiltShips::Names())
+	{
+		// (each navy with layouts of her own, and one with the plain ones)
+		for (const char* Nation : { "UK", "USA", "GER", "JAP", "ITA", "FRA", "HUN" })
+		{
+			if (Wanted(Kind)) Jobs.push_back({ 4, Kind, Nation });
+		}
+	}
 	std::printf("THE CARDS' MACHINES IN THE BATTLES' PAINT: %zu to put together\n", Jobs.size());
 	std::atomic<size_t> Next{ 0 };
 	const auto Work = [&]()
@@ -433,7 +483,7 @@ int main(int argc, char** argv)
 		for (size_t K = Next++; K < Jobs.size(); K = Next++)
 		{
 			const Job& J = Jobs[K];
-			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : J.Sort == 2 ? Aircraft(Content, J.Name) : Ship(Content, J.Name);
+			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : J.Sort == 2 ? Aircraft(Content, J.Name) : J.Sort == 3 ? Ship(Content, J.Name) : Built(Content, J.Name, J.Nation);
 		}
 	};
 	std::vector<std::thread> Hands;

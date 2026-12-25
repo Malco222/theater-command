@@ -16729,6 +16729,13 @@ void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double 
 		// (release 2, Quick building: a gun and her crew are wider than they are high, and all of them is the picture)
 		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.92, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
 	}
+	else if (bLarge && CardStudio::PlaceFor(Model) == CardGround::Place::Sea)
+	{
+		// (The Mac's pictures of 25 December 2026: a carrier ran off both sides of her card, and a battleship's bow and a
+		// cruiser's were cut off. The aircraft on a ship's deck has so many points that both ends of her hull fell into the
+		// outermost hundredth, which the box above leaves out for a tank's aerial. A ship is fitted by all of her.)
+		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.9, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
+	}
 	else if (Model.StartsWith(TEXT("Target:")))
 	{
 		// (a raid's target is looked down on as the table is, and its board fills the picture, large or small)
