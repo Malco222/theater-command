@@ -53,6 +53,7 @@ import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from '.
 import { seatLeftOpen, type SeatOpen } from './seat';
 import { decksFlyLate } from './deckstaff';
 import { laidUpSweep } from './laidup';
+import { screenOffers, screensMonth, sendScreen, whyNotScreen, type ScreenOffer, type ScreenSent } from './screenorder';
 import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -263,6 +264,9 @@ export function beginHuman(g: Game): void {
   quietNews(g);
   // A field of his that has become crowded since last month: the month card says so once (b448).
   crowdedNews(g);
+  // Destroyers he sent to screen another fleet take their next step, and join it where they can (release 2,
+  // screenorder.ts): before his admirals' month, so that a fleet they sail has its screen. Nothing where none was sent.
+  screensMonth(g, current(g));
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
@@ -2088,6 +2092,28 @@ export function orderMerge(g: Game, id: number, into: number): boolean {
   const a = myFleet(g, id), b = myFleet(g, into);
   if (!a || !b) return false;
   return whyNotMerge(g, a, b) === null && merge(g, a, b);
+}
+
+/** The fleets of his that could send destroyers to one of his fleets short of them, soonest first (release 2, screenorder.ts). */
+export function screensFor(g: Game, id: number): ScreenOffer[] {
+  const t = myFleet(g, id);
+  return t ? screenOffers(g, t) : [];
+}
+
+/** Why one of his fleets cannot send destroyers to another now, or null. */
+export function whyNotSendScreen(g: Game, id: number, donor: number): string | null {
+  const t = myFleet(g, id), d = myFleet(g, donor);
+  return t && d ? whyNotScreen(g, t, d) : 'That fleet cannot be given orders now.';
+}
+
+/**
+ * Sends the destroyers one of his fleets can spare to another of his fleets (release 2, screenorder.ts): split off,
+ * brought to it and joined, in one order. They join at once where the two lie together; else they are a fleet of his
+ * own on its way, which joins as one of his months opens. Null where the order cannot be given.
+ */
+export function orderScreen(g: Game, id: number, donor: number): ScreenSent | null {
+  const t = myFleet(g, id), d = myFleet(g, donor);
+  return t && d ? sendScreen(g, t, d) : null;
 }
 
 export function orderShip(g: Game, c: Corps, to: number): boolean {

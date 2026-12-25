@@ -216,6 +216,8 @@ import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwor
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
+import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
+import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
 import { dryAlert, dryRow, dryState, fleetsAtSea, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
@@ -246,7 +248,7 @@ import { tooSmallFor, tooSmallLine } from '../../../src/campaign/toobig';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
 // (Release 2, Japan and the Pacific: ruling 201's two lines, read where the war between the alliances goes on after a great power's fall.)
 import { warGoesOn } from '../../../src/campaign/domination';
-import { atSea as fleetAtSea, shipCount as shipsIn } from '../../../src/campaign/navy';
+import { atSea as fleetAtSea, fleetName, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
 import { arrivalWaitOf, FROMWAIT_ROW, fromWaitOn, setFromWait } from '../../../src/campaign/arrivalwaits';
 import { airfieldsSeen, announcements, attackOutlook, turnsOnReport, openingForce, seatHeldBack, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap, chanceAfterProbe } from '../../../src/campaign/turn';
@@ -8493,7 +8495,8 @@ function todoRows(s: Game): TodoRow[] {
   // (The playtest of 25 December 2026, on the mended OIL page: a fleet he sent into harbour from that page is not asked about while the oil is short.)
   try {
     const short = s.fleets.some((f) => f.nat === me.id && laidUp(s, f)) && dryOf(pictureStores(s), 'oil') > 0;
-    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, short ? (f) => laidUp(s, f) : undefined);
+    // (screenorder.ts: nor about destroyers on their way to screen another fleet of his, which join it by themselves.)
+    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, (f) => (short && laidUp(s, f)) || !!screenBound(s, f));
     if (row) out.push(row);
   } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
@@ -9558,6 +9561,28 @@ function fleetPage(s: Game, id: number): Page | null {
   const gap = card.screen.gap > 0 ? ` ${cap1(card.screen.word)}: it has ${card.screen.have} destroyers where its heavy ships need ${card.screen.need}.` : '';
   const who = whoSails(s, id);
   const fl = s.fleets.find((x) => x.id === id);
+  // (Release 2, screenorder.ts; the Pacific playtest of 24 December 2026, find A51: "14 carriers sail with 7 destroyers
+  // while 172 and 184 sit elsewhere ... three orders over two months, repeated as each carrier arrives".) Where its
+  // heavy ships lack destroyers, each fleet of his that can spare some offers them in one order: split off, brought
+  // here and joined. Those already on their way are told first, and no more is offered than it still wants.
+  const coming = fl ? screenComing(s, fl) : [];
+  const offers = fl && up ? screensFor(s, id) : [];
+  const onWay = coming.map((c) => `${c.ships.dd} destroyer${c.ships.dd === 1 ? '' : 's'} of ${fleetName(c)} ${c.stance === 'passage' && c.passage ? `${c.ships.dd === 1 ? 'is' : 'are'} due at ${c.port} in ${turnToDate(c.passage.due).label}` : `lie${c.ships.dd === 1 ? 's' : ''} at ${c.port}`} and join${c.ships.dd === 1 ? 's' : ''} it then.`).join(' ');
+  const screens: PageRow[] = offers.slice(0, 4).map((x) => {
+    const d = x.donor, need = screenNeed(d);
+    return {
+      nat: card.nat, title: d.name,
+      lines: [`${d.ships.dd} destroyer${d.ships.dd === 1 ? '' : 's'}${need ? `, ${need} of them needed round its own heavy ships` : ' and no heavy ships of its own to screen'}. ${fleetView(s, d.id)?.doing ?? ''}.`, x.words],
+      buttons: [{ label: `SEND ${x.n} DESTROYER${x.n === 1 ? '' : 'S'}`, act: `fleetscreen:${id}:${d.id}`, ok: up, tip: `One order for three: ${x.n === 1 ? 'it is' : 'they are'} split off from ${fleetName(d)}, brought to ${fleetName(fl!)} and joined to it. ${x.words} Until then ${x.n === 1 ? 'it is a fleet' : 'they are a fleet'} of your own, and any other order you give ${x.n === 1 ? 'it' : 'them'} ends this one.` }],
+    };
+  });
+  const wants = fl ? Math.max(0, screenNeed(fl) - fl.ships.dd) : 0;
+  const screenText = !wants ? '' : [onWay, !screens.length && !coming.length && up ? 'No other fleet of yours can send destroyers now: none has any beyond its own heavy ships\' need, lies free to be split, and has a way here.' : ''].filter(Boolean).join(' ');
+  const bound = fl ? screenBoundLine(s, fl) : '';
+  // (what the note above the page says of the cure: those already sent, and whether another fleet can send the rest)
+  const sentDd = coming.reduce((n, c) => n + c.ships.dd, 0);
+  const sentWords = sentDd ? ` ${sentDd} more ${sentDd === 1 ? 'is on its way' : 'are on their way'}` : '';
+  const screenHint = screens.length ? `${sentWords ? `${sentWords}.` : ''} Another fleet can send ${sentDd ? 'the rest' : 'them'}: DESTROYERS FOR ITS SCREEN, below.` : sentWords ? `${sentWords}: DESTROYERS FOR ITS SCREEN, below.` : '';
   const task = fl ? taskLine(s, fl) : '';
   const why = fl ? fleetWhyNow(s, fl) : '';
   const whyTask = taskForceOn(s) && fl && !fl.task ? whyNotTaskForce(s, id) : null;
@@ -9572,7 +9597,7 @@ function fleetPage(s: Game, id: number): Page | null {
     id: `fleet:${id}`, title: card.name.toUpperCase(), headline: `${card.doing}`,
     // (Release 2, the far chart: struck at anchor this month or last, the card says so first, and where is out of reach.)
     // (1.5.2) Cut off beyond a shut strait: the cut-off line heads the note.
-    note: `${cutOffNote(s, id)}${fl && struckLine(s, fl) ? `${struckLine(s, fl)} ` : ''}${card.admiral ? `${card.admiral.name} commands (level ${card.admiral.level}). ` : ''}${card.ships} ship${card.ships === 1 ? '' : 's'}, readiness ${share(card.ready)}.${gap}${card.shelled ? ' Its guns have spoken this month.' : ''}${fleetRuleNote(s, id)}${station}${why ? ` ${why}` : ''}${task ? ` ${task}` : ''}${who ? ` ${who}` : ''}`,
+    note: `${cutOffNote(s, id)}${fl && struckLine(s, fl) ? `${struckLine(s, fl)} ` : ''}${card.admiral ? `${card.admiral.name} commands (level ${card.admiral.level}). ` : ''}${card.ships} ship${card.ships === 1 ? '' : 's'}, readiness ${share(card.ready)}.${gap}${gap ? screenHint : ''}${bound ? ` ${bound}` : ''}${card.shelled ? ' Its guns have spoken this month.' : ''}${fleetRuleNote(s, id)}${station}${why ? ` ${why}` : ''}${task ? ` ${task}` : ''}${who ? ` ${who}` : ''}`,
     top: [
       // (Release 2, the far chart: a fleet in passage to a new base is turned back by the same order.)
       // (1.5.2's #37 and 1.5.1's held fleet, both: the reason it is held comes first, else it says if it is the order now.)
@@ -9599,6 +9624,7 @@ function fleetPage(s: Game, id: number): Page | null {
     ],
     sections: [
       { heading: 'ITS SHIPS', text: '', rows: ships },
+      { heading: 'DESTROYERS FOR ITS SCREEN', text: screenText, rows: wants ? screens : [] },
       { heading: 'ENEMY FLEETS TO ATTACK', text: '', rows: targets },
       { heading: 'SHADOWING', text: shadowing, rows: [] },
       { heading: 'ENEMY FLEETS TO SHADOW', text: '', rows: shadows },
@@ -14034,6 +14060,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const left = Object.entries(take).map(([c, n]) => `${n} ${SHIP_WORD[c]?.[n === 1 ? 0 : 1] ?? c}`).join(', ');
     note = ok ? `${cap1(left)} stay${Object.values(take).reduce((a, b) => a + b, 0) === 1 ? 's' : ''} behind as ${fleetView(s, made)?.name ?? 'a squadron of their own'}.` : whyNotSplit(s, Number(part[1]), take) ?? 'Those ships cannot be split off now.';
     return { ok, note, fly, flies: [], open: '', made, view: view() };
+  } else if (part[0] === 'fleetscreen') {
+    // (Release 2, screenorder.ts: 'fleetscreen:<fleet>:<donor>'. The donor's spare destroyers are split off, brought to the fleet and joined.)
+    const why = whyNotSendScreen(s, Number(part[1]), Number(part[2]));
+    const sent = orderScreen(s, Number(part[1]), Number(part[2]));
+    ok = !!sent;
+    note = sent ? sent.text : why ?? 'Those destroyers cannot be sent now.';
+    return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, made: sent?.made ?? -1, joined: sent?.joined ? Number(part[1]) : -1, view: view() };
   } else if (part[0] === 'fleetmerge') {
     ok = orderMerge(s, Number(part[1]), Number(part[2]));
     note = ok ? `The fleets are joined as ${fleetView(s, Number(part[2]))?.name ?? 'one'}.` : 'They cannot be joined now.';
