@@ -1131,6 +1131,32 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Drawn.Max = ToPixels(Geometry, FVector2D(Right, Bottom));
 			S.TagBoxes.push_back(Drawn);
 		};
+		// How much of a line can be seen, from its start: 1, or as far as the first kept place or the foot it runs under.
+		auto InSight = [&](const FVector2D& From, const FVector2D& To)
+		{
+			TArray<FTagRect> Over = Kept;
+			Over.Add({ 0.0, Desk.Top, Size.X, Size.Y });
+			double Seen = 1.0;
+			for (const FTagRect& Each : Over)
+			{
+				double In = 0.0, Out = 1.0;
+				auto Within = [&In, &Out](double Start, double Step, double Low, double High)
+				{
+					if (FMath::Abs(Step) < 1e-6)
+					{
+						Out = Start < Low || Start > High ? -1.0 : Out;
+						return;
+					}
+					const double One = (Low - Start) / Step, Two = (High - Start) / Step;
+					In = FMath::Max(In, FMath::Min(One, Two));
+					Out = FMath::Min(Out, FMath::Max(One, Two));
+				};
+				Within(From.X, To.X - From.X, Each.L, Each.R);
+				Within(From.Y, To.Y - From.Y, Each.T, Each.B);
+				Seen = In <= Out ? FMath::Min(Seen, In) : Seen;
+			}
+			return Seen;
+		};
 		for (const FTagBlock& Block : Blocks)
 		{
 			const FTagOne& Head = Ones[Block.Members[0]];
@@ -1150,9 +1176,12 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 					Foot = FVector2D(Aim.X < Block.Box.L ? Block.Box.L : Block.Box.R, Aim.Y);
 				}
 				const bool bAimInside = Aim.X >= Block.Box.L && Aim.X <= Block.Box.R && Aim.Y >= Block.Box.T && Aim.Y <= Block.Box.B;
-				if (!bAimInside)
+				// (on the plainer screen it ends where it would run on under a plate, a card or the map: over a squadron that
+				// flies behind the foot it shone through the orders on the Mac)
+				const double Whole = bClear ? InSight(Foot, Aim) : 1.0;
+				if (!bAimInside && (Whole >= 1.0 || Whole * (Aim - Foot).Size() >= 2.0))
 				{
-					Line({ Foot, Aim }, HeadInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f), 1.0f, 4);
+					Line({ Foot, Foot + (Aim - Foot) * Whole }, HeadInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f), 1.0f, 4);
 				}
 			}
 			else
