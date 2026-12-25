@@ -14,6 +14,7 @@ import { FAIR } from '../src/campaign/openground';
 import { planReserves } from '../src/campaign/reserves';
 import { SEA_LOST, SEA_MOST, SEA_SAFE, planSea } from '../src/campaign/seareserves';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { placesSaid } from '../src/campaign/towns';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -207,7 +208,7 @@ describe('the shores he could land on', () => {
     expect(byId(after, x.corps).some((c) => c && c.reg === x.to)).toBe(true);
     expect(allied(after, 'UK', after.regions[x.to].ctrl)).toBe(true);
     const twice = act(what);
-    expect([twice.ok, twice.note]).toEqual([false, `Nobody at ${g.regions[x.from].name} can sail there now: the troops, the ships or the sea have changed since.`]);
+    expect([twice.ok, twice.note]).toEqual([false, placesSaid(g, `Nobody at ${g.regions[x.from].name} can sail there now: the troops, the ships or the sea have changed since.`)]);
   });
 
   it('says nothing to a country at peace, or to one whose ships carry nobody', () => {

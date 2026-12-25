@@ -165,7 +165,7 @@ describe('one press', () => {
     expect(bound.length).toBeGreaterThan(0);
     const stop = TC.act(`moves:stop:${to}`);
     expect(stop.ok).toBe(true);
-    expect(stop.note).toMatch(/ stops? at .+ and waits? for your orders\.$/);
+    expect(stop.note).toMatch(/ stops? (?:at|in|on) .+ and waits? for your orders\.$/);
     const end = now();
     expect(end.corps.some((c) => marchOf(end, c) >= 0)).toBe(false);
   });

@@ -140,9 +140,9 @@ describe('the offers page', () => {
     const on = (name: string): string => `offers:take:${index(name)}`, off = (name: string): string => `offers:decline:${index(name)}`;
     const lit = (name: string): string[] => [`FORM IT lit -> ${on(name)}`, `DECLINE lit -> ${off(name)}`];
     expect(p.sections[0].rows.map(words)).toEqual([
-      [NOV41[0], ['plain: Infantry, 9,800 men, to form at Hainan.', 'plain: Takes your 21st Army (18th Division) at Tungkun, 15,000 men.', 'plain: The other 5,200 are lost with the old corps.',
+      [NOV41[0], ['plain: Infantry, 9,800 men, to form in Hainan.', 'plain: Takes your 21st Army (18th Division) at Tungkun, 15,000 men.', 'plain: The other 5,200 are lost with the old corps.',
         'plain: Declining it also gives up 18th Division, which would later be formed out of it.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[0])],
-      [NOV41[1], ['plain: Infantry, 12,000 men, to form at Formosa.', 'plain: Takes your Formosa Army at Taihoku, 15,000 men.', 'plain: The other 3,000 are lost with the old corps.',
+      [NOV41[1], ['plain: Infantry, 12,000 men, to form in Formosa.', 'plain: Takes your Formosa Army at Taihoku, 15,000 men.', 'plain: The other 3,000 are lost with the old corps.',
         'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[1])],
       // (Okinawa has no land neighbour: "on", the design director's island test.)
       [NOV41[2], ['plain: Infantry, 7,500 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.', 'plain: The other 7,500 are lost with the old corps.',
@@ -150,7 +150,7 @@ describe('the offers page', () => {
       [NOV41[3], ['plain: Infantry, 15,000 men, to form at Sendai.', 'plain: Takes your 3rd Army (2nd Division) at Mutankiang, 15,000 men.',
         'plain: Declining it also gives up 2nd Division, which would later be formed out of it.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[3])],
       // ("Armoured", not "Armor": the division words.)
-      [NOV41[4], ['plain: Armoured, 3,800 men, to form at Formosa.', 'plain: Takes your 4th Tank Regiment at Szepingkai, 3,800 men.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[4])],
+      [NOV41[4], ['plain: Armoured, 3,800 men, to form in Formosa.', 'plain: Takes your 4th Tank Regiment at Szepingkai, 3,800 men.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[4])],
       [GARRISON, ['plain: Infantry, 9,800 men, to form at Hsuchow.', 'plain: Takes your Tientsin-Pukow railway garrison (21st Division) at Hsuchow, 15,000 men.', 'plain: The other 5,200 are lost with the old corps.',
         'plain: Declining it also gives up 21st Division detachment (for Bataan), which would later be formed out of it.', 'muted: Offered in February 1942, open until August 1942.'], lit(GARRISON)],
     ]);

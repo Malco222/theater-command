@@ -5207,6 +5207,14 @@ function wellSaid<T>(s: Game, x: T): T {
   return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : wellSaid(s, y)])) as T : x;
 }
 
+/** The same for a whole page or card, whose titles are labels and not sentences: "Essen, Ruhr", "Moscow  ·  Soviet Union" stand
+ *  without their "the", and only "The ring at Courland" is said as English says it. */
+function pageSaid<T>(s: Game, x: T): T {
+  if (Array.isArray(x)) return x.map((y) => pageSaid(s, y)) as T;
+  if (!x || typeof x !== 'object') return wellSaid(s, x);
+  return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : k === 'title' && typeof y === 'string' ? placesSaid(s, y) : pageSaid(s, y)])) as T;
+}
+
 /** The rules' card in the shape the screen reads. */
 function shownCard(s: Game, c: RuleCard): MonthCard {
   const tone = (x: CardTone): number => (x === 'good' ? 1 : x === 'bad' ? -1 : x === 'warn' ? 2 : 0);
@@ -5996,6 +6004,7 @@ function endMonth() {
   try { openMonthBook(s); } catch { monthBook = null; }
   // (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him this month, for the table to say plainly.
   const ready = fallen ? [] : readyOf(s, h0);
+  for (const x of steps as Record<string, unknown>[]) for (const k of ['note', 'allyNote', 'nearNote']) if (typeof x[k] === 'string') x[k] = wellSaid(s, x[k]);
   return { steps, headlines: wellSaid(s, headlines), events: wellSaid(s, events), fallen, announce: wellSaid(s, announce), newsreel: wellSaid(s, newsreel), year, month, ready, view: view() };
 }
 
@@ -12513,7 +12522,7 @@ function page(id: string, region = -1) {
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
     : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
-    : id === 'moves' ? wellSaid(s, movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s))))
+    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s)))
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
@@ -15931,6 +15940,17 @@ function r2Ship(ids: string[]) {
 // (tests/supply-window-r2 'every call on the table is wrapped' fails if one is).
 {
   const table = (globalThis as Record<string, unknown>).TC as Record<string, unknown>;
+  // (Words of 25 December 2026: the month's card said "in Lorraine", and the same card opened again under REPORTS "at Lorraine",
+  // as did the attack's own card, a province's jobs and the sentence after every battle.) What a page, a card or an order's
+  // answer tells him is said as the month and the list are. Words only: the picture of the war in the answer stays as it is.
+  type Out = Record<string, unknown> | null | undefined;
+  const heard = (name: string, say: (s: Game, out: Record<string, unknown>) => unknown): void => {
+    const fn = table[name] as ((...x: unknown[]) => Out) | undefined;
+    if (typeof fn === 'function') table[name] = (...x: unknown[]) => { const out = fn(...x); return out && typeof out === 'object' && g ? say(g, out) : out; };
+  };
+  heard('page', (s, out) => (out.id === 'moves' ? wellSaid(s, out) : pageSaid(s, out)));
+  for (const name of ['province', 'previewAttack', 'marchPlan']) heard(name, (s, out) => pageSaid(s, out));
+  for (const name of ['act', 'attack', 'move', 'rail', 'ship', 'landOn', 'force', 'forceOrder', 'walkIn']) heard(name, (s, out) => { if (typeof out.note === 'string') out.note = wellSaid(s, out.note); return out; });
   for (const name of Object.keys(table)) {
     const fn = table[name];
     if (typeof fn !== 'function') continue;
