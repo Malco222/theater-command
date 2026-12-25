@@ -56,7 +56,7 @@ press	SEND THEM UP EVERY MONTH
 close
 # 012: END THE MONTH, the first press. Nine armies have an attack or an order left, so the button asks for a second press
 end-month
-# 013: the second press. Must show the report of September 1940, "Ruhr is bombed", with two warnings above it, and at its foot,
+# 013: the second press. Must show the report of September 1940, "Ruhr is bombed again", with two warnings above it, and at its foot,
 # whole and covered by nothing, "At Orleans 4 corps are now 3, with the same 6 divisions."
 end-month
 

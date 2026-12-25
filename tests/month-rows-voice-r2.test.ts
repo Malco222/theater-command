@@ -255,6 +255,45 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(lead(1, '0.1%', '', 180)).toBe('factories');
     expect(lead(1, '0.1%', '', 5, true)).toBe('factories');
   });
+  it('a day like it at that place in the three months before leaves the head to other news, or says how often (25 December 2026)', () => {
+    const lead = (before: number[], alone = false, sunk = {}): { head: string; place: string } => {
+      const g = game(), city = works(g), [field] = fields(g), none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0, tp: 0 };
+      g.turn = 12;
+      const shell = (turn: number, lost = {}): void => {
+        g.shoreReports.push({ id: nextId++, turn, nat: 'UK', fleet: 'the Home Fleet', admiral: null, ships: { ...none, bb: 2 }, sunk: { ...none, ...lost }, region: city.id, place: city.name, zone: 0, defNat: ME, what: 'troops', divs: 2, output: 0, result: 'The troops take cover.' } as unknown as Game['shoreReports'][number]);
+      };
+      for (const n of before) shell(g.turn - n);
+      const mark = monthMark(g, ME);
+      shell(g.turn, sunk);
+      if (!alone) air(g, field, { attNat: ME, defNat: 'POL', mission: 'airfield', attLost: 1, result: 'The airfield is out of use.' });
+      const { head, place } = card(g, mark).lead!;
+      return { head: head.replace(place, 'X'), place: place === city.name ? 'shelled' : 'other' };
+    };
+    // The first such day leads, and one after a pause.
+    expect(lead([], true)).toEqual({ head: 'X is shelled from the sea', place: 'shelled' });
+    expect(lead([4], true)).toEqual({ head: 'X is shelled from the sea', place: 'shelled' });
+    // While such days go on, other news with a picture goes before them ...
+    expect(lead([1]).place).toBe('other');
+    expect(lead([3]).place).toBe('other');
+    // ... but not where a great ship was sunk there.
+    expect(lead([1], false, { bb: 1 }).place).toBe('shelled');
+    // And a month that brought nothing else says how often it was.
+    expect(lead([2], true).head).toBe('X is shelled from the sea again');
+    expect(lead([1], true).head).toBe('X is shelled from the sea again');
+    expect(lead([1, 2], true).head).toBe('X is shelled from the sea, the third month running');
+    expect(lead([1, 2, 3, 4, 6], true).head).toBe('X is shelled from the sea, the fifth month running');
+  });
+  it('a heavy ship sunk by his own submarines is told as their work (25 December 2026)', () => {
+    const sunk = (won?: string): CardRow | undefined => {
+      const g = game(), mark = monthMark(g, ME);
+      if (!atWar(g, ME, 'UK')) declareWar(g, ME, 'UK');
+      news(g, { kind: 'battle', arm: 'sea', text: 'A submarine torpedoes and sinks a carrier of the Home Fleet in the North Sea: the fleet has too few destroyers to screen its heavy ships.', nat: 'UK', ...(won ? { won } : {}), lost: 'UK' });
+      return order(card(g, mark)).find((r) => r.tag === 'SUNK');
+    };
+    expect(sunk(ME)).toMatchObject({ tone: 'good', head: 'Your submarines sink a carrier', line: 'Your submarines torpedoed a carrier of the Home Fleet.', figures: [{ n: '1', label: 'carrier sunk' }] });
+    // Another country's boats, and it is news of elsewhere, no row of his.
+    expect(sunk()).toBeUndefined();
+  });
   it('a sky won and then lost is lost, whoever flew at whom', () => {
     const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
     air(g, a, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 5, defLost: 8 });

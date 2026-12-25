@@ -59,6 +59,7 @@ import { berthsNews } from './berthsea';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
+import { ordinal } from './armies';
 import { foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
 import { SHAM_SEEN } from './spyreport';
@@ -1551,7 +1552,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.kind = h.arm === 'land' ? 'ON LAND' : h.arm === 'sea' ? 'AT SEA' : 'IN THE AIR';
     row.head = ships ? `${cap(count(Number(ships[1])).toLowerCase())} ${ships[2]} ${ships[3]} sunk` : brief(said, 64);
     if (ships) row.figures = [{ n: ships[1], label: `${ships[3]} ${good ? 'sunk' : 'lost'}` }];
-    if (torpedoed) { row.line = `Torpedoed: a ${torpedoed[1]} of ${torpedoed[2]}.`; row.head = `A ${torpedoed[1]} is torpedoed and sunk`; row.figures = [{ n: '1', label: `${torpedoed[1]} ${good ? 'sunk' : 'lost'}` }]; }
+    const boats = !!torpedoed && mine(h.won); // (his own submarines' work, navy.ts torpedoes)
+    if (torpedoed) { row.line = `${boats ? 'Your submarines torpedoed' : 'Torpedoed:'} a ${torpedoed[1]} of ${torpedoed[2]}.`; row.head = boats ? `Your submarines sink a ${torpedoed[1]}` : `A ${torpedoed[1]} is torpedoed and sunk`; row.figures = [{ n: '1', label: `${torpedoed[1]} ${good ? 'sunk' : 'lost'}` }]; }
     // An army cut off: the row carries the men as its figure.
     const ring = /^The ring closes at [^:]+: (.+?), ([\d,]+) men, (?:is|are) cut off/.exec(h.text);
     if (ring) {
@@ -2021,19 +2023,44 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const now = airs.filter(worked), stopped = now.reduce((n, y) => n + Number(/ output for a month: [^\d]*([\d.]+)% of /.exec(y.result)?.[1] ?? 0), 0);
     return stopped < RAID_LEADS && !now.some((y) => / factory was wrecked /.test(y.result)) && g.airReports.some((y) => y.turn < report.turn && y.turn >= report.turn - 3 && worked(y));
   };
+  // (Seven wars of 24 months, the evening of the same day: "Riviera is shelled from the sea" headed nine of Germany's
+  // cards, five of them in six months, and "Adana is shelled from the sea" five of Turkey's. The first such day leads;
+  // what was done at that place by that side in the three months before is a row, as those raids are.)
+  /** The months before this one, the last first, in which that side did the same at that place: 1 the month before. */
+  const before = (x: Ranked): number[] => {
+    let ago: number[] = [];
+    if (x.flew) {
+      const r = x.flew.report, his = mine(r.attNat), work = (y: AirReport): string => (y.mission === 'night' ? 'bomb' : y.mission);
+      ago = g.airReports.filter((y) => y.region === r.region && y.zone === r.zone && work(y) === work(r) && mine(y.attNat) === his).map((y) => r.turn - y.turn);
+    } else {
+      const shot = x.row.report, r = shot?.type === 'shore' ? shores.find((y) => y.id === shot.id) : undefined;
+      if (r) ago = g.shoreReports.filter((y) => y.region === r.region && mine(y.nat) === mine(r.nat)).map((y) => r.turn - y.turn);
+    }
+    return [...new Set(ago.filter((n) => n > 0))].sort((a, b) => a - b);
+  };
+  // (Raids on factories are judged by what they stop, above.)
+  const old = (x: Ranked): boolean => smallRaid(x) || (x.row.picture !== 'factories' && !x.great && x.weight < MEN_PER_DIV && before(x)[0] <= 3);
   const air = ranked.filter((x) => x.row.cls === 4 && x.row.picture !== null);
-  const topS = air.find((x) => !smallRaid(x)) ?? air[0];
+  const topS = air.find((x) => !old(x)) ?? air[0];
   // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
-  const best = topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS;
+  const best = topG && topS ? (!old(topS) && ((topS.great && light(topG)) || order(topS) > order(topG)) ? topS : topG) : topG ?? topS;
   card.lead = best?.row ?? null;
+  // (Where such a day leads all the same, its head says that it is not the first: "Riviera is shelled from the sea, the third month running".)
+  const ago = best && / (?:shelled from the sea|bombed|struck from the air)$/.test(best.row.head) ? before(best) : [];
+  if (best && ago[0] <= 3) {
+    const gap = ago.findIndex((n, i) => n !== i + 1), running = 1 + (gap < 0 ? ago.length : gap);
+    // (A head keeps to one line of 64 letters: a long name says "again" for either.)
+    const more = [...(running > 2 ? [`, the ${NTH[running - 1] ?? ordinal(running)} month running`] : []), ' again'];
+    best.row.head += more.find((words) => best.row.head.length + words.length <= 64) ?? '';
+  }
   // News that is no battle leads where it weighs more (STORY_MEN), and is then said there and in no band and no row.
   // (Not on the card that opens a campaign, and not where a stake or a siege in its last month takes the lead below.)
   const told = opts.opening || due || fall?.level === 'last' && fall.frame ? null : newsLead();
   // (A capital lost is one of his side's that went this month: an attack of his on Warsaw thrown back is stamped LOST too.)
   const capitalGone = (i: number | undefined): boolean => i !== undefined && !!g.regions[i]?.cap && side(mark.before[i]) && !side(g.regions[i].ctrl);
   const never = (x: Ranked): boolean => !!x.gone || (x.row.cls === 3 && (capitalGone(x.row.region) || (x.sub === GROUND_FRONT && lost(x))));
-  if (told && !ranked.some(never) && (!best || told.men > order(best))) {
+  if (told && !ranked.some(never) && (!best || old(best) || told.men > order(best))) {
     card.lead = told.row;
     if (told.band) banded.splice(banded.indexOf(told.band), 1);
     if (told.goal) ranked.splice(ranked.indexOf(told.goal), 1);
