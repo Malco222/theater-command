@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 41425b7f0 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c4a81e85e 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -114993,7 +114993,7 @@
     { id: "besieging", k: "^siege:", t: "^YOU BESIEGE ", key: null, by: "there", why: "" },
     // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
     // a run the month it comes, and not again while it stands, whichever provinces they are.
-    { id: "open-ground", k: "^page:moves$", t: " PROVINCES LIE OPEN$", key: "list", by: "there", why: "{t}." },
+    { id: "open-ground", k: "^page:moves$", t: "(^A PROVINCE LIES| PROVINCES LIE) OPEN$", key: "list", by: "there", why: "{t}." },
     // (The sixth round, goodattacks.ts.) What his armies could take is an offer that stands for as long as the war does: it stops no run.
     { id: "strikes", k: "^page:moves$", t: "^GROUND YOU COULD TAKE", key: null, by: "there", why: "" },
     // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops
@@ -115531,7 +115531,7 @@
   }
 
   // ../../src/campaign/townworth.ts
-  var TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, wounded: 500 };
+  var TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, begins: 1, again: 6, wounded: 500 };
   var TOP4 = 3;
   var GROUND_LINES = ["capital", "factories", "occupied", "homeland", "land", "ports", "oil", "prizes"];
   function townBooks(g2, nat) {
@@ -115695,15 +115695,15 @@
   }
   function idleMonth(was, spare2, had, has3) {
     if (!spare2) return { months: 0, at: 0, fresh: false };
-    return { months: Math.min(999, was.months + (has3 > had + 1e-9 ? 1 : 0)), at: was.at, fresh: false };
+    return { ...was, months: Math.min(999, was.months + (has3 > had + 1e-9 ? 1 : 0)), fresh: false };
   }
-  function bankFull(g2, nat, price4, purse2 = g2.nations[nat].pp) {
+  function bankFull(g2, nat, price4, purse2 = g2.nations[nat].pp, most = TOWN_WORTH.bank) {
     const idle = purse2 - planKeeps(g2, nat), units2 = g2.nations[nat].queue.reduce((sum5, b) => sum5 + (b.what === "corps" || b.what === "air" || b.what === "ship" ? b.cost : 0), 0);
-    return idle >= TOWN_WORTH.bank * price4 && units2 < idle / 2;
+    return idle >= most * price4 && units2 < idle / 2;
   }
-  function idleTold(i, has3) {
-    if (i.months < TOWN_WORTH.grown || i.at > 0 && has3 < 2 * i.at) return i;
-    return { ...i, at: Math.max(1, Math.round(has3)), fresh: true };
+  function idleTold(i, has3, gone = false) {
+    if (i.months < TOWN_WORTH.grown || i.at > 0 && has3 < 2 * i.at && !(gone && i.months >= (i.told ?? 0) + TOWN_WORTH.again)) return i;
+    return { ...i, at: Math.max(1, Math.round(has3)), fresh: true, told: i.months };
   }
 
   // ../../src/campaign/aims.ts
@@ -154589,10 +154589,18 @@
         given3.delete(to);
       }
     }
+    const drivenOut = (to, cs) => {
+      try {
+        const c = chanceAgainst(g2, { ...g2.regions[to], ctrl: me }, seen2, cs);
+        return c === null || c >= FAIR2;
+      } catch {
+        return true;
+      }
+    };
     for (const [to, cs] of given3) {
       const from2 = by2.get(to).reg, foe = beside2(to), leaving2 = new Set([...given3].filter(([j]) => by2.get(j).reg === from2).flatMap(([, x]) => x));
       const stay = g2.regions[from2].units.filter((u) => !u.dead && u.kind !== "fort" && (u.nat === me || u.joint === me) && !leaving2.has(u)).length;
-      out.goals.push({ to, from: from2, go: cs.map((c) => c.id), stay, keep: !stay ? "" : waits4.has(from2) ? "attack" : ends.has(from2) ? "end" : "guard", foes: foe.n, risky: foe.weight > OUTWEIGHED * weight8(g2, cs), gates: gates.has(to) });
+      out.goals.push({ to, from: from2, go: cs.map((c) => c.id), stay, keep: !stay ? "" : waits4.has(from2) ? "attack" : ends.has(from2) ? "end" : "guard", foes: foe.n, risky: foe.weight > OUTWEIGHED * weight8(g2, cs) && drivenOut(to, cs), gates: gates.has(to) });
     }
     out.goals.sort((p, q) => Number(p.risky) - Number(q.risky) || Number(g2.regions[q.to].owner === me) - Number(g2.regions[p.to].owner === me) || (g2.regions[q.to].fac ?? 0) - (g2.regions[p.to].fac ?? 0) || p.to - q.to);
     for (const [j, why] of bar) out.left.push({ to: j, from: open4.get(j)[0].a.reg, why });
@@ -154915,22 +154923,23 @@
     if (keep4) go = go.filter((c) => c !== keep4);
     const stays = r.units.some((u) => !u.dead && u.kind !== "fort" && allied(g2, u.nat, me) && !go.includes(u));
     if (!stays && h.region === g2.nations[me].capital) return null;
-    if (!stays && x.near && towns2.some((t) => t.region === h.region)) return null;
+    if (!stays && x.near && (towns2.some((t) => t.region === h.region) || x.leave?.includes(h.region))) return null;
     const ring = x.shut ? attackOutlook(g2, [...go, ...others(g2, me, to, go)], g2.regions[x.region]) : null;
     if (x.shut && (open4 && !stays || ring && chanceOf4(ring) < FAIR2)) return null;
     const name2 = !keep4 ? h.name : go.length === 1 ? `${go[0].name} at ${r.name}` : `${inWords2(go.length)} corps of ${h.name}`;
-    return { x, go, to, from: h.region, name: name2, months: h.months, bare: stays ? "" : open4 ? "open" : "empty", past: !!h.past, keep: keep4, ring };
+    return { x, go, to, from: h.region, name: name2, months: h.months, bare: stays ? "" : open4 ? "open" : "empty", past: !!h.past, keep: keep4, late: go.some((c) => !planMarch(g2, c, to).now), ring };
   }
   function helpRow(g2, h, up3) {
     const n = h.go.length, one2 = n === 1, to = placeName(g2.regions[h.to].name), from2 = placeName(g2.regions[h.from].name);
     const beside2 = h.to === h.x.region ? "" : h.x.shut ? `${one2 ? "It would march" : "They would march"} to ${to}, beside the town, and attack from there${h.ring ? `, with a chance of ${chanceSaid(h.ring)} as things stand` : ""}.` : `${one2 ? "It would march" : "They would march"} to ${to}, beside the town.`;
+    const late = h.late ? `${one2 ? "It gets" : "They get"} there only after the enemy's next move.` : "";
     const seat5 = g2.human ? g2.nations[g2.human].capital : -1, gate = seat5 >= 0 && g2.regions[seat5].nb.includes(h.from) ? `, on the way to ${placeName(g2.regions[seat5].name)}, your capital` : "";
     const bare3 = h.bare ? `That leaves nobody at ${from2}${gate}${h.bare === "open" ? ", with the enemy near it" : ""}.` : "", stay = h.keep ? `${h.keep.name} stays at ${from2}, with the enemy near it.` : "";
     return {
       nat: g2.regions[h.x.region].ctrl,
       title: `${h.x.town}  ·  ${h.x.shut ? "besieged" : "threatened"}`,
-      lines: [h.x.words, beside2, stay, bare3].filter(Boolean),
-      tones: ["", ...beside2 ? [""] : [], ...stay ? [""] : [], ...bare3 ? ["amber"] : []],
+      lines: [h.x.words, beside2, late, stay, bare3].filter(Boolean),
+      tones: ["", ...beside2 ? [""] : [], ...late ? [""] : [], ...stay ? [""] : [], ...bare3 ? ["amber"] : []],
       buttons: [
         { label: one2 ? "SEND THIS ONE" : `SEND THESE ${n}`, act: `moves:help:${h.x.region}`, ok: up3, tip: up3 ? `Orders ${h.name} to march to ${to}, as a click on the map would. ${one2 ? "It goes on by itself" : "They go on by themselves"} as each month opens. Any other order ends the march.` : NOT_UP },
         { label: "GO THERE", act: `goto:region:${h.x.region}`, ok: true, tip: "Looks at the place on the map." }
@@ -155064,7 +155073,7 @@
   }
   function openHalf(s, up3, hold4 = true) {
     if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: "" };
-    const f = frontNow(s), n = f.goals.length;
+    const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length;
     return { top: openTop(s, up3, hold4, f), sections: openSections(s, up3, f), head: n ? `${n === 1 ? "One province lies" : `${n} provinces lie`} open` : "" };
   }
   function walkIn2(s, which, take3) {
@@ -155113,18 +155122,24 @@
     const now2 = holdTheIdle(g2);
     return { ok: true, note: `From now on armies at the front with nothing to do hold their lines as each month opens.${now2.ok ? ` ${now2.note}` : ""}` };
   }
+  function worthTelling(s, f) {
+    return f.goals.filter((x) => {
+      const r = s.regions[x.to];
+      return !x.risky || r.owner === s.human && (r.vp > 0 || r.cap || (r.fac ?? 0) > 0);
+    });
+  }
   function openGroundRow(s, f) {
-    const n = f.goals.length;
-    if (n < 2) return null;
-    const go = sure2(f).length, his = f.goals.some((x) => s.regions[x.to].owner === s.human);
-    if (!go && !his) return null;
+    if (f.goals.length < 2) return null;
+    const go = sure2(f).length, own3 = (x) => s.regions[x.to].owner === s.human;
+    const told3 = worthTelling(s, f), n = told3.length, one2 = n === 1;
+    if (!n) return null;
     return {
       k: "page:moves",
-      t: `${n} PROVINCES LIE OPEN`,
-      tip: `Nobody is seen at ${names3(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? "one button there walks them in, and leaves a guard where an enemy could come in behind" : go ? "a button there walks an army in, and leaves a guard where an enemy could come in behind" : "your staff would walk into none of them unasked, and says why"}.`,
+      t: one2 ? "A PROVINCE LIES OPEN" : `${n} PROVINCES LIE OPEN`,
+      tip: `Nobody is seen at ${names3(s, told3.map((x) => x.to))}, beside ${one2 ? "an army of yours that can still move" : "armies of yours that can still move"}. A press opens MOVE THE ARMY: ${go > 1 ? "one button there walks them in, and leaves a guard where an enemy could come in behind" : go ? "a button there walks an army in, and leaves a guard where an enemy could come in behind" : `your staff would ${one2 ? "not walk into it" : "walk into none of them"} unasked, and says why`}.`,
       // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
-      offer: !his,
-      said: `${n} provinces lie open (MOVE THE ARMY)`,
+      offer: !told3.some(own3),
+      said: `${one2 ? "a province lies" : `${n} provinces lie`} open (MOVE THE ARMY)`,
       ...go ? {} : { cls: "open" }
     };
   }
@@ -162486,11 +162501,20 @@
       return [];
     }
   });
+  var pictureGoalWarned = (s) => inPicture(s, "goal towns warned", () => pictureGoalThreats(s).filter((x) => {
+    if (x.how !== "beside") return true;
+    try {
+      const c = chanceAgainst(s, s.regions[x.region], pictureSight(s));
+      return c === null || c >= ARRIVED_CHANCE;
+    } catch {
+      return true;
+    }
+  }));
   var goalTownsNear = (s) => pictureGoalThreats(s).map((x) => x.region);
   var waitsInRear = (s) => new Set(reservesOf(s, pictureSight(s), goalTownsNear(s))?.waiting.map((c) => c.id) ?? []);
   var HELP_TRIED = 4;
   function helpTowns(s) {
-    const me = s.human, sight2 = pictureSight(s), goals = pictureGoalThreats(s);
+    const me = s.human, sight2 = pictureSight(s), goals = pictureGoalWarned(s);
     const shut = pictureSieges(s).filter((v) => v.by && v.holder === me && !goals.some((x) => x.region === v.region));
     return [
       ...goals.map((x) => ({ region: x.region, town: x.town, words: goalThreatWords(s, me, x, sight2), ...x.road ? { via: x.road.via } : {}, shut: x.how === "siege" })),
@@ -162502,7 +162526,7 @@
       ...pictureArrivals(s).filter((x) => !goals.some((y) => y.region === x.region) && !shut.some((y) => y.region === x.region)).slice(0, HELP_TRIED).filter((x) => {
         const h = arrivalHelp(s, x);
         return !!h.help && h.then !== null && h.then < HELP_HOLDS;
-      }).map((x) => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true }))
+      }).map((x) => ({ region: x.region, town: s.regions[x.region].name, words: arrivalWords(s, x), shut: false, near: true, leave: goalTownsNear(s) }))
     ];
   }
   function gunsAloneOf(s) {
@@ -166774,26 +166798,27 @@ ${next.text}` : ""}` : next ? next.also : "";
     const open4 = staffRunsDesk(s, "build") ? [] : pictureOffers(s).filter((o) => (!o.why || o.poor) && o.cost <= purse2);
     return pick5(open4.filter((o) => o.key.startsWith("corps:") && o.key !== "corps:eng")) ?? pick5(open4.filter((o) => /^(air|ship):/.test(o.key)));
   }
-  function idleSpent(s, me) {
+  function idleSpent(s, me, most = TOWN_WORTH.bank) {
     if (!idleOrdered(s, me)) return false;
     const purse2 = idlePurse(s, me), u = idleUnit(s, me, false, purse2);
-    return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === "corps:inf")?.cost ?? u.cost, purse2);
+    return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === "corps:inf")?.cost ?? u.cost, purse2, most);
   }
   function noteIdle(s, next) {
     const me = s.human ? s.nations[s.human] : null;
     if (!me?.alive) return;
     const hand2 = idleHand?.turn === s.turn - 1 ? idleHand : null;
     const had = Math.max(hand2 ? hand2.pp : me.pp, me.queue.length > 0 && idleOpen?.turn === s.turn - 1 ? idleOpen.pp : 0);
-    let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood["idle:at"] ?? 0, fresh: false }, (hand2?.spare ?? (todoStood.idle ?? 0) > 0) && !(me.queue.length > 0 && idleSpent(s, me)), had, me.pp);
+    let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood["idle:at"] ?? 0, fresh: false, told: todoStood["idle:told"] ?? 0 }, (hand2?.spare ?? (todoStood.idle ?? 0) > 0) && !(me.queue.length > 0 && idleSpent(s, me, TOWN_WORTH.begins)), had, me.pp);
     idleOpen = { turn: s.turn, pp: me.pp };
     if (i.months >= TOWN_WORTH.grown) {
       try {
-        if (idleBuys(s, me)) i = idleTold(i, me.pp);
+        if (!idleSpent(s, me) && idleBuys(s, me)) i = idleTold(i, me.pp, me.queue.length > 0);
       } catch {
       }
     }
     if (i.months) next.idle = i.months;
     if (i.at) next["idle:at"] = i.at;
+    if (i.told) next["idle:told"] = i.told;
     if (i.fresh) next["idle:new"] = 1;
   }
   function savedUnit(s) {
@@ -166858,7 +166883,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const me = s.human;
     if (!me) return;
     idleHand = { turn: s.turn, pp: s.nations[me].pp, spare: false };
-    if (!idleSpent(s, s.nations[me])) {
+    if (!idleSpent(s, s.nations[me], TOWN_WORTH.begins)) {
       try {
         idleHand.spare = idleBuys(s, s.nations[me], idlePurse(s, s.nations[me])) !== null;
       } catch {
@@ -166989,7 +167014,7 @@ ${next.text}` : ""}` : next ? next.also : "";
         tip: `${told3.join(" ")}${rest > 0 ? ` ${upFirst12(inWords5(rest))} more ${rest === 1 ? "place is" : "places are"} as badly off.` : ""} Beaten again, ${one2 ? "it has" : "they have"} nowhere to go: ${groups.some((x2) => x2.ships) ? `take ${one2 ? "it" : "them"} off by sea, ` : ""}bring up fresh corps beside ${one2 ? "it" : "them"}, or dig in. A press takes ${groups.length === 1 ? one2 ? "it" : "them" : "the largest group"} in hand.`
       });
     }
-    const towns2 = pictureGoalThreats(s).filter((x2) => !(x2.how === "siege" && x2.mine)), x = towns2[0];
+    const towns2 = pictureGoalWarned(s).filter((x2) => !(x2.how === "siege" && x2.mine)), x = towns2[0];
     if (x) {
       const named8 = `${x.town.toUpperCase()} IS ${x.how === "siege" ? "UNDER SIEGE" : "THREATENED"}`;
       out.push({
@@ -167319,7 +167344,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     } catch {
     }
     try {
-      const row2 = arrivedRow(s, /* @__PURE__ */ new Set([...pictureGoalThreats(s).map((x) => x.region), ...out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(":")[1]))]));
+      const row2 = arrivedRow(s, /* @__PURE__ */ new Set([...pictureGoalWarned(s).map((x) => x.region), ...out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(":")[1]))]));
       if (row2) out.push(row2);
     } catch {
     }
@@ -167444,7 +167469,13 @@ ${next.text}` : ""}` : next ? next.also : "";
         // (The playtest of 24 December 2026: while the southern army gathers it takes the month's money, and the row
         // said nothing was being raised. The row's own words only: when it shows and where it stands are unchanged.)
         tip: (() => {
-          const plain3 = `Nothing is being raised or built, and there is ${inHand4(me.pp).toLocaleString("en-US")} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`;
+          let pays = "";
+          try {
+            const buys = idleBuys(s, me);
+            if (buys) pays = ` It would pay for ${buys.words}.`;
+          } catch {
+          }
+          const plain3 = `Nothing is being raised or built, and there is ${inHand4(me.pp).toLocaleString("en-US")} in the treasury.${pays} Open ${orderDoor()} to order corps, aircraft, ships or works.`;
           try {
             const v = seatView(s);
             if (!v || v.state !== "gathering") return plain3;
