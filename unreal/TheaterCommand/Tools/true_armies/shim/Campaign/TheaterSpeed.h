@@ -22,6 +22,8 @@ namespace TheaterSpeed
 {
 inline bool PieceStill() { return true; }
 inline int32 PieceShade() { return 1; }
+inline double PiecesSpreadNow = 0.0; // (a test sets it)
+inline double PiecesSpread() { return PiecesSpreadNow; }
 enum class EMade
 {
 	Tile,

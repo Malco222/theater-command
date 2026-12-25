@@ -9,60 +9,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="${TRUEARMIES_OUT:-${TMPDIR:-/tmp}/true_armies}"
-JOBS="${JOBS:-4}"
-CXX="${CXX:-g++}"
-FILES=(Battle/AirGrit Battle/AirLooks Battle/Fates Battle/LandKit Battle/LandTeamGun Battle/ModelText Battle/ShipPaintCore Campaign/ArmyPiece
-  Campaign/BargainFeed Campaign/BargainLook Campaign/CampaignAircraft Campaign/CampaignCamps Campaign/CampaignClimate Campaign/CampaignFilmLook
-  Campaign/CampaignGround Campaign/CampaignMapData Campaign/CampaignMiniatures Campaign/CampaignShips Campaign/CampaignSoldiers
-  Campaign/CampaignTerrain Campaign/CampaignTrueArmies Campaign/CampaignUnitTable Campaign/CampaignVehicles Campaign/CampaignWorldRivers
-  Campaign/OwnMachines)
+. "$HERE/build.sh"
+SOURCES=("$HERE/armies_test.cpp")
 
-# The engine's headers that only forward to the stand-ins.
-mkdir -p "$OUT/include"
-while read -r NAME TO; do
-  mkdir -p "$OUT/include/$(dirname "$NAME")"
-  TEXT="#pragma once"
-  [ -z "$TO" ] || TEXT="$TEXT"$'\n'"#include \"$TO\""
-  [ -f "$OUT/include/$NAME" ] || echo "$TEXT" > "$OUT/include/$NAME"
-done < "$HERE/shim/forwards.txt"
-
-fresh() { # <object>: whether nothing it was made from is newer
-  [ -f "$1" ] && [ -f "$1.d" ] || return 1
-  local FROM
-  for FROM in $(sed -e 's/^[^ ]*://' -e 's/\\$//' "$1.d"); do [ "$1" -nt "$FROM" ] || return 1; done
-}
-
-compile() { # <source> <object> <flags>: the object stands only if it was made whole
-  local FROM="$1" TO="$2"
-  shift 2
-  # (the stand-ins take liberties that the engine does not: this is no check for warnings)
-  $CXX -std=c++20 -O2 -w -fpermissive -fno-access-control -DPROJECT="\"$ROOT/\"" "$@" -MMD -MF "$TO.d" -MT "$TO" -c "$FROM" -o "$TO.part"
-  mv "$TO.part" "$TO"
-}
-
-build() { # <folder of Source/TheaterCommand> <out folder> <flags>
-  local SRC="$1" TO="$2"
-  shift 2
-  mkdir -p "$TO/cut" "$TO/new"
-  python3 "$HERE/cut.py" "$SRC" "$TO/new"
-  local ONE
-  for ONE in cut_actor.cpp plan.inc; do cmp -s "$TO/new/$ONE" "$TO/cut/$ONE" || cp "$TO/new/$ONE" "$TO/cut/$ONE"; done
-  local PATHS=("$HERE/armies_test.cpp" "$HERE/stand_ins.cpp" "$HERE/shim/engine.cpp" "$TO/cut/cut_actor.cpp") OBJECTS=()
-  for ONE in "${FILES[@]}"; do
-    if [ -f "$SRC/$ONE.cpp" ]; then PATHS+=("$SRC/$ONE.cpp"); fi
-  done
-  for ONE in "${PATHS[@]}"; do
-    local OBJECT="$TO/$(basename "$ONE" .cpp).o"
-    OBJECTS+=("$OBJECT")
-    if fresh "$OBJECT"; then continue; fi
-    while [ "$(jobs -r | wc -l)" -ge "$JOBS" ]; do wait -n || return 1; done
-    compile "$ONE" "$OBJECT" "$@" -I"$HERE/shim" -I"$OUT/include" -I"$TO/cut" -I"$SRC" &
-  done
-  while [ "$(jobs -r | wc -l)" -gt 0 ]; do wait -n || return 1; done
-  $CXX "${OBJECTS[@]}" -o "$TO/armies_test" -pthread
-}
-
-build "$ROOT/Source/TheaterCommand" "$OUT/now" -DTROOPS
+build armies_test "$ROOT/Source/TheaterCommand" "$OUT/now" -DTROOPS
 
 FAILED=0
 "$OUT/now/armies_test" -TheaterTrueArmies > "$OUT/europe.txt" 2> /dev/null &
@@ -80,12 +30,8 @@ for NAME in europe world three; do
 done
 
 if [ $# -gt 0 ]; then
-  OLDER="$OUT/at-$(git -C "$ROOT" rev-parse --short "$1")"
-  if [ ! -d "$OLDER" ]; then
-    mkdir -p "$OLDER"
-    git -C "$ROOT" archive "$1" Source/TheaterCommand | tar -x -C "$OLDER"
-  fi
-  build "$OLDER/Source/TheaterCommand" "$OLDER/was"
+  OLDER="$(older "$1")"
+  build armies_test "$OLDER/Source/TheaterCommand" "$OLDER/was"
   for EACH in 1 3; do
     "$OLDER/was/armies_test" "-Armies=$EACH" > "$OUT/was.txt" 2> /dev/null &
     WAS=$!

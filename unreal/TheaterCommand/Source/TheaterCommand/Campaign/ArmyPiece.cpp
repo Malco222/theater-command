@@ -355,11 +355,66 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 	NewSignature += FString::Printf(TEXT("|%dk"), FMath::RoundToInt32(Men / 1000.0f));
 	NewSignature += bGlimpsed ? TEXT("|glimpsed") : TEXT(""); // (how much of it is drawn is part of how it looks)
 	NewSignature += bOnSnow && UnitTable::WinterWash(Nation.Tag) ? TEXT("|snow") : TEXT(""); // (and whether its vehicles are whitewashed)
-	if (NewSignature != Signature)
+	StandFor(Map, Nation, NewSignature);
+}
+
+double AArmyPiece::HalfAcross(int32 Sort, double Unit)
+{
+	// (an army's base with its rim; the water a fleet lies on; the patch of airfield under an air fleet: as Rebuild makes them)
+	return 0.5 * (Sort == 1 ? 9.5 * Unit : Sort == 2 ? 8.6 * Unit * 0.46 : 8.6 * Unit * 1.06);
+}
+
+FVector AArmyPiece::FireBeside(double HalfWide, double Unit)
+{
+	return FVector(-4.4 * Unit, HalfWide + 2.0 * Unit, 0.6 * Unit);
+}
+
+void AArmyPiece::StandFor(ACampaignMapActor* Map, const FCampaignNation& Nation, const FString& Wanted)
+{
+	if (Wanted == Signature && !bOwed)
 	{
-		Signature = NewSignature;
-		Rebuild(Map, Nation);
+		return;
 	}
+	Signature = Wanted;
+	if (Signature == BuiltOf)
+	{
+		bOwed = false; // (it changed and changed back while it waited: what stands there is right)
+		ApplyStandard(); // (but for its flag's shadow, if it was only glimpsed in between)
+		return;
+	}
+	if (!bMayWait)
+	{
+		Rebuild(Map, Nation);
+		return;
+	}
+	bOwed = true;
+	// (What the map asks of a piece whether or not it has been built: how wide it stands and how high it is lifted, and
+	// where the smoke of its fire rises.)
+	const double U = Map->UnitScale * 1.4;
+	LiftHeight = 3.2 * U;
+	if (BuiltOf.IsEmpty())
+	{
+		BaseRadius = HalfAcross(What, U);
+	}
+	if (bCamp && !StandsInField())
+	{
+		CampFireAt = FireBeside(BaseRadius, U);
+	}
+}
+
+void AArmyPiece::MakeOwed(ACampaignMapActor* Map)
+{
+	const FCampaignNation* Nation = bOwed && Map ? Map->GetData().FindNation(NationTag) : nullptr;
+	if (!Nation)
+	{
+		return;
+	}
+	Rebuild(Map, *Nation);
+	if (What == 1 && Standard)
+	{
+		Standard->SetVisibility(!bAtAnchor, true); // (as SetAtAnchor left the old one: a fleet in harbour flies none)
+	}
+	ShowRing(); // (and its ring as the pointer and the hand have left it since)
 }
 
 void AArmyPiece::DressAs(ACampaignMapActor* Map, const FCampaignNation& Nation, int32 Works, bool bInCamp, int32 Supply, int32 Stage)
@@ -489,11 +544,7 @@ void AArmyPiece::SetFleet(ACampaignMapActor* Map, const FCampaignNation& Nation,
 	const FString NewSignature = FString::Printf(TEXT("%s|fleet|%d|%d|%d|%d|%d|%d|%s|%d|%s%s"), *Nation.Tag, InFleet.Id,
 		InFleet.Battleships, InFleet.Carriers, InFleet.Cruisers, InFleet.Destroyers, InFleet.Submarines, *InFleet.Stance, InFleet.bReport ? 1 : 0, *InFleet.SizeWord,
 		ShipRideWanted() ? TEXT("|ride") : TEXT(""));
-	if (NewSignature != Signature)
-	{
-		Signature = NewSignature;
-		Rebuild(Map, Nation);
-	}
+	StandFor(Map, Nation, NewSignature);
 }
 
 void AArmyPiece::SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewAirFleet& InWing)
@@ -503,16 +554,14 @@ void AArmyPiece::SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nati
 	NationTag = Nation.Tag;
 	Wing = InWing;
 	// Rebuilt when its strength changes by a round fifty, not for every machine lost.
-	const FString NewSignature = FString::Printf(TEXT("%s|air|%d|%d|%d"), *Nation.Tag, InWing.Id, InWing.Fighters / 50, InWing.Bombers / 50);
-	if (NewSignature != Signature)
-	{
-		Signature = NewSignature;
-		Rebuild(Map, Nation);
-	}
+	StandFor(Map, Nation, FString::Printf(TEXT("%s|air|%d|%d|%d"), *Nation.Tag, InWing.Id, InWing.Fighters / 50, InWing.Bombers / 50));
 }
 
 void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 {
+	THEATER_SPEED_SCOPE(BuildPiece);
+	BuiltOf = Signature;
+	bOwed = false;
 	// (An army standing on snow, of a country that whitewashes its vehicles: the painter is told for as long as this
 	// piece is built, and told again that it is over whichever way the building ends.)
 	UnitTable::SetWash(What == 0 && bOnSnow && UnitTable::WinterWash(Nation.Tag));
@@ -789,7 +838,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 				Model.House(FVector((-2.4 + K * 2.1) * U, Rim + (2.3 + 0.3 * (K % 2)) * U, 0.0), 1.9 * U, 1.5 * U, 0.06 * U, 1.1 * U, K % 2 == 0 ? Tent : TentShade, K % 2 == 0 ? TentShade : Tent, 0.0);
 			}
 			const FVector Fire(-4.4 * U, Rim + 2.0 * U, 0.0);
-			CampFireAt = Fire + FVector(0.0, 0.0, 0.6 * U);
+			CampFireAt = FireBeside(Rim, U);
 			for (int32 K = 0; K < 3; ++K)
 			{
 				const double A = K * 2.094;

@@ -48,6 +48,16 @@ public:
 	void SetOnSnow(bool bOn) { bOnSnow = bOn; }
 	bool IsGlimpsed() const { return bGlimpsed; }
 	/**
+	 * (Speed, 25 December 2026: tc.Speed.PiecesSpread, Campaign/CampaignPiecesSpread.cpp.) Whether the piece may wait with
+	 * a new model, because nobody can see where it stands: SetArmy, SetFleet and SetAirFleet then only note what it stands
+	 * for, and it owes the model until MakeOwed. Said by the map before each of them; as it comes a piece never waits.
+	 */
+	void SetMayWait(bool bOn) { bMayWait = bOn; }
+	/** Whether it still wears the model of what it stood for before, or none at all. */
+	bool IsOwed() const { return bOwed; }
+	/** Makes the model it owes, if it owes one: the piece is then as it would have been had it never waited. */
+	void MakeOwed(ACampaignMapActor* Map);
+	/**
 	 * How large the standard is drawn beside its life size, and how far it leans back toward an eye above it, in
 	 * degrees. The base is not touched. (The size is what is seen: a piece that is itself drawn small keeps a
 	 * standard of the same size as its neighbours'.)
@@ -330,6 +340,11 @@ public:
 
 private:
 	void Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation);
+	/** What the piece is to be built from now: it is built again if that is not what it was built from, at once or, where it may wait, when the map says. */
+	void StandFor(ACampaignMapActor* Map, const FCampaignNation& Nation, const FString& Wanted);
+	/** Half the width of its base, by what it is, and where the fire of a camp burns beside that base: known before it is built. */
+	static double HalfAcross(int32 Sort, double Unit);
+	static FVector FireBeside(double HalfWide, double Unit);
 	UStaticMeshComponent* AddPart(UStaticMesh* Mesh, const FVector& Location, const FVector& Size, UMaterialInterface* Material, USceneComponent* Parent = nullptr);
 
 	UPROPERTY(VisibleAnywhere, Category = "Campaign")
@@ -391,7 +406,9 @@ private:
 	int32 Divisions = 0;
 	int32 Men = 0;
 	TArray<FViewCorps> Corps;
-	FString Signature; // what the piece was last built from, to tell when it must be rebuilt
+	FString Signature; // what the piece is to be built from, to tell when it must be rebuilt
+	FString BuiltOf; // and what it was last built from: the same, but for a piece that owes its model (tc.Speed.PiecesSpread)
+	bool bMayWait = false, bOwed = false;
 	int32 What = 0; // 0 an army, 1 a fleet, 2 an air fleet
 	FViewFleet Fleet;
 	FViewAirFleet Wing;
