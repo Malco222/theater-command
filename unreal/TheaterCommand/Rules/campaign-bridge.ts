@@ -137,6 +137,8 @@ import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
+import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { tableAct, tableRow } from './war-table';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -1515,6 +1517,7 @@ function drawView(step = false) {
     // (near-moves.ts: an army coming at him), with what each arrow is ('plan': blow, thrust, gather, landing).
     foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
     posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
+    warmeeting: meetingOn(s), // (release 2, meeting.ts: war meetings and messages to allies)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     captured: capturedOn(s),
@@ -7765,6 +7768,11 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (offersPage(s)) out.push({ id: 'offers', label: 'FORMATIONS OFFERED' });
   if (s.stories.awards.some((a) => a.nat === s.human && !a.old)) out.push({ id: 'heroes', label: 'HEROES AT HOME' });
   if (commandBrief(s)) out.push({ id: 'staff', label: 'YOUR STAFF' });
+  // (Release 2, war-table.ts) His allies: a meeting with them, and a message to one. The game's side opens the war table for both.
+  if (meetingOn(s) && humanUp(s) && meetingAllies(s).length) {
+    out.push({ id: 'table:meet', label: 'HOST A MEETING' }, { id: 'table:word', label: 'SEND WORD TO AN ALLY' });
+    if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
+  }
   if (pictureSpies(s)) out.push({ id: 'spies', label: 'THE SECRET SERVICE' });
   // The government and its war cabinet (Version 57, the grand campaign).
   try { if (pictureGov(s)?.mine) out.push({ id: 'cabinet', label: 'THE CABINET' }); } catch { /* no government in this game */ }
@@ -8425,6 +8433,8 @@ function todoRows(s: Game): TodoRow[] {
   // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
   // stands only where it has none.
+  // (Release 2, war-table.ts) An ally's letter waits for an answer, or ground he promised is his to hand over.
+  try { const row = tableRow(s); if (row) out.push(row); } catch { /* the list stands without the row */ }
   try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
@@ -13837,6 +13847,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'warmeetingrule') {
+    // (Release 2, meeting.ts: a war meeting with his allies, and messages to one of them. Brian, 25 December 2026.) In any month.
+    ok = setMeeting(s, part[1] === 'on');
+    note = meetingHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'coastheldrule') {
     // (Release 2, coastheld.ts: a computer staff's coast watch also covers the harbours it has taken, sized by the
     // ships and troops it can count across the water. The campaign playtest's find of 24 December 2026.) In any month.
@@ -15288,6 +15304,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).logistics = (which: LogisticsSwitch, on: boolean) => { const s = game(); const set = setLogistics(s, which, !!on); return { set, on: logisticsSet(s, which) }; };
 // (Release 2, the home front board.) TC.homeFront() answers the board alone, or null where there is none; the room is page('home').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).homeFront = () => homeBoard(game());
+// (Release 2, war-table.ts) TC.warTable(press): the war meeting and the message to an ally as they stand after a press on them ('table:see' for none).
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).warTable = (act: unknown) => { const g = game(); return tableAct(g, typeof act === 'string' ? act : 'table:see', humanUp(g) && !onEve(g)); };
 // (Release 2, the BUILD screen) TC.raiseBoard(region): every unit with what it needs, and the factory cities, with the city picked (-1 for none); null with Quick building off.
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).raiseBoard = (region: number) => raiseScreen(game(), typeof region === 'number' ? region : -1);
 // (Release 2, the BUILD board) TC.buildBoard(region): one of the player's towns, what stands and what can go up with what each earns; -1 is the capital.
@@ -15452,6 +15470,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   foreseenrule: (s) => setForeseen(s, true),
   // (Release 2, frontier.ts: frontier posts; switched in any month. The posts' first report is of the month it goes on.)
   postsrule: (s) => setFrontier(s, true),
+  // (Release 2, meeting.ts: war meetings and messages to allies; switched in any month.)
+  warmeetingrule: (s) => setMeeting(s, true),
   // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
   coastheldrule: (s) => setCoastHeld(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
