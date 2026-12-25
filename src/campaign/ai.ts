@@ -2878,10 +2878,14 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (liftLeft(g, nat) < 1) break;
     const defended = fought(r);
     const near: Corps[] = [], far: Corps[] = [];
+    // (Speed, the month's wait: what may still leave home is counted once for this shore, when a corps first needs it.
+    // Nobody moves before every harbour has been looked at.)
+    let leave: number | undefined;
     for (const [id, cs] of quays) {
       const q = g.regions[id];
       const inReach = !!ask(() => seaPath(g, nat, q, r, { max: range, surprise: true }));
-      for (const c of cs) { if (inReach) { if (forShore(c, r)) near.push(c); } else if (fresh(c) && !(leavesHome(g, nat, q) && mayLeave(g, nat) < 1)) far.push(c); }
+      if (inReach) { for (const c of cs) if (forShore(c, r)) near.push(c); }
+      else if (cs.some(fresh) && !(leavesHome(g, nat, q) && (leave ??= mayLeave(g, nat)) < 1)) { for (const c of cs) if (fresh(c)) far.push(c); }
     }
     if (!far.length) continue;
     near.sort(byWorth); far.sort(byWorth);
