@@ -25,7 +25,7 @@
 	const Show::Marker* Show::MarkerOf(const Group& G) const
 	{
 		const Marker *Red = nullptr, *Green = nullptr;
-		for (const Marker& M : Fell) if (const Marker*& Of = M.bGreen ? Green : Red; !Of) Of = &M;
+		for (const Marker& M : FlaresDown) if (const Marker*& Of = M.bGreen ? Green : Red; !Of) Of = &M;
 		return Red && Green && G.Dark.bBeen && Green->Off < Red->Off ? Green : Red;
 	}
 

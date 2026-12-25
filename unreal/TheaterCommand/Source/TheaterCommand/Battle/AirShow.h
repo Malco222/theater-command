@@ -1225,7 +1225,7 @@ namespace AirShow
 			bool bGreen = false;
 			std::string How; // good, fair or poor
 		};
-		const std::vector<Marker>& Markers() const { return Fell; }
+		const std::vector<Marker>& Markers() const { return FlaresDown; }
 		/** The flares a group bombs on now, as the rules have it (night.ts best): the red, or for one that has been round the
 		 * nearer of the two. Null before any has fallen. */
 		const Marker* MarkerOf(const Group& G) const;
@@ -2311,7 +2311,7 @@ namespace AirShow
 		void NightDrop(const Group& G, const std::vector<int>& Keys);
 		bool NightHome(Craft& C, const Group& G, Band& B, double Dt);
 		void DriftToFlares(Thing& Bomb, const Craft& C) const;
-		std::vector<Marker> Fell;
+		std::vector<Marker> FlaresDown;
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */
 		bool TightKept(const Group& G) const;

@@ -7698,7 +7698,7 @@ namespace AirShow
 			return;
 		}
 		if (E.What == "end") bEnded = true;
-		if (E.What == "air:flares") Fell.push_back(Marker{ E.X, E.Y, E.Off, AirT, E.Colour == "green", E.How });
+		if (E.What == "air:flares") FlaresDown.push_back(Marker{ E.X, E.Y, E.Off, AirT, E.Colour == "green", E.How });
 		// A straggler's later news must find her: her falling out of the box, still waiting on its burst, shows first.
 		if (E.Strag >= 0 && E.What != "air:straggle")
 		{
