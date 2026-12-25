@@ -3011,6 +3011,10 @@ bool ALandBattle::Open()
 	// star and subsoil (LandCrater::Field::bVariety). Off: every hole as before.
 	S.Holes.bVariety = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandCraterVariety"));
 	UE_LOG(LogTheater, Log, TEXT("Land battle: shell holes %s"), S.Holes.bVariety ? TEXT("each their own (-TheaterLandCraterVariety, release 2)") : TEXT("as before"));
+	// (release 2: their soil lying loose, lumps on a broken rim and a bowl of damp earth, -TheaterLandTrial=loosesoil; off: a dark
+	// bowl in a smooth lip, as before)
+	S.Holes.bLoose = LandParts::OnTrial("loosesoil");
+	UE_LOG(LogTheater, Log, TEXT("Land battle: the shell holes' soil %s"), S.Holes.bLoose ? TEXT("lies loose (-TheaterLandTrial=loosesoil, release 2)") : TEXT("smooth, as before"));
 	// (release 2: scorched ground round the burning vehicles, -TheaterLandTrial=scorch; off: no scorch laid, the holes as before)
 	bScorch = LandParts::OnTrial("scorch");
 	UE_LOG(LogTheater, Log, TEXT("Land battle: scorched ground round the wrecks %s"), bScorch ? TEXT("ON (-TheaterLandTrial=scorch, release 2)") : TEXT("off"));
@@ -3040,7 +3044,7 @@ bool ALandBattle::Open()
 				}
 			}
 		}
-		S.Holes.Dig = [Open = LandCrater::Field::DigOn(*FieldPtr), Things, SquareKey](double X, double Y)
+		S.Holes.Dig = [Open = LandCrater::Field::DigOn(*FieldPtr, S.Holes.bLoose), Things, SquareKey](double X, double Y)
 		{
 			return Open(X, Y) && !Things->Contains(SquareKey(FMath::FloorToInt32(X / 2.0), FMath::FloorToInt32(Y / 2.0)));
 		};

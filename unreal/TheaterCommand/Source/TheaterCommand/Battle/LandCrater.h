@@ -88,6 +88,9 @@ namespace LandCrater
 		 */
 		int Spray = 0;
 		double Puddle = 0.0;
+		/** The soil lying loose (Field::bLoose): how many lumps of it lie on the rim and down the bowl's sides, over what is
+		 * laid without them; 0 none of it, the hole as before to the byte. Under a hand high, and not read by TopAt. */
+		int Lumps = 0;
 	};
 
 	/** A flooded hole's water (Size::Puddle): murky brown-grey, darker than the mud round it, as water shows from
@@ -298,13 +301,21 @@ namespace LandCrater
 		 * and a newer hole's thrown soil lying on an older one's in its colour (SoilAt).
 		 */
 		bool bVariety = false;
+		/**
+		 * The holes' soil lying loose (release 2, on trial "loosesoil"). Seen from a man's height a hole was a black well with a
+		 * smooth lip of clay round it: its bowl painted darker than soot lies, its crest one even roll. With this the bowl is the
+		 * ground's own damp soil, the crest lies broken and lower, and lumps lie on it, down its sides and on the floor
+		 * (Size::Lumps). An old hole, grown over, is as before.
+		 */
+		bool bLoose = false;
 		/** The game's and the checks' one reading of Dig: open ground (a field of corn or stubble, a pasture, rough
 		 * grass, the country beyond), not a lane, a bank, a yard, a garden or orchard, the woods (a tree or a hedge would
-		 * hang over a bowl dug under it), a floor, a wall's line, water or marsh. G must outlive the function. */
-		static std::function<bool(double X, double Y)> DigOn(const LandField::Ground& G)
+		 * hang over a bowl dug under it), a floor, a wall's line, water or marsh. bWorks: a dug-in line's bare ground too where no
+		 * trench is drawn on it ("loosesoil": it is flat earth, and a hole there was a dark disc in a ring). G must outlive the function. */
+		static std::function<bool(double X, double Y)> DigOn(const LandField::Ground& G, bool bWorks = false)
 		{
 			const LandField::Ground* Gp = &G;
-			return [Gp](double X, double Y) {
+			return [Gp, bWorks](double X, double Y) {
 				// (on trial "trenches": a dug-in line's ground is a field round its trenches; a hole on their banks is laid over them)
 				const LandTrench::Works* Dug = Gp->Trenches();
 				if (Dug && Dug->Off(X, Y) < LandTrench::Works::Reach + 0.3)
@@ -314,7 +325,7 @@ namespace LandCrater
 				switch (Gp->At(X, Y).What)
 				{
 				case LandField::Drawn::Works:
-					return Dug != nullptr;
+					return Dug != nullptr || bWorks;
 				case LandField::Drawn::Crop:
 				case LandField::Drawn::Pasture:
 				case LandField::Drawn::Rough:
@@ -433,6 +444,13 @@ namespace LandCrater
 		/** A new hole laid in Into's section from FirstIndex on: older holes cut by its cut (CutLine, kept in H and
 		 * TakeCuts), filed by the 8 m squares its Reach touches, its section listed as changed. */
 		void Keep(Hole& H, std::vector<double>&& CutLine, size_t FirstIndex, double Reach);
+		/** A new hole's thrown soil (Into's triangles from FirstIndex on) cut away over older holes' bowls where a face of it lies
+		 * across one as a lid: its sides are metres apart out there, and two of them stand either side of a small bowl (bLoose
+		 * alone). */
+		void ClearOlder(const Hole& H, LandField::Mesh& Into, size_t FirstIndex) const;
+		/** Whether a face of H's thrown soil (P's points A, B, C) is such a lid over Old's bowl: no corner of it lies in there, or
+		 * the bowl lies clear of H's crest. Where it reaches under the crest H's soil falls into it, and those faces stay. */
+		static bool Lids(const Hole& H, const Hole& Old, const float* P, uint32_t A, uint32_t B, uint32_t C);
 		/** A breach's grid face at X, Y (false off its grid). */
 		bool OnBreach(const Hole& H, double X, double Y, double& OutZ) const;
 	};

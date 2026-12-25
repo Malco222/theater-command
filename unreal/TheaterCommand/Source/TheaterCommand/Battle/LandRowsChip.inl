@@ -160,6 +160,38 @@ struct FLandRows
 		return Clamp01(0.5f + 2.1f * (V - 0.5f));
 	}
 
+	// A clod of thrown soil, one to a cell of a lattice where Share says so (0 to 1): six broken sides, no two clods alike, flat
+	// on top, its flanks leaning out, the ground dark round its foot. x, y how it leans the ground, east and north; z what the
+	// ground's colour is multiplied by.
+	float3 Clod(float2 Place, float Cell, float Salt, float Share, float Pixel)
+	{
+		float X = floor(Place.x / Cell);
+		float Y = floor(Place.y / Cell);
+		float3 Out = float3(0.0f, 0.0f, 1.0f);
+		if (Dice(X + Salt, Y) < Share)
+		{
+			float A = Dice(X, Y + Salt + 11.0f);
+			float B = Dice(X + 31.0f, Y + Salt);
+			float C = Dice(X + 7.0f, Y + Salt + 3.0f);
+			float Size = Cell * (0.14f + 0.27f * A * A);
+			float East = Place.x - (X + 0.5f + (0.86f - 2.0f * Size / Cell) * (B - 0.5f)) * Cell;
+			float North = Place.y - (Y + 0.5f + (0.86f - 2.0f * Size / Cell) * (C - 0.5f)) * Cell;
+			float Cs = cos(3.14159265f * B);
+			float Sn = sin(3.14159265f * B);
+			float U = East * Cs + North * Sn;
+			float V = North * Cs - East * Sn;
+			float W1 = 0.5f * U + 0.87f * V;
+			float W2 = 0.5f * U - 0.87f * V;
+			float Off = max(max((0.8f + 0.5f * C) * U, (C - 1.35f) * U), max(max((0.8f + 0.6f * A) * W1, (B - 1.5f) * W1), max((0.75f + 0.6f * B) * W2, (0.7f * C - 1.4f) * W2))) / Size;
+			float Fade = Clamp01(1.7f - 0.7f * Pixel / Size);
+			float On = Clamp01((1.0f - Off) * Size / Pixel + 0.5f) * Fade;
+			float Flank = On * Clamp01((Off - 0.2f) / 0.6f) * 0.95f / Size;
+			float Foot = 1.0f - 0.24f * Fade * Clamp01(1.0f - (Off - 0.9f) / 0.8f);
+			Out = float3(East * Flank, North * Flank, Mix1(Foot, 0.86f + 0.24f * Dice(X + 3.0f, Y + Salt + 19.0f), On));
+		}
+		return Out;
+	}
+
 	// Bits of brick, lime and slate lying about, one to a cell of a lattice where Share says so (0 to 1): a broken outline each,
 	// tipped its own way, dark along its foot. Light: how light the ground under them is.
 	FLandLaid Grit(FLandLaid Was, float Share, float2 Place, float Cell, float Salt, float Light, float Pixel)
@@ -328,8 +360,9 @@ struct FLandRows
 			float Most = Mix1(1.1f - 0.25f * Crumb, 1.0f, Clamp01(4.0f * Thrown - 3.0f));
 			float Least = max(Thrown, 0.45f);
 			float3 Earth = float3(Clamp01(Bed.x + (Out.Paint.x - Bed.x) / Least) * Most, Clamp01(Bed.y + (Out.Paint.y - Bed.y) / Least) * Most, Clamp01(Bed.z + (Out.Paint.z - Bed.z) / Least) * Most);
-			// (no soil is blue: what is left over grass would be)
-			Earth.z = min(Earth.z, max(White, 0.92f * Earth.y));
+			// (no soil is blue, nor wine-red: what is left over grass would be)
+			Earth.y = max(Earth.y, (1.0f - White) * 0.78f * Earth.x);
+			Earth.z = min(Earth.z, max(White, 0.8f * Earth.y));
 			float Lies = Bared(Thrown, Crumb, Pixel, 0.5f);
 			float Clear = Clamp01(2.5f * Thrown);
 			Bed = float3(Mix1(Out.Paint.x, Bed.x, Clear), Mix1(Out.Paint.y, Bed.y, Clear), Mix1(Out.Paint.z, Bed.z, Clear));
@@ -391,6 +424,20 @@ struct FLandRows
 			if (Thorny > 0.5f) Out.Even = Mix1(Out.Even, 1.5f - 0.3f * Turf, Here);
 			Out.Even = max(Out.Even, Tussocks * Here * Clamp01(12.0f * Tone.w));
 		}
+		// (the soil a shell threw lies in clods, great and small, on its bowl's sides as on its rim: painted smooth it was a lip
+		// of clay round a well)
+		float Torn = Lit.x > 0.01f ? 1.0f - Natural : 0.0f;
+		if (Torn > 0.02f && Pixel < 0.12f)
+		{
+			float3 Big = Clod(Place, 0.31f, 3.0f, 0.24f, Pixel);
+			float3 Mid = Clod(float2(0.8f * Place.x - 0.6f * Place.y, 0.6f * Place.x + 0.8f * Place.y), 0.141f, 47.0f, 0.5f, Pixel);
+			Mid = float3(0.8f * Mid.x + 0.6f * Mid.y, 0.8f * Mid.y - 0.6f * Mid.x, Mid.z);
+			float3 Few = Clod(Place, 0.058f, 89.0f, 0.62f, Pixel);
+			float Past = 1.0f - 0.75f * Clamp01(4.0f * (abs(Big.x) + abs(Big.y)));
+			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Torn);
+			Out.Paint = float3(Out.Paint.x * Light, Out.Paint.y * Light, Out.Paint.z * Light);
+			Out.Lean = float2(Out.Lean.x + Torn * (Big.x + Past * (Mid.x + 0.6f * Few.x)), Out.Lean.y + Torn * (Big.y + Past * (Mid.y + 0.6f * Few.y)));
+		}
 		// (a street: on what is torn up in it, as much as is left of the ground there)
 		if (K > 4.5f && K < 5.5f) Out = Paved(Out, Near, (Edge * 255.0f - 128.0f) / 16.0f, Lit.x > 0.01f ? Natural : 1.0f, Place, Steps, Pixel);
 		return Out;
@@ -430,8 +477,8 @@ struct FLandRows
 	// verge grows (FieldMap::LaneGreen). Across: metres over the rows (Turned's x by its 24), and how many of them a pixel
 	// spans. Longest: the metres of ground a pixel spans the way it spans the most, Slant how many times the other way.
 	// Deep: metres from the eye; Worn: 1 where the sward is trodden to the earth; Fine: how light the ground's own grain is
-	// there (T_LandGrain, 0.5 "as painted").
-	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn, float Fine)
+	// there (T_LandGrain, 0.5 "as painted"); Ours: 1 where the field's own ground is seen, 0 on soil thrown or torn (Laid's Even).
+	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn, float Fine, float Ours)
 	{
 		float K = Kind(Near);
 		float Beet = K > 6.5f ? 1.0f : 0.0f;
@@ -473,8 +520,9 @@ struct FLandRows
 			float Beyond = Clamp01((Deep - 34.0f) / 12.0f);
 			float Shut = Mix1(0.24f + 0.76f * Leaf, 1.0f, 0.78f * Clamp01((Slant - 4.0f) / 14.0f)) * Beyond;
 			float Under = 1.0f - 0.36f * Leaf * (1.0f - Beyond);
-			float How = Up * (1.0f - Worn);
-			Told3 = float3(Mix1(1.0f, Mix1(1.18f * Under, 0.80f, Shut), How), Mix1(1.0f, Mix1(0.80f * Under, 1.10f, Shut), How), Mix1(1.0f, Mix1(1.10f * Under, 0.80f, Shut), How));
+			// (a leaf's green made into soil: on soil that a shell threw, brown already, it came out wine-red)
+			float How = Up * (1.0f - Worn) * Clamp01(Ours);
+			Told3 = float3(Mix1(1.0f, Mix1(1.11f * Under, 0.80f, Shut), How), Mix1(1.0f, Mix1(0.87f * Under, 1.10f, Shut), How), Mix1(1.0f, Mix1(1.02f * Under, 0.80f, Shut), How));
 		}
 		float3 Out = float3(Mix1(Told3.x, 0.62f, Rough), Mix1(Told3.y, 0.80f, Rough), Mix1(Told3.z, 0.55f, Rough));
 
