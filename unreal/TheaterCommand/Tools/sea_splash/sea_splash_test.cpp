@@ -482,6 +482,24 @@ namespace
 			std::to_string(Most) + " together, " + Said("from %.2f s, all of them at %.2f s", First * Step, Full * Step) + Said(", gone at %.1f s, highest picture %.1f m", Last * Step, Up));
 		Check("bow spray: goes on with her and falls back along her side, never across her bow", Ahead < 3.0 && Astern > 4.0 && Aside > -1.0,
 			Said("%.1f m before her stem, %.1f m behind it", Ahead, Astern));
+		// (an eye before her bow looks along her side: there each piece moves out as it comes clear of her, so that her plates do
+		// not cut it at a ruled line)
+		Battle Kit;
+		Begin(Kit, Recipe, true);
+		Kit.BowSpray(0.0, Stem, Out, Goes, Top);
+		auto MeanOut = [&Kit](double Now, const Vec& From)
+		{
+			const std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(From, Vec(14.0 * Now, 0.0, 6.0))));
+			double Sum = 0.0;
+			for (const Column& C : All)
+			{
+				Sum += C.Foot().Y;
+			}
+			return Sum / std::max<double>(1.0, static_cast<double>(All.size()));
+		};
+		const double Early = MeanOut(0.3, Vec(180.0, 20.0, 8.0)) - MeanOut(0.3, Vec(4.2, 160.0, 8.0));
+		const double Late = MeanOut(2.0, Vec(180.0, 20.0, 8.0)) - MeanOut(2.0, Vec(28.0, 160.0, 8.0));
+		Check("bow spray: clear of her plates to an eye that looks along her", std::fabs(Early) < 0.5 && Late > 0.8, Said("%.2f m further out at first, %.2f m at two seconds", Early, Late));
 	}
 
 	void CheckLens(const FxLamps::JsonRecipe& Recipe)
