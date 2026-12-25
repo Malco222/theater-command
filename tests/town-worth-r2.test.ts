@@ -130,6 +130,9 @@ describe('towns worth building in', () => {
     let left = 40, pays = 0;
     for (const c of w.best.map((o) => Math.min(...w.all.filter((x) => x.region === o.region).map((x) => x.cost))).sort((a, b) => a - b)) { if (c > left) break; left -= c; pays++; }
     expect(pays).toBeGreaterThan(1);
+    // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month; with
+    // research at the staff there is room beside it for the towns' own.)
+    TC().act('desk:research:staff');
     const row = todo().find((t) => t.k === 'page:home')!;
     expect(row.t).toBe(`${pays} TOWNS ARE WORTH BUILDING IN`);
     expect(row.tip).toContain(`The treasury holds 4,000: enough this month for a building worth its price in ${pays} of the ${w.best.length} towns that have one. Best first: `);

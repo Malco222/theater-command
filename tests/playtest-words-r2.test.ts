@@ -148,6 +148,9 @@ describe('damaged towns', () => {
     g.flags['dmg:any'] = 1;
     g.flags[`dmg:${berlin}`] = pct;
     expect(TC().load(saveGame(g))).toBeTruthy();
+    // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month; with
+    // research at the staff there is room beside it for the damaged town's own.)
+    TC().act('desk:research:staff');
     return { todo: (TC().view() as View).todo.find((t) => t.k === 'page:repairs'), page: TC().page('repairs') as Page };
   };
 
