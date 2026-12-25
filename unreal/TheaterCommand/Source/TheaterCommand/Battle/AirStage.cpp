@@ -913,6 +913,7 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 	Lie.bSteel = bSteelHits;
 	Lie.bAtSea = !Ship.bHarbour && !Ship.bDocked;
 	Lie.Decks = DecksOf(Ship);
+	Lie.Model = Ship.FineName.IsEmpty() ? nullptr : &Ship.FineName;
 	if (!Lie.Decks || !Ship.Hull)
 	{
 		return;
