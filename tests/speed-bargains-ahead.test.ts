@@ -199,7 +199,10 @@ describe('in the rules, the look asked straight after an order is the look asked
 
 describe('the trade lanes laid again: the ground and the sections timed apart, the same mesh', () => {
   const strip = between(layer, 'void AddStrip(FMeshBuild& Build, const Bargains::FStrip& Strip, double Lift, const FColor& OuterInk, const FColor& InnerInk)', '\n\t\t}\n');
-  const stand = between(layer, 'void Stand(FMeshBuild& Build, const ACampaignMapActor& Map)', '\n\t\t}\n\n');
+  const points = between(layer, 'void StandPoints(FMeshBuild& Build, const ACampaignMapActor& Map, int32 From, int32 To)', '\n\t\t}\n');
+  const faces = between(layer, 'void Faces(FMeshBuild& Build)', '\n\t\t}\n');
+  const stand = between(layer, 'double Stand(FMeshBuild& Build, const ACampaignMapActor& Map)', '\n\t\t}\n');
+  const make = between(layer, 'void MakeSection(FState& S, const FMeshBuild& Build, UProceduralMeshComponent* Mesh, int32 Section)', '\n\t\t}\n');
   const commit = between(layer, 'void Commit(FState& S, const ACampaignMapActor& Map, UProceduralMeshComponent* Mesh, int32 Section)', '\n\t\t}\n');
 
   it('a strip lays its points in the old order, outer then inner, by their place on the map and their lift', () => {
@@ -210,28 +213,33 @@ describe('the trade lanes laid again: the ground and the sections timed apart, t
   });
 
   it('every point is put on the ground by the old question, once, and the triangles made strip by strip as before', () => {
+    // (one place in the file asks the ground, for a laying at once and for one over frames alike)
     expect(count(layer, 'SurfacePointOver(')).toBe(1);
+    expect(points).toContain('for (int32 Each = From; Each < To; ++Each)');
+    expect(points).toContain('const FVector Flat = Build.Vertices[Each];\n\t\t\t\tBuild.Vertices[Each] = Map.SurfacePointOver(Flat.X, Flat.Y, Flat.Z);');
     expect(stand).toContain('THEATER_SPEED_SCOPE(BargainGround);');
-    expect(stand).toContain('for (int32 Each = Run.First; Each < Run.First + 2 * Run.Pairs; ++Each)');
-    expect(stand).toContain('const FVector Flat = Build.Vertices[Each];\n\t\t\t\t\t\tBuild.Vertices[Each] = Map.SurfacePointOver(Flat.X, Flat.Y, Flat.Z);');
+    expect(stand).toContain('for (const FMeshBuild::FRun& Run : Build.Runs)\n\t\t\t\t{\n\t\t\t\t\tStandPoints(Build, Map, Run.First, Run.First + 2 * Run.Pairs);');
     // (the pair before and this pair: the two triangles AddStrip made as it came to each pair)
-    expect(stand).toContain('const int32 LastOuter = Run.First + 2 * (Pair - 1), LastInner = LastOuter + 1, Outer = LastOuter + 2, Inner = LastOuter + 3;\n\t\t\t\t\tBuild.Face(LastOuter, LastInner, Outer);\n\t\t\t\t\tBuild.Face(LastInner, Outer, Inner);');
-    expect(stand.indexOf('SurfacePointOver')).toBeLessThan(stand.indexOf('Build.Face('));
-    expect(stand).toContain('Build.Runs.Reset();');
+    expect(faces).toContain('const int32 LastOuter = Run.First + 2 * (Pair - 1), LastInner = LastOuter + 1, Outer = LastOuter + 2, Inner = LastOuter + 3;\n\t\t\t\t\tBuild.Face(LastOuter, LastInner, Outer);\n\t\t\t\t\tBuild.Face(LastInner, Outer, Inner);');
+    expect(faces).toContain('Build.Runs.Reset();');
+    expect(stand.indexOf('StandPoints(')).toBeLessThan(stand.indexOf('Faces(Build);'));
     expect(between(layer, 'struct FMeshBuild', 'int32 Add(')).toContain('Runs.Reset();');
   });
 
   it('a section stands its points before it asks whether there is anything to make, and its making is timed', () => {
     expect(commit.indexOf('Stand(S.Build, Map);')).toBeGreaterThan(-1);
     expect(commit.indexOf('Stand(S.Build, Map);')).toBeLessThan(commit.indexOf('if (S.Build.Triangles.Num() == 0)'));
-    expect(commit.indexOf('THEATER_SPEED_SCOPE(BargainSections);')).toBeLessThan(commit.indexOf('Mesh->CreateMeshSection(Section,'));
+    expect(commit.indexOf('if (S.Build.Triangles.Num() == 0)')).toBeLessThan(commit.indexOf('MakeSection(S, S.Build, Mesh, Section);'));
+    expect(make.indexOf('THEATER_SPEED_SCOPE(BargainSections);')).toBeGreaterThan(-1);
+    expect(make.indexOf('THEATER_SPEED_SCOPE(BargainSections);')).toBeLessThan(make.indexOf('Mesh->CreateMeshSection(Section, Build.Vertices, Build.Triangles, Build.Normals, Build.UVs, Build.Colors, Build.Tangents, false);'));
     expect(count(layer, 'Stand(S.Build, Map);')).toBe(1);
+    expect(count(layer, 'CreateMeshSection(')).toBe(1);
     // (the three sections, each built from nothing and committed, in the old order)
     for (const section of ['Commit(S, *Map, Mesh, 0);', 'Commit(S, *Map, Mesh, 1);', 'Commit(S, *Map, Mesh, 2);']) {
       expect(count(layer, section)).toBe(1);
     }
-    expect(count(layer, 'AddStrip(S.Build, ')).toBe(4);
-    expect(layer).not.toContain('AddStrip(S.Build, *Map');
+    expect(count(layer, 'AddStrip(Build, ')).toBe(4);
+    expect(layer).not.toContain('AddStrip(S.Build, ');
   });
 
   it('the old strip by strip making and the new one give the same points and triangles', () => {

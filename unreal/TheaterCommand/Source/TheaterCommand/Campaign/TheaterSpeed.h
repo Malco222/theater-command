@@ -382,6 +382,19 @@ class APlayerController;
  *                         bargain's last sea way from look to look), only sooner; where something forgets the kept
  *                         answers in between, the map asks again as it always has. Needs tc.Speed.RulesMemo. 0: asked
  *                         in the frame after the order, as before. The same look either way.
+ *   tc.Speed.LanesSpread  0 (default, until the Mac has timed it; 25 December 2026, from the Mac's logs of the 23rd and
+ *                         24th: the bargains' trade lanes and border tints, laid again on each 8.5% of the eye's height
+ *                         (Campaign/BargainLayer.cpp, BargainMeshes), took 13 to 26 ms of that one frame, 110 times in a
+ *                         frame of over 33 ms and at every such step of a zoom besides): the ms a frame their points
+ *                         may take to be put on the ground (five questions of the ground a point). The shapes are
+ *                         worked out in the frame that asks, the points stood over the frames that follow (a run of up
+ *                         to 256 at the least a frame), and once all stand the three sections are made together, as at
+ *                         once; until then the ribbons laid before are shown, and the next laying waits for the one
+ *                         under way, so they are never more than one laying behind the eye. The first laying for a
+ *                         map, a new book of bargains and the tints laid again alone are at once as before, and so is
+ *                         every laying in a run that only takes pictures. 0: in the frame that asks, as before. The
+ *                         same ribbons either way. The speed log has a line for every laying, at once or over frames:
+ *                         its points, the ground's ms and the sections'.
  *   tc.Speed.WarSpread    1 (default): a war begun or continued from the opening screen puts a plate over the screen at
  *                         once; the rules start it a few frames on, and the table is laid under the plate a step a
  *                         frame (the land, the towns, the holders, the armies, the works, the season, the war's marks,
@@ -683,6 +696,7 @@ namespace TheaterSpeed
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool HandAhead(); // (tc.Speed.HandAhead) what an army asks as it is taken in hand, asked ahead on the rules' thread while the pointer rests on its flag: false in the press's frame, as before
 	bool BargainsAhead(); // (tc.Speed.BargainsAhead) the map's look at the bargains asked together with an order that changes the war: false in the frame after it, as before
+	double LanesSpread(); // (tc.Speed.LanesSpread) the ms a frame the bargains' ribbons may take to be put on the ground when the eye's height asks for them again: 0 all in the frame that asks, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before
 	bool NationsAside(); // (tc.Speed.NationsAside) the opening screen's countries worked out on the rules' thread: false in the press's frame, as before
