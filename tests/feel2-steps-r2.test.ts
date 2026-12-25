@@ -94,7 +94,7 @@ describe('the second round\'s picture steps say what the rules give', () => {
     says(`"${p.headline}"`);
     const row = p.home.towns[0];
     expect([row.region, row.town, row.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
-    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 3], ['22 buildings', 16780, 3]]);
+    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 3], ['22 buildings', 16780, 3], ['15 buildings, and so every month', 11770, 3]]);
     expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back ')).toBe(true);
     says('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back');
     expect(row.more[0].effect.startsWith('Up to half the treasury, in 17 towns: ')).toBe(true);

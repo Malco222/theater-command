@@ -159,7 +159,8 @@ export function sendMonth(g: Game, named: readonly number[] = []): MarchLine | n
   headline(g, 'info', note, g.human!, to[0]);
   return { note, region: to[0], corps: did.went.map((x) => x.c.id) };
 }
-function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
+/** Its row under EVERY MONTH, here and on YOUR STAFF. */
+export function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
   const on = sendKept(g);
   return {
     nat: me, title: on ? 'Corps that wait in the rear go up by themselves' : 'Corps that wait in the rear stay until you send them',

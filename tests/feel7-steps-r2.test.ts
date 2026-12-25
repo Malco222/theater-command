@@ -43,9 +43,9 @@ const once = (words: string): void => {
 };
 
 describe('the seventh round\'s picture steps say what the rules give', () => {
-  it('has twenty-two steps, each numbered above it', () => {
-    expect(orders).toHaveLength(22);
-    for (let i = 1; i <= 22; i++) expect(steps).toMatch(new RegExp(`^# ${String(i).padStart(3, '0')}: `, 'm'));
+  it('has twenty-five steps, each numbered above it', () => {
+    expect(orders).toHaveLength(25);
+    for (let i = 1; i <= 25; i++) expect(steps).toMatch(new RegExp(`^# ${String(i).padStart(3, '0')}: `, 'm'));
   });
 
   it('Belgium, May 1940: the stronger enemy beside Antwerp', () => {
@@ -115,5 +115,16 @@ describe('the seventh round\'s picture steps say what the rules give', () => {
     press('HOLD THEM EVERY MONTH');
     const now = part('EVERY MONTH')[1];
     says(`"${now.title}" with ${now.buttons[0].label}`);
+    // The same orders, all in one place on YOUR STAFF, with the two on towns beside them.
+    expect(orders).toContain('open-page\tstaff');
+    const staff = (): Page['sections'][number] => TC().page('staff').sections[0];
+    says(`${staff().heading}, "${staff().text}"`);
+    expect(staff().rows!.map((r) => r.buttons.length)).toEqual([1, 1, 1, 1]);
+    for (const r of staff().rows!) says(`"${r.title}" with ${r.buttons[0].label}`);
+    expect(todo().some((t) => / DAMAGED$/.test(t.t) || /damaged/i.test(t.tip))).toBe(true);
+    expect(orders).toContain('press\tREPAIR THEM EVERY MONTH');
+    says(`"${TC().act(staff().rows![1].buttons[0].act).note}"`);
+    says(`"${staff().rows![1].title}" with ${staff().rows![1].buttons[0].label}`);
+    expect(todo().some((t) => / DAMAGED$/.test(t.t))).toBe(false);
   }, 120000);
 });

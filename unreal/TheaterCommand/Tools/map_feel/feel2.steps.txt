@@ -80,11 +80,12 @@ key	1
 #   - its own line: "Building plan: 8 buildings", 6,280, 3 months, and under it "Up to a quarter of the treasury, in 8
 #     towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return
 #     comes first, in every town you hold, and only what earns its price back ..." with a lit BUILD;
-#   - under it two more lines, each with its own BUILD: "17 buildings" for 13,390 ("Up to half the treasury, in 17
+#   - under it three more lines, each with its own BUILD: "17 buildings" for 13,390 ("Up to half the treasury, in 17
 #     towns: ...") and "22 buildings" for 16,780 ("All you can spare, with at least 3,000 kept in hand, about two months of
-#     upkeep and orders, in 22 towns: ...");
+#     upkeep and orders, in 22 towns: ...") and "15 buildings, and so every month" for 11,770 ("Up to half of what you
+#     can spare, now and as each month opens, until you stop it on YOUR STAFF. ...");
 #   - at the row's right NO fold square and NO map square (a town's row has both; their room is kept, so the plan's
-#     BUILD stands in line with the towns' BUILD buttons), and under the three lines NO button TOWN PLAN.
+#     BUILD stands in line with the towns' BUILD buttons), and under the four lines NO button TOWN PLAN.
 # The second row is Hanover, a town's row as before, with both squares, its line beginning "Pays back in 20 months"; the
 # towns worth building in stand first, and the last row of the list is "60 more towns", with no button. Check that the plan's long sentences fold inside
 # the row and push no button out of it
