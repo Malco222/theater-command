@@ -22,6 +22,7 @@
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
 #include "Battle/AirTurret.h"
+#include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/LandLive.h"
 #include "Battle/SeaSplashRows.h" // (a torpedo's own column of water: which row, which recipe file)
 #include "Battle/ShipGuns.h"
@@ -12153,6 +12154,11 @@ void AAirBattle::EndPlay(const EEndPlayReason::Type Reason)
 		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Limiter);
 		Limiter = nullptr;
 	}
+	if (Soundtrack.IsValid())
+	{
+		Soundtrack->Close();
+		Soundtrack.Reset();
+	}
 	if (bScoreBegun)
 	{
 		if (ACampaignGameMode* Mode = GetWorld() ? Cast<ACampaignGameMode>(GetWorld()->GetAuthGameMode()) : nullptr)
@@ -12756,7 +12762,8 @@ void AAirBattle::AirLevels(double Real)
 	}
 	// (eased by the clock, about a second to settle as the mix has it, so a cut does not jump the whole battle's level,
 	// whatever the frame rate)
-	const float Want = static_cast<float>(FMath::Pow(10.0, Db / 20.0)) * EndGain;
+	// (and stood back while Brian's recording plays, row "layeredscore": 1 otherwise)
+	const float Want = static_cast<float>(FMath::Pow(10.0, Db / 20.0)) * FMath::Min(EndGain, Soundtrack.IsValid() ? Soundtrack->BackShare() : 1.0f);
 	MasterGain += (Want - MasterGain) * static_cast<float>(1.0 - FMath::Exp(-FMath::Clamp(Real, 0.0, 0.25) / 0.33));
 
 	// The ridden aircraft's own engines (air.closeView.bed): its air.loops take, unplaced at the eye, gainDb over
@@ -12878,7 +12885,58 @@ void AAirBattle::AirLevels(double Real)
 	{
 		AirBed->SetVolumeMultiplier(FMath::Max(0.0001f, BedLevel * MasterGain * DuckBedGain));
 	}
+	PlaySoundtrack(Real);
 	BattleScore(Real);
+}
+
+void AAirBattle::PlaySoundtrack(double Real)
+{
+	// Release 2, rows "layeredscore" and "battleair" (Battle/BattleSoundtrack.h): the battle's layered music, in place of
+	// Zero Hour and what follows it (BattleScore below then does nothing), and its background, told how the battle
+	// stands. With both off nothing is made and nothing here is heard.
+	if (!Soundtrack.IsValid())
+	{
+		if (!FBattleSoundtrack::IsWanted())
+		{
+			return;
+		}
+		Soundtrack = MakeShared<FBattleSoundtrack>();
+	}
+	FAirBattleState& S = *State;
+	FBattleSoundtrack::FTold Told;
+	Told.Around.Where = BattleAtmosphere::Scene::Air;
+	Told.Around.bMet = S.Desk.Head().Contact >= 0.0;
+	Told.Around.bOver = S.bOver;
+	Told.Around.Meter = AirIntensity;
+	const FVector EyeNow = Eye ? Eye->GetActorLocation() : FVector::ZeroVector;
+	double Nearest = 1e12;
+	int32 Bombers = 0;
+	for (const AirShow::PlaneOut& P : S.Show.Planes())
+	{
+		if (!P.bShown || P.bFalling || P.bOnGround)
+		{
+			continue;
+		}
+		Bombers += P.bFighter ? 0 : 1;
+		Nearest = FMath::Min(Nearest, FVector::DistSquared(World(P.At.X, P.At.Y, P.At.Z), EyeNow));
+	}
+	StreamWhole = FMath::Max(StreamWhole, Bombers);
+	// (a handful of bombers is no stream: a dozen and more, all still there, are a whole one)
+	Told.Around.Stream = StreamWhole > 0 ? static_cast<double>(Bombers) / FMath::Max(12, StreamWhole) : 0.0;
+	Told.Around.Far = FMath::Sqrt(Nearest) / UnitsPerMetre;
+	const int32 Bursts = S.Show.Checked().FlakBursts;
+	FlakHeat = FlakHeat * FMath::Exp(-FMath::Clamp(Real, 0.0, 0.25) / 4.0) + FMath::Max(0, Bursts - FlakTold);
+	FlakTold = Bursts;
+	Told.Around.Bursts = 1.0 - FMath::Exp(-FlakHeat / 6.0);
+	Told.OwnBreak = S.Words.MyBar;
+	Told.EnemyBreak = S.Words.TheirBar;
+	if (S.bOver && S.OverRealT >= AirParts::MixNumber(Mix, TEXT("music.end.stingerAfter"), 1.0))
+	{
+		const int32 Won = AirFeed::SideOf(S.Desk.Winner());
+		Told.Ended = Won < 0 ? BattleScore::Result::Nobody : Won == S.Desk.MySideIndex() ? BattleScore::Result::Won : BattleScore::Result::Lost;
+	}
+	Told.DipDb = DuckMusicDb;
+	Soundtrack->Tick(this, Told, Real);
 }
 
 void AAirBattle::BattleScore(double Real)
@@ -12890,7 +12948,7 @@ void AAirBattle::BattleScore(double Real)
 	// (The map's moods wait while it plays: ACampaignGameMode::BeginBattleScore.)
 	FAirBattleState& S = *State;
 	ACampaignGameMode* Mode = GetWorld() ? Cast<ACampaignGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
-	if (!Mode || !Mix.IsValid())
+	if (!Mode || !Mix.IsValid() || (Soundtrack.IsValid() && Soundtrack->HasMusic()))
 	{
 		return;
 	}

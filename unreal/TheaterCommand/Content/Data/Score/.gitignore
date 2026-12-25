@@ -1,0 +1,3 @@
+# (The recordings themselves are large and are not kept in the repository: they come from the shared folder,
+# music/battle-score/pack. Without them the game keeps its older battle music and says so in the log.)
+*.ogg

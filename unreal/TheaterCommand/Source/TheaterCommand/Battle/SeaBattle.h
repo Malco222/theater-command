@@ -735,6 +735,11 @@ private:
 	USoundBase* SoundOf(const FName& Name, bool bLoop = false);
 	USoundAttenuation* FamilyOf(const FName& Name);
 	void Beds();
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music and its background; null with both
+	 * off. SoundHeat: how thick the firing is, each salvo adding to it and all of it fading over some ten seconds. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	double SoundHeat = 0.0, BedsBackDb = 0.0;
+	void PlaySoundtrack(double Real);
 
 	FVector World(double X, double Y, double Z) const;
 	FVector WorldVector(double X, double Y, double Z) const;

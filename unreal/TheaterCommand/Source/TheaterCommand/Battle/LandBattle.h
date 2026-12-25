@@ -776,6 +776,9 @@ private:
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundAttenuation>> Families;
 	TSet<FName> SoundsMissing;
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music and its background; null with both off. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	void PlaySoundtrack(double RealDt, double EarX, double EarY, double EyeHeight, int32 Fighting);
 	/** The beds, one loop each, at the level the mixer says. */
 	UPROPERTY()
 	TMap<FName, TObjectPtr<UAudioComponent>> BedPlayers;
