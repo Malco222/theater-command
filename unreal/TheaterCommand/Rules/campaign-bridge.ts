@@ -8443,9 +8443,9 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
-  // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
   // (Release 2, war-table.ts) An ally's letter waits for an answer, or ground he promised is his to hand over.
   try { const row = tableRow(s); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
   // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
   // stands only where it has none.

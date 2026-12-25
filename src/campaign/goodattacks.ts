@@ -33,6 +33,7 @@ import { armyBand, sightOf } from './intel';
 import { followers, guardFor, leftEmpty } from './leftempty';
 import { marchOf, staffMarch } from './marches';
 import { FAIR, weight } from './openground';
+import { boundBy, vowOf } from './promised';
 import { quietArmyOf } from './radiosilence';
 import { blocked } from './rivers';
 import { holdsLine, lullKey, standsThisMonth } from './round';
@@ -77,6 +78,8 @@ export interface GoodAttack {
   /** The odds turn on a report nobody has checked. */
   report: boolean;
   sure: boolean;
+  /** His word to an ally: he promised this very attack. `early`: before the month from which it counts, and then no press for all takes it. */
+  vow?: NonNullable<ReturnType<typeof vowOf>>;
 }
 
 /** True for a corps he has given no order of his own: only these are put into an attack for him. */
@@ -214,10 +217,11 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   const me = g.human;
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length) return [];
   ensureSupply(g);
-  const own = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me && unbidden(g, c));
+  // (Troops he promised an ally at a place attack no other from there: promised.ts. A town they stand round themselves they may storm.)
+  const sworn = boundBy(g), own = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me && unbidden(g, c));
   const beside = new Set<number>(), rings = new Set<number>();
   for (const c of own) {
-    if (c.ap > 0) for (const j of g.regions[c.reg].nb) beside.add(j);
+    if (c.ap > 0 && !sworn.has(c.id)) for (const j of g.regions[c.reg].nb) beside.add(j);
     if (!c.town && atWar(g, me, g.regions[c.reg].ctrl)) rings.add(c.reg);
   }
   type Goal = { key: string; r: Region; with: Corps[]; by: (cs: Corps[]) => GoodAttack | null };
@@ -225,7 +229,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   for (const j of beside) {
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
-    const can = candidates(g, r).filter((c) => unbidden(g, c) && !blocked(g, c, r));
+    const can = candidates(g, r).filter((c) => unbidden(g, c) && !sworn.has(c.id) && !blocked(g, c, r));
     if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => attackBy(g, me, cs, r, seen) });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
@@ -245,7 +249,10 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
     out.push(now);
     waits.shift();
   }
-  return out;
+  // What he promised an ally says so; one thrown back before its month would leave him owing it still, so it is his to call.
+  for (const x of out) { const vow = vowOf(g, x.at); if (vow) { x.vow = vow; if (vow.early) x.sure = false; } }
+  const rank = (x: GoodAttack): number => (x.sure ? 0 : 2) + (x.vow && !x.vow.early ? 0 : 1);
+  return out.some((x) => x.vow) ? out.sort((p, q) => rank(p) - rank(q)) : out;
 }
 
 /**

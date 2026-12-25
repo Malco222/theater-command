@@ -21,6 +21,7 @@ import { command } from './fold';
 import { allied, fights, headline, roomless } from './game';
 import { roomLeft } from './islands';
 import { marchOf } from './marches';
+import { unmet } from './promised';
 import type { Reserves } from './reserves';
 import { binds } from './rifles';
 import { holdsLine, standsThisMonth } from './round';
@@ -73,8 +74,10 @@ export function joinsAmong(g: Game, cs: readonly Corps[]): Join[] {
 /** Where his small corps, joined, would open places at the front for corps that wait: the full places at the front, the thinnest first, then the corps that wait together behind it. Nothing while the front has a place for each of them. */
 export function planJoins(g: Game, now: Reserves | null): JoinPlace[] {
   if (!now || !g.human || now.eve || !now.fronts.length || now.waiting.length <= now.places) return [];
-  const me = g.human, out: JoinPlace[] = [];
+  const me = g.human, out: JoinPlace[] = [], count = unmet(g);
   const add = (region: number, front: boolean, cs: Corps[]): void => {
+    // (promised.ts: his ally counts the corps there first.)
+    if (count.has(region)) return;
     const joins = joinsAmong(g, cs), r = g.regions[region], fewer = joins.reduce((n, j) => n + j.length - 1, 0), stand = r.units.filter((u) => allied(g, u.nat, me) && !roomless(g, u)).length;
     const free = (n: number): number => Math.max(0, Math.floor(roomLeft(g, r, me, n) + 1e-9)), opens = front && fewer ? free(stand - fewer) - free(stand) : 0;
     if (front ? opens : fewer) out.push({ region, front, corps: cs.length, divs: cs.reduce((n, c) => n + c.divs, 0), joins, fewer, opens });

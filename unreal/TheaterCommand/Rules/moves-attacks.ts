@@ -6,8 +6,9 @@ import { aimView, roadTo } from '../../../src/campaign/aims';
 import { theName } from '../../../src/campaign/game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/goals';
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
+import { vowKey } from '../../../src/campaign/promised';
 import { quietArmies } from '../../../src/campaign/radiosilence';
-import { alliesOf, meetingOn, placesFor } from '../../../src/campaign/meeting';
+import { alliesOf, meetingOn, monthName, placesFor } from '../../../src/campaign/meeting';
 import { openPledges } from '../../../src/campaign/pledges';
 import { prizeOf, townName, whoseIs } from '../../../src/campaign/towns';
 import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
@@ -75,9 +76,13 @@ const price = (x: GoodAttack): string => {
   const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null ? `${won ? '' : 'about '}${men(x.lost)}${won ? '' : ' men'} if it is thrown back` : '';
   return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : x.what === 'storm' ? 'Streets cost more men than open ground.' : '';
 };
+const whoseName = (s: Game, nat: string): string => (nat === 'UK' ? 'Britain' : theName(s.nations[nat]));
+/** The attack he promised, once its month has come; '' for any other. */
+const promised = (s: Game, x: GoodAttack): string => (x.vow && !x.vow.early ? `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}.` : '');
 /** Why the press for all of them leaves this one to him; '' where it takes it. */
 function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
+  if (x.vow?.early) return `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}. Take the place now, and your word is kept. Be thrown back now, and you still owe it, so it is yours to call.`;
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind it, so it is yours to call.`;
   if (x.thin.length) return `It would leave ${names(s, x.thin)} no stronger than the enemy who would then stand beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
@@ -102,7 +107,6 @@ export function worthFighting(all: GoodAttack[], turn: number, field: (x: GoodAt
   return first < 0 ? null : next < 0 ? { it: had[first], first: true } : { it: had[next], first: false };
 }
 
-const whoseName = (s: Game, nat: string): string => (nat === 'UK' ? 'Britain' : theName(s.nations[nat]));
 /**
  * (Release 2, meeting.ts) The ally to ask along on the first attack here that is not sure and that an ally's own army could
  * join, or null. One row at most: a page of attacks is not a page of letters.
@@ -119,11 +123,11 @@ function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | 
 }
 
 function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null): PageRow {
-  const why = yours(s, x), cost = price(x), storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
+  const why = yours(s, x), word = promised(s, x), cost = price(x), storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
-    lines: [...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(why ? [why] : [])],
-    tones: [...(gain ? [''] : []), '', ...(cost ? ['muted'] : []), ...(big ? [''] : []), ...(why ? ['amber'] : [])],
+    lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(why ? [why] : [])],
+    tones: [...(word ? ['amber'] : []), ...(gain ? [''] : []), '', ...(cost ? ['muted'] : []), ...(big ? [''] : []), ...(why ? ['amber'] : [])],
     buttons: [
       { label: storm ? 'STORM IT' : 'ATTACK', act: `strike:${storm ? 's' : 'a'}${x.at}`, ok: up, tip: up ? `${whoGoes(s, x)} The battle is decided at once, as when you leave it to your generals. ${storm ? 'To see to it on the map, press PICK UP THE ARMY and choose STORM on its card.' : 'To command it yourself, press OPEN ITS CARD.'}` : NOT_UP },
       storm ? { label: 'PICK UP THE ARMY', act: `goto:army:${from}`, ok: true, tip: `Takes the army at ${s.regions[from].name} in hand on the map.` }
@@ -217,7 +221,7 @@ export const forgetOpened = (): void => { opened = null; };
 export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
   if (!up || s.flags.open !== 1 || !s.human) return null;
   // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
-  const wars = s.nations[s.human].atWar.join();
+  const wars = `${s.nations[s.human].atWar.join()}|${vowKey(s)}`;
   if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s).filter((x) => x.sure) };
   if (!opened.list.length) return null;
   const all = new Map(s.corps.map((c) => [c.id, c]));

@@ -25,6 +25,7 @@ import type { Corps, Game, Region } from './types';
 import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, roomForAll, storesEnd } from './game';
 import { SIGHT, sightOf } from './intel';
 import { guardFor } from './leftempty';
+import { boundBy, vowKey } from './promised';
 import { blocked } from './rivers';
 import { armyRound, atFront, holdArmy, holdsLine, lullKey, wantsOrder } from './round';
 import { seatLeftOpen } from './seat';
@@ -90,7 +91,7 @@ function sumOf(g: Game, round: { reg: number; corps: number[]; untouched: boolea
   for (const c of g.corps) if (!c.dead) { add(c.id * 1000 + c.reg); add(Math.round(c.str * 1000)); add(Math.round(c.org * 100)); add(Math.round(c.ap * 4) * 8 + (c.supplied ? 4 : 0) + (c.fought ? 2 : 0) + (c.town === undefined ? 0 : 1)); }
   const who = new Map<string, number>();
   for (const r of g.regions) { let k = who.get(r.ctrl); if (k === undefined) who.set(r.ctrl, (k = who.size)); add(k * 4 + seen[r.id]); }
-  return `${g.turn}/${n}/${m}/${wings(g)}/${g.nations[g.human!].atWar.join()}/${ghostsOf(g).map((x) => `${x.reg}.${x.corps}`).join()}`;
+  return `${g.turn}/${n}/${m}/${wings(g)}/${g.nations[g.human!].atWar.join()}/${ghostsOf(g).map((x) => `${x.reg}.${x.corps}`).join()}/${vowKey(g)}`;
 }
 /** Where his aircraft are based: a group moved to another field may turn an attack. */
 const wings = (g: Game): string => { let n = 0; for (const f of g.airFleets) if (f.nat === g.human) n = (n * 31 + f.base + 7) % 1000003; return `${n}`; };
@@ -139,8 +140,8 @@ export function foesIn(g: Game, me: string, reg: number, seen: Uint8Array): { n:
 interface Beside { a: { reg: number; corps: Corps[] }; can: Corps[] }
 
 /** The best an army could do by fighting this month: the first attack, or assault on the town it stands round, that its card gives FAIR or better. */
-function fairFor(g: Game, me: string, a: { reg: number; corps: Corps[] }, air: string, asked: Map<string, number>): Worth | null {
-  const from = g.regions[a.reg], able = a.corps.filter((c) => c.ap > 0 && fights(c));
+function fairFor(g: Game, me: string, a: { reg: number; corps: Corps[] }, air: string, asked: Map<string, number>, sworn: ReturnType<typeof boundBy>): Worth | null {
+  const from = g.regions[a.reg], able = a.corps.filter((c) => c.ap > 0 && fights(c) && !sworn.has(c.id));
   if (!able.length) return null;
   for (const j of from.nb) {
     const r = g.regions[j];
@@ -169,6 +170,8 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   const air = wings(g), asked = new Map<string, number>(), foes = new Map<number, { n: number; weight: number }>();
   const beside = (reg: number): { n: number; weight: number } => { let v = foes.get(reg); if (!v) foes.set(reg, (v = foesBeside(g, me, reg, seen))); return v; };
   ensureSupply(g);
+  // (promised.ts: troops he promised at a place walk into no other, and fight only where they stand.)
+  const sworn = boundBy(g);
 
   // The enemy provinces beside them that nobody is seen in: in full view, no army and no report of one, nobody inside the
   // town and nobody at its gates. What stands in the way of the press is noted beside each.
@@ -176,7 +179,7 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   for (const a of list) for (const j of g.regions[a.reg].nb) {
     const r = g.regions[j];
     if (!atWar(g, me, r.ctrl) || seen[j] !== SIGHT.full || r.units.some((u) => !u.dead) || ghostAt(g, j, me)) continue;
-    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack; });
+    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack && !sworn.has(c.id); });
     if (!can.some(fights)) continue;
     const v = townSiege(g, j);
     if (v && (v.inside !== 0 || v.by)) continue;
@@ -256,7 +259,7 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   const leads = (j: number, from: number): boolean => beside(j).n > 0 || g.regions[j].nb.some((k) => k !== from && !by.has(k) && !g.regions[from].nb.includes(k) && atWar(g, me, g.regions[k].ctrl));
   const waits = new Set<number>(), ends = new Set<number>();
   for (const a of new Set(by.values())) {
-    if (fairFor(g, me, a, air, asked)?.what) { if (spareOf(a).length) waits.add(a.reg); continue; }
+    if (fairFor(g, me, a, air, asked, sworn)?.what) { if (spareOf(a).length) waits.add(a.reg); continue; }
     const mine = [...by].filter(([j, x]) => x.reg === a.reg && leads(j, a.reg)).map(([j]) => j);
     if (!mine.length) { if (spareOf(a).length) ends.add(a.reg); continue; }
     for (const c of spareOf(a)) {
@@ -280,7 +283,7 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   for (const a of list) {
     const at = [...open].find(([j, x]) => !bar.has(j) && x.some((y) => y.a.reg === a.reg && y.can.some((c) => fights(c) && mayGo(a).go.includes(c))))?.[0];
     const near = foesBeside(g, me, a.reg, seen, true);
-    const worth: Worth | null = at !== undefined ? { what: 'open', at } : inDanger(g, me, a, near.weight) ? { what: 'danger', at: a.reg } : fairFor(g, me, a, air, asked);
+    const worth: Worth | null = at !== undefined ? { what: 'open', at } : inDanger(g, me, a, near.weight) ? { what: 'danger', at: a.reg } : fairFor(g, me, a, air, asked, sworn);
     out.armies.push({ reg: a.reg, corps: a.corps.map((c) => c.id), untouched: a.untouched, foes: near.n, worth });
     if (worth) out.worth.add(a.reg); else if (a.untouched) out.idle.push(a.reg);
   }

@@ -20,6 +20,7 @@ import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
 import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaKept, seaPathTo, seaReadingKept, seaSearch, whyNotLand, type SeaHold } from './navy';
 import { FAIR } from './openground';
+import { boundBy } from './promised';
 import { prizeOf } from './towns';
 import { outlookOf } from './turn';
 import type { Corps, Game, Region } from './types';
@@ -70,7 +71,7 @@ const seaOf = (h: SeaHold | undefined): GoodShore['sea'] => {
 };
 
 /** The corps on a quay that could sail, the strongest first. */
-const ready = (g: Game, me: string, r: Region): Corps[] => r.units.filter((c) => !c.dead && c.nat === me && c.joint === undefined && c.town === undefined && fights(c) && !c.airborne && c.ap >= Math.min(4, c.apMax) && unbidden(g, c))
+const ready = (g: Game, me: string, r: Region, sworn = boundBy(g)): Corps[] => r.units.filter((c) => !c.dead && !sworn.has(c.id) && c.nat === me && c.joint === undefined && c.town === undefined && fights(c) && !c.airborne && c.ap >= Math.min(4, c.apMax) && unbidden(g, c))
   .sort((a, b) => strength(b) - strength(a) || a.id - b.id);
 
 /** As many of them as one landing there takes. */
@@ -122,7 +123,7 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
   const me = g.human;
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length || g.nations[me].sealift <= 0) return null;
   const ships = liftLeft(g, me), lift = g.nations[me].sealift;
-  const quays = g.regions.filter((r) => r.port && r.seas.length && allied(g, me, r.ctrl)).map((r) => ({ region: r.id, corps: ready(g, me, r) })).filter((q) => q.corps.length).sort((a, b) => b.corps.length - a.corps.length || a.region - b.region);
+  const sworn = boundBy(g), quays = g.regions.filter((r) => r.port && r.seas.length && allied(g, me, r.ctrl)).map((r) => ({ region: r.id, corps: ready(g, me, r, sworn) })).filter((q) => q.corps.length).sort((a, b) => b.corps.length - a.corps.length || a.region - b.region);
   const out: Shores = { shores: [], dark: [], strong: [], poor: [], ships, lift, quays };
   if (!quays.length || ships <= 0) return out;
   const on = new Map(quays.map((q) => [q.region, q.corps] as const)), sight = sightOf(g, me);

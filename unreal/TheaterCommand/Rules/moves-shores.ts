@@ -4,6 +4,7 @@
 // order is the one a landing on the map gives. The page is drawn by C++ that knows none of this.
 
 import { landReady, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
+import { vowKey } from '../../../src/campaign/promised';
 import { reservesOf } from '../../../src/campaign/reserves';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import type { Game } from '../../../src/campaign/types';
@@ -74,7 +75,7 @@ const kept = new WeakMap<Game, { mark: string; now: { list: Shores | null; open:
 function listNow(s: Game, why: Map<number, string>, behind: Behind): { list: Shores | null; open: string[] } {
   let sum = 0;
   for (const c of s.corps) if (!c.dead) sum = (Math.imul(sum, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.str * 1000)) | 0;
-  const mark = [s.turn, sum, s.reports.length, s.regions.reduce((n, r, i) => (r.ctrl === s.human ? (Math.imul(n, 31) + i) | 0 : n), 7), Object.values(s.nations).map((n) => n.atWar.length).join(''), Object.keys(s.flags).length].join('|'), had = kept.get(s);
+  const mark = [s.turn, sum, s.reports.length, s.regions.reduce((n, r, i) => (r.ctrl === s.human ? (Math.imul(n, 31) + i) | 0 : n), 7), Object.values(s.nations).map((n) => n.atWar.length).join(''), Object.keys(s.flags).length, vowKey(s)].join('|'), had = kept.get(s);
   if (had?.mark === mark) return had.now;
   const list = shoresNow(s, new Set(why.keys()), ghostsOf(s, s.human));
   const now = { list, open: (list?.shores ?? []).slice(0, ROWS).map((x) => behind(x.corps, x.to)) };

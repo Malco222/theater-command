@@ -23,6 +23,7 @@ import { sightOf } from './intel';
 import { islandOf, roomForDivision } from './islands';
 import { leftBehind, realUnit } from './leftempty';
 import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
+import { boundBy, vowKey } from './promised';
 import { atFront, holdsLine, standsThisMonth } from './round';
 import { openRoad } from './seat';
 import { fieldCtrl } from './siege';
@@ -71,7 +72,7 @@ export interface FrontPlace {
 }
 
 /** Why a corps stays where it is. */
-export type StayWhy = 'capital' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'air' | 'held' | 'harbour' | 'sea' | 'cut';
+export type StayWhy = 'capital' | 'promise' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'air' | 'held' | 'harbour' | 'sea' | 'cut';
 export interface StayPut { why: StayWhy; region: number; corps: Corps[] }
 
 export interface Reserves {
@@ -223,7 +224,7 @@ function markOf(g: Game, me: string): string {
     h = (Math.imul(h, 31) + c.id * 7 + c.reg * 1009 + (c.town !== undefined ? 3 : 0) + (c.job ? 5 : 0) + (c.joint ? 11 : 0) + Math.round(c.str * 20)
       + (g.flags[`march:${c.id}`] ?? 0) * 17 + (g.flags[`held:${c.id}`] ?? 0) * 19 + (g.flags[`stood:${c.id}`] ?? 0) * 23) | 0;
   }
-  return `${g.turn}|${g.reports.length}|${sidesOf(g, me)}|${g.waits?.length ?? 0}|${g.flags[`st:quay:${me}`] ?? 0}|${h}`;
+  return `${g.turn}|${g.reports.length}|${sidesOf(g, me)}|${g.waits?.length ?? 0}|${g.flags[`st:quay:${me}`] ?? 0}|${h}|${vowKey(g)}`;
 }
 
 /**
@@ -308,6 +309,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     const b = border(o), there = b.at.flatMap((id) => g.regions[id].units).filter((u) => !u.dead && allied(g, u.nat, me) && !leaving.has(u) && !(pool.get(u.reg)?.includes(u) && !stays.some((x) => x.corps.includes(u))));
     return there.some(realUnit) && weigh(there) * YIELD_ODDS >= b.across;
   };
+  const sworn = boundBy(g);
   for (const [reg, cs] of pool) {
     const r = g.regions[reg];
     const holds = cs.filter((c) => holdsLine(g, c));
@@ -320,6 +322,8 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     // corps while it has half of its own full strength; it stays all the same.
     keep('post', go.filter((c) => c.str < RESERVE_WORN && c.full !== undefined && c.full < 1 && c.str >= RESERVE_WORN * c.full));
     keep('worn', go.filter((c) => c.str < RESERVE_WORN));
+    // (promised.ts) Troops he promised an ally at this very place.
+    if (sworn.size) keep('promise', go.filter((c) => sworn.has(c.id)));
     if (named.includes(reg)) keep('alarm', go);
     if (reg === quay) keep('plan', go);
     go.sort(light);

@@ -61,6 +61,7 @@ const goalRow = (g: Game, x: ReserveGoal, up: boolean): PageRow => {
 /** Why corps stay, one sentence a reason, the weightiest first. */
 const WHY: { why: StayWhy; says: (g: Game, n: number, where: string) => string }[] = [
   { why: 'capital', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'guards' : 'guard'} your capital: ${where}.` },
+  { why: 'promise', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} where you promised an ally troops: ${where}.` },
   { why: 'alarm', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} at ${where}, which the enemy threatens.` },
   { why: 'coast', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'guards' : 'guard'} coasts where the enemy could land: ${where}.` },
   { why: 'taken', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'holds' : 'hold'} ground you have taken, at ${where}. With nobody there it goes back to its people.` },

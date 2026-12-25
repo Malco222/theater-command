@@ -3,6 +3,7 @@
 // fights. The reckoning is src/campaign/seareserves.ts, and every order here is the one a click on the map gives.
 
 import { placeName, theName } from '../../../src/campaign/game';
+import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
 import { planSea, sendSea, type SeaGoal, type SeaReserves } from '../../../src/campaign/seareserves';
 import type { Corps, Game } from '../../../src/campaign/types';
@@ -86,7 +87,7 @@ export function seaAct(s: Game, part: string[], named: readonly number[] = []): 
 let opened: { s: Game; turn: number; wars: string; n: number; from: string; to: string } | null = null;
 export function seaWaitRow(s: Game, up: boolean, named: readonly number[] = []): { k: string; t: string; tip: string; cls: string; n: number; said: string; late: boolean } | null {
   if (!up || !s.human || s.flags.open !== 1 || !s.nations[s.human].atWar.length || s.nations[s.human].sealift <= 0) return null;
-  const wars = s.nations[s.human].atWar.join();
+  const wars = `${s.nations[s.human].atWar.join()}|${vowKey(s)}`;
   if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) {
     const p = planOf(s, named), cs = p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? [];
     opened = { s, turn: s.turn, wars, n: cs.length, from: places(s, cs.map((c) => c.reg)), to: listed((p?.goals ?? []).slice(0, 3).map((x) => at(s, x.front.region))) };
