@@ -728,6 +728,12 @@ namespace SeaShow
 		int Peak = 0, Given = 0, Refused = 0;
 		bool Take(double T, double FromEye);
 		int Standing(double T) const;
+		/** So many of the Most a destroyer's light shells leave free where they fall more than Near from the eye: where every
+		 * ship fires at once they took the whole room, and a cruiser's or a battleship's salvo fell beside the ship being
+		 * watched with no water thrown up. */
+		static constexpr int BigKept = 6;
+		static constexpr double Near = 900.0;
+		bool RoomForLight(double T, double FromEye) const { return FromEye <= Near || Standing(T) < Most - BigKept; }
 
 	private:
 		struct Lot
