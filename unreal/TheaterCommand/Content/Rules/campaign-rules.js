@@ -159604,7 +159604,7 @@
           grade: grade(c.xp),
           nick: c.nick ?? null,
           honours: [
-            ...honoursOf(s, c).filter((a) => !a.old).map((a) => ({ title: awardTitle(s, a), ribbon: honourDef(a.hon)?.ribbon ?? ["#b08d57", "#f2ead6"] })),
+            ...honoursOf(s, c).filter((a) => !a.old).map((a) => ({ title: placesSaid(s, awardTitle(s, a)), ribbon: honourDef(a.hon)?.ribbon ?? ["#b08d57", "#f2ead6"] })),
             // (Release 2, heldline.ts, behind its switch) The 'held the line' medal, as one more ribbon.
             ...(() => {
               const h = heldRibbon(s, c);
@@ -173774,7 +173774,7 @@ ${[...groups].map(([why, names7]) => `${why}: ${some4(names7)}.`).join("\n")}`, 
       };
     };
     heard("page", (s, out) => out.id === "moves" ? wellSaid(s, out) : pageSaid(s, out));
-    for (const name2 of ["province", "previewAttack", "marchPlan"]) heard(name2, (s, out) => pageSaid(s, out));
+    for (const name2 of ["province", "previewAttack", "marchPlan", "landingPlan", "takeOutlook", "stormLook", "sallyLook", "railTip", "railShow", "warPlan", "generals", "arsenal", "roll"]) heard(name2, (s, out) => pageSaid(s, out));
     for (const name2 of ["act", "attack", "move", "rail", "ship", "landOn", "force", "forceOrder", "walkIn"]) heard(name2, (s, out) => {
       if (typeof out.note === "string") out.note = wellSaid(s, out.note);
       return out;
