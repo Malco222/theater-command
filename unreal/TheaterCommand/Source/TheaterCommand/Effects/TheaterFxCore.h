@@ -321,6 +321,7 @@ namespace TheaterFx
 		// out and arc down through the column's hang, never a still bouquet. 0: never, as ever)
 		Vec Drift;
 		double DriftFrom = 0.0, DriftFor = 0.0;
+		bool bDriftFirst = false; // (most of it at the start and ever less after: a cloud the wind pulls apart from its first second)
 		// (and through its fall, Spout's curtain_spread: SweepFor over 0, from SweepFrom seconds old it goes Sweep metres in all
 		// over SweepFor seconds, slowly at first, so the water spreads out over the sea as it comes down. NarrowTo under 1:
 		// it is drawn that much narrower by the time its stretch is reached (StretchAfter, StretchBy), so a falling piece

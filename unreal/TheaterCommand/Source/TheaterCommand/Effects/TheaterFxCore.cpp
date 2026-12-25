@@ -1064,7 +1064,7 @@ namespace TheaterFx
 		{
 			// (a standing column's water through its hang, Spout: eased in and out over DriftFor)
 			const double X = Clamp01((Age - B.DriftFrom) / B.DriftFor);
-			P = P + B.Drift * (X * X * (3.0 - 2.0 * X));
+			P = P + B.Drift * (B.bDriftFirst ? 1.0 - (1.0 - X) * (1.0 - X) * (1.0 - X) : X * X * (3.0 - 2.0 * X));
 		}
 		if (B.SweepFor > 0.0)
 		{
@@ -1100,7 +1100,7 @@ namespace TheaterFx
 		if (B.DriftFor > 0.0 && Age > B.DriftFrom && Age < B.DriftFrom + B.DriftFor)
 		{
 			const double X = (Age - B.DriftFrom) / B.DriftFor;
-			return V + B.Drift * (6.0 * X * (1.0 - X) / B.DriftFor);
+			return V + B.Drift * ((B.bDriftFirst ? 3.0 * (1.0 - X) * (1.0 - X) : 6.0 * X * (1.0 - X)) / B.DriftFor);
 		}
 		if (B.SweepFor > 0.0 && Age > B.SweepFrom && Age < B.SweepFrom + B.SweepFor)
 		{
@@ -5797,9 +5797,10 @@ namespace TheaterFx
 				B.Col2 = Aged * D.U(0.92, 1.06);
 				B.Turn *= 0.14;
 				B.FilmDrawn = SafeNum(Drawn.Pick(D), 1.0, 5.0, 1.8);
-				B.StretchBy = 0.5 * B.Life;
+				B.StretchBy = 0.25 * B.Life;
 				B.Drift = (Down * Lead + Cross * (0.35 * D.U(-1.0, 1.0)) + ZUp * D.U(0.0, 0.35)) * (Ball * Spreads); // (never down into the sea)
 				B.DriftFor = 1.3 * B.Life;
+				B.bDriftFirst = true; // (eased in, she stood under one round clump for her first ten seconds, seen from high above)
 			}
 			Bits.push_back(B);
 		}

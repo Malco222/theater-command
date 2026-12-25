@@ -357,38 +357,41 @@ namespace
 
 			// One turret's old smoke, from across the wind: drawn out down it and thin, not the round ball it stood as until 25 December
 			// (each piece weighed by how much it covers; the same without "thins", as it was, beside it).
-			double LongFor[2] = { 0.0, 0.0 }, Thick[2] = { 0.0, 0.0 };
+			struct Cloud { double LongFor = 0.0, Thick = 0.0; };
 			const std::string Mine = std::string("muzzle.") + R.Row + ".blast.";
-			const double Aged = 0.6 * Over.Numbers[Mine + "smoke_s.0"];
-			for (int Way = 0; Way < 2; ++Way)
+			const auto Shape = [&](bool bThins, double Age)
 			{
 				FxLamps::JsonRecipe Rows2 = Over;
-				if (Way == 0) { Rows2.Numbers[Mine + "thins"] = 0.0; }
-				const Vec DownWind = Vec(-3.0, 6.0, 0.0).Unit(Vec()), Cloud = Vec(0.0, 0.5 * Long, R.High) + Vec(-3.0, 6.0, 0.0) * Aged;
-				const Battle::View Across = Looking(Cloud + Vec(-DownWind.Y, DownWind.X, 0.05) * (12.0 * Long), Cloud);
+				if (!bThins) { Rows2.Numbers[Mine + "thins"] = 0.0; }
+				const Vec DownWind = Vec(-3.0, 6.0, 0.0).Unit(Vec()), Mid = Vec(0.0, 0.5 * Long, R.High) + Vec(-3.0, 6.0, 0.0) * Age;
+				const Battle::View Across = Looking(Mid + Vec(-DownWind.Y, DownWind.X, 0.05) * (12.0 * Long), Mid);
 				Battle One;
 				Begin(One, Rows2, true);
 				Look(One, 0.9, Across);
 				One.Muzzle(1.0, Vec(0.0, 0.0, R.High), Vec(0.0, 1.0, 0.25).Unit(Vec()), R.Row, "water");
-				for (double T = 1.0; T < 1.0 + Aged; T += 0.1) { Look(One, T, Across); }
-				const int Laid = One.Draw(1.0 + Aged, Across);
+				for (double T = 1.0; T < 1.0 + Age; T += 0.1) { Look(One, T, Across); }
+				const int Laid = One.Draw(1.0 + Age, Across);
 				const size_t Each = static_cast<size_t>(One.PerPuff());
-				double Weight = 0.0, X = 0.0, Z = 0.0, Xx = 0.0, Zz = 0.0, Dense = 0.0;
+				double Weight = 0.0, X = 0.0, Z = 0.0, Xx = 0.0, Zz = 0.0;
+				Cloud Out;
 				for (size_t I = 0; I < static_cast<size_t>(Laid) * Each; ++I)
 				{
-					const double W = One.Colours()[I * 4 + 3] / 255.0, Px = (One.Points()[I] - Cloud).Dot(DownWind), Pz = One.Points()[I].Z;
+					const double W = One.Colours()[I * 4 + 3] / 255.0, Px = (One.Points()[I] - Mid).Dot(DownWind), Pz = One.Points()[I].Z;
 					Weight += W;
 					X += W * Px;
 					Z += W * Pz;
 					Xx += W * Px * Px;
 					Zz += W * Pz * Pz;
-					Dense = std::max(Dense, W);
+					Out.Thick = std::max(Out.Thick, W);
 				}
 				Weight = std::max(Weight, 1.0e-9);
-				LongFor[Way] = std::sqrt(std::max(Xx / Weight - X * X / (Weight * Weight), 0.0) / std::max(Zz / Weight - Z * Z / (Weight * Weight), 1.0e-9));
-				Thick[Way] = Dense;
-			}
-			Check(LongFor[1] > 2.0 && LongFor[1] > 1.4 * LongFor[0] && Thick[1] < 0.8 && Thick[1] < 0.8 * Thick[0], "its old smoke is drawn out down the wind and thin, no round ball", Say("%.1f times as long as high (%.1f as it was)", LongFor[1], LongFor[0]) + Say(", at its thickest %.2f (%.2f)", Thick[1], Thick[0]));
+				Out.LongFor = std::sqrt(std::max(Xx / Weight - X * X / (Weight * Weight), 0.0) / std::max(Zz / Weight - Z * Z / (Weight * Weight), 1.0e-9));
+				return Out;
+			};
+			const double Lasts = Over.Numbers[Mine + "smoke_s.0"];
+			const Cloud WasOld = Shape(false, 0.6 * Lasts), Old2 = Shape(true, 0.6 * Lasts), WasYoung = Shape(false, 0.22 * Lasts), Young = Shape(true, 0.22 * Lasts);
+			Check(Old2.LongFor > 2.0 && Old2.LongFor > 1.4 * WasOld.LongFor && Old2.Thick < 0.8 && Old2.Thick < 0.8 * WasOld.Thick, "its old smoke is drawn out down the wind and thin, no round ball", Say("%.1f times as long as high (%.1f as it was)", Old2.LongFor, WasOld.LongFor) + Say(", at its thickest %.2f (%.2f)", Old2.Thick, WasOld.Thick));
+			Check(Young.LongFor > 1.3 && Young.LongFor > 1.2 * WasYoung.LongFor, "and pulled apart from the start: no round clump under her masts seconds after a salvo", Say("after %.1f s %.1f times as long as high (%.1f as it was)", 0.22 * Lasts, Young.LongFor, WasYoung.LongFor));
 
 			// Its light on her own side, her deck and the water by her: a lamp of the kit's, which the engine hangs. As bright as
 			// today's row's, and going down with the ball.
