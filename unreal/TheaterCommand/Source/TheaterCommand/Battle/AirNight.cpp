@@ -14,7 +14,7 @@ namespace AirNight
 		// The searchlights. A battery is one radar-laid master and three that take the target from it; a pencil of about a
 		// degree, seen some 9 km up a clear night; swung by hand at up to 14 degrees a second, swept at 3.
 		constexpr int ToABattery = 4, MostBatteries = 10, ToAHold = 6;
-		constexpr double Reaches = 9500.0, Highest = 8600.0, Sweeps = 3.2 * Rad, Swings = 14.0 * Rad, Hunts = 7.0 * Rad, Gathers = 30.0 * Rad;
+		constexpr double Reaches = 9500.0, Highest = 8600.0, Sweeps = 3.2 * Rad, Swings = 14.0 * Rad, Snaps = 24.0 * Rad, Hunts = 7.0 * Rad, Gathers = 30.0 * Rad;
 		constexpr double LitWithin = 27000.0, OutBeyond = 24000.0, LeastUp = 0.30; // (LeastUp: the sine of the lowest a lamp holds)
 		// A target flare's case: 60 candles thrown out some 900 m up, down in a quarter of a minute, three minutes on the ground.
 		constexpr int ToACase = 48;
@@ -142,7 +142,8 @@ namespace AirNight
 				L.At = Vec(X, Y, FloorAt(X, Y) + 2.0);
 				L.bMaster = K == 0;
 				L.Number = static_cast<int>(Battery.size());
-				L.Dir = L.Want = Pointing(In + Dice(-60.0, 60.0) * Rad, Dice(45.0, 75.0) * Rad);
+				const double Turn = Dice(-60.0, 60.0), Up = Dice(45.0, 75.0); // (one after the other: a compiler may ask for a call's two in either order)
+				L.Dir = L.Want = Pointing(In + Turn * Rad, Up * Rad);
 				L.OnAt = K == 0 ? Dice(0.0, 9.0) : Dice(4.0, 22.0);
 				L.LookAt = 0.2 * Own(static_cast<uint32_t>(L.Number), 7);
 				Battery.push_back(L);
@@ -154,7 +155,7 @@ namespace AirNight
 	{
 		for (int K = 0; K < HowMany; ++K)
 		{
-			const double Way = Dice(0.0, 2.0 * Pi), Out = Wide * std::sqrt(Dice()) * (0.4 + 0.6 * Dice());
+			const double Way = Dice(0.0, 2.0 * Pi), Far = std::sqrt(Dice()), Out = Wide * Far * (0.4 + 0.6 * Dice());
 			Ember E;
 			E.X = static_cast<float>(X + std::sin(Way) * Out);
 			E.Y = static_cast<float>(Y + std::cos(Way) * Out);
@@ -452,6 +453,7 @@ namespace AirNight
 			L.On = Clamp(L.On + (bWant ? Dt / 0.5 : -Dt / 0.8), 0.0, 1.0);
 			if (L.On <= 0.0)
 			{
+				L.Long = 0.0; // (lit again, it looks afresh how far it is seen)
 				continue;
 			}
 			const AirShow::PlaneOut* Her = L.Plane >= 0 ? Find(L.Plane) : nullptr;
@@ -469,7 +471,7 @@ namespace AirNight
 				else if (Now >= L.SwingAt)
 				{
 					L.Want = To * (1.0 / Far);
-					Most = Swings;
+					Most = L.bMaster ? Snaps : Swings;
 				}
 			}
 			else if (L.Plane >= 0)
@@ -495,7 +497,8 @@ namespace AirNight
 					{
 						const double In = std::atan2(Here.X - L.At.X, Here.Y - L.At.Y) + Dice(-1.0, 1.0) * 95.0 * Rad;
 						const double From = std::atan2(-Here.InX, -Here.InY);
-						L.Want = Pointing(Dice() < 0.65 ? From + Dice(-75.0, 75.0) * Rad : In, Dice(36.0, 78.0) * Rad);
+						const double Turn = Dice() < 0.65 ? From + Dice(-75.0, 75.0) * Rad : In, Up = Dice(36.0, 78.0) * Rad;
+						L.Want = Pointing(Turn, Up);
 						L.RestTill = -1.0;
 					}
 					else
@@ -577,8 +580,11 @@ namespace AirNight
 		if (Dice() < Among)
 		{
 			const Vec Near = Bombers[static_cast<size_t>(Dice() * static_cast<double>(Bombers.size())) % Bombers.size()];
-			const double X = Dice(-650.0, 650.0), Y = Dice(-650.0, 650.0), Z = Dice(-330.0, 260.0);
-			Lay(Near + Vec(X, Y, Z), Dice(0.8, 1.25));
+			const double X = Dice(-650.0, 650.0), Y = Dice(-650.0, 650.0), Z = Dice(-330.0, 260.0), Size = Dice(0.8, 1.25);
+			if (Flat(Near.X - Here.X, Near.Y - Here.Y) < Here.Guns)
+			{
+				Lay(Near + Vec(X, Y, Z), Size);
+			}
 		}
 		if (Dice() < About)
 		{
@@ -866,7 +872,7 @@ namespace AirNight
 			}
 			const double Far = Flat(P.At.X - Here.X, P.At.Y - Here.Y);
 			Nearest = std::min(Nearest, Far);
-			if (Far < Here.Guns)
+			if (Far < Here.Guns + 900.0) // (and those a burst's throw beyond, so that none is laid on one of them)
 			{
 				Bombers.push_back(P.At);
 			}

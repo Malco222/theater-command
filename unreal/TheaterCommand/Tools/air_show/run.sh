@@ -1430,5 +1430,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- A raid by night that the player flies himself (AIR-SCENE.md item 200, release 2, 25 December 2026; the row flyNight; the
+# idea "Fly the night raid"). air_night_test: the stream, the circle for the green flares, the corkscrew and the bombs on the
+# flares, in a recorded raid of Lancasters; the searchlights that find a bomber and keep her, the flares, the fire bombs, the
+# guns and the photographs' flashes; the same twice, and whatever the clock does; the orders' words; and the scene's side, read
+# from its source. About a minute, on four cores. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_night_test.cpp" "$SRC/Battle/AirNight.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_night_test" -pthread; then echo "FAIL: air_night_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_night_test" "$HERE/data/night-bremen.json" > "$OUT/air_night_test.txt" \
+    && "$OUT/air_night_test" --source "$ROOT" >> "$OUT/air_night_test.txt"; then
+    echo "pass: a raid by night that he flies himself ($C)"
+  else
+    echo "FAIL: a raid by night that he flies himself ($C; $OUT/air_night_test.txt):"
+    grep "FAIL" "$OUT/air_night_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

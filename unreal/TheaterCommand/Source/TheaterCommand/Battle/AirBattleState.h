@@ -520,6 +520,5 @@ struct FAirBattleState
 	AirNight::Scene Night;
 	FSeaNightDome NightDome;
 	float NightLens = -1.0f; // (the lens it was laid for; under 0: not laid yet)
-	FVector NightEye = FVector::ZeroVector;
 	int32 NightStarts = 0;
 };
