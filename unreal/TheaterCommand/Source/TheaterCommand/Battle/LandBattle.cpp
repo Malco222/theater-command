@@ -28,6 +28,7 @@
 #include "Battle/LandTrackMesh.h"
 #include "Battle/LandTree.h"
 #include "Battle/LandCloth.h"
+#include "Battle/LandCraterFar.h" // (Speed, tc.Speed.FarHolesBare)
 #include "Battle/LandVat.h" // SO1
 #include "Battle/StraightMesh.h"
 #include "Camera/CameraActor.h"
@@ -973,6 +974,107 @@ namespace LandParts
 		Params.bCommitMeshDescription = false;
 		Params.bFastBuild = true;
 		Made->BuildFromMeshDescriptions(Levels, Params);
+		return Made;
+	}
+
+	/**
+	 * (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h) GroundMesh with a second level of detail: Each[0] the mesh
+	 * whole and Each[1] its far level, with Paint their two paints (GroundMesh's Thin; either none), the far one drawn from
+	 * where the mesh's nearest point is FarFrom metres off at the usual 50 deg lens. Made as GroundMesh makes its one
+	 * level, point for point (GroundPoint), straight or through the editing format; asked for only with the switch on, so
+	 * GroundMesh itself is as it was. Nothing where a level is empty.
+	 */
+	static UStaticMesh* GroundMeshFar(UObject* Owner, const FName& Name, const LandField::Mesh* const Each[2], const LandField::ThinPaint* const Paint[2], UMaterialInterface* Ink, double U,
+		double FarFrom)
+	{
+		if (!Ink || !Each[0] || !Each[1] || Each[0]->Empty() || Each[1]->Empty())
+		{
+			return nullptr;
+		}
+		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
+		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ground")));
+		bool bStraight = false;
+		if (TheaterSpeed::StraightMesh())
+		{
+			TArray<StraightMesh::FLevel> Straight;
+			Straight.SetNum(2);
+			for (int32 L = 0; L < 2; ++L)
+			{
+				const LandField::Mesh& Level = *Each[L];
+				StraightMesh::FLevel& To = Straight[L];
+				To.Points.Reserve(static_cast<int32>(Level.Points()));
+				To.Corners.Reserve(static_cast<int32>(3 * Level.Tris()));
+				To.Begin(0);
+				for (size_t K = 0; K < Level.Points(); ++K)
+				{
+					To.Points.Add(GroundPoint(Level, K, U, Paint[L]));
+				}
+				CornersOf(Level, 0, To.Corners);
+			}
+			bStraight = StraightMesh::Build(*Made, Straight);
+		}
+		if (!bStraight)
+		{
+			TArray<FMeshDescription> Descriptions;
+			Descriptions.SetNum(2);
+			TArray<const FMeshDescription*> Levels;
+			for (int32 L = 0; L < 2; ++L)
+			{
+				const LandField::Mesh& Level = *Each[L];
+				FMeshDescription& D = Descriptions[L];
+				FStaticMeshAttributes Attributes(D);
+				Attributes.Register();
+				auto Positions = Attributes.GetVertexPositions();
+				auto Normals = Attributes.GetVertexInstanceNormals();
+				auto Tangents = Attributes.GetVertexInstanceTangents();
+				auto Signs = Attributes.GetVertexInstanceBinormalSigns();
+				auto Colours = Attributes.GetVertexInstanceColors();
+				auto Uvs = Attributes.GetVertexInstanceUVs();
+				Uvs.SetNumChannels(1);
+				const FPolygonGroupID Group = D.CreatePolygonGroup();
+				Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Ground");
+				const int32 Count = static_cast<int32>(Level.Points());
+				D.ReserveNewVertices(Count);
+				D.ReserveNewVertexInstances(Count);
+				D.ReserveNewTriangles(static_cast<int32>(Level.Tris()));
+				TArray<FVertexInstanceID> Corners;
+				Corners.SetNum(Count);
+				for (int32 I = 0; I < Count; ++I)
+				{
+					const StraightMesh::FPoint P = GroundPoint(Level, static_cast<size_t>(I), U, Paint[L]);
+					const FVertexID Vertex = D.CreateVertex();
+					Positions[Vertex] = P.At;
+					const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
+					Normals[Corner] = P.Normal;
+					Tangents[Corner] = P.Along;
+					Signs[Corner] = 1.0f;
+					Colours[Corner] = FVector4f(FLinearColor(P.Colour));
+					Uvs.Set(Corner, 0, P.Uv);
+					Corners[I] = Corner;
+				}
+				for (size_t K = 0; K + 2 < Level.Triangles.size(); K += 3)
+				{
+					const FVertexInstanceID Three[3] = { Corners[static_cast<int32>(Level.Triangles[K])], Corners[static_cast<int32>(Level.Triangles[K + 1])],
+						Corners[static_cast<int32>(Level.Triangles[K + 2])] };
+					D.CreateTriangle(Group, TArrayView<const FVertexInstanceID>(Three, 3));
+				}
+				Levels.Add(&D);
+			}
+			UStaticMesh::FBuildMeshDescriptionsParams Params;
+			Params.bMarkPackageDirty = false;
+			Params.bBuildSimpleCollision = false;
+			Params.bCommitMeshDescription = false;
+			Params.bFastBuild = true;
+			Made->BuildFromMeshDescriptions(Levels, Params);
+		}
+		// (the far level from its distance, as ThingMesh's levels: by the share of the screen the mesh's bounds fill, so a long
+		// lens keeps the whole one further out; its middle is its bounds' radius further off than its nearest point)
+		FStaticMeshRenderData* Drawn = Made->GetRenderData();
+		if (Drawn && Drawn->LODResources.Num() > 1)
+		{
+			const double Reach = FMath::Max(1.0, static_cast<double>(Made->GetBounds().SphereRadius));
+			Drawn->ScreenSize[1].Default = ScreenAt(Reach, FarFrom + Reach / FMath::Max(1e-6, U), U);
+		}
 		return Made;
 	}
 
@@ -10391,6 +10493,14 @@ void ALandBattle::Tick(float DeltaSeconds)
 			static_cast<double>(MenRebuilt) / LogFrames, static_cast<double>(RebuildsPut) / LogFrames, Vat.IsValid() ? TEXT("on") : TEXT("off"),
 			static_cast<double>(VatMid) / LogFrames, static_cast<double>(VatFar) / LogFrames, MassMinPx, static_cast<double>(MassGrown) / LogFrames, MostGrow, ClutterPlaces, ClutterLaid,
 			TornSent, TornBakedCount, TornHot.Num(), TornBakeMostMs, PuffsMost, PuffsMostAsked);
+		if (FarHolesAsked != 0)
+		{
+			// (Speed, tc.Speed.FarHolesBare: with 0 no line; else what the pieces baked since the last line hold, whole and bare)
+			UE_LOG(LogTheater, Display, TEXT("Land battle: far holes bare (tc.Speed.FarHolesBare %d): %d pieces of the holes baked with a far level since the last line, %lld triangles whole and %lld at the far level; %d holes lie in all"),
+				FarHolesAsked, FarHolesMade, static_cast<long long>(FarHolesWholeTris), static_cast<long long>(FarHolesBareTris), S.Holes.Count());
+			FarHolesMade = 0;
+			FarHolesWholeTris = FarHolesBareTris = 0;
+		}
 		if (S.Ruts.LaidInAll() > S.Ruts.Fine)
 		{
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles' marks: %d pieces lie (at most %d), %lld laid in all, one drawn out %lld times, %lld old ones far off given up"), S.Ruts.Pieces(),
@@ -13285,6 +13395,31 @@ void ALandBattle::TornChanged(int32 Kind, int32 A, int32 B)
 void ALandBattle::SettleTorn()
 {
 	LAND_SCOPE(SettleTorn);
+	// (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h, 0 as it comes and then none of this: asked once a frame; a
+	// turn holds the baked pieces of the holes that have a far level at their whole one, or lets them go bare far off)
+	const int32 FarHolesNow = LandCraterFar::Asked();
+	if (FarHolesNow != FarHolesAsked)
+	{
+		const bool bHeldWhole = FarHolesNow != 1;
+		int32 Turned = 0;
+		for (const TPair<int64, FTornPiece>& Each : TornPieces)
+		{
+			UStaticMeshComponent* Lies = Each.Value.Kind == 0 ? Each.Value.Baked.Get() : nullptr;
+			const UStaticMesh* Levelled = nullptr;
+			if (Lies)
+			{
+				Levelled = Lies->GetStaticMesh();
+			}
+			if (Levelled && Levelled->GetNumLODs() > 1)
+			{
+				Lies->SetForcedLodModel(bHeldWhole ? 1 : 0);
+				++Turned;
+			}
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle: far holes bare (tc.Speed.FarHolesBare) turned from %d to %d: %d baked pieces of the holes with a far level %s."),
+			FarHolesAsked, FarHolesNow, Turned, bHeldWhole ? TEXT("held at their whole level") : TEXT("free to go bare from 250 m on"));
+		FarHolesAsked = FarHolesNow;
+	}
 	if (!bTornBakes || TornHot.Num() == 0 || !State.IsValid())
 	{
 		return;
@@ -13339,8 +13474,22 @@ void ALandBattle::SettleTorn()
 		{
 			const FString Name = FString::Printf(TEXT("LandTorn%d_%d_%d"), Piece->Kind, Piece->A, Piece->B);
 			UMaterialInstanceDynamic* const Ink = Piece->Kind == 1 && S.Ruts.bPrints && TracksInk ? TracksInk.Get() : GroundInk.Get();
-			UStaticMesh* Shape = LandParts::GroundMesh(this, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), FName(*(Name + TEXT("_Mesh")))), *M, Ink,
-				UnitsPerMetre, Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr);
+			const LandField::ThinPaint* const Thin = Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr;
+			// (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h: a piece of the holes gets a far level without its clods,
+			// spray and lumps, painted as its whole one; with 0 nothing is asked and the mesh is made as before)
+			LandField::Mesh BareHoles;
+			LandField::ThinPaint BarePaint;
+			bool bBareMade = false;
+			if (Piece->Kind == 0 && FarHolesAsked != 0)
+			{
+				std::vector<uint8_t> LooseTris;
+				bBareMade = S.Holes.LooseFaces({ Piece->A, Piece->B }, LooseTris) > 0 && LandCraterFar::Bare(*M, LooseTris, Thin, BareHoles, BarePaint);
+			}
+			const FName ShapeName = MakeUniqueObjectName(this, UStaticMesh::StaticClass(), FName(*(Name + TEXT("_Mesh"))));
+			const LandField::Mesh* const BothLevels[2] = { M, &BareHoles };
+			const LandField::ThinPaint* const BothPaints[2] = { Thin, Thin ? &BarePaint : nullptr };
+			UStaticMesh* Shape = bBareMade ? LandParts::GroundMeshFar(this, ShapeName, BothLevels, BothPaints, Ink, UnitsPerMetre, LandCraterFar::From)
+				: LandParts::GroundMesh(this, ShapeName, *M, Ink, UnitsPerMetre, Thin);
 			if (!Shape)
 			{
 				continue; // (left procedural)
@@ -13360,6 +13509,17 @@ void ALandBattle::SettleTorn()
 			{
 				// (it never moves: its shadow kept from the first, not drawn with the moving things' until Unreal is sure)
 				Baked->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+			}
+			if (bBareMade)
+			{
+				// (tc.Speed.FarHolesBare 2: made, never drawn; and what the far level left out, for the 10 s log)
+				if (FarHolesAsked != 1)
+				{
+					Baked->SetForcedLodModel(1);
+				}
+				++FarHolesMade;
+				FarHolesWholeTris += static_cast<int64>(M->Tris());
+				FarHolesBareTris += static_cast<int64>(BareHoles.Tris());
 			}
 			Baked->SetVisibility(bShown);
 			Baked->RegisterComponent();
