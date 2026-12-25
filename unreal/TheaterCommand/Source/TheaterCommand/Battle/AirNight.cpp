@@ -96,7 +96,9 @@ namespace AirNight
 		R.Blue = 1.04;
 		const double Dark = 0.05 + 0.07 * Shine;
 		R.Smoke = Ink{ 0.78 * Dark, 0.90 * Dark, 1.25 * Dark };
-		R.Haze = Ink{ 0.0050 + 0.0060 * Shine, 0.0066 + 0.0086 * Shine, 0.0110 + 0.0150 * Shine };
+		// (the haze behind them is what the aircraft are seen by: at half of this the player's own camera, some 800 m behind
+		// his bombers, showed black shapes on black, and at half as much again the night was a blue evening)
+		R.Haze = Ink{ 0.0100 + 0.0120 * Shine, 0.0132 + 0.0172 * Shine, 0.0220 + 0.0300 * Shine };
 		const double Pale = 0.012 + 0.036 * Shine;
 		R.Cloud = Ink{ 0.84 * Pale, 0.93 * Pale, 1.14 * Pale };
 		R.Stars = 1.0 - 0.45 * Lit;

@@ -5107,13 +5107,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    **The dark** (AirBattleNight.cpp; Rig, LightOf): the key light becomes the moon, ahead of the raid and to the right, low, at 0.03 to 0.24 of the day's; the sky's light a tenth to a quarter; the open sky a hundredth to three;
    the stars and the moon are the sea battles' own dome (SeaNightDome). The day's lens (contrast 1.42) drowns a night in black, so a night has a grade of its own, 0.7 stops open. Smoke, haze and clouds are toned to it.
    The burning city has a lamp over it, which lights the streets and the bombers' undersides: with that they stand black against the fires.
+   The haze behind the bombers is a moonlit blue (Rig::Haze): at half of it the player's own camera, some 800 m behind them, showed black shapes on black.
+   **His clock and his camera.** The jump past the quiet flight in (flyTimeCut, flyStraightIn; the clock's x10) ran until the formations meet, and by night the first fighter may come only over the target: both flares, the
+   searchlights and the choice between the flares passed under the black. It ends now as his foremost bombers are 13 km from the target (AirDesk::Desk::AtTheLights, LightsM: a kilometre before the rules drop the first flares, some
+   20 real seconds at x1), "THE TARGET AHEAD · RUNNING ×1". The strategy camera (flyHoldFight, AirHold) looked at the thickest part of a formation, which in a loose stream is another from one frame to the next: it stays with one
+   bomber's company now (Find::Lead). Both by night alone; the camera over the day's recordings is to the byte as it was.
    Cost, here: the lights' step 0.12 ms a frame, 2.2 ms once; their shapes 25,000 to 36,000 points in six meshes, filled on a worker; at most six lamps without shadows; up to four screens of see-through light laid over each other
    where a beam passes the eye. **Not measured on the Mac.** Off, the looks alone: -TheaterAirPlainNight. For pictures: -TheaterAirMoon=0 to 1.
    New content: none (it draws with M_Beam and M_Glow, the sea's). TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). Never yet through Unreal's own compiler; checked against stand-ins for its types.
    The log: "Air battle: a raid by night ("Fly the night raid", flyNight): 6 searchlight batteries, the moon 0.55, ..." and "Air battle: the first target flares are down at air ... s".
-   To see it soon: -TheaterAirBattle=../../../Tools/air_show/data/night-bremen (48 Lancasters on Bremen, October 1943, recorded with the row on; it needs no switch). Battle seconds: the red flares 335, a bomber held 341 to 353,
+   To see it soon: -TheaterAirBattle=../../../Tools/air_show/data/night-bremen (48 Lancasters on Bremen, October 1943, recorded with the row on; it needs no switch). He sees it from battle second 330: the red flares 335, a bomber held 341 to 353,
    the green 395, corkscrews 437 to 467 and 512 to 542, the bombs 450 to 490.
-   Tests: air_night_test (the recorded raid flown five ways, both compilers alike; the scene's side), tests/air-night.test.ts. Pictures and a clip, drawn in the cloud from the same lists: /mnt/project-files/air-night-raid-1225/.
+   Tests: air_night_test (the recorded raid flown five ways, once more with every setting the game gives, and through the game's own clock at x1; both compilers alike; the scene's side), air_hold_test (his camera over it),
+   tests/air-night.test.ts. Pictures and a clip, drawn in the cloud from the same lists: /mnt/project-files/air-night-raid-1225/.
    Look for: stars and a moon over the clouds; beams that sweep, then five or six meeting on one bomber; green candles pouring down; the bombers dark over the glow. Wrong: a sky as bright as day or a picture all black, a square or a hard
    edge where a beam or a glow ends, rings in a glow, a beam that jumps, the caught bomber half white, stars in front of a cloud or a wing, flares or beams still there in the next battle, by day.
 

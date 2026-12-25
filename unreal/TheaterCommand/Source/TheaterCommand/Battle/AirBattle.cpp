@@ -5594,6 +5594,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
 	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
 	S.Clock.bStrike = S.Clock.bStrike || S.BailFilm.On(); // (and while a crew that bails out is filmed, the row "flyBailFilm")
+	S.Clock.bLights = S.Desk.AtTheLights(); // (a raid by night: the run-up ends at the target's lights, not with the first fighter)
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
 	// the last of them: never as they burst; 1 with no bombs ridden down)

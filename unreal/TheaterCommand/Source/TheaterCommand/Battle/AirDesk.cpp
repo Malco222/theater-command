@@ -200,7 +200,7 @@ namespace AirDesk
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
 			return Run + (Real * 10.0 - Run) * Share;
 		};
-		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
+		if (Head.Contact < 0.0 && !bLights) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
 		SinceMet += Real;
 		if (Head.bWinding)
@@ -209,7 +209,7 @@ namespace AirDesk
 			bHomeNow = true;
 			return Fast;
 		}
-		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
+		if (SinceMet < 3.0) Tag = std::string(Head.Contact < 0.0 ? "THE TARGET AHEAD" : "THE FORMATIONS MEET") + " \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
 		return Run;
@@ -221,6 +221,7 @@ namespace AirDesk
 		Me = InMe == "def" ? "def" : "att";
 		MyIndex = Me == "att" ? 0 : 1;
 		bStarted = false;
+		bLightsNear = false;
 		KnotShown = 0.5;
 		Settled.clear();
 		Called.clear();
@@ -373,6 +374,14 @@ namespace AirDesk
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
 		}
 		if (bRaidClock) Raid.Read(View);
+		if (Sky.Dark.bGiven && !bLightsNear)
+		{
+			bLightsNear = !View.Head.Night.Fallen.empty();
+			for (const AirShow::Group& G : View.Groups)
+			{
+				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= LightsM);
+			}
+		}
 	}
 
 	void Desk::Say(const std::string& What, const std::string& Text, int Side, int Unit)

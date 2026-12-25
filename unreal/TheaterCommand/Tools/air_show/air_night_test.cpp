@@ -28,6 +28,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -118,15 +119,47 @@ namespace
 		double Till = 1e9;
 		double JumpAt = -1.0, JumpBy = 0.0; // the clock hurried once (AirBattleHud's flight under a black frame)
 		double Cover = -1.0;    // another sky
+		bool bGame = false;     // with every setting the game gives the show, as he flies it (AsTheGame)
 		bool bMeshes = false;   // the shapes laid too, for an eye by the bombers
 		bool bHash = false;
 	};
+
+	/** Every setting the game gives the show in a raid by night, all its rows on (Battle/AirBattle.cpp; --source holds the
+	 * two together). */
+	void AsTheGame(AirShow::Show& Show)
+	{
+		Show.SetBoxKeep(true);
+		Show.SetTightBox(true);
+		Show.SetBoxClose(true);
+		Show.SetStragFall(true);
+		Show.SetEscortOver(true);
+		Show.SetBombRun(true);
+		Show.SetHitRun(true);
+		Show.SetGoHome(true);
+		Show.SetFallLooks(true);
+		Show.SetFlakHits(true);
+		Show.SetNoStall(true);
+		Show.SetBoxApart(true);
+		Show.SetCrashes(true);
+		Show.SetGunTrue(true);
+		Show.SetPressOn(true);
+		Show.SetEngineOut(true);
+		Show.SetEngineSpent(true);
+		Show.SetBail(true, Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
+		Show.SetShipStruck(true);
+		Show.SetGunsTurn(true);
+		Show.SetShipFlak(true);
+	}
 
 	void Fly(const AirFeed::Recording& R, const Run& How, Found& F)
 	{
 		AirShow::Show Show(R.Seed);
 		AirFeed::Apply(R.Board, Show);
 		Show.SetSmooth(true);
+		if (How.bGame)
+		{
+			AsTheGame(Show);
+		}
 		Show.Eye = Vec(R.Board.TargetX, R.Board.TargetY - 3000.0, 3000.0);
 		// The sky and the night, as the scene begins them.
 		AirSky::Placing Place = AirFeed::PlacingOf(R.Board, R.Views.front().Groups, R.Seed);
@@ -560,13 +593,123 @@ namespace
 		Check(!Desk.ByNight() && Desk.Flares({ Heavy }, Tags, false).empty() && Desk.Corkscrew({ Heavy }, Tags).empty(), "none of it by day", std::string());
 	}
 
+	/** What he sees of the raid through the game's own clock at x1, the quiet flight in cut away (rows flyTimeCut and
+	 * flyStraightIn, or the first alone): real seconds from the battle's first frame, -1 where it never came. */
+	struct Watched
+	{
+		double Lifts = -1.0, Red = -1.0, Green = -1.0, Met = -1.0, Home = -1.0, End = 0.0;
+		double DarkLate = 0.0;                // black between the first lift and the flight home
+		std::string Tag;                      // the screen's top-left words as the black lifts
+	};
+
+	Watched Watch(const AirFeed::Recording& R, bool bStraight, bool bLights)
+	{
+		Watched Out;
+		AirShow::Show Show(R.Seed != 0 ? R.Seed : 238);
+		AirFeed::Apply(R.Board, Show);
+		Show.SetSmooth(true);
+		AsTheGame(Show);
+		AirDesk::Desk Desk;
+		Desk.Begin(R.Board, R.Views.front().Head.Me);
+		AirDesk::Clock Clock;
+		Clock.Speed = 1.0;
+		Clock.SetRealPace(true);
+		AirDesk::TimeCut Cut;
+		Cut.SetStraight(bStraight);
+		size_t Taken = 0;
+		double T = R.Views.front().Head.T;
+		const double EndT = R.Views.back().Head.T, Scale = std::max(0.1, R.Board.Scale), Dt = 1.0 / 20.0;
+		const auto Go = [&](double To)
+		{
+			T = std::min(EndT, To);
+			for (; Taken < R.Views.size() && R.Views[Taken].Head.T <= T + 1.0 + 1e-9; ++Taken)
+			{
+				const AirFeed::Frame& F = R.Views[Taken];
+				Show.Take(F.Head.T, F.Groups, F.Events, F.Ships, &F.Marks);
+				Desk.Take(F);
+			}
+			Show.Advance(T);
+			Show.Effects.clear();
+			Desk.Reach(Show.Shown());
+		};
+		Go(T);
+		while (T < EndT - 1e-9 && Out.End < 3600.0)
+		{
+			Clock.bStrike = Show.StrikeOn();
+			Clock.bLights = bLights && Desk.AtTheLights();
+			std::string Tag;
+			const double Asked = Clock.Step(Dt, Desk.Head(), Scale, Tag);
+			const double Run = Cut.Step(Asked, Clock.PlayerRun(), Clock.FastShare(), Clock.Home(), Dt, Scale);
+			if (Run <= 0.0 && Desk.Head().bOver)
+			{
+				break;
+			}
+			Go(T + Run);
+			// (AAirBattle::StraightOn, so many steps a frame as fit in its time on the Mac)
+			for (int K = 0; K < 60 && Cut.Hurries(); ++K)
+			{
+				const AirFeed::Top& Head = Desk.Head();
+				if (Head.bOver || ((Head.Contact >= 0.0 || Clock.bLights || (bLights && Desk.AtTheLights())) && !Head.bWinding) || Show.StrikeOn() || T >= EndT - 1e-9)
+				{
+					break;
+				}
+				const double Was = T;
+				Go(T + (Head.Contact < 0.0 && Desk.MeetsAt() >= 0.0 ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));
+				Cut.Flew(T - Was, Scale);
+			}
+			Out.End += Dt;
+			const AirFeed::Top& Head = Desk.Head();
+			const auto First = [&Out](double& At, bool bNow) { At = At < 0.0 && bNow ? Out.End : At; };
+			First(Out.Home, Head.bWinding);
+			First(Out.Red, Head.Night.Of(false) != nullptr);
+			First(Out.Green, Head.Night.Of(true) != nullptr);
+			First(Out.Met, Head.Contact >= 0.0);
+			const bool bDark = Cut.Cover() > 0.0;
+			if (Out.Lifts < 0.0 && !bDark && !Cut.Running() && (Head.Contact >= 0.0 || Desk.AtTheLights()))
+			{
+				Out.Lifts = Out.End;
+				Out.Tag = Tag;
+			}
+			Out.DarkLate += bDark && Out.Lifts >= 0.0 && Out.Home < 0.0 ? Dt : 0.0;
+		}
+		return Out;
+	}
+
+	/** The jump past the quiet flight in ends before the target's lights, where his choice is, not at the first fighter. */
+	void Clocked(const AirFeed::Recording& R)
+	{
+		Watched Seen[3];
+		std::vector<std::thread> Flights;
+		for (int K = 0; K < 3; ++K)
+		{
+			Flights.emplace_back([&R, &Seen, K] { Seen[K] = Watch(R, K != 1, K != 2); });
+		}
+		for (std::thread& One : Flights)
+		{
+			One.join();
+		}
+		std::printf("Through the game's own clock at x1:\n");
+		for (int K = 0; K < 2; ++K)
+		{
+			const Watched& W = Seen[K];
+			const std::string With = K == 0 ? " (straight into the fight)" : " (the cut with its words)";
+			std::printf("  the black lifts after %.0f real s; red flares %.0f s, green %.0f s, first fighter %.0f s, homeward %.0f s, over at %.0f s\n", W.Lifts, W.Red, W.Green, W.Met, W.Home, W.End);
+			Check(W.Lifts >= 0.0 && W.Red - W.Lifts >= 15.0 && W.Red - W.Lifts <= 45.0, "the black is gone some 15 to 45 seconds before the first flares" + With, Said("%.0f real s before", W.Red - W.Lifts));
+			Check(W.DarkLate <= 0.0, "and does not come back before the flight home" + With, Said("%.1f s of it", W.DarkLate));
+			Check(W.Tag.rfind("THE TARGET AHEAD", 0) == 0, "the clock says why it slows" + With, W.Tag);
+			Check(W.Green > W.Red && W.Met > W.Red, "he sees both flares fall, the choice between them in his hand" + With, std::string());
+		}
+		Check(Seen[2].Lifts > Seen[2].Green, "without it both flares fell unseen behind the black", Said("it was gone %.1f real s after the green", Seen[2].Lifts - Seen[2].Green));
+	}
+
 	/** Holds the engine's side to what the parts above are given. */
 	int Source(const std::string& Root)
 	{
 		const std::string Src = Root + "/Source/TheaterCommand/";
-		std::string Night, Battle, Header, Screen, Rows, Card;
+		std::string Night, Battle, Header, Screen, Rows, Card, Hud, Camera, Law, Own;
 		if (!ReadText(Src + "Battle/AirBattleNight.cpp", Night) || !ReadText(Src + "Battle/AirBattle.cpp", Battle) || !ReadText(Src + "Battle/AirBattle.h", Header) || !ReadText(Src + "Battle/AirBattleScreen.cpp", Screen)
-			|| !ReadText(Src + "Release2Ship.cpp", Rows) || !ReadText(Src + "Battle/LandLive.cpp", Card))
+			|| !ReadText(Src + "Release2Ship.cpp", Rows) || !ReadText(Src + "Battle/LandLive.cpp", Card) || !ReadText(Src + "Battle/AirBattleHud.cpp", Hud) || !ReadText(Src + "Battle/AirBattleCamera.cpp", Camera)
+			|| !ReadText(Root + "/../../data/battle/air-night.json", Law) || !ReadText(Root + "/Tools/air_show/air_night_test.cpp", Own))
 		{
 			std::printf("cannot read the sources under %s\n", Src.c_str());
 			return 1;
@@ -582,12 +725,12 @@ namespace
 			}
 			return N;
 		};
-		std::string Said;
+		std::string RoomsSaid;
 		for (size_t K = 0; K < 6; ++K)
 		{
-			Said += (K > 0 ? ", " : "{ ") + std::to_string(Rooms[K]);
+			RoomsSaid += (K > 0 ? ", " : "{ ") + std::to_string(Rooms[K]);
 		}
-		Check(Has(Night, Said + " }"), "its meshes have the rooms this test counts by", Said + " }");
+		Check(Has(Night, RoomsSaid + " }"), "its meshes have the rooms this test counts by", RoomsSaid + " }");
 		Check(Count(Battle, "NightRead(") == 2, "both ways a battle opens read whether it is a night", std::string());
 		const auto InOrder = [&Battle](const char* A, const char* B) { const size_t X = Battle.find(A), Y = Battle.find(B); return X != std::string::npos && Y != std::string::npos && X < Y; };
 		Check(InOrder("	NightStep();", "	NightBuild();") && InOrder("	NightBuild();", "	NightShow();"), "each frame: the lights stepped, laid, then sent", std::string());
@@ -595,9 +738,33 @@ namespace
 		Check(Has(Night, "TheaterAirPlainNight") && Has(Night, "bNightLit"), "a switch keeps the old night", std::string());
 		Check(Has(Header, "bool bNightLaying = false;"), "a frame knows whether its shapes are being laid", std::string());
 		const size_t Row = Rows.find("flyNight");
-		Check(Row != std::string::npos && Rows.substr(Row, 120).find("false") != std::string::npos, "the row flyNight stands on the ship's list, off until Brian says yes", std::string());
+		Check(Row != std::string::npos && Rows.substr(Row, 120).find("true") != std::string::npos, "the row flyNight stands on the ship's list, on by Brian's pick", std::string());
 		Check(Has(Card, "\"flyNight\"") || Has(Card, "TEXT(\"flyNight\")"), "and on the Battle rules card", std::string());
 		Check(Has(Screen, "TEXT(\"CORKSCREW\")") && Has(Screen, "TEXT(\"BOMB ON THE RED\")") && Has(Screen, "TEXT(\"WAIT FOR THE GREEN\")"), "the screen has its buttons", std::string());
+		Check(InOrder("S.Clock.bLights = S.Desk.AtTheLights();", "double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);"), "the clock is told of the target's lights before its step", std::string());
+		Check(Count(Hud, "Head.Contact < 0.0 && !S.Desk.AtTheLights()") == 1 && Count(Hud, "((Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding)") == 1, "and the jump past the flight in stops at them", std::string());
+		const size_t Lead = Law.find("\"flares\": { \"lead\": ");
+		const double LeadM = Lead == std::string::npos ? -1.0 : std::atof(Law.c_str() + Lead + 20);
+		Check(LeadM > 0.0 && AirDesk::Desk::LightsM - LeadM >= 800.0 && AirDesk::Desk::LightsM - LeadM <= 1500.0, "which is a kilometre or so before the rules drop the first flares", Said("%.0f m, the rules %.0f", AirDesk::Desk::LightsM, LeadM));
+		// (every setting the scene gives its show is one the flight "As he flies it" has; by night no bursts of black smoke,
+		// and the wall of fire's own numbers are for a trial run alone)
+		const std::set<std::string> NotHere = { "SetSmooth", "SetFlakField", "SetShipWallMost" };
+		const std::string Mine = Own.substr(Own.find("void AsTheGame("), Own.find("void Fly(") - Own.find("void AsTheGame("));
+		std::string Missing;
+		int Settings = 0;
+		for (const std::string* From : { &Battle, &Camera })
+		{
+			for (size_t At = From->find("Show.Set"); At != std::string::npos; At = From->find("Show.Set", At + 8))
+			{
+				const std::string Name = From->substr(At + 5, From->find('(', At) - At - 5);
+				++Settings;
+				if (NotHere.count(Name) == 0 && Mine.find("Show." + Name + "(") == std::string::npos)
+				{
+					Missing += (Missing.empty() ? "" : ", ") + Name;
+				}
+			}
+		}
+		Check(Settings > 20 && Missing.empty(), "the test's raid is flown with every setting the game gives", Missing.empty() ? Said("%.0f places", Settings) : Missing);
 		return Failed == 0 ? 0 : 1;
 	}
 }
@@ -614,10 +781,12 @@ int main(int Count, char** Args)
 		std::printf("usage: air_night_test <night-bremen.json> | --source <TheaterCommand>\n");
 		return 1;
 	}
-	// (five flights, none with anything of another's: flown side by side)
+	// (six flights, none with anything of another's: flown side by side)
 	Run Whole;
 	Whole.bMeshes = true;
 	Whole.bHash = true;
+	Run Game = Whole;
+	Game.bGame = true;
 	Run Short = Whole;
 	Short.bMeshes = false;
 	Short.Till = 420.0;
@@ -629,9 +798,9 @@ int main(int Count, char** Args)
 	Under.Quick = 340.0;
 	Under.Till = 480.0;
 	Under.bMeshes = true;
-	Found First, Once, Again, Hurried, Closed;
+	Found First, Played, Once, Again, Hurried, Closed;
 	std::vector<std::thread> Flights;
-	for (const auto& [How, Out] : { std::make_pair(&Whole, &First), std::make_pair(&Short, &Once), std::make_pair(&Short, &Again), std::make_pair(&Jump, &Hurried), std::make_pair(&Under, &Closed) })
+	for (const auto& [How, Out] : { std::make_pair(&Whole, &First), std::make_pair(&Game, &Played), std::make_pair(&Short, &Once), std::make_pair(&Short, &Again), std::make_pair(&Jump, &Hurried), std::make_pair(&Under, &Closed) })
 	{
 		Flights.emplace_back([&R, Flight = *How, Into = Out] { Fly(R, Flight, *Into); });
 	}
@@ -642,6 +811,9 @@ int main(int Count, char** Args)
 	Flying(R, First);
 	Lights(First, false);
 	std::printf("  the lights' step: %.2f ms on average, %.2f ms once\n", First.StepSum / std::max(1, First.Steps), First.StepMost);
+	std::printf("As he flies it, with every setting of the game. ");
+	Flying(R, Played);
+	Lights(Played, false);
 	std::printf("The same raid again, and its clock hurried:\n");
 	Check(Once.Hash == Again.Hash, "one seed lights one night", std::string());
 	Check(Hurried.OddLight == 0 && Hurried.CandlesMost > 40 && Hurried.ShaftsMost > 0 && Hurried.LampsMost <= AirNight::Scene::MostLamps, "a minute and a half passed over in one step does no harm", Said("%.0f candles after it", Hurried.CandlesMost));
@@ -649,6 +821,7 @@ int main(int Count, char** Args)
 
 	Alone(R);
 	Orders(R);
+	Clocked(R);
 	std::printf(Failed == 0 ? "all pass\n" : "%d FAILED\n", Failed);
 	return Failed == 0 ? 0 : 1;
 }
