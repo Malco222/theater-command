@@ -577,6 +577,10 @@ namespace TheaterFx
 		 * toward Out and then blown down the wind.
 		 * False, and nothing drawn, without the film (SetFilmWater). */
 		bool BowSpray(double Now, const Vec& At, const Vec& Out, const Vec& Goes, double Top);
+		/** The smaller sheet where a wave strikes a ship's side (Battle/FleetSpray::Sides says when and how high): three pieces of
+		 * the filmed water, wider than they are high, side by side along her plates at At, thrown off them toward Out and then
+		 * left behind as she goes on by Goes. False, and nothing drawn, without the film (SetFilmWater). */
+		bool SideSpray(double Now, const Vec& At, const Vec& Out, const Vec& Goes, double Top);
 		/** Water flung up by a shell that missed, coming down on a ship (Battle/SeaDeluge says where, when and how much): After
 		 * seconds from now it breaks at At, a point on her deck, and splashes up Top metres, going on with her by Goes (metres
 		 * a second). False, and nothing drawn, without the fling's film (SetFilmFling). */

@@ -18222,6 +18222,54 @@ namespace TheaterFx
 		return true;
 	}
 
+	bool Battle::SideSpray(double Now, const Vec& AtIn, const Vec& OutIn, const Vec& Goes, double Top)
+	{
+		if (!bFilmWater || !(Top > 0.0) || !(Now == Now))
+		{
+			return false;
+		}
+		Dice D(++Seeds * 104729ull ^ PlaceKey(AtIn));
+		const Vec Out_ = Vec(OutIn.X, OutIn.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)), Along(-Out_.Y, Out_.X, 0.0);
+		const Vec On(SafeNum(Goes.X, -40.0, 40.0, 0.0), SafeNum(Goes.Y, -40.0, 40.0, 0.0), 0.0);
+		const Vec Blows = Wind.X == Wind.X && Wind.Y == Wind.Y ? Vec(Wind.X, Wind.Y, 0.0) : Vec();
+		const double High = std::min(Top, 15.0);
+		const Rgb White = Rgb::FromPicture(226, 232, 234);
+		// (the wave breaks against her at one place and runs along her to both hands from there, lower as it goes. Seen from
+		// ahead her plates cut every piece from top to bottom, so there are more, narrower ones, each thrown outward by its own
+		// share: their cuts lie apart and at a slant, where one wide piece ended at a ruled line)
+		constexpr int Pieces = 5;
+		constexpr double Share[Pieces] = { 1.0, 0.8, 0.72, 0.55, 0.48 }, Place[Pieces] = { 0.0, 0.62, -0.62, 1.2, -1.2 };
+		for (int I = 0; I < Pieces; ++I)
+		{
+			const double After = I > 0 ? D.U(0.04, 0.12) * (1.0 + std::fabs(Place[I])) : 0.0, Up = High * Share[I] * D.U(0.85, 1.15), Tall = Up * WaterTallM / WaterHighM;
+			Bit B;
+			B.Film = 5;
+			B.Born = Now + After;
+			B.Life = WaterLastsS * std::sqrt(Up / WaterHighM) * D.U(0.85, 1.1);
+			B.R1 = 0.25 * Tall * D.U(1.5, 2.1);
+			B.R0 = B.R1 * D.U(0.85, 1.0);
+			B.FilmTall = 0.5 * Tall / B.R1;
+			B.Stretch = std::max(1.0, B.FilmTall) * 1.3;
+			const double Aft = High * Place[I] * D.U(0.8, 1.15), Off = 0.16 * High * D.U(0.0, 1.0);
+			B.From = Vec(AtIn.X, AtIn.Y, 0.0) + On * After + Along * Aft + Out_ * Off;
+			B.From.Z = Height(B.From.X, B.From.Y) + 0.5 * Tall - Tall * WaterUnderM / WaterTallM;
+			B.Drag = 0.55;
+			// (it falls behind her, but slowly: forward she widens from her stem aft, and what stood still beside her there would
+			// be swallowed by her own side as she goes by)
+			const double Keeps = D.U(0.7, 0.85), Aside = D.U(0.3, 0.55) * High;
+			B.Vel = On * Keeps + Out_ * Aside;
+			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmLean = Out_ * (Up * D.U(0.3, 0.8)) + Blows * std::min(0.4, 5.0 / std::max(Blows.Length(), 1e-3));
+			B.bAfloat = true;
+			B.Col = B.Col2 = White * D.U(0.93, 1.0);
+			B.LitOver = 1.0;
+			B.Alpha = D.U(0.6, 0.92);
+			Bits.push_back(B);
+		}
+		return true;
+	}
+
 	bool Battle::WaterAboard(double Now, const Vec& AtIn, const Vec& Goes, double After, double Top)
 	{
 		if (!bFilmWater || !bFilmFling || !(Top > 0.0) || !(Now == Now) || !(AtIn.Z == AtIn.Z))
