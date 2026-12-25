@@ -713,6 +713,24 @@ export function seaReading<T>(g: Game, f: () => T): T {
 }
 const readingOf = (g: Game): SeaReading | null => (reading !== null && reading.g === g ? reading : null);
 
+/**
+ * (Speed, the far map: the month's wait, 25 December 2026.) A sea reading a staff keeps between its own orders. ai.ts
+ * hop asks, for every shore it wants and from every harbour it holds, the way by sea and with it each sea's balance,
+ * and only now and then gives an order: in a late month of the whole world the same search from the same harbour was
+ * made again for every shore, and every sea's two sides counted again inside each (a fifth of the month's wait, and
+ * more where two navies hop). The staff opens the reading for a question (`seaReadingKept`) and it is closed as the
+ * question returns, so no order is ever given inside one; what it found is kept for the staff's next question, and
+ * the staff gives it up (sets `r` to null) with every order of its own. So nothing kept is read across a move, as
+ * `seaReading` has it, and the answers are the ones asking afresh would give. Inside another reading it adds nothing.
+ */
+export interface SeaKept { r: SeaReading | null }
+export const seaKept = (): SeaKept => ({ r: null });
+export function seaReadingKept<T>(g: Game, kept: SeaKept, f: () => T): T {
+  if (reading) return f();
+  reading = kept.r !== null && kept.r.g === g ? kept.r : (kept.r = { g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
+  try { return f(); } finally { reading = null; }
+}
+
 /** A sea is closed to a nation's troopships and supply ships when the enemy is much the stronger there. */
 export function closedTo(g: Game, z: number, nat: string): boolean {
   const R = readingOf(g);
@@ -789,6 +807,8 @@ export class SeaPicture {
   private most: Float64Array | null = null;
   private harbours: Region[] | null = null;
   private byHolder: Map<string, Region[]> | null = null;
+  /** closed()'s answers so far, a row of seas for each nation that asked: -1 until a sea is first asked of. */
+  private shut = new Map<string, Int8Array>();
   constructor(private readonly g: Game) {}
 
   /** Every province with a port, in order. */
@@ -822,8 +842,23 @@ export class SeaPicture {
     return { fleets: this.afloat(z), coasts: this.coastsOf(z), groups: [], skies: false, wx: this.g.seas[z].coast.length ? seaSkyMul(this.g, z) : 1 };
   }
 
-  /** closedTo, from the picture. */
+  /**
+   * closedTo, from the picture. (Speed, the month's wait, 25 December 2026: an answer is kept for the picture's life.
+   * The supply picture asks the same sea of the same nation again for every ally whose ships might carry its stores,
+   * and each time both sides of the sea were added up again. The picture is good only while nothing moves, so the
+   * second answer is the first.)
+   */
   closed(z: number, nat: string): boolean {
+    let a = this.shut.get(nat);
+    if (!a) this.shut.set(nat, (a = new Int8Array(this.g.seas.length).fill(-1)));
+    const k = a[z];
+    if (k === 1) return true;
+    if (k === 0) return false;
+    const v = this.closedNow(z, nat);
+    if (k === -1) a[z] = v ? 1 : 0;
+    return v;
+  }
+  private closedNow(z: number, nat: string): boolean {
     // A sea where even everything in it together comes short of the least that closes a sea is open to everybody.
     if (this.mostIn(z) < NAVY.closed.min) return false;
     const e = this.side(z, nat, true);
