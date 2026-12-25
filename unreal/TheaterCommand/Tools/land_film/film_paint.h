@@ -28,15 +28,23 @@ namespace LandFilm
 		}
 	};
 
+	inline float Ramp(float A, float C, float X)
+	{
+		const float U = std::clamp((X - A) / (C - A), 0.0f, 1.0f);
+		return U * U * (3.0f - 2.0f * U);
+	}
+
 	/** A film's sheet of pictures. */
 	struct FilmPic
 	{
 		const Pic* P = nullptr;
 		int Across = 8, Down = 8;
+		int First = 0, All = 64;    // (the film's own pictures on it: from First on, All of them)
 		/** One picture at a place on it: the level as the chip takes it, Lv. */
 		void Read(int Picture, float U, float V, int Lv, float Into[4]) const
 		{
 			const Pic::Level& L = P->L[static_cast<size_t>(Lv)];
+			Picture += First;
 			const float X = (static_cast<float>(Picture % Across) + std::clamp(U, 0.004f, 0.996f)) / static_cast<float>(Across), Y = (static_cast<float>(Picture / Across) + std::clamp(V, 0.004f, 0.996f)) / static_cast<float>(Down);
 			Pic::One(L, X, Y, false, Into);
 		}
@@ -56,6 +64,8 @@ namespace LandFilm
 		double Grain = 0.25;                // (the game camera's film grain, 0 none)
 		double EffectsLight = 0.55;         // (what a bare colour of the kit's is in the picture's linear light: the game's stop)
 		double Dark = 0.85;                 // (how dark the near dark may go)
+		double Clear = 6.0;                 // (no corn stalks of the lens's own within so far of it: their grains are flat plates close by)
+		double Room = 0.9;                  // (nor any other small growth within this of it)
 	};
 
 	struct Times
@@ -79,9 +89,10 @@ namespace LandFilm
 			Folk.Weave = &PngOf(B.Content + "/Models/Soldiers/Cloth/T_Cloth_Weave.png");
 			Folk.Steel = &PngOf(Tools + "/land_armour/T_ArmourSteel.png");
 			Folk.MudPic = &PngOf(Tools + "/land_armour/T_ArmourMud.png");
-			Sheets[0] = { &PngOf(Tools + "/battle_fire/T_LandFire.png"), 8, 8 };
-			Sheets[1] = { &PngOf(Tools + "/sea_fire/T_SeaFire.png"), 16, 8 };
-			Sheets[2] = { &PngOf(Tools + "/land_burst/T_LandBurst.png"), 16, 8 };
+			Sheets[0] = { &PngOf(Tools + "/battle_fire/T_LandFire.png"), 8, 8, 0, 64 };
+			Sheets[1] = { &PngOf(Tools + "/sea_fire/T_SeaFire.png"), 16, 16, 128, 128 }; // (its lower half, square pictures of a column of smoke)
+			Sheets[2] = { &PngOf(Tools + "/land_burst/T_LandBurst.png"), 16, 8, 0, 128 };
+			Sheets[3] = { Sheets[1].P, 16, 8, 0, 64 }; // (its upper half, flames twice as high as wide)
 			Gain = static_cast<float>(B.Core.PictureGain());
 			double C = 2000.0, M = 2.0;
 			B.Book.Find("game.lamp_candela_at_full", C);
@@ -129,6 +140,7 @@ namespace LandFilm
 			std::vector<LandField::Placed> Clutter = B.ClutterRound(V.Eye);
 			// (and the box round what a long lens looks at, LandCarpet's LookHalf)
 			if (const V3 Off = LookAt - V.Eye; std::hypot(Off.X, Off.Y) > LandCarpet::Squares::LookApart) AddLooked(LookAt, V.Eye, Clutter);
+			std::erase_if(Clutter, [&](const LandField::Placed& P) { return std::hypot(P.X - V.Eye.X, P.Y - V.Eye.Y) < (P.Kind == LandField::Base::Stalks ? Is.Clear : Is.Room); });
 			CornShades(Clutter, V);
 			Folk.Begin();
 			B.Give(Folk, V, 1.6 / Is.S);
@@ -171,7 +183,7 @@ namespace LandFilm
 			if (Is.bCards) Cards(Mo, Own);
 			Took.Cards = Own.size();
 			Took.Puffs = static_cast<size_t>(std::max(0, B.Puffs));
-			Covered.assign(static_cast<size_t>(Is.Wide) * static_cast<size_t>(Is.High), 0);
+			Covered.assign(static_cast<size_t>(Is.Wide) * static_cast<size_t>(Is.High), 0.0f);
 			LayPieces(V, Own);
 			Took.Effects = Lap();
 			Tone(Frame, Out);
@@ -190,8 +202,8 @@ namespace LandFilm
 		Light L;
 		std::vector<float> Lin;     // (three a spot, before the tone)
 		std::vector<float> Open;    // (a pixel's near dark: 1 open)
-		std::vector<uint8_t> Covered; // (a pixel a piece of the kit's lies over)
-		FilmPic Sheets[3];
+		std::vector<float> Covered; // (how much of a pixel is the kit's own fire and light)
+		FilmPic Sheets[4];
 		float Gain = 1.0f;
 		double Candela = 2000.0;
 		int MostLamps = 2;
@@ -546,8 +558,9 @@ namespace LandFilm
 				if (D2 >= A.R * A.R) continue;
 				const double Away = std::sqrt(D2), NL = Dot(N, To) / std::max(1e-6, Away), Q = D2 / (A.R * A.R), Win = 1.0 - Q * Q;
 				if (NL <= 0.0) continue;
-				const double By = NL * Win * Win / std::max(0.25, D2);
-				for (int C = 0; C < 3; ++C) Out[C] += Paint[C] * A.Col[C] * By;
+				// (a fire or a flash is a metre or so across, not a point: near by it lights no more than from its edge)
+				const double By = NL * Win * Win / (D2 + 1.2);
+				for (int C = 0; C < 3; ++C) Out[C] += Paint[C] * A.Col[C] * By / (1.0 + A.Col[0] * By / 14.0);
 			}
 		}
 
@@ -723,8 +736,8 @@ namespace LandFilm
 			P.Fade = static_cast<float>(std::clamp((Away - C.NearGone) / std::max(0.01, C.NearWhole - C.NearGone), 0.0, 1.0) * C.Alpha);
 			if (P.Fade <= 0.001f) return;
 			AirOver(V, Mid, C.bHaze, P);
-			P.Sheet = C.Of == Sheet::LandFire ? &Sheets[0] : C.Of == Sheet::Smoke ? &Sheets[1] : C.Of == Sheet::Burst ? &Sheets[2] : nullptr;
-			P.Kind = C.Of == Sheet::LandFire || (C.Of == Sheet::Smoke && C.Picture < 64.0) ? 3 : C.Of == Sheet::Smoke ? 2 : C.Of == Sheet::Burst ? 6 : 0;
+			P.Sheet = C.Of == Sheet::LandFire ? &Sheets[0] : C.Of == Sheet::Smoke ? &Sheets[1] : C.Of == Sheet::Burst ? &Sheets[2] : C.Of == Sheet::SeaFire ? &Sheets[3] : nullptr;
+			P.Kind = C.Of == Sheet::LandFire || C.Of == Sheet::SeaFire ? 3 : C.Of == Sheet::Smoke ? 2 : C.Of == Sheet::Burst ? 6 : 0;
 			const V3 Look = Unit(To);
 			V3 Right, Up;
 			if (C.bUpright)
@@ -828,9 +841,8 @@ namespace LandFilm
 				const Pic::Level& Top = P.Sheet->P->L[0];
 				Lv = P.Sheet->LevelFor(std::sqrt(Told * Top.W / P.Sheet->Across * Top.H / P.Sheet->Down / std::fabs(Area)));
 			}
-			const int All = P.Sheet ? P.Sheet->Across * P.Sheet->Down : 1, One = P.Sheet ? std::max(0, static_cast<int>(P.Told[1])) % All : 0;
-			const int Half = P.Own && P.Own->Of == Sheet::LandFire ? 64 : 64;
-			const int Next = P.Own ? One / Half * Half + (One % Half + 1) % Half : (One + 1) % All;
+			const int All = P.Sheet ? P.Sheet->All : 1, One = P.Sheet ? std::max(0, static_cast<int>(P.Told[1])) % All : 0;
+			const int Next = P.Own ? One / 64 * 64 + (One % 64 + 1) % 64 : (One + 1) % All; // (a card keeps to its film of 64)
 			const float On = P.Sheet ? P.Told[1] - std::floor(P.Told[1]) : 0.0f;
 			const float Contact = P.Own ? 1.0f / static_cast<float>(std::max(0.02, P.Own->Contact)) : 10.0f;
 			const double MinY = std::min({ AY, BY, CY }) * Fold, MaxY = std::max({ AY, BY, CY }) * Fold;
@@ -839,7 +851,7 @@ namespace LandFilm
 			for (int Y = Y0; Y <= Y1; ++Y)
 			{
 				const double PY = (Y + 0.5) * Unit_;
-				double Lo = std::max(0.0, std::ceil(MinX - 0.5)) + 0.5, Hi = std::min(W - 1.0, std::floor(MaxX - 0.5)) + 0.5;
+				double Lo = std::max(0.0, MinX), Hi = std::min(static_cast<double>(W), MaxX);
 				const double E0 = A0 + A0y * PY, E1 = A1 + A1y * PY, E2 = A2 + A2y * PY;
 				for (int E = 0; E < 3; ++E)
 				{
@@ -932,16 +944,21 @@ namespace LandFilm
 					}
 					if (A <= 0.002f) continue;
 					A = std::min(A, 1.0f);
+					// (how much of it is fire or a light, by its own colour: what Spread may work on)
+					const float Most = std::max({ Col[0], Col[1], Col[2] }), Least = std::min({ Col[0], Col[1], Col[2] });
+					const float Burns = Is.bSpread ? Ramp(0.35f, 0.6f, (Most - Least) / std::max(Most, 1e-4f)) * Ramp(0.2f, 0.7f, Most) : 0.0f;
 					for (int K = 0; K < 3; ++K) Col[K] = Col[K] * P.Keep + P.Air[K];
+					float Seen = 0.0f;
 					for (int K = 0; K < N; ++K)
 					{
 						const int Xs = P.bEach ? X : X * S + K % S, Ys = P.bEach ? Y : Y * S + K / S;
 						const float Al = A * Hold[K];
+						Seen += Al;
 						float* L3 = &Lin[(static_cast<size_t>(Ys) * static_cast<size_t>(T.W) + static_cast<size_t>(Xs)) * 3];
 						for (int C = 0; C < 3; ++C) L3[C] += (Col[C] - L3[C]) * Al;
 					}
-					uint8_t& Mark = Covered[static_cast<size_t>(Py) * static_cast<size_t>(Is.Wide) + static_cast<size_t>(Px)];
-					if (A > 0.02f) Mark = 1;
+					float& Mark = Covered[static_cast<size_t>(Py) * static_cast<size_t>(Is.Wide) + static_cast<size_t>(Px)];
+					Mark += (Burns - Mark) * Seen / static_cast<float>(S * S);
 				}
 			}
 		}
@@ -950,14 +967,10 @@ namespace LandFilm
 
 		// ---- the picture
 
-		static float Ramp(float A, float C, float X)
-		{
-			const float U = std::clamp((X - A) / (C - A), 0.0f, 1.0f);
-			return U * U * (3.0f - 2.0f * U);
-		}
-
-		/** Fire keeps its orange under the grade (tools/battle-fx: FIRE_SPREAD_HLSL), on the kit's own pixels. */
-		static void Spread(float (&C)[3])
+		/** Fire keeps its orange under the grade (Tools/build_content.py: FIRE_SPREAD_HLSL). The game marks every pixel a
+		 * piece of the kit's is a tenth seen over; a field in low sun has fire's hue itself, so dust before it would turn it
+		 * yellow: here only as much of a pixel as is the kit's own fire or light. */
+		static void Spread(float (&C)[3], float Share)
 		{
 			constexpr float By = 2.0f, Warm = 1.2f;
 			const float Mx = std::max({ C[0], C[1], C[2] }), Mn = std::min({ C[0], C[1], C[2] }), S = (Mx - Mn) / std::max(Mx, 1e-4f);
@@ -966,9 +979,9 @@ namespace LandFilm
 			const float Hue = Ramp(-25.0f, -12.0f, H) * (1.0f - Ramp(55.0f, 65.0f, H)), Y = 0.2126f * C[0] + 0.7152f * C[1] + 0.0722f * C[2], Top = 1.0f - Ramp(0.85f, 0.95f, Y);
 			const float Fire = Hue * std::max(Ramp(0.30f, 0.45f, S), Ramp(0.70f, 0.85f, Y) * Ramp(0.08f, 0.18f, S) * Top);
 			const float Green = Ramp(95.0f, 108.0f, H) * (1.0f - Ramp(160.0f, 175.0f, H)), Lit = Green * Ramp(0.66f, 0.78f, Y) * Ramp(0.12f, 0.20f, S) * Top;
-			const float Dim = Ramp(0.01f, 0.04f, Y), Heat = std::max(Fire, Lit) * Dim;
+			const float Dim = Ramp(0.01f, 0.04f, Y), Heat = std::max(Fire, Lit) * Dim * Share;
 			for (float& One : C) One = Y + (One - Y) * (1.0f + (By - 1.0f) * Heat);
-			C[1] *= 1.0f + (Warm - 1.0f) * Fire * Dim * (1.0f - Ramp(32.0f, 42.0f, H));
+			C[1] *= 1.0f + (Warm - 1.0f) * Fire * Share * Dim * (1.0f - Ramp(32.0f, 42.0f, H));
 			for (float& One : C) One = std::clamp(One, 0.0f, 1.0f);
 		}
 
@@ -979,7 +992,8 @@ namespace LandFilm
 			Hands().For((Is.High + 7) / 8, [&](int R) {
 				for (int Py = R * 8; Py < std::min(Is.High, R * 8 + 8); ++Py)
 				{
-					uint32_t Seed = static_cast<uint32_t>(Py) * 2654435761u ^ static_cast<uint32_t>(Frame + 1) * 0x9E3779B1u;
+					uint32_t Seed = (static_cast<uint32_t>(Py) * 0x9E3779B1u ^ static_cast<uint32_t>(Frame + 7) * 0x85EBCA6Bu) | 1u;
+					Seed = (Seed ^ (Seed >> 15)) * 0xC2B2AE35u | 1u;
 					const auto Die = [&Seed]() {
 						Seed ^= Seed << 13;
 						Seed ^= Seed >> 17;
@@ -1000,7 +1014,7 @@ namespace LandFilm
 						const size_t At = static_cast<size_t>(Py) * static_cast<size_t>(Is.Wide) + static_cast<size_t>(Px);
 						float C[3];
 						for (int Ch = 0; Ch < 3; ++Ch) C[Ch] = static_cast<float>(ToPicture(Sum[Ch] / (S * S)) / 255.0);
-						if (Is.bSpread && Covered[At]) Spread(C);
+						if (Is.bSpread && Covered[At] > 0.004f) Spread(C, std::min(1.0f, 1.6f * Covered[At]));
 						if (Is.Grain > 0.0)
 						{
 							// (the film's grain, most in the middle greys)

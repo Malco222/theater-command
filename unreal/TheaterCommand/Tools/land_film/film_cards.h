@@ -22,9 +22,10 @@ namespace LandFilm
 	enum class Sheet : int
 	{
 		Puff = -1,  // none: a soft round puff
-		LandFire,   // Tools/battle_fire/T_LandFire.png: 64 pictures of flames rolling over into black smoke, 8 x 8
-		Smoke,      // Tools/sea_fire/T_SeaFire.png: 128 pictures: 0 to 63 flames, 64 to 127 smoke (a column's), 16 x 8
-		Burst,      // Tools/land_burst/T_LandBurst.png: two films (0 to 63, 64 to 127) of a shell burst in the ground, 16 x 8
+		LandFire,   // Tools/battle_fire/T_LandFire.png: 64 pictures of flames rolling over into black smoke, twice as high as wide
+		Smoke,      // Tools/sea_fire/T_SeaFire.png, lower half: two films (0 to 63, 64 to 127) of a mass of oil smoke, square
+		Burst,      // Tools/land_burst/T_LandBurst.png: two films (0 to 63, 64 to 127) of a shell burst in the ground, square
+		SeaFire,    // Tools/sea_fire/T_SeaFire.png, upper half: 64 pictures of an oil fire's flames, a loop, twice as high as wide
 	};
 
 	struct Card

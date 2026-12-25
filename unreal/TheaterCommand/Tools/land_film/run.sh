@@ -7,6 +7,7 @@
 #   Tools/land_film/run.sh prokhorovka-1943 shots.txt --still 0,48 --out /tmp/look               pictures look-0.jpg, ...
 #   Tools/land_film/run.sh prokhorovka-1943 shots.txt --quick --out path.mp4                     the camera path, fast
 #   Tools/land_film/run.sh prokhorovka-1943 shots.txt --still 0 --where                          who is where
+#   Tools/land_film/run.sh prokhorovka-1943 - --what                                             the fight's time table
 # (all options: run it with no arguments, or land_film.cpp's Usage)
 #
 # The shot file (film_base.h, Shots): "lens across" or "lens upright" says what the angles are of; "heights field" (z is
@@ -51,7 +52,10 @@ if [ ! -f "$EXE" ] || [ $NEW = 1 ]; then g++ $OBJS -pthread -o "$EXE.new"; mv "$
 # ---- the looks: the game's own lamps, sky, haze, grade and ground, and the words of the updates of 24 and 26 December
 export LAND_FILM_ROOT="$ROOT" LAND_FILM_UNPACK="$REPO/tools/battle-fx/preview/unpack.py"
 export LAND_FIELD_LAMPS=1 LAND_FIELD_SURFACE=1 LAND_FIELD_GAME=1 LAND_FIELD_HOLES=""
-export LAND_FIELD_TRIAL="${WORDS:-gritty,rollingground,farhills,bankfaces,filmtrees,landfire,armourskin,clothmen,wintercloth,fieldrows,longshadows,thickgrass,openshot,filmsky,trenches,riverwater,hours,trackprints,wallwork,shellfilm,teamguns,crouch,runs,leave}"
+# (on in the game he plays or in Saturday 26 December's update; then the words of Friday 25 December's card)
+ON=houses,church,walltop,spruce,edge,plain,america,leaftrees,filmtrees,gritty,rollingground,farhills,bankfaces,armourskin,runs,crouch,leave,city,citywalls,ruinash,worndown,openroads,farcrowns,climate,builtcells,rivers,bridgeonly,knockdown,bigtrees,landfire,clothmen,wintercloth
+CARD=fieldrows,longshadows,thickgrass,openshot,filmsky,trenches,riverwater,hours,trackprints,wallwork,shellfilm
+export LAND_FIELD_TRIAL="${WORDS:-$ON,$CARD}"
 REC="$1"; shift
 [ -f "$REC" ] || REC="$ROOT/Content/Data/LandBattles/$REC.json"
 exec "$EXE" "$REC" "$@"

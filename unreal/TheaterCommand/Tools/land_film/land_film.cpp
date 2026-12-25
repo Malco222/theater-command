@@ -56,7 +56,9 @@ namespace
 			"  --warm S              the last seconds of battle before the first frame are played finely (20)\n"
 			"  --quick               one spot a pixel, coarse shadows, no near dark: for looking at a camera path\n"
 			"  --no effects,cards,dark,spread   leave one out;  --grain X (0.25)   --haze X (1)\n"
-			"  --where               print where everybody is at the asked frames, paint nothing\n");
+			"  --clear M  --room M   no corn stalks (6), no small growth at all (0.9) within so many metres of the lens\n"
+			"  --where               print where everybody is at the asked frames, paint nothing\n"
+			"  --what                print the fight's time table (its events, each vehicle's end), paint nothing\n");
 		return 2;
 	}
 }
@@ -70,7 +72,7 @@ int main(int Argc, char** Argv)
 	std::vector<int> Stills;
 	int From = 0, To = 1 << 30, Every = 1, Crf = 14;
 	double Fps = 24.0, Warm = 20.0, HazeBy = 1.0;
-	bool bQuick = false, bWhere = false;
+	bool bQuick = false, bWhere = false, bWhat = false;
 	for (int K = 3; K < Argc; ++K)
 	{
 		const std::string A = Argv[K];
@@ -96,9 +98,12 @@ int main(int Argc, char** Argv)
 		else if (A == "--crf") Crf = std::atoi(Next().c_str());
 		else if (A == "--warm") Warm = std::atof(Next().c_str());
 		else if (A == "--grain") Is.Grain = std::atof(Next().c_str());
+		else if (A == "--clear") Is.Clear = std::atof(Next().c_str());
+		else if (A == "--room") Is.Room = std::atof(Next().c_str());
 		else if (A == "--haze") HazeBy = std::atof(Next().c_str());
 		else if (A == "--quick") bQuick = true;
 		else if (A == "--where") bWhere = true;
+		else if (A == "--what") bWhat = true;
 		else if (A == "--no")
 		{
 			const std::string W = "," + Next() + ",";
@@ -132,6 +137,26 @@ int main(int Argc, char** Argv)
 	{
 		std::fprintf(stderr, "land film: %s\n", Why.c_str());
 		return 1;
+	}
+	if (bWhat)
+	{
+		std::vector<std::pair<double, std::string>> Told;
+		char Line[256];
+		for (const LandFeed::Event& E : B.Rec.Events)
+		{
+			std::snprintf(Line, sizeof(Line), "%-10s %s (%.0f %.0f)", E.What.c_str(), E.Text.c_str(), E.X, E.Y);
+			Told.emplace_back(E.T, Line);
+		}
+		for (LandKit::Vehicle& Vh : B.Kit.Vehicles())
+			if (Vh.Died >= 0.0)
+			{
+				Vh.Update(Vh.Died, nullptr);
+				std::snprintf(Line, sizeof(Line), "%-10s %s %s at %.0f %.0f: %s%s", "lost", Vh.Nation.c_str(), Vh.Look().Name.c_str(), Vh.Root.At.X, Vh.Root.At.Y, Vh.FateKey.c_str(), Vh.BurnFrom >= 0.0 ? ", burns" : "");
+				Told.emplace_back(Vh.Died, Line);
+			}
+		std::stable_sort(Told.begin(), Told.end(), [](const auto& A, const auto& C) { return A.first < C.first; });
+		for (const auto& [T, Is] : Told) std::printf("T %6.1f  %s\n", T, Is.c_str());
+		return 0;
 	}
 	Shots Path;
 	if (!Path.Read(ShotPath, static_cast<double>(Is.Wide) / Is.High, [](double X, double Y) { return B.G->HeightAt(X, Y); }, Why))
@@ -199,6 +224,30 @@ int main(int Argc, char** Argv)
 			std::printf("frame %d, T %.2f\n", N, S.T);
 			for (const LandKit::Vehicle& Vh : B.Kit.Vehicles())
 				if (Vh.Fade >= 0.5) std::printf("  %-22s %-4s at %6.0f %6.0f heading %4.0f %s%s\n", Vh.Look().Name.c_str(), Vh.Nation.c_str(), Vh.Root.At.X, Vh.Root.At.Y, std::fmod(Vh.Heading * 57.29578 + 720.0, 360.0), Vh.bMoving ? "moving" : "still", Vh.bDead ? ", dead" : "");
+			for (size_t Bl = 0; Bl < B.Rec.Blocks.size(); ++Bl)
+			{
+				double X = 0.0, Y = 0.0, X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9;
+				int Up = 0, Down = 0;
+				for (size_t Tr = 0; Tr < B.Rec.Tracks.size(); ++Tr)
+				{
+					const LandFeed::Track& Who = B.Rec.Tracks[Tr];
+					if (Who.Block != B.Rec.Blocks[Bl].Id || B.ManOf[Tr] < 0 || !B.Men->Visible(B.ManOf[Tr])) continue;
+					if (Who.Fell >= 0.0 && Who.Fell <= S.T)
+					{
+						++Down;
+						continue;
+					}
+					const LandMen::Xform& W = B.Men->WorldFrame(B.ManOf[Tr]);
+					X += W.T[0];
+					Y += W.T[1];
+					X0 = std::min(X0, static_cast<double>(W.T[0]));
+					X1 = std::max(X1, static_cast<double>(W.T[0]));
+					Y0 = std::min(Y0, static_cast<double>(W.T[1]));
+					Y1 = std::max(Y1, static_cast<double>(W.T[1]));
+					++Up;
+				}
+				if (Up + Down) std::printf("  %-22s %-4s %3d men up, %d down; about %.0f %.0f (x %.0f to %.0f, y %.0f to %.0f)\n", B.Rec.Blocks[Bl].Short.c_str(), B.Rec.Blocks[Bl].Nat.c_str(), Up, Down, X / std::max(1, Up), Y / std::max(1, Up), X0, X1, Y0, Y1);
+			}
 			continue;
 		}
 		Ps.Paint(V, { S.Look[0], S.Look[1], S.Look[2] }, N, (N - From) / Fps, S.Haze * HazeBy, Rgb);
