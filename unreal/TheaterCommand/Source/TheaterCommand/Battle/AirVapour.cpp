@@ -223,6 +223,8 @@ namespace AirVapour
 		// (no two engines run alike: each line starts a little nearer or farther behind it, and has more or less in it, so that
 		// a raid's trails are not ruled with one pen)
 		const double Own = std::fmod(L.Seed * 7.31 + 0.377 * Strand, 1.0), Gap = Is.Gap * (0.8 + 0.7 * Own), Full = 0.8 + 0.35 * std::fmod(Own * 5.7, 1.0);
+		// (and it ends as it began, thinning out, the longer the air has had its end: never cut off with a knife)
+		const double Fill = Is.GapFill + (L.bLive ? 0.0 : 9.0 * std::clamp(Now - L.Ended, 0.0, 20.0));
 		struct Knot { Vec At, Way, Right, Up; double Age, Along, Wide, Thick; };
 		static thread_local std::vector<Knot> K;
 		K.clear();
@@ -258,7 +260,7 @@ namespace AirVapour
 			}
 			// (no trail for a wing's length or two behind the engine, then quickly whole; and gone at its life's end)
 			const double Behind = L.Head.Along - P.Along;
-			if (L.bLive) Thick *= Smooth(Gap, Gap + Is.GapFill, Behind);
+			Thick *= Smooth(Gap, Gap + Fill, Behind);
 			Thick *= 1.0 - Smooth(0.55 * L.Life, L.Life, Age);
 			N.Thick = Thick * Full * P.Strength;
 			K.push_back(N);
@@ -277,10 +279,10 @@ namespace AirVapour
 			{
 				const Place& A = L.P[I];
 				const Place& B = I + 1 < Count ? L.P[I + 1] : L.Head;
-				double Cuts[6];
+				double Cuts[8];
 				int N = 0;
 				const double Aa = Now - A.Born, Ab = Now - B.Born;
-				const auto Cut = [&](double Age) { if (Age < Aa - 0.05 && Age > Ab + 0.05 && N < 6) Cuts[N++] = Age; };
+				const auto Cut = [&](double Age) { if (Age < Aa - 0.05 && Age > Ab + 0.05 && N < 8) Cuts[N++] = Age; };
 				Cut(To);
 				Cut(From);
 				if (Strand < 4)
@@ -288,11 +290,11 @@ namespace AirVapour
 					Cut(Is.RollEnd * 0.55);
 					Cut(Is.RollStart);
 				}
-				if (L.bLive && Strand < 4)
+				if (Strand < 4 || !L.bLive)
 				{
 					const double Pace = std::max(1.0, (B.Along - A.Along) / std::max(Aa - Ab, 1e-6));
 					Cut(Ab + (Gap - (L.Head.Along - B.Along)) / Pace);
-					Cut(Ab + (Gap + Is.GapFill - (L.Head.Along - B.Along)) / Pace);
+					Cut(Ab + (Gap + Fill - (L.Head.Along - B.Along)) / Pace);
 				}
 				for (int C = 1; C < N; ++C) // (oldest first)
 					for (int D = C; D > 0 && Cuts[D] > Cuts[D - 1]; --D) std::swap(Cuts[D], Cuts[D - 1]);
@@ -584,16 +586,18 @@ namespace AirVapour
 	void Numbers(const Corner& C, double Base, const Vec& EyeAt, const Vec& Sun, float Out[8])
 	{
 		const Vec Off = EyeAt - C.At, Way = Unit(C.Way, Vec(0.0, 1.0, 0.0));
-		const Vec Toward = Unit(Off - Way * Off.Dot(Way), Vec(0.0, 0.0, 1.0));
+		const Vec ToEye = Unit(Off, Vec(0.0, 0.0, 1.0)), Toward = Unit(Off - Way * Off.Dot(Way), ToEye);
 		Out[0] = C.U;
 		Out[1] = static_cast<float>(AlongSheet(C) - Base);
 		Out[2] = C.Thick;
 		Out[3] = C.Old;
 		Out[4] = static_cast<float>(C.Side.Dot(Sun));
-		Out[5] = static_cast<float>(Toward.Dot(Sun));
+		// (half its round side, half the ends of its lumps, which are what the eye sees of a trail looked at along its length:
+		// by the side alone such a one was a dark slab with the sun behind the eye, by the lumps alone a far one had none)
+		Out[5] = static_cast<float>(0.5 * (Toward.Dot(Sun) + ToEye.Dot(Sun)));
 		Out[6] = static_cast<float>(Way.Dot(Sun));
 		// (ice throws most of its light on the way it was going: looked at toward the sun a trail burns white)
-		const double Ahead = std::max(0.0, -Unit(Off, Toward).Dot(Sun));
+		const double Ahead = std::max(0.0, -ToEye.Dot(Sun));
 		Out[7] = static_cast<float>(0.55 * std::pow(Ahead, 5.0) + 1.1 * std::pow(Ahead, 40.0));
 	}
 }

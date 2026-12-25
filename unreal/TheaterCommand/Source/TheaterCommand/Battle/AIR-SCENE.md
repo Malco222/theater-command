@@ -4770,7 +4770,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    - Each engine draws a thin hard line that begins 20 to 60 m behind it, no two alike in where they begin and how much is in them. Within some 500 m the lines of each wing are drawn into that wing's tip vortex, four become two; within two kilometres
      the two run together into one lumpy band that spreads, sinks some 80 m and wanders with the air. It hangs 45 air seconds in dry air, 260 in damp (the day's cloud cover).
    - A fighter leaves one line, and it stays where he flew: turns stand in the sky as curls.
-   - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls.
+   - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls, and thins out there the longer the air has had it.
    - It is lit as a round thing, in its material alone (M_AirVapour, unlit, two-sided; Battle/AirVapourChip.inl is its text, and the cloud's test runs the same): bright toward the sun, blue in the shade,
      burning white where the eye looks toward the sun through it. Near the eye, where it is dense, its lumps stand out as on a rope, the side away from the sun is dark and the seam between
      two lines darker still; far off, where it is thin, that evens out. Its lumps are a sheet made by arithmetic at the first battle that needs it (256 by 1,024): no picture in the repository.
