@@ -484,11 +484,11 @@ void FBattleEffects::Shell(const FVector& WorldAt, const FString& Calibre, const
 	});
 }
 
-void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour, const FVector& Inboard)
+void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour, const FVector& Inboard, const FVector& Goes)
 {
 	Do([=, this]()
 	{
-		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour, ToFxWay(Inboard));
+		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour, ToFxWay(Inboard), ToFx(Goes));
 	});
 }
 
@@ -625,7 +625,7 @@ void FBattleEffects::AirFallStop(int32 Id)
 	});
 }
 
-void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard)
+void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard, const FVector& Goes)
 {
 	Do([=, this]()
 	{
@@ -635,8 +635,53 @@ void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const
 		Ship.HalfLong = 0.5 * LongMetres;
 		Ship.HalfBeam = 0.5 * BeamMetres;
 		Ship.SeaZ = Ship.Middle.Z;
+		Ship.Goes = ToFx(Goes);
 		Core.ShipBits(Time(), ToFx(WorldAt), Named(Kind).c_str(), Ship, ToFxWay(Outboard));
 	});
+}
+
+void FBattleEffects::Magazine(const FVector& WorldAt, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Goes, float Share)
+{
+	Do([=, this]()
+	{
+		TheaterFx::Battle::Hulk Ship;
+		Ship.Middle = ToFx(Middle);
+		Ship.Bow = ToFxWay(Bow);
+		Ship.HalfLong = 0.5 * LongMetres;
+		Ship.HalfBeam = 0.5 * BeamMetres;
+		Ship.SeaZ = Ship.Middle.Z;
+		Ship.Goes = ToFx(Goes);
+		Core.Magazine(Time(), ToFx(WorldAt), Ship, Share);
+	});
+}
+
+void FBattleEffects::Wound(int32 Id, const FVector& WorldAt, const FString& Size)
+{
+	Do([=, this]()
+	{
+		Core.Wound(Time(), Id, ToFx(WorldAt), Named(Size).c_str());
+	});
+}
+
+void FBattleEffects::WoundMove(int32 Id, const FVector& WorldAt, const FVector& Goes)
+{
+	Do([=, this]()
+	{
+		Core.WoundMove(Time(), Id, ToFx(WorldAt), ToFx(Goes));
+	});
+}
+
+void FBattleEffects::WoundOut(int32 Id)
+{
+	Do([=, this]()
+	{
+		Core.WoundOut(Id);
+	});
+}
+
+double FBattleEffects::WoundFor(const FString& Size) const
+{
+	return Core.WoundFor(Named(Size).c_str());
 }
 
 void FBattleEffects::AirFlak(double Now, const FVector& At, const FString& Kind)
@@ -671,11 +716,11 @@ void FBattleEffects::Vent(const FVector& WorldAt, float AcrossMetres, float Seco
 	});
 }
 
-void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity)
+void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity, const FVector& Goes)
 {
 	Do([=, this]()
 	{
-		Core.FuelBall(Time(), ToFx(WorldAt), AcrossMetres, ToFx(Velocity));
+		Core.FuelBall(Time(), ToFx(WorldAt), AcrossMetres, ToFx(Velocity), ToFx(Goes));
 	});
 }
 
@@ -756,6 +801,14 @@ void FBattleEffects::ShipFire(int32 Id, const FVector& WorldAt, float ReachMetre
 	Do([=, this]()
 	{
 		Core.ShipFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), ToFxWay(Lies), HalfBeamMetres, UntilSeconds, SinceSeconds, From);
+	});
+}
+
+void FBattleEffects::ShipFireMove(int32 Id, const FVector& WorldAt, const FVector& Lies, const FVector& Velocity)
+{
+	Do([=, this]()
+	{
+		Core.ShipFireMove(Time(), Id, ToFx(WorldAt), ToFxWay(Lies), ToFx(Velocity));
 	});
 }
 
@@ -1020,11 +1073,12 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	// first frame drawn, must be made with room for the pictures' places)
 	const bool bFits = Core.Ring() % 4 == 0 && Sections == 0 && !bSoftInk;
 	const bool bMay = bOn && bOwnPuffs && bFits;
-	UMaterialInterface* Film = bMay && bWater ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFilm.M_SeaFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-	const bool bColumns = Film != nullptr;
-	if (bMay && bWater && !bColumns)
+	const bool bDebris = Core.HasWreckRows();
+	UMaterialInterface* Film = bMay && (bWater || bDebris) ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFilm.M_SeaFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	const bool bColumns = Film != nullptr && bWater;
+	if (bMay && (bWater || bDebris) && !Film)
 	{
-		UE_LOG(LogTheater, Warning, TEXT("Battle effects: M_SeaFilm is missing, so columns of water stand as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: M_SeaFilm is missing, so columns of water and what is torn off a ship are drawn as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
 	}
 	if (bMay && !Film)
 	{
@@ -1053,6 +1107,12 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		Instance->SetScalarParameterValue(TEXT("FlameGain"), Gain);
 	}
+	// (an M_SeaFilm made before 25 December 2026 has no sheet of debris: the pieces would show whatever lies there)
+	const bool bWreck = bDebris && Instance->K2_GetTextureParameterValue(TEXT("Wreck")) != nullptr;
+	if (bDebris && !bWreck)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of a ship's debris in this material, so it is flat pieces as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+	}
 	Mesh->SetMaterial(0, Instance);
 	Ink = Instance;
 	bFilmInk = true;
@@ -1060,8 +1120,10 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		Core.SetFilm(true, true);
 		Core.SetFilmWater(bColumns);
+		Core.SetFilmWreck(bWreck);
 	});
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s)"), bColumns ? TEXT("M_SeaFilm, and the columns of water from theirs") : TEXT("M_SeaFire"));
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s)"), *Film->GetName(),
+		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
 	return true;
 }
 

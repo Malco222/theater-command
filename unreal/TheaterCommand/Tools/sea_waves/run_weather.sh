@@ -8,7 +8,9 @@
 #     laying through AirSky with the field's own wind, the dome's mapping and its painting from the shot's own eye
 #     (against a painter with no bounding box, byte for byte), the cloud shade, the far rain and its squall, the deck's
 #     far sheet;
-#   - sky_dome_check: M_SkyDome and M_DeckShade as Tools/build_content.py builds them, through the stand-in Unreal
+#   - sea_film_sky_test, both ways too: Battle/SeaFilmSky (-TheaterSeaClouds=film), which of the land battle's four skies
+#     hangs over a battle, how often each, and how much light it leaves under it;
+#   - sky_dome_check: M_SkyDome, M_DeckShade and M_LandFilmSky as Tools/build_content.py builds them, through the stand-in Unreal
 #     module, and every parameter Battle/SeaWeather.cpp sets on each;
 #   - room_scan: the key lamp's light function, which the clouds' shade takes, given back when the scene ends;
 #   - switches_scan: the five weather switches in the plan's table, the "Sea look:" line and the game's source;
@@ -85,9 +87,13 @@ for CC in "${SEA_WEATHER_CXX:-g++}" "${SEA_WEATHER_CLANG:-clang++}"; do
     }
     step "sea_sky_test ($CC)" sky_test "$BIN" "$CC"
   fi
+  FILM="$OUT/sea_film_sky_test.$(basename "$CC")"
+  rm -f "$FILM"
+  step "sea_film_sky_test (build, $CC)" "$CC" "${FLAGS[@]}" "${MORE[@]}" "$HERE/sea_film_sky_test.cpp" "$SRC/Battle/SeaFilmSky.cpp" "$SRC/Battle/LandDome.cpp" -o "$FILM"
+  if [ -x "$FILM" ]; then step "sea_film_sky_test ($CC)" "$FILM"; fi
 done
 
-step "sky_dome_check (M_SkyDome and M_DeckShade, and what the game sets on them)" python3 -I -B "$HERE/sky_dome_check.py"
+step "sky_dome_check (M_SkyDome, M_DeckShade and M_LandFilmSky, and what the game sets on them)" python3 -I -B "$HERE/sky_dome_check.py"
 step "room_scan (the key lamp's light function given back)" python3 -I -B "$HERE/room_scan.py"
 step "switches_scan (the five weather switches)" python3 -I -B "$HERE/switches_scan.py"
 step "graph_pin (the 15 pinned materials unmoved)" python3 -I -B "$HERE/graph_pin.py" --out "$OUT"

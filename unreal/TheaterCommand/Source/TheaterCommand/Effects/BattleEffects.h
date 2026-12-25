@@ -98,8 +98,9 @@ public:
 	 * column against a ship's side) and "churn" (the white water round a ship going down: no flash and no jolt).
 	 * With bOnArmour a hit draws its sparks on the plate and no column, on water too. Inboard: on water, the way from the
 	 * column to the ship it stands beside, for a row that leans over her (spout.inboard: sea_torpedo); zero, or a row
-	 * without it, as before. */
-	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector);
+	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
+	 * steel (sizes.<size>.deck) is born with. */
+	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
 	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. */
 	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground);
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
@@ -190,8 +191,21 @@ public:
 	/** What a blow tears off a ship and throws up from WorldAt: sheets of deck, planks, plates and splinters, turning over
 	 * as they fly and splashing into the sea round her (AIR-SCENE.md item 171). Kind: a ship_bits row (bomb250, bomb500,
 	 * torpedo, boom, magazine); a kit whose recipe has none throws nothing. Middle: the ship's, on the sea's face; Bow: her
-	 * way ahead; Outboard: the way out from her side where the blow came through it, none for one on her deck. */
-	void ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard = FVector::ZeroVector);
+	 * way ahead; Outboard: the way out from her side where the blow came through it, none for one on her deck. Goes: of a ship
+	 * under way, her velocity (world units a second): what comes off her goes on with it until the air has slowed it. */
+	void ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	/** A ship's magazine going up at WorldAt: a jet of flame, one ball of fire after another along her, a black cloud that
+	 * climbs over them and stands for a minute and more, and the sea beaten to spray round her, all of it by her length and
+	 * Share. Middle, Bow, Goes: as ShipBits'. Only where HasMagazine; a kit whose recipe has none draws nothing. */
+	void Magazine(const FVector& WorldAt, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Goes = FVector::ZeroVector, float Share = 1.0f);
+	bool HasMagazine() const { return Core.HasMagazine(); }
+	/** The hole a hit of Size left at WorldAt in a ship smokes on for the better part of a minute, while WoundMove says each
+	 * frame where it is and how fast it goes (world units a second); WoundOut ends it. Id: the caller's own. WoundFor: how long at
+	 * most, seconds; 0 where the kit's recipe has no such row, and then none of them does anything. */
+	void Wound(int32 Id, const FVector& WorldAt, const FString& Size);
+	void WoundMove(int32 Id, const FVector& WorldAt, const FVector& Goes);
+	void WoundOut(int32 Id);
+	double WoundFor(const FString& Size) const;
 	/** A flak shell bursting at At, at the bombers' height, on the same clock as AirGun. Kind: an air_flak row
 	 * ("heavy", the 88 mm class). A soft flash, then see-through lobes of smoke in a crooked chain that hang where
 	 * they burst, drift with the wind, grey and stretch, and are gone in about 9 s. The battle decides where and how
@@ -219,8 +233,8 @@ public:
 	 * smoke boiling off its top, lighting the ground while it burns. A vehicle's fuel 6 to 10 m (about 1 to 1.5 s),
 	 * an aircraft's crash or a fuel dump 15 to 25 m (1.5 to 2 s). Velocity: what it was moving at (a crashing
 	 * aeroplane's, a truck's), of which the fire keeps a little. Call it at the moment the fuel goes; a fire that
-	 * burns on after it is Burn's, called with it. */
-	void FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity = FVector::ZeroVector);
+	 * burns on after it is Burn's, called with it. Goes: of a ship under way it goes up on, as ShellOfSize's. */
+	void FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
 	/** The crew puts that fire out over OverSeconds (0: the recipe's 6 to 12 s): its flames are eaten back from the
 	 * edges to the seat, shrinking steadily and never all gone and back; a dull glow and small flickering embers
 	 * stay 10 to 20 s; its smoke pales from black through grey to grey-white and is gone inside about a minute. How "water" (a ship's hoses: a surge of white steam at the
@@ -277,6 +291,10 @@ public:
 	 * From: where along her it breaks out, a share of half her length from WorldAt, her stern -1 and her bow 1, and it runs
 	 * from there to both ends in the row's run_s (Effects/ShipFireRun.h); outside that, all of her takes at once. */
 	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f, float From = 9.0f);
+	/** That fire on a ship that still moves: WorldAt and Lies as ShipFire's, where they are now, and Velocity how she goes
+	 * (world units a second; none once she lies still). Every frame while she moves, the first right after ShipFire. The flames go
+	 * with her and lean aft, and the smoke streams astern while she has way on. */
+	void ShipFireMove(int32 Id, const FVector& WorldAt, const FVector& Lies, const FVector& Velocity);
 	/** One burning house of BlockFire's: where, how big its flames are as a share of the row's, and how many seconds after
 	 * the fire was lit it catches. */
 	struct FBurningHouse
@@ -385,7 +403,10 @@ public:
 	 * flames burn, for review pictures.
 	 * bWater: the columns of water that shells, bombs and torpedoes throw up are moving pictures too, of a simulated column of
 	 * drops (TheaterFx::Battle::SetFilmWater): the mesh takes M_SeaFilm, which draws all that M_SeaFire does, and reads a sheet
-	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before. */
+	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before.
+	 * A recipe whose ship_bits have film_m rows has M_SeaFilm too, whatever bWater says: what a blow throws off a ship is then
+	 * a film of a simulated blast and a few great pieces turning over (TheaterFx::Battle::SetFilmWreck), out of the material's
+	 * sheet Wreck. An M_SeaFilm made before it had that sheet: a log line, and the flat pieces as before. */
 	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }

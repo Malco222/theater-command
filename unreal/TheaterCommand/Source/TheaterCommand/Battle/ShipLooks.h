@@ -18,12 +18,16 @@ struct FShipLie
 	double Yaw = 0.0;                        // degrees: her model's bow (-X) turned along her heading
 	double Long = 100.0, Beam = 12.0, High = 20.0; // metres
 	double UnitsPerMetre = 100.0;
+	FVector Goes = FVector::ZeroVector;      // in the world: how fast she goes, units a second (none where she lies still)
+	bool bSteel = false;                     // every burst on her is one on steel (AAirStage::SetWholeFires)
 	// (from 23 December 2026, the owner: "the fire on the ship is floating in the air". Until then every fire, leak and burst
 	// was put at a third of her height, at most 9 m, over her waterline whatever ship she was, and stayed upright over it
 	// while she listed, rolled over and went down)
 	double Pitch = 0.0, Roll = 0.0;             // degrees: how her hull is drawn leaning, as its own turn has them
 	bool bBroken = false;                       // broken in two: what is forward of CutAt (metres along her) leans by ForePitch
 	double CutAt = 0.0, ForePitch = 0.0;
+	double ForeRoll = 0.0;                      // (and her fore part's roll: her own, but where a magazine tore her, ShipTorn)
+	FVector ForeOff = FVector::ZeroVector, RestOff = FVector::ZeroVector; // (scene units, there: how far each part's middle has moved as it turned about its torn end)
 	bool bAtSea = true;                         // else in harbour: she settles on the bottom, her upperworks out, and burns on
 	const ShipDecks::Grid* Decks = nullptr;     // where her decks and sides stand; none: the old heights, never put out by the sea
 	bool bFunnel = false;                       // her funnel's top nearest amidships, on her (metres, as Decks)
@@ -149,6 +153,7 @@ public:
 	static constexpr int32 MostFiresAll = 20;
 	static constexpr int32 MostLeaks = 6;
 	static constexpr int32 MostCookOffs = 3;
+	static constexpr int32 MostHoles = 2, MostHolesAll = 10; // holes that smoke, on one ship and on the scene
 	/** How long a fire's smoke goes on after its flames, for it to ride with her that long: the kit's fire.column_s
 	 * (600 s, its default; the pre-check, 21 November 13:44Z: dropped sooner, a moving ship's fire smoked on from open
 	 * water up to 7 km astern) and a margin. */
@@ -181,7 +186,7 @@ private:
 	struct FRider
 	{
 		int32 Ship = 0;
-		uint8 What = 0;                      // 0 a fire, 1 a leak, 2 a cook-off
+		uint8 What = 0;                      // 0 a fire, 1 a leak, 2 a cook-off, 3 a hole that smokes
 		int32 Id = 0;                        // its id in the kit
 		FVector Mine = FVector::ZeroVector;  // where on her, in her own frame (metres: along, plus astern; across,
 		                                     // plus to starboard; up from her waterline)
@@ -197,6 +202,7 @@ private:
 	int32 NextCook = 0;
 	FBattleEffects* Kit = nullptr;    // the kit the last Advance played on (to stop her steam between plays)
 	int32 NextBurn = 0;
+	int32 NextHole = 0;
 	bool bMarks = false;
 	TArray<FMark> Marks;
 
@@ -210,6 +216,8 @@ private:
 	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops = 0.0);
 	/** The sea over a fire, a leak or a cook-off: put out, and left where it was last. */
 	void Drown(const FRider& Rider, FBattleEffects* Effects);
+	/** The hole a hit of Size (the kit's word for it) left at Mine on her smokes on, riding with her, where the kit's recipe has it. */
+	void Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const FString& Size, double Now, FBattleEffects* Effects);
 	void Play(const FDue& Step, const FShipLie& Lie, FBattleEffects* Effects, double Now);
 	int32 FiresAll(double Now) const;
 };

@@ -100,6 +100,28 @@ namespace KitFires
 		return Chip::float4(Lit[0], Lit[1], Lit[2], std::clamp(Paint[3] * (1.0f - Thin * std::sqrt(Thin)) * (1.0f - Film[5] * Gone * Gone), 0.0f, 1.0f));
 	}
 
+	constexpr float WreckGain = 1.6f; // (build_sea_film's)
+
+	/** The same of a blast's debris (Film[0] 7) and of a great piece of it turning over (8), out of T_ShipDebris.png. */
+	inline Chip::float4 WreckLook(const Sheet& Of, float U, float V, const float (&Paint)[4], const float* Film, float Brightness)
+	{
+		const float OwnU = std::clamp(U, 0.004f, 0.996f), OwnV = std::clamp(V, 0.004f, 0.996f), Frame = Film[1] + 0.01f, Is = std::floor(Frame), Part = Frame - Is;
+		const bool bPiece = Film[0] > 7.5f;
+		const float Row = bPiece ? std::floor(Is / 32.0f) * 32.0f : 0.0f;
+		auto At = [&](float Which)
+		{
+			return bPiece ? Of.Sample((std::fmod(Which, 32.0f) + OwnU) / 32.0f, (std::floor(Which / 32.0f) + OwnV) / 32.0f + 0.875f) : Of.Sample((std::fmod(Which, 8.0f) + OwnU) / 8.0f, (std::floor(Which / 8.0f) + OwnV) / 8.0f);
+		};
+		const std::array<float, 4> A = At(Is), B = At(bPiece ? Row + std::fmod(Is - Row + 1.0f, 32.0f) : std::min(Is + 1.0f, 55.0f));
+		float S[4];
+		for (size_t K = 0; K < 4; ++K) { S[K] = A[K] + (B[K] - A[K]) * Part; }
+		const float Side = std::fabs(Film[2]);
+		const float Lights = Side * (Film[2] >= 0.0f ? S[0] : S[2]) + Film[3] * S[1] + (1.0f - Side - Film[3]) * 0.5f * (S[0] + S[2]);
+		float Lit[3];
+		for (size_t K = 0; K < 3; ++K) { Lit[K] = std::pow(std::max(Paint[K], 0.0f), 2.2f) * Brightness * Lights * WreckGain; }
+		return Chip::float4(Lit[0], Lit[1], Lit[2], std::clamp(Paint[3] * S[3], 0.0f, 1.0f));
+	}
+
 	/** What a point of a piece shows: Spot its place on the piece's picture, Paint its colour and cover as the kit wrote them,
 	 * Film the six numbers told of the piece. Out: the light, and how much of what is behind it hides. */
 	inline Chip::float4 Look(const Sheet& Of, float U, float V, const float (&Paint)[4], const float* Film, float Brightness)
@@ -142,10 +164,11 @@ namespace KitFires
 			std::string Error;
 			if (!LandJson::Parse(Text.str(), Parsed, Error) || !Pictures.Read(Picture)) { return false; }
 			Book.Walk(Parsed, "");
-			if (!Over.empty())
+			std::string One;
+			for (std::stringstream Each(Over); std::getline(Each, One, ',');)
 			{
-				// (a recipe laid over it, as FBattleEffects::LayOver lays one)
-				std::ifstream File2(Over);
+				// (the recipes laid over it, each over the last, as FBattleEffects::LayOver lays them)
+				std::ifstream File2(One);
 				std::stringstream Text2;
 				Text2 << File2.rdbuf();
 				LandJson::Json Laid2;
@@ -181,15 +204,22 @@ namespace KitFires
 			Kit.SetFilmWater(true);
 			return true;
 		}
+		/** What a blast throws off a ship as moving pictures out of this one. */
+		bool FilmWreck(const std::string& Of)
+		{
+			if (!Wreck.Read(Of)) { return false; }
+			Kit.SetFilmWreck(true);
+			return true;
+		}
 		/** What a point of the last Draw's puff shows (Told: its FilmTold numbers). */
 		Chip::float4 Look(float U, float V, const float (&Paint)[4], const float* Told) const
 		{
 			const float Bright = static_cast<float>(Kit.PictureGain());
-			return Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
+			return Told[0] > 6.5f ? WreckLook(Wreck, U, V, Paint, Told, Bright) : Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
 		}
 
 		Battle Kit;
-		Sheet Pictures, Water;
+		Sheet Pictures, Water, Wreck;
 		int Laid = 0;
 
 	private:

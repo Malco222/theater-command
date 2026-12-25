@@ -464,6 +464,15 @@ private:
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
+	/** And what a hit on a ship shows (-TheaterSeaStruck=1, only with the fires: battle-fx-sea-struck.json over the kit's recipe):
+	 * a ball of fire as big as the shell that turns into its own black smoke, left astern of her; and a ship lost to fire burns
+	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
+	 * shell's sparks and five fires on her deck, as before. */
+	bool bStruck = false;
+	/** And how she takes it (25 December): a blow rolls, pitches and shakes the ship it strikes, by its weight and hers
+	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
+	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
+	bool bRock = false, bWreckage = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
@@ -632,9 +641,16 @@ private:
 	void WorkOutTheDay(double FogZ, const SeaDay::TodayScene& Scene, bool bSay);
 	/** Field mode, after the room is taken: the lens's exposure and night grade, the unlit inks, the far smoke's sky. */
 	void DressTheDay();
+	/** The film sky over this battle (-TheaterSeaClouds=film; Battle/SeaFilmSky), chosen in OpenOn before the sea is raised,
+	 * since the lamps, the haze and what the sea mirrors take their shares of light from it. None at night, in field mode, or
+	 * without its paint and picture. */
+	SeaFilmSky::Day FilmDay;
+	bool bFilmDay = false;
+	void ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation);
 	/** The key body's way in the world (field mode's sun, moon or glow; the stage's sun in seed mode). */
 	FVector DayKeyWay() const;
-	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's. */
+	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's, or as much of it as a
+	 * film sky leaves. */
 	FLinearColor SeaSkyNow() const;
 
 	/** The scene opened on a recording's text (BeginReplay's file, or BeginMonthScene's); Where names it in a warning. */
