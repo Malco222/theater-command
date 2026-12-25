@@ -9,6 +9,7 @@
 #include "Battle/Fates.h"
 #include "Battle/LandBurn.h"
 #include "Battle/LandDay.h"
+#include "Battle/LandPall.h"
 #include "Battle/LandPlay.h"
 #include "Battle/LandSight.h"
 #include "Effects/TheaterFxCore.h"
@@ -98,6 +99,7 @@ namespace LandFilm
 		std::vector<std::array<double, 3>> NewHoles; // (torn since the last frame: where, how far)
 		double Wind[2] = { 2.6, 1.2 };
 		size_t Shells = 0, Shot = 0;
+		LandPall::Pall Pall; // (what the fight's smoke leaves lying over the field: the row "battlesmoke"; its hooks draw it)
 
 		struct TeamGun
 		{
@@ -195,6 +197,11 @@ namespace LandFilm
 			Lost.clear();
 			Replay.Step(From, T, Fx, Noise, Lost);
 			Play();
+			for (const LandKit::Vehicle& Vh : Kit.Vehicles())
+			{
+				if (Vh.Died >= 0.0 && T >= Vh.Died && (T - Vh.Died) * Life < 240.0) Pall.Add(Vh.Root.At.X, Vh.Root.At.Y, 0.05 * Dt * Life, 1.0);
+			}
+			Pall.Step(Dt * Life);
 			Dig();
 			ArmourEvents();
 			Dust();
@@ -223,7 +230,9 @@ namespace LandFilm
 			L.Right = Fv(V.Right);
 			L.Up = Fv(V.Up);
 			L.Forward = Fv(V.Fwd);
-			L.PixelsPerRadian = WideOut / (2.0 * V.Tan);
+			// (the kit's least and most widths are pixels of the player's own picture, about 1,760 across on his Mac: a
+			// smaller film's tracer and far flash must be as fine a part of the picture as they are there)
+			L.PixelsPerRadian = std::max(WideOut, 1760) / (2.0 * V.Tan);
 			L.HalfAcross = V.Tan;
 			L.HalfUp = V.Tan * V.H / V.W;
 			L.Sun = Fv(Lamp.Sun);
@@ -1228,6 +1237,7 @@ namespace LandFilm
 				Wind[1] = Rec.Weather.WindY;
 			}
 			Core.SetWind({ Wind[0], Wind[1], 0.0 });
+			Pall.Begin(Wind[0], Wind[1], 17u);
 			Core.SetLandGrade(true);
 			Core.SetFromAbove(true);
 			Core.SetSoftContact(0.1);
@@ -1247,6 +1257,8 @@ namespace LandFilm
 			const auto V = [](const LandPlay::Vec& P) { return Vec(P.X, P.Y, P.Z); };
 			for (const LandPlay::Effect& E : Fx)
 			{
+				if (E.Kind == LandPlay::FxKind::Shell || E.Kind == LandPlay::FxKind::Size) Pall.Add(E.At.X, E.At.Y, LandPall::Pall::MuchOf(E.CalibreMm > 0.0 ? E.CalibreMm : 75.0), 0.0);
+				else if (E.Kind == LandPlay::FxKind::Muzzle && E.CalibreMm >= 37.0) Pall.Add(E.At.X, E.At.Y, 0.25 * LandPall::Pall::MuchOf(E.CalibreMm), 0.0);
 				const std::string Is = Low(E.Name), Under = E.Ground.empty() ? std::string("earth") : Low(E.Ground);
 				switch (E.Kind)
 				{

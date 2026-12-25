@@ -457,6 +457,22 @@ namespace LandEye
 			}
 		};
 		RaySteps += static_cast<long>(Who.size()) * 12;
+		// (how many of them stand in tall corn half way through the shot: of a tank in it only the turret shows, of a man his
+		// helmet, so a wave that comes over open ground is the better picture)
+		const auto Sunk = [&](int I, double Real)
+		{
+			if (!Here.Crop) return 0.0;
+			const Vec At = GrandSpot(I, T + Soon(Real));
+			RaySteps += 24;
+			return std::clamp(Here.Crop(At.X, At.Y) - 0.5, 0.0, 0.6) / 0.6;
+		};
+		double Corn = 0.0;
+		{
+			const size_t Each = std::max<size_t>(1, Who.size() / 6);
+			int Asked = 0;
+			for (size_t I = 0; I < Who.size(); I += Each, ++Asked) Corn += Sunk(Who[I], 0.5 * Length);
+			Corn /= std::max(1, Asked);
+		}
 		const double Floor = HeightAt(B.Middle.X, B.Middle.Y);
 
 		if (GrandAsked == Grand::None ? GrandLast != Grand::Line : GrandAsked == Grand::Line)
@@ -519,7 +535,7 @@ namespace LandEye
 							// (many of them, one behind another, across a good half of the picture and none a speck)
 							const double Lines = 1080.0 * (B.bTanks ? 2.7 : 1.75) / (2.0 * Dist * TanOf(Lens));
 							P.Score = 0.6 * std::min(1.0, (B.bTanks ? 12 * In : Men) / 60.0) + 0.4 * Share + 0.9 * std::min(1.0, (Deep - 1.0) / 0.9) + 0.4 * std::min(1.0, Spread / 0.5) + (bOwn ? 0.25 : 0.0)
-								+ 1.2 * std::min(1.0, Lines / (B.bTanks ? 70.0 : 40.0)) - (Spread < 0.2 ? 0.8 : 0.0) - (bOver ? 0.35 : 0.0) + GrandSmoke(P, Dist);
+								+ 1.2 * std::min(1.0, Lines / (B.bTanks ? 70.0 : 40.0)) - (Spread < 0.2 ? 0.8 : 0.0) - (bOver ? 0.35 : 0.0) + GrandSmoke(P, Dist) - (B.bTanks ? 1.4 : 0.5) * Corn;
 							GrandOffer(std::move(P));
 						}
 		}
@@ -584,6 +600,7 @@ namespace LandEye
 				if (On > Most) { Most = On; First = B.Who[I]; }
 			}
 			const Vec Lead = GrandSpot(First, T);
+			const double LeadCorn = 0.5 * (Sunk(First, 0.5 * Length) + Sunk(First, Length));
 			std::vector<Vec> Leads, Middles;
 			const double Knot = std::max(0.2, Soon(0.6)), Begin = T - Soon(LeadIn);
 			const int Knots = static_cast<int>(std::ceil(Soon(Length + LeadIn + Tail + 1.0) / Knot)) + 4;
@@ -639,7 +656,7 @@ namespace LandEye
 						P.Vehicles = In;
 						P.NearVehicles = std::max(Close, std::max(CloseMid, CloseOn));
 						// (she comes near by its end, large and past; the rest behind her, not hid by her)
-						P.Score = 0.7 * std::min(1.0, In / 6.0) + 0.9 * std::min(1.0, 14.0 / std::max(8.0, Nearest)) + 0.5 * std::min(1.0, Spread / 0.5) + 0.3 * std::min(1.0, Deep - 1.0) + 0.3;
+						P.Score = 0.7 * std::min(1.0, In / 6.0) + 0.9 * std::min(1.0, 14.0 / std::max(8.0, Nearest)) + 0.5 * std::min(1.0, Spread / 0.5) + 0.3 * std::min(1.0, Deep - 1.0) + 0.3 - 1.0 * LeadCorn - 0.7 * Corn;
 						GrandOffer(std::move(P));
 					}
 		}

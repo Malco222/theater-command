@@ -1,0 +1,367 @@
+#include "Battle/LandFront.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace LandFront
+{
+	namespace
+	{
+		constexpr double Pi = 3.14159265358979323846;
+		constexpr int Rooted = 4; // the short billows at a column's foot
+
+		/** Its own dice, so that nothing else's order changes with it. */
+		struct Dice
+		{
+			uint64_t State;
+			explicit Dice(uint32_t Seed) : State(0x9E3779B97F4A7C15ull * (Seed + 1ull)) {}
+			double One()
+			{
+				State += 0x9E3779B97F4A7C15ull;
+				uint64_t N = State;
+				N = (N ^ (N >> 30)) * 0xBF58476D1CE4E5B9ull;
+				N = (N ^ (N >> 27)) * 0x94D049BB133111EBull;
+				N ^= N >> 31;
+				return static_cast<double>(N >> 11) * (1.0 / 9007199254740992.0);
+			}
+			double In(double From, double To) { return From + (To - From) * One(); }
+		};
+
+		double Mix(double A, double B, double T) { return A + (B - A) * T; }
+
+		struct Maker
+		{
+			const Settings& S;
+			Dice D;
+			std::vector<Piece> Out;
+			double Fx, Fy, Ax, Ay; // the way across the front, and along it
+			double Speed, Wx, Wy;  // the wind aloft
+
+			explicit Maker(const Settings& Set) : S(Set), D(Set.Seed)
+			{
+				const double L = std::hypot(S.FaceX, S.FaceY);
+				Fx = L > 1e-6 ? S.FaceX / L : 0.0;
+				Fy = L > 1e-6 ? S.FaceY / L : 1.0;
+				Ax = Fy;
+				Ay = -Fx;
+				const double W = std::hypot(S.WindX, S.WindY);
+				Speed = std::clamp(2.9 * W, 3.0, 13.0);
+				Wx = W > 1e-6 ? S.WindX / W : Ax;
+				Wy = W > 1e-6 ? S.WindY / W : Ay;
+			}
+
+			/** A place Along the front from the field's middle and Beyond it toward the one side (minus: the other's), put out
+			 * past the field's edge by at least Past metres. */
+			void Place(double Along, double Beyond, double Past, double& X, double& Y) const
+			{
+				X = 0.5 * S.Wide + Ax * Along + Fx * Beyond;
+				Y = 0.5 * S.Deep + Ay * Along + Fy * Beyond;
+				const double OutX = std::max({ -X, X - S.Wide, 0.0 }), OutY = std::max({ -Y, Y - S.Deep, 0.0 });
+				const double Clear = std::hypot(OutX, OutY);
+				if (Clear < Past)
+				{
+					double Dx = X - 0.5 * S.Wide, Dy = Y - 0.5 * S.Deep;
+					const double Off = std::max(1.0, std::hypot(Dx, Dy));
+					Dx /= Off;
+					Dy /= Off;
+					// (outward until it is Past metres clear of the edge it leaves by)
+					const double Tx = std::fabs(Dx) > 1e-6 ? (0.5 * S.Wide + Past) / std::fabs(Dx) : 1e9, Ty = std::fabs(Dy) > 1e-6 ? (0.5 * S.Deep + Past) / std::fabs(Dy) : 1e9;
+					const double T = std::min(Tx, Ty);
+					X = 0.5 * S.Wide + Dx * T;
+					Y = 0.5 * S.Deep + Dy * T;
+				}
+			}
+
+			double Away(double X, double Y) const { return std::hypot(X - 0.5 * S.Wide, Y - 0.5 * S.Deep); }
+			double Land(double X, double Y) const { return S.Ground ? S.Ground(X, Y) : 0.0; }
+
+			/** The sun's side of a piece as it is seen from the field: the right hand of an eye at the field's middle. */
+			void Light(Piece& P) const
+			{
+				const double Dx = P.X - 0.5 * S.Wide, Dy = P.Y - 0.5 * S.Deep, L = std::max(1.0, std::hypot(Dx, Dy));
+				P.Side = std::clamp((S.SunX * Dy - S.SunY * Dx) / L, -1.0, 1.0);
+				P.Above = std::clamp(S.SunZ, 0.0, 1.0);
+				const double Most = std::fabs(P.Side) + P.Above;
+				if (Most > 1.0)
+				{
+					P.Side /= Most;
+					P.Above /= Most;
+				}
+			}
+
+			void Put(Piece P)
+			{
+				P.Away = Away(P.X, P.Y);
+				Light(P);
+				Out.push_back(P);
+			}
+
+			/** A standing column: how black (1 an oil fire, 0 a village's grey), how high, how wide at its top. */
+			void Column(double X, double Y, double Black, double Tall, double Broad)
+			{
+				const double Z = Land(X, Y) - 4.0;
+				const double Big = std::clamp((Tall - 200.0) / 900.0, 0.0, 1.0), Life = Mix(48.0, 96.0, Big) * D.In(0.92, 1.08);
+				const double Veer = D.In(-0.20, 0.20), Cv = std::cos(Veer), Sv = std::sin(Veer);
+				const double Gone = Speed * Life * D.In(0.85, 1.2) * Mix(1.0, 1.35, S.Wet);
+				const int Billows = static_cast<int>(std::lround(Mix(15.0, 24.0, Big)));
+				const double Foot = Broad * D.In(0.20, 0.26);
+				// (between one great billow and the next a column would stand on nothing: a few short ones roll at its foot)
+				const double Quick = Life * 0.14;
+				for (int K = 0; K < Rooted; ++K)
+				{
+					Piece P;
+					P.Of = Kind::Smoke;
+					P.X = X + D.In(-0.5, 0.5) * Foot;
+					P.Y = Y + D.In(-0.5, 0.5) * Foot;
+					P.Z = Z;
+					P.DriftX = (Wx * Cv - Wy * Sv) * Gone * 0.05;
+					P.DriftY = (Wx * Sv + Wy * Cv) * Gone * 0.05;
+					P.Rise = Tall * D.In(0.09, 0.12);
+					P.R0 = Foot * D.In(0.8, 1.0);
+					P.R1 = Foot * D.In(1.25, 1.5);
+					P.High = D.In(0.9, 1.1);
+					P.Life = P.Period = Quick;
+					P.Phase = Quick * (K + 0.5) / Rooted;
+					P.Picture = std::floor(D.In(0.0, 64.0)) + (D.One() < 0.5 ? 64.0 : 0.0);
+					P.Roll = D.In(-0.4, 0.4);
+					const double Tone = D.In(0.92, 1.08);
+					P.Ink[0] = Tone * Mix(0.50, 0.150, Black);
+					P.Ink[1] = Tone * Mix(0.47, 0.145, Black);
+					P.Ink[2] = Tone * Mix(0.44, 0.145, Black);
+					P.Alpha = Mix(0.66, 0.95, Black);
+					Put(P);
+				}
+				for (int K = 0; K < Billows; ++K)
+				{
+					Piece P;
+					P.Of = Kind::Smoke;
+					P.X = X + D.In(-0.4, 0.4) * Foot;
+					P.Y = Y + D.In(-0.4, 0.4) * Foot;
+					P.Z = Z;
+					P.DriftX = (Wx * Cv - Wy * Sv) * Gone * D.In(0.93, 1.07);
+					P.DriftY = (Wx * Sv + Wy * Cv) * Gone * D.In(0.93, 1.07);
+					P.Rise = Tall * D.In(0.93, 1.07) * Mix(1.0, 0.7, S.Wet);
+					P.R0 = Foot * D.In(0.9, 1.15);
+					P.R1 = Broad * D.In(0.85, 1.15);
+					P.High = D.In(0.85, 1.05);
+					P.Life = P.Period = Life;
+					P.Phase = Life * (K + 0.5) / Billows;
+					P.Picture = std::floor(D.In(0.0, 64.0)) + (D.One() < 0.5 ? 64.0 : 0.0);
+					P.Roll = D.In(-0.5, 0.5);
+					const double Tone = D.In(0.92, 1.08);
+					P.Ink[0] = Tone * Mix(0.50, 0.150, Black);
+					P.Ink[1] = Tone * Mix(0.47, 0.145, Black);
+					P.Ink[2] = Tone * Mix(0.44, 0.145, Black);
+					P.Alpha = Mix(0.66, 0.95, Black);
+					Put(P);
+				}
+				if (S.Dark > 0.02)
+				{
+					Piece P;
+					P.Of = Kind::Glow;
+					P.X = X;
+					P.Y = Y;
+					P.Z = Z + 0.5 * Foot;
+					P.R0 = P.R1 = Foot * Mix(1.5, 3.0, S.Dark);
+					P.High = 0.8;
+					P.Life = P.Period = D.In(2.2, 3.4);
+					P.Phase = D.In(0.0, P.Life);
+					P.Ink[0] = 5.0;
+					P.Ink[1] = 1.7;
+					P.Ink[2] = 0.35;
+					P.Alpha = 0.8 * std::min(1.0, S.Dark);
+					Put(P);
+				}
+			}
+
+			/** A barrage walking along a far ridge: Count places from X, Y on, one after the other. */
+			void Barrage(double X, double Y, double Dx, double Dy, int Count)
+			{
+				const double Period = D.In(24.0, 34.0), Pace = Period * 0.8 / Count, Start = D.In(0.0, Period);
+				for (int K = 0; K < Count; ++K)
+				{
+					const double Bx = X + Dx * K + D.In(-22.0, 22.0), By = Y + Dy * K + D.In(-22.0, 22.0);
+					Piece P;
+					P.Of = Kind::Burst;
+					P.X = Bx;
+					P.Y = By;
+					P.Z = Land(Bx, By) - 2.0;
+					P.Life = D.In(17.0, 22.0);
+					P.Period = Period;
+					P.Phase = std::fmod(Start - Pace * K + D.In(-0.6, 0.6) + 4.0 * Period, Period);
+					P.DriftX = Wx * Speed * P.Life * 0.35;
+					P.DriftY = Wy * Speed * P.Life * 0.35;
+					P.R0 = D.In(26.0, 44.0);
+					P.R1 = P.R0 * 1.5;
+					P.High = D.In(0.92, 1.12);
+					P.Picture = D.One() < 0.5 ? 0.0 : 64.0;
+					const double Tone = D.In(0.92, 1.08);
+					P.Ink[0] = 0.40 * Tone;
+					P.Ink[1] = 0.35 * Tone;
+					P.Ink[2] = 0.30 * Tone;
+					P.Alpha = 0.95;
+					Put(P);
+				}
+			}
+
+			/** A battery on the horizon: four guns that fire one after another. */
+			void Battery(double X, double Y)
+			{
+				const double Period = D.In(9.0, 17.0), Start = D.In(0.0, Period), Lag = D.In(0.16, 0.34);
+				for (int K = 0; K < 4; ++K)
+				{
+					const double Bx = X + Ax * (K - 1.5) * 46.0 + D.In(-8.0, 8.0), By = Y + Ay * (K - 1.5) * 46.0 + D.In(-8.0, 8.0);
+										const double Z = Land(Bx, By) + 5.0, Phase = std::fmod(Start - Lag * K + 4.0 * Period, Period);
+					// (the flash itself, and what it lights of the haze round it: by day little, by night the whole horizon)
+					for (int J = 0; J < 2; ++J)
+					{
+						Piece P;
+						P.Of = Kind::Flash;
+						P.X = Bx;
+						P.Y = By;
+						P.Z = Z + (J == 0 ? 0.0 : 8.0);
+						P.R0 = P.R1 = J == 0 ? 11.0 : Mix(45.0, 230.0, S.Dark);
+						P.High = J == 0 ? 0.8 : 0.55;
+						P.Life = J == 0 ? 0.16 : 0.30;
+						P.Period = Period;
+						P.Phase = Phase;
+						P.Ink[0] = J == 0 ? 6.0 : 2.2;
+						P.Ink[1] = J == 0 ? 4.6 : 1.7;
+						P.Ink[2] = J == 0 ? 2.6 : 1.1;
+						P.Alpha = J == 0 ? 1.0 : Mix(0.5, 0.9, S.Dark);
+						Put(P);
+					}
+				}
+			}
+
+			/** The dust and thin smoke that lie along a stretch of the front. */
+			void Lie(double X, double Y, double Long, double Deep)
+			{
+				Piece P;
+				P.Of = Kind::Bank;
+				P.X = X;
+				P.Y = Y;
+				P.Z = Land(X, Y) + 0.35 * Deep;
+				P.R0 = P.R1 = Long;
+				P.High = Deep / Long;
+				P.Life = P.Period = D.In(50.0, 90.0);
+				P.Phase = D.In(0.0, P.Life);
+				P.Ink[0] = Mix(0.62, 0.86, S.Dust);
+				P.Ink[1] = Mix(0.60, 0.76, S.Dust);
+				P.Ink[2] = Mix(0.58, 0.60, S.Dust);
+				P.Alpha = 0.5 * Mix(1.0, 0.45, S.Wet);
+				Put(P);
+			}
+		};
+	}
+
+	std::vector<Piece> Make(const Settings& S)
+	{
+		Maker M(S);
+		const double Size = std::clamp(S.Size, 0.0, 1.0);
+		const double HalfAlong = 0.5 * (std::fabs(M.Ax) * S.Wide + std::fabs(M.Ay) * S.Deep), HalfAcross = 0.5 * (std::fabs(M.Fx) * S.Wide + std::fabs(M.Fy) * S.Deep);
+
+		// The columns. Smoke rises where people fight: thickest along the front to either hand, then behind both sides. Never
+		// evenly: each stretch has one great column and lesser ones beside it.
+		for (const double Hand : { -1.0, 1.0 })
+		{
+			const int Many = static_cast<int>(std::lround(Mix(1.0, 3.0, Size)));
+			for (int K = 0; K < Many; ++K)
+			{
+				double X, Y;
+				M.Place(Hand * (HalfAlong + M.D.In(500.0, 900.0) + 1150.0 * K), M.D.In(-700.0, 700.0), 420.0, X, Y);
+				const bool bGreat = K == 1 || Many == 1;
+				M.Column(X, Y, bGreat ? 1.0 : M.D.In(0.1, 0.8), bGreat ? M.D.In(850.0, 1200.0) : M.D.In(260.0, 520.0), bGreat ? M.D.In(180.0, 270.0) : M.D.In(80.0, 140.0));
+			}
+			// (behind the one side and behind the other: two great ones, a nearer and a farther, off the middle to either hand)
+			const int Rear = static_cast<int>(std::lround(Mix(1.0, 6.0, Size)));
+			const double Lean = M.D.One() < 0.5 ? -1.0 : 1.0;
+			for (int K = 0; K < Rear; ++K)
+			{
+				double X, Y;
+				const bool bGreat = K < 2;
+				const double Share = K == 0 ? -0.42 * Lean : K == 1 ? 0.62 * Lean : K == 2 ? 0.08 * Lean : K == 3 ? -1.05 * Lean : K == 4 ? 1.2 * Lean : -0.72 * Lean;
+				const double Behind = K == 0 ? M.D.In(700.0, 1000.0) : K == 1 ? M.D.In(1500.0, 2000.0) : M.D.In(600.0, 2600.0);
+				M.Place((Share + M.D.In(-0.12, 0.12)) * (HalfAlong + 200.0), Hand * (HalfAcross + Behind), 520.0, X, Y);
+				M.Column(X, Y, bGreat ? M.D.In(0.9, 1.0) : M.D.In(0.0, 0.85), bGreat ? M.D.In(950.0, 1350.0) : M.D.In(260.0, 600.0), bGreat ? M.D.In(200.0, 300.0) : M.D.In(80.0, 150.0));
+			}
+			// The gun lines, far behind either side.
+			const int Guns = static_cast<int>(std::lround(Mix(1.0, 4.0, Size)));
+			for (int K = 0; K < Guns; ++K)
+			{
+				double X, Y;
+				const double Share = Guns > 1 ? 2.0 * K / (Guns - 1.0) - 1.0 : 0.0;
+				M.Place(Share * (HalfAlong + 700.0) + M.D.In(-200.0, 200.0), Hand * (HalfAcross + M.D.In(1500.0, 3200.0)), 1200.0, X, Y);
+				M.Battery(X, Y);
+			}
+			// A barrage along a ridge beyond each flank, and one behind each front.
+			const double Step = M.D.In(62.0, 88.0);
+			const int Shells = static_cast<int>(std::lround(Mix(4.0, 9.0, Size)));
+			double X, Y;
+			M.Place(Hand * (HalfAlong + M.D.In(260.0, 420.0)), M.D.In(-500.0, 100.0), 240.0, X, Y);
+			M.Barrage(X, Y, M.Ax * Hand * Step * 0.8 + M.Fx * Step * 0.6, M.Ay * Hand * Step * 0.8 + M.Fy * Step * 0.6, Shells);
+			M.Place(M.D.In(-0.7, 0.2) * HalfAlong, Hand * (HalfAcross + M.D.In(320.0, 620.0)), 280.0, X, Y);
+			M.Barrage(X, Y, M.Ax * Step, M.Ay * Step, Shells);
+			// The dust and smoke that lie over it.
+			for (int K = 0; K < 3; ++K)
+			{
+				M.Place(Hand * (HalfAlong + 900.0 + 1100.0 * K), M.D.In(-500.0, 500.0), 700.0, X, Y);
+				M.Lie(X, Y, M.D.In(320.0, 520.0), M.D.In(24.0, 40.0));
+				M.Place((K - 1.0) * (0.7 * HalfAlong) + M.D.In(-250.0, 250.0), Hand * (HalfAcross + M.D.In(1100.0, 1900.0)), 800.0, X, Y);
+				M.Lie(X, Y, M.D.In(380.0, 620.0), M.D.In(26.0, 44.0));
+			}
+		}
+		// (farthest first: they are laid over each other in this order)
+		std::stable_sort(M.Out.begin(), M.Out.end(), [](const Piece& A, const Piece& B) { return A.Away > B.Away; });
+		return std::move(M.Out);
+	}
+
+	double Clear(double Far, double Over, double Sight)
+	{
+		const double High = std::clamp(Over / HazeDeep, 0.0, 1.0);
+		return std::exp(-std::max(0.0, Far) * Mix(HazeLow, HazeHigh, High * (2.0 - High)) / std::max(Sight, 1.0));
+	}
+
+	Seen At(const Piece& P, double Seconds, double EyeX, double EyeY, double Sight)
+	{
+		Seen Is;
+		double Age = std::fmod(Seconds + P.Phase, P.Period);
+		if (Age < 0.0) Age += P.Period;
+		if (Age >= P.Life) return Is;
+		const double Part = Age / P.Life;
+		const bool bSmoke = P.Of == Kind::Smoke, bBurst = P.Of == Kind::Burst;
+		double Climb = 0.0, Swell = 0.0, Shows = 1.0;
+		if (bSmoke)
+		{
+			Climb = std::pow(Part, SmokeClimb);
+			Swell = std::pow(Part, SmokeSwell);
+			// (a billow comes out of the fire within its first twenty-fifth and thins all the way up)
+			Shows = std::min(1.0, Part * 25.0) * std::pow(1.0 - Part, 0.8);
+			Is.Worn = 0.05 + 0.42 * Part;
+			Is.Picture = P.Picture + Age * SmokeFilm;
+		}
+		else if (bBurst)
+		{
+			// (the film's own time: one for one while the earth flies, slower and slower as the smoke hangs)
+			Swell = Part * Part * (3.0 - 2.0 * Part);
+			Shows = std::min(1.0, (1.0 - Part) * 1.7);
+			Is.Worn = 0.55 * Part * Part;
+			Is.Picture = P.Picture + 62.9 * std::sqrt(1.0 - std::exp(-Age * BurstFilm));
+		}
+		else if (P.Of == Kind::Flash) Shows = (1.0 - Part) * (1.0 - Part);
+		else if (P.Of == Kind::Glow) Shows = 0.78 + 0.22 * std::sin(2.0 * Pi * Part) * std::cos(6.0 * Pi * Part);
+		else Shows = 0.85 + 0.15 * std::sin(2.0 * Pi * Part);
+		Is.HalfWide = P.R0 + (P.R1 - P.R0) * Swell;
+		Is.HalfHigh = Is.HalfWide * P.High;
+		// (the wind is stronger the higher it gets: a column bends over)
+		const double Gone = bSmoke ? std::pow(Part, SmokeLean) : bBurst ? Part : 0.0;
+		Is.X = P.X + P.DriftX * Gone;
+		Is.Y = P.Y + P.DriftY * Gone;
+		Is.Z = P.Z + P.Rise * Climb + (bSmoke ? 0.7 : bBurst ? 0.92 : 0.0) * Is.HalfHigh;
+		// (a light carries farther than what it falls on: the eye is drawn to it through half the haze)
+		const double Far = std::hypot(Is.X - EyeX, Is.Y - EyeY), Haze = Clear(Far, Is.Z - P.Z, Sight);
+		Is.Alpha = P.Alpha * Shows * (P.Of == Kind::Flash || P.Of == Kind::Glow ? std::sqrt(Haze) : Haze);
+		Is.bShown = Is.Alpha > 0.002;
+		return Is;
+	}
+}

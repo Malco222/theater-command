@@ -286,7 +286,13 @@ namespace LandFilm
 			M.High = Is.High;
 			M.Sun = Of(L.Sun);
 			M.Wind = { B.Wind[0], B.Wind[1], 0.0 };
+			M.Haze = { L.HazeCol[0] / L.Exposure * 0.82, L.HazeCol[1] / L.Exposure * 0.82, L.HazeCol[2] / L.Exposure * 0.82 };
+			M.Sight = 3.912 / std::max(1e-6, B.Lamp.Beta);
+			M.Dark = std::clamp((0.12 - L.Sun.Z) / 0.30, 0.0, 1.0);
+			M.FieldWide = B.F.Width();
+			M.FieldDeep = B.F.Depth();
 			M.Battle = B.Name;
+			M.Pall = &B.Pall;
 			Fighting() = &B;
 			M.GroundAt = [](double X, double Y) { return Fighting()->G->HeightAt(X, Y); };
 			return M;
@@ -876,7 +882,7 @@ namespace LandFilm
 			for (int K = 0; K < 3; ++K)
 			{
 				P.Light[K] = static_cast<float>(C.bLit ? Pn[K] * L.SunCol[K] * C.SunShare * Through : Pn[K]);
-				P.SkyIn[K] = static_cast<float>(C.bLit ? Pn[K] * (0.75 * L.Sky[K] + 0.25 * L.Bounce[K]) : 0.0);
+				P.SkyIn[K] = static_cast<float>(C.bLit ? Pn[K] * (0.75 * L.Sky[K] + 0.25 * L.Bounce[K]) : K == 0 ? C.InShade.X : K == 1 ? C.InShade.Y : C.InShade.Z);
 			}
 			V3 At[4] = { Mid - Right * C.HalfWide + Up * C.HalfHigh, Mid + Right * C.HalfWide + Up * C.HalfHigh, Mid + Right * C.HalfWide - Up * C.HalfHigh, Mid - Right * C.HalfWide - Up * C.HalfHigh };
 			Flake Q[2];
@@ -1029,6 +1035,11 @@ namespace LandFilm
 							A *= std::pow(Out * (2.0f - Out), static_cast<float>(P.Own->Soft));
 						}
 						A *= P.Fade;
+						if (P.Own->Foot > 0.0)
+						{
+							const float Low = std::clamp((1.0f - V) / static_cast<float>(P.Own->Foot), 0.0f, 1.0f);
+							A *= Low * Low * (3.0f - 2.0f * Low);
+						}
 						if (P.Kind == 3)
 							for (int K = 0; K < 3; ++K) Col[K] = (P.Light[K] * Shows[K]) * (P.Own->bLit ? 1.0f : Light);
 						else

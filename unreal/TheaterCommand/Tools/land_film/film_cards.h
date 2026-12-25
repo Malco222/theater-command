@@ -7,6 +7,8 @@
 // Write a .cpp of your own with these two functions and hand it to run.sh (HOOKS=my_hooks.cpp); film_hooks.cpp is the
 // one used without it, and does nothing.
 
+#include "Battle/LandPall.h"
+
 #include <string>
 #include <vector>
 
@@ -45,10 +47,12 @@ namespace LandFilm
 		double Soft = 1.6;                // a puff's edge: how fast it thins outward (1 a cone, 2 and over a small soft heart)
 
 		P3 Paint{ 0.10, 0.09, 0.08 };     // its own colour, linear light (smoke 0.02 to 0.1, dust 0.12 to 0.3)
+		P3 InShade;                       // an unlit one's: its colour where its picture is in its own shade (added)
 		bool bLit = true;                 // lit by the frame's sun and sky (paint times light); false: Paint is what the eye sees
 		double SunShare = 0.6;            // a lit one: how much of the sun reaches it (0 in shade)
 		double Alpha = 0.3;               // at its middle, 0 to 1
 		double Contact = 0.5;             // metres over which it thins out before what is behind it (its softness on the ground)
+		double Foot = 0.0;                // the share of its height over which it thins out downward, from its lower edge up (0 not)
 		double NearGone = 0.6, NearWhole = 4.0; // metres from the lens: gone and whole
 		bool bHaze = true;
 	};
@@ -65,7 +69,12 @@ namespace LandFilm
 		int Wide = 0, High = 0;
 		P3 Sun;                           // toward the sun
 		P3 Wind;                          // metres a second of life
+		P3 Haze;                          // the haze's own light at the horizon, linear, as Paint is
+		double Sight = 3500.0;            // how far one sees through it, metres
+		double Dark = 0.0;                // 0 day, 1 night
+		double FieldWide = 3000.0, FieldDeep = 2000.0;
 		std::string Battle;               // the recording's name
+		const LandPall::Pall* Pall = nullptr; // what the fight's smoke has left lying over the field (Battle/LandPall)
 		double (*GroundAt)(double X, double Y) = nullptr; // the ground's height
 	};
 
