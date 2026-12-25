@@ -22,6 +22,7 @@
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
 #include "Battle/AirTurret.h"
+#include "Battle/BattleMix.h" // (the mix, and the deep one over it: row "deepsound")
 #include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/LandLive.h"
 #include "Battle/SeaSplashRows.h" // (a torpedo's own column of water: which row, which recipe file)
@@ -1748,9 +1749,14 @@ bool AAirBattle::Open(const FString& Why)
 	// The mix (the sound director's mix.json, carried in Content/Data/Sound): the scene reads its numbers, never copies them.
 	{
 		FString MixText;
-		if (FFileHelper::LoadFileToString(MixText, *(FPaths::ProjectContentDir() / TEXT("Data/Sound/mix.json"))))
+		bool bDeepMix = false; // (row "deepsound": mix-deep.json lies over it)
+		if (BattleMix::Load(MixText, bDeepMix))
 		{
 			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(MixText), Mix);
+		}
+		if (bDeepMix)
+		{
+			DeepOpen(MixText);
 		}
 		if (!Mix.IsValid())
 		{
@@ -10513,13 +10519,15 @@ void AAirBattle::PlayEffects()
 				// middle, far). Each after its flash by the distance over the speed of sound (none within 150 m, at most 3 s).
 				const double Metres = FVector::Dist(At, Listener) / U;
 				const float After = Metres < 150.0 ? 0.0f : static_cast<float>(FMath::Min(3.0, Metres / 343.0));
+				// (row "deepsound", air.shipHits: on a ship, the blow on her in place of the crump; off, never)
+				const bool bOnShip = E.What == "ship" && SoundShipHit(E.Key, std::string(), E.Size, At);
 				if (E.Text == "stick" && (RealT - StickHeardAt >= 1.5 || Metres < StickHeardMetres * 0.5))
 				{
 					StickHeardAt = RealT;
 					StickHeardMetres = Metres;
 					Sound(TEXT("bomb_stick_01"), At, TEXT("explosions"), 1.0f, After, 0.0f, 0.85f);
 				}
-				else if ((E.Text == "one" || Metres < 150.0) && RealT - CrumpHeardAt >= 0.25)
+				else if (!bOnShip && (E.Text == "one" || Metres < 150.0) && RealT - CrumpHeardAt >= 0.25)
 				{
 					CrumpHeardAt = RealT;
 					const TCHAR* Band = Metres < 60.0 ? TEXT("impacts.near") : Metres < 150.0 ? TEXT("impacts.middle") : TEXT("impacts.far");
@@ -10568,12 +10576,21 @@ void AAirBattle::PlayEffects()
 				// (row flyShipFilm: a torpedo's column on the side its track came from; else 0, the side her look draws)
 				const FString Strike = AirParts::Wide(E.What);
 				Stage->Hit(E.Key, Strike, Now, FString(), ShipStruckSide(E.Key, Strike));
+				FVector Struck = At;
+				Stage->ShipAt(E.Key, Struck);
+				SoundShipHit(E.Key, E.What, 0.0, Struck); // (row "deepsound": a torpedo's blow, or a bomb's not heard above; off, nothing)
 			}
 			break;
 		case AirShow::FxKind::ShipSunk:
 			if (Stage)
 			{
 				Stage->Sink(E.Key, AirParts::Wide(E.What), E.Size >= 1.0, Now);
+				FVector Lies = At;
+				Stage->ShipAt(E.Key, Lies);
+				if (SoundDeep(S.Deep.BlowUpFor(E.What), Lies, TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking; off, nothing)
+				{
+					SoundDeep(S.Deep.Shed("blowUp", RealT), Lies, TEXT("explosions")); // (and the pieces of her, coming down)
+				}
 			}
 			if (ShipRealT < 0.0)
 			{
@@ -12182,6 +12199,7 @@ void AAirBattle::EndPlay(const EEndPlayReason::Type Reason)
 			Pair.Value->Stop();
 		}
 	}
+	DeepEnd(); // (row "deepsound": the loops of what burns)
 	if (OwnEngine)
 	{
 		OwnEngine->Stop();
@@ -12416,21 +12434,40 @@ UAudioComponent* AAirBattle::Lay(USoundBase* Played, const FVector* Where, USoun
 	return Player;
 }
 
-UAudioComponent* AAirBattle::Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume, float After, float Cut, float From, float Priority)
+UAudioComponent* AAirBattle::Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume, float After, float Cut, float From, float Priority, double BigWithin)
 {
 	if (After > 0.0f)
 	{
-		Later.Add({ RealT + After, FName(Name), Where, FName(Family), Volume, Cut, From });
+		Later.Add({ RealT + After, FName(Name), Where, FName(Family), Volume, Cut, From, BigWithin });
 		return nullptr;
 	}
-	USoundBase* Played = SoundOf(Name);
+	if (State.IsValid() && State->Deep.bOn)
+	{
+		// (row "deepsound", air.swap: a deeper recording in this take's place, whole and from its start)
+		DeepSound::Kit& Deep = State->Deep;
+		if (const DeepSound::Choice* Row = Deep.Of(Deep.Swap, AirParts::Narrow(Name)))
+		{
+			const std::string Take = Deep.Dice.Pick(*Row, Eye ? FVector::Dist(Where, Eye->GetActorLocation()) / UnitsPerMetre : 0.0);
+			if (!Take.empty())
+			{
+				const FString Kin = Row->Family.empty() ? FString(Family) : AirParts::Wide(Row->Family);
+				return SoundNow(*AirParts::Wide(Take), Name, Where, *Kin, Volume * static_cast<float>(FMath::Pow(10.0, Row->Db / 20.0)), 0.0f, 0.0f, Priority, FMath::Max(BigWithin, Deep.BigWithin(*Row)));
+			}
+		}
+	}
+	return SoundNow(Name, Name, Where, Family, Volume, Cut, From, Priority, BigWithin);
+}
+
+UAudioComponent* AAirBattle::SoundNow(const TCHAR* Take, const TCHAR* Moment, const FVector& Where, const TCHAR* Family, float Volume, float Cut, float From, float Priority, double BigWithin)
+{
+	USoundBase* Played = SoundOf(Take);
 	if (!Played)
 	{
 		return nullptr;
 	}
 	// (laid on at the battle's level now: louder riding an aircraft, and as the strategy camera draws back. A big moment
 	// plays at its full level and dips the rest; anything else laid on while one is dipping is laid on dipped)
-	const bool bBig = BigMoment(Name, Where);
+	const bool bBig = BigMoment(Moment, Where) || DeepMoment(Where, BigWithin);
 	UAudioComponent* Player = Lay(Played, &Where, FamilyOf(Family), Volume * MasterGain * (bBig ? 1.0f : DuckCloseGain), From, bBig ? FMath::Max(Priority, 3.5f) : Priority);
 	if (Player && Cut > 0.0f)
 	{
@@ -12446,6 +12483,16 @@ UAudioComponent* AAirBattle::Sound(const TCHAR* Name, const FVector& Where, cons
 		}), Cut, false);
 	}
 	return Player;
+}
+
+bool AAirBattle::DeepMoment(const FVector& Where, double BigWithin)
+{
+	if (BigWithin <= 0.0 || !Eye || FVector::Dist(Where, Eye->GetActorLocation()) / UnitsPerMetre > BigWithin)
+	{
+		return false;
+	}
+	DuckFrom = RealT - AirParts::MixNumber(Mix, TEXT("big.attackMs"), 50.0) / 1000.0 * DuckLevel; // (as BigMoment's)
+	return true;
 }
 
 bool AAirBattle::BigMoment(const TCHAR* Name, const FVector& Where)
@@ -12649,10 +12696,14 @@ void AAirBattle::Play(double Real)
 		{
 			const FLater Due = Later[K];
 			Later.RemoveAt(K);
-			Sound(*Due.Name.ToString(), Due.Where, *Due.Family.ToString(), Due.Volume, 0.0f, Due.Cut, Due.From);
+			Sound(*Due.Name.ToString(), Due.Where, *Due.Family.ToString(), Due.Volume, 0.0f, Due.Cut, Due.From, 0.0f, Due.BigWithin);
 		}
 	}
 	EngineSounds();
+	if (S.Deep.bOn)
+	{
+		DeepFires(); // (row "deepsound")
+	}
 	const FVector Listener = Eye ? Eye->GetActorLocation() : FVector::ZeroVector;
 	// The flak guns on the ground while a box is in their ring (mix.json air.flak: a gun every `every` seconds).
 	const TSharedPtr<FJsonObject> Flak = AirParts::MixObject(Mix, TEXT("air.flak"));

@@ -15,6 +15,7 @@
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/DeepSound.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -463,4 +464,8 @@ struct FAirBattleState
 		}
 		return false;
 	}
+	/** (Row "deepsound": Battle/AirBattleDeep.cpp.) The deep mix's rows for the air; bOn false, and nothing in it, with the
+	 * row off. And when each ship was last heard struck, real seconds. */
+	DeepSound::Kit Deep;
+	std::map<int, double> DeepHitAt;
 };
