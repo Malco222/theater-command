@@ -1,5 +1,7 @@
 #include "Battle/FleetSea.h"
 
+#include "Battle/SeaOil.h"
+
 #include "Async/ParallelFor.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/SceneComponent.h"
@@ -642,6 +644,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	Wins[0] = Fine.Shown;
 	Wins[1] = Broad.Shown;
 	FleetSea::NumbersNow(Swell, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
+	FleetSea::NumbersLain(EyeX - Room.Middle.X, EyeY - Room.Middle.Y, SeaOil::Goes * Room.Wind * BattleT, Nums);
 	LayFires(EyeX, EyeY);
 	// (each one that is not what the material was last told, whichever they are)
 	for (int32 K = 0; K < FleetSea::NumberCount; ++K)

@@ -970,6 +970,22 @@ namespace TheaterFx
 		 * and mist; its foam on the sea stays. The caller's material must be able to show them (M_SeaFilm:
 		 * FBattleEffects::SetFilm). Off, as at the start: every column is laid as before, to the byte. */
 		void SetFilmWater(bool bOn) { bFilmWater = bOn; }
+		/** The foam a column of water leaves on the sea (each of them, a shell's, a torpedo's or a falling wreck's): how far out it
+		 * comes, how long after Born, which may lie ahead, the water is back in the sea, and how long the foam is white. bBoil: no
+		 * column, the water that heaves round a ship going down. */
+		struct SeaFoamLeft
+		{
+			Vec At;
+			double Born = 0.0, Reach = 0.0, Down = 0.0, Lasts = 0.0;
+			bool bBoil = false;
+		};
+		/** For a sea with waves of its own (the sea battles' new water, 25 December 2026): foam laid there as flat pieces is under
+		 * the next wave a moment later, so none is laid, nor the beaten water under a filmed column, and TakeSeaFoam gives the
+		 * caller what to paint into his water. Off, as at the start: every piece is laid as before, to the byte. */
+		void SetSeaTakesFoam(bool bOn);
+		/** What was left since it was last asked, the oldest first (at most MostSeaFoam: older ones are forgotten). */
+		void TakeSeaFoam(std::vector<SeaFoamLeft>& Into);
+		static constexpr size_t MostSeaFoam = 512;
 		static constexpr int WaterFrames = 64;
 		/** The film's own column is this high, in a picture so high of which so much lies under the sea; and it lasts this long. */
 		static constexpr double WaterHighM = 60.0, WaterTallM = 72.0, WaterUnderM = 1.5, WaterLastsS = 11.0;
@@ -2240,13 +2256,16 @@ namespace TheaterFx
 		bool bFilmFlames = false, bFilmSmoke = false;
 		bool bFilmLand = false, bFilmAir = false; // (SetFilmFires)
 		bool bFilmWater = false; // (SetFilmWater)
+		bool bSeaTakesFoam = false; // (SetSeaTakesFoam)
+		std::vector<SeaFoamLeft> FoamLeft;
+		void LeaveFoam(const SeaFoamLeft& Is);
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmWreck = false; // (SetFilmWreck)
 		static constexpr double SkirtFromM = 6.0; // (a column at least this high has low splashes round its foot)
 		/** A standing column of water as one filmed piece, for Spout: High metres, its rise, hang and fall Lasts seconds; Foot
 		 * the colour its foot goes up in. bSkirt: low splashes and torn foam round it too, for where it meets a flat sea it
 		 * would end in a ruled edge (a shell's or a bomb's; not a man's or a splinter's). */
-		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt = false);
+		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt = false, bool bFoamTold = false);
 		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
 		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
 		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);

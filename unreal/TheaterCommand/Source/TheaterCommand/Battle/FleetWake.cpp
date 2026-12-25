@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstring>
 
 namespace FleetWake
 {
@@ -42,9 +43,14 @@ namespace FleetWake
 				}
 			}
 		};
-		inline float Wander(float X, float Y, int Seed)
+		const Wanders& Wandering()
 		{
 			static const Wanders All;
+			return All;
+		}
+		inline float Wander(float X, float Y, int Seed)
+		{
+			const Wanders& All = Wandering();
 			const float Px = X + static_cast<float>(Seed) * 17.37f + 4096.0f, Py = Y + static_cast<float>(Seed) * 41.71f + 4096.0f;
 			const int X0 = static_cast<int>(Px), Y0 = static_cast<int>(Py);
 			float A = Px - static_cast<float>(X0), B = Py - static_cast<float>(Y0);
@@ -54,6 +60,32 @@ namespace FleetWake
 			const float Lo = P[0] + (P[1] - P[0]) * A, Hi = P[Wanders::Side + 1] + (P[Wanders::Side + 2] - P[Wanders::Side + 1]) * A;
 			return Lo + (Hi - Lo) * B;
 		}
+		/** The same along a line on which X stands still: what holds for the whole of it is worked out once. */
+		class WanderLine
+		{
+		public:
+			WanderLine(float X, int Seed) : Past(static_cast<float>(Seed) * 41.71f + 4096.0f)
+			{
+				const float Px = X + static_cast<float>(Seed) * 17.37f + 4096.0f;
+				const int X0 = static_cast<int>(Px);
+				const float A = Px - static_cast<float>(X0);
+				Share = A * A * (3.0f - 2.0f * A);
+				Column = Wandering().At + (X0 & (Wanders::Side - 1));
+			}
+			float Read(float Y) const
+			{
+				const float Py = Y + Past;
+				const int Y0 = static_cast<int>(Py);
+				float B = Py - static_cast<float>(Y0);
+				B = B * B * (3.0f - 2.0f * B);
+				const float* P = Column + (Y0 & (Wanders::Side - 1)) * (Wanders::Side + 1);
+				const float Lo = P[0] + (P[1] - P[0]) * Share, Hi = P[Wanders::Side + 1] + (P[Wanders::Side + 2] - P[Wanders::Side + 1]) * Share;
+				return Lo + (Hi - Lo) * B;
+			}
+		private:
+			const float* Column = nullptr;
+			float Share = 0.0f, Past = 0.0f;
+		};
 		/** A bell: 1 at 0, as e^(-x^2), without its cost. */
 		inline float Bell(float X)
 		{
@@ -100,18 +132,6 @@ namespace FleetWake
 					V = static_cast<float>(V / Most);
 				}
 			}
-			float Read(float X, float Y) const
-			{
-				const float R = X * static_cast<float>(1.0 / Step), C = Y * static_cast<float>(1.0 / Step);
-				if (R < 0.0f || R >= static_cast<float>(Rows - 1) || C >= static_cast<float>(Cols - 1))
-				{
-					return 0.0f;
-				}
-				const int R0 = static_cast<int>(R), C0 = static_cast<int>(C);
-				const float A = R - static_cast<float>(R0), B = C - static_cast<float>(C0);
-				const float* P = At.data() + static_cast<size_t>(R0 * Cols + C0);
-				return (P[0] * (1.0f - B) + P[1] * B) * (1.0f - A) + (P[Cols] * (1.0f - B) + P[Cols + 1] * B) * A;
-			}
 		};
 		const Wedge& Waves()
 		{
@@ -127,8 +147,14 @@ namespace FleetWake
 		{
 			return 0.15;
 		}
-		const double Fore = std::pow(std::min(1.0, T / 0.38), 0.72), Aft = T > 0.72 ? 1.0 - 0.32 * std::pow((T - 0.72) / 0.28, 2.0) : 1.0;
+		// (the ships' own models at the water, 25 December 2026: within a metre of it from 3 to 50 m behind the stem on 34 of the 44)
+		const double Fore = std::pow(std::min(1.0, T / 0.38), 0.80), Aft = T > 0.72 ? 1.0 - 0.32 * std::pow((T - 0.72) / 0.28, 2.0) : 1.0;
 		return std::max(0.5 * Beam * 0.95 * Fore * Aft, 0.15);
+	}
+
+	double StemAft(const Ship& Of)
+	{
+		return Of.Rake >= 0.0 ? std::min(Of.Rake, 0.1 * Of.Long) : 0.034 * Of.Long;
 	}
 
 	double BowRise(double Speed, double Made)
@@ -161,8 +187,9 @@ namespace FleetWake
 	Lane LaneBy(const By& Her)
 	{
 		Lane Out;
-		const double L = Her.Long, B = Her.Beam, V = std::max(Her.Speed, 0.5), M = std::clamp(Her.Made, 0.0, 1.0), X = Her.X;
-		const double Quick = std::clamp(V / 13.0, 0.0, 1.25), Astern = X - L, Back = std::max(Astern, 0.0);
+		// (X from here on is told from where her stem meets the water; what her stern makes keeps its own place)
+		const double L = Her.Long, B = Her.Beam, V = std::max(Her.Speed, 0.5), M = std::clamp(Her.Made, 0.0, 1.0), X = Her.X - Her.Rake;
+		const double Quick = std::clamp(V / 13.0, 0.0, 1.25), Astern = Her.X - L, Back = std::max(Astern, 0.0);
 		auto F = [](double A) { return static_cast<float>(A); };
 		// (nothing is drawn finer than the picture's own points: a line thinner than that is drawn as wide, and as much fainter)
 		const double Fine = 0.8 * Her.Point;
@@ -172,13 +199,6 @@ namespace FleetWake
 		Out.X = F(X);
 		Out.Hull = F(Hull);
 		Out.Crest = F(Crest);
-		for (int Side = 0; Side < 2; ++Side)
-		{
-			const int Hand = (Her.Seed * 2 + Side) & 63;
-			Out.Ragged[Side] = Wander(F(Her.Along * 0.182), 0.0f, Hand + 11);
-			Out.Longer[Side] = Wander(F(Her.Along * 0.0435), 0.0f, Hand + 71);
-			Out.Broader[Side] = Wander(F(Her.Along * 0.111), 0.0f, Hand + 31);
-		}
 		Out.Clear3 = F(Ease(3.2, 1.2, Her.Point));
 		double Reach = 0.0;
 
@@ -194,7 +214,8 @@ namespace FleetWake
 			Out.Swell = F(Rise * Comes * Lasts);
 			Out.SwellIn = Over(1.3 + 0.08 * std::max(X, 0.0));
 			Out.SwellOut = Over(0.9 + 0.055 * std::max(X, 0.0));
-			Out.Wash = F(M * Quick * Comes * std::exp(-std::max(X, 0.0) / (1.5 * L)));
+			// (thinned to nothing well before the wave itself is: or it would end along a line across her wake)
+			Out.Wash = F(M * Quick * Comes * std::exp(-std::max(X, 0.0) / (1.5 * L)) * Ease(3.0 * L, 1.0 * L, X));
 			// (what the wave leaves lying where it broke: a thread of foam either side of her, long after her)
 			Out.Left = F(0.80 * M * Quick * Ease(0.15 * L, 0.6 * L, X) * std::exp(-Back / (V * 22.0)) * Ease(3.2 * L, 2.4 * L, X));
 			Out.LeftAt = F(std::min(Crest, BowCrest(L, B, 0.8 * L) + 0.04 * std::max(X - 0.8 * L, 0.0)));
@@ -209,7 +230,11 @@ namespace FleetWake
 			const double Wide = 0.55 + 0.45 * Quick;
 			Out.Side = F(1.05 * M * std::min(Quick + 0.15, 1.0) * Thin(Wide));
 			Out.SideOut = Over(Wide);
-			Out.Slick = F(0.55 * M * Ease(0.1 * L, 0.6 * L, X));
+		}
+		if (X >= -0.5 && Astern < 0.7 * L)
+		{
+			// (the calmer water between her side and her bow wave, and on past her stern: it does not end along a line across it)
+			Out.Slick = F(0.55 * M * Ease(0.1 * L, 0.6 * L, X) * Ease(0.7 * L, 0.0, Astern));
 		}
 		if (X >= -0.5 && Astern < 0.3 * L)
 		{
@@ -251,80 +276,222 @@ namespace FleetWake
 		return Out;
 	}
 
-	Water WaterIn(const Lane& First, const Lane& Second, float Share, float Off, float Along, int Seed)
+	namespace
 	{
-		Water Out;
-		const Lane& In = Share < 0.5f ? First : Second;
-		// (what stands up in the water is eased from the one to the other: a lane's own height all along it would leave her waves
-		// in terraces, which show as straight dark lines on the sea)
-		auto Between = [&First, &Second, Share](float Lane::* What) { return First.*What + (Second.*What - First.*What) * Share; };
-		const float Y = std::fabs(Off);
-		const int Star = Off > 0.0f ? 1 : 0, Hand = (Seed * 2 + Star) & 63;
-		// (a pattern finer than the picture's points would only make it flicker: its mean there)
-		auto Seen = [&In](float V) { return 0.5f + (V - 0.5f) * In.Clear3; };
-		if (Y < In.Reach)
+		/** What holds Share of the way from the one lane to the other. */
+		Lane Between(const Lane& First, const Lane& Second, float Share)
 		{
-			const float Ragged = Seen(First.Ragged[Star] + (Second.Ragged[Star] - First.Ragged[Star]) * Share), Longer = First.Longer[Star] + (Second.Longer[Star] - First.Longer[Star]) * Share;
-			if (First.Swell > 0.0f || Second.Swell > 0.0f || In.Froth > 0.0f)
+			constexpr size_t Many = sizeof(Lane) / sizeof(float);
+			static_assert(sizeof(Lane) == Many * sizeof(float));
+			float A[Many], B[Many];
+			std::memcpy(A, &First, sizeof(A));
+			std::memcpy(B, &Second, sizeof(B));
+			for (size_t K = 0; K < Many; ++K)
 			{
-				const float Away = Y - Between(&Lane::Crest) - In.Wander * (Ragged - 0.5f);
-				Out.Fresh = In.Froth * Bell(Away * (Away < 0.0f ? In.FrothIn : In.FrothOut)) * (0.70f + 0.55f * Ragged);
-				Out.Up = Between(&Lane::Swell) * Bell(Away * (Away < 0.0f ? In.SwellIn : In.SwellOut)) * (0.82f + 0.36f * Ragged);
-				if (In.Wash > 0.01f && Y > In.Hull - 1.0f && Y < In.Crest + 0.8f)
-				{
-					// (the white water between the wave and her side, drawn out along her)
-					const float Threads = Seen(0.55f * Wander(Along * 0.071f, Y * 1.33f, Hand + 21) + 0.45f * Wander(Along * 0.2f, Y * 3.1f, Hand + 22));
-					Out.Old = In.Wash * Slope(-0.8f, 0.6f, In.Crest - Y) * (0.25f + 0.95f * Threads);
-				}
-				if (In.Left > 0.01f)
-				{
-					const float Out2 = Y - In.LeftAt - 1.6f * (Longer - 0.5f);
-					Out.Old = std::max(Out.Old, In.Left * Bell(Out2 * (Out2 < 0.0f ? In.LeftIn : In.LeftOut)) * (0.5f + 0.7f * Ragged));
-				}
+				A[K] += (B[K] - A[K]) * Share;
 			}
-			if (In.Side > 0.0f)
-			{
-				const float Away = Y - In.Hull;
-				Out.Fresh = std::max(Out.Fresh, In.Side * Bell(std::max(Away - 0.2f, 0.0f) * In.SideOut) * (0.45f + 0.75f * Ragged));
-				Out.Smooth = In.Slick * Slope(0.5f, -1.0f, Y - In.Crest);
-			}
-			Out.Up += Between(&Lane::Along) * Bell(std::max(Y - Between(&Lane::Hull), 0.0f) * In.AlongOut) + Between(&Lane::Heap) * Bell(Y * In.HeapOut);
-			if (In.Glass > 0.004f)
-			{
-				const float Half = In.Half * (0.90f + 0.28f * In.Broader[Star] - 0.08f * Longer);
-				Out.Smooth = std::max(Out.Smooth, In.Glass * Slope(1.18f * Half + In.Soft, 0.95f * Half - In.Soft, Y));
-				if (Y < Half + 2.0f * In.Soft + 1.0f)
-				{
-					const float Inside = Slope(Half + In.Soft, Half - In.Soft, Y);
-					const float Curds = Seen(0.6f * Wander(Along * 0.32f, Off * 0.43f, 32) + 0.4f * Wander(Along * 0.118f, Off * 0.24f, 33));
-					Out.Fresh = std::max(Out.Fresh, Inside * (In.Boil * (0.62f + 0.44f * Curds) + 0.42f * In.Net * In.Net * Curds));
-					// (brightest at its two edges, where the water she threw out turns under)
-					const float Rim = Bell((Y - 0.86f * Half) / (Y < 0.86f * Half ? 0.26f * Half + 0.5f : 0.14f * Half + 0.4f));
-					Out.Old = std::max(Out.Old, std::min(Inside * In.Net * 0.50f * (0.40f + 0.85f * Curds) + 0.42f * Rim * In.Rim * (0.35f + 0.8f * Longer), 1.0f));
-				}
-			}
-		}
-		// (most of a window is only this: each part of it is worked out where it is neither whole nor nothing)
-		const float Fade = Between(&Lane::Fade);
-		if (Fade <= 0.002f)
-		{
+			Lane Out;
+			std::memcpy(&Out, A, sizeof(A));
 			return Out;
 		}
-		const float Cross = Y * Between(&Lane::Unit), Wide = Between(&Lane::Widest);
-		if (Cross < 23.5f && Cross < Wide)
+
+		/** How high her wave stands along a line across her path, at the places of the one picture for all ships (Wedge's columns):
+		 * Rolls as in that picture, Out in metres, eased out where her arms end. */
+		void ArmsAcross(const Lane& Her, float* __restrict Rolls, float* __restrict Out)
 		{
-			const float Edge = (Cross > 17.0f ? Slope(23.5f, 17.0f, Cross) : 1.0f) * (Cross > 0.8f * Wide ? Slope(1.0f, 0.8f, Cross / Wide) : 1.0f);
-			const float Roll = Waves().Read(Between(&Lane::Roll), Cross) - 0.6f * Waves().Read(Between(&Lane::Sternward), Cross);
-			const float Away = Y - Between(&Lane::Hull), Beside = Away < 6.0f ? Slope(0.0f, 6.0f, Away) : 1.0f;
-			Out.Up += Fade * Roll * Edge * (Beside < 1.0f ? Beside + (1.0f - Beside) * Between(&Lane::Clear) : 1.0f);
-			if (In.Breaks > 0.02f && Roll > 0.62f)
+			std::fill_n(Rolls, Wedge::Cols, 0.0f);
+			std::fill_n(Out, Wedge::Cols, 0.0f);
+			if (Her.Fade <= 0.002f)
 			{
-				// (the arms' own crests break near her, in short torn lines along their tops)
-				const float Torn = Slope(0.42f, 0.80f, 0.55f * Wander(Along * 0.091f, Y * 0.111f, Hand + 41) + 0.45f * Wander(Along * 0.41f, Y * 0.37f, Hand + 43));
-				Out.Fresh = std::max(Out.Fresh, In.Breaks * Slope(0.62f, 1.05f, Roll) * Slope(0.2f, 0.33f, Y / std::max(In.X, 1.0f)) * Torn);
+				return;
+			}
+			// (no further out than they are drawn)
+			const int End = std::min(static_cast<int>(Her.Widest * static_cast<float>(1.0 / Wedge::Step)) + 2, static_cast<int>(Wedge::Cols));
+			auto Add = [Rolls, End](float Behind, float Much)
+			{
+				const float R = Behind * static_cast<float>(1.0 / Wedge::Step);
+				if (R < 0.0f || R >= static_cast<float>(Wedge::Rows - 1))
+				{
+					return;
+				}
+				const int R0 = static_cast<int>(R);
+				const float B = (R - static_cast<float>(R0)) * Much, A = Much - B;
+				const float* __restrict P = Waves().At.data() + static_cast<size_t>(R0) * Wedge::Cols;
+				const float* __restrict Q = P + Wedge::Cols;
+				for (int C = 0; C < End; ++C)
+				{
+					Rolls[C] += P[C] * A + Q[C] * B;
+				}
+			};
+			Add(Her.Roll, 1.0f);
+			Add(Her.Sternward, -0.6f);
+			const float Fade = Her.Fade, Most = 1.0f / Her.Widest;
+			for (int C = 0; C < End; ++C)
+			{
+				const float Cross = static_cast<float>(C) * static_cast<float>(Wedge::Step);
+				Out[C] = Fade * Rolls[C] * Slope(23.5f, 17.0f, Cross) * Slope(1.0f, 0.8f, Cross * Most);
 			}
 		}
-		return Out;
+		/** One of those lines read at a place between its columns; nothing past its last. */
+		inline float ReadArms(const float* Of, float Column)
+		{
+			if (Column >= static_cast<float>(Wedge::Cols - 1))
+			{
+				return 0.0f;
+			}
+			const int C = static_cast<int>(Column);
+			return Of[C] + (Of[C + 1] - Of[C]) * (Column - static_cast<float>(C));
+		}
+
+		/** The white water and the calm along a line across her path to one side of it, and how high it stands there but for her arms:
+		 * at Many + 1 places, Step metres apart from the middle line out, four numbers each in Out (fresh, old, smooth, up). Along:
+		 * the line's own point of her path (metres), so that its pattern stays with the water. Star: 1 to starboard. Rolls, Arms:
+		 * her wave along the line (ArmsAcross). Room: for four times as many numbers, to work in. */
+		void FoamAcross(const Lane& Her, float Along, int Seed, int Star, float Step, int Many, const float* Rolls, const float* Arms, float* __restrict Room, float* __restrict Out)
+		{
+			const int All = Many + 1, Hand = (Seed * 2 + Star) & 63;
+			std::fill_n(Room, All * 4, 0.0f);
+			float* __restrict Fresh = Room;
+			float* __restrict Old = Room + All;
+			float* __restrict Smooth = Room + 2 * All;
+			float* __restrict Up = Room + 3 * All;
+			// (a pattern finer than the picture's points would only make it flicker: its mean there)
+			const float Clear3 = Her.Clear3;
+			auto Seen = [Clear3](float V) { return 0.5f + (V - 0.5f) * Clear3; };
+			auto At = [Step](int J) { return static_cast<float>(J) * Step; };
+			// (the places from Low metres out to High)
+			auto From = [Step](float Low) { return std::max(static_cast<int>(std::ceil(Low / Step)), 0); };
+			auto To = [Step, All](float High) { return High < 0.0f ? 0 : std::min(static_cast<int>(High / Step) + 1, All); };
+			const int Last = To(Her.Reach);
+			const float Ragged = Seen(WanderLine(Along * 0.182f, Hand + 11).Read(0.0f)), Longer = WanderLine(Along * 0.0435f, Hand + 71).Read(0.0f), Quicker = WanderLine(Along * 0.111f, Hand + 31).Read(0.0f);
+			// (how far her wake's edge strays: the wider it is astern, the longer the stretches it does so along)
+			const float Slower = Quicker + (WanderLine(Along * 0.045f, Hand + 51).Read(0.0f) - Quicker) * Slope(120.0f, 420.0f, Her.X);
+			const float Broader = Slower + (WanderLine(Along * 0.021f, Hand + 53).Read(0.0f) - Slower) * Slope(700.0f, 2200.0f, Her.X);
+			if (Her.Swell > 0.0f || Her.Froth > 0.0f)
+			{
+				const float Crest = Her.Crest + Her.Wander * (Ragged - 0.5f), Froth = Her.Froth * (0.70f + 0.55f * Ragged), Swell = Her.Swell * (0.82f + 0.36f * Ragged);
+				const float FrothIn = Her.FrothIn, FrothOut = Her.FrothOut, SwellIn = Her.SwellIn, SwellOut = Her.SwellOut;
+				for (int J = 0; J < Last; ++J)
+				{
+					const float Away = At(J) - Crest;
+					Fresh[J] = Froth * Bell(Away * (Away < 0.0f ? FrothIn : FrothOut));
+					Up[J] = Swell * Bell(Away * (Away < 0.0f ? SwellIn : SwellOut));
+				}
+				if (Her.Wash > 0.01f)
+				{
+					// (the white water between the wave and her side, drawn out along her)
+					const WanderLine Wide(Along * 0.071f, Hand + 21), Narrow(Along * 0.2f, Hand + 22);
+					const float Soft = 0.5f / Her.SwellOut; // (its edge as soft as the wave it lies behind is broad)
+					for (int J = From(Her.Hull - 1.0f), End = std::min(To(Her.Crest + 0.8f + 0.3f * Soft), Last); J < End; ++J)
+					{
+						const float Y = At(J), Threads = Seen(0.55f * Wide.Read(Y * 1.33f) + 0.45f * Narrow.Read(Y * 3.1f));
+						Old[J] = Her.Wash * Slope(-0.8f - 0.3f * Soft, 0.6f + Soft, Her.Crest - Y) * (0.25f + 0.95f * Threads);
+					}
+				}
+				if (Her.Left > 0.01f)
+				{
+					const float Lies = Her.LeftAt + 1.6f * (Longer - 0.5f), Left = Her.Left * (0.5f + 0.7f * Ragged), LeftIn = Her.LeftIn, LeftOut = Her.LeftOut;
+					for (int J = 0; J < Last; ++J)
+					{
+						const float Away = At(J) - Lies;
+						Old[J] = std::max(Old[J], Left * Bell(Away * (Away < 0.0f ? LeftIn : LeftOut)));
+					}
+				}
+			}
+			if (Her.Side > 0.0f)
+			{
+				const float Side = Her.Side * (0.45f + 0.75f * Ragged), Lies = Her.Hull + 0.2f, SideOut = Her.SideOut;
+				for (int J = 0; J < Last; ++J)
+				{
+					Fresh[J] = std::max(Fresh[J], Side * Bell(std::max(At(J) - Lies, 0.0f) * SideOut));
+				}
+			}
+			if (Her.Slick > 0.0f)
+			{
+				const float Slick = Her.Slick, Crest = Her.Crest;
+				for (int J = 0; J < Last; ++J)
+				{
+					Smooth[J] = Slick * Slope(0.5f, -1.0f, At(J) - Crest);
+				}
+			}
+			if (Her.Along != 0.0f || Her.Heap != 0.0f)
+			{
+				const float Own = Her.Along, Hull = Her.Hull, AlongOut = Her.AlongOut, Heap = Her.Heap, HeapOut = Her.HeapOut;
+				for (int J = 0; J < Last; ++J)
+				{
+					const float Y = At(J);
+					Up[J] += Own * Bell(std::max(Y - Hull, 0.0f) * AlongOut) + Heap * Bell(Y * HeapOut);
+				}
+			}
+			if (Her.Glass > 0.004f)
+			{
+				const float Half = Her.Half * (0.90f + 0.28f * Broader - 0.08f * Longer), Soft = Her.Soft, Glass = Her.Glass, Net = Her.Net;
+				const int Inner = std::min(To(Half + 2.0f * Soft + 1.0f), Last);
+				for (int J = 0; J < Last; ++J)
+				{
+					Smooth[J] = std::max(Smooth[J], Glass * Slope(1.18f * Half + Soft, 0.95f * Half - Soft, At(J)));
+				}
+				// (its curds: where no picture point is fine enough for them, their mean)
+				float* __restrict Curds = Out; // (free till the end)
+				if (Clear3 > 0.0f && std::max(Her.Boil, Net) > 0.01f)
+				{
+					const WanderLine Small(Along * 0.32f, 32), Large(Along * 0.118f, 33);
+					const float Way = Star == 1 ? Step : -Step;
+					for (int J = 0; J < Inner; ++J)
+					{
+						const float Off = static_cast<float>(J) * Way;
+						Curds[J] = Seen(0.6f * Small.Read(Off * 0.43f) + 0.4f * Large.Read(Off * 0.24f));
+					}
+				}
+				else
+				{
+					std::fill_n(Curds, std::max(Inner, 0), 0.5f);
+				}
+				// (brightest at its two edges, where the water she threw out turns under)
+				const float Edge = 0.86f * Half, RimIn = 1.0f / (0.26f * Half + 0.5f), RimOut = 1.0f / (0.14f * Half + 0.4f), Rim = 0.42f * Her.Rim * (0.35f + 0.8f * Longer);
+				const float Boil = 0.62f * Her.Boil, Boils = 0.44f * Her.Boil + 0.42f * Net * Net, Nets = 0.20f * Net, Netted = 0.425f * Net;
+				for (int J = 0; J < Inner; ++J)
+				{
+					const float Y = At(J), Inside = Slope(Half + Soft, Half - Soft, Y), Away = Y - Edge;
+					Fresh[J] = std::max(Fresh[J], Inside * (Boil + Boils * Curds[J]));
+					Old[J] = std::max(Old[J], std::min(Inside * (Nets + Netted * Curds[J]) + Rim * Bell(Away * (Away < 0.0f ? RimIn : RimOut)), 1.0f));
+				}
+			}
+			if (Her.Fade > 0.002f)
+			{
+				// (not under her: beside her hull her wave's arms are eased out, and her own side has its wave above)
+				const float Columns = Step * Her.Unit * static_cast<float>(1.0 / Wedge::Step);
+				if (Her.Clear < 1.0f)
+				{
+					for (int J = 0, End = To(Her.Hull + 6.0f); J < End; ++J)
+					{
+						Up[J] -= ReadArms(Arms, static_cast<float>(J) * Columns) * (1.0f - Slope(0.0f, 6.0f, At(J) - Her.Hull)) * (1.0f - Her.Clear);
+					}
+				}
+				if (Her.Breaks > 0.02f)
+				{
+					// (the arms' own crests break near her, in short torn lines along their tops)
+					const WanderLine Large(Along * 0.091f, Hand + 41), Small(Along * 0.41f, Hand + 43);
+					const float Part = 1.0f / std::max(Her.X, 1.0f);
+					for (int J = From(0.2f * std::max(Her.X, 1.0f)); J < All; ++J)
+					{
+						const float Y = At(J), Roll = ReadArms(Rolls, static_cast<float>(J) * Columns);
+						if (Roll > 0.62f)
+						{
+							const float Torn = Slope(0.42f, 0.80f, 0.55f * Large.Read(Y * 0.111f) + 0.45f * Small.Read(Y * 0.37f));
+							Fresh[J] = std::max(Fresh[J], Her.Breaks * Slope(0.62f, 1.05f, Roll) * Slope(0.2f, 0.33f, Y * Part) * Torn);
+						}
+					}
+				}
+			}
+			for (int J = 0; J < All; ++J)
+			{
+				Out[4 * J] = Fresh[J];
+				Out[4 * J + 1] = Old[J];
+				Out[4 * J + 2] = Smooth[J];
+				Out[4 * J + 3] = Up[J];
+			}
+		}
 	}
 
 	Window::Window(int InSide) : Points(InSide)
@@ -334,6 +501,29 @@ namespace FleetWake
 		while ((Points >> Deep) >= 8)
 		{
 			++Deep;
+		}
+		Tiles = (Points + Tile - 1) / Tile;
+		Dirty.assign(static_cast<size_t>(Tiles) * static_cast<size_t>(Tiles), 0);
+		Written = Dirty;
+	}
+
+	template <class Do> void Window::EachRun(const std::vector<uint8_t>& Of, int From, int To, Do&& Each) const
+	{
+		for (int Row = From; Row < To; ++Row)
+		{
+			const uint8_t* const Is = Of.data() + static_cast<size_t>(Row) * static_cast<size_t>(Tiles);
+			for (int T = 0; T < Tiles; ++T)
+			{
+				const int First = T;
+				while (T < Tiles && Is[T])
+				{
+					++T;
+				}
+				if (T > First)
+				{
+					Each(Row, First, T);
+				}
+			}
 		}
 	}
 
@@ -353,22 +543,31 @@ namespace FleetWake
 		// (laid on whole points of itself, so that what stands still in the world stands still in the picture)
 		Mx = std::round(X / Cell) * Cell;
 		My = std::round(Y / Cell) * Cell;
-		for (std::vector<float>* V : { &Fresh, &Old, &Smooth, &Oil, &Up })
+		for (std::vector<float>* V : { &Fresh, &Old, &Smooth, &Up, &Oil, &Sheen })
 		{
 			if (V->size() != Count)
 			{
 				V->assign(Count, 0.0f);
 				continue;
 			}
-			// (only what the last picture touched is wiped)
-			for (int Row = Low[1]; Row <= High[1]; ++Row)
+			if (!bOiled && (V == &Oil || V == &Sheen))
 			{
-				std::fill_n(V->begin() + static_cast<std::ptrdiff_t>(Row) * Points + Low[0], High[0] - Low[0] + 1, 0.0f);
+				continue;
 			}
+			// (only what the last picture touched is wiped)
+			EachRun(Dirty, 0, Tiles, [this, V](int Row, int First, int End)
+			{
+				const int X0 = First * Tile, X1 = std::min(End * Tile, Points);
+				for (int Py = Row * Tile; Py < std::min((Row + 1) * Tile, Points); ++Py)
+				{
+					std::fill_n(V->begin() + static_cast<std::ptrdiff_t>(Py) * Points + X0, X1 - X0, 0.0f);
+				}
+			});
 		}
 		Low[0] = Low[1] = Points;
 		High[0] = High[1] = -1;
-		bAny = false;
+		std::fill(Dirty.begin(), Dirty.end(), static_cast<uint8_t>(0));
+		bAny = bOiled = false;
 	}
 
 	void Window::Lay(const Scene& Of, int From, int To, Strip& In, const Parting* Shared)
@@ -377,6 +576,10 @@ namespace FleetWake
 		In.To = std::min(To, Points);
 		In.Low[0] = In.Low[1] = Points;
 		In.High[0] = In.High[1] = -1;
+		In.bOil = false;
+		In.Side = Points;
+		In.Tiles = Tiles;
+		In.Dirty.assign(Dirty.size(), 0);
 		for (const Ship& One : Of.Ships)
 		{
 			LayShip(One, Of.Now, In, Shared);
@@ -389,6 +592,11 @@ namespace FleetWake
 		{
 			LayTrack(One, In);
 		}
+		for (const Scar& One : Of.Scars)
+		{
+			LayScar(One, Of.Now, In);
+		}
+		LayOil(Of.Oil, In);
 		for (const Patch& One : Of.Patches)
 		{
 			LayPatch(One, In);
@@ -401,6 +609,12 @@ namespace FleetWake
 		Low[1] = std::min(Low[1], Y0);
 		High[0] = std::max(High[0], X1);
 		High[1] = std::max(High[1], Y1);
+		// (and a point round it, which the slopes reach)
+		const int First = std::max(X0 - 1, 0) / Tile, Last = std::min(X1 + 1, Side - 1) / Tile;
+		for (int Row = std::max(Y0 - 1, 0) / Tile; Row <= std::min(Y1 + 1, Side - 1) / Tile; ++Row)
+		{
+			std::fill_n(Dirty.begin() + static_cast<std::ptrdiff_t>(Row) * Tiles + First, Last - First + 1, static_cast<uint8_t>(1));
+		}
 	}
 
 	namespace
@@ -577,6 +791,9 @@ namespace FleetWake
 			}
 		}
 		std::vector<Lane> Lanes;
+		std::vector<float> Arms, Foams, Room;
+		std::vector<uint8_t> Laid;
+		std::vector<float> Shares(static_cast<size_t>(Points)), Offs(static_cast<size_t>(Points));
 		for (size_t K = 0; K + 1 < Line.size(); ++K)
 		{
 			const Node& A = Line[K];
@@ -623,30 +840,110 @@ namespace FleetWake
 			{
 				continue;
 			}
+			// (how much of its water is this picture's, at both its ends: see Parting)
+			const float ToB = static_cast<float>(B.Along - A.Along);
+			const float PastA = static_cast<float>(CutA - A.Along), PastB = static_cast<float>(CutB - A.Along), EaseCut = static_cast<float>(CutEase);
+			auto MineAt = [&](float Older)
+			{
+				const float KeptA = Slope(PastA, PastA - EaseCut, Older);
+				return bOld ? KeptA : 1.0f - KeptA + (KeptA - Slope(PastB, PastB - EaseCut, Older)) * ShareB;
+			};
+			const bool bParted = Shared && (MineAt(0.0f) < 1.0f || MineAt(ToB) < 1.0f);
+			if (bParted && MineAt(0.0f) <= 0.0f && MineAt(ToB) <= 0.0f)
+			{
+				continue;
+			}
 			// What holds across it, at the ends of short stretches beside her and of longer ones far astern.
 			const double Piece = std::max(std::clamp(0.02 * (std::max(A.Back, 0.0) + 20.0), 0.6, 15.0), 0.8 * Cell);
 			const int Pieces = std::clamp(static_cast<int>(std::ceil(Run / Piece)), 1, 2000);
 			Lanes.resize(static_cast<size_t>(Pieces) + 1);
+			float Reaches = 0.0f, Breaks = 0.0f, Nets = 0.0f, Fades = 0.0f;
 			for (int P = 0; P <= Pieces; ++P)
 			{
 				const double Share = static_cast<double>(P) / Pieces;
 				By Her;
 				Her.Long = L;
 				Her.Beam = Of.Beam;
+				Her.Rake = StemAft(Of);
 				Her.Point = Cell;
-				Her.Seed = Of.Key;
-				Her.Along = A.Along + (B.Along - A.Along) * Share;
 				Her.X = A.Back + (B.Back - A.Back) * Share;
 				Her.Speed = A.Speed + (B.Speed - A.Speed) * Share;
 				Her.Made = A.Made + (B.Made - A.Made) * Share;
 				Her.Age = std::max(Now - (A.T + (B.T - A.T) * Share), 0.0);
-				Lanes[static_cast<size_t>(P)] = LaneBy(Her);
+				Lane& In = Lanes[static_cast<size_t>(P)];
+				In = LaneBy(Her);
+				Reaches = std::max({ Reaches, In.Reach, In.Clear < 1.0f ? In.Hull + 6.0f : 0.0f });
+				Breaks = std::max(Breaks, In.Breaks);
+				Nets = std::max(Nets, In.Clear3 * In.Net);
+				Fades = std::max(Fades, In.Fade);
 			}
+			// The water is worked out along lines across her path, and between two of them, and between two places on one, it is
+			// eased: a line costs far less than its places one by one. They stand as close as what is seen of it asks: her wave's
+			// arms, whose picture has a point every quarter of V^2 / g, the pattern in her foam, and never closer than the points of
+			// this picture need.
+			const double Pointed = 1.0 / std::max(static_cast<double>(std::max(Lanes.front().Unit, Lanes.back().Unit)), 1e-3);
+			double Apart = Nets > 0.03f ? 1.0 : std::clamp(0.02 * A.Back, 4.5, 9.0);
+			Apart = Fades > 0.002f ? std::min(Apart, 0.25 * Pointed) : Apart;
+			const double Loose = Nets > 0.03f ? 0.8 : 1.0;
+			const int Finer = std::clamp(static_cast<int>(std::ceil(Run / Pieces / std::max(Apart, Loose * Cell) - 0.01)), 1, 16), Rows = Pieces * Finer;
+			const auto Row = [&](int R)
+			{
+				const int P = std::min(R / Finer, Pieces - 1);
+				return Between(Lanes[static_cast<size_t>(P)], Lanes[static_cast<size_t>(P) + 1], static_cast<float>(R - P * Finer) / static_cast<float>(Finer));
+			};
+			const bool bArms = Fades > 0.002f;
+			constexpr size_t Cols = Wedge::Cols;
+			if (bArms)
+			{
+				// (two for each line: as they roll, and in metres)
+				Arms.resize((static_cast<size_t>(Rows) + 1) * Cols * 2);
+				for (int R = 0; R <= Rows; ++R)
+				{
+					float* const Rolls = Arms.data() + static_cast<size_t>(R) * Cols * 2;
+					const Lane Her = Row(R);
+					ArmsAcross(Her, Rolls, Rolls + Cols);
+					if (Her.Breaks > 0.02f)
+					{
+						// (as far out as they break)
+						size_t C = Cols - 1;
+						while (C > 0 && Rolls[C] <= 0.62f)
+						{
+							--C;
+						}
+						Reaches = std::max(Reaches, C > 0 ? std::min(static_cast<float>(C + 1) * static_cast<float>(Wedge::Step) / Her.Unit, static_cast<float>(Wide)) : 0.0f);
+					}
+				}
+			}
+			const double Close = Nets > 0.03f ? 0.8 : 2.0;
+			const float Step = static_cast<float>(std::max((Nets > 0.03f ? 0.5 : 0.65) * Cell, std::min(0.3 + 0.004 * std::max(A.Back, 0.0), Close)));
+			const int Many = std::max(static_cast<int>(std::ceil(Reaches / Step)), 1);
+			const size_t Pitch = (static_cast<size_t>(Many) + 1) * 4;
+			// (one to port and one to starboard for each line, worked out when a point of the picture first asks for them)
+			Foams.resize((static_cast<size_t>(Rows) + 1) * Pitch * 2);
+			Laid.assign(static_cast<size_t>(Rows) + 1, 0);
+			Room.resize(Pitch);
+			auto LayRow = [&](int R)
+			{
+				uint8_t& bLaid = Laid[static_cast<size_t>(R)];
+				if (bLaid)
+				{
+					return;
+				}
+				bLaid = 1;
+				const Lane Her = Row(R);
+				const float* const Rolls = bArms ? Arms.data() + static_cast<size_t>(R) * Cols * 2 : nullptr;
+				for (int Star = 0; Star < 2; ++Star)
+				{
+					FoamAcross(Her, static_cast<float>(A.Along + (B.Along - A.Along) * R / Rows), Of.Key, Star, Step, Many, Rolls, bArms ? Rolls + Cols : nullptr, Room.data(), Foams.data() + (static_cast<size_t>(R) * 2 + static_cast<size_t>(Star)) * Pitch);
+				}
+			};
+			const float FoamOut = static_cast<float>(Many) * Step, PerStep = 1.0f / Step;
+			const float UnitA = Lanes.front().Unit * static_cast<float>(1.0 / Wedge::Step), UnitOn = Lanes.back().Unit * static_cast<float>(1.0 / Wedge::Step) - UnitA;
 			const float FirstDa = static_cast<float>(-(West + 0.5 * Cell - A.X) * Ay), FirstDb = static_cast<float>(-(West + 0.5 * Cell - B.X) * Bz);
-			const float Fdx = static_cast<float>(Dx), Fdy = static_cast<float>(Dy), Fwide = static_cast<float>(Wide), Frun = static_cast<float>(Run), Fcell = static_cast<float>(Cell);
+			const float Fdx = static_cast<float>(Dx), Fdy = static_cast<float>(Dy), Fwide = static_cast<float>(Wide), Frun = static_cast<float>(Run), Fcell = static_cast<float>(Cell), Frows = static_cast<float>(Rows);
 			const float SinceA = static_cast<float>(A.Along - Begun), StaysA = Lies[K].Stays, StaysB = Lies[K + 1].Stays;
-			const float FromA = static_cast<float>(A.Along), ToB = static_cast<float>(B.Along - A.Along);
-			const float PastA = static_cast<float>(CutA - A.Along), PastB = static_cast<float>(CutB - A.Along), EaseCut = static_cast<float>(CutEase);
+			// (most of a wake is neither shared, nor just begun, nor bent so far that her waves are eased out)
+			const bool bWhole = !bParted && std::min(SinceA, SinceA + ToB) >= ComesIn && std::min(StaysA, StaysB) >= 1.0f && Fwide * std::max({ CloseA[0], CloseA[1], CloseB[0], CloseB[1] }) <= 0.45f;
 			for (int Iy = Y0; Iy <= Y1; ++Iy)
 			{
 				const double Py = South + (Iy + 0.5) * Cell;
@@ -686,65 +983,93 @@ namespace FleetWake
 				const float RowDa = FirstDa + static_cast<float>((Py - A.Y) * Ax), RowDb = FirstDb + static_cast<float>((Py - B.Y) * Bx);
 				const float StepDa = static_cast<float>(-Cell * Ay), StepDb = static_cast<float>(-Cell * Bz);
 				const float Rx0 = static_cast<float>(West + 0.5 * Cell - A.X), Ry = static_cast<float>(Py - A.Y);
-				bool bDrew = false;
-				for (int Ix = XFrom; Ix <= XTo; ++Ix)
+				// (first where each point lies: how far along the piece, and how far out)
+				const int Across1 = XTo - XFrom + 1;
+				float* __restrict Share = Shares.data();
+				float* __restrict Off = Offs.data();
+				for (int J = 0; J < Across1; ++J)
 				{
-					const float Fx = static_cast<float>(Ix);
+					const float Fx = static_cast<float>(XFrom + J);
 					// (how far the place lies ahead of the line across her path at A, and at B: behind the one, ahead of the other)
-					const float Da = RowDa + StepDa * Fx, Db = RowDb + StepDb * Fx;
-					if (Da > 0.0f || Db <= 0.0f)
+					const float Da = RowDa + StepDa * Fx, Db = RowDb + StepDb * Fx, Along = Da / (Da - Db);
+					// (from the point of her path beside it)
+					const float Ox = Rx0 + Fcell * Fx + Fdx * Frun * Along, Oy = Ry + Fdy * Frun * Along;
+					const float Away = std::sqrt(Ox * Ox + Oy * Oy);
+					Share[J] = Da <= 0.0f ? (Db > 0.0f ? Along : -1.0f) : -1.0f;
+					Off[J] = Ox * Fdy - Oy * Fdx < 0.0f ? -Away : Away;
+				}
+				int Drew[2] = { Across1, -1 };
+				const size_t Begins = static_cast<size_t>(Iy) * static_cast<size_t>(Points) + static_cast<size_t>(XFrom);
+				for (int J = 0; J < Across1; ++J)
+				{
+					const float Away = std::fabs(Off[J]);
+					if (Share[J] < 0.0f || Away > Fwide)
 					{
 						continue;
 					}
-					const float Share = Da / (Da - Db);
-					// (what of the water here is this picture's: a kept one's part grows from nothing at its cut to all of it CutEase before)
-					float Mine = 1.0f;
-					if (Shared)
+					const float Place = Share[J] * Frows;
+					const int R = std::min(static_cast<int>(Place), Rows - 1);
+					const float On = Place - static_cast<float>(R);
+					const int Star = Off[J] < 0.0f ? 0 : 1;
+					float W[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+					if (Away < FoamOut)
 					{
-						const float Older = ToB * Share;
-						const float KeptA = Slope(PastA, PastA - EaseCut, Older);
-						if (bOld)
+						if (!(Laid[static_cast<size_t>(R)] & Laid[static_cast<size_t>(R) + 1]))
 						{
-							Mine = KeptA;
+							LayRow(R);
+							LayRow(R + 1);
 						}
-						else
+						const float Out = Away * PerStep;
+						const int C = std::min(static_cast<int>(Out), Many - 1);
+						const float Past = Out - static_cast<float>(C);
+						const float* const P = Foams.data() + (static_cast<size_t>(R) * 2 + static_cast<size_t>(Star)) * Pitch + static_cast<size_t>(C) * 4;
+						const float* const Q = P + Pitch * 2;
+						for (int N = 0; N < 4; ++N)
 						{
-							Mine = 1.0f - KeptA + (KeptA - Slope(PastB, PastB - EaseCut, Older)) * ShareB;
+							const float Lo = P[N] + (P[N + 4] - P[N]) * Past, Hi = Q[N] + (Q[N + 4] - Q[N]) * Past;
+							W[N] = Lo + (Hi - Lo) * On;
 						}
+					}
+					if (bArms)
+					{
+						const float Out = Away * (UnitA + UnitOn * Share[J]);
+						if (Out < static_cast<float>(Cols - 1))
+						{
+							const int C = static_cast<int>(Out);
+							const float Past = Out - static_cast<float>(C);
+							const float* const P = Arms.data() + (static_cast<size_t>(R) * 2 + 1) * Cols + static_cast<size_t>(C);
+							const float* const Q = P + Cols * 2;
+							const float Lo = P[0] + (P[1] - P[0]) * Past, Hi = Q[0] + (Q[1] - Q[0]) * Past;
+							W[3] += Lo + (Hi - Lo) * On;
+						}
+					}
+					if (!bWhole)
+					{
+						// (what of the water here is this picture's: a kept one's part grows from nothing at its cut to all of it CutEase before)
+						const float Older = ToB * Share[J], Mine = bParted ? MineAt(Older) : 1.0f;
 						if (Mine <= 0.0f)
 						{
 							continue;
 						}
+						// (a kept picture's foam comes in with its part of the water; one drawn over it draws its own as far as it is not whole
+						// here, and the stronger of the two is what lies there)
+						const float Comes = Slope(0.0f, ComesIn, SinceA + Older), Foam = bOld ? Mine * Comes : Comes;
+						W[0] *= Foam;
+						W[1] *= Foam;
+						W[2] *= Foam;
+						W[3] *= Mine * Comes * (StaysA + (StaysB - StaysA) * Share[J]) * Slope(0.95f, 0.45f, Away * (CloseA[Star] + (CloseB[Star] - CloseA[Star]) * Share[J]));
 					}
-					// (from the point of her path beside it)
-					const float Ox = Rx0 + Fcell * Fx + Fdx * Frun * Share, Oy = Ry + Fdy * Frun * Share;
-					const float Away = std::sqrt(Ox * Ox + Oy * Oy);
-					if (Away > Fwide)
-					{
-						continue;
-					}
-					const float Hand = Ox * Fdy - Oy * Fdx;
-					const float Piece1 = Share * static_cast<float>(Pieces);
-					const int First = std::min(static_cast<int>(Piece1), Pieces - 1);
-					const Lane* In = Lanes.data() + First;
-					Water W = WaterIn(In[0], In[1], Piece1 - static_cast<float>(First), Hand < 0.0f ? -Away : Away, FromA + ToB * Share, Of.Key);
-					const size_t I = static_cast<size_t>(Iy) * static_cast<size_t>(Points) + static_cast<size_t>(Ix);
-					// (a kept picture's foam comes in with its part of the water; one drawn over it draws its own as far as it is not whole
-					// here, and the stronger of the two is what lies there)
-					const float Comes = Slope(0.0f, ComesIn, SinceA + ToB * Share), Foam = bOld ? Mine * Comes : Comes;
-					W.Fresh *= Foam;
-					W.Old *= Foam;
-					W.Smooth *= Foam;
-					Fresh[I] = std::max(Fresh[I], W.Fresh);
-					Old[I] = std::max(Old[I], W.Old);
-					Smooth[I] = std::max(Smooth[I], W.Smooth);
-					const int Star = Hand < 0.0f ? 0 : 1;
-					Up[I] += Mine * W.Up * Comes * (StaysA + (StaysB - StaysA) * Share) * Slope(0.95f, 0.45f, Away * (CloseA[Star] + (CloseB[Star] - CloseA[Star]) * Share));
-					bDrew = true;
+					const size_t I = Begins + static_cast<size_t>(J);
+					Fresh[I] = std::max(Fresh[I], W[0]);
+					Old[I] = std::max(Old[I], W[1]);
+					Smooth[I] = std::max(Smooth[I], W[2]);
+					Up[I] += W[3];
+					Drew[0] = std::min(Drew[0], J);
+					Drew[1] = J;
 				}
-				if (bDrew)
+				if (Drew[1] >= 0)
 				{
-					Into.Touch(XFrom, Iy, XTo, Iy);
+					Into.Touch(XFrom + Drew[0], Iy, XFrom + Drew[1], Iy);
 				}
 			}
 		}
@@ -836,7 +1161,164 @@ namespace FleetWake
 				Old[I] = std::max(Old[I], static_cast<float>(Of.Old * In * (0.5 + Rag)));
 				Smooth[I] = std::max(Smooth[I], static_cast<float>(Of.Smooth * In));
 				Oil[I] = std::max(Oil[I], static_cast<float>(Of.Oil * In));
+				Sheen[I] = std::max(Sheen[I], static_cast<float>(std::min(1.6 * Of.Oil, 1.0) * Ease(1.0, 0.85, R) * Thin));
 				Up[I] += static_cast<float>(Of.Up * Mid);
+			}
+		}
+		Into.bOil = Into.bOil || Of.Oil > 0.0;
+	}
+
+	namespace
+	{
+		/** How ragged a scar is from place to place, 0 to 1: four squares of it over three times its reach, worked out once for all. */
+		struct Rags
+		{
+			static constexpr int Side = 144;
+			static constexpr float Over = 1.5f; // (the square's half breadth, in the scar's own reaches)
+			std::vector<float> At;
+			Rags() : At(static_cast<size_t>(4 * Side * Side))
+			{
+				for (int K = 0; K < 4; ++K)
+				{
+					for (int Y = 0; Y < Side; ++Y)
+					{
+						for (int X = 0; X < Side; ++X)
+						{
+							const float U = (static_cast<float>(X) / static_cast<float>(Side - 1) * 2.0f - 1.0f) * Over, V = (static_cast<float>(Y) / static_cast<float>(Side - 1) * 2.0f - 1.0f) * Over;
+							At[static_cast<size_t>((K * Side + Y) * Side + X)] = 0.55f * Wander(U * 2.7f, V * 2.7f, 81 + K) + 0.45f * Wander(U * 8.1f, V * 8.1f, 91 + K);
+						}
+					}
+				}
+			}
+		};
+		const Rags& Ragged()
+		{
+			static const Rags All;
+			return All;
+		}
+	}
+
+	void Window::LayScar(const Scar& Of, double Now, Strip& Into)
+	{
+		const double Age = Now - Of.T;
+		if (Age < 0.0 || Now >= Of.Ends() || !(Of.Reach > 0.5 * Cell)) // (or all of it within one point of this picture)
+		{
+			return;
+		}
+		// How far out its foam has come: from the column's foot, quickly at first, all of it when the water is down; then it only
+		// spreads a little. [EST: photographs of heavy shells falling at Samar and off Java]
+		const double Down = std::max(Of.Down, 0.5), Lasts = std::max(Of.Lasts, 1.0), After = std::max(Age - Down, 0.0), Gone = After / (4.0 * Lasts);
+		const double Opens = (1.0 - std::exp(-2.2 * std::min(Age / Down, 1.0))) / (1.0 - std::exp(-2.2));
+		const double Out = Of.Reach * (0.26 + 0.74 * Opens + 0.25 * Gone), Drawn = std::max(Out, 0.6 * Cell);
+		const float Thin = static_cast<float>(Out * Out / (Drawn * Drawn));
+		// (white while it falls and a little after, then old foam that thins from its hollows, till only shreds of it are left)
+		const float White = Thin * static_cast<float>((Of.bBoil ? 0.55 : 1.0) * Ease(0.0, 0.3, Age) * std::exp(-After / (0.35 * Lasts)));
+		const float Lies = Thin * static_cast<float>((Of.bBoil ? 0.8 : 1.0) * Ease(0.1 * Down, 0.7 * Down, Age) * (1.0 - 0.22 * Ease(0.0, 0.45, Gone)) * (1.0 - Ease(0.6, 1.0, Gone)));
+		const float Calm = Thin * static_cast<float>(0.55 * Ease(0.3 * Down, Down, Age) * (1.0 - Ease(0.3, 1.0, Gone)));
+		const float Torn = static_cast<float>(-0.3 + 0.95 * std::min(Gone / 0.85, 1.0));
+		const double Wide = 1.34 * Drawn; // (Rags reaches past it)
+		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
+		const int Y0 = std::max(Into.From, static_cast<int>(std::ceil(std::max((Of.Y - Wide - South) / Cell - 0.5, 0.0)))), Y1 = std::min(Into.To - 1, static_cast<int>(std::floor(std::min((Of.Y + Wide - South) / Cell - 0.5, static_cast<double>(Points)))));
+		if (Y0 > Y1 || Of.X + Wide < West || Of.X - Wide > West + Across)
+		{
+			return;
+		}
+		// (each its own way round, and one of the four pictures of rags)
+		const double Turn = 2.399963 * Of.Seed;
+		const float Per = static_cast<float>(1.0 / Drawn), Cos = static_cast<float>(std::cos(Turn)) * Per, Sin = static_cast<float>(std::sin(Turn)) * Per;
+		const float* const Rag = Ragged().At.data() + static_cast<size_t>(Of.Seed & 3) * static_cast<size_t>(Rags::Side * Rags::Side);
+		constexpr float Half = 0.5f * static_cast<float>(Rags::Side - 1), Reads = Half / Rags::Over;
+		const float Fcell = static_cast<float>(Cell);
+		for (int Iy = Y0; Iy <= Y1; ++Iy)
+		{
+			const double Py = South + (Iy + 0.5) * Cell - Of.Y, Span = std::sqrt(std::max(Wide * Wide - Py * Py, 0.0));
+			const int X0 = static_cast<int>(std::ceil(std::clamp((Of.X - Span - West) / Cell - 0.5, 0.0, static_cast<double>(Points)))), X1 = static_cast<int>(std::floor(std::clamp((Of.X + Span - West) / Cell - 0.5, -1.0, static_cast<double>(Points - 1))));
+			if (X0 > X1)
+			{
+				continue;
+			}
+			Into.Touch(X0, Iy, X1, Iy);
+			const float Y = static_cast<float>(Py), West0 = static_cast<float>(West + 0.5 * Cell - Of.X);
+			const size_t Row = static_cast<size_t>(Iy) * static_cast<size_t>(Points);
+			for (int Ix = X0; Ix <= X1; ++Ix)
+			{
+				const float X = West0 + Fcell * static_cast<float>(Ix);
+				const size_t I = Row + static_cast<size_t>(Ix);
+				const float U = (X * Cos + Y * Sin) * Reads + Half, V = (Y * Cos - X * Sin) * Reads + Half;
+				const int C = static_cast<int>(U), R = static_cast<int>(V);
+				const float A = U - static_cast<float>(C), B = V - static_cast<float>(R);
+				const float* const P = Rag + R * Rags::Side + C;
+				const float Lo = P[0] + (P[1] - P[0]) * A, Hi = P[Rags::Side] + (P[Rags::Side + 1] - P[Rags::Side]) * A, Has = Lo + (Hi - Lo) * B;
+				// (thinner outward, so that the lace opens there and the patch has no edge: a sheet cut out would look like ice)
+				const float Far = std::sqrt(X * X + Y * Y) * Per * (0.68f + 0.70f * Has), In = Slope(1.0f, 0.42f, Far), Curds = std::clamp(1.9f * Has - 0.45f, 0.0f, 1.0f);
+				const float Holds = Slope(Torn - 0.25f, Torn + 0.25f, Has);
+				Fresh[I] = std::max(Fresh[I], White * In * (0.22f + 0.66f * Curds));
+				Old[I] = std::max(Old[I], Lies * In * (0.26f + Holds * (0.18f + 0.30f * Curds)));
+				Smooth[I] = std::max(Smooth[I], Calm * In);
+			}
+		}
+	}
+
+	void Window::LayOil(const OilNet& Of, Strip& Into)
+	{
+		// Each triangle over the places of a fine grid that lie in it, one row of them after another; every point of the picture gets
+		// the mean of its own. No place lies in two triangles that share a side, nor between them, so the net leaves no seam; and a band
+		// narrower than a point of a broad picture stands there as pale as it is narrow, and does not break up into dots.
+		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
+		const int Finer = std::clamp(static_cast<int>(std::ceil(Cell / 1.6)), 1, 4), Many = Points * Finer;
+		const double Small = Cell / Finer;
+		const float Part = 1.0f / static_cast<float>(Finer * Finer);
+		// (the first place whose middle lies at or past V)
+		auto FirstAt = [Small](double V, int Least, int Most) { return static_cast<int>(std::clamp(std::ceil(V / Small - 0.5), static_cast<double>(Least), static_cast<double>(Most))); };
+		for (size_t T = 0; T + 2 < Of.Index.size(); T += 3)
+		{
+			const OilPoint* P[3] = { &Of.Points[static_cast<size_t>(Of.Index[T])], &Of.Points[static_cast<size_t>(Of.Index[T + 1])], &Of.Points[static_cast<size_t>(Of.Index[T + 2])] };
+			if (P[0]->Thin + P[1]->Thin + P[2]->Thin + P[0]->Thick + P[1]->Thick + P[2]->Thick <= 0.0f)
+			{
+				continue;
+			}
+			// (from south to north, so that a side is walked the same way by both its triangles)
+			std::sort(P, P + 3, [](const OilPoint* A, const OilPoint* B) { return A->Y < B->Y || (A->Y == B->Y && A->X < B->X); });
+			const OilPoint &A = *P[0], &B = *P[1], &C = *P[2];
+			const int J0 = FirstAt(A.Y - South, Into.From * Finer, Into.To * Finer), J1 = FirstAt(C.Y - South, Into.From * Finer, Into.To * Finer);
+			const double Area = (B.X - A.X) * (C.Y - A.Y) - (C.X - A.X) * (B.Y - A.Y);
+			if (J0 >= J1 || std::fabs(Area) < 1e-6 || std::max({ A.X, B.X, C.X }) < West || std::min({ A.X, B.X, C.X }) > West + Across)
+			{
+				continue;
+			}
+			auto Leans = [&](float OilPoint::* What, double& East, double& North)
+			{
+				const double Vb = B.*What - A.*What, Vc = C.*What - A.*What;
+				East = (Vb * (C.Y - A.Y) - Vc * (B.Y - A.Y)) / Area;
+				North = (Vc * (B.X - A.X) - Vb * (C.X - A.X)) / Area;
+			};
+			double ThickEast = 0.0, ThickNorth = 0.0, ThinEast = 0.0, ThinNorth = 0.0;
+			Leans(&OilPoint::Thick, ThickEast, ThickNorth);
+			Leans(&OilPoint::Thin, ThinEast, ThinNorth);
+			const float ThickOn = static_cast<float>(ThickEast * Small), ThinOn = static_cast<float>(ThinEast * Small);
+			for (int J = J0; J < J1; ++J)
+			{
+				const double Y = South + (J + 0.5) * Small;
+				auto On = [Y](const OilPoint& Lo, const OilPoint& Hi) { return Lo.X + (Hi.X - Lo.X) * ((Y - Lo.Y) / (Hi.Y - Lo.Y)); };
+				const double Xa = On(A, C), Xb = Y < B.Y ? On(A, B) : On(B, C);
+				const int I0 = FirstAt(std::min(Xa, Xb) - West, 0, Many), I1 = FirstAt(std::max(Xa, Xb) - West, 0, Many);
+				if (I0 >= I1)
+				{
+					continue;
+				}
+				const double X = West + (I0 + 0.5) * Small;
+				float Thick = static_cast<float>(A.Thick + (X - A.X) * ThickEast + (Y - A.Y) * ThickNorth), Thin = static_cast<float>(A.Thin + (X - A.X) * ThinEast + (Y - A.Y) * ThinNorth);
+				const size_t Row = static_cast<size_t>(J / Finer) * static_cast<size_t>(Points);
+				for (int I = I0; I < I1; ++I)
+				{
+					const size_t At = Row + static_cast<size_t>(I / Finer);
+					Oil[At] += Part * std::max(Thick, 0.0f);
+					Sheen[At] += Part * std::max(Thin, 0.0f);
+					Thick += ThickOn;
+					Thin += ThinOn;
+				}
+				Into.Touch(I0 / Finer, J / Finer, (I1 - 1) / Finer, J / Finer);
+				Into.bOil = true;
 			}
 		}
 	}
@@ -879,37 +1361,54 @@ namespace FleetWake
 		{
 			return;
 		}
-		In.Touch(X0, Y0, X1, Y1);
-		const float B = static_cast<float>(Share), A = 1.0f - B;
-		const int Many = X1 - X0 + 1;
-		for (int Row = Y0; Row <= Y1; ++Row)
+		// (and of that only the tiles in which either holds anything)
+		std::vector<uint8_t> Holds(Dirty.size(), 0);
+		for (int K = 0; K < 2; ++K)
 		{
-			const size_t At = static_cast<size_t>(Row) * static_cast<size_t>(Points) + static_cast<size_t>(X0);
-			size_t Of[2];
-			for (int K = 0; K < 2; ++K)
+			const Window& One = *Two[K];
+			One.EachRun(One.Dirty, 0, One.Tiles, [&](int Row, int From, int End)
 			{
-				Of[K] = static_cast<size_t>(Row - Dy[K]) * static_cast<size_t>(Two[K]->Points) + static_cast<size_t>(X0 - Dx[K]);
-			}
-			// (what is white, old or smooth: the stronger of the two; what stands up: both)
-			for (std::vector<float> Window::* What : { &Window::Fresh, &Window::Old, &Window::Smooth })
+				const int Tx0 = std::max(From * Tile + Dx[K], X0) / Tile, Tx1 = std::min(End * Tile - 1 + Dx[K], X1), Ty1 = std::min((Row + 1) * Tile - 1 + Dy[K], Y1);
+				for (int Ty = std::max(Row * Tile + Dy[K], Y0) / Tile; Ty * Tile <= Ty1 && Tx0 * Tile <= Tx1; ++Ty)
+				{
+					std::fill_n(Holds.begin() + static_cast<std::ptrdiff_t>(Ty) * Tiles + Tx0, Tx1 / Tile - Tx0 + 1, static_cast<uint8_t>(1));
+				}
+			});
+		}
+		const float B = static_cast<float>(Share), A = 1.0f - B;
+		EachRun(Holds, Y0 / Tile, Y1 / Tile + 1, [&](int Down, int From, int End)
+		{
+			const int West = std::max(From * Tile, X0), Many = std::min(End * Tile - 1, X1) - West + 1, South = std::max(Down * Tile, Y0), North = std::min(Down * Tile + Tile - 1, Y1);
+			In.Touch(West, South, West + Many - 1, North);
+			for (int Row = South; Row <= North; ++Row)
 			{
-				float* __restrict Out = (this->*What).data() + At;
-				const float* __restrict P = (Two[0]->*What).data() + Of[0];
-				const float* __restrict Q = (Two[1]->*What).data() + Of[1];
+				const size_t At = static_cast<size_t>(Row) * static_cast<size_t>(Points) + static_cast<size_t>(West);
+				size_t Of[2];
+				for (int K = 0; K < 2; ++K)
+				{
+					Of[K] = static_cast<size_t>(Row - Dy[K]) * static_cast<size_t>(Two[K]->Points) + static_cast<size_t>(West - Dx[K]);
+				}
+				// (what is white, old or smooth: the stronger of the two; what stands up: both)
+				for (std::vector<float> Window::* What : { &Window::Fresh, &Window::Old, &Window::Smooth })
+				{
+					float* __restrict Out = (this->*What).data() + At;
+					const float* __restrict P = (Two[0]->*What).data() + Of[0];
+					const float* __restrict Q = (Two[1]->*What).data() + Of[1];
+					for (int X = 0; X < Many; ++X)
+					{
+						const float Lies = A * P[X] + B * Q[X];
+						Out[X] = Out[X] < Lies ? Lies : Out[X];
+					}
+				}
+				float* __restrict Out = Up.data() + At;
+				const float* __restrict P = Two[0]->Up.data() + Of[0];
+				const float* __restrict Q = Two[1]->Up.data() + Of[1];
 				for (int X = 0; X < Many; ++X)
 				{
-					const float Lies = A * P[X] + B * Q[X];
-					Out[X] = Out[X] < Lies ? Lies : Out[X];
+					Out[X] += A * P[X] + B * Q[X];
 				}
 			}
-			float* __restrict Out = Up.data() + At;
-			const float* __restrict P = Two[0]->Up.data() + Of[0];
-			const float* __restrict Q = Two[1]->Up.data() + Of[1];
-			for (int X = 0; X < Many; ++X)
-			{
-				Out[X] += A * P[X] + B * Q[X];
-			}
-		}
+		});
 	}
 
 	void Window::Close(const Strip* Of, int Many)
@@ -920,6 +1419,11 @@ namespace FleetWake
 			Low[1] = std::min(Low[1], Of[K].Low[1]);
 			High[0] = std::max(High[0], Of[K].High[0]);
 			High[1] = std::max(High[1], Of[K].High[1]);
+			bOiled = bOiled || Of[K].bOil;
+			for (size_t T = 0; T < Of[K].Dirty.size() && T < Dirty.size(); ++T)
+			{
+				Dirty[T] = static_cast<uint8_t>(Dirty[T] | Of[K].Dirty[T]);
+			}
 		}
 		bAny = High[0] >= Low[0] && High[1] >= Low[1];
 	}
@@ -933,68 +1437,32 @@ namespace FleetWake
 			const size_t S = static_cast<size_t>(std::max(Points >> L, 1));
 			Whole += S * S;
 		}
-		// (what the last picture touched and this one does not is wiped by writing every point afresh; most of a broad window
-		// is empty, and an empty row costs next to nothing)
-		MarkBytes.assign(Whole * 4, 0);
-		ShapeHalves.assign(Whole * 4, 0);
+		if (MarkBytes.size() != Whole * 4)
+		{
+			MarkBytes.assign(Whole * 4, 0);
+			ShapeHalves.assign(Whole * 4, 0);
+			std::fill(Written.begin(), Written.end(), static_cast<uint8_t>(0));
+		}
 		Filled[0][0] = Filled[0][1] = 0;
 		Filled[1][0] = Filled[1][1] = -1;
-		if (!bAny)
+		if (bAny)
 		{
-			return;
-		}
-		// The touched part and a point round it (the slopes reach one further), widened to whole sixteens: the first four halvings
-		// then take whole fours without a rest. What lies in the margin is empty.
-		int X0 = std::max(Low[0] - 1, 0) & ~15, Y0 = std::max(Low[1] - 1, 0) & ~15, X1 = std::min((High[0] + 1) | 15, Points - 1), Y1 = std::min((High[1] + 1) | 15, Points - 1);
-		Filled[0][0] = X0;
-		Filled[0][1] = Y0;
-		Filled[1][0] = X1;
-		Filled[1][1] = Y1;
-		const float Per = static_cast<float>(0.5 / Cell);
-		// (seven pictures, each a run of its own, so that the compiler takes several points at a time: the four marks and the
-		// height as they were laid, the two slopes made here)
-		const size_t Wide0 = static_cast<size_t>(X1 - X0 + 1), Tall0 = static_cast<size_t>(Y1 - Y0 + 1), Here = Wide0 * Tall0;
-		// (room for the two slopes, then for seven quarters, sixteenths and so on: seven thirds of the part in all, and some)
-		Halved.resize(std::max(Halved.size(), Here * 5 + 1024));
-		float* Free = Halved.data();
-		const size_t First = static_cast<size_t>(Y0) * static_cast<size_t>(Points) + static_cast<size_t>(X0);
-		const float* Now[7] = { Fresh.data() + First, Old.data() + First, Smooth.data() + First, Oil.data() + First, Free, Free + Here, Up.data() + First };
-		size_t Pitch[7];
-		for (int C = 0; C < 7; ++C)
-		{
-			Pitch[C] = C == 4 || C == 5 ? Wide0 : static_cast<size_t>(Points);
-		}
-		for (int Y = Y0; Y <= Y1; ++Y)
-		{
-			const float* const H = Up.data() + static_cast<size_t>(Y) * static_cast<size_t>(Points);
-			const float* const Hn = Y + 1 < Points ? H + Points : H;
-			const float* const Hs = Y > 0 ? H - Points : H;
-			float* __restrict East = Free + static_cast<size_t>(Y - Y0) * Wide0;
-			float* __restrict North = East + Here;
-			auto Steep = [Per](float Rise) { return std::min(std::max(Rise * Per, -1.2f), 1.2f); };
-			const int Inner0 = std::max(X0, 1), Inner1 = std::min(X1, Points - 2);
-			for (int X = Inner0; X <= Inner1; ++X)
+			// (the touched part and a point round it, widened to whole sixteens)
+			for (int K = 0; K < 2; ++K)
 			{
-				East[X - X0] = Steep(H[X + 1] - H[X - 1]);
-			}
-			if (X0 == 0)
-			{
-				East[0] = Steep(H[1] - H[0]);
-			}
-			if (X1 == Points - 1)
-			{
-				East[X1 - X0] = Steep(H[X1] - H[X1 - 1]);
-			}
-			for (int X = X0; X <= X1; ++X)
-			{
-				North[X - X0] = Steep(Hn[X] - Hs[X]);
+				Filled[0][K] = std::max(Low[K] - 1, 0) & ~15;
+				Filled[1][K] = std::min((High[K] + 1) | 15, Points - 1);
 			}
 		}
-		Free += Here * 2;
-		size_t Put = 0;
-		for (int L = 0; L < Deep; ++L)
+		// Tile by tile, since most of a broad window is empty: a tile that holds something, with its smaller copies down to a single
+		// point; one that held something in the last picture and does not now is wiped; no other is touched. Eight kinds of numbers
+		// a point, each a run of its own, so that the compiler takes several points at a time: the marks and the height as they were
+		// laid, the two slopes made here, the oil's two last.
+		constexpr int Kinds = 8;
+		const int Tiled = std::min(Deep, 5); // (a tile's sides at these: 16, 8, 4, 2, 1)
+		const size_t Side0 = static_cast<size_t>(Points);
+		auto WritePart = [this](size_t Put, int S, int X0, int Y0, int Wide, int Tall, const float* const (&Now)[Kinds], const size_t (&Pitch)[Kinds])
 		{
-			const int S = Points >> L, Wide = X1 - X0 + 1, Tall = Y1 - Y0 + 1;
 			for (int Y = 0; Y < Tall; ++Y)
 			{
 				const size_t At = (Put + static_cast<size_t>(Y + Y0) * static_cast<size_t>(S) + static_cast<size_t>(X0)) * 4, Row = static_cast<size_t>(Y);
@@ -1003,17 +1471,16 @@ namespace FleetWake
 				const float* const A = Now[0] + Row * Pitch[0];
 				const float* const B = Now[1] + Row * Pitch[1];
 				const float* const C = Now[2] + Row * Pitch[2];
-				const float* const D = Now[3] + Row * Pitch[3];
-				const float* const E = Now[4] + Row * Pitch[4];
-				const float* const F = Now[5] + Row * Pitch[5];
-				const float* const U = Now[6] + Row * Pitch[6];
+				const float* const E = Now[3] + Row * Pitch[3];
+				const float* const F = Now[4] + Row * Pitch[4];
+				const float* const U = Now[5] + Row * Pitch[5];
 				auto Byte = [](float V) { return static_cast<uint8_t>(static_cast<int32_t>(std::min(V, 1.0f) * 255.0f + 0.5f)); };
 				for (int X = 0; X < Wide; ++X)
 				{
 					M[4 * X] = Byte(A[X]);
 					M[4 * X + 1] = Byte(B[X]);
 					M[4 * X + 2] = Byte(C[X]);
-					M[4 * X + 3] = Byte(D[X]);
+					M[4 * X + 3] = 0;
 				}
 				for (int X = 0; X < Wide; ++X)
 				{
@@ -1022,55 +1489,154 @@ namespace FleetWake
 					H[4 * X + 2] = FleetSwell::Half(U[X]);
 					H[4 * X + 3] = 0;
 				}
-			}
-			Put += static_cast<size_t>(S) * static_cast<size_t>(S);
-			if (L + 1 == Deep)
-			{
-				break;
-			}
-			// The next smaller copy of the touched part, each point the mean of four.
-			const int Nx0 = X0 / 2, Ny0 = Y0 / 2, Nx1 = X1 / 2, Ny1 = Y1 / 2, Nw = Nx1 - Nx0 + 1, Nt = Ny1 - Ny0 + 1;
-			const size_t Next = static_cast<size_t>(Nw) * static_cast<size_t>(Nt);
-			const bool bWhole = (X0 & 1) == 0 && (Y0 & 1) == 0 && (X1 & 1) == 1 && (Y1 & 1) == 1;
-			for (int C = 0; C < 7; ++C)
-			{
-				float* const To = Free + Next * static_cast<size_t>(C);
-				for (int Y = 0; Y < Nt; ++Y)
+				if (bOiled)
 				{
-					float* __restrict Out = To + static_cast<size_t>(Y) * static_cast<size_t>(Nw);
-					if (bWhole)
+					const float* const D = Now[6] + Row * Pitch[6];
+					const float* const S1 = Now[7] + Row * Pitch[7];
+					for (int X = 0; X < Wide; ++X)
 					{
-						const float* const In = Now[C] + static_cast<size_t>(2 * Y) * Pitch[C];
-						const float* const Over = In + Pitch[C];
-						for (int X = 0; X < Nw; ++X)
-						{
-							Out[X] = 0.25f * (In[2 * X] + In[2 * X + 1] + Over[2 * X] + Over[2 * X + 1]);
-						}
-						continue;
-					}
-					// (few points are left: what of a four lies outside the part is empty)
-					for (int X = 0; X < Nw; ++X)
-					{
-						float Sum = 0.0f;
-						for (int K = 0; K < 4; ++K)
-						{
-							const int Ix = 2 * (X + Nx0) + (K & 1) - X0, Iy = 2 * (Y + Ny0) + (K >> 1) - Y0;
-							Sum += Ix >= 0 && Ix < Wide && Iy >= 0 && Iy < Tall ? Now[C][static_cast<size_t>(Iy) * Pitch[C] + static_cast<size_t>(Ix)] : 0.0f;
-						}
-						Out[X] = 0.25f * Sum;
+						M[4 * X + 3] = Byte(D[X]);
+						H[4 * X + 3] = FleetSwell::Half(std::min(S1[X], 1.0f));
 					}
 				}
 			}
-			for (int C = 0; C < 7; ++C)
+		};
+		// (each point of the next smaller copy the mean of four)
+		const int Many1 = bOiled ? Kinds : 6;
+		auto Halve = [](const float* From, size_t Pitch, float* To, size_t ToPitch, int Wide, int Tall)
+		{
+			for (int Y = 0; Y < Tall; ++Y)
 			{
-				Now[C] = Free + Next * static_cast<size_t>(C);
-				Pitch[C] = static_cast<size_t>(Nw);
+				float* __restrict Out = To + static_cast<size_t>(Y) * ToPitch;
+				const float* const In = From + static_cast<size_t>(2 * Y) * Pitch;
+				const float* const Over = In + Pitch;
+				for (int X = 0; X < Wide; ++X)
+				{
+					Out[X] = 0.25f * (In[2 * X] + In[2 * X + 1] + Over[2 * X] + Over[2 * X + 1]);
+				}
 			}
-			Free += Next * 7;
-			X0 = Nx0;
-			Y0 = Ny0;
-			X1 = Nx1;
-			Y1 = Ny1;
+		};
+		// (what is wiped)
+		std::vector<uint8_t>& Gone = Written;
+		for (size_t T = 0; T < Gone.size(); ++T)
+		{
+			Gone[T] = static_cast<uint8_t>(Gone[T] & (Dirty[T] ^ 1));
+		}
+		EachRun(Gone, 0, Tiles, [&](int Row, int First, int End)
+		{
+			size_t Put = 0;
+			for (int L = 0; L < Tiled; ++L)
+			{
+				const size_t S = Side0 >> L, T = static_cast<size_t>(Tile >> L);
+				for (size_t Y = static_cast<size_t>(Row) * T; Y < static_cast<size_t>(Row + 1) * T; ++Y)
+				{
+					const size_t At = (Put + Y * S + static_cast<size_t>(First) * T) * 4, Long = static_cast<size_t>(End - First) * T * 4;
+					std::memset(MarkBytes.data() + At, 0, Long);
+					std::memset(ShapeHalves.data() + At, 0, Long * sizeof(uint16_t));
+				}
+				Put += S * S;
+			}
+		});
+		// (room for a row of tiles: its two slopes, then its smaller copies; and for all the tiles as single points)
+		const size_t RowRoom = Side0 * static_cast<size_t>(Tile) * 2, CopyRoom = Side0 * static_cast<size_t>(Tile) * Kinds / 2, Single = static_cast<size_t>(Tiles) * static_cast<size_t>(Tiles);
+		Halved.assign(RowRoom + CopyRoom + Single * Kinds * 2, 0.0f);
+		float* const Slopes = Halved.data();
+		float* const Copies = Slopes + RowRoom;
+		float* const Points1 = Copies + CopyRoom;
+		const float Per = static_cast<float>(0.5 / Cell);
+		EachRun(Dirty, 0, Tiles, [&](int Row, int First, int End)
+		{
+			int X0 = First * Tile, Y0 = Row * Tile, Wide = (End - First) * Tile, Tall = Tile;
+			float* const East0 = Slopes;
+			float* const North0 = Slopes + static_cast<size_t>(Wide) * Tile;
+			for (int Y = Y0; Y < Y0 + Tall; ++Y)
+			{
+				const float* const H = Up.data() + static_cast<size_t>(Y) * Side0 + X0;
+				const float* const Hn = Y + 1 < Points ? H + Points : H;
+				const float* const Hs = Y > 0 ? H - Points : H;
+				float* __restrict East = East0 + static_cast<size_t>(Y - Y0) * static_cast<size_t>(Wide);
+				float* __restrict North = North0 + static_cast<size_t>(Y - Y0) * static_cast<size_t>(Wide);
+				auto Steep = [Per](float Rise) { return std::min(std::max(Rise * Per, -1.2f), 1.2f); };
+				const int Inner0 = X0 == 0 ? 1 : 0, Inner1 = X0 + Wide == Points ? Wide - 1 : Wide;
+				for (int X = Inner0; X < Inner1; ++X)
+				{
+					East[X] = Steep(H[X + 1] - H[X - 1]);
+				}
+				if (Inner0 > 0)
+				{
+					East[0] = Steep(H[1] - H[0]);
+				}
+				if (Inner1 < Wide)
+				{
+					East[Wide - 1] = Steep(H[Wide - 1] - H[Wide - 2]);
+				}
+				for (int X = 0; X < Wide; ++X)
+				{
+					North[X] = Steep(Hn[X] - Hs[X]);
+				}
+			}
+			const size_t Begins = static_cast<size_t>(Y0) * Side0 + static_cast<size_t>(X0);
+			const float* Now[Kinds] = { Fresh.data() + Begins, Old.data() + Begins, Smooth.data() + Begins, East0, North0, Up.data() + Begins, Oil.data() + Begins, Sheen.data() + Begins };
+			size_t Pitch[Kinds];
+			for (int C = 0; C < Kinds; ++C)
+			{
+				Pitch[C] = C == 3 || C == 4 ? static_cast<size_t>(Wide) : Side0;
+			}
+			size_t Put = 0;
+			float* Free = Copies;
+			for (int L = 0; L < Tiled; ++L)
+			{
+				const int S = Points >> L;
+				WritePart(Put, S, X0, Y0, Wide, Tall, Now, Pitch);
+				Put += static_cast<size_t>(S) * static_cast<size_t>(S);
+				if (L + 1 == Tiled)
+				{
+					break;
+				}
+				X0 /= 2;
+				Y0 /= 2;
+				Wide /= 2;
+				Tall /= 2;
+				// (the last of them, a point a tile, stands with all the others of its kind)
+				const bool bLast = Tall == 1;
+				const size_t Next = static_cast<size_t>(Wide) * static_cast<size_t>(Tall), ToPitch = static_cast<size_t>(bLast ? Tiles : Wide);
+				for (int C = 0; C < Many1; ++C)
+				{
+					float* const To = bLast ? Points1 + Single * static_cast<size_t>(C) + static_cast<size_t>(Y0) * static_cast<size_t>(Tiles) + static_cast<size_t>(X0) : Free + Next * static_cast<size_t>(C);
+					Halve(Now[C], Pitch[C], To, ToPitch, Wide, Tall);
+					Now[C] = To;
+					Pitch[C] = ToPitch;
+				}
+				Free += Next * static_cast<size_t>(Many1);
+			}
+		});
+		Written = Dirty;
+		// The few points of the smallest copies, all of them.
+		size_t Put = 0;
+		for (int L = 0; L < Tiled; ++L)
+		{
+			Put += (Side0 >> L) * (Side0 >> L);
+		}
+		const float* Now[Kinds];
+		size_t Pitch[Kinds];
+		for (size_t C = 0; C < Kinds; ++C)
+		{
+			Now[C] = Points1 + Single * C;
+			Pitch[C] = static_cast<size_t>(Tiles);
+		}
+		float* Free = Points1 + Single * Kinds;
+		for (int L = Tiled; L < Deep; ++L)
+		{
+			const int S = Points >> L;
+			for (int C = 0; C < Kinds; ++C)
+			{
+				Halve(Now[C], Pitch[C], Free, static_cast<size_t>(S), S, S);
+				Now[C] = Free;
+				Pitch[C] = static_cast<size_t>(S);
+				Free += static_cast<size_t>(S) * static_cast<size_t>(S);
+			}
+			WritePart(Put, S, 0, 0, S, S, Now, Pitch);
+			Put += static_cast<size_t>(S) * static_cast<size_t>(S);
 		}
 	}
 

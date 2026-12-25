@@ -6,7 +6,7 @@
 
 /**
  * WHAT THE SHIPS DO TO THE SEA (Brian, 23 December 2026: "lets make the water more real"): bow waves, the white water
- * along a hull, the churned water her screws leave, the arms of her wave, torpedo tracks, boils and oil, in plain C++20
+ * along a hull, the churned water her screws leave, the arms of her wave, torpedo tracks, boils, the scars that shells leave and oil, in plain C++20
  * with no engine (Tools/fleet_sea tests and draws it).
  *
  * Until now each was a flat white strip laid on a flat sea. Here they are part of the water itself: they are painted into
@@ -17,9 +17,12 @@
  *
  * Nothing of a ship's is remembered between two pictures but her own path, so a window may be drawn for any moment, and a
  * run that skips on shows the wakes the ships made. Only to save work the long wakes astern, which hardly change from one
- * picture to the next, may be kept for a fifth of a second (Kept, Rota): a picture drawn over them is the one that would
- * have been drawn without. Places are the board's: metres, X east, Y north. Numbers marked
- * [EST] were chosen by eye on the cloud's pictures against photographs' look.
+ * picture to the next, may be kept for up to half a second (Kept, Rota): a picture drawn over them is the one that would
+ * have been drawn without. And a wake is not worked out point by point: along lines across her path, as close together as
+ * what shows of it asks, and eased between two of them; what is wiped, halved and written goes by tiles that hold anything.
+ *
+ * Places are the board's: metres, X east, Y north. Numbers marked [EST] were chosen by eye on the cloud's pictures against
+ * photographs' look.
  */
 namespace FleetWake
 {
@@ -38,9 +41,14 @@ namespace FleetWake
 		double X = 0.0, Y = 0.0;         // her middle
 		double AheadX = 0.0, AheadY = 1.0;
 		double Long = 100.0, Beam = 10.0, Speed = 0.0, Made = 0.0;
+		double Rake = -1.0;              // how far behind the tip of her deck her stem meets the water (metres; below 0 not told: StemAft)
 		bool bUnderWay = true;           // (false: only her old wake is drawn)
 		std::vector<Step> Path;          // oldest first
 	};
+	/** A ship's Rake, or where it is not told most warships' (a thirtieth of her length: 5.6 m on the 215 m battleship, 4.4 m on the
+	 * 114 m destroyer; Japanese cruisers have half as much again, merchantmen a third of it). Her bow overhangs the water by so
+	 * much, and foam that begins under the tip of her deck lies ahead of her. */
+	double StemAft(const Ship& Of);
 	/** A torpedo's track: from its (unseen) torpedo back. */
 	struct Track
 	{
@@ -58,27 +66,52 @@ namespace FleetWake
 	/** A patch made the oil that burns under flames: they stand on an oval of the half axes (Ax, Ay) and (Bx, By), metres on
 	 * the board, and the oil reaches a little further. Much: how far it has spread (0 to 1). */
 	void UnderFlames(Patch& Oil, double Ax, double Ay, double Bx, double By, double Much);
+	/** What a column of water leaves in the sea when it falls back (a shell's, a bomb's, a torpedo's: the effects kit tells of each,
+	 * TheaterFx::Battle::SeaFoamLeft): the white boil round its foot while it stands and falls, and then a pale scar of old foam that
+	 * tears into rags and is gone after four times as long as its white lasted. */
+	struct Scar
+	{
+		double X = 0.0, Y = 0.0, T = 0.0; // where, and when it was thrown up (the battle's seconds)
+		double Reach = 10.0;              // how far out its foam comes (metres)
+		double Down = 5.0, Lasts = 12.0;  // when its water is back in the sea, and how long its foam is white after that (seconds)
+		bool bBoil = false;               // (no column: the water that heaves round a ship going down)
+		int Seed = 0;
+		double Ends() const { return T + Down + 4.0 * Lasts; }
+	};
+
+	/** A point of the oil that lies on the sea out of holed and sunken ships (Battle/SeaOil lays it, the same for both seas). */
+	struct OilPoint
+	{
+		double X = 0.0, Y = 0.0;
+		float Thick = 0.0f, Thin = 0.0f, Old = 0.0f; // 0 to 1: thick black oil, the thin sheen round it, how long it has lain
+	};
+	struct OilNet
+	{
+		std::vector<OilPoint> Points;
+		std::vector<int32_t> Index; // three to a triangle; seen from above every one turns the same way
+		void Clear()
+		{
+			Points.clear();
+			Index.clear();
+		}
+	};
 	struct Scene
 	{
 		double Now = 0.0;
 		std::vector<Ship> Ships;
 		std::vector<Track> Tracks;
 		std::vector<Patch> Patches;
+		std::vector<Scar> Scars;
+		OilNet Oil;
 	};
 
-	/** What the water is at a place by a ship. */
-	struct Water
-	{
-		float Fresh = 0.0f, Old = 0.0f, Smooth = 0.0f, Up = 0.0f;
-	};
-	/** A ship at one place of her path: X metres aft of her stem, Age seconds since her stern passed it (0 beside her). */
+	/** A ship at one place of her path: X metres aft of the tip of her deck, Age seconds since her stern passed it (0 beside her). */
 	struct By
 	{
 		double Long = 100.0, Beam = 10.0, Speed = 10.0, Made = 1.0;
 		double X = 0.0, Age = 0.0;
+		double Rake = 0.0;  // how far behind that tip her stem meets the water
 		double Point = 0.3; // how fine the picture is (metres a point)
-		double Along = 0.0; // the place's own point of her path (metres), so that its pattern stays with the water
-		int Seed = 0;
 	};
 	/** All that holds across her path there, worked out once for the end of each stretch of it. */
 	struct Lane
@@ -89,15 +122,11 @@ namespace FleetWake
 		float Wash = 0, Left = 0, LeftAt = 0, LeftIn = 1, LeftOut = 1;           // between it and her side; the thread it leaves
 		float Side = 0, SideOut = 1, Along = 0, AlongOut = 1, Slick = 0;         // the white line along her, and her own wave there
 		float Boil = 0, Net = 0, Rim = 0, Glass = 0, Half = 1, Soft = 1, Heap = 0, HeapOut = 1; // her screws' water
-		float Ragged[2] = { 0.5f, 0.5f }, Longer[2] = { 0.5f, 0.5f }, Broader[2] = { 0.5f, 0.5f }; // 0 to 1 along her path, to port and to starboard
 		float Clear3 = 1;                                                        // whether the picture is fine enough for a pattern of three metres
 		float Roll = 0, Unit = 0, Fade = 0, Sternward = 0, Breaks = 0, Clear = 0, Widest = 1; // her arms and rollers
 	};
 	Lane LaneBy(const By& Her);
-	/** The water between two such, Share of the way (0 to 1) from First to Second. Off: metres from her path (starboard positive). Along: the place's own point of her path (metres), so that its
-	 * pattern stays with the water. */
-	Water WaterIn(const Lane& First, const Lane& Second, float Share, float Off, float Along, int Seed);
-	/** Her half breadth at the water X metres aft of her stem. */
+	/** Her half breadth at the water X metres aft of her stem, where that meets the water. */
 	double HullHalf(double Long, double Beam, double X);
 	/** How high her bow wave stands (metres), and where its crest runs, out from her middle line X metres aft of her stem. */
 	double BowRise(double Speed, double Made);
@@ -137,6 +166,9 @@ namespace FleetWake
 		{
 			int From = 0, To = 0;
 			int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
+			bool bOil = false;                           // whether oil lies in it
+			int Side = 0, Tiles = 0;                     // (the picture's points and tiles a side)
+			std::vector<uint8_t> Dirty;                  // the tiles touched, row after row of the whole picture
 			void Touch(int X0, int Y0, int X1, int Y1);
 		};
 		void Begin(double X, double Y, double InSize);
@@ -163,7 +195,8 @@ namespace FleetWake
 				Last[K] = Filled[1][K];
 			}
 		}
-		/** Level after level: four bytes a point (fresh, old, smooth, oil), four halves a point (slope east, slope north, up, 0).
+		/** Level after level: four bytes a point (fresh, old, smooth, thick oil), four halves a point (slope east, slope north, up,
+		 * the oil's sheen).
 		 * A row runs east, the first row the south edge. */
 		const std::vector<uint8_t>& Marks() const { return MarkBytes; }
 		const std::vector<uint16_t>& Shapes() const { return ShapeHalves; }
@@ -176,14 +209,22 @@ namespace FleetWake
 		bool bAny = false;
 		int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
 		int Filled[2][2] = { { 0, 0 }, { -1, -1 } }; // (Part)
-		std::vector<float> Fresh, Old, Smooth, Oil, Up;
+		bool bOiled = false; // (Oil and Sheen hold anything: most pictures have none, and are spared the work on them)
+		std::vector<float> Fresh, Old, Smooth, Up, Oil, Sheen;
+		static constexpr int Tile = 16; // (points a side: what is wiped, halved and written goes by tiles that hold anything)
+		int Tiles = 32;
+		std::vector<uint8_t> Dirty, Written; // (the tiles this picture touched; those of the bytes that are not empty)
 		std::vector<float> Halved; // (Finish works in it)
+		/** Each(Row, First, End) for every run of tiles set in Of, over its rows From to To. */
+		template <class Do> void EachRun(const std::vector<uint8_t>& Of, int From, int To, Do&& Each) const;
 		std::vector<uint8_t> MarkBytes;
 		std::vector<uint16_t> ShapeHalves;
 
 		void LayShip(const Ship& Of, double Now, Strip& Into, const Parting* Shared);
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
+		void LayScar(const Scar& Of, double Now, Strip& Into);
+		void LayOil(const OilNet& Of, Strip& Into);
 	};
 
 	/** A picture of the ships' older wakes only, a little wider than the window it is kept for, at one moment. */

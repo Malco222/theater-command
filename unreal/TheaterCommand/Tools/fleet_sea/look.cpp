@@ -51,7 +51,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Marks, Sky, SkyIs, Men, Swimmers, Without;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -227,6 +227,7 @@ namespace
 		std::vector<Turret> Turrets;
 		std::vector<uint32_t> Index;
 		float Long = 100.0f, Beam = 10.0f;
+		double Rake = -1.0; // (how far behind the tip of her deck her stem meets the water: her socket "wake.bow")
 		std::string Name; // (her model's)
 		std::vector<ShipGunPlaces::Place> Light; // (her light guns' muzzles: "aa.1" and on)
 	};
@@ -283,6 +284,10 @@ namespace
 		Out.Long = static_cast<float>(Value(Json, "length", 100.0));
 		Out.Beam = static_cast<float>(Value(Json, "beam", 10.0));
 		Out.Name = Stem.substr(Stem.find_last_of('/') + 1);
+		if (const size_t Bow = Json.find("\"wake.bow\""); Bow != std::string::npos)
+		{
+			Out.Rake = 0.5 * Out.Long - std::atof(Json.c_str() + Json.find('[', Bow) + 1);
+		}
 		for (size_t At = Json.find("\"aa."); At != std::string::npos; At = Json.find("\"aa.", At + 1))
 		{
 			const size_t Opens = Json.find('[', At), Ends = Json.find('}', At), Ways = Json.find("\"facing\"", At), Way = Ways < Ends ? Json.find('[', Ways) : std::string::npos;
@@ -406,6 +411,22 @@ namespace
 				At >> P.X >> P.Y >> P.WayX >> P.WayY >> P.A >> P.B >> P.Fresh >> P.Old >> P.Smooth >> P.Oil >> P.Up >> P.Hollow >> P.Ragged >> P.Seed;
 				Out.Marks.Patches.push_back(P);
 			}
+			else if (Kind == "scar")
+			{
+				FleetWake::Scar& P = Out.Marks.Scars.emplace_back();
+				At >> P.X >> P.Y >> P.T >> P.Reach >> P.Down >> P.Lasts >> P.bBoil >> P.Seed;
+			}
+			else if (Kind == "oilat")
+			{
+				FleetWake::OilPoint& P = Out.Marks.Oil.Points.emplace_back();
+				At >> P.X >> P.Y >> P.Thick >> P.Thin >> P.Old;
+			}
+			else if (Kind == "oilof")
+			{
+				int32_t A = 0, B = 0, C = 0;
+				At >> A >> B >> C;
+				for (const int32_t K : { A, B, C }) { Out.Marks.Oil.Index.push_back(K); }
+			}
 			else if (Kind == "fire")
 			{
 				FleetSea::Fire F;
@@ -467,6 +488,7 @@ int main(int Argc, char** Argv)
 		else if (Name == "hits") { Ask.Hits = Value; }
 		else if (Name == "oil") { Ask.Oil = Value; }
 		else if (Name == "slick") { Ask.Slick = Value; }
+		else if (Name == "marks") { Ask.Marks = Value; }
 		else if (Name == "sky") { Ask.Sky = Value; }
 		else if (Name == "skyis") { Ask.SkyIs = Value; }
 		else if (Name == "men") { Ask.Men = Value; }
@@ -808,6 +830,7 @@ int main(int Argc, char** Argv)
 		One.AheadY = std::sin(Head);
 		One.Long = Her.Long;
 		One.Beam = Her.Beam;
+		One.Rake = Ask.Of("rake", Her.Rake);
 		One.Speed = Speed;
 		One.Made = Ask.Of("made", 1.0);
 		double X = ShipX - One.AheadX * 0.48 * Her.Long, Y = ShipY - One.AheadY * 0.48 * Her.Long, H = Head;
@@ -920,6 +943,29 @@ int main(int Argc, char** Argv)
 			std::printf("%s cannot be read\n", Ask.Debris.c_str());
 			return 1;
 		}
+		// The foam their columns leave: painted into the new sea's water, as ASeaBattle does it. Another kit lets the same shells fall
+		// first, since the pictures of the water are drawn before anything on it. ("keepfoam=1": laid as flat pieces, as before)
+		if (Ask.Of("stage", 0.0) <= 0.0 && !Shells.empty() && Ask.Of("keepfoam", 0.0) <= 0.0)
+		{
+			const auto Falls = std::make_unique<KitFires::Scene>();
+			if (Falls->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [](double, double) { return 0.0; }, 0.0, 0.0, Ask.Over) && (Ask.Water.empty() || Falls->Film(Ask.Water)))
+			{
+				Kit->Kit.SetSeaTakesFoam(true);
+				Falls->Kit.SetSeaTakesFoam(true);
+				std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+				for (const Struck& S : Shells)
+				{
+					Falls->Kit.Shell(0.0, TheaterFx::Vec(S.North, S.East, 0.0), S.Row.c_str(), "water", false, S.Inboard < 0.0 ? TheaterFx::Vec() : TheaterFx::Vec(std::sin(S.Inboard * Deg), std::cos(S.Inboard * Deg), 0.0));
+					Left.clear();
+					Falls->Kit.TakeSeaFoam(Left);
+					for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+					{
+						Marks.Scars.push_back({ Is.At.Y, Is.At.X, Marks.Now - S.Age, Is.Reach, Is.Down, Is.Lasts, Is.bBoil, static_cast<int>(Marks.Scars.size()) });
+						std::printf("foam left by %s: %.0f m out, the column down after %.1f s, white for %.1f s, gone after %.0f s\n", S.Row.c_str(), Is.Reach, Is.Down, Is.Lasts, Marks.Scars.back().Ends() - Marks.Scars.back().T);
+					}
+				}
+			}
+		}
 		int Id = static_cast<int>(Ask.Of("lit", 1.0));
 		for (FleetSea::Fire& Burning : Fires)
 		{
@@ -958,6 +1004,56 @@ int main(int Argc, char** Argv)
 		Marks.Tracks.clear();
 		Marks.Patches.clear();
 	}
+	// Ships' oil (Battle/SeaOil, the same net for both seas): "oil=SIDE:ALONG:RATE:AGO,...", holes in the ship (1 starboard, -1
+	// port; a share of her length from amidships, plus toward her bow; 1 a torpedo's; seconds since), and "slick=AWAY:ASIDE:LONG:
+	// WIDE:DARK:HEADING:AGE,...", as the show tells of those where ships went down. Without either, a moment's own.
+	SeaOil::Trails Oiled;
+	SeaOil::Sheet Sheet = Foamed.Oil;
+	if (!Ask.Oil.empty() || !Ask.Slick.empty())
+	{
+		auto Parts = [](const std::string& All2, size_t Least)
+		{
+			std::vector<std::vector<double>> Out;
+			for (std::stringstream Each(All2); Each.good();)
+			{
+				std::string One, Part;
+				std::getline(Each, One, ',');
+				std::vector<double> Is;
+				for (std::stringstream In(One); std::getline(In, Part, ':');) { Is.push_back(std::atof(Part.c_str())); }
+				if (Is.size() >= Least) { Out.push_back(Is); }
+			}
+			return Out;
+		};
+		std::vector<SeaShow::OilLeak> Leaks;
+		for (const std::vector<double>& Is : Parts(Ask.Oil, 4))
+		{
+			SeaShow::OilLeak& L = Leaks.emplace_back();
+			L.Ship = 3;
+			L.Side = Is[0];
+			L.Along = Is[1];
+			L.Rate0 = Is[2];
+			L.From = Foamed.Now - Is[3];
+			L.Life = 1200.0;
+		}
+		std::vector<SeaShow::SlickOut> Slicks;
+		for (const std::vector<double>& Is : Parts(Ask.Slick, 7))
+		{
+			SeaShow::SlickOut& L = Slicks.emplace_back();
+			L.Key = static_cast<int>(Slicks.size());
+			L.At = SeaShow::Vec(EyeX + std::cos(Facing) * Is[0] + std::sin(Facing) * Is[1], EyeY + std::sin(Facing) * Is[0] - std::cos(Facing) * Is[1], 0.0);
+			L.Long = Is[2];
+			L.Wide = Is[3];
+			L.Dark = Is[4];
+			L.Heading = Is[5] * Deg;
+			L.Age = Is[6];
+		}
+		const SeaOil::Wind Blow{ Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward) };
+		const auto Began = std::chrono::steady_clock::now();
+		Oiled.Take(Foamed, Leaks, Blow);
+		SeaOil::Lay(Oiled, Slicks, EyeX, EyeY, Sheet);
+		std::printf("oil: %zu points, %zu triangles, %.2f ms\n", Sheet.Points.size(), Sheet.Index.size() / 3, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count());
+	}
+	Marks.Oil = bStage ? SeaOil::Sheet() : Sheet;
 	FleetSea::Window Wins[2];
 	{
 		// (as Battle/FleetSea.cpp lays them)
@@ -999,8 +1095,28 @@ int main(int Argc, char** Argv)
 		Wins[1].X = Broad.MiddleX(); Wins[1].Y = Broad.MiddleY(); Wins[1].bOn = Broad.Any();
 		LoadWindow(Fine, Mark0, Shape0);
 		LoadWindow(Broad, Mark1, Shape1);
+		if (const std::string& To = Ask.Marks; !To.empty())
+		{
+			// ("marks=NAME": the two windows as pictures from above, north up: NAME-0.ppm and NAME-1.ppm, red the fresh foam, green the old
+			// and the smooth, blue the oil)
+			for (const FleetWake::Window* Pane : { &Fine, &Broad })
+			{
+				std::ofstream Out(To + (Pane == &Fine ? "-0.ppm" : "-1.ppm"), std::ios::binary);
+				Out << "P6\n" << Pane->Side() << ' ' << Pane->Side() << "\n255\n";
+				for (int Row = Pane->Side() - 1; Row >= 0; --Row)
+				{
+					for (int Col = 0; Col < Pane->Side(); ++Col)
+					{
+						const uint8_t* Is = &Pane->Marks()[4 * (static_cast<size_t>(Row) * static_cast<size_t>(Pane->Side()) + static_cast<size_t>(Col))];
+						const char Point[3] = { static_cast<char>(Is[0]), static_cast<char>(std::max(Is[1], Is[2])), static_cast<char>(Is[3]) };
+						Out.write(Point, 3);
+					}
+				}
+			}
+		}
 	}
 	FleetSea::NumbersNow(Sea, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
+	FleetSea::NumbersLain(EyeX - 3000.0, EyeY - 3000.0, SeaOil::Goes * Told.Wind * Marks.Now, Nums);
 	for (int K = 0; K < FleetSea::MostFires; ++K)
 	{
 		FleetSea::NumbersFire(K, static_cast<size_t>(K) < Fires.size() ? Fires[static_cast<size_t>(K)] : FleetSea::Fire(), EyeX, EyeY, Nums);
@@ -1259,7 +1375,7 @@ int main(int Argc, char** Argv)
 			float3 Finish;
 			float2 Said;
 			Fns.Water(Rest, float2(At.x, At.y), At.z, Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
-				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Lain), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
 			float3 Seen2 = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
 			if (bStage) { Seen2 = float3(Seen2.x * Tone[0], Seen2.y * Tone[1], Seen2.z * Tone[2]); }
 			if (bMade)
@@ -1515,54 +1631,9 @@ int main(int Argc, char** Argv)
 			}
 		});
 	};
-	// The oil on it (Battle/SeaOil, SeaOilInk.inl), under the foam: "oil=SIDE:ALONG:RATE:AGO,...", holes in the ship (1 starboard, -1
-	// port; a share of her length from amidships, plus toward her bow; 1 a torpedo's; seconds since), and "slick=AWAY:ASIDE:LONG:
-	// WIDE:DARK:HEADING:AGE,...", as the show tells of those where ships went down.
-	SeaOil::Trails Oiled;
-	if (bStage && (!Ask.Oil.empty() || !Ask.Slick.empty()))
+	// The oil on it, under the foam (SeaOilInk.inl).
+	if (bStage && !Sheet.Points.empty())
 	{
-		auto Parts = [](const std::string& All2, size_t Least)
-		{
-			std::vector<std::vector<double>> Out;
-			for (std::stringstream Each(All2); Each.good();)
-			{
-				std::string One, Part;
-				std::getline(Each, One, ',');
-				std::vector<double> Is;
-				for (std::stringstream In(One); std::getline(In, Part, ':');) { Is.push_back(std::atof(Part.c_str())); }
-				if (Is.size() >= Least) { Out.push_back(Is); }
-			}
-			return Out;
-		};
-		std::vector<SeaShow::OilLeak> Leaks;
-		for (const std::vector<double>& Is : Parts(Ask.Oil, 4))
-		{
-			SeaShow::OilLeak& L = Leaks.emplace_back();
-			L.Ship = 3;
-			L.Side = Is[0];
-			L.Along = Is[1];
-			L.Rate0 = Is[2];
-			L.From = Foamed.Now - Is[3];
-			L.Life = 1200.0;
-		}
-		std::vector<SeaShow::SlickOut> Slicks;
-		for (const std::vector<double>& Is : Parts(Ask.Slick, 7))
-		{
-			SeaShow::SlickOut& L = Slicks.emplace_back();
-			L.Key = static_cast<int>(Slicks.size());
-			L.At = SeaShow::Vec(EyeX + std::cos(Facing) * Is[0] + std::sin(Facing) * Is[1], EyeY + std::sin(Facing) * Is[0] - std::cos(Facing) * Is[1], 0.0);
-			L.Long = Is[2];
-			L.Wide = Is[3];
-			L.Dark = Is[4];
-			L.Heading = Is[5] * Deg;
-			L.Age = Is[6];
-		}
-		const SeaOil::Wind Blow{ Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward) };
-		SeaOil::Sheet Sheet;
-		const auto Began = std::chrono::steady_clock::now();
-		Oiled.Take(Foamed, Leaks, Blow);
-		SeaOil::Lay(Oiled, Slicks, EyeX, EyeY, Sheet);
-		std::printf("oil: %zu points, %zu triangles, %.2f ms\n", Sheet.Points.size(), Sheet.Index.size() / 3, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count());
 		std::vector<Point> Of(Sheet.Points.size());
 		for (size_t I = 0; I < Of.size(); ++I)
 		{
