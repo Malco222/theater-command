@@ -443,7 +443,8 @@ def check_scene(name, night_dir, entry, shots, rules, img_dir, out_dir, look_all
         verdicts = []
         for r in rules:
             if r.get("clip") and applies(r, stags):
-                br = measure_clip.judge(res, r["clip"])
+                # (not_on: a tag whose strips this measure leaves alone, such as air-cut, where a short black is meant)
+                br = measure_clip.judge(res, [c for c in r["clip"] if c.get("not_on") not in stags])
                 verdicts.append({"rule": r["id"], "status": "fail" if br else "pass", "breaches": br})
         worst = sorted(res["faults"], key=lambda f: {"jump": 0, "zoom": 1, "stutter": 2, "flicker": 3, "pop": 4,
                                                      "freeze": 5, "blank": 6}.get(f["kind"], 9))[:10]

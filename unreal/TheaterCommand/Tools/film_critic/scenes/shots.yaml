@@ -187,6 +187,30 @@ scenes:
       - {file: "bremen-b17-12-ace-close.png", tags: [air-battle, air-chase], about: "an ace's marks, 8 m off"}
       - {file: "bremen-b17-12b-ace-chase.png", tags: [air-chase], about: "the chase view behind the ace"}
       - {file: "strip-*-*.jpg", tags: [strip, air-battle], about: "film strips: the opening shot's first seconds and a few seconds after each still"}
+  air-straight-in-rhineland:
+    kind: air
+    theater: T1
+    year: 1940
+    month: 1
+    nations: [FRA, GER]
+    about: "The same French raid as it opens and ends when the owner plays it: the long flights cut to a blink"
+    pictures:
+      - {file: "step-001.png", tags: [map], about: "the French campaign table, January 1940, as it opens"}
+      - {file: "step-002.png", tags: [ui], about: "the raid card DAY BOMBING: RHINELAND"}
+      - {file: "step-003.png", tags: [air-flyover], about: "the air battle opens: a second in (it may still be the black frame while the scene warms up)"}
+      - {file: "step-004.png", tags: [air-cut], about: "the opening film just over: the blink of black may have begun, so a dark picture is right here"}
+      - {file: "strip-004-*.jpg", tags: [strip, air-cut], about: "film strip of step 004 (the opening film)"}
+      - {file: "step-005.png", tags: [air-battle, air-cut], about: "10 s after the opening film: the fight on, or the formations about to meet"}
+      - {file: "strip-005-*.jpg", tags: [strip, air-battle, air-cut], about: "film strip of step 005 (from the film's end through the blink into the fight)"}
+      - {file: "step-006.png", tags: [air-battle], about: "6 s more of the fight", look: true}
+      - {file: "strip-006-*.jpg", tags: [strip, air-battle], about: "film strip of step 006 (6 s of the fight)"}
+      - {file: "step-007.png", tags: [air-battle], about: "pace x4"}
+      - {file: "step-008.png", tags: [air-battle], about: "silent wait at x4: the bombers on their way to the target"}
+      - {file: "step-009.png", tags: [air-battle], about: "silent wait at x4: over the target or just past it"}
+      - {file: "step-010.png", tags: [air-after-card, ui], about: "the after card, right after the flight home was cut to a blink"}
+      - {file: "strip-010-*.jpg", tags: [strip, air-cut], about: "film strip of step 010 (the fight's end, the cut home, the card)"}
+      - {file: "step-011.png", tags: [map], about: "CONTINUE: the battle handed back to the map"}
+      - {file: "step-012.png", tags: [map], about: "the French map after the raid"}
   land-desert-tobruk:
     kind: land
     theater: T5
@@ -530,6 +554,7 @@ scenes:
       - {file: "samar-[0-9][0-9]-funnels*.png", tags: [sea-close], about: "the funnels smoking"}
       - {file: "samar-[0-9][0-9]-the-battle*.png", tags: [sea-battle], about: "the whole battle at its height", look: true}
       - {file: "samar-[0-9][0-9]-the-end*.png", tags: [sea-battle, sea-after-card], about: "its end"}
+      - {file: "strip-*-*.jpg", tags: [strip, sea-battle], about: "film strips: 3 s after each still"}
   replay-air-oahu:
     kind: air
     theater: T7
@@ -602,6 +627,7 @@ scenes:
       - {file: "two-lines-[0-9][0-9]-funnels*.png", tags: [sea-close], about: "the funnels smoking"}
       - {file: "two-lines-[0-9][0-9]-the-battle*.png", tags: [sea-battle], about: "the whole battle at its height", look: true}
       - {file: "two-lines-[0-9][0-9]-the-end*.png", tags: [sea-battle, sea-after-card], about: "its end"}
+      - {file: "strip-*-*.jpg", tags: [strip, sea-battle], about: "film strips: 3 s after each still"}
   replay-sea-light-ships:
     kind: sea
     theater: T6

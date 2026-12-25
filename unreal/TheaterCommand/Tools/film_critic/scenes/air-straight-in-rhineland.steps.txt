@@ -1,0 +1,33 @@
+# Film critic scene air-straight-in-rhineland: how a raid opens and ends when Brian plays it (Brian 25 Dec 2026 03:47Z:
+# "i dont like the minute later count down before the battle", "it is just a waste of time").
+# The same raid as air-raid-rhineland (its head says what was checked): France, January 1940, seed 1, DAY BOMBING:
+# RHINELAND, groups 33 and 10, FLY IT YOURSELF.
+# A run nobody watches (-unattended) leaves the long flights' cuts out by itself, so air-raid-rhineland never shows
+# them. -TheaterAirTimeCut in scenes.txt asks for them by name: with the row flyStraightIn ON the opening film goes dark for a
+# blink, with no words, and the fight is there; with it OFF a black frame counts the minutes (the old way he disliked).
+# Its clock: the formations meet at about battle s 181 (under the blink), the bombs fall at about 393, over at about 453.
+
+# 001: the French campaign table, January 1940, as it opens
+start	FRA 1940-01 seed 1
+# 002: the raid card DAY BOMBING: RHINELAND
+open-page	plan:bomb:7:33.10	card DAY BOMBING: RHINELAND
+# 003: the air battle opens: a second in (it may still be the black frame while the scene warms up)
+press	FLY IT YOURSELF	does
+# 004: the opening film to its end: still as the film is over (the blink of black may have begun)
+air-wait	flyover
+# 005: 10 real s on: the blink over, the formations meeting or in the first passes; the strip shows how long the black stood
+air-wait	10s
+# 006: 6 real s more of the fight
+air-wait	6s
+# 007: pace x4
+air-key	x4
+# 008: silent wait at x4 (about 66 s, no strip): the bombers on their way to the target
+check-province	Rhineland
+# 009: silent wait at x4: over the target or just past it
+check-province	Rhineland
+# 010: the end: the flight home cut to a blink, then the after card
+air-wait	card
+# 011: CONTINUE: the battle handed back to the map
+air-key	continue
+# 012: the French map after the raid
+check-province	Rhineland

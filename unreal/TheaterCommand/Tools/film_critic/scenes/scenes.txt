@@ -24,6 +24,9 @@ opening-screen | 4 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/opening-scre
 # the recorded bombing raid on Bremen (the bombing film as a replay)
 replay-air-bremen-b17 | 10 | -TheaterShots={OUT} -TheaterAirBattle=bremen-b17 -TheaterAirBattleShots={OUT} -FilmCriticStrip=12,2
 
+# the same raid as Brian sees it open: the long flights cut to a blink (a run nobody watches leaves the cuts out by itself)
+air-straight-in-rhineland | 8 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/air-straight-in-rhineland.steps.txt -TheaterAirCampaignLive -TheaterAirTimeCut -FilmCriticStrip=12,24
+
 # The 7th Armoured Division attacks Tobruk, January 1941 (desert)
 land-desert-tobruk | 12 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-desert-tobruk.steps.txt -TheaterFightEveryLook -FilmCriticStrip=10,12
 
@@ -51,8 +54,8 @@ replay-land-normandy-1944 | 12 | -TheaterShots={OUT} -TheaterLandBattle=normandy
 # the recorded tank battle at Prokhorovka
 replay-land-prokhorovka-1943 | 12 | -TheaterShots={OUT} -TheaterLandBattle=prokhorovka-1943 -TheaterLandBattleShots={OUT}
 
-# the recorded sea battle off Samar
-replay-sea-samar | 10 | -TheaterShots={OUT} -TheaterSeaBattle=samar -TheaterSeaBattleShots={OUT}
+# the recorded sea battle off Samar, with 3 s of film after each still: ships that rock when hit, smoke that thins out
+replay-sea-samar | 10 | -TheaterShots={OUT} -TheaterSeaBattle=samar -TheaterSeaBattleShots={OUT} -FilmCriticStrip=12,3
 
 # the recorded strike on Pearl Harbor
 replay-air-oahu | 10 | -TheaterShots={OUT} -TheaterAirBattle=oahu -TheaterAirBattleShots={OUT} -FilmCriticStrip=12,2
@@ -61,7 +64,7 @@ replay-air-oahu | 10 | -TheaterShots={OUT} -TheaterAirBattle=oahu -TheaterAirBat
 replay-air-midway-fleet | 10 | -TheaterShots={OUT} -TheaterAirBattle=midway-fleet -TheaterAirBattleShots={OUT} -FilmCriticStrip=12,2
 
 # the practice battle of two battle lines
-replay-sea-two-lines | 10 | -TheaterShots={OUT} -TheaterSeaBattle=two-lines -TheaterSeaBattleShots={OUT}
+replay-sea-two-lines | 10 | -TheaterShots={OUT} -TheaterSeaBattle=two-lines -TheaterSeaBattleShots={OUT} -FilmCriticStrip=12,3
 
 # the practice battle of light ships against battleships
 replay-sea-light-ships | 10 | -TheaterShots={OUT} -TheaterSeaBattle=light-ships -TheaterSeaBattleShots={OUT}

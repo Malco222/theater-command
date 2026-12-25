@@ -135,3 +135,13 @@ Rules for the JSON:
 - Smaller countries with tanks and aircraft of their own kind and paint, where they used to share one plain machine.
 - A card that asks whether the player will take the fleet himself where two fleets meet, and cards on which his cabinet
   asks something.
+
+## New from the night of 26 December 2026 on, and not faults (only what that night's report says stayed on)
+- White vapour trails behind every bomber of some raids, or behind the highest bombers of a raid only; most raids leave
+  none. Both are meant.
+- An air battle that goes from its opening film to a short black without words and then straight into the fight (tag
+  `air-cut`); the flight home cut the same way. A dark picture with that tag is a PASS on the rule about readable pictures.
+- One film shot of a bomber's crew jumping and hanging under parachutes.
+- Men who move about on ships' decks, fight fires, jump and swim; steel plates, rivets and welds on ships' sides; oil on
+  the water; pieces of ships that fly off and float; ships that lean, rock and go dark after a hit.
+- In a land battle: a line with the player's chances before he attacks, and a key that skips to the next moment.

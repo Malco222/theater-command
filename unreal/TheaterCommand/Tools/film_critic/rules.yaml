@@ -9,7 +9,8 @@
 #   tags:     the shot tags it applies to (scenes/shots.yaml gives each picture its tags); every-picture = all
 #   picture:  (optional) a question a vision judge answers from a still: PASS, FAIL or CAN'T TELL, saying where
 #   clip:     (optional) measures on film strips: list of {measure: jump|pop|freeze|flicker|blank|stutter|zoom, max: N}
-#             (max = most allowed in one strip; per_minute: true makes it a rate)
+#             (max = most allowed in one strip; per_minute: true makes it a rate; not_on: a tag whose strips this measure
+#             leaves alone, such as air-cut, where a short black is meant)
 #   facts:    (optional) the name of a check in check_facts.py run over critic-facts.jsonl
 #   later:    (only when none of picture, clip or facts can check it yet) what would be needed to measure it
 #   owner:    who fixes it (a key of owners below)
@@ -82,7 +83,7 @@ rules:
         - {who: release lead, when: "2026-11-24", said: "seen: the map's smoke update costs 23-38 ms a frame during raids; coming back from a battle stalls about 330 ms"}
     tags: [strip]
     clip:
-      - {measure: freeze, max: 0}
+      - {measure: freeze, max: 0, not_on: air-cut}
     owner: speed
     weight: high
     known: open
@@ -123,7 +124,7 @@ rules:
       out there), or if it is almost all one flat colour (plain haze, white, grey or black) with no ground, horizon or
       subject to be seen. A night picture that is dark but still shows shapes, lights or fire is a PASS.
     clip:
-      - {measure: blank, max: 0}
+      - {measure: blank, max: 0, not_on: air-cut}
     owner: camera
     weight: high
     known: open
@@ -771,7 +772,7 @@ rules:
     owner: air
     weight: high
     known: open
-    known_note: "men who jump and finer parachutes are due in the update of 26 Dec; the film of one crew bailing out is built, off until he answers its card"
+    known_note: "men who jump, finer parachutes and one filmed shot of a crew bailing out (his yes of 25 Dec) are due in the update of 26 Dec"
 
   - id: raids-look-big
     title: A big raid looks big
@@ -802,12 +803,14 @@ rules:
       who: Brian
       when: "2026-12-25 03:47Z"
       said: "i dont like the minute later count down before the battle ... it is just a waste of time"
-    tags: [air-battle]
-    later: "real seconds from the end of the opening to the first shots, in the facts file (an unattended run leaves the black card out by itself)"
+    tags: [air-cut]
+    clip:
+      - {measure: blank, max: 24}
+    later: "real seconds from the end of the opening to the first shots, in the facts file"
     owner: air
-    weight: normal
+    weight: high
     known: open
-    known_note: "'Straight into the fight' is due in the update of 26 Dec"
+    known_note: "'Straight into the fight' is due in the update of 26 Dec: a blink of black without words in place of the counted minutes. The strips of air-straight-in-rhineland measure it: 24 empty frames are two seconds"
 
   - id: bombers-never-race-past-clouds
     title: Bombers never race past the clouds
@@ -998,22 +1001,52 @@ rules:
     known_note: "the bomb run is steadied; the box's turn for home open"
 
   - id: contrails-on-high-raids
-    title: High raids leave vapour trails
+    title: Vapour trails only on high raids, and calm
     words: >
-      High raids (about 7,200 m and up) draw white condensation trails behind the aircraft where the weather allows,
-      and raids fly at their true height.
+      White vapour trails come only on a high mission (behind every bomber) or behind the highest bombers of a mixed raid;
+      an ordinary raid leaves none. They are thin and calm: the planes stay the star of the picture, never the trails.
     from:
-      who: air realism audit
-      when: "2026-11-22 04:42Z"
-      said: "seen: no vapour trails are drawn (computed but never drawn); Bremen flies at about half its true height"
+      who: Brian
+      when: "2026-12-25 13:49Z"
+      said: "i think the vapor trails are cool but kinda distracting"
       also:
+        - {who: Brian, when: "2026-12-25 14:28Z", said: "the new vapor trails looks much better"}
+        - {who: Brian, when: "2026-12-25 14:28Z", said: "dont always have them on, only a high level missions or some groups of bombers higher than others"}
+        - {who: Brian, when: "2026-12-25 15:26Z", said: "Love the vapor trails in that video"}
         - {who: Brian, when: "2026-12-25 03:39Z", said: "how about vapor trails for bombers at high levels"}
+        - {who: air realism audit, when: "2026-11-22 04:42Z", said: "seen: no vapour trails are drawn (computed but never drawn); Bremen flies at about half its true height"}
     tags: [air-battle, air-flyover]
-    later: "the aircraft's height in the planes lines and a trails-drawn line (a still cannot tell the height)"
+    picture: >
+      Are there white vapour trails behind aircraft in this picture? If so: do they begin just behind the aircraft that
+      make them, run back along the way those fly, and stay thin and soft enough that the aircraft are still the first thing
+      the eye finds? FAIL if a trail starts in empty air, points another way than its aircraft flies, covers an aircraft
+      that is not behind it, or if the trails together are the brightest and busiest thing in the picture. CAN'T TELL if
+      there are none (most raids leave none, which is right).
+    later: "the aircraft's height in the planes lines and a trails-drawn line (a still cannot tell whether a raid flies high enough for trails)"
     owner: effects
     weight: high
     known: open
-    known_note: "trails are drawn, but every raid flies below the height where they form; higher raids with trails are built, off until he answers their card"
+    known_note: "the calmer trails, on about one raid in four and on the highest bombers of three in ten, are due in the update of 26 Dec; the Bremen recording shows them only if it is flown as a high mission"
+
+  - id: falling-planes-can-hit-others
+    title: A plane out of control can take another down
+    words: >
+      An aircraft spinning down out of a formation, a bomber or an enemy fighter, can strike another below it and take it
+      down too. The others see it coming and swerve if they can; none passes clean through another as if it were air.
+    from:
+      who: Brian
+      when: "2026-12-25 14:28Z"
+      said: "if a plane is spiring out of of formation and going down it can hit and take down another plane"
+      also:
+        - {who: Brian, when: "2026-12-25 14:29Z", said: "have the other planes aware and try to avoid if possible"}
+        - {who: Brian, when: "2026-12-25 14:29Z", said: "but have the physics be real that they can hit each other"}
+        - {who: Brian, when: "2026-12-25 14:29Z", said: "enemy planes going down can take out bombers to if they cant control it"}
+    tags: [air-battle]
+    later: "a collision line in the facts file (who struck whom, how far away the others began to swerve); until then a film strip that happens to catch one"
+    owner: air
+    weight: high
+    known: open
+    known_note: "asked for on 25 Dec, being built; not in the update of 26 Dec"
 
   - id: falls-turn-at-followable-rate
     title: Falling aircraft spin believably
@@ -1444,7 +1477,7 @@ rules:
     owner: navy
     weight: normal
     known: open
-    known_note: "only the two nearest finer ships show still figures today; living crews are built, off until he answers their card"
+    known_note: "only the two nearest finer ships show still figures today; living crews (his yes of 25 Dec) are due in the update of 26 Dec"
 
   - id: light-matches-hour
     title: Night battles are dark
@@ -1545,7 +1578,7 @@ rules:
     owner: navy
     weight: high
     known: open
-    known_note: "living crews who jump, slide down ropes and swim are built; switched off until he answers their card"
+    known_note: "living crews who jump, slide down ropes and swim (his yes of 25 Dec) are due in the update of 26 Dec"
 
   # ---------------------------------------------------------------- the campaign map
 

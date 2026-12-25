@@ -23,6 +23,7 @@ All facts below were read on the release 2 head **2fdb13e5** (this worktree). Th
 | 4 | `photo-fleets-yaw` | 6 | 3 min | The photographer (no step file). The first fleet laid (Home Fleet) at rest, close, from camera headings 0/90/180/270. The English Channel (Dover Fleet) at 0 and 135. A running train. Southern Command marching from Hampshire to Lothian | T1 |
 | 5 | `opening-screen` | 4 | 2 min | The opening screen. Five country cards pressed in turn, filmed at 60 frames a second for the click flicker | ui |
 | 6 | `replay-air-bremen-b17` | 10 | 6 min | The recorded B-17 raid on Bremen (the bombing film as a replay): 18 named stills, with strips after each | T1 |
+| 6b | `air-straight-in-rhineland` | 8 | 4.5 min | The same raid as scene 1 with `-TheaterAirTimeCut`, so with the long flights cut as Brian sees them: the opening film, the blink into the fight, the cut home. The strips measure how long the black stands (tag `air-cut`) | T1 |
 | 7 | `land-desert-tobruk` | 12 | 5 min | UK 7th Armoured Division on Tobruk, Jan 1941, desert, fought live. See "Each live land battle" below | T5 |
 | 8 | `land-winter-orel` | 12 | 4.5 min | SOV 9th Army on Orel, Jan 1942, farmland+snow | T3 |
 | 9 | `land-med-salonika` | 12 | 5 min | ITA Albania Command on Salonika, Jan 1941, med | T6 |
@@ -39,7 +40,7 @@ All facts below were read on the release 2 head **2fdb13e5** (this worktree). Th
 | 20 | `replay-sea-light-ships` | 10 | 6 min | The practice battle of light ships against battleships, UK against ITA | T6 |
 
 The "About" column is my estimate. It assumes about 1.5 min to start the game, and gives about **2 h** for the whole
-night. The caps add up to 228 min. A cap only stops a run that hangs.
+night. The caps add up to 236 min. A cap only stops a run that hangs.
 
 **Each live land battle** runs the same steps:
 
