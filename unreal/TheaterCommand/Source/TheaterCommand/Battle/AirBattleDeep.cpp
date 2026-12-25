@@ -48,6 +48,22 @@ void AAirBattle::DeepOpen(const FString& MixText)
 	}
 }
 
+void AAirBattle::ArmsOpen(const FString& MixText)
+{
+	ArmsSound::Air& Arms = State->Arms;
+	BattleMix::ReadArms(MixText, Arms);
+	if (!Arms.bOn)
+	{
+		return;
+	}
+	int32 There = 0;
+	for (const std::string& Name : Arms.Takes)
+	{
+		There += SoundOf(UTF8_TO_TCHAR(Name.c_str())) ? 1 : 0; // (fetched now, not in the fight)
+	}
+	UE_LOG(LogTheater, Display, TEXT("Air battle: the aircraft's guns, the rounds that strike and two aircraft colliding have takes of their own: %d of %d found."), There, static_cast<int32>(Arms.Takes.size()));
+}
+
 void AAirBattle::LightGunsHeard()
 {
 	ShipGunSound::Guns& LightGuns = State->LightGuns;
