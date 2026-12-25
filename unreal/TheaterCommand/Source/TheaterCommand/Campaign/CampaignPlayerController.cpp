@@ -2901,7 +2901,8 @@ namespace
 {
 	// Late in a war on the whole world the rules need 5 to 20 seconds for a month (cloud, 25 December 2026), and all the
 	// table said meanwhile was evening. END THE MONTH, the button he has just pressed, tells how far the world has come:
-	// its dial's hand goes from this month to the next, and its words count the countries that have moved.
+	// its dial's hand goes from this month to the next, and its words count the countries that have moved. The hand and
+	// the line go by the wait's share, not by the count: a great power's month takes ten times a small country's.
 	// -TheaterWorldMoves for a run. Off as it comes until Brian has seen it.
 	TAutoConsoleVariable<int32> CVarWorldMoves(
 		TEXT("tc.UI.WorldMoves"), 0,
@@ -2914,10 +2915,11 @@ bool ACampaignPlayerController::IsWorldMovesStyle()
 	return bAsked || CVarWorldMoves.GetValueOnGameThread() != 0;
 }
 
-bool ACampaignPlayerController::GetWorldMoved(int32& OutMoved, int32& OutOf) const
+bool ACampaignPlayerController::GetWorldMoved(int32& OutMoved, int32& OutOf, float& OutShare) const
 {
 	OutMoved = OutOf = 0;
-	return bMonthTurning && IsWorldMovesStyle() && FRulesHost::GetMonthProgress(OutMoved, OutOf);
+	OutShare = 0.0f;
+	return bMonthTurning && IsWorldMovesStyle() && FRulesHost::GetMonthProgress(OutMoved, OutOf, OutShare);
 }
 // ---- (end release 2)
 

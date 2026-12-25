@@ -81,7 +81,7 @@
 #                            A step run, no picture to judge
 #   speed-worldmoves  5 min  BY NAME ONLY (25 Dec)  THE COUNT OF THE COUNTRIES ON END THE MONTH (tc.UI.WorldMoves, OFF until Brian has seen it on a
 #                            picture of his Mac): speed-monthwait's flight with the count shown, and beside each month's own picture one taken while
-#                            the month is played, half of the countries having moved: step-NNN-waiting.png in the run's folder, four of them. To
+#                            the month is played, about half way: step-NNN-waiting.png in the run's folder, four of them. To
 #                            judge by eye: the button's words, the hand of its dial and the line under them. Only in a game that has the switch
 #                            and rules that tell
 #   speed-months-jsc  3 min  BY NAME ONLY (25 Dec), NO LAUNCH OF THE GAME: the same four months in the Mac's own JavaScript shell, which is what the

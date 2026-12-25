@@ -44,11 +44,12 @@ public:
 
 	/**
 	 * (Release 2, tc.UI.WorldMoves.) How many of the other countries have had their month, of how many, while the rules
-	 * play it (TC.endMonth, on the rules' thread): two numbers the rules tell between two countries, through __moved, a
-	 * function the host keeps for them. Read from any thread, waiting for nobody. False while none has been told since
-	 * ForgetMonthProgress: rules that tell nothing, or that were not asked to.
+	 * play it (TC.endMonth, on the rules' thread), and about how much of the wait that is, 0 to 1 (a great power's month
+	 * takes longer than a small country's). The rules tell it between two countries, through __moved, a function the host
+	 * keeps for them. Read from any thread, waiting for nobody. False while none has been told since ForgetMonthProgress:
+	 * rules that tell nothing, or that were not asked to.
 	 */
-	static bool GetMonthProgress(int32& OutMoved, int32& OutOf);
+	static bool GetMonthProgress(int32& OutMoved, int32& OutOf, float& OutShare);
 	static void ForgetMonthProgress();
 
 private:

@@ -2200,9 +2200,10 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
-			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, when half of the countries have moved: step-NNN-waiting.png.
+			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, about half way: step-NNN-waiting.png.
 			int32 Moved = 0, Of = 0;
-			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of) && Moved * 2 >= Of)
+			float Share = 0.0f;
+			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of, Share) && Share >= 0.5f)
 			{
 				bWaitSeen = true;
 				FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("step-%03d-waiting.png"), Logged + 1)), true, false);

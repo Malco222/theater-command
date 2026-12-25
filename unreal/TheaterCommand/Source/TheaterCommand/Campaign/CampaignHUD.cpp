@@ -16674,13 +16674,15 @@ namespace
 		bool IsWorldMoving() const
 		{
 			int32 Moved = 0, Of = 0;
-			return Controller.IsValid() && Controller->GetWorldMoved(Moved, Of);
+			float Share = 0.0f;
+			return Controller.IsValid() && Controller->GetWorldMoved(Moved, Of, Share);
 		}
-		/** How much of the others' month is played, 0 to 1; 0 while none is. */
+		/** About how much of the wait is over, 0 to 1; 0 while there is none. */
 		float WorldMoved() const
 		{
 			int32 Moved = 0, Of = 0;
-			return Controller.IsValid() && Controller->GetWorldMoved(Moved, Of) ? static_cast<float>(Moved) / static_cast<float>(Of) : 0.0f;
+			float Share = 0.0f;
+			return Controller.IsValid() && Controller->GetWorldMoved(Moved, Of, Share) ? Share : 0.0f;
 		}
 		// ---- (end release 2)
 
@@ -16763,7 +16765,8 @@ namespace
 											{
 												// ---- (release 2, tc.UI.WorldMoves) How far the world has come, while he waits.
 												int32 Moved = 0, Of = 0;
-												if (Controller.IsValid() && Controller->GetWorldMoved(Moved, Of))
+												float Share = 0.0f;
+												if (Controller.IsValid() && Controller->GetWorldMoved(Moved, Of, Share))
 												{
 													return FText::FromString(FString::Printf(TEXT("%d of %d countries"), Moved, Of));
 												}
@@ -16802,7 +16805,7 @@ namespace
 											]
 										]
 									]
-									// (release 2, tc.UI.WorldMoves: the count again as a line that fills, in the room the key's cap leaves)
+									// (release 2, tc.UI.WorldMoves: how much of the wait is over, as a line that fills, in the room the key's cap leaves)
 									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 3.0f, 0.0f, 0.0f)
 									[
 										SNew(SBox).WidthOverride(WorldLine).HeightOverride(3.0f)
