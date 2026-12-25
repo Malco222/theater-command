@@ -80,6 +80,8 @@ namespace ShipGunMounts
 	bool Claims(Lay& It, int Whose, bool bFires, double Now);
 	/** What it is to follow: the way from its trunnions to the plane. */
 	void Follow(Lay& It, const Mount& Of, double Fore, double Right, double Up, double Now);
+	/** Puts it on its aim at once, as near as it can be laid: for one that has followed its plane while nobody looked. */
+	void Settle(Lay& It, const Mount& Of);
 	/** Moves it on by Dt seconds, no faster than its crew or its motor swings such a gun, clear of whatever stands about it. */
 	void Move(Lay& It, const Mount& Of, double Dt, double Now);
 	/** How far its barrels are from the nearest it can point to its aim, degrees. */

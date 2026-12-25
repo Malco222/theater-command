@@ -306,9 +306,8 @@ void AAirStage::CrewSinks(const FShip& Ship, double Now)
 
 void AAirStage::ShowCrews(double Now)
 {
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Seen;
+	if (!EyeNow(Seen))
 	{
 		return;
 	}
@@ -319,12 +318,10 @@ void AAirStage::ShowCrews(double Now)
 		return Stage.InverseTransformPosition(World) / U;
 	};
 	ShipCrew::Eye Eye;
-	Eye.At = AirStageCrew::Placed(Local(Player->PlayerCameraManager->GetCameraLocation()));
-	Eye.Ahead = AirStageCrew::Placed(Stage.InverseTransformVectorNoScale(Player->PlayerCameraManager->GetCameraRotation().Vector()));
-	int32 Wide = 0, Tall = 0;
-	Player->GetViewportSize(Wide, Tall);
-	const double Across = Wide > 0 ? Wide : 1440.0, High = Tall > 0 ? Tall : 900.0;
-	const double Half = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(static_cast<double>(Player->PlayerCameraManager->GetFOVAngle()), 2.0, 170.0) * 0.5));
+	Eye.At = AirStageCrew::Placed(Local(Seen.At));
+	Eye.Ahead = AirStageCrew::Placed(Stage.InverseTransformVectorNoScale(Seen.Ahead));
+	const double Across = Seen.Wide > 0 ? Seen.Wide : 1440.0, High = Seen.Tall > 0 ? Seen.Tall : 900.0;
+	const double Half = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Seen.Lens, 2.0, 170.0) * 0.5));
 	Eye.PerMetre = Across / (2.0 * Half);
 	Eye.Wide = FMath::Atan(Half * FMath::Sqrt(1.0 + FMath::Square(High / Across))) + 0.05;
 	ShipCrew::Fleet& Men = Crews->Men();

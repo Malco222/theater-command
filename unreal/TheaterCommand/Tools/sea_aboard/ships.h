@@ -1,7 +1,8 @@
 #pragma once
 
 // The game's own finer ships read for the tests of Battle/SeaAboard, as the stage reads them (AAirStage::LayFine, LightGunAt;
-// FShipCrews::Lay): a ship's decks' heights, her crew's posts and rails, and her light guns' muzzles.
+// FShipCrews::Lay): a ship's decks' heights, her crew's posts and rails, her light guns' muzzles
+// and how those that turn are mounted.
 
 #include "Battle/LandJson.h"
 #include "Battle/SeaAboard.h"
@@ -29,6 +30,7 @@ namespace AboardBench
 		ShipDecks::Grid Decks;
 		ShipCrew::Plan Men;
 		std::vector<ShipGunPlaces::Place> Guns;
+		ShipGunMounts::File Mounts; // those of them that turn; empty for a ship without a measured file
 	};
 
 	inline std::string Text(const std::string& Path)
@@ -74,6 +76,7 @@ namespace AboardBench
 			P.N = std::atoi(Called.Text.c_str() + 3);
 			Out.Guns.push_back(P);
 		}
+		ShipGunMounts::Read(Text(Ships + "/Mounts/" + Name + ".json"), Out.Mounts);
 		return ShipCrew::ReadPlan(Text(Ships + "/Crew/" + Name + ".json"), Out.Decks, Out.Men, Why);
 	}
 
@@ -105,11 +108,18 @@ namespace AboardBench
 	inline Vec Cross(const Vec& A, const Vec& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
 	inline double Dot(const Vec& A, const Vec& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 
-	/** Her finest form without her still figures: her steel, sorted into squares of the deck so that a ray is quick. */
+	/** Triangles of hers, sorted into boxes of the air so that a ray is quick. */
 	struct Steel
 	{
-		Steel() = default;
-		/** Of hers in the folder Content/Models/Ships. */
+		struct Tri { Vec A, U, V; int Whose = -1; };
+		uint32_t Points = 0;
+		std::vector<Tri> All;
+		/** The pieces of this gun of hers that turns (its place in her Mounts) are left out, and Moved is there instead: they, as it
+		 * lies (Turn). */
+		int Skip = -1;
+		const Steel* Moved = nullptr;
+
+		/** Her finest form without her still figures, of hers in the folder Content/Models/Ships. */
 		bool Read(const std::string& Ships, const Hull& Her)
 		{
 			ShipFineCore::Mesh Near;
@@ -119,43 +129,81 @@ namespace AboardBench
 			for (const ShipCrew::Post& Man : Her.Men.Posts) Figures.emplace_back(Man.FirstPoint, Man.Points);
 			std::sort(Figures.begin(), Figures.end());
 			ShipFineCore::LeaveOut(Near, Figures);
-			Take(Near);
+			Take(Near, Her.Mounts);
 			return true;
 		}
-		uint32_t Points = 0;
-		struct Tri { Vec A, U, V; };
-		std::vector<Tri> All;
-		std::map<std::pair<int, int>, std::vector<int>> At; // by squares of a metre
-		static int Of(double X) { return static_cast<int>(std::floor(X)); }
-
-		void Take(const ShipFineCore::Mesh& M)
+		void Take(const ShipFineCore::Mesh& M, const ShipGunMounts::File& Guns)
 		{
+			// (a triangle is a gun's where all of its corners are on one of its two pieces, as ShipFineCore::SetApart has it)
+			std::vector<int> Piece(M.Points, -1);
+			for (size_t G = 0; G < Guns.Mounts.size() && Guns.Near == M.Points; ++G)
+				for (const int Lifts : { 0, 1 })
+					for (const auto& [From, Count] : Lifts ? Guns.Mounts[G].Lifts : Guns.Mounts[G].Turns)
+						for (uint32_t K = From; K < From + Count; ++K) Piece[K] = static_cast<int>(G) * 2 + Lifts;
 			const auto Corner = [&M](uint32_t K) { return Vec{ -M.At[K * 3], -M.At[K * 3 + 1], M.At[K * 3 + 2] }; };
 			for (size_t K = 0; K + 2 < M.Index.size(); K += 3)
 			{
 				const Vec A = Corner(M.Index[K]), B = Corner(M.Index[K + 1]), C = Corner(M.Index[K + 2]);
-				const int N = static_cast<int>(All.size());
-				All.push_back({ A, B - A, C - A });
-				for (int X = Of(std::min({ A.X, B.X, C.X })); X <= Of(std::max({ A.X, B.X, C.X })); ++X)
-					for (int Y = Of(std::min({ A.Y, B.Y, C.Y })); Y <= Of(std::max({ A.Y, B.Y, C.Y })); ++Y) At[{ X, Y }].push_back(N);
+				const int Of = Piece[M.Index[K]];
+				All.push_back({ A, B - A, C - A, Of == Piece[M.Index[K + 1]] && Of == Piece[M.Index[K + 2]] ? Of : -1 });
 			}
+			Sort();
+		}
+		/** The two pieces of gun Which of hers, turned and lifted so. */
+		Steel Turn(int Which, const ShipGunMounts::Mount& Of, const SeaAboard::Laid& As) const
+		{
+			Steel Out;
+			ShipGunMounts::Lay Laid;
+			Laid.Turn = As.Turn;
+			Laid.Raise = As.Raise;
+			for (const bool bLifts : { false, true })
+			{
+				// (her drawn frame has her bow at -X and her starboard at -Y)
+				const ShipGunMounts::Stance S = ShipGunMounts::Stands(Laid, Of, bLifts);
+				const Vec Q{ -S.QX, -S.QY, S.QZ }, Off{ -S.X, -S.Y, S.Z };
+				const auto Goes = [&](const Vec& P) { const Vec T = Cross(Q, P) * 2.0; return P + T * S.QW + Cross(Q, T); };
+				for (const Tri& One : All)
+					if (One.Whose == Which * 2 + (bLifts ? 1 : 0)) Out.All.push_back({ Goes(One.A) + Off, Goes(One.U), Goes(One.V), -1 });
+			}
+			Out.Sort();
+			return Out;
 		}
 		/** Metres along a ray (Way of length 1) to the first steel; Far where there is none nearer. */
 		double Hit(const Vec& From, const Vec& Way, double Far) const
 		{
-			double Best = Far;
-			std::pair<int, int> Was{ 1 << 30, 0 };
-			for (double S = 0.0; S <= Far + 0.1; S += 0.1)
+			const double Rest = Moved ? Moved->Hit(From, Way, Far) : Far;
+			if (All.empty()) return Rest;
+			// from box to box along it, as far as the nearest steel met
+			double Best = Rest, In = 0.0, Out = Rest;
+			const double Start[3] = { From.X, From.Y, From.Z }, Dir[3] = { Way.X, Way.Y, Way.Z };
+			for (int K = 0; K < 3; ++K)
 			{
-				const Vec P = From + Way * S;
-				const std::pair<int, int> Now{ Of(P.X), Of(P.Y) };
-				if (Now == Was) continue;
-				Was = Now;
-				const auto Found = At.find(Now);
-				if (Found == At.end()) continue;
-				for (const int K : Found->second)
+				const double Last = Low[K] + Many[K] * Box;
+				if (std::fabs(Dir[K]) < 1e-12)
 				{
-					const Tri& T = All[static_cast<size_t>(K)];
+					if (Start[K] < Low[K] || Start[K] > Last) return Best;
+					continue;
+				}
+				const double A = (Low[K] - Start[K]) / Dir[K], B = (Last - Start[K]) / Dir[K];
+				In = std::max(In, std::min(A, B));
+				Out = std::min(Out, std::max(A, B));
+			}
+			if (In > Out) return Best;
+			int At[3];
+			double Next[3], Step[3];
+			for (int K = 0; K < 3; ++K)
+			{
+				At[K] = std::clamp(static_cast<int>(std::floor((Start[K] + Dir[K] * In - Low[K]) / Box)), 0, Many[K] - 1);
+				Step[K] = std::fabs(Dir[K]) < 1e-12 ? 1e30 : Box / std::fabs(Dir[K]);
+				Next[K] = std::fabs(Dir[K]) < 1e-12 ? 1e30 : (Low[K] + (At[K] + (Dir[K] > 0.0 ? 1 : 0)) * Box - Start[K]) / Dir[K];
+			}
+			while (true)
+			{
+				const size_t Of = Place(At[0], At[1], At[2]);
+				for (int I = First[Of]; I < First[Of + 1]; ++I)
+				{
+					const Tri& T = All[static_cast<size_t>(Lies[static_cast<size_t>(I)])];
+					if (Skip >= 0 && T.Whose >= 0 && T.Whose / 2 == Skip) continue;
 					const Vec Q = Cross(Way, T.V);
 					const double D = Dot(T.U, Q);
 					if (std::fabs(D) < 1e-12) continue;
@@ -166,8 +214,12 @@ namespace AboardBench
 					const double V = Dot(Way, W) / D, L = Dot(T.V, W) / D;
 					if (V >= 0.0 && U + V <= 1.0 && L > 1e-6 && L < Best) Best = L;
 				}
+				const int K = Next[0] < Next[1] ? (Next[0] < Next[2] ? 0 : 2) : (Next[1] < Next[2] ? 1 : 2);
+				if (Next[K] >= Best || Next[K] > Out) return Best;
+				At[K] += Dir[K] > 0.0 ? 1 : -1;
+				if (At[K] < 0 || At[K] >= Many[K]) return Best;
+				Next[K] += Step[K];
 			}
-			return Best;
 		}
 		/** The nearest steel to a camera, metres, by rays every way. */
 		double Room(const Vec& Eye) const
@@ -179,6 +231,59 @@ namespace AboardBench
 				Least = std::min(Least, Hit(Eye, Vec{ R * std::cos(A), R * std::sin(A), Z }, 3.0));
 			}
 			return Least;
+		}
+
+	private:
+		static constexpr double Box = 0.6;
+		double Low[3] = { 0.0, 0.0, 0.0 };
+		int Many[3] = { 0, 0, 0 };
+		std::vector<int> First, Lies; // (by box: where its triangles begin in Lies)
+		size_t Place(int X, int Y, int Z) const { return (static_cast<size_t>(X) * static_cast<size_t>(Many[1]) + static_cast<size_t>(Y)) * static_cast<size_t>(Many[2]) + static_cast<size_t>(Z); }
+
+		void Sort()
+		{
+			if (All.empty()) return;
+			const auto Bounds = [](const Tri& T, double (&Least)[3], double (&Most)[3])
+			{
+				const Vec B = T.A + T.U, C = T.A + T.V;
+				const double P[3][3] = { { T.A.X, B.X, C.X }, { T.A.Y, B.Y, C.Y }, { T.A.Z, B.Z, C.Z } };
+				for (int K = 0; K < 3; ++K)
+				{
+					Least[K] = std::min({ P[K][0], P[K][1], P[K][2] }) - 1e-6;
+					Most[K] = std::max({ P[K][0], P[K][1], P[K][2] }) + 1e-6;
+				}
+			};
+			double High[3] = { -1e9, -1e9, -1e9 }, Least[3], Most[3];
+			for (double& One : Low) One = 1e9;
+			for (const Tri& T : All)
+			{
+				Bounds(T, Least, Most);
+				for (int K = 0; K < 3; ++K)
+				{
+					Low[K] = std::min(Low[K], Least[K] - 0.01);
+					High[K] = std::max(High[K], Most[K] + 0.01);
+				}
+			}
+			for (int K = 0; K < 3; ++K) Many[K] = static_cast<int>((High[K] - Low[K]) / Box) + 1;
+			const auto Each = [&](const Tri& T, const auto& Do)
+			{
+				Bounds(T, Least, Most);
+				int From[3], To[3];
+				for (int K = 0; K < 3; ++K)
+				{
+					From[K] = std::clamp(static_cast<int>((Least[K] - Low[K]) / Box), 0, Many[K] - 1);
+					To[K] = std::clamp(static_cast<int>((Most[K] - Low[K]) / Box), 0, Many[K] - 1);
+				}
+				for (int X = From[0]; X <= To[0]; ++X)
+					for (int Y = From[1]; Y <= To[1]; ++Y)
+						for (int Z = From[2]; Z <= To[2]; ++Z) Do(Place(X, Y, Z));
+			};
+			First.assign(Place(Many[0] - 1, Many[1] - 1, Many[2] - 1) + 2, 0);
+			for (const Tri& T : All) Each(T, [&](size_t Of) { ++First[Of + 1]; });
+			for (size_t K = 1; K < First.size(); ++K) First[K] += First[K - 1];
+			Lies.resize(static_cast<size_t>(First.back()));
+			std::vector<int> Next(First.begin(), First.end() - 1);
+			for (size_t N = 0; N < All.size(); ++N) Each(All[N], [&](size_t Of) { Lies[static_cast<size_t>(Next[Of]++)] = static_cast<int>(N); });
 		}
 	};
 

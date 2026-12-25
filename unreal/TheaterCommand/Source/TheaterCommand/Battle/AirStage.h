@@ -338,6 +338,17 @@ public:
 	void SetGunsTurn(bool bOn);
 	/** The ships whose guns may turn this frame (their numbers), for the show to tell whom those follow (SetGunLays). */
 	void GunsMayTurnOn(std::vector<int>& Out) const;
+	/** What turns of ship Id's light guns, while they can (she is whole, in sight, and her nearest form is drawn or in hand); null:
+	 * they stand as built. Hers as long as she is laid. */
+	const ShipGunMounts::File* GunMountsOf(int32 Id) const;
+	/**
+	 * The camera has cut since Advance, which showed the ships as they are to be seen from where it was: the form of each, her crew
+	 * and the guns that turn, for Eye now (world; looking Ahead, Lens its width in degrees). Without it the first picture after a
+	 * cut to a ship from near is of her plain form, and nobody aboard. Aims: where it is guns of ship Id the camera goes to, their
+	 * numbers, the filmed one first, and what each is on (world): they have been on their planes all along, and lie so from this
+	 * picture on. One that turns already goes on as it does.
+	 */
+	void CutTo(const FVector& Eye, const FVector& Ahead, double Lens, double Now, int32 Id, const TArray<TPair<int32, FVector>>& Aims);
 	/** How ship Id's light gun N ("aa.N") stands this frame: Turn degrees round to her starboard from the way it was built and
 	 * Raise up from it, about Axis (metres fore of her middle and right of her keel) and its trunnions Trunnions (fore, right,
 	 * up). False for one that stands as built. For whoever serves it (Battle/ShipCrew). */
@@ -660,6 +671,15 @@ private:
 	ShipGunPlaces::Ship& LightGunsOf(FShip& Ship) const;
 	/** (Advance.) Which guns may turn, and all that do moved on and laid on their ships. */
 	void TurnGuns(double Now);
+	/** CutTo's, for the guns. */
+	void GunsAreOn(int32 Id, const TArray<TPair<int32, FVector>>& Aims, double Now);
+	/** Whether she lies so that her guns can turn. */
+	bool GunsCanTurn(const FShip& Ship) const;
+	/** Gun K of hers (GunsTurn's) drawn as two pieces of its own from now on; laid as it lies; and her hull drawn without those that
+	 * have pieces. */
+	void PartGun(FShip& Ship, int32 K);
+	void LayGun(FShip& Ship, int32 K);
+	void LeaveGuns(FShip& Ship);
 	/** Takes back the pieces a ship's guns are drawn with, and her hull is whole again. */
 	void FoldGuns(FShip& Ship);
 	/** Lets go of every piece there is. */
@@ -747,6 +767,16 @@ private:
 	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();
+	/** Where the player sees from, for what is shown nearer or farther: the camera as the last frame left it, or CutTo's. False
+	 * while there is none. */
+	struct FEyeSeen
+	{
+		FVector At = FVector::ZeroVector, Ahead = FVector::ForwardVector; // world
+		double Lens = 60.0; // degrees across
+		int32 Wide = 0, Tall = 0; // the view, in pixels
+	};
+	bool EyeNow(FEyeSeen& Out) const;
+	const FEyeSeen* EyeCut = nullptr; // (only within CutTo)
 	/** (SetFineShips.) Lays a ship with her finer model, her Hull made and her turrets on it; false, with nothing made, where
 	 * the game has none for her, and she is laid as ever. */
 	bool LayFine(FShip& Ship);

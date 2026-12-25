@@ -898,7 +898,22 @@ namespace SeaDirector
 			// In the hands of a man on her deck: he stands as she does, and it is the horizon that leans.
 			const double K = std::min(U, 1.3);
 			Out.Eye = Deck.Point(Now.Stand.Eye0 + (Now.Stand.Eye1 - Now.Stand.Eye0) * K);
-			Out.Look = Deck.Point(Now.Stand.Look0 + (Now.Stand.Look1 - Now.Stand.Look0) * K);
+			Vec Hers = Now.Stand.Look0 + (Now.Stand.Look1 - Now.Stand.Look0) * K;
+			if (bCut)
+			{
+				Follows = Vec{};
+				Widens = Into = 0.0;
+			}
+			Aboard::Held Is;
+			if (Men && !bCut && Men->Holds(Now.On, Now.Stand.Gun, Now.Stand.Eye0 + (Now.Stand.Eye1 - Now.Stand.Eye0) * K, Is))
+			{
+				// (the gun swings after its plane and its men go round with it: he turns with them, a little late)
+				Follows += (Is.Look - Hers - Follows) * (1.0 - std::exp(-Dt / 0.35));
+				Widens += (std::max(Is.Lens - Mix(Now.Lens0, Now.Lens1, std::min(U, 1.0)), 0.0) - Widens) * (1.0 - std::exp(-Dt / 0.6));
+				Into = Is.Clear < 20.0 ? Into + Dt : 0.0;
+			}
+			Hers += Follows;
+			Out.Look = Deck.Point(Hers);
 			const Vec F = (Out.Look - Out.Eye).Unit(), R = Vec{ F.Y, -F.X, 0.0 }.Unit();
 			const Vec Top{ R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X };
 			Out.Roll = std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
@@ -929,7 +944,7 @@ namespace SeaDirector
 		{
 			const double Lens = Out.Lens;
 			Out = AmongThem(U, Dt);
-			Out.Lens = Lens;
+			Out.Lens = Now.What == Kind::GunCrew ? Lens + Widens : Lens;
 			Out.bCut = bCut;
 			bCut = false;
 			return Out;
@@ -1035,7 +1050,8 @@ namespace SeaDirector
 			// (she is in two, she is gone from under them, or the sea has come to the rail)
 			Aboard::Frame Lies;
 			if (!Ship || !Men || !Men->Lies(Now.On, Lies)) return true;
-			return Now.What == Kind::GunCrew ? Ship->Doing != Fate::Line : Lies.Point(Now.Rail.At).Z < 0.8;
+			// (or the barrel has come round to the camera)
+			return Now.What == Kind::GunCrew ? Ship->Doing != Fate::Line || Into > 0.1 : Lies.Point(Now.Rail.At).Z < 0.8;
 		}
 		const double Off = SeaLiveEye::NearestHull(In, Last.Eye.X, Last.Eye.Y, &Key);
 		if (const ShipOut* Close = Afloat(In, Key); Close && Off < 9.0 && Last.Eye.Z < Mast(LongOf(In, *Close)) + 6.0 && !(Now.What == Kind::Bridge && Key == Now.On)) return true;

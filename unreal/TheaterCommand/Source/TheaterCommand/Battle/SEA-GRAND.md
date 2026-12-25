@@ -66,7 +66,7 @@ over do so (`SeaShow`): without that a film of a destroyer had long moments with
 was struck hard are left out, since her men keep away from there too (`ShipCrew::Fleet::Burns`).
 
 **Run `bake.sh` again after a finest model, a crew's file (`Content/Models/Ships/Crew`) or the way crews leave a ship has
-changed** (a minute and a half): a model with other points gets no shots aboard until then, a crew that has moved gets wrong
+changed**, or a gun's file (`Content/Models/Ships/Mounts`) (a minute and a half): a model with other points gets no shots aboard until then, a crew that has moved gets wrong
 ones. `bake.sh check` says whether the file is old.
 
 Which men are a gun's own, her crew's file says (`ShipCrew::Post::Gun`). There is no such shot while the ship is not yet drawn
@@ -74,6 +74,25 @@ in her nearest form, is torn in two, or has fewer than two of a gun's men left a
 light guns with a crew have no place that is worth it, nor have the submarines' rails but the American one's. Among her men the camera may
 stand nearer than elsewhere (4 m and more from a face): the sailors' thread found that their clothes hold up from there. Without
 that row a sailor stays 12 m off.
+
+### At a gun that turns (row `seagunsturn`, `Battle/ShipGunMounts`)
+
+With that row a gun seldom points the way it was built: of 6,900 bursts in six battles two in three were more than 30 degrees
+round from it, and one filmed gun in four would have pointed into the camera. So the bake turns every such gun, with its shield
+and its men, by 30 degrees at a time (12 ways, 5,666 positions, a place at 97 in 100 of them) and keeps up to eight places for
+each, one from every way round. Then:
+
+- **Which place.** The scene tells what each gun fires at (`Men::Fires`), and how that moves. The place is one of those for the
+  turn nearest to where the gun will lie, and not one the barrel comes within 26 degrees of in the next 3.5 seconds.
+- **In the first picture** the gun lies on its plane and its men are at it. The stage turns only the 20 guns nearest the eye, and
+  chooses a ship's form and draws her crew by where the camera was a picture ago, so a cut used to open on her plain form, with
+  nobody aboard and every gun as built. `ASeaBattle::LiveCut` has it all shown again from the new place (`AAirStage::CutTo`), and
+  the filmed gun put on its aim at once (`ShipGunMounts::Settle`).
+- **While it lasts** the camera stays where it is, looks after the men and the gun as they go round (`Aboard::Holds`: a third of a
+  second behind, so that it is a hand that turns it) and widens its lens where they need it. If the barrel comes within 20 degrees
+  of it, it cuts. In six battles (15 such shots, the guns up to 95 degrees round as they open) none came nearer than 39.
+
+Off, or on a ship without a measured file (`Content/Models/Ships/Mounts`), the guns stand as built and all is as before.
 
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
@@ -100,8 +119,10 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 - `Tools/sea_grand/run.sh`: the shaking, the hour and its light, and the scene's lines (seconds).
 - `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
   pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact.
-- `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute); six of
-  `sea_director`'s battles are filmed with those shots, and it looks whether the gun fires and men go over while they last.
+- `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
+  gun that turns at six turns between those it was baked at; six of `sea_director`'s battles are filmed with those shots, with the
+  guns as built and with guns that turn, and it looks whether the gun fires, whether men go over, and where the barrel points
+  while they last.
 - `Tools/sea_live/run.sh`, `Tools/sea_admiral/run.sh`: the desk and the clock behind it, unchanged without the row.
 
 ## Owed on the Mac
@@ -110,4 +131,5 @@ The light under a sun at 6 to 12 degrees with the stronger sky light (too dark, 
 between two quiet shots (up to 90 seconds of rules and trails in one picture), the shaking at 60 pictures a second, the shots at the water
 beside a real hull, the tags over ships while the picture leans, and frames a second with and without. For
 `seaaboard`: the men's faces and clothes from 5 m, the cut to a ship whose nearest form has only just come, and whether the gun's
-flash and smoke hide its crew.
+flash and smoke hide its crew; with `seagunsturn`, how long the picture of the cut itself takes (it lays ships, guns and men
+twice), and that no gun swings round in the first moments of a shot.

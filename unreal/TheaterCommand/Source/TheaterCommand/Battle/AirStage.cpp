@@ -3306,18 +3306,64 @@ void AAirStage::Advance(double Now)
 	}
 }
 
+bool AAirStage::EyeNow(FEyeSeen& Out) const
+{
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	if (!Player || !Player->PlayerCameraManager)
+	{
+		return false;
+	}
+	Player->GetViewportSize(Out.Wide, Out.Tall);
+	if (EyeCut)
+	{
+		Out.At = EyeCut->At;
+		Out.Ahead = EyeCut->Ahead;
+		Out.Lens = EyeCut->Lens;
+		return true;
+	}
+	Out.At = Player->PlayerCameraManager->GetCameraLocation();
+	Out.Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
+	Out.Lens = Player->PlayerCameraManager->GetFOVAngle();
+	return true;
+}
+
+void AAirStage::CutTo(const FVector& Eye, const FVector& Ahead, double Lens, double Now, int32 Id, const TArray<TPair<int32, FVector>>& Aims)
+{
+	FEyeSeen Seen;
+	Seen.At = Eye;
+	Seen.Ahead = Ahead;
+	Seen.Lens = Lens;
+	EyeCut = &Seen;
+	ShowNearOrFar();
+	if (FineShips.IsValid())
+	{
+		ShowFine();
+	}
+	if (bGunsTurn)
+	{
+		GunsChosenAt = -1.0; // (others are the nearest now)
+		TurnGuns(Now);
+		GunsAreOn(Id, Aims, Now);
+	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now); // (after her guns, which her men stand by)
+	}
+	EyeCut = nullptr;
+}
+
 void AAirStage::ShowNearOrFar()
 {
 	// Each ship with the modeller's two models shows the near one while the camera is within about 15 of her lengths
 	// (a destroyer 1.7 km, a submarine 1 km), the far one past it, with a tenth either way so that she does not flicker
 	// between them at the edge.
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Seen;
+	if (!EyeNow(Seen))
 	{
 		return;
 	}
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+	const FVector Eye = Seen.At;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -3599,17 +3645,15 @@ bool AAirStage::DrawFine(FShip& Ship, ShipFineCore::Form Which)
 
 void AAirStage::ShowFine()
 {
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Now;
+	if (!EyeNow(Now))
 	{
 		return;
 	}
 	FineShips->Tidy(FPlatformTime::Seconds());
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation(), Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
-	const double Lens = Player->PlayerCameraManager->GetFOVAngle();
-	int32 Wide = 0, Tall = 0;
-	Player->GetViewportSize(Wide, Tall);
+	const FVector Eye = Now.At, Ahead = Now.Ahead;
+	const double Lens = Now.Lens;
+	const int32 Wide = Now.Wide;
 	std::vector<ShipFineCore::Seen> Seen;
 	for (const TPair<int32, FShip>& Pair : Ships)
 	{
