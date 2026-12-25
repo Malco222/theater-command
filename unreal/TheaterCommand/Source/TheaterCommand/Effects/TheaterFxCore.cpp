@@ -6256,18 +6256,42 @@ namespace TheaterFx
 			B.Rise = Up1;
 			B.Gravity = 0.6 * Up1 / B.Life;
 			B.Vel = bUp ? ZUp * (0.4 * OutAt) + Vec(M.D.Bell(), M.D.Bell(), 0.0) * 0.5 : Way * Speed + Side * (0.35 * M.D.Bell()) - ZUp * (0.92 * Up1);
-			// (her side keeps the wind off it at first. What of the wind goes along her has it bit by bit; what goes at her side
-			// or off it, only once the smoke is up past her edge: it never goes in through her plates)
+			// (her side keeps the wind off it at first. What blows off her takes it once it is out from under her edge; what blows on to
+			// her pins it to her plates, and has it only when it has climbed past them: it never goes in through them. What goes
+			// along her has it bit by bit)
 			const Vec Air = Vec(Wind.X, Wind.Y, 0.0) * Blown;
-			const double Across = bUp ? 0.0 : Air.Dot(Way), Shelter = Across < 0.0 ? 1.0 : 0.4;
-			const double Hides = std::min(bUnder ? 0.85 * Clears : Shelter * std::max(Clears, 2.0), 0.6 * B.Life);
+			const double Across = bUp ? 0.0 : Air.Dot(Way), Hides = std::min(bUnder ? 0.85 * Clears : 0.4 * std::max(Clears, 2.0), 0.6 * B.Life);
+			const Vec Along2 = bUp ? Air : Air - Way * Across, Lifts = ZUp * ((Rise - Up1) * (B.Life - Hides));
 			B.Windage = 0.0;
-			B.Sweep = (Air - (bUp ? Vec() : Way * Across)) * (B.Life / 1.5);
 			B.SweepFrom = 0.0;
 			B.SweepFor = B.Life;
-			B.Drift = Way * (bUp ? 0.0 : Across * (B.Life - Hides)) + ZUp * ((Rise - Up1) * (B.Life - Hides));
 			B.DriftFrom = Hides;
 			B.DriftFor = 1.35 * (B.Life - Hides);
+			if (Across >= 0.0)
+			{
+				B.Sweep = Along2 * (B.Life / 1.5);
+				B.Drift = Way * (Across * (B.Life - Hides)) + Lifts;
+			}
+			else
+			{
+				if (!bUnder)
+				{
+					B.DriftFrom = 0.0;
+					B.DriftFor = 1.35 * B.Life;
+				}
+				B.Drift = Along2 * (B.Life - B.DriftFrom) + Lifts;
+				B.SweepFrom = B.Life;
+				for (double T2 = Hides; T2 < 0.95 * B.Life; T2 += 0.1)
+				{
+					if (WhereOwn(B, T2).Z - B.From.Z + Up > M.Is.Over + 0.3 * B.RMid)
+					{
+						B.SweepFrom = T2;
+						break;
+					}
+				}
+				B.SweepFor = std::max(0.1, B.Life - B.SweepFrom);
+				B.Sweep = B.SweepFrom < B.Life ? Way * (Across * B.SweepFor / 1.5) : Vec();
+			}
 			B.Col = Young.Mix(Aged, static_cast<float>(0.5 * (1.0 - Strong))) * M.D.U(0.86, 1.1);
 			B.Col2 = Aged * M.D.U(0.92, 1.08);
 			B.Alpha = 0.5 + 0.45 * Strong;

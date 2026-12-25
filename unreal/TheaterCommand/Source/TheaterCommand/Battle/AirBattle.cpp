@@ -2204,6 +2204,13 @@ bool AAirBattle::Open(const FString& Why)
 			GroundFx->LayOver(TEXT("battle-fx-air-shipbits.json"));
 			UE_LOG(LogTheater, Display, TEXT("Air battle: what strikes a ship tears deck, planks and plates off her (-TheaterAirNoShipDebris: as before)."));
 		}
+		// (AIR-SCENE.md item 177; the owner, 25 December 2026, of a struck carrier: "Shouldn't smoke be coming out of the windows?
+		// It's not just coming out a random side of the ship")
+		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoHullSmoke")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-hullsmoke.json"));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a ship that is hit smokes out of her own windows, doors, hangars and gun ports (-TheaterAirNoHullSmoke: as before)."));
+		}
 		// (AIR-SCENE.md item 163: a level raid's bombs on a town, seen from more than 500 m, each a flash in a column of dark
 		// dust from the filmed smoke; from low over the town only the first fifteen of a hundred had been drawn at all)
 		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombDust")))
