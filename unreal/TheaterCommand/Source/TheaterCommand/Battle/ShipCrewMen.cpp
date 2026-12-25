@@ -60,6 +60,9 @@ namespace ShipCrew
 			{ "tread", "tread", 0.f, 2.f, true, 12, 0.f },
 			{ "sidle", "idle", 0.f, 1.f, true, 16, 0.f },
 			{ "sidle_low", "idle", 0.f, 1.f, true, 16, 0.f },
+			{ "sit_deck", "sit_raft", 0.f, 6.f, true, 16, 0.f },
+			{ "rise", "idle", 0.f, 1.f, false, 12, 0.f },
+			{ "don", "idle", 0.f, 1.8f, false, 18, 0.f },
 		};
 		const MoveRow& RowOf(Move What) { return Rows[static_cast<size_t>(What)]; }
 
@@ -225,6 +228,19 @@ namespace ShipCrew
 				D.Do.Left = { { 0.10f, -0.34f, 0.92f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
 				LookAt(-0.6f, 0.f);
 				break;
+			case Move::Don:
+			{
+				// (up from before his chest with it, onto his head, a tug at the rim; then the strap under his chin)
+				const Stop Path[] = { { 0.f, { 0.27f, 0.13f, -0.34f } }, { 0.16f, { 0.27f, 0.13f, -0.30f } }, { 0.38f, { 0.05f, 0.17f, 0.19f } }, { 0.48f, { 0.03f, 0.155f, 0.075f } }, { 0.56f, { 0.03f, 0.155f, 0.06f } },
+					{ 0.68f, { 0.095f, 0.03f, -0.125f } }, { 0.88f, { 0.095f, 0.03f, -0.12f } }, { 1.f, { 0.20f, 0.12f, -0.30f } } };
+				const Vec3 At = Along(Path, 8, U);
+				const float W = Ease(U / 0.14f) * (1.f - Ease((U - 0.86f) / 0.14f));
+				D.bHands = true;
+				D.Do.Left = { { At.X, -At.Y, At.Z }, { 0.f, 1.f, 0.f }, W, Work::Helmet };
+				D.Do.Right = { { At.X, At.Y, At.Z }, { 0.f, -1.f, 0.f }, W, Work::Helmet };
+				D.Do.Bow = 0.10f * W;
+				break;
+			}
 			case Move::Slide:
 				D.bHands = true;
 				D.Do.Left = { { 0.22f, 0.f, 1.90f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
@@ -381,8 +397,14 @@ namespace ShipCrew
 				const float Time = What == Move::Sit ? 0.30f * Of.Long : What == Move::Fire || bSidles ? 0.f : U * Turns * Of.Long;
 				LandMen::Sample(Of, Time, P);
 			}
+			if (const int Sits = What == Move::Rise ? S.ClipIndex(RowOf(Move::SitDeck).Clip) : -1; Sits >= 0)
+			{
+				LandMen::Pose Down, Up = P;
+				LandMen::Sample(S.Clips[static_cast<size_t>(Sits)], 0.f, Down);
+				LandMen::Blend(Down, Up, Ease(U), P);
+			}
 			LandMen::BoneFrames(S, P, Out.Bones);
-			const bool bHangs = What != Move::Sit && What != Move::Climb && What != Move::Slide && What != Move::Plunge && What != Move::Swim && What != Move::Tread;
+			const bool bHangs = What != Move::Sit && What != Move::Climb && What != Move::Slide && What != Move::Plunge && What != Move::Swim && What != Move::Tread && What != Move::SitDeck && What != Move::Rise;
 			if (bHangs) ArmsOut(S, Out.Bones, 0.12f);
 			if (What == Move::Sidle) Sidles(S, Out.Bones, U, 0.06f, 0.f);
 			else if (What == Move::SidleLow) Sidles(S, Out.Bones, U, 0.36f, 0.07f);

@@ -57,6 +57,9 @@ namespace ShipCrew
 		Tread,
 		Sidle,    // at the shoulder rests of a gun that turns: a step to his right as he goes round with her (backward: to his left)
 		SidleLow, // the same, crouched under a gun that points high, looking up along her
+		SitDeck,  // sitting on the deck, off watch
+		Rise,     // from there to his feet
+		Don,      // his helmet onto his head, and its strap
 		Count
 	};
 	constexpr int Moves = static_cast<int>(Move::Count);
@@ -104,6 +107,7 @@ namespace ShipCrew
 		uint32_t Helmet = 0;  // its paint, 0xRRGGBB; 0: his cap
 		Job For = Job::Hand;
 		int Share = 1;        // of the men with that job, how many wear this one
+		int Same = -1;        // the look he wears once his helmet is on, where this is that one with his cap; else none
 	};
 	/** A navy's looks. Nation as SeaSailors::ArmyOf takes it, or FRA. bCarrier: her flight deck's men in their coloured jerseys
 	 * where the navy had them; bWhites: summer in warm water (SeaSailors::SummerWhites). */
