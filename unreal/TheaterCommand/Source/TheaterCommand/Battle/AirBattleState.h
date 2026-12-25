@@ -321,6 +321,10 @@ struct FAirBattleState
 	 * -TheaterAirOldSplash: as before. Said anew as each battle opens. */
 	bool bFilmWater = false;
 	bool bRiverMud = false; // (the ground kit holds the row of a bomb in a river: AIR-SCENE.md item 163)
+	/** An aircraft that crashes goes up in her petrol and lies burning (AIR-SCENE.md item 191; -TheaterAirOldCrash: as before);
+	 * how many whole heavies have, and how many fighters and pieces, for the numbers of their fires (AAirBattle::WreckBurns). */
+	bool bRealCrash = false;
+	int WrecksBig = 0, WrecksSmall = 0;
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;

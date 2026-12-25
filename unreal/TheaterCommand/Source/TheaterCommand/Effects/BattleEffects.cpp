@@ -767,6 +767,19 @@ void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const 
 	});
 }
 
+void FBattleEffects::AirCrash(int32 Id, const FVector& WorldAt, float SpanMetres, const FVector& Velocity, const FString& Ground, const FString& Kind, double UntilSeconds)
+{
+	Do([=, this]()
+	{
+		Core.AirCrash(Time(), Id, ToFx(WorldAt), SpanMetres, ToFx(Velocity), Named(Ground).c_str(), Named(Kind).c_str(), UntilSeconds);
+	});
+}
+
+bool FBattleEffects::HasAirCrash(const FString& Kind) const
+{
+	return Core.HasAirCrash(Named(Kind).c_str());
+}
+
 void FBattleEffects::BurnOut(int32 Id, float OverSeconds, const FString& How)
 {
 	Do([=, this]()

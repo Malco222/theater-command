@@ -253,6 +253,14 @@ public:
 	 * aeroplane's, a truck's), of which the fire keeps a little. Call it at the moment the fuel goes; a fire that
 	 * burns on after it is Burn's, called with it. Goes: of a ship under way it goes up on, as ShellOfSize's. */
 	void FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	/** An aircraft flown into the ground at WorldAt (AIR-SCENE.md item 191): earth thrown up ahead of her, her petrol going up in
+	 * balls of fire along the way she was going, burning scraps, and her wreck alight under a black column of its own. That fire
+	 * is one with OilFire's: Id is the caller's own, a second crash of the same Id puts the first one's out, and so does OilStop;
+	 * UntilSeconds, on Tick's clock, when it goes out by itself (0: until then). SpanMetres: how wide she was. Velocity: how she
+	 * struck. Ground: as ShellOfSize's. Kind: plane, piece, scrap, belly or water, the recipe's air_crash rows; only where
+	 * HasAirCrash(Kind), else it draws nothing. */
+	void AirCrash(int32 Id, const FVector& WorldAt, float SpanMetres, const FVector& Velocity, const FString& Ground, const FString& Kind, double UntilSeconds = 0.0);
+	bool HasAirCrash(const FString& Kind) const;
 	/** The crew puts that fire out over OverSeconds (0: the recipe's 6 to 12 s): its flames are eaten back from the
 	 * edges to the seat, shrinking steadily and never all gone and back; a dull glow and small flickering embers
 	 * stay 10 to 20 s; its smoke pales from black through grey to grey-white and is gone inside about a minute. How "water" (a ship's hoses: a surge of white steam at the
