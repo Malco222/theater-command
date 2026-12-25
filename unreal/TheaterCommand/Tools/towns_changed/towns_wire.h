@@ -11,6 +11,9 @@ struct FTownWire // (FMiniatureMesh::FTownSite, field for field: cut.py stops if
 	int32_t Tier, Factories, Ruined, Seed, Look, Landmark;
 	bool bQuay;
 	double QuayX, QuayY, SeaBearing;
+	int32_t Berths; // (these three and Sea: only where the sources have the quays along the shore, HAS_QUAYS; else as a site comes)
+	bool bQuayLow;
+	double QuayBack;
 	bool bPlots;
 	double PlotsNear, PlotsTurn;
 	bool bPacked;
@@ -20,6 +23,7 @@ struct FTownWire // (FMiniatureMesh::FTownSite, field for field: cut.py stops if
 	void* Asked;
 	void (*Ground)(void* Asked, double X, double Y, double Lift, double* Out);
 	bool (*Dry)(void* Asked, double X, double Y);
+	bool (*Sea)(void* Asked, double X, double Y); // (null: the site was given none)
 };
 
 struct FTownLists // (a model's lists as they stand: places and facings three numbers each, a tree four, a colour four bytes B G R A)

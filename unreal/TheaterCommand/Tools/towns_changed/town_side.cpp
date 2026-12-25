@@ -22,6 +22,7 @@
 #include "Campaign/MapTowns.h"
 #include "Campaign/StreetLife.h"
 #include "towns_wire.h"
+#include "towns_has.inc"
 
 namespace TownSide
 {
@@ -63,6 +64,12 @@ void TownSideTownship(void* Model, bool bTrim, bool bTrimTrees, bool bWindows, c
 	Site.bQuay = W.bQuay;
 	Site.Quay = FVector2D(W.QuayX, W.QuayY);
 	Site.SeaBearing = W.SeaBearing;
+#if defined(HAS_QUAYS)
+	Site.Berths = W.Berths;
+	Site.bQuayLow = W.bQuayLow;
+	Site.QuayBack = W.QuayBack;
+	if (W.Sea) { Site.Sea = [&W](double X, double Y) { return W.Sea(W.Asked, X, Y); }; }
+#endif
 	Site.bPlots = W.bPlots;
 	Site.PlotsNear = W.PlotsNear;
 	Site.PlotsTurn = W.PlotsTurn;

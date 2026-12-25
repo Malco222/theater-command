@@ -21,6 +21,10 @@
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignTerrain.h"
 #include "towns_wire.h"
+#include "towns_has.inc"
+#if defined(HAS_QUAYS)
+#include "Campaign/MapQuays.h" // (the quay's sums, the game's own: tc.Map.TrueQuays)
+#endif
 
 #include <cstdarg>
 #include <cstdio>
@@ -183,6 +187,21 @@ struct FMiniatureMesh
 		W.CentreX = Site.Centre.X; W.CentreY = Site.Centre.Y; W.Radius = Site.Radius; W.Unit = Site.Unit; W.MapUnit = Site.MapUnit;
 		W.Tier = Site.Tier; W.Factories = Site.Factories; W.Ruined = Site.Ruined; W.Seed = Site.Seed; W.Look = Site.Look; W.Landmark = Site.Landmark;
 		W.bQuay = Site.bQuay; W.QuayX = Site.Quay.X; W.QuayY = Site.Quay.Y; W.SeaBearing = Site.SeaBearing;
+		W.Berths = 3; W.bQuayLow = false; W.QuayBack = 0.0; W.Sea = nullptr;
+#if defined(HAS_QUAYS)
+		W.Berths = Site.Berths; W.bQuayLow = Site.bQuayLow; W.QuayBack = Site.QuayBack;
+		if (Site.Sea)
+		{
+			W.Sea = [](void* Asked, double X, double Y)
+			{
+				const unsigned long long Began = Ticks();
+				const bool bSea = static_cast<const FTownSite*>(Asked)->Sea(X, Y);
+				++GDryAsked;
+				GAskedTicks += Ticks() - Began;
+				return bSea;
+			};
+		}
+#endif
 		W.bPlots = Site.bPlots; W.PlotsNear = Site.PlotsNear; W.PlotsTurn = Site.PlotsTurn; W.bPacked = Site.bPacked;
 		W.Arms = Site.Arms.GetData(); W.ArmsNum = Site.Arms.Num();
 		W.bFar = Site.bFar; W.bGrand = Site.bGrand; W.bGrandFar = Site.bGrandFar;
@@ -273,6 +292,17 @@ struct ACampaignMapActor
 	TMap<int32, FVector2D> TownQuays;
 	TArray<FTownGround> TownGrounds;
 
+#if defined(HAS_QUAYS)
+	// (tc.Map.TrueQuays and tc.Map.TrueSeats, both 1 as they come: the quay seated by the game's own SeatQuay, cut with
+	// what it asks of the chart; and no floor of a town out over the water)
+	mutable TArray<FBox2D> LandBoxes;
+	TMap<int32, FSeatedQuay> SeatedQuays;
+	static bool TrueQuaysWanted() { return true; }
+	static bool TrueSeatsWanted() { return true; }
+	void BoxLands() const;
+	bool ChartSeaAt(const FVector2D& At) const;
+	bool SeatQuay(int32 RegionId, double Reach, double Size, bool bWas, FVector2D& Quay, double& Bearing, int32& Ships);
+#endif
 	static bool BigWorksWanted() { return GBigWorks; }
 	static bool GrandCitiesWanted() { return GGrand; }
 	static bool GrandCitiesFarWanted() { return GGrandFar; }
