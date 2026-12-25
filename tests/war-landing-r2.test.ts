@@ -171,6 +171,18 @@ describe('Promised landings: what comes of them', () => {
     noteSea(g, 'FRA', 1, { foe: 'ITA', quay: quayOf(g).id, have: 3, need: 3 });
     expect(M.landingNow(g, v)).toMatch(/turned on Italy/);
   });
+  it('peace with that enemy: the promise falls away, and nobody has broken a word', () => {
+    const g = war();
+    force(g);
+    const v = promise(g), n = g.nations;
+    n.FRA.atWar = n.FRA.atWar.filter((e) => e !== 'GER');
+    n.GER.atWar = n.GER.atWar.filter((e) => e !== 'FRA');
+    M.reweigh(g, 'FRA');
+    expect(v.end).toBeUndefined();
+    M.judge(g);
+    expect(v.end).toBe('off');
+    expect(M.wordOf(g, 'FRA')).toEqual([0, 0]);
+  });
   it('a disloyal ally may never have meant it, unless its staff was planning that landing anyway', () => {
     const g = war();
     force(g);

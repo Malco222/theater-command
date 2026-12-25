@@ -813,6 +813,8 @@ export function reweigh(g: Game, nat: string): void {
   if (!meetingOn(g) || g.human === null || nat === g.human) return;
   for (const v of openPledges(g, nat)) {
     if (v.met || g.turn === v.made) continue;
+    // (Peace with that enemy, or his fall: nobody broke a word. The month's judgement closes it.)
+    if (v.enemy && !atWar(g, nat, v.enemy)) continue;
     const why = secondThoughts(g, v);
     if (why) broke(g, v, why);
   }
