@@ -145,6 +145,7 @@ import { brokenWords, tableAct, tableRow } from './war-table';
 import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/campaign/secondfront';
 import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarmy';
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
+import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
@@ -1557,6 +1558,7 @@ function drawView(step = false) {
     secondfront: secondFrontOn(s), // (release 2, secondfront.ts: the second front comes when the map says so)
     ownarmy: ownArmyOn(s), // (release 2, ownarmy.ts: an offensive needs an army of its own)
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
+    colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
@@ -14328,6 +14330,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = hitBackHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'colonyhelprule') {
+    // (Release 2, colonyhelp.ts: a computer country ships field corps it can spare to ground of its own overseas that an
+    // enemy comes at by land. The computer opponent thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setColonyHelp(s, on);
+    note = colonyHelpHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'sidewarrule') {
     // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
     // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
@@ -15990,6 +16000,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   ownarmyrule: (s) => setOwnArmy(s, true),
   // (Release 2, hitback.ts: armies under attack hit back; switched in any month.)
   hitbackrule: (s) => setHitBack(s, true),
+  // (Release 2, colonyhelp.ts: help for threatened colonies; switched in any month.)
+  colonyhelprule: (s) => setColonyHelp(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)

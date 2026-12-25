@@ -82,7 +82,7 @@
 import data from '../../data/campaign/secondfront.json';
 import type { Game } from './types';
 
-export const SECONDFRONT = data as unknown as { hold: number; guard: { cover: number; waves: number; least: number; keep: number }; plan: { stand: number; fit: number; atlantic: number; army: number; clear?: number; wait?: number; reach?: number } };
+export const SECONDFRONT = data as unknown as { hold: number; guard: { cover: number; waves: number; least: number; keep: number }; plan: { stand: number; fit: number; atlantic: number; army: number; clear?: number; wait?: number; reach?: number; far?: number } };
 
 /** The rule is in play in this campaign. */
 export const secondFrontOn = (g: Game): boolean => g.flags.open === 1 && g.flags.secondfront === 1;

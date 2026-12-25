@@ -325,6 +325,24 @@ describe('The second front by the map, the plan: the armies abroad', () => {
     expect(named(desert(true, 43))).toEqual({ quay: 'Alexandria', foe: 'ITA' });
   });
 
+  it('a landing on a mainland is the ground within plan.far marches of its harbour: a front farther off is no business of the beach', () => {
+    // (Britain ashore in the Cotentin on the first day's chart: France's ground runs from there to the German frontier.)
+    const lodged = (on: boolean): Game => { const g = desert(on); g.byName.Cotentin.ctrl = 'UK'; g.flags['st:lodged:UK:o'] = g.byName.Cotentin.id + 1; return g; };
+    expect(P.far).toBeGreaterThanOrEqual(15);
+    expect(lodgment(lodged(false), 'UK', 1)?.at.name).toBe('Cotentin');
+    expect(lodgment(lodged(true), 'UK', 1)?.at.name).toBe('Cotentin');
+    // (The same frontier counted as too far: on, the landing is over; off, the table's number is not read.)
+    const was = P.far;
+    try {
+      P.far = 2;
+      expect(lodgment(lodged(true), 'UK', 1)).toBeNull();
+      expect(lodgment(lodged(false), 'UK', 1)?.at.name).toBe('Cotentin');
+      // (No number: no limit.)
+      P.far = 0;
+      expect(lodgment(lodged(true), 'UK', 1)?.at.name).toBe('Cotentin');
+    } finally { P.far = was; }
+  });
+
   it('a landing in a colony overseas is the ground near its harbour: short only against the enemy army next to it, and over once no enemy ground is near', () => {
     const lodged = (on: boolean, italians: string | null = null): Game => { const g = desert(on, 30, italians); g.flags['st:lodged:UK:o'] = g.byName.Berbera.id + 1; return g; };
     const short = (g: Game): boolean | null => lodgment(g, 'UK', 1)?.short ?? null;

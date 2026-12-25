@@ -201,7 +201,7 @@ function find(g: Game, nat: string, theatre: (r: Region) => boolean): SideArmy[]
  * The strength of an enemy's field corps in one province as a staff reckons it, in divisions at full strength: what
  * its side can see there, and on ground out of its sight that he holds what it reckons he has there.
  */
-function foeAt(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
+export function foeAt(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
   const his = (u: Corps): boolean => !u.dead && atWar(g, u.nat, nat) && u.kind !== 'fort' && u.kind !== 'eng';
   if (!eye) return r.units.reduce((s, u) => s + (his(u) ? u.divs * u.str : 0), 0);
   const seen = reckonSeen(g, eye, r, his).reduce((s, x) => s + x.divs, 0);
@@ -210,15 +210,16 @@ function foeAt(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
 
 /**
  * What an army overseas can spare for the front at home, in divisions at full strength: what stands on its ground above
- * 'cover' times the enemy its staff knows of there or next door, and above 'stay' divisions.
+ * 'cover' times the enemy its staff knows of there or next door, and above 'stay' divisions. (colonyhelp.ts asks the
+ * same of an army with nobody left to fight, by its own table.)
  */
-export function spareIn(g: Game, nat: string, eye: StaffEye | null, ground: ReadonlySet<number>): number {
+export function spareIn(g: Game, nat: string, eye: StaffEye | null, ground: ReadonlySet<number>, K: { stay: number; cover: number } = SIDEWAR): number {
   const near = new Set(ground);
   for (const id of ground) for (const j of g.regions[id].nb) near.add(j);
   let foe = 0, ours = 0;
   for (const id of near) foe += foeAt(g, nat, g.regions[id], eye);
   for (const id of ground) for (const u of g.regions[id].units) if (u.nat === nat && field(u)) ours += u.divs * u.str;
-  return ours - Math.max(SIDEWAR.stay, SIDEWAR.cover * foe);
+  return ours - Math.max(K.stay, K.cover * foe);
 }
 
 /** The Options switch. (Off, the side staffs' memory goes with it: the save keeps nothing of the rule.) */
