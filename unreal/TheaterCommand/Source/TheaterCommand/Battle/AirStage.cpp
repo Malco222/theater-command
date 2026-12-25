@@ -1,5 +1,6 @@
 #include "Battle/AirStage.h"
 
+#include "Battle/AirBreakers.h"
 #include "Battle/AirCaps.h"
 #include "Battle/AirShine.h"
 #include "Battle/AirFeed.h"
@@ -3952,7 +3953,7 @@ bool AAirStage::SameWaves(UMaterialInstanceDynamic* To) const
 	return true;
 }
 
-void AAirStage::AirWaves()
+void AAirStage::AirWaves(bool bBreakers)
 {
 	const FLinearColor ReadA = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamA")) : FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
 	const FLinearColor ReadB = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamB")) : ReadA;
@@ -3967,8 +3968,8 @@ void AAirStage::AirWaves()
 		const float By = static_cast<float>(1.0 / Times);
 		return FLinearColor(Read.R * By, Read.G * By, Read.B * By, Read.A);
 	};
-	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, AirCaps::Small));
-	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, AirCaps::Large));
+	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, bBreakers ? AirCaps::BreakersSmall : AirCaps::Small));
+	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, bBreakers ? AirCaps::BreakersLarge : AirCaps::Large));
 	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
 	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(AirCaps::Near * WorldPerMetre));
 	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(AirCaps::Span * WorldPerMetre));
@@ -3994,10 +3995,36 @@ void AAirStage::AirWaves()
 	{
 		TearCaps(SeaLace);
 	}
-	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
-	SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
-	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
-		bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+	if (!bBreakers)
+	{
+		SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
+		SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
+		UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
+			bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+		return;
+	}
+	// (item 178: each a crest that topples, with its foam behind it, painted as it is; the picture the material reads is another,
+	// the material the same)
+	if (!SeaBreakers)
+	{
+		const double Began = FPlatformTime::Seconds();
+		const std::vector<uint8_t> Painted = AirBreakers::Paint(AirCaps::BreakersSide, AirCaps::BreakersMetres, AirCaps::Breakers);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(AirCaps::BreakersSide * AirCaps::BreakersSide);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Painted[K * 4], Painted[K * 4 + 1], Painted[K * 4 + 2], Painted[K * 4 + 3]);
+		}
+		SeaBreakers = CampaignTextures::Create(AirCaps::BreakersSide, AirCaps::BreakersSide, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaBreakers")));
+		UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves' own picture painted in %.0f ms."), 1000.0 * (FPlatformTime::Seconds() - Began));
+	}
+	SeaInk->SetTextureParameterValue(TEXT("Foam"), SeaBreakers);
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), static_cast<float>(bTears ? AirCaps::BreakersLace : 0.0));
+	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(AirCaps::BreakersShare));
+	SeaInk->SetScalarParameterValue(TEXT("TailShare"), 1.0f);
+	SeaInk->SetVectorParameterValue(TEXT("HeadColour"), FLinearColor(AirCaps::Crest[0], AirCaps::Crest[1], AirCaps::Crest[2], 1.0f));
+	SeaInk->SetVectorParameterValue(TEXT("TailColour"), FLinearColor(AirCaps::Stain[0], AirCaps::Stain[1], AirCaps::Stain[2], 1.0f));
+	UE_LOG(LogTheater, Display, TEXT("Stage: each breaking wave a crest with its foam behind it (AIR-SCENE.md item 178; -TheaterAirCutCaps: as torn chips, before)."));
 }
 
 void AAirStage::AirShine()

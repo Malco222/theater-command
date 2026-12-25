@@ -129,8 +129,9 @@ public:
 	bool SameWaves(UMaterialInstanceDynamic* To) const;
 	/** The breaking waves as an air battle's eye sees them, from the wave tops to a few kilometres up (the air scene's, after Raise;
 	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
-	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */
-	void AirWaves();
+	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. bBreakers: each painted as a wave breaks, a
+	 * crest with its foam behind it (Battle/AirBreakers.h, item 178), hardly torn. Nothing where the sea lies still. */
+	void AirWaves(bool bBreakers = false);
 	/** The sun on the sea as an air battle's eye sees it, fine sparkle that thins out softly (the air scene's, after Raise;
 	 * Battle/AirShine.h, AIR-SCENE.md item 167). Never called, as by Pearl Harbor, Midway and the sea battles: the sea as made. Nothing
 	 * where it lies still. */
@@ -502,6 +503,9 @@ private:
 	/** What tears the whitecaps under an air battle (FleetSwell::MakeLace), made once, AirWaves. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaLace;
+	/** The breaking waves under an air battle (AirBreakers::Paint), made once, AirWaves. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> SeaBreakers;
 	/** Its shore: where the water lies calm, in a lee, open to the ocean, and how far from the edge (SeaFace::MakeShore),
 	 * made from this stage's land, reef and works when it is raised. */
 	UPROPERTY()

@@ -948,6 +948,11 @@ static void EngineOutRead(AirShow::Show& Show)
 	UE_LOG(LogTheater, Display, TEXT("Air battle: %s"), Show.EngineSpent()
 		? TEXT("a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes (-TheaterAirSmokeForever: neither)")
 		: TEXT("a dead engine smokes on for as long as she flies, as before (-TheaterAirSmokeForever)"));
+	// (AIR-SCENE.md item 176; Brian, 25 December: "remember parachutes and realistic graphics if they can bail out")
+	Show.SetBail(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldChutes")), AirShow::Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: %s"), Show.Bail()
+		? TEXT("crews who bail out leave by their own hatches and come down under parachutes that stream out and fill (-TheaterAirOldChutes: as before)")
+		: TEXT("crews who bail out as before (-TheaterAirOldChutes)"));
 	if (Show.EngineOut())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"An engine dies where you can see it\" (flyEngineOut) on: a bomber's wing drops toward the engine she loses, she loses way at once, and its feathered airscrew runs down to its stop."));
@@ -2451,10 +2456,11 @@ void AAirBattle::Raise()
 			{
 				GroundFx->SetSun(Stage->TowardSun());
 			}
-			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one)
+			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one; and item 178: painted as waves
+			// break, which low over the sea the torn ones did not pass for)
 			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCaps")))
 			{
-				Stage->AirWaves();
+				Stage->AirWaves(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirCutCaps")));
 			}
 			// (AIR-SCENE.md item 167: the sun on it as sparkle, not white lumps)
 			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldShine")))
@@ -9719,6 +9725,11 @@ void AAirBattle::Draw(double Real)
 			ChuteFar = FMath::Max(600.0, Aways[MostChutes - 1]);
 		}
 	}
+	// (one man at a time, laid here and copied into the mesh; the sun as the show's axes have it)
+	static AirBail::Mesh BailMesh;
+	TArray<int32> BailAt;
+	const FVector SunHere = GetActorTransform().InverseTransformVectorNoScale(TowardSun()).GetSafeNormal();
+	const AirShow::Vec BailSun(SunHere.Y, SunHere.X, SunHere.Z);
 	for (const AirShow::Thing& T : S.Show.Things())
 	{
 		const FVector At = World(T.At.X, T.At.Y, T.At.Z);
@@ -9729,6 +9740,27 @@ void AAirBattle::Draw(double Real)
 			const double Away = FVector::Dist(At, EyeAt) / U;
 			if (Away > ChuteFar)
 			{
+				break;
+			}
+			// (a man of his own, SetBail: his way out, his fall, the silk as it fills and what he does under it; the
+			// kit's metres to the world's as World does it, X east and Y north to Y and X)
+			if (T.Man.bOn)
+			{
+				BailMesh.Clear();
+				AirBail::Draw(BailMesh, T.Man, T.At, T.Vel, T.Age, Away / Enlarged, BailSun, S.Show.BailsIn());
+				for (int32 K = 0; K < static_cast<int32>(BailMesh.Points.size()); ++K)
+				{
+					const AirShow::Vec& P = BailMesh.Points[K];
+					const AirShow::Vec& N = BailMesh.Facings[K];
+					const AirShow::Vec& Ink = BailMesh.Colours[K];
+					BailAt.Add(Things.Add(At + FVector(P.Y, P.X, P.Z) * U, FVector(N.Y, N.X, N.Z), FLinearColor(Ink.X, Ink.Y, Ink.Z).ToFColor(true)));
+				}
+				for (int32 K = 0; K < static_cast<int32>(BailMesh.Outward.size()); ++K)
+				{
+					const AirShow::Vec& Out = BailMesh.Outward[K];
+					Things.Face(BailAt[BailMesh.Triangles[K * 3]], BailAt[BailMesh.Triangles[K * 3 + 1]], BailAt[BailMesh.Triangles[K * 3 + 2]], FVector(Out.Y, Out.X, Out.Z));
+				}
+				BailAt.Reset();
 				break;
 			}
 			const int32 Sides = Away < 600.0 ? 14 : Away < 2500.0 ? 8 : 5;
@@ -11430,7 +11462,7 @@ void AAirBattle::AimEye(double Real)
 		for (const AirShow::Thing& T : S.Show.Things())
 		{
 			const FVector ChuteAt = World(T.At.X, T.At.Y, T.At.Z);
-			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && FVector::Dist(ChuteAt, ChutesWorld) < 1500.0 * U)
+			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && T.Man.Down < 0.0 && FVector::Dist(ChuteAt, ChutesWorld) < 1500.0 * U)
 			{
 				ChuteSum += ChuteAt;
 				++ChuteCount;
@@ -13373,7 +13405,7 @@ void AAirBattle::TakeShots(double Real)
 		TArray<FVector> Open;
 		for (const AirShow::Thing& T : S.Show.Things())
 		{
-			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen)
+			if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && T.Man.Down < 0.0)
 			{
 				Open.Add(World(T.At.X, T.At.Y, T.At.Z));
 			}
@@ -13664,7 +13696,7 @@ void AAirBattle::TakeShots(double Real)
 				int32 Hung = 0;
 				for (const AirShow::Thing& T : S.Show.Things())
 				{
-					if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && FVector::Dist(World(T.At.X, T.At.Y, T.At.Z), ChutesWorld) < 1500.0 * UnitsPerMetre)
+					if (T.Kind == AirShow::ThingKind::Chute && T.bOpen && T.Man.Down < 0.0 && FVector::Dist(World(T.At.X, T.At.Y, T.At.Z), ChutesWorld) < 1500.0 * UnitsPerMetre)
 					{
 						++Hung;
 					}

@@ -4487,6 +4487,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    says which: "Stage: the breaking waves of many sizes ..., torn into foam" or "whole: M_StageSea was made before it could".
    Tests: air_caps_test (the material's own sums over 300 m of sea: a third as many great white places, twice as many small ones; the
    names of its numbers against Tools/build_content.py). Picture: 18 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   (Low over the sea the torn ones still stood as scraps of paper on the Mac: item 178 has them now.)
    Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
    flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
    camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.
@@ -4795,6 +4796,26 @@ with what they send (nothing of it is in any recording today, so every golden st
    before); Tools/fx_air_ends (the trail drawn: thinner every second, nothing left hanging).
    Look for: over Bremen, a bomber that drops back with an engine out: dark smoke for half a minute, then puffs, then clean air behind a propeller that stands still. Wrong: smoke cut off all at
    once, a clean engine whose propeller spins on, a propeller that stops while its engine still burns, or an engine that comes back to life.
+176. **Crews who bail out** (release 2, 25 December 2026; the owner: "remember parachutes and realistic graphics if they can bail out"). What was wrong: a parachute appeared in the air under a falling aircraft, a
+   cone on a stick, 1.6 s later open, and was gone as it touched the ground. How many get out and when each canopy opens is the battle's, and stays so. Now each is a man (AirShow::Show::SetBail,
+   Battle/AirBail.h, no engine lines in it):
+   - **his way out**: a fighter's pilot and a carrier plane's crew climb out of the seat and go over the side, the hood gone first; a heavy bomber's men by the nose hatch, the bomb bay, the side door and
+     the tail hatch, a two-engined one's by the floor, the nose and the side, one after another, each hatch's door off with the first. He goes at her speed, is slowed by the air as a man is, turns over
+     as he falls, and passes her tail wide of it, however she spins;
+   - **his canopy**: he pulls after a free fall of 0.6 to 2.3 air seconds; the silk streams out in half a second, fills from the crown in 0.8, squids and springs, and is full on the battle's own
+     moment, to the frame, with the crack of it there; it swings him, less and less, and carries him with the smoke's wind at 6 to 10 m/s down;
+   - **down**: on land he folds at the knees and the silk falls over downwind; in the sea it spreads on the water beside a man in a yellow vest. Seen for 150 air s;
+   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 4,500 triangles within
+     60 m, 1,400 at 400 m, 480 at 1.2 km and 100 far off, all in the one mesh of small things.
+   A man too near the ground for an open canopy leaves sooner, and from under 100 m is not shown: nobody is ever seen to come to harm, as before. Looks only; the dice are thrown as they were, so every
+   aircraft, hit and fire goes as before. The crews' radio counts him for the aircraft he left (Thing::Man.From), no longer for the nearest falling one.
+   Off: -TheaterAirOldChutes (as before, to the byte). The log: "Air battle: crews who bail out leave by their own hatches and come down under parachutes that stream out and fill".
+   New content: none; TC_REBUILD: nothing.
+   Tests: Tools/air_bail/run.sh (Bremen, Midway, Oahu: off to the byte; as many men as the battle lets out, each full canopy on its moment, none down without one, 2 m or more from her tail; the same
+   way at 15 frames a second as at 120; every point and facing of what is drawn).
+   Look for: over Bremen, a B-17 going down with a string of men behind her, and their canopies opening one by one. Wrong: a man who stands still in the air, one who goes through her wing or tail, a
+   canopy black on the sunlit side or see-through from one side, lines that do not meet the silk or the man, a parachute that pops from nothing to full, or fewer pictures a second than with
+   -TheaterAirOldChutes.
 177. **Smoke comes out of a ship's own openings** (release 2, 25 December 2026; the owner, of the clip of a struck carrier: "Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the
    ship"). What was wrong: each hit smoked from its hole in the deck alone, and a carrier lost to fire had flames at places on her side that the effects kit chose by chance, on blank plate. Now:
    - **where**: the sea battles' table (SEA-STRUCK.md, Battle/ShipOpenings, Content/Data/Battle/ship-openings.json) has every porthole, door, casemate, hangar shutter, hangar end and lift of the 44 finer
@@ -4832,3 +4853,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    air minutes flown behind the black in 0.9 real seconds".
    Look for: a live raid of his own, once with the film let run out and once ended with a key: a blink, then both formations in the picture
    and the fight on. Wrong: a jerk or a half-built picture as the black lifts, the camera sweeping across the country, a bang of many shells at once, or a black that stands for more than two seconds.
+178. **Waves that break like waves** (release 2, 25 December 2026; Battle/AirBreakers.h, AirCaps.h, `AAirStage::AirWaves`). What was wrong, on the MacBook Air's Midway of 24 December, low over the sea: the breaking waves
+   lay on the water like scraps of torn paper, item 159 or not. The whitecaps' picture that every stage reads (SeaFace::MakeFoam) paints a wave as an oval of one white with a cut edge; tearing it with the lace only made
+   smaller scraps with cut edges. Now an air battle has a picture of its own, painted once as its stage is raised (1,024 points for 160 m, some 0.15 s):
+   - each wave is a **crest** that bows across the wind, thick where it topples, patchy along it, a long one breaking in lengths; its front is the only quick edge it has;
+   - **behind it** foam lies in strands that thin out up the wind to nothing;
+   - most are 1 to 3 m wide and faint, a few up to 12 m; a crest is a shade off white, and the foam it leaves has the water's own colour, paler.
+   The material is the same and so are its sums: a crest still runs, goes dull and leaves its foam as in item 159, and far off they turn to faint flecks. The lace tears them only a quarter as much.
+   Pearl Harbor's and Midway's set pieces and the sea battles keep theirs.
+   Off: -TheaterAirCutCaps (item 159's torn ones), -TheaterAirOldCaps (the sea as made). The log: "Stage: the breaking waves' own picture painted in N ms" and "Stage: each breaking wave a crest with its foam behind it".
+   New content: none; TC_REBUILD: nothing of its own (with a sea made before 24 December they are whole, and still no chips).
+   Tests: air_caps_test (the picture: the same each time, foam behind each crest and none before it, no two waves touching, no seam; the material's sums over 300 m of sea: each white crest in more than twice the pale foam
+   a torn chip had, no more of the sea white; every name against Tools/build_content.py). Picture 32 in /mnt/project-files/air-raid-looks-1224/, tool sea-waves-tool beside it.
+   Look for: at Midway, along the camera over the wave tops, small curved crests with a soft tail, here and there a big one. Wrong: a white patch with a cut edge all round, round dots in rows, a tail on the side the wind
+   blows to, or fewer pictures a second over open sea than with -TheaterAirCutCaps.
