@@ -79,10 +79,14 @@ struct FVector
 };
 inline const FVector FVector::ZeroVector{}, FVector::UpVector{ 0.0, 0.0, 1.0 }, FVector::ForwardVector{ 1.0, 0.0, 0.0 }, FVector::RightVector{ 0.0, 1.0, 0.0 };
 
+enum EForceInit { ForceInit };
 struct FBox2D
 {
 	FVector2D Min, Max;
 	FBox2D(const FVector2D& InMin, const FVector2D& InMax) : Min(InMin), Max(InMax) {}
+	explicit FBox2D(EForceInit) : Min(1.0e9, 1.0e9), Max(-1.0e9, -1.0e9) {}
+	void operator+=(const FVector2D& P) { Min = FVector2D(std::fmin(Min.X, P.X), std::fmin(Min.Y, P.Y)); Max = FVector2D(std::fmax(Max.X, P.X), std::fmax(Max.Y, P.Y)); }
+	bool IsInside(const FVector2D& P) const { return P.X > Min.X && P.X < Max.X && P.Y > Min.Y && P.Y < Max.Y; }
 };
 #define PI 3.1415926535897932
 #define check(X)
@@ -148,7 +152,7 @@ struct TArray : std::vector<T>
 	void Append(const TArray& Others) { this->insert(this->end(), Others.begin(), Others.end()); }
 	void Append(const T* From, int32 Count) { this->insert(this->end(), From, From + Count); }
 	void SetNum(int32 Count) { this->resize(static_cast<size_t>(Count)); }
-	void Reset() { this->clear(); }
+	void Reset(int32 = 0) { this->clear(); }
 	const T& Last() const { return this->back(); }
 	T* GetData() { return this->data(); }
 	T& operator[](int32 K) { return this->at(static_cast<size_t>(K)); }
