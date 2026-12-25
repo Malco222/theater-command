@@ -237,5 +237,10 @@ command my ships"), and off again with a note if the Mac's run shows it wrong or
 that has it off. `-TheaterSeaLive=<file>` opens a battle of his own straight from the
 command line (the file: `TC.customSeaStart`'s spec as JSON), `-TheaterSeaLiveDrive=<file>` plays it by itself, step by step
 (`Battle/SeaLiveDrive.h`), and `-TheaterSeaLivePictures=<folder>` says where its pictures go (`Saved/SeaLive`). Paths are the
-project folder's or whole ones. Three such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
-`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets) and carriers.
+project folder's or whole ones. Five such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
+`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets), carriers, skip (the key N) and
+orders (the row `seaorders`: BROADSIDE, every big gun on one ship, a place held under way).
+
+Where every ship fires at once (with the row `seaorders` more often), light shells far from the eye leave six of the fourteen
+standing columns of water free (`SeaShow::ColumnRoom::BigKept`): before, a cruiser's or a battleship's salvo could fall beside
+the ship being watched with no water thrown up.
