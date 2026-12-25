@@ -21,9 +21,9 @@ const body = (source: string, heading: string): string => {
 };
 
 describe('the switch', () => {
-  it('waits for his pick: off in the game and off on the ship list, which names it', () => {
+  it('is off in the game by itself and on by his pick on the ship list, which names it', () => {
     expect(field).toMatch(/TEXT\("tc\.Map\.TrueArmies"\), 0,/);
-    expect(at('Source', 'TheaterCommand', 'Release2Ship.cpp')).toMatch(/\{ TEXT\("truearmies"\), EKind::Variable, TEXT\("Map: armies in the field"\), TEXT\("(?:[^"\\]|\\.)+"\), TEXT\("tc\.Map\.TrueArmies"\), false, /);
+    expect(at('Source', 'TheaterCommand', 'Release2Ship.cpp')).toMatch(/\{ TEXT\("truearmies"\), EKind::Variable, TEXT\("Map: armies in the field"\), TEXT\("(?:[^"\\]|\\.)+"\), TEXT\("tc\.Map\.TrueArmies"\), true, /);
   });
 
   it('can be tried for one launch without either', () => {
