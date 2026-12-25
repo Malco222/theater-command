@@ -2498,6 +2498,7 @@ namespace TheaterFx
 		void LingerFrom(size_t First, const LingerRow& RowIn, double T0, const Vec& Mid, double MidWindage, double Tall);
 		void MuzzleLaid(double Now, const Vec& At, const Vec& Facing, const char* GunIn, const char* GroundIn, const GunLook* Look = nullptr);
 		void AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind);
+		bool StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell); // (what a round leaves on the skin it struck, out of the filmed smoke: air_hit.film; false, and nothing laid, without those)
 		/** One burst's flash and smoke, of the kind given. True where it was laid of filmed billows (FlakPuff), which hang by
 		 * their own row and take no linger. */
 		bool AirFlakLaid(double Now, const Vec& At, const char* Kind);

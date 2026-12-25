@@ -9060,6 +9060,192 @@ namespace TheaterFx
 		}
 	}
 
+	bool Battle::StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell)
+	{
+		// (AIR-SCENE.md item 192, with SetFilmFires alone. A 20 mm shell on an aircraft was a painted star of three points for
+		// two frames and then a soft black blob shaped like a spade, with a round clod or two; a machine gun's round one white
+		// dot. A shell bursts in or on the skin: a white flash, for a blink its burning filling, and the grey-black smoke that
+		// the slipstream draws out from there while she flies out of it; the metal it tears off, which turns over and
+		// glints as it falls behind; sparks; and for a moment the hole smokes. A bullet's flash leaves a wisp and at times a
+		// flake of paint or metal)
+		const std::string P = bShell ? "air_hit.film.shell." : "air_hit.film.round.";
+		if (!bFilmAir || !Has(P + "smoke_m.0"))
+		{
+			return false;
+		}
+		if (!std::isfinite(At.X + At.Y + At.Z) || !std::isfinite(Carry.X + Carry.Y + Carry.Z))
+		{
+			return true; // (a place or a way that is none: nothing to draw)
+		}
+		Dice D(PlaceKey(At) ^ (++Seeds * 0x9E3779B97F4A7C15ull));
+		auto Held = [&](const char* Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			const Span In{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+			return In.A + (In.B - In.A) * D.U();
+		};
+		auto Any = [&D]()
+		{
+			const double X = D.Bell(), Y = D.Bell(), Z = D.Bell();
+			return Vec(X, Y, Z);
+		};
+		const double K = std::clamp(Strike / (bShell ? 1.6 : 0.8), 0.3, 3.0), Speed = Carry.Length();
+		// (how much of the fine of it the eye can see: all within 150 m, and from 450 m on the flash and two puffs of its smoke)
+		const double Fine = bEyeKnown ? Clamp01((450.0 - (At - LastEye).Length()) / 300.0) : 1.0;
+		const Vec Way = Carry.Unit(Vec(1.0, 0.0, 0.0));
+		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(60, 58, 57)), Aged = Picture(P + "old", Rgb::FromPicture(128, 126, 122));
+		const Rgb White = Picture("air_hit.spark_colour", Rgb::FromPicture(255, 236, 180));
+		auto Film = [&](Bit& B)
+		{
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			const double From = D.U(0.0, 0.15 * FilmFrames);
+			B.FilmFrom = From + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = Vec(At.X, At.Y, At.Z - 1.0e5); // (nothing under it to stand on)
+			B.FilmPaint = 0.25;
+			B.Col = Smoke * D.U(0.8, 1.15);
+			B.Col2 = Aged * D.U(0.9, 1.1);
+			B.Hold = 1.0;
+			B.Windage = 1.0;
+		};
+		{
+			// the flash: two torn lights one over the other, a blink (a bullet's: the glow alone, its sparkle over it)
+			const double Lit = 0.5 * K * (bShell ? Held("flash_m", 0.7, 1.1, 0.05, 5.0) : Held("flash_m", 0.3, 0.6, 0.05, 5.0));
+			for (int I = 0; I < (bShell ? 2 : 1); ++I)
+			{
+				Bit B;
+				B.Born = Now;
+				B.From = At + Skin * (0.2 * Lit);
+				B.Vel = Carry;
+				B.Life = I == 0 ? 0.026 : 0.022; // (gone before she has carried it out of its own fire: a disc of light beside it)
+				B.R0 = Lit * (I == 0 ? 0.9 : 0.5);
+				B.R1 = Lit * (I == 0 ? 1.1 : 0.6);
+				B.Col = B.Col2 = I == 0 ? Rgb::FromPicture(255, 190, 104) : White;
+				B.Over = I == 0 ? 1.5 : 3.0;
+				B.Alpha = I == 0 ? 0.55 : 1.0;
+				B.FadeIn = 0.001;
+				B.Hold = 0.5;
+				B.Heart = I == 0 ? 0.1 : 0.8;
+				B.Rim = 0.0;
+				B.Rough = I == 0 ? 0.25 : 0.5;
+				B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+				B.Turn = D.U(0.0, 2.0 * Pi);
+				B.LeastPx = I == 0 ? 0.0 : SafeNum(Num("air_hit.burst.least_px", 5.0), 0.0, 32.0, 5.0);
+				B.LeastKeep = 0.8;
+				B.Nearer = 0.5 * Lit;
+				B.bLight = true;
+				Bits.push_back(B);
+			}
+		}
+		// its smoke. A shell's: billows alight for a blink, that lose her way one after another, the first at once and the last
+		// some metres on, so they lie in a torn line and never as one ball. A bullet's: a wisp, not off every one
+		const double Rolled = Held("billows", 4.0, 5.0, 0.0, 12.0);
+		const int Billows = static_cast<int>(std::lround(std::max(std::min(Rolled, 2.0), Rolled * Fine)));
+		for (int I = 0; I < Billows; ++I)
+		{
+			const double Wide = 0.5 * K * Held("smoke_m", 1.4, 2.2, 0.05, 12.0), Late = (I + D.U()) / std::max(1, Billows);
+			Bit B;
+			Film(B);
+			B.Born = Now;
+			B.From = At + (Skin * 0.5 + Any() * 0.4) * (0.2 * Wide);
+			B.Vel = (Skin * 1.2 + Any()) * (1.5 * Wide);
+			B.Drag = 3.5;
+			B.bCarried = true;
+			B.Carry = Carry;
+			B.CarryFades = bShell ? 0.01 + 0.035 * Late : 0.02;
+			B.Life = Held("smoke_s", 1.3, 2.4, 0.05, 20.0) * (1.0 - 0.35 * Late);
+			B.R0 = 0.22 * Wide;
+			B.RMid = 0.55 * Wide * (1.0 - 0.3 * Late);
+			B.R1 = Wide * (1.0 - 0.3 * Late);
+			B.GrowBy = std::min(0.12, 0.4 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Alpha = SafeNum(Num(P + "alpha", 0.9), 0.0, 1.0, 0.9);
+			B.FadeIn = 0.012;
+			B.Along = Way;
+			B.FilmTall = bShell ? D.U(1.3, 2.0) : D.U(1.8, 2.8);
+			B.Turn = D.U(-0.3, 0.3);
+			B.Turn += D.U() < 0.5 ? Pi : 0.0;
+			B.FilmThins = 0.25;
+			// (alight by its age alone, each less than the one before it: the last are thrown out already burnt)
+			const double Burnt = bShell ? Held("fire_s", 0.05, 0.09, 0.005, 1.0) : 0.004;
+			B.FilmHeat = Burnt * (1.0 - 0.5 * Late);
+			B.FilmBorn = bShell ? SafeNum(Num(P + "hot", 0.9), 0.0, 4.0, 0.9) * D.U(0.7, 1.05) : 0.0;
+			Bits.push_back(B);
+		}
+		// the hole smokes for a moment as she flies on: short wisps torn aft, each from where the hole is by then
+		const double HoleS = Held("hole_s", 0.25, 0.6, 0.0, 5.0), Every = std::max(0.02, SafeNum(Num(P + "hole_every_s", 0.05), 0.0, 1.0, 0.05));
+		const int Wisps = std::min(24, static_cast<int>(Fine * HoleS / Every));
+		for (int I = 0; I < Wisps; ++I)
+		{
+			const double Then = (I + 0.3 + 0.7 * D.U()) * Every, Left = 1.0 - Then / (HoleS + Every);
+			Bit B;
+			Film(B);
+			B.FilmSeat = B.From = At + Carry * Then + Skin * (0.08 * K);
+			B.Born = Now + Then;
+			B.Vel = Carry * 0.5 + (Skin + Any() * 0.6) * 1.5;
+			B.Drag = 6.0;
+			B.Life = D.U(0.35, 0.7);
+			B.R0 = 0.12 * K;
+			B.R1 = D.U(0.55, 0.95) * K * (0.5 + 0.5 * Left);
+			B.Col = Smoke.Mix(Aged, static_cast<float>(D.U(0.3, 0.7)));
+			B.Grow = 0.6;
+			B.Alpha = 0.3 + 0.25 * Left;
+			B.FadeIn = 0.02;
+			B.FilmWay = Way * -1.0;
+			B.FilmTall = 0.75 * Speed * Every;
+			B.Turn = D.U(-0.12, 0.12);
+			B.FilmReach = 0.05;
+			B.FilmThins = 0.3;
+			Bits.push_back(B);
+		}
+		// sparks: fine, fast, and gone in a moment
+		const int Sparks = static_cast<int>(std::lround(Held("sparks", 5.0, 9.0, 0.0, 40.0) * Fine));
+		for (int I = 0; I < Sparks; ++I)
+		{
+			const Vec Off = (Skin * 0.9 + Any() * 0.9).Unit(Skin);
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = Now;
+			B.From = At;
+			B.Vel = Carry + Off * D.U(12.0, 55.0);
+			B.Drag = 4.0;
+			B.Gravity = 9.8;
+			B.HalfLength = D.U(0.08, 0.22) * K;
+			B.Along = Off;
+			B.Life = D.U(0.08, 0.32);
+			B.R0 = B.R1 = bShell ? 0.012 : 0.007;
+			B.Col = White;
+			B.Col2 = FlameCol * 0.7;
+			B.Over = 1.5;
+			B.Alpha = 1.0;
+			B.FadeIn = 0.002;
+			B.Hold = 0.4;
+			B.Heart = 0.9;
+			B.Rim = 0.3;
+			B.LeastPx = 1.0;
+			B.bLight = true;
+			Bits.push_back(B);
+		}
+		// her skin: torn sheets of it, a few larger among smaller ones
+		const double Least = SafeNum(Num(P + "skin_m", 0.1), 0.01, 5.0, 0.1), Most = std::max(Least, SafeNum(Num(P + "skin_most_m", 0.4), 0.01, 5.0, 0.4));
+		const int Flakes = static_cast<int>(std::lround(Held("skin", 2.0, 5.0, 0.0, 40.0) * Fine));
+		for (int I = 0; I < Flakes; ++I)
+		{
+			const double Thrown = D.U(4.0, 16.0), Big = D.U();
+			const Vec Off = (Skin + Any() * 0.6).Unit(Skin);
+			Shed(Now, At + Skin * 0.1, Carry, Off * Thrown, 11.0, At.Z - 400.0, 0, D);
+			Bit& B = Bits.back();
+			B.R0 = B.R1 = 0.5 * K * (Least + (Most - Least) * Big * Big * Big);
+			B.Life = D.U(1.6, 3.2);
+			B.Hold = 0.75;
+			B.Stretch = 1.0 + 0.4 * (B.Stretch - 1.0);
+			B.Tumble *= bShell ? 2.5 : 5.0; // (the smaller the piece, the faster it turns over)
+			B.Glint *= 0.6;
+		}
+		return true;
+	}
+
 	void Battle::AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind)
 	{
 		// Rounds striking an aircraft: incendiary and HE rounds spark and flash on the skin, tear off scraps of it that
@@ -9069,6 +9255,26 @@ namespace TheaterFx
 		Dice D(++Seeds * 67867967ull ^ PlaceKey(At));
 		const Vec Skin = Normal.Unit(Vec(0.0, 0.0, 1.0));
 		const Rgb Spark = Picture("air_hit.spark_colour", Rgb::FromPicture(255, 236, 180));
+		// (a ship's 25 and 40 mm shells, "aa25" and "aa40", have no row of their own and struck as a machine gun's round does:
+		// filmed, they burst as the shells they are)
+		const bool bOffShip = Kind && std::strncmp(Kind, "aa", 2) == 0 && Kind[2] >= '1' && Kind[2] <= '9';
+		if ((Row.bCannon || bOffShip) && StrikeFilm(Now, At, Skin, Carry, bOffShip ? std::max(S, Kind[2] >= '4' ? 2.4 : 1.8) : S, true))
+		{
+			if (!std::isfinite(At.X + At.Y + At.Z))
+			{
+				return;
+			}
+			Flash L;
+			L.At = At + Skin * (0.3 * S);
+			L.Col = Spark;
+			L.Born = Now;
+			L.Life = 0.04;
+			L.Strength = 0.08 * S;
+			L.Radius = 12.0;
+			L.bNightOnly = true;
+			Flashes.push_back(L);
+			return;
+		}
 		// (art director 15:02Z, air-fates-look D: a rifle-calibre or .50 hit is a bright sparkle of one or two frames and
 		// nothing more; a 20 mm hit a small flash, a black-grey puff a metre or two across and a fragment or two. Only
 		// with air_hit.sparkle and air_hit.burst in the recipe; without them every hit is as it was)
@@ -9087,6 +9293,7 @@ namespace TheaterFx
 			const Span Life = Range(P + "life_s", 0.02, 0.035);
 			const Vec Side = Skin.Cross(ZUp).Unit(Skin.Cross(Vec(1.0, 0.0, 0.0)).Unit(Vec(0.0, 1.0, 0.0)));
 			const Vec Fore = Side.Cross(Skin).Unit(Vec(1.0, 0.0, 0.0));
+			const bool bFilmed = StrikeFilm(Now, At, Skin, Carry, S, false);
 			for (int I = 0; I < Points; ++I)
 			{
 				Bit B;
@@ -9108,6 +9315,12 @@ namespace TheaterFx
 				B.LeastPx = SparkLeastPx;
 				B.LeastKeep = 0.9;
 				B.bLight = true;
+				if (bFilmed)
+				{
+					B.Rough = 0.25; // (a light, not a cut chip of white, near by)
+					B.Heart = 0.45;
+					B.Rim = 0.0;
+				}
 				Bits.push_back(B);
 			}
 			Flash L;

@@ -981,6 +981,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- What a round leaves on the aircraft it strikes (battle-fx-air-strike.json, 25 December 2026; AIR-SCENE.md item 192).
+# air_strike_test: a shell's flash, fire and smoke stay behind where she was struck, the hole trails smoke, sheets of skin fly
+# off and all of it is gone in four seconds; a bullet's is small and pale; a ship's shells burst as shells; from far off a few
+# pieces; a long fight fits in the kit's room; without its recipe or filmed smoke to the byte as before; and the Unreal side.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_strike_test.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_strike_test"; then echo "FAIL: air_strike_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_strike_test" "$ROOT/Content/Effects" > "$OUT/air_strike_test.txt" \
+    && "$OUT/air_strike_test" --source "$SRC" >> "$OUT/air_strike_test.txt"; then
+    echo "pass: a shell that strikes an aircraft bursts in fire and torn smoke and tears off her skin ($C)"
+  else
+    echo "FAIL: what a round leaves on the aircraft it strikes ($C; $OUT/air_strike_test.txt):"
+    grep "FAIL" "$OUT/air_strike_test.txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/engine-out"
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/engine-out/tight-bremen-b17.txt" || { echo "FAIL: with flyEngineOut on, Bremen's tight box ($OUT/engine-out/tight-bremen-b17.txt)"; STATUS=1; }
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/engine-out/tight-oahu.txt" || { echo "FAIL: with flyEngineOut on, Oahu's tight box ($OUT/engine-out/tight-oahu.txt)"; STATUS=1; }
