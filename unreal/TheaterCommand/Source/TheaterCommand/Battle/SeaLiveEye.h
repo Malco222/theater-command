@@ -124,12 +124,25 @@ namespace SeaLiveEye
 		void Follow(const Seen& In, SeaAdmiral::Desk& Desk, FreeEye::Input& Feed);
 		void Low(const Seen& In, int Piece);
 		void Crane(double Dt);
+		/** The wheel brings the view in or takes it out past ships that stand in its way: the least height the floor under the eye
+		 * must have now, so that it has begun to climb a second before the first of them and goes over her in one swing. */
+		double ClimbBy(const Seen& In, double Dt);
 		const SeaShow::ShipOut* Lead(const Seen& In, int Piece) const;
 		double LongOf(const Seen& In, const SeaShow::ShipOut& Ship) const;
 		/** The way (radians) from a place to the ships of the other side he has found, the near ones counting most. */
 		double TowardEnemy(const Seen& In, const Vec& From, double Else) const;
 
 		FreeEye::Eye Free;
+		/** The sea, and that least height over it. */
+		struct Swell : FreeEye::World
+		{
+			const FreeEye::World* Sea = nullptr;
+			double Least = -1.0e9;
+			double Floor(double X, double Y) const override;
+		};
+		Swell Climb;
+		/** The boom last frame; how far the climb has come, metres, and how fast it goes. */
+		double ArmWas = 0.0, Climbed = 0.0, Climbing = 0.0;
 		Hulls Floor;
 		/** The water's own mark the view stands on while no ship is followed: it moves with the ships he looks at. */
 		Vec Water;
