@@ -18,6 +18,7 @@
 #include "Battle/AirGlass.h"
 #include "Battle/AirHull.h"
 #include "Components/StaticMeshComponent.h"
+#include "Misc/PackageName.h"
 
 namespace AirParts
 {
@@ -25,6 +26,8 @@ namespace AirParts
 	static const TCHAR* const HullKind = TEXT("Hull/B17New");
 	/** HullInks' places: her two sheets, the same two under laid paint, and her glass. */
 	static constexpr int32 HullSkin = 0, HullPainted = 2, HullGlass = 4, HullInksAll = 5;
+	/** The sheet that HullInks' place K wears for a kind of picture ("Colour", "Normal", "Finish"): her A or her B. */
+	static FString HullSheetOf(int32 K, const TCHAR* Kind) { return FString::Printf(TEXT("T_B17New_%s_%s"), K % 2 == 0 ? TEXT("A") : TEXT("B"), Kind); }
 	/** How far over her skin a strike is laid, metres: over the coats of a star too (AirHullPack::LiftOf), and over what a
 	 * further level strays. */
 	static constexpr double HullStrikeLiftM = 0.024;
@@ -37,6 +40,13 @@ namespace AirParts
 	static constexpr int32 HullOwnAtOnce = 2;
 	/** The most laid before their bombers come near: some 1.8 MB each once laid. */
 	static constexpr int32 HullOwnAheadMost = 64;
+
+	// (Waste, 25 December 2026; Brian: "i dont want to compromise the graphics but finding ways to make it run smoother".)
+	// Read as a battle opens, B17NewRead.
+	static TAutoConsoleVariable<int32> CVarHullAsked(
+		TEXT("tc.Speed.HullAsked"), 0,
+		TEXT("0 (as it comes): every air battle with the row flyB17New on reads the new B-17's pack (19 MB of file) and loads her six painted sheets (about 100 MB on the chip) as it opens, whether a B-17 flies in it or not. 1: as it opens a battle only looks that they are in the build, and they are read when her meshes are first made: under the opening's black where a B-17 is known to fly, in the frame one first comes near where she joins later, and never in a battle without her. The same to see. Read as a battle opens."),
+		ECVF_Default);
 
 	/** Her near shape, where Shape is one of hers as her file has it (its points in the engine's units, never sized). */
 	static const FShape* HullShapeOf(const FString& Shape)
@@ -184,6 +194,8 @@ void AAirBattle::B17NewRead()
 	}
 	HullPieces.Reset();
 	bHullTried = false;
+	bHullAsked = false;
+	bHullSheets = false;
 	HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f);
 	HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
 	HullSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
@@ -213,12 +225,27 @@ void AAirBattle::B17NewRead()
 		Refuse(TEXT("Content/Models/Hull/B17New.json is not in the build"));
 		return;
 	}
+	// (tc.Speed.HullAsked: with it on her pack and her sheets are only looked for here, and read by HullSheets when her
+	// meshes are first made, HullReady; a battle without a B-17 never reads them)
+	bHullAsked = AirParts::CVarHullAsked.GetValueOnGameThread() != 0;
 	FString Why;
-	const AirHull::FPackRef Pack = AirHull::Read(Why);
-	if (!Pack.IsValid())
+	AirHull::FPackRef Pack;
+	if (bHullAsked)
 	{
-		Refuse(Why);
-		return;
+		if (!FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Models") / (FString(AirParts::HullKind) + TEXT(".hull"))))
+		{
+			Refuse(TEXT("Content/Models/Hull/B17New.hull is not in the build"));
+			return;
+		}
+	}
+	else
+	{
+		Pack = AirHull::Read(Why);
+		if (!Pack.IsValid())
+		{
+			Refuse(Why);
+			return;
+		}
 	}
 	for (int32 K = 0; K < AirParts::HullGlass; ++K)
 	{
@@ -231,7 +258,17 @@ void AAirBattle::B17NewRead()
 		}
 		for (const TCHAR* Kind : { TEXT("Colour"), TEXT("Normal"), TEXT("Finish") })
 		{
-			const FString Sheet = FString::Printf(TEXT("T_B17New_%s_%s"), K % 2 == 0 ? TEXT("A") : TEXT("B"), Kind);
+			const FString Sheet = AirParts::HullSheetOf(K, Kind);
+			if (bHullAsked)
+			{
+				// (the ink keeps the material's own small stand-in until HullSheets puts hers in)
+				if (!FPackageName::DoesPackageExist(FString(TEXT("/Game/Campaign/Textures/Air/")) + Sheet))
+				{
+					Refuse(FString::Printf(TEXT("/Game/Campaign/Textures/Air/%s is missing (run TC_REBUILD=M_AirHull Tools/build_content.sh with the editor closed)"), *Sheet));
+					return;
+				}
+				continue;
+			}
 			UTexture2D* Picture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Textures/Air/%s.%s"), *Sheet, *Sheet), nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!Picture)
 			{
@@ -242,6 +279,7 @@ void AAirBattle::B17NewRead()
 		}
 		HullInks.Add(Ink);
 	}
+	bHullSheets = !bHullAsked;
 	UMaterialInstanceDynamic* Pane = HullPaneOf();
 	if (!Pane)
 	{
@@ -252,6 +290,11 @@ void AAirBattle::B17NewRead()
 	State->B17NewOn = 1;
 	AirShow::SetNewB17(true);
 	State->TornOffOn = FLandLive::RuleNow(TEXT("flyTornOff")) ? 1 : 0;
+	if (bHullAsked)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: on (the Battle rules card's New B-17, or -TheaterAirB17New): her pack and her six painted sheets are in the build, and are read when her meshes are first made (tc.Speed.HullAsked); at most %d of her drawn close to in a battle (-TheaterAirB17FineNear=N)."), HullNearMost());
+		return;
+	}
 	const AirHullPack::Group* Body = Pack->Hull.Find("body");
 	int32 Triangles[AirHullPack::Levels] = {};
 	for (int32 L = 0; L < AirHullPack::Levels; ++L)
@@ -352,6 +395,43 @@ UMaterialInstanceDynamic* AAirBattle::HullShade(UMaterialInstanceDynamic& Ink, b
 	return Shade;
 }
 
+bool AAirBattle::HullSheets()
+{
+	if (bHullSheets)
+	{
+		return true;
+	}
+	// (tc.Speed.HullAsked: her six sheets into her four inks, and her pack read, now that one of her is to be made. Before
+	// any ink is copied for a way she is worn, HullShade, or for the far ones, AirBattleFar.inl: a copy takes what its ink holds)
+	const double Began = FPlatformTime::Seconds();
+	for (int32 K = 0; K < AirParts::HullGlass; ++K)
+	{
+		for (const TCHAR* Kind : { TEXT("Colour"), TEXT("Normal"), TEXT("Finish") })
+		{
+			const FString Sheet = AirParts::HullSheetOf(K, Kind);
+			UTexture2D* Picture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Textures/Air/%s.%s"), *Sheet, *Sheet), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!Picture)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: new B-17: /Game/Campaign/Textures/Air/%s could not be read (run TC_REBUILD=M_AirHull Tools/build_content.sh with the editor closed), so close to she is drawn by her model file's plain shape."), *Sheet);
+				return false;
+			}
+			HullInks[K]->SetTextureParameterValue(Kind, Picture);
+		}
+	}
+	const double Read = FPlatformTime::Seconds();
+	FString Why;
+	const AirHull::FPackRef Pack = AirHull::Read(Why);
+	if (!Pack.IsValid())
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Air battle: new B-17: %s, so close to she is drawn by her model file's plain shape."), *Why);
+		return false;
+	}
+	bHullSheets = true;
+	UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: a B-17 flies, so her six painted sheets are read now, %.0f ms, and her pack, %.0f ms, %s (tc.Speed.HullAsked)."),
+		1000.0 * (Read - Began), 1000.0 * (FPlatformTime::Seconds() - Read), State->bWarming ? TEXT("under the opening's black") : TEXT("in the battle, as one that was not known of as it opened is first made"));
+	return true;
+}
+
 bool AAirBattle::HullReady()
 {
 	if (!State || State->B17NewOn != 1 || HullInks.Num() != AirParts::HullInksAll)
@@ -363,6 +443,10 @@ bool AAirBattle::HullReady()
 		return HullMeshes.Num() > 0;
 	}
 	bHullTried = true;
+	if (!HullSheets())
+	{
+		return false;
+	}
 	const double Began = FPlatformTime::Seconds();
 	// (flat paint's finish where the glare guard falls back to it, and the fill's mirror: every aircraft ink's)
 	AirHull::FLook Look;
@@ -442,10 +526,15 @@ void AAirBattle::HullPaint(const FString& Shape)
 	{
 		return;
 	}
+	// (her shape first: any other aircraft's is told here too, and with tc.Speed.HullAsked her pack is not read for those)
 	const AirParts::FShape* Near = AirParts::HullShapeOf(Shape);
+	if (!Near)
+	{
+		return;
+	}
 	FString Why;
 	const AirHull::FPackRef Pack = AirHull::Read(Why);
-	if (!Near || !Pack.IsValid())
+	if (!Pack.IsValid())
 	{
 		return;
 	}
@@ -873,7 +962,8 @@ void AAirBattle::HullDrop(FPlaneMade& Made)
 bool AAirBattle::HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose)
 {
 	const AirParts::FShape* Near = !Made.bHull ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
-	const AirHull::FPackRef Pack = HullPackOf(Made);
+	// (asked only for one on her meshes: for any other aircraft HullPackOf would read the new B-17's pack, tc.Speed.HullAsked)
+	const AirHull::FPackRef Pack = Near ? HullPackOf(Made) : AirHull::FPackRef();
 	if (!Near || Near->Colors.Num() != Near->Points.Num() || Near->Normals.Num() != Near->Points.Num() || !Pack.IsValid() || Pack->Skin.Count() == 0)
 	{
 		return false;
@@ -988,7 +1078,8 @@ TArray<FVector> AAirBattle::PanesOf(const FPlaneMade& Made, UProceduralMeshCompo
 void AAirBattle::HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const
 {
 	const AirParts::FShape* Near = !Made.bHull ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
-	const AirHull::FPackRef Pack = HullPackOf(Made);
+	// (asked only for one on her meshes: for any other aircraft HullPackOf would read the new B-17's pack, tc.Speed.HullAsked)
+	const AirHull::FPackRef Pack = Near ? HullPackOf(Made) : AirHull::FPackRef();
 	if (!Near || !Pack.IsValid())
 	{
 		return;
