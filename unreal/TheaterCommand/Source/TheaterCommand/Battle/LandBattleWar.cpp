@@ -19,6 +19,7 @@
 #include "Battle/LandBattle.h"
 
 #include "Battle/LandBattleState.h"
+#include "Battle/LandScape.h"
 #include "Battle/LandVeil.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/ExponentialHeightFogComponent.h"
