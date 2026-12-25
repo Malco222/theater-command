@@ -932,7 +932,7 @@ are **one piece that shows a film of a simulated burst**, as the sea's columns o
 - **Close to the lens** (a repair, the row `nearsmoke`, ON, `tc.Battle.CloseSmoke`; 25 December): a burst or a column of
   smoke that filled the picture showed its film's own dots, soft squares a hand wide. Where a dot is wider than a pixel
   `M_LandFire` and `M_LandFilm` (their number `CloseBy`) shake the place they read at with four waves of eddies smaller than a
-  dot. Traps: a shake over a fifth of the wave's length looks like melted glass; thinning by a power tears holes in solid
+  dot. Traps: a shake of half the wave's length looks like melted glass, light that changes by a fifth from eddy to eddy like camouflage cloth; thinning by a power tears holes in solid
   smoke, so only what is half thick changes; each wave's lattice must be turned, or its squares show in place of the dots;
   the eddies move round a circle in the film's 128 pictures, or they jump where it starts again. The film maker in the cloud
   (`Tools/land_film`) shows it, the effects' preview does not.

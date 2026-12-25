@@ -6211,7 +6211,7 @@ if (Nearness > 0.0)
 		Dc += Dd;
 		float4 Share = float4((1.0 - In.x) * (1.0 - In.y), In.x * (1.0 - In.y), (1.0 - In.x) * In.y, In.x * In.y);
 		float2 Dice = 2.0 * float2(dot(frac((Da + Db) * Dc), Share), dot(frac((Da + Dc) * Db), Share)) - 1.0;
-		Shake += Dice * (0.2 * Long * Holds);
+		Shake += Dice * (0.26 * Long * Holds);
 		Fine += (Dice.x - Dice.y) * 0.5 * Holds;
 		Long *= 0.47;
 	}
@@ -6248,7 +6248,7 @@ if (Shows.x > 0.5)
 		float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
 		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
 		float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
-		Lit = Lit * pow(max(Lights, 0.0), 1.4) * (1.0 + 0.22 * Fine) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
+		Lit = Lit * pow(max(Lights, 0.0), 1.4) * (1.0 + 0.11 * Fine) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
 		float Thick = 1.0 - Thin * Thin * Thin;
 		There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
 	}
@@ -6278,7 +6278,7 @@ if (Shows.x > 5.5)
 	float Side = abs(Light.x);
 	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
 	Lights = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
-	Lit *= (BurstShade + (1.0 - BurstShade) * Lights) * (1.0 + 0.22 * Fine);
+	Lit *= (BurstShade + (1.0 - BurstShade) * Lights) * (1.0 + 0.11 * Fine);
 	float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
 	float Thick = 1.0 - Thin * sqrt(Thin);
 	There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
