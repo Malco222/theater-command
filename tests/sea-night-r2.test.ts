@@ -200,7 +200,7 @@ describe('in the campaign', () => {
 
   it('a sea battle of his own is offered by night only to a table that can fight one, and leaves the carriers in port', () => {
     type Spec = Record<string, unknown>;
-    const T = (globalThis as unknown as { TC: { customOffer: (o: unknown) => { sea: { kinds?: { id: string }[] }; seaPlaces: { id: string }[]; kit: number }; customCheck: (s: Spec) => { ok: boolean; why?: string }; customArmy: (s: Spec, who: string) => { buys: Record<string, number> }; customSeaStart: (s: Spec) => { look: { night?: SeaNight }; view: { sea: { night?: unknown } } } | null } }).TC;
+    const T = (globalThis as unknown as { TC: { customOffer: (o: unknown) => { sea: { kinds?: { id: string }[] }; seaPlaces: { id: string }[]; kit: number }; customCheck: (s: Spec) => { ok: boolean; why?: string }; customArmy: (s: Spec, who: string) => { buys: Record<string, number> }; customSeaStart: (s: Spec) => { field: { night?: SeaNight }; look: { night?: SeaNight }; view: { sea: { night?: unknown } } } | null } }).TC;
     expect(T.customOffer({ sea: true }).sea.kinds).toBeUndefined();
     const offer = T.customOffer({ sea: true, night: true });
     expect(offer.sea.kinds!.map((k) => k.id)).toEqual(['day', 'night']);
@@ -209,6 +209,8 @@ describe('in the campaign', () => {
     expect(T.customCheck(spec('night', { bb: 2, cv: 1, ca: 1, dd: 1 })).why).toContain('dark');
     const night = T.customSeaStart(spec('night'))!, day = T.customSeaStart(spec('day'))!;
     expect(night.look.night!.moon).toBeDefined();
+    expect(night.field.night).toEqual(night.look.night); // (the desk's: its keys Z and X)
+    expect('night' in day.field).toBe(false);
     expect(night.view.sea.night).toBeDefined();
     expect('night' in day.look || 'night' in day.view.sea).toBe(false);
   });

@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1e5430e8b 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 464039ca6 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -147266,11 +147266,13 @@
         const out = settle2(r);
         return "after" in out ? out : { ...out, after: seaAfter(ticket, r, ses.me) };
       });
+      const look = sceneField(ticket, sim, P2);
       return {
-        // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-        field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...ticket.place.ownWater ? { ownWater: true } : {}, ...ticket.place.admiral ? { admiral: true } : {} },
+        // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before. By night the
+        // desk hears of it here: the moon, whose radar finds the range, and how far star shell reaches)
+        field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...ticket.place.ownWater ? { ownWater: true } : {}, ...ticket.place.admiral ? { admiral: true } : {}, ...look.night ? { night: look.night } : {} },
         head: seaHead2(ticket, ses.me),
-        look: sceneField(ticket, sim, P2),
+        look,
         view: viewOut(ses, sim.view(ses.me))
       };
     }
