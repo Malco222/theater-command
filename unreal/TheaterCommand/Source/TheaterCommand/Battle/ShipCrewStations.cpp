@@ -1,7 +1,9 @@
 #include "Battle/ShipCrewStations.h"
 
 #include "Battle/LandJson.h"
+#include "Battle/ShipCrewMen.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ShipCrew
@@ -60,6 +62,7 @@ namespace ShipCrew
 			One.OutY = L["out"].At(1).Num();
 			One.Top = 0.01 * L["top"].Num();
 			One.bThought = L["draw"].Truth();
+			One.Head = One.Top;
 			Out.Ladders.push_back(One);
 		}
 		for (const LandJson::Json& W : File["ways"].Items)
@@ -78,8 +81,9 @@ namespace ShipCrew
 				S.To = PlaceOf(Way, K);
 				const int By = Way.At(K + 3).Int();
 				S.How = static_cast<Stretch::By>(By % 10);
-				S.Ladder = By / 10 - 1;
-				if (By < 0 || By % 10 > static_cast<int>(Stretch::By::Hands) || (S.How == Stretch::By::Rungs) != (S.Ladder >= 0) || S.Ladder >= static_cast<int>(Out.Ladders.size()))
+				if (S.How == Stretch::By::Over) S.Edge = 0.01 * static_cast<double>(By / 10);
+				else S.Ladder = By / 10 - 1;
+				if (By < 0 || S.Edge > 1.0 || By % 10 > static_cast<int>(Stretch::By::Hands) || (S.How == Stretch::By::Rungs) != (S.Ladder >= 0) || S.Ladder >= static_cast<int>(Out.Ladders.size()))
 				{
 					OutError = "a way by a ladder she has not";
 					return false;
@@ -92,6 +96,31 @@ namespace ShipCrew
 				return false;
 			}
 			Out.Berths.push_back(std::move(B));
+		}
+		// Where each ladder is left: on a deck, wherever one of the ways has him walk on from its head.
+		std::vector<uint8_t> Decks(Out.Ladders.size(), 0), Rims(Out.Ladders.size(), 0);
+		for (const Berth& B : Out.Berths)
+		{
+			for (size_t K = 0; K < B.Way.size(); ++K)
+			{
+				if (B.Way[K].How != Stretch::By::Rungs) continue;
+				const size_t L = static_cast<size_t>(B.Way[K].Ladder);
+				const double From = K > 0 ? B.Way[K - 1].To.Z : B.At.Z, To = B.Way[K].To.Z;
+				const bool bUp = To > From;
+				Out.Ladders[L].Head = std::max(From, To);
+				// (off it his way goes on across, and then down; onto it he came up, and then across)
+				const size_t By = bUp ? K + 2 : K - 2;
+				const bool bHands = (bUp || K >= 2) && By < B.Way.size() && B.Way[By].How == Stretch::By::Hands;
+				const double Floor = !bHands ? Out.Ladders[L].Head : bUp ? B.Way[By].To.Z : By > 0 ? B.Way[By - 1].To.Z : B.At.Z;
+				(Floor < Out.Ladders[L].Head - WallLeast ? Rims : Decks)[L] = 1;
+			}
+		}
+		for (size_t L = 0; L < Decks.size(); ++L)
+		{
+			Ladder& One = Out.Ladders[L];
+			One.bRim = Rims[L] && !Decks[L];
+			const auto Hangs = [&One](const Ladder& O) { return std::hypot(O.Foot.X + RungOff * O.OutX - One.Foot.X - RungOff * One.OutX, O.Foot.Y + RungOff * O.OutY - One.Foot.Y - RungOff * One.OutY) < 0.5 && O.Foot.Z < One.Head && One.Foot.Z < O.Head; };
+			One.Beside = static_cast<int>(std::find_if(Out.Ladders.begin(), Out.Ladders.end(), Hangs) - Out.Ladders.begin());
 		}
 		Number(Out, Posts);
 		return true;

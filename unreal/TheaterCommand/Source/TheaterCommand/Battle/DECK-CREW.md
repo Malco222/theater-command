@@ -42,9 +42,9 @@ All of it is looks. Which ship is struck or lost, and how many men are in the wa
 | --- | --- |
 | `Content/Models/Ships/Crew/<Name>.json` | Every man's post and the guard rails, read off the near form by `Tools/ship_crew/stations.cpp`, and where at those rails and on all her decks a man has no room by her steel (`steel.h`; `tight`): whoever walks a beat keeps out of those cells, and whoever runs to a fire or to a rail goes round them where he can, and how far round his gun each man can go (`goes`, `mounts`; the guns' measures are `Ships/Mounts/<Name>.json`): the game knows her decks by half metres only, off her middle form, and would stand men in the walls of gun tubs. After a change to a finer ship or her mounts' file, or to the way places are laid along a rail (`LayRail`): run it again. `Content/Data/SeaAboard.json` is then old too (`Tools/sea_aboard/bake.sh`). |
 | `ShipCrewCore` | One crew from frame to frame (no engine). |
-| `ShipCrewMen` | The sailor's 40 moves, 614 poses, and the rig they are made on (no engine). |
+| `ShipCrewMen` | The sailor's 43 moves, 692 poses, and the rig they are made on (no engine). |
 | `ShipCrewFleet` | Which ships' men are seen, how finely, and where each stands in the scene (no engine). |
-| `ShipCrewCloth` | A navy's dressed sailor in all 614 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
+| `ShipCrewCloth` | A navy's dressed sailor in all 692 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
 | `ShipCrewDress` | Their drawing: file read and laid out beside the game, one mesh made a frame, instanced on `M_LandCloth`. |
 | `Content/Models/Soldiers/Cloth/soldier_<NAVY>_sailor.json`, `T_Cloth_<NAVY>_sailor_*` | The dressed sailor and his pictures. The pictures come in only when their ink is made again: `TC_REBUILD=M_LandCloth`. |
 | `ShipCrew` | The drawing: one pose picture a body and size, instanced meshes on `M_LandCrowd`, hoses and ropes as rods, a hose's water as many thin ones: threads that part, lumps and drops (`ShipCrew::Stream`). |
@@ -59,7 +59,7 @@ A figure's points in a ship's near form are named by number in her crew file. If
 
 Rows `crewstations` (sea battles; needs `deckcrew`) and `flyCrewStations` (air battles; needs `flyDeckCrew`), both ON for the update after Saturday 26 December's: the owner's pick of 25 December, 20:48Z, "Make sailors run to their guns", on the card "Make sailors run to their guns when a ship's alarm rings?" (they stay only if they look right and battles stay smooth on the MacBook Air, else off and the owner is told). In one launch without them: `-TheaterSeaCrewStations=0`, `-TheaterAirNoCrewStations`.
 
-**What one sees.** As a battle opens only the watch is at its posts: the lookouts and officers, three light guns in ten with all their men, one man in four of the others. The rest sit together on the deck, stand and talk, lean on the rail, or are below. The gong rings, and everyone runs to his own post: forward along her starboard side and aft along her port side as navies have it, up her stairs a foot to a tread with his hands on the rails, up ladders, over the shield of a gun tub that has no gap, out of her doors. There he puts his helmet on and takes up his work. The last man of the slowest ship is there after some 63 seconds, half of the men of every ship within 16.
+**What one sees.** As a battle opens only the watch is at its posts: the lookouts and officers, three light guns in ten with all their men, one man in four of the others. The rest sit together on the deck, stand and talk, lean on the rail, or are below. The gong rings, and everyone runs to his own post: forward along her starboard side and aft along her port side as navies have it, up her stairs a foot to a tread with his hands on the rails, up ladders a foot to a rung, over the wall of a gun tub that has no gap, out of her doors. There he puts his helmet on and takes up his work. The last man of the slowest ship is there after some 66 seconds, half of the men of every ship within 17.
 
 **When it rings.** At sea with the ship alarm's gong, a second after the battle opens, or at the first contact if that is sooner (`ASeaBattle::TellCrews`). In the air on each ship by herself when the enemy's aircraft are within 7 km of her, or 1.5 km for one that was surprised, her guns not half manned (`AAirBattle::CrewsToStations`). A gun that fires, a hit or a loss calls them too. A ship first seen after it rang is met with her men as far on as they would be.
 
@@ -71,14 +71,19 @@ Rows `crewstations` (sea battles; needs `deckcrew`) and `flyCrewStations` (air b
 | `Tools/ship_crew/ways.cpp` | Works them out off her near form: her steel laid into columns a fifth of a metre wide, her ladders and stairs found by their rungs and treads, her doors by their paint. The files are old after a change to a ship, a crew file or `ShipDecks`; `run.sh` says so. |
 | `ShipCrewStations` | Reads them (no engine). |
 | `ShipCrewCore` `Cruise`, `Call`, `Runs`, `Clears` | At ease, the call, the run, and walls and ledges as one movement of the whole body, one man after the other. |
-| `ShipCrewMen` `Mount`, `Descend`, `Vault`, `Mantle`, `Hop`, `SitDeck`, `Rise`, `Don` | The movements for it. |
+| `ShipCrewCore` `Heads`, `Free`, `Next` | The last metre of a ladder, up and down; the men on it a man's height apart; the queue before it. |
+| `ShipCrewMen` `Mount`, `Descend`, `Rungs`, `Crest`, `Board`, `Vault`, `Mantle`, `Hop`, `SitDeck`, `Rise`, `Don` | The movements for it. |
 | `AAirStage::CrewRuns` | Who is running and where, for a camera that would film them. |
+
+**Ladders.** `Rungs` is one round of 0.6 m, two rungs, and his height on the ladder says where in it he is, so his boots and fists stay on the rungs they are on. It ends 0.90 m under a deck, where he goes over into `Crest`: his hands on two grab bars over the ladder's head, one foot on the deck, then the other, and he walks. The bars are drawn with the ladder (`ShipCrewFleet`), also over a ladder of hers whose own bars end at the deck. Where the ladder leads over a rim at least 0.62 m high (a tub, a platform with a bulwark) there are none: from 1.40 m under it he goes into `Board`, both hands on the top rung, one leg over and then the other. Down a ladder it is the same the other way round, his back to the drop first. Two men on one ladder are at least 1.65 m apart, nobody starts up one that others come down, and those who wait stand in a line before it; after 20 seconds of waiting a man goes all the same.
+
+**Over a wall.** `Vault` takes a second and a half: both hands on the rim, the right leg over it with the knee out to the side, a moment astride with his seat on it, the left leg, and only then the drop. The pose is made for a wall of 1.05 m and a step of 0.6 m; a higher or a lower one, or a wider step, moves him as a whole (`HighAt`, `AcrossAt`), so that at the rim it is always the same. For this he has to know where in the step the wall stands, 0.2 to 0.3 m off its middle on one in five: the number with the stretch "over something" in the stations files (`Stretch::Edge`). Where the floor inside lies less than 0.6 m under the rim he climbs up onto it (`Mantle`) and does not sit. The next man starts when the one before him is off the rim.
 
 **Who stays at his post.** Whoever has no way there that a man could go: side galleries of carriers close under the flight deck, tubs on the roof of a turret, and a post with only one place to come from. 416 of 4,285 men on the 44 ships.
 
 **Known.** On submarines a man or two run through the conning tower's steel on their way, seen only from close beside it. Doors open when the first man comes; before the gong they are shut where the ship's model has a door leaf there.
 
-`battle_stations_test.cpp` (in `run.sh`) plays it on every ship: all men at their posts in 75 seconds, nobody at a gun without his helmet, nobody stuck or in another man, struck and lost on the way there.
+`battle_stations_test.cpp` (in `run.sh`) plays it on every ship: all men at their posts in 75 seconds, nobody at a gun without his helmet, nobody stuck or in another man, men on a ladder a man's height apart, a bar for each hand over every ladder's head, struck and lost on the way there. `ship_crew_cloth_test.cpp` holds the movements themselves: always a hand and a foot on the ladder, no limb through a wall's steel on six kinds of wall, never without a hand on the rim before both legs are over.
 
 ## What it costs
 
@@ -86,7 +91,7 @@ At most 640 men are drawn, the nearest 150 with all their detail (about 1,400 po
 
 In cloth at most 5 men at the finest size (some 23,000 points), 20 at the next (8,000) and 60 at the third (2,600). With no ship within 40 m of the eye it is nobody and costs nothing. `tc.Battle.CrewCloth 0` draws every sailor plain within the same launch, to price it.
 
-In the cloud, one frame of some fifteen ships before the eye takes 0.07 to 0.18 ms on the game's thread, and a navy's pose pictures 19 MB. What the Mac's chip takes is not known yet.
+In the cloud, one frame of some fifteen ships before the eye takes 0.07 to 0.18 ms on the game's thread, and a navy's pose pictures 21 MB. What the Mac's chip takes is not known yet.
 
 ## The tests
 
@@ -121,7 +126,7 @@ Wrong, and the row stays off:
 
 With battle stations on as well (row `crewstations`), right:
 - in the first seconds men sit and stand about the decks of the ships near the eye and few guns are manned; at the gong they run, and within a minute every gun has its men, helmets on;
-- on stairs the feet are on the treads and the hands on the rails; at a wall one man climbs at a time;
+- on stairs the feet are on the treads and the hands on the rails; at a ladder's head the hands are on two bars; over a gun tub's wall a man sits astride for a moment, and one man climbs at a time;
 - the running looks the same while the clock runs fast before the first shot, and after a cut.
 
-Wrong, and that row goes off: men who run through walls or in the air beside a stair, a crowd that stands still at a door or a ladder, a gun that fires with nobody at it, men who jump from one place to another at a cut of the film while a ship stays in the picture.
+Wrong, and that row goes off: men who run through walls or in the air beside a stair, a leg or an arm that comes out of a gun tub's wall, a crowd that stands still at a door or a ladder, a gun that fires with nobody at it, men who jump from one place to another at a cut of the film while a ship stays in the picture.

@@ -289,6 +289,7 @@ namespace ShipCrew
 		struct Doorman
 		{
 			double From = 0.0, Until = 0.0; // when the first of them comes out, and the last
+			double Next = 0.0;              // when the next one can
 			double Open = 0.0;
 		};
 		std::vector<Doorman> Doors; // by Stations::Doors
@@ -321,8 +322,21 @@ namespace ShipCrew
 		bool Runs(Man& M, double Dt, double Slow, Move Gait);
 		/** The same over a wall, up onto a ledge or down off one, Left seconds of it. True: it lies behind him. */
 		bool Clears(Man& M, double& Left, double Slow, Move Gait);
-		/** Whether another who is on his way before him leaves him room: the share of his pace he can go, and what he steps aside. */
-		double Yields(const Man& M, double Heading, double& OutAside) const;
+		/** Off the head of a ladder of hers (Which: Stations::Ladders) from where he hangs at Top onto the deck or over the rim to Off
+		 * (Move::Crest, Move::Board), Left seconds of it; bUp false: from Off out onto it. True: it lies behind him. */
+		bool Heads(Man& M, double& Left, const Place& Top, const Place& Off, Move How, double Rise, double Fall, bool bUp, int Which);
+		/** He comes up to his door, and nobody who waits outside it is in his way: he is out. */
+		bool StepsOut(Man& M);
+		/** The ladder of hers he is on, by his way to his post (-1: none), and whether he goes up it. */
+		int Holds(const Man& M, bool& bOutUp) const;
+		/** The next ladder on his way; -1: none. */
+		int Next(const Man& M) const;
+		/** Whether the next metres of a ladder are free for him at height Z: nobody close before him, and as long as he is not on it (bOn)
+		 * nobody who comes the other way. */
+		bool Free(const Man& M, int Which, bool bUp, double Z, bool bOn) const;
+		/** Whether another who is on his way before him leaves him room: the share of his pace he can go, what he steps aside, and
+		 * whether it is the queue before his ladder that holds him up. */
+		double Yields(const Man& M, double Heading, double& OutAside, bool& bOutQueues) const;
 		/** He is at his post from now on. */
 		void Takes(Man& M);
 		/** How many are at each light gun. */

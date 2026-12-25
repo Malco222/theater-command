@@ -34,7 +34,8 @@ namespace ShipCrew
 		};
 		Place To;
 		By How = By::Foot;
-		int Ladder = -1; // (Rungs) which: Stations::Ladders
+		int Ladder = -1;   // (Rungs) which: Stations::Ladders
+		double Edge = 0.0; // (Over) the share of it that lies before the wall he goes over, or before the ledge's edge; 0 not known
 	};
 	/** Where the man of a post is before the gong. */
 	struct Berth
@@ -47,6 +48,8 @@ namespace ShipCrew
 		double Facing = 0.0; // radians, as Post::Facing
 		std::vector<Stretch> Way;
 	};
+	/** What stands no higher than this in his way he takes in his run; over anything higher he goes by his hands. */
+	constexpr double WallLeast = 0.62;
 	/** A ladder he climbs by its rungs. */
 	struct Ladder
 	{
@@ -54,6 +57,9 @@ namespace ShipCrew
 		double OutX = 0.0, OutY = 0.0; // from it to whoever climbs, a unit long
 		double Top = 0.0;             // the height it leads to
 		bool bThought = false;        // her model has none there: the scene draws it
+		double Head = 0.0;            // the height he steps off it at: by the ways that go by it
+		bool bRim = false;            // and that is a wall's rim, over which he goes down inside, not a deck
+		int Beside = 0;               // the first ladder on which a man would hang in one on this: at a corner two are one for them
 	};
 	/** A door in her upper works. */
 	struct Doorway

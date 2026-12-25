@@ -186,6 +186,7 @@ int main(int Argc, char** Argv)
 		std::vector<double> Came;
 		int Through = 0, Ran = 0;
 		std::vector<Runner> None;
+		long Climbed = 0, Tight = 0, Stood = 0, Inside = 0;
 		for (int K = 0; K < 120 * 30 && (K < 30 || C.Runs()); ++K)
 		{
 			const auto T0 = std::chrono::steady_clock::now();
@@ -203,6 +204,24 @@ int main(int Argc, char** Argv)
 					const Post& To = P.Posts[static_cast<size_t>(M.Post)];
 					Hold(Off(M.At, To.At) < 0.35, Name, "a man has come to a place that is not his post" + At(M, Q, T));
 					Hold(!M.bCap, Name, "a man at his gun without his helmet" + At(M, Q, T));
+				}
+				if (M.State == Man::Is::Called) Hold(M.Now != Move::Climb, Name, "a man climbs as if there were no rungs" + At(M, Q, T));
+				// (every fifth step: the men on one ladder a man's height apart, and those who wait for it beside one another)
+				if (K % 5 == 0 && M.State == Man::Is::Called && M.Stage > 0)
+				{
+					Climbed += M.bLadder ? 1 : 0;
+					Stood += M.bLadder ? 0 : 1;
+					bool bTight = false, bInside = false;
+					for (size_t O = 0; O < C.Men().size(); ++O)
+					{
+						const Man& N = C.Men()[O];
+						if (O == Q || N.State != Man::Is::Called || N.Stage == 0 || N.bLadder != M.bLadder) continue;
+						const double Flat = std::hypot(N.At.X - M.At.X, N.At.Y - M.At.Y), Over = std::fabs(N.At.Z - M.At.Z);
+						bTight = bTight || (M.bLadder && Flat < 0.45 && Over < 1.35);
+						bInside = bInside || (!M.bLadder && Flat < 0.30 && Over < 0.5 && N.Now == Move::Stand && M.Now == Move::Stand);
+					}
+					Tight += bTight ? 1 : 0;
+					Inside += bInside ? 1 : 0;
 				}
 				// (every fifth step: on his feet nothing of hers goes through his chest)
 				if (K % 5 != 0 || M.State != Man::Is::Called || M.bLadder || M.Stage == 0 || M.Stage >= P.Gong.Berths[static_cast<size_t>(M.Berth)].Way.size()) continue;
@@ -224,6 +243,8 @@ int main(int Argc, char** Argv)
 		Hold(static_cast<int>(Came.size()) == Rest + Down, Name, "men at their posts who were never on their way there");
 		if (!Came.empty()) Hold(Came.back() < 75.0, Name, "the last man comes after " + std::to_string(Came.back()) + " s");
 		Hold(Through <= 3 + Ran / 25, Name, std::to_string(Through) + " of " + std::to_string(Ran) + " times a man runs through her steel");
+		Hold(Tight * 20 <= Climbed + 40, Name, std::to_string(Tight) + " of " + std::to_string(Climbed) + " times a man on a ladder has another at his heels");
+		Hold(Inside * 50 <= Stood + 100, Name, std::to_string(Inside) + " of " + std::to_string(Stood) + " times a man waits inside another");
 		std::printf("     %-16s %3d men: %3d on watch, %3d at ease, %3d below; half at their posts after %4.1f s, all but one in ten %4.1f, the last %4.1f; steel %.1f %%\n", Name.c_str(), Posts, Watch, Rest, Down,
 			Came.empty() ? 0.0 : Came[Came.size() / 2], Came.empty() ? 0.0 : Came[Came.size() * 9 / 10], Came.empty() ? 0.0 : Came.back(), Ran > 0 ? 100.0 * Through / Ran : 0.0);
 		Longest = std::max(Longest, Came.empty() ? 0.0 : Came.back());
@@ -315,6 +336,20 @@ int main(int Argc, char** Argv)
 			if (bOn && !bBoat) Hold(Most >= std::max(2, Posts / 10), Name, "at most " + std::to_string(Most) + " men on their way at once");
 			if (!bOn) Hold(Most == 0, Name, "men run, and there is no gong");
 			Hold(bOn ? Out.Ladders.size() >= 2 * Thought : Out.Ladders.empty() && Out.Doors.empty(), Name, "her ladders");
+			// (where a man steps off a ladder onto a deck his hands are on two bars over its head: Move::Crest)
+			for (size_t K = 0; bOn && K < P.Gong.Ladders.size(); ++K)
+			{
+				const Ladder& L = P.Gong.Ladders[K];
+				if (L.bRim || (!L.bThought && L.Top >= L.Head + 0.45)) continue;
+				for (const double Side : { -0.25, 0.25 })
+				{
+					const Place Hand { L.Foot.X - Side * L.OutY, L.Foot.Y + Side * L.OutX, L.Head + 0.85 };
+					Hold(std::any_of(Out.Ladders.begin(), Out.Ladders.end(), [&Hand](const Rod& R)
+					{
+						return std::hypot(R.From.X - Hand.X, R.From.Y - Hand.Y) < 0.03 && std::hypot(R.To.X - Hand.X, R.To.Y - Hand.Y) < 0.03 && std::min(R.From.Z, R.To.Z) < Hand.Z && std::max(R.From.Z, R.To.Z) > Hand.Z;
+					}), Name, "no bar for his hand over the head of ladder " + std::to_string(K));
+				}
+			}
 			F.Begin(170.0, From);
 			if (F.Sees(2, { 0.0, 0.0, 0.0 })) F.Lies(2, Lies);
 			F.End(Out);
