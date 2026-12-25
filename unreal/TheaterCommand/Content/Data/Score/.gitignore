@@ -1,3 +1,4 @@
 # (The recordings themselves are large and are not kept in the repository: they come from the shared folder,
-# music/battle-score/pack. Without them the game keeps its older battle music and says so in the log.)
+# music/battle-score/pack-background the eleven background loops, pack those and the music. Without them a battle
+# sounds as it did before and the log says so.)
 *.ogg
