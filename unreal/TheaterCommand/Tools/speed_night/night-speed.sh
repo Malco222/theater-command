@@ -115,6 +115,17 @@
 #                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
 #                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
 #                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
+#   speed-groundahead 5 min  BY NAME ONLY (25 Dec)  THE GAME STARTED SOONER, for the night after Saturday 26 December's: the whole-game thread's
+#                            tc.Speed.GroundAhead (0 as it comes, 0db98f449) begins the campaign map's ground on threads of its own as the game's
+#                            module starts, some 1.7 s before the campaign table asks for it; its guess is 1.5 s of every launch. Read once, as
+#                            the module starts, so it is priced by launches: the whole world, a war begun and two places looked at
+#                            (ground_ahead/), as built, with it, as built, with it, and in a game with tc.Speed.RiversNear once more with both.
+#                            startspan.py beside this script reads the logs. NOT by the engine's own total: on 24 December that ran from 11 to
+#                            27 s in 93 launches, nearly all of the swing in the 4.6 to 12.6 s before the game's module is loaded, which no switch
+#                            of the game's can touch. From the module's first line to "Campaign table built" five whole-world launches lay
+#                            within 0.16 s (7.83 to 7.99): that span is the price, and the total is printed beside it. Told too: a head start
+#                            thrown away, a switch that did not act, launches at another heat. TO LOOK AT: speed-groundahead-2's three
+#                            pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
 #   speed-lookswith-vin, speed-looksbare-vin  5 min each  BY NAME ONLY (25 Dec)  WHICH OF THE NEW LOOKS IS THE DEAR ONE, for Saturday 26 December's
 #                            night, when a pair "every look in" and "every look out" (looks-1/2, vin-1/2) is more than 2 frames a second apart, or
 #                            cannot be told for the heat: the two launches, the one WITH first, straight after one another. Vinnitsa's ticket with
@@ -780,6 +791,18 @@ groundstop() { local n="$1" b way i=0 c=0 r ways="0 3 2 1 0" told=(); b="$(dirna
 groundstop_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/groundstop/ground-stop.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundstop/"; cp "$D/shots/$n/steps.jsonl" "$O/groundstop/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundstop/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the game started sooner: the whole-game thread's tc.Speed.GroundAhead is read once, as the module starts, so the same short sitting is launched as built and with it in turns
+AHEAD="$(dirname "$0")/ground_ahead"; [ -e "$AHEAD/ground-ahead.steps.txt" ] || AHEAD="$T/speed_night/ground_ahead"
+groundahead() { local n="$1" b way i=0 c=0 r ways="0 1 0 1" told=(); b="$(dirname "$0")/startspan.py"; [ -e "$b" ] || b="$D/tool/startspan.py"; [ -e "$b" ] || b="$T/speed_night/startspan.py"; mkdir -p "$O/groundahead"
+  cp "$AHEAD/ground-ahead.steps.txt" "$O/groundahead/" || return 1; has "tc.Speed.RiversNear" Campaign/CampaignMapActor.cpp && ways="0 1 0 1 2"
+  for way in $ways; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ $way = 0 ]; then groundahead_once "$n-$i"; r=$?; told+=("$n-$i=as built")
+    elif [ $way = 1 ]; then groundahead_once "$n-$i" "-TheaterSet=tc.Speed.GroundAhead=1"; r=$?; told+=("$n-$i=tc.Speed.GroundAhead=1")
+    else groundahead_once "$n-$i" "-TheaterSet=tc.Speed.GroundAhead=1,tc.Speed.RiversNear=1"; r=$?; told+=("$n-$i=tc.Speed.GroundAhead=1,tc.Speed.RiversNear=1"); fi; [ $r = 0 ] || c=$r; done
+  python3 -I "$b" "$O/groundahead" "${told[@]}" | cut -c1-330; return $c; }
+groundahead_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 150 take "-TheaterSteps=$O/groundahead/ground-ahead.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundahead/"; cp "$D/shots/$n/steps.jsonl" "$O/groundahead/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundahead/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # a land battle opened and left, five times: the wait from the click, the stops after the field, with and without the three switches that go at them
 landopen() { local n="$1" b f way i=0 c=0 r told=() logs=() quick= bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0; has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=15; b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
   for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" $quick "$bare"; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
@@ -1033,6 +1056,8 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-groundahead) if ! has "tc.Speed.GroundAhead" Campaign/GroundAhead.cpp; then out "$n" "this game has not the whole-game thread's tc.Speed.GroundAhead yet (0db98f449 not built in)"
+    elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" groundahead "$n"; fi;;
   speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
   speed-monthwait-calm) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n" -TheaterSet=t.MaxFPS=30; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
   speed-months-jsc) if [ -e "$MONTHS/months.py" ]; then once "$NOW$n" python3 -I "$MONTHS/months.py" "$P" "$O/months" 420; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
