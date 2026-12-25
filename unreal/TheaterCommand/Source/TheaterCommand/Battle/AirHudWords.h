@@ -79,7 +79,7 @@ namespace AirHudWords
 		static bool Gathers(const std::string& What)
 		{
 			return OneSquadrons(What) || What == "contact" || What == "air:scramble" || What == "air:split" || What == "air:climb" || What == "air:bounce" || What == "air:spent"
-				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:rejoin" || What == "air:next";
+				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:back" || What == "air:next";
 		}
 		static int ChutesIn(const std::string& Text)
 		{

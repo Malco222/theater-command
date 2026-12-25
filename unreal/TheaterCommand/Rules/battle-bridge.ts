@@ -127,7 +127,7 @@
 //                                   (each Gruppe its own group, extra.squad on a fighter group's view), 'day' the day of
 //                                   the battle (cloud, controllers, rendezvous; 'air:day' lines), 'aces' aces and veteran
 //                                   crews (extra.ace on a fighter group's view, extra.vets on a box's; 'air:ace' and
-//                                   'air:vet' lines), 'rejoin' the player's squadrons take up their next task ('air:rejoin'
+//                                   'air:vet' lines), 'rejoin' the player's squadrons take up their next task ('air:back'
 //                                   and 'air:next' lines). The game sets them from its Battle rules card before each battle in
 //                                   the air (AAirBattle::BeginLiveCall: rows flyRealUnits, flyDayLuck, flyAces, flyRejoin); those
 //                                   given are set, the others kept; with none, it only answers which are on.

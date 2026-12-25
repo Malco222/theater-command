@@ -173,7 +173,7 @@ namespace AirHudWords
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
 			{ "routing", "break off and head for home" },
-			{ "air:rejoin", "go back to the bombers" },
+			{ "air:back", "go back to the bombers" },
 			{ "air:next", "turn on the next of the raiders" } };
 	}
 

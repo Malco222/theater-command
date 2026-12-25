@@ -124,9 +124,9 @@ int main(int Count, char** Words)
 		Heard.Say("contact", "Red Flight is in a fight.", 1, 7, false);
 		{
 			AirHudWords::Feed Back;
-			Back.Say("air:rejoin", "Dawn Flight goes back to the bombers.", 0, 1, true);
+			Back.Say("air:back", "Dawn Flight goes back to the bombers.", 0, 1, true);
 			Check(AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dawn Flight") == "Dawn Flight goes back to the bombers.", "one squadron back in its own words");
-			Back.Say("air:rejoin", "Dusk Flight goes back to the bombers.", 0, 2, true);
+			Back.Say("air:back", "Dusk Flight goes back to the bombers.", 0, 2, true);
 			const std::string Both = AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dusk Flight");
 			Check(Both == "2 of your squadrons go back to the bombers.", "two in one line: " + Both);
 		}

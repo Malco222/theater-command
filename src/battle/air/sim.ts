@@ -994,7 +994,7 @@ export class AirSim implements BattleSim<AirUnit> {
       const u = this.unit(id)!;
       if (u.job.do === 'patrol') this.idle.set(id, u.job);
       if (!this.sent.delete(id)) continue;
-      if (u.job.do === 'escort') this.say('air:rejoin', u, told(this.called(u), '{N} [goes|go] back to the bombers.'));
+      if (u.job.do === 'escort') this.say('air:back', u, told(this.called(u), '{N} [goes|go] back to the bombers.'));
       else if (u.job.do === 'intercept') this.say('air:next', u, told(this.called(u), '{N} [turns|turn] on the next of the raiders.'));
     }
   }

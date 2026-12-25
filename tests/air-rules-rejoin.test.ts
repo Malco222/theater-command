@@ -57,11 +57,11 @@ describe('a fighter group whose task is over', () => {
           expect(x.t - since.get(id)!).toBeLessThan(6.2);
         }
       });
-      told += linesOf(s).filter((e) => (e.what as string) === 'air:rejoin').length;
-      for (const e of linesOf(s).filter((x) => (x.what as string) === 'air:rejoin')) expect(e.text).toMatch(/ goe?s? back to the bombers\.$/);
+      told += linesOf(s).filter((e) => (e.what as string) === 'air:back').length;
+      for (const e of linesOf(s).filter((x) => (x.what as string) === 'air:back')) expect(e.text).toMatch(/ (goes|go) back to the bombers\.$/);
       airRulesOff(); airRules(on);
       const old = sentOnce(t, 'att', seed, (x, sent) => { for (const [id, foe] of sent) { const u = x.unit(id)!; if (flies(u) && beaten(x.unit(foe)) && u.job.do === 'intercept') stuck++; } });
-      expect(linesOf(old.s).some((e) => (e.what as string) === 'air:rejoin')).toBe(false);
+      expect(linesOf(old.s).some((e) => (e.what as string) === 'air:back')).toBe(false);
     }
     expect(back).toBeGreaterThan(0);
     expect(told).toBeGreaterThan(0);
