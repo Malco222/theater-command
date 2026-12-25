@@ -370,28 +370,75 @@ void FCampaignTerrain::Smooth(TArray<float>& Field, int32 Columns, int32 Rows, i
 	}
 }
 
-void FCampaignTerrain::LoadElevation()
+namespace
 {
-	Elevation.Reset();
-	ElevationWidth = ElevationHeight = 0;
-	TArray<uint8> Bytes;
-	const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data/Campaign/elevation.bin"));
-	if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() < 12 || FMemory::Memcmp(Bytes.GetData(), "TCE1", 4) != 0)
+	/** The map's own heights as their file has them, in metres: one for every whole map unit, or none. */
+	struct FMapHeights
 	{
-		UE_LOG(LogTheater, Display, TEXT("No elevation data at %s: the relief will be invented from each region's kind of country."), *Path);
+		TArray<int16> Metres;
+		int32 Wide = 0, High = 0;
+	};
+
+	/** Reads elevation.bin. None where the file is missing or not whole. */
+	FMapHeights ReadMapHeights()
+	{
+		FMapHeights Read;
+		TArray<uint8> Bytes;
+		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data/Campaign/elevation.bin"));
+		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() < 12 || FMemory::Memcmp(Bytes.GetData(), "TCE1", 4) != 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("No elevation data at %s: the relief will be invented from each region's kind of country."), *Path);
+			return Read;
+		}
+		uint32 FileWidth = 0, FileHeight = 0;
+		FMemory::Memcpy(&FileWidth, Bytes.GetData() + 4, 4);
+		FMemory::Memcpy(&FileHeight, Bytes.GetData() + 8, 4);
+		if (FileWidth == 0 || FileHeight == 0 || static_cast<int64>(Bytes.Num()) < 12 + static_cast<int64>(FileWidth) * FileHeight * 2)
+		{
+			return Read;
+		}
+		Read.Wide = static_cast<int32>(FileWidth);
+		Read.High = static_cast<int32>(FileHeight);
+		Read.Metres.SetNumUninitialized(Read.Wide * Read.High);
+		FMemory::Memcpy(Read.Metres.GetData(), Bytes.GetData() + 12, Read.Metres.Num() * sizeof(int16));
+		return Read;
+	}
+
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.HeightsOnce.) The same, read once and kept for every terrain. The table keeps
+	 * the map's own terrain, the world's coarse one and up to 19 fine sheets', standing or shelved: a list each was
+	 * the one file 21 times over.
+	 */
+	const FMapHeights& SharedMapHeights()
+	{
+		// (a function's own static: read by the first thread to ask, and every other waits for it. Two fine sheets may
+		// be modelled at a time, each on a thread of its own.)
+		static const FMapHeights Kept = []()
+		{
+			FMapHeights Read = ReadMapHeights();
+			UE_LOG(LogTheater, Display, TEXT("The map's heights are read once and kept for every sheet of ground: %d x %d (tc.Speed.HeightsOnce)."), Read.Wide, Read.High);
+			return Read;
+		}();
+		return Kept;
+	}
+}
+
+void FCampaignTerrain::LoadElevation(bool bShared)
+{
+	if (bShared)
+	{
+		const FMapHeights& Kept = SharedMapHeights();
+		Elevation.Empty(); // (and the room its own list took, had it been built with one before)
+		ElevationWidth = Kept.Wide;
+		ElevationHeight = Kept.High;
+		Heights = Kept.Metres.GetData();
 		return;
 	}
-	uint32 FileWidth = 0, FileHeight = 0;
-	FMemory::Memcpy(&FileWidth, Bytes.GetData() + 4, 4);
-	FMemory::Memcpy(&FileHeight, Bytes.GetData() + 8, 4);
-	if (FileWidth == 0 || FileHeight == 0 || static_cast<int64>(Bytes.Num()) < 12 + static_cast<int64>(FileWidth) * FileHeight * 2)
-	{
-		return;
-	}
-	ElevationWidth = static_cast<int32>(FileWidth);
-	ElevationHeight = static_cast<int32>(FileHeight);
-	Elevation.SetNumUninitialized(ElevationWidth * ElevationHeight);
-	FMemory::Memcpy(Elevation.GetData(), Bytes.GetData() + 12, Elevation.Num() * sizeof(int16));
+	FMapHeights Own = ReadMapHeights();
+	Elevation = MoveTemp(Own.Metres);
+	ElevationWidth = Own.Wide;
+	ElevationHeight = Own.High;
+	Heights = Elevation.GetData();
 }
 
 float FCampaignTerrain::MetresAt(double X, double Y) const
@@ -410,7 +457,7 @@ float FCampaignTerrain::MetresAt(double X, double Y) const
 	const int32 X0 = FMath::Min(FMath::FloorToInt32(Gx), ElevationWidth - 2);
 	const int32 Y0 = FMath::Min(FMath::FloorToInt32(Gy), ElevationHeight - 2);
 	const float Fx = static_cast<float>(Gx - X0), Fy = static_cast<float>(Gy - Y0);
-	const int16* Row0 = Elevation.GetData() + Y0 * ElevationWidth + X0;
+	const int16* Row0 = Heights + Y0 * ElevationWidth + X0;
 	const int16* Row1 = Row0 + ElevationWidth;
 	return FMath::Lerp(FMath::Lerp(static_cast<float>(Row0[0]), static_cast<float>(Row0[1]), Fx),
 		FMath::Lerp(static_cast<float>(Row1[0]), static_cast<float>(Row1[1]), Fx), Fy);
@@ -456,15 +503,15 @@ float FCampaignTerrain::FineLandHeightAt(double X, double Y) const
 	return ShelfHeight + FMath::Max(Lift + Tooth, 0.0f);
 }
 
-void FCampaignTerrain::Build(const FCampaignMapData& Data)
+void FCampaignTerrain::Build(const FCampaignMapData& Data, int32 HeightsOnce)
 {
-	BuildOver(Data, 0.0, 0.0, Data.Width, Data.Height, 1.5, false);
+	BuildOver(Data, 0.0, 0.0, Data.Width, Data.Height, 1.5, false, HeightsOnce);
 }
 
-void FCampaignTerrain::BuildOver(const FCampaignMapData& Data, double MinX, double MinY, double Wide, double High, double InCell, bool bLandFromHeights)
+void FCampaignTerrain::BuildOver(const FCampaignMapData& Data, double MinX, double MinY, double Wide, double High, double InCell, bool bLandFromHeights, int32 HeightsOnce)
 {
 	const double StartTime = FPlatformTime::Seconds();
-	LoadElevation();
+	LoadElevation(HeightsOnce != 0);
 	OriginX = MinX;
 	OriginY = MinY;
 	ExtentX = Wide;

@@ -266,6 +266,17 @@ namespace
 		TEXT("0 (as it comes): a fine sheet of ground beyond Europe reads the ground's height at every step of every march toward the sun that its thrown shadows are worked out by, as before. 1: a step is passed over unread where no ground there can stand in the light's way; the pictures that are painted are the same. The log tells it: \"fine sheet X,Y was modelled in N s on other threads\". Read as a sheet's painting begins."),
 		ECVF_Default);
 
+	// (Memory, 25 December 2026: tc.Speed.HeightsOnce, with the map graphics thread's agreement. Every terrain read
+	// elevation.bin afresh and kept a list of its heights for itself, 5.1 MB: the map's own, the world's coarse sheet
+	// and each fine sheet of the world, of which 7 stand and 12 more are kept on the shelf at most. With the switch on
+	// the file is read once and all of them read the one list: about 95 MB less with 19 fine sheets kept, and no more
+	// reading of the file as a sheet is modelled. The heights are the same, and so is every picture painted from them
+	// (Tools/ground_rivers). Read here, on the game's own thread, as a terrain's building begins, and handed in.)
+	TAutoConsoleVariable<int32> CVarHeightsOnce(
+		TEXT("tc.Speed.HeightsOnce"), 0,
+		TEXT("0 (as it comes): the map's own terrain, the world's coarse one and every fine sheet of the world beyond it each read the map's file of heights and keep a list of their own (5.1 MB), as before. 1: the file is read once and they all read one list; the ground is the same. The log tells it: \"The map's heights are read once and kept for every sheet of ground\". Read as a terrain's building begins, so it is set before the launch."),
+		ECVF_Default);
+
 	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
 	bool bLeavesOwed = false;
 	bool bTrimOwed = false;
@@ -509,7 +520,7 @@ bool ACampaignMapActor::BuildMap()
 
 	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
 	LoadMaterials();
-	Terrain.Build(Data);
+	Terrain.Build(Data, CVarHeightsOnce.GetValueOnGameThread());
 	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
 	PaintGround();
 	PrepareLand();
@@ -4101,7 +4112,7 @@ void ACampaignMapActor::BuildWorld()
 		SeaScalar(TEXT("RippleTilingSecond"), Whole(0.0061));
 	}
 	// The land beyond today's map, on one coarse sheet that covers the whole world (the whole-world map, step one).
-	WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true);
+	WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true, CVarHeightsOnce.GetValueOnGameThread());
 	WorldPaint.Build(Data, WorldTerrain, VerticalScale);
 	// (the world runs right round: its pictures are made to meet themselves at the seam)
 	MeetAtSeam(WorldPaint.Ground, WorldPaint.NX, WorldPaint.NY, 16, true);
@@ -4510,15 +4521,16 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
 			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, and handed to the sheet's painting by value)
+			// (tc.Speed.RiversNear, tc.Speed.SunMarch and tc.Speed.HeightsOnce: read here, on the game's own thread, and handed to the sheet's modelling and painting by value)
 			const int32 RiversNearThen = CVarRiversNear.GetValueOnGameThread();
 			const int32 SunMarchThen = CVarSunMarch.GetValueOnGameThread();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HazeThen = MoveTemp(Haze)]()
+			const int32 HeightsOnceThen = CVarHeightsOnce.GetValueOnGameThread();
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HeightsOnceThen, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
 				const double Apron = 36.0;
-				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true);
+				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true, HeightsOnceThen);
 				Sheet->Paint.Build(*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen);
 				if (bAside)
 				{

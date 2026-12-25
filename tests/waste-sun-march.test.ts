@@ -52,7 +52,7 @@ describe('a fine sheet reads no height where no ground can stand in the light\'s
     expect(actor.match(/CVarSunMarch\./g)).toHaveLength(2);
     expect(actor.match(/CVarSunMarch\.GetValueOnGameThread\(\)/g)).toHaveLength(2);
     expect(actor).toMatch(/\tPaint\.Build\(Data, Terrain, VerticalScale, CVarRiversNear\.GetValueOnGameThread\(\), CVarSunMarch\.GetValueOnGameThread\(\)\);/);
-    expect(actor).toMatch(/const int32 SunMarchThen = CVarSunMarch\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[[^\]]*\bSunMarchThen\b[^\]]*\]\(\)/);
+    expect(actor).toMatch(/const int32 SunMarchThen = CVarSunMarch\.GetValueOnGameThread\(\);\s*const int32 HeightsOnceThen = CVarHeightsOnce\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[[^\]]*\bSunMarchThen\b[^\]]*\]\(\)/);
     expect(actor).toMatch(/Sheet->Paint\.Build\(\*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen\);/);
     // (the painter itself reads no console variable: it runs on other threads, and is built in the cloud on stand-ins)
     expect(ground()).not.toMatch(/TAutoConsoleVariable|IConsoleManager|GetValueOn(Game|Any|Render)Thread/);
@@ -240,9 +240,9 @@ describe('a fine sheet reads no height where no ground can stand in the light\'s
     expect(proof).toContain('TOPS FAIL');
     expect(proof).toMatch(/Ground\.Build\(Data, Shape, 1\.0f, Switches & 1, \(Switches >> 1\) & 1\);/);
     const run = readFileSync(`${tools}/run.sh`, 'utf8');
-    expect(run).toContain('build "$AFTER" after "-DPROOF_HAS_SWITCH -DPROOF_HAS_SUN" || exit 1');
+    expect(run).toContain('build "$AFTER" after "-DPROOF_HAS_SWITCH -DPROOF_HAS_SUN -DPROOF_HAS_HEIGHTS" || exit 1');
     expect(run).toMatch(/"\$OUT\/after" "\$AFTER" 0 tops -TheaterWorld -TheaterFar > \/dev\/null 2> "\$OUT\/tops\.txt" && grep -q "\^TOPS HOLD" "\$OUT\/tops\.txt"/);
-    expect(run).toContain('for Switch in 3 0; do');
-    expect(run).toContain('for Switch in 2 1; do');
+    expect(run).toContain('for Switch in 7 0; do');
+    expect(run).toContain('for Switch in 1 2 4; do');
   });
 });
