@@ -144,6 +144,7 @@ import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
 import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
+import { isleKeepHelp, isleKeepOn, setIsleKeep } from '../../../src/campaign/islekeep';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
@@ -1528,6 +1529,7 @@ function drawView(step = false) {
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
     fleetfront: fleetFrontOn(s), // (release 2, fleetfront.ts: fleets go back to the front)
+    islekeep: isleKeepOn(s), // (release 2, islekeep.ts: taken islands keep a guard)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
       from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
@@ -13849,6 +13851,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = twoOceansHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'islekeeprule') {
+    // (Release 2, islekeep.ts: a computer staff's landing force stays on an island it took until the men left there
+    // could stop the strongest landing the enemy has within reach. The Pacific thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setIsleKeep(s, on);
+    note = isleKeepHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'fleetfrontrule') {
     // (Release 2, fleetfront.ts: a fleet that withdrew from a bombed harbour, or that the war has left behind, moves its
     // base forward again. The Pacific thread's find of 25 December 2026.) In any month.
@@ -15488,6 +15498,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   nextwarrule: (s) => setNextWar(s, true),
   // (Release 2, fleetfront.ts: fleets go back to the front; switched in any month.)
   fleetfrontrule: (s) => setFleetFront(s, true),
+  // (Release 2, islekeep.ts: taken islands keep a guard; switched in any month.)
+  islekeeprule: (s) => setIsleKeep(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),
