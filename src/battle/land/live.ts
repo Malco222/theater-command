@@ -24,6 +24,7 @@ import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
 import { aheadOf } from './ahead';
+import { Counsel, type Opening } from './counsel';
 import { drawnUp, type Formation } from './formation';
 import { outlook, type Outlook } from './outlook';
 import { LAND, MOTION, type Kind } from './rules';
@@ -849,6 +850,8 @@ export class LiveBattle {
   private scouting: { sim: LandBattle; second: number; phase: string } | null = null;
   /** Nobody has watched the men since pass: they stand again before the next step that is watched (back). */
   private unwatched = false;
+  /** The player's chief of staff, who thinks orders through on copies of the fight (counsel); null until he is first asked. */
+  private staff: Counsel | null = null;
 
   constructor(readonly ticket: FieldTicket<LandPlace>, readonly piece: SetPiece | null, opts: LiveOpts = {}) {
     this.me = opts.me ?? null;
@@ -1106,6 +1109,17 @@ export class LiveBattle {
       if (Math.floor(sim.t) !== S.second || phase !== S.phase) { S.second = Math.floor(sim.t); S.phase = phase; views.push(this.row(v, sim.t, sim)); }
     }
     return { t: r2(sim.t), ...(halted() ? { halt: true as const } : {}), men: [], tails: [], rounds: [], events, views, phases: [], contact: sim.contactAt };
+  }
+
+  /**
+   * The player's chief of staff goes on looking for an opening (release 2, row `opening`; counsel.ts), at most `steps`
+   * steps of a copy of the fight; the battle itself has not moved. `busy`: he has more to think about at once; else he
+   * waits for the battle to go on. The opening is the one he offers now, null while there is none.
+   */
+  counsel(steps = 100): { busy: boolean; opening: Opening | null } {
+    if (!this.me) return { busy: false, opening: null };
+    const staff = (this.staff ??= new Counsel(this.me)), busy = staff.work(this.sim, steps);
+    return { busy, opening: staff.opening };
   }
 
   /**

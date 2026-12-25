@@ -1997,6 +1997,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    */
   known(u: LandUnit): boolean { return !this.fog || this.ticket[u.side].human || this.seen.has(u.corps) || !!u.found || this.over !== null; }
 
+  /**
+   * For a copy of the battle alone (ahead.ts), on which one side's staff thinks something through (counsel.ts): what it
+   * does not know leaves the copy. The other side's blocks it has not met or that lie hidden, those still coming up that
+   * it has not been told of, and where the other army will break: that is read as its bar is shown to it (shownLevel).
+   */
+  asKnownTo(me: Side): void {
+    const he: Side = me === 'att' ? 'def' : 'att', k = this.ticket.reckoning.spread;
+    this.units = this.units.filter((u) => u.side === me || !live(u) || (!u.hid && this.known(u)));
+    this.coming = this.coming.filter((c) => c.u.side === me || this.known(c.u));
+    if (this.led) this.led.draw[he] = 1;
+    if (k) (this as { ticket: LandBattle['ticket'] }).ticket = { ...this.ticket, reckoning: { ...this.ticket.reckoning, spread: { ...k, W: { ...k.W, [he]: this.shownLevel(he) } } } };
+  }
+
+  /** For a copy of the battle alone (counsel.ts): other dice from here on, so that what comes of an order is no one throw's luck. */
+  rollAnew(seed: number): void { this.rng = new Rng(seed); }
+
   /** A block's name in a dispatch: the side nobody plays carries its country, so it never reads like the player's own (ruling 226(7)). */
   named(u: LandUnit): string { return this.ticket[u.side].human ? u.name : `${this.ticket[u.side].adj} ${u.name}`; }
 

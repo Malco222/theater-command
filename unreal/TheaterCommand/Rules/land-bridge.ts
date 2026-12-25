@@ -26,6 +26,13 @@
 //                                             up to battle time t (the row "quickpass"). The battle itself has not moved; the next
 //                                             call goes on from there, an order or a landTo calls it home. {"t":...,"halt":true:
 //                                             the battle ends there, or asks the player
+//   TC.landCounsel(steps)                  -> { busy, note }: the player's chief of staff goes on thinking orders through on
+//                                             copies of the fight, at most that many steps of them (the row "opening"), and
+//                                             the one he points out now: "3 181.2 196.2 12 7 5 flank even" (which one it is in
+//                                             this battle, from when until when he offers it, the block to send, the enemy to
+//                                             send it at, his other block that is on that enemy or -1, why, and the words by
+//                                             his pointer, or none), or "". The battle itself has not moved. busy: he has more
+//                                             to think about at once
 //   TC.landPass(t, maxSteps)               -> a delta: fought on to battle time t with nobody watching the men (the same row):
 //                                             the same fight, a fortieth of the work, no men in it; they stand again where
 //                                             their blocks have got to in the next landTo
@@ -205,6 +212,11 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
 
   landPass(t: number, maxSteps?: number) {
     return live ? live.pass(t, maxSteps ?? 200) : none;
+  },
+
+  landCounsel(steps?: number) {
+    const { busy, opening: o } = need().counsel(steps ?? 100);
+    return { busy, note: o ? `${o.n} ${o.t.toFixed(1)} ${o.until.toFixed(1)} ${o.unit} ${o.target} ${o.by ?? -1} ${o.why} ${o.word ?? 'none'}` : '' };
   },
 
   landOrder(c: Command) {
