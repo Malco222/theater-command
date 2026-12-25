@@ -148,8 +148,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (60 since the war meetings: an ally's letter and a place owed to an ally each stop a run once, a meeting he left stops none.)
     // (62 since the seventh round: corps that wait for ships are a chore, and a stronger enemy newly beside his ground stops a run once.)
     // (63 since a town away from home beside a stronger enemy: told once, and then it stops no run.)
-    expect(QUIET_ROWS.length).toBe(63);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(63);
+    // (64 since a front that has stood still for months names a way round it: moves-around.ts.)
+    expect(QUIET_ROWS.length).toBe(64);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(64);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();

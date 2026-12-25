@@ -139,6 +139,9 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'open-ground', k: '^page:moves$', t: ' PROVINCES LIE OPEN$', key: 'list', by: 'there', why: '{t}.' },
   // (The sixth round, goodattacks.ts.) What his armies could take is an offer that stands for as long as the war does: it stops no run.
   { id: 'strikes', k: '^page:moves$', t: '^GROUND YOU COULD TAKE', key: null, by: 'there', why: '' },
+  // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops
+  // a run in the months its row comes: once a way round it is found, and again after half a year.
+  { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (The third playtest of 24 December 2026, find 1; reserves.ts.) Corps that wait in the rear stand on the list for as long
   // as he leaves them: a chore, so it stops no run, and it is told once among the months he did not see.

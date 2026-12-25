@@ -80,12 +80,12 @@ describe('an enemy army new beside his ground', () => {
   });
 
   // (The campaign playtest of the same day, find 42: Rangoon, Algiers and Tunis fell with the enemy in sight next door and no word.)
-  it('a town away from home is told although nobody new came: amber for two months, then a standing row', () => {
+  it('a town away from home is told although nobody new came: amber for a month, then a standing row', () => {
     const { g, A } = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); }), [x] = arrivals(g);
     expect(x).toMatchObject({ region: A.id, by: 'FRA', stands: true });
     const r = row(g)!;
     expect([r.t, r.tone]).toEqual(['A STRONGER ENEMY BESIDE ANTWERP', 1]);
-    expect(r.tip).toMatch(/^French troops stand at Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
+    expect(r.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
     expect(quietRowClass(r).id).toBe('arrived');
     // Home ground has its own alarms, and a place worth nothing no row at all.
     const own = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); B.owner = 'GER'; });
@@ -94,9 +94,10 @@ describe('an enemy army new beside his ground', () => {
     expect(arrivals(bare.g)).toEqual([]);
     // His own men a match for it: nothing.
     expect(arrivals(flanders(0, 11, thin(10)).g).some((y) => y.region === A.id)).toBe(false);
-    // Left there: the bridge counts the months, the amber goes, and no quiet run stops for it again.
+    // Left there a month: the bridge counts it, the amber goes, and no quiet run stops for it again. (Of 36 such towns 14 fell in
+    // the row's first month and 4 of the other 26 later: the playtest of 25 December.)
     const old = JSON.parse(saveGame(g)) as { flags: Record<string, unknown> };
-    old.flags.todoStood = { [`foe:${A.id}`]: 2 };
+    old.flags.todoStood = { [`foe:${A.id}`]: 1 };
     TC.load(JSON.stringify(old));
     const late = TC.view().todo.find((y) => y.t.startsWith('A STRONGER ENEMY'));
     expect(late?.tone).toBeUndefined();

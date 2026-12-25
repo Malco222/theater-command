@@ -125,18 +125,21 @@ describe('towns worth building in', () => {
     expect(w.best.length + w.small).toBe(civicReach(g, 'GER').ready);
   });
 
-  it('are what the list counts, as many as he can pay for this month, and the board shows them first with the rest in one row', () => {
+  // (Find 48 of the playtest of 25 December 2026: the row said "enough this month" while the plan on its page said "Save one
+  // more month", in 78 of 157 months. It counts what that plan would order: what the treasury pays for beyond what it keeps.)
+  it('are what the list counts, as many as the plan would build in this month, and the board shows them first with the rest in one row', () => {
     const g = start('GER', 4000), w = townsWorth(g, 'GER', none); // (no conquest here: an alarm folds the row in with the chores)
-    let left = 40, pays = 0;
-    for (const c of w.best.map((o) => Math.min(...w.all.filter((x) => x.region === o.region).map((x) => x.cost))).sort((a, b) => a - b)) { if (c > left) break; left -= c; pays++; }
-    expect(pays).toBeGreaterThan(1);
+    const plan = worthPlan(g, 'GER', w.all, planKeeps(g, 'GER'), ledger(g, 'GER').net).list, pays = plan.length;
+    const buys = w.all.filter((o) => plan.some((x) => x.region === o.region && x.line === o.line));
+    expect([pays, new Set(buys.map((o) => o.region)).size]).toEqual([2, 2]);
+    expect(buys.reduce((sum, o) => sum + o.cost, 0)).toBeLessThanOrEqual(40 - planKeeps(g, 'GER'));
     // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month; with
     // research at the staff there is room beside it for the towns' own.)
     TC().act('desk:research:staff');
     const row = todo().find((t) => t.k === 'page:home')!;
     expect(row.t).toBe(`${pays} TOWNS ARE WORTH BUILDING IN`);
-    expect(row.tip).toContain(`The treasury holds 4,000: enough this month for a building worth its price in ${pays} of the ${w.best.length} towns that have one. Best first: `);
-    expect(row.tip).toContain(`(price back in ${w.best[0].back} months)`);
+    expect(row.tip).toMatch(new RegExp(`^The treasury holds 4,000\\. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for 2 buildings worth their price: .+ at ${buys[0].town} \\(price back in ${buys[0].back} months\\) and .+ at ${buys[1].town} \\(price back in ${buys[1].back} months\\)\\. Open `));
+    expect(row.tip).toContain(": the staff's plan there orders them at one press.");
     const p = page(), towns = p.home.towns.filter((t) => t.state !== 'small'), fold = towns.findIndex((t) => t.region < 0 && !t.best);
     expect(towns.slice(0, fold).filter((t) => t.region >= 0).map((t) => t.region)).toEqual(w.best.map((o) => o.region));
     const backs = towns.slice(0, fold).filter((t) => t.region >= 0).map((t) => monthsIn(t.best!.effect));

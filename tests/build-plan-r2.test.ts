@@ -79,10 +79,12 @@ describe("the staff's building plan", () => {
       const queue = built(loadGame(text())!);
       expect(queue.map((b) => [b.region, b.item])).toEqual(named.map((o) => [o.region, o.line]));
       const can = (TC().view() as { todo: { k: string; t: string }[] }).todo.find((t) => t.k === 'page:home');
-      // (the row counts the towns the treasury can still pay for: find A2 of the playtest of 24 December 2026)
-      const g = loadGame(text())!;
-      const { pays, best, small } = townsWorth(g, 'GER', { farms: 0, men: false });
-      if (after.money >= 1000) expect([can!.t, best.length + small]).toEqual([pays === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${pays} TOWNS ARE WORTH BUILDING IN`, after.counts.ready]);
+      // (Find 48 of the playtest of 25 December 2026: the row stood in 77 of 90 months after the plan's press. How much of his
+      // money goes into towns this month is settled by it, so the row rests, though more could be paid for; taken back, it is there.)
+      const { best, small } = townsWorth(loadGame(text())!, 'GER', { farms: 0, men: false });
+      expect([can, best.length + small]).toEqual([undefined, after.counts.ready]);
+      for (const t of board().towns) if (t.going) act(t.going.act);
+      expect((TC().view() as { todo: { t: string; tip: string }[] }).todo.some((t) => /WORTH BUILDING IN$/.test(t.t) || /towns are worth building in/.test(t.tip))).toBe(true);
     }
   });
 
@@ -111,8 +113,11 @@ describe("the staff's building plan", () => {
     expect(ai.map((b) => [b.region, b.item])).not.toEqual(planned(loadGame(was)!).slice(0, ai.length).map((o) => [o.region, o.line]));
   });
 
-  it('is not offered where it would save no more than a press or two', () => {
+  // (Find 48: the row of the list counts what the plan would order, so the plan is there from two buildings on.)
+  it('is offered from two buildings on, and not for one, whose own row has the same press', () => {
     rich(3500);
+    expect(cards().map((c) => [c.act, c.label])).toEqual([['home:plan:100', '2 buildings']]);
+    rich(2600);
     expect(cards()).toEqual([]);
     expect(act('home:plan:25')).toMatchObject({ ok: false, note: 'The staff has nothing to order for that now.' });
     expect(act('home:plan:7').ok).toBe(false);

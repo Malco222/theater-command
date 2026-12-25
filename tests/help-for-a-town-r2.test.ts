@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { addCorps, atWar, computeSupply } from '../src/campaign/game';
 import { attacksNow } from '../src/campaign/goodattacks';
 import { marchOf, orderMarch } from '../src/campaign/marches';
-import { siegeView } from '../src/campaign/siege';
+import { garrison, siegeView } from '../src/campaign/siege';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { helpWords } from '../src/campaign/troubleabroad';
 import type { Corps, Game } from '../src/campaign/types';
@@ -99,17 +99,72 @@ describe('help for a town in danger', () => {
   });
 
   it('a besieged town: the row names who can come, and the army marches to the province beside it', () => {
-    const g = open((s) => { clear(s, 'Palestine', 'Alexandria'); addCorps(s, 'ITA', 'Test raiders', 'inf', 0.4, 'Palestine', {}); });
+    const g = open((s) => { clear(s, 'Palestine', 'Alexandria', 'Mersa Matruh'); addCorps(s, 'ITA', 'Test raiders', 'inf', 0.4, 'Palestine', {}); });
     const town = at(g, 'Palestine').id, row = todo().find((t) => t.t.endsWith(' IS BESIEGED'))!, x = help(page())!.rows.find((r) => r.title.endsWith('besieged'))!;
-    expect(row.tip).toContain('Nearest help: British Troops in Egypt at Cairo, ');
+    expect(row.tip).toContain('Best help: the army at El Alamein, 1 month by road.');
     // (In the words of the side that holds it.)
     expect(row.tip).toContain('Its stores are not running down. Attack the army round it');
     expect(siegeView(g, town)!.lines.join(' ')).not.toMatch(/A fleet at sea there|Take the ground next door/);
-    expect(x.lines[0]).toMatch(/^An Italian corps is round .*\. Nearest help: British Troops in Egypt at Cairo, /);
-    expect(x.lines[1]).toBe('It would march to Sinai, beside the town, and attack from there.');
+    expect(x.lines[0]).toBe('An Italian corps is round Jerusalem. Best help: the army at El Alamein, 1 month by road.');
+    // (Find 45 of the same day: with the chance of its attack, in both places.)
+    expect(row.tip).toMatch(/Its attack on the ring would have a chance of \d\d to \d\d%\./);
+    expect(x.lines[1]).toMatch(/^They would march to Sinai, beside the town, and attack from there, with a chance of \d\d to \d\d% as things stand\.$/);
+    const went = field(g, 'El Alamein').map((c) => c.id);
+    expect(went).toHaveLength(2);
     expect(act(x.buttons[0].act).ok).toBe(true);
-    const now = game(), c = now.corps.find((y) => y.name === 'British Troops in Egypt')!;
-    expect([marchOf(now, c), c.reg]).toContain(at(now, 'Sinai').id);
+    const now = game();
+    for (const c of now.corps.filter((y) => went.includes(y.id))) expect([marchOf(now, c), c.reg]).toContain(at(now, 'Sinai').id);
+  });
+
+  // (Find 45: Calcutta, April 1942. Its garrison had 84 to 90 chances in a hundred and freed the town in four games of four; the
+  // page named an army far off instead, and with that the town stayed besieged in four of four.)
+  it('a besieged town whose garrison can break the ring: that comes first, with its chance, and no other help is called for', () => {
+    const inside = (s: Game, divs: number): void => { expect(garrison(s, addCorps(s, 'UK', 'Test garrison', 'inf', divs, 'Palestine', {}))).toBe(true); };
+    const shut = (divs: number, ring: number): Game => open((s) => { clear(s, 'Palestine', 'Mersa Matruh'); inside(s, divs); addCorps(s, 'ITA', 'Test raiders', 'inf', ring, 'Palestine', {}); });
+    const listed = (): string => todo().find((t) => t.t === 'JERUSALEM IS BESIEGED')!.tip;
+    const g = shut(2, 0.4), town = at(g, 'Palestine').id, x = help(page())!, before = saveGame(game());
+    expect(x.rows.map((r) => r.title)).toEqual(['Jerusalem  \u00B7  besieged  \u00B7  its garrison can break out']);
+    expect(x.text).toBe('One garrison has a fair chance or better to break the ring by itself.');
+    expect(page().headline).toMatch(/^Jerusalem can break the siege alone\. /);
+    const chance = /^A sortie has a chance of (\d\d to \d\d%) to drive off the army round the town and end the siege\. /.exec(x.rows[0].lines[0])![1];
+    expect(listed()).toContain(`Its garrison can break out by itself, with a chance of ${chance}: SALLY OUT stands on MOVE THE ARMY and on the town's own card.`);
+    expect(listed()).not.toContain('help:');
+    expect(x.rows[0].buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['SALLY OUT', `moves:sally:${town}`, true], ['GO THERE', `goto:region:${town}`, true]]);
+    expect(saveGame(game())).toBe(before); // (looking writes nothing)
+    const did = act(`moves:sally:${town}`);
+    expect(did.ok).toBe(true);
+    expect(did.note).toMatch(/Jerusalem/);
+    // It has made its sortie: no second one is offered this month, whatever came of the first.
+    expect(help(page())?.rows.some((r) => /break out/.test(r.title)) ?? false).toBe(false);
+    expect(act(`moves:sally:${town}`).ok).toBe(false);
+
+    // A chance that is only fair is said as one, and the help that can come is named beside it, with its own.
+    shut(1, 0.9);
+    expect(help(page())!.rows[0].title).toBe('Jerusalem  \u00B7  besieged  \u00B7  its garrison may break out');
+    expect(listed()).toMatch(/Its garrison may break out by itself, with a chance of \d\d to \d\d%: .+ Nearest other help: the army at Alexandria, 1 month by road\. Its attack on the ring would have a chance of \d\d to \d\d%\.$/);
+    // A poor one is not offered, and the list does not send him to it.
+    const weak = shut(0.3, 1);
+    expect((help(page())?.rows ?? []).filter((r) => /break out/.test(r.title))).toEqual([]);
+    expect(listed()).not.toMatch(/break out|sally/i);
+    expect(act(`moves:sally:${at(weak, 'Palestine').id}`)).toMatchObject({ ok: false, note: 'The chances of a sortie are poor now. Its own card shows them.' });
+  });
+
+  it('no army is called to a besieged town whose ring it could not break', () => {
+    const g = open((s) => { clear(s, 'Palestine', 'Mersa Matruh'); addCorps(s, 'ITA', 'Test host', 'inf', 6, 'Palestine', {}); });
+    expect(todo().find((t) => t.t === 'JERUSALEM IS BESIEGED')!.tip).toMatch(/Its attack on the ring would have a chance of (about \d|\d to \d)%\./);
+    expect((help(page())?.rows ?? []).filter((r) => r.title.startsWith('Jerusalem'))).toEqual([]);
+    expect(act(`moves:help:${at(g, 'Palestine').id}`).ok).toBe(false);
+  });
+
+  // (Find 44: Cairo in November 1940 got the division of Bahariya, two marches from the Italians, and Port Said fell in four
+  // games of four. Every place there lay open; the garrison of Palestine had the enemy farthest from it.)
+  it('where every army that can come leaves its place open, the one whose place the enemy reaches last', () => {
+    open((s) => {
+      egypt(s); clear(s, 'Faiyum');
+      addCorps(s, 'UK', 'Test division', 'inf', 1, 'Faiyum', {}); addCorps(s, 'UK', 'Test garrison', 'inf', 1, 'Palestine', {});
+      addCorps(s, 'ITA', 'Test column', 'inf', 1, 'Alexandria', {});
+    });
+    expect(todo().find((t) => t.t === 'CAIRO IS THREATENED')!.tip).toContain('Best help: Test garrison in Palestine, in reach this month.');
   });
 
   it('a corps he sent to a besieged town stands at its gate: the attack is on the list, and its march says why it stands', () => {

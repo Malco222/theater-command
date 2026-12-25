@@ -96,6 +96,44 @@ describe('money that does nothing', () => {
     if (left) { expect(left.k).toBe('page:home'); expect(left.tip).toMatch(/^[\d,]+ lies idle: it would pay for an? [a-z ]+ at /); }
   });
 
+  // (Find 46 of the campaign playtest of 25 December 2026: one market hall counted as an order, so Germany's treasury went
+  // from 4,421 to 62,000 in 24 months of building in towns with no word of it.)
+  it('speaks also while he builds in his towns, once the treasury fills all the same, and is silent once a corps is ordered', () => {
+    const builds = (): void => {
+      const towns = (TC().page('home') as { home: { towns: { region: number; best: { act: string; ok: boolean } | null }[] } }).home.towns;
+      const act = towns.filter((t) => t.region >= 0).map((t) => t.best).find((b) => b?.ok && b.act.startsWith('civic:'))?.act;
+      if (act) expect((TC().act(act) as { ok: boolean }).ok).toBe(true);
+    };
+    const germany = (pp: number): void => {
+      TC().start({ human: 'GER', seed: 5, view: 'grand' });
+      change((g) => { g.nations.GER.pp = pp / 100; });
+      builds();
+    };
+    germany(20000);
+    expect(war().nations.GER.queue.map((b) => b.what)).toEqual(['civic']);
+    TC().quietBegin();
+    for (let k = 0; k < 2; k++) { TC().endMonth(); expect([row(), idleStops()]).toEqual([undefined, []]); builds(); }
+    TC().endMonth();
+    expect(war().nations.GER.queue.length).toBeGreaterThan(0);
+    const said = row()!;
+    expect(said.tip).toMatch(/^[\d,]+ lies idle: it would pay for an? [a-z ]+ corps, or an? .+\. What you build takes only a part of it: the treasury has grown for 3 months, and no corps, aircraft or ship is on order\. Open BUILD to spend it\.$/);
+    expect(said.k).toBe('arsenal');
+    expect(idleStops()).toHaveLength(1);
+    // With a corps on order it is no idle money.
+    const kept = text();
+    change((g) => { const b = g.nations.GER.queue[0]; g.nations.GER.queue.push({ ...b, id: b.id + 1000, what: 'corps', kind: 'inf', divs: 3, name: 'Test Corps', item: undefined }); });
+    expect(row()).toBeUndefined();
+    // Said once, not month after month, until the money has doubled.
+    TC().load(kept);
+    expect(row()!.tip).toBe(said.tip);
+    builds();
+    TC().endMonth();
+    expect([row(), idleStops()]).toEqual([undefined, []]);
+    // A treasury of an army's month is none, while something is built.
+    germany(6000);
+    for (let k = 0; k < 3; k++) { TC().endMonth(); expect(row()).toBeUndefined(); builds(); }
+  }, 120000);
+
   it('leaves no trace in a war while he has nothing idle', () => {
     romania(100);
     const kept = (JSON.parse(text()) as { flags?: Record<string, unknown> }).flags?.todoStood as Record<string, number> | undefined;

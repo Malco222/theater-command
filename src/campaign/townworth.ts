@@ -22,9 +22,11 @@ import { MEN_PER_DIV, type Game, type Region, type Terrain } from './types';
  * `back`: a building that earns its price back within this many months is worth its place on his list; a slower one is
  * a small gain. `save`: the plan would rather wait this many months for the best building than buy a poor one.
  * `upkeep`: the months of upkeep and orders the plan keeps in hand. `grown`: the months the treasury grows with nothing
- * bought before the money is called idle. `wounded`: the men a month a hospital must bring back to count while men are short.
+ * bought before the money is called idle. `bank`: how many infantry corps the treasury would pay for, over what the plan
+ * keeps in hand, before it is idle although towns are being built. `wounded`: the men a month a hospital must bring back
+ * to count while men are short.
  */
-export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, wounded: 500 } as const;
+export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, wounded: 500 } as const;
 
 const TOP = 3;
 
@@ -284,6 +286,15 @@ export function idleMonth(was: IdleMoney, spare: boolean, had: number, has: numb
   if (!spare) return { months: 0, at: 0, fresh: false };
   return { months: Math.min(999, was.months + (has > had + 1e-9 ? 1 : 0)), at: was.at, fresh: false };
 }
+
+/**
+ * Whether a treasury fills although something is on order: no corps, aircraft or ship is among it, and what the plan does
+ * not keep in hand would pay for TOWN_WORTH.bank infantry corps (`price` each). (Find 46 of the campaign playtest of 25
+ * December 2026: a player who builds in his towns every month always has something on order, so Germany's treasury went
+ * from 4,421 to 26,670 in 24 months, and to 62,000 without the staff's plan, with no word of it.)
+ */
+export const bankFull = (g: Game, nat: string, price: number): boolean =>
+  !g.nations[nat].queue.some((b) => b.what === 'corps' || b.what === 'air' || b.what === 'ship') && g.nations[nat].pp - planKeeps(g, nat) >= TOWN_WORTH.bank * price;
 
 /** Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again only when it has doubled since. */
 export function idleTold(i: IdleMoney, has: number): IdleMoney {
