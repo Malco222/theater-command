@@ -23,13 +23,15 @@
 # ---- The Soviet Union, December 1941: moving the army ----------------------------------------------------------------------
 # 001: the war loaded. Must show in the chief's list 23 CORPS WAIT IN THE REAR
 load	feel3-sov-dec1941.save.json
-# 002: that row pressed. Must show the page MOVE THE ARMY, its headline "23 corps wait in the rear. The front has a place
-# for 22, and there is room for 1 just behind it. One province lies open", and at its head three buttons in one row: SEND 23
-# CORPS UP, TAKE 1 OPEN PROVINCE, HOLD 1 ARMY WITH NOTHING TO DO. Check that the headline is not cut off and that all three
-# buttons stand whole inside the page. Under BRING THE RESERVES UP one entry a place, the thinnest first: "Kargopol · 5
-# corps", with "5 corps from Gorky, Tambov, Saratov and Dnepropetrovsk: the first there this month, the last in about 2
-# months." and the buttons SEND THESE 5 and GO THERE. The page scrolls: CLOSE UP BEHIND THE FRONT with one entry,
-# "Dnepropetrovsk · 1 corps", then NEW CORPS, OPEN GROUND and NOTHING WORTH DOING stand further down
+# 002: that row pressed. Must show the page MOVE THE ARMY, its headline "6 attacks look worth making. One province lies open.
+# 23 corps wait in the rear. The front has a place for 22, and there is room for 1 just behind it", and at its head four
+# buttons: ATTACK AT 4 PLACES, TAKE 1 OPEN PROVINCE, SEND 23 CORPS UP, HOLD 1 ARMY WITH NOTHING TO DO (the attacks came with
+# the sixth round, whose own pictures are feel6.steps.txt). Check that the headline is not cut off and that every button
+# stands whole inside the page, on a second line if it must. Below the attacks and the open ground, under BRING THE
+# RESERVES UP, one entry a place, the thinnest first: "Kargopol · 5 corps", with "5 corps from Gorky, Tambov, Saratov and
+# Dnepropetrovsk: the first there this month, the last in about 2 months." and the buttons SEND THESE 5 and GO THERE. The
+# page scrolls: CLOSE UP BEHIND THE FRONT with one entry, "Dnepropetrovsk · 1 corps", then NEW CORPS and NOTHING WORTH
+# DOING stand further down
 press	23 CORPS WAIT IN THE REAR
 # 003: SEND 23 CORPS UP. Must show the notice "23 corps are on the road to 8 places at the front and one province just
 # behind it: 6 are there already, the last in about 3 months more. Any other order ends a march." The page's button for it is

@@ -5262,6 +5262,29 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 			{
 				CampaignSounds::Play(this, TEXT("pickup"), 0.5f);
 			}
+			else if (Parts[1] == TEXT("attack") && Parts.Num() >= 5 && PickUpArmyIn(Number))
+			{
+				// (release 2, the campaign's sixth round: a row of MOVE THE ARMY, "goto:attack:<where the army stands>:<the
+				// enemy province>:<corps>.<corps>".) The card of that attack with the row's own corps on it: an army he told to
+				// hold, and the guard the row leaves behind, are not brought in by the staff.
+				const int32 Enemy = FCString::Atoi(*Parts[3]);
+				const FReachRegion* There = FindReach(Enemy);
+				TArray<FString> Named;
+				Parts[4].ParseIntoArray(Named, TEXT("."));
+				if (There && There->bAttack && Named.Num() > 0)
+				{
+					PickedCorps.Reset();
+					for (const FString& One : Named)
+					{
+						PickedCorps.Add(FCString::Atoi(*One));
+					}
+					OpenFaceOffAside(Enemy, false);
+				}
+				else
+				{
+					CampaignSounds::Play(this, TEXT("pickup"), 0.5f); // (no longer in its reach: the army is in hand, and the map shows where it can go)
+				}
+			}
 		}
 		return;
 	}
@@ -17099,16 +17122,34 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 	FaceOff.GuardIds = Preview.GuardIds;
 }
 
-void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
+void ACampaignPlayerController::RowHandBack()
+{
+	if (!bRowHand)
+	{
+		return;
+	}
+	bRowHand = false;
+	if (ArmyRegion != INDEX_NONE)
+	{
+		PickUpArmyIn(ArmyRegion);
+	}
+}
+
+void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId, bool bWiden)
 {
 	FCampaignSession* Session = GetSession();
 	if (!Session || !Map.IsValid())
 	{
 		return;
 	}
+	bRowHand = !bWiden;
 	if (bScripted || !TheaterSpeed::CardAside() || IsAnswering() || PickedCorps.Num() == 0)
 	{
-		OpenFaceOff(RegionId, true); // (at once, as before: a run's steps and pictures, or the rules busy with an order)
+		OpenFaceOff(RegionId, bWiden); // (at once, as before: a run's steps and pictures, or the rules busy with an order)
+		if (!FaceOff.bVisible)
+		{
+			RowHandBack();
+		}
 		return;
 	}
 	// (Speed, the UI director's bar of 22 November 2026: every press answers within a tenth of a second. In map run 7
@@ -17136,7 +17177,7 @@ void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
 	FaceOff.OddsLine = FText::FromString(TEXT("The staff are working out the odds..."));
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	const TArray<int32> Hand = PickedCorps;
-	Session->PreviewAside(Hand, RegionId, true, true, [Self, RegionId, Hand](const FAttackPreview& Preview)
+	Session->PreviewAside(Hand, RegionId, bWiden, true, [Self, RegionId, Hand, bWiden](const FAttackPreview& Preview)
 	{
 		ACampaignPlayerController* Me = Self.Get();
 		if (!Me || !Me->FaceOff.bVisible || !Me->FaceOff.bPending || Me->FaceOff.Region != RegionId)
@@ -17146,10 +17187,14 @@ void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
 		Me->FaceOff.bVisible = false;
 		if (Me->PickedCorps != Hand)
 		{
-			Me->OpenFaceOff(RegionId, true); // (the pick changed under the card: its forecast is asked again, at once)
+			Me->OpenFaceOff(RegionId, bWiden); // (the pick changed under the card: its forecast is asked again, at once)
 			return;
 		}
-		Me->OpenFaceOff(RegionId, true, &Preview); // (and where the forecast refuses, the card goes and the reason is said)
+		Me->OpenFaceOff(RegionId, bWiden, &Preview); // (and where the forecast refuses, the card goes and the reason is said)
+		if (!Me->FaceOff.bVisible)
+		{
+			Me->RowHandBack();
+		}
 	});
 }
 
@@ -17461,6 +17506,10 @@ void ACampaignPlayerController::LeaveGuard()
 	const TArray<int32> GoWithoutGuard = FaceOff.GuardIds; // (a copy: opening the card writes FaceOff afresh)
 	PickedCorps = GoWithoutGuard;
 	OpenFaceOff(GuardedRegion);
+	if (FaceOff.bVisible && FaceOff.bWidened)
+	{
+		FaceOff.Opened = FText::FromString(TEXT("The guard stays where it stands. The others go in.")); // (it read "Every corps the roads will carry is going in.")
+	}
 }
 
 void ACampaignPlayerController::ProbeLine()
@@ -17494,7 +17543,7 @@ void ACampaignPlayerController::ProbeLine()
 	// provinces, and reading the tray again would cut the hand back to one of them while the card still said everyone goes.
 	const TArray<int32> Going = PickedCorps;
 	RefreshOrders();
-	if (PickedBeforeMass.Num() > 0)
+	if (PickedBeforeMass.Num() > 0 || bRowHand)
 	{
 		PickedCorps = Going;
 	}
@@ -17508,6 +17557,7 @@ void ACampaignPlayerController::ProbeLine()
 			PickedCorps = PickedBeforeMass;
 		}
 		PickedBeforeMass.Reset();
+		RowHandBack();
 	}
 }
 
@@ -18117,6 +18167,10 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 			PickedCorps = HandBefore;
 			RefreshOrders();
 		}
+		if (Result.Moved.Num() == 0)
+		{
+			RowHandBack(); // (and after the card of a row of MOVE THE ARMY, whose corps may stand in several provinces)
+		}
 		if (bStorm || bSally)
 		{
 			Notify(Result.Note.IsEmpty() ? FString(bSally ? TEXT("The sortie could not go out.") : TEXT("The assault could not go in.")) : Result.Note, 7.0);
@@ -18335,8 +18389,14 @@ void ACampaignPlayerController::CloseFaceOff()
 	}
 	PickedBeforeMass.Reset();
 	const bool bMoment = FaceOff.bVisible && FaceOff.bResolved && bMomentDue;
+	const bool bRowOff = FaceOff.bVisible && !FaceOff.bResolved;
 	bMomentDue = false;
 	FaceOff.bVisible = false;
+	if (bRowOff)
+	{
+		RowHandBack(); // (called off: the row's corps may stand in several provinces, and the hand is one army again)
+	}
+	bRowHand = false;
 	if (bMoment)
 	{
 		StartMoment(FaceOff.Region);

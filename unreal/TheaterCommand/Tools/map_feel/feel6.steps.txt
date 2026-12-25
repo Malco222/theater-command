@@ -1,0 +1,62 @@
+# The sixth round of the campaign's feel, 24 December 2026 (release 2). What is left of a month at war once the marches go
+# at one press is the attacks, and nothing listed them: which army had one worth ordering was found by holding the pointer
+# over one enemy province after another. What these steps show:
+#   - GROUND YOU COULD TAKE THIS MONTH: one row in the chief's list, in place of THE ROAD TO ... IS OPEN;
+#   - ATTACKS WORTH MAKING, on the page MOVE THE ARMY: every enemy province and besieged town his armies could take this
+#     month, with the chance, the corps and the price, each with a press of its own;
+#   - ATTACK AT N PLACES: one press for the safe ones. The rest stay on the list and say why they are his to call;
+#   - OPEN ITS CARD: from a row straight to the card of that attack with the row's own corps on it, where FIGHT IT YOURSELF
+#     stands, and one line that names the biggest battle that could go either way, so that the one worth commanding himself is
+#     not missed among those his generals settle.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterScreenSize=medium and -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
+# Before pictures: none of this has a switch; its before pictures are those of the version before this one.
+# Every sentence quoted below is what the rules gave in the cloud for these saved wars on the version this file came with
+# (tests/feel6-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The first saved war is the third round's, the second the fourth round's. Nothing in them was set by hand.
+
+# ---- The Soviet Union, December 1941: every attack on one page ---------------------------------------------------------------
+# 001: the war loaded. Must show in the chief's list GROUND YOU COULD TAKE THIS MONTH, and no row THE ROAD TO KUOPIO IS OPEN
+load	feel3-sov-dec1941.save.json
+# 002: that row pressed. Must show the page MOVE THE ARMY, its headline "6 attacks look worth making. One province lies open.
+# 23 corps wait in the rear. The front has a place for 22, and there is room for 1 just behind it", and at its head ATTACK AT 3
+# PLACES, TAKE 1 OPEN PROVINCE, SEND 23 CORPS UP and HOLD 1 ARMY WITH NOTHING TO DO. Four buttons: check that each stands whole
+# inside the page, on a second line if it must. First on the page stands ATTACKS WORTH MAKING · 6, with "Storm Viipuri · about
+# 90%" and "5 corps round the town go in against the town's own guard.", then "Uman · about 73%" and "8 corps from Nikolaev,
+# Poltava and Kirovograd against 1 there. 5 stay behind.", each with a Finnish or German flag and two buttons, STORM IT or
+# ATTACK, and PICK UP THE ARMY
+press	GROUND YOU COULD TAKE THIS MONTH
+# 003: ATTACK AT 3 PLACES. Must show the notice "3 attacks: Viipuri, Uman and Tikhvin taken. 40,822 of your men lost, 25,129 of
+# theirs." The same words now stand over the list, and the head's first button reads ATTACK VOLOGDA. On the map behind,
+# Tikhvin and Uman lie under the Soviet flag
+press	ATTACK AT 3 PLACES
+# 004: the open ground under the attacks brought into view, so that the attacks that are his to call stand above it: "Orel ·
+# 63 to 68%", with "It would leave Tula no stronger than the enemy who would then stand beside it, so it is yours to call." in
+# amber
+scroll-to	WALK IN
+# 005: Esc. The map, with the new front
+close
+
+# ---- Germany, December 1941: towns under siege ---------------------------------------------------------------------------------
+# 006: the war loaded. The chief's list has GROUND YOU COULD TAKE THIS MONTH and YOU BESIEGE 3 TOWNS
+load	feel4-ger-dec1941.save.json
+# 007: the row pressed. ATTACKS WORTH MAKING · 5: "Storm Wilno · 89 to 94%", "Storm Kaunas · 76 to 86%" and "Storm Lwow · 65 to
+# 80%" first, then "Debrecen · about 83%", which the press for all of them leaves alone: "It would leave Bukovina open to the
+# enemy behind it, so it is yours to call."
+press	GROUND YOU COULD TAKE THIS MONTH
+# 008: ATTACK AT 3 PLACES. Must show "3 attacks: Wilno, Kaunas and Lwow taken. 24,073 of your men lost, 141,713 of theirs."
+press	ATTACK AT 3 PLACES
+# 009: Esc. The three towns fly the German flag, and the list no longer says YOU BESIEGE 3 TOWNS
+close
+
+# ---- The Soviet Union again: from the list to a battle of his own ---------------------------------------------------------------
+# 010: the first war loaded once more
+load	feel3-sov-dec1941.save.json
+# 011: the row pressed. Must show on the page, in the row "Orel · 63 to 68%", the line "The biggest battle here that could
+# go either way. To command it yourself, open its card." in the plain light ink, brighter than the price above it
+press	GROUND YOU COULD TAKE THIS MONTH
+# 012: OPEN ITS CARD, the first on the page (Uman's). Must show the page gone, the army at Nikolaev in hand and the attack card
+# open, "The attack on Uman", with SEND THEM IN and FIGHT IT YOURSELF: snowy farmland is among the grounds it is offered on
+press	OPEN ITS CARD
+# 013: Esc. The card is gone, no battle was fought, and the army is still in hand
+close

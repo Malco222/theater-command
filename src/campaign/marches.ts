@@ -48,6 +48,7 @@
  *   marchLegs:ID        the legs it has marched (0: not yet set off)
  *   marchAt:ID          the month the order was given
  *   marchAs:ID          how it stood when the march last left it (see settleMarches)
+ *   marchStaff:ID       1 for a march his staff chose the place of, at one press for many (reserves.ts)
  *   marchSea:ID         for an order over the sea, until it is over the water: 1, or 2 where it was given knowing that the
  *                       crossing is dangerous; with marchQuay:ID and marchPort:ID, its harbour and its port (id + 1)
  *   hot:MONTH           1 once that month's reach is written down, and
@@ -77,8 +78,10 @@ const key = (id: number): string => `march:${id}`;
 export const marchOf = (g: Game, c: Corps): number => { const v = g.flags[key(c.id)]; return v !== undefined && v > 0 ? v - 1 : -1; };
 /** Ends the standing marches of these corps, without a word. */
 export function forgetMarch(g: Game, ids: number[]): void {
-  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort']) delete g.flags[`${k}:${id}`];
+  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff']) delete g.flags[`${k}:${id}`];
 }
+/** True for a march his staff ordered at a press of SEND (reserves.ts), and not he himself for that corps: a good attack on its way may take it along (goodattacks.ts). */
+export const staffMarch = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchStaff:${c.id}`] === 1;
 const friendlyTo = (g: Game, c: Corps, id: number): boolean => { const r = g.regions[id]; return !!r && allied(g, c.nat, r.ctrl); };
 const lastReportId = (g: Game): number => (g.reports.length ? g.reports[g.reports.length - 1].id : 0);
 /**
@@ -276,9 +279,9 @@ export interface MarchOrder {
 /**
  * Orders a march to friendly ground however far: the corps sets off at once with the moves it has, and the rest of
  * the road is kept as a standing order. With no moves left it sets off as the next month opens, to the province
- * next door as to any other.
+ * next door as to any other. `staff`: his staff chose the place, at one press for many (staffMarch).
  */
-export function orderMarch(g: Game, c: Corps, to: number): MarchOrder {
+export function orderMarch(g: Game, c: Corps, to: number, staff = false): MarchOrder {
   const why = whyNotMarch(g, c, to);
   if (why) return { kept: false, moved: 0, months: 0, why };
   forgetMarch(g, [c.id]);
@@ -292,6 +295,7 @@ export function orderMarch(g: Game, c: Corps, to: number): MarchOrder {
   g.flags[`marchLegs:${c.id}`] = moved > 0 ? 1 : 0;
   g.flags[`marchAt:${c.id}`] = g.turn;
   g.flags[`marchAs:${c.id}`] = standing(c);
+  if (staff) g.flags[`marchStaff:${c.id}`] = 1;
   const left = farRoad(g, c, to);
   return { kept: true, moved, months: left ? marchMonths(c, left.cost) : 1, why: '' };
 }

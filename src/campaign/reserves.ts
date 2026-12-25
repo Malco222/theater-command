@@ -471,7 +471,7 @@ export function sendReserves(g: Game, plan: ReservePlan, only = -1): { went: Res
     if (only >= 0 && goal.front.region !== only) continue;
     const send: ReserveWay[] = [];
     for (const x of goal.send) {
-      const done = orderMarch(g, x.c, goal.front.region);
+      const done = orderMarch(g, x.c, goal.front.region, true);
       if (done.why) stayed.push({ c: x.c, why: done.why }); else send.push({ ...x, months: done.kept ? Math.max(1, done.months) : 0 });
     }
     went.push(...send);
@@ -526,7 +526,7 @@ export function sendNewCorps(g: Game): MarchLine | null {
   if (!born.length) return null;
   const gone: { c: Corps; region: number; months: number; close: boolean }[] = [];
   const send = (c: Corps, to: number, close = false): boolean => {
-    const done = orderMarch(g, c, to);
+    const done = orderMarch(g, c, to, order.to !== 'place' || to !== order.region);
     if (!done.why) gone.push({ c, region: to, months: done.kept ? Math.max(1, done.months) : 0, close });
     return !done.why;
   };

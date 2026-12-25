@@ -214,8 +214,9 @@ import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
+import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
-import { movesAct, movesPage, movesRow } from './moves-page';
+import { movesAct, movesPage, movesRow, type PageHalf } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -5645,7 +5646,11 @@ function endMonth() {
   // (news with a title of its own is told first beside the declarations of war: Britain stands by Canada, or stays out)
   const rank = (h: { kind: string; head: string }): number => (h.head ? 1.5 : weight[h.kind]);
   const first = headlines.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
-  const events = (first.length ? first : headlines).slice(0, 12).map((h) => ({ kind: h.kind, text: h.text }));
+  // A month with none of these is told by its lesser lines, his own and his allies': what another country's staff did at its
+  // desks is not his to read. (The Pacific playtest of 24 December 2026: "The Mobile Fleet moves its base to Attu to cover
+  // the landing at Anchorage" stood in the month's report, months before the landing.)
+  const his = (h: { kind: string; nat: string | null }): boolean => h.kind !== 'info' || !h.nat || !s.human || allied(s, h.nat, s.human);
+  const events = (first.length ? first : headlines.filter(his)).slice(0, 12).map((h) => ({ kind: h.kind, text: h.text }));
   // The great moments of the month, each told on a screen of its own: a nation eliminated, a nation liberated.
   const said = (nat: string): string => [...headlines].reverse().find((h) => h.nat === nat && (h.kind === 'fall' || h.kind === 'event' || h.kind === 'war'))?.text ?? '';
   const announce: { nat: string; title: string; text: string; good: boolean; kicker?: string; more?: string; facts?: { label: string; value: string }[]; region?: number; ending?: boolean }[] = [];
@@ -7811,10 +7816,11 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   // (The Pacific playtest of the same day, find J61: with Manchuria gone, oil at nothing and supplies three months from
   // empty, Japan's list led with "THE ROAD TO JEHOL IS OPEN". An offer is no headline while the house burns: while an
   // alarm stands on his home ground (alarmsOf), or anything on the list is red, the rows that only offer him something
-  // stand after every other row, and share the chores' row first where the list is longer than the screen.)
+  // stand after every other row, and share the chores' row first where the list is longer than the screen. The ground he
+  // could take goes in there last of all: with the enemy before Moscow a safe counter-attack is no chore.)
   const toned = listed.map((r) => ({ r, tone: todoTone(s, r) }));
   const burns = toned.some((x) => x.tone === 2) || (toned.some((x) => x.r.offer) && alarmsOf(s).length > 0);
-  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: 2 as const }, tone: 0 }))];
+  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: x.r.k === 'page:moves' ? 3 as const : 2 as const }, tone: 0 }))];
   const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
@@ -8293,7 +8299,13 @@ function todoRows(s: Game): TodoRow[] {
   const cause = causeRow(s);
   if (cause) out.push({ k: 'diplomacy', t: cause.t, tip: cause.tip });
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
-  try { const row = openRoadRow(s, me); if (row) out.push(row); } catch { /* a campaign whose rules have no such march */ }
+  let road: TodoRow | null = null, win: TodoRow | null = null;
+  try { road = openRoadRow(s, me); } catch { /* a campaign whose rules have no such march */ }
+  // (Release 2, the sixth round.) And the ground an army of his could win at good odds: the page has every such attack on one
+  // list, and the open ground under it, so one row speaks for both. (His own ground lying empty in enemy hands keeps its row.)
+  try { win = attacksRow(s, humanUp(s) && !onEve(s), road?.offer ? road.tip.split(/(?<=\.)\s(?=[A-Z])/)[0] : ''); } catch { /* the page stands without the row */ }
+  if (road && !(win && road.offer)) out.push(road);
+  if (win) out.push(win);
   // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
   try { const row = wokenRow(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // A general waiting for a command while a corps he may take has nobody.
@@ -9865,12 +9877,19 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
 function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
   // (The third playtest of 24 December 2026, find 1.) So does a handful of corps that wait in the rear (moves-page.ts `late`).
   const late = (r: TodoRow): boolean => r.cls === 'seats' || !!r.late;
+  const aim = rows.find((r) => r.spare);
   let bare = fold(rows.filter((r) => !r.spare && !late(r)));
   if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
     const more = fold(rows.filter((r) => !late(r)));
     if (more.length === bare.length + 1) bare = more;
     else rows = rows.filter((r) => !r.spare);
   } else rows = rows.filter((r) => !r.spare);
+  // (The sixth round of the same day.) Where the aim finds no room, the row of the ground he could take names it: the two
+  // are one question, where to go next.
+  if (aim?.said && !rows.includes(aim) && rows.some((r) => r.t === GROUND_ROW)) {
+    rows = rows.map((r) => (r.t === GROUND_ROW ? { ...r, tip: `${r.tip} ${upFirst(aim.said!)}.` } : r));
+    bare = fold(rows.filter((r) => !late(r)));
+  }
   // (The Pacific playtest of 24 December 2026, find A26.) The offices of the cabinet that stand empty come after the aim:
   // that row takes no job's place either. Where the list is full it is one of the chores that share a row already, or it waits.
   let kept = rows.filter((r) => !late(r));
@@ -12146,6 +12165,31 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
   } catch { return null; }
 }
 
+/**
+ * What the front puts on MOVE THE ARMY, before the reserves and after them: the attacks worth making and the open ground
+ * first, since the march up follows what they win; the armies with nothing to do last (moves-attacks.ts, moves-open.ts).
+ */
+function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
+  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket), open = openHalf(s, up, holdOrderOn());
+  const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
+  return [
+    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...hits.sections, ...open.sections.filter((x) => !idle(x))], head: [hits.head, open.head].filter(Boolean).join('. ') },
+    { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
+  ];
+}
+
+/** One attack of that page, by the order its own card gives: orderAttack for ground, orderStorm for a town. */
+function struckAt(s: Game, x: { what: 'attack' | 'storm'; at: number; corps: number[] }): Struck | null {
+  const cs = corpsById(s, x.corps);
+  const report = x.what === 'storm' ? orderStorm(s, x.at, cs) : orderAttack(s, cs, s.regions[x.at]);
+  if (!report) return null;
+  forgetMarch(s, x.corps); // (an order carried out ends a standing march)
+  return {
+    note: battleNote(s, report), won: report.taken, siege: !!(report as BattleReport & { siege?: boolean }).siege,
+    ours: lostIn(report.attackers, report.attLost).lost, theirs: lostIn(report.defenders, report.defLost).lost,
+  };
+}
+
 function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
@@ -12157,7 +12201,7 @@ function page(id: string, region = -1) {
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
     : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
-    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), openHalf(s, humanUp(s) && !onEve(s), holdOrderOn()))
+    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s)))
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
@@ -12588,6 +12632,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     try { ok = !why && !!dialCalls.order && dialCalls.order(s, stop); } catch { ok = false; }
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
     return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'strike') {
+    // (Release 2, MOVE THE ARMY, moves-attacks.ts.) An attack worth making ordered from its row, or every sure one at one press.
+    const did = humanUp(s) && !onEve(s) ? strike(s, part[1], (x) => struckAt(s, x)) : { ok: false, note: 'It is not your month.' };
+    return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'walkin' || part[0] === 'postidle') {
     // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them; and the
@@ -15514,6 +15563,7 @@ function r2Ship(ids: string[]) {
   if (!annexAsksOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:annexasksrule']; // (annexasks.ts, the same)
   if (!staffSpendsOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:staffspendsrule']; // (staffspends.ts, the same)
   aimsTend(s);
+  if (took > 0) forgetOpened(); // (the attacks worth making were read on odds without these switches)
   return took > 0 ? view() : null;
 }
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).r2Ship = r2Ship;
