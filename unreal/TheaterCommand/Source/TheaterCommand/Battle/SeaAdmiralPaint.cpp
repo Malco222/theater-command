@@ -201,7 +201,8 @@ namespace SeaAdmiral
 			void Plate(int L, double X, double Y, double W, double H, double R = 6.0, double A = PlateA, Ink Edge = Cream.At(0.14))
 			{
 				Round(L, X, Y, W, H, R, Dark.At(A), Edge, 1.0);
-				if (Fade >= 0.3) I.Plates.push_back({ X, Y, W, H });
+				// (from the first moment it can be read: a line near the foot is to stand over it while it fades in too)
+				if (Fade >= 0.1) I.Plates.push_back({ X, Y, W, H });
 			}
 			bool Hot(std::string_view Name) const { return I.bPointer && I.Over.What == Under::Button && I.Over.Button == Name; }
 			Point At(double X, double Y) const { return Point{ static_cast<float>(X * G), static_cast<float>(Y * G) }; }
@@ -551,7 +552,7 @@ namespace SeaAdmiral
 			int OnNow = 0;
 			for (const Piece& P : I.Pieces)
 				if (P.bShown && P.bOn && P.bSeen && !P.bFar) ++OnNow;
-			const int Pointed = I.bPointer && I.Over.What == Under::Ship ? I.Over.Piece : -1;
+			const int Pointed = I.bPointer && I.Over.What == Under::Ship && !I.Over.bFleet ? I.Over.Piece : -1;
 			const auto Put = [&](TagOf T, double W, double H)
 			{
 				LandTags::Want N;
@@ -673,6 +674,7 @@ namespace SeaAdmiral
 				}
 				Desk::Inner::Painted M;
 				M.Piece = T.Piece;
+				M.bFleet = !T.bHers;
 				M.At = Zone{ X - 2.0, Y - 2.0, W + 4.0, H + 4.0 };
 				I.Marks.push_back(M);
 			}
@@ -1722,7 +1724,9 @@ namespace SeaAdmiral
 		// (while he draws a box nothing else lies under his pointer)
 		const bool bBox = Left.bDown && Left.bDrag;
 		Boxed = bBox ? InBox(Left, Mx, My) : std::vector<int>();
+		const bool bRests = bPointer && !bBox && StillOver(Mx, My);
 		Over = bPointer && !bBox ? At(Mx, My) : Found();
+		if (!bRests) { RestX = Mx; RestY = My; }
 		const bool bCross = Over.What == Under::Ship && Find(Over.Piece) && !Find(Over.Piece)->bMine && (!Hand.empty() || Armed != Wanted::None);
 		const int Form0 = Armed != Wanted::None || bCross ? 2 : (Over.What == Under::Button && !Over.bOff) || Over.What == Under::Ship ? 1 : 0;
 		if (Book.Size() + 200 > WordBook::Most) Book.Forget();

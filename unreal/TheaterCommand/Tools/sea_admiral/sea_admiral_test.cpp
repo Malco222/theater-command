@@ -458,6 +458,39 @@ namespace
 		A.S.D.Move(X, Y);
 		Check(Says(A.Rest(0.4), "hull"), "there a ship under a moving pointer says who she is");
 		Check(!Says(A.Rest(4.0), "hull"), "and the picture is clean again when it rests");
+
+		// Enemies in a cluster, their names crowding each other: the pointer lies still, and so does what it says.
+		Table C;
+		C.Key("Space");
+		for (int I = 0; I < 16; ++I)
+			C.M.Ships.push_back({ 40 + I, false, I % 4 ? "dd" : "bb", (I % 4 ? "Destroyers " : "Battleship ") + std::to_string(20 + I), 9700.0 + (I % 8) * 95.0, I < 8 ? 7600.0 : 8000.0 });
+		C.Give();
+		C.Rest(1.0);
+		C.Hull(43, X, Y);
+		int Places = 0, Named = 0, Changed = 0;
+		for (double Dy = -70.0; Dy <= 10.0; Dy += 8.0)
+			for (double Dx = -120.0; Dx <= 160.0; Dx += 23.0)
+			{
+				C.S.D.Move(X + Dx, Y + Dy);
+				C.Rest(0.8);
+				const int Is = C.S.D.EnemyInMind();
+				++Places;
+				Named += Is >= 0;
+				for (int K = 0; K < 12; ++K)
+				{
+					C.Frame(0.1);
+					if (C.S.D.EnemyInMind() != Is) { ++Changed; break; }
+				}
+			}
+		Check(Named * 3 > Places && Changed == 0, "at rest among names that crowd each other it stays on one ship (" + std::to_string(Changed) + " of " + std::to_string(Places) + " places changed)");
+		C.Hull(43, X, Y);
+		C.S.D.Move(X, Y);
+		C.Rest(0.5);
+		const int On0 = C.S.D.EnemyInMind();
+		for (Ship& O : C.M.Ships) O.X += O.Id >= 40 ? 2500.0 : 0.0;
+		C.Give();
+		C.Rest(0.5);
+		Check(On0 >= 40 && C.S.D.EnemyInMind() < 0, "but not on one that has steamed away from under it");
 	}
 
 	void Picking()
@@ -601,6 +634,35 @@ namespace
 		A.Click(0, X, Y);
 		Check(Engaged(12, { 1, 2, 4, 3, 5 }), "and the next click on one gives it");
 		A.Clear();
+		{
+			// Seen from low over the sea his own ships stand before the enemy's: her name and masts hide the hull behind.
+			Table C;
+			C.Key("Space");
+			bool bHidden = false;
+			for (double Up = 6400.0; Up < 8600.0 && !bHidden; Up += 100.0)
+			{
+				C.M.Of(3).X = 10000.0 + 700.0 * (Up - 2800.0) / 6000.0;
+				C.M.Of(3).Y = Up;
+				C.S.D.Leave();
+				C.Give();
+				C.Rest(1.0);
+				C.Hull(12, X, Y);
+				bHidden = Names(C.S.D, "Cruiser 1", X, Y);
+			}
+			Check(bHidden, "his cruiser stands before the enemy's");
+			C.Key("K");
+			Check(C.Got.empty() && Says(C.Frame(), "STRIKE: click the enemy"), "K there asks which enemy");
+			C.Click(0, X, Y);
+			Check(C.Do() == "ability" && C.Got[0]["target"].Int() == 12, "and the click goes past his own ship to the enemy behind her");
+			C.S.D.Leave();
+			C.Key("Esc");
+			C.Key("Esc");
+			C.Rest(1.0);
+			C.Clear();
+			C.Click(0, X, Y);
+			C.Key("H");
+			Check(C.Do() == "hold" && C.UnitsOf() == Ids{ 3 }, "while a click with nothing to name still picks his own");
+		}
 		A.Hull(11, X, Y);
 		A.S.D.Move(X, Y);
 		A.Key("K");

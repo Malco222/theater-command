@@ -164,6 +164,8 @@ namespace SeaAdmiral
 		bool bBoard = false;
 		double X = 0.0, Y = 0.0;
 		bool bCard = false, bPlot = false;
+		/** By the one word for a far fleet, which stands for the largest of them: her own name does not come out of it. */
+		bool bFleet = false;
 	};
 
 	struct Zone
@@ -338,13 +340,15 @@ namespace SeaAdmiral
 		std::vector<LandTags::Want> TagWants;
 		std::vector<LandTags::Box> TagTaken;
 		/** Where each tag, card and plot mark was last painted, for his clicks (the last painted on top). */
-		struct Painted { int Piece = -1; Zone At; bool bCard = false; bool bPlot = false; };
+		struct Painted { int Piece = -1; Zone At; bool bCard = false; bool bPlot = false; bool bFleet = false; };
 		std::vector<Painted> Marks;
 		std::vector<Zone> Plates;
 		std::vector<Item> Sorted;
 		std::vector<std::string> Cut;
 		/** What lay under the pointer as the frame began. */
 		Found Over;
+		/** Where the pointer came to rest on Over's ship. */
+		double RestX = -1e9, RestY = -1e9;
 		/** The ships of his in the box he is drawing now: those it would pick. */
 		std::vector<int> Boxed;
 		/** The enemy's tracks running at his ships now: the piece, and which side of her they come from. */
@@ -378,6 +382,8 @@ namespace SeaAdmiral
 		void Ring(const char* Sound);
 		void Project();
 		Found At(double X, double Y) const;
+		bool HullAt(double X, double Y, bool bFoes, int& Id) const;
+		bool StillOver(double X, double Y) const;
 		std::vector<int> Heeding(const std::vector<int>& Ids) const;
 		void Pick(int Id, bool bAdd);
 		void Gather(std::vector<int> Ids, bool bAdd);

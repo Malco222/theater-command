@@ -53,6 +53,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   them in hand any more, puts those away. Shift and a click adds the kind. Twice quickly glides to them. The kinds' cards never move.
 - Over the film and while he rides, a moved pointer brings back the top line, the news and the small plot, but neither the tray nor the
   orders: YOUR SHIPS stands small at the picture's foot, and both come to the pointer there and go when it leaves.
+- While STRIKE or FIRE asks for an enemy, a click goes past his own ships and their names to the enemy behind them. A pointer at rest
+  stays on the ship it came to though her name slides aside, so the names of two ships side by side do not change places under it.
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.

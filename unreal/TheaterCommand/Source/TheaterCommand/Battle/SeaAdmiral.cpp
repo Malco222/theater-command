@@ -1574,36 +1574,73 @@ namespace SeaAdmiral
 			for (const Painted& M : Marks)
 			{
 				if (!M.bPlot) continue;
-				const double D = std::hypot(X - M.At.X - M.At.W / 2.0, Y - M.At.Y - M.At.H / 2.0) - (bBig ? M.At.W * 0.3 : 0.0);
+				const Piece* P = Armed != Wanted::None ? Find(M.Piece) : nullptr;
+				// (he is to name an enemy: one beside his own ship is the one he means)
+				const double D = (P && P->bMine ? 6.0 : 0.0) + std::hypot(X - M.At.X - M.At.W / 2.0, Y - M.At.Y - M.At.H / 2.0) - (bBig ? M.At.W * 0.3 : 0.0);
 				if (D < Best) { Best = D; F.What = Under::Ship; F.Piece = M.Piece; }
 			}
 			return F;
 		}
 		if (Through.SeaUnder && W > 0.0 && H > 0.0) F.bBoard = Through.SeaUnder(X / W, Y / H, F.X, F.Y) && std::isfinite(F.X) && std::isfinite(F.Y);
-		for (size_t I = Marks.size(); I-- > 0;)
-			if (!Marks[I].bPlot && Marks[I].At.Has(X, Y))
+		if (StillOver(X, Y)) { F.What = Under::Ship; F.Piece = Over.Piece; F.bFleet = Over.bFleet; return F; }
+		// While he is to name an enemy (STRIKE, FIRE) his own ships are looked through: the enemy on the horizon stands
+		// behind them, and behind their names. Only where no enemy is there is it his own ship after all.
+		for (const bool bFoes : { true, false })
+		{
+			if (bFoes && Armed == Wanted::None) continue;
+			for (size_t I = Marks.size(); I-- > 0;)
 			{
+				if (Marks[I].bPlot || !Marks[I].At.Has(X, Y)) continue;
+				if (const Piece* P = Find(Marks[I].Piece); bFoes && !Marks[I].bCard && P && P->bMine) continue;
 				F.What = Under::Ship;
 				F.Piece = Marks[I].Piece;
 				F.bCard = Marks[I].bCard;
+				F.bFleet = Marks[I].bFleet;
 				return F;
 			}
+			for (const Zone& Z : Plates)
+				if (Z.Has(X, Y)) { F.What = Under::Plate; return F; }
+			if (HullAt(X, Y, bFoes, F.Piece)) { F.What = Under::Ship; return F; }
+		}
+		if (F.bBoard) F.What = Under::Sea;
+		return F;
+	}
+
+	bool Desk::Inner::StillOver(double X, double Y) const
+	{
+		// A name grows as she is pointed at and may slide aside for its neighbours, out from under a pointer at rest. Were
+		// she let go then, the names of two ships side by side would change places without end: she stays the one he points
+		// at till he moves, or till she herself has gone from there.
+		if (Over.What != Under::Ship || Over.bCard || Over.bPlot || std::hypot(X - RestX, Y - RestY) > 2.0) return false;
+		const Piece* P = Find(Over.Piece);
+		if (!P || !P->bShown || P->State == Being::Gone || (P->bMine && Armed != Wanted::None)) return false;
 		for (const Zone& Z : Plates)
-			if (Z.Has(X, Y)) { F.What = Under::Plate; return F; }
+			if (Z.Has(X, Y)) return false;
+		bool bNear = false;
+		for (const Painted& M : Marks)
+		{
+			if (M.bCard && M.At.Has(X, Y)) return false;
+			bNear = bNear || (!M.bCard && !M.bPlot && M.Piece == P->Id && Zone{ M.At.X - 40.0, M.At.Y - 40.0, M.At.W + 80.0, M.At.H + 80.0 }.Has(X, Y));
+		}
+		return bNear;
+	}
+
+	bool Desk::Inner::HullAt(double X, double Y, bool bFoes, int& Id) const
+	{
 		// Her hull: from her bow to her column's last ship, from the water to her masthead.
 		double Best = 12.0;
+		bool bAny = false;
 		for (const Piece& P : Pieces)
 		{
-			if (!P.bShown || !P.bAhead || !P.bSeen || P.State == Being::Gone) continue;
+			if (!P.bShown || !P.bAhead || !P.bSeen || P.State == Being::Gone || (bFoes && P.bMine)) continue;
 			const double Bx = P.BowU * W, By = P.BowV * H, Ex = P.EndU * W, Ey = P.EndV * H, Rise = std::max(0.0, (P.V - P.TopV) * H);
 			double D = Off(X, Y, Bx, By, Ex, Ey);
 			if (X > std::min(Bx, Ex) - 3.0 && X < std::max(Bx, Ex) + 3.0 && Y < std::max(By, Ey) + 3.0 && Y > std::min(By, Ey) - Rise) D = std::min(D, 1.0 + 4.0 * D / (D + Rise + 1.0));
 			// (two in one place: the nearer to the eye)
 			D += std::min(4.0, P.Deep / 6000.0);
-			if (D < Best) { Best = D; F.What = Under::Ship; F.Piece = P.Id; }
+			if (D < Best) { Best = D; bAny = true; Id = P.Id; }
 		}
-		if (F.What == Under::Nothing && F.bBoard) F.What = Under::Sea;
-		return F;
+		return bAny;
 	}
 
 	int Desk::Inner::MinutesTo(const Piece& P, const Piece& E, double& M) const
