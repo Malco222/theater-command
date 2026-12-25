@@ -15,7 +15,7 @@ import { addCorps, atWar, createGame, declareWar } from '../src/campaign/game';
 import { setOpenings } from '../src/campaign/opening';
 import { pacificRuns } from '../src/campaign/pacific';
 import { SECONDFRONT, planFromKey, planKey, planOn, setSecondFront } from '../src/campaign/secondfront';
-import { OPEN, abroadWatch, planBeside, seaBase, startOpen } from '../src/campaign/staff';
+import { OPEN, abroadWatch, lodgment, planBeside, seaBase, startOpen } from '../src/campaign/staff';
 import { STACK, type Corps, type Game, type PlanPhase, type Region } from '../src/campaign/types';
 import { oceanShares, overseasOf, sailings, shoreOf } from '../src/campaign/world';
 
@@ -295,6 +295,22 @@ describe('The second front by the map, the plan: the armies abroad', () => {
     expect(why.some((w) => /^no lane from \d+ quiet harbours$/.test(w))).toBe(true);
   });
 
+  it('a quay is named for corps that can make a landing force: worn corps and guns are no force', () => {
+    // (Every British corps abroad at half its men: a crossing counts none of them, and no quay is named for them.)
+    const worn = desert(true);
+    for (const c of worn.corps) if (c.nat === 'UK' && worn.regions[c.reg].overseas) c.str = 0.5;
+    expect(P.fit).toBeGreaterThan(0.5);
+    expect(named(worn)).toEqual({ quay: null, foe: null });
+    // (The four at Alexandria filled up again: the quay is theirs.)
+    const fit = desert(true);
+    for (const c of fit.corps) if (c.nat === 'UK' && fit.regions[c.reg].overseas) c.str = fit.byName.Alexandria.units.includes(c) ? 1 : 0.5;
+    expect(named(fit)).toEqual({ quay: 'Alexandria', foe: 'ITA' });
+    // (And the same four as artillery: guns take no beach.)
+    const guns = desert(true);
+    for (const c of guns.corps) if (c.nat === 'UK' && guns.regions[c.reg].overseas) { if (guns.byName.Alexandria.units.includes(c)) c.kind = 'art'; else c.str = 0.5; }
+    expect(named(guns).quay).not.toBe('Alexandria');
+  });
+
   it('his troops within plan.clear marches of a harbour: no quay there; far off, it is one', () => {
     expect(P.clear).toBeGreaterThan(3);
     // (Italians at Bardia, four marches from Alexandria: the army of the Nile has work, and a harbour farther off is named.)
@@ -307,6 +323,36 @@ describe('The second front by the map, the plan: the armies abroad', () => {
     // (War with Italy for a month: by the quiet season nobody is named against him.)
     expect(named(desert(false, 43))).toEqual({ quay: null, foe: null });
     expect(named(desert(true, 43))).toEqual({ quay: 'Alexandria', foe: 'ITA' });
+  });
+
+  it('a landing in a colony overseas is the ground near its harbour: short only against the enemy army next to it, and over once no enemy ground is near', () => {
+    const lodged = (on: boolean, italians: string | null = null): Game => { const g = desert(on, 30, italians); g.flags['st:lodged:UK:o'] = g.byName.Berbera.id + 1; return g; };
+    const short = (g: Game): boolean | null => lodgment(g, 'UK', 1)?.short ?? null;
+    // (Off: fifteen divisions are asked for in Somaliland as for a lodgment in France, with nobody to fight.)
+    const off = lodged(false);
+    expect(short(off)).toBe(true);
+    expect(short(lodged(true))).toBe(false);
+    // (On: twice the enemy army next to its ground, open.json 'descent.feed'. Two Italian divisions in the next colony.)
+    const on = lodged(true, 'Bender Cassim');
+    expect(short(on)).toBe(true);
+    corpsOf(on, 'UK', 'Berbera', 3);
+    expect(short(on)).toBe(true);
+    corpsOf(on, 'UK', 'Berbera', 3);
+    expect(short(on)).toBe(false);
+    // (His troops at the other end of Africa are no business of this beach.)
+    expect(short(lodged(true, 'Tripoli'))).toBe(false);
+    // (East Africa in British hands: the landing is over. Off, the ground runs on to Libya, its harbours are those
+    // of half a continent, and it is short still.)
+    const done = lodged(true, 'Tripoli');
+    for (const g of [off, done]) for (const r of g.regions) if (r.owner === 'ITA' && r.overseas && r.name !== 'Tripoli') r.ctrl = 'UK';
+    expect(lodgment(done, 'UK', 1)).toBeNull();
+    const wide = lodgment(off, 'UK', 1)!;
+    expect(wide.short).toBe(true);
+    expect(wide.ports.length).toBeGreaterThan(20);
+    // (A landing on a mainland is reckoned as it always was.)
+    const main = (on: boolean): unknown => { const g = desert(on); g.byName.Marseille.ctrl = 'UK'; g.flags['st:lodged:UK'] = g.byName.Marseille.id + 1; const l = lodgment(g, 'UK'); return l && { short: l.short, ports: l.ports.map((x) => x.name) }; };
+    expect(main(true)).toEqual(main(false));
+    expect(main(false)).not.toBeNull();
   });
 
   it('the quay of the army abroad on a theatre\'s ground is a staging place of the theatre\'s own plan; nothing changes with the rule off or no quay named', () => {
@@ -335,8 +381,22 @@ describe('The second front by the map, the plan: the armies abroad', () => {
     tobruk.ctrl = 'ITA';
     expect(quayInTheatre(g, 'UK', ph, ground)).toBe(ph);
     tobruk.ctrl = 'UK';
+    // (A quay beside the theatre: Hurghada on the Red Sea is three marches from Cairo by Minya and the Faiyum, and four
+    // from Alexandria. Within three marches of the theatre's ground over friendly ground it is the theatre's to fill;
+    // a march farther, or with the roads to it in enemy hands, it is not.)
+    const hurghada = g.byName.Hurghada;
+    g.flags['st:quay:UK:o'] = hurghada.id + 1;
+    expect(quayInTheatre(g, 'UK', ph, new Set([g.byName.Cairo.id]))!.staging).toEqual({ Hurghada: OPEN.descent.force });
+    expect(quayInTheatre(g, 'UK', ph, new Set([g.byName.Alexandria.id]))).toBe(ph);
+    const roads = hurghada.nb.map((j) => g.regions[j]);
+    for (const r of roads) r.ctrl = 'ITA';
+    expect(quayInTheatre(g, 'UK', ph, new Set([g.byName.Cairo.id]))).toBe(ph);
+    for (const r of roads) r.ctrl = 'UK';
+    g.flags['st:quay:UK:o'] = tobruk.id + 1;
     setSecondFront(g, false);
     expect(quayInTheatre(g, 'UK', ph, ground)).toBe(ph);
     expect(quayInTheatre(g, 'UK', null, ground)).toBeNull();
+    g.flags['st:quay:UK:o'] = hurghada.id + 1;
+    expect(quayInTheatre(g, 'UK', ph, new Set([g.byName.Cairo.id]))).toBe(ph);
   });
 });

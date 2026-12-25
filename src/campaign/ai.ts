@@ -1088,14 +1088,28 @@ function landAnswers(g: Game, nat: string): { c: Corps; on: Set<number> }[] {
  * Tobruk month after month and nobody was sent there, since the quay was the main plan's and the corps the
  * theatre's. With a phase that defends or attacks the quay is added to its staging places; with none, a phase
  * that defends and keeps the quay. The phase as it was with that rule off, with no quay named this season, and
- * where the quay lies on no ground of the theatre.
+ * where the quay lies neither on the theatre's ground nor within three marches of it over friendly ground.
+ * (Those three marches are the ones the army abroad is named a quay by, staff.ts `abroad`. In a test war the army of
+ * the Nile, with Libya cleared, was named Hurghada on the Red Sea for a landing behind the Italians in Eritrea, on
+ * the strength of four corps at Cairo three marches off: Hurghada is no ground of the desert theatre, the corps
+ * were the theatre's, and the quay stood empty for seventeen months while the staff named it afresh each season.
+ * `callToQuay` lets the called corps take the road to it.)
  */
 export function quayInTheatre(g: Game, nat: string, ph: PlanPhase | null, ground: Set<number>): PlanPhase | null {
   if (!secondFrontOn(g) || ph?.posture === 'redeploy') return ph;
   const q = g.regions[(g.flags[`st:quay:${nat}:o`] ?? 0) - 1];
-  if (!q || !ground.has(q.id) || !allied(g, nat, q.ctrl) || g.turn - (g.flags[`st:quayAt:${nat}:o`] ?? -99) >= 3) return ph;
+  if (!q || !allied(g, nat, q.ctrl) || g.turn - (g.flags[`st:quayAt:${nat}:o`] ?? -99) >= 3) return ph;
+  if (!ground.has(q.id) && !quayRoad(g, nat, q).some((id) => ground.has(id))) return ph;
   const want = Math.max(ph?.staging?.[q.name] ?? 0, OPEN.descent.force);
   return ph ? { ...ph, staging: { ...(ph.staging ?? {}), [q.name]: want } } : { from: g.turn, to: g.turn, posture: 'defend', staging: { [q.name]: want } };
+}
+
+/** The friendly ground within three marches of a quay: the road an army called to it from a theatre beside it may take. */
+function quayRoad(g: Game, nat: string, q: Region): number[] {
+  const d = hops(g, q.id, (r) => allied(g, nat, ctl(g, r)));
+  const on: number[] = [];
+  for (let id = 0; id < d.length; id++) if (d[id] >= 0 && d[id] <= 3) on.push(id);
+  return on;
 }
 
 function overseas(g: Game, nat: string): void {
@@ -1511,19 +1525,26 @@ function callToQuay(g: Game, nat: string, ph: PlanPhase): void {
   const fit = (u: Corps): boolean => fights(u) && u.str >= SECONDFRONT.plan.fit;
   let have = q.units.filter((u) => u.nat === nat && !u.dead && massed.has(u.id) && fit(u)).length;
   if (have >= count) return;
-  const d = hops(g, q.id, (x) => allied(g, nat, ctl(g, x)) && within(x));
-  const reach = Math.max(3, SECONDFRONT.plan.reach ?? 3);
-  const lone = (c: Corps): boolean => g.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort').length < 2;
-  const faced = (c: Corps): boolean => g.regions[c.reg].nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0);
-  const pool = g.corps
-    .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !KIND[c.kind].mobile && fit(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c)
-      && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g.regions[c.reg].name in ph.staging!))
-    .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
-  for (const c of pool) {
-    if (have >= count) break;
-    walkToward(g, c, q);
-    massed.add(c.id);
-    have++;
+  // (A quay beside a theatre's ground, `quayInTheatre`: the road to it is the called corps' to march, and theirs only.)
+  const theatre = scope;
+  if (theatre && !theatre.has(q.id)) scope = new Set([...theatre, ...quayRoad(g, nat, q)]);
+  try {
+    const d = hops(g, q.id, (x) => allied(g, nat, ctl(g, x)) && within(x));
+    const reach = Math.max(3, SECONDFRONT.plan.reach ?? 3);
+    const lone = (c: Corps): boolean => g.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort').length < 2;
+    const faced = (c: Corps): boolean => g.regions[c.reg].nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0);
+    const pool = g.corps
+      .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !KIND[c.kind].mobile && fit(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c)
+        && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g.regions[c.reg].name in ph.staging!))
+      .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
+    for (const c of pool) {
+      if (have >= count) break;
+      walkToward(g, c, q);
+      massed.add(c.id);
+      have++;
+    }
+  } finally {
+    scope = theatre;
   }
 }
 

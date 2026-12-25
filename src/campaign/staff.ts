@@ -2462,6 +2462,16 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   const seen = new Uint8Array(g.regions.length);
   const q = [at.id];
   seen[at.id] = 1;
+  // (The second front by the map, release 2, secondfront.ts behind its switch, 'plan.clear': a landing in a colony
+  // overseas is the ground within that many marches of its harbour, and is short only against the enemy army next
+  // to that ground. On the whole world the ground won from a harbour of Africa runs overland, by Egypt, Iraq and
+  // Persia, to the Soviet front: in a test war Britain's landing at Berbera in Somaliland was "short" against the
+  // German army in Poland from 1941 to the war's end, every lift of its army abroad was kept for Berbera, and that
+  // army landed on no island of the Mediterranean. Nor is a colony built up to the fifteen divisions a lodgment
+  // on the enemy's own continent is. A landing on a mainland is reckoned as it always was. 0 with that rule off.)
+  const reach = at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+  const far = reach > 0 ? new Int16Array(g.regions.length).fill(-1) : null;
+  if (far) far[at.id] = 0;
   let front = false, mine = 0, foes = 0;
   for (let i = 0; i < q.length; i++) {
     const r = g.regions[q[i]];
@@ -2471,7 +2481,7 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
     for (const j of r.nb) {
       if (seen[j]) continue;
       const c = fieldCtrl(g, g.regions[j]);
-      if (allied(g, nat, c)) { seen[j] = 1; q.push(j); continue; }
+      if (allied(g, nat, c)) { if (far) { if (far[r.id] >= reach) continue; far[j] = far[r.id] + 1; } seen[j] = 1; q.push(j); continue; }
       if (!atWar(g, nat, c)) continue;
       front = true;
       seen[j] = 2;
@@ -2482,7 +2492,7 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   // (A force put ashore for an enemy on the staff's own side of the ocean is the force its forecast asks for and no
   // more: it is short only against the enemy army next to its ground, never against the fifteen divisions a
   // lodgment across the water is built up to. Version 81, ruling 80.)
-  const hold = keepsDoor(g, nat) && beyondEurope(at.id) ? 0 : D.hold ?? 15;
+  const hold = reach > 0 || (keepsDoor(g, nat) && beyondEurope(at.id)) ? 0 : D.hold ?? 15;
   return { at, ports: q.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r)), short: mine < Math.max(hold, (D.feed ?? 2) * foes) };
 }
 
@@ -3280,6 +3290,12 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   const shut = g.seas.map((z) => closedTo(g, z.id, nat));
   let best: { foe: string; quay: Region } | null = null, bw = 0, bs = Infinity, bh = -1;
   let near: { foe: string; quay: Region } | null = null, bd = Infinity;
+  // (The second front by the map: a quay is named for corps that can make a landing force, as a crossing counts
+  // one, fighting corps at 'plan.fit' of their men. Counted by heads, the remnants of the East Indies' garrisons,
+  // a battalion or two under a corps' name, had Britain's one quay abroad named at Kendari and at Bandoeng for a
+  // year and a half of two test wars, where nobody could be called to it, while two fit corps of the three stood
+  // waiting at Alexandria. Every corps counts with that rule off.)
+  const lands = (u: Corps): boolean => fights(u) && u.str >= SECONDFRONT.plan.fit;
   for (const p of idle) {
     if (!room(p)) { abroadWatch.tell?.({ turn: g.turn, nat, why: `${p.name}: no room` }); continue; }
     // The corps that could be on this quay within the season: those there now, and those within three marches that would not leave a place empty.
@@ -3289,8 +3305,9 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
     let spare = 0;
     for (let i = 0; i < q.length; i++) {
       const r = g.regions[q[i]];
-      const own = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng');
-      spare += r.id === p.id ? own.length : Math.min(own.filter((u) => !KIND[u.kind].mobile).length, Math.max(0, own.length - 1));
+      const all = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng');
+      const own = byMap ? all.filter(lands) : all;
+      spare += r.id === p.id ? own.length : Math.min(own.filter((u) => !KIND[u.kind].mobile).length, Math.max(0, all.length - 1));
       if (d[r.id] >= 3) continue;
       for (const j of r.nb) if (d[j] < 0 && allied(g, nat, g.regions[j].ctrl)) { d[j] = d[r.id] + 1; q.push(j); }
     }
@@ -3299,7 +3316,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
     // stands at, the port with more of its own corps on the quay, then with more of them within the marches. Before,
     // the first port of the list won: in May 1944 America's army, four corps in Cornwall and two in Kent, named Kent;
     // the four were sent elsewhere, and for three months the two were one short of a landing force.)
-    const stands = D.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng').length + spare : 0;
+    const stands = D.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && (!byMap || lands(u))).length + spare : 0;
     foes.forEach((e, k) => {
       const w = quayWorth(g, nat, p, shores[k], shut);
       const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
