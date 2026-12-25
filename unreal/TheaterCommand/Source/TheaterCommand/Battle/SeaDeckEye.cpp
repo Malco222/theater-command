@@ -148,7 +148,8 @@ namespace SeaDeckEye
 					}
 				}
 			}
-			// Her men, and her deck at the rail: where men stand at it, between them a straight line.
+			// Her men, and her deck at the rail: the height most of the places at it have about there. (One tub or gallery between
+			// them, higher or lower, is no step for the eye to climb.)
 			for (const ShipCrew::Post& Post : Plan.Posts)
 			{
 				if (Hand == 1 ? Post.At.Y > 0.4 : Post.At.Y < -0.4) S.Men[Hand].push_back(Vec{ Post.At.X, Post.At.Y, Post.At.Z });
@@ -165,14 +166,24 @@ namespace SeaDeckEye
 			Deck.assign(static_cast<size_t>(S.Cols), 0.f);
 			std::vector<float>& High = S.High[Hand];
 			High.assign(static_cast<size_t>(S.Cols), 0.f);
-			size_t N = 0;
+			const size_t Asked = std::min<size_t>(15, Rail.size());
+			std::vector<double> Most(static_cast<size_t>(S.Cols), 0.0), Votes(Asked, 0.0);
+			size_t First = 0;
 			for (int C = 0; C < S.Cols && !Rail.empty(); ++C)
 			{
+				// (the places nearest to there, and the middle one of their heights)
 				const double X = S.From + C * Shape::Cell;
-				while (N < Rail.size() && Rail[N].X < X) ++N;
-				const Vec &B = Rail[std::min(N, Rail.size() - 1)], &A = Rail[N > 0 ? N - 1 : 0];
-				const double Share = B.X - A.X > 1e-6 ? std::clamp((X - A.X) / (B.X - A.X), 0.0, 1.0) : 0.0;
-				Deck[static_cast<size_t>(C)] = static_cast<float>(A.Z + (B.Z - A.Z) * Share);
+				while (First + Asked < Rail.size() && Rail[First + Asked].X - X < X - Rail[First].X) ++First;
+				for (size_t K = 0; K < Asked; ++K) Votes[K] = Rail[First + K].Z;
+				std::nth_element(Votes.begin(), Votes.begin() + static_cast<std::ptrdiff_t>(Asked / 2), Votes.end());
+				Most[static_cast<size_t>(C)] = Votes[Asked / 2];
+			}
+			const int Reach = static_cast<int>(4.0 / Shape::Cell);
+			for (int C = 0; C < S.Cols && !Rail.empty(); ++C)
+			{
+				double Sum = 0.0;
+				for (int K = C - Reach; K <= C + Reach; ++K) Sum += Most[static_cast<size_t>(std::clamp(K, 0, S.Cols - 1))];
+				Deck[static_cast<size_t>(C)] = static_cast<float>(Sum / (2 * Reach + 1));
 				for (int U = S.Tall - 1; U >= 0; --U)
 				{
 					if (Steel[static_cast<size_t>(U) * static_cast<size_t>(S.Cols) + static_cast<size_t>(C)] < 1.2f) continue;
