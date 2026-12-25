@@ -1455,12 +1455,19 @@ export function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
   return S;
 }
 function stepsNow(g: Game, nat: string, from: Region): ConvoySteps {
-  const N = g.seas.length, steps = new Int16Array(N), prev = new Int16Array(N).fill(-1);
+  const N = g.seas.length, steps = new Int16Array(N), prev = new Int16Array(N).fill(-1), shutAt = new Int8Array(N).fill(-1);
+  // (Speed, the month's wait: each sea's closing is asked once, and outside a sea reading the seas are looked at once
+  // for the whole count, as `searchNow` does. Never while a sky is lent: then each sea is asked as before.)
+  const seas = readingOf(g) || skiesLent > 0 ? null : new SeaPicture(g);
+  const shut = (z: number): boolean => {
+    if (shutAt[z] < 0) shutAt[z] = (seas ? seas.closed(z, nat) : closedTo(g, z, nat)) ? 1 : 0;
+    return shutAt[z] === 1;
+  };
   const q: number[] = [];
-  for (const z of from.seas) if (!closedTo(g, z, nat)) { steps[z] = 1; q.push(z); }
+  for (const z of from.seas) if (!shut(z)) { steps[z] = 1; q.push(z); }
   for (let i = 0; i < q.length; i++) {
     const a = q[i];
-    for (const j of g.seas[a].adj) if (!steps[j] && !closedTo(g, j, nat) && canPass(g, a, j, nat)) { steps[j] = steps[a] + 1; prev[j] = a; q.push(j); }
+    for (const j of g.seas[a].adj) if (!steps[j] && !shut(j) && canPass(g, a, j, nat)) { steps[j] = steps[a] + 1; prev[j] = a; q.push(j); }
   }
   return { steps, prev };
 }
@@ -1489,6 +1496,27 @@ export function sailWay(g: Game, nat: string, from: Region, to: Region): number[
   for (const z of to.seas) if (S.steps[z] && (end < 0 || S.steps[z] < S.steps[end])) end = z;
   return end >= 0 && S.steps[end] <= reach ? wayTo(S.prev, end) : null;
 }
+/**
+ * (Speed, the month's wait.) Whether there is such a way (`sailWay`) from a coast to each of many others: the seas are
+ * counted from it once, however many are asked about. On the far side there is one exactly where the fewest seas are no
+ * more than a month's sailing: the safest way crosses the same open seas and straits and may be no longer than that, and
+ * where it runs longer the convoy takes the shortest. Asked and answered while nothing in the war changes.
+ */
+export function sailsFrom(g: Game, nat: string, from: Region): (to: Region) => boolean {
+  const reach = sailReach(g, nat);
+  if (!from.seas.length) return () => false;
+  if (!reach) {
+    let S: SeaSearch | undefined;
+    return (to) => seaPathTo((S ??= seaSearch(g, nat, from)), to) !== null;
+  }
+  let S: Int16Array | undefined;
+  return (to) => {
+    if (!to.seas.length) return false;
+    S ??= convoySteps(g, nat, from).steps;
+    for (const z of to.seas) if (S[z] && S[z] <= reach) return true;
+    return false;
+  };
+}
 
 /**
  * The far side's ship move: the port a corps bound further than a month's sailing goes to first. Of the ports its
@@ -1503,13 +1531,14 @@ export function sailLeg(g: Game, c: Corps, to: Region, rides = false): Region | 
   const now = off(from);
   if (!now) return null;
   const ports = g.regions.filter((p) => p.port && p.id !== from.id && p.id !== to.id && allied(g, c.nat, p.ctrl) && !harbourShut(g, c.nat, p)).map((p) => ({ p, d: off(p) })).filter((x) => x.d > 0 && x.d < now).sort((a, b) => a.d - b.d || a.p.id - b.p.id);
-  for (const { p } of ports) if (!whyNotQuay(g, c, p, rides) && sailWay(g, c.nat, from, p)) return p;
+  const sails = sailsFrom(g, c.nat, from);
+  for (const { p } of ports) if (sails(p) && !whyNotQuay(g, c, p, rides)) return p;
   return null;
 }
 
 /** Where a corps goes first when a port is refused it only for lying beyond a month's sailing (`sailLeg`); null for every other refusal, and where it can sail there. */
 export function sailFirst(g: Game, c: Corps, to: Region, rides = false): Region | null {
-  if (!sailReach(g, c.nat) || whyNotQuay(g, c, to, rides) || sailWay(g, c.nat, g.regions[c.reg], to)) return null;
+  if (!sailReach(g, c.nat) || whyNotQuay(g, c, to, rides) || sailsFrom(g, c.nat, g.regions[c.reg])(to)) return null;
   return sailLeg(g, c, to, rides);
 }
 
@@ -1567,7 +1596,7 @@ export function whyNotShip(g: Game, c: Corps, to: Region, rides = false): string
   const why = whyNotQuay(g, c, to, rides);
   if (why) return why;
   const from = g.regions[c.reg];
-  if (sailWay(g, c.nat, from, to)) return null;
+  if (sailsFrom(g, c.nat, from)(to)) return null;
   // (The far side's ship move: a port further off than a month's sailing is said so, with the port to ship to first.)
   const reach = sailReach(g, c.nat), seas = reach ? seasBetween(g, c.nat, from, to) : 0;
   if (!seas) return 'The enemy holds the sea between.';
@@ -1622,7 +1651,7 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
 }
 
 /** Whether a corps can be shipped to a port this month: `whyNotShip` without its words (the list of ports a corps can sail to asks this of every port). */
-export const canShip = (g: Game, c: Corps, to: Region, rides = false): boolean => !whyNotQuay(g, c, to, rides) && !!sailWay(g, c.nat, g.regions[c.reg], to);
+export const canShip = (g: Game, c: Corps, to: Region, rides = false): boolean => !whyNotQuay(g, c, to, rides) && sailsFrom(g, c.nat, g.regions[c.reg])(to);
 
 /** Ships a corps from one friendly port to another. It takes the whole month, and the enemy may find the convoy. */
 export function shipCorps(g: Game, c: Corps, to: Region, rides = false): boolean {

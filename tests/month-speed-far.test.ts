@@ -10,7 +10,7 @@ import { besideOf } from '../src/campaign/beside';
 import { colonyLarder, colonyLarders } from '../src/campaign/exile';
 import { createGame, setWar } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
-import { baseTargets, canSailTo, seaOdds, seaReading } from '../src/campaign/navy';
+import { baseTargets, canSailTo, convoySteps, sailWay, sailsFrom, seaOdds, seaReading } from '../src/campaign/navy';
 import { skiesOver } from '../src/campaign/pacific';
 import { startOpen } from '../src/campaign/staff';
 import type { Game } from '../src/campaign/types';
@@ -88,6 +88,48 @@ describe('month speed, the whole world', () => {
       viewers.forEach((v, i) => { if (sightOf(g, v).join('') !== was[i]) changed++; });
     }
     expect(changed).toBeGreaterThan(0);
+  });
+
+  it('a convoy has a way from a harbour to another exactly where one is found for that pair alone', () => {
+    // (The fourth round: sailsFrom counts the seas from a harbour once for every harbour asked about; sailWay finds one way.)
+    const ports = g.regions.filter((r) => r.port && r.seas.length > 0);
+    let ways = 0, none = 0;
+    const tried = (inside: boolean, nat: string, from: (typeof ports)[number]): void => {
+      const ask = (): void => {
+        const sails = sailsFrom(g, nat, from);
+        for (const to of ports) {
+          if (to === from) continue;
+          const way = sailWay(g, nat, from, to) !== null;
+          expect(sails(to)).toBe(way);
+          if (way) ways++; else none++;
+        }
+      };
+      if (inside) seaReading(g, ask); else ask();
+    };
+    const sailors = nats.filter((n) => g.nations[n].atWar.length > 0 && ports.some((p) => p.ctrl === n));
+    expect(sailors.length).toBeGreaterThan(3);
+    for (const nat of sailors.slice(0, 12)) {
+      const own = ports.filter((p) => p.ctrl === nat);
+      for (let k = 0; k < 3; k++) tried(true, nat, own[Math.floor(rnd() * own.length)]);
+    }
+    for (const nat of sailors.slice(0, 3)) tried(false, nat, ports.find((p) => p.ctrl === nat)!);
+    expect(ways).toBeGreaterThan(0);
+    expect(none).toBeGreaterThan(0);
+  });
+
+  it('the fewest seas from a harbour are counted alike inside a sea reading and outside one', () => {
+    const ports = g.regions.filter((r) => r.port && r.seas.length > 0);
+    let shutOut = 0;
+    for (const nat of nats.filter((n) => g.nations[n].atWar.length > 0).slice(0, 10)) {
+      const from = ports.find((p) => p.ctrl === nat);
+      if (!from) continue;
+      const alone = convoySteps(g, nat, from);
+      const inside = seaReading(g, () => convoySteps(g, nat, from));
+      expect([...inside.steps]).toEqual([...alone.steps]);
+      expect([...inside.prev]).toEqual([...alone.prev]);
+      if (alone.steps.some((x) => x === 0)) shutOut++;
+    }
+    expect(shutOut).toBeGreaterThan(0);
   });
 
   it('the harbours a fleet could move to are those it could sail to one by one', () => {
