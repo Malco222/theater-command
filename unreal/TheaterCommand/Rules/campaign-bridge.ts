@@ -3239,7 +3239,7 @@ interface SeaHoldView { sea: number; open: boolean; port: boolean; lines: { labe
  * the fleet page has not found. With the fog off it is the rule's own answer. No order and no rule reads it.
  */
 const holdSeen = <T extends SeaHoldView>(h: T): T => (h.known ? { ...h, open: h.known.open, contested: h.known.contested } : h);
-interface CrossAccount { risk: number; loss: number; sky: string; worst: number; skyWon: number | null; lines: { label?: string; value?: string; effect?: string }[]; helps: { id: string; text: string; risk: number }[]; hold?: SeaHoldView }
+interface CrossAccount { risk: number; loss: number; sky: string; worst: number; skyWon: number | null; lines: { label?: string; value?: string; effect?: string }[]; helps: { id: string; text: string; risk: number }[]; spent?: string; hold?: SeaHoldView }
 interface CrossingRow { foe: string; owner: string; home: boolean; from: { id: number; name: string }; to: { id: number; name: string }; path: number[]; bar: string | null; barred: string | null; account: CrossAccount; planned: boolean; hope?: boolean }
 const seaCalls = {
   crossings: rulesByName['crossings'] as ((g: Game) => CrossingRow[]) | undefined,
@@ -3284,6 +3284,8 @@ function accountLines(a: CrossAccount | undefined | null): string[] {
     out.push('What would make it safer:');
     for (const h of a.helps) out.push(`${h.text.replace(/[.\s]+$/, '')}: the danger would then be about ${Math.round(h.risk * 100)} in 100.`);
   }
+  // (The playtest of the Pacific's three rules, 25 December 2026, D: his fleets are there already, and waiting will not help.)
+  if (a.spent) out.push(a.spent);
   return out.filter(Boolean);
 }
 

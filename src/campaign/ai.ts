@@ -34,7 +34,7 @@ import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
-import { NEXTWAR, idleOver, nextWarOn, wonOcean } from './nextwar';
+import { NEXTWAR, idleOver, nextWarOn, nextWarWarns, wonOcean } from './nextwar';
 import { isleKeepOn } from './islekeep';
 import { keptBack, shortIsles } from './heldisles';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
@@ -63,7 +63,7 @@ import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, staffLooks, un
 import { helpAsks, helpTold, openingLanded, openingTold, standsBy } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, byLorry, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fedNextMonth, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
-  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
+  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, warning, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
 import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
@@ -3363,6 +3363,8 @@ function toTheNextWar(g: Game, nat: string, most: number): number {
     g.flags[`nw:${nat}`] = g.turn;
     const n = g.nations[nat];
     headline(g, 'event', `With the war in ${won === 'atlantic' ? 'Europe' : 'the Pacific'} won, ${n.adj} armies there board ship for ${won === 'atlantic' ? 'the Pacific' : 'Europe'}.`, nat, here.id);
+    // (And a player still at war with that country gets a warning of his own, on the month's card: nextwar.ts.)
+    if (g.human && g.human !== nat && atWar(g, nat, g.human)) warning(g, 'An army is on its way', nextWarWarns(g, nat, won, idle), g.human, undefined, nat);
   }
   return sent;
 }

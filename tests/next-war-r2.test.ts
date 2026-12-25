@@ -15,8 +15,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { gunzipSync } from 'node:zlib';
-import { addCorps, createGame } from '../src/campaign/game';
-import { NEXTWAR, idleOver, nextWarHelp, nextWarOn, setNextWar, wonOcean } from '../src/campaign/nextwar';
+import { addCorps, atWar, createGame } from '../src/campaign/game';
+import { NEXTWAR, idleOver, nextWarHelp, nextWarOn, nextWarWarns, setNextWar, wonOcean } from '../src/campaign/nextwar';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { runTurnAI } from '../src/campaign/turn';
@@ -153,5 +153,42 @@ describe('the month they sail', () => {
     expect(ashore.length).toBeGreaterThan(0);
     expect(ashore.every((c) => beyondEurope(g.regions[c.reg]))).toBe(true);
     expect(said(g)).toBeLessThanOrEqual(1);
+  });
+
+  // (The playtest of the three rules, 25 December 2026, finding C: Japan's player learnt it from one line deep in a long
+  // report, on no card, list or alarm, while America's divisions in Asia went from 6 to 27 in three months.)
+  it('a player at war with America gets a warning of his own, with about how many divisions and when; any other player, and a war with no player, gets none', () => {
+    const play = (human: string | null): Game => { const g = europeWon(month(true)); g.human = human; land(g, 'Highlands', 2); land(g, 'Wales', 2); runTurnAI(g); return g; };
+    const warns = (x: Game) => x.headlines.filter((h) => h.warn === 'An army is on its way');
+    const jap = play('JAP');
+    expect(atWar(jap, 'USA', 'JAP')).toBe(true);
+    expect(asea(jap).length).toBeGreaterThan(0);
+    const w = warns(jap);
+    expect(w.length).toBe(1);
+    expect(w[0].nat).toBe('JAP');
+    expect(w[0].about).toBe('USA');
+    expect(w[0].kind).toBe('event');
+    const m = /^With the war in Europe won, the American armies there are boarding ship for the Pacific: about (\d+) divisions in all\. The first can land in two months, and more will follow each month as troopships come free\.$/.exec(w[0].text);
+    expect(m).not.toBeNull();
+    // (To the nearest five, and the twelve divisions set down in Britain are among them.)
+    expect(Number(m![1]) % 5).toBe(0);
+    expect(Number(m![1])).toBeGreaterThanOrEqual(10);
+    // The world's line is told as before, beside it; and the warning comes once, with the first to sail.
+    expect(jap.headlines.filter((h) => h.text === 'With the war in Europe won, American armies there board ship for the Pacific.').length).toBe(1);
+    for (let i = 0; i < 2; i++) runTurnAI(jap);
+    expect(warns(jap).length).toBe(1);
+    // A player at peace with America, and a war the computer plays on every seat.
+    const swe = play('SWE');
+    expect(atWar(swe, 'USA', 'SWE')).toBe(false);
+    expect(asea(swe).length).toBeGreaterThan(0);
+    expect(warns(swe)).toEqual([]);
+    expect(warns(play(null))).toEqual([]);
+  });
+
+  it('the warning\'s words: a small army is "a few divisions", and it works the other way round', () => {
+    const g = month(true);
+    const corps = (divs: number): Corps[] => [{ divs, str: 1 } as Corps];
+    expect(nextWarWarns(g, 'USA', 'atlantic', corps(2))).toBe('With the war in Europe won, the American armies there are boarding ship for the Pacific: a few divisions in all. The first can land in two months, and more will follow each month as troopships come free.');
+    expect(nextWarWarns(g, 'USA', 'pacific', [...corps(12), ...corps(11)])).toBe('With the war in the Pacific won, the American armies there are boarding ship for Europe: about 25 divisions in all. The first can land in two months, and more will follow each month as troopships come free.');
   });
 });
