@@ -4,6 +4,7 @@
 #include "Effects/BattleEffects.h"
 #include "Battle/ConvoyLooks.h" // D1 hook (convoy looks)
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
+#include "Battle/HullSeaScene.h" // (the sea against the ships, row "hullsea")
 #include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
 #include "Battle/SeaOil.h" // (oil on the stage's sea, row "seaoil")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
@@ -560,6 +561,14 @@ private:
 	};
 	TMap<int32, FSeaFire> SeaFires; // (by the kit's own number for it: OilIds and its zone's, StageOil and its ship's)
 	static constexpr int32 StageOil = 238000; // (as AAirStage::ShipOut numbers its ships' columns)
+	/** -TheaterSeaHull=1 (row "hullsea"; the owner, 25 December 2026: "Make the waves dynamic hitting the hull", "So it just
+	 * isn't gliding"; Battle/HULL-SEA.md): the ships ride the waves that are drawn (or, on the stage's level sea, waves made for
+	 * them) in place of the show's table, and those climb their sides, break and run off. By default none: as before. */
+	bool bHullSea = false;
+	TUniquePtr<FHullSeaScene> ShipsSea;
+	/** OpenOn, once the sea is chosen (OpenRealSea); and its end, before the real water's. */
+	void OpenHullSea(uint64 Seed, const FVector& SunWay);
+	void CloseHullSea();
 	/** OpenOn, once the stage is raised: the real water begun with the battle's wind, sky and sun, and the flat one put away. */
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */

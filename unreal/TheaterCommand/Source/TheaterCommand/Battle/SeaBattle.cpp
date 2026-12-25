@@ -1989,6 +1989,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	bRealWater = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRealWater="); // (the real water: OpenRealSea)
 	bTornFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFoam="); // (the ships' foam on the stage's sea: OpenFoam)
 	bSeaOil = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaOil="); // (their oil on it: OpenOil)
+	bHullSea = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaHull="); // (the ships carried by the waves, which climb their sides: OpenHullSea)
 	LastStrike.Reset();
 	// (the finer ships of 22 December, each off by default until the Mac's frame check and the art director pass it.
 	// -TheaterSeaFineShips=1: each ship drawn with the battle modeller's finished model where the game has one for her, set on
@@ -2637,6 +2638,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Under->Bind(Below, S.Rec.Board);
 	}
 	OpenRealSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "realsea")
+	OpenHullSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "hullsea")
 	// (the release 2 ocean plan, step 11: night fighting's looks, off by default: -TheaterSeaNightFight=1 lays the
 	// searchlights' beams and the fleet's star shells, by the recording's own light; Battle/SeaNight)
 	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre }, S.Show, SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaNightFight="), Seed);
@@ -3371,6 +3373,10 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 	Feed(T);
 	const FVector Seen = BoardOf(EyeAt);
 	S.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));
+	if (ShipsSea)
+	{
+		ShipsSea->Step(T, FVector2D(Seen.X, Seen.Y), EyeSubject); // (row "hullsea": the waves they ride now)
+	}
 	S.Show.Advance(T);
 	S.BattleT = T;
 	LayAndSteer();
@@ -3455,6 +3461,10 @@ void ASeaBattle::LayAndSteer()
 					{
 						DrawnRake.Add(Ship.Key, Rake);
 					}
+				}
+				if (ShipsSea)
+				{
+					ShipsSea->Shape(Ship.Key, Long, DrawnRake.Contains(Ship.Key) ? DrawnRake[Ship.Key] : -1.0);
 				}
 			}
 		}
@@ -4888,6 +4898,7 @@ double ASeaBattle::SeaUpAt(double BoardX, double BoardY) const
 
 void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 {
+	CloseHullSea(); // (it reads the real water)
 	RealSea.Reset();
 	SeaFires.Reset();
 	SeaScars.clear();
@@ -4912,6 +4923,11 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 	Room.Sky = SeaSkyNow();
 	Room.Sun = SunWay;
 	Room.SunShare = bFieldDay ? Day.KeyShare : 1.0;
+	if (bHullSea)
+	{
+		Room.LeastSwell = HullSea::LeastSwell;
+		Room.SwellLong = HullSea::SwellLong;
+	}
 	RealSea = MakeUnique<FFleetSeaSheet>();
 	if (!RealSea->Begin(Room))
 	{
@@ -4919,6 +4935,64 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 		return;
 	}
 	Stage->ShowSea(false);
+}
+
+void ASeaBattle::CloseHullSea()
+{
+	if (ShipsSea)
+	{
+		State->Show.SetRider(nullptr);
+		ShipsSea.Reset();
+	}
+}
+
+void ASeaBattle::OpenHullSea(uint64 Seed, const FVector& SunWay)
+{
+	CloseHullSea();
+	if (!bHullSea || !Stage || !State.IsValid())
+	{
+		return;
+	}
+	MakeLacePicture();
+	FSeaBattleState& S = *State;
+	FHullSeaScene::FRoom Room;
+	Room.Owner = this;
+	Room.Root = Root;
+	Room.Stage = Stage;
+	Room.Real = RealSea.Get();
+	Room.Lace = FoamLace;
+	Room.UnitsPerMetre = UnitsPerMetre;
+	// (the wind as OpenRealSea takes it)
+	const SeaShow::Vec Blow = S.Show.Wind();
+	const double Blowing = S.Show.WindSpeed();
+	Room.Wind = FMath::Max(Blowing, 0.5);
+	Room.Toward = Blowing > 0.0 ? FMath::Atan2(Blow.Y, Blow.X) : UE_DOUBLE_HALF_PI - (S.Show.WindFrom() + UE_DOUBLE_PI);
+	Room.Seed = Seed;
+	Room.Sky = SeaSkyNow();
+	Room.ToSun = SunWay;
+	// (as dull as the foam on the sea beside it: DressTheDay)
+	Room.Brightness = WakeBright * (bFieldDay ? Day.UnlitShare : bFilmDay ? FilmDay.Unlit : 1.0);
+	ShipsSea = MakeUnique<FHullSeaScene>();
+	ShipsSea->Begin(Room);
+	S.Show.SetRider(ShipsSea->Rider());
+	// (the water on their plating lies over the foam on the sea, that over the oil: each a step further back)
+	if (Foam)
+	{
+		Foam->SetTranslucentSortPriority(-2);
+	}
+	for (UProceduralMeshComponent* Below : { Marks.Get(), OilSheet.Get() })
+	{
+		if (Below)
+		{
+			Below->SetTranslucentSortPriority(-3);
+		}
+	}
+	for (const TPair<int32, double>& Pair : DrawnLong)
+	{
+		ShipsSea->Shape(Pair.Key, Pair.Value, DrawnRake.Contains(Pair.Key) ? DrawnRake[Pair.Key] : -1.0);
+	}
+	UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships ride the waves, which climb their sides and run off (-TheaterSeaHull=1, release 2), on %s."),
+		RealSea ? TEXT("the real water") : TEXT("waves of their own over the stage's level sea"));
 }
 
 void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
@@ -5006,6 +5080,10 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 			Her.Speed = FMath::Max(Ship->Speed, 0.0);
 			Her.Made = FMath::Clamp(FMath::Clamp(Ship->Wake * 1.2, 0.0, 1.0) * WakeStrength, 0.0, 1.0);
 			Her.bUnderWay = Ship->bShown && Ship->Wake > 0.12 && Ship->Dived < 2.0;
+			if (ShipsSea)
+			{
+				ShipsSea->Tell(It.Key(), Her); // (row "hullsea": the water at her sides)
+			}
 			FWakePoint Here = Path.Last();
 			const FVector2D Stern = FVector2D(Ship->At.X, Ship->At.Y) - Bow * (Her.Long * 0.48);
 			const double On = FVector2D::Distance(Here.P, Stern);
@@ -8549,6 +8627,10 @@ void ASeaBattle::SayFrameTimes()
 	{
 		RealSea->SayTimes(); // (the real water: what its waves and wakes cost)
 	}
+	if (ShipsSea)
+	{
+		ShipsSea->Say();
+	}
 	TArray<float> Sorted = FrameTimes;
 	Sorted.Sort();
 	double Sum = 0.0;
@@ -9544,6 +9626,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	}
 	Stage->SeaLitBy(BattleKey.Get());
 	Stage->Advance(S.BattleT);
+	if (ShipsSea)
+	{
+		ShipsSea->Draw(); // (row "hullsea": the water on their plating, now that they lie where they are)
+	}
 	DrawPlanes();
 	RunTrails();
 	DrawMarks();
@@ -9947,6 +10033,7 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 {
 	const FString Answer = LiveAnswer();
 	SayFrameTimes();
+	CloseHullSea();
 	if (RealSea) // (the real water: whatever it is still working out waited for, its sheet taken down)
 	{
 		RealSea->End();

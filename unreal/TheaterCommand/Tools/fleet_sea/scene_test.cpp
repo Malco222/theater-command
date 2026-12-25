@@ -5,13 +5,16 @@
 // them. The torn foam's sheet is laid from every other of those moments, by the game's LayFoam: its every point a number on
 // the board, its shares shares, no triangle of a wake folded over. So is the oil's: behind each holed ship making way, over each slick, nowhere without either,
 // steady from one picture to the next, and foam only ever thinner in it. With a time and a place to look from, that moment is written out for look.cpp ("scene=FILE") to draw.
-// Usage: scene_test recording.json [out=FILE at=SECONDS ship=N away=METRES round=DEGREES up=METRES lens=DEGREES fire=1]
+// With hull=1 the ships are carried by waves (row "hullsea", Battle/HullSeaRide) and the water at their sides goes into the wakes
+// too: every rule above holds for that as well.
+// Usage: scene_test recording.json [hull=1 out=FILE at=SECONDS ship=N away=METRES round=DEGREES up=METRES lens=DEGREES fire=1]
 //        (from=SECONDS: nothing is laid before that moment, for a second look at one that failed)
 #include "marks_shim.h"
 
 #include "../fx_lamps/fx_lamps_recipe.h"
 #include "Battle/FleetSeaCore.h"
 #include "Battle/FleetWake.h"
+#include "Battle/HullSeaRide.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaFoam.h"
 #include "Battle/SeaMarksPool.h"
@@ -129,6 +132,14 @@ public:
 	mutable std::map<int32, int> Asked;
 };
 
+/** The sea against the ships (Battle/HullSeaScene.h), as much of it as GatherWakes asks: the plain part, as it is in the game. */
+class FHullSeaScene
+{
+public:
+	HullSea::Riders Riders;
+	void Tell(int32 Key, FleetWake::Ship& Her) const { Riders.Tell(Key, Her); }
+};
+
 class ASeaBattle
 {
 public:
@@ -136,6 +147,7 @@ public:
 
 	TSharedPtr<FSeaBattleState> State;
 	std::unique_ptr<FFleetSeaSheet> RealSea = std::make_unique<FFleetSeaSheet>();
+	std::unique_ptr<FHullSeaScene> ShipsSea;
 	double UnitsPerMetre = 100.0, WakeStrength = 1.0, RealT = 0.0;
 	TMap<int32, double> DrawnLong, DrawnRake;
 	TMap<int32, FBreakUp> Breaks;
@@ -305,6 +317,12 @@ namespace
 		long long Climbs = 0, Cliffs = 0;
 		double Highest = 0.0;
 
+		/** Under a ship's hull, where nobody sees the sea (a cell and a half at the most outside it). */
+		bool Within(const FleetWake::Ship& Her, double X, double Y) const
+		{
+			const double Dx = X - Her.X, Dy = Y - Her.Y, Aft = 0.5 * Her.Long - FleetWake::StemAft(Her) - (Dx * Her.AheadX + Dy * Her.AheadY), Side = std::fabs(Dx * Her.AheadY - Dy * Her.AheadX), Cell = 1.5 * Whole.Size() / 512.0;
+			return Aft > 0.0 && Aft < Her.Long && Side < FleetWake::HullHalf(Her.Long, Her.Beam, Aft) - 1.2 + Cell;
+		}
 		static float Half(uint16_t H)
 		{
 			const int E = (H >> 10) & 31, M = H & 1023;
@@ -371,7 +389,7 @@ namespace
 					if (Step < 0.12 + 0.2 * W.Size / 512.0) continue;
 					const double X = Whole.MiddleX() + ((Ix + 0.5) / 512.0 - 0.5) * W.Size, Y = Whole.MiddleY() + ((Iy + 0.5) / 512.0 - 0.5) * W.Size;
 					bool bNear = false;
-					for (const FleetWake::Ship& One : Of.Ships) bNear = bNear || (One.bUnderWay && std::hypot(One.X - X, One.Y - Y) < 1.2 * One.Long + 60.0);
+					for (const FleetWake::Ship& One : Of.Ships) bNear = bNear || (One.bUnderWay && std::hypot(One.X - X, One.Y - Y) < 1.2 * One.Long + 60.0) || Within(One, X, Y);
 					Cliffs += bNear ? 0 : 1;
 					if (!bNear && Step > Highest)
 					{
@@ -425,7 +443,7 @@ namespace
 					const double A = Whole.UpAt(X, Y), B = WholeWas.UpAt(X, Y), C = Over.UpAt(X, Y), D = OverWas.UpAt(X, Y);
 					if (A == 0.0 || B == 0.0 || C == 0.0 || D == 0.0) continue;
 					bool bNear = false;
-					for (const FleetWake::Ship& One : Of.Ships) bNear = bNear || (One.bUnderWay && std::hypot(One.X - X, One.Y - Y) < 1.2 * One.Long + 60.0);
+					for (const FleetWake::Ship& One : Of.Ships) bNear = bNear || (One.bUnderWay && std::hypot(One.X - X, One.Y - Y) < 1.2 * One.Long + 60.0) || Within(One, X, Y);
 					if (bNear) continue; // (by a ship the water does move)
 					++Stepped;
 					WholeSteps += std::fabs(A - B) > 0.1 ? 1 : 0;
@@ -514,6 +532,12 @@ int main(int Argc, char** Argv)
 		Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
 	};
 	TakeNext();
+	if (Num("hull", 0.0) > 0.0)
+	{
+		G.ShipsSea = std::make_unique<FHullSeaScene>();
+		G.ShipsSea->Riders.Begin(std::max(Show.WindSpeed(), 0.5), std::atan2(Show.Wind().Y, Show.Wind().X), Rec.Seed ? Rec.Seed : 239, nullptr);
+		Show.SetRider(&G.ShipsSea->Riders);
+	}
 	const double BeginT = Rec.Views.front().Head.T, EndT = Ask.count("at") ? Num("at", 0.0) : Rec.Views.back().Head.T;
 	const int Frames = static_cast<int>(std::floor((EndT - BeginT) * 30.0)) + 1;
 
@@ -528,6 +552,7 @@ int main(int Argc, char** Argv)
 		OilSteady{ "oil: no place of a trail goes from bare to black between two pictures" }, OilThins{ "oil: the torn foam lies where it did without it, and is nowhere thicker" };
 	BowWaves(BowBegins, BowBroken, BowClad);
 	size_t MostScars = 0;
+	long long SidesTold = 0;
 	long long ShellsFell = 0;
 	std::map<int32, double> Churned;
 	std::unique_ptr<FleetWake::Scene> ScarsMost; // (the moment with the most of them, to be drawn at the end)
@@ -579,6 +604,10 @@ int main(int Argc, char** Argv)
 			G.EyeFacing.Ahead = Ahead * (1.0 / std::sqrt(Ahead.X * Ahead.X + Ahead.Y * Ahead.Y + Ahead.Z * Ahead.Z));
 		}
 		Show.Eye = Eye;
+		if (G.ShipsSea)
+		{
+			G.ShipsSea->Riders.Step(T, Eye.X, Eye.Y, -1);
+		}
 		Show.Advance(T);
 		G.State->BattleT = T;
 		G.RealT = T;
@@ -663,6 +692,10 @@ int main(int Argc, char** Argv)
 		const auto Began = std::chrono::steady_clock::now();
 		G.LayRealSea();
 		G.LightRealSea();
+		if (G.ShipsSea)
+		{
+			for (const FleetWake::Ship& Ship : G.RealSea->Laying.Ships) SidesTold += Ship.Wash.empty() ? 0 : 1;
+		}
 		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
 		Took += Ms;
 		Longest = std::max(Longest, Ms);
@@ -925,6 +958,10 @@ int main(int Argc, char** Argv)
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
 	}
 	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
+	if (G.ShipsSea)
+	{
+		Check("the water at the nearest ships' sides goes into the wakes (one ship's at the least, on the mean)", SidesTold >= Laid, std::to_string(SidesTold) + " ships' in " + std::to_string(Laid) + " pictures");
+	}
 	if (ScarsMost)
 	{
 		// (what they cost where they lie closest together, as the near window and the broad one draw them)
