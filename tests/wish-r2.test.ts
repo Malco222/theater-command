@@ -17,6 +17,8 @@
 // 9. After its second playtest that evening (34 wars): a unit asked for later goes out as soon as it puts off none before
 //    it; one that has its men goes before one that waits for men, within a limit; what is free is told of when it buys a
 //    corps; and units held up, or short of men, share a row.
+// 10. Where every research team is busy, one leaves other work for a unit he asked for if that brings it two turns sooner
+//    at the least and no other unit later. What it has learned is kept, and it goes back by itself.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -584,6 +586,101 @@ describe('the words', () => {
     expect(['Heavy tanks', 'Marines', 'Soviet tanks', 'Colonial corps', 'Battleship'].map(saidName)).toEqual(['heavy tanks', 'Marines', 'Soviet tanks', 'colonial corps', 'battleship']);
     expect(['Heavy tanks', 'Colonial corps', 'Marines', 'Battleship', 'Bombers'].map(manyOf)).toEqual([true, false, true, false, true]);
   });
+});
+
+describe('research teams that are busy with something else', () => {
+  interface Node { id: string; name: string; state: string; months: number; left: number; branch: string; can: boolean; why: string }
+  const tree = (): { idle: number; nodes: Node[] } => TC().tech() as { idle: number; nodes: Node[] };
+  const node = (id: string): Node => tree().nodes.find((x) => x.id === id)!;
+  const put = (...ids: string[]): void => { for (const id of ids) expect((TC().techStart(id) as { ok: boolean }).ok, id).toBe(true); };
+  const work = (nat: string): string[] => game().nations[nat].tech!.work.filter((w) => !w.spy).map((w) => `${w.id} ${w.left}`).sort();
+  /** The same war with so many months left of a team's work. */
+  const with_ = (nat: string, left: Record<string, number>): void => { const g = game(); for (const w of g.nations[nat].tech!.work) w.left = left[w.id] ?? w.left; TC().load(saveGame(g)); };
+
+  it('one leaves its work for the unit, the card says which and until when, and what it learned is kept', () => {
+    start('GER');
+    const free = unit('elite').wish!.turns;
+    put('escorts', 'heavybombers');
+    for (let i = 0; i < 3; i++) month();
+    const long = node('escorts').left, c = unit('elite').wish!;
+    expect([long, c.turns]).toEqual([25, free]);
+    expect(c.under).toContain(' A research team leaves Long-range fighters until October 1940 for them, and nothing it has learned is lost.');
+    const p = press('elite');
+    expect(p.note).toContain('A team leaves Long-range fighters until October 1940 and begins Medium tanks, ready June 1940.');
+    expect(node('mediums').state).toBe('work');
+    expect(node('escorts')).toMatchObject({ state: 'ready', months: long, can: false, why: 'Its team was needed for a unit you asked for. The 3 months of work on it are kept, and a team goes back to it when one is free.' });
+    expect(unit('elite').wish!.under).toContain('Your staff takes every step by itself. Work on Long-range fighters waits until October 1940.');
+    // (One team was enough: the other stays where it is.)
+    expect(node('heavybombers').state).toBe('work');
+  }, 60_000);
+
+  it('the unit comes on the day promised, and the team is back at its work as soon as the unit needs it no more', () => {
+    start('ROM');
+    const free = unit('corps:arm').wish!.turns;
+    put('winterkit');
+    let back = -1, news = '';
+    const r = bring(['corps:arm'], 12, (m) => { if (back < 0 && node('winterkit').state === 'work') { back = m; news = game().headlines.filter((h) => h.turn === game().turn && h.nat === 'ROM').map((h) => h.text).join(' '); expect(node('winterkit').left).toBe(28); } });
+    expect(r.promised).toEqual([free]);
+    expect(r.came).toEqual(r.promised);
+    expect(back).toBe(3);
+    expect(news).toMatch(/Research complete: Tank arm\./);
+    expect(news).toMatch(/A research team is back at work on Winter equipment, ready [A-Z][a-z]+ 1942\./);
+    expect(news).not.toMatch(/A research team is free for new work/);
+    expect(game().nations.ROM.tech!.aside).toBeUndefined();
+  }, 120_000);
+
+  it('none leaves work that is through next month, nor work another unit he asked for needs', () => {
+    start('GER');
+    put('escorts', 'heavybombers');
+    const terms = (left: Record<string, number>): string => { with_('GER', left); return unit('elite').wish!.under; };
+    // (A team is free next month: the unit would gain one turn, and that is not worth it.)
+    expect(terms({ escorts: 1, heavybombers: 28 })).not.toMatch(/research team leaves/);
+    expect(terms({ escorts: 1, heavybombers: 1 })).not.toMatch(/research team leaves/);
+    expect(terms({ escorts: 2, heavybombers: 28 })).toMatch(/A research team leaves Four-engined bombers until /);
+    start('ROM');
+    press('corps:arm');
+    expect(work('ROM')).toEqual(['tanks 3']);
+    expect(unit('para').wish!.under).not.toMatch(/research team leaves/);
+    expect(act(unit('para').wish!.act).ok).toBe(true);
+    expect(work('ROM')).toEqual(['tanks 3']);
+  }, 60_000);
+
+  it('none leaves its work for a unit that waits longer for something else', () => {
+    start('GER');
+    put('escorts', 'heavybombers');
+    const g = game();
+    const aim = (tech: string[], cost: number): Aim => ({ name: 'Heavy tanks', cost, men: 0, turns: 2, city: -1, where: '', road: { tech, works: null, line: 0, men: 0, called: 0, arms: 0, stuck: false, lines: [] } });
+    const near = plan(g, 'GER', [aim(['mediums', 'heavies'], 100)], 0, 10, null), far = plan(g, 'GER', [aim(['mediums', 'heavies'], 1000)], 0, 10, null);
+    expect(near.lent.map((x) => [x.tech, x.t])).toEqual([['mediums', 0]]);
+    expect([near.at[0], far.at[0], far.lent]).toEqual([10, 100, []]);
+    const slow = plan(g, 'GER', [aim(['mediums', 'heavies'], 380)], 0, 10, null);
+    expect([slow.at[0], slow.lent]).toEqual([38, []]);
+  }, 60_000);
+
+  it('pressed and thought better of in the same month, the teams are as they were; a save halfway keeps what was put aside', () => {
+    start('GER');
+    put('escorts', 'heavybombers');
+    month();
+    const was = work('GER');
+    press('elite');
+    expect(work('GER')).not.toEqual(was);
+    const g = game();
+    expect(loadGame(saveGame(g))!.nations.GER.tech!.aside).toEqual([{ id: 'escorts', left: 27, of: 28 }]);
+    press('elite');
+    expect(work('GER')).toEqual(was);
+    expect(game().nations.GER.tech!.aside).toBeUndefined();
+  }, 60_000);
+
+  it('switched off meanwhile, the team still goes back, and the staff\'s own research desk begins nothing from the start again', () => {
+    start('ROM');
+    put('antitank');
+    month();
+    press('corps:arm');
+    expect(work('ROM')).toEqual(['tanks 3']);
+    act('desk:research:staff'); act('wishrule:off');
+    for (let i = 0; i < 3; i++) month();
+    expect(work('ROM')).toEqual(['antitank 4']);
+  }, 120_000);
 });
 
 describe('the switch', () => {

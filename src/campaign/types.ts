@@ -426,6 +426,8 @@ export interface TechState {
   done: string[];
   /** One entry for each research team at work: the technology, the months still to go and the months it was begun with. */
   work: { id: string; left: number; of: number; spy?: boolean }[];
+  /** Work a team was taken off for a unit the player asked for (release 2, wish.ts), as far as it had come: a team goes back to it when one is free. Absent for none. */
+  aside?: { id: string; left: number; of: number }[];
 }
 
 /** The branches of research. */
