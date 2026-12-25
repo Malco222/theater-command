@@ -44,6 +44,7 @@ function open(change: (g: Game) => void = () => {}): Game {
 /** The sea his own: no enemy fleet, submarine or aircraft left to close it. */
 function calm(g: Game): void {
   for (const n of Object.values(g.nations)) if (atWar(g, 'UK', n.id)) {
+    n.air = 0;
     g.fleets = g.fleets.filter((f) => f.nat !== n.id);
     g.airFleets = g.airFleets.filter((f) => f.nat !== n.id);
   }
@@ -53,7 +54,9 @@ const byId = (g: Game, ids: number[]): Corps[] => ids.map((id) => g.corps.find((
 
 describe('corps that only ships can bring to the front', () => {
   it('go at one press to where his own troops fight', () => {
-    const g = open(calm), sea = planSea(g, planReserves(g))!, own = sea.goals.filter((x) => x.own);
+    // (The corps in Egypt that the road brings to the front are gone, so that only ships can.)
+    const g = open((x) => { calm(x); for (const w of planReserves(x)!.goals.flatMap((y) => y.send)) removeCorps(x, w.c); });
+    const sea = planSea(g, planReserves(g))!, own = sea.goals.filter((x) => x.own);
     expect(own.length).toBeGreaterThan(0);
     for (const x of sea.goals) {
       expect(x.send.length).toBeLessThanOrEqual(SEA_MOST);
@@ -84,7 +87,7 @@ describe('corps that only ships can bring to the front', () => {
     let port = -1;
     const g = open((x) => {
       calm(x);
-      const r = x.regions.find((q) => q.port && q.seas.length && q.owner !== 'UK' && allied(x, 'UK', q.ctrl) && !q.units.some((u) => fights(u)) && !(q.garr ?? []).length && !q.nb.some((j) => atWar(x, 'UK', x.regions[j].ctrl)) && q.nb.every((j) => !x.regions[j].units.some((u) => u.nat === 'UK')))!;
+      const r = x.regions.find((q) => q.port && q.seas.length && q.owner !== 'UK' && allied(x, 'UK', q.ctrl) && !q.units.some((u) => fights(u)) && !(q.garr ?? []).length && q.nb.every((j) => allied(x, 'UK', x.regions[j].ctrl) && !x.regions[j].units.some((u) => u.nat === 'UK')))!;
       port = r.id;
       for (const k of [1, 2]) addCorps(x, 'UK', `Far Corps ${k}`, 'inf', k + 1, port, {});
     });
@@ -96,11 +99,8 @@ describe('corps that only ships can bring to the front', () => {
 });
 
 describe('the shores he could land on', () => {
-  /** The enemy gone from one shore that Britain sees, and a force on the quay. */
-  const ready = (g: Game): void => { calm(g); };
-
   it('are the landing card\'s own figures, the best first, none under a fair chance', () => {
-    const g = open(ready), s = shoresNow(g)!, sight = sightOf(g, 'UK');
+    const g = open(calm), s = shoresNow(g)!, sight = sightOf(g, 'UK');
     expect(s.quays.length).toBeGreaterThan(0);
     expect(s.shores.length + s.strong.length + s.poor.length + s.dark.length).toBeGreaterThan(0);
     for (const x of [...s.shores, ...s.strong]) {
@@ -109,5 +109,48 @@ describe('the shores he could land on', () => {
       expect(x.foes).toBe(hostileUnits(g, g.regions[x.to], 'UK').length);
     }
     for (const id of s.dark) expect(!!sight[id]).toBe(false);
+  });
+
+  /** Hardly an enemy left anywhere: one corps in every third place where he has any. */
+  const thin = (g: Game): void => {
+    calm(g);
+    for (const r of g.regions) if (atWar(g, 'UK', r.ctrl)) r.units.filter((c) => !c.dead).slice(r.id % 3 ? 0 : 1).forEach((c) => removeCorps(g, c));
+  };
+
+  it('stand on the page a row each, with a press of their own and none for all', () => {
+    const g = open(thin), s = shoresNow(g)!, p = page(), sec = row(p, 'SHORES YOU COULD LAND ON')!;
+    expect(s.shores.length).toBeGreaterThan(0);
+    expect(sec.heading).toBe(`SHORES YOU COULD LAND ON  \u00B7  ${s.shores.length}`);
+    expect(p.headline).toContain(s.shores.length === 1 ? 'One shore you could land on' : `${s.shores.length} shores you could land on`);
+    const rows = sec.rows.filter((r) => r.buttons.length);
+    expect(rows).toHaveLength(Math.min(5, s.shores.length));
+    expect(sec.rows.length).toBe(rows.length + (s.shores.length > 5 ? 1 : 0));
+    rows.forEach((r, i) => {
+      const x = s.shores[i];
+      expect(r.title.startsWith(`${g.regions[x.to].name}  \u00B7  `)).toBe(true);
+      expect(r.buttons.map((b) => [b.label, b.act])).toEqual([[`LAND ${x.corps.length} CORPS`, `strike:l${x.from}.${x.to}`], ['PICK UP THE ARMY', `goto:army:${x.from}`], ['GO THERE', `goto:region:${x.to}`]]);
+      expect(r.lines.join(' ')).toContain(`${x.corps.length} corps from ${g.regions[x.from].name}`);
+      expect(r.lines.join(' ')).not.toMatch(/undefined|NaN|\d\.\d/);
+    });
+    if (s.dark.length) expect(sec.text).toMatch(/You cannot see what stands at /);
+    // (The press at the head is for attacks by land. It moves nobody over the sea.)
+    if (p.top.some((b) => b.act === 'strike:all')) act('strike:all');
+    for (const x of s.shores) expect(byId(game(), x.corps).some((c) => c && c.reg === x.to)).toBe(false);
+  });
+
+  it('LAND sends that force by the order a landing on the map gives, once', () => {
+    const g = open(thin), x = shoresNow(g)!.shores[0], what = `strike:l${x.from}.${x.to}`;
+    expect(landReady(g, x.from, x.to)!.corps).toEqual(x.corps);
+    const did = act(what), after = game();
+    expect([did.ok, did.note]).toEqual([true, expect.stringContaining(g.regions[x.to].name)]);
+    expect(byId(after, x.corps).some((c) => c && c.reg === x.to)).toBe(true);
+    expect(allied(after, 'UK', after.regions[x.to].ctrl)).toBe(true);
+    const twice = act(what);
+    expect([twice.ok, twice.note]).toEqual([false, `Nobody at ${g.regions[x.from].name} can sail there now: the troops, the ships or the sea have changed since.`]);
+  });
+
+  it('says nothing to a country at peace, or to one whose ships carry nobody', () => {
+    open((g) => { thin(g); g.nations.UK.sealift = 0; });
+    expect(row(page(), 'SHORES YOU COULD LAND ON')).toBeUndefined();
   });
 });
