@@ -7,7 +7,7 @@ import { phantoms } from './spyops';
 import { chartDist } from './wrap';
 import plan from '../../data/campaign/plan-historical.json';
 import theatreData from '../../data/campaign/theatres.json';
-import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, skyKept, skyReadingKept, whyNotBase } from './air';
+import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, skyDenies, skyKept, skyReadingKept, whyNotBase } from './air';
 import { aiProduction, aiTeams, armyWorn, gunsWanted, income } from './economy';
 import { planSet } from './plannow';
 import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
@@ -23,7 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
-import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand } from './navy';
+import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, seaRisk, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { cratesLeft, cratesSailed } from './cratedair';
@@ -35,7 +35,7 @@ import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
-import { landingsOn, noteSea } from './pledges';
+import { landingsOn, noteSea, noteShores, notesShores, swornShores } from './pledges';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -50,7 +50,7 @@ import { byThePlan, followKey, frontsAgain, frontsClear, frontsNow, frontsTick, 
 import { hashString } from '../core/rng';
 import { GREAT, SIEGE, arrive, besieged, driveOut, monthsShut, storesOf, feeders, fedByBook, fieldCtrl, garrison, garrisonOf, greatCity, greatPlace, guardOf, investedOn, previewSally, ringClosed, roomIn, sally, siegeRules, storm, stormBar, stormForce, takeField, townHeld, whyNotSally, housed } from './siege';
 import { townSize } from './towns';
-import { KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
+import { KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region, type ShoreWord } from './types';
 import { isTeam, TEAMS } from './teams';
 import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
@@ -2730,7 +2730,10 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     return null;
   };
   const worth = (r: Region): number => (2 + r.vp + r.fac + (r.cap ? 6 : 0)) * (fought(r) ? 1 : 1.5);
-  const rank = S.book ? S.open : [...S.open].sort((a, b) => worth(b) - worth(a) || a.id - b.id);
+  const rank = S.book ? [...S.open] : [...S.open].sort((a, b) => worth(b) - worth(a) || a.id - b.id);
+  // (Release 2, pledges.ts, behind its switch: a shore promised to an ally comes first and keeps its turn. Every test of a landing there stands.)
+  const sworn = swornShores(g, nat), tells = notesShores(g, nat), seen = new Map<number, ShoreWord & { w: Corps[]; far: number }>();
+  if (sworn.size) rank.sort((a, b) => Number(sworn.has(b.id)) - Number(sworn.has(a.id)));
   // The shores in the staff's own hands this month: not the plan's, not the army's (`armysShore`).
   const armys = (r: Region): boolean => armysShore(g, nat, r, ph);
   const mine = (r: Region, ahead: boolean): boolean => atWar(g, nat, r.ctrl) && !plans.has(r.id) && (ahead || !lineShut(g, nat, r)) && !armys(r);
@@ -2738,7 +2741,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
   // for three months, and the force it kept is free for them meanwhile (HOP_STUCK). It may still land if its way clears.
   const aside = (r: Region): boolean => {
     const k = `st:hopOff:${nat}:${r.id}`, t = g.flags[k];
-    if (t === undefined) return false;
+    if (t === undefined || sworn.has(r.id)) return false;
     if (g.turn - t < HOP_STUCK) return true;
     delete g.flags[k];
     return false;
@@ -2759,6 +2762,16 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     else cameFor.set(c.id, r.id);
   }
   const forShore = (c: Corps, r: Region): boolean => { const f = cameFor.get(c.id); return f === undefined || f === r.id; };
+  // (What keeps a force in its harbour, for an ally to be told; and whether a force that was looked at still stands there.)
+  const keptBy = (r: Region, plan: ReturnType<typeof planLanding>): Pick<ShoreWord, 'no' | 'risk' | 'zone'> | null => {
+    if (plan.why) {
+      const zone = plan.bar?.kind === 'sea' ? plan.bar.sea : plan.bar?.kind === 'far' ? plan.bar.round : undefined;
+      return { no: plan.bar ? 'sea' : skyDenies(g, nat, r.id) ? 'air' : 'other', ...(zone === undefined ? {} : { zone }) };
+    }
+    if (plan.risk > D.risk) return { no: 'risk', risk: Math.round(plan.risk * 100), ...(plan.path.length ? { zone: plan.path.reduce((a, z) => (seaRisk(g, z, nat) > seaRisk(g, a, nat) ? z : a)) } : {}) };
+    return heedsCard(r) && !!plan.hold && !plan.hold.open ? { no: 'cut' } : null;
+  };
+  const still = (s?: { quay: number; w: Corps[] }): boolean => !!s && s.w.every((c) => !c.dead && c.reg === s.quay);
   // (Speed, the month's wait: the seas are read once between this staff's own orders, its eye made once and the air over
   // each shore counted once, not again for every shore, harbour and force. A question is asked inside the reading
   // (`ask`), an order never; each order gives up what was kept (`moved`). navy.ts seaReadingKept, staffknows.ts
@@ -2780,10 +2793,13 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       if (!w) continue;
       let warned = false, sea = -1;
       if (now) {
-        if (liftLeft(g, nat) < w.length) continue;
+        // (What an ally's staff could tell the player of this shore: the nearest harbour with a force that would do, and what keeps it there.)
+        const note = (why: Pick<ShoreWord, 'no' | 'risk' | 'zone'> | null): void => { if (why && path.length < (seen.get(r.id)?.far ?? Infinity)) seen.set(r.id, { quay: q.id, n: w.length, ...why, w, far: path.length }); };
+        if (liftLeft(g, nat) < w.length) { if (tells) note({ no: 'lift' }); continue; }
         const plan = planLanding(g, w, r);
         warned = !!plan.hold && !plan.hold.open;
         sea = plan.hold?.sea ?? -1;
+        if (tells) note(keptBy(r, plan));
         if (plan.why || plan.risk > D.risk || (heedsCard(r) && warned)) continue;
       }
       pick = { q, w, far: path.length, warned, sea };
@@ -2817,10 +2833,12 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     const pick = ask(() => pickFor(r, false));
     if (!pick) { wanting.push(r); continue; }
     const plan = ahead ? null : ask(() => planLanding(g, pick.w, r));
+    // (Told of a shore it names too, where the ships were all out, or the force it looked at first has sailed for another.)
+    if (tells && plan && !still(seen.get(r.id))) seen.set(r.id, { quay: pick.q.id, n: pick.w.length, ...(liftLeft(g, nat) < pick.w.length ? { no: 'lift' as const } : ask(() => keptBy(r, plan)) ?? { no: 'other' as const }), w: pick.w, far: pick.far });
     const cnt = `st:hopStuck:${nat}:${r.id}`, at = `st:hopStuckAt:${nat}:${r.id}`;
     if (plan && !plan.why && plan.risk > D.risk) {
       const k = g.flags[at] === g.turn - 1 ? g.flags[cnt] ?? 0 : 0;
-      if (k >= HOP_STUCK) {
+      if (k >= HOP_STUCK && !sworn.has(r.id)) {
         delete g.flags[cnt];
         delete g.flags[at];
         g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
@@ -2835,7 +2853,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       const sk = `st:hopShut:${nat}:${r.id}`, sa = `st:hopShutAt:${nat}:${r.id}`;
       if (plan?.bar) {
         const k = g.flags[sa] === g.turn - 1 ? g.flags[sk] ?? 0 : 0;
-        if (k >= TWO.shut) {
+        if (k >= TWO.shut && !sworn.has(r.id)) {
           delete g.flags[sk];
           delete g.flags[sa];
           g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
@@ -2923,6 +2941,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     // (Those in reach wait for them: nobody takes them for another shore meanwhile.)
     taken([...near, ...send]);
   }
+  if (tells) noteShores(g, nat, Object.fromEntries([...seen].filter(([id, s]) => !done.has(id) && atWar(g, nat, g.regions[id].ctrl) && still(s)).map(([id, { w: _w, far: _far, ...s }]) => [id, s])));
 }
 
 /**
