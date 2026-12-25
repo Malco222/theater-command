@@ -484,6 +484,8 @@ namespace LandField
 		Clut10,
 		Clut11,
 		Clut12,
+		Clut13,
+		Clut14,
 		Count
 	};
 	/** The kit's slots, Kit0 to Kit63 one after another (a region names its slot K as Kit0 + K, from its first twenty; the

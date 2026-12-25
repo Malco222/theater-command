@@ -382,6 +382,11 @@ namespace LandScape
 		 * the trial "beetrows" LandField stands it there itself. */
 		virtual bool IsBeet(int /*Crop*/) const { return false; }
 		virtual bool BeetAt(const Spot& S) const { return IsBeet(S.Crop); }
+		/** What a metre of such a row is there, if not beet: a clutter of the region's own (a garden's potatoes, its cabbages). */
+		virtual LandField::Base RowOf(const Spot& /*S*/) const { return LandField::Base::Beet; }
+		/** Whether a crop is townsfolk's gardens: their rows run the plots' length, square to the parcel's grain, and stand on
+		 * the rules' open ground as in its fields. */
+		virtual bool IsGarden(int /*Crop*/) const { return false; }
 		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
 		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */
