@@ -95,7 +95,7 @@ namespace
 	void TheScraps()
 	{
 		int Scraps = 0, Round = 0, Heavy = 0, Hidden = 0, Moved = 0, Near = 0, Loose = 0, OldScraps = 0, Other = 0;
-		double Shape = 0.0, OldShape = 0.0;
+		double Shape = 0.0, OldShape = 0.0, Dense = 0.0, Densest = 0.0;
 		for (uint64_t Seed = 1; Seed <= 40; ++Seed)
 		{
 			AirSky::Day Day;
@@ -131,25 +131,84 @@ namespace
 				const double Is = LongOverBroad(Now, B);
 				Shape += Is;
 				Round += Is < 1.35;
-				Loose += !B.bTorn || B.Count < 4;
+				Loose += !B.bTorn || B.Count < 9;
+				double Clear = 1.0; // (what shows through all of its sheets, one behind the other: seen along the wind)
 				for (int J = B.First; J < B.First + B.Count; ++J)
 				{
 					const AirSky::Puff& P = Now.Puffs[static_cast<size_t>(J)];
-					Heavy += P.Alpha > 0.55;
+					Heavy += P.Alpha > 0.15;
+					Clear *= 1.0 - P.Alpha;
 					Hidden += P.Lod != 2;
 					Near += std::hypot(P.At.X - At.TargetX, P.At.Y - At.TargetY) - P.R * P.Long < 2000.0;
 					Loose += P.At.Z > Now.Top || P.At.Z < B.At.Z;
 				}
+				Dense += 1.0 - Clear;
+				Densest = std::max(Densest, 1.0 - Clear);
 			}
 		}
 		std::printf("  %d scraps over 40 skies: %.2f times as long as broad, %.2f before\n", Scraps, Shape / std::max(1, Scraps), OldShape / std::max(1, OldScraps));
+		std::printf("  all of one's sheets in a line hide %.2f of what is behind them, %.2f at most\n", Dense / std::max(1, Scraps), Densest);
 		Check(Scraps > 80 && Scraps == OldScraps && Moved == 0, "the scraps hang where they did, and every other cloud with them");
 		Check(Round == 0 && Shape / std::max(1, Scraps) > 1.8, "each is a rag drawn out, none a ball");
 		Check(Heavy == 0, "the ground shows through them");
+		Check(Densest < 0.7 && Dense / std::max(1, Scraps) < 0.55, "and through all of one's sheets in a line, along the wind: no column of cotton wool");
 		Check(Hidden == 0, "all of a rag is drawn from any distance, not its first lump alone");
-		Check(Loose == 0, "each of the deck's own make, four sheets or more, at the deck's top");
+		Check(Loose == 0, "each of the deck's own make, nine sheets, at the deck's top");
 		Check(Near == 0, "none over the bombs' ground, 2 km round the aim");
 		Check(Other == 0, "without the real-looking clouds' sheet they are as they were, and no tile of the deck is a rag");
+	}
+
+	/** The small heaps between the big ones of a fair day at sea (item 194). */
+	void TheSmallOnes()
+	{
+		int Small = 0, Pressed = 0, Plates = 0, Wide = 0, WideOld = 0, Moved = 0, Big = 0;
+		for (uint64_t Seed = 1; Seed <= 20; ++Seed)
+		{
+			AirSky::Day Day;
+			Day.bGiven = true;
+			Day.Base = 700.0;
+			Day.Top = 2200.0;
+			AirSky::Placing At;
+			At.Seed = Seed;
+			const AirSky::Field Old = AirSky::Lay(Day, At);
+			At.bFilm = true;
+			const AirSky::Field Now = AirSky::Lay(Day, At);
+			Moved += Old.Clouds.size() != Now.Clouds.size();
+			for (size_t K = 0; K < std::min(Old.Clouds.size(), Now.Clouds.size()); ++K)
+			{
+				const AirSky::Cloud &A = Old.Clouds[K], &B = Now.Clouds[K];
+				Moved += A.At.X != B.At.X || A.At.Y != B.At.Y || A.W != B.W || A.H != B.H || A.Count != B.Count;
+				if (B.W >= 600.0 || B.Count < 3 || A.Count != B.Count)
+				{
+					Big += B.W >= 600.0;
+					continue;
+				}
+				++Small;
+				double Foot = 0.0, Body = 0.0, OldFoot = 0.0, OldBody = 0.0;
+				for (int J = 0; J < B.Count; ++J)
+				{
+					const AirSky::Puff &Was = Old.Puffs[static_cast<size_t>(A.First + J)], &Is = Now.Puffs[static_cast<size_t>(B.First + J)];
+					if (Is.bFlatFoot)
+					{
+						Foot = std::max(Foot, Is.R);
+						OldFoot = std::max(OldFoot, Was.R);
+						Plates += Is.Alpha > 0.55 || Is.R >= Was.R;
+					}
+					else if (Is.Lod < 2)
+					{
+						Body = std::max(Body, Is.R);
+						OldBody = std::max(OldBody, Was.R);
+						Pressed += Is.Flat < 0.85 || Is.Flat <= Was.Flat;
+					}
+				}
+				Wide += Foot > Body;
+				WideOld += OldFoot > OldBody;
+			}
+		}
+		std::printf("  %d small clouds and %d big ones over 20 skies; the foot wider than the body under %d of the small ones, %d before\n", Small, Big, Wide, WideOld);
+		Check(Small > 400 && Big > 100 && Moved == 0, "every cloud stands where it did, as wide and as tall, of as many lumps");
+		Check(Pressed == 0, "a small one's body is domed, no saucer");
+		Check(Plates == 0 && Wide * 20 < Small, "and its foot narrower than it was and half see-through, hardly ever wider than its body: no plate under it");
 	}
 
 	std::string Read(const std::string& Path)
@@ -184,6 +243,8 @@ int main(int Argc, char** Argv)
 	TheLight();
 	std::printf("The scraps of cloud in the break over the target\n");
 	TheScraps();
+	std::printf("The small clouds at sea\n");
+	TheSmallOnes();
 	if (Argc > 2 && std::string(Argv[1]) == "--source")
 	{
 		std::printf("The scene\n");

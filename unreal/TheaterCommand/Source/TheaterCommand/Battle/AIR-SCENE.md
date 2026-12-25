@@ -4916,3 +4916,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    Picture 39 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Bremen, a B-17 with a dead engine, seen from beside or above: smoke with a lit upper side and a dark lower one, rolling. Wrong: smoke black all over with the sun behind the camera, pale as steam, or a line where
    light and dark meet along the whole trail.
+194. **Torn cloud and small clouds** (release 2, 25 December 2026; the Mac's own pictures of that night: "one ragged white column at the right, like cotton wool"). What was wrong: a scrap of cloud in the break over the target
+   (item 168) was four sheets, each a third to a half solid, that lay over each other as plates with cut edges; seen along the wind they stood one behind the other as a white column. And the small clouds at sea were pressed flat over a
+   solid dark base: saucers on plates, one like the next, in rows before the big ones. Now, only with the real-looking clouds' sheet:
+   - **a scrap** is nine sheets of mixed sizes, 5 to 14 hundredths solid, wider apart, so that they only add up in its middle; all nine in a line hide half of what is behind them;
+   - **a small cloud's** body is domed, its base narrower and half see-through.
+   Each cloud stands where it did, as wide and as tall, of as many lumps; a scrap has five more. The big ones are untouched.
+   Off: -TheaterAirOldClouds (as before, to the byte; it takes all of item 164's clouds with it). TC_REBUILD: nothing.
+   Tests: air_noon_ground_test (the scraps; the small ones over 20 skies), air_sky_chip_test (the graphics chip draws what the painter draws), air_show_test.
+   Picture 40 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, over the city, thin torn wisps with the streets showing through; at Midway, small round clouds between the big ones. Wrong: a white column or plate over the city, a flat dark lens under a small cloud.
