@@ -248,8 +248,10 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
       expect(lens).toBe(40);
       expect(Math.hypot(lookX - x, lookY - y)).toBeGreaterThan(395);
       expect(Math.hypot(lookX - x, lookY - y)).toBeLessThan(405);
-      expect(lookUp).toBe(2);
+      // (the gaze is the count's own: 0.02 rad upward from the low place, 0.12 rad down from the high one)
       expect(up === 2.5 || up === 70).toBe(true);
+      const tilt = Math.atan2(lookUp - up, Math.hypot(lookX - x, lookY - y));
+      expect(tilt).toBeCloseTo(up < 30 ? 0.02 : -0.12, 2);
     }
     expect(free - 4).toBeLessThanOrEqual(315);
     const low = found.filter((e) => e[4] < 30);
@@ -257,8 +259,8 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(low).toHaveLength(2);
     expect(high).toHaveLength(2);
     // (the two places as the land thread gave them)
-    for (const e of low) expect(e.slice(2, 8)).toEqual([1700, 1200, 2.5, 1900, 1546, 2]);
-    for (const e of high) expect(e.slice(2, 8)).toEqual([1800, 1300, 70, 2146, 1500, 2]);
+    for (const e of low) expect(e.slice(2, 8)).toEqual([1700, 1200, 2.5, 1900, 1546, 10]);
+    for (const e of high) expect(e.slice(2, 8)).toEqual([1800, 1300, 70, 2146, 1500, 22]);
     // (each place is under an eye at the second the land thread counted its worst: 96 low, 220 high, some turns before and after)
     const holds = (e: number[], second: number) => e[0] + 12 <= second && second + 12 <= e[0] + e[1];
     expect(low.some((e) => holds(e, 96))).toBe(true);

@@ -167,8 +167,10 @@
 #                            field's mean, but 135 % low at 1700, 1200 looking at 1900, 1546 at second 96, and 125 % from 70 m at 1800, 1300
 #                            looking at 2146, 1500 at second 220: the worst of a 100 m grid and twelve headings, a 40 degree lens. The budget
 #                            should hold there too. So the same battle once more under four eyes: the low place from second 80 and again from
-#                            260, the high one from 144 and from 196, the same turns. grandprice.py --worst reads it. OVER here while
-#                            speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word against the rows
+#                            260, the high one from 144 and from 196, the same turns, each looking as the count looked (the low eye 0.02 rad
+#                            upward, so at 10 m over the ground 400 m off; the high one 0.12 rad down, so at 22 m). grandprice.py --worst reads
+#                            it. OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word
+#                            against the rows
 #   speed-landopen   9 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
 #                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
 #                            times more (26 openings of 24 December). Normandy's live battle opened five times, nobody in command, one placed eye
@@ -1076,9 +1078,10 @@ GRANDEYES="44/48/1550/330/70/1550/1150/2/55,96/48/1520/800/2.5/1560/1250/2/38,14
 GRANDTURNS="base|far:tc.Speed.ProbeHide=LandFarWar|banks:tc.Speed.ProbeHide=LandBanks|both:tc.Speed.ProbeHide=LandFarWar+LandBanks"
 # the same battle where the two looks cover most of the picture (the land thread's count of 25 Dec in that battle fought in the cloud, a 100 m grid and twelve
 # headings, a 40 degree lens: 135 % of the picture, coat over coat, low at 1700, 1200 at second 96, and 125 % from 70 m at 1800, 1300 at second 220; the
-# field's mean is 26 %): the low place while its smoke is thickest and again late, the high one before and over its worst second; the gaze is at 2 m over
-# the ground 400 m off, as the first piece's eyes look (the land thread gave the place looked at, not its height)
-GRANDWORST="80/60/1700/1200/2.5/1900/1546/2/40,144/48/1800/1300/70/2146/1500/2/40,196/60/1800/1300/70/2146/1500/2/40,260/52/1700/1200/2.5/1900/1546/2/40"
+# field's mean is 26 %): the low place while its smoke is thickest and again late, the high one before and over its worst second; the gaze is the count's
+# own (the land thread, 25 Dec 19:53Z: the low eye looked 0.02 rad upward, the high one 0.12 rad down, the ground at both ends taken as level), so the
+# point 400 m off is looked at 10 m over its ground from the low place and 22 m from the high one; its 135 and 125 % hold for that gaze only
+GRANDWORST="80/60/1700/1200/2.5/1900/1546/10/40,144/48/1800/1300/70/2146/1500/22/40,196/60/1800/1300/70/2146/1500/22/40,260/52/1700/1200/2.5/1900/1546/10/40"
 # (its name first; then the eyes, the five where the armies meet if none are given, and the reader's word for them)
 grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(dirname "$0")/grandprice.py"; [ -e "$b" ] || b="$D/tool/grandprice.py"; mkdir -p "$O/eyes"
   fly "$D/tool/timed.sh" "$n" 480 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60 -TheaterR2With=farfront,battlesmoke "-TheaterLookTime=$GRANDTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
