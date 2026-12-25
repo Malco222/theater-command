@@ -51,7 +51,7 @@ const comes = (): { heading: string; lane: [string, string] } => {
   return { heading: plain(s.heading), lane: [plain(r.title), r.lines.join(' ')] };
 };
 const resting = (): number => game().airFleets.filter((f) => f.nat === 'JAP' && f.mission === 'rest').length;
-const STOPPED = 'Stopped: the southern oil lane, 11.4 a month. The Luzon Strait is closed to the ships of Japan. The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol they should open it.';
+const STOPPED = 'Stopped: the southern oil lane, 11.4 a month. The Luzon Strait is closed to the ships of Japan. The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol they should open it. Flying again they burn about 1.4 more oil a month, and your oil is short. The Mobile Fleet at Guam could also fight them there: its own page gives it 4.9 to 1 against the Pacific Carrier Fleet.';
 const DID = 'Three air groups are back on patrol over the Luzon Strait: 1st Air Division, 2nd Air Brigade and 4th Air Brigade. It is open to your ships again as things stand. Eight air groups still stand down.';
 
 describe('the picture steps of the oil lane that a closed sea stops say what the rules give', () => {
@@ -76,9 +76,11 @@ describe('the picture steps of the oil lane that a closed sea stops say what the
     expect(page().headline).toBe('Run out: only 53% of the need was met as this month opened');
     says('headed "Run out: only 53% of the need was met as this month opened"');
     const rows = can();
-    expect([rows[0].title, rows[0].lines.join(' '), rows[0].buttons.map((b) => [b.label, b.act.replace(/\d+$/, '')])]).toEqual(['Up to 11.4 a month', STOPPED, [['BACK ON PATROL OVER THAT SEA', 'ground:sea:']]]);
+    expect([rows[0].title, rows[0].lines.join(' '), rows[0].buttons.map((b) => [b.label, b.act.replace(/\d+$/, '')])]).toEqual(['Up to 11.4 a month', STOPPED, [['BACK ON PATROL OVER THAT SEA', 'ground:sea:'], ['THE MOBILE FLEET', 'open:fleet:']]]);
     says(`the first entry is titled "Up to 11.4 a month" and reads: "${STOPPED}"`);
-    says('Beside it the button BACK ON PATROL OVER THAT SEA');
+    says('Beside it the buttons BACK ON PATROL OVER THAT SEA and THE MOBILE FLEET');
+    expect((TC().page('oil') as unknown as { note: string }).note.split('\n')[1]).toBe('Full, they would hold 760.7 at this month\'s rate of use.');
+    says('Under the headline, its second line: "Full, they would hold 760.7 at this month\'s rate of use."');
     const kept = 'Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are left up. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.';
     const up = rows.find((r) => r.lines.join(' ').startsWith('Aircraft burn'))!;
     expect([up.title, up.lines.join(' ').trim(), up.buttons]).toEqual(['Where it goes', kept, []]);

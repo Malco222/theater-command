@@ -15,11 +15,14 @@
 # ---- Japan, August 1943: the oil lane is shut ----
 # 001: the saved game opens: Japan, August 1943. In the chief's list, in red: THE OIL HAS RUN OUT
 load	jap-1943-08-oil-lane-shut.json	does
-# 002: that row pressed. The page OIL, headed "Run out: only 53% of the need was met as this month opened". Under WHAT
+# 002: that row pressed. The page OIL, headed "Run out: only 53% of the need was met as this month opened". Under the
+# headline, its second line: "Full, they would hold 760.7 at this month's rate of use." Under WHAT
 # YOU CAN DO the first entry is titled "Up to 11.4 a month" and reads: "Stopped: the southern oil lane, 11.4 a month.
 # The Luzon Strait is closed to the ships of Japan. The Pacific Carrier Fleet and the Asiatic Fleet of the United
 # States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol
-# they should open it." Beside it the button BACK ON PATROL OVER THAT SEA. Further down, an entry "Where it goes"
+# they should open it. Flying again they burn about 1.4 more oil a month, and your oil is short. The Mobile Fleet at
+# Guam could also fight them there: its own page gives it 4.9 to 1 against the Pacific Carrier Fleet." Beside it the
+# buttons BACK ON PATROL OVER THAT SEA and THE MOBILE FLEET. Further down, an entry "Where it goes"
 # reads: "Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their
 # patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are
 # left up. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing." Under

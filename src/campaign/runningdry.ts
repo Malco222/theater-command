@@ -13,8 +13,9 @@ import { breadBill, runsOf } from './bread';
 import { CIVIC, whyNotCivic } from './buildings';
 import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
-import { groundHelps, lately, restingOver } from './groundstaff';
+import { burnOf, groundHelps, lately, restingOver } from './groundstaff';
 import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
+import { oddsWord } from './seaplan';
 import { NAVY, atSea, fleetName, inPassage, seaRoutes, shipCount } from './navy';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
@@ -129,9 +130,18 @@ export function dryStands(b: Book, state: DryState): string {
 export function dryCosts(b: Book): string {
   const now = shortNow(b), met = now ? b.met : b.need > 0 ? Math.max(0, Math.min(1, b.made / b.need)) : 1;
   if (met >= DRY.met) return '';
-  const said = (now && b.effects.length ? b.effects : shortageWords(b.good, met)).map((x) => x.charAt(0).toLowerCase() + x.slice(1));
-  return `${now ? 'What it costs you now' : 'Once they are empty'}: ${said.join('; ')}.`;
+  const said = felt(now && b.effects.length ? b.effects : shortageWords(b.good, met)).map((x) => x.charAt(0).toLowerCase() + x.slice(1));
+  return said.length ? `${now ? 'What it costs you now' : 'Once they are empty'}: ${said.join('; ')}.` : '';
 }
+
+/**
+ * The effects of a shortage that a figure can show: a line whose every share rounds to "0%" is none. (Played on 25
+ * December 2026: with 99% of the supplies met the page read "every corps fights 0% weaker ... income is down 0%", and
+ * its row stood in red.)
+ */
+const felt = (lines: string[]): string[] => lines.filter((x) => { const shares = x.match(/\d+%/g); return !shares || shares.some((p) => p !== '0%'); });
+/** True for a month that fell short by so little that no cost of it passes one in a hundred: the row is amber, not red. */
+export const slightShort = (b: Book): boolean => shortNow(b) && felt(b.effects.length ? b.effects : shortageWords(b.good, b.met)).every((x) => { const shares = x.match(/\d+%/g); return !!shares && shares.every((p) => Number(p.slice(0, -1)) <= 1); });
 
 // ---- What he can do about it ------------------------------------------------------------------------------------------
 
@@ -207,11 +217,15 @@ function fleetsSaid(g: Game, fs: { name: string; nat: string }[]): string {
  * For a lane that a closed sea stops: who closes it, as far as his side has found them, and what would open it. (The
  * Pacific playtest of 25 December 2026: "The Luzon Strait is closed to the ships of Japan." stood with no button, and
  * the cure stood on the same page under another heading.) His air groups that stand down within reach of that sea are
- * named with what putting them back would do, and the row gets that order; a fleet of his in reach that is strong
- * enough, and outweighs the ships there, is named, with a door to its page, only where every ship that closes the sea is one his side has identified:
- * of ships it has not found, the staff promises nothing. Null for a lane no closed sea stops.
+ * named with what putting them back would do and what they then burn, and the row gets that order; a fleet of his in
+ * reach that would be offered battle there on its own attack card is named with those odds, and a door to its page,
+ * only where every ship that closes the sea is one his side has identified: of ships it has not found, the staff
+ * promises nothing. Where the aircraft alone would open it, the fleet with the best odds is still named: that is a
+ * battle he may want. Null for a lane no closed sea stops. `oilShort`: his oil need is not met this month.
+ * (Played on 25 December 2026: the same order on SUPPLIES put six groups up for the Yellow Sea, "aircraft burn about
+ * 2.4 a month more, and the year's scarcest thing gets scarcer". The order names its price in oil.)
  */
-function seaShut(g: Game, nat: string, id: string): { text: string; sea?: { z: number; names: string }; holder?: { id: number; name: string; sea: string } } | null {
+function seaShut(g: Game, nat: string, id: string, oilShort: boolean): { text: string; sea?: { z: number; names: string }; holder?: { id: number; name: string; sea: string } } | null {
   const z = laneShutSea(g, id);
   if (z < 0 || !g.seas[z]) return null;
   const h = seaHold(g, z, nat), found = foesFound(g, z, nat), sea = seaWhat(g.seas[z].name);
@@ -222,13 +236,18 @@ function seaShut(g: Game, nat: string, id: string): { text: string; sea?: { z: n
   const rest = restingOver(g, nat, z), names = rest.groups.map((f) => f.name), n = names.length;
   const said = n > 4 ? list([...names.slice(0, 3), `${n - 3} more`]) : list(names);
   const byAir = n > 0 && wouldOpen(h, rest.adds);
+  const price = n ? burnOf(g, nat, rest.groups).saved : 0;
+  const priceText = price >= 0.05 ? ` Flying again ${n === 1 ? 'it burns' : 'they burn'} about ${num(price)} more oil a month${oilShort ? ', and your oil is short' : ''}.` : '';
   const airText = !n ? '' : byAir
-    ? `${said} ${n === 1 ? 'stands' : 'stand'} down within reach of it: back on patrol ${n === 1 ? 'it' : 'they'} should open it.`
-    : `${said} ${n === 1 ? 'stands' : 'stand'} down within reach of it: back on patrol ${n === 1 ? 'it' : 'they'} would help, and would not be enough alone.`;
-  // (A fleet is promised only against ships his side has identified, and not where the aircraft alone would do.)
-  const fleet = found.whole && !byAir ? fleetToHold(g, nat, z, h, rest.adds) : null;
-  const fleetText = fleet ? `${up(fleetName(fleet))}${atSea(fleet) ? '' : ` at ${fleet.port}`} is strong enough to open it on patrol there${n ? ' with them' : ''}: it outweighs the ships that hold it, and will have to fight them.`
-    : byAir ? '' : found.whole ? `None of your fleets that can reach it outweighs the ships there: it opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`
+    ? `${said} ${n === 1 ? 'stands' : 'stand'} down within reach of it: back on patrol ${n === 1 ? 'it' : 'they'} should open it.${priceText}`
+    : `${said} ${n === 1 ? 'stands' : 'stand'} down within reach of it: back on patrol ${n === 1 ? 'it' : 'they'} would help, and would not be enough alone.${priceText}`;
+  // (A fleet is promised only against ships his side has identified.)
+  const pick = found.whole ? fleetToHold(g, nat, z, h, rest.adds, !byAir) : null, fleet = pick?.fleet;
+  const at = fleet && !atSea(fleet) ? ` at ${fleet.port}` : '';
+  const reads = pick?.foe && pick.odds ? `its own page gives it ${oddsWord(pick.odds)} to 1 against ${fleetName(pick.foe)}` : '';
+  const fleetText = fleet && byAir ? `${up(fleetName(fleet))}${at} could also fight them there: ${reads}.`
+    : fleet ? `${up(fleetName(fleet))}${at} is strong enough to open it on patrol there${n ? ' with them' : ''}${reads ? `: ${reads}, and it will have to fight` : ''}.`
+    : byAir ? '' : found.whole ? `None of your fleets that can reach it has the odds to fight the ships there: it opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`
     : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`;
   return {
     text: [who, airText, fleetText].filter(Boolean).join(' '),
@@ -238,7 +257,7 @@ function seaShut(g: Game, nat: string, id: string): { text: string; sea?: { z: n
 }
 
 /** A lane or a purchase that brings less than it could, or null. */
-function laneHelp(g: Game, nat: string, l: Lane, good: Good): DryHelp | null {
+function laneHelp(g: Game, nat: string, l: Lane, good: Good, oilShort = false): DryHelp | null {
   const full = l.full[good], lost = full * (1 - l.flow);
   if (full < 0.05 || lost < 0.3) return null;
   if (l.state === 'cut' || l.state === 'idle') {
@@ -248,7 +267,7 @@ function laneHelp(g: Game, nat: string, l: Lane, good: Good): DryHelp | null {
     // (A blockade, or a seller he is at war with: no place on the map opens it again, so what would is said.)
     const row = RES.lanes.find((x) => x.id === l.id), foes = [row?.source, ...(row?.shutBy ?? []), RES.deals.find((x) => x.id === l.id)?.seller].filter((x): x is string => !!x && !!g.nations[x] && atWar(g, x, nat));
     const peace = !gone && region < 0 && foes.length > 0, back = peace ? ` Only peace with ${list(foes.map((x) => theName(g.nations[x])))} opens it again.` : l.kind === 'land' && region >= 0 ? ` It comes again once ${placeName(g.regions[region].name)} is out of enemy hands.` : '';
-    const shut = gone || peace ? null : seaShut(g, nat, l.id);
+    const shut = gone || peace ? null : seaShut(g, nat, l.id, oilShort);
     return { text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}${shut ? ` ${shut.text}` : ''}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}), ...(shut?.sea ? { sea: shut.sea } : {}), ...(shut?.holder ? { holder: shut.holder } : {}) };
   }
   if (l.kind !== 'sea') return { text: `${up(l.name)} is losing ${num(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
@@ -289,7 +308,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
       if (held >= 0.05) out.push({ text: `Enemy bombers keep ${pc(held)} of the oil works at ${at} shut: fighters based near them can stop the raids.`, gain: whole * held, region: r.id });
     }
   }
-  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'oil'); if (h) out.push(h); }
+  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'oil', shortNow(v.oil)); if (h) out.push(h); }
   // (A field that a stopped lane has just been said to turn on is not named twice.)
   const said = new Set(out.filter((h) => h.region >= 0).map((h) => h.region));
   const near = fieldsInReach(g, nat).filter((x) => !mine.has(x.r.id) && !said.has(x.r.id)).slice(0, 3);
@@ -387,7 +406,7 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
 
 function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
   const out: DryHelp[] = [], b = v.sup;
-  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'sup'); if (h) out.push(h); }
+  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'sup', shortNow(v.oil)); if (h) out.push(h); }
   // Farms in his own towns (buildings.ts), counted where the builders could start on them today, and factories in ruins.
   const farm = CIVIC.lines.find((l) => !!l.sup);
   let towns = 0, wrecked = 0, worst = -1, most = 0;
@@ -430,7 +449,7 @@ export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: D
   const drain = helps.find((h) => h.drain), first = helps.filter((h) => !h.drain).slice(0, drain ? TOLD - 1 : TOLD);
   const told = [...first, ...(drain ? [drain] : [])].map((h) => h.text);
   const into = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
-  const tone = state === 3 && shortNow(b) ? 2 : state === 2 ? 1 : undefined;
+  const tone = state === 3 && shortNow(b) ? (slightShort(b) ? 1 : 2) : state === 2 ? 1 : undefined;
   return {
     k: `page:${PAGE[good]}`, t: dryTitle(b, state),
     tip: [

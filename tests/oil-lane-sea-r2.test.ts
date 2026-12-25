@@ -6,7 +6,9 @@
 //   the stopped lane's row names who holds the sea, as far as his side has found them, and what opens it;
 //   one order puts back only the resting groups in reach of that sea, and the lane sails again;
 //   a group whose patrol covers a contested sea of his lanes is not called quiet;
-//   a fleet is named only if it outweighs the ships there;
+//   a fleet is named only if its own attack card gives it the odds to fight the ships there (played again on 25
+//   December 2026: the page weighed ships alone and said "none of your fleets", while one of them won the fight);
+//   where his aircraft would do, the fleet with the best odds is named beside them, and the order says what it burns;
 //   a fleet sent in from the OIL page is not asked about while the oil is short.
 import { vi } from 'vitest';
 // (the save is of the whole world: the map is chosen as the rules load)
@@ -16,6 +18,7 @@ import { readFileSync } from 'node:fs';
 // @ts-ignore node's own module, as above
 import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { planFleetAttack } from '../src/campaign/fleetattack';
 import { fleetsWaiting } from '../src/campaign/forgotten';
 import { GROUNDED, groundedOn } from '../src/campaign/grounded';
 import { backOverSea, laneKeepers, quietGroups, restingGroups, restingOver, staffGrounds, standDownQuiet } from '../src/campaign/groundstaff';
@@ -72,10 +75,15 @@ describe('the stopped lane\'s row', () => {
     const found = foesFound(g, z, 'JAP');
     expect(found.exact.map((f) => f.name)).toEqual(['Pacific Carrier Fleet', 'Asiatic Fleet']);
     expect(found.whole).toBe(true);
-    expect(h.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol they should open it.`);
+    // (the order's price in oil is said, and that oil is what he is short of; the fleet with the best odds against the
+    // ships there is named beside the aircraft, for the battle itself)
+    expect(h.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol they should open it. Flying again they burn about 1.4 more oil a month, and your oil is short. The Mobile Fleet at Guam could also fight them there: its own page gives it 4.9 to 1 against the Pacific Carrier Fleet.`);
     expect(h.sea).toEqual({ z, names: '1st Air Division, 2nd Air Brigade and 4th Air Brigade' });
-    // the aircraft alone would do, so no fleet is sent to fight four carriers for it
-    expect(h.holder).toBeUndefined();
+    const mobile = g.fleets.find((x) => x.name === 'Mobile Fleet')!;
+    expect(h.holder).toEqual({ id: mobile.id, name: 'Mobile Fleet', sea: 'the Luzon Strait' });
+    // what the page says of it is what that fleet's own attack card reads
+    const card = planFleetAttack(g, mobile.id, found.exact[0].id, 'JAP')!;
+    expect([card.enough, card.verdict, card.odds!.mid.toFixed(1)]).toEqual([true, 'Very likely to win', '4.9']);
     expect(h.gain).toBeCloseTo(11.4, 1);
     expect(h.text).not.toMatch(/undefined|NaN|\bJAP\b|\bUSA\b/);
   });
@@ -94,23 +102,32 @@ describe('the stopped lane\'s row', () => {
     expect(h.sea?.z).toBe(z);
   });
 
-  it('with no resting group in reach, names a fleet only if it outweighs the ships that hold the sea', () => {
+  it('with no resting group in reach, names a fleet only if its own attack card gives it the odds, and of those the best', () => {
     const g = game(), z = strait(g);
     for (const f of restingOver(g, 'JAP', z).groups) { f.ftr = 0; f.bmr = 0; }
-    const hold = seaHold(g, z, 'JAP'), foe = seaSide(g, z, 'JAP', true).ships;
-    const f = fleetToHold(g, 'JAP', z, hold)!;
-    expect(f.name).toBe('Mobile Fleet');
-    expect(fleetPower(g, f)).toBeGreaterThanOrEqual(NAVY.battle.seek * foe);
-    // a small fleet would open the sea on paper, and is not offered: it would be beaten there
+    const hold = seaHold(g, z, 'JAP'), foe = foesFound(g, z, 'JAP').exact[0];
+    const pick = fleetToHold(g, 'JAP', z, hold)!;
+    expect([pick.fleet.name, pick.foe?.name, pick.odds!.toFixed(1)]).toEqual(['Mobile Fleet', 'Pacific Carrier Fleet', '4.9']);
+    // a small fleet would open the sea on paper, and is not offered: its own card says it would lose there
     const small = g.fleets.find((x) => x.name === 'China Area Fleet')!;
     expect(wouldOpen(hold, fleetPower(g, small))).toBe(true);
-    expect(fleetPower(g, small)).toBeLessThan(NAVY.battle.seek * foe);
+    expect(planFleetAttack(g, small.id, foe.id, 'JAP')).toMatchObject({ enough: false, verdict: 'Very likely to lose' });
     const h = stopped(g)!;
-    expect(h.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. The Mobile Fleet at Guam is strong enough to open it on patrol there: it outweighs the ships that hold it, and will have to fight them.`);
-    expect([h.sea, h.holder]).toEqual([undefined, { id: f.id, name: 'Mobile Fleet', sea: 'the Luzon Strait' }]);
+    expect(h.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. The Mobile Fleet at Guam is strong enough to open it on patrol there: its own page gives it 4.9 to 1 against the Pacific Carrier Fleet, and it will have to fight.`);
+    expect([h.sea, h.holder]).toEqual([undefined, { id: pick.fleet.id, name: 'Mobile Fleet', sea: 'the Luzon Strait' }]);
+    // (The playtest of 25 December 2026, in this scene's terms: the 3rd Fleet's ships alone are fewer than a patrol
+    // needs to offer battle to the ships there, and the page said "none of your fleets"; with the air cover its own
+    // card counts it reads 1.3 to 1, very likely to win, and sent there it opened the lane.)
+    const third = g.fleets.find((x) => x.name === '3rd Fleet')!;
+    expect(fleetPower(g, third)).toBeLessThan(NAVY.battle.seek * seaSide(g, z, 'JAP', true).ships);
+    expect(planFleetAttack(g, third.id, foe.id, 'JAP')).toMatchObject({ enough: true, verdict: 'Very likely to win' });
+    pick.fleet.ready = 0;
+    const next = stopped(g)!;
+    expect(next.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. The 3rd Fleet at Mako is strong enough to open it on patrol there: its own page gives it 1.3 to 1 against the Pacific Carrier Fleet, and it will have to fight.`);
+    expect(next.holder).toEqual({ id: third.id, name: '3rd Fleet', sea: 'the Luzon Strait' });
     // and with no such fleet, it says what it would take
     for (const x of g.fleets) if (x.nat === 'JAP') x.ready = 0;
-    expect(stopped(g)!.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. None of your fleets that can reach it outweighs the ships there: it opens when the enemy there is less than twice as strong as your ships and aircraft over it.`);
+    expect(stopped(g)!.text).toBe(`${LANE} The Pacific Carrier Fleet and the Asiatic Fleet of the United States hold it. None of your fleets that can reach it has the odds to fight the ships there: it opens when the enemy there is less than twice as strong as your ships and aircraft over it.`);
   });
 
   it('a lane stopped by anything else reads as before', () => {
@@ -145,8 +162,14 @@ describe('the order that puts back the groups in reach of that sea', () => {
     const row = can()[0];
     expect(row.title).toBe('Up to 11.4 a month');
     expect(row.lines[0].startsWith(LANE)).toBe(true);
-    expect(row.buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['BACK ON PATROL OVER THAT SEA', `ground:sea:${z}`, true]]);
-    expect(row.buttons[0].tip).toBe('Only the air groups that stand down within reach of that sea go back on patrol, at their full burn: 1st Air Division, 2nd Air Brigade and 4th Air Brigade. The others stay down.');
+    const mobile = game().fleets.find((x) => x.name === 'Mobile Fleet')!.id;
+    expect(row.buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['BACK ON PATROL OVER THAT SEA', `ground:sea:${z}`, true], ['THE MOBILE FLEET', `open:fleet:${mobile}`, true]]);
+    expect(row.buttons[0].tip).toBe('Only the air groups that stand down within reach of the Luzon Strait go back on patrol, at their full burn: 1st Air Division, 2nd Air Brigade and 4th Air Brigade. The others stay down.');
+    expect(row.buttons[1].tip).toBe('Opens the fleet\'s own page: PATROL beside the Luzon Strait, under SEAS IN ITS REACH, sends it there.');
+    // that fleet's own page reads the odds the entry quotes, beside its ATTACK
+    type FleetPage = { sections: { heading: string; rows: { title: string; lines: string[]; buttons: { label: string }[] }[] }[] };
+    const foe = (TC().page(`fleet:${mobile}`) as FleetPage).sections.find((s) => s.heading === 'ENEMY FLEETS TO ATTACK')!.rows.find((r) => r.title === 'Pacific Carrier Fleet')!;
+    expect([foe.lines.at(-1), foe.buttons.map((b) => b.label)]).toEqual(['Very likely to win: 4.9 to 1.', ['ATTACK']]);
     // the red row of the list tells the cure too: it is the largest gain on the page
     const red = list().find((r) => r.t === 'THE OIL HAS RUN OUT')!;
     expect(red.tip).toContain('back on patrol they should open it.');
@@ -155,6 +178,33 @@ describe('the order that puts back the groups in reach of that sea', () => {
     expect(did.note).toBe('Three air groups are back on patrol over the Luzon Strait: 1st Air Division, 2nd Air Brigade and 4th Air Brigade. It is open to your ships again as things stand. Eight air groups still stand down.');
     expect(can().some((r) => r.lines[0].startsWith('Stopped: the southern oil lane'))).toBe(false);
     expect((TC().act('ground:sea:x') as { ok: boolean }).ok).toBe(false);
+  });
+});
+
+describe('small words of the two pages (played on 25 December 2026)', () => {
+  it('empty depots are not said to hold anything, a cost of nought is not listed, and a shortage of one in a hundred is amber', () => {
+    TC().load(scene); TC().r2Ship(SHIP);
+    const oil = TC().page('oil') as { note: string }, sup = TC().page('supplies') as { note: string; headline: string; sections: Page['sections'] };
+    expect(oil.note.split('\n').slice(0, 2)).toEqual(['The oil depots are empty, and only 53% of what the forces need came in as this month opened: 2.9 a month comes in and 17.7 goes out.', 'Full, they would hold 760.7 at this month\'s rate of use.']);
+    expect(sup.headline).toBe('Run out: 99% of the need was met as this month opened');
+    expect(sup.note.split('\n').slice(1, 3)).toEqual(['Full, they would hold 228 at this month\'s rate of use.', 'What it costs you now: 1% fewer replacements reach the armies.']);
+    expect(`${oil.note} ${sup.note}`).not.toMatch(/The depots hold|\b0%/);
+    const rows = list();
+    expect([rows.find((r) => r.k === 'page:oil')!.tone, rows.find((r) => r.k === 'page:supplies')!.tone]).toEqual([2, 1]);
+    expect(rows.find((r) => r.k === 'page:supplies')!.tip).not.toMatch(/\b0%/);
+    // the same order on SUPPLIES says what it burns of the thing he is shortest of
+    const korea = sup.sections.find((s) => s.heading === 'WHAT YOU CAN DO')!.rows.find((r) => r.lines[0].startsWith('Stopped: the Korea lane'))!;
+    expect(korea.lines[0].endsWith('1st Air Division, 2nd Air Brigade, 12th Air Brigade and 6 more stand down within reach of it: back on patrol they should open it. Flying again they burn about 3.6 more oil a month, and your oil is short.')).toBe(true);
+    expect(korea.buttons.map((b) => b.label)).toEqual(['BACK ON PATROL OVER THAT SEA']);
+  });
+
+  it('with stock in the depots the page says what they hold, as before', () => {
+    const g = game();
+    g.nations.JAP.res!.oil = 50;
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+    const note = (TC().page('oil') as { note: string }).note;
+    expect(note).toMatch(/\nThe depots hold 760\.7 at this month's rate of use\./);
+    expect(note).not.toContain('Full, they would hold');
   });
 });
 

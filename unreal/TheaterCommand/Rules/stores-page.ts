@@ -50,7 +50,8 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
     id: dryPage(good), title: GOOD_NAME[good].toUpperCase(),
     headline: state === 3 ? (b.met < 0.995 ? `Run out: ${onlyPc(b.met)} of the need was met as this month opened` : 'The need is met again, with next to nothing in the depots')
       : dryLasts(b, s.turn) || (b.net > 0.05 ? 'The stock is growing' : 'The stock is steady'),
-    note: [dryStands(b, state), `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
+    // (Played on 25 December 2026: "The depots hold 760.7" right after "The oil depots are empty" read as if 760.7 lay in them.)
+    note: [dryStands(b, state), b.stock < 0.05 ? `Full, they would hold ${tenth(b.cap)} at this month's rate of use.` : `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
     top: [{ label: DRY_DOOR[other], act: `open:${dryPage(other)}`, ok: true, tip: `The same page for ${other === 'oil' ? 'the oil' : 'the supplies'}.` }],
     sections: [
       ...(helps.length ? [{
