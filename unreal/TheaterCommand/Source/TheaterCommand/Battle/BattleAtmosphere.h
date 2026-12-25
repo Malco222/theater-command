@@ -44,7 +44,7 @@ namespace BattleAtmosphere
 	struct Rules
 	{
 		/** Each loop at its fullest. */
-		double FullDb[Beds] = { -5.0, -5.0, -6.0, -5.0, -7.0, -5.0, -6.0, -6.0, -5.0, -7.0, -8.0 };
+		double FullDb[Beds] = { 0.0, 0.0, -1.0, -1.0, -4.0, -2.0, -3.0, -3.0, -2.0, -4.0, -5.0 };
 		/** How far the wind and the far guns stand back in the thick of a fight, when nobody could hear them. */
 		double WindInFight = -12.0, GunsInFight = -6.0;
 		/** The crowd is heard from this meter on, whole at that one. */

@@ -5,6 +5,7 @@
 //
 // A course is a text file, a line a moment of the battle, each holding until the next:
 //   <seconds> <met 0|1> <over 0|1> <meter> <crowd> <column> <stream> <bursts> <far, metres>
+// Beside the .wav it writes <out.wav>.txt: each loop's level, dB, once a second.
 
 #include "Battle/BattleAtmosphere.h"
 
@@ -237,9 +238,25 @@ int main(int argc, char** argv)
 		return 2;
 	}
 	std::vector<float> Y;
+	std::ofstream Told(std::string(argv[4]) + ".txt");
+	Told << "seconds";
+	for (const char* Name : BedName) Told << ' ' << Name;
+	Told << '\n';
 	size_t K = 0;
+	int Second = 0;
 	while (static_cast<double>(Y.size()) / 96000.0 < Course.back().first + 4.0)
 	{
+		if (static_cast<double>(Y.size()) / 96000.0 >= Second)
+		{
+			Told << Second++;
+			for (int B = 0; B < Beds; ++B)
+			{
+				char Level[16];
+				std::snprintf(Level, sizeof(Level), " %.1f", 20.0 * std::log10(std::max(1e-5f, M.LevelOf(static_cast<Bed>(B)))));
+				Told << Level;
+			}
+			Told << '\n';
+		}
 		while (K + 1 < Course.size() && Course[K + 1].first <= static_cast<double>(Y.size()) / 96000.0) ++K;
 		M.Tell(Course[K].second);
 		Y.resize(Y.size() + 2048);
