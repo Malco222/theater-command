@@ -6180,7 +6180,10 @@ namespace AirShow
 		if (Victim >= 0 && !(bSpareAce && Victim == AceKey))
 		{
 			const Craft* V = Find(Victim);
-			if (V && V->Group == E.Unit && Live(*V)) return Victim;
+			// (SetCrashes: but one that another going down is about to strike is that one's, while any other is left)
+			const std::vector<int> Left = bCrashes && StruckNext(Victim) ? LiveOf(E.Unit) : std::vector<int>();
+			const bool bHers = std::any_of(Left.begin(), Left.end(), [this](int K) { return !StruckNext(K); });
+			if (V && V->Group == E.Unit && Live(*V) && !bHers) return Victim;
 		}
 		std::vector<int> Keys = LiveOf(E.Unit);
 		if (bSpareAce) Keys.erase(std::remove(Keys.begin(), Keys.end(), AceKey), Keys.end());
@@ -6440,7 +6443,8 @@ namespace AirShow
 			int Made = 0;
 			auto Part = [&](int Of, const Vec& At, const Vec& Push, double Size, double Flutter)
 			{
-				Piece(C, 2 + Made, At, V * 0.85 + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
+				// (SetCrashes: cut in two by another, her engines pull what is ahead on, and what is behind falls back from it)
+				Piece(C, 2 + Made, At, V * (!bHit ? 0.85 : Made == 0 ? 0.97 : 0.86) + (bHit ? C.Shove : Vec()) + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
 				Small.back().Part = Of;
 				Small.back().PartAt = 0.2;
 				Made++;
@@ -6862,7 +6866,7 @@ namespace AirShow
 		Check.FlyAsideSteps++;
 	}
 
-	void Show::BlowApart(Craft& C, bool bFireball)
+	void Show::BlowApart(Craft& C, bool bFireball, int Most)
 	{
 		// Blown apart: a short torn flash and the pieces thrown out (4 to 8 by its look, one more for a heavy), the
 		// biggest trailing fire and smoke, two or three burning fuel streaks among them.
@@ -6884,7 +6888,7 @@ namespace AirShow
 		if (C.TrailKey) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey); C.TrailKey = 0; }
 		const int Pieces = std::min(8, 4 + C.Look + (C.bHeavy ? 1 : 0));
 		const int Burning = C.Look >= 2 ? 3 : 2;
-		for (int K = 0; K < Pieces && K < 6; ++K)
+		for (int K = 0; K < Pieces && K < Most; ++K)
 		{
 			const Vec At = C.P + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(-0.5, 0.5)) * (C.Form.Span * 0.25);
 			const Vec Thrown = V * 0.8 + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(-0.4, 1.0)) * 18.0;
