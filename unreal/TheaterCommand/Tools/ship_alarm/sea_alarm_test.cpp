@@ -98,6 +98,7 @@ namespace
 				if (E.Kind == SeaShow::FxKind::Sound && E.What == "sea_asdic_ping") FoundAt[E.Key] = Now;
 				for (Ear& One : Ears) SeaAlarm::Hear(E, Show, Now, false, One.Watch);
 			}
+			Show.Effects.clear(); // (each is told once, as ASeaBattle::PlayEffects empties them)
 			for (Ear& One : Ears)
 			{
 				const SeaShow::ShipOut* By = Show.Ship(One.By);

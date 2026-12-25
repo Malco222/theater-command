@@ -11,10 +11,10 @@
 #include <vector>
 
 /**
- * A warship's alarm (the ship list's row "shipalarm", -TheaterShipAlarm; Brian, 25 December 2026: "Should a ship start
+ * A ship's alarm (the ship list's row "shipalarm", -TheaterShipAlarm; Brian, 25 December 2026: "Should a ship start
  * playing siren when hit?"), decided in plain C++ so that the cloud test (Tools/ship_alarm) hears what the game hears.
  *
- * Once as the fight opens, the warship nearest the ear calls her men to battle stations. After a torpedo or a blow that is
+ * Once as the fight opens, the ship nearest the ear, a merchant too, calls her men to battle stations. After a torpedo or a blow that is
  * heavy for a ship of her class, the ship that was struck sounds hers for some seconds, and it dies away under her men
  * shouting. A small hit sets off nothing, a ship that blows up has no one left to sound one, no two ships sound one over
  * the other, and none is begun out of hearing. What is sounded stands in Content/Data/Sound/mix-alarm.json, laid
