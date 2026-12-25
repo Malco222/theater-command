@@ -5989,13 +5989,12 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # row "wallwork"), the same: built once when missing; TC_REBUILD=M_LandWall after a change to Battle/LandWallInk.inl, whose
 # text its Custom node holds, to make_wall_textures.py's two pictures, to wall_work, or to M_MapSurface.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
-# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
+# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl, to Battle/ShipPlateInk.inl or to build_ship_steel.)
 # (Release 2, 25 December: M_FieldSurface and M_FieldSteel, M_MapSurface without what only the campaign map sets, for the land
 # battle's houses and gear and for the ships' steel, the same: built once when missing. TC_REBUILD=M_FieldSurface,M_FieldSteel
 # after a change to M_MapSurface; M_LandBlades, M_LandSteel, M_LandCrowd, M_LandWall and M_AirPaint are in that form too.)
 # (Release 2, 25 December: M_AirHullFar and M_AirHullFarInk, the painted aircraft past 300 m (the row "flyFarPaint"), the same:
 # built once when missing; TC_REBUILD=M_AirHullFar,M_AirHullFarInk after a change to build_air_hull, whose far form they are.)
-# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl, to Battle/ShipPlateInk.inl or to build_ship_steel.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
 # (Release 2, 25 December: M_AirVapour, the high bombers' trails (the row "flyGrandTrails"), the same: TC_REBUILD=M_AirVapour after a
