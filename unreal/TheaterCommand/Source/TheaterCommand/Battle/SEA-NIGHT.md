@@ -1,4 +1,4 @@
-# Night battles at sea he commands (release 2, row `seanights`, OFF until the owner says yes)
+# Night battles at sea he commands (release 2, row `seanights`, ON by the owner's pick of 25 December for the update after 26 December's)
 
 A night action is fought by one rule: nobody shoots at what he cannot see. The way to win it is to creep close with silent guns,
 to stand where the moon does not show him, and to light the enemy up at the right moment.
