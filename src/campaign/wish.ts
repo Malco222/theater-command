@@ -45,6 +45,10 @@ export interface Wish {
   order?: number; placed?: number; city?: number; label?: string; divs?: number; came?: number;
   /** Money and men (in divisions' worth) that no desk of his staff touches this month, for its sake. */
   by?: number; men?: number;
+  /** The turn the BUILD screen was first found to hold no card for it any more: a month later his staff gives it up. */
+  lost?: number;
+  /** The day he was last told of where it came later than promised, and the turn the list told it. */
+  told?: number; late?: number;
 }
 
 export const wishOn = (g: Game): boolean => g.flags.open === 1 && g.flags['wish:on'] === 1;
@@ -62,12 +66,12 @@ export const wishesOf = (g: Game, nat: string | null): Wish[] => (nat && nat ===
 const bare = (key: string): string => key.split('@')[0];
 
 /** A unit's name with room to say it whole: the card's "Colonial" is a corps, its "Marines" are Marines. */
-export const wholeName = (u: Pick<BoardUnit, 'name' | 'own'>): string => (u.own && !/s$|cavalry$/i.test(u.name) ? `${u.name} corps` : u.name);
+export const wholeName = (u: Pick<BoardUnit, 'name' | 'own'>): string => (u.own && !/s$|cavalry$/i.test(u.name) ? `${u.name} corps` : u.name === 'Motorised' ? 'Motorised infantry' : u.name);
 const PROPER = /^(Commonwealth|Guards|Marines|Ardennes|Evzones|Legion|New Zealand)/;
 /** That name inside a sentence: "heavy tanks", "Marines", "Soviet tanks". */
 export const saidName = (name: string): string => (PROPER.test(name) || (/ tanks$/.test(name) && !/^(Heavy|Light)/.test(name)) ? name : name.charAt(0).toLowerCase() + name.slice(1));
 /** Whether that name is spoken of as "are here" and "them". */
-export const manyOf = (name: string): boolean => /s$/i.test(name) && !/corps$/i.test(name);
+export const manyOf = (name: string): boolean => /s( from .+)?$/i.test(name) && !/corps$/i.test(name);
 export const wishFor = (g: Game, nat: string | null, key: string): Wish | undefined => wishesOf(g, nat).find((w) => w.key === bare(key) && w.came === undefined);
 
 /** Writes the list back, leaving nothing behind where it is empty. */
@@ -82,6 +86,18 @@ function keep(g: Game, nat: string, list: Wish[]): void {
 /** The money his staff's other desks leave alone for his wishes, and the men, in divisions' worth. */
 export const wishMoney = (g: Game, nat: string): number => wishesOf(g, nat).reduce((t, w) => t + (w.by ?? 0), 0);
 export const wishMen = (g: Game, nat: string): number => wishesOf(g, nat).reduce((t, w) => t + (w.men ?? 0), 0);
+/** The turns past the promised day from which the list tells him that a unit comes later, and the turns before it tells him of that unit again. */
+export const LATE = 3;
+/**
+ * As a month opens: a unit that comes LATE turns or more after the day promised at the press, `day` as things stand, is
+ * told of on his list that month; and again only when it has moved as far once more, or was back on its day in between.
+ * (In a war that goes badly the day moves every month: so not twice within LATE turns either.)
+ */
+export function noteLate(g: Game, w: Wish, day: number): void {
+  if (w.order !== undefined || w.came !== undefined || day <= w.due) { delete w.told; delete w.late; return; }
+  if (day - (w.told ?? w.due) < LATE || (w.late !== undefined && g.turn - w.late < LATE)) return;
+  w.told = day; w.late = g.turn;
+}
 
 // ---- The road to a unit -------------------------------------------------------------------------------
 
@@ -204,6 +220,8 @@ export interface WishHands {
   order(u: BoardUnit, within: number, ask: number): Build | null;
   /** The unit inside a sentence, by its key: "a tank corps", "destroyers". */
   words(key: string): string;
+  /** The card that takes the place of a unit no longer on the BUILD screen, and the turn it would stand: tanks of his own for tanks bought abroad. Null where nothing does. */
+  instead(w: Wish): { u: BoardUnit; due: number } | null;
 }
 /** The bridge lays its month here as it loads: beginHuman (turn.ts) runs it before the desks of the player's staff. Nothing stands here in the browser's rules, and in a war nobody plays. */
 export const WISH_MONTH: { run: ((g: Game) => void) | null } = { run: null };
@@ -281,6 +299,7 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
   // for all there was, and the bombers beside it came two turns late.)
   const byOf = list.map((w) => (w.order === undefined && w.came === undefined ? w.by ?? 0 : 0));
   let held = 0;
+  if (news) list = stillHad(g, nat, hands, list);
   for (const [i, w] of list.entries()) {
     if (w.order !== undefined || w.came !== undefined) { delete w.by; delete w.men; continue; }
     const did: string[] = [];
@@ -330,6 +349,32 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
   keep(g, nat, list);
   if (news) for (const x of out) tell(g, nat, x, hands.words(x.w.key));
   return out;
+}
+
+/**
+ * As a month opens, the wishes the BUILD screen still has a card for. (The playtest of 25 December 2026: six small
+ * countries asked for tanks from abroad beside heavy tanks of their own. In the fourth month their own works could build
+ * tanks, a country that builds its own is sold none, and the wish without a card kept one of the three places for 21
+ * months.) Where another card takes its place his staff goes on toward that; else he is told, and a month later it is given up.
+ */
+function stillHad(g: Game, nat: string, hands: WishHands, list: Wish[]): Wish[] {
+  const cards = hands.board()?.units;
+  if (!cards) return list;
+  return list.filter((w) => {
+    if (w.order !== undefined || w.came !== undefined || cards.some((x) => bare(x.key) === w.key)) { delete w.lost; return true; }
+    const other = hands.instead(w), was = saidName(w.name);
+    if (other) {
+      const { u, due } = other;
+      w.key = bare(u.key); w.name = wholeName(u); w.due = due;
+      delete w.lost; delete w.told; delete w.late; delete w.ask;
+      if (u.key.startsWith('corps:')) w.ask = Math.max(1, Math.round(u.men));
+      headline(g, 'info', `Your staff can no longer buy ${was}: it works toward ${hands.words(u.key)} of your own instead${due - g.turn < FAR ? `, here ${label(g, due)}` : ''}.`, nat);
+      return true;
+    }
+    if (w.lost === undefined || w.lost >= g.turn) { w.lost ??= g.turn; delete w.by; delete w.men; return true; }
+    headline(g, 'info', `Your staff has given up ${was}: your country can no longer raise ${manyOf(w.name) ? 'them' : 'it'}.`, nat);
+    return false;
+  });
 }
 
 function tell(g: Game, nat: string, x: { w: Wish; did: string; at: number }, what: string): void {

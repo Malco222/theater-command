@@ -17,6 +17,7 @@ import { HOSP, hospOn } from './fieldhospitals';
 import { keepsStores } from './resources';
 import { townName } from './towns';
 import { MEN_PER_DIV, type Game, type Region, type Terrain } from './types';
+import { wishMoney } from './wish';
 
 /**
  * `back`: a building that earns its price back within this many months is worth its place on his list; a slower one is
@@ -203,7 +204,7 @@ export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: Fact
   const least = new Map<number, number>();
   for (const o of all) least.set(o.region, Math.min(least.get(o.region) ?? Infinity, o.cost));
   const prices = [...least.values()].sort((x, y) => x - y);
-  let left = n.pp, pays = 0;
+  let left = n.pp - wishMoney(g, nat), pays = 0; // (what is put by for a unit he has asked for is no town's, wish.ts)
   while (pays < prices.length && prices[pays] <= left + 1e-9) left -= prices[pays++];
   return { all, best, small: [...free].filter((id) => !seen.has(id)).length, pays };
 }
@@ -212,11 +213,12 @@ export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: Fact
  * What the staff's plan leaves in his treasury, in points: about two months of what his forces cost and of what he
  * orders a month (what is on order now, each spread over its months), never more than the flat sum every country's
  * builders keep (CIVIC.ai.reserve). (Find 5: "The staff's plan row keeps 3,000 back, so a small country never sees it.")
+ * And what is put by for a unit he has asked for on the BUILD screen (wish.ts), whole.
  */
 export function planKeeps(g: Game, nat: string): number {
   const L = ledger(g, nat);
   const orders = g.nations[nat].queue.reduce((sum, b) => sum + b.cost / Math.max(1, b.eta - b.ordered), 0);
-  return Math.min(CIVIC.ai.reserve, TOWN_WORTH.upkeep * (L.upkeepTotal + orders)) + Math.max(0, -L.net);
+  return Math.min(CIVIC.ai.reserve, TOWN_WORTH.upkeep * (L.upkeepTotal + orders)) + Math.max(0, -L.net) + wishMoney(g, nat);
 }
 
 export interface WorthPlan { list: CivicOrder[]; /** The building worth waiting for, and the months of saving it is away; null where nothing is. */ save: { o: WorthOffer; months: number } | null }

@@ -11,12 +11,17 @@
 // 5. An order taken back ends it, ordering it himself fulfils it, an order lost begins again, and a save halfway keeps it.
 // 6. A unit short of men names the true month and says what a call-up is worth: his staff never makes one.
 // 7. Off, the war is the same to the byte and the screen says nothing of it; no computer country ever reads it.
+// 8. After the playtest of 25 December 2026 (six small countries, 24 months each, three units always asked for): the list
+//    still tells him of money nobody has a use for, a unit without a card gives its place up, a month that moves is told
+//    with its reason, also with the BUILD desk in his staff's hands, and the card says the price in infantry.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { putBy, savesFor } from '../src/campaign/staffspends';
-import { manyOf, orderLost, saidName, setWish, wholeName, wishFor, wishMoney, wishesOf, type Wish } from '../src/campaign/wish';
+import { putBy, savesFor, unitWords } from '../src/campaign/staffspends';
+import { quietRowClass, quietRowSigns } from '../src/campaign/quiet';
+import { planKeeps } from '../src/campaign/townworth';
+import { LATE, manyOf, noteLate, orderLost, saidName, setWish, wholeName, wishFor, wishMoney, wishesOf, type Wish } from '../src/campaign/wish';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -289,7 +294,143 @@ describe('what can happen on the way', () => {
   }, 120_000);
 });
 
+describe('after the playtest of 25 December 2026', () => {
+  interface Listed { k: string; t: string; tip: string; sort?: string }
+  const todo = (): Listed[] => (TC().view() as { todo: Listed[] }).todo;
+  const row = (re: RegExp): Listed | undefined => todo().find((r) => re.test(r.t));
+  const amount = (s: string): number => Number(/^([\d,]+)/.exec(s)![1].replace(/,/g, ''));
+  /** The war as it stands, with its wishes changed by hand. */
+  const changed = (nat: string, by: (list: Wish[], turn: number) => void): void => { const s = JSON.parse(text()) as { turn: number; wishes: Record<string, Wish[]> }; by(s.wishes[nat], s.turn); TC().load(JSON.stringify(s)); TC().r2Ship(WITH); };
+  const news = (): string[] => game().headlines.filter((n) => n.turn === game().turn).map((n) => n.text);
+
+  it('what is free beside a unit asked for is still told of: nothing else on order, then money that lies idle', () => {
+    start('GRE');
+    expect(press('elite:heavy').ok).toBe(true);
+    const seen = new Set<string>();
+    for (let m = 0; m < 12 && !seen.has('MONEY LIES IDLE'); m++) {
+      const g = game(), put = wishMoney(g, 'GRE'), free = board().money - Math.ceil(put * 100) - 1, r = row(/^NOTHING ELSE IS ON ORDER$|^MONEY LIES IDLE$/);
+      expect(row(/^NOTHING IS ON ORDER$/)).toBeUndefined();
+      if (r) {
+        seen.add(r.t);
+        expect(Math.abs(amount(r.tip) - free), r.tip).toBeLessThan(5);
+        expect(r.tip.includes(' beside what your staff keeps for your heavy tanks'), r.tip).toBe(put > 0);
+        // (A run of quiet months stops for it by its own sentence, and never says that nothing at all is on order.)
+        expect(quietRowClass({ ...r, sort: 'new' }).id).toBe(r.t === 'MONEY LIES IDLE' ? 'money' : 'order-else');
+        expect(quietRowSigns([{ ...r, sort: 'new' }], [], () => false)[0].why).not.toMatch(/Nothing is on order/);
+      }
+      month();
+    }
+    expect([...seen]).toEqual(['NOTHING ELSE IS ON ORDER', 'MONEY LIES IDLE']);
+    // What the staff's building plan keeps in hand holds the money put by, whole.
+    for (let m = 0; m < 12 && !wishMoney(game(), 'GRE'); m++) month();
+    const g = game(), put = wishMoney(g, 'GRE'), kept = planKeeps(g, 'GRE');
+    expect(put).toBeGreaterThan(0);
+    delete g.wishes;
+    expect(kept - planKeeps(g, 'GRE')).toBeCloseTo(put, 6);
+  }, 120_000);
+
+  it('tanks bought abroad that can no longer be had give way to tanks of his own, and the news says so', () => {
+    start('GRE');
+    for (const k of ['elite:heavy', 'abroad:arm']) expect(press(k).ok, k).toBe(true);
+    let told = '';
+    for (let m = 0; m < 8 && !told; m++) { month(); told = news().find((x) => /can no longer buy/.test(x)) ?? ''; expect(row(/CANNOT COME/)).toBeUndefined(); }
+    expect(told).toMatch(/^Your staff can no longer buy [A-Z][a-z]+ tanks: it works toward an armoured corps of your own instead, here [A-Z][a-z]+ 19\d\d\.$/);
+    expect(board().wishes!.map((w) => w.key)).toEqual(['elite:heavy', 'corps:arm']);
+    let here = '';
+    for (let m = 0; m < 12 && !here; m++) here = month().find((a) => /TANKS ARE HERE/.test(a.title))?.title ?? '';
+    expect(here).toBe('YOUR TANKS ARE HERE');
+  }, 120_000);
+
+  it('a unit nothing brings any more is told of for a month, then gives its place up, also with BUILD in his staff\'s hands', () => {
+    start('GRE');
+    act('desk:build:staff');
+    expect(press('corps:arm').ok).toBe(true);
+    changed('GRE', (list) => list.push({ key: 'abroad:none', name: 'Italian tanks', since: 1, due: 9, steps: [] }));
+    expect(row(/CANNOT COME/)).toBeUndefined();
+    month();
+    const r = row(/CANNOT COME/)!;
+    expect(r.t).toBe('YOUR ITALIAN TANKS CANNOT COME');
+    expect(r.tip).toBe('Your country can no longer raise Italian tanks. If that is still so next month your staff gives them up, and you can ask for another unit in their place.');
+    expect(quietRowClass({ ...r, sort: 'wish' }).id).toBe('wish');
+    expect(wishesOf(game(), 'GRE')).toHaveLength(2);
+    month();
+    expect(news()).toContain('Your staff has given up Italian tanks: your country can no longer raise them.');
+    expect(wishesOf(game(), 'GRE').map((w) => w.key)).toEqual(['corps:arm']);
+    expect(row(/CANNOT COME/)).toBeUndefined();
+  }, 60_000);
+
+  it('a month that moves is told on the card and on the list, with its reason', () => {
+    start('GRE');
+    act('desk:build:staff');
+    for (const k of ['elite:heavy', 'para']) expect(press(k).ok, k).toBe(true);
+    month();
+    expect(unit('elite:heavy').wish!.under).toMatch(/^Your staff takes every step by itself\./);
+    // (As if both had been promised far sooner than things now stand.)
+    changed('GRE', (list) => { list[0].due -= LATE + 2; });
+    expect(unit('elite:heavy').wish!.under).toMatch(/^Promised for [A-Z][a-z]+ 19\d\d, now [A-Z][a-z]+ 19\d\d: (the war is taking your men|your reserve of men is short|rifles are short|your factory is busy|its research takes longer|the factory for it is not up yet|the money comes in more slowly)\./);
+    month();
+    const one = row(/LATER$/)!;
+    expect(one.t).toBe('YOUR HEAVY TANKS COME LATER');
+    expect(one.tip).toMatch(/^Your heavy tanks were promised for [A-Z][a-z]+ 19\d\d and now come in [A-Z][a-z]+ 19\d\d: [a-z ]+\./);
+    expect(quietRowSigns([{ ...one, sort: 'wish' }], [], () => false)[0].key).toBe('list');
+    month();
+    expect(row(/LATER$/)).toBeUndefined();
+    changed('GRE', (list) => { for (const w of list) { w.due -= 2 * LATE; delete w.told; delete w.late; } });
+    month();
+    const both = row(/LATER$/)!;
+    expect(both.t).toBe('2 UNITS COME LATER');
+    expect(both.tip).toMatch(/^Two units come later than promised.*: heavy tanks in [A-Z][a-z]+ 19\d\d \(promised for .+\) and paratroopers in /);
+  }, 60_000);
+
+  it('a day that moves every month is not told of every month, and one back in time is forgotten', () => {
+    const g = { turn: 10 } as Game, w: Wish = { key: 'para', name: 'Paratroopers', since: 1, due: 20, steps: [] }, told: number[] = [];
+    for (let t = 10; t < 20; t++) { g.turn = t; noteLate(g, w, 20 + 4 * (t - 9)); if (w.late === t) told.push(t); }
+    expect(told).toEqual([10, 13, 16, 19]);
+    noteLate(g, w, 20);
+    expect([w.told, w.late]).toEqual([undefined, undefined]);
+    g.turn = 20; noteLate(g, w, 22);
+    expect(w.late).toBeUndefined();
+    noteLate(g, w, 23);
+    expect([w.told, w.late]).toEqual([23, 20]);
+  });
+
+  it('the card says the price in divisions of infantry too', () => {
+    start('GRE');
+    const inf = board().units.find((u) => bare(u.key) === 'corps:inf') as Unit & { size: string }, w = unit('elite:heavy').wish!, m = /: ([\d,]+) in all, the price of about ([\d,]+) infantry divisions\.$/.exec(w.under)!;
+    expect(m).not.toBeNull();
+    expect(Number(m[2].replace(/,/g, ''))).toBe(Math.round(Number(m[1].replace(/,/g, '')) / (inf.cost / Number(/^\d+/.exec(inf.size)![0]))));
+  }, 60_000);
+
+  it('a building he orders in a town says what it puts off', () => {
+    start('GRE');
+    press('corps:arm');
+    let said = false, quiet = false;
+    for (let m = 0; m < 4; m++) {
+      for (let q = 0; q < 4; q++) {
+        const best = (TC().homeFront() as { towns: { best?: { ok: boolean; act: string } }[] }).towns.find((t) => t.best?.ok)?.best, w = board().wishes![0];
+        if (!best || w.order >= 0) break;
+        const note = act(best.act).note, late = board().wishes![0].turns - w.turns;
+        if (late > 0) { said = true; expect(note).toMatch(new RegExp(` Your tanks come ${late === 1 ? 'a turn' : `${late} turns`} later for it: [A-Z][a-z]+ 19\\d\\d\\.$`)); } else { quiet = true; expect(note).not.toMatch(/later for it/); }
+      }
+      month();
+    }
+    expect(quiet).toBe(true);
+    expect(said).toBe(true);
+  }, 120_000);
+});
+
 describe('the words', () => {
+  it('buys tanks from abroad without an article, and calls a unit whose card is gone by its own name', () => {
+    start('GRE');
+    expect(unitWords(game(), 'GRE', 'abroad:arm')).toMatch(/^tanks from [A-Z]/);
+    press('corps:arm');
+    const s = JSON.parse(text()) as { wishes: Record<string, Wish[]> };
+    s.wishes.GRE.push({ key: 'abroad:none', name: 'Italian tanks', since: 1, due: 9, steps: [] });
+    TC().load(JSON.stringify(s)); TC().r2Ship(WITH);
+    expect(act('raise:wish:abroad:none').note).toMatch(/^Your staff no longer works toward Italian tanks\./);
+    expect([wholeName({ name: 'Motorised', own: false }), manyOf('Tanks from Italy'), manyOf('Motorised infantry')]).toEqual(['Motorised infantry', true, false]);
+  });
+
   it('names a corps of his own whole, and speaks of each as one would', () => {
     const own = (name: string) => wholeName({ name, own: true });
     expect(['Colonial', 'Heavy tanks', 'Marines', 'Guards', 'Cavalry', 'Evzones', 'Ardennes rifles', 'Rapid'].map(own)).toEqual(['Colonial corps', 'Heavy tanks', 'Marines', 'Guards', 'Cavalry', 'Evzones', 'Ardennes rifles', 'Rapid corps']);

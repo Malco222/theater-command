@@ -293,6 +293,7 @@ export function unitWords(g: Game, nat: string, key: string): string {
   const o = offers(g, nat, -1).find((x) => x.key === key.split('@')[0]);
   if (!o) return 'a unit of your own';
   if (o.key.startsWith('cadre:')) return o.label.replace(/, a cadre$/, '');
+  if (o.key.startsWith('abroad:')) return low(o.label); // ("tanks from Italy")
   return /s$/.test(o.label) && !/corps$/i.test(o.label) ? low(o.label) : an(low(o.label));
 }
 /** That his staff keeps its hands off what he saves for himself, money and men; '' where he saves for nothing. */

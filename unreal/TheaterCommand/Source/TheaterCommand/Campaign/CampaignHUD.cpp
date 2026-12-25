@@ -23784,7 +23784,7 @@ namespace
 							// (the UI director's HUD read, 22 November: NOTHING IS ON ORDER asks for his eye, a factory line standing idle,
 							// so its words take the kit's amber, which the kit keeps for what is due or needs his eye)
 							SNew(STextBlock).Font(Typed(8.5f, true))
-							.ColorAndOpacity_Lambda([this, Index, DueAmber]() { return FSlateColor(Controller.IsValid() && Controller->GetToDoText(Index) == TEXT("NOTHING IS ON ORDER") ? DueAmber : BrightBrass.CopyWithNewOpacity(0.9f)); })
+							.ColorAndOpacity_Lambda([this, Index, DueAmber]() { return FSlateColor(Controller.IsValid() && (Controller->GetToDoText(Index) == TEXT("NOTHING IS ON ORDER") || Controller->GetToDoText(Index) == TEXT("NOTHING ELSE IS ON ORDER")) ? DueAmber : BrightBrass.CopyWithNewOpacity(0.9f)); })
 							.Text_Lambda([this, Index]() { return FText::FromString(Controller.IsValid() ? Controller->GetToDoText(Index) : FString()); })
 						]
 					]
