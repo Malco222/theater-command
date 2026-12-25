@@ -429,7 +429,6 @@ public:
 		TArray<FCorpsMove> Moved;
 		FString Note;
 	};
-	/** Each Guess is run on the rules' thread, on the answer as read there: it may use only what it was given. Then is run on the game thread. */
 	/** What came of a button on a page: Act's answer, all of it. */
 	struct FActAnswer
 	{
@@ -440,6 +439,7 @@ public:
 		TArray<FSortie> Sorties;
 		FActExtras Extras;
 	};
+	/** Each Guess is run on the rules' thread, on the answer as read there: it may use only what it was given. Then is run on the game thread. */
 	/** (tc.Speed.PressAside) Act, with what the page and the hand ask after it. */
 	void ActAside(const FString& Action, int32 RegionId, bool bAside, TFunction<FHandNext(const FActAnswer&)>&& Guess, TFunction<void(const FActAnswer&)>&& Then);
 	void MoveAside(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds, bool bAside,
