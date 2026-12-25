@@ -5093,6 +5093,29 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_noon_ground_test (8 skies: sunny where the tiles are sunny, blue where they are in shade, open where the break is, no line where it repeats, the scene's side).
    Picture 44 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
    Look for: at Bremen, from the bombers' height, cloud that rolls on to the horizon. Wrong: a pattern that slides or stutters as the eye moves, a ring round the eye where it begins, stripes that shimmer, tops seen from under the deck.
+200. **Fly the night raid** (release 2, 25 December 2026; the owner's "keep going" to the idea: "searchlights sweeping, colored target flares falling, bombers seen as black shapes against the burning city"; the row
+   "flyNight", "Fly night raids yourself", **off until he has seen it and said yes**; on for one run: -TheaterAirRuleNight, off: -TheaterAirNoRuleNight). Until now the staff settled every night raid on paper.
+   **The rules** (src/battle/air/night.ts, data/battle/air-night.json; nothing of it exists for any other raid): FLY IT YOURSELF on a night raid, with three choices. BOMB ON THE RED flares as they lie, or WAIT FOR THE GREEN, which
+   mostly lie nearer, at the price of a circle under the guns. CORKSCREW, which shakes off a night fighter or a searchlight, and nobody can bomb while it lasts. The height, as before. Without an order it is the raid card's own
+   night (200 raids: Britain on Bremen loses 4.5 bombers, the card says 4.7; Germany on Lorraine 7.1, 6.8); used well the orders save about a quarter of the losses. Tests: tests/air-night.test.ts.
+   **The flying** (AirShowNight.inl, for a group the night has told of, Group::Dark; every other battle to the byte as it was): a loose stream in place of the box, each at her own height and heading; the circle for the green flown
+   as a circle; the corkscrew a real weave, 48 degrees to each side; every crew lets go for herself on the flares (half the bombs within 400 m of them) and turns for home alone; nobody nearer another than 59 m.
+   **The lights** (AirNight.h/.cpp, engine-free; AirBattleNight.cpp lays them): four searchlights for each the ticket counts, round the target and mostly on the way in. They sweep; when the rules say a group is held, the bluish
+   master lamp snaps to one bomber of it and five others swing over to make the cone, and they stay on her until she is let go or has fallen. A cloud stops a beam. Target flares burst 900 m up, pour down as a bunch of burning
+   candles and burn on the ground for three minutes, renewed until the last has bombed. Fire bombs: white points that burn down to red. A photograph's flash for each stick, at most two a second. Bursts among the bombers, none
+   on one, and light tracer that dies far below. All of it looks: nothing the rules count reads any of it.
+   **The dark** (AirBattleNight.cpp; Rig, LightOf): the key light becomes the moon, ahead of the raid and to the right, low, at 0.03 to 0.24 of the day's; the sky's light a tenth to a quarter; the open sky a hundredth to three;
+   the stars and the moon are the sea battles' own dome (SeaNightDome). The day's lens (contrast 1.42) drowns a night in black, so a night has a grade of its own, 0.7 stops open. Smoke, haze and clouds are toned to it.
+   The burning city has a lamp over it, which lights the streets and the bombers' undersides: with that they stand black against the fires.
+   Cost, here: the lights' step 0.12 ms a frame, 2.2 ms once; their shapes 25,000 to 36,000 points in six meshes, filled on a worker; at most six lamps without shadows; up to four screens of see-through light laid over each other
+   where a beam passes the eye. **Not measured on the Mac.** Off, the looks alone: -TheaterAirPlainNight. For pictures: -TheaterAirMoon=0 to 1.
+   New content: none (it draws with M_Beam and M_Glow, the sea's). TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). Never yet through Unreal's own compiler; checked against stand-ins for its types.
+   The log: "Air battle: a raid by night ("Fly the night raid", flyNight): 6 searchlight batteries, the moon 0.55, ..." and "Air battle: the first target flares are down at air ... s".
+   To see it soon: -TheaterAirBattle=../../../Tools/air_show/data/night-bremen (48 Lancasters on Bremen, October 1943, recorded with the row on; it needs no switch). Battle seconds: the red flares 335, a bomber held 341 to 353,
+   the green 395, corkscrews 437 to 467 and 512 to 542, the bombs 450 to 490.
+   Tests: air_night_test (the recorded raid flown five ways, both compilers alike; the scene's side), tests/air-night.test.ts. Pictures and a clip, drawn in the cloud from the same lists: /mnt/project-files/air-night-raid-1225/.
+   Look for: stars and a moon over the clouds; beams that sweep, then five or six meeting on one bomber; green candles pouring down; the bombers dark over the glow. Wrong: a sky as bright as day or a picture all black, a square or a hard
+   edge where a beam or a glow ends, rings in a glow, a beam that jumps, the caught bomber half white, stars in front of a cloud or a wing, flares or beams still there in the next battle, by day.
 
 181. **A trail from every engine** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "how about vapor trails for bombers at high levels", "make it
    realistic and cinimatic feeling"; the row "flyGrandTrails", "Vapor trails from every engine"). (Items 174 to 180 are two other threads' and come with their branches.) The kit's contrails (item 64)
