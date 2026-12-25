@@ -541,6 +541,14 @@ describe('the last seat of a government in exile', () => {
     expect(row.title).toBe('Batavia  \u00B7  2 corps');
     expect(row.lines[1]).toBe('Your government sits there, and the enemy can land. Too few troops hold it to throw a landing back.');
     expect(sendReserves(thin, plan).goals[0].front.region).toBe(thin.byName['Batavia'].id);
+    // (Find 25: Batavia empty, the enemy two marches off, and two corps next door "guard your capital: Bandoeng".) They go in.
+    const near = java(1), town = near.byName['Bandoeng'];
+    for (let k = 0; k < 4; k++) addCorps(near, 'NED', `Bandoeng ${k + 1}`, 'inf', 1, town.id, {});
+    addCorps(near, 'JAP', 'Palembang force', 'inf', 1, near.byName['Palembang'].id, {});
+    computeSupply(near);
+    const asks = seatGuard(near, 'NED'), home = planReserves(near)!, to = home.goals.find((x) => x.front.region === near.byName['Batavia'].id)!;
+    const come = to.send.filter((x) => x.c.reg === town.id).length, rest = home.now.stays.filter((x) => x.region === town.id && x.why === 'capital').flatMap((x) => x.corps).length;
+    expect([come, come + 1 >= asks, come < asks, rest]).toEqual([Math.ceil(asks) - 1, true, true, 4 - come]);
     // Held by enough, it asks for nobody.
     expect(planReserves(java(5))!.now.room.every((f) => !f.seat)).toBe(true);
   }, 60_000);
@@ -590,6 +598,8 @@ describe('the last seat of a government in exile', () => {
     const none = beside(3), called = attacksNow(none).find((x) => x.at === target.id)!;
     expect([called.seat, called.sure, called.chance >= 0.7]).toEqual([true, false, true]);
     expect(readAgain(none, called)).toMatchObject({ seat: true, sure: false, corps: called.corps });
+    // (Find 24: that row took all three, and with Bandoeng won the campaign was over the month after.) One will do, so one goes.
+    expect([called.corps.length, called.guard]).toEqual([1, 2]);
     expect(row.seat).toBeUndefined();
     TC.load(saveGame(none));
     const page = TC.page('moves'), said = page.sections.flatMap((x: { rows?: { title: string; lines: string[] }[] }) => x.rows ?? []).find((x: { title: string }) => /BANDOENG/i.test(x.title));

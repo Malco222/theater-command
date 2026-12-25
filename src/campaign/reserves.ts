@@ -326,7 +326,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     const r = g.regions[reg];
     const holds = cs.filter((c) => holdsLine(g, c));
     stay('held', reg, holds);
-    let go = cs.filter((c) => !holds.includes(c));
+    let go = cs.filter((c) => !holds.includes(c)), beside: Corps[] = [];
     const keep = (why: StayWhy, them: Corps[]): void => { stay(why, reg, them); go = go.filter((c) => !them.includes(c)); };
     keep('air', go.filter((c) => c.airborne));
     // (The small countries' playtest of 25 December 2026: the garrisons of Medan, Palembang and Ambon, 15% to 25% of a
@@ -348,7 +348,15 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       // corps of the five there, and a landing the month after ended the campaign.) The seat of a government in exile
       // keeps what a landing would need to be thrown back, the strongest first.
       while (go.some(fights) && weigh(left().filter((c) => !marchesOff(g, c))) < asked) keep('capital', go.filter(fights).slice(-1));
-    } else if (nearSeat && r.nb.includes(cap)) keep('capital', go); // (nor do the troops on that road, with an enemy two marches off)
+    } else if (nearSeat && r.nb.includes(cap)) {
+      // (Nor do the troops on that road, with an enemy two marches off: but for as many as the seat itself is short of. Find 25
+      // of the same playtest: two corps "guard your capital: Bandoeng" next door, and nobody was left in Batavia.)
+      const home: Corps[] = [];
+      let lacks = seatRoad?.[reg] ? short : 0;
+      for (const c of go.filter(fights).reverse()) { if (lacks <= 0) break; home.push(c); lacks -= c.divs * c.str; }
+      keep('capital', go.filter((c) => !home.includes(c)));
+      beside = home;
+    }
     // A harbour or a coast that is worth something to him and that an enemy could land at: leftempty.ts's own reading of
     // a march of months. One corps stays, or all of them where he has landed or shelled lately.
     if (go.length && r.seas.length) {
@@ -387,7 +395,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       if (short > 0 && seatRoad?.[reg]) for (const c of go.filter(fights).reverse()) { if (short <= 0) break; called.push(c); short -= c.divs * c.str; }
       keep(r.seas.length ? 'sea' : 'cut', go.filter((c) => !called.includes(c)));
     }
-    for (const c of go) { leaving.add(c); waiting.push(c); }
+    for (const c of go) { leaving.add(c); waiting.push(c); if (beside.includes(c) && road[reg]) short -= c.divs * c.str; }
   }
   const thin = (a: FrontPlace, b: FrontPlace): number => wants(b) - wants(a) || Number(g.regions[b.region].ctrl === me) - Number(g.regions[a.region].ctrl === me) || a.region - b.region;
   const near = waiting.length ? joined(g, me, [...new Set(waiting.map((c) => c.reg))]) : null;

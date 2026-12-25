@@ -203,8 +203,17 @@ function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array
     // (The Netherlands led from Batavia, April 1943, find 22 of the small countries' playtest: Bandoeng, a town of its own
     // under siege next door, 88% with Batavia's corps and nothing without them, and the page of "every place your armies
     // could take" did not name it.) The row stands, says what the attack takes from the seat, and is his to call.
-    const over = inExile(g, me) && all.some((c) => c.reg === g.nations[me].capital) ? ask(all, false, true) : null;
-    return over ? { ...over.row, seat: true, sure: false } : null;
+    const inSeat = (c: Corps): boolean => c.reg === g.nations[me].capital;
+    const over = inExile(g, me) && all.some(inSeat) ? ask(all, false, true) : null;
+    if (!over) return null;
+    // (Find 24, the same town: that row took all three corps, and with Bandoeng won the campaign was over the month after. With
+    // one of the three it was 75%, and Batavia stood.) So the strongest of the seat's go alone, as few as leave it a good attack.
+    const from = over.go.filter(inSeat).sort((a, b) => weight(g, [b]) - weight(g, [a]) || a.id - b.id);
+    for (let n = 1; spare && n < from.length; n++) {
+      const few = ask(all.filter((c) => !inSeat(c) || from.indexOf(c) >= 0 && from.indexOf(c) < n), false, true);
+      if (few && Math.round(few.row.chance * 100) >= SURE * 100) return { ...few.row, guard: all.length - few.go.length, seat: true, sure: false };
+    }
+    return { ...over.row, seat: true, sure: false };
   }
   if (!spare) return whole.row;
   // (Yugoslavia, October 1942: 68% on Vojvodina with both corps of Zagreb, and the Italians beaten there walked into Zagreb the
