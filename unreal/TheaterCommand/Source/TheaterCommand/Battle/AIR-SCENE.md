@@ -4938,7 +4938,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast, a man
    seen against the flames.
 199. **One going down that hits another** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "have the other planes aware and try to avoid if
-   possible", "but have the physics be real that they can hit each other", "enemy planes going down can take out bombers to if they cant control it"; the row "flyCrashes", "Falling planes can hit others"). Until now a falling
+   possible", "but have the physics be real that they can hit each other", "enemy planes going down can take out bombers to if they cant control it"; the row "flyCrashes", "Falling planes can hit others", shipped on). Until now a falling
    aircraft was steered round the rest (item 94), and a bomber "struck by a falling aircraft" was only words.
    **The rules** (switch 'crash', src/battle/air/crash.ts; told as a battle opens, AirRulesArgs): each way down out of its pilot's hands is flown through the box step by step; where wing or fuselage of the one touches the other's, that
    bomber's crew has the time it takes to see it and pull; one who is not clear by then is lost too, told as a loss of her own ("struck", with the loss that struck her). No chance is written down for it anywhere. Over 240 raids: one
