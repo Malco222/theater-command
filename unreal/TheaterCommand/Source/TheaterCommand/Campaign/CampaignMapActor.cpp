@@ -20210,15 +20210,15 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	// point first and one always; the rest are still owed the frame after, and the photographer and the step player
 	// wait for them (bSquaresComing). A square taken away costs nothing and goes at once, as before.)
 	const int32 ShowSpread = TheaterSpeed::ShowSpread();
+	// (Waste, 25 December 2026, the whole-game thread's find: a square that has given Unreal's editing copy back
+	// (tc.Speed.LeanStill) has no points left there to count, so every such square would have passed in the one
+	// frame. The still mesh itself says what a showing still costs: every point of a model that keeps its copy, the
+	// very number counted here before; and of a lean one the points not yet in buffers and, while it is hidden, those
+	// the drawing thread will send to the chip again, at tc.Speed.LeanStillResend's share: all of them as it comes,
+	// so the squares come at the same pace with the switch off and on.)
 	auto PointsOf = [](UProceduralMeshComponent* Mesh)
 	{
-		int32 Points = 0;
-		for (int32 Section = 0; Mesh && Section < Mesh->GetNumSections(); ++Section)
-		{
-			const FProcMeshSection* Its = Mesh->GetProcMeshSection(Section);
-			Points += Its ? Its->ProcVertexBuffer.Num() : 0;
-		}
-		return Points;
+		return UTheaterStillMesh::OwedOf(Mesh);
 	};
 	bSquaresComing = false;
 	{

@@ -614,10 +614,13 @@ namespace
 				for (int32 Index = 0; Index < Mesh->GetNumSections(); ++Index)
 				{
 					const FProcMeshSection* Section = Mesh->GetProcMeshSection(Index);
-					if (Section && Section->bSectionVisible && Section->ProcIndexBuffer.Num() > 0)
+					// (25 December 2026: asked of the still mesh, which also knows a section whose editing copy has been
+					// given back, tc.Speed.LeanStill; of any other model, and with the switch off, the same two numbers as before)
+					const int32 Corners = UTheaterStillMesh::CornersOf(Mesh, Index);
+					if (Section && Section->bSectionVisible && Corners > 0)
 					{
-						Entry.Points += Section->ProcVertexBuffer.Num();
-						Entry.Triangles += Section->ProcIndexBuffer.Num() / 3;
+						Entry.Points += UTheaterStillMesh::PointsOf(Mesh, Index);
+						Entry.Triangles += Corners / 3;
 						++Entry.Sections;
 					}
 				}
