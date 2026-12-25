@@ -16,7 +16,13 @@
 #include "CampaignMapActor.generated.h"
 
 class UProceduralMeshComponent;
+struct FMapEar;
 struct FStreamableHandle;
+namespace MapAir
+{
+	struct Around;
+	struct Rules;
+}
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UTextRenderComponent;
@@ -300,6 +306,9 @@ public:
 
 	/** Called as the camera moves: decides which lettering is worth showing and turns the standards to face the viewer. */
 	void UpdateForCamera(float CameraDistance, float CameraYaw, const FVector& CameraFocus);
+
+	/** (Release 2, row mapair: Campaign/CampaignMapAir.cpp.) What would be heard from where the camera looks: a little of the ground round it and one kind of thing on it are looked at each frame, and noted in Ear. */
+	void HearAround(const FVector& Focus, float CameraDistance, const MapAir::Rules& R, FMapEar& Ear, MapAir::Around& Out) const;
 
 	/** One shared material per colour, so a hundred pieces of one nation cost one material. */
 	UMaterialInstanceDynamic* GetSolidMaterial(const FLinearColor& Color, float Roughness, float Metallic, float Glow = 0.0f);

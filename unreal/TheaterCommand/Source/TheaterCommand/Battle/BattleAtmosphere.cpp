@@ -1,6 +1,5 @@
 #include "Battle/BattleAtmosphere.h"
 
-#include "Battle/BattleScoreOgg.h"
 #include "Battle/LandJson.h"
 
 #include <algorithm>
@@ -88,111 +87,15 @@ namespace BattleAtmosphere
 
 	// The mixer
 
-	namespace
-	{
-		constexpr int StepFrames = 64;
-		/** A loop comes and goes over about this long, as the battles' other beds do. */
-		constexpr float RideSeconds = 1.2f;
-	}
+	/** A loop comes and goes over about this long, as the battles' other beds do. */
+	static constexpr float RideSeconds = 1.2f;
 
-	struct Mixer::State
-	{
-		BattleScore::Recording Loop[Beds];
-		/** Each loop starts elsewhere in itself, so that the same second of two of them never meets twice. */
-		int64_t At[Beds] = {};
-		float Level[Beds] = {};
-		float Whole = -1.0f;
-		float Piece[StepFrames * 2], Made[StepFrames * 2];
-		int Left = 0;
-	};
-
-	Mixer::Mixer() : S(std::make_unique<State>())
-	{
-		for (int B = 0; B < Beds; ++B)
-		{
-			Want[B].store(0.0f, std::memory_order_relaxed);
-			Shown[B].store(0.0f, std::memory_order_relaxed);
-		}
-	}
-	Mixer::~Mixer() = default;
-
-	bool Mixer::SetBed(Bed Which, std::vector<uint8_t> Ogg, std::string& OutError)
-	{
-		if (!S->Loop[Which].Open(std::make_shared<const std::vector<uint8_t>>(std::move(Ogg)), OutError)) return false;
-		S->At[Which] = S->Loop[Which].Length() / Beds * Which / StepFrames * StepFrames;
-		return true;
-	}
+	Mixer::Mixer() : Loops(Beds, RideSeconds) {}
 
 	void Mixer::Tell(const Around& A)
 	{
 		double Db[Beds];
 		Levels(A, R, Db);
-		for (int B = 0; B < Beds; ++B) Want[B].store(Db[B] <= Off ? 0.0f : static_cast<float>(std::pow(10.0, Db[B] / 20.0)), std::memory_order_relaxed);
-	}
-
-	void Mixer::SetLevel(float Gain, float Seconds)
-	{
-		LevelSeconds.store(Seconds, std::memory_order_relaxed);
-		WantLevel.store(std::max(0.0f, Gain), std::memory_order_relaxed);
-	}
-
-	void Mixer::Render(float* Out, int Frames)
-	{
-		State& T = *S;
-		for (int Done = 0; Done < Frames;)
-		{
-			if (T.Left == 0)
-			{
-				Step(T.Made);
-				T.Left = StepFrames;
-			}
-			const int Now = std::min(T.Left, Frames - Done);
-			std::copy_n(T.Made + (StepFrames - T.Left) * 2, Now * 2, Out + Done * 2);
-			T.Left -= Now;
-			Done += Now;
-		}
-	}
-
-	void Mixer::Step(float* To)
-	{
-		State& T = *S;
-		std::fill(To, To + StepFrames * 2, 0.0f);
-		constexpr float StepSeconds = static_cast<float>(StepFrames) / 48000.0f;
-		const float Ride = 1.0f - std::exp(-StepSeconds / (RideSeconds / 3.0f));
-		for (int B = 0; B < Beds; ++B)
-		{
-			if (!T.Loop[B].IsOpen()) continue;
-			const float Was = T.Level[B], Aim = Want[B].load(std::memory_order_relaxed);
-			float Is = Was + (Aim - Was) * Ride;
-			if (Aim == 0.0f && Is < 0.0003f) Is = 0.0f;
-			T.Level[B] = Is;
-			Shown[B].store(Is, std::memory_order_relaxed);
-			if (Was > 0.0f || Is > 0.0f)
-			{
-				// (a loop's length need not be a whole number of steps: its end and its beginning in one step)
-				const int First = static_cast<int>(std::min<int64_t>(StepFrames, T.Loop[B].Length() - T.At[B]));
-				T.Loop[B].Read(T.At[B], T.Piece, First);
-				if (First < StepFrames) T.Loop[B].Read(0, T.Piece + First * 2, StepFrames - First);
-				const float Slope = (Is - Was) / StepFrames;
-				for (int F = 0; F < StepFrames; ++F)
-				{
-					const float G = Was + Slope * static_cast<float>(F + 1);
-					To[F * 2] += T.Piece[F * 2] * G;
-					To[F * 2 + 1] += T.Piece[F * 2 + 1] * G;
-				}
-			}
-			T.At[B] = (T.At[B] + StepFrames) % T.Loop[B].Length();
-		}
-		const float WholeWant = WantLevel.load(std::memory_order_relaxed);
-		if (T.Whole < 0.0f) T.Whole = WholeWant;
-		const float Was = T.Whole, Move = std::min(1.0f, StepSeconds / std::max(0.001f, LevelSeconds.load(std::memory_order_relaxed) / 3.0f));
-		T.Whole += (WholeWant - T.Whole) * Move;
-		const float Slope = (T.Whole - Was) / StepFrames;
-		for (int F = 0; F < StepFrames; ++F)
-		{
-			const float G = Was + Slope * static_cast<float>(F + 1);
-			To[F * 2] *= G;
-			To[F * 2 + 1] *= G;
-		}
+		for (int B = 0; B < Beds; ++B) Loops.Want(B, Db[B] <= Off ? 0.0f : static_cast<float>(std::pow(10.0, Db[B] / 20.0)));
 	}
 }

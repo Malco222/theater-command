@@ -12,6 +12,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignMapAir.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
@@ -2586,6 +2587,7 @@ void ACampaignPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 		Fingers.Reset();
 	}
 	HushNarrator();
+	MapHeard.Reset(); // (release 2, row mapair)
 	// Leaving the game keeps the campaign.
 	if (ACampaignGameMode* Mode = GetMode())
 	{
@@ -10356,6 +10358,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		// (Release 2, weather.ts) The zones' plates over the map while the sky is what he is reading: THE WEATHER, an airfield, a raid.
 		Map->SetSkyView(bPageOpen && (Page.Id == TEXT("weather") || Page.Id == TEXT("airfield") || Page.Id == TEXT("raids")
 			|| Page.Id.StartsWith(TEXT("raid:")) || Page.Id.StartsWith(TEXT("plan:"))));
+		// ---- (Release 2, row mapair) What is heard of the ground the camera looks at, while the map is what he sees.
+		if (const ACampaignCameraPawn* const Ear = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			if (!MapHeard.IsValid())
+			{
+				MapHeard = MakeShared<FCampaignMapAir>();
+			}
+			const bool bMapSeen = IsMapShown() && !IsFightingLive() && GetViewTarget() == Ear && !Map->IsPutAway();
+			MapHeard->Tick(this, *Map, Ear->GetFocus(), Ear->GetDistance(), bMapSeen && CampaignSounds::IsOn(), DeltaTime);
+		}
+		// ---- (end release 2)
 	}
 	// (Speed, b414 mark 1.) An order the rules answered on their own thread: its answer is taken once it is in, and what
 	// follows it is laid on the table a step a frame.

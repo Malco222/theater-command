@@ -3084,6 +3084,7 @@ private:
 		// the map. Its board asks for no province with that switch off.)
 		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
 	}
+	TSharedPtr<class FCampaignMapAir> MapHeard; // (Release 2, row mapair: Campaign/CampaignMapAir.h) the campaign map's background
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;
