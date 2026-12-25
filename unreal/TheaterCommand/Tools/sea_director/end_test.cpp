@@ -120,6 +120,16 @@ int main()
 	Is(ShipEnd::Boards(Ship, 114.0, -57.0) < 4.8 && ShipEnd::Boards(Ship, 114.0, 57.0) > 8.0, "a destroyer's side: 4.5 m aft, 8.5 at her stem");
 	Ship.bFlat = true;
 	Is(ShipEnd::Boards(Ship, 230.0, 0.0) > 16.0, "a carrier's flight deck");
+	// Her burning oil: down the wind of her, whichever way she heads and it blows, and clear of her side.
+	for (int Head = 0; Head < 360; Head += 15)
+		for (int Wind = 5; Wind < 360; Wind += 10)
+		{
+			const double Rad = 0.017453292519943295, H = Head * Rad, From = Wind * Rad, Side = ShipEnd::OilSide(H, From);
+			const double East = Side * std::cos(H), North = -Side * std::sin(H);
+			Is(East * std::sin(From) + North * std::cos(From) < 1.0e-9, "her oil lies down the wind: heading " + std::to_string(Head) + ", wind from " + std::to_string(Wind));
+		}
+	for (const double Long : { 95.0, 114.0, 190.0, 270.0 })
+		Is(ShipEnd::OilOff(0.1 * Long, Long, 0.12 * Long) - 0.12 * Long > 0.05 * Long + 8.0, "her oil lies clear of her side");
 	if (Failed == 0) std::printf("end_test: %d checks passed, %d poses as before\n", Asked, Same);
 	return Failed == 0 ? 0 : 1;
 }

@@ -5575,7 +5575,10 @@ void ASeaBattle::LightRealSea()
 		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
 		if (Ship.Doing == SeaShow::Fate::Sinking && Stage->OilBurns(Ship.Key) && !SeaFires.Contains(StageOil + Ship.Key))
 		{
-			SeaFires.Add(StageOil + Ship.Key, FSeaFire{ FVector2D(Ship.At.X, Ship.At.Y), 0.6 * Long, Now, S.EndT + 60.0 });
+			// (beside her, where the stage laid it so: -TheaterSeaEpic=1)
+			FVector Beside = FVector::ZeroVector;
+			const FVector Lies = Stage->OilBeside(Ship.Key, Beside) ? BoardOf(Beside) : FVector(Ship.At.X, Ship.At.Y, 0.0);
+			SeaFires.Add(StageOil + Ship.Key, FSeaFire{ FVector2D(Lies.X, Lies.Y), 0.6 * Long, Now, S.EndT + 60.0 });
 		}
 		if (FSeaFire* Hers = Ship.Doing == SeaShow::Fate::Sinking && Stage->BurnsWhole(Ship.Key) ? SeaFires.Find(StageOil + Ship.Key) : nullptr)
 		{

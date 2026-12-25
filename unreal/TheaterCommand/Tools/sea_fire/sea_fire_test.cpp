@@ -435,6 +435,29 @@ namespace
 		return All > 0 ? static_cast<double>(Most) / static_cast<double>(All) : 0.0;
 	}
 
+	/** Burning oil laid along a heading (ShipFire with a row that has no "line": a sunk ship's, beside her) lies along it, as long and
+	 * as broad as one that lies as it likes. */
+	void CheckLies(const FxLamps::JsonRecipe& Recipe)
+	{
+		int Along = 0, Same = 0;
+		for (int K = 0; K < 12; ++K)
+		{
+			Battle Kit;
+			Begin(Kit, Recipe);
+			Kit.SetFilm(true, true);
+			const double Head = K * 2.0 * 3.14159265358979 / 12.0;
+			const Vec Ahead(std::cos(Head), std::sin(Head), 0.0);
+			Vec Long, Wide, LongAny, WideAny;
+			Kit.ShipFire(0.0, 3, Vec(100.0, 50.0, 0.0), 120.0, "sunk", Ahead * 60.0, 0.0);
+			Kit.OilFire(0.0, 4, Vec(100.0, 50.0, 0.0), 120.0, "sunk");
+			if (!Kit.OilSlick(3, Long, Wide) || !Kit.OilSlick(4, LongAny, WideAny)) continue;
+			Along += Long.Unit(Vec()).Dot(Ahead) > 0.9999 && std::fabs(Wide.Dot(Ahead)) < 1.0e-6 ? 1 : 0;
+			Same += std::fabs(Long.Length() - LongAny.Length()) < 1.0e-6 && std::fabs(Wide.Length() - WideAny.Length()) < 1.0e-6 ? 1 : 0;
+		}
+		Check("burning oil laid along a heading lies along it", Along == 12, std::to_string(Along) + " of 12");
+		Check("and is as long and as broad as any other", Same == 12, std::to_string(Same) + " of 12");
+	}
+
 	/** Seen from 5 km off, across the wind, a burning ship's smoke is one long trail, never a row of dark balls. */
 	void CheckHolds(const FxLamps::JsonRecipe& Recipe)
 	{
@@ -583,6 +606,7 @@ int main(int Count, char** Words)
 	CheckOffAgain(Recipe);
 	CheckRides(Recipe);
 	CheckHolds(Recipe);
+	CheckLies(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif

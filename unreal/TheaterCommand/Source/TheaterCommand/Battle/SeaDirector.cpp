@@ -986,6 +986,9 @@ namespace SeaDirector
 		}
 		// (upwind of her: her smoke and the fire's go away from the picture)
 		if (From.What != Kind::Column && From.What != Kind::Rise) Good += 0.35 * std::cos(Bear - In.Show->WindFrom());
+		// (and not over the oil that burns on the water beside a ship that goes down: AAirStage::OilBeside)
+		if (bEpic && (From.What == Kind::LastOf || From.What == Kind::Sinking) && Ship.Class != "ss")
+			Good -= 2.4 * std::clamp(2.5 * std::sin(Bear - H) * ShipEnd::OilSide(H, In.Show->WindFrom()) + 0.2, 0.0, 1.0);
 		if (bSun) Good += 0.3 * std::fabs(std::sin(Bear - SunFrom * Rad));
 		// (with the light on her side, the pictures that are of her and not of her shape)
 		if (bEpic && (From.What == Kind::Alongside || From.What == Kind::Broadside || From.What == Kind::UnderFire || From.What == Kind::NearMiss || From.What == Kind::Struck || From.What == Kind::Sinking || From.What == Kind::Passing || From.What == Kind::Bow))

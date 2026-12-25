@@ -143,6 +143,13 @@ is laid over the kit's recipe with this row only: `steam.vent` out of the filmed
 the filmed water (`Battle::FilmBoil`, `FilmVeil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off.
 They need the film's sheets (rows `seafire` and `splashfilm`); without those the painted ones stay.
 
+**Her burning oil.** The stage sets the oil of a ship that goes down burning as she comes to rest: a slick 0.6 of her length long and
+a quarter of it broad. It lay over her middle, which from a boat close by is a wall of flames with no ship to be seen, and the
+cloud's first drawings of these shots did not have it. With this row it lies along her, beside her, down the wind, where a slick drifts
+(`ShipEnd::OilSide`, `OilOff`; `AAirStage::BurnOil`, `OilBeside`), and the camera keeps to the other side: she goes down in front of the
+burning sea, and her men, who go over the side the wind comes from, are not in it. `film_test` holds that in every battle: of the film of
+a ship going down with her oil alight, less than a tenth has it before her. A ship ablaze from end to end (`burn`) keeps her own fire.
+
 **Her own pace.** The pursuit after a won fight runs at twice the pace, which put a cruiser under in five seconds. While the film
 shows a ship's end or a magazine the battle runs at its true pace, whatever the desk says (`Director::Holds`, `SeaLive::Action::Holds`),
 and goes back to the desk's at the cut; nothing of it is made good. Where the picture before was already of a great ship going
