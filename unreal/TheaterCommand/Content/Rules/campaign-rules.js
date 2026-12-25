@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6397e2102 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 35075791e 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -49805,6 +49805,7 @@
   function openingEffort(g2, nat, o) {
     openingWatch.tell?.({ turn: g2.turn, nat, on: o.enemy, what: "effort", why: o.why, tied: o.tied, with: o.with, friend: o.friend, ask: o.ask });
   }
+  var ofName = (name) => name.endsWith("s") ? `${name}'` : `${name}'s`;
   var nameOf3 = (g2, id) => id && g2.nations[id] ? theName(g2.nations[id]) : "its other enemies";
   var Name = (g2, id) => theName(g2.nations[id], true);
   function openingTold(g2, nat, o, at5) {
@@ -50066,7 +50067,7 @@
           );
           return "";
         }
-        const where2 = x === me ? "your frontier" : `the frontiers of ${nameOf3(g2, x)} and its allies, yours among them`;
+        const where2 = x === me ? "your frontier" : `your frontier, and ${ofName(nameOf3(g2, x))}`;
         warning(
           g2,
           "An army on your frontier",
@@ -72077,7 +72078,7 @@
     const stays = (u) => !u.dead && allied(g2, u.nat, me) && u.kind !== "eng" && !roomless(g2, u) && !off3.has(u) && (marchOf(g2, u) < 0 || g2.flags[`marchWait:${u.id}`] !== void 0);
     return (id) => {
       let wall = kept8.get(id);
-      if (wall === void 0) kept8.set(id, wall = g2.regions[id].units.length >= STACK && islandOf(g2, g2.regions[id]) === null && g2.regions[id].units.filter(stays).length >= STACK);
+      if (wall === void 0) kept8.set(id, wall = islandOf(g2, g2.regions[id]) === null && !roomForDivision(g2, g2.regions[id], me, g2.regions[id].units.filter(stays).length));
       return wall;
     };
   }
@@ -112584,6 +112585,7 @@
     }
     return haveOf(g2, nat, a.row.id) >= a.need - 1e-9 ? "done" : "open";
   }
+  var cutFrom = (g2, nat, r) => !r.nb.some((j) => allied(g2, nat, g2.regions[j].ctrl)) && !wayTo5(g2, nat, r, seasInReach2(g2, nat));
   var seatOf = (g2, r) => {
     const n = g2.nations[r.owner];
     return r.cap && n && n.capital === r.id ? n : null;
@@ -112610,6 +112612,8 @@
   var WAR_CAME = `${SET_ASIDE}the war has come`;
   var COMES_FIRST = " comes first.";
   var TOO_STRONG = `${SET_ASIDE}the enemy there is too strong for now`;
+  var IN_PERIL = `${SET_ASIDE}your own country is in danger`;
+  var NO_WAY = `${SET_ASIDE}no road or ship of yours reaches it now`;
   var frontFirst = (g2, foe) => `${SET_ASIDE}the war with ${theName(g2.nations[foe])}${COMES_FIRST.slice(0, -1)}`;
   var AIM_LEFT = "was not taken up";
   var aimOnlyLeft = (lines2) => lines2.some((t) => t.indexOf(`${AIM_NEWS}${AIM_LEFT}: `) >= 0 || t.indexOf(COMES_FIRST) >= 0 || t.indexOf(TOO_STRONG) >= 0) && !lines2.some((t) => t.indexOf(`${AIM_NEWS}is won: `) >= 0 || t.indexOf(WAR_CAME) >= 0);
@@ -112620,6 +112624,8 @@
   var THREADED = ["theatre", "road", "landing", "foothold", "goal"];
   var NOT_TAKEN = ["theatre", "hold", "relief"];
   var TO_TAKE = ["retake", "take", "capital", "bulge"];
+  var OUTWARD = ["take", "capital", "bulge", "road", "landing", "foothold", "goal"];
+  var inPeril2 = (g2, nat) => nat === g2.human && redAlarm(g2, nat);
   function judgeAims(g2, nat) {
     if (!nextAimOn(g2) || g2.flags["aim:open"] !== 1) return null;
     const me = g2.nations[nat], a = kept6(g2);
@@ -112657,6 +112663,12 @@
       tell5(g2, nat, TOO_STRONG, wordsOf2(g2, nat, a).title, a.at);
       return null;
     }
+    const lost = st === "done" ? "" : OUTWARD.includes(a.row.id) && inPeril2(g2, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g2, nat, g2.regions[a.at]) ? NO_WAY : "";
+    if (lost) {
+      close3(4);
+      tell5(g2, nat, lost, wordsOf2(g2, nat, a).title, a.at);
+      return null;
+    }
     if (st !== "done" && g2.turn <= a.by) return null;
     const won = st === "done";
     close3(won ? 1 : 2);
@@ -112686,13 +112698,13 @@
     return null;
   }
   function nextOf(g2, nat) {
-    const { spot, pressed } = standsAt(g2, nat), L3 = AIMS.ladder;
+    const peril = inPeril2(g2, nat), { spot, pressed } = peril ? { spot: "defence", pressed: true } : standsAt(g2, nat), L3 = AIMS.ladder;
     const last = kept6(g2), end2 = g2.flags["aim:end"], from2 = last && end2 !== 4 ? L3.indexOf(last.row) + 1 : 0;
     const row2 = (id) => L3.find((x) => x.id === id);
     const laid = (r, at5, need) => ({ row: r, at: at5, need, laid: g2.turn, by: g2.turn + clockOf(g2, r) - 1 });
     const notAt = (id) => last && (last.row.id === id || !NOT_TAKEN.includes(id)) ? last.at : -1;
     const make = (r, lean, as = spot) => {
-      const made2 = r && r.fits.includes(as) ? fromRow(g2, nat, r, notAt(r.id), as, lean) : null;
+      const made2 = r && r.fits.includes(as) && !(peril && OUTWARD.includes(r.id)) ? fromRow(g2, nat, r, notAt(r.id), as, lean) : null;
       return !r || !made2 || last && r === last.row && made2.at < 0 ? null : laid(r, made2.at, made2.need);
     };
     const pick5 = (fit4, chore) => {
@@ -112708,8 +112720,8 @@
       return !made2 || last && r === last.row && made2.at < 0 ? null : laid(r, made2.at, made2.need);
     };
     const beside = spot === "attack" || spot === "defence";
-    let a = null;
-    const front = last && end2 === 4 ? newFront(g2, nat) : void 0;
+    let a = peril ? make(row2("hold"), -1) : null;
+    const front = last && end2 === 4 && !peril ? newFront(g2, nat) : void 0;
     if (front) a = frontAim(g2, nat, front, pressed, notAt, laid);
     a = a ?? make(row2("relief"), -1);
     if (!a && last && end2 === 1 && THREADED.includes(last.row.id)) {
@@ -147841,10 +147853,18 @@
       x.moved = outcomeMen(f.region);
       x.weight += x.moved;
       if (reg.since < f.turn || side6(reg.ctrl) === side6(reg.prev)) continue;
-      if (f.code === "T" && !side6(reg.ctrl)) x.row.line = `${x.row.line} It was lost again before the month was out.`;
-      else if (f.code === "H" && !side6(reg.ctrl)) x.row.line = `${x.row.line} It was lost later in the month, without a battle.`;
-      else if (f.code === "L" && side6(reg.ctrl)) x.row.line = `${x.row.line} It was taken back before the month was out.`;
-      else if (f.code === "F" && side6(reg.ctrl)) x.row.line = `${x.row.line} It was taken later in the month, without a battle.`;
+      const row2 = x.row, now2 = side6(reg.ctrl), is = be(bareOf2.get(row2) ?? row2.place);
+      const ends = (tag, head, line) => {
+        row2.tag = tag;
+        row2.tone = now2 ? "good" : "bad";
+        row2.head = `${row2.place} ${is} ${head}`;
+        row2.line = `${row2.line} ${line}`;
+        row2.follows = row2.line;
+      };
+      if (f.code === "T" && !now2) ends("LOST", "taken and lost again", "It was lost again before the month was out.");
+      else if (f.code === "H" && !now2) ends("LOST", "lost", "It was lost later in the month, without a battle.");
+      else if (f.code === "L" && now2) ends("HELD", "lost and retaken", "It was taken back before the month was out.");
+      else if (f.code === "F" && now2) ends("WON", "taken", "It was taken later in the month, without a battle.");
     }
     const wonFrom = {}, lostTo = {};
     const tookFrom2 = {}, goneTo = {};
@@ -159150,7 +159170,7 @@
         kicker: `The war cabinet · ${turnToDate(s.turn).label}`,
         good: true,
         text: `${annexAsk(q)}. ${annexGain(q).join(" ")}${q.corps ? ` New corps would form: ${q.corps}.` : ""} ${annexCost(q)}`,
-        more: `Nothing happens unless you say so. The row ${annexRow(s)?.t ?? ANNEX_TITLE} on your list opens the page with your two answers.`,
+        more: `Nothing happens unless you say so. Open your list: its row ${annexRow(s)?.t ?? ANNEX_TITLE} leads to your two answers.`,
         facts: [{ label: "You would gain", value: q.what }],
         region: s.byName[q.from[0].ground[0]]?.id ?? capitalOfNat(me0)
       });

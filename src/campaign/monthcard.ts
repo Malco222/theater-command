@@ -1003,10 +1003,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     x.moved = outcomeMen(f.region);
     x.weight += x.moved;
     if (reg.since < f.turn || side(reg.ctrl) === side(reg.prev)) continue;
-    if (f.code === 'T' && !side(reg.ctrl)) x.row.line = `${x.row.line} It was lost again before the month was out.`;
-    else if (f.code === 'H' && !side(reg.ctrl)) x.row.line = `${x.row.line} It was lost later in the month, without a battle.`;
-    else if (f.code === 'L' && side(reg.ctrl)) x.row.line = `${x.row.line} It was taken back before the month was out.`;
-    else if (f.code === 'F' && side(reg.ctrl)) x.row.line = `${x.row.line} It was taken later in the month, without a battle.`;
+    // (Its head, its tag and the lead's sentence say how it ended too. Seen on the Mac, 25 December 2026: "Petsamo holds. The
+    // line holds where it stood." led the month in which Petsamo was starved out after the assault, with a province lost beside it.)
+    const row = x.row, now = side(reg.ctrl), is = be(bareOf.get(row) ?? row.place);
+    const ends = (tag: string, head: string, line: string): void => { row.tag = tag; row.tone = now ? 'good' : 'bad'; row.head = `${row.place} ${is} ${head}`; row.line = `${row.line} ${line}`; row.follows = row.line; };
+    if (f.code === 'T' && !now) ends('LOST', 'taken and lost again', 'It was lost again before the month was out.');
+    else if (f.code === 'H' && !now) ends('LOST', 'lost', 'It was lost later in the month, without a battle.');
+    else if (f.code === 'L' && now) ends('HELD', 'lost and retaken', 'It was taken back before the month was out.');
+    else if (f.code === 'F' && now) ends('WON', 'taken', 'It was taken later in the month, without a battle.');
   }
 
   // Provinces that changed hands without a battle of his: one count a front (below the front's own story, where there is one).
