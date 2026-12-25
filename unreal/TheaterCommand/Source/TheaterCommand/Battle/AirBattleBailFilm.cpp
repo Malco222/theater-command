@@ -53,7 +53,7 @@ void AAirBattle::BailLook(double Real, bool bRunning)
 	Told.Real = bRunning ? Real : 0.0;
 	Told.QuietFor = S.BailQuiet;
 	// (only the strategy camera's, as the last look back's: AirBattleCity.cpp)
-	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.ShipFilm.On() && !S.ClashFilm.On()
+	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.ShipFilm.On() && !S.ClashFilm.On() && !S.CrashFilm.On()
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (bWasOn || !S.Clock.bQuestion);
 	// (the bomb run's eye, until it has begun)
 	Told.bSoon = S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY);

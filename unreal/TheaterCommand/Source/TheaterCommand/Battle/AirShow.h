@@ -1319,6 +1319,14 @@ namespace AirShow
 		 */
 		void SetCrashes(bool bOn) { bCrashes = bOn; }
 		bool Crashes() const { return bCrashes; }
+		/** (For the film of one, Battle/AirCrashFilm, AIR-SCENE.md item 202; reading them changes nothing.) The meetings laid
+		 * and not yet seen to: who comes down on whom, and when they are to meet (air time, a little either way). */
+		struct Collision
+		{
+			int Faller = 0, Victim = 0;
+			double At = 0.0, In = 0.0; // (In: how long before that it was laid)
+		};
+		std::vector<Collision> CrashesToCome() const;
 		/**
 		 * "Ships throw up a wall of anti-aircraft fire" (release 2, pass 3 of 15 December 2026; Brian: "when the torpedo or
 		 * dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). On, while a dive bomber or

@@ -50,7 +50,7 @@ void AAirBattle::ClashLook(double Real, bool bRunning)
 	Told.Real = bRunning ? Real : 0.0;
 	Told.QuietFor = S.ClashQuiet;
 	// (only the strategy camera's, as a crew that bails out is: AirBattleBailFilm.cpp)
-	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.ShipFilm.On() && !S.BailFilm.On()
+	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.ShipFilm.On() && !S.BailFilm.On() && !S.CrashFilm.On()
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (S.ClashFilm.On() || !S.Clock.bQuestion);
 	// (the bomb run's eye, until it has begun)
 	Told.bSoon = S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY);

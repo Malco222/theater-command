@@ -397,7 +397,7 @@ namespace
 		const size_t Others = Tick.find("ShipLook(Real, Clocked > 0.0);"), Look = Tick.find("ClashLook(Real, Clocked > 0.0);"), Bail = Tick.find("BailLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
 		Check(Others < Look && Look < Bail && Bail < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Clock.bStrike || S.ClashFilm.On();") == 1,
 			"watched after the other shots and before a crew that bails out, the clock at the player's pace while it is on", "");
-		Check(Count(Aim, "S.ClashFilm.GiveUp();") == 1 && Count(Aim, ": bClash ? S.ClashFilm.Now() : S.BombEye.Now();") == 1 && Count(Scene, "S.ClashFilm.Now().Plane == P.Key)") == 1, "laid as the bomb run's eye is, the one it is with in its near shape, and given up at a hand on the camera", "");
+		Check(Count(Aim, "S.ClashFilm.GiveUp();") == 1 && Count(Aim, ": bClash ? S.ClashFilm.Now() : ") == 1 && Count(Scene, "S.ClashFilm.Now().Plane == P.Key)") == 1, "laid as the bomb run's eye is, the one it is with in its near shape, and given up at a hand on the camera", "");
 		Check(Count(Film, "!S.LookBack.On() && !S.ShipFilm.On() && !S.BailFilm.On()") == 1 && Count(City, "&& !S.ClashFilm.On()") == 1 && Count(Ships, "&& !S.ClashFilm.On()") == 1 && Count(Crew, "&& !S.ClashFilm.On()") == 1
 			&& Count(Film, "Told.bSoon = S.bBombEye") == 1, "never two shots at once, nor one just before the bomb run", "");
 	}

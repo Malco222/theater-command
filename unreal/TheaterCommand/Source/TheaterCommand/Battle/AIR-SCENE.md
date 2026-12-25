@@ -4979,3 +4979,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: the first attack, filmed: begins at air ... s, behind fighter ... as he goes in at bomber ...", "... beside bomber ...", "... in with fighter ...", "... over at air ... s".
    Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
    her, the formation large as it ends. Wrong: a wing across the lens, the camera swinging fast, the eye inside a cloud, a fighter who only flies past.
+202. **A collision, filmed** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "use the physics to make it realistic"; the row "flyCrashFilm",
+   "A collision, filmed", off until his card).
+   Where one going down strikes another (item 199) the strategy camera, a kilometre off, shows a few dots that touch. Once a battle the camera is taken for it (Battle/AirCrashFilm, AirBattleCrashFilm.cpp), 6 to 13 real seconds at x1, in one take:
+   it flies off the side of the bomber about to be struck, she large in the picture and the one who comes down at her in it too, from 1.3 to 2.9 air seconds before they meet; and stays with what is left of her for 3.4 more, or until the first of
+   her crew has left her: a crew that bails out, filmed (item 185), may begin there. The eye tries three distances, eight heights and eighteen ways round her, and takes the one that has them both with the sun on her, no cloud between, nobody
+   near and nothing across his way down.
+   Who strikes whom is the show's own (Show::CrashesToCome only tells it), and nothing of the show is changed by being watched. It needs the row "flyCrashes". Never while another shot has the camera, nor with a box 4.6 km or less from the
+   target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("ONE OF THEM IS OUT OF CONTROL", then "A COLLISION").
+   Off: -TheaterAirNoCrashFilm; for a run: -TheaterAirCrashFilm -TheaterAirCrashes -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen. TC_REBUILD: nothing.
+   The log: "Air battle: a collision, filmed: begins at air ... s, beside bomber ... as ... comes down at her.", "... they meet at air ... s.", "... over at air ... s".
+   Tests: air_crash_film_test, and the scene's side from its source. Look for: her near shape before they meet and her torn one after, the torn part drifting off in the picture. Wrong: the eye swinging fast, the one who falls shown only as he
+   hits her, a wing across the lens, the camera staying with an empty sky.

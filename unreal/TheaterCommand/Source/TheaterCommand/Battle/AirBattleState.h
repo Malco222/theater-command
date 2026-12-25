@@ -6,6 +6,7 @@
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
 #include "Battle/AirClashFilm.h"
+#include "Battle/AirCrashFilm.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
@@ -182,6 +183,13 @@ struct FAirBattleState
 	double ClashQuiet = 0.0;
 	FVector ClashAsked = FVector::ZeroVector;
 	std::vector<int> ClashHand;
+	/** (Release 2) The Battle rules card's "A collision, filmed" (FLandLive's rule "flyCrashFilm"): the same of a plane going
+	 * down that strikes another (AirBattleCrashFilm.cpp). Off, nothing of it runs. */
+	bool bCrashFilm = false;
+	AirCrashFilm CrashFilm;
+	double CrashQuiet = 0.0;
+	FVector CrashAsked = FVector::ZeroVector;
+	std::vector<int> CrashHand;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
