@@ -20,12 +20,11 @@ class UStaticMesh;
  * Here the same points and triangles go into the same buffers, in the same order, with the same settings and by the same
  * calls as in that fast build; only the editing format is left out. The one difference: that build keeps eight pairs of
  * texture coordinates a point whatever it is given, seven of them nought, and here it is the one pair that the ground's,
- * the leaves' and the things' materials read (28 bytes a point for 56). The mesh is drawn the same; it has no collision
- * and no editing copy, as before.
+ * the leaves' and the things' materials read (28 bytes a point for 56), or as many as a level is given (MoreUvs). The mesh
+ * is drawn the same; it has no collision and no editing copy, as before.
  *
- * (25 December 2026, tc.Speed.StraightCloth: a level may carry up to seven pairs, its own beside its points, and keep
- * them and its facings whole, as the dressed men's nearer sizes ask; and the filling, which is all but a tenth of a
- * millisecond of it, may be done ahead on any thread: Prepare there, Finish on the game thread. Build is the two in one.)
+ * (25 December 2026, tc.Speed.StraightCloth: the filling, which is all but a tenth of a millisecond of it, may be done
+ * ahead on any thread: Prepare there, Finish on the game thread. Build is the two in one.)
  */
 namespace StraightMesh
 {
@@ -52,12 +51,9 @@ namespace StraightMesh
 		TArray<FPoint> Points;
 		TArray<uint32> Corners; // (three a triangle: numbers in Points)
 		TArray<FSection> Sections;
-		/** More than the one pair of coordinates a point: Pairs of them (1 to 7), all of a point's together in Uvs, and
-		 * FPoint's Uv not read. One nought pair is laid after them: a material that asks for a pair past the last is given
-		 * the last, and the engine's build has noughts there. 0: the one pair, as the ground's. */
-		int32 Pairs = 0;
-		TArray<FVector2f> Uvs;
-		/** The coordinates kept in 32 bits a number and the facings in 16, not in half of that. */
+		/** Further texture coordinates past a point's own Uv, a list a channel, each as long as Points (none: the one pair). */
+		TArray<TArray<FVector2f>> MoreUvs;
+		/** Texture coordinates kept whole and facings fine, as a man near the eye needs; else in halfs and bytes. */
 		bool bFine = false;
 
 		/** The triangles laid from now on are drawn with material Ink. */
@@ -81,8 +77,10 @@ namespace StraightMesh
 		FBoxSphereBounds Bounds;
 	};
 
-	/** The buffers of a mesh made of these levels, the nearest first. On any thread. Not valid where a level has no
-	 * triangle. bCpuAccess: the mesh's own bAllowCPUAccess. */
+	/** Every level has its points, its triangles and its coordinates, whole. */
+	bool Sound(const TArray<FLevel>& Levels);
+	/** The buffers of a mesh made of these levels, the nearest first. On any thread. Not valid where they are not Sound.
+	 * bCpuAccess: the mesh's own bAllowCPUAccess. */
 	FFilled Prepare(const TArray<FLevel>& Levels, bool bCpuAccess);
 	/** A new mesh, its materials already given, with those buffers. On the game thread, once a mesh. False, and nothing
 	 * done, where they are not valid. */

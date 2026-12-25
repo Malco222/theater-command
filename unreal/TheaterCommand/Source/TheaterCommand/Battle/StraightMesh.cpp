@@ -18,28 +18,22 @@ namespace
 		FStaticMeshVertexBuffer& Ways = To.VertexBuffers.StaticMeshVertexBuffer;
 		FColorVertexBuffer& Paints = To.VertexBuffers.ColorVertexBuffer;
 		Places.Init(Count, true);
-		// (its own pairs and a nought one after them, or FPoint's one)
-		const uint32 Own = static_cast<uint32>(From.Pairs);
-		Ways.SetUseFullPrecisionUVs(From.bFine);
-		Ways.SetUseHighPrecisionTangentBasis(From.bFine);
-		Ways.Init(Count, Own > 0 ? Own + 1 : 1, true);
+		if (From.bFine)
+		{
+			Ways.SetUseFullPrecisionUVs(true);
+			Ways.SetUseHighPrecisionTangentBasis(true);
+		}
+		Ways.Init(Count, static_cast<uint32>(1 + From.MoreUvs.Num()), true);
 		Paints.Init(Count, true);
 		for (uint32 I = 0; I < Count; ++I)
 		{
 			const StraightMesh::FPoint& P = From.Points[static_cast<int32>(I)];
 			Places.VertexPosition(I) = P.At;
 			Ways.SetVertexTangents(I, P.Along, FVector3f::CrossProduct(P.Normal, P.Along).GetSafeNormal(), P.Normal);
-			if (Own == 0)
+			Ways.SetVertexUV(I, 0, P.Uv);
+			for (int32 C = 0; C < From.MoreUvs.Num(); ++C)
 			{
-				Ways.SetVertexUV(I, 0, P.Uv);
-			}
-			else
-			{
-				for (uint32 K = 0; K < Own; ++K)
-				{
-					Ways.SetVertexUV(I, K, From.Uvs[static_cast<int32>(I * Own + K)]);
-				}
-				Ways.SetVertexUV(I, Own, FVector2f::ZeroVector);
+				Ways.SetVertexUV(I, static_cast<uint32>(C + 1), From.MoreUvs[C][static_cast<int32>(I)]);
 			}
 			Paints.VertexColor(I) = P.Colour;
 		}
@@ -114,21 +108,36 @@ StraightMesh::FFilled::~FFilled() = default;
 StraightMesh::FFilled::FFilled(FFilled&& Other) = default;
 StraightMesh::FFilled& StraightMesh::FFilled::operator=(FFilled&& Other) = default;
 
+bool StraightMesh::Sound(const TArray<FLevel>& Levels)
+{
+	if (Levels.Num() == 0 || Levels.Num() > MAX_STATIC_MESH_LODS)
+	{
+		return false;
+	}
+	for (const FLevel& Level : Levels)
+	{
+		if (Level.Points.Num() == 0 || Level.Corners.Num() < 3 || Level.Corners.Num() % 3 != 0 || Level.Sections.Num() == 0)
+		{
+			return false;
+		}
+		for (const TArray<FVector2f>& Channel : Level.MoreUvs)
+		{
+			if (Channel.Num() != Level.Points.Num() || Level.MoreUvs.Num() > 7) // (Unreal keeps eight pairs a point at most)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 StraightMesh::FFilled StraightMesh::Prepare(const TArray<FLevel>& Levels, bool bCpuAccess)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(StraightMesh::Prepare);
 	FFilled Out;
-	if (Levels.Num() == 0 || Levels.Num() > MAX_STATIC_MESH_LODS)
+	if (!Sound(Levels))
 	{
 		return Out;
-	}
-	for (const FLevel& Level : Levels)
-	{
-		if (Level.Points.Num() == 0 || Level.Corners.Num() < 3 || Level.Corners.Num() % 3 != 0 || Level.Sections.Num() == 0
-			|| Level.Pairs < 0 || Level.Pairs >= MAX_STATIC_TEXCOORDS || Level.Uvs.Num() != Level.Points.Num() * Level.Pairs)
-		{
-			return Out;
-		}
 	}
 	// (a mesh's drawing data is made off the game thread by the engine's own loader too: nothing here is the card's yet)
 	Out.Drawn = MakeUnique<FStaticMeshRenderData>();

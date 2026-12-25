@@ -99,16 +99,23 @@ namespace
 		}
 		TArray<StraightMesh::FLevel> Levels;
 		StraightMesh::FLevel& To = Levels.AddDefaulted_GetRef();
-		To.Pairs = S.Uvs;
 		To.bFine = S.bFine;
 		To.Points.SetNumUninitialized(S.Points);
-		To.Uvs.SetNumUninitialized(S.Points * S.Uvs);
+		// (its pairs, the first a point's own, and a nought one after them: an ink that asks for a pair past the last is
+		// given the last, and the engine's build has noughts there)
+		To.MoreUvs.SetNum(S.Uvs);
+		for (int32 C = 0; C < S.Uvs; ++C)
+		{
+			To.MoreUvs[C].SetNumZeroed(S.Points);
+		}
+		const auto Pair = [&S](int32 C, int32 I) { return S.Uv[C].IsValidIndex(I) ? S.Uv[C][I] : FVector2f::ZeroVector; };
 		for (int32 I = 0; I < S.Points; ++I)
 		{
 			To.Points[I] = ShapePoint(S, I, U);
-			for (int32 C = 0; C < S.Uvs; ++C)
+			To.Points[I].Uv = Pair(0, I);
+			for (int32 C = 1; C < S.Uvs; ++C)
 			{
-				To.Uvs[I * S.Uvs + C] = S.Uv[C].IsValidIndex(I) ? S.Uv[C][I] : FVector2f::ZeroVector;
+				To.MoreUvs[C - 1][I] = Pair(C, I);
 			}
 		}
 		To.Begin(0);

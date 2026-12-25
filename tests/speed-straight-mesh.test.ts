@@ -43,9 +43,10 @@ describe('a land battle\'s still meshes handed straight to the drawing buffers',
     expect(ground).toMatch(/if \(StraightMesh::Build\(\*Made, Straight\)\)\s*\{\s*return Made;/);
     expect(ground).toContain('Made->BuildFromMeshDescriptions(Levels, Params);');
     // (Prepare hands back nothing filled, Finish then lays nothing and says so: Build is the two of them)
-    const refuse = between(straight, 'StraightMesh::FFilled StraightMesh::Prepare(', 'Out.Drawn = MakeUnique<FStaticMeshRenderData>();');
+    const refuse = between(straight, 'bool StraightMesh::Sound(', 'StraightMesh::FFilled StraightMesh::Prepare(');
     expect(refuse).toContain('Level.Corners.Num() < 3');
-    expect(refuse.match(/return Out;/g)).toHaveLength(2);
+    expect(refuse.match(/return false;/g)).toHaveLength(3); // (no level, one with nothing in it, one short of coordinates)
+    expect(straight).toMatch(/FFilled Out;\s*if \(!Sound\(Levels\)\)\s*\{\s*return Out;/);
     const nothing = between(straight, 'bool StraightMesh::Finish(', 'Made.NeverStream = true;');
     expect(nothing).toMatch(/if \(!Filled\.IsValid\(\)\)\s*\{\s*return false;/);
     expect(straight).toMatch(/bool StraightMesh::Build\([^)]*\)\s*\{\s*return Finish\(Made, Prepare\(Levels, Made\.bAllowCPUAccess\)\);\s*\}/);
