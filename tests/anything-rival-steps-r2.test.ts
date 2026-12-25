@@ -60,6 +60,8 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
   const japan = (p: Page): Row => p.sections.flatMap((s) => s.rows).find((x) => x.title === 'Japan')!;
   const attu = () => game().regions.find((x) => x.name === 'Attu')!;
 
+  // (Each case has a limit of its own: with other work on the machine the first ran out of the default one on the
+  // update manager's test build of 25 December 2026.)
   it('loads its five saved games as written, at Anything goes with the rival\'s demand on', () => {
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([
       'load\tusa-1939-12-japan-demands-attu.json\tdoes', 'load\tusa-1940-01-japan-held-off-at-attu.json\tdoes',
@@ -77,7 +79,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     expect(orders).toContain('press\tCOMPUTER COUNTRIES');
     expect(read('../unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp')).toContain('Add(TEXT("rivalrule"), TEXT("A rival\'s demand")');
     says('the switch "A rival\'s demand" reads ON');
-  });
+  }, 300_000);
 
   it('America, December 1939: the demand on the list, and the row that turns red', () => {
     load('usa-1939-12-japan-demands-attu');
@@ -93,7 +95,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     r = row('JAPAN DEMANDS ATTU');
     expect([todo()[0].t, r.tone]).toEqual(['JAPAN DEMANDS ATTU', 2]);
     says(`"${r.tip.slice(0, r.tip.lastIndexOf(' A press'))}"`);
-  });
+  }, 300_000);
 
   it('January 1940, answered: one division on Attu holds Japan off', () => {
     load('usa-1940-01-japan-held-off-at-attu');
@@ -111,7 +113,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     r = row('JAPAN IS HELD OFF AT ATTU', false);
     expect(r.tip).toContain('it lets the demand rest in 2 months');
     says('"it lets the demand rest in 2 months"');
-  });
+  }, 300_000);
 
   it('February 1940, never answered: Japan is at war for Attu and lands the month after', () => {
     load('usa-1940-02-japan-sails-for-attu');
@@ -128,7 +130,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     says('carries the band "Japan offers peace"');
     expect(todo().slice(0, 2).map((x) => x.t)).toEqual(['NEXT AIM: A FOOTHOLD IN FORMOSA', 'JAPAN OFFERS PEACE']);
     says('the row JAPAN OFFERS PEACE (second, under NEXT AIM: A FOOTHOLD IN FORMOSA)');
-  });
+  }, 300_000);
 
   it('March 1940: Attu is lost and Japan offers peace for it alone', () => {
     load('usa-1940-03-japan-offers-peace');
@@ -143,7 +145,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     says(`Under Japan: "${j.lines[j.lines.length - 2]}" and "${j.lines[j.lines.length - 1]}"`);
     expect(j.buttons.map((b) => [b.label, b.ok])).toEqual([['ACCEPT', true]]);
     says(`it ends "${p.note.slice(p.note.lastIndexOf('And once it holds'))}"`);
-  });
+  }, 300_000);
 
   it('April 1940: the last month its army stands still is red and says what comes, and ACCEPT ends it', () => {
     load('usa-1940-04-japan-last-month');
@@ -162,5 +164,5 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     month();
     expect([TC().view().date, game().nations.USA.atWar, attu().ctrl]).toEqual(['May 1940', [], 'JAP']);
     says('May 1940, no ERROR, America at peace, Attu in Japan\'s colour on the map');
-  });
+  }, 300_000);
 });
