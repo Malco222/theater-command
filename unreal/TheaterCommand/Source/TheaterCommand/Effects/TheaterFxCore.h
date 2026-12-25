@@ -641,6 +641,25 @@ namespace TheaterFx
 		void WoundOut(int Id);
 		/** How long such a hole smokes at most, seconds (0: no such row). */
 		double WoundFor(const char* Size) const;
+		/** An opening in a ship's side or deck that smoke comes out of, metres (AIR-SCENE.md item 177; Battle/ShipOpenings
+		 * says which of hers do). Way: the way it faces, level out of a side, up out of a hatch. Share: how thickly, 0 to 1.
+		 * After: seconds from the call until it begins; Seconds: how long it smokes from then on. Over: how far her side goes on
+		 * up above it; Out: how far what is above stands out past it, which the smoke has to get round. bFire: with fire
+		 * behind it. */
+		struct HullMouth
+		{
+			Vec At, Way = Vec(0.0, 0.0, 1.0);
+			double Wide = 1.0, High = 1.0, Share = 1.0, After = 0.0, Seconds = 50.0, Over = 0.0, Out = 0.0;
+			bool bFire = true;
+		};
+		/** Smoke out of a ship's own opening (the recipe's hull_smoke; without it, or without the filmed smoke, nothing, and
+		 * false): pushed out flat by the heat inside, bending up along her side, round what stands out above it and away on
+		 * the wind, with flames and a glow in the opening while Share is high. Id: the caller's own, one opening to an Id. It
+		 * smokes only while HullSmokeMove says where it is, once a frame (Goes: her velocity, metres a second). Dice of its own. */
+		bool HullSmoke(double Now, int Id, const HullMouth& Mouth);
+		void HullSmokeMove(double Now, int Id, const Vec& At, const Vec& Way, const Vec& Goes);
+		void HullSmokeOut(int Id);
+		bool HasHullSmoke() const { return bFilmSmoke && Has("hull_smoke.smoke_s.0"); }
 		/** A flak shell bursting at At, at the bombers' height: a soft flash of about 0.2 s off-centre in five to eight
 		 * see-through lobes of smoke in a crooked chain, longer along the wind, with thin wisps trailing downwind; it
 		 * hangs where it burst, drifts with the wind, greys and stretches, and is gone by about 9 s. Kind is an
@@ -749,6 +768,8 @@ namespace TheaterFx
 		 * her and lean aft, and her smoke is left to the air, so it streams astern while she has way on and stands up over her
 		 * as it comes off. Nothing for a fire that does not lie along a ship. */
 		void ShipFireMove(double Now, int Id, const Vec& At, const Vec& Lies, const Vec& Velocity);
+		/** No flames out of that fire's ship's sides but where the caller lights her own openings (HullSmoke). Right after ShipFire. */
+		void ShipFireShut(int Id);
 		/** One burning house of a burning block: where its flames stand, how big they are as a share of the row's, and how
 		 * many seconds after the fire was lit it catches. */
 		struct FireSeat
@@ -1661,6 +1682,18 @@ namespace TheaterFx
 		};
 		std::vector<SmokeHole> Holes;
 		static constexpr size_t MostHoles = 16;
+		/** An opening that smokes (Battle::HullSmoke), as HullSmokeMove last had it. */
+		struct SmokeMouth
+		{
+			int Id = 0;
+			HullMouth Is;
+			Vec At, Way; // where it was at Last, and the way it faced
+			double Born = 0.0, Ends = 0.0, Next = 0.0, NextFlame = 0.0, Last = 0.0;
+			Dice D = Dice(1);
+		};
+		std::vector<SmokeMouth> Mouths;
+		static constexpr size_t MostMouths = 160;
+		uint64_t MouthSeeds = 0; // (its own count, as WreckSeeds)
 		uint32_t RideNo = 0; // (the last number given to a moving fire for the pieces that lie on its ship)
 		int OwnColumns = 0; // (big fires given a column of their own so far: each takes an id above every caller's, for the column's width measure)
 		uint64_t Glances = 0; // (ricochets so far: with the place, the moment and the kit's seed, each one's own dice, so no two fly alike)
