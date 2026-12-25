@@ -2510,14 +2510,56 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		PointerWasY = G.PointerY;
 		PointerMoved = S.Real;
 	}
-	const bool bPointerRests = bClear && G.Armed.empty() && S.Real - PointerMoved > 2.0;
+	// (what an attack would cost, release 2 `odds`, is a few words to read: it stays longer)
+	const LandOdds::Read* Odds = G.Would == "ATTACK" ? G.Odds.Now() : nullptr;
+	const bool bPointerRests = bClear && G.Armed.empty() && S.Real - PointerMoved > (Odds ? 8.0 : 2.0);
+	constexpr double OddsH = 70.0;
+	const FSlateFontInfo OddsFace = Typed(11.0f, true, 30), OddsWhyFace = Serif(TEXT("Regular"), 13.0f);
+	auto OddsWide = [&]() -> double
+	{
+		return 22.0 + FMath::Max(WideOf(TEXT("ATTACK: ") + Wide(LandOdds::Head(*Odds)), OddsFace), FMath::Max(WideOf(Wide(LandOdds::Trade(*Odds)), OddsWhyFace), WideOf(Wide(LandOdds::Others(*Odds)), OddsWhyFace)));
+	};
+	// (ATTACK: COSTLY, and why in two lines, on a dark plate PW wide, over everything of his screen)
+	auto PaintOdds = [&](double PX, double PY, double PW)
+	{
+		const bool bGood = Odds->Says == LandOdds::Word::Good, bEven = Odds->Says == LandOdds::Word::Even;
+		const FString Told = TEXT("ATTACK: ");
+		Fill(PX, PY, PW, OddsH, FLinearColor(Plate.R, Plate.G, Plate.B, 0.92f), 31);
+		Fill(PX, PY, 3.0, OddsH, bGood ? Leaf : bEven ? Brass : Amber, 32);
+		Write(Told, PX + 11.0, PY + 6.0, OddsFace, BrightBrass, 32);
+		Write(Wide(LandOdds::Head(*Odds)), PX + 11.0 + WideOf(Told, OddsFace), PY + 6.0, OddsFace, bGood ? Leaf : bEven ? BrightBrass : Amber, 32);
+		Write(Wide(LandOdds::Trade(*Odds)), PX + 11.0, PY + 25.0, OddsWhyFace, Cream, 32);
+		Write(Wide(LandOdds::Others(*Odds)), PX + 11.0, PY + 44.0, OddsWhyFace, Muted, 32);
+	};
+	// (the pointer is on the tag of the very enemy asked about: its card is up, and the chances stand on it)
+	auto OddsOn = [&](int32 Block) -> bool { return Odds && Block >= 0 && GeneralHeld < 0 && Block == G.OddsFoe; };
 	if (!G.Would.empty() && G.PointerX >= 0.0 && !bPointerRests && !AfterAsking(&S) && !(bClear && G.bAllBackAsk))
 	{
 		const FVector2D At = Local(G.PointerX, G.PointerY);
 		const FString Words = Wide(G.Would);
 		const FSlateFontInfo Face = Typed(11.0f, true, 30);
-		Fill(At.X + 16.0, At.Y + 16.0, WideOf(Words, Face) + 12.0, 20.0, Plate, 10);
-		Write(Words, At.X + 22.0, At.Y + 17.0, Face, BrightBrass, 11);
+		if (Odds)
+		{
+			// (on its own plate by the pointer, clear of the reports; on the enemy's card instead where that is up: below)
+			if (!OddsOn(HoverBlock))
+			{
+				std::vector<LandOdds::Box> NewsTaken;
+				for (const FSlateRect& News : NewsBoxes)
+				{
+					if (News.Right > News.Left)
+					{
+						NewsTaken.push_back({ News.Left, News.Top, News.Right, News.Bottom });
+					}
+				}
+				const LandOdds::Box On = LandOdds::Place(At.X, At.Y, OddsWide(), OddsH, { 8.0, FieldTop, Size.X - 8.0, OrdersY - 8.0 }, NewsTaken);
+				PaintOdds(On.Left, On.Top, On.Right - On.Left);
+			}
+		}
+		else
+		{
+			Fill(At.X + 16.0, At.Y + 16.0, WideOf(Words, Face) + 12.0, 20.0, Plate, 10);
+			Write(Words, At.X + 22.0, At.Y + 17.0, Face, BrightBrass, 11);
+		}
 	}
 
 	// ---- The setup step's word, on the desk strip under the title band: one line in sentence case, then the woods'. ----
@@ -3189,7 +3231,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			PW = FMath::Max(PW, WideOf(Line, SaidFace));
 		}
 		PW += 20.0;
-		const double PH = 26.0 + 19.0 * Said.Num();
+		// (what an attack on it would cost, release 2 `odds`, at the card's foot)
+		const bool bOdds = OddsOn(Over->Block);
+		if (bOdds)
+		{
+			PW = FMath::Max(PW, OddsWide());
+		}
+		const double SaidH = 26.0 + 19.0 * Said.Num() + (bOdds ? 4.0 : 0.0), PH = SaidH + (bOdds ? OddsH : 0.0);
 		// (its tag as drawn this frame, where it has one; else the pointer)
 		const FTagBox* Box = nullptr;
 		for (const FTagBox& B : TagBoxes)
@@ -3250,6 +3298,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		for (int32 K = 0; K < Said.Num(); ++K)
 		{
 			Write(Said[K], PX + 10.0, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
+		}
+		if (bOdds)
+		{
+			PaintOdds(PX, PY + SaidH, PW);
 		}
 	}
 	return CardsH;

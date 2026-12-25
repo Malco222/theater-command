@@ -800,6 +800,12 @@ namespace
 		// scene's part, SLandBattleScreen::PaintPass the map. The rules' clock alone runs faster: no result changes. Off
 		// here; -TheaterLandRuleNextMoment turns it on for a run, -TheaterLandNoNextMoment off.)
 		{ TEXT("nextmoment"), TEXT("Go to the action, skip the quiet"), TEXT("While you command a battle, a small sign at the top says what is happening: a unit of yours in trouble, the first shots, a march that has ended. Press N, or the sign, and your view goes there. When all is quiet, N shows a staff map with both armies on the move and brings you back just before the next thing happens. No fight of your units is ever skipped, and any key stops it. Off: no sign, and you wait or speed the battle up yourself. Looks and controls only: no result changes."), TEXT("TheaterLandNoNextMoment"), false, TEXT("TheaterLandRuleNextMoment") },
+		// (release 2, 25 December 2026, from the same words of Brian's: the second find of the 80 battles played. Pointing at an
+		// enemy said ATTACK and nothing of what it would cost, and two thirds of what an attacker loses comes from the units
+		// beside the one he goes at. The rules are asked (TC.landOutlook, src/battle/land/outlook.ts: only what his staff may
+		// know) and the pointer says it, LandOdds the words. Words only: no result changes. Off here; -TheaterLandRuleOdds
+		// turns it on for a run, -TheaterLandNoOdds off.)
+		{ TEXT("odds"), TEXT("Say what an attack would cost"), TEXT("With up to three units in hand, point at an enemy unit you have met, and the pointer says whether attacking it is in your favor, about even, costly or a bad trade, and how many other enemy units can fire on you there. It only counts enemies you have met. Off: the pointer says ATTACK. Words only: no result changes."), TEXT("TheaterLandNoOdds"), false, TEXT("TheaterLandRuleOdds") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
@@ -1036,6 +1042,12 @@ bool FLandLive::TakeOne(std::string& OutDelta)
 void FLandLive::Order(const FString& CommandJson)
 {
 	Requests.Enqueue({ TEXT("order"), TEXT("landOrder"), TEXT("[") + CommandJson + TEXT("]"), CommandJson });
+	if (Wake) Wake->Trigger();
+}
+
+void FLandLive::Outlook(const FString& ArgumentsJson)
+{
+	Requests.Enqueue({ TEXT("outlook"), TEXT("landOutlook"), ArgumentsJson, ArgumentsJson });
 	if (Wake) Wake->Trigger();
 }
 

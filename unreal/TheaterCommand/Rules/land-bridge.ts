@@ -50,6 +50,11 @@
 //   TC.landCutWhy(id, x?, y?)              -> { why }: why that tank block of his may not cut a gap there (null where it may)
 //   TC.landSmokeWhy(id, x0?, y0?, x1?, y1?) -> { why }: why that block of his may not lay smoke along that line (null where
 //                                             it may); with no point or line, whether it may at all
+//   TC.landOutlook([ids], target)          -> { ok, note }: what sending those blocks of his at that enemy would be like, for
+//                                             the words by his pointer (the screen's row "odds"): "costly 1.8 3" (good, even,
+//                                             costly or dear; what he would lose for each one the enemy loses, about; the
+//                                             enemy's other units that could fire on them there), or "" where nothing honest
+//                                             can be said. It changes nothing in the battle
 //   TC.landCanPlace(id, x, y)              -> { ok, why }: whether a block may stand there in the setup step
 //   TC.landPlace(id, x, y, face)           -> { ok, why }: places it; the next delta starts the men again (reset)
 //   TC.landPlaceMany([[id, x, y, face], ...]) -> { ok, why, id?, who? }: places several as one act, all or none; a
@@ -227,6 +232,11 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
 
   landSmokeWhy(id: number, x0?: number | null, y0?: number | null, x1?: number | null, y1?: number | null) {
     return { why: need().smokeWhy(Number(id), x0 ?? undefined, y0 ?? undefined, x1 ?? undefined, y1 ?? undefined) };
+  },
+
+  landOutlook(ids: number[], target: number) {
+    const o = need().outlook((ids ?? []).map(Number), Number(target));
+    return { ok: true, note: o ? `${o.word} ${o.price.toFixed(1)} ${o.near}` : '' };
   },
 
   landCanPlace(id: number, x: number, y: number) {
