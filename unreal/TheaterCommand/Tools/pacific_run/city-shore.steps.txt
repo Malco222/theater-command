@@ -23,7 +23,8 @@ press	BY SEA	does
 # tinted; Manila itself, which American troops hold, is NOT
 look-at	Manila near
 # 005: a right-click on Manila: no card opens, and the note says "American troops hold the city of Manila, and no force
-# storms a held city straight from its ships. Land on a shore beside it, at Legaspi, Lingayen or Bataan, and march in."
+# storms a held city straight from its ships. Land on a shore beside it, at Lingayen, Bataan or Legaspi, and march in."
+# (Lingayen first: the shore this force's own landing card rates best. Legaspi last: its card reads "Ashore, then cut off".)
 order-province	Manila
 # 006: a right-click on Lingayen: the card "Land at Lingayen?" opens. Its first line: "War was declared this month:
 # the defenders are caught unready, and no fleet can stop the crossing." The odds on it are long in Japan's favour (in

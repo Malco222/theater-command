@@ -3,7 +3,9 @@
 // a force landed straight into Manila, which two divisions held, and the Philippines were over in one press. Here: the
 // refusal and its words, the shores it sends the force to, what is left as it was (an empty city, a city alone on its
 // rock, neutral ground round a city, airborne troops), a staff's planned landing, where the rule reads, what the switch
-// leaves alone when off, the bridge, and the C++ rows (NOT COMPILED where they were written).
+// leaves alone when off, the bridge, and the C++ rows (NOT COMPILED where they were written). And, from the playtest
+// by hand of 25 December 2026: the refusal is asked last and tells a player nothing of a city out of his reach; the
+// shores it names to him are the ones his own landing card lets this force reach, the best card first.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -47,8 +49,8 @@ function war(on: boolean): { g: Game; manila: Region; from: Region; c: Corps; li
   const manila = g.byName.Manila;
   const from = g.regions.find((r) => r.owner === 'JAP' && r.ctrl === 'JAP' && !!r.port && !!seaPath(g, 'JAP', r, manila, { max: NAVY.landing.range, surprise: true }))!;
   const c = corps(g, 'JAP', from, 'Landing Force');
-  const near = shoresBeside(g, 'JAP', manila).slice(0, CITYSHORE.names).map((r) => r.name);
-  const line = `American troops hold the city of Manila, and no force storms a held city straight from its ships. Land on a shore beside it, at ${near.slice(0, -1).join(', ')} or ${near[near.length - 1]}, and march in.`;
+  // (What the player is told: the shores this force's own landing card lets it reach, the best card first.)
+  const line = 'American troops hold the city of Manila, and no force storms a held city straight from its ships. Land on a shore beside it, at Lingayen, Legaspi or Bataan, and march in.';
   return { g, manila, from, c, line };
 }
 
@@ -71,7 +73,6 @@ describe('a landing in a city that enemy troops hold', () => {
   it('with it on the landing is refused, in a sentence that names the shores beside the city', () => {
     const { g, manila, from, c, line } = war(true);
     expect(whyNotLand(g, [c], manila)).toBe(line);
-    expect(line).toMatch(/at \w+, \w+ or \w+, and march in\.$/);
     const res = landCorps(g, [c], manila);
     expect([res.ok, res.why]).toEqual([false, line]);
     expect(c.reg).toBe(from.id);
@@ -83,7 +84,7 @@ describe('a landing in a city that enemy troops hold', () => {
     expect(whyNotLand(g, [c], shore)).toBeNull();
     expect(landCorps(g, [c], shore).ok).toBe(true);
   });
-  it('the shore the fewest enemy divisions hold is named first', () => {
+  it('to a staff, which reads no sentence, the shore the fewest enemy divisions hold comes first', () => {
     const { g, manila } = war(true);
     const first = shoresBeside(g, 'JAP', manila);
     for (const r of first) empty(g, r);
@@ -155,16 +156,87 @@ describe('what is left as it was', () => {
   });
   it('airborne troops are never told of it', () => {
     const { g, manila, c, line } = war(true);
+    expect(whyNotLand(g, [c], manila)).toBe(line);
     (c as { airborne?: boolean }).airborne = true;
-    expect(cityShutLine(g, 'JAP', manila)).toBe(line);
-    expect(whyNotLand(g, [c], manila)).not.toBe(line);
+    expect(cityShutLine(g, 'JAP', manila)).not.toBeNull();
+    expect(whyNotLand(g, [c], manila) ?? '').not.toContain('storms a held city');
   });
   it('a country at peace with the city\'s holders is told what it always was', () => {
     const { g, manila, from } = war(true);
     const other = corps(g, 'JAP', from, 'Second Force');
     const peace = loadGame(saveGame(g))!;
     expect(cityShut(peace, 'GER', manila)).toBe(false);
-    expect(whyNotLand(g, [other], manila)).toBe(cityShutLine(g, 'JAP', manila));
+    expect(whyNotLand(g, [other], manila)).toBe(war(true).line);
+  });
+});
+
+describe('what the refusal tells a player (the playtest by hand of 25 December 2026)', () => {
+  // (The month after war was declared: no surprise, so the sea and the sky are asked as in any month.)
+  const later = (on: boolean) => { const w = war(on); w.g.turn += 1; for (const x of w.g.corps) x.ap = x.apMax; return w; };
+  it('is asked last: a force that could not sail there anyway is told what it always was, word for word, held city or not', () => {
+    const { g, manila, c } = later(true);
+    // A port of Japan's out of a landing's reach of Manila.
+    const far = g.regions.find((r) => r.owner === 'JAP' && r.ctrl === 'JAP' && !!r.port && r.seas.length > 0 && !seaPath(g, 'JAP', r, manila, { max: NAVY.landing.range }))!;
+    const other = corps(g, 'JAP', far, 'Far Force');
+    const on = whyNotLand(g, [other], manila);
+    expect(on).not.toBeNull();
+    expect(on).not.toContain('hold the city');
+    setCityShore(g, false);
+    expect(whyNotLand(g, [other], manila)).toBe(on);
+    setCityShore(g, true);
+    // And with the city emptied, the same words: the answer does not turn on who stands in it.
+    empty(g, manila);
+    expect(whyNotLand(g, [other], manila)).toBe(on);
+    // A force with no shipping at all is told of its shipping, not of the city.
+    const { g: g2, manila: m2, c: c2 } = later(true);
+    g2.nations.JAP.sealift = 0;
+    expect(whyNotLand(g2, [c2], m2)).toBe('Japan has no shipping for a landing.');
+    expect(c.nat).toBe('JAP');
+  });
+  it('a force that has moved this month is told so, not whether the city is held', () => {
+    const { g, manila, c } = later(true);
+    c.ap = 0;
+    expect(whyNotLand(g, [c], manila)).toBe('Only corps that have not moved this month can embark.');
+  });
+  it('names only the shores this force can land on, the best card first', () => {
+    const { g, manila } = war(true);
+    const all = shoresBeside(g, 'JAP', manila, true);
+    expect(all.map((r) => r.name)).toEqual([...all].sort((a, b) => a.id - b.id).map((r) => r.name));
+    const says = (card: (x: Region) => { why: string | null; rank: number }): string => cityShutLine(g, 'JAP', manila, card)!.replace(/^.*ships\. /, '');
+    // One shore open to it: that one alone.
+    expect(says((x) => (x.name === 'Bataan' ? { why: null, rank: 3 } : { why: 'The Luzon Sea is closed to your troopships.', rank: 0 }))).toBe('Land on a shore beside it, at Bataan, and march in.');
+    // All open: by the card's rank, then as the map lists them.
+    const rank: Record<string, number> = { Lingayen: 0.01, Bataan: 1.2, Legaspi: 3 };
+    expect(says((x) => ({ why: null, rank: rank[x.name] }))).toBe('Land on a shore beside it, at Lingayen, Bataan or Legaspi, and march in.');
+    expect(says(() => ({ why: null, rank: 1 }))).toBe(`Land on a shore beside it, at ${all[0].name}, ${all[1].name} or ${all[2].name}, and march in.`);
+  });
+  it('where the force can land on none of them it says so, with what bars the first as the map lists them', () => {
+    const { g, manila } = war(true);
+    const all = shoresBeside(g, 'JAP', manila, true).map((r) => r.name);
+    const line = cityShutLine(g, 'JAP', manila, (x) => ({ why: `The sea off ${x.name} is closed to your troopships.`, rank: 0 }))!;
+    expect(line).toBe(`American troops hold the city of Manila, and no force storms a held city straight from its ships. The shores beside it are ${all[0]}, ${all[1]} and ${all[2]}, and this force can land on none of them this month. ${all[0]}: The sea off ${all[0]} is closed to your troopships.`);
+    // One shore beside it, and that one barred.
+    for (const name of all.slice(1)) { const r = g.byName[name]; empty(g, r); r.ctrl = 'SWE'; }
+    expect(shoresBeside(g, 'JAP', manila, true).map((r) => r.name)).toEqual([all[0]]);
+    expect(cityShutLine(g, 'JAP', manila, () => ({ why: 'No.', rank: 0 }))).toBe(`American troops hold the city of Manila, and no force storms a held city straight from its ships. The shore beside it is ${all[0]}, and this force cannot land there this month. No.`);
+  });
+  it('the order it names them in is the landing card\'s, which follows no count of the troops there he could not read from that card', () => {
+    const { g, manila, c, line } = war(true);
+    expect(whyNotLand(g, [c], manila)).toBe(line);
+    // A strong army set down at Lingayen: the staff's own order puts it last; the player's sentence follows his card.
+    corps(g, 'USA', g.byName.Lingayen, 'Beach Army', 9);
+    corps(g, 'USA', g.byName.Lingayen, 'Second Beach Army', 9);
+    expect(shoresBeside(g, 'JAP', manila)[2].name).toBe('Lingayen');
+    const told = whyNotLand(g, [c], manila)!;
+    expect(told).toMatch(/^American troops hold the city of Manila, and no force storms a held city straight from its ships\. Land on a shore beside it, at /);
+    expect(told.indexOf('Lingayen')).toBeGreaterThan(told.indexOf('Legaspi'));
+  });
+  it('a computer staff is refused as before, in the staff\'s own words', () => {
+    const { g, manila, c } = war(true);
+    g.human = 'USA';
+    expect(whyNotLand(g, [c], manila)).toBe(cityShutLine(g, 'JAP', manila));
+    expect(cityShutLine(g, 'JAP', manila)).toMatch(/at \w+, \w+ or \w+, and march in\.$/);
+    expect(landCorps(g, [c], manila).ok).toBe(false);
   });
 });
 

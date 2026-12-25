@@ -81,7 +81,7 @@ describe('the picture steps of Cities are not stormed from the sea say what the 
     const c = xi();
     expect(orders).toContain('order-province\tManila');
     const why = (TC().bySeaWhy([c.id], at('Manila').id) as { why: string }).why;
-    expect(why).toBe('American troops hold the city of Manila, and no force storms a held city straight from its ships. Land on a shore beside it, at Legaspi, Lingayen or Bataan, and march in.');
+    expect(why).toBe('American troops hold the city of Manila, and no force storms a held city straight from its ships. Land on a shore beside it, at Lingayen, Bataan or Legaspi, and march in.');
     says(`"${why}"`);
     expect(orders).toContain('order-province\tLingayen\tcard');
     const card = TC().landingPlan([c.id], at('Lingayen').id) as Card;

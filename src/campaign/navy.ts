@@ -53,7 +53,7 @@ import { PACIFIC, coversBeaches, hopAims, hopShores, keepersOf, pacificGround, r
 import { lostOverSea } from './staff';
 import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
-import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
+import { aloneLine, allied, thornGround, assess, atWar, capture, chanceOn, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
 import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { placesTaken } from './postroom';
 import { traitFleet, traitSeaLoss } from './traits';
@@ -61,7 +61,7 @@ import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, g
 import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
-import { cityShutLine } from './cityshore';
+import { cityShutLine, type BesideCard } from './cityshore';
 import { trueWatchOn } from './truewatch';
 import { landingsFor } from './difficulty';
 import { armHooks } from './armhooks';
@@ -1623,9 +1623,6 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (allied(g, nat, to.ctrl) || cs.some((c) => !atWar(g, c.nat, to.ctrl))) return `${to.name} is not enemy ground.`;
   // (Nor on ground the enemy's troops stand on by agreement with an owner any country of the force is at peace with: far.ts.)
   for (const c of cs) if (stationBars(g, c.nat, to)) return whyStationBars(g, c.nat, to);
-  // (Release 2, cityshore.ts: nor from the sea in a city enemy troops hold, where there is ground beside it to come by. Null with that switch off.)
-  const city = cityShutLine(g, nat, to);
-  if (city) return city;
   // (Release 2, postroom.ts, behind its switch: guard posts of the force are not among the five. Off: cs.length.)
   if (placesTaken(g, cs) > STACK) return `No more than ${STACK} corps can go ashore in one place.`;
   // (A row that goes with a corps of the force sails in that corps' lift: rider b604 to ruling 234, stations.ts.)
@@ -1639,8 +1636,31 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (!seaPath(g, nat, from, to, { max: NAVY.landing.range, surprise: surpriseOn(g, nat, to) })) return laneWhy(g, nat, from, to, laneBar(g, nat, from, to, surpriseOn(g, nat, to)));
   // Troopships cannot cross under an enemy sky. Only surprise, or winning the sky over the beach, gets them there.
   if (!surpriseOn(g, nat, to) && skyDenies(g, nat, to.id)) return `${g.nations[to.ctrl].adj} fighters still hold the sky over ${to.name}, and no invasion fleet can cross under them. Win the sky there first.`;
+  // (Release 2, cityshore.ts: nor from the sea in a city enemy troops hold, where there is ground beside it to come by.
+  // Null with that switch off. Asked of a force that could otherwise sail there, after the ships, the sea and the sky:
+  // asked before them it told a player from any port on earth whether a city he could not see was held, where his
+  // landing card says as much only of a shore within his reach. To him it names the shores beside the city that this
+  // force's own card lets it reach: besideCard.)
+  const city = cityShutLine(g, nat, to, nat === g.human ? (x) => besideCard(g, cs, x) : undefined);
+  if (city) return city;
   // (The island's room is asked last, of a force that could otherwise sail: every older refusal is said as it was.)
   return islandFull(g, cs, to);
+}
+
+/**
+ * What a force's own landing card says of a shore beside a city that is shut to it (cityshore.ts cityShutLine): why
+ * it cannot land there; or how good a landing it is, the lower the better, as the card's own headline ranks it: a sea
+ * behind the beach that stays open before a contested one, an island held on what the force carries, and a beach the
+ * enemy can cut off; within each the better chance on the beach first; and a fight all but lost last of all. The sea
+ * as the force's own side knows it. It reads the plan and changes nothing.
+ */
+function besideCard(g: Game, cs: Corps[], x: Region): BesideCard {
+  const p = planLanding(g, cs, x);
+  if (p.why) return { why: p.why, rank: 0 };
+  const h = p.hold ? { ...p.hold, ...(p.hold.known ? { open: p.hold.known.open, contested: p.hold.known.contested } : {}) } : null;
+  const sea = !h || (h.open && !h.contested) ? 0 : h.open ? 1 : h.island ? 2 : 3;
+  const beach = p.assess ? chanceOn(p.assess.odds, p.assess.dice) : 1;
+  return { why: null, rank: (beach < 0.3 ? 10 : 0) + sea + (1 - beach) * 0.999 };
 }
 
 /**

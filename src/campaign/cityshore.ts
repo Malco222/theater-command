@@ -13,6 +13,12 @@
 // One refusal in navy.ts whyNotLand, which every landing passes, the player's and a computer staff's alike; and one
 // list in ai.ts landings, so that a landing a staff's plan names for a shut city goes ashore beside it.
 //
+// (The playtest by hand of 25 December 2026.) The refusal is asked last, of a force that could otherwise sail there,
+// so that it tells a player no more of a city than his landing card would: asked first it answered from any port on
+// earth whether Tokyo was held. And it names to him only the shores beside the city that this force's own landing
+// card lets it reach, the best card first (never "the least held first", which gave true strengths away); where the
+// force can reach none of them it says so, with what bars the first.
+//
 // Behind the flag 'cityshore', in the grand campaign at the stops the table names, on the chart that reaches the far
 // side (as secondwave.ts reads). It keeps nothing: a save has no new field. With the switch off nothing here is read.
 //
@@ -59,13 +65,13 @@ export function cityShut(g: Game, nat: string, to: Region): boolean {
 /**
  * The enemy shores beside a city that is shut to a country, where a force could land in its place: on a coast, held by
  * an enemy of that country, and not themselves shut. The one the fewest enemy divisions hold comes first, then as the
- * map lists them. Empty where the city is not shut.
+ * map lists them: a staff's order. `plain`: as the map lists them, for a sentence said to a player, who is not to
+ * read strengths out of an order. Empty where the city is not shut.
  */
-export function shoresBeside(g: Game, nat: string, to: Region): Region[] {
+export function shoresBeside(g: Game, nat: string, to: Region, plain = false): Region[] {
   if (!cityShut(g, nat, to)) return [];
-  return ways(g, nat, to)
-    .filter((x) => x.seas.length > 0 && atWar(g, nat, x.ctrl) && !cityShut(g, nat, x))
-    .sort((a, b) => heldBy(g, nat, a) - heldBy(g, nat, b) || a.id - b.id);
+  const out = ways(g, nat, to).filter((x) => x.seas.length > 0 && atWar(g, nat, x.ctrl) && !cityShut(g, nat, x));
+  return plain ? out.sort((a, b) => a.id - b.id) : out.sort((a, b) => heldBy(g, nat, a) - heldBy(g, nat, b) || a.id - b.id);
 }
 
 /**
@@ -78,18 +84,35 @@ export function planShores(g: Game, nat: string, names: string[]): string[] {
   return beside.length ? [...names, ...beside] : names;
 }
 
-const anyOf = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] ?? '');
+const listOf = (names: string[], last: string): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}` : names[0] ?? '');
+const anyOf = (names: string[]): string => listOf(names, 'or');
+
+/** What a force's own landing card says of a shore beside a shut city: why it cannot land there, or null and how good a landing it is (the lower the better). */
+export interface BesideCard { why: string | null; rank: number }
 
 /**
  * Why a force of this country may not land from the sea in this place, in a sentence, or null: the place is a city
  * that is shut to it. It says how to come at the city: by the ground its own side already holds beside it, by a shore
- * beside it, or by land from further off.
+ * beside it, or by land from further off. `card`, for a sentence said to a player: what the force's own landing card
+ * says of a shore (navy.ts besideCard). With it only the shores the force can land on are named, the best card first;
+ * where it can land on none, the sentence names them as the map lists them and says what bars the first. Without it
+ * (a computer staff, which reads no sentence) the shores beside the city, the least held first.
  */
-export function cityShutLine(g: Game, nat: string, to: Region): string | null {
+export function cityShutLine(g: Game, nat: string, to: Region, card?: (x: Region) => BesideCard): string | null {
   if (!cityShut(g, nat, to)) return null;
+  const S = CITYSHORE.says;
   const holder = to.units.find((u) => !u.dead && atWar(g, u.nat, nat))!.nat;
-  const own = ways(g, nat, to).filter((x) => allied(g, nat, x.ctrl)), shores = shoresBeside(g, nat, to);
-  const named = (rs: Region[]): string => anyOf(rs.slice(0, CITYSHORE.names).map((x) => placeName(x.name)));
-  const how = own.length ? fill(CITYSHORE.says.march, { near: named(own) }) : shores.length ? fill(CITYSHORE.says.beside, { near: named(shores) }) : CITYSHORE.says.round;
-  return fill(CITYSHORE.says.shut, { Holder: g.nations[holder]?.adj ?? 'Enemy', place: placeName(to.name), how });
+  const own = ways(g, nat, to).filter((x) => allied(g, nat, x.ctrl)), shores = shoresBeside(g, nat, to, !!card);
+  const names = (rs: Region[]): string[] => rs.slice(0, CITYSHORE.names).map((x) => placeName(x.name));
+  let how: string;
+  if (own.length) how = fill(S.march, { near: anyOf(names(own)) });
+  else if (!shores.length) how = S.round;
+  else if (!card) how = fill(S.beside, { near: anyOf(names(shores)) });
+  else {
+    const asked = shores.map((x, i) => ({ x, i, ...card(x) }));
+    const open = asked.filter((a) => a.why === null).sort((a, b) => a.rank - b.rank || a.i - b.i).map((a) => a.x);
+    how = open.length ? fill(S.beside, { near: anyOf(names(open)) })
+      : fill(shores.length > 1 ? S.none : S.noneOne, { near: listOf(names(shores), 'and'), shore: placeName(asked[0].x.name), why: asked[0].why ?? '' });
+  }
+  return fill(S.shut, { Holder: g.nations[holder]?.adj ?? 'Enemy', place: placeName(to.name), how });
 }

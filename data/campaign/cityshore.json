@@ -14,6 +14,6 @@
     "shut": "{Holder} troops hold the city of {place}, and no force storms a held city straight from its ships. {how}",
     "beside": "Land on a shore beside it, at {near}, and march in.",
     "march": "March in from {near}.",
-    "round": "Come at it by land."
+    "round": "Come at it by land.", "none": "The shores beside it are {near}, and this force can land on none of them this month. {shore}: {why}", "noneOne": "The shore beside it is {near}, and this force cannot land there this month. {why}"
   }
 }
