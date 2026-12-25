@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of be75665a0 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b6cc45654 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -149987,6 +149987,7 @@
   var PEACE_HEAD = /^Peace between .+ and .+$/;
   var HONOUR_ROWS = 3;
   var RAIDED_ROWS = 3;
+  var NOBODY_MET = /: 0 \S+(?: \S+)? aircraft destroyed, 0 aircraft lost\./;
   var TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
   var NEWS_GATES = 1;
   var NEWS_LANDING = 2;
@@ -151610,7 +151611,7 @@
       const s = r ? townSize(g2, r) : "";
       return s === "capital" ? 0 : s === "city" ? 1 : 2;
     };
-    for (const h of [...hs].filter((x) => !used.has(x) && !!x.nat && !!g2.nations[x.nat] && !mine6(x.nat) && weight9[x.kind] < 9 && !x.warn).sort((a, b) => newsRank(a) - newsRank(b) || armRank(a) - armRank(b) || cityRank(a) - cityRank(b) || Number(foe(b.nat) || side6(b.nat)) - Number(foe(a.nat) || side6(a.nat)))) {
+    for (const h of [...hs].filter((x) => !used.has(x) && !!x.nat && !!g2.nations[x.nat] && !mine6(x.nat) && weight9[x.kind] < 9 && !x.warn && !NOBODY_MET.test(x.text)).sort((a, b) => newsRank(a) - newsRank(b) || armRank(a) - armRank(b) || cityRank(a) - cityRank(b) || Number(foe(b.nat) || side6(b.nat)) - Number(foe(a.nat) || side6(a.nat)))) {
       if (seenNat.has(h.nat)) continue;
       seenNat.add(h.nat);
       abroad4.push(h);
@@ -153192,13 +153193,14 @@
     if (!up3 || !s.human || s.flags.open !== 1 || !s.nations[s.human].atWar.length || s.nations[s.human].sealift <= 0) return null;
     const wars2 = `${s.nations[s.human].atWar.join()}|${vowKey(s)}`;
     if (!opened2 || opened2.s !== s || opened2.turn !== s.turn || opened2.wars !== wars2) {
-      const p = planOf3(s, named8), cs = p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? [];
-      opened2 = { s, turn: s.turn, wars: wars2, n: cs.length, from: places5(s, cs.map((c) => c.reg)), to: listed14((p?.goals ?? []).slice(0, 3).map((x) => at8(s, x.front.region))) };
+      const p = planOf3(s, named8), all = p?.goals ?? [], own2 = all.filter((x) => x.own), goals = sum3(own2) >= ROW_FROM ? own2 : all, cs = goals.flatMap((x) => x.send.map((w) => w.c));
+      const whose2 = own2.length || !goals.length ? "" : listed14([...new Set(goals.map((x) => theName(s.nations[s.regions[x.front.region].ctrl])))]);
+      opened2 = { s, turn: s.turn, wars: wars2, n: cs.length, from: places5(s, cs.map((c) => c.reg)), to: listed14(goals.slice(0, 3).map((x) => at8(s, x.front.region))), whose: whose2, one: goals === own2 };
     }
     const wait = opened2.n < ROW_FROM ? 0 : reservesOf(s, void 0, named8)?.stays.filter((x) => x.why === "sea").reduce((n2, x) => n2 + x.corps.length, 0) ?? 0;
     if (wait < ROW_FROM) return null;
     const n = Math.min(wait, opened2.n);
-    return { k: "page:moves", t: `${n} CORPS WAIT FOR SHIPS`, cls: "rear", n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: `No road leads from ${opened2.from} to the front, but your ships could take ${n} corps to it, first of all to ${opened2.to}. Open MOVE THE ARMY to see who would go where and send them at one press.` };
+    return { k: "page:moves", t: `${n} CORPS WAIT FOR SHIPS`, cls: "rear", n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: `No road leads from ${opened2.from} to the front${opened2.whose ? `, and no fight of your own is short of them. Your ships could take ${n} corps to the front of ${opened2.whose}` : `, but your ships could take ${n} corps to it`}, first of all to ${opened2.to}. Open MOVE THE ARMY${opened2.one ? " to see who would go where and send them at one press." : ": each place there has a button of its own."}` };
   }
 
   // Rules/moves-page.ts
