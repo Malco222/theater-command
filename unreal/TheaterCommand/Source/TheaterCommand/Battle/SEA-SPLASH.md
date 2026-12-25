@@ -1,0 +1,39 @@
+# What a miss throws up (rows `splashfilm` and `seafling`)
+
+The owner, 25 December 2026, 21:22Z: "Make the water missed shots dramatic", "With water splashing out everywhere". Until then a miss
+was one straight column (`splashfilm`, 24 December): it climbed, hung and fell where it stood, and nothing flew sideways.
+
+## What the game does with `seafling` on (`-TheaterSeaFling=1`, needs `splashfilm`)
+
+| | |
+|---|---|
+| The burst | Beside its column every shell, bomb and torpedo in the sea flings fans, fingers and strings of water out on every side, about twice as wide as the column is and nearly as high, which rain down again round it for some 5 s (8-inch) to 7 s (a battleship's shell). |
+| Big shells | From the 8-inch up there are two bursts, one before the column and one behind it, of different size and a moment apart, so that it stands in the middle of its own water. |
+| Aboard | Close beside a ship (to 0.7 of the column's height: 25 m for an 8-inch shell, 45 m for a battleship's) it comes down on her 1 to 5 s later: two to six low bursts on her decks and roofs, her near side first, which go on with her as she steams through. |
+| The air battles | Their bombs, torpedoes and aircraft in the sea have the bursts too, by the same switch; not the falls aboard. |
+
+Off, and where `M_SeaFilm` has no picture of it, every column is laid as before, to the last corner.
+
+## Where it is
+
+- The film: `Tools/sea_splash/splash.cpp` simulates a hit's drops one by one (kind `fling`: 36 fans of jets, one in six far greater, 80
+  single strings, a low crown), `sheet.py` packs two films of 32 pictures, 512 by 256 each, into `T_SeaFling.png` (`make_sheet.sh fling`, a
+  minute on four cores).
+- The kit: `TheaterFx::Battle::SetFilmFling`, `FilmColumn` (the pieces, film 9 of `LayColumn`), `WaterAboard`; `FBattleEffects::SetFilm` reads the switch.
+- The material: `M_SeaFilm`'s texture `Fling` (`Tools/build_content.py`, `build_sea_film`): **made again with TC_REBUILD=M_SeaFilm**. An older one
+  says in the log "no sheet of flung water in this material" and the columns stand as before.
+- The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
+
+## Traps
+
+- A string of drops that flies at the eye is seen end on and hangs there as white balls: the more a jet comes at the eye, the wider the
+  simulation strews its drops and the less they hide.
+- Spurts where the water lands read as a row of teeth, or as pebbles; a low haze reads as water.
+- Two dice throws in one call come in another order on the Mac's compiler: every throw stands on its own line.
+- `SeaShow`'s headings run clockwise from the board's north: ahead is (sin, cos).
+
+## What it costs, and the tests
+
+It adds one piece to a small shell's column and two to a big one's, and takes away its first four low splashes, so a miss asks for one piece more of the
+kit's room at the most (33 for 32); a fall aboard is one piece for 2 to 3 s. `Tools/sea_splash/run.sh` holds all of this over every row and every recorded battle. Not
+seen on the Mac yet: to look at there are a salvo beside a cruiser from 200 m, a near miss from her deck, and Samar's frames a second.

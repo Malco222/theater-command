@@ -18061,6 +18061,7 @@ namespace TheaterFx
 		const double Own = WaterLastsS * std::sqrt(High / WaterHighM), Whole = std::clamp(Lasts, 0.8 * Own, 1.25 * Own);
 		// (the sea beaten white where it stands: what is seen of its foot from high up, and under its last mist. A round patch
 		// and smaller ones torn off it on every side, so that from low over the sea its near edge is no ruled line)
+		const bool bFling = bSkirt && bFilmFling;
 		const int Torn = bSkirt ? 3 : 0, Splashes = bSkirt ? 7 : 0, Early = 4;
 		const double Start = bSkirt ? D.U(0.0, 2.0 * Pi) : 0.0;
 		if (bSeaTakesFoam && !bFoamTold)
@@ -18098,8 +18099,8 @@ namespace TheaterFx
 		}
 		// (the skirt: low splashes of the water thrown out round its foot, the same film, wide and about an eighth as high; the
 		// first four as it strikes, the further out the later, as the wave under it runs out, and three more as the column
-		// comes down on the sea again)
-		for (int I = 0; I < Splashes; ++I)
+		// comes down on the sea again. SetFilmFling: the fling is the first four and more, so only those three)
+		for (int I = bFling ? Early : 0; I < Splashes; ++I)
 		{
 			const bool bFirst = I < Early;
 			const double Way = Start + 2.0 * Pi * (bFirst ? (I + 0.5 + D.U(-0.3, 0.3)) / Early : (I - Early + D.U(-0.3, 0.3)) / (Splashes - Early));
@@ -18144,7 +18145,64 @@ namespace TheaterFx
 		B.Col2 = Foot;
 		B.LitOver = Over;
 		B.Alpha = 1.0;
+		if (bFling)
+		{
+			// (one before the column, for what flies toward the eye hides its foot, and with a big shell's one behind it, a moment
+			// later; they go with the wind as it does. No two of a salvo as wide, as high or as soon over)
+			const bool bOther = D.U() < 0.5;
+			for (int I = 0; I < (High >= 28.0 ? 2 : 1); ++I)
+			{
+				Bit F = B;
+				F.Film = 9;
+				F.Born = T0 + (I > 0 ? D.U(0.08, 0.22) : 0.0);
+				F.Life = std::clamp(FlingLastsS * std::sqrt(1.25 * High / WaterHighM) * D.U(0.9, 1.12), 0.5, Whole);
+				const double Arch = High * FlingTallM / WaterHighM * (I > 0 ? D.U(1.15, 1.55) : D.U(0.95, 1.35));
+				F.R0 = F.R1 = 0.5 * High * FlingWideM / WaterHighM * (I > 0 ? D.U(0.9, 1.15) : D.U(1.1, 1.45));
+				F.FilmTall = 0.5 * Arch / F.R1;
+				F.Stretch = 1.3;
+				F.From = At + ZUp * (0.5 * Arch - Arch * FlingUnderM / FlingTallM);
+				F.FilmFrom = bOther != (I > 0) ? 0.0 : static_cast<double>(FlingFrames);
+				F.FilmFlip = D.U() < 0.5;
+				F.FilmLean = B.FilmLean * 0.5;
+				F.Nearer = (I > 0 ? -0.12 : 0.12) * High;
+				Bits.push_back(F);
+			}
+		}
 		Bits.push_back(B);
+	}
+
+	bool Battle::WaterAboard(double Now, const Vec& AtIn, const Vec& Goes, double After, double Top)
+	{
+		if (!bFilmWater || !bFilmFling || !(Top > 0.0) || !(Now == Now) || !(AtIn.Z == AtIn.Z))
+		{
+			return false;
+		}
+		Dice D(++Seeds * 104729ull ^ PlaceKey(AtIn));
+		const Vec On(SafeNum(Goes.X, -40.0, 40.0, 0.0), SafeNum(Goes.Y, -40.0, 40.0, 0.0), 0.0);
+		const double Wait = SafeNum(After, 0.0, 20.0, 0.0), High = std::min(Top, 20.0);
+		const Rgb White = Rgb::FromPicture(226, 232, 234);
+		Bit B;
+		B.Film = 9;
+		B.bAboard = true;
+		B.Born = Now + Wait;
+		B.Life = std::clamp(FlingLastsS * std::sqrt(High / WaterHighM) * D.U(0.95, 1.2), 0.8, 6.0);
+		// (water that comes down on steel bursts out low and wide)
+		const double Arch = High * FlingTallM / WaterHighM * 1.35;
+		B.R0 = B.R1 = 0.5 * Arch * FlingWideM / FlingTallM * D.U(1.5, 2.0);
+		B.FilmTall = 0.5 * Arch / B.R1;
+		B.Stretch = 1.3;
+		B.From = AtIn + On * Wait + ZUp * (0.5 * Arch - Arch * FlingUnderM / FlingTallM);
+		// (what is thrown up off her deck goes on with her, a little slower for the air)
+		B.Vel = On;
+		B.Drag = 0.12;
+		B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(FlingFrames);
+		B.FilmFlip = D.U() < 0.5;
+		B.Nearer = 0.1 * High;
+		B.Col = B.Col2 = White * D.U(0.93, 1.0);
+		B.LitOver = 1.0;
+		B.Alpha = D.U(0.8, 1.0);
+		Bits.push_back(B);
+		return true;
 	}
 
 	double Battle::WaterPicture(double Share)
@@ -18153,8 +18211,16 @@ namespace TheaterFx
 		return std::min(At * (WaterFrames - 1), WaterFrames - 1.01);
 	}
 
+	double Battle::FlingPicture(double Share)
+	{
+		// (splash.cpp's Kind::When the other way round: three tenths of the time go by evenly, the rest by the square)
+		const double At = (std::sqrt(0.09 + 2.8 * Clamp01(Share)) - 0.3) / 1.4;
+		return std::min(At * (FlingFrames - 1), FlingFrames - 1.01);
+	}
+
 	int Battle::LayColumn(int Slot, const Bit& B, double Now, const View& Eye)
 	{
+		const bool bFling = B.Film == 9; // (SetFilmFling)
 		const double Age = Now - B.Born;
 		if (Age < 0.0 || !(B.Life > 0.0) || Age > B.Life || Now > B.CutAt || !bFilmWater)
 		{
@@ -18164,9 +18230,21 @@ namespace TheaterFx
 		double HalfW = B.R1, TopW = B.R0;
 		const double Tall = 2.0 * B.R1 * B.FilmTall;
 		Vec Foot = B.From - ZUp * (0.5 * Tall);
-		if (SeaUp)
+		if (B.Vel.X != 0.0 || B.Vel.Y != 0.0)
+		{
+			// (what splashes up off a ship's deck goes on with her, a little slower for the air: WaterAboard)
+			const double Went = (1.0 - std::exp(-B.Drag * Age)) / std::max(B.Drag, 1e-3);
+			Foot.X += B.Vel.X * Went;
+			Foot.Y += B.Vel.Y * Went;
+		}
+		if (SeaUp && !B.bAboard)
 		{
 			Foot.Z += SafeNum(SeaUp(Foot.X, Foot.Y), -20.0, 20.0, 0.0);
+		}
+		if (bFling)
+		{
+			// (it stands before the column, on the eye's side of it)
+			Foot = Foot + Vec(Eye.Eye.X - Foot.X, Eye.Eye.Y - Foot.Y, 0.0).Unit(Vec()) * B.Nearer;
 		}
 		const Vec To = Foot + ZUp * (0.4 * Tall) - Eye.Eye;
 		const double Dist = To.Length();
@@ -18180,12 +18258,13 @@ namespace TheaterFx
 		// (its last mist thins out over the end of the film, eaten from its thin edges in: only in part, for eaten away whole its
 		// thickest bits stood on for a moment as hard white scraps)
 		const double Going = Eased((Age / B.Life - 0.66) / 0.34);
-		const double A = B.Alpha * (1.0 - Going) * Eased((Clear - 0.35 * HalfW) / std::max(1.1 * HalfW, 0.01));
+		const double Lens = bFling ? 0.3 * HalfW : HalfW; // (a fling is wide for its water: that flies past a near eye)
+		const double A = B.Alpha * (1.0 - Going) * Eased((Clear - 0.35 * Lens) / std::max(1.1 * Lens, 0.01));
 		if (A < 0.004)
 		{
 			return 0;
 		}
-		if (SeaColumnPx > 0.0)
+		if (SeaColumnPx > 0.0 && !bFling)
 		{
 			const double Least = 1.5 * SeaColumnPx * Dist / std::max(Eye.PixelsPerRadian, 1.0);
 			HalfW = std::max(HalfW, Least);
@@ -18200,7 +18279,7 @@ namespace TheaterFx
 		const Vec Facing = Across_.Cross(In);
 		const Vec Lifted = (ZUp * (1.0 - 0.7 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.7 * Steep)).Unit(ZUp);
 		const Vec Side = B.FilmFlip ? Across_ * -1.0 : Across_;
-		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * (0.45 * HalfW * Eased(-In.Z / 0.4));
+		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * ((bFling ? 0.25 : 0.45) * HalfW * Eased(-In.Z / 0.4));
 		const Vec Goes = B.FilmLean * Age;
 		// (the light, as LaySmokeFilm's: how much of it comes from the picture's side and from above; the rest reaches all of it
 		// alike. Seen against the sun it stands in its own shade)
@@ -18231,8 +18310,8 @@ namespace TheaterFx
 		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
 		if (OutFilm.size() >= Tell + FilmTold)
 		{
-			OutFilm[Tell] = 5.0f;
-			OutFilm[Tell + 1] = static_cast<float>(B.FilmFrom + WaterPicture(Age / B.Life));
+			OutFilm[Tell] = bFling ? 9.0f : 5.0f;
+			OutFilm[Tell + 1] = static_cast<float>(B.FilmFrom + (bFling ? FlingPicture(Age / B.Life) : WaterPicture(Age / B.Life)));
 			OutFilm[Tell + 2] = static_cast<float>((Of >= 0.0) != B.FilmFlip ? Aside : -Aside);
 			OutFilm[Tell + 3] = static_cast<float>(Over);
 			OutFilm[Tell + 4] = static_cast<float>(0.25 * Going);
@@ -22007,7 +22086,7 @@ namespace TheaterFx
 		{
 			return LayStream(Slot, B, Now, Eye);
 		}
-		if (B.Film == 5)
+		if (B.Film == 5 || B.Film == 9)
 		{
 			return LayColumn(Slot, B, Now, Eye);
 		}
