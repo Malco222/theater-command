@@ -18493,19 +18493,20 @@ namespace
 	 * a factory or town and they get intercepted than i want that playable"), but each kind only while its own switch on
 	 * the Battle rules card is on (AAirBattle::CampaignLiveOn(Kind): "ground" reads "Fly raids on troops yourself", off
 	 * until it passes), and still only where TC.airLook gives the raid a ticket (CanFlyLive). With that row off a raid on
-	 * troops is never offered, as before.
+	 * troops is never offered, as before. And a raid by night ("night": Brian, 25 December 2026, "Fly the night raid"),
+	 * behind "Fly night raids yourself".
 	 */
 	bool IsFlownKind(const FString& Kind)
 	{
-		return (Kind == TEXT("bomb") || Kind == TEXT("superiority") || Kind == TEXT("ground")) && AAirBattle::CampaignLiveOn(Kind);
+		return (Kind == TEXT("bomb") || Kind == TEXT("superiority") || Kind == TEXT("ground") || Kind == TEXT("night")) && AAirBattle::CampaignLiveOn(Kind);
 	}
 
 	/**
 	 * (Release 2) The raids beyond the release 1.6 pair that he flies himself, told to the rules before they are asked
 	 * for a raid's battle in the air (the air rules thread's switch, raid-troops-ticket.md: "TC.airKinds([...]) on the
 	 * battle bridge; default none"; the reviewer, 25 November: the row had been read on this side only, so the rules were
-	 * never told that a raid on troops is flown). Each kind whose own row is on: today "ground" ("Fly raids on troops
-	 * yourself"). The pair are the rules' own FOUGHT_KINDS and are not named. Sent only while one of those rows is on,
+	 * never told that a raid on troops is flown). Each kind whose own row is on: "ground" ("Fly raids on troops
+	 * yourself") and "night" ("Fly night raids yourself"). The pair are the rules' own FOUGHT_KINDS and are not named. Sent only while one of those rows is on,
 	 * and once more, with none, after the last goes off: with every such row off (as it ships) nothing is sent, and the
 	 * calls to the rules are as before. False where the rules could not be told (this base's rules have no TC.airKinds
 	 * yet, and answer "The rules have no function called airKinds"): a raid of such a kind is then not offered.
@@ -18513,7 +18514,15 @@ namespace
 	bool TellFlownKinds(FCampaignSession& Session)
 	{
 		static FString Told; // (what the rules were last told: empty, their default, none)
-		const FString Kinds = AAirBattle::CampaignLiveOn(TEXT("ground")) ? FString(TEXT("\"ground\"")) : FString();
+		TArray<FString> Flown;
+		for (const TCHAR* Kind : { TEXT("ground"), TEXT("night") })
+		{
+			if (AAirBattle::CampaignLiveOn(Kind))
+			{
+				Flown.Add(FString::Printf(TEXT("\"%s\""), Kind));
+			}
+		}
+		const FString Kinds = FString::Join(Flown, TEXT(","));
 		if (Kinds.IsEmpty() && Told.IsEmpty())
 		{
 			return true;
@@ -18537,9 +18546,9 @@ namespace
 
 bool ACampaignPlayerController::CanFlyLive() const
 {
-	// (the raid card up, a raid by day or for the sky (or, release 2, on troops) that can go as picked, and no battle of his
+	// (the raid card up, a raid by day or for the sky (or, release 2, on troops or by night) that can go as picked, and no battle of his
 	// already open; each kind behind its own switch, read again in IsFlownKind)
-	if ((!AAirBattle::CampaignLiveOn() && !AAirBattle::CampaignLiveOn(TEXT("ground"))) || bScripted || !bPageOpen || !Page.Card.bValid || !Page.Card.Fly.bOk || LiveRaid.IsValid() || LiveBattle.IsValid())
+	if ((!AAirBattle::CampaignLiveOn() && !AAirBattle::CampaignLiveOn(TEXT("ground")) && !AAirBattle::CampaignLiveOn(TEXT("night"))) || bScripted || !bPageOpen || !Page.Card.bValid || !Page.Card.Fly.bOk || LiveRaid.IsValid() || LiveBattle.IsValid())
 	{
 		return false;
 	}

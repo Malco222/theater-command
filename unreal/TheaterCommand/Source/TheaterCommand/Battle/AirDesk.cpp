@@ -680,22 +680,48 @@ namespace AirDesk
 		return Ids.empty() ? std::string() : "{\"do\":\"air:hunt\",\"units\":" + Units(Ids) + "}";
 	}
 
-	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	/** His own groups of a kind among these, still in the battle. */
+	static std::vector<int> OfKind(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bFighter)
 	{
-		if (!CanStrafe()) return std::string();
-		std::vector<int> Fighters;
+		std::vector<int> Out;
 		for (const int Id : Ids)
 		{
 			for (const Tag& T : Tags)
 			{
-				if (T.Id == Id && T.bMine && T.bFighter && !T.bGone)
+				if (T.Id == Id && T.bMine && T.bFighter == bFighter && !T.bGone)
 				{
-					Fighters.push_back(Id);
+					Out.push_back(Id);
 					break;
 				}
 			}
 		}
+		return Out;
+	}
+
+	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		if (!CanStrafe()) return std::string();
+		const std::vector<int> Fighters = OfKind(Ids, Tags, true);
 		return Fighters.empty() ? std::string() : "{\"do\":\"air:strafe\",\"units\":" + Units(Fighters) + "}";
+	}
+
+	std::string Desk::Flares(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bWait) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:flares\",\"units\":" + Units(Bombers) + ",\"wait\":" + (bWait ? "true" : "false") + "}";
+	}
+
+	std::string Desk::Corkscrew(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:corkscrew\",\"units\":" + Units(Bombers) + "}";
+	}
+
+	std::string Desk::CorkscrewNotNow(const AirShow::Group& G)
+	{
+		if (G.Dark.Screw > 0.0) return "They are corkscrewing already.";
+		if (G.Dark.Rest > 0.0) return "The pilots need to catch their breath before they corkscrew again.";
+		return std::string();
 	}
 
 	std::string Desk::ColumnName() const

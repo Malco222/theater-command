@@ -296,6 +296,39 @@ namespace
 		return G && G->Figures0 > 0 ? FMath::Clamp(static_cast<double>(G->Figures) / G->Figures0, 0.0, 1.0) : 1.0;
 	}
 
+	/** (Release 2, the row flyNight) The bomber squadron in hand on a night raid he flies himself, whose orders the bars show;
+	 * null in any other battle. */
+	const AirShow::Group* NightGroupOf(const FAirBattleState& S)
+	{
+		if (!S.Desk.ByNight())
+		{
+			return nullptr;
+		}
+		for (const int Id : S.Hand)
+		{
+			const AirShow::Group* G = GroupOf(S, Id);
+			if (G && !G->bFighter && G->Side == S.Desk.MySideIndex() && G->Dark.bTold)
+			{
+				return G;
+			}
+		}
+		return nullptr;
+	}
+
+	/** (The same) Every bomber squadron in hand has bombed, or turned back: the flares are no longer a choice. */
+	bool NightBombed(const FAirBattleState& S)
+	{
+		for (const int Id : S.Hand)
+		{
+			const AirShow::Group* G = GroupOf(S, Id);
+			if (G && !G->bFighter && G->Job != "home" && !AirMoments::BombsGone(S.Show.Planes(), Id))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** What a squadron is doing, in a word or two for its card; bWarn: a word he should act on. */
 	FString DoingOf(const AirDesk::Tag& T, const AirShow::Group* G, bool bBombsGone, bool& bWarn)
 	{
@@ -317,6 +350,23 @@ namespace
 		{
 			bWarn = true;
 			return TEXT("AMMO LOW");
+		}
+		if (G->Dark.bTold)
+		{
+			// (release 2, a night raid he flies himself)
+			if (G->Dark.Screw > 0.0)
+			{
+				return TEXT("CORKSCREWING");
+			}
+			if (G->Dark.Lit >= 0)
+			{
+				bWarn = true;
+				return TEXT("IN THE SEARCHLIGHTS");
+			}
+			if (G->Dark.Round >= 0.0)
+			{
+				return TEXT("CIRCLING FOR THE GREEN");
+			}
 		}
 		if (G->Doing == AirShow::Act::Fight)
 		{
@@ -1324,6 +1374,17 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		{
 			X += 10.0;
 			X = Button(TEXT("JETTISON THE BOMBS"), TEXT("jettison"), X, SY, false, bLive, 3);
+			// (release 2, the row flyNight: Brian, 25 December 2026, "Fly the night raid"; which flares, and the corkscrew)
+			if (const AirShow::Group* Night = NightGroupOf(S))
+			{
+				X += 10.0;
+				if (!NightBombed(S))
+				{
+					X = Button(TEXT("BOMB ON THE RED"), TEXT("flares:red"), X, SY, !Night->Dark.bGreen, bLive, 3);
+					X = Button(TEXT("WAIT FOR THE GREEN"), TEXT("flares:green"), X, SY, Night->Dark.bGreen, bLive, 3);
+				}
+				X = Button(TEXT("CORKSCREW"), TEXT("corkscrew"), X, SY, Night->Dark.Screw > 0.0, bLive && Night->Dark.Rest <= 0.0, 3);
+			}
 		}
 		if (bFighters)
 		{
@@ -2215,6 +2276,17 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			}
 			Orders.Add({ TEXT("HOLD"), TEXT("H"), TEXT("hold"), false });
 		}
+		// (release 2, the row flyNight: Brian, 25 December 2026, "Fly the night raid"; which flares, and the corkscrew, first
+		// in the row as they are what a night raid is flown by)
+		if (const AirShow::Group* Night = NightGroupOf(S))
+		{
+			if (!NightBombed(S))
+			{
+				Orders.Add({ TEXT("BOMB ON THE RED"), TEXT(""), TEXT("flares:red"), !Night->Dark.bGreen });
+				Orders.Add({ TEXT("WAIT FOR THE GREEN"), TEXT(""), TEXT("flares:green"), Night->Dark.bGreen });
+			}
+			Orders.Add({ TEXT("CORKSCREW"), TEXT("Z"), TEXT("corkscrew"), Night->Dark.Screw > 0.0 });
+		}
 		const double Alt = GroupOf(S, S.Hand.front()) ? GroupOf(S, S.Hand.front())->CountAlt : 4500.0;
 		Orders.Add({ TEXT("LOW"), TEXT(""), TEXT("low"), Alt < 3150.0 });
 		Orders.Add({ TEXT("MIDDLE"), TEXT(""), TEXT("middle"), Alt >= 3150.0 && Alt < 5850.0 });
@@ -2770,6 +2842,15 @@ bool SAirBattleScreen::ClearKey(const FKeyEvent& Event, const FAirBattleState& S
 		if (!S.bReplay && S.Question == 0)
 		{
 			Battle->Press(Key == EKeys::L ? TEXT("breakoffall") : TEXT("staff"));
+		}
+		return true;
+	}
+	// (release 2, the row flyNight: on a night raid of his own, all his bombers with none in hand)
+	if (Key == EKeys::Z && S.Desk.ByNight())
+	{
+		if (!S.bReplay && S.Question == 0)
+		{
+			Battle->Press(TEXT("corkscrew"));
 		}
 		return true;
 	}

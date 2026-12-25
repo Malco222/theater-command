@@ -322,6 +322,16 @@ namespace AirDesk
 		 * them is a fighter group of his, or he may not strafe it (CanStrafe).
 		 */
 		std::string Strafe(const std::vector<int>& Units, const std::vector<Tag>& Tags) const;
+		/**
+		 * (Release 2, the row flyNight) A night raid he flies himself: his bomber groups among Units bomb on the target
+		 * flares as they lie, or go round once more for the green ({ do: 'air:flares', units: [...], wait: true or false }),
+		 * and corkscrew out of a searchlight or away from a night fighter ({ do: 'air:corkscrew', units: [...] }). Empty where
+		 * none of them is a bomber group of his, or it is not his raid by night (ByNight).
+		 */
+		std::string Flares(const std::vector<int>& Units, const std::vector<Tag>& Tags, bool bWait) const;
+		std::string Corkscrew(const std::vector<int>& Units, const std::vector<Tag>& Tags) const;
+		/** Why a group's crews cannot corkscrew now, in a line for the player; empty: they can. */
+		static std::string CorkscrewNotNow(const AirShow::Group& G);
 		std::string HandOver() const;
 		/** The question HAND IT TO THE STAFF asks, with the staff's chance now. */
 		std::string StaffQuestion() const;
@@ -389,6 +399,8 @@ namespace AirDesk
 		/** (Release 2) STRAFE THE COLUMN is his to give: a raid on troops, and the column the enemy's (the reviewer, 25
 		 * November: a player defending his own column had been offered it). */
 		bool CanStrafe() const { return OnTroops() && ColumnTheirs(); }
+		/** (Release 2, the row flyNight) It is his own raid, by night: the night's orders are his to give. */
+		bool ByNight() const { return Sky.Dark.bGiven && Me == "att"; }
 
 	private:
 		AirFeed::Sky Sky;

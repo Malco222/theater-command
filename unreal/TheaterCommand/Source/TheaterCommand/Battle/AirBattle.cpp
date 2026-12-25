@@ -13126,6 +13126,34 @@ void AAirBattle::Press(const FString& Button)
 	else if (Button == TEXT("staff")) { S.Question = 1; }
 	else if (Button == TEXT("hunt")) { Order(AirParts::Wide(S.Desk.Hunt(Hand))); }
 	else if (Button == TEXT("strafe")) { Order(AirParts::Wide(S.Desk.Strafe(Hand, S.Words.Tags))); } // (release 2, a raid on troops: his fighter groups in hand)
+	else if (Button == TEXT("flares:red") || Button == TEXT("flares:green")) { Order(AirParts::Wide(S.Desk.Flares(Hand, S.Words.Tags, Button == TEXT("flares:green")))); } // (release 2, a night raid: his bomber groups in hand)
+	else if (Button == TEXT("corkscrew"))
+	{
+		// (the same; with no bombers in hand, all of them. A moment too soon says why, where the rules would only refuse)
+		const std::vector<int> Weave = S.HandHas(false) ? Hand : S.MineOf(false);
+		std::string NotNow;
+		for (const int Id : Weave)
+		{
+			const auto Found = S.Show.Groups().find(Id);
+			if (Found == S.Show.Groups().end() || Found->second.bFighter)
+			{
+				continue;
+			}
+			NotNow = AirDesk::Desk::CorkscrewNotNow(Found->second);
+			if (NotNow.empty())
+			{
+				break;
+			}
+		}
+		if (NotNow.empty())
+		{
+			Order(AirParts::Wide(S.Desk.Corkscrew(Weave, S.Words.Tags)));
+		}
+		else
+		{
+			Tell(AirParts::Wide(NotNow));
+		}
+	}
 	else if (Button == TEXT("jettison")) { Order(AirParts::Wide(S.Desk.Jettison(Hand))); }
 	else if (Button == TEXT("low") || Button == TEXT("middle") || Button == TEXT("high"))
 	{
