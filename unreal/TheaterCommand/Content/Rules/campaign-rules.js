@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e8da98857 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6fbc3ae32 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -80033,6 +80033,17 @@
     const B3 = g2.nations[nat];
     return !!B3 && B3.alive && !B3.dormant && !atWar(g2, nat, row2.seller);
   }
+  function whyNoSale(g2, row2) {
+    const S5 = g2.nations[row2.seller], me = row2.seller === g2.human;
+    const why = !S5.alive || S5.capital < 0 ? "it has fallen" : S5.atWar.length ? me ? "you are at war" : "it is at war" : me ? "you have joined a side" : "it has joined a side";
+    return me ? `You no longer sell ${yours(row2)}: ${why}.` : `${S5.name} no longer sells ${row2.name}: ${why}.`;
+  }
+  function whyNoLonger(g2, row2, nat) {
+    const B3 = g2.nations[nat], who = theName(B3, true), goods = row2.seller === g2.human ? yours(row2) : row2.name, end2 = `its term for ${goods} is at an end.`;
+    if (!B3.alive) return `${who} has fallen: ${end2}`;
+    if (B3.dormant) return `${who} buys nothing abroad now: ${end2}`;
+    return `Nothing has got through to ${theName(B3)} for ${BARGAINS.cutMonths === 1 ? "a month" : `${BARGAINS.cutMonths} months`}: ${end2}`;
+  }
   function stillTakes(g2, row2, h) {
     const B3 = h.buyer ? g2.nations[h.buyer] : void 0;
     if (!B3 || !B3.alive || B3.dormant || atWar(g2, h.buyer, row2.seller)) return false;
@@ -80092,7 +80103,7 @@
       if (!S5) continue;
       const h = bk.rows[row2.id];
       if (!sells(g2, row2.seller)) {
-        if (h?.buyer) endTerm(g2, row2, h, `${S5.name} no longer sells ${row2.name}: it is at war or has joined a side.`);
+        if (h?.buyer) endTerm(g2, row2, h, whyNoSale(g2, row2));
         if (h) {
           delete h.round;
           delete h.shut;
@@ -80111,7 +80122,7 @@
         }
         if (!stillTakes(g2, row2, st)) {
           const gone = st.half && stillTakesOne(g2, row2, st.buyer) ? st.half.buyer : st.buyer;
-          endTerm(g2, row2, st, `${theName(g2.nations[gone], true)} can no longer take ${row2.name}: the term is at an end.`);
+          endTerm(g2, row2, st, whyNoLonger(g2, row2, gone));
           st.until = g2.turn - 1;
         }
       }
