@@ -233,6 +233,27 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(rows[0].facts.map((f) => `${f.n} ${f.label}`)).toEqual(['1,000 aircraft flew', '47 lost', '0 of theirs shot down']);
     expect(rows[0].report).toEqual({ type: 'air', id: g.airReports.find((r) => r.region === rest[1].id)!.id });
   });
+  // (Three German wars of 43 months: 27 cards were headed by one raid that had stopped 0.1% of the country's production.)
+  it('a small raid heads the card the first time, and is a row while such raids go on (25 December 2026)', () => {
+    const month = (before: number | null, share: string, more = '', attLost = 5): MonthCard => {
+      const g = game(), city = works(g), result = `The bombing stopped 4% of its output for a month: ${share} of German production.`;
+      g.turn = 12;
+      if (before !== null) { air(g, city, { mission: 'night', result }); g.airReports[g.airReports.length - 1].turn = g.turn - before; }
+      const mark = monthMark(g, ME);
+      air(g, city, { mission: 'night', attLost, result: result + more });
+      const c = card(g, mark);
+      expect(at(c, city)).toHaveLength(1);
+      return c;
+    };
+    expect(month(null, '0.1%').lead).toMatchObject({ kind: 'AIR RAID' });
+    expect(month(4, '0.1%').lead).toMatchObject({ kind: 'AIR RAID' });
+    expect(month(1, '0.1%').lead).toBeNull();
+    expect(month(3, 'less than 0.1%').lead).toBeNull();
+    // What it did, or what it cost, makes it a story again.
+    expect(month(1, '1.4%').lead).toMatchObject({ kind: 'AIR RAID' });
+    expect(month(1, '0.1%', ' A factory was wrecked outright: it earns nothing until engineers rebuild it.').lead).toMatchObject({ kind: 'AIR RAID' });
+    expect(month(1, '0.1%', '', 180).lead).toMatchObject({ kind: 'AIR RAID' });
+  });
   it('a sky won and then lost is lost, whoever flew at whom', () => {
     const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
     air(g, a, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 5, defLost: 8 });
@@ -260,6 +281,16 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(say(b)[0]).toMatch(/^rail-yard \| .+ rail yard is bombed \| [\d,]+ bombers bombed the rail yard\. The line still runs\.$/);
     expect(say(c)[0]).toMatch(new RegExp(`^airfield \\| The airfield at ${c.name} is bombed \\| [\\d,]+ bombers hit the airfield there\\.$`));
     expect(say(d)).toEqual([`fieldworks | The fieldworks at ${d.name} are bombed | Their bombers broke up the fieldworks there.`]);
+  });
+  // (The Soviet card of August 1942: "Tula LOST: Germany's spring offensive towards Tula is over." Tula had fallen in May.)
+  it("the end of the enemy's main effort says what it came to, and is no loss of the month", () => {
+    const told = (what: string, won: boolean): string => {
+      const g = game(), mark = monthMark(g, ME), [a] = home(g);
+      news(g, { kind: 'event', arm: 'land', nat: 'POL', region: a.id, won: won ? 'POL' : ME, lost: won ? ME : 'POL', text: `Poland's spring offensive towards ${a.name} is over. ${what}` });
+      return order(card(g, mark)).filter((x) => x.region === a.id).map((x) => `${x.tag} | ${x.tone} | ${x.line.replace(a.name, 'X')}`).join();
+    };
+    expect(told('It took four provinces, and the staff that planned it will be looking for the next place.', true)).toBe("OVER | plain | Poland's spring offensive towards X is over: it took four provinces.");
+    expect(told('The line held, and the staff that planned it will be looking for another place.', false)).toBe("HELD | good | Poland's spring offensive towards X is over: the line held.");
   });
   it('a far fight for a sky in which nobody lost a machine is no news of elsewhere', () => {
     const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
@@ -356,4 +387,38 @@ describe('an empty store is the first line at home, every month it is empty (J55
     expect(home.filter((x) => /oil has run out/.test(x.text))).toHaveLength(1);
     expect(home.slice(1).some((x) => x.count)).toBe(true);
   }, 120000);
+});
+
+// (A Soviet war of twelve months, read month by month on 25 December 2026: "The German dummy army at Kaluga is seen
+// through" and its like headed the card in eight of them, in six and seven of a German and a Japanese war's fourteen.)
+describe('a dummy army of the enemy that is found out', () => {
+  type News = Partial<Headline> & Pick<Headline, 'kind' | 'text'>;
+  const said = (at: string, by: string): News => ({ kind: 'info', nat: ME, head: `The Polish dummy army ${at} is seen through`, text: `Agent ${by}, watching that ground, has seen through the Polish dummy army ${at}: the 3 corps your forward posts reported were rubber tanks.` });
+  /** The card of a month with these found out in it, after others so many months ago. */
+  const months = (now: News[], before: number[]): MonthCard => {
+    const g = game();
+    g.turn = 12;
+    for (const t of before) { news(g, said('at Lodz', 'Early')); g.headlines[g.headlines.length - 1].turn = g.turn - t; }
+    const mark = monthMark(g, ME);
+    for (const h of now) news(g, h);
+    return card(g, mark);
+  };
+  const band = (c: MonthCard): string[] => c.bands.filter((b) => /dummy army/.test(b.head)).map((b) => b.head);
+
+  it('is a band the first time in half a year, and a line at home after that, whole in its card', () => {
+    const one = [said('at Kutno', 'Kestrel')];
+    expect(band(months(one, []))).toEqual(['The Polish dummy army at Kutno is seen through']);
+    expect(band(months(one, [7]))).toHaveLength(1);
+    const c = months(one, [6, 2]);
+    expect(band(c)).toEqual([]);
+    expect(c.also).toContain('The Polish dummy army at Kutno is seen through.');
+    expect(c.alsoFull.join(' ')).toContain('Agent Kestrel, watching that ground');
+  });
+  it('and several in one month are one band and one line', () => {
+    const two = [said('at Kutno', 'Kestrel'), said('in the Tatras', 'Quartz')];
+    const c = months(two, []);
+    expect(band(c)).toEqual(['The Polish dummy army at Kutno is seen through']);
+    expect(c.also).toContain('The Polish dummy army in the Tatras is seen through.');
+    expect(months(two, [1]).also).toContain('Two dummy armies are seen through, at Kutno and in the Tatras.');
+  });
 });

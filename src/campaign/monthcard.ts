@@ -61,6 +61,7 @@ import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
 import { foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
+import { SHAM_SEEN } from './spyreport';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
 /** The eight pictures both builds have (art-director/raid-card/targets). */
@@ -557,6 +558,8 @@ const GROUND_HOME = -0.5;
  * lost), and a fleet action lost with a battleship or a carrier. A stake that falls due leads as before (ruling 118(f)).
  */
 const STORY_MEN = { great: 12 * CORPS_MEN, small: 4 * CORPS_MEN };
+/** The share of a country's production, in percent, that a month's raids must stop to head the card again when raids have fallen in the months before. */
+const RAID_LEADS = 1;
 /** The rules' news of a campaign goal decided (goals.ts judgeGoals): not an aim's, and not a bold campaign never taken up. */
 const CAMPAIGN_DECIDED = /'s? (short|long|bold) campaign is (won|lost): (.+)\.$/, PEACE_HEAD = /^Peace between .+ and .+$/;
 /** How many honours have a row each; the rest are one row that counts them. */
@@ -1597,6 +1600,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (laid && bad && h.won && g.nations[h.won]) {
       Object.assign(row, { tag: 'BESIEGED', tone: 'warn', picture: 'town', line: `${g.nations[h.won].adj} troops close round the town.`, head: `${row.place} ${be(bare)} besieged`, theirs: h.won });
     }
+    // (The enemy's main effort at its end, staff.ts effortOver: "Tula LOST: Germany's spring offensive towards Tula is over."
+    // stood on the Soviet card of August 1942, where Tula had fallen in May and nothing was lost. What it came to is the news.)
+    const effort = h.arm === 'land' ? /^(.+ offensive towards .+?) is over\. (?:It took (.+?),|The line held)/.exec(h.text) : null;
+    if (effort) {
+      const line = `${effort[1]} is over: ${effort[2] ? `it took ${effort[2]}` : 'the line held'}`;
+      Object.assign(row, { tag: effort[2] ? 'OVER' : 'HELD', tone: effort[2] ? 'plain' : 'good', line: `${line}.`, head: brief(line, 64) });
+    }
     // (A row on land that names the other side says it by name, with the tag's own word.)
     if (h.arm === 'land' && !row.join && row.theirs && g.nations[row.theirs] && (row.tag === 'WON' || row.tag === 'LOST' || row.tag === 'BESIEGED')) {
       row.join = { word: row.tag === 'BESIEGED' ? 'by' : 'against', name: theName(g.nations[row.theirs]) };
@@ -1714,6 +1724,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // ("Taken off by sea" stood on the cards of a Dutch war twenty times, 25 December 2026: the ships of one country go on
     // fetching its troops month after month. Told of another country once, it is no news again for half a year; his own always is.)
     if (h.head === EVACUATED && !mine(h.nat) && g.headlines.some((x) => x.head === EVACUATED && x.nat === h.nat && x.turn < h.turn && x.turn >= h.turn - 6)) return;
+    // (Read month by month, 25 December 2026: "The German dummy army at Kaluga is seen through" headed the card in eight of a
+    // Soviet war's twelve months, and in six and seven of a German and a Japanese war's fourteen. The first in half a year
+    // is a band; the next ones are a line at home, below.)
+    if (h.kind === 'info' && SHAM_SEEN.test(h.head ?? '') && g.headlines.slice(0, g.headlines.indexOf(h)).some((x) => SHAM_SEEN.test(x.head ?? '') && x.turn >= h.turn - 6)) return;
     const news = !warn && !lib && !!h.head && h.kind !== 'war' && h.kind !== 'fall' && (mine(h.nat) || side(h.nat) || foe(h.nat) || nameAt(me, h.text) >= 0);
     if (!warn && !great && !touches && !news) return;
     const word: CardBand['word'] = warn ? 'WARNING' : news ? 'NEWS' : h.kind === 'war' ? 'WAR' : lib ? 'FREED' : 'FALLEN';
@@ -1996,7 +2010,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const ground = ranked.filter((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe);
   const leads = ground.some((x) => !offLead(x)) ? ground.filter((x) => !offLead(x)) : ground;
   const topG = leads.find((x) => x.sub === GROUND_FRONT) ?? leads.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
-  const topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
+  // (Three German wars read month by month, 25 December 2026: 27 of 43 cards were headed by one raid on Hamburg, Paris or
+  // the Ruhr, and 0.1% of German production was what it had stopped. The first such raid leads; while they go on month
+  // after month they are a row, and a month with no greater news has no lead story. Raids that stop RAID_LEADS or more
+  // of a country's production in the month, wreck a factory, or cost what a division does (some hundred aircraft), lead as before.)
+  const smallRaid = (x: Ranked): boolean => {
+    if (!x.flew || x.row.picture !== 'factories' || x.weight >= MEN_PER_DIV) return false;
+    const { att, report } = x.flew, worked = (y: AirReport): boolean => (y.mission === 'bomb' || y.mission === 'night') && (g.regions[y.region]?.fac ?? 0) > 0 && mine(att ? y.attNat : y.defNat);
+    const now = airs.filter(worked), stopped = now.reduce((n, y) => n + Number(/ output for a month: [^\d]*([\d.]+)% of /.exec(y.result)?.[1] ?? 0), 0);
+    return stopped < RAID_LEADS && !now.some((y) => / factory was wrecked /.test(y.result)) && g.airReports.some((y) => y.turn < report.turn && y.turn >= report.turn - 3 && worked(y));
+  };
+  const air = ranked.filter((x) => x.row.cls === 4 && x.row.picture !== null);
+  const topS = air[0] && smallRaid(air[0]) ? air.find((x) => x.fleet || x.great) : air[0];
   // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
   const best = topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS;
@@ -2242,6 +2267,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   else for (const h of lowered) said.push({ text: first(h.text), full: h.text, hs: [h], short: loweredShort(h.text) ?? undefined });
   // (An army's corps that halt together are one line since 24 December 2026, marches.ts: "X and 4 more corps have halted at ... on their march to ...".)
   for (const h of news.filter((x) => / ha(?:s|ve) halted at .+ on (?:its|their) march to /.test(x.text))) said.push({ text: first(h.text), full: h.text, hs: [h] });
+  // (Dummy armies found out that got no band: one line, by the news' own title.)
+  const shams = news.filter((x) => SHAM_SEEN.test(x.head ?? ''));
+  if (shams.length) said.push({ text: shams.length === 1 ? shams[0].head! : `${count(shams.length)} dummy armies are seen through, ${listOf(shams.map((x) => SHAM_SEEN.exec(x.head!)![1]))}`, full: shams.map((x) => x.text).join(' '), hs: shams });
   const arrivals = new Map<string, Headline[]>();
   for (const h of news) { const m = /^(.+) has arrived at (.+)\.$/.exec(h.text); if (m) arrivals.set(m[2], [...(arrivals.get(m[2]) ?? []), h]); }
   for (const h of news) {
