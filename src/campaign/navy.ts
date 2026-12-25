@@ -47,6 +47,7 @@ import { whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
+import { withered } from './wither';
 import { rivalShut } from './parley';
 import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
 import { PACIFIC, coversBeaches, hopAims, hopShores, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
@@ -1454,6 +1455,12 @@ function harbourWrecked(g: Game, p: Region): string | null {
   return out > 0 ? `The harbour of ${placeName(p.name)} is wrecked: no ship will use it for ${out === 1 ? 'a month' : `${out} months`} more.` : null;
 }
 
+
+/** Why a withered island garrison (ruling 173(e), wither.ts) boards no ship: the corps card's own reason, with its name. */
+function witheredAboard(g: Game, cs: Corps[]): string {
+  const l = cs.map((c) => c.name), who = l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
+  return `${who} ${l.length === 1 ? 'is' : 'are'} cut off and out of stores on ${placeName(g.regions[cs[0].reg].name)}: ${l.length === 1 ? 'it' : 'they'} cannot attack, march or sail until stores reach ${l.length === 1 ? 'it' : 'them'} by sea.`;
+}
 /** Why a corps cannot be shipped to a friendly port, or null if it can. */
 export function whyNotShip(g: Game, c: Corps, to: Region, rides = false): string | null {
   const why = whyNotQuay(g, c, to, rides);
@@ -1479,6 +1486,9 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
   if (c.town !== undefined) return !from.port ? `${placeName(from.name, true)} has no port: troops are shipped from one port to another.` : harbourWrecked(g, from) ?? (!rides && ownShips !== c.nat ? noLift(g, c.nat, 1) : null) ?? garrisonAboard(g, c);
   // (The 1.5.3 review. On the eve of war no month passes: a corps brought out of its town then has moved nowhere, though
   // it has no move until the war opens.)
+  // (The Pacific playtest of 24 December 2026, A57: a corps starved for months on Marcus Island was refused with "has
+  // not moved this month". Ruling 173(e)'s garrison has no move because it has withered: the refusal says that.)
+  if (c.kind !== 'fort' && withered(g, c)) return witheredAboard(g, [c]);
   if (c.kind === 'fort' || c.ap < Math.min(4, c.apMax)) return c.kind !== 'fort' && g.flags.eve === 1 ? `No ship for ${c.name} before the war opens: the voyage takes a whole month of movement, and it has less.` : 'Only a corps that has not moved this month can embark.';
   // (The place at fault is named, so a refused order by sea says what is wrong with it: the UI director, build 1638.)
   if (to.id === from.id) return `They are in ${placeName(to.name)} already.`;
@@ -1618,6 +1628,9 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   const inside = cs.filter((c) => c.town !== undefined);
   if (inside.length) return liftShort() ?? garrisonsAboard(g, inside);
   if (cs.some((c) => c.kind === 'fort')) return 'Only corps that have not moved this month can embark.';
+  // (A57, as in whyNotShip: a withered island garrison is told what holds it, by name where others sail with it.)
+  const gone = cs.filter((c) => withered(g, c));
+  if (gone.length) return witheredAboard(g, gone);
   if (cs.some((c) => c.ap < Math.min(4, c.apMax))) return g.flags.eve === 1 ? 'No landing is made before the war opens.' : 'Only corps that have not moved this month can embark.';
   if (!to.seas.length) return `${to.name} has no coast.`;
   if (allied(g, nat, to.ctrl) || cs.some((c) => !atWar(g, c.nat, to.ctrl))) return `${to.name} is not enemy ground.`;
@@ -6502,11 +6515,19 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
   bookSeaAction(g, z, win);
   // (Ruling 240: the ships damage control kept afloat, a line for each fleet that has any.)
   const afloat = [...mine.map((f, i) => keptAfloat(f, keptA[i])), ...met.map((f, i) => keptAfloat(f, keptD[i]))].filter(Boolean);
-  headline(g, 'battle', `${cap(names(win))} ${win.length === 1 ? 'defeats' : 'defeat'} ${names(lose)} ${where}: ${shipList(ls)} sunk${shipCount(ws) ? ` for the loss of ${shipList(ws)}` : ''}.${afloat.length ? ` ${afloat.join(' ')}` : ''}`, win[0].nat, undefined, { arm: 'sea', won: win[0].nat, lost: lose[0].nat });
+  // (The Pacific playtest of 24 December 2026, J62: "The China Area Fleet defeats the Pacific Fleet in the Tsushima
+  // Strait", two cruisers and five destroyers against four battleships and twenty destroyers, read nine times in
+  // twenty months. The fleets were 12 of the winner's 124: the aircraft from the coast were the rest.) Where the
+  // winner's air from the coast outweighs its fleets as they were counted, the headline and the fleets' logs name
+  // the aircraft first. Words only: no dice, no ship and no record is touched.
+  const byAir = won ? airA > powA : airD > (at ? powD * at.anchor + at.shore : powD);
+  const victor = byAir ? `Aircraft from the coast and ${names(win)} defeat` : `${cap(names(win))} ${win.length === 1 ? 'defeats' : 'defeat'}`;
+  headline(g, 'battle', `${victor} ${names(lose)} ${where}: ${shipList(ls)} sunk${shipCount(ws) ? ` for the loss of ${shipList(ws)}` : ''}.${afloat.length ? ` ${afloat.join(' ')}` : ''}`, win[0].nat, undefined, { arm: 'sea', won: win[0].nat, lost: lose[0].nat });
   // (Release 2, voyage.ts) Each fleet's log has the action, from its own side: a record only, nothing with that switch off.
   const sankA = total(def), sankD = total(att);
-  mine.forEach((f, i) => noteFight(g, f, `${won ? 'Won' : 'Lost'} a fleet action ${where} against ${names(met)}: sank ${shipList(sankA)}, lost ${shipList(att[i].sunk)}.`));
-  met.forEach((f, i) => noteFight(g, f, `${won ? 'Lost' : 'Won'} a fleet action ${where} against ${names(mine)}: sank ${shipList(sankD)}, lost ${shipList(def[i].sunk)}.`));
+  const airOurs = byAir ? ', with the aircraft from the coast' : '', airTheirs = byAir ? ' and the aircraft from its coast' : '';
+  mine.forEach((f, i) => noteFight(g, f, `${won ? 'Won' : 'Lost'} a fleet action ${where} against ${names(met)}${won ? airOurs : airTheirs}: sank ${shipList(sankA)}, lost ${shipList(att[i].sunk)}.`));
+  met.forEach((f, i) => noteFight(g, f, `${won ? 'Lost' : 'Won'} a fleet action ${where} against ${names(mine)}${won ? airTheirs : airOurs}: sank ${shipList(sankD)}, lost ${shipList(def[i].sunk)}.`));
   return rep;
 }
 
