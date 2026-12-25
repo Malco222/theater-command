@@ -111,6 +111,17 @@ describe('Join my war: what its own staff has in mind', () => {
     expect(near.trust.p).toBeGreaterThan(far.trust.p + 0.3);
     expect(near.trust.why).toBe('Its own staff is ready for this war.');
   });
+  it('a yes on thin numbers can be bought, and the player is told not to count on it', () => {
+    const g = war();
+    wear(g, 0.7);
+    const a = M.answer(g, 'ITA', [ask(g)]);
+    expect(a.price, a.words).not.toBeNull();
+    expect(a.weighed.odds!).toBeLessThan(a.weighed.need!);
+    expect(a.trust.word).toBe('doubt');
+    expect(a.trust.why).toMatch(/^The numbers are thin\./);
+    // (The word he reads is that of the bargain as it would stand, its price paid.)
+    expect(a.trust.p).toBeCloseTo(M.trustIn(g, 'ITA', M.weigh(g, 'ITA', [ask(g)], a.price!)).p, 6);
+  });
 });
 
 /** Italy's yes, at its own price where it names one, and a favor on top: a promise that holds unless the war itself changes. */

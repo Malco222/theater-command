@@ -109,7 +109,7 @@ function mark(g: Game): number {
   for (const n of Object.values(g.nations)) h = (Math.imul(h, 37) + n.atWar.length) | 0;
   return h;
 }
-interface Read { at: number; of: Map<string, Reading>; ties: Map<string, { here: number; army: number }>; pay: Map<string, number>; ways: Map<string, boolean>; goods: Map<string, StoresView | null> }
+interface Read { at: number; of: Map<string, Reading>; ties: Map<string, { here: number; army: number }>; pay: Map<string, number>; ways: Map<string, boolean>; goods: Map<string, StoresView | null>; wars: Map<string, { chief: string; foes: string[] }[]> }
 const read = new WeakMap<Game, Read>();
 // (While one press of the player's is answered nothing on the map moves, and it need not be looked over for every question.)
 let held: { g: Game; book: Read } | null = null;
@@ -118,11 +118,13 @@ export function steady<A>(g: Game, answerIt: () => A): A {
   held = { g, book: bookOf(g) };
   try { return answerIt(); } finally { held = null; }
 }
+/** The wars each ally could be asked into, read once while the map stands as it does (joinwar.ts newWars). */
+export const warsRead = (g: Game): Map<string, { chief: string; foes: string[] }[]> => bookOf(g).wars;
 function bookOf(g: Game): Read {
   if (held?.g === g) return held.book;
   const now = mark(g);
   let book = read.get(g);
-  if (!book || book.at !== now) read.set(g, (book = { at: now, of: new Map(), ties: new Map(), pay: new Map(), ways: new Map(), goods: new Map() }));
+  if (!book || book.at !== now) read.set(g, (book = { at: now, of: new Map(), ties: new Map(), pay: new Map(), ways: new Map(), goods: new Map(), wars: new Map() }));
   return book;
 }
 /** What an ally's staff reckons of an enemy's army against it, kept with its reading of the war. */
@@ -665,6 +667,8 @@ export function trustIn(g: Game, nat: string, w: Weighed): { word: Trust; p: num
   const thin = w.odds !== undefined && w.need !== undefined && !w.soon ? Math.max(0, (w.need - w.odds) / w.need) : 0;
   // (Troops that stand still and goods that are in the depot are easier to promise than an attack. Played in whole wars: goods
   // came nearly always, troops in five cases of six.)
+  // (Wars promised on fair numbers: the Soviet Union kept seven of eight. Italy, promising one at 0.7 of its own for each it would
+  // meet, kept five of twenty-five; with its own staff ready for the war it kept 48 of 49.)
   // (Landings promised in eight wars of two to three and a half years: about half came within their half year, somewhat fewer where the sea or the beaches stood in the way.)
   const p = clamp(T.base + (w.what === 'goods' ? T.goods : w.what === 'troops' ? T.troops : w.what === 'war' ? T.war : w.what === 'landing' ? T.landing - (w.shore ? T.isle[w.shore.no === 'risk' && (w.shore.risk ?? 0) >= T.wild ? 'wild' : w.shore.no ?? 'other'] : w.sea && byTroops(w.sea) ? T.shore : w.sea && bySea(w.sea) ? T.sea : 0) : 0) + T.gain * w.sum + T.kept * Math.min(3, k) - T.broken * Math.min(3, b) - T.thin * thin + (w.going ? T.going : w.soon ? T.soon : 0), 0.05, 0.95);
   const word: Trust = p >= T.likely ? 'likely' : p >= T.shaky ? 'shaky' : 'doubt';
@@ -781,7 +785,9 @@ export function answer(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeT
     return say(`Agreed. ${first}${ask?.kind === 'land' ? ` Look for my ships by ${monthName(ask.by!)}.` : ask?.kind === 'war' ? ` I go to war with ${names(g, warOn(g, nat, ask.enemy!))} in ${monthName(ask.by!)}.` : ''}`.trim(), { yes: true });
   }
   const down = heaviest(w.gives)?.say ?? '', price = priceOf(g, nat, asks, offers, sway);
-  if (price) return say(`${w.soon ? heaviest(w.gets.filter((x) => x.say))?.say ?? down : down} ${w.soon ? '' : 'But '}I will do it if ${price.map((x) => wants(g, x)).join(', and ')}.`, { price });
+  // (A war is judged as it would stand with that price paid. The words for the other asks were measured without it.)
+  const paid = price && ask?.kind === 'war' ? { trust: trustIn(g, nat, weigh(g, nat, asks, [...offers, ...price], { sway })) } : {};
+  if (price) return say(`${w.soon ? heaviest(w.gets.filter((x) => x.say))?.say ?? down : down} ${w.soon ? '' : 'But '}I will do it if ${price.map((x) => wants(g, x)).join(', and ')}.`, { price, ...paid });
   return say(`No. ${down}`, {});
 }
 
@@ -888,8 +894,9 @@ export function secondThoughts(g: Game, v: Pledge): string | null {
   const tol = K.tol + (v.nudge ? K.nudge : 0) + R.loyal * K.loyal + (monthly(g, v.by, v.deal, 'grit') - 0.5) * K.grit;
   const attack = v.kind === 'strike' || v.kind === 'busy' || v.kind === 'land';
   // (A landing its staff was planning before it promised costs it nothing to stand by: that one it never takes back for want of a gain.)
+  // (Nor a war its own staff is about to go into in any case.)
   const war = v.kind === 'war';
-  const never = (attack || war) && !v.own && g.turn >= v.first - 1 && sly(g, v, w.sum);
+  const never = (attack || war) && !v.own && !w.soon && g.turn >= v.first - 1 && sly(g, v, w.sum);
   if (!w.stop && w.sum + done >= -tol && !never) return null;
   const was = (v.odds ?? 0) / 100, now = w.odds ?? 0;
   if (attack && was > 0 && now > 0 && now < was * 0.85 && now < (w.need ?? 1) * 1.05) return `The enemy has sent troops ${v.at !== undefined ? `to ${at(g, v.at)}` : 'there'}: its staff now gives the attack ${odds1(now)} to 1, down from ${odds1(was)}.`;

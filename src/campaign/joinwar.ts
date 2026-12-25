@@ -29,7 +29,7 @@ import { ROADS, preparing, roadsWeighed } from './roads';
 import { PACIFIC } from './pacific';
 import { patronOfClient, tiedPair } from './far';
 import { meetingOn } from './pledges';
-import { The, at, monthName, odds1, readingOf, soonest, worthTo, type Reading, type Weighed } from './meeting';
+import { The, at, monthName, odds1, readingOf, soonest, warsRead, worthTo, type Weighed } from './meeting';
 
 const M = data, W = data.war;
 
@@ -48,18 +48,18 @@ export const joinHelp = (g: Game): string => (!joinOn(g)
 
 /** A war an ally stands aside from: the player's enemies on one side that it could come at, the one with the largest army first. */
 export interface NewWar { chief: string; foes: string[] }
-const wars = new WeakMap<Reading, NewWar[]>();
 export function newWars(g: Game, nat: string): NewWar[] {
   const me = g.human;
   if (!joinOn(g) || me === null || nat === me || !g.nations[nat]?.alive || g.nations[nat].dormant || !allied(g, me, nat)) return [];
   // (A client state follows its patron into war, and nobody else.)
   const patron = patronOfClient(nat);
   if (patron && tiedPair(g, nat, patron)) return [];
-  const R = readingOf(g, nat), had = wars.get(R);
+  const read = warsRead(g), had = read.get(nat);
   if (had) return had;
-  const shores = shoresOf(g, nat), out: NewWar[] = [];
+  const out: NewWar[] = [];
+  let shores: Map<string, Region[]> | null = null;
   const foes = g.nations[me].atWar
-    .filter((e) => g.nations[e]?.alive && !g.nations[e].dormant && !atWar(g, nat, e) && !allied(g, nat, e) && (inMarch(g, nat, e) || !!shores.get(e)?.length))
+    .filter((e) => g.nations[e]?.alive && !g.nations[e].dormant && !atWar(g, nat, e) && !allied(g, nat, e) && (inMarch(g, nat, e) || !!(shores ??= shoresOf(g, nat)).get(e)?.length))
     .map((e) => ({ e, army: readOn(g, nat, e).army })).filter((x) => x.army >= W.least).sort((a, b) => b.army - a.army || (a.e < b.e ? -1 : 1));
   for (const { e } of foes) {
     const w = out.find((x) => allied(g, x.chief, e));
@@ -70,7 +70,7 @@ export function newWars(g: Game, nat: string): NewWar[] {
     const p = patronOfClient(x.id);
     if (p && w.foes.includes(p) && !w.foes.includes(x.id) && x.alive && !x.dormant && tiedPair(g, x.id, p) && !atWar(g, nat, x.id) && inMarch(g, nat, x.id)) w.foes.push(x.id);
   }
-  wars.set(R, out);
+  read.set(nat, out);
   return out;
 }
 /** Everybody it would be at war with by going to war on one of them. */
