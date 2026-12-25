@@ -11297,7 +11297,7 @@ namespace LandField
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
-		static const char* const Names[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Beet", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12" };
+		static const char* const Names[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Beet", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12", "Clut13", "Clut14" };
 		static_assert(std::size(Names) == static_cast<size_t>(Base::Count), "a name for every base");
 		for (size_t K = 0; K < Bases.size(); ++K) Bases[K].Name = Names[K];
 		auto At = [this](Base B) -> BaseMesh& { return Bases[static_cast<size_t>(B)]; };
@@ -13997,7 +13997,8 @@ namespace LandField
 		{
 			// (the way and the places of the rows as the ground's surface has them: the angle in the fields' map's 256 steps,
 			// T_LandRows' 37 rows to its 24 m, their middles half a row in)
-			const double Way = WayByte(Parcels[static_cast<size_t>(Ids[N])].Angle) / 256.0 * Pi;
+			const ParcelInfo& Of = Parcels[static_cast<size_t>(Ids[N])];
+			const double Way = WayByte(Of.Angle + (Rg && Of.Crop >= CpRegion && Rg->IsGarden(Of.Crop - CpRegion) ? 0.5 * Pi : 0.0)) / 256.0 * Pi;
 			const double C = std::cos(Way), S = std::sin(Way);
 			constexpr double Apart = 24.0 / 37.0, Long = 1.0;
 			const double MX = SX + 0.5 * Wide, MY = SY + 0.5 * Wide, Half = 0.5 * Wide * (std::fabs(C) + std::fabs(S));
@@ -14176,15 +14177,18 @@ namespace LandField
 					else Gr = Grow(What, Crop, Edge, LaneEdge, Occ, Pick, G.Sp != nullptr);
 					// (nothing flowers from October to March, no poppies before June: grass stands there in their place)
 					if (G.FieldMonth != 0 && ((Gr.Kind == Base::Flowers && (G.FieldMonth >= 10 || G.FieldMonth <= 3)) || (Gr.Kind == Base::Poppies && (G.FieldMonth >= 9 || G.FieldMonth <= 5)))) Gr.Kind = Base::Tuft;
-					// (between the rows a small weed here and there: the hoe has been through)
-					if (G.bBeetRows && What == Drawn::Crop && G.BeetIn(Crop) && (!G.Rg || G.Rg->BeetAt(Seen)))
+					// (between the rows a small weed here and there: the hoe has been through. Round a city nearly all of the
+					// rules' ground is open, and its gardens and strips of beet lie there: a region's crop says what is sown)
+					Base RowKind = Base::Count;
+					const bool bSown = What == Drawn::Crop || (What == Drawn::Pasture && G.Rg);
+					if (G.bBeetRows && bSown && G.BeetIn(Crop) && (!G.Rg || G.Rg->BeetAt(Seen)))
 					{
 						const double Inset = Edge + 0.7 * Noise(X / 2.3, Y / 2.3, G.Seed ^ 0xBEE1);
 						if (Beet)
 						{
 							// (one in thirty never came up; more where vehicles and men went over them; none on the headland)
 							if (Inset < 1.3 || Pick > (Occ & OcVehicle ? 0.62 : Occ & OcGate ? 0.4 : Occ & OcMan ? 0.9 : 0.97)) continue;
-							Gr.Kind = Base::Beet;
+							Gr.Kind = RowKind = G.Rg ? G.Rg->RowOf(Seen) : Base::Beet;
 							Gr.Density = 2.0;
 						}
 						else if (Inset >= 1.3) Gr.Density = 0.09;
@@ -14253,7 +14257,8 @@ namespace LandField
 					P.ScaleZ = 1.0f;
 					P.Tint = Tint8(1.0, 1.0, 1.0);
 					const bool bDressed = !Beet && Shore >= 3.4 && G.Rg && G.Rg->Dress(P, Seen, U4, U5, U6, Unit(Hash(H, 7)));
-					if (!bDressed) switch (Gr.Kind)
+					// (whatever stands in the beet's rows lies as the beet does: a garden's potatoes, its cabbages)
+					if (!bDressed) switch (Gr.Kind == RowKind ? Base::Beet : Gr.Kind)
 					{
 					case Base::Wheat:
 						// (wheat's ears 1.2 to 1.4 m up, barley 1.0 to 1.1, rye at Prokhorovka 1.5 to 1.8: a kneeling man
@@ -14457,7 +14462,7 @@ namespace LandField
 						P.Tint = Tint8(Lerp(P.Tint.R / 128.0, Here.R / Own.R, Share), Lerp(P.Tint.G / 128.0, Here.G / Own.G, Share), Lerp(P.Tint.B / 128.0, Here.B / Own.B, Share));
 					}
 					// (a weed between the beet)
-					if (G.bBeetRows && !Beet && What == Drawn::Crop && Gr.Density < 0.1) P.Scale *= 0.4f, P.ScaleZ *= 0.55f;
+					if (G.bBeetRows && !Beet && bSown && Gr.Density < 0.1) P.Scale *= 0.4f, P.ScaleZ *= 0.55f;
 					// (a tuft here and there on ploughed or bare ground is a tuft, no clump of the meadow's)
 					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
@@ -14592,7 +14597,7 @@ namespace LandField
 			{
 				const Base What = Out[K].Kind;
 				if (Impl::Soaks(What)) Out[K].Tint = G.Soaked(Out[K].Tint);
-				else if (G.bPoolsDrawn && What >= Base::Clut0 && What <= Base::Clut12) Out[K].Tint = G.Soaked(Out[K].Tint, 0.34);
+				else if (G.bPoolsDrawn && What >= Base::Clut0 && What <= Base::Clut14) Out[K].Tint = G.Soaked(Out[K].Tint, 0.34);
 				else if (G.bPoolsDrawn && (What == Base::Tuft || What == Base::TallGrass || What == Base::Stone)) Out[K].Tint = G.Soaked(Out[K].Tint, G.Rg ? 0.34 : 0.16);
 			}
 	}

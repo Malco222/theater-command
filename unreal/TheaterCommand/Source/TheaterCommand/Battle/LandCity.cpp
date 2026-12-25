@@ -94,7 +94,9 @@ namespace LandScape
 			CTimber = 3, // a splintered beam's end, a lath
 			CGrass = 4,  // a worn grass tuft
 			CWeed = 5,   // a dry weed
-			CLeaf = 6    // (on trial, "outskirts") a leafy plant of the gardens in its row: a cabbage, a potato
+			CLeaf = 6,   // (on trial, "outskirts") a leafy plant of the gardens by itself
+			CSpuds = 7,  // (the same, with "beetrows") a metre of a row of potatoes, three plants
+			CHeads = 8   // a metre of a row of cabbages, two
 		};
 		/** With its country round it (on trial, "outskirts") that fills the first clutter slots and the city's own come after. */
 		constexpr int CountryClut = 6;
@@ -3798,6 +3800,13 @@ namespace LandScape
 				const double Own = 0.92 + 0.16 * Unit(Hash(B.Key, 4));
 				const Tone Soil = Mixed(Rgb(96, 80, 62), Grass, 0.08), Trodden = Mixed(Rgb(122, 108, 86), Grass, 0.3);
 				Tone T = Grass;
+				// (what stands in rows is painted as leaf and soil together, as a field of beet is: near the camera the ground's
+				// surface makes hoed soil of it, and out of a bed painted too brown that came out wine red)
+				if (B.Grows >= 2 && B.Grows <= 4 && RowsStand())
+				{
+					T = Varied(Mixed(Soil, B.Grows == 2 ? Rgb(90, 112, 56) : B.Grows == 3 ? Rgb(98, 120, 76) : Rgb(98, 118, 60), 0.74), Own, 0.0);
+					return S.bFine ? Mixed(T, Trodden, Smooth(0.35, -0.25, B.Edge)) : T;
+				}
 				switch (B.Grows)
 				{
 				case 1: T = Soil; break;
@@ -3920,13 +3929,34 @@ namespace LandScape
 			bool FarRows() const override { return Land && Land->FarRows(); }
 			bool IsCorn(int C) const override { return Land && C != Gardens ? Land->IsCorn(C) : Region::IsCorn(C); }
 			LandField::Lies LiesOf(int C) const override { return !Land ? Region::LiesOf(C) : C == Gardens ? LandField::Lies::Planted : Land->LiesOf(C); }
-			bool IsBeet(int C) const override { return Land && C != Gardens && Land->IsBeet(C); }
-			bool BeetAt(const Spot& S) const override { return Land && S.Crop != Gardens && Land->BeetAt(S); }
+			/** Whether the gardens' plants stand in the rows the ground draws, as beet does in its field ("beetrows", June to
+			 * October there and here): else each bed's lie strewn over it. */
+			bool RowsStand() const
+			{
+				const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
+				return Land && Fd.Tried("beetrows") && Season >= 6 && Season <= 10;
+			}
+			bool IsBeet(int C) const override { return Land && (C == Gardens ? RowsStand() : Land->IsBeet(C)); }
+			bool BeetAt(const Spot& S) const override
+			{
+				if (!Land || S.Crop != Gardens) return Land && Land->BeetAt(S);
+				if (!RowsStand()) return false;
+				const Plot B = BedAt(S);
+				return B.Grows >= 2 && B.Grows <= 4 && B.Edge > 0.3;
+			}
+			LandField::Base RowOf(const Spot& S) const override
+			{
+				if (!Land || S.Crop != Gardens) return Land ? Land->RowOf(S) : LandField::Base::Beet;
+				const int Grows = BedAt(S).Grows;
+				return Grows == 2 ? ClutOf(CSpuds) : Grows == 3 ? ClutOf(CHeads) : LandField::Base::Beet;
+			}
+			bool IsGarden(int C) const override { return Land && (C == Gardens || Land->IsGarden(C)); }
 			bool LiesInStrips(int C) const override { return Land && (C == Gardens || Land->LiesInStrips(C)); }
 			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
 			{
 				if (!Land) return Region::LiesAt(S, Angle);
 				if (S.Crop != Gardens) return Land->LiesAt(S, Angle);
+				if (BedAt(S).Edge < 0.3) return LandField::Lies::None; // (a path between two beds is trodden, not planted: BeetAt's bar)
 				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length)
 				return LiesOfBed(BedAt(S).Grows);
 			}
@@ -4113,7 +4143,9 @@ namespace LandScape
 					case 0: return Pick < 0.75 ? Grown{ ClutOf(CGrass), 2.0 } : Grown{ ClutOf(CWeed), 0.6 };
 					case 1: return Pick < 0.93 ? Grown{} : Grown{ ClutOf(CWeed), 0.3 };
 					case 5: return Pick < 0.7 ? Grown{ ClutOf(CWeed), 2.0 } : Grown{ ClutOf(CGrass), 0.7 };
-					default: return Pick < 0.92 ? Grown{ ClutOf(CLeaf), 2.0 } : Grown{ ClutOf(CWeed), 0.3 };
+					default:
+						if (RowsStand()) return Grown{ ClutOf(CWeed), 0.3 }; // (what grows there stands in its rows: RowOf)
+						return Pick < 0.92 ? Grown{ ClutOf(CLeaf), 2.0 } : Grown{ ClutOf(CWeed), 0.3 };
 					}
 				}
 				const int Q = Quarter(S.X, S.Y);
@@ -4211,8 +4243,144 @@ namespace LandScape
 				}
 			}
 
-			int Clutters() const override { return Land ? CountryClut + CLeaf + 1 : 6; }
+			int Clutters() const override { return Land ? CountryClut + CHeads + 1 : 6; }
 			bool OwnClutter(LandField::Base B, LandField::BaseMesh& M) const override { return Land && Land->OwnClutter(B, M); }
+			/**
+			 * A leaf along its spine (Many points, X, Y, Z three by three), folded up its rib: Half its half width at each,
+			 * Lift how far its edges stand over the rib. Its upper face in two halves, each lit by its own lean; its underside
+			 * lit from above, as light comes through it (LandField's Folded says why).
+			 */
+			static void Leaf(Writer& W, const double (*At)[3], const double* Half, int Many, double Lift, const Tone& Foot, const Tone& Tip, const Tone& Rib, const Tone& Under)
+			{
+				double SX = -(At[Many - 1][1] - At[0][1]), SY = At[Many - 1][0] - At[0][0];
+				const double Long = std::max(1e-6, std::hypot(SX, SY));
+				SX /= Long;
+				SY /= Long;
+				for (int Side = -1; Side <= 1; ++Side)
+				{
+					uint32_t Was[2] = { 0, 0 };
+					for (int K = 0; K < Many; ++K)
+					{
+						const int Next = std::min(K + 1, Many - 1), Last = std::max(K - 1, 0);
+						const double AX = At[Next][0] - At[Last][0], AY = At[Next][1] - At[Last][1], AZ = At[Next][2] - At[Last][2];
+						// (up off the leaf: its side crossed with its run)
+						double UX = -SY * AZ, UY = SX * AZ, UZ = SY * AX - SX * AY;
+						const double Turn = (UZ < 0.0 ? -1.0 : 1.0) / std::max(1e-6, std::sqrt(UX * UX + UY * UY + UZ * UZ));
+						UX *= Turn;
+						UY *= Turn;
+						UZ *= Turn;
+						const Tone Here = Mixed(Foot, Tip, static_cast<double>(K) / (Many - 1));
+						const auto Edge = [&](double Way, const Tone& C, double NX, double NY, double NZ) {
+							return W.Vert(At[K][0] + (SX * Way + UX * Lift) * Half[K], At[K][1] + (SY * Way + UY * Lift) * Half[K], At[K][2] + UZ * Lift * Half[K], NX, NY, NZ, C);
+						};
+						uint32_t Now[2];
+						if (Side == 0)
+						{
+							const double NZ = 1.0 - 0.6 * UZ, NL = std::sqrt(0.36 * (UX * UX + UY * UY) + NZ * NZ);
+							for (int E = 0; E < 2; ++E) Now[E] = Edge(E == 0 ? -1.0 : 1.0, Under, -0.6 * UX / NL, -0.6 * UY / NL, NZ / NL);
+						}
+						else
+						{
+							const double NX = UX - SX * Side * Lift, NY = UY - SY * Side * Lift, NZ = UZ + 0.35, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+							Now[0] = W.Vert(At[K][0], At[K][1], At[K][2], NX / NL, NY / NL, NZ / NL, Mixed(Here, Rib, 0.6));
+							Now[1] = Edge(Side, Here, NX / NL, NY / NL, NZ / NL);
+						}
+						if (K > 0)
+						{
+							// (seen from above the upper halves turn to the left, the underside to the right)
+							const bool bFlip = Side == 1;
+							const auto Three = [&](uint32_t A, uint32_t B, uint32_t C) { bFlip ? W.Tri(A, C, B) : W.Tri(A, B, C); };
+							Three(Was[0], Now[0], Was[1]);
+							if (Half[K] > 1e-4) Three(Was[1], Now[0], Now[1]);
+						}
+						Was[0] = Now[0];
+						Was[1] = Now[1];
+					}
+				}
+			}
+
+			/** A potato plant in leaf, a foot and a half high and wide: a bush of leafy stems leaning out of its middle, each a
+			 * card of the leaves' picture (T_LandLeaves' oval leaves), and a few low leaves of its own over the ridge, dark
+			 * under them. */
+			static void Potato(LandField::BaseMesh& M, double X, double Y, double Big, uint64_t Key)
+			{
+				Writer W(M.Near), Cards(M.Cards);
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
+				for (int K = 0; K < 4; ++K)
+				{
+					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
+					const double A = Turn + 0.5 * Pi * K + 0.6 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A), Long = Big * (0.1 + 0.03 * Unit(Hash(H, 1))), Wide = 0.36 * Long;
+					const double P[3][3] = { { X + 0.07 * C, Y + 0.07 * S, 0.06 }, { X + (0.07 + 0.55 * Long) * C, Y + (0.07 + 0.55 * Long) * S, 0.09 }, { X + (0.07 + Long) * C, Y + (0.07 + Long) * S, 0.05 } };
+					const double Half[3] = { 0.4 * Wide, Wide, 0.35 * Wide };
+					Leaf(W, P, Half, 3, 0.3, Rgb(48, 62, 32), Rgb(66, 82, 42), Rgb(84, 98, 56), Rgb(60, 74, 42));
+				}
+				constexpr int Many = 8;
+				for (int K = 0; K < Many; ++K)
+				{
+					// (five leaning out all round, three nearly upright in the middle; no two of a size)
+					const uint64_t H = Hash(Key, 3, static_cast<uint64_t>(K));
+					const bool bHeart = K >= 5;
+					const double A = Turn + 2.0 * Pi * (bHeart ? (K - 5) / 3.0 + 0.13 : K / 5.0) + 0.7 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double Out = bHeart ? 0.3 + 0.25 * Unit(Hash(H, 1)) : 0.75 + 0.35 * Unit(Hash(H, 1)); // (how far off the upright, radians)
+					const double High = Big * (bHeart ? 0.42 : 0.37) * (0.88 + 0.24 * Unit(Hash(H, 2))), HalfWide = 0.47 * High, Foot = bHeart ? 0.0 : 0.03;
+					const double UX = std::sin(Out) * C, UY = std::sin(Out) * S, UZ = std::cos(Out); // (up the stem)
+					// (its face: up and out, turned a little about the stem)
+					const double Roll = 0.7 * (Unit(Hash(H, 3)) - 0.5), RX = -S * std::cos(Roll), RY = C * std::cos(Roll), RZ = std::sin(Roll);
+					const double L = 0.88 + 0.22 * Unit(Hash(H, 4));
+					const Tone Low = Varied(Rgb(62, 78, 40), L, 0.0), Top = Varied(bHeart ? Rgb(112, 132, 68) : Rgb(98, 118, 58), L, 0.0);
+					const double E = 0.004;
+					uint32_t At[4];
+					for (int Q = 0; Q < 4; ++Q)
+					{
+						const double Side = Q == 0 || Q == 3 ? -1.0 : 1.0, Rise = Q < 2 ? 0.0 : 1.0;
+						const double PX = X + Foot * C + UX * High * Rise + RX * HalfWide * Side, PY = Y + Foot * S + UY * High * Rise + RY * HalfWide * Side, PZ = 0.01 + UZ * High * Rise + RZ * HalfWide * Side * Rise;
+						// (lit as one soft bush: outward from its heart, and up)
+						const double NX = (PX - X) * 1.6, NY = (PY - Y) * 1.6, NZ = 0.55 + 1.2 * PZ, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+						At[Q] = Cards.Vert(PX, PY, std::max(0.0, PZ), NX / NL, NY / NL, NZ / NL, Rise > 0.5 ? Top : Low);
+						M.Cards.Uvs.push_back(static_cast<float>(Side < 0.0 ? 0.5 + E : 1.0 - E));
+						M.Cards.Uvs.push_back(static_cast<float>(Rise > 0.5 ? 0.5 + E : 1.0 - E));
+					}
+					Cards.Tri(At[0], At[1], At[2]);
+					Cards.Tri(At[0], At[2], At[3]);
+				}
+			}
+
+			/** A cabbage: its head of leaves closed over each other, a hand and more across, and round it the great outer ones
+			 * lying open, blue green and pale at their ribs. */
+			static void Cabbage(Writer& W, double X, double Y, double Big, uint64_t Key)
+			{
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
+				for (int K = 0; K < 10; ++K)
+				{
+					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
+					const bool bHead = K >= 6;
+					const double A = Turn + 2.0 * Pi * (bHead ? (K - 6) / 4.0 + 0.09 : K / 6.0) + 0.35 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double L = 0.9 + 0.18 * Unit(Hash(H, 1)), Wide = Big * (bHead ? 0.105 : 0.115 + 0.025 * Unit(Hash(H, 2)));
+					if (bHead)
+					{
+						// (up the ball's side and over its crown)
+						const double R = 0.115 * Big, Z = 0.13 * Big;
+						const double P[4][3] = { { X + 0.55 * R * C, Y + 0.55 * R * S, 0.03 }, { X + R * C, Y + R * S, Z }, { X + 0.6 * R * C, Y + 0.6 * R * S, Z + 0.09 * Big }, { X - 0.35 * R * C, Y - 0.35 * R * S, Z + 0.115 * Big } };
+						const double Half[4] = { 0.6 * Wide, Wide, 0.8 * Wide, 0.0 };
+						Leaf(W, P, Half, 4, -0.35, Varied(Rgb(118, 136, 98), L, 0.0), Varied(Rgb(142, 158, 116), L, 0.0), Rgb(172, 182, 144), Varied(Rgb(120, 136, 100), L, 0.0));
+						continue;
+					}
+					const double Long = Big * (0.24 + 0.06 * Unit(Hash(H, 3)));
+					double Up = 0.75 + 0.35 * Unit(Hash(H, 4));
+					double P[4][3] = { { X + 0.04 * C, Y + 0.04 * S, 0.02 }, {}, {}, {} };
+					const double Step[4] = { 0.0, 0.36, 0.4, 0.24 };
+					for (int J = 1; J < 4; ++J, Up -= 0.5)
+					{
+						P[J][0] = P[J - 1][0] + Step[J] * Long * std::cos(Up) * C;
+						P[J][1] = P[J - 1][1] + Step[J] * Long * std::cos(Up) * S;
+						P[J][2] = std::max(0.015, P[J - 1][2] + Step[J] * Long * std::sin(Up));
+					}
+					// (the tip is blunt: a cabbage leaf is as broad as it is long)
+					const double Half[4] = { 0.4 * Wide, Wide, 0.98 * Wide, 0.42 * Wide };
+					Leaf(W, P, Half, 4, 0.26, Varied(Rgb(82, 104, 78), L, 0.0), Varied(Rgb(104, 124, 100), L, 0.0), Rgb(160, 174, 138), Varied(Rgb(106, 124, 102), L, 0.0));
+				}
+			}
+
 			void ClutterMesh(int K, LandField::BaseMesh& M) const override
 			{
 				if (Land && K < CountryClut) return Land->ClutterMesh(K, M);
@@ -4316,17 +4484,34 @@ namespace LandScape
 				}
 				case CLeaf:
 				{
-					// a leafy plant a foot high: two whorls of broad leaves bent outward, the inner standing
-					const Tone Foot = Rgb(52, 68, 36), Tip = Rgb(98, 122, 62);
-					for (int B = 0; B < 11; ++B)
+					// (a potato from May to August, a cabbage the rest of the year: LandCity's beds are asked by the month)
+					const bool bSpud = Fd.Month >= 5 && Fd.Month <= 8;
+					if (bSpud) Potato(M, 0.0, 0.0, 1.0, 0x1EAF);
+					else Cabbage(W, 0.0, 0.0, 1.0, 0x1EB0);
+					M.Paint = bSpud ? 2 : 0; // (a cabbage doesn't lean in the wind as grass does)
+					M.FarFrom = 26.0f;
+					break;
+				}
+				case CSpuds:
+				{
+					for (int B = 0; B < 3; ++B)
 					{
-						const bool bIn = B >= 7;
-						const double A = 2.0 * Pi * (bIn ? (B - 7) / 4.0 : B / 7.0) + 0.5 * Unit(Hash(0x1EAF, static_cast<uint64_t>(B)));
-						const double Reach = (bIn ? 0.08 : 0.2) + 0.05 * Unit(Hash(0x1EB0, static_cast<uint64_t>(B))), Hgt = (bIn ? 0.3 : 0.17) + 0.07 * Unit(Hash(0x1EB1, static_cast<uint64_t>(B)));
-						W.Blade(0.02 * std::cos(A), 0.02 * std::sin(A), 0.0, Reach * std::cos(A), Reach * std::sin(A), Hgt, 0.13, Foot, Varied(Tip, 0.9 + 0.2 * Unit(Hash(0x1EB2, static_cast<uint64_t>(B))), 0.0));
+						const uint64_t H = Hash(0x59D5, static_cast<uint64_t>(B));
+						Potato(M, (B - 1) / 3.0 + 0.08 * (Unit(H) - 0.5), 0.07 * (Unit(Hash(H, 1)) - 0.5), 0.86 + 0.26 * Unit(Hash(H, 2)), H);
 					}
 					M.Paint = 2;
-					M.FarFrom = 26.0f;
+					M.FarFrom = 38.0f;
+					break;
+				}
+				case CHeads:
+				{
+					for (int B = 0; B < 2; ++B)
+					{
+						const uint64_t H = Hash(0xCAB6, static_cast<uint64_t>(B));
+						Cabbage(W, (B - 0.5) * 0.5 + 0.06 * (Unit(H) - 0.5), 0.06 * (Unit(Hash(H, 1)) - 0.5), 0.9 + 0.22 * Unit(Hash(H, 2)), H);
+					}
+					M.Paint = 0; // (they don't lean in the wind as grass does)
+					M.FarFrom = 38.0f;
 					break;
 				}
 				case CGrass:
