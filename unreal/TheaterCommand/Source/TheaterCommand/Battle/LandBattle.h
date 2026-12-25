@@ -638,6 +638,10 @@ private:
 	/** For the 10 s log: sections sent, pieces baked, and the slowest frame's baking (ms). */
 	int32 TornSent = 0, TornBakedCount = 0;
 	double TornBakeMostMs = 0.0;
+	/** (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h) The switch as last asked, in SettleTorn; and for the 10 s
+	 * log the pieces of the holes baked with a far level since the last line, their triangles whole and at that level. */
+	int32 FarHolesAsked = 0, FarHolesMade = 0;
+	int64 FarHolesWholeTris = 0, FarHolesBareTris = 0;
 
 	// ---- The men (LandMen) ----
 	struct FManDrawn

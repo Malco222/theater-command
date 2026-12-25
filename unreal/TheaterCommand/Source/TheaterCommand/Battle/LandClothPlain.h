@@ -40,8 +40,9 @@
  *    tall), 0.021 at 13; no dot well inside him is left open, none well outside him filled (60,480 pictures).
  * What comes of it: 0.63 of the points and 0.83 of the triangles, over the 27 soldier files (10,125 points for 16,105).
  *
- * Who wears it: a man of the farthest size under Mark of the window's lines tall (about 100 m at the usual lens in the
- * MacBook Air's window; his farthest size begins at 50), with the levels' own give either way. Nothing else of him changes:
+ * Who wears it: a man of the farthest size under Mark of the window's lines tall (at the usual lens about 65 m off in
+ * the MacBook Air's timed window of 878 lines and about 133 m in the player's own of 1,786; his farthest size begins at
+ * 50 lines), with the levels' own give either way. Nothing else of him changes:
  * his level is still the farthest, his helmet of another finish and his numbers are the same. A man torn by a shell (a gore
  * twin's file) never wears it: the ends of his limbs are small things of their own, and joined they opened or filled a
  * single dot in 1 picture in 300 of the trial.
