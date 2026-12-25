@@ -20,3 +20,15 @@ look-at	Montevideo near
 # 010-011: ten seconds each of moving and zooming, for the frame rate: at working height and close
 pan-zoom	London middle
 pan-zoom	London near
+# 012: Poland from high up, September 1939: the flags of its armies stand whole and bright in front of the letters of POLAND, which are cut
+# off cleanly round each flag as if they lay on the ground behind it. No letter is missing altogether, none flickers
+look-at	Warsaw far
+# 013: Prague at working height: Bohemia and its neighbours are lettered on open ground, none across an army's men or flag, none across
+# another. Where one had no other room it is only faint under the army
+look-at	Prague middle
+# 014: the same over the south of England: KENT's name lies clear of its airfield and of that airfield's plate
+look-at	Kent middle
+# 015: the River Plate's south shore: the Salado reaches the sea; no river ends in a field in sight of the water
+look-at	Dolores middle
+# 016: the head of the River Plate: the Uruguay runs down the middle of its own estuary, no second blue line on the dry land beside it
+look-at	Gualeguaychu near
