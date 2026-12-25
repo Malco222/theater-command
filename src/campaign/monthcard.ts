@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
+import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
@@ -1325,6 +1325,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = r.mission === 'fleet' || r.mission === 'strike'
         ? (r.won ? `${r.mission === 'fleet' ? place : `Shipping ${shipAt}`} is struck from the air` : att ? `The strike on ${r.mission === 'fleet' ? low : `shipping ${shipAt}`} fails` : `The strike on ${r.mission === 'fleet' ? low : `shipping ${shipAt}`} is beaten off`)
         : r.won ? `${place} ${is} bombed` : att ? `The raid on ${said} fails` : `${place} ${beats} off the raid`;
+      // (The Pacific playtest, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
+      if (!r.won && shipsHit && shipCount(shipsHit)) row.head = att ? row.head.replace(/ fails$/, ' falls short') : row.head.replace(/ is beaten off$/, ' is beaten off at a price');
     }
     row.follows = r.result;
     const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
@@ -1646,6 +1648,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const touches = !!lib || ((h.kind === 'war' || h.kind === 'fall') && (mine(h.nat) || side(h.nat) || foe(h.nat) || (!!p && (side(p.by) || foe(p.by)))));
     // (News with a title of its own that is no war and no fall is a band where it names his country or is news of
     // a country in his war: the brass band, below the red ones.)
+    // ("Taken off by sea" stood on the cards of a Dutch war twenty times, 25 December 2026: the ships of one country go on
+    // fetching its troops month after month. Told of another country once, it is no news again for half a year; his own always is.)
+    if (h.head === EVACUATED && !mine(h.nat) && g.headlines.some((x) => x.head === EVACUATED && x.nat === h.nat && x.turn < h.turn && x.turn >= h.turn - 6)) return;
     const news = !warn && !lib && !!h.head && h.kind !== 'war' && h.kind !== 'fall' && (mine(h.nat) || side(h.nat) || foe(h.nat) || nameAt(me, h.text) >= 0);
     if (!warn && !great && !touches && !news) return;
     const word: CardBand['word'] = warn ? 'WARNING' : news ? 'NEWS' : h.kind === 'war' ? 'WAR' : lib ? 'FREED' : 'FALLEN';

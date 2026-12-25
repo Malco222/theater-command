@@ -215,6 +215,13 @@ describe('city defences, the month card: what the switch does not move', () => {
     }
   });
 
+  // (The Pacific playtest of 24 December 2026, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
+  it('a strike on a fleet that is beaten off and sinks ships all the same is not said to have failed', () => {
+    const none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 }, ships = (dd: number): Partial<AirReport> => ({ mission: 'fleet', region: -1, zone: 0, won: false, ships: [{ nat: 'UK', fleet: 'Home Fleet', admiral: null, ships: { ...none, dd: 8 }, sunk: { ...none, dd } }] } as unknown as Partial<AirReport>);
+    expect(row(true, 'the North Sea', ships(0)).head).toMatch(/^The strike on the Home Fleet (fails|is beaten off)$/);
+    expect(row(true, 'the North Sea', ships(2)).head).toMatch(/^The strike on the Home Fleet (falls short|is beaten off at a price)$/);
+  });
+
   it('leaves the rows the ruling does not name as shipped: a fleet, shipping; the sky, a town, a rail yard move only their place and headline', () => {
     const ruhr = loadGame(START)!.regions.find((r) => r.name === 'Ruhr')!;
     // (7j: the sky, a town and a rail yard take the article; nothing else of theirs moves.)

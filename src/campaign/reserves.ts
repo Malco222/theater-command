@@ -98,7 +98,7 @@ const weigh = (cs: Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.k
 const wants = (f: FrontPlace, more: Corps[] = []): number => (f.coast ? 1e6 : f.weight > 0 ? f.weight : f.dark ? 0.05 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
 
 /** The countries one of his open campaigns asks him to beat, or whose flag flies where his must, and that he is at peace with. */
-function aimedAt(g: Game, me: string): Set<string> {
+export function aimedAt(g: Game, me: string): Set<string> {
   const out = new Set<string>();
   for (const key of GOAL_KEYS) {
     const goal = goalState(g, key) === 'open' ? goalOf(g, me, key) : undefined;

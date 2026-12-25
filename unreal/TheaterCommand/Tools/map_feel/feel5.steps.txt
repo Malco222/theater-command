@@ -93,8 +93,8 @@ key	space
 # YOUR GREEK EXPORTS (32 letters: check that none is cut off)
 end-month
 # 024: that row pressed. Must show the page YOUR GOODS FOR SALE, its headline "One of your goods waits for a buyer: 257 a month
-# at the best bids", and one entry a bidder, the best first: "Germany · 257 a month" with "The best bid. 3,084 in all over a year,
-# less what is sunk on the way." and "The United Kingdom and France lose patience with you month by month while Germany gets the goods.", each with
+# at the best bids", and one entry a bidder, the best first: "Germany · 257 a month" with "The best bid. 3,084 in all over a year.
+# The goods go by land, and nothing is sunk on the way." and "The United Kingdom and France lose patience with you month by month while Germany gets the goods.", each with
 # its own button SELL FOR ... A MONTH; the last two are "Half to each side · 225 a month" and "Nobody"
 press	BIDS WAIT FOR YOUR GREEK EXPORTS
 # 025: SELL FOR 257 A MONTH. Must show the notice "Your Greek exports go to Germany for a year: 257 a month from next month.",

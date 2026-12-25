@@ -4,9 +4,9 @@
 // is on its way; who stays, and why; and where new corps are to go. The reckoning is src/campaign/reserves.ts, and every
 // order here is the march a click on the map gives. (Its other half, the walk into open ground, is moves-open.ts.)
 
-import { allied, hasRoom, placeName } from '../../../src/campaign/game';
+import { allied, hasRoom, placeName, theName } from '../../../src/campaign/game';
 import { aboutMonths, farGround, forgetMarch, marchOf, marchState } from '../../../src/campaign/marches';
-import { LONE_FAR, RESERVE_FAR, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
+import { LONE_FAR, RESERVE_FAR, aimedAt, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { joinAct, joinHalf, opens } from './moves-join';
@@ -157,6 +157,14 @@ export function reserveTop(s: Game, up: boolean, named: readonly number[] = []):
   return [{ label: n === 1 ? 'SEND ONE CORPS UP' : `SEND ${n} CORPS UP`, act: 'moves:send', ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `all ${n}`} below to march, each to the place shown, as a click on the map would. ${n === 1 ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends a march, and STOP THEM ends all to one place.` : NOT_UP }];
 }
 
+/** Where the places are the border of a country at peace: which country, by name (a war as Hungary, July 1941: "a country your campaign asks you to fight" left the player to guess). */
+function eveWords(s: Game, me: string, fronts: FrontPlace[]): string {
+  const at = aimedAt(s, me), who = new Set<string>();
+  for (const f of fronts) for (const n of s.regions[f.region].nb) if (at.has(s.regions[n].ctrl)) who.add(s.regions[n].ctrl);
+  const names = [...who].sort().map((n) => theName(s.nations[n])), it = names.length === 1 ? 'it' : 'them';
+  return `You have no front by land. These places lie on the ${names.length > 1 ? 'borders' : 'border'} with ${names.length ? listed(names) : 'a country'}. Your campaign asks you to fight ${names.length ? it : 'it'}, and you are at peace with ${names.length ? it : 'it'}.`;
+}
+
 /** The sections on the reserves and on new corps. `region`: the province picked on the map; `named`: the towns his alarms name (reserves.ts). */
 export function reserveSections(s: Game, up: boolean, region = -1, named: readonly number[] = [], sea = seaHalf(s, up, named)): Sections {
   const me = s.human;
@@ -165,7 +173,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
   if (p) {
     const goals = p.goals, rest = goals.slice(ROWS), left = p.full.length, close = p.close, more = close.slice(CLOSE_ROWS), ready = p.ready.length;
     const text = !p.now.waiting.length ? (p.now.fronts.length ? 'Every corps that can march has a place or an order.' : 'No enemy stands beside your ground, and there is no front to send anybody to.')
-      : [p.now.eve ? 'You have no front by land. These places lie on the border of a country your campaign asks you to fight, and you are at peace with it.' : goals.length ? 'The thinnest places come first, by what you can see of the enemy.' : '',
+      : [p.now.eve ? eveWords(s, me, p.now.fronts) : goals.length ? 'The thinnest places come first, by what you can see of the enemy.' : '',
         rest.length ? `${corpsN(sum(rest))} more go to ${places(s, rest.map((x) => x.front.region))}.` : '',
         ready ? `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind the front, at ${places(s, p.ready.map((c) => c.reg))}.` : '',
         left ? `${corpsN(left)} ${left === 1 ? 'finds' : 'find'} no place: ${p.now.room.length ? 'where the enemy stands the front is full' : 'the front is full'}${close.length || ready ? ', and so is the ground behind it' : ''}. ${left === 1 ? 'It waits' : 'They wait'} at ${places(s, p.full.map((c) => c.reg))}.` : ''].filter(Boolean).join(' ');

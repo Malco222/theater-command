@@ -10009,6 +10009,13 @@ function goalsPage(s: Game): Page | null {
       heading: `THE ${GOAL_NAME[key].toUpperCase()}  \u00B7  ${goal.title.toUpperCase()}`,
       text: `${goal.text}${key === 'bold' && state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it.' : ''}\n${standing}`,
       rows: checks.map((c) => {
+        // (A small country's war played whole, 25 December 2026: the short campaign was won in 1940, and in 1944 the page
+        // still said under it "Belgium is not a member yet: invite it".) A campaign that is decided gives no more orders:
+        // one that was won had every one of these the day it was won, and one that was lost shows what is there today.
+        if (state === 'won' || state === 'lost') {
+          const had = state === 'won' || c.done;
+          return { nat: '', title: `${had ? '\u2713' : '\u25CB'}  ${c.label}`, lines: [state === 'won' ? 'Done.' : c.done ? goalLine(s, me, c, goal) : 'Not done in time.'], buttons: [] };
+        }
         const r = c.place !== undefined && (c.kind === 'hold' || c.kind === 'own' || !c.done) ? s.regions[c.place] : undefined;
         return {
           nat: r ? r.ctrl : '', title: `${c.done ? '\u2713' : '\u25CB'}  ${c.label}`,
