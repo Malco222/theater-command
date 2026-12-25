@@ -292,6 +292,8 @@ namespace SeaShow
 		/** Degrees, plus bow up: her pitch as the sea would have it. The sea is drawn level about her, so Pitch is held to what
 		 * shows no red bottom; the spray her bow throws goes by this. */
 		double SeaPitch = 0.0;
+		/** Metres over the still sea: the wave at her stem, where the waves carry her (Rider; else 0). For the spray as well. */
+		double StemSea = 0.0;
 		/** Degrees, plus bow up: a boat's angle diving or surfacing, her pitch less the sea's (0 for a ship). */
 		double DiveAngle = 0.0;
 		double Heave = 0.0;  // metres: how far the swell lifts her (plus) or lets her fall from her waterline
@@ -336,6 +338,20 @@ namespace SeaShow
 		 * boat's as she goes); a prize, taken (she stays afloat as she was, her Down held). The convoy looks draw the flag. */
 		double Struck = -1.0, Lowered = -1.0;
 		bool bPrize = false;
+	};
+
+	/**
+	 * Who carries the ships on the sea as it is drawn, in place of the show's own table of swings (the row "hullsea":
+	 * Battle/HullSeaRide). Asked for every ship but a submarine as each frame is told, and only what is told of her changes: how
+	 * she heels, pitches and lifts. Nothing the show decides, counts or checks reads any of it.
+	 */
+	class Rider
+	{
+	public:
+		virtual ~Rider() = default;
+		/** At battle time T: Her as told so far, with her place, way and class; to be set, her Heel, Pitch, SeaPitch, Heave
+		 * and StemSea. TurnHeel: her lean in the turn she is in (degrees, as Heel). */
+		virtual void Ride(double T, double TurnHeel, ShipOut& Her) = 0;
 	};
 
 	/** One aircraft of a carrier's strike or a raid from the coast, as it is to be drawn. */
@@ -937,6 +953,11 @@ namespace SeaShow
 		 * her bow than that. */
 		static constexpr double DeckGunArc = 145.0, MerchantGunArc = 150.0;
 
+		/** Who carries the ships on the sea (none: the show's own table); kept by the caller for as long as the show has it. */
+		void SetRider(Rider* To) { Carrier = To; }
+		/** Whether the waves carry them: how often she meets one is then in her ride already. */
+		bool Ridden() const { return Carrier != nullptr; }
+
 		/** Where the camera is (board metres): columns and screens near it come first when the room is short. */
 		Vec Eye;
 
@@ -1399,6 +1420,7 @@ namespace SeaShow
 		};
 		std::map<int, Hunted> Hunts; // by hull key: only boats of the other side, once anything has touched them
 		int MySide = -1;
+		Rider* Carrier = nullptr;
 		std::vector<ShipOut> OutShips;
 		std::vector<PlaneOut> OutPlanes;
 		std::vector<TorpOut> OutTorps;
