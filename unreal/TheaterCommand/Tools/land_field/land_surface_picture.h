@@ -223,8 +223,8 @@ namespace LandSurfacePicture
 		/** The colour (linear) and the normal of a point of the ground: East and North in metres and High, Depth from the
 		 * eye, a pixel Across metres wide there and running (AlongE, AlongN) metres over the ground the other way, or, on a
 		 * steep face, Down the way the eye looks along it (east, north, up). Whole: 1 where the colour is the ground's own, 0
-		 * where it is what the place's differs from its field's tone (LandField::Ground::Unpaint). */
-		void Lay(double East, double North, double High, double Depth, double Across, double AlongE, double AlongN, const double Down[3], float Colour[3], double Normal[3], float Whole = 1.0f) const
+		 * where it is what the place's differs from its field's tone (LandField::Ground::Unpaint). LitG, LitR: under a shell's hole, its ThinPaint's. */
+		void Lay(double East, double North, double High, double Depth, double Across, double AlongE, double AlongN, const double Down[3], float Colour[3], double Normal[3], float Whole = 1.0f, float LitG = 0.0f, float LitR = 0.0f) const
 		{
 			auto Sat = [](double V) { return std::clamp(V, 0.0, 1.0); };
 			auto Mix = [](double A, double B, double T) { return A + (B - A) * T; };
@@ -265,12 +265,13 @@ namespace LandSurfacePicture
 				auto Four = [](const Tiled::Four& V) { return Chip::float4(static_cast<float>(V[0]), static_cast<float>(V[1]), static_cast<float>(V[2]), static_cast<float>(V[3])); };
 				auto Kept = [&](int C) { return static_cast<float>(std::pow(std::max(0.0f, Colour[C]), 1.0 / 2.2)); };
 				Ground = Fn.Laid(Chip::float4(Kept(0), Kept(1), Kept(2), Whole), 1.0f - Whole, Near, Four(R), Tone, Four(Own), Four(Wide), Chip::float4(Map.Under[0], Map.Under[1], Map.Under[2], Map.Under[3]),
-					Chip::float4(Map.How[0], Map.How[1], Map.How[2], Map.How[3]), static_cast<float>(In), static_cast<float>(std::sqrt(Across * Long)));
+					Chip::float4(Map.How[0], Map.How[1], Map.How[2], Map.How[3]), static_cast<float>(In), static_cast<float>(std::sqrt(Across * Long)),
+					Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)));
 				Colour[0] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.x), 2.2f));
 				Colour[1] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.y), 2.2f));
 				Colour[2] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.z), 2.2f));
 			}
-			const double Bare = 1.0 - Ground.Cover;
+			const double Bare = 1.0 - Ground.Cover, Rowed = Bare * Sat(4.0 * (1.0 - Whole)); // (no rows on torn soil)
 			const double SR = std::pow(std::max(0.0f, Colour[0]), 1.0 / 2.2), SG = std::pow(std::max(0.0f, Colour[1]), 1.0 / 2.2), SB = std::pow(std::max(0.0f, Colour[2]), 1.0 / 2.2);
 			// (a steep face reads the same pictures by its own side: along the ground, and up it. M_LandSurface's FaceGrain)
 			const double Face = Faces * Sat((0.8 - Normal[2]) * 8.0);
@@ -312,7 +313,7 @@ namespace LandSurfacePicture
 			if (!Map.Px.empty() && Rows.Ok())
 			{
 				const Chip::float3 T = Fn.Tint(Near, Said, Chip::float4(static_cast<float>(R[0]), static_cast<float>(R[1]), static_cast<float>(R[2]), static_cast<float>(R[3])),
-					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up * (1.0 - Face)), static_cast<float>(RowsHow * (1.0 - Ground.Cover)), static_cast<float>(HeadlandHow * (1.0 - Ground.Cover)), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
+					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up * (1.0 - Face)), static_cast<float>(RowsHow * Rowed), static_cast<float>(HeadlandHow * Rowed), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
 					static_cast<float>(std::max(Across, std::hypot(StepE, StepN))), static_cast<float>(std::max(1.0, std::hypot(StepE, StepN) / std::max(1e-6, Across))), static_cast<float>(Depth), static_cast<float>(Worn));
 				Lies[0] = T.x;
 				Lies[1] = T.y;

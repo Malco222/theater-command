@@ -694,6 +694,7 @@ namespace LandField
 		/** Each parcel's plain tone (MapFields' Paint), and a place's: its parcel's, or its strip's; false where nothing is
 		 * painted. */
 		std::vector<Col> PlainOf;
+		Col SnowTone; // (the open snow's: the mean of places over the whole field)
 		void MakePlain();
 		bool Painted(size_t P) const;
 		/** A village, a yard or a wood's floor under snow, a desert's grove: painted as the fields are, with a tone of its own. */
@@ -6506,8 +6507,8 @@ namespace LandField
 	double Ground::Impl::Ours(double X, double Y) const
 	{
 		if (!bFieldRows) return 0.0;
-		const double In = std::min({ X - RX0, RX0 + NX * Res - X, Y - RY0, RY0 + NY * Res - Y });
-		return std::clamp((In - RimFrom) / RimOver, 0.0, 1.0);
+		const double Inside = std::min({ X - RX0, RX0 + NX * Res - X, Y - RY0, RY0 + NY * Res - Y });
+		return std::clamp((Inside - RimFrom) / RimOver, 0.0, 1.0);
 	}
 
 	LandScape::Spot Ground::Impl::SpotAt(double X, double Y, bool bNoise) const
@@ -11932,6 +11933,18 @@ namespace LandField
 			else if (Sp) PlainOf[K] = Q.Kind == RgRough ? OfTone(LandSteppe::RoughColour(0.0, 0.0)) : OfTone(LandSteppe::FieldColour(SteppeCrop(Q.Crop), 0.0, 0.0, 0.0, 0.0, 0.0, 50.0));
 			else PlainOf[K] = CropColour(Q.Crop);
 		}
+		if (!SnowLay) return;
+		Col Sum;
+		int Of = 0;
+		for (int K = 0; K < 1024; ++K)
+		{
+			const double X = RX0 + NX * Res * (K % 32 + 0.5) / 32.0, Y = RY0 + NY * Res * (K / 32 + 0.5) / 32.0;
+			if (!InRaster(X, Y) || !Painted(Pix(X, Y))) continue;
+			const Col C = GroundColour(X, Y);
+			Sum = { Sum.R + C.R, Sum.G + C.G, Sum.B + C.B };
+			++Of;
+		}
+		if (Of > 0) SnowTone = { Sum.R / Of, Sum.G / Of, Sum.B / Of };
 	}
 
 	bool Ground::Impl::PaintedFloor(size_t P) const
@@ -12018,6 +12031,50 @@ namespace LandField
 				continue;
 			}
 			Colours[K] = Rgb8{ static_cast<uint8_t>(std::lround(Is.R)), static_cast<uint8_t>(std::lround(Is.G)), static_cast<uint8_t>(std::lround(Is.B)) };
+		}
+	}
+
+	void Ground::UnpaintLaid(const Mesh& M, const Rgb8& Soil, ThinPaint& Kept, double OffX, double OffY, double OffZ) const
+	{
+		const Impl& G = *In;
+		const size_t N = M.Colours.size(), Known = std::min(N, Kept.Was.size());
+		Kept.Colours.resize(N);
+		Kept.Whole.resize(N, 255);
+		Kept.Was.resize(N);
+		Kept.At.resize(2 * N);
+		Kept.Lit.resize(2 * N, 0.0f);
+		for (size_t K = 0; K < N; ++K)
+		{
+			const Rgb8& C = M.Colours[K];
+			const float Px = M.Positions[3 * K], Py = M.Positions[3 * K + 1];
+			if (K < Known && Kept.At[2 * K] == Px && Kept.At[2 * K + 1] == Py && Kept.Was[K].R == C.R && Kept.Was[K].G == C.G && Kept.Was[K].B == C.B) continue;
+			Kept.At[2 * K] = Px;
+			Kept.At[2 * K + 1] = Py;
+			Kept.Was[K] = Kept.Colours[K] = C;
+			Kept.Whole[K] = 255;
+			Kept.Lit[2 * K] = Kept.Lit[2 * K + 1] = 0.0f;
+			const double X = Px + OffX, Y = Py + OffY;
+			Col Tone = G.SnowTone;
+			if (G.PlainOf.empty() || !G.InRaster(X, Y) || !G.Painted(G.Pix(X, Y)) || (!G.SnowLay && !G.PlainTone(X, Y, Tone))) continue;
+			const Rgb8 Own = ColourAt(X, Y);
+			Kept.Lit[2 * K] = static_cast<float>(std::min(1.0, Own.G / std::max(4.0, Tone.G) * PaintOne / 255.0));
+			Kept.Lit[2 * K + 1] = static_cast<float>(std::min(1.0, Own.R / std::max(4.0, Tone.R) * PaintOne / 255.0));
+			// (how far on the way from the ground's colour to the soil's; soot, chaff or dust lie beside that way)
+			const Col Way{ static_cast<double>(Soil.R - Own.R), static_cast<double>(Soil.G - Own.G), static_cast<double>(Soil.B - Own.B) };
+			const Col Gone{ static_cast<double>(C.R - Own.R), static_cast<double>(C.G - Own.G), static_cast<double>(C.B - Own.B) };
+			const double Long = Way.R * Way.R + Way.G * Way.G + Way.B * Way.B;
+			const double On = Long < 100.0 ? 0.0 : Clamp01((Way.R * Gone.R + Way.G * Gone.G + Way.B * Gone.B) / Long);
+			const double Beside = std::max({ std::abs(Gone.R - On * Way.R), std::abs(Gone.G - On * Way.G), std::abs(Gone.B - On * Way.B) });
+			// (and a crest or a bowl, off the ground it lies on, is soil whatever its colour)
+			const double Off = Smooth(0.07, 0.15, std::fabs(M.Positions[3 * K + 2] + OffZ - DrawnZ(X, Y)));
+			const double Share = 1.0 - std::max({ Clamp01((On - 0.02) / 0.83), Smooth(6.0, 46.0, Beside), Off });
+			if (Share <= 0.0) continue;
+			// (the surface multiplies by the tone's own share: Unpaint)
+			auto Over = [&](uint8_t V, double Of) { return G.SnowLay ? static_cast<double>(V) : V / ((1.0 - Share) + Share * std::max(4.0, Of) / PaintOne); };
+			const Col Is{ Over(C.R, Tone.R), Over(C.G, Tone.G), Over(C.B, Tone.B) };
+			if (std::max({ Is.R, Is.G, Is.B }) > 255.0) continue;
+			Kept.Whole[K] = static_cast<uint8_t>(std::lround(255.0 * (1.0 - Share)));
+			Kept.Colours[K] = Rgb8{ static_cast<uint8_t>(std::lround(Is.R)), static_cast<uint8_t>(std::lround(Is.G)), static_cast<uint8_t>(std::lround(Is.B)) };
 		}
 	}
 
@@ -12311,6 +12368,12 @@ namespace LandField
 			Out.Under[2] = static_cast<float>(C.B / 255.0);
 			Out.Under[3] = static_cast<float>(1.0 + G.Rg->OverStones());
 		}
+		else if (Out.Over == LiesOver::Snow)
+		{
+			Out.Under[0] = static_cast<float>(G.SnowTone.R / 255.0);
+			Out.Under[1] = static_cast<float>(G.SnowTone.G / 255.0);
+			Out.Under[2] = static_cast<float>(G.SnowTone.B / 255.0);
+		}
 		Out.Lie = G.Rg || G.Sp ? 0.45 : 1.0;
 		// (each parcel's two bytes once)
 		std::vector<std::pair<uint8_t, uint8_t>> Of(G.Parcels.size());
@@ -12505,6 +12568,11 @@ namespace LandField
 	}
 
 	/** The ground's own colour at a point, as its vertices are painted (a shell hole's edge takes it). */
+	Rgb8 Ground::Worn(const Rgb8& C) const
+	{
+		return Byte(In->Weathered(Col{ static_cast<double>(C.R), static_cast<double>(C.G), static_cast<double>(C.B) }));
+	}
+
 	Rgb8 Ground::ColourAt(double X, double Y) const
 	{
 		return Byte(In->GroundColour(X, Y));

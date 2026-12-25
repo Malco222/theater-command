@@ -660,6 +660,18 @@ namespace LandField
 		double MeshSeconds = 0.0; // the tiles and the ring
 	};
 
+	/** A mesh's colours for the painted surface (Ground::Unpaint), and what it had when they were worked out (Ground::UnpaintLaid). */
+	struct ThinPaint
+	{
+		std::vector<Rgb8> Colours;
+		std::vector<uint8_t> Whole;
+		/** UnpaintLaid's: what the ground's own colour there is over its field's plain tone, two for each point (green, red;
+		 * Ground::PaintOne's 128 is 0.5), 0 where nothing is painted. */
+		std::vector<float> Lit;
+		std::vector<float> At;
+		std::vector<Rgb8> Was;
+	};
+
 	class Ground
 	{
 	public:
@@ -756,12 +768,14 @@ namespace LandField
 			std::vector<std::vector<uint8_t>> Paint;
 			/** What lies over the land, for LandRowsChip.inl's Laid: the picture of it (Tools/land_look; null for none), the
 			 * second ground's colour (Under, 0 to 1 as a mesh keeps its colours; the fourth 0 where that is the field's own
-			 * tone) and How. */
+			 * tone: it is then the snow's) and How. */
 			const char* OverPicture = nullptr;
 			float Under[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 			float How[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 			std::vector<uint8_t> Px;
 		};
+		/** A colour as the whole land wears it (on trial "gritty", and in the rain): as it is where neither is. */
+		Rgb8 Worn(const Rgb8& C) const;
 		/** The byte a painted place's colour has where it is just as its field's plain tone (Unpaint). */
 		static constexpr double PaintOne = 128.0;
 		/** How many metres from the map's rim what lies over the land comes in (from RimFrom on, over RimOver more): beyond
@@ -775,6 +789,14 @@ namespace LandField
 		 */
 		double FarApart(const Tile& T) const;
 		void Unpaint(const Mesh& M, double Apart, std::vector<Rgb8>& Colours, std::vector<uint8_t>& Whole) const;
+		/**
+		 * The same for what the fight lays on the ground (a patch's shell holes, a track's marks): a point that has the
+		 * ground's own colour is the ground there, tone, snow, sand and grass and all, and one of torn soil its own colour
+		 * whole; between the two by how far its colour lies toward the soil's (Soil: what a shell throws out here). So a
+		 * hole's thrown soil thins out into whatever lies there with no edge. OffX, OffY, OffZ: metres its points stand off the field's. Kept: the mesh's last answer; its first
+		 * points that stand as they did are not asked again (a hole is added to a patch of many).
+		 */
+		void UnpaintLaid(const Mesh& M, const Rgb8& Soil, ThinPaint& Kept, double OffX = 0.0, double OffY = 0.0, double OffZ = 0.0) const;
 		/**
 		 * Burnt ground for the clutter (the scorch layer's, LandScorch): a round at X, Y in which the near clutter thins
 		 * and dries. Within Core metres 3 things in 10 stay (the same ones each time, by each thing's own number); from

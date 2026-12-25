@@ -1974,6 +1974,68 @@ int main(int Argc, char** Argv)
 				      "a tile's colours over its fields' plain tones, times the picture of those, are its own again",
 				      Fmt("%.1f of 255 off at the mean, %.1f in 100 more than 16 (a field's edge between two points)", Sum / std::max(1.0, Read), 100.0 * static_cast<double>(Far) / std::max(1.0, Read)));
 			}
+			// Shell holes on it (UnpaintLaid): a hole's bowl and crest are soil, the thin edge of what it threw out is the ground
+			// itself, and between them the surface makes the holes' own colours of what it is given; a hole added later leaves
+			// what was worked out for the others as if all had been asked at once.
+			{
+				LandCrater::Field Holes;
+				Holes.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 7, [&G](double X, double Y) { return G.ColourAt(X, Y); });
+				Holes.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
+				Holes.Dig = LandCrater::Field::DigOn(G);
+				Holes.Worn = [&G](const LandField::Rgb8& C) { return G.Worn(C); };
+				const LandField::Rgb8 Soil = LandCrater::ThrownOn(G, F.Steppe.bOn);
+				std::map<std::pair<int, int>, LandField::ThinPaint> Kept;
+				auto All = [&](auto&& Each)
+				{
+					for (int P = 0; P < Holes.Patches(); ++P)
+						for (int Q = 0; Q < static_cast<int>(Holes.PatchAt(P).Sections.size()); ++Q) Each(P, Q, Holes.Section({ P, Q }));
+				};
+				int Dug = 0;
+				for (int K = 0; K < 900 && Dug < 40; ++K)
+				{
+					const double X = F.Width() * (0.05 + 0.9 * ((K * 37) % 100) / 100.0), Y = F.Depth() * (0.05 + 0.9 * ((K * 61) % 97) / 97.0);
+					if (!Holes.Dig(X, Y) || G.ParcelAt(X, Y) < 0 || !Holes.Add(X, Y, "shell_105", 105.0, "earth")) continue;
+					if (++Dug % 10 == 0) All([&](int P, int Q, const LandField::Mesh& M) { G.UnpaintLaid(M, Soil, Kept[{ P, Q }]); });
+				}
+				double Edge = 0.0, Barer = 0.0, Deep = 0.0, Kind = 0.0, Read = 0.0, Amiss = 0.0, Unlike = 0.0;
+				All([&](int P, int Q, const LandField::Mesh& M)
+				{
+					LandField::ThinPaint Fresh;
+					G.UnpaintLaid(M, Soil, Fresh);
+					const LandField::ThinPaint& Was = Kept[{ P, Q }];
+					for (size_t K = 0; K < M.Points(); ++K)
+					{
+						Unlike += K >= Was.Whole.size() || Was.Whole[K] != Fresh.Whole[K] || Was.Colours[K].R != Fresh.Colours[K].R || Was.Colours[K].G != Fresh.Colours[K].G || Was.Colours[K].B != Fresh.Colours[K].B || Was.Lit[2 * K] != Fresh.Lit[2 * K] ? 1.0 : 0.0;
+						const double X = M.Positions[3 * K], Y = M.Positions[3 * K + 1], U = (X - Map.X0) / Map.Metre - 0.5, V = (Y - Map.Y0) / Map.Metre - 0.5;
+						const int I = static_cast<int>(std::floor(U)), J = static_cast<int>(std::floor(V));
+						if (I < 0 || J < 0 || I + 1 >= Map.W || J + 1 >= Map.H || Fresh.Lit[2 * K] <= 0.0f) continue;
+						const LandField::Rgb8 Own = G.ColourAt(X, Y), C = M.Colours[K], Is = Fresh.Colours[K];
+						if (std::max({ std::abs(C.R - Own.R), std::abs(C.G - Own.G), std::abs(C.B - Own.B) }) <= 1 && std::fabs(M.Positions[3 * K + 2] - G.DrawnZ(X, Y)) < 0.02)
+						{
+							Edge += 1.0;
+							Barer += Fresh.Whole[K] > 6 ? 1.0 : 0.0;
+						}
+						if (std::fabs(M.Positions[3 * K + 2] - G.DrawnZ(X, Y)) > 0.16)
+						{
+							Deep += 1.0;
+							Kind += Fresh.Whole[K] != 255 || Is.R != C.R || Is.G != C.G || Is.B != C.B ? 1.0 : 0.0;
+						}
+						const uint8_t Of[3] = { C.R, C.G, C.B }, To[3] = { Is.R, Is.G, Is.B };
+						for (size_t H = 0; H < 3; ++H)
+						{
+							double Tone = 0.0;
+							for (int B = 0; B < 2; ++B)
+								for (int A = 0; A < 2; ++A) Tone += Map.Paint[0][(static_cast<size_t>(J + B) * Map.W + I + A) * 4 + H] * (A ? U - I : 1.0 - (U - I)) * (B ? V - J : 1.0 - (V - J));
+							const double Whole = Fresh.Whole[K] / 255.0, Made = Map.Over == LandField::LiesOver::Snow ? To[H] : To[H] * (Whole + (1.0 - Whole) * Tone / LandField::Ground::PaintOne);
+							Amiss += std::fabs(Made - Of[H]) / 3.0;
+						}
+						Read += 1.0;
+					}
+				});
+				Check(Dug >= 20 && Edge > 200.0 && Barer < 0.02 * Edge && Deep > 200.0 && Kind == 0.0, "a shell hole's thin edge is the ground itself, its bowl and crest are soil", Fmt("%.0f of %.0f edge points bare", Barer, Edge) + Fmt(", %.0f of %.0f points of bowls not soil", Kind, Deep));
+				Check(Read > 1000.0 && Amiss < 4.0 * Read, "and the surface makes the holes' own colours of what it is given", Fmt("%.1f of 255 off at the mean", Amiss / std::max(1.0, Read)));
+				Check(Unlike == 0.0, "a hole added later leaves the others' as it was", Fmt("%.0f points", Unlike));
+			}
 			// The ground under it: the same points and slopes, and each field's own colour kept, only calmer.
 			LandField::Field Old = F;
 			const size_t Word = Old.Trial.find("fieldrows");

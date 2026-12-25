@@ -1334,6 +1334,14 @@ namespace LandCrater
 		}
 	}
 
+	Soil Field::WornSoil(const std::string& Ground) const
+	{
+		Soil P = SoilOf(Ground);
+		if (Worn)
+			for (Rgb8* C : { &P.Hollow, &P.Wall, &P.Crest, &P.Thrown, &P.Edge, &P.Clod, &P.Turf, &P.Sub }) *C = Worn(*C);
+		return P;
+	}
+
 	void Field::Begin(HeightFn InHeight, uint64_t InSeed, ColourFn InUnder)
 	{
 		Height = std::move(InHeight);
@@ -1438,7 +1446,7 @@ namespace LandCrater
 		const HeightFn Surface = [this](double Px, double Py) { return SurfaceAt(Px, Py); };
 		std::vector<double> CutLine;
 		// (rock's thrown soil the region's own earth: the desert's sand, Italy's red earth; else the bocage's loam)
-		Soil Paint = SoilOf((Ground == "earth" || Ground == "rock") && !Earth.empty() ? Earth : Ground);
+		Soil Paint = WornSoil((Ground == "earth" || Ground == "rock") && !Earth.empty() ? Earth : Ground);
 		if (bOld)
 		{
 			// Grown over by six months (the art director's marks, 23 November): the worn rim grassed and a little paler than
@@ -1855,7 +1863,7 @@ namespace LandCrater
 		H.Through = B.Through < 0 ? -1 : 1;
 		H.In = In;
 		std::vector<double> CutLine;
-		const Soil Paint = SoilOf(Ground == "earth" && !Earth.empty() ? Earth : Ground);
+		const Soil Paint = WornSoil(Ground == "earth" && !Earth.empty() ? Earth : Ground);
 		// (laid over older gaps: the older breaches near enough to matter, their floor the ground there, in its earth's
 		// colour, with no bank left to rise from it)
 		std::vector<int> Older;
@@ -1950,7 +1958,7 @@ namespace LandCrater
 		const double WindL = std::hypot(WindX, WindY);
 		const double Wx = WindL > 1e-6 && WindL == WindL ? WindX / WindL : 0.0, Wy = WindL > 1e-6 && WindL == WindL ? WindY / WindL : 0.0;
 		const std::string Word = (Ground == "earth" || Ground == "rock") && !Earth.empty() ? Earth : Ground;
-		const Soil Paint = SoilOf(Word);
+		const Soil Paint = WornSoil(Word);
 		// What a burning vehicle leaves round her (the effects thread's brew-ups; Brian, 25 November: "make the grass and
 		// battlefield graphics better and more realistic"): the grass browned and burnt off round her, darker toward her;
 		// where no grass grows the sand darkened by her smoke, the snow melted to wet slush and earth, a town's stones
