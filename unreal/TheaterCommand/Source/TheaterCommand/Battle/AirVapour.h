@@ -4,17 +4,19 @@
 // across the sky. Engine-free, as the flight core is: the scene and the cloud's tests and drawings run this same code.
 //
 // The effects kit's own trail (item 64, VapourMove) is one strip a piece in a room of 2,000, made for a few fighters. A
-// box of 48 four-engined bombers with minutes of trail behind each would want some 40,000 of them. Here a trail is what
+// box of 48 four-engined bombers with kilometres of trail behind each would want tens of thousands of them. Here a trail is what
 // it is in the air: a line of places its aircraft has been, and the ribbon is drawn through them. A place costs nothing
 // until it is drawn, the old ones thin out, and the whole raid is one mesh of a few thousand quads.
 //
 // What it does, as the photographs of the winter of 1943 show it:
-//  - it starts a wing's length or two behind each engine, not at it (the water has to freeze first), a thin hard line;
-//  - within some 500 m the lines of each wing are drawn into that wing's tip vortex: four become two, and stay two for
-//    a few kilometres, side by side, sinking slowly;
+//  - it starts a wing's length or two behind each engine, not at it (the water has to freeze first), a thin line;
+//  - within some 350 m the lines of each wing are drawn into that wing's tip vortex: four become two, side by side,
+//    sinking slowly;
 //  - then the two break up and run together into one broad, lumpy band, which spreads and goes ragged. In damp air it
-//    hangs for minutes; in dry air it is gone within one;
+//    hangs for a minute here, in dry air for half of one (in the winter of 1943 it could be hours);
 //  - a fighter leaves one line, and it stays where he flew: his turns and climbs stand in the sky as curls.
+// It is kept thinner than those photographs: a solid white behind each of 48 aircraft drew the eye off them (the owner, 25
+// December 2026: "cool but kinda distracting"). Look::Ice, Crowd, Gap, GapFill and Ends are what calms it.
 // It forms at the day's trail height only (AirFeed::TrailHeight, PlaneOut::Vapour), never lower, for bomber and fighter
 // alike.
 
@@ -30,21 +32,24 @@ namespace AirVapour
 	/** The numbers, all in metres and air seconds. */
 	struct Look
 	{
-		double LifeDry = 45.0, LifeDamp = 260.0;     // how long it hangs, by the day's cloud cover
+		double LifeDry = 28.0, LifeDamp = 60.0;      // how long it hangs, by the day's cloud cover
 		double CoverDry = 0.25, CoverDamp = 0.7;
-		double LifeFighter = 0.55;                   // a fighter's one engine: a share of that
-		double Gap = 22.0, GapFill = 30.0;           // clear air behind the engine, and the run over which it thickens
+		double LifeFighter = 0.45;                   // a fighter's one engine: a share of that
+		double Ends = 0.12;                          // it thins out from this share of its life on
+		double Gap = 55.0, GapFill = 320.0;          // clear air behind the engine, and the run over which it thickens
+		double Ice = 0.18, IceFighter = 0.18;        // how much of it there is, of a trail as solid as a rope
+		double Crowd = 12.0;                         // more bombers than this share the white of this many (Trails::Share)
 		double Lay = 110.0, LayTurn = 8.0;           // a place every so many metres, or so many degrees of turn
-		double RollStart = 0.6, RollEnd = 5.5;       // the engines' lines drawn into the tip's vortex
+		double RollStart = 0.6, RollEnd = 4.5;       // the engines' lines drawn into the tip's vortex
 		double VortexOut = 0.39;                     // that vortex's place, as a share of the span from the middle
-		double JoinStart = 9.0, JoinEnd = 26.0;     // the two run together into one band
+		double JoinStart = 4.0, JoinEnd = 13.0;      // the two run together into one band
 		double Sink = 1.6, SinkFor = 70.0;           // metres a second down, dying away over so long
 		double Thin = 1.35, Rolled = 5.0, Band = 13.0, BandOld = 74.0; // half widths: at the engine, rolled up, joined, old
 		double Sway = 24.0, SwayBy = 110.0;          // how far an old band wanders off its line
 		double NearNone = 7.0, NearWhole = 55.0;     // faded by the eye, so that none of it is ever a sheet over the lens
 		double Beyond = 42000.0;                     // drawn out to here, fading over the last quarter
 		double SeedFor = 1.0;                        // a raid met on its way has this share of its life behind it already
-		double FineTo = 2600.0;                      // the engines' lines told apart out to here
+		double FineTo = 900.0;                       // the engines' lines told apart out to here
 		double Coarse = 0.008;                       // places nearer to each other than this in the picture (radians) are one
 		int MostQuads = 9000;
 	};
@@ -106,6 +111,9 @@ namespace AirVapour
 		int Count() const { return static_cast<int>(Lines.size()); }
 		int Places() const;
 		double Life() const { return LifeS; }
+		/** What each bomber's trail has of a lone one's: by their number the white of the sky would grow till the aircraft are
+		 * lost in it. Eased, as they come and go. */
+		double Share() const { return ShareNow; }
 
 	private:
 		struct Place
@@ -141,6 +149,6 @@ namespace AirVapour
 		std::vector<Corner> Out, Raw;
 		std::vector<Strip> Strips;
 		Vec Wind;
-		double LifeS = 120.0, Damp = 0.5;
+		double LifeS = 120.0, Damp = 0.5, ShareNow = 1.0, ShareAt = -1.0;
 	};
 }
