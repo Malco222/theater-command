@@ -619,6 +619,13 @@ private:
 	TFunction<void()> AsideThen;
 	/** The rules' last answers to the questions that change nothing, by question and what was asked: see CallRules. */
 	TMap<FString, FString> RulesMemo;
+	/**
+	 * (Speed, tc.Speed.BargainsAhead) True once the map has asked for its look at the bargains (BargainsLook) since the
+	 * look was last asked ahead with an order: only then is it asked ahead with the next one. So the rules are asked for
+	 * the look once an order, as before, and where the map stops reading it (a run of quiet months, a screen over the
+	 * table) one look at most is asked that it never reads.
+	 */
+	bool bLookSeen = false;
 	FCampaignView View;
 	bool bReady = false;
 	bool bRunning = false;

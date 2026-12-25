@@ -205,6 +205,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarHandAhead(
 		TEXT("tc.Speed.HandAhead"), 1,
 		TEXT("1 asks the rules what an army will ask as it is taken in hand (whether it stands, where it can reach, what the trains can do, what a gate keeps, its province's orders) while the pointer rests on its flag, on the rules' own thread, so the press finds them answered (they took 15 to 20 ms of the press's frame); 0 asks them in the press's frame, as before. The same answers either way."));
+	TAutoConsoleVariable<int32> CVarBargainsAhead(
+		TEXT("tc.Speed.BargainsAhead"), 0,
+		TEXT("1 asks the rules for the map's look at the bargains (TC.bargainsLook) together with an order that changes the war: on the rules' own thread with an order answered there, and inside the press's own long frame with a month ended at once, so the frame that shows the war again finds it answered (it took 4 ms of that frame on average on the Mac, 38 after a month's end); 0 asks it in the frame after the order, as before. The same look either way. Needs tc.Speed.RulesMemo. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarWarSpread(
 		TEXT("tc.Speed.WarSpread"), 1,
 		TEXT("1 begins a war from the opening screen under a plate: the rules start it a few frames after the press, and the table is laid a step a frame before the war is entered (map run 8: 1.2 to 1.4 s of laying in a 2.2 to 2.5 s frame); 0 does it all in the press's frame, as before. The same table either way."));
@@ -965,6 +968,11 @@ namespace TheaterSpeed
 	bool HandAhead()
 	{
 		return CVarHandAhead.GetValueOnGameThread() != 0;
+	}
+
+	bool BargainsAhead()
+	{
+		return CVarBargainsAhead.GetValueOnGameThread() != 0;
 	}
 
 	bool SaveAside()
