@@ -191,10 +191,12 @@ public:
 	void SeaLitBy(const UDirectionalLightComponent* Sun);
 	/**
 	 * A flag on every ship (the sea battle's, after RaiseSea and SetSeaWind, under -TheaterSeaFlags=1; Battle/SeaFlags): each
-	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called, as by the air
-	 * scene, Pearl Harbor and Midway: none.
+	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called: none. The air
+	 * battles' ships fly them too (AIR-SCENE.md item 209): Breeze is the way the wind blows over them (metres a second, this
+	 * actor's X and Y), for a stage whose sea was given no wind; and a ship that stands still for the water to go by (SetWakes)
+	 * has her flag stream as if she went.
 	 */
-	void SetFlags(bool bOn);
+	void SetFlags(bool bOn, const FVector2D& Breeze = FVector2D::ZeroVector);
 	/**
 	 * How a ship lost to fire burns from here on (the air battle's, before SetShips, with the filmed fire on: the row
 	 * "flyGroundFire"; AIR-SCENE.md item 152; and the fleet action's, row "seastruck", where she takes it with her until her way
@@ -647,6 +649,7 @@ private:
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UProceduralMeshComponent>> FlagMeshes;
 	bool bFlags = false;
+	FVector2D FlagBreeze = FVector2D::ZeroVector;
 	double FlagsAt = -1.0; // the clock when they were last laid
 
 	TMap<int32, FShip> Ships;

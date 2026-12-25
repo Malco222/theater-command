@@ -3937,7 +3937,7 @@ void AAirStage::ShowFine()
 // ---------------------------------------------------------------------------------------------------------------
 // The flags (23 December: Battle/SeaFlags, the cloth; Campaign/CampaignFlags, the pictures).
 
-void AAirStage::SetFlags(bool bOn)
+void AAirStage::SetFlags(bool bOn, const FVector2D& Breeze)
 {
 	for (TPair<FString, TObjectPtr<UProceduralMeshComponent>>& Pair : FlagMeshes)
 	{
@@ -3948,6 +3948,7 @@ void AAirStage::SetFlags(bool bOn)
 	}
 	FlagMeshes.Reset();
 	bFlags = bOn;
+	FlagBreeze = Breeze;
 	FlagsAt = -1.0;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
@@ -3963,7 +3964,7 @@ void AAirStage::ShowFlags()
 	// (a battle run fast or skipped ahead does not make the cloth beat faster than the eye can follow)
 	const double Beat = FMath::Clamp(Took, 0.0, 1.6 * FMath::Clamp(Here ? static_cast<double>(Here->GetDeltaSeconds()) : 0.0, 0.0, 0.1));
 	const double WindYaw = FMath::DegreesToRadians(HeadingToYaw(FMath::DegreesToRadians(SeaDownwind) - StageTurn));
-	const FVector Wind(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0);
+	const FVector Wind = SeaWind > 0.0 ? FVector(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0) : FVector(FlagBreeze.X, FlagBreeze.Y, 0.0);
 	// The eye, to leave out a flag too far off to be a point in the picture.
 	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
 	const APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
@@ -4005,7 +4006,10 @@ void AAirStage::ShowFlags()
 			Ship.FlagWay = ((Ship.Base - Ship.FlagWas) / (U * Took)).GetClampedToMaxSize2D(40.0);
 			Ship.FlagWas = Ship.Base;
 		}
-		SeaFlags::Step(Ship.FlagCloth, Wind.X - Ship.FlagWay.X, Wind.Y - Ship.FlagWay.Y, Ship.FlagAt.Fly, Beat);
+		// (a ship the water goes past, SetWakes: the way she makes by her wake)
+		const double Makes = Wakes.IsValid() ? Wakes->Fleet.SpeedOf(Pair.Key) : 0.0;
+		const FVector Over = Ship.FlagWay + FVector(FMath::Cos(Ship.Given.Face), FMath::Sin(Ship.Given.Face), 0.0) * Makes;
+		SeaFlags::Step(Ship.FlagCloth, Wind.X - Over.X, Wind.Y - Over.Y, Ship.FlagAt.Fly, Beat);
 		Flown.FindOrAdd(Ship.Flag).Add(&Ship);
 	}
 	constexpr int32 Each = SeaFlags::Points;
@@ -4019,6 +4023,7 @@ void AAirStage::ShowFlags()
 		Normals.SetNumUninitialized(Points.Num());
 		Places.SetNumUninitialized(Points.Num());
 		Colours.SetNumUninitialized(Points.Num());
+		bool bAny = false;
 		for (int32 F = 0; F < Pair.Value.Num(); ++F)
 		{
 			const FShip& Ship = *Pair.Value[F];
@@ -4030,6 +4035,7 @@ void AAirStage::ShowFlags()
 			const double Pixels = ShipFineCore::PixelsLong(Spot.Fly, FVector::Dist(Eye, Head) / U, Wide > 0 ? Wide : 1440.0, Lens);
 			const double Torn = FMath::Clamp(0.05 + 0.05 * Ship.Hits, 0.0, 0.55);
 			const bool bSeen = !Ship.bGone && !Ship.bHidden && Pixels >= 1.0;
+			bAny |= bSeen;
 			if (bSeen)
 			{
 				const FVector From = Head / U;
@@ -4075,6 +4081,15 @@ void AAirStage::ShowFlags()
 			UE_LOG(LogTheater, Log, TEXT("Stage: the flag \"%s\" on %d ships."), *Pair.Key, Pair.Value.Num());
 		}
 		const FProcMeshSection* Section = Mesh->GetProcMeshSection(0);
+		// (none of them near enough to be a point of the picture, as from a raid's height all battle long: nothing sent or drawn)
+		if (Section && Mesh->IsVisible() != bAny)
+		{
+			Mesh->SetVisibility(bAny);
+		}
+		if (Section && !bAny)
+		{
+			continue;
+		}
 		if (Section && Section->ProcVertexBuffer.Num() == Points.Num())
 		{
 			Mesh->UpdateMeshSection(0, Points, Normals, Places, Colours, TArray<FProcMeshTangent>());
