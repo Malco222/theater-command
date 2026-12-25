@@ -4904,3 +4904,36 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Bremen, a bomber that goes down: a rolling ball of fire on along her way, then a wreck in flames under a tall black column, still there minutes later; from the bombers' height a few thin black columns with a spark at
    the foot. At Midway, a plane that falls burning: fire on the water where she went in. Wrong: painted spikes, a lone candle's flame, grey balls, fire on a belly landing, a fire that hangs over the sea or the ground, or fewer pictures a
    second as one strikes than with -TheaterAirOldCrash.
+190. **Distant aircraft keep their paint** (release 2, 25 December 2026; the row "Paint on distant aircraft", flyFarPaint, OFF until Brian has
+   seen it; Battle/AirFar.h, AirBattleFar.inl, tools/plane-skins/far.py, Content/Models/Hull/Far; Brian: "find ways to make the graphics in the
+   game better but also removing waste"). What was wrong: past 300 m a painted aircraft (items 120 and 125) fell to her model file's far shape,
+   one flat colour a point: her camouflage, wear and panel lines went out at once. And that far shape has more triangles than the painted
+   level drawn nearer in: a Stuka some 12,000 at 300 m, where close to she has 4,839 on her third level. In a raid nearly every aircraft is past 300 m.
+   Now, for the new B-17 and every type with a pack:
+   - **her own painted skin, taken further down**, three levels, from 300, 700 and 1,500 m: the Stuka 1,807, 914 and 405 triangles, the Bf 109
+     982, 524 and 225, the Wellington 3,374, 1,567 and 803, the new B-17 9,876, 5,027 and 2,834. A skin taken down shrinks, so each is let out
+     again until it reaches as far as she does; no level is more than two pixels short of her outline. Panes are painted on, dark;
+   - **her stars, number and group's colours** are laid on each level by themselves (AirFar::Make), on a thread of the painters', in bigger pieces
+     the farther it is. On a skin this coarse a smoothed facing says little: paint is laid by the way each triangle faces;
+   - **copies**: one mesh a shape and level, and one of her airscrews' haze (out to 1,500 m, as before). How worn she is goes with her copy as
+     six numbers, so nothing changes at 300 m but how fine she is. M_AirHullFar and M_AirHullFarInk are M_AirHull's sums without her rivets'
+     relief and the chips' edges, which are under a pixel there.
+   Two things a copy cannot show: a stopped airscrew's blades (her own mesh shows them, with nothing else of her on it) and the holes in one
+   that has been hit (she stays close to out to 450 m). Until her paint there is laid, or where anything of it is missing, she is drawn as
+   before; the light shape (item AS1's, from 1,500 m) is not used for a painted one.
+   Found on the way, mended only with the row on: under a narrow lens the light shape's distance moved the wrong way, so that a zoomed eye saw
+   the plainest shape nearer than the open one did.
+   Off: the row, or -TheaterAirNoFarPaint; for a run on: -TheaterAirFarPaint. TC_REBUILD: nothing (M_AirHullFar and M_AirHullFarInk are made when
+   missing). M_AirHull and M_AirHullInk ask by default for three small blank sheets (AirBlank_A) in place of the B-17's three of 4,096, so that
+   loading either no longer loads those; TC_REBUILD=M_AirHull,M_AirHullInk makes them so, but brings every aircraft's sheets in again and takes
+   minutes: it can wait for a day when they are made anyway. The log: "Air battle: paint on distant aircraft: on", then for each
+   shape "9876 triangles from 300 m, 5027 from 700 m and 2834 from 1500 m, with its markings (its far shape in plain paint: 15947)" (more
+   by her markings than the numbers above). NOT compiled in the cloud.
+   Parts, for tc.Speed.ProbeHide and the bills: AirPlaneFar0, AirPlaneFar1, AirPlaneFar2, AirPlaneFarHaze.
+   Tests: air_far_test (every pack: outline, panes, a star on each side of each wing, levels, the scene's side), air_hull_material.py (the two materials
+   against the near one's sums). Against the real painted aircraft seen from as far, by a plain renderer, mean difference of 255 over her:
+   at 300 m the B-17 21.6 before and 2.9 now, the Bf 109 24.3 and 5.0; at 700 m 19.6 and 4.0, 17.9 and 6.0; past 1,500 m about even.
+   Look for: a bomber stream whose far aircraft are as worn and as different from each other as the near ones, and no change of
+   colour as one passes 300 m. Wrong: a star that flickers or shows through a wing, a gap in an outline, an aircraft that turns lighter or
+   darker or glossier at 300, 700 or 1,500 m, or airscrews that vanish at 300 m. In the first battle after it is switched on, short stops as
+   its new paints are first seen are the engine making them ready, once.

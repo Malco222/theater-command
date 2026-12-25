@@ -446,7 +446,7 @@ int main(int Argc, char** Argv)
 	Check(Count(Rules, "{ TEXT(\"flyRealWreck\"), ") == 1 && Count(Ship, "{ TEXT(\"flyRealWreck\"), EKind::LandRule, ") == 1, "the row, and that it ships");
 	const size_t OfHers = Battle.find("if (HullPiece(T, At))"), OfAny = Battle.find("if (WreckPiece(T, At, "), Boxed = Battle.find("Things.Box(At, FVector(Side * U");
 	Check(OfHers < OfAny && OfAny < Boxed && Boxed != std::string::npos, "the new B-17's own breaks first, then these, and the box last");
-	Check(Count(Battle, "if (bTornHeld && WreckRest(*Lit, Mesh, P, Away))") == 1 && Count(Battle, "if (!bTornHeld && bCopiesOn") == 1, "one that has lost a wing drawn as what is left of her, never as a copy of her whole");
+	Check(Count(Battle, "if (bTornHeld && WreckRest(*Lit, Mesh, P, Away))") == 1 && Count(Battle, "if (!bTornHeld && bCopiesOn") == 2, "one that has lost a wing drawn as what is left of her, never as a copy of her whole");
 	Check(Count(Battle, "WreckRead();") == 1 && Count(Battle, "WreckTick();") == 1, "read as a battle opens, and tidied each frame");
 	Check(Count(Scene, "State->RealWreckOn") >= 1, "the row read by the scene's side");
 	Check(Count(Show, "enum PartOf : int { PartBody = 1, PartStarboard = 2, PartPort = 4, PartTail = 8 };") == 1, "her parts' bits as the flight core names them");

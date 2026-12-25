@@ -32,6 +32,7 @@ namespace LandRowsChipCpp
 	inline float floor(float V) { return std::floor(V); }
 	inline float sin(float V) { return std::sin(V); }
 	inline float cos(float V) { return std::cos(V); }
+	inline float sqrt(float V) { return std::sqrt(V); }
 	inline float max(float A, float B) { return A > B ? A : B; }
 	inline float min(float A, float B) { return A < B ? A : B; }
 	inline float clamp(float V, float A, float B) { return min(max(V, A), B); }

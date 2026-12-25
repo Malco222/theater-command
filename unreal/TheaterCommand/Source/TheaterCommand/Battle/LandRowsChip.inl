@@ -45,7 +45,8 @@ struct FLandRows
 		return Near.x * 255.0f / 256.0f * 3.14159265f;
 	}
 
-	// What lies there (LandField::Lies, 0 to 4), and the lane's half width in metres (0 off the lanes).
+	// What lies there (LandField::Lies, 0 to 5), and the lane's half width in metres (0 off the lanes, and on a street, 5:
+	// see Paved).
 	float Kind(float4 Near)
 	{
 		return floor(floor(Near.y * 255.0f + 0.5f) / 32.0f);
@@ -54,7 +55,7 @@ struct FLandRows
 	float LaneHalf(float4 Near)
 	{
 		float Whole = floor(Near.y * 255.0f + 0.5f);
-		return (Whole - floor(Whole / 32.0f) * 32.0f) / 5.0f;
+		return Whole > 159.5f ? 0.0f : (Whole - floor(Whole / 32.0f) * 32.0f) / 5.0f;
 	}
 
 	// A place (or a step) on the ground, metres east and north, on T_LandRows: x across the rows, y along them.
@@ -148,6 +149,138 @@ struct FLandRows
 		return Clamp01(0.5f + 2.1f * (V - 0.5f));
 	}
 
+	// Bits of brick, lime and slate lying about, one to a cell of a lattice where Share says so (0 to 1): a broken outline each,
+	// tipped its own way, dark along its foot. Light: how light the ground under them is.
+	FLandLaid Grit(FLandLaid Was, float Share, float2 Place, float Cell, float Salt, float Light, float Pixel)
+	{
+		FLandLaid Out = Was;
+		float X = floor(Place.x / Cell);
+		float Y = floor(Place.y / Cell);
+		float Few = Dice(X + Salt, Y);
+		if (Few < Share)
+		{
+			float A = Dice(X, Y + Salt + 11.0f);
+			float B = Dice(X + 31.0f, Y + Salt);
+			float What = Dice(X + 7.0f, Y + Salt + 3.0f);
+			float Size = Cell * (0.10f + 0.21f * A * A);
+			float East = Place.x - (X + 0.5f + 0.4f * (A - 0.5f)) * Cell;
+			float North = Place.y - (Y + 0.5f + 0.4f * (B - 0.5f)) * Cell;
+			float C = cos(6.2831853f * B);
+			float S = sin(6.2831853f * B);
+			float U = East * C + North * S;
+			float V = North * C - East * S;
+			// (four broken edges, no two as far from its middle)
+			float Ends = min((0.55f + 0.45f * What) * Size - U, (0.45f + 0.5f * A) * Size + 0.94f * U + 0.34f * V);
+			float Sides = min((0.35f + 0.45f * B) * Size - 0.42f * U - 0.91f * V, (0.40f + 0.35f * What) * Size + V);
+			float In = min(Ends, Sides);
+			float Fade = Clamp01(1.7f - 0.7f * Pixel / Size);
+			float On = Clamp01(In / Pixel + 0.5f) * Fade;
+			float Foot = 1.0f - 0.42f * Clamp01(1.0f + In / (0.45f * Size)) * Clamp01(0.5f + (0.6f * East - 0.8f * North) / Size) * Fade;
+			float Tone = (0.42f + 1.35f * Light) * (0.72f + 0.5f * Dice(X + 3.0f, Y + Salt + 19.0f));
+			float3 Bit = What < 0.4f ? float3(0.375f, 0.250f, 0.195f) : float3(0.470f, 0.435f, 0.370f);
+			if (What > 0.7f) Bit = float3(0.285f, 0.275f, 0.262f);
+			On = On * 0.85f;
+			Out.Paint = float3(Mix1(Was.Paint.x * Foot, Bit.x * Tone, On), Mix1(Was.Paint.y * Foot, Bit.y * Tone, On), Mix1(Was.Paint.z * Foot, Bit.z * Tone, On));
+			Out.Lean = float2(Mix1(Was.Lean.x, 0.9f * (A - 0.5f), On), Mix1(Was.Lean.y, 0.9f * (B - 0.5f), On));
+		}
+		return Out;
+	}
+
+	// A city's street (LandField::Lies::Paved; the row "wallwork"): the roadway in setts, laid in rows from kerb to kerb, each
+	// sett a tone of its own and round on top, here and there one gone; a kerb of long stones; and beside it a pavement of
+	// flags; behind that a yard's trodden earth and ash. Dust and brick grit lie over it all in drifts, thick in the gutters
+	// and where the houses came down, and fill the joints first. Was: the ground as painted there. Near.x: the way the rows run; Near.y over 160: how dusty (0 to 31).
+	// Rim: metres in from the kerb, less than nothing outside it. Bare: how much of it no torn earth hides. Steps: how the place moves over a pixel
+	// (east and north, over the picture's one side and its other).
+	FLandLaid Paved(FLandLaid Was, float4 Near, float Rim, float Bare, float2 Place, float4 Steps, float Pixel)
+	{
+		FLandLaid Out = Was;
+		float Light = 0.30f * Was.Paint.x + 0.59f * Was.Paint.y + 0.11f * Was.Paint.z;
+		float Slow = Lump(Place.x * 0.45f, Place.y * 0.45f) - 0.5f;
+		float Broad = Lump(Place.x * 0.13f + 7.0f, Place.y * 0.13f) - 0.5f;
+		// (snow hides it)
+		float Seen = Bare * (1.0f - Clamp01(5.0f * (Light - 0.62f)));
+		float Shown = Seen * Clamp01((Rim + 1.6f + 0.6f * Slow) / 0.25f);
+		float Dusty = (floor(Near.y * 255.0f + 0.5f) - 160.0f) / 31.0f;
+		float Crumb = Crumbs(Place.x, Place.y);
+		// (the yards: earth and ash, trodden, crumbs of mortar in it)
+		float Yard = Seen - Shown;
+		float Trodden = 1.0f + Yard * (0.34f * (Crumb - 0.5f) + 0.13f * Slow + 0.13f * Broad);
+		Out.Paint = float3(Was.Paint.x * Trodden, Was.Paint.y * Trodden, Was.Paint.z * Trodden);
+		if (Shown > 0.0f)
+		{
+			float Angle = Way(Near);
+			float C = cos(Angle);
+			float S = sin(Angle);
+			// (along a row, so across the street, and over the rows; and how far a pixel reaches either way)
+			float Along = Place.x * C + Place.y * S;
+			float Over = Place.y * C - Place.x * S;
+			float FootA = max(abs(Steps.x * C + Steps.y * S) + abs(Steps.z * C + Steps.w * S), 0.0015f);
+			float FootO = max(abs(Steps.y * C - Steps.x * S) + abs(Steps.w * C - Steps.z * S), 0.0015f);
+			float Flag = Rim < 0.0f ? 1.0f : 0.0f;
+			float Kerb = Rim < 0.24f ? 1.0f - Flag : 0.0f;
+			float Sett = 1.0f - Flag - Kerb;
+			float High = 0.135f * Sett + 0.52f * Flag + 0.96f * Kerb;
+			float Long = 0.160f * Sett + 0.66f * Flag + 64.0f * Kerb;
+			// (laid by hand: the rows wander a little)
+			float Rows = (Over + 0.09f * Sett * Slow) / High;
+			float RowOf = floor(Rows);
+			float InRow = Rows - RowOf;
+			float Cols = Along / Long + (0.5f * RowOf + 0.45f * Dice(RowOf, 7.0f)) * (1.0f - Kerb);
+			float ColOf = floor(Cols);
+			float InCol = Cols - ColOf;
+			float Tone = Dice(ColOf, RowOf);
+			float Odd = Dice(ColOf + 57.0f, RowOf + 23.0f);
+			float Side = min(InCol, 1.0f - InCol) * Long;
+			float End = min(InRow, 1.0f - InRow) * High;
+			// (its corners rounded, a sett's more than a flag's)
+			float Round = 0.010f + (0.012f + 0.014f * Odd) * Sett;
+			float Qx = max(Round - Side, 0.0f);
+			float Qy = max(Round - End, 0.0f);
+			float In = Round - sqrt(Qx * Qx + Qy * Qy);
+			float Gap = (0.007f + 0.006f * Odd) * Sett + 0.004f * (Flag + Kerb);
+			float Foot = Side < End ? FootA : FootO;
+			float Seam = Clamp01((Gap - In) / Foot + 0.5f) * Clamp01(2.0f * Gap / Foot);
+			// (seen from so far that a stone is no wider than the pixel, all are one)
+			float Told = Clamp01(1.6f - 1.3f * max(FootA / Long, FootO / High));
+			float Speak = (0.44f * Sett + 0.26f * Flag + 0.20f * Kerb) * Told;
+			float Stone = 1.0f + Speak * (Tone - 0.5f) + 0.22f * Slow + 0.24f * Broad + 0.16f * Flag + 0.24f * Kerb;
+			float Hue = 0.09f * (Odd - 0.5f) * Told;
+			float3 Laid = float3(Was.Paint.x * Stone * (1.0f + Hue), Was.Paint.y * Stone, Was.Paint.z * Stone * (1.0f - Hue));
+			// (earth in the joints and where a sett is gone; the kerb stands a hand over the gutter and shades it)
+			float Gone = Sett * Told * (Odd < 0.008f + 0.02f * Dusty ? 1.0f : 0.0f);
+			float Shade = Clamp01(1.0f - abs(Rim - 0.255f) / max(0.03f, 0.7f * Pixel)) * Clamp01(0.05f / max(Pixel, 0.0001f));
+			float Earth = max(0.9f * Seam, 0.85f * Gone);
+			float Under = 1.0f - 0.40f * Shade;
+			Laid = float3(Mix1(Laid.x, 0.46f * Was.Paint.x, Earth) * Under, Mix1(Laid.y, 0.43f * Was.Paint.y, Earth) * Under, Mix1(Laid.z, 0.39f * Was.Paint.z, Earth) * Under);
+			// What lies over them.
+			float Low = Clamp01(1.0f - In / 0.03f);
+			float Gutter = Clamp01(1.0f - abs(Rim - 0.5f) / 0.45f);
+			float Share = Clamp01(0.04f + 0.42f * Dusty + 1.0f * Slow + 1.1f * Broad + 0.24f * Gutter);
+			float Hidden = Bared(Share, Clamp01(Crumb - 0.3f * Low * Told), Pixel, 0.5f);
+			float Pale = (0.55f + 1.15f * Light) * (0.82f + 0.36f * Crumb);
+			float3 Dust = float3(Mix1(Was.Paint.x, 0.470f, 0.6f) * Pale, Mix1(Was.Paint.y, 0.425f, 0.6f) * Pale, Mix1(Was.Paint.z, 0.355f, 0.6f) * Pale);
+			Laid = float3(Mix1(Laid.x, Dust.x, Hidden), Mix1(Laid.y, Dust.y, Hidden), Mix1(Laid.z, Dust.z, Hidden));
+			Out.Paint = float3(Mix1(Out.Paint.x, Laid.x, Shown), Mix1(Out.Paint.y, Laid.y, Shown), Mix1(Out.Paint.z, Laid.z, Shown));
+			// Round on top, each sitting its own way.
+			float Stands = Told * Shown * (1.0f - 0.85f * Hidden) * (1.0f - Gone);
+			float Ua = 2.0f * InCol - 1.0f;
+			float Uo = 2.0f * InRow - 1.0f;
+			float La = (0.50f * Sett * Ua * abs(Ua) + (0.16f * Sett + 0.05f * Flag) * (Tone - 0.5f)) * Stands;
+			float Lo = (0.50f * Sett * Uo * abs(Uo) + (0.16f * Sett + 0.05f * Flag) * (Odd - 0.5f)) * Stands;
+			Out.Lean = float2(Was.Lean.x + La * C - Lo * S, Was.Lean.y + La * S + Lo * C);
+			Out.Cover = max(Was.Cover, Shown * (0.75f - 0.55f * Hidden));
+			Out.Even = max(Was.Even, Shown);
+		}
+		if (Seen > 0.5f && Pixel < 0.12f)
+		{
+			float Lying = Clamp01(0.03f + 0.5f * Dusty + 0.55f * Broad + 0.35f * Slow) * (1.0f - 0.45f * Clamp01(2.0f * Shown - 1.0f));
+			Out = Grit(Out, 1.5f * Lying, Place, 0.075f, 5.0f, Light, Pixel);
+			Out = Grit(Out, 0.9f * Lying, Place, 0.19f, 41.0f, Light, Pixel);
+		}
+		return Out;
+	}
+
 	// A place on the picture of what lies over the land, 64 m a repeat: x along the wind (LandSnow's own, from the
 	// west-north-west), y across it.
 	float2 Downwind(float East, float North)
@@ -165,8 +298,9 @@ struct FLandRows
 	// its rim. Pixel: the metres of ground a pixel spans. Lit: what the ground's
 	// colour under a shell's hole is over its field's tone (green, red; 0.502 as painted: LandField's ThinPaint), 0 on what is
 	// no hole: there soil and ground meet by the clod (Crumbs), as earth thrown over grass or snow does, and never as one smear
-	// of both. Place: metres east and north.
-	FLandLaid Laid(float4 Mesh, float Natural, float4 Near, float4 Read, float4 Tone, float4 Over, float4 Wide, float4 Under, float4 How, float In, float Pixel, float2 Lit, float2 Place)
+	// of both. Place: metres east and north; Steps: how it moves over a pixel (Paved's). Edge: the fields' map's alpha there,
+	// between its points: on a street, how far in from its kerb.
+	FLandLaid Laid(float4 Mesh, float Natural, float4 Near, float4 Read, float4 Tone, float4 Over, float4 Wide, float4 Under, float4 How, float In, float Pixel, float2 Lit, float2 Place, float4 Steps, float Edge)
 	{
 		FLandLaid Out;
 		float K = Kind(Near);
@@ -244,6 +378,8 @@ struct FLandRows
 			if (Thorny > 0.5f) Out.Even = Mix1(Out.Even, 1.5f - 0.3f * Turf, Here);
 			Out.Even = max(Out.Even, Tussocks * Here * Clamp01(12.0f * Tone.w));
 		}
+		// (a street: on what is torn up in it, as much as is left of the ground there)
+		if (K > 4.5f) Out = Paved(Out, Near, (Edge * 255.0f - 128.0f) / 16.0f, Lit.x > 0.01f ? Natural : 1.0f, Place, Steps, Pixel);
 		return Out;
 	}
 

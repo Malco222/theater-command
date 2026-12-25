@@ -1042,6 +1042,23 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- And the same aircraft past 300 m (AIR-SCENE.md item 190, release 2, 25 December 2026; Brian: "find ways to make the
+# graphics in the game better but also removing waste"; the row flyFarPaint). air_far_test, over every pack
+# tools/plane-skins/far.py has written into Content/Models/Hull/Far, each of its three levels with paint laid as the game
+# lays it: her outline kept to two pixels, her panes dark, a star on one side of a wing there alone, whole and over her skin;
+# the levels by distance; and the scene's side read from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_far_test.cpp" -o "$OUT/air_far_test"; then echo "FAIL: air_far_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_far_test" "$ROOT/Content" "$SRC" > "$OUT/air_far_test.txt"; then
+    echo "pass: painted aircraft past 300 m keep their outline, paint and stars at every level ($C)"
+  else
+    echo "FAIL: painted aircraft past 300 m ($C; $OUT/air_far_test.txt):"
+    grep "FAIL" "$OUT/air_far_test.txt" || true
+    STATUS=1
+  fi
+done
 # ---- The field under the opening's take-off (AIR-SCENE.md item 127, release 2, 23 December 2026; the Mac's own picture:
 # "the take-off scene is nearly black, smeared ground, no airfield"; the row flyHomeField). air_field_test, over every
 # recording whose opening holds the scramble and over seven nations: a field in that shot only, its runway under the

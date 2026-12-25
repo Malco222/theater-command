@@ -82,7 +82,8 @@ namespace LandScape
 			KStrike = 46,   // a shell's strike in a paved street: the setts torn up round a shallow hole and thrown about
 			KVillaB0 = 47,  // the suburbs' second house, square under a pyramid roof: holed, burnt, half fallen, whole (no two
 			                // neighbours the same house)
-			KSlots = 51
+			KWreckOver = 51, // (the row "citywrecks" only) an open car thrown on its side
+			KSlots = 52
 		};
 
 		enum Clut : int
@@ -144,6 +145,7 @@ namespace LandScape
 			bool bPlaster = false; // its faces plaster over the core (fallen in patches from the edges)
 			bool bCoursed = false; // (the trial "citywalls") its walls laid in courses, their plaster broken off brick by brick; off: a storey's face at a time
 			bool bWindowsFar = false; // (the trial "cityfar") its plain level keeps its windows, its broken top, its soot and its roof; off: plain blocks
+			bool bWorked = false; // (the trial "wallwork") every colour says what wears it, brick, plaster, slate or wood, and M_LandWall draws that; a heap lies as rubble does (Debris)
 			bool bPlainest = false; // (with it) the level beyond LandField::BaseMesh::BlocksFrom: a wall one face to its broken top, a bay's windows one dark stripe
 		};
 
@@ -204,6 +206,22 @@ namespace LandScape
 				break;
 			}
 			return P;
+		}
+
+		/** What a style's town is built of (the trial "wallwork"). */
+		void Work(Paints& P, Style S)
+		{
+			P.bWorked = true;
+			for (Tone& C : P.Face) C.Made = S == North ? LandField::OfBrick : LandField::OfRender;
+			P.Core.Made = S == South ? LandField::OfBlocks : LandField::OfBrick;
+			P.Trim.Made = LandField::OfHewn;
+			P.Inner.Made = LandField::OfRender;
+			// (the east's roofs are sheet iron: no slates on them)
+			P.Roof.Made = S == North ? LandField::OfSlate : S == South ? LandField::OfTile : LandField::OfNone;
+			P.Timber.Made = LandField::OfWood;
+			P.Char.Made = LandField::OfChar;
+			P.Dust.Made = LandField::OfLoose;
+			for (Tone& C : P.Rubble) C.Made = LandField::OfRubble;
 		}
 
 		// ------------------------------------------------------------------ a small kit of shapes
@@ -273,8 +291,10 @@ namespace LandScape
 			Side = Norm3(Side);
 			const V3d Up = Cross3(U, Side);
 			const double L = std::sqrt(Dot3(B - A, B - A)), H = 0.5 * Thick;
-			const Tone Lit = Varied(C, 1.08, 0.0), Dim = Varied(C, 0.8, 0.0);
-			Block(W, A, U, Side, Up, 0.0, L, -H, H, -H, H, true, [&](const V3d&, const V3d& N) { return N.Z > 0.3 ? Lit : N.Z < -0.3 ? Dim : C; });
+			// (wood's grain runs along it, lying or standing: "wallwork")
+			const Tone Own = C.Made == LandField::OfWood && std::fabs(U.Z) < 0.75 ? Wearing(C, LandField::OfBeam) : C;
+			const Tone Lit = Varied(Own, 1.08, 0.0), Dim = Varied(Own, 0.8, 0.0);
+			Block(W, A, U, Side, Up, 0.0, L, -H, H, -H, H, true, [&](const V3d&, const V3d& N) { return N.Z > 0.3 ? Lit : N.Z < -0.3 ? Dim : Own; });
 		}
 
 		/** A lump of masonry of some 24 triangles: a squashed, tilted, irregular block, its foot a little sunk. */
@@ -299,12 +319,358 @@ namespace LandScape
 			Hexa(W, C, false, [&](const V3d& P, const V3d& N) { return Mixed(Under, Lit, Clamp01(0.35 + 0.65 * N.Z + 0.15 * (P.Z - CZ) / std::max(H, 0.05))); });
 		}
 
+		double Noise01(double X, double Y, uint64_t S) { return 0.5 + 0.5 * Noise(X, Y, S); }
+
+		/** A thing lying as it came to rest: its middle, along it, across it and up out of it (right-handed). */
+		struct Lying
+		{
+			V3d O, U, V, Up;
+		};
+
+		/** A piece of broken stone, brick or plaster: a box with its corners pushed about by Rough of its size. */
+		void Shard(Writer& W, const Lying& L, double HX, double HY, double HZ, double Rough, uint64_t S, const Tone& C)
+		{
+			V3d Q[8];
+			for (int K = 0; K < 8; ++K)
+			{
+				const double SU = (K == 1 || K == 2 || K == 5 || K == 6) ? 1.0 : -1.0, SV = (K == 2 || K == 3 || K == 6 || K == 7) ? 1.0 : -1.0;
+				const double Pu = 1.0 - Rough * Unit(Hash(S, 10 + static_cast<uint64_t>(K))), Pv = 1.0 - Rough * Unit(Hash(S, 20 + static_cast<uint64_t>(K))), Pz = 1.0 - Rough * Unit(Hash(S, 30 + static_cast<uint64_t>(K)));
+				Q[K] = L.O + L.U * (SU * HX * Pu) + L.V * (SV * HY * Pv) + L.Up * ((K < 4 ? -HZ : HZ) * Pz);
+			}
+			Hexa(W, Q, false, [&](const V3d&, const V3d& N) { return Varied(C, 0.84 + 0.2 * Clamp01(N.Z), 0.0); });
+		}
+
+		/** A piece of wall that came down whole: a few courses of brick still in their mortar, its edges toothed, and, off a
+		 * plastered wall, its plaster still on the side that looks up. Long by High, Thick through. */
+		void WallPiece(Writer& W, const Lying& L, double Long, double High, double Thick, uint64_t S, const Paints& P, double Dusty)
+		{
+			constexpr double Course = 0.075, Brick = 0.235, Joint = 0.006;
+			const int Rows = std::max(3, static_cast<int>(High / Course));
+			const Tone Mortar = Wearing(Mixed(Varied(P.Dust, 0.86, 0.0), P.Core, 0.25), LandField::OfNone);
+			const bool bPlastered = P.bPlaster && Unit(Hash(S, 1)) < 0.6;
+			const Tone Coat = Mixed(Varied(Unit(Hash(S, 2)) < 0.5 ? P.Inner : P.Face[S % 3], 0.92, 0.0), P.Dust, 0.4 * Dusty);
+			auto At = [&](double X, double Y, double Z) { return L.O + L.U * X + L.V * Y + L.Up * Z; };
+			auto Four = [&](const V3d& A, const V3d& B, const V3d& C, const V3d& D, const V3d& N, const Tone& K) {
+				const uint32_t I = W.Vert(A.X, A.Y, A.Z, N.X, N.Y, N.Z, K), J = W.Vert(B.X, B.Y, B.Z, N.X, N.Y, N.Z, K);
+				const uint32_t M = W.Vert(C.X, C.Y, C.Z, N.X, N.Y, N.Z, K), O = W.Vert(D.X, D.Y, D.Z, N.X, N.Y, N.Z, K);
+				const bool bTurn = Dot3(Cross3(B - A, C - A), N) < 0.0;
+				W.Tri(I, bTurn ? M : J, bTurn ? J : M);
+				W.Tri(I, bTurn ? O : M, bTurn ? M : O);
+			};
+			const double Top = 0.5 * Thick, Y0 = -0.5 * Rows * Course;
+			for (int R = 0; R < Rows; ++R)
+			{
+				// (each course broken off at a brick's end, wider in the piece's middle)
+				const double T = (R + 0.5) / Rows, Bulge = std::sqrt(std::max(0.0, 1.0 - 0.8 * (2.0 * T - 1.0) * (2.0 * T - 1.0)));
+				const double Shift = R % 2 ? 0.5 * Brick : 0.0;
+				const double Ra = 0.5 * Long * Bulge * (0.72 + 0.4 * Unit(Hash(S, 40, static_cast<uint64_t>(R)))), Rb = 0.5 * Long * Bulge * (0.72 + 0.4 * Unit(Hash(S, 41, static_cast<uint64_t>(R))));
+				const double Xa = std::floor((-Ra - Shift) / (0.5 * Brick)) * 0.5 * Brick + Shift, Xb = std::max(Xa + Brick, std::floor((Rb - Shift) / (0.5 * Brick)) * 0.5 * Brick + Shift);
+				const double Ya = Y0 + R * Course, Yb = Ya + Course;
+				auto Own = [&](uint64_t H, double Lit) { return Wearing(Mixed(Varied(P.Core, Lit * (0.82 + 0.34 * Unit(H)), 0.05 * (2.0 * Unit(Hash(H, 1)) - 1.0)), P.Dust, Dusty * Unit(Hash(H, 2))), LandField::OfHewn); };
+				const uint64_t Hr = Hash(S, 50, static_cast<uint64_t>(R));
+				// its ends and the course's own two edges
+				Four(At(Xb, Ya, -Top), At(Xb, Yb, -Top), At(Xb, Yb, Top), At(Xb, Ya, Top), L.U, Own(Hash(Hr, 3), 0.95));
+				Four(At(Xa, Ya, -Top), At(Xa, Yb, -Top), At(Xa, Yb, Top), At(Xa, Ya, Top), L.U * -1.0, Own(Hash(Hr, 4), 0.95));
+				Four(At(Xa, Yb, -Top), At(Xb, Yb, -Top), At(Xb, Yb, Top), At(Xa, Yb, Top), L.V, Mixed(Own(Hash(Hr, 5), 0.9), Mortar, 0.45));
+				Four(At(Xa, Ya, -Top), At(Xb, Ya, -Top), At(Xb, Ya, Top), At(Xa, Ya, Top), L.V * -1.0, Mixed(Own(Hash(Hr, 6), 0.9), Mortar, 0.45));
+				// (the plaster gone from its rim, a course or a half brick in)
+				const bool bCoat = bPlastered && R > 0 && R + 1 < Rows;
+				const double Ca = Xa + 0.05 + 0.25 * Unit(Hash(Hr, 7)), Cb = Xb - 0.05 - 0.25 * Unit(Hash(Hr, 8));
+				Four(At(Xa, Ya, Top), At(Xb, Ya, Top), At(Xb, Yb, Top), At(Xa, Yb, Top), L.Up, Mortar);
+				for (double X = std::floor((Xa - Shift) / Brick + 0.01) * Brick + Shift; X < Xb - 0.02; X += Brick)
+				{
+					const double A = std::max(X, Xa) + Joint, B = std::min(X + Brick, Xb) - Joint;
+					if (B - A < 0.03 || (bCoat && A > Ca && B < Cb)) continue;
+					Four(At(A, Ya + Joint, Top + 0.004), At(B, Ya + Joint, Top + 0.004), At(B, Yb - Joint, Top + 0.004), At(A, Yb - Joint, Top + 0.004), L.Up, Own(Hash(Hr, 9, static_cast<uint64_t>(std::llround(X * 100.0 + 5000.0))), 1.0));
+				}
+				if (bCoat && Cb - Ca > 0.08) Four(At(Ca, Ya, Top + 0.018), At(Cb, Ya, Top + 0.018), At(Cb, Yb, Top + 0.018), At(Ca, Yb, Top + 0.018), L.Up, Varied(Coat, 0.96 + 0.08 * Unit(Hash(Hr, 10)), 0.0));
+			}
+		}
+
+		/** A joist or a rafter from A to B, Wide by Tall, snapped at B: its end drawn out into a few long splinters. */
+		void Snapped(Writer& W, const V3d& A, const V3d& B, double Wide, double Tall, uint64_t S, const Tone& Grain, bool bSplinters)
+		{
+			const V3d U = Norm3(B - A);
+			V3d Side = Cross3(V3d{ 0, 0, 1 }, U);
+			if (Dot3(Side, Side) < 1e-6) Side = V3d{ 1, 0, 0 };
+			Side = Norm3(Side);
+			const V3d Up = Cross3(U, Side);
+			const double L = std::sqrt(Dot3(B - A, B - A)), HS = 0.5 * Wide, HT = 0.5 * Tall;
+			// (its grain along it, lying or standing)
+			const Tone C = Grain.Made == LandField::OfWood && std::fabs(U.Z) < 0.75 ? Wearing(Grain, LandField::OfBeam) : Grain;
+			Block(W, A, U, Side, Up, 0.0, L, -HS, HS, -HT, HT, true, [&](const V3d&, const V3d& N) { return Varied(C, N.Z > 0.3 ? 1.08 : N.Z < -0.3 ? 0.8 : 1.0, 0.0); });
+			if (!bSplinters) return;
+			// (raw wood where it broke, whatever the fire did to its outside)
+			const Tone Raw = Mixed(C, Rgb(150, 124, 90), 0.5);
+			for (int K = 0; K < 3; ++K)
+			{
+				const double T0 = -HT + Tall * K / 3.0, T1 = T0 + Tall / 3.0, Reach = 0.06 + 0.3 * Unit(Hash(S, 60, static_cast<uint64_t>(K)));
+				const V3d Q[4] = { B + Side * -HS + Up * T0, B + Side * HS + Up * T0, B + Side * HS + Up * T1, B + Side * -HS + Up * T1 };
+				const V3d Tip = B + U * Reach + Side * (HS * (2.0 * Unit(Hash(S, 61, static_cast<uint64_t>(K))) - 1.0)) + Up * (0.5 * (T0 + T1));
+				for (int E = 0; E < 4; ++E)
+				{
+					const V3d &P0 = Q[E], &P1 = Q[(E + 1) % 4];
+					const V3d N = Norm3(Cross3(P1 - P0, Tip - P0));
+					const uint32_t I = W.Vert(P0.X, P0.Y, P0.Z, N.X, N.Y, N.Z, Raw), J = W.Vert(P1.X, P1.Y, P1.Z, N.X, N.Y, N.Z, Raw), M = W.Vert(Tip.X, Tip.Y, Tip.Z, N.X, N.Y, N.Z, Raw);
+					W.Tri(I, J, M);
+				}
+			}
+		}
+
+		/** Something round and long through the places given (a pipe, a mast, a lamp's post), its radius at each. */
+		void Rod(Writer& W, const V3d* At, const double* Rad, int Count, int Round, const Tone& C)
+		{
+			std::vector<uint32_t> Ring;
+			for (int K = 0; K < Count; ++K)
+			{
+				const V3d U = Norm3(At[std::min(K + 1, Count - 1)] - At[std::max(K - 1, 0)]);
+				V3d Side = Cross3(V3d{ 0, 0, 1 }, U);
+				if (Dot3(Side, Side) < 1e-4) Side = V3d{ 1, 0, 0 };
+				Side = Norm3(Side);
+				const V3d Up = Cross3(U, Side);
+				for (int A = 0; A < Round; ++A)
+				{
+					const double Th = 2.0 * Pi * A / Round;
+					const V3d N = Side * std::cos(Th) + Up * std::sin(Th), P = At[K] + N * Rad[K];
+					Ring.push_back(W.Vert(P.X, P.Y, P.Z, N.X, N.Y, N.Z, C));
+				}
+			}
+			for (int K = 0; K + 1 < Count; ++K)
+				for (int A = 0; A < Round; ++A)
+				{
+					const uint32_t I = Ring[static_cast<size_t>(K * Round + A)], J = Ring[static_cast<size_t>(K * Round + (A + 1) % Round)];
+					const uint32_t M = Ring[static_cast<size_t>((K + 1) * Round + (A + 1) % Round)], O = Ring[static_cast<size_t>((K + 1) * Round + A)];
+					W.Tri(I, J, M);
+					W.Tri(I, M, O);
+				}
+		}
+
+		/** A bent iron pipe through the places given, Rad thick. */
+		void Pipe(Writer& W, const V3d* At, int Count, double Rad, const Tone& C)
+		{
+			double Same[8];
+			std::fill_n(Same, 8, Rad);
+			Rod(W, At, Same, std::min(Count, 8), 5, C);
+		}
+
+		/** The rise of a heap of loose rubble (Debris), for the heap and for what is built on it. */
+		struct Mound
+		{
+			double RX, RY, High, Down;
+			uint64_t S;
+			bool bNear;
+
+			double Seed() const { return static_cast<double>(S % 977); }
+			double Rim(double Th) const
+			{
+				return 0.93 + 0.13 * Noise(1.9 * std::cos(Th) + Seed(), 1.9 * std::sin(Th), S ^ 0xD1) + 0.07 * Noise(5.0 * std::cos(Th), 5.0 * std::sin(Th) + Seed(), S ^ 0xD2);
+			}
+			/** How high it stands at a place X, Y off its middle. */
+			double Rise(double X, double Y) const
+			{
+				const double Rr = std::hypot(X / RX, Y / RY), Rg = Rim(std::atan2(Y / RY, X / RX)), T = Rr / Rg;
+				if (T >= 1.0)
+				{
+					// (past its foot: the street, or on down where that falls away from the wall it lies against)
+					const double Far = Rr > 1e-6 ? std::hypot(X, Y) * (1.0 - Rg / Rr) : 0.0;
+					return -0.05 - (Down > 0.0 ? 1.2 * Far * (0.9 + 0.2 * Noise(X / 0.9, Y / 0.9, S ^ 0xD3)) : 0.0);
+				}
+				const double In = Smooth(1.0, 0.72, T), Rough = std::min(0.17, 0.4 * High);
+				// (steep at its crown and run out thin at its foot, as loose stuff that slid)
+				double Z = High * (0.45 * (1.0 - std::pow(T, 1.6)) + 0.55 * (1.0 - T) * (1.0 - T) * (1.0 + 2.0 * T)) * (0.8 + 0.42 * Noise01(X / 1.7 + Seed(), Y / 1.7, S ^ 0xD4));
+				Z += In * Rough * (Noise(X / 0.8, Y / 0.8 + Seed(), S ^ 0xD5) + (bNear ? 0.42 * Noise(X / 0.31, Y / 0.31, S ^ 0xD6) : 0.0));
+				return Z - 0.05 * Smooth(0.9, 1.0, T);
+			}
+		};
+
+		/**
+		 * A heap of rubble as it lies (release 2, "wallwork"; Brian, 24 December 2026: "Make it look great"): most of it ground
+		 * small, mortar dust and crushed brick in a mound of humps and hollows that runs out on the street; in it and on it
+		 * whole and broken bricks (by the Mediterranean, stones), pieces of wall still in their mortar, plates of plaster,
+		 * slates or tiles, the floors' joists snapped to splinters, laths, a water pipe. Heap's place, size and levels; Lumps
+		 * says how much lies on it. The middle level: the mound, its largest pieces, its joists.
+		 */
+		void Debris(Writer& W, double CX, double CY, double RX, double RY, double High, uint64_t S, const Paints& P, int Lod, int Lumps, int Beams, double Down)
+		{
+			const bool bNear = Lod == 0, bStone = P.Core.Made == LandField::OfBlocks;
+			const double Mid = 0.5 * (RX + RY), Seed = static_cast<double>(S % 977);
+			const Mound Pile{ RX, RY, High, Down, S, bNear };
+			auto Rim = [&](double Th) { return Pile.Rim(Th); };
+			auto Rise = [&](double X, double Y) { return Pile.Rise(X, Y); };
+			auto On = [&](double X, double Y, double Dz) { return V3d{ CX + X, CY + Y, Rise(X, Y) + Dz }; };
+			auto Facing = [&](double X, double Y, double E) { return Norm3(V3d{ -(Rise(X + E, Y) - Rise(X - E, Y)) / (2.0 * E), -(Rise(X, Y + E) - Rise(X, Y - E)) / (2.0 * E), 1.0 }); };
+			auto Skin = [&](double X, double Y, double T) {
+				const Tone Crushed = Mixed(P.Rubble[0], P.Rubble[2], Noise01(X / 1.3, Y / 1.3 + Seed, S ^ 0xD7));
+				Tone K = Mixed(Crushed, P.Dust, 0.2 + 0.55 * Smooth(0.3, 0.75, Noise01(X / 1.0 + Seed, Y / 1.0, S ^ 0xD8)));
+				K = Mixed(K, P.Char, 0.42 * Smooth(0.62, 0.85, Noise01(X / 1.5, Y / 1.5 + 2.0 * Seed, S ^ 0xD9)));
+				// (its foot is mostly dust and grit, trodden and rained into the street)
+				K = Mixed(K, Varied(P.Dust, 0.62, 0.0), 0.6 * Smooth(0.7, 1.0, T));
+				return Varied(K, 0.8 + 0.14 * Noise01(X / 0.35, Y / 0.35, S ^ 0xDA), 0.0);
+			};
+			// The mound.
+			const int NA = bNear ? std::clamp(static_cast<int>(2.0 * Pi * Mid / 0.45), 12, 44) : std::clamp(static_cast<int>(2.0 * Pi * Mid / 1.5), 7, 14);
+			const int NIn = bNear ? std::clamp(static_cast<int>(Mid / 0.45), 3, 10) : 3, NOut = Down > 0.0 ? (bNear ? 3 : 1) : 0;
+			const double Spill = Down > 0.0 ? 0.85 * Down : 0.0, E = bNear ? 0.1 : 0.35;
+			std::vector<uint32_t> Ring;
+			{
+				const V3d Q = On(0.0, 0.0, 0.0), N = Facing(0.0, 0.0, E);
+				Ring.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(Skin(0.0, 0.0, 0.0), LandField::OfRubble)));
+			}
+			// (its outermost band is loose dust with a few stones in it, its inner edge's points laid twice: what a point is made of
+			// is not to be mixed across a face)
+			std::vector<uint32_t> Skirt;
+			for (int R = 1; R <= NIn + NOut; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					const double Th = 2.0 * Pi * (A + 0.5 * (R % 2)) / NA, Rg = Rim(Th), Xr = RX * Rg * std::cos(Th), Yr = RY * Rg * std::sin(Th);
+					const double T = std::min(1.0, static_cast<double>(R) / NIn), Out = R > NIn ? Spill * (R - NIn) / NOut : 0.0;
+					const double X = Xr * T + Out * std::cos(Th), Y = Yr * T + Out * std::sin(Th);
+					const V3d Q = On(X, Y, 0.0), N = Facing(X, Y, E);
+					const Tone C = Skin(X, Y, T + Out);
+					Ring.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(C, R >= NIn ? LandField::OfLoose : LandField::OfRubble)));
+					if (R == NIn - 1) Skirt.push_back(W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Wearing(C, LandField::OfLoose)));
+				}
+			// (Lower: the inner edge of the band from ring R out)
+			auto At = [&](int R, int A, bool bLower = false) {
+				const size_t K = static_cast<size_t>(((A % NA) + NA) % NA);
+				return R == 0 ? Ring[0] : bLower && R == NIn - 1 ? Skirt[K] : Ring[static_cast<size_t>(1 + (R - 1) * NA) + K];
+			};
+			for (int A = 0; A < NA; ++A) W.Tri(Ring[0], At(1, A), At(1, A + 1));
+			for (int R = 1; R < NIn + NOut; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					// (every second ring is turned half a step)
+					if (R % 2)
+					{
+						W.Tri(At(R, A, true), At(R + 1, A), At(R + 1, A + 1));
+						W.Tri(At(R, A, true), At(R + 1, A + 1), At(R, A + 1, true));
+					}
+					else
+					{
+						W.Tri(At(R, A, true), At(R + 1, A), At(R, A + 1, true));
+						W.Tri(At(R, A + 1, true), At(R + 1, A), At(R + 1, A + 1));
+					}
+				}
+			// What lies on it and half in it.
+			Rng R(S ^ 0x7AB1);
+			// (it thins out past the heap's foot over the street, unless that falls away there or walls stand round it)
+			const double Reach = Down < 0.0 ? 0.95 : Down > 0.0 ? 1.1 : 1.0 + 0.9 / std::max(1.0, Mid);
+			auto Rest = [&](double Tip, double Sunk, double Within) {
+				const double Th = R.Range(0.0, 2.0 * Pi), Far = Within * std::sqrt(R.Next()) * (Within > 1.0 ? 1.0 + 0.25 * std::pow(R.Next(), 3.0) : 1.0), Rg = Rim(Th), X = RX * Rg * Far * std::cos(Th), Y = RY * Rg * Far * std::sin(Th);
+				Lying L;
+				const bool bStreet = Down <= 0.0 && Far > 1.0;
+				if (bStreet) Tip *= 0.3;
+				L.Up = Norm3((bStreet ? V3d{ 0.0, 0.0, 1.0 } : Facing(X, Y, 0.18)) + V3d{ R.Range(-Tip, Tip), R.Range(-Tip, Tip), 0.0 });
+				const double Turn = R.Range(0.0, 2.0 * Pi);
+				L.U = Norm3(Cross3(V3d{ -std::sin(Turn), std::cos(Turn), 0.0 }, L.Up));
+				L.V = Cross3(L.Up, L.U);
+				L.O = (bStreet ? V3d{ CX + X, CY + Y, 0.012 } : On(X, Y, 0.0)) + L.Up * Sunk;
+				return L;
+			};
+			const double Room = Pi * RX * RY;
+			const int Bricks = bNear ? std::min(static_cast<int>(Room * 5.0), 14 + 3 * Lumps) : std::min(static_cast<int>(Room * 0.4), 2 + Lumps / 3);
+			for (int K = 0; K < Bricks; ++K)
+			{
+				const uint64_t H = Hash(S, 0x7AC, static_cast<uint64_t>(K));
+				const double Pick = R.Next();
+				if (!bNear)
+				{
+					const double Sz = R.Range(0.16, 0.42);
+					const Lying L = Rest(0.4, 0.2 * Sz, 0.9);
+					Shard(W, L, Sz, Sz * R.Range(0.5, 0.9), Sz * R.Range(0.3, 0.6), 0.45, H, Mixed(Varied(P.Core, R.Range(0.8, 1.1), 0.0), P.Dust, 0.6 * Pick));
+					continue;
+				}
+				if (Pick < (bStone ? 0.75 : 0.12))
+				{
+					// (a stone of the wall, or a lump of bricks and lime that no longer shows which)
+					const double Sz = 0.06 + 0.13 * std::pow(R.Next(), 1.7);
+					const Lying L = Rest(0.5, 0.25 * Sz, Reach);
+					Shard(W, L, Sz, Sz * R.Range(0.6, 0.95), Sz * R.Range(0.45, 0.8), 0.42, H, Wearing(Mixed(Varied(P.Rubble[K % 2], R.Range(0.85, 1.15), 0.0), P.Dust, 0.5 * R.Next()), LandField::OfHewn));
+					continue;
+				}
+				// (a brick, every second one broken; lime on it, one in ten black)
+				const double Half = R.Next() < 0.5 ? 0.118 : R.Range(0.045, 0.09);
+				const Lying L = Rest(0.55, R.Range(-0.005, 0.03), Reach);
+				Tone C = Mixed(Varied(bStone ? P.Rubble[2] : P.Core, R.Range(0.78, 1.16), R.Range(-0.05, 0.06)), P.Dust, 0.6 * R.Next() * R.Next());
+				if (R.Next() < 0.1) C = Mixed(C, P.Soot, 0.6);
+				Shard(W, L, Half, 0.056, 0.036, 0.1, H, Wearing(C, LandField::OfHewn));
+			}
+			const int Walls = Room < 5.0 || High < 0.5 ? 0 : bNear ? std::min(static_cast<int>(Room / 5.0), 2 + Lumps / 5) : 0;
+			for (int K = 0; K < Walls; ++K)
+			{
+				const uint64_t H = Hash(S, 0x7AD, static_cast<uint64_t>(K));
+				const double Long = R.Range(0.5, 1.25), Tall = R.Range(0.26, 0.7), Thick = R.Next() < 0.6 ? 0.24 : 0.36;
+				const Lying L = Rest(R.Next() < 0.3 ? 1.3 : 0.45, 0.18 * Thick, 0.86);
+				if (bStone) Shard(W, L, 0.36 * Long, 0.5 * Tall, 0.5 * Thick, 0.4, H, Wearing(Mixed(Varied(P.Core, R.Range(0.85, 1.05), 0.0), P.Dust, 0.3 * R.Next()), LandField::OfRubble));
+				else WallPiece(W, L, Long, Tall, Thick, H, P, 0.45);
+			}
+			if (bNear)
+			{
+				const int Plates = std::min(static_cast<int>(Room * (P.bPlaster ? 0.5 : 0.2)), 3 + Lumps / 3), Tiles = std::min(static_cast<int>(Room * 1.1), Lumps), Crumbs = std::min(static_cast<int>(Room * 3.0), 10 + 2 * Lumps);
+				for (int K = 0; K < Plates; ++K)
+				{
+					const Lying L = Rest(0.4, 0.012, 0.95);
+					Shard(W, L, R.Range(0.09, 0.28), R.Range(0.07, 0.17), 0.012, 0.5, Hash(S, 0x7AE, static_cast<uint64_t>(K)), Mixed(Varied(P.Inner, R.Range(0.85, 1.1), 0.0), P.Dust, 0.35 * R.Next()));
+				}
+				for (int K = 0; K < Tiles; ++K)
+				{
+					const Lying L = Rest(0.4, 0.015, Reach);
+					Shard(W, L, R.Range(0.05, 0.14), R.Range(0.05, 0.1), 0.007, 0.3, Hash(S, 0x7AF, static_cast<uint64_t>(K)), Wearing(Mixed(Varied(P.Roof, R.Range(0.8, 1.15), 0.0), P.Dust, 0.35 * R.Next()), LandField::OfHewn));
+				}
+				for (int K = 0; K < Crumbs; ++K)
+				{
+					// (the small stuff between them: three faces)
+					const Lying L = Rest(0.3, -0.01, 1.04 * Reach);
+					const double Sz = 0.025 + 0.045 * R.Next(), Turn = R.Range(0.0, 2.0 * Pi);
+					V3d Foot[3];
+					for (int A = 0; A < 3; ++A)
+					{
+						const double Th = Turn + 2.0 * Pi * A / 3.0, Rd = Sz * R.Range(0.7, 1.4);
+						Foot[A] = L.O + L.U * (Rd * std::cos(Th)) + L.V * (Rd * std::sin(Th));
+					}
+					const V3d Tip = L.O + L.Up * (Sz * R.Range(0.6, 1.1)) + L.U * (Sz * R.Range(-0.4, 0.4));
+					const Tone C = Wearing(Mixed(Varied(K % 3 ? P.Core : P.Rubble[1], R.Range(0.75, 1.15), 0.0), P.Dust, 0.6 * R.Next()), LandField::OfHewn);
+					for (int A = 0; A < 3; ++A)
+					{
+						const V3d &P0 = Foot[A], &P1 = Foot[(A + 1) % 3];
+						const V3d N = Norm3(Cross3(P1 - P0, Tip - P0));
+						const uint32_t I = W.Vert(P0.X, P0.Y, P0.Z, N.X, N.Y, N.Z, C), J = W.Vert(P1.X, P1.Y, P1.Z, N.X, N.Y, N.Z, C), M = W.Vert(Tip.X, Tip.Y, Tip.Z, N.X, N.Y, N.Z, C);
+						W.Tri(I, J, M);
+					}
+				}
+			}
+			// The floors and the roof came down with the walls: joists, near also laths, out of the heap at all angles.
+			const int Joists = bNear ? Beams : Beams / 2, Laths = bNear && High > 0.5 ? Lumps / 4 : 0;
+			for (int K = 0; K < Joists + Laths; ++K)
+			{
+				const bool bLath = K >= Joists;
+				const double Th = R.Range(0.0, 2.0 * Pi), Far = 0.62 * std::sqrt(R.Next()), X = RX * Far * std::cos(Th), Y = RY * Far * std::sin(Th);
+				const double Turn = Th + R.Range(-1.3, 1.3), Tilt = bLath ? R.Range(-0.15, 0.9) : R.Range(-0.05, 0.6), Len = bLath ? R.Range(0.5, 1.3) : R.Range(1.6, 3.8);
+				const V3d Way{ std::cos(Turn) * std::cos(Tilt), std::sin(Turn) * std::cos(Tilt), std::sin(Tilt) };
+				const V3d From = On(X, Y, -0.12) - Way * (bLath ? 0.15 : 0.5);
+				const Tone C = bLath ? Mixed(Varied(P.Timber, 1.12, 0.0), P.Char, R.Next() < 0.3 ? 0.7 : 0.0) : R.Next() < 0.5 ? P.Char : Mixed(P.Timber, P.Char, 0.4 * R.Next());
+				Snapped(W, From, From + Way * Len, bLath ? 0.03 : R.Range(0.075, 0.12), bLath ? 0.012 : R.Range(0.14, 0.22), Hash(S, 0x7B0, static_cast<uint64_t>(K)), C, bNear && !bLath);
+			}
+			if (bNear && High > 1.0 && Room > 12.0)
+			{
+				const double Th = R.Range(0.0, 2.0 * Pi), X = 0.45 * RX * std::cos(Th), Y = 0.45 * RY * std::sin(Th), Turn = Th + R.Range(-0.8, 0.8);
+				const V3d A = On(X, Y, -0.2), Run{ std::cos(Turn), std::sin(Turn), 0.0 }, Off{ -std::sin(Turn), std::cos(Turn), 0.0 };
+				const V3d Bend[5] = { A, A + Run * 0.3 + V3d{ 0, 0, 0.42 }, A + Run * 0.75 + Off * 0.1 + V3d{ 0, 0, 0.6 }, A + Run * 1.2 + Off * 0.32 + V3d{ 0, 0, 0.52 }, A + Run * 1.75 + Off * 0.75 + V3d{ 0, 0, 0.16 } };
+				Pipe(W, Bend, 5, 0.028, Rgb(104, 76, 56));
+			}
+		}
+
 		/** A heap of rubble: a lumpy mound RX by RY, High at its crown, its skin the rubble's dust and broken brick, lumps on
 		 * it (Lumps of them), a few beams thrown across it; Lod 1 fewer, Lod 2 the mound alone. Its foot runs out flush with
 		 * the ground, or, lying against a wall outside, on down and outward by Down metres where the street falls
 		 * away (less than nothing: only its beams keep their low ends in it, a heap inside walls they reach through). */
 		void Heap(Writer& W, double CX, double CY, double RX, double RY, double High, uint64_t S, const Paints& P, int Lod, int Lumps, int Beams, double Down = 0.0)
 		{
+			if (P.bWorked && Lod <= 1)
+			{
+				Debris(W, CX, CY, RX, RY, High, S, P, Lod, Lumps, Beams, Down);
+				return;
+			}
 			// (a big one near, laid as broken masonry: finer, so its faces are a slab's size and not a cart's)
 			const bool bBroken = P.bCoursed && Lod <= 1;
 			const bool bBig = bBroken && Lod == 0 && RX + RY > 7.0;
@@ -1022,7 +1388,8 @@ namespace LandScape
 					return static_cast<uint32_t>(I);
 				};
 				auto Bricks = [&](size_t R, size_t C) {
-					if (!bNear) return false;
+					// (a bare brick wall's own bricks are M_LandWall's to draw)
+					if (!bNear || (P.bWorked && !P.bPlaster)) return false;
 					double Most = SkinAt(L, 0.5 * (Ss[C] + Ss[C + 1]), 0.5 * (Zs[R] + Zs[R + 1]), true).Off;
 					for (const size_t I : { R * NS + C, R * NS + C + 1, (R + 1) * NS + C, (R + 1) * NS + C + 1 }) Most = std::max(Most, At[I].Off);
 					return Most >= 0.5;
@@ -1090,7 +1457,7 @@ namespace LandScape
 							Four(Put(Sa, Za, SkinAt(L, Sa, Za, true).Plaster), Put(Sb, Za, SkinAt(L, Sb, Za, true).Plaster), Put(Sb, Zb, SkinAt(L, Sb, Zb, true).Plaster), Put(Sa, Zb, SkinAt(L, Sa, Zb, true).Plaster));
 							continue;
 						}
-						const double Own = P.bPlaster ? 0.12 : 0.07;
+						const double Own = P.bWorked ? 0.05 : P.bPlaster ? 0.12 : 0.07;
 						const Tone C = Varied(A.Is.Brick, (1.0 + Own * (2.0 * Unit(A.H) - 1.0)) * (A.bUnderLip ? 0.72 : 1.0), 0.03 * (2.0 * Unit(Hash(A.H, 7)) - 1.0));
 						Four(Put(Sa, Za, C), Put(Sb, Za, C), Put(Sb, Zb, C), Put(Sa, Zb, C));
 					}
@@ -1778,7 +2145,7 @@ namespace LandScape
 			      [&](const V3d&, const V3d& Nn) { return Nn.Z > 0.5 ? Mixed(P.Dust, P.Char, bOpen ? 0.5 : 0.1) : P.Inner; });
 			if (bOpen)
 			{
-				Heap(W, St == 2 ? 0.25 * Long : 0.0, 0.0, HL * 0.8, HD * 0.85, R.Range(1.3, 2.2), Key ^ 0x4EAA, P, Lod, 22, 4, St == 2 ? WallsDown : 0.0);
+				Heap(W, St == 2 ? 0.25 * Long : 0.0, 0.0, HL * 0.8, HD * 0.85, R.Range(1.3, 2.2), Key ^ 0x4EAA, P, Lod, 22, 4, St == 2 ? WallsDown : P.bWorked ? -1.0 : 0.0);
 				return;
 			}
 			// the first floor (seen through the windows)
@@ -2392,9 +2759,42 @@ namespace LandScape
 		}
 
 		/** A street lamp: an iron post 5.5 m, its arm and lantern; bent over where a tank or a blast caught it. */
-		void Lamp(Writer& W, bool bBent)
+		void Lamp(Writer& W, const Paints& P, int Lod, bool bBent)
 		{
 			const Tone Iron = Rgb(56, 58, 58);
+			if (P.bWorked && Lod == 0)
+			{
+				// (cast iron: a stepped foot, a collar, a post that tapers, a swan's neck, an enamelled shade; knocked over, its post
+				// bent where it was struck, its lantern on the street)
+				const Tone Cast = Mixed(Rgb(66, 66, 62), Rgb(96, 74, 58), 0.25), Shade = Rgb(148, 144, 130);
+				const V3d Foot[8] = { { 0, 0, -0.3 }, { 0, 0, 0.12 }, { 0, 0, 0.16 }, { 0, 0, 0.72 }, { 0, 0, 0.78 }, { 0, 0, 0.86 }, { 0, 0, 0.9 }, { 0, 0, 1.3 } };
+				const double FootR[8] = { 0.17, 0.17, 0.125, 0.105, 0.13, 0.13, 0.068, 0.062 };
+				Rod(W, Foot, FootR, 8, 8, Cast);
+				V3d Lamp0, Down;
+				if (!bBent)
+				{
+					const V3d Post[8] = { { 0, 0, 1.3 }, { 0, 0, 3.4 }, { 0, 0, 5.1 }, { 0.05, 0, 5.38 }, { 0.22, 0, 5.6 }, { 0.5, 0, 5.68 }, { 0.8, 0, 5.6 }, { 0.92, 0, 5.42 } };
+					const double PostR[8] = { 0.062, 0.05, 0.04, 0.032, 0.028, 0.026, 0.026, 0.026 };
+					Rod(W, Post, PostR, 8, 6, Cast);
+					// (the bars it is lit and climbed by)
+					const V3d Bar[2] = { { 0, -0.3, 4.5 }, { 0, 0.3, 4.5 } };
+					Pipe(W, Bar, 2, 0.014, Cast);
+					Lamp0 = Post[7];
+					Down = V3d{ 0, 0, -1 };
+				}
+				else
+				{
+					const V3d Post[8] = { { 0, 0, 1.3 }, { 0.12, 0.02, 1.75 }, { 0.6, 0.06, 2.05 }, { 1.6, 0.16, 1.85 }, { 3.0, 0.3, 1.1 }, { 3.9, 0.42, 0.52 }, { 4.3, 0.55, 0.34 }, { 4.52, 0.72, 0.24 } };
+					const double PostR[8] = { 0.062, 0.058, 0.055, 0.05, 0.042, 0.034, 0.028, 0.026 };
+					Rod(W, Post, PostR, 8, 6, Cast);
+					Lamp0 = Post[7];
+					Down = Norm3(V3d{ 0.5, 0.75, -0.35 });
+				}
+				const V3d Bell[5] = { Lamp0, Lamp0 + Down * 0.05, Lamp0 + Down * 0.1, Lamp0 + Down * 0.2, Lamp0 + Down * 0.205 };
+				const double BellR[5] = { 0.03, 0.06, 0.13, 0.21, 0.02 };
+				Rod(W, Bell, BellR, 5, 9, Mixed(Shade, Cast, 0.25));
+				return;
+			}
 			if (!bBent)
 			{
 				Beam(W, V3d{ 0, 0, -0.3 }, V3d{ 0, 0, 5.5 }, 0.14, Iron);
@@ -2454,11 +2854,129 @@ namespace LandScape
 			W.Tri(J0, J2, J3);
 		}
 
+		/** A filled sandbag, its middle at O, lying along U: a pillow of coarse cloth, broad below, its two ends sewn flat;
+		 * Sag 0 to 1 how far its middle has sunk between what it lies on. */
+		void Sack(Writer& W, const V3d& O, const V3d& U, const V3d& Up, double Long, double Wide, double High, double Sag, uint64_t S, const Tone& Cloth)
+		{
+			constexpr int Rows = 5, Round = 8;
+			static constexpr double Along[Rows] = { -1.0, -0.8, 0.0, 0.8, 1.0 }, Broad[Rows] = { 0.86, 1.0, 1.05, 1.0, 0.86 }, Tall[Rows] = { 0.12, 0.78, 1.0, 0.78, 0.12 };
+			const V3d Side = Norm3(Cross3(Up, U));
+			const Tone C = Wearing(Cloth, LandField::OfSacking);
+			auto Odd = [S](int K) { return Unit(Hash(S, 70, static_cast<uint64_t>(K))) - 0.5; };
+			const double Slid = 0.4 * Odd(100);
+			uint32_t Id[Rows][Round];
+			for (int R = 0; R < Rows; ++R)
+				for (int K = 0; K < Round; ++K)
+				{
+					const double Th = 2.0 * Pi * K / Round, Cs = std::cos(Th), Sn = std::sin(Th);
+					const double Px = std::copysign(std::pow(std::fabs(Cs), 0.7), Cs), Pz = Sn > 0.0 ? std::pow(Sn, 0.8) : -0.9 * std::pow(-Sn, 0.5);
+					const double Full = Tall[R] * (1.0 + Slid * Along[R]) * (1.0 + 0.12 * Odd(R * Round + K)), Mid = 1.0 - Along[R] * Along[R];
+					const bool bEnd = R == 0 || R == Rows - 1;
+					const V3d Q = O + U * (0.5 * Long * Along[R]) + Side * (0.5 * Wide * Broad[R] * Px) + Up * (0.5 * High * (Pz * Full - 0.35 * Sag * Mid));
+					const V3d N = Norm3(Side * (Px * High) + Up * (Pz * Wide * 0.8) + U * (bEnd ? 0.5 * Along[R] : 0.12 * Along[R]));
+					// (dark where the bags lie on one another and at their sewn ends)
+					const double Lit = (0.6 + 0.42 * Smooth(-0.8, 0.5, Pz)) * (bEnd ? 0.66 : 1.0) * (1.0 + 0.1 * Odd(50 + R * Round + K));
+					Id[R][K] = W.Vert(Q.X, Q.Y, Q.Z, N.X, N.Y, N.Z, Varied(C, Lit, 0.0));
+				}
+			for (int R = 0; R + 1 < Rows; ++R)
+				for (int K = 0; K < Round; ++K)
+				{
+					const int N = (K + 1) % Round;
+					W.Tri(Id[R][K], Id[R][N], Id[R + 1][N]);
+					W.Tri(Id[R][K], Id[R + 1][N], Id[R + 1][K]);
+				}
+			for (int K = 1; K + 1 < Round; ++K)
+			{
+				W.Tri(Id[0][0], Id[0][K + 1], Id[0][K]);
+				W.Tri(Id[Rows - 1][0], Id[Rows - 1][K], Id[Rows - 1][K + 1]);
+			}
+		}
+
+		/** A length of tramway rail from A to B: its foot, its web, its head worn bright on top. */
+		void Rail(Writer& W, const V3d& A, const V3d& B, const Tone& Rust)
+		{
+			const V3d U = Norm3(B - A), Side = Norm3(Cross3(V3d{ 0, 0, 1 }, U)), Up = Cross3(U, Side);
+			const double L = std::sqrt(Dot3(B - A, B - A));
+			const Tone Head = Mixed(Rust, Rgb(120, 116, 110), 0.45);
+			auto Of = [&](const Tone& C) { return [C](const V3d&, const V3d& N) { return Varied(C, N.Z > 0.3 ? 1.06 : N.Z < -0.3 ? 0.78 : 0.92, 0.0); }; };
+			Block(W, A, U, Side, Up, 0.0, L, -0.065, 0.065, -0.08, -0.062, true, Of(Rust));
+			Block(W, A, U, Side, Up, 0.0, L, -0.009, 0.009, -0.062, 0.045, true, Of(Varied(Rust, 0.82, 0.0)));
+			Block(W, A, U, Side, Up, 0.0, L, -0.032, 0.032, 0.045, 0.08, true, Of(Head));
+		}
+
+		/** Barricade as it was built (release 2, "wallwork"): the street's rubble in a bank; along its crown a wall of
+		 * sandbags three courses high, laid in bond, with a gap or two to fire through; tram rails and charred beams thrust
+		 * out toward -y, doors and a shop's shutter carried out of the houses and leaned on its face. */
+		void BarricadeWorked(Writer& W, const Paints& P, uint64_t Key, int Lod)
+		{
+			constexpr double RX = 4.6, RY = 1.35, High = 1.25, Down = 1.2;
+			const bool bNear = Lod == 0;
+			const Mound Pile{ RX, RY, High, Down, Key ^ 0xBA1, bNear };
+			Debris(W, 0.0, 0.0, RX, RY, High, Pile.S, P, Lod, 30, 0, Down);
+			Rng R(Key ^ 0xBA2);
+			const Tone Cloth[3] = { Rgb(124, 113, 90), Rgb(110, 101, 82), Rgb(133, 124, 104) };
+			// (the bed the wall stands on: the heap's crown, evened out along it with the spade)
+			constexpr double Pitch = 0.56, Wall = -0.28;
+			auto Bed = [&](double X) {
+				double Sum = 0.0;
+				for (int K = -3; K <= 3; ++K) Sum += Pile.Rise(X + 0.3 * K, Wall);
+				return Sum / 7.0;
+			};
+			const int Loop = 4 + static_cast<int>(3.0 * R.Next());
+			for (int Row = 0; Row < 3; ++Row)
+				for (int K = 0; K < 12 - Row; ++K)
+				{
+					// (a gap in the second course to fire through, bridged by the third)
+					if (Row == 1 && K == Loop) continue;
+					if (Row == 2 && (K < 1 || K > 8) && R.Next() < 0.6) continue;
+					const double X = (K - 5.5 + 0.5 * Row) * Pitch + R.Range(-0.03, 0.03), Slope = (Bed(X + 0.3) - Bed(X - 0.3)) / 0.6;
+					const V3d Way = Norm3(V3d{ 1.0, R.Range(-0.1, 0.1), Slope + R.Range(-0.05, 0.05) });
+					const V3d Up = Norm3(Cross3(Way, Norm3(Cross3(V3d{ R.Range(-0.05, 0.05), R.Range(-0.08, 0.08), 1.0 }, Way))));
+					Sack(W, V3d{ X, Wall + R.Range(-0.025, 0.025) + 0.03 * Row, Bed(X) + 0.05 + 0.145 * Row }, Way, Up, Pitch + R.Range(0.0, 0.06), 0.34, 0.185, R.Next(), Hash(Key, 0xBA3, static_cast<uint64_t>(Row * 16 + K)),
+					     Varied(Mixed(Cloth[K % 3], P.Dust, 0.35 * R.Next()), R.Range(0.86, 1.06), 0.0));
+				}
+			// (some more laid behind it, a step to fire from)
+			for (int K = 0; bNear && K < 5; ++K)
+			{
+				const double X = -1.3 + 0.62 * K + R.Range(-0.05, 0.05), Y = 0.5 + R.Range(-0.06, 0.06);
+				Sack(W, V3d{ X, Y, Pile.Rise(X, Y) + 0.08 }, Norm3(V3d{ 1.0, R.Range(-0.3, 0.3), 0.0 }), V3d{ 0, 0, 1 }, 0.58, 0.34, 0.18, 0.3, Hash(Key, 0xBA4, static_cast<uint64_t>(K)), Varied(Cloth[(K + 1) % 3], R.Range(0.84, 1.0), 0.0));
+			}
+			// the rails and beams: their butts deep in the heap, their ends breast high over the street
+			const Tone Rust = Rgb(92, 72, 58);
+			for (int K = 0; K < 5; ++K)
+			{
+				const double X = -3.6 + 1.8 * K + R.Range(-0.35, 0.35), Lean = R.Range(0.32, 0.72), Long = R.Range(2.2, 3.3), Turn = R.Range(-0.35, 0.35);
+				const V3d From{ X, 0.35, Pile.Rise(X, 0.0) - 0.55 }, Way{ std::sin(Turn) * std::cos(Lean), -std::cos(Turn) * std::cos(Lean), std::sin(Lean) };
+				if (K % 2 == 0) Rail(W, From, From + Way * Long, Varied(Rust, R.Range(0.8, 1.1), 0.0));
+				else Snapped(W, From, From + Way * Long, 0.13, 0.18, Hash(Key, 0xBA5, static_cast<uint64_t>(K)), R.Next() < 0.5 ? P.Char : Mixed(P.Timber, P.Char, 0.35), bNear);
+			}
+			// two doors and a shutter against its face
+			static const Tone Paint[4] = { Rgb(58, 66, 55), Rgb(76, 57, 41), Rgb(84, 78, 67), Rgb(54, 59, 66) };
+			for (int K = 0; K < 3; ++K)
+			{
+				const double X = -2.9 + 2.5 * K + R.Range(-0.5, 0.5), Tall = K == 1 ? 1.35 : 2.0, Wide = K == 1 ? 1.1 : 0.86, Lean = R.Range(0.75, 1.0), Roll = R.Range(-0.3, 0.3);
+				const V3d Rise = V3d{ 0.0, std::cos(Lean), std::sin(Lean) }, U = Norm3(V3d{ std::cos(Roll), 0.0, 0.0 } + Rise * std::sin(Roll)), Out = Norm3(Cross3(U, Rise)), V = Cross3(Out, U);
+				const V3d Foot{ X, -RY - 0.25, -0.12 };
+				const Tone C = Wearing(Mixed(Paint[(K + static_cast<int>(Key % 4)) % 4], P.Dust, 0.14), LandField::OfBoards), Dim = Varied(C, 0.72, 0.0);
+				Block(W, Foot, U, V, Out, -0.5 * Wide, 0.5 * Wide, 0.0, Tall, -0.02, 0.02, true, [&](const V3d&, const V3d& N) { return Dot3(N, Out) > 0.5 ? C : Dim; });
+				// (its frame, and a rail across, stand proud of its boards)
+				if (!bNear) continue;
+				const Tone Bar = Wearing(Varied(C, 0.93, 0.0), LandField::OfBeam);
+				for (const double Side : { -0.5, 0.5 }) Block(W, Foot, U, V, Out, Side * Wide - (Side > 0.0 ? 0.1 : 0.0), Side * Wide + (Side > 0.0 ? 0.0 : 0.1), 0.0, Tall, 0.02, 0.034, false, [&](const V3d&, const V3d&) { return Varied(C, 0.94, 0.0); });
+				for (const double At : { 0.0, 0.46, 1.0 }) Block(W, Foot, U, V, Out, -0.5 * Wide, 0.5 * Wide, At * (Tall - 0.16), At * (Tall - 0.16) + 0.16, 0.02, 0.036, false, [&](const V3d&, const V3d&) { return Bar; });
+			}
+		}
+
 		/** A barricade across a street: a long heap of rubble and torn-up setts some 9 m along x, sandbags along its crown,
 		 * rails and beams thrust out of it toward -y (the side it faces). */
 		void Barricade(Writer& W, const Paints& P, uint64_t Key, int Lod)
 		{
 			const double RX = 4.6, RY = 1.35, High = 1.55;
+			if (P.bWorked && Lod <= 1)
+			{
+				BarricadeWorked(W, P, Key, Lod);
+				return;
+			}
 			Heap(W, 0.0, 0.0, RX, RY, High, Key ^ 0xBA1, P, Lod, Lod == 0 ? 34 : 0, Lod == 0 ? 3 : 0, Lod <= 1 ? 1.2 : 0.0);
 			if (Lod >= 2) return;
 			auto Crown = [&](double X, double Y) {
@@ -2619,10 +3137,48 @@ namespace LandScape
 				Block(W, V3d{ HX + 0.02, 0.1, 1.05 }, V3d{ 0, 1, 0 }, V3d{ -1, 0, 0 }, Up, K == 0 ? -0.28 : -0.015, K == 0 ? 0.28 : 0.015, -0.035, 0.0, K == 0 ? -0.05 : 0.0, K == 0 ? 0.0 : 0.42, false, [&](const V3d&, const V3d&) { return Varied(Grey, 1.05, 0.0); });
 		}
 
+		double R0(uint64_t Key, size_t I) { return Unit(Hash(Key, 0x322, static_cast<uint64_t>(I))) - 0.5; }
+
 		/** A coil of barbed wire some 6 m along x, 0.9 m across, on three iron pickets. */
-		void WireCoil(Writer& W, uint64_t Key, int Lod)
+		void WireCoil(Writer& W, const Paints& P, uint64_t Key, int Lod)
 		{
 			const Tone Iron = Rgb(60, 58, 56), Barb = Rgb(88, 78, 68);
+			if (P.bWorked && Lod == 0)
+			{
+				// (as it is: wire a pencil's lead thick in loops a man can't step over, barbs on it; iron pickets screwed in)
+				const Tone Rust = Mixed(Barb, Rgb(116, 78, 54), 0.5);
+				for (int K = 0; K < 3; ++K)
+				{
+					V3d At[14];
+					double Rad[14];
+					for (int I = 0; I < 14; ++I)
+					{
+						// (three eyes in its length for the strands)
+						const double Z = -0.3 + 1.5 * I / 13.0, Eye = I % 4 == 3 ? 0.05 : 0.0;
+						At[I] = V3d{ -2.6 + 2.6 * K + 0.04 * Z + Eye, 0.03 * Z + (I % 4 == 2 ? 0.03 : 0.0), Z };
+						Rad[I] = 0.011;
+					}
+					Rod(W, At, Rad, 14, 4, Iron);
+				}
+				constexpr int Loops = 17, Seg = 18;
+				std::vector<V3d> At;
+				for (int I = 0; I <= Loops * Seg; ++I)
+				{
+					const double T = static_cast<double>(I) / Seg, A = 2.0 * Pi * T, Sag = 0.86 + 0.24 * Noise(T * 0.7, 0.5, Key ^ 0x31E), Lean = 0.16 * Noise(T * 0.45, 4.5, Key ^ 0x31F);
+					const double Ry = 0.47 * Sag * std::cos(A) * (1.0 + 0.12 * Noise(T * 0.6, 9.5, Key ^ 0x320)), Rz = 0.47 * (0.03 + Sag * (1.0 + std::sin(A)));
+					At.push_back(V3d{ -3.0 + 6.0 * T / Loops + Lean * std::sin(A) + 0.05 * Noise(T * 2.1, 2.5, Key ^ 0x321), Ry, Rz });
+				}
+				for (size_t I = 0; I + 1 < At.size(); ++I)
+				{
+					const V3d Way = Norm3(At[I + 1] - At[I]);
+					Wire(W, At[I], At[I + 1], V3d{ 1.0, 0.0, 0.0 }, 0.009, Rust);
+					Wire(W, At[I], At[I + 1], Norm3(Cross3(Way, V3d{ 1.0, 0.0, 0.0 })), 0.009, Rust);
+					if (I % 2) continue;
+					const V3d Mid = (At[I] + At[I + 1]) * 0.5, Prick = Norm3(Cross3(Way, V3d{ R0(Key, I), R0(Key, I + 5000), 0.4 }));
+					Wire(W, Mid - Prick * 0.026, Mid + Prick * 0.026, Way, 0.007, Rust);
+				}
+				return;
+			}
 			for (int K = 0; K < 3; ++K)
 			{
 				const double X = -2.6 + 2.6 * K;
@@ -2646,7 +3202,7 @@ namespace LandScape
 
 		/** A tram's pole: an iron mast 8.5 m with its bracket arm over the street (along x), its span wire broken and hanging
 		 * to the setts; knocked over to lean, its wire trailing. */
-		void TramPole(Writer& W, uint64_t Key, int Lod, bool bLean)
+		void TramPole(Writer& W, const Paints& P, uint64_t Key, int Lod, bool bLean)
 		{
 			const Tone Iron = Rgb(60, 62, 62), Copper = Rgb(70, 74, 66);
 			const double Tip = bLean ? 0.42 + 0.25 * Unit(Hash(Key, 2)) : 0.0; // (its lean, from upright)
@@ -2656,32 +3212,71 @@ namespace LandScape
 				const double C = std::cos(Tip), S = std::sin(Tip);
 				return V3d{ Q.X, Q.Y * C + Way * Q.Z * S, Q.Z * C - Way * Q.Y * S };
 			};
-			Plain(W, -0.24, 0.24, -0.24, 0.24, -0.3, 0.5, Iron, Iron);
-			Beam(W, Bend(V3d{ 0, 0, 0.0 }), Bend(V3d{ 0, 0, 3.0 }), 0.24, Iron);
-			Beam(W, Bend(V3d{ 0, 0, 3.0 }), Bend(V3d{ 0, 0, 8.5 }), 0.17, Iron);
-			Beam(W, Bend(V3d{ 0, 0, 7.4 }), Bend(V3d{ 3.4, 0, 7.6 }), 0.09, Iron);
-			Beam(W, Bend(V3d{ 0, 0, 6.6 }), Bend(V3d{ 2.2, 0, 7.5 }), 0.05, Iron);
+			if (P.bWorked && Lod == 0)
+			{
+				// (drawn steel, three lengths one within the other, a cap; its bracket and stay round bars)
+				const Tone Steel = Mixed(Iron, Rgb(98, 76, 60), 0.3);
+				const V3d Mast[8] = { Bend({ 0, 0, -0.3 }), Bend({ 0, 0, 0.45 }), Bend({ 0, 0, 0.5 }), Bend({ 0, 0, 3.4 }), Bend({ 0, 0, 3.46 }), Bend({ 0, 0, 6.0 }), Bend({ 0, 0, 6.06 }), Bend({ 0, 0, 8.5 }) };
+				const double MastR[8] = { 0.19, 0.19, 0.125, 0.12, 0.1, 0.095, 0.075, 0.07 };
+				Rod(W, Mast, MastR, 8, 8, Steel);
+				const V3d Cap[3] = { Bend({ 0, 0, 8.46 }), Bend({ 0, 0, 8.56 }), Bend({ 0, 0, 8.68 }) };
+				const double CapR[3] = { 0.1, 0.1, 0.01 };
+				Rod(W, Cap, CapR, 3, 8, Steel);
+				const V3d Arm[2] = { Bend({ 0, 0, 7.4 }), Bend({ 3.4, 0, 7.6 }) }, Stay[2] = { Bend({ 0, 0, 8.3 }), Bend({ 2.6, 0, 7.56 }) }, Prop[3] = { Bend({ 0, 0, 6.7 }), Bend({ 0.5, 0, 7.15 }), Bend({ 1.1, 0, 7.46 }) };
+				Pipe(W, Arm, 2, 0.034, Steel);
+				Pipe(W, Stay, 2, 0.012, Steel);
+				Pipe(W, Prop, 3, 0.018, Steel);
+			}
+			else
+			{
+				Plain(W, -0.24, 0.24, -0.24, 0.24, -0.3, 0.5, Iron, Iron);
+				Beam(W, Bend(V3d{ 0, 0, 0.0 }), Bend(V3d{ 0, 0, 3.0 }), 0.24, Iron);
+				Beam(W, Bend(V3d{ 0, 0, 3.0 }), Bend(V3d{ 0, 0, 8.5 }), 0.17, Iron);
+				Beam(W, Bend(V3d{ 0, 0, 7.4 }), Bend(V3d{ 3.4, 0, 7.6 }), 0.09, Iron);
+				Beam(W, Bend(V3d{ 0, 0, 6.6 }), Bend(V3d{ 2.2, 0, 7.5 }), 0.05, Iron);
+			}
 			if (Lod >= 2) return;
 			// the span wire, broken at the arm's end: hanging in a curve to the setts and lying a few metres along them
 			const V3d From = Bend(V3d{ 3.4, 0.0, 7.55 });
 			const double Down = std::max(0.3, From.Z);
 			const int N = 14;
 			V3d Last = From;
+			// (worked: a wire a finger thick, bent as one length of it bends)
+			const bool bRound = P.bWorked && Lod == 0;
+			std::vector<V3d> Hangs{ From };
 			for (int K = 1; K <= N; ++K)
 			{
 				const double T = static_cast<double>(K) / N;
 				const double Drift = 1.6 * T * T + 0.4 * Unit(Hash(Key, 10u + static_cast<uint64_t>(K))) * T;
 				const V3d Q{ From.X + Drift, From.Y + 0.6 * T * (bLean ? Way : 1.0), std::max(0.03, Down * (1.0 - T) * (1.0 - 0.3 * T)) };
-				Wire(W, Last, Q, V3d{ 0.0, 1.0, 0.0 }, 0.03, Copper);
+				if (bRound) Hangs.push_back(Q);
+				else Wire(W, Last, Q, V3d{ 0.0, 1.0, 0.0 }, 0.03, Copper);
 				Last = Q;
 			}
 			for (int K = 1; K <= 6; ++K)
 			{
 				const double A = 0.9 * K + 0.6 * Unit(Hash(Key, 40u + static_cast<uint64_t>(K)));
 				const V3d Q{ Last.X + 0.7 * std::cos(A), Last.Y + 0.7 * std::sin(A), 0.03 };
-				Wire(W, Last, Q, V3d{ 0.0, 0.0, 1.0 }, 0.03, Copper);
+				if (bRound) Hangs.push_back(Q);
+				else Wire(W, Last, Q, V3d{ 0.0, 0.0, 1.0 }, 0.03, Copper);
 				Last = Q;
 			}
+			if (!bRound) return;
+			std::vector<V3d> Curve;
+			for (size_t K = 0; K + 1 < Hangs.size(); ++K)
+			{
+				const V3d &A = Hangs[K == 0 ? 0 : K - 1], &B = Hangs[K], &C = Hangs[K + 1], &D = Hangs[std::min(K + 2, Hangs.size() - 1)];
+				for (int I = 0; I < 4; ++I)
+				{
+					const double T = 0.25 * I, T2 = T * T, T3 = T2 * T;
+					V3d Q = A * (0.5 * (-T3 + 2.0 * T2 - T)) + B * (0.5 * (3.0 * T3 - 5.0 * T2 + 2.0)) + C * (0.5 * (-3.0 * T3 + 4.0 * T2 + T)) + D * (0.5 * (T3 - T2));
+					Q.Z = std::max(Q.Z, 0.02);
+					Curve.push_back(Q);
+				}
+			}
+			Curve.push_back(Hangs.back());
+			const std::vector<double> Thin(Curve.size(), 0.009);
+			Rod(W, Curve.data(), Thin.data(), static_cast<int>(Curve.size()), 4, Copper);
 		}
 
 		/** A burnt-out lorry along x, its cab at +x: its cab's shell, its bed's frame with a few charred boards, its
@@ -2774,10 +3369,89 @@ namespace LandScape
 			Beam(W, V3d{ 0.0, 0.0, 2.9 }, V3d{ -3.4, 0.3, 3.3 }, 0.06, Black);
 		}
 
+		/**
+		 * The same as it lies (release 2, "wallwork"): a bowl of dark wet earth, its lip heaved up in humps, thickest to one
+		 * side as a shell that came in at a slant throws it, the street's sand and stones thinning out over the setts; the setts
+		 * themselves torn out whole, on end and tipped along the lip, strewn beyond it.
+		 */
+		void TornStreet(Writer& W, const Paints& P, uint64_t Key, int Lod)
+		{
+			const bool bNear = Lod == 0;
+			const Tone Wet = Rgb(50, 43, 36), Earth = Rgb(96, 83, 67), Sett = Mixed(Rgb(100, 97, 93), P.Rubble[1], 0.25);
+			const double Seed = Unit(Hash(Key, 1)) * 90.0, Lean = 2.0 * Pi * Unit(Hash(Key, 2));
+			auto Rim = [&](double Th) { return 1.0 + 0.16 * Noise(1.6 * std::cos(Th) + Seed, 1.6 * std::sin(Th), Key ^ 0xE1) + 0.09 * Noise(4.5 * std::cos(Th), 4.5 * std::sin(Th) + Seed, Key ^ 0xE2); };
+			auto Rise = [&](double X, double Y) {
+				const double Th = std::atan2(Y, X), D = std::hypot(X, Y) / Rim(Th), Side = 1.0 + 0.45 * std::cos(Th - Lean);
+				// (the bowl's wall up to its lip at 1.25 m, and the thrown earth's long slope from there)
+				const double Up = D < 1.25 ? Smooth(0.45, 1.25, D) : std::pow(Clamp01((2.75 - D) / 1.5), 1.6);
+				const double Humps = 0.75 + 0.5 * Noise01(X / 0.55 + Seed, Y / 0.55, Key ^ 0xE3) + (bNear ? 0.22 * Noise(X / 0.2, Y / 0.2 + Seed, Key ^ 0xE4) : 0.0);
+				return 0.02 + 0.34 * Side * Up * Humps - 0.05 * Smooth(2.4, 2.75, D);
+			};
+			auto Facing = [&](double X, double Y, double E) { return Norm3(V3d{ -(Rise(X + E, Y) - Rise(X - E, Y)) / (2.0 * E), -(Rise(X, Y + E) - Rise(X, Y - E)) / (2.0 * E), 1.0 }); };
+			auto Skin = [&](double X, double Y, double D) {
+				const double Fleck = Noise01(X / 0.4 + Seed, Y / 0.4, Key ^ 0xE5);
+				Tone C = Mixed(Varied(Wet, 0.75 + 0.35 * Fleck, 0.0), Varied(Earth, 0.8 + 0.35 * Fleck, 0.0), Smooth(0.5, 1.35, D));
+				C = Mixed(C, Varied(P.Dust, 0.66, 0.0), 0.7 * Smooth(1.5, 2.7, D));
+				return Wearing(Mixed(C, P.Char, 0.4 * Smooth(0.55, 0.85, Noise01(X / 0.8, Y / 0.8 + Seed, Key ^ 0xE6)) * Smooth(2.6, 1.6, D)), LandField::OfLoose);
+			};
+			static constexpr double Fine[8] = { 0.35, 0.7, 1.0, 1.25, 1.55, 1.9, 2.3, 2.75 }, Plain[4] = { 0.75, 1.25, 1.9, 2.75 };
+			const int NA = bNear ? 26 : 12, NR = bNear ? 8 : 4;
+			const double E = bNear ? 0.08 : 0.25;
+			std::vector<uint32_t> Ring;
+			{
+				const V3d N = Facing(0.0, 0.0, E);
+				Ring.push_back(W.Vert(0.0, 0.0, Rise(0.0, 0.0), N.X, N.Y, N.Z, Skin(0.0, 0.0, 0.0)));
+			}
+			for (int R = 0; R < NR; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					const double Th = 2.0 * Pi * (A + 0.5 * (R % 2)) / NA, D = bNear ? Fine[R] : Plain[R], X = D * Rim(Th) * std::cos(Th), Y = D * Rim(Th) * std::sin(Th);
+					const V3d N = Facing(X, Y, E);
+					Ring.push_back(W.Vert(X, Y, Rise(X, Y), N.X, N.Y, N.Z, Skin(X, Y, D)));
+				}
+			auto At = [&](int R, int A) { return Ring[static_cast<size_t>(1 + R * NA + ((A % NA) + NA) % NA)]; };
+			for (int A = 0; A < NA; ++A) W.Tri(Ring[0], At(0, A), At(0, A + 1));
+			for (int R = 0; R + 1 < NR; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					// (every second ring is turned half a step)
+					if (R % 2)
+					{
+						W.Tri(At(R, A), At(R + 1, A), At(R + 1, A + 1));
+						W.Tri(At(R, A), At(R + 1, A + 1), At(R, A + 1));
+					}
+					else
+					{
+						W.Tri(At(R, A), At(R + 1, A), At(R, A + 1));
+						W.Tri(At(R, A + 1), At(R + 1, A), At(R + 1, A + 1));
+					}
+				}
+			Rng R(Key ^ 0x5E77);
+			for (int K = 0; K < (bNear ? 62 : 12); ++K)
+			{
+				// (thick on the side it was thrown to, on the lip and just beyond, a few far out on the street)
+				const double Th = Lean + (R.Next() < 0.6 ? 1.3 : Pi) * (2.0 * R.Next() - 1.0), D = 1.1 + 2.3 * std::pow(R.Next(), 1.6), X = D * Rim(Th) * std::cos(Th), Y = D * Rim(Th) * std::sin(Th);
+				const bool bStreet = D > 2.4;
+				const double Tip = bStreet ? 0.12 : 0.9, Turn = R.Range(0.0, 2.0 * Pi);
+				Lying L;
+				L.Up = Norm3((bStreet ? V3d{ 0.0, 0.0, 1.0 } : Facing(X, Y, 0.15)) + V3d{ R.Range(-Tip, Tip), R.Range(-Tip, Tip), 0.0 });
+				L.U = Norm3(Cross3(V3d{ -std::sin(Turn), std::cos(Turn), 0.0 }, L.Up));
+				L.V = Cross3(L.Up, L.U);
+				L.O = V3d{ X, Y, bStreet ? 0.03 : Rise(X, Y) } + L.Up * R.Range(0.0, 0.05);
+				const bool bWhole = R.Next() < 0.65;
+				Shard(W, L, bWhole ? 0.085 : 0.05, 0.062, 0.055, bWhole ? 0.14 : 0.4, Hash(Key, 0x5E78, static_cast<uint64_t>(K)), Wearing(Mixed(Varied(Sett, R.Range(0.78, 1.16), 0.0), Earth, 0.55 * R.Next()), LandField::OfHewn));
+			}
+		}
+
 		/** A shell's strike in a paved street: a shallow hole's dark floor, its ragged lip of earth and broken setts, the
 		 * setts thrown out round it (some 5 m across in all). */
 		void Strike(Writer& W, const Paints& P, uint64_t Key, int Lod)
 		{
+			if (P.bWorked && Lod <= 1)
+			{
+				TornStreet(W, P, Key, Lod);
+				return;
+			}
 			const Tone Floor = Rgb(52, 46, 40), Earth = Rgb(98, 86, 72), Sett = Rgb(92, 88, 84);
 			const int Round = Lod == 0 ? 16 : 10;
 			// the floor: a fan, dark, darkest at its middle (the hole seen from the street reads as its dark)
@@ -2945,6 +3619,8 @@ namespace LandScape
 				Pt = PaintsOf(Sty);
 				Pt.bCoursed = F.Tried("citywalls");
 				Pt.bWindowsFar = F.Tried("cityfar");
+				if (F.Tried("wallwork")) Work(Pt, Sty);
+				bWrecks = F.Tried("citywrecks");
 				// (the open ground's grass by the climate: a worn green in the temperate north, straw by the Mediterranean, the
 				// east's steppe grass, the tropics' lush)
 				if (std::strcmp(C, "desert") == 0) Grass = Rgb(176, 156, 116);
@@ -3252,6 +3928,26 @@ namespace LandScape
 				Angle = S.Angle + 0.5 * Pi; // (the rows run a plot's length)
 				return LiesOfBed(BedAt(S).Grows);
 			}
+			bool Paves() const override { return Pt.bWorked; }
+			bool PavedAt(double X, double Y, double LaneHalf, Paving& Out) const override
+			{
+				// (the rules' avenues and boulevards are paved wherever they run through it, and end a little way out; its own
+				// streets not in the suburbs, whose lanes are dirt: as StreetTone)
+				const int Q = Quarter(X, Y);
+				if (LaneHalf > 0.0 ? !(Land ? Gap(X, Y) < 12.0 : Q > 0) : Q < 2 || (Land && Gap(X, Y) > 0.0)) return false;
+				if (LaneHalf <= 0.0)
+				{
+					const Grid& G = GridAt(X, Y);
+					double U, V;
+					G.ToGrid(X, Y, U, V);
+					const double Mu = U - G.PU * std::floor(U / G.PU), Mv = V - G.PV * std::floor(V / G.PV);
+					Out.In = G.StreetAt(X, Y);
+					Out.Rows = G.Axis + (std::min(Mu, G.PU - Mu) < std::min(Mv, G.PV - Mv) ? 0.0 : 0.5 * Pi);
+				}
+				Out.Dust = Clamp01(0.12 + 0.75 * Ruin(X, Y));
+				Out.bYard = Q == 2 || Q == 3;
+				return true;
+			}
 			double StripEdge(const Spot& S) const override { return !Land ? Region::StripEdge(S) : S.Crop == Gardens ? BedAt(S).Edge : Land->StripEdge(S); }
 			bool BasinAt(const Spot& S, Basin& Out) const override { return Afield(S) && S.Crop != Gardens && Land->BasinAt(S, Out); }
 			LandField::LiesOver Over() const override { return Land ? Land->Over() : Region::Over(); }
@@ -3327,14 +4023,14 @@ namespace LandScape
 					// ends a little way out)
 					const double Out = Gap(S.X, S.Y);
 					if (Out > 45.0) return T;
-					if (S.Kind == KLane) return Mixed(StreetTone(S, true), T, Smooth(4.0, 40.0, Out));
+					if (S.Kind == KLane) return Mixed(StreetTone(S, !(Pt.bWorked && Out < 12.0)), T, Smooth(4.0, 40.0, Out));
 					const double Near = Smooth(32.0 + 12.0 * S.N1, 2.0, Out);
 					return Mixed(T, Mixed(Varied(Rgb(122, 108, 88), 1.0 + 0.06 * S.N2, 0.0), Pt.Dust, 0.2 + 0.2 * S.N1), Near * (0.45 + 0.35 * Smooth(-0.4, 0.5, S.N1 + 0.3 * S.N2)));
 				}
 				const int Q = Quarter(S.X, S.Y);
 				if (S.Kind == KWater) return Rgb(70, 78, 76);
 				if (S.Kind == KMarsh) return Varied(Rgb(96, 100, 76), 1.0 + 0.06 * S.N1, 0.0);
-				if (S.Kind == KLane) return StreetTone(S, Q <= 1 && !(S.LaneHalf > 6.0));
+				if (S.Kind == KLane) return StreetTone(S, Q <= 1 && !(S.LaneHalf > 6.0) && !Pt.bWorked);
 				if (Q > 0 && S.Kind != KWoods)
 				{
 					if (S.Drawn == 9) return Mixed(Pt.Dust, Pt.Char, 0.4); // (a building's floor)
@@ -3526,6 +4222,25 @@ namespace LandScape
 				{
 				case CBrick:
 				{
+					if (Pt.bWorked)
+					{
+						// (as they fell: whole ones and halves, tipped on one another, crumbs of mortar between)
+						Rng R(0xB40);
+						for (int B = 0; B < 7; ++B)
+						{
+							const bool bCrumb = B >= 5;
+							const double A = R.Range(0.0, 2.0 * Pi), D = 0.34 * std::sqrt(R.Next()), Turn = R.Range(0.0, 2.0 * Pi), Tip = B % 3 == 1 ? 0.5 : 0.12;
+							Lying L;
+							L.Up = Norm3(V3d{ R.Range(-Tip, Tip), R.Range(-Tip, Tip), 1.0 });
+							L.U = Norm3(Cross3(V3d{ -std::sin(Turn), std::cos(Turn), 0.0 }, L.Up));
+							L.V = Cross3(L.Up, L.U);
+							L.O = V3d{ D * std::cos(A), D * std::sin(A), bCrumb ? 0.01 : B % 3 == 1 ? 0.05 : 0.026 };
+							const Tone C = B == 2 || bCrumb ? Pt.Rubble[1] : Sty == South ? Pt.Rubble[2] : Pt.Core;
+							Shard(W, L, bCrumb ? 0.035 : B % 2 ? 0.118 : 0.066, bCrumb ? 0.03 : 0.056, bCrumb ? 0.02 : 0.034, bCrumb ? 0.5 : 0.1, Hash(0xB45, static_cast<uint64_t>(B)), Wearing(Mixed(Varied(C, R.Range(0.82, 1.12), 0.0), Pt.Dust, 0.45 * R.Next()), LandField::OfHewn));
+						}
+						M.FarFrom = 26.0f;
+						break;
+					}
 					// three to five bricks lying about, whole and broken (a brick 0.22 by 0.1 by 0.065)
 					for (int B = 0; B < 5; ++B)
 					{
@@ -3539,6 +4254,23 @@ namespace LandScape
 				}
 				case CChunk:
 				{
+					if (Pt.bWorked)
+					{
+						// (a lump of the wall and what broke off it)
+						Rng R(0xC40);
+						for (int B = 0; B < 6; ++B)
+						{
+							const double Sz = B == 0 ? 0.19 : R.Range(0.035, 0.1), A = R.Range(0.0, 2.0 * Pi), D = B == 0 ? 0.0 : R.Range(0.2, 0.45), Turn = R.Range(0.0, 2.0 * Pi);
+							Lying L;
+							L.Up = Norm3(V3d{ R.Range(-0.3, 0.3), R.Range(-0.3, 0.3), 1.0 });
+							L.U = Norm3(Cross3(V3d{ -std::sin(Turn), std::cos(Turn), 0.0 }, L.Up));
+							L.V = Cross3(L.Up, L.U);
+							L.O = V3d{ D * std::cos(A), D * std::sin(A), 0.35 * Sz };
+							Shard(W, L, Sz, 0.78 * Sz, 0.55 * Sz, 0.38, Hash(0xC41, static_cast<uint64_t>(B)), Wearing(Mixed(Varied(Pt.Rubble[B % 2], R.Range(0.85, 1.1), 0.0), Pt.Dust, 0.3 * R.Next()), LandField::OfHewn));
+						}
+						M.FarFrom = 40.0f;
+						break;
+					}
 					Lump(W, 0.0, 0.0, 0.0, 0.22, 0.18, 0xC4C7, Varied(Pt.Rubble[1], 1.05, 0.0), Varied(Pt.Rubble[1], 0.65, 0.0));
 					Lump(W, 0.3, 0.1, 0.0, 0.12, 0.1, 0xC4C8, Varied(Pt.Rubble[0], 1.05, 0.0), Varied(Pt.Rubble[0], 0.65, 0.0));
 					M.FarFrom = 40.0f;
@@ -3546,6 +4278,23 @@ namespace LandScape
 				}
 				case CTiles:
 				{
+					if (Pt.bWorked)
+					{
+						// (slates or tiles off the roof, each broken its own way, a few leaning on another)
+						Rng R(0x711D);
+						for (int B = 0; B < 8; ++B)
+						{
+							const double A = R.Range(0.0, 2.0 * Pi), D = 0.06 + 0.42 * R.Next(), Turn = R.Range(0.0, 2.0 * Pi), Tip = B % 4 == 1 ? 0.4 : 0.07;
+							Lying L;
+							L.Up = Norm3(V3d{ R.Range(-Tip, Tip), R.Range(-Tip, Tip), 1.0 });
+							L.U = Norm3(Cross3(V3d{ -std::sin(Turn), std::cos(Turn), 0.0 }, L.Up));
+							L.V = Cross3(L.Up, L.U);
+							L.O = V3d{ D * std::cos(A), D * std::sin(A), B % 4 == 1 ? 0.03 : 0.009 };
+							Shard(W, L, R.Range(0.035, 0.11), R.Range(0.03, 0.075), 0.007, 0.42, Hash(0x7122, static_cast<uint64_t>(B)), Wearing(Mixed(Varied(Pt.Roof, R.Range(0.72, 1.08), 0.0), Pt.Dust, 0.15 + 0.45 * R.Next()), LandField::OfHewn));
+						}
+						M.FarFrom = 20.0f;
+						break;
+					}
 					// shards of slate or tile, lying flat-ish
 					for (int B = 0; B < 6; ++B)
 					{
@@ -3597,6 +4346,28 @@ namespace LandScape
 				{
 					// a dry weed of the waste ground, its stalks and seed heads
 					const Tone Stalk = Rgb(112, 104, 76), Head = Rgb(150, 136, 104);
+					if (Pt.bWorked)
+					{
+						// (worked: what grows out of rubble, goosefoot and willowherb: thin stems with narrow leaves all the way
+						// up, dusty, drying from below)
+						const Tone Green = Varied(Mixed(Grass, Rgb(92, 96, 70), 0.6), 0.78, 0.0), Dry = Rgb(104, 88, 62);
+						for (int B = 0; B < 6; ++B)
+						{
+							const uint64_t Of = static_cast<uint64_t>(B);
+							const double A = 2.0 * Pi * (B + 0.6 * Unit(Hash(0x3EE, Of))) / 6.0, Hgt = 0.26 + 0.38 * Unit(Hash(0x3EF, Of)), Out = Hgt * (0.12 + 0.3 * Unit(Hash(0x3F0, Of)));
+							const double Fx = 0.05 * std::cos(A), Fy = 0.05 * std::sin(A);
+							W.Blade(Fx, Fy, 0.0, Out * std::cos(A), Out * std::sin(A), Hgt, 0.011, Dry, Mixed(Green, Dry, 0.4));
+							for (int L = 0; L < 6; ++L)
+							{
+								const double T = 0.14 + 0.15 * L, Turn = A + 2.4 * L, Long = 0.09 * (1.15 - 0.8 * T);
+								const Tone C = Varied(Mixed(Dry, Green, Smooth(0.0, 0.5, T)), 0.85 + 0.3 * Unit(Hash(0x3F1, Of, static_cast<uint64_t>(L))), 0.0);
+								W.Blade(Fx + Out * T * std::cos(A), Fy + Out * T * std::sin(A), Hgt * T, Long * std::cos(Turn), Long * std::sin(Turn), 0.35 * Long, 0.022, C, C);
+							}
+						}
+						M.Paint = 2;
+						M.FarFrom = 34.0f;
+						break;
+					}
 					for (int B = 0; B < 5; ++B)
 					{
 						const double A = 2.0 * Pi * B / 5.0 + 0.5 * Unit(Hash(0x3EE, static_cast<uint64_t>(B)));
@@ -3614,7 +4385,11 @@ namespace LandScape
 
 			// ---------------------------------------------------------------- the kit (built here, no file)
 
-			const char* Folder() const override { return Land && !LandKit.empty() ? Land->Folder() : ""; }
+			/** With the row "citywrecks" the burnt-out cars and the lorry are models of their own (Content/Models/City, made by
+			 * tools/city-wrecks out of the game's own vehicles), and some of the cars lie on their side. The country round the
+			 * city (the row "outskirts") keeps its own kit's folder. */
+			const char* KitFolder(int K) const override { return LandSlot(K) >= 0 ? Land->KitFolder(LandSlot(K)) : bWrecks ? "City" : ""; }
+			static bool IsWreck(int K) { return K == KWreck || K == KWreckOver || K == KLorry; }
 			const char* KitName(int K) const override
 			{
 				if (const int Own = LandSlot(K); Own >= 0) return Land->KitName(Own);
@@ -3660,10 +4435,11 @@ namespace LandScape
 				case KVillaB0 + 1: return "CityVillaSquareBurnt";
 				case KVillaB0 + 2: return "CityVillaSquareHalf";
 				case KVillaB0 + 3: return "CityVillaSquareWhole";
+				case KWreckOver: return bWrecks ? "CityCarWreckOver" : nullptr;
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return LandSlot(K) >= 0 ? Land->KitBuilt(LandSlot(K)) : (K >= 0 && K < KSlots) || PlotThing(K) >= 0; }
+			bool KitBuilt(int K) const override { return LandSlot(K) >= 0 ? Land->KitBuilt(LandSlot(K)) : (K >= 0 && K < KSlots && !(bWrecks && IsWreck(K))) || PlotThing(K) >= 0; }
 			bool KitLow(int K) const override { return LandSlot(K) >= 0 ? Land->KitLow(LandSlot(K)) : K == KScatter || K == KStrike; }
 
 			/** Whether a slot is a building (three levels, drawn as a house). */
@@ -3744,18 +4520,19 @@ namespace LandScape
 				case KDome: DomeHall(W, Ours, Key, Lod); break;
 				case KStation: Station(W, Ours, Key, Lod); break;
 				case KHeap: Heap(W, 0.0, 0.0, 4.5, 3.4, 1.9, Key, Ours, Lod, 40, 5); break;
-				case KScatter: Heap(W, 0.0, 0.0, 2.6, 2.0, 0.22, Key, Ours, Lod == 0 ? 1 : 2, 0, 0); break;
+				case KScatter: Heap(W, 0.0, 0.0, 2.6, 2.0, 0.22, Key, Ours, Lod == 0 && !Ours.bWorked ? 1 : Lod, Ours.bWorked ? 14 : 0, 0); break;
 				case KLoneWall: LoneWall(W, Ours, Key, Lod); break;
 				case KShellTree: ShellTree(W, Key, Lod, false); break;
 				case KStump: ShellTree(W, Key, Lod, true); break;
-				case KLamp: Lamp(W, false); break;
-				case KLampBent: Lamp(W, true); break;
-				case KWreck: Wreck(W, Key, Lod); break;
+				case KLamp: Lamp(W, Ours, Lod, false); break;
+				case KLampBent: Lamp(W, Ours, Lod, true); break;
+				case KWreck:
+				case KWreckOver: Wreck(W, Key, Lod); break;
 				case KBarricade: Barricade(W, Ours, Key, Lod); break;
 				case KHedgehog: Hedgehog(W, Key); break;
-				case KWire: WireCoil(W, Key, Lod); break;
-				case KPole: TramPole(W, Key, Lod, false); break;
-				case KPoleLean: TramPole(W, Key, Lod, true); break;
+				case KWire: WireCoil(W, Ours, Key, Lod); break;
+				case KPole: TramPole(W, Ours, Key, Lod, false); break;
+				case KPoleLean: TramPole(W, Ours, Key, Lod, true); break;
 				case KLorry: Lorry(W, Key, Lod); break;
 				case KTram: Tram(W, Ours, Key, Lod); break;
 				case KStrike: Strike(W, Ours, Key, Lod); break;
@@ -3786,6 +4563,12 @@ namespace LandScape
 				{
 					// (the heaps, trees, lamps, wrecks and the street's defences: near, then plain)
 					Make(K, 2, M.Far);
+					// (a heap's hundred bricks are for the street one stands in)
+					if (Pt.bWorked && (K == KHeap || K == KScatter || K == KBarricade))
+					{
+						Make(K, 1, M.Mid);
+						M.MidFrom = K == KScatter ? 35.0f : 45.0f;
+					}
 					M.FarFrom = PlotThing(K) == 0 ? 60.0f : PlotThing(K) == 1 ? 80.0f : K == KHeap ? 160.0f : K == KScatter ? 70.0f : K == KStrike ? 90.0f : K == KWire ? 60.0f : K == KBarricade || K == KTram ? 140.0f : 110.0f;
 					M.Class = (K == KHeap || K == KShellTree || K == KBarricade || K == KTram || K == KPole || K == KPoleLean) ? LandField::BaseMesh::Draw::Big : LandField::BaseMesh::Draw::Shrub;
 				}
@@ -3805,8 +4588,25 @@ namespace LandScape
 				else if (K == KHeap || K == KBarricade) Stands(0.4f, 0.4f, 0.6f, 0.0f);
 				else if (K == KLorry || K == KTram) Stands(0.5f, 0.5f, 0.6f, 0.0f);
 				else if (K == KShellTree || K == KStump) Stands(0.5f, 0.5f, 0.1f, 0.3f);
-				else if (K == KWreck) Stands(0.5f, 0.5f, 0.55f, 0.0f);
+				else if (K == KWreck || K == KWreckOver) Stands(0.5f, 0.5f, 0.55f, 0.0f);
 				else if (PlotThing(K) == 1) Stands(0.5f, 0.5f, 0.6f, 0.0f);
+				// (a wreck read from its file: its middle level, and its few plain blocks only where they are a dozen pixels high)
+				if (bWrecks && IsWreck(K) && !M.Mid.Empty())
+				{
+					M.MidFrom = K == KLorry ? 75.0f : 60.0f;
+					M.FarFrom = K == KLorry ? 240.0f : 180.0f;
+					M.Class = LandField::BaseMesh::Draw::Big;
+				}
+			}
+
+			/** With the row, which way a wreck was going (half of them the other way along the street) and which car it is, by
+			 * the place alone: what else stands in the city stays where it was. */
+			void Vary(int& Kind, double& Yaw, double X, double Y) const
+			{
+				if (!bWrecks || !IsWreck(Kind)) return;
+				const uint64_t Here = Hash(Hash(Seed ^ 0x3EC5ull, static_cast<uint64_t>(std::llround(X * 4.0))), static_cast<uint64_t>(std::llround(Y * 4.0)));
+				if (Unit(Hash(Here, 1)) < 0.5) Yaw += Pi;
+				if (Kind == KWreck && Unit(Hash(Here, 2)) < 0.35) Kind = KWreckOver;
 			}
 
 			// ---------------------------------------------------------------- what stands on it
@@ -4103,12 +4903,14 @@ namespace LandScape
 						if (U2 < 0.125)
 						{
 							// (a burnt-out car, now and then a lorry, on the widest a tram)
-							const int Kind = U2 < 0.07 ? KWreck : U2 < 0.105 || Half < 5.5 ? KLorry : KTram;
+							int Kind = U2 < 0.07 ? KWreck : U2 < 0.105 || Half < 5.5 ? KLorry : KTram;
 							const double In = Kind == KTram ? 2.0 : 1.6;
 							const double X = Ln[K].first + Nx * (Half - In) * Side2, Y = Ln[K].second + Ny * (Half - In) * Side2;
 							const double Turn = R.Range(-0.4, 0.4);
-							const double Yaw = std::atan2(Dy, Dx) + (Kind == KTram ? 0.25 * Turn : Turn);
-							if (Quarter(X, Y) > 0 && H.Free(X, Y, Kind == KWreck ? 2.2 : 3.0)) H.Plant(KitOf(Kind), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+							double Yaw = std::atan2(Dy, Dx) + (Kind == KTram ? 0.25 * Turn : Turn);
+							const double Room = Kind == KWreck ? 2.2 : 3.0;
+							Vary(Kind, Yaw, X, Y);
+							if (Quarter(X, Y) > 0 && H.Free(X, Y, Room)) H.Plant(KitOf(Kind), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
 						}
 						// (a shell's strike in the avenue's setts)
 						const double U3 = R.Next();
@@ -4216,7 +5018,12 @@ namespace LandScape
 											const int Kind = U < 0.05 ? KWreck : U < 0.075 ? KLorry : (U < 0.11 && bTramLine && Q == 2) ? KTram : -1;
 											const double X = MX + AX * Across, Y = MY + AY * Across;
 											if (Kind >= 0 && std::fabs(Across) < 0.5 * G.Street - (Kind == KWreck ? 1.0 : 1.4) && H.Free(X, Y, Kind == KWreck ? 2.2 : 3.0))
-												H.Plant(KitOf(Kind), X, Y, Ang + (Kind == KTram ? 0.2 * Turn : Turn), 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+											{
+												int Which = Kind;
+												double Yaw = Ang + (Kind == KTram ? 0.2 * Turn : Turn);
+												Vary(Which, Yaw, X, Y);
+												H.Plant(KitOf(Which), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+											}
 										}
 										// a shell's strike in the setts, more where the city is most broken
 										{
@@ -4342,6 +5149,7 @@ namespace LandScape
 			std::vector<float> GapOf;     // the metres from the city, a square of the rules' each
 			Style Sty = North;
 			Paints Pt;
+			bool bWrecks = false; // (the row "citywrecks")
 			Tone Grass;
 			double CX = 0.0, CY = 0.0;
 			Grid Main, Old, Suburb;

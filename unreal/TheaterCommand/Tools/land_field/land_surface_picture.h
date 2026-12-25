@@ -266,7 +266,8 @@ namespace LandSurfacePicture
 				auto Kept = [&](int C) { return static_cast<float>(std::pow(std::max(0.0f, Colour[C]), 1.0 / 2.2)); };
 				Ground = Fn.Laid(Chip::float4(Kept(0), Kept(1), Kept(2), Whole), 1.0f - Whole, Near, Four(R), Tone, Four(Own), Four(Wide), Chip::float4(Map.Under[0], Map.Under[1], Map.Under[2], Map.Under[3]),
 					Chip::float4(Map.How[0], Map.How[1], Map.How[2], Map.How[3]), static_cast<float>(In), static_cast<float>(std::sqrt(Across * Long)),
-					Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)));
+					Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)),
+					Chip::float4(static_cast<float>(Across * AlongN / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(-Across * AlongE / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(AlongE), static_cast<float>(AlongN)), Said.w);
 				Colour[0] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.x), 2.2f));
 				Colour[1] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.y), 2.2f));
 				Colour[2] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.z), 2.2f));

@@ -222,7 +222,9 @@ namespace LandField
 		/** Ploughed land in its furrows. */
 		Ploughed,
 		/** Beet, potatoes, beans, maize: plants in rows a stride apart. */
-		Planted
+		Planted,
+		/** A city's street in its setts, and the flags beside it (Region::PavedAt). */
+		Paved
 	};
 
 	/** What lies over a whole land, drawn over it as seen from above (Ground::MapFields). */
@@ -765,6 +767,9 @@ namespace LandField
 		 * of a metre (1 to 31). Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
 		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre (in a strip field, to the strip's). Empty
 		 * with the word off.
+		 *
+		 * On a city's street and up to 3 metres beside it (Lies::Paved; "wallwork" too): red the way its rows of setts run,
+		 * green's lower five bits how dusty it lies (0 to 31), alpha metres in from its kerb, 128 on it and 16 a metre.
 		 *
 		 * Paint: the crops' own plain tones, a picture of the same points for the chip to read between (red, green, blue as a
 		 * mesh's colours are; its smaller sizes after it, each half the last), so that a field ends where it ends: the tiles'

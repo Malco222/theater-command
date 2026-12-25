@@ -1294,7 +1294,8 @@ int main(int Argc, char** Argv)
 		// (Release 2's graph names the mottle, its blot and the roughness, and changes them only under worn or alpha_rough,
 		// which M_MapSurface is made without: M_LandWorn and the men's inks. So M_MapSurface's sums stay these. The pin
 		// reads whichever text the tree has: release 2's named pieces where the graph names the mottle's blot, else the
-		// ship branch's older text, never a mix and never neither.)
+		// ship branch's older text, never a mix and never neither. Since 25 December the steel ink stands on M_FieldSteel, the
+		// same function's form without what only the map sets, whose sums Tools/sea_waves/field_paint_test.py holds to these.)
 		{
 			const std::string Build = ReadAll(Src + "/../../Tools/build_content.py");
 			const size_t From = Build.find("def build_map_surface("), To = Build.find("\ndef build_solid(");
@@ -1336,12 +1337,12 @@ int main(int Argc, char** Argv)
 			}
 			// (the mottle and the roughness: release 2's named text, each reassignment under its if, or the older text)
 			const bool bNamed = Has(Graph, "mottle_n = (blot, \"R\")");
-			const std::vector<const char*> Named = { "mottle_n = (blot, \"R\")\n    if worn:",
+			const std::vector<const char*> Named = { "mottle_n = (blot, \"R\")\n        if worn:",
 				"patches = scalar(m, \"Patches\", 0.0, 150, -1400) if worn else wear\n",
 				"mottle = lerp(m, 1.0, plus(m, times(m, mottle_n, 0.42, -350, -1500), 0.8, -200, -1500),",
-				"times(m, patches, plus(m, times(m, metal, 0.5, 100, -1450), 0.5, 200, -1450), 300, -1450), 450, -1500)\n    if worn:",
+				"times(m, patches, plus(m, times(m, metal, 0.5, 100, -1450), 0.5, 200, -1450), 300, -1450), 450, -1500)\n        if worn:",
 				"weathered = times(m, times(m, tinted, mottle, 600, -900), lit_top, 700, -1000)",
-				"rough = lerp(m, scalar(m, \"Roughness\", 0.9, -450, 200), 0.34, chipped, -250, 200)\n    if alpha_rough:",
+				"rough = scalar(m, \"Roughness\", 0.9, -450, 200)\n    if wears:\n        rough = lerp(m, rough, 0.34, chipped, -250, 200)\n    if alpha_rough:",
 				"to_property(rough, \"\", unreal.MaterialProperty.MP_ROUGHNESS)" };
 			const std::vector<const char*> Older = { "lerp(m, 1.0, plus(m, times(m, (blot, \"R\"), 0.42, -350, -1500), 0.8, -200, -1500),",
 				"times(m, wear, plus(m, times(m, metal, 0.5, 100, -1450), 0.5, 200, -1450), 300, -1450), 450, -1500), 600, -900), lit_top, 700, -1000)",
