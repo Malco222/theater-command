@@ -1,0 +1,22 @@
+# Shipyards, airfields and towns by the sea, each on ground of its own: see NOTES-mapmends.md. Run with -TheaterWorld, by day.
+# 001-003: Germany, September 1939
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: south of London, where a shipyard stood across a runway: the airfield lies level in the fields with a grass bank round it, the
+# shipyard stands at the water's edge with its slips running down into it, neither touches the other or the town
+look-at	London near
+# 005: Kent: its airfield is on dry land, whole; no grey sheet out over the Channel
+look-at	Kent near
+# 006: Rome: no slab of paving or street over the surf; the houses end where the sand does; the airfields north of it lie on top of
+# the hills' ground and are not half inside a slope
+look-at	Rome near
+# 007: the same from the height he plays at: the airfields and shipyards easy to find, no name or number tag hidden by one
+look-at	Rome middle
+# 008: the German coast: shipyards at the water, no ship's hull on dry ground
+look-at	Hamburg near
+# 009: Montevideo and Maldonado: no house in the sea
+look-at	Montevideo near
+# 010-011: ten seconds each of moving and zooming, for the frame rate: at working height and close
+pan-zoom	London middle
+pan-zoom	London near
