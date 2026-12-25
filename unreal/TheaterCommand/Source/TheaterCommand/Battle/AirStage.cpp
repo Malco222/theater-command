@@ -4,6 +4,7 @@
 #include "Battle/AirShine.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
+#include "Battle/FieldPaint.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/NavyKin.h"
 #include "Battle/SeaFace.h"
@@ -1276,16 +1277,19 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 		UE_LOG(LogTheater, Warning, TEXT("Stage: M_MapSurface is missing (Tools/build_content.py makes it); the default material stands in."));
 		Surface = UMaterial::GetDefaultMaterial(MD_Surface);
 	}
-	auto Ink = [this, Surface](float Roughness, float Specular)
+	// (without the campaign map's own parts, the same to see: Battle/FieldPaint.h)
+	UMaterialInterface* Plain = FieldPaint::Surface(Surface);
+	UMaterialInterface* Steel = FieldPaint::Steel(Surface);
+	auto Ink = [this](UMaterialInterface* On, float Roughness, float Specular)
 	{
-		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Surface, this);
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(On, this);
 		Made->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 		Made->SetScalarParameterValue(TEXT("Specular"), Specular);
 		Made->SetScalarParameterValue(TEXT("Grain"), 0.0f);
 		Made->SetScalarParameterValue(TEXT("Tooth"), 0.0f);
 		return Made;
 	};
-	GroundInk = Ink(0.9f, 0.15f);
+	GroundInk = Ink(Plain, 0.9f, 0.15f);
 	// The ground's own grain, finer than its points are apart: the campaign map's noise at two sizes, one tile to
 	// 1,800 m and one to 260 m of the stage (AirGround paints the broader patches point by point; the art director's
 	// mottle at two scales on build 1734). -TheaterGroundGrain= tunes it, 0 for none.
@@ -1296,9 +1300,9 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 	GroundInk->SetScalarParameterValue(TEXT("GrainTilingFine"), static_cast<float>(1.0 / (260.0 * UnitsPerMetre)));
 	// (the shallows and the reef take no grain: their open-sea edge is painted the sea's colour to vanish into it, and
 	// the sea has none; the cloud pre-check on round 6)
-	WaterInk = Ink(0.9f, 0.15f);
-	SeaInk = Ink(0.2f, 0.5f); // (a tighter sun path on the water)
-	SteelInk = Ink(0.55f, 0.4f);
+	WaterInk = Ink(Plain, 0.9f, 0.15f);
+	SeaInk = Ink(Plain, 0.2f, 0.5f); // (a tighter sun path on the water)
+	SteelInk = Ink(Steel, 0.55f, 0.4f);
 	// Land that lies past LandReach from the raid's aim is left out, its ground with it (the flight core and the clouds
 	// have the sea there): a strike on a fleet is fought at sea. Midway's atoll, 38 km from the fleet's aim, showed
 	// through the haze as a pale flat ring a quarter of the picture wide (the art director on build 1756's Midway 05:
@@ -3504,9 +3508,12 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		UE_LOG(LogTheater, Warning, TEXT("Stage: M_MapSurface is missing (Tools/build_content.py makes it); the default material stands in."));
 		Surface = UMaterial::GetDefaultMaterial(MD_Surface);
 	}
-	auto Ink = [this, Surface](float Roughness, float Specular)
+	// (without the campaign map's own parts, the same to see: Battle/FieldPaint.h)
+	UMaterialInterface* Plain = FieldPaint::Surface(Surface);
+	UMaterialInterface* Steel = FieldPaint::Steel(Surface);
+	auto Ink = [this](UMaterialInterface* On, float Roughness, float Specular)
 	{
-		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Surface, this);
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(On, this);
 		Made->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 		Made->SetScalarParameterValue(TEXT("Specular"), Specular);
 		Made->SetScalarParameterValue(TEXT("Grain"), 0.0f);
@@ -3514,8 +3521,8 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		return Made;
 	};
 	// (the sea and the ships' steel as Raise makes them; there is no ground to ink)
-	SeaInk = Ink(0.2f, 0.5f);
-	SteelInk = Ink(0.55f, 0.4f);
+	SeaInk = Ink(Plain, 0.2f, 0.5f);
+	SteelInk = Ink(Steel, 0.55f, 0.4f);
 	// THE MOVING SEA for the fleet action (Brian, 21 November 23:37Z: "make the water more realistic"): Pearl's moving
 	// sea, with the battle's own wind (SetSeaWind), seen from the fleet camera's low eye, 28 to 60 m up with the ships
 	// 1 to 3 km off (the art director's fleet water targets, 23:44Z): the sea mirrors the sky looked at low across it,

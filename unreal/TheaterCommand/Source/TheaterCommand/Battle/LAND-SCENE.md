@@ -2623,11 +2623,18 @@ the climate's look exactly as it did, byte for byte.
     torn joists and bent pipe in it. Loose bricks, lumps and tiles are broken pieces (`Shard`), not boxes. Lamps and the tram's
     poles are round iron near by (`Rod`), a bent one lies in the street.
   - Steep slopes of broken stuff (over about 50 degrees) are read from the side, as the walls: from above their stones ran in streaks.
+  - A barricade (`BarricadeWorked`) is a bank of the same rubble with three courses of sandbags on its crown and a gap to fire
+    through, a step to stand on behind it, tram rails and snapped beams pushed out toward the enemy, doors and a shutter leaned
+    against it. The wire before it is a thin barbed coil on corkscrew pickets (`WireCoil`), a tram pole's fallen wire one smooth
+    curve. All of it near by only: from the middle level on they are the barricade and the coil of before.
+  - A region may take its models from more than one folder (`Region::KitFolder`): a city has its burnt cars from `City`, its own
+    kit from none (it is built here) and the country round it from that country's folder. So `LandScape::KitWanted` answers one
+    folder at a time (`Part`), and whoever loads a kit asks again until it says no.
 - **A city's streets** (the rows `wallwork` and `fieldrows` both, OFF, 25 December): they were a soft brown noise. Now setts lie in
   rows across the street, with a gutter, a kerb and stone flags along the houses, dust lying in drifts over them, thicker the
   more the quarter has been shelled, and grit of brick and lime. A shell in a street tears its setts out (`TornStreet`).
   - It is no mesh: the fields' map (`FieldMap`) says `Lies::Paved` (5) at each of its points, with the way the rows run in the
-    red, how dusty in the green's five low bits and how far in from the kerb in the blue's place in the alpha: 128 on the kerb,
+    red, how dusty in the green's five low bits and how far in from the kerb in the alpha: 128 on the kerb,
     16 a metre. A distance read between points is straight and sharp, though the points lie 2 m apart. The ground's own
     surface (`LandRowsChip.inl`'s `Paved`, `Grit`) draws the stones, so it costs no triangle and no picture read.
   - `LandScape::Region::PavedAt` answers for a place: the city's own streets outside the suburbs, and the rules' avenues

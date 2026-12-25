@@ -60,6 +60,14 @@
  * wall round it, its display windows over a stall riser, its glazed door set back; its boards up or down; its glass
  * broken by a blast, gone in a wreck; burnt, charred, its fascia half gone.
  *
+ * The south's house (Kind 11, the trial "southhouses"; Brian 25 December 2026: "find ways to make the graphics in the game
+ * better"): the villages of Italy and Greece, whose plain houses had been the bocage's grey stone ones and whose farms all
+ * one model. The village house's hand (its walls, its wear, its damage, its three levels) under a low roof of round tiles laid
+ * one by one, each baked its own; rendered ochre, cream, rose or straw over limestone, or the limestone bare; slatted
+ * shutters, iron bars over the lower windows, now and then a balcony over the door; a rendered chimney on the slope under a
+ * little tiled cap; no gutters. As many triangles as the village house: near some 20 to 30 thousand (the farm 36), middle 3 to
+ * 5, far some 200 (broken open, 400 to 700).
+ *
  * Its own frame: metres, x along its length, y across it (its door on the +y side), z up from its floor (the floor
  * LandField's FloorOf gives it); the origin at the middle of its footprint. Placed at a house's middle, turned by the
  * house's yaw (and a half turn where its door faces -V). Colours 8-bit sRGB, as the field's; triangles wound
@@ -81,7 +89,9 @@ namespace LandHouse
 		                  // (its hipped thatch; Roof, Storeys, Hurt unread), 9 a burnt-out house, its stove and chimney standing
 		                  // (Roof 0 an izba's logs burnt down, 1 a khata's clay walls roofless; Storeys, Hurt unread), 10 the desert's
 		                  // flat-roofed house round its walled yard (Roof 0 limewashed, 1 its bare mud, 2 limewashed, its main room of
-		                  // two storeys; Storeys, Hurt, Snow unread)
+		                  // two storeys; Storeys, Hurt, Snow unread), 11 the south's house (Italy, Greece; Roof unread, always round
+		                  // tiles; Snow unread): a village's as long as it is laid, or, 13 m long and 8 m deep or more, a farm: a
+		                  // house of two storeys with an outside stair up its front and a low stable against its gable
 		double Snow = 0.0; // the snow lying (LandField's cover, 0 to 1): an east house's roof built under its blanket of snow
 		double HeapBelow = 0.9; // how far a rubble heap's rim runs down below its foot (as deep as the plinth where the field rises and dips: "rollingground")
 		bool bWork = false; // (release 2, "wallwork") each point says what it is made of (LandField::Stuff in the mesh's Marks), and its rubble lies as broken stone does

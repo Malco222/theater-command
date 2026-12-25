@@ -565,18 +565,26 @@ namespace LandScape
 			}
 	}
 
-	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames)
+	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames, int Part)
 	{
 		OutFolder.clear();
 		OutNames.clear();
 		if (F.Steppe.bOn) return false;
 		const std::unique_ptr<Region> R = Make(Pick(F), F, F.Seed);
 		if (!R) return false;
-		OutFolder = R->Folder();
+		std::vector<std::string> Folders; // (in the order their first slots come)
 		for (int K = 0; K < LandField::KitSlots; ++K)
-			if (const char* Name = R->KitName(K); Name && !R->KitBuilt(K))
-				if (std::find(OutNames.begin(), OutNames.end(), Name) == OutNames.end()) OutNames.push_back(Name);
-		return !OutFolder.empty() && !OutNames.empty();
+		{
+			const char* const Name = R->KitName(K);
+			const std::string From = Name && !R->KitBuilt(K) ? R->KitFolder(K) : "";
+			if (From.empty()) continue;
+			const size_t Which = static_cast<size_t>(std::find(Folders.begin(), Folders.end(), From) - Folders.begin());
+			if (Which == Folders.size()) Folders.push_back(From);
+			if (static_cast<int>(Which) != Part) continue;
+			OutFolder = From;
+			if (std::find(OutNames.begin(), OutNames.end(), Name) == OutNames.end()) OutNames.push_back(Name);
+		}
+		return !OutNames.empty();
 	}
 
 	std::unique_ptr<Region> Make(Look L, const LandField::Field& F, uint64_t S)

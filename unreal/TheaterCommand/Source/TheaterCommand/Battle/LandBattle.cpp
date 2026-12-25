@@ -4,6 +4,7 @@
 #include "Async/ParallelFor.h"
 
 #include "Battle/AirSky.h"
+#include "Battle/FieldPaint.h"
 #include "Battle/LandArmourInk.h"
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
@@ -1605,15 +1606,16 @@ void ALandBattle::LoadInks()
 	{
 		Surface = UMaterial::GetDefaultMaterial(MD_Surface);
 	}
-	auto Ink = [this, Surface](float Roughness, float Specular, float Grain)
+	auto InkOn = [this](UMaterialInterface* On, float Roughness, float Specular, float Grain)
 	{
-		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Surface, this);
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(On, this);
 		Made->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 		Made->SetScalarParameterValue(TEXT("Specular"), Specular);
 		Made->SetScalarParameterValue(TEXT("Grain"), Grain);
 		Made->SetScalarParameterValue(TEXT("Tooth"), 0.0f);
 		return Made;
 	};
+	auto Ink = [&InkOn, Surface](float Roughness, float Specular, float Grain) { return InkOn(Surface, Roughness, Specular, Grain); };
 	// The ground tiles (near, far and the ring) on the battle's own ground surface, M_LandSurface (build_content.py):
 	// the same vertex colours with a sward's or a soil's grain, the lie of the field and a fine lean over them. Without
 	// it (build_content.py not run since it came) the ground is on the campaign's surface as before, said once.
@@ -1646,7 +1648,8 @@ void ALandBattle::LoadInks()
 		}
 		GroundInk = Ink(0.95f, 0.15f, 0.14f);
 	}
-	ThingInk = Ink(0.9f, 0.2f, 0.06f);
+	// (the houses, fences and gear on the surface without the campaign map's own parts, the same to see: Battle/FieldPaint.h)
+	ThingInk = InkOn(FieldPaint::Surface(Surface), 0.9f, 0.2f, 0.06f);
 	// (what LandField builds itself in its stone and wood, "wallwork": the same surface told the same, and what each point is)
 	UMaterialInterface* Walls = LandParts::WallPaint();
 	WallInk = Walls ? UMaterialInstanceDynamic::Create(Walls, this) : nullptr;
@@ -2179,7 +2182,7 @@ bool ALandBattle::Open()
 			// plainly, and said.
 			std::string Folder;
 			std::vector<std::string> Names;
-			if (LandScape::KitWanted(Lay, Folder, Names))
+			for (int Part = 0; LandScape::KitWanted(Lay, Folder, Names, Part); ++Part)
 			{
 				const FString Kit = FPaths::ProjectContentDir() / TEXT("Models") / LandParts::Wide(Folder);
 				for (const std::string& Name : Names)

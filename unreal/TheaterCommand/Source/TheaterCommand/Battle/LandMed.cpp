@@ -217,6 +217,7 @@ namespace LandScape
 			{
 				bWallTrial = F.Tried("walltop");
 				bStoneTrial = F.Tried("medwall");
+				bSouthTrial = F.Tried("southhouses");
 				FW = F.Width();
 				FH = F.Depth();
 				const int M = std::clamp(F.Month, 1, 12) - 1;
@@ -1222,6 +1223,32 @@ namespace LandScape
 				}
 			}
 			bool KitBuilt(int K) const override { return K == KPear || K == KAgave || K == KStook || K == KStack || K == KSpike; }
+			// (the trial "southhouses": the farms and the villages' plain houses at the vehicles' detail, LandHouse's Kind 11. A
+			// plain house's size rounded down to one of three lengths and two depths, whole with one of four looks, hurt with one
+			// of two, so a village of a hundred houses shares some thirty models)
+			bool KitHouse(int K, LandHouse::Spec& Out) const override
+			{
+				if (!bSouthTrial || K != KFarm) return false;
+				Out.Kind = 11;
+				Out.Roof = 1;
+				return true;
+			}
+			bool OwnHouse(double Long, double Deep, int Storeys, int Hurt, uint64_t Key, LandHouse::Spec& Out) const override
+			{
+				if (!bSouthTrial) return false;
+				Out.Kind = 11;
+				Out.Roof = 1;
+				Out.Storeys = Storeys;
+				Out.Hurt = Hurt;
+				int Size = Long >= 10.8 ? 2 : Long >= 9.4 ? 1 : 0;
+				if (Hurt != 0) Size = std::min(Size, 1);
+				const int Room = Hurt == 0 && Deep >= 7.3 ? 1 : 0;
+				Out.Long = 8.0 + 1.4 * Size;
+				Out.Deep = Room ? 7.3 : 6.5;
+				const uint64_t Look = static_cast<uint64_t>(std::min(Hurt == 0 ? 3.0 : 1.0, (Hurt == 0 ? 4.0 : 2.0) * Unit(Hash(Key, 0x1D8A))));
+				Out.Key = Hash(0x50F7ull + static_cast<uint64_t>(Size * 2 + Room), static_cast<uint64_t>(Hurt), Look);
+				return true;
+			}
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{
 				auto Stands = [&M](float Mid, float Half, float Across, float Trunk, float Far) {
@@ -2921,6 +2948,8 @@ namespace LandScape
 			 * at most; Sicily's and Algiers' lay some 980). Without the word, as before.
 			 */
 			bool bStoneTrial = false;
+			/** The farms and the plain houses on trial (Field::Tried("southhouses")): LandHouse's of the south, KitHouse, OwnHouse. */
+			bool bSouthTrial = false;
 			int Fringed = 0; // (the fringe's bushes laid so far)
 			std::vector<float> LiftGrid;
 			double GridX0 = 0.0, GridY0 = 0.0, GridStep = 50.0;

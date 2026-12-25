@@ -1588,7 +1588,7 @@ int main(int Argc, char** Argv)
 	{
 		std::string Folder;
 		std::vector<std::string> Names;
-		if (LandScape::KitWanted(F, Folder, Names))
+		for (int Part = 0; LandScape::KitWanted(F, Folder, Names, Part); ++Part)
 		{
 			std::string Lower = Folder;
 			for (char& Ch : Lower) Ch = static_cast<char>(std::tolower(static_cast<unsigned char>(Ch)));

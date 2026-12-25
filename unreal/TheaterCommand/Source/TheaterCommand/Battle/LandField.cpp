@@ -5222,9 +5222,10 @@ namespace LandField
 			// turned end for end where need be so its door, or its gable where it stands gable on, faces the nearest lane)
 			// (the desert's houses, LandHouse's Kind 10 and over, wait on a word of their own, "deserthouses", until they
 			// too have passed: "houses" alone leaves the desert's kit as it was)
-			if (Fd.Tried("houses") || Fd.Tried("deserthouses"))
+			// (and the south's, its Kind 11, on "southhouses")
+			if (Fd.Tried("houses") || Fd.Tried("deserthouses") || Fd.Tried("southhouses"))
 			{
-				auto Asked = [&](const LandHouse::Spec& Of) { return Fd.Tried(Of.Kind >= 10 ? "deserthouses" : "houses"); };
+				auto Asked = [&](const LandHouse::Spec& Of) { return Fd.Tried(Of.Kind == 11 ? "southhouses" : Of.Kind >= 10 ? "deserthouses" : "houses"); };
 				HouseSlot0 = 0;
 				for (int K = 0; K < KitSlots; ++K)
 					if (Rg->KitName(K) || Rg->KitBuilt(K)) HouseSlot0 = K + 1;
@@ -5272,6 +5273,31 @@ namespace LandField
 					RK.K.B = static_cast<Base>(static_cast<int>(Base::Kit0) + HouseSlot0 + Slot);
 					RK.K.Scale = 1.0;
 					RK.K.ScaleZ = 1.0;
+					++Count.HouseModels;
+				}
+				// (and the region's plain buildings, where it has a house of its own for them, its Region::OwnHouse: each a model as
+				// the kit's are, on its own floor, and left out of the tiles; where the slots run out, as it was)
+				for (House& H : Houses)
+				{
+					LandHouse::Spec S;
+					if (H.bKit || !Rg->OwnHouse(H.Long, H.Deep, H.Storeys, H.Hurt, H.Key, S) || !Asked(S)) continue;
+					S.Below = std::max(1.0, H.Floor - H.Foot);
+					const int Slot = EastSlot(S);
+					if (Slot < 0) continue;
+					H.Model = Slot;
+					// (its floor as large as the house that stands on it now, not a step of earth round its walls)
+					H.Long = S.Long;
+					H.Deep = S.Deep;
+					FaceLane(H);
+					Placed P;
+					P.Kind = static_cast<Base>(static_cast<int>(Base::Kit0) + HouseSlot0 + Slot);
+					P.X = static_cast<float>(H.C.X);
+					P.Y = static_cast<float>(H.C.Y);
+					P.Z = static_cast<float>(H.Floor);
+					P.Yaw = static_cast<float>(H.Yaw);
+					const double Tone = 0.94 + 0.1 * Unit(Hash(H.Key, 0x7147));
+					P.Tint = Tint8(Tone, Tone, Tone);
+					Inst[static_cast<size_t>(P.Kind)].push_back(P);
 					++Count.HouseModels;
 				}
 				Count.HouseKinds = static_cast<int>(HouseModels.size());
@@ -11666,9 +11692,9 @@ namespace LandField
 			M.FarFrom = 300.0f;
 			M.Class = BaseMesh::Draw::House;
 			static const char* const Hurts[4] = { "Whole", "RoofHole", "Gable", "Shell" };
-			static const char* const Kinds[11] = { "Farmhouse", "Barn", "Byre", "Church", "Church", "Church", "House", "Izba", "Khata", "Burnt", "Desert" };
-			const int Kd = std::clamp(HouseModels[K].Kind, 0, 10);
-			const char* const Roofs = Kd == 10 ? (HouseModels[K].Roof == 1 ? "Mud" : HouseModels[K].Roof == 2 ? "Two" : "Lime") : Kd == 9 ? (HouseModels[K].Roof == 1 ? "Clay" : "Logs") : Kd >= 7 ? (HouseModels[K].Roof == 1 ? "Thatch" : "Plank") : (HouseModels[K].Roof == 1 ? "Tile" : "Slate");
+			static const char* const Kinds[12] = { "Farmhouse", "Barn", "Byre", "Church", "Church", "Church", "House", "Izba", "Khata", "Burnt", "Desert", "South" };
+			const int Kd = std::clamp(HouseModels[K].Kind, 0, 11);
+			const char* const Roofs = Kd == 11 ? "Coppi" : Kd == 10 ? (HouseModels[K].Roof == 1 ? "Mud" : HouseModels[K].Roof == 2 ? "Two" : "Lime") : Kd == 9 ? (HouseModels[K].Roof == 1 ? "Clay" : "Logs") : Kd >= 7 ? (HouseModels[K].Roof == 1 ? "Thatch" : "Plank") : (HouseModels[K].Roof == 1 ? "Tile" : "Slate");
 			M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);
 		}
 		// The grass and the corn as slabs of the field, each card a picture of a hundred blades (on trial, "thickgrass":
