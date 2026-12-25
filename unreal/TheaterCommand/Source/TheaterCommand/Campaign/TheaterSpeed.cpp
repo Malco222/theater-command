@@ -208,6 +208,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarBargainsAhead(
 		TEXT("tc.Speed.BargainsAhead"), 0,
 		TEXT("1 asks the rules for the map's look at the bargains (TC.bargainsLook) together with an order that changes the war: on the rules' own thread with an order answered there, and inside the press's own long frame with a month ended at once, so the frame that shows the war again finds it answered (it took 4 ms of that frame on average on the Mac, 38 after a month's end); 0 asks it in the frame after the order, as before. The same look either way. Needs tc.Speed.RulesMemo. Off until the Mac has timed it."));
+	TAutoConsoleVariable<float> CVarLanesSpread(
+		TEXT("tc.Speed.LanesSpread"), 0.0f,
+		TEXT("The ms a frame the bargains' trade lanes and border tints may take to be put on the ground when they are laid again as the eye rises or comes down (on each 8.5% of its height; 13 to 26 ms of that one frame on the Mac): their points are stood on the ground over the frames that follow, a run of up to 256 at the least a frame, and the mesh's sections are made together once all stand, the ribbons laid before showing until then; the next laying waits for the one under way. 0 lays them in the frame that asks, as before. The same ribbons either way. A run that only takes pictures lays them at once. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarWarSpread(
 		TEXT("tc.Speed.WarSpread"), 1,
 		TEXT("1 begins a war from the opening screen under a plate: the rules start it a few frames after the press, and the table is laid a step a frame before the war is entered (map run 8: 1.2 to 1.4 s of laying in a 2.2 to 2.5 s frame); 0 does it all in the press's frame, as before. The same table either way."));
@@ -970,6 +973,11 @@ namespace TheaterSpeed
 	bool BargainsAhead()
 	{
 		return CVarBargainsAhead.GetValueOnGameThread() != 0;
+	}
+
+	double LanesSpread()
+	{
+		return FMath::Clamp(static_cast<double>(CVarLanesSpread.GetValueOnGameThread()), 0.0, 1000.0);
 	}
 
 	bool SaveAside()

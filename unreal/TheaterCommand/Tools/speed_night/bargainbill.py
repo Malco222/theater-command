@@ -11,6 +11,10 @@ December). Two things stood in the map's long frames:
   - THE LANES. The trade lanes are laid again on each 8.5% of the eye's height (job BargainMeshes, 13 to 26 ms in 110
     long frames). Since 25 December two inner jobs say where that goes: BargainGround (the ground asked under every
     point) and BargainSections (the mesh's sections made). What is left of BargainMeshes is the lanes' plain geometry.
+    And the game writes a line for every laying, long frame or not: its points, the ground's ms and the sections'.
+    tc.Speed.LanesSpread (0 as it comes) puts the points on the ground over the frames that follow, so many ms a
+    frame, and makes the sections once all stand: priced by two launches of the same steps, without and with
+    -TheaterSet=tc.Speed.LanesSpread=3. What one frame then still holds is the sections' ms and the frame's share.
 
 For each log: the long frames (one line of the game for each frame over 33 ms) that name BargainShow, with the worst
 five and when; how often the rules were asked for the look and how often it was found kept ("Speed: rules calls");
@@ -34,6 +38,8 @@ TOOK = re.compile(r'Speed: the rules took ([\d.]+) ms over bargainsLook')
 CALLS = re.compile(r'Speed: rules calls: (.*)')
 TALLY = re.compile(r'bargainsLook (\d+) \((\d+) from memo\) ([\d.]+) ms each, worst ([\d.]+)')
 SET = re.compile(r'tc\.Speed\.BargainsAhead=(\d)')
+ONCE = re.compile(r'Speed: the trade lanes were laid at once, (\d+) points: the ground ([\d.]+) ms, the sections ([\d.]+) ms, ([\d.]+) ms in all')
+OVER = re.compile(r'Speed: the trade lanes were laid again over (\d+) frames, (\d+) points: the ground ([\d.]+) ms, the sections ([\d.]+) ms \(tc\.Speed\.LanesSpread ([\d.]+) ms a frame\)')
 BESIDE = "[beside the step player's look]"
 SMALL = 0.5     # (the game names a job in a long frame from half a millisecond)
 
@@ -51,7 +57,7 @@ def clock(m):
 def read(path):
     """One log's frames and lines of the bargains."""
     out = {'path': path, 'asked': None, 'long': 0, 'show': [], 'lanes': [], 'ahead': [], 'took': [],
-           'calls': 0, 'memo': 0, 'ms': 0.0, 'worst': 0.0}
+           'calls': 0, 'memo': 0, 'ms': 0.0, 'worst': 0.0, 'once': [], 'over': []}
     with lines_of(path) as lines:
         for line in lines:
             if out['asked'] is None and 'tc.Speed.BargainsAhead=' in line:
@@ -82,6 +88,15 @@ def read(path):
             m = TOOK.search(line)
             if m:
                 out['took'].append(float(m.group(1)))
+                continue
+            m = ONCE.search(line)
+            if m:
+                out['once'].append({'when': when, 'points': int(m.group(1)), 'ground': float(m.group(2)), 'sections': float(m.group(3)), 'all': float(m.group(4))})
+                continue
+            m = OVER.search(line)
+            if m:
+                out['over'].append({'when': when, 'frames': int(m.group(1)), 'points': int(m.group(2)), 'ground': float(m.group(3)), 'sections': float(m.group(4)),
+                                    'budget': float(m.group(5))})
                 continue
             m = CALLS.search(line)
             if m:
@@ -154,6 +169,21 @@ def tell(log):
             print('      (an inner job under %.1f ms is not named by the game and counts as nothing here.)' % SMALL)
         elif lanes:
             print('      no frame names BargainGround or BargainSections: a build from before 25 December.')
+    # Every laying, long frame or not.
+    if log['once']:
+        once = log['once']
+        print('   laid at once %d times, %d points on average (%d at most): the ground %.1f ms on average, the sections %.1f; one frame held %.1f ms on average, %.1f at worst (%s).'
+              % (len(once), round(mean([o['points'] for o in once])), max(o['points'] for o in once), mean([o['ground'] for o in once]),
+                 mean([o['sections'] for o in once]), mean([o['all'] for o in once]), max(o['all'] for o in once), max(once, key=lambda o: o['all'])['when']))
+    if log['over']:
+        over = log['over']
+        print('   LAID OVER FRAMES %d times (tc.Speed.LanesSpread %s ms a frame), %d points on average (%d at most): %.1f frames on average, %d at most; the ground %.1f ms on average in all;'
+              % (len(over), '/'.join(sorted(set('%g' % o['budget'] for o in over))), round(mean([o['points'] for o in over])), max(o['points'] for o in over),
+                 mean([o['frames'] for o in over]), max(o['frames'] for o in over), mean([o['ground'] for o in over])))
+        print('      the frame that made the sections held %.1f ms of them on average, %.1f at worst (%s): that, and a frame\'s share of the ground, is what one frame still holds.'
+              % (mean([o['sections'] for o in over]), max(o['sections'] for o in over), max(over, key=lambda o: o['sections'])['when']))
+    if not log['once'] and not log['over'] and log['lanes']:
+        print('   no line on a laying: a build from before the lanes\' own lines (25 December, later).')
     print('')
 
 
@@ -171,15 +201,20 @@ def main(paths):
         tell(log)
     if len(logs) > 1:
         print('SIDE BY SIDE (frames beside the test\'s own looks left out)')
-        print('%-34s %-6s %7s %9s %9s %8s %8s %7s' % ('log', 'ahead', 'frames', 'sum ms', 'worst ms', 'asked', 'kept', 'lanes'))
+        print('%-34s %-6s %7s %9s %9s %8s %8s %7s %8s %8s %9s' % ('log', 'ahead', 'frames', 'sum ms', 'worst ms', 'asked', 'kept', 'lanes', 'at once', 'spread', 'one frame'))
         for log in logs:
             own = [f['ms'] for f in log['show'] if not f['beside']]
             name = log['path'].split('/')[-1]
-            print('%-34s %-6s %7d %9.1f %9.1f %8d %8d %7d' % (name[-34:], 'ON' if log['ahead'] else 'off', len(own), sum(own), max(own or [0.0]),
-                                                           log['calls'] - log['memo'], log['memo'], len([f for f in log['lanes'] if not f['beside']])))
+            # (what one frame held of a laying at worst: all of one laid at once, or the sections' making and a frame's share of the ground)
+            held = max([o['all'] for o in log['once']] + [o['sections'] + o['budget'] for o in log['over']] + [0.0])
+            print('%-34s %-6s %7d %9.1f %9.1f %8d %8d %7d %8d %8d %9.1f' % (name[-34:], 'ON' if log['ahead'] else 'off', len(own), sum(own), max(own or [0.0]),
+                                                                        log['calls'] - log['memo'], log['memo'], len([f for f in log['lanes'] if not f['beside']]),
+                                                                        len(log['once']), len(log['over']), held))
         print('(frames: long frames that name BargainShow; asked and kept: how often the rules were asked for the look and how often it was found kept.')
         print(' A look asked ahead counts as asked, the map\'s own asking after it as kept: so with the switch the asked stay about as many,')
-        print(' the kept rise by as many, and what tells is BargainShow, the frames and their sum.)')
+        print(' the kept rise by as many, and what tells is BargainShow, the frames and their sum.')
+        print(' lanes: long frames that name BargainMeshes; at once and spread: layings of the lanes in one frame and over frames;')
+        print(' one frame: the most ms one frame held of a laying, all of one laid at once, or the sections and a frame\'s share of the ground.)')
     return 0
 
 
