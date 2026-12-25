@@ -542,6 +542,7 @@ void ACampaignMapActor::BuildCamps()
 
 		// ---- The models. Every point is where it stands on the table, on the ground under it.
 		FMiniatureMesh Kit, Trodden;
+		const bool bInTheField = AArmyPiece::InTheField(); // (release 2, tc.Map.TrueArmies: a camp to the size of the troops that stand in it)
 		auto On = [this](const FVector2D& Where, double Over) { return SurfacePointOver(Where.X, Where.Y, Over); };
 		FRandomStream Jitter(static_cast<int32>(GetTypeHash(Piece->GetNationTag()) % 100003u) * 31 + Home * 977 + 5);
 		const FLinearColor Livery = FMiniatureMesh::VehicleColour(Piece->GetNationTag());
@@ -639,6 +640,17 @@ void ACampaignMapActor::BuildCamps()
 			FRandomStream TentLuck(CampSeed + Which * 7919);
 			const FVector2D Sideways(-Lot.Outward.Y, Lot.Outward.X);
 			const double Turn = CampYaw(Lot.Outward);
+			if (bInTheField)
+			{
+				// (release 2, tc.Map.TrueArmies: at the size of the men who sleep in them, so three to a lot and not eight)
+				for (int32 K = 0; K < 3; ++K)
+				{
+					const double TentAcross = (K - 1) * 2.15 + TentLuck.FRandRange(-0.12f, 0.12f), TentOut = TentLuck.FRandRange(-0.35f, 0.35f);
+					const FLinearColor Cloth = TentCloth[TentLuck.RandRange(0, 2)] * TentLuck.FRandRange(0.7f, 0.9f);
+					Kit.House(On(Lot.Centre + Sideways * (TentAcross * Unit) + Lot.Outward * (TentOut * Unit), 0.0), 2.7 * Wu, 1.85 * Wu, 0.16 * Wu, 1.45 * Wu, TentEnds, Cloth, Turn + TentLuck.FRandRange(-8.0f, 8.0f));
+				}
+				continue;
+			}
 			for (int32 Line = 0; Line < 2; ++Line)
 			{
 				for (int32 K = 0; K < 4; ++K)
@@ -658,7 +670,17 @@ void ACampaignMapActor::BuildCamps()
 		if (Park.bOpen)
 		{
 			const FVector2D Sideways(-Park.Outward.Y, Park.Outward.X);
-			if (Stage < 3)
+			if (bInTheField && Stage < 3)
+			{
+				// (release 2, tc.Map.TrueArmies: three of its lorries side by side, noses out)
+				const FVector Nose = CampWorldWay(Park.Outward);
+				const double ParkBearing = FMath::RadiansToDegrees(FMath::Atan2(Nose.Y, Nose.X));
+				for (int32 K = 0; K < 3; ++K)
+				{
+					StandLorry(Piece, Park.Centre + Sideways * (((K - 1) * 2.2 + Jitter.FRandRange(-0.1f, 0.1f)) * Unit) + Park.Outward * (Jitter.FRandRange(-0.4f, 0.4f) * Unit), ParkBearing + Jitter.FRandRange(-5.0f, 5.0f), 0.72 * Wu, static_cast<uint32>(CampSeed + K * 131), Kit);
+				}
+			}
+			else if (Stage < 3)
 			{
 				const double Turn = CampYaw(Park.Outward);
 				const FVector Nose = CampWorldWay(Park.Outward);
@@ -686,7 +708,7 @@ void ACampaignMapActor::BuildCamps()
 						const double S = 2.0 * I / (NetAcross - 1) - 1.0, T = 2.0 * J / (NetAlong - 1) - 1.0;
 						const bool bEdge = I == 0 || J == 0 || I == NetAcross - 1 || J == NetAlong - 1;
 						const double Pull = bEdge ? 1.0 - 0.14 * Jitter.FRand() : 1.0; // (a ragged edge)
-						const double Hump = bEdge ? 0.0 : 0.62 * (1.0 - FMath::Pow(S, 4.0)) * (1.0 - FMath::Pow(T, 4.0)) * (0.75 + 0.25 * FMath::Cos(3.0 * UE_DOUBLE_PI * T));
+						const double Hump = bEdge ? 0.0 : (bInTheField ? 1.6 : 0.62) * (1.0 - FMath::Pow(S, 4.0)) * (1.0 - FMath::Pow(T, 4.0)) * (0.75 + 0.25 * FMath::Cos(3.0 * UE_DOUBLE_PI * T));
 						Knots.Add(On(Park.Centre + Sideways * (S * HalfAcross * Pull) + Park.Outward * (T * HalfAlong * Pull), 0.0) + FVector(0.0, 0.0, (0.03 + Hump) * Wu));
 					}
 				}
@@ -847,6 +869,24 @@ void ACampaignMapActor::BuildCamps()
 					continue;
 				}
 				const FVector Floor = On(PitAt[K], 0.0);
+				if (bInTheField)
+				{
+					// (release 2, tc.Map.TrueArmies: a gun of its own size, two of its crew by it, inside a ring of bags that holds it)
+					const double Pit = 0.33 * Radius * UnitScale;
+					Kit.Pillar(Floor, 0.9 * Pit, 0.9 * Pit, 0.03 * Wu, Cut, 12);
+					for (int32 Sack = 0; Sack < 14; ++Sack)
+					{
+						if (Sack >= 6 && Sack <= 8)
+						{
+							continue; // (the way in, at the back)
+						}
+						const double Round = UE_DOUBLE_TWO_PI * Sack / 14.0;
+						const FVector2D Out = Ahead * FMath::Cos(Round) + Abeam * FMath::Sin(Round);
+						Kit.Box(Floor + CampWorldWay(Out) * Pit + FVector(0.0, 0.0, 0.24 * Wu), FVector(0.42, 0.86, 0.48) * Wu, (Sack % 2 == 0 ? Sandbag : SandbagDark) * 0.62f, CampYaw(Out));
+					}
+					StandGun(Piece, PitAt[K], FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X)), 0.64 * Wu, 2, static_cast<uint32>(CampSeed + K * 977), Kit);
+					continue;
+				}
 				Kit.Pillar(Floor, 0.13 * Radius * UnitScale, 0.13 * Radius * UnitScale, 0.04 * Wu, Cut, 10);
 				for (int32 Sack = 0; Sack < 10; ++Sack)
 				{

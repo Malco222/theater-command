@@ -30,6 +30,8 @@ struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeaso
 class UTexture2D;
 struct FCampaignMeshBuffers;
 struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
+struct FTheaterTroopPlan; // (release 2, armies in the field: Campaign/CampaignTrueArmies.cpp)
+struct FMiniatureMesh;
 namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
 /**
@@ -137,7 +139,7 @@ public:
 	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
 	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing; }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bTroopsComing || bParkedComing; }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
 	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
@@ -445,6 +447,15 @@ public:
 	 * bases and guns. A camp is laid again only when what it is laid from has changed (CampaignCamps.cpp).
 	 */
 	void BuildCamps();
+
+	/**
+	 * (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp and Campaign/MapArmies.h.) What the troops of every
+	 * army are to be laid from as the armies stand now; those for which that has changed are laid again, some at once and
+	 * the rest a few milliseconds a frame, the nearest to the eye's point first. Nothing with the switch off.
+	 */
+	void BuildTroops();
+	/** How far round one of a province's kept places its trees are cut back, on the map: more round the first, where its army stands in the field. */
+	static double ArmyClearing(int32 Which);
 
 	/** The models set out for inspection ("-TheaterParade=Kiev"): whether there are any, and where one stands on the map (or the middle of them all). */
 	bool HasParade() const { return ParadeSpots.Num() > 0; }
@@ -1318,6 +1329,35 @@ private:
 	TArray<FString> CampHolders; // who holds each province, as the armies were last laid out
 	TArray<FString> CampWars; // every pair of nations at war, two by two, as then
 	TArray<FBox2D> CampRiverBoxes; // the box each river runs in, so that a camp looks only at rivers near it
+	// ---- (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp.) ----
+	/** Where the troops of an army stand and how large they may be drawn there, by who they are, their enemy and the ground. */
+	void PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& Plan) const;
+	/** Whether a place on the map is land with no town on it, by the map's own provinces, which no finer ground changes: an army does not move because the eye comes near. FieldRoom: how much of the ground round a place is, out to so far on the map: 0 to 1. */
+	bool IsInField(const FVector2D& Place) const;
+	double FieldRoom(const FVector2D& Middle, double Out) const;
+	/** How the ground lies round a place where an army stands, as one number; nought on Europe's own map, whose ground never changes. */
+	double GroundOfTroops(const FVector2D& Middle) const;
+	/** Moves those of an army who would stand in a river to its nearer bank: they are clear of it near the eye and as large as they are ever drawn. */
+	void KeepTroopsDry(FTheaterTroopPlan& Plan) const;
+	mutable TArray<FBox2D> TroopRiverBoxes; // the box each river's ribbon runs in, found once: an army looks only at the rivers near it
+	/** Its things, and what tells of its supply and its rest, at so many times their size, counted from the flag's foot. DressTroops returns where its fire burns, at their life size. */
+	void StandThings(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
+	FVector DressTroops(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
+	/** A gun of this army's, in the world, with so many of its crew: for its gun line and the pits of its camp. Bearing in degrees from the world's X toward its Y; Metre as many of the world's units as one of its metres is drawn. And one of its lorries. */
+	void StandGun(const AArmyPiece* Piece, const FVector2D& Place, double Bearing, double Metre, int32 Crew, uint32 Seed, FMiniatureMesh& Into) const;
+	void StandLorry(const AArmyPiece* Piece, const FVector2D& Place, double Bearing, double Metre, uint32 Seed, FMiniatureMesh& Into) const;
+	void LayTroops(AArmyPiece* Piece, bool bFine);
+	/** Each frame: every army's troops as this eye sees them, and for so many seconds the laying of those that are due. */
+	void KeepTroops(double CameraDistance, const FVector& CameraFocus, double Seconds);
+	/**
+	 * An army marches: along the road through these corners (the first where its flag stood, the last where it goes), its
+	 * vehicles and men each a model of his own where the eye is by. FromBearing: the way it faced. bFlagToo: its flag
+	 * goes with it, else the flag is there already. bThenGone: the piece is taken off once they are in. False, and
+	 * nothing done, where there is nothing to see of it.
+	 */
+	bool MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Corners, double FromBearing, bool bFlagToo, bool bThenGone);
+	TArray<TWeakObjectPtr<AArmyPiece>> TroopsSent; // the pieces sent to join an army, while they are on the road
+	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits
 	/**
 	 * (Brian, 16 November 2026: "if the air raid is at night have search lights shown from the cities"; ruling 107
 	 * (f); the art director's brief.) The searchlights of every place under raid by night: lamps on the ground round
