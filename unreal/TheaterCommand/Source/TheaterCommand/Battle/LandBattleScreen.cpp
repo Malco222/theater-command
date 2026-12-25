@@ -2948,8 +2948,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 			StateOf(T, StateWords, StatePaper, StateInk);
 			const double ChipH = 18.0, LineY = RowY + 22.0;
-			// Line 1: its full name, never cut. A name wider than the card steps down to about 11 px first, still over the
-			// floor; only one too wide at 11 takes the army's short words (the UI director, 20:56Z).
+			// Line 1: its full name. A name wider than the card steps down to about 11 px first, still over the floor; only
+			// one too wide at 11 takes the army's short words (the UI director, 20:56Z), and only one too wide even so is cut.
 			FString Name = Wide(T.Short.empty() ? T.Name : T.Short).ToUpper();
 			FSlateFontInfo LineFace = NameFace;
 			if (WideOf(Name, LineFace) > CW - 12.0 - TiedW)
@@ -2960,7 +2960,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			{
 				static const TCHAR* const Shorter[][2] = { { TEXT("MACHINE-GUN"), TEXT("MG") }, { TEXT("PANZERGRENADIER"), TEXT("PZ.GREN.") }, { TEXT("INFANTRY"), TEXT("INF.") },
 					{ TEXT("ARMORED"), TEXT("ARMD.") }, { TEXT("ARMOURED"), TEXT("ARMD.") }, { TEXT("ARTILLERY"), TEXT("ARTY.") }, { TEXT("MOTORIZED"), TEXT("MOT.") },
-					{ TEXT("MOTORISED"), TEXT("MOT.") }, { TEXT("MOUNTAIN"), TEXT("MTN.") }, { TEXT("DIVISION"), TEXT("DIV.") }, { TEXT("REGIMENT"), TEXT("REGT.") },
+					{ TEXT("MOTORISED"), TEXT("MOT.") }, { TEXT("MOUNTAIN"), TEXT("MTN.") }, { TEXT("DIVISIONS"), TEXT("DIVS.") }, { TEXT("DIVISION"), TEXT("DIV.") }, { TEXT("REGIMENT"), TEXT("REGT.") },
 					{ TEXT("BRIGADE"), TEXT("BDE.") }, { TEXT("BATTALION"), TEXT("BN.") } };
 				for (const auto& Pair : Shorter)
 				{
@@ -2969,6 +2969,50 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 						break;
 					}
 					Name.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
+				}
+			}
+			// (still running out of its card, as "PANZER-REGT. 13" and "3RD BLACKSHIRT LEGION" on the plainer screen's narrow
+			// cards: each ran on over the next card's name, and the last card's under the arrow; campaign battles of
+			// Germany's and Italy's drawn in the cloud, 25 December 2026. First it takes shorter words still and loses the
+			// gaps after them ("PZ.REGT.13", "101ST ABN.", "1ST INF.RGT."); a name too long even so is cut with three dots,
+			// its end kept where the end says which it is (a number, or a gun team's MGS or MORTARS). A name over its
+			// neighbour's is no name for either, and the whole of it stands on the plate that comes up under the pointer.
+			// A name that only crowds its card's margin stays as it was.)
+			const double NameRoom = CW - 8.0 - TiedW;
+			if (WideOf(Name, LineFace) > NameRoom)
+			{
+				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") } };
+				FString Tried = Name;
+				for (const auto& Pair : Shortest)
+				{
+					if (WideOf(Tried, LineFace) <= NameRoom)
+					{
+						break;
+					}
+					Tried.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
+				}
+				if (WideOf(Tried, LineFace) <= NameRoom)
+				{
+					Name = Tried;
+				}
+				else
+				{
+					FString Tail;
+					int32 Last = Name.Len() - 1;
+					while (Last > 0 && Name[Last] != TEXT(' '))
+					{
+						--Last;
+					}
+					if (Last > 0 && (!T.Team.empty() || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
+					{
+						Tail = Name.Mid(Last);
+						Name = Name.Left(Last);
+					}
+					while (Name.Len() > 1 && WideOf(Name + TEXT("\u2026") + Tail, LineFace) > NameRoom)
+					{
+						Name = Name.LeftChop(1);
+					}
+					Name = Name.TrimEnd() + TEXT("\u2026") + Tail;
 				}
 			}
 			Write(Name, X + 6.0 + TiedW, RowY + 4.0 + (LineFace.Size < NameFace.Size ? 1.0 : 0.0), LineFace, bGone ? Muted : DeskInk, 14);
