@@ -188,6 +188,11 @@ public:
 	void AirFall(double Now, int32 Id, const FVector& At, const FVector& Velocity, const FString& Kind, float SpanMetres, double DeckZ, int32 Look = -1, bool bBombs = false);
 	void AirFallMove(double Now, int32 Id, const FVector& At, const FVector& Velocity);
 	void AirFallStop(int32 Id);
+	/** What a blow tears off a ship and throws up from WorldAt: sheets of deck, planks, plates and splinters, turning over
+	 * as they fly and splashing into the sea round her (AIR-SCENE.md item 171). Kind: a ship_bits row (bomb250, bomb500,
+	 * torpedo, boom, magazine); a kit whose recipe has none throws nothing. Middle: the ship's, on the sea's face; Bow: her
+	 * way ahead; Outboard: the way out from her side where the blow came through it, none for one on her deck. */
+	void ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard = FVector::ZeroVector);
 	/** A flak shell bursting at At, at the bombers' height, on the same clock as AirGun. Kind: an air_flak row
 	 * ("heavy", the 88 mm class). A soft flash, then see-through lobes of smoke in a crooked chain that hang where
 	 * they burst, drift with the wind, grey and stretch, and are gone in about 9 s. The battle decides where and how

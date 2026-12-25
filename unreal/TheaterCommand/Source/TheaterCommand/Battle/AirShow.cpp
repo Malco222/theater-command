@@ -10552,6 +10552,71 @@ namespace AirShow
 		}
 	}
 
+	void Show::FlakField(double Dt)
+	{
+		if (!bShipFlak || !ShipsNow.empty()) return;
+		while (!FieldHangs.empty() && AirT - FieldHangs.front() > FlakFieldHangS) FieldHangs.pop_front();
+		for (const auto& [Id, G] : Now)
+		{
+			if (G.bFighter || G.Strike == "dive" || G.Strike == "torpedo") continue;
+			auto Guns = FieldGuns.find(Id);
+			if (Guns == FieldGuns.end())
+			{
+				if (std::find(G.Flak.begin(), G.Flak.end(), "heavy") == G.Flak.end()) continue;
+				Guns = FieldGuns.emplace(Id, AirFlakField::Guns(static_cast<uint64_t>(Id) * 1000003ull + 169ull)).first;
+			}
+			const std::vector<int> Keys = LiveOf(Id);
+			if (Keys.empty()) continue;
+			// (the box's middle by the middle one of its places each way, so that a straggler does not draw the fire off)
+			std::vector<double> X, Y, Z;
+			for (int Key : Keys)
+			{
+				const Craft& C = *Find(Key);
+				X.push_back(C.P.X);
+				Y.push_back(C.P.Y);
+				Z.push_back(C.P.Z);
+			}
+			const auto Middle = [](std::vector<double>& V)
+			{
+				const auto M = V.begin() + static_cast<std::ptrdiff_t>(V.size() / 2);
+				std::nth_element(V.begin(), M, V.end());
+				return *M;
+			};
+			AirFlakField::Box Box;
+			Box.At = Vec(Middle(X), Middle(Y), Middle(Z));
+			Box.Way = Ahead(Find(Keys.front())->Hdg);
+			Box.ToTarget = std::hypot(Box.At.X - TargetX, Box.At.Y - TargetY);
+			Box.Reach = FlakR;
+			Guns->second.Step(Dt, Box, [this](Vec At)
+			{
+				if (static_cast<int>(FieldHangs.size()) >= FlakFieldMost) return;
+				// (clear of every aircraft, moved off along the way out of its reach; one that then lies in another's is not laid)
+				for (int Pass = 0; Pass < 3; ++Pass)
+				{
+					bool bClear = true;
+					for (const auto& Pair : Crafts)
+					{
+						const Craft& C = Pair.second;
+						if (C.Doing == Role::Gone) continue;
+						const double Off = 1.4 * C.Form.Span;
+						const Vec Gap = At - C.P;
+						if (Gap.Dot(Gap) >= Off * Off) continue;
+						if (Pass == 2) return;
+						At = C.P + Norm(Gap, Up) * (Off * 1.02);
+						bClear = false;
+					}
+					if (bClear) break;
+				}
+				const double Away = Len(At - Eye);
+				if (Away < FieldEyeM || At.Z < GroundAt(At.X, At.Y) + 100.0) return;
+				Emit(FxKind::Flak, At, Away > ShipFlakSpeckM ? "ship_speck" : Away > FieldFullM ? "heavy_far" : "ship_heavy").Text = "field";
+				FieldHangs.push_back(AirT);
+				++FieldLaid;
+				FieldHung = std::max(FieldHung, static_cast<int>(FieldHangs.size()));
+			});
+		}
+	}
+
 	void Show::FlakOn(const Craft& C, const Event& E)
 	{
 		// A shell bursts close by it, off the side the battle has it hit on, and its splinters go into it there: the
@@ -10858,6 +10923,7 @@ namespace AirShow
 			FireGuns(AirDt);
 			LandStray();
 			FlakRound(AirDt);
+			if (bFlakField) FlakField(AirDt);
 			Bays(AirDt);
 			SmallThings(AirDt);
 		}

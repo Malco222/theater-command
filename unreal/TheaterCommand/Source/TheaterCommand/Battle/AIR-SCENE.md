@@ -4658,3 +4658,56 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: from the bomb sight and in the look back, streets, roofs, river and fields told apart at a glance, still a grey winter's
    day; the fires and the smoke still the brightest and the darkest things in it. Wrong: a town as bright as the clouds, a square of other brightness
    round the target or the take-off's field, hangars that look dark on pale grass, or white balls over the city.
+169. **The bomb run over a defended city** (release 2, 25 December 2026; for every raid by day on a target on land). What was wrong, on the Mac's
+   Bremen of 24 December: the half minute before the bombs fall was one B-17 alone on an empty sky. The eye stood beside her and looked up past
+   her, so that of a box of fifty one or two others were in it; and the battle tells of flak only while no fighters are engaged and
+   stops two kilometres short of the target, so that the best defended place in the raid was its quietest.
+   - **the guns round the target** (`Battle/AirFlakField.h`, `AirShow::Show::SetFlakField`): once the battle has told of heavy guns at a box of level
+     bombers, one to six batteries a box fire salvos of four at it as long as it is in their reach. Every second one lays a barrage a quarter
+     of a kilometre to two and a half ahead of it, the others aim, each salvo nearer than the last. No burst harms anyone: what is hit the battle
+     decides, as before. None lies within 1.4 spans of an aircraft, 45 m of the eye or 100 m of the ground; 320 hang at most; they have dice of
+     their own, so that nothing else in the raid changes. Not over ships (they have their own guns), and not by night.
+   - **her box behind her** (`AirDesk::BombEye::SetCrowd`): for each bomber it goes with, the eye takes the stand off her front quarter that shows the most of
+     the others behind her, none of them before her or near the eye, and on the side the sun lights (`SetSun`: from the other her olive paint is a black
+     shape) unless that costs some six of them. It drifts round her toward her nose while the run lasts.
+     Others in the picture on average, before and now: 2.6 and 4.9 (bremen-b17), 5.5 and 7.0 (bremen-b17-typical), 3.0 and 7.7 (bremen-b17-1944),
+     2.1 and 3.0 (he111-1940), 6.0 and 6.0 (lancaster-day), 5.0 and 3.9 (leo-1940, whose lit side is the emptier one).
+   Off: -TheaterAirOldFlakField, -TheaterAirOldBombRun. The field goes with row flyShipFlak too, whose cheap far bursts it needs. TC_REBUILD: nothing.
+   The log: "over a target on land the batteries fire salvos and a barrage", "the bomb run is filmed with the lead's box behind her", and as the run's eye ends "the guns round the
+   target have laid 600 bursts, 320 of them hanging at once at most".
+   Tests: air_flak_field_test (the batteries alone; five raids and a fleet, each with and without). Picture: 26 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: on the run to the target a sky with black bursts before, among and behind the bombers, the older ones grey rags, four to ten
+   bombers in the picture, the sun on their sides. Wrong: a burst inside a wing, a wall of smoke that hides the lead, a bomber through the eye, a jump
+   of the picture, or fewer pictures a second than the same raid with -TheaterAirOldFlakField.
+170. **An anti-aircraft burst seen close** (release 2, 25 December 2026; Content/Effects/battle-fx-air-flakfilm.json, `TheaterFx::Battle::FlakPuff`). What was wrong:
+   near the eye a burst was a soft blue-grey blur with no edge. Now it is made of the sea fire's filmed billows: a blink of dark red fire in its heart, black within
+   half a second, a hard knot some 20 m across with knobs on it and up to two short legs, longer one way than the others; it boils for a
+   second, hangs, swells to twice its size, greys, and is torn to rags along the wind, gone in 25 to 50 s. Light guns' bursts are the same, small and grey.
+   Ten pieces near the eye, four beyond 1.2 km over land (2.5 km at sea), two beyond 5 km: these are filmed too, for the raid flies on into them. In the worst view of
+   six raids some 1,260 of the kit's 3,000 pieces; over a fleet with its whole wall of fire in the picture 1,060, where the painted ones took 680.
+   Only with a filmed fire (row airfire, flyGroundFire): without one, or without the file, every puff is as it was, to the byte. Off: -TheaterAirOldFlakPuffs.
+   TC_REBUILD: nothing. New content: the one JSON file.
+   Tests: air_flak_field_test, part D. Picture: 26.
+   Look for: in any flight through flak, over Bremen and over Midway's ships, small black hard-edged bursts with a red wink as they go off, no two alike.
+   Wrong: a grey blur, a brown ball, a burst that glows for longer than a blink, or one that vanishes all at once.
+171. **A ship that is struck rocks, and sheds** (release 2, 25 December 2026; the owner, of ships that are hit: "if a boat gets hit shouldnt it rock a bit or a lot?" and
+   "i also think debris should come off"). What was wrong: at Midway a carrier took a torpedo as a pier does. The water stood up beside her and she
+   never stirred; a bomb on her deck gave fire, smoke and a score of glowing scraps, gone in two seconds.
+   - **she rocks** (`Battle/ShipRock.h`, engine-free; `AAirStage::SetRocking`, `Jolt`, `RockShips`): each blow sets her moving by her own weight. A torpedo lifts her side: a fleet carrier lurches
+     3.2 degrees away from it in 3.3 s, comes back 2.3 degrees the other way and rolls on, less each time, at her own 15 s; a destroyer 8.4 and 6.3 degrees, at 8 s. Struck
+     forward her bow goes up, struck aft it goes down. Every blow shakes her from end to end for some seconds. A bomb on her deck hardly rolls a big ship (0.7 degrees),
+     one in the sea close beside her (`NearMiss`) and her own petrol and bombs going up do so a little, her magazine most. In between they ride the swell: a carrier 0.7 degrees
+     at most, a destroyer 1.9; none in harbour. It lies on top of the list and trim her flooding gives her, is worked out from the clock alone, and leaves alone every ship that
+     somebody steers: the sea battles are as they were. A ship whose move nobody could see (a third of a point of the picture) is not moved.
+   - **she sheds** (`TheaterFx::Battle::ShipBits`, Content/Effects/battle-fx-air-shipbits.json, `FShipLooks::Bits`): with each blow rafts of her deck planking up to 10 m long, planks,
+     plates and splinters go up over her mast, turn end over end, come down round her for five to ten seconds, a few of them alight and
+     trailing smoke, and splash into the sea (out of the filmed water with the row splashfilm). A bomb some 180 to 260 of the kit's 3,000 pieces for a few
+     seconds, a torpedo 60, a magazine 550; a whole strike of nine bombs and four torpedoes in six seconds 490 at once. They have dice of their own: every
+     other burst is as it was, to the byte.
+   Off: -TheaterAirNoShipRock and -TheaterAirNoShipDebris, each by itself. TC_REBUILD: nothing. New content: the one JSON file.
+   The log: "Air battle: ships ride the swell, and rock when they are struck" and "Air battle: what strikes a ship tears deck, planks and plates off her".
+   Tests: air_ship_rock_test (the motion of a carrier and a destroyer; each blow's pieces, their height, how long they fly; the scene's side). Picture 27 and a clip in
+   /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, as a bomb strikes, torn planking wheeling up through the smoke and falling into the sea beside her; as a torpedo strikes, her whole length leaning slowly
+   away and back, her red bottom showing on the high side. Wrong: a ship that jumps from one lie to another, one that rocks like a toy boat, flames that
+   stand in the air beside a deck that has rolled from under them, pieces that hang in the sky, or fewer pictures a second than with both switched off.

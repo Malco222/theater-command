@@ -430,6 +430,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# The guns round a target on land, their filmed bursts and the bomb run with the lead's box behind her (AIR-SCENE.md items
+# 169 and 170: AirFlakField.h, AirShow::Show::SetFlakField, AirDesk::BombEye::SetCrowd, battle-fx-air-flakfilm.json): the
+# batteries alone; each raid with and without them, everything else in it the same; no burst in an aircraft, at the eye or
+# in the ground, and none over a fleet; the pieces they take; and the Unreal side from its source.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null || continue
+  if ! "$C" ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_flak_field_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_flak_field_test"; then echo "FAIL: air_flak_field_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_flak_field_test" "$ROOT/Content/Effects" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE"/data/{bremen-b17-typical,lancaster-day,he111-1940,leo-1940,fleet-us-1944}.json > "$OUT/air_flak_field_test.txt" \
+    && "$OUT/air_flak_field_test" --source "$SRC" >> "$OUT/air_flak_field_test.txt"; then
+    echo "the guns round a target on land ($C): passed"
+  else
+    echo "FAIL: the guns round a target on land ($C; $OUT/air_flak_field_test.txt):"
+    grep "FAIL" "$OUT/air_flak_field_test.txt" || true
+    STATUS=1
+  fi
+done
 # The fighter pilots' rows (Brian, 11 December 2026: "the fighters fly around aimlessly ... They seem to just go around
 # in circles", "When a fighter is out of ammo, or fuel they should leave the battle and go home", "there should be a
 # notification that they're retreating back to refuel"): flyHitRun (AirShow::Show::SetHitRun), flyGoHome (SetGoHome)
@@ -1200,6 +1218,24 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: what a struck ship shows ($C; $OUT/air_struck_test.txt):"
     grep "FAIL" "$OUT/air_struck_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- A ship that is struck in an air battle (AIR-SCENE.md item 171, release 2, 25 December 2026). air_ship_rock_test: how she
+# heels, pitches and shudders, by her own weight (ShipRock.h); the deck, planks and plates torn off her, up over her masts and
+# down into the sea; every other burst as it was, to the byte; and the scene's side, read from its source. About 20 seconds. Built
+# and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_ship_rock_test.cpp" "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_ship_rock_test"; then echo "FAIL: air_ship_rock_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_ship_rock_test" "$ROOT/Content/Effects" > "$OUT/air_ship_rock_test.txt" \
+    && "$OUT/air_ship_rock_test" --source "$SRC" >> "$OUT/air_ship_rock_test.txt"; then
+    echo "pass: a ship that is struck in an air battle ($C)"
+  else
+    echo "FAIL: a ship that is struck in an air battle ($C; $OUT/air_ship_rock_test.txt):"
+    grep "FAIL" "$OUT/air_ship_rock_test.txt" || true
     STATUS=1
   fi
 done

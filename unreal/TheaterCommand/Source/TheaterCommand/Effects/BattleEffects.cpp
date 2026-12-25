@@ -623,6 +623,20 @@ void FBattleEffects::AirFallStop(int32 Id)
 	});
 }
 
+void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard)
+{
+	Do([=, this]()
+	{
+		TheaterFx::Battle::Hulk Ship;
+		Ship.Middle = ToFx(Middle);
+		Ship.Bow = ToFxWay(Bow);
+		Ship.HalfLong = 0.5 * LongMetres;
+		Ship.HalfBeam = 0.5 * BeamMetres;
+		Ship.SeaZ = Ship.Middle.Z;
+		Core.ShipBits(Time(), ToFx(WorldAt), Named(Kind).c_str(), Ship, ToFxWay(Outboard));
+	});
+}
+
 void FBattleEffects::AirFlak(double Now, const FVector& At, const FString& Kind)
 {
 	Do([=, this]()

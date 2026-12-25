@@ -1000,6 +1000,13 @@ static void ShipFlakRead(FAirBattleState& S)
 {
 	S.bShipFlak = ShipFlakOn();
 	S.Show.SetShipFlak(S.bShipFlak);
+	// (the guns round a target on land, AIR-SCENE.md item 169: on the MacBook Air the bomb run over Bremen had not one burst
+	// in its sky. They use that row's cheap far bursts. By day only: by night the black smoke is not seen)
+	S.Show.SetFlakField(S.bShipFlak && !S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldFlakField")));
+	if (S.Show.FlakFieldOn())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: over a target on land the batteries fire salvos and a barrage at the bombers, up to %d bursts hanging (-TheaterAirOldFlakField: as before)."), AirShow::Show::FlakFieldMost);
+	}
 	if (S.bShipFlak)
 	{
 		// (development only: -TheaterAirShipFlakMost=24,480,160,80 (the heavy rounds shown a second, the bursts hanging at
@@ -1298,7 +1305,13 @@ static void RideRead(FAirBattleState& S)
 {
 	const bool bRide = S.bBombEye && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombFall"));
 	S.BombEye.SetRide(bRide);
+	// (and the run before it from the side that shows the most of her box behind her, AIR-SCENE.md item 169)
+	S.BombEye.SetCrowd(S.bBombEye && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombRun")));
 	S.BombEye.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)
+	if (S.BombEye.CrowdOn())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run is filmed with the lead's box behind her (-TheaterAirOldBombRun: as before)."));
+	}
 	if (bRide)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the bombs are ridden down, and the eye stays while the target burns (-TheaterAirOldBombFall: as before)."));
@@ -2101,6 +2114,12 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-shipflak.json")); // ("Ships throw up a wall of anti-aircraft fire", flyShipFlak)
 		}
+		// (AIR-SCENE.md item 170: anti-aircraft bursts out of the filmed smoke, wherever the kit has a filmed fire on; near the
+		// eye the painted ones were a grey blur. Over the two above, whose kinds it films)
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldFlakPuffs")))
+		{
+			Kit.LayOver(TEXT("battle-fx-air-flakfilm.json"));
+		}
 		if (bTorpedoColumn || S.bFilmWater)
 		{
 			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
@@ -2173,6 +2192,12 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			GroundFx->LayOver(TEXT("battle-fx-air-struck.json"));
 			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs on a ship's deck and burning petrol from the filmed smoke (-TheaterAirOldBursts: as before)."));
+		}
+		// (AIR-SCENE.md item 171; the owner, 25 December 2026, of a ship that is hit: "i also think debris should come off")
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipDebris")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-shipbits.json"));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: what strikes a ship tears deck, planks and plates off her (-TheaterAirNoShipDebris: as before)."));
 		}
 		// (AIR-SCENE.md item 163: a level raid's bombs on a town, seen from more than 500 m, each a flash in a column of dark
 		// dust from the filmed smoke; from low over the town only the first fifteen of a hundred had been drawn at all)
@@ -2418,6 +2443,10 @@ void AAirBattle::Raise()
 			}
 			// (AIR-SCENE.md item 152, before the ships are laid. The rows are the ones AirRowsRead has read, or reads the same)
 			Stage->SetWholeFires(FLandLive::RuleNow(TEXT("flyGroundFire")));
+			// (AIR-SCENE.md item 171; the owner, 25 December 2026: "if a boat gets hit shouldnt it rock a bit or a lot?")
+			const bool bRocks = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipRock"));
+			Stage->SetRocking(bRocks);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: ships %s."), bRocks ? TEXT("ride the swell, and rock when they are struck (-TheaterAirNoShipRock: they lie still, as before)") : TEXT("lie still, as before (-TheaterAirNoShipRock)"));
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))
 			{
 				// (at most two in the nearest form; in a picture run it is read in the frame that wants it; clean paint, as the
@@ -5205,11 +5234,13 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 		S.BombEye.SetDeck(S.Sky.Base, S.Sky.DeckTop);
 		const bool bWatching = !S.BombEye.Over();
+		S.BombEye.SetSun(AirShow::Vec(S.SkyPlace.Sun.X, S.SkyPlace.Sun.Y, S.SkyPlace.Sun.Z));
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
 		if (bWatching && S.BombEye.Over())
 		{
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye ends at air %.1f s: %.1f air s with the fall, %d bursts seen, %d fires alight."), S.Show.AirNow(),
 				S.BombEye.FallFrom >= 0.0 ? S.Show.AirNow() - S.BombEye.FallFrom : 0.0, S.BombEye.BurstsSeen, static_cast<int32>(S.CityLit));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the guns round the target have laid %d bursts, %d of them hanging at once at most."), S.Show.FlakFieldLaid(), S.Show.FlakFieldHung());
 		}
 	}
 	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
@@ -10439,6 +10470,10 @@ void AAirBattle::PlayEffects()
 				{
 					AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
 				}
+			}
+			if (Stage && Stage->IsRaised() && E.What == "water")
+			{
+				Stage->NearMiss(At, E.Size > 0.0 ? E.Size : 250.0, Now); // (one close beside a ship shakes her)
 			}
 			CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck); // (row flyCityBurns; off, nothing)
 			if (Struck != TEXT("water"))
