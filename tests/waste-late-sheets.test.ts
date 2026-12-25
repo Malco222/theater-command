@@ -35,20 +35,31 @@ describe('the campaign table does not wait for the trees\' and towns\' painted s
     expect(load).toMatch(/const bool bLateSheets = CVarLateSheets\.GetValueOnGameThread\(\) != 0;\s*bLeavesOwed = false;\s*bTrimOwed = false;/);
   });
 
-  it('with the switch off the three pictures are asked for where they always were', () => {
+  it('with the switch off the pictures are asked for where they always were', () => {
     const load = part(map(), 'LoadMaterials');
     expect(load).toMatch(/bLeavesOwed = bLateSheets;\s*if \(!bLateSheets\)\s*\{\s*WoodsMaterial->SetTextureParameterValue\(TEXT\("Leaves"\), TrueLand::LeafSheet\(\)\);\s*\}/);
-    expect(load).toMatch(/bTrimOwed = bLateSheets;[^\n]*\s*if \(!bLateSheets\)\s*\{\s*TownMaterial->SetTextureParameterValue\(TEXT\("Trim"\), TrueLand::TownSheet\(\)\);\s*\}/);
-    expect(load).toMatch(/if \(!bLateSheets\)\s*\{\s*StudioTownMaterial->SetTextureParameterValue\(TEXT\("Trim"\), TrueLand::TownSheet\(\)\);\s*\}/);
-    expect(load.match(/Sheet\(\)\)/g)).toHaveLength(3);
+    expect(load).toMatch(/UTexture2D\* TownsSheet = bLateSheets \? nullptr : TrueLand::TownSheet\(\);\s*if \(!bLateSheets\)\s*\{\s*TownMaterial->SetTextureParameterValue\(TEXT\("Trim"\), TownsSheet\);\s*\}/);
+    expect(load).toMatch(/if \(!bLateSheets\)\s*\{\s*StudioTownMaterial->SetTextureParameterValue\(TEXT\("Trim"\), TownsSheet\);\s*\}/);
+    expect(load.match(/TrueLand::\w+Sheet\(/g)).toEqual(['TrueLand::LeafSheet(', 'TrueLand::TownSheet(']);
+  });
+
+  it('what is owed is owed only where its paint was made: the trees\' with the painted woods, the towns\' with the towns\' two paints', () => {
+    const load = part(map(), 'LoadMaterials');
+    // (the woods' flag is raised in the very block that owes the leaves, and nowhere else)
+    expect(load).toMatch(/WoodsMaterial = UMaterialInstanceDynamic::Create\(Painted, this\);[^}]*bLeavesOwed = bLateSheets;[^}]*\}\s*WoodsMaterial->SetScalarParameterValue\(TEXT\("Toward"\), [^\n]*\n\s*bTrueWoods = true;/);
+    expect(load.match(/bTrueWoods = true;/g)).toHaveLength(1);
+    expect(load.match(/bLeavesOwed = bLateSheets;/g)).toHaveLength(1);
+    expect(load).toMatch(/TownMaterial = UMaterialInstanceDynamic::Create\(Painted, this\);\s*bTrimOwed = bLateSheets;/);
+    expect(load.match(/bTrimOwed = bLateSheets;/g)).toHaveLength(1);
+    expect(load).toMatch(/TownMaterial = nullptr;\s*StudioTownMaterial = nullptr;\s*if \(TrueLand::Towns\(\)\)/);
   });
 
   it('with it on they are given by the very same calls, and nothing is owed after', () => {
     const source = map();
     const lay = source.slice(source.indexOf('\tvoid LayOwedSheets('), source.indexOf('\n\t}\n', source.indexOf('\tvoid LayOwedSheets(')));
     expect(lay).toMatch(/if \(bLeavesOwed && Woods\)\s*\{\s*Woods->SetTextureParameterValue\(TEXT\("Leaves"\), TrueLand::LeafSheet\(\)\);\s*\}/);
-    expect(lay).toMatch(/if \(bTrimOwed && Town\)\s*\{\s*Town->SetTextureParameterValue\(TEXT\("Trim"\), TrueLand::TownSheet\(\)\);\s*\}/);
-    expect(lay).toMatch(/if \(bTrimOwed && StudioTown\)\s*\{\s*StudioTown->SetTextureParameterValue\(TEXT\("Trim"\), TrueLand::TownSheet\(\)\);\s*\}/);
+    expect(lay).toMatch(/if \(bTrimOwed && \(Town \|\| StudioTown\)\)\s*\{\s*UTexture2D\* Sheet = TrueLand::TownSheet\(\);[^\n]*\s*if \(Town\)\s*\{\s*Town->SetTextureParameterValue\(TEXT\("Trim"\), Sheet\);\s*\}\s*if \(StudioTown\)\s*\{\s*StudioTown->SetTextureParameterValue\(TEXT\("Trim"\), Sheet\);\s*\}\s*\}/);
+    expect(lay.match(/TrueLand::\w+Sheet\(/g)).toEqual(['TrueLand::LeafSheet(', 'TrueLand::TownSheet(']);
     expect(lay).toMatch(/bLeavesOwed = false;\s*bTrimOwed = false;\s*$/);
     // (those two sheets are asked for in these two places and nowhere else in the game)
     const all = readdirSync(`${root}/Campaign`)
@@ -57,22 +68,24 @@ describe('the campaign table does not wait for the trees\' and towns\' painted s
       .map((file: string) => readFileSync(`${root}/Campaign/${file}`, 'utf8'))
       .join('\n');
     expect(all.match(/, TrueLand::LeafSheet\(\)\)/g)).toHaveLength(2);
-    expect(all.match(/, TrueLand::TownSheet\(\)\)/g)).toHaveLength(4);
-    // (and each is made in one place: the two asks above are of these)
+    // (the towns' sheet: once here and once there, since one picture serves both of the towns' paints. Each asking makes a
+    // picture of its own of the same painted levels, about 11 MB on the chip, so a second asking is a second copy.)
+    expect(all.match(/ = (?:bLateSheets \? nullptr : )?TrueLand::TownSheet\(\);/g)).toHaveLength(2);
+    // (and each is made in one place: the asks above are of these)
     expect(all.match(/UTexture2D\* TrueLand::(?:LeafSheet|TownSheet)\(\)/g)).toHaveLength(2);
-    expect(all.match(/TrueLand::(?:LeafSheet|TownSheet)\(/g)).toHaveLength(8);
+    expect(all.match(/TrueLand::(?:LeafSheet|TownSheet)\(/g)).toHaveLength(6);
   });
 
   it('the owed sheets are laid in the table\'s building, after the ground and just before the towns and the woods', () => {
     const build = part(map(), 'BuildMap');
-    const order = ['TrueLand::Begin();', '\tLoadMaterials();', '\tTerrain.Build(Data);', '\tPaintGround();', '\tPrepareLand();', '\tBuildSeaMesh();', '\tBuildWorld();', '\tBuildBorders();', '\tBuildTable();', '\tBuildSheetMargin();', '\tLayOwedSheets(WoodsMaterial.Get(), TownMaterial.Get(), StudioTownMaterial.Get());', '\tBuildTowns();', '\tBuildParade();', '\tBuildTrees();'];
+    const order = ['TrueLand::Begin();', '\tLoadMaterials();', '\tTerrain.Build(Data);', '\tPaintGround();', '\tPrepareLand();', '\tBuildSeaMesh();', '\tBuildWorld();', '\tBuildBorders();', '\tBuildTable();', '\tBuildSheetMargin();', '\tLayOwedSheets(bTrueWoods ? WoodsMaterial.Get() : nullptr, TownMaterial.Get(), StudioTownMaterial.Get());', '\tBuildTowns();', '\tBuildParade();', '\tBuildTrees();'];
     let at = -1;
     for (const step of order) {
       const next = build.indexOf(step, at + 1);
       expect(next, step).toBeGreaterThan(at);
       at = next;
     }
-    expect(build).toMatch(/LayOwedSheets\(WoodsMaterial\.Get\(\), TownMaterial\.Get\(\), StudioTownMaterial\.Get\(\)\);[^\n]*\n\tBuildTowns\(\);/);
+    expect(build).toMatch(/LayOwedSheets\(bTrueWoods \? WoodsMaterial\.Get\(\) : nullptr, TownMaterial\.Get\(\), StudioTownMaterial\.Get\(\)\);\n\tBuildTowns\(\);/);
     // (nothing leaves the building between the two: what is owed is always laid)
     const gap = build.slice(build.indexOf('\tLoadMaterials();'), build.indexOf('\tLayOwedSheets('));
     expect(gap).not.toMatch(/\breturn\b/);

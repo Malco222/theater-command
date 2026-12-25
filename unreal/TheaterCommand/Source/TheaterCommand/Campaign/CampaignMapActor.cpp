@@ -239,20 +239,26 @@ namespace
 	bool bLeavesOwed = false;
 	bool bTrimOwed = false;
 
-	/** (tc.Speed.LateSheets) The painted sheets LoadMaterials left for later are given to their materials: the very calls it would have made. */
+	/** (tc.Speed.LateSheets) The painted sheets LoadMaterials left for later are given to their materials: the very calls it
+	 * would have made. The trees' only where the woods wear their painted cards (LoadMaterials owes it only then), the towns'
+	 * only where the towns' two paints were made. */
 	void LayOwedSheets(UMaterialInstanceDynamic* Woods, UMaterialInstanceDynamic* Town, UMaterialInstanceDynamic* StudioTown)
 	{
 		if (bLeavesOwed && Woods)
 		{
 			Woods->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
 		}
-		if (bTrimOwed && Town)
+		if (bTrimOwed && (Town || StudioTown))
 		{
-			Town->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
-		}
-		if (bTrimOwed && StudioTown)
-		{
-			StudioTown->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			UTexture2D* Sheet = TrueLand::TownSheet(); // (one picture of the sheet for both towns' paints, as in LoadMaterials)
+			if (Town)
+			{
+				Town->SetTextureParameterValue(TEXT("Trim"), Sheet);
+			}
+			if (StudioTown)
+			{
+				StudioTown->SetTextureParameterValue(TEXT("Trim"), Sheet);
+			}
 		}
 		bLeavesOwed = false;
 		bTrimOwed = false;
@@ -488,7 +494,10 @@ bool ACampaignMapActor::BuildMap()
 		BuildWarRoom();
 	}
 	BuildSheetMargin();
-	LayOwedSheets(WoodsMaterial.Get(), TownMaterial.Get(), StudioTownMaterial.Get()); // (tc.Speed.LateSheets: the trees' and towns' sheets, painted by now)
+	// (tc.Speed.LateSheets: the trees' and towns' sheets, painted by now. The trees' only where the woods wear the painted
+	// cards: without them WoodsMaterial is a plain surface that has no such picture. BuildTowns is called from other places
+	// too; the owed sheets are given here only, once in each building of the table.)
+	LayOwedSheets(bTrueWoods ? WoodsMaterial.Get() : nullptr, TownMaterial.Get(), StudioTownMaterial.Get());
 	BuildTowns();
 	BuildParade();
 	BuildTrees();
@@ -3133,9 +3142,13 @@ void ACampaignMapActor::LoadMaterials()
 		{
 			TownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
 			bTrimOwed = bLateSheets; // (tc.Speed.LateSheets, as the trees' sheet above: both towns' paints are given it in LayOwedSheets)
+			// (Waste, 25 December 2026: the sheet was asked for twice, once for each of the towns' two paints, and each asking
+			// made a picture of its own of the same painted levels, 2048 by 1024 with its smaller copies: about 11 MB of the
+			// chip's memory for a second copy of the same picture. One picture now, given to both.)
+			UTexture2D* TownsSheet = bLateSheets ? nullptr : TrueLand::TownSheet();
 			if (!bLateSheets)
 			{
-				TownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+				TownMaterial->SetTextureParameterValue(TEXT("Trim"), TownsSheet);
 			}
 			TownMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White * TrueLand::Numbers().Towns);
 			// (the town in the raid's picture stands in the studio, high over the middle of the table: like StudioMaterial it knows
@@ -3143,7 +3156,7 @@ void ACampaignMapActor::LoadMaterials()
 			StudioTownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
 			if (!bLateSheets)
 			{
-				StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+				StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TownsSheet);
 			}
 			StudioTownMaterial->SetVectorParameterValue(TEXT("Tint"), (FilmLook::On() ? FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town : FLinearColor::White) * TrueLand::Numbers().Towns);
 		}
