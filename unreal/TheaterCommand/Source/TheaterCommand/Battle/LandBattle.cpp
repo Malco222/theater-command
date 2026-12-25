@@ -7071,6 +7071,19 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 	TArray<FVector> P, N;
 	TArray<FColor> C;
 	TArray<int32> T;
+	// (Speed, 25 December 2026: where the making's time goes, said in a line after it. A live battle's first piece stood
+	// 0.1 to 0.5 s on the Mac here, about 4 ms a vehicle, and the log could not say on what. Seconds; each lap gives the
+	// time since the lap before to one count. Nothing is done differently for it.)
+	double BodyInkS = 0.0, BodyFarS = 0.0, BodyFillS = 0.0, BodyCompS = 0.0, BodySectS = 0.0, BodyRestS = 0.0;
+	int32 BodiesMade = 0, BodyPoints = 0;
+	const double BodiesFrom = FPlatformTime::Seconds();
+	double BodyLapAt = BodiesFrom;
+	const auto BodyLap = [&BodyLapAt](double& To)
+	{
+		const double LapNow = FPlatformTime::Seconds();
+		To += LapNow - BodyLapAt;
+		BodyLapAt = LapNow;
+	};
 	// TK1: past the hand-over a vehicle is drawn as instances of her model's merged far pieces (Battle/LandCrowd): each
 	// is enlisted there, and a body it merges makes no far section of its own
 	if (!FarCrowd.IsValid())
@@ -7081,7 +7094,9 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 	{
 		const LandKit::Vehicle& Vehicle = S.Armour->Vehicles()[V];
 		const LandKit::Model& Model = Vehicle.Look();
+		BodyLap(BodyRestS);
 		const bool bEnlisted = FarCrowd->Enlist(static_cast<int32>(V), Model); // TK1
+		BodyLap(BodyFarS);
 		// (release 2, "armourskin": her own ink, and what is strapped on her, by her number in the battle)
 		const uint32 Own = HashCombine(GetTypeHash(static_cast<int32>(V)), GetTypeHash(static_cast<uint64>(S.Rec.Seed)));
 		UMaterialInterface* WornInk = Model.bSkin && ArmourInk.IsValid() ? ArmourInk->InkFor(static_cast<int32>(V), Model, Own, SteelInk.Get()) : nullptr;
@@ -7089,6 +7104,7 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 		{
 			ArmourInk->SayUnfit(Model);
 		}
+		BodyLap(BodyInkS);
 		for (size_t B = 0; B < Model.Bodies.size(); ++B)
 		{
 			const LandKit::Body& Body = Model.Bodies[B];
@@ -7099,7 +7115,9 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			const bool bFarSection = !Body.Far.Triangles.empty() && !(bEnlisted && FarCrowd->TakesFar(static_cast<int32>(V), static_cast<int32>(B))); // TK1
 			const FString Name = BodyRound == 0 ? FString::Printf(TEXT("LandBody%d_%d"), static_cast<int32>(V), static_cast<int32>(B))
 				: FString::Printf(TEXT("LandBody%d_%d_%d"), static_cast<int32>(V), static_cast<int32>(B), BodyRound);
+			BodyLap(BodyRestS);
 			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*Name), true, Body.bTrack ? ULandTrackMesh::StaticClass() : UProceduralMeshComponent::StaticClass());
+			BodyLap(BodyCompS);
 			const LandGear::Load* Load = nullptr;
 			if (WornInk && !Body.Near.Triangles.empty())
 			{
@@ -7110,23 +7128,33 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 				TArray<FVector2D> Places[4];
 				LandParts::FromWorn(Body.Near, Load ? &Load->Mesh : nullptr, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
 				LandParts::WornPlaces(Model, Body, Load, Places);
+				BodyLap(BodyFillS);
+				BodyPoints += P.Num();
 				Mesh->CreateMeshSection(0, P, T, N, Places[0], Places[1], Places[2], Places[3], C, TArray<FProcMeshTangent>(), false);
 				Mesh->SetMaterial(0, WornInk);
+				BodyLap(BodySectS);
 			}
 			else if (!Body.Near.Triangles.empty())
 			{
 				LandParts::FromBody(Body.Near, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
+				BodyLap(BodyFillS);
+				BodyPoints += P.Num();
 				Mesh->CreateMeshSection(0, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 				// (release 2, tc.Look.Worn: her own worn ink; the steel ink with it off. Look/WholeLook.h)
 				Mesh->SetMaterial(0, WholeLook::VehicleInk(SteelInk.Get(), static_cast<int32>(V), this));
+				BodyLap(BodySectS);
 			}
 			if (bFarSection) // TK1
 			{
 				LandParts::FromBody(Body.Far, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
+				BodyLap(BodyFillS);
+				BodyPoints += P.Num();
 				Mesh->CreateMeshSection(1, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 				Mesh->SetMaterial(1, WholeLook::VehicleInk(SteelInk.Get(), static_cast<int32>(V), this));
 				Mesh->SetMeshSectionVisible(1, Body.Near.Triangles.empty());
+				BodyLap(BodySectS);
 			}
+			++BodiesMade;
 			BodyMeshes.Add(Mesh);
 			FBodyDrawn& D = BodiesDrawn.AddDefaulted_GetRef();
 			D.Mesh = Mesh;
@@ -7151,6 +7179,13 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			D.Load = Load ? &Load->Mesh : nullptr;
 			D.bWorn = WornInk != nullptr;
 		}
+	}
+	BodyLap(BodyRestS);
+	if (BodiesMade > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: %d bodies of %d vehicles made in %.0f ms (%d points): their components %.0f, the points laid %.0f, the sections handed to the engine %.0f, the vehicles' inks %.0f, the far crowd's enlisting %.0f, the rest %.0f"),
+			BodiesMade, FMath::Max(0, static_cast<int32>(S.Armour->Vehicles().size()) - FMath::Max(0, FromVehicle)), (FPlatformTime::Seconds() - BodiesFrom) * 1000.0, BodyPoints,
+			BodyCompS * 1000.0, BodyFillS * 1000.0, BodySectS * 1000.0, BodyInkS * 1000.0, BodyFarS * 1000.0, BodyRestS * 1000.0);
 	}
 	if (ArmourInk.IsValid())
 	{
