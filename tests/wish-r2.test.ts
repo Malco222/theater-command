@@ -128,6 +128,7 @@ describe('one press', () => {
     expect(here!.title).toMatch(/^YOUR [A-Z ]+ (IS|ARE) HERE$/);
     expect(here!.text).toMatch(new RegExp(`You asked for (it|them) ${m} turns ago\\.$`));
     expect(here!.more).toMatch(/for your orders in .+\.$/);
+    expect(here!.text).toMatch(/ ARE HERE$/.test(here!.title) ? / ago\.$/ : /^(It has|The first crews|The yard)/);
     // It is told once, and nothing of it is left in the war after that.
     expect(board().wishes).toEqual([]);
     expect(month()).toEqual([]);

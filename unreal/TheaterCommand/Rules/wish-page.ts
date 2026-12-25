@@ -180,11 +180,11 @@ export function wishWaits(s: Game, book: WishBook, gain: number, menSaid: boolea
   return [{ title: `${late.length} UNITS COME LATER`, tip: `${late.length === 2 ? 'Two' : 'Three'} units come later than promised${one ? `, because ${whys[0]}` : ''}: ${each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : each[0]}.${call ? ' If you call up more of your people, they come sooner.' : ''}` }, ...rows];
 }
 
-const HERE: Record<string, (where: string) => string> = {
+const HERE: Record<string, (where: string, many: boolean) => string> = {
   air: (at) => `The first crews are flying${at ? ` from ${at}` : ''}.`,
   ship: (at) => `The yard${at ? ` at ${at}` : ''} has launched, fitted out and handed over.`,
-  tank: (at) => `They have rolled out of the works${at ? ` in ${at}` : ''}.`,
-  men: (at) => `They have marched out of their barracks${at ? ` in ${at}` : ''}.`,
+  tank: (at, many) => `${many ? 'They have' : 'It has'} rolled out of the works${at ? ` in ${at}` : ''}.`,
+  men: (at, many) => `${many ? 'They have marched out of their' : 'It has marched out of its'} barracks${at ? ` in ${at}` : ''}.`,
 };
 /** (By the unit's own id: "elite" is Germany's heavy tanks and America's Marines both.) */
 const kindOf = (key: string, id: string): string => (/^air:/.test(key) ? 'air' : /^ship:/.test(key) ? 'ship' : ['arm', 'heavy', 'mot', 'art', 'at'].includes(id) ? 'tank' : 'men');
@@ -196,7 +196,7 @@ export function wishHere(s: Game, w: Wish, u: BoardUnit | undefined): { nat: str
   const took = s.turn - w.since;
   return {
     nat: s.human!, title: `YOUR ${name.toUpperCase()} ${it ? 'ARE' : 'IS'} HERE`, kicker: `As you asked \u00B7 ${when(s.turn)}`, good: true,
-    text: `${HERE[kindOf(w.key, u?.id ?? '')](town)} You asked for ${it ? 'them' : 'it'} ${took <= 0 ? 'this month' : `${turns(took)} ago`}.`,
+    text: `${HERE[kindOf(w.key, u?.id ?? '')](town, it)} You asked for ${it ? 'them' : 'it'} ${took <= 0 ? 'this month' : `${turns(took)} ago`}.`,
     more: spot ? `${corps ? `${corps.name} waits` : it ? 'They wait' : 'It waits'} for your orders in ${spot.name}.` : '',
     facts: [
       ...(corps ? [{ label: 'Strength', value: turnsOf(corps.divs, 'division') }] : []),
