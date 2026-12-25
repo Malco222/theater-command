@@ -1490,6 +1490,23 @@ namespace TheaterFx
 			// (fx-air r2: the column pales and thins as it climbs, pale_up_m and the rest; see Bit::PaleUpM. 0: as before)
 			double PaleUpM = 0.0, PaleUpMost = 0.0, PaleUpPow = 1.0, ThinUp = 0.0;
 			Rgb PaleUpCol, PaleUpLit;
+			// (roll, fire.land_column only, the land battle's row tanksmoke: how a burning tank's column goes, RollColumn. Without
+			// it every piece of the column went one way at one pace for one time: a smooth cone, ribbed, with a flat top)
+			struct RollRow
+			{
+				static constexpr double ColdStep = 1.4; // (the flames out: so many times as long from one piece to the next)
+				bool bOn = false;
+				double SwayLeast = 0.4, Sway = 0.25; // (the whole column's swing to the sides: metres a second in still air, and this share of the wind's speed more)
+				double Gust = 0.35, Puff = 0.25;     // (how unevenly the wind takes it along, and the fire sends it up, shares of each)
+				double Eddy = 0.55;                  // (how far off the column's middle a billow rolls, a share of its own width)
+				double Shear = 0.6;                  // (how much further the stronger wind aloft carries it, a share of its way)
+				double LongOdds = 0.35;              // (the share of its smoke that lives on and trails away down the wind)
+				double Turn = 1.2, ThinUp = 0.3, PaleUp = 0.6;
+				double BeyondM = 0.0;                // (seen from so far off, where that is farther than the scene draws)
+				double Ink = 0.8, LitInk = 0.4;      // (its own colour and its sunlit side's, shares of the plain column's)
+				Span Life{ 20.0, 36.0 }, LongLife{ 55.0, 95.0 }, Size{ 0.5, 1.0 }, Thins{ 0.2, 0.5 }, Drawn{ 1.6, 2.6 };
+			};
+			RollRow Roll;
 			// (take_s, a city's fire: over this many seconds it takes hold, from TakeFrom of its width, flames and smoke
 			// alike, to all of it: Took. 0: whole from its first moment, as before)
 			double TakeS = 0.0, TakeFrom = 0.25;
@@ -2258,6 +2275,7 @@ namespace TheaterFx
 		static double BurnWide(double Across, size_t& Seats); // (how wide the fire of one of its flames is, and at how many seats it burns)
 		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
 		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
+		void RollColumn(Bit& B, const Source& S, double T, bool bFlames) const; // (and that column's own way: it sways, billows, bends over and trails off, OilRow::Roll)
 		void FilmStreams(double Now); // (every burning aircraft's flames as they are now, into Streams)
 		void TellFilm(int Slot, int Kind, double Picture, double ByDay = 1.0); // (what a piece shows, into OutFilm, and how much of the daylight in its picture is left)
 		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)

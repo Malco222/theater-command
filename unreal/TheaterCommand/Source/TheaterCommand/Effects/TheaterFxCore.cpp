@@ -16356,6 +16356,36 @@ namespace TheaterFx
 		auto Sane = [](const Rgb& C, const Rgb& Usual) { return C.R == C.R && C.G == C.G && C.B == C.B ? C : Usual; };
 		R.PaleUpCol = Sane(Picture(P + "pale_up_colour", R.Col2), R.Col2);
 		R.PaleUpLit = Sane(Picture(P + "pale_up_lit", R.Lit), R.Lit);
+		R.Roll.bOn = Num(P + "roll.on", 0.0) > 0.5;
+		if (R.Roll.bOn)
+		{
+			OilRow::RollRow& W = R.Roll;
+			const std::string Q = P + "roll.";
+			W.SwayLeast = SafeNum(Num(Q + "sway_least_mps", W.SwayLeast), 0.0, 10.0, W.SwayLeast);
+			W.Sway = SafeNum(Num(Q + "sway", W.Sway), 0.0, 2.0, W.Sway);
+			W.Gust = SafeNum(Num(Q + "gust", W.Gust), 0.0, 0.9, W.Gust);
+			W.Puff = SafeNum(Num(Q + "puff", W.Puff), 0.0, 0.9, W.Puff);
+			W.Eddy = SafeNum(Num(Q + "eddy", W.Eddy), 0.0, 2.0, W.Eddy);
+			W.Shear = SafeNum(Num(Q + "shear", W.Shear), 0.0, 5.0, W.Shear);
+			W.BeyondM = SafeNum(Num(Q + "beyond_m", W.BeyondM), 0.0, 20000.0, W.BeyondM);
+			W.LongOdds = SafeNum(Num(Q + "long_odds", W.LongOdds), 0.0, 1.0, W.LongOdds);
+			W.Turn = SafeNum(Num(Q + "turn", W.Turn), 0.0, 3.2, W.Turn);
+			W.ThinUp = SafeNum(Num(Q + "thin_up", W.ThinUp), 0.0, 1.0, W.ThinUp);
+			W.PaleUp = SafeNum(Num(Q + "pale_up", W.PaleUp), 0.0, 1.0, W.PaleUp);
+			W.Ink = SafeNum(Num(Q + "ink", W.Ink), 0.05, 4.0, W.Ink);
+			W.LitInk = SafeNum(Num(Q + "lit_ink", W.LitInk), 0.05, 4.0, W.LitInk);
+			auto Two = [&](Span& V, const char* Key, double Least, double Most)
+			{
+				const Span Usual = V;
+				V = Range(Q + Key, Usual.A, Usual.B);
+				Held2(V, Least, Most, Usual.A, Usual.B);
+			};
+			Two(W.Life, "life_s", 2.0, 300.0);
+			Two(W.LongLife, "long_life_s", 2.0, 300.0);
+			Two(W.Size, "size", 0.05, 4.0);
+			Two(W.Thins, "thins", 0.01, 0.95);
+			Two(W.Drawn, "drawn", 1.0, 8.0);
+		}
 		R.TakeS = SafeNum(Num(P + "take_s", 0.0), 0.0, 3600.0, 0.0);
 		R.TakeFrom = SafeNum(Num(P + "take_from", 0.25), 0.05, 1.0, 0.25);
 		R.FlameBeyond = SafeNum(Num(P + "flame_beyond_m", 0.0), 0.0, 1.0e5, 0.0);
@@ -18560,6 +18590,79 @@ namespace TheaterFx
 		B.FilmGlow = bFlames && S.OutAt < 0.0 ? D.U(0.35, 0.75) : 0.0;
 	}
 
+	void Battle::RollColumn(Bit& B, const Source& S, double T, bool bFlames) const
+	{
+		// A burning vehicle's column (the row tanksmoke; the owner, 24 December 2026: "The smoke needs to be more realistic
+		// though"). All its pieces went one way at one pace and lived as long, so from afar it stood as a smooth ribbed cone
+		// with a flat top. A real one is swung about by the wind, whole: smoke that leaves the fire together goes together,
+		// and what leaves it ten seconds later goes a little otherwise, so the column winds. The fire sends it up in
+		// heaves, which stand one over the other as heads. Each piece is a billow of its own size that rolls out from the
+		// column's middle as the column widens. Aloft the wind is stronger: it bends over there, and a part of the smoke
+		// lives on, drawn out down the wind, and thins away; so it has no top, it goes off
+		const OilRow& R = S.Oil;
+		const OilRow::RollRow& W = R.Roll;
+		Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(T * 1000.0)) * 0xD6E8FEB86659FD93ull) ^ 0x7011C01ull);
+		Dice Hers(S.Seed ^ 0x5EA5011ull); // (the same for all of one column)
+		const double Across = std::clamp(S.Across, 0.1, 60.0), Big = std::pow(Across / 100.0, 0.4);
+		const double WindX = Wind.X == Wind.X ? Wind.X : 0.0, WindY = Wind.Y == Wind.Y ? Wind.Y : 0.0;
+		const double Blow = std::min(std::hypot(WindX, WindY), 60.0), Any = Hers.U(0.0, 2.0 * Pi);
+		const Vec Down = Blow > 0.05 ? Vec(WindX, WindY, 0.0).Unit(Vec(1.0, 0.0, 0.0)) : Vec(std::cos(Any), std::sin(Any), 0.0);
+		const Vec Side(-Down.Y, Down.X, 0.0);
+		// (a gust: three waves of times that never come round together, one to minus one, by when the smoke leaves the fire)
+		auto Waves = [&](double A, double B_, double C)
+		{
+			const double Pa = Hers.U(0.0, 2.0 * Pi), Pb = Hers.U(0.0, 2.0 * Pi), Pc = Hers.U(0.0, 2.0 * Pi);
+			return 0.5 * std::sin(2.0 * Pi * T / A + Pa) + 0.3 * std::sin(2.0 * Pi * T / B_ + Pb) + 0.2 * std::sin(2.0 * Pi * T / C + Pc);
+		};
+		const double Swing = Waves(17.0, 9.0, 41.0), Hurry = Waves(23.0, 11.0, 53.0), Heave = Waves(5.3, 2.9, 13.0);
+		const double Usual = 0.5 * (R.ColumnLife.A + R.ColumnLife.B);
+		// (which of it lives on goes by turns, never by chance: a run of short lives was a hole in the smoke far down the wind)
+		const double Turns = std::floor((T - S.Start) / std::max(R.ColumnEvery, 0.01) + 0.5) * 0.6180339887;
+		const bool bLong = Turns - std::floor(Turns) < W.LongOdds;
+		B.Life = (bLong ? W.LongLife : W.Life).Pick(D);
+		// (as wide by its end as the plain column was at that age, and wider if it lives longer)
+		const double Size = W.Size.Pick(D), Whole = 0.5 * (R.R1.A + R.R1.B) * Across * std::pow(B.Life / std::max(Usual, 1.0), 0.75);
+		B.R1 = std::max(B.R0, Whole * Size);
+		const double Go = B.Drag > 1e-6 ? (1.0 - std::exp(-B.Drag * B.Life)) / B.Drag : B.Life;
+		const double Cold = bFlames ? 0.0 : Clamp01((T - S.Flames) / 30.0); // (the flames out, it climbs ever slower: all at once, the smoke before went off and left a hole)
+		const double Climbs = 0.5 * (R.Burst.A + R.Burst.B) * Big * (1.0 + W.Puff * Heave) * (1.0 - 0.4 * Cold);
+		B.Windage = 0.5 * (R.Windage.A + R.Windage.B);
+		// (what a gust gave it dies away with the push of the fire: held for good, it tore the old smoke apart)
+		B.Vel = Side * ((W.SwayLeast + W.Sway * Blow) * Swing) + Down * (W.Gust * B.Windage * Blow * Hurry) + ZUp * Climbs;
+		// (its own roll: out from the middle by as much as the column has widened, to any side and up or down)
+		const double Bearing = D.U(0.0, 2.0 * Pi), High = D.U(-0.7, 0.7), Rolls = std::sqrt(D.U()) * W.Eddy * Whole / std::max(Go, 1.0);
+		B.Vel = B.Vel + Vec(std::cos(Bearing) * std::sqrt(1.0 - High * High), std::sin(Bearing) * std::sqrt(1.0 - High * High), High) * Rolls;
+		B.Sweep = Down * (W.Shear * Blow * B.Life * std::sqrt(std::min(1.0, B.Life / 60.0)));
+		B.SweepFrom = 0.0;
+		B.SweepFor = B.Life;
+		B.FilmThins = W.Thins.Pick(D);
+		const double OffDown = bLong ? Clamp01(0.5 * Blow) : 0.0;
+		if (bLong)
+		{
+			// (what trails off is drawn out along the wind, each piece as far as the next: a torn band, never a row of balls)
+			// (in still air it stands over the fire and is not drawn out at all)
+			B.FilmDrawn = 1.0 + (W.Drawn.Pick(D) - 1.0) * OffDown;
+			B.StretchBy = 0.6 * B.Life;
+		}
+		B.ThinUp *= W.ThinUp;
+		B.PaleUpMost *= W.PaleUp;
+		B.Turn = D.U(-W.Turn, W.Turn) * (1.0 - 0.85 * OffDown); // (one that is drawn out lies the way it goes: turned, it stood up out of the band like a feather)
+		const double Second = D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0; // (either of its two films, and not from its first picture)
+		B.FilmFrom = Second + D.U(0.0, 0.45 * FilmFrames);
+		B.Col = B.Col * W.Ink;
+		B.Col2 = B.Col2 * W.Ink;
+		B.LitCol = B.LitCol * W.LitInk;
+		B.PaleUpCol = B.PaleUpCol * W.Ink;
+		B.PaleUpLit = B.PaleUpLit * W.LitInk;
+		// (and each reaches the next as it leaves the fire: a small fire's went up as a row of beads)
+		const double Spacing = (B.Vel + Down * (Blow * B.Windage)).Length() * R.ColumnEvery * (bFlames ? 1.0 : OilRow::RollRow::ColdStep);
+		B.R0 = std::max(B.R0, std::min(2.5 * Across, 0.75 * R.Overlap * Spacing));
+		B.R1 = std::max(B.R1, B.R0);
+		B.LeastPx = R.ColumnLeastPx;
+		B.LeastKeep = R.ColumnLeastKeep;
+		B.OwnBeyond = W.BeyondM; // (a landmark: seen from the far end of the field)
+	}
+
 	int Battle::LayBurn(int Slot, const Bit& B, double Now, const View& Eye)
 	{
 		const double Age = Now - B.Born;
@@ -19432,6 +19535,7 @@ namespace TheaterFx
 						}
 						// (and a moving ship's column, BurnMove, of any width: her puffs are left astern at her own speed, far
 						// apart for their size, a row of beads. Each is as wide as the way to the next, as a small fire's)
+						const bool bRolls = R.Roll.bOn && bFilmLand && S.bLandColumn && !S.bMoves;
 						const double TightM = R.TightM > 0.0 && bFilmSmoke ? std::max(R.TightM, FilmTightM) : R.TightM; // (SetFilm: its lumps have edges, so any that strays shows)
 						if (bFilmSmoke && S.bMoves && S.Vel.Length() > 1.0)
 						{
@@ -19447,6 +19551,10 @@ namespace TheaterFx
 							{
 								Long.FilmDrawn = 2.5;
 							}
+						}
+						else if (bRolls)
+						{
+							// (it goes its own way, RollColumn below)
 						}
 						else if (TightM > 0.0 && (S.Across < TightM || S.bMoves))
 						{
@@ -19540,9 +19648,13 @@ namespace TheaterFx
 						if (bFilmLand && S.bLandColumn)
 						{
 							LandBillow(Bits.back(), S, bFlames && !bPall);
+							if (bRolls && !bPall)
+							{
+								RollColumn(Bits.back(), S, T, bFlames);
+							}
 						}
 					}
-					return bFlames ? 1.0 : 2.0;
+					return bFlames ? 1.0 : R.Roll.bOn && bFilmLand && S.bLandColumn ? OilRow::RollRow::ColdStep : 2.0;
 				};
 				while (S.NextSmoke <= Now && S.NextSmoke < S.End)
 				{

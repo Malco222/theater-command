@@ -2978,6 +2978,13 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-land-launchers.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: soldiers' own anti-tank weapons with their own fire and smoke (launchers, release 2)"));
 	}
+	// (release 2, on trial "tanksmoke": the black column over a burnt-out vehicle winds, billows, bends over with the wind and
+	// is seen across the whole field; it is made of the filmed column, so only with landfire)
+	if (LandParts::OnTrial("tanksmoke") && LandParts::OnTrial("landfire"))
+	{
+		Effects->LayOver(TEXT("battle-fx-land-column.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: a burning tank's black smoke that winds and trails away down the wind (tanksmoke, release 2)"));
+	}
 	if (!Effects->Begin(Root, UnitsPerMetre, [this, FieldPtr](const FVector& Point)
 		{
 			return FVector(Point.X, Point.Y, FieldPtr->HeightAt(Point.Y / UnitsPerMetre, Point.X / UnitsPerMetre) * UnitsPerMetre);

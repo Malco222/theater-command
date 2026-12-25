@@ -1312,6 +1312,31 @@ for this battle alone; `Battle::HandShot` draws it and says what each number is.
 - All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
   file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
 
+## The black smoke over a burnt-out tank (release 2, the row `tanksmoke`, off until passed)
+
+From the far side of a field a burning tank's smoke is the battle's landmark, and it was a straight ribbed cone with a flat
+top: every piece of it went one way at one pace, lived as long as the next and was drawn in close to the middle, so each turn
+of the filmed smoke stood exactly over the last one; and beyond 1,500 m it was not drawn at all. The recipe is
+`Content/Effects/battle-fx-land-column.json` (its twin: `tools/battle-fx/fx-land-column.json`), laid over `battle-fx.json` for
+this battle alone; `Battle::RollColumn` lays the pieces and `Battle::OilRowAt` reads the numbers.
+
+- **It winds.** What leaves the fire together goes together: how far the column swings to its sides, how the wind hurries it
+  and how the fire heaves it up are three slow waves of the time the smoke left the fire, the same for every piece of that
+  moment. What a gust gave a piece dies away with its age: held for good, it tore the old smoke apart.
+- **It billows.** Each piece has a size of its own and rolls out from the middle by as much as the column has widened.
+- **It bends over and trails away.** The wind is stronger aloft (`shear`). Half the pieces live 55 to 95 s and are drawn out
+  along the wind, each fades from its own moment on, so there is no top where all of it ends. A piece that is drawn out lies
+  the way it goes and is hardly turned, and in still air none is drawn out: upright, such a piece looks like a feather.
+- Which piece lives long goes by turns and not by dice: a run of short lives was a hole far down the wind.
+- When the flames die the smoke rises ever slower over half a minute, not all at once: at once, the smoke before it went off
+  and left a gap over the wreck.
+- It is seen from 5 km (`beyond_m`). About 133 pieces a column, at most 143; before 122 to 126 within 1,500 m and none beyond.
+- Only a wreck's column (`fire.land_column`, `S.bLandColumn`), and not that of a vehicle that still drives. It is made of the
+  filmed column, so LandBattle lays the file on only where `landfire` is on.
+- `Tools/land_column/run.sh` checks it with both compilers: still air, a breeze and a strong wind over fires 1.6 and 3.2 m
+  across, and that without the file every frame is the same to the byte. In a strong wind it asks that the first 200 m hang
+  together; farther off the wind may tear it, as it does.
+
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 
 The MacBook Air's picture of Vinnitsa of 25 December (June 1944, at 0:32): yellow clumps leaning on a bare green field.
