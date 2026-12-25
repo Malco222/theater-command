@@ -9,6 +9,8 @@
 //   - on a ship that lies still, and with none told, every frame is the same to the byte;
 //   - a fire that runs along a ship goes where she goes, on her deck and nowhere else, while she slows and turns, with flames in
 //     every frame; its smoke is left astern; told that she lies where she lay, it is the fire it was, to the byte;
+//   - the hole a hit leaves smokes on for the better part of a minute, out of the ship and never from where she was; and no
+//     smoke of a hit ever goes out at once: what is seen of it goes down a little at a time until there is none;
 //   - a ship whose magazine goes up shows it by her own length, its cloud taller than she is long, for more than a minute, and
 //     is torn in two there (Battle/ShipTorn.h): each part stands up on its torn end and slides under, with no jump in it;
 //   - three times the hits of the worst recorded battle, while two ships burn, stay within what the kit has room for;
@@ -541,6 +543,110 @@ namespace
 		Check(Has(Rows, "TEXT(\"-TheaterSeaStruck=1\")"), "it stands on the release 2 list");
 		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
 	}
+
+	/** How much of the sky the filmed smoke hides: every piece's own size by its cover. */
+	double Hides(const std::vector<Piece>& Of)
+	{
+		double All = 0.0;
+		for (const Piece& Is : Of)
+		{
+			All += Is.Film == 2 ? Is.Half * Is.Tall * Is.Alpha : 0.0;
+		}
+		return All;
+	}
+
+	void SmokesOn(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Sea)
+	{
+		std::printf("a hole that smokes on (the wound rows)\n");
+		const Vec Goes(13.0, 0.0, 0.0), Wind(0.0, 8.0, 0.0);
+		for (const char* Size : { "bomb500", "bomb250", "how150", "how105", "torpedo" })
+		{
+			Battle Kit;
+			Begin(Kit, Sea, Wind);
+			const double For = Kit.WoundFor(Size);
+			Check(For > 15.0 && For < 90.0, Say("a hole smokes for %.0f s at most", For), Size);
+			const bool bBurst = std::string(Size) != "torpedo";
+			auto Hole = [&](double Now) { return Vec(0.0, 0.0, 9.0) + Goes * Now; };
+			if (bBurst)
+			{
+				Kit.Shell(0.0, Hole(0.0), Size, "town", true, Vec(), Goes);
+			}
+			Check(Kit.Wound(0.0, 7, Hole(0.0), Size), "  its row is read", Size);
+			double Most = 0.0, Was = 0.0, Drop = 0.0, DropAt = 0.0, Farthest = 0.0, Last = 0.0, Gone = 0.0;
+			int Pieces_ = 0;
+			for (int I = 1; I < 30 * 120; ++I)
+			{
+				const double Now = I / 30.0;
+				Kit.WoundMove(Now, 7, Hole(Now), Goes);
+				if (I % 6)
+				{
+					Kit.Draw(Now, Looking(Hole(Now) + Vec(-60.0, -500.0, 20.0), Hole(Now) + Vec(-60.0, 0.0, 20.0)));
+					continue;
+				}
+				const std::vector<Piece> Seen = Pieces(Kit, Now, Looking(Hole(Now) + Vec(-60.0, -500.0, 20.0), Hole(Now) + Vec(-60.0, 0.0, 20.0)));
+				const double Hidden = Hides(Seen);
+				Most = std::max(Most, Hidden);
+				if (Now > 3.0 && Was - Hidden > Drop)
+				{
+					Drop = Was - Hidden;
+					DropAt = Now;
+				}
+				Was = Hidden;
+				Pieces_ = std::max(Pieces_, static_cast<int>(Seen.size()));
+				double Nearest = 1.0e9;
+				for (const Piece& Is : Seen)
+				{
+					Nearest = std::min(Nearest, Is.Film == 2 ? (Is.At - Hole(Now)).Length() - std::min(Is.Half, Is.Tall) : 1.0e9);
+				}
+				if (Now < 0.6 * For)
+				{
+					Farthest = std::max(Farthest, Nearest);
+				}
+				if (Hidden > 0.0)
+				{
+					Last = Now;
+				}
+				else if (Gone <= 0.0)
+				{
+					Gone = Now;
+				}
+			}
+			Check(Farthest < 3.0, "  there is always smoke at the hole itself while it burns", Say("%.1f m off it at most", Farthest));
+			Check(Drop < 0.035 * Most, "  what is seen of it never goes out at once", Say("at most %.1f%% of it in a fifth of a second, at %.0f s", 100.0 * Drop / Most, DropAt));
+			Check(Last > 0.6 * For && Last < For + 45.0 && Gone > 0.0, "  and then there is none left", Say("the last of it %.0f s after the hit", Last));
+			Check(Pieces_ < 190, "  few enough pieces", Say("%.0f", Pieces_));
+		}
+
+		// (told to stop: no puff after that, and those in the air go on)
+		{
+			Battle Kit;
+			Begin(Kit, Sea, Wind);
+			Kit.Wound(0.0, 7, Vec(0.0, 0.0, 9.0), "bomb500");
+			const Battle::View Eye = Looking(Vec(-60.0, -500.0, 20.0), Vec(-60.0, 0.0, 20.0));
+			for (int I = 1; I <= 300; ++I)
+			{
+				Kit.WoundMove(I / 30.0, 7, Vec(0.0, 0.0, 9.0), Vec());
+				Kit.Draw(I / 30.0, Eye);
+			}
+			const size_t There = Pieces(Kit, 10.0, Eye).size();
+			Kit.WoundOut(7);
+			Kit.WoundMove(11.0, 7, Vec(0.0, 0.0, 9.0), Vec());
+			const size_t After = Pieces(Kit, 11.0, Eye).size();
+			Check(There > 12 && After <= There && After > There / 2, "a hole the sea has reached smokes no more, and its smoke stays in the air", Say("%.0f pieces, then %.0f", static_cast<double>(There), static_cast<double>(After)));
+			Check(!Kit.Wound(12.0, 8, Vec(std::nan(""), 0.0, 0.0), "bomb500") && !Kit.Wound(std::nan(""), 8, Vec(), "bomb500") && !Kit.Wound(12.0, 8, Vec(), "no such") && !Kit.Wound(12.0, 8, Vec(), nullptr), "no number, no place and no such size: nothing");
+			int Lit = 0;
+			for (int I = 0; I < 40; ++I)
+			{
+				Lit += Kit.Wound(12.0, 100 + I, Vec(), "how105") ? 1 : 0;
+			}
+			Check(Lit == 16, "never more than sixteen holes at once", Say("%.0f", Lit));
+		}
+		{
+			Battle Kit;
+			Begin(Kit, Base, Wind);
+			Check(!Kit.Wound(0.0, 7, Vec(), "bomb500") && Kit.WoundFor("bomb500") <= 0.0, "a recipe without the rows (the land and the air battles') has none");
+		}
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -557,6 +663,7 @@ int main(int Argc, char** Argv)
 	Sea.Walk(Over, "");
 	Hits(Sea, Fates);
 	Burns(Sea);
+	SmokesOn(Base, Sea);
 	Magazine(Base, Sea);
 	TornInTwo();
 	AsItWas(Base, Sea);

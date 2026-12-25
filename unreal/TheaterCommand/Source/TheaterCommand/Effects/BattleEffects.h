@@ -199,6 +199,13 @@ public:
 	 * Share. Middle, Bow, Goes: as ShipBits'. Only where HasMagazine; a kit whose recipe has none draws nothing. */
 	void Magazine(const FVector& WorldAt, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Goes = FVector::ZeroVector, float Share = 1.0f);
 	bool HasMagazine() const { return Core.HasMagazine(); }
+	/** The hole a hit of Size left at WorldAt in a ship smokes on for the better part of a minute, while WoundMove says each
+	 * frame where it is and how fast it goes (world units a second); WoundOut ends it. Id: the caller's own. WoundFor: how long at
+	 * most, seconds; 0 where the kit's recipe has no such row, and then none of them does anything. */
+	void Wound(int32 Id, const FVector& WorldAt, const FString& Size);
+	void WoundMove(int32 Id, const FVector& WorldAt, const FVector& Goes);
+	void WoundOut(int32 Id);
+	double WoundFor(const FString& Size) const;
 	/** A flak shell bursting at At, at the bombers' height, on the same clock as AirGun. Kind: an air_flak row
 	 * ("heavy", the 88 mm class). A soft flash, then see-through lobes of smoke in a crooked chain that hang where
 	 * they burst, drift with the wind, grey and stretch, and are gone in about 9 s. The battle decides where and how

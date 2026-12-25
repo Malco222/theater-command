@@ -653,6 +653,7 @@ namespace TheaterFx
 		Flashes.clear();
 		Knocks.clear();
 		Sources.clear();
+		Holes.clear();
 		ShotEnds.clear();
 		GlanceAt = -1.0e18;
 		GlanceSame = 0;
@@ -5827,6 +5828,10 @@ namespace TheaterFx
 		const int Tongues = static_cast<int>(SafeNum(Num(P + "tongues", 6.0), 0.0, 40.0, 6.0)), Stem = static_cast<int>(SafeNum(Num(P + "stem", 3.0), 0.0, 20.0, 3.0));
 		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(34, 31, 29)), Aged = Picture(P + "old", Rgb::FromPicture(62, 58, 55));
 		const double Foot = std::max(At.Z, Height(At.X, At.Y)), Reach = SafeNum(Num(P + "beyond_m", 0.0), 0.0, 1.0e5, 0.0);
+		// (thins: from that share of its life each piece thins into the air, Bit::FilmThins, the small ones hanging longer; and the
+		// cloud comes apart slowly on the way, spreads of its own width each way, the higher going the faster down the wind.
+		// No such key: as it was, the same dice)
+		const double Thins = SafeNum(Num(P + "thins", 0.0), 0.0, 0.95, 0.0), Spreads = SafeNum(Num(P + "spreads", 0.5), 0.0, 4.0, 0.5);
 		const bool bGoes = Goes.Length() > 0.5 && Goes.Length() < 60.0; // (none, or no number: the same dice as ever)
 		for (int I = 0; I < N + Tongues + Stem; ++I)
 		{
@@ -5883,6 +5888,17 @@ namespace TheaterFx
 				// (a small shell's smoke is stopped sooner than a half-ton bomb's: as long a trail of so few pieces would be a row of balls)
 				const double Slowed = std::sqrt(std::clamp(Across / 25.0, 0.04, 1.5));
 				B.CarryFades = Slowed * (bStem ? 1.5 + 3.0 * Keeps : bTongue ? 0.2 + 0.4 * Keeps : 0.4 + (0.5 + 1.6 * (1.0 - T)) * Keeps);
+			}
+			if (Thins > 0.0)
+			{
+				B.FilmThins = std::clamp(Thins * D.U(0.7, 1.3), 0.01, 0.95);
+				B.Hold = 1.0;
+				B.Life *= bTongue ? 2.2 : D.U(0.8, 1.1);
+				B.R1 = Size * (bTongue ? 0.9 * Grow + 0.6 : Grow);
+				B.Windage = std::clamp(0.8 + 0.2 * Up, 0.8, 1.0) + D.U(-0.02, 0.02);
+				const double Aside = D.U(-Pi, Pi);
+				B.Drift = Vec(std::cos(Aside), std::sin(Aside), 0.5 * D.U()) * (Across * Spreads * std::sqrt(D.U()));
+				B.DriftFor = 1.6 * B.Life;
 			}
 			Bits.push_back(B);
 		}
@@ -5959,6 +5975,138 @@ namespace TheaterFx
 		F.Radius = 5.0 * Across;
 		Flashes.push_back(F);
 		return true;
+	}
+
+	double Battle::WoundFor(const char* Size) const
+	{
+		const std::string P = "sizes." + std::string(Size ? Size : "") + ".wound.";
+		return bFilmSmoke && Has(P + "across_m") ? SafeNum(Range(P + "s", 35.0, 55.0).B, 1.0, 600.0, 55.0) : 0.0;
+	}
+
+	bool Battle::Wound(double Now, int Id, const Vec& At, const char* Size)
+	{
+		// (Battle/SEA-STRUCK.md, "A hit smokes on"; the owner, 25 December 2026, on a film of a destroyer being hit: "The smoke
+		// shouldn't just disappear". A hit's cloud was all the smoke there was: she steamed out from under it and it went off
+		// astern by itself. Here the hole goes on smoking. across_m how wide the hole's smoke is as it comes out; s how long
+		// it smokes; every_s the least and the most between two puffs, by how fast she leaves them behind; smoke_s how long a
+		// puff hangs; grow how many times wider it is by then; rise metres a second; hot the fire in the hole at first; thins
+		// from which share of its life a puff thins into the air; colour, old: young smoke and old; beyond_m, seen from that far)
+		const std::string Name(Size ? Size : ""), P = "sizes." + Name + ".wound.";
+		if (!(WoundFor(Size) > 0.0) || !(At.Length() <= 1.0e7) || !(std::fabs(Now) <= 1.0e9))
+		{
+			return false;
+		}
+		WoundOut(Id);
+		if (Holes.size() >= MostHoles)
+		{
+			return false;
+		}
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Spread = [&](const char* Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		SmokeHole H;
+		H.Id = Id;
+		H.At = At;
+		H.D = Dice(++HoleSeeds * 0x9E3779B97F4A7C15ull ^ PlaceKey(At));
+		H.Born = H.Next = H.Last = Now;
+		H.Ends = Now + std::min(Spread("s", 35.0, 55.0, 1.0, 600.0).Pick(H.D), WoundFor(Size));
+		H.Across = Of("across_m", 6.0, 0.3, 60.0);
+		H.Every = Spread("every_s", 0.16, 0.5, 0.05, 10.0);
+		H.Lives = Spread("smoke_s", 14.0, 22.0, 1.0, 120.0);
+		H.Grow = Of("grow", 4.0, 1.0, 12.0);
+		H.Rise = Of("rise", 1.6, 0.0, 12.0);
+		H.Hot = Of("hot", 0.6, 0.0, 2.0);
+		H.Thins = Of("thins", 0.2, 0.01, 0.95);
+		H.Reach = Of("beyond_m", 0.0, 0.0, 1.0e5);
+		H.Smoke = Picture(P + "colour", Rgb::FromPicture(44, 38, 33));
+		H.Aged = Picture(P + "old", Rgb::FromPicture(110, 104, 98));
+		Holes.push_back(H);
+		return true;
+	}
+
+	void Battle::WoundOut(int Id)
+	{
+		Holes.erase(std::remove_if(Holes.begin(), Holes.end(), [Id](const SmokeHole& H) { return H.Id == Id; }), Holes.end());
+	}
+
+	void Battle::WoundMove(double Now, int Id, const Vec& At, const Vec& GoesIn)
+	{
+		const auto Found = std::find_if(Holes.begin(), Holes.end(), [Id](const SmokeHole& H) { return H.Id == Id; });
+		if (Found == Holes.end() || !(At.Length() <= 1.0e7) || !(std::fabs(Now) <= 1.0e9))
+		{
+			return;
+		}
+		SmokeHole& H = *Found;
+		const Vec Goes = GoesIn.Length() < 60.0 ? GoesIn : Vec(), Was = H.At;
+		const double Since = H.Last;
+		// (after a long pause only the last second is made up)
+		H.Next = std::max(H.Next, Now - 1.0);
+		// (far off, or with the kit's room running out, fewer puffs: they are as wide, and nobody sees the gaps)
+		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 700.0) / 900.0, 0.0, 1.6) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 500.0, 0.0, 2.0);
+		const double Leaves = std::max((Goes - Wind * 0.9).Length(), 0.5); // (how fast the air takes the smoke away from the hole)
+		for (; H.Next <= Now && H.Next < H.Ends; )
+		{
+			const double T = H.Next, Spent = Clamp01((T - H.Born) / (H.Ends - H.Born));
+			// (it burns down: slowly at first and then faster, and it comes in gusts, as smoke does out of a hole)
+			const double Left = std::pow(1.0 - Spent, 0.8), Gust = 0.86 + 0.14 * std::sin(1.7 * T + 0.9 * std::sin(0.61 * T + H.Id)), Strong = Left * Gust;
+			const double Wide = H.Across * (0.42 + 0.58 * Strong) * H.D.U(0.82, 1.18), About = H.D.U(-Pi, Pi), Off = 0.16 * H.Across * std::sqrt(H.D.U());
+			const double K = Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0;
+			const Vec Out_(std::cos(About), std::sin(About), 0.0);
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = H.D.U() < 0.5;
+			B.FilmFrom = H.D.U(0.0, 0.12 * FilmFrames) + (H.D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.Born = T;
+			B.FadeIn = 0.12;
+			B.From = Was + (At - Was) * K + Out_ * Off + ZUp * (0.1 * Wide);
+			B.FilmSeat = Vec(B.From.X, B.From.Y, Height(B.From.X, B.From.Y));
+			B.OwnBeyond = H.Reach;
+			// (out of the hole with a push, and then as the warm smoke it is, slower and slower)
+			B.Drag = 1.1;
+			B.Vel = Out_ * H.D.U(0.2, 1.4) + ZUp * ((2.0 + 4.0 * Strong) * H.D.U(0.8, 1.2));
+			B.Life = H.Lives.Pick(H.D) * (0.55 + 0.45 * Left);
+			B.Rise = H.Rise * (0.55 + 0.45 * Strong) * H.D.U(0.8, 1.2);
+			B.Gravity = 0.7 * B.Rise / B.Life;
+			B.Windage = H.D.U(0.9, 1.0);
+			B.R0 = 0.16 * Wide;
+			B.RMid = 0.5 * Wide;
+			B.R1 = 0.5 * Wide * H.Grow * H.D.U(0.85, 1.15);
+			B.GrowBy = std::min(0.9, 0.3 * B.Life);
+			B.GrowEarly = 0.6;
+			B.Grow = 0.65;
+			B.Col = H.Smoke.Mix(H.Aged, static_cast<float>(0.55 * (1.0 - Left))) * H.D.U(0.86, 1.1);
+			B.Col2 = H.Aged * H.D.U(0.92, 1.08);
+			B.Alpha = 0.62 + 0.36 * Left;
+			B.Hold = 1.0;
+			B.FilmThins = std::clamp(H.Thins * H.D.U(0.7, 1.3), 0.01, 0.95);
+			B.Turn = H.D.U(-Pi, Pi);
+			B.FilmHot = H.Hot * Clamp01(1.0 - 2.2 * Spent) * H.D.U(0.5, 1.0);
+			B.FilmHotS = 0.3;
+			B.FilmPaint = 0.25;
+			B.FilmRollS = 2.5;
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			const double Aside = H.D.U(-Pi, Pi);
+			B.Drift = Vec(std::cos(Aside), std::sin(Aside), 0.4 * H.D.U()) * (0.9 * H.Across * std::sqrt(H.D.U()));
+			B.DriftFor = 1.6 * B.Life;
+			if (Goes.Length() > 0.5)
+			{
+				B.bCarried = true;
+				B.Carry = Goes;
+				B.CarryFades = 0.55 * H.D.U(0.7, 1.3);
+			}
+			Bits.push_back(B);
+			H.Next = T + Far * std::clamp(0.42 * H.Across / Leaves, H.Every.A, std::max(H.Every.A, H.Every.B)) * H.D.U(0.8, 1.2);
+		}
+		H.At = At;
+		H.Last = Now;
+		if (Now >= H.Ends)
+		{
+			Holes.erase(Found);
+		}
 	}
 
 	bool Battle::Magazine(double Now, const Vec& AtIn, const Hulk& Ship, double Share)
@@ -16668,10 +16816,11 @@ namespace TheaterFx
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
 		// it thin)
 		const double Eaten = (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
-		const double A = Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0); // (gone off down the wind, it is thin haze by its end)
+		const double Thinned = B.FilmThins > 0.0 ? Clamp01((Old - B.FilmThins) / (1.0 - B.FilmThins)) : 0.0; // (Bit::FilmThins)
+		const double A = Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
 		{
-			return LayBlast(Slot, B, Age, At, Half, Left, Come, Old, Eaten, Dark, Lit, Eye);
+			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5), Come, Old, Eaten, Dark, Lit, Eye);
 		}
 		// (it stands on the sea and is never cut by it)
 		const double Low = std::max(Height(At.X, At.Y), B.FilmFloor) + 0.8 * Half;

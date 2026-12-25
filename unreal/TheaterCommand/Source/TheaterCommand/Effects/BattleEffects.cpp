@@ -653,6 +653,35 @@ void FBattleEffects::Magazine(const FVector& WorldAt, const FVector& Middle, con
 	});
 }
 
+void FBattleEffects::Wound(int32 Id, const FVector& WorldAt, const FString& Size)
+{
+	Do([=, this]()
+	{
+		Core.Wound(Time(), Id, ToFx(WorldAt), Named(Size).c_str());
+	});
+}
+
+void FBattleEffects::WoundMove(int32 Id, const FVector& WorldAt, const FVector& Goes)
+{
+	Do([=, this]()
+	{
+		Core.WoundMove(Time(), Id, ToFx(WorldAt), ToFx(Goes));
+	});
+}
+
+void FBattleEffects::WoundOut(int32 Id)
+{
+	Do([=, this]()
+	{
+		Core.WoundOut(Id);
+	});
+}
+
+double FBattleEffects::WoundFor(const FString& Size) const
+{
+	return Core.WoundFor(Named(Size).c_str());
+}
+
 void FBattleEffects::AirFlak(double Now, const FVector& At, const FString& Kind)
 {
 	Do([=, this]()

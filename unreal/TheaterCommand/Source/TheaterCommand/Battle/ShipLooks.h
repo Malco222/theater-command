@@ -153,6 +153,7 @@ public:
 	static constexpr int32 MostFiresAll = 20;
 	static constexpr int32 MostLeaks = 6;
 	static constexpr int32 MostCookOffs = 3;
+	static constexpr int32 MostHoles = 2, MostHolesAll = 10; // holes that smoke, on one ship and on the scene
 	/** How long a fire's smoke goes on after its flames, for it to ride with her that long: the kit's fire.column_s
 	 * (600 s, its default; the pre-check, 21 November 13:44Z: dropped sooner, a moving ship's fire smoked on from open
 	 * water up to 7 km astern) and a margin. */
@@ -185,7 +186,7 @@ private:
 	struct FRider
 	{
 		int32 Ship = 0;
-		uint8 What = 0;                      // 0 a fire, 1 a leak, 2 a cook-off
+		uint8 What = 0;                      // 0 a fire, 1 a leak, 2 a cook-off, 3 a hole that smokes
 		int32 Id = 0;                        // its id in the kit
 		FVector Mine = FVector::ZeroVector;  // where on her, in her own frame (metres: along, plus astern; across,
 		                                     // plus to starboard; up from her waterline)
@@ -201,6 +202,7 @@ private:
 	int32 NextCook = 0;
 	FBattleEffects* Kit = nullptr;    // the kit the last Advance played on (to stop her steam between plays)
 	int32 NextBurn = 0;
+	int32 NextHole = 0;
 	bool bMarks = false;
 	TArray<FMark> Marks;
 
@@ -214,6 +216,8 @@ private:
 	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops = 0.0);
 	/** The sea over a fire, a leak or a cook-off: put out, and left where it was last. */
 	void Drown(const FRider& Rider, FBattleEffects* Effects);
+	/** The hole a hit of Size (the kit's word for it) left at Mine on her smokes on, riding with her, where the kit's recipe has it. */
+	void Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const FString& Size, double Now, FBattleEffects* Effects);
 	void Play(const FDue& Step, const FShipLie& Lie, FBattleEffects* Effects, double Now);
 	int32 FiresAll(double Now) const;
 };
