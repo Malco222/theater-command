@@ -4855,6 +4855,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **a smoking engine, a leaking one, a dead one** (smoke, oil, streak, spent, doused) trail the same filmed billows as a fire, from the engine on, brown grey or nearly black by the kind;
    - **old smoke** of every kind that burns or smokes hangs in filmed lumps, fading in from 28 pixels wide, and a length of it that points at the eye is one soft round (LayRound), not a dash;
    - **the flame** begins narrow and thin over a slim yellow heart and is at its full strength some 2.5 m on (film_tongue, Battle::LayStream); the loose soft balls at its tips are gone.
+     A burning tank's flame, 20 m and longer, was a pipe with square shoulders 7 m behind the engine at first: it is a short flame at the root now, with the long one widening out of it (Battle::FilmStreams, Bit::TongueLong; picture 37).
    A holed radiator's white vapour is as it was: filmed, it was a rope.
    Cost: over the three recordings on average fewer pieces than before (Bremen 144 to 141, Midway 70 to 65, Oahu 34 to 26) and a little less time; one aircraft that only smokes has some 170 where it had 100.
    Off: -TheaterAirOldEngineSmoke (as before, to the byte). The log: "Air battle: the smoke of hit engines and old smoke rolls and hangs as filmed smoke". New content: that recipe; TC_REBUILD: nothing.

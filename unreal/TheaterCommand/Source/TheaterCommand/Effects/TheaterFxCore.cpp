@@ -17340,10 +17340,15 @@ namespace TheaterFx
 			}
 			const Vec Root = Tr.At + Tr.Carry * Since, Back = -Tr.Carry.Unit(Vec(1.0, 0.0, 0.0));
 			// (a long stream is thicker, but not by as much)
-			const double Long = Tr.FilmLong, Wide = StreamAcross * Long * std::min(1.0, std::pow(14.0 / Long, 0.4));
-			for (int P = 0; P < 2; ++P)
+			const auto WideOf = [](double L) { return StreamAcross * L * std::min(1.0, std::pow(14.0 / L, 0.4)); };
+			const double Long = Tr.FilmLong, Wide = WideOf(Long);
+			// (film_tongue, a burning tank's flame of 20 m and more: drawn from the engine at full strength, its picture was
+			// pressed together at the root and pulled out straight behind it, a pipe with square shoulders. It comes up
+			// farther back, out of a flame as long as an engine's that burns at the root)
+			const double Longer = Tr.bFilmTongue ? EasedIn((Long - 20.0) / 8.0) : 0.0, Short = std::min(0.6 * Long, 24.0);
+			for (int P = 0; P < (Longer > 0.0 ? 3 : 2); ++P)
 			{
-				const double Turn = P == 0 ? 2.3 : 1.7, Over = 0.3; // (seconds each picture burns, and gives way over)
+				const double Turn = P == 0 ? 2.3 : P == 1 ? 1.7 : 1.9, Over = 0.3; // (seconds each picture burns, and gives way over)
 				const uint64_t Own = static_cast<uint64_t>(static_cast<int64_t>(Tr.Id)) * 0x9E3779B97F4A7C15ull ^ (0x51BEull + static_cast<uint64_t>(P));
 				Dice First(Own);
 				const double T = std::max(0.0, Now - Tr.Born) + First.U(0.0, Turn), Is = std::floor(T / Turn), Into = T - Is * Turn;
@@ -17358,13 +17363,14 @@ namespace TheaterFx
 					F.From = Root;
 					F.Along = Back;
 					F.bTongue = Tr.bFilmTongue;
-					F.R0 = F.R1 = 0.5 * Wide * (P == 0 ? D.U(0.9, 1.1) : D.U(0.7, 0.9));
-					F.FilmTall = Long * (P == 0 ? D.U(0.9, 1.1) : D.U(0.5, 0.7)) / (2.0 * F.R1);
+					F.TongueLong = P < 2 ? Longer : 0.0;
+					F.R0 = F.R1 = 0.5 * (P == 2 ? WideOf(Short) : Wide) * (P == 1 ? D.U(0.7, 0.9) : D.U(0.9, 1.1));
+					F.FilmTall = (P == 2 ? Short : Long) * (P == 1 ? D.U(0.5, 0.7) : D.U(0.9, 1.1)) / (2.0 * F.R1);
 					F.FilmFlip = D.U() < 0.5;
 					F.FilmFrom = D.U(0.0, static_cast<double>(FilmFrames)) + 60.0 * (Into + Old * Turn);
 					F.Turn = D.U(0.0, 2.0 * Pi) + 7.0 * (Into + Old * Turn); // (how it wags: LayStream)
-					F.Alpha = Old == 0 ? EasedIn(2.0 * Into / Over) : 1.0 - EasedIn(2.0 * Into / Over - 1.0);
-					F.Nearer = (P == 0 ? 0.25 : 0.3) * std::max(Tr.Span, 6.0); // (over its own smoke, as the tongues were)
+					F.Alpha = (Old == 0 ? EasedIn(2.0 * Into / Over) : 1.0 - EasedIn(2.0 * Into / Over - 1.0)) * (P == 2 ? Longer : 1.0);
+					F.Nearer = (P == 0 ? 0.25 : P == 1 ? 0.3 : 0.35) * std::max(Tr.Span, 6.0); // (over its own smoke, as the tongues were)
 					F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
 					Streams.push_back(F);
 				}
@@ -17420,7 +17426,8 @@ namespace TheaterFx
 			}
 			else if (B.bTongue && U < 0.3)
 			{
-				Behind = std::min(Behind, 0.72 * Wide);
+				Behind += (std::min(Behind, 0.72 * Wide) - Behind) * (1.0 - B.TongueLong);
+				Wide_ = 0.75 + 0.25 * B.TongueLong; // (still widening there: at its full width so soon it had shoulders)
 			}
 			// (fast to the engine, and the farther back the more it wags)
 			Out[O] = B.From + Way * Behind + Side * ((1.0 - 2.0 * V) * Wide_ + 0.35 * U * U * std::sin(B.Turn - 4.0 * U));
