@@ -5,6 +5,7 @@
 #include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/DeckCrewCore.h"
 #include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
+#include "Battle/SeaAlarm.h" // (row "shipalarm")
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
 #include "Battle/SeaFeed.h"
@@ -140,6 +141,8 @@ struct FSeaBattleState
 	 * far down the beds were last put by it; FarBedShare: how much of its level the far fleets' bed has now. */
 	DeepSound::Kit Deep;
 	double DeepDipDb = 0.0, FarBedShare = 1.0;
+	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
+	ShipAlarm::Watch Alarm;
 };
 
 namespace SeaParts
@@ -2057,6 +2060,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 				SoundOf(FName(UTF8_TO_TCHAR(Name.c_str()))); // (fetched now, not in the fight)
 			}
 		}
+		BattleMix::ReadAlarm(MixText, false, Seed, S.Alarm); // (row "shipalarm")
+		if (S.Alarm.bOn)
+		{
+			TWeakObjectPtr<ASeaBattle> Weak(this);
+			S.Alarm.Dice.Has = [Weak](const std::string& Name) { return Weak.IsValid() && Weak->SoundOf(FName(UTF8_TO_TCHAR(Name.c_str()))) != nullptr; };
+			for (const std::string& Name : S.Alarm.Names())
+			{
+				SoundOf(FName(UTF8_TO_TCHAR(Name.c_str())));
+			}
+		}
 		if (!Mix.IsValid())
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/Sound/mix.json is missing: the battle is silent."));
@@ -3411,6 +3424,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		{
 			Under->Effect(E, S.Show, Now, bSkip); // U1 hook (under water): the bursts, an ahead salvo's bombs, her end
 		}
+		SeaAlarm::Hear(E, S.Show, RealT, bSkip, S.Alarm); // (row "shipalarm": the blows, the ends and the sonar's finds)
 		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
 		const FVector OnSea = World(E.At.X, E.At.Y, 0.0);
 		// What lasts, played even while a picture run skips ahead: every hit on the ship it struck, a ship's end, the
@@ -8789,6 +8803,80 @@ void ASeaBattle::DeepFires()
 	}
 }
 
+void ASeaBattle::ShipAlarms()
+{
+	FSeaBattleState& S = *State;
+	const bool bLook = S.Alarm.Looks(RealT);
+	if (!Eye || (!bLook && Aboard.Num() == 0))
+	{
+		return;
+	}
+	const FVector Ear = Eye->GetActorLocation();
+	auto Place = [this, &S](int32 Key, double Along, FVector& Out)
+	{
+		for (const SeaShow::ShipOut& Ship : S.Show.Ships())
+		{
+			if (Ship.Key == Key)
+			{
+				const double Way = FMath::DegreesToRadians(Ship.Heading);
+				Out = World(Ship.At.X + Along * FMath::Sin(Way), Ship.At.Y + Along * FMath::Cos(Way), 12.0);
+				return true;
+			}
+		}
+		return false;
+	};
+	std::vector<ShipAlarm::Cue> Play;
+	std::vector<int> Hush;
+	if (bLook)
+	{
+		const std::vector<ShipAlarm::Ship> Ships = SeaAlarm::Ships(S.Show, S.Alarm,
+			[this, &Ear](double X, double Y) { return FVector::Dist(World(X, Y, 12.0), Ear) / UnitsPerMetre; },
+			[this, &S](int Key) { return Stage && Stage->FiresOn(Key, S.BattleT) > 0; },
+			[this](int Track) { const FTrackLine* Line = Tracks.Find(Track); return Line && Line->bOxygen; });
+		S.Alarm.Frame(RealT, Ships, Play, Hush);
+	}
+	for (int32 K = Aboard.Num() - 1; K >= 0; --K)
+	{
+		UAudioComponent* Player = Aboard[K].Player.Get();
+		FVector At = FVector::ZeroVector;
+		if (!Player || !Player->IsPlaying() || !Place(Aboard[K].Ship, Aboard[K].Along, At))
+		{
+			Aboard.RemoveAtSwap(K); // (played out)
+			continue;
+		}
+		if (!Aboard[K].bHull && std::find(Hush.begin(), Hush.end(), Aboard[K].Ship) != Hush.end())
+		{
+			Player->FadeOut(0.35f, 0.0f);
+			Aboard.RemoveAtSwap(K);
+			continue;
+		}
+		Player->SetWorldLocation(At);
+		for (FFiltered& Kept : Filtered)
+		{
+			if (Kept.Player.Get() == Player)
+			{
+				Kept.Where = At;
+			}
+		}
+	}
+	for (const ShipAlarm::Cue& Cue : Play)
+	{
+		FVector At = FVector::ZeroVector;
+		if (!Place(Cue.Ship, Cue.Along, At))
+		{
+			continue;
+		}
+		if (UAudioComponent* Player = SoundNow(FName(*SeaParts::Wide(Cue.Take)), At, FName(*SeaParts::Wide(Cue.Family)), SeaParts::FromDb(Cue.Db), 0.0))
+		{
+			Aboard.Add({ Player, Cue.Ship, Cue.Along, Cue.bHull });
+		}
+		if (Cue.bAlarm || Cue.bHull)
+		{
+			UE_LOG(LogTheater, Log, TEXT("Sea battle: ship %d sounds %s, %.0f m from the ear, %.0f s in (-TheaterShipAlarm)."), Cue.Ship, *SeaParts::Wide(Cue.Take), FVector::Dist(At, Ear) / UnitsPerMetre, RealT);
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Each frame.
 
@@ -8968,6 +9056,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			Sound(Due.Name, Due.Where, Due.Family, Due.Volume, false, Due.BigWithin);
 		}
 	}
+	ShipAlarms(); // (row "shipalarm")
 	RefilterSounds();
 	Beds();
 	PlaySoundtrack(DeltaSeconds);
@@ -9347,6 +9436,14 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 		}
 	}
 	FireLoops.Reset();
+	for (const FAboard& One : Aboard) // (row "shipalarm")
+	{
+		if (UAudioComponent* Player = One.Player.Get())
+		{
+			Player->Stop();
+		}
+	}
+	Aboard.Reset();
 	if (Reason == EEndPlayReason::Destroyed)
 	{
 		GiveBackTheRoom(); // (taken down in the game: the table comes back as it was)

@@ -589,6 +589,15 @@ private:
 		FVector Where = FVector::ZeroVector;
 	};
 	TArray<FFiltered> Filtered;
+	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships. */
+	struct FAboard
+	{
+		TWeakObjectPtr<UAudioComponent> Player;
+		int32 Ship = 0;
+		double Along = 0.0;
+		bool bHull = false; // (her steel groaning: no alarm, and none is hushed with it)
+	};
+	TArray<FAboard> Aboard;
 	void RefilterSounds();
 	TSet<FName> SoundsMissing;
 	TSharedPtr<FJsonObject> Mix;
@@ -760,6 +769,9 @@ private:
 	/** (Row "deepsound".) The beds dipped after a big moment, the far fleets' bed; and the loops of the ships that burn. */
 	void DeepBeds(double Dt);
 	void DeepFires();
+	/** (Row "shipalarm", Battle/ShipAlarm.h.) Each frame: the alarms and shouts due now begun on their ships, those that
+	 * sound moved with them, and one cut short whose ship is lost. */
+	void ShipAlarms();
 	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40), heard
 	 * as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
 	void GunFired(int32 Key, int32 Slot, const FVector& At);

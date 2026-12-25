@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/DeepSound.h"
+#include "Battle/ShipAlarm.h"
 #include "CoreMinimal.h"
 
 class USoundBase;
@@ -8,7 +9,8 @@ class USoundBase;
 /**
  * The battles' sound mix as their scenes read it: Content/Data/Sound/mix.json, and with the ship list's row "deepsound"
  * (-TheaterDeepSound, "Battle sound: deep and dramatic") mix-deep.json laid over it (Battle/DeepSound.h). One reader for
- * the land, the air and the sea, so that all three hear the same mix.
+ * the land, the air and the sea, so that all three hear the same mix. With the row "shipalarm" (-TheaterShipAlarm) on,
+ * mix-alarm.json lies over whichever of the two it is (Battle/ShipAlarm.h).
  */
 namespace BattleMix
 {
@@ -18,6 +20,9 @@ namespace BattleMix
 
 	/** A battle's own rows out of a mix with the deep one laid over it ("sea" or "air"), its dice from Seed. */
 	void ReadKit(const FString& Text, const char* Battle, uint64 Seed, DeepSound::Kit& Out);
+
+	/** The ships' alarms out of the mix, for the sea or the air, their dice from Seed; Out.bOn stays false with the row off. */
+	void ReadAlarm(const FString& Text, bool bAir, uint64 Seed, ShipAlarm::Watch& Out);
 
 	/** A recording made to play round and round, also one first asked for as a one-shot; handed back (null for null). */
 	USoundBase* RoundAndRound(USoundBase* Take);

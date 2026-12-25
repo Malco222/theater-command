@@ -1758,6 +1758,7 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			DeepOpen(MixText);
 		}
+		AlarmOpen(MixText); // (row "shipalarm")
 		if (!Mix.IsValid())
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Air battle: Content/Data/Sound/mix.json is missing: the battle is silent."));
@@ -10521,6 +10522,16 @@ void AAirBattle::PlayEffects()
 				const float After = Metres < 150.0 ? 0.0f : static_cast<float>(FMath::Min(3.0, Metres / 343.0));
 				// (row "deepsound", air.shipHits: on a ship, the blow on her in place of the crump; off, never)
 				const bool bOnShip = E.What == "ship" && SoundShipHit(E.Key, std::string(), E.Size, At);
+				if (S.Alarm.bOn && E.What == "ship") // (row "shipalarm": the class of the ship struck says what is heavy for her)
+				{
+					for (const AirShow::Ship& Hurt : S.Show.Ships())
+					{
+						if (Hurt.Id == E.Key)
+						{
+							S.Alarm.Struck(E.Key, ShipAlarm::HeavyBlow("bomb", E.Size, Hurt.Class), RealT);
+						}
+					}
+				}
 				if (E.Text == "stick" && (RealT - StickHeardAt >= 1.5 || Metres < StickHeardMetres * 0.5))
 				{
 					StickHeardAt = RealT;
@@ -10578,6 +10589,7 @@ void AAirBattle::PlayEffects()
 				Stage->Hit(E.Key, Strike, Now, FString(), ShipStruckSide(E.Key, Strike));
 				FVector Struck = At;
 				Stage->ShipAt(E.Key, Struck);
+				S.Alarm.Struck(E.Key, E.What == "torpedo", RealT); // (row "shipalarm")
 				SoundShipHit(E.Key, E.What, 0.0, Struck); // (row "deepsound": a torpedo's blow, or a bomb's not heard above; off, nothing)
 			}
 			break;
@@ -10587,6 +10599,14 @@ void AAirBattle::PlayEffects()
 				Stage->Sink(E.Key, AirParts::Wide(E.What), E.Size >= 1.0, Now);
 				FVector Lies = At;
 				Stage->ShipAt(E.Key, Lies);
+				if (S.Alarm.bOn) // (row "shipalarm")
+				{
+					S.AlarmSinking.insert(E.Key);
+					if (E.What == "explode" || E.What == "break")
+					{
+						S.Alarm.Lost(E.Key); // (no one is left to sound it)
+					}
+				}
 				if (SoundDeep(S.Deep.BlowUpFor(E.What), Lies, TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking; off, nothing)
 				{
 					SoundDeep(S.Deep.Shed("blowUp", RealT), Lies, TEXT("explosions")); // (and the pieces of her, coming down)
@@ -12200,6 +12220,14 @@ void AAirBattle::EndPlay(const EEndPlayReason::Type Reason)
 		}
 	}
 	DeepEnd(); // (row "deepsound": the loops of what burns)
+	for (const FAboard& One : Aboard) // (row "shipalarm")
+	{
+		if (UAudioComponent* Player = One.Player.Get())
+		{
+			Player->Stop();
+		}
+	}
+	Aboard.Reset();
 	if (OwnEngine)
 	{
 		OwnEngine->Stop();
@@ -12704,6 +12732,7 @@ void AAirBattle::Play(double Real)
 	{
 		DeepFires(); // (row "deepsound")
 	}
+	ShipAlarms(); // (row "shipalarm")
 	const FVector Listener = Eye ? Eye->GetActorLocation() : FVector::ZeroVector;
 	// The flak guns on the ground while a box is in their ring (mix.json air.flak: a gun every `every` seconds).
 	const TSharedPtr<FJsonObject> Flak = AirParts::MixObject(Mix, TEXT("air.flak"));
