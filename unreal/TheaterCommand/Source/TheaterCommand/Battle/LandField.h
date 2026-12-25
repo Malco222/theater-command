@@ -738,6 +738,10 @@ namespace LandField
 		 * over it, a shell hole's thrown soil, to fade into it (a hole's edge was a hard olive outline on a pale field
 		 * of stubble: the second cut's stills, 21 November). Any thread. */
 		Rgb8 ColourAt(double X, double Y) const;
+		/** The same as the surface draws it on the whole (FieldMap::Paint): under snow with the soil and the grass that show
+		 * through it, and the mud the vehicles tore out. For what is as broad as the drawn shapes: a track's mark, or what
+		 * light the field throws back. Elsewhere ColourAt. The first call under snow makes the fields' map. Any thread. */
+		Rgb8 ShownAt(double X, double Y) const;
 		/** What a city has laid over the ground there (LandScape::Region::PavedAt): nothing, a street's setts and flags, or the
 		 * trodden grit, ash and broken brick of a yard behind its houses. Any thread. */
 		enum class Town : uint8_t { None, Setts, Grit };
@@ -824,6 +828,7 @@ namespace LandField
 		/** How many metres from the map's rim what lies over the land comes in (from RimFrom on, over RimOver more): beyond
 		 * the map the tiles' own colours carry it. The surface reckons the same. */
 		static constexpr double RimFrom = 4.0, RimOver = 60.0;
+		/** (under snow made once and kept, for ShownAt) */
 		FieldMap MapFields() const;
 		/**
 		 * A tile's mesh's colours for the painted surface (FieldMap::Paint): at each point what its colour is over its field's
@@ -907,6 +912,7 @@ namespace LandField
 		const char* EarthWord() const;
 
 	private:
+		FieldMap MakeMap() const;
 		struct Impl;
 		std::unique_ptr<Impl> In;
 	};

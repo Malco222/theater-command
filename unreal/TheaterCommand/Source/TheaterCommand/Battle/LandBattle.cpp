@@ -3314,7 +3314,7 @@ bool ALandBattle::Open()
 				Trenches->StandsAt(X, Y, Z, bIn);
 			}
 			return Z;
-		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
+		}, [FieldPtr](double X, double Y) { return FieldPtr->ShownAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
 	S.Ruts.Snow = FieldPtr->SnowLying();
@@ -5118,7 +5118,7 @@ namespace
 		{
 			LandField::Drawn What = LandField::Drawn::Pasture;
 			Painted.HeightAt(X, Y, &What);
-			const auto C = Painted.ColourAt(X, Y);
+			const auto C = Painted.ShownAt(X, Y);
 			return FColor(C.R, C.G, C.B, static_cast<uint8>(What == LandField::Drawn::Water ? 0 : 255)); // (alpha 0: not counted)
 		}, Plan.Cols * Plan.Cell, Plan.Rows * Plan.Cell);
 	}
