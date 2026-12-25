@@ -392,6 +392,9 @@ public:
 	/** Whether a ship that the sea closes over sends up her last air in one great boil (the recipe's churn_last, which
 	 * battle-fx-sea-end.json has: lay that over first). Off unless said. */
 	void LastBreath(bool bOn) { bLastBreath = bOn; }
+	/** With LastBreath a ship's burning oil lies beside her, down the wind (ShipEnd::OilSide), so that a camera close by sees her go and
+	 * not a wall of flames: the middle of ship Id's (world). False: hers burns where she lies, or there is none. */
+	bool OilBeside(int32 Id, FVector& Out) const;
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/**
@@ -509,6 +512,8 @@ private:
 		double BreathesAt = -1.0, BreathesOver = 0.0; // (LastBreath: ShipEnd::LastAir; below 0, not worked out yet)
 		bool bBreathed = false;
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		bool bOilBeside = false; // it burns beside her (OilBeside), here (world)
+		FVector OilAt = FVector::ZeroVector;
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		ShipRock::Rock Rocks;     // (SetRocking) the blows she still moves from
 		ShipRock::Lean Lay;       // (SetRocking) and how she was last laid for them

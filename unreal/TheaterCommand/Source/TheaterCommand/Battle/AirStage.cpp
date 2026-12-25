@@ -2752,12 +2752,39 @@ void AAirStage::BurnOil(FShip& Ship, double Now)
 			}
 			// (one that ran on to where she lies grows hers from there: a grown one would hang where she has never been)
 			const float Since = bAblaze && !Ship.bUnderWay ? static_cast<float>(FMath::Max(180.0, Ship.FirstHitAt >= 0.0 ? Now - Ship.FirstHitAt : 0.0)) : 0.0f;
+			Ship.bOilBeside = bLastBreath && !bAblaze && !Ship.bHarbour && !Ship.bDocked;
+			if (Ship.bOilBeside)
+			{
+				// (over her it would be a wall of flames between her and the camera that stays with her until she is under. Her
+				// model's bow is its -X, so her yaw is her heading and half a turn)
+				const double Heading = FMath::DegreesToRadians(Ship.Yaw + 180.0);
+				const double Downwind = FMath::DegreesToRadians(HeadingToYaw(FMath::DegreesToRadians(SeaDownwind) - StageTurn));
+				const double Side = ShipEnd::OilSide(Heading, Downwind + UE_DOUBLE_PI), Reach = 0.6 * Ship.Long;
+				// (the row "sunk": an oval as long as its reach and 0.4 of that across)
+				const FVector Off = FVector(-FMath::Sin(Heading), FMath::Cos(Heading), 0.0) * (Side * ShipEnd::OilOff(Ship.Beam, Ship.Long, 0.2 * Reach) * UnitsPerMetre);
+				Ship.OilAt = GetActorTransform().TransformPosition(Ship.Base + Off);
+				const FVector Lies = GetActorTransform().TransformVectorNoScale(FVector(FMath::Cos(Heading), FMath::Sin(Heading), 0.0)) * (0.5 * Reach);
+				Effects->ShipFire(238000 + Id, Ship.OilAt, static_cast<float>(Reach), TEXT("sunk"), Lies, 0.0f, 0.0, Since);
+				OilLit.Add(Id, Rank);
+				return;
+			}
 			if (StageParts::OilFire(Effects, 238000 + Id, GetActorTransform().TransformPosition(Ship.Base), static_cast<float>(Ship.Long * 0.6), bAblaze ? TEXT("ablaze") : TEXT("sunk"), Since))
 			{
 				OilLit.Add(Id, Rank);
 			}
 		}
 	}
+}
+
+bool AAirStage::OilBeside(int32 Id, FVector& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->bOilBeside || !OilLit.Contains(Id))
+	{
+		return false;
+	}
+	Out = Ship->OilAt;
+	return true;
 }
 
 double AAirStage::WholeShift(int32 Id)

@@ -139,6 +139,13 @@ namespace ShipEnd
 		return Out;
 	}
 
+	/** Her oil burns on the water beside her, not over her, where the camera stays with her until she is under: down the wind of her,
+	 * where a slick drifts. On which side of her that is, 1 her right and -1 her left (radians, clockwise from north). */
+	inline double OilSide(double Heading, double WindFrom) { return std::sin(WindFrom - Heading) > 0.0 ? -1.0 : 1.0; }
+	/** How far off to that side the middle of it lies, metres from amidships, for a slick that lies along her and is HalfWide
+	 * metres broad each way: clear of her side by a little more than the flames lean and roll. */
+	inline double OilOff(double Beam, double Long, double HalfWide) { return 0.5 * Beam + HalfWide + 6.0 + 0.05 * Long; }
+
 	/** What of it is worth a picture, in her end's own seconds: from when, and until when. */
 	struct Act
 	{
