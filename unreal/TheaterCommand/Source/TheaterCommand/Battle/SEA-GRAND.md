@@ -107,7 +107,7 @@ in 100 of the turned guns the test asks for have one. Then:
 
 Off, or on a ship without a measured file (`Content/Models/Ships/Mounts`), the guns stand as built and all is as before.
 
-### To her very end (row `seaepic`, `-TheaterSeaEpic=1`, OFF until the owner's yes; only with `seagrand` ON)
+### To her very end (row `seaepic`, `-TheaterSeaEpic=1`, ON for the update after Saturday 26 December's; only with `seagrand` ON)
 
 Eight whole battles, watched as section 1 films them, fell short in one way above all: the camera left a sinking ship after a few
 seconds, while she had only begun to lean, and a magazine was seen from so near that most of it was out of the picture. Five shots
