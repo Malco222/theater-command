@@ -4658,8 +4658,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: from the bomb sight and in the look back, streets, roofs, river and fields told apart at a glance, still a grey winter's
    day; the fires and the smoke still the brightest and the darkest things in it. Wrong: a town as bright as the clouds, a square of other brightness
    round the target or the take-off's field, hangars that look dark on pale grass, or white balls over the city.
-190a. **Distant aircraft keep their paint** (release 2, 25 December 2026; the row "Paint on distant aircraft", flyFarPaint, OFF until Brian has
-   seen it; Battle/AirFar.h, AirBattleFar.inl, tools/plane-skins/far.py, Content/Models/Hull/Far; Brian: "find ways to make the graphics in the
+190a. **Distant aircraft keep their paint** (release 2, 25 December 2026; the row "Paint on distant aircraft", flyFarPaint, ON since
+   Brian's pick "Add all three", 25 December, and off again if the Mac shows it wrong or slow; Battle/AirFar.h, AirBattleFar.inl,
+   tools/plane-skins/far.py, Content/Models/Hull/Far; Brian: "find ways to make the graphics in the
    game better but also removing waste"). What was wrong: past 300 m a painted aircraft (items 120 and 125) fell to her model file's far shape,
    one flat colour a point: her camouflage, wear and panel lines went out at once. And that far shape has more triangles than the painted
    level drawn nearer in: a Stuka some 12,000 at 300 m, where close to she has 4,839 on her third level. In a raid nearly every aircraft is past 300 m.
