@@ -1,4 +1,4 @@
-// The painted aircraft past 300 m (Battle/AirFar.h, the row "flyFarPaint", AIR-SCENE.md item 190; Brian, 25 December 2026:
+// The painted aircraft past 300 m (Battle/AirFar.h, the row "flyFarPaint", AIR-SCENE.md item 190a; Brian, 25 December 2026:
 // "find ways to make the graphics in the game better but also removing waste"). tools/plane-skins/far.py takes each painted
 // aircraft's skin down to three levels, Content/Models/Hull/Far/<Kind>.hull; this lays each as the game does, a star on each side
 // of each wing with it:
