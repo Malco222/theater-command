@@ -227,6 +227,7 @@ namespace
 		std::vector<Turret> Turrets;
 		std::vector<uint32_t> Index;
 		float Long = 100.0f, Beam = 10.0f;
+		double Rake = -1.0; // (how far behind the tip of her deck her stem meets the water: her socket "wake.bow")
 		std::string Name; // (her model's)
 		std::vector<ShipGunPlaces::Place> Light; // (her light guns' muzzles: "aa.1" and on)
 	};
@@ -279,6 +280,10 @@ namespace
 		Out.Long = static_cast<float>(Value(Json, "length", 100.0));
 		Out.Beam = static_cast<float>(Value(Json, "beam", 10.0));
 		Out.Name = Stem.substr(Stem.find_last_of('/') + 1);
+		if (const size_t Bow = Json.find("\"wake.bow\""); Bow != std::string::npos)
+		{
+			Out.Rake = 0.5 * Out.Long - std::atof(Json.c_str() + Json.find('[', Bow) + 1);
+		}
 		for (size_t At = Json.find("\"aa."); At != std::string::npos; At = Json.find("\"aa.", At + 1))
 		{
 			const size_t Opens = Json.find('[', At), Ends = Json.find('}', At), Ways = Json.find("\"facing\"", At), Way = Ways < Ends ? Json.find('[', Ways) : std::string::npos;
@@ -401,6 +406,11 @@ namespace
 				FleetWake::Patch P;
 				At >> P.X >> P.Y >> P.WayX >> P.WayY >> P.A >> P.B >> P.Fresh >> P.Old >> P.Smooth >> P.Oil >> P.Up >> P.Hollow >> P.Ragged >> P.Seed;
 				Out.Marks.Patches.push_back(P);
+			}
+			else if (Kind == "scar")
+			{
+				FleetWake::Scar& P = Out.Marks.Scars.emplace_back();
+				At >> P.X >> P.Y >> P.T >> P.Reach >> P.Down >> P.Lasts >> P.bBoil >> P.Seed;
 			}
 			else if (Kind == "oilat")
 			{
@@ -815,6 +825,7 @@ int main(int Argc, char** Argv)
 		One.AheadY = std::sin(Head);
 		One.Long = Her.Long;
 		One.Beam = Her.Beam;
+		One.Rake = Ask.Of("rake", Her.Rake);
 		One.Speed = Speed;
 		One.Made = Ask.Of("made", 1.0);
 		double X = ShipX - One.AheadX * 0.48 * Her.Long, Y = ShipY - One.AheadY * 0.48 * Her.Long, H = Head;
@@ -926,6 +937,29 @@ int main(int Argc, char** Argv)
 		{
 			std::printf("%s cannot be read\n", Ask.Debris.c_str());
 			return 1;
+		}
+		// The foam their columns leave: painted into the new sea's water, as ASeaBattle does it. Another kit lets the same shells fall
+		// first, since the pictures of the water are drawn before anything on it. ("keepfoam=1": laid as flat pieces, as before)
+		if (Ask.Of("stage", 0.0) <= 0.0 && !Shells.empty() && Ask.Of("keepfoam", 0.0) <= 0.0)
+		{
+			const auto Falls = std::make_unique<KitFires::Scene>();
+			if (Falls->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [](double, double) { return 0.0; }, 0.0, 0.0, Ask.Over) && (Ask.Water.empty() || Falls->Film(Ask.Water)))
+			{
+				Kit->Kit.SetSeaTakesFoam(true);
+				Falls->Kit.SetSeaTakesFoam(true);
+				std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+				for (const Struck& S : Shells)
+				{
+					Falls->Kit.Shell(0.0, TheaterFx::Vec(S.North, S.East, 0.0), S.Row.c_str(), "water", false, S.Inboard < 0.0 ? TheaterFx::Vec() : TheaterFx::Vec(std::sin(S.Inboard * Deg), std::cos(S.Inboard * Deg), 0.0));
+					Left.clear();
+					Falls->Kit.TakeSeaFoam(Left);
+					for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+					{
+						Marks.Scars.push_back({ Is.At.Y, Is.At.X, Marks.Now - S.Age, Is.Reach, Is.Down, Is.Lasts, Is.bBoil, static_cast<int>(Marks.Scars.size()) });
+						std::printf("foam left by %s: %.0f m out, the column down after %.1f s, white for %.1f s, gone after %.0f s\n", S.Row.c_str(), Is.Reach, Is.Down, Is.Lasts, Marks.Scars.back().Ends() - Marks.Scars.back().T);
+					}
+				}
+			}
 		}
 		int Id = static_cast<int>(Ask.Of("lit", 1.0));
 		for (FleetSea::Fire& Burning : Fires)

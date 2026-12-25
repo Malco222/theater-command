@@ -9,6 +9,7 @@
 //        (from=SECONDS: nothing is laid before that moment, for a second look at one that failed)
 #include "marks_shim.h"
 
+#include "../fx_lamps/fx_lamps_recipe.h"
 #include "Battle/FleetSeaCore.h"
 #include "Battle/FleetWake.h"
 #include "Battle/SeaFeed.h"
@@ -16,6 +17,7 @@
 #include "Battle/SeaMarksPool.h"
 #include "Battle/SeaOil.h"
 #include "Battle/SeaShow.h"
+#include "Battle/SeaSplashRows.h"
 
 #include <algorithm>
 #include <array>
@@ -67,10 +69,55 @@ public:
 };
 
 /** The effects kit (Effects/BattleEffects.h), as the burning oil asks it where its flames stand: an oval turned by its
- * number, told only from the third time it is asked on (as while the kit is still drawing). */
+ * number, told only from the third time it is asked on (as while the kit is still drawing). And the foam that shells leave in
+ * the sea, told by the kit itself (Effects/TheaterFxCore) out of the game's recipe. */
 class FBattleEffects
 {
 public:
+	struct FFoamLeft
+	{
+		FVector At = FVector::ZeroVector;
+		double Born = 0.0, Reach = 0.0, Down = 0.0, Lasts = 0.0;
+		bool bBoil = false;
+	};
+	bool Begin(const std::string& Folder)
+	{
+		for (const std::string& Name : { std::string("battle-fx.json"), std::string(SeaSplashRows::SplashesFile) })
+		{
+			std::ifstream File(Folder + Name);
+			std::stringstream Text;
+			Text << File.rdbuf();
+			LandJson::Json Parsed;
+			std::string Error;
+			if (!LandJson::Parse(Text.str(), Parsed, Error)) return false;
+			Book.Walk(Parsed, "");
+		}
+		Core.Setup(&Book, [](void*, double, double) { return 0.0; }, nullptr, 23);
+		Core.SetFilm(true, true);
+		Core.SetFilmWater(true);
+		return true;
+	}
+	void SetSeaTakesFoam(bool bOn) { Core.SetSeaTakesFoam(bOn); }
+	/** A shell in the sea, World in the game's units: its foam, and how far that reaches (0: none was told). */
+	double Shell(double T, const FVector& World, const char* Row)
+	{
+		const size_t Had = Left.size();
+		Core.Shell(T, TheaterFx::Vec(World.X / 100.0, World.Y / 100.0, 0.0), Row, "water");
+		Core.TakeSeaFoam(Left);
+		if (++Fell % 128 == 0) Core.Clear(); // (none of their columns is drawn here)
+		return Left.size() > Had ? Left.back().Reach : 0.0;
+	}
+	bool TakeSeaFoam(TArray<FFoamLeft>& Into)
+	{
+		Into.Reset();
+		for (const TheaterFx::Battle::SeaFoamLeft& Is : Left) Into.Add(FFoamLeft{ FVector(Is.At.X, Is.At.Y, Is.At.Z) * 100.0, Is.Born, Is.Reach, Is.Down, Is.Lasts, Is.bBoil });
+		Left.clear();
+		return Into.Num() > 0;
+	}
+	std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+	int Fell = 0;
+	TheaterFx::Battle Core;
+	FxLamps::JsonRecipe Book;
 	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
 	{
 		if (++Asked[Id] < 3) return false;
@@ -90,7 +137,7 @@ public:
 	TSharedPtr<FSeaBattleState> State;
 	std::unique_ptr<FFleetSeaSheet> RealSea = std::make_unique<FFleetSeaSheet>();
 	double UnitsPerMetre = 100.0, WakeStrength = 1.0, RealT = 0.0;
-	TMap<int32, double> DrawnLong;
+	TMap<int32, double> DrawnLong, DrawnRake;
 	TMap<int32, FBreakUp> Breaks;
 	TMap<int32, TArray<FWakePoint>> Wakes;
 	TMap<int32, FTrackLine> Tracks;
@@ -138,6 +185,11 @@ public:
 	void LayOil();
 	void GatherWakes(FleetWake::Scene& Into);
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+	std::vector<FleetWake::Scar> SeaScars;
+	int32 SeaScarsTold = 0;
+	static constexpr size_t MostSeaScars = 256;
+	static constexpr double LeastSeaScar = 1.5;
+	void TakeSeaScars(bool bPaints);
 	void LayRealSea();
 	void LightRealSea();
 	FVector World(double X, double Y, double Z) const;
@@ -175,6 +227,66 @@ namespace
 			if (!std::isfinite(V)) return false;
 		}
 		return true;
+	}
+
+	/** Single ships under way in today's sea, at several speeds, seen from off the bow and from beside (the Mac's pictures of 24 to 25
+	 * December 2026 showed the bow wave as one solid white strip, cut off square ahead of the ship, with her dark side under it). */
+	void BowWaves(Rule& Begins, Rule& Broken, Rule& Clad)
+	{
+		struct Kind { double Long, Beam, Rake; };
+		int Key = 0;
+		double White = 0.0, Solid = 0.0;
+		for (const Kind& Of : { Kind{ 215.0, 30.0, 6.0 }, Kind{ 114.0, 11.0, 4.5 }, Kind{ 204.0, 20.7, 11.0 }, Kind{ 134.0, 17.4, 1.6 }, Kind{ 263.0, 38.9, -1.0 } })
+		{
+			for (const double Speed : { 7.0, 10.0, 13.0, 16.0 })
+			{
+				for (const double Off : { 0.5, 1.4 })
+				{
+					FleetWake::Scene Sea;
+					Sea.Now = 100.0;
+					FleetWake::Ship& Her = Sea.Ships.emplace_back();
+					Her.Key = ++Key;
+					Her.Long = Of.Long;
+					Her.Beam = Of.Beam;
+					Her.Rake = Of.Rake;
+					Her.Speed = Speed;
+					Her.Made = 1.0;
+					for (double S = 900.0; S >= 0.0; S -= 15.0) Her.Path.push_back({ 0.0, -0.48 * Of.Long - S, 100.0 - S / Speed, 2000.0 - S, 1.0, Speed });
+					SeaFoam::Look By;
+					By.EyeX = 200.0 * std::sin(Off);
+					By.EyeY = 0.5 * Of.Long + 200.0 * std::cos(Off);
+					By.EyeZ = 12.0;
+					By.WayX = -std::sin(Off);
+					By.WayY = -std::cos(Off);
+					SeaFoam::Sheet Foam;
+					SeaFoam::Lay(Sea, By, Foam);
+					const double Stem = 0.5 * Of.Long - FleetWake::StemAft(Her);
+					double Face = 0.0, Bare = 0.0;
+					for (size_t K = 0; K + 2 < Foam.Index.size(); K += 3)
+					{
+						const SeaFoam::Point &A = Foam.Points[static_cast<size_t>(Foam.Index[K])], &B = Foam.Points[static_cast<size_t>(Foam.Index[K + 1])], &C = Foam.Points[static_cast<size_t>(Foam.Index[K + 2])];
+						const double X = (A.X + B.X + C.X) / 3.0, Y = (A.Y + B.Y + C.Y) / 3.0, Fresh = (A.Fresh + B.Fresh + C.Fresh) / 3.0, Old = (A.Old + B.Old + C.Old) / 3.0;
+						const double Size = 0.5 * std::fabs((B.X - A.X) * (C.Y - A.Y) - (C.X - A.X) * (B.Y - A.Y)), Aft = Stem - Y;
+						Begins.Ask(Y < Stem + 1.0 || std::max(Fresh, Old) < 0.02, Speed, Key);
+						if (Speed > 9.0 && X > 0.0 && Aft > 0.10 * Of.Long && Aft < 0.40 * Of.Long)
+						{
+							White += Fresh > 0.30 ? Size : 0.0;
+							Solid += Fresh > 0.80 ? Size : 0.0;
+						}
+						// (the wave's outer side: what falls outward, as much of it as stands up in the picture)
+						const double High = std::max({ A.Z, B.Z, C.Z }) - std::min({ A.Z, B.Z, C.Z });
+						const SeaFoam::Point& Top = A.Z >= B.Z && A.Z >= C.Z ? A : B.Z >= C.Z ? B : C;
+						if (X > FleetWake::BowCrest(Of.Long, Of.Beam, Aft) - 0.1 && X > Top.X + 0.05 && Aft > 0.02 * Of.Long && Aft < 0.12 * Of.Long && High > 0.15)
+						{
+							Face += High;
+							Bare += std::max(Fresh, Old) < 0.30 ? High : 0.0;
+						}
+					}
+					Clad.Ask(Speed < 9.0 || (Face > 0.0 && Bare < 0.15 * Face), Speed, Key);
+				}
+			}
+		}
+		Broken.Ask(White > 100.0 && Solid < 0.10 * White, 0.0, static_cast<int>(1000.0 * Solid / std::max(White, 1.0)));
 	}
 
 	/** The wakes as the game draws them, the long part astern from pictures kept for up to half a second (FleetWake::Rota),
@@ -342,6 +454,7 @@ namespace
 		}
 		for (const FleetWake::Track& T : S.Tracks) F << "track " << T.HeadX << ' ' << T.HeadY << ' ' << T.WayX << ' ' << T.WayY << ' ' << T.Run << ' ' << T.Strong << ' ' << T.Along << '\n';
 		for (const FleetWake::Patch& P : S.Patches) F << "patch " << P.X << ' ' << P.Y << ' ' << P.WayX << ' ' << P.WayY << ' ' << P.A << ' ' << P.B << ' ' << P.Fresh << ' ' << P.Old << ' ' << P.Smooth << ' ' << P.Oil << ' ' << P.Up << ' ' << P.Hollow << ' ' << P.Ragged << ' ' << P.Seed << '\n';
+		for (const FleetWake::Scar& P : S.Scars) F << "scar " << P.X << ' ' << P.Y << ' ' << P.T << ' ' << P.Reach << ' ' << P.Down << ' ' << P.Lasts << ' ' << P.bBoil << ' ' << P.Seed << '\n';
 		for (const FleetWake::OilPoint& P : S.Oil.Points) F << "oilat " << P.X << ' ' << P.Y << ' ' << P.Thick << ' ' << P.Thin << ' ' << P.Old << '\n';
 		for (size_t K = 0; K + 2 < S.Oil.Index.size(); K += 3) F << "oilof " << S.Oil.Index[K] << ' ' << S.Oil.Index[K + 1] << ' ' << S.Oil.Index[K + 2] << '\n';
 		for (const FFleetSeaSheet::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Ax << ' ' << One.Ay << ' ' << One.Bx << ' ' << One.By << ' ' << One.Bright << '\n';
@@ -383,6 +496,13 @@ int main(int Argc, char** Argv)
 	AAirStage Stage;
 	Stage.Hurt = static_cast<int32>(Num("hurt", -1.0));
 	G.Stage = &Stage;
+	// (the recipe lies beside the battles: Content/Data/SeaBattles, Content/Effects)
+	const std::string Battles = std::string(Argv[1]).substr(0, std::string(Argv[1]).find_last_of('/') + 1);
+	if (!G.Effects->Begin(Battles + "../../Effects/"))
+	{
+		std::printf("cannot read the effects kit's recipe\n");
+		return 1;
+	}
 	G.State->EndT = Rec.Views.back().Head.T;
 	SeaShow::Show& Show = G.State->Show;
 	Show.SetField(Rec.Board);
@@ -403,7 +523,14 @@ int main(int Argc, char** Argv)
 		FoamStrip{ "torn foam: a point on the mesh for each of the sheet's, laid after what was there" },
 		OilPoints{ "oil: every point a number, on the board, its shares within 0 and 1" }, OilCornered{ "oil: every triangle's corners among this frame's points, and a point on the mesh for each of the net's" },
 		OilNone{ "oil: none where no ship is holed and none went down" }, OilBehind{ "oil: at the stern of every ship holed ten seconds ago and making way" }, OilLies{ "oil: over the middle of every slick" },
+		BowBegins{ "torn foam: none of a ship's lies ahead of where her stem meets the water" }, BowBroken{ "torn foam: a bow wave is no solid strip from a tenth of her length on (under a tenth of its white is)" }, BowClad{ "torn foam: its outer side is foam from the crest down (under a sixth of it bare)" },
+		Scarred{ "a shell that falls in the sea leaves its foam there, from that moment on" }, ScarsWhole{ "every such foam is a number, on the board, once, and gone when its time is up" }, ScarsFew{ "never more of them than the sea is given room for" },
 		OilSteady{ "oil: no place of a trail goes from bare to black between two pictures" }, OilThins{ "oil: the torn foam lies where it did without it, and is nowhere thicker" };
+	BowWaves(BowBegins, BowBroken, BowClad);
+	size_t MostScars = 0;
+	long long ShellsFell = 0;
+	std::map<int32, double> Churned;
+	std::unique_ptr<FleetWake::Scene> ScarsMost; // (the moment with the most of them, to be drawn at the end)
 	size_t MostOil = 0;
 	double OilTook = 0.0, OilLongest = 0.0, OilFoldedMost = 0.0;
 	long long OilLaid = 0, OilHeld = 0, FoamOvers = 0;
@@ -476,6 +603,43 @@ int main(int Argc, char** Argv)
 			else if (E.Kind == SeaShow::FxKind::OilFire && E.What != "sunk")
 			{
 				G.SeaFires.Add(SeaParts::OilIds + E.Key, ASeaBattle::FSeaFire{ FVector2D(E.At.X, E.At.Y), E.Size, T - E.Since, E.Until });
+			}
+			else if (E.Kind == SeaShow::FxKind::Splash || E.Kind == SeaShow::FxKind::NearMiss)
+			{
+				const char* const Row = E.Kind == SeaShow::FxKind::Splash ? SeaSplashRows::Shell(E.What, E.Size, true) : SeaSplashRows::NearMiss(E.What, true);
+				ShellsFell += G.Effects->Shell(T, G.World(E.At.X, E.At.Y, 0.0), Row) >= ASeaBattle::LeastSeaScar ? 1 : 0;
+			}
+		}
+		Show.Effects.clear(); // (each is played once, as ASeaBattle::PlayEffects does)
+		// (and the water that heaves along a ship going down: AAirStage::MoveShip's churn, every five seconds or so)
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Doing != SeaShow::Fate::Sinking || Ship.Class == "ss" || (Churned.count(Ship.Key) && T < Churned[Ship.Key] + 5.0) || Ship.Down > 0.8) continue;
+			Churned[Ship.Key] = T;
+			const FVector2D Bow = SeaParts::Ahead(Ship.Heading);
+			for (int K = -1; K <= 1; ++K) ShellsFell += G.Effects->Shell(T, G.World(Ship.At.X + Bow.X * 0.3 * K * Ship.Long, Ship.At.Y + Bow.Y * 0.3 * K * Ship.Long, 0.0), "churn") >= ASeaBattle::LeastSeaScar ? 1 : 0;
+		}
+		{
+			const int32 Before = G.SeaScarsTold;
+			const std::vector<TheaterFx::Battle::SeaFoamLeft> Told = G.Effects->Left;
+			G.TakeSeaScars(true);
+			int32 Kept2 = 0;
+			for (const TheaterFx::Battle::SeaFoamLeft& Is : Told)
+			{
+				if (Is.Reach < ASeaBattle::LeastSeaScar) continue;
+				++Kept2;
+				const FVector At = G.BoardOf(FVector(Is.At.X, Is.At.Y, 0.0) * 100.0);
+				bool bThere = false;
+				for (const FleetWake::Scar& Made : G.SeaScars) bThere = bThere || (std::hypot(Made.X - At.X, Made.Y - At.Y) < 0.01 && Made.T == Is.Born && Made.Reach == Is.Reach);
+				Scarred.Ask(bThere && std::fabs(Is.Born - T) < 1.0, T, Before);
+			}
+			Scarred.Ask(G.SeaScarsTold == Before + Kept2, T, Before);
+			ScarsFew.Ask(G.SeaScars.size() <= ASeaBattle::MostSeaScars, T, static_cast<int>(G.SeaScars.size()));
+			int Last = -1;
+			for (const FleetWake::Scar& Is : G.SeaScars)
+			{
+				ScarsWhole.Ask(Fine({ Is.X, Is.Y, Is.T, Is.Reach, Is.Down, Is.Lasts }) && std::fabs(Is.X) < 4.0 * Rec.Board.Size + 100000.0 && std::fabs(Is.Y) < 4.0 * Rec.Board.Size + 100000.0 && Is.Ends() > T && Is.Reach < 80.0 && Is.Down > 0.0 && Is.Lasts > 0.0 && Is.Seed > Last, T, Is.Seed);
+				Last = Is.Seed;
 			}
 		}
 		for (const SeaShow::ShipOut& Ship : Show.Ships())
@@ -746,15 +910,49 @@ int main(int Argc, char** Argv)
 		MostShips = std::max(MostShips, S.Ships.size());
 		MostTracks = std::max(MostTracks, S.Tracks.size());
 		MostPatches = std::max(MostPatches, S.Patches.size());
+		Scarred.Ask(S.Scars.size() == G.SeaScars.size(), T, static_cast<int>(S.Scars.size()));
+		if (S.Scars.size() > MostScars)
+		{
+			MostScars = S.Scars.size();
+			ScarsMost = std::make_unique<FleetWake::Scene>(S);
+		}
 		MostSteps = std::max(MostSteps, Steps);
 		MostFires = std::max(MostFires, G.RealSea->Fires.Num());
 	}
-	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &OilDrawn, &Shares, &Drawn, &FoamPoints, &FoamCorners, &FoamFlat, &FoamEach, &FoamStrip,
+	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &OilDrawn, &Shares, &Drawn, &Scarred, &ScarsWhole, &ScarsFew, &FoamPoints, &FoamCorners, &FoamFlat, &FoamEach, &BowBegins, &BowBroken, &BowClad, &FoamStrip,
 			 &OilPoints, &OilCornered, &OilNone, &OilBehind, &OilLies, &OilSteady, &OilThins })
 	{
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
 	}
 	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
+	if (ScarsMost)
+	{
+		// (what they cost where they lie closest together, as the near window and the broad one draw them)
+		double X = 0.0, Y = 0.0, Tooks[2][2] = {};
+		int Most = 0;
+		for (const FleetWake::Scar& A : ScarsMost->Scars)
+		{
+			int Near = 0;
+			for (const FleetWake::Scar& B : ScarsMost->Scars) Near += std::hypot(A.X - B.X, A.Y - B.Y) < 200.0 ? 1 : 0;
+			if (Near > Most) { Most = Near; X = A.X; Y = A.Y; }
+		}
+		FleetWake::Scene Bare = *ScarsMost;
+		Bare.Scars.clear();
+		for (int K = 0; K < 2; ++K)
+		{
+			for (int Turn = 0; Turn < 5; ++Turn)
+			{
+				for (int With = 0; With < 2; ++With)
+				{
+					const auto Start = std::chrono::steady_clock::now();
+					(K ? BroadPane : NearPane).Draw(With ? *ScarsMost : Bare, X, Y, K ? 4000.0 : 400.0);
+					const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count();
+					Tooks[K][With] = Turn ? std::min(Tooks[K][With], Ms) : Ms;
+				}
+			}
+		}
+		std::printf("  note  shells' foam: %lld shells left some, at the most %zu lie at once at %.0f s, %d of them within 200 m; the near picture there %.2f ms, %.2f with them, the broad one %.2f and %.2f\n", ShellsFell, MostScars, ScarsMost->Now, Most, Tooks[0][0], Tooks[0][1], Tooks[1][0], Tooks[1][1]);
+	}
 	std::printf("  note  the oil: %zu holes it runs out of, oil on the sea in %.0f%% of the pictures, at the most %zu points; %.3f ms to lay (longest %.2f), the foam over it %.3f; at the most %.4f of it folded over where she turned\n", MostLeaks, 100.0 * static_cast<double>(OilHeld) / static_cast<double>(std::max(1LL, OilLaid)), MostOil, OilTook / static_cast<double>(std::max(1LL, OilLaid)), OilLongest, FoamOverOil / static_cast<double>(std::max(1LL, FoamOvers)), OilFoldedMost);
 	std::printf("  note  the torn foam: at the most %zu points (%zu on the whole) and %zu triangles; %.3f ms to lay (longest %.2f); at the most %.6f of all of it folded, %.6f of one ship's\n", MostFoam, SumFoam / static_cast<size_t>(std::max<long long>(1, FoamLaid)), MostCorners / 3, FoamTook / static_cast<double>(std::max<long long>(1, FoamLaid)), FoamLongest, FoldedMost, FoldedEach);
 	{

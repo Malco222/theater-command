@@ -404,6 +404,11 @@ int main()
 				UnderFlames(Slick, 20.0, 3.0, -2.0, 11.0, 1.0);
 				Of.Patches.push_back(Slick);
 			}
+			for (int S = 0; S < (Kind == 1 || Kind == 4 ? 0 : 5); ++S)
+			{
+				// (shells that fell round there in the last minute, one of them half over the picture's edge)
+				Of.Scars.push_back({ X + (S == 4 ? 0.5 * Size : 45.0 * S - 80.0), Y - 30.0 * S, Of.Now - 2.0 - 11.0 * S, 9.0 + 6.0 * S, 4.0 + S, 8.0 + 2.0 * S, S == 3, K + S });
+			}
 			Used.Draw(Of, X, Y, Size);
 			Window New(512), Shared(512);
 			New.Draw(Of, X, Y, Size);
@@ -462,6 +467,68 @@ int main()
 		++Checks;
 		Failed += bGood ? 0 : 1;
 		std::printf("  %s  the edge of a long wake, a window of %.0f m: %.1f to %.1f m from her path, at the most %.2f m aside for a metre along\n", bGood ? "ok  " : "FAIL", Size, Least, Most, Jump);
+	}
+
+	// The foam a shell leaves: there from when it strikes, gone when its time is up, growing and going without a jump; a torn sheet
+	// with the water in it and none cut out of paper; within its reach; and as much of it in a broad picture as in a near one.
+	for (const Scar& Fell : { Scar{ 3.0, -5.0, 100.0, 30.0, 9.5, 17.0, false, 5 }, Scar{ 3.0, -5.0, 100.0, 15.0, 6.3, 13.0, false, 2 }, Scar{ 3.0, -5.0, 100.0, 9.0, 3.9, 7.6, false, 3 }, Scar{ 3.0, -5.0, 100.0, 12.0, 6.0, 9.0, true, 8 } })
+	{
+		const double Size = 12.0 * Fell.Reach, Broads = 3000.0;
+		Window In(256), Was(256), Broad(1024);
+		Scene Of;
+		Of.Scars.push_back(Fell);
+		double Jump = 0.0, Sheet = 0.0, Out = 0.0, Most = 0.0, MostAt = 0.0, Apart = 0.0;
+		bool bEmpty = true, bHere = true;
+		auto White = [](const Window& From, size_t At) { return std::max(From.Marks()[At] / 255.0, From.Marks()[At + 1] / 255.0); };
+		auto All = [&White](const Window& From, double Across)
+		{
+			double Sum = 0.0;
+			for (size_t At = 0; At < static_cast<size_t>(From.Side()) * static_cast<size_t>(From.Side()) * 4; At += 4) { Sum += White(From, At); }
+			return Sum * Across * Across / (static_cast<double>(From.Side()) * From.Side());
+		};
+		for (const double T : { Fell.T - 0.1, Fell.Ends() + 0.01 })
+		{
+			Of.Now = T;
+			In.Draw(Of, 0.0, 0.0, Size);
+			bEmpty = bEmpty && !In.Any();
+		}
+		bool bHas = false;
+		for (double T = Fell.T + 0.05; T < Fell.Ends(); T += T < Fell.T + Fell.Down ? 0.1 : 0.4)
+		{
+			Of.Now = T;
+			In.Draw(Of, 0.0, 0.0, Size);
+			bHere = bHere && (In.Any() || T > Fell.Ends() - 1.0);
+			const double Step = Size / 256.0;
+			double Solid = 0.0, Lies = 0.0, Change = 0.0;
+			for (int K = 0; K < 256 * 256; ++K)
+			{
+				const size_t At = 4 * static_cast<size_t>(K);
+				const double Much = White(In, At), Off = std::hypot((K % 256 - 127.5) * Step - Fell.X, (K / 256 - 127.5) * Step - Fell.Y);
+				Out = Much > 0.0 ? std::max(Out, Off / Fell.Reach) : Out;
+				Lies += Much > 0.2 ? 1.0 : 0.0;
+				// (from there on the ink draws a sheet without a hole: FleetSeaInk.inl's White)
+				Solid += In.Marks()[At] > 0.80 * 255.0 || In.Marks()[At + 1] > 0.71 * 255.0 ? 1.0 : 0.0;
+				Change = bHas ? std::max(Change, std::fabs(Much - White(Was, At))) : 0.0;
+			}
+			Jump = std::max(Jump, T > Fell.T + 0.5 ? Change : 0.0);
+			Sheet = Lies > 200.0 ? std::max(Sheet, Solid / Lies) : Sheet;
+			const double Foam = All(In, Size);
+			if (Foam > Most) { Most = Foam; MostAt = T - Fell.T; }
+			std::swap(In, Was);
+			bHas = true;
+		}
+		for (const double After : { 1.0, 0.8 * Fell.Down, Fell.Down + 1.5 * Fell.Lasts })
+		{
+			Of.Now = Fell.T + After;
+			In.Draw(Of, 0.0, 0.0, Size);
+			Broad.Draw(Of, 0.0, 0.0, Broads);
+			Apart = std::max(Apart, std::fabs(All(Broad, Broads) / All(In, Size) - 1.0));
+		}
+		const bool bGood = bEmpty && bHere && Jump < 1.1 / Fell.Down && Sheet < 0.5 && Out > 0.9 && Out < 1.7 && MostAt > 0.6 * Fell.Down && MostAt < Fell.Down + Fell.Lasts && Apart < 0.25;
+		++Checks;
+		Failed += bGood ? 0 : 1;
+		std::printf("  %s  the foam %s of %.0f m leaves: %s before and after its time, %s during it; most of it after %.1f s; at the most %.2f more or less from one picture to the next, %.0f %% of it a sheet without a hole, out to %.2f of its reach, %.0f %% more or less of it in a broad picture\n",
+			bGood ? "ok  " : "FAIL", Fell.bBoil ? "a boil" : "a column", Fell.Reach, bEmpty ? "none" : "SOME", bHere ? "there" : "MISSING", MostAt, Jump, 100.0 * Sheet, Out, 100.0 * Apart);
 	}
 
 	// Oil: as much of it as was laid, no more and no less where its triangles meet, and a trail finer than a point of the broad

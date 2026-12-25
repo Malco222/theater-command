@@ -6,7 +6,7 @@
 
 /**
  * WHAT THE SHIPS DO TO THE SEA (Brian, 23 December 2026: "lets make the water more real"): bow waves, the white water
- * along a hull, the churned water her screws leave, the arms of her wave, torpedo tracks, boils and oil, in plain C++20
+ * along a hull, the churned water her screws leave, the arms of her wave, torpedo tracks, boils, the scars that shells leave and oil, in plain C++20
  * with no engine (Tools/fleet_sea tests and draws it).
  *
  * Until now each was a flat white strip laid on a flat sea. Here they are part of the water itself: they are painted into
@@ -41,9 +41,14 @@ namespace FleetWake
 		double X = 0.0, Y = 0.0;         // her middle
 		double AheadX = 0.0, AheadY = 1.0;
 		double Long = 100.0, Beam = 10.0, Speed = 0.0, Made = 0.0;
+		double Rake = -1.0;              // how far behind the tip of her deck her stem meets the water (metres; below 0 not told: StemAft)
 		bool bUnderWay = true;           // (false: only her old wake is drawn)
 		std::vector<Step> Path;          // oldest first
 	};
+	/** A ship's Rake, or where it is not told most warships' (a thirtieth of her length: 5.6 m on the 215 m battleship, 4.4 m on the
+	 * 114 m destroyer; Japanese cruisers have half as much again, merchantmen a third of it). Her bow overhangs the water by so
+	 * much, and foam that begins under the tip of her deck lies ahead of her. */
+	double StemAft(const Ship& Of);
 	/** A torpedo's track: from its (unseen) torpedo back. */
 	struct Track
 	{
@@ -61,6 +66,19 @@ namespace FleetWake
 	/** A patch made the oil that burns under flames: they stand on an oval of the half axes (Ax, Ay) and (Bx, By), metres on
 	 * the board, and the oil reaches a little further. Much: how far it has spread (0 to 1). */
 	void UnderFlames(Patch& Oil, double Ax, double Ay, double Bx, double By, double Much);
+	/** What a column of water leaves in the sea when it falls back (a shell's, a bomb's, a torpedo's: the effects kit tells of each,
+	 * TheaterFx::Battle::SeaFoamLeft): the white boil round its foot while it stands and falls, and then a pale scar of old foam that
+	 * tears into rags and is gone after four times as long as its white lasted. */
+	struct Scar
+	{
+		double X = 0.0, Y = 0.0, T = 0.0; // where, and when it was thrown up (the battle's seconds)
+		double Reach = 10.0;              // how far out its foam comes (metres)
+		double Down = 5.0, Lasts = 12.0;  // when its water is back in the sea, and how long its foam is white after that (seconds)
+		bool bBoil = false;               // (no column: the water that heaves round a ship going down)
+		int Seed = 0;
+		double Ends() const { return T + Down + 4.0 * Lasts; }
+	};
+
 	/** A point of the oil that lies on the sea out of holed and sunken ships (Battle/SeaOil lays it, the same for both seas). */
 	struct OilPoint
 	{
@@ -83,14 +101,16 @@ namespace FleetWake
 		std::vector<Ship> Ships;
 		std::vector<Track> Tracks;
 		std::vector<Patch> Patches;
+		std::vector<Scar> Scars;
 		OilNet Oil;
 	};
 
-	/** A ship at one place of her path: X metres aft of her stem, Age seconds since her stern passed it (0 beside her). */
+	/** A ship at one place of her path: X metres aft of the tip of her deck, Age seconds since her stern passed it (0 beside her). */
 	struct By
 	{
 		double Long = 100.0, Beam = 10.0, Speed = 10.0, Made = 1.0;
 		double X = 0.0, Age = 0.0;
+		double Rake = 0.0;  // how far behind that tip her stem meets the water
 		double Point = 0.3; // how fine the picture is (metres a point)
 	};
 	/** All that holds across her path there, worked out once for the end of each stretch of it. */
@@ -106,7 +126,7 @@ namespace FleetWake
 		float Roll = 0, Unit = 0, Fade = 0, Sternward = 0, Breaks = 0, Clear = 0, Widest = 1; // her arms and rollers
 	};
 	Lane LaneBy(const By& Her);
-	/** Her half breadth at the water X metres aft of her stem. */
+	/** Her half breadth at the water X metres aft of her stem, where that meets the water. */
 	double HullHalf(double Long, double Beam, double X);
 	/** How high her bow wave stands (metres), and where its crest runs, out from her middle line X metres aft of her stem. */
 	double BowRise(double Speed, double Made);
@@ -203,6 +223,7 @@ namespace FleetWake
 		void LayShip(const Ship& Of, double Now, Strip& Into, const Parting* Shared);
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
+		void LayScar(const Scar& Of, double Now, Strip& Into);
 		void LayOil(const OilNet& Of, Strip& Into);
 	};
 

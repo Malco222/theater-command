@@ -147,8 +147,14 @@ namespace FleetWake
 		{
 			return 0.15;
 		}
-		const double Fore = std::pow(std::min(1.0, T / 0.38), 0.72), Aft = T > 0.72 ? 1.0 - 0.32 * std::pow((T - 0.72) / 0.28, 2.0) : 1.0;
+		// (the ships' own models at the water, 25 December 2026: within a metre of it from 3 to 50 m behind the stem on 34 of the 44)
+		const double Fore = std::pow(std::min(1.0, T / 0.38), 0.80), Aft = T > 0.72 ? 1.0 - 0.32 * std::pow((T - 0.72) / 0.28, 2.0) : 1.0;
 		return std::max(0.5 * Beam * 0.95 * Fore * Aft, 0.15);
+	}
+
+	double StemAft(const Ship& Of)
+	{
+		return Of.Rake >= 0.0 ? std::min(Of.Rake, 0.1 * Of.Long) : 0.034 * Of.Long;
 	}
 
 	double BowRise(double Speed, double Made)
@@ -181,8 +187,9 @@ namespace FleetWake
 	Lane LaneBy(const By& Her)
 	{
 		Lane Out;
-		const double L = Her.Long, B = Her.Beam, V = std::max(Her.Speed, 0.5), M = std::clamp(Her.Made, 0.0, 1.0), X = Her.X;
-		const double Quick = std::clamp(V / 13.0, 0.0, 1.25), Astern = X - L, Back = std::max(Astern, 0.0);
+		// (X from here on is told from where her stem meets the water; what her stern makes keeps its own place)
+		const double L = Her.Long, B = Her.Beam, V = std::max(Her.Speed, 0.5), M = std::clamp(Her.Made, 0.0, 1.0), X = Her.X - Her.Rake;
+		const double Quick = std::clamp(V / 13.0, 0.0, 1.25), Astern = Her.X - L, Back = std::max(Astern, 0.0);
 		auto F = [](double A) { return static_cast<float>(A); };
 		// (nothing is drawn finer than the picture's own points: a line thinner than that is drawn as wide, and as much fainter)
 		const double Fine = 0.8 * Her.Point;
@@ -585,6 +592,10 @@ namespace FleetWake
 		{
 			LayTrack(One, In);
 		}
+		for (const Scar& One : Of.Scars)
+		{
+			LayScar(One, Of.Now, In);
+		}
 		LayOil(Of.Oil, In);
 		for (const Patch& One : Of.Patches)
 		{
@@ -853,6 +864,7 @@ namespace FleetWake
 				By Her;
 				Her.Long = L;
 				Her.Beam = Of.Beam;
+				Her.Rake = StemAft(Of);
 				Her.Point = Cell;
 				Her.X = A.Back + (B.Back - A.Back) * Share;
 				Her.Speed = A.Speed + (B.Speed - A.Speed) * Share;
@@ -1154,6 +1166,97 @@ namespace FleetWake
 			}
 		}
 		Into.bOil = Into.bOil || Of.Oil > 0.0;
+	}
+
+	namespace
+	{
+		/** How ragged a scar is from place to place, 0 to 1: four squares of it over three times its reach, worked out once for all. */
+		struct Rags
+		{
+			static constexpr int Side = 144;
+			static constexpr float Over = 1.5f; // (the square's half breadth, in the scar's own reaches)
+			std::vector<float> At;
+			Rags() : At(static_cast<size_t>(4 * Side * Side))
+			{
+				for (int K = 0; K < 4; ++K)
+				{
+					for (int Y = 0; Y < Side; ++Y)
+					{
+						for (int X = 0; X < Side; ++X)
+						{
+							const float U = (static_cast<float>(X) / static_cast<float>(Side - 1) * 2.0f - 1.0f) * Over, V = (static_cast<float>(Y) / static_cast<float>(Side - 1) * 2.0f - 1.0f) * Over;
+							At[static_cast<size_t>((K * Side + Y) * Side + X)] = 0.55f * Wander(U * 2.7f, V * 2.7f, 81 + K) + 0.45f * Wander(U * 8.1f, V * 8.1f, 91 + K);
+						}
+					}
+				}
+			}
+		};
+		const Rags& Ragged()
+		{
+			static const Rags All;
+			return All;
+		}
+	}
+
+	void Window::LayScar(const Scar& Of, double Now, Strip& Into)
+	{
+		const double Age = Now - Of.T;
+		if (Age < 0.0 || Now >= Of.Ends() || !(Of.Reach > 0.5 * Cell)) // (or all of it within one point of this picture)
+		{
+			return;
+		}
+		// How far out its foam has come: from the column's foot, quickly at first, all of it when the water is down; then it only
+		// spreads a little. [EST: photographs of heavy shells falling at Samar and off Java]
+		const double Down = std::max(Of.Down, 0.5), Lasts = std::max(Of.Lasts, 1.0), After = std::max(Age - Down, 0.0), Gone = After / (4.0 * Lasts);
+		const double Opens = (1.0 - std::exp(-2.2 * std::min(Age / Down, 1.0))) / (1.0 - std::exp(-2.2));
+		const double Out = Of.Reach * (0.26 + 0.74 * Opens + 0.25 * Gone), Drawn = std::max(Out, 0.6 * Cell);
+		const float Thin = static_cast<float>(Out * Out / (Drawn * Drawn));
+		// (white while it falls and a little after, then old foam that thins from its hollows, till only shreds of it are left)
+		const float White = Thin * static_cast<float>((Of.bBoil ? 0.55 : 1.0) * Ease(0.0, 0.3, Age) * std::exp(-After / (0.35 * Lasts)));
+		const float Lies = Thin * static_cast<float>((Of.bBoil ? 0.8 : 1.0) * Ease(0.1 * Down, 0.7 * Down, Age) * (1.0 - 0.22 * Ease(0.0, 0.45, Gone)) * (1.0 - Ease(0.6, 1.0, Gone)));
+		const float Calm = Thin * static_cast<float>(0.55 * Ease(0.3 * Down, Down, Age) * (1.0 - Ease(0.3, 1.0, Gone)));
+		const float Torn = static_cast<float>(-0.3 + 0.95 * std::min(Gone / 0.85, 1.0));
+		const double Wide = 1.34 * Drawn; // (Rags reaches past it)
+		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
+		const int Y0 = std::max(Into.From, static_cast<int>(std::ceil(std::max((Of.Y - Wide - South) / Cell - 0.5, 0.0)))), Y1 = std::min(Into.To - 1, static_cast<int>(std::floor(std::min((Of.Y + Wide - South) / Cell - 0.5, static_cast<double>(Points)))));
+		if (Y0 > Y1 || Of.X + Wide < West || Of.X - Wide > West + Across)
+		{
+			return;
+		}
+		// (each its own way round, and one of the four pictures of rags)
+		const double Turn = 2.399963 * Of.Seed;
+		const float Per = static_cast<float>(1.0 / Drawn), Cos = static_cast<float>(std::cos(Turn)) * Per, Sin = static_cast<float>(std::sin(Turn)) * Per;
+		const float* const Rag = Ragged().At.data() + static_cast<size_t>(Of.Seed & 3) * static_cast<size_t>(Rags::Side * Rags::Side);
+		constexpr float Half = 0.5f * static_cast<float>(Rags::Side - 1), Reads = Half / Rags::Over;
+		const float Fcell = static_cast<float>(Cell);
+		for (int Iy = Y0; Iy <= Y1; ++Iy)
+		{
+			const double Py = South + (Iy + 0.5) * Cell - Of.Y, Span = std::sqrt(std::max(Wide * Wide - Py * Py, 0.0));
+			const int X0 = static_cast<int>(std::ceil(std::clamp((Of.X - Span - West) / Cell - 0.5, 0.0, static_cast<double>(Points)))), X1 = static_cast<int>(std::floor(std::clamp((Of.X + Span - West) / Cell - 0.5, -1.0, static_cast<double>(Points - 1))));
+			if (X0 > X1)
+			{
+				continue;
+			}
+			Into.Touch(X0, Iy, X1, Iy);
+			const float Y = static_cast<float>(Py), West0 = static_cast<float>(West + 0.5 * Cell - Of.X);
+			const size_t Row = static_cast<size_t>(Iy) * static_cast<size_t>(Points);
+			for (int Ix = X0; Ix <= X1; ++Ix)
+			{
+				const float X = West0 + Fcell * static_cast<float>(Ix);
+				const size_t I = Row + static_cast<size_t>(Ix);
+				const float U = (X * Cos + Y * Sin) * Reads + Half, V = (Y * Cos - X * Sin) * Reads + Half;
+				const int C = static_cast<int>(U), R = static_cast<int>(V);
+				const float A = U - static_cast<float>(C), B = V - static_cast<float>(R);
+				const float* const P = Rag + R * Rags::Side + C;
+				const float Lo = P[0] + (P[1] - P[0]) * A, Hi = P[Rags::Side] + (P[Rags::Side + 1] - P[Rags::Side]) * A, Has = Lo + (Hi - Lo) * B;
+				// (thinner outward, so that the lace opens there and the patch has no edge: a sheet cut out would look like ice)
+				const float Far = std::sqrt(X * X + Y * Y) * Per * (0.68f + 0.70f * Has), In = Slope(1.0f, 0.42f, Far), Curds = std::clamp(1.9f * Has - 0.45f, 0.0f, 1.0f);
+				const float Holds = Slope(Torn - 0.25f, Torn + 0.25f, Has);
+				Fresh[I] = std::max(Fresh[I], White * In * (0.22f + 0.66f * Curds));
+				Old[I] = std::max(Old[I], Lies * In * (0.26f + Holds * (0.18f + 0.30f * Curds)));
+				Smooth[I] = std::max(Smooth[I], Calm * In);
+			}
+		}
 	}
 
 	void Window::LayOil(const OilNet& Of, Strip& Into)

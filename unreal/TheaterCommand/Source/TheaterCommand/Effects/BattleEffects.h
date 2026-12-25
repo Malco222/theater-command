@@ -345,6 +345,18 @@ public:
 	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:
 	 * no such fire, or the kit is drawing on its worker (ask again). */
 	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const;
+	/** For a sea with waves of its own: the foam that columns of water leave is not laid as flat pieces, but told
+	 * (TheaterFx::Battle::SetSeaTakesFoam). */
+	void SetSeaTakesFoam(bool bOn);
+	/** What was left since it was last asked: where (the world's X and Y, units), and the rest in metres and seconds, Born on the
+	 * clock that Tick is given. False: none, or the kit is drawing on its worker (it is kept: ask again). */
+	struct FFoamLeft
+	{
+		FVector At = FVector::ZeroVector;
+		double Born = 0.0, Reach = 0.0, Down = 0.0, Lasts = 0.0;
+		bool bBoil = false;
+	};
+	bool TakeSeaFoam(TArray<FFoamLeft>& Into);
 	/** A smoke round landing at WorldAt: its burst and the white wall that drifts from it down the wind, AcrossMetres
 	 * wide at its fullest and laid for Seconds (on the kit's life clock). Kind "wp" (white phosphorus: a hard white
 	 * burst of burning streamers), "canister" (a burning bomb's or a base-ejection shell's: a gush from the ground) or
