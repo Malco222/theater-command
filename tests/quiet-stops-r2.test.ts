@@ -152,7 +152,7 @@ describe('Greece from September 1939, by the run alone', () => {
   it('no stop is a country ready to trade, an aim he let pass or a directive falling due; a directive stops it once, when set', () => {
     for (const p of presses) for (const r of p.need.reasons) expect(r.why).not.toMatch(/ready to sign|was not taken up|directive is due/i);
     expect(presses[4]).toMatchObject({ from: 'March 1940', to: 'June 1940', months: 3 });
-    expect(presses[4].need.reasons.map((r) => r.why)).toEqual(['11,032 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika.']);
+    expect(presses[4].need.reasons.map((r) => r.why)).toEqual(['11,032 lies idle: it would pay for an artillery corps, or a market hall at Salonika.']);
     // (Eleven presses, where eight ran through two years before Quick building shipped on. That pays a small country about
     // 1,000 a month in place of 235, and a Greece that orders nothing is told that its money lies idle once it has grown
     // for three months, and again only when it has doubled. The goods nobody has bought since October 1939 and the

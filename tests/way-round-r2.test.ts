@@ -5,11 +5,13 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { frontNow } from '../src/campaign/openground';
 import { quietRowClass } from '../src/campaign/quiet';
+import { armyRound, holdArmy } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { STILL, stillTold, stoodStill, waysRound, type Way } from '../unreal/TheaterCommand/Rules/moves-around';
+import { STILL, stillRow, stillTold, stoodStill, waysRound, type Way } from '../unreal/TheaterCommand/Rules/moves-around';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
@@ -102,6 +104,37 @@ describe('a front that has stood still for months', () => {
     expect(stoodStill(none((g) => { const r = g.regions.find((x) => x.ctrl === 'FRA' && x.owner === 'FRA')!; r.owner = 'GER'; r.since = g.turn - 1; }))).toBe(false);
     // Nothing but the countries that lie between: with no war to be had with them, no way.
     expect(waysRound(none(() => {}), () => null)).toEqual([]);
+  }, 60000);
+
+  // (The playtest of 25 December 2026, evening: Germany's row named the Soviet Union first, and its way led to Poland's last
+  // province; and one press on HOLD ended the count, for armies told to hold no longer wait for orders.)
+  it('is counted on while his armies are told to hold the line, and the ways stand on the page as before', () => {
+    const g = loadGame(told)!;
+    for (const a of armyRound(g)) if (a.front) expect(holdArmy(g, a.reg, true)).toBeGreaterThan(0);
+    const kept = JSON.stringify(g.flags);
+    expect(frontNow(g).armies).toEqual([]);
+    expect(stoodStill(g)).toBe(true);
+    expect(JSON.stringify(g.flags)).toBe(kept);
+    // The month before it is named, with every army at the front told to hold: the count goes on as it did with none.
+    TC().load(told);
+    const { still } = stood(), h = loadGame(before)!, raw = JSON.parse(before) as { flags: Record<string, unknown> };
+    for (const a of armyRound(h)) if (a.front) holdArmy(h, a.reg, true);
+    TC().load(JSON.stringify({ ...raw, flags: { ...raw.flags, ...h.flags } }));
+    TC().endMonth();
+    expect(stood().still).toBe(still);
+    expect(row()).toBeDefined();
+  }, 60000);
+
+  it('names a small country before a great power, and only a way to new ground of an enemy his front faces', () => {
+    const g = loadGame(told)!, ways = waysRound(g, (on) => { const h = loadGame(told)!; h.nations.FRA.atWar.push(on); h.nations[on].atWar.push('FRA'); return h; });
+    expect(ways.length).toBeGreaterThan(0);
+    const beside = new Set(armyRound(g).filter((a) => a.front).flatMap((a) => g.regions[a.reg].nb).filter((j) => g.nations.FRA.atWar.includes(g.regions[j].ctrl))), faced = new Set([...beside].map((j) => g.regions[j].ctrl));
+    for (const w of ways) { expect(w.beyond.every((j) => faced.has(g.regions[j].ctrl))).toBe(true); expect(w.beyond.some((j) => !beside.has(j))).toBe(true); }
+    expect(ways.map((w) => !!w.great)).toEqual([...ways.map((w) => !!w.great)].sort((a, b) => Number(a) - Number(b)));
+    // The row: beside a small one the great power is not named; alone, it is named with its divisions.
+    const small = { ...ways[0], great: undefined } as Way, great = { ...ways[0], nat: 'SOV', great: 113 } as Way;
+    expect(stillRow(g, 3, [small, great])!.tip).not.toContain('Soviet Union');
+    expect(stillRow(g, 3, [great])!.tip).toContain("through the Soviet Union. It is at peace with you and lies beside your enemy's ground. It is a great power, with 113 divisions in the field. At war with it, ");
   }, 60000);
 
   it('is told once, and again after half a year while nothing has changed', () => {

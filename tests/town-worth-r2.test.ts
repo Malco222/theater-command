@@ -192,6 +192,30 @@ describe('towns worth building in', () => {
   });
 });
 
+// (The playtest of 25 December 2026: "factory at Bucharest" stood on Romania's list for eleven months. The plan leaves a
+// factory to him, so no press but his own takes it off, and "your staff can see to this every month" was not true of it.)
+describe('a factory he passes over', () => {
+  const row = (): Todo | undefined => todo().find((t) => t.k === 'page:home' && / WORTH BUILDING IN$/.test(t.t));
+  it('is named for three months after the one it first stood in, and then rests, and no staff is said to see to it', () => {
+    // Every other building that would pay stands already.
+    start('ROM', 6000, (g) => { g.flags['cv:any'] = 1; for (const r of g.regions) if (r.ctrl === 'ROM') for (const line of ['market', 'farm', 'hall']) g.flags[`cv:${line}:${r.id}`] = 3; });
+    // (In a full month the row stands with the chores: "a town is worth building in (THE HOME FRONT)".)
+    const named = (): boolean => /a town is worth building in/i.test(todo().map((t) => `${t.t} ${t.tip}`).join(' ')), seen: [boolean, string][] = [];
+    for (let k = 0; k < 6; k++) { seen.push([named(), row()?.tip ?? '']); if (k < 5) TC().endMonth(); }
+    expect(seen.map((x) => x[0])).toEqual([true, true, true, true, false, false]);
+    const said = seen.map((x) => x[1]).filter(Boolean);
+    expect(said.length).toBeGreaterThan(0);
+    for (const t of said) { expect(t).toContain('one building worth its price: factory at Bucharest'); expect(t).not.toContain('Your staff can see to'); }
+    // The save keeps the count; once he builds it, the count is gone.
+    TC().load((TC().save() as { text: string }).text);
+    expect(named()).toBe(false);
+    const cap = war().nations.ROM.capital;
+    expect((TC().act(`home:factory:${cap}`) as { ok: boolean }).ok).toBe(true);
+    TC().endMonth();
+    expect((JSON.parse((TC().save() as { text: string }).text) as { flags: { todoStood?: Record<string, number> } }).flags.todoStood?.plant ?? 0).toBeLessThan(2);
+  }, 60000);
+});
+
 describe("the staff's plan for a small purse", () => {
   it('keeps two months of upkeep and orders back, never more than 3,000, and a small country sees it', () => {
     const rich = start('GER', 60000);

@@ -4,7 +4,7 @@
 // @ts-ignore (node's own module: the test reads a played save from the tree)
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ARRIVED_CHANCE, ARRIVED_LEAST, ARRIVED_OVER, arrivals, chanceAgainst, enemyBeside, noteArrivals } from '../src/campaign/arrived';
+import { ARRIVED_CHANCE, ARRIVED_LEAST, ARRIVED_OVER, STANDS_CHANCE, STANDS_DEAR, arrivals, chanceAgainst, enemyBeside, noteArrivals } from '../src/campaign/arrived';
 import { addCorps, allied, removeCorps } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -81,16 +81,16 @@ describe('an enemy army new beside his ground', () => {
 
   // (The campaign playtest of the same day, find 42: Rangoon, Algiers and Tunis fell with the enemy in sight next door and no word.)
   it('a town away from home is told although nobody new came: amber for a month, then a standing row', () => {
-    const { g, A } = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); }), [x] = arrivals(g);
+    const { g, A } = flanders(0, 11, (h, B) => { thin(2)(h, B); quiet(h); }), [x] = arrivals(g);
     expect(x).toMatchObject({ region: A.id, by: 'FRA', stands: true });
     const r = row(g)!;
     expect([r.t, r.tone]).toEqual(['A STRONGER ENEMY BESIDE ANTWERP', 1]);
-    expect(r.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
+    expect(r.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against two of yours there, and about \d\d chances in a hundred of taking it\. (Nearest|Best) other help: .+ With (it|them) there the enemy would /);
     expect(quietRowClass(r).id).toBe('arrived');
     // Home ground has its own alarms, and a place worth nothing no row at all.
-    const own = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); B.owner = 'GER'; });
+    const own = flanders(0, 11, (h, B) => { thin(2)(h, B); quiet(h); B.owner = 'GER'; });
     expect(arrivals(own.g)).toEqual([]);
-    const bare = flanders(0, 11, (h, B) => { thin(4)(h, B); quiet(h); B.vp = 0; });
+    const bare = flanders(0, 11, (h, B) => { thin(2)(h, B); quiet(h); B.vp = 0; });
     expect(arrivals(bare.g)).toEqual([]);
     // His own men a match for it: nothing.
     expect(arrivals(flanders(0, 11, thin(10)).g).some((y) => y.region === A.id)).toBe(false);
@@ -102,6 +102,26 @@ describe('an enemy army new beside his ground', () => {
     const late = TC.view().todo.find((y) => y.t.startsWith('A STRONGER ENEMY'));
     expect(late?.tone).toBeUndefined();
     expect(quietRowClass({ ...r, sort: 'old' }).id).toBe('arrived-old');
+  });
+
+  // (The same playtest's evening: Mandalay, Medan, Bangalore and Calcutta were lost to one tank regiment next door and no word,
+  // and Singapore stood four months at 54 to 60 chances in a hundred, its coast guns counted as a division.)
+  it('a town away from home goes by the chance alone: a regiment beside an empty one is told, and a great harbor from a third on', () => {
+    const empty = (h: Game, B: Region): void => { for (const u of [...B.units, ...(B.garr ?? [])]) removeCorps(h, u); quiet(h); };
+    const few = flanders(0, 1, (h, B) => { empty(h, B); h.byName['Flanders'].units.find((u) => u.nat === 'FRA')!.str = 0.25; }), [x] = arrivals(few.g);
+    expect(x).toMatchObject({ region: few.A.id, stands: true, held: 0 });
+    expect(x.weight).toBeLessThan(0.3);
+    expect(x.chance!).toBeGreaterThan(0.95);
+    expect(row(few.g)!.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\. The enemy has less than one division beside it, against nobody of yours there\. /);
+    // A chance between a third and what his own staff calls a good attack: told of a great harbor alone.
+    const at = (divs: number, vp: number): Game => flanders(0, 11, (h, B) => { thin(divs)(h, B); quiet(h); B.vp = vp; }).g;
+    const divs = [2, 3, 4, 5, 6, 7].find((n) => { const g = at(n, 1), c = chanceAgainst(g, g.byName['Antwerp'], sightOf(g))!; return c >= ARRIVED_CHANCE && c < STANDS_CHANCE; })!;
+    expect(divs).toBeGreaterThan(0);
+    expect([1, STANDS_DEAR - 1, STANDS_DEAR].map((vp) => arrivals(at(divs, vp)).length)).toEqual([0, 0, 1]);
+    // The men of a fortress are no troops: they are told as what they are.
+    const guns = flanders(0, 4, (h, B) => { empty(h, B); addCorps(h, 'GER', 'Coast guns', 'fort', 1, B.id, {}); });
+    expect(arrivals(guns.g)[0]).toMatchObject({ region: guns.A.id, guns: true });
+    expect(row(guns.g)!.tip).toContain('against the men of its fortress alone');
   });
 
   it('what help would change is worked out with it there, and nothing is written', () => {

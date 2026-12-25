@@ -340,7 +340,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
       expect(p.missed).toEqual([]);
     }
     // (the second stop is the one the step file's picture 005 must show)
-    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika.');
+    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for an infantry corps, or a market hall at Salonika.');
   });
 
   it('the run leaves the war unchanged: the same months ended by hand give the same save, letter for letter', () => {
@@ -714,7 +714,7 @@ describe('the picture steps', () => {
     const flat = steps.replace(/\n# /g, ' ');
     expect(flat).toContain('"Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports."');
     expect(flat).toContain('"The treasury went from 2,235 to 4,190."');
-    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika."');
+    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for an infantry corps, or a market hall at Salonika."');
     expect(flat).toContain('"October 1939. Running the quiet months: 1 of 12 at most. Any key stops the run."');
     expect(flat).toContain('NO brass-edged block');
   });

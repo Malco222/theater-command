@@ -288,13 +288,18 @@ export function idleMonth(was: IdleMoney, spare: boolean, had: number, has: numb
 }
 
 /**
- * Whether a treasury fills although something is on order: no corps, aircraft or ship is among it, and what the plan does
- * not keep in hand would pay for TOWN_WORTH.bank infantry corps (`price` each). (Find 46 of the campaign playtest of 25
- * December 2026: a player who builds in his towns every month always has something on order, so Germany's treasury went
- * from 4,421 to 26,670 in 24 months, and to 62,000 without the staff's plan, with no word of it.)
+ * Whether a treasury fills although something is on order: what the plan does not keep in hand of `purse` would pay for
+ * TOWN_WORTH.bank infantry corps (`price` each), and the corps, aircraft and ships on order come to less than half of that.
+ * (Find 46 of the campaign playtest of 25 December 2026: a player who builds in his towns every month always has something
+ * on order, so Germany's treasury went from 4,421 to 26,670 in 24 months, and to 62,000 without the staff's plan, with no
+ * word of it. And its second round: one brigade on order among 15,000 kept the row silent, and so did the plan itself. A
+ * player who pays it each month hands the month over with what it left, 57 to 110 points in America, while the treasury
+ * opened higher month after month, 159 at the last: so `purse` is what the month opened with.)
  */
-export const bankFull = (g: Game, nat: string, price: number): boolean =>
-  !g.nations[nat].queue.some((b) => b.what === 'corps' || b.what === 'air' || b.what === 'ship') && g.nations[nat].pp - planKeeps(g, nat) >= TOWN_WORTH.bank * price;
+export function bankFull(g: Game, nat: string, price: number, purse = g.nations[nat].pp): boolean {
+  const idle = purse - planKeeps(g, nat), units = g.nations[nat].queue.reduce((sum, b) => sum + (b.what === 'corps' || b.what === 'air' || b.what === 'ship' ? b.cost : 0), 0);
+  return idle >= TOWN_WORTH.bank * price && units < idle / 2;
+}
 
 /** Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again only when it has doubled since. */
 export function idleTold(i: IdleMoney, has: number): IdleMoney {

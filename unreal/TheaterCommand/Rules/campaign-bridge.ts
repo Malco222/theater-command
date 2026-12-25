@@ -757,6 +757,8 @@ function spareBuildings(s: Game): WorthOffer[] {
   const { list, leave } = pictureSpare(s), left = s.nations[s.human!].pp - leave - list.reduce((sum, o) => sum + o.cost, 0);
   return pictureWorth(s).all.filter((o) => (o.line === 'factory' ? o.cost <= left + 1e-9 : list.some((x) => x.region === o.region && x.line === o.line)));
 }
+/** A factory the plan leaves to him is named for this many months after the one it first stood in, and rests while he goes on passing it over (the playtest of 25 December 2026: "factory at Bucharest" stood on Romania's list for eleven months, and no press but his own ever takes it off). */
+const PLANT_TOLD = 3;
 /** The month in which he last pressed the staff's building plan. While a building of it stands on order that month, how much of his money goes into towns is settled, and the row of the list rests. */
 let planMonth: { nat: string; turn: number } | null = null;
 const planPressed = (s: Game): boolean => planMonth?.nat === s.human && planMonth?.turn === s.turn && !!s.nations[s.human ?? '']?.queue.some((b) => b.what === 'civic' && b.ordered === s.turn);
@@ -3132,7 +3134,7 @@ function load(text: string) {
   const bookKept = bookOfSave(g);
   const kept = reportOfSave(g);
   todoStood = stoodOfSave(g);
-  idleOpen = null; planMonth = null;
+  idleOpen = g.human && g.nations[g.human] ? { turn: g.turn, pp: g.nations[g.human].pp } : null; planMonth = null; // (what a loaded month opened with is not kept: what it holds now)
   lastMonth = kept.report;
   lastReel = -9;
   // (24 December 2026: a save without its mark had one made only as the month ended, when who held what before was
@@ -8072,7 +8074,15 @@ interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: stri
  * buildings) is news again when the number has grown by a quarter or more since it was folded, and never when it falls.
  */
 function noteTodoOpened(s: Game): void {
-  const next: Record<string, number> = {}, rows = todoRows(s);
+  const { plant, rows } = asPicture(() => {
+    // (PLANT_TOLD: counted before the rows are read, for the row of the towns goes by it.)
+    let n = 0;
+    try { if (homeFrontOn() && spareBuildings(s).some((o) => o.line === 'factory')) n = (todoStood.plant ?? 0) + 1; } catch { /* a campaign with no towns to build in */ }
+    todoStood = { ...todoStood };
+    if (n) todoStood.plant = n; else delete todoStood.plant;
+    return { plant: n, rows: todoRows(s) };
+  });
+  const next: Record<string, number> = plant ? { plant } : {};
   for (const r of rows) {
     if (!r.cls || next[r.cls] !== undefined) continue;
     let months = (todoStood[r.cls] ?? 0) + 1;
@@ -8109,19 +8119,21 @@ function noteTodoOpened(s: Game): void {
  * idleMonth), so a load keeps it.
  */
 let idleOpen: { turn: number; pp: number } | null = null, idleHand: { turn: number; pp: number; spare: boolean } | null = null;
+/** The treasury the money is judged by: as the month opened, whatever he has paid in it. */
+const idlePurse = (s: Game, me: Nation): number => Math.max(me.pp, idleOpen?.turn === s.turn ? idleOpen.pp : 0);
 const idleBought = (s: Game, me: Nation): boolean => idleOpen?.turn === s.turn && me.pp < idleOpen.pp - 1e-9;
 const idleOrdered = (s: Game, me: Nation): boolean => me.queue.length > 0 || idleBought(s, me);
-/** What the money would raise: the cheapest corps he may raise whole, with men and factories for it (or, with none, the cheapest wing or ship); undefined where he has not the money, and where a desk of his staff buys them. `best`: the dearest instead. */
-function idleUnit(s: Game, me: Nation, best = false): ReturnType<typeof arsenalOffers>[number] | undefined {
+/** What the money would raise: the cheapest corps he may raise whole, with men and factories for it (or, with none, the cheapest wing or ship); undefined where he has not the money (`purse`), and where a desk of his staff buys them. `best`: the dearest instead. */
+function idleUnit(s: Game, me: Nation, best = false, purse = me.pp): ReturnType<typeof arsenalOffers>[number] | undefined {
   const pick = (all: ReturnType<typeof arsenalOffers>) => all.reduce<(typeof all)[number] | undefined>((x, y) => (x && (best ? x.cost >= y.cost : x.cost <= y.cost) ? x : y), undefined);
-  const open = staffRunsDesk(s, 'build') ? [] : pictureOffers(s).filter((o) => !o.why && o.cost <= me.pp);
+  const open = staffRunsDesk(s, 'build') ? [] : pictureOffers(s).filter((o) => (!o.why || o.poor) && o.cost <= purse);
   return pick(open.filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng')) ?? pick(open.filter((o) => /^(air|ship):/.test(o.key)));
 }
-/** Whether something is on order or was bought this month, and the treasury is not so full that it lies idle all the same (townworth.ts bankFull). */
+/** Whether something is on order or was bought this month, and the treasury the month opened with was not so full that it lies idle all the same (townworth.ts bankFull). */
 function idleSpent(s: Game, me: Nation): boolean {
   if (!idleOrdered(s, me)) return false;
-  const u = idleUnit(s, me);
-  return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === 'corps:inf')?.cost ?? u.cost);
+  const purse = idlePurse(s, me), u = idleUnit(s, me, false, purse);
+  return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === 'corps:inf')?.cost ?? u.cost, purse);
 }
 function noteIdle(s: Game, next: Record<string, number>): void {
   const me = s.human ? s.nations[s.human] : null;
@@ -8180,15 +8192,15 @@ function savedRow(s: Game, men: boolean): TodoRow | null {
   }
   return { k: 'arsenal', sort: SAVED_TOLD.includes(todoStood['saved:has'] ?? 0) ? 'saved' : 'saved-old', t: 'YOU HAVE SAVED ENOUGH', tip: `The treasury holds the ${shown(u.cost).toLocaleString('en-US')} you were saving for ${u.name}. Open ${orderDoor()} to order it: until you do, or stop saving there, your staff leaves that money alone.` };
 }
-/** What the money in his treasury would pay for today: a unit (idleUnit; the dearest where the treasury fills although he builds), and the best building worth its price. What a desk of his staff's buys is left out. Null for neither. */
-function idleBuys(s: Game, me: Nation): { words: string; k: string } | null {
+/** What the money in his treasury would pay for today: a unit (idleUnit, the dearest: Turkey's 28,683 "would pay for a machine-gun brigade"), and the best building worth its price. What a desk of his staff's buys is left out. Null for neither. */
+function idleBuys(s: Game, me: Nation, purse = me.pp): { words: string; k: string } | null {
   const a = (label: string, size = ''): string => { const l = lowFirst(label); return (l.endsWith('s') && !l.endsWith('corps') ? l : `${aAn(l)} ${l}`) + size; };
-  const unit = idleUnit(s, me, idleOrdered(s, me));
-  const place = staffRunsDesk(s, 'towns') ? undefined : pictureWorth(s).all.find((o) => o.cost <= me.pp);
+  const unit = idleUnit(s, me, true, purse);
+  const place = staffRunsDesk(s, 'towns') ? undefined : pictureWorth(s).all.find((o) => o.cost <= purse);
   if (!unit && !place) return null;
   return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
 }
-/** The row for it: while nothing is on order, nothing was bought this month and the treasury has grown for three months or more. Where towns are being built and the treasury fills all the same, only in the month he is told, until he buys something in it. Its first sentence is the one a run of quiet months stops on, the month it is first told (`sort`). */
+/** The row for it: while nothing is on order, nothing was bought this month and the treasury has grown for three months or more. Where something is on order and the treasury fills all the same, only in the month he is told, until he buys something in it. Its first sentence is the one a run of quiet months stops on, the month it is first told (`sort`). */
 function idleRow(s: Game, me: Nation): TodoRow | null {
   const months = todoStood.idle ?? 0;
   if (months < TOWN_WORTH.grown || idleSpent(s, me) || savesFor(s)) return null; // (what he saves on purpose is not idle)
@@ -8197,7 +8209,7 @@ function idleRow(s: Game, me: Nation): TodoRow | null {
   if (!buys || (filling && (!todoStood['idle:new'] || idleBought(s, me)))) return null;
   return {
     k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
-    tip: `${inHand(me.pp).toLocaleString('en-US')} lies idle: it would pay for ${buys.words}. ${filling ? `What you build takes only a part of it: the treasury has grown for ${monthsWords(months)}, and no corps, aircraft or ship is on order` : `Nothing is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+    tip: `${inHand(me.pp).toLocaleString('en-US')} lies idle: it would pay for ${buys.words}. ${filling ? (me.queue.some((b) => b.what === 'corps' || b.what === 'air' || b.what === 'ship') ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `What you build takes only a part of it: the treasury has grown for ${monthsWords(months)}, and no corps, aircraft or ship is on order`) : `Nothing is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
     chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
   };
 }
@@ -8210,9 +8222,10 @@ function noteTodoDone(s: Game): void {
   const me = s.human;
   if (!me) return;
   idleHand = { turn: s.turn, pp: s.nations[me].pp, spare: false }; // (noteIdle)
-  if (!idleSpent(s, s.nations[me])) { try { idleHand.spare = idleBuys(s, s.nations[me]) !== null; } catch { /* a month that cannot be read is not counted */ } }
+  if (!idleSpent(s, s.nations[me])) { try { idleHand.spare = idleBuys(s, s.nations[me], idlePurse(s, s.nations[me])) !== null; } catch { /* a month that cannot be read is not counted */ } }
   const forget = (cls: string): void => { delete todoStood[cls]; delete todoStood[`${cls}:at`]; };
   if (s.nations[me]?.queue.some((b) => b.what === 'civic' && b.ordered === s.turn)) forget('towns');
+  if (s.nations[me]?.queue.some((b) => b.what === 'work' && b.item === 'factory' && b.ordered === s.turn)) { forget('plant'); forget('towns'); }
   let mended = false;
   try { mended = !!repairCalls.view && s.regions.some((r) => r.ctrl === me && repairCalls.view!(s, r.id)?.undo === true); } catch { mended = false; }
   if (mended) forget('ruins');
@@ -8380,7 +8393,7 @@ function arrivalWords(s: Game, x: Arrival): string {
   const r = s.regions[x.region], adj = s.nations[x.by]?.adj ?? 'enemy', n = Math.round(x.held), divs = (k: number): string => (k < 1 ? 'less than one division' : `about ${inWords(k)} ${k === 1 ? 'division' : 'divisions'}`);
   // (Where nobody stands the chance says nothing new.)
   const odds = x.chance === null || x.held < 0.1 ? '' : x.chance >= 0.95 ? ', and is all but certain to take it' : `, and about ${Math.round(x.chance * 100)} chances in a hundred of taking it`;
-  return `${upFirst(adj)} troops ${x.stands ? 'stand at' : 'have come up to'} ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there${odds}.`;
+  return `${upFirst(adj)} troops ${x.stands ? 'stand at' : 'have come up to'} ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has ${divs(Math.round(x.weight))} beside it, against ${x.guns ? 'the men of its fortress alone' : `${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there`}${odds}.`;
 }
 
 /**
@@ -8830,7 +8843,7 @@ function todoRows(s: Game): TodoRow[] {
     // (And find 48 of 25 December: it counts the towns the staff's plan on that page would build in, so it stands only in a
     // month with something to order there, and rests once he has pressed the plan.)
     let buys: WorthOffer[] = [];
-    try { if (!planPressed(s)) buys = spareBuildings(s); } catch { /* a campaign with no towns to build in */ }
+    try { if (!planPressed(s)) buys = spareBuildings(s).filter((o) => o.line !== 'factory' || (todoStood.plant ?? 0) <= PLANT_TOLD); } catch { /* a campaign with no towns to build in */ }
     const can = new Set(buys.map((o) => o.region)).size, plan = buys.length > 1 && !buys.some((o) => o.line === 'factory');
     // (Release 2, townqueue.ts; the design director: "the towns chip counts it") Queued buildings waiting for money.
     let waits: { name: string; short: number }[] = [];
@@ -8839,7 +8852,7 @@ function todoRows(s: Game): TodoRow[] {
     if (can > 0) {
       out.push({
         k: 'page:home', t: can === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${can} TOWNS ARE WORTH BUILDING IN`,
-        tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') ? ` Your staff can see to this every month: let it run Towns and trade.` : ''}`,
+        tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') && buys.some((o) => o.line !== 'factory') ? ` Your staff can see to ${buys.some((o) => o.line === 'factory') ? 'all but the factory' : 'this'} every month: let it run Towns and trade.` : ''}`,
         cls: 'towns', offer: true, said: `${can === 1 ? 'a town is' : `${can} towns are`} worth building in (${townsDoor()})`,
       });
     } else if (waits.length) {
