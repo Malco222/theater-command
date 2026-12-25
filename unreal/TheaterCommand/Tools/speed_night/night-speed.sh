@@ -135,6 +135,25 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-launchtrim 11 min  BY NAME ONLY (25 Dec)  THE GAME STARTED WITHOUT THE ENGINE ADD-ONS IT NEVER TOUCHES, for a night after Saturday 26
+#                            December's: the whole-game thread's launch trim (8cd7f0c8b on claude/project-thread-9ilk9l, Tools/launch_trim),
+#                            a TRIAL and no game code. A launch mounts 263 of Unreal's plugins and loads 250 libraries out of them, 2.5 s
+#                            of every launch by the 46 full logs of 23 December; the game's code links one. Unreal's plugin manager reads
+#                            a launch word, -DisablePlugins=A,B,C, seen in 5.4's source only: whether this Mac's 5.8.4 takes it is the
+#                            first thing told (its own PluginManager.cpp is looked into where the engine's source is installed, then
+#                            the first launch's log). speed-groundahead's sitting, EIGHT launches: as built (its own log gives the kit's
+#                            trimwords.py the plugins this engine mounts), list B (everything but three kept plugins) and list A (what
+#                            is foreign to a running Mac game) ONCE EACH TO THROW AWAY, since a first launch with another set of plugins
+#                            may make shaders anew, then B, A, A, B and as built again. trimread.py of the kit reads them: the plugins
+#                            and libraries gone and their seconds, the asset search's files and seconds, the engine's total over the
+#                            set only, and THE WORD WAS NOT TAKEN, STILL MOUNTED, DID NOT START, NEW IN ITS LOG (with list B a warning
+#                            about InterchangePipelines classes is expected), IT WORKED AT SHADERS. ITS CONDITIONS: a judged launch
+#                            with a word that has not written "Engine is initialized" after 60 s is stopped (a thrown-away one after
+#                            150 s) and that LIST is not flown again (the other still is: list A is the careful one); neither is a list
+#                            the engine mounted every plugin under; not begun under 2500 MB free, and no further launch with a word once
+#                            those have taken 800 MB of the disk (shaders made anew go into the cache store). TO LOOK AT: the three pictures of the launches with list B
+#                            (speed-launchtrim-4, -7) beside those as built (-1, -8): the same. Nothing of this goes onto the game's
+#                            own launch line by this piece: that is the Mac update manager's, and Brian is asked first
 #   speed-lookswith-vin, speed-looksbare-vin  5 min each  BY NAME ONLY (25 Dec)  WHICH OF THE NEW LOOKS IS THE DEAR ONE, for Saturday 26 December's
 #                            night, when a pair "every look in" and "every look out" (looks-1/2, vin-1/2) is more than 2 frames a second apart, or
 #                            cannot be told for the heat: the two launches, the one WITH first, straight after one another. Vinnitsa's ticket with
@@ -957,6 +976,48 @@ groundahead_once() { local n="$1" c wp=""; case " ${*:2} " in *tc.Speed.AssetsAh
   [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundahead/"; cp "$D/shots/$n/steps.jsonl" "$O/groundahead/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundahead/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the game started without the engine add-ons it never touches: the whole-game thread's launch trim (Tools/launch_trim of the built game's own tree), a word on the
+# launch line and no game code. The ways: - as built, B and A the kit's two lists, t a first launch with a list, thrown away (it may make shaders anew)
+TRIM="$T/launch_trim"; ENGSRC="/Users/Shared/Epic Games/UE_5.8/Engine/Source/Runtime/Projects/Private/PluginManager.cpp"
+launchtrim() { local n="$1" way kind word long why L i=0 c=0 r wb="" wa="" f0 f1 m0 m1 stop="" bad="" src="${TRIMENG:-$ENGSRC}" told=(); mkdir -p "$O/launchtrim"; cp "$AHEAD/ground-ahead.steps.txt" "$O/launchtrim/" || return 1
+  if [ ! -e "$src" ]; then echo "    $n: no engine source at $src: the first launch with a word says whether this engine takes it"
+  elif grep -q "DisablePlugins" "$src"; then echo "    $n: this engine's plugin manager names the word in its source ($(grep -c "DisablePlugins" "$src") lines of $(basename "$src"))"
+  else echo "    $n: THIS ENGINE'S PLUGIN MANAGER DOES NOT NAME DisablePlugins IN ITS SOURCE ($src): no launch flown, and the whole-game thread is to be told"; return 0; fi
+  f0=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); f0=${TRIMFREE:-${f0:-9999}}
+  [ "$f0" -ge 2500 ] || { echo "    $n: not begun: $f0 MB free on the disk, and a first launch with another set of plugins may make shaders anew into the cache store (2500 MB and more)"; return 1; }
+  for way in - Bt At B A A B -; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    case "$way" in -) kind="as built"; word=""; L="";; B*) kind="list B"; word="$wb"; L=B;; *) kind="list A"; word="$wa"; L=A;; esac
+    case "$way" in *t) kind="$kind, its first launch (not judged)";; esac
+    if [ -n "$L" ]; then why="$stop"; case "$bad" in *"$L"*) why="list $L is not flown again after its launch above";; esac
+      [ -z "$why" ] || { echo "    $n-$i ($kind): left out: $why"; continue; }; fi
+    case "$way" in -) launchtrim_once "$n-$i" 0 150;; *t) launchtrim_once "$n-$i" "${TRIMCAP1:-150}" 300 "$word";; *) launchtrim_once "$n-$i" "${TRIMCAP:-60}" 150 "$word";; esac; r=$?
+    [ $r = 0 ] || c=$r; [ -e "$O/launchtrim/$n-$i.log" ] || { echo "    $n-$i: no log: nothing more flown"; c=1; break; }; told+=("$kind=$O/launchtrim/$n-$i.log")
+    if [ $i = 1 ]; then m0=$(grep -a -c "LogPluginManager: Mounting" "$O/launchtrim/$n-1.log")
+      wb=$(python3 -I "$TRIM/trimwords.py" --list B "$O/launchtrim/$n-1.log" 2>/dev/null | head -1); wa=$(python3 -I "$TRIM/trimwords.py" --list A "$O/launchtrim/$n-1.log" 2>/dev/null | head -1)
+      case "$wb" in -DisablePlugins=*) ;; *) echo "    $n: the first launch's log names no mounted plugin ($m0 lines): the words are from the kit's own list of 23 December"
+        wb=$(python3 -I "$TRIM/trimwords.py" --list B 2>/dev/null | head -1); wa=$(python3 -I "$TRIM/trimwords.py" --list A 2>/dev/null | head -1);; esac
+      case "$wb$wa" in -DisablePlugins=*-DisablePlugins=*) ;; *) echo "    $n: trimwords.py wrote no word: nothing more flown"; c=1; break;; esac
+      long=""; [ ${#wb} -gt 4000 ] && long=" (over 4,000: if the engine cuts the word its last names stay mounted, and trimread.py says STILL MOUNTED)"
+      echo "    $n: as built $m0 plugins mounted; list B asks $(echo "$wb" | tr ',' '\n' | grep -c .) off in ${#wb} letters$long, list A $(echo "$wa" | tr ',' '\n' | grep -c .) in ${#wa}"; continue; fi
+    [ -n "$L" ] || continue
+    m1=$(grep -a -c "LogPluginManager: Mounting" "$O/launchtrim/$n-$i.log"); f1=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); f1=${TRIMFREE1:-${f1:-$f0}}
+    echo "    $n-$i ($kind): $m1 plugins mounted for $m0 as built, shader compiler lines $(grep -a -c -E "LogShaderCompilers|ShaderCompileWorker" "$O/launchtrim/$n-$i.log") (as built $(grep -a -c -E "LogShaderCompilers|ShaderCompileWorker" "$O/launchtrim/$n-1.log")), $f1 MB free ($f0 before the piece)"
+    if ! grep -a -q "Engine is initialized" "$O/launchtrim/$n-$i.log"; then bad="$bad$L"; c=1
+      echo "    $n-$i: THE GAME DID NOT COME UP WITH LIST $L (no \"Engine is initialized\" in its log): no further launch with that list, and the whole-game thread is to be told"
+    elif [ "${m0:-0}" -gt 0 ] && [ "$m1" -ge "$m0" ]; then bad="$bad$L"
+      echo "    $n-$i: THE WORD WAS NOT TAKEN: every plugin is mounted all the same with list $L. No further launch with that list; if the other list fares the same, this engine reads no -DisablePlugins: the whole-game thread is to be told"; fi
+    if [ $((f0 - f1)) -ge 800 ]; then stop="the launches with a word have taken $((f0 - f1)) MB of the disk"; c=1
+      echo "    $n-$i: THE LAUNCHES WITH A WORD HAVE TAKEN $((f0 - f1)) MB OF THE DISK (shaders made anew into the cache store, most likely): no further launch with a word; the whole-game thread and the Mac update manager are to be told"; fi; done
+  [ ${#told[@]} -gt 1 ] && python3 -I "$TRIM/trimread.py" "${told[@]}" | cut -c1-420 | head -90
+  if [ -e "$O/launchtrim/$n-4.log" ] || [ -e "$O/launchtrim/$n-5.log" ]; then echo "    $n: TO LOOK AT: the three pictures of $n-4 and $n-7 (list B), or of $n-5 and $n-6 (list A) where B was left out, beside $n-1's and $n-8's (as built): the same"
+  else echo "    $n: no judged launch flew with a list: no pictures to compare"; fi
+  echo "    $n: a list that passes goes nowhere by this piece: the game's own launch line is the Mac update manager's, and Brian is asked first"; return $c; }
+# (a launch with a word is watched as tc.Speed.AssetsAhead's are: stopped where it has not come up after so many seconds; a first launch with a list gets longer, it may work at shaders)
+launchtrim_once() { local n="$1" cap="$2" lim="$3" c wp=""; [ -n "${4:-}" ] && { INITCAP="$cap" initcap "$n" & wp=$!; }
+  fly "$D/tool/timed.sh" "$n" "$lim" take "-TheaterSteps=$O/launchtrim/ground-ahead.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar ${4:+"$4"}; c=$?
+  [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/launchtrim/"; cp "$D/shots/$n/steps.jsonl" "$O/launchtrim/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/launchtrim/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # a land battle opened and left, five times: the wait from the click, the stops after the field, with and without the three switches that go at them
 landopen() { local n="$1" b f way i=0 c=0 r told=() logs=() quick= bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0; has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=15; b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
   for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" $quick "$bare"; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
@@ -1309,6 +1370,8 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-launchtrim) if [ ! -e "$TRIM/trimwords.py" ] || [ ! -e "$TRIM/trimread.py" ]; then out "$n" "this game's tree has no Tools/launch_trim yet (the whole-game thread's 8cd7f0c8b on claude/project-thread-9ilk9l)"
+    elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" launchtrim "$n"; fi;;
   speed-groundahead) if ! has "tc.Speed.GroundAhead" Campaign/GroundAhead.cpp && ! has "tc.Speed.AssetsAhead" LaunchAhead.cpp; then out "$n" "this game has neither tc.Speed.GroundAhead nor tc.Speed.AssetsAhead of the whole-game thread yet (0db98f449, 4aef2c6ca not built in)"
     elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" groundahead "$n"; fi;;
   speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
