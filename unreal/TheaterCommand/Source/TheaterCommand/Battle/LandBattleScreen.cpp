@@ -2371,6 +2371,9 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		FString Name, Count;
 		double NameW = 0.0, Wide = 0.0, Str = 0.0, Mor = 1.0;
 		bool bHis = true, bKnown = false;
+		// (the number key every unit under it is tied to, 0 where none is, they differ, or the row "groups" is off: its
+		// chip stands before the corps' name as before a unit's, so a corps he tied still says which key takes it)
+		int Group = 0;
 	};
 	std::vector<FCorpsPlate> CorpsPlates;
 	auto MarkOf = [&G](int Block) -> const FLandGeneralShown::Mark*
@@ -2411,13 +2414,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					P.Name = Wide(LandFold::Brief(C.Parent)).ToUpper() + (C.bTeams ? TEXT(" TEAMS") : TEXT(""));
 					P.Count = FString::FromInt(static_cast<int32>(C.Blocks.size()));
 					P.NameW = WideOf(P.Name, Typed(11.0f, true, 0));
-					P.Wide = P.NameW + 12.0 + DrawChip(P.Count, Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
-					int32 Known = 0;
+					int32 Known = 0, Seen = 0;
 					double Least = 1.0;
 					for (const int Block : C.Blocks)
 					{
 						if (const LandCommand::Tag* One = Clip.TagOf(Block))
 						{
+							P.Group = !C.bMine || !bGroupKeys ? 0 : Seen == 0 ? One->Group : P.Group == One->Group ? P.Group : 0;
+							++Seen;
 							P.bHis = P.bHis && HisOwn(*One);
 							if (One->bKnown)
 							{
@@ -2430,6 +2434,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					P.bKnown = Known > 0;
 					P.Str = Known > 0 ? P.Str / Known : 0.0;
 					P.Mor = Least;
+					P.Wide = (P.Group > 0 ? 19.0 : 0.0) + P.NameW + 12.0 + DrawChip(P.Count, Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
 					CorpsPlates.push_back(P);
 					Each.push_back({ C.Id, C.X - P.Wide * 0.5, C.Y - 12.0, P.Wide, 24.0, C.bMine });
 				}
@@ -2622,8 +2627,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Fill(TX - 2.0, TY - 2.0, TW + 4.0, TH + 4.0 + 4.0, BrightBrass, 4);
 		}
 		Fill(TX, TY, TW, TH, bFoe ? Slate : bClear && P.bHis ? Brass : Paper, 5);
-		Write(P.Name, TX + 6.0, TY + 2.0, Typed(11.0f, true, 0), bFoe ? Cream : DeskInk, 6);
-		DrawChip(P.Count, Leather, Cream, -1.0, TX + P.NameW + 12.0, TY, TH, true, 6);
+		const double TiedW = P.Group > 0 ? 19.0 : 0.0;
+		if (TiedW > 0.0)
+		{
+			TiedChip(P.Group, TX + 4.0, TY + 2.5, 6);
+		}
+		Write(P.Name, TX + 6.0 + TiedW, TY + 2.0, Typed(11.0f, true, 0), bFoe ? Cream : DeskInk, 6);
+		DrawChip(P.Count, Leather, Cream, -1.0, TX + TiedW + P.NameW + 12.0, TY, TH, true, 6);
 		if (P.bKnown)
 		{
 			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
@@ -3647,7 +3657,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const FSlateFontInfo NameFace = Typed(11.0f, true, 30), SaidFace = Serif(TEXT("Regular"), 13.0f);
 		FString Head;
 		TArray<FString> Names, Mens;
-		double NamesW = 0.0, MensW = 0.0;
+		// (each unit's number key before its name, where any of them is tied: a corps tied only in part, or to two keys,
+		// carries no chip on its plate and says here which of its units are whose)
+		TArray<int32> Keys;
+		double NamesW = 0.0, MensW = 0.0, KeysW = 0.0;
 		for (const int Block : Box.Blocks)
 		{
 			const LandCommand::Tag* T = Clip.TagOf(Block);
@@ -3655,6 +3668,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			{
 				continue;
 			}
+			Keys.Add(Box.bMine && bGroupKeys ? T->Group : 0);
+			KeysW = Keys.Last() > 0 ? 20.0 : KeysW;
 			Head = Head.IsEmpty() ? Wide(T->Parent).ToUpper() : Head;
 			const int Men = T->Men >= 0 ? T->Men : T->Men0;
 			// (about: to the hundred from a thousand up, else to the ten, as on a unit's own plate)
@@ -3665,7 +3680,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			MensW = FMath::Max(MensW, WideOf(Mens.Last(), SaidFace));
 		}
 		const FString Does = Box.bMine ? FString(TEXT("Click: take them all in hand. Twice: go there.")) : FString();
-		const double PW = FMath::Max3(WideOf(Head, NameFace), NamesW + (MensW > 0.0 ? 18.0 + MensW : 0.0), WideOf(Does, SaidFace)) + 20.0;
+		const double PW = FMath::Max3(WideOf(Head, NameFace), KeysW + NamesW + (MensW > 0.0 ? 18.0 + MensW : 0.0), WideOf(Does, SaidFace)) + 20.0;
 		const double PH = 26.0 + 19.0 * Names.Num() + (Does.IsEmpty() ? 0.0 : 23.0);
 		const double BL = Box.Rect.Left, BT = Box.Rect.Top, BR = Box.Rect.Right, BB = Box.Rect.Bottom;
 		double PX = (BL + BR) * 0.5 - PW * 0.5, PY = BT - PH - 6.0;
@@ -3693,7 +3708,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		Write(Head, PX + 10.0, PY + 5.0, NameFace, Box.bMine ? DeskInk : Slate, 32);
 		for (int32 K = 0; K < Names.Num(); ++K)
 		{
-			Write(Names[K], PX + 10.0, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
+			if (Keys[K] > 0)
+			{
+				TiedChip(Keys[K], PX + 10.0, PY + 25.0 + 19.0 * K, 32);
+			}
+			Write(Names[K], PX + 10.0 + KeysW, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
 			Write(Mens[K], PX + PW - 10.0 - WideOf(Mens[K], SaidFace), PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
 		}
 		if (!Does.IsEmpty())
