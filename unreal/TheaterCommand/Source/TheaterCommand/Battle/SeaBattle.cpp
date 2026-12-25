@@ -1488,11 +1488,12 @@ namespace SeaParts
 	/** The sun's warmth (K), "-TheaterSeaWarmth=" to try others. The table's 4,900 K (red over blue 1.66), the grade's
 	 * contrast (1.42, which raises that ratio to 2.05) and the air's own reddening turned the Royal Navy's blue-grey hulls
 	 * (110, 119, 126) desert sand on the Mac (24 December: 205, 185, 161 on a gun house in the sun, red over blue 1.71).
-	 * At 5,800 K a sunlit hull is grey with a little warmth, about 1.15. (Land raids in the air took theirs to 6,500 K for
-	 * the same cause, without the grade's gain.) */
+	 * 5,800 K (24 December) was half of the cure: in the night's pictures her sunlit turret still showed 1.47 and her funnel
+	 * 1.26, sand beside the Americans' plain grey, so what is shown goes with about the square root of the lamp's own red over
+	 * blue. At 6,500 K, the land raids' own, that lamp is white, and the turret comes to about 1.3, the hull's side under 1.2. */
 	static float KeyWarmth()
 	{
-		float Warmth = 5800.0f;
+		float Warmth = 6500.0f;
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaWarmth="), Warmth);
 		return FMath::Clamp(Warmth, 1700.0f, 12000.0f);
 	}
@@ -2150,6 +2151,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	{
 		Effects->LayOver(TEXT("battle-fx-ship-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near (-TheaterSeaGuns=1, release 2)"));
+	}
+	// (anti-aircraft bursts out of the filmed smoke, as the air battles have them: the painted ones stood over the sea as a
+	// row of round dots, the MacBook Air's pictures of 25 December. Read by the kit only with the film's sheet)
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaOldFlakPuffs")))
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-flak.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: anti-aircraft bursts of filmed smoke (off with -TheaterSeaOldFlakPuffs, release 2)"));
 	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
@@ -2882,7 +2890,7 @@ void ASeaBattle::LightTheBattle()
 		}
 		if (bMain && bFieldDay)
 		{
-			// (field mode's warmth: today's 5,800 K above 12 degrees of sun, easing to twilight's, then the night's)
+			// (field mode's warmth: today's 6,500 K above 12 degrees of sun, easing to twilight's, then the night's)
 			if (!FMath::IsNearlyEqual(Light->Temperature, static_cast<float>(Day.Kelvin), 1.0f))
 			{
 				Light->SetTemperature(static_cast<float>(Day.Kelvin));
@@ -4945,6 +4953,10 @@ bool ASeaBattle::OpenFoam()
 	if (Stage)
 	{
 		Stage->TearCaps(FoamLace);
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaOldCaps")))
+		{
+			Stage->RoughCaps();
+		}
 	}
 	return true;
 }

@@ -471,6 +471,11 @@ public:
 	 *     on her side); with the hour's own light (step 11) at night every row lights at full (about 1.6 lux by the gun).
 	 * Rows and numbers: Content/Effects/battle-fx.json muzzle._naval, and the sea's effects-lamps-for-sea.md. */
 	void SetLampRule(const TheaterFx::Battle::LampRule& Rule);
+
+	/** How much a flash's or a fire's lamp shines in what it lights (a light's specular scale): 0.1 as ever, 0 over water.
+	 * On the sea's smooth face the point of so strong a lamp stood as a ruled, broken white line under every burning ship
+	 * (the Mac's pictures of 24 and 25 December); its light stays. The stage asks for it with its sea. Kept until End. */
+	void SetLampShine(float Share);
 	/** Everything gone: a new battle. */
 	void Clear();
 
@@ -538,6 +543,8 @@ private:
 	TWeakObjectPtr<UPointLightComponent> LampLights[MostLamps];
 	int32 LampsInUse = 2;
 	TheaterFx::Battle::LampRule AskedRule; // (SetLampRule's, kept for Begin; the default until a scene asks)
+	static constexpr float UsualLampShine = 0.1f;
+	float LampShine = UsualLampShine; // (SetLampShine's)
 	UPointLightComponent* MakeLamp(AActor* Owner, USceneComponent* Parent);
 	int32 LampsAsked() const; // (the rule's Most, else game.max_lamps; never over MostLamps)
 	void LampsByRule(); // (under a scene's rule, its lamps light directly only: no Lumen bounce, no fog)

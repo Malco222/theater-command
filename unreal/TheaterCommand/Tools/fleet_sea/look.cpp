@@ -5,6 +5,7 @@
 #include "Battle/FleetSeaCore.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/FleetWake.h"
+#include "Battle/SeaCaps.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFilmSky.h"
 #include "Battle/SeaFoam.h"
@@ -50,7 +51,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -456,6 +457,7 @@ int main(int Argc, char** Argv)
 		else if (Name == "guns") { Ask.Guns = Value; }
 		else if (Name == "over") { Ask.Over = Value; }
 		else if (Name == "shells") { Ask.Shells = Value; }
+		else if (Name == "flak") { Ask.Flak = Value; }
 		else if (Name == "water") { Ask.Water = Value; }
 		else if (Name == "debris") { Ask.Debris = Value; }
 		else if (Name == "hits") { Ask.Hits = Value; }
@@ -881,9 +883,21 @@ int main(int Argc, char** Argv)
 		Shells.push_back({ Parts[0], EyeX + std::cos(Facing) * Off + std::sin(Facing) * Right, EyeY + std::sin(Facing) * Off - std::cos(Facing) * Right, std::atof(Parts[3].c_str()), Parts.size() > 4 ? std::atof(Parts[4].c_str()) : -1.0 });
 	}
 	std::sort(Shells.begin(), Shells.end(), [](const Struck& A, const Struck& B) { return A.Age > B.Age; });
+	// Anti-aircraft shells bursting in the air ("flak=AWAY:ASIDE:UP:AGE,...": metres off, to the right and over the sea, seconds since).
+	struct Aloft { double East, North, Up, Age; };
+	std::vector<Aloft> Flak;
+	for (std::stringstream Each(Ask.Flak); Each.good();)
+	{
+		std::string One;
+		std::getline(Each, One, ',');
+		double Off = 0.0, Right = 0.0, High = 0.0, Age = 0.0;
+		if (std::sscanf(One.c_str(), "%lf:%lf:%lf:%lf", &Off, &Right, &High, &Age) != 4) { continue; }
+		Flak.push_back({ EyeX + std::cos(Facing) * Off + std::sin(Facing) * Right, EyeY + std::sin(Facing) * Off - std::cos(Facing) * Right, High, Age });
+	}
+	std::sort(Flak.begin(), Flak.end(), [](const Aloft& A, const Aloft& B) { return A.Age > B.Age; });
 	const double Whole = bShip ? Ask.Of("whole", -1.0) : -1.0;
 	const double Light = Ask.Of("light", 0.0); // ("light": so many of her light guns fire tracer, out over the sea on the bearing "aim", climbing "rise")
-	if (!Fires.empty() || bGuns || Light > 0.0 || Ask.Of("aa", 0.0) > 0.0 || !Shells.empty() || !Bursts.empty() || Whole >= 0.0)
+	if (!Fires.empty() || bGuns || Light > 0.0 || Ask.Of("aa", 0.0) > 0.0 || !Shells.empty() || !Flak.empty() || !Bursts.empty() || Whole >= 0.0)
 	{
 		const std::string Root = "../../";
 		if (!Kit->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [&](double X, double Y) { return Sea.HeightAt(All, X, Y); }, Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward), Ask.Over))
@@ -1154,8 +1168,9 @@ int main(int Argc, char** Argv)
 		return float2(static_cast<float>((A.Rest.x * Wa + B.Rest.x * Wb + D.Rest.x * Wd) * S), static_cast<float>((A.Rest.y * Wa + B.Rest.y * Wb + D.Rest.y * Wd) * S));
 	};
 	// The stage's whitecaps (M_StageSea's sums, build_content.py's build_stage_sea, near the eye): their picture read twice, each
-	// cap breaking in its turn. "caps=1" as the battle has them without the row "seafoam" (faded within 90 m), "caps=2" with it.
-	const int Caps = bStage ? static_cast<int>(Ask.Of("caps", 2.0)) : 0;
+	// cap breaking in its turn. "caps=1" as the battle has them without the row "seafoam" (faded within 90 m), "caps=2" with it as
+	// it was until 25 December, "caps=3" with it as it is (Battle/SeaCaps.h; capnear=, capspan=, capleft=, capeat=, capgives= try others).
+	const int Caps = bStage ? static_cast<int>(Ask.Of("caps", 3.0)) : 0;
 	Chip::Picture CapsPicture;
 	const double Blows = Told.Wind, Now = bMoment ? Told0.Marks.Now : T;
 	auto Knots = [Blows](const double (&Is)[4])
@@ -1170,14 +1185,15 @@ int main(int Argc, char** Argv)
 	const double CapScale = Knots({ 0.8, 1.2, 2.0, 3.0 }) / 1.9, TailLife = Knots({ 0.3, 1.0, 1.6, 2.0 }), CapShare = std::clamp(std::pow(Blows / 7.5, 3.41), 0.03, 4.0);
 	if (Caps > 0)
 	{
-		const std::vector<uint8_t> Bytes = SeaFace::MakeFoam(512, 160.0);
-		LoadBytes(Bytes, 512, true, CapsPicture);
+		const int CapsSide = Caps > 2 ? SeaCaps::Side : 512;
+		LoadBytes(Caps > 2 ? SeaCaps::Make(CapsSide, 160.0) : SeaFace::MakeFoam(CapsSide, 160.0), CapsSide, true, CapsPicture);
 	}
+	const float CapNear = static_cast<float>(Ask.Of("capnear", Caps > 2 ? SeaCaps::Near : 400.0)), CapSpan = static_cast<float>(Ask.Of("capspan", Caps > 2 ? SeaCaps::Span : 1100.0)), CapLeft = static_cast<float>(Ask.Of("capleft", Caps > 2 ? SeaCaps::Left : 0.12)), CapEat = static_cast<float>(Ask.Of("capeat", Caps > 2 ? SeaCaps::Lace : 1.0)), CapGives = static_cast<float>(Ask.Of("capgives", Caps > 2 ? SeaCaps::Speck : 0.75));
 	auto CapsAt = [&](const float2& At, const float2& Gx, const float2& Gy, float Off)
 	{
 		Chip::SeaFoamFns Ink;
 		auto Sat = [](float X) { return std::clamp(X, 0.0f, 1.0f); };
-		const float Blend = Sat((Off - 400.0f) / 1100.0f), Close = 1.0f - Blend, Run = static_cast<float>(1.8 * std::sqrt(CapScale)), HeadFade = static_cast<float>(1.2 * std::pow(CapScale, 0.8));
+		const float Blend = Sat((Off - CapNear) / CapSpan), Close = 1.0f - Blend, Run = static_cast<float>(1.8 * std::sqrt(CapScale)), HeadFade = static_cast<float>(1.2 * std::pow(CapScale, 0.8));
 		const float4 Slow = Lace.Grad(At * (1.0f / 640.0f), Gx * (1.0f / 640.0f), Gy * (1.0f / 640.0f));
 		float Head = 0.0f, Tail = 0.0f;
 		for (int K = 0; K < 2; ++K)
@@ -1189,14 +1205,14 @@ int main(int Argc, char** Argv)
 			const double Turn = Now / Period + Is.y + 4.0 * Slow.w;
 			const float Cycle = static_cast<float>((Turn - std::floor(Turn)) * Period), Age = Cycle - Is.z * Run * Close + (Is.w - 0.5f) * 0.3f * Close;
 			const float Fresh = Sat(1.0f - (Age - 0.1f - Run * Blend) / HeadFade), Rising = Sat(Cycle * 2.5f), Rank = static_cast<float>(Is.y * 13.37 - std::floor(Is.y * 13.37));
-			const float Breaks = Sat((static_cast<float>(CapShare) * 0.64f * (1.0f + (0.12f - 1.0f) * Blend) - Rank) * 6.0f), Foam = Is.x * Sat(Age * 12.0f) * Breaks;
+			const float Breaks = Sat((static_cast<float>(CapShare) * 0.64f * (1.0f + (CapLeft - 1.0f) * Blend) - Rank) * 6.0f), FarCover = Sat((Is.x - 0.2f) * 1.25f) * Sat((Is.z / std::max(Is.x, 0.04f) - 0.75f) * 5.0f), Foam = (Is.x + (FarCover - Is.x) * Blend) * Sat(Age * 12.0f) * Breaks;
 			const float Mottle = Sat(Is.w * 1.6f - 0.2f), Laced = 1.0f + (Mottle - 1.0f) * Sat(Age / 0.08f) * Close;
 			const float Life = static_cast<float>((3.0 + 3.0 * (Is.y * 7.31 - std::floor(Is.y * 7.31))) * TailLife);
-			Head = 1.0f - (1.0f - Head) * (1.0f - Foam * Fresh * Rising * Laced);
+			Head = 1.0f - (1.0f - Head) * (1.0f - Foam * Fresh * Rising * Laced * (1.0f + (CapGives - 1.0f) * Blend));
 			Tail = 1.0f - (1.0f - Tail) * (1.0f - Foam * Sat(1.0f - Age / Life) * Sat((Age - 0.1f) * 3.3f) * Mottle * 0.5f);
 		}
-		const float Keep = Caps == 2 ? 1.0f : 0.3f + 0.7f * Sat((Off - 30.0f) / 60.0f);
-		return Ink.Capped(At, Gx, Gy, Head * Keep, Tail * Keep, Caps == 2 ? Close : 0.0f, Lace);
+		const float Keep = Caps >= 2 ? 1.0f : 0.3f + 0.7f * Sat((Off - 30.0f) / 60.0f);
+		return Ink.Capped(At, Gx, Gy, Head * Keep, Tail * Keep, Caps >= 2 ? Close * CapEat : 0.0f, Lace);
 	};
 	const float Gleams = static_cast<float>(Ask.Of("gleams", 0.38));
 	const StageSea::Set Made = StageSea::Given(Told.Wind, Told.Toward, float3(Sky.x * Gleams, Sky.y * Gleams, Sky.z * Gleams), std::asin(std::clamp(static_cast<double>(Sun.z), -1.0, 1.0)));
@@ -1587,7 +1603,7 @@ int main(int Argc, char** Argv)
 		});
 	}
 	// The fires, flames and smoke, as the game lays them: over whatever stands behind them, far to near.
-	if ((!Fires.empty() || bGuns || Light > 0.0 || Ask.Of("aa", 0.0) > 0.0 || !Shells.empty() || !Bursts.empty() || Whole >= 0.0) && Ask.Of("flames", 1.0) > 0.0)
+	if ((!Fires.empty() || bGuns || Light > 0.0 || Ask.Of("aa", 0.0) > 0.0 || !Shells.empty() || !Flak.empty() || !Bursts.empty() || Whole >= 0.0) && Ask.Of("flames", 1.0) > 0.0)
 	{
 		using TheaterFx::Vec;
 		TheaterFx::Battle::View Eye;
@@ -1613,7 +1629,7 @@ int main(int Argc, char** Argv)
 		// ("go": the burning decks are on ships under way, so many metres a second on the course "course", here at the end)
 		const double Go = Ask.Of("go", 0.0), Slows = Ask.Of("slows", 0.0), Course = Ask.Of("course", Head / Deg) * Deg;
 		auto Behind = [&](double Ago) { return Go * Ago + 0.5 * Slows * Ago * Ago; }; // (metres astern of here, so long ago)
-		size_t Fell = 0, Struck2 = 0;
+		size_t Fell = 0, Struck2 = 0, Gone = 0;
 		bool bLit = Whole < 0.0, bWoundSmokes = false;
 		double WoundSteams = 0.0;
 		int WoundPuffs = 0;
@@ -1687,6 +1703,10 @@ int main(int Argc, char** Argv)
 			{
 				const Struck& S = Shells[Fell];
 				Kit->Kit.Shell(Ends - S.Age, Vec(S.North, S.East, 0.0), S.Row.c_str(), "water", false, S.Inboard < 0.0 ? Vec() : Vec(std::sin(S.Inboard * Deg), std::cos(S.Inboard * Deg), 0.0));
+			}
+			for (; Gone < Flak.size() && Ends - Flak[Gone].Age < Now + Runs; ++Gone)
+			{
+				Kit->Kit.AirFlak(Ends - Flak[Gone].Age, Vec(Flak[Gone].North, Flak[Gone].East, Flak[Gone].Up));
 			}
 			for (; Struck2 < Bursts.size() && Ends - Bursts[Struck2].Age < Now + Runs; ++Struck2)
 			{
