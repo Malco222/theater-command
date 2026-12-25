@@ -149,6 +149,16 @@
 #                            CALM TOUR IS CUT, THE EYE GLIDES or NOTHING TO CURE HERE for each launch. It also gives the first figures
 #                            of the stops' own long frames. Unmarked where a launch has NO READING (no tour, or none calm). Nothing
 #                            is judged by eye: a still shows no glide
+#   speed-piecesspread 12 min BY NAME ONLY (25 Dec)  THE MAP'S ARMIES AND FLEETS MADE ONLY WHERE THEY ARE SEEN, for a night after Saturday 26
+#                            December's (the map graphics thread's tc.Speed.PiecesSpread, 0 as it comes, 3 the value to try: cb2666cd7 on
+#                            claude/project-thread-e1kzau; it leaves itself out in a game without it, or whose step player has no "set").
+#                            A month's end made some 180 of the world's 310 pieces again in the frame that lays the war, 270 to 360 ms
+#                            of it on the Mac. ONE launch of at most 15 minutes on the whole world: Germany's September and October 1943
+#                            with their tours left to play, FOUR times, the switch 0, 3, 3, 0 by a step between them, so every frame
+#                            has its twin in the same launch. piecesspread.py: the frame that lays each month (game thread, ShowArmies,
+#                            the pieces made in it and the longest single one), each stop of the tour, the war's opening, the frames
+#                            in the eye's calm travel, and what KeepPieces takes in the frames after (a great fleet made whole in one
+#                            frame is what could speak against the switch). PSMORE=<name=value,...> adds settings to the launch.
 #   speed-quickstart  1 min  BY NAME ONLY (25 Dec)  THE SECONDS BEFORE THE ENGINE IS STARTED AT ALL, for a night after Saturday 26 December's, in a tree
 #                            that has the whole-game thread's Tools/quick_start (its 4bd265d1c on claude/project-thread-9ilk9l: a kit, and a patch to
 #                            the Play icon that is NOT laid on). NO LAUNCH, and both of the kit's scripts only read. The Play icon does four things at
@@ -1343,6 +1353,19 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(di
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
+# the campaign map's pieces made where they are seen (25 Dec; the map graphics thread's tc.Speed.PiecesSpread): ONE launch, the same two months of one
+# war played four times, the switch 0, 3, 3, 0 by the step "set" between them, each month's tour left to play. Two launches differ by the Mac's heat;
+# the same war opened again in one launch plays the same months, so each frame has its twin. Its name first
+piecesspread() { local n="$1" r c=0 b; b="$(dirname "$0")/piecesspread.py"; [ -e "$b" ] || b="$D/tool/piecesspread.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no piecesspread.py beside this script or in the night's tools"; return 1; }
+  gunzip -c "$MONTHS/ger-1943-09-late-war.json.gz" > "$O/months/ger-1943-09-late-war.json" || return 1; cp "$MONTHS/pieces-spread.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/pieces-spread.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0${PSMORE:+,$PSMORE}"; r=$?
+  rm -f "$O/months/ger-1943-09-late-war.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  echo "    $n: $(grep -a -c 'set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step, $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended, heat at the end $("$TC/heat/heat" 2>/dev/null)"
+  r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  echo "    $n: the pictures to set side by side are in shots/$n. Whether the switch goes on, and at what value, is the map graphics thread's to say with these lines"; return $c; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
 heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/held.py"; [ -e "$1" ] || return 0
   if [ -e "$b" ]; then python3 -I "$b" "$1" | cut -c1-170 | head -24; else echo "    no held.py beside this script or in $D/tool: read the log in the speed thread"; fi; }
@@ -1426,6 +1449,9 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-piecesspread) if ! has "tc.Speed.PiecesSpread" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PiecesSpread (the map graphics thread's cb2666cd7 on claude/project-thread-e1kzau)"
+    elif ! has "SetByStep" Campaign/CampaignStepPlayer.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game's step player has no set step or no watched month (the speed thread's branch)"
+    elif [ ! -e "$MONTHS/pieces-spread.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no pieces-spread.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" piecesspread "$n"; fi;;
   speed-quickstart) if [ ! -e "${QSTREE:-$P}/Tools/quick_start/fresh.sh" ]; then out "$n" "no Tools/quick_start in ${QSTREE:-$P} (the whole-game thread's 4bd265d1c on claude/project-thread-9ilk9l)"; else once "$NOW$n" quickstart "$n"; fi;;
   speed-calmtour) if ! has "tc.Speed.SteadyGlide" Campaign/TheaterSpeed.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game has no tc.Speed.SteadyGlide, or its step player no watched month"
     elif [ ! -e "$MONTHS/calm-tour.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no calm-tour.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" calmtour "$n"; fi;;

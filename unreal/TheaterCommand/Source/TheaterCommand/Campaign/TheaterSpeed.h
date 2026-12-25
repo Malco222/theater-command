@@ -929,6 +929,13 @@ namespace TheaterSpeed
 	int32 SlotFor(const TCHAR* Name);
 	void AddTime(int32 Slot, uint64 Cycles);
 
+	/**
+	 * (the step player's "set	tc.NAME=VALUE", 25 December 2026) Sets one of the game's own console variables between two
+	 * steps, so that one sitting plays the same months both ways of a switch. False, and why in OutSays, where the words
+	 * are not NAME=VALUE or name no variable beginning with "tc."; else what it is now and what it was.
+	 */
+	bool SetByStep(const FString& NameIsValue, FString& OutSays);
+
 	/** Times what is left of the block it stands in, while the speed log is being written. */
 	struct FScope
 	{
