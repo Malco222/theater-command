@@ -159,7 +159,7 @@ describe('damaged towns', () => {
     expect(light.todo?.t).toMatch(/ IS DAMAGED$/);
     expect(light.page.headline).toMatch(/^1 town damaged, costing /);
     // (the row names what the damage costs, what one press repairs and the price, as the page has them; 25 December 2026)
-    expect(light.todo?.tip).toMatch(/^Berlin \(6%\): it pays [\d,]+ a month less until repaired\. One press on DAMAGED TOWNS repairs it for [\d,]+, done at once and earned back in \d+ months?\. Your staff can see to this every month: let it run Towns and trade\.$/);
+    expect(light.todo?.tip).toMatch(/^Berlin \(6%\): it pays [\d,]+ a month less until repaired\. One press on DAMAGED TOWNS repairs it for [\d,]+, done at once and earned back in \d+ months?\. Your staff can see to this every month: REPAIR THEM EVERY MONTH, on the same page\.$/);
     const heavy = withDamage(45);
     expect(heavy.todo?.t).toMatch(/ IS IN RUINS$/);
     expect(heavy.page.headline).toMatch(/^1 town in ruins, costing /);

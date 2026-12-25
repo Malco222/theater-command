@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ac5f3acc3 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e9287ec13 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -158391,6 +158391,65 @@
     };
   }
 
+  // Rules/every-month.ts
+  var KEY2 = { plan: "plank", repairs: "repk" };
+  var townsKept = (g2, what) => !!g2.human && g2.flags[`${KEY2[what]}:${g2.human}`] === 1;
+  function keepTowns(g2, what, on2) {
+    if (on2) g2.flags[`${KEY2[what]}:${g2.human}`] = 1;
+    else delete g2.flags[`${KEY2[what]}:${g2.human}`];
+  }
+  function planPart(g2, list10) {
+    const nat = g2.human, half = Math.max(0, g2.nations[nat].pp - planKeeps(g2, nat)) / 2;
+    let sum5 = 0;
+    const cut3 = list10.findIndex((o, i) => (sum5 += o.cost) > half + 1e-9 && i > 0);
+    return cut3 < 0 ? list10 : list10.slice(0, cut3);
+  }
+  function repairMonth(g2) {
+    const nat = g2.human, done = [];
+    for (const t of damagedTowns(g2, nat)) {
+      if (t.why && !t.poor) continue;
+      if (t.cost > t.lost * REPAIR_BACK || !repairPays(t.cost, lostPay(g2, g2.regions[t.region], nat)) || g2.nations[nat].pp - t.cost < putBy(g2, nat)) continue;
+      if (repairCity(g2, nat, t.region)) done.push(t.town);
+    }
+    return done;
+  }
+  function townsMonth(g2, plan, build3, waits4) {
+    const nat = g2.human, n = g2.nations[nat], had = n.pp;
+    const mended = townsKept(g2, "repairs") ? repairMonth(g2) : [], built = [];
+    if (townsKept(g2, "plan") && !waits4()) {
+      for (const o of planPart(g2, plan(putBy(g2, nat)))) {
+        const b = build3(o.region, o.line);
+        if (b) built.push(b);
+      }
+    }
+    if (!mended.length && !built.length) return null;
+    const bought = [...mended.length ? [`repairs at ${mended.length > 3 ? `${mended.slice(0, 2).join(", ")} and ${mended.length - 2} more towns` : listed14(mended)}`] : [], ...boughtWords(g2, built, (b) => b.name)];
+    const said = `Your staff ${spentLine(g2, nat, had - n.pp, bought, [])}`;
+    g2.headlines.push({ turn: g2.turn, week: g2.week, kind: "info", text: said, nat, desk: "towns" });
+    return said;
+  }
+  var PLAN_ON = "As each month opens your staff orders the buildings worth their price, the best return first, with up to half of what you can spare. The rest is there for your armies, and what you save for is left alone.";
+  function repairButton(g2, up3) {
+    return townsKept(g2, "repairs") ? { label: "STOP REPAIRING THEM", act: "repair:keep:0", ok: up3, tip: up3 ? "Takes the order back: from next month damaged towns wait until you repair them." : NOT_UP } : { label: "REPAIR THEM EVERY MONTH", act: "repair:keep:1", ok: up3, tip: up3 ? "Repairs what is worth its price now, and from now on what is damaged as each month opens, without another press. A town hit a little waits until its damage is worth a repair." : NOT_UP };
+  }
+  function townRows(g2, up3) {
+    const nat = g2.human, plan = townsKept(g2, "plan"), mend2 = townsKept(g2, "repairs");
+    return [
+      {
+        nat,
+        title: plan ? "Your towns are built up by themselves" : "Towns build only what you order",
+        lines: [plan ? PLAN_ON : "You can say it once: then your staff orders the buildings worth their price as each month opens, with up to half of what you can spare."],
+        buttons: [plan ? { label: "STOP BUILDING THEM UP", act: "home:plan:stop", ok: up3, tip: up3 ? "Takes the order back: from next month your towns build what you order. What is going up goes on." : NOT_UP } : { label: "BUILD THEM UP EVERY MONTH", act: "home:plan:every", ok: up3, tip: up3 ? `Orders the best of them now, and goes on every month. ${PLAN_ON}` : NOT_UP }]
+      },
+      {
+        nat,
+        title: mend2 ? "Damaged towns are repaired by themselves" : "Damaged towns wait until you repair them",
+        lines: [mend2 ? "As each month opens every town whose damage is worth a repair is mended, the ones that cost you most first. A repair comes back in about four months." : "You can say it once: then they are repaired as each month opens, as REPAIR ALL does."],
+        buttons: [repairButton(g2, up3)]
+      }
+    ];
+  }
+
   // ../../src/campaign/unfedwords.ts
   var list9 = (l) => l.length <= 1 ? l[0] ?? "" : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`;
   function unfedAdvice(s, me, regs, one2) {
@@ -167217,6 +167276,13 @@
           widerMonth(s);
         } catch {
         }
+        try {
+          if (!staffRunsDesk(s, "towns")) townsMonth(s, (keep5) => {
+            const leave3 = planKeeps(s, me) + keep5 - wishMoney(s, me);
+            return worthPlan(s, me, worthNow2(s, true).all, leave3, netOf(s, me)).list;
+          }, (region, line) => orderBuilding(s, region, line), () => townQueueOn(s) && queueHeads(s, me).some((h) => !h.after && h.short > 0));
+        } catch {
+        }
         marched = out.told;
         const said2 = [out.went.length ? `${out.went.length === 1 ? "One of your corps is" : `${out.went.length} of your corps are`} on the march.` : "", ...out.told.slice(0, 2).map((x) => x.note)].filter(Boolean).join(" ");
         if (said2) steps.push({ nat: s.human, note: said2, taken: [], battles: [], focus: [.../* @__PURE__ */ new Set([...out.told.map((x) => x.region), ...out.went])].slice(0, 6), mine: false, moved: true, view: view2(true) });
@@ -169258,7 +169324,8 @@ ${next.text}` : ""}` : next ? next.also : "";
     const open4 = staffRunsDesk(s, "build") ? [] : pictureOffers(s).filter((o) => (!o.why || o.poor) && o.cost <= purse2);
     return pick5(open4.filter((o) => o.key.startsWith("corps:") && o.key !== "corps:eng")) ?? pick5(open4.filter((o) => /^(air|ship):/.test(o.key)));
   }
-  function idleSpent(s, me, most = TOWN_WORTH.bank) {
+  var idleBar = (s, corps2) => townsKept(s, "plan") ? corps2 / 2 : corps2;
+  function idleSpent(s, me, most = idleBar(s, TOWN_WORTH.bank)) {
     if (!idleOrdered(s, me)) return false;
     const purse2 = idlePurse(s, me), u = idleUnit(s, me, false, purse2);
     return !u || !bankFull(s, me.id, pictureOffers(s).find((o) => o.key === "corps:inf")?.cost ?? u.cost, purse2 + wishMoney(s, me.id), most);
@@ -169268,7 +169335,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (!me?.alive) return;
     const hand2 = idleHand?.turn === s.turn - 1 ? idleHand : null, has3 = freeMoney(s, me), ordered2 = elseOrdered(s, me);
     const had = Math.max(hand2 ? hand2.pp : has3, ordered2 && idleOpen?.turn === s.turn - 1 ? idleOpen.pp : 0);
-    let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood["idle:at"] ?? 0, fresh: false, told: todoStood["idle:told"] ?? 0 }, (hand2?.spare ?? (todoStood.idle ?? 0) > 0) && !(ordered2 && idleSpent(s, me, TOWN_WORTH.begins)), had, has3);
+    let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood["idle:at"] ?? 0, fresh: false, told: todoStood["idle:told"] ?? 0 }, (hand2?.spare ?? (todoStood.idle ?? 0) > 0) && !(ordered2 && idleSpent(s, me, idleBar(s, TOWN_WORTH.begins))), had, has3);
     idleOpen = { turn: s.turn, pp: has3 };
     if (i.months >= TOWN_WORTH.grown) {
       try {
@@ -169321,7 +169388,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       return (l.endsWith("s") && !l.endsWith("corps") ? l : `${aAn(l)} ${l}`) + size;
     };
     const unit = idleUnit(s, me, true, purse2);
-    const place4 = staffRunsDesk(s, "towns") ? void 0 : pictureWorth(s).all.find((o) => o.cost <= purse2);
+    const place4 = staffRunsDesk(s, "towns") || townsKept(s, "plan") ? void 0 : pictureWorth(s).all.find((o) => o.cost <= purse2);
     if (!unit && !place4) return null;
     return { words: [unit ? a(unit.label) : "", place4 ? a(place4.label, ` at ${place4.town}`) : ""].filter(Boolean).join(", or "), k: unit ? "arsenal" : "page:home" };
   }
@@ -169335,7 +169402,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       k: buys.k,
       t: "MONEY LIES IDLE",
       sort: todoStood["idle:new"] ? "new" : "old",
-      tip: `${inHand4(freeMoney(s, me)).toLocaleString("en-US")} lies idle${besideWords(s, me)}: it would pay for ${buys.words}. ${filling ? me.queue.some((b) => (b.what === "corps" || b.what === "air" || b.what === "ship") && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months6)}` : `What you build takes only a part of it: the treasury has grown for ${monthsWords(months6)}, and no ${asked5 ? "other " : ""}corps, aircraft or ship is on order` : `Nothing ${asked5 ? "else " : ""}is on order, and the treasury has grown for ${monthsWords(months6)} with nothing bought`}. Open ${buys.k === "arsenal" ? orderDoor() : townsDoor()} to spend it.`,
+      tip: `${inHand4(freeMoney(s, me)).toLocaleString("en-US")} lies idle${besideWords(s, me)}: it would pay for ${buys.words}. ${filling ? me.queue.some((b) => (b.what === "corps" || b.what === "air" || b.what === "ship") && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months6)}` : `${townsKept(s, "plan") ? "Your staff builds up your towns with half of what you can spare, and the rest waits for your armies" : "What you build takes only a part of it"}: the treasury has grown for ${monthsWords(months6)}, and no ${asked5 ? "other " : ""}corps, aircraft or ship is on order` : `Nothing ${asked5 ? "else " : ""}is on order, and the treasury has grown for ${monthsWords(months6)} with nothing bought`}. Open ${buys.k === "arsenal" ? orderDoor() : townsDoor()} to spend it.`,
       chore: 3,
       said: `money lies idle (${buys.k === "arsenal" ? orderDoor() : townsDoor()})`
     };
@@ -169344,7 +169411,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const me = s.human;
     if (!me) return;
     idleHand = { turn: s.turn, pp: freeMoney(s, s.nations[me]), spare: false };
-    if (!idleSpent(s, s.nations[me], TOWN_WORTH.begins)) {
+    if (!idleSpent(s, s.nations[me], idleBar(s, TOWN_WORTH.begins))) {
       try {
         idleHand.spare = idleBuys(s, s.nations[me], idlePurse(s, s.nations[me])) !== null;
       } catch {
@@ -169842,7 +169909,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     } catch {
     }
     const ruins = pictureDamaged(s).filter((t) => t.why === null && shown3(t.lost) > 0 && t.cost <= t.lost * REPAIR_BACK);
-    if (ruins.length) {
+    if (ruins.length && !townsKept(s, "repairs")) {
       const word3 = ruins.every(inRuins) ? "IN RUINS" : "DAMAGED";
       const one2 = `${ruins[0].town.toUpperCase()} IS ${word3}`;
       let plan = null;
@@ -169852,7 +169919,7 @@ ${next.text}` : ""}` : next ? next.also : "";
         plan = null;
       }
       const n = plan?.pick.length ?? 0, back = plan && n && plan.gain > 0 ? Math.max(1, Math.round(plan.cost / plan.gain)) : 0;
-      const press = (plan && n ? `One press on DAMAGED TOWNS repairs ${ruins.length === 1 ? "it" : n >= ruins.length ? "them all" : n === 1 ? "the one that costs you most" : `${n} of them`} for ${moneyWords(plan.cost)}, done at once${back ? ` and earned back in ${monthsWords(back)}` : ""}.` : "Open DAMAGED TOWNS to repair them.") + (deskBar(s, "towns")?.staff === false ? " Your staff can see to this every month: let it run Towns and trade." : "");
+      const press = (plan && n ? `One press on DAMAGED TOWNS repairs ${ruins.length === 1 ? "it" : n >= ruins.length ? "them all" : n === 1 ? "the one that costs you most" : `${n} of them`} for ${moneyWords(plan.cost)}, done at once${back ? ` and earned back in ${monthsWords(back)}` : ""}.` : "Open DAMAGED TOWNS to repair them.") + (deskBar(s, "towns")?.staff === false ? " Your staff can see to this every month: REPAIR THEM EVERY MONTH, on the same page." : "");
       out.push({
         k: "page:repairs",
         t: ruins.length > 1 ? `${ruins.length} TOWNS ${word3}` : one2.length <= 34 ? one2 : `A TOWN IS ${word3}`,
@@ -169968,7 +170035,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (homeFrontOn()) {
       let buys = [];
       try {
-        if (!planPressed(s)) buys = spareBuildings(s).filter((o) => o.line !== "factory" || (todoStood.plant ?? 0) <= PLANT_TOLD);
+        if (!planPressed(s)) buys = spareBuildings(s).filter((o) => o.line === "factory" ? (todoStood.plant ?? 0) <= PLANT_TOLD : !townsKept(s, "plan"));
       } catch {
       }
       const can3 = new Set(buys.map((o) => o.region)).size, plan = buys.length > 1 && !buys.some((o) => o.line === "factory");
@@ -169983,7 +170050,7 @@ ${next.text}` : ""}` : next ? next.also : "";
         out.push({
           k: "page:home",
           t: can3 === 1 ? "A TOWN IS WORTH BUILDING IN" : `${can3} TOWNS ARE WORTH BUILDING IN`,
-          tip: `The treasury holds ${inHand4(spare2).toLocaleString("en-US")}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? "one building worth its price" : `${buys.length} buildings worth their price`}${can3 < buys.length ? `, in ${can3 === 1 ? "one town" : `${can3} towns`}` : ""}${buys.length > 3 ? ". Best first" : ""}: ${listNames2(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? "it" : "them"}.`}${waitWords3}${deskBar(s, "towns") && buys.some((o) => o.line !== "factory") ? ` Your staff can see to ${buys.some((o) => o.line === "factory") ? "all but the factory" : "this"} every month: let it run Towns and trade.` : ""}`,
+          tip: `The treasury holds ${inHand4(spare2).toLocaleString("en-US")}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? "one building worth its price" : `${buys.length} buildings worth their price`}${can3 < buys.length ? `, in ${can3 === 1 ? "one town" : `${can3} towns`}` : ""}${buys.length > 3 ? ". Best first" : ""}: ${listNames2(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? "it" : "them"}.`}${waitWords3}${deskBar(s, "towns") && buys.some((o) => o.line !== "factory") ? ` Your staff can see to ${buys.some((o) => o.line === "factory") ? "all but the factory" : "this"} every month: say so once on YOUR STAFF.` : ""}`,
           cls: "towns",
           offer: true,
           said: `${can3 === 1 ? "a town is" : `${can3} towns are`} worth building in (${townsDoor()})`
@@ -171649,8 +171716,8 @@ ${standing10}`,
       id: "repairs",
       title: "DAMAGED TOWNS",
       headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? "" : "s"} ${plan.towns.some(inRuins) ? "in ruins" : "damaged"}, costing ${moneyWords(lost)} a month` : "Every one of your towns stands whole",
-      note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered.",
-      top: [{ label: `${plan.idle?.n ? "REPAIR ALL WORTH ITS PRICE" : "REPAIR ALL YOU CAN AFFORD"} · ${moneyWords(plan.cost)}`, act: "repair:all", ok: up3 && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ""}${idle}` : plan.short ? "The treasury cannot cover a repair now." : `Nothing here is worth its price now.${idle}` }],
+      note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered." + (townsKept(s, "repairs") && !staffRunsDesk(s, "towns") ? " As each month opens your staff repairs every town whose damage is worth it, as you told it." : ""),
+      top: [{ label: `${plan.idle?.n ? "REPAIR ALL WORTH ITS PRICE" : "REPAIR ALL YOU CAN AFFORD"} · ${moneyWords(plan.cost)}`, act: "repair:all", ok: up3 && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ""}${idle}` : plan.short ? "The treasury cannot cover a repair now." : `Nothing here is worth its price now.${idle}` }, ...staffRunsDesk(s, "towns") ? [] : [repairButton(s, up3)]],
       sections: [{ heading: "THE TOWNS, THE ONES THAT COST YOU MOST FIRST", text: rows.length ? "" : "Nothing to repair.", rows }]
     };
   }
@@ -172629,13 +172696,15 @@ ${standing10}`,
   var planNames = (list10) => listNames2(list10.map((o) => `${lowFirst(o.label)} at ${o.town}`));
   function planRow(s) {
     const plan = moreShown === "town" ? null : staffPlan(s);
-    if (!plan) return null;
-    if (!plan.budgets.length) {
+    const every = moreShown !== "town" && !!s.human && humanUp(s) && !onEve(s) && !staffRunsDesk(s, "towns"), kept11 = every && townsKept(s, "plan");
+    const goes = kept11 ? "Your staff orders it by itself as each month opens, with up to half of what you can spare. YOUR STAFF has the button that stops it." : "";
+    if (!plan && !kept11) return null;
+    if (!plan?.budgets.length) {
       return {
         region: -1,
         town: "The staff's plan",
         province: "The staff's plan",
-        size: "save for the best",
+        size: plan ? "save for the best" : "every month",
         own: true,
         pays: 0,
         state: "ready",
@@ -172643,7 +172712,7 @@ ${standing10}`,
         best: null,
         more: [],
         going: null,
-        note: plan.save,
+        note: [plan?.save, goes].filter(Boolean).join(" "),
         queue: [],
         wait: "",
         then: []
@@ -172662,6 +172731,21 @@ ${standing10}`,
       why: "",
       act: `home:plan:${b.share}`
     }));
+    if (kept11) cards[0].effect += ` ${goes}`;
+    else if (every) {
+      const now2 = planPart(s, plan.budgets[plan.budgets.length - 1].list);
+      cards.push({
+        line: now2[0].line,
+        name: "Building plan",
+        label: `${now2.length === 1 ? "1 building" : `${now2.length} buildings`}, and so every month`,
+        cost: planCost(now2),
+        months: Math.max(...now2.map((o) => o.months)),
+        effect: `Up to half of what you can spare, now and as each month opens, until you stop it on YOUR STAFF. The rest is there for your armies, and what you save for is left alone. Now in ${planTowns(now2)}: ${planNames(now2)}.`,
+        ok: true,
+        why: "",
+        act: "home:plan:every"
+      });
+    }
     return {
       region: -1,
       town: "The staff's plan",
@@ -172786,7 +172870,7 @@ ${standing10}`,
       note: "Every town of yours, raising forces and everything on order, in one place. BUILD puts up the building your staff would choose for that town; TOWN PLAN shows every choice.",
       top: [{ label: "TRADE AGREEMENTS", act: "open:trade", ok: hasTrade(s), tip: "What the commerce of your towns is traded for." }],
       sections: [
-        ...plan ? [{ heading: "THE STAFF'S BUILDING PLAN", text: "Many towns at one press, at the price and in the time each building has on its own.", rows: !plan.best ? [{ nat: "", title: "Save for the best", lines: [plan.note], buttons: [] }] : [plan.best, ...plan.more].map((b) => ({
+        ...plan ? [{ heading: "THE STAFF'S BUILDING PLAN", text: "Many towns at one press, at the price and in the time each building has on its own.", rows: !plan.best ? [{ nat: "", title: upFirst12(plan.size), lines: [plan.note], buttons: [] }] : [plan.best, ...plan.more].map((b) => ({
           nat: "",
           title: `${b.label}  ·  ${cash2(b.cost)}  ·  the last in ${monthsWords(b.months)}`,
           lines: [b.effect],
@@ -173828,6 +173912,21 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
       return null;
     }
   }
+  function everyMonth(s) {
+    const me = s.human, up3 = humanUp(s) && !onEve(s);
+    if (!me || !s.nations[me]?.alive) return [];
+    const towns2 = homeFrontOn() && !!townBuildings(s, s.nations[me].capital) && !staffRunsDesk(s, "towns");
+    return [{
+      heading: "EVERY MONTH",
+      text: "Say a thing once here and it is done as each month opens, until you stop it.",
+      rows: [
+        ...towns2 ? townRows(s, up3) : [],
+        everyMonthRow(s, me, up3),
+        ...holdOrderOn() ? [everyMonthHold(s, me, up3)] : [],
+        ...widerKept(s) ? [{ nat: me, title: "Your ministers call up more of your people", lines: ["They go on with it by themselves while the reserve of men is short."], buttons: [{ label: "STOP CALLING THEM UP", act: "men:keep:0", ok: up3, tip: up3 ? "Your ministers call up nobody more by themselves. Those who came stay with the colours." : "It is not your month." }] }] : []
+      ]
+    }];
+  }
   function staffPage(s) {
     let v = null;
     try {
@@ -173844,6 +173943,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
       note: "The armies and their battles are always yours, and so are declaring war and landings. Any desk below can be handed to your staff or taken back in any month. How deep you play is separate from how hard the war is: the rival staffs fight the same at every depth.",
       top: [],
       sections: [
+        // (every-month.ts) What he said once and need not press again, all of it in one place, with the button that stops each.
+        ...everyMonth(s),
         {
           heading: "HOW DEEP YOU PLAY",
           text: v.depth ? "Pick a depth to set every switch at once." : "You have made a mix of your own from the desks below. Pick a depth to set them all at once.",
@@ -173991,15 +174092,18 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
       return { ok: ok4, note: note4, fly: fly2, flies, open: ok4 ? "close" : open4, view: view2() };
     }
     if (part2[0] === "repair") {
-      if (part2[1] === "all") {
+      if (part2[1] === "all" || part2[1] === "keep") {
+        const keep5 = part2[1] === "keep", up3 = humanUp(s) && !onEve(s), on2 = part2[2] === "1";
+        if (keep5 && up3) keepTowns(s, "repairs", on2);
         let done = [];
-        try {
+        if (!keep5 || up3 && on2) try {
           done = repairCalls.all?.(s) ?? [];
         } catch {
           done = [];
         }
-        ok4 = done.length > 0;
-        note4 = ok4 ? `Repaired: ${listNames2(done)}.` : "Nothing could be repaired.";
+        ok4 = keep5 ? up3 : done.length > 0;
+        const said = done.length ? `Repaired: ${listNames2(done)}.` : "";
+        note4 = !keep5 ? said || "Nothing could be repaired." : !up3 ? "It is not your month." : !on2 ? "From next month damaged towns wait until you repair them." : `From now on damaged towns are repaired as each month opens.${said ? ` ${said}` : ""}`;
       } else {
         const at10 = Number(part2[1]);
         const v = repairView2(s, at10);
@@ -174048,11 +174152,18 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
         ok4 = !!b;
         note4 = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : !humanUp(s) ? "It is not your month." : offer?.why ?? "That cannot be ordered now.";
       } else if (part2[1] === "plan") {
-        const pick5 = staffPlan(s)?.budgets.find((b) => b.share === Number(part2[2]));
+        const every = part2[2] === "every", up3 = humanUp(s) && !onEve(s);
+        if (up3 && (every || part2[2] === "stop")) keepTowns(s, "plan", every);
+        if (up3 && part2[2] === "stop") return { ok: true, note: "From next month your towns build what you order. What is going up goes on.", fly: fly2, flies, open: open4, view: view2() };
+        const pick5 = every ? { list: up3 ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part2[2]));
         const put4 = (pick5?.list ?? []).filter((o) => orderBuilding(s, o.region, o.line) !== null);
         ok4 = put4.length > 0;
         if (ok4) planMonth2 = { nat: s.human, turn: s.turn };
-        note4 = ok4 ? `${put4.length} buildings ordered in ${planTowns(put4)} for ${planCost(put4).toLocaleString("en-US")}: ${planNames(put4)}. ${inHand4(s.nations[s.human].pp).toLocaleString("en-US")} is left in the treasury. Any of them can be taken back this month.` : !humanUp(s) || onEve(s) ? "It is not your month." : "The staff has nothing to order for that now.";
+        note4 = ok4 ? `${put4.length} buildings ordered in ${planTowns(put4)} for ${planCost(put4).toLocaleString("en-US")}: ${planNames(put4)}. ${inHand4(s.nations[s.human].pp).toLocaleString("en-US")} is left in the treasury. Any of them can be taken back this month.` : !up3 ? "It is not your month." : "The staff has nothing to order for that now.";
+        if (up3 && every) {
+          ok4 = true;
+          note4 = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put4.length ? note4.replace(/^1 buildings/, "1 building") : pictureWorth(s).best.length ? "There is nothing to spare for it this month." : "No building is worth its price this month."}`;
+        }
       } else if (part2[1] === "again") {
         const plan = againPlan(s);
         const placed3 = [], out = plan ? plan.out.slice() : [];
