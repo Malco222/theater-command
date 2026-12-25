@@ -364,9 +364,18 @@ private:
 	 * The body once more, where it carries a fleet's wake, and null for every other piece (speed, tc.Speed.PieceStill).
 	 * A body with a wake is always a plain procedural mesh; any other may be a still model, whose sections must never be
 	 * shown, hidden or changed (TheaterStillMesh.h). So those three things are asked of this, never of Body.
+	 * (With tc.Speed.KeepShips the wake is a plain mesh of its own beside the ships, and the body, her ships alone, a
+	 * still model like every other.)
 	 */
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> WakeBody;
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.KeepShips.) What the ships standing here were built from, and what this fleet
+	 * asks for now: where the two are the same a fleet made again keeps her ships, and only her colours, her plate and,
+	 * as she puts to sea or comes in, her wake are made. Nothing for a piece whose ships are not to be kept.
+	 */
+	FString ShipsOf;
+	FString ShipsAsked(const ACampaignMapActor* Map) const;
 
 	/** The cloth of the standard: the nation's flag of the period. */
 	UPROPERTY(Transient)
@@ -503,6 +512,9 @@ private:
 	double WakeReach = 0.0; // how far astern of her middle the wake reaches, in her own units
 	double WakeStiff = 0.0; // and how far astern of her middle she is still herself (her ships, to their sterns)
 	bool bWakeBent = false;
+	// (as she was when her wake was last bent: for a model made after her tick, on her way, tc.Speed.PiecesSpread)
+	double BentRan = 0.0, BentProgress = -1.0; // (less than nothing: she is on no course of her own)
+	FVector2D BentBows = FVector2D(0.0, 1.0);
 	void BendWake(double Ran, const FVector2D& Bows, double Progress);
 	void StraightenWake();
 	/**

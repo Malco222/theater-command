@@ -3319,21 +3319,42 @@ void FMiniatureMesh::Aeroplane(const FVector& Where, double Span, bool bBomber, 
 	}
 }
 
-void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay)
+namespace
+{
+	/** The three kinds of ship most worth showing of a fleet: the big ships first. */
+	TArray<const TCHAR*> FleetShown(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines)
+	{
+		TArray<const TCHAR*> Show;
+		if (Battleships > 0) Show.Add(TEXT("Battleship:"));
+		if (Carriers > 0) Show.Add(TEXT("Carrier:"));
+		if (Cruisers > 0) Show.Add(TEXT("Cruiser:"));
+		if (Destroyers > 0) Show.Add(TEXT("Destroyer:"));
+		if (Submarines > 0) Show.Add(TEXT("Submarine:"));
+		Show.SetNum(FMath::Min(Show.Num(), 3));
+		if (Show.Num() == 1 && Submarines > 0)
+		{
+			Show.Add(TEXT("Submarine:")); // a submarine arm is a pack of boats
+		}
+		return Show;
+	}
+}
+
+FString FMiniatureMesh::FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag)
+{
+	FString Look;
+	for (const TCHAR* Kind : FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines))
+	{
+		Look += Kind;
+	}
+	// (whose ships, and all that Vehicle and Sculpted keep a ship's model by, so that ships painted anew are never taken for the old ones)
+	return Look + FString::Printf(TEXT("%s|%d|%d%d%d%d%d"), *Tag, UnitTable::MarkEra(Tag), UnitTable::OneLook() ? 1 : 0, UnitTable::CloseMarks() ? 1 : 0,
+		bOldPieces ? 1 : 0, bCodeBuilt ? 1 : 0, bTorpedoLoad ? 1 : 0) + FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str()));
+}
+
+void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay, bool bShips)
 {
 	TGuardValue<uint8> Painted(Finish, 128); // (ships are painted metal)
-	// The three kinds of ship most worth showing: the big ships first.
-	TArray<const TCHAR*> Show;
-	if (Battleships > 0) Show.Add(TEXT("Battleship:"));
-	if (Carriers > 0) Show.Add(TEXT("Carrier:"));
-	if (Cruisers > 0) Show.Add(TEXT("Cruiser:"));
-	if (Destroyers > 0) Show.Add(TEXT("Destroyer:"));
-	if (Submarines > 0) Show.Add(TEXT("Submarine:"));
-	Show.SetNum(FMath::Min(Show.Num(), 3));
-	if (Show.Num() == 1 && Submarines > 0)
-	{
-		Show.Add(TEXT("Submarine:")); // a submarine arm is a pack of boats
-	}
+	const TArray<const TCHAR*> Show = FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines);
 	// The ships are in scale with one another: a real metre of ship is this much of the map, which makes a
 	// battleship about as long as two army pieces side by side. They lie in echelon, bows to the right as the
 	// eye sees them, the biggest nearest.
@@ -3349,7 +3370,10 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 		// (a model's front is toward -X before it is turned: Ahead is the way her bows point on the table)
 		const FVector Ahead(-FMath::Cos(R), -FMath::Sin(R), 0.0), Abeam(-Ahead.Y, Ahead.X, 0.0);
 		const int32 FirstVertex = Vertices.Num(), FirstIndex = Triangles.Num(), FirstFunnel = FunnelTops.Num();
-		Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
+		if (bShips)
+		{
+			Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
+		}
 		if (Vertices.Num() > FirstVertex && Triangles.Num() > FirstIndex)
 		{
 			// (Release 2, a fleet under way: which part of the mesh is this ship, for the piece that gives her a mesh of her own.)

@@ -24,6 +24,8 @@ inline bool PieceStill() { return true; }
 inline int32 PieceShade() { return 1; }
 inline double PiecesSpreadNow = 0.0; // (a test sets it)
 inline double PiecesSpread() { return PiecesSpreadNow; }
+inline bool bKeepShipsNow = false; // (and this)
+inline bool KeepShips() { return bKeepShipsNow; }
 enum class EMade
 {
 	Tile,

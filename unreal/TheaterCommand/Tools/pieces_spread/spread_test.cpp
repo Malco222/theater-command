@@ -4,7 +4,7 @@
 // drops and jumps. In every frame, as the picture is taken: no piece that owes its model has a point in the picture, and every
 // piece that owes none is its twin on the other table to the last point, in its shape, its place, its lettering, its shadows
 // and all that the map asks of it. With SPREAD left out it is an older version's laying: it only sums up what stands there.
-// Usage: spread_test [-TheaterTrueArmies] [-TheaterWorld] [-Months=24] [-Frames=90] [-Seed=1] [-Share=3] [-Sums]
+// Usage: spread_test [-TheaterTrueArmies] [-TheaterWorld] [-Months=24] [-Frames=90] [-Seed=1] [-Share=3] [-Keep] [-Corps=130] [-Fleets=18] [-Sums]
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
@@ -66,27 +66,36 @@ namespace
 	uint64 With(uint64 Sum, const FString& S) { return Mixed(Sum, *S, S.Len()); }
 	constexpr uint64 Nought = 1469598103934665603ull;
 
-	/** A mesh's points, colours and corners in one number. (A mesh keeps what it was made with, so it is counted once.) */
-	uint64 ShapeOf(const UProceduralMeshComponent* Mesh)
+	/** The points, colours and corners of one of a mesh's sections in one number: counted once, and again where its points have been moved. */
+	uint64 ShapeOf(const UProceduralMeshComponent* Mesh, int32 Section)
 	{
-		static std::unordered_map<const void*, uint64> Known;
-		uint64& Sum = Known[Mesh];
-		if (Sum == 0)
+		struct FKnown
 		{
-			Sum = Nought;
-			for (const auto& Section : Mesh->Sec)
+			int32 Changes = -1;
+			std::vector<uint64> Sums;
+		};
+		static std::unordered_map<const void*, FKnown> All;
+		FKnown& Known = All[Mesh];
+		if (Known.Changes != Mesh->Changes || Known.Sums.size() != static_cast<size_t>(Mesh->Sec.Num()))
+		{
+			Known.Changes = Mesh->Changes;
+			Known.Sums.clear();
+			for (const auto& Each : Mesh->Sec)
 			{
-				for (const auto& Point : Section.ProcVertexBuffer)
+				uint64 Sum = Nought;
+				for (const auto& Point : Each.ProcVertexBuffer)
 				{
 					Sum = With(With(Sum, Point.Position), Point.Normal);
 					Sum = With(With(With(Sum, double(Point.UV0.X)), double(Point.UV0.Y)), Point.Color.R + 256 * (Point.Color.G + 256 * (Point.Color.B + 256ll * Point.Color.A)));
 				}
-				Sum = Mixed(Sum, Section.ProcIndexBuffer.GetData(), 4 * Section.ProcIndexBuffer.Num());
-				Sum = With(Sum, int64(Section.ProcVertexBuffer.Num()));
+				Sum = Mixed(Sum, Each.ProcIndexBuffer.GetData(), 4 * Each.ProcIndexBuffer.Num());
+				Known.Sums.push_back(With(Sum, int64(Each.ProcVertexBuffer.Num())));
 			}
 		}
-		return Sum;
+		return Known.Sums[Section];
 	}
+
+	UMaterialInstanceDynamic FoamPaint; // (what the wakes are painted with, to tell them by)
 
 	/** What is the map's to lay beside a piece: its camp and its troops, right whether or not the piece itself waits. */
 	bool IsLaidByMap(const AArmyPiece* Piece, const UActorComponent* Part)
@@ -105,7 +114,11 @@ namespace
 		return bIs;
 	}
 
-	/** Each thing a piece is made of, as it stands in the world: shape, place, whether it shows, shadow, paint, words. */
+	/**
+	 * Each thing a piece is made of, as it stands in the world: shape, place, whether it shows, shadow, paint, words. A
+	 * hand-built model counts section by section, each with its own paint and whatever mesh it lies in: a fleet's wake may
+	 * lie in the mesh of its ships or beside it (tc.Speed.KeepShips), and foam, being see-through, throws no shadow in either.
+	 */
 	std::vector<uint64> PartsOf(const AArmyPiece* Piece, bool bOwnToo, std::map<uint64, std::string>* OutSaid = nullptr)
 	{
 		std::vector<uint64> Parts;
@@ -117,9 +130,37 @@ namespace
 				continue;
 			}
 			const FTransform Stands = Scene->World();
-			uint64 Sum = With(With(With(With(Nought, FString(Part->Named.S)), Stands.T), Stands.Q), Stands.S);
-			Sum = With(Sum, int32(Scene->bSeen + 2 * Scene->bHiddenInGame + 4 * Part->bRegistered));
-			if (const auto* Drawn = dynamic_cast<const UPrimitiveComponent*>(Part))
+			auto Add = [&](uint64 Sum, const std::string& Name, int32 Shade)
+			{
+				Parts.push_back(Sum);
+				if (OutSaid)
+				{
+					char Line[240];
+					std::snprintf(Line, sizeof Line, "%s at %.2f %.2f %.2f, size %.3f, turned %.3f %.3f %.3f, seen %d hidden %d, shade %d", Name.c_str(), Stands.T.X, Stands.T.Y, Stands.T.Z, Stands.S.X, Stands.Q.X, Stands.Q.Y, Stands.Q.Z,
+						int(Scene->bSeen), int(Scene->bHiddenInGame), Shade);
+					(*OutSaid)[Sum] = Line;
+				}
+			};
+			const uint64 Placed = With(With(With(With(Nought, Stands.T), Stands.Q), Stands.S), int32(Scene->bSeen + 2 * Scene->bHiddenInGame + 4 * Part->bRegistered));
+			if (const auto* Mesh = dynamic_cast<const UProceduralMeshComponent*>(Part))
+			{
+				for (int32 K = 0; K < Mesh->Sec.Num(); ++K)
+				{
+					if (Mesh->Sec[K].ProcVertexBuffer.Num() == 0)
+					{
+						continue;
+					}
+					const UMaterialInterface* Ink = Mesh->Inks.IsValidIndex(K) ? static_cast<const UMaterialInterface*>(Mesh->Inks[K]) : nullptr;
+					const bool bFoam = Ink == static_cast<const UMaterialInterface*>(&FoamPaint);
+					const int32 Shade = bFoam ? 0 : int32(Mesh->bShade);
+					const uint64 Sum = With(With(With(With(Placed, ShapeOf(Mesh, K)), int32(Mesh->Sec[K].bSectionVisible)), Shade), int32(bFoam ? 2 : Ink ? 1 : 0));
+					Add(Sum, Part->Named.S + (bFoam ? "'s foam " : " ") + std::to_string(K) + (Mesh->Sec[K].bSectionVisible ? "" : " (left out)"), Shade);
+				}
+				continue;
+			}
+			uint64 Sum = With(Placed, FString(Part->Named.S));
+			const auto* Drawn = dynamic_cast<const UPrimitiveComponent*>(Part);
+			if (Drawn)
 			{
 				Sum = With(Sum, int32(Drawn->bShade));
 				for (const UMaterialInterface* Ink : Drawn->Inks)
@@ -127,26 +168,11 @@ namespace
 					Sum = With(Sum, Ink != nullptr);
 				}
 			}
-			if (const auto* Mesh = dynamic_cast<const UProceduralMeshComponent*>(Part))
-			{
-				Sum = With(Sum, ShapeOf(Mesh));
-				for (const auto& Section : Mesh->Sec)
-				{
-					Sum = With(Sum, Section.bSectionVisible);
-				}
-			}
 			if (const auto* Words = dynamic_cast<const UTextRenderComponent*>(Part))
 			{
 				Sum = With(With(With(Sum, Words->Words.S), Words->Size), Words->Ink.R + 256 * (Words->Ink.G + 256 * Words->Ink.B));
 			}
-			Parts.push_back(Sum);
-			if (OutSaid)
-			{
-				char Line[240];
-				std::snprintf(Line, sizeof Line, "%s at %.2f %.2f %.2f, size %.3f, turned %.3f %.3f %.3f, seen %d hidden %d, shade %d", Part->Named.S.c_str(), Stands.T.X, Stands.T.Y, Stands.T.Z, Stands.S.X, Stands.Q.X, Stands.Q.Y, Stands.Q.Z,
-					int(Scene->bSeen), int(Scene->bHiddenInGame), dynamic_cast<const UPrimitiveComponent*>(Part) ? int(dynamic_cast<const UPrimitiveComponent*>(Part)->bShade) : -1);
-				(*OutSaid)[Sum] = Line;
-			}
+			Add(Sum, Part->Named.S, Drawn ? int(Drawn->bShade) : -1);
 		}
 		std::sort(Parts.begin(), Parts.end());
 		return Parts;
@@ -201,6 +227,10 @@ namespace
 				Sum = With(Sum, Point);
 			}
 			Sum = With(With(With(Sum, Piece->bWakeBent), Piece->bHasWake ? Piece->WakeReach : 0.0), Piece->Hulls.Num());
+			for (const auto& Ride : Piece->HullRides)
+			{
+				Sum = With(With(With(With(With(Sum, Ride.Middle), Ride.HeelAngle), Ride.HeelRate), Ride.Phase), Ride.Long + 1000.0 * Ride.Class);
+			}
 			for (const auto& Funnel : Piece->Funnels)
 			{
 				Sum = With(With(With(Sum, Funnel.Top), Funnel.Ship), Funnel.Long);
@@ -214,6 +244,7 @@ namespace
 		ACampaignMapActor* Map = nullptr;
 		APlayerCameraManager* Camera = nullptr;
 		double Share = 0.0;
+		bool bKeep = false; // (tc.Speed.KeepShips)
 		double Laid = 0.0, After = 0.0, WorstAfter = 0.0; // ms in the frames that lay the war, and most in one that follows
 		int64 MadeAtOnce = 0, MadeAfter = 0, WorstAtOnce = 0;
 	};
@@ -243,7 +274,7 @@ namespace
 		}
 		Map->PieceMaterial = &Paint;
 		Map->GunEarthInk = &Paint;
-		Map->WakeInk = &Paint;
+		Map->WakeInk = &FoamPaint;
 		Map->TreeClearingsKept.SetNum(Data.Regions.Num());
 		return Table;
 	}
@@ -305,12 +336,15 @@ namespace
 		void Refit(const FCampaignMapData& Data, FViewFleet& Fleet)
 		{
 			static const char* Doing[] = { "patrol", "raid", "port", "port", "escort", "hunt" };
-			Fleet.Battleships = Any(4);
-			Fleet.Carriers = Any(3);
-			Fleet.Cruisers = Any(6);
-			Fleet.Destroyers = 1 + Any(9);
-			Fleet.Submarines = Any(5);
-			Fleet.Stance = Doing[Any(6)];
+			// (Mostly a fleet keeps the kinds of ship it has, and only their numbers and what it is about change.)
+			const bool bSameKinds = Fleet.Ships() > 0 && Chance(0.7);
+			for (int32* Kind : { &Fleet.Battleships, &Fleet.Carriers, &Fleet.Cruisers, &Fleet.Destroyers, &Fleet.Submarines })
+			{
+				const int32 Many = Any(9);
+				*Kind = bSameKinds ? (*Kind > 0 ? 1 + Many : 0) : Chance(0.6) ? Many : 0;
+			}
+			Fleet.Destroyers += Fleet.Ships() == 0 ? 1 : 0;
+			Fleet.Stance = Chance(0.5) ? Fleet.Stance : FString(Doing[Any(6)]);
 			Fleet.Zone = Any(Data.Seas.Num());
 			Fleet.bReport = Fleet.Nation != View.Human && Chance(0.15);
 			Fleet.SizeWord = Fleet.bReport ? TEXT("A squadron") : TEXT("");
@@ -522,6 +556,8 @@ namespace
 	struct FSeen
 	{
 		std::unordered_map<const AArmyPiece*, const void*> Bodies; // what each piece wore as last looked at
+		std::unordered_map<const AArmyPiece*, std::string> Of; // and what a fleet was then built of
+		int64 Kept = 0; // fleets made again whose ships stayed
 		int64 Made(const FTable& Table)
 		{
 			int64 Many = 0;
@@ -531,6 +567,14 @@ namespace
 				const void* Body = Piece->Body.Get();
 				const auto Had = Bodies.find(Piece);
 				Many += Body && (Had == Bodies.end() || Had->second != Body) ? 1 : 0;
+#ifdef SPREAD
+				if (Piece->What == 1)
+				{
+					std::string& Was = Of[Piece];
+					Kept += Had != Bodies.end() && Had->second == Body && Was != *Piece->BuiltOf ? 1 : 0;
+					Was = *Piece->BuiltOf;
+				}
+#endif
 				Now[Piece] = Body;
 			}
 			Bodies = std::move(Now);
@@ -554,10 +598,11 @@ int main(int ArgumentCount, char** Arguments)
 	if (!bSums)
 	{
 		Tables.push_back(OpenTable(Share));
+		Tables[1].bKeep = FParse::Param(FCommandLine::Get(), TEXT("Keep"));
 	}
 	const FCampaignMapData& Data = Tables[0].Map->Data;
 	FWar War(Seed);
-	War.Open(Data, Data.bWorld ? 260 : 130, Data.bWorld ? 34 : 18, 10);
+	War.Open(Data, static_cast<int32>(Asked("Corps=", Data.bWorld ? 260 : 130)), static_cast<int32>(Asked("Fleets=", Data.bWorld ? 34 : 18)), 10);
 	FRandomStream Hand(Seed * 977 + 5);
 	FEye Eye;
 	auto Somewhere = [&]() -> FVector
@@ -568,7 +613,7 @@ int main(int ArgumentCount, char** Arguments)
 	Eye.Focus = Eye.Target = Somewhere();
 	std::vector<FSeen> Seen(Tables.size());
 	const double Seconds = 1.0 / 30.0;
-	int64 Compared = 0, OwedSeenFrames = 0, LongestOwed = 0;
+	int64 Compared = 0, OwedSeenFrames = 0, LongestOwed = 0, Bent = 0;
 	FFurthest Reach;
 
 	for (int32 Month = 0; Month < Months; ++Month)
@@ -622,6 +667,7 @@ int main(int ArgumentCount, char** Arguments)
 				Map.W->Now += Seconds;
 #ifdef SPREAD
 				TheaterSpeed::PiecesSpreadNow = Table.Share;
+				TheaterSpeed::bKeepShipsNow = Table.bKeep && Month % 7 != 3; // (off for a month, and on again)
 				if (!bSums && T == 1 && Month % 7 == 6 && Frame >= 3)
 				{
 					TheaterSpeed::PiecesSpreadNow = 0.0; // (the switch turned off in the middle)
@@ -630,6 +676,10 @@ int main(int ArgumentCount, char** Arguments)
 				double Began = FPlatformTime::Seconds();
 				if (bLays)
 				{
+					for (const AArmyPiece* Piece : Standing(Table))
+					{
+						Bent += Piece->bWakeBent ? 1 : 0;
+					}
 					Map.ShowArmies(War.View, War.Marches, nullptr);
 				}
 				// (as UpdateForCamera goes about the pieces)
@@ -694,6 +744,7 @@ int main(int ArgumentCount, char** Arguments)
 				// (All that are due, so that no clock tells the two tables apart; and each at the very size it should have: ShowArmies
 				// lays some of them itself, as many as a clock allows, and what stands within a hundredth of its size is let be.)
 				Map.KeepTroops(Distance, Target, 1e9);
+				Map.KeepTroops(Distance, Target, 1e9); // (the finer ones of those that had none at all)
 				for (AArmyPiece* Piece : Standing(Table))
 				{
 					Piece->TroopsAt.W = -1.0;
@@ -787,13 +838,15 @@ int main(int ArgumentCount, char** Arguments)
 	}
 	if (!bSums)
 	{
-		const char* Names[] = { "all at once", "spread" };
+		const char* Names[] = { "the old way", "the new" };
 		for (size_t T = 0; T < Tables.size(); ++T)
 		{
-			std::printf("%s: %.1f pieces made in a frame that lays a month (%lld at most), %.1f in the frames after it; that frame %.0f ms here, the longest after it %.0f\n", Names[T],
-				static_cast<double>(Tables[T].MadeAtOnce) / Months, static_cast<long long>(Tables[T].WorstAtOnce), static_cast<double>(Tables[T].MadeAfter) / Months, Tables[T].Laid / Months, Tables[T].WorstAfter);
+			std::printf("%s: %.1f pieces made in a frame that lays a month (%lld at most), %.1f in the frames after it; that frame %.0f ms here, the longest after it %.0f; %.1f fleets a month kept their ships\n", Names[T],
+				static_cast<double>(Tables[T].MadeAtOnce) / Months, static_cast<long long>(Tables[T].WorstAtOnce), static_cast<double>(Tables[T].MadeAfter) / Months, Tables[T].Laid / Months, Tables[T].WorstAfter,
+				static_cast<double>(Seen[T].Kept) / Months);
 		}
 		std::printf("%lld times a piece beside its twin; a month's last piece made within %lld frames; no piece reaches further than %.0f from its foot (%s)\n", static_cast<long long>(Compared), static_cast<long long>(LongestOwed), Reach.Far, Reach.Whose.c_str());
+		std::printf("%lld times a month was laid under a fleet in the middle of her way, her wake bent\n", static_cast<long long>(Bent));
 		std::printf("%lld checks, %lld faults\n", static_cast<long long>(Checks), static_cast<long long>(Faults));
 	}
 	std::fflush(stdout);

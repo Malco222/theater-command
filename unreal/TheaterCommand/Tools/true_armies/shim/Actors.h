@@ -433,9 +433,18 @@ public:
 		for (const FLinearColor& X : C) D.Add(X.ToFColor(false));
 		CreateMeshSection(K, V, T, N, U, D, G, b);
 	}
-	void UpdateMeshSection(int32, const TArray<FVector>&, const TArray<FVector>&, const TArray<FVector2D>&, const TArray<FColor>&,
+	int32 Changes = 0; // (how often a section's points were moved in place)
+	void UpdateMeshSection(int32 K, const TArray<FVector>& V, const TArray<FVector>&, const TArray<FVector2D>&, const TArray<FColor>&,
 						   const TArray<FProcMeshTangent>&)
 	{
+		if (!Sec.IsValidIndex(K) || V.Num() != Sec[K].ProcVertexBuffer.Num()) return; // (as the engine: it changes no count)
+		++Changes;
+		Sec[K].SectionLocalBox = FBox();
+		for (int32 I = 0; I < V.Num(); ++I)
+		{
+			Sec[K].ProcVertexBuffer[I].Position = V[I];
+			Sec[K].SectionLocalBox += V[I];
+		}
 	}
 	void ClearMeshSection(int32 K)
 	{
