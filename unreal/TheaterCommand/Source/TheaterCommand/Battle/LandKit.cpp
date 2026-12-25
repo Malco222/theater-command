@@ -6689,6 +6689,7 @@ namespace LandKit
 		const bool bFoot = M.Foot[0].X > 0.0 && M.Foot[1].X > 0.0 && M.Foot[0].Y < M.Foot[1].Y;
 		TreadLeft = bFoot ? Root.Point(V3(0.5 * (M.Foot[0].X + M.Foot[2].X), M.Foot[0].Y, 0.05)) : DustLeft;
 		TreadRight = bFoot ? Root.Point(V3(0.5 * (M.Foot[1].X + M.Foot[3].X), M.Foot[1].Y, 0.05)) : DustRight;
+		TreadBehind = bFoot ? std::max(0.5, 0.25 * (M.Foot[0].X - M.Foot[2].X + M.Foot[1].X - M.Foot[3].X)) : 1.7;
 	}
 
 	void Vehicle::Update(double T, std::vector<Event>* Out)

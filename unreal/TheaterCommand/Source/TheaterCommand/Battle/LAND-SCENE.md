@@ -569,6 +569,18 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
 - On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
   same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
+- **What the tank stands on** (25 December, the Mac's pictures of that night: heaped snow cut off square over a tank's own track,
+  brown slabs with cut corners where she turned). What her track throws out lies beside the mark only once she has gone by:
+  a strip begins under her with `LipLeast` of its lip, and `Ruts::Widen` lays its ends again as she drives on (`LipFrom`,
+  `LipOver`; `Vehicle::TreadBehind`, half her track's length on the ground). A mark's first end and its last keep the narrow lip.
+  Past `Fine` pieces, far from the eye, every lip is whole at once. Where she stops and turns on the spot her mark runs on under
+  the front of her track (`RunOn`), so its end lies under the torn ground, and the torn ground (`Churned`) runs out as a blunt
+  oval among its clods before its strip's edges.
+- Snow is read point by point from the ground's own paint (`SnowOn`: none under 0.49 of white, all from 0.69), in the shader as
+  in the mesh: a limit for each piece made one mark flip from brown to white and back on a field half blown bare.
+- `Ruts::Drawn`: the ground as it is drawn is flat triangles some 4 m wide, in a hollow up to a few centimetres over
+  `HeightAt`, and a mark was gone under them a stride at a time. Asked once for each end of a strip; more than `HollowMost` is no
+  hollow (a sunken lane's floor).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)

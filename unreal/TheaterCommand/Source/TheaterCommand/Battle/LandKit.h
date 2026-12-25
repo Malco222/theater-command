@@ -615,6 +615,9 @@ namespace LandKit
 		 * November 15:25Z.) Her dust sockets where her model has no footprint.
 		 */
 		V3 TreadLeft, TreadRight;
+		/** How far behind those middles her tracks (her rear wheels) leave the ground, metres: what they throw up lies behind
+		 * it (Ruts::LipFrom). */
+		double TreadBehind = 1.7;
 
 		/** A socket's field point and way at the pose now; false if the model has none of that name. */
 		bool SocketNow(const std::string& Name, V3& OutAt, V3& OutFacing) const;

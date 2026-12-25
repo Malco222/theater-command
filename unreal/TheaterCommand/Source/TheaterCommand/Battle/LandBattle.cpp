@@ -3118,6 +3118,7 @@ bool ALandBattle::Open()
 			return Z;
 		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
+	S.Ruts.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
 	S.Ruts.Snow = FieldPtr->SnowLying();
 	S.Ruts.bPrints = MakeTracksInk(); // (before any is laid: mud memory's below, and the fight's)
 	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
@@ -13000,7 +13001,7 @@ void ALandBattle::MakeRuts()
 		{
 			continue; // (a tank at rest is still asked: turning on the spot she tears the ground)
 		}
-		if (S.Ruts.Drive(V.Index, V.TreadLeft.X, V.TreadLeft.Y, V.TreadRight.X, V.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(V.Look().Name, V.Look().Kind)))
+		if (S.Ruts.Drive(V.Index, V.TreadLeft.X, V.TreadLeft.Y, V.TreadRight.X, V.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(V.Look().Name, V.Look().Kind), V.TreadBehind))
 		{
 			// (the grass and corn squares under her laid again, without what she flattened, LandCarpet)
 			if (Carpet.IsValid())
