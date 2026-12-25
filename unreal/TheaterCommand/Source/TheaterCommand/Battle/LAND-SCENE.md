@@ -1255,6 +1255,28 @@ look that real also") and the sea on 23 December ("the tracers look to fat"). Th
   and the replay over both recordings (one Solid for each round at armour, ending where and when its strike is drawn).
   `Tools/land_tracers` stays the check of how a tracer clears a rise in the ground.
 
+## What flies off a hit (release 2, `hotscraps`, ON as a repair)
+
+Seen through the film camera (Prokhorovka at 209 s, Normandy at 176 and 226 s): round a hit tank hung flat orange lozenges, in
+front of a shell burst pale yellow leaves, and the tank's first smoke was a few separate soft balls, blue-grey and black, beside
+the filmed column of its fire. The recipe is `Content/Effects/battle-fx-land-scraps.json` (its twin:
+`tools/battle-fx/fx-land-scraps.json`), laid over `battle-fx.json` for this battle alone; `Battle::ScrapLook` holds what it says.
+
+- **Sparks and embers** (`scraps.hot`, `Battle::IsHot`) were 5 to 10 cm wide and as long as they fly in a thirtieth of a second.
+  They are lines of light now: 1.2 to 2.8 pixels wide however near, as long as a film camera's shutter is open (1/48 s), white
+  as they leave and dull red as they die, fading toward the tail, flickering. Two more fly for each one the hit threw
+  (`MoreHot`), slower and smaller, so it is a spray. They hang on the armour hit, the glance, the cook-off and its jet.
+- **Clods** were lifted by `land_grade` in November to read against that month's burst. In front of the filmed one, near black,
+  they were the brightest thing in the picture. They are dark earth again, more ragged, no longer than 1.8 times their width
+  (3 before: that made the leaf), with a lit and a dark side. Sand keeps its colour.
+- **Splinters** (`scraps.sliver`, `Battle::Splinter`): a third of what flies out of a wood or a hedge is wood, drawn until now as
+  pale clods. Each is 7 to 18 times as long as wide, bark, grey or fresh wood, going end over end, and lies flat where it lands.
+- **The first smoke** (`scraps.smoke`, `Battle::HatchBillow`): a cook-off's puffs, its jet's smoke and the wisps from a hatch
+  (`LandBurn`'s `Wisp`; the `Steam` rows `smoke` and `smoulder` with `film`) are pieces of the same filmed column as the fire's
+  smoke. Where they go and how long they last is as it was. Only with `landfire`; a ship's steam stays steam.
+- The dice fall as they did, each new thing has its own, and without the word or the file every frame is the same to the byte.
+- `Tools/land_scraps/run.sh` checks all of it.
+
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 
 The MacBook Air's picture of Vinnitsa of 25 December (June 1944, at 0:32): yellow clumps leaning on a bare green field.

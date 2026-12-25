@@ -2946,6 +2946,13 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-land-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: big guns' flash and smoke as a film shows them (gunfilm, release 2)"));
 	}
+	// (release 2, on trial "hotscraps": what flies off a hit: sparks as thin lines, splinters of wood, dark lumps of earth, and
+	// a hit vehicle's first smoke out of the filmed column, where landfire draws that)
+	if (LandParts::OnTrial("hotscraps"))
+	{
+		Effects->LayOver(TEXT("battle-fx-land-scraps.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: sparks, splinters, clods and a hit vehicle's first smoke as a film shows them (hotscraps, release 2)"));
+	}
 	if (!Effects->Begin(Root, UnitsPerMetre, [this, FieldPtr](const FVector& Point)
 		{
 			return FVector(Point.X, Point.Y, FieldPtr->HeightAt(Point.Y / UnitsPerMetre, Point.X / UnitsPerMetre) * UnitsPerMetre);

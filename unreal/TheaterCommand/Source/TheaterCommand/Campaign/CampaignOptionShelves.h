@@ -119,7 +119,7 @@ namespace OptionShelves
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
 			{ TEXT("r2:lowsunshade"), TEXT("effects") }, { TEXT("r2:ruinash"), TEXT("effects") }, // (the sun's, and the fire's)
-			{ TEXT("r2:loosesoil"), TEXT("effects") }, // (what a shell leaves in the ground)
+			{ TEXT("r2:loosesoil"), TEXT("effects") }, { TEXT("r2:hotscraps"), TEXT("effects") }, // (what a shell leaves in the ground, and throws up)
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;
