@@ -510,6 +510,22 @@ class APlayerController;
  *                         frames after the fight began (11 before) and none of the five standing frames; the field
  *                         no longer in coming up. The variable comes 0; the ship list's row "warmfield" sets it on
  *                         (Brian's card of 24 December 2026), for as long as the Mac's nights show the same.
+ *   tc.Speed.WarmTwins    (with tc.Speed.WarmField) 0 (default): the opening's shelf holds what it held. 1: and one
+ *                         twin of every kind of instanced mesh the battle has made by then, whether one of the kind
+ *                         is drawn yet or not: two copies a thousandth of their size behind and above the lens, in
+ *                         the kind's own mesh and paints, with its shadow, its custom depth, its moving or standing
+ *                         and its wind. Why: Unreal asks for an instanced mesh's pipelines as the mesh is
+ *                         registered, but in a game run from the editor's binary a paint's shaders come only when
+ *                         a mesh in it is first drawn, so a kind no instance of which is in the opening's picture
+ *                         has its shaders and pipelines made in the fight after all. On the Mac, 24 December 2026,
+ *                         with the shelf hung: the film's first close shot of men stood 115 ms and its first close
+ *                         shot of a vehicle 153 ms, each with one paint first drawn; the men's nearer levels wear
+ *                         M_LandCloth where the farthest, the only one in the general's view, wears M_LandClothFar
+ *                         (Battle/LandCloth). Kinds are told apart by their paints, their ways and the layout of
+ *                         their mesh's points; while the shelf hangs the battle's parts are looked through again
+ *                         every few frames, for a live battle's men come with its first piece. A twin draws its
+ *                         mesh's nearest level alone. Nothing of it is in the picture. Read once, as a land
+ *                         battle's first frame is drawn. LandBattleWarm.cpp. Not timed on the Mac: off until it is.
  *   tc.Speed.WarmTell     0 (default): nothing. A measurement's tool and never a look of the game's. 1: through a
  *                         land battle every kind of mesh and paint the Mac draws for the first time after the
  *                         battle's opening is named in the log as it comes ("Land battle: first drawn at ..."),
@@ -608,6 +624,7 @@ namespace TheaterSpeed
 	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
+	bool WarmTwins(); // (tc.Speed.WarmTwins, with tc.Speed.WarmField) and a twin of every kind of instanced mesh the battle has made, drawn yet or not: false as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();

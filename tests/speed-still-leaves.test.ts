@@ -100,7 +100,9 @@ describe('what the wind bends left out of the picture\'s map of movement', () =>
     // (the member is named in that one place, inside a text: never as a member of a mesh)
     const named = everySource().flatMap(([file, text]) => (text.match(/[^\n]*bWorldPositionOffsetWritesVelocity[^\n]*/g) ?? []).map((line) => `${file}: ${line.trim()}`));
     expect(named.filter((line) => !/TEXT\("[^"]*bWorldPositionOffsetWritesVelocity/.test(line))).toEqual([]);
-    expect(named.every((line) => line.startsWith('Battle/LandBattle.cpp: '))).toBe(true);
+    // (and once in LandBattleWarm.cpp, which lays a twin's as its kind's is: tests/speed-warm-twins.test.ts)
+    expect(named.every((line) => line.startsWith('Battle/LandBattle.cpp: ') || line.startsWith('Battle/LandBattleWarm.cpp: '))).toBe(true);
+    expect(named.filter((line) => line.startsWith('Battle/LandBattleWarm.cpp: '))).toHaveLength(1);
   });
 
   it('never tells the men, the vehicles or anything else that moves by the same means', () => {

@@ -290,6 +290,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarWarmField(
 		TEXT("tc.Speed.WarmField"), 0,
 		TEXT("0 (as it comes): a land battle's own meshes have their paints' shaders and pipelines made the first time one is drawn, in the fight, as before. 1: as the field comes up a small sheet in each of those paints is hung round the eye, outside the picture, with one fallen copy of each kind of tree and a plate of roots, so that the Mac does that work at the opening. Read once, as a land battle's first frame is drawn. Off until the Mac has timed it."));
+	TAutoConsoleVariable<int32> CVarWarmTwins(
+		TEXT("tc.Speed.WarmTwins"), 0,
+		TEXT("(with tc.Speed.WarmField) 0 (as it comes): the opening's shelf holds sheets for the battle's own meshes and fallen copies of what can be knocked down, as before. 1: and one twin, a thousandth of its size, of every kind of instanced mesh the battle has made by then, drawn yet or not: the men's nearer cloth, what is laid only near the eye, a tree's nearest level. In a game run from the editor's binary a paint's shaders come the first time a mesh in it is drawn, also for the engine's own kinds of mesh, so the film's first close shot of men and of a vehicle each stood a tenth of a second (Mac, 24 December 2026). Nothing of it is in the picture. Read once, as a land battle's first frame is drawn. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarWarmTell(
 		TEXT("tc.Speed.WarmTell"), 0,
 		TEXT("A measurement's tool, 0 as it comes and never a look of the game's. 1: through a land battle every kind of mesh and paint the Mac draws for the first time after the battle's opening is named in the log as it comes, with the part that wore it, the battle's second and whether in the picture or outside it (a kind tc.Speed.WarmField's shelf stood for is drawn in the opening and not named). 2: and one still is taken while that shelf hangs, into the run's picture folder. Read once, as a land battle's first frame is drawn."));
@@ -882,6 +885,11 @@ namespace TheaterSpeed
 	bool WarmField()
 	{
 		return CVarWarmField.GetValueOnGameThread() != 0;
+	}
+
+	bool WarmTwins()
+	{
+		return CVarWarmTwins.GetValueOnGameThread() != 0;
 	}
 
 	int32 WarmTell()
