@@ -138,9 +138,10 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     g.nations.GER.pp = 0;
     expect(TC().load(saveGame(g))).toBeTruthy();
     expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(false);
-    // The next month opens with its income, the row is back, and it was left a second month: it is not a new job.
+    // The next month opens with its income, the row is back (among the chores: the French beside the Saar take a row of
+    // their own by now, arrived.ts), and it was left a second month: it is not a new job.
     TC().endMonth();
-    expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(true);
+    expect(todo().some((r) => /WORTH BUILDING IN$|CHORES WAIT$/.test(r.t))).toBe(true);
     expect(stoodIn(game())?.towns).toBe(2);
   }, 240000);
 

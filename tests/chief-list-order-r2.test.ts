@@ -71,7 +71,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // the idle design teams and the towns that can build, stands after every other job.)
     const offers = (t: string): boolean => /DESIGN TEAMS|WORTH BUILDING IN$|^GROUND YOU/.test(t), jobs = bare(before);
     expect(jobs.filter(offers)).toHaveLength(3);
-    expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), 'GROUND YOU COULD TAKE THIS MONTH', '4 CHORES WAIT']);
+    expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
     expect(after.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\); \d+ towns are worth building in/);
     expect(after.some((r) => /NEXT AIM/.test(r.t))).toBe(false);
   }, 240000);
@@ -81,6 +81,8 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     const g = game();
     strand(g);
     setDamage(g, g.regions[g.nations.GER.capital], 12);
+    // (Two corps wait in the rear as the war opens, and that few are not told of at all.)
+    addCorps(g, 'GER', '92nd Test Corps', 'inf', 3, 'Bavaria', {});
     put(g);
     const rows = todo();
     expect(rows.length, names(rows)).toBeLessThanOrEqual(5);

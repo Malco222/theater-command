@@ -409,6 +409,8 @@ export interface MarchWait { corps: number; at: number; to: number; behind: numb
 
 /** The months running a march waits where no full province is what stops it, before it halts with "the way is closed". */
 export const WAIT_MONTHS = 3;
+/** A wait before a full province is told in its first month, and again so many months after while it lasts. */
+const WAIT_TOLD = 3;
 /** How much longer than its cheapest road, in months of marching, the way round a full province may be for a march to take it. */
 export const ROUND_MONTHS = 2;
 
@@ -637,7 +639,9 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const its = one && !manyName(byId.get(w.corps)!.name);
     const cause = behind >= 0 ? `${g.regions[behind].name}, next on ${its ? 'its' : 'their'} road, is full` : its ? 'it cannot move on this month' : 'they cannot move on this month';
     const goesOn = behind >= 0 ? 'when there is room' : `when ${its ? 'it' : 'they'} can`;
-    say(one ? `${byId.get(w.corps)!.name} ${its ? 'waits' : 'wait'} at ${at} on ${its ? 'its' : 'their'} march to ${g.regions[w.to].name}: ${cause}. ${its ? 'It keeps its orders and goes on' : 'They keep their orders and go on'} ${goesOn}.`
+    // (A war as Thailand, 25 December 2026: "wait on their marches ... Bangkok, next on their road, is full" 23 months out of
+    // 66.) The same wait at the same place for the same cause is told again after a quarter of a year, not every month.
+    if (behind < 0 || !g.headlines.some((h) => h.nat === me && h.region === worst && h.turn < g.turn && h.turn > g.turn - WAIT_TOLD && h.text.includes(` march`) && h.text.includes(cause))) say(one ? `${byId.get(w.corps)!.name} ${its ? 'waits' : 'wait'} at ${at} on ${its ? 'its' : 'their'} march to ${g.regions[w.to].name}: ${cause}. ${its ? 'It keeps its orders and goes on' : 'They keep their orders and go on'} ${goesOn}.`
       : there.length === waiting.length ? `${waiting.length} of your corps wait at ${at} on their marches: ${cause}. They keep their orders and go on ${goesOn}.`
         : `${waiting.length} of your corps wait on their marches, ${there.length} of them at ${at}: ${cause}. They keep their orders and go on ${goesOn}.`,
     worst, waiting.map((x) => byId.get(x.corps)!));

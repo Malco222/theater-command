@@ -46,7 +46,7 @@
 //     corps stand across (world.ts oceanShares; the Pacific's runs and banks untouched, by that thread's terms),
 //     and after the months the war dealt the staff to prepare it lands the month every test passes, without the
 //     monthly dice. (planFor is also the call a promise between allies makes for each month it stands: the
-//     allied meetings thread's pledges.ts, not in this tree.);
+//     allied meetings' pledges.ts, keepsPlan.);
 //   - the landing force at home (ai.ts invasionQuay, mass, hold, watchRelief; staff.ts seaBase): the quay is
 //     filled by rail, tanks and all, with fighting corps at 'plan.fit' of their men, and kept 'plan.wait' months
 //     through a shut lane. Machine-gun, mortar and anti-tank brigades stand the harbour watch in the corps' place

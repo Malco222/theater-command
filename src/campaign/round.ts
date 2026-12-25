@@ -74,6 +74,9 @@ export const holdsLine = (g: Game, c: Corps): boolean => {
   return v !== undefined && v >> 1 === c.reg + 1 && !c.job && marchOf(g, c) < 0;
 };
 
+/** The same, where the order is his own: not one that was given only because nothing was worth doing there (lullKey). */
+export const postedByHim = (g: Game, c: Corps): boolean => holdsLine(g, c) && g.flags[lullKey(c.id)] >> 1 !== c.reg + 1;
+
 /** A corps the player could tell to hold its line: his to order, in the field, with no standing order of another kind. A spent month is no bar: he marches it to its post and tells it to hold there. */
 const couldHold = (g: Game, c: Corps): boolean => canOrder(g, c) && c.kind !== 'fort' && c.town === undefined && !c.job && marchOf(g, c) < 0;
 

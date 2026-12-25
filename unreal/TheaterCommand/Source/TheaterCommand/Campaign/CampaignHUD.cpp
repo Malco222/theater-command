@@ -17,6 +17,7 @@
 #include "Battle/FieldNotesStore.h" // (release 2, field notes: the attack card's tip)
 #include "EngineUtils.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
+#include "Campaign/WarTable.h" // war table hook
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Engine.h"
 #include "Fonts/CompositeFont.h"
@@ -7300,8 +7301,9 @@ namespace
 				// for a moment a line that says how to bring the frame back.
 				+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 				[
+					// (war table hook: and under a war meeting, which has the whole screen)
 					SNew(SMapLettering).Controller(Controller)
-					.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsFrameHidden() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsFrameHidden() || WarTable::IsOpen(Controller.Get())) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(24.0f)
 				[
@@ -7314,7 +7316,7 @@ namespace
 				+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 				[
 				SNew(SDPIScaler)
-				.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsFrameHidden() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+				.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsFrameHidden() || WarTable::IsOpen(Controller.Get())) ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
 				.DPIScale_Lambda([]()
 				{
 					FVector2D Size(1920.0, 1080.0);
@@ -11114,6 +11116,11 @@ namespace
 						]
 					]
 				]
+				]
+				// War table hook: a war meeting or a message to an ally, over the whole screen and in units of its own (nothing while it is shut)
+				+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+				[
+					WarTable::MakeTable(Controller)
 				]
 			];
 
@@ -21128,8 +21135,39 @@ namespace
 #include "Campaign/CampaignRaiseBoard.inl"
 		// ---- (end release 2)
 
+		/**
+		 * (The Mac's flights of the night of 24 to 25 December 2026: a second air group's page opened scrolled to where the
+		 * first one's had stood, with MOVE TO ANOTHER AIRFIELD out of sight above.) All pages share one scrolling box. A page
+		 * laid out again after an order keeps its place, and so does one opened again in the same month; another page begins
+		 * at its top, as every page does in a new month; one reached by the way back stands where it was left.
+		 */
+		void KeepPagePlace(const FOfficePage& Page)
+		{
+			const int32 Turn = Controller.IsValid() && Controller->GetSession() ? Controller->GetSession()->GetView().Turn : INDEX_NONE;
+			const bool bNewMonth = Turn != PlacedTurn, bOther = Page.Id != PlacedPage;
+			if (!EdgeMarks.Scroll.IsValid() || !(bNewMonth || bOther))
+			{
+				return;
+			}
+			if (bNewMonth)
+			{
+				PagePlaces.Reset();
+			}
+			else
+			{
+				PagePlaces.Add(PlacedPage, EdgeMarks.Scroll->GetScrollOffset());
+			}
+			PlacedPage = Page.Id;
+			PlacedTurn = Turn;
+			if (bNewMonth || Page.Place != EPagePlace::Keep)
+			{
+				EdgeMarks.Scroll->SetScrollOffset(Page.Place == EPagePlace::AsLeft ? PagePlaces.FindRef(Page.Id) : 0.0f);
+			}
+		}
+
 		void LayOutPage(const FOfficePage& Page)
 		{
+			KeepPagePlace(Page);
 			PageBody->ClearChildren();
 			if (PageFoot.IsValid())
 			{
@@ -27442,6 +27480,9 @@ namespace
 		FEdgeNewsCardMarks EdgeMarks; // (Release 2, news at the map's edge: merge by hand)
 		TSharedPtr<SVerticalBox> PageFoot;
 		int32 ShownRoom = -1;
+		FString PlacedPage; // the page whose place the scrolling box holds, and the month it was laid out in
+		int32 PlacedTurn = INDEX_NONE;
+		TMap<FString, float> PagePlaces; // where the month's other pages were left, for the way back
 
 		/**
 		 * (Release 2, tc.UI.Ease; Brian, 25 November 2026: "lets make the campaign map and playing of that feel less choppy".)

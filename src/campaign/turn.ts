@@ -51,6 +51,8 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
+import { boundBy } from './promised';
+import { postedByHim } from './round';
 import { parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -96,6 +98,7 @@ import { watchMonth, watchOn } from './watch';
 import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
+import { judge, reweigh } from './meeting';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { frontierMonth } from './frontier';
 import { aiWaits } from './stormstaff';
@@ -162,6 +165,8 @@ function closePhase(g: Game, nat: string): void {
     breadMonth(g);
     // Armies that hide and wait for a storm may be noticed by the enemy (release 2, stormwait.ts).
     waitsMonth(g);
+    // Promises between the player and his allies are judged: kept, late or broken (release 2, meeting.ts).
+    judge(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -209,6 +214,8 @@ export function stepAI(g: Game): string {
     // An army of its that hid and waited for this month's storm goes in first, and another may be told to hide (release 2, stormstaff.ts).
     aiWaits(g, nat);
     if (!g.nations[nat].alive) { closePhase(g, nat); ensureSupply(g); return nat; }
+    // An ally of the player's weighs what it promised him once more, and may go back on it (release 2, meeting.ts).
+    reweigh(g, nat);
     runAI(g, nat);
     // (Anything goes: a neighbour that has just taken the province it marched on the player for offers him peace there and then, parley.ts.)
     parleyTaken(g, nat);
@@ -682,6 +689,19 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /**
+ * (Release 2, 25 December 2026) The corps in reach of an attack that stand where they stand by his own word and that he
+ * did not pick for it: told to hold their line (round.ts), or promised to an ally in that place (promised.ts). The staff
+ * leaves them where they are when it widens an attack, as the presses of MOVE THE ARMY do: until then a right-click beside
+ * an army he had posted took it off its post, for every corps that fights follows up. On his own order they go: picked by
+ * hand, or by "send everyone".
+ */
+export function toldToStay(g: Game, picked: readonly Corps[], target: Region): { c: Corps; word: boolean }[] {
+  if (g.human === null) return [];
+  const sworn = boundBy(g);
+  return candidates(g, target).filter((c) => !picked.includes(c) && (postedByHim(g, c) || sworn.has(c.id))).map((c) => ({ c, word: sworn.has(c.id) }));
+}
+
+/**
  * The force an attack card opens with (both interfaces): the corps the player picked, unless everyone the roads
  * will carry makes a better attack of it, in which case everyone in reach, for the player to take corps out of.
  * 'widened' says the staff brought more in than were picked.
@@ -689,7 +709,9 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 export function openingForce(g: Game, picked: Corps[], target: Region): { corps: Corps[]; widened: boolean } {
   // (Release 2) ...but never, by itself, the army that holds his capital where its going would leave the city open.
   const back = seatHeldBack(g, picked, target);
-  const all = back ? candidates(g, target).filter((c) => !back.corps.includes(c)) : candidates(g, target);
+  // (...nor an army he told to hold its line, or promised an ally there.)
+  const stay = new Set([...(back?.corps ?? []), ...toldToStay(g, picked, target).map((x) => x.c)]);
+  const all = stay.size ? candidates(g, target).filter((c) => !stay.has(c)) : candidates(g, target);
   if (all.length <= picked.length) return { corps: picked, widened: false };
   const mine = previewAttack(g, picked, target), full = previewAttack(g, all, target);
   if (full && (!mine || full.odds > mine.odds * 1.02)) return { corps: all, widened: true };
@@ -697,7 +719,7 @@ export function openingForce(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /** An assessment as the player's staff can report it: exact where every defender is identified, a band where not. */
-function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
+export function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
   // (The intelligence report, release 2; Brian, 10 December 2026: ghosts in the odds.) A plant his agent swallowed is
   // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
   // says so. The battle itself meets only what is there. Nothing with the switch off.

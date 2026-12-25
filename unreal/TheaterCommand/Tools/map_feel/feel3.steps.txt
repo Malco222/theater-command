@@ -116,14 +116,14 @@ end-month
 # weighs more). Under it the rows, one row a place for the fighting on land: "Novgorod", LOST, "The line broke: 126,890
 # men taken prisoner."; "Karelia", WON, "Starved out after a siege of 2 months, Viipuri surrenders to Soviet forces."
 # (before: two rows for Karelia, the first "No battle was fought."). The fall of Tula is told once, in the lead: no
-# row named Tula repeats it (the raid's row "Tula rail yard" is another matter)
+# row named Tula repeats it (the raid on its fieldworks is in the row "Four provinces")
 key	r
-# 019: the button ALL 21 REPORTS under the rows, pressed: every row of the month unfolded. Must show the card in
+# 019: the button ALL 18 REPORTS under the rows, pressed: every row of the month unfolded. Must show the card in
 # print that can still be read, no smaller than about four fifths of its size in 018, and the card's body scrolling
 # under its right-hand scroll bar where the month is longer than the screen. The version before this one drew the
 # whole card small enough to fit, in print too small to read (seen on the Mac in the night of 24 December 2026, in a
 # month of a Pacific war). Only the Mac can show this: the mend is one line of the screen's code and was never built
-press	ALL 21 REPORTS
+press	ALL 18 REPORTS
 # 020: Esc puts the card away. January 1942: four alarm lines again, the fourth now beginning "29 more places on your
 # home ground"
 close
@@ -169,10 +169,10 @@ close
 # 031: RUN QUIET MONTHS again. Two months this time, though London is raided again and the fleets fight (the version
 # before this one stopped in every such month). Must show the block "Two quiet months passed: it is now December 1939.
 # Stopped because: Your ships fought in the North Sea: the German battleship Gneisenau went down." and under it,
-# smaller and muted, two lines: "The treasury went from 3,407 to 6,598." and "London was raided in October 1939: no
+# smaller and muted, three lines: "The treasury went from 3,407 to 6,598." and "London was raided in October 1939: no
 # aircraft lost, 2 shot down. Your own aircraft went out three times: 10 aircraft lost, 4 shot down. Your ships fought
-# once in the North Sea: one ship lost, six sunk." Check that the second line, the longest the block has had, folds
-# inside it
+# once in the North Sea: one ship lost, six sunk." and "November 1939: 3 corps wait for ships (MOVE THE ARMY ships them
+# out)." Check that the second line, the longest the block has had, folds inside it
 press	RUN QUIET MONTHS
 # 032: Esc: the map in December 1939
 close

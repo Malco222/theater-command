@@ -271,6 +271,12 @@ export function standing(g: Game, row: BargainRow, bids: Record<string, number>,
   return Object.fromEntries(Object.entries(bids).filter(([b]) => whyNoBargain(g, row, b, ctx) === null));
 }
 
+/** How the goods would go to one who bids for them, as things stand today, and the share of them sunk on the way. A right to a base ships nothing. */
+export function bidWay(g: Game, row: BargainRow, buyer: string, ctx: TradeCtx = new Map()): { way: 'land' | 'sea' | 'none' | 'base'; lost: number } {
+  const r = routeOf(g, row, buyer, ctx);
+  return r.way === 'none' ? { way: 'none', lost: 1 } : row.gives.base ? { way: 'base', lost: 0 } : { way: r.way, lost: r.lost };
+}
+
 // ---- What a bargain is worth, and the computer's bid -------------------------------------------------------------
 
 /** What a bargain is worth to a country a month, in production points: its goods, the production it keeps going, a base right at the floor. */

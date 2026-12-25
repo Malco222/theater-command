@@ -33,6 +33,7 @@ import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
 import { COASTHELD, coastHeldOn, coastHeldWatch } from './coastheld';
+import { pledgeOrders, pledgesDue } from './pledges';
 import { SECONDFRONT, planAge, planFromKey, planKey, planOn, secondFrontOn, secondFrontWatch } from './secondfront';
 import { MIDDLE_EAST } from './middleeast';
 import { TWO, twoOceansOn } from './twooceans';
@@ -1695,13 +1696,14 @@ export function oddsAs(g: Game, nat: string, odds: number, target: Region): numb
  * best prospect, worth counted. Only places where that force would go in at 'least' odds or better; 'beside' keeps
  * the choice next to a province just taken, when an effort is carried on.
  */
-function sector(g: Game, nat: string, f: Front, least: number, beside?: Region): { target: Region; odds: number } | null {
+function sector(g: Game, nat: string, f: Front, least: number, beside?: Region, only?: number): { target: Region; odds: number } | null {
   const ours = new Set(f.ours);
   const prize = objectives(g, f).slice(0, 8);
   const fit = (c: Corps): boolean => c.nat === nat && !c.dead && c.kind !== 'fort' && !c.hold && c.town === undefined && c.leave === undefined && c.org >= FIT_ORG;
   let best: { target: Region; odds: number; score: number } | null = null;
   for (const id of f.edge) {
     const t = g.regions[id];
+    if (only !== undefined && id !== only) continue;
     // Behind strong works there is no way in; a place nobody holds is walked into, not attacked.
     if (f.depth[id] !== 1 || (beside && !beside.nb.includes(id)) || !atWar(g, nat, fieldCtrl(g, t)) || !hostileUnits(g, t, nat).length) continue;
     // (By the book, no main effort goes for ground beyond the record's line: line.ts.)
@@ -1731,6 +1733,30 @@ function sector(g: Game, nat: string, f: Front, least: number, beside?: Region):
     if (!best || score > best.score || (score === best.score && t.id < best.target.id)) best = { target: t, odds, score };
   }
   return best;
+}
+
+/** What a staff could throw at one enemy province within a month: the odds it reckons there, and the front it would come from. */
+export interface Blow { target: Region; odds: number; /** The front's strength beside the enemy near it. */ near: number; /** True where a general offensive is under way on it. */ on: boolean; where: string; front: Front }
+
+/**
+ * The blows a staff could strike within a month (release 2, meeting.ts: what an ally reckons when it is asked to
+ * attack): the best place on each front it has, at home and overseas, or with `each` every place on its fronts. The
+ * same reading a main effort is named by (`sector`), so an ally never promises an attack its own staff could not name.
+ * Pure: nothing is written.
+ */
+export function blowsOf(g: Game, nat: string, staffs: { where: string; scope?: Set<number>; skip?: FrontOpts['skip'] }[], each = false): Blow[] {
+  if (!rivalRules(g) || !g.nations[nat]?.alive) return [];
+  const out: Blow[] = [];
+  for (const { where, scope, skip } of staffs) {
+    for (const f of fronts(g, nat, { ...(scope ? { scope } : {}), ...(skip ? { skip } : {}), busy: (x) => onSince(g, nat, x, where) > 0 })) {
+      const on = onSince(g, nat, f, where) > 0;
+      for (const id of each ? f.edge : [undefined]) {
+        const s = sector(g, nat, f, 0, undefined, id);
+        if (s) out.push({ ...s, near: f.near, on, where, front: f });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -1782,6 +1808,24 @@ function effortOver(g: Game, e: Effort): void {
 }
 
 /**
+ * What a staff asks of a front before it names a main effort there: its strength near the line, and the odds at the
+ * place it would strike. Patience runs out: for every month the front has lain quiet beyond the staff's own wait it asks
+ * a step less of both, down to a floor. No front sleeps for ever.
+ */
+export function effortAsks(g: Game, nat: string, f: Front): { strength: number; local: number; waited: boolean } {
+  const E = RIVALS.effort, C = RIVALS.characters[characterOf(g, nat)];
+  // The strength is weighed against the enemy on the line and close behind it, and the quiet is the quiet of the field.
+  const quiet = Math.min(...f.enemies.map((e) => quietInField(g, nat, e)));
+  const waited = quiet >= C.quiet;
+  const P = E.patience, over = P && waited ? quiet - C.quiet : 0;
+  return {
+    strength: P ? Math.max(Math.min(P.strength, C.strength), C.strength - P.step * over) : C.strength,
+    local: P ? Math.max(Math.min(P.odds, C.local), C.local - P.step * over) : C.local,
+    waited,
+  };
+}
+
+/**
  * The month's decision on a main effort, taken with the staff's others: one under way is carried on, moved to the
  * next province when its target has fallen, or ended when its months are up; and with none under way one is named
  * where a front calls for it. 'spoken' is true for a front the staff has a greater plan against already.
@@ -1794,7 +1838,32 @@ function mainEffort(g: Game, nat: string, real: Front[], T: Temper, where: strin
     for (const k of ['eff', 'eff0', 'effAt', 'effTo', 'effE', 'effWon', 'effOdds']) delete g.flags[key(k)];
     if (rest) g.flags[key('effRest')] = g.turn + rest;
   };
+  // An effort is named: the month it is named the army masses and the line is softened; the blows fall in the months after.
+  // One named on shortened odds strikes at them: a staff out of patience does not mass and then sit.
+  const name = (target: Region, odds: number): Effort | null => {
+    g.flags[key('eff')] = g.flags[key('eff0')] = target.id + 1;
+    g.flags[key('effAt')] = g.turn;
+    g.flags[key('effTo')] = g.turn + E.months;
+    g.flags[key('effE')] = Object.keys(g.nations).indexOf(fieldCtrl(g, target)) + 1;
+    delete g.flags[key('effWon')];
+    if (odds < C.local) g.flags[key('effOdds')] = Math.round(odds * 100); else delete g.flags[key('effOdds')];
+    const named = effortOf(g, nat, where);
+    if (named) effortNamed(g, named);
+    return named;
+  };
+  // (Release 2, meeting.ts, behind its switch: what this staff has promised an ally for the coming month; null with it
+  // off. A promise says where and when, never whether: the front's strength, the odds as the staff reads them through
+  // the fog, the supplies and the works are weighed after it exactly as for an effort of its own.)
+  const promised = pledgesDue(g, nat);
+  const sworn = !promised || flag(g, `st:op:${nat}`) ? null : real.flatMap((f) => {
+    const v = onSince(g, nat, f, where) ? undefined : promised.find((x) => f.enemies.includes(x.enemy) && (x.at === undefined || f.depth[x.at] === 1));
+    const A = v ? effortAsks(g, nat, f) : null;
+    const s = v && f.near >= A!.strength ? sector(g, nat, f, A!.local, undefined, v.at) : null;
+    return s ? [{ target: s.target, odds: A!.local, there: v!.at !== undefined }] : [];
+  })[0] ?? null;
   const cur = effortOf(g, nat, where);
+  // (An effort of its own that has taken nothing yet gives way to one promised for another place.)
+  if (cur && sworn?.there && !cur.won && cur.target !== sworn.target.id) { effortOver(g, cur); stop(0); name(sworn.target, sworn.odds); return; }
   if (cur) {
     const at = g.regions[cur.target];
     const f = real.find((x) => x.enemies.includes(cur.enemy)) ?? null;
@@ -1814,38 +1883,23 @@ function mainEffort(g: Game, nat: string, real: Front[], T: Temper, where: strin
     stop(gone || general ? 0 : E.rest);
     return;
   }
+  if (sworn) { name(sworn.target, sworn.odds); return; }
   if (g.turn < flag(g, key('effRest')) || flag(g, `st:op:${nat}`)) return;
   for (const f of real) {
     if (onSince(g, nat, f, where) || spoken(f)) continue;
     // An offensive just called off: the army rests before anything new is asked of it.
     if (!rested(g, nat, f, where)) continue;
-    // The strength is weighed against the enemy on the line and close behind it, and the quiet is the quiet of the field.
-    const quiet = Math.min(...f.enemies.map((e) => quietInField(g, nat, e)));
-    const waited = quiet >= C.quiet;
+    const { strength, local, waited } = effortAsks(g, nat, f);
     // (Countries take their chance, release 2, opening.ts: with that switch on a staff of any character that sees its
     // enemy's army taken up elsewhere does not wait either, and it goes by what it sees.)
     const seen = !waited && g.flags.openings === 1 && OPENINGS.atWar.effort ? openingFor(g, nat, f) : null;
     if (!waited && !(who === 'opportunist' && f.enemies.some((e) => busyElsewhere(g, e, nat))) && !seen) continue;
-    // Patience runs out: for every month the front has lain quiet beyond the staff's own wait it asks a step less
-    // of its strength and of the odds at the place it would strike, down to a floor. No front sleeps for ever.
-    const P = E.patience, over = P && waited ? quiet - C.quiet : 0;
-    const strength = P ? Math.max(Math.min(P.strength, C.strength), C.strength - P.step * over) : C.strength;
-    const local = P ? Math.max(Math.min(P.odds, C.local), C.local - P.step * over) : C.local;
     // (An opening seen shortens what the staff asks of its strength and of the odds at the place, as its patience does.)
     const cut = seen?.ask ?? 1;
     if (f.near < strength * cut) continue;
     const s = sector(g, nat, f, local * cut);
     if (!s) continue;
-    g.flags[key('eff')] = g.flags[key('eff0')] = s.target.id + 1;
-    g.flags[key('effAt')] = g.turn;
-    // The month it is named the army masses and the line is softened; the blows fall in the months after.
-    g.flags[key('effTo')] = g.turn + E.months;
-    g.flags[key('effE')] = Object.keys(g.nations).indexOf(fieldCtrl(g, s.target)) + 1;
-    delete g.flags[key('effWon')];
-    // An effort named on shortened odds strikes at them: a staff out of patience does not mass and then sit.
-    if (local * cut < C.local) g.flags[key('effOdds')] = Math.round(local * cut * 100); else delete g.flags[key('effOdds')];
-    const named = effortOf(g, nat, where);
-    if (named) effortNamed(g, named);
+    const named = name(s.target, local * cut);
     if (named && seen) openingEffort(g, nat, seen);
     return;
   }
@@ -1876,6 +1930,17 @@ function effortOrders(g: Game, nat: string, e: Effort, real: Front[], T: Temper)
     // No attack goes in the month the effort is named: the word of it runs ahead of the blow.
     minOdds: g.turn === e.from ? HOLD_ODDS : e.odds ? Math.min(T.minOdds, e.odds) : T.minOdds, ...(g.turn === e.from ? { massing: true } : {}), staging, release: doors.filter((j) => j !== g.nations[nat].capital).map((j) => g.regions[j].name),
   };
+}
+
+/** Lays a main effort's orders beside those of a general offensive on another front: its force first, and its attacks from the month after it is named. */
+function beside(phase: PlanPhase, eff: Partial<PlanPhase> | null): void {
+  if (!eff) return;
+  phase.staging = { ...(phase.staging ?? {}), ...(eff.staging ?? {}) };
+  if (eff.massing) return;
+  phase.enemies = [...new Set([...(phase.enemies ?? []), ...(eff.enemies ?? [])])];
+  phase.objectives = [...new Set([...(eff.objectives ?? []), ...(phase.objectives ?? [])])];
+  phase.targets = [...new Set([...(eff.targets ?? []), ...(phase.targets ?? [])])];
+  phase.oddsFor = { ...(phase.oddsFor ?? {}), ...Object.fromEntries((eff.targets ?? []).map((nm) => [nm, eff.minOdds ?? phase.minOdds ?? 1.3])) };
 }
 
 /**
@@ -2323,6 +2388,9 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     // The will to finish: with the numbers and no ground gained for months, shorter odds and a third wave.
     const press = pressing(g, nat, main, phase.minOdds ?? T.minOdds);
     if (press) { phase.minOdds = press.minOdds; phase.waves = press.waves; }
+    // (Release 2, meeting.ts, behind its switch: an attack promised on a front with no offensive on it is a main effort, and its orders go beside the offensive's.)
+    const own = pledgesDue(g, nat) ? effortOf(g, nat) : null;
+    if (own && !live.some((f) => f.depth[own.target] === 1)) beside(phase, effortOrders(g, nat, own, real, T));
   } else {
     // No general offensive: the season's main effort, if the staff has named one.
     const eff = effortOf(g, nat);
@@ -2380,6 +2448,8 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
   // (Release 2, foreseen.ts 'He has read your book', behind its switch.) Where the same attack has been thrown back
   // month after month the staff expects the next one, and keeps a reserve in the place. Nothing with the switch off.
   for (const [name, count] of Object.entries(foreseenStaging(g, nat, phase))) phase.staging = { ...(phase.staging ?? {}), [name]: Math.max(phase.staging?.[name] ?? 0, count) };
+  // (Release 2, meeting.ts, behind its switch: the corps it has promised to keep at a place, and the place it has promised to attack where an offensive is on.)
+  pledgeOrders(g, nat, phase, (id) => live.some((f) => f.depth[id] === 1));
   // By the book, ground beyond the record's line is named in none of the staff's orders (line.ts).
   const open = (nm: string): boolean => !g.byName[nm] || !lineShut(g, nat, g.byName[nm]);
   for (const k of ['targets', 'objectives', 'axis', 'haltOrder'] as const) if (phase[k]?.some((nm) => !open(nm))) phase[k] = phase[k]!.filter(open);
@@ -3934,15 +4004,15 @@ export function theatreStaff(g: Game, nat: string, scope: Set<number>, k: number
   if (!live.length) {
     const eff = effortOf(g, nat, where);
     const orders = eff ? effortOrders(g, nat, eff, real, T) : null;
-    return { name: '', from: g.turn, to: g.turn, posture: 'defend', ...(orders ?? {}) } as PlanPhase;
+    return pledgeOrders(g, nat, { name: '', from: g.turn, to: g.turn, posture: 'defend', ...(orders ?? {}) } as PlanPhase, () => false, scope);
   }
   const press = pressing(g, nat, live[0], T.minOdds, where);
-  return {
+  return pledgeOrders(g, nat, {
     name: `The offensive against ${g.nations[live[0].key]?.name ?? live[0].key}`, from: onSince(g, nat, live[0], where), to: g.turn, posture: 'attack',
     enemies: [...new Set(live.flatMap((f) => f.enemies))], objectives: [...new Set(live.flatMap((f) => objectives(g, f)))], minOdds: press?.minOdds ?? T.minOdds, ...(press ? { waves: press.waves } : {}),
     targets: [...new Set(live.flatMap((f) => bound(g, nat, f, [], false, OPEN.boundOverseas)))],
     release: [...new Set(live.flatMap((f) => f.ours.map((id) => g.regions[id].name)))],
-  } as PlanPhase;
+  } as PlanPhase, (id) => live.some((f) => f.depth[id] === 1), scope);
 }
 
 // ---- A war nobody can fight (the grand campaign) --------------------------------------------------------

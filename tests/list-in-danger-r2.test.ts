@@ -52,7 +52,7 @@ describe('what only offers him something waits while the house burns', () => {
     expect(view().alarms).toHaveLength(4);
     // (Find 1 of the third playtest of 24 December 2026: 23 corps wait in the rear and the front has room for 22. That is a
     // sixth row, so the chores below it share one.)
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '23 CORPS WAIT IN THE REAR', 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '22 CORPS WAIT IN THE REAR', 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
     // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
     expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);

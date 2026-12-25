@@ -142,15 +142,22 @@ export function holdTheIdle(s: Game): { ok: boolean; note: string } {
   };
 }
 
-/** The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as it was. */
-export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
+/**
+ * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as
+ * it was. `cls`: none of them is one the press would take. Then it is a standing job like the others, and shares their row
+ * on a long list. (It stood so in 9 of 21 months of a British war, the campaign playtest of 25 December 2026.)
+ */
+export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string; cls?: string } | null {
   const n = f.goals.length;
   if (n < 2) return null;
-  const go = sure(f).length;
+  const go = sure(f).length, his = f.goals.some((x) => s.regions[x.to].owner === s.human);
+  // (None the press for all of them would take, and none his own ground: the page lists them, and the list is quiet. It
+  // stood so in 7 of 23 months of a British war, the campaign playtest of 25 December 2026.)
+  if (!go && !his) return null;
   return {
     k: 'page:moves', t: `${n} PROVINCES LIE OPEN`,
-    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and' : 'a button there walks an army in, and'} leaves a guard where an enemy could come in behind.`,
+    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : 'your staff would walk into none of them unasked, and says why'}.`,
     // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
-    offer: !f.goals.some((x) => s.regions[x.to].owner === s.human), said: `${n} provinces lie open (MOVE THE ARMY)`,
+    offer: !his, said: `${n} provinces lie open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
   };
 }
