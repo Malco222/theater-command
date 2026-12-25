@@ -280,7 +280,7 @@ public:
 	bool bShade = true;
 	TArray<UMaterialInterface*> Inks;
 	void SetCollisionEnabled(int) {}
-	void SetCastShadow(bool b) { bShade = b; }
+	void SetCastShadow(bool b) { CastShadow = bShade = b; }
 	virtual void SetMaterial(int32 K, UMaterialInterface* M)
 	{
 		while (Inks.Num() <= K) Inks.Add(nullptr);
@@ -541,19 +541,43 @@ struct FActorSpawnParameters
 {
 	AActor* Owner = nullptr;
 };
+/** Where the picture is taken from: a test sets it. */
+class APlayerCameraManager : public AActor
+{
+public:
+	FVector From = FVector(0, 0, 0);
+	FRotator Looks;
+	float Lens = 90;
+	FVector GetCameraLocation() const { return From; }
+	FRotator GetCameraRotation() const { return Looks; }
+	float GetFOVAngle() const { return Lens; }
+};
+class APlayerController : public AActor
+{
+public:
+	TObjectPtr<APlayerCameraManager> PlayerCameraManager;
+};
 class UWorld : public UObject
 {
 public:
 	double Now = 0;
+	APlayerController* Viewer = nullptr;
+	APlayerController* GetFirstPlayerController() const { return Viewer; }
 	double GetTimeSeconds() const { return Now; }
 	double GetRealTimeSeconds() const { return Now; }
 	float GetDeltaSeconds() const { return 1.0f / 60; }
 	TArray<AActor*> Actors;
-	template <class T> T* SpawnActor(...)
+	template <class T> T* SpawnActor()
 	{
 		T* A = new T;
 		A->W = this;
 		Actors.Add(A);
+		return A;
+	}
+	template <class T> T* SpawnActor(const FVector& At, const FRotator& Facing)
+	{
+		T* A = SpawnActor<T>();
+		A->SetActorLocationAndRotation(At, Facing);
 		return A;
 	}
 };
@@ -613,6 +637,39 @@ struct FDateTime
 };
 struct FTimerHandle
 {
+};
+struct FDelegateHandle
+{
+	int32 Of = 0;
+	bool IsValid() const { return Of != 0; }
+	void Reset() { Of = 0; }
+};
+enum ELevelTick
+{
+	LEVELTICK_All
+};
+struct FWorldDelegates
+{
+	/** (Said by a test itself, at the end of each of its frames.) */
+	struct FTold
+	{
+		std::vector<std::pair<int32, std::function<void(UWorld*, ELevelTick, float)>>> To;
+		int32 Given;
+		template <class T> FDelegateHandle AddUObject(T* Who, void (T::*What)(UWorld*, ELevelTick, float))
+		{
+			To.push_back({++Given, [Who, What](UWorld* Ticked, ELevelTick Kind, float Seconds) { (Who->*What)(Ticked, Kind, Seconds); }});
+			return FDelegateHandle{Given};
+		}
+		void Remove(const FDelegateHandle& Which)
+		{
+			std::erase_if(To, [&](const auto& One) { return One.first == Which.Of; });
+		}
+		void Broadcast(UWorld* Ticked, ELevelTick Kind, float Seconds)
+		{
+			for (auto& One : To) One.second(Ticked, Kind, Seconds);
+		}
+	};
+	inline static FTold OnWorldPostActorTick{{}, 0};
 };
 struct FStreamableHandle;
 struct FGuid

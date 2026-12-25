@@ -382,6 +382,20 @@ class APlayerController;
  *                         every frame, and with tc.Speed.StillShade their shadows kept while they stand. A fleet at sea
  *                         keeps its plain body, reached for its wake through AArmyPiece::WakeBody alone. Read as a
  *                         piece's model is made (AArmyPiece::Rebuild). 0: as before. The same picture either way.
+ *   tc.Speed.PiecesSpread 0 (default, until the Mac has timed it; 25 December 2026, from the Mac's logs of the 24th, where
+ *                         ShowArmies was 270 to 360 ms of a month's end on the whole world): the ms a frame that the new
+ *                         models of armies and fleets nobody can see may take. A month changes some 180 of the 310 pieces
+ *                         in something they show, and each was made again whole in the frame that laid the war, most of
+ *                         them far from anything on the screen. With the switch on, 3 being the measure to try, a piece
+ *                         in sight is made at once, as before; the others only note what they stand for and are made in
+ *                         the frames after, the nearest first, so many ms a frame (one that takes more than its frame's
+ *                         share is paid back by frames that make none), or in the frame in which they come into sight, if
+ *                         that is sooner: last thing in each frame, with the camera where the picture is taken from,
+ *                         nothing in sight is owed. The same as a war opens, before anybody has looked at it, and for the
+ *                         pieces sent to join an army, which are never made where nobody sees them go
+ *                         (Campaign/CampaignPiecesSpread.cpp, AArmyPiece::StandFor). 0: all in the frame that lays the
+ *                         war, as before. The same pieces, to the point, either way: Tools/pieces_spread. In the speed
+ *                         log BuildPiece is one piece made, whichever way, and KeepPieces the frames after.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -723,6 +737,7 @@ namespace TheaterSpeed
 	bool StillShade(); // (tc.Speed.StillShade; on any thread) a still model says its shape cannot change, so its shadow is kept: false drawn again every frame, as before
 	bool PieceShade(); // (tc.Speed.PieceShade) a piece's model made again keeps the shadow the table gave the piece: false throws one until the eye has been close, as before
 	bool PieceStill(); // (tc.Speed.PieceStill) a piece's body without a wake is a still model: false a plain procedural mesh, as before
+	double PiecesSpread(); // (tc.Speed.PiecesSpread) the ms a frame new models of armies and fleets nobody can see may take: 0 all in the frame that lays the war, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool HandAhead(); // (tc.Speed.HandAhead) what an army asks as it is taken in hand, asked ahead on the rules' thread while the pointer rests on its flag: false in the press's frame, as before
 	bool BargainsAhead(); // (tc.Speed.BargainsAhead) the map's look at the bargains asked together with an order that changes the war: false in the frame after it, as before

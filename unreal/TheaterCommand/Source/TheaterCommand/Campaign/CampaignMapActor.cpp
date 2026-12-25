@@ -2804,6 +2804,8 @@ void ACampaignMapActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	SkyAsideBuilding = TFuture<void>();
 	SkyAside.Reset();
 	FMiniatureMesh::StopWarm(); // (speed: the model file in flight is read by a thread that must not outlive the table)
+	FWorldDelegates::OnWorldPostActorTick.Remove(BeforePicture); // (tc.Speed.PiecesSpread)
+	BeforePicture.Reset();
 	for (const auto& Pair : FineSheets)
 	{
 		if (Pair.Value->Building.IsValid())
@@ -12910,7 +12912,9 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 				const float SouthHard = WinterHardInMonth(TurnNow + 7 + 6);
 				Piece->SetOnSnow(Data.Regions.IsValidIndex(Group[0].Region) && SnowLying(Data.Regions[Group[0].Region].Center, Hard, SouthHard) >= 0.5f);
 			}
+			LetPieceWait(Piece, Spot); // (tc.Speed.PiecesSpread)
 			Piece->SetArmy(this, *Nation, Group[0].Region, Group);
+			bPiecesOwed |= Piece->IsOwed();
 			Piece->SetRestLocation(Spot);
 			Piece->SetSize(static_cast<float>(PieceSize.X));
 			Piece->SetStandard(StandardGrowth, StandardLean);
@@ -13027,7 +13031,13 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			if (AArmyPiece* Courier = World->SpawnActor<AArmyPiece>(CarriedFrom ? *CarriedFrom : *From, Piece->Upright()))
 			{
 				RoundPiece(Courier);
+				LetPieceWait(Courier, Courier->GetActorLocation()); // (tc.Speed.PiecesSpread: one that nobody sees on its way is never made)
 				Courier->SetArmy(this, *Nation, Piece->GetRegionId(), Travellers);
+				if (Courier->IsOwed())
+				{
+					bPiecesOwed = true;
+					SentUnmade.Add(Courier);
+				}
 				if (bInTheField)
 				{
 					// (Release 2, tc.Map.TrueArmies: they march in, and the army they join stands as it stood until they are there.)
@@ -13812,7 +13822,9 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		const FVector2D From = bCarried ? WorldToMap(Piece->GetActorLocation()) : WasSpot ? *WasSpot : At;
 		if (Piece)
 		{
+			LetPieceWait(Piece, MapToWorld(At.X, At.Y, 0.02)); // (tc.Speed.PiecesSpread)
 			Piece->SetFleet(this, *Nation, Fleet);
+			bPiecesOwed |= Piece->IsOwed();
 			Piece->SetAtAnchor(bInHarbour && !Fleet.bReport);
 			Piece->SetStandard(StandardGrowth, StandardLean);
 			Piece->SetRestLocation(MapToWorld(At.X, At.Y, 0.02));
@@ -13925,7 +13937,9 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		}
 		if (Piece)
 		{
+			LetPieceWait(Piece, SurfacePoint(At.X, At.Y, 0.0)); // (tc.Speed.PiecesSpread)
 			Piece->SetAirFleet(this, *Nation, Wing);
+			bPiecesOwed |= Piece->IsOwed();
 			Piece->SetStandard(StandardGrowth, StandardLean);
 			Piece->SetRestLocation(SurfacePoint(At.X, At.Y, 0.0));
 			Flying.Add(Wing.Id);
@@ -20536,6 +20550,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		return;
 	}
 	THEATER_SPEED_SCOPE(MapUpdate);
+	KeepPieces(); // (tc.Speed.PiecesSpread: before anything below reads a piece)
 	// (lines put off by a press that changed whose ground is whose: see SetHolders)
 	// (Release 2: while an order's result card holds its ink at the start, the front line waits with it, and is drawn in
 	// its new place as the card is put away and the ink sets off, as it is in the frame after any other press: so that
