@@ -27,6 +27,13 @@ namespace CampaignSounds
 	/** What an army of these kinds of corps sounds like setting off: tracks, lorries, hooves or boots. */
 	const TCHAR* OfArmy(const TArray<FString>& Kinds, const FString& Nation);
 
+	/**
+	 * What a unit ordered on the BUILD screen sounds like, by what it is ("arm", "heavy", "mg", "para", "ftr"): there an
+	 * order's key need not say it, since a guards division, a cadre and the paratroopers go by keys of their own. A ship
+	 * has none here: null.
+	 */
+	const TCHAR* OfUnit(const FString& Id);
+
 	/** What a thing ordered from the arsenal sounds like ("corps:arm", "air:bmr", "ship:bb", "work:factory"). */
 	const TCHAR* OfOrder(const FString& Key);
 }

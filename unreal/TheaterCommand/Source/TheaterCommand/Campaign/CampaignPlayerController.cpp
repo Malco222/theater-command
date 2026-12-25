@@ -4919,6 +4919,36 @@ void ACampaignPlayerController::OrderRaise(const FString& Key, int32 Count)
 		PressPage(FString::Printf(TEXT("raise:order:%d:%d:%s"), FMath::Clamp(Count, 1, 9), RaiseDesk.City, *Key));
 	}
 }
+
+void ACampaignPlayerController::RingRaise(const FString& Action) const
+{
+	// What was ordered is heard after the stamp, as in the arsenal after the coins: engines, guns, marching boots, and the
+	// hammer for a building. (Ships answer with sounds of their own, row shipanswers: see PressPage.)
+	if (!IsRaiseScreen())
+	{
+		return;
+	}
+	if (Action.StartsWith(TEXT("raise:factory:")) || Action.StartsWith(TEXT("raise:yard:")) || Action.StartsWith(TEXT("civic:")))
+	{
+		CampaignSounds::PlayLater(this, TEXT("hammer"), 0.25f, 0.6f);
+		return;
+	}
+	if (!Action.StartsWith(TEXT("raise:order:")))
+	{
+		return;
+	}
+	for (const FRaiseUnit& Unit : Page.Home.Raising.Units)
+	{
+		if (Action.EndsWith(TEXT(":") + Unit.Key))
+		{
+			if (const TCHAR* const Sound = CampaignSounds::OfUnit(Unit.Id))
+			{
+				CampaignSounds::PlayLater(this, Sound, 0.35f, 0.35f);
+			}
+			return;
+		}
+	}
+}
 // ---- (end release 2)
 
 void ACampaignPlayerController::ShowMoreHomeTowns()
@@ -5326,6 +5356,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		// Whatever it was may have changed the table: the fog lifted, the world at war.
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
+		RingRaise(Action);
 	}
 	if (!Note.IsEmpty())
 	{
