@@ -207,6 +207,7 @@ public:
 		FVector Fire = FVector::ZeroVector;
 		double Bearing = 0.0; // the way they face, in degrees from the world's X toward its Y
 		double Most = 1.0; // how much larger than life they are ever drawn, and are laid at
+		double Ground = 0.0; // how the ground lay as they were laid (beyond Europe a finer one comes up as the eye comes near)
 	};
 	/** Lays its troops: the models, the trodden ground under them and the bright line round them, all counted from Foot and at Most times their size. */
 	void LayTroops(const FTroopsLaid& Laid, const FMiniatureMesh& Standing, const FMiniatureMesh& Ground, const FMiniatureMesh& Ring, UMaterialInterface* Paint, UMaterialInterface* GroundInk, UMaterialInterface* RingGlow);

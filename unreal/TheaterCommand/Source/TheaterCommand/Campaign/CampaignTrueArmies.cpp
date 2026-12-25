@@ -257,6 +257,7 @@ struct FTheaterTroopPlan
 	double Bearing = 0.0; // the way of Ahead, in degrees from the world's X toward its Y
 	double Metre = 9.0; // of the world to one of theirs, up close
 	double Most = 1.0; // how much larger they are ever drawn
+	double Ground = 0.0; // how the ground lies there: see ACampaignMapActor::GroundOfTroops
 	uint32 Seed = 0;
 	bool bSupplied = false, bCutOff = false, bTents = false, bFire = false;
 	bool bPitched = false; // the map has laid a camp round them (BuildCamps), with its tents and its lorries: only their fire is theirs
@@ -290,7 +291,7 @@ bool AArmyPiece::InTheField()
 		{
 			Said = 1;
 		}
-		const bool bNow = Said >= 0 ? Said != 0 : CVarTrueArmies.GetValueOnGameThread() != 0;
+		const bool bNow = Said >= 0 ? Said != 0 : CVarTrueArmies.GetValueOnAnyThread() != 0;
 		UE_LOG(LogTheater, Display, TEXT("The campaign map's armies: %s"), bNow ? TEXT("standing in the field, and marching down its roads") : TEXT("figures on painted discs"));
 		return bNow;
 	}();
@@ -588,6 +589,46 @@ void AArmyPiece::GetWalkDust(TArray<FWalkDust>& Out) const
 
 // ---- The map's side.
 
+bool ACampaignMapActor::IsInField(const FVector2D& Place) const
+{
+	const int32 Under = Data.FindRegionAt(Place.X, Place.Y);
+	return Under != INDEX_NONE && FVector2D::DistSquared(Place, Data.Regions[Under].Center) > FMath::Square(TownRadius(Under));
+}
+
+double ACampaignMapActor::FieldRoom(const FVector2D& Middle, double Out) const
+{
+	int32 Free = 0, Asked = 0;
+	for (int32 Ring = 0; Ring < 2; ++Ring)
+	{
+		const int32 Parts = Ring == 0 ? 6 : 14;
+		for (int32 K = 0; K < Parts; ++K)
+		{
+			const double Round = (K + 0.5 * Ring) * UE_DOUBLE_TWO_PI / Parts;
+			const FVector2D Place = Middle + FVector2D(FMath::Cos(Round), FMath::Sin(Round)) * (Ring == 0 ? 0.55 * Out : Out);
+			++Asked;
+			Free += IsInField(Place) ? 1 : 0;
+		}
+	}
+	return static_cast<double>(Free) / Asked;
+}
+
+double ACampaignMapActor::GroundOfTroops(const FVector2D& Middle) const
+{
+	// Europe's ground is laid once. Beyond it the finer ground comes up as the eye comes near, and close to a shore it does
+	// not lie where the coarse ground lay: how high it is here and round here, one number for all of it.
+	if (!Data.bWorld || (Middle.X >= 0.0 && Middle.Y >= 0.0 && Middle.X <= Data.Width && Middle.Y <= Data.Height))
+	{
+		return 0.0;
+	}
+	const double Out = 5.0;
+	double Sum = 0.0;
+	for (const FVector2D& Aside : { FVector2D(0.0, 0.0), FVector2D(Out, 0.0), FVector2D(-Out, 0.0), FVector2D(0.0, Out), FVector2D(0.0, -Out) })
+	{
+		Sum += SurfacePoint(Middle.X + Aside.X, Middle.Y + Aside.Y, 0.0).Z;
+	}
+	return Sum;
+}
+
 void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& Plan) const
 {
 	using namespace TheaterMapArmies;
@@ -615,14 +656,7 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 	Plan.Seed = GetTypeHash(Plan.Tag) * 31u + static_cast<uint32>(First);
 	Plan.Army = Muster(Kinds, Plan.Seed);
 	Plan.Metre = MetreFor(Plan.Army, Piece->GetBaseRadius() / 7.0, 72.0) * Size;
-	Plan.bSupplied = Piece->GetSupplyState() == 1;
-	Plan.bCutOff = Piece->GetSupplyState() == 2;
-	Plan.bFire = Piece->IsInCamp();
-	Plan.bPitched = Piece->GetCampStage() > 0;
-	Plan.bTents = Plan.bFire && !Plan.bPitched;
-	Plan.bSupplied &= !Plan.bPitched;
-
-	// How much larger they may be drawn from the usual height: as much as leaves each of them on open ground of its own.
+	// The armies that stand near: no man of this one stands nearer to their flags than to his own.
 	TArray<FVector2D, TInlineAllocator<8>> Others;
 	for (const AArmyPiece* Other : Pieces)
 	{
@@ -635,6 +669,38 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 			}
 		}
 	}
+	auto Nearer = [&Others, &Middle](const FVector2D& Place)
+	{
+		const double FromFlag = FVector2D::DistSquared(Place, Middle);
+		return Others.ContainsByPredicate([&Place, FromFlag](const FVector2D& Other) { return FVector2D::DistSquared(Place, Other) < FromFlag; });
+	};
+	// Where the land is too narrow for them (a small island, a spit, a town that fills its province, another army close by) they stand closer and
+	// are drawn a little smaller, so that all of them are there.
+	double Closer = 1.0;
+	for (const double Try : { 1.0, 0.85, 0.7, 0.58 })
+	{
+		Closer = Try;
+		bool bAll = true;
+		for (size_t K = 0; K < Plan.Army.Things.size() && bAll; ++K)
+		{
+			const FThing& One = Plan.Army.Things[K];
+			const FVector2D Place = WorldToMap(Plan.Flat(One.X, One.Y, Try));
+			bAll = IsInField(Place) && !Nearer(Place);
+		}
+		if (bAll)
+		{
+			break;
+		}
+	}
+	Plan.Metre *= Closer;
+	Plan.bSupplied = Piece->GetSupplyState() == 1;
+	Plan.bCutOff = Piece->GetSupplyState() == 2;
+	Plan.bFire = Piece->IsInCamp();
+	Plan.bPitched = Piece->GetCampStage() > 0;
+	Plan.bTents = Plan.bFire && !Plan.bPitched;
+	Plan.bSupplied &= !Plan.bPitched;
+
+	// How much larger they may be drawn from the usual height: as much as leaves each of them on open ground of its own.
 	TArray<TPair<FVector2D, double>, TInlineAllocator<16>> Rings;
 	{
 		TArray<int32, TInlineAllocator<12>> Around;
@@ -654,17 +720,9 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 	}
 	auto Open = [&](const FVector2D& Place)
 	{
-		if (GroundAt(Place.X, Place.Y) <= 0.0f)
+		if (GroundAt(Place.X, Place.Y) <= 0.0f || Nearer(Place))
 		{
 			return false;
-		}
-		const double FromFlag = FVector2D::DistSquared(Place, Middle);
-		for (const FVector2D& Other : Others)
-		{
-			if (FVector2D::DistSquared(Place, Other) < FromFlag)
-			{
-				return false;
-			}
 		}
 		for (const TPair<FVector2D, double>& Ring : Rings)
 		{
@@ -709,7 +767,8 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 			break;
 		}
 	}
-	Plan.Made = FString::Printf(TEXT("%s|%s|%u|%.0f,%.0f|%.0f|%.2f|%.2f|%d%d%d%d%d%d|%s"), *Plan.Tag, *Named, Plan.Seed, Middle.X * 8.0, Middle.Y * 8.0, Bearing, Size, Plan.Most,
+	Plan.Ground = GroundOfTroops(Middle);
+	Plan.Made = FString::Printf(TEXT("%s|%s|%u|%.0f,%.0f,%.1f|%.0f|%.2f|%.2f|%d%d%d%d%d%d|%s"), *Plan.Tag, *Named, Plan.Seed, Middle.X * 8.0, Middle.Y * 8.0, Plan.Ground, Bearing, Size * Closer, Plan.Most,
 		Plan.bOnSnow ? 1 : 0, Plan.bSupplied ? 1 : 0, Plan.bCutOff ? 1 : 0, Plan.bTents ? 1 : 0, Plan.bFire ? 1 : 0, Plan.bPitched ? 1 : 0,
 		*(FMiniatureMesh::MainTankOf(Plan.Tag) + FMiniatureMesh::HeavyTankOf(Plan.Tag) + FMiniatureMesh::MainGunOf(Plan.Tag) + FMiniatureMesh::MainCarrierOf(Plan.Tag)));
 }
@@ -729,9 +788,9 @@ void ACampaignMapActor::StandThings(const FTheaterTroopPlan& Plan, double Growth
 		const uint32 Seed = Plan.Seed * 31u + Which++;
 		FVector At = OnGround(One.X, One.Y);
 		const FVector2D Place = WorldToMap(Plan.Foot + At);
-		if (GroundAt(Place.X, Place.Y) <= 0.0f)
+		if (GroundAt(Place.X, Place.Y) <= 0.0f || (Growth <= 1.0 && !IsInField(Place)))
 		{
-			continue; // (where the land is too narrow for all of them, nobody stands in the sea)
+			continue; // (where the land is too narrow for all of them nobody stands in the sea, nor in the houses of a town that fills its island: there the flag stands alone)
 		}
 		FVector Up = FVector::UpVector;
 		if (Rolls(One.What) || One.What == EWhat::Gun || One.What == EWhat::Pontoon)
@@ -893,6 +952,7 @@ void ACampaignMapActor::LayTroops(AArmyPiece* Piece, bool bFine)
 	Laid.Foot = Plan.Foot;
 	Laid.Bearing = Plan.Bearing;
 	Laid.Most = Plan.Most;
+	Laid.Ground = Plan.Ground;
 	Laid.Fire = DressTroops(Plan, Plan.Most, false, Standing);
 	const double Metre = Plan.Metre * Plan.Most;
 	const bool bSand = Data.Regions.IsValidIndex(Piece->GetRegionId()) && Data.Regions[Piece->GetRegionId()].Terrain == TEXT("desert");
@@ -914,7 +974,7 @@ void ACampaignMapActor::LayTroops(AArmyPiece* Piece, bool bFine)
 			for (int32 I = -Half; I <= Half; ++I)
 			{
 				const FVector2D Place = WorldToMap(Plan.Flat(I * Step, J * Step, Plan.Most));
-				Muches[Corner(I, J)] = GroundAt(Place.X, Place.Y) > 0.0f ? Trodden(Plan.Army, I * Step, J * Step, Plan.Seed) : 0.0;
+				Muches[Corner(I, J)] = GroundAt(Place.X, Place.Y) > 0.0f && (Plan.Most > 1.0 || IsInField(Place)) ? Trodden(Plan.Army, I * Step, J * Step, Plan.Seed) : 0.0;
 			}
 		}
 		auto PointOf = [&](int32 I, int32 J)
@@ -1045,6 +1105,7 @@ void ACampaignMapActor::KeepTroops(double CameraDistance, const FVector& CameraF
 	const double Clock = World ? World->GetTimeSeconds() : 0.0;
 	const double Sight = FMath::Square(CameraDistance * 1.7 + 900.0), Close = FMath::Square(CameraDistance * 0.9 + 200.0);
 	const bool bFineSeen = CameraDistance < TheaterMapArmies::FineUnder;
+	const bool bFineGround = Data.bWorld && CameraDistance < FineSheetsBelow;
 	struct FDue
 	{
 		AArmyPiece* Piece;
@@ -1067,6 +1128,18 @@ void ACampaignMapActor::KeepTroops(double CameraDistance, const FVector& CameraF
 		if (Piece->IsHidden())
 		{
 			continue; // (folded away behind another's flag: laid when it is fanned out)
+		}
+		if (bFineGround && Far < Sight && Piece->HasTroops() && !Piece->AreTroopsStale() && !Piece->AreTroopsWalking())
+		{
+			const FVector2D Stands = WorldToMap(Piece->GetRestLocation());
+			if (FMath::Abs(GroundOfTroops(Stands) - Piece->GetTroops().Ground) > 2.0)
+			{
+				// (the finer ground has come up under them, or gone: they and their flag stand on what is there now)
+				Piece->SetRestLocation(SurfacePoint(Stands.X, Stands.Y, 0.0));
+				FTheaterTroopPlan Plan;
+				PlanTroops(Piece, Plan);
+				Piece->WantTroops(Plan.Made);
+			}
 		}
 		if (Piece->AreTroopsStale())
 		{

@@ -12559,13 +12559,19 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	// room for all its armies like that, they are drawn at four fifths and the search is made again with less
 	// room asked for. Only when even that fails does an army stand in the middle of the province.
 	const int32 Wanted = FMath::Max(Count, Slot + 1);
-	auto Collect = [this, &Region, Wanted](double Size, TArray<FVector2D>& Spots)
+	const bool bField = AArmyPiece::InTheField(); // (release 2, tc.Map.TrueArmies: troops stand round the flag, and want land round it)
+	auto Collect = [this, &Region, Wanted, bField](double Size, TArray<FVector2D>& Spots)
 	{
 		const double Out = TownRadius(Region.Id) + 8.0 * Size, Apart = 14.6 * Size;
 		bool bFlagHome = FlagsHomeWanted(); // (release 2, tc.Map.FlagsHome: see below)
-		auto Try = [this, &Region, &Spots, &bFlagHome, Wanted, Apart](const FVector2D& Spot)
+		double Room = 0.0; // how much of the ground round a place must be open: see FieldRoom
+		auto Try = [this, &Region, &Spots, &bFlagHome, &Room, Wanted, Apart, Size](const FVector2D& Spot)
 		{
 			if (Spots.Num() >= Wanted || Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
+			{
+				return;
+			}
+			if (Room > 0.0 && FieldRoom(Spot, 7.0 * Size) < Room)
 			{
 				return;
 			}
@@ -12600,6 +12606,30 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 				Try(Region.Center + Toward(Bearing) * Out);
 			}
 		};
+		// (Release 2, tc.Map.TrueArmies: before all that, the places with room for its troops, by the town or a little
+		// further out: all the ground round them open, then most of it. Its flag over its own country comes first here too.)
+		if (bField)
+		{
+			const bool bHomeFirst = bFlagHome;
+			for (const bool bHome : { true, false })
+			{
+				bFlagHome = bHome && bHomeFirst;
+				for (const double Share : { 1.0, 0.85, 0.7 })
+				{
+					Room = Share;
+					Beside();
+					for (const double Further : { 5.0, 10.0 })
+					{
+						for (double Bearing = 20.0; Bearing < 380.0 && Spots.Num() < Wanted; Bearing += 20.0)
+						{
+							Try(Region.Center + Toward(Bearing) * (Out + Further));
+						}
+					}
+				}
+			}
+			Room = 0.0;
+			bFlagHome = bHomeFirst;
+		}
 		// (Release 2, tc.Map.FlagsHome: first the places from which its flag flies over its own country, or the sea; a town
 		// close under a northern border had its army's flag over the neighbour. Then the rest, as before.)
 		Beside();
@@ -12629,7 +12659,31 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	{
 		*bOutSmall = bSmall;
 	}
-	const FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
+	FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
+	if (bField && Slot == 0 && (!Spots.IsValidIndex(Slot) || FieldRoom(Spot, 7.0) < 0.5))
+	{
+		// (Release 2, tc.Map.TrueArmies: a small island or a town that fills its province. Its army stands where most of
+		// the ground round it is open, and closer to the houses than elsewhere.)
+		double Best = FieldRoom(Spot, 4.0) + 0.05; // (as close as its troops ever stand: see PlanTroops)
+		for (const double Out : { 6.5, 5.0, 3.5 })
+		{
+			for (double Bearing = 20.0; Bearing < 380.0; Bearing += 20.0)
+			{
+				const double Rad = FMath::DegreesToRadians(Bearing);
+				const FVector2D Near = Region.Center + FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)) * (TownRadius(Region.Id) + Out);
+				if (Data.FindRegionAt(Near.X, Near.Y) != Region.Id || GroundAt(Near.X, Near.Y) <= 0.0f)
+				{
+					continue;
+				}
+				const double Open = FieldRoom(Near, 4.0);
+				if (Open > Best)
+				{
+					Best = Open;
+					Spot = Near;
+				}
+			}
+		}
+	}
 	return SurfacePoint(Spot.X, Spot.Y, 0.0);
 }
 

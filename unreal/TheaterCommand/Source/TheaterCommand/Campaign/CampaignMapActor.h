@@ -1332,6 +1332,11 @@ private:
 	// ---- (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp.) ----
 	/** Where the troops of an army stand and how large they may be drawn there, by who they are, their enemy and the ground. */
 	void PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& Plan) const;
+	/** Whether a place on the map is land with no town on it, by the map's own provinces, which no finer ground changes: an army does not move because the eye comes near. FieldRoom: how much of the ground round a place is, out to so far on the map: 0 to 1. */
+	bool IsInField(const FVector2D& Place) const;
+	double FieldRoom(const FVector2D& Middle, double Out) const;
+	/** How the ground lies round a place where an army stands, as one number; nought on Europe's own map, whose ground never changes. */
+	double GroundOfTroops(const FVector2D& Middle) const;
 	/** Its things, and what tells of its supply and its rest, at so many times their size, counted from the flag's foot. DressTroops returns where its fire burns, at their life size. */
 	void StandThings(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
 	FVector DressTroops(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
