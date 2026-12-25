@@ -2259,6 +2259,7 @@ bool ALandBattle::Open()
 		return *GapsTorn > 0 && GapsPtr->BreachFloor(X, Y, Floor) ? Floor : FieldPtr->HeightAt(X, Y);
 	};
 	PlayWorld.GroundWord = [FieldPtr](double X, double Y) { return std::string(FieldPtr->At(X, Y).Fx); };
+	PlayWorld.bSolidShots = LandParts::OnTrial("landtracers");
 
 	// Life's seconds against the battle's (the fight at half the battle's clock): before the men and the tanks are made,
 	// whose clips are planned by it.
@@ -2935,6 +2936,19 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: each gun's own flash (-TheaterLandGunFlash, release 2)"));
 	}
+	// (release 2, on trial "landtracers": thin sparks in each army's own colour, and the glow of a tank's shot on its way)
+	if (LandParts::OnTrial("landtracers"))
+	{
+		Effects->LayOver(TEXT("battle-fx-land-tracers.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: tracers as thin sparks in each army's own colour, tank shots seen on their way (landtracers, release 2)"));
+	}
+	// (release 2, on trial "gunfilm": a big gun's shot is burning gas and a film of its rolling smoke, by its calibre; it needs
+	// the filmed fires, landfire, and M_LandFilm: SetGunFilm below)
+	if (LandParts::OnTrial("gunfilm"))
+	{
+		Effects->LayOver(TEXT("battle-fx-land-guns.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: big guns' flash and smoke as a film shows them (gunfilm, release 2)"));
+	}
 	if (!Effects->Begin(Root, UnitsPerMetre, [this, FieldPtr](const FVector& Point)
 		{
 			return FVector(Point.X, Point.Y, FieldPtr->HeightAt(Point.Y / UnitsPerMetre, Point.X / UnitsPerMetre) * UnitsPerMetre);
@@ -3132,8 +3146,9 @@ bool ALandBattle::Open()
 			bSpread ? TEXT("on") : FireSpread == 0 ? TEXT("off (-TheaterLandFireSpread=0)") : TEXT("off (no M_FireSpread: rebuild TC_REBUILD=M_BattlePuffs,M_FireSpread)"),
 			bSoft ? TEXT("on, 0.1 m") : SoftContact == 0 ? TEXT("off (-TheaterLandSoftContact=0)") : TEXT("off (no M_BattlePuffsSoft: rebuild TC_REBUILD=M_BattlePuffsSoft)"));
 		// (the owner, 24 December 2026: the sea's filmed fire here too. tc.Battle.LandFire, the row "landfire"; and
-		// its shell bursts as moving pictures: tc.Battle.ShellFilm, the row "shellfilm")
+		// its shell bursts as moving pictures: tc.Battle.ShellFilm, the row "shellfilm"; and its big guns' smoke, "gunfilm")
 		Effects->OfferFilmFires(FBattleEffects::EFilmFires::Land);
+		Effects->SetGunFilm(LandParts::OnTrial("gunfilm"));
 	}
 	// The shade where things meet the ground, for the battle only (the graphics audit, 22 November): the map's speed
 	// trims switched off the soft shade in corners and under things, the contact shadows, and the finer sun shadows for
@@ -10975,10 +10990,13 @@ void ALandBattle::PlayEffects()
 		switch (E.Kind)
 		{
 		case LandPlay::FxKind::Muzzle:
-			Effects->Muzzle(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Name, Ground);
+			Effects->Muzzle(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Name, Ground, static_cast<float>(E.GunMm));
 			break;
 		case LandPlay::FxKind::Shots:
-			Effects->Shots(E.Gun, At, World(E.To.X, E.To.Y, E.To.Z), Name, E.Rounds, static_cast<float>(E.PerSecond), Ground); // (rounds a life second, on the kit's life clock: the mix cuts the burst alike)
+			Effects->Shots(E.Gun, At, World(E.To.X, E.To.Y, E.To.Z), Name, E.Rounds, static_cast<float>(E.PerSecond), Ground, LandParts::Wide(E.Army)); // (rounds a life second, on the kit's life clock: the mix cuts the burst alike)
+			break;
+		case LandPlay::FxKind::Solid:
+			Effects->SolidShot(At, World(E.To.X, E.To.Y, E.To.Z), static_cast<float>(E.Hang * FMath::Max(0.1, S.Life)), LandParts::Wide(E.Army));
 			break;
 		case LandPlay::FxKind::Shell:
 			Effects->Shell(At, Name, Ground, E.bArmour);
@@ -10987,7 +11005,7 @@ void ALandBattle::PlayEffects()
 			Effects->ShellOfSize(At, Name, Ground, E.bArmour);
 			break;
 		case LandPlay::FxKind::Skip:
-			Effects->Skip(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Ground);
+			Effects->Skip(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Ground, LandParts::Wide(E.Army));
 			break;
 		case LandPlay::FxKind::Glance:
 			Effects->Glance(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), WorldWay(E.Normal.X, E.Normal.Y, E.Normal.Z).GetSafeNormal(), static_cast<float>(E.CalibreMm), Ground);

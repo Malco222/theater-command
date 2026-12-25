@@ -7,6 +7,7 @@
 #   Tools/land_grand/run.sh                      two recordings, with g++ and (where it is here) clang++; 10 minutes on 4 cores
 #   Tools/land_grand/run.sh <recording.json | folder of a live battle> ...   those (Tools/land_live writes such folders)
 #   LAND_GRAND_ONE=1 Tools/land_grand/run.sh ... with g++ alone
+#   LAND_GRAND_LOOKS=1 Tools/land_grand/run.sh ... on the field with all its looks on (Tools/land_film/words.sh), as the game lays it
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -25,6 +26,8 @@ one() {
   "$CC" -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror $MORE -I"$SRC" -I"$HERE" -c "$F" -o "$O/$(basename "$F" .cpp).o"
 }
 export -f one; export OUT SRC HERE
+unset LAND_FIELD_TRIAL
+if [ -n "${LAND_GRAND_LOOKS:-}" ]; then . "$ROOT/Tools/land_film/words.sh"; export LAND_FIELD_TRIAL="$LAND_FILM_WORDS"; fi
 for CC in g++ ${CLANG:+"$CLANG"}; do
   printf '%s\n' "$HERE/land_grand_test.cpp" "$HERE/land_grand_digest.cpp" $CORES | xargs -P"${JOBS:-4}" -I{} bash -c 'one "$0" {}' "$CC"
   O="$OUT/o-$(basename "$CC")"; ALL=""; for F in $CORES; do ALL="$ALL $O/$(basename "$F" .cpp).o"; done
@@ -43,7 +46,7 @@ done
 for F in "$@"; do
   KEPT="$HERE/digest-$(basename "$F" .json).txt"
   [ -f "$KEPT" ] || continue
-  "$OUT/o-g++/digest" "$F" > "$OUT/digest.txt"
+  env -u LAND_FIELD_TRIAL "$OUT/o-g++/digest" "$F" > "$OUT/digest.txt"
   cmp -s "$OUT/digest.txt" "$KEPT" && echo "the film with the row off is the one it was: $(basename "$F" .json)" || { echo "FAILED: the film with the row off is not the one it was: $(basename "$F" .json)"; STATUS=1; }
 done
 exit $STATUS

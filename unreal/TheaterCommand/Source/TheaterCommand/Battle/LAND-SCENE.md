@@ -951,6 +951,44 @@ dice between the two nearest slices. The preview (`tools/battle-fx/preview`, `FX
 flash; the smoke at 5 and at 20 seconds, which thins from its edges and never pops; a barrage from the general's view; one
 burst close beside a man; snow, sand and a town. A before and after in one fight: `-TheaterSet=tc.Battle.ShellFilm=0`.
 
+## A big gun's shot as a film shows it (release 2, the row `gunfilm`, off until passed)
+
+A tank's, an anti-tank gun's or a howitzer's shot was an orange star and a few round puffs. The owner, 23 November: "how does
+the gun fire look when they shoot? can we make the mussel flash realistic?" With the row it is burning gas, a cloud of powder
+smoke that shoots out, tears, rolls over and hangs, and the dust that the blast beats off the ground.
+
+- **The smoke is one piece that shows a film of a simulated shot.** `Tools/land_muzzle/shot.cpp` lets five million grains out of
+  a 75 mm bore into the air of `Tools/land_burst/smoke_box.h` (the shell burst's own air, now shared by both), once
+  ahead and once out of a muzzle brake, most of it to both sides. It is filmed from the side and from 20 degrees off the
+  bore, 16 pictures each over 6 seconds. `sheet.py` packs the four films into `T_LandShot.png` (4096 by 2048);
+  `make_sheet.sh` runs all, some ten minutes.
+- **A young cloud is a metre wide and an old one sixteen**, so each picture shows only as much as its cloud needs
+  (`ShotWide` in `shot_shape.h`), and `Battle::ShotWide` shows it as wide: the first instants are as sharp as the last.
+  `land_muzzle_test` holds the two to each other.
+- `Battle::GunShot` (`TheaterFxCore.cpp`) lays the shot, by the calibre (`LandPlay::Effect::GunMm`, from the tank's or the
+  gun's model): the smoke's one piece (kind 7, `LayShot`), some ten pieces of the filmed fire drawn out along the bore,
+  white, yellow and orange and gone in a tenth of a second, and up to seven low, thin pieces of dust in the ground's own colour, none off
+  water or marsh or under a gun that stands high. Lamp and brass case are as before. The figures are a 75's in
+  `Content/Effects/battle-fx-land-guns.json` (`muzzle.shot`; `shot_k` in a gun's own row is its share, a howitzer's 0.85).
+- `M_LandFilm` draws it (`LAND_FILM_BURST_HLSL`, texture `Shot`). `FBattleEffects::SetGunFilm` switches it on where the
+  material has that texture and `landfire` is on; without them a log line and the old flash.
+- Rifles, machine guns, mortars, infantry's rockets and the ships' guns are as before. **Off, every frame is the same to the
+  byte** (`Tools/land_muzzle/run.sh`, against `golden-film-off.txt`; it also fires eight guns on eight grounds from six
+  sides).
+- **The price**: 300 shots in 50 seconds lay 6% of the pieces and take 8% of the processor's time that they did. The sheet
+  is 8 MB of the chip's memory.
+
+**Traps.** Jets of grains on air without whirls smaller than its cells roll up into smooth round heads, like ink in water: `shot.cpp`
+adds a curl field of a hand's, an arm's and a man's length. Smoke that reaches the wall of the box of air heaps up there as an
+upright column: it has to thin out before. Cooling fire laid over pale smoke turns pink: a piece of the fire has to be gone where it no
+longer burns. Dust as solid as smoke reads as cotton on snow and as stones on grass (`FilmSheer`). The close smoke's
+own dots (`CloseBy`) are 256 a picture each way; this one's pictures are twice as wide as high and need 512 across, or near
+the lens the smoke is smeared sideways. Two film makers started at once after a new sheet read it half unpacked: whole grey boards.
+
+**On the Mac, look at**: a tank from the side as she fires (fire at the muzzle, not beside it; no pink); a Panzer's three clouds; the
+smoke at 2 and at 6 seconds; from behind the turret (no edge of a picture in the sky); a gun in snow and one on sand; a howitzer
+battery from the general's view; dusk. It needs `TC_REBUILD=M_LandFilm`, which brings the sheet in.
+
 ## A burning tank as a film shows it (release 2, off until passed)
 
 Brian, 23 November: "the tank on fire doesnt look realistic". Before this, every kill lit the same single bonfire, about
@@ -1161,6 +1199,97 @@ M_LandFields above (`Ground::UnpaintLaid`).
 The art director's Mac shots, with `-TheaterLandCraterVariety` against without: a barrage's field from 40 m up and
 from a man's height, on the bocage and on snow or sand. A field after tanks have shot high explosive at a hedge line
 should show the long holes pointing back at the guns.
+
+## Tracers as thin sparks, tank shots seen on their way (release 2, ON as a repair)
+
+Watched through the film camera in the cloud (Tools/land_film, Prokhorovka, 25 December): bright white streaks lay on the
+horizon. They were tracers. The land battle was the last still drawn by the recipe's first one, a solid pale bar of one
+colour, 16 m long however far off; the air battle left it on 11 December (Brian: "the fire from the machine guns didn't
+look that real also") and the sea on 23 December ("the tracers look to fat"). The row `landtracers`, a word of the trial.
+
+- **The recipe** is `Content/Effects/battle-fx-land-tracers.json` (its twin: `tools/battle-fx/fx-land-tracers.json`),
+  laid over `battle-fx.json` for this battle alone. Without the word or the file the kit draws as before, point for point.
+- **A tracer** (`Battle::LandTracer`) is as long as it flies while a film camera's shutter is open (1/48 s), hot at its
+  head and dying toward its tail, 3 pixels wide near by and 1.7 past 900 m, no two quite alike. Close in too it flies:
+  the whole path drawn at once was a beam. One round in five, as Brian asked on 18 November.
+- **Its colour is its army's**, by the rules' name in lower case (`FBattleEffects::Named` lowers every name): American,
+  British and their allies' red, Soviet green, German, Italian and Japanese yellow, as in the air battle. They are written
+  far more saturated than they land: the land battle's grade takes most of a colour out.
+- **A tank's or an anti-tank gun's round fired at armour is seen** (`LandPlay::FxKind::Solid`, `Battle::SolidShot`): the
+  tracer in its base, twice as wide, from the muzzle at the shot to the strike when the rules strike (`Hang`, battle
+  seconds, made life seconds by `S.Life`). One that misses may skip on off the ground, slower, until it burns out; one that
+  glances was already followed. Red for the western and Soviet guns, yellow for the German. High explosive has none, so a
+  tank that fires at infantry shows none.
+- The effects that were there are sent as before, in the same order; `Army` on them says whose round it was.
+- `Tools/land_sparks/run.sh` checks the kit (nothing new without the overlay; place, width, length and colours with it)
+  and the replay over both recordings (one Solid for each round at armour, ending where and when its strike is drawn).
+  `Tools/land_tracers` stays the check of how a tracer clears a rise in the ground.
+
+## Grain that stands thick on the eastern fields (release 2, ON as a repair)
+
+The MacBook Air's picture of Vinnitsa of 25 December (June 1944, at 0:32): yellow clumps leaning on a bare green field.
+Two causes, both in the farmland's look (`LandFarm`: Germany, Poland, the Ukraine, the west's plains). Its `Grow` laid
+standing corn at 0.42 of a thing a half square metre, where the bocage and the steppe lay 2.0; and the bundles stand in
+July's gold whatever the month, so in June they were orange on a green field.
+
+- The word `fullcorn`: 1.95, with a poppy in twenty-five and a little grass, thinner and weedier within 4 m of the field's
+  edge. With `thickgrass` every second bundle is left out as everywhere (its slabs cover twice the ground).
+- A bundle is tinted to its own field's paint at its place. **A tint multiplies light and not paint's numbers**, so it is
+  reckoned in light (`SunLinear`): reckoned by the numbers, as `thickgrass` does for the bocage's gold corn, green came
+  out orange. The bocage and the steppe are left as they were.
+- Only the small growth round the camera changes, which is laid as the camera moves; the ground itself (the ground test's
+  digest at Vinnitsa) is the same with the word and without it. Off, both places take the old path word for word.
+
+## Beet that stands in its rows (`beetrows`, ON as a repair)
+
+Watched through the film camera, Normandy had rows of pale dashes on grass. They were a beet field without a beet: the
+ground's picture (`T_LandRows`, `fieldrows`) drew the rows of a planted crop, and the small growth strewn on it was the
+same tufts of grass as on a meadow. Without `fieldrows` there was only a green field with tufts.
+
+- **The plants stand on the very rows the ground draws.** `Impl::BeetPieces` lays metres of row across a clutter square:
+  37 rows to 24 m, their middles half a row in, turned by the field's angle **as the fields' map keeps it** (256 steps of
+  half a turn, `WayByte`), or the plants would walk off the picture's rows across a wide field. The test asks each plant
+  for its row.
+- `Base::Beet` is a metre of row: three beets, four broad outer leaves lying over and three standing in the heart, 471
+  triangles, no farther level, drawn to 46 m. A leaf's underside is lit from above, as light comes through it; lit as a
+  thing's underside it was black.
+- None within 1.3 m of the field's edge, one in thirty missing, fewer where vehicles, men or a gate's traffic went;
+  between the rows a small weed here and there.
+- **The ground under them** is a lie of its own (`Lies::Beet`, 7): near the camera hoed soil between leaves' shade,
+  from 34 m on the leaves' green closing over it, so that the field keeps its colour where the plants end. From high up
+  the rows stay open.
+- Which fields: the bocage's roots, June to October; the farmland's (`LandFarm::IsBeet`, June to September), in strips too (`BeetAt`).
+  Never under snow. A city forwards both to its country.
+- With it came `Lies::Mown` (6), part of `fieldrows`: a meadow cut some weeks ago shows a breath of its swaths, not the
+  stripes of fresh stubble.
+- Off, tiles, ring and instances are the same to the bit (Normandy, Prokhorovka, Vinnitsa).
+
+## Haycocks of loose hay (`haycocks`, ON as a repair)
+
+The bocage's haycocks were lathed in layers of forkfuls with a lip and a shaded step each: from two metres and from the
+hill they read as the ringed clay of a beehive. `HayHeap` (LandField.cpp) builds a lopsided heap without layers, streaked
+down its sides, under 420 locks of hay laid from the foot up, half of them thin strands standing off, their ends loose
+past the outline, and strews hay round its foot. Paler and greener than before, as hay made in June is.
+
+- The far level (130 + 30 triangles) carries thirty locks of one triangle each. Without them the change from one level to
+  the other showed as a line across the meadow, ragged heaps in front and smooth ones behind.
+- Same places and sizes; 2,798 triangles close by against 2,172.
+
+## The hedged country follows the month (`fieldmonths`, ON as a repair)
+
+`CropOf` gave the bocage mid July's crops whatever the month, so a battle in England in January had ripe wheat, poppies
+and haycocks under bare trees. Every other country's fields knew the month already.
+
+- `Impl::CropInMonth` turns July's crop into the month's, each field by its own draw: corn sown in autumn stands a hand
+  high in its drills through the winter (`CpSprout`), green in May (knee high) and June, ripe in July, cut through
+  August; stubble, then ploughed land (`CpTilled`). Roots June to October. Hay cut from mid June, its cocks gone by
+  September; the meadows grow up from May. Pasture is pasture all year. South of the line half a year on.
+- The green corn of May and June is tinted to its field's paint in light, as `fullcorn` does for the farmland; its paint
+  (`SpringWheat`) is greener than July's late field.
+- No flowers from October to March, no poppies outside June to August.
+- July is unchanged, to the bit, and so is every other country (`FieldMonth` stays 0 there). The far fields beyond the
+  tiles follow, since they ask `CropOf` too.
+- Corn hides men from the film camera only where it stands (`IsCorn`), so in winter the open fields are open.
 
 ## Each gun its own flash (release 2, off until passed)
 
@@ -2972,7 +3101,9 @@ tank: what they show is what the battle has.
   to the line, a long lens along an advancing line, a drive behind tanks, a barrage walking over the field. Each is flown
   beforehand against the field, the men and the vehicles as they will stand, and is taken only where all of it is clear.
   With `findmen` on, reeds and a country's own maize and rice count as corn does: no wave sunk in them, no lens among them
-  (the opening keeps over them either way). A man close under the lens counts as one before it.
+  (the opening keeps over them either way). A man close under the lens counts as one before it. A barrage over his men's
+  helmets goes to men on open ground before men in corn or a trench, and is flown only where two of them are seen as it
+  begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
   and size: 140 pieces for a skirmish, about 520 for two corps. Scenery: no unit stands there, nothing of it is counted.
@@ -2992,7 +3123,8 @@ drawn out like a saucer, so a bank is three cards; a column's foot floats unless
 haze must be reckoned from the eye's height, not the card's.
 
 - Checks: `Tools/land_grand/run.sh <battle.json>...` (every opening flown over the men, the ends, the keys, the film's
-  grand shots, the film without them against its digest), `Tools/land_front/run.sh` (the skyline and the smoke, the paint's
+  grand shots, the film without them against its digest; with `LAND_GRAND_LOOKS=1` on the field with all its looks on, for
+  corn and grass change where a shot can be), `Tools/land_front/run.sh` (the skyline and the smoke, the paint's
   numbers against `LandVeil.h`, the shader compiled).
 - The clips he judges: `Tools/land_film` draws a recording in the cloud with the field, the men, the vehicles, the effects'
   own cards, shadows and haze; `HOOKS=Tools/land_film/film_war.cpp` adds the skyline and the smoke by these very files

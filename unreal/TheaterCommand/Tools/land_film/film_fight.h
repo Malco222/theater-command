@@ -1104,6 +1104,8 @@ namespace LandFilm
 		{
 			World.Height = [this](double X, double Y) { return G->HeightAt(X, Y); };
 			World.GroundWord = [this](double X, double Y) { return std::string(G->At(X, Y).Fx); };
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bSolidShots = ("," + std::string(V) + ",").find(",landtracers,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bGunFilm = ("," + std::string(V) + ",").find(",gunfilm,") != std::string::npos;
 			World.Muzzle = [this](int Track, double T, const std::string& Socket, LandPlay::Vec& OutAt, LandPlay::Vec& OutWay) {
 				if (const LandKit::Vehicle* V = VehicleAt(Track))
 				{
@@ -1215,10 +1217,14 @@ namespace LandFilm
 			};
 		}
 
+		bool bGunFilm = false; // (on trial "gunfilm")
+
 		bool LoadCore(std::string& Why)
 		{
-			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json" })
+			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json" })
 			{
+				if (std::string(One) == "battle-fx-land-guns.json" && !bGunFilm) continue; // (release 2, a big gun's shot as a film shows it)
+				if (std::string(One) == "battle-fx-land-tracers.json" && !World.bSolidShots) continue; // (release 2, thin sparks and tank shots on their way)
 				const std::string Flat = OutDir() + "/raw/" + One + ".flat";
 				const std::string Cmd = "python3 -I '" + Repo + "/tools/battle-fx/preview/flatten.py' '" + Content + "/Effects/" + One + "' > '" + Flat + "'";
 				if (std::system(Cmd.c_str()) != 0 || Book.Read(ReadFile(Flat)) == 0)
@@ -1244,6 +1250,7 @@ namespace LandFilm
 			Core.SetSoftContact(0.1);
 			Core.SetFilmFires(true, false);
 			Core.SetFilmBursts(true);
+			Core.SetFilmShots(bGunFilm);
 			// (old smoke pales into the air behind it: the horizon's haze as the screen shows it, the evening's under a low sun)
 			const LandDay::Air Evening = LandDay::AirOf(HazeInk, Lamp.Sun.Z, 0.0);
 			const auto Screen = [](double L) { return 255.0 * (L <= 0.0031308 ? 12.92 * L : 1.055 * std::pow(L, 1.0 / 2.4) - 0.055); };
@@ -1263,9 +1270,9 @@ namespace LandFilm
 				const std::string Is = Low(E.Name), Under = E.Ground.empty() ? std::string("earth") : Low(E.Ground);
 				switch (E.Kind)
 				{
-				case LandPlay::FxKind::Muzzle: Core.Muzzle(At_, V(E.At), V(E.Way).Unit(), Is.c_str(), Under.c_str()); break;
+				case LandPlay::FxKind::Muzzle: Core.Muzzle(At_, V(E.At), V(E.Way).Unit(), Is.c_str(), Under.c_str(), E.GunMm); break;
 				case LandPlay::FxKind::Shots:
-					Core.Shots(At_, E.Gun, V(E.At), V(E.To), Is.c_str(), E.Rounds, E.PerSecond, Under.c_str());
+					Core.Shots(At_, E.Gun, V(E.At), V(E.To), Is.c_str(), E.Rounds, E.PerSecond, Under.c_str(), Low(E.Army).c_str());
 					++Shot;
 					break;
 				case LandPlay::FxKind::Shell:
@@ -1276,7 +1283,8 @@ namespace LandFilm
 					Core.Shell(At_, V(E.At), Is.c_str(), Under.c_str(), E.bArmour);
 					++Shells;
 					break;
-				case LandPlay::FxKind::Skip: Core.Skip(At_, V(E.At), V(E.Way).Unit(), Under.c_str()); break;
+				case LandPlay::FxKind::Skip: Core.Skip(At_, V(E.At), V(E.Way).Unit(), Under.c_str(), Low(E.Army).c_str()); break;
+				case LandPlay::FxKind::Solid: Core.SolidShot(At_, V(E.At), V(E.To), E.Hang * Life, Low(E.Army).c_str()); break;
 				case LandPlay::FxKind::Glance: Core.Glance(At_, V(E.At), V(E.Way).Unit(), V(E.Normal).Unit(), E.CalibreMm, Under.c_str()); break;
 				case LandPlay::FxKind::Plate: Core.Shell(At_, V(E.At), Is.empty() ? "gun75" : Is.c_str(), Under.c_str(), true); break;
 				case LandPlay::FxKind::Screen:

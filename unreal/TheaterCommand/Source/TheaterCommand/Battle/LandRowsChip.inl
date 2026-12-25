@@ -56,7 +56,7 @@ struct FLandRows
 		return Near.x * 255.0f / 256.0f * 3.14159265f;
 	}
 
-	// What lies there (LandField::Lies, 0 to 5), and the lane's half width in metres (0 off the lanes, and on a street, 5:
+	// What lies there (LandField::Lies, 0 to 7), and the lane's half width in metres (0 off the lanes, and on a street, 5:
 	// see Paved).
 	float Kind(float4 Near)
 	{
@@ -66,7 +66,7 @@ struct FLandRows
 	float LaneHalf(float4 Near)
 	{
 		float Whole = floor(Near.y * 255.0f + 0.5f);
-		return Whole > 159.5f ? 0.0f : (Whole - floor(Whole / 32.0f) * 32.0f) / 5.0f;
+		return Whole > 159.5f && Whole < 191.5f ? 0.0f : (Whole - floor(Whole / 32.0f) * 32.0f) / 5.0f;
 	}
 
 	// A place (or a step) on the ground, metres east and north, on T_LandRows: x across the rows, y along them.
@@ -315,7 +315,7 @@ struct FLandRows
 	{
 		FLandLaid Out;
 		float K = Kind(Near);
-		float On = K > 0.5f && K < 4.5f ? 1.0f : 0.0f;
+		float On = K > 0.5f && (K < 4.5f || K > 5.5f) ? 1.0f : 0.0f;
 		Out.Paint = How.x > 0.5f && How.x < 1.5f ? float3(Mesh.x, Mesh.y, Mesh.z) : Painted(Mesh, Tone);
 		float Thrown = 1.0f - Natural;
 		if (Lit.x > 0.01f && Thrown > 0.004f && Thrown < 0.996f)
@@ -392,7 +392,7 @@ struct FLandRows
 			Out.Even = max(Out.Even, Tussocks * Here * Clamp01(12.0f * Tone.w));
 		}
 		// (a street: on what is torn up in it, as much as is left of the ground there)
-		if (K > 4.5f) Out = Paved(Out, Near, (Edge * 255.0f - 128.0f) / 16.0f, Lit.x > 0.01f ? Natural : 1.0f, Place, Steps, Pixel);
+		if (K > 4.5f && K < 5.5f) Out = Paved(Out, Near, (Edge * 255.0f - 128.0f) / 16.0f, Lit.x > 0.01f ? Natural : 1.0f, Place, Steps, Pixel);
 		return Out;
 	}
 
@@ -434,12 +434,14 @@ struct FLandRows
 	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn, float Fine)
 	{
 		float K = Kind(Near);
-		float R = K < 1.5f ? Read.x : (K < 2.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
-		float On = K > 0.5f && K < 4.5f ? 1.0f : 0.0f;
+		float Beet = K > 6.5f ? 1.0f : 0.0f;
+		float Mown = K > 5.5f ? 1.0f - Beet : 0.0f;
+		float R = K < 1.5f ? Read.x : (K < 2.5f || Mown > 0.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
+		float On = K > 0.5f && (K < 4.5f || K > 5.5f) ? 1.0f : 0.0f;
 		// (corn and hay: each pass its own tone, and the first rounds along the field's edge; the patches of the lie fade
 		// the rows on a stubble or a ploughed field, and hardly on standing corn, whose lines run on unbroken)
 		float Corn = K > 0.5f && K < 1.5f ? 1.0f : 0.0f;
-		float Hay = K > 1.5f && K < 2.5f ? 1.0f : 0.0f;
+		float Hay = K > 1.5f && K < 2.5f ? 1.0f : Mown;
 		float Breadth = Mix1(2.6667f, 1.6f, Hay);
 		float Rim = Said.w * 255.0f / 16.0f;
 		float In = Clamp01((Rim - 3.0f * Breadth) / 0.5f);
@@ -452,12 +454,29 @@ struct FLandRows
 		float Close = Clamp01(1.4f - Longest / max(0.03f * Slant, 0.0001f));
 		float Lumps = Clamp01(0.5f + 1.2f * (R - 0.5f) + 2.2f * (Fine - 0.5f));
 		R = Mix1(R, 0.5f + 0.75f * (Lumps - 0.5f), Close);
-		float Row = 1.0f + (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On;
+		// (a meadow is not stubble: the hay is off it and the grass comes up again through what the rake left, so of the
+		// swaths a breath is left, a little yellower where the wisps lie. As strong as stubble's they stood as rows of pale
+		// dashes on Normandy's green)
+		float Told = (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On * (1.0f - 0.76f * Mown);
+		float Row = 1.0f + Told;
 		Row = Row * Mix1(1.0f, Passes, Drilled * Up * Rows);
 		// (the plough and the drill turn short of the edge: a metre or so of rank grass and weeds, frayed)
 		float Edge = Said.w * 255.0f / 16.0f + (PatchA - 0.5f) * 1.6f;
 		float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On;
-		float3 Out = float3(Mix1(Row, 0.62f, Rough), Mix1(Row, 0.80f, Rough), Mix1(Row, 0.55f, Rough));
+		float Wisp = 0.55f * Told * Mown;
+		float3 Told3 = float3(Row * (1.0f + Wisp), Row, Row * (1.0f - Wisp));
+		if (Beet > 0.5f)
+		{
+			// (beet: round the eye it stands there itself, and the ground is the hoed soil it stands in, darker under its
+			// leaves. Past that its leaves are drawn, soil between the rows; looked at flat, only leaves are seen)
+			float Leaf = Clamp01(0.5f + 2.4f * (R - 0.5f));
+			float Beyond = Clamp01((Deep - 34.0f) / 12.0f);
+			float Shut = Mix1(0.24f + 0.76f * Leaf, 1.0f, 0.78f * Clamp01((Slant - 4.0f) / 14.0f)) * Beyond;
+			float Under = 1.0f - 0.36f * Leaf * (1.0f - Beyond);
+			float How = Up * (1.0f - Worn);
+			Told3 = float3(Mix1(1.0f, Mix1(1.18f * Under, 0.80f, Shut), How), Mix1(1.0f, Mix1(0.80f * Under, 1.10f, Shut), How), Mix1(1.0f, Mix1(1.10f * Under, 0.80f, Shut), How));
+		}
+		float3 Out = float3(Mix1(Told3.x, 0.62f, Rough), Mix1(Told3.y, 0.80f, Rough), Mix1(Told3.z, 0.55f, Rough));
 
 		if (Grown(Near) > 0.5f)
 		{
@@ -520,6 +539,7 @@ struct FLandRows
 		if (K > 1.5f) Share = 0.05f;
 		if (K > 2.5f) Share = 0.17f + 0.6f * (0.5f - Read.z);
 		if (K > 3.5f) Share = 0.08f;
+		if (K > 5.5f) Share = 0.02f;
 		float Half = LaneHalf(Near);
 		if (Half > 0.1f)
 		{
@@ -527,7 +547,7 @@ struct FLandRows
 			float Off = abs(D - (Half > 2.9f ? Half * 0.48f : 0.0f));
 			Share = Mix1(Share, 0.10f + 0.58f * Clamp01(1.25f - abs(Off - 0.78f) / 0.40f), Clamp01((Half + 0.4f - D) / 0.4f));
 		}
-		if (K > 4.5f) Share = Rim < -1.6f ? 0.20f : (Rim < 0.0f ? 0.07f : 0.15f + 0.30f * Clamp01(1.0f - abs(Rim - 0.45f) / 0.55f));
+		if (K > 4.5f && K < 5.5f) Share = Rim < -1.6f ? 0.20f : (Rim < 0.0f ? 0.07f : 0.15f + 0.30f * Clamp01(1.0f - abs(Rim - 0.45f) / 0.55f));
 		return Mix1(0.16f, Share, Natural);
 	}
 
@@ -548,7 +568,7 @@ struct FLandRows
 	{
 		FLandWet Out;
 		float K = Kind(Near);
-		float Street = K > 4.5f ? 1.0f : 0.0f;
+		float Street = K > 4.5f && K < 5.5f ? 1.0f : 0.0f;
 		float Rim = Street > 0.5f ? (Said.w * 255.0f - 128.0f) / 16.0f : 0.0f;
 		float Road = Street * Clamp01((Rim + 1.6f) / 0.2f);
 		float Wet = Clamp01(Rain.x);

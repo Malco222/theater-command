@@ -432,6 +432,10 @@ namespace LandField
 			CpRye,
 			CpSteppe,
 			CpFallow,
+			// the hedged country's in the months July is not (the trial "fieldmonths"): winter corn a hand high in its drills,
+			// and land ploughed after the harvest
+			CpSprout,
+			CpTilled,
 			// a region's own (LandScape::Region::CropOf): CpRegion + its number, 0 to 63
 			CpRegion = 64
 		};
@@ -701,6 +705,25 @@ namespace LandField
 		/** The mean paint of the slabs of grass as they stand in the bases (the short grass, the tall, the corn): Clutter brings
 		 * its hue some of the way to the ground's; and the corn's, brought to its own crop's as the ground is painted. */
 		Col SlabMean[3];
+		/** On trial, "fullcorn": the eastern and central farmland's corn as thick as the bocage's, and as green or as gold as
+		 * its own field; the mean paint of a bundle as it stands in the bases, sun-linear. */
+		bool bFullCorn = false;
+		/** On trial, "beetrows": in a field of beet the beet stands, plant by plant in the very rows the ground's surface
+		 * draws there (LandRowsChip.inl, T_LandRows), and not tufts of grass strewn over it. */
+		bool bBeetRows = false;
+		/** The bocage's fields as they stand in the battle's own month (the trial "fieldmonths"): the month as it is north of
+		 * the line, 0 where the fields are July's as ever. */
+		int FieldMonth = 0;
+		/** Whether beet stands in leaf in a parcel of this crop. */
+		bool BeetIn(int Crop) const;
+		/** A piece of a beet row standing in a square: its middle and the way its row runs. */
+		struct RowPiece
+		{
+			double X = 0.0, Y = 0.0, Way = 0.0;
+			uint64_t H = 0;
+		};
+		void BeetPieces(double SX, double SY, double Wide, std::vector<RowPiece>& Out) const;
+		Col CornMean;
 		static constexpr int ClutSlots = static_cast<int>(Base::Count) - static_cast<int>(Base::Clut0);
 		Col SlabRg[ClutSlots];         // (its region's own clutter grown as slabs: each slot's mean, black for none)
 		/** Each parcel's plain tone (MapFields' Paint), and a place's: its parcel's, or its strip's; false where nothing is
@@ -894,6 +917,8 @@ namespace LandField
 		V2 PlotFrame(double X, double Y) const;
 		int Plot(double X, double Y, double* OutGap, uint8_t* OutKind) const;
 		int CropOf(int SeedIndex, int Kind) const;
+		int JulyCropOf(int SeedIndex, int Kind) const;
+		static int CropInMonth(int Crop, int Month, double V);
 		void MakePlots();
 		/** The tiles across the field and its band (the last row and column may reach a little past the band). */
 		int TilesX() const { return static_cast<int>(std::ceil((FW + 2.0 * Band) / TileSize - 1e-6)); }
@@ -1795,6 +1820,11 @@ namespace LandField
 		bWornPaths = !Fd.Trial.empty() && Fd.Tried("worndown");
 		bWallWork = !Fd.Trial.empty() && Fd.Tried("wallwork") && !Fd.bNoWalls;
 		bSlabs = Fd.ThickGrass();
+		bFullCorn = !Fd.Trial.empty() && Fd.Tried("fullcorn");
+		// (in leaf from June to October, south of the line half a year on; the rest of the year the field lies as it did)
+		const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
+		bBeetRows = !Fd.Trial.empty() && Fd.Tried("beetrows") && !SnowLay && Season >= 6 && Season <= 10;
+		if (!Rg && !Sp && !Fd.Trial.empty() && Fd.Tried("fieldmonths") && Season != 7) FieldMonth = std::clamp(Season, 0, 12);
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
 		bTrenches = !Fd.Trial.empty() && !Fd.bNoTrenches && Fd.Tried("trenches") && LookIs != LandScape::Look::City && LookIs != LandScape::Look::Desert && LookIs != LandScape::Look::Med && !LandScape::IsCityField(Fd);
@@ -3031,6 +3061,58 @@ namespace LandField
 	 * cut to stubble, a few roots.
 	 */
 	int Ground::Impl::CropOf(int SeedIndex, int Kind) const
+	{
+		const int July = JulyCropOf(SeedIndex, Kind);
+		return FieldMonth == 0 ? July : CropInMonth(July, FieldMonth, Unit(Hash(Seed ^ 0xC80C, static_cast<uint64_t>(SeedIndex), static_cast<uint64_t>(July))));
+	}
+
+	/**
+	 * What a hedged field of July's stands in in another month (1 to 12, as north of the line), by its own draw V (0 to 1):
+	 * corn sown in October, a hand high through the winter, green in May and June, ripe in July and cut through August; its
+	 * stubble grazed, then ploughed; beet drilled in May and lifted in November; hay mown from mid June, carted by
+	 * September; the meadows shut up for hay from May. Pasture stays pasture all year.
+	 */
+	int Ground::Impl::CropInMonth(int Crop, int Month, double V)
+	{
+		const bool bWinter = Month >= 11 || Month <= 3;
+		switch (Crop)
+		{
+		case CpWheat:
+			if (bWinter) return V < 0.65 ? CpSprout : CpTilled;
+			if (Month <= 6) return Month == 4 ? CpSprout : CpGreenWheat;
+			if (Month == 8) return V < 0.55 ? CpStubble : CpWheat;
+			return V < (Month == 9 ? 0.7 : 0.3) ? CpStubble : CpTilled;
+		case CpBarley:
+			if (bWinter) return V < 0.4 ? CpSprout : V < 0.65 ? CpStubble : CpTilled;
+			if (Month <= 6) return Month == 4 ? CpSprout : Month == 6 && V < 0.5 ? CpBarley : CpGreenWheat;
+			return Month == 8 || (Month == 9 && V < 0.5) ? CpStubble : CpTilled;
+		case CpOats: // (sown in March)
+			if (bWinter) return V < 0.4 ? CpStubble : CpTilled;
+			if (Month <= 6) return Month <= 5 ? CpSprout : CpGreenWheat;
+			if (Month == 8) return V < 0.5 ? CpOats : CpStubble;
+			return Month == 9 || V < 0.5 ? CpStubble : CpTilled;
+		case CpGreenWheat: // (a late field)
+			if (bWinter || Month == 4) return CpSprout;
+			if (Month <= 6) return CpGreenWheat;
+			return Month == 8 ? CpWheat : Month == 9 ? CpStubble : CpTilled;
+		case CpStubble: // (July's first cut field)
+			if (Month == 5 || Month == 6) return Month == 5 ? CpGreenWheat : CpBarley;
+			return Month == 8 || Month == 9 ? CpStubble : CpTilled;
+		case CpRoots: return Month >= 6 && Month <= 10 ? CpRoots : CpTilled;
+		case CpHayCut:
+			if (Month == 6) return V < 0.45 ? CpHayCut : CpMeadow;
+			if (Month == 8) return V < 0.5 ? CpHayCut : CpGrazed;
+			return Month == 5 ? CpMeadow : Month == 4 ? CpLush : CpGrazed;
+		case CpMeadow:
+			if (Month == 5 || Month == 6) return CpMeadow;
+			if (Month == 8) return V < 0.6 ? CpHayCut : CpMeadow;
+			return Month == 4 ? CpLush : CpGrazed;
+		case CpLush: return bWinter && V < 0.6 ? CpGrazed : CpLush;
+		default: return Crop;
+		}
+	}
+
+	int Ground::Impl::JulyCropOf(int SeedIndex, int Kind) const
 	{
 		// (a surveyed field one crop whatever the rules' ground under it: its open, rough and field parts drawn alike)
 		const int KindKey = bSurvey && (Kind == RgOpen || Kind == RgRough) ? static_cast<int>(RgField) : Kind;
@@ -4786,6 +4868,13 @@ namespace LandField
 			}
 		}
 
+		/** A paint's number as the light it gives back, 0 to 1 (the screens' own curve). */
+		double SunLinear(double Byte)
+		{
+			const double V = std::clamp(Byte / 255.0, 0.0, 1.0);
+			return V <= 0.04045 ? V / 12.92 : std::pow((V + 0.055) / 1.055, 2.4);
+		}
+
 		Rgb8 Tint8(double R, double G, double B)
 		{
 			Rgb8 T;
@@ -4998,7 +5087,9 @@ namespace LandField
 			const size_t K = Pix(P.X, P.Y);
 			if (Pid[K] < 0 || (OccR[K] & (OcHouse | OcNear | OcWall)) || Rgn[K] != RgOpen) return false;
 			const ParcelInfo& Q = Parcels[static_cast<size_t>(Pid[K])];
-			return Q.Crop == CpGrazed || Q.Crop == CpLush;
+			// (their own pasture all summer: a hay meadow they are let into after the harvest has no paths worn, "fieldmonths")
+			const int Summer = FieldMonth == 0 ? Q.Crop : JulyCropOf(Q.Seed, Q.Kind);
+			return Summer == CpGrazed || Summer == CpLush;
 		};
 		std::vector<std::vector<V2>> Paths;
 		std::vector<double> Halves;
@@ -5909,10 +6000,14 @@ namespace LandField
 		const Col StubbleEarth = Rgb(104, 86, 62);   // the earth between its rows, where the sheaves' stooks stood and the carts went
 		const Col Regrowth = Rgb(98, 106, 60);       // clover undersown, and the weeds: green coming through the stubble
 		const Col Roots = Rgb(74, 98, 50);           // beet or potatoes in their rows
+		const Col BeetField = Rgb(82, 88, 50);       // the same, as much soil in it as leaf (the trial "beetrows")
 		const Col RoughGrass = Rgb(118, 120, 72);    // tussocky rough grazing
 		const Col BrambleGreen = Rgb(66, 80, 42);    // brambles, nettles
 		const Col Litter = Rgb(72, 62, 44);          // a wood's floor: last year's leaves
 		const Col WoodGreen = Rgb(60, 78, 40);       // ivy and dog's mercury on a wood's floor
+		const Col SpringWheat = Rgb(82, 112, 46);      // the same in May and June, when every field of it is
+		const Col Sprouting = Rgb(92, 98, 52);       // winter corn a hand high, the soil between its drills
+		const Col Tilled = Rgb(97, 86, 65);          // ploughed land, damp and brown
 		const Col Earth = Rgb(112, 92, 68);          // bare earth: banks, lane walls, gateways
 		const Col Dust = Rgb(156, 138, 106);         // a lane's dry floor
 		const Col RutCol = Rgb(118, 102, 80);        // its wheel ruts
@@ -5932,7 +6027,8 @@ namespace LandField
 		const Col FarHedge = Rgb(50, 66, 34);        // a hedge seen from far off
 		const Col CanopyCol = Rgb(52, 70, 34);          // a wood's top from far off
 
-		Col CropColour(int Crop)
+		/** (Month: the bocage's own, 0 where its fields are July's: Impl::FieldMonth) */
+		Col CropColour(int Crop, int Month = 0)
 		{
 			switch (Crop)
 			{
@@ -5943,7 +6039,7 @@ namespace LandField
 			case CpWheat: return Wheat;
 			case CpBarley: return Barley;
 			case CpOats: return Oats;
-			case CpGreenWheat: return GreenWheat;
+			case CpGreenWheat: return Month == 5 || Month == 6 ? SpringWheat : GreenWheat;
 			case CpStubble: return Stubble;
 			case CpRoots: return Roots;
 			case CpRough: return RoughGrass;
@@ -5954,10 +6050,14 @@ namespace LandField
 			case CpRye: return Rgb(162, 146, 104);
 			case CpSteppe: return Rgb(130, 128, 80);
 			case CpFallow: return Rgb(76, 70, 52);
+			case CpSprout: return Month == 4 ? Mixed(Sprouting, SpringWheat, 0.7) : Sprouting; // (April's hides most of its soil)
+			case CpTilled: return Tilled;
 			default: return PastureGrazed;
 			}
 		}
 		bool IsCorn(int Crop) { return Crop == CpWheat || Crop == CpBarley || Crop == CpOats || Crop == CpGreenWheat || Crop == CpRye; }
+		/** The way a field's rows run, as the fields' map tells it: in 256 steps of half a turn. */
+		uint8_t WayByte(double Angle) { return static_cast<uint8_t>(std::min(255.0, std::floor((Angle / Pi - std::floor(Angle / Pi)) * 256.0))); }
 		/** What lies in rows under one of the bocage's and the steppe's crops ("fieldrows"). */
 		Lies LiesOfCrop(int Crop)
 		{
@@ -5968,9 +6068,11 @@ namespace LandField
 			case CpOats:
 			case CpGreenWheat:
 			case CpRye: return Lies::Standing;
-			case CpStubble:
-			case CpHayCut: return Lies::Swaths;
-			case CpFallow: return Lies::Ploughed;
+			case CpStubble: return Lies::Swaths;
+			case CpHayCut: return Lies::Mown;
+			case CpFallow:
+			case CpTilled: return Lies::Ploughed;
+			case CpSprout: return Lies::Standing;
 			case CpRoots: return Lies::Planted;
 			default: return Lies::None;
 			}
@@ -6404,7 +6506,7 @@ namespace LandField
 			return Varied(C, 1.0 + 0.07 * N2, 0.0);
 		default: break;
 		}
-		C = CropColour(Q.Crop);
+		C = bBeetRows && Q.Crop == CpRoots ? (bFieldRows ? BeetField : Mixed(BeetField, Earth, 0.3)) : CropColour(Q.Crop, FieldMonth);
 		if (Q.Kind == RgRough)
 		{
 			C = Mixed(C, BrambleGreen, Smooth(0.15, 0.45, N1));
@@ -6418,7 +6520,7 @@ namespace LandField
 			const double Streak = bFieldRows ? 0.0 : Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
 			// (strong enough to read from a hill or a turret, or a field of corn is a flat yellow sheet)
 			C = Varied(C, 1.0 + 0.09 * Lands + 0.08 * Streak + 0.1 * N1, 0.0);
-			if (IsCorn(Q.Crop)) C = Mixed(C, GreenWheat, 0.4 * Smooth(0.2, 0.6, N2 + 0.6 * N1));
+			if (IsCorn(Q.Crop)) C = Mixed(C, CropColour(CpGreenWheat, FieldMonth), 0.4 * Smooth(0.2, 0.6, N2 + 0.6 * N1));
 			if (Q.Crop == CpStubble)
 			{
 				// Bare in bands along the lands (the binder's swath and the carts' wheels) and in patches; green in others.
@@ -6563,7 +6665,7 @@ namespace LandField
 		uint8_t Kind = RgOpen;
 		const int S = Plot(X, Y, &Gap, &Kind);
 		const int Crop = CropOf(S, Kind);
-		Col C = CropColour(Crop);
+		Col C = CropColour(Crop, FieldMonth);
 		// (a stubble far off: its straw, earth and green together, as the near ground's paint comes out on the whole)
 		if (Crop == CpStubble) C = Mixed(Mixed(C, StubbleEarth, 0.3), Regrowth, 0.2);
 		C = Varied(C, 1.0 + 0.08 * N1 + 0.05 * Broad, 0.02 * Broad);
@@ -10183,18 +10285,170 @@ namespace LandField
 		}
 
 		/**
+		 * A cock of hay as forks leave it (the trial "haycocks"): a lopsided heap, its own dark shade between the locks that
+		 * lie over it, each a forkful's strands raked down the side, no two of one paleness, their ends hanging loose past the
+		 * outline, and hay strewn round its foot. The size of the one it takes the place of. Far: the heap alone, in the mean of
+		 * its locks' colour.
+		 */
+		void HayHeap(BaseMesh& Bm, uint64_t Seed)
+		{
+			Bm.Near = Mesh();
+			Bm.Far = Mesh();
+			Rng R(Seed);
+			constexpr double High = 1.42, Wide = 0.84;
+			auto At = [](double T, double A, double Off) {
+				// (a dome drawn up to a blunt top, spread at its foot where it has settled, its lumps the forkfuls; its top off
+				// its middle)
+				const double X = std::cos(A), Y = std::sin(A);
+				const double Lump = 1.0 + 0.16 * Noise3(X * 1.3, Y * 1.3, T * 2.2, 0x4A31) + 0.07 * Noise3(X * 3.4, Y * 3.4, T * 5.0, 0x4A32);
+				const double Rad = Wide * std::pow(std::max(0.0, 1.0 - std::pow(T, 2.0)), 0.6) * Lump * (1.0 + 0.16 * std::pow(1.0 - T, 5.0)) + Off;
+				return V3{ X * Rad + 0.09 * T * T, Y * Rad - 0.05 * T * T, T * High + Off * T - 0.04 };
+			};
+			auto Out = [&At](double T, double A) {
+				const V3 Up = At(std::min(0.985, T + 0.04), A, 0.0) - At(std::max(0.0, T - 0.04), A, 0.0);
+				return Unit3(Cross(At(T, A + 0.12, 0.0) - At(T, A - 0.12, 0.0), Up), V3{ std::cos(A), std::sin(A), 0 });
+			};
+			// (hay of June, made in the sun: straw gone pale, some of it still green, grey where the rain got at it)
+			auto Paint = [](double Which, double L) {
+				const Col C = Which < 0.5 ? Mixed(Rgb(126, 128, 78), Rgb(156, 150, 98), Which * 2.0) : Mixed(Rgb(156, 150, 98), Rgb(176, 168, 124), Which * 2.0 - 1.0);
+				return Varied(C, L, 0.0);
+			};
+			auto Heap = [&](Mesh& M, int Rings, int Round, double L) {
+				Builder B(M);
+				const uint32_t Base0 = static_cast<uint32_t>(M.Points());
+				for (int J = 0; J <= Rings; ++J)
+					for (int K = 0; K <= Round; ++K)
+					{
+						const double T = std::min(0.985, static_cast<double>(J) / Rings), A = 2.0 * Pi * K / Round;
+						const double Which = 0.5 + 0.5 * Noise3(std::cos(A) * 2.1, std::sin(A) * 2.1, T * 4.0, 0x4A33);
+						// (raked: streaks down its sides, light and dark side by side)
+						const double Streak = 1.0 + 0.2 * Noise3(std::cos(A) * 6.0, std::sin(A) * 6.0, T * 2.0, 0x4A34) + 0.07 * (K % 2 == 0 ? 1.0 : -1.0);
+						B.Vert(At(T, A, 0.0), Out(T, A), Paint(Which, L * Streak * (0.62 + 0.38 * Smooth(0.0, 0.22, T))));
+					}
+				for (int J = 0; J < Rings; ++J)
+					for (int K = 0; K < Round; ++K)
+					{
+						const uint32_t A0 = Base0 + static_cast<uint32_t>(J * (Round + 1) + K), A1 = A0 + 1;
+						const uint32_t B0 = A0 + static_cast<uint32_t>(Round + 1), B1 = B0 + 1;
+						B.Tri(A0, A1, B1);
+						B.Tri(A0, B1, B0);
+					}
+				const uint32_t Top = B.Vert(At(0.985, 0.0, 0.0) * 0.5 + At(0.985, Pi, 0.0) * 0.5 + V3{ 0, 0, 0.02 }, { 0, 0, 1 }, Paint(0.6, L));
+				for (int K = 0; K < Round; ++K)
+				{
+					const uint32_t A0 = Base0 + static_cast<uint32_t>(Rings * (Round + 1) + K);
+					B.Tri(A0, A0 + 1, Top);
+				}
+			};
+			Heap(Bm.Near, 9, 26, 0.84);
+			Heap(Bm.Far, 6, 10, 0.86);
+			// Its locks, from the foot up, so that each lies over the one below: broad ones close, and thin ones standing off.
+			constexpr int Locks = 420;
+			for (int K = 0; K < Locks; ++K)
+			{
+				const bool bThin = K % 2 == 1;
+					const double Rank = (K + R.Next()) / Locks, T0 = std::min(0.985, 0.14 + 0.86 * (1.0 - std::pow(1.0 - 0.98 * Rank, 0.95)));
+				const double A0 = R.Range(0.0, 2.0 * Pi), Long = (bThin ? R.Range(0.3, 0.55) : R.Range(0.32, 0.58)) * (T0 > 0.8 ? 0.8 : 1.0);
+				// (raked down, a little across; on the crown every way)
+				const double Slant = R.Range(-0.6, 0.6) + (T0 > 0.85 ? R.Range(-1.0, 1.0) : 0.0);
+				const double Half = bThin ? R.Range(0.006, 0.011) : R.Range(0.016, 0.032), Lift = bThin ? R.Range(0.02, 0.06) : R.Range(0.01, 0.03);
+				const double L = R.Range(0.84, 1.08), Which = Clamp01(0.5 + 0.45 * Noise3(std::cos(A0) * 2.1, std::sin(A0) * 2.1, T0 * 4.0, 0x4A33) + R.Range(-0.3, 0.3));
+				const double Damp = 0.72 + 0.28 * Smooth(0.0, 0.25, T0);
+				std::array<V3, 4> Spine;
+				std::array<V3, 4> Face;
+				for (int P = 0; P < 4; ++P)
+				{
+					const double U = P / 3.0, T = std::max(0.0, T0 - U * Long * std::cos(Slant) / High), Girth = std::max(0.25, Wide * (1.0 - T0 * T0));
+					const double A = A0 + U * Long * std::sin(Slant) / Girth;
+					// (close at its root, bulging, its end hanging free)
+					Spine[static_cast<size_t>(P)] = At(T, A, 0.008 + Lift * std::sin(2.2 * U) + (P == 3 ? 0.5 * Lift : 0.0));
+					Face[static_cast<size_t>(P)] = Out(T, A);
+				}
+				const V3 Along = Unit3(Spine[3] - Spine[0], V3{ 0, 0, -1 });
+				const double Roll = R.Range(-0.45, 0.45);
+				Builder B(Bm.Near);
+				uint32_t Was[2] = { 0, 0 };
+				for (size_t P = 0; P < 4; ++P)
+				{
+					const V3 Side = Unit3(Cross(Along, Face[P]), V3{ 1, 0, 0 });
+					const V3 Tilted = Unit3(Face[P] + Side * Roll);
+					const double W = Half * (P == 0 ? 0.7 : P == 3 ? 0.0 : 1.0);
+					const Col C = Paint(Which, L * Damp * (P == 0 ? 0.82 : P == 3 ? 0.96 : 1.0));
+					if (P == 3)
+					{
+						const uint32_t Tip = B.Vert(Spine[P], Tilted, C);
+						TriFacing(Bm.Near, Was[0], Was[1], Tip, Face[P]);
+						break;
+					}
+					const uint32_t Now[2] = { B.Vert(Spine[P] - Side * W, Tilted, C), B.Vert(Spine[P] + Side * W, Tilted, C) };
+					if (P > 0)
+					{
+						TriFacing(Bm.Near, Was[0], Was[1], Now[1], Face[P]);
+						TriFacing(Bm.Near, Was[0], Now[1], Now[0], Face[P]);
+					}
+					Was[0] = Now[0];
+					Was[1] = Now[1];
+				}
+			}
+			// (far off a few of them, a triangle each, so that its outline stays ragged where the game changes one for the other)
+			for (int K = 0; K < 30; ++K)
+			{
+				const double T0 = 0.24 + 0.72 * (K + R.Next()) / 30.0, A = 2.0 * Pi * std::fmod(K * 0.618, 1.0), Turn = R.Range(-0.35, 0.35), Broad = R.Range(0.1, 0.17) * (1.1 - 0.5 * T0);
+				const V3 Face = Out(T0, A);
+				const Col C = Paint(R.Range(0.3, 0.9), R.Range(0.84, 1.04) * (0.72 + 0.28 * Smooth(0.0, 0.25, T0)));
+				Builder B(Bm.Far);
+				const uint32_t P0 = B.Vert(At(T0, A - Broad, 0.01), Face, C), P1 = B.Vert(At(T0, A + Broad, 0.01), Face, C), P2 = B.Vert(At(std::max(0.0, T0 - 0.24), A + Turn, 0.06), Face, C);
+				TriFacing(Bm.Far, P0, P1, P2, Face);
+			}
+			// Strands blown up on its crown, and hay strewn round its foot.
+			for (int K = 0; K < 34; ++K)
+			{
+				const bool bCrown = K < 8;
+				const double A = R.Range(0.0, 2.0 * Pi), Turn = A + R.Range(-1.3, 1.3), Long = bCrown ? R.Range(0.14, 0.26) : R.Range(0.18, 0.4);
+				const V3 Way{ std::cos(Turn), std::sin(Turn), 0 };
+				V3 Foot = bCrown ? At(R.Range(0.88, 0.97), A, -0.02) : V3{ std::cos(A), std::sin(A), 0 } * R.Range(0.86, 1.2);
+				if (!bCrown) Foot.Z = 0.012;
+				const double Rise = bCrown ? 0.4 * Long : 0.02;
+				Strip(Bm.Near, { Foot, Foot + Way * (0.5 * Long) + V3{ 0, 0, Rise }, Foot + Way * Long + V3{ 0, 0, 0.3 * Rise } }, { 0.014, 0.018, 0.0 }, { -Way.Y, Way.X, 0 }, Paint(R.Range(0.2, 0.9), 0.82), Paint(R.Range(0.3, 1.0), 0.96));
+			}
+			Bm.FarFrom = 150.0f;
+		}
+
+		/**
 		 * A leaf folded up at its midrib: through Spine (foot to tip), Half wide either side at each, its two halves lifted
 		 * Lift of their width toward the leaf's upper side, each half its own flat face (a crease along the midrib). Above,
 		 * Foot to Tip along it, the midrib a little paler; beneath, Under (a leaf's underside paler and greyer), its normals
-		 * turned down. Across is the leaf's breadth, near level; the upper side is the one facing up.
+		 * turned down. Across is the leaf's breadth, near level; the upper side is the one facing up. bPlain: its underside
+		 * without the crease, edge to edge, in half the triangles, and lit from above as the light comes through it.
 		 */
-		void Folded(Mesh& M, const std::vector<V3>& Spine, const std::vector<double>& Half, V3 Across, double Lift, const Col& Foot, const Col& Tip, const Col& Under, const Col& Rib)
+		void Folded(Mesh& M, const std::vector<V3>& Spine, const std::vector<double>& Half, V3 Across, double Lift, const Col& Foot, const Col& Tip, const Col& Under, const Col& Rib, bool bPlain = false)
 		{
 			if (Spine.size() < 2) return;
 			Builder B(M);
 			const size_t N = Spine.size();
 			for (int Face = 0; Face < 2; ++Face)
 			{
+				if (Face == 1 && bPlain)
+				{
+					const uint32_t Base0 = static_cast<uint32_t>(M.Points());
+					V3 Down{ 0, 0, -1 };
+					for (size_t K = 0; K < N; ++K)
+					{
+						const V3 Along = Unit3(Spine[std::min(K + 1, N - 1)] - Spine[K > 0 ? K - 1 : 0], V3{ 1, 0, 0 });
+						V3 Up = Unit3(Cross(Across, Along));
+						if (Up.Z < 0.0) Up = Up * -1.0;
+						Down = Up * -1.0;
+						for (int E = 0; E < 2; ++E)
+						{
+							B.Vert(Spine[K] + (Across * (E == 0 ? -1.0 : 1.0) + Up * Lift) * Half[K], Unit3(Down * 0.6 + V3{ 0, 0, 1.0 }), Varied(Under, E == 0 ? 0.96 : 1.02, 0.0));
+						}
+						if (K == 0) continue;
+						const uint32_t A0 = Base0 + 2 * static_cast<uint32_t>(K - 1), A1 = A0 + 1, B0 = A0 + 2, B1 = A0 + 3;
+						TriFacing(M, A0, A1, B1, Down);
+						if (Half[K] > 1e-4) TriFacing(M, A0, B1, B0, Down);
+					}
+					break;
+				}
 				for (int Halfway = 0; Halfway < 2; ++Halfway)
 				{
 					const double Way = Halfway == 0 ? -1.0 : 1.0;
@@ -10735,7 +10989,7 @@ namespace LandField
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
-		static const char* const Names[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12" };
+		static const char* const Names[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Beet", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12" };
 		static_assert(std::size(Names) == static_cast<size_t>(Base::Count), "a name for every base");
 		for (size_t K = 0; K < Bases.size(); ++K) Bases[K].Name = Names[K];
 		auto At = [this](Base B) -> BaseMesh& { return Bases[static_cast<size_t>(B)]; };
@@ -11452,6 +11706,52 @@ namespace LandField
 			}
 			At(Base::Reed).FarFrom = 70.0f;
 		}
+		// A metre of a beet row (the trial "beetrows"): three plants a foot apart, thinned by hand and none like the next. A
+		// beet in June and July is a crown on the ground, its leaves standing up out of it on pale stalks and arching over: broad,
+		// waved, dark and glossy, a pale rib down each, the oldest lying out flat and going yellow. Its own random draws.
+		if (bBeetRows)
+		{
+			Mesh& M = At(Base::Beet).Near;
+			Rng RB(S ^ 0xBEE7);
+			for (int Pl = 0; Pl < 3; ++Pl)
+			{
+				const double Px = (Pl - 1) / 3.0 + RB.Range(-0.045, 0.045);
+				const double Py = RB.Range(-0.02, 0.02), Big = RB.Range(0.82, 1.12), Turn0 = RB.Range(0.0, 2.0 * Pi);
+				const V3 Crown{ Px, Py, -0.01 };
+				constexpr int Outer = 4, Leaves = 7;
+				for (int K = 0; K < Leaves; ++K)
+				{
+					const bool bInner = K >= Outer;
+					const double A = bInner ? Turn0 + 0.5 + (K - Outer) * 2.0 * Pi / (Leaves - Outer) + RB.Range(-0.35, 0.35) : Turn0 + K * 2.0 * Pi / Outer + RB.Range(-0.3, 0.3);
+					const V3 Out{ std::cos(A), std::sin(A), 0 };
+					const V3 Side{ -Out.Y, Out.X, 0 };
+					const double Stalk = Big * (bInner ? RB.Range(0.11, 0.15) : RB.Range(0.08, 0.13)), Blade = Big * (bInner ? RB.Range(0.18, 0.22) : RB.Range(0.21, 0.26));
+					const double Rise = bInner ? RB.Range(1.0, 1.3) : RB.Range(0.6, 0.95), Wide = Blade * RB.Range(0.29, 0.36);
+					const double Droop = bInner ? RB.Range(0.5, 0.95) : RB.Range(0.95, 1.5), Bend = RB.Range(-0.025, 0.025), Lift = RB.Range(0.14, 0.34);
+					const double L = RB.Range(0.86, 1.12);
+					// (up its stalk, then over, each third of the blade a third of its droop further down)
+					const auto Heading = [&Out](double Up) { return Out * std::cos(Up) + V3{ 0, 0, std::sin(Up) }; };
+					const V3 Knee = Crown + Heading(Rise) * Stalk;
+					const V3 Broad = Knee + Heading(Rise - 0.3 * Droop) * (0.36 * Blade) + Side * Bend;
+					const V3 Over = Broad + Heading(Rise - 0.7 * Droop) * (0.36 * Blade) + Side * (0.6 * Bend);
+					V3 Tip = Over + Heading(Rise - 1.1 * Droop) * (0.28 * Blade);
+					Tip.Z = std::max(Tip.Z, 0.012);
+					const bool bYellow = !bInner && Pl != 1 && K == Pl;
+					const Col Foot = Varied(Rgb(72, 104, 42), L, 0.0), End = Varied(bYellow ? Rgb(132, 128, 50) : Rgb(92, 126, 52), L, 0.0);
+					const Col Rib = Rgb(150, 164, 100), Under = Varied(Rgb(104, 124, 72), L, 0.0);
+					Strip(M, { Crown, Knee }, { 0.012, 0.009 }, Side, Rgb(118, 124, 78), Rgb(134, 152, 90));
+					if (bInner) Folded(M, { Knee, Broad, Over, Tip }, { 0.3 * Wide, Wide, 0.8 * Wide, 0.0 }, Side, Lift, Foot, End, Under, Rib, true);
+					else
+					{
+						// (the outer leaves, seen whole: a rounder outline)
+						const auto Mixed3 = [](V3 P, V3 Q, double T) { return P + (Q - P) * T; };
+						const V3 Low = Mixed3(Knee, Broad, 0.45), High = Mixed3(Broad, Over, 0.75);
+						Folded(M, { Knee, Low + V3{ 0, 0, 0.006 }, Mixed3(Broad, Over, 0.12) + V3{ 0, 0, 0.004 }, High, Tip }, { 0.2 * Wide, 0.78 * Wide, 1.02 * Wide, 0.8 * Wide, 0.0 }, Side, Lift, Foot, End, Under, Rib, true);
+					}
+				}
+			}
+			At(Base::Beet).FarFrom = 46.0f;
+		}
 		for (const Base B : { Base::Tuft, Base::TallGrass, Base::Wheat, Base::Poppies, Base::Flowers, Base::Stone, Base::Fern, Base::Stubble }) At(B).FarFrom = 70.0f;
 		// (low and flat: the grass hides it well before the tufts)
 		At(Base::Rosette).FarFrom = 40.0f;
@@ -11626,6 +11926,7 @@ namespace LandField
 					  Rgb(150, 130, 66));
 			}
 			Bm.FarFrom = 150.0f;
+			if (Fd.Tried("haycocks")) HayHeap(Bm, S + 61);
 		}
 		// A piece of a cow path (MakeCowPaths lays them end to end along it, half a metre apart): bare earth trodden hard,
 		// a little dried mud in it, 1.1 m long and half a metre wide, its edge ragged and gone to trodden grass. Domed a
@@ -11782,6 +12083,15 @@ namespace LandField
 				const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
 				(K < 3 ? SlabMean[K] : SlabRg[K - 3]) = Col{ std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
 			}
+		if (bFullCorn || FieldMonth == 5 || FieldMonth == 6)
+		{
+			const BaseMesh& M = At(Base::Wheat);
+			Col Sum;
+			const std::vector<Rgb8>& Cs = M.bGrass ? M.Cards.Colours : M.Near.Colours;
+			for (const Rgb8& C : Cs) Sum = { Sum.R + SunLinear(C.R), Sum.G + SunLinear(C.G), Sum.B + SunLinear(C.B) };
+			const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
+			CornMean = Col{ std::max(0.01, Sum.R / N), std::max(0.01, Sum.G / N), std::max(0.01, Sum.B / N) };
+		}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (what the things men built are made of, for their surface: "wallwork"; without it nothing is said)
 		for (BaseMesh& B : Bases)
@@ -12222,7 +12532,7 @@ namespace LandField
 				PlainOf[K] = Col{ T.R, T.G, T.B };
 			}
 			else if (Sp) PlainOf[K] = Q.Kind == RgRough ? OfTone(LandSteppe::RoughColour(0.0, 0.0)) : OfTone(LandSteppe::FieldColour(SteppeCrop(Q.Crop), 0.0, 0.0, 0.0, 0.0, 0.0, 50.0));
-			else PlainOf[K] = CropColour(Q.Crop);
+			else PlainOf[K] = CropColour(Q.Crop, FieldMonth);
 		}
 		if (!SnowLay) return;
 		Col Sum;
@@ -12527,7 +12837,7 @@ namespace LandField
 					Share[J * GW + I] = static_cast<float>(SnowLay ? SnowLay->Shows(S) : Rg ? Rg->OverAt(S) : TussocksAt(S));
 				}
 			const double Thin = SnowLay ? 0.3 + 0.7 * Smooth(0.95, 0.4, SnowIs) : 0.0;
-			const double Pokes[8] = { 0.0, 0.3 * Thin, 0.42 * Thin, 0.55 * Thin, 0.35 * Thin, 0.0, 0.0, 0.0 };
+			const double Pokes[8] = { 0.0, 0.3 * Thin, 0.42 * Thin, 0.55 * Thin, 0.35 * Thin, 0.0, 0.2 * Thin, 0.35 * Thin };
 			for (size_t P = 0; P < N; ++P)
 			{
 				if (Said[P] != 0) continue;
@@ -12680,11 +12990,11 @@ namespace LandField
 		// (each parcel's two bytes once)
 		std::vector<std::pair<uint8_t, uint8_t>> Of(G.Parcels.size());
 		std::vector<uint8_t> Strips(G.Parcels.size(), 0);
-		auto WayByte = [](double Angle) { return static_cast<uint8_t>(std::min(255.0, std::floor((Angle / Pi - std::floor(Angle / Pi)) * 256.0))); };
 		for (size_t K = 0; K < G.Parcels.size(); ++K)
 		{
 			const ParcelInfo& Q = G.Parcels[K];
-			const Lies What = Q.Crop >= CpRegion ? (G.Rg ? G.Rg->LiesOf(Q.Crop - CpRegion) : Lies::None) : LiesOfCrop(Q.Crop);
+			Lies What = Q.Crop >= CpRegion ? (G.Rg ? G.Rg->LiesOf(Q.Crop - CpRegion) : Lies::None) : LiesOfCrop(Q.Crop);
+			if (What == Lies::Planted && G.bBeetRows && G.BeetIn(Q.Crop)) What = Lies::Beet;
 			Of[K] = { WayByte(Q.Angle), static_cast<uint8_t>(static_cast<int>(What) * 32) };
 			Strips[K] = G.Rg && Q.Crop >= CpRegion && G.Rg->LiesInStrips(Q.Crop - CpRegion);
 		}
@@ -12719,6 +13029,8 @@ namespace LandField
 				case CpMeadow: Cover = 0.85; Awns = 0.5; break;
 				case CpLush: Cover = 0.6; Awns = 0.15; break;
 				case CpHayCut: Cover = 0.12; break;
+				case CpSprout:
+				case CpTilled: break;
 				default: Cover = IsCorn(Crop) ? 0.0 : 0.38; Awns = 0.1; break;
 				}
 			return static_cast<int>(std::lround(15.0 * std::clamp(Cover, 0.0, 1.0))) * 16 + static_cast<int>(std::lround(15.0 * std::clamp(Awns, 0.0, 1.0)));
@@ -12763,7 +13075,8 @@ namespace LandField
 				double Angle = G.Parcels[static_cast<size_t>(Id)].Angle;
 				const double AtX = G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, AtY = G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res;
 				const LandScape::Spot Here = G.SpotAt(AtX, AtY, false);
-				const Lies What = G.Rg->LiesAt(Here, Angle);
+				Lies What = G.Rg->LiesAt(Here, Angle);
+				if (What == Lies::Planted && G.bBeetRows && G.Rg->BeetAt(Here)) What = Lies::Beet;
 				Px[0] = WayByte(Angle);
 				Px[1] = static_cast<uint8_t>(static_cast<int>(What) * 32);
 				// (a baulk of grass a stride wide between strip and strip)
@@ -13084,6 +13397,8 @@ namespace LandField
 		case CpRye: return "rye";
 		case CpSteppe: return "steppe";
 		case CpFallow: return "fallow";
+		case CpSprout: return "young corn";
+		case CpTilled: return "ploughed";
 		default: return "";
 		}
 	}
@@ -13130,6 +13445,8 @@ namespace LandField
 				if (IsCorn(Crop))
 					G = Edge > 4.0 ? Of(2.0, { { 0.93, Base::Wheat }, { 0.04, Base::Poppies }, { 0.02, Base::Tuft }, { 0.01, Base::Flowers } })
 								   : Of(1.4, { { 0.4, Base::Wheat }, { 0.22, Base::Poppies }, { 0.18, Base::TallGrass }, { 0.1, Base::Flowers }, { 0.1, Base::Tuft } });
+				else if (Crop == CpSprout) G = Of(2.4, { { 0.985, Base::Sward }, { 0.015, Base::Tuft } });
+				else if (Crop == CpTilled) G = Of(0.06, { { 0.7, Base::Tuft }, { 0.3, Base::Stone } });
 				else if (Crop == CpStubble) G = Of(1.0, { { 0.84, Base::Stubble }, { 0.11, Base::Tuft }, { 0.03, Base::Poppies }, { 0.02, Base::Flowers } });
 				else G = Of(1.6, { { 1.0, Base::Tuft } });
 				break;
@@ -13257,6 +13574,54 @@ namespace LandField
 		}
 	}
 
+	bool Ground::Impl::BeetIn(int Crop) const
+	{
+		return Crop == CpRoots || (Crop >= CpRegion && Rg && Rg->IsBeet(Crop - CpRegion));
+	}
+
+	void Ground::Impl::BeetPieces(double SX, double SY, double Wide, std::vector<RowPiece>& Out) const
+	{
+		// (the fields of beet that reach into the square)
+		constexpr int Asked = 5;
+		std::array<int32_t, 8> Ids{};
+		size_t Many = 0;
+		for (int J = 0; J < Asked; ++J)
+			for (int I = 0; I < Asked; ++I)
+			{
+				const double X = SX + (I + 0.5) * Wide / Asked, Y = SY + (J + 0.5) * Wide / Asked;
+				if (!InRaster(X, Y)) continue;
+				const int32_t Id = Pid[Pix(X, Y)];
+				if (Id < 0 || !BeetIn(Parcels[static_cast<size_t>(Id)].Crop)) continue;
+				if (std::find(Ids.begin(), Ids.begin() + Many, Id) == Ids.begin() + Many && Many < Ids.size()) Ids[Many++] = Id;
+			}
+		for (size_t N = 0; N < Many; ++N)
+		{
+			// (the way and the places of the rows as the ground's surface has them: the angle in the fields' map's 256 steps,
+			// T_LandRows' 37 rows to its 24 m, their middles half a row in)
+			const double Way = WayByte(Parcels[static_cast<size_t>(Ids[N])].Angle) / 256.0 * Pi;
+			const double C = std::cos(Way), S = std::sin(Way);
+			constexpr double Apart = 24.0 / 37.0, Long = 1.0;
+			const double MX = SX + 0.5 * Wide, MY = SY + 0.5 * Wide, Half = 0.5 * Wide * (std::fabs(C) + std::fabs(S));
+			const double Over = MY * C - MX * S, Along = MX * C + MY * S;
+			for (int64_t Row = static_cast<int64_t>(std::floor((Over - Half) / Apart)); (static_cast<double>(Row) + 0.5) * Apart < Over + Half; ++Row)
+			{
+				const uint64_t Key = Hash(Seed ^ 0xBEE75ull, static_cast<uint64_t>(Ids[N]), static_cast<uint64_t>(Row));
+				const double Start = Unit(Key) * Long;
+				for (int64_t P = static_cast<int64_t>(std::floor((Along - Half - Start) / Long)); static_cast<double>(P) * Long + Start < Along + Half; ++P)
+				{
+					const double A = (static_cast<double>(Row) + 0.5) * Apart, L = static_cast<double>(P) * Long + Start;
+					RowPiece One;
+					One.X = L * C - A * S;
+					One.Y = L * S + A * C;
+					if (One.X < SX || One.X >= SX + Wide || One.Y < SY || One.Y >= SY + Wide || !InRaster(One.X, One.Y) || Pid[Pix(One.X, One.Y)] != Ids[N]) continue;
+					One.Way = Way;
+					One.H = Hash(Key, static_cast<uint64_t>(P));
+					Out.push_back(One);
+				}
+			}
+		}
+	}
+
 	double Ground::GrowthAt(double X, double Y, double Half) const
 	{
 		std::vector<Placed> Near;
@@ -13267,7 +13632,7 @@ namespace LandField
 		double Top = 0.0;
 		for (const Placed& One : Near)
 		{
-			bool bGrows = One.Kind == Base::Wheat || One.Kind == Base::Stalks || One.Kind == Base::TallGrass || One.Kind == Base::Tuft || One.Kind == Base::Fern || One.Kind == Base::Reed;
+			bool bGrows = One.Kind == Base::Wheat || One.Kind == Base::Stalks || One.Kind == Base::TallGrass || One.Kind == Base::Tuft || One.Kind == Base::Fern || One.Kind == Base::Reed || One.Kind == Base::Beet;
 			const int Slot = static_cast<int>(One.Kind) - static_cast<int>(Base::Clut0);
 			if (!bGrows && G.Rg && Slot >= 0 && Slot < G.Rg->Clutters())
 			{
@@ -13285,6 +13650,7 @@ namespace LandField
 		const size_t Before = Out.size();
 		constexpr double Square = ClutterSquare;
 		constexpr int Tries = 128; // two things a square metre at most
+		std::vector<Impl::RowPiece> Rows;
 		const int I0 = static_cast<int>(std::floor(X0 / Square)), I1 = static_cast<int>(std::floor(X1 / Square));
 		const int J0 = static_cast<int>(std::floor(Y0 / Square)), J1 = static_cast<int>(std::floor(Y1 / Square));
 		for (int J = J0; J <= J1; ++J)
@@ -13330,13 +13696,17 @@ namespace LandField
 					}
 					return Laid[Cell] == static_cast<int>(What) ? Paints[Cell] : G.GroundColour(X, Y);
 				};
-				for (int K = 0; K < Tries; ++K)
+				// (on trial, "beetrows": after what is strewn, the beet in its rows)
+				Rows.clear();
+				if (G.bBeetRows) G.BeetPieces(I * Square, J * Square, Square, Rows);
+				for (int K = 0; K < Tries + static_cast<int>(Rows.size()); ++K)
 				{
 					// Everything about a thing comes from its square and its number, so any box that holds it lays it the same.
-					const uint64_t H = Hash(Key, static_cast<uint64_t>(K));
-					const double X = (I + Unit(H)) * Square, Y = (J + Unit(Mix(H))) * Square;
+					const Impl::RowPiece* const Beet = K < Tries ? nullptr : &Rows[static_cast<size_t>(K - Tries)];
+					const uint64_t H = Beet ? Beet->H : Hash(Key, static_cast<uint64_t>(K));
+					const double X = Beet ? Beet->X : (I + Unit(H)) * Square, Y = Beet ? Beet->Y : (J + Unit(Mix(H))) * Square;
 					if (X < X0 || X >= X1 || Y < Y0 || Y >= Y1) continue;
-					const double Keep = Unit(Hash(H, 1)), Pick = Unit(Hash(H, 2));
+					const double Keep = Beet ? 0.0 : Unit(Hash(H, 1)), Pick = Unit(Hash(H, 2));
 					int Crop = CpOther;
 					double Edge = 99.0, LaneEdge = 99.0, RowAngle = 0.0;
 					uint8_t Occ = 0;
@@ -13405,6 +13775,22 @@ namespace LandField
 						else if (Occ & OcMan) Gr.Density *= 0.75;
 					}
 					else Gr = Grow(What, Crop, Edge, LaneEdge, Occ, Pick, G.Sp != nullptr);
+					// (nothing flowers from October to March, no poppies before June: grass stands there in their place)
+					if (G.FieldMonth != 0 && ((Gr.Kind == Base::Flowers && (G.FieldMonth >= 10 || G.FieldMonth <= 3)) || (Gr.Kind == Base::Poppies && (G.FieldMonth >= 9 || G.FieldMonth <= 5)))) Gr.Kind = Base::Tuft;
+					// (between the rows a small weed here and there: the hoe has been through)
+					if (G.bBeetRows && What == Drawn::Crop && G.BeetIn(Crop) && (!G.Rg || G.Rg->BeetAt(Seen)))
+					{
+						const double Inset = Edge + 0.7 * Noise(X / 2.3, Y / 2.3, G.Seed ^ 0xBEE1);
+						if (Beet)
+						{
+							// (one in thirty never came up; more where vehicles and men went over them; none on the headland)
+							if (Inset < 1.3 || Pick > (Occ & OcVehicle ? 0.62 : Occ & OcGate ? 0.4 : Occ & OcMan ? 0.9 : 0.97)) continue;
+							Gr.Kind = Base::Beet;
+							Gr.Density = 2.0;
+						}
+						else if (Inset >= 1.3) Gr.Density = 0.09;
+					}
+					else if (Beet) continue;
 					if (bReed || (Shore < 3.4 && Pick < 0.4))
 					{
 						Gr.Kind = bReed ? Base::Reed : Base::TallGrass;
@@ -13467,7 +13853,7 @@ namespace LandField
 					P.Scale = 1.0f;
 					P.ScaleZ = 1.0f;
 					P.Tint = Tint8(1.0, 1.0, 1.0);
-					const bool bDressed = Shore >= 3.4 && G.Rg && G.Rg->Dress(P, Seen, U4, U5, U6, Unit(Hash(H, 7)));
+					const bool bDressed = !Beet && Shore >= 3.4 && G.Rg && G.Rg->Dress(P, Seen, U4, U5, U6, Unit(Hash(H, 7)));
 					if (!bDressed) switch (Gr.Kind)
 					{
 					case Base::Wheat:
@@ -13491,10 +13877,13 @@ namespace LandField
 						}
 						else if (Crop == CpGreenWheat)
 						{
-							ScaleZ *= 0.95;
-							TR = 0.62;
-							TG = 0.84;
-							TB = 0.7;
+							ScaleZ *= G.FieldMonth == 5 ? 0.7 : 0.95; // (knee high in May)
+							if (G.FieldMonth != 5 && G.FieldMonth != 6) // (there it takes the field's own green, below)
+							{
+								TR = 0.62;
+								TG = 0.84;
+								TB = 0.7;
+							}
 						}
 						else if (Crop == CpRye)
 						{
@@ -13569,7 +13958,7 @@ namespace LandField
 							TB *= 0.72;
 						}
 						Scale = 0.8 + 0.4 * U4;
-						ScaleZ = Crop == CpHayCut || Crop == CpGrazed ? 0.7 + 0.4 * U5 : 0.9 + 0.5 * U5;
+						ScaleZ = Crop == CpHayCut || Crop == CpGrazed || Crop == CpSprout ? 0.7 + 0.4 * U5 : 0.9 + 0.5 * U5;
 						break;
 					}
 					case Base::Rosette:
@@ -13580,6 +13969,18 @@ namespace LandField
 						const double Warm = Unit(Hash(H, 7));
 						TR = 0.94 + 0.12 * Warm;
 						TB = 1.05 - 0.1 * Warm;
+						break;
+					}
+					case Base::Beet:
+					{
+						// (along its row, either way round; small in June, its leaves over the rows from July on, better in one
+						// part of a field than in the next)
+						const double Well = Noise(X / 17.0, Y / 17.0, G.Seed ^ 0xBEE2), Warm = Unit(Hash(H, 7));
+						P.Yaw = static_cast<float>(Beet->Way + (U6 < 0.5 ? 0.0 : Pi) + 0.05 * (U4 - 0.5));
+						Scale = (G.Fd.Month == (G.Fd.Lat < 0.0 ? 12 : 6) ? 0.88 : 1.02) * (1.0 + 0.12 * Well) * (0.94 + 0.12 * U4);
+						ScaleZ = Scale * (0.92 + 0.16 * U5);
+						TR = 0.95 + 0.1 * Warm - 0.05 * Well;
+						TB = 1.02 - 0.08 * Warm;
 						break;
 					}
 					case Base::Stubble:
@@ -13631,7 +14032,21 @@ namespace LandField
 					}
 					// (and the corn that of its own field as it is painted, light and all, so that from above it is the same crop
 					// that runs on beyond where the bundles end)
-					if (G.bSlabs && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
+					// (the bocage's too, in May and June: "fieldmonths")
+					const bool bSpring = !G.Rg && Crop == CpGreenWheat && (G.FieldMonth == 5 || G.FieldMonth == 6);
+					if (((G.bFullCorn && G.Rg) || bSpring) && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
+					{
+						// (on trial, "fullcorn": a region's corn ripens by its month, green in June and gold in July. A tint
+						// multiplies light, not paint's numbers, so it is reckoned in light: by the numbers a green field's corn
+						// stood orange on it)
+						Col Paint = Scaled(PaintAt(X, Y, What), 0.96);
+						// (spring's ears are the leaves' green, where the mesh has them pale: a little more green than the paint)
+						if (bSpring) Paint = Col{ 0.88 * Paint.R, 1.03 * Paint.G, 0.92 * Paint.B };
+						constexpr double Share = 0.92;
+						P.Tint = Tint8(P.Tint.R / 128.0 * Lerp(1.0, SunLinear(Paint.R) / G.CornMean.R, Share), P.Tint.G / 128.0 * Lerp(1.0, SunLinear(Paint.G) / G.CornMean.G, Share),
+							P.Tint.B / 128.0 * Lerp(1.0, SunLinear(Paint.B) / G.CornMean.B, Share));
+					}
+					else if (G.bSlabs && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
 					{
 						// (a little under the paint and greyer: what stands up takes more of the sun than the ground, and lets some
 						// of it through)
@@ -13642,6 +14057,8 @@ namespace LandField
 						const Col Here = Scaled(Mixed(Paint, Col{ Grey, Grey, Grey }, Duller), Under);
 						P.Tint = Tint8(Lerp(P.Tint.R / 128.0, Here.R / Own.R, Share), Lerp(P.Tint.G / 128.0, Here.G / Own.G, Share), Lerp(P.Tint.B / 128.0, Here.B / Own.B, Share));
 					}
+					// (a weed between the beet)
+					if (G.bBeetRows && !Beet && What == Drawn::Crop && Gr.Density < 0.1) P.Scale *= 0.4f, P.ScaleZ *= 0.55f;
 					// (a tuft here and there on ploughed or bare ground is a tuft, no clump of the meadow's)
 					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the

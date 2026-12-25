@@ -109,6 +109,7 @@ namespace LandScape
 				// (the trial "sprucedepth" takes in "spruce": its far crowns as that word's, the wood itself deep and ragged)
 				bDepthTrial = F.Tried("sprucedepth");
 				bSpruceTrial = F.Tried("spruce") || bDepthTrial;
+				bBeetTrial = !F.Trial.empty() && F.Tried("beetrows");
 				bGrassTrial = F.Tried("farmgrass") || F.ThickGrass(); // (the slabs of grass, on trial "thickgrass", want a meadow to stand in)
 				bRows = F.FieldRows();
 				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, F.Month, F.Trial);
@@ -224,8 +225,11 @@ namespace LandScape
 				if (C == Winter || C == Rye) return Month >= 8 && Month <= 9 ? Lies::Swaths : Month >= 4 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
 				if (C == Corn) return Month >= 8 && Month <= 10 ? Lies::Swaths : Month >= 5 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
 				if (C == Roots) return Month >= 5 && Month <= 9 ? Lies::Planted : Lies::Ploughed;
-				return C == Meadow && Month == 7 ? Lies::Swaths : Lies::None;
+				return C == Meadow && Month == 7 ? Lies::Mown : Lies::None;
 			}
+
+			bool IsBeet(int C) const override { return (C == Roots || C == Strips) && Month >= 6 && Month <= 9; }
+			bool BeetAt(const Spot& S) const override { return Month >= 6 && Month <= 9 && CropAt(S) == Roots; }
 
 			bool LiesInStrips(int C) const override { return C == Strips; }
 			LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const override { return LiesOf(CropAt(S)); }
@@ -322,7 +326,7 @@ namespace LandScape
 				case Winter: Out = Mixed(M == 0 ? Rgb(78, 112, 52) : M == 1 ? Rgb(76, 106, 62) : Rgb(196, 160, 82), M == 0 ? Rgb(92, 122, 50) : M == 1 ? Rgb(96, 118, 62) : Rgb(174, 148, 74), Own); break;
 				case Rye: Out = Mixed(M == 0 ? Rgb(108, 132, 78) : M == 1 ? Rgb(146, 150, 98) : Rgb(190, 172, 118), M == 0 ? Rgb(120, 138, 82) : M == 1 ? Rgb(128, 138, 88) : Rgb(204, 184, 128), Own); break;
 				case Corn: Out = Mixed(M == 0 ? Rgb(112, 116, 66) : M == 1 ? Rgb(122, 140, 62) : Rgb(182, 166, 92), M == 0 ? Rgb(102, 122, 58) : M == 1 ? Rgb(138, 148, 76) : Rgb(158, 156, 78), Own); break;
-				case Roots: Out = M == 0 ? Mixed(Soil, Rgb(80, 106, 48), 0.16) : Mixed(Soil, Rgb(56, 88, 42), M == 1 ? 0.55 + 0.25 * Own : 0.75 + 0.2 * Own); break;
+				case Roots: Out = M == 0 ? Mixed(Soil, Rgb(80, 106, 48), 0.16) : Mixed(Soil, bBeetTrial ? Rgb(92, 114, 56) : Rgb(56, 88, 42), M == 1 ? 0.55 + 0.25 * Own : 0.75 + 0.2 * Own); break;
 				default: return false;
 				}
 				Out = Varied(Out, 1.0 + 0.03 * N1, 0.02 * N1);
@@ -375,6 +379,7 @@ namespace LandScape
 					default: return Earth;
 					}
 				case Roots:
+					if (bBeetTrial && Month >= 6 && Month <= 9) return Mixed(Earth, Varied(Rgb(98, 118, 60), 1.0 + 0.08 * N1, 0.0), 0.68 + 0.12 * Smooth(-0.6, 0.6, Streak));
 					if (Month >= 6 && Month <= 9) return Mixed(Earth, Varied(Leaves, 1.0 + 0.1 * N1, 0.0), 0.55 + 0.3 * Smooth(-0.6, 0.6, Streak) + (Month >= 7 ? 0.1 : 0.0));
 					if (Month == 5) return Haze(0.15);
 					if (Month == 10) return Mixed(Earth, Leaves, 0.12 * (0.5 + 0.5 * N2)); // (lifted: the tops strewn)
@@ -523,6 +528,13 @@ namespace LandScape
 				case Corn:
 				{
 					const bool bStanding = (C != Corn && (Month == 6 || Month == 7)) || (C == Corn && Month == 7);
+					if (bStanding && F().Tried("fullcorn"))
+					{
+						// (on trial, "fullcorn": as thick as the bocage's and the steppe's. At a fifth of it the corn stood in
+						// clumps with bare ground between them; on the headland thinner, with poppies and weeds)
+						if (S.Edge > 4.0) return Pick < 0.93 ? Grown{ LandField::Base::Wheat, 1.95 } : Pick < 0.97 ? Grown{ LandField::Base::Poppies, 1.95 } : Grown{ CGrass, 1.95 };
+						return Pick < 0.55 ? Grown{ LandField::Base::Wheat, 1.5 } : Pick < 0.75 ? Grown{ LandField::Base::Poppies, 1.2 } : Pick < 0.92 ? Grown{ CGrass, 1.4 } : Grown{ CStalks, 0.5 };
+					}
 					if (bStanding) return Grown{ LandField::Base::Wheat, 0.42 };
 					if ((C == Corn && Month >= 8 && Month <= 10) || (C != Corn && (Month == 8 || Month == 9))) return Grown{ CStubble, 0.75 };
 					const bool bShoots = C != Corn ? (Month >= 10 || Month <= 5) : (Month >= 4 && Month <= 6);
@@ -1803,6 +1815,8 @@ namespace LandScape
 			bool bSpruceTrial = false;
 			/** The growing months' grassland on trial "farmgrass" (FieldGrass): the bocage's sward and tussocks, in clumps. */
 			bool bGrassTrial = false;
+			/** The beet stands there itself, on hoed soil (Field::Tried("beetrows")): the field as much soil as leaf. */
+			bool bBeetTrial = false;
 			/** The east's summer on trial "eastgold" (LandScape::EastGold): its ripe corn and stubble a step darker
 			 * (CropTone), for its own grade. */
 			bool bGold = false;

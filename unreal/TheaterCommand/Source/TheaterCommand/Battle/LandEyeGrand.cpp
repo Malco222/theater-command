@@ -46,6 +46,16 @@ namespace LandEye
 			return std::tan(0.5 * Lens * Rad);
 		}
 
+		/** How high over the ground a man on foot reaches, as he stands, kneels or lies; in a trench his head and shoulders. */
+		double Reaches(const LandFeed::Change* C)
+		{
+			if (!C) return 1.78;
+			const std::string& P = C->Pose;
+			if (C->Cover == "trench") return 0.8;
+			if (P == "fire_prone" || P == "hide" || P == "observe" || P == "crawl" || P == "cower" || P == "lmg_burst") return 0.45;
+			return P == "fire_kneel" || P == "wait" ? 1.2 : 1.78;
+		}
+
 		/** A cubic B-spline of points Knot apart, the first of them a knot before From: its place at T, held at its ends. */
 		Vec SplineAt(const std::vector<Vec>& P, double From, double Knot, double T)
 		{
@@ -714,7 +724,7 @@ namespace LandEye
 		}
 		if (Apart.empty()) return;
 		// His men who could stand between: up or on a knee, or in a trench, within reach of one of the places.
-		struct Man { Vec At; double Top = 1.75; };
+		struct Man { Vec At; double Top = 1.75; int Track = -1; };
 		std::vector<Man> His;
 		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
 		{
@@ -728,10 +738,7 @@ namespace LandEye
 			if (!bReach) continue;
 			const LandFeed::Change* const C = LandFeed::ChangeAt(Tr, T);
 			if (C && C->Pose == "mounted") continue;
-			const bool bDown = C && (C->Pose == "fire_prone" || C->Pose == "hide" || C->Pose == "observe" || C->Pose == "crawl" || C->Pose == "cower" || C->Pose == "lmg_burst");
-			const bool bDug = C && C->Cover == "trench";
-			const bool bKnee = C && (C->Pose == "fire_kneel" || C->Pose == "wait");
-			His.push_back({ At, bDug ? 0.8 : bDown ? 0.45 : bKnee ? 1.2 : 1.78 });
+			His.push_back({ At, Reaches(C), static_cast<int>(I) });
 		}
 		RaySteps += static_cast<long>(Rec->Tracks.size() / 4);
 		for (const auto& Place : Apart)
@@ -750,7 +757,7 @@ namespace LandEye
 				P.Pitch0 = P.Pitch1 = std::atan2(Floor + Dist * TanOf(P.Lens) * 0.18 - (HeightAt(P.Eye.X, P.Eye.Y) + P.Up), Dist);
 			};
 			// Over his men's helmets: behind a few who stand together with the bursts beyond them.
-			struct Post { double Score = 0.0; Vec At; double Top = 1.75; int Mates = 0; };
+			struct Post { double Score = 0.0; Vec At; double Top = 1.75, Own = 1.75; int Mates = 0; std::vector<int> Who; };
 			std::vector<Post> Stands;
 			// (at most some four dozen of them asked who stands with them: a live battle has a thousand and more)
 			const size_t Every = std::max<size_t>(1, (His.size() + 47) / 48);
@@ -762,18 +769,34 @@ namespace LandEye
 				const Vec Way1 = (Mid - M.At).Unit(), Side1(Way1.Y, -Way1.X, 0.0);
 				Post S;
 				S.At = M.At;
+				S.Own = M.Top;
+				S.Who.push_back(M.Track);
 				for (const Man& Q : His)
 				{
 					const Vec D = Q.At - M.At;
 					const double On = D.Dot(Way1), Off = std::abs(D.Dot(Side1));
-					if (On > -3.0 && On < 26.0 && Off < 4.0 + 0.4 * On) { ++S.Mates; S.Top = std::max(S.Top == 1.75 ? 0.0 : S.Top, Q.Top); }
+					if (On < -3.0 || On > 26.0 || Off > 4.0 + 0.4 * On) continue;
+					++S.Mates;
+					S.Top = std::max(S.Top == 1.75 ? 0.0 : S.Top, Q.Top);
+					if (Q.Track != M.Track && S.Who.size() < 8) S.Who.push_back(Q.Track);
 				}
 				if (S.Mates < 3) continue;
 				S.Score = 0.5 * std::min(1.0, S.Mates / 8.0) + 0.5 * std::min(1.0, 150.0 / Dist);
 				Stands.push_back(S);
 			}
 			RaySteps += static_cast<long>(His.size() * std::min<size_t>(His.size(), 48) / 60);
-			std::stable_sort(Stands.begin(), Stands.end(), [](const Post& A, const Post& B) { return A.Score > B.Score; });
+			const auto Better = [](const Post& A, const Post& B) { return A.Score > B.Score; };
+			std::stable_sort(Stands.begin(), Stands.end(), Better);
+			// (men in tall corn are helmets at most, and soon nothing: those on open ground first. Of the best alone, for asking
+			// what grows somewhere is dear)
+			if (Stands.size() > 16) Stands.resize(16);
+			for (Post& S : Stands)
+				if (Here.Crop)
+				{
+					S.Score -= 0.6 * std::clamp(1.0 - (S.Own - CropAt(S.At.X, S.At.Y)) / 1.2, 0.0, 1.0);
+					RaySteps += 24;
+				}
+			std::stable_sort(Stands.begin(), Stands.end(), Better);
 			std::vector<Post> Few;
 			for (const Post& S : Stands)
 			{
@@ -795,6 +818,7 @@ namespace LandEye
 					P.Drift = Way1 * 0.25;
 					Lay(P);
 					P.Men = S.Mates;
+					P.Fore = S.Who;
 					P.Group = 3 * static_cast<int>(&S - Few.data()) + Across + 1 + 40 * static_cast<int>(&Place - Apart.data());
 					P.Score = Count + S.Score + 0.6;
 					GrandOffer(std::move(P));
@@ -990,7 +1014,28 @@ namespace LandEye
 			const Vec To = (P.Aim - E).Unit(), Side1(To.Y, -To.X, 0.0);
 			int Seen = 0;
 			for (const double Off : { 0.0, -30.0, 30.0 }) Seen += GrandSees(E, P.Aim + Side1 * Off - Vec(0.0, 0.0, 2.0), -1) ? 1 : 0;
-			return Seen >= 2;
+			if (Seen < 2) return false;
+			// (and his men before them, not sunk in corn nor under the picture's edge: two as it begins, one a third on)
+			for (const double Real : { 0.3, 0.35 * P.Length })
+			{
+				if (P.Fore.empty()) break;
+				Pose Then;
+				GrandPose(P, Real, T + Soon(Real), Then.Eye, Then.Look);
+				Then.Fov = P.Lens;
+				int Shown = 0;
+				for (const int I : P.Fore)
+				{
+					const Vec At = GrandSpot(I, T + Soon(Real));
+					const double Top = Reaches(LandFeed::ChangeAt(Rec->Tracks[static_cast<size_t>(I)], T + Soon(Real)));
+					// (a hand's height under his helmet's top; and a hand's height of him over what grows there)
+					const Vec Head(At.X, At.Y, HeightAt(At.X, At.Y) + Top - 0.2);
+					if (!InPicture(Then, Head, 0.95) || CropAt(At.X, At.Y) > Top - 0.3) continue;
+					RaySteps += 24;
+					Shown += GrandSees(Then.Eye, Head, I) ? 1 : 0;
+				}
+				if (Shown < (Real < 1.0 ? 2 : 1)) return false;
+			}
+			return true;
 		}
 		for (const double Real : { 0.3, 0.55 * P.Length })
 		{

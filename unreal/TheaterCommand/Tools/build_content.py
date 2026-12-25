@@ -6262,18 +6262,32 @@ return max(Lit, 0.0) * Tint;
 # sheet of its own: two films of 64 pictures, sixteen to a row (TheaterFx::Battle::SetFilmBursts; Tools/land_burst). A picture
 # holds how much light comes back from each spot from the right (red), from above (green) and from the left (blue), less from
 # black smoke than from dust; what gives none back is not black but has the sky's own light in it, BurstShade. Its alpha is
-# what it hides, eaten from its thin edges in by Wear.x as the smoke goes.
+# what it hides, eaten from its thin edges in by Wear.x as the smoke goes. Where Shows.x is 7 it is a big gun's smoke, held the
+# same way in the sheet of its own: 64 pictures twice as wide as high, eight to a row (SetFilmShots; Tools/land_muzzle).
 LAND_FILM_BURST_HLSL = """
 [branch]
 if (Shows.x > 5.5)
 {
 	float2 Own = clamp(Place, 0.004, 0.996);
-	float2 Grid = float2(16.0, 8.0);
 	float Frame = Shows.y + 0.01;
-	float One = fmod(floor(Frame), 128.0);
-	float Two = fmod(One + 1.0, 128.0);
-	float4 Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
-	float4 Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	float4 Is;
+	float4 Next;
+	[branch]
+	if (Shows.x > 6.5)
+	{
+		float One = fmod(floor(Frame), 64.0);
+		float Two = fmod(One + 1.0, 64.0);
+		Is = Texture2DSampleGrad(Shot, ShotSampler, (float2(fmod(One, 8.0), floor(One / 8.0)) + Own) / 8.0, SlopeX / 8.0, SlopeY / 8.0);
+		Next = Texture2DSampleGrad(Shot, ShotSampler, (float2(fmod(Two, 8.0), floor(Two / 8.0)) + Own) / 8.0, SlopeX / 8.0, SlopeY / 8.0);
+	}
+	else
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float One = fmod(floor(Frame), 128.0);
+		float Two = fmod(One + 1.0, 128.0);
+		Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	}
 	float4 Film = lerp(Is, Next, frac(Frame));
 	float Side = abs(Light.x);
 	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
@@ -6286,6 +6300,11 @@ if (Shows.x > 5.5)
 else
 """
 LAND_FILM_LOOK_HLSL = BATTLE_FIRE_LOOK_HLSL.replace("[branch]\nif (Shows.x > 0.5)\n", LAND_FILM_BURST_HLSL.lstrip("\n") + "[branch]\nif (Shows.x > 0.5)\n", 1)
+# (a gun's smoke is twice as wide as high: the close smoke's own dots are as square on it as on the others)
+for _was, _is in (("float Size = 256.0 * ", "float2 Dots = Shows.x > 6.5 ? float2(512.0, 256.0) : float2(256.0, 256.0);\nfloat Size = sqrt(Dots.x * Dots.y) * "),
+                  ("float2 Dot = Spot * 256.0;", "float2 Dot = Spot * Dots;"), ("Place += Shake * (Nearness / 256.0);", "Place += Shake * Nearness / Dots;")):
+    assert LAND_FILM_LOOK_HLSL.count(_was) == 1, _was
+    LAND_FILM_LOOK_HLSL = LAND_FILM_LOOK_HLSL.replace(_was, _is)
 
 
 def battle_fire_sheet(name, maker="battle_fire", script="make_sheets.sh"):
@@ -6317,8 +6336,9 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
     ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row, or of
     the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires).
-    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst (release 2, the row
-    "shellfilm"; the owner, 24 December 2026, on all graphics: "Make it look great")."""
+    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst and a big gun's smoke out of
+    T_LandShot (release 2, the rows "shellfilm" and "gunfilm"; the owner, 24 December 2026, on all graphics: "Make it look
+    great")."""
     m = new_material(name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -6332,7 +6352,9 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     own = {}
     if bursts:
         thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
+        fired = battle_fire_sheet("T_LandShot", "land_muzzle", "make_sheet.sh")
         own = {"Burst": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown)),
+               "Shot": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Shot", texture=fired, sampler_type=sampler_for(fired)),
                "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 1200)}
     look = custom(m, -600, 0, name[2:] + "Look", LAND_FILM_LOOK_HLSL if bursts else BATTLE_FIRE_LOOK_HLSL,
                   own | {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),

@@ -1060,7 +1060,8 @@ namespace LandFieldPicture
 			case Base::Rosette:
 			case Base::Stubble:
 			case Base::Sward:
-			case Base::Reed: return MatBlades;
+			case Base::Reed:
+			case Base::Beet: return MatBlades;
 			default: return M.Paint == 1 ? MatLeaves : M.Paint == 2 ? MatBlades : MatGround; // (a region's kit and clutter: its own)
 			}
 		}

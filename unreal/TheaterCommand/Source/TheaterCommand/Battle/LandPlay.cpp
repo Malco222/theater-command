@@ -88,6 +88,17 @@ namespace LandPlay
 			if (Weapon == "smoke") return Army == "UK" ? 51.0 : Army == "USA" || Army == "FRA" ? 60.0 : Army == "ITA" ? 45.0 : 50.0;
 			return 8.0;
 		}
+
+		/** The calibre in millimetres of the gun on wheels or in a tank that fired, for its flash and smoke
+		 * (Effect::GunMm): a tank's by her model, a towed gun's too where the model is a gun's of its own (the ZiS-3's 76,
+		 * the anti-tank gun's 57, the Pak 40's 75); any other field gun 105. */
+		double GunMmOf(const std::string& Weapon, const std::string& Model)
+		{
+			if (Weapon == "tank") return TankGunOf(Model);
+			if (Weapon == "at") return Model == "AntiTankGun" ? 57.0 : Model == "ZiS3" ? 76.0 : 75.0;
+			if (Weapon == "gun") return Model == "ZiS3" || Model == "SU76" ? 76.0 : Model == "Gun75" ? 75.0 : Model == "Sexton" ? 88.0 : Model == "Hummel" ? 150.0 : 105.0;
+			return 0.0;
+		}
 	}
 
 	Burst BurstOf(const std::string& Weapon, const std::string& Army, const std::string& Role)
@@ -545,6 +556,7 @@ namespace LandPlay
 			Sh.To = To;
 			Sh.Way = Facing;
 			Sh.Name = M.Name;
+			Sh.Army = Army;
 			Sh.Gun = S >= 0 ? S : 100000 + R.N;
 			Sh.Rounds = LookRounds > 0 ? std::min(LookRounds, 40) : B.Rounds; // (Effects (R2): a sub-machine gun's burst, seen; heard by his clip)
 			Sh.PerSecond = LookRate > 0.0 ? std::min(LookRate, 30.0) : B.PerSecond;
@@ -570,7 +582,25 @@ namespace LandPlay
 		{
 			M.Name = R.W == "tank" ? "tank_gun" : R.W == "at" ? "at_gun" : R.W == "gun" ? "howitzer" : R.W == "mortar" || R.W == "smoke" ? "mortar" : "rifle";
 			if (!Look.empty()) M.Name += ":" + Look; // (Effects (R2): a muzzle brake's side jets, "tank_gun:brake")
+			if (S >= 0 && !Rec->Tracks[static_cast<size_t>(S)].IsMan()) M.GunMm = GunMmOf(R.W, By ? By->Model : std::string());
 			if (S >= 0 && !bVeiled) OutFx.push_back(M);
+			// (a solid shot, the round Land draws as one: at armour, not the high explosive that men and houses get)
+			const LandFeed::Block* On = R.On >= 0 ? Rec->BlockOf(R.On) : nullptr;
+			const bool bAtArmour = (On && On->Kind == "arm") || (Target >= 0 && Rec->Tracks[static_cast<size_t>(Target)].IsVehicle() && R.R != Result::Miss);
+			if (Here.bSolidShots && (R.W == "tank" || R.W == "at") && S >= 0 && !bVeiled && bAtArmour)
+			{
+				Effect Shot;
+				Shot.T = R.T;
+				Shot.Kind = FxKind::Solid;
+				Shot.At = At;
+				Shot.To = To;
+				Shot.Way = Facing;
+				Shot.Army = Army;
+				Shot.Ground = Ground;
+				Shot.Hang = std::max(0.0, R.L - R.T);
+				Shot.Round = R.N;
+				OutFx.push_back(Shot);
+			}
 		}
 		OutNoise.push_back(N);
 	}
@@ -613,6 +643,7 @@ namespace LandPlay
 		F.Normal = Normal;
 		F.Way = Incoming;
 		F.CalibreMm = CalibreOf(R.W, Model, Army);
+		F.Army = Army;
 
 		if (R.W == "rifle" || R.W == "mg")
 		{

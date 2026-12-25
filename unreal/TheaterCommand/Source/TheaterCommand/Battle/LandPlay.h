@@ -67,6 +67,10 @@ namespace LandPlay
 		 * smoke are not drawn, its report is heard from the circle, and what lands on it bursts there, so nothing seen or
 		 * heard tells its place. False, or this unset: as before. */
 		std::function<bool(int Block, double& OutDx, double& OutDy)> Veiled;
+		/** Release 2 "landtracers": a tank's or an anti-tank gun's solid shot is sent on its way as an effect of its own
+		 * (FxKind::Solid), so the tracer in its base is seen from the muzzle to where it strikes. False: only the flash
+		 * and the strike, as before. */
+		bool bSolidShots = false;
 	};
 
 	/** One thing for the effects kit (BattleEffects), at battle time T. */
@@ -79,7 +83,8 @@ namespace LandPlay
 		Skip,       // an armour-piercing round that missed: a low spurt and a skip along Way
 		Glance,     // a shot glancing off armour at At: Way its incoming way, Normal the plate's, CalibreMm
 		Plate,      // a round on armour that went in or killed: the kit's on_armour sparks (Size with bArmour)
-		Screen      // a smoke round landing: its screen (Name: wp, a phosphorus round's burst; canister, a burning bomb's), CalibreMm the bomb's
+		Screen,     // a smoke round landing: its screen (Name: wp, a phosphorus round's burst; canister, a burning bomb's), CalibreMm the bomb's
+		Solid       // a solid shot on its way (World::bSolidShots): from At to To, Hang battle seconds long, Army whose gun it is
 	};
 
 	struct Effect
@@ -88,15 +93,21 @@ namespace LandPlay
 		FxKind Kind = FxKind::Muzzle;
 		Vec At, Way, To, Normal;
 		std::string Name, Ground;
+		/** Whose round it is, as the rules name the army ("USA", "GER", "SOV"): for Shots, Solid and Skip, the colour its
+		 * tracer burns in. */
+		std::string Army;
 		bool bArmour = false;
 		/** For Shots: the gun's own number (the kit keeps each gun's tracer count), rounds and their rate. */
 		int Gun = 0;
 		int Rounds = 1;
 		double PerSecond = 1.0;
 		double CalibreMm = 75.0;
+		/** For Muzzle: the gun's own calibre, where a tank or a gun fired; 0 a man's own weapon (a bazooka too). */
+		double GunMm = 0.0;
 		/** The round's number in the recording (0 for a blast with no round). */
 		int Round = 0;
-		/** For Screen: how long the rules hold its screen, battle seconds (the round's Hang); -1 the calibre's own. */
+		/** For Screen: how long the rules hold its screen, battle seconds (the round's Hang); -1 the calibre's own. For
+		 * Solid: how long it flies, battle seconds. */
 		double Hang = -1.0;
 	};
 

@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -47,7 +48,8 @@ namespace Grand
 			}
 			else LandFeed::AddPatrolMen(Text);
 			if (!LandFeed::ReadRecording(Text, Rec, Error)) { std::printf("cannot read the recording: %s\n", Error.c_str()); return false; }
-			const LandField::Field F = LandSight::FieldOf(Rec);
+			LandField::Field F = LandSight::FieldOf(Rec);
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) F.Trial = V; // (the looks on trial, as the film maker takes them)
 			Field = std::make_unique<LandField::Ground>(F);
 			Sight.Lay(Field.get());
 			World.Height = [this](double X, double Y) { return Field->HeightAt(X, Y); };

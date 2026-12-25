@@ -1156,6 +1156,8 @@ namespace LandEye
 			/** Places that look much alike share it, for one unit and kind: only the best two of them are flown. */
 			int Group = 0;
 			std::vector<int> Who;
+			/** A barrage's few men before it, at most eight (tracks): some of them have to be seen, or it is another place's. */
+			std::vector<int> Fore;
 			Vec Aim;
 			int Men = 0, Vehicles = 0, Tall = 0, NearVehicles = 0;
 			/** How high over the ground it stands (its eye's height is laid as it is flown). */

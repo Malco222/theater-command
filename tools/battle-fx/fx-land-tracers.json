@@ -1,0 +1,162 @@
+{
+  "what": "The land battles' tracers as thin burning sparks (release 2, behind the land battle's row landtracers). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). The land battle was the last still drawn by the recipe's first tracer: solid pale bars of one colour for every army, 16 m long however far off, which read as white streaks lying on the horizon (seen in the cloud's film of Prokhorovka, 25 December, and as a pale brick in the MacBook Air's pictures of 22 December); the air battle left it on 11 December and the sea on 24 December, on the owner's words ('the fire from the machine guns didn't look that real also', 'the tracers look to fat'). Now each is as long as the round flies while a film camera's shutter is open (shutter_s, 1/48 s), hot at its head and dying away toward its tail (tail_fade, core_tail_fade), body_px round core_px wide near the eye and far_body_px round far_core_px from far_m on, so that a far one stays a line and never a brick; no two burn quite alike (uneven). Close in too it flies: the whole path drawn at once was a beam from muzzle to mark. Each army's burn in their own colour (nations, by the rules' name of the army in lower case; written far past the colour they land on, as the land battle's own grade takes most of a colour out): American, British and their allies' red, Soviet green, German, Italian and Japanese yellow, as the air battle's do. One round in five stays (tracer.one_in). shot: a tank's or an anti-tank gun's solid shot fired at armour is seen on its way (Battle::SolidShot, from LandPlay's Solid): the glow of the tracer in its base, wide times as wide, crossing in the time the rules gave it (held between least_mps and most_mps, as their clock ticks in tenths), red for the Soviet and western guns, yellow for the German. One that misses skips on off the ground (skip_chance, skip_deg, skip_slower, skip_s); one that glances off a plate was already followed (glance). High explosive carries none.",
+  "tracer": {
+    "spark": {
+      "on": 1,
+      "body_px": 3.0,
+      "core_px": 1.5,
+      "far_body_px": 1.7,
+      "far_core_px": 1.1,
+      "near_m": 120,
+      "far_m": 900,
+      "shutter_s": 0.0208,
+      "tail_fade": 0.92,
+      "core_tail_fade": 0.96,
+      "glow": 0.7,
+      "uneven": 0.2,
+      "shot": {
+        "wide": 2.0,
+        "least_mps": 350,
+        "most_mps": 1300,
+        "skip_chance": 0.6,
+        "skip_deg": [3, 14],
+        "skip_slower": [0.3, 0.55],
+        "skip_s": [0.5, 1.3]
+      },
+      "nations": {
+        "usa": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "gbr": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "can": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "aus": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "ind": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "nzl": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "saf": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "fra": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "pol": {
+          "body": [240, 34, 4],
+          "body_over": 1.0,
+          "core": [255, 96, 30],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "sov": {
+          "body": [60, 220, 60],
+          "body_over": 1.0,
+          "core": [130, 255, 110],
+          "core_over": 1.5,
+          "shot": {
+            "body": [250, 50, 8],
+            "body_over": 1.2,
+            "core": [255, 130, 56],
+            "core_over": 2.0
+          }
+        },
+        "default": {
+          "body": [255, 136, 0],
+          "body_over": 1.0,
+          "core": [255, 190, 40],
+          "core_over": 1.5,
+          "shot": {
+            "body": [255, 140, 10],
+            "body_over": 1.2,
+            "core": [255, 204, 80],
+            "core_over": 2.0
+          }
+        }
+      }
+    }
+  }
+}

@@ -96,6 +96,7 @@ namespace LandFilm
 			Sheets[1] = { &PngOf(Tools + "/sea_fire/T_SeaFire.png"), 16, 16, 128, 128 }; // (its lower half, square pictures of a column of smoke)
 			Sheets[2] = { &PngOf(Tools + "/land_burst/T_LandBurst.png"), 16, 8, 0, 128 };
 			Sheets[3] = { Sheets[1].P, 16, 8, 0, 64 }; // (its upper half, flames twice as high as wide)
+			Sheets[4] = { &PngOf(Tools + "/land_muzzle/T_LandShot.png"), 8, 8, 0, 64 }; // (a gun's smoke: SetFilmShots)
 			Gain = static_cast<float>(B.Core.PictureGain());
 			Wind.Begin(*B.G, B.Wind[0], B.Wind[1], Is.Sway);
 			double C = 2000.0, M = 2.0;
@@ -261,7 +262,7 @@ namespace LandFilm
 		std::vector<float> Lin;     // (three a spot, before the tone)
 		std::vector<float> Open;    // (a pixel's near dark: 1 open)
 		std::vector<float> Covered; // (how much of a pixel is the kit's own fire and light)
-		FilmPic Sheets[4];
+		FilmPic Sheets[5];
 		float Gain = 1.0f;
 		double Candela = 2000.0;
 		int MostLamps = 2;
@@ -782,7 +783,7 @@ namespace LandFilm
 					if (bFilms)
 						for (size_t K = 0; K < 6; ++K) P.Told[K] = Films[static_cast<size_t>(Which) * TheaterFx::Battle::FilmTold + K];
 					P.Kind = static_cast<int>(std::lround(P.Told[0]));
-					P.Sheet = P.Kind == 2 ? &Sheets[1] : P.Kind == 3 ? &Sheets[0] : P.Kind == 6 ? &Sheets[2] : nullptr;
+					P.Sheet = P.Kind == 2 ? &Sheets[1] : P.Kind == 3 ? &Sheets[0] : P.Kind == 6 ? &Sheets[2] : P.Kind == 7 ? &Sheets[4] : nullptr;
 					if (P.Sheet && !P.Sheet->P->Ok()) P.Sheet = nullptr;
 					// (thin or small: worked out at every spot. How thin: the fan's own area against its reach)
 					double Area = 0.0;
@@ -948,11 +949,11 @@ namespace LandFilm
 		}
 		/** Close by a film's dots are larger than the picture's: its place shaken by eddies smaller than a dot (CloseBy in
 		 * build_content.py's BATTLE_FIRE_LOOK_HLSL, number for number). */
-		static float CloseBy(float& U, float& V, float Frame, float Size)
+		static float CloseBy(float& U, float& V, float Frame, float Size, float Wide = 256.0f)
 		{
 			const float Nearness = std::clamp(1.5f - 2.5f * Size, 0.0f, 1.0f);
 			if (Nearness <= 0.0f) return 0.0f;
-			float Dx = U * 256.0f, Dy = V * 256.0f, Fine = 0.0f, Sx = 0.0f, Sy = 0.0f, Long = 3.5f;
+			float Dx = U * Wide, Dy = V * 256.0f, Fine = 0.0f, Sx = 0.0f, Sy = 0.0f, Long = 3.5f;
 			const float Tx = 1.2f * std::cos(Frame * 0.0490874f), Ty = 1.2f * std::sin(Frame * 0.0490874f);
 			for (int Wave = 0; Wave < 4; ++Wave)
 			{
@@ -966,7 +967,7 @@ namespace LandFilm
 				Fine += (N[0] - N[1]) * 0.5f * Holds;
 				Long *= 0.47f;
 			}
-			U += Sx * Nearness / 256.0f;
+			U += Sx * Nearness / Wide;
 			V += Sy * Nearness / 256.0f;
 			return Fine * Nearness;
 		}
@@ -1043,7 +1044,7 @@ namespace LandFilm
 					float U = W0 * F.U[0] + W1 * F.U[1] + W2 * F.U[2], V = W0 * F.V[0] + W1 * F.V[1] + W2 * F.V[2];
 					if (P.Sheet)
 					{
-						const float Fine = bClose && (P.Kind == 6 || P.Kind == 2) ? CloseBy(U, V, P.Told[1], TexPerPx) : 0.0f;
+						const float Fine = bClose && (P.Kind >= 6 || P.Kind == 2) ? CloseBy(U, V, P.Told[1], TexPerPx, P.Kind == 7 ? 512.0f : 256.0f) : 0.0f;
 						P.Sheet->Read(One, U, V, Lv, Shows);
 						if (On > 0.002f)
 						{
@@ -1052,7 +1053,7 @@ namespace LandFilm
 							for (int K = 0; K < 4; ++K) Shows[K] += (Two[K] - Shows[K]) * On;
 						}
 						if (Shows[3] <= 0.002f) continue;
-						if (P.Kind == 6)
+						if (P.Kind >= 6)
 						{
 							const float Side = std::fabs(P.Told[2]), Lights = Side * (P.Told[2] >= 0.0f ? Shows[0] : Shows[2]) + P.Told[3] * Shows[1] + (1.0f - Side - P.Told[3]) * 0.5f * (Shows[0] + Shows[2]);
 							const float Lit = std::clamp(1.5f * P12(Lights), 0.0f, 1.0f);
