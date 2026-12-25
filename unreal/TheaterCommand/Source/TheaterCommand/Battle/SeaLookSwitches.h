@@ -149,6 +149,9 @@ namespace SeaLookSwitches
 		// (and "lets make the sailors look more detailed when up close": the film camera among those men, at a light gun that fires
 		// and at the rail of a ship going down, Battle/SeaAboard.h; the film is -TheaterSeaGrand's)
 		{ "TheaterSeaAboard=", "0", "with DeckCrew", "grand", true },
+		// (and "keep going", 25 December: a ship filmed until the sea has closed over her, a magazine seen whole, long glasses and a
+		// sweep along the flagship to begin with, Battle/SEA-GRAND.md, "To her very end")
+		{ "TheaterSeaEpic=", "0", "with Grand", "grand", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

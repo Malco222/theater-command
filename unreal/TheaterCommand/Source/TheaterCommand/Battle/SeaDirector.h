@@ -2,7 +2,9 @@
 
 #include "Battle/SeaLiveEye.h"
 #include "Battle/SeaShow.h"
+#include "Battle/ShipEnd.h"
 
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -21,6 +23,11 @@
  *
  * With Men besides (the row "seaaboard"; Battle/SeaAboard) it goes among the crew: beside a light gun's men while it fires at the
  * aircraft, and off the rail of a ship going down as her men go over it.
+ *
+ * With bEpic besides (the row "seaepic"; Battle/SEA-GRAND.md, "To her very end") it stays with a ship until she is under: it comes
+ * back to her as she rears up, rolls over or slides down, from among her people in the water; a magazine is seen whole, from a
+ * mile off; and it has long glasses: past her guns at the ship she fires at, and a ship among the columns of water from far away. It
+ * opens on a sweep along the flagship and over her bow toward the enemy. The ends of small ships after the first two give way.
  *
  * Every shot moves with what it shows and every change of shot is a clean cut. Plain C++, no engine: Tools/sea_director
  * films whole battles with it.
@@ -49,6 +56,12 @@ namespace SeaDirector
 		// Only with Men:
 		GunCrew,   // on her deck, beside the men who serve a light gun that fires
 		OverSide,  // off the rail of a ship going down, her men going over it
+		// Only with bEpic:
+		Blast,     // her magazine: all of the column of fire and the cloud, from down on the water a mile off
+		LastOf,    // from among her people in the water as she rears up, rolls over or slides under
+		Shoulder,  // through a long glass past a ship as her guns fire, at the one she fires at
+		Bracket,   // through a long glass at a ship as a salvo falls round her
+		Sweep,     // the film's first picture: along the flagship from astern and up over her bow toward the enemy
 		Count
 	};
 	const char* NameOf(Kind What);
@@ -99,6 +112,14 @@ namespace SeaDirector
 		virtual bool Holds(int /*Key*/, int /*Gun*/, const Vec& /*Eye*/, Held& /*Out*/) const { return false; }
 	};
 
+	/** How a ship goes down as she is drawn (the stage gives it: AAirStage::GoesDown; another may stand in for it in a test). */
+	struct Doom
+	{
+		virtual ~Doom() = default;
+		/** T: seconds since her end began, at her end's own pace, and that pace. False: not known. */
+		virtual bool Goes(int Key, double BattleT, ShipEnd::Hers& Out, double& OutT, double& OutPace) const = 0;
+	};
+
 	class Director
 	{
 	public:
@@ -117,6 +138,9 @@ namespace SeaDirector
 		bool bGrand = false;
 		/** The ships' living crews, for the shots among them (with bGrand; null: none of those). */
 		const Aboard* Men = nullptr;
+		/** The shots of the row "seaepic" (with bGrand), and what it knows of how a ship goes down (null: by the show's own word). */
+		bool bEpic = false;
+		const Doom* Dying = nullptr;
 
 		bool Rolling() const { return bRolling; }
 		Kind Showing() const { return Now.What; }
@@ -131,14 +155,22 @@ namespace SeaDirector
 		int KeepsColumns() const
 		{
 			if (!bGrand || !bRolling) return 0;
-			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss ? 6 : 3;
+			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss || Now.What == Kind::Bracket ? 6 : 3;
 		}
+		/** Those are kept for shells that fall within so many metres of the eye (SeaShow::ColumnRoom::KeptWithin): a long glass
+		 * stands far from the ship it shows. */
+		double KeepsWithin() const { return bRolling && Now.What == Kind::Bracket ? std::max(900.0, Now.Off0 + 500.0) : 900.0; }
 		/** The shot has stood its time by the next frame, and waits for no moment. */
 		bool Ends(double RealDt) const { return bRolling && Now.Due < 0.0 && Now.T + RealDt >= Now.For; }
+		/** The pace it holds the battle to while it shows a ship's end or her magazine, 0 for any other picture: a pursuit runs at
+		 * twice the pace, and a cruiser that goes down in five seconds is a toy. (SeaLiveEye::Seen::Pace is the pace without it.) */
+		double Holds() const { return bRolling && bEpic && (Now.What == Kind::LastOf || Now.What == Kind::Blast) ? 1.0 : 0.0; }
 		/** Real seconds since the last cut. */
 		double Age() const { return Now.T; }
 
 	private:
+		/** The pace the battle has in a picture of that kind, where Asked is the pace without Holds. */
+		double PaceOf(Kind What, double Asked) const { return std::max(bEpic && (What == Kind::LastOf || What == Kind::Blast) ? std::min(Asked, 1.0) : Asked, 0.25); }
 		/** Something worth a shot. */
 		struct Beat
 		{
@@ -151,6 +183,14 @@ namespace SeaDirector
 			double Worth = 0.0;
 			/** The way out of her side struck (0, 0: not known). */
 			double SideX = 0.0, SideY = 0.0;
+			/** LastOf: which act of her end (ShipEnd::Acts), the real seconds it takes, the end of her that rises (1 her bow, -1 her
+			 * stern, 0 neither) and the way her masts go as she rolls over (radians from north; none: bRolls false). */
+			int Act = 0;
+			double Takes = 0.0, Rises = 0.0, Falls = 0.0;
+			bool bRolls = false;
+			/** LastOf: how she goes, the seconds of her end that have run (at its own pace) and that pace. */
+			ShipEnd::Hers Ends;
+			double Since = 0.0, Slow = 1.0;
 		};
 		struct Take
 		{
@@ -166,7 +206,14 @@ namespace SeaDirector
 			double Lens0 = 42.0, Lens1 = 42.0;
 			/** What it looks at: metres along her course from her middle, metres up, and in the end this share of the way to With. */
 			double Ahead = 0.0, LookUp0 = 12.0, LookUp1 = 12.0, Toward = 0.0;
-			/** Passing, Bow: the boat lies still here (metres from north and east of the board's corner). */
+			/** LastOf: the same in the end. */
+			double Ahead1 = 0.0;
+			/** Shoulder: this share of the way to With from the beginning. */
+			double Toward0 = 0.0;
+			/** Sweep: metres ahead of her middle at the beginning and at the end, and to starboard of her middle line; the way it looks
+			 * in the end (radians from her bow). */
+			double Fore0 = 0.0, Fore1 = 0.0, Beside0 = 0.0, Beside1 = 0.0, High = 30.0, Ends = 0.0;
+			/** Passing, Bow, LastOf, Blast: the boat lies still here (metres from north and east of the board's corner). */
 			double StillX = 0.0, StillY = 0.0;
 			/** Bridge: metres to starboard of her middle line the camera stands (Ahead of her middle), and how far it looks down
 			 * (degrees); Bear is then off her bow and not from north. */
@@ -188,11 +235,17 @@ namespace SeaDirector
 		void Idles(const SeaLiveEye::Seen& In, double Since, std::vector<Beat>& Out) const;
 		/** How much of both fleets stands in a shot's last picture: more for his own. */
 		double Fleets(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
+		/** How far other hulls run into hers, seen through a long glass (0: she stands alone). */
+		double Beside(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		/** How good a line the ships make in a shot's last picture: each that stands whole in it and clear of the nearer ones. */
 		double Line(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		bool Begin(const SeaLiveEye::Seen& In, const Beat& From);
 		/** What of her crew is worth a shot, and that shot, if there is a place for a camera. */
 		void Crews(const SeaLiveEye::Seen& In, std::vector<Beat>& Out) const;
+		/** The ships going down whose last minute is on or near. */
+		void Dies(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
+		/** Men in the water and what they hold on to, between a camera on the water and what it looks at. */
+		static double People(const SeaLiveEye::Seen& In, const Vec& Eye, const Vec& At, double Lens);
 		bool Among(const Beat& From, Take& Out);
 		SeaLiveEye::Shot AmongThem(double U, double Dt);
 		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
@@ -235,6 +288,11 @@ namespace SeaDirector
 		double CrewAt = -1.0e9;
 		double Silent = 0.0; // (for so long the gun filmed has not fired)
 		std::vector<int> Left;
+		/** When each ship's end began (the show's word), the acts of theirs already shown (ship's key times 2 and the act), and how
+		 * many pictures small ships' ends have had. */
+		std::map<int, std::pair<double, std::string>> EndsAt;
+		std::vector<int> Acted;
+		int SmallEnds = 0;
 		Aboard::Frame Deck;
 		unsigned Turn = 0;
 	};

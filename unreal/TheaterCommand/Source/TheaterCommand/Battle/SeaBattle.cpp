@@ -2033,6 +2033,20 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaAboard=1 refused: it films the living crews, and -TheaterSeaGrand=1 and -TheaterSeaDeckCrew=1 are not both on. Taken as off."));
 		}
 	}
+	// (and a ship filmed until the sea has closed over her, a magazine seen whole, the long glasses, the sweep at the beginning:
+	// all of them the film camera's)
+	{
+		bool bRefused = false;
+		FilmDoom.Reset();
+		if (SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaEpic=", GrandBody.IsValid(), &bRefused))
+		{
+			WatchEnds();
+		}
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaEpic=1 refused: its shots are the grand film's, and -TheaterSeaGrand=1 is not on. Taken as off."));
+		}
+	}
 	CrewsLeaving.Reset();
 	OverRail.Reset();
 	CrewsToldAt = -1.0;
@@ -2238,6 +2252,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->LayOver(TEXT("battle-fx-ship-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near (-TheaterSeaGuns=1, release 2)"));
 	}
+	// (the film stays with a sinking ship from low on the water: what is painted about her would read as cotton wool there)
+	if (FilmDoom.IsValid())
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-end.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: steam, boiling water and a sinking ship's last breath of filmed water (-TheaterSeaEpic=1, release 2)"));
+	}
 	// (anti-aircraft bursts out of the filmed smoke, as the air battles have them: the painted ones stood over the sea as a
 	// row of round dots, the MacBook Air's pictures of 25 December. Read by the kit only with the film's sheet)
 	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaOldFlakPuffs")))
@@ -2334,6 +2354,8 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// (and a ship lost to fire ablaze from end to end, the fire going with her, and every hit on a ship a ball of fire:
 		// -TheaterSeaStruck=1)
 		Stage->SetWholeFires(bStruck, bStruck);
+		// (and her last air as the sea closes over her: -TheaterSeaEpic=1)
+		Stage->LastBreath(FilmDoom.IsValid());
 		// (and a blow rolls and shakes the ship it strikes, on top of how the show has her ride: -TheaterSeaRock=1)
 		Stage->SetRocking(bRock, true);
 		if (bRock)
@@ -8442,6 +8464,7 @@ void ASeaBattle::AimEye()
 		// what stands above is only the whole battle's)
 		LiveAim(S.Show, S.BattleT, From, To, Lens, bFreeCut);
 		S.Show.Columns.Kept = GrandKept;
+		S.Show.Columns.KeptWithin = GrandKeptWithin;
 		bFreeNow = true;
 		UnderWindow = INDEX_NONE;
 		EyeSubject = FreeHero;

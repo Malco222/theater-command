@@ -3596,6 +3596,12 @@ namespace TheaterFx
 			}
 			Bits.push_back(B);
 		}
+		if (bBoil && bFilmWater && bFilmSmoke && NumOf("film_boil", 0.0, 0.0, 1.0) > 0.0)
+		{
+			// (film_boil: the domes and all that follows them, out of filmed water)
+			FilmBoil(T0, At, H, HeadR, OwnP, WaterCol, WetCol, D);
+			return;
+		}
 		if (bFilmWater && Look && !bBoil)
 		{
 			// (SetFilmWater: all that stands and falls over that foam is one filmed piece. One thrown up against a ship's side
@@ -14529,6 +14535,7 @@ namespace TheaterFx
 		const Span CapLife = Range(P + "cap_life_s", 3.0, 6.0);
 		R.CapLife.A = Safe(CapLife.A, 0.2, 60.0, 3.0);
 		R.CapLife.B = std::max(R.CapLife.A, Safe(CapLife.B, 0.2, 60.0, 6.0));
+		R.Film = Safe(Num(P + "filmed", 0.0), 0.0, 1.0, 0.0); // ("filmed" and not "film": that one is the hatches' smoke, bSmoke above)
 		return R;
 	}
 
@@ -14538,6 +14545,11 @@ namespace TheaterFx
 		// third of its life, widening as it goes, then hangs, lifts a little and leans with the wind while it loses its
 		// heart and evaporates: white that rises fast and vanishes, never a bank. Clear at the mouth, where dry steam is
 		// not yet seen. Few live long, so its top is torn into rags
+		if (R.Film > 0.0 && bFilmSmoke)
+		{
+			SteamFilm(T, At, WayIn, Reach, Across, Push, R, D);
+			return;
+		}
 		const Vec Way = WayIn.Unit(ZUp);
 		const Vec SideA = Way.Cross(std::fabs(Way.Z) < 0.9 ? ZUp : Vec(1.0, 0.0, 0.0)).Unit(Vec(1.0, 0.0, 0.0));
 		const Vec SideB = Way.Cross(SideA).Unit(Vec(0.0, 1.0, 0.0));
@@ -14652,6 +14664,52 @@ namespace TheaterFx
 			J.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			Bits.push_back(J);
 		}
+	}
+
+	void Battle::SteamFilm(double T, const Vec& At, const Vec& WayIn, double Reach, double Across, double Push, const SteamRow& R, Dice& D)
+	{
+		// A rag of steam out of the filmed smoke (a row's film; 25 December 2026: seen from 150 m, low on the water beside a
+		// ship going down, SteamRag's soft discs were a heap of white balls of cotton wool). The same steam: thrown narrow and
+		// fast out of the mouth and stopped by the air in half a second, then a white cloud that boils up, leans down the wind
+		// and thins into the air from its edges in. rag: how wide a piece rolls up, a share of the reach
+		const Vec Way = WayIn.Unit(ZUp);
+		const Vec SideA = Way.Cross(std::fabs(Way.Z) < 0.9 ? ZUp : Vec(1.0, 0.0, 0.0)).Unit(Vec(1.0, 0.0, 0.0)), SideB = Way.Cross(SideA).Unit(Vec(0.0, 1.0, 0.0));
+		const double Round_ = D.U(0.0, 2.0 * Pi), Off = Radians(0.5 * R.Cone) * std::sqrt(D.U());
+		const Vec Out_ = SideA * std::cos(Round_) + SideB * std::sin(Round_);
+		const Vec Dir = (Way * std::cos(Off) + Out_ * std::sin(Off)).Unit(Way);
+		const double Far = std::max(0.05, Reach * Push * std::sqrt(D.U(0.12, 1.0))), Rolls = std::max(0.3 * Across, Reach * R.Rag * D.U(0.7, 1.25) * (0.45 + 0.55 * Push));
+		Bit B;
+		B.Film = 2;
+		B.FilmFlip = D.U() < 0.5;
+		B.FilmFrom = D.U(0.0, 0.2 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+		B.Born = T;
+		B.Life = std::max(0.5, R.Life.Pick(D) * (0.55 + 0.45 * Push));
+		B.FadeIn = 0.1;
+		B.From = At + Out_ * (0.25 * Across * std::sqrt(D.U())) + Dir * R.Gap;
+		B.Drag = 2.4;
+		B.Vel = Dir * (Far * B.Drag);
+		B.Rise = R.Rise * D.U(0.7, 1.3);
+		B.Gravity = 0.5 * B.Rise / B.Life; // (it cools)
+		B.Windage = std::min(1.1, R.Windage * D.U(0.85, 1.1));
+		B.R0 = std::max(0.05, 0.5 * R.Mouth * Across);
+		B.RMid = std::max(B.R0, Rolls);
+		B.R1 = B.RMid * D.U(1.6, 2.3);
+		B.GrowBy = std::min(1.0, 0.4 * B.Life);
+		B.GrowEarly = 0.65;
+		B.Grow = 0.75;
+		B.Col = R.Col * D.U(0.94, 1.0);
+		B.Col2 = R.Old * D.U(0.94, 1.0);
+		B.Alpha = R.Alpha * D.U(0.8, 1.0) * (0.55 + 0.45 * Push);
+		B.Hold = 1.0;
+		B.FilmThins = D.U(0.08, 0.3);
+		B.Turn = D.U(-Pi, Pi);
+		B.FilmHotS = 0.3; // (LayBlast's light, its own white: LaySmokeFilm's is a burning oil's black)
+		B.FilmPaint = 1.0;
+		B.FilmRollS = 1.4;
+		B.FilmSeat = Vec(B.From.X, B.From.Y, Height(B.From.X, B.From.Y));
+		B.LeastPx = 1.5;
+		B.LeastKeep = 0.4;
+		Bits.push_back(B);
 	}
 
 	void Battle::Steam(double Now, int Id, const Vec& At, const Vec& WayIn, double Across, double Seconds, const char* Kind)
@@ -18153,6 +18211,92 @@ namespace TheaterFx
 		return std::min(At * (WaterFrames - 1), WaterFrames - 1.01);
 	}
 
+	void Battle::FilmBoil(double T0, const Vec& At, double High, double Reach, const std::string& P, const Rgb& Water, const Rgb& Foot, Dice& D)
+	{
+		// The sea boiling over a ship as she goes under it (a size's spout.film_boil; 25 December 2026: low over the water and
+		// 150 m off, Spout's domes were white balls of cotton wool lying on it). Her air comes up in gusts for boil_s seconds:
+		// low rags of water torn up everywhere across the patch (rags), here and there a jet of water and air (jets), between
+		// them the sea beaten to white lace, which spreads and breaks up (lace), and off the top of it all a mist down the
+		// wind (mist). The first two are the filmed column of water, low and wide or high and narrow, the others the filmed
+		// smoke in the water's white, as a big gun's blast lays it on the sea (GunBlast)
+		auto Many = [&](const char* Key, double A, double B)
+		{
+			const Span S = Range(P + Key, A, B);
+			const int Least = static_cast<int>(SafeNum(S.A, 0.0, 60.0, A));
+			return D.Whole(Least, std::max(Least, static_cast<int>(SafeNum(S.B, 0.0, 60.0, B))));
+		};
+		const double Boils = SafeNum(Num(P + "boil_s", 7.0), 0.2, 60.0, 7.0), LaceAlpha = SafeNum(Num(P + "lace_alpha", 0.75), 0.0, 1.0, 0.75), MistAlpha = SafeNum(Num(P + "mist_alpha", 0.4), 0.0, 1.0, 0.4);
+		const Span LaceS = Range(P + "lace_s", 9.0, 16.0), MistS = Range(P + "mist_s", 4.0, 8.0);
+		// (two and more gusts of air, and most of what comes up comes with one of them)
+		const int Gusts = 1 + static_cast<int>(Boils / 3.0);
+		auto Gust = [&]() { return T0 + (D.Whole(0, Gusts - 1) + D.U() * D.U()) * Boils / Gusts; };
+		auto Place = [&](double Least, double Most)
+		{
+			const double Way = D.U(0.0, 2.0 * Pi), Off = Reach * (Least + (Most - Least) * std::sqrt(D.U()));
+			return Vec(At.X + std::cos(Way) * Off, At.Y + std::sin(Way) * Off, 0.0);
+		};
+		const int NLace = Many("lace", 3.0, 5.0), NRags = Many("rags", 9.0, 13.0), NJets = Many("jets", 2.0, 4.0), NMist = Many("mist", 2.0, 4.0);
+		for (int I = 0; I < NLace + NMist; ++I)
+		{
+			const bool bLies = I < NLace;
+			const Vec Spot = Place(0.0, bLies ? 0.8 : 0.7);
+			const double Sea = Height(Spot.X, Spot.Y);
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = Vec(Spot.X, Spot.Y, Sea);
+			B.From = Vec(Spot.X, Spot.Y, Sea + (bLies ? 0.0 : 0.3 * High));
+			B.bAfloat = bLies; // (afloat and standing, LayBlast tears it as spray: hard white scraps against her side)
+			B.bFilmLies = bLies;
+			B.Born = bLies ? T0 + 0.6 * Boils * D.U() * D.U() : Gust() + 0.4;
+			B.Life = SafeNum((bLies ? LaceS : MistS).Pick(D), 0.2, 120.0, 8.0);
+			B.FadeIn = bLies ? 0.7 : 0.5;
+			B.RMid = Reach * (bLies ? D.U(0.38, 0.6) : D.U(0.3, 0.5));
+			B.R0 = 0.35 * B.RMid;
+			B.R1 = B.RMid * (bLies ? D.U(1.3, 1.7) : D.U(1.8, 2.6));
+			B.GrowBy = std::min(bLies ? 2.2 : 1.6, 0.4 * B.Life);
+			B.GrowEarly = 0.6;
+			B.Grow = 0.8;
+			B.FilmFlat = bLies ? 1.0 : D.U(0.4, 0.62);
+			B.Rise = bLies ? 0.0 : D.U(0.2, 0.7);
+			B.Windage = bLies ? 0.0 : D.U(0.6, 0.85);
+			B.Col = B.Col2 = Water * (bLies ? D.U(0.86, 0.96) : D.U(0.84, 0.96));
+			B.Alpha = bLies ? LaceAlpha * D.U(0.8, 1.0) : 0.9;
+			B.FilmVeil = bLies ? 1.0 : MistAlpha * D.U(0.7, 1.0);
+			B.Hold = bLies ? 0.25 : 1.0;
+			B.FilmThins = bLies ? 0.35 : 0.02;
+			B.Turn = bLies ? D.U(-Pi, Pi) : D.U(-0.15, 0.15);
+			B.FilmHotS = 0.3;
+			B.FilmPaint = 1.0;
+			B.FilmRollS = bLies ? 4.0 : 1.6;
+			Bits.push_back(B);
+		}
+		for (int I = 0; I < NRags + NJets; ++I)
+		{
+			const bool bJet = I >= NRags;
+			const Vec Spot = Place(0.0, bJet ? 0.55 : 1.0);
+			const double Its = High * (bJet ? D.U(0.9, 1.7) : D.U(0.22, 0.6)), Tall = Its * WaterTallM / WaterHighM;
+			Bit S;
+			S.Film = 5;
+			S.Born = Gust();
+			S.Life = WaterLastsS * std::sqrt(Its / WaterHighM) * D.U(1.0, 1.4);
+			S.R1 = 0.25 * Tall * (bJet ? D.U(0.75, 1.2) : D.U(1.8, 3.2));
+			S.R0 = S.R1 * D.U(0.9, 1.3);
+			S.FilmTall = 0.5 * Tall / S.R1;
+			S.Stretch = std::max(1.0, S.FilmTall) * 1.3;
+			S.From = Vec(Spot.X, Spot.Y, Height(Spot.X, Spot.Y) + 0.5 * Tall - Tall * WaterUnderM / WaterTallM);
+			S.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
+			S.FilmFlip = D.U() < 0.5;
+			S.FilmLean = Vec(Wind.X, Wind.Y, 0.0) * 0.12 + Vec(D.Bell(), D.Bell(), 0.0) * (0.12 * High);
+			S.bAfloat = true;
+			S.Col = Water;
+			S.Col2 = Water.Mix(Foot, bJet ? 0.6f : 0.35f);
+			S.Alpha = D.U(0.75, 1.0);
+			Bits.push_back(S);
+		}
+	}
+
 	int Battle::LayColumn(int Slot, const Bit& B, double Now, const View& Eye)
 	{
 		const double Age = Now - B.Born;
@@ -18979,7 +19123,7 @@ namespace TheaterFx
 		const double A = Veil * Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
 		{
-			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5), Come, Old, Eaten, Dark, Lit, Eye);
+			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5) * B.FilmVeil, Come, Old, Eaten, Dark, Lit, Eye);
 		}
 		// (it stands on the sea and is never cut by it)
 		const double Low = std::max(Height(At.X, At.Y), B.FilmFloor) + 0.8 * Half;
