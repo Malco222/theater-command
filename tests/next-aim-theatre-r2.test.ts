@@ -205,14 +205,15 @@ describe('the outbreak of war', () => {
     expect(aimNews(g)).toEqual([
       "Finland's next aim is set: New research.",
       'Finland\'s next aim "New research" is set aside: the war has come.',
-      "Finland's next aim is set: Take Belomorsk.",
+      // (It was "Take Belomorsk", beside a red band that said "Finland can fall next month": the Mac's night of 25 December 2026.)
+      "Finland's next aim is set: Hold Helsinki.",
     ]);
     expect(cards.filter((c) => /AIM/.test(c.title) || /set aside/.test(c.text))).toEqual([]);
     // (The third round's find 8, the same day: the front with the Soviet Union is noted as one that stood when this aim was laid.)
     expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row', 'aim:vs:SOV']);
     // (the new aim's clock runs from the month the war came, and no campaign is offered to a small country)
-    expect([g.flags['aim:laid'], g.flags['aim:by']]).toEqual([4, 15]);
-    expect(aimView(g, 'FIN').id).toBe('take');
+    expect([g.flags['aim:laid'], g.flags['aim:by']]).toEqual([4, 7]);
+    expect(aimView(g, 'FIN').id).toBe('hold');
   }, 180000);
 });
 
