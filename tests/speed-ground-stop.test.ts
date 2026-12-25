@@ -101,7 +101,6 @@ describe('the stops while fine ground is modelled (groundstop.py)', () => {
 
 describe('the ground modelled with helpers of its own (tc.Speed.QuietModel 5)', () => {
   const head: string = readFileSync(`${game}/Source/TheaterCommand/Campaign/TheaterSpeed.h`, 'utf8');
-  const textures: string = readFileSync(`${game}/Source/TheaterCommand/Campaign/CampaignTextures.cpp`, 'utf8');
 
   it('comes switched off, and says how many helpers a sheet has', () => {
     expect(speed).toMatch(/TEXT\("tc\.Speed\.QuietModel"\), 0,/);
@@ -111,15 +110,15 @@ describe('the ground modelled with helpers of its own (tc.Speed.QuietModel 5)', 
   });
 
   it('keeps every loop of a sheet off the engine\'s workers: none on its way is left without the word', () => {
-    // (what a sheet's own thread calls: BuildOver, Build, and the pictures of PrepareFineSheet)
-    for (const file of ['CampaignGround.cpp', 'CampaignTerrain.cpp', 'CampaignTextures.cpp']) {
+    // (what a sheet's own thread calls: BuildOver and Build; the pictures' smaller copies are made on it alone, MakeLevels without bAside)
+    for (const file of ['CampaignGround.cpp', 'CampaignTerrain.cpp']) {
       const text: string = readFileSync(`${game}/Source/TheaterCommand/Campaign/${file}`, 'utf8');
       const loops = text.match(/(?<![\w:"])ParallelFor\(/g)?.length ?? 0;
       const words = text.match(/TheaterSpeed::ModelLoop\(/g)?.length ?? 0;
       expect(loops, file).toBeGreaterThan(0);
       expect(words, file).toBe(loops);
     }
-    expect(textures).toContain('TheaterSpeed::ModelLoop(EParallelForFlags::BackgroundPriority | EParallelForFlags::Unbalanced)');
+    expect(map).toContain('CampaignTextures::MakeLevels(Wide, High, Pixels, bColour, Sheet.Ahead.FindOrAdd(FName(Name)));');
     const snow = map.slice(map.indexOf('int32 ACampaignMapActor::MakeSnowMasksBeyond('), map.indexOf('void ACampaignMapActor::WintersBeyond('));
     expect(snow).toContain('}, TheaterSpeed::ModelLoop());');
     const asked = map.slice(map.indexOf('Sheet->Building = TheaterSpeed::ModelAside(Quiet,'));
