@@ -36,6 +36,7 @@ import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { landingsOn, noteSea } from './pledges';
+import { hitBackWatch } from './hitback';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -4050,6 +4051,8 @@ function localAttacks(g: Game, nat: string): void {
     const taken = best.battle ? resolveBattle(g, best.corps, best.target).taken : moveCorps(g, best.corps[0], best.target);
     if (!taken) failed.add(best.target.id);
     probed(g, nat, foe, P.step);
+    // (Armies under attack hit back, release 2, hitback.ts: for whoever measures. Nothing with that switch off.)
+    if (P.hit?.has(foe)) hitBackWatch.tell?.({ turn: g.turn, nat, what: 'local', enemy: foe });
     // (Countries take their chance, release 2, opening.ts: the player is told why his quiet front is struck. Nothing with that switch off.)
     if (P.seen?.has(foe)) openingTold(g, nat, P.seen.get(foe)!, best.target.id);
     if (taken && g.nations[nat].alive) support(g, nat, best.target);

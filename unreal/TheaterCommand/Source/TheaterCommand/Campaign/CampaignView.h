@@ -1793,6 +1793,10 @@ struct FCampaignView
 	bool bWarMeeting = false;
 	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
 	bool bSecondFront = false;
+	/** (Release 2, ownarmy.ts) 'An offensive needs an army of its own': an offensive on a front where a computer staff has no troops of its own does not hold its army. */
+	bool bOwnArmy = false;
+	/** (Release 2, hitback.ts) 'Armies under attack hit back': a computer staff that has been attacked strikes weak points at once and opens its general offensive when it sees places enough. */
+	bool bHitBack = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

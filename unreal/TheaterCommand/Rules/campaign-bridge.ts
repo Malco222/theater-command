@@ -142,6 +142,8 @@ import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '.
 import { meetingNow } from '../../../src/campaign/meetingtable';
 import { brokenWords, tableAct, tableRow } from './war-table';
 import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/campaign/secondfront';
+import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarmy';
+import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -1533,6 +1535,8 @@ function drawView(step = false) {
     warmeeting: meetingOn(s), // (release 2, meeting.ts: war meetings and messages to allies)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
     secondfront: secondFrontOn(s), // (release 2, secondfront.ts: the second front comes when the map says so)
+    ownarmy: ownArmyOn(s), // (release 2, ownarmy.ts: an offensive needs an army of its own)
+    hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
@@ -14129,6 +14133,22 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = secondFrontHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'ownarmyrule') {
+    // (Release 2, ownarmy.ts: an offensive on a front where a computer staff has no troops of its own does not hold its army.
+    // The allied meetings thread's find of 25 December 2026, traced by the computer opponent thread.) In any month.
+    const on = part[1] === 'on';
+    ok = setOwnArmy(s, on);
+    note = ownArmyHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'hitbackrule') {
+    // (Release 2, hitback.ts: a computer staff that has been attacked strikes weak points at once and widens what works
+    // into its general offensive. The computer opponent thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setHitBack(s, on);
+    note = hitBackHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'twooceansrule') {
     // (Release 2, twooceans.ts: computer America goes on raising an army after its lost garrisons have come home.
     // The Pacific playtest's find of 24 December 2026.) In any month.
@@ -15748,6 +15768,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   coastheldrule: (s) => setCoastHeld(s, true),
   // (Release 2, secondfront.ts: the second front comes when the map says so; switched in any month.)
   secondfrontrule: (s) => setSecondFront(s, true),
+  // (Release 2, ownarmy.ts: an offensive needs an army of its own; switched in any month.)
+  ownarmyrule: (s) => setOwnArmy(s, true),
+  // (Release 2, hitback.ts: armies under attack hit back; switched in any month.)
+  hitbackrule: (s) => setHitBack(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
   twooceansrule: (s) => setTwoOceans(s, true),
   dummyrule: (s) => setDummyRule(s, true),

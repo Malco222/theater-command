@@ -80,6 +80,7 @@ import { gateViews, type GateView } from './gates';
 import { SIEGE, apOutOfTown, fieldCtrl, garrison, garrisonOf, guardMen, pocketView, previewSally, previewStorm, sally, siegeRules, siegeView, siegesNow, storm, takeField, townHeld, whyNotGarrison, whyNotSally, whyNotStorm, whyNotTakeField, type PocketView, type SiegeView } from './siege';
 import { loadGame, saveGame } from './save';
 import { RIVALS, characterOf, effortsOf, lodgment, ops, plansKnown, quietNews, rearMonth, rivalRules, stalemates, type Character } from './staff';
+import { wordIdle } from './ownarmy';
 import {
   orderWreckPrize, prizeIncome, prizeMarks, prizesAt, scorchPolicy, setBurnOrder, setScorchPolicy, whyNotWreck,
   type PrizeIncome, type PrizeKind, type PrizeMark, type PrizesView, type ScorchPolicy,
@@ -2974,9 +2975,13 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   if (source) {
     for (const e of n.atWar) {
       // (The far-side fronts' word is kept under a key of its own, staff.ts `farWordKey`: never written with the far side off.)
-      const since = Object.keys(g.flags).filter((k) => k === `st:on:${nat}:${e}` || k === `st:on:${nat}:${e}:far` || k.startsWith(`st:on:${nat}:${e}:t`)).reduce((s, k) => Math.max(s, g.flags[k]), 0);
+      const keys = Object.keys(g.flags).filter((k) => k === `st:on:${nat}:${e}` || k === `st:on:${nat}:${e}:far` || k.startsWith(`st:on:${nat}:${e}:t`));
+      const since = keys.reduce((s, k) => Math.max(s, g.flags[k]), 0);
+      // (ownarmy.ts: with that rule on, a word under which the staff's main army was given no orders at its last move,
+      // having no troops of its own on any front it covers, is none the player is told of. An army apart has its own.)
+      const idle = wordIdle(g, nat, e) && !keys.some((k) => k.startsWith(`st:on:${nat}:${e}:t`) && g.flags[k] > 0);
       // (Only one that is being fought: opened lately, or with a battle of its own in the last three months.)
-      if (since && g.nations[e]?.alive && (g.turn - since <= 3 || g.turn - (n.lastFight[e] ?? -99) <= 3)) offensives.push({ enemy: e, since });
+      if (since && !idle && g.nations[e]?.alive && (g.turn - since <= 3 || g.turn - (n.lastFight[e] ?? -99) <= 3)) offensives.push({ enemy: e, since });
     }
   }
   const cap = n.capital >= 0 ? g.regions[n.capital].name : 'its capital';
