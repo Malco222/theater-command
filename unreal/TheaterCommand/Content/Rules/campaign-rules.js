@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b70157372 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6397e2102 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -100743,6 +100743,23 @@
       r.since = g2.turn;
     }
   }
+  function followersInto(g2, nat, into2) {
+    const all = new Set(into2), out = [];
+    if (!worldOn(g2) || (g2.flags.dom ?? 0) > 0) return out;
+    for (let moved = true; moved; ) {
+      moved = false;
+      const next = Object.entries(WORLD.follow).filter(([id, of2]) => {
+        const n = g2.nations[id];
+        return all.has(of2) && !!n?.alive && id !== g2.human && !!g2.nations[of2]?.alive && allied(g2, id, of2) && !n.atWar.includes(nat) && !allied(g2, id, nat) && !truceBars(g2, id, nat);
+      }).map(([id, of2]) => ({ nat: id, of: of2 }));
+      for (const x of [...next, ...clientsInto(g2, nat, all)]) if (!all.has(x.nat)) {
+        all.add(x.nat);
+        out.push(x);
+        moved = true;
+      }
+    }
+    return out;
+  }
   function worldMonth(g2) {
     if (!worldOn(g2) || (g2.flags.dom ?? 0) > 0) return;
     clientMonth(g2);
@@ -101025,6 +101042,10 @@
     g2.supplyDirty = true;
     if (!quiet2) headline(g2, "war", `${theName(E, true)} is at war with ${theName(P2)}: war on ${theName(C5)} is war on ${theName(P2)}.`, patron);
     return true;
+  }
+  function clientsInto(g2, e, into2) {
+    if (!ANY || !farOn(g2)) return [];
+    return Object.entries(CLIENTS).filter(([c, row2]) => into2.has(row2.patron) && !into2.has(c) && row2.wars.includes(e) && !g2.nations[c]?.atWar.includes(e) && tieHolds(g2, c, row2.patron) && !sameSide(g2, c, e)).map(([c, row2]) => ({ nat: c, of: row2.patron }));
   }
   function clientMonth(g2, quiet2 = false) {
     if (!ANY || !farOn(g2)) return;
@@ -149373,17 +149394,22 @@
     return v;
   }
   function foesBeside2(g2, me, reg, seen2, own2 = false, but = -1) {
-    const threat2 = (u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, me) && (!gunsRule(g2) || fights(u));
     const out = { n: 0, weight: 0 };
     for (const j of own2 ? [reg, ...g2.regions[reg].nb] : g2.regions[reg].nb) {
-      if (!seen2[j] || j === but) continue;
-      const there2 = g2.regions[j].units.filter(threat2);
-      out.n += there2.length;
-      out.weight += weight7(g2, there2);
-      for (const x of ghostAt(g2, j, me)?.list ?? []) if (atWar(g2, x.nat, me)) {
-        out.n += x.corps;
-        out.weight += x.divs;
-      }
+      if (j === but) continue;
+      const there2 = foesIn(g2, me, j, seen2);
+      out.n += there2.n;
+      out.weight += there2.weight;
+    }
+    return out;
+  }
+  function foesIn(g2, me, reg, seen2) {
+    if (!seen2[reg]) return { n: 0, weight: 0 };
+    const there2 = g2.regions[reg].units.filter((u) => !u.dead && u.kind !== "fort" && atWar(g2, u.nat, me) && (!gunsRule(g2) || fights(u)));
+    const out = { n: there2.length, weight: weight7(g2, there2) };
+    for (const x of ghostAt(g2, reg, me)?.list ?? []) if (atWar(g2, x.nat, me)) {
+      out.n += x.corps;
+      out.weight += x.divs;
     }
     return out;
   }
@@ -149464,6 +149490,11 @@
             } else if (near2.some((r) => !heldNow(g2, r, { id: v.go[0].id, to: most.to }))) v.go = [];
           }
         }
+        const home2 = g2.regions[a.reg], able2 = v.go.filter(fights);
+        if (able2.length > 1 && (home2.vp > 0 || home2.cap || (home2.fac ?? 0) > 0) && ![...home2.units, ...home2.garr ?? []].some((u) => !u.dead && allied(g2, u.nat, me) && !v.go.includes(u))) {
+          const least = able2.sort((p, q) => p.divs * p.str - q.divs * q.str || p.id - q.id)[0];
+          v.go = v.go.filter((c) => c !== least);
+        }
         if (!v.go.some(fights)) v.go = [];
       }
       free2.set(a.reg, v);
@@ -149492,13 +149523,18 @@
       by2.set(j, x.a);
       spare2.set(x.a.reg, spareOf2(x.a).filter((c) => c !== able2[0]));
     }
-    const waits4 = /* @__PURE__ */ new Set();
+    const leads = (j, from2) => beside(j).n > 0 || g2.regions[j].nb.some((k) => k !== from2 && !by2.has(k) && !g2.regions[from2].nb.includes(k) && atWar(g2, me, g2.regions[k].ctrl));
+    const waits4 = /* @__PURE__ */ new Set(), ends = /* @__PURE__ */ new Set();
     for (const a of new Set(by2.values())) {
       if (fairFor(g2, me, a, air2, asked4)?.what) {
         if (spareOf2(a).length) waits4.add(a.reg);
         continue;
       }
-      const mine6 = [...by2].filter(([, x]) => x.reg === a.reg).map(([j]) => j);
+      const mine6 = [...by2].filter(([j, x]) => x.reg === a.reg && leads(j, a.reg)).map(([j]) => j);
+      if (!mine6.length) {
+        if (spareOf2(a).length) ends.add(a.reg);
+        continue;
+      }
       for (const c of spareOf2(a)) {
         const to = mine6.filter((j) => roomForAll(g2, g2.regions[j], [...given3.get(j), c]) && open4.get(j).some((x) => x.a.reg === a.reg && x.can.includes(c))).sort((p, q) => beside(q).weight - weight7(g2, given3.get(q)) - (beside(p).weight - weight7(g2, given3.get(p))) || p - q)[0];
         if (to !== void 0) given3.get(to).push(c);
@@ -149513,7 +149549,7 @@
     for (const [to, cs] of given3) {
       const from2 = by2.get(to).reg, foe = beside(to), leaving2 = new Set([...given3].filter(([j]) => by2.get(j).reg === from2).flatMap(([, x]) => x));
       const stay = g2.regions[from2].units.filter((u) => !u.dead && u.kind !== "fort" && (u.nat === me || u.joint === me) && !leaving2.has(u)).length;
-      out.goals.push({ to, from: from2, go: cs.map((c) => c.id), stay, keep: !stay ? "" : waits4.has(from2) ? "attack" : "guard", foes: foe.n, risky: foe.weight > OUTWEIGHED * weight7(g2, cs), gates: gates.has(to) });
+      out.goals.push({ to, from: from2, go: cs.map((c) => c.id), stay, keep: !stay ? "" : waits4.has(from2) ? "attack" : ends.has(from2) ? "end" : "guard", foes: foe.n, risky: foe.weight > OUTWEIGHED * weight7(g2, cs), gates: gates.has(to) });
     }
     out.goals.sort((p, q) => Number(p.risky) - Number(q.risky) || Number(g2.regions[q.to].owner === me) - Number(g2.regions[p.to].owner === me) || (g2.regions[q.to].fac ?? 0) - (g2.regions[p.to].fac ?? 0) || p.to - q.to);
     for (const [j, why] of bar) out.left.push({ to: j, from: open4.get(j)[0].a.reg, why });
@@ -149600,7 +149636,7 @@
   var walked = null;
   function whoGoes(s, x) {
     const n = x.go.length;
-    const stay = !x.stay ? "" : x.keep === "attack" ? `; ${x.stay} ${x.stay === 1 ? "stays" : "stay"} there, where an attack looks fair` : `, ${x.stay} ${x.stay === 1 ? "stays" : "stay"} on guard there`;
+    const stay = !x.stay ? "" : x.keep === "attack" ? `; ${x.stay} ${x.stay === 1 ? "stays" : "stay"} there, where an attack looks fair` : x.keep === "end" ? `; ${x.stay} ${x.stay === 1 ? "stays" : "stay"} there, since ${s.regions[x.to].name} leads no further` : `, ${x.stay} ${x.stay === 1 ? "stays" : "stay"} on guard there`;
     return `${corps(n)} from ${s.regions[x.from].name} ${n === 1 ? "walks" : "walk"} in${stay}.`;
   }
   var besideIt = (x) => !x.foes ? "" : `${x.foes === 1 ? "One enemy corps stands" : `${x.foes} enemy corps stand`} beside it${x.risky ? `, more than twice the weight of what would walk in. The press for all of them leaves this one to you` : ""}.`;
@@ -149646,7 +149682,7 @@
     if (n || f.left.length || done.length) {
       out.push({
         heading: `OPEN GROUND${n ? `  ·  ${n} PROVINCE${n === 1 ? "" : "S"}` : ""}`,
-        text: [...done, n ? "Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind." : done.length ? "No more open ground this month." : ""].filter(Boolean).join("\n"),
+        text: [...done, n ? "Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind, or where the ground leads no further." : done.length ? "No more open ground this month." : ""].filter(Boolean).join("\n"),
         rows: [
           ...shown3.map((x) => goalRow(s, up3, x)),
           ...n > shown3.length ? [line(`${n - shown3.length} more`, [`${names(s, f.goals.slice(ROWS4).map((x) => x.to), 6)}.`])] : [],
@@ -158183,12 +158219,11 @@
     for (const j of s.regions[to].nb) {
       const r = s.regions[j];
       if (r.ctrl === me || allied(s, r.ctrl, me) || !atWar(s, me, r.ctrl)) continue;
-      const k = knownHolders(s, j, seen2);
-      if (k === null) blind++;
-      else if (k.length) {
-        n += k.length;
+      const m = foesIn(s, me, j, seen2).n;
+      if (m) {
+        n += m;
         at5.push(r.name);
-      }
+      } else if (knownHolders(s, j, seen2) === null) blind++;
     }
     const known = n ? `Your reports show ${n} enemy corps beside it, at ${listNames2(at5)}.` : "Your reports show no enemy corps beside it.";
     return blind ? `${known} ${blind === 1 ? "One enemy province beside it is" : `${blind} enemy provinces beside it are`} out of your sight.` : known;
@@ -160477,6 +160512,11 @@ ${next.text}` : ""}` : next ? next.also : "";
       const dry = dryWar(s, [on2]);
       const follow3 = dry ? dry.enemies.filter((x) => !f.league.includes(x) && x !== f.patron && allied(s, x, on2)) : [];
       if (follow3.length) lines2.push(`${upFirst12(listOf11(follow3.map((x) => theName2(s, x))))} ${follow3.length === 1 ? "stands" : "stand"} with ${theName2(s, on2)} already and ${follow3.length === 1 ? "goes" : "go"} to war with you the same day, with ${divsOf2(follow3.reduce((sum4, id) => sum4 + fieldArmy(s, id), 0))} between them.`);
+      const later = dry ? followersInto(dry.war, s.human, [.../* @__PURE__ */ new Set([on2, ...f.league, ...dry.enemies, ...[...helps.values()].flat()])]) : [];
+      for (const of2 of new Set(later.map((x) => x.of))) {
+        const who = later.filter((x) => x.of === of2).map((x) => x.nat), one2 = who.length === 1;
+        lines2.push(`${upFirst12(listOf11(who.map((x) => theName2(s, x))))} ${one2 ? "follows" : "follow"} ${theName2(s, of2)} into it before the month is out, with ${divsOf2(who.reduce((sum4, id) => sum4 + fieldArmy(s, id), 0))}${one2 ? "" : " between them"}.`);
+      }
       if (dry?.allies.length) lines2.push(`It puts you beside ${listOf11(dry.allies.map((x) => theName2(s, x)))}: ${dry.allies.length === 1 ? "it becomes your ally" : "they become your allies"} the same day.`);
     }
     const patron = f.patronSays;
@@ -161917,18 +161957,27 @@ ${next.text}` : ""}` : next ? next.also : "";
       ]
     };
   }
+  function warsGoOn(s) {
+    const foes = s.human ? s.nations[s.human].atWar.filter((x) => s.nations[x]?.alive) : [];
+    const all = foes.map((x) => theName2(s, x)), named8 = all.length > 6 ? [...all.slice(0, 5), `${inWords5(all.length - 5)} more`] : all;
+    return foes.length ? `You are still at war with ${listOf11(named8)}, and that war goes on.` : "";
+  }
   function lastActPage(s) {
     const act2 = lastAct(s);
     if (!act2 || !(act2.decided || act2.on)) return null;
     const board = standings(s);
     const up3 = humanUp(s);
+    const wholeDivs = (n) => {
+      const k = Math.max(n > 0 ? 1 : 0, Math.round(n));
+      return `${k.toLocaleString("en-US")} division${k === 1 ? "" : "s"}`;
+    };
     const row2 = (r) => ({
       nat: r.nat,
       title: r.you ? `${r.name} (you)` : r.name,
-      lines: [r.alive ? `${r.provinces} province${r.provinces === 1 ? "" : "s"}, ${pct15(r.share)} of the world. ${r.few ? `Fewer than ${r.divisions} divisions` : `${r.exact ? "" : "About "}${r.divisions} division${r.divisions === 1 ? "" : "s"}`}${r.income !== null ? `. Income ${Math.round(r.income * board.scale).toLocaleString("en-US")} a month` : ""}.` : `Fell in ${r.fell ? turnToDate(r.fell.turn).label : "the war"}${r.fell ? ` to ${theName2(s, r.fell.to)}` : ""}.`],
+      lines: [r.alive ? `${r.provinces} province${r.provinces === 1 ? "" : "s"}, ${pct15(r.share)} of the world. ${r.few ? `Fewer than ${r.divisions} divisions` : `${r.exact ? "" : "About "}${wholeDivs(r.divisions)}`}${r.income !== null ? `. Income ${Math.round(r.income * board.scale).toLocaleString("en-US")} a month` : ""}.` : `Fell in ${r.fell ? turnToDate(r.fell.turn).label : "the war"}${r.fell ? ` to ${theName2(s, r.fell.to)}` : ""}.`],
       buttons: []
     });
-    const top = [];
+    const top = [], goOn2 = act2.on || act2.winner ? "" : warsGoOn(s);
     let note4 = "";
     const world = board;
     const need = world.need ?? 0, laid = world.laid ?? 0;
@@ -161942,10 +161991,10 @@ ${next.text}` : ""}` : next ? next.also : "";
     } else if (act2.on) note4 = need > 0 ? `The last act began in ${turnToDate(act2.since).label}. Every alliance is dissolved and every nation still standing is at war with every other. ${act2.left} are left. The world goes to the last great power standing, once it holds ${needWords} of it: the countries still standing then lay down their arms.` : `The last act began in ${turnToDate(act2.since).label}. Every alliance is dissolved and every nation still standing is at war with every other. ${act2.left} are left. The last one standing wins the world.`;
     else {
       const why = whyNotOrderDomination(s);
-      note4 = `The war between the alliances is decided. You can take the victory and leave the world as it is, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the last nation standing wins. It cannot be undone.${act2.peace ? " You have taken the victory; the last act stays open to you." : ""}`;
+      note4 = `The war between the alliances is decided. You can take the victory and leave the world as it is, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the last nation standing wins. It cannot be undone.${act2.peace ? " You have taken the victory; the last act stays open to you." : ""}${goOn2 ? ` ${goOn2}` : ""}`;
       if (domAsked === 0) top.push({ label: "WORLD DOMINATION", act: "dom:ask", ok: up3 && why === null, tip: why ?? "Turn on every nation still standing. You will be asked twice whether you mean it.", danger: true });
       else top.push({ label: domAsked === 1 ? "YES, I MEAN IT" : "YES. BEGIN THE LAST ACT. IT CANNOT BE UNDONE", act: domAsked === 1 ? "dom:ask2" : "dom:yes", ok: up3 && why === null, tip: why ?? "", danger: true }, { label: "NO", act: "dom:no", ok: true, tip: "Leave things as they are." });
-      if (!act2.peace) top.push({ label: "TAKE THE VICTORY AND KEEP THE PEACE", act: "dom:peace", ok: up3, tip: "The war is won. The world stays as it is, and the last act can still be chosen in a later month." });
+      if (!act2.peace) top.push({ label: "TAKE THE VICTORY AND KEEP THE PEACE", act: "dom:peace", ok: up3, tip: `${goOn2 ? `The war between the alliances is won, and the world stays as it is. ${goOn2}` : "The war is won. The world stays as it is, and"}${goOn2 ? " The" : " the"} last act can still be chosen in a later month.` });
     }
     return {
       id: "lastact",
@@ -166859,7 +166908,7 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
     } else if (action === "dom:peace") {
       domAsked = 0;
       ok4 = orderKeepPeace(s);
-      note4 = ok4 ? "You take the victory, and the world stays as it is." : "";
+      note4 = ok4 ? ["You take the victory, and the world stays as it is.", warsGoOn(s)].filter(Boolean).join(" ") : "";
     }
     const news3 = s.headlines.slice(h0).map((h) => h.text);
     return { ok: ok4, note: news3.length ? news3.join(" ") : note4, fly: fly2, flies: fly2 ? [fly2] : [], open: "", view: view2() };
