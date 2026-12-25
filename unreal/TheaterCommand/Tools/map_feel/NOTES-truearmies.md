@@ -1,7 +1,7 @@
 # Armies in the field on the campaign map: what to run on the Mac (row `truearmies`)
 
-OFF as it comes. For the update after the one of Saturday 26 December 2026, and only once Brian has picked it on a card of the thread "Upgrade campaign map graphics". The terms: it stays only if it looks right and the map moves as smoothly
-as now on the MacBook Air. If not, leave it false and tell that thread, which tells Brian.
+ON as it comes, by Brian's pick of 25 December 2026, 21:31Z ("Show real tanks and soldiers", on a card of the thread "Upgrade campaign map graphics"), for the update after the one of Saturday 26 December. The terms: it stays only if it looks
+right and the map moves as smoothly as now on the MacBook Air. If not, set the row to false and tell that thread, which tells Brian.
 
 Code only: no content step, no new picture, no material, no import, no rules bundle, no `TC_REBUILD`.
 
@@ -24,7 +24,7 @@ And one march as a film, 24 pictures: `-TheaterTrueArmies "-TheaterLook=@731,858
 Beside the release 2 ship list, `-TheaterShots=<a folder for each>`, `-TheaterScreenSize=medium`, `-TheaterSpeedLog`, Brian's window (1441 by 878), charger in, screen lit and unlocked.
 The log of 1 must say `The campaign map's armies: standing in the field, and marching down its roads`, that of 2 `figures on painted discs`.
 
-## It stays off when
+## It goes off when
 1. In 005, 007, 009 or 010 a man or a vehicle hangs in the air, is sunk to the waist, lies on his side, stands in a river, in the sea or in a house, or is black or white; or a tank has no tracks, turret or gun.
 2. In 004 or 006 it is harder than in launch 2 to say where an army stands, whose it is and how strong it is, or khaki and grey men are lost on their ground.
 3. In 011 the troops crawl like ants as the camera moves, or a flag, a number, a name or a factory sign is harder to read than in launch 2.
