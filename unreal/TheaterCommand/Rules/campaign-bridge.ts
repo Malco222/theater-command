@@ -9474,16 +9474,25 @@ function fleetPage(s: Game, id: number): Page | null {
     };
   });
   // (Release 2, fleetattack.ts) The enemy fleets in its reach it can be sent straight at, each with its odds.
+  // (The Pacific playtest of 25 December 2026: "four presses lie between the row and the strike's card", most of them
+  // through a list of eleven kinds of raid for bombers on land.) A carrier fleet's strike aircraft can go for the same
+  // fleet: where its strike wing can still fly this month and that fleet is one it can strike, the row opens the
+  // strike's own card beside ATTACK.
+  const deck = s.airFleets.find((w) => w.ship === id && w.kind === 'bmr' && w.bmr >= 1 && w.flew !== s.turn && w.mission !== 'rest');
   const targets: PageRow[] = (o?.attack ?? []).map((t) => {
     const p = previewFleetAttack(s, id, t);
     const them = p?.theirs.fleets.find((x) => x.id === t);
+    const fromAir = !!deck && whyNotMission(s, deck, 'fleet', t) === null;
     // (1.5.3, playtest #25) A fleet only reported is in harbour, and no more: the map gives it no port.
     const where = p ? (p.where === 'harbour' ? `In harbour${them?.known === 'exact' ? ` at ${p.port}` : ''}.` : `At sea, ${seaWhere(p.zoneName)}.`) : '';
     return {
       nat: them?.nat ?? '', title: them?.name ?? 'An enemy fleet',
       // (1.5.3) Hopeless odds read "less than 0.1 to 1", not "0.0 to 1", as on the card.
       lines: [where, p?.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1.` : 'Its strength is not known.'].filter(Boolean),
-      buttons: [{ label: 'ATTACK', act: `open:fleetattack:${id}:${t}`, ok: up, tip: 'Shows the odds first. Or drop the fleet on theirs on the map.' }],
+      buttons: [
+        { label: 'ATTACK', act: `open:fleetattack:${id}:${t}`, ok: up, tip: 'Shows the odds first. Or drop the fleet on theirs on the map.' },
+        ...(fromAir ? [{ label: 'STRIKE FROM THE AIR', act: `open:plan:fleet:${t}:${deck!.id}`, ok: up, tip: 'Its strike aircraft go for that fleet, and its ships stay where they are. The card shows the chance and the losses before you give the order.' }] : []),
+      ],
     };
   });
   // (Release 2, shadow.ts) The enemy fleets it can be set to shadow: it follows one and reports where it goes.

@@ -4,6 +4,9 @@
 // war was decided for me". Where the rule reads, that fleet's aircraft wait for him: nothing is flown from it as his
 // month opens, the chief's list says when ships are in its reach, he plans the strike himself, and if he ends the month
 // with none planned his admirals fly it then.
+// (Played on 25 December 2026, and mended: the order to rest and refit, his way to hold the aircraft back, lasts until
+// he changes it; the row opens the strike's own card and says when the fleet in reach has carriers; shipping, which
+// the admirals fly anyway, has no row.)
 //
 // The scene is the playtester's own America, June 1943 (Tools/pacific_run/saves/usa-1943-06-carriers-wait.json.gz, the
 // switch on in the save): his admirals run the navy, he keeps the Pacific Carrier Fleet (5 carriers, off Wake Island)
@@ -15,10 +18,12 @@ import { readFileSync } from 'node:fs';
 // @ts-ignore node's own module, as above
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
+import * as carriers from '../src/campaign/carriers';
 import { decksWould, seaStaff } from '../src/campaign/carriers';
-import { decksFlyLate, decksRow, decksWaiting } from '../src/campaign/deckstaff';
+import { decksAtRest, decksFlyLate, decksRow, decksStayAtRest, decksWaiting } from '../src/campaign/deckstaff';
 import { DECKSWAIT, decksWait, decksWaitOn, decksWaitSet, setDecksWait } from '../src/campaign/deckswait';
 import { setDesk } from '../src/campaign/depth';
+import { planFleetAttack } from '../src/campaign/fleetattack';
 import { fleetsOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { beginHuman, endHuman, handBackFleet, humanUp, stepAI } from '../src/campaign/turn';
@@ -121,13 +126,35 @@ describe('as his month opens', () => {
 });
 
 describe('the chief\'s row', () => {
-  it('names what is in reach, says whose the aircraft are, and opens that fleet\'s aircraft', () => {
+  it('names what is in reach, says whose the aircraft are and how to hold them back, and opens the strike\'s own card', () => {
     const g = game();
-    const row = decksRow(g, 'USA')!;
-    expect(row).toMatchObject({ k: `page:wings:${kept(g).id}`, t: 'YOUR CARRIERS CAN STRIKE A FLEET', tone: 1 });
+    const row = decksRow(g, 'USA')!, b = decksWould(g, kept(g))!;
+    expect(row).toMatchObject({ k: `page:plan:fleet:${b.t}:${lead(g, kept(g)).id}`, t: 'YOUR CARRIERS CAN STRIKE A FLEET', tone: 1 });
     expect(row.t.length).toBeLessThanOrEqual(34);
-    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press opens them, and PLAN A STRIKE shows the chance and the losses before you give the order. End the month without one and your admirals fly it for you.');
+    expect(row.tip).toBe('The 4th Fleet is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press opens the strike\'s card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.');
     expect(row.tip).not.toMatch(/undefined|NaN|\{|\}|\bJAP\b|\bUSA\b/);
+  });
+
+  it('says so where the fleet in reach is one his side has identified and it has carriers', () => {
+    const g = game();
+    const b = decksWould(g, kept(g))!, x = g.fleets.find((f) => f.id === b.t)!;
+    x.ships.cv = 2;
+    const two = decksRow(g, 'USA')!;
+    expect(two.t).toBe('ENEMY CARRIERS IN REACH');
+    expect(two.tip.startsWith('The 4th Fleet, with 2 carriers, is off Wake Island, in reach of the Pacific Carrier Fleet. You keep that fleet')).toBe(true);
+    x.ships.cv = 1;
+    expect(decksRow(g, 'USA')!.tip.startsWith('The 4th Fleet, with 1 carrier, is off Wake Island')).toBe(true);
+  });
+
+  it('shipping alone has no row: his admirals fly that as he ends the month, and it was a chore to be asked', () => {
+    const g = game();
+    // (What his admirals would fly is asked of carriers.ts: here it answers with shipping in the fleet's own sea.)
+    const spy = vi.spyOn(carriers, 'decksWould').mockReturnValue({ m: 'strike', t: kept(g).zone });
+    try {
+      expect(decksWaiting(g, 'USA').map((w) => w.m)).toEqual(['strike']);
+      expect(decksRow(g, 'USA')).toBeNull();
+    } finally { spy.mockRestore(); }
+    expect(decksRow(g, 'USA')).not.toBeNull();
   });
 
   it('an enemy fleet only reported, not identified, is not named', () => {
@@ -141,7 +168,7 @@ describe('the chief\'s row', () => {
   });
 
   it('the rule\'s own titles fit the list', () => {
-    for (const k of ['rowFleet', 'rowHarbour', 'rowTrade'] as const) expect(DECKSWAIT.says[k].length, k).toBeLessThanOrEqual(34);
+    for (const k of ['rowFleet', 'rowCarriers', 'rowHarbour'] as const) expect(DECKSWAIT.says[k].length, k).toBeLessThanOrEqual(34);
     expect(DECKSWAIT.says.rowMany.replace('{n}', '3').length).toBeLessThanOrEqual(34);
   });
 });
@@ -192,6 +219,104 @@ describe('as he ends his month', () => {
   });
 });
 
+describe('he holds them back', () => {
+  it('the wings he has stood down on a fleet whose aircraft wait for him are noted before his staff\'s month and put back after it', () => {
+    const g = game(), w = lead(g, kept(g));
+    expect(decksAtRest(g)).toEqual([]);
+    w.mission = 'rest';
+    expect(decksAtRest(g)).toEqual([w.id]);
+    // (what his air staff does to every group as his month opens, air.ts airAI)
+    w.mission = 'support'; w.target = -1;
+    decksStayAtRest(g, [w.id]);
+    expect(w.mission).toBe('rest');
+    // one that has flown this month, or one in other orders, is left as it is
+    w.mission = 'support'; w.flew = g.turn;
+    decksStayAtRest(g, [w.id]);
+    expect(w.mission).toBe('support');
+    delete w.flew;
+    w.mission = 'fleet';
+    decksStayAtRest(g, [w.id]);
+    expect(w.mission).toBe('fleet');
+    // a fleet handed back to his admirals is theirs again, its aircraft too
+    w.mission = 'rest';
+    handBackFleet(g, kept(g).id);
+    expect(decksAtRest(g)).toEqual([]);
+    w.mission = 'support';
+    decksStayAtRest(g, [w.id]);
+    expect(w.mission).toBe('support');
+    // and nothing where the rule does not read
+    const off = game(false), v = lead(off, kept(off));
+    v.mission = 'rest';
+    expect(decksAtRest(off)).toEqual([]);
+    v.mission = 'support';
+    decksStayAtRest(off, [v.id]);
+    expect(v.mission).toBe('support');
+  });
+
+  it('through two whole months the order stands, nothing is flown from the fleet, and the row stays away', () => {
+    const g = game(), id = lead(g, kept(g)).id;
+    lead(g, kept(g)).mission = 'rest';
+    const n = g.airReports.length, h = g.headlines.length;
+    for (let k = 0; k < 2; k++) {
+      month(g);
+      const w = g.airFleets.find((x) => x.id === id)!;
+      expect([k, w.mission, w.flew === g.turn]).toEqual([k, 'rest', false]);
+      expect(decksRow(g, 'USA')).toBeNull();
+    }
+    expect(g.airReports.slice(n).filter((r) => r.attNat === 'USA' && r.att.some((u) => /Pacific Carrier Fleet/.test(u.fleet)))).toHaveLength(0);
+    expect(g.headlines.slice(h).filter((x) => /flew the Pacific Carrier Fleet's aircraft/.test(x.text))).toHaveLength(0);
+  }, 900_000);
+
+  it('switched off, his air staff takes the order away within a month, as it did', () => {
+    const g = game(false), id = lead(g, kept(g)).id;
+    delete g.flags.grounded;
+    lead(g, kept(g)).mission = 'rest';
+    month(g);
+    expect(g.airFleets.find((x) => x.id === id)!.mission).not.toBe('rest');
+  }, 900_000);
+});
+
+describe('the ATTACK card beside the strike', () => {
+  // (Played on 25 December 2026: the fleet's own page offers ATTACK beside STRIKE FROM THE AIR, and its card said "Your
+  // admiral would have offered battle at these odds anyway" of the 4th Fleet while it shadowed his carriers. Left to
+  // the admiral a shadow keeps its distance; the order caught it at once.)
+  const said = (g: Game, f: Fleet, x: Fleet): string => planFleetAttack(g, f.id, x.id)!.notes.find((n) => /admiral/.test(n))!;
+  const foe = (g: Game): Fleet => g.fleets.find((x) => x.id === decksWould(g, kept(g))!.t)!;
+
+  it('says of a fleet that shadows him that the admiral would not have caught it, and of two the same', () => {
+    const g = game(), f = kept(g), x = foe(g);
+    expect([x.name, x.shadow, planFleetAttack(g, f.id, x.id)!.enough]).toEqual(['4th Fleet', f.id, true]);
+    expect(said(g, f, x)).toBe('The 4th Fleet is a fast scouting force: left to your admiral at the month\'s end, it would most likely keep its distance. This order brings it to battle now.');
+    const twin = JSON.parse(JSON.stringify(x)) as Fleet;
+    twin.id = Math.max(...g.fleets.map((y) => y.id)) + 1;
+    twin.name = '6th Fleet';
+    g.fleets.push(twin);
+    expect(said(g, f, x)).toBe('The 4th Fleet and the 6th Fleet are fast scouting forces: left to your admiral at the month\'s end, they would most likely keep their distance. This order brings them to battle now.');
+  });
+
+  it('keeps the older words where any fleet he would meet is no shadow, where shadowing is switched off, and where the odds are against him', () => {
+    const old = 'Your admiral would have offered battle at these odds anyway: this fights it now, not at the month\'s end.';
+    const g = game(), f = kept(g), x = foe(g);
+    const twin = JSON.parse(JSON.stringify(x)) as Fleet;
+    twin.id = Math.max(...g.fleets.map((y) => y.id)) + 1;
+    twin.name = '6th Fleet';
+    delete twin.shadow;
+    g.fleets.push(twin);
+    expect(said(g, f, x)).toBe(old);
+    g.fleets.pop();
+    delete x.shadow;
+    expect(said(g, f, x)).toBe(old);
+    const off = game();
+    delete off.flags.shadow;
+    expect(said(off, kept(off), foe(off))).toBe(old);
+    const strong = game(), y = foe(strong);
+    y.ships.bb = 30;
+    y.ships.ca = 30;
+    expect(planFleetAttack(strong, kept(strong).id, y.id)!.enough).toBe(false);
+    expect(said(strong, kept(strong), y)).toBe('Your admiral would not offer battle at these odds (he wants 1.15 to 1 and has 0.1): it is your order, and it will be carried out.');
+  });
+});
+
 describe('through the 3D game\'s doorway', () => {
   it('the switch, the view\'s mark, the list\'s row, the fleet\'s line, and his own strike that ends the wait', () => {
     TC().load(scene);
@@ -207,13 +332,20 @@ describe('through the 3D game\'s doorway', () => {
     expect(on.note).toBe(DECKSWAIT.says.on);
     expect(TC().view().deckswait).toBe(true);
     const row = (TC().view().todo as { k: string; t: string; tone?: number }[]).find((r) => /YOUR CARRIERS CAN STRIKE/.test(r.t))!;
-    expect(row).toMatchObject({ k: `page:wings:${id}`, t: 'YOUR CARRIERS CAN STRIKE A FLEET', tone: 1 });
-    // The row's press opens a page the rules give.
-    expect((TC().page(`wings:${id}`) as { title: string }).title).toBe('THE AIRCRAFT OF THE PACIFIC CARRIER FLEET');
-    expect((TC().page(`fleet:${id}`) as { note: string }).note).toContain(DECKSWAIT.says.who);
-    // His own strike, planned from the fleet's aircraft with its card (airpages.ts 'raid:'): flown at once, and the wait is over.
     const g1 = loadGame(TC().save().text)!, wing = lead(g1, kept(g1)), target = decksWould(g1, kept(g1))!;
-    const went = TC().act(`raid:fleet:${target.t}:${wing.id}`);
+    expect(row).toMatchObject({ k: `page:plan:fleet:${target.t}:${wing.id}`, t: 'YOUR CARRIERS CAN STRIKE A FLEET', tone: 1 });
+    // The row's press opens the strike's own card, with the chance, the losses and its order on it.
+    type Card = { title: string; card: { kindLabel: string; verdict: string; what: string; fly: { label: string; act: string; ok: boolean } } };
+    const card = TC().page(row.k.slice(5)) as Card;
+    expect(card.title).toBe('FLEET STRIKE: THE 4TH FLEET');
+    expect(card.card).toMatchObject({ kindLabel: 'Strike a fleet', verdict: 'Very likely to succeed', what: '3 cruisers, 5 destroyers and 7 submarines', fly: { label: 'FLY THE RAID', act: `raid:fleet:${target.t}:${wing.id}`, ok: true } });
+    type Page = { note: string; sections: { heading: string; rows: { title: string; buttons: { label: string; act: string }[] }[] }[] };
+    expect((TC().page(`fleet:${id}`) as Page).note).toContain(DECKSWAIT.says.who);
+    // The same card stands beside ATTACK on the fleet's own page, for the fleet its ships could be sent at.
+    const foes = (): Page['sections'][number]['rows'] => (TC().page(`fleet:${id}`) as Page).sections.find((x) => x.heading === 'ENEMY FLEETS TO ATTACK')?.rows ?? [];
+    expect(foes().find((r) => r.title === '4th Fleet')!.buttons.map((b) => [b.label, b.act])).toEqual([['ATTACK', `open:fleetattack:${id}:${target.t}`], ['STRIKE FROM THE AIR', `open:plan:fleet:${target.t}:${wing.id}`]]);
+    // His own strike, planned with that card (airpages.ts 'raid:'): flown at once, and the wait is over.
+    const went = TC().act(card.card.fly.act);
     expect(went.ok).toBe(true);
     const g2 = loadGame(TC().save().text)!;
     // (A save keeps the newest 80 air reports: the strike is found by the report its order opens.)
@@ -221,6 +353,8 @@ describe('through the 3D game\'s doorway', () => {
     expect(g2.airReports.find((r) => r.id === Number(String(went.open).split(':')[1]))).toMatchObject({ attNat: 'USA', mission: 'fleet', turn: g2.turn });
     expect(lead(g2, kept(g2)).flew).toBe(g2.turn);
     expect((TC().view().todo as { t: string }[]).some((r) => /YOUR CARRIERS CAN STRIKE/.test(r.t))).toBe(false);
+    // (a wing that has flown offers no second strike this month)
+    expect(foes().flatMap((r) => r.buttons.map((b) => b.label))).not.toContain('STRIKE FROM THE AIR');
     // And as he ends the month, his admirals fly nothing more from it.
     const n = g2.airReports.length;
     decksFlyLate(g2);

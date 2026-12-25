@@ -51,7 +51,7 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
-import { decksFlyLate } from './deckstaff';
+import { decksAtRest, decksFlyLate, decksStayAtRest } from './deckstaff';
 import { laidUpSweep } from './laidup';
 import { screenOffers, screensMonth, sendScreen, whyNotScreen, type ScreenOffer, type ScreenSent } from './screenorder';
 import { parleyOpening, parleyTaken } from './parley';
@@ -270,7 +270,11 @@ export function beginHuman(g: Game): void {
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
+  // (Your own carriers wait for you, release 2, deckstaff.ts: aircraft he has stood down on a carrier fleet he keeps
+  // under his own orders stay stood down through his air staff's month. Nothing with that switch off.)
+  const rested = decksAtRest(g);
   staffMonth(g);
+  decksStayAtRest(g, rested);
   // And then, as his own presses would, the buildings he queued for his towns (release 2, townqueue.ts; nothing with that switch off).
   pressQueue(g);
   // His armies that wait for a storm: orders that no longer hold are forgotten, and he is told where it has come (release 2, stormwait.ts).

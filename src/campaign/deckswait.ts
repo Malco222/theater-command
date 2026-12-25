@@ -14,13 +14,19 @@
 // the admirals fly it then, from wherever he has sent the fleet (turn.ts endHuman). Nothing is lost by leaving it to
 // them. A computer's carriers, the player's fleets his admirals sail, and a navy he runs wholly by hand are as before.
 //
+// (Played on 25 December 2026: "It feels like my own decision", and four things to mend. He could not hold the
+// aircraft back: the order to rest and refit was his only "no", and his air staff took it away every month. It now
+// stands until he changes it (deckstaff.ts decksAtRest). The row for shipping, a strike worth a fifth of a percent of
+// a month's production that the admirals fly anyway, is gone; the row that is left opens the strike's own card; and
+// where the fleet in reach has carriers the row says so.)
+//
 // This file is a leaf: the switch, the words and the one question. What waits and what is flown late is deckstaff.ts.
 import data from '../../data/campaign/deckswait.json';
 import { byHand } from './depth';
 import type { Fleet, Game } from './types';
 
 export const DECKSWAIT = data as unknown as {
-  says: Record<'on' | 'off' | 'who' | 'rowFleet' | 'rowHarbour' | 'rowTrade' | 'rowMany' | 'rowTip' | 'whatFleet' | 'whatHarbour' | 'whatTrade' | 'found' | 'reported' | 'late' | 'atFleet' | 'atHarbour' | 'atTrade', string>;
+  says: Record<'on' | 'off' | 'who' | 'rowFleet' | 'rowCarriers' | 'rowHarbour' | 'rowMany' | 'rowTip' | 'whatFleet' | 'whatCarriers' | 'whatHarbour' | 'found' | 'reported' | 'late' | 'atFleet' | 'atHarbour' | 'atTrade', string>;
 };
 
 /** The switch as set (the flag 'deckswait'; Options row "Your own carriers wait for you"). */
