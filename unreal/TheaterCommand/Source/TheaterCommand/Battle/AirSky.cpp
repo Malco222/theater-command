@@ -863,6 +863,157 @@ namespace AirSky
 		return S;
 	}
 
+	FarTops FarTopsOf(const Field& F, const Vec& Sun, int Side)
+	{
+		FarTops Out;
+		if (!F.Sky.bDeck || !F.bHills || Side < 8 || F.Clouds.empty())
+		{
+			return Out;
+		}
+		const size_t N = static_cast<size_t>(Side) * static_cast<size_t>(Side);
+		const double Step = Period / Side;
+		auto At = [Side](int X, int Y) { return static_cast<size_t>(((Y % Side) + Side) % Side) * static_cast<size_t>(Side) + static_cast<size_t>(((X % Side) + Side) % Side); };
+		// (from above: over each square the highest of the tiles' tops and their lumps, and its light; edges torn)
+		constexpr uint64_t Torn = 1986;
+		std::vector<double> High(N, -1.0), Lit(N, 0.0);
+		for (size_t I = 0; I < F.Clouds.size(); ++I)
+		{
+			const Cloud& C = F.Clouds[I];
+			const double Shown = C.bScrap ? 0.0 : F.ShownAt(static_cast<int>(I), C.At.X, C.At.Y);
+			if (Shown < 0.5)
+			{
+				continue;
+			}
+			for (int K = C.First; K < C.First + C.Count; ++K)
+			{
+				const Puff& P = F.Puffs[static_cast<size_t>(K)];
+				if (P.bFlatFoot)
+				{
+					continue;
+				}
+				const double Wide = 0.95 * P.R, MX = (P.At.X - F.Origin.X) / Step - 0.5, MY = (P.At.Y - F.Origin.Y) / Step - 0.5;
+				const double Light = Clamp((0.25 * P.Lit + 0.54 - 0.35) / 0.55, 0.0, 1.0);
+				const int Cells = static_cast<int>(std::ceil(Wide / Step));
+				const int X0 = static_cast<int>(std::floor(MX)), Y0 = static_cast<int>(std::floor(MY));
+				for (int Y = Y0 - Cells; Y <= Y0 + Cells + 1; ++Y)
+				{
+					for (int X = X0 - Cells; X <= X0 + Cells + 1; ++X)
+					{
+						const size_t Here = At(X, Y);
+						const double Rag = 0.72 + 0.28 * Hash(static_cast<int64_t>(Here), 7, Torn);
+						const double Away = std::hypot(X - MX, Y - MY) * Step / (Wide * Rag);
+						if (Away >= 1.0)
+						{
+							continue;
+						}
+						const double Top = P.At.Z - F.Base + 0.55 * P.R * P.Flat * std::sqrt(1.0 - Away * Away);
+						if (Top > High[Here])
+						{
+							High[Here] = Top;
+							Lit[Here] = Light;
+						}
+					}
+				}
+			}
+		}
+		// (a flat picture has no sides: the tiles' tops run into one another over some 400 m, as they do from low over them,
+		// where a cloud's height hides the gap behind it, and only the broad breaks stay open)
+		std::vector<double> Cover(N, 0.0), Glow(N, 0.0), Heaped(N, 0.0), Passed(N, 0.0);
+		for (size_t K = 0; K < N; ++K)
+		{
+			Cover[K] = High[K] >= 0.0 ? 1.0 : 0.0;
+			Glow[K] = Cover[K] * Lit[K];
+			Heaped[K] = std::max(0.0, High[K]);
+		}
+		auto Smear = [&](std::vector<double>& V, int Half)
+		{
+			for (int Pass = 0; Pass < 4; ++Pass)
+			{
+				// (along the rows, then along the columns, each a running sum round the square)
+				const size_t Next = Pass % 2 == 0 ? 1 : static_cast<size_t>(Side), Line = Pass % 2 == 0 ? static_cast<size_t>(Side) : 1;
+				for (size_t L = 0; L < static_cast<size_t>(Side); ++L)
+				{
+					double Sum = 0.0;
+					for (int J = -Half; J <= Half; ++J)
+					{
+						Sum += V[L * Line + static_cast<size_t>((J + Side) % Side) * Next];
+					}
+					for (int J = 0; J < Side; ++J)
+					{
+						Passed[L * Line + static_cast<size_t>(J) * Next] = Sum / (2 * Half + 1);
+						Sum += V[L * Line + static_cast<size_t>((J + Half + 1) % Side) * Next] - V[L * Line + static_cast<size_t>((J - Half + Side) % Side) * Next];
+					}
+				}
+				V.swap(Passed);
+			}
+		};
+		const int Half = std::max(1, static_cast<int>(std::lround(260.0 / Step)));
+		Smear(Cover, Half);
+		Smear(Glow, Half);
+		Smear(Heaped, 1);
+		// (its heaps, smaller than a tile, that the painter has from the sheet of cloud shapes: lumps of three sizes)
+		for (int Y = 0; Y < Side; ++Y)
+		{
+			for (int X = 0; X < Side; ++X)
+			{
+				const size_t Here = At(X, Y);
+				// (their places pushed about by up to 700 m, or they would stand in rows)
+				const double MX = (X + 0.5) * Step, MY = (Y + 0.5) * Step;
+				const double LX = MX + 1400.0 * (Noise(MX, MY, Period / 26.0, 26, Torn + 4) - 0.5), LY = MY + 1400.0 * (Noise(MX, MY, Period / 26.0, 26, Torn + 5) - 0.5);
+				const double Lumps = 0.42 * Noise(LX, LY, Period / 44.0, 44, Torn + 1) + 0.32 * Noise(LX, LY, Period / 96.0, 96, Torn + 2) + 0.26 * Noise(LX, LY, Period / 200.0, 200, Torn + 3);
+				Glow[Here] /= std::max(1e-6, Cover[Here]);
+				Cover[Here] = Smooth((Cover[Here] + 0.5 * (Lumps - 0.5) - 0.2) / 0.3);
+				Heaped[Here] += 420.0 * (Lumps - 0.5);
+			}
+		}
+		// (the sun on it: its hill's own light, and more of it on each heap's near side, less on its far one)
+		const Vec Way = Sun.Unit(Vec(0.0, 0.0, 1.0));
+		std::vector<double> Share(N, 0.0);
+		double Want = 0.0, Have = 0.0, Under = 0.0;
+		for (int Y = 0; Y < Side; ++Y)
+		{
+			for (int X = 0; X < Side; ++X)
+			{
+				const size_t Here = At(X, Y);
+				const double SX = (Heaped[At(X + 1, Y)] - Heaped[At(X - 1, Y)]) / (2.0 * Step), SY = (Heaped[At(X, Y + 1)] - Heaped[At(X, Y - 1)]) / (2.0 * Step);
+				const double Facing = (Way.Z - SX * Way.X - SY * Way.Y) / std::sqrt(1.0 + SX * SX + SY * SY) - Way.Z;
+				Share[Here] = 0.5 + 1.3 * (Glow[Here] - 0.5) + 0.7 * Facing;
+				Under += Cover[Here];
+				Want += Cover[Here] * Glow[Here];
+				Have += Cover[Here] * Clamp(Share[Here], 0.0, 1.0);
+			}
+		}
+		// (as bright on the whole as the tiles are: the heaps' light and shade even out)
+		const double Lift = Under > 0.0 ? (0.85 * Want - Have) / Under : 0.0;
+		Out.Side = Side;
+		Out.Origin = F.Origin;
+		Out.Period = Period;
+		Out.Cloud.resize(N * 4);
+		Out.Sun.resize(N * 4);
+		double Sunny = 0.0, Tall = 1.0;
+		for (const double H : Heaped)
+		{
+			Tall = std::max(Tall, H);
+		}
+		for (size_t K = 0; K < N; ++K)
+		{
+			// (squared: the battle's grade goes flat near the top, and half the sun would show as nearly all of it)
+			const double Even = Clamp(Share[K] + Lift, 0.0, 1.0), Here = Even * Even;
+			Sunny += Cover[K] * Here;
+			const uint8_t Shade = static_cast<uint8_t>(127.5 * (0.7 + 0.5 * Even) + 0.5), Crown = static_cast<uint8_t>(127.5 * (0.7 + 0.3 * Smooth(Heaped[K] / Tall)) + 0.5);
+			for (size_t J = 0; J < 3; ++J)
+			{
+				Out.Cloud[K * 4 + J] = Shade;
+				Out.Sun[K * 4 + J] = Crown;
+			}
+			Out.Cloud[K * 4 + 3] = static_cast<uint8_t>(255.0 * Cover[K] + 0.5);
+			Out.Sun[K * 4 + 3] = static_cast<uint8_t>(255.0 * Cover[K] * Here + 0.5);
+		}
+		Out.Covered = Under / static_cast<double>(N);
+		Out.Sunny = Under > 0.0 ? Sunny / Under : 0.0;
+		return Out;
+	}
+
 	double DeckShade::At(const Vec& P, const Vec& Sun) const
 	{
 		if (Side <= 0 || Light.size() != static_cast<size_t>(Side) * static_cast<size_t>(Side) || Period <= 0.0)

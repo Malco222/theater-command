@@ -364,6 +364,27 @@ namespace AirSky
 	constexpr double TargetSunWhole = 4500.0, TargetSunFade = 3500.0;
 	bool OpenTarget(DeckShade& S, const Field& F, const Vec& Sun);
 
+	/**
+	 * A deck with hills (Field::bHills) as it is drawn past the tiles, where it goes on to the horizon as a flat sheet
+	 * (AIR-SCENE.md item 198): the same hills and gaps seen from above, on one picture of the laid square that repeats as
+	 * the square does, so what stands on it far off is what the tiles show when the eye gets there. Two pictures for the
+	 * two paints: the cloud (its shaded side's paint; how much of it there is), and over it the sun on it (how much of
+	 * the sun's paint). Side 0 for a sky without hills.
+	 */
+	struct FarTops
+	{
+		int Side = 0;               // squares a side over the laid square (0: none)
+		Vec Origin;                 // the laid square's corner
+		double Period = 0.0;        // its side, metres
+		double Sunny = 0.0;         // the share of the cloud's top that has the sun's paint, on the whole
+		double Covered = 0.0;       // the share of the square under cloud
+		/** Side by Side, a row for each y, four numbers a square as M_Cloud reads its sheet: three times half the light,
+		 * then how much is shown. */
+		std::vector<uint8_t> Cloud, Sun;
+	};
+	/** Sun is the way to the sun (Placing::Sun). */
+	FarTops FarTopsOf(const Field& F, const Vec& Sun, int Side = 512);
+
 	/** The deck's place for the raid's bands (the art director's rule): Base and Top in, moved; returns how far the
 	 * top moved. Band and LowBand as in Placing. */
 	double PlaceDeck(double& Base, double& Top, double Band, double LowBand, std::string& OutWhy);

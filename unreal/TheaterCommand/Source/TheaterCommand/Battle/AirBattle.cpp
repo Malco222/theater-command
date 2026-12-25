@@ -4329,6 +4329,203 @@ void AAirBattle::LayDeckSheet()
 	DeckSheet->SetMaterial(0, DeckSheetInk);
 	DeckSheetShown = -2.0;
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the deck carried on to the horizon as one sheet at %.0f m, %.2f solid (cover %.2f)."), DeckSheetZ, Solid, Cover);
+	AskDeckTops();
+}
+
+/** The far deck's two pictures (AirSky::FarTopsOf) with their smaller copies, as they are painted aside: what the job on the
+ * painters' threads holds, and the battle too. */
+struct FAirDeckTops
+{
+	AirSky::Field Sky; // (the battle's own as laid, without its ground, which the job must not ask)
+	AirSky::Vec Sun;
+	AirSky::Vec Corner;
+	double Period = 0.0, Sunny = 0.0, Covered = 0.0, Asked = 0.0;
+	CampaignTextures::FLevels Levels[2]; // (the cloud, the sun on it)
+};
+
+namespace
+{
+	/** The rings the far deck's pictures lie on: from the eye, metres, and how much of them is shown there (none within
+	 * 14 km, all from 20 to 30 km, none from 80 km, where the plain sheet goes on alone into the haze). */
+	constexpr double DeckTopsRings[] = { 14000.0, 15500.0, 17000.0, 18500.0, 20000.0, 30000.0, 38000.0, 46000.0, 55000.0, 64000.0, 72000.0, 80000.0 };
+	constexpr int32 DeckTopsAround = 72;
+
+	/** The rings' points round the eye, in Unreal's units, and each point's place on the pictures with the eye over
+	 * EyeX, EyeY (board metres). The pictures' numbers are kept small, near the eye's own square: a mesh keeps them as
+	 * half floats. The scene's x is the board's y (AAirBattle::World). */
+	void DeckTopsPoints(const FAirDeckTops& Made, double EyeX, double EyeY, double Units, TArray<FVector>& Points, TArray<FVector2D>& Places)
+	{
+		const double AtU = (EyeX - Made.Corner.X) / Made.Period, AtV = (EyeY - Made.Corner.Y) / Made.Period;
+		const double HereU = AtU - FMath::FloorToDouble(AtU + 0.5), HereV = AtV - FMath::FloorToDouble(AtV + 0.5);
+		Points.Reset();
+		Places.Reset();
+		for (const double Ring : DeckTopsRings)
+		{
+			for (int32 K = 0; K < DeckTopsAround; ++K)
+			{
+				const double Round = 2.0 * UE_DOUBLE_PI * K / DeckTopsAround;
+				const double X = Ring * FMath::Cos(Round), Y = Ring * FMath::Sin(Round);
+				Points.Add(FVector(X, Y, 0.0) * Units);
+				Places.Add(FVector2D(HereU + Y / Made.Period, HereV + X / Made.Period));
+			}
+		}
+	}
+}
+
+void AAirBattle::AskDeckTops()
+{
+	if (!State.IsValid() || !State->Sky.bHills || FParse::Param(FCommandLine::Get(), TEXT("TheaterAirPlainFarDeck")))
+	{
+		return;
+	}
+	DeckTopsMade = MakeShared<FAirDeckTops, ESPMode::ThreadSafe>();
+	DeckTopsMade->Sky = State->Sky;
+	DeckTopsMade->Sky.Ground = nullptr;
+	DeckTopsMade->Sun = State->SkyPlace.Sun;
+	DeckTopsMade->Asked = FPlatformTime::Seconds();
+	DeckTopsPainting = AirBands::Aside([Made = DeckTopsMade]()
+	{
+		const AirSky::FarTops Tops = AirSky::FarTopsOf(Made->Sky, Made->Sun);
+		Made->Sky = AirSky::Field();
+		if (Tops.Side <= 0)
+		{
+			return;
+		}
+		Made->Corner = Tops.Origin;
+		Made->Period = Tops.Period;
+		Made->Sunny = Tops.Sunny;
+		Made->Covered = Tops.Covered;
+		for (int32 Which = 0; Which < 2; ++Which)
+		{
+			const std::vector<uint8_t>& Rgba = Which == 0 ? Tops.Cloud : Tops.Sun;
+			TArray<FColor> Pixels;
+			Pixels.SetNumUninitialized(Tops.Side * Tops.Side);
+			for (int32 Index = 0; Index < Pixels.Num(); ++Index)
+			{
+				const size_t C = static_cast<size_t>(Index) * 4;
+				Pixels[Index] = FColor(Rgba[C], Rgba[C + 1], Rgba[C + 2], Rgba[C + 3]);
+			}
+			// (plain numbers, not colours, as the clouds' own sheet)
+			CampaignTextures::MakeLevels(Tops.Side, Tops.Side, Pixels, false, Made->Levels[Which], true);
+		}
+	});
+}
+
+void AAirBattle::LayDeckTops()
+{
+	if (!DeckTopsPainting.IsValid() || !DeckTopsMade.IsValid())
+	{
+		return;
+	}
+	// (a picture run waits for it, so that every picture has it)
+	if (ShotFolder.IsEmpty() && !DeckTopsPainting.IsReady())
+	{
+		return;
+	}
+	DeckTopsPainting.Wait();
+	DeckTopsPainting = TFuture<void>();
+	UMaterialInterface* Ink = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Cloud.M_Cloud"));
+	if (!Ink || !DeckSheet || DeckTopsMade->Period <= 0.0)
+	{
+		DeckTopsMade.Reset();
+		return;
+	}
+	TArray<FVector> Points, Normals;
+	TArray<FVector2D> Places;
+	TArray<FColor> Colours;
+	TArray<int32> Triangles;
+	DeckTopsPoints(*DeckTopsMade, 0.0, 0.0, UnitsPerMetre, Points, Places);
+	Normals.Init(FVector::UpVector, Points.Num());
+	const int32 RingCount = UE_ARRAY_COUNT(DeckTopsRings);
+	for (int32 R = 0; R < RingCount; ++R)
+	{
+		const double Part = FMath::SmoothStep(14000.0, 20000.0, DeckTopsRings[R]) * (1.0 - FMath::SmoothStep(30000.0, 80000.0, DeckTopsRings[R]));
+		const uint8 Share = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(255.0 * Part), 0, 255));
+		for (int32 K = 0; K < DeckTopsAround; ++K)
+		{
+			Colours.Add(FColor(255, 255, 255, Share));
+			if (R + 1 < RingCount)
+			{
+				// (M_Cloud is seen from both sides: one way round is enough)
+				const int32 A = R * DeckTopsAround + K, B = R * DeckTopsAround + (K + 1) % DeckTopsAround;
+				Triangles.Append({ A, B, B + DeckTopsAround, A, B + DeckTopsAround, A + DeckTopsAround });
+			}
+		}
+	}
+	float CloudBright = 1.3f;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterCloudBright="), CloudBright);
+	CloudBright = FMath::Clamp(CloudBright, 0.5f, 3.0f);
+	for (int32 Which = 0; Which < 2; ++Which)
+	{
+		// (read through the filter for pictures seen at a slant, for it is never seen any other way)
+		DeckTopsSheet[Which] = CampaignTextures::CreateFromLevels(DeckTopsMade->Levels[Which], true,
+			MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), Which == 0 ? TEXT("AirDeckTops") : TEXT("AirDeckTopsSun")), false, true);
+		DeckTopsMade->Levels[Which] = CampaignTextures::FLevels();
+		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, Which == 0 ? TEXT("AirDeckTopsMesh") : TEXT("AirDeckTopsSunMesh"));
+		Mesh->bUseAsyncCooking = false;
+		Mesh->SetupAttachment(Root);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCastShadow(false);
+		// (over the plain sheet, -45, the sun over the cloud; the drawn clouds over both)
+		Mesh->SetTranslucentSortPriority(Which == 0 ? -44 : -43);
+		Mesh->RegisterComponent();
+		Mesh->CreateMeshSection(0, Points, Triangles, Normals, Places, Colours, TArray<FProcMeshTangent>(), false);
+		DeckTops[Which] = Mesh;
+		UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(Ink, this);
+		Paint->SetTextureParameterValue(TEXT("Sheet"), DeckTopsSheet[Which]);
+		Paint->SetScalarParameterValue(TEXT("Brightness"), CloudBright);
+		// (the paints the drawn tiles have: the shaded side's as the painter hands it to the ink, the sunlit top's whole)
+		const AirSky::Rgb Tint = Which == 0 ? AirSky::FilmShadeSide * (1.0 / CloudBright) : AirSky::SunSide;
+		Paint->SetVectorParameterValue(TEXT("Tint"), FLinearColor(Tint.R, Tint.G, Tint.B, 1.0f));
+		Mesh->SetMaterial(0, Paint);
+		Mesh->SetVisibility(false);
+		DeckTopsInk[Which] = Paint;
+	}
+	DeckTopsAt60 = FVector2D(1.0e12, 1.0e12);
+	DeckTopsShown = -1.0;
+	UE_LOG(LogTheater, Display, TEXT("Air battle: the deck's hills go on past the drawn tiles, 14 to 80 km from the eye: %.2f of it cloud, %.2f of that in the sun; painted aside, there %.2f s after it was asked for."),
+		DeckTopsMade->Covered, DeckTopsMade->Sunny, FPlatformTime::Seconds() - DeckTopsMade->Asked);
+}
+
+void AAirBattle::DeckTopsAt(const FVector& EyeWorld, double Over)
+{
+	LayDeckTops();
+	if (!DeckTops[0] || !DeckTops[1] || !DeckTopsInk[0] || !DeckTopsInk[1] || !DeckTopsMade.IsValid())
+	{
+		return;
+	}
+	// (tops: seen from over the deck alone, coming as the eye climbs out of its upper half; under it the plain sheet is
+	// the base's grey, as before)
+	const double Shown = FMath::Clamp(2.0 * Over - 1.0, 0.0, 1.0);
+	if (FMath::Abs(Shown - DeckTopsShown) >= 0.01 || (Shown <= 0.0) != (DeckTopsShown <= 0.0))
+	{
+		DeckTopsShown = Shown;
+		for (int32 Which = 0; Which < 2; ++Which)
+		{
+			DeckTops[Which]->SetVisibility(Shown > 0.0);
+			DeckTopsInk[Which]->SetScalarParameterValue(TEXT("Opacity"), static_cast<float>(Shown));
+		}
+	}
+	if (Shown <= 0.0)
+	{
+		return;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPosition(EyeWorld);
+	const FVector2D Under(Local.Y / UnitsPerMetre, Local.X / UnitsPerMetre); // (board x, y)
+	if (FVector2D::DistSquared(Under, DeckTopsAt60) < 60.0 * 60.0)
+	{
+		return;
+	}
+	DeckTopsAt60 = Under;
+	TArray<FVector> Points;
+	TArray<FVector2D> Places;
+	DeckTopsPoints(*DeckTopsMade, Under.X, Under.Y, UnitsPerMetre, Points, Places);
+	const FVector Middle = GetActorTransform().TransformPosition(World(Under.X, Under.Y, DeckSheetZ));
+	for (int32 Which = 0; Which < 2; ++Which)
+	{
+		DeckTops[Which]->SetWorldLocation(Middle);
+		DeckTops[Which]->UpdateMeshSection(0, Points, TArray<FVector>(), Places, TArray<FColor>(), TArray<FProcMeshTangent>());
+	}
 }
 
 void AAirBattle::LayCirrus()
@@ -4571,6 +4768,7 @@ void AAirBattle::DeckSheetAt(const FVector& EyeWorld)
 	// the base's grey, darker on a closed day; between, the one into the other)
 	const double High = EyeWorld.Z / UnitsPerMetre;
 	const double Over = FMath::Clamp((High - Sky.Base) / FMath::Max(1.0, Sky.Top - Sky.Base), 0.0, 1.0);
+	DeckTopsAt(EyeWorld, Over);
 	if (FMath::Abs(Over - DeckSheetShown) < 0.01)
 	{
 		return;

@@ -43,6 +43,7 @@ class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
+struct FAirDeckTops;
 struct FAirHomeMade;
 struct FAirTownMade;
 class UTexture2D;
@@ -1373,6 +1374,23 @@ private:
 	TObjectPtr<UProceduralMeshComponent> DeckSheet;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DeckSheetInk;
+	/** The same hills and gaps as the drawn tiles have, on that sheet from where the tiles end out to 80 km (AIR-SCENE.md
+	 * item 198): two flat rings round the eye, the cloud and the sun on it, each with a picture of the whole laid square
+	 * that repeats as the square does (AirSky::FarTopsOf). Painted aside once a battle (AskDeckTops), laid when it is done
+	 * (LayDeckTops), and moved with the eye 60 m at a time, the picture staying where it is over the ground (DeckTopsAt). */
+	void AskDeckTops();
+	void LayDeckTops();
+	void DeckTopsAt(const FVector& EyeWorld, double Over);
+	TSharedPtr<FAirDeckTops, ESPMode::ThreadSafe> DeckTopsMade;
+	TFuture<void> DeckTopsPainting;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> DeckTops[2];
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> DeckTopsInk[2];
+	UPROPERTY()
+	TObjectPtr<UTexture2D> DeckTopsSheet[2];
+	FVector2D DeckTopsAt60 = FVector2D(1.0e12, 1.0e12);
+	double DeckTopsShown = -1.0;
 	/** A clear day's thin cirrus 8 to 10 km up, in streaks along the wind aloft, and the odd grey rain shaft under a
 	 * heavy day's biggest clouds (the art director, 22:37Z: the kinds of day differ in character). */
 	void LayCirrus();
