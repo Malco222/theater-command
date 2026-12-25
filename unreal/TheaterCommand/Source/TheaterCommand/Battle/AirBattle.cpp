@@ -2218,7 +2218,7 @@ bool AAirBattle::Open(const FString& Why)
 			// fires are laid as before, to the byte)
 			if (S.GroundFireOn == 1)
 			{
-				GroundFx->SetFilm(true, S.bFilmWater); // (without M_SeaFilm: a line in the log, and those columns painted)
+				GroundFx->SetFilm(true, S.bFilmWater); // (without M_SeaFilm: a line in the log, and those columns and a ship's debris painted)
 			}
 			GroundFx->SetWind(WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0) * (1.0 / 100.0));
 			for (const TObjectPtr<USceneComponent>& Child : Root->GetAttachChildren())

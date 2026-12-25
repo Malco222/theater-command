@@ -1071,11 +1071,12 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	// first frame drawn, must be made with room for the pictures' places)
 	const bool bFits = Core.Ring() % 4 == 0 && Sections == 0 && !bSoftInk;
 	const bool bMay = bOn && bOwnPuffs && bFits;
-	UMaterialInterface* Film = bMay && bWater ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFilm.M_SeaFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-	const bool bColumns = Film != nullptr;
-	if (bMay && bWater && !bColumns)
+	const bool bDebris = Core.HasWreckRows();
+	UMaterialInterface* Film = bMay && (bWater || bDebris) ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFilm.M_SeaFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	const bool bColumns = Film != nullptr && bWater;
+	if (bMay && (bWater || bDebris) && !Film)
 	{
-		UE_LOG(LogTheater, Warning, TEXT("Battle effects: M_SeaFilm is missing, so columns of water stand as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: M_SeaFilm is missing, so columns of water and what is torn off a ship are drawn as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
 	}
 	if (bMay && !Film)
 	{
@@ -1104,6 +1105,12 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		Instance->SetScalarParameterValue(TEXT("FlameGain"), Gain);
 	}
+	// (an M_SeaFilm made before 25 December 2026 has no sheet of debris: the pieces would show whatever lies there)
+	const bool bWreck = bDebris && Instance->K2_GetTextureParameterValue(TEXT("Wreck")) != nullptr;
+	if (bDebris && !bWreck)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of a ship's debris in this material, so it is flat pieces as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+	}
 	Mesh->SetMaterial(0, Instance);
 	Ink = Instance;
 	bFilmInk = true;
@@ -1111,8 +1118,10 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		Core.SetFilm(true, true);
 		Core.SetFilmWater(bColumns);
+		Core.SetFilmWreck(bWreck);
 	});
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s)"), bColumns ? TEXT("M_SeaFilm, and the columns of water from theirs") : TEXT("M_SeaFire"));
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s)"), *Film->GetName(),
+		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
 	return true;
 }
 

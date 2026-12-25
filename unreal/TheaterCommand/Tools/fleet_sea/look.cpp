@@ -38,7 +38,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Water, Hits, Sky, SkyIs;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Water, Debris, Hits, Sky, SkyIs;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -397,6 +397,7 @@ int main(int Argc, char** Argv)
 		else if (Name == "over") { Ask.Over = Value; }
 		else if (Name == "shells") { Ask.Shells = Value; }
 		else if (Name == "water") { Ask.Water = Value; }
+		else if (Name == "debris") { Ask.Debris = Value; }
 		else if (Name == "hits") { Ask.Hits = Value; }
 		else if (Name == "sky") { Ask.Sky = Value; }
 		else if (Name == "skyis") { Ask.SkyIs = Value; }
@@ -671,7 +672,7 @@ int main(int Argc, char** Argv)
 	const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
 	auto Kit = std::make_unique<KitFires::Scene>();
 	// Shells in the sea ("shells=ROW:AWAY:ASIDE:AGE[:INBOARD],...": a sizes row, metres off and to the right, seconds since; INBOARD
-	// the bearing of a ship it stands against; "water=FILE" shows their columns as moving pictures out of that sheet).
+	// the bearing of a ship it stands against; "water=FILE" shows their columns as moving pictures out of that sheet, "debris=FILE" what they throw off her).
 	struct Struck { std::string Row; double East, North, Age, Inboard; };
 	std::vector<Struck> Shells;
 	for (std::stringstream Each(Ask.Shells); Each.good();)
@@ -698,6 +699,11 @@ int main(int Argc, char** Argv)
 		if (!Ask.Water.empty() && !Kit->Film(Ask.Water))
 		{
 			std::printf("%s cannot be read\n", Ask.Water.c_str());
+			return 1;
+		}
+		if (!Ask.Debris.empty() && !Kit->FilmWreck(Ask.Debris))
+		{
+			std::printf("%s cannot be read\n", Ask.Debris.c_str());
 			return 1;
 		}
 		int Id = static_cast<int>(Ask.Of("lit", 1.0));
