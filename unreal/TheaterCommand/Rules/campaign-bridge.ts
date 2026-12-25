@@ -8233,7 +8233,7 @@ function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
-  try { const many = openGroundRow(s, pictureFront(s)); if (many) return many; } catch { /* the row for one stands */ }
+  try { const f = pictureFront(s), many = openGroundRow(s, f); if (many || f.goals.length > 1) return many; } catch { /* the row for one stands */ }
   const roads = openRoads(s, me);
   if (!roads.length) return null;
   const x = roads[0];

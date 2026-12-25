@@ -25,7 +25,7 @@ function joinRow(g: Game, p: JoinPlace, up: boolean): PageRow {
     lines: [
       p.front ? `${corpsN(p.corps)} of yours hold it, with only ${divs(p.divs)} between them. Joined they are ${after === 1 ? 'one' : after}, and ${p.opens === 1 ? 'one more corps has' : `${p.opens} more corps have`} room beside them.`
         : `${corpsN(p.corps)} wait here with ${divs(p.divs)} between them. Joined they are ${after === 1 ? 'one' : after}, and need ${p.fewer === 1 ? 'one place less' : `${p.fewer} places less`} at the front.`,
-      `The others go into ${listed([...kept.slice(0, 3), ...(kept.length > 3 ? [`${kept.length - 3} more`] : [])])}.`,
+      `${p.fewer === 1 ? 'The other goes' : 'The others go'} into ${listed([...kept.slice(0, 3), ...(kept.length > 3 ? [`${kept.length - 3} more`] : [])])}.`,
     ],
     buttons: [
       { label: `MAKE ${p.corps} INTO ${after}`, act: `moves:join:${p.region}`, ok: up, tip: up ? `Joins the small corps at ${at(g, p.region)}. No men are lost, every division keeps its name, and the better general commands. A joined corps has the moves of the one that had the fewest left.` : NOT_UP },

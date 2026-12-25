@@ -76,11 +76,25 @@ describe('corps that only ships can bring to the front', () => {
     expect(page().top.map((b) => b.act)).not.toContain('moves:sea');
   });
 
+  it('ships nobody to a place his supplies do not reach', () => {
+    // (Find 33 of the playtest of 25 December 2026: a corps from Kent to Atjeh, out of supply the month it landed.)
+    TC().load(read('Tools/map_feel/feel7-usa-sep1943.save.json')); TC().r2Ship(SHIP);
+    const g = game(), bergen = g.byName.Bergen.id;
+    expect(planSea(g, planReserves(g))!.goals.map((x) => x.front.region)).toContain(bergen);
+    const h = game();
+    h.supply.USA[bergen] = 0;
+    expect(planSea(h, planReserves(h))!.goals.map((x) => x.front.region)).not.toContain(bergen);
+  }, 60000);
+
   it('the list\'s row promises one press only where the page has it, and says whose front it is where none of his own needs them', () => {
     // (A British war of October 1941 read "your ships could take 9 corps to the front, first of all to Voronezh ... at one press".)
     const told: string[] = [];
     for (const save of ['feel7-usa-sep1943', 'feel2-ger-may1941']) {
-      TC().load(read(`Tools/map_feel/${save}.save.json`)); TC().r2Ship(SHIP); TC().load(saveGame(game())); TC().r2Ship(SHIP);
+      TC().load(read(`Tools/map_feel/${save}.save.json`)); TC().r2Ship(SHIP);
+      const g = game();
+      // (Two corps wait at Stettin in the German war, and so few have no row.)
+      if (save === 'feel2-ger-may1941') addCorps(g, 'GER', 'Late Corps', 'inf', 3, 'Stettin', {});
+      TC().load(saveGame(g)); TC().r2Ship(SHIP);
       const row = (TC().view() as { todo: { t: string; tip: string }[] }).todo.find((x) => / CORPS WAIT FOR SHIPS$/.test(x.t))!, press = page().top.find((b) => b.act === 'moves:sea');
       told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);
       if (/ at one press\.$/.test(row.tip)) expect(press!.label).toBe(`SHIP ${row.t.split(' ')[0]} CORPS OUT`);

@@ -58,11 +58,11 @@ describe('the seventh round\'s picture steps say what the rules give', () => {
 
   it('Germany, September 1940: shores, small corps, and an order given once', () => {
     load('feel7-ger-sep1940');
-    expect(orders).toContain(`press\t${row('13 CORPS WAIT IN THE REAR').t}`);
-    expect(row('13 CORPS WAIT IN THE REAR').k).toBe('page:moves');
+    expect(orders).toContain(`press\t${row('12 CORPS WAIT IN THE REAR').t}`);
+    expect(row('12 CORPS WAIT IN THE REAR').k).toBe('page:moves');
     const p = moves();
     says(`"${p.headline}"`);
-    expect(p.top.map((b) => b.label)).toEqual(['SEND 13 CORPS UP']);
+    expect(p.top.map((b) => b.label)).toEqual(['SEND 12 CORPS UP']);
     expect(p.sections[0].heading).toBe('ATTACKS WORTH MAKING  \u00B7  1');
     says(`"${p.sections[0].rows![0].title}"`);
     once('LAND 1 CORPS');
@@ -82,7 +82,7 @@ describe('the seventh round\'s picture steps say what the rules give', () => {
     const [kept] = part('EVERY MONTH');
     says(`"${kept.title}", with the button ${kept.buttons[0].label}`);
     // (Armies that wait make the button ask first: two presses.)
-    expect(TC().view().round.bright).toBe(8);
+    expect(TC().view().round.bright).toBe(9);
     const { month } = TC().endMonth();
     says(`"${month.lead.headline}"`);
     expect([month.date, month.bands.length]).toEqual(['September 1940', 2]);

@@ -27,7 +27,7 @@ const names = (s: Game, ids: number[], most = 4): string => listed([...ids.slice
 const chance = (x: GoodShore): string => (!x.foes && x.chance >= 1 ? 'nobody seen there' : pct(x.lo) === pct(x.hi) ? `about ${pct(x.chance)}%` : `${pct(x.lo)} to ${pct(x.hi)}%`);
 
 /** "4 corps from Dover against 2 there. Nobody stays behind at Dover." */
-const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.foes ? ` against ${x.foes} there` : ''}.${x.bare && !open ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
+const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.foes ? ` against ${x.foes} there` : ''}.${x.guard ? ` ${corpsN(x.guard)} ${x.guard === 1 ? 'stays' : 'stay'} to guard ${name(s, x.from)} against the enemy beside it.` : x.bare && !open && x.thin < 0 ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
 /** What the sea takes, and what the fight for the beach is likely to cost. */
 function price(x: GoodShore): string {
   const sea = x.risk >= SAFE ? `About ${Math.round(x.risk * 100)} in 100 of the men would be caught at sea.` : 'The crossing is safe today.';
@@ -45,6 +45,7 @@ function after(x: GoodShore): { text: string; amber: boolean } {
 /** `open`: what the landing leaves open where it sails from, in the landing card's own words. */
 function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string): PageRow {
   const n = x.corps.length, then = after(x);
+  if (!open && x.thin >= 0) open = `${x.bare ? `Nobody would be left at ${name(s, x.from)}` : `What stays at ${name(s, x.from)} would be weaker than the enemy beside it`}, and the enemy at ${name(s, x.thin)} could take the harbour.`;
   return {
     nat: s.regions[x.to].ctrl, title: `${name(s, x.to)}  \u00B7  ${chance(x)}`,
     lines: [...(gain ? [gain] : []), whoSails(s, x, open), price(x), then.text, ...(open ? [open] : [])],

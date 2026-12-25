@@ -3,9 +3,11 @@
 // fights. The reckoning is src/campaign/seareserves.ts, and every order here is the one a click on the map gives.
 
 import { placeName, theName } from '../../../src/campaign/game';
+import { aboutMonths } from '../../../src/campaign/marches';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
-import { planSea, sendSea, type SeaGoal, type SeaReserves } from '../../../src/campaign/seareserves';
+import { SEA_SAFE, planSea, sendSea, type SeaGoal, type SeaReserves } from '../../../src/campaign/seareserves';
+import { shipsWayWords } from '../../../src/campaign/shipping';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -15,7 +17,7 @@ const ROWS = 6;
 const ROW_FROM = 3;
 const corpsN = (n: number): string => `${n} corps`;
 const at = (g: Game, id: number): string => placeName(g.regions[id].name);
-const about = (n: number): string => (n <= 1 ? 'this month' : `in about ${n} months`);
+const about = (n: number): string => (n <= 0 ? 'this month' : `in ${aboutMonths(n)}`);
 /** "London, Kent and 2 more places", the most of them first. */
 function places(g: Game, regs: number[]): string {
   const n = new Map<number, number>();
@@ -60,13 +62,13 @@ export interface SeaHalf { top: PageButton[]; sections: RoomPage['sections']; he
 /** The section, its button at the page's head, and its words for the head. */
 export function seaHalf(s: Game, up: boolean, named: readonly number[] = []): SeaHalf {
   const p = planOf(s, named), going = new Set(p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? []);
-  if (!p || !p.goals.length) return { top: [], sections: [], head: '', going, none: !p ? '' : p.lift <= 0 ? 'You have no ships to carry them.' : 'No front that is short of troops can be reached safely by sea today.' };
+  if (!p || !p.goals.length) return { top: [], sections: [], head: '', going, none: !p ? '' : p.lift <= 0 ? `You have no ships to carry them. ${shipsWayWords(s, s.human ?? '')}`.trim() : 'No front that is short of troops can be reached safely by sea today.' };
   const own = p.goals.filter((x) => x.own), n = sum(own), order = [...own, ...p.goals.filter((x) => !x.own)];
   return {
     going, none: '', head: `${corpsN(going.size)} at ${places(s, [...going].map((c) => c.reg))} could go by sea`,
     top: n ? [{ label: n === 1 ? 'SHIP ONE CORPS OUT' : `SHIP ${n} CORPS OUT`, act: 'moves:sea', ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${n} corps`} below over the sea to the places where your own troops fight: ${listed(own.slice(0, 4).map((x) => at(s, x.front.region)))}. They go to the harbour, sail as soon as a ship is free, and march on by themselves. Any other order ends it.` : NOT_UP }] : [],
     sections: [{
-      heading: 'SEND THEM BY SEA', text: `No road leads from these corps to the front, but your ships do. ${shipping(p)} Only crossings that are nearly safe are listed.`,
+      heading: 'SEND THEM BY SEA', text: `No road leads from these corps to the front, but your ships do. ${shipping(p)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)} in 100 of the men would be caught at sea.`,
       rows: order.slice(0, ROWS).map((x) => seaRowOf(s, x, up)),
     }],
   };

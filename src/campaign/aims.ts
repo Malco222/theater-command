@@ -36,6 +36,7 @@ import { corpsKnown, sightOf } from './intel';
 import { founders, invites, leagueMembers, pathOptions, small, standsWith, whyNotInvite } from './league';
 import { raisable } from './manpower';
 import { NAVY, canPass, crossingsOf, type CrossingOutlook } from './navy';
+import { shipsWayWords } from './shipping';
 import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
@@ -1083,7 +1084,7 @@ export function aimView(g: Game, nat: string): AimView {
       line += near.marches ? ` Your side stands ${near.marches === 1 ? 'beside it' : `${near.marches} marches from it`}, ${inOrAt(near.at)}.` : ` No road leads there from your side's ground yet. The harbour nearest to it is ${townName(near.at)}, and a landing of your side's can open the way.`;
       line += !own.length ? ' You have no corps in the field: raise one first (BUILD), so that it can go home with the others.'
         : there ? ` ${there === 1 ? 'A corps of yours is' : `${there} corps of yours are`} there already.`
-        : ` None of your ${own.length === 1 ? 'troops are' : `${own.length} corps is`} there yet: bring some by road, by rail or BY SEA.`;
+        : ` None of your ${own.length === 1 ? 'troops are' : `${own.length} corps is`} there yet: bring some by road${g.nations[nat].sealift > 0 ? ', by rail or BY SEA.' : ` or by rail. You have no ships to bring them by sea. ${nat === g.human ? shipsWayWords(g, nat) : ''}`.trimEnd()}`;
       place = near.at.id;
     }
   } else if (r && id === 'relief') {

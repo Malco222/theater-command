@@ -6,7 +6,7 @@
 
 import { allied, hasRoom, headline, placeName, theName } from '../../../src/campaign/game';
 import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLine } from '../../../src/campaign/marches';
-import { LONE_FAR, RESERVE_FAR, aimedAt, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
+import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { joinAct, joinHalf, opens } from './moves-join';
@@ -47,14 +47,16 @@ function stands(g: Game, f: FrontPlace): string {
   const who = n === 0 ? `Nobody holds it yet${more}` : `${corpsN(n)} ${n === 1 ? 'holds' : 'hold'} it${more}`;
   const foe = f.foes ? `You can see ${corpsN(f.foes)} ${f.war ? 'of the enemy beside it' : 'across the border'}${f.dark ? ', and there may be more' : ''}.`
     : f.dark ? `You cannot see what stands ${f.war ? 'beside it' : 'across the border'}.` : `Nobody is seen ${f.war ? 'beside it' : 'across the border'}.`;
-  return `${who}. ${foe}`;
+  // (The staff serves it before a thinner place that covers nothing: reserves.ts COVER_WORTH.)
+  const covers = f.covers === undefined ? '' : f.covers === f.region ? ' You cannot afford to lose it.' : ` It covers ${at(g, f.covers)}.`;
+  return `${who}. ${foe}${covers}`;
 }
 
 const goalRow = (g: Game, x: ReserveGoal, up: boolean): PageRow => {
-  const n = x.send.length, r = g.regions[x.front.region];
+  const n = x.send.length, r = g.regions[x.front.region], away = x.send.map(monthsAway), first = Math.min(...away), last = Math.max(...away);
   return {
     nat: r.ctrl, title: `${r.name}  \u00B7  ${corpsN(n)}`,
-    lines: [`${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))}: ${n > 1 && x.send[0].months !== x.months ? `the first ${when(x.send[0].months)}, the last in ${aboutMonths(x.months)}` : when(x.months)}.`, stands(g, x.front)],
+    lines: [`${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))}: ${first !== last ? `the first ${when(first)}, the last in ${aboutMonths(last)}` : when(last)}.`, stands(g, x.front)],
     buttons: [{ label: n === 1 ? 'SEND THIS ONE' : `SEND THESE ${n}`, act: `moves:send:${r.id}`, ok: up, tip: up ? `Orders ${n === 1 ? 'this corps' : `these ${n} corps`} to march to ${at(g, r.id)}, as a click on the map would. ${n === 1 ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends the march.` : NOT_UP }, there(r.id)],
   };
 };
@@ -164,12 +166,19 @@ function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
 const sum = (goals: ReserveGoal[]): number => goals.reduce((n, x) => n + x.send.length, 0);
 /** Of a full front, the most provinces behind it the page lists; the rest are counted in a line. */
 const CLOSE_ROWS = 5;
+/** The towns he can least afford to lose that these places stand in front of, three at most by name; '' for none. */
+const coversOf = (g: Game, goals: ReserveGoal[]): string => listed([...new Set(goals.flatMap((x) => (x.front.covers === undefined ? [] : [x.front.covers])))].slice(0, 3).map((id) => at(g, id)));
 /** The page's head in a line. */
 function headOf(p: ReservePlan | null, sea = ''): string {
   if (!p) return 'No army can be ordered now';
   if (sea) return p.now.waiting.length ? `${headOf(p)}. ${sea}` : sea;
   const n = p.now.waiting.length, send = sum(p.goals), close = sum(p.close), ready = p.ready.length;
+  // (Corps that need ships and have no place over the sea: they do wait, and the page says for what.)
+  const ships = p.now.stays.filter((x) => x.why === 'sea').reduce((k, x) => k + x.corps.length, 0);
+  if (!n && ships) return `${corpsN(ships)} cannot reach the front without ships`;
   if (!n) return 'No corps waits in the rear';
+  // (The campaign playtest of 25 December 2026, find 29: Belgium at peace, March 1940, read "no place at the front has room".)
+  if (!p.now.fronts.length) return `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} for a front: no enemy stands beside your side's ground`;
   if (close || ready) {
     // (The front is full, or will be: who still waits farther back, and what room there is behind it.)
     const back = send ? n : n - ready, stand = `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind it`;
@@ -202,10 +211,11 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
   if (p) {
     const goals = p.goals, rest = goals.slice(ROWS), left = p.full.length, close = p.close, more = close.slice(CLOSE_ROWS), ready = p.ready.length;
     const text = !p.now.waiting.length ? (p.now.fronts.length ? 'Every corps that can march has a place or an order.' : 'No enemy stands beside your ground, and there is no front to send anybody to.')
-      : [p.now.eve ? eveWords(s, me, p.now.fronts) : goals.length ? 'The thinnest places come first, by what you can see of the enemy.' : '',
+      : [p.now.eve ? eveWords(s, me, p.now.fronts) : goals.length ? `${coversOf(s, goals) ? `Places in front of ${coversOf(s, goals)} come first, then the thinnest` : 'The thinnest places come first'}, by what you can see of the enemy.` : '',
         rest.length ? `${corpsN(sum(rest))} more go to ${places(s, rest.map((x) => x.front.region))}.` : '',
         ready ? `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind the front, at ${places(s, p.ready.map((c) => c.reg))}.` : '',
-        left ? `${corpsN(left)} ${left === 1 ? 'finds' : 'find'} no place: ${p.now.room.length ? 'where the enemy stands the front is full' : 'the front is full'}${close.length || ready ? ', and so is the ground behind it' : ''}. ${left === 1 ? 'It waits' : 'They wait'} at ${places(s, p.full.map((c) => c.reg))}.` : ''].filter(Boolean).join(' ');
+        left && !p.now.fronts.length ? `No enemy stands beside your side's ground, and there is no front to send anybody to. ${corpsN(left)} ${left === 1 ? 'waits' : 'wait'} at ${places(s, p.full.map((c) => c.reg))}.`
+        : left ? `${corpsN(left)} ${left === 1 ? 'finds' : 'find'} no place: ${p.now.room.length ? 'where the enemy stands the front is full' : 'the front is full'}${close.length || ready ? ', and so is the ground behind it' : ''}. ${left === 1 ? 'It waits' : 'They wait'} at ${places(s, p.full.map((c) => c.reg))}.` : ''].filter(Boolean).join(' ');
     const stay = staysRow(s, me, p.now.stays, p, sea);
     out.push({ heading: 'BRING THE RESERVES UP', text, rows: [...goals.slice(0, ROWS).map((x) => goalRow(s, x, up)), ...(stay && !close.length ? [stay] : [])] });
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)

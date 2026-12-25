@@ -100,6 +100,23 @@ describe('a goal town under threat', () => {
     expect(TC.view().alarms).toEqual([]);
   });
 
+  // (The playtest of 25 December 2026, find 28: Germans and Italians at Sidi Barrani, nobody on the road, and Cairo was
+  // besieged the month after, three dice of three, without a word.)
+  it('three marches off it is told where nobody at all stands on the road between, and only there', () => {
+    const g = egypt(12, 'Sidi Barrani');
+    clear(g, at(g, 'Mersa Matruh'));
+    const x = row(list(g), GOAL)!;
+    expect(x).toMatchObject({ k: `goto:${at(g, 'Cairo').id}`, t: 'CAIRO IS THREATENED', tone: 1 });
+    expect(x.tip).toMatch(/^An Italian corps( of infantry)? stands at Sidi Barrani, three marches from Cairo, and nobody of your side stands on the road between\. It could be at the town next month\. Cairo is a town /);
+    // A corps on the road bars it, however small; so does an army in the town as strong as the enemy's.
+    put(g, 'UK', '2nd Test', 1, at(g, 'Mersa Matruh'));
+    expect(goalThreats(g, 'UK')).toEqual([]);
+    clear(g, at(g, 'Mersa Matruh'));
+    expect(goalThreats(g, 'UK')).toMatchObject([{ how: 'far', by: 'ITA', from: at(g, 'Sidi Barrani').id }]);
+    put(g, 'UK', '3rd Test', 11, at(g, 'Cairo'));
+    expect(goalThreats(g, 'UK')).toEqual([]);
+  });
+
   it('beside the town it is told as beside it, whatever its weight', () => {
     const g = egypt(1, 'El Alamein'), x = row(list(g), GOAL)!;
     expect(x.t).toBe('CAIRO IS THREATENED');

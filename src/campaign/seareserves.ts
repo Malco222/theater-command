@@ -14,7 +14,7 @@ import { fights, roomForAll } from './game';
 import { farGround, orderSeaMarch } from './marches';
 import { liftLeft, seaKept, seaReadingKept } from './navy';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
-import { countMonths, seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
+import { seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
 import type { Corps, Game } from './types';
 
 /** A crossing on which more than this share of a force would be caught at sea is not offered here: he can still order it on the map. */
@@ -28,11 +28,12 @@ export const SEA_MOST = 3;
 /** The fewest it brings to a front where none of his own troops stand, and the most such fronts it offers. */
 export const SEA_FORCE = 2, SEA_ALLIES = 3;
 
+/** One corps over the sea, and the months from this one until it is there (0: this month; 1: next month), as the note after the order counts them. */
 export interface SeaWay { c: Corps; way: SeaMarch; months: number }
 export interface SeaGoal {
   front: FrontPlace;
   send: SeaWay[];
-  /** The first and the last of them there, in months, this one counted. */
+  /** The first and the last of them there, in months from this one (SeaWay). */
   first: number; last: number;
   /** The worst of their crossings: the share of the men caught at sea. */
   risk: number;
@@ -67,7 +68,10 @@ export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
 function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: number, lift: number): SeaReserves {
   const road = new Map(plan.goals.map((x) => [x.front.region, x.send.map((w) => w.c)] as const));
   const mine = (f: FrontPlace): boolean => g.regions[f.region].ctrl === me || [...f.held, ...f.coming].some((c) => c.nat === me && c.kind !== 'fort');
-  const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), send: [] as SeaWay[] }));
+  // (Nor to a place his supplies do not reach: find 33 of the playtest of 25 December 2026, one corps shipped to Atjeh, out of
+  // supply the month it landed and gone the next.)
+  const fed = g.supply[me];
+  const places = plan.now.fronts.filter((f) => f.war && !f.coast && f.weight > 0 && (!fed || !!fed[f.region])).map((f) => ({ f: { ...f, coming: [...f.coming, ...(road.get(f.region) ?? [])] }, own: mine(f), send: [] as SeaWay[] }));
   const want = (x: (typeof places)[number]): number => x.f.weight / (weigh(x.f.held) + weigh(x.f.coming) + weigh(x.send.map((w) => w.c)) + 1);
   // (One look at the map for corps of one kind in one place: what the ships can do for one they can do for the next.)
   const looks = new Map<string, { ground: ReturnType<typeof farGround>; months: Map<number, number>; ways: Map<number, SeaMarch | null> }>();
@@ -82,7 +86,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
     if (n === undefined || n > SEA_FAR) return null;
     let way = l.ways.get(to);
     if (way === undefined) l.ways.set(to, (way = seaMarchTo(g, c, to, l.ground)));
-    return way && way.risk < SEA_SAFE ? { c, way, months: countMonths(c, way.arrives) } : null;
+    return way && way.risk < SEA_SAFE ? { c, way, months: way.arrives } : null;
   };
   /** The corps that would be there first of those left, room and a safe crossing given. */
   const first = (x: (typeof places)[number], cs: Corps[]): SeaWay | null => {

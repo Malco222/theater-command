@@ -71,7 +71,10 @@ describe('who would go where, before anything is ordered', () => {
     const { g, put } = rear();
     const seen = sightOf(g, ME), plan = planReserves(g)!;
     expect(plan.now.eve).toBe(false);
-    for (const c of put) expect(plan.now.waiting.map((x) => x.id)).toContain(c.id);
+    // (All eight but two: with nobody on the border of Spain, the corps one province behind it are its watch.)
+    const watch = plan.now.stays.filter((x) => x.why === 'border').flatMap((x) => x.corps.map((c) => c.id));
+    expect(put.filter((c) => watch.includes(c.id))).toHaveLength(2);
+    for (const c of put) expect([...plan.now.waiting.map((x) => x.id), ...watch]).toContain(c.id);
     const sent = plan.goals.flatMap((x) => x.send.map((w) => w.c));
     // (Alsace and Lorraine have room for three each beside the two that hold them. The rest are counted, not ordered.)
     expect(sent.length).toBe(Math.min(plan.now.waiting.length, plan.now.places));
@@ -194,6 +197,7 @@ describe('who stays', () => {
     const { g, put } = rear(), tunis = g.byName.Tunis;
     for (const u of [...tunis.units, ...(tunis.garr ?? [])]) removeCorps(g, u);
     capture(g, tunis, 'GER');
+    for (let k = 0; k < 8; k++) put.push(addCorps(g, ME, `Late Corps ${k}`, 'inf', 3, at(g, 'Berry'), {}));
     TC.load(saveGame(g));
     expect(TC.act('moves:send').ok).toBe(true);
     const h = now(), plan = planReserves(h)!, left = put.filter((c) => plan.now.waiting.some((x) => x.id === c.id));
@@ -389,10 +393,23 @@ describe('said once for every month (25 December 2026: the same press as each mo
 });
 
 describe('a row only where the page has its press', () => {
+  it('one press does the whole of it: a second one in the same month finds nobody to send', () => {
+    // (While it was built, 25 December 2026: fronts hard pressed before the press were so no longer after it, and troops on
+    // the march away still counted as the watch of the border they stood on. Each freed more corps, one press after another.)
+    TC.load(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel3-sov-dec1941.save.json', import.meta.url), 'utf8') as string);
+    const { waiting, stays } = planReserves(now())!.now, stay = stays.flatMap((x) => x.corps.map((c) => c.id)).sort();
+    expect(waiting).toHaveLength(22);
+    expect(TC.act('moves:send').note).toMatch(/^22 corps are on the road to 8 places at the front/);
+    const then = planReserves(now())!.now;
+    expect(then.waiting).toEqual([]);
+    expect(then.stays.flatMap((x) => x.corps.map((c) => c.id)).sort()).toEqual(stay);
+    expect(TC.page('moves')!.top.some((b) => b.act === 'moves:send')).toBe(false);
+  }, 60000);
+
   it('three corps in the west with the border of Romania open, too far off to be sent (Germany, November 1940)', () => {
     TC.load(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel7-ger-sep1940.save.json', import.meta.url), 'utf8') as string);
     const row = (): Row | undefined => TC.view().todo.find((r) => r.t.endsWith('CORPS WAIT IN THE REAR')), sends = (): Button[] => TC.page('moves')!.top.filter((b) => b.act === 'moves:send');
-    expect([row()!.t, sends().length]).toEqual(['13 CORPS WAIT IN THE REAR', 1]);
+    expect([row()!.t, sends().length]).toEqual(['12 CORPS WAIT IN THE REAR', 1]);
     for (const a of ['moves:new:front', 'desk:build:staff', 'desk:towns:staff', 'moves:keep:1']) TC.act(a);
     for (let m = 0; m < 2; m++) {
       for (let k = 0; k < 4; k++) for (const a of ['strike:all', 'walkin:all']) TC.act(a);
@@ -402,7 +419,7 @@ describe('a row only where the page has its press', () => {
     TC.act('moves:send');
     TC.act('moves:keep:0');
     const { now: at, goals, close } = planReserves(now())!;
-    expect([at.waiting.length >= 3, at.places >= 3, goals.length + close.length]).toEqual([true, true, 0]);
+    expect([at.waiting.length >= 2, at.places >= 3, goals.length + close.length]).toEqual([true, true, 0]);
     expect(sends()).toEqual([]);
     expect(row()).toBeUndefined();
   }, 120000);

@@ -14,7 +14,7 @@
 // It orders nothing. No rule of the war reads this file and no computer country asks it.
 import { skyKept, skyReadingKept } from './air';
 import { ashoreSays, type Told } from './ashore';
-import { allied, assess, atWar, fights, hostileUnits } from './game';
+import { YIELD_ODDS, allied, assess, atWar, fights, hostileUnits } from './game';
 import { unbidden } from './goodattacks';
 import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
@@ -49,6 +49,10 @@ export interface GoodShore {
   mine: number; theirs: number;
   /** Nobody of his would stay behind in the harbour. */
   bare: boolean;
+  /** Corps that stand ready there and stay as its guard, because an enemy he can see stands beside it by land. */
+  guard: number;
+  /** What the landing leaves there would be weaker than the enemy he can see beside it by land: where most of that enemy stands. -1: no such danger. */
+  thin: number;
 }
 export interface Shores {
   shores: GoodShore[];
@@ -105,12 +109,46 @@ export function shoreBy(g: Game, cs: Corps[], to: Region, told: Told[] = []): Go
     chance, lo: look ? (look.exact ? look.chance : look.chanceLo) : 1, hi: look ? (look.exact ? look.chance : look.chanceHi) : 1,
     won: look?.cost.won?.ours ?? null, lost: look?.cost.lost?.ours ?? null,
     sea, after: said?.tone === 'lost' ? 'lost' : said?.tone === 'even' ? 'even' : 'holds', mine: said?.divs.ours ?? 0, theirs: said?.divs.theirs ?? 0,
-    bare: !from.units.some((u) => !u.dead && allied(g, u.nat, me) && !cs.includes(u)),
+    bare: !from.units.some((u) => !u.dead && allied(g, u.nat, me) && !cs.includes(u)), guard: 0, thin: leftThin(g, me, from, cs),
   };
 }
 
-/** How good a landing is all told, for the order of the list: the chance, what is left of it three months on, the sea behind it, and what is won. */
-const merit = (x: GoodShore, worth: number): number => (hopeless(x.chance, x.sea) ? 0.1 : 1) * x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * worth;
+/**
+ * (The campaign playtest of 25 December 2026, find 31: Oosthaven, May 1942. Four of its five corps sailed for
+ * Bandjermasin at 97%, a remnant of 0.4 divisions stayed with 1.1 Japanese divisions next door, and the harbour fell the
+ * next month, five dice of five.) Where most of the enemy stands whom he can see beside a harbour by land, if what stays
+ * there when these sail would be weaker than that enemy, weighed as the attack card weighs a place an attack leaves
+ * (leftempty.ts); -1 where it would not.
+ */
+function leftThin(g: Game, me: string, from: Region, cs: Corps[], sight = sightOf(g, me)): number {
+  let foe = 0, most = 0, at = -1;
+  for (const j of from.nb) {
+    if (!sight[j]) continue;
+    const w = g.regions[j].units.reduce((n, u) => n + (!u.dead && fights(u) && atWar(g, u.nat, me) ? strength(u) : 0), 0);
+    foe += w;
+    if (w > most) { most = w; at = j; }
+  }
+  return at >= 0 && from.units.reduce((n, u) => n + (!u.dead && (fights(u) || u.kind === 'fort') && allied(g, u.nat, me) && !cs.includes(u) ? strength(u) : 0), 0) * YIELD_ODDS < foe ? at : -1;
+}
+
+/** The landing these corps would make, a guard left behind for the harbour where the landing can spare it: the fewest corps that will do, the lightest first. */
+function shoreGuarded(g: Game, cs: Corps[], to: Region, told: Told[]): GoodShore | null {
+  const all = cs.length ? shoreBy(g, cs, to, told) : null;
+  if (!all || all.thin < 0 || cs.length < 2) return all;
+  const me = g.human!, from = g.regions[all.from], sight = sightOf(g, me);
+  for (let n = 1; n < cs.length; n++) {
+    // (`cs` stands strongest first: the lightest single corps that will do, and past one the lightest of them together.)
+    const stay = n === 1 ? [...cs].reverse().map((c) => [c]) : [cs.slice(-n)], left = stay.map((s) => cs.filter((c) => !s.includes(c))).find((go) => leftThin(g, me, from, go, sight) < 0);
+    if (!left) continue;
+    const x = shoreBy(g, left, to, told);
+    // (A landing that would fail without them is not made worse unasked: the row says what it leaves instead.)
+    return x && (!hopeless(x.chance, x.sea) || hopeless(all.chance, all.sea)) && (x.after !== 'lost' || all.after === 'lost') ? { ...x, guard: n } : all;
+  }
+  return all;
+}
+
+/** How good a landing is all told, for the order of the list: the chance, what is left of it three months on, the sea behind it, whether it strips its harbour, and what is won. */
+const merit = (x: GoodShore, worth: number): number => (hopeless(x.chance, x.sea) ? 0.1 : 1) * x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * (x.thin >= 0 ? 0.6 : 1) * worth;
 
 /**
  * The shores he could land on as the month stands, the best first, each from the harbour that serves it best; null outside
@@ -147,7 +185,7 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
     const ways = s.from.map((q) => ({ q, risk: landingRisk(g, me, seaPathTo(q.ways, s.to)!, s.to) })).filter((w) => w.risk < SHORE_RISK).sort((a, b) => b.q.force - a.q.force || a.risk - b.risk || a.q.from.id - b.q.from.id).slice(0, 2);
     let best: { x: GoodShore; m: number } | null = null;
     for (const w of ways) {
-      const go = wave(g, w.q.corps, s.to), x = go.length ? shoreBy(g, go, s.to, told) : null;
+      const go = wave(g, w.q.corps, s.to), x = shoreGuarded(g, go, s.to, told);
       if (x && x.risk < SHORE_RISK && (!best || merit(x, s.worth) > best.m)) best = { x, m: merit(x, s.worth) };
     }
     if (!best) continue;
@@ -164,5 +202,5 @@ export function landReady(g: Game, from: number, to: number, told: Told[] = []):
   const me = g.human, a = g.regions[from], b = g.regions[to];
   if (!me || !a || !b) return null;
   const go = wave(g, ready(g, me, a), b);
-  return go.length ? shoreBy(g, go, b, told) : null;
+  return shoreGuarded(g, go, b, told);
 }

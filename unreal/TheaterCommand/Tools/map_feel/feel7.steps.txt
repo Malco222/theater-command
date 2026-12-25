@@ -26,12 +26,12 @@ press	A STRONGER ENEMY BESIDE ANTWERP
 close
 
 # ---- Germany, September 1940: the new parts of MOVE THE ARMY ------------------------------------------------------------------
-# 004: the war loaded. The chief's list has 13 CORPS WAIT IN THE REAR
+# 004: the war loaded. The chief's list has 12 CORPS WAIT IN THE REAR
 load	feel7-ger-sep1940.save.json
 # 005: that row pressed. Must show the page MOVE THE ARMY from its top, its headline "One attack looks worth making. One shore you
-# could land on. 13 corps wait in the rear. The front has a place for 3, and there is room for 10 just behind it", the button
-# SEND 13 CORPS UP, and ATTACKS WORTH MAKING · 1 with "Paris · about 74%"
-press	13 CORPS WAIT IN THE REAR
+# could land on. 12 corps wait in the rear. The front has a place for 3, and there is room for 9 just behind it", the button
+# SEND 12 CORPS UP, and ATTACKS WORTH MAKING · 1 with "Paris · about 74%"
+press	12 CORPS WAIT IN THE REAR
 # 006: the shores brought into view. Must show SHORES YOU COULD LAND ON · 1 with "Corsica · nobody seen there", its lines "To win: a
 # harbour.", "1 corps from Liguria.", "About 22 in 100 of the men would be caught at sea." and "Nobody could reach them by land
 # within three months. The sea behind them is yours today, but the enemy has ships enough to fight you for it.", and three
@@ -47,14 +47,14 @@ scroll-to	MAKE 4 INTO 3
 press	MAKE 4 INTO 3
 # 009: the standing order brought into view. Must show EVERY MONTH with "Corps that wait in the rear stay until you send them"
 scroll-to	SEND THEM UP EVERY MONTH
-# 010: SEND THEM UP EVERY MONTH. Must show the notice "From now on the corps that wait in the rear go up as each month opens. 13 corps are
-# on the road to 4 places at the front and 9 provinces just behind it: 3 are there already, the last in about 2 months
+# 010: SEND THEM UP EVERY MONTH. Must show the notice "From now on the corps that wait in the rear go up as each month opens. 12 corps are
+# on the road to 4 places at the front and 8 provinces just behind it: 2 are there already, the last in about 2 months
 # more. Any other order ends a march." The row now reads "Corps that wait in the rear go up by themselves", with the button
 # STOP SENDING THEM UP
 press	SEND THEM UP EVERY MONTH
 # 011: Esc. The map, with the marches drawn on it
 close
-# 012: END THE MONTH, the first press. Eight armies have an attack or an order left, so the button asks for a second press
+# 012: END THE MONTH, the first press. Nine armies have an attack or an order left, so the button asks for a second press
 end-month
 # 013: the second press. Must show the report of September 1940, "Ruhr is bombed", with two warnings above it, and at its foot,
 # whole and covered by nothing, "At Orleans 4 corps are now 3, with the same 6 divisions."

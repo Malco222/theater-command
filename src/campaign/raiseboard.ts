@@ -14,6 +14,7 @@
 import data from '../../data/campaign/raiseboard.json';
 import { ARSENAL, harbourSite, homePort, isCity, offers, stepsCost, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
 import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
+import { abroad as overTheSea } from './exile';
 import { barredKind } from './ground';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
 import { MEN_PER_DIV, type Build, type Game, type Kind, type Region } from './types';
@@ -206,7 +207,9 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const steepToo = !!kind && hillWorks(g, nat, kind);
     let at: Region | null = null, rank = -Infinity;
     for (const r of g.regions) {
-      if (!isHome(g, nat, r) || r.overseas) continue;
+      // (A government in exile sits in its colonies, and builds there: "your country has no coast" stood before a player
+      // who could put a shipyard up at Matadi. The campaign playtest of 25 December 2026, find 30.)
+      if (!isHome(g, nat, r) || overTheSea(g, nat, r)) continue;
       if (what === 'yard' ? !r.port && !harbourSite(g, nat, r) : !isCity(r) || besieged(g, r) || (!!kind && !steepToo && barredKind(g, kind as Kind, r))) continue;
       const have = what === 'yard' ? yardLevel(g, r) + yardsComing(r.id).length : r.fac + factoriesComing(r.id).length;
       const k = have * 100 + (r.id === n.capital ? 50 : 0) + r.vp;
@@ -219,7 +222,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   };
   /** Why there is no place at all for such works. */
   const nowhere = (what: 'factory' | 'yard'): string => {
-    const home = g.regions.filter((r) => isHome(g, nat, r) && !r.overseas);
+    const home = g.regions.filter((r) => isHome(g, nat, r) && !overTheSea(g, nat, r));
     return what === 'yard' ? (home.some((r) => r.seas.length) ? 'you have no harbour to build one in' : 'your country has no coast: take a harbour from another first') : home.some((r) => isCity(r) && besieged(g, r)) ? 'your cities are under siege' : 'you have no city to build one in';
   };
 

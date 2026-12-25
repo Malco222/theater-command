@@ -22,8 +22,8 @@
 import data from '../../data/campaign/wider.json';
 import { turnToDate } from '../core/ticket';
 import { headline } from './game';
-import { homeShare, levyMen, menLevel, menPer, menRules, menWords } from './manpower';
-import type { Game } from './types';
+import { homeShare, levyMen, menLeft, menLevel, menPer, menRules, menWords } from './manpower';
+import { MEN_PER_DIV, type Game } from './types';
 
 interface Rules {
   share: number; most: number; gap: number; all: number;
@@ -131,7 +131,14 @@ export function widerMonth(g: Game): number {
     headline(g, 'info', 'The country can spare nobody more: your ministers call up no more of your people.', nat);
     return 0;
   }
-  return v.why || menLevel(g, nat) < 2 || g.nations[nat].pc < 2 * v.cost ? 0 : callWider(g);
+  const came = v.why || menLevel(g, nat) < 2 || g.nations[nat].pc < 2 * v.cost ? 0 : callWider(g);
+  // (The campaign playtest of 25 December 2026, find 34.) The month's news of a reserve running low was written before
+  // they came: it says so, or it names fewer men than the page of the reserve does.
+  if (came > 0) {
+    const said = g.headlines.filter((h) => h.turn >= g.turn - 1 && /^The reserve of men is (thinning|running short|spent)/.test(h.text)).pop();
+    if (said) said.text += ` Since then your ministers have called up ${menWords(came)} more, as you told them to: the reserve holds ${menWords(menLeft(g, nat) * MEN_PER_DIV)} now.`;
+  }
+  return came;
 }
 
 /** A hundredth part in words for the page: "0.2", "3", never "0". */

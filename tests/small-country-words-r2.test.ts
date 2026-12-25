@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { heldOf, bargainsMonth, bidWay, rowById } from '../src/campaign/bargains';
-import { EVACUATED } from '../src/campaign/game';
+import { EVACUATED, addCorps } from '../src/campaign/game';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { TRADE } from '../src/campaign/trade';
@@ -53,9 +53,10 @@ describe('the objectives page, once a campaign is decided', () => {
 
 describe('MOVE THE ARMY at peace, with places on a border his campaign looks across', () => {
   it('names the country, or the countries', () => {
-    const text = (nat: string): string => { start(nat); return page('moves').sections.find((x) => x.heading === 'BRING THE RESERVES UP')!.text; };
+    const text = (nat: string, change?: (g: Game) => void): string => { start(nat, change); return page('moves').sections.find((x) => x.heading === 'BRING THE RESERVES UP')!.text; };
     expect(text('SOV')).toContain('These places lie on the border with Germany. Your campaign asks you to fight it, and you are at peace with it.');
-    expect(text('ROM')).toContain('These places lie on the borders with Bulgaria, Hungary and Yugoslavia. Your campaign asks you to fight them, and you are at peace with them.');
+    // (Six corps more in the middle of Romania: the first of them stay, as the watch on borders where nobody stands.)
+    expect(text('ROM', (g) => { for (let k = 0; k < 6; k++) addCorps(g, 'ROM', `Rear Corps ${k}`, 'inf', 3, 'Ploiesti', {}); })).toContain('These places lie on the borders with Bulgaria, Hungary and Yugoslavia. Your campaign asks you to fight them, and you are at peace with them.');
   }, 60000);
 });
 
