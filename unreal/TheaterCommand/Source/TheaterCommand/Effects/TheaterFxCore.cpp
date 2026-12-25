@@ -6204,6 +6204,8 @@ namespace TheaterFx
 		M.Next = std::max(M.Next, Now - 1.0); // (after a long pause only the last second is made up)
 		M.NextFlame = std::max(M.NextFlame, Now - 1.0);
 		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 500.0) / 700.0, 0.0, 2.0) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 400.0, 0.0, 3.0);
+		// (off a ship at speed the air pulls it out into a string of balls: her side drags it along the longer, and it comes closer)
+		const double Rush = std::clamp((Goes - Vec(Wind.X, Wind.Y, 0.0) * Blown).Length() / 7.0, 1.0, 1.9);
 		// (how strongly it smokes: it comes on, comes in gusts, and burns down)
 		auto StrongAt = [&](double T)
 		{
@@ -6289,10 +6291,10 @@ namespace TheaterFx
 			{
 				B.bCarried = true;
 				B.Carry = Goes;
-				B.CarryFades = 0.9 * M.D.U(0.7, 1.3);
+				B.CarryFades = 0.9 * Rush * M.D.U(0.7, 1.3);
 			}
 			Bits.push_back(B);
-			M.Next = T + Far * Every * M.D.U(0.75, 1.25) * (1.35 - 0.35 * Strong) / std::clamp(0.5 * Wide / Rolls, 1.0, 3.0);
+			M.Next = T + Far * Every * M.D.U(0.75, 1.25) * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Rush);
 		}
 		// Flames that lick out of it while the fire behind it is strong, and the light of that fire in the opening.
 		for (; M.NextFlame <= Now && M.NextFlame < M.Ends;)
