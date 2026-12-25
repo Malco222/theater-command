@@ -74,6 +74,16 @@
 #                            times (30, 80 and 130 real seconds after the field is laid, as speed-film-vin is) for a still under each:
 #                            ownpairs/held-<n>-<setting>.png, the pairs that show whether anyone could see it; they stay PNGs, six of
 #                            his window's size. Stopped at 300 s. Not flown in a game without the switch
+#   speed-monthwait   5 min  BY NAME ONLY (25 Dec)  HOW LONG A MONTH'S END KEEPS HIM WAITING LATE IN A WAR on the whole world, never timed on a Mac:
+#                            two saved wars (Switzerland, March 1944; Germany, September 1943), two months ended in each. monthends.py beside
+#                            this script says for each month the rules' seconds (13 to 29 reckoned), the frames a second meanwhile (they
+#                            play in a helper of their own, so the map should go on at its pace) and the longest frame as the new month is laid.
+#                            A step run, no picture to judge
+#   speed-months-jsc  3 min  BY NAME ONLY (25 Dec), NO LAUNCH OF THE GAME: the same four months in the Mac's own JavaScript shell, which is what the
+#                            game's helper is, with the installed version's rules and with the shorter wait (the thread "Shorten the wait
+#                            between months"; its card is still open), in turns: how much shorter on this Mac, and whether both leave the same
+#                            war behind to the letter. Reads the installed rules out of git; two copies (29 MB) lie in speed/months while it
+#                            runs and are taken away. It ends by itself after 7 minutes at the latest
 #   speed-wired-nor   7 min  WHAT STUTTERS NORMANDY ON A WARM MAC, THE CHIP'S HEAT OR THE MAC'S MEMORY: Normandy's live battle as built,
 #                            unbilled, nothing set, and beside it wiredwatch.py notes the Mac's memory five times a second and the graphics
 #                            driver's own counts every 0.4 s (vm_stat, ioreg, sysctl iogpu once: all three only read, none needs a right
@@ -649,6 +659,17 @@ wired() { local n="$1" bill="$2" c b sb L G=(-csvGpuStats -csvCategories=VSM -cs
   if [ -e "$b" ] && [ -e "$O/wired/$n.tsv" ]; then python3 -I "$b" "$L" "$O/wired/$n.tsv" | cut -c1-330 | sed -n "1,36p"; else echo "    $n: no wiredstorm.py beside this script or in $D/tool, or no readings: read in the speed thread"; fi
   if [ -n "$bill" ] && [ -e "$sb" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$sb" "$O/gpu/$n.csv" -x 2.0 | cut -c1-230 | sed -n "1,40p"; fi
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (25 Dec) A MONTH'S END LATE IN A WAR (month_wait/ beside this script, in the test copy's Tools: the night's folder of tools has files only). monthwait flies the
+# game over two saved wars of the whole world, four months ended; months.py times the same months in the Mac's own JavaScript shell, the game shut, with the
+# installed rules and with the shorter wait, in turns
+MONTHS="$(dirname "$0")/month_wait"; [ -e "$MONTHS/months.py" ] || MONTHS="$T/speed_night/month_wait"
+monthwait() { local n="$1" c b f; b="$(dirname "$0")/monthends.py"; [ -e "$b" ] || b="$D/tool/monthends.py"; mkdir -p "$O/months"
+  for f in sui-1944-03-late-war ger-1943-09-late-war; do gunzip -c "$MONTHS/$f.json.gz" > "$O/months/$f.json" || return 1; done; cp "$MONTHS/month-wait.steps.txt" "$O/months/" || return 1
+  fly "$D/tool/timed.sh" "$n" 600 take "-TheaterSteps=$O/months/month-wait.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar; c=$?
+  rm -f "$O/months/sui-1944-03-late-war.json" "$O/months/ger-1943-09-late-war.json"; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/months/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
+  if [ -e "$b" ]; then python3 -I "$b" "$O/months/$n.log" | cut -c1-230; else grep -a "over endMonth" "$O/months/$n.log" | clean; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # the switch as it ships, through the town fight at Tula
 size_ships() { local n=speed-size-tula c; mkdir -p "$O/size"; fly "$D/tool/timed.sh" "$n" 660 take "-TheaterSteps=$S/tula.steps.txt" -TheaterFightEveryLook -TheaterSet=tc.Speed.Size=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
   grep -E "Speed: the picture is drawn at" "$D/logs/$n.log" | clean | cut -c1-230
@@ -872,6 +893,8 @@ piece() { local n="$1"; case "$n" in
     grep -a -E "Land battle: (the opening hung|a still of the picture while the opening's shelf hangs)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -3
     else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-wired-nor) once "$NOW$n" wired "$n";;
+  speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
+  speed-months-jsc) if [ -e "$MONTHS/months.py" ]; then once "$NOW$n" python3 -I "$MONTHS/months.py" "$P" "$O/months" 420; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
   speed-own-nor) if has "tc.Speed.TidyBattle" Campaign/TheaterSpeed.cpp; then once "$NOW$n" own "$n"; else out "$n" "this game has no tc.Speed.TidyBattle yet"; fi;;
   speed-ownfilm-vin) if ! has "tc.Speed.PictureSizes" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PictureSizes yet"
     elif [ -e "$TICKET" ]; then once "$NOW$n" ownfilm "$n"; else out "$n" "no ticket at $TICKET"; fi;;
