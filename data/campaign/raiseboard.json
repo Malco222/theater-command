@@ -1,5 +1,5 @@
 {
-  "_about": "The BUILD screen (release 2; Brian, 24 December 2026: 'I'm still confused on how we build vehicles bombers fighters ships beyond just infantry', 'I want the player to be able to build what they want based on how they want to attack or defend', 'fun and easy to know what is required'). The rules' side is src/campaign/raiseboard.ts; it shows with the switch 'Quick building' on. 'groups': the screen's rows, in order. 'plans': how the player wants to fight, and the units that serve it (a special formation goes with its kind; 'heavy' are the heavy tanks). 'units': each unit's short name, what it is best for and what to beware of, in plain words that hold in the rules (atk and def in types.ts KIND, the gun crews' card in arsenal.json teams, game.ts for ground tanks fight badly on).",
+  "_about": "The BUILD screen (release 2; Brian, 24 December 2026: 'I'm still confused on how we build vehicles bombers fighters ships beyond just infantry', 'I want the player to be able to build what they want based on how they want to attack or defend', 'fun and easy to know what is required'). The rules' side is src/campaign/raiseboard.ts; it shows with the switch 'Quick building' on. 'groups': the screen's rows, in order. 'plans': how the player wants to fight, and the units that serve it (a special formation goes with its kind; 'heavy' are the heavy tanks). 'short': a special formation's name as its narrow card has room for (by its id; the others go by their own names). 'units': each unit's short name, what it is best for and what to beware of, in plain words that hold in the rules (atk and def in types.ts KIND, the gun crews' card in arsenal.json teams, game.ts for ground tanks fight badly on).",
   "groups": [
     { "id": "foot", "label": "FOOT AND CREWS", "hint": "any town at home can train them", "exile": "any port of yours can train them" },
     { "id": "guns", "label": "VEHICLES AND GUNS", "hint": "built in a factory city" },
@@ -13,6 +13,7 @@
     { "id": "sea", "label": "Rule the sea", "hint": "Destroyers guard the convoys, big ships win the battle.", "picks": ["dd", "ss", "ca", "bb", "cv"] },
     { "id": "shore", "label": "Land on a shore", "hint": "Troopships carry the men, paratroopers drop in first.", "picks": ["tp", "para", "dd", "ftr"] }
   ],
+  "short": { "lancers": "Cavalry", "gauchos": "Cavalry", "marines": "Marines", "ski": "Ski troops", "evzones": "Evzones", "ardennes": "Ardennes rifles", "snlf": "Naval landing", "nzdiv": "New Zealanders" },
   "units": {
     "inf": { "name": "Infantry", "best": "holding ground and taking it. Every army stands on them.", "beware": "dug-in machine guns, and tanks in the open." },
     "mg": { "name": "Machine gun crews", "best": "stopping men on foot, most of all from trenches.", "beware": "tanks, and being left alone in a province." },

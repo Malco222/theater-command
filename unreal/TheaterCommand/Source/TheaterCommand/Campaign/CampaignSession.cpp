@@ -5420,6 +5420,7 @@ namespace
 				Entry->TryGetStringField(TEXT("where"), Unit.Where);
 				Entry->TryGetStringField(TEXT("note"), Unit.Note);
 				Entry->TryGetStringField(TEXT("ready"), Unit.Ready);
+				Entry->TryGetStringField(TEXT("tag"), Unit.Tag);
 				Entry->TryGetStringField(TEXT("pays"), Unit.Pays);
 				Entry->TryGetNumberField(TEXT("cost"), Unit.Cost);
 				Entry->TryGetNumberField(TEXT("turns"), Unit.Turns);
@@ -5446,6 +5447,7 @@ namespace
 							(*NeedEntry)->TryGetStringField(TEXT("terms"), Need.Terms);
 							(*NeedEntry)->TryGetStringField(TEXT("act"), Need.Act);
 							(*NeedEntry)->TryGetStringField(TEXT("whyNot"), Need.WhyNot);
+							(*NeedEntry)->TryGetStringField(TEXT("under"), Need.Under);
 							(*NeedEntry)->TryGetNumberField(TEXT("n"), Need.Count);
 							(*NeedEntry)->TryGetBoolField(TEXT("ok"), Need.bOk);
 							(*NeedEntry)->TryGetBoolField(TEXT("can"), Need.bCan);
