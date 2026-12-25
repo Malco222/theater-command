@@ -10211,6 +10211,136 @@ namespace LandField
 		}
 
 		/**
+		 * A cock of hay as forks leave it (the trial "haycocks"): a lopsided heap, its own dark shade between the locks that
+		 * lie over it, each a forkful's strands raked down the side, no two of one paleness, their ends hanging loose past the
+		 * outline, and hay strewn round its foot. The size of the one it takes the place of. Far: the heap alone, in the mean of
+		 * its locks' colour.
+		 */
+		void HayHeap(BaseMesh& Bm, uint64_t Seed)
+		{
+			Bm.Near = Mesh();
+			Bm.Far = Mesh();
+			Rng R(Seed);
+			constexpr double High = 1.42, Wide = 0.84;
+			auto At = [](double T, double A, double Off) {
+				// (a dome drawn up to a blunt top, spread at its foot where it has settled, its lumps the forkfuls; its top off
+				// its middle)
+				const double X = std::cos(A), Y = std::sin(A);
+				const double Lump = 1.0 + 0.16 * Noise3(X * 1.3, Y * 1.3, T * 2.2, 0x4A31) + 0.07 * Noise3(X * 3.4, Y * 3.4, T * 5.0, 0x4A32);
+				const double Rad = Wide * std::pow(std::max(0.0, 1.0 - std::pow(T, 2.0)), 0.6) * Lump * (1.0 + 0.16 * std::pow(1.0 - T, 5.0)) + Off;
+				return V3{ X * Rad + 0.09 * T * T, Y * Rad - 0.05 * T * T, T * High + Off * T - 0.04 };
+			};
+			auto Out = [&At](double T, double A) {
+				const V3 Up = At(std::min(0.985, T + 0.04), A, 0.0) - At(std::max(0.0, T - 0.04), A, 0.0);
+				return Unit3(Cross(At(T, A + 0.12, 0.0) - At(T, A - 0.12, 0.0), Up), V3{ std::cos(A), std::sin(A), 0 });
+			};
+			// (hay of June, made in the sun: straw gone pale, some of it still green, grey where the rain got at it)
+			auto Paint = [](double Which, double L) {
+				const Col C = Which < 0.5 ? Mixed(Rgb(126, 128, 78), Rgb(156, 150, 98), Which * 2.0) : Mixed(Rgb(156, 150, 98), Rgb(176, 168, 124), Which * 2.0 - 1.0);
+				return Varied(C, L, 0.0);
+			};
+			auto Heap = [&](Mesh& M, int Rings, int Round, double L) {
+				Builder B(M);
+				const uint32_t Base0 = static_cast<uint32_t>(M.Points());
+				for (int J = 0; J <= Rings; ++J)
+					for (int K = 0; K <= Round; ++K)
+					{
+						const double T = std::min(0.985, static_cast<double>(J) / Rings), A = 2.0 * Pi * K / Round;
+						const double Which = 0.5 + 0.5 * Noise3(std::cos(A) * 2.1, std::sin(A) * 2.1, T * 4.0, 0x4A33);
+						// (raked: streaks down its sides, light and dark side by side)
+						const double Streak = 1.0 + 0.2 * Noise3(std::cos(A) * 6.0, std::sin(A) * 6.0, T * 2.0, 0x4A34) + 0.07 * (K % 2 == 0 ? 1.0 : -1.0);
+						B.Vert(At(T, A, 0.0), Out(T, A), Paint(Which, L * Streak * (0.62 + 0.38 * Smooth(0.0, 0.22, T))));
+					}
+				for (int J = 0; J < Rings; ++J)
+					for (int K = 0; K < Round; ++K)
+					{
+						const uint32_t A0 = Base0 + static_cast<uint32_t>(J * (Round + 1) + K), A1 = A0 + 1;
+						const uint32_t B0 = A0 + static_cast<uint32_t>(Round + 1), B1 = B0 + 1;
+						B.Tri(A0, A1, B1);
+						B.Tri(A0, B1, B0);
+					}
+				const uint32_t Top = B.Vert(At(0.985, 0.0, 0.0) * 0.5 + At(0.985, Pi, 0.0) * 0.5 + V3{ 0, 0, 0.02 }, { 0, 0, 1 }, Paint(0.6, L));
+				for (int K = 0; K < Round; ++K)
+				{
+					const uint32_t A0 = Base0 + static_cast<uint32_t>(Rings * (Round + 1) + K);
+					B.Tri(A0, A0 + 1, Top);
+				}
+			};
+			Heap(Bm.Near, 9, 26, 0.84);
+			Heap(Bm.Far, 6, 10, 0.86);
+			// Its locks, from the foot up, so that each lies over the one below: broad ones close, and thin ones standing off.
+			constexpr int Locks = 420;
+			for (int K = 0; K < Locks; ++K)
+			{
+				const bool bThin = K % 2 == 1;
+					const double Rank = (K + R.Next()) / Locks, T0 = std::min(0.985, 0.14 + 0.86 * (1.0 - std::pow(1.0 - 0.98 * Rank, 0.95)));
+				const double A0 = R.Range(0.0, 2.0 * Pi), Long = (bThin ? R.Range(0.3, 0.55) : R.Range(0.32, 0.58)) * (T0 > 0.8 ? 0.8 : 1.0);
+				// (raked down, a little across; on the crown every way)
+				const double Slant = R.Range(-0.6, 0.6) + (T0 > 0.85 ? R.Range(-1.0, 1.0) : 0.0);
+				const double Half = bThin ? R.Range(0.006, 0.011) : R.Range(0.016, 0.032), Lift = bThin ? R.Range(0.02, 0.06) : R.Range(0.01, 0.03);
+				const double L = R.Range(0.84, 1.08), Which = Clamp01(0.5 + 0.45 * Noise3(std::cos(A0) * 2.1, std::sin(A0) * 2.1, T0 * 4.0, 0x4A33) + R.Range(-0.3, 0.3));
+				const double Damp = 0.72 + 0.28 * Smooth(0.0, 0.25, T0);
+				std::array<V3, 4> Spine;
+				std::array<V3, 4> Face;
+				for (int P = 0; P < 4; ++P)
+				{
+					const double U = P / 3.0, T = std::max(0.0, T0 - U * Long * std::cos(Slant) / High), Girth = std::max(0.25, Wide * (1.0 - T0 * T0));
+					const double A = A0 + U * Long * std::sin(Slant) / Girth;
+					// (close at its root, bulging, its end hanging free)
+					Spine[static_cast<size_t>(P)] = At(T, A, 0.008 + Lift * std::sin(2.2 * U) + (P == 3 ? 0.5 * Lift : 0.0));
+					Face[static_cast<size_t>(P)] = Out(T, A);
+				}
+				const V3 Along = Unit3(Spine[3] - Spine[0], V3{ 0, 0, -1 });
+				const double Roll = R.Range(-0.45, 0.45);
+				Builder B(Bm.Near);
+				uint32_t Was[2] = { 0, 0 };
+				for (size_t P = 0; P < 4; ++P)
+				{
+					const V3 Side = Unit3(Cross(Along, Face[P]), V3{ 1, 0, 0 });
+					const V3 Tilted = Unit3(Face[P] + Side * Roll);
+					const double W = Half * (P == 0 ? 0.7 : P == 3 ? 0.0 : 1.0);
+					const Col C = Paint(Which, L * Damp * (P == 0 ? 0.82 : P == 3 ? 0.96 : 1.0));
+					if (P == 3)
+					{
+						const uint32_t Tip = B.Vert(Spine[P], Tilted, C);
+						TriFacing(Bm.Near, Was[0], Was[1], Tip, Face[P]);
+						break;
+					}
+					const uint32_t Now[2] = { B.Vert(Spine[P] - Side * W, Tilted, C), B.Vert(Spine[P] + Side * W, Tilted, C) };
+					if (P > 0)
+					{
+						TriFacing(Bm.Near, Was[0], Was[1], Now[1], Face[P]);
+						TriFacing(Bm.Near, Was[0], Now[1], Now[0], Face[P]);
+					}
+					Was[0] = Now[0];
+					Was[1] = Now[1];
+				}
+			}
+			// (far off a few of them, a triangle each, so that its outline stays ragged where the game changes one for the other)
+			for (int K = 0; K < 30; ++K)
+			{
+				const double T0 = 0.24 + 0.72 * (K + R.Next()) / 30.0, A = 2.0 * Pi * std::fmod(K * 0.618, 1.0), Turn = R.Range(-0.35, 0.35), Broad = R.Range(0.1, 0.17) * (1.1 - 0.5 * T0);
+				const V3 Face = Out(T0, A);
+				const Col C = Paint(R.Range(0.3, 0.9), R.Range(0.84, 1.04) * (0.72 + 0.28 * Smooth(0.0, 0.25, T0)));
+				Builder B(Bm.Far);
+				const uint32_t P0 = B.Vert(At(T0, A - Broad, 0.01), Face, C), P1 = B.Vert(At(T0, A + Broad, 0.01), Face, C), P2 = B.Vert(At(std::max(0.0, T0 - 0.24), A + Turn, 0.06), Face, C);
+				TriFacing(Bm.Far, P0, P1, P2, Face);
+			}
+			// Strands blown up on its crown, and hay strewn round its foot.
+			for (int K = 0; K < 34; ++K)
+			{
+				const bool bCrown = K < 8;
+				const double A = R.Range(0.0, 2.0 * Pi), Turn = A + R.Range(-1.3, 1.3), Long = bCrown ? R.Range(0.14, 0.26) : R.Range(0.18, 0.4);
+				const V3 Way{ std::cos(Turn), std::sin(Turn), 0 };
+				V3 Foot = bCrown ? At(R.Range(0.88, 0.97), A, -0.02) : V3{ std::cos(A), std::sin(A), 0 } * R.Range(0.86, 1.2);
+				if (!bCrown) Foot.Z = 0.012;
+				const double Rise = bCrown ? 0.4 * Long : 0.02;
+				Strip(Bm.Near, { Foot, Foot + Way * (0.5 * Long) + V3{ 0, 0, Rise }, Foot + Way * Long + V3{ 0, 0, 0.3 * Rise } }, { 0.014, 0.018, 0.0 }, { -Way.Y, Way.X, 0 }, Paint(R.Range(0.2, 0.9), 0.82), Paint(R.Range(0.3, 1.0), 0.96));
+			}
+			Bm.FarFrom = 150.0f;
+		}
+
+		/**
 		 * A leaf folded up at its midrib: through Spine (foot to tip), Half wide either side at each, its two halves lifted
 		 * Lift of their width toward the leaf's upper side, each half its own flat face (a crease along the midrib). Above,
 		 * Foot to Tip along it, the midrib a little paler; beneath, Under (a leaf's underside paler and greyer), its normals
@@ -11722,6 +11852,7 @@ namespace LandField
 					  Rgb(150, 130, 66));
 			}
 			Bm.FarFrom = 150.0f;
+			if (Fd.Tried("haycocks")) HayHeap(Bm, S + 61);
 		}
 		// A piece of a cow path (MakeCowPaths lays them end to end along it, half a metre apart): bare earth trodden hard,
 		// a little dried mud in it, 1.1 m long and half a metre wide, its edge ragged and gone to trodden grass. Domed a

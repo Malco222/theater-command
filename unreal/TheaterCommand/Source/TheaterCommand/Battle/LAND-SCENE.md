@@ -1226,6 +1226,17 @@ same tufts of grass as on a meadow. Without `fieldrows` there was only a green f
   stripes of fresh stubble.
 - Off, tiles, ring and instances are the same to the bit (Normandy, Prokhorovka, Vinnitsa).
 
+## Haycocks of loose hay (`haycocks`, ON as a repair)
+
+The bocage's haycocks were lathed in layers of forkfuls with a lip and a shaded step each: from two metres and from the
+hill they read as the ringed clay of a beehive. `HayHeap` (LandField.cpp) builds a lopsided heap without layers, streaked
+down its sides, under 420 locks of hay laid from the foot up, half of them thin strands standing off, their ends loose
+past the outline, and strews hay round its foot. Paler and greener than before, as hay made in June is.
+
+- The far level (130 + 30 triangles) carries thirty locks of one triangle each. Without them the change from one level to
+  the other showed as a line across the meadow, ragged heaps in front and smooth ones behind.
+- Same places and sizes; 2,798 triangles close by against 2,172.
+
 ## Each gun its own flash (release 2, off until passed)
 
 Brian, 23 November: "how does the gun fire look when they shoot? can we make the mussel flash realistic?" Behind
