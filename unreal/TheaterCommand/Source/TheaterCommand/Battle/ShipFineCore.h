@@ -67,6 +67,18 @@ namespace ShipFineCore
 	std::vector<Range> Without(const Range& Hull, const std::vector<Range>& Apart, const std::vector<int>& Out);
 
 	/**
+	 * Her corners' shade kept in the corners. The files give a shade a point (how much sky it sees), and a triangle carries it
+	 * from point to point: the rim of a porthole in the middle of a bare plate is dark, the next point of that plate stands
+	 * metres off, and the dark runs all the way there, a smudge in the shape of a star. So a point that is darker than the
+	 * points far off on its own flat plate keeps its dark only for the hand's breadths that a corner's shade is wide
+	 * (ShadeReach): the longer the way to them, the less of it is left. Where a whole edge is dark (a wall's foot, the plate
+	 * under a platform) the points far off along it are dark too, and it stays. The shade only, never lower than the file's.
+	 * How many points were lifted. 6 to 18 ms for a near form: for the thread that reads her.
+	 */
+	inline constexpr double ShadeReach = 0.35, ShadeFar = 0.6, ShadeLeast = 0.06; // (metres, metres, and a share of the light)
+	uint32_t EvenShade(Mesh& Of);
+
+	/**
 	 * Her triangles' corners as the engine wants them, three a triangle, into Into (as many as Index has). The files' run the
 	 * other way round (their cross points out along the facing; FMiniatureMesh::Face turns the older models' for the same
 	 * reason): drawn as they lie, each plate shows from inside alone, and what is seen of a ship is the far side's lining,

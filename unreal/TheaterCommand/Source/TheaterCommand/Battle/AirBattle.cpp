@@ -1859,6 +1859,7 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			DeepOpen(MixText);
 		}
+		ArmsOpen(MixText); // (row "armsound")
 		AlarmOpen(MixText); // (row "shipalarm")
 		if (!Mix.IsValid())
 		{
@@ -10835,12 +10836,13 @@ void AAirBattle::PlayEffects()
 			if (!bOwnTakes && (!Due || RealT >= *Due))
 			{
 				const TSharedPtr<FJsonObject> Calibre = AirParts::MixObject(Mix, TEXT("air.gunsByCalibre"));
+				const int32 Turn = S.Arms.Next(E.Key); // (which take of a list; with the row "armsound" the next one each time)
 				FString Take;
 				float Cut = 0.0f;
 				if (E.What == "cannon20" || E.What == "aa25" || E.What == "aa40")
 				{
 					const TSharedPtr<FJsonObject> Cannon = AirParts::MixObject(Calibre, TEXT("cannon"));
-					Take = AirParts::MixTake(Cannon, TEXT("take"));
+					Take = AirParts::MixTake(Cannon, TEXT("take"), Turn);
 					const TArray<TSharedPtr<FJsonValue>>* Part = nullptr;
 					if (Cannon.IsValid() && Cannon->TryGetArrayField(TEXT("part"), Part) && Part->Num() == 2)
 					{
@@ -10850,7 +10852,7 @@ void AAirBattle::PlayEffects()
 				else if (E.What == "hmg")
 				{
 					const TSharedPtr<FJsonObject> Heavy = AirParts::MixObject(Calibre, TEXT("heavy"));
-					Take = AirParts::MixTake(Heavy, E.Text == "fixed" ? TEXT("wing") : E.Text == "turret" ? TEXT("turret") : TEXT("handHeld"));
+					Take = AirParts::MixTake(Heavy, E.Text == "fixed" ? TEXT("wing") : E.Text == "turret" ? TEXT("turret") : TEXT("handHeld"), Turn);
 					// (partByTake: each heavy take's own stretch of firing, mix v3)
 					const TSharedPtr<FJsonObject> Parts = AirParts::MixObject(Heavy, TEXT("partByTake"));
 					const TArray<TSharedPtr<FJsonValue>>* Part = nullptr;
@@ -10861,7 +10863,7 @@ void AAirBattle::PlayEffects()
 				}
 				else
 				{
-					Take = AirParts::MixTake(AirParts::MixObject(Calibre, E.Text == "hand" ? TEXT("handHeldRifle") : TEXT("rifle")), TEXT("takes"), E.Key);
+					Take = AirParts::MixTake(AirParts::MixObject(Calibre, E.Text == "hand" ? TEXT("handHeldRifle") : TEXT("rifle")), TEXT("takes"), Turn);
 				}
 				// The next take is due as this one's part ends (a hair early, so the bursts run on without a hole), or
 				// at its end where the mix plays it whole; never sooner than the mix's gap after itself.
@@ -11025,7 +11027,9 @@ void AAirBattle::PlayEffects()
 			if (Hits.IsValid() && (HitHeardAt < 0.0 || RealT - HitHeardAt >= AirParts::MixNumber(Mix, TEXT("air.roundsHit.every"), 0.08))
 			    && FVector::Dist(At, Listener) < AirParts::MixNumber(Mix, TEXT("air.roundsHit.within"), 60.0) * U)
 			{
-				const FString Take = AirParts::MixTake(Hits, TEXT("takes"), FMath::RandRange(0, 11));
+				// (row "armsound": one of its ten takes, and none for a round into the ground or the sea, which strikes no metal)
+				const int32 Roll = FMath::RandRange(0, S.Arms.bOn ? 2519 : 11);
+				const FString Take = S.Arms.bOn && (E.Text == "ground" || E.Text == "water") ? FString() : AirParts::MixTake(Hits, TEXT("takes"), Roll);
 				if (!Take.IsEmpty())
 				{
 					HitHeardAt = RealT;
@@ -11221,6 +11225,11 @@ void AAirBattle::PlayEffects()
 			break;
 		}
 		case AirShow::FxKind::Fall:
+			// (row "armsound", air.collide: two aircraft run into each other, one crash for the pair, where they touch)
+			if (S.Arms.Crashes(E.Text, RealT) && SoundDeep(&S.Arms.Collide, At, TEXT("aircraft")))
+			{
+				S.Arms.CollidedAt = RealT;
+			}
 			// The debris row (the art director, 04:40Z; the effects kit's AirFall): blown apart, every piece at once
 			// round the kit's short torn fireball; burning or spinning, pieces shed over the fall. Only while the
 			// pieces already falling leave the kit room (S.Debris): past that the blast below keeps the older flame.
