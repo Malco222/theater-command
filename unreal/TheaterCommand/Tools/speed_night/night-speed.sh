@@ -135,6 +135,39 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-calmtour    9 min  BY NAME ONLY (25 Dec)  THE CALM TOUR AFTER A MONTH'S END, WHERE THE EYE GOES AFTER EACH STOP, for a night after
+#                            Saturday 26 December's (tc.Speed.SteadyGlide, 0 as it comes; it leaves itself out in a game without it). Each
+#                            stop of the tour near the player lays the whole war as it stood at that step in the frame that sends the eye
+#                            on, and the month's last picture is laid in the frame that sends it home: 0.4 to 0.6 s on the whole world
+#                            by the whole-game thread's reading of the logs of 24 December. The eye eases by its frame's seconds, so the
+#                            frame after such a stall is the whole way in one step: a cut where Brian's calm tour meant a glide. No
+#                            flight has shown it, since a flight's month skips the watch a second in. Here the month is ended WATCHED
+#                            (month_wait/calm-tour.steps.txt, "end-month watched": the step player answers the month's screens and
+#                            lets the tour play): Germany, September to November 1943, the whole world, TWO launches, the switch 0 and
+#                            then 1. calmtour.py beside this script reads the game's own lines "Tour near him: ..." and "Calm travel:
+#                            a frame of N ms ... the eye went H hundredths of the way it had left in one step": stop by stop, then THE
+#                            CALM TOUR IS CUT, THE EYE GLIDES or NOTHING TO CURE HERE for each launch. It also gives the first figures
+#                            of the stops' own long frames. Unmarked where a launch has NO READING (no tour, or none calm). Nothing
+#                            is judged by eye: a still shows no glide
+#   speed-launchtrim 11 min  BY NAME ONLY (25 Dec)  THE GAME STARTED WITHOUT THE ENGINE ADD-ONS IT NEVER TOUCHES, for a night after Saturday 26
+#                            December's: the whole-game thread's launch trim (8cd7f0c8b on claude/project-thread-9ilk9l, Tools/launch_trim),
+#                            a TRIAL and no game code. A launch mounts 263 of Unreal's plugins and loads 250 libraries out of them, 2.5 s
+#                            of every launch by the 46 full logs of 23 December; the game's code links one. Unreal's plugin manager reads
+#                            a launch word, -DisablePlugins=A,B,C, seen in 5.4's source only: whether this Mac's 5.8.4 takes it is the
+#                            first thing told (its own PluginManager.cpp is looked into where the engine's source is installed, then
+#                            the first launch's log). speed-groundahead's sitting, EIGHT launches: as built (its own log gives the kit's
+#                            trimwords.py the plugins this engine mounts), list B (everything but three kept plugins) and list A (what
+#                            is foreign to a running Mac game) ONCE EACH TO THROW AWAY, since a first launch with another set of plugins
+#                            may make shaders anew, then B, A, A, B and as built again. trimread.py of the kit reads them: the plugins
+#                            and libraries gone and their seconds, the asset search's files and seconds, the engine's total over the
+#                            set only, and THE WORD WAS NOT TAKEN, STILL MOUNTED, DID NOT START, NEW IN ITS LOG (with list B a warning
+#                            about InterchangePipelines classes is expected), IT WORKED AT SHADERS. ITS CONDITIONS: a judged launch
+#                            with a word that has not written "Engine is initialized" after 60 s is stopped (a thrown-away one after
+#                            150 s) and that LIST is not flown again (the other still is: list A is the careful one); neither is a list
+#                            the engine mounted every plugin under; not begun under 2500 MB free, and no further launch with a word once
+#                            those have taken 800 MB of the disk (shaders made anew go into the cache store). TO LOOK AT: the three pictures of the launches with list B
+#                            (speed-launchtrim-4, -7) beside those as built (-1, -8): the same. Nothing of this goes onto the game's
+#                            own launch line by this piece: that is the Mac update manager's, and Brian is asked first
 #   speed-lookswith-vin, speed-looksbare-vin  5 min each  BY NAME ONLY (25 Dec)  WHICH OF THE NEW LOOKS IS THE DEAR ONE, for Saturday 26 December's
 #                            night, when a pair "every look in" and "every look out" (looks-1/2, vin-1/2) is more than 2 frames a second apart, or
 #                            cannot be told for the heat: the two launches, the one WITH first, straight after one another. Vinnitsa's ticket with
@@ -146,6 +179,20 @@
 #                            this script tells it: each look in each view with its error, the dearest first, and the fewest to take off so that
 #                            the rest stays within 2 frames a second. It judges no row; it names the row to try. Not told: openshot, hours,
 #                            trenches, longshadows (laid only in the general's own view), shell bursts, rain, snow, city, desert, rice
+#   speed-cornwith-pro, speed-cornbare-pro  4 min each  BY NAME ONLY (25 Dec)  THE THICK GRASS WHERE IT WEIGHS MOST: A LOW EYE IN STANDING CORN. The
+#                            graphics thread counted Saturday's tree in the cloud (25 December, /mnt/project-files/art-waste/reports/
+#                            saturday-looks.md part 4): the row thickgrass is lighter in triangles than the grass before it everywhere, and from
+#                            70 m up it sends nothing, but its cards are see-through-tested: at man height in Prokhorovka's corn the cards alone
+#                            send 9.3 pictures of such dots where the old solid corn's whole view sent 2.7 (Vinnitsa, where the pair above
+#                            stands in the corn, 2.6 to 3.8; Normandy 1.2). So the pair above does not price the row's dear place. These two
+#                            launches, the one WITH first, straight after one another: Prokhorovka's live battle (seed 17, wheat round both
+#                            eyes), nobody in command, under the count's two film shots at man height, 60 s each in the quiet first two minutes
+#                            (1500/960 looking at 1500/1000, a 45 degree lens; 1530/1010 looking at 1480/1030, a 40 degree lens; both 2.2 m
+#                            up), the grass and corn hidden in turns with the launch's own picture between every two (2 s a window, settled
+#                            1 s): about fifteen pairs an eye. The second launch does the same with the row off, so what the grass costs with
+#                            the row less what it costs without is the row's own price there; lookprice.py tells it with its give or take and
+#                            says what 2 frames a second are in that view. Each launch is stopped at 240 s. It judges no row. A launch that
+#                            hid nothing under an eye (no grass there) ends unmarked
 #   speed-grandwar-pro  5 min  BY NAME ONLY (25 Dec)  WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER A LONG FIGHT COST, for the night after Saturday
 #                            26 December's and only once Brian has said yes to the grand land battles: the rows farfront (smoke columns, far
 #                            barrages and gun flashes beyond the field's edge, one mesh LandFarWar) and battlesmoke (the smoke of shells, guns
@@ -943,6 +990,63 @@ groundahead_once() { local n="$1" c wp=""; case " ${*:2} " in *tc.Speed.AssetsAh
   [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundahead/"; cp "$D/shots/$n/steps.jsonl" "$O/groundahead/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundahead/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the game started without the engine add-ons it never touches: the whole-game thread's launch trim (Tools/launch_trim of the built game's own tree), a word on the
+# launch line and no game code. The ways: - as built, B and A the kit's two lists, t a first launch with a list, thrown away (it may make shaders anew)
+TRIM="$T/launch_trim"; ENGSRC="/Users/Shared/Epic Games/UE_5.8/Engine/Source/Runtime/Projects/Private/PluginManager.cpp"
+launchtrim() { local n="$1" way kind word long why L i=0 c=0 r wb="" wa="" f0 f1 m0 m1 stop="" bad="" src="${TRIMENG:-$ENGSRC}" told=(); mkdir -p "$O/launchtrim"; cp "$AHEAD/ground-ahead.steps.txt" "$O/launchtrim/" || return 1
+  if [ ! -e "$src" ]; then echo "    $n: no engine source at $src: the first launch with a word says whether this engine takes it"
+  elif grep -q "DisablePlugins" "$src"; then echo "    $n: this engine's plugin manager names the word in its source ($(grep -c "DisablePlugins" "$src") lines of $(basename "$src"))"
+  else echo "    $n: THIS ENGINE'S PLUGIN MANAGER DOES NOT NAME DisablePlugins IN ITS SOURCE ($src): no launch flown, and the whole-game thread is to be told"; return 0; fi
+  f0=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); f0=${TRIMFREE:-${f0:-9999}}
+  [ "$f0" -ge 2500 ] || { echo "    $n: not begun: $f0 MB free on the disk, and a first launch with another set of plugins may make shaders anew into the cache store (2500 MB and more)"; return 1; }
+  for way in - Bt At B A A B -; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    case "$way" in -) kind="as built"; word=""; L="";; B*) kind="list B"; word="$wb"; L=B;; *) kind="list A"; word="$wa"; L=A;; esac
+    case "$way" in *t) kind="$kind, its first launch (not judged)";; esac
+    if [ -n "$L" ]; then why="$stop"; case "$bad" in *"$L"*) why="list $L is not flown again after its launch above";; esac
+      [ -z "$why" ] || { echo "    $n-$i ($kind): left out: $why"; continue; }; fi
+    case "$way" in -) launchtrim_once "$n-$i" 0 150;; *t) launchtrim_once "$n-$i" "${TRIMCAP1:-150}" 300 "$word";; *) launchtrim_once "$n-$i" "${TRIMCAP:-60}" 150 "$word";; esac; r=$?
+    [ $r = 0 ] || c=$r; [ -e "$O/launchtrim/$n-$i.log" ] || { echo "    $n-$i: no log: nothing more flown"; c=1; break; }; told+=("$kind=$O/launchtrim/$n-$i.log")
+    if [ $i = 1 ]; then m0=$(grep -a -c "LogPluginManager: Mounting" "$O/launchtrim/$n-1.log")
+      wb=$(python3 -I "$TRIM/trimwords.py" --list B "$O/launchtrim/$n-1.log" 2>/dev/null | head -1); wa=$(python3 -I "$TRIM/trimwords.py" --list A "$O/launchtrim/$n-1.log" 2>/dev/null | head -1)
+      case "$wb" in -DisablePlugins=*) ;; *) echo "    $n: the first launch's log names no mounted plugin ($m0 lines): the words are from the kit's own list of 23 December"
+        wb=$(python3 -I "$TRIM/trimwords.py" --list B 2>/dev/null | head -1); wa=$(python3 -I "$TRIM/trimwords.py" --list A 2>/dev/null | head -1);; esac
+      case "$wb$wa" in -DisablePlugins=*-DisablePlugins=*) ;; *) echo "    $n: trimwords.py wrote no word: nothing more flown"; c=1; break;; esac
+      long=""; [ ${#wb} -gt 4000 ] && long=" (over 4,000: if the engine cuts the word its last names stay mounted, and trimread.py says STILL MOUNTED)"
+      echo "    $n: as built $m0 plugins mounted; list B asks $(echo "$wb" | tr ',' '\n' | grep -c .) off in ${#wb} letters$long, list A $(echo "$wa" | tr ',' '\n' | grep -c .) in ${#wa}"; continue; fi
+    [ -n "$L" ] || continue
+    m1=$(grep -a -c "LogPluginManager: Mounting" "$O/launchtrim/$n-$i.log"); f1=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); f1=${TRIMFREE1:-${f1:-$f0}}
+    echo "    $n-$i ($kind): $m1 plugins mounted for $m0 as built, shader compiler lines $(grep -a -c -E "LogShaderCompilers|ShaderCompileWorker" "$O/launchtrim/$n-$i.log") (as built $(grep -a -c -E "LogShaderCompilers|ShaderCompileWorker" "$O/launchtrim/$n-1.log")), $f1 MB free ($f0 before the piece)"
+    if ! grep -a -q "Engine is initialized" "$O/launchtrim/$n-$i.log"; then bad="$bad$L"; c=1
+      echo "    $n-$i: THE GAME DID NOT COME UP WITH LIST $L (no \"Engine is initialized\" in its log): no further launch with that list, and the whole-game thread is to be told"
+    elif [ "${m0:-0}" -gt 0 ] && [ "$m1" -ge "$m0" ]; then bad="$bad$L"
+      echo "    $n-$i: THE WORD WAS NOT TAKEN: every plugin is mounted all the same with list $L. No further launch with that list; if the other list fares the same, this engine reads no -DisablePlugins: the whole-game thread is to be told"; fi
+    if [ $((f0 - f1)) -ge 800 ]; then stop="the launches with a word have taken $((f0 - f1)) MB of the disk"; c=1
+      echo "    $n-$i: THE LAUNCHES WITH A WORD HAVE TAKEN $((f0 - f1)) MB OF THE DISK (shaders made anew into the cache store, most likely): no further launch with a word; the whole-game thread and the Mac update manager are to be told"; fi; done
+  [ ${#told[@]} -gt 1 ] && python3 -I "$TRIM/trimread.py" "${told[@]}" | cut -c1-420 | head -90
+  if [ -e "$O/launchtrim/$n-4.log" ] || [ -e "$O/launchtrim/$n-5.log" ]; then echo "    $n: TO LOOK AT: the three pictures of $n-4 and $n-7 (list B), or of $n-5 and $n-6 (list A) where B was left out, beside $n-1's and $n-8's (as built): the same"
+  else echo "    $n: no judged launch flew with a list: no pictures to compare"; fi
+  echo "    $n: a list that passes goes nowhere by this piece: the game's own launch line is the Mac update manager's, and Brian is asked first"; return $c; }
+# (a launch with a word is watched as tc.Speed.AssetsAhead's are: stopped where it has not come up after so many seconds; a first launch with a list gets longer, it may work at shaders)
+launchtrim_once() { local n="$1" cap="$2" lim="$3" c wp=""; [ -n "${4:-}" ] && { INITCAP="$cap" initcap "$n" & wp=$!; }
+  fly "$D/tool/timed.sh" "$n" "$lim" take "-TheaterSteps=$O/launchtrim/ground-ahead.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar ${4:+"$4"}; c=$?
+  [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/launchtrim/"; cp "$D/shots/$n/steps.jsonl" "$O/launchtrim/$n.steps.jsonl" 2>/dev/null
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/launchtrim/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the calm tour after a month's end (25 Dec): the eye's travel between the tour's stops and home, without and with tc.Speed.SteadyGlide. The months are ended
+# "watched" (the step player lets the tour play), so the stops of the tour near him and the frames that lay the war at each are in a flight for the first time
+calmtour() { local n="$1" w c=0 r b kind told=(); b="$(dirname "$0")/calmtour.py"; [ -e "$b" ] || b="$D/tool/calmtour.py"; mkdir -p "$O/months"
+  [ -e "$b" ] || { echo "    $n: no calmtour.py beside this script or in the night's tools"; return 1; }
+  for w in 0 1; do [ $w = 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$w: not begun, too late"; c=1; break; }
+    gunzip -c "$MONTHS/ger-1943-09-late-war.json.gz" > "$O/months/ger-1943-09-late-war.json" || return 1; cp "$MONTHS/calm-tour.steps.txt" "$O/months/" || return 1
+    fly "$D/tool/timed.sh" "$n-$w" 480 take "-TheaterSteps=$O/months/calm-tour.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.SteadyGlide=$w"; r=$?
+    rm -f "$O/months/ger-1943-09-late-war.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n-$w.log" ] || { echo "    $n-$w: no log"; c=1; break; }; cp "$D/logs/$n-$w.log" "$O/months/"
+    grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n-$w.log" | clean | cut -c1-200 | head -8
+    kind="as it comes"; [ $w = 1 ] && kind="with tc.Speed.SteadyGlide"; told+=("$kind=$O/months/$n-$w.log"); echo "    $n-$w: heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  [ ${#told[@]} -gt 0 ] || return 1
+  r=$(python3 -I "$b" "${told[@]}" | cut -c1-330); echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: a launch told nothing of the tour: not marked, to be flown again"; c=1;; esac
+  [ ${#told[@]} = 2 ] || c=1
+  echo "    $n: nothing here is judged by eye (a still shows no glide). Whether the switch goes on is asked of Brian with these lines, by the speed thread"; return $c; }
 # a land battle opened and left, five times: the wait from the click, the stops after the field, with and without the three switches that go at them
 landopen() { local n="$1" b f way i=0 c=0 r told=() logs=() quick= bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0; has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=15; b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
   for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" $quick "$bare"; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
@@ -1134,6 +1238,22 @@ looksturns() { local n="$1" rows="$2" c b first=""; b="$(dirname "$0")/lookprice
   [ "$n" = speed-lookswith-vin ] || { [ -e "$O/eyes/speed-lookswith-vin.log" ] && first="$O/eyes/speed-lookswith-vin.log"; }
   if [ -e "$b" ]; then python3 -I "$b" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -40; else echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the thick grass where it weighs most (the graphics thread's count of 25 December: a low eye in Prokhorovka's standing corn sends 9.3 pictures of see-through-tested
+# dots for the corn's cards alone): Prokhorovka's live battle with nobody in command under the count's two film shots at man height, in the quiet first two minutes,
+# the grass and corn hidden in turns. Its name first, -TheaterR2With=thickgrass or -TheaterR2Without=thickgrass second; lookprice.py reads the pair as it reads the six
+CORNEYES="4/60/1500/960/2.2/1500/1000/1.2/45,68/60/1530/1010/2.2/1480/1030/1.2/40"; CORNVIEWS="at man height in the corn, looking up the field|at man height in the corn, looking along it"
+cornturns() { local n="$1" rows="$2" c b r first=""; b="$(dirname "$0")/lookprice.py"; [ -e "$b" ] || b="$D/tool/lookprice.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 240 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$CORNEYES" -TheaterLandEyesEvery=30 "$rows" "-TheaterLookTime=base|grass:tc.Speed.ProbeHide=$LOOKSGRASS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|M_LandGrass is missing" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -8
+  [ "$n" = speed-cornwith-pro ] || { [ -e "$O/eyes/speed-cornwith-pro.log" ] && first="$O/eyes/speed-cornwith-pro.log"; }
+  if [ ! -e "$b" ]; then echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"
+  elif ! grep -q -- "--views=" "$b"; then echo "    $n: the lookprice.py at $b is an older one (no --views): take this script's own beside it"; c=1
+  else r=$(python3 -I "$b" "--views=$CORNVIEWS" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -24); echo "$r"
+    case "$r" in *"NO READING"*|*"NOT TOLD"*|*"CUT SHORT"*|*"no such eye"*) echo "    $n: a launch that told nothing of the grass under an eye: not marked, to be flown again"; c=1;; esac; fi
+  if [ "$n" = speed-cornwith-pro ]; then echo "    $n: this launch alone says what all the grass and corn cost there, the most the row can cost; its price is told after speed-cornbare-pro, which is to fly straight after it"
+  else echo "    $n: these two eyes are the row's dearest place by the graphics thread's count (a low eye inside standing corn), not a battle's usual view: from the general's height the row sends nothing. A figure for the land thread and the Mac update manager beside the looks pair's (this script judges no row)"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # what the far dressed men's plainer body saves the chip (the thread "Improve graphics while cutting waste": tc.Speed.PlainMen, 0 as it comes; 1 a plainer body is
 # made as each set of men is first dressed, 0.63 of the points and 0.83 of the triangles of the farthest size, and worn by men under 26 of the window's lines tall;
 # 2 made, worn by no one; live between 1 and 2). Its guess is 0.2 to 0.35 ms of the 1.32 ms all the men cost at Vinnitsa, which no pair of flights can tell. So ONE
@@ -1279,6 +1399,10 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-calmtour) if ! has "tc.Speed.SteadyGlide" Campaign/TheaterSpeed.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game has no tc.Speed.SteadyGlide, or its step player no watched month"
+    elif [ ! -e "$MONTHS/calm-tour.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no calm-tour.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" calmtour "$n"; fi;;
+  speed-launchtrim) if [ ! -e "$TRIM/trimwords.py" ] || [ ! -e "$TRIM/trimread.py" ]; then out "$n" "this game's tree has no Tools/launch_trim yet (the whole-game thread's 8cd7f0c8b on claude/project-thread-9ilk9l)"
+    elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" launchtrim "$n"; fi;;
   speed-groundahead) if ! has "tc.Speed.GroundAhead" Campaign/GroundAhead.cpp && ! has "tc.Speed.AssetsAhead" LaunchAhead.cpp; then out "$n" "this game has neither tc.Speed.GroundAhead nor tc.Speed.AssetsAhead of the whole-game thread yet (0db98f449, 4aef2c6ca not built in)"
     elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" groundahead "$n"; fi;;
   speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
@@ -1350,6 +1474,9 @@ piece() { local n="$1"; case "$n" in
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has 'TEXT("LandBuilt")' Battle/LandBattle.cpp; then out "$n" "this game has not the probe, the thinned stills and the buildings' name together yet"
     elif ! has '"fieldrows"' Release2Ship.cpp || ! has '"riverwater"' Release2Ship.cpp || ! has '"trackprints"' Release2Ship.cpp; then out "$n" "this game has not the six looks yet (the land thread's rows of 24 December)"
     elif [ "$n" = speed-looksbare-vin ]; then once "$NOW$n" looksturns "$n" "-TheaterR2Without=$LOOKSROWS"; else once "$NOW$n" looksturns "$n" "-TheaterR2With=$LOOKSROWS"; fi;;
+  speed-cornwith-pro|speed-cornbare-pro) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
+    elif ! has '"thickgrass"' Release2Ship.cpp; then out "$n" "this game has no row thickgrass yet (the land thread's thick grass and standing corn)"
+    elif [ "$n" = speed-cornbare-pro ]; then once "$NOW$n" cornturns "$n" "-TheaterR2Without=thickgrass"; else once "$NOW$n" cornturns "$n" "-TheaterR2With=thickgrass"; fi;;
   speed-plainmen-vin|speed-plainmen-nor|speed-plainmen-ride) if ! has "tc.Speed.PlainMen" Battle/LandClothPlain.cpp; then out "$n" "this game has no tc.Speed.PlainMen yet (the thread Improve graphics while cutting waste, aadd76e7c on claude/project-thread-5fwj7q, not built in)"
     elif [ "$n" = speed-plainmen-ride ]; then once "$NOW$n" plainride "$n"
     elif [ "$n" = speed-plainmen-nor ]; then once "$NOW$n" plainmen "$n" "$PLAINNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11

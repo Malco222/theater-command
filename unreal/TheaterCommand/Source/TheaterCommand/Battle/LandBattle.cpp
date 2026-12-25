@@ -243,6 +243,14 @@ namespace LandParts
 		return !F.Trial.empty() && F.Tried(Word);
 	}
 
+	/** Whether fires on land are filmed flames and smoke: the row "landfire" is a console variable (tc.Battle.LandFire), no trial
+	 * word, so OnTrial never finds it. */
+	static bool FilmedFires()
+	{
+		const IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.Battle.LandFire"));
+		return Switch && Switch->GetInt() != 0;
+	}
+
 	/** The two inks of the men dressed in real cloth (-TheaterLandClothMen; ALandBattle::MakeMen), near and far; false where
 	 * the battle does not dress its men, or has not both. */
 	static bool ClothInks(bool bManInk, UMaterialInterface*& Near, UMaterialInterface*& Far)
@@ -281,14 +289,6 @@ namespace LandParts
 		How.bGore = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandGore"));
 		How.bTorn = !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoTornCloth"));
 		return How;
-	}
-
-	/** Whether fires on land are filmed flames and smoke: the row "landfire" is a console variable (tc.Battle.LandFire), no trial
-	 * word, so OnTrial never finds it. */
-	static bool FilmedFires()
-	{
-		const IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.Battle.LandFire"));
-		return Switch && Switch->GetInt() != 0;
 	}
 
 	/** The ground's surface with the fields' rows and the lanes' tracks (release 2, "fieldrows": M_LandFields,
@@ -4460,15 +4460,15 @@ void ALandBattle::LayThings()
 		const LandField::Base Base = static_cast<LandField::Base>(Kind);
 		const LandField::BaseMesh& Shape = G.BaseOf(Base);
 		const bool bClutter = Its.bClutter, bShrub = Its.bShrub, bTree = Its.bTree, bBig = Its.bBig, bStalks = Its.bStalks;
-		const FThingInks Inks = InksOf(Base, Shape, bStalks);
-		UMaterialInterface* const Paint = Inks.Paint;
-		UMaterialInterface* const Leaves = Inks.Leaves;
-		const bool bOnBark = Inks.bOnBark, bSways = Inks.bSways;
 		// (to the horizon with the far crowns stand the trees, and of the big things those that show there: not a jungle's
 		// 45,000 clumps of elephant grass and bananas nor an island's boulders, under 6 m high, two lines of the picture at
 		// 1,200 m, which have no crown of their own and stood on with all their leaves. A few dozen stacks may)
 		const bool bLostFar = bBig && Shape.Height < 6.0f && Shape.Crown.Empty() && Shape.CrownCards.Empty() && Its.Them.size() > 500;
 		const bool bToHorizon = bFarCrowns && (bTree || bBig) && !bLostFar;
+		const FThingInks Inks = InksOf(Base, Shape, bStalks);
+		UMaterialInterface* const Paint = Inks.Paint;
+		UMaterialInterface* const Leaves = Inks.Leaves;
+		const bool bOnBark = Inks.bOnBark, bSways = Inks.bSways;
 		for (int32 Shade = 0; Shade < Shades; ++Shade)
 		{
 			if (!Its.Has(Shade))

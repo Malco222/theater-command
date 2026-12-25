@@ -11034,6 +11034,12 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The eye's calm
 	// travel of the tour near him is kept until it is back where he left it (about a second and a half after the tour
 	// ends), or until he takes the map in hand; then it is quick again.
+	// (Speed: tc.Speed.SteadyGlide. With it the second and a half is of travel: what a long frame did not move the eye
+	// by is given back, or the frames that lay the month would use the calm way home up before the eye had set off.)
+	if (SmoothGlideUntil > 0.0)
+	{
+		SmoothGlideUntil += DeltaTime - TheaterSpeed::GlideStep(DeltaTime);
+	}
 	if (SmoothGlideUntil > 0.0 && (FPlatformTime::Seconds() >= SmoothGlideUntil || bLeftHeld || bRightHeld || bDragging))
 	{
 		EndSmoothGlide();
@@ -16789,7 +16795,7 @@ bool ACampaignPlayerController::IsBusyForSteps() const
 		|| QuietRun.bOn || bQuietCardOwed;
 }
 
-void ACampaignPlayerController::StepThroughMonth()
+void ACampaignPlayerController::StepThroughMonth(bool bLetTourPlay)
 {
 	if (EndAsk.bVisible)
 	{
@@ -16803,7 +16809,7 @@ void ACampaignPlayerController::StepThroughMonth()
 	{
 		DismissAnnouncement();
 	}
-	else if (bWatching)
+	else if (bWatching && !bLetTourPlay)
 	{
 		SkipWatching();
 	}
@@ -19792,6 +19798,12 @@ void ACampaignPlayerController::WatchNextStep()
 	const FMonthStep& Step = Month.Steps[WatchIndex++];
 	// ---- (release 2, the enemy's month near you) Its arrows, grown from nothing once the eye is on its way (PlayerTick).
 	NearShown += bWatchNear ? 1 : 0;
+	if (bWatchNear)
+	{
+		// (Speed, tc.Speed.SteadyGlide: the tour's stops by name in the log, so that the long frame each one's laying
+		// makes and the eye's step after it can be read from a flight and from a played month alike)
+		UE_LOG(LogTheater, Display, TEXT("Tour near him: stop %d of %d (%s), the war as it stood then laid and the eye sent on, %s"), NearShown, NearCount, *Step.Nation, bSmoothGlide ? TEXT("calmly") : TEXT("in a hurry"));
+	}
 	WatchNation = Step.Nation;
 	ClearStepArrows();
 	TakeRegion = INDEX_NONE;
@@ -20376,6 +20388,10 @@ void ACampaignPlayerController::FinishMonth()
 {
 	THEATER_SPEED_SCOPE(FinishMonth);
 	FCampaignSession* Session = GetSession();
+	if (bWatchNear && NearShown > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Tour near him: over after %d of %d stops, the month's last picture laid and the eye sent home, %s"), NearShown, NearCount, bSmoothGlide ? TEXT("calmly") : TEXT("in a hurry"));
+	}
 	bWatching = false;
 	// ---- (release 2, the enemy's month near you) the last step's arrows go with the watch
 	ClearStepArrows();
