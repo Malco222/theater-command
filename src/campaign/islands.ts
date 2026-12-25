@@ -30,6 +30,14 @@ export function islandOf(g: Game, r: Region | undefined | null): Island | null {
 }
 
 /**
+ * An island's whole room in divisions' worth of men, whoever stands there: the most men one side could ever have on
+ * it. No limit on ground that is no island of the table, and with the far side off. For a reader that asks how big a
+ * force the island could take at all (heldisles.ts, the strongest wave an enemy could land), never for whether corps
+ * fit beside those there, which is `fits`.
+ */
+export const wholeRoom = (g: Game, r: Region | undefined | null): number => islandOf(g, r)?.room ?? Infinity;
+
+/**
  * The corps of a side an island holds are counted in men, its room in divisions' worth of men (the design director,
  * 25 November 2026, 14:28Z, (a): "An island's room is its table figure in divisions' worth of men; a side's corps fit
  * while their men together are within it"; ruling 173(b), 179 rider (s)). A division's worth is the game's own

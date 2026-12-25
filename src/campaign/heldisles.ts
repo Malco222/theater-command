@@ -4,7 +4,7 @@
 import { STRENGTH } from './ashore';
 import { allied, atWar } from './game';
 import { SIGHT } from './intel';
-import { islandOf } from './islands';
+import { islandOf, wholeRoom } from './islands';
 import { isleKeepOn } from './islekeep';
 import { leavesHome, mayLeave } from './middleeast';
 import { NAVY, canPass } from './navy';
@@ -53,7 +53,7 @@ function waveAt(g: Game, nat: string, p: Region, cap: number, eye: StaffEye | nu
  * own country, or fights on a mainland, pins nobody on an island across the water.
  */
 export function waveFeared(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
-  const range = NAVY.landing.range, room = islandOf(g, r)?.room ?? Infinity;
+  const range = NAVY.landing.range, room = wholeRoom(g, r);
   let most = 0;
   for (const e of [...g.nations[nat].atWar].sort()) {
     const x = g.nations[e];
