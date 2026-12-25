@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/LandClothPack.h"
+#include "Templates/SharedPointer.h"
 #include "UObject/ObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -112,6 +113,11 @@ private:
 	{
 		return (static_cast<int64>(Set) << 40) | (static_cast<int64>(Piece) << 32) | (static_cast<int64>(Which & 0xFFFFFF) << 8) | static_cast<int64>(Level * 2 + (bShade ? 1 : 0));
 	}
+	/** (tc.Speed.StraightCloth) What Grow is about to make, worked out and filled over the cores first: MakeSet and MakeHat
+	 * then take each mesh from Ready and only finish it; one that is not there is made the old way. */
+	void MakeReady(const LandMen::Crowd& Men);
+	struct FReady;
+	TSharedPtr<FReady> Ready;
 	bool MakeSet(const LandMen::Crowd& Men, int32 Set);
 	bool MakeHat(const LandMen::Crowd& Men, int32 Set, int32 Finish);
 	UMaterialInstanceDynamic* InkFor(const LandMen::Cloth& File, int32 Level);

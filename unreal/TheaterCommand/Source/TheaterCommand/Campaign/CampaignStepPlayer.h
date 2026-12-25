@@ -171,6 +171,7 @@ private:
 	FSeen Before;
 	int32 TargetRegion = INDEX_NONE; // the province the step names, for its holder in the digest
 	bool bMissing = false, bMute = false, bError = false, bSaidWhy = false, bStaged = false, bMonth = false;
+	bool bWaitSeen = false; // (tc.UI.WorldMoves: the wait of this month's end has its picture)
 	FString Note;
 	TMap<FString, FString> Saves; // the snapshots, by name
 	TArray<FString> FrameButtons; // the buttons that stand on the bare table: a sweep leaves them alone

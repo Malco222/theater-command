@@ -141,6 +141,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarStraightCloth(
+		TEXT("tc.Speed.StraightCloth"), 0,
+		TEXT("(for measuring first) 1 works out the meshes of a land battle's dressed men over all the cores and hands them straight to the buffers Unreal draws from, as new kinds of men come; 0 makes them one after another through Unreal's slow editing format, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarLeanPuffs(
 		TEXT("tc.Speed.LeanPuffs"), 0,
 		TEXT("(for measuring first) 1 writes the points of a battle's smoke, fire, dust and tracers once, by the worker that draws them, just as the graphics chip holds them; 0 sends them through Unreal's procedural mesh, copied four times over, as before. The same picture either way."));
@@ -322,6 +325,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarWarmTell(
 		TEXT("tc.Speed.WarmTell"), 0,
 		TEXT("A measurement's tool, 0 as it comes and never a look of the game's. 1: through a land battle every kind of mesh and paint the Mac draws for the first time after the battle's opening is named in the log as it comes, with the part that wore it, the battle's second and whether in the picture or outside it (a kind tc.Speed.WarmField's shelf stood for is drawn in the opening and not named). 2: and one still is taken while that shelf hangs, into the run's picture folder. Read once, as a land battle's first frame is drawn."));
+	TAutoConsoleVariable<int32> CVarBattleCard(
+		TEXT("tc.Speed.BattleCard"), 0,
+		TEXT("0 (as it comes): from the click on a land battle the campaign's map stands still until the field is laid, and the field stands still again a few times as its men and vehicles come, as before. 1: the battle's name and date stand on black meanwhile, from before the field is laid until its picture runs smoothly, and the battle's clock waits with them. Read as a battle the player fights opens (Battle/LandBattleCard.cpp); -TheaterNoBattleCard leaves it out of a run. Off until it has been seen on the Mac."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -896,6 +902,11 @@ namespace TheaterSpeed
 		return CVarStraightMesh.GetValueOnGameThread() != 0;
 	}
 
+	bool StraightCloth()
+	{
+		return CVarStraightCloth.GetValueOnGameThread() != 0;
+	}
+
 	bool TornShade()
 	{
 		return CVarTornShade.GetValueOnGameThread() != 0;
@@ -940,6 +951,11 @@ namespace TheaterSpeed
 	bool WarmTwins()
 	{
 		return CVarWarmTwins.GetValueOnGameThread() != 0;
+	}
+
+	bool BattleCard()
+	{
+		return CVarBattleCard.GetValueOnGameThread() != 0;
 	}
 
 	bool HoldAway()

@@ -388,6 +388,9 @@ struct FLandBattleState
 	LandNight::Prelude Night;
 	LandNight::Frame NightNow;
 
+	/** (tc.Speed.BattleCard) The field is laid and stands behind the opening's title card: its clock and the screen's wait. */
+	bool bOpening = false;
+
 	/** The battle's end: the last line shown, then the after card a few seconds on. */
 	bool bOver = false, bCard = false;
 	double OverReal = 0.0;

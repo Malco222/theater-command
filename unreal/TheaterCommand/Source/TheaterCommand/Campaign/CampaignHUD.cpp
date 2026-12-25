@@ -16833,6 +16833,24 @@ namespace
 		/** (Ruling 101.) The quieter number: the armies that can still move and are not counted on NEXT ARMY. */
 		int32 ArmiesBesides() const { return Controller.IsValid() && !Controller->IsWatching() ? Controller->ArmiesInRear() : 0; }
 
+		// ---- (release 2, tc.UI.WorldMoves) While he waits for a month's end, END THE MONTH says how far the world has come.
+		static constexpr float WorldLine = 172.0f; // (the line's whole length: the words' room beside the dial)
+		const FSlateColorBrush WorldLineBrush = FSlateColorBrush(FLinearColor::White);
+		bool IsWorldMoving() const
+		{
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			return Controller.IsValid() && Controller->GetWorldMoved(Moved, Of, Share);
+		}
+		/** About how much of the wait is over, 0 to 1; 0 while there is none. */
+		float WorldMoved() const
+		{
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			return Controller.IsValid() && Controller->GetWorldMoved(Moved, Of, Share) ? Share : 0.0f;
+		}
+		// ---- (end release 2)
+
 		/**
 		 * (Ruling 88; the art director's brief: "one bright button, and it is always the next thing to press".) The
 		 * control that ends the month, in its two looks, one of them shown: dark leather with brass words while armies
@@ -16872,7 +16890,8 @@ namespace
 								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 10.0f, 0.0f)
 								[
 									SNew(SLineIcon).Kind(6).Size(34.0f).Weight(1.6f).Ink(Ink)
-									.Hand_Lambda([this]() { return static_cast<float>(MonthOf(Controller.IsValid() ? Controller->GetDateText().ToString() : FString())); })
+									// (release 2, tc.UI.WorldMoves: while the others play, the hand goes from this month to the next with them; 0, it stands)
+									.Hand_Lambda([this]() { return static_cast<float>(MonthOf(Controller.IsValid() ? Controller->GetDateText().ToString() : FString())) + WorldMoved(); })
 								]
 								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 								[
@@ -16882,6 +16901,11 @@ namespace
 										SNew(STextBlock).Font(Serif(TEXT("Bold"), 14, 120)).ColorAndOpacity(Ink)
 										.Text_Lambda([this]()
 										{
+											// (release 2, tc.UI.WorldMoves) The month is ended, and the world plays its own.
+											if (IsWorldMoving())
+											{
+												return FText::FromString(TEXT("OTHERS MOVE"));
+											}
 											// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy,
 											// clunky") While the nudge stands, the pill says what a second press does.
 											if (Controller.IsValid() && !Controller->IsWatching() && Controller->IsEndNudged())
@@ -16904,6 +16928,14 @@ namespace
 											.WrapTextAt_Lambda([this]() { return Controller.IsValid() && !Controller->IsWatching() && Controller->IsEndNudged() ? 172.0f : 0.0f; })
 											.Text_Lambda([this, bDark]()
 											{
+												// ---- (release 2, tc.UI.WorldMoves) How far the world has come, while he waits.
+												int32 Moved = 0, Of = 0;
+												float Share = 0.0f;
+												if (Controller.IsValid() && Controller->GetWorldMoved(Moved, Of, Share))
+												{
+													return FText::FromString(FString::Printf(TEXT("%d of %d countries"), Moved, Of));
+												}
+												// ---- (end release 2)
 												if (Controller.IsValid() && Controller->IsWatching())
 												{
 													// (release 2, the enemy's month near you)
@@ -16922,8 +16954,9 @@ namespace
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 										[
 											SNew(SBox)
-											// (release 2, tc.UI.SmoothMonth: the ENTER cap steps aside for the nudge's words, which name the key)
-											.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsWatching() || Controller->IsEndNudged()) ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+											// (release 2, tc.UI.SmoothMonth: the ENTER cap steps aside for the nudge's words, which name the key; tc.UI.WorldMoves:
+											// and for the count of the countries, while no key ends anything)
+											.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsWatching() || Controller->IsEndNudged() || IsWorldMoving()) ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 											[
 												KeyCap(TEXT("ENTER"), Ink)
 											]
@@ -16934,6 +16967,21 @@ namespace
 											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsWatching() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 											[
 												KeyCap(TEXT("SPACE"), Ink)
+											]
+										]
+									]
+									// (release 2, tc.UI.WorldMoves: how much of the wait is over, as a line that fills, in the room the key's cap leaves)
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 3.0f, 0.0f, 0.0f)
+									[
+										SNew(SBox).WidthOverride(WorldLine).HeightOverride(3.0f)
+										.Visibility_Lambda([this]() { return IsWorldMoving() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+										[
+											SNew(SBorder).BorderImage(&WorldLineBrush).BorderBackgroundColor(Ink.CopyWithNewOpacity(0.22f)).Padding(0.0f).HAlign(HAlign_Left)
+											[
+												SNew(SBox).HeightOverride(3.0f).WidthOverride_Lambda([this]() { return FOptionalSize(WorldLine * WorldMoved()); })
+												[
+													SNew(SBorder).BorderImage(&WorldLineBrush).BorderBackgroundColor(Ink.CopyWithNewOpacity(0.9f)).Padding(0.0f)
+												]
 											]
 										]
 									]

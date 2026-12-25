@@ -688,7 +688,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = bWaitSeen = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -1929,6 +1929,10 @@ bool FStepPlayer::LandWaiting() const
 	{
 		return false; // (handed back, or nothing asked: nothing left to wait for)
 	}
+	if (S->bOpening)
+	{
+		return true; // (tc.Speed.BattleCard: the field still behind the opening's title card)
+	}
 	if (LandWait == TEXT("card"))
 	{
 		return !S->bCard;
@@ -2443,6 +2447,14 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
+			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, about half way: step-NNN-waiting.png.
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of, Share) && Share >= 0.5f)
+			{
+				bWaitSeen = true;
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("step-%03d-waiting.png"), Logged + 1)), true, false);
+			}
 			if (bMonth && Clock > 1.0f)
 			{
 				Player.StepThroughMonth(); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
