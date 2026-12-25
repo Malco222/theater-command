@@ -440,6 +440,7 @@ namespace TheaterFx
 		double FilmFoot = 0.0; // (LayFlames: how far its foot comes round to an eye above it, a share of half its width)
 		double FilmWhole = 1.0, FilmGone = 1.0; // (LayFlames: whole up to there, a share of the picture's height, and gone from there on; 1: all of it shows)
 		double FilmAbove = 1.0; // (LayFlames: how much of it is left to an eye straight above it, and how far it leans back to face that eye; 1: all of it, as before)
+		double FilmAboveFrom = 0.55; // (from how steep a look down it starts to go: the sine of the angle under the level)
 		double FilmFloor = -1.0e9; // (LaySmokeFilm: the deck this piece hangs over and is never cut by, its height, metres)
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		double FilmFree = -1.0; // (how far beside its seat it still hangs over flames, metres; under 0: twice FilmReach)
@@ -1561,7 +1562,9 @@ namespace TheaterFx
 			// house_above: how much of a flame is left to an eye straight above it. Its picture was filmed from the side: leant
 			// back to face a bomb aimer it lay on the roofs like a sticker, where he sees down into a glowing house (the
 			// ground's own picture, Battle/AirCityHouses). 1: all of it
-			double HouseAbove = 1.0;
+			// house_above_from: how steep a look down that starts at (the sine of the angle under the level, 0.55 is 33
+			// degrees). A camera that rides down with the bombs looks some 45 degrees down at the end and sees flames stand
+			double HouseAbove = 1.0, HouseAboveFrom = 0.55;
 			int HouseGlowEach = 2;
 			bool Houses() const { return HouseWide.B > 0.0; }
 			/** How much of its width an oil fire has After seconds from its start. */
