@@ -3642,6 +3642,8 @@ void AAirBattle::LaySky()
 	S.SkyPlace.Sun = AirSky::Vec(Sun.Y, Sun.X, Sun.Z);
 	S.SkyPlace.Ground = S.Show.Ground;
 	S.SkyPlace.bFilm = AirParts::FilmClouds();
+	// (AIR-SCENE.md item 197: a deck with hills and valleys, lit by the day's sun; "-TheaterAirFlatDeck", the flat lid as before)
+	S.SkyPlace.bHills = S.SkyPlace.bFilm && !S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFlatDeck"));
 	// ("-TheaterWeather=0.2" lays the day's cloud over that share of the sky, "-TheaterWeather=deck,0.95" a deck of it:
 	// each kind of day for a picture, the battle's own height and seed kept)
 	FString Weather;
@@ -3665,6 +3667,10 @@ void AAirBattle::LaySky()
 		S.Board.Cloud.bGiven ? TEXT("") : TEXT("(none given) "), S.Sky.Sky.bDeck ? TEXT("a deck") : TEXT("scattered cumulus"), S.Sky.Base, S.Sky.Top,
 		*Moved, S.Board.Cloud.Word.empty() ? TEXT("no word") : *AirParts::Wide(S.Board.Cloud.Word), S.Sky.Sky.CoverLaid(), static_cast<int32>(S.Sky.Clouds.size()),
 		static_cast<int32>(S.Sky.Puffs.size()), S.Sky.Cover * 100.0);
+	if (S.Sky.bHills)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the deck has hills and valleys, the sun on their near sides; its top %.2f as bright as a flat one's."), static_cast<double>(S.Sky.HillsMean.G));
+	}
 	if (S.Sky.Puffs.empty())
 	{
 		return;
@@ -4247,6 +4253,10 @@ void AAirBattle::LayDeckSheet()
 	TArray<int32> Triangles;
 	TArray<FVector> Normals;
 	TArray<FColor> Colours;
+	// (as bright as the drawn tiles are taken together: white under a flat lid, less where they have hills with a shaded side.
+	// The ink takes a point's bytes as light)
+	const auto Byte = [](float Share) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(255.0f * Share), 0, 255)); };
+	const uint8 Red = Byte(Sky.HillsMean.R), Green = Byte(Sky.HillsMean.G), Blue = Byte(Sky.HillsMean.B);
 	for (int32 R = 0; R < RingCount; ++R)
 	{
 		const double In = FMath::SmoothStep(14000.0, 20000.0, Rings[R]);
@@ -4256,7 +4266,7 @@ void AAirBattle::LayDeckSheet()
 			const double Round = 2.0 * UE_DOUBLE_PI * K / Around;
 			Points.Add(FVector(FMath::Cos(Round), FMath::Sin(Round), 0.0) * (Rings[R] * U));
 			Normals.Add(FVector::UpVector);
-			Colours.Add(FColor(255, 255, 255, Share));
+			Colours.Add(FColor(Red, Green, Blue, Share));
 		}
 	}
 	for (int32 R = 0; R + 1 < RingCount; ++R)

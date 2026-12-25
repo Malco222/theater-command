@@ -4948,3 +4948,14 @@ with what they send (nothing of it is in any recording today, so every golden st
    Picture 42 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Midway, from the dive bombers' height, white lines behind every ship; low beside a carrier, a torn white wave at her bow; the burning ones without. Wrong: foam that slides over a ship's deck, a wake with a cut edge, foam seen
    through a cloud below the camera, foam brighter than the breaking waves, or one that stutters aft in steps.
+197. **Hills and valleys of cloud** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night, the raids on Bremen and the Rhineland). What was wrong: the deck
+   under the bombers was one flat lid whose tiles all had the same light, 218 to 240 of 255 on the Mac: a white sheet, on which the battle's grade left nothing to see. Now its tiles stand on slow swells along the wind with heaps 2.2 km
+   and lumps 1.1 km across on them (`Hills` in Battle/AirSky.cpp, asked for by `AirSky::Placing::bHills`), up to 420 m from hollow to crown or 0.38 of the deck's thickness, and each has the sun its place has: a crown's near side white, its
+   far side and the hollow behind it blue. The winter sun over Germany stands 13 degrees up, so the shade is long; under a high sun it is less. Four tiles in five have a lump on them, one in five before.
+   Every tile lies where it did, as wide and as thick: the same gaps, the same hole over the target, the same shade on the ground. The far sheet that carries the deck on to the horizon is a fifth less bright, as its tiles are taken
+   together (`Field::HillsMean`). The sky over it is untouched. By day only; the land and sea battles' decks never ask for it.
+   Cost: about 17 in 100 more lumps of cloud in the picture (1,310 against 1,104 at Bremen), laid once; no new points sent, no change to the text the graphics chip runs.
+   Off: -TheaterAirFlatDeck (as before, to the byte); -TheaterAirOldClouds takes it too. The log: "Air battle: the deck has hills and valleys, the sun on their near sides". New content: none; TC_REBUILD: nothing.
+   Tests: air_noon_ground_test (36 skies: the tiles' places, the deck's room, the light toward and away from the sun, the laid square's edge, the lumps drawn, the scene's side); air_sky_chip_test (the graphics chip draws them as the painter does).
+   Picture 43 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
+   Look for: at Bremen, from the bombers' height, rows of white crowns with blue hollows between them. Wrong: single tiles that stand out like tiles, a hard line where the far sheet begins, hollows as dark as the ground in the gaps.
