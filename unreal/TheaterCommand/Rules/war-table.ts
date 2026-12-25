@@ -6,7 +6,7 @@
 // A message being written is kept here and not in the save: until hands are shaken nothing has happened.
 
 import { armiesSeen } from '../../../src/campaign/intel';
-import { atWar, placeName, sameSide, theName } from '../../../src/campaign/game';
+import { allied, atWar, placeName, sameSide, theName } from '../../../src/campaign/game';
 import { fieldCtrl } from '../../../src/campaign/siege';
 import * as M from '../../../src/campaign/meeting';
 import * as T from '../../../src/campaign/meetingtable';
@@ -222,7 +222,7 @@ function parts(g: Game, v: TableView): void {
       badge: !a ? 'STAYS OUT' : a.yes ? 'WILL SHAKE ON IT' : a.price ? 'NOT YET: WANTS MORE' : 'WILL NOT DO IT', tone: !a ? 'dim' : a.yes ? 'good' : a.price ? 'fair' : 'bad',
     });
   }
-  v.when = plan.hold ? [] : [...new Set(m.who.filter((n) => m.jobs[n] !== 'none').flatMap((n) => M.monthsFor(g, n)))].sort((a, b) => a - b).slice(0, 4).map((t) => btn(M.monthName(t), `table:when:${t}`, 'Everybody strikes in this month.', true, t === plan.month));
+  v.when = plan.hold ? [] : T.monthsNow(g).map((t) => btn(M.monthName(t), `table:when:${t}`, 'Everybody strikes in this month.', true, t === plan.month));
   const nat = D.who, a = T.standsAt(g, nat), ask = T.askOf(g, nat, m.jobs[nat] ?? 'none');
   if (ask) {
     v.sweetHead = `SWEETEN ${nm(g, nat).toUpperCase()}'S DEAL`;
@@ -383,8 +383,10 @@ export function promises(g: Game, most = 7): TablePromise[] {
   const all = g.council?.pledges ?? [], me = g.human!, open = all.filter((v) => !v.end), done = all.filter((v) => v.end === 'kept' || v.end === 'broken' || (v.end === 'off' && g.turn - (v.ended ?? 0) <= 2)).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
   return [...open, ...done].slice(0, most).map((v): TablePromise => {
     const mine = v.by === me, who = mine ? v.to : v.by, its = open.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
-    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'NO LONGER NEEDED' : v.late && !v.met ? 'LATE' : v.met ? (v.kind === 'hold' && M.standing(g, v) < v.n! / 2 ? 'LEAVING' : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.last).toUpperCase()}`;
-    const tone: Tone = v.end === 'kept' || (v.met && !v.end) ? 'good' : v.end === 'broken' ? 'bad' : v.late && !v.end ? 'fair' : 'dim';
+    // (The month is judged as it closes: a place that fell since then says so at once.)
+    const troops = v.kind === 'hold' || v.kind === 'lend', there = troops ? M.standing(g, v) : 0, fell = troops && !v.end && !allied(g, me, fieldCtrl(g, g.regions[v.at!]));
+    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'NO LONGER NEEDED' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.last).toUpperCase()}`;
+    const tone: Tone = v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
     const buttons: TableButton[] = [];
     if (!v.end && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
     if (!v.end && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));

@@ -793,7 +793,8 @@ export function judge(g: Game): void {
       // (A place to be held is held to the end: an ally whose troops have marched off has not kept its word by standing there once.
       // What it loses in the fighting there is not held against it: half of them will do.)
       const left = v.kind === 'hold' && n < v.n! / 2;
-      if (n >= v.n! && !v.met) {
+      // (One corps short of three or more is no broken word on either side.)
+      if (n >= (v.n! < 3 ? v.n! : v.n! - 1) && !v.met) {
         v.met = 1;
         if (v.kind === 'lend' && !mine) headline(g, 'info', `${who} kept its word to you: ${n} corps ${n === 1 ? 'stands' : 'stand'} at ${at(g, r.id)}.${r.ctrl === me ? ' Open the province to let them march with your army.' : ''}`, ally, r.id, { head: `${who}'s troops are at ${at(g, r.id)}` });
       }

@@ -133,6 +133,12 @@ namespace WarTableLook
 	/** Lays a line that came of a press, for the moment it stands. */
 	void LayNote(const std::string& Note, double W, double H, const FMeasure& Measure, std::vector<FDraw>& Draws);
 
+	/**
+	 * The place to press that carries these words ("CALL THE MEETING"), the words alone before words that hold them, in
+	 * the order they are read; or the one that does this act ("table:who:BEL"). Null where there is none. (A step file's press.)
+	 */
+	const FHit* HitSaying(const FPicture& Picture, std::string_view Words);
+
 	// ---- For whoever paints it ---------------------------------------------------------------------------------------
 
 	/** A corner of a triangle, and how solid the ink is there. */

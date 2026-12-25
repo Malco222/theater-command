@@ -37,6 +37,12 @@ namespace WarTable
 	/** One press on the table ("table:meet", "table:word:UK" ...): asks the rules, and shows what they answer. */
 	void Press(ACampaignPlayerController* Player, const FString& Act);
 
+	/**
+	 * A step file's press ("press", CampaignStepPlayer): by the words on the open table, or by an act as Press takes it. False
+	 * where nothing on it carries them or it is dim, and Why says which.
+	 */
+	bool PressWords(ACampaignPlayerController* Player, const FString& Words, FString& Why);
+
 	/** Esc's turn: a step back in the meeting, else the table is left. False where it is not open. */
 	bool StepBack(ACampaignPlayerController* Player);
 

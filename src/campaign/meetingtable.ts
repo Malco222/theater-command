@@ -48,7 +48,8 @@ const monthOfMine = (g: Game, who: string[]): number => Math.max(g.turn + 1, who
 const holdPlan = (g: Game, by: string, id: number, enemy: string): MeetPlan => ({ by, at: id, enemy, month: g.turn + 1, hold: 1 });
 /** The place a country puts on the map: where it would strike next, or what it could lose. An ally names no attack its own staff would not make. */
 function planOf(g: Game, nat: string, who: string[]): MeetPlan | null {
-  const danger = threatsTo(g, nat)[0], hard = readingOf(g, nat).fear > T.fear;
+  // (An ally asks for help at a place its own army can still stand at: at another it could agree to nothing itself.)
+  const danger = threatsTo(g, nat).find((x) => nat === g.human || mostAt(g, nat, x.at, 'hold') > 0), hard = readingOf(g, nat).fear > T.fear;
   if (nat === g.human) {
     // (The one of his that does the most for those at the table, with a fair chance.)
     let best: { id: number; v: number } | null = null;
@@ -209,6 +210,12 @@ export function argue(g: Game, nat: string, id: string): string | null {
   return null;
 }
 
+/** The first month everybody who is to strike could do it in: an ally that only holds, lends or pays keeps nobody waiting. */
+export function firstMonth(g: Game): number {
+  const m = meetingNow(g);
+  return Math.max(g.turn + 1, ...(m?.who ?? []).filter((n) => { const k = askOf(g, n, m!.jobs[n] ?? 'none')?.kind; return k === 'strike' || k === 'busy'; }).map((n) => soonest(g, n)));
+}
+
 /** Settles on the plan and goes on to who does what. */
 export function settle(g: Game, k: number): string | null {
   const m = meetingNow(g);
@@ -222,10 +229,11 @@ export function settle(g: Game, k: number): string | null {
     plan.month = g.turn + 1;
     m.jobs[me] = g.regions[plan.at].ctrl === me ? 'main' : canBring(g, plan.at) > 0 ? 'help' : near.some((id) => fieldCtrl(g, g.regions[id]) === plan.enemy) ? 'pin' : 'none';
   } else {
-    plan.month = Math.max(...m.who.map((n) => soonest(g, n)));
+    plan.month = g.turn + 1;
     m.jobs[me] = near.includes(plan.at) ? 'main' : near.some((id) => fieldCtrl(g, g.regions[id]) === plan.enemy) ? 'pin' : 'none';
   }
   for (const nat of m.who) m.jobs[nat] = firstPart(g, nat);
+  if (!plan.hold) plan.month = firstMonth(g);
   return null;
 }
 /** The part an ally is offered first: the one that does the most for the plan of those it would shake hands on, else the one it comes nearest to. */
@@ -244,7 +252,7 @@ export type Job = 'main' | 'help' | 'pin' | 'hold' | 'none';
 export function askOf(g: Game, nat: string, job: Job): PledgeTerm | null {
   const m = meetingNow(g);
   if (!m || job === 'none') return null;
-  const plan = m.plans[m.on], by = plan.month, me = g.human!, holder = g.regions[plan.at].ctrl;
+  const plan = m.plans[m.on], by = plan.hold ? plan.month : Math.max(plan.month, soonest(g, nat)), me = g.human!, holder = g.regions[plan.at].ctrl;
   // (Its own line: the place it holds that this enemy presses most, or the first of its ground beside him.)
   if (job === 'hold') {
     const line = [...threatsTo(g, nat).filter((x) => x.enemy === plan.enemy).map((x) => x.at), ...placesFor(g, nat, 'hold')].find((id) => id !== plan.at && mostAt(g, nat, id, 'hold') > 0);
@@ -322,7 +330,7 @@ export function jobsFor(g: Game, nat: string): JobRow[] {
   return (plan.hold ? (holder ? ['main', 'pin', 'none'] : ['help', 'pin', 'hold', 'none'].filter((j) => j !== 'hold' || !!askOf(g, nat, 'hold'))) as Job[] : ['main', 'help', third, 'none'] as Job[]).map((job): JobRow => {
     if (job === 'none') return { job, words: 'Stays out of it', stop: null, sum: 0 };
     const x = askOf(g, nat, job);
-    if (!x) return { job, words: '', stop: job === 'pin' ? `No army of its own stands against ${The(g, plan.enemy)} elsewhere.` : 'It has nothing near enough to help with.', sum: -99 };
+    if (!x) return { job, words: '', stop: job === 'pin' ? `No army of its own stands against ${The(g, plan.enemy)} elsewhere.` : plan.hold && job === 'main' ? 'It has no troops near enough to stand there.' : 'It has nothing near enough to help with.', sum: -99 };
     const w = weigh(g, nat, [x], offersTo(g, nat), { sway: swayOf(g, nat) });
     return { job, words: termWords(g, x), stop: w.stop, sum: w.sum };
   });
@@ -336,6 +344,7 @@ export function giveJob(g: Game, nat: string, job: Job): string | null {
   if (job === 'main' && !m.plans[m.on].hold) for (const k of Object.keys(m.jobs)) if (m.jobs[k] === 'main' && k !== nat) m.jobs[k] = k === g.human ? 'pin' : 'help';
   m.jobs[nat] = job;
   for (const k of m.who) if (m.jobs[k] !== 'none' && !askOf(g, k, m.jobs[k])) m.jobs[k] = 'none';
+  if (!m.plans[m.on].hold) m.plans[m.on].month = Math.max(m.plans[m.on].month, firstMonth(g));
   return null;
 }
 
@@ -354,12 +363,14 @@ export function addOffer(g: Game, nat: string, x: PledgeTerm): string | null {
 export function payLater(g: Game, nat: string, later: boolean): void {
   for (const x of meetingNow(g)?.offers[nat] ?? []) if (x.kind === 'goods') { if (later) x.then = 1; else delete x.then; }
 }
+/** The months the plan can be set for: the first everybody who strikes can make, and those after. */
+export const monthsNow = (g: Game): number[] => Array.from({ length: M.ahead }, (_, i) => firstMonth(g) + i);
 export function planMonth(g: Game, turn: number): string | null {
   const m = meetingNow(g);
   if (!m) return 'The talk has moved on.';
-  if (!m.who.some((n) => monthsFor(g, n).includes(turn))) return 'That month is too far off, or too soon.';
   if (m.plans[m.on].hold) return 'A place is held from now on.';
-  m.plans[m.on].month = Math.max(turn, ...m.who.filter((n) => m.jobs[n] !== 'none').map((n) => soonest(g, n)));
+  if (!monthsNow(g).includes(turn)) return 'That month is too far off, or too soon.';
+  m.plans[m.on].month = turn;
   return null;
 }
 

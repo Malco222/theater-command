@@ -988,6 +988,28 @@ namespace WarTable
 		}
 	}
 
+	bool PressWords(ACampaignPlayerController* Player, const FString& Words, FString& Why)
+	{
+		Impl::FState& S = Impl::State();
+		if (!S.bLaid && S.W > 0.0)
+		{
+			Impl::LayAll(); // (pressed before its next frame: laid out as that frame would)
+		}
+		const WarTableLook::FHit* Hit = WarTableLook::HitSaying(S.Picture, Impl::ToUtf8(Words));
+		if (!Hit)
+		{
+			Why = FString::Printf(TEXT("nothing on the war table carries the words \"%s\""), *Words);
+			return false;
+		}
+		if (!Hit->bOk || Hit->Act.empty())
+		{
+			Why = Hit->Tip.empty() ? FString(TEXT("it is dim on the war table and says nothing")) : TEXT("it is dim on the war table, and says: ") + Impl::FromUtf8(Hit->Tip);
+			return false;
+		}
+		Press(Player, Impl::FromUtf8(Hit->Act)); // (a copy of the act: the press lays the table anew)
+		return true;
+	}
+
 	bool StepBack(ACampaignPlayerController* Player)
 	{
 		if (!IsOpen(Player))

@@ -1,5 +1,6 @@
 // Lays the war table's screens without Unreal and writes the list of draws as JSON for draw.cjs, or checks it.
 // look <view.json> <advances.txt> <wide> <high> [marks] [pointer "x,y"] : the draws on standard output, the faults on the error output.
+// SAYING="CALL THE MEETING" in the environment: the act of the place that carries these words, on the error output.
 // marks: one "x,y,fx,fy" a plan in the table's units, parted by ";" ("-" for a place that cannot be told).
 #include "Campaign/WarTableLook.h"
 
@@ -164,6 +165,12 @@ int main(int Count, char** Args)
 		{
 			for (size_t K = Picture.Hits.size(); K-- > 0;) { if (Picture.Hits[K].At.Has(P)) { LayTip(Picture.Hits[K].Tip, P, W, H, Measure, Over); break; } }
 		}
+	}
+	if (const char* Words = std::getenv("SAYING"))
+	{
+		// (what a step file's "press" with these words would do on this screen)
+		const FHit* Hit = HitSaying(Picture, Words);
+		std::cerr << Words << ": " << (Hit ? Hit->Act + (Hit->bOk ? "" : " (dim)") : std::string("nothing")) << "\n";
 	}
 	LayNote(std::getenv("NOTE") ? std::getenv("NOTE") : "", W, H, Measure, Over);
 	std::printf("{\"w\":%.2f,\"h\":%.2f,\"per\":%.4f,", W, H, Per);

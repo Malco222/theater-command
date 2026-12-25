@@ -1488,6 +1488,22 @@ namespace WarTableLook
 		}
 	}
 
+	const FHit* HitSaying(const FPicture& Picture, std::string_view Words)
+	{
+		if (Words.empty()) { return nullptr; }
+		for (const FHit& Hit : Picture.Hits) { if (Hit.Act == Words) { return &Hit; } }
+		for (const bool bAlone : { true, false })
+		{
+			for (const FDraw& Draw : Picture.Draws)
+			{
+				if (Draw.Kind != EDraw::Text || (bAlone ? Draw.Text != Words : Draw.Text.find(Words) == std::string::npos)) { continue; }
+				const FPt Middle{ Draw.At.X + Draw.At.W / 2, Draw.At.Y + Draw.At.H / 2 };
+				for (size_t Each = Picture.Hits.size(); Each-- > 0;) { if (Picture.Hits[Each].At.Has(Middle)) { return &Picture.Hits[Each]; } }
+			}
+		}
+		return nullptr;
+	}
+
 	void LayTip(const std::string& Tip, const FPt& Pointer, double W, double H, const FMeasure& Measure, std::vector<FDraw>& Draws)
 	{
 		if (Tip.empty()) { return; }
