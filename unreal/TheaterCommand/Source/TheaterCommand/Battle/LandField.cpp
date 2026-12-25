@@ -11287,6 +11287,7 @@ namespace LandField
 				LandSteppe::PlainKit(B, M);
 			}
 		}
+		if (bWallWork) LandSteppe::Wattle(At(Base::Wattle));
 		if (bRuinAsh)
 		{
 			// (the burnt ground under a ruin is laid on the field for each: LayAshes)
@@ -11891,6 +11892,39 @@ namespace LandField
 		}
 		const bool bRutted = !G.Rg || G.Rg->LaneRutted();
 		Out.LaneGreen = G.Rg ? G.Rg->LaneGreen() : 1.0;
+		// (what stands in the grass of a parcel where nothing lies in rows, once for each: how much of its ground rank grass
+		// covers and how much of that is pale with awns, sixteen steps of either in a byte. A region's own as it grows round a
+		// soldier's boots, asked at the first of the parcel's points well inside it)
+		std::vector<int> Rank(G.Parcels.size(), -1);
+		auto RankOf = [&G](int Id, double X, double Y) {
+			double Cover = 0.0, Awns = 0.0;
+			const int Crop = G.Parcels[static_cast<size_t>(Id)].Crop;
+			if (G.Rg)
+			{
+				const LandScape::Spot Seen = G.SpotAt(X, Y, false);
+				for (int K = 0; K < 12; ++K)
+				{
+					const LandScape::Grown Grows = G.Rg->Grow(Seen, (K + 0.5) / 12.0);
+					const int Slot = static_cast<int>(Grows.Kind) - static_cast<int>(Base::Clut0);
+					const LandGrass::Slab Of1 = Grows.Kind == Base::TallGrass ? LandGrass::Slab::Tall : Grows.Kind == Base::Tuft ? LandGrass::Slab::Tuft : Slot >= 0 && Slot < 6 ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
+					const double Of2 = Of1 == LandGrass::Slab::Tall || Of1 == LandGrass::Slab::Feather ? 1.0 : Of1 == LandGrass::Slab::Tuft || Of1 == LandGrass::Slab::Weeds ? 0.7 : 0.0;
+					Cover += Grows.Density * Of2 / 12.0;
+					Awns += Grows.Density * (Of1 == LandGrass::Slab::Feather ? 1.0 : Of1 == LandGrass::Slab::Tall ? 0.6 : 0.0) / 12.0;
+				}
+				Awns = Cover > 0.01 ? Awns / Cover : 0.0;
+			}
+			else
+				switch (Crop)
+				{
+				case CpSteppe: Cover = 0.95; Awns = 0.85; break;
+				case CpFallow: Cover = 0.5; Awns = 0.4; break;
+				case CpMeadow: Cover = 0.85; Awns = 0.5; break;
+				case CpLush: Cover = 0.6; Awns = 0.15; break;
+				case CpHayCut: Cover = 0.12; break;
+				default: Cover = IsCorn(Crop) ? 0.0 : 0.38; Awns = 0.1; break;
+				}
+			return static_cast<int>(std::lround(15.0 * std::clamp(Cover, 0.0, 1.0))) * 16 + static_cast<int>(std::lround(15.0 * std::clamp(Awns, 0.0, 1.0)));
+		};
 		for (size_t P = 0; P < N; ++P)
 		{
 			const int Id = G.Pid[P];
@@ -11906,6 +11940,18 @@ namespace LandField
 				const Lies What = G.Rg->LiesAt(G.SpotAt(AtX, AtY, false), Angle);
 				Px[0] = WayByte(Angle);
 				Px[1] = static_cast<uint8_t>(static_cast<int>(What) * 32);
+			}
+			if (Px[1] == 0)
+			{
+				Px[0] = 0;
+				// (a village's green is grazed by the goats and the geese: the pasture's)
+				if (!bRim && Id >= 0 && G.Rgn[P] == RgVillage && !(G.OccR[P] & OcNear)) Px[0] = 5 * 16 + 1;
+				if (bRows)
+				{
+					int& Of1 = Rank[static_cast<size_t>(Id)];
+					if (Of1 < 0 && G.DistE[P] > 5.0) Of1 = RankOf(Id, G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res);
+					Px[0] = static_cast<uint8_t>(std::max(0, Of1));
+				}
 			}
 			Px[2] = 255;
 			Px[3] = static_cast<uint8_t>(std::clamp(16.0 * G.DistE[P], 0.0, 255.0));

@@ -86,12 +86,41 @@ struct FLandRows
 		return 0.5f + (0.02f - 0.13f * Clamp01(1.0f - F / 0.4f)) * Clamp01(1.5f - Pixel / Wide);
 	}
 
-	// What the ground's colour is multiplied by. Read: T_LandRows there. PatchA, PatchB: the field's lie (T_LandLie's own
+	// Whether a meadow's rank grass is drawn here: past where it stands as clumps (LandGrass, 34 to 62 m round the eye),
+	// where grass grows and nothing lies in rows. Near.x says how much (FieldMap): then T_LandSward is read, not T_LandRows.
+	float Grown(float4 Near)
+	{
+		return Near.y * 255.0f < 0.5f && Near.x * 255.0f > 15.5f ? 1.0f : 0.0f;
+	}
+
+	// The rank grass from above, blade by blade (T_LandSward, 32 m square: x the steppe's feather grass, y a hay meadow, z a
+	// grazed pasture's clumps, w how much of what is seen is pale tops). What the ground's colour is multiplied by. Deep:
+	// metres from the eye; Slant: how many times longer than wide a pixel lies on the ground, so how flat one looks over it:
+	// from low down only the tops are seen, one behind the other, never the ground between.
+	float3 Sward(float4 Near, float4 Read, float Lie, float Up, float Worn, float Rows, float Deep, float Slant)
+	{
+		float Whole = floor(Near.x * 255.0f + 0.5f);
+		float Cover = floor(Whole / 16.0f) / 15.0f;
+		float Awns = Whole / 15.0f - 16.0f * Cover;
+		float Steppe = Clamp01((Awns - 0.55f) / 0.2f);
+		float Hay = Clamp01((Cover - 0.45f) / 0.2f) * (1.0f - Steppe);
+		float Grazed = Clamp01(Cover / 0.35f) * (1.0f - Steppe) * (1.0f - Hay);
+		float Shown = Clamp01((Deep - 30.0f) / 32.0f) * Up * (1.0f - 0.8f * Worn);
+		float Blades = ((Read.x - 0.5f) * Steppe + (Read.y - 0.5f) * Hay + (Read.z - 0.5f) * Grazed) * 2.0f * Rows * (0.65f + 0.7f * Lie);
+		float Tops = Read.w * (Steppe + 0.5f * Hay) * Awns;
+		float Low = Clamp01((Slant - 4.0f) / 16.0f) * Cover * Awns;
+		float Lit = 1.0f + Shown * (Blades + 0.16f * Low);
+		return float3(Lit * (1.0f + Shown * (0.16f * Tops + 0.10f * Low)), Lit * (1.0f + Shown * (0.07f * Tops + 0.04f * Low)), Lit * (1.0f - Shown * (0.10f * Tops + 0.10f * Low)));
+	}
+
+	// What the ground's colour is multiplied by. Read: T_LandRows there, or T_LandSward where
+	// Grown says so. PatchA, PatchB: the field's lie (T_LandLie's own
 	// value at its two sizes), which frays the edges and lets the rows show here more and there less. Up: 1 where the
 	// ground faces up. How strong the rows are, the grass at the field's edge and the lane's tracks; and how green a lane's
 	// verge grows (FieldMap::LaneGreen). Across: metres over the rows (Turned's x by its 24), and how many of them a pixel
-	// spans. Longest: the metres of ground a pixel spans the way it spans the most.
-	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest)
+	// spans. Longest: the metres of ground a pixel spans the way it spans the most, Slant how many times the other way.
+	// Deep: metres from the eye; Worn: 1 where the sward is trodden to the earth.
+	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn)
 	{
 		float K = Kind(Near);
 		float R = K < 1.5f ? Read.x : (K < 2.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
@@ -112,6 +141,12 @@ struct FLandRows
 		float Edge = Said.w * 255.0f / 16.0f + (PatchA - 0.5f) * 1.6f;
 		float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On;
 		float3 Out = float3(Mix1(Row, 0.62f, Rough), Mix1(Row, 0.80f, Rough), Mix1(Row, 0.55f, Rough));
+
+		if (Grown(Near) > 0.5f)
+		{
+			float3 Grass = Sward(Near, Read, PatchB, Up, Worn, Rows, Deep, Slant);
+			Out = float3(Out.x * Grass.x, Out.y * Grass.y, Out.z * Grass.z);
+		}
 
 		// A lane's floor: two wheel tracks, bare and pale; the strip between them grassed on a narrow lane; a second pair
 		// of tracks where two carts can pass; and the verge's rank grass, a ragged line at its side.

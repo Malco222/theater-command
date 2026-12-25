@@ -313,31 +313,31 @@ namespace
 				const int N = Fx.Draw(T, Look);
 				Most = std::max(Most, N);
 				if (N > 0) Last = T - 1.0;
-				int Now6 = 0, Now7 = 0;
+				int Now7 = 0, Now8 = 0;
 				for (int I = 0; I < N; ++I)
 				{
 					const float* Told = Fx.Films().data() + static_cast<size_t>(I) * Kit::FilmTold;
 					const int Shows = static_cast<int>(std::lround(Told[0]));
-					if (Shows != 6 && Shows != 7) continue;
-					(Shows == 6 ? Now6 : Now7)++;
-					bThere &= Told[1] >= 0.0f && Told[1] <= static_cast<float>(Shows == 6 ? Kit::DebrisFrames - 1 : Kit::WreckKinds * Kit::WreckPoses);
+					if (Shows != 7 && Shows != 8) continue;
+					(Shows == 7 ? Now7 : Now8)++;
+					bThere &= Told[1] >= 0.0f && Told[1] <= static_cast<float>(Shows == 7 ? Kit::DebrisFrames - 1 : Kit::WreckKinds * Kit::WreckPoses);
 					bLit &= std::fabs(Told[2]) <= 1.0f && Told[3] >= 0.0f && std::fabs(Told[2]) + Told[3] <= 1.001f;
 					FxVec Mid;
 					for (int K = 0; K < Per; ++K) Mid = Mid + Fx.Points()[static_cast<size_t>(I * Per + K)] * (1.0 / Per);
-					if (Shows == 6 && !bEnd)
+					if (Shows == 7 && !bEnd)
 					{
 						bOn &= Told[1] >= static_cast<float>(Was);
 						Was = Told[1];
 					}
-					if (Shows == 7)
+					if (Shows == 8)
 					{
 						High = std::max(High, Mid.Z);
 						Low = std::min(Low, Mid.Z);
 						Fallen = T - 1.0;
 					}
 				}
-				Blasts = std::max(Blasts, Now6);
-				Pieces = std::max(Pieces, Now7);
+				Blasts = std::max(Blasts, Now7);
+				Pieces = std::max(Pieces, Now8);
 			}
 			int Before = 0;
 			bool bFlat = true;
@@ -345,7 +345,7 @@ namespace
 			{
 				const int N = Flat.Draw(T, Look);
 				Before = std::max(Before, N);
-				for (int I = 0; I < N; ++I) bFlat &= Flat.Films()[static_cast<size_t>(I) * Kit::FilmTold] < 5.5f;
+				for (int I = 0; I < N; ++I) bFlat &= Flat.Films()[static_cast<size_t>(I) * Kit::FilmTold] < 6.5f;
 			}
 			const std::string Named = Kind;
 			Check(Blasts == (bEnd ? 2 : 1) && Pieces >= 2 && Pieces <= (bEnd ? 16 : 7), (Named + ": one filmed blast and a few great pieces").c_str(), Said("%d and %d, %d of the kit's pieces in all, %d as flat ones", Blasts, Pieces, Most, Before));

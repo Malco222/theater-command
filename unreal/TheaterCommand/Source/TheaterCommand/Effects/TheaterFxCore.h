@@ -409,9 +409,13 @@ namespace TheaterFx
 		// long as it is wide. Film 5 is SetFilmWater's: a column of water, once through one of its two films from the hit to
 		// its end; R1 is half the picture's width at its foot, R0 at its top, and FilmTall its height over R1's; FilmLean how
 		// far its top goes, metres a second, down the wind and over a ship's deck)
-		// (Film 6 and 7 are SetFilmWreck's: 6 a blast's debris, once through its film; From is where on the deck it broke out, R1
+		// (Film 6 is SetFilmBursts': a shell burst in the ground, once through one of its two films from the hit until its
+		// smoke is gone. R1 is half the picture's width, FilmTall 1, FilmLean the wind, FilmRate how many of the film's own
+		// seconds go by in one while the earth flies; Col the thrown earth, Col2 the smoke and dust it settles to, FootCol
+		// the dust that runs out over the ground)
+		// (Film 7 and 8 are SetFilmWreck's: 7 a blast's debris, once through its film; From is where on the deck it broke out, R1
 		// half the picture's width, FilmReach how far toward the eye what falls below that deck comes down, clear of the hull,
-		// and FilmLean how far its top is thrown over, as a column's. 7 a great piece of it: R1 half its picture's width,
+		// and FilmLean how far its top is thrown over, as a column's. 8 a great piece of it: R1 half its picture's width,
 		// FilmFrom which piece and the pose it starts in, FilmRate poses a second, over 0 or under, Turn and Cart how it lies on
 		// the screen and wheels there)
 		uint8_t Film = 0;
@@ -856,7 +860,7 @@ namespace TheaterFx
 		 * smoke they turn into (SPAN and TALL in Tools/sea_fire/sheet.py). */
 		static constexpr double FilmMetres = 32.0;
 		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
-		bool HasFilm() const { return bFilmFlames || bFilmSmoke || bFilmLand || bFilmAir || bFilmWater || bFilmWreck; }
+		bool HasFilm() const { return bFilmFlames || bFilmSmoke || bFilmLand || bFilmAir || bFilmWater || bFilmBursts || bFilmWreck; }
 		/** The same for the other two battles (the owner, 24 December 2026, of the sea's fire: "can we have that same fire in
 		 * air and land battles?"). bLand: a burning vehicle, gun, house or wreck stands in filmed flames that roll over into
 		 * their own black smoke (T_LandFire), in place of the tongues; not a ship's, nor one that moves. bAir: an aircraft's
@@ -886,6 +890,29 @@ namespace TheaterFx
 		static constexpr double WaterHighM = 60.0, WaterTallM = 72.0, WaterUnderM = 1.5, WaterLastsS = 11.0;
 		/** Which picture of a film shows at that share of its time: they are closer together while the water goes up (splash.cpp). */
 		static double WaterPicture(double Share);
+		/** A land battle's shells and bombs that burst in the ground, as moving pictures (the owner, 24 December 2026, of the
+		 * battles: "realistic like I'm watching a World War II movie", and of all graphics "Make it look great"): their earth,
+		 * dust and smoke are one piece that shows one of two films of a simulated burst, BurstFrames pictures of each
+		 * (Tools/land_burst), in place of the crown's jets, spikes and foot, the veil and the cloud. The flash, the lamp, the
+		 * jolt, the crater's mark and the bigger clods stay, and a thinner skirt of dust round its foot, which has depth
+		 * where a picture has none. Only for a size that has a cloud (cloud_m), never on water nor on armour. The caller's material must be able to show
+		 * them (M_LandFilm: FBattleEffects::OfferFilmFires). Off, as at the start: every burst is laid as before, to the
+		 * byte. */
+		void SetFilmBursts(bool bOn)
+		{
+			bFilmBursts = bOn;
+			if (!HasFilm())
+			{
+				OutFilm.clear();
+			}
+		}
+		static constexpr int BurstFrames = 64;
+		/** The film's own burst throws its earth this high, in a picture so wide and high of which so much lies under the
+		 * ground (a metre, and the half of what sheet.py fades its foot over); and it runs this long. */
+		static constexpr double BurstHighM = 22.0, BurstTallM = 40.0, BurstUnderM = 1.4, BurstLastsS = 14.0;
+		/** Which picture of a film shows that many of the film's own seconds after the hit: they are closer together while the
+		 * earth goes up (burst.cpp). */
+		static double BurstPicture(double FilmS);
 		/** What a blow throws off a ship (ShipBits), as moving pictures (the owner, 25 December 2026, of the flat pieces that
 		 * hung over a struck ship: "The debris doesn't look good"). A row of ship_bits with film_m is then one piece that shows a
 		 * film of a simulated blast, thousands of fragments that burst out, slow in the air and rain down with ragged arcs of
@@ -911,8 +938,9 @@ namespace TheaterFx
 		 * comes: every tracer straight. For a battle whose ground rises and dips where its rules do not. */
 		void SetTracersOver(bool bOn) { bTracersOver = bOn; }
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
-		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires; 5 a column of water: SetFilmWater; 6 a blast's debris and
-		 * 7 a great piece of it turning over, both lit as water is: SetFilmWreck).
+		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires; 5 a column of water: SetFilmWater; 6 a shell burst:
+		 * SetFilmBursts, told as water is; 7 a blast's debris and 8 a great piece of it turning over, both lit as water is:
+		 * SetFilmWreck).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
 		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1 (an
 		 * aircraft's: 1 always, for no sky's light lies in its pictures). For smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
@@ -2036,11 +2064,14 @@ namespace TheaterFx
 		bool bFilmFlames = false, bFilmSmoke = false;
 		bool bFilmLand = false, bFilmAir = false; // (SetFilmFires)
 		bool bFilmWater = false; // (SetFilmWater)
+		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmWreck = false; // (SetFilmWreck)
 		/** A standing column of water as one filmed piece, for Spout: High metres, its rise, hang and fall Lasts seconds; Foot
 		 * the colour its foot goes up in. */
 		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D);
 		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
+		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
+		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);
 		int LayDebris(int Slot, const Bit& B, double Now, const View& Eye); // (a blast's debris: SetFilmWreck)
 		int LayWreck(int Slot, const Bit& B, double Now, const View& Eye); // (one great piece of it, turning over)
 		void LaySided(int Slot, const Bit& B, double Now, const Vec& Side, const Vec& Up_, const Vec& In, double Alpha, const View& Eye); // (the light and the telling of either)

@@ -102,11 +102,11 @@ namespace KitFires
 
 	constexpr float WreckGain = 1.6f; // (build_sea_film's)
 
-	/** The same of a blast's debris (Film[0] 6) and of a great piece of it turning over (7), out of T_ShipDebris.png. */
+	/** The same of a blast's debris (Film[0] 7) and of a great piece of it turning over (8), out of T_ShipDebris.png. */
 	inline Chip::float4 WreckLook(const Sheet& Of, float U, float V, const float (&Paint)[4], const float* Film, float Brightness)
 	{
 		const float OwnU = std::clamp(U, 0.004f, 0.996f), OwnV = std::clamp(V, 0.004f, 0.996f), Frame = Film[1] + 0.01f, Is = std::floor(Frame), Part = Frame - Is;
-		const bool bPiece = Film[0] > 6.5f;
+		const bool bPiece = Film[0] > 7.5f;
 		const float Row = bPiece ? std::floor(Is / 32.0f) * 32.0f : 0.0f;
 		auto At = [&](float Which)
 		{
@@ -215,7 +215,7 @@ namespace KitFires
 		Chip::float4 Look(float U, float V, const float (&Paint)[4], const float* Told) const
 		{
 			const float Bright = static_cast<float>(Kit.PictureGain());
-			return Told[0] > 5.5f ? WreckLook(Wreck, U, V, Paint, Told, Bright) : Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
+			return Told[0] > 6.5f ? WreckLook(Wreck, U, V, Paint, Told, Bright) : Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
 		}
 
 		Battle Kit;
