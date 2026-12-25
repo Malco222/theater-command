@@ -172,7 +172,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	{
 		const FVector2D Here(X, Y);
 		const int32 RegionId = Terrain.Region[IndexAt(X, Y)];
-		if (TreeClearingsKept.IsValidIndex(RegionId) && TreeClearingsKept[RegionId].ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 7.8 * 7.8; }))
+		if (TreeClearingsKept.IsValidIndex(RegionId) && TreeClearingsKept[RegionId].ContainsByPredicate([&Here, &Kept = TreeClearingsKept[RegionId]](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < FMath::Square(ArmyClearing(static_cast<int32>(&Spot - Kept.GetData()))); }))
 		{
 			return true;
 		}

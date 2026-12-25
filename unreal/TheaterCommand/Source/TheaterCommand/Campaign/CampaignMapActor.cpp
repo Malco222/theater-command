@@ -7434,6 +7434,7 @@ void ACampaignMapActor::BuildWaterways()
 {
 	RiverMesh->ClearAllMeshSections();
 	RiverPaths.Reset();
+	TroopRiverBoxes.Reset(); // (release 2, tc.Map.TrueArmies)
 	RiverBroad.Reset();
 	RiverHalf.Reset();
 	// A river is a ribbon of water set into the land along its course: narrow at the source, broader at the
@@ -11902,7 +11903,7 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 						continue;
 					}
 					// Nor where the armies of the region stand: a clearing for each of the first three, and one for its airfield.
-					if (RegionId >= 0 && Clearings[RegionId].ContainsByPredicate([X, Y](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, FVector2D(X, Y)) < 7.8 * 7.8; }))
+					if (RegionId >= 0 && Clearings[RegionId].ContainsByPredicate([X, Y, &Kept = Clearings[RegionId]](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, FVector2D(X, Y)) < FMath::Square(ArmyClearing(static_cast<int32>(&Spot - Kept.GetData()))); }))
 					{
 						continue;
 					}
@@ -12700,13 +12701,19 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	// room for all its armies like that, they are drawn at four fifths and the search is made again with less
 	// room asked for. Only when even that fails does an army stand in the middle of the province.
 	const int32 Wanted = FMath::Max(Count, Slot + 1);
-	auto Collect = [this, &Region, Wanted](double Size, TArray<FVector2D>& Spots)
+	const bool bField = AArmyPiece::InTheField(); // (release 2, tc.Map.TrueArmies: troops stand round the flag, and want land round it)
+	auto Collect = [this, &Region, Wanted, bField](double Size, TArray<FVector2D>& Spots)
 	{
 		const double Out = TownRadius(Region.Id) + 8.0 * Size, Apart = 14.6 * Size;
 		bool bFlagHome = FlagsHomeWanted(); // (release 2, tc.Map.FlagsHome: see below)
-		auto Try = [this, &Region, &Spots, &bFlagHome, Wanted, Apart](const FVector2D& Spot)
+		double Room = 0.0; // how much of the ground round a place must be open: see FieldRoom
+		auto Try = [this, &Region, &Spots, &bFlagHome, &Room, Wanted, Apart, Size](const FVector2D& Spot)
 		{
 			if (Spots.Num() >= Wanted || Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
+			{
+				return;
+			}
+			if (Room > 0.0 && FieldRoom(Spot, 7.0 * Size) < Room)
 			{
 				return;
 			}
@@ -12741,6 +12748,30 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 				Try(Region.Center + Toward(Bearing) * Out);
 			}
 		};
+		// (Release 2, tc.Map.TrueArmies: before all that, the places with room for its troops, by the town or a little
+		// further out: all the ground round them open, then most of it. Its flag over its own country comes first here too.)
+		if (bField)
+		{
+			const bool bHomeFirst = bFlagHome;
+			for (const bool bHome : { true, false })
+			{
+				bFlagHome = bHome && bHomeFirst;
+				for (const double Share : { 1.0, 0.85, 0.7 })
+				{
+					Room = Share;
+					Beside();
+					for (const double Further : { 5.0, 10.0 })
+					{
+						for (double Bearing = 20.0; Bearing < 380.0 && Spots.Num() < Wanted; Bearing += 20.0)
+						{
+							Try(Region.Center + Toward(Bearing) * (Out + Further));
+						}
+					}
+				}
+			}
+			Room = 0.0;
+			bFlagHome = bHomeFirst;
+		}
 		// (Release 2, tc.Map.FlagsHome: first the places from which its flag flies over its own country, or the sea; a town
 		// close under a northern border had its army's flag over the neighbour. Then the rest, as before.)
 		Beside();
@@ -12770,7 +12801,47 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	{
 		*bOutSmall = bSmall;
 	}
-	const FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
+	FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
+	if (bField && (!Spots.IsValidIndex(Slot) || (Slot == 0 && FieldRoom(Spot, 7.0) < 0.5)))
+	{
+		// (Release 2, tc.Map.TrueArmies: a small island, a town that fills its province, or more armies than a small country
+		// has fields for. An army stands where most of the ground round it is open, and closer to the houses than
+		// elsewhere; the second and third of a full province each take what the ones before them have left.)
+		TArray<FVector2D> Taken;
+		for (int32 Which = Slot == 0 ? 0 : FMath::Min(Spots.Num(), Slot); Which <= Slot; ++Which)
+		{
+			Taken.Reset();
+			for (int32 Before = 0; Before < FMath::Min(Which, Spots.Num()); ++Before)
+			{
+				Taken.Add(Spots[Before]);
+			}
+			Spot = Spots.IsValidIndex(Which) ? Spots[Which] : Which == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Which);
+			double Best = FieldRoom(Spot, 4.0) + 0.05; // (as close as its troops ever stand: see PlanTroops)
+			for (const double Out : { 6.5, 5.0, 3.5 })
+			{
+				for (double Bearing = 20.0; Bearing < 380.0; Bearing += 20.0)
+				{
+					const double Rad = FMath::DegreesToRadians(Bearing);
+					const FVector2D Near = Region.Center + FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)) * (TownRadius(Region.Id) + Out);
+					if (Data.FindRegionAt(Near.X, Near.Y) != Region.Id || GroundAt(Near.X, Near.Y) <= 0.0f
+						|| Taken.ContainsByPredicate([&Near](const FVector2D& Other) { return FVector2D::DistSquared(Near, Other) < 9.0 * 9.0; }))
+					{
+						continue;
+					}
+					const double Open = FieldRoom(Near, 4.0);
+					if (Open > Best)
+					{
+						Best = Open;
+						Spot = Near;
+					}
+				}
+			}
+			if (Which < Slot)
+			{
+				Spots.Add(Spot);
+			}
+		}
+	}
 	return SurfacePoint(Spot.X, Spot.Y, 0.0);
 }
 
@@ -12993,6 +13064,8 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 
 	// Where every corps' piece stood before this change, for the ones that are about to march.
 	TMap<int32, FVector> Before;
+	TMap<int32, double> FacedBefore; // (release 2, tc.Map.TrueArmies: and the way it faced)
+	const bool bInTheField = AArmyPiece::InTheField();
 	for (const AArmyPiece* Piece : Pieces)
 	{
 		if (Piece)
@@ -13000,6 +13073,10 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			for (const FViewCorps& Unit : Piece->GetCorps())
 			{
 				Before.Add(Unit.Id, Piece->GetRestLocation());
+				if (bInTheField)
+				{
+					FacedBefore.Add(Unit.Id, Piece->GetTroops().Bearing);
+				}
 			}
 		}
 	}
@@ -13151,12 +13228,35 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			}
 		}
 		Road.Add(Piece->GetRestLocation());
+		// (Release 2, tc.Map.TrueArmies.) An army in the field marches down the road on its own feet and wheels, its flag
+		// with it. One he carried by hand sends its flag ahead that way, and its troops march after it from where they stood.
+		TArray<FVector> Afoot;
+		const double Faced = FacedBefore.FindRef(Lead.CorpsId);
+		if (bInTheField)
+		{
+			Afoot.Add(*From);
+			for (int32 Leg = 0; Leg + 1 < Lead.Path.Num(); ++Leg)
+			{
+				if (Data.Regions.IsValidIndex(Lead.Path[Leg]))
+				{
+					Afoot.Add(ArmySpot(Lead.Path[Leg], 0));
+				}
+			}
+			Afoot.Add(Piece->GetRestLocation());
+		}
 
 		const FString Key = FString::Printf(TEXT("%d|%s"), Piece->GetRegionId(), *Piece->GetNationTag());
 		if (!KeysBefore.Contains(Key))
 		{
 			// Nobody of theirs was there before: the piece itself makes the march.
-			Piece->MarchAlong(Road, false, CarriedFrom == nullptr);
+			if (!bInTheField || CarriedFrom || !MarchTroops(Piece, Afoot, Faced, true, false))
+			{
+				Piece->MarchAlong(Road, false, CarriedFrom == nullptr);
+				if (bInTheField && CarriedFrom)
+				{
+					MarchTroops(Piece, Afoot, Faced, false, false);
+				}
+			}
 		}
 		else if (const FCampaignNation* Nation = Data.FindNation(Piece->GetNationTag()))
 		{
@@ -13173,8 +13273,22 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			{
 				RoundPiece(Courier);
 				Courier->SetArmy(this, *Nation, Piece->GetRegionId(), Travellers);
+				if (bInTheField)
+				{
+					// (Release 2, tc.Map.TrueArmies: they march in, and the army they join stands as it stood until they are there.)
+					Courier->SetOnSnow(Piece->IsOnSnow());
+					Courier->SetRestLocation(Piece->GetRestLocation());
+					Courier->SetSize(static_cast<float>(Piece->GetActorScale3D().X));
+					Courier->SetStandard(StandardGrowth, StandardLean);
+					if (MarchTroops(Courier, Afoot, Faced, CarriedFrom == nullptr, true))
+					{
+						TroopsSent.Add(Courier);
+						Piece->HoldTroops(World->GetTimeSeconds() + Courier->MarchLasts());
+						continue;
+					}
+				}
 				Courier->MarchAlong(Road, true, CarriedFrom == nullptr);
-				if (AArmyPiece::CarriedWithWeight())
+				if (AArmyPiece::CarriedWithWeight() && !bInTheField)
 				{
 					// (Release 2, armies with weight: the army it joins takes its weight as it lands. UpdateSmoke watches for it.)
 					FJoining Join;
@@ -13204,6 +13318,7 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 	}
 	BuildGunLines();
 	BuildCamps(); // (after the guns, which a camp keeps clear of)
+	BuildTroops(); // (release 2, tc.Map.TrueArmies: the troops of armies that stand in the field)
 
 	// The fleets and the air fleets are part of the same picture.
 	ShowFleets(View);
@@ -13538,7 +13653,8 @@ void ACampaignMapActor::BuildGunLines()
 		}
 		// The nation's own gun or the standard one, at four fifths of the size of the pieces on the base: on the
 		// art director's painting a gun runs 190 px beside a base 410 px across.
-		const double Metre = (Line.Piece->GetBaseRadius() * Line.Piece->GetActorScale3D().X / 3.7) * 0.8;
+		const bool bInTheField = AArmyPiece::InTheField(); // (release 2, tc.Map.TrueArmies: at the size of the troops they stand behind, with their crews)
+		const double Metre = bInTheField ? Line.Piece->GetBaseRadius() * Line.Piece->GetActorScale3D().X / 5.4 : (Line.Piece->GetBaseRadius() * Line.Piece->GetActorScale3D().X / 3.7) * 0.8;
 		const FString Gun = FMiniatureMesh::MainGunOf(Line.Piece->GetNationTag());
 		// (A model's front is toward -X: turned so that its front looks where the enemy lies. The way there is taken
 		// on the table, whose axes are not the map's.)
@@ -13549,7 +13665,11 @@ void ACampaignMapActor::BuildGunLines()
 		{
 			const FVector2D Place = Spot(Swing, Round(Guns, K, Gap));
 			const FVector Ground = SurfacePointOver(Place.X, Place.Y, 0.1);
-			if (!Model.Vehicle(Gun, Ground, Metre, Faces, false))
+			if (bInTheField)
+			{
+				StandGun(Line.Piece, Place, Faces - 180.0, Metre, 3, static_cast<uint32>(Here * 11 + K), Model);
+			}
+			else if (!Model.Vehicle(Gun, Ground, Metre, Faces, false))
 			{
 				Model.Vehicle(TEXT("Gun75:") + Line.Piece->GetNationTag(), Ground, Metre, Faces, false);
 			}
@@ -18964,7 +19084,11 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		else if (OnTheMarch.Contains(Key))
 		{
 			OnTheMarch.Remove(Key);
-			if (bWithWeight)
+			if (Piece->StandsInField())
+			{
+				// (release 2, tc.Map.TrueArmies: a flag planted in the ground raises no ring of dust. Its vehicles raise theirs on the road.)
+			}
+			else if (bWithWeight)
 			{
 				Thuds.Add(ThudOf(Piece, 1.0));
 			}
@@ -18972,6 +19096,43 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			{
 				SetDowns.Emplace(Piece->GetActorLocation(), Now);
 			}
+		}
+	}
+	// (Release 2, tc.Map.TrueArmies.) The dust of an army on the road: behind each vehicle, low and rolling out as it is
+	// left behind, more of it the faster it goes; pale over sand, and a little thrown snow in winter.
+	if (AArmyPiece::InTheField())
+	{
+		TArray<AArmyPiece::FWalkDust> Raised;
+		auto Dusts = [&](const AArmyPiece* Marching)
+		{
+			if (!Marching || !Marching->AreTroopsWalking())
+			{
+				return;
+			}
+			Raised.Reset();
+			Marching->GetWalkDust(Raised);
+			const bool bSandy = Data.Regions.IsValidIndex(Marching->GetRegionId()) && Data.Regions[Marching->GetRegionId()].Terrain == TEXT("desert");
+			const FLinearColor Ink = Marching->IsOnSnow() ? FLinearColor(0.60f, 0.62f, 0.66f) : bSandy ? FLinearColor(0.66f, 0.57f, 0.42f) : FLinearColor(0.44f, 0.38f, 0.30f);
+			for (int32 K = 0; K < Raised.Num(); ++K)
+			{
+				const AArmyPiece::FWalkDust& Tail = Raised[K];
+				for (int32 Puffed = 0; Puffed < 3; ++Puffed)
+				{
+					const double Old = (Puffed + FMath::Frac(Now * 1.9 + K * 0.37)) / 3.0; // (0 as it is raised, 1 as it is gone)
+					const FVector Beside(-Tail.Back.Y, Tail.Back.X, 0.0);
+					const double Sway = 0.8 * FMath::Sin(K * 2.3 + Puffed * 1.7 + Now * 0.9);
+					Draw(Tail.At + (Tail.Back * (7.5 * Old) + Beside * (Sway * Old)) * Tail.Metre + FVector(0.0, 0.0, (0.3 + 1.6 * Old) * Tail.Metre),
+						(1.1 + 2.6 * Old) * Tail.Metre, Ink, static_cast<float>(0.34 * FMath::Min(Tail.Pace, 1.0) * FMath::Min(1.0, 5.0 * Old) * FMath::Square(1.0 - Old)));
+				}
+			}
+		};
+		for (const AArmyPiece* Piece : Pieces)
+		{
+			Dusts(Piece);
+		}
+		for (const TWeakObjectPtr<AArmyPiece>& Sent : TroopsSent)
+		{
+			Dusts(Sent.Get());
 		}
 	}
 	SetDowns.RemoveAll([Now](const TPair<FVector, double>& Down) { return Now - Down.Value > 1.6; });
@@ -20823,6 +20984,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			Shade(Pair.Value);
 		}
 	}
+	KeepTroops(CameraDistance, CameraFocus, 0.004); // (release 2, tc.Map.TrueArmies: the troops of the armies in the field)
 
 	// Trees are drawn only close to: in the squares of country round what the eye is looking at.
 	const bool bNear = CameraDistance < 7200.0f; // (from working height and above the woods are one canopy: art fix 7)
