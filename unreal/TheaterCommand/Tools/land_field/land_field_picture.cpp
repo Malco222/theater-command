@@ -9,6 +9,7 @@
 #include "land_field_picture.h"
 
 #include "Battle/LandTree.h"
+#include "Battle/LandBladesNear.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandCrater.h"
 #include "Battle/LandGrass.h"
@@ -1113,6 +1114,29 @@ namespace LandFieldPicture
 			return &(Made[&Bm] = LandField::CrownOf(Bm.Far.Empty() ? Bm.Near : Bm.Far));
 		}
 
+		/** LAND_FIELD_BLADES_NEAR=1 (the game's tc.Speed.BladesNear, Battle/LandBladesNear.h): a patch of the paddy's rice
+		 * is drawn with one of its solid blades where the game's carpet lays it lean, in a 16 m square whose nearest point
+		 * is LandBladesNear::To or more from the eye. Counted in the picture, for the line it prints. */
+		struct BladesNearTally { long long Whole = 0, Lean = 0, Tris = 0, WereTris = 0; };
+		BladesNearTally& BladesNearSeen()
+		{
+			static BladesNearTally One;
+			return One;
+		}
+		bool BladesNear()
+		{
+			static const bool bOn = std::getenv("LAND_FIELD_BLADES_NEAR") && std::atoi(std::getenv("LAND_FIELD_BLADES_NEAR")) > 0;
+			return bOn;
+		}
+		/** A bladed base's lean solid part (LandBladesNear::Lean), made once a kind; null where the base is not bladed. */
+		const LandField::Mesh* LeanFor(const LandField::BaseMesh& Bm)
+		{
+			static std::map<const LandField::BaseMesh*, LandField::Mesh> Made;
+			auto Got = Made.find(&Bm);
+			if (Got == Made.end()) Got = Made.emplace(&Bm, LandBladesNear::Bladed(Bm) ? LandBladesNear::FirstBlade(Bm.Near) : LandField::Mesh()).first;
+			return Got->second.Empty() ? nullptr : &Got->second;
+		}
+
 		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter, bool bShades = false)
 		{
 			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat, const Unpainted* Thin = nullptr) {
@@ -1177,10 +1201,25 @@ namespace LandFieldPicture
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
 				if (!bAllNear && !Bm.bBoughs && Bm.Class == LandField::BaseMesh::Draw::House && !Bm.Crown.Empty() && Dist > LandField::BaseMesh::BlocksFrom) Round = &Bm.Crown;
-				const LandField::Mesh& M = Round ? *Round : bNear ? Bm.Near : Bm.Far;
-				if (M.Empty()) return;
+				const LandField::Mesh* Whole = Round ? Round : bNear ? &Bm.Near : &Bm.Far;
+				if (Whole->Empty()) return;
 				const double R = std::max(static_cast<double>(Bm.Radius) * P.Scale, 0.5 * Bm.Height * P.ScaleZ) + 0.5;
 				if (!Cull.Sees({ P.X, P.Y, P.Z + 0.5 * Bm.Height * P.ScaleZ }, R)) return;
+				// (LAND_FIELD_BLADES_NEAR=1: the paddy's rice lean where the game's carpet lays it so, by its square)
+				const LandField::Mesh* Lean = BladesNear() && !bAllNear && Whole == &Bm.Near ? LeanFor(Bm) : nullptr;
+				if (Lean)
+				{
+					const double Side = LandCarpet::Squares::Side, X0 = std::floor(P.X / Side) * Side, Y0 = std::floor(P.Y / Side) * Side;
+					if (std::hypot(std::clamp(Eye.X, X0, X0 + Side) - Eye.X, std::clamp(Eye.Y, Y0, Y0 + Side) - Eye.Y) < LandBladesNear::To) Lean = nullptr;
+					if (!bShades)
+					{
+						BladesNearTally& Seen = BladesNearSeen();
+						++(Lean ? Seen.Lean : Seen.Whole);
+						Seen.Tris += static_cast<long long>((Lean ? Lean : Whole)->Tris() + Bm.Cards.Tris());
+						Seen.WereTris += static_cast<long long>(Whole->Tris() + Bm.Cards.Tris());
+					}
+				}
+				const LandField::Mesh& M = Lean ? *Lean : *Whole;
 				// (near, its leaves: on cards where the picture was read, else the sprigs, as the game draws them; a tree or
 				// a hedge of LandTree's, its boughs at every level)
 				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
@@ -1892,6 +1931,7 @@ namespace LandFieldPicture
 			Target T;
 			T.Init(V.W, V.H, false);
 			Scene Sc;
+			BladesNearSeen() = {};
 			Gather(Sc, G, V, V.Eye, V.bOrtho ? 1e9 : 700.0, V.bOrtho, Clutter);
 			Rasterize(T, V, Sc.Draws, true);
 			std::vector<const Shadow*> Order;
@@ -1918,6 +1958,11 @@ namespace LandFieldPicture
 			}
 			const std::vector<uint8_t> Pic = Shade(T, V, L, Order, bHaze, 2, OverCover.empty() ? nullptr : &OverLight, OverCover.empty() ? nullptr : &OverCover);
 			std::printf("  %zu draws, %.1f million triangles (%.1f million in the shadows), %zu clutter things, painted in %.1f s\n", Sc.Draws.size(), Sc.Tris / 1e6, ShadowTris / 1e6, Clutter.size(), Seconds(T0));
+			if (BladesNear() && !V.bOrtho)
+			{
+				const BladesNearTally& Seen = BladesNearSeen();
+				std::printf("  blades near (LAND_FIELD_BLADES_NEAR): %lld patches of rice whole and %lld lean in the picture, %lld triangles for the %lld they were\n", Seen.Whole, Seen.Lean, Seen.Tris, Seen.WereTris);
+			}
 			return Save(Path, V.W / 2, V.H / 2, Pic);
 		}
 
