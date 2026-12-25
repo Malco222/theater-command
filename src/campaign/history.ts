@@ -77,7 +77,11 @@ export const dialRules = (g: Game): boolean => g.flags.open === 1;
 
 /** The stop a game is played at, 1 to 5. Outside the grand campaign it is always the middle one. */
 export const stopOf = (g: Game): number => (g.flags.open === 1 ? g.flags.hist ?? FREE : FREE);
-export const stopDef = (g: Game): Stop => HISTORY.stops.find((s) => s.stop === stopOf(g)) ?? HISTORY.stops.find((s) => s.stop === FREE)!;
+export const stopDef = (g: Game): Stop => {
+  const at = stopOf(g), stops = HISTORY.stops;
+  for (let i = 0; i < stops.length; i++) if (stops[i].stop === at) return stops[i];
+  return stops.find((s) => s.stop === FREE)!;
+};
 export const stopByNumber = (n: number): Stop | undefined => HISTORY.stops.find((s) => s.stop === n);
 /**
  * True with Units decide on at a stop that keeps no book (stops 3 to 5): where a held row on the old chart answers an

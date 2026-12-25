@@ -314,10 +314,10 @@ export function aiFieldRepair(g: Game, nat: string, friends: (n: string) => bool
     foes ??= g.regions.filter((x) => n.atWar.includes(x.ctrl));
     return foes.some((x) => km(g, r.id, x.id) <= range);
   };
-  const ids = Object.keys(g.flags).filter((k) => k.startsWith('fsh:') || k.startsWith('flv:')).map((k) => +k.slice(4));
-  for (const id of [...new Set(ids)].sort((a, b) => a - b)) {
-    const r = g.regions[id];
-    if (!r || fieldHolder(g, r) !== nat || g.flags[key('frp', id)] !== undefined || !fieldDamaged(g, id)) continue;
+  // (Province by province in order, its two marks asked by name: the damaged fields are few, and the war's flags many.)
+  for (const r of g.regions) {
+    const id = r.id;
+    if ((g.flags[key('fsh', id)] === undefined && g.flags[key('flv', id)] === undefined) || fieldHolder(g, r) !== nat || g.flags[key('frp', id)] !== undefined || !fieldDamaged(g, id)) continue;
     const based = g.airFleets.some((f) => f.base === id && f.ship === undefined && f.ftr + f.bmr > 0 && friends(f.nat));
     if (!based) {
       const hit = g.flags[key('fht', id)];

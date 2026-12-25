@@ -43,7 +43,7 @@ import { startEngineers } from './engineers';
 import { openMorale } from './morale';
 import { numberDivisions } from './armies';
 import { STRENGTH, reckon, type Reckoning } from './ashore';
-import { NAVY, canPass, closedTo, seaPath, seaRisk } from './navy';
+import { NAVY, canPass, closedTo, seaPath, seaReading, seaRisk } from './navy';
 import { harbourShut } from './neutralports';
 import { openEscorts } from './fleets';
 import { openTrade } from './trade';
@@ -68,6 +68,8 @@ import { openLegions } from './legions';
 import { openQuality } from './units';
 import type { PlanFront } from './planfronts';
 import { roadHooks } from './musterhooks';
+import { WHERES } from './wheres';
+import { besideOf } from './beside';
 import { BEATREACH_STAGE } from './stage';
 
 export interface Temper { attackAt: number; persist: number; minOdds: number }
@@ -447,6 +449,11 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
   // its side can see and has identified, and reckons the rest. Null, and the true map, with the switch off.)
   const eye = o.plain ? null : staffEye(g, nat, characterOf(g, nat));
   const foe = (id: string): boolean => atWar(g, nat, id) || !!o.extra?.has(id);
+  // (Friend and foe asked once a country, not once a province.)
+  const foes = new Map<string, boolean>(), friends = new Map<string, boolean>();
+  const isFoe = (id: string): boolean => { let v = foes.get(id); if (v === undefined) foes.set(id, (v = foe(id))); return v; };
+  const isFriend = (id: string): boolean => { let v = friends.get(id); if (v === undefined) friends.set(id, (v = allied(g, nat, id))); return v; };
+  const beside = besideOf(g.regions);
   const inPlay = (r: Region): boolean => (o.scope ? o.scope.has(r.id) : !o.skip?.(r));
   // 1 friendly ground, 2 enemy ground.
   const side = new Int8Array(N);
@@ -455,7 +462,7 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
   // (Ground its holder stands on by agreement with its owner is no enemy ground to a country at peace with that
   // owner: no front forms over it. far.ts `stationBars`; the design director's ruling of 21:08Z of 21 November 2026.)
   const kept = (r: Region): boolean => stationed(g, r) && lord[r.id] === r.ctrl && r.owner !== nat && !foe(r.owner);
-  for (const r of g.regions) if (inPlay(r)) side[r.id] = foe(lord[r.id]) && !kept(r) ? 2 : allied(g, nat, lord[r.id]) ? 1 : 0;
+  for (const r of g.regions) if (inPlay(r)) side[r.id] = isFoe(lord[r.id]) && !kept(r) ? 2 : isFriend(lord[r.id]) ? 1 : 0;
   const label = new Int16Array(N).fill(-1);
   let groups = 0;
   // In the last act every neighbour is an enemy and none of them is another's friend: each country is a front of
@@ -476,7 +483,8 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
     const q = [r.id];
     label[r.id] = groups;
     for (let i = 0; i < q.length; i++) {
-      for (const j of g.regions[q[i]].nb) {
+      for (let k = beside.from[q[i]], end = beside.from[q[i] + 1]; k < end; k++) {
+        const j = beside.to[k];
         if (label[j] >= 0 || side[j] !== side[r.id] || (each && side[j] === 2 && lord[j] !== lord[r.id])) continue;
         if (apart && side[j] === 2 && lord[j] !== lord[q[i]] && shoreOf(j) === 2 && shoreOf(q[i]) === 2) continue;
         label[j] = groups; q.push(j);
@@ -1660,6 +1668,9 @@ export function effortsOf(g: Game, nat: string): Effort[] {
   if (!rivalRules(g)) return [];
   const base = `st:eff:${nat}`;
   const out: Effort[] = [];
+  // (Asked by the few names there can be, wheres.ts. With two or more the flags are walked, for they are told in the order they were begun.)
+  const named = WHERES.filter((w) => g.flags[base + w] !== undefined);
+  if (named.length < 2) { const e = named.length ? effortOf(g, nat, named[0]) : null; return e ? [e] : out; }
   for (const k of Object.keys(g.flags)) {
     if (k !== base && !k.startsWith(`${base}:t`)) continue;
     const e = effortOf(g, nat, k.slice(base.length));
@@ -1914,8 +1925,12 @@ function cond(g: Game, nat: string, c: string, real: Front[]): boolean {
   const a = rest.split(',');
   if (key === 'quiet') {
     // No serious land front: nothing the enemy could do there that the troops standing on it could not answer.
-    const total = g.corps.reduce((s, x) => s + (x.nat === nat && !x.dead && x.kind !== 'fort' ? atkP(g, x) : 0), 0);
-    return real.every((f) => f.def < OPEN.major * total);
+    // (The army is added up only as far as the answer needs: every corps adds to it.)
+    let worst = -Infinity, total = 0;
+    for (const f of real) worst = Math.max(worst, f.def);
+    if (worst < 0) return true;
+    for (const x of g.corps) if (x.nat === nat && !x.dead && x.kind !== 'fort') { total += atkP(g, x); if (worst < OPEN.major * total) return true; }
+    return false;
   }
   if (key === 'collapsing') { const n = g.nations[a[0]]; return !!n && (n.alive ? collapseScore(g, a[0]) >= Number(a[1]) : !!n.fellOn); }
   if (key === 'month') return a.map(Number).includes(turnToDate(g.turn).month + 1);
@@ -3536,7 +3551,7 @@ export function oceanRuns(g: Game, nat: string): OceanRun[] {
   if (!O) return [];
   const quays = homeGround(g, nat).list.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && r.owner === nat);
   if (!quays.length) return [];
-  const danger = dangerFrom(g, nat, quays);
+  const danger = seaReading(g, () => dangerFrom(g, nat, quays));
   const safe = (r: Region): boolean => r.seas.some((z) => danger[z] <= O.risk);
   const front = frontAshore(g, nat);
   const out: OceanRun[] = [];
@@ -3567,10 +3582,13 @@ export function oceanRuns(g: Game, nat: string): OceanRun[] {
     // (A run of the Pacific's sails from the first of its own quays with a way open: pacific.json, 'runs.from'.)
     const own = runQuays(g, ocean);
     if (own) from = own.find((r) => quays.includes(r) && !!seaPath(g, nat, r, to[0])) ?? null;
-    else for (const r of quays) {
-      const path = seaPath(g, nat, r, to[0]);
-      if (path && (path.length < len || (path.length === len && from !== null && r.fac > from.fac))) { from = r; len = path.length; }
-    }
+    // (One sea reading for all the quays: the seas are looked at once.)
+    else seaReading(g, () => {
+      for (const r of quays) {
+        const path = seaPath(g, nat, r, to[0]);
+        if (path && (path.length < len || (path.length === len && from !== null && r.fac > from.fac))) { from = r; len = path.length; }
+      }
+    });
     if (from) out.push({ ocean, share, from, to, front: atFront, ahead, rear: rear.filter((p) => !to.includes(p)) });
   }
   return out;

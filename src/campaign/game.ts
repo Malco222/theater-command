@@ -28,7 +28,7 @@ import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
-import { colonyLarder, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
+import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
@@ -54,6 +54,7 @@ import { billSpread, realLuckOn, townLuck } from './realluck';
 import { unitsDecide } from './units';
 import { columnShare, columnsMonth } from './columns';
 import { CUTOFF, depotCarry, depotEaten, depotMeal, depotSpent, trimRoads } from './cutoff';
+import { besideOf } from './beside';
 import rivalsData from '../../data/campaign/rivals.json';
 import { barred, barredKind, combinedArms, groundAttack, groundDefence, groundLine, groundMarch, groundRules, groundSays, isFoot, lentDiv, whyBarred } from './ground';
 import { SUPPORT, antiTank, assaultFire, footShare, machineGuns, mortars, snipedIn, tollFor, tollOf, whoPaid, type Faced, type Facing } from './support';
@@ -1315,8 +1316,10 @@ function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], head
     if (deep[at]) east = true;
     if (sand[at]) desert = true;
   }
+  const { from, to } = besideOf(g.regions);
   for (let i = 0; i < q.length; i++) {
-    for (const j of g.regions[q[i]].nb) {
+    for (let a = q[i], k = from[a], end = from[a + 1]; k < end; k++) {
+      const j = to[k];
       if (ok[j] || !pass[j]) continue;
       ok[j] = 1; q.push(j);
       if (deep[j]) east = true;
@@ -1369,6 +1372,13 @@ export function setTrueReach(g: Game, on: boolean): boolean {
   else delete g.flags.trueReach;
   g.supplyDirty = true;
   return true;
+}
+
+/** Whether any sea of a province is among these. */
+function onOpen(r: Region, open: Uint8Array): boolean {
+  const seas = r.seas;
+  for (let i = 0; i < seas.length; i++) if (open[seas[i]]) return true;
+  return false;
 }
 
 export function computeSupply(g: Game): void {
@@ -1545,10 +1555,11 @@ export function computeSupply(g: Game): void {
   const truly = trueReach(g);
   // (The nations' places (natIndex), made once in a call and only when a fill under true reach asks for one.)
   let places: Map<string, number> | null = null;
-  const asIf = new Map<string, Uint8Array>();
+  const asIf = new Map<string, Map<string, Uint8Array>>();
   const carrying = (a: string, id: string, theirs: Uint8Array): Uint8Array => {
-    const key = a + '>' + id;
-    let o = asIf.get(key);
+    let his = asIf.get(a);
+    if (!his) asIf.set(a, (his = new Map()));
+    let o = his.get(id);
     if (!o) {
       o = theirs;
       for (let z = 0; z < theirs.length; z++) {
@@ -1557,7 +1568,7 @@ export function computeSupply(g: Game): void {
         break;
       }
       if (supplyCheck && !sameBytes(openSeas(g, a, seasNow, undefined, undefined, undefined, id), o)) throw new Error(`sea lanes of ${a} carrying for ${id} in month ${g.turn} differ from fresh ones`);
-      asIf.set(key, o);
+      his.set(id, o);
     }
     return o;
   };
@@ -1565,10 +1576,9 @@ export function computeSupply(g: Game): void {
   // carrying id's stores.
   const feeds = (a: string, id: string, r: Region): boolean => {
     const theirs = lanesOf(a);
-    if (!theirs || !r.seas.some((z) => theirs[z])) return false;
+    if (!theirs || !onOpen(r, theirs)) return false;
     if (!truly) return true;
-    const o = carrying(a, id, theirs);
-    return r.seas.some((z) => o[z]);
+    return onOpen(r, carrying(a, id, theirs));
   };
   // Under true reach a fortified port's stores are filled only by ships that could carry them there for its holder:
   // ships a, whose lanes reach the port, reach it as well with every sea closed to the holder closed to them.
@@ -1576,8 +1586,7 @@ export function computeSupply(g: Game): void {
   // holder's stores full by the same paper: Norway's own quay at a British Malta.)
   const forHolder = (a: string, r: Region): boolean => {
     if (a === r.ctrl) return true;
-    const o = carrying(a, r.ctrl, lanesOf(a)!);
-    return r.seas.some((z) => o[z]);
+    return onOpen(r, carrying(a, r.ctrl, lanesOf(a)!));
   };
   // The sources on a country's friends' roads, in order: one friend's own list when only one has any.
   const sourcesFor = (friend: Uint8Array): number[] => {
@@ -1592,6 +1601,16 @@ export function computeSupply(g: Game): void {
       one = sourcesBy[k];
     }
     return one ?? [];
+  };
+  const larders = colonyLarders(g);
+  // (Whose own the far side's provinces are, listed once a call, the first time a cut depot asks for one country's.)
+  let farOwn: Map<string, number[]> | null = null;
+  const farOwnOf = (id: string): number[] => {
+    if (!farOwn) {
+      farOwn = new Map();
+      for (let j = FAR_FIRST; j < size; j++) { const who = g.regions[j].owner, l = farOwn.get(who); if (l) l.push(j); else farOwn.set(who, [j]); }
+    }
+    return farOwn.get(id) ?? [];
   };
   for (const id of active) {
     const friend = friendOf(id);
@@ -1612,7 +1631,7 @@ export function computeSupply(g: Game): void {
       // An army is fed from its own country: its capital, its big industrial regions, its depots.
       const home = !shut && r.ctrl === id && r.owner === id;
       const depot = home && (r.cap || r.fac >= 3 || !!g.flags[depotKey(r.id)]);
-      let quay = !!open && r.port && r.seas.some((z) => open[z]);
+      let quay = !!open && r.port && onOpen(r, open);
       // (Whose ships make the quay: the nation's own, the holder's, or the side theatre's shared shipping.)
       let by = quay ? 1 : 0;
       // Overseas, an ally's working port feeds the troops who came to fight beside him.
@@ -1645,8 +1664,8 @@ export function computeSupply(g: Game): void {
     }
     // (A cut depot feeds its country's own ground, so that ground is part of what the picture is kept by.)
     // (Release 2, exile.ts, behind its switch: the colonies of a country with no ships for an army feed their own garrisons.)
-    const larder = colonyLarder(g, id);
-    const lands = cuts.length ? g.regions.filter((r) => r.owner === id && r.id >= FAR_FIRST).map((r) => r.id) : cuts;
+    const larder = larders(id);
+    const lands = cuts.length ? farOwnOf(id) : cuts;
     // Its picture: the one kept, if nothing it was drawn from moved (the provinces its roads may pass are laid out only
     // to draw it again, or when its friends have changed).
     const kept = book.drawn.get(id);
@@ -1671,7 +1690,11 @@ export function computeSupply(g: Game): void {
     book.drawn.set(id, { mask: pass, friend, at: logEnd, seeds, heads, cuts, carry, lands, larder, ...drawn, rail: drawn.east ? rail : null });
   }
   // An army at peace is fed by its own country wherever it stands.
-  for (const c of g.corps) c.supplied = !g.nations[c.nat].atWar.length || !!g.supply[c.nat]?.[c.reg];
+  let of = '', peace = true, fed: Uint8Array | undefined;
+  for (const c of g.corps) {
+    if (c.nat !== of) { of = c.nat; peace = !g.nations[of].atWar.length; fed = g.supply[of]; }
+    c.supplied = peace || !!fed?.[c.reg];
+  }
   // A garrison shut in its town lives on the town's stores while they last. Under true reach a besieged port town is
   // fed by the very lanes drawn here (siege.ts fedBySea, SeaReach): a nation's own lanes, or its lanes carrying the
   // holder's stores (carrying), and nothing for a nation with no ships. The siege walks nothing of its own.
@@ -1702,12 +1725,13 @@ export function convoyDrag(g: Game, id: string): number {
  * table as the line inside the Soviet Union; the two never overlap.
  */
 function desertLines(g: Game, ok: Uint8Array, head: Float32Array, sand: Uint8Array, out: Float32Array): void {
-  const d = new Float32Array(g.regions.length).fill(1e6);
+  const d = new Float32Array(g.regions.length).fill(1e6), { from, to } = besideOf(g.regions);
   const q: number[] = [];
   for (let i = 0; i < head.length; i++) if (head[i] >= 0) { d[i] = head[i]; q.push(i); }
   for (let i = 0; i < q.length; i++) {
     const a = q[i];
-    for (const j of g.regions[a].nb) {
+    for (let k = from[a], end = from[a + 1]; k < end; k++) {
+      const j = to[k];
       if (!ok[j]) continue;
       const far = d[a] + (sand[j] & 2 ? DESERT.step : 0);
       if (far < d[j] - 1e-6) { d[j] = far; q.push(j); }
@@ -1728,11 +1752,12 @@ function reachInto(g: Game, id: string, ok: Uint8Array, long: string[], deep: Ui
   // Off Soviet ground (ruling 221, L), a harbour the invader holds on the long line's ground is a railhead too.
   const quay = (j: number): boolean => ok[j] === 2 && !rail.home[j];
   d.fill(1e6);
-  const q: number[] = [];
+  const q: number[] = [], { from, to } = besideOf(g.regions);
   for (let j = 0; j < d.length; j++) if (ok[j] && (!deep[j] || quay(j))) { d[j] = 0; q.push(j); }
   for (let i = 0; i < q.length; i++) {
     const a = q[i];
-    for (const j of g.regions[a].nb) {
+    for (let k = from[a], end = from[a + 1]; k < end; k++) {
+      const j = to[k];
       if (!ok[j] || !deep[j]) continue;
       // The step's cost (computeSupply): in the grand campaign a line the defenders tore up is not relaid by time
       // alone, engineers must do it; and a line burned under a scorched earth order is converted only from the month
@@ -2002,14 +2027,16 @@ export const handsUpIn = (g: Game, c: Corps): number | null =>
   (c.supplied || fortRow(g, c) || (farOn(g) && witherAt(g, c, enemyAshore(g, c))) ? null : monthsUnfed(c.org));
 
 function airOf(g: Game, nats: Set<string>, enemies: Set<string>): number {
+  const us = [...nats], them = [...enemies];
   let s = 0;
   // An air force short of fuel flies fewer sorties (the grand campaign).
   // (A country whose air force the fight back raised as air groups fights with them, and its rating no longer counts: air.ts ratedAir.)
   for (const id of nats) s += ratedAir(g, id) * fuelAir(g, id);
   for (const n of Object.values(g.nations)) {
     // An ally at war with the same enemy lends a share of its air force, if it has airfields on the map to fly from.
-    if (!n.alive || nats.has(n.id) || n.capital < 0) continue;
-    if ([...nats].some((a) => allied(g, a, n.id)) && [...enemies].some((e) => atWar(g, n.id, e))) s += ratedAir(g, n.id) * 0.25;
+    // (At war with nobody, or with none of these: no ally in this fight, whoever's friend it is.)
+    if (!n.alive || !n.atWar.length || nats.has(n.id) || n.capital < 0) continue;
+    if (them.some((e) => n.atWar.includes(e)) && us.some((a) => allied(g, a, n.id))) s += ratedAir(g, n.id) * 0.25;
   }
   return s;
 }
@@ -4621,6 +4648,8 @@ const yieldMarks = (g: Game): boolean => g.flags.open === 1 && g.flags.yieldRule
 /** The record's formal annexations, by province (capitulations.json 'annexed'): who annexed it, and from which month. */
 const ANNEXED = new Map<string, { by: string; from: number }>();
 for (const a of CAP_MARKS.annexed ?? []) for (const name of a.regions) ANNEXED.set(name, { by: a.by, from: a.from });
+/** The states that have any. */
+const ANNEXERS = new Set([...ANNEXED.values()].map((a) => a.by));
 
 /**
  * Whose home ground a province is, as the score and the yield form read it: none overseas (overseasRead), and with the
@@ -4655,9 +4684,12 @@ export function annexMonth(g: Game): void {
 /** The share of a nation's home country, by worth, that is in enemy hands. */
 export function homeLost(g: Game, nat: string): number {
   let vp = 0, held = 0;
+  const takes = ANNEXERS.has(nat);
   // (A country led from its colonies stands or falls by them: exile.ts.)
   if (inExile(g, nat)) { for (const r of g.regions) if (homeOf(g, r) === nat) { const w = newHomeWorth(r); vp += w; if (allied(g, nat, r.ctrl)) held += w; } }
-  else for (const r of g.regions) if (homeOf(g, r) === nat) { vp += r.vp; if (allied(g, nat, r.ctrl)) held += r.vp; }
+  // (Speed, 25 December 2026: homeOf names a province's owner, or the state that annexed it on the record, or nobody. So
+  // only those two are asked of, not every province of the world for every country.)
+  else for (const r of g.regions) if ((r.owner === nat || (takes && ANNEXED.get(r.name)?.by === nat)) && homeOf(g, r) === nat) { vp += r.vp; if (allied(g, nat, r.ctrl)) held += r.vp; }
   return vp ? 1 - held / vp : 0;
 }
 

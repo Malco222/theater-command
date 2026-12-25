@@ -836,6 +836,8 @@ export function baseRight(g: Game, nat: string, region: number): boolean {
   return false;
 }
 
+/** The provinces baseField can ever answer more than 0 for, by name: only a named row gives a base (rowsOf: the others give goods). */
+export const baseFieldPlaces = (): string[] => BARGAINS.rows.flatMap((r) => (r.gives.base && r.gives.field ? [r.gives.base] : []));
 /** The class of airfield a bargain's right counts at this region while it is held (air.ts fieldClass). */
 export function baseField(g: Game, region: number): number {
   if (!bargainRules(g)) return 0;
