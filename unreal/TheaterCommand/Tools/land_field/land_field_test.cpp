@@ -5245,6 +5245,7 @@ int main(int Argc, char** Argv)
 		LandCrater::Ruts R;
 		// (the game's own heights: HeightAt, At's height alone)
 		R.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, [&G](double X, double Y) { return G.ColourAt(X, Y); }, LandCrater::Ruts::KindOn(G));
+		R.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
 		R.Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
 		R.Snow = G.SnowLying();
 		const LandCrater::Ruts::KindFn Kind = LandCrater::Ruts::KindOn(G);
@@ -5430,6 +5431,7 @@ int main(int Argc, char** Argv)
 		for (LandCrater::Ruts* R : { &Short, &Long, &Few })
 		{
 			R->Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, [&G](double X, double Y) { return G.ColourAt(X, Y); }, LandCrater::Ruts::KindOn(G));
+			R->Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
 			R->Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
 			R->Snow = G.SnowLying();
 		}
@@ -5520,6 +5522,7 @@ int main(int Argc, char** Argv)
 		for (LandCrater::Ruts* R : { &Painted, &Printed })
 		{
 			R->Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, [&G](double X, double Y) { return G.ColourAt(X, Y); }, Kind);
+			R->Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
 			R->Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
 			R->Snow = G.SnowLying();
 		}
@@ -5592,6 +5595,41 @@ int main(int Argc, char** Argv)
 		Check(Codes == 0 && Broken == 0, "one mark a piece, and its links as many as its metres hold", Fmt("%.0f and %.0f wrong", static_cast<double>(Codes), static_cast<double>(Broken)));
 		Check(Kinds <= Pieces / 50, "a print knows corn from grass and earth", Fmt("%.0f of %.0f wrong", static_cast<double>(Kinds), static_cast<double>(Pieces)));
 		Check(Tint <= Points / 200, "a print carries the ground's own paint", Fmt("%.0f of %.0f points off", static_cast<double>(Tint), static_cast<double>(Points)));
+	}
+
+	// What a track throws up beside it lies behind her (Ruts::LipFrom): she drives 60 m, stands, and the lips under her are as
+	// narrow as her track; behind her they are whole, and two strips that meet are as wide as one another there.
+	{
+		constexpr double Width = 0.5, Behind = 1.8, From = 40.0;
+		constexpr size_t Across = static_cast<size_t>(LandCrater::Ruts::StripAcross);
+		LandCrater::Ruts R;
+		R.Begin([](double X, double Y) { return 0.02 * X + 0.01 * Y; }, [](double, double) { return LandField::Rgb8{ 200, 200, 204 }; }, [](double, double) { return LandCrater::Ruts::Under::Grass; });
+		R.bPrints = true;
+		R.Snow = 1.0;
+		double X = From;
+		for (; X < From + 60.0; X += 0.25) R.Drive(0, X, 101.3, X, 98.7, Width, LandCrater::Ruts::Bars, Behind);
+		const double Whole = LandCrater::Ruts::PrintRim * Width;
+		double Under = 0.0, Heap = 0.0, Least = 1e9, First = 1e9, FirstX = 1e9;
+		long Apart = 0, Ends = 0;
+		std::vector<std::array<double, 4>> Met; // (an end's place, its width, its lip over its floor)
+		for (int P = 0; P < R.Patches(); ++P)
+			for (const LandField::Mesh& M : R.PatchAt(P).Sections)
+				for (size_t E = 0; E + Across <= M.Points(); E += Across, ++Ends)
+				{
+					const float* const At = &M.Positions[E * 3];
+					const double Ex = At[0], Wide = std::fabs(At[1] - At[(Across - 1) * 3 + 1]), Side = At[1] > 100.0f ? 1.0 : -1.0;
+					const double Lip = At[3 + 2] - (0.02 * At[3] + 0.01 * At[3 + 1]) - (At[6 + 2] - (0.02 * At[6] + 0.01 * At[6 + 1]));
+					if (Ex > X - 1.45) { Under = std::max(Under, Wide); Heap = std::max(Heap, Lip); }
+					if (Ex < X - Behind - LandCrater::Ruts::LipOver - LandCrater::Ruts::Step && Ex > From + 0.5) Least = std::min(Least, Wide);
+					if (Ex < FirstX) { FirstX = Ex; First = Wide; }
+					for (const std::array<double, 4>& O : Met) Apart += O[0] == Side && std::fabs(O[1] - Ex) < 0.01 && (std::fabs(O[2] - Wide) > 0.002 || std::fabs(O[3] - Lip) > 0.002);
+					Met.push_back({ Side, Ex, Wide, Lip });
+				}
+		std::printf("  a print's lip: %ld ends; under her a strip of %.2f m, a heap of %.3f m; behind her %.2f m of %.2f; at the mark's first end %.2f m\n", Ends, Under, Heap, Least, Whole, First);
+		Check(Ends > 150 && Under < 1.2 * Width && Heap < 0.012, "no heap of snow or earth lies beside the track she stands on", Fmt("%.2f m wide, %.3f m high", Under, Heap));
+		Check(std::fabs(Least - Whole) < 0.01, "behind her the lip is whole", Fmt("%.2f of %.2f m", Least, Whole));
+		Check(Apart == 0, "two strips that meet are as wide and as high there", Fmt("%.0f do not", static_cast<double>(Apart)));
+		Check(First < 1.2 * Width, "a mark begins as narrow as her track, not at a straight cut", Fmt("%.2f m", First));
 	}
 
 	if (Argc >= 3)
