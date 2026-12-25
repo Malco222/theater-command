@@ -2144,6 +2144,11 @@ export interface Game {
    */
   townQueue?: Record<string, { region: number; line: string; level: number }[]>;
   /**
+   * The units the player has told his staff to bring about (release 2, wish.ts): by nation, the first pressed first, each
+   * with the steps taken for it. Kept only under the switch 'wish:on', and only while something is wished for.
+   */
+  wishes?: Record<string, import('./wish').Wish[]>;
+  /**
    * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
    * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.
    */

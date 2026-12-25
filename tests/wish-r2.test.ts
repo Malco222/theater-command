@@ -1,0 +1,307 @@
+// MAKE IT HAPPEN on the BUILD screen (release 2, src/campaign/wish.ts, behind 'wishrule'). Brian, 24 December 2026: "I want
+// the player to be able to build what they want", "I want to put a big emphasis on this part of the game, so it's fun and
+// easy to know what is required to build these more advanced units". Heavy tanks were three visits to that screen over
+// twelve turns, each in exactly the right one.
+//
+// What is pinned here, through the doorway the 3D game uses:
+// 1. The button stands on every unit he cannot order yet that some road leads to, and on no other; its date is the card's.
+// 2. One press and the unit comes on the day promised, for great and small, with nothing more pressed.
+// 3. Two that need the same factory and the same money do not put each other off, and three at once is the most.
+// 4. Nothing his staff spends on besides touches the money; an order of his own says what it puts off.
+// 5. An order taken back ends it, ordering it himself fulfils it, an order lost begins again, and a save halfway keeps it.
+// 6. A unit short of men names the true month and says what a call-up is worth: his staff never makes one.
+// 7. Off, the war is the same to the byte and the screen says nothing of it; no computer country ever reads it.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { putBy } from '../src/campaign/staffspends';
+import { manyOf, orderLost, saidName, setWish, wholeName, wishFor, wishMoney, wishesOf, type Wish } from '../src/campaign/wish';
+import type { Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+interface Row { k: string; text: string; when: string; from: number; to: number; state: string }
+interface Card { on: boolean; can: boolean; why: string; label: string; terms: string; under: string; act: string; turns: number; ready: string; share: number; step: string; title: string; has: string; rows: Row[]; now: number }
+interface Unit { key: string; id: string; name: string; own: boolean; state: string; cost: number; away: number; needs: { k: string; ok: boolean; fix: string; act: string }[]; wish?: Card }
+interface Coming { key: string; id: string; name: string; ready: string; turns: number; share: number; step: string; act: string; order: number }
+interface Board { money: number; net: number; orders: number; units: Unit[]; wishes?: Coming[] }
+interface Told { title: string; text: string; more?: string; facts?: { label: string; value: string }[]; unit?: string; own?: boolean }
+const board = (): Board => TC().raiseBoard(-1) as Board;
+const bare = (key: string): string => key.split('@')[0];
+const unit = (key: string): Unit => board().units.find((u) => bare(u.key) === key)!;
+const act = (a: string): { ok: boolean; note: string } => { const r = TC().act(a) as { ok: boolean; note: string }; return { ok: r.ok, note: r.note }; };
+const text = (): string => (TC().save() as { text: string }).text;
+const game = (): Game => loadGame(text())! as Game;
+const press = (key: string): { ok: boolean; note: string; turns: number } => { const w = unit(key).wish!; return { ...act(w.act), turns: w.turns }; };
+/** Ends the month and hands back the cards of the units that are here. */
+const month = (): Told[] => ((TC().endMonth() as { announce?: Told[] }).announce ?? []).filter((a) => a.unit !== undefined);
+
+const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${f}`, import.meta.url), 'utf8') as string;
+const cpp = src('Release2Ship.cpp');
+const SHIP: string[] = [];
+for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+const WITHOUT = SHIP.filter((x) => x !== 'wishrule'), WITH = [...WITHOUT, 'wishrule'];
+
+function start(nat: string | null, ship = WITH, stop = 1): void {
+  const door = TC().starts() as { level: string; depth: string };
+  TC().start({ human: nat, view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: stop, ship });
+  TC().r2Ship(ship);
+}
+/** Presses for these and ends months until each is here: the turns promised, and the turns they took. */
+function bring(keys: string[], most = 20, each: (m: number) => void = () => {}): { promised: number[]; came: number[] } {
+  const promised = keys.map((k) => { const p = press(k); expect(p.ok, `${k}: ${p.note}`).toBe(true); return p.turns; }), came = keys.map(() => -1);
+  for (let m = 1; m <= most && came.some((x) => x < 0); m++) {
+    for (const a of month()) { const i = keys.findIndex((k, j) => came[j] < 0 && unit(k).id === a.unit); if (i >= 0) came[i] = m; }
+    each(m);
+  }
+  return { promised, came };
+}
+
+const flags = globalThis as { TC_HOME_FRONT?: unknown; TC_BUILD_DOOR?: unknown };
+beforeEach(() => { flags.TC_HOME_FRONT = 1; flags.TC_BUILD_DOOR = 1; });
+afterEach(() => { delete flags.TC_HOME_FRONT; delete flags.TC_BUILD_DOOR; });
+
+describe('the button', () => {
+  it('stands on every unit he cannot order yet that a road leads to, with the date the card says', () => {
+    for (const nat of ['GER', 'YUG', 'BRA']) {
+      start(nat, WITHOUT);
+      const before = new Map(board().units.map((u) => [u.key, u]));
+      start(nat);
+      const b = board();
+      expect(b.wishes, nat).toEqual([]);
+      for (const u of b.units) {
+        const was = before.get(u.key)!, w = u.wish;
+        expect(u.state, `${nat} ${u.key}`).toBe(was.state);
+        if (u.state === 'ready') { expect(w, `${nat} ${u.key} can be ordered`).toBeUndefined(); continue; }
+        if (!w) { expect(was.away, `${nat} ${u.key}: nothing brings it`).toBeGreaterThanOrEqual(100); continue; }
+        expect(w, `${nat} ${u.key}`).toMatchObject({ on: false, can: true, why: '', label: 'Make it happen', act: `raise:wish:${bare(u.key)}` });
+        expect(u.away).toBe(w.turns);
+        // (The road says what the card said before, but where the men of a call-up were counted in: that press is his own.)
+        if (!u.needs.some((x) => x.k === 'men' && !x.ok)) expect(w.turns, `${nat} ${u.key}`).toBe(Math.min(100, was.away));
+        if (w.turns < 100) {
+          expect(w.terms).toMatch(new RegExp(`^(it is|they are) here in ${w.turns} turns?: ${w.ready}$`));
+          expect(w.rows.at(-1)).toMatchObject({ k: 'build', when: w.ready, to: 1 });
+          for (const r of w.rows) { expect(r.to, `${nat} ${u.key} ${r.text}`).toBeGreaterThan(r.from); expect(r.when).toMatch(/^[A-Z][a-z]+ 19\d\d$/); }
+        }
+      }
+      expect(b.units.some((u) => u.wish), nat).toBe(true);
+    }
+  }, 120_000);
+
+  it('is not there before his first month, says so in words, and with it on nothing asks him to save by hand', () => {
+    start('GER');
+    act('desk:build:staff'); act('desk:towns:staff');
+    for (const u of board().units) expect(u.needs.some((x) => x.act.startsWith('raise:save:')), u.key).toBe(false);
+    start('POL');
+    const w = board().units.find((u) => u.wish)?.wish;
+    if (w) { expect(w.can).toBe(false); expect(w.why).toMatch(/^Your enemy moves first\./); expect(act(w.act).ok).toBe(false); }
+  }, 60_000);
+});
+
+describe('one press', () => {
+  it.each([['YUG', 'corps:arm', 1], ['SWE', 'ship:ca', 1], ['ROM', 'air:bmr', 3], ['HUN', 'corps:arm', 5], ['GER', 'elite', 1]] as [string, string, number][])('brings %s %s on the day promised (stop %i)', (nat, key, stop) => {
+    start(nat, WITH, stop);
+    const first = press(key);
+    expect(first.ok).toBe(true);
+    expect(first.note).toMatch(/^Your staff is at work on .+: here in \d+ turns?, [A-Z][a-z]+ 19\d\d\. [A-Z]/);
+    const seen: Coming[] = [];
+    let here: Told | undefined, m = 0;
+    while (!here && m < 20) {
+      const c = board().wishes!;
+      expect(c, `month ${m}`).toHaveLength(1);
+      expect(c[0].turns, `month ${m}: the day stands`).toBe(first.turns - m);
+      expect(c[0].step.length, `month ${m} says what is done`).toBeGreaterThan(8);
+      seen.push(c[0]);
+      here = month()[0]; m++;
+    }
+    expect(m).toBe(first.turns);
+    for (let i = 1; i < seen.length; i++) expect(seen[i].share).toBeGreaterThanOrEqual(seen[i - 1].share);
+    const u = unit(key);
+    expect(here).toMatchObject({ unit: u.id, own: u.own });
+    expect(here!.title).toMatch(/^YOUR [A-Z ]+ (IS|ARE) HERE$/);
+    expect(here!.text).toMatch(new RegExp(`You asked for (it|them) ${m} turns ago\\.$`));
+    expect(here!.more).toMatch(/for your orders in .+\.$/);
+    // It is told once, and nothing of it is left in the war after that.
+    expect(board().wishes).toEqual([]);
+    expect(month()).toEqual([]);
+    expect(game().wishes).toBeUndefined();
+    expect(JSON.parse(text()).wishes).toBeUndefined();
+  }, 120_000);
+
+  it('two that need the same factory and the same money come on their days', () => {
+    start('ROM', WITH, 3);
+    const r = bring(['corps:arm', 'air:bmr']);
+    r.came.forEach((m, i) => { expect(m).toBeGreaterThan(0); expect(m, `promised ${r.promised[i]}`).toBeLessThanOrEqual(r.promised[i]); });
+  }, 120_000);
+
+  it('a third is the last, and one dropped makes room', () => {
+    start('YUG');
+    const keys = board().units.filter((u) => u.wish?.can && u.wish.turns < 100).map((u) => bare(u.key));
+    expect(keys.length).toBeGreaterThan(3);
+    for (const k of keys.slice(0, 3)) expect(press(k).ok).toBe(true);
+    const more = unit(keys[3]).wish!;
+    expect(more).toMatchObject({ can: false, why: 'Your staff is at work on 3 units already. Drop one, or wait until one is here.' });
+    expect(act(more.act)).toEqual({ ok: false, note: more.why });
+    expect(board().wishes!.map((w) => w.key)).toEqual(keys.slice(0, 3));
+    expect(board().orders).toBeGreaterThanOrEqual(3);
+    expect(act(unit(keys[1]).wish!.act).note).toMatch(/^Your staff no longer works toward /);
+    expect(board().wishes!.map((w) => w.key)).toEqual([keys[0], keys[2]]);
+    expect(unit(keys[3]).wish).toMatchObject({ can: true, why: '' });
+  }, 60_000);
+});
+
+describe('beside his staff and his own orders', () => {
+  it('no desk of his staff spends what it takes, at any share', () => {
+    start('ROM');
+    act('desk:build:staff'); act('desk:towns:staff'); act('cap:100');
+    const r = bring(['corps:arm']);
+    expect(r.came[0]).toBeGreaterThan(0);
+    expect(r.came[0]).toBeLessThanOrEqual(r.promised[0]);
+    // And the money put by is the player's alone.
+    start('ROM');
+    press('corps:arm');
+    const g = game(), n = Object.keys(g.nations).filter((x) => x !== 'ROM' && (putBy(g, x) > 0 || wishMoney(g, x) > 0));
+    expect(n).toEqual([]);
+    expect(wishMoney(g, 'ROM')).toBe(putBy(g, 'ROM'));
+  }, 120_000);
+
+  it('an order of his own says how much later his unit comes for it', () => {
+    start('GRE');
+    press('corps:arm');
+    let said = '';
+    for (let m = 0; m < 6 && !said; m++) {
+      const day = board().wishes![0].turns, u = board().units.find((x) => x.state === 'ready' && x.cost > 0 && bare(x.key) === 'corps:inf');
+      if (u) {
+        const note = act(`raise:order:1:-1:${u.key}`).note, late = board().wishes![0].turns - day;
+        if (late > 0) { said = note; expect(note).toMatch(new RegExp(` Your tanks come ${late === 1 ? 'a turn' : `${late} turns`} later for it: [A-Z][a-z]+ 19\\d\\d\\.$`)); } else expect(note).not.toMatch(/later for it/);
+      }
+      month();
+    }
+    expect(said).not.toBe('');
+  }, 120_000);
+});
+
+describe('what can happen on the way', () => {
+  const placed = (nat: string, key: string): Wish => { start(nat); press(key); for (let i = 0; i < 14 && wishesOf(game(), nat)[0]?.order === undefined; i++) month(); return wishesOf(game(), nat)[0]; };
+
+  it('taking its order back ends it, and says so; its works too', () => {
+    const w = placed('YUG', 'corps:arm');
+    expect(board().wishes![0]).toMatchObject({ order: w.order });
+    expect(act(`home:cancel:${w.order}`).note).toMatch(/ Your staff no longer works toward an armoured corps\.$/);
+    expect(board().wishes).toEqual([]);
+    start('SWE'); press('ship:ca');
+    const works = wishesOf(game(), 'SWE')[0].works!;
+    expect(works).toHaveLength(1);
+    expect(act(`home:cancel:${works[0]}`).note).toMatch(/ Your staff no longer works toward a cruiser\.$/);
+    expect(game().wishes).toBeUndefined();
+  }, 120_000);
+
+  it('a save halfway keeps it to the day', () => {
+    const run = (saves: boolean): string[] => {
+      start('SWE'); press('ship:ca');
+      const out: string[] = [];
+      for (let m = 1; m <= 12 && board().wishes!.length; m++) { if (saves && m % 3 === 2) { TC().load(text()); TC().r2Ship(WITH); } month(); out.push(JSON.stringify(board().wishes)); }
+      return out;
+    };
+    expect(run(true)).toEqual(run(false));
+  }, 120_000);
+
+  it('an order that was due and could not be handed over begins again', () => {
+    const w = placed('YUG', 'corps:arm'), g = game();
+    orderLost(g, 'YUG', w.order! + 9999);
+    expect(wishFor(g, 'YUG', 'corps:arm')!.order).toBe(w.order);
+    orderLost(g, 'YUG', w.order!);
+    const x = wishFor(g, 'YUG', 'corps:arm')!;
+    expect([x.order, x.placed, x.city, x.label, x.divs]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(x.steps).toEqual(w.steps);
+    // (An order gone from the queue before its day, as one lost with its city: his staff places it again.)
+    const s = JSON.parse(saveGame(g)) as { nations: Record<string, { queue: { id: number }[] }> };
+    s.nations.YUG.queue = s.nations.YUG.queue.filter((q) => q.id !== w.order);
+    TC().load(JSON.stringify(s)); TC().r2Ship(WITH);
+    let here = 0;
+    for (let m = 1; m <= 8 && !here; m++) if (month().length) here = m;
+    expect(here).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('short of men it names the month the classes bring them, and what a call-up is worth', () => {
+    start('SWE');
+    press('corps:arm');
+    // (He raises what he can beside it until the reserve is empty.)
+    let u: Unit | undefined, m = 0;
+    do {
+      const inf = board().units.find((x) => bare(x.key) === 'corps:inf' && x.state === 'ready');
+      if (inf) act(`raise:order:1:-1:${inf.key}`);
+      month(); u = unit('corps:arm'); m++;
+    } while (m < 12 && !(u.needs.some((x) => x.k === 'men' && !x.ok) && board().wishes![0]?.order === -1 && u.needs.every((x) => x.ok || x.k === 'men' || x.k === 'money')));
+    const w = u.wish!, soon = Number(/ (\d+) turns? sooner if you call up more men\.$/.exec(w.under)?.[1] ?? 0);
+    expect(w.rows.some((r) => r.k === 'men' && r.text === 'Men come of age')).toBe(true);
+    expect(soon).toBeGreaterThan(0);
+    const call = u.needs.find((x) => x.k === 'men')!;
+    expect(call.act).not.toBe('');
+    act(call.act); // (the first press says what it costs)
+    expect(act(call.act).ok).toBe(true);
+    expect(unit('corps:arm').away).toBe(w.turns - soon);
+  }, 120_000);
+});
+
+describe('the words', () => {
+  it('names a corps of his own whole, and speaks of each as one would', () => {
+    const own = (name: string) => wholeName({ name, own: true });
+    expect(['Colonial', 'Heavy tanks', 'Marines', 'Guards', 'Cavalry', 'Evzones', 'Ardennes rifles', 'Rapid'].map(own)).toEqual(['Colonial corps', 'Heavy tanks', 'Marines', 'Guards', 'Cavalry', 'Evzones', 'Ardennes rifles', 'Rapid corps']);
+    expect(wholeName({ name: 'Cruiser', own: false })).toBe('Cruiser');
+    expect(['Heavy tanks', 'Marines', 'Soviet tanks', 'Colonial corps', 'Battleship'].map(saidName)).toEqual(['heavy tanks', 'Marines', 'Soviet tanks', 'colonial corps', 'battleship']);
+    expect(['Heavy tanks', 'Colonial corps', 'Marines', 'Battleship', 'Bombers'].map(manyOf)).toEqual([true, false, true, false, true]);
+  });
+});
+
+describe('the switch', () => {
+  it('nobody\'s war is the same save with it and without, and the press refuses there', () => {
+    const saves = [WITH, WITHOUT].map((ship) => { start(null, ship); for (let i = 0; i < 2; i++) month(); act('wishrule:on'); return text(); });
+    expect(saves[0]).toBe(saves[1]);
+    expect(saves[0]).not.toMatch(/wish/);
+  }, 120_000);
+
+  it('a player who presses nothing has the same war but for its own flag', () => {
+    const [on, off] = [WITH, WITHOUT].map((ship) => { start('ROM', ship); for (let i = 0; i < 3; i++) month(); return game(); });
+    expect(Object.keys(on.flags).filter((k) => /wish/.test(k)).sort()).toEqual(['r2:wishrule', 'wish:on']);
+    delete on.flags['wish:on']; delete on.flags['r2:wishrule'];
+    expect(saveGame(on)).toBe(saveGame(off));
+  }, 120_000);
+
+  it('off, the screen holds nothing of it; taken off in a war, it forgets what was asked and what was begun goes on', () => {
+    start('YUG', WITHOUT);
+    const b = board();
+    expect(b.wishes).toBeUndefined();
+    expect(b.units.some((u) => 'wish' in u)).toBe(false);
+    expect(act('raise:wish:corps:arm').ok).toBe(false);
+    start('YUG');
+    expect((TC().view() as { wish: boolean }).wish).toBe(true);
+    press('corps:arm');
+    const work = game().nations.YUG.tech!.work.length;
+    expect(work).toBeGreaterThan(0);
+    expect(act('wishrule:off').ok).toBe(true);
+    const g = game();
+    expect([g.wishes, g.flags['wish:on'], g.nations.YUG.tech!.work.length]).toEqual([undefined, undefined, work]);
+    expect(board().wishes).toBeUndefined();
+    expect(setWish(g, true)).toBe(true);
+  }, 60_000);
+
+  it('has its row on the ship list and on OPTIONS, and the game reads what the screen is given', () => {
+    expect(cpp).toMatch(/\{ TEXT\("wish"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("wishrule"\), (true|false),/);
+    const controller = src('Campaign/CampaignPlayerController.cpp'), session = src('Campaign/CampaignSession.cpp');
+    expect(controller).toContain('Id == TEXT("wishrule") || ');
+    expect(controller).toContain('Id == TEXT("wishrule") ? Now.bWish : ');
+    expect(src('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("wishrule"), TEXT("armies") }');
+    expect(session).toContain('Object->TryGetBoolField(TEXT("wish"), Out.bWish);');
+    start('YUG');
+    press('corps:arm');
+    const b = board(), read = (from: string, to: string): string => session.slice(session.indexOf(from), session.indexOf(to, session.indexOf(from)));
+    // (Every field of the road's card is read by its own name.)
+    const card = read('void ReadRaiseWish(', '\n\t}\n');
+    for (const k of Object.keys(b.units.find((u) => u.wish)!.wish!)) expect(card, k).toContain(`TEXT("${k}")`);
+    const list = read('TryGetArrayField(TEXT("wishes")', 'return');
+    for (const k of Object.keys(b.wishes![0])) expect(list, k).toContain(`TEXT("${k}")`);
+  }, 60_000);
+});

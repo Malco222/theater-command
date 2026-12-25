@@ -1031,6 +1031,35 @@ struct FRaiseNeed
 	bool bOk = false, bCan = false;
 };
 
+/** (Release 2, one press to any unit: wish.ts) One step of the road to a unit: what it is, the month it is done, and its bar on the road's length, 0 to 1. */
+struct FRaiseStep
+{
+	FString Kind, Text, When; // its sign, "Medium tanks research", "March 1940"
+	float From = 0.0f, To = 0.0f;
+	bool bDone = false, bNow = false;
+};
+
+/** (Release 2, wish.ts) The road to a unit he cannot order yet, and the press that sends his staff down it: MAKE IT HAPPEN. */
+struct FRaiseWish
+{
+	bool bValid = false;
+	bool bOn = false, bCan = false; // his staff is at work on it; it can be pressed now
+	FString Label, Terms, Under, WhyNot, Act; // the button, what it promises, the line under it, why not, the press
+	FString Title, Has, Step, Ready; // the road's heading, what is there already, what is being done now, the month the unit stands
+	int32 Turns = 0; // until it stands: 100 and more where nothing gives a date
+	float Share = 0.0f, Now = 0.0f; // how much of the road is behind it; where this month stands on it
+	TArray<FRaiseStep> Road;
+};
+
+/** (Release 2, wish.ts) A unit his staff is bringing about, for the list of what is on order. */
+struct FRaiseComing
+{
+	FString Id, Name, Ready, Step, Act; // Act stops it
+	int32 Turns = 0, Order = INDEX_NONE; // Order: its place among the orders, once it is ordered
+	float Share = 0.0f;
+	bool bOwn = false;
+};
+
 /** A unit that can be built, or could be once what it needs is there. */
 struct FRaiseUnit
 {
@@ -1048,6 +1077,7 @@ struct FRaiseUnit
 	bool bOwn = false, bFaster = false; // one of the nation's own formations; a big city that builds it a turn sooner
 	TArray<FString> Plans; // the ways of fighting it serves
 	TArray<FRaiseNeed> Needs;
+	FRaiseWish Wish; // (wish.ts) not valid with that rule off, for a unit he can order now, and for one that nothing brings
 };
 
 /** One line of a city: a factory, a slip or the drill ground (foot), with what is being built on it. */
@@ -1080,6 +1110,7 @@ struct FRaiseScreen
 	TArray<FRaiseChoice> Groups, Plans;
 	TArray<FRaiseUnit> Units;
 	TArray<FRaiseCity> Cities;
+	TArray<FRaiseComing> Coming; // (wish.ts) the units his staff is bringing about, the first pressed first
 };
 
 struct FHomeBoard
@@ -1694,6 +1725,7 @@ struct FCampaignView
 	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
 	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
 	bool bStaffSpends = false; // (release 2, staffspends.ts; the playtest's third round of 24 December 2026, find 2) his staff spends its share of each month's money and lets none pile up
+	bool bWish = false; // (release 2, wish.ts) one press on the BUILD screen, and his staff takes every step to a unit he cannot order yet
 	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
@@ -2020,6 +2052,8 @@ struct FAnnouncement
 	FString More; // what it means from here on: how the country can come back
 	TArray<FString> FactLabels, FactValues; // three figures for the foot
 	int32 Region = INDEX_NONE; // its capital, to look at afterwards
+	FString Unit; // (release 2, wish.ts) the unit it is about, by the BUILD screen's id: its studio picture stands where the flag would
+	bool bOwnUnit = false; // one of the country's own formations (RaiseModel)
 };
 
 /** One story of the month's newsreel: whose, its headline, the words read out, and the place shown meanwhile. */

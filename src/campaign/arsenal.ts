@@ -43,6 +43,7 @@ import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
 import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
+import { orderLost } from './wish';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -1114,7 +1115,7 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
     }
     let f = joinsFleet(g, nat, hull, r.id);
     if (!f && (isHome(g, nat, r) || ((settledTownsOn(g) || b.conq) && r.ctrl === nat)) && r.port && r.seas.length) f = foundFleet(g, nat, r, `${r.name} Fleet`);
-    if (!f) { tell(`With no port left to take them, the ${NAVY.classes[hull].many} building at ${r.name} are lost.`); return; }
+    if (!f) { tell(`With no port left to take them, the ${NAVY.classes[hull].many} building at ${r.name} are lost.`); orderLost(g, nat, b.id); return; }
     // New ships join at the back of their class, with no battle stars (stars.ts).
     mendStars(f, hull);
     f.ships[hull] += count;

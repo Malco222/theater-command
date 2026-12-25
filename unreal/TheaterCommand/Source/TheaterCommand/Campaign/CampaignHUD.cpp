@@ -7666,9 +7666,16 @@ namespace
 						.ColorAndOpacity_Lambda([this]() { return FLinearColor(1.0f, 1.0f, 1.0f, Controller.IsValid() ? Controller->GetMomentBannerShown() : 0.0f); })
 						[
 							SNew(SHorizontalBox)
+							// (wish.ts: a unit of his that is here stands in its own picture, the flag's place left empty)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 							[
+								SAssignNew(MomentUnitPlace, SBox)
+								.Visibility_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return Up && !Up->Told.Unit.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(TAttribute<FMargin>::CreateLambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return FMargin(0.0f, 0.0f, Up && !Up->Told.Unit.IsEmpty() ? 0.0f : 16.0f, 0.0f); }))
+							[
 								SNew(SBox).WidthOverride(48.0f).HeightOverride(32.0f)
+								.Visibility_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return Up && !Up->Told.Unit.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 								[
 									SNew(SImage).Image_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return FlagBrush(Up ? Up->Tag : FString()); })
 								]
@@ -10192,9 +10199,16 @@ namespace
 								SNew(STextBlock).Font(Font(TEXT("Bold"), 12, 300)).ColorAndOpacity(Brass)
 								.Text_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return Told ? FText::FromString(Told->Kicker.ToUpper()) : FText::GetEmpty(); })
 							]
+							// (release 2, wish.ts: news of a unit shows the unit itself, large, in the flag's place)
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+							[
+								SAssignNew(NewsUnitPlace, SBox)
+								.Visibility_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return Told && !Told->Unit.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+							]
 							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 							[
 								SNew(SBox).WidthOverride(300.0f).HeightOverride(200.0f)
+								.Visibility_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return Told && !Told->Unit.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 								[
 									SNew(SImage).Image_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return FlagBrush(Told ? Told->Tag : FString()); })
 								]
@@ -11139,6 +11153,13 @@ namespace
 				});
 				TakePlaces(AllottedGeometry, bMeasured);
 			};
+			// (release 2, wish.ts) The picture of a unit that is here, on the news over the whole screen and on the banner.
+			if (Controller.IsValid())
+			{
+				const FMomentBanner* Moment = Controller->GetMomentBanner();
+				KeepNewsPicture(NewsUnitPlace, NewsUnitShown, Controller->GetAnnouncement(), 460.0f);
+				KeepNewsPicture(MomentUnitPlace, MomentUnitShown, Moment ? &Moment->Told : nullptr, 104.0f);
+			}
 			TakeOwedPortrait(); // (release 2, tc.Speed.PicturesAside: one picture a frame, owed by a card laid before this frame)
 			UpdateBigCard();
 			UpdateFold(InDeltaTime); // (release 2: before the staff's note, which stands under the date card)
@@ -27521,6 +27542,8 @@ namespace
 		TArray<TWeakPtr<SWidget>> FootPieces; // (release 2) the panels along the screen's foot that can reach up to it
 		int32 ShownAdviser = -1;
 		TSharedPtr<SHorizontalBox> WatchStrip;
+		TSharedPtr<SBox> NewsUnitPlace, MomentUnitPlace; // (release 2, wish.ts) where the news of a unit shows it, and which model stands there now
+		FString NewsUnitShown, MomentUnitShown;
 		TSharedPtr<SBorder> MomentPiece; // (release 2, tc.UI.MomentBanner) the big moment's banner: the news line stands under it
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
 		TWeakPtr<SWidget> SlimMenuPiece; // (release 2, tc.UI.SlimBar) the slim bar's MENU button: the menu hangs under it

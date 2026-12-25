@@ -132,6 +132,8 @@ export function saveGame(g: Game): string {
     mines: g.flags.open === 1 && g.flags.seaMines === 1 && g.mines?.length ? g.mines : undefined,
     // A queue for a town (release 2, townqueue.ts): kept only with that switch on and something queued.
     townQueue: g.flags.open === 1 && g.flags.townQueue === 1 && g.townQueue ? g.townQueue : undefined,
+    // The units his staff brings about for him (release 2, wish.ts): kept only with that switch on and something wished for.
+    wishes: g.flags.open === 1 && g.flags['wish:on'] === 1 && g.wishes ? g.wishes : undefined,
     // Factories on the trains (release 2, railtowns.ts): kept only while one is under way, so a save without them is written as it always was.
     evacs: g.flags.open === 1 && g.evacs?.length ? g.evacs : undefined,
     headlines: g.headlines,
@@ -368,6 +370,8 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.mines)) g.mines = d.mines;
   // (A queue for a town, release 2.) As saved; a save without it has nothing queued.
   if (d.townQueue && typeof d.townQueue === 'object') g.townQueue = d.townQueue;
+  // (The units his staff brings about for him, release 2.) As saved; a save without them has none.
+  if (d.wishes && typeof d.wishes === 'object') g.wishes = d.wishes;
   // (Factories on the trains, release 2.) As saved; a save without them has none under way.
   if (Array.isArray(d.evacs) && d.evacs.length) g.evacs = d.evacs;
   if (Array.isArray(d.fleets)) { g.fleets = d.fleets; g.nextFleet = d.nextFleet; g.seaReports = d.seaReports ?? []; g.shoreReports = d.shoreReports ?? []; g.convoys = d.convoys ?? {}; }
