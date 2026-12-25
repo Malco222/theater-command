@@ -1272,6 +1272,34 @@ at 31, 14 and 6 cm, leaning the light, near the eye only and only where `Laid` s
 Normandy's beet fields** was there too: the tint that turns a beet field's leaf green to hoed soil also multiplied the soil that
 a shell threw on it. `Tint` takes `Ours` now (`Laid`'s Even) and leaves thrown soil alone, and the tint itself is softer.
 
+### A hole beside a hedge bank (inside the holes' variety, 25 December)
+
+Beside Normandy's hedge banks pale pyramids and blades stood up to 0.9 m out of the earth, at 47 of 80 test holes. They were
+holes' thrown soil: a hole knew the drawn ground (`DrawnZ`), which has no banks in it, so its outer sides, one to two metres
+apart, were laid over a bank 1.4 m high, in the colour of the field behind.
+
+- `LandCrater::Field::Bank` is the banks' rise at a place (`LandBattle.cpp` and the picture tools set it; without it every hole
+  is as it was, to the byte). A hole with a bank inside its reach keeps it (`Size::Bank`).
+- **Its soil climbs the bank's near face and ends at the top** (`Ends` in `Lay`'s Avoid). To end it at the foot was the first
+  try: the crest ring then ran up the bank as a cone, and the face that the shell tore was not to be seen.
+- **Faces that span the air are drawn in** (a pass in `Lay` after the rings, only with `Size::Bank`), its edge is sunk into the
+  bank, and what lies on the bank is torn earth, not field: the ground's own colour at a bank is the field's.
+- `CheckBankHoles` in `Tools/land_field`: 0 of 80 now, 76 with soil up on the bank, and a hole away from every bank is the same.
+
+## The hedge banks' ends (release 2, inside `bankfaces`, 25 December)
+
+A bank fell from its full height to nothing in a straight line over two metres: beside each gateway stood a ramp's side.
+`RoundBankEnds` puts two points more on the last stretch of an end that was cut (a gateway, a breach, a tank's way through), one
+where a bank simply stops: steep out of the ground, rounded off at the top, narrower as it goes, its earth broken out all the way
+up, no two alike. An end that runs into another bank stays as it was, hidden in it.
+
+- **They are paid for**: 3,269 points of ten triangles each took the near level past its 1.5 million. With `bankfaces` a straight
+  stretch may be 12 m long, not 8, under the same limits of 20 cm sideways and a few centimetres of height, which saves
+  23,700. Three points at every end looked no better than two.
+- **Trap: `BankAt` counted a stretch round its own ends too**, and took the highest of all. Where points lie a hand apart the
+  higher stretches stood over the lower ones, and men stood up to 0.56 m in the air at an end. A bank with a rounded end goes by
+  its nearest stretch alone now, as it is swept.
+
 ## Tracers as thin sparks, tank shots seen on their way (release 2, ON as a repair)
 
 Watched through the film camera in the cloud (Tools/land_film, Prokhorovka, 25 December): bright white streaks lay on the

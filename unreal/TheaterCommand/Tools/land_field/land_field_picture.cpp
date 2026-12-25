@@ -629,6 +629,7 @@ namespace LandFieldPicture
 			Kept->Holes.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 1, [&G](double X, double Y) { return G.ColourAt(X, Y); });
 			Kept->Holes.Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
 			Kept->Holes.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
+			Kept->Holes.Bank = [&G](double X, double Y) { return G.BankRise(X, Y); };
 			Kept->Holes.Dig = LandCrater::Field::DigOn(G, LooseSoil());
 			Kept->Holes.SetEarth(EarthOn(G));
 			if (!std::getenv("LAND_FIELD_HOLES_CLEAN")) Kept->Holes.Worn = [&G](const LandField::Rgb8& C) { return G.Worn(C); };

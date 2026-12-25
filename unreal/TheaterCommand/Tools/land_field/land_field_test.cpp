@@ -813,6 +813,90 @@ Check(static_cast<double>(NearMore + BuiltMore) < 260.0 * Long && static_cast<do
 	// The grass and the corn as slabs of the field (the trial "thickgrass": LandGrass; Brian, 24 December: "like I'm
 	// watching a World War II movie"): each card whole on its picture and seen from both sides, every other thing on the
 	// ground where it was, and no more to draw than the clumps before them though they run half as far again.
+	// Shells that land beside a hedge bank (LandCrater::Field::Bank): the soil they throw lies up the bank's face and ends at its
+	// top, and no face of it stands clear of the ground, spanning from the bank down to the field (Normandy's pale pyramids and
+	// blades of 25 December). Away from every bank a hole is the same to the byte whether the banks are given or not.
+	void CheckBankHoles(const LandField::Field& F, const LandField::Ground& G)
+	{
+		struct Spot { double X, Y; };
+		std::vector<Spot> By, Off;
+		const auto Dig = LandCrater::Field::DigOn(G, true);
+		for (double Y = 20.0; Y < F.Depth() - 20.0; Y += 7.0)
+			for (double X = 20.0; X < F.Width() - 20.0; X += 7.0)
+			{
+				if (!Dig(X, Y) || G.BankRise(X, Y) > 0.0) continue;
+				double Near = 1e9, Any = 1e9;
+				for (int K = 0; K < 12; ++K)
+					for (double R = 1.0; R < 20.0; R += 1.0)
+					{
+						const double A = 0.5235987756 * K, Rise = G.BankRise(X + std::cos(A) * R, Y + std::sin(A) * R);
+						if (Rise > 0.0) Any = std::min(Any, R);
+						if (Rise > 0.6) Near = std::min(Near, R);
+					}
+				bool bFree = true;
+				for (const std::vector<Spot>* Of : { &By, &Off })
+					for (const Spot& S : *Of) bFree = bFree && std::hypot(S.X - X, S.Y - Y) > 26.0;
+				if (!bFree) continue;
+				if (Near <= 3.0 && By.size() < 80) By.push_back({ X, Y });
+				else if (Any > 19.0 && Off.size() < 20) Off.push_back({ X, Y });
+			}
+		if (By.size() < 20) return; // (a land of no banks)
+		struct Laid { int Clear = 0, Up = 0; double Worst = 0.0; };
+		const auto Lay = [&](LandCrater::Field& Holes, bool bBanks, const std::vector<Spot>& At)
+		{
+			Holes.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 11, [&G](double X, double Y) { return G.ColourAt(X, Y); });
+			Holes.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
+			Holes.Dig = Dig;
+			Holes.bVariety = true;
+			Holes.bLoose = true;
+			if (bBanks) Holes.Bank = [&G](double X, double Y) { return G.BankRise(X, Y); };
+			Laid Out;
+			for (const Spot& S : At)
+			{
+				if (!Holes.Add(S.X, S.Y, "howitzer", 105.0, "earth")) continue;
+				const LandCrater::Field::Hole& H = Holes.All().back();
+				const LandField::Mesh& M = Holes.Section(H.In);
+				const uint32_t Rings = static_cast<uint32_t>(1 + 9 * H.Sides); // (LandCrater.cpp's HoleRings)
+				bool bClear = false, bUp = false;
+				for (uint32_t P = H.First; P < H.First + Rings; ++P) bUp = bUp || G.BankRise(M.Positions[P * 3], M.Positions[P * 3 + 1]) > 0.3;
+				for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
+				{
+					const uint32_t* V = &M.Triangles[T];
+					if (std::min({ V[0], V[1], V[2] }) < H.First || std::max({ V[0], V[1], V[2] }) >= H.First + Rings) continue;
+					// (the thrown soil alone: the crest's own ring stands over the ground by its rim)
+					if (std::max({ V[0], V[1], V[2] }) < H.First + 1 + static_cast<uint32_t>(5 * H.Sides)) continue;
+					for (const auto& W : { std::array<double, 3>{ 0.34, 0.33, 0.33 }, { 0.5, 0.5, 0.0 }, { 0.0, 0.5, 0.5 }, { 0.5, 0.0, 0.5 } })
+					{
+						double Q[3] = {};
+						for (int K = 0; K < 3; ++K)
+							for (int A = 0; A < 3; ++A) Q[A] += W[static_cast<size_t>(K)] * M.Positions[V[K] * 3 + static_cast<uint32_t>(A)];
+						const double Over = Q[2] - G.HeightAt(Q[0], Q[1]);
+						Out.Worst = std::max(Out.Worst, Over);
+						bClear = bClear || Over > 0.5;
+					}
+				}
+				Out.Clear += bClear ? 1 : 0;
+				Out.Up += bUp ? 1 : 0;
+			}
+			return Out;
+		};
+		LandCrater::Field Was, Is, FarWas, FarIs;
+		const Laid Old = Lay(Was, false, By), New = Lay(Is, true, By);
+		Lay(FarWas, false, Off);
+		Lay(FarIs, true, Off);
+		bool bSame = FarWas.All().size() == FarIs.All().size() && FarWas.Patches() == FarIs.Patches();
+		for (int P = 0; bSame && P < FarIs.Patches(); ++P)
+			for (size_t Q = 0; bSame && Q < FarIs.PatchAt(P).Sections.size(); ++Q)
+			{
+				const LandField::Mesh &A = FarWas.PatchAt(P).Sections[Q], &B = FarIs.PatchAt(P).Sections[Q];
+				bSame = A.Positions == B.Positions && A.Normals == B.Normals && A.Triangles == B.Triangles && A.Colours.size() == B.Colours.size()
+					&& std::equal(A.Colours.begin(), A.Colours.end(), B.Colours.begin(), [](const LandField::Rgb8& C, const LandField::Rgb8& D) { return C.R == D.R && C.G == D.G && C.B == D.B; });
+			}
+		Check(New.Clear * 25 <= static_cast<int>(By.size()) && New.Up * 2 >= static_cast<int>(By.size()), "a shell beside a hedge bank tears its face, and no soil spans the air behind it",
+			Fmt("%.0f of %.0f holes with soil standing clear, ", New.Clear, static_cast<double>(By.size())) + Fmt("the worst by %.2f m (%.0f and %.2f m with the banks not given), ", New.Worst, Old.Clear, Old.Worst) + Fmt("%.0f with soil up on the bank", New.Up));
+		Check(bSame, "a hole away from every bank is the same whether the banks are given or not", Fmt("%.0f holes", static_cast<double>(Off.size())));
+	}
+
 	void CheckSlabs(const LandField::Field& F, const LandField::Ground& G)
 	{
 		using LandField::Base;
@@ -1917,6 +2001,7 @@ int main(int Argc, char** Argv)
 	CheckTrenches(F, G);
 	CheckRiver(F, G);
 	CheckWalls(F, G);
+	CheckBankHoles(F, G);
 	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
 	// and the ground under it, which keeps its shape and, field by field, its colour.
 	{
