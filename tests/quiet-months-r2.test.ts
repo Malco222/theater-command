@@ -145,9 +145,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (56 since that was played: left there it stops a run again after three months and a year, and stands between; and what
     // the savings wait for besides, research, a factory or men, is a row that stops a run when it is new.)
     // (57 since the campaign's sixth round: the ground his armies could take this month is an offer, which stops no run.)
-    // (59 since MAKE IT HAPPEN was played: a unit he asked for comes later, and money is free beside one.)
-    expect(QUIET_ROWS.length).toBe(59);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(59);
+    // (60 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
+    expect(QUIET_ROWS.length).toBe(60);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(60);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -157,7 +157,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
     // (the third look of the playtest of 24 December: the empty reserve stops a run once, 'men', and is a chore from then on)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'strikes', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'strikes', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
