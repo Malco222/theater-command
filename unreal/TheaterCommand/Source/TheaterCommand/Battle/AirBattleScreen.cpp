@@ -2340,10 +2340,32 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
 		auto Under = [&Marks, Wd](double From, double Y)
 		{
-			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 6.0 && One.At.Y < Y + 19.0; });
+			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 7.0 && One.At.Y < Y + 19.0; });
 		};
 		const bool bTop = Under(X, Foot) && !Under(TopX, Top);
-		Pen.Write(Place, bTop ? TopX : X, bTop ? Top : Foot, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
+		double NameX = bTop ? TopX : X, NameY = bTop ? Top : Foot;
+		if (Under(X, Foot) && !bTop)
+		{
+			// (marks on it at the foot and at the top, as over Midway on the MacBook Air's pictures of 25 December, the third
+			// squadron's mark printed on the name: along the foot, then along the top, to the place nearest its own that is
+			// clear of every mark, in steps of a mark's half so it does not creep with them; none clear, the foot as before)
+			double Least = -1.0;
+			for (int32 Row = 0; Row < 2; ++Row)
+			{
+				const double Y = Row == 0 ? Foot : Top, Home = Row == 0 ? X : TopX, Last = Row == 0 ? M.X + M.W - 5.0 - Wd : M.X + M.W - 24.0 - Wd;
+				for (double From = M.X + 5.0; From <= Last + 0.01; From += 7.0)
+				{
+					const double Off = FMath::Abs(From - Home) + (Row == 1 ? 3.0 : 0.0);
+					if (!Under(From, Y) && (Least < 0.0 || Off < Least))
+					{
+						Least = Off;
+						NameX = From;
+						NameY = Y;
+					}
+				}
+			}
+		}
+		Pen.Write(Place, NameX, NameY, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
 	}
 	// Folded away with M.
 	const FSlateFontInfo KeyFace = FAirPens::KeyFace();
