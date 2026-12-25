@@ -6133,8 +6133,8 @@ namespace TheaterFx
 		// the windows? It's not just coming out a random side of the ship". A fire inside her fills the rooms round it, and
 		// the smoke leaves by whatever is open. smoke_s how long a puff hangs, out of a small opening and out of a big one;
 		// every_s the least and the most between two puffs, likewise; out_mps how fast it is pushed out, drag how soon that is
-		// spent; rise metres a second once it climbs; spread how much a puff widens for each metre it climbs; least_m the
-		// smallest a puff is born, across; take_s how long the smoke takes to come on; wind how much of the wind takes it in the end;
+		// spent; rise metres a second once it climbs; spread how much a puff widens for each metre it climbs; billow how wide it
+		// rolls up outside, of the opening's own size; least_m the smallest a puff is born, across; take_s how long the smoke takes to come on; wind how much of the wind takes it in the end;
 		// thins from which share of its life it thins into the air; colour, old: young smoke and old; hot the fire in it as it
 		// comes out; flame_share: flames above that share of the smoke, and at least flame_from_m wide; flame_wide, flame_tall
 		// their width over the opening's, and their height over that; flame_every_s; glow how bright the opening itself is)
@@ -6153,7 +6153,7 @@ namespace TheaterFx
 		M.Is = Mouth;
 		M.Is.Wide = SafeNum(Mouth.Wide, 0.1, 60.0, 1.0);
 		M.Is.High = SafeNum(Mouth.High, 0.1, 60.0, 1.0);
-		M.Is.Share = std::min(Mouth.Share, 1.0);
+		M.Is.Share = std::pow(std::min(Mouth.Share, 1.0), 0.6); // (half the fire is no half of the smoke)
 		M.Is.After = SafeNum(Mouth.After, 0.0, 600.0, 0.0);
 		M.Is.Seconds = SafeNum(Mouth.Seconds, 1.0, 3600.0, 50.0);
 		M.Is.Over = SafeNum(Mouth.Over, 0.0, 60.0, 0.0);
@@ -6198,7 +6198,7 @@ namespace TheaterFx
 		};
 		const Rgb Young = Picture(P + "colour", Rgb::FromPicture(44, 38, 33)), Aged = Picture(P + "old", Rgb::FromPicture(112, 106, 100));
 		const double Lives = std::max(1.0, By("smoke_s", 6.0, 12.0, 60.0)), Every = std::max(0.05, By("every_s", 0.5, 0.3, 10.0)), Push = By("out_mps", 2.4, 4.6, 20.0);
-		const double Drag = std::max(0.1, Of("drag", 0.9, 10.0)), Climb = By("rise", 2.6, 4.2, 20.0), Spread = Of("spread", 0.2, 2.0), LeastM = Of("least_m", 0.9, 10.0);
+		const double Drag = std::max(0.1, Of("drag", 0.9, 10.0)), Climb = By("rise", 2.6, 4.2, 20.0), Spread = Of("spread", 0.2, 2.0), Billow = Of("billow", 1.1, 4.0), LeastM = Of("least_m", 0.9, 10.0);
 		const double Take = std::max(0.1, Of("take_s", 4.0, 60.0)), Blown = Of("wind", 0.85, 2.0), Thins = Of("thins", 0.3, 0.95), Hot = Of("hot", 0.8, 2.0), Reach = Of("beyond_m", 0.0, 1.0e5);
 		const double FlameShare = Of("flame_share", 0.55, 1.0), FlameFrom = Of("flame_from_m", 0.9, 60.0), Glow = Of("glow", 0.8, 4.0);
 		M.Next = std::max(M.Next, Now - 1.0); // (after a long pause only the last second is made up)
@@ -6214,44 +6214,56 @@ namespace TheaterFx
 		for (; M.Next <= Now && M.Next < M.Ends;)
 		{
 			const double T = M.Next, Strong = StrongAt(T), Size = std::max(LeastM, Least * M.D.U(0.8, 1.15)) * (0.65 + 0.35 * Strong);
+			const double Rise = Climb * (0.6 + 0.4 * Strong) * M.D.U(0.8, 1.2), OutAt = std::max(0.3, Push * (0.6 + 0.4 * Strong) * M.D.U(0.8, 1.25));
+			// (as wide as what comes out of it rolls up to once it is outside; under a low edge only what fits there)
+			const bool bUnder = !bUp && M.Is.Over > 0.0 && M.Is.Out > 1.0;
+			double Rolls = (0.5 * Billow * std::max(LeastM, std::sqrt(Wide * High)) + 0.4 * Spread * Rise) * (0.75 + 0.25 * Strong) * M.D.U(0.85, 1.2);
+			if (bUnder)
+			{
+				Rolls = std::min(Rolls, std::max(0.75 * M.Is.Over, 0.5 * Size));
+			}
+			// (when it is up past her side, and out from under what stands out over it: it goes there no faster than it is
+			// pushed, close under that edge, and climbs from there)
+			const double Clears = bUp || !(M.Is.Over > 0.0) ? 0.0 : std::min(9.0, std::max(M.Is.Over / std::max(Rise, 0.5) + 0.9 / Drag, bUnder ? (M.Is.Out + 0.5 * Rolls) / OutAt : 0.0));
 			Bit B;
 			B.Film = 2;
 			B.FilmFlip = M.D.U() < 0.5;
 			B.FilmFrom = M.D.U(0.0, 0.12 * FilmFrames) + (M.D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
 			B.Born = T;
-			B.Life = Lives * M.D.U(0.8, 1.2) * (0.6 + 0.4 * Strong);
+			B.Life = Lives * M.D.U(0.8, 1.2) * (0.6 + 0.4 * Strong) + 0.7 * Clears;
 			B.FadeIn = 0.18;
 			// (by the opening's upper half: the air the fire wants comes in underneath)
 			const double Along = M.D.U(-0.5, 0.5) * std::max(0.0, Wide - 0.8 * Least), Up = bUp ? M.D.U(-0.5, 0.5) * std::max(0.0, High - 0.8 * Least) : 0.22 * High;
 			B.From = PlaceAt(T) + Side * Along + Upward * Up + Way * (0.15 * Size);
-			const double Rise = Climb * (0.55 + 0.45 * Strong) * M.D.U(0.8, 1.2), OutAt = Push * (0.5 + 0.5 * Strong) * M.D.U(0.8, 1.25);
-			B.R0 = 0.42 * Size;
-			B.RMid = B.R0 + 0.5 * Spread * Rise + 0.1 * Size;
-			B.R1 = B.R0 + Spread * Rise * B.Life * M.D.U(0.5, 0.75);
-			B.GrowBy = 1.4;
+			B.R0 = 0.5 * Size;
+			B.RMid = std::max(Rolls, 1.1 * B.R0);
+			B.R1 = B.RMid + Spread * Rise * (B.Life - 0.7 * Clears) * M.D.U(0.5, 0.75);
+			B.GrowBy = std::min(bUnder && M.Is.Over < 6.0 ? std::max(1.3, Clears) : 1.3, 0.5 * B.Life);
 			B.GrowEarly = 0.7;
 			B.Grow = 0.8;
 			// (it starts out flat, and climbs as its push is spent: both on the one clock, drag)
-			const double Clears = M.Is.Over > 0.0 ? M.Is.Over / std::max(Rise, 0.5) + 1.0 / Drag : 0.0; // (when it is up past her side)
-			double Speed = bUp ? 0.0 : OutAt;
-			if (Clears > 0.0 && M.Is.Out > 0.0)
-			{
-				Speed = std::min(12.0, std::max(Speed, (M.Is.Out + 0.6 * B.RMid) * Drag / (1.0 - std::exp(-Drag * Clears)))); // (round what stands out over it)
-			}
+			double Speed = OutAt, Up1 = Rise;
 			B.Drag = Drag;
-			B.Rise = Rise;
-			B.Gravity = 0.6 * Rise / B.Life;
-			B.Vel = bUp ? ZUp * (0.4 * OutAt) + Vec(M.D.Bell(), M.D.Bell(), 0.0) * 0.5 : Way * Speed + Side * (0.35 * M.D.Bell()) - ZUp * (0.92 * Rise);
+			if (bUnder)
+			{
+				B.Drag = std::min(Drag, 1.2 / Clears);
+				const double Gone = (1.0 - std::exp(-B.Drag * Clears)) / B.Drag;
+				Speed = std::max(OutAt, (M.Is.Out + 0.5 * B.RMid) / Gone);
+				Up1 = std::min(Rise, std::max(0.0, M.Is.Over - 0.8 * B.RMid) / std::max(Clears - 0.92 * Gone, 0.3));
+			}
+			B.Rise = Up1;
+			B.Gravity = 0.6 * Up1 / B.Life;
+			B.Vel = bUp ? ZUp * (0.4 * OutAt) + Vec(M.D.Bell(), M.D.Bell(), 0.0) * 0.5 : Way * Speed + Side * (0.35 * M.D.Bell()) - ZUp * (0.92 * Up1);
 			// (her side keeps the wind off it at first. What of the wind goes along her has it bit by bit; what goes at her side
 			// or off it, only once the smoke is up past her edge: it never goes in through her plates)
 			const Vec Air = Vec(Wind.X, Wind.Y, 0.0) * Blown;
 			const double Across = bUp ? 0.0 : Air.Dot(Way), Shelter = Across < 0.0 ? 1.0 : 0.4;
-			const double Hides = std::min(Shelter * std::max(Clears, 2.0), 0.6 * B.Life);
+			const double Hides = std::min(bUnder ? 0.85 * Clears : Shelter * std::max(Clears, 2.0), 0.6 * B.Life);
 			B.Windage = 0.0;
 			B.Sweep = (Air - (bUp ? Vec() : Way * Across)) * (B.Life / 1.5);
 			B.SweepFrom = 0.0;
 			B.SweepFor = B.Life;
-			B.Drift = Way * (bUp ? 0.0 : Across * (B.Life - Hides));
+			B.Drift = Way * (bUp ? 0.0 : Across * (B.Life - Hides)) + ZUp * ((Rise - Up1) * (B.Life - Hides));
 			B.DriftFrom = Hides;
 			B.DriftFor = 1.35 * (B.Life - Hides);
 			B.Col = Young.Mix(Aged, static_cast<float>(0.5 * (1.0 - Strong))) * M.D.U(0.86, 1.1);
@@ -6264,12 +6276,12 @@ namespace TheaterFx
 			B.FilmRollS = 2.0;
 			if (M.Is.bFire && Strong > 0.4)
 			{
-				B.FilmHot = Hot * Clamp01((Strong - 0.4) / 0.4) * M.D.U(0.5, 1.0);
+				B.FilmHot = Hot * Clamp01((Strong - 0.4) / 0.4) * M.D.U(0.5, 1.0) * std::min(1.0, 1.1 / B.R0); // (a great puff red all over reads as a rag)
 				B.FilmHotS = 0.28;
 			}
 			B.FilmSeat = B.From;
 			B.FilmReach = std::max(1.0, High);
-			B.FilmGlow = M.Is.bFire && Strong > FlameShare ? 0.6 * Strong : 0.0;
+			B.FilmGlow = M.Is.bFire && Strong > FlameShare ? 0.45 * Strong : 0.0;
 			B.LeastPx = 2.0;
 			B.LeastKeep = 0.35;
 			B.OwnBeyond = Reach;
@@ -6280,7 +6292,7 @@ namespace TheaterFx
 				B.CarryFades = 0.9 * M.D.U(0.7, 1.3);
 			}
 			Bits.push_back(B);
-			M.Next = T + Far * Every * M.D.U(0.75, 1.25) * (1.35 - 0.35 * Strong);
+			M.Next = T + Far * Every * M.D.U(0.75, 1.25) * (1.35 - 0.35 * Strong) / std::clamp(0.5 * Wide / Rolls, 1.0, 3.0);
 		}
 		// Flames that lick out of it while the fire behind it is strong, and the light of that fire in the opening.
 		for (; M.NextFlame <= Now && M.NextFlame < M.Ends;)
@@ -6305,7 +6317,7 @@ namespace TheaterFx
 			F.FilmRate = std::clamp(30.0 * std::sqrt(2.0 * FilmMetres / std::max(Tongue * F.FilmTall, 1.0)), 18.0, 44.0);
 			F.Stretch = F.FilmTall * 1.6;
 			F.FilmLean = bUp ? Vec() : Way * 0.3;
-			F.From = PlaceAt(T) + Side * (M.D.U(-0.35, 0.35) * std::max(0.0, Wide - Tongue)) + Way * (0.12 * Tongue + 0.2) + ZUp * ((bUp ? 0.0 : -0.2 * High) + 0.5 * Tongue * F.FilmTall);
+			F.From = PlaceAt(T) + Side * (M.D.U(-0.35, 0.35) * std::max(0.0, Wide - Tongue)) + Way * (0.12 * Tongue + 0.2) + ZUp * ((bUp ? 0.0 : (High > 3.0 ? -0.5 : -0.2) * High) + 0.5 * Tongue * F.FilmTall); // (a hangar's stand on its floor)
 			F.Nearer = 0.5 * Tongue;
 			F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
 			F.OwnBeyond = Reach;
@@ -6322,12 +6334,12 @@ namespace TheaterFx
 				G.bLight = true;
 				G.Born = T;
 				G.Life = 1.2 * F.Life;
-				G.From = PlaceAt(T) + Way * 0.35;
-				G.R0 = G.R1 = 0.75 * std::max(Least, 0.8);
+				G.From = PlaceAt(T) + Side * (F.From - PlaceAt(T)).Dot(Side) + Way * 0.35;
+				G.R0 = G.R1 = std::min(0.75 * std::max(Least, 0.8), 0.45 * Tongue); // (as far as that flame lights it, not the whole of a hangar's end)
 				G.Along = Side;
-				G.Stretch = std::clamp(Wide / std::max(High, 0.1), 1.0, 5.0);
+				G.Stretch = std::clamp(std::min(Wide, 1.3 * Tongue) / (2.0 * G.R0), 1.0, 4.0);
 				G.Col = G.Col2 = FlameCol;
-				G.Alpha = std::min(1.0, Glow * (0.4 + 0.6 * Fierce));
+				G.Alpha = std::min(1.0, Glow * (0.4 + 0.6 * Fierce)) * (High > 3.0 ? 0.45 : 1.0);
 				G.FadeIn = 0.3;
 				G.Hold = 0.5;
 				G.Heart = 0.7;
