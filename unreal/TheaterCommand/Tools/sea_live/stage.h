@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -83,10 +84,91 @@ namespace LiveBench
 		FILE* From = nullptr;
 	};
 
+	/** Ships with a living crew, for a bench without their models: a hull and an upper works, two boxes for a ship of her
+	 * length and beam, men along both rails and more at three guns a side. */
+	struct Crews
+	{
+		struct Box
+		{
+			double Half, Wide, Up; // metres: half her length, half her beam there, to this height
+		};
+		static Box Hull(const SeaShow::ShipOut& Ship) { return { 0.5 * Ship.Long, 0.5 * Ship.Beam, 2.0 + 0.027 * Ship.Long }; }
+		static Box Works(const SeaShow::ShipOut& Ship) { return { 0.2 * Ship.Long, 0.3 * Ship.Beam, 4.0 + 0.11 * Ship.Long }; }
+
+		const SeaDeckEye::Shape* Of(int Key)
+		{
+			const SeaShow::ShipOut* Ship = Show ? Show->Ship(Key) : nullptr;
+			if (!Ship) return nullptr;
+			auto [At, bNew] = Made.try_emplace(Key);
+			if (!bNew) return &At->second;
+			const Box H = Hull(*Ship), W = Works(*Ship);
+			ShipDecks::Grid G;
+			G.X0 = -H.Half;
+			G.Y0 = -H.Wide;
+			G.Cols = static_cast<int>(2.0 * H.Half / G.Cell);
+			G.Rows = static_cast<int>(2.0 * H.Wide / G.Cell);
+			G.Tall = static_cast<int>(W.Up / G.Cell);
+			G.Top.assign(1, 0.f);
+			for (std::vector<float>& Side : G.Side)
+			{
+				Side.assign(static_cast<size_t>(G.Cols) * static_cast<size_t>(G.Tall), ShipDecks::Grid::Nothing);
+				for (int T = 0; T < G.Tall; ++T)
+					for (int C = 0; C < G.Cols; ++C)
+					{
+						const double X = G.X0 + (C + 0.5) * G.Cell, Z = (T + 0.5) * G.Cell;
+						float& To = Side[static_cast<size_t>(T) * static_cast<size_t>(G.Cols) + static_cast<size_t>(C)];
+						if (std::fabs(X) < W.Half) To = static_cast<float>(W.Wide);
+						if (Z < H.Up) To = static_cast<float>(H.Wide);
+					}
+			}
+			ShipCrew::Plan P;
+			P.Long = Ship->Long;
+			P.Beam = Ship->Beam;
+			for (int Hand = 0; Hand < 2; ++Hand)
+			{
+				const double Out = Hand == 1 ? 1.0 : -1.0;
+				for (double X = 0.86 * H.Half; X > -0.86 * H.Half; X -= 0.75)
+				{
+					ShipCrew::RailPlace Place;
+					Place.At = { X, Out * (H.Wide - 0.4), H.Up };
+					P.Rails[Hand].push_back(Place);
+				}
+				for (int K = -4; K <= 4; ++K)
+					for (int N = 0; N < (K % 3 == 0 ? 4 : 1); ++N)
+					{
+						ShipCrew::Post Post;
+						Post.At = { K * 0.2 * H.Half + 0.9 * N, Out * (H.Wide - 1.0 - 0.5 * (N % 2)), H.Up };
+						P.Posts.push_back(Post);
+					}
+			}
+			At->second = SeaDeckEye::ShapeOf(P, G);
+			return &At->second;
+		}
+		/** Metres from a place on the board to the steel of that ship, as she lies (0: in her). */
+		static double Off(const SeaShow::ShipOut& Ship, const SeaLiveEye::Vec& Eye)
+		{
+			const double Deg = 3.14159265358979 / 180.0, S = std::sin(Ship.Heading * Deg), C = std::cos(Ship.Heading * Deg), Dx = Eye.X - Ship.At.X, Dy = Eye.Y - Ship.At.Y;
+			const double X = Dx * S + Dy * C, Y0 = Dx * C - Dy * S, Z0 = Eye.Z - Ship.Heave - X * std::sin(Ship.Pitch * Deg);
+			// (her starboard side down: what stands on her leans to starboard)
+			const double Ch = std::cos(Ship.Heel * Deg), Sh = std::sin(Ship.Heel * Deg), Y = Y0 * Ch - Z0 * Sh, Z = Y0 * Sh + Z0 * Ch;
+			double Least = 1e9;
+			for (const Box& B : { Hull(Ship), Works(Ship) })
+				Least = std::min(Least, std::hypot(std::max(std::fabs(X) - B.Half, 0.0), std::max(std::fabs(Y) - B.Wide, 0.0), std::max(Z - B.Up, 0.0)));
+			return Least;
+		}
+
+		const SeaShow::Show* Show = nullptr;
+		std::map<int, SeaDeckEye::Shape> Made;
+	};
+
 	/** The scene's part, frame by frame. */
 	struct Stage
 	{
 		explicit Stage(SeaLive::Rules InRules) : Rules(std::move(InRules)) {}
+
+		/** Whether her ships have living crews (the row "deckcrew"), and theirs. */
+		bool bCrews = false;
+		mutable Crews Men;
 
 		SeaLive::Rules Rules;
 		SeaLive::Action Live;
@@ -106,12 +188,34 @@ namespace LiveBench
 		/** The game's own film camera, and another's picture in its place while the desk looks at the film. */
 		SeaDirector::Director Reel;
 		std::function<SeaLiveEye::Shot(double Dt)> Film;
+		/** The quiet minutes at this pace while that camera rolls, the time made good at its cuts: is it rolling, does its shot
+		 * end this frame, begin a fresh one; and each second run on by. */
+		double Stroll = 0.0;
+		std::function<bool()> Rolling;
+		std::function<bool(double Dt)> Ends;
+		std::function<void()> Leave;
+		std::function<void(const std::vector<SeaShow::Fx>&)> OnRunOn;
+
+		void RunOnBy(double To)
+		{
+			T = To;
+			Feed();
+			Show->Advance(T);
+			if (OnRunOn) OnRunOn(Show->Effects);
+			Show->Effects.clear();
+		}
 
 		SeaLiveEye::Seen Looking(double Dt) const
 		{
 			SeaLiveEye::Seen S;
 			S.Show = Show.get();
 			S.Long = &Long;
+			if (bCrews)
+			{
+				Men.Show = Show.get();
+				S.Beside.Of = [](const void* Context, int Key) { return const_cast<Crews*>(static_cast<const Crews*>(Context))->Of(Key); };
+				S.Beside.Context = &Men;
+			}
 			S.MySide = Side;
 			S.RealDt = Dt;
 			S.Pace = Live.Pace();
@@ -152,6 +256,15 @@ namespace LiveBench
 		{
 			SeaAdmiral::Desk& D = Live.Desk();
 			Live.Orders();
+			// (ASeaBattle::StepLive with the row "seagrand")
+			Live.Stroll = Stroll > 0.0 && Rolling && Rolling() ? Stroll : 0.0;
+			if (Live.Stroll > 0.0 && Live.Behind() > 1.0 && Ends && Ends(Dt))
+			{
+				const double To = Live.RunOn(Rec.Views);
+				for (double At = T + 1.0; At < To; At += 1.0) RunOnBy(At);
+				RunOnBy(To);
+				if (Leave) Leave();
+			}
 			T = Live.Step(Dt, Rec.Views);
 			Feed();
 			Show->Eye = SeaShow::Vec(Seen.Eye.X, Seen.Eye.Y, std::max(Seen.Eye.Z, 2.0));
@@ -162,7 +275,11 @@ namespace LiveBench
 			Reel.Note(Show->Effects, T);
 			if (OnEffects) OnEffects(Show->Effects);
 			if (bFilm) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);
-			else Reel.Leave();
+			else
+			{
+				Reel.Leave();
+				if (Leave) Leave();
+			}
 			Show->Effects.clear();
 			Seen = Camera.Frame(Looking(Dt), D, Hands, bFilm ? &Filmed : nullptr);
 			D.Room(Wide, High, 1.0);

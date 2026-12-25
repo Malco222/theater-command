@@ -123,6 +123,8 @@ namespace SeaAdmiral
 		void Answered(bool bOk);
 		/** Battle seconds a real second now: 0 held; with the approach's and the chase's rush. */
 		double Pace() const;
+		/** The quiet minutes before the first shot are run by faster than he set (Pace() above x4): nothing is asked of him. */
+		bool Hurries() const;
 		View Looking() const;
 		/** The piece he rides with, -1 none. */
 		int RideOn() const;
@@ -130,6 +132,9 @@ namespace SeaAdmiral
 		int Locked() const;
 		/** The scene could not hold it (she was lost to sight, or his hands moved the view off her): the desk lets go too. */
 		void LetGo();
+		/** His camera is close beside a ship's deck, among her men (or no more): the quiet runs at his own pace meanwhile, for
+		 * at eight times it her sea would race past them. */
+		void Beside(bool bIs);
 		/** Once: he asked to be taken to a place on the board. */
 		bool TakeLook(double& X, double& Y);
 		/** Once: the quiet water has been passed over (N), and his own view stands where it stood: the scene shows him his

@@ -7,7 +7,8 @@ import trimesh
 from scipy.interpolate import RegularGridInterpolator
 from skimage.measure import marching_cubes
 from scipy.spatial import ConvexHull
-from armies import BELT, spec
+import sailors
+from armies import BELT, body, spec
 from garment import Field, Tailor, biggest, clip, compact, loops, mean_pose, smooth_on, st, vert_n
 
 
@@ -44,7 +45,7 @@ class Dresser:
         s.army, s.cell, s.steps, s.cut = army, cell, steps, spec(army)['cut']
         from man import Man
 
-        s.T = T = Tailor(army, shell=shell_of(Man(army)))
+        s.T = T = Tailor(body(army), shell=shell_of(Man(body(army))))
         s.GX = mean_pose(T.man)
         s.S, s.L, s.H, s.f = T.shell, T.L, T.H, T.f
         s.pc = T.L['paints'][s.S]
@@ -68,15 +69,17 @@ class Dresser:
     def jacket(s):
         T, L, HEM, cell, blouse = s.T, s.L, s.HEM, s.cell, s.cut['blouse']
         NECK, z0 = s.cut['neck'], (HEM if blouse else BELT[0] - 0.010)
+        loose = s.cut['loose']  # (a jumper outside his trousers: nothing holds it in at the waist)
 
         def off(p):
             a, u = s.arms(p)
             z = p[:, 2]
-            loose = 0.017 if blouse else 0.012
-            body = 0.004 + 0.006 * st(1.46, 1.36, z) + loose * st(1.30, 1.16, z) * st(BELT[1] + 0.005, BELT[1] + 0.05, z)
+            full = 0.017 if blouse else 0.012
+            waist = 1 if loose else st(BELT[1] + 0.005, BELT[1] + 0.05, z)
+            body = 0.004 + 0.006 * st(1.46, 1.36, z) + full * st(1.30, 1.16, z) * waist
             low = 0.001 + 0.018 * st(BELT[0] - 0.002, min(HEM, 0.80) + 0.02, z) * (not blouse)
             body = np.where(
-                z < BELT[1] + 0.05,
+                (z < BELT[1] + 0.05) & (not loose),
                 np.where(z > BELT[0] - 0.004, 0.001 + (body - 0.001) * st(BELT[1] + 0.004, BELT[1] + 0.05, z), low),
                 body,
             )
@@ -112,8 +115,10 @@ class Dresser:
         def pin(p):
             a, u = s.arms(p)
             z = p[:, 2]
-            hold = np.where((z > BELT[0]) & (z < BELT[1]) & (a < 0.5), 1.0, 0)
-            if blouse:
+            hold = np.where((z > BELT[0]) & (z < BELT[1]) & (a < 0.5) & (not loose), 1.0, 0)
+            if loose:
+                hold = np.maximum(hold, 0.25 * (z < z_low) * (a < 0.5))
+            elif blouse:
                 hold = np.maximum(hold, (z < z_low) * (a < 0.5) * 1.0)
             return np.maximum.reduce(
                 [
@@ -143,11 +148,18 @@ class Dresser:
             return q * along[:, None] + (e - q) * across[:, None]
 
         def gap(p):
-            return np.where((p[:, 2] < BELT[0] - 0.03) & (s.arms(p)[0] < 0.5), -1.0, 0.0025)
+            return np.where((p[:, 2] < BELT[0] - 0.03) & (s.arms(p)[0] < 0.5) & (not loose), -1.0, 0.0025)
 
         def chest(q):
             """his old painted clothes have dents and buttons there: the cloth is to lie on a plain chest"""
             return (np.abs(q[:, 1]) < 0.155) & (q[:, 2] > 1.12) & (q[:, 2] < 1.475)
+
+        def hips(q, W):
+            # (a hem that hangs free goes with his hips alone: his thighs and his hands beside it would tear it)
+            pelvis = np.zeros_like(W)
+            pelvis[:, s.T.man.names.index('pelvis')] = 1
+            k = (st(1.10, 1.00, q[:, 2]) * (s.arms(q)[0] < 0.5))[:, None]
+            return W * (1 - k) + pelvis * k
 
         r, x, W, _ = T.sew(
             p,
@@ -163,7 +175,10 @@ class Dresser:
             kit=None,
             wsmooth=(lambda q: (q[:, 2] < BELT[0] + 0.01) & (s.arms(q)[0] < 0.5), 80),
             collide_smooth=chest,
+            ride=hips if loose else None,
         )
+        if loose:
+            r = sailors.calmed(t, r, p, 0.88 * st(1.15, 1.01, p[:, 2]) * (s.arms(p)[0] < 0.5))
         return p, t, r, x, W
 
     def skirt(s, p, t, z0):
@@ -336,8 +351,9 @@ class Dresser:
         z = L['points'][s.S].mean(1)[:, 2]
         low = s.S[(z < top + 0.06) & np.isin(s.pc, (1, 2, 3, 4)).all(1)]
         bf = Field(L['points'], low, L['facings'], cell=0.006, near=0.07, pad=0.05)
+        in_ = 0.011 if s.cut['leg'] == 'slacks' else 0  # (a low shoe: what is over it stays inside his trousers)
         p, t = T.cut(
-            lambda p: 0.001 + 0.006 * st(0.17, 0.30, p[:, 2]),
+            lambda p: 0.001 + 0.006 * st(0.17, 0.30, p[:, 2]) - in_ * st(0.080, 0.120, p[:, 2]),
             lambda p: (p[:, 2] < top + 0.02) & (p[:, 2] > 0.02),
             s.cell * (0.8 if high else 0.66),
             field=bf,
@@ -400,7 +416,7 @@ class Dresser:
 
     def tuck(s, out):
         """the trousers' tops stay under the jacket"""
-        if s.cut['blouse']:
+        if s.cut['blouse'] and not s.cut['loose']:
             return out  # (the blouse's band lies over them as it was cut)
         _, ot, o, _, _ = out['tunic']
         p, t, r, x, W = out['trousers']
@@ -423,8 +439,9 @@ class Dresser:
         return out
 
     def all(s, only=None):
-        jobs = dict(tunic=s.jacket, trousers=s.trousers, boots=s.boots)
-        if s.cut['leg'] != 'boots':
+        free = s.cut['leg'] == 'slacks'
+        jobs = dict(tunic=s.jacket, trousers=(lambda: sailors.slacks(s)) if free else s.trousers, boots=s.boots)
+        if s.cut['leg'] != 'boots' and not free:
             jobs['gaiters'] = s.gaiters
         if only:
             out = together({k: jobs[k] for k in only}, s.army)

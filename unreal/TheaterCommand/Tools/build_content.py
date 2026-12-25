@@ -4503,7 +4503,8 @@ MEN_TEXTURES = "/Game/Campaign/Textures/Men"
 
 
 def men_textures():
-    """The dressed men's pictures (Content/Models/Soldiers/Cloth/T_Cloth_*.png, made by Tools/battle_units/cloth_men):
+    """The dressed men's pictures (Content/Models/Soldiers/Cloth/T_Cloth_*.png, made by Tools/battle_units/cloth_men; the
+    ships' sailors' too, T_Cloth_<NAVY>_sailor_*, so new ones come in with TC_REBUILD=M_LandCloth):
     for each army and size its relief (T_Cloth_<ARMY>_<size>_N: the lean in red and green, how much weave shows in blue,
     how open the place is in alpha) and its wear (_M: the tone, where the sun fades it, where dirt gathers, how rough it
     is), and the weave that repeats over them all. Plain numbers, kept as BC7, always whole (never streamed: some 15 MB an

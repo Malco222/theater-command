@@ -141,7 +141,7 @@ int main(int Argc, char** Argv)
 		ShipFineCore::Mesh Her;
 		const auto P = std::make_shared<Plan>();
 		std::string Error;
-		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
+		if (!Mesh(Folder + "/" + Name + ".mid.shp", Her) || !ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
 		{
 			Hold(false, Name, "no ship: " + Error);
 			continue;
@@ -159,7 +159,8 @@ int main(int Argc, char** Argv)
 		}
 		const bool bBoat = Name.rfind("Submarine", 0) == 0;
 		const double Dt = 1.0 / 30.0;
-		int Over = 0, Swam = 0, Splashed = 0;
+		int Over = 0, Swam = 0, Splashed = 0, OneGun = 0;
+		for (const Post& M : P->Posts) OneGun = OneGun == 0 ? M.Gun : OneGun;
 		for (int Run = 0; Run < 2; ++Run)
 		{
 			// Run 0: hit, burning, leaning over and leaving her in good order. Run 1: she breaks in two and her two parts stand up.
@@ -198,8 +199,23 @@ int main(int Argc, char** Argv)
 					if (Run == 1) F.Tell(5, { Happening::Is::BlowUp, T, 0.05, 0, 1.0, false, 0 });
 					F.Tell(5, { Happening::Is::Lose, T, 0.0, Run == 0 ? -1 : 1, 1.0, Run == 1, 40 });
 					Hold(F.Lost(5), Name, "told, and not lost");
+					std::vector<double> Burnt;
+					F.Burns(5, Burnt);
+					Hold(Burnt.size() == 1 && std::fabs(Burnt[0] - 0.1 * P->Long) < 1e-9, Name, "she does not say where she was struck hard");
 				}
 				F.Fights(5, On > 5.0);
+				if (Run == 0 && OneGun > 0)
+				{
+					// (one of her light guns fires for ten seconds: its crew is there until she is left)
+					if (K == 10) Hold(F.Serves(5, OneGun) == P->AtGuns[static_cast<size_t>(OneGun)] && F.Serves(5, 0) == 0 && F.Serves(5, 511) == 0 && F.Serves(9, OneGun) == 0, Name, "a gun's crew miscounted");
+					if (On > 6.0 && On < 16.0) F.GunFires(5, OneGun, 0.5);
+					if (After > 25.0) Hold(F.Serves(5, OneGun) == 0, Name, "a gun still served as she is left");
+					// (nobody stands at a rail before the word; half a minute after it they stand at the one they go over, along her)
+					std::vector<double> High, Low;
+					const bool bKnown = F.AtRail(5, -1, High) && F.AtRail(5, 1, Low);
+					if (On > 6.0 && On < 16.0) Hold(bKnown && High.empty() && Low.empty(), Name, "men at the rail before she is lost");
+					if (After > 30.0 && After < 31.0) Hold(bKnown && !High.empty() && Low.empty() && std::all_of(High.begin(), High.end(), [&](double X) { return std::fabs(X) < 0.5 * P->Long; }), Name, "nobody at the rail as she is left");
+				}
 				// (from 90 m, from 25, and for two seconds the other way)
 				const double Off = 0.5 * P->Long + (K % 600 < 300 ? 90.0 : 25.0);
 				Place At { Middle.X - 0.5 * Off, Middle.Y - Off, 18.0 }, Onto { Middle.X, Middle.Y, 6.0 };

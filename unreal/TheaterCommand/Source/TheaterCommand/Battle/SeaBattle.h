@@ -45,6 +45,8 @@ class SWidget;
 struct FSeaBattleState;
 struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
+namespace SeaGrand { class Body; }
+namespace SeaAboard { class Men; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -482,6 +484,21 @@ private:
 	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
 	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
 	bool bRock = false, bWreckage = false;
+	/** The battle filmed grand (-TheaterSeaGrand=1; Battle/SEA-GRAND.md): the film camera's great shots (SeaDirector), a low sun
+	 * more often than not, and a camera that a broadside or a near shell shakes when its sound arrives. GrandBody stands only
+	 * with it. GrandFelt: how much of the shaking the picture takes (1 in the film, less in his own view); GrandRoll: the
+	 * picture turned over to the right, degrees, by a camera made fast to a rolling ship. Off: as before, all of it. */
+	TSharedPtr<SeaGrand::Body> GrandBody;
+	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
+	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	/** And filmed among her men (-TheaterSeaAboard=1, only with GrandBody and bDeckCrew; Battle/SeaAboard.h): beside a light gun's
+	 * crew while it fires, and off the rail of a ship going down as they go over it. What the film camera asks of the ships as
+	 * they are drawn. Null: no such shots. */
+	TSharedPtr<SeaAboard::Men> FilmMen;
+	void BoardShips();
+	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
+	 * that no cut comes of it). */
+	FRotator GrandFacing(double BattleT);
 	/** And her light guns at the aircraft (25 December, "how about the machine gun fire from the ships"; -TheaterSeaGuns=1): each
 	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
 	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
@@ -706,6 +723,9 @@ private:
 	/** The show on to battle time To at once, keeping what lasts (ships gone down, oil burning), the camera cut: a
 	 * picture run's skip, or the month's scene's cut between its windows. */
 	void SkipTo(double To);
+	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
+	 * them, wakes and funnel smoke, is laid all the way. */
+	void RunOnTo(double To);
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its

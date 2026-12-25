@@ -3,9 +3,11 @@
 #include "Battle/AirStage.h"
 #include "Battle/DeckCrewCore.h"
 #include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
+#include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
 #include "Battle/SeaFeed.h"
+#include "Battle/SeaGrand.h" // (the battle filmed grand: the hour, the camera's shaking; Battle/SEA-GRAND.md)
 #include "Battle/SeaLookField.h" // (the release 2 ocean, step 11: the field's hour, sun and night for the day)
 #include "Battle/SeaLookSwitches.h" // (the release 2 ocean, step 0: the "Sea look:" line)
 #include "Battle/SeaReel.h" // (the ship detail plan, R1.1: the BEFORE reel)
@@ -1918,6 +1920,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// a bit or a lot?" and "i also think debris should come off". -TheaterSeaRock=1, -TheaterSeaWreckage=1, each its own)
 	bRock = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRock=");
 	bWreckage = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaWreckage=");
+	// (the owner, the same day: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
+	// battles", "make it realistic and cinimatic feeling". -TheaterSeaGrand=1: Battle/SEA-GRAND.md)
+	if (SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaGrand="))
+	{
+		GrandBody = MakeShared<SeaGrand::Body>();
+	}
 	// (and her light guns seen from near: the owner, 25 December, "how about the machine gun fire from the ships")
 	{
 		bool bRefused = false;
@@ -1996,6 +2004,20 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bRefused)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDeckCrew=1 refused: the crews stand on the finer ships, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
+	// (and those men filmed from among them, which needs both the film and the men: "lets make the sailors look more detailed when
+	// up close")
+	{
+		bool bRefused = false;
+		FilmMen.Reset();
+		if (SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaAboard=", GrandBody.IsValid() && bDeckCrew, &bRefused))
+		{
+			BoardShips();
+		}
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaAboard=1 refused: it films the living crews, and -TheaterSeaGrand=1 and -TheaterSeaDeckCrew=1 are not both on. Taken as off."));
 		}
 	}
 	CrewsLeaving.Reset();
@@ -2207,6 +2229,19 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	double SunAzimuth = 120.0, SunElevation = 30.0;
 	SunAt(S.Rec.Board.Lat, S.Rec.Board.Month, Hour, SunAzimuth, SunElevation);
 	SunElevation = FMath::Clamp(SunElevation, 12.0, 70.0);
+	if (GrandBody)
+	{
+		// (-TheaterSeaGrand=1: a low sun more often than not, and as low as it stands; an hour asked for is kept)
+		float Asked = -1.0f;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaHour="), Asked) || Asked < 5.0f || Asked > 19.0f)
+		{
+			Hour = SeaGrand::HourOf(Seed, S.Rec.Board.Lat, S.Rec.Board.Month);
+		}
+		SunAt(S.Rec.Board.Lat, S.Rec.Board.Month, Hour, SunAzimuth, SunElevation);
+		SunElevation = FMath::Clamp(SunElevation, SeaGrand::LeastSun, 70.0);
+		GrandKey = SeaGrand::KeyOf(SunElevation);
+		GrandFill = SeaGrand::FillOf(SunElevation);
+	}
 	// (the release 2 ocean plan, step 11: the battle's day from its field; in seed mode, the default, nothing reads it)
 	OpenTheDay(Text, Seed, SunAzimuth, SunElevation);
 	ChooseFilmSky(Text, Seed, SunElevation);
@@ -2881,7 +2916,8 @@ void ASeaBattle::LightTheBattle()
 		const float Left = bFilmDay ? static_cast<float>(bMain ? FilmDay.Sun : FilmDay.Above) : 1.0f;
 		const float Want = (bMain ? 7.0f : 0.75f) * Left * (Under ? Under->LightShare() : 1.0f);
 		// (the release 2 ocean plan, step 11: field mode's key and fills as shares of today's; seed mode never reads them)
-		const float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : Want;
+		// (and a grand battle's low sun a little stronger, for what the air takes of it, -TheaterSeaGrand=1: 1 otherwise)
+		const float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
 		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
 		if (!Light->GetLightColor().Equals(Shade, 0.002f))
 		{
@@ -2916,7 +2952,8 @@ void ASeaBattle::LightTheBattle()
 		// wash out and nothing pops at the face
 		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
 		const float SkyWant = 0.72f * (bFilmDay ? static_cast<float>(FilmDay.Above) : 1.0f) * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
-		const float SkyLit = bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant; // (step 11: field mode's sky light)
+		// (step 11: field mode's sky light; -TheaterSeaGrand=1: more of it under a low sun)
+		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill);
 		if (!Sky->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Sky->SetLightColor(Shade);
@@ -3518,6 +3555,17 @@ void ASeaBattle::PlayEffects(bool bSkip)
 	{
 		LiveNote(S.Show, Now); // (the film's camera hears of every blow, watched or not)
 	}
+	if (GrandBody)
+	{
+		if (bSkip)
+		{
+			GrandBody->Still();
+		}
+		else
+		{
+			GrandBody->Hear(S.Show.Effects, Now);
+		}
+	}
 	// (the words, each said once a step: six carriers flying off alike at one moment are one line, "(6 times)")
 	TArray<TPair<FString, int32>> Said;
 	for (const SeaShow::Fx& E : S.Show.Effects)
@@ -3843,7 +3891,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				bool bHolds = false; // (bGunsTurn: its barrels are not on the plane yet)
 				if (bLightGuns && Stage)
 				{
-					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, Aim, Muzzle, bHolds);
+					const int32 Whose = (E.Key - ShipGuns::StreamBase) / 64;
+					const int32 Gun = Stage->LightGunAt(Whose, E.Key & 63, Now, Aim, Muzzle, bHolds);
+					if (FilmMen && !bHolds)
+					{
+						FilmMen->Fires(Whose, Gun, S.BattleT);
+					}
 				}
 				if (bHolds)
 				{
@@ -8134,6 +8187,15 @@ bool ASeaBattle::ShotEye(const FShot& Shot, FVector& OutEye, FVector& OutLook, d
 	}
 }
 
+FRotator ASeaBattle::GrandFacing(double BattleT)
+{
+	// (none under the water, which has its own, on a picture run, whose pictures stand still, or with the shaking switched off)
+	const bool bStill = EyeAt.Z < 0.0 || !ShotFolder.IsEmpty() || (Effects && !Effects->bShake);
+	const FVector Board = BoardOf(EyeAt);
+	const SeaGrand::Jolt Now = GrandBody->Feel(SeaGrand::Vec{ Board.X, Board.Y, Board.Z }, BattleT, FreeDt, EyeLens, bStill ? 0.0 : GrandFelt);
+	return (EyeFacing.Quaternion() * FRotator(Now.Pitch, Now.Yaw, GrandRoll + Now.Roll).Quaternion()).Rotator();
+}
+
 void ASeaBattle::AimEye()
 {
 	if (!Eye || !State.IsValid())
@@ -8203,6 +8265,7 @@ void ASeaBattle::AimEye()
 		// (the battle he commands: his own camera, and the desk's sight of the same picture; there are no shots planned, so
 		// what stands above is only the whole battle's)
 		LiveAim(S.Show, S.BattleT, From, To, Lens, bFreeCut);
+		S.Show.Columns.Kept = GrandKept;
 		bFreeNow = true;
 		UnderWindow = INDEX_NONE;
 		EyeSubject = FreeHero;
@@ -8256,7 +8319,7 @@ void ASeaBattle::AimEye()
 		}
 	}
 	// U1 hook (under water): a burst's shock in the eye, on the camera only (never in EyeAt, so no cut comes of it)
-	Eye->SetActorLocationAndRotation(EyeAt + (Under ? Under->ShakeAt(S.BattleT) : FVector::ZeroVector), EyeFacing);
+	Eye->SetActorLocationAndRotation(EyeAt + (Under ? Under->ShakeAt(S.BattleT) : FVector::ZeroVector), GrandBody ? GrandFacing(S.BattleT) : EyeFacing);
 	UCameraComponent* Glass = Eye->GetCameraComponent();
 	Glass->SetFieldOfView(static_cast<float>(EyeLens));
 	// The lens is the angle across the picture, as the director, the tags and every order given on the sea reckon with it.
@@ -9070,6 +9133,26 @@ void ASeaBattle::SkipTo(double To)
 	{
 		Under->Skipped(); // U1 hook (under water): nothing of what was skipped is heard under the water
 	}
+}
+
+void ASeaBattle::RunOnTo(double To)
+{
+	if (!State.IsValid())
+	{
+		return;
+	}
+	FSeaBattleState& S = *State;
+	bSkipping = true;
+	for (double T = S.BattleT + 1.0; T < To; T += 1.0)
+	{
+		StepTo(T, true);
+		RunTrails();
+	}
+	StepTo(To, true);
+	RunTrails();
+	bSkipping = false;
+	bEyeCut = true;
+	bLastFrameApart = true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

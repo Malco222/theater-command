@@ -7,10 +7,13 @@
 #include "Battle/SeaBattle.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/LandJson.h"
+#include "Battle/SeaAboard.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaAdmiralScreen.h"
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaDirector.h"
+#include "Battle/SeaGrand.h"
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveDrive.h"
 #include "Battle/SeaLiveEye.h"
@@ -33,6 +36,8 @@
 #include "TheaterCommand.h"
 #include "UnrealClient.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -249,6 +254,15 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 		return false;
 	}
 	L.Action.Orders();
+	// (-TheaterSeaGrand=1, while the film is on: the ships at their own weight in the quiet minutes too, and the time made good
+	// where one shot ends and the next begins)
+	const bool bFilmed = GrandBody && L.Film.Rolling();
+	L.Action.Stroll = bFilmed ? SeaGrand::Stroll : 0.0;
+	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
+	{
+		RunOnTo(L.Action.RunOn(Views));
+		L.Film.Leave(); // (a fresh shot from where they have come to)
+	}
 	OutT = L.Action.Step(FreeDt, Views);
 	if (L.Action.Failures > 0 && !L.bSaidFailure)
 	{
@@ -256,6 +270,46 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): the rules did not answer: %s"), *SeaLiveParts::Broad(L.Action.LastError));
 	}
 	return true;
+}
+
+void ASeaBattle::BoardShips()
+{
+	// (what every place at every gun and off every rail shows, worked out beforehand on her finest model: Tools/sea_aboard/bake.sh)
+	std::string Text, Why;
+	const std::shared_ptr<std::map<std::string, SeaAboard::Faces>> Faces = std::make_shared<std::map<std::string, SeaAboard::Faces>>();
+	if (!LandJson::ReadFile(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Data/SeaAboard.json"))), Text) || !SeaAboard::ReadFaces(Text, *Faces, Why))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaAboard.json does not read (%s): nobody aboard is filmed from near."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
+	}
+	FilmMen = MakeShared<SeaAboard::Men>();
+	FilmMen->Of = [this, Faces](int Key, SeaAboard::Her& Out)
+	{
+		AAirStage::FAboard Hers;
+		if (!Stage || !Stage->AboardOf(Key, Hers))
+		{
+			return false;
+		}
+		const auto Known = Faces->find(std::string(TCHAR_TO_UTF8(*Hers.Model)));
+		Out.Decks = Hers.Decks;
+		Out.Men = Hers.Men;
+		Out.Guns = Hers.Guns;
+		Out.Burns = Hers.Burns;
+		Out.Serve = [this, Key](int Gun) { return Stage ? static_cast<int>(Stage->CrewAtGun(Key, Gun)) : 0; };
+		Out.Rail = [this, Key](int Side, std::vector<double>& Along) { return Stage && Stage->CrewAtRail(Key, Side, Along); };
+		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
+		const FVector At = BoardOf(Hers.At);
+		const auto Way = [this, &At](const FVector& Metre)
+		{
+			const FVector Off = (BoardOf(Metre) - At).GetSafeNormal();
+			return SeaAboard::Vec{ Off.X, Off.Y, Off.Z };
+		};
+		Out.Lies.At = SeaAboard::Vec{ At.X, At.Y, At.Z };
+		Out.Lies.Ahead = Way(Hers.Ahead);
+		Out.Lies.Starboard = Way(Hers.Starboard);
+		Out.Lies.Up = Way(Hers.Up);
+		return true;
+	};
+	UE_LOG(LogTheater, Display, TEXT("Sea battle: the film camera goes among the men of the finer ships (%d models with a place at their guns)."), static_cast<int32>(Faces->size()));
 }
 
 void ASeaBattle::LiveNote(const SeaShow::Show& Show, double BattleT)
@@ -287,6 +341,12 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	SeaLiveEye::Seen In;
 	In.Show = &Show;
 	In.Long = &Long;
+	if (Stage)
+	{
+		// (the ships with a living crew: the wheel brings him alongside them)
+		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
+		In.Beside.Context = Stage.Get();
+	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
 	In.Pace = L.Action.Pace();
@@ -304,6 +364,12 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		const double East = FVector::DotProduct(Sun, World(1.0, 0.0, 0.0) - Origin), North = FVector::DotProduct(Sun, World(0.0, 1.0, 0.0) - Origin);
 		L.Film.bSun = East * East + North * North > 1.0e-6;
 		L.Film.SunFrom = L.Film.bSun ? FMath::RadiansToDegrees(FMath::Atan2(East, North)) : 0.0;
+		if (GrandBody)
+		{
+			L.Film.bGrand = true;
+			L.Film.Men = FilmMen.Get();
+			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
+		}
 		Filmed = L.Film.Frame(In, BattleT);
 	}
 	else
@@ -311,6 +377,14 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		L.Film.Leave();
 	}
 	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
+	if (GrandBody)
+	{
+		// (his own view is a commander's, from high up: it trembles, where the man with the film camera is thrown about; and a
+		// camera waiting beside a ship for the shells keeps some of the columns of water for them, SeaShow::ColumnRoom)
+		GrandFelt = bFilm ? 1.0 : 0.35;
+		GrandRoll = L.Seen.Roll;
+		GrandKept = bFilm ? L.Film.KeepsColumns() : 0;
+	}
 	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;
 	From = World(L.Seen.Eye.X, L.Seen.Eye.Y, L.Seen.Eye.Z);
@@ -322,7 +396,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	{
 		SeaLive::SidesOf(Show, L.Stands, L.Sides);
 	}
-	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect), 0.0, 0.0, 1.0);
+	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect, L.Seen.Roll), 0.0, 0.0, 1.0);
 	for (const std::string& Name : Desk.TakeSounds())
 	{
 		CampaignSounds::Play(this, *SeaLiveParts::Broad(Name), 0.6f);
@@ -361,7 +435,7 @@ void ASeaBattle::DriveLive(double BattleT)
 	Hand.Stands = &L.Stands;
 	Hand.Sides = &L.Sides;
 	Hand.MySide = FreeSide;
-	Hand.Glass = SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect);
+	Hand.Glass = SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect, L.Seen.Roll);
 	Hand.Wide = Room.X;
 	Hand.High = Room.Y;
 	// (one step a frame: the desk paints between a question and its answer, and the engine keeps only the last picture asked)

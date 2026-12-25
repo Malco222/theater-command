@@ -22,8 +22,8 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with Struck" or "with Guns" (only with
-		 * that switch), "review" (review pictures only), "extra" (one at a time) or "none". */
+		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with Struck", "with Guns" or "with
+		 * DeckCrew" (only with that switch), "review" (review pictures only), "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
 		const char* Step;
@@ -132,6 +132,9 @@ namespace SeaLookSwitches
 		// rolls and shakes the ship it strikes, Battle/ShipRock.h; and her deck, plates and splinters fly off her)
 		{ "TheaterSeaRock=", "0", "own", "struck ships", true },
 		{ "TheaterSeaWreckage=", "0", "own", "struck ships", true },
+		// (the same day, "grand and epic", "realistic and cinimatic": the film camera's great shots, a low sun more often than
+		// not, and a camera shaken by the guns when their sound arrives: Battle/SEA-GRAND.md)
+		{ "TheaterSeaGrand=", "0", "own", "grand", true },
 		// (and "how about the machine gun fire from the ships": her light guns fire out of the guns on her model, with burning gas,
 		// gun smoke and brass seen from near, Battle/ShipGunPlaces.h)
 		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },
@@ -139,6 +142,9 @@ namespace SeaLookSwitches
 		{ "TheaterSeaGunsTurn=", "0", "with Guns", "light guns", true },
 		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
 		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
+		// (and "lets make the sailors look more detailed when up close": the film camera among those men, at a light gun that fires
+		// and at the rail of a ship going down, Battle/SeaAboard.h; the film is -TheaterSeaGrand's)
+		{ "TheaterSeaAboard=", "0", "with DeckCrew", "grand", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

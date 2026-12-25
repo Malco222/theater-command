@@ -1053,7 +1053,12 @@ int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAi
 	{
 		return 0;
 	}
-	return PickLightGun(*Ship, Stream, Now, true, InOutAim, InOutMuzzle, OutHolds);
+	const int32 Gun = PickLightGun(Id, *Ship, Stream, Now, true, InOutAim, InOutMuzzle, OutHolds);
+	if (Gun > 0 && !OutHolds)
+	{
+		CrewGunFires(Id, Gun);
+	}
+	return Gun;
 }
 
 ShipGunPlaces::Ship& AAirStage::LightGunsOf(FShip& Ship) const

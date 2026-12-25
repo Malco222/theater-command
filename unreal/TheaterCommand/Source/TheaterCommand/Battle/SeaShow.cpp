@@ -207,7 +207,7 @@ namespace SeaShow
 		const bool bFar = FromEye > Far;
 		int FarNow = 0;
 		for (const Lot& L : Lots) if (L.bFar) ++FarNow;
-		if (static_cast<int>(Lots.size()) >= Most || (bFar && FarNow >= FarMost))
+		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost))
 		{
 			++Refused;
 			return false;

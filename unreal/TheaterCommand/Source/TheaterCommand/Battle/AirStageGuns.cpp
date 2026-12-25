@@ -305,7 +305,7 @@ void AAirStage::TurnGuns(double Now)
 	}
 }
 
-int32 AAirStage::PickLightGun(FShip& Ship, int32 Stream, double Now, bool bFires, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds)
+int32 AAirStage::PickLightGun(int32 Id, FShip& Ship, int32 Stream, double Now, bool bFires, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds)
 {
 	OutHolds = false;
 	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
@@ -313,6 +313,10 @@ int32 AAirStage::PickLightGun(FShip& Ship, int32 Stream, double Now, bool bFires
 	const FVector Fit = Ship.Stretch * UnitsPerMetre;
 	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(InOutAim - InOutMuzzle);
 	ShipGunPlaces::Ship& Guns = LightGunsOf(Ship);
+	if (!Guns.Served)
+	{
+		Guns.Served = [this, Id](int N) { return CrewAtGun(Id, N); }; // (a gun whose men are gone fires only when no other can)
+	}
 	const int32 Gun = Guns.Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now, Way.Z, bFires);
 	if (Gun < 0)
 	{
@@ -354,7 +358,7 @@ void AAirStage::LightGunFollows(int32 Id, int32 Stream, double Now, const FVecto
 	}
 	bool bHolds = false;
 	FVector To = Aim, From = Muzzle;
-	PickLightGun(*Ship, Stream, Now, false, To, From, bHolds);
+	PickLightGun(Id, *Ship, Stream, Now, false, To, From, bHolds);
 }
 
 bool AAirStage::LightGunPose(int32 Id, int32 N, double& OutTurn, double& OutRaise, FVector2D& OutAxis, FVector& OutTrunnions) const

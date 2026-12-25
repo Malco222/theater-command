@@ -1262,7 +1262,7 @@ namespace SeaAdmiral
 
 	bool Desk::Inner::Rushing() const
 	{
-		if (bWaiting || bOver || bEnded || !bBegun) return false;
+		if (bWaiting || bOver || bEnded || !bBegun || bBeside) return false;
 		return Broken >= 0 ? !bChaseHand : bQuiet && !bApproachHand && (bRaidWaved || Now >= RaidUntil);
 	}
 
@@ -2386,9 +2386,13 @@ namespace SeaAdmiral
 	}
 
 	double Desk::Pace() const { return In->PaceNow(); }
+
+	bool Desk::Hurries() const { return In->Rushing() && In->Broken < 0 && In->PaceNow() > 0.0; }
 	View Desk::Looking() const { return In->Eye; }
 	int Desk::RideOn() const { return In->Riding; }
 	int Desk::Locked() const { return In->Lock; }
+
+	void Desk::Beside(bool bIs) { In->bBeside = bIs; }
 
 	void Desk::LetGo()
 	{
