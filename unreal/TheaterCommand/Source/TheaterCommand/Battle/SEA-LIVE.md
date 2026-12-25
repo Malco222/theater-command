@@ -47,6 +47,12 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
   (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them). They are tied from the
   start, a number for each kind of ship he brought: battleships, carriers, cruisers, destroyers.
+- The tray: a card for each of his pieces. From fifteen pieces on (counted at the start, so that it never changes in the middle of a
+  battle) a card for each KIND of ship instead: its number, how many are left, the worst hull, and every hull as a stroke of its
+  foot. A click on it, or its number, takes them all in hand and sets their own cards out to the right; a second click, or nobody of
+  them in hand any more, puts those away. Shift and a click adds the kind. Twice quickly glides to them. The kinds' cards never move.
+- Over the film and while he rides, a moved pointer brings back the top line, the news and the small plot, but neither the tray nor the
+  orders: YOUR SHIPS stands small at the picture's foot, and both come to the pointer there and go when it leaves.
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.

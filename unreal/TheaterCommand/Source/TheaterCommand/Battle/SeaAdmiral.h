@@ -113,7 +113,7 @@ namespace SeaAdmiral
 		/** A button by its name, as a click on it; false where there is no such button or it cannot be pressed now.
 		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "pick:<piece>", "hold", "breakoff", "allbreak", "full",
 		 * "broadside" and "evade" (both only where the rules have them: the field's `admiral`), "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff", "yes", "no", "clear",
-		 * "next", "prev", "tip", "tray:more", "tray:less", "news:<n>", "look:<piece>", "continue". */
+		 * "next", "prev", "tip", "tray:more", "tray:less", "group:<kind>" (a large fleet's: 0 battleships, 1 carriers, 2 cruisers, 3 destroyers), "news:<n>", "look:<piece>", "continue". */
 		bool Press(const std::string& Button);
 
 		// ---- What the scene takes from him ------------------------------------------------------------------------------------

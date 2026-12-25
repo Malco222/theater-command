@@ -670,6 +670,35 @@ namespace SeaAdmiral
 		return Ids;
 	}
 
+	bool Desk::Inner::Crowded() const
+	{
+		// (counted with those lost: the tray does not change its ways in the middle of a battle)
+		return std::count_if(Pieces.begin(), Pieces.end(), [](const Piece& P) { return P.bMine; }) >= CrowdFrom;
+	}
+
+	void Desk::Inner::LookAtThem(const std::vector<int>& Ids)
+	{
+		if (Ids.empty()) return;
+		double X = 0.0, Y = 0.0;
+		for (const int Id : Ids) { X += Find(Id)->PlaceX(); Y += Find(Id)->PlaceY(); }
+		LookAt(X / static_cast<double>(Ids.size()), Y / static_cast<double>(Ids.size()));
+	}
+
+	void Desk::Inner::TakeKind(int K, bool bAdd)
+	{
+		std::vector<int> Us;
+		for (const Piece& P : Pieces)
+			if (P.bMine && P.Heeds() && static_cast<int>(P.What) == K) Us.push_back(P.Id);
+		if (Us.empty()) { Say(std::string("None of our ") + KindWord(static_cast<Kind>(std::clamp(K, 0, 3)), true) + " answers any more."); return; }
+		const bool bTwice = LastDigit == 10 + K && Now - LastDigitAt < 0.6, bAll = Hand.size() == Us.size() && std::all_of(Us.begin(), Us.end(), [this](int Id) { return InHand(Id); });
+		LastDigit = 10 + K;
+		LastDigitAt = Now;
+		if (bTwice && !bAdd) { LookAtThem(Us); return; }
+		if (TrayOpen == K && bAll && !bAdd) { TrayOpen = -1; Ring("click"); return; }
+		Gather(Us, bAdd);
+		if (!bAdd) { TrayOpen = K; TrayFrom = 0; }
+	}
+
 	/** Those lost, gone home or out of hand leave it by themselves. */
 	void Desk::Inner::KeepHand()
 	{
@@ -768,7 +797,11 @@ namespace SeaAdmiral
 		const int N = static_cast<int>(All.size());
 		const int Id = All[static_cast<size_t>(((At0 + By) % N + N) % N)];
 		Gather({ Id }, false);
-		if (const Piece* P = Find(Id); P && P->bShown && !P->bOn && Eye == View::Fleet) LookAt(P->PlaceX(), P->PlaceY());
+		if (const Piece* P = Find(Id))
+		{
+			TrayOpen = static_cast<int>(P->What);
+			if (P->bShown && !P->bOn && Eye == View::Fleet) LookAt(P->PlaceX(), P->PlaceY());
+		}
 	}
 
 	int Desk::Inner::CountOf(bool bMine, Kind K, bool bLiveOnly) const
@@ -1629,6 +1662,18 @@ namespace SeaAdmiral
 			if (B == "plot") return "The plot, large: the whole battle from above";
 			if (B == "fold") return bFolded ? "Open the small plot" : "Fold the small plot away";
 			if (B == "pause") return bHeld ? "Go on" : "Pause";
+			if (B.compare(0, 6, "group:") == 0 && B.size() == 7)
+			{
+				const int K = std::clamp(B[6] - '0', 0, 3);
+				double Worst = 2.0;
+				for (const Piece& P : Pieces)
+					if (P.bMine && P.Live() && static_cast<int>(P.What) == K) Worst = std::min(Worst, P.Hull());
+				const std::string Who = KindWord(static_cast<Kind>(K), CountOf(true, static_cast<Kind>(K), false) != 1);
+				if (Worst > 1.5) return "Our " + Who + (Who.back() == 's' ? " are lost" : " is lost");
+				if (Who.back() != 's') return "Our " + Who + ": hull " + Percent(Worst) + (TrayOpen == K ? ". Click: put her card away" : ". Click: pick her");
+				return "Our " + Who + ": " + std::to_string(CountOf(true, static_cast<Kind>(K), true)) + " of " + std::to_string(CountOf(true, static_cast<Kind>(K), false)) + " left, the worst hull " + Percent(Worst)
+					+ (TrayOpen == K ? ". Click: put their cards away" : ". Click: pick them all, and see each");
+			}
 			if (B.compare(0, 5, "news:") == 0) return "Click to look there";
 			if (B.compare(0, 5, "look:") == 0) return "Click to look there";
 			return std::string();
@@ -1773,6 +1818,7 @@ namespace SeaAdmiral
 			Ring("click");
 			return true;
 		}
+		if (Tail("group:", V)) { if (V < 0 || V > 3 || !Crowded() || !CountOf(true, static_cast<Kind>(V), false)) return false; TakeKind(V, false); return true; }
 		if (Tail("pick:", V)) { if (!Find(V) || !Find(V)->bMine) return false; Pick(V, false); return true; }
 		if (B == "next") { Next(1); return true; }
 		if (B == "prev") { Next(-1); return true; }
@@ -1873,12 +1919,10 @@ namespace SeaAdmiral
 			LastDigit = static_cast<int>(D);
 			LastDigitAt = Now;
 			Gather(Us, bShift);
-			if (bTwice)
-			{
-				double X = 0.0, Y = 0.0;
-				for (const int Id : Us) { X += Find(Id)->PlaceX(); Y += Find(Id)->PlaceY(); }
-				LookAt(X / static_cast<double>(Us.size()), Y / static_cast<double>(Us.size()));
-			}
+			// (the number of a kind brings out its ships' own cards too)
+			for (int K = 0; K < 4 && !bShift; ++K)
+				if (KeyOf(static_cast<Kind>(K)) == Name && TrayOpen != K) { TrayOpen = K; TrayFrom = 0; }
+			if (bTwice) LookAtThem(Us);
 			return true;
 		}
 		Press(Button);
@@ -1944,6 +1988,7 @@ namespace SeaAdmiral
 			{
 				const std::string Name = On.Button;
 				if (Name.compare(0, 5, "pick:") == 0) Pick(std::atoi(Name.c_str() + 5), G.bShift || G.bChord);
+				else if (Name.compare(0, 6, "group:") == 0 && (G.bShift || G.bChord)) TakeKind(std::atoi(Name.c_str() + 6), true);
 				else Press(Name);
 			}
 			return true;
@@ -2035,6 +2080,9 @@ namespace SeaAdmiral
 		while (!Said.empty() && Now - Said.back().Born > (Said.size() > 1 ? 7.0 + Said.back().Weight : 30.0)) Said.pop_back();
 		const bool bStill = Eye != View::Fleet && !bEnded && Asking == Question::None && Now - MovedAt > 2.6 && !bWaiting;
 		Shown = std::clamp(Shown + (bStill ? -Dt * 2.0 : Dt * 5.0), 0.0, 1.0);
+		// (over the film the tray stays away till he goes for it: the picture's foot, or the whole desk of it once it is out)
+		const bool bFoot = Eye == View::Fleet || bLarge || (bPointer && My > H - (FootShown > 0.5 ? 118.0 : 58.0) && Mx < Small.At.X);
+		FootShown = std::clamp(FootShown + (bFoot ? Dt * 6.0 : -Dt * 4.0), 0.0, 1.0);
 		// The knot of the rope: at their flag as they break off, at his as he does.
 		const double Least = std::min(Near[0], Near[1]);
 		const double Knot = Broken == 1 ? 1.0 : Broken == 0 ? 0.0 : Share(0.5 + 0.5 * (Near[1] - Near[0]) / std::max(0.02, 1.0 - Least));

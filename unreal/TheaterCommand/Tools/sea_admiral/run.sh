@@ -53,6 +53,10 @@ if [ -n "${SEA_ADMIRAL_PICTURES:-}" ]; then
 20-fight-few-2560 fight-few 2560 1664 day
 21-setup-720 setup 1280 720 bright
 22-fight-18 fight-18 1920 1080 day
+26-group-18 group-18+ 1920 1080 day
+27-range-tip range-few-tips+ 1920 1080 day
+28-torpedo-tip torpedo-few-tips+ 1920 1080 day
+29-film-foot film-foot 1440 900 day
 24-orders-few fight-few+ 1920 1080 day
 25-torpedo-few torpedo-few+ 1920 1080 day
 23-chase-few chase-few 1440 900 day

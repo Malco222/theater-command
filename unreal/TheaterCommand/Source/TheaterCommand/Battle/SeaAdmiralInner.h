@@ -212,6 +212,8 @@ namespace SeaAdmiral
 	constexpr int TipCount = 8;
 	constexpr const char* TipNames[TipCount] = { "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" };
 	constexpr int TipSide = 5, TipFocus = 6, TipDodge = 7;
+	/** From so many pieces of his the tray has a card for each kind of ship instead of one for each piece. */
+	constexpr int CrowdFrom = 15;
 	/** An enemy's hull below which she is called badly hurt, and the fire of every big gun on her soonest puts her out. */
 	constexpr double HurtHull = 0.5;
 
@@ -293,6 +295,8 @@ namespace SeaAdmiral
 		std::string Toast, Banner;
 		double ToastUntil = -99.0, BannerUntil = -99.0;
 		int TrayFrom = 0, TrayFits = 99;
+		/** In a crowded tray the kind whose own ships stand beside its card (-1 none): while any of them is in hand. */
+		int TrayOpen = -1;
 
 		// ---- the end ------------------------------------------------------------------------------------------------------
 		bool bEnded = false, bFailed = false, bClosed = false;
@@ -326,6 +330,8 @@ namespace SeaAdmiral
 		double KnotAt = 0.5;
 		/** How far the film view's desk stands in the picture, 0 to 1. */
 		double Shown = 1.0;
+		/** And the tray with his orders: over the film it comes only to a pointer at the picture's foot. */
+		double FootShown = 1.0;
 		Sheet Page;
 		WordBook Book;
 		LandTags::Layout TagRoom;
@@ -380,6 +386,10 @@ namespace SeaAdmiral
 		void MarkFoe(int Id);
 		void LookAt(double X, double Y);
 		std::vector<int> Trayed() const;
+		bool Crowded() const;
+		/** All of a kind in hand, and their own cards out: a click on the kind's card, or its number. Again: the cards go in. */
+		void TakeKind(int K, bool bAdd);
+		void LookAtThem(const std::vector<int>& Ids);
 		void Send(const std::string& Command, Sent What);
 		void Engage(int Target);
 		void Steer(double X, double Y);

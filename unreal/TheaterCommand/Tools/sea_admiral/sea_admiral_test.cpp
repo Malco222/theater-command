@@ -652,8 +652,15 @@ namespace
 		Check(!Says(A.Frame(), "HAND TO THE STAFF") && Says(A.Frame(), "back to your fleet"), "at rest the film shows only the way back");
 		A.S.D.Move(600.0, 500.0);
 		A.Rest(0.5);
-		Check(A.ClickCard(1) && A.S.D.InHand() == Ids{ 1 } && A.S.D.Looking() == View::Film, "the pointer moved brings the desk back, and the tray picks in it");
 		double X = 0.0, Y = 0.0;
+		Check(Says(A.Frame(), "HAND TO THE STAFF") && Says(A.Frame(), "YOUR SHIPS") && !Says(A.Frame(), "Battleship 2") && !A.Card(1, X, Y), "the pointer moved brings the desk back, but not the tray");
+		A.S.D.Move(700.0, A.S.High() - 30.0);
+		A.Rest(0.5);
+		Check(!Says(A.Frame(), "YOUR SHIPS") && A.ClickCard(1) && A.S.D.InHand() == Ids{ 1 } && A.S.D.Looking() == View::Film, "at the picture's foot the tray comes, and picks as ever");
+		Check(A.Button("hold", X, Y), "his orders with it");
+		A.S.D.Move(700.0, 400.0);
+		A.Rest(0.6);
+		Check(!A.Button("hold", X, Y) && Says(A.Frame(), "YOUR SHIPS"), "and both go as he leaves it");
 		A.Mark(11, false, X, Y);
 		A.S.D.Press("pick:1");
 		A.Click(1, X, Y);
@@ -749,6 +756,120 @@ namespace
 		A.Rest(1.0);
 		A.Key("2");
 		Check(A.S.D.InHand() == Ids{ 3 }, "a ship lost is out of her group");
+	}
+
+	/** A large fleet: a card for each kind of ship, and those of one kind when he takes it up. */
+	void LargeFleet()
+	{
+		std::printf("A large fleet\n");
+		const auto Cards = [](const Sheet& P, const std::string& Head) { int N = 0; for (const auto& Q : P.Spots) N += P.Book->Text(Q.Name).compare(0, Head.size(), Head) == 0; return N; };
+		const auto Fill = [](Table& A, int Bb, int Cv, int Ca, int Dd)
+		{
+			std::erase_if(A.M.Ships, [](const Ship& S) { return S.bHis; });
+			int Id = 100;
+			const auto Add = [&](const char* Cls, const char* Name, int N, double Y0, int Each)
+			{
+				for (int I = 0; I < N; ++I)
+				{
+					A.M.Ships.push_back({ Id++, true, Cls, std::string(Name) + " " + std::to_string(I + 1), 10000.0 + (I - N / 2.0) * 420.0, Y0 });
+					A.M.Ships.back().Ships = A.M.Ships.back().Ships0 = Each;
+				}
+			};
+			Add("bb", "Battleship", Bb, 5000, 1);
+			Add("cv", "Carrier", Cv, 3900, 1);
+			Add("ca", "Cruiser", Ca, 5700, 1);
+			Add("dd", "Destroyers", Dd, 6100, 4);
+			A.S.D.Begin(Read(A.M.Opened()));
+			A.S.Give(Read(A.M.Text()));
+			A.Rest(0.3);
+			A.S.D.Press("begin");
+		};
+		Table A;
+		Fill(A, 6, 1, 5, 6);
+		double X = 0.0, Y = 0.0, X1 = 0.0, Y1 = 0.0;
+		Check(Cards(A.Frame(), "group:") == 4 && !A.Card(100, X, Y), "eighteen pieces: four cards, one for each kind");
+		Check(Says(A.Frame(), "Battleships") && Says(A.Frame(), "all 24") && Says(A.Frame(), "unhurt"), "how many there are, and that none is hurt");
+		A.M.Of(103).Str = 0.62;
+		A.M.Of(101).State = "gone";
+		A.Give();
+		// (a ship leaves the line at half her strength: at 0.62 she has a quarter of her hull)
+		Check(Says(A.Frame(), "5 of 6 \xC2\xB7 worst 24%"), "how many are left, and the worst hull");
+		A.Button("group:0", X, Y);
+		A.S.D.Move(X, Y);
+		Check(Says(A.Frame(), "Our battleships: 5 of 6 left, the worst hull 24%"), "in words under the pointer");
+		A.Click(0, X, Y);
+		Check(A.S.D.InHand() == Ids({ 100, 102, 103, 104, 105 }) && A.Card(103, X1, Y1), "a click takes them all in hand and brings out their own cards");
+		Check(Cards(A.Frame(), "group:") == 4, "the other kinds keep their cards");
+		A.Button("group:0", X1, Y1);
+		Check(X == X1 && Y == Y1, "and she keeps her place under his pointer");
+		A.Rest(1.0);
+		Check(A.ClickCard(103) && A.S.D.InHand() == Ids{ 103 } && A.Card(104, X1, Y1), "one of them by her card: the rest of the cards stay");
+		A.ClickOn("group:0");
+		A.Rest(1.0);
+		A.ClickOn("group:0");
+		Check(A.S.D.InHand().size() == 5 && !A.Card(103, X1, Y1), "a second click puts the cards away, the ships still in hand");
+		A.Rest(1.0);
+		A.Key("1");
+		Check(A.S.D.InHand().size() == 5 && A.Card(103, X1, Y1), "their number does the same as a click");
+		A.Key("4");
+		Check(A.S.D.InHand().size() == 6 && A.Card(112, X1, Y1) && !A.Card(103, X1, Y1), "another number, another kind");
+		A.S.D.Leave();
+		A.Key("Esc");
+		A.Frame();
+		Check(!A.Card(112, X1, Y1) && A.S.D.InHand().empty(), "nobody in hand: the cards go in by themselves");
+		A.ClickOn("group:0");
+		A.Rest(1.0);
+		A.ClickOn("group:2", 0, true);
+		Check(A.S.D.InHand().size() == 10, "Shift and a click adds a kind");
+		A.Rest(1.0);
+		A.Lx = -1.0;
+		A.Button("group:2", X, Y);
+		A.Click(0, X, Y);
+		A.Twice(X, Y);
+		Check(A.Lx >= 0.0 && A.Card(107, X1, Y1), "a quick second click goes to them, and the cards stay out");
+		A.Rest(1.0);
+		A.Key("Tab");
+		Check(A.S.D.InHand().size() == 1 && A.Card(A.S.D.InHand().front(), X1, Y1), "Tab shows whom it took");
+		for (int Id = 100; Id < 106; ++Id) A.M.Of(Id).State = "gone";
+		A.Give();
+		Check(Says(A.Frame(), "none left") && !A.Button("group:0", X, Y), "a kind that is gone says so, and is nothing to click");
+		// One tied into a group of his own: the kind has no number then, and she shows hers.
+		A.Key("4");
+		A.Rest(1.0);
+		A.ClickCard(112);
+		A.Key("7", false, true);
+		A.Key("Esc");
+		A.ClickOn("group:3");
+		int Sevens = 0;
+		const Sheet& Page = A.Frame();
+		for (const Item& I : Page.Items) Sevens += I.What == Shape::Words && I.Size == 8 && Page.WordOf(I) == "7";
+		Check(Sevens == 1, "a ship he has tied otherwise shows her own number");
+
+		Table Few;
+		Fill(Few, 4, 1, 4, 5);
+		Check(Cards(Few.Frame(), "group:") == 0 && Few.Card(100, X, Y) && !Few.S.D.Press("group:0"), "fourteen: a card for each, as ever");
+
+		// Every window, every kind open, up to more of one kind than any tray has room for.
+		bool bAll = true;
+		for (const auto& Size : { std::pair<double, double>{ 1280, 720 }, { 1440, 900 }, { 1920, 1080 }, { 1024, 768 }, { 2560, 1664 } })
+			for (const auto& Of : { std::array<int, 4>{ 6, 2, 8, 8 }, { 4, 0, 5, 9 }, { 2, 0, 0, 24 } })
+			{
+				Table W;
+				W.S.Window(Size.first, Size.second);
+				Fill(W, Of[0], Of[1], Of[2], Of[3]);
+				W.S.Cam.Over(10000.0, 5400.0, 0.0, 2600.0, 520.0, 9.0);
+				for (int K = 0; K < 4; ++K)
+				{
+					if (!Of[static_cast<size_t>(K)]) continue;
+					W.Rest(0.8);
+					bAll = bAll && W.ClickOn("group:" + std::to_string(K)) && W.S.D.InHand().size() == static_cast<size_t>(Of[static_cast<size_t>(K)]);
+					const int First = 100 + (K > 0 ? Of[0] : 0) + (K > 1 ? Of[1] : 0) + (K > 2 ? Of[2] : 0), Last = First + Of[static_cast<size_t>(K)] - 1;
+					bAll = bAll && W.Card(First, X, Y);
+					for (int Turn = 0; Turn < 9 && !W.Card(Last, X, Y); ++Turn) W.ClickOn("tray:more");
+					bAll = bAll && W.Card(Last, X, Y) && W.Button("hold", X, Y);
+				}
+			}
+		Check(bAll, "at every size of window every ship of the kind can be reached");
 	}
 
 	void Pace()
@@ -1629,7 +1750,17 @@ namespace
 		bool ClickCard(int Id, bool bShift = false)
 		{
 			double X = 0.0, Y = 0.0;
-			if (!CardOf(S.D, S.Wide(), S.High(), S.Last["sea"]["called"][std::to_string(Id).c_str()].Str(""), X, Y)) return false;
+			const std::string Called = S.Last["sea"]["called"][std::to_string(Id).c_str()].Str("");
+			if (!CardOf(S.D, S.Wide(), S.High(), Called, X, Y))
+			{
+				// (a crowded tray: the card of her kind first, which takes them all in hand; with Shift he would lose those he has)
+				int Kind = 0;
+				const Json& U = S.Last["units"];
+				for (size_t I = 0; I < U.Count(); ++I)
+					if (U.At(I)["id"].Int() == Id) { const std::string Cls = U.At(I)["extra"]["cls"].Str(""); Kind = Cls == "bb" ? 0 : Cls == "cv" ? 1 : Cls == "ca" ? 2 : 3; }
+				Go(0.7);
+				if (bShift || !ClickOn("group:" + std::to_string(Kind)) || !CardOf(S.D, S.Wide(), S.High(), Called, X, Y)) return false;
+			}
 			Click(0, X, Y, bShift);
 			return true;
 		}
@@ -1889,7 +2020,7 @@ namespace
 
 	const char* const Keys[] = { "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "H", "R", "L", "G", "F", "K", "J", "V", "I", "O", "M", "C", "Y", "N", "P", "B", "T", "W", "A", "S", "D", "Q", "E", "U", "Up", "Left", "1", "2", "3", "9", "0", "", "Z", "\xFF" };
 	const char* const Buttons[] = { "begin", "pause", "speed:1", "speed:2", "speed:4", "speed:3", "slower", "faster", "hold", "breakoff", "allbreak", "broadside", "evade", "full", "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff",
-		"yes", "no", "clear", "next", "prev", "tip", "tray:more", "tray:less", "news:0", "news:7", "news:-1", "look:3", "pick:1", "pick:99999", "pick:", "pick:x", "continue", "", "speed:", "nonsense" };
+		"yes", "no", "clear", "next", "prev", "tip", "tray:more", "tray:less", "group:0", "group:2", "group:3", "group:9", "rope", "news:0", "news:7", "news:-1", "look:3", "pick:1", "pick:99999", "pick:", "pick:x", "continue", "", "speed:", "nonsense" };
 
 	/** (bEndings: he may also say yes to what ends the battle) */
 	void Anything(Hands& H, Scene& S, bool bEndings)
@@ -2113,6 +2244,7 @@ int main(int N, char** V)
 			Orders();
 			EveryView();
 			Groups();
+			LargeFleet();
 			Pace();
 			Asks();
 			Pursuit();

@@ -205,6 +205,16 @@ int main(int N, char** V)
 		S.D.Move(X, Y);
 		Rest(S, R, 0.4);
 	}
+	else if (Moment.compare(0, 5, "group") == 0)
+	{
+		// (a large fleet's tray, the destroyers taken up)
+		Fight(390.0);
+		Behind(S, 900.0, 520.0, 13.0, 0.0, 24.0);
+		Rest(S, R, 0.6);
+		S.D.Press("group:3");
+		S.D.Leave();
+		Rest(S, R, 0.4);
+	}
 	else if (Moment == "calm")
 	{
 		Fight(300.0);
@@ -224,13 +234,14 @@ int main(int N, char** V)
 		S.D.Press("plot");
 		Rest(S, R, 0.6);
 	}
-	else if (Moment == "film" || Moment == "film-moved")
+	else if (Moment == "film" || Moment == "film-moved" || Moment == "film-foot")
 	{
 		Fight(350.0);
 		Behind(S, 600.0, 90.0, 2.0, 0.05, 30.0);
 		S.D.Press("film");
 		Rest(S, R, 4.0);
 		if (Moment == "film-moved") { S.D.Move(700.0, 500.0); Rest(S, R, 0.4); }
+		if (Moment == "film-foot") { S.D.Move(900.0, S.High() - 30.0); Rest(S, R, 0.5); }
 	}
 	else if (Moment == "ride")
 	{

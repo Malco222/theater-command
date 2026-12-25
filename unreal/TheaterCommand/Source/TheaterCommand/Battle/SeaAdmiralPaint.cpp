@@ -958,6 +958,183 @@ namespace SeaAdmiral
 
 		// ---- The foot of the picture -----------------------------------------------------------------------------------
 
+		/** The number key of a card, on its corner. */
+		void KeyBadge(Brush& B, double Cx, double Y, std::string_view Key)
+		{
+			B.Round(OnDesk + 3, Cx - 1.0, Y - 6.0, 13.0, 13.0, 3.0, Pale);
+			B.Say(OnDesk + 4, Cx + 5.5, Y + 0.5, Key, 8, true, Dark, 0.5);
+		}
+
+		/** One piece's card in the tray. */
+		void ShipCard(Desk::Inner& I, Brush& B, const Piece& P, double Cx, double Y, double W, double H)
+		{
+			const bool bHand = I.InHand(P.Id), bHot = I.InTheBox(P.Id) || (I.bPointer && I.Over.What == Under::Ship && I.Over.Piece == P.Id), bOut = !P.Live(), bGoing = P.State == Being::Routing;
+			const double Hurt = std::clamp(1.0 - (I.Now - P.HurtAt) / 1.2, 0.0, 1.0);
+			B.Round(OnDesk, Cx, Y, W, H, 4.0, bHand ? Ink{ 0x3A2E15, 0.86f } : Dark.At(bOut ? 0.35 : bHot ? 0.8 : PlateA), Hurt > 0.0 && !bHand ? Alarm.At(0.3 + 0.7 * Hurt) : bHand ? Gold : Cream.At(bHot ? 0.6 : 0.12), bHand ? 1.8 : 1.0);
+			const double A = bOut ? 0.35 : bGoing ? 0.6 : 1.0;
+			const Ink Hull0 = (bHand ? Gold : Cream).At(0.9 * A);
+			if (W >= 96.0)
+			{
+				Outline(B, OnDesk + 2, Cx + 7.0, Y + 19.0, 34.0, P.What, Hull0);
+				bool bBad = false;
+				const char* State = Plight(P, I, bBad);
+				const bool bWideCard = W >= 118.0;
+				// "Battleship 1"; on a narrower card "Battleship" is said by her outline, and her number stands by it.
+				const std::string Name = bWideCard ? P.Name : P.Name.substr(P.Name.rfind(' ') == std::string::npos ? 0 : P.Name.rfind(' ') + 1);
+				const double Nx = Cx + 47.0;
+				if (bWideCard) B.Say(OnDesk + 3, Nx, Y + 13.0, Fit(B, Name, 9, true, W - 52.0), 9, true, Cream.At(A));
+				else B.Say(OnDesk + 3, Nx, Y + 13.0, Name, 11, true, Cream.At(A));
+				const Told& O = P.bAsked ? P.Asked : P.Order;
+				const char* Doing = bOut ? (P.State == Being::Gone ? "lost" : "out") : O.What == Deed::Attack ? (P.What == Kind::Carrier ? "striking" : "engaging") : O.What == Deed::Move ? "steering" : O.What == Deed::Hold ? "holding" : O.What == Deed::Broadside ? "side-on" : O.What == Deed::Leave ? "leaving" : P.Foe >= 0 ? "firing" : "";
+				// (cards are narrow: the shorter word for it before one cut short)
+				std::string Word0 = State ? State : Doing;
+				for (int Try = 1; State && Try < 3 && B.Wide(Word0, 8, true) > Cx + W - 5.0 - Nx; ++Try) Word0 = Shorter(State, Try);
+				if (!Word0.empty()) B.Say(OnDesk + 3, Nx, Y + 26.0, Fit(B, Word0, 8, State != nullptr, Cx + W - 5.0 - Nx), 8, State != nullptr, State ? (bBad ? Alarm.At(A) : Pale.At(A)) : (P.bAsked ? Gold.At(0.6) : Cream.At(0.62 * A)));
+			}
+			else
+			{
+				const double Sw = std::min(W - 22.0, 34.0);
+				Outline(B, OnDesk + 2, Cx + 5.0, Y + 20.0, Sw, P.What, Hull0);
+				const size_t Cut0 = P.Name.rfind(' ');
+				bool bBad = false;
+				if (Plight(P, I, bBad) && bBad && !bOut) B.Tri(OnDesk + 3, Cx + W - 13.0, Y + 23.5, Cx + W - 5.0, Y + 23.5, Cx + W - 9.0, Y + 17.0, Alarm);
+				B.Say(OnDesk + 3, Cx + W - 5.0, Y + 10.5, Cut0 == std::string::npos ? P.Name.substr(0, 2) : P.Name.substr(Cut0 + 1), 9, true, Cream.At(A), 1.0);
+			}
+			Strength(B, OnDesk + 2, Cx + 6.0, Y + H - 7.0, W - 12.0, 3.4, P, Gold.At(A));
+			// (in a crowded tray the kind's own card has its number: hers only when she is tied otherwise)
+			if (P.Group > 0 && !bOut && !(I.Crowded() && !I.KeyOf(P.What).empty())) KeyBadge(B, Cx, Y, std::string(1, static_cast<char>('0' + P.Group)));
+			if (I.Lock == P.Id) B.Tri(OnDesk + 3, Cx + W / 2.0 - 5.0, Y - 7.0, Cx + W / 2.0 + 5.0, Y - 7.0, Cx + W / 2.0, Y - 1.0, Pale);
+			if (B.Fade >= 0.3)
+			{
+				Desk::Inner::Painted M;
+				M.Piece = P.Id;
+				M.At = Zone{ Cx, Y, W, H };
+				M.bCard = true;
+				I.Marks.push_back(M);
+			}
+		}
+
+		/** To the cards that found no place, at both ends of the tray. */
+		void TrayArrows(Desk::Inner& I, Brush& B, double X, double Total, double Y, double H, bool bFirst, bool bLast)
+		{
+			for (const bool bMore : { false, true })
+			{
+				const double Ax = bMore ? X + Total + 4.0 : X - 20.0;
+				const bool bOff = bMore ? bLast : bFirst;
+				B.Round(OnDesk, Ax, Y, 16.0, H, 3.0, Dark.At(PlateA));
+				const double Cy = Y + H / 2.0, Tip0 = bMore ? Ax + 12.0 : Ax + 4.0, Back = bMore ? Ax + 5.0 : Ax + 11.0;
+				B.Tri(OnDesk + 3, Back, Cy - 6.0, Back, Cy + 6.0, Tip0, Cy, Cream.At(bOff ? 0.25 : 0.9));
+				B.Spot(Ax, Y, 16.0, H, bMore ? "tray:more" : "tray:less", bOff);
+				I.Plates.push_back({ Ax, Y, 16.0, H });
+			}
+		}
+
+		/** The card of all ships of a kind: how many are left, the worst hull in words, and every hull as a stroke of its foot. */
+		void KindCard(Desk::Inner& I, Brush& B, int K, double Cx, double Y, double W, double H)
+		{
+			int Left = 0, All = 0, Pieces0 = 0, Held = 0, Heed = 0;
+			double Worst = 2.0;
+			bool bAlarm = false, bHot = false;
+			for (const Piece& P : I.Pieces)
+			{
+				if (!P.bMine || static_cast<int>(P.What) != K) continue;
+				++Pieces0;
+				All += P.Ships0;
+				Held += I.InHand(P.Id);
+				Heed += P.Heeds();
+				bHot = bHot || I.InTheBox(P.Id);
+				if (!P.Live()) continue;
+				Left += P.Ships;
+				Worst = std::min(Worst, P.Hull());
+				bAlarm = bAlarm || P.Hull() < 0.35 || (P.FishIn >= 0.0 && !P.bDodging && !P.bDodgeAsked);
+			}
+			char Name[12];
+			std::snprintf(Name, sizeof(Name), "group:%d", K);
+			bHot = bHot || B.Hot(Name);
+			const bool bOut = Left == 0, bOpen = I.TrayOpen == K, bAllHeld = Held > 0 && Held == Heed;
+			const double A = bOut ? 0.4 : 1.0;
+			B.Round(OnDesk, Cx, Y, W, H, 4.0, Held ? Ink{ 0x3A2E15, 0.86f } : Dark.At(bOut ? 0.35 : bHot ? 0.8 : PlateA), Held ? Gold.At(bAllHeld ? 1.0 : 0.6) : Cream.At(bHot ? 0.6 : 0.12), bAllHeld ? 1.8 : 1.0);
+			Outline(B, OnDesk + 2, Cx + 7.0, Y + 19.0, 34.0, static_cast<Kind>(K), (Held ? Gold : Cream).At(0.9 * A));
+			const double Nx = Cx + 47.0, Room = Cx + W - 5.0 - Nx;
+			std::string Who = KindWord(static_cast<Kind>(K), All != 1);
+			Who[0] = static_cast<char>(Who[0] - 32);
+			const std::string Count = Left < All ? std::to_string(Left) + " of " + std::to_string(All) : All == 2 ? std::string("both") : "all " + std::to_string(All);
+			char Hurt[24];
+			std::snprintf(Hurt, sizeof(Hurt), "%d%%", static_cast<int>(std::lround(std::clamp(Worst, 0.0, 1.0) * 100.0)));
+			const char* const Dot = " \xC2\xB7 ";
+			const std::string Hull0 = Worst > 0.995 ? std::string("unhurt") : (All == 1 ? "hull " : "worst ") + std::string(Hurt);
+			std::string Says = bOut ? std::string(All == 1 ? "lost" : "none left") : Heed == 0 ? std::string("breaking off") : All == 1 ? Hull0 : Count + Dot + Hull0;
+			if (B.Wide(Says, 8, false) > Room) Says = Count + Dot + Hurt;
+			// (a narrow card: her outline says the kind, and the figures alone are left)
+			const bool bWords = W >= 140.0;
+			if (bWords) B.Say(OnDesk + 3, Nx, Y + 13.0, Who, 9, true, Cream.At(A));
+			else
+			{
+				B.Say(OnDesk + 3, Nx, Y + 13.0, bOut ? std::string(All == 1 ? "lost" : "none left") : All == 1 ? std::string("1") : Count, 9, true, Cream.At(A));
+				Says = bOut ? std::string() : Heed == 0 ? std::string("leaving") : Hull0;
+			}
+			if (!Says.empty()) B.Say(OnDesk + 3, Nx, Y + 26.0, Fit(B, Says, 8, false, Room), 8, false, bAlarm && !bOut ? Ink{ 0xF0A184, 1.0f } : Cream.At(0.72 * A));
+			// Which way a click moves her ships' cards: out beside this one, or in again.
+			if (!bOut)
+			{
+				const double Tx = Cx + W - 12.0, Ty = Y + 12.5, D = bOpen ? -1.0 : 1.0;
+				B.Tri(OnDesk + 3, Tx - 2.5 * D, Ty - 4.0, Tx - 2.5 * D, Ty + 4.0, Tx + 3.0 * D, Ty, (bHot ? White : Gold).At(0.9));
+			}
+			const int Strokes = std::min(Pieces0, 16);
+			const double Gap = Strokes > 1 ? 2.0 : 0.0, One = (W - 12.0 - Gap * (Strokes - 1)) / std::max(1, Strokes);
+			int J = 0;
+			for (const Piece& P : I.Pieces)
+			{
+				if (!P.bMine || static_cast<int>(P.What) != K || J >= Strokes) continue;
+				const double Full = !P.Live() ? 0.0 : P.Ships0 > 1 ? P.Str : P.Hull(), X0 = Cx + 6.0 + J * (One + Gap);
+				B.Box(OnDesk + 2, X0, Y + H - 7.0, One, 3.4, Dark.At(0.75));
+				if (Full > 0.0) B.Box(OnDesk + 3, X0, Y + H - 7.0, One * std::max(Full, 0.08), 3.4, Full < 0.35 ? Alarm : Gold);
+				++J;
+			}
+			if (const std::string Key = I.KeyOf(static_cast<Kind>(K)); !Key.empty() && !bOut) KeyBadge(B, Cx, Y, Key);
+			B.Spot(Cx, Y, W, H, Name, bOut);
+		}
+
+		/** The tray of a large fleet: a card for each kind of ship, and to the right of them those of the ships of the kind he has taken
+		 * up. The kinds' cards keep their places whichever is open, so that a second click falls on the same one. */
+		void KindTray(Desk::Inner& I, Brush& B, double PlotLeft, double& Top, double& Middle)
+		{
+			int Of[4] = {}, Kinds = 0, Most = 0;
+			for (const Piece& P : I.Pieces)
+				if (P.bMine) ++Of[static_cast<int>(P.What)];
+			for (const int N : Of) { Kinds += N > 0; Most = std::max(Most, N); }
+			if (I.TrayOpen >= 0 && std::none_of(I.Hand.begin(), I.Hand.end(), [&I](int Id) { const Piece* P = I.Find(Id); return P && static_cast<int>(P->What) == I.TrayOpen; })) I.TrayOpen = -1;
+			const double Gap = 4.0, Apart = 10.0, Room = PlotLeft - 24.0, H = 40.0, Y = I.H - 12.0 - H;
+			// The widest cards with which the largest kind can stand open beside the others.
+			static const double Sizes[4][2] = { { 156.0, 58.0 }, { 156.0, 50.0 }, { 112.0, 54.0 }, { 112.0, 48.0 } };
+			double Kw = 112.0, Sw = 48.0, All = 1e9;
+			for (int K = 0; K < 4 && All > Room; ++K)
+			{
+				Kw = Sizes[K][0];
+				Sw = Sizes[K][1];
+				All = Kinds * (Kw + Gap) - Gap + Apart + Most * (Sw + Gap) - Gap;
+			}
+			// (no room for that: as many of them as there is place for, and an arrow to the rest)
+			const double Closed = Kinds * (Kw + Gap) - Gap;
+			const int Mine = I.TrayOpen >= 0 ? Of[I.TrayOpen] : 0, Fits = std::clamp(static_cast<int>((Room - Closed - (Closed + Apart + Mine * (Sw + Gap) - Gap > Room ? 50.0 : Apart) + Gap) / (Sw + Gap)), std::min(1, Mine), Mine);
+			I.TrayFits = std::max(1, Fits);
+			I.TrayFrom = std::clamp(I.TrayFrom, 0, Mine - Fits);
+			const double X = std::max(12.0, std::min((I.W - Closed) / 2.0, PlotLeft - 12.0 - All));
+			Top = Y;
+			Middle = I.W / 2.0;
+			double Cx = X;
+			for (int K = 0; K < 4; ++K)
+				if (Of[K]) { KindCard(I, B, K, Cx, Y, Kw, H); Cx += Kw + Gap; }
+			const double Sx = Cx - Gap + (Fits < Mine ? 26.0 : Apart), Shown0 = Fits * (Sw + Gap) - Gap;
+			int J = -1;
+			for (const Piece& P : I.Pieces)
+				if (P.bMine && static_cast<int>(P.What) == I.TrayOpen && ++J >= I.TrayFrom && J < I.TrayFrom + Fits) ShipCard(I, B, P, Sx + (J - I.TrayFrom) * (Sw + Gap), Y, Sw, H);
+			if (Fits < Mine) TrayArrows(I, B, Sx, Shown0, Y, H, I.TrayFrom == 0, I.TrayFrom + Fits >= Mine);
+			const double Total = Mine ? Sx + Shown0 - X : Closed;
+			I.TagTaken.push_back({ X, Y, X + Total, Y + H });
+			I.Plates.push_back({ X, Y - 2.0, Total, H + 14.0 });
+		}
+
 		void Tray(Desk::Inner& I, Brush& B, double PlotLeft, double& Top, double& Middle)
 		{
 			const std::vector<int> All = I.Trayed();
@@ -965,6 +1142,7 @@ namespace SeaAdmiral
 			Top = I.H - 12.0;
 			Middle = I.W / 2.0;
 			if (!N) return;
+			if (I.Crowded()) return KindTray(I, B, PlotLeft, Top, Middle);
 			const double Gap = 4.0, Room = PlotLeft - 24.0, Want = N <= 10 ? 126.0 : N <= 14 ? 98.0 : 66.0;
 			double W = std::min(Want, (Room + Gap) / N - Gap);
 			int Fits = N;
@@ -976,70 +1154,9 @@ namespace SeaAdmiral
 			X = std::max(X, Fits < N ? 32.0 : 12.0);
 			Top = Y;
 			Middle = X + Total / 2.0;
-			if (Fits < N)
-				for (const bool bMore : { false, true })
-				{
-					const double Ax = bMore ? X + Total + 4.0 : X - 20.0;
-					const bool bOff = bMore ? I.TrayFrom + Fits >= N : I.TrayFrom == 0;
-					B.Round(OnDesk, Ax, Y, 16.0, H, 3.0, Dark.At(PlateA));
-					const double Cy = Y + H / 2.0, Tip0 = bMore ? Ax + 12.0 : Ax + 4.0, Back = bMore ? Ax + 5.0 : Ax + 11.0;
-					B.Tri(OnDesk + 3, Back, Cy - 6.0, Back, Cy + 6.0, Tip0, Cy, Cream.At(bOff ? 0.25 : 0.9));
-					B.Spot(Ax, Y, 16.0, H, bMore ? "tray:more" : "tray:less", bOff);
-					I.Plates.push_back({ Ax, Y, 16.0, H });
-				}
+			if (Fits < N) TrayArrows(I, B, X, Total, Y, H, I.TrayFrom == 0, I.TrayFrom + Fits >= N);
 			for (int J = 0; J < Fits; ++J)
-			{
-				const Piece& P = *I.Find(All[static_cast<size_t>(I.TrayFrom + J)]);
-				const double Cx = X + J * (W + Gap);
-				const bool bHand = I.InHand(P.Id), bHot = I.InTheBox(P.Id) || (I.bPointer && I.Over.What == Under::Ship && I.Over.Piece == P.Id), bOut = !P.Live(), bGoing = P.State == Being::Routing;
-				const double Hurt = std::clamp(1.0 - (I.Now - P.HurtAt) / 1.2, 0.0, 1.0);
-				B.Round(OnDesk, Cx, Y, W, H, 4.0, bHand ? Ink{ 0x3A2E15, 0.86f } : Dark.At(bOut ? 0.35 : bHot ? 0.8 : PlateA), Hurt > 0.0 && !bHand ? Alarm.At(0.3 + 0.7 * Hurt) : bHand ? Gold : Cream.At(bHot ? 0.6 : 0.12), bHand ? 1.8 : 1.0);
-				const double A = bOut ? 0.35 : bGoing ? 0.6 : 1.0;
-				const Ink Hull0 = (bHand ? Gold : Cream).At(0.9 * A);
-				if (W >= 96.0)
-				{
-					Outline(B, OnDesk + 2, Cx + 7.0, Y + 19.0, 34.0, P.What, Hull0);
-					bool bBad = false;
-					const char* State = Plight(P, I, bBad);
-					const bool bWideCard = W >= 118.0;
-					// "Battleship 1"; on a narrower card "Battleship" is said by her outline, and her number stands by it.
-					const std::string Name = bWideCard ? P.Name : P.Name.substr(P.Name.rfind(' ') == std::string::npos ? 0 : P.Name.rfind(' ') + 1);
-					const double Nx = Cx + 47.0;
-					if (bWideCard) B.Say(OnDesk + 3, Nx, Y + 13.0, Fit(B, Name, 9, true, W - 52.0), 9, true, Cream.At(A));
-					else B.Say(OnDesk + 3, Nx, Y + 13.0, Name, 11, true, Cream.At(A));
-					const Told& O = P.bAsked ? P.Asked : P.Order;
-					const char* Doing = bOut ? (P.State == Being::Gone ? "lost" : "out") : O.What == Deed::Attack ? (P.What == Kind::Carrier ? "striking" : "engaging") : O.What == Deed::Move ? "steering" : O.What == Deed::Hold ? "holding" : O.What == Deed::Broadside ? "side-on" : O.What == Deed::Leave ? "leaving" : P.Foe >= 0 ? "firing" : "";
-					// (cards are narrow: the shorter word for it before one cut short)
-					std::string Word0 = State ? State : Doing;
-					for (int Try = 1; State && Try < 3 && B.Wide(Word0, 8, true) > Cx + W - 5.0 - Nx; ++Try) Word0 = Shorter(State, Try);
-					if (!Word0.empty()) B.Say(OnDesk + 3, Nx, Y + 26.0, Fit(B, Word0, 8, State != nullptr, Cx + W - 5.0 - Nx), 8, State != nullptr, State ? (bBad ? Alarm.At(A) : Pale.At(A)) : (P.bAsked ? Gold.At(0.6) : Cream.At(0.62 * A)));
-				}
-				else
-				{
-					const double Sw = std::min(W - 22.0, 34.0);
-					Outline(B, OnDesk + 2, Cx + 5.0, Y + 20.0, Sw, P.What, Hull0);
-					const size_t Cut0 = P.Name.rfind(' ');
-					bool bBad = false;
-					if (Plight(P, I, bBad) && bBad && !bOut) B.Tri(OnDesk + 3, Cx + W - 13.0, Y + 23.5, Cx + W - 5.0, Y + 23.5, Cx + W - 9.0, Y + 17.0, Alarm);
-					B.Say(OnDesk + 3, Cx + W - 5.0, Y + 10.5, Cut0 == std::string::npos ? P.Name.substr(0, 2) : P.Name.substr(Cut0 + 1), 9, true, Cream.At(A), 1.0);
-				}
-				Strength(B, OnDesk + 2, Cx + 6.0, Y + H - 7.0, W - 12.0, 3.4, P, Gold.At(A));
-				if (P.Group > 0 && !bOut)
-				{
-					char G[4] = { static_cast<char>('0' + P.Group), 0, 0, 0 };
-					B.Round(OnDesk + 3, Cx - 1.0, Y - 6.0, 13.0, 13.0, 3.0, Pale);
-					B.Say(OnDesk + 4, Cx + 5.5, Y + 0.5, G, 8, true, Dark, 0.5);
-				}
-				if (I.Lock == P.Id) B.Tri(OnDesk + 3, Cx + W / 2.0 - 5.0, Y - 7.0, Cx + W / 2.0 + 5.0, Y - 7.0, Cx + W / 2.0, Y - 1.0, Pale);
-				if (B.Fade >= 0.3)
-				{
-					Desk::Inner::Painted M;
-					M.Piece = P.Id;
-					M.At = Zone{ Cx, Y, W, H };
-					M.bCard = true;
-					I.Marks.push_back(M);
-				}
-			}
+				ShipCard(I, B, *I.Find(All[static_cast<size_t>(I.TrayFrom + J)]), X + J * (W + Gap), Y, W, H);
 			I.TagTaken.push_back({ X, Y, X + Total, Y + H });
 			I.Plates.push_back({ X, Y - 2.0, Total, H + 14.0 });
 		}
@@ -1640,8 +1757,24 @@ namespace SeaAdmiral
 				B.Spot(Px, Py, Pw, 24.0, "fold");
 				PlotLeft = Px;
 			}
-			Tray(*this, B, PlotLeft, Foot, Middle);
-			Orders(*this, B, PlotLeft, Middle, Foot);
+			// Over the film the tray and the orders keep out of the picture: a small word at its foot, and they come to the pointer there.
+			// (first the one is gone, then the other comes: they have the same place)
+			if (FootShown < 0.45 && !bEnded)
+			{
+				B.Fade = Shown * (1.0 - FootShown / 0.45);
+				const double Tw = B.Wide("YOUR SHIPS", 9, true), Ww = Tw + 34.0, Tx = (W - Ww) / 2.0, Ty = H - 12.0 - 22.0;
+				B.Plate(OnDesk, Tx, Ty, Ww, 22.0, 5.0, 0.42, Cream.At(0.08));
+				B.Say(OnDesk + 3, Tx + 10.0, Ty + 11.0, "YOUR SHIPS", 9, true, Cream.At(0.8));
+				B.Tri(OnDesk + 3, Tx + Ww - 17.0, Ty + 14.0, Tx + Ww - 8.0, Ty + 14.0, Tx + Ww - 12.5, Ty + 7.5, Gold);
+			}
+			Foot = H - 40.0;
+			B.Fade = Shown * std::clamp((FootShown - 0.5) * 2.0, 0.0, 1.0);
+			if (B.Fade > 0.02)
+			{
+				Tray(*this, B, PlotLeft, Foot, Middle);
+				Orders(*this, B, PlotLeft, Middle, Foot);
+			}
+			B.Fade = bEnded ? 0.0 : Shown;
 			if (bLarge) Plot(*this, B, true);
 		}
 		else BannerLine(*this, B, Foot = 30.0);
