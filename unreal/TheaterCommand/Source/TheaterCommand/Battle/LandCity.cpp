@@ -78,7 +78,8 @@ namespace LandScape
 			KStrike = 46,   // a shell's strike in a paved street: the setts torn up round a shallow hole and thrown about
 			KVillaB0 = 47,  // the suburbs' second house, square under a pyramid roof: holed, burnt, half fallen, whole (no two
 			                // neighbours the same house)
-			KSlots = 51
+			KSlots = 51,
+			KWreckOver = 51 // (the row "citywrecks" only) an open car thrown on its side
 		};
 
 		enum Clut : int
@@ -2739,6 +2740,7 @@ namespace LandScape
 				Pt = PaintsOf(Sty);
 				Pt.bCoursed = F.Tried("citywalls");
 				Pt.bWindowsFar = F.Tried("cityfar");
+				bWrecks = F.Tried("citywrecks");
 				// (the open ground's grass by the climate: a worn green in the temperate north, straw by the Mediterranean, the
 				// east's steppe grass, the tropics' lush)
 				if (std::strcmp(C, "desert") == 0) Grass = Rgb(176, 156, 116);
@@ -3136,7 +3138,10 @@ namespace LandScape
 
 			// ---------------------------------------------------------------- the kit (built here, no file)
 
-			const char* Folder() const override { return ""; }
+			/** With the row "citywrecks" the burnt-out cars and the lorry are models of their own (Content/Models/City, made by
+			 * tools/city-wrecks out of the game's own vehicles), and some of the cars lie on their side. */
+			const char* Folder() const override { return bWrecks ? "City" : ""; }
+			static bool IsWreck(int K) { return K == KWreck || K == KWreckOver || K == KLorry; }
 			const char* KitName(int K) const override
 			{
 				static const char* const RowNames[16] = { "CityRow2Holed", "CityRow2Gutted", "CityRow2Half", "CityRow2Stump", "CityRow3Holed", "CityRow3Gutted",
@@ -3180,10 +3185,11 @@ namespace LandScape
 				case KVillaB0 + 1: return "CityVillaSquareBurnt";
 				case KVillaB0 + 2: return "CityVillaSquareHalf";
 				case KVillaB0 + 3: return "CityVillaSquareWhole";
+				case KWreckOver: return bWrecks ? "CityCarWreckOver" : nullptr;
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return K >= 0 && K < KSlots; }
+			bool KitBuilt(int K) const override { return K >= 0 && K < KSlots && !(bWrecks && IsWreck(K)); }
 			bool KitLow(int K) const override { return K == KScatter || K == KStrike; }
 
 			/** Whether a slot is a building (three levels, drawn as a house). */
@@ -3264,7 +3270,8 @@ namespace LandScape
 				case KStump: ShellTree(W, Key, Lod, true); break;
 				case KLamp: Lamp(W, false); break;
 				case KLampBent: Lamp(W, true); break;
-				case KWreck: Wreck(W, Key, Lod); break;
+				case KWreck:
+				case KWreckOver: Wreck(W, Key, Lod); break;
 				case KBarricade: Barricade(W, Ours, Key, Lod); break;
 				case KHedgehog: Hedgehog(W, Key); break;
 				case KWire: WireCoil(W, Key, Lod); break;
@@ -3317,7 +3324,24 @@ namespace LandScape
 				else if (K == KHeap || K == KBarricade) Stands(0.4f, 0.4f, 0.6f, 0.0f);
 				else if (K == KLorry || K == KTram) Stands(0.5f, 0.5f, 0.6f, 0.0f);
 				else if (K == KShellTree || K == KStump) Stands(0.5f, 0.5f, 0.1f, 0.3f);
-				else if (K == KWreck) Stands(0.5f, 0.5f, 0.55f, 0.0f);
+				else if (K == KWreck || K == KWreckOver) Stands(0.5f, 0.5f, 0.55f, 0.0f);
+				// (a wreck read from its file: its middle level, and its few plain blocks only where they are a dozen pixels high)
+				if (bWrecks && IsWreck(K) && !M.Mid.Empty())
+				{
+					M.MidFrom = K == KLorry ? 75.0f : 60.0f;
+					M.FarFrom = K == KLorry ? 240.0f : 180.0f;
+					M.Class = LandField::BaseMesh::Draw::Big;
+				}
+			}
+
+			/** With the row, which way a wreck was going (half of them the other way along the street) and which car it is, by
+			 * the place alone: what else stands in the city stays where it was. */
+			void Vary(int& Kind, double& Yaw, double X, double Y) const
+			{
+				if (!bWrecks || !IsWreck(Kind)) return;
+				const uint64_t Here = Hash(Hash(Seed ^ 0x3EC5ull, static_cast<uint64_t>(std::llround(X * 4.0))), static_cast<uint64_t>(std::llround(Y * 4.0)));
+				if (Unit(Hash(Here, 1)) < 0.5) Yaw += Pi;
+				if (Kind == KWreck && Unit(Hash(Here, 2)) < 0.35) Kind = KWreckOver;
 			}
 
 			// ---------------------------------------------------------------- what stands on it
@@ -3613,12 +3637,14 @@ namespace LandScape
 						if (U2 < 0.125)
 						{
 							// (a burnt-out car, now and then a lorry, on the widest a tram)
-							const int Kind = U2 < 0.07 ? KWreck : U2 < 0.105 || Half < 5.5 ? KLorry : KTram;
+							int Kind = U2 < 0.07 ? KWreck : U2 < 0.105 || Half < 5.5 ? KLorry : KTram;
 							const double In = Kind == KTram ? 2.0 : 1.6;
 							const double X = Ln[K].first + Nx * (Half - In) * Side2, Y = Ln[K].second + Ny * (Half - In) * Side2;
 							const double Turn = R.Range(-0.4, 0.4);
-							const double Yaw = std::atan2(Dy, Dx) + (Kind == KTram ? 0.25 * Turn : Turn);
-							if (Quarter(X, Y) > 0 && H.Free(X, Y, Kind == KWreck ? 2.2 : 3.0)) H.Plant(KitOf(Kind), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+							double Yaw = std::atan2(Dy, Dx) + (Kind == KTram ? 0.25 * Turn : Turn);
+							const double Room = Kind == KWreck ? 2.2 : 3.0;
+							Vary(Kind, Yaw, X, Y);
+							if (Quarter(X, Y) > 0 && H.Free(X, Y, Room)) H.Plant(KitOf(Kind), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
 						}
 						// (a shell's strike in the avenue's setts)
 						const double U3 = R.Next();
@@ -3726,7 +3752,12 @@ namespace LandScape
 											const int Kind = U < 0.05 ? KWreck : U < 0.075 ? KLorry : (U < 0.11 && bTramLine && Q == 2) ? KTram : -1;
 											const double X = MX + AX * Across, Y = MY + AY * Across;
 											if (Kind >= 0 && std::fabs(Across) < 0.5 * G.Street - (Kind == KWreck ? 1.0 : 1.4) && H.Free(X, Y, Kind == KWreck ? 2.2 : 3.0))
-												H.Plant(KitOf(Kind), X, Y, Ang + (Kind == KTram ? 0.2 * Turn : Turn), 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+											{
+												int Which = Kind;
+												double Yaw = Ang + (Kind == KTram ? 0.2 * Turn : Turn);
+												Vary(Which, Yaw, X, Y);
+												H.Plant(KitOf(Which), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+											}
 										}
 										// a shell's strike in the setts, more where the city is most broken
 										{
@@ -3765,6 +3796,7 @@ namespace LandScape
 		private:
 			Style Sty = North;
 			Paints Pt;
+			bool bWrecks = false; // (the row "citywrecks")
 			Tone Grass;
 			double CX = 0.0, CY = 0.0;
 			Grid Main, Old, Suburb;
