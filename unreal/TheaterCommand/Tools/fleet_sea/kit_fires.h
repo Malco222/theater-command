@@ -142,10 +142,11 @@ namespace KitFires
 			std::string Error;
 			if (!LandJson::Parse(Text.str(), Parsed, Error) || !Pictures.Read(Picture)) { return false; }
 			Book.Walk(Parsed, "");
-			if (!Over.empty())
+			std::string One;
+			for (std::stringstream Each(Over); std::getline(Each, One, ',');)
 			{
-				// (a recipe laid over it, as FBattleEffects::LayOver lays one)
-				std::ifstream File2(Over);
+				// (the recipes laid over it, each over the last, as FBattleEffects::LayOver lays them)
+				std::ifstream File2(One);
 				std::stringstream Text2;
 				Text2 << File2.rdbuf();
 				LandJson::Json Laid2;

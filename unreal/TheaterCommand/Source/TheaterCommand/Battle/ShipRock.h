@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 /**
@@ -32,8 +33,18 @@ namespace ShipRock
 		Near,     // a bomb in the sea close beside her
 		Boom,     // her own petrol or bombs going up on her deck
 		Magazine, // the end of her
+		HeavyShell,  // a battleship's shell (the sea battles': 280 mm and up)
+		MediumShell, // a cruiser's
+		LightShell,  // a destroyer's
 		Count
 	};
+
+	/** The blow a scene's word for a hit names ("torpedo", "dive", "shell_heavy", ...): any other word, a level bomber's bomb. */
+	inline Blow BlowOf(const std::string& Strike)
+	{
+		return Strike == "torpedo" ? Blow::Torpedo : Strike == "dive" ? Blow::Bomb : Strike == "shell_heavy" ? Blow::HeavyShell
+			: Strike == "shell_medium" ? Blow::MediumShell : Strike == "shell_light" ? Blow::LightShell : Blow::HeavyBomb;
+	}
 
 	/** The ship, metres. */
 	struct Body
@@ -77,6 +88,12 @@ namespace ShipRock
 			{ 1.1, 0.4, 0.2, 0.22 },   // Near
 			{ 0.45, 0.25, -0.08, 0.14 }, // Boom
 			{ 5.0, 2.4, 1.4, 0.55 },   // Magazine
+			// (a shell pushes her the way it was going, and little: a ton of steel at 500 m a second rolls a ship of 26,000 tons
+			// a sixth of a degree, one of 2,000 four and a half. Drawn stronger than that on a great ship, or nobody would see
+			// that she was struck, and weaker on a small one, whose thin sides it goes through)
+			{ 0.95, 0.35, -0.08, 0.34 }, // HeavyShell
+			{ 0.32, 0.14, -0.03, 0.16 }, // MediumShell
+			{ 0.08, 0.04, 0.0, 0.05 },   // LightShell
 		};
 		return All[static_cast<int>(What)];
 	}
@@ -149,8 +166,10 @@ namespace ShipRock
 		const double Light = 26000.0 / Tons(Ship);
 		const double Share = std::clamp(Hit.Share, 0.0, 3.0), Along = std::clamp(2.0 * Hit.Along, -1.0, 1.0);
 		const double Side = Hit.Side > 0.0 ? 1.0 : Hit.Side < 0.0 ? -1.0 : 0.0;
-		// (under the water it lifts the side it struck: she lurches away from it. On her deck it bears that side down)
-		const bool bLifts = Hit.What == Blow::Torpedo || Hit.What == Blow::Near || Hit.What == Blow::Magazine;
+		// (under the water it lifts the side it struck: she lurches away from it. On her deck it bears that side down. A shell
+		// comes in from that side over her waterline, and pushes her over away from it)
+		const bool bShell = Hit.What == Blow::HeavyShell || Hit.What == Blow::MediumShell || Hit.What == Blow::LightShell;
+		const bool bLifts = Hit.What == Blow::Torpedo || Hit.What == Blow::Near || Hit.What == Blow::Magazine || bShell;
 		const double Tr = RollSeconds(Ship), Tp = PitchSeconds(Ship);
 		Out.List = (bLifts ? -Side : Side) * Share * M.Roll * std::pow(Light, 0.36) * Swing(Since, Tr, 0.11);
 		Out.Trim = (bLifts ? 1.0 : -1.0) * Along * Share * M.Pitch * std::pow(Light, 0.45) * Swing(Since, Tp, 0.2);
@@ -178,7 +197,10 @@ namespace ShipRock
 			Hits.erase(std::remove_if(Hits.begin(), Hits.end(), [&](const Strike& H) { return H.At > Hit.At + 1.0 || Hit.At - H.At > Forgotten; }), Hits.end());
 			if (Hits.size() >= Most)
 			{
-				Hits.erase(Hits.begin());
+				// (the one she feels least by now, never the oldest whatever it was: in a long gun action a torpedo's roll would
+				// have ended at once under a dozen near misses)
+				const auto Left = [&Hit](const Strike& H) { return H.Share * Of(H.What).Roll * std::exp(-0.07 * (Hit.At - H.At)); };
+				Hits.erase(std::min_element(Hits.begin(), Hits.end(), [&Left](const Strike& A, const Strike& B) { return Left(A) < Left(B); }));
 			}
 			Hits.push_back(Hit);
 		}

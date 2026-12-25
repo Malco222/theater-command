@@ -167,18 +167,21 @@ public:
 	void SetFlags(bool bOn);
 	/**
 	 * How a ship lost to fire burns from here on (the air battle's, before SetShips, with the filmed fire on: the row
-	 * "flyGroundFire"; AIR-SCENE.md item 152). On: her whole length burns, along her deck and out of her sides, under one
+	 * "flyGroundFire"; AIR-SCENE.md item 152; and the fleet action's, row "seastruck", where she takes it with her until her way
+	 * is off her). On: her whole length burns, along her deck and out of her sides, under one
 	 * wall of black smoke that grows from the first moment, with her fuel and her bombs going up along her as it takes
-	 * hold, and leaves a finer ship's deck burnt. Off, or never called, as by the fleet action: five fires on her deck and
-	 * a grown column over them, as ever.
+	 * hold, and leaves a finer ship's deck burnt. Off, or never called: five fires on her deck and a grown column over them, as
+	 * ever. bSteel (the fleet action's): and every burst on a ship is one on her steel, also those in her bow or down in her,
+	 * which the looks otherwise lay as a shell in the ground under her.
 	 */
-	void SetWholeFires(bool bOn) { bWholeFires = bOn; }
+	void SetWholeFires(bool bOn, bool bSteel = false) { bWholeFires = bOn; bSteelHits = bSteel; }
 	/**
 	 * Every ship that nobody steers rocks when she is struck, and rides the swell on the open sea (AIR-SCENE.md item 171;
 	 * Battle/ShipRock.h). Off as it comes: she lies as still as a pier, as she did. A ship under way (Steer) is moved by
-	 * whoever steers her, with it or without.
+	 * whoever steers her, with it or without. bUnderWayToo (the fleet action's, row "searock"): a blow rocks her as well, on
+	 * top of how she is steered, whose own ride on the sea is left alone.
 	 */
-	void SetRocking(bool bOn) { bRocking = bOn; }
+	void SetRocking(bool bOn, bool bUnderWayToo = false) { bRocking = bOn; bRockUnderWay = bOn && bUnderWayToo; }
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
 	void NearMiss(const FVector& WorldAt, double Kilos, double Now);
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
@@ -272,6 +275,9 @@ public:
 	/** Ship Id's length (metres), the level way her bow points (world), and whether she lies in harbour (land within
 	 * two kilometres); false if there is no such ship. */
 	bool ShipLie(int32 Id, double& OutLong, FVector& OutBow, bool& bOutHarbour) const;
+	/** How ship Id lies as she is drawn now: leaning, rocking, settled, or in two parts (FShipLooks::InWorld puts a place of
+	 * hers into the world from it, on whichever part it stands). False if there is no such ship. */
+	bool LieNow(int32 Id, FShipLie& Out) const;
 	/** The model ship Id is drawn with: the battle modeller's file ("Ships/Submarine_GER"; empty: the kit's code-built
 	 * miniature) and the stretch fitting it took (along, across, up). False for a ship not laid. */
 	bool ShipModel(int32 Id, FString& OutFile, FVector& OutStretch) const;
@@ -317,6 +323,8 @@ public:
 	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
 	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
 	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** Whether that is a ship ablaze along her whole length (SetWholeFires), whose fire goes where she goes. */
+	bool BurnsWhole(int32 Id) const { const FShip* Ship = Ships.Find(Id); return Ship && Ship->Booms >= 0 && OilLit.Contains(Id); }
 	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
 	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
 	void LightOil(int32 Id, double Now);
@@ -353,6 +361,7 @@ private:
 		FStageShip Given;
 		TObjectPtr<UProceduralMeshComponent> Hull = nullptr;
 		TObjectPtr<UProceduralMeshComponent> Fore = nullptr; // the bow's half, once she has broken in two
+		bool bTorn = false;      // (and it was her magazine that tore her: ShipTorn has how her two parts lie)
 		FVector Base = FVector::ZeroVector; // local, at her waterline amidships
 		double Yaw = 0.0;                   // degrees: her model's bow (-X) put along her heading
 		double Long = 100.0, Beam = 12.0, High = 20.0; // metres
@@ -374,6 +383,9 @@ private:
 		bool bUnderWay = false;
 		double WayList = 0.0, WayTrim = 0.0;
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
+		FVector Goes = FVector::ZeroVector; // how fast she goes, in the world, units a second (Advance), from where she was at GoesAt
+		FVector GoesFrom = FVector::ZeroVector;
+		double GoesAt = -1.0;
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
@@ -381,6 +393,8 @@ private:
 		ShipRock::Lean Lay;       // (SetRocking) and how she was last laid for them
 		double BurnsSince = -1.0; // (BurnWhole) the battle's time her fire broke out, to run along her; under 0: it does not run
 		double BurnsFrom = 0.0;   // and where: a share of half her length from the fire's own middle, her bow plus (ShipFireRun)
+		double BurnsDeck = 0.0;   // the deck it burns on, over her waterline (metres, in her own frame)
+		bool bBurnsGoing = false; // a ship under way takes it with her (RideWhole)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -521,7 +535,9 @@ private:
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
 	bool bWholeFires = false; // (SetWholeFires)
+	bool bSteelHits = false;
 	bool bRocking = false;    // (SetRocking)
+	bool bRockUnderWay = false;
 	/** (SetRocking.) What a blow is to ShipRock, and the ship it struck told of it; and every such ship laid as she lies now. */
 	void Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share = 1.0);
 	void RockShips(double Now);
@@ -530,6 +546,8 @@ private:
 	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
 	 * of her (-TheaterShipFireAtOnce: all of her at once, as it was). */
 	void BurnWhole(FShip& Ship, double Now);
+	/** (Advance.) The fire of one that still moves, laid where she is now. */
+	void RideWhole(FShip& Ship);
 	static double WholeShift(int32 Id);
 	/** (Advance.) What goes off along a ship as her fire reaches it. */
 	void Explosions(FShip& Ship, double Now);
@@ -585,6 +603,8 @@ private:
 	/** (SetFineShips.) A finer ship's parts drawn in a form: false where its mesh is not in hand. */
 	bool DrawFine(FShip& Ship, ShipFineCore::Form Which);
 	void Blast(FShip& Ship, bool bBig, double Now);
+	/** Her model cut in two at her Cut: her hull keeps what is abaft it, her Fore takes what is forward of it. */
+	void PartHull(FShip& Ship);
 
 	FVector2D StageToBoard(const FVector2D& Stage) const;
 	FVector2D BoardToStage(const FVector2D& Board) const;

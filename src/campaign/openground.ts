@@ -21,8 +21,8 @@
 // The dear part is the forecast of an attack, about a millisecond each. It is reckoned once for a province, not once for
 // an army, and kept until the corps that could fight there change: so it is paid as the month opens, and an order costs
 // again only for the provinces next to it.
-import { STACK, type Corps, type Game, type Region } from './types';
-import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, storesEnd } from './game';
+import type { Corps, Game, Region } from './types';
+import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, roomForAll, storesEnd } from './game';
 import { SIGHT, sightOf } from './intel';
 import { guardFor } from './leftempty';
 import { blocked } from './rivers';
@@ -234,13 +234,14 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     spare.set(x.a.reg, spareOf(x.a).filter((c) => c !== able[0]));
   }
   // The rest of an army goes along, to the goal of its own that has the most against it, unless an attack from where it
-  // stands looks fair: then only the corps that take the ground go, and the rest are left for the attack.
+  // stands looks fair: then only the corps that take the ground go, and the rest are left for the attack. How many a
+  // place takes is asked where every march asks it (game.ts roomForAll), so an island is never offered more than it holds.
   const waits = new Set<number>();
   for (const a of new Set(by.values())) {
     if (fairFor(g, me, a, air, asked)?.what) { if (spareOf(a).length) waits.add(a.reg); continue; }
     const mine = [...by].filter(([, x]) => x.reg === a.reg).map(([j]) => j);
     for (const c of spareOf(a)) {
-      const to = mine.filter((j) => given.get(j)!.length < STACK && open.get(j)!.some((x) => x.a.reg === a.reg && x.can.includes(c))).sort((p, q) => (beside(q).weight - weight(g, given.get(q)!)) - (beside(p).weight - weight(g, given.get(p)!)) || p - q)[0];
+      const to = mine.filter((j) => roomForAll(g, g.regions[j], [...given.get(j)!, c]) && open.get(j)!.some((x) => x.a.reg === a.reg && x.can.includes(c))).sort((p, q) => (beside(q).weight - weight(g, given.get(q)!)) - (beside(p).weight - weight(g, given.get(p)!)) || p - q)[0];
       if (to !== undefined) given.get(to)!.push(c);
     }
   }

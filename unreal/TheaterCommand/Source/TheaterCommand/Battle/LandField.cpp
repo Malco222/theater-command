@@ -599,7 +599,8 @@ namespace LandField
 		std::vector<LandHouse::Spec> HouseModels;
 		int HouseSlot0 = 0;
 		/** A house slot that stands for a region's kit it set down as a thing (the east's burnt-out houses): that kit's slot (-1
-		 * none) and the scale it was planted at, so the slot keeps the thing's shape in sight. */
+		 * none; HouseIsChimney the steppe's burnt-out cottage) and the scale it was planted at, so the slot keeps the thing's shape in sight. */
+		static constexpr int HouseIsChimney = 1000;
 		std::vector<int> HouseFrom;
 		std::vector<double> HouseFromScale, HouseFromScaleZ;
 		std::vector<V2> WayA, WayB;
@@ -909,6 +910,9 @@ namespace LandField
 		/** Metres from a place to the nearest cow path's edge (less than nothing on it; a lot where none is near). */
 		double CowPath(double X, double Y) const;
 		void MakePlants();
+		int EastSlot(const LandHouse::Spec& S);
+		void FaceLane(House& H) const;
+		void RuinLook(const KitSpot& K, LandHouse::Spec& S) const;
 		void MakeYoung();
 		/** What grows along a river with a level of its own (on trial, "riverwater"): willow scrub and brambles in thickets, old
 		 * pollards leaning over the water, in the north; scrub alone in the south; nothing on a town's quays or in the desert.
@@ -5097,6 +5101,64 @@ namespace LandField
 		return Off;
 	}
 
+	/** An east house's model among HouseModels (LandHouse's Kinds 7 to 9): the one built already like it, else a new one; its
+	 * plinth as deep as the deepest of its houses needs. -1 where the kit's slots are all taken. */
+	int Ground::Impl::EastSlot(const LandHouse::Spec& S)
+	{
+		int Slot = -1;
+		for (size_t J = 0; J < HouseModels.size(); ++J)
+		{
+			const LandHouse::Spec& O = HouseModels[J];
+			if (O.Kind == S.Kind && O.Long == S.Long && O.Deep == S.Deep && O.Roof == S.Roof && O.Hurt == S.Hurt && O.Key == S.Key) Slot = static_cast<int>(J);
+		}
+		if (Slot < 0 && HouseSlot0 + static_cast<int>(HouseModels.size()) < KitSlots)
+		{
+			Slot = static_cast<int>(HouseModels.size());
+			HouseModels.push_back(S);
+		}
+		if (Slot >= 0) HouseModels[static_cast<size_t>(Slot)].Below = std::max(HouseModels[static_cast<size_t>(Slot)].Below, S.Below);
+		return Slot;
+	}
+
+	/** A house turned end for end where need be, so its door, or its gable where it stands gable on, faces the nearest lane. */
+	void Ground::Impl::FaceLane(House& H) const
+	{
+		double Best = 1e18;
+		V2 Near = H.C;
+		for (const Lane& Ln : Lanes)
+			for (const V2& Q : Ln.P)
+			{
+				const double D2 = (Q.X - H.C.X) * (Q.X - H.C.X) + (Q.Y - H.C.Y) * (Q.Y - H.C.Y);
+				if (D2 < Best)
+				{
+					Best = D2;
+					Near = Q;
+				}
+			}
+		const double Dx = (Near.X - H.C.X) * std::cos(H.Yaw) + (Near.Y - H.C.Y) * std::sin(H.Yaw);
+		const double Dy = -(Near.X - H.C.X) * std::sin(H.Yaw) + (Near.Y - H.C.Y) * std::cos(H.Yaw);
+		if (std::fabs(Dx) > std::fabs(Dy) ? Dx < 0.0 : Dy < 0.0) H.Yaw += Pi;
+	}
+
+	/** A burnt-out house's look, one of four by where it stands, and how far its ash bed's skirt runs down past the ground's fall
+	 * under its footprint. */
+	void Ground::Impl::RuinLook(const KitSpot& K, LandHouse::Spec& S) const
+	{
+		S.Hurt = 0;
+		const uint64_t Where = Hash(static_cast<uint64_t>(std::llround(K.P.X * 8.0)) ^ 0x5EEDull, static_cast<uint64_t>(std::llround(K.P.Y * 8.0)));
+		const uint64_t Look = static_cast<uint64_t>(std::min(3.0, 4.0 * Unit(Hash(Where, 0x1D8B))));
+		S.Key = Hash(0xEA57ull + static_cast<uint64_t>(S.Kind * 4 + S.Roof), Look);
+		const double Cy = std::cos(K.Yaw), Sy = std::sin(K.Yaw), Mid = Top(K.P.X, K.P.Y, nullptr);
+		double Low = Mid;
+		for (int A = -1; A <= 1; A += 2)
+			for (int Bq = -1; Bq <= 1; Bq += 2)
+			{
+				const double U = (0.5 * S.Long + 0.55) * A, V = (0.5 * S.Deep + 0.55) * Bq;
+				Low = std::min(Low, Top(K.P.X + U * Cy - V * Sy, K.P.Y + U * Sy + V * Cy, nullptr));
+			}
+		S.Below = std::clamp(Mid - Low + 0.3, 0.6, 5.0);
+	}
+
 	/**
 	 * What grows: along every bank its shrubs (hawthorn, blackthorn, hazel, holly, elder) in clumps a couple of metres
 	 * apart, sometimes thin enough to see through, brambles at its feet, and every so often a tall tree (some hedges a
@@ -5133,36 +5195,11 @@ namespace LandField
 					const uint64_t Look = static_cast<uint64_t>(std::min(3.0, 4.0 * Unit(Hash(H.Key, 0x1D8A))));
 					S.Key = Hash(0xEA57ull + static_cast<uint64_t>(S.Kind * 4 + S.Roof), Look);
 					S.Below = std::max(1.0, H.Floor - H.Foot);
-					int Slot = -1;
-					for (size_t J = 0; J < HouseModels.size(); ++J)
-					{
-						const LandHouse::Spec& O = HouseModels[J];
-						if (O.Kind == S.Kind && O.Long == S.Long && O.Deep == S.Deep && O.Roof == S.Roof && O.Hurt == S.Hurt && O.Key == S.Key) Slot = static_cast<int>(J);
-					}
-					if (Slot < 0 && HouseSlot0 + static_cast<int>(HouseModels.size()) < KitSlots)
-					{
-						Slot = static_cast<int>(HouseModels.size());
-						HouseModels.push_back(S);
-					}
+					const int Slot = EastSlot(S);
 					if (Slot < 0) continue;
-					HouseModels[static_cast<size_t>(Slot)].Below = std::max(HouseModels[static_cast<size_t>(Slot)].Below, S.Below);
 					H.Model = Slot;
 					H.KitB = static_cast<Base>(static_cast<int>(Base::Kit0) + HouseSlot0 + Slot);
-					double Best = 1e18;
-					V2 Near = H.C;
-					for (const Lane& Ln : Lanes)
-						for (const V2& Q : Ln.P)
-						{
-							const double D2 = (Q.X - H.C.X) * (Q.X - H.C.X) + (Q.Y - H.C.Y) * (Q.Y - H.C.Y);
-							if (D2 < Best)
-							{
-								Best = D2;
-								Near = Q;
-							}
-						}
-					const double Dx = (Near.X - H.C.X) * std::cos(H.Yaw) + (Near.Y - H.C.Y) * std::sin(H.Yaw);
-					const double Dy = -(Near.X - H.C.X) * std::sin(H.Yaw) + (Near.Y - H.C.Y) * std::cos(H.Yaw);
-					if (std::fabs(Dx) > std::fabs(Dy) ? Dx < 0.0 : Dy < 0.0) H.Yaw += Pi;
+					FaceLane(H);
 					++Count.HouseModels;
 				}
 				// (and a region's kit it set down as a thing but builds as a house of its own size: the east's burnt-out
@@ -5174,33 +5211,10 @@ namespace LandField
 					const int K = static_cast<int>(RK.K.B) - static_cast<int>(Base::Kit0);
 					LandHouse::Spec S;
 					if (K < 0 || K >= KitSlots || !Rg->KitHouse(K, S) || !Asked(S)) continue;
-					S.Hurt = 0;
-					const uint64_t Where = Hash(static_cast<uint64_t>(std::llround(RK.K.P.X * 8.0)) ^ 0x5EEDull, static_cast<uint64_t>(std::llround(RK.K.P.Y * 8.0)));
-					const uint64_t Look = static_cast<uint64_t>(std::min(3.0, 4.0 * Unit(Hash(Where, 0x1D8B))));
-					S.Key = Hash(0xEA57ull + static_cast<uint64_t>(S.Kind * 4 + S.Roof), Look);
-					const double Cy = std::cos(RK.K.Yaw), Sy = std::sin(RK.K.Yaw), Mid = Top(RK.K.P.X, RK.K.P.Y, nullptr);
-					double Low = Mid;
-					for (int A = -1; A <= 1; A += 2)
-						for (int Bq = -1; Bq <= 1; Bq += 2)
-						{
-							const double U = (0.5 * S.Long + 0.55) * A, V = (0.5 * S.Deep + 0.55) * Bq;
-							Low = std::min(Low, Top(RK.K.P.X + U * Cy - V * Sy, RK.K.P.Y + U * Sy + V * Cy, nullptr));
-						}
-					S.Below = std::clamp(Mid - Low + 0.3, 0.6, 5.0);
-					int Slot = -1;
-					for (size_t J = 0; J < HouseModels.size(); ++J)
-					{
-						const LandHouse::Spec& O = HouseModels[J];
-						if (O.Kind == S.Kind && O.Long == S.Long && O.Deep == S.Deep && O.Roof == S.Roof && O.Hurt == S.Hurt && O.Key == S.Key) Slot = static_cast<int>(J);
-					}
-					if (Slot < 0 && HouseSlot0 + static_cast<int>(HouseModels.size()) < KitSlots)
-					{
-						Slot = static_cast<int>(HouseModels.size());
-						HouseModels.push_back(S);
-					}
+					RuinLook(RK.K, S);
+					const int Slot = EastSlot(S);
 					if (Slot < 0) continue;
 					const size_t Sl = static_cast<size_t>(Slot);
-					HouseModels[Sl].Below = std::max(HouseModels[Sl].Below, S.Below);
 					if (HouseFrom.size() < HouseModels.size())
 					{
 						HouseFrom.resize(HouseModels.size(), -1);
@@ -5692,24 +5706,70 @@ namespace LandField
 		if (Sp)
 		{
 			Rng R(Seed ^ 0x6417);
+			// (with "wallwork" the cottages and the burnt-out ones are LandHouse's own, as the east's villages have them: eight
+			// looks of the cottage and four of the ruin, each on the floor and at the place the kit's stood)
+			if (bWallWork)
+			{
+				for (House& H : Houses)
+				{
+					if (!H.bKit) continue;
+					LandHouse::Spec S;
+					S.Kind = 8;
+					S.Roof = 1;
+					S.Hurt = 0;
+					S.Long = H.Long;
+					S.Deep = H.Deep;
+					S.Key = Hash(0xEA57ull + static_cast<uint64_t>(S.Kind * 4 + S.Roof), static_cast<uint64_t>(std::min(7.0, 8.0 * Unit(Hash(H.Key, 0x1D8A)))));
+					S.Below = std::max(1.0, H.Floor - H.Foot);
+					H.Model = EastSlot(S);
+					if (H.Model < 0) continue;
+					FaceLane(H);
+					++Count.HouseModels;
+				}
+			}
 			for (const House& H : Houses)
 			{
 				if (!H.bKit) continue;
-				std::vector<Placed>& L = Inst[static_cast<size_t>(Base::Khata)];
+				const Base Is = H.Model >= 0 ? static_cast<Base>(static_cast<int>(Base::Kit0) + HouseSlot0 + H.Model) : Base::Khata;
+				std::vector<Placed>& L = Inst[static_cast<size_t>(Is)];
 				const size_t Was = L.size();
 				const double TintR = R.Range(0.96, 1.03);
 				const double TintG = R.Range(0.96, 1.02);
 				const double TintB = R.Range(0.95, 1.02);
-				Plant(Base::Khata, H.C.X, H.C.Y, H.Yaw, 1.0, 1.0, Tint8(TintR, TintG, TintB));
-				if (L.size() > Was) L.back().Z = static_cast<float>(H.Floor - 0.13); // (its plinth on the highest ground under it)
+				Plant(Is, H.C.X, H.C.Y, H.Yaw, 1.0, 1.0, Tint8(TintR, TintG, TintB));
+				if (L.size() > Was) L.back().Z = static_cast<float>(H.Floor - (H.Model >= 0 ? 0.1 : 0.13)); // (its plinth on the highest ground under it)
 			}
 			for (const KitSpot& K : Kits)
 			{
 				const double TintR = R.Range(0.95, 1.04);
 				const double TintG = R.Range(0.95, 1.03);
 				const double TintB = R.Range(0.94, 1.03);
-				Plant(K.B, K.P.X, K.P.Y, K.Yaw, K.Scale, K.ScaleZ, Tint8(TintR, TintG, TintB));
+				int Ruin = -1;
+				if (bWallWork && K.B == Base::Chimney)
+				{
+					LandHouse::Spec S;
+					S.Kind = 9;
+					S.Roof = 1;
+					S.Long = 9.18; // (the cottage's own, as the farm lays it)
+					S.Deep = 6.46;
+					RuinLook(K, S);
+					Ruin = EastSlot(S);
+					if (Ruin >= 0 && HouseFrom.size() < HouseModels.size())
+					{
+						HouseFrom.resize(HouseModels.size(), -1);
+						HouseFromScale.resize(HouseModels.size(), 1.0);
+						HouseFromScaleZ.resize(HouseModels.size(), 1.0);
+					}
+					if (Ruin >= 0) HouseFrom[static_cast<size_t>(Ruin)] = HouseIsChimney;
+				}
+				if (Ruin >= 0)
+				{
+					Plant(static_cast<Base>(static_cast<int>(Base::Kit0) + HouseSlot0 + Ruin), K.P.X, K.P.Y, K.Yaw, 1.0, 1.0, Tint8(TintR, TintG, TintB));
+					++Count.HouseModels;
+				}
+				else Plant(K.B, K.P.X, K.P.Y, K.Yaw, K.Scale, K.ScaleZ, Tint8(TintR, TintG, TintB));
 			}
+			if (bWallWork) Count.HouseKinds = static_cast<int>(HouseModels.size());
 			if (Sp->HasRail())
 			{
 				std::vector<std::pair<double, double>> At;
@@ -6777,7 +6837,7 @@ namespace LandField
 			const double Yaw = 2.0 * Pi * Unit(Seed), Tip = 0.7 * (Unit(Mix(Seed ^ 1)) - 0.5), Roll = 0.7 * (Unit(Mix(Seed ^ 2)) - 0.5);
 			const V3 X = Unit3(V3{ std::cos(Yaw), std::sin(Yaw), Tip }), Y = Unit3(Cross(V3{ -Roll * X.Y, Roll * X.X, 1.0 }, X)), Z = Cross(X, Y);
 			const Col Top = Scaled(C, 1.12);
-			B.Of = OfRubble;
+			B.Of = OfHewn;
 			B.Box(O, X * Size, Y * (Size * (0.55 + 0.35 * Unit(Mix(Seed ^ 3)))), Z * (Size * (0.35 + 0.3 * Unit(Mix(Seed ^ 4)))), C, false, &Top);
 		}
 
@@ -8006,7 +8066,7 @@ namespace LandField
 			{
 				const V3 O = W(Broken * (0.5 * Long + 1.0), R.Range(-0.8, 0.8), Floor - 0.25);
 				const Col Down = Sd.bPlank ? Sd.Fallen : L.Stone;
-				if (H.bAsh) Heap(B, Laid, O, 2.6, 0.45 * Deep + 0.8, 1.25, H.Yaw, Down, Sd.bThatch ? Rgb(92, 84, 72) : L.Roof, H.Key ^ 0x61, H.bWork ? OfRubble : OfNone);
+				if (H.bAsh) Heap(B, Laid, O, 2.6, 0.45 * Deep + 0.8, 1.25, H.Yaw, Down, Sd.bThatch ? Rgb(92, 84, 72) : L.Roof, H.Key ^ 0x61, !H.bWork ? OfNone : Sd.bThatch ? OfLoose : OfRubble);
 				else Mound(B, O, 2.4, 0.45 * Deep + 0.8, 1.0, H.Yaw, Down, H.Key ^ 0x61);
 			}
 			// The roof: two slopes of panels with their thickness, overhanging the walls; a hole or a broken end where hit.
@@ -11450,8 +11510,12 @@ namespace LandField
 			LandHouse::Spec Hs = HouseModels[K];
 			if (Hs.Kind >= 7 && SnowLay) Hs.Snow = SnowIs;
 			// (over risen ground a shelled house's fallen stones reach down as far as its plinth does, or their rim hung clear)
-			if (bRolling) Hs.HeapBelow = std::max(Hs.HeapBelow, Hs.Below);
+			if (bRolling || bWallWork) Hs.HeapBelow = std::max(Hs.HeapBelow, Hs.Below);
+			// (each point told what it is made of, "wallwork"; else as it was, smooth paint)
+			Hs.bWork = bWallWork;
 			LandHouse::Build(Hs, L);
+			if (!bWallWork)
+				for (Mesh* One : { &L.Near, &L.Mid, &L.Far }) std::vector<uint8_t>().swap(One->Marks);
 			M.Near = std::move(L.Near);
 			M.Mid = std::move(L.Mid);
 			M.Far = std::move(L.Far);
@@ -11522,15 +11586,31 @@ namespace LandField
 				(K < 3 ? SlabMean[K] : SlabRg[K - 3]) = Col{ std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
 			}
 		for (BaseMesh& B : Bases) Measure(B);
+		// (what the things men built are made of, for their surface: "wallwork"; without it nothing is said)
+		for (BaseMesh& B : Bases)
+			for (Mesh* One : { &B.Near, &B.Mid, &B.Far })
+			{
+				if (!bWallWork) std::vector<uint8_t>().swap(One->Marks);
+				else if (!One->Marks.empty()) One->Marks.resize(One->Points(), OfNone);
+			}
 		// (a burnt-out house in sight as the kit's thing it stands for was: the same shape, its stove and chimney, not its
 		// whole footprint; the size it was planted at kept)
 		for (size_t K = 0; K < HouseFrom.size() && K < HouseModels.size(); ++K)
 		{
 			if (HouseFrom[K] < 0) continue;
-			const BaseMesh& Was = Bases[static_cast<size_t>(Base::Kit0) + static_cast<size_t>(HouseFrom[K])];
+			const bool bSteppes = HouseFrom[K] == HouseIsChimney;
+			const BaseMesh& Was = Bases[bSteppes ? static_cast<size_t>(Base::Chimney) : static_cast<size_t>(Base::Kit0) + static_cast<size_t>(HouseFrom[K])];
 			BaseMesh& M = Bases[static_cast<size_t>(Base::Kit0) + static_cast<size_t>(HouseSlot0) + K];
-			if (!Was.bSight || M.Height <= 0.0f || M.Radius <= 0.0f) continue;
+			if (!(Was.bSight || bSteppes) || M.Height <= 0.0f || M.Radius <= 0.0f) continue;
 			M.bSight = true;
+			if (bSteppes)
+			{
+				// (the shares LandSight knows the kit's chimney by)
+				M.SightMid = M.SightHalf = 0.5f * Was.Height / M.Height;
+				M.SightAcross = 0.12f * Was.Radius / M.Radius;
+				M.SightTrunk = 0.0f;
+				continue;
+			}
 			M.SightMid = static_cast<float>(Was.SightMid * Was.Height * HouseFromScaleZ[K] / M.Height);
 			M.SightHalf = static_cast<float>(Was.SightHalf * Was.Height * HouseFromScaleZ[K] / M.Height);
 			M.SightAcross = static_cast<float>(Was.SightAcross * Was.Radius * HouseFromScale[K] / M.Radius);

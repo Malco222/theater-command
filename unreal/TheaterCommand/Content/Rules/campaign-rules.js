@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3190d9803 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1eb663527 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -71986,11 +71986,19 @@
     return out;
   }
   var keptBeside = /* @__PURE__ */ new WeakMap();
+  var sidesOf = (g2, me) => {
+    let w = "", a = "";
+    for (const n in g2.nations) if (n !== me) {
+      if (atWar(g2, me, n)) w += `${n}.`;
+      else if (allied(g2, me, n)) a += `${n}.`;
+    }
+    return `${w}/${a}`;
+  };
   function frontsOf2(g2, me, seen2, bound3, eve) {
     let ground = 0;
     for (const r of g2.regions) if (r.ctrl === me) ground = Math.imul(ground, 31) + r.id | 0;
     for (const c of g2.corps) if (c.nat === me && !c.dead && g2.regions[c.reg].ctrl !== me) ground = Math.imul(ground, 31) + c.reg * 7 + c.id | 0;
-    const mark3 = `${g2.turn}|${g2.reports.length}|${ground}|${eve ? [...eve].join() : ""}`;
+    const mark3 = `${g2.turn}|${g2.reports.length}|${ground}|${sidesOf(g2, me)}|${eve ? [...eve].join() : ""}`;
     let book3 = keptBeside.get(g2);
     if (!book3) keptBeside.set(g2, book3 = /* @__PURE__ */ new Map());
     let list10 = book3.get(mark3);
@@ -72037,7 +72045,7 @@
     return out;
   }
   var spareBehind = (f) => Math.max(0, (f.weight > 0 ? RESERVE_BEHIND : RESERVE_QUIET) - f.held.filter(fights).length - f.coming.length);
-  var roomAt = (g2, f, more, c) => (f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET)) && roomForAll(g2, g2.regions[f.region], [...f.coming, ...more, c]);
+  var takesOneMore = (g2, f, more, c) => (f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET)) && roomForAll(g2, g2.regions[f.region], [...f.coming, ...more, c]);
   function joined2(g2, me, from2) {
     const out = new Uint8Array(g2.regions.length), walk2 = [...from2];
     for (const id of from2) out[id] = 1;
@@ -72051,8 +72059,9 @@
   var keptNow = /* @__PURE__ */ new WeakMap();
   var keptCoast = /* @__PURE__ */ new WeakMap();
   function coastAsks(g2, me, reg, go, seen2) {
+    const when2 = `${g2.turn}|${sidesOf(g2, me)}`;
     let kept8 = keptCoast.get(g2);
-    if (!kept8 || kept8.turn !== g2.turn) keptCoast.set(g2, kept8 = { turn: g2.turn, by: /* @__PURE__ */ new Map() });
+    if (!kept8 || kept8.when !== when2) keptCoast.set(g2, kept8 = { when: when2, by: /* @__PURE__ */ new Map() });
     const key10 = `${reg}|${go.map((c) => c.id).join(".")}|${g2.regions[reg].units.length}`, had = kept8.by.get(key10);
     if (had !== void 0) return had;
     const bare2 = leftBehind(g2, me, go, -1, seen2);
@@ -72074,7 +72083,7 @@
       if (c.nat !== me || c.dead) continue;
       h = Math.imul(h, 31) + c.id * 7 + c.reg * 1009 + (c.town !== void 0 ? 3 : 0) + (c.job ? 5 : 0) + (c.joint ? 11 : 0) + Math.round(c.str * 20) + (g2.flags[`march:${c.id}`] ?? 0) * 17 + (g2.flags[`held:${c.id}`] ?? 0) * 19 + (g2.flags[`stood:${c.id}`] ?? 0) * 23 | 0;
     }
-    return `${g2.turn}|${g2.reports.length}|${g2.waits?.length ?? 0}|${g2.flags[`st:quay:${me}`] ?? 0}|${h}`;
+    return `${g2.turn}|${g2.reports.length}|${sidesOf(g2, me)}|${g2.waits?.length ?? 0}|${g2.flags[`st:quay:${me}`] ?? 0}|${h}`;
   }
   function reservesOf(g2, seen2, named8 = []) {
     const me = g2.human;
@@ -72122,7 +72131,7 @@
     let fronts2 = frontsOf2(g2, me, seen2, bound3, null);
     let pool = pools(new Set(fronts2.map((f) => f.region)));
     const probe2 = [...pool.values()][0]?.[0];
-    const open4 = (fs) => probe2 ? fs.filter((f) => roomAt(g2, f, [], probe2)) : fs;
+    const open4 = (fs) => probe2 ? fs.filter((f) => takesOneMore(g2, f, [], probe2)) : fs;
     let room2 = open4(fronts2), road = joined2(g2, me, fronts2.map((f) => f.region));
     if (![...pool.keys()].some((reg) => road[reg])) {
       const at6 = aimedAt(g2, me), border3 = at6.size ? frontsOf2(g2, me, seen2, bound3, at6) : [];
@@ -72136,7 +72145,7 @@
     }
     const coasts = coastsNamed(g2, me).filter((id) => !fronts2.some((f) => f.region === id)), guard = (id) => [...g2.regions[id].units, ...g2.regions[id].garr ?? []].some((u) => u.kind !== "fort" && allied(g2, u.nat, me) && realUnit(u));
     for (const id of coasts) if (probe2 && !guard(id)) room2.push({ region: id, war: true, foes: 0, weight: 0, dark: false, held: [], coming: bound3.get(id) ?? [], coast: true });
-    room2 = room2.filter((f) => !f.coast || roomAt(g2, f, [], probe2));
+    room2 = room2.filter((f) => !f.coast || takesOneMore(g2, f, [], probe2));
     const leaving2 = /* @__PURE__ */ new Set(), waiting3 = [];
     const quick2 = (c) => c.kind === "arm" || c.kind === "mot" ? 1 : 0;
     const light = (a, b) => Number(realUnit(b)) - Number(realUnit(a)) || quick2(a) - quick2(b) || a.divs * a.str - b.divs * b.str || a.id - b.id;
@@ -72212,7 +72221,7 @@
     let places6 = 0;
     if (probe2) for (const f of room2) {
       const more = [];
-      while (more.length < 5 && roomAt(g2, f, more, probe2)) more.push(probe2);
+      while (more.length < 5 && takesOneMore(g2, f, more, probe2)) more.push(probe2);
       places6 += more.length;
     }
     fronts2.sort(thin);
@@ -72268,7 +72277,7 @@
           for (const c of left) {
             const w = way(c, f.region);
             if (!w || best && (w.months > best.months || w.months === best.months && w.cost >= best.cost)) continue;
-            if (roomAt(g2, f, had, c)) best = w;
+            if (takesOneMore(g2, f, had, c)) best = w;
           }
           if (!best) continue;
           there2.push(best);
@@ -72288,7 +72297,7 @@
         const x = rows[a][i], y = rows[b][k], fa = fronts2[a], fb = fronts2[b];
         const p = way(y.c, fa.region), q = way(x.c, fb.region);
         if (!p || !q || p.cost + q.cost >= x.cost + y.cost || Math.max(p.months, q.months) > Math.max(x.months, y.months)) continue;
-        if (!roomAt(g2, fa, rows[a].filter((z) => z !== x).map((z) => z.c), y.c) || !roomAt(g2, fb, rows[b].filter((z) => z !== y).map((z) => z.c), x.c)) continue;
+        if (!takesOneMore(g2, fa, rows[a].filter((z) => z !== x).map((z) => z.c), y.c) || !takesOneMore(g2, fb, rows[b].filter((z) => z !== y).map((z) => z.c), x.c)) continue;
         rows[a][i] = p;
         rows[b][k] = q;
         moved = true;
@@ -149397,7 +149406,7 @@
       }
       const mine6 = [...by2].filter(([, x]) => x.reg === a.reg).map(([j]) => j);
       for (const c of spareOf2(a)) {
-        const to = mine6.filter((j) => given3.get(j).length < STACK && open4.get(j).some((x) => x.a.reg === a.reg && x.can.includes(c))).sort((p, q) => beside(q).weight - weight7(g2, given3.get(q)) - (beside(p).weight - weight7(g2, given3.get(p))) || p - q)[0];
+        const to = mine6.filter((j) => roomForAll(g2, g2.regions[j], [...given3.get(j), c]) && open4.get(j).some((x) => x.a.reg === a.reg && x.can.includes(c))).sort((p, q) => beside(q).weight - weight7(g2, given3.get(q)) - (beside(p).weight - weight7(g2, given3.get(p))) || p - q)[0];
         if (to !== void 0) given3.get(to).push(c);
       }
     }

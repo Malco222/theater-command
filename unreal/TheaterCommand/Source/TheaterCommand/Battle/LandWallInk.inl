@@ -12,6 +12,8 @@
 //          4 slates or shingles            5 flat clay tiles                    6 thatch           7 boards, up the face
 //          8 charred wood                  9 broken stuff: rubble, a wall's core, a lump          10 setts
 //          11 cut stone: a coping, a row of slabs      12 wood, one plank or beam   13 sacking        14 cut stone, one block
+//          15 lime render: rain-streaked, chipped to its undercoat, no clay under it                  16 wood that lies level
+//          17 loose stuff: ash, dust, dug earth, a few stones and bits of brick in it
 // It says what paint lies there (Paint, in the vertex colours' own numbers), how the face leans (Lean, added to the mesh's
 // facing: the field's east, north and up) and how dull it is (Rough, times the ink's own).
 // The pictures are Tools/land_look/make_wall_textures.py's: T_LandStone (Stone) and T_LandDaub (Daub).
@@ -20,6 +22,16 @@ struct LandWallLook
 	float3 Paint;
 	float3 Lean;
 	float Rough;
+};
+
+// One stone of a heap: how far inside its edge the place lies (metres, less than nothing beside it), its two numbers, and
+// which way its nearest edge is.
+struct LandWallStone
+{
+	float In;
+	float Tone;
+	float Odd;
+	float2 To;
 };
 
 struct LandWallFns
@@ -59,13 +71,61 @@ struct LandWallFns
 		return saturate((Half - D) / F + 0.5f) * saturate(2.0f * Half / F);
 	}
 
+	// (where the stone of a cell lies from the place asked for, in cells; each row stands on its own from the last)
+	float2 Lies(float2 P, float Row, float Next)
+	{
+		float X = P.x + 0.5f * Row + 0.4f * Lot(Row, 17.0f);
+		float Col = floor(X - 0.5f) + Next;
+		return Two(Col + 0.5f + 0.52f * (Lot(Col, Row + 31.0f) - 0.5f) - X, Row + 0.5f + 0.52f * (Lot(Col + 71.0f, Row) - 0.5f) - P.y);
+	}
+	float2 Numbers(float2 P, float Row, float Next, float Salt)
+	{
+		float Col = floor(P.x + 0.5f * Row + 0.4f * Lot(Row, 17.0f) - 0.5f) + Next;
+		return Two(Lot(Col + Salt, Row + 5.0f), Lot(Col + 113.0f, Row + Salt));
+	}
+	// (from a stone at N to one at K: how far off their common edge is)
+	float Edge(float2 N, float2 K)
+	{
+		float X = K.x - N.x, Y = K.y - N.y;
+		return 0.5f * (K.x * K.x + K.y * K.y - N.x * N.x - N.y * N.y) / max(sqrt(X * X + Y * Y), 0.0001f);
+	}
+	/* Broken stones thrown on a heap, one size of them: straight-edged and many-sided, as stone breaks. Of the four that lie
+	 * about the place, the nearest, and the nearest of the edges it has in common with the others. */
+	LandWallStone Stone1(float2 Place, float Cell, float Few, float Salt)
+	{
+		float2 P = Two(Place.x / Cell, Place.y / Cell);
+		float Row = floor(P.y - 0.5f);
+		float2 A = Lies(P, Row, 0.0f), B = Lies(P, Row, 1.0f), C = Lies(P, Row + 1.0f, 0.0f), D = Lies(P, Row + 1.0f, 1.0f);
+		float DA = A.x * A.x + A.y * A.y, DB = B.x * B.x + B.y * B.y, DC = C.x * C.x + C.y * C.y, DD = D.x * D.x + D.y * D.y;
+		float Up = min(DC, DD) < min(DA, DB) ? 1.0f : 0.0f;
+		float Next = Up > 0.5f ? (DD < DC ? 1.0f : 0.0f) : (DB < DA ? 1.0f : 0.0f);
+		float2 N = Up > 0.5f ? (Next > 0.5f ? D : C) : (Next > 0.5f ? B : A);
+		// (the other three: the one beside it, and the two of the other row)
+		float2 K1 = Up > 0.5f ? (Next > 0.5f ? C : D) : (Next > 0.5f ? A : B);
+		float2 K2 = Up > 0.5f ? A : C, K3 = Up > 0.5f ? B : D;
+		float E1 = Edge(N, K1), E2 = Edge(N, K2), E3 = Edge(N, K3), E = min(E1, min(E2, E3));
+		float2 K = E1 <= E ? K1 : E2 <= E ? K2 : K3;
+		float X = K.x - N.x, Y = K.y - N.y, Long = max(sqrt(X * X + Y * Y), 0.0001f);
+		float2 No = Numbers(P, Row + Up, Next, Salt);
+		LandWallStone Out;
+		// (no stone fills its room, and in some rooms lies none)
+		Out.In = (E - 0.035f - 0.13f * No.x) * Cell - (No.y > Few ? 9.0f : 0.0f);
+		Out.Tone = No.x;
+		Out.Odd = No.y / Few;
+		Out.To = Two(X / Long, Y / Long);
+		return Out;
+	}
+
+	// (how dark it is beside a stone: under one side of it more than under the other, so it stands up out of the heap)
+	float Beside(LandWallStone S, float Reach) { return saturate(1.0f + S.In / Reach) * (0.62f + 0.38f * (0.6f * S.To.x - 0.8f * S.To.y)); }
+
 	// At: the place in metres, east, north and up; Facing: the mesh's own; Ax, Ay: how At changes over the picture's pixel;
 	// Own: the point's paint. How: how strong the relief is, how much of the wash is gone, how far stone from stone in tone, 0.
 	LandWallLook Look(float3 At, float3 Facing, float3 Ax, float3 Ay, float Code, float3 Own, float4 How, LT_TEXTURE(Stone), LT_TEXTURE(Daub))
 	{
 		float What = floor(Code * 31.875f), Said = Code > 0.99f ? 0.0f : 1.0f;
-		float Lime = Is(What, 0.0f), Field = Is(What, 1.0f), Block = Is(What, 2.0f), Brick = Is(What, 3.0f), Slate = Is(What, 4.0f), Tile = Is(What, 5.0f);
-		float Thatch = Is(What, 6.0f), Wood = Is(What, 12.0f), Hewn = Is(What, 14.0f), Board = Is(What, 7.0f) + Wood, Char = Is(What, 8.0f), Broken = Is(What, 9.0f), Sett = Is(What, 10.0f), Cut = Is(What, 11.0f) + Hewn, Sack = Is(What, 13.0f);
+		float Lime = Is(What, 0.0f), Coat = Is(What, 15.0f), Field = Is(What, 1.0f), Block = Is(What, 2.0f), Brick = Is(What, 3.0f), Slate = Is(What, 4.0f), Tile = Is(What, 5.0f);
+		float Thatch = Is(What, 6.0f), Lying = Is(What, 16.0f), Wood = Is(What, 12.0f) + Lying, Hewn = Is(What, 14.0f), Board = Is(What, 7.0f) + Wood, Char = Is(What, 8.0f), Loose = Is(What, 17.0f), Broken = Is(What, 9.0f) + Loose, Sett = Is(What, 10.0f), Cut = Is(What, 11.0f) + Hewn, Sack = Is(What, 13.0f);
 		// (one plank or one block: its grain and no joints)
 		float Many = 1.0f - Wood - Hewn;
 		// (snow lies on it: nothing of it shows)
@@ -79,26 +139,38 @@ struct LandWallFns
 		float2 Uv = Two(lerp(At.x * Way.x + At.y * Way.y, At.x, Flat), lerp(At.z * Steep, At.y, Flat));
 		float2 Gx = Two(lerp(Ax.x * Way.x + Ax.y * Way.y, Ax.x, Flat), lerp(Ax.z * Steep, Ax.y, Flat));
 		float2 Gy = Two(lerp(Ay.x * Way.x + Ay.y * Way.y, Ay.x, Flat), lerp(Ay.z * Steep, Ay.y, Flat));
+		// (a beam, a joist, a log of a wall lies along it, and its grain with it)
+		float Across = Lying * (1.0f - Flat);
+		Uv = Two(lerp(Uv.x, Uv.y, Across), lerp(Uv.y, Uv.x, Across));
+		Gx = Two(lerp(Gx.x, Gx.y, Across), lerp(Gx.y, Gx.x, Across));
+		Gy = Two(lerp(Gy.x, Gy.y, Across), lerp(Gy.y, Gy.x, Across));
 		float2 Foot = Two(abs(Gx.x) + abs(Gy.x), abs(Gx.y) + abs(Gy.y));
 
 		// The pictures. Stones: at their size; squared blocks larger, char's cracks far smaller, broken stuff its own way. Two
 		// places of the one picture, changing over along a wandering line, or it would come round every 2.4 m.
-		float Size = 0.41667f * (1.0f + Block * -0.32f + Char * 5.5f + Broken * 0.9f);
+		float Size = 0.41667f * (1.0f + Block * -0.32f + Char * 5.5f + Broken * 2.1f);
 		float4 Clouds = LT_READ_LOD(Daub, Two(Uv.x * 0.043f + 0.31f, Uv.y * 0.061f), 3.0f), Wide = LT_READ_LOD(Daub, Two(Uv.x * 0.0117f, Uv.y * 0.0171f + 0.47f), 4.0f);
 		float Cloud = Clouds.z - 0.5f, Broad = Wide.z - 0.5f;
-		float2 S = Two(Uv.x * Size, Uv.y * Size), Sx = Two(Gx.x * Size, Gx.y * Size), Sy = Two(Gy.x * Size, Gy.y * Size);
 		float Over = saturate(Cloud * 30.0f + 0.5f);
-		// (of broken stuff the second is turned a quarter round: no courses in a heap)
-		float2 S2 = Two(lerp(S.x, -S.y, Broken) + 0.371f, lerp(S.y, S.x, Broken) + 0.613f), S2x = Two(lerp(Sx.x, -Sx.y, Broken), lerp(Sx.y, Sx.x, Broken)), S2y = Two(lerp(Sy.x, -Sy.y, Broken), lerp(Sy.y, Sy.x, Broken));
-		float4 L = LT_READ(Stone, S, Sx, Sy), M = LT_READ(Stone, S2, S2x, S2y);
-		Over = lerp(Over, 0.5f, Broken);
+		// (broken stuff lies in no courses: its two are turned askew, the second larger, and whichever has a stone there lies on
+		// top of the other)
+		float C1 = 1.0f - 0.18f * Broken, S1 = 0.5724f * Broken, C2 = 1.0f - 1.66f * Broken, S2 = 0.7513f * Broken, Size2 = Size * (1.0f - 0.36f * Broken);
+		float4 L = LT_READ(Stone, Two((C1 * Uv.x + S1 * Uv.y) * Size, (C1 * Uv.y - S1 * Uv.x) * Size), Two((C1 * Gx.x + S1 * Gx.y) * Size, (C1 * Gx.y - S1 * Gx.x) * Size), Two((C1 * Gy.x + S1 * Gy.y) * Size, (C1 * Gy.y - S1 * Gy.x) * Size));
+		float4 M = LT_READ(Stone, Two((C2 * Uv.x + S2 * Uv.y) * Size2 + 0.371f, (C2 * Uv.y - S2 * Uv.x) * Size2 + 0.613f), Two((C2 * Gx.x + S2 * Gx.y) * Size2, (C2 * Gx.y - S2 * Gx.x) * Size2), Two((C2 * Gy.x + S2 * Gy.y) * Size2, (C2 * Gy.y - S2 * Gy.x) * Size2));
+		Over = lerp(Over, saturate((M.w - L.w) * 3.0f + (M.z - L.z) * 2.0f + 0.5f), Broken);
+		// (their relief turned back as they were turned)
+		float Lx = L.x - 0.5f, Ly = L.y - 0.5f, Mx = M.x - 0.5f, My = M.y - 0.5f;
+		L.x = 0.5f + C1 * Lx - S1 * Ly;
+		L.y = 0.5f + C1 * Ly + S1 * Lx;
+		M.x = 0.5f + C2 * Mx - S2 * My;
+		M.y = 0.5f + C2 * My + S2 * Mx;
 		L = L + (M + L * -1.0f) * Over;
 		// Daub at its size; straw and wood drawn out along the slope or the board.
 		float2 Run = Two(0.3125f * (1.0f + 5.0f * Thatch + 4.6f * Board + 1.3f * Broken + 0.9f * (Slate + Tile + Cut)), 0.3125f * (1.0f - 0.68f * Thatch - 0.70f * Board + 1.3f * Broken + 0.9f * (Slate + Tile + Cut)));
 
 		// What is laid piece by piece: how long and how high a piece is, its bond, its joint.
-		float High = 0.075f * Brick + 0.125f * Slate + 0.155f * Tile + 3.1f * Board + 0.115f * Sett + 40.0f * Cut + (Lime + Field + Block + Thatch + Char + Broken + Sack);
-		float Long = 0.235f * Brick + 0.21f * Slate + 0.17f * Tile + 0.205f * Board + 0.15f * Sett + 0.92f * Cut + (Lime + Field + Block + Thatch + Char + Broken + Sack);
+		float High = 0.075f * Brick + 0.125f * Slate + 0.155f * Tile + 3.1f * Board + 0.115f * Sett + 40.0f * Cut + (Lime + Coat + Field + Block + Thatch + Char + Broken + Sack);
+		float Long = 0.235f * Brick + 0.21f * Slate + 0.17f * Tile + 0.205f * Board + 0.15f * Sett + 0.92f * Cut + (Lime + Coat + Field + Block + Thatch + Char + Broken + Sack);
 		float Gap = 0.0055f * Brick + 0.0025f * Slate + 0.002f * Tile + 0.0045f * Board + 0.009f * Sett + 0.004f * Cut;
 		float Laid = Brick + Slate + Tile + Board + Sett + Cut;
 		// (boards stand side by side, each broken off at its own height; the others lie in rows, each row on its own from the last)
@@ -127,6 +199,14 @@ struct LandWallFns
 		float3 Clay = float3(0.560f, 0.480f, 0.375f) * (clamp(Light * 1.55f, 0.10f, 1.10f) * (1.0f + 0.60f * Fine));
 		float3 Washed = Own * (1.0f + Speak * (0.42f * Fine + 0.34f * Cloud));
 		float3 Paint = Mixed(Washed * (1.0f - 0.20f * Rim), Clay, 0.88f * Bare);
+		// Render: lime and sand floated on, harder than the wash. The rain runs down it in streaks, the frost lifts it in chips,
+		// lighter at their broken edge and grey with old mortar within; it weathers in broad clouds.
+		float Runs = (LT_READ_LOD(Daub, Two(Uv.x * 0.83f + 0.19f, Uv.y * 0.036f), 1.0f).z - 0.5f) * saturate(0.45f + 3.0f * Broad + 2.0f * Cloud);
+		float Lifts = -0.055f + 0.55f * Cloud + 0.45f * Broad;
+		float Chip = saturate((D.w - 1.0f + Lifts) * 18.0f) * Coat, Lip = saturate((D.w - 0.975f + Lifts) * 18.0f) * Coat * (1.0f - Chip);
+		float3 Coated = Own * (1.0f + Speak * (0.30f * Fine + 0.42f * Cloud + 0.34f * min(Runs, 0.06f)));
+		Coated = Mixed(Coated * (1.0f + 0.10f * Lip), Mixed(Own, float3(0.47f, 0.44f, 0.39f) * (0.35f + 1.1f * Light), 0.75f) * (0.86f + 0.7f * Fine), 0.85f * Chip);
+		Paint = Mixed(Paint, Coated, Coat);
 		// Stone: every one its own tone, a little warmer or greyer; the joints out of the light, lime in some, moss in the damp.
 		float Stones = Field + Block;
 		float3 Tint = float3(1.0f + 0.16f * Stoned, 1.0f, 1.0f - 0.20f * Stoned);
@@ -163,18 +243,59 @@ struct LandWallFns
 		// Sacking: its weave, seen close by, earth rubbed into it.
 		float Weave = sin(Uv.x * 785.0f) * sin(Uv.y * 785.0f) * saturate(1.4f - 360.0f * max(Foot.x, Foot.y));
 		Paint = Mixed(Paint, Own * (1.0f + Speak * (0.55f * Fine + 0.40f * Cloud + 0.10f * Weave)), Sack);
-		// Broken stuff: lumps and dust.
-		Paint = Mixed(Paint, Own * (1.0f + Speak * (0.85f * Fine + 0.95f * Stoned)) * (0.72f + 0.28f * L.w), Broken);
+		// Broken stuff: stones of three sizes thrown down one over the other, dust and crumbs between them; each tipped its own
+		// way, light on its broken edge, dark under it. (Seen from so far that they are no wider than the pixel: their mean.)
+		float2 Tipped = Two(0.0f, 0.0f);
+		if (Broken > 0.5f)
+		{
+			float Px = max(max(Foot.x, Foot.y), 0.0015f), Wander = 0.55f * Cloud;
+			// (lime and dust have run down between them in places, and lie over the small ones there)
+			float Drift = saturate(0.42f + 5.0f * (LT_READ_LOD(Daub, Two(Uv.x * 0.31f + 0.71f, Uv.y * 0.29f + 0.13f), 1.5f).z - 0.5f) + 1.6f * Fine + Loose);
+			float3 Heap = Own * (0.70f + 0.28f * Drift + 0.80f * Fine + 0.30f * Cloud);
+			float2 Tip = Two(0.0f, 0.0f);
+			LandWallStone S = Stone1(Two(0.921f * Uv.x + 0.389f * Uv.y + Wander, 0.921f * Uv.y - 0.389f * Uv.x), 0.062f, 0.86f, 3.0f);
+			float Seen = saturate(1.5f - 24.0f * Px) * (1.0f - 0.80f * Drift), On = saturate(S.In / Px + 0.5f) * Seen;
+			Heap = Heap * (1.0f - 0.34f * Seen * Beside(S, 0.011f));
+			Heap = Mixed(Heap, Own * (0.72f + 0.34f * S.Tone + 0.5f * Fine), On);
+			Tip = Two(On * (0.9f * (S.Tone - 0.5f) + 0.75f * S.To.x * saturate(1.0f - S.In * 140.0f)), On * (0.9f * (S.Odd - 0.5f) + 0.75f * S.To.y * saturate(1.0f - S.In * 140.0f)));
+			S = Stone1(Two(0.342f * Uv.x - 0.940f * Uv.y, 0.342f * Uv.y + 0.940f * Uv.x + Wander), 0.155f - 0.065f * Loose, 0.66f - 0.58f * Loose, 9.0f);
+			Seen = saturate(1.5f - 9.5f * Px);
+			On = saturate(S.In / Px + 0.5f) * Seen;
+			Heap = Heap * (1.0f - (0.58f - 0.30f * Drift) * Seen * Beside(S, 0.022f));
+			float3 One = Own * (0.72f + 0.42f * S.Tone + 0.55f * Fine);
+			One = Mixed(One, float3(One.x * 1.05f, One.y, One.z * 0.92f), S.Odd);
+			// (here and there a flake of its wash or its lime, and one burnt dark)
+			One = One * (S.Odd > 0.90f ? 1.24f : S.Odd < 0.07f ? 0.58f : 1.0f);
+			Heap = Mixed(Heap, One, On);
+			Tip = Two(lerp(Tip.x, 1.0f * (S.Tone - 0.5f) + 0.85f * S.To.x * saturate(1.0f - S.In * 70.0f), On), lerp(Tip.y, 1.0f * (S.Odd - 0.5f) + 0.85f * S.To.y * saturate(1.0f - S.In * 70.0f), On));
+			// (turned back as they were turned: the second size's way, near enough the first's and the third's for a tilt that is chance)
+			S = Stone1(Two(0.788f * Uv.x + 0.616f * Uv.y, 0.788f * Uv.y - 0.616f * Uv.x + Wander), 0.36f - 0.20f * Loose, 0.31f - 0.28f * Loose, 21.0f);
+			Seen = saturate(1.5f - 4.0f * Px);
+			On = saturate(S.In / Px + 0.5f) * Seen;
+			Heap = Heap * (1.0f - (0.72f - 0.25f * Drift) * Seen * Beside(S, 0.045f));
+			One = Own * (0.80f + 0.32f * S.Tone + 0.62f * Fine + 0.4f * Stoned);
+			One = Mixed(One, float3(One.x * 0.97f, One.y, One.z * 1.04f), S.Odd);
+			Heap = Mixed(Heap, One, On);
+			float Tx = 0.75f * (S.Tone - 0.5f) + 0.9f * S.To.x * saturate(1.0f - S.In * 42.0f), Ty = 0.75f * (S.Odd - 0.5f) + 0.9f * S.To.y * saturate(1.0f - S.In * 42.0f);
+			Tipped = Two(lerp(0.342f * Tip.x + 0.940f * Tip.y, 0.788f * Tx - 0.616f * Ty, On), lerp(0.342f * Tip.y - 0.940f * Tip.x, 0.788f * Ty + 0.616f * Tx, On));
+			Paint = Mixed(Paint, Heap, Speak > 0.0f ? 1.0f : 0.0f);
+		}
 		Paint = float3(saturate(Paint.x), saturate(Paint.y), saturate(Paint.z));
 
 		// The relief: along the face and up it.
-		float Up = (L.y * 2.0f - 1.0f) * (1.15f * Stones + 0.8f * Char + 1.2f * Broken), Right = (L.x * 2.0f - 1.0f) * (1.15f * Stones + 0.8f * Char + 1.2f * Broken);
-		float Hand = Lime * (0.50f + 0.10f * Bare) + 0.55f * Laid + 0.9f * Thatch + 1.3f * Broken + 0.8f * Sack;
+		float Up = (L.y * 2.0f - 1.0f) * (1.15f * Stones + 0.8f * Char), Right = (L.x * 2.0f - 1.0f) * (1.15f * Stones + 0.8f * Char);
+		float Hand = Lime * (0.30f + 0.20f * Bare) + Coat * (0.24f + 0.40f * Chip) + 0.55f * Laid + 0.9f * Thatch + 0.8f * Broken + 0.8f * Sack;
 		Right = Right + (D.x * 2.0f - 1.0f) * Hand * (1.0f + 0.8f * (Thatch + Board));
 		Up = Up + (D.y * 2.0f - 1.0f) * Hand * (1.0f - 0.7f * (Thatch + Board));
 		// (each piece sits a little its own way; a sett is round on top; a slate tips out at its foot)
 		Right = Right + Told * ((Odd - 0.5f) * (0.10f * Brick + 0.16f * Lapped + 0.18f * Board + 0.12f * Sett) + Sett * 1.5f * (InCol - 0.5f) * abs(InCol - 0.5f) * 2.0f);
 		Up = Up + Told * ((Tone - 0.5f) * (0.08f * Brick + 0.12f * Lapped + 0.10f * Sett) - 0.05f * Lapped + Sett * 1.5f * (InRow - 0.5f) * abs(InRow - 0.5f) * 2.0f);
+
+		Right = Right + Tipped.x;
+		Up = Up + Tipped.y;
+		float Was = Right;
+		Right = lerp(Right, Up, Across);
+		Up = lerp(Up, Was, Across);
 
 		LandWallLook Out;
 		Out.Paint = Mixed(Own, Paint, Said);

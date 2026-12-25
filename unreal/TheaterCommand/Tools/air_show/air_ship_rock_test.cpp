@@ -352,7 +352,7 @@ namespace
 		Check(Times(Battle, "GroundFx->LayOver(TEXT(\"battle-fx-air-shipbits.json\"));") == 1 && Times(Battle, "TEXT(\"TheaterAirNoShipDebris\")") == 1, "and shed debris, with a word to stop it", "");
 		Check(Battle.find("battle-fx-air-shipbits.json") < Battle.find("if (GroundFx->Begin("), "its rows are laid before the kit begins", "");
 		Check(Times(Battle, "Stage->NearMiss(") == 1, "a bomb close beside her shakes her", "");
-		Check(Sea.find("SetRocking") == std::string::npos && Sea.find("shipbits") == std::string::npos, "the sea battles are as they were", "");
+		Check(Times(Sea, "SetRocking(") == 1 && Sea.find("Stage->SetRocking(bRock, true);") != std::string::npos && Sea.find("battle-fx-air-shipbits.json") == std::string::npos, "the sea battles rock and shed theirs by their own rows and their own recipe (SEA-STRUCK.md)", "");
 		const size_t Moves = Stage.find("void AAirStage::RockShips("), Skips = Stage.find("if (Ship.bUnderWay || Ship.bDocked || Ship.bGone", Moves), Steers = Stage.find("void AAirStage::Steer(");
 		Check(Moves != std::string::npos && Skips != std::string::npos && Skips - Moves < 900 && Steers != std::string::npos, "a ship somebody steers is left to whoever steers her", "");
 		const size_t Ticks = Stage.find("void AAirStage::Advance("), Rocks = Stage.find("RockShips(Now);", Ticks), Moved = Stage.find("MoveShip(Pair.Value, Now);", Ticks);

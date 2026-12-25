@@ -800,7 +800,7 @@ export function battleCalls(h: BattleHooks) {
     const ses = begin(sim, (r) => { const out = settle(r); return 'after' in out ? out : { ...out, after: seaAfter(ticket, r, ses.me) }; });
     return {
       // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}) },
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}) },
       head: seaHead(ticket, ses.me), look: sceneField(ticket, sim, P), view: viewOut(ses, sim.view(ses.me)),
     };
   }

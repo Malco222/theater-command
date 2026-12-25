@@ -482,11 +482,11 @@ void FBattleEffects::Shell(const FVector& WorldAt, const FString& Calibre, const
 	});
 }
 
-void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour, const FVector& Inboard)
+void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour, const FVector& Inboard, const FVector& Goes)
 {
 	Do([=, this]()
 	{
-		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour, ToFxWay(Inboard));
+		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour, ToFxWay(Inboard), ToFx(Goes));
 	});
 }
 
@@ -623,7 +623,7 @@ void FBattleEffects::AirFallStop(int32 Id)
 	});
 }
 
-void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard)
+void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard, const FVector& Goes)
 {
 	Do([=, this]()
 	{
@@ -633,8 +633,53 @@ void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const
 		Ship.HalfLong = 0.5 * LongMetres;
 		Ship.HalfBeam = 0.5 * BeamMetres;
 		Ship.SeaZ = Ship.Middle.Z;
+		Ship.Goes = ToFx(Goes);
 		Core.ShipBits(Time(), ToFx(WorldAt), Named(Kind).c_str(), Ship, ToFxWay(Outboard));
 	});
+}
+
+void FBattleEffects::Magazine(const FVector& WorldAt, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Goes, float Share)
+{
+	Do([=, this]()
+	{
+		TheaterFx::Battle::Hulk Ship;
+		Ship.Middle = ToFx(Middle);
+		Ship.Bow = ToFxWay(Bow);
+		Ship.HalfLong = 0.5 * LongMetres;
+		Ship.HalfBeam = 0.5 * BeamMetres;
+		Ship.SeaZ = Ship.Middle.Z;
+		Ship.Goes = ToFx(Goes);
+		Core.Magazine(Time(), ToFx(WorldAt), Ship, Share);
+	});
+}
+
+void FBattleEffects::Wound(int32 Id, const FVector& WorldAt, const FString& Size)
+{
+	Do([=, this]()
+	{
+		Core.Wound(Time(), Id, ToFx(WorldAt), Named(Size).c_str());
+	});
+}
+
+void FBattleEffects::WoundMove(int32 Id, const FVector& WorldAt, const FVector& Goes)
+{
+	Do([=, this]()
+	{
+		Core.WoundMove(Time(), Id, ToFx(WorldAt), ToFx(Goes));
+	});
+}
+
+void FBattleEffects::WoundOut(int32 Id)
+{
+	Do([=, this]()
+	{
+		Core.WoundOut(Id);
+	});
+}
+
+double FBattleEffects::WoundFor(const FString& Size) const
+{
+	return Core.WoundFor(Named(Size).c_str());
 }
 
 void FBattleEffects::AirFlak(double Now, const FVector& At, const FString& Kind)
@@ -669,11 +714,11 @@ void FBattleEffects::Vent(const FVector& WorldAt, float AcrossMetres, float Seco
 	});
 }
 
-void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity)
+void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity, const FVector& Goes)
 {
 	Do([=, this]()
 	{
-		Core.FuelBall(Time(), ToFx(WorldAt), AcrossMetres, ToFx(Velocity));
+		Core.FuelBall(Time(), ToFx(WorldAt), AcrossMetres, ToFx(Velocity), ToFx(Goes));
 	});
 }
 
@@ -754,6 +799,14 @@ void FBattleEffects::ShipFire(int32 Id, const FVector& WorldAt, float ReachMetre
 	Do([=, this]()
 	{
 		Core.ShipFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), ToFxWay(Lies), HalfBeamMetres, UntilSeconds, SinceSeconds, From);
+	});
+}
+
+void FBattleEffects::ShipFireMove(int32 Id, const FVector& WorldAt, const FVector& Lies, const FVector& Velocity)
+{
+	Do([=, this]()
+	{
+		Core.ShipFireMove(Time(), Id, ToFx(WorldAt), ToFxWay(Lies), ToFx(Velocity));
 	});
 }
 

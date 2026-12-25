@@ -1,0 +1,18 @@
+{
+	"what": "What a blow tears off a ship in a sea battle (release 2, row seawreckage, -TheaterSeaWreckage=1; 25 December 2026, the owner, of a ship that is hit: 'i also think debris should come off'). Until then a shell or a torpedo threw up fire, smoke and water, and the ship lost nothing by it. Here deck planks, plates and splinters go up with the burst, turn over and over, keep some of her speed, come down round her and splash. Laid over battle-fx.json for the sea battle's kit alone (FBattleEffects::LayOver). It adds rows and changes no number of the recipe's: a kit without them throws nothing.",
+	"how": "The keys are battle-fx-air-shipbits.json's, whose 'how' says what each does (Battle::ShipBits). Which row a hit is: Content/Data/Battle/fates.json, sizes.sea: a heavy shell or bomb bomb500, a dive bomber's bomb bomb250, a cruiser's shell how150, a destroyer's how105; a torpedo's column torpedo; the bursts of a ship that burns out or blows up boom and magazine. Fewer pieces than the air battles' rows: a gun action has up to nine hits in ten seconds, two dozen ships' gun smoke in the same kit, and the camera at 400 m, where a hand's breadth of steel is nothing and a raft of planks is a deck coming apart. A burning piece's smoke is wider and shorter than there: puffs farther apart than one is wide show as a row of balls.",
+	"sources": "Hood's and Bismarck's survivors, and the damage reports of South Dakota (Guadalcanal, 1942), Boise and San Francisco: a heavy shell throws plates, boat timber and planking to about the height of the bridge and over it, a cruiser's less; a torpedo's column carries plates and deck planking up with it.",
+	"ship_bits": {
+		"most": 420, "beyond_m": 4000,
+		"plank": [92, 84, 72], "plank_inside": [122, 110, 93],
+		"plate": [88, 95, 102], "plate_inside": [56, 48, 42],
+		"char": [24, 22, 20], "smoke": [46, 41, 37], "smoke_old": [96, 91, 86], "water": [214, 224, 226],
+		"bomb500": { "sheets": 2, "sheet_m": [3.4, 8.0], "planks": 12, "plank_m": [2.2, 6.0], "plates": 10, "plate_m": [1.0, 3.8], "splinters": 26, "smoking": 3, "smoke_s": 1.8, "smoke_m": 3.8, "up_mps": [15, 40], "out_mps": [5, 25], "splash_m": 2.2 },
+		"bomb250": { "sheets": 2, "sheet_m": [3.0, 7.0], "planks": 10, "plank_m": [2.0, 5.4], "plates": 8, "plate_m": [0.9, 3.0], "splinters": 22, "smoking": 2, "smoke_s": 1.7, "smoke_m": 3.6, "up_mps": [15, 37], "out_mps": [5, 23], "splash_m": 2.2 },
+		"how150": { "sheets": 1, "sheet_m": [2.6, 5.0], "planks": 6, "plank_m": [1.8, 4.4], "plates": 6, "plate_m": [0.8, 2.6], "splinters": 16, "smoking": 1, "smoke_s": 1.5, "smoke_m": 3.0, "up_mps": [12, 31], "out_mps": [4, 20], "splash_m": 2.0 },
+		"how105": { "sheets": 0, "planks": 3, "plank_m": [1.6, 3.6], "plates": 5, "plate_m": [0.6, 2.0], "splinters": 10, "smoking": 0, "up_mps": [10, 26], "out_mps": [4, 17], "splash_m": 1.8 },
+		"torpedo": { "sheets": 2, "sheet_m": [3.4, 7.5], "planks": 8, "plank_m": [2.0, 5.0], "plates": 12, "plate_m": [1.0, 4.4], "splinters": 24, "smoking": 0, "up_mps": [18, 44], "out_mps": [5, 24], "splash_m": 2.0 },
+		"boom": { "sheets": 2, "sheet_m": [2.6, 6.0], "planks": 7, "plank_m": [1.8, 4.6], "plates": 8, "plate_m": [0.8, 3.0], "splinters": 18, "smoking": 2, "smoke_s": 1.7, "smoke_m": 3.6, "up_mps": [15, 36], "out_mps": [4, 21], "splash_m": 2.2 },
+		"magazine": { "sheets": 12, "sheet_m": [4.0, 14.0], "planks": 20, "plank_m": [2.6, 8.0], "plates": 34, "plate_m": [1.4, 7.0], "splinters": 60, "smoking": 10, "smoke_s": 2.8, "smoke_m": 6.4, "up_mps": [24, 76], "out_mps": [7, 44], "splash_m": 2.6 }
+	}
+}
