@@ -551,6 +551,13 @@ class APlayerController;
  *                         where a show flag only says what all shadows or all instanced meshes cost. Emptied or
  *                         changed, every part is put back as it was.
  *   tc.Speed.ProbeNoShade The same for a kind's shadows alone: it is drawn as ever and throws none.
+ * And a third for measuring only, empty as it comes (25 December 2026):
+ *   tc.Speed.ProbePaint   While it is set, one part of a number of a paint's is made the value given, on every paint
+ *                         the game itself has told that number: FieldHow.x:1@1.25 makes the fields' FieldHow begin
+ *                         with 1 where it begins with 1.25 (snow as before the row snowmud); several joined by plus signs. What
+ *                         a look costs that a paint's own arithmetic draws, with no part to hide. Emptied or changed,
+ *                         every paint has its number back. Its reading is Campaign/ProbePaint.h, proved in the cloud
+ *                         by Tools/probe_paint.
  * And one that is off until the Mac has timed and pictured it (24 December 2026):
  *   tc.Speed.FarShade     0 (default): a far vehicle's shadow is thrown by her far pieces, as before: 5,000 to 8,000
  *                         triangles a hull, drawn again into the shadow pages every frame she drives. 1: by a coarse
