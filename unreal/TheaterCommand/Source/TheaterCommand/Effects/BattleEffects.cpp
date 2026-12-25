@@ -504,11 +504,11 @@ void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, co
 	});
 }
 
-void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground)
+void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()
 	{
-		Core.Skip(Time(), ToFx(WorldAt), ToFxWay(Heading), Named(Ground).c_str());
+		Core.Skip(Time(), ToFx(WorldAt), ToFxWay(Heading), Named(Ground).c_str(), Named(Nation).c_str());
 	});
 }
 
@@ -528,11 +528,19 @@ void FBattleEffects::VehicleDust(int32 Id, const FVector& SocketAt, const FVecto
 	});
 }
 
-void FBattleEffects::Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground)
+void FBattleEffects::Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()
 	{
-		Core.Shots(Time(), Gun, ToFx(From), ToFx(To), Named(Weapon).c_str(), Rounds, PerSecond, Named(Ground).c_str());
+		Core.Shots(Time(), Gun, ToFx(From), ToFx(To), Named(Weapon).c_str(), Rounds, PerSecond, Named(Ground).c_str(), Named(Nation).c_str());
+	});
+}
+
+void FBattleEffects::SolidShot(const FVector& From, const FVector& To, float Seconds, const FString& Nation)
+{
+	Do([=, this]()
+	{
+		Core.SolidShot(Time(), ToFx(From), ToFx(To), Seconds, Named(Nation).c_str());
 	});
 }
 

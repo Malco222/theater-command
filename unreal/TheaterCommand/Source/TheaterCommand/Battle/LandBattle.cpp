@@ -2271,6 +2271,7 @@ bool ALandBattle::Open()
 		return *GapsTorn > 0 && GapsPtr->BreachFloor(X, Y, Floor) ? Floor : FieldPtr->HeightAt(X, Y);
 	};
 	PlayWorld.GroundWord = [FieldPtr](double X, double Y) { return std::string(FieldPtr->At(X, Y).Fx); };
+	PlayWorld.bSolidShots = LandParts::OnTrial("landtracers");
 
 	// Life's seconds against the battle's (the fight at half the battle's clock): before the men and the tanks are made,
 	// whose clips are planned by it.
@@ -2943,6 +2944,12 @@ bool ALandBattle::Open()
 	{
 		Effects->LayOver(TEXT("battle-fx-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: each gun's own flash (-TheaterLandGunFlash, release 2)"));
+	}
+	// (release 2, on trial "landtracers": thin sparks in each army's own colour, and the glow of a tank's shot on its way)
+	if (LandParts::OnTrial("landtracers"))
+	{
+		Effects->LayOver(TEXT("battle-fx-land-tracers.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: tracers as thin sparks in each army's own colour, tank shots seen on their way (landtracers, release 2)"));
 	}
 	if (!Effects->Begin(Root, UnitsPerMetre, [this, FieldPtr](const FVector& Point)
 		{
@@ -10990,7 +10997,10 @@ void ALandBattle::PlayEffects()
 			Effects->Muzzle(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Name, Ground);
 			break;
 		case LandPlay::FxKind::Shots:
-			Effects->Shots(E.Gun, At, World(E.To.X, E.To.Y, E.To.Z), Name, E.Rounds, static_cast<float>(E.PerSecond), Ground); // (rounds a life second, on the kit's life clock: the mix cuts the burst alike)
+			Effects->Shots(E.Gun, At, World(E.To.X, E.To.Y, E.To.Z), Name, E.Rounds, static_cast<float>(E.PerSecond), Ground, LandParts::Wide(E.Army)); // (rounds a life second, on the kit's life clock: the mix cuts the burst alike)
+			break;
+		case LandPlay::FxKind::Solid:
+			Effects->SolidShot(At, World(E.To.X, E.To.Y, E.To.Z), static_cast<float>(E.Hang * FMath::Max(0.1, S.Life)), LandParts::Wide(E.Army));
 			break;
 		case LandPlay::FxKind::Shell:
 			Effects->Shell(At, Name, Ground, E.bArmour);
@@ -10999,7 +11009,7 @@ void ALandBattle::PlayEffects()
 			Effects->ShellOfSize(At, Name, Ground, E.bArmour);
 			break;
 		case LandPlay::FxKind::Skip:
-			Effects->Skip(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Ground);
+			Effects->Skip(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Ground, LandParts::Wide(E.Army));
 			break;
 		case LandPlay::FxKind::Glance:
 			Effects->Glance(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), WorldWay(E.Normal.X, E.Normal.Y, E.Normal.Z).GetSafeNormal(), static_cast<float>(E.CalibreMm), Ground);

@@ -101,8 +101,10 @@ public:
 	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
 	 * steel (sizes.<size>.deck) is born with. */
 	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
-	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. */
-	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground);
+	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. Nation:
+	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
+	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
+	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation = FString());
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
@@ -114,8 +116,12 @@ public:
 	 * it stands still; low, long and lingering at speed, drifting on the wind. */
 	void VehicleDust(int32 Id, const FVector& SocketAt, const FVector& Velocity, const FString& Ground, bool bTracked = true);
 	/** Rounds fired by one gun (any number that stays the same for that gun) toward To: every fifth a tracer. Ground
-	 * is what they strike, for the little dust spurts there ("earth" if left out). */
-	void Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground = TEXT("earth"));
+	 * is what they strike, for the little dust spurts there ("earth" if left out). Nation: whose gun it is, as for Skip. */
+	void Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground = TEXT("earth"), const FString& Nation = FString());
+	/** A tank's or an anti-tank gun's solid shot on its way: the tracer in its base, seen from the muzzle at From to where
+	 * it strikes, To, Seconds of the kit's clock later. Nothing without the land battles' sparks (battle-fx-land-tracers.json).
+	 * Its strike is the caller's: ShellOfSize on armour, Glance or Skip. */
+	void SolidShot(const FVector& From, const FVector& To, float Seconds, const FString& Nation = FString());
 	/** A gun on an aircraft firing: call it every frame while the trigger is down, for each gun (Gun: any number that
 	 * stays the same for that gun). Now is this frame's time on the same clock Tick is given; an air scene with its
 	 * own air time (slowed when the player slows it) gives its own FBattleEffects that time in both. Muzzle is where
