@@ -105,6 +105,10 @@ public:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
 	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation = FString());
+	/** A sheet of spray off one side of a ship's bow, thrown toward Out from the sea beside her stem at WorldAt, TopMetres high
+	 * at the most (TheaterFx::Battle::BowSpray). Goes: her velocity, world units a second. Filmed water, so nothing is drawn
+	 * where HasFilmWater is false. */
+	void BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
 	/** Water flung up by a shell that missed, coming down on a ship's deck at WorldAt AfterSeconds from now and splashing up
 	 * TopMetres there (TheaterFx::Battle::WaterAboard; Battle/SeaDeluge). Goes: her velocity, world units a second. Nothing
 	 * is drawn without the fling's film (-TheaterSeaFling=1). */

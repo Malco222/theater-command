@@ -305,11 +305,37 @@ int main(int ArgC, char** ArgV)
 			"aft " + Num(P.Aft) + ", downwind " + Num(P.Downwind));
 		Check("one sheet a plunge, and 1.5 s of rest between sheets", P.LeastGap >= 1.5 - 1e-9 && P.Sheets > 3, Num(P.LeastGap) + " s least gap, " + std::to_string(P.Sheets) + " sheets");
 		Check("no sheet thrown by halves (every batch carries its sheet; the green sea and the spindrift go with it)", P.Partial == 0, std::to_string(P.Partial) + " partial");
-		// (and the same sheet through the naval spray row the effects thread may add: one call, the sheet whole)
+		// (and the same through the kit's filmed sheets: one call each side of her stem)
 		const Played Row = Sweep("dd", 110.0, 11.0, 6, 0.0, false, 120.0, 7.5, 0.0, true);
-		Check("through the naval spray row (the requires-probe): the same sheets, one call each, the same height and fan",
-			Row.Sheets == P.Sheets && Row.Calls == Row.Sheets && std::fabs(Row.MostTop - P.MostTop) < 1e-9,
+		Check("as the kit's filmed sheets: the same sheets, one call for each side of her stem, the same height and fan",
+			Row.Sheets == P.Sheets && Row.Calls == 2 * Row.Sheets && std::fabs(Row.MostTop - P.MostTop) < 1e-9,
 			std::to_string(Row.Sheets) + " sheets, " + std::to_string(Row.Calls) + " calls");
+		// (the show steps its ships 20 times a second: her bow stands still for two frames of a screen's 60 and moves on in the
+		// third, which is no plunge three times as fast)
+		{
+			FleetSpray::Spray Smooth{ FleetSpray::Settings() }, Stepped{ FleetSpray::Settings() };
+			Ride A = RideOf("dd", 110.0, 11.0, 4, 0.0), B = RideOf("dd", 110.0, 11.0, 4, 0.0);
+			FleetSpray::Wind Wind;
+			Wind.U = WindOf(4);
+			double Highest = 0.0, HighestStepped = 0.0;
+			std::vector<FleetSpray::Hull> Hers(1);
+			std::vector<FleetSpray::Call> Calls;
+			for (int F = 0; F < 60 * 120; ++F)
+			{
+				const double T = F / 60.0;
+				At(A, T, Wind.U);
+				At(B, (F / 3) / 20.0, Wind.U);
+				Hers[0] = A.H;
+				Smooth.Step(T, Hers, 0.0, 0.0, Wind, false, Calls);
+				for (const FleetSpray::Call& C : Calls) Highest = std::max(Highest, C.Top);
+				Hers[0] = B.H;
+				Stepped.Step(T, Hers, 0.0, 0.0, Wind, false, Calls);
+				for (const FleetSpray::Call& C : Calls) HighestStepped = std::max(HighestStepped, C.Top);
+			}
+			Check("a ship moved 20 times a second throws no more and no higher at 60 frames than one moved every frame",
+				Highest > 0.5 && std::fabs(HighestStepped - Highest) < 0.15 * Highest && std::abs(Stepped.Counted().Sheets - Smooth.Counted().Sheets) <= 2,
+				Num(Highest) + " and " + Num(HighestStepped) + " m, " + std::to_string(Smooth.Counted().Sheets) + " and " + std::to_string(Stepped.Counted().Sheets) + " sheets");
+		}
 	}
 
 	// ----------------------------------------------------------------------------------------------------------------
@@ -516,7 +542,7 @@ int main(int ArgC, char** ArgV)
 					H.Heading = S.Heading * Pi / 180.0;
 					H.Speed = S.Speed;
 					H.Heave = S.Heave - S.Dived;
-					H.Pitch = S.Pitch;
+					H.Pitch = S.SeaPitch;
 					H.bThrows = S.bShown && (S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping) && (S.Class != "ss" || S.Dive.empty() || S.Dive == "surfaced");
 					Mx += S.At.X;
 					My += S.At.Y;

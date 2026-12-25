@@ -18229,6 +18229,54 @@ namespace TheaterFx
 		Bits.push_back(B);
 	}
 
+	bool Battle::BowSpray(double Now, const Vec& AtIn, const Vec& OutIn, const Vec& Goes, double Top)
+	{
+		if (!bFilmWater || !(Top > 0.0) || !(Now == Now))
+		{
+			return false;
+		}
+		Dice D(++Seeds * 104729ull ^ PlaceKey(AtIn));
+		const Vec Out_ = Vec(OutIn.X, OutIn.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+		const Vec On(SafeNum(Goes.X, -40.0, 40.0, 0.0), SafeNum(Goes.Y, -40.0, 40.0, 0.0), 0.0);
+		const Vec Blows = Wind.X == Wind.X && Wind.Y == Wind.Y ? Vec(Wind.X, Wind.Y, 0.0) : Vec();
+		const double High = std::min(Top, 30.0);
+		const Rgb White = Rgb::FromPicture(226, 232, 234);
+		// (her bow goes on throwing for as long as it goes in: each piece is born where her stem has come to by then, and goes on
+		// with her a part of her way, for it was she who threw it. So they make one ragged curtain that hangs from her stem back
+		// along her side, the oldest of it already coming down)
+		constexpr int Pieces = 7;
+		constexpr double Share[Pieces] = { 0.5, 0.82, 1.0, 0.92, 0.78, 0.6, 0.42 };
+		const double Every = 0.16 + 0.006 * High;
+		for (int I = 0; I < Pieces; ++I)
+		{
+			const double After = Every * (I + D.U(-0.25, 0.25)) + 0.25 * Every, Up = High * Share[I] * D.U(0.85, 1.15);
+			const double Tall = Up * WaterTallM / WaterHighM;
+			Bit B;
+			B.Film = 5;
+			B.Born = Now + After;
+			B.Life = WaterLastsS * std::sqrt(Up / WaterHighM) * D.U(0.85, 1.1);
+			B.R1 = 0.25 * Tall * D.U(1.5, 2.1);
+			B.R0 = B.R1 * D.U(1.1, 1.45);
+			B.FilmTall = 0.5 * Tall / B.R1;
+			B.Stretch = std::max(1.0, B.FilmTall) * 1.3;
+			B.From = Vec(AtIn.X, AtIn.Y, 0.0) + On * After + Out_ * (0.06 * High * D.U(0.0, 1.0));
+			B.From.Z = Height(B.From.X, B.From.Y) + 0.5 * Tall - Tall * WaterUnderM / WaterTallM;
+			B.Drag = 0.55;
+			const double Keeps = D.U(0.72, 0.9), Aside = D.U(0.16, 0.24) * High;
+			B.Vel = On * Keeps + Out_ * Aside;
+			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
+			B.FilmFlip = D.U() < 0.5;
+			// (thrown outward off her flare, and then the wind has it)
+			B.FilmLean = Out_ * (0.16 * High * D.U(0.7, 1.3)) + Blows * std::min(0.6, 8.0 / std::max(Blows.Length(), 1e-3));
+			B.bAfloat = true;
+			B.Col = B.Col2 = White * D.U(0.93, 1.0);
+			B.LitOver = 1.0;
+			B.Alpha = D.U(0.75, 1.0);
+			Bits.push_back(B);
+		}
+		return true;
+	}
+
 	bool Battle::WaterAboard(double Now, const Vec& AtIn, const Vec& Goes, double After, double Top)
 	{
 		if (!bFilmWater || !bFilmFling || !(Top > 0.0) || !(Now == Now) || !(AtIn.Z == AtIn.Z))
@@ -18376,7 +18424,7 @@ namespace TheaterFx
 		Vec Foot = B.From - ZUp * (0.5 * Tall);
 		if (B.Vel.X != 0.0 || B.Vel.Y != 0.0)
 		{
-			// (what splashes up off a ship's deck goes on with her, a little slower for the air: WaterAboard)
+			// (a sheet of spray, or what splashes up off a ship's deck, goes on with her until the air has stopped it: BowSpray, WaterAboard)
 			const double Went = (1.0 - std::exp(-B.Drag * Age)) / std::max(B.Drag, 1e-3);
 			Foot.X += B.Vel.X * Went;
 			Foot.Y += B.Vel.Y * Went;
