@@ -84,16 +84,19 @@ export function seaAct(s: Game, part: string[], named: readonly number[] = []): 
 }
 
 /** The row of the chief's list: corps that wait for ships with a place to go; read once as his month opens. Null under ROW_FROM of them. */
-let opened: { s: Game; turn: number; wars: string; n: number; from: string; to: string } | null = null;
+let opened: { s: Game; turn: number; wars: string; n: number; from: string; to: string; whose: string; one: boolean } | null = null;
 export function seaWaitRow(s: Game, up: boolean, named: readonly number[] = []): { k: string; t: string; tip: string; cls: string; n: number; said: string; late: boolean } | null {
   if (!up || !s.human || s.flags.open !== 1 || !s.nations[s.human].atWar.length || s.nations[s.human].sealift <= 0) return null;
   const wars = `${s.nations[s.human].atWar.join()}|${vowKey(s)}`;
   if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) {
-    const p = planOf(s, named), cs = p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? [];
-    opened = { s, turn: s.turn, wars, n: cs.length, from: places(s, cs.map((c) => c.reg)), to: listed((p?.goals ?? []).slice(0, 3).map((x) => at(s, x.front.region))) };
+    // (His own fights first: the press for all of them sends there. Where only an ally's front has room, the row says whose
+    // it is: Britain of October 1941 read "your ships could take 9 corps to the front, first of all to Voronezh".)
+    const p = planOf(s, named), all = p?.goals ?? [], own = all.filter((x) => x.own), goals = sum(own) >= ROW_FROM ? own : all, cs = goals.flatMap((x) => x.send.map((w) => w.c));
+    const whose = own.length || !goals.length ? '' : listed([...new Set(goals.map((x) => theName(s.nations[s.regions[x.front.region].ctrl])))]);
+    opened = { s, turn: s.turn, wars, n: cs.length, from: places(s, cs.map((c) => c.reg)), to: listed(goals.slice(0, 3).map((x) => at(s, x.front.region))), whose, one: goals === own };
   }
   const wait = opened.n < ROW_FROM ? 0 : reservesOf(s, undefined, named)?.stays.filter((x) => x.why === 'sea').reduce((n, x) => n + x.corps.length, 0) ?? 0;
   if (wait < ROW_FROM) return null;
   const n = Math.min(wait, opened.n);
-  return { k: 'page:moves', t: `${n} CORPS WAIT FOR SHIPS`, cls: 'rear', n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: `No road leads from ${opened.from} to the front, but your ships could take ${n} corps to it, first of all to ${opened.to}. Open MOVE THE ARMY to see who would go where and send them at one press.` };
+  return { k: 'page:moves', t: `${n} CORPS WAIT FOR SHIPS`, cls: 'rear', n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: `No road leads from ${opened.from} to the front${opened.whose ? `, and no fight of your own is short of them. Your ships could take ${n} corps to the front of ${opened.whose}` : `, but your ships could take ${n} corps to it`}, first of all to ${opened.to}. Open MOVE THE ARMY${opened.one ? ' to see who would go where and send them at one press.' : ': each place there has a button of its own.'}` };
 }

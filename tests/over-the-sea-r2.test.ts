@@ -76,6 +76,19 @@ describe('corps that only ships can bring to the front', () => {
     expect(page().top.map((b) => b.act)).not.toContain('moves:sea');
   });
 
+  it('the list\'s row promises one press only where the page has it, and says whose front it is where none of his own needs them', () => {
+    // (A British war of October 1941 read "your ships could take 9 corps to the front, first of all to Voronezh ... at one press".)
+    const told: string[] = [];
+    for (const save of ['feel7-usa-sep1943', 'feel2-ger-may1941']) {
+      TC().load(read(`Tools/map_feel/${save}.save.json`)); TC().r2Ship(SHIP); TC().load(saveGame(game())); TC().r2Ship(SHIP);
+      const row = (TC().view() as { todo: { t: string; tip: string }[] }).todo.find((x) => / CORPS WAIT FOR SHIPS$/.test(x.t))!, press = page().top.find((b) => b.act === 'moves:sea');
+      told.push(`${save}: ${row.t}, ${press ? press.label : 'no press for all'}`);
+      if (/ at one press\.$/.test(row.tip)) expect(press!.label).toBe(`SHIP ${row.t.split(' ')[0]} CORPS OUT`);
+      else expect(row.tip).toMatch(/ each place there has a button of its own\.$/);
+      expect(/ no fight of your own is short of them\. .+ to the front of /.test(row.tip)).toBe(!press);
+    }
+    expect(told).toEqual(['feel7-usa-sep1943: 7 CORPS WAIT FOR SHIPS, SHIP 2 CORPS OUT', 'feel2-ger-may1941: 3 CORPS WAIT FOR SHIPS, no press for all']);
+  }, 60000);
   it('says why nobody goes where no crossing is safe', () => {
     open();
     const p = page(), stay = row(p, 'BRING THE RESERVES UP')!.rows.at(-1)!;

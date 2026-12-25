@@ -261,6 +261,14 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(say(c)[0]).toMatch(new RegExp(`^airfield \\| The airfield at ${c.name} is bombed \\| [\\d,]+ bombers hit the airfield there\\.$`));
     expect(say(d)).toEqual([`fieldworks | The fieldworks at ${d.name} are bombed | Their bombers broke up the fieldworks there.`]);
   });
+  it('a far fight for a sky in which nobody lost a machine is no news of elsewhere', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
+    news(g, { kind: 'battle', arm: 'air', text: `1ª Brigata Aerea fights for the sky over ${a.name}: 0 British aircraft destroyed, 0 aircraft lost. The Italian air force now holds the sky there.`, nat: 'ITA', region: a.id });
+    news(g, { kind: 'battle', arm: 'air', text: `No. 3 Group bombs ${b.name}.`, nat: 'UK', region: b.id });
+    const c = card(g, mark);
+    expect(c.elsewhere.map((x) => x.nat)).toEqual(['UK']);
+    expect(c.more).toBe(1);
+  });
   it('raids on troops at three places or more are one row too', () => {
     const g = game(), mark = monthMark(g, ME), [a, ...rest] = fields(g).filter((r) => r.name !== 'Ruhr');
     land(g, a, { attLost: 40000, defLost: 60000 });
