@@ -4,6 +4,7 @@
 #include "Async/Async.h" // (AsyncThread: a fine sheet modelled on a thread of its own, tc.Speed.QuietModel)
 #include "CoreGlobals.h" // (IsInGameThread)
 #include "Campaign/PictureSize.h" // (tc.Speed.Size's arithmetic)
+#include "Campaign/ShaderSpell.h" // (when the engine was at work on materials' shaders: two lines of the speed log)
 #include "Campaign/SlowedMacWords.h" // (whether the command line is the Play icon's own)
 #include "Campaign/TheaterStillMesh.h"
 #include "Campaign/WastedPictures.h" // (tc.Speed.Waste's rule)
@@ -29,6 +30,7 @@
 #include "RenderTimer.h"
 #include "RHI.h"
 #include "RHIStats.h" // (GNumDrawCallsRHI, GNumPrimitivesDrawnRHI: what the chip was sent a frame, the speed log's own line)
+#include "ShaderCompiler.h" // (GShaderCompilingManager: how many shader jobs are under way, the speed log's two lines of them)
 #include "UObject/UObjectGlobals.h" // (FCoreUObjectDelegates: the engine's clearing out of what is no longer used)
 #include "UObject/UObjectIterator.h"
 #include <atomic>
@@ -427,6 +429,7 @@ namespace
 	int32 WindowSlow = 0;
 	int32 WindowSlowBeside = 0; // (of those, the ones in or just after a frame the step player looked at the game)
 	bool bLookedBefore = false; // (the step player worked in the frame before this one)
+	FShaderSpell ShaderJobs; // (the engine's work on materials' shaders, frame by frame: Campaign/ShaderSpell.h)
 	double WindowWorst = 0.0;
 	double WindowGame = 0.0, WindowDraw = 0.0, WindowChip = 0.0;
 	double WindowRHI = 0.0; // (the RHI thread's, where there is one: none, and its work is the draw thread's)
@@ -2843,6 +2846,24 @@ namespace TheaterSpeed
 					}
 					UE_LOG(LogTheater, Display, TEXT("Speed: still models of that frame by kind, the most points first: %s"), *Kinds);
 				}
+			}
+		}
+		// (25 December) Whether the engine was at work on materials' shaders in this frame. A game run from the editor's
+		// binary asks for a material's shaders as it is first drawn: fetched from the engine's cache store in a few ms,
+		// or compiled on this machine, a tenth of a second each and more. The Mac's logs of 24 and 25 December could not
+		// tell which of the two a fight's first fallen tree had been (a second on the 24th, with the disk too full for
+		// the store to keep anything; 23 ms on the 25th). A long frame between these two lines is the engine's compiling.
+		{
+			const int32 JobsNow = GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+			const FShaderSpell::ESaid Said = ShaderJobs.Frame(JobsNow, DeltaSeconds);
+			if (Said == FShaderSpell::ESaid::Began)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: shader jobs under way, %d as of this frame: a material first drawn is being fetched from the engine's cache store or compiled on this machine"), ShaderJobs.Most);
+			}
+			else if (Said == FShaderSpell::ESaid::Ended)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: shader jobs done: at most %d under way over %.2f s (%d frames, the longest %.0f ms, %d of them over 33 ms); none for %d frames since"),
+					ShaderJobs.Most, ShaderJobs.Seconds, ShaderJobs.Frames, ShaderJobs.Worst, ShaderJobs.Slow, FShaderSpell::QuietFrames);
 			}
 		}
 		WindowModelling += SheetsModelling > 0 ? 1 : 0;
