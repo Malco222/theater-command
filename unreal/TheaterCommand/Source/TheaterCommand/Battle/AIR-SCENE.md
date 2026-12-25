@@ -4867,3 +4867,24 @@ with what they send (nothing of it is in any recording today, so every golden st
    a torn chip had, no more of the sea white; every name against Tools/build_content.py). Picture 32 in /mnt/project-files/air-raid-looks-1224/, tool sea-waves-tool beside it.
    Look for: at Midway, along the camera over the wave tops, small curved crests with a soft tail, here and there a big one. Wrong: a white patch with a cut edge all round, round dots in rows, a tail on the side the wind
    blows to, or fewer pictures a second over open sea than with -TheaterAirCutCaps.
+179. **Engine smoke that rolls, and a flame that starts as a tongue** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics"). What was wrong, on the drawing table's film of a crew
+   that bails out: only a burning engine's smoke came from the filmed pictures. A smoking or dead engine's was still a soft strip, and seen from ahead of her, as the chasing camera sees it, a comb of grey spikes;
+   every aircraft's old smoke was a rope of soft balls; and near by (item 185's camera, 45 m) the flame began at the engine with a straight bright edge, like a strip cut from paper, over a pale disc. Now, in one recipe
+   laid over the others (Content/Effects/battle-fx-air-enginesmoke.json) and only where filmed fires are on:
+   - **a smoking engine, a leaking one, a dead one** (smoke, oil, streak, spent, doused) trail the same filmed billows as a fire, from the engine on, brown grey or nearly black by the kind;
+   - **old smoke** of every kind that burns or smokes hangs in filmed lumps, fading in from 28 pixels wide, and a length of it that points at the eye is one soft round (LayRound), not a dash;
+   - **the flame** begins narrow and thin over a slim yellow heart and is at its full strength some 2.5 m on (film_tongue, Battle::LayStream); the loose soft balls at its tips are gone.
+   A holed radiator's white vapour is as it was: filmed, it was a rope.
+   Cost: over the three recordings on average fewer pieces than before (Bremen 144 to 141, Midway 70 to 65, Oahu 34 to 26) and a little less time; one aircraft that only smokes has some 170 where it had 100.
+   Off: -TheaterAirOldEngineSmoke (as before, to the byte). The log: "Air battle: the smoke of hit engines and old smoke rolls and hangs as filmed smoke". New content: that recipe; TC_REBUILD: nothing.
+   Tests: air_engine_smoke_test (from ahead no spikes where there were 47 to 139; no soft strip at the engine; no soft balls; the flame's root; the pieces; without filmed fires soft pieces alone; vapour to the byte).
+   Pictures 34 and 35 in /mnt/project-files/air-raid-looks-1224/, tool bail-out-tool beside them.
+   Look for: at Bremen, a B-17 with a dead engine seen from ahead and beside: smoke that rolls off the nacelle and thins out behind her. Wrong: spikes or a comb behind an aircraft that comes toward the camera, a chain of
+   discs, a gap between the engine and its smoke, a yellow ball hanging off a burning engine, or fewer pictures a second than with -TheaterAirOldEngineSmoke.
+190. **Each picture of the ground under a name of its own** (release 2, 25 December 2026; items 180 to 185 are on other branches; found and mended by the Mac update manager on the MacBook Air's own flights). What was wrong: at the take-off the ground between
+   the airfield's fine picture and the woods was black. Its three pictures were all called AirHomePicture_0: a free name was asked of the battle, while the pictures are kept in the transient package, and the engine drops
+   the number a name ends in, so each was made over the one before while its sheet still wore it. The country's own three (AirLandPicture) had the same fault, so craters and scorched ground went into the wrong one, and
+   so had the flags of a stage's ships. The free name is asked for in the package that keeps the picture now. A fault mended: no switch, and nothing to rebuild with TC_REBUILD.
+   Tests: tests/air-picture-names-r2.test.ts (every Battle/Air*.cpp: no picture kept in the transient package with a name asked for elsewhere).
+   Look for: green or snowy fields right up to the woods at the take-off; at Bremen, craters and scorched ground where the bombs fell; each ship's own flag at Midway. Wrong: black ground, or the log's "waiting for resource
+   cleanup" on a picture of the air battle's.
