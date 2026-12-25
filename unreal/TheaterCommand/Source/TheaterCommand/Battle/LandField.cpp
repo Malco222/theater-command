@@ -13257,6 +13257,28 @@ namespace LandField
 		}
 	}
 
+	double Ground::GrowthAt(double X, double Y, double Half) const
+	{
+		std::vector<Placed> Near;
+		Clutter(X - Half, Y - Half, X + Half, Y + Half, Near);
+		if (Near.empty()) return 0.0;
+		const Impl& G = *In;
+		const double Under = HeightAt(X, Y);
+		double Top = 0.0;
+		for (const Placed& One : Near)
+		{
+			bool bGrows = One.Kind == Base::Wheat || One.Kind == Base::Stalks || One.Kind == Base::TallGrass || One.Kind == Base::Tuft || One.Kind == Base::Fern || One.Kind == Base::Reed;
+			const int Slot = static_cast<int>(One.Kind) - static_cast<int>(Base::Clut0);
+			if (!bGrows && G.Rg && Slot >= 0 && Slot < G.Rg->Clutters())
+			{
+				const LandGrass::Slab Of = G.Rg->SlabOf(Slot);
+				bGrows = Of != LandGrass::Slab::None && Of != LandGrass::Slab::Bank && Of != LandGrass::Slab::Turf;
+			}
+			if (bGrows) Top = std::max(Top, static_cast<double>(One.Z) + static_cast<double>(BaseOf(One.Kind).Height) * static_cast<double>(One.ScaleZ) - Under);
+		}
+		return Top;
+	}
+
 	void Ground::Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const
 	{
 		const Impl& G = *In;

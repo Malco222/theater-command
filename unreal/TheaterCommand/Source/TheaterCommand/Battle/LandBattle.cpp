@@ -2715,6 +2715,9 @@ bool ALandBattle::Open()
 			}
 			return Top;
 		};
+		// (and whatever grows there tall enough to hide a man lying down, a country's own maize, reeds and rice too: asked by
+		// the film alone, on trial "findmen")
+		EyeWorld.Growth = [FieldPtr](double X, double Y) { return FieldPtr->GrowthAt(X, Y); };
 		TWeakPtr<FLandBattleState> Weak(State);
 		EyeWorld.Where = [Weak](int Track, double T, LandPlay::Vec& OutAt, double& OutFacing)
 		{
@@ -2858,6 +2861,8 @@ bool ALandBattle::Open()
 		// the attacker's foot and tanks on a set piece, for the stills and the Mac's A/B.)
 		Set.bWhistle = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWhistle"));
 		Set.bLastStand = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandLastStand"));
+		// (its shots among the men only where somebody can be seen, not on the grass a man lies in: LandEye.h, Settings::bFindMen)
+		Set.bFindMen = LandParts::OnTrial("findmen");
 		S.bWhistleOn = Set.bWhistle;
 		S.bWhistleBlown = false;
 		S.NickOfBlock.Reset();
