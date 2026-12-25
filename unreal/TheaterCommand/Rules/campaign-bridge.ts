@@ -184,6 +184,7 @@ import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campai
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { cityShoreSays, cityShoreSet, setCityShore } from '../../../src/campaign/cityshore';
 import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src/campaign/grounded';
+import { setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
 import { backOnPatrol, groundRow, standDownQuiet } from '../../../src/campaign/groundstaff';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
@@ -270,6 +271,7 @@ import { cutThroughGuns } from '../../../src/campaign/rails';
 import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { sailFirst } from '../../../src/campaign/navy';
+import { watchOpens, watchRow } from '../../../src/campaign/watchnow';
 import { YIELD_ODDS, fights } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
@@ -1392,6 +1394,8 @@ function drawView(step = false) {
     cityShore: cityShoreSet(s),
     // (Release 2, grounded.ts) Whether an air group that rests and refits burns a quarter of its oil and is counted nowhere (the switch as set).
     grounded: groundedSet(s),
+    // (Release 2, truewatch.ts) Whether the coast watch warns the player only of a landing that can sail as things stand, in place of any troops left on a quay (the switch as set).
+    trueWatch: trueWatchSet(s),
     // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
     armclock: armclockSet(s),
     // (Release 2, noscript.ts) Whether Anything goes follows no history: nothing comes by the calendar, and a campaign begun there opens with level strengths and wars dealt by chance (the switch as set: it reads only at that stop of the history dial).
@@ -8413,6 +8417,8 @@ function todoRows(s: Game): TodoRow[] {
   } catch { /* the list stands without the rows */ }
   // (Release 2, groundstaff.ts) An air group he stood down to save oil with ground the enemy holds in its reach again: amber, and a press opens OIL.
   try { const row = groundRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, truewatch.ts) A landing that can sail for a shore of his as things stand: red, and a press goes to the shore. A shore he has covered since his month opened has left it.
+  try { const row = watchRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
@@ -12745,6 +12751,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = waveSays(waveSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'truewatchrule') {
+    // (Release 2, truewatch.ts) The coast watch reports real sailings, switched in any month. Off until the owner answers.
+    setTrueWatch(s, part[1] === 'on');
+    // (Switched on in his own month, the watch reports at once, as it would have as the month opened: watchnow.ts.)
+    if (trueWatchSet(s) && humanUp(s)) watchOpens(s);
+    ok = true;
+    note = trueWatchSays(trueWatchSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'groundedrule') {
     // (Release 2, grounded.ts) Grounded aircraft burn less, switched in any month. Off until the owner answers.
     setGrounded(s, part[1] === 'on');
@@ -15381,6 +15396,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, grounded.ts: Grounded aircraft burn less, 25 December 2026. Its ship list row ships OFF until the
   // owner answers, so this is reached only when that row is turned on or a run asks by name.)
   groundedrule: (s) => { setGrounded(s, true); return true; },
+  // (Release 2, truewatch.ts: The coast watch reports real sailings, 25 December 2026. Its ship list row ships OFF until
+  // the owner answers, so this is reached only when that row is turned on or a run asks by name.)
+  truewatchrule: (s) => setTrueWatch(s, true),
   // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Its ship list row ships ON since the owner's
   // pick "Let Japan demand land" of that day, for the update after 26 December's.)
   rivalrule: (s) => setRival(s, true),

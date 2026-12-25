@@ -49,7 +49,7 @@ import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
 import { rivalShut } from './parley';
 import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
-import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
+import { PACIFIC, coversBeaches, hopAims, hopShores, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
 import { lostOverSea } from './staff';
 import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
@@ -62,6 +62,8 @@ import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
 import { cityShutLine } from './cityshore';
+import { trueWatchOn } from './truewatch';
+import { landingsFor } from './difficulty';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
@@ -2269,7 +2271,7 @@ function armyReach(g: Game, nat: string): Uint8Array {
 }
 
 /** One crossing looked at: the lane (through a closed sea if there is no other), what bars it, and its account. */
-function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingOutlook, 'foe' | 'owner' | 'home' | 'planned'> | null {
+export function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingOutlook, 'foe' | 'owner' | 'home' | 'planned'> | null {
   const n = g.nations[nat];
   let path = seaPath(g, nat, from, to, { max: NAVY.landing.range });
   let shut = -1;
@@ -2414,6 +2416,9 @@ export function coastReport(g: Game, att: string): void {
   const W = NAVY.watch;
   const n = g.nations[att];
   if (!W || !seaWar(g) || !n?.alive || n.sealift <= 0 || !n.atWar.length) return;
+  // (Release 2, truewatch.ts: where that rule reads, the player's watch asks of a staff that lands of its own accord
+  // in the Pacific whether a landing can sail, as his month opens: watchnow.ts. Nothing with that switch off.)
+  const truly = trueWatchOn(g) && att !== g.human && hopShores(g, att) !== null;
   // The field corps on a quay as the month closes: they will have had no march to make when the next one opens. A town's garrison is not counted.
   const idle = (r: Region): number => r.units.reduce((s, u) => s + (u.nat === att && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !u.airborne && !u.town ? 1 : 0), 0);
   const quaysOf = (least: number): Region[] => g.regions.filter((r) => r.port && r.seas.length > 0 && allied(g, att, r.ctrl) && idle(r) >= least && !harbourShut(g, att, r)).sort((a, b) => idle(b) - idle(a) || a.id - b.id);
@@ -2458,6 +2463,11 @@ export function coastReport(g: Game, att: string): void {
     // enemy's homeland in this war and stands on it still, the landing is not news to come, and nobody is told.
     if (landedOn(g, att, d)) continue;
     const force = seen.corps === 1 ? 'one corps' : `${seen.corps} corps`;
+    // (Release 2, truewatch.ts: against such a staff the older card, of troops and ships on a quay with his home coast
+    // in reach, is not written for a coast of the Pacific's ground: there the watch reports a landing that can sail,
+    // and no other. It is kept for ground of this enemy's own country that he holds, and for a rival that lands by its
+    // level's own rules.)
+    if (d === g.human && truly && !ours.length && pacificGround(g, seen.coast) && !landingsFor(g, att)) continue;
     if (d === g.human) {
       // (The campaign playtest of 24 December 2026: six such warnings for Hamburg in two years, "a landing could come as soon
       // as next month", and none came; in some of them his own fighters held the sky, which no landing crosses under.) The watch sees troops

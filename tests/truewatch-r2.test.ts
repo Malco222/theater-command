@@ -1,0 +1,399 @@
+// The coast watch reports real sailings (release 2; the Pacific playtest of 24 December 2026, notes J56, J67 and A61:
+// thirteen warnings of landings that never came, none of the four that did). src/campaign/truewatch.ts and
+// watchnow.ts, data/campaign/truewatch.json, behind the switch g.flags.truewatch; read by turn.ts beginHuman, navy.ts
+// coastReport and the bridge's list. The gate: off, the watch reports any two corps left on a quay within reach of
+// the player's home coast. On, in the Pacific it reports a shore of his only while a landing can sail for it as
+// things stand, by a card and a red row; a shore he covers leaves the row at once; and nothing but what he is told
+// changes.
+import { vi } from 'vitest';
+vi.hoisted(() => { (globalThis as unknown as { TC_FAR: number }).TC_FAR = 1; });
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { addCorps, atWar, computeSupply, createGame, declareWar, placeName, removeCorps } from '../src/campaign/game';
+import { coastReport } from '../src/campaign/navy';
+import { pacificGround } from '../src/campaign/pacific';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
+import { TRUEWATCH, setTrueWatch, trueWatchOn, trueWatchSays, trueWatchSet, watchFill } from '../src/campaign/truewatch';
+import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import type { Corps, Game, Headline } from '../src/campaign/types';
+import { openShores, watchOpens, watchRow } from '../src/campaign/watchnow';
+
+interface Row { k: string; t: string; tip: string; tone?: number }
+const TC = (globalThis as unknown as { TC: {
+  start(o: Record<string, unknown>): unknown; load(text: string): unknown; view(): { trueWatch: boolean; todo: Row[] }; save(): { text: string };
+  act(a: string): { ok: boolean; note: string; view: { trueWatch: boolean } }; r2Ship(acts: string[]): unknown;
+} }).TC;
+
+const S = TRUEWATCH.says;
+const WAR = 32;
+
+/** The Pacific's war in a month of its own: Japan at war with America, Britain, the Dutch and the dominions. */
+const toWar = (g: Game, turn = WAR): Game => {
+  g.turn = turn;
+  for (const e of ['USA', 'UK', 'NED', 'AUS', 'NZL']) if (!atWar(g, 'JAP', e)) declareWar(g, 'JAP', e);
+  g.turn = turn;
+  computeSupply(g);
+  return g;
+};
+let base = '';
+beforeAll(() => {
+  // America in the player's hands on the whole world, its first month open; then the Pacific's war.
+  const g = startOpen(createGame(3, 'USA'));
+  for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g);
+  beginHuman(g);
+  base = saveGame(toWar(g));
+}, 600000);
+
+/** America's war against Japan as its month stands open, the rule on or off. */
+const war = (on = true): Game => { const g = loadGame(base)!; setTrueWatch(g, on); return g; };
+let made = 0;
+/** A corps of full strength set down free in a harbour, in supply. */
+const put = (g: Game, nat: string, at: string, kind: Corps['kind'] = 'inf'): Corps => {
+  const c = addCorps(g, nat, `test corps ${++made}`, kind, 1, at, {});
+  c.hold = false;
+  computeSupply(g);
+  return c;
+};
+const names = (g: Game): string[] => openShores(g, 'USA').map((o) => `${o.quay.name}>${o.shore.name}`);
+const cards = (g: Game): Headline[] => g.headlines.filter((h) => h.warn === 'Coast watch');
+const marks = (g: Game): string[] => Object.keys(g.flags).filter((k) => k === 'truewatch' || k.startsWith('tw:') || k.startsWith('twc:'));
+const watchRows = (rows: Row[]): Row[] => rows.filter((r) => / CAN SAIL FOR /.test(r.t));
+
+describe('the coast watch reports real sailings: the switch', () => {
+  it('is off in a new war, goes on and off by its act in any month, and off leaves the save as it was', () => {
+    TC.start({ human: 'UK', view: 'grand', seed: 7, world: true, ship: [] });
+    const text = TC.save().text;
+    expect(TC.view().trueWatch).toBe(false);
+    const on = TC.act('truewatchrule:on');
+    expect([on.ok, on.view.trueWatch, on.note]).toEqual([true, true, S.on]);
+    const off = TC.act('truewatchrule:off');
+    expect([off.ok, off.view.trueWatch, off.note]).toEqual([true, false, S.off]);
+    expect(TC.save().text).toBe(text);
+    TC.r2Ship(['truewatchrule']);
+    expect(TC.view().trueWatch).toBe(true);
+  });
+
+  it('reads only in the grand campaign, and switched off takes its marks with it', () => {
+    const g = war();
+    expect([trueWatchSet(g), trueWatchOn(g)]).toEqual([true, true]);
+    g.flags['tw:s:0'] = 5; g.flags['tw:q:0'] = 6; g.flags['tw:b:0'] = 1; g.flags['twc:4'] = 30; g.flags['st:watch:USA'] = 30;
+    expect(setTrueWatch(g, false)).toBe(false);
+    expect(marks(g)).toEqual([]);
+    expect(g.flags['st:watch:USA']).toBe(30);
+    setTrueWatch(g, true);
+    delete g.flags.open;
+    expect([trueWatchSet(g), trueWatchOn(g)]).toEqual([true, false]);
+    expect([trueWatchSays(true), trueWatchSays(false)]).toEqual([S.on, S.off]);
+  });
+
+  it('its sentences fill whole: no word is left in braces', () => {
+    const words = { adj: 'Japanese', Adj: 'Japanese', quay: 'Kwajalein', force: 'one corps', shore: 'Wake', shores: 'Wake', SHORE: 'WAKE', stop: 'x', n: 3, list: 'a', more: '', first: 'Wake' };
+    for (const k of ['card', 'cardMore', 'stop', 'stopBare', 'stopMany', 'rowOne', 'rowMany', 'rowTip', 'rowLine', 'rowMore'] as const) expect(watchFill(S[k], words), k).not.toMatch(/[{}]/);
+    expect(TRUEWATCH.again).toBeGreaterThanOrEqual(1);
+    expect(TRUEWATCH.keep).toBeGreaterThanOrEqual(TRUEWATCH.names);
+    expect(TRUEWATCH.cardNames).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('a shore a landing can sail for as things stand', () => {
+  it('none while no enemy force stands free in a harbour within reach, and none with the switch off', () => {
+    const g = war();
+    expect(names(g)).toEqual([]);
+    put(g, 'JAP', 'Kwajalein');
+    expect(names(g)).toContain('Kwajalein>Guam');
+    setTrueWatch(g, false);
+    expect(names(g)).toEqual([]);
+  });
+
+  it("names the staff, the harbour, the shore and the corps that would go, the worthiest shore first, and only shores in the player's hands", () => {
+    const g = war();
+    put(g, 'JAP', 'Paramushiro');
+    const open = openShores(g, 'USA');
+    expect(open.length).toBeGreaterThanOrEqual(2);
+    expect(open.map((o) => o.shore.name)).toContain('Attu');
+    for (const o of open) expect([o.by, o.quay.name, o.shore.ctrl, o.corps, o.free], o.shore.name).toEqual(['JAP', 'Paramushiro', 'USA', 1, 1]);
+    const worth = open.map((o) => 2 * o.shore.vp + o.shore.fac + (o.shore.cap ? 8 : 0));
+    expect(worth).toEqual([...worth].sort((a, b) => b - a));
+    expect(new Set(open.map((o) => o.shore.id)).size).toBe(open.length);
+  });
+
+  it('asks the nearest harbour first: a force nearer a shore is the one named for it', () => {
+    const g = war();
+    put(g, 'JAP', 'Kwajalein');
+    expect(names(g)).toContain('Kwajalein>Guam');
+    put(g, 'JAP', 'Truk');
+    expect(names(g)).toContain('Truk>Guam');
+    expect(names(g)).not.toContain('Kwajalein>Guam');
+  });
+
+  it('reads and changes nothing', () => {
+    const g = war();
+    put(g, 'JAP', 'Kwajalein');
+    watchOpens(g);
+    const before = saveGame(g);
+    expect(openShores(g, 'USA').length).toBeGreaterThan(0);
+    expect(watchRow(g, 'USA')).not.toBeNull();
+    expect(saveGame(g)).toBe(before);
+  });
+
+  it('counts only a corps a staff would send: in supply, near full strength, a field corps under no standing order', () => {
+    for (const spoil of ['hold', 'weak', 'hungry', 'engineers'] as const) {
+      const g = war();
+      const c = put(g, 'JAP', 'Kwajalein', spoil === 'engineers' ? 'eng' : 'inf');
+      if (spoil === 'hold') c.hold = true;
+      if (spoil === 'weak') c.str = 0.6;
+      if (spoil === 'hungry') c.supplied = false;
+      expect(names(g), spoil).toEqual([]);
+    }
+    // (A corps the ships brought up is held where it was put, and is the staff's to land all the same.)
+    const g = war();
+    const c = put(g, 'JAP', 'Kwajalein');
+    c.hold = true;
+    g.flags[`st:hopUp:${c.id}`] = g.turn;
+    expect(names(g)).toContain('Kwajalein>Guam');
+  });
+
+  it('a corps the ships brought up for one shore is counted for no other', () => {
+    const g = war();
+    const c = put(g, 'JAP', 'Paramushiro');
+    expect(names(g).length).toBeGreaterThanOrEqual(2);
+    c.hold = true;
+    g.flags[`st:hopUp:${c.id}`] = g.turn;
+    g.flags[`st:hopFor:${c.id}`] = g.byName.Attu.id + 1;
+    expect(names(g)).toEqual(['Paramushiro>Attu']);
+    // (Set aside by its staff, the shore no longer keeps the corps.)
+    g.flags[`st:hopOff:JAP:${g.byName.Attu.id}`] = g.turn;
+    expect(names(g).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('a garrison that would throw the force back takes its shore off the list, and no other', () => {
+    const g = war();
+    put(g, 'JAP', 'Paramushiro');
+    const before = names(g);
+    expect(before).toContain('Paramushiro>Attu');
+    for (let i = 0; i < 3; i++) put(g, 'USA', 'Attu');
+    expect(names(g)).toEqual(before.filter((n) => n !== 'Paramushiro>Attu'));
+  });
+
+  it('nothing of a staff at peace with him, and nothing of a shore he has lost', () => {
+    const g = war();
+    put(g, 'JAP', 'Kwajalein');
+    expect(names(g)).toContain('Kwajalein>Guam');
+    g.byName.Guam.ctrl = 'JAP';
+    expect(names(g)).not.toContain('Kwajalein>Guam');
+    const h = war();
+    h.nations.USA.atWar = h.nations.USA.atWar.filter((n) => n !== 'JAP');
+    h.nations.JAP.atWar = h.nations.JAP.atWar.filter((n) => n !== 'USA');
+    put(h, 'JAP', 'Kwajalein');
+    expect(names(h)).toEqual([]);
+  });
+});
+
+describe('the card and the red row', () => {
+  /** A force brought up to that harbour and kept for that shore alone: one open shore. */
+  const only = (g: Game, at: string, shore: string): Corps => {
+    const c = put(g, 'JAP', at);
+    c.hold = true;
+    g.flags[`st:hopUp:${c.id}`] = g.turn;
+    g.flags[`st:hopFor:${c.id}`] = g.byName[shore].id + 1;
+    return c;
+  };
+  const guamOnly = (g: Game): Corps => only(g, 'Kwajalein', 'Guam');
+
+  it('as the month opens an open shore gets a card that names the harbour, the force and what would hold it off', () => {
+    const g = war();
+    guamOnly(g);
+    const had = cards(g).length;
+    watchOpens(g);
+    const got = cards(g).slice(had);
+    expect(got.length).toBe(1);
+    const guam = g.byName.Guam;
+    expect([got[0].nat, got[0].region, got[0].about, got[0].turn]).toEqual(['USA', guam.id, 'JAP', g.turn]);
+    expect(got[0].text).toBe(watchFill(S.card, { adj: 'Japanese', quay: 'Kwajalein', force: 'one corps', shores: 'Guam', stop: watchFill(S.stop, { shore: 'Guam' }) }));
+    expect(got[0].text).toContain('a garrison strong enough to throw them back would hold them off');
+    expect(g.flags[`twc:${guam.id}`]).toBe(g.turn);
+    expect([g.flags['tw:s:0'], g.flags['tw:q:0'], g.flags['tw:b:0']]).toEqual([guam.id + 1, g.byName.Kwajalein.id + 1, g.order.indexOf('JAP') + 1]);
+  });
+
+  it('a shore nobody holds is told so', () => {
+    const g = war();
+    only(g, 'Paramushiro', 'Attu');
+    const had = cards(g).length;
+    watchOpens(g);
+    expect(cards(g).slice(had).map((h) => h.text)).toEqual([watchFill(S.card, { adj: 'Japanese', quay: 'Paramushiro', force: 'one corps', shores: 'Attu', stop: watchFill(S.stopBare, { shore: 'Attu' }) })]);
+    expect(cards(g)[cards(g).length - 1].text).toContain('nobody holds it now');
+  });
+
+  it('one card for a harbour, however many shores its force could sail for: it names the worthiest and counts the rest', () => {
+    const g = war();
+    put(g, 'JAP', 'Paramushiro'); put(g, 'JAP', 'Kwajalein');
+    const open = openShores(g, 'USA'), north = open.filter((o) => o.quay.name === 'Paramushiro');
+    expect(north.length).toBeGreaterThan(TRUEWATCH.cardNames);
+    expect(open.length).toBe(north.length + 1);
+    const had = cards(g).length;
+    watchOpens(g);
+    const got = cards(g).slice(had);
+    expect(got.length).toBe(2);
+    const card = got.find((h) => h.text.includes('gathering at Paramushiro'))!;
+    const shown = north.slice(0, TRUEWATCH.cardNames).map((o) => placeName(o.shore.name));
+    expect(card.text).toContain(`Nothing bars their way to ${shown.slice(0, -1).join(', ')}, ${shown[shown.length - 1]} or ${north.length - shown.length} more of your shores, and they can sail`);
+    expect(card.text.endsWith(S.stopMany)).toBe(true);
+    expect(card.region).toBe(north[0].shore.id);
+    // (Every shore of its is marked as named, kept for the row or not.)
+    for (const o of open) expect(g.flags[`twc:${o.shore.id}`], o.shore.name).toBe(g.turn);
+  });
+
+  it('the same shore is named by no second card for half a year, open all the while or barred in between; a new shore of the same harbour is', () => {
+    const g = war();
+    const c = guamOnly(g);
+    watchOpens(g);
+    const n = cards(g).length;
+    g.turn++;
+    watchOpens(g);
+    expect(cards(g).length).toBe(n);
+    expect(watchRow(g, 'USA')?.t).toBe(watchFill(S.rowOne, { SHORE: 'GUAM' }));
+    // (Barred for a month: the force is gone, and the row with it. Back the month after: the row again, no card.)
+    g.turn++;
+    removeCorps(g, c);
+    watchOpens(g);
+    expect([cards(g).length, watchRow(g, 'USA'), marks(g).filter((k) => k.startsWith('tw:'))]).toEqual([n, null, []]);
+    g.turn++;
+    guamOnly(g);
+    watchOpens(g);
+    expect(cards(g).length).toBe(n);
+    expect(watchRow(g, 'USA')).not.toBeNull();
+    g.turn = WAR + TRUEWATCH.again;
+    watchOpens(g);
+    expect(cards(g).length).toBe(n + 1);
+    // (A force kept for Attu, then free for any shore: the second card names the others and not Attu.)
+    const h = war();
+    const north = only(h, 'Paramushiro', 'Attu');
+    watchOpens(h);
+    const m = cards(h).length;
+    h.turn++;
+    delete h.flags[`st:hopFor:${north.id}`];
+    watchOpens(h);
+    expect(cards(h).length).toBe(m + 1);
+    expect(cards(h)[m].text).not.toContain('Attu');
+  });
+
+  it('the row is red, names the shores and goes to the worthiest; with more than it names it says how many more', () => {
+    const g = war();
+    guamOnly(g);
+    watchOpens(g);
+    const one = watchRow(g, 'USA')!;
+    expect([one.t, one.tone, one.k]).toEqual(['A LANDING CAN SAIL FOR GUAM', 2, `goto:${g.byName.Guam.id}`]);
+    expect(one.tip).toBe(watchFill(S.rowTip, { list: 'Japanese troops at Kwajalein can land on Guam.', more: '', first: 'Guam' }));
+    const h = war();
+    put(h, 'JAP', 'Paramushiro');
+    const open = openShores(h, 'USA');
+    expect(open.length).toBeGreaterThan(TRUEWATCH.keep);
+    watchOpens(h);
+    const many = watchRow(h, 'USA')!;
+    expect(many.t).toBe(watchFill(S.rowMany, { n: TRUEWATCH.keep }));
+    expect(many.k).toBe(`goto:${open[0].shore.id}`);
+    expect(many.tip).toContain(watchFill(S.rowMore, { n: TRUEWATCH.keep - TRUEWATCH.names }).trim());
+    expect((many.tip.match(/ can land on /g) ?? []).length).toBe(TRUEWATCH.names);
+    expect(marks(h).filter((k) => k.startsWith('tw:s:')).length).toBe(TRUEWATCH.keep);
+  });
+
+  it('a shore he covers leaves the row at once, before any new month', () => {
+    const g = war();
+    put(g, 'JAP', 'Paramushiro');
+    const open = openShores(g, 'USA');
+    watchOpens(g);
+    const first = open[0].shore, line = `can land on ${placeName(first.name)}.`;
+    const before = watchRow(g, 'USA')!;
+    expect([before.k, before.tip.includes(line)]).toEqual([`goto:${first.id}`, true]);
+    for (let i = 0; i < 3; i++) put(g, 'USA', first.name);
+    // (An army set down there covers the shores beside it too: what the row keeps is what would still pass now.)
+    const now = new Set(openShores(g, 'USA').map((o) => o.shore.id)), still = open.slice(0, TRUEWATCH.keep).filter((o) => now.has(o.shore.id));
+    expect(still.length).toBeGreaterThan(1);
+    expect(still.length).toBeLessThan(TRUEWATCH.keep);
+    const after = watchRow(g, 'USA')!;
+    expect([after.k, after.tip.includes(line), after.t]).toEqual([`goto:${still[0].shore.id}`, false, watchFill(S.rowMany, { n: still.length })]);
+    // (And the force that sails away, or a shore lost, takes its line with it.)
+    const h = war();
+    const c = guamOnly(h);
+    watchOpens(h);
+    expect(watchRow(h, 'USA')).not.toBeNull();
+    removeCorps(h, c);
+    expect(watchRow(h, 'USA')).toBeNull();
+  });
+
+  it("the row is the player's alone, and nothing is written in a war nobody plays or with the switch off", () => {
+    const g = war();
+    guamOnly(g);
+    watchOpens(g);
+    expect(watchRow(g, 'JAP')).toBeNull();
+    const off = war(false);
+    guamOnly(off);
+    const n = cards(off).length;
+    watchOpens(off);
+    expect([cards(off).length, watchRow(off, 'USA'), marks(off)]).toEqual([n, null, []]);
+    const nobody = war();
+    guamOnly(nobody);
+    nobody.human = null;
+    watchOpens(nobody);
+    expect([cards(nobody).length, marks(nobody)]).toEqual([n, ['truewatch']]);
+  });
+
+  it("the watch reports as his month opens, and the chief's list carries the row", () => {
+    const g = war();
+    guamOnly(g);
+    const n = cards(g).length;
+    beginHuman(g);
+    expect(cards(g).length).toBe(n + 1);
+    expect(cards(g)[n].region).toBe(g.byName.Guam.id);
+    TC.load(saveGame(g));
+    expect(watchRows(TC.view().todo).map((r) => [r.t, r.tone, r.k])).toEqual([['A LANDING CAN SAIL FOR GUAM', 2, `goto:${g.byName.Guam.id}`]]);
+    expect(TC.act('truewatchrule:off').ok).toBe(true);
+    expect(watchRows(TC.view().todo)).toEqual([]);
+    expect(marks(loadGame(TC.save().text)!)).toEqual([]);
+  });
+
+  it('switched on in his own month it reports at once', () => {
+    const g = war(false);
+    guamOnly(g);
+    TC.load(saveGame(g));
+    expect(watchRows(TC.view().todo)).toEqual([]);
+    const on = TC.act('truewatchrule:on');
+    expect([on.ok, on.note]).toEqual([true, S.on]);
+    expect(watchRows(TC.view().todo).map((r) => r.t)).toEqual(['A LANDING CAN SAIL FOR GUAM']);
+    const now = loadGame(TC.save().text)!;
+    expect(cards(now).filter((h) => h.turn === now.turn && h.region === now.byName.Guam.id).length).toBe(1);
+  });
+});
+
+describe('the older card, of troops left on a quay', () => {
+  /** A new war with that country in the player's hands, in a later month of the Pacific's war, two corps of an enemy's on one of its quays. */
+  const quay = (human: string, att: string, at: string, on: boolean): Game => {
+    const g = toWar(startOpen(createGame(3, human)), 44);
+    setTrueWatch(g, on);
+    put(g, att, at); put(g, att, at);
+    return g;
+  };
+  const told = (g: Game, att: string): Headline[] => { const n = cards(g).length; coastReport(g, att); return cards(g).slice(n); };
+  const watchMarks = (g: Game): string[] => Object.entries(g.flags).filter(([k]) => k.startsWith('cw') || k.startsWith('st:watch')).map(([k, v]) => `${k}=${v}`).sort();
+
+  it("is no longer written for a coast of the Pacific's ground against a staff that lands there of its own accord; his staff mans the harbours all the same", () => {
+    const off = quay('JAP', 'USA', 'Attu', false), on = quay('JAP', 'USA', 'Attu', true);
+    const was = told(off, 'USA');
+    expect(was.length).toBe(1);
+    expect(was[0].text).toContain('American shipping gathering at Attu');
+    expect(pacificGround(off, off.regions[was[0].region!])).toBe(true);
+    expect(told(on, 'USA')).toEqual([]);
+    expect(watchMarks(on)).toEqual(watchMarks(off));
+    expect(watchMarks(on).length).toBeGreaterThan(0);
+  });
+
+  it('is kept for a home coast that is not on that ground', () => {
+    const off = quay('USA', 'JAP', 'Paramushiro', false), on = quay('USA', 'JAP', 'Paramushiro', true);
+    const was = told(off, 'JAP'), now = told(on, 'JAP');
+    expect(was.length).toBe(1);
+    expect(pacificGround(off, off.regions[was[0].region!])).toBe(false);
+    expect(now.map((h) => h.text)).toEqual(was.map((h) => h.text));
+  });
+});

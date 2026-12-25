@@ -98,6 +98,7 @@ import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { frontierMonth } from './frontier';
+import { watchOpens } from './watchnow';
 import { aiWaits } from './stormstaff';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
@@ -273,6 +274,10 @@ export function beginHuman(g: Game): void {
   ensureSupply(g);
   // Last of all, the alarm for his country as his card will read it: a cabinet that heeds it sets its directive to take a town aside (release 2; nothing with that switch off).
   setAsideInAlarm(g);
+  // And the coast watch, on the map he will give his orders on: after his fleets have come in or gone back to their
+  // jobs, his staff's desks have done their month and the supply picture is fresh (release 2, truewatch.ts: the
+  // shores a landing can sail for as things stand; nothing with that switch off).
+  watchOpens(g);
 }
 
 export function endHuman(g: Game): void {
