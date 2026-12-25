@@ -131,6 +131,7 @@ void ALandBattle::NextMoment()
 		S.Pass.Stop();
 		return;
 	}
+	++S.FieldMoments; // (field notes: the key used)
 	auto Say = [&S](const std::string& Words)
 	{
 		S.Note = Words;

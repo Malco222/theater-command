@@ -7,7 +7,8 @@
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
 //   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
 //   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
-//   the pointer, laid at x, y>, tip=<0 to 6: a new general's staff note of that number up>,
+//   the pointer, laid at x, y>, tip=<0 to 6, 7 with the rule nextmoment: a new general's staff note of that number up; its
+//   own, 5, wants quiet=1 too>,
 //   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
 //   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
 //   nothing had been happening for a while)
@@ -268,6 +269,7 @@ int main(int Argc, char** Argv)
 		FieldNotes::Facts Facts;
 		Facts.bGeneral = true;
 		Facts.bDeploying = Clip.Deploying();
+		Facts.bQuiet = Asked.count("quiet") > 0;
 		Facts.Battle = At;
 		for (int K = 0; K < 20; ++K)
 		{
