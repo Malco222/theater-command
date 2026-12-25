@@ -16937,7 +16937,7 @@ namespace TheaterFx
 			Beaten.Born = T0 + 0.1 + (I > 0 ? D.U(0.1, 0.5) : 0.0);
 			Beaten.From = At + Vec(std::cos(Way), std::sin(Way), 0.0) * Off;
 			Beaten.From.Z = Height(Beaten.From.X, Beaten.From.Y) + 0.08;
-			Beaten.R1 = High * (I > 0 ? D.U(0.09, 0.17) : 0.27);
+			Beaten.R1 = High * (I > 0 ? D.U(0.13, 0.22) : 0.27);
 			Beaten.R0 = 0.26 * Beaten.R1;
 			Beaten.Grow = 0.45;
 			Beaten.Life = (I > 0 ? D.U(0.6, 1.2) : 1.5) * Lasts;
@@ -16945,13 +16945,13 @@ namespace TheaterFx
 			Beaten.Spin = D.U(0.0, 2.0 * Pi);
 			Beaten.Turn = D.U(0.0, 2.0 * Pi);
 			Beaten.Col = Beaten.Col2 = Water;
-			Beaten.Alpha = I > 0 ? D.U(0.4, 0.75) : 0.85;
+			Beaten.Alpha = I > 0 ? D.U(0.4, 0.65) : 0.85;
 			Beaten.FadeIn = 0.3;
-			Beaten.Hold = 0.55;
-			Beaten.Heart = 0.8;
-			Beaten.Inner = 0.5;
+			Beaten.Hold = I > 0 ? 0.4 : 0.5;
+			Beaten.Heart = I > 0 ? 0.5 : 0.75;
+			Beaten.Inner = 0.45;
 			Beaten.Rim = 0.0;
-			Beaten.Rough = I > 0 ? 0.75 : 0.5;
+			Beaten.Rough = 0.25;
 			Beaten.ShadeK = 0.0;
 			Beaten.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			Bits.push_back(Beaten);
