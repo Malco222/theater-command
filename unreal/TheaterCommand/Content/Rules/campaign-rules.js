@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 44a57bcba 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8f6278d5e 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -101762,9 +101762,12 @@
   function torpedoRisk(g2, f, z) {
     const gap = screenGap(f);
     if (gap <= 0) return 0;
+    return Math.min(FLEETS.screen.most, boatsAgainst(g2, f, z) * FLEETS.screen.risk * gap);
+  }
+  function boatsAgainst(g2, f, z, nat) {
     let subs = 0;
-    for (const x of g2.fleets) if (x.zone === z && holdsSea(x) && x.ships.ss > 0 && atWar(g2, x.nat, f.nat)) subs += boatsOut(g2, x) * quality(g2, x.nat) * fit(g2, x);
-    return Math.min(FLEETS.screen.most, subs * FLEETS.screen.risk * gap);
+    for (const x of g2.fleets) if (x.zone === z && holdsSea(x) && x.ships.ss > 0 && (nat === void 0 || x.nat === nat) && atWar(g2, x.nat, f.nat)) subs += boatsOut(g2, x) * quality(g2, x.nat) * fit(g2, x);
+    return subs;
   }
   function torpedoes(g2, nat) {
     for (const f of fleetsOf(g2, nat)) {
@@ -101795,7 +101798,8 @@
       afloatWatch.tell?.({ route: "torpedo", nat: f.nat, sunk: { ...none2(), [cls]: sinks ? 1 : 0 }, saved: { ...none2(), [cls]: sinks ? 0 : 1 } });
       f.ready = Math.max(0, f.ready - 0.05);
       if (subScene.on) lookTorpedo(g2, f, cls, sinks);
-      if (sinks) headline(g2, "battle", `A submarine torpedoes and sinks a ${NAVY.classes[cls].one} of ${fleetName(f)} ${seaWhere(g2.seas[f.zone].name)}: the fleet has too few destroyers to screen its heavy ships.`, nat, void 0, { arm: "sea", lost: nat });
+      const boats = sinks && g2.human ? boatsAgainst(g2, f, f.zone, g2.human) : 0, his = boats > 0 && boats * 2 >= boatsAgainst(g2, f, f.zone);
+      if (sinks) headline(g2, "battle", `A submarine torpedoes and sinks a ${NAVY.classes[cls].one} of ${fleetName(f)} ${seaWhere(g2.seas[f.zone].name)}: the fleet has too few destroyers to screen its heavy ships.`, nat, void 0, { arm: "sea", ...his ? { won: g2.human } : {}, lost: nat });
       else headline(g2, "battle", `A submarine attacks ${fleetName(f)} ${seaWhere(g2.seas[f.zone].name)}: the fleet has too few destroyers to screen its heavy ships. ${keptAfloat(f, { ...none2(), [cls]: 1 }, "its")}`, nat, void 0, { arm: "sea" });
     }
   }
@@ -151917,9 +151921,9 @@
       }
       let weight10 = oursLost + theirsLost + shut.men;
       let oursAll = oursLost, theirsAll = theirsLost;
-      const before = forTown && !r.siege ? ranked.findIndex((x) => x.laid?.region === r.region) : -1;
-      if (before >= 0) {
-        const laid = ranked.splice(before, 1)[0].laid;
+      const before2 = forTown && !r.siege ? ranked.findIndex((x) => x.laid?.region === r.region) : -1;
+      if (before2 >= 0) {
+        const laid = ranked.splice(before2, 1)[0].laid;
         const o = oursLost + laid.ours, t = theirsLost + laid.theirs;
         const still2 = def && !r.taken ? shutIn2(reg) : { men: 0, corps: 0 };
         weight10 += laid.ours + laid.theirs + still2.men;
@@ -152566,9 +152570,10 @@
       row2.kind = h.arm === "land" ? "ON LAND" : h.arm === "sea" ? "AT SEA" : "IN THE AIR";
       row2.head = ships ? `${cap24(count5(Number(ships[1])).toLowerCase())} ${ships[2]} ${ships[3]} sunk` : brief(said2, 64);
       if (ships) row2.figures = [{ n: ships[1], label: `${ships[3]} ${good ? "sunk" : "lost"}` }];
+      const boats = !!torpedoed && mine6(h.won);
       if (torpedoed) {
-        row2.line = `Torpedoed: a ${torpedoed[1]} of ${torpedoed[2]}.`;
-        row2.head = `A ${torpedoed[1]} is torpedoed and sunk`;
+        row2.line = `${boats ? "Your submarines torpedoed" : "Torpedoed:"} a ${torpedoed[1]} of ${torpedoed[2]}.`;
+        row2.head = boats ? `Your submarines sink a ${torpedoed[1]}` : `A ${torpedoed[1]} is torpedoed and sunk`;
         row2.figures = [{ n: "1", label: `${torpedoed[1]} ${good ? "sunk" : "lost"}` }];
       }
       const ring = /^The ring closes at [^:]+: (.+?), ([\d,]+) men, (?:is|are) cut off/.exec(h.text);
@@ -153010,15 +153015,33 @@
       const now2 = airs.filter(worked), stopped2 = now2.reduce((n, y) => n + Number(/ output for a month: [^\d]*([\d.]+)% of /.exec(y.result)?.[1] ?? 0), 0);
       return stopped2 < RAID_LEADS && !now2.some((y) => / factory was wrecked /.test(y.result)) && g2.airReports.some((y) => y.turn < report.turn && y.turn >= report.turn - 3 && worked(y));
     };
+    const before = (x) => {
+      let ago2 = [];
+      if (x.flew) {
+        const r = x.flew.report, his = mine6(r.attNat), work2 = (y) => y.mission === "night" ? "bomb" : y.mission;
+        ago2 = g2.airReports.filter((y) => y.region === r.region && y.zone === r.zone && work2(y) === work2(r) && mine6(y.attNat) === his).map((y) => r.turn - y.turn);
+      } else {
+        const shot = x.row.report, r = shot?.type === "shore" ? shores.find((y) => y.id === shot.id) : void 0;
+        if (r) ago2 = g2.shoreReports.filter((y) => y.region === r.region && mine6(y.nat) === mine6(r.nat)).map((y) => r.turn - y.turn);
+      }
+      return [...new Set(ago2.filter((n) => n > 0))].sort((a, b) => a - b);
+    };
+    const old = (x) => smallRaid(x) || x.row.picture !== "factories" && !x.great && x.weight < MEN_PER_DIV && before(x)[0] <= 3;
     const air2 = ranked.filter((x) => x.row.cls === 4 && x.row.picture !== null);
-    const topS = air2.find((x) => !smallRaid(x)) ?? air2[0];
+    const topS = air2.find((x) => !old(x)) ?? air2[0];
     const light = (x) => x.weight < CORPS_MEN;
-    const best = topG && topS ? topS.great && light(topG) || order2(topS) > order2(topG) ? topS : topG : topG ?? topS;
+    const best = topG && topS ? !old(topS) && (topS.great && light(topG) || order2(topS) > order2(topG)) ? topS : topG : topG ?? topS;
     card.lead = best?.row ?? null;
+    const ago = best && / (?:shelled from the sea|bombed|struck from the air)$/.test(best.row.head) ? before(best) : [];
+    if (best && ago[0] <= 3) {
+      const gap = ago.findIndex((n, i) => n !== i + 1), running = 1 + (gap < 0 ? ago.length : gap);
+      const more = [...running > 2 ? [`, the ${NTH2[running - 1] ?? ordinal4(running)} month running`] : [], " again"];
+      best.row.head += more.find((words4) => best.row.head.length + words4.length <= 64) ?? "";
+    }
     const told3 = opts.opening || due || fall2?.level === "last" && fall2.frame ? null : newsLead();
     const capitalGone = (i) => i !== void 0 && !!g2.regions[i]?.cap && side6(mark4.before[i]) && !side6(g2.regions[i].ctrl);
     const never = (x) => !!x.gone || x.row.cls === 3 && (capitalGone(x.row.region) || x.sub === GROUND_FRONT && lost(x));
-    if (told3 && !ranked.some(never) && (!best || told3.men > order2(best))) {
+    if (told3 && !ranked.some(never) && (!best || old(best) || told3.men > order2(best))) {
       card.lead = told3.row;
       if (told3.band) banded.splice(banded.indexOf(told3.band), 1);
       if (told3.goal) ranked.splice(ranked.indexOf(told3.goal), 1);
@@ -156106,17 +156129,17 @@
   function basinNavies(basin, at10) {
     return (L2.basins.navies[basin] ?? []).filter(([, a, b]) => monthsOf6(a) <= at10 && at10 <= monthsOf6(b)).map(([n]) => n);
   }
-  function boatsAgainst(m, f, struck3) {
+  function boatsAgainst2(m, f, struck3) {
     const at10 = f.boatsAt ?? {};
     return Object.keys(at10).filter((n) => at10[n] > 0 && atWarIn(m, n, struck3)).sort((a, b) => at10[b] - at10[a] || (a < b ? -1 : 1));
   }
   function raiderOf(m, f, struck3, recorded, picked = true) {
     if (recorded?.length && picked) return { nat: recorded[0], source: "record" };
     if (recorded?.length) {
-      const there3 = boatsAgainst(m, f, struck3).filter((n) => recorded.includes(n));
+      const there3 = boatsAgainst2(m, f, struck3).filter((n) => recorded.includes(n));
       return { nat: there3[0] ?? recorded[0], source: "fleets" };
     }
-    const there2 = boatsAgainst(m, f, struck3);
+    const there2 = boatsAgainst2(m, f, struck3);
     if (there2.length) return { nat: there2[0], source: "fleets" };
     const sea = seaPlace(f.sea), at10 = monthsAt2(f.turn);
     for (const n of basinNavies(sea.basin, at10)) if (atWarIn(m, n, struck3)) return { nat: n, source: "rows" };
