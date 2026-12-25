@@ -1,6 +1,6 @@
 # What the tools here are built from (sourced by run.sh and bake.sh): Build <main.cpp> <program>. Only what has changed since the
 # last time is compiled again (make knows by the headers each file read).
-UNITS=(SeaAboard SeaDirector SeaShow SeaLiveEye ShipGuns SeaFeed AirFeed FreeEye SeaFreeEyeGlue ConvoyLooksCore Fates SeaAdmiral SeaAdmiralPaint LandTags SeaLive
+UNITS=(SeaAboard SeaDirector SeaShow SeaLiveEye ShipGuns ShipGunMounts SeaFeed AirFeed FreeEye SeaFreeEyeGlue ConvoyLooksCore Fates SeaAdmiral SeaAdmiralPaint LandTags SeaLive
   ShipDecks ShipFineCore ShipPaintCore LandJson ShipCrewCore ShipCrewMen SeaSailors LandMen LandHands LandTeamGun LandKit LandFeed)
 STRICT="-Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
 Build()

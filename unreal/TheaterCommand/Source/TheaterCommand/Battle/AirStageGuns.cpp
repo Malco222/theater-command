@@ -147,13 +147,12 @@ void AAirStage::TurnGuns(double Now)
 {
 	const double Took = GunsTurnedAt >= 0.0 ? FMath::Clamp(Now - GunsTurnedAt, 0.0, AirStageGuns::LongestStep) : 0.0;
 	GunsTurnedAt = Now;
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Seen;
+	if (!EyeNow(Seen))
 	{
 		return;
 	}
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+	const FVector Eye = Seen.At;
 	const double U = UnitsPerMetre, Wall = FPlatformTime::Seconds();
 
 	// Which may turn: those near the eye, on a ship whole and in her near form. A ship that leaves it gives up her pieces at once.
@@ -237,26 +236,7 @@ void AAirStage::TurnGuns(double Now)
 			const ShipGunMounts::Mount& Of = Hers.File->Mounts[static_cast<size_t>(K)];
 			if (Gun.Lay.bAway && !Gun.Base && bChoose && Gun.bMay && Out < AirStageGuns::MostOut)
 			{
-				for (TObjectPtr<UShipFineComponent>* Piece : { &Gun.Base, &Gun.Barrels })
-				{
-					UShipFineComponent* Taken = GunPiecesFree.Num() > 0 ? GunPiecesFree.Pop() : nullptr;
-					if (!Taken)
-					{
-						Taken = NewObject<UShipFineComponent>(this);
-						Taken->SetupAttachment(Root);
-						Taken->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-						Taken->SetCastShadow(true);
-						Taken->RegisterComponent();
-						GunPieces.Add(Taken);
-					}
-					Taken->AttachToComponent(Ship.Hull, FAttachmentTransformRules::KeepRelativeTransform);
-					Taken->SetRelativeTransform(FTransform::Identity);
-					Taken->SetMaterial(0, Ship.FineHull->GetMaterial(0));
-					Taken->DrawApart(Ship.FineHull->Shape(), 2 * K + (Piece == &Gun.Barrels ? 1 : 0));
-					Taken->SetVisibility(true);
-					*Piece = Taken;
-				}
-				++Hers.Out;
+				PartGun(Ship, K);
 				++Out;
 				bOther = true;
 			}
@@ -283,25 +263,129 @@ void AAirStage::TurnGuns(double Now)
 				bOther = true;
 				continue;
 			}
-			for (const bool bGuns : { false, true })
-			{
-				const ShipGunMounts::Stance Stands = ShipGunMounts::Stands(Gun.Lay, Of, bGuns);
-				(bGuns ? Gun.Barrels : Gun.Base)->SetRelativeLocationAndRotation(FVector(Stands.X, Stands.Y, Stands.Z) * U, FQuat(Stands.QX, Stands.QY, Stands.QZ, Stands.QW));
-			}
+			LayGun(Ship, K);
 		}
 		if (bOther)
 		{
-			TArray<int32> Left;
-			for (int32 K = 0; K < Hers.Guns.Num(); ++K)
-			{
-				if (Hers.Guns[K].Base)
-				{
-					Left.Add(2 * K);
-					Left.Add(2 * K + 1);
-				}
-			}
-			Ship.FineHull->LeavePieces(Left);
+			LeaveGuns(Ship);
 		}
+	}
+}
+
+void AAirStage::PartGun(FShip& Ship, int32 K)
+{
+	FGunsTurn::FGun& Gun = Ship.GunsTurn->Guns[K];
+	for (TObjectPtr<UShipFineComponent>* Piece : { &Gun.Base, &Gun.Barrels })
+	{
+		UShipFineComponent* Taken = GunPiecesFree.Num() > 0 ? GunPiecesFree.Pop() : nullptr;
+		if (!Taken)
+		{
+			Taken = NewObject<UShipFineComponent>(this);
+			Taken->SetupAttachment(Root);
+			Taken->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Taken->SetCastShadow(true);
+			Taken->RegisterComponent();
+			GunPieces.Add(Taken);
+		}
+		Taken->AttachToComponent(Ship.Hull, FAttachmentTransformRules::KeepRelativeTransform);
+		Taken->SetRelativeTransform(FTransform::Identity);
+		Taken->SetMaterial(0, Ship.FineHull->GetMaterial(0));
+		Taken->DrawApart(Ship.FineHull->Shape(), 2 * K + (Piece == &Gun.Barrels ? 1 : 0));
+		Taken->SetVisibility(true);
+		*Piece = Taken;
+	}
+	++Ship.GunsTurn->Out;
+}
+
+void AAirStage::LayGun(FShip& Ship, int32 K)
+{
+	FGunsTurn::FGun& Gun = Ship.GunsTurn->Guns[K];
+	for (const bool bGuns : { false, true })
+	{
+		const ShipGunMounts::Stance Stands = ShipGunMounts::Stands(Gun.Lay, Ship.GunsTurn->File->Mounts[static_cast<size_t>(K)], bGuns);
+		(bGuns ? Gun.Barrels : Gun.Base)->SetRelativeLocationAndRotation(FVector(Stands.X, Stands.Y, Stands.Z) * UnitsPerMetre, FQuat(Stands.QX, Stands.QY, Stands.QZ, Stands.QW));
+	}
+}
+
+void AAirStage::LeaveGuns(FShip& Ship)
+{
+	TArray<int32> Left;
+	for (int32 K = 0; K < Ship.GunsTurn->Guns.Num(); ++K)
+	{
+		if (Ship.GunsTurn->Guns[K].Base)
+		{
+			Left.Add(2 * K);
+			Left.Add(2 * K + 1);
+		}
+	}
+	Ship.FineHull->LeavePieces(Left);
+}
+
+bool AAirStage::GunsCanTurn(const FShip& Ship) const
+{
+	return bGunsTurn && Ship.GunsTurn.IsValid() && Ship.FineHull && Ship.Hull && !Ship.bGone && !Ship.bHidden && Ship.SunkAt < 0.0 && Ship.FineForm == ShipFineCore::Form::Near
+		&& UShipFineComponent::PiecesOf(Ship.FineHull->Shape()) == 2 * Ship.GunsTurn->Guns.Num();
+}
+
+const ShipGunMounts::File* AAirStage::GunMountsOf(int32 Id) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !bGunsTurn || !Ship->GunsTurn.IsValid() || Ship->bGone || Ship->bHidden || Ship->SunkAt >= 0.0
+		|| !(GunsCanTurn(*Ship) || bFineAtOnce || FineShips->InHand(Ship->FineName, ShipFineCore::Form::Near, Id)))
+	{
+		return nullptr;
+	}
+	return Ship->GunsTurn->File.Get();
+}
+
+void AAirStage::GunsAreOn(int32 Id, const TArray<TPair<int32, FVector>>& Aims, double Now)
+{
+	FShip* Ship = Ships.Find(Id);
+	if (!Ship || !GunsCanTurn(*Ship))
+	{
+		return;
+	}
+	FGunsTurn& Hers = *Ship->GunsTurn;
+	const FTransform Frame = Ship->Hull->GetComponentTransform();
+	const FVector Fit = Ship->Stretch * UnitsPerMetre;
+	int32 Out = 0;
+	for (const TPair<int32, FShip>& Pair : Ships)
+	{
+		Out += Pair.Value.GunsTurn.IsValid() ? Pair.Value.GunsTurn->Out : 0;
+	}
+	bool bOther = false;
+	for (int32 I = 0; I < FMath::Min(Aims.Num(), AirStageGuns::Most); ++I)
+	{
+		for (int32 K = 0; K < Hers.Guns.Num(); ++K)
+		{
+			FGunsTurn::FGun& Gun = Hers.Guns[K];
+			const ShipGunMounts::Mount& Of = Hers.File->Mounts[static_cast<size_t>(K)];
+			// (the first is the one the camera goes to: it turns whatever else is out)
+			if (Of.N != Aims[I].Key || Gun.Place < 0 || Gun.Base || (Out >= AirStageGuns::MostOut && I > 0))
+			{
+				continue;
+			}
+			const FVector On = Frame.InverseTransformPosition(Aims[I].Value) / Fit;
+			ShipGunMounts::Follow(Gun.Lay, Of, -On.X - Of.Fore, -On.Y - Of.Right, On.Z - Of.Up, Now);
+			ShipGunMounts::Settle(Gun.Lay, Of);
+			if (!Gun.Lay.bAway)
+			{
+				continue;
+			}
+			if (!Gun.bMay)
+			{
+				Gun.bMay = true;
+				LightGunsOf(*Ship).SetTurns(static_cast<size_t>(Gun.Place), &Of);
+			}
+			PartGun(*Ship, K);
+			LayGun(*Ship, K);
+			++Out;
+			bOther = true;
+		}
+	}
+	if (bOther)
+	{
+		LeaveGuns(*Ship);
 	}
 }
 

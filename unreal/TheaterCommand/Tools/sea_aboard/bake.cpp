@@ -1,6 +1,7 @@
 // Writes one ship's part of Content/Data/SeaAboard.json (Battle/SeaAboard; Tools/sea_aboard/bake.sh): at every light gun with men by
 // it, the places for the camera worth standing at, how many of the men's faces each shows and what the picture is worth, tried
-// against her finest model triangle by triangle; and the same for her rails, port and starboard, as her men gather at them.
+// against her finest model triangle by triangle; the same at every gun that turns (Content/Models/Ships/Mounts), turned every 30
+// degrees; and for her rails, port and starboard, as her men gather at them.
 //
 //   bake <Content/Models/Ships> NAME        her line of the file, on stdout
 #include "ships.h"
@@ -54,6 +55,50 @@ namespace
 		return Out;
 	}
 
+	/** The places at gun Gun of hers turned Step times 30 degrees: the camera stands still while the gun, its shield and its men swing
+	 * a little either way after their plane, and what is seen all the while counts. One from each way round it, for the gun may be
+	 * about to turn toward half of them. */
+	std::vector<SeaAboard::Shown> Turned(const SeaAboard::Her& Ship, AboardBench::Steel& Hers, int Gun, int Step)
+	{
+		const auto Of = std::find_if(Ship.Mounts->Mounts.begin(), Ship.Mounts->Mounts.end(), [Gun](const ShipGunMounts::Mount& M) { return M.N == Gun; });
+		SeaAboard::Laid At;
+		SeaAboard::Crew Men, Swung[2];
+		if (!SeaAboard::TriedAt(*Of, Step, At) || !SeaAboard::CrewOf(Ship, Gun, Men, At)) return {};
+		const int Whose = static_cast<int>(Of - Ship.Mounts->Mounts.begin());
+		AboardBench::Steel Moved[2];
+		for (const int K : { 0, 1 })
+		{
+			SeaAboard::Laid So = At;
+			So.Turn += K ? SeaAboard::TriedSwing : -SeaAboard::TriedSwing;
+			if (!Of->bRound) So.Turn = std::clamp(So.Turn, -Of->Port, Of->Starboard);
+			SeaAboard::CrewOf(Ship, Gun, Swung[K], So);
+			Moved[K] = Hers.Turn(Whose, *Of, So);
+		}
+		Hers.Skip = Whose;
+		std::vector<SeaAboard::Shown> Row, Out;
+		for (int Which = 0; Which < SeaAboard::Places; ++Which)
+		{
+			SeaDirector::Aboard::Stand One = SeaAboard::PlaceOf(Men, Which);
+			int Faces = 9;
+			double Worth = 0.0;
+			for (int K = 0; K < 2 && Faces > 0; ++K)
+			{
+				SeaAboard::Frames(Swung[K], One);
+				Hers.Moved = &Moved[K];
+				const int Seen = AboardBench::FacesFrom(Ship, Hers, Swung[K], One);
+				Faces = Seen * 2 < static_cast<int>(Men.Heads.size()) ? 0 : std::min(Faces, Seen);
+				Worth += Faces > 0 ? 0.5 * AboardBench::WorthOf(Hers, Swung[K], One, Seen) : 0.0;
+			}
+			if (Faces > 0 && Worth >= Least) Row.push_back({ Which, Faces, Worth });
+		}
+		Hers.Skip = -1;
+		Hers.Moved = nullptr;
+		std::stable_sort(Row.begin(), Row.end(), [](const SeaAboard::Shown& A, const SeaAboard::Shown& B) { return A.Worth > B.Worth; });
+		for (const SeaAboard::Shown& One : Row)
+			if (Out.size() < 8 && std::none_of(Out.begin(), Out.end(), [&One](const SeaAboard::Shown& O) { return O.Which / 12 == One.Which / 12; })) Out.push_back(One);
+		return Out;
+	}
+
 	void Write(const std::vector<SeaAboard::Shown>& Row)
 	{
 		std::printf("[");
@@ -98,6 +143,26 @@ int main(int Argc, char** Argv)
 		if (Row.empty()) continue;
 		std::printf("%s\n    \"%d\": ", Before, Gun.N);
 		Write(Row);
+		Before = ",";
+	}
+	Ship.Mounts = &Her.Mounts;
+	std::printf("},\n    \"turned\": {");
+	Before = "";
+	for (const ShipGunPlaces::Place& Gun : Guns)
+	{
+		if (!SeaAboard::MountOf(Ship, Gun.N)) continue;
+		bool bAny = false;
+		for (int Step = 1 - SeaAboard::Steps / 2; Step <= SeaAboard::Steps / 2; ++Step)
+		{
+			const std::vector<SeaAboard::Shown> Row = Turned(Ship, Hers, Gun.N, Step);
+			if (Row.empty()) continue;
+			if (bAny) std::printf(", \"%d\": ", Step * SeaAboard::StepDeg);
+			else std::printf("%s\n    \"%d\": {\"%d\": ", Before, Gun.N, Step * SeaAboard::StepDeg);
+			Write(Row);
+			bAny = true;
+		}
+		if (!bAny) continue;
+		std::printf("}");
 		Before = ",";
 	}
 	std::printf("},\n    \"rails\": [");

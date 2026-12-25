@@ -36,6 +36,8 @@ int main(int Argc, char** Argv)
 	Is(SeaAboard::ReadFaces(AboardBench::Text(Ships + "/../../Data/SeaAboard.json"), All, Wrong), "Content/Data/SeaAboard.json reads: " + Wrong);
 	int Guns = 0, Manned = 0, Placed = 0, Rails = 0, RailsPlaced = 0, Heads = 0, Clear = 0, Tight = 0, Eyes = 0, Third = 0, Few = 0;
 	double Ms = 0.0, Most = 0.0, Seen = 0.0, RailMs = 0.0, RailMost = 0.0, RailMen = 0.0;
+	int Turning = 0, TurnedTo = 0, TurnedEyes = 0, TurnedTight = 0, TurnedMen = 0, TurnedSeen = 0, TurnedBare = 0;
+	double TurnedMs = 0.0, Nearest = 180.0;
 	for (int I = 2; I < Argc; ++I)
 	{
 		AboardBench::Hull Her;
@@ -95,6 +97,50 @@ int main(int Argc, char** Argv)
 			const double Off = (One.Eye0 - One.Look0).Length();
 			Is(Off > 4.0 && Off < 9.5, Her.Name + " gun " + std::to_string(Gun.N) + ": " + std::to_string(Off) + " m off");
 		}
+		// (her guns that turn, each half way between two of the turns it was tried at and on its way to the next, the steel of the
+		// gun and its shield turned with it)
+		Ship.Mounts = &Her.Mounts;
+		for (size_t M = 0; M < Her.Mounts.Mounts.size(); ++M)
+		{
+			const ShipGunMounts::Mount& Of = Her.Mounts.Mounts[M];
+			SeaAboard::Crew Men;
+			if (!SeaAboard::CrewOf(Ship, Of.N, Men)) continue;
+			for (int Turn = -165; Turn <= 165; Turn += 66)
+			{
+				const SeaAboard::Laid As{ static_cast<double>(Turn), 38.0 }, Then{ Turn + 14.0, 30.0 };
+				if (!Of.bRound && (As.Turn < -Of.Port || Then.Turn > Of.Starboard)) continue;
+				++Turning;
+				Aboard::Stand One;
+				const auto Began = std::chrono::steady_clock::now();
+				const bool bIs = SeaAboard::ByGun(Ship, Of.N, Vec{ 0.0, 0.94, 0.34 }, static_cast<unsigned>(Turning), One, As, Then);
+				TurnedMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+				if (!bIs) continue;
+				++TurnedTo;
+				Hers.Skip = static_cast<int>(M);
+				int Least = 99;
+				for (const SeaAboard::Laid& Lies : { As, Then })
+				{
+					const AboardBench::Steel Posed = Hers.Turn(static_cast<int>(M), Of, Lies);
+					Hers.Moved = &Posed;
+					SeaAboard::CrewOf(Ship, Of.N, Men, Lies);
+					for (const Vec& Eye : { One.Eye0, One.Eye1 })
+					{
+						++TurnedEyes;
+						TurnedTight += Hers.Room(Eye) < 0.35 ? 1 : 0;
+						Nearest = std::min(Nearest, SeaAboard::ClearOf(Men, Eye));
+					}
+					int There = 0;
+					for (size_t K = 0; K < Men.Heads.size(); ++K) There += AboardBench::SeesFace(Hers, Men.Heads, K, One.Eye0) || AboardBench::SeesFace(Hers, Men.Heads, K, One.Eye1) ? 1 : 0;
+					Least = std::min(Least, There);
+				}
+				Hers.Skip = -1;
+				Hers.Moved = nullptr;
+				TurnedMen += One.Men;
+				TurnedSeen += std::min(Least, One.Men);
+				TurnedBare += Least == 0 ? 1 : 0;
+			}
+		}
+		Ship.Mounts = nullptr;
 		// (her rails: afloat and leaning ten degrees away from the side her men go over)
 		int Sides = 0;
 		for (const int Side : { 1, -1 })
@@ -153,6 +199,12 @@ int main(int Argc, char** Argv)
 	}
 	std::printf("aboard: %d guns, %d manned, %d filmed (%.1f men in each), %d of them with two men in three or more, %d of %d faces clear in her finest form, %d of %d cameras within a foot of steel, %d of %d rails (%.1f men seen from near at each, fewer than three at %d); %.2f ms a gun, %.2f at most, %.2f a rail, %.2f at most\n",
 		Guns, Manned, Placed, Seen / std::max(Placed, 1), Third, Clear, Heads, Tight, Eyes, RailsPlaced, Rails, RailMen / std::max(RailsPlaced, 1), Few, Ms / std::max(Manned, 1), Most, RailMs / std::max(Rails, 1), RailMost);
+	std::printf("aboard: %d turned guns, %d filmed, %d of the %d faces said to be seen, nobody's at %d, %d of %d cameras within a foot of steel, the barrel at least %.0f degrees past them; %.2f ms each\n",
+		Turning, TurnedTo, TurnedSeen, TurnedMen, TurnedBare, TurnedTight, TurnedEyes, Nearest, TurnedMs / std::max(Turning, 1));
+	Is(TurnedTo * 10 >= Turning * 8, "most guns can be filmed however they are turned");
+	Is(TurnedSeen * 10 >= TurnedMen * 8 && TurnedBare * 50 <= TurnedTo, "the men at a turned gun are seen");
+	Is(TurnedTight * 50 <= TurnedEyes, "the camera beside a turned gun stands in the open");
+	Is(TurnedTo == 0 || Nearest > 20.0, "no barrel points into the camera");
 	Is(Manned == 0 || Placed * 10 >= Manned * 6, "most manned guns can be filmed");
 	Is(Clear == Heads, "the men it says it shows are seen");
 	Is(Tight * 50 <= Eyes, "the camera stands in the open");

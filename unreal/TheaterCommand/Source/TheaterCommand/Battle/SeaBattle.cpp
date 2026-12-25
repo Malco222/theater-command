@@ -3915,7 +3915,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 					const int32 Gun = Stage->LightGunAt(Whose, E.Key & 63, Now, Aim, Muzzle, bHolds);
 					if (FilmMen && !bHolds)
 					{
-						FilmMen->Fires(Whose, Gun, S.BattleT);
+						FilmMen->Fires(Whose, Gun, S.BattleT, SeaAboard::Vec{ E.Aim.X, E.Aim.Y, E.Aim.Z });
 					}
 				}
 				if (bHolds)
@@ -8317,6 +8317,10 @@ void ASeaBattle::AimEye()
 	EyeFacing = Looking.Rotation();
 	EyeLens = Lens;
 	ShotNow = Want;
+	if (bLiveBattle && GrandBody && Stage && TicksSinceCut == 0)
+	{
+		LiveCut(S.BattleT);
+	}
 	// The weather's hook (step 13): the cloud dome round the eye, painted again at each cut; the far deck sheet, the
 	// haze band and the rain where they are laid.
 	if (SkyWeather)

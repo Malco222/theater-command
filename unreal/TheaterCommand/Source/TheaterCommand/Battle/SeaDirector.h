@@ -88,6 +88,15 @@ namespace SeaDirector
 		/** Sun: the way to it in her own frame (0, 0, 0: not known); Turn: another each time. */
 		virtual bool ByGun(int Key, int Gun, const Vec& Sun, unsigned Turn, Stand& Out) const = 0;
 		virtual bool ByRail(int Key, int Side, const Vec& Sun, unsigned Turn, Rail& Out) const = 0;
+		/** A gun that turns after its plane, and the men who go round with it, as they are at this moment (her own frame): where a
+		 * camera at Eye has to look and how wide its lens has to be to hold them, and how many degrees its barrel points past it. */
+		struct Held
+		{
+			Vec Look;
+			double Lens = 44.0, Clear = 180.0;
+		};
+		/** False for a gun that stands as it was built: the shot is as ByGun laid it. */
+		virtual bool Holds(int /*Key*/, int /*Gun*/, const Vec& /*Eye*/, Held& /*Out*/) const { return false; }
 	};
 
 	class Director
@@ -205,6 +214,10 @@ namespace SeaDirector
 		 * aircraft is gone the picture goes on the way it went and comes to rest. */
 		Vec Anchor, Going, OtherAt, Way;
 		double Course = 0.0, HiddenFor = 0.0;
+		/** At a gun that turns: how far round from where the shot was laid the picture has gone with the men, how much wider it is
+		 * for them, and the seconds the barrel has pointed at the camera. */
+		Vec Follows;
+		double Widens = 0.0, Into = 0.0;
 		bool bRiding = false;
 		SeaLiveEye::Shot Last;
 		std::vector<Beat> Beats;

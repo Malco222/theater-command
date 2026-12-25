@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 
 namespace SeaAboard
 {
@@ -91,6 +92,10 @@ namespace SeaAboard
 			One.NearPoints = static_cast<uint32_t>(std::max(Ships.Values[K]["near_points"].Int(), 0));
 			const LandJson::Json& Guns = Ships.Values[K]["guns"];
 			for (size_t G = 0; G < Guns.Keys.size(); ++G) Row(Guns.Values[G], Places, One.Guns[std::atoi(Guns.Keys[G].c_str())]);
+			const LandJson::Json& Turned = Ships.Values[K]["turned"];
+			for (size_t G = 0; G < Turned.Keys.size(); ++G)
+				for (size_t S = 0; S < Turned.Values[G].Keys.size(); ++S)
+					Row(Turned.Values[G].Values[S], Places, One.Turned[{ std::atoi(Turned.Keys[G].c_str()), StepOf(std::atof(Turned.Values[G].Keys[S].c_str())) }]);
 			for (const int Side : { 0, 1 }) Row(Ships.Values[K]["rails"].At(static_cast<size_t>(Side)), 1 << 16, One.Rails[Side]);
 		}
 		return true;
@@ -104,9 +109,43 @@ namespace SeaAboard
 			const Vec Way{ Gun.WayFore, Gun.WayRight, 0.0 };
 			return Way.Length() < 1.0e-6 ? Vec{ 0.0, Gun.Right >= 0.0 ? 1.0 : -1.0, 0.0 } : Way.Unit();
 		}
+
+		/** The middle of the men's heads, and the deck they stand on. */
+		void Gather(Crew& Out)
+		{
+			Out.Middle = Vec{};
+			for (const Vec& Top : Out.Heads) Out.Middle += Top;
+			Out.Middle = Out.Middle * (1.0 / static_cast<double>(Out.Heads.size()));
+			Out.Feet = Out.Middle.Z - 1.62;
+		}
 	}
 
-	bool CrewOf(const Her& Ship, int Gun, Crew& Out)
+	int StepOf(double Turn)
+	{
+		const int Step = static_cast<int>(std::lround(std::remainder(Turn, 360.0) / StepDeg));
+		return Step <= -Steps / 2 ? Step + Steps : Step;
+	}
+
+	bool TriedAt(const ShipGunMounts::Mount& Of, int Step, Laid& Out)
+	{
+		const double Turn = Step * StepDeg;
+		if (!Of.bRound && (Turn < -Of.Port || Turn > Of.Starboard)) return false;
+		// (barred there: ShipGunMounts gives such a way a sill nothing is lifted over)
+		const double Least = ShipGunMounts::LeastLift(Of, Turn);
+		if (Least > 60.0) return false;
+		Out = { Turn, std::max(TriedLift, Least) - Of.Lift };
+		return true;
+	}
+
+	const ShipGunMounts::Mount* MountOf(const Her& Ship, int Gun)
+	{
+		if (Ship.Mounts)
+			for (const ShipGunMounts::Mount& One : Ship.Mounts->Mounts)
+				if (One.N == Gun) return &One;
+		return nullptr;
+	}
+
+	bool CrewOf(const Her& Ship, int Gun, Crew& Out, const Laid& As)
 	{
 		Out = Crew();
 		if (!Ship.Men || !Ship.Guns) return false;
@@ -114,21 +153,43 @@ namespace SeaAboard
 		if (Found == Ship.Guns->end()) return false;
 		Out.Way = LevelOf(*Found);
 		Out.Muzzle = Vec{ Found->Fore, Found->Right, Found->Up };
+		Out.Bore = Out.Way;
 		Out.Breech = Out.Muzzle - Out.Way * 2.0;
+		const ShipGunMounts::Mount* Turns = MountOf(Ship, Gun);
+		const double C = std::cos(As.Turn * Rad), S = std::sin(As.Turn * Rad);
+		if (Turns)
+		{
+			ShipGunMounts::Lay Lies;
+			Lies.Turn = As.Turn;
+			Lies.Raise = As.Raise;
+			ShipGunMounts::Way(Lies, *Turns, Out.Bore.X, Out.Bore.Y, Out.Bore.Z);
+			ShipGunMounts::Muzzle(Lies, *Turns, 0.0, Out.Muzzle.X, Out.Muzzle.Y, Out.Muzzle.Z);
+			const double Round = (Turns->Bearing + As.Turn) * Rad;
+			Out.Way = Vec{ std::cos(Round), std::sin(Round), 0.0 };
+			Out.Breech = Out.Muzzle - Out.Bore * std::min(Turns->Long, 2.0);
+		}
 		for (const Post& Man : Ship.Men->Posts)
 		{
 			if (Man.Group != 0 || Man.Gun != Gun) continue;
-			Out.Heads.push_back(Of(Man.At) + Vec{ 0.0, 0.0, Head(Man) });
-			Out.Middle += Out.Heads.back();
+			Vec Top = Of(Man.At) + Vec{ 0.0, 0.0, Head(Man) };
+			if (Turns)
+			{
+				const double Fore = Top.X - Turns->AxisFore, Right = Top.Y - Turns->AxisRight;
+				Top.X = Turns->AxisFore + Fore * C - Right * S;
+				Top.Y = Turns->AxisRight + Fore * S + Right * C;
+			}
+			Out.Heads.push_back(Top);
 		}
 		if (Out.Heads.empty()) return false;
-		Out.Middle = Out.Middle * (1.0 / static_cast<double>(Out.Heads.size()));
-		Out.Feet = Out.Middle.Z - 1.62;
+		Gather(Out);
 		return true;
 	}
 
 	namespace
 	{
+		/** No camera nearer than this, degrees, to the way a barrel points or is about to. */
+		constexpr double LeastClear = 26.0;
+
 		// (degrees round from where the barrel points: from before them, and over their shoulders after the tracer)
 		constexpr double Rounds[8] = { 42.0, 55.0, 68.0, 82.0, 98.0, 118.0, 136.0, 150.0 };
 		constexpr double Offs[3] = { 5.0, 6.2, 7.5 };
@@ -194,6 +255,12 @@ namespace SeaAboard
 		Aboard::Stand One;
 		One.Eye0 = Vec{ Round.X + To.X * (P.Off + 0.35) - Across.X * 0.45, Round.Y + To.Y * (P.Off + 0.35) - Across.Y * 0.45, Of.Feet + P.Up };
 		One.Eye1 = Vec{ Round.X + To.X * (P.Off - 0.35) + Across.X * 0.45, Round.Y + To.Y * (P.Off - 0.35) + Across.Y * 0.45, Of.Feet + P.Up + 0.1 };
+		Frames(Of, One);
+		return One;
+	}
+
+	void Frames(const Crew& Of, Aboard::Stand& InOut)
+	{
 		std::vector<Vec> All;
 		for (const Vec& Top : Of.Heads)
 		{
@@ -203,13 +270,17 @@ namespace SeaAboard
 		All.push_back(Of.Muzzle);
 		for (int Shorter = 0; Shorter <= 4; ++Shorter)
 		{
-			All.back() = Of.Muzzle + Of.Way * 0.15 - Of.Way * (0.6 * Shorter);
-			const double Half = std::max(Hold(One.Eye0, All, One.Look0), Hold(One.Eye1, All, One.Look1));
-			One.Lens = 2.0 * std::atan(1.17 * Half) / Rad;
-			if (One.Lens <= 52.0) break;
+			All.back() = Of.Muzzle + Of.Bore * 0.15 - Of.Bore * (0.6 * Shorter);
+			const double Half = std::max(Hold(InOut.Eye0, All, InOut.Look0), Hold(InOut.Eye1, All, InOut.Look1));
+			InOut.Lens = 2.0 * std::atan(1.17 * Half) / Rad;
+			if (InOut.Lens <= 52.0) break;
 		}
-		One.Lens = std::clamp(One.Lens, 34.0, 54.0);
-		return One;
+		InOut.Lens = std::clamp(InOut.Lens, 34.0, 54.0);
+	}
+
+	double ClearOf(const Crew& Of, const Vec& Eye)
+	{
+		return std::acos(std::clamp(Dot(Of.Bore, (Eye - Of.Muzzle).Unit()), -1.0, 1.0)) / Rad;
 	}
 
 	bool HasRoom(const Her& Ship, const Aboard::Stand& At)
@@ -225,18 +296,36 @@ namespace SeaAboard
 		return true;
 	}
 
-	bool ByGun(const Her& Ship, int Gun, const Vec& Sun, unsigned Turn, Aboard::Stand& Out)
+	bool ByGun(const Her& Ship, int Gun, const Vec& Sun, unsigned Turn, Aboard::Stand& Out, const Laid& As, const Laid& Then)
 	{
 		Out = Aboard::Stand();
-		Crew Men;
-		if (!Ship.Decks || !Ship.Decks->Good() || !Ship.Men || !Ship.Seen || Ship.Seen->NearPoints != Ship.Men->NearPoints || !CrewOf(Ship, Gun, Men)) return false;
-		const auto Found = Ship.Seen->Guns.find(Gun);
-		if (Found == Ship.Seen->Guns.end()) return false;
+		Crew Men, Tried;
+		if (!Ship.Decks || !Ship.Decks->Good() || !Ship.Men || !Ship.Seen || Ship.Seen->NearPoints != Ship.Men->NearPoints || !CrewOf(Ship, Gun, Men, As)) return false;
+		const ShipGunMounts::Mount* Turns = MountOf(Ship, Gun);
+		const std::vector<Shown>* All = nullptr;
+		Crew Swings[4]; // (it and its men on the way from As to Then)
+		if (Turns)
+		{
+			const int Step = StepOf(As.Turn);
+			const auto Found = Ship.Seen->Turned.find({ Gun, Step });
+			Laid So;
+			if (Found == Ship.Seen->Turned.end() || !TriedAt(*Turns, Step, So) || !CrewOf(Ship, Gun, Tried, So)) return false;
+			All = &Found->second;
+			const double Swing = Turns->bRound ? std::remainder(Then.Turn - As.Turn, 360.0) : Then.Turn - As.Turn;
+			for (int K = 0; K < 4; ++K) CrewOf(Ship, Gun, Swings[K], { As.Turn + Swing * K / 3.0, As.Raise + (Then.Raise - As.Raise) * K / 3.0 });
+		}
+		else if (const auto Found = Ship.Seen->Guns.find(Gun); Found != Ship.Seen->Guns.end()) All = &Found->second;
+		if (!All) return false;
 		double Best = 0.0;
-		for (const Shown& Place : Found->second)
+		for (const Shown& Place : *All)
 		{
 			const Spot P = SpotOf(Place.Which);
-			const Aboard::Stand One = PlaceOf(Men, Place.Which);
+			Aboard::Stand One = PlaceOf(Turns ? Tried : Men, Place.Which);
+			if (Turns)
+			{
+				Frames(Men, One); // (the camera where it was tried, and the gun where it is)
+				if (std::any_of(std::begin(Swings), std::end(Swings), [&One](const Crew& At) { return ClearOf(At, One.Eye1) < LeastClear; })) continue;
+			}
 			const Vec F = (One.Look0 - One.Eye0).Unit();
 			// (their faces rather than their backs, though a look over their shoulders after the tracer is a good one too)
 			double Good = 4.0 * Place.Worth + (P.Round < 90.0 ? 0.6 : P.Round < 100.0 ? 0.3 : 0.0);
@@ -300,7 +389,7 @@ namespace SeaAboard
 			if (!HasRoom(*Ship.Decks, RailEye(Lies, One, 0.0)) || !HasRoom(*Ship.Decks, RailEye(Lies, One, 1.0))) continue;
 			double Good = 3.0 * Place.Worth + 0.5 * Chance(Turn, Place.Which) + (bTold ? std::min(0.1 * static_cast<double>(Here - 3), 0.8) : 0.0);
 			// (most of those who go over do so from her waist (SeaShow), so the picture is better the nearer it is)
-			Good -= 0.7 * std::min(1.0, std::fabs(One.At.X + One.Along + 0.04 * Ship.Men->Long) / (0.3 * Ship.Men->Long));
+			Good -= 1.4 * std::min(1.0, std::fabs(One.At.X + One.Along + 0.04 * Ship.Men->Long) / (0.3 * Ship.Men->Long));
 			if (Sun.Length() > 0.5)
 			{
 				const Vec Eye = RailEye(Lies, One, 1.0), F = One.At + Vec{ One.Along, 0.0, 0.0 } - Eye;
@@ -317,19 +406,46 @@ namespace SeaAboard
 
 	// ---- What the scene hands the director -----------------------------------------------------------------------------------
 
-	void Men::Fires(int Key, int Gun, double BattleT)
+	void Men::Fires(int Key, int Gun, double BattleT, const Vec& Aim)
 	{
 		if (Gun <= 0) return;
 		for (Burst& One : Guns)
 			if (One.Key == Key && One.Gun == Gun)
 			{
 				// (a new burst after a second and a half still)
-				if (BattleT < One.Last || BattleT > One.Last + 1.5) One.From = BattleT;
+				const bool bNew = BattleT < One.Last || BattleT > One.Last + 1.5;
+				if (bNew) One.From = BattleT;
 				One.Last = BattleT;
+				One.Aim = Aim;
+				if (bNew || BattleT > One.WasAt + 0.4)
+				{
+					// (how its plane goes, looked at again every two fifths of a second; a jump is another plane)
+					const Vec Goes = bNew ? Vec{} : (Aim - One.Was) * (1.0 / (BattleT - One.WasAt));
+					One.Goes = Goes.Length() < 260.0 ? Goes : Vec{};
+					One.Was = Aim;
+					One.WasAt = BattleT;
+				}
 				return;
 			}
 		if (Guns.size() > 400) Guns.erase(std::remove_if(Guns.begin(), Guns.end(), [BattleT](const Burst& B) { return BattleT < B.Last || BattleT > B.Last + 3.0; }), Guns.end());
-		Guns.push_back({ Key, Gun, BattleT, BattleT });
+		Guns.push_back({ Key, Gun, BattleT, BattleT, Aim, Vec{}, Aim, BattleT });
+	}
+
+	void Men::Aims(int Key, int Gun, double BattleT, std::vector<std::pair<int, Vec>>& Out) const
+	{
+		Out.clear();
+		for (const Burst& One : Guns)
+			if (One.Key == Key && BattleT >= One.Last - 1.0e-6 && BattleT < One.Last + 0.5) Out.insert(One.Gun == Gun ? Out.begin() : Out.end(), { One.Gun, One.Aim });
+	}
+
+	bool Men::LaidOn(const Her& Ship, const ShipGunMounts::Mount& Of, const Vec& Aim, Laid& Out)
+	{
+		const Vec To = Aim - Ship.Lies.At;
+		ShipGunMounts::Lay Lies;
+		ShipGunMounts::Follow(Lies, Of, Dot(To, Ship.Lies.Ahead) - Of.Fore, Dot(To, Ship.Lies.Starboard) - Of.Right, Dot(To, Ship.Lies.Up) - Of.Up, 0.0);
+		ShipGunMounts::Settle(Lies, Of);
+		Out = { Lies.Turn, Lies.Raise };
+		return ShipGunMounts::Fires(Lies, Of);
 	}
 
 	bool Men::Lies(int Key, Frame& Out) const
@@ -356,7 +472,36 @@ namespace SeaAboard
 		if (!Of || !Of(Key, Ship)) return false;
 		// (its men are down, or at a fire: a gun with one man left is no picture, but where one man is all it ever had)
 		if (Ship.Serve && Ship.Serve(Gun) < (Ship.Men && static_cast<size_t>(Gun) < Ship.Men->AtGuns.size() ? std::min(2, Ship.Men->AtGuns[static_cast<size_t>(Gun)]) : 1)) return false;
-		return SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out);
+		const ShipGunMounts::Mount* Turns = MountOf(Ship, Gun);
+		const auto Fired = std::find_if(Guns.begin(), Guns.end(), [Key, Gun](const Burst& One) { return One.Key == Key && One.Gun == Gun; });
+		if (!Turns || Fired == Guns.end()) return !Turns && SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out);
+		// (it will be on its plane when the picture opens, and go on after it)
+		constexpr double On = 3.5;
+		Laid As, Then;
+		if (!LaidOn(Ship, *Turns, Fired->Aim, As)) return false;
+		LaidOn(Ship, *Turns, Fired->Aim + Fired->Goes * On, Then);
+		return SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out, As, Then);
+	}
+
+	bool Men::Holds(int Key, int Gun, const Vec& Eye, Held& Out) const
+	{
+		Her Ship;
+		Laid Lies;
+		Crew Now;
+		if (!Of || !Of(Key, Ship) || !Ship.Lay || !MountOf(Ship, Gun) || !Ship.Lay(Gun, Lies) || !CrewOf(Ship, Gun, Now, Lies)) return false;
+		std::vector<Vec> Told;
+		if (Ship.Heads && Ship.Heads(Gun, Told) && !Told.empty())
+		{
+			Now.Heads = Told;
+			Gather(Now);
+		}
+		Stand One;
+		One.Eye0 = One.Eye1 = Eye;
+		Frames(Now, One);
+		Out.Look = One.Look0;
+		Out.Lens = One.Lens;
+		Out.Clear = ClearOf(Now, Eye);
+		return true;
 	}
 
 	bool Men::ByRail(int Key, int Side, const Vec& Sun, unsigned Turn, Rail& Out) const

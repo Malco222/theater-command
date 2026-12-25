@@ -1,9 +1,10 @@
 // The film camera's cloud test (Tools/sea_director/run.sh): Battle/SeaDirector films whole live battles, fought by the game's
 // own rules, from the first minute to the last.
 //
-//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt] [grand [skip|crew]]
+//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt] [grand [skip|crew|guns]]
 //       grand: with the grand shots (Director::bGrand, the row "seagrand") and a low sun
 //       skip: N is pressed in the filmed quiet; crew: with the shots among her men (Director::Men, the row "seaaboard")
+//       guns: and with her light guns that turn after the planes (the row "seagunsturn", Battle/ShipGunMounts)
 //       frames.txt: the shots written out, a line each, and what the drawing program needs of the middle of each
 
 #include "../sea_aboard/ships.h"
@@ -46,6 +47,7 @@ namespace
 		std::string Whom;
 		double At = 0.0, For = 0.0, Lost = 0.0, Kick = 0.0, Share = 0.0, Shake = 0.0;
 		int Frames = 0, Fired = 0, Splashes = 0, Hits = 0;
+		double Turned = 0.0, Clear = 180.0, Manned = 0.0, Muzzle = 0.0; // (at a gun: how far round it is when the picture opens; the least its barrel points past the camera, degrees; seconds its men, and its muzzle, are in the picture)
 		double Rounds = 0.0, Heads = 0.0, High = 0.0; // (among her men: seconds the gun beside it fires; men on their way over her side near the camera, for each frame; the least over the sea)
 	};
 
@@ -74,7 +76,8 @@ int main(int Argc, char** Argv)
 		Film.SunUp = 9.0;
 	}
 	// Among her men: every ship as the scene has it, her finest model, her living crew and her light guns (as if each were near).
-	const bool bCrew = Argc > 12 && !std::strcmp(Argv[12], "crew");
+	const bool bTurn = Argc > 12 && !std::strcmp(Argv[12], "guns"), bCrew = bTurn || (Argc > 12 && !std::strcmp(Argv[12], "crew"));
+	std::map<std::pair<int, int>, ShipGunMounts::Lay> Lays; // (the guns that turn, near the eye: AAirStage::TurnGuns)
 	AboardBench::Yard Yard(Argc > 13 ? Argv[13] : "");
 	std::map<std::string, SeaAboard::Faces> Faces;
 	std::map<int, ShipGunPlaces::Ship> LightGuns;
@@ -93,6 +96,17 @@ int main(int Argc, char** Argv)
 			Out.Decks = &Hull->Decks;
 			Out.Men = &Hull->Men;
 			Out.Guns = &Hull->Guns;
+			if (bTurn)
+			{
+				Out.Mounts = &Hull->Mounts;
+				Out.Lay = [&Lays, Key](int Gun, SeaAboard::Laid& Is)
+				{
+					const auto Found = Lays.find({ Key, Gun });
+					if (Found == Lays.end()) return false;
+					Is = { Found->second.Turn, Found->second.Raise };
+					return true;
+				};
+			}
 			const auto Known = Faces.find(Hull->Name);
 			Out.Seen = Known == Faces.end() ? nullptr : &Known->second;
 			const double H = Ship->Heading * 3.14159265 / 180.0, L = Ship->Heel * 3.14159265 / 180.0, B = Ship->Pitch * 3.14159265 / 180.0;
@@ -132,7 +146,13 @@ int main(int Argc, char** Argv)
 			const int Gun = Hers.Of((E.Key & 63) / 2, Dx * std::sin(H) + Dy * std::cos(H), Dx * std::cos(H) - Dy * std::sin(H), Ax * std::sin(H) + Ay * std::cos(H), Ax * std::cos(H) - Ay * std::sin(H), S.T);
 			if (Gun < 0) continue;
 			const int N = Hers.Places()[static_cast<size_t>(Gun)].N;
-			Aboard.Fires(Key, N, S.T);
+			if (const auto Lies = Lays.find({ Key, N }); Lies != Lays.end())
+			{
+				const auto Of = std::find_if(Hull->Mounts.Mounts.begin(), Hull->Mounts.Mounts.end(), [N](const ShipGunMounts::Mount& M) { return M.N == N; });
+				ShipGunMounts::Follow(Lies->second, *Of, Ax * std::sin(H) + Ay * std::cos(H), Ax * std::cos(H) - Ay * std::sin(H), E.Aim.Z - E.At.Z, S.T);
+				if (!ShipGunMounts::Fires(Lies->second, *Of)) continue;
+			}
+			Aboard.Fires(Key, N, S.T, Vec{ E.Aim.X, E.Aim.Y, E.Aim.Z });
 			FiredAt[{ Key, N }] = S.T;
 		}
 		if (bGrand) Body.Hear(Effects, S.T);
@@ -218,6 +238,29 @@ int main(int Argc, char** Argv)
 		}
 		const bool bHurries = D.Hurries();
 		S.Frame(Dt);
+		if (bTurn)
+		{
+			// (as the stage turns them: at a cut to a gun those of hers that fire are on their planes at once, and swing on from there;
+			// away from her they stand as they were built)
+			if (S.Seen.bCut)
+			{
+				Lays.clear();
+				std::vector<std::pair<int, Vec>> On;
+				SeaAboard::Her Ship;
+				if (Film.AtGun() > 0) Aboard.Aims(Film.On(), Film.AtGun(), S.T, On);
+				if (!On.empty() && Aboard.Of(Film.On(), Ship))
+					for (const auto& [Gun, Aim] : On)
+						if (const ShipGunMounts::Mount* Of = SeaAboard::MountOf(Ship, Gun))
+						{
+							ShipGunMounts::Lay& Lies = Lays[{ Film.On(), Gun }];
+							const Vec To = Aim - Ship.Lies.At;
+							ShipGunMounts::Follow(Lies, *Of, AboardBench::Dot(To, Ship.Lies.Ahead) - Of->Fore, AboardBench::Dot(To, Ship.Lies.Starboard) - Of->Right, AboardBench::Dot(To, Ship.Lies.Up) - Of->Up, S.T);
+							ShipGunMounts::Settle(Lies, *Of);
+						}
+			}
+			else if (SeaAboard::Her Ship; !Lays.empty() && Aboard.Of(Lays.begin()->first.first, Ship))
+				for (auto& [Whose, Lies] : Lays) ShipGunMounts::Move(Lies, *SeaAboard::MountOf(Ship, Whose.second), S.T - WasT, S.T);
+		}
 		const double Went = S.T - WasT;
 		WasT = S.T;
 		if (bGrand && bHurries && Film.Rolling() && D.Looking() == SeaAdmiral::View::Film)
@@ -264,6 +307,25 @@ int main(int Argc, char** Argv)
 			Now.Rounds += Round != FiredAt.end() && S.T - Round->second < 0.35 ? Dt : 0.0;
 			for (const SeaShow::ManOut& Man : S.Show->Men()) Now.Heads += Man.Ship == Now.On && Man.Doing == SeaShow::Swim::Jump && std::hypot(Man.At.X - P.Eye.X, Man.At.Y - P.Eye.Y) < 45.0 ? 1.0 : 0.0;
 			Now.High = Now.Frames == 1 ? P.Eye.Z : std::min(Now.High, P.Eye.Z);
+			SeaAboard::Her Ship;
+			SeaAboard::Crew Men;
+			SeaAboard::Laid Lies;
+			if (Film.AtGun() > 0 && Aboard.Of(Now.On, Ship))
+			{
+				if (Ship.Lay) Ship.Lay(Film.AtGun(), Lies);
+				if (Now.Frames == 1) Now.Turned = Lies.Turn;
+				SeaAboard::CrewOf(Ship, Film.AtGun(), Men, Lies);
+				const Vec Off3 = P.Eye - Ship.Lies.At;
+				Now.Clear = std::min(Now.Clear, SeaAboard::ClearOf(Men, { AboardBench::Dot(Off3, Ship.Lies.Ahead), AboardBench::Dot(Off3, Ship.Lies.Starboard), AboardBench::Dot(Off3, Ship.Lies.Up) }));
+				const auto In = [&](const Vec& Hers)
+				{
+					double Across = 0.0, Up = 0.0;
+					const Vec At = Ship.Lies.Point(Hers);
+					return S.OnScreen(At.X, At.Y, At.Z, Across, Up);
+				};
+				Now.Manned += std::all_of(Men.Heads.begin(), Men.Heads.end(), In) ? Dt : 0.0;
+				Now.Muzzle += In(Men.Muzzle) ? Dt : 0.0;
+			}
 		}
 		else if (Near && Off < 2.0 && P.Eye.Z < std::clamp(0.155 * Near->Long, 8.0, 42.0) && Near->Down < 0.3) ++Inside;
 		double X = 0.0, Y = 0.0;
@@ -325,7 +387,7 @@ int main(int Argc, char** Argv)
 	std::map<std::string, int> Kinds;
 	std::set<int> Whom;
 	double Total = 0.0, Kick = 0.0, Lost = 0.0;
-	int Decked = 0, GunShots = 0, Still = 0, Empty = 0;
+	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0;
 	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0;
 	std::string KickIn;
 	for (size_t I = 0; I < Shots.size(); ++I)
@@ -349,6 +411,12 @@ int main(int Argc, char** Argv)
 			++Decked;
 			std::printf("    among them: %s of a %s, %.0f s into the battle, for %.1f s: the gun fires for %.1f s of it, %.1f men going over near it, %.1f m over the sea at least, kick %.0f\n", SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For,
 				T.Rounds, T.Heads / std::max(T.Frames, 1), T.High, T.Kick);
+			if (T.What == SeaDirector::Kind::GunCrew)
+			{
+				std::printf("      turned %.0f degrees as it opens; the barrel points %.0f past the camera at least; the men in the picture for %.1f s, the muzzle for %.1f\n", T.Turned, T.Clear, T.Manned, T.Muzzle);
+				Glared += T.Clear < 15.0 ? 1 : 0;
+				Cropped += T.Manned < 0.85 * T.For ? 1 : 0;
+			}
 			GunShots += T.What == SeaDirector::Kind::GunCrew ? 1 : 0;
 			Still += T.What == SeaDirector::Kind::GunCrew && T.Rounds < 0.35 * T.For ? 1 : 0;
 			Empty += T.What == SeaDirector::Kind::OverSide && T.Heads < 0.6 * T.Frames ? 1 : 0;
@@ -393,6 +461,8 @@ int main(int Argc, char** Argv)
 	{
 		Is(Decked > 0, "her men are filmed from among them");
 		Is(Still * 3 <= GunShots, Said("the gun filmed is one that fires: %.0f of %.0f stand still", Still, GunShots));
+		Is(Glared == 0, Said("no barrel points into the camera: %.0f of %.0f do", Glared, GunShots));
+		Is(Cropped * 5 <= GunShots, Said("the men who serve it stay in the picture: not in %.0f of %.0f", Cropped, GunShots));
 		Is(Empty * 3 <= Decked - GunShots, Said("men go over while her rail is filmed: %.0f of %.0f without", Empty, Decked - GunShots));
 		Is(Decked * 6 <= static_cast<int>(Shots.size()), Said("a few of the shots, no more: %.0f of %.0f", Decked, static_cast<double>(Shots.size())));
 	}

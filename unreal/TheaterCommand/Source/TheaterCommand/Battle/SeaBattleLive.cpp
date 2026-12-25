@@ -296,6 +296,16 @@ void ASeaBattle::BoardShips()
 		Out.Burns = Hers.Burns;
 		Out.Serve = [this, Key](int Gun) { return Stage ? static_cast<int>(Stage->CrewAtGun(Key, Gun)) : 0; };
 		Out.Rail = [this, Key](int Side, std::vector<double>& Along) { return Stage && Stage->CrewAtRail(Key, Side, Along); };
+		if (bGunsTurn)
+		{
+			Out.Mounts = Stage->GunMountsOf(Key);
+			Out.Lay = [this, Key](int Gun, SeaAboard::Laid& Lies)
+			{
+				FVector2D Axis;
+				FVector Trunnions;
+				return Stage && Stage->LightGunPose(Key, Gun, Lies.Turn, Lies.Raise, Axis, Trunnions);
+			};
+		}
 		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
 		const FVector At = BoardOf(Hers.At);
 		const auto Way = [this, &At](const FVector& Metre)
@@ -415,6 +425,22 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	}
 	L.RealFor += Dt;
 	L.OverFor = L.Action.Over() ? FMath::Max(L.OverFor, 0.0) + Dt : -1.0;
+}
+
+void ASeaBattle::LiveCut(double BattleT)
+{
+	const SeaDirector::Director& Film = LivePart->Film;
+	TArray<TPair<int32, FVector>> Aims;
+	if (bGunsTurn && FilmMen && Film.AtGun() > 0)
+	{
+		std::vector<std::pair<int, SeaAboard::Vec>> Firing;
+		FilmMen->Aims(Film.On(), Film.AtGun(), BattleT, Firing);
+		for (const std::pair<int, SeaAboard::Vec>& Each : Firing)
+		{
+			Aims.Emplace(Each.first, World(Each.second.X, Each.second.Y, Each.second.Z));
+		}
+	}
+	Stage->CutTo(EyeAt, EyeFacing.Vector(), EyeLens, BattleT, Film.On(), Aims);
 }
 
 void ASeaBattle::DriveLive(double BattleT)

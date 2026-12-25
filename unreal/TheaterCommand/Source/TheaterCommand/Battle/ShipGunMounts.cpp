@@ -185,6 +185,17 @@ namespace ShipGunMounts
 		It.bAway = true;
 	}
 
+	void Settle(Lay& It, const Mount& Of)
+	{
+		if (!It.bAway)
+		{
+			return;
+		}
+		It.Turn = TurnFor(Of, It.WantBearing);
+		It.Raise = std::min(std::max(It.WantLift, LeastLift(Of, It.Turn)), MostLift) - Of.Lift;
+		It.Turning = It.Raising = 0.0;
+	}
+
 	void Move(Lay& It, const Mount& Of, double Dt, double Now)
 	{
 		if (!It.bAway || !(Dt > 0.0))

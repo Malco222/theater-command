@@ -735,6 +735,9 @@ private:
 	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
 	void LiveNote(const SeaShow::Show& Show, double BattleT);
 	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
+	/** The camera has just cut (only with GrandBody): the ships, their guns and their men as they are to be seen from there, in
+	 * this same picture; and a gun it goes to is on its plane already. */
+	void LiveCut(double BattleT);
 	void DriveLive(double BattleT);
 	void ShowLiveScreen();
 	void TakeLiveHands();
