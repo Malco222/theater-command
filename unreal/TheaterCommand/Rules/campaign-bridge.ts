@@ -7009,9 +7009,15 @@ function fleetWhyNow(s: Game, f: Game['fleets'][number]): string {
  */
 function whoSails(s: Game, id: number): string {
   if (!staffRunsDesk(s, 'navy')) return '';
-  return fleetKeptByHand(s, id)
-    ? 'Under your own orders: your admirals leave it to you, wherever it is.'
-    : 'Your admirals sail it each month. Give it an order yourself and it stays where you send it.';
+  if (!fleetKeptByHand(s, id)) return 'Your admirals sail it each month. Give it an order yourself and it stays where you send it.';
+  // (The Pacific playtest of December 2026, America, August 1943: "your admirals leave it to you", and the same month
+  // they flew its strike and sank five carriers. The carriers' aircraft go with the navy's desk, carriers.ts seaStaff:
+  // as his month opens the admirals fly the strike wing of every carrier fleet from where it lies, a kept one too; only
+  // its sailing is left to him. Said as it is.)
+  const flies = (s.fleets.find((f) => f.id === id)?.ships.cv ?? 0) > 0 && wingsOfFleet(s, id).length > 0;
+  return flies
+    ? 'Under your own orders: your admirals leave it where you send it. They still fly its aircraft at ships in reach as each month opens, before your own orders.'
+    : 'Under your own orders: your admirals leave it to you, wherever it is.';
 }
 const HAND_BACK_TIP = 'Your admirals sail it again from next month, with the rest of the navy.';
 // (Release 2, taskforce.ts)
