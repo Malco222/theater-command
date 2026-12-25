@@ -2642,6 +2642,10 @@ the climate's look exactly as it did, byte for byte.
   - The setts' place comes from the near metres (the pin `LgFine`, `plain_metres(near=True)`): at 4 mm steps their joints shook.
   - Round, even dots of grit read as confetti; irregular dull bits, smaller than a thumb, shaded on one side, read as rubble.
   - After a change to `LandRowsChip.inl`: `TC_REBUILD=M_LandFields,M_LandFieldTracks`, and `M_LandWall` after `LandWallInk.inl`.
+- **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
+  `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
+  street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
+  writes test fields from the rules' own city builder.
 
 ## A desert town struck by shells (release 2, off until passed: rows `deserthouses`, `desertland`, `trigh`)
 
@@ -2659,10 +2663,6 @@ the climate's look exactly as it did, byte for byte.
   but right.
 - Sand (`LandRowsChip.inl`'s `Laid`) lets six tenths of the ground's own grain through where a pixel spans less than 2 cm: its
   picture's points lie a hand apart and were a blur at a man's feet.
-- **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
-  `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
-  street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
-  writes test fields from the rules' own city builder.
 
 ## The support teams' machine guns and mortars (release 2, off until passed)
 
