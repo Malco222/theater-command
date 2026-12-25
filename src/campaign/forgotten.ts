@@ -65,12 +65,16 @@ function inHarbourSince(g: Game, f: Fleet): number | null {
 /** His idle fleets whose months the voyage log does not tell: the bridge counts those itself, month by month, as it counts the list's standing jobs. */
 export const fleetsUncounted = (g: Game, nat: string): number[] => g.fleets.filter((f) => idles(g, nat, f) && inHarbourSince(g, f) === null).map((f) => f.id);
 
-/** The fleets that wait for him, the largest first. `counted` is the bridge's own count for a fleet the log does not tell of. */
-export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => number): FleetWaiting[] {
+/**
+ * The fleets that wait for him, the largest first. `counted` is the bridge's own count for a fleet the log does not tell
+ * of. `spared`: a fleet that is in harbour by his own choice for a reason that still holds, which is not asked about
+ * (one he sent in from the OIL page while the oil is short: laidup.ts).
+ */
+export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => number, spared?: (f: Fleet) => boolean): FleetWaiting[] {
   if (!g.nations[nat]?.atWar.some((id) => g.nations[id]?.alive)) return [];
   const out: FleetWaiting[] = [];
   for (const f of g.fleets) {
-    if (!idles(g, nat, f)) continue;
+    if (!idles(g, nat, f) || spared?.(f)) continue;
     const since = inHarbourSince(g, f), months = since === null ? counted(f.id) : g.turn - since;
     if (months < FLEET_WAITS) continue;
     const reach = new Set(fleetReach(g, f));
@@ -85,8 +89,8 @@ export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => num
  * island or a coast of the player's lost as this month opened. Otherwise a standing job like the rest. `staff` says that
  * his admirals run the navy, so that HAND BACK TO YOUR ADMIRALS stands on the fleet's page.
  */
-export function fleetRow(g: Game, nat: string, staff: boolean, counted: (id: number) => number): ForgottenRow | null {
-  const all = fleetsWaiting(g, nat, counted), x = all[0];
+export function fleetRow(g: Game, nat: string, staff: boolean, counted: (id: number) => number, spared?: (f: Fleet) => boolean): ForgottenRow | null {
+  const all = fleetsWaiting(g, nat, counted, spared), x = all[0];
   if (!x) return null;
   const lost = g.regions.filter((r) => r.prev === nat && r.since >= g.turn - 1 && r.seas.length > 0 && atWar(g, nat, r.ctrl));
   const near = all.filter((y) => y.sea >= 0), hot = near.length > 0 || lost.length > 0, one = all.length === 1;

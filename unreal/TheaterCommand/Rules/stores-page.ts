@@ -7,6 +7,7 @@
 // patrol, all of them or only those near the fighting; and a fleet at sea is sent into harbour, each from its own row
 // (the Pacific playtest of 25 December 2026: the page's bigger saving had no amount and no press).
 
+import { byHand } from '../../../src/campaign/depth';
 import { GROUNDED } from '../../../src/campaign/grounded';
 import { GOOD_NAME, laneNotCounted, type Good, type StoresView } from '../../../src/campaign/resources';
 import { RES } from '../../../src/campaign/resources';
@@ -18,6 +19,12 @@ const fill = (t: string, v: Record<string, string>): string => t.replace(/\{(\w+
 
 /** The orders beside a line of advice: the place on the map, the design offices, or the air groups' orders (groundstaff.ts). */
 function helpButtons(h: DryHelp): PageButton[] {
+  // (A lane that a closed sea stops, the playtest of 25 December 2026: the order that puts back the air groups in
+  // reach of that sea, and the door to a fleet strong enough to open it.)
+  if (h.sea || h.holder) return [
+    ...(h.sea ? [{ label: GROUNDED.says.seaLabel, act: `ground:sea:${h.sea.z}`, ok: true, tip: fill(GROUNDED.says.seaTip, { sea: h.holder?.sea ?? 'that sea', names: h.sea.names }) }] : []),
+    ...(h.holder ? [{ label: `THE ${h.holder.name.toUpperCase()}`, act: `open:fleet:${h.holder.id}`, ok: true, tip: `Opens the fleet's own page: PATROL beside ${h.holder.sea}, under SEAS IN ITS REACH, sends it there.` }] : []),
+  ];
   if (h.region >= 0) return [see(h.region)];
   if (h.research) return [{ label: 'OPEN RESEARCH', act: 'open:research', ok: true, tip: 'The design offices: put a team on it there.' }];
   if (h.ground === 'down') return [{ label: GROUNDED.says.downLabel, act: 'ground:down', ok: true, tip: GROUNDED.says.downTip }];
@@ -54,7 +61,9 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
         })),
       }] : []),
       ...(ships.length ? [{
-        heading: 'YOUR FLEETS AT SEA', text: `What each burns a month where it is. In harbour a fleet burns ${share} of what it burns at sea, and does nothing there until you order it out again.`,
+        // (The playtest of 25 December 2026, on the mended page: "the admirals eat the saving". With four fleets in,
+        // the desk sailed others the next month. Said where his admirals run the navy.)
+        heading: 'YOUR FLEETS AT SEA', text: `What each burns a month where it is. In harbour a fleet burns ${share} of what it burns at sea, and does nothing there until you order it out again.${byHand(s, s.human, 'navy') ? '' : ' Your admirals still sail the fleets you have not taken in hand: one you send in from here stays in until you order it out.'}`,
         rows: ships.map((x): PageRow => ({
           nat: '', title: `${x.name}  \u00B7  ${tenth(x.now)}`, lines: [x.text],
           buttons: x.can ? [{ label: 'INTO HARBOUR', act: `oilport:${x.id}`, ok: up, tip: up ? `The fleet makes for ${x.port} now and lies there, burning ${tenth(x.harbour)} a month, until you give it another order on its own page.` : NOT_UP }] : [],

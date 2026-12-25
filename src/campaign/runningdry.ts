@@ -13,16 +13,17 @@ import { breadBill, runsOf } from './bread';
 import { CIVIC, whyNotCivic } from './buildings';
 import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
-import { groundHelps, lately } from './groundstaff';
-import { atSea, inPassage, seaRoutes, shipCount } from './navy';
+import { groundHelps, lately, restingOver } from './groundstaff';
+import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
+import { NAVY, atSea, fleetName, inPassage, seaRoutes, shipCount } from './navy';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
-import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
-import { seaWhere } from './sea-words';
+import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, laneShutSea, lanesTo, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
+import { seaWhat, seaWhere } from './sea-words';
 import { TECH, techOf, whyNotResearch } from './tech';
 import { townName } from './towns';
 import type { TradeCtx } from './trade';
-import type { Game, Region } from './types';
+import type { Fleet, Game, Region } from './types';
 import { turnToDate } from '../core/ticket';
 
 /**
@@ -153,6 +154,10 @@ export interface DryHelp {
   near?: string;
   /** The ships at sea: the page shows what bringing them in would save and lists each fleet under it, with its own order (fleetsAtSea). */
   fleets?: true;
+  /** A lane that a closed sea stops, where air groups of his that stand down would put aircraft over that sea: the page gives the row the order that puts those back on patrol (groundstaff.ts backOverSea). `names`: those groups. */
+  sea?: { z: number; names: string };
+  /** The same lane, where a fleet of his in reach is strong enough to open that sea: the page gives the row a door to that fleet's own page. */
+  holder?: { id: number; name: string; sea: string };
 }
 
 /** How far a field may lie from his ground to be called in reach: provinces by land, and a sea counted as one. */
@@ -192,6 +197,46 @@ function laneTurnsOn(g: Game, nat: string, id: string): number {
   return -1;
 }
 
+/** "the Pacific Carrier Fleet and the Asiatic Fleet of the United States": fleets his side has identified, by their nations. */
+function fleetsSaid(g: Game, fs: { name: string; nat: string }[]): string {
+  const nats = [...new Set(fs.map((f) => f.nat))];
+  return list(nats.map((id) => `${list(fs.filter((f) => f.nat === id).map(fleetName))} of ${theName(g.nations[id])}`));
+}
+
+/**
+ * For a lane that a closed sea stops: who closes it, as far as his side has found them, and what would open it. (The
+ * Pacific playtest of 25 December 2026: "The Luzon Strait is closed to the ships of Japan." stood with no button, and
+ * the cure stood on the same page under another heading.) His air groups that stand down within reach of that sea are
+ * named with what putting them back would do, and the row gets that order; a fleet of his in reach that is strong
+ * enough, and outweighs the ships there, is named, with a door to its page, only where every ship that closes the sea is one his side has identified:
+ * of ships it has not found, the staff promises nothing. Null for a lane no closed sea stops.
+ */
+function seaShut(g: Game, nat: string, id: string): { text: string; sea?: { z: number; names: string }; holder?: { id: number; name: string; sea: string } } | null {
+  const z = laneShutSea(g, id);
+  if (z < 0 || !g.seas[z]) return null;
+  const h = seaHold(g, z, nat), found = foesFound(g, z, nat), sea = seaWhat(g.seas[z].name);
+  const many = found.exact.length !== 1;
+  const who = found.exact.length ? `${up(fleetsSaid(g, found.exact))} ${many ? 'hold' : 'holds'} it${found.reported ? ', with more ships reported' : ''}.`
+    : found.reported ? 'Enemy ships are reported there, and none is identified yet.'
+    : 'Your side has found no enemy ships there: his aircraft from the coast close it, or ships nobody has seen.';
+  const rest = restingOver(g, nat, z), names = rest.groups.map((f) => f.name), n = names.length;
+  const said = n > 4 ? list([...names.slice(0, 3), `${n - 3} more`]) : list(names);
+  const byAir = n > 0 && wouldOpen(h, rest.adds);
+  const airText = !n ? '' : byAir
+    ? `${said} ${n === 1 ? 'stands' : 'stand'} down within reach of it: back on patrol ${n === 1 ? 'it' : 'they'} should open it.`
+    : `${said} ${n === 1 ? 'stands' : 'stand'} down within reach of it: back on patrol ${n === 1 ? 'it' : 'they'} would help, and would not be enough alone.`;
+  // (A fleet is promised only against ships his side has identified, and not where the aircraft alone would do.)
+  const fleet = found.whole && !byAir ? fleetToHold(g, nat, z, h, rest.adds) : null;
+  const fleetText = fleet ? `${up(fleetName(fleet))}${atSea(fleet) ? '' : ` at ${fleet.port}`} is strong enough to open it on patrol there${n ? ' with them' : ''}: it outweighs the ships that hold it, and will have to fight them.`
+    : byAir ? '' : found.whole ? `None of your fleets that can reach it outweighs the ships there: it opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`
+    : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`;
+  return {
+    text: [who, airText, fleetText].filter(Boolean).join(' '),
+    ...(n ? { sea: { z, names: said } } : {}),
+    ...(fleet ? { holder: { id: fleet.id, name: fleet.name, sea } } : {}),
+  };
+}
+
 /** A lane or a purchase that brings less than it could, or null. */
 function laneHelp(g: Game, nat: string, l: Lane, good: Good): DryHelp | null {
   const full = l.full[good], lost = full * (1 - l.flow);
@@ -203,7 +248,8 @@ function laneHelp(g: Game, nat: string, l: Lane, good: Good): DryHelp | null {
     // (A blockade, or a seller he is at war with: no place on the map opens it again, so what would is said.)
     const row = RES.lanes.find((x) => x.id === l.id), foes = [row?.source, ...(row?.shutBy ?? []), RES.deals.find((x) => x.id === l.id)?.seller].filter((x): x is string => !!x && !!g.nations[x] && atWar(g, x, nat));
     const peace = !gone && region < 0 && foes.length > 0, back = peace ? ` Only peace with ${list(foes.map((x) => theName(g.nations[x])))} opens it again.` : l.kind === 'land' && region >= 0 ? ` It comes again once ${placeName(g.regions[region].name)} is out of enemy hands.` : '';
-    return { text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}) };
+    const shut = gone || peace ? null : seaShut(g, nat, l.id);
+    return { text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}${shut ? ` ${shut.text}` : ''}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}), ...(shut?.sea ? { sea: shut.sea } : {}), ...(shut?.holder ? { holder: shut.holder } : {}) };
   }
   if (l.kind !== 'sea') return { text: `${up(l.name)} is losing ${num(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
   return { text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
@@ -280,7 +326,9 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   // (The playtest of 25 December 2026: "the bigger saving on the page has no button". Where he has fleets at sea that he
   // can order in from the page, what that would save ranks with the other gains by its size, and is said also where
   // the ships are not the largest burner, while the stock runs down and it is half a point a month or more.)
-  const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing.`;
+  // (The same playtest, on the mended page: "the savings are said without their price". With the fleets in, raiders
+  // took more of what the lanes carried, and a sea of the oil lane was closed. One sentence says what guarding is for.)
+  const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing. A fleet on a lane's sea keeps raiders off its cargoes, and with your aircraft keeps that sea open.`;
   if ((sea >= least || (b.net < 0 && inPort >= 0.5)) && navyAllowance(g, nat) <= 0) {
     if (inPort >= 0.05 && fleetsAtSea(g, nat).length) out.push({ text: shipsText, gain: inPort, region: -1, fleets: true });
     else drains.push({ a: sea, gain: inPort, text: shipsText });
@@ -306,6 +354,17 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
   const n = g.nations[nat];
   if (!n?.alive || navyAllowance(g, nat) > 0) return [];
   const k = n.atWar.length ? 1 : RES.oil.need.peace, L = lately(g, nat), out: FleetAtSea[] = [];
+  // What his lanes bring of oil as things stand, and what they would bring with one fleet lying in harbour: asked with
+  // that fleet's order changed for the asking and put back, so the raiders' share and a sea it holds open are counted
+  // as the books count them (the Pacific playtest of 25 December 2026, on this page: "savings are shown without the
+  // extra sinkings").
+  const lanesOil = (): number => lanesTo(g, nat).reduce((sum, l) => sum + l.oil, 0), brings = lanesOil();
+  const without = (f: Fleet): number => { const was = f.stance; try { f.stance = 'port'; return Math.max(0, brings - lanesOil()); } finally { f.stance = was; } };
+  // (A carrier fleet whose aircraft struck from where it lies has not been idle, though no ship fought in its own sea.)
+  const struck = (f: Fleet): boolean => {
+    const wings = new Set(g.airFleets.filter((a) => a.ship === f.id).map((a) => a.id));
+    return wings.size > 0 && (g.airReports ?? []).some((r) => r.turn >= L.from && r.attNat === nat && r.att.some((a) => a.id !== undefined && wings.has(a.id)));
+  };
   for (const f of g.fleets) {
     if (f.nat !== nat || !atSea(f) || !shipCount(f.ships)) continue;
     const b = fleetBurn(g, f), now = b.now * k, harbour = b.harbour * k;
@@ -314,7 +373,10 @@ export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
     if (inPassage(f)) { out.push({ id: f.id, name: f.name, port: f.port, now, harbour, can: false, text: `On passage to ${f.port}: it comes into harbour there by itself, and burns ${num(harbour)} a month once it lies there.` }); continue; }
     const lane = f.stance === 'escort' ? seaRoutes(g).find((r) => r.id === f.lane)?.name ?? 'a shipping lane' : '';
     const doing = lane ? `Escorting ${lane} ${where}` : f.stance === 'raid' ? `Raiding ${where}` : f.stance === 'hunt' ? `Hunting submarines ${where}` : `On patrol ${where}`;
-    const gives = lane ? 'Without it raiders sink more of what that lane carries.' : L.seas.includes(f.zone) ? 'Your side has fought there since last month.' : 'Your side has fought no sea fight there since last month.';
+    const saved = now - harbour, less = without(f);
+    const lanes = less < 0.05 ? '' : less > saved - 0.05 ? `Without it your lanes would bring ${num(less)} a month less oil as things stand: it earns its oil at sea.` : `Without it your lanes would bring ${num(less)} a month less oil as things stand, so it would save ${num(saved - less)} in all.`;
+    const fought = lane ? (lanes ? '' : 'As things stand that lane would lose next to nothing without it.') : L.seas.includes(f.zone) ? 'Your side has fought there since last month.' : struck(f) ? 'Its aircraft have struck from there since last month.' : 'Your side has fought no sea fight there since last month.';
+    const gives = [fought, lanes].filter(Boolean).join(' ');
     out.push({
       id: f.id, name: f.name, port: f.port, now, harbour, can: true,
       text: `${doing}, from ${f.port}. In harbour it would burn ${num(harbour)} a month, ${num(now - harbour)} less. ${gives}${f.task ? ' It is a task force: sent into harbour it is released from its standing job.' : ''}`,

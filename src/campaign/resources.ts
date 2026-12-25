@@ -504,6 +504,34 @@ function carried(g: Game, row: LaneRow): Region[] {
   return out;
 }
 
+/**
+ * The sea whose closing stops this lane this month, or -1: the lane sails, something else stops it, or it is no lane of
+ * these books. (The Pacific playtest of 25 December 2026: the OIL page said "The Luzon Strait is closed to the ships of
+ * Japan" and no more; runningdry.ts says who is there and what would open it.)
+ */
+export function laneShutSea(g: Game, id: string): number {
+  const row = RES.lanes.find((l) => l.id === id);
+  if (!row?.closes || !g.nations[row.to] || laneStopBy(g, row)?.by !== 'sea') return -1;
+  for (const k of row.zones) { const z = zoneOf(g, k); if (z >= 0 && closedTo(g, z, row.to)) return z; }
+  return -1;
+}
+
+/**
+ * The seas whose closing stops a sea lane of this nation's, each once: of the lanes that sail this month, and of those
+ * that only a closed sea stops. A lane stopped by a place, a seller or the freeze is not counted: its seas carry nothing.
+ */
+export function laneSeasOf(g: Game, to: string): number[] {
+  const out: number[] = [];
+  if (!g.nations[to]) return out;
+  for (const row of RES.lanes) {
+    if (row.to !== to || !row.closes) continue;
+    const stop = laneStopBy(g, row);
+    if (stop && stop.by !== 'sea') continue;
+    for (const k of row.zones) { const z = zoneOf(g, k); if (z >= 0 && !out.includes(z)) out.push(z); }
+  }
+  return out;
+}
+
 /** Why nothing sails on the shipping lane with this id this month, or null while cargoes are moving (or it is no lane of these books). */
 export function laneStopped(g: Game, id: string): { state: 'cut' | 'idle'; why: string } | null {
   const row = RES.lanes.find((l) => l.id === id);

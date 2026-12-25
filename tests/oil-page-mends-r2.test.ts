@@ -97,9 +97,18 @@ describe('each fleet at sea has its own order on the page', () => {
     expect(sea.reduce((n, x) => n + x.now - x.harbour, 0)).toBeCloseTo(ships.gain, 6);
     expect(ships.gain).toBeCloseTo(out * 0.75, 6);
     expect(sea.reduce((n, x) => n + x.now, 0)).toBeGreaterThanOrEqual(out);
-    for (const x of sea) expect(x.text).toMatch(/^Escorting the southern (oil )?lane .*, from \w+\. In harbour it would burn [\d.]+ a month, [\d.]+ less\. Without it raiders sink more of what that lane carries\.$/);
+    // (the playtest of the mended page, 25 December 2026: each says what his lanes would lose with it in, counted as the books count it)
+    for (const x of sea) expect(x.text).toMatch(/^Escorting the southern (oil )?lane .*, from \w+\. In harbour it would burn [\d.]+ a month, [\d.]+ less\. (Without it your lanes would bring [\d.]+ a month less oil as things stand, so it would save [\d.]+ in all|As things stand that lane would lose next to nothing without it)\.$/);
+    expect(sea.map((x) => x.text.replace(/^.* less\. /, ''))).toEqual([
+      'Without it your lanes would bring 0.2 a month less oil as things stand, so it would save 1.3 in all.',
+      'Without it your lanes would bring 0.1 a month less oil as things stand, so it would save 0.8 in all.',
+      'As things stand that lane would lose next to nothing without it.',
+      'As things stand that lane would lose next to nothing without it.',
+    ]);
+    // asking changes no fleet's order
+    expect(game().fleets.filter((f) => f.nat === 'JAP' && f.stance === 'escort')).toHaveLength(4);
     const sec = page().sections.find((s) => s.heading === 'YOUR FLEETS AT SEA')!;
-    expect(sec.text).toBe('What each burns a month where it is. In harbour a fleet burns 25% of what it burns at sea, and does nothing there until you order it out again.');
+    expect(sec.text).toBe('What each burns a month where it is. In harbour a fleet burns 25% of what it burns at sea, and does nothing there until you order it out again. Your admirals still sail the fleets you have not taken in hand: one you send in from here stays in until you order it out.');
     expect(sec.rows.map((r) => r.buttons.map((b) => [b.label, b.act, b.ok]))).toEqual([[['INTO HARBOUR', 'oilport:30', true]], [['INTO HARBOUR', 'oilport:32', true]], [['INTO HARBOUR', 'oilport:33', true]], [['INTO HARBOUR', 'oilport:35', true]]]);
     expect(sec.rows[0].buttons[0].tip).toBe('The fleet makes for Palembang now and lies there, burning 0.5 a month, until you give it another order on its own page.');
     // a country whose navy is on an allowance, or another country's fleets, has no such rows

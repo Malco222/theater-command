@@ -7,6 +7,11 @@
 // fought and the map's own colours are asked, which every seat knows, so neither the player's order nor the row that
 // reminds him of it tells him anything he could not have known.
 //
+// A group that has had nothing to fly at is still not quiet while its patrol covers a sea one of his sea lanes crosses
+// and the enemy contests that sea (lanesea.ts seasContested: closed to his ships this month, or an enemy his side knows
+// of there in strength): its aircraft are part of what keeps that sea open, and the page says that they are left up.
+// (The Pacific playtest of 25 December 2026: the groups the page called quiet were what held the Luzon Strait.)
+//
 // The player has two orders, on the OIL page: stand down every quiet group now, and put every resting group back on
 // patrol. A group stood down stays down until he says otherwise; when there has been fighting within its reach since
 // last month the chief's list says so, in amber the first month it names a group and as a standing job after that,
@@ -19,9 +24,10 @@ import { airFleetsOf, airRange, kmTo, kmToSea } from './air';
 import { inCampaign } from './aircampaigns';
 import { allied, atWar } from './game';
 import { GROUNDED, groundedOn, standsDown } from './grounded';
+import { groupHolds, seaHold, seasContested } from './lanesea';
 import { RES, stores } from './resources';
 import { KEEP_REPORTS, KEEP_SEA } from './save';
-import { seaWhere } from './sea-words';
+import { seaWhat, seaWhere } from './sea-words';
 import type { AirFleet, Game } from './types';
 
 const S = GROUNDED.says;
@@ -38,6 +44,7 @@ function named(fs: AirFleet[]): string {
   return told.length < 2 ? told.join('') : `${told.slice(0, -1).join(', ')} and ${told[told.length - 1]}`;
 }
 const aircraft = (fs: AirFleet[]): number => fs.reduce((n, f) => n + f.ftr + f.bmr, 0);
+const listed = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** The ground where the war is for a nation: every province an enemy of its holds, and every province beside one. */
 export function hotGround(g: Game, nat: string): number[] {
@@ -114,20 +121,41 @@ export function foughtInReach(g: Game, f: AirFleet, L: Lately): { battles: numbe
 }
 const any = (x: { battles: number[]; seas: number[]; raids: number[] }): boolean => x.battles.length + x.seas.length + x.raids.length > 0;
 
-/** True for a group that has had nothing to fly at since last month (the file's head has the whole of it). */
-function quiet(g: Game, f: AirFleet, L: Lately): boolean {
+/** True for a group that has had nothing to fly at since last month (the file's head has the whole of it, but for the sea it may cover). */
+function calm(g: Game, f: AirFleet, L: Lately): boolean {
   if (!landGroup(g, f) || !plainPatrol(f)) return false;
   if ((f.flew ?? -1) >= L.from || (f.scouted ?? -1) >= L.from || f.moved >= L.from) return false;
   if (any(foughtInReach(g, f, L))) return false;
   return L.hot === null || !enemyInReach(g, f, L.hot);
 }
 
-/** A nation's quiet groups. None where the rule does not read, or at peace. */
-export function quietGroups(g: Game, nat: string, L?: Lately): AirFleet[] {
+/** A nation's groups with nothing to fly at, parted: the quiet ones, and those whose patrol covers a contested sea of its lanes (`seas`: those seas, each once). */
+function parted(g: Game, nat: string, L?: Lately): { quiet: AirFleet[]; held: AirFleet[]; seas: number[] } {
   const n = g.nations[nat];
-  if (!groundedOn(g) || !n?.alive || !n.atWar.length) return [];
-  const rec = L ?? lately(g, nat);
-  return airFleetsOf(g, nat).filter((f) => quiet(g, f, rec));
+  if (!groundedOn(g) || !n?.alive || !n.atWar.length) return { quiet: [], held: [], seas: [] };
+  const rec = L ?? lately(g, nat), all = airFleetsOf(g, nat).filter((f) => calm(g, f, rec));
+  const out = { quiet: [] as AirFleet[], held: [] as AirFleet[], seas: [] as number[] };
+  if (!all.length) return out;
+  const seas = seasContested(g, nat);
+  for (const f of all) {
+    const over = seas.filter((z) => groupHolds(g, f, z) > 0);
+    if (!over.length) { out.quiet.push(f); continue; }
+    out.held.push(f);
+    for (const z of over) if (!out.seas.includes(z)) out.seas.push(z);
+  }
+  return out;
+}
+
+/** A nation's quiet groups. None where the rule does not read, or at peace. */
+export const quietGroups = (g: Game, nat: string, L?: Lately): AirFleet[] => parted(g, nat, L).quiet;
+
+/** A nation's groups that have had nothing to fly at and are left up all the same: their patrol covers a sea of its lanes that the enemy contests. */
+export const laneKeepers = (g: Game, nat: string, L?: Lately): { groups: AirFleet[]; seas: number[] } => { const p = parted(g, nat, L); return { groups: p.held, seas: p.seas }; };
+
+/** His resting land groups that would put aircraft over this sea on patrol, the most first, and what they would add together in the closing rule's weight. */
+export function restingOver(g: Game, nat: string, z: number): { groups: AirFleet[]; adds: number } {
+  const all = restingGroups(g, nat).map((f) => ({ f, w: groupHolds(g, f, z) })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w || a.f.id - b.f.id);
+  return { groups: all.map((x) => x.f), adds: all.reduce((n, x) => n + x.w, 0) };
 }
 
 /** A nation's land groups that rest and refit. None where the rule does not read. */
@@ -141,9 +169,10 @@ export function burnOf(g: Game, nat: string, fs: AirFleet[]): { full: number; sa
 
 /** The player's first order: every quiet group rests and refits from now on. The groups it stood down, and what he is told. */
 export function standDownQuiet(g: Game, nat: string): { groups: AirFleet[]; note: string } {
-  const groups = quietGroups(g, nat);
+  const P = parted(g, nat), groups = P.quiet;
   for (const f of groups) { f.mission = 'rest'; f.target = -1; }
-  if (!groups.length) return { groups, note: S.didNone };
+  // (Nothing to stand down, and some are left up for the sea they cover: said, where "every group has flown" would not be true.)
+  if (!groups.length) return { groups, note: P.held.length ? fill(S.didHeld, { seas: listed(P.seas.map((z) => seaWhat(g.seas[z].name))) }) : S.didNone };
   const one = groups.length === 1;
   return {
     groups,
@@ -181,6 +210,26 @@ export function backNearFight(g: Game, nat: string): { groups: AirFleet[]; note:
   };
 }
 
+/**
+ * The player's fourth order, from the row of a lane that a closed sea stops (runningdry.ts): only the resting groups
+ * whose patrol covers that sea go back on patrol, and he is told how the sea then stands.
+ */
+export function backOverSea(g: Game, nat: string, z: number): { groups: AirFleet[]; note: string } {
+  const sea = g.seas[z];
+  const groups = sea ? restingOver(g, nat, z).groups : [];
+  if (!sea || !groups.length) return { groups: [], note: S.seaNone };
+  for (const f of groups) { f.mission = 'support'; f.target = -1; }
+  const left = restingGroups(g, nat).length, one = groups.length === 1;
+  return {
+    groups,
+    note: fill(S.seaDid, {
+      groups: up(groupsSaid(groups.length)), are: one ? 'is' : 'are', sea: seaWhat(sea.name), names: named(groups),
+      now: seaHold(g, z, nat).shut ? S.seaStill : S.seaOpen,
+      rest: left ? ` ${fill(S.nearRest, { groups: up(groupsSaid(left)), stand: left === 1 ? 'stands' : 'stand' })}` : '',
+    }),
+  };
+}
+
 /** His resting groups that had fighting within their reach since last month, with what each missed. The map is not asked here: only what was fought. */
 export function restingMissed(g: Game, nat: string, L?: Lately): { f: AirFleet; battles: number[]; seas: number[]; raids: number[] }[] {
   const down = restingGroups(g, nat);
@@ -210,14 +259,22 @@ export function groundHelps(g: Game, nat: string, air: number): { text: string; 
       ...(near.length && near.length < down.length ? { near: named(near) } : {}),
     });
   }
-  const still = quietGroups(g, nat, L);
+  const P = parted(g, nat, L), still = P.quiet;
+  // (The groups left up for the sea they cover: said beside the quiet ones, or in the place of "every group has flown".)
+  const kOne = P.held.length === 1, seasSaid = listed(P.seas.map((z) => seaWhat(g.seas[z].name)));
+  const kept = (text: string, more: boolean): string => fill(text, {
+    groups: more ? `${up(count(P.held.length))} more` : up(groupsSaid(P.held.length)), have: kOne ? 'has' : 'have', their: kOne ? 'its' : 'their', they: kOne ? 'it' : 'they', are: kOne ? 'is' : 'are',
+    seas: seasSaid, air: num(air),
+  });
   if (still.length) {
     const b = burnOf(g, nat, still), one = still.length === 1;
     out.push({
-      text: fill(S.idle, { air: num(air), groups: up(groupsSaid(still.length)), planes: Math.round(aircraft(still)).toLocaleString('en-US'), have: one ? 'has' : 'have', their: one ? 'its' : 'their', they: one ? 'it' : 'they', gain: num(b.saved), them: one ? 'it' : 'them' }),
+      text: fill(S.idle, { air: num(air), groups: up(groupsSaid(still.length)), planes: Math.round(aircraft(still)).toLocaleString('en-US'), have: one ? 'has' : 'have', their: one ? 'its' : 'their', they: one ? 'it' : 'they', gain: num(b.saved), them: one ? 'it' : 'them' })
+        + (P.held.length ? kept(S.holds, true) : ''),
       gain: b.saved, order: 'down',
     });
-  } else if (!down.length && air >= 0.05) out.push({ text: fill(S.busy, { air: num(air) }), gain: 0, order: 'down' });
+  } else if (P.held.length && air >= 0.05) out.push({ text: kept(S.busyHolds, false), gain: 0, order: 'down' });
+  else if (!down.length && air >= 0.05) out.push({ text: fill(S.busy, { air: num(air) }), gain: 0, order: 'down' });
   return out;
 }
 

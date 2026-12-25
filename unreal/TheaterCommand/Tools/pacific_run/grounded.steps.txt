@@ -17,14 +17,16 @@
 load	jap-1943-04-oil-is-short.json	does
 # 002: that row pressed. The page OIL, headed "Enough for 2.3 months at this rate: empty in July". Under WHAT YOU CAN
 # DO the entries stand by what they bring. The second entry is titled "Up to 3.2 a month" and reads: "Ships at sea burn
-# 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. Each fleet at sea has its
-# own order below." The third entry is titled "Up to 2.2 a month" and reads: "Aircraft burn 13.9 a month. Five air
+# 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. A fleet on a lane's sea
+# keeps raiders off its cargoes, and with your aircraft keeps that sea open. Each fleet at sea has its own order
+# below." The third entry is titled "Up to 2.2 a month" and reads: "Aircraft burn 13.9 a month. Five air
 # groups on patrol (720 aircraft) have had nothing to fly at since last month: no battle and no raid within their
 # reach, and no raid of their own. Stood down they would burn a quarter, 2.2 a month less, and fly nothing until you
 # put them back on patrol." Beside it the button STAND DOWN THE QUIET GROUPS. Under it the block YOUR FLEETS AT SEA
 # lists four fleets, each with the button INTO HARBOUR: "2nd Fleet · 1.9", "3rd Fleet · 1.2", "4th Fleet · 0.8" and
 # "China Area Fleet · 0.3". The first reads "Escorting the southern oil lane in the Luzon Sea, from Palembang. In
-# harbour it would burn 0.5 a month, 1.4 less. Without it raiders sink more of what that lane carries." Further down,
+# harbour it would burn 0.5 a month, 1.4 less. Without it your lanes would bring 0.2 a month less oil as things stand,
+# so it would save 1.3 in all." Further down,
 # GOES OUT EACH MONTH · 24.6 with the line "Aircraft · 13.9" (perhaps under the fold: the page must scroll there)
 press	OIL RUNS OUT IN 2 MONTHS
 # 003: the order given. The note says: "Five air groups stand down: 1st Air Brigade, 8th Air Brigade, 2nd Air Division

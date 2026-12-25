@@ -75,7 +75,7 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     const rows = can(), mine = rows.findIndex((r) => r.buttons.some((b) => b.act === 'ground:down'));
     // (the playtest of 25 December 2026: what the fleets would save in harbour ranks with the other gains, above it)
     expect(rows.map((r) => r.title).slice(0, 4)).toEqual(['Up to 6.6 a month', 'Up to 3.2 a month', 'Up to 2.2 a month', 'Up to 1 a month']);
-    const ships = 'Ships at sea burn 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. Each fleet at sea has its own order below.';
+    const ships = 'Ships at sea burn 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. A fleet on a lane\'s sea keeps raiders off its cargoes, and with your aircraft keeps that sea open. Each fleet at sea has its own order below.';
     expect([rows[1].lines.join(' '), rows[1].buttons]).toEqual([ships, []]);
     says(`The second entry is titled "Up to 3.2 a month" and reads: "${ships}"`);
     expect(mine).toBe(2);
@@ -89,7 +89,7 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     const sea = fleets();
     expect(sea.map((r) => [r.title.replace(/\s+/g, ' '), r.buttons.map((b) => b.label)])).toEqual([['2nd Fleet · 1.9', ['INTO HARBOUR']], ['3rd Fleet · 1.2', ['INTO HARBOUR']], ['4th Fleet · 0.8', ['INTO HARBOUR']], ['China Area Fleet · 0.3', ['INTO HARBOUR']]]);
     says('the block YOUR FLEETS AT SEA lists four fleets, each with the button INTO HARBOUR: "2nd Fleet · 1.9", "3rd Fleet · 1.2", "4th Fleet · 0.8" and "China Area Fleet · 0.3"');
-    const first = 'Escorting the southern oil lane in the Luzon Sea, from Palembang. In harbour it would burn 0.5 a month, 1.4 less. Without it raiders sink more of what that lane carries.';
+    const first = 'Escorting the southern oil lane in the Luzon Sea, from Palembang. In harbour it would burn 0.5 a month, 1.4 less. Without it your lanes would bring 0.2 a month less oil as things stand, so it would save 1.3 in all.';
     expect(sea[0].lines.join(' ')).toBe(first);
     says(`The first reads "${first}"`);
     expect(out()).toMatchObject({ heading: 'GOES OUT EACH MONTH · 24.6' });

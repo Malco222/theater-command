@@ -52,6 +52,7 @@ import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
 import { decksFlyLate } from './deckstaff';
+import { laidUpSweep } from './laidup';
 import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -283,6 +284,8 @@ export function beginHuman(g: Game): void {
   // the three readings his PEACE TALKS page will show him, and an offer made or withdrawn with it. Nothing with its
   // switch off, and nothing where the months did not turn since it was last taken.
   parleyOpening(g);
+  // (laidup.ts: a fleet laid up to save oil that has since sailed or been handed back loses its mark.)
+  laidUpSweep(g);
 }
 
 export function endHuman(g: Game): void {

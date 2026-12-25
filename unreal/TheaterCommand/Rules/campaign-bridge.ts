@@ -187,7 +187,7 @@ import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src
 import { DECKSWAIT, decksWait, decksWaitSays, decksWaitSet, setDecksWait } from '../../../src/campaign/deckswait';
 import { decksRow } from '../../../src/campaign/deckstaff';
 import { setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
-import { backNearFight, backOnPatrol, groundRow, restingMissed, standDownQuiet } from '../../../src/campaign/groundstaff';
+import { backNearFight, backOnPatrol, backOverSea, groundRow, restingMissed, standDownQuiet } from '../../../src/campaign/groundstaff';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
@@ -215,6 +215,7 @@ import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
+import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { dryAlert, dryRow, dryState, fleetsAtSea, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
@@ -8476,7 +8477,12 @@ function todoRows(s: Game): TodoRow[] {
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
-  try { const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (The playtest of 25 December 2026, on the mended OIL page: a fleet he sent into harbour from that page is not asked about while the oil is short.)
+  try {
+    const short = s.fleets.some((f) => f.nat === me.id && laidUp(s, f)) && dryOf(pictureStores(s), 'oil') > 0;
+    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, short ? (f) => laidUp(s, f) : undefined);
+    if (row) out.push(row);
+  } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
@@ -12824,8 +12830,10 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // down, every group that rests goes back on patrol, or only those that rest with fighting in their reach do (the playtest of 25 December
     // 2026). The page is read again with what they changed.
     const me = s.human ? s.nations[s.human] : null;
-    if (me && groundedOn(s) && (part[1] === 'down' || part[1] === 'up' || part[1] === 'near')) {
-      const did = part[1] === 'down' ? standDownQuiet(s, me.id) : part[1] === 'near' ? backNearFight(s, me.id) : backOnPatrol(s, me.id);
+    // (The playtest of 25 December 2026, on the mended page: `sea` and a sea's number puts back only the groups that stand
+    // down within reach of a sea that stops one of his lanes, from that lane's own row.)
+    if (me && groundedOn(s) && (part[1] === 'down' || part[1] === 'up' || part[1] === 'near' || (part[1] === 'sea' && /^\d+$/.test(part[2] ?? '')))) {
+      const did = part[1] === 'down' ? standDownQuiet(s, me.id) : part[1] === 'near' ? backNearFight(s, me.id) : part[1] === 'sea' ? backOverSea(s, me.id, Number(part[2])) : backOnPatrol(s, me.id);
       ok = did.groups.length > 0;
       note = did.note;
       open = 'oil';
@@ -12838,6 +12846,8 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const id = Number(part[1]), f = s.fleets.find((x) => x.id === id && x.nat === s.human);
     const row = s.human ? fleetsAtSea(s, s.human).find((x) => x.id === id) : undefined, less = row ? row.now - row.harbour : 0;
     ok = !!f && orderFleet(s, id, f.home, 'port');
+    // (Marked as laid up to save oil: the chief's list does not ask about it while the oil is short. laidup.ts.)
+    if (ok && f) layUp(s, f.id);
     note = ok && f
       ? `The ${f.name} makes for harbour at ${f.port}${less >= 0.05 ? ` and burns ${(Math.round(less * 10) / 10).toLocaleString('en-US')} a month less` : ''}. It lies there until you give it another order on its own page${staffRunsDesk(s, 'navy') ? ', or hand it back to your admirals' : ''}.`
       : (f ? fleetWhyId(s, id) : '') || 'That order cannot be given now.';
