@@ -2,7 +2,8 @@
 # Where the provinces' names lie on the campaign map, and how a letter goes round the flags in front of it (release 2,
 # tc.Map.NamesUnder), their cloud test: Campaign/MapLetters.h, and the provinces' part of BuildWords and ArmySpot cut out of the
 # game's own CampaignMapActor.cpp, over every province of Europe's map and of the whole world's, with an airfield in every
-# province and a shipyard in every port. Counted with the switch off and on: names under an army, under a work, on each other.
+# province and a shipyard in every port. Counted with the switch off and on: names under an army, under a work, on each other. And
+# from high up, the flags that fly over another province than their army (tc.Map.FlagsHome, Campaign/MapStandard.h).
 # Usage: Tools/map_names/run.sh [-tell]   (-tell: a line for every name an army still covers)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

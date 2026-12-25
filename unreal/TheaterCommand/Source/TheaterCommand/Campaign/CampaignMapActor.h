@@ -92,6 +92,8 @@ public:
 	const TArray<FMapWord>& GetMapWords() const { return MapWords; }
 	/** (Release 2) True while "tc.Map.NamesUnder" is on: the names lie on the ground, under the armies' flags, and a province's keeps off the place where its army stands. */
 	static bool NamesUnderWanted();
+	/** (Release 2) True while "tc.Map.FlagsHome" is on: from high up a flag flies close over its own army, and over its own country. */
+	static bool FlagsHomeWanted();
 	/** Where every army and fleet stands now and how far its base reaches, in map units (X, Y, reach): read once for all the names of a frame. */
 	void ArmyRounds(TArray<FVector>& Out) const;
 	/** Whether one of them covers a province's name that lies there: half as long as HalfLong, Tall high, all in map units. */
@@ -938,7 +940,23 @@ private:
 	static bool RiverMouthsWanted();
 	/** Whether the chart draws sea at a place (or, outside its frame, whether the world's real heights lie at or below it): what a fine sheet of ground beyond Europe shows there. */
 	bool ChartSeaAt(const FVector2D& At) const;
+	void BoxLands() const;
 	mutable TArray<FBox2D> LandBoxes; // (round each of the chart's lands, for ChartSeaAt: kept until the land is laid again)
+	/**
+	 * (Release 2, tc.Map.TrueQuays; CampaignQuays.cpp) Lays a port's quay along its shore, facing the open water. Quay and
+	 * Bearing: where the old rule has it (bWas), and where it is to stand. Reach: how far from the town's middle a shore is
+	 * looked for; Size: what its houses are built to, in map units. Ships: which of its two ships float, 1 and 2.
+	 */
+	bool SeatQuay(int32 RegionId, double Reach, double Size, bool bWas, FVector2D& Quay, double& Bearing, int32& Ships);
+	static bool TrueQuaysWanted();
+	struct FSeatedQuay
+	{
+		double Reach = -1.0, Size = 0.0, OldBearing = 0.0, NowBearing = 0.0;
+		FVector2D Town = FVector2D::ZeroVector, Old = FVector2D::ZeroVector, Now = FVector2D::ZeroVector;
+		bool bOld = false, bHas = false;
+		int32 Ships = 3;
+	};
+	TMap<int32, FSeatedQuay> SeatedQuays; // (by province; another map's province of the same number has its town elsewhere)
 	void BuildRailways();
 	void BuildWorks();
 	void BuildTable();
@@ -1560,6 +1578,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> LanesMesh;
 	FString ShownLanes; // what is drawn now, to tell when it has changed
+	void UpdateLanes(float CameraDistance); // (release 2, tc.Map.FineLanes: which of the dashes' breadths is shown, by how near the eye is)
+	int32 LanesWeight = INDEX_NONE;
+	float LanesSeenFrom = 4000.0f;
 	/** (Release 2, columns.ts) A supply column's road as drawn: a smooth curve on the map, how far along it each point lies, and its convoys. */
 	struct FColumnRoad
 	{

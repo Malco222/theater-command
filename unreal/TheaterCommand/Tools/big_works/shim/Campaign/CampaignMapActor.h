@@ -42,7 +42,7 @@ struct FCampaignRegion
 	std::string Name, Owner;
 	bool bCapital = false; // (this and the next line: for the names' test, Tools/map_names)
 	FVector2D Centroid;
-	std::string Terrain;
+	std::string Terrain, Home;
 };
 struct FCampaignNation
 {
@@ -133,6 +133,8 @@ struct ACampaignMapActor
 #ifdef MAP_NAMES // (Tools/map_names: the game's own, cut out of its file)
 	static inline bool bNamesUnder = true;
 	static bool NamesUnderWanted() { return bNamesUnder; }
+	static inline bool bFlagsHome = true;
+	static bool FlagsHomeWanted() { return bFlagsHome; }
 	void BuildWords();
 #else
 	void BuildWords() { ++WordsBuilt; }

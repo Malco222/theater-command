@@ -1,7 +1,8 @@
 // What the Mac's pictures of 25 December 2026 showed on the campaign map: a shipyard across a runway, an airfield over the
 // sea, one fire that painted all of Berlin red, and rivers paler by night than the fields. The places themselves are held by
 // Tools/true_seats/run.sh; here, that every part of the map that asks where an airfield lies is told the same. And names that
-// lay across the armies' flags (Tools/map_names) and rivers that stopped short of the sea (Tools/river_mouths).
+// lay across the armies' flags and flags over another country (Tools/map_names), rivers that stopped short of the sea
+// (Tools/river_mouths), harbours whose ships lay on the beach (Tools/true_quays) and sea lanes like bars of chalk.
 // @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -105,5 +106,77 @@ describe('rivers that reach the water', () => {
     const water = body(map, 'BuildWaterways');
     expect(water).toContain('const bool bToChartShore = bRiverBeyond && RiverMouthsWanted();');
     expect(water).toMatch(/if \(!bToChartShore && K > Path\.Num\(\) \/ 2 && GroundAt\(Path\[K\]\.X, Path\[K\]\.Y\) <= 0\.0f\)/);
+  });
+});
+
+describe('flags that stay over their own army', () => {
+  const piece = campaign('ArmyPiece.cpp');
+
+  it('is on as it comes, and is asked where many threads may ask', () => {
+    expect(map).toMatch(/TEXT\("tc\.Map\.FlagsHome"\), 1,/);
+    expect(body(map, 'FlagsHomeWanted')).toContain('GetValueOnAnyThread()');
+  });
+
+  it('the piece and the search for its place hang the flag by the same rule', () => {
+    expect(piece).toContain('#include "Campaign/MapStandard.h"');
+    expect(piece).toContain('TheaterMapStandard::');
+    expect(body(map, 'ArmySpot')).toContain('bFlagHome');
+  });
+});
+
+describe('harbours along their shore', () => {
+  const quays = campaign('CampaignQuays.cpp');
+  const miniatures = campaign('CampaignMiniatures.cpp');
+
+  it('is on as it comes', () => {
+    expect(quays).toMatch(/TEXT\("tc\.Map\.TrueQuays"\), 1,/);
+  });
+
+  it('every town of the map is asked for its quay after the old search, which the studio leaves out', () => {
+    const site = body(map, 'FillTownSite');
+    const seated = site.indexOf('SeatQuay(');
+    expect(seated).toBeGreaterThan(site.lastIndexOf('LookForShore('));
+    expect(site.slice(0, seated)).toContain('if (TrueQuaysWanted())');
+    expect(map).toContain('Site.bQuayLow = false;');
+  });
+
+  it('a ship with no water of its own is not built', () => {
+    expect(campaign('CampaignMiniatures.h')).toMatch(/int32 Berths = 3;/);
+    expect(miniatures).toContain('Site.Berths');
+  });
+});
+
+describe('sea lanes as fine lines', () => {
+  const numbers = (name: string): number[] => {
+    const list = map.match(new RegExp(`${name}\\[\\] = \\{([^}]*)\\}`));
+    expect(list, name).not.toBeNull();
+    return list![1]!.split(',').map((each) => Number.parseFloat(each));
+  };
+
+  it('is on as it comes', () => {
+    expect(map).toMatch(/TEXT\("tc\.Map\.FineLanes"\), 1,/);
+  });
+
+  it('a dash is about two to three pixels broad at every height it is drawn finer', () => {
+    const breadths = numbers('LaneBreadths');
+    const nearer = numbers('LaneNearer');
+    expect(breadths).toHaveLength(nearer.length + 1);
+    expect(breadths[0]).toBe(1);
+    const broad = body(map, 'ShowLanes').match(/bTrade \? 0\.24 : (0\.3), /);
+    expect(broad).not.toBeNull();
+    /** A sea lane's dash in pixels of a picture 1,600 wide, the eye so far off (0.00037 of the distance to a pixel, ten units to a map unit). */
+    const pixels = (weight: number, away: number): number => (2 * 0.3 * 10 * breadths[weight]!) / (0.00037 * away);
+    nearer.forEach((away, weight) => {
+      expect(pixels(weight, away)).toBeLessThan(3.2); // (the broader one, just before the finer takes over)
+      expect(pixels(weight + 1, away * 1.06)).toBeGreaterThan(1.6); // (the finer one, as far off as it is kept)
+    });
+    expect(pixels(breadths.length - 1, 1300)).toBeLessThan(3.2); // (closer than the closest look of the Mac's pictures)
+  });
+
+  it('one breadth is shown at a time, and the height is asked every frame', () => {
+    expect(body(map, 'UpdateLanes')).toContain('LanesMesh->SetMeshSectionVisible(Section, Section == Weight);');
+    expect(map.match(/\n\tUpdateLanes\(CameraDistance\);/g)).toHaveLength(1);
+    // (a still model must never have a section hidden: Campaign/TheaterStillMesh.h)
+    expect(map).toContain('LanesMesh = MakeMesh(TEXT("Lanes"), false);');
   });
 });
