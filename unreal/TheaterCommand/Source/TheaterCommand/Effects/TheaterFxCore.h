@@ -315,6 +315,7 @@ namespace TheaterFx
 		double Sliver = 0.0; // (scraps.sliver: a splinter of torn wood, this many times as long as it is wide, going end over end at Tumble until it lies; 0: a lump)
 		bool bFarCull = false; // (a land hit's piece, burst.far: past gone_beyond_m and under gone_px across at its biggest, it takes no place and is not laid)
 		double LensNear = 0.0; // (game.lens_cap: its burst's own near_m, sizes.<size>.lens_near_m, where that is more than the cap's)
+		double LensBy = 1.0; // (SetLensFade's distances and the cap's near_m for this piece, times this: a man's own shot is a hand wide and hides nothing close by)
 		double Land = 1e9, Land2 = 1e9;
 		Vec Vel2, At1, At2;
 		// (a piece laid by a fire, a steam vent or a cook-off that rides a moving ship, BurnMove. bCarried: it was born
@@ -430,6 +431,10 @@ namespace TheaterFx
 		// and FilmLean how far its top is thrown over, as a column's. 8 a great piece of it: R1 half its picture's width,
 		// FilmFrom which piece and the pose it starts in, FilmRate poses a second, over 0 or under, Turn and Cart how it lies on
 		// the screen and wheels there)
+		// (Film 9 is SetFilmShots': a gun's smoke, once through one of the films of a simulated shot. FilmSeat is the muzzle,
+		// FilmWay the bore's way, FilmTall how much larger than the film's own gun's it is, FilmFrom the first picture of its
+		// gun's films, FilmFlip that it was fired nearly toward the eye or away from it; R1 is what it can reach from From, for
+		// what is off the screen; FilmHotS how long the flash lights it from within)
 		uint8_t Film = 0;
 		bool FilmFlip = false;
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
@@ -453,6 +458,9 @@ namespace TheaterFx
 		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
 		double FilmDrawn = 1.0;
 		Vec FilmAstern;
+		// (how pale a smoke it is: 0 burning oil's, black at its seat and mostly its own grey; 1 a smoke round's, white from its
+		// first second, which keeps the colour it was given and takes light into its shaded folds)
+		double FilmPale = 0.0;
 		// (a piece of a big gun's blast, Battle::GunBlast, FilmHotS over 0: the same rolling piece is fire first and then its
 		// own smoke. FilmHot is how hot it is born, 1 yellow-white, and it cools over FilmHotS seconds through orange and a
 		// dull red into its own colour, of which it keeps FilmPaint (the rest grey); it goes through the first half of its
@@ -460,6 +468,8 @@ namespace TheaterFx
 		// wide, standing on the moving sea and lit by the ball for as long; bFilmLies: water beaten white, lying on it)
 		double FilmHot = 0.0, FilmHotS = 0.0, FilmPaint = 0.2, FilmFlat = 1.0, FilmRollS = 1.0;
 		double FilmWhite = 1.0; // (how much of a great blast's white first instant it has: a light gun's flash is out before that is over)
+		double FilmSheer = 1.0; // (how much of it hides what is behind it at the most, for dust one sees through)
+		double FilmTongue = 0.0; // (over 0, a jet of burning gas: born FilmDrawn times as long as it is wide along FilmWay and round again over so many seconds, and gone where it no longer burns)
 		bool bFilmLies = false;
 		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
 		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
@@ -564,7 +574,9 @@ namespace TheaterFx
 		/** A gun firing, its muzzle at At, pointing along Facing. Gun is a muzzle row ("tank_gun", "mg", "howitzer").
 		 * Ground (a grounds row) is what its blast throws up: on sand a tank or field gun's shot raises a veil of dust
 		 * in front of it that hides the gun and its line of sight for a second or two, then lingers. */
-		void Muzzle(double Now, const Vec& At, const Vec& Facing, const char* Gun, const char* Ground = "earth");
+		/** CalibreMm: the gun's own, for a flash and smoke of its size where the recipe has filmed ones on land
+		 * (muzzle.shot, GunShot); 0: not said, and the flash is the row's as ever. */
+		void Muzzle(double Now, const Vec& At, const Vec& Facing, const char* Gun, const char* Ground = "earth", double CalibreMm = 0.0);
 		/** Dust thrown up behind a vehicle on dry ground: every frame, for each of its dust sockets (dust.left,
 		 * dust.right), where the socket is and the vehicle's velocity (metres a second). Id: any number that stays the
 		 * same for that socket. Ground is a grounds row; snow, mud and water throw none (dust.vehicles.by_ground).
@@ -917,7 +929,7 @@ namespace TheaterFx
 		 * smoke they turn into (SPAN and TALL in Tools/sea_fire/sheet.py). */
 		static constexpr double FilmMetres = 32.0;
 		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
-		bool HasFilm() const { return bFilmFlames || bFilmSmoke || bFilmLand || bFilmAir || bFilmWater || bFilmBursts || bFilmWreck; }
+		bool HasFilm() const { return bFilmFlames || bFilmSmoke || bFilmLand || bFilmAir || bFilmWater || bFilmBursts || bFilmWreck || bFilmShots; }
 		/** The same for the other two battles (the owner, 24 December 2026, of the sea's fire: "can we have that same fire in
 		 * air and land battles?"). bLand: a burning vehicle, gun, house or wreck stands in filmed flames that roll over into
 		 * their own black smoke (T_LandFire), in place of the tongues; not a ship's, nor one that moves. bAir: an aircraft's
@@ -970,6 +982,24 @@ namespace TheaterFx
 		/** Which picture of a film shows that many of the film's own seconds after the hit: they are closer together while the
 		 * earth goes up (burst.cpp). */
 		static double BurstPicture(double FilmS);
+		/** Whether a gun's shot on land that GunShot lays shows the film of a simulated one's smoke (Tools/land_muzzle:
+		 * ShotFrames pictures each from the side and from nearly ahead, of a gun without a muzzle brake and of one with it).
+		 * The caller's material must be able to show it (M_LandFilm with its Shot sheet: FBattleEffects::OfferFilmFires). Off, as
+		 * at the start: every gun fires as before, to the byte. */
+		void SetFilmShots(bool bOn)
+		{
+			bFilmShots = bOn;
+			if (!HasFilm())
+			{
+				OutFilm.clear();
+			}
+		}
+		static constexpr int ShotFrames = 16;
+		/** The film's gun is one of 75 mm, its muzzle so high over the ground, and it runs so long (shot.cpp). */
+		static constexpr double ShotLastsS = 6.0, ShotMuzzleM = 2.0;
+		/** Which picture of a film shows that many of its own seconds after the shot, and how wide that picture is, metres. */
+		static double ShotPicture(double FilmS);
+		static double ShotWide(double FilmS);
 		/** What a blow throws off a ship (ShipBits), as moving pictures (the owner, 25 December 2026, of the flat pieces that
 		 * hung over a struck ship: "The debris doesn't look good"). A row of ship_bits with film_m is then one piece that shows a
 		 * film of a simulated blast, thousands of fragments that burst out, slow in the air and rain down with ragged arcs of
@@ -997,7 +1027,7 @@ namespace TheaterFx
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
 		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires; 5 a column of water: SetFilmWater; 6 a shell burst:
 		 * SetFilmBursts, told as water is; 7 a blast's debris and 8 a great piece of it turning over, both lit as water is:
-		 * SetFilmWreck).
+		 * SetFilmWreck; 9 a gun's smoke, told as water is: SetFilmShots).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
 		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1 (an
 		 * aircraft's: 1 always, for no sky's light lies in its pictures). For smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
@@ -1463,6 +1493,23 @@ namespace TheaterFx
 			// (fx-air r2: the column pales and thins as it climbs, pale_up_m and the rest; see Bit::PaleUpM. 0: as before)
 			double PaleUpM = 0.0, PaleUpMost = 0.0, PaleUpPow = 1.0, ThinUp = 0.0;
 			Rgb PaleUpCol, PaleUpLit;
+			// (roll, fire.land_column only, the land battle's row tanksmoke: how a burning tank's column goes, RollColumn. Without
+			// it every piece of the column went one way at one pace for one time: a smooth cone, ribbed, with a flat top)
+			struct RollRow
+			{
+				static constexpr double ColdStep = 1.4; // (the flames out: so many times as long from one piece to the next)
+				bool bOn = false;
+				double SwayLeast = 0.4, Sway = 0.25; // (the whole column's swing to the sides: metres a second in still air, and this share of the wind's speed more)
+				double Gust = 0.35, Puff = 0.25;     // (how unevenly the wind takes it along, and the fire sends it up, shares of each)
+				double Eddy = 0.55;                  // (how far off the column's middle a billow rolls, a share of its own width)
+				double Shear = 0.6;                  // (how much further the stronger wind aloft carries it, a share of its way)
+				double LongOdds = 0.35;              // (the share of its smoke that lives on and trails away down the wind)
+				double Turn = 1.2, ThinUp = 0.3, PaleUp = 0.6;
+				double BeyondM = 0.0;                // (seen from so far off, where that is farther than the scene draws)
+				double Ink = 0.8, LitInk = 0.4;      // (its own colour and its sunlit side's, shares of the plain column's)
+				Span Life{ 20.0, 36.0 }, LongLife{ 55.0, 95.0 }, Size{ 0.5, 1.0 }, Thins{ 0.2, 0.5 }, Drawn{ 1.6, 2.6 };
+			};
+			RollRow Roll;
 			// (take_s, a city's fire: over this many seconds it takes hold, from TakeFrom of its width, flames and smoke
 			// alike, to all of it: Took. 0: whole from its first moment, as before)
 			double TakeS = 0.0, TakeFrom = 0.25;
@@ -1997,6 +2044,16 @@ namespace TheaterFx
 		/** A big gun's blast out of the filmed smoke (muzzle.<row>.blast.*, with SetFilm): the ball that turns into its own
 		 * rolling smoke, and the sea beaten white under it. In place of the row's ring and soft cloud. */
 		void GunBlast(double Now, const Vec& At, const Vec& Fw, const std::string& Row);
+		/** A tank's, an anti-tank gun's or a howitzer's shot on land, up close, as a film shows it: burning gas out of the
+		 * muzzle (and out of a muzzle brake's sides) that goes over into its own rolling smoke, and the dust its blast
+		 * strikes off the ground. Muzzle lays it in place of the row's own flash and smoke. */
+		void GunShot(double Now, const Vec& At, const Vec& Fw, const std::string& Row, const char* Ground, double CalibreMm, bool bBrake);
+		bool GunShotOn(const std::string& Row, double CalibreMm) const;
+		/** A shot of a man's own anti-tank weapon (muzzle.hand.<Kind>, as in "at_gun:rocket88"; it needs SetFilmFires): a rocket
+		 * launcher's fire and smoke out of the back of its tube and the dust they strike up behind him, a spring launcher's
+		 * bare thud, an anti-tank rifle's sharp flash out of its muzzle brake. In place of the towed gun's flash. */
+		void HandShot(double Now, const Vec& At, const Vec& Fw, const std::string& Kind, const char* Ground);
+		bool HandShotOn(const std::string& Kind) const;
 		/** A ball of fire out of the filmed smoke (SetFilm; the recipe's row at Row: fuel_ball.filmed., sizes.<size>.deck.): one
 		 * rolling cloud Across metres wide that is fire first, FireS seconds of it, and then its own smoke; it climbs Lift
 		 * metres while it burns. Goes: the velocity of the ship it goes up on (Shell's). */
@@ -2009,6 +2066,7 @@ namespace TheaterFx
 		 * far form's soft balls alike (AIR-SCENE.md item 163). False: the eye is nearer than its from_m, or there is no such
 		 * row, or it struck water: draw it as before. */
 		bool FilmStrike(double Now, const Vec& At, const std::string& Size, const std::string& Ground, Dice& D);
+		double ShotAt = 0.0, ShotRoom = -1.0; // (muzzle.shot.most_a_second, as the two below)
 		double BlastAt = 0.0, BlastRoom = -1.0; // (muzzle.blast.most_a_second: when the last was laid, and what it left; under 0: none yet)
 		Vec LastEye;
 		double FallsAt = -1.0e9, FallsRoom = 0.0; // (DeckRound: so many rounds a second are seen to come down in the sea, all guns together)
@@ -2200,6 +2258,7 @@ namespace TheaterFx
 		bool bFilmLand = false, bFilmAir = false; // (SetFilmFires)
 		bool bFilmWater = false; // (SetFilmWater)
 		bool bFilmBursts = false; // (SetFilmBursts)
+		bool bFilmShots = false; // (SetFilmShots)
 		bool bFilmWreck = false; // (SetFilmWreck)
 		static constexpr double SkirtFromM = 6.0; // (a column at least this high has low splashes round its foot)
 		/** A standing column of water as one filmed piece, for Spout: High metres, its rise, hang and fall Lasts seconds; Foot
@@ -2209,6 +2268,7 @@ namespace TheaterFx
 		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
 		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
 		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);
+		int LayShot(int Slot, const Bit& B, double Now, const View& Eye);
 		int LayDebris(int Slot, const Bit& B, double Now, const View& Eye); // (a blast's debris: SetFilmWreck)
 		int LayWreck(int Slot, const Bit& B, double Now, const View& Eye); // (one great piece of it, turning over)
 		void LaySided(int Slot, const Bit& B, double Now, const Vec& Side, const Vec& Up_, const Vec& In, double Alpha, const View& Eye); // (the light and the telling of either)
@@ -2218,6 +2278,7 @@ namespace TheaterFx
 		static double BurnWide(double Across, size_t& Seats); // (how wide the fire of one of its flames is, and at how many seats it burns)
 		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
 		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
+		void RollColumn(Bit& B, const Source& S, double T, bool bFlames) const; // (and that column's own way: it sways, billows, bends over and trails off, OilRow::Roll)
 		void FilmStreams(double Now); // (every burning aircraft's flames as they are now, into Streams)
 		void TellFilm(int Slot, int Kind, double Picture, double ByDay = 1.0); // (what a piece shows, into OutFilm, and how much of the daylight in its picture is left)
 		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
@@ -2411,6 +2472,7 @@ namespace TheaterFx
 			double BarkShare = 0.45, FreshShare = 0.2;
 			bool bSmoke = false;          // (scraps.smoke: with filmed fires on, the smoke out of a knocked-out vehicle's hatches is pieces of the filmed column too)
 			double SmokeInk = 1.7, SmokeWide = 1.3;
+			bool bLens = false;           // (scraps.lens: a clod or a splinter fades out as it comes close to the lens, as game.lens_cap has it for puffs)
 		};
 		ScrapLook Hits;
 		void ReadScraps();
@@ -2421,6 +2483,32 @@ namespace TheaterFx
 		void Splinter(Bit& B) const;
 		/** A soft puff of a knocked-out vehicle's smoke made a piece of the filmed column (LandBillow); nothing without SetFilmFires. */
 		void HatchBillow(Bit& B, double Ink) const;
+		/** A smoke round's screen as a film shows it (smoke_screen.film; release 2, the row "screenfilm"): its pieces are pieces of
+		 * the filmed column, white, and go as RollScreen has it. Off, or without filmed fires: soft white puffs, as before. */
+		struct ScreenLook
+		{
+			bool bOn = false;
+			double Every = 0.3;                    // (seconds from one piece to the next, once the round gushes in full)
+			double Wide = 0.3, Grow = 0.42;         // (a piece's radius by its end, a share of the screen's width, and the power of its age by which it gets there)
+			double SwayLeast = 0.25, Sway = 0.12;  // (the whole stream's swing to its sides: metres a second in still air, and this share of the wind's speed more)
+			double Gust = 0.3, Puff = 0.5;         // (how unevenly the wind takes it along, and it heaves up off the canister, shares of each)
+			double Heap = 0.3;                     // (how unevenly it heaps up along its length: this share taller and lower, by turns)
+			double Eddy = 0.35;                    // (how far off the stream's middle a billow rolls, a share of the stream's own width)
+			double Shear = 0.3;                    // (how much further the wind takes the tall ones, a share of its way)
+			double Rags = 0.22, RagKeep = 0.55;    // (the share of the pieces torn off its top, and how thick those are)
+			double Turn = 0.6, Ink = 1.0, LitInk = 1.0, SunSide = 1.3;
+			double BallWide = 1.1, Dazzle = 0.6;   // (a phosphorus round's ball: so many times as wide as the soft puffs', and how much whiter its shaded side is than the stream's, a share of the way to the lit one)
+			double Trail = 0.9;                    // (its thin arms stay soft puffs: how bright their rims are, of the lit side)
+			Span Start{ 1.7, 2.6 }, Size{ 0.55, 1.05 }, Life{ 26.0, 44.0 }, Up{ 0.3, 0.9 }, RagUp{ 0.9, 1.7 }, Drawn{ 1.3, 1.9 }, Thins{ 0.3, 0.6 }, Alpha{ 0.8, 1.0 };
+			Rgb Dark, Lit;
+		};
+		ScreenLook Screens;
+		void ReadScreens();
+		bool FilmsScreens() const { return Screens.bOn && bFilmLand && HasFilm(); }
+		/** A piece of a screen laid at T, made one of the filmed stream; Full: how much of it the round gives just then. */
+		void RollScreen(Bit& B, const Source& S, double T, double Full) const;
+		/** A soft puff of a phosphorus round's ball made a piece of the film; it goes as it went. */
+		void ScreenBillow(Bit& B) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);
@@ -2638,6 +2726,8 @@ namespace TheaterFx
 		 * nor what it threw that falls back, nor a piece already under a row. */
 		void LingerFrom(size_t First, const LingerRow& RowIn, double T0, const Vec& Mid, double MidWindage, double Tall);
 		void MuzzleLaid(double Now, const Vec& At, const Vec& Facing, const char* GunIn, const char* GroundIn, const GunLook* Look = nullptr);
+		void GunLamp(double Now, const Vec& At, const Vec& Fw, const std::string& M, double Len, double LampS);
+		void GunCase(double Now, const Vec& At, const Vec& Fw, const char* GunIn, const char* GroundIn);
 		void AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind);
 		bool StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell); // (what a round leaves on the skin it struck, out of the filmed smoke: air_hit.film; false, and nothing laid, without those)
 		/** One burst's flash and smoke, of the kind given. True where it was laid of filmed billows (FlakPuff), which hang by

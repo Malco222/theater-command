@@ -10,11 +10,12 @@
 //   sun <bearing it comes from> <height> <strength>
 //   exposure <times>  show <0 her skin, 1 to 4 her sheet's edges, light, runs, corners, 5 which spots are hers>
 //   ground <r> <g> <b>  (0 to 255)     soil <r> <g> <b>   wet <0-1>   snow <0-1>   desert <0|1>
+//   holes <0|1>      (real openings under her lids: the row "openhatches", LandKit's Dress::bOpenHatches)
 //   studio <0|1>     (as on the campaign's unit cards: she stands on nothing, before the card's near black)
 //   own <coat> <second coat, - for none>     (six hex figures: the cars after it belong to a country whose dress the battles do
 //     not know, as Greece's: NationKit::Coat; her mark is NationKit's own drawing of it unless layers follow)
 //   ring <colour> <inner> <outer>   star <colour> <inner> <outer> <points>   bar <colour> <across> <across> <up> <up>
-//   car <Model> <nation> <year> <month> <x> <y> <heading> <turret> <old|new|far|worn> <seed> [hatches]
+//   car <Model> <nation> <year> <month> <x> <y> <heading> <turret> <old|new|far|worn> <seed> [her lids, 0 shut to 1 open]
 //     (far: her plain shape past the hand-over; worn: the same with her own small sheet, the row "farworn")
 //   haze <metres>    (how far off all but a third of a thing is lost in the haze: 420 unless told)
 
@@ -158,7 +159,7 @@ namespace
 		float SunFrom = 140.0f, SunUp = 38.0f, Sun = 3.2f;
 		V Ground = V(98, 90, 66), Soil = V(92, 78, 58);
 		float Exposure = 1.0f;
-		bool bStudio = false;
+		bool bStudio = false, bHoles = false;
 		int Show = 0; // 1 to 4: her sheet's own numbers in place of her skin; 5: she is white, all else black
 		LandArmour::Field Field;
 	};
@@ -552,6 +553,7 @@ int main(int argc, char** argv)
 			else if (Word == "snow") I >> P.S.Field.Snow;
 			else if (Word == "desert") I >> P.S.Field.bDesert;
 			else if (Word == "studio") I >> P.S.bStudio;
+			else if (Word == "holes") I >> P.S.bHoles;
 			else if (Word == "own")
 			{
 				std::string Coat, Second;
@@ -579,8 +581,12 @@ int main(int argc, char** argv)
 				Want W;
 				W.Own = Own;
 				I >> W.Model >> W.Nation >> W.Year >> W.Month >> W.Pin.X >> W.Pin.Y >> W.Pin.Heading >> W.Pin.Turret >> W.How >> W.Seed;
+				// (how far her lids stand open, 0 to 1, where the line says it)
+				if (double Open = 0.0; I >> Open)
+				{
+					W.Pin.Hatches = Open;
+				}
 				Wants.push_back(W);
-				I >> Word;
 			}
 		}
 	}
@@ -605,6 +611,7 @@ int main(int argc, char** argv)
 			D.Year = W.Year;
 			D.Month = W.Month;
 			D.bMarks = true;
+			D.bOpenHatches = P.S.bHoles;
 			if (W.Own.bPaint && !NationKit::HasOwnDress(W.Nation))
 			{
 				D.Own = W.Own;

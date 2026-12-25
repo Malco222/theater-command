@@ -34,7 +34,7 @@ namespace LandHudWords
 			{ "gone", "have fled the field", false },
 			{ "withdrawn", "have fallen back out of the battle", false },
 			{ "land:found", "have left cover and can be seen", false },
-			{ "land:hidden", "have gone to ground", true },
+			{ "land:hidden", "are out of the enemy's sight", true },
 			{ "land:smoke", "lay smoke screens", true },
 			{ "land:bearers", "carry back their wounded", true },
 			{ "land:wire", "have telephone lines cut", true },

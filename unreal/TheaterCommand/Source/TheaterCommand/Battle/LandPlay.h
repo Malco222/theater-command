@@ -71,6 +71,11 @@ namespace LandPlay
 		 * (FxKind::Solid), so the tracer in its base is seen from the muzzle to where it strikes. False: only the flash
 		 * and the strike, as before. */
 		bool bSolidShots = false;
+		/** Release 2 "launchers": a man's own anti-tank weapon goes off as what he holds (the flash's Name "at_gun:rocket60",
+		 * the kit's muzzle.hand rows): with HoldsTube true for his track his army's launcher, else a grenade off his rifle's
+		 * muzzle. False: a towed gun's flash, as before. */
+		bool bLaunchers = false;
+		std::function<bool(int Track)> HoldsTube;
 	};
 
 	/** One thing for the effects kit (BattleEffects), at battle time T. */
@@ -102,6 +107,8 @@ namespace LandPlay
 		int Rounds = 1;
 		double PerSecond = 1.0;
 		double CalibreMm = 75.0;
+		/** For Muzzle: the gun's own calibre, where a tank or a gun fired; 0 a man's own weapon (a bazooka too). */
+		double GunMm = 0.0;
 		/** The round's number in the recording (0 for a blast with no round). */
 		int Round = 0;
 		/** For Screen: how long the rules hold its screen, battle seconds (the round's Hang); -1 the calibre's own. For
