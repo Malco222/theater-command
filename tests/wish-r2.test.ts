@@ -167,6 +167,18 @@ describe('beside his staff and his own orders', () => {
     expect(wishMoney(g, 'ROM')).toBe(putBy(g, 'ROM'));
   }, 120_000);
 
+  it('a unit held up by one he asked for before it says so, and that he can have it sooner by his own order', () => {
+    start('HUN');
+    const alone = unit('elite').wish!; // (his rapid corps: nothing but the price is missing)
+    expect(alone.under).toMatch(/in all\.$/);
+    press('elite:heavy');
+    const u = unit('elite'), w = u.wish!;
+    expect(u.state).toBe('poor');
+    expect(w.turns).toBeGreaterThan(alone.turns + 4);
+    expect(w.under).toContain('Your heavy tanks come first: order this unit yourself to have it sooner.');
+    expect(unit('elite:heavy').wish!.under).not.toContain('first');
+  });
+
   it('an order of his own says how much later his unit comes for it', () => {
     start('GRE');
     press('corps:arm');

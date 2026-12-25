@@ -63,7 +63,9 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
     const than = roads(s, nat, [...aims.slice(0, at), called, ...aims.slice(at + 1)], money, gain)[at].ready, now = (i >= 0 ? list[i] : offer(u)).ready;
     return than >= FAR ? 0 : now - than;
   };
-  return { on, card, roadOf, dueOf, offer, sooner };
+  /** Whether the units he asked for before this one hold it up: their price and their factories come first. */
+  const behind = (u: BoardUnit): boolean => going.length > 0 && offer(u).ready > roads(s, nat, [aimOf(s, u)], money, gain)[0].ready;
+  return { on, card, roadOf, dueOf, offer, sooner, behind, going: going.map((x) => x.w) };
 }
 export type WishBook = ReturnType<typeof wishBook>;
 
@@ -113,10 +115,12 @@ export function wishCard(s: Game, u: BoardUnit, book: WishBook, gain: number, up
     under: held || (w.order !== undefined ? 'Ordered and paid for.' : `Your staff takes every step by itself.${call}`),
     share: Math.max(0.03, Math.min(1, (s.turn - w.since) / Math.max(1, due - w.since))), step: held || stepOf(rows, next, road),
   };
+  // (With heavy tanks under way, anti-tank guns a turn of saving away read "here in 10 turns" and nothing said why.)
+  const first = up && left < FAR && book.behind(u) ? ` ${listed(book.going.map((x, i) => `${i ? 'your' : 'Your'} ${saidName(x.name)}`))} ${book.going.length > 1 || manyOf(book.going[0].name) ? 'come' : 'comes'} first${u.state === 'poor' ? ': order this unit yourself to have it sooner' : ''}.` : '';
   const why = !up ? notYet : whyNoWish(s, nat, u) ?? '', total = shown(u.cost) + (u.road.works?.costs ?? []).reduce((x, y) => x + shown(y), 0);
   return {
     ...base, on: false, can: !why, why, label: 'Make it happen', terms: date ? `${manyOf(wholeName(u)) ? 'they are' : 'it is'} here in ${turns(left)}: ${date}` : 'no date yet',
-    under: why || held || `Your staff takes every step${total > 0 ? ` and pays from the treasury: ${num(total)} in all` : ''}.${call}`, share: 0, step: '',
+    under: why || held || `Your staff takes every step${total > 0 ? ` and pays from the treasury: ${num(total)} in all` : ''}.${first}${call}`, share: 0, step: '',
   };
 }
 
