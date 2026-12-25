@@ -59,6 +59,8 @@ Drawn in the cloud: `Tools/ship_crew/crew_moment.cpp` writes the men of a moment
 
 ## On the Mac
 
+`Tools/ship_crew/mac/crew.drive.txt` with `Tools/sea_live/mac/line.json` (`-TheaterSeaLive=`, `-TheaterSeaLiveDrive=`, `-TheaterSeaLivePictures=`) plays a battle by itself and takes 11 pictures from as near a deck as the player's camera goes.
+
 Right:
 - the two ships nearest the camera have no man twice: no still figure beside a living one;
 - men stand on the deck, not in it or over it, also as she rolls and as she lists; the ones on a turret's roof turn with it;
