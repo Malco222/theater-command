@@ -40,6 +40,10 @@ describe('an enemy army new beside his ground', () => {
     expect([r.k, r.t, r.tone]).toEqual([`siege:${A.id}`, 'A STRONGER ENEMY BESIDE ANTWERP', 1]);
     expect(r.tip).toMatch(/^French troops have come up to Flanders, beside Antwerp, and can attack it next month\. The enemy has about eleven divisions beside it, against four of yours there\. Nearest other help: /);
     expect(r.tip).toContain('Bring more troops there, dig in, or fall back before it comes.');
+    // (Belgium led from the Congo, August 1940: with nobody at Buta there was nothing to dig in or fall back with.)
+    const bare = row(flanders(11, 0, (h, B) => { for (const u of [...B.units, ...(B.garr ?? [])]) removeCorps(h, u); }).g)!;
+    expect(bare.tip).toMatch(/against nobody of yours there\. Nearest help: .+\. Send troops there before it comes, or be ready to lose it\./);
+    expect(bare.k).toBe(`goto:${A.id}`);
     // A month he does not see tells it by the row's own words.
     expect(quietRowClass(r).id).toBe('arrived');
   });

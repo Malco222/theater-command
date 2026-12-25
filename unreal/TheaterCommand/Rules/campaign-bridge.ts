@@ -8218,9 +8218,12 @@ function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
   const n = Math.round(x.held), divs = (k: number): string => `${inWords(k)} ${k === 1 ? 'division' : 'divisions'}`;
   const own = r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), help = helpTo(s, me, r.id, [r.id], pictureSight(s));
   const rest = all.slice(1), more = rest.length ? ` The same goes for ${listNames([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...(rest.length > 3 ? [`${rest.length - 3} more`] : [])])}.` : '';
+  // (Belgium led from the Congo, August 1940: nobody at Buta, no army that could come, and "dig in, or fall back".)
+  const advice = own ? (help ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
+    : help ? 'Send troops there before it comes, or be ready to lose it.' : 'Raise troops near it (BUILD), or be ready to lose it.';
   return {
     k: `${own ? 'siege' : 'goto'}:${r.id}`, tone: 1, t: long.length <= 34 ? long : 'A STRONGER ENEMY HAS COME UP',
-    tip: `${upFirst(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there. ${help ? `Nearest ${own ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.` : `No ${own ? 'other ' : ''}army of yours can come by road or rail.`} Bring more troops there, dig in, or fall back before it comes.${more}`,
+    tip: `${upFirst(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there. ${help ? `Nearest ${own ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.` : `No ${own ? 'other ' : ''}army of yours can come by road or rail.`} ${advice}${more}`,
   };
 }
 
