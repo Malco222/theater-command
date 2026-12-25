@@ -218,7 +218,7 @@ namespace
 		return Buf;
 	}
 
-	const char* const BaseNames[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12" };
+	const char* const BaseNames[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Beet", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5", "Clut6", "Clut7", "Clut8", "Clut9", "Clut10", "Clut11", "Clut12" };
 	static_assert(sizeof(BaseNames) / sizeof(BaseNames[0]) == static_cast<size_t>(LandField::Base::Count), "a name for every base");
 	const char* const DrawnNames[] = { "pasture", "crop", "woods", "rough", "works", "village", "yard", "lane", "bank", "floor", "wall", "water", "marsh", "beyond" };
 
@@ -1897,13 +1897,13 @@ int main(int Argc, char** Argv)
 			Check(bCovers, "the fields' map covers every tile of the field and its band", Fmt("%.0f x %.0f points of %.1f m, %.0f ms", Map.W, Map.H, Map.Metre, Took));
 			const bool bPaves = F.Tried("wallwork") && F.Tried("city"); // (a city's streets in their setts)
 			std::string First;
-			size_t OfKind[6] = {}, Rim = 0, Wrong = 0, Off = 0, Unlaned = 0, Ruts = 0;
+			size_t OfKind[8] = {}, Rim = 0, Wrong = 0, Off = 0, Unlaned = 0, Ruts = 0;
 			for (int J = 0; J < Map.H; ++J)
 				for (int I = 0; I < Map.W; ++I)
 				{
 					const uint8_t* Px = &Map.Px[(static_cast<size_t>(J) * Map.W + I) * 4];
 					const int Kind = Px[1] / 32, Half = Px[1] % 32;
-					if (Kind > (bPaves ? 5 : 4))
+					if (Kind == 5 ? !bPaves : Kind == 7 && !F.Tried("beetrows"))
 					{
 						++Wrong;
 						continue;
@@ -1927,10 +1927,50 @@ int main(int Argc, char** Argv)
 					// (its half width told to 20 cm)
 					if (Half > 0 && std::abs(static_cast<int>(Px[2]) - 128) > (Half / 5.0 + 2.9) * 16.0) ++Unlaned;
 				}
-			std::printf("  fields' rows: standing %.1f%%, swaths %.1f%%, ploughed %.1f%%, planted %.1f%%, paved %.1f%% of the map; made in %.0f ms\n", 100.0 * OfKind[1] / Points, 100.0 * OfKind[2] / Points, 100.0 * OfKind[3] / Points,
-			            100.0 * OfKind[4] / Points, 100.0 * OfKind[5] / Points, Took);
+			std::printf("  fields' rows: standing %.1f%%, swaths %.1f%%, ploughed %.1f%%, planted %.1f%%, paved %.1f%%, mown %.1f%%, beet %.1f%% of the map; made in %.0f ms\n", 100.0 * OfKind[1] / Points, 100.0 * OfKind[2] / Points, 100.0 * OfKind[3] / Points,
+			            100.0 * OfKind[4] / Points, 100.0 * OfKind[5] / Points, 100.0 * OfKind[6] / Points, 100.0 * OfKind[7] / Points, Took);
 			Check(Wrong == 0 && Rim == 0 && Off == 0, "every point of it says what lies there, none on its rim (past it the picture repeats its last point), none in a wood, a yard, a house or water",
 			      Fmt("%.0f wrong, %.0f on the rim, %.0f out of place", static_cast<double>(Wrong), static_cast<double>(Rim), static_cast<double>(Off)) + First);
+			// (the trial "beetrows": each beet stands on a row that the surface draws there, T_LandRows' 37 rows to 24 m turned
+			// the way the map says, and nowhere but where the map says beet; every row of a whole field has them)
+			if (F.Tried("beetrows") && OfKind[7] > 0)
+			{
+				size_t Beets = 0, OffRow = 0, OffField = 0, OffWay = 0, Squares = 0, Thin = 0;
+				std::vector<LandField::Placed> Out;
+				for (int J = 20; J + 20 < Map.H; J += 40)
+					for (int I = 20; I + 20 < Map.W; I += 40)
+					{
+						// (squares of 16 m that lie whole in one field)
+						const uint8_t Way = Map.Px[(static_cast<size_t>(J) * Map.W + I) * 4];
+						bool bWhole = true;
+						for (int B = -8; B <= 8 && bWhole; ++B)
+							for (int A = -8; A <= 8 && bWhole; ++A)
+							{
+								const uint8_t* Px = &Map.Px[(static_cast<size_t>(J + B) * Map.W + I + A) * 4];
+								bWhole = Px[0] == Way && Px[1] == 7 * 32;
+							}
+						if (!bWhole) continue;
+						const double X = Map.X0 + I * Map.Metre, Y = Map.Y0 + J * Map.Metre, Turn = Way / 256.0 * std::acos(-1.0);
+						Out.clear();
+						G.Clutter(X - 8.0, Y - 8.0, X + 8.0, Y + 8.0, Out);
+						++Squares;
+						size_t Here = 0;
+						for (const LandField::Placed& P : Out)
+						{
+							if (P.Kind != LandField::Base::Beet) continue;
+							++Here;
+							const double Row = (P.Y * std::cos(Turn) - P.X * std::sin(Turn)) * 37.0 / 24.0 - 0.5;
+							OffRow += std::fabs(Row - std::round(Row)) > 0.05 ? 1 : 0;
+							OffWay += std::fabs(std::sin(P.Yaw - Turn)) > 0.06 ? 1 : 0;
+							OffField += G.At(P.X, P.Y).What != LandField::Drawn::Crop ? 1 : 0;
+						}
+						Beets += Here;
+						// (16 m by 16 m of rows 65 cm apart: 395 pieces of a metre; tracks and shell holes thin them)
+						Thin += Here < 200 ? 1 : 0;
+					}
+				Check(OffRow == 0 && OffWay == 0 && OffField == 0 && Thin * 10 <= Squares, "beet stands along the very rows its field's ground draws, and in every one of them",
+				      Fmt("%.0f metres of row in %.0f squares of 16 m, ", static_cast<double>(Beets), static_cast<double>(Squares)) + Fmt("%.0f off a row, %.0f across it, %.0f off the field, ", static_cast<double>(OffRow), static_cast<double>(OffWay), static_cast<double>(OffField)) + Fmt("%.0f squares thin", static_cast<double>(Thin)));
+			}
 			Check(Unlaned == 0, "a lane's width told only on the lane and its verge", Fmt("%.0f of %.0f points told", static_cast<double>(Unlaned), static_cast<double>(Ruts)));
 			// (read between its points, as the surface reads it: the middle of every lane is where its tracks are laid round, but
 			// for where two meet)
