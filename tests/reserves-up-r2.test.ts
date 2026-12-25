@@ -9,6 +9,8 @@
 //    army told to hold its line, and a corps no road of his side's leads from: counted, and not ordered.
 // 4. The chief's list has a row for it while three corps or more wait and the front has room; it stops no quiet run.
 // 5. Asking changes nothing, and a war nobody plays is the same war.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll, setWar } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
@@ -23,10 +25,11 @@ import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 interface Button { label: string; act: string; ok: boolean; tip: string }
+interface Row { k: string; t: string; tip: string; tone?: number }
 interface PageLike { id: string; title: string; headline: string; note: string; top: Button[]; sections: { heading: string; text: string; rows: { title: string; lines: string[]; buttons: Button[] }[] }[] }
 interface Bridge {
   load(text: string): unknown;
-  view(): { todo: { k: string; t: string; tip: string; tone?: number }[]; corps: { id: number; reg: number; marchTo: number }[]; pages: { id: string; label: string }[] };
+  view(): { todo: Row[]; corps: { id: number; reg: number; marchTo: number }[]; pages: { id: string; label: string }[] };
   page(id: string, region?: number): PageLike | null;
   act(action: string, region?: number): { ok: boolean; note: string };
   endMonth(): { headlines: { text: string; nat: string }[] };
@@ -373,4 +376,34 @@ describe('said once for every month (25 December 2026: the same press as each mo
     expect(TC.view().todo.some((r) => r.t.endsWith('CORPS WAIT IN THE REAR'))).toBe(false);
     for (const c of put.slice(0, 2)) expect(where().get(c.id)).toEqual([c.reg, -1]);
   });
+
+  it('while it stands, no row of the list asks for that press', () => {
+    const { g } = tired();
+    const rows = (): string[] => TC.view().todo.map((r) => r.t).filter((t) => /CORPS (WAIT IN THE REAR|STAND FAR FROM THE FRONT)$/.test(t));
+    TC.load(saveGame(g));
+    expect(rows()).toHaveLength(1);
+    g.flags[`sendk:${ME}`] = 1;
+    TC.load(saveGame(g));
+    expect(rows()).toEqual([]);
+  });
+});
+
+describe('a row only where the page has its press', () => {
+  it('three corps in the west with the border of Romania open, too far off to be sent (Germany, November 1940)', () => {
+    TC.load(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel7-ger-sep1940.save.json', import.meta.url), 'utf8') as string);
+    const row = (): Row | undefined => TC.view().todo.find((r) => r.t.endsWith('CORPS WAIT IN THE REAR')), sends = (): Button[] => TC.page('moves')!.top.filter((b) => b.act === 'moves:send');
+    expect([row()!.t, sends().length]).toEqual(['13 CORPS WAIT IN THE REAR', 1]);
+    for (const a of ['moves:new:front', 'desk:build:staff', 'desk:towns:staff', 'moves:keep:1']) TC.act(a);
+    for (let m = 0; m < 2; m++) {
+      for (let k = 0; k < 4; k++) for (const a of ['strike:all', 'walkin:all']) TC.act(a);
+      TC.act('moves:send');
+      TC.endMonth();
+    }
+    TC.act('moves:send');
+    TC.act('moves:keep:0');
+    const { now: at, goals, close } = planReserves(now())!;
+    expect([at.waiting.length >= 3, at.places >= 3, goals.length + close.length]).toEqual([true, true, 0]);
+    expect(sends()).toEqual([]);
+    expect(row()).toBeUndefined();
+  }, 120000);
 });

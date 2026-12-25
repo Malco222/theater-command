@@ -273,21 +273,29 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
   return { ok: false, note: '' };
 }
 
-/** The row of the chief's list: corps that wait in the rear with room at the front, or, where that is full, just behind it (those that stand there already are not counted). Null under ROW_FROM of them or of places, and for a country at peace. */
-export function movesRow(s: Game, now: Reserves | null): { k: string; t: string; tip: string; cls: string; n: number; said: string; late?: boolean; chore?: 2 } | null {
+/**
+ * The row of the chief's list: corps that wait in the rear with room at the front, or, where that is full, just behind it
+ * (those that stand there already are not counted). Null under ROW_FROM of them, or of those a press would find a place
+ * for (25 December 2026: "the border has room, first of all at Dobruja" of three corps at Rouen, too far off to be sent,
+ * and a page without a button), and for a country at peace. Where they go up by themselves (sendKept) it stands only for
+ * the small corps he could join.
+ */
+export function movesRow(s: Game, now: Reserves | null, named: readonly number[] = []): { k: string; t: string; tip: string; cls: string; n: number; said: string; late?: boolean; chore?: 2 } | null {
   if (!now || !s.human || !s.nations[s.human].atWar.length) return null;
-  const n = now.waiting.length - (now.places ? 0 : now.ready);
   // (moves-join.ts: small corps that fill the front, and the places it would have with them joined.)
-  const joined = opens(planJoins(s, now));
-  if (Math.min(n, now.places + now.close + joined) < ROW_FROM) return null;
-  const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), seat = now.room.find((f) => f.seat), first = now.room.filter((f) => !f.coast && !f.seat).slice(0, 3).map((f) => at(s, f.region)), full = now.places + joined < ROW_FROM;
+  const joined = opens(planJoins(s, now)), kept = sendKept(s), all = now.waiting.length;
+  if (Math.min(all, (kept ? 0 : now.places + now.close) + joined) < ROW_FROM) return null;
+  const plan = planReserves(s, undefined, named)!, front = kept ? 0 : sum(plan.goals), close = kept ? 0 : sum(plan.close), n = all - (front ? 0 : now.ready);
+  if (Math.min(n, front + close + joined) < ROW_FROM) return null;
+  const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), seat = now.room.find((f) => f.seat), full = front + joined < ROW_FROM;
+  const first = kept ? [] : plan.goals.filter((x) => !x.front.coast && !x.front.seat).slice(0, 3).map((x) => at(s, x.front.region));
   const small = joined ? ` Its small corps, joined into bigger ones, would open ${joined === 1 ? 'one place' : `${joined} places`} there.` : '';
-  const room = !first.length ? `The front is full${now.close || (!joined && !seat) ? ', but there is room just behind it, a month from the next battle' : ''}.${small}` : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
-    : `The front has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}${now.close ? ', and there is room just behind it' : ''}.`;
+  const room = kept ? `Those that find a place go up by themselves.${small}` : !first.length ? `The front is full${close || (!joined && !seat) ? ', but there is room just behind it, a month from the next battle' : ''}.${small}` : now.eve ? `You have no front by land, but the border has room${front < n ? ` for ${front} of them` : ''}, first of all at ${listed(first)}.`
+    : `The front has room${front < n ? ` for ${front} of them` : ''}, first of all at ${listed(first)}${close ? ', and there is room just behind it' : ''}.`;
   const held = seat ? ` ${at(s, seat.region)}, where your government sits, has too few troops to throw a landing back.` : '';
   const shore = bare.length ? ` The coast watch has named ${listed(bare)}, where nobody stands.` : '';
   return {
     k: 'page:moves', t: `${n} CORPS WAIT IN THE REAR`, cls: 'rear', n, said: `${n} corps wait in the rear (MOVE THE ARMY)`, ...(n < ROW_MANY || full ? { late: true } : { chore: 2 as const }),
-    tip: `${n} corps stand behind the front with no order: ${places(s, now.waiting.map((c) => c.reg))}. ${room}${held}${shore} Open MOVE THE ARMY to see who would go where and send them at one press.${holdOn() ? ' A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.' : ''}`,
+    tip: `${n} corps stand behind the front with no order: ${places(s, now.waiting.map((c) => c.reg))}. ${room}${held}${shore} Open MOVE THE ARMY to ${kept ? 'join them at one press' : 'see who would go where and send them at one press'}.${holdOn() ? ' A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.' : ''}`,
   };
 }

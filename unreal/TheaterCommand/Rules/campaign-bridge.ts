@@ -221,7 +221,7 @@ import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './move
 import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
-import { movesAct, movesPage, movesRow, sendMonth, type PageHalf } from './moves-page';
+import { movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
 import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
@@ -8501,7 +8501,7 @@ function todoRows(s: Game): TodoRow[] {
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
   // stands only where it has none.
   // (Release 2, moves-sea.ts) Else the corps that only ships can bring there, for a country behind the sea.
-  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? (sendKept(s) ? null : rearRow(s, me)); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.

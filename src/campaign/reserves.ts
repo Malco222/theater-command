@@ -517,10 +517,12 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
   return { goals, full, far, jam };
 }
 
+/** The plan of a reading, kept as long as the reading is: the page asks for it four times, and the chief's list once. */
+const keptPlan = new WeakMap<Reserves, ReservePlan>();
 /** Who would go where at one press, before anything is ordered; null where reservesOf is. */
 export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[] = []): ReservePlan | null {
-  const now = reservesOf(g, seen, named);
-  if (!now) return null;
+  const now = reservesOf(g, seen, named), had = now && keptPlan.get(now);
+  if (!now || had) return had || null;
   // (Those whose road leads to no place with room find none, however much there is beyond the sea.)
   const road = joined(g, g.human!, now.room.map((f) => f.region)), all = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room);
   const ours = (f: FrontPlace): boolean => g.regions[f.region].ctrl === g.human || [...f.held, ...f.coming].some((c) => c.nat === g.human);
@@ -530,7 +532,9 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   // (Those the full provinces keep from a place at the front are said so, unless they find one just behind it.)
   const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam])].filter((c) => !placed.has(c));
   const but = (cs: Corps[]): Corps[] => cs.filter((c) => !jam.includes(c));
-  return { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam, lone };
+  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam, lone };
+  keptPlan.set(now, out);
+  return out;
 }
 
 /** The corps the front has no room for, brought up close behind it: those that stand there stay, up to what a province keeps, and the rest are shared out as at the front, the most urgent place first and the shortest road to it. */
