@@ -963,6 +963,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- An aircraft that goes into the ground, and what comes down of one (battle-fx-air-crash.json, 25 December 2026; AIR-SCENE.md
+# item 191). air_crash_test: a heavy's fire goes up along her way for far fewer pieces than today and burns on under a tall
+# column; smaller ones smaller; it ends when it is told to; a hard day's wrecks fit in the kit's room; without its recipe or
+# filmed smoke to the byte as before; and the Unreal side from its source.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_crash_test.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_crash_test"; then echo "FAIL: air_crash_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_crash_test" "$ROOT/Content/Effects" > "$OUT/air_crash_test.txt" \
+    && "$OUT/air_crash_test" --source "$SRC" >> "$OUT/air_crash_test.txt"; then
+    echo "pass: an aircraft that crashes goes up in her petrol and burns under her own smoke ($C)"
+  else
+    echo "FAIL: an aircraft that crashes ($C; $OUT/air_crash_test.txt):"
+    grep "FAIL" "$OUT/air_crash_test.txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/engine-out"
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/engine-out/tight-bremen-b17.txt" || { echo "FAIL: with flyEngineOut on, Bremen's tight box ($OUT/engine-out/tight-bremen-b17.txt)"; STATUS=1; }
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/engine-out/tight-oahu.txt" || { echo "FAIL: with flyEngineOut on, Oahu's tight box ($OUT/engine-out/tight-oahu.txt)"; STATUS=1; }

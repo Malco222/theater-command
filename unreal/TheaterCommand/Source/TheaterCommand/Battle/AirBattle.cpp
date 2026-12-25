@@ -2233,6 +2233,15 @@ bool AAirBattle::Open(const FString& Why)
 			S.bRiverMud = true;
 			UE_LOG(LogTheater, Display, TEXT("Air battle: a raid's bombs on a town from the filmed smoke, every one of them drawn (-TheaterAirOldBombDust: as before)."));
 		}
+		// (AIR-SCENE.md item 191: an aircraft that goes into the ground was a small bomb's ring of painted spikes, half a second of
+		// fire and one tall candle's flame without smoke. With the filmed smoke her petrol goes up along the way she was going
+		// and she burns for minutes under a black column)
+		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCrash")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-crash.json"));
+			S.bRealCrash = true;
+			UE_LOG(LogTheater, Display, TEXT("Air battle: an aircraft that crashes goes up in burning petrol and lies burning under her own smoke (-TheaterAirOldCrash: as before)."));
+		}
 		if (GroundFx->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 			{
 				return FVector(Point.X, Point.Y, Stage && Stage->IsRaised() ? Stage->GroundZ(Point) : 0.0);
@@ -5042,6 +5051,44 @@ void AAirBattle::NoteFuelBall(const FVector& At, double AcrossMetres)
 	Ball.At = At;
 	Ball.Reach = 2.0 * AcrossMetres * UnitsPerMetre;
 	Ball.Born = State.IsValid() ? State->Show.AirNow() : 0.0;
+}
+
+bool AAirBattle::WreckBurns(FBattleEffects* Kit, double Now, const AirShow::Fx& E, const FVector& At, const FString& Struck)
+{
+	FAirBattleState& S = *State;
+	const bool bPlane = E.What == "plane", bBelly = E.What == "belly", bWater = Struck == TEXT("water");
+	const bool bBig = bPlane && E.Size >= 18.0;
+	const FString Kind = bBelly ? TEXT("belly") : bPlane ? (bWater ? TEXT("water") : TEXT("plane")) : E.Size >= 8.0 ? TEXT("piece") : TEXT("scrap");
+	if (!S.bRealCrash || !Kit || Kit != GroundFx.Get() || !Kit->HasAirCrash(Kind))
+	{
+		return false;
+	}
+	if (bWater && E.Kind == AirShow::FxKind::Crash)
+	{
+		// (a river, which the flight core takes for dry land: a column of water and its bed, as a bomb's there)
+		Kit->ShellOfSize(At, S.bFilmWater && S.bRiverMud && E.Size >= 8.0 ? TEXT("river_bomb") : E.Size >= 8.0 ? TEXT("bomb250") : TEXT("light"), TEXT("water"));
+		if (!bPlane)
+		{
+			return true;
+		}
+	}
+	// (no more than eight heavies and six smaller wrecks burn at once, their own numbers from 151000 and 151100: the next one
+	// puts the oldest one's flames out, and its smoke stands on as long as smoke does. On land a heavy burns for the rest of
+	// most raids; on the sea what floats is gone in a minute)
+	const int32 Id = bBig ? 151000 + S.WrecksBig++ % 8 : 151100 + S.WrecksSmall % 6;
+	S.WrecksSmall += !bBig && Kind != TEXT("belly") && Kind != TEXT("scrap") ? 1 : 0;
+	const double Burns = bWater ? (bBig ? 70.0 : 40.0) : bBig ? 240.0 : bPlane ? 110.0 : 45.0;
+	Kit->AirCrash(Id, At, static_cast<float>(E.Size), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Struck, Kind, Now + Burns);
+	if (bPlane)
+	{
+		// (rule 13, the eye keeps out of a living ball: these roll on along her way and climb)
+		NoteFuelBall(At, FMath::Clamp(E.Size * 1.3, 18.0, 45.0));
+		if (!bWater)
+		{
+			ScarLand(E.At.X, E.At.Y, 250.0 * FMath::Pow(E.Size / 20.0, 3.0));
+		}
+	}
+	return true;
 }
 
 double AAirBattle::IntoFuelBall(const FVector& At, double Extra) const
@@ -10497,6 +10544,11 @@ void AAirBattle::PlayEffects()
 				// (bFilmWater: an aircraft's and a 5-inch shell's by the sea battles' rows, SeaSplashRows::InTheAir)
 				const std::string Filmed = S.bFilmWater ? SeaSplashRows::InTheAir(E.What, E.Size) : std::string();
 				Kit->ShellOfSize(At, !Filmed.empty() ? *AirParts::Wide(Filmed) : E.What == "ditch" ? TEXT("light") : E.What == "wall" ? TEXT("how105") : E.Size >= 8.0 ? TEXT("bomb250") : E.Size >= 3.0 ? TEXT("light") : TEXT("grenade"), TEXT("water"));
+				// (one that comes down alight: her petrol goes up out of the splash and burns on the sea for a minute)
+				if (E.What == "plane" && E.Text == "fire")
+				{
+					WreckBurns(Kit, Now, E, At, TEXT("water"));
+				}
 			}
 			break;
 		case AirShow::FxKind::Crash:
@@ -10504,6 +10556,11 @@ void AAirBattle::PlayEffects()
 			{
 				// (a belly landing: dust thrown up, no fire)
 				const bool bBelly = E.What == "belly";
+				// (AIR-SCENE.md item 191; a spent shell that falls back is not one of these)
+				if (E.What != "shell" && WreckBurns(Kit, Now, E, At, BombGround(E.At.X, E.At.Y)))
+				{
+					break;
+				}
 				Kit->ShellOfSize(At, !bBelly && E.Size >= 8.0 ? TEXT("bomb250") : TEXT("grenade"), TEXT("earth"));
 				// (an aircraft flown into the ground, not a piece of one nor a belly landing: its fuel goes up, a rolling
 				// ball 15 to 25 m across by its size, a fighter's the least and a heavy's the most, then the fire burns on.

@@ -5993,6 +5993,8 @@ namespace AirShow
 				End.Size = C.Form.Span;
 				// (the way it was going as it struck, as its last FallMove has it: the scene's fireball keeps a little)
 				End.Vel = Moved;
+				// (alight as she struck: AIR-SCENE.md item 191. Her petrol burns on where she went in, on the sea too)
+				if (!bDitching && !bBelly && (C.TrailKind == "fire" || C.Falling == FallHow::Burn || C.Falling == FallHow::Flamer || C.Falling == FallHow::Struck)) End.Text = "fire";
 				if (bDitching || bBelly)
 				{
 					C.P.Z = Floor + (bDitching ? 0.3 : 1.0);

@@ -1049,6 +1049,10 @@ private:
 	bool bCloseOffBall = false;
 	/** A fuel ball of AcrossMetres goes up at At (world): kept for rule 13. */
 	void NoteFuelBall(const FVector& At, double AcrossMetres);
+	/** An aircraft, or a piece of one, that came down at At (world): what goes up there and the fire she lies in, out of the
+	 * filmed smoke (AIR-SCENE.md item 191). Struck: what is there, BombGround's word. False, and nothing drawn, where the kit has
+	 * none of it: the caller draws it as before. */
+	bool WreckBurns(FBattleEffects* Kit, double Now, const AirShow::Fx& E, const FVector& At, const FString& Struck);
 	/** How far inside a living fuel ball's reach the world point At is (world units; 0 or less: clear), its reach
 	 * widened by Extra (world units). */
 	double IntoFuelBall(const FVector& At, double Extra = 0.0) const;

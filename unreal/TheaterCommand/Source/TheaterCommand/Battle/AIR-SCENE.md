@@ -4869,3 +4869,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: tests/air-picture-names-r2.test.ts (every Battle/Air*.cpp: no picture kept in the transient package with a name asked for elsewhere).
    Look for: green or snowy fields right up to the woods at the take-off; at Bremen, craters and scorched ground where the bombs fell; each ship's own flag at Midway. Wrong: black ground, or the log's "waiting for resource
    cleanup" on a picture of the air battle's.
+191. **An aircraft that crashes burns** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics"). What was wrong: a heavy bomber flown into the ground was a 250 kg bomb's ring of painted
+   spikes, a ball of fire for half a second, then one tall yellow flame like a candle's with no smoke over it, for 1,600 of the kit's pieces; one that went into the sea alight left nothing but a splash. Now, in one recipe
+   laid on the ground's kit (Content/Effects/battle-fx-air-crash.json; `TheaterFx::Battle::AirCrash`, `FBattleEffects::AirCrash`, `AAirBattle::WreckBurns`) and only where the ground's filmed fire is on (row flyGroundFire):
+   - **her petrol** goes up in rolling balls along the way she was going, one where she struck and two smaller ones on from it, with earth thrown up ahead of her and scraps flung on past, some alight;
+   - **her wreck** lies in flames under a black column that leans down the wind: a heavy for 240 seconds of the battle's clock, a fighter for 110. She leaves a crater on the painted country;
+   - **a fighter** is about half as wide as a heavy and her smoke thinner; **a wing or a tail** (8 m and more) throws earth and burns 45 s; a smaller scrap is a puff of dust; a **belly landing** is dust along her slide, no fire;
+   - **in a river** she goes up out of a column of water; **in the sea** only one that came down alight (AirShow's Fx::Text "fire" on the Splash): her petrol burns on the water for 70 s, a fighter's 40.
+   At most eight heavies and six smaller wrecks burn at once; the next puts the oldest out, and its smoke stands on. Rule 13's ball is wider, for these roll on and climb.
+   Cost: a heavy some 100 pieces at most where she had 1,600; 25 bombers and 34 smaller wrecks in five minutes at most 1,110 together, of the kit's 3,000.
+   Off: -TheaterAirOldCrash (as before, to the byte), or without filmed fire. The log: "Air battle: an aircraft that crashes goes up in burning petrol and lies burning under her own smoke". New content: that recipe;
+   TC_REBUILD: nothing. In the same head: the soft strip of dark smoke with a square end under a burning engine's flame, seen from 45 m by item 185's camera, is gone (item 179's switch).
+   Tests: air_crash_test (along her way; the pieces; each kind; how it ends; a hard day's wrecks in the kit's room; off to the byte; no number that is none; the scene's side), air_engine_smoke_test (no such strip).
+   Picture 36 in /mnt/project-files/air-raid-looks-1224/, tool crash-tool beside it.
+   Look for: at Bremen, a bomber that goes down: a rolling ball of fire on along her way, then a wreck in flames under a tall black column, still there minutes later; from the bombers' height a few thin black columns with a spark at
+   the foot. At Midway, a plane that falls burning: fire on the water where she went in. Wrong: painted spikes, a lone candle's flame, grey balls, fire on a belly landing, a fire that hangs over the sea or the ground, or fewer pictures a
+   second as one strikes than with -TheaterAirOldCrash.

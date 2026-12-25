@@ -18767,6 +18767,176 @@ namespace TheaterFx
 		}
 	}
 
+	bool Battle::HasAirCrash(const char* Kind) const
+	{
+		const std::string P = "air_crash." + std::string(Kind ? Kind : "") + ".";
+		return bFilmSmoke && bFilmFlames && (Has(P + "dirt") || Has(P + "ball.across"));
+	}
+
+	bool Battle::AirCrash(double Now, int Id, const Vec& AtIn, double SpanIn, const Vec& VelIn, const char* Ground, const char* Kind, double Until)
+	{
+		// (AIR-SCENE.md item 191. A heavy bomber flown into the ground was a 250 kg bomb's ring of painted spikes, a ball of fire
+		// gone in half a second, and then one tall yellow flame like a candle's with no smoke over it. She carried tons of
+		// petrol, and she struck at a hundred metres a second: earth goes up ahead of her, the petrol goes up all along
+		// the way she was going, and what is left of her burns for a long time under a black column that crews saw from
+		// one end of a raid's road to the other)
+		const std::string P = "air_crash." + std::string(Kind ? Kind : "") + ".";
+		if (!HasAirCrash(Kind) || !(Now == Now) || std::fabs(Now) > 1.0e9 || !IsAPlace(AtIn))
+		{
+			return false;
+		}
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Held = [&](const char* Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		Dice D(++Seeds * 7919ull ^ PlaceKey(AtIn));
+		// (sizes are told for a heavy bomber, 30 m from tip to tip. A fighter a third as wide carries a tenth of her petrol, and
+		// what goes up over her is near half as wide: small_pow of her share)
+		const double Wide = 30.0 * std::pow(SafeNum(SpanIn, 1.0, 80.0, 12.0) / 30.0, Of("small_pow", 0.65, 0.1, 2.0)), Stands = Height(AtIn.X, AtIn.Y);
+		const Vec At(AtIn.X, AtIn.Y, std::max(AtIn.Z, Stands == Stands ? Stands : AtIn.Z));
+		const Vec Vel = IsAPlace(VelIn) && VelIn.Length() < 400.0 ? VelIn : Vec();
+		const Vec Level(Vel.X, Vel.Y, 0.0);
+		const Vec Ahead = Level.Unit(Vec(1.0, 0.0, 0.0)), Aside(-Ahead.Y, Ahead.X, 0.0);
+		// (how steeply she came in: 1 level, 0 straight down. A steep one throws her earth up round her, a flat one far ahead)
+		const double Flat = Clamp01(Level.Length() / std::max(Vel.Length(), 1.0));
+		const Span RunM = Held("run_m", 5.0, 34.0, 0.0, 200.0);
+		const double Run = std::clamp(Level.Length() * Of("run_s", 0.38, 0.0, 5.0), RunM.A, std::max(RunM.A, RunM.B)) * std::min(1.0, Wide / 30.0);
+		const double Reach = Of("beyond_m", 14000.0, 100.0, 1.0e5);
+		const std::string Struck = Ground ? Ground : "earth";
+		// The earth: dark clods first, then its dust, thrown on the way she was going.
+		const int Dirt = static_cast<int>(Of("dirt", 0.0, 0.0, 60.0));
+		const Span DirtS = Held("dirt_s", 9.0, 18.0, 0.5, 120.0);
+		const double DirtWide = Wide * Of("dirt_wide", 0.55, 0.05, 4.0), DirtOn = Of("dirt_on", 1.6, 0.0, 10.0), DirtUp = Wide * Of("dirt_up", 0.9, 0.0, 6.0), DirtGrow = Of("dirt_grow", 2.2, 1.0, 8.0);
+		const double After = Of("dirt_after_s", 0.25, 0.0, 10.0); // (a belly landing's goes up all the way she slides)
+		const Paint Own = PaintOf(Struck);
+		const double DirtLit = Of("dirt_light", 1.0, 0.0, 3.0), Lit = Of("dirt_fire", 0.0, 0.0, 1.0);
+		const Rgb Turned = Picture(P + "dirt_colour", Own.Soil); // (earth from a spade's depth and more, browner than the field's own top)
+		const double Deep = Of("dirt_deep", 0.0, 0.0, 1.0);
+		const Rgb Dark = Own.Heavy.Mix(Turned * 0.6, Deep) * (0.8 * DirtLit), Dust = Own.Soil.Mix(Own.Dust, 0.45).Mix(Turned, Deep) * (0.85 * DirtLit);
+		for (int I = 0; I < Dirt; ++I)
+		{
+			const double T = (I + 0.5) / Dirt, Way = 2.399963 * I + D.U(-0.5, 0.5);
+			const bool bLow = I % 3 != 0;
+			const Vec Outward(std::cos(Way), std::sin(Way), 0.0);
+			const double Thrown = D.U(0.7, 1.2), Spread = D.U(0.5, 1.1), High = D.U(0.55, 1.1);
+			const Vec To = Ahead * (Flat * DirtOn * Run * T * Thrown) + Outward * (DirtWide * Spread) + ZUp * (DirtUp * (bLow ? 0.16 : High * (1.0 - 0.45 * T)));
+			const double Size = DirtWide * (bLow ? D.U(0.4, 0.62) : D.U(0.36, 0.55));
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = At;
+			B.OwnBeyond = Reach;
+			B.Born = Now + T * Flat * After;
+			B.From = At + To * 0.15 + ZUp * (0.3 * Size);
+			B.Drag = bLow ? 2.0 : 2.6;
+			B.Vel = To * (0.85 * B.Drag);
+			B.Rise = bLow ? 0.2 : D.U(0.4, 1.2);
+			B.Gravity = 0.05 * B.Rise;
+			B.Windage = bLow ? D.U(0.4, 0.65) : D.U(0.7, 1.0);
+			B.Life = DirtS.Pick(D) * (bLow ? 1.0 : 0.8);
+			B.R0 = 0.25 * Size;
+			B.RMid = Size;
+			B.R1 = Size * DirtGrow;
+			B.GrowBy = std::min(0.6, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Rest = bLow ? 0.45 : 0.0;
+			B.Col = Dark.Mix(Dust, bLow ? 0.65 : 0.25) * D.U(0.85, 1.12);
+			B.Col2 = Dust * D.U(0.8, 1.05);
+			B.Alpha = bLow ? D.U(0.6, 0.8) : D.U(0.85, 1.0);
+			B.Hold = 0.12;
+			B.FadeIn = 0.02;
+			B.Turn = D.U(-Pi, Pi);
+			B.FilmGlow = Lit; // (her fire on it, for as long as the ball lasts)
+			B.FilmHotS = 1.6;
+			B.FilmPaint = 1.0; // (the earth's own colour, not the grey of old smoke)
+			B.FilmRollS = 2.0;
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			Bits.push_back(B);
+		}
+		// Her petrol: a ball where she struck and smaller ones on along her way, each a little after the one before.
+		const int Balls = Has(P + "ball.across") ? static_cast<int>(Of("balls", 3.0, 0.0, 8.0)) : 0;
+		const Span BallS = Held("ball.s", 2.0, 3.0, 0.1, 12.0);
+		const double Across = std::clamp(Wide * Of("ball.across", 0.85, 0.05, 4.0), 3.0, 60.0);
+		for (int I = 0; I < Balls; ++I)
+		{
+			const double T = Balls > 1 ? static_cast<double>(I) / (Balls - 1) : 0.0, Share = 1.0 - (1.0 - Of("ball.last", 0.55, 0.05, 1.0)) * T;
+			const Vec Place = At + Ahead * (Run * T) + Aside * (I == 0 ? 0.0 : (I % 2 ? 1.0 : -1.0) * Wide * Of("ball.aside", 0.2, 0.0, 2.0) * D.U(0.5, 1.2));
+			const double Later = T * Of("ball.after_s", 0.5, 0.0, 5.0) * D.U(0.7, 1.2), Broad = Across * Share * D.U(0.9, 1.1), Lasts = BallS.Pick(D) * (0.6 + 0.4 * Share);
+			FilmBall(Now + Later, Place, Level * Of("ball.keeps", 0.35, 0.0, 1.0), Vec(), Broad, Lasts, Across * Share * Of("ball.climb", 1.3, 0.0, 6.0), P + "ball.", D);
+		}
+		if (Balls > 0)
+		{
+			Flash F;
+			F.At = At + ZUp * (0.35 * Across);
+			F.Col = Rgb::FromPicture(255, 176, 90);
+			F.Born = Now;
+			F.Life = 0.7 * BallS.A;
+			F.Strength = Of("lamp", 1.2, 0.0, 100.0);
+			F.Radius = 6.0 * Across;
+			Flashes.push_back(F);
+		}
+		// What is torn off her, most of it dark, some of it alight, flung on over the fire.
+		const int Scraps = static_cast<int>(Of("scraps", 0.0, 0.0, 120.0));
+		const Span ScrapM = Held("scrap_m", 0.3, 1.1, 0.02, 10.0);
+		const double Throw = Of("scrap_mps", 26.0, 0.0, 200.0) * std::sqrt(Wide / 30.0);
+		const Rgb Hot = Rgb::FromPicture(255, 176, 84), Skin = Rgb::FromPicture(40, 38, 36);
+		for (int I = 0; I < Scraps; ++I)
+		{
+			const bool bHot = I % 3 == 0;
+			const double Way = 2.0 * Pi * D.U(), Up = D.U(0.35, 1.0);
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = Now + D.U(0.0, 0.25);
+			B.From = At + Ahead * (Run * D.U(0.0, 0.6)) + ZUp * (0.1 * Wide);
+			const double Hard = D.U(0.4, 1.1), On = D.U(0.2, 1.3);
+			B.Vel = (Vec(std::cos(Way) * (1.05 - Up), std::sin(Way) * (1.05 - Up), Up) * Hard + Ahead * (Flat * On)) * Throw;
+			B.Gravity = 9.8;
+			B.Drag = 0.3;
+			B.Life = D.U(1.4, 3.4);
+			// (what burns is a thin streak along its way, what does not a dark plate of her)
+			B.R0 = B.R1 = ScrapM.Pick(D) * (bHot ? 0.3 : 0.5);
+			B.HalfLength = bHot ? 4.0 : 1.2;
+			B.BySpeed = bHot ? 0.16 : 0.05;
+			B.Along = B.Vel.Unit(ZUp);
+			B.Col = bHot ? Hot : Skin;
+			B.Col2 = bHot ? Hot * 0.35 : Skin;
+			B.Alpha = 1.0;
+			B.FadeIn = 0.002;
+			B.Hold = 0.7;
+			B.Heart = bHot ? 0.9 : 0.6;
+			B.Rim = 0.3;
+			B.LeastPx = 1.0;
+			B.bLight = bHot;
+			Bits.push_back(B);
+		}
+		// And the wreck, alight from her tanks outward along the way she slid.
+		const int Seats = static_cast<int>(Of("seats", 0.0, 0.0, 24.0));
+		std::string Row;
+		// (a small one's fire has a smoke of its own, thinner and sooner gone)
+		const bool bSmall = SafeNum(SpanIn, 1.0, 80.0, 12.0) < Of("small_m", 0.0, 0.0, 100.0) && Book->FindWord((P + "fire_small").c_str(), Row) && !Row.empty();
+		if (Seats > 0 && (bSmall || (Book->FindWord((P + "fire").c_str(), Row) && !Row.empty())))
+		{
+			std::vector<FireSeat> Burns;
+			for (int I = 0; I < Seats; ++I)
+			{
+				const double T = Seats > 1 ? static_cast<double>(I) / (Seats - 1) : 0.0;
+				FireSeat S;
+				const double On = Run * T * D.U(0.75, 1.2), Off = Wide * 0.35 * D.U(-1.0, 1.0);
+				S.At = I == 0 ? At : At + Ahead * On + Aside * Off;
+				S.Size = Wide / 30.0 * (1.0 - 0.6 * T) * D.U(0.85, 1.15);
+				S.After = 0.1 + 1.6 * T;
+				Burns.push_back(S);
+			}
+			BlockFire(Now, Id, At + Ahead * (0.4 * Run), std::max(4.0, Wide * Of("fire_reach", 0.6, 0.05, 4.0)), Row.c_str(), Burns, Until);
+		}
+		return true;
+	}
+
 	void Battle::FuelBall(double Now, const Vec& AtIn, double AcrossIn, const Vec& VelIn, const Vec& Goes)
 	{
 		// fuel_ball, the art director's ruling of 21 November (section 2): bursts are earth and smoke, never a petrol
@@ -22189,9 +22359,11 @@ namespace TheaterFx
 			{
 				continue;
 			}
-			if (bFilmAir && Row.bFilmWhole && Tr.FarK <= 1.0)
+			if (bFilmAir && (Row.bFilmWhole || Row.bFilmTongue) && Tr.FarK <= 1.0)
 			{
-				continue; // (its newest billow reaches the engine by itself. This strip's square ends stood out behind the billows)
+				// (its newest billow reaches the engine by itself, or stands in the filmed flame's sooty half. This strip's square
+				// ends stood out behind the billows, and under a flame's lower side)
+				continue;
 			}
 			Bit B;
 			B.Born = Now - 0.001;

@@ -705,6 +705,15 @@ namespace TheaterFx
 		 * aeroplane's, a truck's), which the fire carries a little of. It lights the ground round it while it burns. A
 		 * fire that burns on after it is the caller's Burn. Goes: of a ship it goes up on, as Shell's. */
 		void FuelBall(double Now, const Vec& At, double Across, const Vec& Velocity = Vec(), const Vec& Goes = Vec());
+		/** An aircraft flown into the ground (the recipe's air_crash.<Kind>; AIR-SCENE.md item 191): the earth she throws up ahead
+		 * of her, her petrol going up along the way she was going, burning scraps of her flung on past it, and then the fire
+		 * her wreck lies in under its own black column, the oil fire Id (OilStop puts it out, OilFire's Until ends it). Span: how wide she
+		 * was; Velocity: how she struck; Ground: what she struck, as Shell's; Kind: "plane" a whole one, "piece" a wing or a
+		 * tail that comes down by itself, "belly" one set down on her belly (dust alone, no fire). False, and nothing drawn: no such row, or no
+		 * filmed smoke (SetFilm). */
+		bool AirCrash(double Now, int Id, const Vec& At, double Span, const Vec& Velocity, const char* Ground, const char* Kind = "plane", double Until = 0.0);
+		/** Whether AirCrash draws that kind. */
+		bool HasAirCrash(const char* Kind = "plane") const;
 		/** That fire's crew puts it out (the recipe's fire.put_out; no such row, or no fire burning under that number:
 		 * nothing). Over Over seconds (0 or less: the row's own) its flames are eaten back from the edges to its seat,
 		 * lower and sputtering, never thinner. How "water" (a ship's hoses): a surge of white steam at the seat for the
