@@ -11051,9 +11051,9 @@ function raiseScreen(s: Game, sel: number) {
   const b: RaiseBoard | null = quick(s) ? raiseBoard(s, me.id, sel, smaller, (cost) => { const t = saves(cost); return t < 0 ? FAR : t; }) : null;
   if (!b) return null;
   const up = humanUp(s) && !onEve(s), n = (x: number): string => x.toLocaleString('en-US');
-  const saving = (cost: number): string => {
+  const saving = (cost: number, how = ' of saving away'): string => {
     const short = Math.max(1, shown(cost) - money);
-    return gain > 0 ? `you have ${n(money)}, about ${((t) => (t === 1 ? 'a turn' : `${t} turns`))(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money)}, ${n(short)} short`;
+    return gain > 0 ? `you have ${n(money)}, about ${((t) => (t === 1 ? 'a turn' : `${t} turns`))(Math.ceil(short / gain - 1e-9))}${how}` : `you have ${n(money)}, ${n(short)} short`;
   };
   const turnsWord = (t: number): string => `${t} turn${t === 1 ? '' : 's'}`;
   // (The playtester's last look: what he puts by, his staff spends the month after, so the turns of saving came true only
@@ -11066,27 +11066,28 @@ function raiseScreen(s: Game, sel: number) {
   const saveFix = (u: RaiseBoard['units'][number]): { fix: string; terms: string; tail: string; act: string } | null => {
     const now = kept === u.key.split('@')[0], poor = shown(u.cost) > money;
     if (!up || (!now && (!spender || u.state === 'ready' || u.cost <= 0 || (poor && gain <= 0) || u.away >= FAR))) return null;
-    const tail = !poor ? (now ? `you have ${n(money)}, and your staff leaves it alone` : `you have ${n(money)}, but your staff may spend it first`) : now ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
-    return { fix: now ? 'Stop saving' : 'Save for it', terms: now ? 'your staff spends as before' : 'your staff leaves the money alone', tail, act: `raise:save:${u.key}` };
+    const tail = !poor ? (now ? `you have ${n(money)}, and your staff leaves it alone` : `you have ${n(money)}, but your staff may spend it first`) : now ? `${saving(u.cost, ' away')}. Your staff leaves it alone` : saving(u.cost, ' away if you save');
+    return { fix: now ? 'Stop saving' : 'Save for it', terms: now ? 'your staff spends as before' : "your staff won't spend it", tail, act: `raise:save:${u.key}` };
   };
   // (Attacked before his own first month, as Poland is in 1939, he places his army and builds nothing yet: said in the opening's own words.)
   const notYet = onEve(s) ? EVE_WORDS : 'It is not your month.';
   const units = b.units.map((u) => ({
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
-    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
+    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', tag: u.tag, city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
     away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
     save: saves(u.cost),
     // (China pays for a corps in rifles from its store, not in money: the price on the card is then so many rifles.)
     ...(u.rifles && u.cost <= 0 ? { pays: `${n(u.rifles)} rifles` } : {}),
     needs: u.needs.map((x) => {
       const f = x.fix, put = x.k === 'money' ? saveFix(u) : null;
-      if (put) return { k: x.k, ok: x.ok, n: x.n, text: `${n(shown(u.cost))} in the treasury`, tail: put.tail, fix: put.fix, terms: put.terms, act: put.act, can: true, whyNot: '' };
+      if (put) return { k: x.k, ok: x.ok, n: x.n, text: `${n(shown(u.cost))} in the treasury`, tail: put.tail, fix: put.fix, terms: put.terms, act: put.act, can: true, whyNot: '', under: '' };
       const price = f && 'cost' in f ? shown(f.cost) : 0;
       return {
         k: x.k, ok: x.ok, n: x.n, text: x.k === 'money' ? `${n(shown(u.cost))} in the treasury` : x.text, tail: x.k === 'money' ? (x.ok ? `you have ${n(money)}` : saving(u.cost)) : x.tail,
         // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
         fix: f ? f.label : '', terms: f ? (f.do === 'callup' ? `${f.capital} political capital` : `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}`) : '',
         act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? notYet : f.why ?? '') : '',
+        under: f ? (!up ? notYet : ('under' in f ? f.under : undefined) ?? f.why ?? '') : '', // (what of it stands under the press; the whole is its hint)
       };
     }),
   }));

@@ -58,7 +58,7 @@ describe('save for it', () => {
       start(nat, ['build', 'towns'], share);
       const u = unit('corps:art'), p = purse(u);
       expect([u.state, p.ok, p.fix, p.can], nat).toEqual(['poor', false, 'Save for it', true]);
-      expect(p.tail).toMatch(/^you have [\d,]+, about (a turn|\d+ turns) of saving away if your staff leaves it alone$/);
+      expect(p.tail).toMatch(/^you have [\d,]+, about (a turn|\d+ turns) away if you save$/);
       expect(u.save).toBeGreaterThan(0);
       const said = act(p.act);
       expect(said).toMatchObject({ ok: true });
