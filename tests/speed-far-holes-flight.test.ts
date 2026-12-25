@@ -16,7 +16,9 @@
 // Three more pieces are the change of level to look at, each a battle flown twice, the switch at 1 and at 2 from the
 // launch, under one placed eye, stills and no timing: speed-farholes-ride (Prokhorovka, the eye riding straight in
 // from over 500 m to 100 m, a still every half second), speed-farholes-snow and speed-farholes-city (the land thread's
-// tickets of Orel in January and Kharkov in July, a held eye, a still every 5 s).
+// tickets of Orel in January and Kharkov in July, a held eye, a still every 5 s). A fourth, speed-farholes-dusk, is
+// Prokhorovka at seven in the evening by the land thread's -TheaterLandHour=19, the eye looking across the low sun:
+// baked holes throw shadows, and far holes must not lose a stubble of small ones.
 // @ts-ignore (node's own modules: the test reads the night's script from the tree and runs the reader)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -132,7 +134,7 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
     expect(body).toContain('[ -n "$r" ] || {');
     // (the Mac's bash is 3.2: a case inside $( ) does not parse there)
     expect(body).not.toMatch(/\$\([^)]*\bcase\b/);
-    const asks = night.slice(night.indexOf('  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city) if'), night.indexOf('  speed-keepships) if'));
+    const asks = night.slice(night.indexOf('  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city|speed-farholes-dusk) if'), night.indexOf('  speed-keepships) if'));
     expect(asks).toContain('if ! has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then out "$n"');
     expect(asks).toContain('elif [ "$n" = speed-farholes-nor ]; then once "$NOW$n" farholes "$n" "$FARHOLESNOR" 500 -TheaterLandLive=normandy-1944 -TheaterLandSeed=11\n');
     expect(asks).toContain('else once "$NOW$n" farholes "$n" "$FARHOLESPRO" 560 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17; fi;;');
@@ -229,9 +231,9 @@ describe("what the far shell holes' bare level saves late in a fight (speed-farh
   });
 });
 
-describe('the change of level to look at (speed-farholes-ride, speed-farholes-snow, speed-farholes-city)', () => {
+describe('the change of level to look at (speed-farholes-ride, speed-farholes-snow, speed-farholes-city, speed-farholes-dusk)', () => {
   const body = night.slice(night.indexOf('farholeslook() {'), night.indexOf("\n# the campaign map's pieces made where they are seen"));
-  const asks = night.slice(night.indexOf('  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city) if'), night.indexOf('  speed-keepships) if'));
+  const asks = night.slice(night.indexOf('  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city|speed-farholes-dusk) if'), night.indexOf('  speed-keepships) if'));
 
   it('flies a battle twice, the switch at 1 and at 2 from the launch, under one eye, with no timing', () => {
     expect(night).toMatch(/^#   speed-farholes-ride 10 min BY NAME ONLY/m);
@@ -300,7 +302,54 @@ describe('the change of level to look at (speed-farholes-ride, speed-farholes-sn
     }
     expect(asks).toContain('elif [ "$n" = speed-farholes-snow ]; then if [ -e "$S/orel-january.json" ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESSNOW" 5 480 "-TheaterLandTicket=$S/orel-january.json"; else out "$n" "no ticket at $S/orel-january.json"; fi\n');
     expect(asks).toContain('elif [ "$n" = speed-farholes-city ]; then if [ -e "$S/kharkov-city-july.json" ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESCITY" 5 540 "-TheaterLandTicket=$S/kharkov-city-july.json"; else out "$n" "no ticket at $S/kharkov-city-july.json"; fi\n');
-    // (said plainly: the low sun is not in these pieces)
-    expect(night).toMatch(/An evening fight under a LOW SUN, which\n#\s+the graphics thread's MAC-FLIGHTS\.md part 8 also asks to be looked at, is NOT in these pieces/);
+  });
+
+  it('looks at an evening fight across a low sun, and only where the low sun has its own light', () => {
+    expect(night).toMatch(/^#   speed-farholes-dusk 7 min  BY NAME ONLY/m);
+    const found = eyes('FARHOLESDUSK');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toHaveLength(9); // (held, not riding)
+    const [at, secs, x, y, up, lookX, lookY, lookUp, fov] = found[0];
+    // (Prokhorovka's live battle, seed 17, fought in the cloud: it ends at second 332; late, where the holes have piled up)
+    expect(at).toBeGreaterThanOrEqual(200);
+    expect(at + secs).toBeLessThanOrEqual(332 - 5);
+    expect(up).toBe(70);
+    expect(lookUp).toBeLessThan(10);
+    expect(fov).toBeGreaterThanOrEqual(50);
+    expect(fov).toBeLessThanOrEqual(60);
+    expect(Math.hypot(lookX - x, lookY - y)).toBeGreaterThan(300);
+    // (a still every 5 s: twelve a launch)
+    expect(Math.floor((secs - 0.5) / 5) + 1).toBe(12);
+    // (the sun by LandDay's own sums, July at 51 degrees north, seven in the evening by the sun: lower than the 8
+    // degrees the picture's sun is held at, in the west-north-west; the field's x is east and its y north)
+    const deg = Math.PI / 180;
+    const decl = 23.44 * deg * Math.sin((2 * Math.PI * (284 + (7 - 1) * 30.4 + 15)) / 365);
+    const sinUp = Math.sin(51.03 * deg) * Math.sin(decl) + Math.cos(51.03 * deg) * Math.cos(decl) * Math.cos(15 * (19 - 12) * deg);
+    const height = Math.asin(sinUp) / deg;
+    expect(height).toBeGreaterThan(5);
+    expect(height).toBeLessThan(8);
+    const bearing = 360 - Math.acos((Math.sin(decl) - sinUp * Math.sin(51.03 * deg)) / (Math.cos(Math.asin(sinUp)) * Math.cos(51.03 * deg))) / deg;
+    expect(bearing).toBeGreaterThan(285);
+    expect(bearing).toBeLessThan(305);
+    const source = 'unreal/TheaterCommand/Source/TheaterCommand';
+    expect(readFileSync(`${source}/Battle/LandDay.h`, 'utf8')).toContain('constexpr double LeastSun = 8.0;');
+    // (the eye looks across that light, neither into the sun nor with it: a clod's shadow lies across the picture)
+    const looks = (Math.atan2(lookX - x, lookY - y) / deg + 360) % 360;
+    const off = Math.abs(((bearing - looks + 540) % 360) - 180);
+    expect(off).toBeGreaterThan(45);
+    expect(off).toBeLessThan(135);
+    // (the hour is the land thread's launch word; the low sun's own light is the row hours', and the shadows the row
+    // longshadows': asked on for the run, and the piece leaves itself out of a game without them)
+    expect(asks).toContain('elif [ "$n" = speed-farholes-dusk ]; then if has "TheaterLandHour=" Battle/LandBattle.cpp && has \'"hours"\' Release2Ship.cpp && has \'"longshadows"\' Release2Ship.cpp; then\n');
+    expect(asks).toContain('FHLOWSUN=1 once "$NOW$n" farholeslook "$n" "$FARHOLESDUSK" 5 420 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandHour=19 -TheaterR2With=hours,longshadows\n');
+    expect(asks).toContain("an evening's sun without its own light leaves the ground nearly black");
+    expect(readFileSync(`${source}/Battle/LandBattle.cpp`, 'utf8')).toContain('TEXT("TheaterLandHour=")');
+    const ship: string = readFileSync(`${source}/Release2Ship.cpp`, 'utf8');
+    for (const row of ['hours', 'longshadows']) expect(ship, row).toContain(`{ TEXT("${row}"), EKind::TrialWord,`);
+    // (a launch whose log has not the low sun's own light is no evening: said, and not marked)
+    expect(body).toContain('[ -z "${FHLOWSUN:-}" ] || {');
+    expect(body).toContain('grep -q "Land battle look: a low sun\'s light (lowsun, release 2)" "$D/logs/$i.log" || { echo "    $i: THE LOW SUN\'S OWN LIGHT IS NOT IN THIS LAUNCH');
+    expect(body).toMatch(/THE LOW SUN'S OWN LIGHT IS NOT IN THIS LAUNCH[^\n]*c=1; \}; \}\n/);
+    expect(readFileSync(`${source}/Battle/LandBattle.cpp`, 'utf8')).toContain("Land battle look: a low sun's light (lowsun, release 2)");
   });
 });
