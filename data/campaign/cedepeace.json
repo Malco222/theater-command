@@ -34,7 +34,7 @@
     "tip": "Peace with {name} is made at once, and it cannot be taken back.",
     "tipBack": "You hand back: {places}.",
     "tipGives": "You give up: {places}.",
-    "tipHome": "Your armies, aircraft and ships there go home.",
+    "tipHome": "Your armies, aircraft and ships there go home, and so do any troops the peace would cut off.",
     "tipKeeps": "It keeps what it holds of yours: {places}.",
     "tipNone": "Each side gives back what it has taken.",
     "tipThird": "What other countries hold stays with them.",
@@ -58,6 +58,11 @@
     "lapseBroke": "you broke a truce",
     "wontBroke": "{Name} signs nothing with you before {date}: you broke a truce.",
     "refuseBroke": "{Name} will not sign: you broke a truce, and nobody signs a peace with you before {date}.",
-    "warLine": "And no enemy signs a peace with you for {broke} months after it."
+    "warLine": "And no enemy signs a peace with you for {broke} months after it.",
+    "cutHome": "The peace leaves the {adj} corps at {place} cut off: by its terms it comes home, with nothing lost.",
+    "cutHomeMany": "The peace leaves the {n} {adj} corps at {place} cut off: by its terms they come home, with nothing lost.",
+    "tipOrder": "{Names} {ask} for some of the same ground. Whoever you pay first gets it, and the others then name a new price, or none.",
+    "ask": "asks",
+    "askMany": "ask"
   }
 }

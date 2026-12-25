@@ -61,6 +61,7 @@ import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
 import { foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
+import { cededNotLost } from './parley';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
 /** The eight pictures both builds have (art-director/raid-card/targets). */
@@ -1015,6 +1016,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   g.regions.forEach((r, i) => {
     const was = mark.before[i];
     if (was === undefined || was === r.ctrl) return;
+    // (Peace at a price, parley.ts: ground given or handed back for a peace was not lost at a front. The peace's own news tells it.)
+    if (cededNotLost(g, r)) return;
     // (A province whose news tells how it changed hands, a landing or a town that opened its gates, has that row: it is in no count beside it.)
     if (r.ctrl === me) { provWon++; if (!allied(g, was, me)) { (tookFrom[was] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (wonFrom[was] ??= []).push(i); } }
     else if (was === me) { provLost++; if (!allied(g, r.ctrl, me)) { (goneTo[r.ctrl] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (lostTo[r.ctrl] ??= []).push(i); } }

@@ -182,7 +182,7 @@ import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn,
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
-import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleyNeed, parleyPay, parleySet, parleyView, parleyWarLine, setParley, truceBars } from '../../../src/campaign/parley';
+import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleyNeed, parleyPay, parleySet, parleyView, parleyWarLine, setParley, truceBars, truceEnding, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -7769,6 +7769,27 @@ function comingRow(s: Game): TodoRow | null {
   };
 }
 
+// ---- A TRUCE OF HIS ABOUT TO RUN OUT (release 2, Peace at a price; the playtest of 25 December 2026: "Britain with its
+// dominions, the Netherlands and the Soviet Union all came back the month the truce ran out; no row in his list the
+// months before") ----
+
+/**
+ * The rows of the chief's list in the last months of a truce of his (parley.ts truceEnding, with Peace at a price on):
+ * with whom, which month, and whether that country's allies are still at war with him, for a tie of theirs brings it
+ * back the month the truce is over. Truces that end in the same month share a row. Amber; red in the last month where
+ * somebody is expected back. The title names the month and not a count, so it stands unchanged while the months pass
+ * (quiet.ts stops a run of quiet months for a new title, and so once). A press opens PEACE TALKS.
+ */
+function truceRows(s: Game): TodoRow[] {
+  const P = PARLEY.says;
+  return truceEnding(s).slice(0, 2).map((E: TruceEnding): TodoRow => {
+    const MONTH = E.date.split(' ')[0].toUpperCase(), NAME = E.title.toUpperCase();
+    const one = parleyWords(P.endChip, { NAME, MONTH });
+    const t = E.nats.length > 1 ? parleyWords(P.endChipMany, { n: E.nats.length, MONTH }) : one.length <= 34 ? one : parleyWords(P.endChipShort, { MONTH });
+    return { k: 'page:peace', t, tip: `${E.line} ${P.endPress}`, tone: E.left === 1 && E.back.length ? 2 : 1 };
+  });
+}
+
 // ---- AN ARMY GATHERING AGAINST HIM (release 2, gathering.ts; the Pacific thread's Bolivia of 24 December 2026, a player
 // who answers: Brazil's card in November 1940, war in February, and in December and January nothing on the list; "man the
 // frontier and it will think again", and Brazil had 27 divisions to his 11) ----
@@ -8435,6 +8456,8 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = comingRow(s); if (row) out.push(row); } catch { /* rules without the demand */ }
   // (Release 2) A country that warned him is bringing its army or its ships up against him: its row stands until it declares war or stands them down.
   try { out.push(...gatherRows(s)); } catch { /* rules without the reading */ }
+  // (Release 2, Peace at a price) A truce of his runs out within three months: who, when, and whether its allies' war brings it back.
+  try { out.push(...truceRows(s)); } catch { /* rules without the reading */ }
   // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
   // (Since the playtest of 24 December 2026, find 5, todoOf lifts what he loses this month, and what falls due next
   // month, above it: the storm leads everything that is not a loss, and never shares a row.)

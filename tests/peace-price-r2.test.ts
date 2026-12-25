@@ -16,10 +16,13 @@ import { readFileSync } from 'node:fs';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { gunzipSync } from 'node:zlib';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { atWar, createGame, declareWar, homeLost } from '../src/campaign/game';
+import { atWar, computeSupply, createGame, declareWar, homeLost, relocate } from '../src/campaign/game';
 import { CEDE, cedeSet, setCede } from '../src/campaign/cedepeace';
 import { CLASSES } from '../src/campaign/navy';
-import { PARLEY, parleyAccept, parleyAsk, parleyCard, parleyFoes, parleyGround, parleyMonth, parleyPay, parleySea, parleySigns, parleyView, parleyWarLine, setParley, truceBars, truceLeft } from '../src/campaign/parley';
+import { PARLEY, cededBy, cededNotLost, parleyAccept, parleyAsk, parleyCard, parleyFoes, parleyGround, parleyMonth, parleyPay, parleySea, parleySigns, parleyView, parleyWarLine, setParley, truceBars, truceEnding, truceLeft, truceMonth, truceRanOut } from '../src/campaign/parley';
+import { peaceGuardShort, takenIsle } from '../src/campaign/heldisles';
+import { couldPounce } from '../src/campaign/opening';
+import { PACIFIC, pacificOpening } from '../src/campaign/pacific';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -92,7 +95,8 @@ describe('the price', () => {
   it('is named by an enemy that will not sign as things stand: the Soviet Union, with Manchuria falling', () => {
     const g = war(), c = parleyCard(g, 'SOV')!;
     expect(c.signs).toBe(false);
-    expect(c.cede!.line).toBe('It would sign today at a price: you give up Seoul, Taihoku and Pyongyang; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.');
+    // (Since the playtest of 25 December 2026 it asks for what it can reach: with no troopships, Korea by land and not Taihoku across the sea.)
+    expect(c.cede!.line).toBe('It would sign today at a price: you give up Seoul, Pusan, Pyongyang and 2 more; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.');
     expect(c.lines).toContain(c.cede!.line);
     const tip = c.cede!.deal!.tip, gives = named(tip, 'You give up'), keeps = named(tip, 'It keeps what it holds of yours');
     // What it keeps is what it holds; what it asks beside is Japan's own, held by Japan, over the sea, and not the capital.
@@ -103,9 +107,11 @@ describe('the price', () => {
   });
 
   it('follows its strength: a weaker front asks less, down to nothing beyond what it holds, and never less for a stronger one', () => {
-    // China: no fleet and few factories, so that its price is its front's.
+    // China: no fleet and few factories, so that its price is its front's. (Given troopships for this reading: with none
+    // it asks for nothing across the sea, whatever its front, which the playtest's own cases below read.)
     const asks = (str: number): number => {
       const g = war();
+      g.nations.CHN.sealift = 3;
       for (const c of g.corps) if (c.nat === 'CHN' && !c.dead) c.divs *= str;
       const p = parleyCard(g, 'CHN')!.cede!.deal!;
       return worthOf(named(p.tip, 'You give up').map((n) => g.byName[n]));
@@ -227,7 +233,7 @@ describe('the peace, once paid', () => {
     const text1 = saveGame(g);
     g = loadGame(text1)!;
     expect(saveGame(g)).toBe(text1);
-    const given = ['Seoul', 'Taihoku', 'Pyongyang'].map((n) => g.byName[n].id), before = ships(g, 'JAP');
+    const given = ['Seoul', 'Pusan', 'Pyongyang', 'Kwangju', 'Kangnung'].map((n) => g.byName[n].id), before = ships(g, 'JAP');
     month(g); month(g);
     expect(g.byName.Seoul.owner).toBe('SOV');
     expect(atWar(g, 'JAP', 'SOV')).toBe(false);
@@ -344,6 +350,214 @@ describe('a truce broken', () => {
     expect(parleyWarLine(g, 'JAP', 'SOV')).toMatch(/Declaring war ends it\.$/);
     declareWar(g, 'JAP', 'SOV');
     expect(Object.keys(g.flags).filter((k) => k.startsWith('parley:broke'))).toEqual([]);
+  });
+});
+
+// The playtest of 25 December 2026 (Japan from June 1944 by hand, four wars of 28 months with the rule on): an army the
+// treaty sent home stood ringed and laid down its arms; ground given away stood empty a year on, so that a truce broken
+// took it back for nothing; a truce ran out with no word beforehand and the news of the war that followed was false;
+// and the list warned of a war the truce barred.
+describe('what the playtest of 25 December 2026 found', () => {
+  const divisions = (g: Game, nat: string): number => Math.round(g.corps.filter((c) => c.nat === nat && !c.dead).reduce((t, c) => t + c.divs * c.str, 0) * 100);
+  const unfed = (g: Game, nat: string): string[] => { computeSupply(g); return g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && !g.supply[nat]?.[c.reg]).map((c) => `${c.name} at ${g.regions[c.reg].name}`); };
+  const posts = (g: Game): { c: Game['corps'][number]; r: Region }[] => Object.keys(g.flags).filter((k) => k.startsWith('cede:post:')).map((k) => ({ c: g.corps.find((u) => u.id === Number(k.slice(10)))!, r: g.regions[g.flags[k] - 1] }));
+
+  it('an enemy asks across the sea for no more places than it has troopships to hold them with', () => {
+    // The Soviet Union has none: Korea, which its army can walk into, and nothing over the water.
+    const g = war(), tip = parleyCard(g, 'SOV')!.cede!.deal!.tip;
+    expect(g.nations.SOV.sealift).toBe(0);
+    expect(named(tip, 'You give up').sort()).toEqual(['Kangnung', 'Kwangju', 'Pusan', 'Pyongyang', 'Seoul']);
+    // With two loads of its own it asks as it did: Taihoku, and less of Korea.
+    g.nations.SOV.sealift = 2;
+    expect(parleyCard(g, 'SOV')!.cede!.line).toBe('It would sign today at a price: you give up Seoul, Taihoku and Pyongyang; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.');
+    // China has none either: its own ground back, and not an island of Japan's. With one load, one landing's worth.
+    const h = war();
+    expect(h.nations.CHN.sealift).toBe(0);
+    expect(parleyCard(h, 'CHN')!.cede!.line).toBe('It would sign today at a price: you hand back Nanking, Shanghai, Canton and 22 more.');
+    h.nations.CHN.sealift = 1;
+    expect(named(parleyCard(h, 'CHN')!.cede!.deal!.tip, 'You give up')).toEqual(['Taihoku']);
+    // Whether he has enough left to give at all is still asked of everything he owns: no price turns into "too little left".
+    for (const y of ['SOV', 'CHN', 'UK', 'USA']) expect(parleyCard(war(), y)!.cede!.deal, y).not.toBeNull();
+  });
+
+  it('no army is left ringed by the treaties: paid one after another, every corps of his is fed and none is lost', () => {
+    const g = war(), before = divisions(g, 'JAP'), corps = g.corps.filter((c) => c.nat === 'JAP' && !c.dead).length;
+    expect(unfed(g, 'JAP')).toEqual([]);
+    expect(parleyPay(g, 'SOV').ok).toBe(true);
+    expect(unfed(g, 'JAP')).toEqual([]);
+    expect(parleyPay(g, 'UK').ok).toBe(true);
+    expect(unfed(g, 'JAP')).toEqual([]);
+    expect([divisions(g, 'JAP'), g.corps.filter((c) => c.nat === 'JAP' && !c.dead).length]).toEqual([before, corps]);
+    // Kangnung, of no worth and shut in by the ground given, went with it: nobody of Japan's stands there.
+    expect(g.byName.Kangnung.owner).not.toBe('JAP');
+    expect(g.byName.Kangnung.units.filter((c) => c.nat === 'JAP')).toEqual([]);
+  });
+
+  it('a corps the peace would leave cut off comes home the same day, with nothing lost, and the news says so', () => {
+    // A place the price cannot name (Manchukuo's, for this reading), fed through Seoul and ringed once Korea is given.
+    const g = war(), k = g.byName.Kangnung;
+    k.owner = 'MAN';
+    const c = g.corps.find((u) => u.nat === 'JAP' && !u.dead && u.reg === g.byName.Seoul.id && u.kind !== 'fort' && u.garr === undefined)!;
+    relocate(g, c, k);
+    computeSupply(g);
+    expect(g.supply.JAP[k.id]).toBeTruthy();
+    const before = divisions(g, 'JAP'), from = g.headlines.length;
+    expect(parleyPay(g, 'SOV').ok).toBe(true);
+    const home = g.regions[c.reg];
+    expect([c.dead ?? false, home.owner, home.ctrl, c.ap]).toEqual([false, 'JAP', 'JAP', 0]);
+    expect(unfed(g, 'JAP')).toEqual([]);
+    expect(divisions(g, 'JAP')).toBe(before);
+    const said = g.headlines.slice(from).map((h) => h.text);
+    expect(said).toContain('The peace leaves the Japanese corps at Kangnung cut off: by its terms it comes home, with nothing lost.');
+    said.forEach(plainWords);
+    // With nobody cut off nothing of it is said.
+    const h = war(), at = h.headlines.length;
+    parleyPay(h, 'SOV');
+    expect(h.headlines.slice(at).some((x) => /cut off/.test(x.text))).toBe(false);
+  });
+
+  it('ground got by a peace is guarded the day it is signed, and stays guarded through a truce broken', () => {
+    const g = war();
+    expect(parleyPay(g, 'SOV').ok).toBe(true);
+    expect(parleyPay(g, 'UK').ok).toBe(true);
+    const got = posts(g);
+    // Britain has the ships: each island and harbour it got across the sea has a corps of its own on it, standing fast.
+    expect(got.map((p) => p.r.name).sort()).toEqual(['Formosa', 'Iwo Jima', 'Okinawa', 'Saipan', 'Singapore', 'Taihoku', 'Truk']);
+    for (const { c, r } of got) {
+      expect([c.nat, r.ctrl, c.reg, c.hold, c.dead ?? false], r.name).toEqual(['UK', 'UK', r.id, true, false]);
+      expect(cededBy(g, r), r.name).toBe('JAP');
+      expect(takenIsle(g, 'UK', r), r.name).toBe(true);
+    }
+    // What the strongest landing Japan could send would need is there, or nearly (Formosa: one corps is all that came).
+    for (const { r } of got) expect(peaceGuardShort(g, 'UK', r), r.name).toBeLessThan(0.5);
+    expect(peaceGuardShort(g, 'UK', g.byName.Okinawa)).toBe(0);
+    // The Soviet Union has no ships and Korea is no island: its army stands next door, and nothing is posted there.
+    expect(got.some((p) => p.r.ctrl === 'SOV')).toBe(false);
+    // He breaks the truce: the guard is where it was, and the island is one its holder keeps (islekeep.ts reads it so).
+    const b = loadGame(saveGame(g))!;
+    declareWar(b, 'JAP', 'UK');
+    expect(atWar(b, 'JAP', 'UK')).toBe(true);
+    const ok = b.byName.Okinawa;
+    expect(ok.units.filter((c) => c.nat === 'UK' && c.hold && !c.dead).length).toBeGreaterThan(0);
+    expect([cededBy(b, ok), takenIsle(b, 'UK', ok)]).toEqual(['JAP', true]);
+    // The truce runs out in peace: the guards come off their hold, and the ground is its holder's like any other.
+    for (const k of Object.keys(g.flags)) if (k.startsWith('parley:truce:')) g.flags[k] = g.turn - PARLEY.truce;
+    truceMonth(g);
+    expect(posts(g)).toEqual([]);
+    for (const { c, r } of got) { expect(c.hold, r.name).toBe(false); expect(cededBy(g, r), r.name).toBeNull(); }
+  });
+
+  it('with the switch off nothing is posted, marked or brought home', () => {
+    const g = war();
+    parleyPay(g, 'SOV'); parleyPay(g, 'UK');
+    const held = Object.keys(g.flags).filter((k) => k.startsWith('cede:post:')).map((k) => g.corps.find((u) => u.id === Number(k.slice(10)))!);
+    expect(held.length).toBeGreaterThan(0);
+    setCede(g, false);
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('cede:') || k.startsWith('parley:ran:'))).toEqual([]);
+    for (const c of held) expect(c.hold, c.name).toBe(false);
+    expect(cededBy(g, g.byName.Okinawa)).toBeNull();
+    expect(takenIsle(g, 'UK', g.byName.Okinawa)).toBe(false);
+    expect(truceEnding(g)).toEqual([]);
+  });
+
+  it('his list says three months ahead that a truce runs out, with whom, and who may come back', () => {
+    const g = war();
+    parleyPay(g, 'SOV'); parleyPay(g, 'UK');
+    expect(truceEnding(g)).toEqual([]);
+    const end = (left: number): void => { for (const k of Object.keys(g.flags)) if (k.startsWith('parley:truce:')) g.flags[k] = g.turn - PARLEY.truce + left; };
+    end(PARLEY.warn + 1);
+    expect(truceEnding(g)).toEqual([]);
+    end(PARLEY.warn);
+    const [E] = truceEnding(g);
+    expect(E).toMatchObject({ left: 3, nats: ['SOV', 'UK'], title: 'Soviet Union', back: ['SOV', 'UK'] });
+    expect(E.line).toBe(`Your truces with the Soviet Union and Britain run out in 3 months: from ${E.date} on nothing bars war between you. Their allies are still at war with you: war with them may come again that month.`);
+    plainWords(E.line);
+    // In the 3D game: one amber row that names the month, red in the last month, and a press opens PEACE TALKS.
+    type Todo = { k: string; t: string; tip: string; tone?: number };
+    const row = (): Todo | undefined => { TC.load(saveGame(g)); return (TC.view() as unknown as { todo: Todo[] }).todo.find((t) => /TRUCE/.test(t.t)); };
+    const MONTH = E.date.split(' ')[0].toUpperCase();
+    expect(row()).toEqual({ k: 'page:peace', t: `2 TRUCES END IN ${MONTH}`, tip: `${E.line} A press opens PEACE TALKS.`, tone: 1 });
+    end(1);
+    expect(row()).toMatchObject({ tone: 2 });
+    expect(row()!.tip).toContain('run out next month');
+    // One truce alone is named in the title.
+    delete g.flags['parley:truce:JAP:SOV'];
+    expect(row()!.t).toMatch(/^TRUCE WITH BRITAIN ENDS IN [A-Z]+$/);
+    // Nothing of it without the rule.
+    setCede(g, false);
+    expect(row()).toBeUndefined();
+  });
+
+  it('no staff gathers against a country a truce stands with, so the list warns of no war that cannot come', () => {
+    const g = war();
+    parleyPay(g, 'SOV'); parleyPay(g, 'UK');
+    expect(truceBars(g, 'UK', 'JAP')).toBe(true);
+    expect(couldPounce(g, 'UK', 'JAP')).toBe(false);
+    // (Without the rule the gate is as it was: Britain could, though the truce barred the war itself.)
+    g.flags.cede = 0;
+    expect(couldPounce(g, 'UK', 'JAP')).toBe(true);
+    // The truce over, it may again.
+    g.flags.cede = 1;
+    for (const k of Object.keys(g.flags)) if (k.startsWith('parley:truce:')) g.flags[k] = g.turn - PARLEY.truce;
+    truceMonth(g);
+    expect(couldPounce(g, 'UK', 'JAP')).toBe(true);
+  });
+
+  it('the news of the Soviet war says what is true that month', () => {
+    const N = PACIFIC!.north;
+    const news = (fell: number, truce: 'runs out' | 'none'): string[] => {
+      const g = war();
+      parleyPay(g, 'SOV');
+      g.nations.GER.alive = false;
+      g.nations.GER.fellOn = { turn: g.turn - fell, week: 0, to: 'SOV' };
+      for (const k of Object.keys(g.flags)) if (k.startsWith('parley:truce:')) { if (truce === 'none') delete g.flags[k]; else g.flags[k] = g.turn - PARLEY.truce; }
+      const from = g.headlines.length;
+      truceMonth(g);
+      expect(truceRanOut(g, 'SOV', 'JAP')).toBe(truce === 'runs out');
+      pacificOpening(g);
+      expect(atWar(g, 'SOV', 'JAP')).toBe(true);
+      return g.headlines.slice(from).map((h) => h.text).filter((t) => /turns east/.test(t));
+    };
+    // A truce that has just run its months: said so, and not "three months after" a defeat of two years before.
+    expect(news(20, 'runs out')).toEqual(['The truce with Japan has run out: the Soviet Union turns east and declares war on Japan.']);
+    // Later than its three months for any other cause: no count of months.
+    expect(news(20, 'none')).toEqual(['The Soviet Union turns east and declares war on Japan.']);
+    // On its month: as it was.
+    expect(news(N.months, 'none')).toEqual(["Three months after Germany's defeat, the Soviet Union turns east and declares war on Japan."]);
+  });
+
+  it('ground given for a peace is marked as the treaty\'s for the month\'s card, until it changes hands again', () => {
+    // (Korea, five provinces: the month's card led "The front gives way from Pyongyang to Pusan: five provinces lost".
+    // The card itself is read in the picture steps' test, through the 3D game's own month.)
+    const g = war();
+    expect(cededNotLost(g, g.byName.Seoul)).toBe(false);
+    parleyPay(g, 'SOV');
+    for (const n of ['Seoul', 'Pusan', 'Pyongyang', 'Kwangju', 'Kangnung']) expect(cededNotLost(g, g.byName[n]), n).toBe(true);
+    expect(cededNotLost(g, g.byName.Taihoku)).toBe(false);
+    // Taken by arms later, it is ground lost and won like any other.
+    const seoul = g.byName.Seoul;
+    g.turn++; seoul.ctrl = 'JAP'; seoul.since = g.turn;
+    expect(cededNotLost(g, seoul)).toBe(false);
+    // The mark is struck once the month after has opened; and all of it with the switch.
+    g.turn++; truceMonth(g);
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('cede:at:'))).toEqual([]);
+    const h = war();
+    parleyPay(h, 'SOV'); setCede(h, false);
+    expect(cededNotLost(h, h.byName.Pusan)).toBe(false);
+  });
+
+  it('two enemies that ask for some of the same ground say so on both buttons', () => {
+    const g = war(), v = parleyView(g)!;
+    const tip = (y: string): string => v.cards.find((c) => c.nat === y)!.cede!.deal!.tip;
+    // Britain and America both ask for Okinawa; the Soviet Union and both of them for Seoul.
+    expect(tip('UK')).toMatch(/ (The Soviet Union and America|America and the Soviet Union) ask for some of the same ground\. Whoever you pay first gets it, and the others then name a new price, or none\.$/);
+    expect(tip('USA')).toMatch(/ (The Soviet Union and Britain|Britain and the Soviet Union) ask for some of the same ground\./);
+    expect(tip('SOV')).toMatch(/ (Britain and America|America and Britain) ask for some of the same ground\./);
+    // China asks for its own back and nothing else: nobody shares that.
+    expect(tip('CHN')).not.toContain('the same ground');
+    [tip('UK'), tip('USA'), tip('SOV')].forEach(plainWords);
+    // Read alone (parleyCard) a card says nothing of the others.
+    expect(parleyCard(g, 'UK')!.cede!.deal!.tip).not.toContain('the same ground');
   });
 });
 

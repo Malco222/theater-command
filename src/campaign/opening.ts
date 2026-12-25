@@ -25,6 +25,8 @@ import { noScript, playerSpared } from './noscript';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
 import { armyReckoned, reckonSeen, staffEye, unseenSpread, type StaffEye } from './staffknows';
+import { cedeSet } from './cedepeace';
+import { truceBars } from './parley';
 
 /** Ground this many provinces or fewer from the watcher's own counts as facing the watcher, unless another enemy of the target's stands nearer to it. */
 export const HERE = 2;
@@ -514,6 +516,11 @@ export function couldPounce(g: Game, nat: string, x: string): boolean {
   if (!openingsOn(g) || !S || nat === x || nat === g.human || OPENINGS.leave.includes(nat)) return false;
   const n = g.nations[nat], X = g.nations[x];
   if (!n?.alive || n.dormant || !X?.alive || X.dormant || n.league || allied(g, nat, x) || atWar(g, nat, x)) return false;
+  // (Peace at a price; the playtest of 25 December 2026: "BRITAIN MAY ATTACK NEXT MONTH" in his list for most of a
+  // truce that barred Britain from declaring war at all.) No staff gathers against a country a truce stands with:
+  // parley.ts truceBars would stop the declaration, so the army would stand on the frontier for nothing and his list
+  // would warn him of a war that cannot come. Read with that rule's switch on only, so that nothing changes without it.
+  if (cedeSet(g) && truceBars(g, nat, x)) return false;
   // Someone else has to be at war with it already: an army with nothing to do is tied down by nobody. Or it holds
   // the country of a member of this staff's side that it made war on: that is a cause by itself (tookFrom).
   const others = X.atWar.filter((e) => g.nations[e]?.alive);

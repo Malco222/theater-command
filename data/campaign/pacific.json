@@ -375,6 +375,8 @@
     "freezeBritain": " Britain has done the same.",
     "freezeDutch": " The Dutch have done the same.",
     "north": "Three months after {fallen}'s defeat, {nat} turns east and declares war on {power}.",
+    "northLate": "{Nat} turns east and declares war on {power}.",
+    "northTruce": "The truce with {power} has run out: {nat} turns east and declares war on {power}.",
     "west": "The Far East can spare {n} {divisions} for the war in the west: {list}. Nothing has been moved. They are yours to send.",
     "demand": "{Power} demands Indochina of {of}, and Vichy gives way: Japanese troops move into Saigon and Cam Ranh Bay, and the French garrison keeps its posts under its own officers.",
     "coup": "{Power} strikes at the French garrison of Indochina and disarms it in two days.",

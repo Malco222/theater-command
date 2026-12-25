@@ -65,7 +65,7 @@ describe('the picture steps of Peace at a price say what the rules give', () => 
     says(`headed "${page().headline}"`);
     const rows = block('AT WAR WITH YOU'), sov = rows[0];
     expect(sov.title).toBe('The Soviet Union');
-    expect(sov.lines.slice(-2)).toEqual(['The Soviet Union will not sign as things stand.', 'It would sign today at a price: you give up Seoul, Taihoku and Pyongyang; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.']);
+    expect(sov.lines.slice(-2)).toEqual(['The Soviet Union will not sign as things stand.', 'It would sign today at a price: you give up Seoul, Pusan, Pyongyang and 2 more; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.']);
     expect(sov.tones.at(-1)).toBe('amber');
     says(`Its last two lines read "${sov.lines.at(-2)}" and, in amber, "${sov.lines.at(-1)}"`);
     expect(sov.buttons.map((b) => [b.label, !!b.danger])).toEqual([['ASK FOR PEACE', false], ['PAY THE PRICE', true]]);
@@ -81,7 +81,7 @@ describe('the picture steps of Peace at a price say what the rules give', () => 
     load();
     expect(orders).toContain('press\tPAY THE PRICE\tdoes');
     const did = TC().act('parley:price:SOV') as { ok: boolean; note: string };
-    expect(did).toMatchObject({ ok: true, note: 'Japan buys peace from the Soviet Union: it gives up Dairen, Seoul, Taihoku and 6 more.' });
+    expect(did).toMatchObject({ ok: true, note: 'Japan buys peace from the Soviet Union: it gives up Dairen, Seoul, Karafuto and 8 more.' });
     says(`The note says "${did.note}"`);
     expect(page().headline).toBe('Nobody you are fighting signs as things stand, but 9 of them would for a price.');
     says(`"${page().headline}"`);
@@ -89,8 +89,8 @@ describe('the picture steps of Peace at a price say what the rules give', () => 
     expect(block('TRUCES').map((r) => r.lines)).toEqual([['Truce with the Soviet Union: 24 of 24 months left. Its staff makes no war on you while it lasts. Declaring war on it ends the truce.']]);
     says(`under TRUCES: "${block('TRUCES')[0].lines[0]}"`);
     const g = game(), at = (name: string): number => g.regions.findIndex((r) => r.name === name);
-    expect(['Seoul', 'Pyongyang', 'Taihoku', 'Dairen', 'Pusan', 'Kwangju', 'Formosa'].map((n) => g.regions[at(n)].owner)).toEqual(['SOV', 'SOV', 'SOV', 'SOV', 'JAP', 'JAP', 'JAP']);
-    says('Korea north of Pusan and Kwangju wear the Soviet Union\'s color, Taihoku in the north of Formosa too');
+    expect(['Seoul', 'Pyongyang', 'Pusan', 'Kwangju', 'Kangnung', 'Dairen', 'Taihoku', 'Formosa'].map((n) => g.regions[at(n)].owner)).toEqual(['SOV', 'SOV', 'SOV', 'SOV', 'SOV', 'SOV', 'JAP', 'JAP']);
+    says('all of Korea wear the Soviet Union\'s color, Formosa stays Japan\'s');
     const theirs = new Set(g.regions.filter((r) => r.owner === 'SOV').map((r) => r.id));
     expect(g.corps.filter((c) => c.nat === 'JAP' && !c.dead && theirs.has(c.reg)).map((c) => c.name)).toEqual([]);
     expect(g.airFleets.filter((f) => f.nat === 'JAP' && theirs.has(f.base)).map((f) => f.name)).toEqual([]);
@@ -98,9 +98,12 @@ describe('the picture steps of Peace at a price say what the rules give', () => 
     expect(TC().view().round.bright).toBe(19);
     says('19 armies still have moves left: the first press shows the nudge');
     expect(orders.filter((l) => l.startsWith('end-month'))).toEqual(['end-month', 'end-month\t\tdoes']);
-    const e = TC().endMonth() as { month?: { lead?: { headline?: string } } };
+    const e = TC().endMonth() as { month?: { lead?: { headline?: string }; score?: { label: string; sub: string }[] } };
     expect([TC().view().date, e.month?.lead?.headline]).toEqual(['July 1944', 'Peace between Japan and the Soviet Union']);
     says('July 1944, and the month\'s card, which leads "Peace between Japan and the Soviet Union"');
+    // (Ground given for the peace was not lost at a front: five provinces of Korea are in no count, parley.ts cededNotLost.)
+    expect(e.month?.score?.find((x) => x.label === 'PROVINCES')?.sub).toBe('none won · 2 lost');
+    says('its count of provinces reads "none won · 2 lost"');
     expect(block('TRUCES')[0].lines[0]).toContain('23 of 24 months left');
     says('the truce now has "23 of 24 months left"');
   });

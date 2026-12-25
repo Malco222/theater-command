@@ -17,26 +17,29 @@
 load	jap-1944-06-manchuria-falling.json	does
 # 002: the room PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 10 of them would for a
 # price." The first entry is The Soviet Union. Its last two lines read "The Soviet Union will not sign as things
-# stand." and, in amber, "It would sign today at a price: you give up Seoul, Taihoku and Pyongyang; it keeps Dairen,
-# Karafuto, Chongjin and 3 more, which it holds." Beside it two buttons: ASK FOR PEACE, and in red PAY THE PRICE. Held
+# stand." and, in amber, "It would sign today at a price: you give up Seoul, Pusan, Pyongyang and 2 more; it keeps
+# Dairen, Karafuto, Chongjin and 3 more, which it holds." (It has no troopships, so it asks for Korea, which its army
+# can walk into, and for nothing across the sea.) Beside it two buttons: ASK FOR PEACE, and in red PAY THE PRICE. Held
 # over the second, its tip reads "Peace with the Soviet Union is made at once, and it cannot be taken back. You give
-# up: Seoul, Taihoku and Pyongyang. Your armies, aircraft and ships there go home. It keeps what it holds of yours:
-# Dairen, Karafuto, Chongjin, Hamhung, Kanggye and Sinuiju. What other countries hold stays with them. A truce of 24
-# months follows." Further down (the page must scroll there) France, Belgium, Luxembourg, Denmark and Nepal ask for no ground, and their second button is MAKE
+# up: Seoul, Pusan, Pyongyang, Kangnung and Kwangju. Your armies, aircraft and ships there go home, and so do any
+# troops the peace would cut off. It keeps what it holds of yours: Dairen, Karafuto, Chongjin, Hamhung, Kanggye and
+# Sinuiju. What other countries hold stays with them. A truce of 24 months follows. Britain and America ask for some
+# of the same ground. Whoever you pay first gets it, and the others then name a new price, or none." Further down (the page must scroll there) France, Belgium, Luxembourg, Denmark and Nepal ask for no ground, and their second button is MAKE
 # PEACE
 open-page	peace
-# 003: the price paid. The note says "Japan buys peace from the Soviet Union: it gives up Dairen, Seoul, Taihoku and 6
-# more." The page is read again: "Nobody you are fighting signs as things stand, but 9 of them would for a price.",
+# 003: the price paid. The note says "Japan buys peace from the Soviet Union: it gives up Dairen, Seoul, Karafuto and
+# 8 more." The page is read again: "Nobody you are fighting signs as things stand, but 9 of them would for a price.",
 # the Soviet Union is gone from AT WAR WITH YOU and stands under TRUCES: "Truce with the Soviet Union: 24 of 24 months
 # left. Its staff makes no war on you while it lasts. Declaring war on it ends the truce."
 press	PAY THE PRICE	does
-# 004: Esc. On the map all of Manchuria's edge and Korea north of Pusan and Kwangju wear the Soviet Union's color,
-# Taihoku in the north of Formosa too, and no Japanese army or aircraft stands on that ground
+# 004: Esc. On the map all of Manchuria's edge and all of Korea wear the Soviet Union's color, Formosa stays Japan's,
+# and no Japanese army or aircraft stands on that ground
 close
 # 005: 19 armies still have moves left: the first press shows the nudge
 end-month
 # 006: the second ends the month. July 1944, and the month's card, which leads "Peace between Japan and the Soviet
-# Union"
+# Union"; its count of provinces reads "none won · 2 lost", the two lost to China: Korea, given for the peace, is in no
+# count of ground lost
 end-month		does
 # 007: Esc puts the card away
 close

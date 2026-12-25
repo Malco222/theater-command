@@ -24,11 +24,18 @@ export const CEDE = data as unknown as {
 /** The switch as set (the flag 'cede'; Options row "Peace at a price"). */
 export const cedeSet = (g: Game): boolean => g.flags.cede === 1;
 
-/** Sets the switch. Switched off, the mark of a truce broken goes with it; a peace already signed stays signed. */
+/**
+ * Sets the switch. Switched off, the mark of a truce broken goes with it, the marks of whose ground a peace settled
+ * (parley.ts cededBy), the month a truce ran out, and the guards a peace posted, which come off their hold where they
+ * still stand; a peace already signed stays signed.
+ */
 export function setCede(g: Game, on: boolean): void {
   if (on) { g.flags.cede = 1; return; }
   delete g.flags.cede;
-  for (const k of Object.keys(g.flags)) if (k.startsWith('parley:broke:')) delete g.flags[k];
+  for (const k of Object.keys(g.flags)) {
+    if (k.startsWith('cede:post:')) { const c = g.corps.find((u) => u.id === Number(k.slice(10))); if (c && !c.dead && c.reg === g.flags[k] - 1) c.hold = false; }
+    if (k.startsWith('parley:broke:') || k.startsWith('parley:ran:') || k.startsWith('cede:')) delete g.flags[k];
+  }
 }
 
 export const cedeSays = (on: boolean): string => (on ? CEDE.says.on : CEDE.says.off);
