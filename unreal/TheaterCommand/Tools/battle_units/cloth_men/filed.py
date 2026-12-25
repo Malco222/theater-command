@@ -15,6 +15,7 @@ from man import ARM, PROJECT, Man, hexrgb
 
 FOLDER = PROJECT + '/Content/Models/Soldiers/Cloth'
 WEAPON = 'weapon'
+OIL = (0.030, 0.026, 0.021)  # what a sailor is dirty with
 CLOTH = 1
 SKIN = 2
 
@@ -23,7 +24,8 @@ class Filed(Draw):
     def __init__(s, name, size='A', folder=FOLDER):
         s.d = json.load(open(f'{folder}/soldier_{name}.json'))
         s.name, s.army, s.size, s.man = name, name.split('_')[0], size, Man(name)
-        s.man.d['clips'].update(s.d['clips'])
+        s.man.d['clips'].update(s.d.get('clips', {}))
+        s.tones = [f['tone'] for f in (s.man.d.get('faces') or Man(s.army).d['faces'])]
         q = s.d['levels'][size]
         s.body = s.arrays(q)
         s.head = s.arrays({**q['head'], 'at': [], 'facing': [], 'tint': []}) if 'head' in q else None
@@ -60,7 +62,7 @@ class Filed(Draw):
                 t = t[np.isin(q['kit'][t[:, 0]], worn)]
             col = np.array([s.colour[int(p)] for p in q['paint']]) * f.get('tint', np.ones((len(q['paint']), 3)))
             col = np.where(
-                (q['kind'] == SKIN)[:, None], col * s.man.d['faces'][m.get('face', 0) % len(s.man.d['faces'])]['tone'], col
+                (q['kind'] == SKIN)[:, None], col * s.tones[m.get('face', 0) % len(s.tones)], col
             )
             col = np.where((q['kind'] == CLOTH)[:, None], col * m.get('tone', 1.0), col)
             W = s.weights(q)
@@ -72,7 +74,7 @@ class Filed(Draw):
                     uv=q['uv'],
                     mk=f'/cloth/{s.d["pictures"][s.size]}_M.png',
                     nmap=f'/cloth/{s.d["pictures"][s.size]}_N.png',
-                    patch=patch(bleach=m.get('bleach', 0.5), dirt=m.get('dirt', 0.75)),
+                    patch=patch(bleach=m.get('bleach', 0.5), dirt=m.get('dirt', 0.75), **({'soil': OIL} if s.name.endswith('_sailor') else {})),
                 )
                 if 'uv' in q
                 else {}

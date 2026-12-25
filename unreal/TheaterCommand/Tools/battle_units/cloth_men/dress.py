@@ -5,7 +5,8 @@ import pickle
 import sys
 import numpy as np
 import trimesh
-from armies import BELT, spec
+import sailors
+from armies import BELT, body, spec
 from extras import duffel, sidecap, star
 from garment import Tailor, loops, smooth_on, st
 from parts import On, dome, grid_tris, slab, tube
@@ -112,7 +113,7 @@ def collar(b, cut):
 
 def collar_stand(b, cut):
     """a padded collar that stands up round his neck, hooked in front"""
-    n, tall, thick = 64, 0.040, 0.0042
+    n, tall, thick = 64, cut['tall'], 0.0042
     ang, base = neck_base(cut, np.arange(n) / n * 2 * np.pi)
     top = base + ang * -0.004 + UP * tall
     # up its outside and down its inside: (how high, how far out)
@@ -343,7 +344,7 @@ def belt(b, k):
     hw = k['hw']
     an, r = b.ring((z0 - 0.021, z0 - 0.010, z0, z0 + 0.010, z0 + 0.021))
     d = np.stack([np.cos(an), np.sin(an), 0 * an], 1)
-    m = d * (r + 0.0035)[:, None] + UP * z0
+    m = d * (r + 0.0035 + k.get('over', 0))[:, None] + UP * z0
     tg = np.gradient(m, axis=0)
     tg[0] = tg[-1] = tg[0] + tg[-1]
     n = unit(np.cross(tg, UP))
@@ -887,7 +888,7 @@ def gear_bayonet(b, k):
     )
 
 
-GEAR = {k[5:]: v for k, v in globals().items() if k.startswith('gear_')}
+GEAR = {k[5:]: v for k, v in {**globals(), **vars(sailors)}.items() if k.startswith('gear_')}
 
 
 # ---------------------------------------------------------------- hats
@@ -1231,7 +1232,7 @@ def hat_fur(b, h):
 def hats(b, k):
     b.crown = head_size(b)
     for h in k['hats']:
-        dict(sidecap=hat_sidecap, cap=hat_cap, dome=hat_dome, fur=hat_fur)[h['kind']](b, h)
+        dict(sidecap=hat_sidecap, cap=hat_cap, dome=hat_dome, fur=hat_fur, **sailors.HATS)[h['kind']](b, h)
 
 
 def dress(army, T, o):
@@ -1248,9 +1249,16 @@ def dress(army, T, o):
     pockets(b, cut)
     b.wear([k for k in b.out if k.startswith(('pocket', 'flap'))])
     soles(b, o['boots'][2], cut['felt'])
-    belt(b, k['belt'])
+    if k['belt']:
+        belt(b, k['belt'])
     for g in k['gear']:
-        GEAR[g](b, {**k['belt'], **k.get('gear_of', {})})
+        GEAR[g](b, {**(k['belt'] or {}), **k.get('gear_of', {})})
+    if cut['vest']:
+        sailors.eased(b)
+        if 'waistband' not in k['gear']:
+            sailors.lining(b)
+        sailors.life_jacket(b, cut['vest'])
+        sailors.life_ties(b, cut['vest'])
     hats(b, k)
     return b.out
 
@@ -1259,7 +1267,7 @@ if __name__ == '__main__':
     army = sys.argv[1]
     from man import Man
 
-    T = Tailor(army, shell=shell_of(Man(army)))
+    T = Tailor(body(army), shell=shell_of(Man(body(army))))
     GX, o = pickle.load(open(f'{army.lower()}_sim.pkl', 'rb'))
     out = dress(army, T, o)
     pickle.dump((GX, out), open(f'{army.lower()}_dress.pkl', 'wb'))

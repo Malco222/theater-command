@@ -22,7 +22,7 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell", "with Day", "with Shore", "with FreeEye" or "with FineShips" (only with that switch), "review" (review pictures only),
+		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire" or "with Struck" (only with that switch), "review" (review pictures only),
 		 * "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
@@ -89,9 +89,7 @@ namespace SeaLookSwitches
 		{ "TheaterSeaFreeEyeDrive=", "off", "with FreeEye", "FE1", true },
 		// (the dramatic moments, items 10 and 11, the sea's part: each off until the Mac's frame check and the art director
 		// pass it. The side a hit lists her to, the side it struck (M10.1); a salvo's muzzle smoke the kit's naval rows,
-		// where the kit has its sea lamps (M11.2); a ship leaving the line, the looks for a ship out of the fight (M10.7). The oil
-		// lane's -TheaterSeaOilLane= has no row yet: SeaShow records its leaks (OilLeak), and the row comes with the lane that
-		// lays them, the next round, when the scene first reads it)
+		// where the kit has its sea lamps (M11.2); a ship leaving the line, the looks for a ship out of the fight (M10.7))
 		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
 		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
 		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
@@ -100,6 +98,9 @@ namespace SeaLookSwitches
 		// (and the flat sea's foam mended, Battle/SeaFoam.h, for as long as that sea is the one drawn: wakes and bow waves with
 		// torn edges and holes the water shows through, and near whitecaps torn the same way)
 		{ "TheaterSeaFoam=", "0", "own", "foam", true },
+		// (and oil on that sea, Battle/SeaOil.h: the trails out of holed ships' sides, SeaShow's OilLeaks, and the slicks where
+		// ships went down, drawn out in streaks down the wind)
+		{ "TheaterSeaOil=", "0", "own", "oil", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
@@ -113,6 +114,10 @@ namespace SeaLookSwitches
 		{ "TheaterSeaShipGrit=", "0", "with FineShips", "ship grit", true },
 		// (and what hits leave on it, Battle/ShipScarCore.h: torn holes, burnt paint and soot where each struck)
 		{ "TheaterSeaShipScars=", "0", "with FineShips", "ship scars", true },
+		// (and the plating under their clean paint, Battle/ShipPlateInk.inl: laps, rivets, welds, plates dished between the frames)
+		{ "TheaterSeaShipPlates=", "0", "with FineShips", "ship plates", true },
+		// (and the sea's light on it, Battle/ShipSeaInk.inl: the sun off the waves over their sides, and those wet along the waterline)
+		{ "TheaterSeaShipSeaLight=", "0", "with FineShips", "ship sea light", true },
 		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
 		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
 		{ "TheaterSeaTracers=", "0", "own", "tracers", true },
@@ -123,12 +128,25 @@ namespace SeaLookSwitches
 		{ "TheaterSeaBroadside=", "0", "with Fire", "broadside", true },
 		// (and the columns of water, which stood like white claws on the Mac that day: moving pictures, in the filmed fires' material)
 		{ "TheaterSeaSplashFilm=", "0", "with Fire", "splashes", true },
+		// (the next day, "Make the water missed shots dramatic", "With water splashing out everywhere": they fling water out on
+		// every side, and it comes down on a ship close by, Battle/SeaDeluge.h)
+		{ "TheaterSeaFling=", "0", "with SplashFilm", "splashes", true },
 		// (and a hit on a ship, which showed nothing from where the camera watches: a ball of fire that turns into its own smoke)
 		{ "TheaterSeaStruck=", "0", "with Fire", "struck ships", true },
+		// (and a magazine that goes up: the great blast, its cloud, and her hull torn in two)
+		{ "TheaterSeaMagazine=", "0", "with Struck", "struck ships", true },
 		// (25 December, "if a boat gets hit shouldnt it rock a bit or a lot?" and "i also think debris should come off": a blow
 		// rolls and shakes the ship it strikes, Battle/ShipRock.h; and her deck, plates and splinters fly off her)
 		{ "TheaterSeaRock=", "0", "own", "struck ships", true },
 		{ "TheaterSeaWreckage=", "0", "own", "struck ships", true },
+		// (the same day, "grand and epic", "realistic and cinimatic": the film camera's great shots, a low sun more often than
+		// not, and a camera shaken by the guns when their sound arrives: Battle/SEA-GRAND.md)
+		{ "TheaterSeaGrand=", "0", "own", "grand", true },
+		// (and "how about the machine gun fire from the ships": her light guns fire out of the guns on her model, with burning gas,
+		// gun smoke and brass seen from near, Battle/ShipGunPlaces.h)
+		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },
+		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
+		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

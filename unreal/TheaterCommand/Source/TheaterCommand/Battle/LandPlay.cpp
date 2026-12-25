@@ -88,6 +88,15 @@ namespace LandPlay
 			if (Weapon == "smoke") return Army == "UK" ? 51.0 : Army == "USA" || Army == "FRA" ? 60.0 : Army == "ITA" ? 45.0 : 50.0;
 			return 8.0;
 		}
+
+		/** What a man of this army fires at tanks, by the kit's muzzle.hand rows. With a launcher in his hands (bTube, World::
+		 * HoldsTube) his army's: the American bazooka, the German Panzerschreck, the British and the Commonwealth's PIAT (a
+		 * spring throws its bomb), everybody else's anti-tank rifle (the Soviet PTRD, 14.5 mm). With his army's rifle in them,
+		 * as every army but the American is drawn so far: a grenade off its muzzle. */
+		const char* LauncherOf(const std::string& Army, bool bTube)
+		{
+			return !bTube ? "grenade" : Army == "USA" ? "rocket60" : Army == "GER" ? "rocket88" : Army == "UK" ? "spring" : "atrifle";
+		}
 	}
 
 	Burst BurstOf(const std::string& Weapon, const std::string& Army, const std::string& Role)
@@ -545,6 +554,7 @@ namespace LandPlay
 			Sh.To = To;
 			Sh.Way = Facing;
 			Sh.Name = M.Name;
+			Sh.Army = Army;
 			Sh.Gun = S >= 0 ? S : 100000 + R.N;
 			Sh.Rounds = LookRounds > 0 ? std::min(LookRounds, 40) : B.Rounds; // (Effects (R2): a sub-machine gun's burst, seen; heard by his clip)
 			Sh.PerSecond = LookRate > 0.0 ? std::min(LookRate, 30.0) : B.PerSecond;
@@ -570,7 +580,29 @@ namespace LandPlay
 		{
 			M.Name = R.W == "tank" ? "tank_gun" : R.W == "at" ? "at_gun" : R.W == "gun" ? "howitzer" : R.W == "mortar" || R.W == "smoke" ? "mortar" : "rifle";
 			if (!Look.empty()) M.Name += ":" + Look; // (Effects (R2): a muzzle brake's side jets, "tank_gun:brake")
+			if (Here.bLaunchers && S >= 0 && Rec->Tracks[static_cast<size_t>(S)].IsMan() && R.W == "at" && Look.empty())
+			{
+				M.Name += std::string(":") + LauncherOf(Army, Here.HoldsTube && Here.HoldsTube(S));
+				if ((To - At).Length() > 1.0) M.Way = (To - At).Unit(); // (along his aim: his arms may still be on their way up, and the fire behind him would go into the ground)
+			}
 			if (S >= 0 && !bVeiled) OutFx.push_back(M);
+			// (a solid shot, the round Land draws as one: at armour, not the high explosive that men and houses get)
+			const LandFeed::Block* On = R.On >= 0 ? Rec->BlockOf(R.On) : nullptr;
+			const bool bAtArmour = (On && On->Kind == "arm") || (Target >= 0 && Rec->Tracks[static_cast<size_t>(Target)].IsVehicle() && R.R != Result::Miss);
+			if (Here.bSolidShots && (R.W == "tank" || R.W == "at") && S >= 0 && !bVeiled && bAtArmour)
+			{
+				Effect Shot;
+				Shot.T = R.T;
+				Shot.Kind = FxKind::Solid;
+				Shot.At = At;
+				Shot.To = To;
+				Shot.Way = Facing;
+				Shot.Army = Army;
+				Shot.Ground = Ground;
+				Shot.Hang = std::max(0.0, R.L - R.T);
+				Shot.Round = R.N;
+				OutFx.push_back(Shot);
+			}
 		}
 		OutNoise.push_back(N);
 	}
@@ -613,6 +645,7 @@ namespace LandPlay
 		F.Normal = Normal;
 		F.Way = Incoming;
 		F.CalibreMm = CalibreOf(R.W, Model, Army);
+		F.Army = Army;
 
 		if (R.W == "rifle" || R.W == "mg")
 		{

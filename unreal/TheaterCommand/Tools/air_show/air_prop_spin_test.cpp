@@ -426,7 +426,7 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "past 300 m the blades stay standing as before (no haze to put in their place)") == 1,
 			"no haze ink (M_ScrewHaze not built), no far shape stripped: never an aircraft with no airscrew at all");
 		Check(Count(Battle, "bLight ? nullptr : ScrewHazeInk()") == 1 && Count(Battle, "return State && (State->PropSpinOn == 1 || State->PropBlurOn == 1) ? ScrewHaze.Get() : nullptr;") == 1
-				&& Count(Battle, "const bool bHaze = Haze && Shape.Screws.Num() > 0;") == 1 && Count(Battle, "if (Mesh->GetStaticMaterials().Num() > 1)") == 1,
+				&& Count(Battle, "const bool bHaze = Haze && Shape.Screws.Num() > 0;") == 1 && Count(Battle, "if (Ink && Mesh->GetStaticMaterials().Num() > 1)") == 1,
 			"the copies' haze only with the row on (off: one section, one material, as before)");
 		Check(Count(Battle, "const bool bSmear = State && State->PropSpinOn == 1;") == 1 && Count(Battle, "AirParts::DiscOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours, bSmear);") == 1,
 			"the near disc's smear only with the row on (off: the old disc, point for point)");

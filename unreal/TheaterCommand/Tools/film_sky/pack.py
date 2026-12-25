@@ -6,7 +6,10 @@ B  e to the minus how far off it is over 15 km: the clear air left
 A  how much cloud there is
 Where there is no cloud the first three are filled in from the clouds about, so that a cloud's edge, smoothed between two
 dots, never takes the colour of nothing.
-Usage: pack.py <sky.raw> <wide> <high> <out.png> (needs numpy and Pillow)"""
+A small hole low down in a closed wall of cloud shows the dark sky behind it as a dark lump that hangs in the air like a
+balloon: such holes are closed with the cloud beside them.
+Usage: pack.py <sky.raw> <wide> <high> <out.png> (needs numpy and Pillow)
+       pack.py --holes <sky.png>...   closes the holes in pictures already packed"""
 import sys
 
 import numpy as np
@@ -26,15 +29,97 @@ def filled(value, weight):
     return out
 
 
+LOW = 0.75  # (from here down, some 14 degrees over the horizon)
+SMALL = 1500  # (dots: a hole a degree and a half across)
+CLOSED = 0.9  # (so much of what lies about it is cloud)
+
+
+def soft(value, by):
+    """value smoothed over 2 by + 1 dots each way."""
+    for axis in (0, 1):
+        ends = [(by, by) if k == axis else (0, 0) for k in range(value.ndim)]
+        wide = np.pad(value, ends, "edge")
+        value = sum(np.take(wide, range(k, k + value.shape[axis]), axis) for k in range(2 * by + 1)) / (2 * by + 1)
+    return value
+
+
+def close_holes(picture):
+    """The picture (four parts, 0 to 1) with every small hole low down in closed cloud covered by the cloud beside it;
+    and how many there were."""
+    high, wide = picture.shape[:2]
+    open_ = picture[..., 3] < 0.6
+    open_[: int(LOW * high)] = False
+    open_[int(0.985 * high):] = False  # (the haze at the horizon itself)
+    seen = np.zeros_like(open_)
+    out, closed = picture.copy(), 0
+    for y, x in zip(*np.nonzero(open_)):
+        if seen[y, x]:
+            continue
+        seen[y, x] = True
+        dots, at = [(y, x)], 0
+        while at < len(dots):
+            down, across = dots[at]
+            at += 1
+            for v, u in ((down - 1, across), (down + 1, across), (down, (across - 1) % wide), (down, (across + 1) % wide)):
+                if 0 <= v < high and open_[v, u] and not seen[v, u]:
+                    seen[v, u] = True
+                    dots.append((v, u))
+        rows = np.array([d[0] for d in dots])
+        columns = (np.array([d[1] for d in dots]) - x + wide // 2) % wide + x - wide // 2  # (over the seam)
+        if not 12 <= len(dots) <= SMALL or rows.min() <= LOW * high:
+            continue
+        edge = 8
+        top, foot, left, right = max(0, rows.min() - edge), min(high, rows.max() + edge + 1), columns.min() - edge, columns.max() + edge + 1
+        tall, across = foot - top, right - left
+        about = np.take(picture[max(0, top - 30):min(high, foot + 30), :, 3], range(left - 60, right + 60), 1, mode="wrap")
+        if about.mean() < CLOSED:
+            continue
+        # (the nearest stretch beside it that is cloud all over and as far off)
+        near = np.take(picture[top:foot], range(left, right), 1, mode="wrap")
+        rim = near[..., 3] > 0.95
+        best = None
+        for step in range(across - edge, 6 * across):
+            for way in (step, -step):
+                other = np.take(picture[top:foot], range(left + way, right + way), 1, mode="wrap")
+                if other[..., 3].min() < 0.95:
+                    continue
+                off = np.abs(other - near)[rim][:, :3].mean() + 0.0004 * step
+                if best is None or off < best[0]:
+                    best = (off, other)
+        if best is None:
+            continue
+        mask = np.zeros((tall, across))
+        mask[rows - top, columns - left] = 1.0
+        share = np.clip(3.0 * soft(soft(mask, 2), 2), 0.0, 1.0)[..., None]
+        out[top:foot, np.arange(left, right) % wide] = near * (1.0 - share) + best[1] * share
+        closed += 1
+    return out, closed
+
+
+def keep(picture, name):
+    closed = 0
+    while True:  # (again, for a hole beside one that has just been closed)
+        picture, more = close_holes(picture)
+        closed += more
+        if not more:
+            break
+    Image.fromarray((np.clip(picture, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)).save(name)
+    high, wide = picture.shape[:2]
+    print(f"{name}: {wide} x {high}, {picture[..., 3].mean() * 100:.0f}% of it cloud, {closed} small holes closed")
+
+
 def main():
+    if sys.argv[1] == "--holes":
+        for name in sys.argv[2:]:
+            keep(np.asarray(Image.open(name)).astype(np.float64) / 255.0, name)
+        return
     raw, wide, high, name = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
     sky = np.fromfile(raw, np.float32).reshape(high, wide, 4)
     cover = np.clip(sky[..., 3], 0.0, 1.0)
     weight = np.where(cover > 0.02, cover, 0.0)
     parts = (np.sqrt(np.clip(sky[..., 0] / 4.0, 0.0, 1.0)), np.sqrt(np.clip(sky[..., 1], 0.0, 1.0)), np.exp(-sky[..., 2] / 15000.0))
     picture = np.stack([filled(part, weight) for part in parts] + [cover], -1)
-    Image.fromarray((np.clip(picture, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)).save(name)
-    print(f"{name}: {wide} x {high}, {cover.mean() * 100:.0f}% of it cloud")
+    keep(picture, name)
 
 
 if __name__ == "__main__":

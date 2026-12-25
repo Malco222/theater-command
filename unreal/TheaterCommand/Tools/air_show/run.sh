@@ -396,6 +396,14 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_time_cut_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_time_cut_test"
 "$OUT/air_time_cut_test" "$SRC" "$@" || STATUS=1
+# Straight into the fight (the Battle rules card's "Straight into the fight", row flyStraightIn; Brian, 25 December 2026
+# 03:47Z: "i dont like the minute later count down before the battle", "it is just a waste of time"): that cut as a blink
+# with no words, flown as fast as the machine can. Its law, each recording given from the opening film to its end with the
+# row off and on, what a hidden step leaves for the frame to play, and the Unreal side's lines.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_straight_in_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_straight_in_test"
+"$OUT/air_straight_in_test" "$SRC" "$@" || STATUS=1
 # The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
 # "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
 # flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 88; Brian, 11 December 2026: "When the bombers were over
@@ -959,6 +967,61 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The smoke of a hit or dead engine and old smoke out of the filmed smoke, and the filmed flame's root a tongue
+# (battle-fx-air-enginesmoke.json, 25 December 2026; AIR-SCENE.md item 179). air_engine_smoke_test: from ahead no comb of
+# spikes, no soft strip at the engine, no soft balls in old smoke, no straight edge at the flame's root; about as many
+# pieces as today; lit as the round thing it is, and no solid block beside an old trail (item 193); without filmed fires no
+# filmed piece; vapour to the byte as today; and the Unreal side from its source.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_engine_smoke_test.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_engine_smoke_test"; then echo "FAIL: air_engine_smoke_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_engine_smoke_test" "$ROOT/Content/Effects" > "$OUT/air_engine_smoke_test.txt" \
+    && "$OUT/air_engine_smoke_test" --source "$SRC" >> "$OUT/air_engine_smoke_test.txt"; then
+    echo "pass: hit engines' and old smoke out of the filmed smoke, and the flame's root a tongue ($C)"
+  else
+    echo "FAIL: hit engines' and old smoke out of the filmed smoke ($C; $OUT/air_engine_smoke_test.txt):"
+    grep "FAIL" "$OUT/air_engine_smoke_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- An aircraft that goes into the ground, and what comes down of one (battle-fx-air-crash.json, 25 December 2026; AIR-SCENE.md
+# item 191). air_crash_test: a heavy's fire goes up along her way for far fewer pieces than today and burns on under a tall
+# column; smaller ones smaller; it ends when it is told to; a hard day's wrecks fit in the kit's room; without its recipe or
+# filmed smoke to the byte as before; and the Unreal side from its source.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_crash_test.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_crash_test"; then echo "FAIL: air_crash_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_crash_test" "$ROOT/Content/Effects" > "$OUT/air_crash_test.txt" \
+    && "$OUT/air_crash_test" --source "$SRC" >> "$OUT/air_crash_test.txt"; then
+    echo "pass: an aircraft that crashes goes up in her petrol and burns under her own smoke ($C)"
+  else
+    echo "FAIL: an aircraft that crashes ($C; $OUT/air_crash_test.txt):"
+    grep "FAIL" "$OUT/air_crash_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- What a round leaves on the aircraft it strikes (battle-fx-air-strike.json, 25 December 2026; AIR-SCENE.md item 192).
+# air_strike_test: a shell's flash, fire and smoke stay behind where she was struck, the hole trails smoke, sheets of skin fly
+# off and all of it is gone in four seconds; a bullet's is small and pale; a ship's shells burst as shells; from far off a few
+# pieces; a long fight fits in the kit's room; without its recipe or filmed smoke to the byte as before; and the Unreal side.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_strike_test.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_strike_test"; then echo "FAIL: air_strike_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_strike_test" "$ROOT/Content/Effects" > "$OUT/air_strike_test.txt" \
+    && "$OUT/air_strike_test" --source "$SRC" >> "$OUT/air_strike_test.txt"; then
+    echo "pass: a shell that strikes an aircraft bursts in fire and torn smoke and tears off her skin ($C)"
+  else
+    echo "FAIL: what a round leaves on the aircraft it strikes ($C; $OUT/air_strike_test.txt):"
+    grep "FAIL" "$OUT/air_strike_test.txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/engine-out"
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/engine-out/tight-bremen-b17.txt" || { echo "FAIL: with flyEngineOut on, Bremen's tight box ($OUT/engine-out/tight-bremen-b17.txt)"; STATUS=1; }
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/engine-out/tight-oahu.txt" || { echo "FAIL: with flyEngineOut on, Oahu's tight box ($OUT/engine-out/tight-oahu.txt)"; STATUS=1; }
@@ -1009,6 +1072,23 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: painted aircraft packs ($C; $OUT/air_skins_test.txt):"
     grep "FAIL" "$OUT/air_skins_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- And the same aircraft past 300 m (AIR-SCENE.md item 190a, release 2, 25 December 2026; Brian: "find ways to make the
+# graphics in the game better but also removing waste"; the row flyFarPaint). air_far_test, over every pack
+# tools/plane-skins/far.py has written into Content/Models/Hull/Far, each of its three levels with paint laid as the game
+# lays it: her outline kept to two pixels, her panes dark, a star on one side of a wing there alone, whole and over her skin;
+# the levels by distance; and the scene's side read from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_far_test.cpp" -o "$OUT/air_far_test"; then echo "FAIL: air_far_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_far_test" "$ROOT/Content" "$SRC" > "$OUT/air_far_test.txt"; then
+    echo "pass: painted aircraft past 300 m keep their outline, paint and stars at every level ($C)"
+  else
+    echo "FAIL: painted aircraft past 300 m ($C; $OUT/air_far_test.txt):"
+    grep "FAIL" "$OUT/air_far_test.txt" || true
     STATUS=1
   fi
 done
@@ -1286,7 +1366,8 @@ for C in "$CXX" clang++; do
 done
 # ---- A target on land at a winter noon (AIR-SCENE.md item 168, release 2, 24 December 2026). air_noon_ground_test: the light the
 # flat country gets from a sun 4 to 90 degrees up; the scraps of cloud in the break over the target, rags and no longer balls of
-# cotton, over 40 skies; and the scene's side, read from its source. A few seconds. Built and run with clang++ too where it is. ----
+# cotton, over 40 skies; the small clouds at sea, domed and on no plate, over 20 (item 194); a deck's hills and valleys, thick and thin, over 36
+# (item 197), and the same past the drawn tiles over 8 (item 198); and the scene's side, read from its source. A few seconds. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_noon_ground_test.cpp" \
@@ -1318,6 +1399,25 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The water the ships make under an air battle (AIR-SCENE.md item 196, release 2, 25 December 2026). air_wakes_test: a ship's way
+# and her wake (AirWakes.h), how she loses them, the recorded fleet at Midway with its foam on it, and the scene's side, read from
+# its source. It runs in a second; built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_wakes_test.cpp" "$SRC/Battle/AirWakes.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/FleetWake.cpp" \
+    "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_wakes_test"; then echo "FAIL: air_wakes_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_wakes_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_wakes_test.txt" \
+    && "$OUT/air_wakes_test" --source "$SRC" >> "$OUT/air_wakes_test.txt"; then
+    echo "pass: the water the ships make under an air battle ($C)"
+  else
+    echo "FAIL: the water the ships make under an air battle ($C; $OUT/air_wakes_test.txt):"
+    grep "FAIL" "$OUT/air_wakes_test.txt" || true
+    STATUS=1
+  fi
+done
+
 # ---- A ship that is struck in an air battle (AIR-SCENE.md item 171, release 2, 25 December 2026). air_ship_rock_test: how she
 # heels, pitches and shudders, by her own weight (ShipRock.h); the deck, planks and plates torn off her, up over her masts and
 # down into the sea; every other burst as it was, to the byte; and the scene's side, read from its source. About 20 seconds. Built

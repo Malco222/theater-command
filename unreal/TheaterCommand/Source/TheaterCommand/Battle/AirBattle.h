@@ -5,6 +5,10 @@
 #include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
+
+#include <string>
+#include <vector>
+
 #include "Tasks/Task.h"
 #include "AirBattle.generated.h"
 
@@ -32,6 +36,7 @@ namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; stru
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
+namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/DeepSound.h: the row "deepsound")
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
@@ -39,6 +44,7 @@ class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
+struct FAirDeckTops;
 struct FAirHomeMade;
 struct FAirTownMade;
 struct FTheaterPuffFrame;
@@ -182,6 +188,13 @@ public:
 	// off none of it is called. ----
 	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
 	static bool ClearHudOn();
+	/** (release 2, the row flyStraightIn; off, none of it does anything) FilmCuts: the opening film is over, or he has ended
+	 * it, with the formations still apart, so the battle goes to where they meet behind a blink of black. FilmStep, each
+	 * frame after the cut's own step: under the whole black the film is put away with no glide. StraightOn, after the
+	 * show's own step: the hidden stretch flown on, as far as one frame has time for. */
+	bool FilmCuts() const;
+	void FilmStep();
+	void StraightOn();
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);
@@ -244,7 +257,19 @@ private:
 	{
 		TSharedPtr<FSkinKind> Of;
 		TArray<UMaterialInstanceDynamic*> Inks, Worn;
+		bool bTwoSheets = true;
 	};
+	/** The row "flyFarPaint" (AirBattleFar.inl, Battle/AirFar.h): a painted type past 300 m in a nation's colours, her far skin,
+	 * its inks in AirFar::Part's order, how far she reaches to one side and whether her second sheet is her own (AirFar::Make);
+	 * and one of the battle's shapes of her with its paint on, a mesh a level. What they point to is kept by FarKept. */
+	struct FFarSet
+	{
+		TSharedPtr<const AirHull::FPack, ESPMode::ThreadSafe> Pack;
+		TArray<UMaterialInstanceDynamic*> Inks;
+		double Half = 24.0;
+		bool bTwoSheets = true;
+	};
+	struct FFarPaint;
 	/** What each aircraft's mesh was made as; whether it has a far shape (section 0) and its near one made (section 1),
 	 * and which is shown. */
 	struct FPlaneMade
@@ -311,6 +336,11 @@ private:
 		 * motion (bWas false: not drawn the frame before). */
 		bool bCopy = false;
 		bool bLight = false;
+		/** (the row "flyFarPaint") Her shape painted past 300 m (null: not a painted aircraft), the level she was last drawn at
+		 * (-1: none yet), and whether her own mesh is shown beside her copy for a stopped airscrew's blades alone. */
+		TSharedPtr<FFarPaint> Far;
+		int32 FarLevel = -1;
+		bool bBlades = false;
 		FTransform Was;
 		bool bWas = false;
 		/**
@@ -381,6 +411,11 @@ private:
 		TArray<FTransform> Before;
 		/** Its mesh carries its airscrews' haze (the row "flyPropSpin"): sorted as ScrewSort. */
 		bool bHaze = false;
+		/** (the row "flyFarPaint") The numbers its material reads of each copy, how many a place, and whose each place has now:
+		 * sent again only where another aircraft takes it. */
+		int32 Numbers = 0;
+		TArray<float> Own;
+		TArray<int32> Sent;
 	};
 	TMap<FString, FPlaneCopies> PlaneCopies;
 	/** The copies' meshes, by shape and level ("<shape>|far", "<shape>|light"; null kept where none can be made); and
@@ -396,8 +431,11 @@ private:
 	/** The mesh of an aircraft's shape (ShapeKey) at a level: its far shape, or its light one (made the first time). */
 	UStaticMesh* PlaneStill(const FString& Shape, bool bLight);
 	/** The copies under Key (an aircraft's "<shape>|far|shadow", "<shape>|light|plain"; "bomb", "torpedo"): made the
-	 * first time, of Mesh on Ink, casting shadows or not, hidden until one is placed. */
-	FPlaneCopies* CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink);
+	 * first time, of Mesh on Ink, casting shadows or not, hidden until one is placed. Name: the component's (those on their
+	 * mesh's own inks, Ink null, are given one); Numbers: how many go with each copy. */
+	FPlaneCopies* CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink, const TCHAR* Name = nullptr, int32 Numbers = 0);
+	/** An aircraft from her own mesh to a copy: her near shape put by, the mesh, its airscrews and her strikes hidden. */
+	void OffOwnMesh(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	/** AS2: the bombs and torpedoes falling, copies of one mesh each (made the first time), not rods laid afresh in the
 	 * small things' mesh every frame; and the air clock as last drawn, for each one's place a frame before. */
 	/** The row "flyBombLook": the copies of a real bomb or torpedo (Battle/AirBombs.h's Kinds, by its place there), its
@@ -868,6 +906,12 @@ private:
 	TArray<TObjectPtr<UObject>> SkinKept;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SkinPane;
+	/** The painted aircraft past 300 m (the row "flyFarPaint"): each nation's inks of a type there, and each shape's meshes by
+	 * its paint's key (null: asked for, and not to be had); and what they hold. Empty with State->FarPaintOn off. */
+	TMap<FString, TSharedPtr<FFarSet>> FarSets;
+	TMap<FString, TSharedPtr<FFarPaint>> FarPaints;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> FarKept;
 	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
 	 * alike), not M_MapSurface's. */
 	bool bPlaneInksAir = false;
@@ -1000,6 +1044,14 @@ private:
 	/** Each formation's engines, by group, and the kind of loop each was chosen as (B-17, fourEngined, ...). */
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UAudioComponent>> Engines;
+	/** (Row "deepsound".) The loops of what burns: the ships, by their numbers, and the cities, by their first fire's. */
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> ShipFireLoops;
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> CityFireLoops;
+	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships, at its own Volume. */
+	struct FAboard { TWeakObjectPtr<UAudioComponent> Player; int32 Ship; double Along; float Volume; bool bHull; };
+	TArray<FAboard> Aboard;
 	TMap<int32, FName> EngineKind;
 	/** The mix's distance families, by name (mix.json distance). */
 	UPROPERTY()
@@ -1064,6 +1116,10 @@ private:
 	bool bCloseOffBall = false;
 	/** A fuel ball of AcrossMetres goes up at At (world): kept for rule 13. */
 	void NoteFuelBall(const FVector& At, double AcrossMetres);
+	/** An aircraft, or a piece of one, that came down at At (world): what goes up there and the fire she lies in, out of the
+	 * filmed smoke (AIR-SCENE.md item 191). Struck: what is there, BombGround's word. False, and nothing drawn, where the kit has
+	 * none of it: the caller draws it as before. */
+	bool WreckBurns(FBattleEffects* Kit, double Now, const AirShow::Fx& E, const FVector& At, const FString& Struck);
 	/** How far inside a living fuel ball's reach the world point At is (world units; 0 or less: clear), its reach
 	 * widened by Extra (world units). */
 	double IntoFuelBall(const FVector& At, double Extra = 0.0) const;
@@ -1082,9 +1138,14 @@ private:
 	/** Which kit each running gun and trail is in: chosen where it starts, a trail carried into the other kit as it
 	 * passes the clouds' base (its kind and span kept to start it there). */
 	/** A lit trail: the kit it is in, its kind and span, and when its kind began (on the air clock), so that passing
-	 * from one kit to the other it carries on at its full look. */
-	struct FTrailOn { FBattleEffects* Kit = nullptr; FString Kind; float Span = 0.0f; double KindT = 0.0; };
+	 * from one kit to the other it carries on at its full look. From: the kit it was handed over by, if it was. */
+	struct FTrailOn { FBattleEffects* Kit = nullptr; FString Kind; float Span = 0.0f; double KindT = 0.0; FBattleEffects* From = nullptr; };
 	TMap<int32, FTrailOn> TrailKits;
+	/** Smoke passing the clouds' base goes on in the other kit as one line (FBattleEffects::TrailTake); "-TheaterAirOldTrailEnds":
+	 * stopped in the one and started in the other, as before (false: do that). On.Kit says which has it now. Logged
+	 * once a battle, the first that passes. */
+	bool HandTrail(FTrailOn& On, FBattleEffects& To, double Now, int32 Key, const FVector& At, const FVector& Velocity);
+	int32 TrailsHanded = 0;
 	TMap<int32, FBattleEffects*> GunKits;
 	/** Each aircraft's nation (by its key), for its tracers' colour. */
 	TMap<int32, FString> GunNations;
@@ -1106,7 +1167,7 @@ private:
 	double ShipGunHeardAt = -10.0; // a ship's heavy gun's last boom heard
 	/** The bombs landing heard (BombHit): when the last stick take began and how far off it was, and the last crump. */
 	double StickHeardAt = -10.0, StickHeardMetres = 0.0, CrumpHeardAt = -10.0;
-	struct FLater { double At; FName Name; FVector Where; FName Family; float Volume; float Cut; float From; };
+	struct FLater { double At; FName Name; FVector Where; FName Family; float Volume; float Cut; float From; double BigWithin = 0.0; };
 	TArray<FLater> Later;
 	TSet<FName> SoundsMissing;
 	// The sound director's release 2 air sound (Brian, 21 November 16:20Z: "lets work on the sound effects more",
@@ -1167,6 +1228,13 @@ private:
 	bool bScoreBegun = false, bScoreContact = false, bScoreEnded = false;
 	double ScoreWantDb = 0.0, ScoreShownDb = 0.0, ScoreRampDbPerS = 10.0, LullSince = -1.0;
 	void BattleScore(double Real);
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music, in place of the pieces above, and its
+	 * background; null with both off. FlakHeat: how thick the bursts have been these last seconds, FlakTold how many the
+	 * show has made so far; StreamWhole: the most bombers seen in formation. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	double FlakHeat = 0.0;
+	int32 FlakTold = 0, StreamWhole = 0;
+	void PlaySoundtrack(double Real);
 	/** An aircraft's own engine loop by its model (mix.json air.loops), its kind's when its own is not in the game. */
 	FString EngineLoop(const FString& Model);
 	/** The sound director's mix (Content/Data/Sound/mix.json). */
@@ -1326,6 +1394,23 @@ private:
 	TObjectPtr<UProceduralMeshComponent> DeckSheet;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DeckSheetInk;
+	/** The same hills and gaps as the drawn tiles have, on that sheet from where the tiles end out to 80 km (AIR-SCENE.md
+	 * item 198): two flat rings round the eye, the cloud and the sun on it, each with a picture of the whole laid square
+	 * that repeats as the square does (AirSky::FarTopsOf). Painted aside once a battle (AskDeckTops), laid when it is done
+	 * (LayDeckTops), and moved with the eye 60 m at a time, the picture staying where it is over the ground (DeckTopsAt). */
+	void AskDeckTops();
+	void LayDeckTops();
+	void DeckTopsAt(const FVector& EyeWorld, double Over);
+	TSharedPtr<FAirDeckTops, ESPMode::ThreadSafe> DeckTopsMade;
+	TFuture<void> DeckTopsPainting;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> DeckTops[2];
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> DeckTopsInk[2];
+	UPROPERTY()
+	TObjectPtr<UTexture2D> DeckTopsSheet[2];
+	FVector2D DeckTopsAt60 = FVector2D(1.0e12, 1.0e12);
+	double DeckTopsShown = -1.0;
 	/** A clear day's thin cirrus 8 to 10 km up, in streaks along the wind aloft, and the odd grey rain shaft under a
 	 * heavy day's biggest clouds (the art director, 22:37Z: the kinds of day differ in character). */
 	void LayCirrus();
@@ -1426,8 +1511,35 @@ private:
 	void AimEye(double Real);
 	void PlaceTags();
 	/** A one-shot at a world point, in a distance family of the mix; After: held that many real seconds; Cut: only the first seconds of the take. */
-	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take. */
-	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f);
+	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take.
+	 * BigWithin: a big moment when it is heard this near, metres, whatever its name (row "deepsound"; 0: none). */
+	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f, double BigWithin = 0.0);
+	/** The take itself begun now; Moment is the name it was asked for by, which the mix's big moments go by. */
+	UAudioComponent* SoundNow(const TCHAR* Take, const TCHAR* Moment, const FVector& Where, const TCHAR* Family, float Volume, float Cut, float From, float Priority, double BigWithin);
+	// ---- The row "deepsound" (Battle/AirBattleDeep.cpp): with it off none of these is reached, or returns at once. ----
+	/** The deep mix's air rows read, once as the battle opens. */
+	void DeepOpen(const FString& MixText);
+	/** One of a row's takes, after its flash: false where the row gives none and today's take is to play. */
+	bool SoundDeep(const DeepSound::Choice* Row, const FVector& Where, const TCHAR* Family);
+	/** A bomb of Weight kilograms or a torpedo striking a ship: false where today's sound is to play. */
+	bool SoundShipHit(int32 Ship, const std::string& What, double Weight, const FVector& Where);
+	/** Each frame, the loops of the ships and the cities that burn; and their end. */
+	void DeepFires();
+	/** (shipLightGuns, Battle/ShipGunSound.h.) Each frame: the takes of the ships' light guns due now begun, and those of a
+	 * battery fallen silent let go. */
+	void LightGunsHeard();
+	void DeepLoops(const DeepSound::Blaze& Burn, const std::vector<DeepSound::Fire>& Alight, TMap<int32, TObjectPtr<UAudioComponent>>& Loops);
+	void DeepEnd();
+	// ---- The row "shipalarm" (Battle/ShipAlarm.h; Battle/AirBattleAlarm.cpp): off, both return at once. ----
+	/** The ships' alarms read, once as the battle opens. */
+	void AlarmOpen(const FString& MixText);
+	/** (Row "armsound", Battle/ArmsSound.h; AirBattleDeep.cpp.) The aircraft's guns' deeper takes and the crash of two
+	 * aircraft, read and fetched as the battle opens; the row off, nothing. */
+	void ArmsOpen(const FString& MixText);
+	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
+	void ShipAlarms();
+	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
+	bool DeepMoment(const FVector& Where, double BigWithin);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
 	/** (release 2, the crew radio) A crew's line by its take's name, from /Game/Campaign/Sounds/Radio (Tools/build_sounds.py
 	 * brings Sounds/Radio in); null when it is not there. */
@@ -1608,6 +1720,19 @@ private:
 	TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> SkinOwnOf(const FPlaneMade& Made, int32 Key) const;
 	bool SkinOwnInks(int32 Key, TArray<UMaterialInterface*>& Inks, const UStaticMesh*& Body);
 	void SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const;
+	/** The share of the raid's dirt she wears (AirHullKinds::DirtOf), by her key. */
+	int32 SkinShare(int32 Key) const;
+	/** The row "flyFarPaint" (AirBattleFar.inl): read as a battle opens; a painted shape's inks past 300 m; its paint begun on a
+	 * thread of the painters' (null: she is drawn there as before), and made a mesh a frame; an aircraft drawn so for this frame,
+	 * as a copy (false: not ready, or not one of them); her own mesh whole again, after showing a stopped airscrew's blades alone;
+	 * and whether she stays close to for the strikes on her, which are laid on her near skin. */
+	void FarPaintRead();
+	TSharedPtr<FFarSet> FarSetFor(const FString& Shape);
+	TSharedPtr<FFarPaint> FarPaint(const FString& Shape);
+	void FarTick();
+	bool FarDraw(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, const FTransform& Now, double Seen, bool bStopped);
+	void FarBladesOff(FPlaneMade& Made, UProceduralMeshComponent* Mesh);
+	bool FarStruck(const FPlaneMade& Made, int32 Key) const;
 	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
 	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
 	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
@@ -1617,6 +1742,10 @@ private:
 	 * being near costs her draws alone; and the keys of those of them drawn close to this frame, in order, the nearest of
 	 * each lot (AirNearest::Take, before the frame's aircraft are drawn). */
 	bool NearShared(const FPlaneMade& Made) const;
+	/** How far off she is for that: as far as she looks through the eye's lens where her meshes are shared, else as she is
+	 * (AirNearest::Seen); and how much this frame's lens enlarges, 1 with -TheaterAirNoNearLens. */
+	double NearAway(const FPlaneMade& Made, double Away) const;
+	double NearLens = 1.0;
 	void NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt);
 	std::vector<int> NearKeys;
 	bool bNearRoomSaid = false;

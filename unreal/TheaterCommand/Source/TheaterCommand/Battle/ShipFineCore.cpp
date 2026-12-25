@@ -87,6 +87,121 @@ namespace ShipFineCore
 		return Out;
 	}
 
+	uint32_t LeaveOut(Mesh& Of, const std::vector<std::pair<uint32_t, uint32_t>>& Runs)
+	{
+		std::vector<uint8_t> Out(Of.Points, 0);
+		for (const std::pair<uint32_t, uint32_t>& Run : Runs)
+		{
+			const size_t From = std::min<size_t>(Run.first, Out.size()), To = std::min<size_t>(From + Run.second, Out.size());
+			std::fill(Out.begin() + static_cast<std::ptrdiff_t>(From), Out.begin() + static_cast<std::ptrdiff_t>(To), static_cast<uint8_t>(1));
+		}
+		// (the groups lie one after another in Index, and still do after)
+		size_t Kept = 0;
+		for (Range& Group : Of.Groups)
+		{
+			const size_t From = Group.FirstIndex, To = From + Group.Indices;
+			Group.FirstIndex = static_cast<uint32_t>(Kept);
+			for (size_t K = From; K + 2 < To; K += 3)
+			{
+				if (Out[Of.Index[K]] && Out[Of.Index[K + 1]] && Out[Of.Index[K + 2]])
+				{
+					continue;
+				}
+				for (size_t C = 0; C < 3; ++C)
+				{
+					Of.Index[Kept++] = Of.Index[K + C];
+				}
+			}
+			Group.Indices = static_cast<uint32_t>(Kept) - Group.FirstIndex;
+		}
+		const uint32_t Gone = static_cast<uint32_t>((Of.Index.size() - Kept) / 3);
+		Of.Index.resize(Kept);
+		Of.Triangles -= std::min(Of.Triangles, Gone);
+		return Gone;
+	}
+
+	uint32_t EvenShade(Mesh& Of)
+	{
+		const size_t Count = Of.Points;
+		if (Of.Shade.size() != Count || Of.At.size() != Count * 3 || Of.Facing.size() != Count * 3)
+		{
+			return 0;
+		}
+		auto Apart2 = [&](uint32_t A, uint32_t B)
+		{
+			double Sum = 0.0;
+			for (size_t K = 0; K < 3; ++K)
+			{
+				const double D = static_cast<double>(Of.At[A * size_t(3) + K]) - static_cast<double>(Of.At[B * size_t(3) + K]);
+				Sum += D * D;
+			}
+			return Sum;
+		};
+		auto OnePlate = [&](uint32_t A, uint32_t B)
+		{
+			int Dot = 0;
+			for (size_t K = 0; K < 3; ++K)
+			{
+				Dot += static_cast<int>(Of.Facing[A * size_t(3) + K]) * static_cast<int>(Of.Facing[B * size_t(3) + K]);
+			}
+			return Dot > 15322; // (0.95 of 127 by 127)
+		};
+		// Every side of a triangle that is long and lies in one plate, from both its ends.
+		auto EachSide = [&](auto&& Do)
+		{
+			for (size_t T = 0; T + 2 < Of.Index.size(); T += 3)
+			{
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const uint32_t A = Of.Index[T + C], B = Of.Index[T + (C + 1) % 3];
+					if (Apart2(A, B) > ShadeFar * ShadeFar && OnePlate(A, B))
+					{
+						Do(A, B);
+						Do(B, A);
+					}
+				}
+			}
+		};
+		std::vector<uint32_t> First(Count + 1, 0);
+		EachSide([&](uint32_t A, uint32_t) { ++First[A + size_t(1)]; });
+		for (size_t K = 0; K < Count; ++K)
+		{
+			First[K + 1] += First[K];
+		}
+		std::vector<uint32_t> FarOnes(First[Count]), Next(First.begin(), First.end() - 1);
+		EachSide([&](uint32_t A, uint32_t B) { FarOnes[Next[A]++] = B; });
+		std::vector<uint8_t> Evened = Of.Shade, Theirs;
+		uint32_t Lifted = 0;
+		for (uint32_t K = 0; K < Of.Points; ++K)
+		{
+			const size_t Many = First[K + size_t(1)] - First[K];
+			if (Many < 2)
+			{
+				continue;
+			}
+			Theirs.clear();
+			double Long = 0.0;
+			for (size_t N = 0; N < Many; ++N)
+			{
+				const uint32_t There = FarOnes[First[K] + N];
+				Theirs.push_back(Of.Shade[There]);
+				Long += std::sqrt(Apart2(K, There));
+			}
+			// (the lower quarter of them, so that a dark edge that runs on past this point counts as one)
+			const size_t Quarter = (Many - 1) / 4;
+			std::nth_element(Theirs.begin(), Theirs.begin() + static_cast<std::ptrdiff_t>(Quarter), Theirs.end());
+			const double Around = Theirs[Quarter], Own = Of.Shade[K];
+			if (Around - Own < ShadeLeast * 255.0)
+			{
+				continue;
+			}
+			Evened[K] = static_cast<uint8_t>(std::lround(Around - (Around - Own) * std::min(1.0, ShadeReach * static_cast<double>(Many) / Long)));
+			++Lifted;
+		}
+		Of.Shade.swap(Evened);
+		return Lifted;
+	}
+
 	size_t PackedHead(const uint8_t* File, size_t Bytes, uint32_t& OutUnpacked)
 	{
 		OutUnpacked = 0;
@@ -250,6 +365,34 @@ namespace ShipFineCore
 			Metal.push_back(In(Steel, Name));
 			Coat.push_back(In(Coated, Name));
 			Planks.push_back(Name == "planks");
+		}
+	}
+
+	void Paints::ForTheAir(const std::vector<std::string>& PaintNames)
+	{
+		constexpr float Darkest = 0.09f, Palest = 0.125f; // (how bright a deck may be: left alone below the first, never above the second)
+		constexpr float Hue = 0.65f, Marks = 0.5f;  // (how much of the wood's colour is kept, and of the red's and the white's light)
+		for (size_t K = 0; K < Colours.size() && K < PaintNames.size(); ++K)
+		{
+			ShipPaintCore::Linear& Of = Colours[K];
+			const std::string& Name = PaintNames[K];
+			if (Name == "red" || Name == "white" || Name == "line")
+			{
+				Of.R *= Marks;
+				Of.G *= Marks;
+				Of.B *= Marks;
+				continue;
+			}
+			const float Bright = 0.2126f * Of.R + 0.7152f * Of.G + 0.0722f * Of.B;
+			if ((Name != "planks" && Name != "flight") || Bright <= Darkest)
+			{
+				continue;
+			}
+			const float Now = Darkest + (Palest - Darkest) * (1.0f - std::exp((Darkest - Bright) / (Palest - Darkest)));
+			for (float* Part : { &Of.R, &Of.G, &Of.B })
+			{
+				*Part = Now * (1.0f + Hue * (*Part / Bright - 1.0f));
+			}
 		}
 	}
 

@@ -31,6 +31,8 @@ namespace
 		TEXT("1: burning vehicles, wrecks and houses in a land battle carry moving pictures of a real fuel fire. 0: the drawn tongues."));
 	TAutoConsoleVariable<int32> ShellFilmSwitch(TEXT("tc.Battle.ShellFilm"), 0,
 		TEXT("Release 2 (the row shellfilm): a land battle's shells and bombs that burst in the ground as moving pictures of a simulated burst (FBattleEffects::OfferFilmFires; needs M_LandFilm). 0: drawn piece by piece."));
+	TAutoConsoleVariable<int32> CloseSmokeSwitch(TEXT("tc.Battle.CloseSmoke"), 0,
+		TEXT("Release 2 (the row nearsmoke): 1: filmed smoke and shell bursts so close to the lens that a dot of their picture is wider than a pixel are rolled by eddies smaller than a dot (CloseBy in M_LandFire and M_LandFilm). 0: the picture's own dots."));
 	TAutoConsoleVariable<int32> AirFireSwitch(TEXT("tc.Battle.AirFire"), 0,
 		TEXT("1: a burning engine's or tank's flame in an air battle is a moving picture of a fire in the slipstream. 0: the drawn tongues."));
 }
@@ -226,6 +228,7 @@ void FBattleEffects::End()
 	bFilmFires = bNoFilmFires = bFilmBursts = bNoFilmBursts = false;
 	Holder.Reset();
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
+	LampShine = UsualLampShine;
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
@@ -384,7 +387,7 @@ UPointLightComponent* FBattleEffects::MakeLamp(AActor* Owner, USceneComponent* P
 	Lamp->SetCastShadows(false);
 	Lamp->IntensityUnits = ELightUnits::Candelas;
 	Lamp->bUseInverseSquaredFalloff = true;
-	Lamp->SetSpecularScale(0.1f);
+	Lamp->SetSpecularScale(LampShine);
 	Lamp->SetIntensity(0.0f);
 	Lamp->RegisterComponent();
 	Lamp->SetVisibility(false);
@@ -396,10 +399,8 @@ void FBattleEffects::LampsByRule()
 	// (the look review of 25 November: under a scene's rule (the sea's) a lamp is a gun flash of 6,600 to 58,000 cd
 	// reaching 115 to 360 m and lit for 6 to 12 frames. Lumen's surface cache is lit over several frames and cannot
 	// follow it: it would cost GPU time and leave an after-glow on hulls and water. So such lamps light directly
-	// only, and put nothing into the volumetric fog. Nor any shine: on the sea's smooth face the point of a lamp that
-	// strong stood as a ruled line of white dashes under a burning ship (the Mac's pictures of 24 December). Lamps made
-	// without a rule (ground, air) are never touched: the engine's defaults, 1 and 1, and MakeLamp's 0.1, as ever; a rule
-	// taken back to the default puts them back)
+	// only, and put nothing into the volumetric fog. Lamps made without a rule (ground, air) are never touched: the
+	// engine's defaults, 1 and 1, as ever; a rule taken back to the default puts them back. Their shine is SetLampShine's)
 	const float Indirect = AskedRule.Asks() ? 0.0f : 1.0f;
 	for (int32 Index = 0; Index < LampsInUse; ++Index)
 	{
@@ -407,7 +408,18 @@ void FBattleEffects::LampsByRule()
 		{
 			LampLights[Index]->SetIndirectLightingIntensity(Indirect);
 			LampLights[Index]->SetVolumetricScatteringIntensity(Indirect);
-			LampLights[Index]->SetSpecularScale(0.1f * Indirect);
+		}
+	}
+}
+
+void FBattleEffects::SetLampShine(float Share)
+{
+	LampShine = FMath::Clamp(Share, 0.0f, 1.0f);
+	for (TWeakObjectPtr<UPointLightComponent>& Lamp : LampLights)
+	{
+		if (Lamp.IsValid())
+		{
+			Lamp->SetSpecularScale(LampShine);
 		}
 	}
 }
@@ -492,11 +504,27 @@ void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, co
 	});
 }
 
-void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground)
+void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()
 	{
-		Core.Skip(Time(), ToFx(WorldAt), ToFxWay(Heading), Named(Ground).c_str());
+		Core.Skip(Time(), ToFx(WorldAt), ToFxWay(Heading), Named(Ground).c_str(), Named(Nation).c_str());
+	});
+}
+
+void FBattleEffects::BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.BowSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
+void FBattleEffects::WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.WaterAboard(Time(), ToFx(WorldAt), ToFx(Goes), AfterSeconds, TopMetres);
 	});
 }
 
@@ -516,11 +544,19 @@ void FBattleEffects::VehicleDust(int32 Id, const FVector& SocketAt, const FVecto
 	});
 }
 
-void FBattleEffects::Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground)
+void FBattleEffects::Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()
 	{
-		Core.Shots(Time(), Gun, ToFx(From), ToFx(To), Named(Weapon).c_str(), Rounds, PerSecond, Named(Ground).c_str());
+		Core.Shots(Time(), Gun, ToFx(From), ToFx(To), Named(Weapon).c_str(), Rounds, PerSecond, Named(Ground).c_str(), Named(Nation).c_str());
+	});
+}
+
+void FBattleEffects::SolidShot(const FVector& From, const FVector& To, float Seconds, const FString& Nation)
+{
+	Do([=, this]()
+	{
+		Core.SolidShot(Time(), ToFx(From), ToFx(To), Seconds, Named(Nation).c_str());
 	});
 }
 
@@ -571,6 +607,24 @@ void FBattleEffects::TrailStop(int32 Id, bool bGoesOn)
 	{
 		Core.TrailStop(Id, bGoesOn);
 	});
+}
+
+TheaterFx::Battle::Handover FBattleEffects::TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity)
+{
+	// (the two kits' cores read each other's trail: only on this thread, with neither of them at its frame on a worker)
+	if (!IsReady() || !From.IsReady() || bDrawing || From.bDrawing)
+	{
+		return TheaterFx::Battle::Handover::No;
+	}
+	return Core.TrailTake(From.Core, Now, Id, ToFx(At), ToFx(Velocity));
+}
+
+void FBattleEffects::TrailTell(FBattleEffects& From, int32 Id)
+{
+	if (IsReady() && From.IsReady() && !bDrawing && !From.bDrawing)
+	{
+		Core.TrailTell(From.Core, Id);
+	}
 }
 
 void FBattleEffects::VapourMove(double Now, int32 Key, const FVector& At, const FVector& Velocity, float Strength, const TArray<FVector>& Engines, float Cover, float SpanMetres)
@@ -698,6 +752,7 @@ void FBattleEffects::HullSmoke(int32 Id, const FHullMouth& Mouth)
 		Is.Seconds = Mouth.Seconds;
 		Is.Over = Mouth.Over;
 		Is.Out = Mouth.Out;
+		Is.Climbs = Mouth.Climbs;
 		Is.bFire = Mouth.bFire;
 		Core.HullSmoke(Time(), Id, Is);
 	});
@@ -767,6 +822,19 @@ void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const 
 	});
 }
 
+void FBattleEffects::AirCrash(int32 Id, const FVector& WorldAt, float SpanMetres, const FVector& Velocity, const FString& Ground, const FString& Kind, double UntilSeconds)
+{
+	Do([=, this]()
+	{
+		Core.AirCrash(Time(), Id, ToFx(WorldAt), SpanMetres, ToFx(Velocity), Named(Ground).c_str(), Named(Kind).c_str(), UntilSeconds);
+	});
+}
+
+bool FBattleEffects::HasAirCrash(const FString& Kind) const
+{
+	return Core.HasAirCrash(Named(Kind).c_str());
+}
+
 void FBattleEffects::BurnOut(int32 Id, float OverSeconds, const FString& How)
 {
 	Do([=, this]()
@@ -804,6 +872,22 @@ void FBattleEffects::SteamMove(int32 Id, const FVector& WorldAt, const FVector& 
 	Do([=, this]()
 	{
 		Core.SteamMove(Time(), Id, ToFx(WorldAt), ToFxWay(Way), ToFx(Velocity));
+	});
+}
+
+void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce);
+	});
+}
+
+void FBattleEffects::PlumeGone(double Now, int32 Id, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumeGone(Now, Id, bAtOnce);
 	});
 }
 
@@ -891,6 +975,30 @@ bool FBattleEffects::OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
 	Long = FVector2D(A.X, A.Y);
 	Wide = FVector2D(B.X, B.Y);
 	return true;
+}
+
+void FBattleEffects::SetSeaTakesFoam(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetSeaTakesFoam(bOn);
+	});
+}
+
+bool FBattleEffects::TakeSeaFoam(TArray<FFoamLeft>& Into)
+{
+	Into.Reset();
+	if (!IsReady() || bDrawing)
+	{
+		return false;
+	}
+	std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+	Core.TakeSeaFoam(Left);
+	for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+	{
+		Into.Add(FFoamLeft{ FVector(Is.At.X, Is.At.Y, Is.At.Z) * UnitsPerMetre, Is.Born, Is.Reach, Is.Down, Is.Lasts, Is.bBoil });
+	}
+	return Into.Num() > 0;
 }
 
 void FBattleEffects::SmokeScreen(const FVector& WorldAt, float AcrossMetres, float Seconds, const FString& Kind, int32 Id)
@@ -1156,17 +1264,28 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of a ship's debris in this material, so it is flat pieces as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
 	}
+	// (what a hit in the sea flings out on every side, the row seafling: the sea battle's and the air battle's columns alike)
+	FString Flings;
+	const bool bFlingAsked = bColumns && FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaFling="), Flings, false) && Flings == TEXT("1");
+	const bool bFling = bFlingAsked && Instance->K2_GetTextureParameterValue(TEXT("Fling")) != nullptr;
+	if (bFlingAsked && !bFling)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of flung water in this material, so columns stand as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+	}
 	Mesh->SetMaterial(0, Instance);
 	Ink = Instance;
 	bFilmInk = true;
+	bFilmedWater = bColumns;
+	bFilmedFling = bFling;
 	Do([=, this]()
 	{
 		Core.SetFilm(true, true);
 		Core.SetFilmWater(bColumns);
+		Core.SetFilmFling(bFling);
 		Core.SetFilmWreck(bWreck);
 	});
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s)"), *Film->GetName(),
-		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s%s)"), *Film->GetName(),
+		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bFling ? TEXT(", with water flung out on every side") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
 	return true;
 }
 
@@ -1195,6 +1314,7 @@ bool FBattleEffects::HangInk(UMaterialInterface* Base)
 		Mesh->SetMaterial(Section, Instance);
 	}
 	Ink = Instance;
+	bCloseInk = false; // (the material's own; ReadFilmFires asks again)
 	return true;
 }
 
@@ -1220,6 +1340,12 @@ void FBattleEffects::ReadFilmFires()
 		return;
 	}
 	const bool bLand = FilmFires == EFilmFires::Land;
+	const bool bClose = bLand && CloseSmokeSwitch.GetValueOnGameThread() != 0;
+	if (bClose != bCloseInk && Ink.IsValid())
+	{
+		bCloseInk = bClose;
+		Ink->SetScalarParameterValue(TEXT("CloseBy"), bClose ? 1.0f : 0.0f); // (a material without the number passes it by)
+	}
 	const bool bFires = !bNoFilmFires && (bLand ? LandFireSwitch : AirFireSwitch).GetValueOnGameThread() != 0;
 	const bool bBursts = bLand && !bNoFilmBursts && ShellFilmSwitch.GetValueOnGameThread() != 0;
 	if (bFires == bFilmFires && bBursts == bFilmBursts)
@@ -1500,6 +1626,12 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 		return false;
 	}
 	ReadFilmFires();
+	if (TheaterSpeed::BriskPuffs() != Core.Brisk())
+	{
+		// (between two Draws, on this thread: no task is running. The same picture either way)
+		Core.SetBrisk(!Core.Brisk());
+		UE_LOG(LogTheater, Log, TEXT("Speed: the effects' puffs are worked out %s from now on (tc.Speed.BriskPuffs)"), Core.Brisk() ? TEXT("all points at once") : TEXT("point by point"));
+	}
 	Clock = Now;
 	PlayTest(Now);
 	const TheaterFx::Vec EyeAt = ToFx(Eye);

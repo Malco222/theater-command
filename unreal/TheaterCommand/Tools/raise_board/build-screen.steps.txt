@@ -66,13 +66,14 @@ end-month
 start	GRE 1939-09 seed 1
 key	space
 open-page	builddoor
-# 022: the tanks' panel: first a red cross at Tank arm research, then a tick at 1 factory (Athens has 1); at the foot,
-# whole, "5 TURNS AWAY" and the large brass button Research Tank arm with its 3 turns
+# 022: the tanks' panel, from the way of fighting down to the foot of the page, beside the cities: first a red cross at Tank
+# arm research, then a tick at 1 factory (Athens has 1), the whole list in sight and no scroll bar; "5 TURNS AWAY" on the
+# picture's upper corner; at the foot, whole, the large brass button Research Tank arm with its 3 turns
 press	Tanks
 # 023: the research begun: the need now says how many turns are left, and the button is gone
 press	Research Tank arm
-# 024: tanks bought ready-made from a friend: dearer, no factory and no research
-press	Tanks from Italy
+# 024: tanks bought ready-made from a friend: dearer, no factory and no research. The card says "Italian tanks" as large as its neighbours
+press	Italian tanks
 # 025: the Greek machine gun crew
 press	Machine guns
 
@@ -87,11 +88,11 @@ open-page	builddoor
 press	Aircraft carrier
 
 # ---- Sweden, September 1939: a coast and no harbour (added after the playtest of 65 countries, 24 December 2026) ------------
-# 030 to 032: the Swedish screen. The ships' cards are grey with a lock; none says a ship is on its way
+# 030 to 032: the Swedish screen. The ships' cards are grey with a lock; none says a ship is on its way; the battleship's and the carrier's say NO PLANS
 start	SWE 1939-09 seed 1
 key	space
 open-page	builddoor
-# 033: the destroyers' panel: a red cross at "a shipyard", "you have no harbour yet"; at the foot "5 TURNS AWAY" and the
+# 033: the destroyers' panel: a red cross at "a shipyard", "you have no harbour yet"; on the picture "5 TURNS AWAY", at the foot the
 # large brass button Build a harbour at Stockholm, 2,000 and 3 turns, whole
 press	Destroyers
 # 034: ordered: the need reads "going up in Stockholm, ready in 3 turns", and the money has fallen by 2,000
@@ -108,11 +109,13 @@ open-page	builddoor
 press	Infantry
 
 # ---- Hungary, September 1939, with recruitment and the towns at the staff: Save for it --------------------------------------
-# 039 and 040: a saved war beside this file (hun-1939-09-staff-builds.save.json), and its BUILD screen: 2,277 in the treasury
+# 039 and 040: a saved war beside this file (hun-1939-09-staff-builds.save.json), and its BUILD screen: 2,277 in the treasury.
+# Hungary has no sea: its six ships say NO COAST
 load	hun-1939-09-staff-builds.save.json
 open-page	builddoor
-# 041: the artillery's panel: a red cross at "3,300 in the treasury", "you have 2,277, about 2 turns of saving away if your staff
-# leaves it alone"; at the foot "2 TURNS OF SAVING AWAY" and the large brass button Save for it, "your staff leaves the money alone"
+# 041: the artillery's panel: a red cross at "3,300 in the treasury", "you have 2,277, about 2 turns away if you save", and the
+# rest of the list under it, whole; SAVE 2 TURNS in amber on the picture; at the foot the large brass button Save for it, "your staff won't spend it".
+# The gun is as high as it should be (its wheels round, not flat)
 press	Artillery
 # 042: pressed: the same line ends "Your staff leaves it alone", the button reads Stop saving, "your staff spends as before", and
 # the note says the staff leaves the treasury alone until he has 3,300
@@ -127,7 +130,7 @@ press	CHIEF OF STAFF: 4 TIPS
 # 045: pressed: the BUILD screen, 3,901 in the treasury
 press	YOUR SAVINGS WAIT FOR RESEARCH
 # 046 and 047: the screen once more, and the tanks' panel: a red cross at "Tank arm research", "3 turns"; a green tick at "3,300 in the treasury", "you have 3,901, and
-# your staff leaves it alone" with the small brass button Stop saving under it; at the foot "5 TURNS AWAY" and Research Tank arm, large
+# your staff leaves it alone" with the small brass button Stop saving under it, whole; "5 TURNS AWAY" on the picture, at the foot Research Tank arm, large
 open-page	builddoor
 press	Tanks
 # 048: begun: the research reads "under way, ready in 3 turns", and the large button is gone from the foot

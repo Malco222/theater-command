@@ -24,7 +24,7 @@ text = room["_land_track_text"]()
 glue = taken["build_land_surface"]
 glue = glue[glue.index("pictures = {"):glue.index("custom(m, -4200, -800")]
 pictures = re.findall(r'\("(\w+)", "T_\w+"\)', glue)
-pins = re.findall(r'"(\w+)": (?:\(?colour|plain_metres|eye_relative|\(?vector|node)', glue)
+pins = re.findall(r'"(\w+)": (?:\(?colour|paint|plain_metres|eye_relative|\(?vector|node)', glue)
 kinds = {"LtWhere": "float2", "LtEye": "float3", "LtUv": "float2", "LtCode": "float", "LtGround": "float3", "TrackHow": "float4"}
 assert pins == list(kinds) and pictures == ["Prints", "Torn"], f"build_land_surface's pins are not where this looks for them: {pins} {pictures}"
 outs = re.findall(r'\("(Lt\w+)", O\.CMOT_(FLOAT\d)\)', taken["build_land_surface"])

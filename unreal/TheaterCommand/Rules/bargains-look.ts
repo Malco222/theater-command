@@ -184,9 +184,11 @@ export function bargainsLookOf(g: Game, viewer: string | null = g.human): Look {
   if (!bargainRules(g) && !legionRules(g)) return { on: false };
   const kept = KEPT.get(g) ?? new Map<string, Kept>();
   KEPT.set(g, kept);
+  // (Waste, 25 December 2026: the rules' picture and the lanes drawn from it share one record of the seas, where each
+  // kept its own and a sea's closing and risk for a country were counted once for each.)
   const ctx: TradeCtx = new Map();
   const named = new Set<string>(viewer ? [viewer] : []);
-  const rows: LookRow[] = bargainsView(g, viewer).map((v) => {
+  const rows: LookRow[] = bargainsView(g, viewer, ctx).map((v) => {
     named.add(v.seller);
     if (v.buyer) named.add(v.buyer);
     for (const b of v.round?.bids ?? []) named.add(b.nat);

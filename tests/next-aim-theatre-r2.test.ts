@@ -37,6 +37,8 @@ const endMonth = (): Month => TC().endMonth() as Month;
 const entry = (): Section | undefined => (TC().page('goals') as { sections: Section[] }).sections.find((s) => s.heading.startsWith('NEXT AIM'));
 /** The aim's row on the chief's list, as he reads it. */
 const listed = (): string | undefined => view().todo.map((t) => t.t).find((t) => /NEXT AIM/.test(t));
+/** Where the list has no room for that row, the row of the ground he could take names the aim. */
+const named = (): string | undefined => /Your next aim is "([^"]+)" \(the O key\)\./.exec(view().todo.find((t) => t.t === 'GROUND YOU COULD TAKE THIS MONTH')?.tip ?? '')?.[1];
 const aimFlags = (g: Game): string[] => Object.keys(g.flags).filter((k) => k.startsWith('aim:')).sort();
 const aimNews = (g: Game): string[] => g.headlines.filter((h) => h.text.includes(AIM_NEWS)).map((h) => h.text);
 
@@ -112,7 +114,8 @@ describe('a thread: the first town, the capital, the country', () => {
     expect(a.line).toBe('15 provinces there are still in enemy hands. The nearest to take is Lodz.');
     expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row', 'aim:won']);
     expect([g.flags['aim:row'], g.flags['aim:by'], g.flags['aim:won']]).toEqual([10, 24, 2]);
-    expect(listed()).toBe('NEXT AIM: CLEAR POLAND');
+    // (With Warsaw his the list is full, and there is ground worth taking: that row names the aim.)
+    expect([listed(), named()]).toEqual([undefined, 'Clear Poland']);
     const e = entry()!;
     expect(e.heading).toBe('NEXT AIM  \u00B7  CLEAR POLAND');
     expect(e.rows[0].title).toBe('\u25CB  No enemy province left in Poland');
@@ -202,14 +205,15 @@ describe('the outbreak of war', () => {
     expect(aimNews(g)).toEqual([
       "Finland's next aim is set: New research.",
       'Finland\'s next aim "New research" is set aside: the war has come.',
-      "Finland's next aim is set: Take Belomorsk.",
+      // (It was "Take Belomorsk", beside a red band that said "Finland can fall next month": the Mac's night of 25 December 2026.)
+      "Finland's next aim is set: Hold Helsinki.",
     ]);
     expect(cards.filter((c) => /AIM/.test(c.title) || /set aside/.test(c.text))).toEqual([]);
     // (The third round's find 8, the same day: the front with the Soviet Union is noted as one that stood when this aim was laid.)
     expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row', 'aim:vs:SOV']);
     // (the new aim's clock runs from the month the war came, and no campaign is offered to a small country)
-    expect([g.flags['aim:laid'], g.flags['aim:by']]).toEqual([4, 15]);
-    expect(aimView(g, 'FIN').id).toBe('take');
+    expect([g.flags['aim:laid'], g.flags['aim:by']]).toEqual([4, 7]);
+    expect(aimView(g, 'FIN').id).toBe('hold');
   }, 180000);
 });
 

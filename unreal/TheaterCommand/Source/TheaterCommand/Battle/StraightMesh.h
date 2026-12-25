@@ -19,8 +19,8 @@ class UStaticMesh;
  * Here the same points and triangles go into the same buffers, in the same order, with the same settings and by the same
  * calls as in that fast build; only the editing format is left out. The one difference: that build keeps eight pairs of
  * texture coordinates a point whatever it is given, seven of them nought, and here it is the one pair that the ground's,
- * the leaves' and the things' materials read (28 bytes a point for 56). The mesh is drawn the same; it has no collision
- * and no editing copy, as before.
+ * the leaves' and the things' materials read (28 bytes a point for 56), or as many as a level is given (MoreUvs). The mesh
+ * is drawn the same; it has no collision and no editing copy, as before.
  */
 namespace StraightMesh
 {
@@ -47,6 +47,10 @@ namespace StraightMesh
 		TArray<FPoint> Points;
 		TArray<uint32> Corners; // (three a triangle: numbers in Points)
 		TArray<FSection> Sections;
+		/** Further texture coordinates past a point's own Uv, a list a channel, each as long as Points (none: the one pair). */
+		TArray<TArray<FVector2f>> MoreUvs;
+		/** Texture coordinates kept whole and facings fine, as a man near the eye needs; else in halfs and bytes. */
+		bool bFine = false;
 
 		/** The triangles laid from now on are drawn with material Ink. */
 		void Begin(int32 Ink);

@@ -196,7 +196,7 @@ describe("a staff's check asks with its corps where it names one, and is named '
     const sites = ['lineMarch', 'mass', 'fallBack', 'gather', 'ferry', 'reinforce', 'gunsUp', 'advance', 'redeploy'];
     expect(Object.fromEntries(sites.map((s) => [s, count[s]]))).toEqual({
       lineMarch: { fits: 2, division: 0 },
-      mass: { fits: 3, division: 1 }, // (Three since the guard of a conquered coast, rule `coastheld`, asks with its corps too.)
+      mass: { fits: 2, division: 1 }, // (Two since the second front, rule `secondfront`: the plan's army and the guard of a conquered coast ask by one line, `noRoom`.)
       fallBack: { fits: 1, division: 1 },
       gather: { fits: 1, division: 1 },
       ferry: { fits: 3, division: 0 },

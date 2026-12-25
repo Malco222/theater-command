@@ -43,4 +43,33 @@ namespace ShipTorn
 		P.Depth = std::min(0.35 * High, 7.0) * Ease(T / (bShort ? 5.0 : 10.0)) + Down * Slide * Slide;
 		return P;
 	}
+
+	/** The stretch of that part where the sea still breaks along it: From and To, metres along her from the torn end, for a
+	 * keel Draught metres deep and a side Board metres high. What has slid under has no white water, nor what stands clear of
+	 * the sea. Both Long: all of it is under. */
+	inline void Awash(const Part& P, double Long, double Draught, double Board, double& From, double& To)
+	{
+		const double Up = std::sin(P.Rise * 3.14159265358979 / 180.0), Level = std::cos(P.Rise * 3.14159265358979 / 180.0);
+		if (Up < 0.001)
+		{
+			From = P.Depth > Board ? Long : 0.0;
+			To = Long;
+			return;
+		}
+		From = std::clamp((P.Depth - Board * Level) / Up, 0.0, Long);
+		To = std::clamp((P.Depth + Draught * Level) / Up, 0.0, Long);
+	}
+
+	/** Where that part's deck goes into the sea, which is where the smoke and the steam inside her come out: Off metres from
+	 * the torn end's plumb line toward its whole end, and Over metres over the sea (the torn deck itself, until it is under).
+	 * False once all of it is under. */
+	inline bool Mouth(const Part& P, double Long, double Board, double& Off, double& Over)
+	{
+		const double Up = std::sin(P.Rise * 3.14159265358979 / 180.0), Level = std::cos(P.Rise * 3.14159265358979 / 180.0);
+		double From = 0.0, To = 0.0;
+		Awash(P, Long, 0.0, Board, From, To);
+		Off = From * Level - Board * Up;
+		Over = std::max(0.0, From * Up + Board * Level - P.Depth);
+		return From < Long - 0.5;
+	}
 }

@@ -77,14 +77,14 @@ TABLE = [
     ("TheaterSeaFreeEye=", "0, 1 (a full sea battle watched live only)", "0", "own", "FE1", True),
     ("TheaterSeaFreeEyeRide=", "0 / 1 (only with -TheaterSeaFreeEye=1)", "0", "with FreeEye", "FE1", True),
     ("TheaterSeaFreeEyeDrive=", "off / tour / a drive file (only with -TheaterSeaFreeEye=1)", "off", "with FreeEye", "FE1", True),
-    # (the dramatic moments, items 10 and 11, the sea's part: each off until the Mac's frame check and the art director pass it;
-    # -TheaterSeaOilLane= comes with the lane that lays SeaShow's OilLeak records, the next round, when the scene reads it)
+    # (the dramatic moments, items 10 and 11, the sea's part: each off until the Mac's frame check and the art director pass it)
     ("TheaterSeaTrueSide=", "0, 1 (a torpedo's or shell's hit lists her toward the side it struck)", "0", "own", "M10.1", True),
     ("TheaterSeaGunSmoke=", "0, 1 (a salvo's smoke the kit's naval rows; refused, off, on a kit without its sea lamps)", "0", "own", "M11.2", True),
     ("TheaterSeaLimpLooks=", "0, 1 (a ship leaving the line plays a look for a ship out of the fight)", "0", "own", "M10.7", True),
     # (the real water of 23 December: the owner's "lets make the water more real"; Battle/FleetSea)
     ("TheaterSeaRealWater=", "0, 1 (real waves, with the wakes, the oil and the fires' light in them; needs M_FleetSea)", "0", "own", "real water", True),
     ("TheaterSeaFoam=", "0, 1 (the flat sea's wakes, bow waves and near whitecaps as torn foam with holes; needs M_SeaFoam)", "0", "own", "foam", True),
+    ("TheaterSeaOil=", "0, 1 (oil trails behind holed ships, and slicks drawn out down the wind; needs M_SeaOil)", "0", "own", "oil", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
@@ -94,6 +94,10 @@ TABLE = [
     # (and their steel worn by the sea, and what hits leave on it: M_ShipSteel, Battle/ShipGritInk.inl and ShipScarCore)
     ("TheaterSeaShipGrit=", "0, 1 (the finer ships' plates, rust, grime, salt and deck planks)", "0", "with FineShips", "ship grit", True),
     ("TheaterSeaShipScars=", "0, 1 (torn holes, burnt paint and soot where each hit struck)", "0", "with FineShips", "ship scars", True),
+    # (the plating under their clean paint: M_ShipSteel, Battle/ShipPlateInk.inl)
+    ("TheaterSeaShipPlates=", "0, 1 (the finer ships' plate laps, rivets, welds and dished plates)", "0", "with FineShips", "ship plates", True),
+    # (and the sea's light on it: M_ShipSteel, Battle/ShipSeaInk.inl)
+    ("TheaterSeaShipSeaLight=", "0, 1 (the sun off the waves on the finer ships' sides, and those wet along the waterline)", "0", "with FineShips", "ship sea light", True),
     # (the owner's words of 23 December: the ships' anti-aircraft tracers thin streaks, and each ship her nation's flag)
     ("TheaterSeaTracers=", "0, 1 (the ships' anti-aircraft tracers thin streaks, battle-fx-sea-tracers.json)", "0", "own", "tracers", True),
     ("TheaterSeaFlags=", "0, 1 (each ship flies her nation's flag, moving in the wind)", "0", "own", "flags", True),
@@ -101,10 +105,15 @@ TABLE = [
     # (24 December: the big guns' blast, whose smoke is the filmed fires'; refused, off, without them)
     ("TheaterSeaBroadside=", "0, 1 (a big gun's fireball turns into its own smoke over a sea beaten white, and she leans away from it; only with -TheaterSeaFire=1)", "0", "with Fire", "broadside", True),
     ("TheaterSeaSplashFilm=", "0, 1 (the naval columns of water as moving pictures of a simulated one, M_SeaFilm; only with -TheaterSeaFire=1)", "0", "with Fire", "splashes", True),
+    ("TheaterSeaFling=", "0, 1 (those columns fling water out on every side, and it comes down on a ship close by; only with -TheaterSeaSplashFilm=1)", "0", "with SplashFilm", "splashes", True),
     ("TheaterSeaStruck=", "0, 1 (a hit on a ship a ball of fire that turns into its own smoke, battle-fx-sea-struck.json, and a ship lost to fire ablaze from end to end; only with -TheaterSeaFire=1)", "0", "with Fire", "struck ships", True),
+    ("TheaterSeaMagazine=", "0, 1 (a magazine that goes up: the great blast and its cloud, battle-fx-sea-magazine.json, and her hull torn in two; only with -TheaterSeaStruck=1)", "0", "with Struck", "struck ships", True),
     # (25 December, the owner's words: a ship that is hit rocks, and wreckage flies off her)
     ("TheaterSeaRock=", "0, 1 (a shell, a bomb, a torpedo or a near miss rolls and shakes the ship it strikes, by its weight and hers, Battle/ShipRock.h)", "0", "own", "struck ships", True),
     ("TheaterSeaWreckage=", "0, 1 (deck planks, plates and splinters fly off a ship that is hit, battle-fx-sea-shipbits.json)", "0", "own", "struck ships", True),
+    ("TheaterSeaGrand=", "0, 1 (the film camera's great shots, a low sun more often than not, a camera the guns shake when their sound arrives, Battle/SEA-GRAND.md)", "0", "own", "grand", True),
+    ("TheaterSeaGuns=", "0, 1 (the ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near, battle-fx-ship-guns.json; only with -TheaterSeaFire=1)", "0", "with Fire", "light guns", True),
+    ("TheaterSeaDeckCrew=", "0, 1 (a living crew on every finer ship's deck in place of her model's still figures: at her guns, at her fires, over her side when she is lost, Battle/ShipCrew)", "0", "with FineShips", "struck ships", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

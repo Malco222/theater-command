@@ -21,8 +21,11 @@ namespace ConvoyLook
 		// ---------------------------------------------------------------------------------------------------------
 		// The boat. Each number marked: [FSR] the field note's, [SHOW] the show's, [EST] this lane's own.
 
-		/** [EST] Surfaced, her casing's deck this far over the still sea: awash, so the swell runs over it. */
-		constexpr double DeckAwash = 0.5;
+		/** [EST] Surfaced, her casing's deck this far over the still sea: low, so a swell runs over it, but with her side to
+		 * be seen all along under it. (0.5 until 25 December. The modeller's boats fall away from the crown of the casing to
+		 * its edges and aft, so most of the deck lay in the water: the Mac's pictures had her stern gone and its fittings
+		 * standing on the open sea.) */
+		constexpr double DeckAwash = 1.2;
 		/** [EST] At periscope depth with her periscope down, and below, her highest point (her taller periscope's head) at
 		 * least this far under. */
 		constexpr double ClearUnder = 0.8;
@@ -46,7 +49,7 @@ namespace ConvoyLook
 		constexpr double BowPlunge = 0.35, BowEvery = 1.5, BowFast = 4.0;
 		/** [EST] A boat forced up (blowing all tanks) is on the surface in 12 s. */
 		constexpr double UpFor = 12.0;
-		/** [EST] Her tanks blown, she comes up from awash to riding high (her model's own waterline at the sea) in 3 s, and
+		/** [EST] Her tanks blown, she comes up from her low trim to riding high (her model's own waterline at the sea) in 3 s, and
 		 * flooded again settles back in as long. */
 		constexpr double BlowSeconds = 3.0;
 		/** [EST] Deep, a faint swirl over her where light falls: one every SwirlEvery s while she runs, lasting SwirlLast
@@ -244,6 +247,7 @@ namespace ConvoyLook
 	void Blow(BoatState& S, bool bOn) { S.bBlown = bOn; }
 
 	double BlowFor() { return BlowSeconds; }
+	double SurfacedDeck() { return DeckAwash; }
 	double SwirlLife() { return SwirlLast; }
 
 	double VentFor() { return VentSeconds; }
@@ -442,13 +446,13 @@ namespace ConvoyLook
 		const double ScopeSub = std::max(1.0, In.ScopeKeel - SurfacedKeel);
 		const double TopDrawn = M.Top * D.Up;
 		const double DeckDrawn = M.Deck * D.Up;
-		// Her mark: the swell's lift (the show's, already fading as she goes down), less her trim awash (surfaced only),
+		// Her mark: the swell's lift (the show's, already fading as she goes down), less her low trim (surfaced only),
 		// less how far under she is. Down to periscope depth that is the looks' own, whatever her model: in step with the
 		// show's depth (whose easing it keeps), from nothing to where her taller periscope's head is ScopeClearOf out (up)
 		// or ClearUnder under (down); deeper, the show's depth below periscope depth as drawn (the stage stretches her up by
 		// D.Up, so her depth is stretched alike).
 		const double Going = Clamp(Sub / ScopeSub, 0.0, 1.0);
-		// (her tanks blown, she rides high: none of her trim awash)
+		// (her tanks blown, she rides high: none of her low trim)
 		const double Blown = bJump ? (S.bBlown ? 1.0 : 0.0) : Toward(S.Blown, S.bBlown ? 1.0 : 0.0, Dt / BlowSeconds);
 		const double Awash = std::max(0.0, DeckDrawn - DeckAwash) * (1.0 - Going) * (1.0 - Smooth(0.0, 1.0, Blown));
 		const double AtScope = TopDrawn + ClearUnder - Raised * (ClearUnder + ScopeClearOf(M, D));

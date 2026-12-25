@@ -20,6 +20,8 @@ public:
 	UTextureRenderTarget2D* CornerPicture() const { return nullptr; }
 	bool IsShotHeld() const { return false; }
 	bool ReplayShown() const { return bReplay; }
+	bool bMoments = false;
+	bool MomentsShown() const { return bMoments; }
 	void GeneralMapLook(double, double) { Done.push_back("maplook"); }
 	void GeneralPress(const FVector2D&, int32, bool, int32) { Done.push_back("press"); }
 	void GeneralMove(const FVector2D&, int32) {}

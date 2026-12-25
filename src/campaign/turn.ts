@@ -675,8 +675,10 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
   if (cap < 0 || !g.regions[cap].nb.includes(target.id)) return null;
   const extra = candidates(g, target).filter((c) => c.reg === cap && !picked.includes(c));
   if (!extra.length) return null;
-  const why = seatLeftOpen(g, g.human, [...extra, ...picked.filter((c) => c.reg === cap)], target);
-  return why ? { corps: extra, why } : null;
+  const why = seatLeftOpen(g, g.human, [...extra, ...picked.filter((c) => c.reg === cap)], target, undefined, extra);
+  // (At the seat of a government in exile only as many as a landing there asks for.)
+  const back = why?.stay ?? extra;
+  return why && back.length ? { corps: back, why } : null;
 }
 
 /**

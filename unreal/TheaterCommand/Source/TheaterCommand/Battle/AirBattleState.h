@@ -18,7 +18,11 @@
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/ArmsSound.h"
+#include "Battle/DeepSound.h"
+#include "Battle/ShipAlarm.h"
 #include "Battle/AirVapour.h"
+#include "Battle/ShipGunSound.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -278,6 +282,10 @@ struct FAirBattleState
 	 * of the row flyPlaneGrit's dirt, for the sheets carry it: UnitColoursLay) */
 	std::set<std::string> PlaneSkinned;
 
+	/** The Battle rules card's "Paint on distant aircraft" (rule "flyFarPaint", 25 December 2026), read with those two, which it needs one
+	 * of (AAirBattle::FarPaintRead): 0 off (past 300 m a painted aircraft is her file's far shape in plain paint, as before), 1 on. */
+	int FarPaintOn = 0;
+
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
 	int PlanesFineOn = -1;
@@ -336,12 +344,19 @@ struct FAirBattleState
 	/** GroundFireOn, the row "flyGroundFire": the ground kit's fires (a burning city, a ship's deck, burning oil) from the
 	 * sea battles' filmed sheet (FBattleEffects::SetFilm, M_SeaFire); a build without that sheet burns as before. */
 	int GroundFireOn = -1;
+	/** ShipGunsOn, the row "flyShipGuns": ships' light guns fire out of the guns on their models (AAirStage::LightGunAt), with
+	 * battle-fx-ship-guns.json laid on both kits. Looks only. */
+	int ShipGunsOn = -1;
 	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
 	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).
 	 * -TheaterAirOldSplash: as before. Said anew as each battle opens. */
 	bool bFilmWater = false;
 	bool bRiverMud = false; // (the ground kit holds the row of a bomb in a river: AIR-SCENE.md item 163)
+	/** An aircraft that crashes goes up in her petrol and lies burning (AIR-SCENE.md item 191; -TheaterAirOldCrash: as before);
+	 * how many whole heavies have, and how many fighters and pieces, for the numbers of their fires (AAirBattle::WreckBurns). */
+	bool bRealCrash = false;
+	int WrecksBig = 0, WrecksSmall = 0;
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
@@ -434,6 +449,11 @@ struct FAirBattleState
 	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
 	bool bTimeCut = false;
 	AirDesk::TimeCut Cut;
+	/** "Straight into the fight" (flyStraightIn; Brian, 25 December 2026: "i dont like the minute later count down before the
+	 * battle"): that cut as a blink with no words, from the opening film's last frame, or from the moment he ends it
+	 * (bFilmCut), to the formations meeting (AirBattleHud.cpp FilmCuts, FilmStep, StraightOn). Read with the one above. */
+	bool bStraightIn = false;
+	bool bFilmCut = false;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
@@ -497,4 +517,15 @@ struct FAirBattleState
 		}
 		return false;
 	}
+	/** (Row "deepsound": Battle/AirBattleDeep.cpp.) The deep mix's rows for the air; bOn false, and nothing in it, with the
+	 * row off. And when each ship was last heard struck, real seconds. */
+	DeepSound::Kit Deep;
+	std::map<int, double> DeepHitAt;
+	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
+	ShipAlarm::Watch Alarm;
+	/** (Row "deepsound", shipLightGuns.) The light guns of the ships below, each size with takes of its own. */
+	ShipGunSound::Guns LightGuns;
+	/** (Row "armsound", Battle/ArmsSound.h.) The aircraft's guns' takes in turn, and the crash of two aircraft. */
+	ArmsSound::Air Arms;
+	std::set<int> AlarmSinking; // (the ships shown going down)
 };

@@ -270,6 +270,12 @@ namespace SeaAdmiral
 		int Speed = 1;
 		double PaceAt = -99.0;
 		bool bSlowedForContact = false;
+		/** N: the quiet water is passed over on the plot, to the first gun or the next aircraft. Where he looked from before it
+		 * and whether the plot was open; the raid he waves by with it, till that is over; how far the dark lies over the sea. */
+		bool bLeap = false, bLeapPlot = false, bLeapRaid = false, bArrived = false;
+		View LeapEye = View::Fleet;
+		int LeapRiding = -1;
+		double Veil = 0.0;
 
 		// ---- what stands over the sea --------------------------------------------------------------------------------------
 		Question Asking = Question::None;
@@ -379,6 +385,7 @@ namespace SeaAdmiral
 		void Say(const std::string& Words, double For = 3.6);
 		void Announce(const std::string& Words, double For = 3.0);
 		void Ring(const char* Sound);
+		void RingShip(Kind What);
 		void Project();
 		Found At(double X, double Y) const;
 		bool HullAt(double X, double Y, bool bFoes, int& Id) const;
@@ -418,6 +425,8 @@ namespace SeaAdmiral
 		void SlowDown(const std::string& Why);
 		void TogglePause();
 		void Begun();
+		void Leap();
+		void EndLeap();
 		void ToFilm(bool bOn);
 		void ToRide(bool bOn);
 		void ToLock(int Id);

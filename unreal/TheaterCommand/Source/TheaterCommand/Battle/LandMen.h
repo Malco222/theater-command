@@ -259,6 +259,13 @@ namespace LandMen
 		std::vector<Limb> Limbs;
 	};
 
+	/**
+	 * A sailor's dressed file (Cloth/soldier_<NAVY>_sailor.json, Tools/battle_units/cloth_men/sailors.py; the ships' crews of
+	 * Battle/ShipCrewCloth): the three nearer levels of a man of so many bones, each with as many heads as it has. His far
+	 * sizes are the plain sailor's (Battle/ShipCrewMen), so the file has no far level, which a soldier's must have
+	 * (Soldier::Dress). Reads the levels, their pictures, the kits and the paints, and nothing else of Out. */
+	bool ReadSailorCloth(const std::string& Text, size_t Bones, Cloth& Out, std::string& OutError);
+
 	/** One soldier file (soldier_<ARMY>.json), read once. */
 	class Soldier
 	{
@@ -707,6 +714,10 @@ namespace LandMen
 		 * LeftUnseen). Dead men, men aboard, riders and vehicles as before. Off unless set: every man as before.
 		 */
 		void SetLeaveWalk(bool bOn);
+		/** Release 2 "launchers": a man whom the rules have crawl or creep up to the very round he fires on a knee or his feet
+		 * comes up in time and is on aim as it goes off (his stance changes run a little late, so that round found him still
+		 * on his belly, his weapon across his back). False: as before. Before Begin. */
+		void SetUpForShots(bool bOn);
 		/** A living man on his way off with his block (SetLeaveWalk), still drawn. */
 		bool Leaving(int Man) const;
 		/** A leaving man gone out of the picture: not drawn again, unless his block comes back on the list. */
@@ -825,6 +836,9 @@ namespace LandMen
 		int AddRiderLike(int Man);
 		/** The soldier file added under that name (AddSoldier), or none. */
 		const Soldier* SoldierFile(const std::string& FileArmy) const;
+		/** Whether man Man is drawn from an army's launcher file (soldier_<ARMY>_bazooka): a tube on his shoulder, no rifle in
+		 * his hands. */
+		bool HoldsTube(int Man) const;
 
 		/**
 		 * A round a man fires (the rounds' t, w, and by/k mapped to the man by Find). His shot is played so the flash

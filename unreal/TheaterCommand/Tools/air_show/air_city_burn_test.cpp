@@ -622,6 +622,28 @@ namespace
 		Same.Catch(Sheet.Picture(), 100.0, 0.0, 0.0, Wide);
 		Burn(Same, 100.0, 130.0);
 		Check(Once == Sheet.Now, "the same fire burns the same", "");
+		// (no even stripes across the glow: every third texel no darker than the rest; "-TheaterAirOldBlocks" has them, and
+		// from the bombers they read as rows of orange brick)
+		auto Striped = [&](const std::vector<uint8_t>& Seen) {
+			double Sum[2] = { 0.0, 0.0 }, Many[2] = { 0.0, 0.0 };
+			for (size_t At = 0; At * 4 < Seen.size(); ++At)
+			{
+				const double Glow = 1.0 - Seen[At * 4 + 3] / 255.0;
+				if (Glow <= 0.0) continue;
+				const size_t Of = (At + (At >> 9)) % 3u == 0u ? 0 : 1;
+				Sum[Of] += Glow;
+				Many[Of] += 1.0;
+			}
+			return (Sum[0] / std::max(1.0, Many[0])) / std::max(1e-9, Sum[1] / std::max(1.0, Many[1]));
+		};
+		Houses Beamed;
+		Sheet.Now = Sheet.Clean;
+		Beamed.Begin(8.0, 0.0, 0.6, -0.8, 5u, AirCityFire::HouseTune::Before());
+		const size_t SeatsWere = Beamed.Catch(Sheet.Picture(), 100.0, 0.0, 0.0, Wide).size();
+		Burn(Beamed, 100.0, 130.0);
+		const double Rows_ = Striped(Once), RowsWere = Striped(Sheet.Now);
+		Check(std::abs(Rows_ - 1.0) < 0.12 && RowsWere < 0.8, "the glow has no rows in it", Said("every third texel %.2f of the rest, %.2f as before", Rows_, RowsWere));
+		Check(Seats.size() > SeatsWere, "more flames stand over it than before", Said("%.0f, %.0f before", static_cast<double>(Seats.size()), static_cast<double>(SeatsWere)));
 		// (its flames: in the order they catch, on or beside a house, a few great and many small)
 		int Great = 0, Small = 0;
 		bool bOrder = true, bOn = true;
@@ -652,9 +674,10 @@ namespace
 			&& Never.Catch(Sheet.Picture(), 1.0, 460.0, 0.0, Wide).empty() && Never.Catch(None, 1.0, 0.0, 0.0, Wide).empty() && Never.Catch(Sheet.Picture(), std::nan(""), 0.0, 0.0, Wide).empty()
 			&& Never.Count() == 0 && !Never.Paint(Sheet.Picture(), 0, 5.0, Box) && Kept == Sheet.Now, "a fire that could reach past the picture's edge is not its own, nor one at no place or time", "");
 		// (the kit's flames on them, from the side and from straight above: filmed from the side, they are all but gone there)
-		auto Strongest = [&](const TheaterFx::Vec& Eye, bool bRule) {
+		auto Strongest = [&](const TheaterFx::Vec& Eye, bool bRule, bool bEarly = false) {
 			Recipe Asked = Fx;
 			if (!bRule) Asked.Numbers.erase("oil_fires.block.house_above");
+			if (bEarly) Asked.Numbers.erase("oil_fires.block.house_above_from");
 			TheaterFx::Battle Kit;
 			Kit.Setup(&Asked, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
 			Kit.SetWind(TheaterFx::Vec(0.0, 0.0, 0.0));
@@ -674,6 +697,10 @@ namespace
 		const TheaterFx::Vec Above(0.0, -60.0, 4400.0), Aside(0.0, -4400.0, 1800.0);
 		const double Down = Strongest(Above, true), Across_ = Strongest(Aside, true), Was = Strongest(Above, false);
 		Check(Across_ > 100.0 && Down < 0.35 * Across_ && Was > 2.0 * Down, "flames filmed from the side are all but gone to an eye straight above them", Said("%.0f of 255 from there, %.0f from the side, %.0f without the rule", Down, Across_, Was));
+		// (the camera that rides down with the bombs looks some 45 degrees down at the end)
+		const TheaterFx::Vec Ridden(0.0, -1050.0, 1050.0);
+		const double Stands = Strongest(Ridden, true), StoodThere = Strongest(Ridden, true, true);
+		Check(Stands > 0.85 * Across_ && Stands > 1.1 * StoodThere, "and stand whole to a camera that looks down at them aslant", Said("%.0f of 255, %.0f as before", Stands, StoodThere));
 	}
 
 	// Ships Many, each Long by Beam metres with her deck Deck over the sea, bows to the east, alight from end to end: what is
@@ -1135,7 +1162,7 @@ namespace
 		ReadText(Root + "/Battle/AirStage.cpp", Stage);
 		ReadText(Root + "/Battle/SeaBattle.cpp", Sea);
 		const std::string Lay = Body(Scene, "void AAirBattle::Raise()");
-		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
+		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
 		Check(WholeAt < FineAt && FineAt < LaidAt && LaidAt != std::string::npos && Count(Lay, "if (FLandLive::RuleNow(TEXT(\"flyFineShips\")))") == 1, "ships burnt whole and the finer ships are asked for before the ships are laid", "");
 		// (the fleet action asks for it by its own row alone, seastruck: SEA-STRUCK.md)
 		Check(Count(Sea, "SetWholeFires") == 1 && Count(Sea, "Stage->SetWholeFires(bStruck, bStruck);") == 1 && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn as its own row seastruck says", "");

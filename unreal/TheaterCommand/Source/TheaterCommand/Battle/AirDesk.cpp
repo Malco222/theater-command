@@ -227,7 +227,7 @@ namespace AirDesk
 		LabelsNow.clear();
 		Said.clear();
 		Heard = AirHudWords::Feed();
-		HitNow = SunkNow = 0;
+		HitNow = SunkNow = AblazeNow = 0;
 		bHeld = false;
 		HeadRead = AirFeed::Top();
 		ShipsRead.clear();
@@ -298,13 +298,14 @@ namespace AirDesk
 		const AirFeed::Top& Is = HeadRead;
 		// The ships, each as she has been shown; at the end as the battle has them.
 		int Counted = 0, Seen = 0;
-		HitNow = SunkNow = 0;
+		HitNow = SunkNow = AblazeNow = 0;
 		for (const AirFeed::ShipRow& Row : ShipsRead)
 		{
 			const bool bSunk = Row.bSunk && (Is.bOver || SunkBefore.count(Row.Id) > 0 || Shown.Sunk.count(Row.Id) > 0);
 			const bool bHit = bSunk || (Row.Hits > 0 && (Is.bOver || HitBefore.count(Row.Id) > 0 || Shown.Hit.count(Row.Id) > 0));
 			HitNow += bHit ? 1 : 0;
 			SunkNow += bSunk ? 1 : 0;
+			AblazeNow += bSunk && Row.SunkHow == "burn" ? 1 : 0;
 			ShipsNow[Row.Id] = bSunk ? 2 : bHit ? 1 : 0;
 			if (!Row.bSunk || SunkBefore.count(Row.Id) > 0) continue;
 			++Counted;
@@ -357,11 +358,12 @@ namespace AirDesk
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
 		if (bTell && !View.ShipRows.empty())
 		{
-			HitNow = SunkNow = 0;
+			HitNow = SunkNow = AblazeNow = 0;
 			for (const AirFeed::ShipRow& Row : View.ShipRows)
 			{
 				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
 				SunkNow += Row.bSunk ? 1 : 0;
+				AblazeNow += Row.bSunk && Row.SunkHow == "burn" ? 1 : 0;
 				ShipsNow[Row.Id] = Row.bSunk ? 2 : Row.Hits > 0 ? 1 : 0;
 			}
 		}
@@ -558,6 +560,7 @@ namespace AirDesk
 			T.Name = T.bMine || C == Called.end() || C->second.empty() ? G.Name : C->second;
 			auto L = LabelsNow.find(G.Id);
 			const int N = L != LabelsNow.end() ? L->second.N : G.N;
+			T.Strength = N;
 			T.Count = std::to_string(N) + " aircraft";
 			// (The rules' aces and veteran crews, the Battle rules card's row flyAces: its ace by name and victories, a
 			// box's veteran crews. The rules send them only with the row on, so with it off the tag is as it was.)
@@ -892,11 +895,12 @@ namespace AirDesk
 		return Ones[static_cast<size_t>(((Here + (Step < 0 ? -1 : 1)) % N + N) % N)];
 	}
 
-	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current)
+	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current, int Strength)
 	{
 		const std::vector<int> Line = RideLine(Planes, Group);
 		const auto At = std::find(Line.begin(), Line.end(), Current);
 		if (At == Line.end()) return std::string();
+		if (Strength > static_cast<int>(Line.size())) return "One of " + std::to_string(Strength) + " aircraft";
 		return "Aircraft " + std::to_string(At - Line.begin() + 1) + " of " + std::to_string(Line.size());
 	}
 
@@ -3008,7 +3012,13 @@ namespace AirDesk
 			else
 			{
 				Run = Real * 10.0 * std::max(1.0, Under);
+				if (bStraight) Run = std::min(Run, HurryNear); // (a small step here; the scene flies the rest: StraightOn)
 				AirS += Run * std::max(Scale, 0.1);
+			}
+			if (bStraight)
+			{
+				SettledS = HeldS = 0.0;
+				return Run; // (no words, no count)
 			}
 			const long Minutes = static_cast<long>(AirS / 60.0);
 			Words = bHome ? "THE FLIGHT HOME" : "THE FORMATIONS CLOSE";
@@ -3016,8 +3026,50 @@ namespace AirDesk
 			return Run;
 		}
 		bRunning = false;
+		if (bStraight && Black >= 1.0 && SettledS < SettleS && HeldS < SettleMost)
+		{
+			// (there: dark until the picture runs again)
+			HeldS += Real;
+			if (Real < SlowFrame) SettledS += Real;
+			return Asked;
+		}
 		if (Black > 0.0) Black = std::max(0.0, Black - Real / std::max(InS, 0.01));
 		return Asked;
+	}
+
+	void TimeCut::SetStraight(bool bOn)
+	{
+		bStraight = bOn;
+		OutS = bOn ? 0.25 : 0.6;
+		InS = bOn ? 0.5 : 0.9;
+	}
+
+	void TimeCut::Flew(double Battle, double Scale)
+	{
+		if (Battle > 0.0) AirS += Battle * std::max(Scale, 0.1);
+	}
+
+	void KeepLasting(std::vector<AirShow::Fx>& Effects)
+	{
+		const auto Passing = [](const AirShow::Fx& E)
+		{
+			switch (E.Kind)
+			{
+			case AirShow::FxKind::Gun:
+			case AirShow::FxKind::Hit:
+			case AirShow::FxKind::TrailMove:
+			case AirShow::FxKind::Flak:
+			case AirShow::FxKind::FallMove:
+			case AirShow::FxKind::Splash:
+			case AirShow::FxKind::Sound:
+			case AirShow::FxKind::ShipGun:
+			case AirShow::FxKind::MarkGun:
+				return true;
+			default:
+				return false;
+			}
+		};
+		Effects.erase(std::remove_if(Effects.begin(), Effects.end(), Passing), Effects.end());
 	}
 
 	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear)

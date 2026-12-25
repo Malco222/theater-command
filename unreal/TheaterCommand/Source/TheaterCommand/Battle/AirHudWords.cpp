@@ -1,5 +1,6 @@
 #include "Battle/AirHudWords.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 
@@ -11,6 +12,124 @@ namespace AirHudWords
 		{
 			std::string Out = Text;
 			for (char& C : Out) C = static_cast<char>(static_cast<unsigned char>(C) < 128 ? std::toupper(static_cast<unsigned char>(C)) : static_cast<unsigned char>(C));
+			return Out;
+		}
+
+		std::vector<std::string> WordsOf(const std::string& Text)
+		{
+			std::vector<std::string> Out;
+			std::string Now;
+			for (const char C : Text + " ")
+			{
+				if (C != ' ') Now += C;
+				else if (!Now.empty()) { Out.push_back(Now); Now.clear(); }
+			}
+			return Out;
+		}
+
+		/** Each whole word that is From (its case aside, a comma after it kept) turned to To; dropped where To is empty. */
+		std::string Turned(const std::string& Text, const std::string& From, const std::string& To)
+		{
+			std::string Out;
+			for (const std::string& Word : WordsOf(Text))
+			{
+				const bool bComma = Word.back() == ',';
+				const bool bIt = Capitals(bComma ? Word.substr(0, Word.size() - 1) : Word) == From;
+				const std::string Now = bIt ? (To.empty() ? To : To + (bComma ? "," : "")) : Word;
+				if (!Now.empty()) Out += (Out.empty() ? "" : " ") + Now;
+			}
+			return Out;
+		}
+
+		bool HasDigit(const std::string& Text)
+		{
+			return std::any_of(Text.begin(), Text.end(), [](char C) { return C >= '0' && C <= '9'; });
+		}
+
+		/** A word that tells which one it is and stays whole: a number ("3", "354th", "1.", "I/12"), a Roman one, a letter ("A"). */
+		bool Numbers(const std::string& Word)
+		{
+			if (HasDigit(Word) || Word.find('/') != std::string::npos) return true;
+			const std::string Bare = Word.back() == '.' ? Word.substr(0, Word.size() - 1) : Word;
+			return !Bare.empty() && (Bare.find_first_not_of("IVX") == std::string::npos || (Bare.size() == 1 && Bare[0] >= 'A' && Bare[0] <= 'Z'));
+		}
+
+		/** The first letters of a word, so many, an accented one whole. */
+		std::string FirstOf(const std::string& Word, int Letters)
+		{
+			size_t At = 0;
+			for (; Letters > 0 && At < Word.size(); --Letters)
+			{
+				++At;
+				while (At < Word.size() && (static_cast<unsigned char>(Word[At]) & 0xC0) == 0x80) ++At;
+			}
+			return Word.substr(0, At);
+		}
+
+		/** A formation down to its number and its letters: "GC 3", "354th FG A", "1. JD", "11 Gp.". */
+		std::string CodeOf(const std::string& Name)
+		{
+			// (words that tell nothing here, and the one-word names whose letters their own air force wrote)
+			static const char* const Idle[] = { "NO.", "N.\xC2\xBA", "DE", "DI", "OF", "THE", "AVIATION" };
+			static const char* const Known[][2] = { { "GROUP", "Gp." }, { "WING", "Wg." }, { "SQUADRON", "Sqn." }, { "JAGDGESCHWADER", "JG" }, { "KAMPFGESCHWADER", "KG" }, { "JAGDDIVISION", "JD" },
+				{ "FLIEGERDIVISION", "FD" }, { "JAGDGRUPPE", "JGr." }, { "KAMPFGRUPPE", "KGr." }, { "JAGDVERBAND", "JV" }, { "KAMPFVERBAND", "KV" }, { "LENTOLAIVUE", "LLv" }, { "LENTORYKMENTTI", "LeR" } };
+			std::string Out;
+			std::vector<std::string> Run;
+			auto Add = [&Out](const std::string& Word) { Out += (Out.empty() ? "" : " ") + Word; };
+			auto Close = [&]()
+			{
+				if (Run.size() == 1)
+				{
+					std::string Short = FirstOf(Run[0], 4);
+					if (Short.size() < Run[0].size()) Short += ".";
+					for (const auto& One : Known)
+					{
+						if (Capitals(Run[0]) == One[0]) Short = One[1];
+					}
+					Add(Short);
+				}
+				else if (!Run.empty())
+				{
+					std::string Letters;
+					for (const std::string& Word : Run) Letters += FirstOf(Word, 1);
+					Add(Letters);
+				}
+				Run.clear();
+			};
+			for (const std::string& Word : WordsOf(Name))
+			{
+				// (the air force's own tag, "RAAF", and a country in brackets: his own squadrons all have it)
+				const bool bForce = Word.size() >= 3 && Word.compare(Word.size() - 2, 2, "AF") == 0;
+				if (Numbers(Word))
+				{
+					Close();
+					Add(Word);
+				}
+				else if (!bForce && Word.front() != '(' && std::none_of(std::begin(Idle), std::end(Idle), [&](const char* Each) { return Capitals(Word) == Each; }))
+				{
+					Run.push_back(Word);
+				}
+			}
+			Close();
+			return Out;
+		}
+
+		/** "4" as "4th". */
+		std::string Placed(int K)
+		{
+			const int Tens = K % 100, Ones = K % 10;
+			return std::to_string(K) + (Tens >= 11 && Tens <= 13 ? "th" : Ones == 1 ? "st" : Ones == 2 ? "nd" : Ones == 3 ? "rd" : "th");
+		}
+
+		/** "354th FG A" as "354 FG A". */
+		std::string Unplaced(const std::string& Code)
+		{
+			std::string Out;
+			for (const std::string& Word : WordsOf(Code))
+			{
+				const int K = std::atoi(Word.c_str());
+				Out += (Out.empty() ? "" : " ") + (K > 0 && Word == Placed(K) ? std::to_string(K) : Word);
+			}
 			return Out;
 		}
 
@@ -88,7 +207,8 @@ namespace AirHudWords
 		return Out;
 	}
 
-	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling)
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
+		int ShipsAblaze)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -117,7 +237,9 @@ namespace AirHudWords
 		if (bSky) return Out;
 		if (ShipsHit > 0)
 		{
-			Add("Ships hit: " + std::to_string(ShipsHit) + (ShipsSunk > 0 ? ", sunk: " + std::to_string(ShipsSunk) : std::string()));
+			// (a ship lost to fire is ablaze and afloat in the picture to the battle's end: she is not told as sunk)
+			const int Ablaze = std::clamp(ShipsAblaze, 0, std::max(ShipsSunk, 0)), Down = ShipsSunk - Ablaze;
+			Add("Ships hit: " + std::to_string(ShipsHit) + (Down > 0 ? ", sunk: " + std::to_string(Down) : std::string()) + (Ablaze > 0 ? ", ablaze: " + std::to_string(Ablaze) : std::string()));
 		}
 		else if (Head.bCut) Add("The rail line is cut");
 		else if (Head.bRuined) Add("A factory is wrecked");
@@ -196,6 +318,66 @@ namespace AirHudWords
 			return 0.0;
 		}
 		return std::clamp((Comes + Stays + Fades - Rested) / Fades, 0.0, 1.0);
+	}
+
+	std::vector<ShortName> ShorterNames(const std::string& Name)
+	{
+		std::vector<ShortName> Out;
+		auto Offer = [&Out](const std::string& Text, bool bCode)
+		{
+			if (!Text.empty() && (Out.empty() || Out.back().Text != Text)) Out.push_back({ Text, bCode });
+		};
+		static const char* const Shorter[][2] = { { "AND", "&" }, { "SQUADRON", "Sqn." }, { "FIGHTER", "Ftr." }, { "FIGHTERS", "Ftrs." }, { "BOMBERS", "Bmrs." }, { "GROUP", "Gp." }, { "AVIATION", "" },
+			{ "BOMBER", "Bmr." }, { "DIVISION", "Div." }, { "REGIMENT", "Regt." } };
+		std::string Now = Name;
+		for (const auto& Pair : Shorter)
+		{
+			Now = Turned(Now, Pair[0], Pair[1]);
+			if (Now != Name) Offer(Now, false);
+		}
+		if (!HasDigit(Name))
+		{
+			return Out;
+		}
+		// Part of a bigger formation (src/battle/air/squadrons.ts partName): "X (4 of 10)", "II. Gruppe, X", "X, 2nd Wing".
+		const size_t Of = Name.rfind(" ("), Comma = Name.find(", ");
+		if (Of != std::string::npos && std::atoi(Name.c_str() + Of + 2) > 0)
+		{
+			const int K = std::atoi(Name.c_str() + Of + 2);
+			const std::string Whole = CodeOf(Name.substr(0, Of));
+			Offer(Whole + Name.substr(Of), true);
+			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(K) + "/" + Whole : Placed(K) + " " + Whole, true);
+			Offer(Placed(K), true);
+		}
+		else if (Comma != std::string::npos && Numbers(WordsOf(Name).front()) && !HasDigit(Name.substr(0, Comma)))
+		{
+			const std::string First = WordsOf(Name).front(), Whole = CodeOf(Name.substr(Comma + 2));
+			Offer(Name.substr(0, Comma + 2) + Whole, true);
+			Offer(First + "/" + Whole, true);
+			std::string Close = First.substr(0, First.find('.')) + "/" + Whole;
+			Close.erase(std::remove(Close.begin(), Close.end(), ' '), Close.end());
+			Offer(Close, true);
+		}
+		else if (Comma != std::string::npos && std::atoi(Name.c_str() + Comma + 2) > 0)
+		{
+			const std::string Part = Name.substr(Comma + 2), Whole = CodeOf(Name.substr(0, Comma));
+			Offer(Whole + ", " + Part, true);
+			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(std::atoi(Part.c_str())) + "/" + Whole : WordsOf(Part).front() + " " + Whole, true);
+			Offer(WordsOf(Part).front(), true);
+		}
+		else
+		{
+			const std::string Whole = CodeOf(Name);
+			Offer(Whole, true);
+			Offer(Unplaced(Whole), true);
+			std::string Bare;
+			for (const std::string& Word : WordsOf(Whole))
+			{
+				if (Numbers(Word)) Bare += (Bare.empty() ? "" : " ") + Word;
+			}
+			Offer(Bare, true);
+		}
+		return Out;
 	}
 
 	std::string HintOf(const std::string& Action)

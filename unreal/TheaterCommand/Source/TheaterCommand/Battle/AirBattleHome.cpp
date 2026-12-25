@@ -324,7 +324,10 @@ bool AAirBattle::HomeLay(int32 Piece)
 	{
 		UMaterialInterface* Cloth = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Flag.M_Flag"));
 		const AirLand::Frame& F = Made.Frames[static_cast<size_t>(Piece)];
-		UTexture2D* Picture = Cloth ? CampaignTextures::CreateFromLevels(Made.Levels[Piece], false, MakeUniqueObjectName(this, UTexture2D::StaticClass(), *FString::Printf(TEXT("AirHomePicture_%d"), Piece)), false, true) : nullptr;
+		// (its name free where the picture is really kept, the transient package, and without a number of its own: the
+		// engine drops that number. Asked of this battle, all three were called AirHomePicture_0, and each was made over
+		// the one before while its sheet still wore it: the middle one was black on the Mac, 25 December 2026)
+		UTexture2D* Picture = Cloth ? CampaignTextures::CreateFromLevels(Made.Levels[Piece], false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirHomePicture")), false, true) : nullptr;
 		if (!Picture)
 		{
 			return true;

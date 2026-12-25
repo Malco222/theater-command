@@ -371,8 +371,129 @@ namespace
 		Check(Film(Sea, 12.0, Eye, Lies) == Film(Sea, 12.0, Eye, Told), "told that she lies where she lay, it is the fire it was, to the byte; and another ship's number or no number moves nothing");
 	}
 
+	/** A destroyer ablaze from end to end in a wind across her, seen from its side: how much of her smoke's own outline, from
+	 * 60 to 700 metres down the wind, is covered by smoke (0 to 1), and the smoke's painted area in square metres. */
+	struct Streak
+	{
+		double Whole = 0.0, Painted = 0.0;
+	};
+	Streak Streams(const FxLamps::JsonRecipe& Recipe, double Speed)
+	{
+		Battle Kit;
+		Begin(Kit, Recipe, Vec(-Speed, 0.0, 0.0));
+		const Battle::View Eye = Looking(Vec(-200.0, 900.0, 40.0), Vec(-200.0, 0.0, 60.0));
+		Kit.Draw(0.0, Eye);
+		Kit.ShipFire(0.0, 7, Vec(0.0, 0.0, Deck), 0.6 * 110.0, "wall", Vec(0.0, 55.0, 0.0), 4.5, 0.0, 0.0, 0.0);
+		constexpr double Cell = 4.0;
+		constexpr int Across = 160, Up = 125;
+		Streak Out;
+		int Looks = 0;
+		for (int F = 0; F <= 30 * 125; F += 3)
+		{
+			const double Now = F / 30.0;
+			if (F < 30 * 110 || F % 60 != 0) // (all of it laid: the longest-lived puffs live 110 seconds)
+			{
+				Kit.Draw(Now, Eye);
+				continue;
+			}
+			std::vector<double> Clear(static_cast<size_t>(Across * Up), 1.0);
+			for (const Piece& Is : Pieces(Kit, Now, Eye))
+			{
+				if (Is.Film != 2) { continue; }
+				Out.Painted += 4.0 * Is.Half * Is.Tall;
+				// (the smoke fills the middle three quarters of its square)
+				const double R = 0.75 * std::min(Is.Half, Is.Tall);
+				for (int X = 0; X < Across; ++X)
+				{
+					for (int Z = 0; Z < Up; ++Z)
+					{
+						const double Dx = -60.0 - (X + 0.5) * Cell - Is.At.X, Dz = (Z + 0.5) * Cell - Is.At.Z;
+						if (Dx * Dx + Dz * Dz < R * R) { Clear[static_cast<size_t>(X * Up + Z)] *= 1.0 - std::min(Is.Alpha, 1.0); }
+					}
+				}
+			}
+			double Covered = 0.0, Outline = 0.0;
+			// (the outline: from the lowest to the highest smoke within thirty metres to either side)
+			for (int X = 0; X < Across; ++X)
+			{
+				int Low = Up, High = -1;
+				for (int Side = std::max(X - 7, 0); Side <= std::min(X + 7, Across - 1); ++Side)
+				{
+					for (int Z = 0; Z < Up; ++Z)
+					{
+						if (Clear[static_cast<size_t>(Side * Up + Z)] < 0.5) { Low = std::min(Low, Z); High = std::max(High, Z); }
+					}
+				}
+				for (int Z = Low; Z <= High; ++Z)
+				{
+					Outline += 1.0;
+					Covered += Clear[static_cast<size_t>(X * Up + Z)] < 0.5 ? 1.0 : 0.0;
+				}
+			}
+			Out.Whole += Covered / std::max(Outline, 1.0);
+			++Looks;
+		}
+		Out.Whole /= std::max(Looks, 1);
+		Out.Painted /= std::max(Looks, 1);
+		return Out;
+	}
+
+	/** The owner, 25 December 2026: water from every shell that misses. In the wide shot drawn for it a burning destroyer's
+	 * smoke was a string of black balls (wind_widen). */
+	void InTheWind(const FxLamps::JsonRecipe& Sea)
+	{
+		std::printf("her smoke in the wind\n");
+		FxLamps::JsonRecipe Before = Sea;
+		LandJson::Json None;
+		std::string Error;
+		LandJson::Parse("{\"oil_fires\": {\"wall\": {\"wind_widen\": 0}}}", None, Error);
+		Before.Walk(None, "");
+		for (const double Speed : { 7.0, 11.0 })
+		{
+			const Streak Was = Streams(Before, Speed), Is = Streams(Sea, Speed);
+			Check(Is.Whole > 0.8 && Is.Whole > Was.Whole + 0.05, "a burning destroyer's smoke holds together down the wind", Say("%.0f m/s: %.2f of its outline is smoke, %.2f before", Speed, Is.Whole, Was.Whole));
+			Check(Is.Painted < 2.0 * Was.Painted, "and paints no more than it must", Say("%.0f square metres of pictures, %.0f before", Is.Painted, Was.Painted));
+		}
+		const Battle::View Eye = Looking(Vec(0.0, 500.0, 80.0), Vec(0.0, 0.0, 30.0));
+		const std::function<void(Battle&, int, double)> Lies = [](Battle& Of, int F, double)
+		{
+			if (F == 0) { Of.ShipFire(0.0, 7, Vec(0.0, 0.0, Deck), 0.6 * Long, "wall", Vec(0.5 * Long, 0.0, 0.0), 0.42 * Beam, 0.0, 0.0, 0.3); }
+		};
+		Check(Film(Sea, 12.0, Eye, Lies) == Film(Before, 12.0, Eye, Lies), "in a light air it is the smoke it was, to the byte");
+	}
+
+	/** The white water round her as she goes, whole or torn (AAirStage::MoveShip's churns, every so many seconds so many): how
+	 * many of the kit's pieces it takes at most, seen from Off metres away. */
+	int Boils(const FxLamps::JsonRecipe& Recipe, bool bTorn, double Whole, double Off)
+	{
+		Battle Kit;
+		Begin(Kit, Recipe, Vec(-2.0, 1.0, 0.0));
+		const Battle::View Eye = Looking(Vec(0.0, Off, 25.0), Vec(0.0, 0.0, 5.0));
+		int Most = 0;
+		double Next = 0.0;
+		for (int F = 0; F <= 80 * 5; ++F)
+		{
+			const double T = F / 5.0;
+			if (T >= Next && !(bTorn && T >= ShipTorn::Seconds))
+			{
+				Next = T + (bTorn ? 2.6 : 5.0);
+				auto Lay = [&](double From, double To, int Count) { for (int K = 0; K < Count; ++K) { Kit.Shell(T, Vec(From + (To - From) * (K + 0.5) / Count, (K % 2 ? 1.0 : -1.0) * 0.07 * Whole, 0.0), "churn", "water"); } };
+				if (!bTorn) { Lay(-0.5 * Whole, 0.5 * Whole, std::clamp(static_cast<int>(std::lround(Whole / 27.5)), 1, 7)); }
+				for (int Part = 0; bTorn && Part < 2; ++Part)
+				{
+					const double Of = (Part ? 0.5 - ShipTorn::Place : 0.5 + ShipTorn::Place) * Whole, Way = Part ? 1.0 : -1.0, Cut = ShipTorn::Place * Whole;
+					double From = 0.0, To = 0.0;
+					ShipTorn::Awash(ShipTorn::Lies(T, Part == 1, Of, 0.17 * Whole), Of, 0.035 * Whole, 0.03 * Whole, From, To);
+					if (From < Of - 0.5) { Lay(Cut + Way * From, Cut + Way * To, std::clamp(static_cast<int>(std::lround((To - From) / 20.0)), 1, 5)); }
+				}
+			}
+			Most = std::max(Most, Kit.Draw(T, Eye));
+		}
+		return Most;
+	}
+
 	// ---- a magazine ----
-	void Magazine(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Sea)
+	void Magazine(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Struck, const FxLamps::JsonRecipe& Sea)
 	{
 		std::printf("a ship whose magazine goes up\n");
 		auto Ship = [](double Longer, const Vec& Goes)
@@ -428,14 +549,42 @@ namespace
 		for (const Seen& S : Great) { Most = std::max(Most, S.Count); }
 		Check(Most < 450, "a share of the kit's room", Say("%.0f pieces at most", Most));
 
-		Battle Has, Bare;
+		Battle Has, Bare, Off;
 		Begin(Has, Sea, Vec());
 		Begin(Bare, Base, Vec());
-		Check(Has.HasMagazine() && !Bare.HasMagazine(), "only where the recipe has one: the air battles' ships go up as they did");
+		Begin(Off, Struck, Vec());
+		Check(Has.HasMagazine() && !Bare.HasMagazine() && !Off.HasMagazine(), "only where the recipe has one: the air battles' ships go up as they did, and so do the sea's without the row seamagazine");
 		const Battle::View Eye = Looking(Vec(0.0, 500.0, 80.0), Vec(0.0, 0.0, 30.0));
 		const std::function<void(Battle&, int, double)> Hit = [](Battle& Kit, int F, double Now) { if (F % 25 == 0 && F < 100) { Kit.Shell(Now, Vec(F, 0.0, Deck), "how150", "town", true); } };
 		const std::function<void(Battle&, int, double)> Both = [&](Battle& Kit, int F, double Now) { if (F == 10) { Check(!Kit.Magazine(Now, Vec(), Ship(Big, Vec())), "without its rows the kit says that it drew nothing"); } Hit(Kit, F, Now); };
 		Check(Film(Base, 6.0, Eye, Hit) == Film(Base, 6.0, Eye, Both), "and every other piece is as it was, to the byte");
+
+		// (the sea along her sides: walls of spray where the columns of water are filmed, never inside her; else its ring)
+		auto Water = [&](bool bFilmed)
+		{
+			Battle Kit;
+			Begin(Kit, Sea, Vec(-2.0, 1.0, 0.0));
+			Kit.SetFilmWater(bFilmed);
+			const Battle::View From = Looking(Vec(0.0, 900.0, 60.0), Vec(0.0, 0.0, 30.0));
+			Kit.Draw(0.0, From);
+			Kit.Magazine(0.0, Vec(0.25 * Big, 0.0, 10.0), Ship(Big, Vec()));
+			return Pieces(Kit, 1.6, From);
+		};
+		int Walls = 0, Inside = 0, Low = 0;
+		double Highest = 0.0;
+		for (const Piece& One : Water(true))
+		{
+			if (One.Film != 5) { Low += One.At.Z < 6.0 && One.Film == 2; continue; }
+			++Walls;
+			Inside += std::fabs(One.At.Y) < 0.06 * Big;
+			Highest = std::max(Highest, One.At.Z + One.Tall);
+		}
+		int Columns = 0, Ring = 0;
+		for (const Piece& One : Water(false)) { Columns += One.Film == 5; Ring += One.At.Z < 6.0 && One.Film == 2; }
+		Check(Walls >= 10 && Inside == 0 && Highest > 0.08 * Big && Highest < 0.2 * Big, "the sea goes up along her sides in walls of spray", Say("%.0f of them, %.0f inside her, %.0f m the highest", Walls, Inside, Highest));
+		Check(Columns == 0 && Ring >= Low + 12, "and is the low ring it was where the columns are not filmed", Say("%.0f low pieces against %.0f, %.0f columns", Ring, Low, Columns));
+		const int Torn = Boils(Sea, true, Big, 400.0), Entire = Boils(Sea, false, Big, 400.0);
+		Check(Torn > Entire && Torn < 700, "and the white water round her two halves takes less than a quarter of the kit's room", Say("%.0f pieces at most, %.0f round a whole ship as she sinks", Torn, Entire));
 	}
 
 	// ---- and what is left of her ----
@@ -472,6 +621,38 @@ namespace
 				Check(bDown && Turn < 9.0 && Drop < 14.0, Which + ": no jump in it, and it only goes down", Say("%.1f degrees and %.1f m a second at most", Turn, Drop));
 				Check(Peak > 0.2 * Of && Steep > 30.0, Which + ": its whole end stands up out of the sea", Say("%.0f m up, %.0f degrees, half of it after %.0f s", Peak, Steep, Rises));
 				Check(Under > 0.6 * Gone && Under <= Gone, Which + ": and it is under", Say("after %.0f s", Under));
+				// (where the sea breaks along it: all of it at first, then a stretch that is wet and no longer, ending as it goes under)
+				const double Keel = 0.035 * Whole, Board = 0.03 * Whole;
+				double From = 0.0, To = 0.0, Widest = 0.0, Dry = -1.0;
+				bool bInside = true;
+				ShipTorn::Awash(ShipTorn::Lies(0.0, bShort, Of, High), Of, Keel, Board, From, To);
+				const bool bAll = From == 0.0 && To == Of;
+				for (int F = 1; F <= 50 * 10; ++F)
+				{
+					const double T = F / 10.0, Up = std::sin(ShipTorn::Lies(T, bShort, Of, High).Rise * 3.14159265358979 / 180.0);
+					ShipTorn::Awash(ShipTorn::Lies(T, bShort, Of, High), Of, Keel, Board, From, To);
+					bInside = bInside && From >= 0.0 && From <= To && To <= Of;
+					if (Up > 0.5) { Widest = std::max(Widest, To - From); }
+					if (Dry < 0.0 && From >= Of) { Dry = T; }
+				}
+				Check(bAll && bInside && Widest < 0.2 * Whole && Dry > 0.5 * Gone && Dry <= Gone, Which + ": the sea boils only where it breaks along it", Say("%.0f m of it at most once it is steep, none after %.0f s", Widest, Dry));
+				// (where what burns inside comes out: at the torn end at first, then up along the deck with the sea, never under it)
+				// (a deck that still lies nearly level goes under fast, a destroyer's at 30 metres a second: under 40 is no jump)
+				double Off = 0.0, Over = 0.0, WasOff = -1.0e9, Hop = 0.0, Shut = -1.0, Highest = 0.0;
+				bool bOver = true, bOn = true;
+				for (int F = 0; F <= 50 * 10 && Shut < 0.0; ++F)
+				{
+					const ShipTorn::Part Is = ShipTorn::Lies(F / 10.0, bShort, Of, High);
+					if (!ShipTorn::Mouth(Is, Of, Board, Off, Over)) { Shut = F / 10.0; break; }
+					const double Turned = Is.Rise * 3.14159265358979 / 180.0, S = Off * std::cos(Turned) + (Over + Is.Depth) * std::sin(Turned), N = (Over + Is.Depth) * std::cos(Turned) - Off * std::sin(Turned);
+					bOver = bOver && Over >= 0.0;
+					bOn = bOn && S > -0.01 && S < Of && std::fabs(N - Board) < 0.01; // (on her deck, whichever way she lies)
+					if (F > 0) { Hop = std::max(Hop, std::fabs(Off - WasOff) * 10.0); }
+					WasOff = Off;
+					Highest = std::max(Highest, Over);
+				}
+				Check(bOver && bOn && Hop < 40.0 && Highest <= Board + 0.01 && std::fabs(Shut - Dry) < 0.3, Which + ": its smoke comes out on her deck where that meets the sea, until it is under",
+					Say("%.1f m a second along her at most, %.1f m over the sea, shut after %.1f s", Hop, Highest, Shut));
 			}
 		}
 	}
@@ -541,7 +722,10 @@ namespace
 		Check(Has(Stage, "Lie.Goes = Ship.Goes;") && Has(Stage, "Effects->ShipFireMove(238000 + Ship.Given.Id,"), "her fire goes with her");
 		Check(Has(Kit, "Core.ShipFireMove(Time(), Id,") && Has(Kit, "ToFx(Goes)"), "and the kit is told");
 		Check(Has(Rows, "TEXT(\"-TheaterSeaStruck=1\")"), "it stands on the release 2 list");
-		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
+		Check(Has(Rows, "TEXT(\"-TheaterSeaMagazine=1\")") && Has(Open, "TakeOnOffWhere(SeaLook, \"TheaterSeaMagazine=\", bStruck, &bRefused)") && Has(Open, "\t\tif (bMagazine)\n\t\t{\n\t\t\tEffects->LayOver(TEXT(\"battle-fx-sea-magazine.json\"));"), "and a magazine that goes up has a switch of its own, that counts only with this one");
+		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, ") && Has(Stage, "ShipTorn::Awash(ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
+		Check(Has(Open, "Kit->HasHullSmoke() && Stage->TornMouth(Pair.Key, Now, Inside)") && Has(Open, "Kit->HullSmokeMove(Id, Inside, FVector::UpVector, Way);") && Has(Open, "if (Age < 40.0 && !B.bOpen)") && Has(Stage, "ShipTorn::Mouth(ShipTorn::Lies(T, false, Long, Ship->High), Long, 0.25 * Ship->Beam, Off, Over)"),
+			"and the filmed smoke pours out of her longer part until it is under, in place of the funnel's haze");
 	}
 
 	/** How much of the sky the filmed smoke hides: every piece's own size by its cover. */
@@ -652,8 +836,8 @@ namespace
 int main(int Argc, char** Argv)
 {
 	const std::string Root = Argc > 1 ? Argv[1] : ".", Effects = Root + "/Content/Effects/";
-	LandJson::Json Whole, Over, Fates;
-	if (!Read(Effects + "battle-fx.json", Whole) || !Read(Effects + "battle-fx-sea-struck.json", Over) || !Read(Root + "/Content/Data/Battle/fates.json", Fates))
+	LandJson::Json Whole, Over, Great, Fates;
+	if (!Read(Effects + "battle-fx.json", Whole) || !Read(Effects + "battle-fx-sea-struck.json", Over) || !Read(Effects + "battle-fx-sea-magazine.json", Great) || !Read(Root + "/Content/Data/Battle/fates.json", Fates))
 	{
 		return 1;
 	}
@@ -661,10 +845,13 @@ int main(int Argc, char** Argv)
 	Base.Walk(Whole, "");
 	Sea.Walk(Whole, "");
 	Sea.Walk(Over, "");
+	const FxLamps::JsonRecipe Struck = Sea; // (without the row seamagazine)
+	Sea.Walk(Great, "");
 	Hits(Sea, Fates);
 	Burns(Sea);
+	InTheWind(Sea);
 	SmokesOn(Base, Sea);
-	Magazine(Base, Sea);
+	Magazine(Base, Struck, Sea);
 	TornInTwo();
 	AsItWas(Base, Sea);
 	Scene(Root);

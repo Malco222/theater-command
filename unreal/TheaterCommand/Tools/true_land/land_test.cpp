@@ -19,6 +19,7 @@
 #include "Campaign/MapCrowns.h"
 #include "Campaign/MapFields.h"
 #include "Campaign/MapRivers.h"
+#include "Campaign/MapSeats.h"
 #include "Campaign/MapSmoke.h"
 #include "Campaign/MapTowns.h"
 #include "Campaign/MapWoods.h"
@@ -44,6 +45,7 @@ namespace
 	int32 Textures = 0;
 	FLinearColor RiverDayTint() { return FLinearColor(0.42f, 0.62f, 0.78f); }
 	struct FTint { double X = 0.5, Y = 0.5, Z = 0.5; } RiverHaze;
+	struct FSwitchedOn { int32 GetValueOnGameThread() const { return 1; } } CVarFireGlow;
 }
 
 void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool)
@@ -78,6 +80,7 @@ float ACampaignMapActor::SnowLying(const FVector2D&, float Hard, float) { return
 
 #define LogTheater LogTheater
 #include "true_land_functions.inc"
+#include "true_seat_functions.inc"
 
 void ACampaignMapActor::TestLayRivers()
 {
@@ -97,6 +100,7 @@ void ACampaignMapActor::TestLayRivers()
 		const double Broad = TestBroads.IsValidIndex(RiverIndex) ? TestBroads[RiverIndex] : 0.9;
 		RiverPaths.Add(Path);
 		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
+		auto Sinks = [](double) { return 1.0; }; // (tc.Map.RiverMouths: none of these rivers ends in a swamp)
 #include "true_rivers.inc"
 	}
 	Wants(PlainInks[0].Num() == Into.Vertices.Num() && InkRegions[0].Num() == Into.Vertices.Num(), "a river's point has no ink kept");
@@ -168,6 +172,14 @@ namespace
 		Map.GunClearings.Add(FVector2D(60.0, 60.0));
 		Map.TreeClearingsKept.SetNum(2);
 		Map.TreeClearingsKept[0].Add(FVector2D(30.0, 200.0));
+		// (an airfield in the wood, askew)
+		ACampaignMapActor::FSeatGround Field;
+		Field.Middle = FVector2D(112.0, 68.0);
+		Field.Turn = 24.0;
+		Field.HalfLong = 4.8;
+		Field.HalfWide = 2.6;
+		Field.Region = 0;
+		Map.SeatGrounds.Add(Field);
 		// (the next coarser sheet of the ground)
 		Map.HomeLand.Heights.SetNum(2);
 		Map.HomeLand.Sizes.Add(FIntPoint(161, 161));
@@ -302,6 +314,8 @@ namespace
 		Map.LayTrueSquares(Squares, Side, Out);
 		const double Took = FPlatformTime::Seconds() - Began;
 		int32 Trees = 0, Dark = 0, Faces = 0, DarkFaces = 0;
+		int32 Bare = 0, BareWhite = 0, Leafed = 0, Onward = 0, Steps = 0, RoundField = 0;
+		double Carried = 0.0, White = 0.0;
 		for (int32 K = 0; K < Out.Num(); ++K)
 		{
 			const FTrueSquare& One = Out[K];
@@ -320,6 +334,8 @@ namespace
 				Wants(At.X >= Of.X * Side - 1.0e-6 && At.X < (Of.X + 1) * Side + 1.0e-6 && At.Y >= Of.Y * Side - 1.0e-6 && At.Y < (Of.Y + 1) * Side + 1.0e-6, "a tree stands in its neighbour's square", K);
 				Wants(FVector2D::Distance(At, Map.Data.Regions[0].Center) > 5.0 && FVector2D::Distance(At, Map.Data.Regions[1].Center) > 6.0, "a tree stands in a town");
 				Wants(FVector2D::Distance(At, Map.GunClearings[0]) >= 4.6 - 1.0e-6 && FVector2D::Distance(At, Map.TreeClearingsKept[0][0]) >= 7.8 - 1.0e-6, "a tree stands where guns or a piece do");
+				Wants(Map.SeatGrounds[0].Off(At) >= 0.9 - 1.0e-6, "a tree stands on an airfield");
+				RoundField += Map.SeatGrounds[0].Off(At) < 6.0 ? 1 : 0;
 				Wants(Map.HeightAt(At.X, At.Y) > -0.7, "a tree stands in the sea", Map.HeightAt(At.X, At.Y));
 				for (int32 River = 0; River < Map.RiverPaths.Num(); ++River)
 				{
@@ -330,6 +346,20 @@ namespace
 				}
 				const FColor& Ink = One.Paint[Tree * 4];
 				Wants(Ink.R + Ink.G + Ink.B > 24, "a tree is black", Ink.G);
+				// (snow: none where none lies; a leafless tree carries a little of it, a fir some, each its own share)
+				const FVector2D& Sheet = One.Sheet[Tree * 4];
+				const bool bBare = static_cast<int32>(Sheet.Y * TheaterMapCrowns::Down - 0.01) == 3;
+				const double On = One.Lying[Tree * 4].X, Fallen = Map.WinterHard > 0.0f ? ACampaignMapActor::SnowLying(At, Map.WinterHard) : 0.0;
+				Wants(On >= 0.0 && On <= (bBare ? 0.25 : 0.70) * Fallen + 1.0e-6, bBare ? "a leafless tree is white" : "a tree is white over", On);
+				bBare ? ++Bare : ++Leafed;
+				BareWhite += bBare && On > 0.2 ? 1 : 0;
+				Carried += On;
+				White += Fallen;
+				if (Tree > 0)
+				{
+					++Steps;
+					Onward += At.Y <= Map.WorldToMap(One.Points[Tree * 4 - 4]).Y + 1.5 * TheaterMapWoods::Spacing ? 1 : 0;
+				}
 			}
 			for (int32 F = 0; F + 2 < One.DarkFaces.Num(); F += 3)
 			{
@@ -347,7 +377,14 @@ namespace
 			Wants((Mesh != nullptr) == (One.Trees > 0 || One.DarkFaces.Num() > 0), "a square has no mesh");
 			delete Mesh;
 		}
+		Wants(Onward > 0.95 * Steps, "a wood is not drawn from the eye's side", static_cast<double>(Onward) / FMath::Max(Steps, 1));
+		if (White > 0.0)
+		{
+			Wants(Carried > 0.05 * White, "no tree carries snow in deep winter", Carried / White);
+			std::printf("  in the snow: %d leafless trees and %d others, which carry %.2f of what lies on the ground\n", Bare, Leafed, Carried / White);
+		}
 		std::printf("  %s: %d trees on %.0f square units (%.2f a unit), %d faces, %d points and %d faces of shade, %.0f ms on one thread\n", bBanks ? "with the banks" : "the woods", Trees, 240.0 * 240.0, Trees / (240.0 * 240.0), Faces, Dark, DarkFaces, 1000.0 * Took);
+		Wants(RoundField > 20, "the airfield does not stand in the wood", RoundField);
 	}
 
 	/** The towns' trodden ground and their trees (tc.Map.TrueTowns), laid with the woods; and which squares are planted again when a town is built again. */
