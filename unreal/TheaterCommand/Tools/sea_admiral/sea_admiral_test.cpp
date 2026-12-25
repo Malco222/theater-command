@@ -1174,8 +1174,20 @@ namespace
 		A.M.Zones = Z;
 		A.Give();
 		bool bCried = false;
-		for (int I = 0; I < 80 && !bCried; ++I) bCried = Says(A.Give(), "TORPEDOES");
+		for (int I = 0; I < 80 && !bCried; ++I) bCried = Says(A.Give(), "Torpedoes at our Battleship 1!");
 		Check(bCried, "torpedoes running at his ships are cried out");
+		struct From { double X, Y; const char* Said; };
+		for (const From& S : { From{ 9300.0, 9000.0, "From ahead." }, From{ 6000.0, 5200.0, "From her left." }, From{ 12500.0, 5200.0, "From her right." }, From{ 9300.0, 1000.0, "From behind." } })
+		{
+			Table C;
+			C.Key("Space");
+			C.M.Of(12).X = S.X;
+			C.M.Of(12).Y = S.Y;
+			std::snprintf(Z, sizeof Z, "[{\"id\":900,\"kind\":\"torpedo\",\"unit\":12,\"side\":\"def\",\"at\":%.1f,\"until\":%.1f,\"x\":9300,\"y\":5000,\"extra\":{}}]", C.M.T, C.M.T + 90.0);
+			C.M.Zones = Z;
+			C.Give();
+			Check(Says(C.Rest(0.5), std::string("Torpedoes at our Battleship 1! ") + S.Said), std::string("which side of her they come from, in plain words: ") + S.Said);
+		}
 	}
 
 	/** What a commander would be told from the first gun on, the weightiest first and each thing once. */
@@ -1428,7 +1440,7 @@ namespace
 		A.M.Of(2).Fish = 48.0;
 		A.M.Of(5).Fish = 61.0;
 		A.Give();
-		Check(Says(A.Frame(), "Torpedoes at our Battleship 2 and one more ship!") && A.Button("evade", X, Y) && !Says(A.Frame(), "TO PORT"), "the warning names her, and offers T");
+		Check(Says(A.Frame(), "Torpedoes at our Battleship 2 and one more ship!") && A.Button("evade", X, Y) && !Says(A.Frame(), "From her"), "the warning names her, and offers T");
 		A.Clear();
 		A.Key("T");
 		Check(A.Got.size() == 1 && A.Do() == "sea:evade" && A.UnitsOf() == Ids({ 2, 5 }), "T with nobody in hand: every ship with torpedoes at her");

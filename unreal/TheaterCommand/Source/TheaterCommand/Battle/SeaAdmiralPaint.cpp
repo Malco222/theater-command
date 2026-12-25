@@ -930,8 +930,10 @@ namespace SeaAdmiral
 			double Bear = std::atan2(First->X0 - P.PlaceX(), First->Y0 - P.PlaceY()) * 360.0 / Circle - P.Heading();
 			while (Bear > 180.0) Bear -= 360.0;
 			while (Bear < -180.0) Bear += 360.0;
-			I.WarnedFrom = std::abs(Bear) < 30.0 ? "AHEAD" : std::abs(Bear) > 150.0 ? "ASTERN" : Bear < 0.0 ? "TO PORT" : "TO STARBOARD";
-			const std::string Head = std::string("TORPEDOES ") + I.WarnedFrom, Tail = Hers(P, true) + (P.CombUntil > I.T ? (P.Ships0 > 1 ? " turn away from them" : " turns away from them") : std::string());
+			// (left and right for whoever does not know port from starboard: of the ship, not of the picture)
+			const bool bMany = P.Ships0 > 1;
+			const std::string Side = std::abs(Bear) < 30.0 ? std::string("ahead") : std::abs(Bear) > 150.0 ? std::string("behind") : (bMany ? std::string("their ") : std::string("her ")) + (Bear < 0.0 ? "left" : "right");
+			const std::string Head = "Torpedoes at " + Hers(P, false) + "!", Tail = "From " + Side + "." + (P.CombUntil <= I.T ? "" : bMany ? "  They are turning away." : "  She is turning away.");
 			char Name[24];
 			std::snprintf(Name, sizeof(Name), "look:%d", P.Id);
 			const double Hw = B.Wide(Head, 12, true), Tw = B.Wide(Tail, 10, false), W = 34.0 + Hw + 12.0 + Tw + 14.0, X = (I.W - W) / 2.0, H = 28.0;

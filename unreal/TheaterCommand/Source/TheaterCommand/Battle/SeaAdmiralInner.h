@@ -351,9 +351,8 @@ namespace SeaAdmiral
 		double RestX = -1e9, RestY = -1e9;
 		/** The ships of his in the box he is drawing now: those it would pick. */
 		std::vector<int> Boxed;
-		/** The enemy's tracks running at his ships now: the piece, and which side of her they come from. */
+		/** The enemy's tracks running at his ships now: the piece they reach first, and how many others. */
 		int Warned = -1, WarnedMore = 0;
-		const char* WarnedFrom = "";
 
 		Inner() { Page.Book = &Book; }
 

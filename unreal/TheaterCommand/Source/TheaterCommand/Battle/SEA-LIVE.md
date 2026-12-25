@@ -23,7 +23,7 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
   order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer), K a carrier's STRIKE.
   (Carriers send their aircraft again by themselves as soon as they are ready; K says at whom.)
-- Torpedoes running at his ships are cried out, with the side they come from. Every ship turns away from them by herself: the
+- Torpedoes running at his ships are cried out: at whom, and from which side of her (ahead, behind, her left, her right). Every ship turns away from them by herself: the
   rules have no order for it, so the screen has no button. (So it is while the field does not say `admiral`.)
 - Where the opening's field says `admiral: true` he has two orders more; without it neither the keys nor a word of them are there
   (the cloud test holds the two pages against each other, thing for thing).
