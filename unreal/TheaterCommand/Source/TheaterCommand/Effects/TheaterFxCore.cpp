@@ -11029,6 +11029,14 @@ namespace TheaterFx
 				{
 					Tr.LookNo = std::min(Look, 3);
 				}
+				if (!Tr.bOn && Now >= Tr.Last && Now - Tr.Last < 0.1 && (At - Tr.At).Length() < 20.0 && TrailRowOf(Tr.Kind).Core > 0.0 && !TrailRowOf(Tr.Kind).Plume.bOn)
+				{
+					// (stopped and lit again in one moment, as the scene does where an aircraft that smokes begins to fall: it
+					// never left off. Taken for a new trail it began behind a gap in the smoke, with two ends)
+					Tr.bOn = true;
+					const uint32_t Run = Tr.Run;
+					TrailEnds.erase(std::remove_if(TrailEnds.begin(), TrailEnds.end(), [Run](const TrailEnd& E) { return E.Run == Run; }), TrailEnds.end());
+				}
 				if (!Tr.bOn)
 				{
 					Tr.bOn = true;
@@ -11088,6 +11096,7 @@ namespace TheaterFx
 		}
 		Tr.Run = ++TrailRuns;
 		Tr.RunEnd = -1.0e18;
+		Tr.FromRun = 0; // (TrailTake: what it left in another kit was of the run before)
 	}
 
 	void Battle::TrailKind(Trailing& Tr, const std::string& Name, double Now, bool bChange)
@@ -11969,10 +11978,17 @@ namespace TheaterFx
 		// puffs every spacing_m along the path (and at least ten a second, should the point hang nearly still)
 		double Done = Row.Spacing - std::min(Tr->Owed, Row.Spacing); // (the far form's spacing changes with the eye: never a puff laid behind the last)
 		int Laid = 0;
+		// (TrailTake: with the last piece it lays here goes a length that hangs on, back to the one before, so the smoke it
+		// leaves in this kit is whole to its end)
+		auto Close = [Tr]() { Tr->NextKept = Tr->Puffs; Tr->bClosed = true; };
 		for (; Done <= Long && Laid < 64; Done += Row.Spacing, ++Laid)
 		{
 			const double K = Long > 1e-9 ? Done / Long : 1.0;
 			const double T = Tr->Last + Between * K;
+			if (Tr->bHandsOn && (Done + Row.Spacing > Long || Laid == 63))
+			{
+				Close();
+			}
 			Tr->LastPuffAt = Tr->At + Path * K + TipBack;
 			TrailPuff(T, Tr->LastPuffAt, Tr->Carry + (Carry - Tr->Carry) * K, *Tr, Row, D);
 			Tr->LastPuff = T;
@@ -11980,6 +11996,10 @@ namespace TheaterFx
 		Tr->Owed = std::fmod(Tr->Owed + Long, Row.Spacing);
 		if (Laid == 0 && Now - Tr->LastPuff > 0.1 * FarK) // (the far form: as many times longer between)
 		{
+			if (Tr->bHandsOn)
+			{
+				Close();
+			}
 			Tr->LastPuffAt = At + TipBack;
 			TrailPuff(Now, Tr->LastPuffAt, Carry, *Tr, Row, D);
 			Tr->LastPuff = Now;
@@ -12500,6 +12520,82 @@ namespace TheaterFx
 		}
 	}
 
+	Battle::Handover Battle::TrailTake(Battle& From, double Now, int Id, const Vec& At, const Vec& Carry)
+	{
+		if (&From == this || !RealPlace(At) || !RealPlace(Carry) || !(std::fabs(Now) <= 1.0e12))
+		{
+			return Handover::No;
+		}
+		const auto Is = std::find_if(From.Trails.begin(), From.Trails.end(), [Id](const Trailing& T) { return T.Id == Id && T.bOn; });
+		if (Is == From.Trails.end() || Now < Is->Last || Now - Is->Last > 0.5)
+		{
+			return Handover::No; // (none, or a long silence: TrailMove would begin again from here)
+		}
+		{
+			const TrailRow& Row = From.TrailRowOf(Is->Kind);
+			if (!(Row.Core > 0.0) || Row.Plume.bOn)
+			{
+				return Handover::No;
+			}
+		}
+		// (it goes over where a piece falls due by itself. One laid just for this, a metre or two past the last, went from
+		// that one's width to its own in no length at all: a notch in the smoke's edge)
+		Is->bHandsOn = true;
+		Is->bClosed = false;
+		From.TrailMove(Now, Id, At, Carry);
+		Is->bHandsOn = false;
+		if (!Is->bClosed)
+		{
+			return Handover::Soon;
+		}
+		Is->bOn = false; // (it does not fray there: it goes on here)
+		Trailing Tr = *Is;
+		Tr.bOn = true;
+		// (a run of this kit's own. What its next pieces reach back to, laid there just now and just here, is called this run's
+		// too: a run's number means nothing in another kit. The lengths laid so far go on being counted, so a far trail's
+		// piece knows whether the length over it is laid)
+		Tr.Run = 0;
+		NewRun(Tr, Now);
+		Tr.FromRun = Is->Run;
+		Tr.FromBy = Now;
+		Tr.RunEnd = Tr.FromEnd = Is->RunEnd;
+		Tr.Prev.Run = Tr.Kept.Run = Tr.Run;
+		Trails.erase(std::remove_if(Trails.begin(), Trails.end(), [Id](const Trailing& T) { return T.Id == Id; }), Trails.end()); // (it was here before, and has come back)
+		Trails.push_back(Tr);
+		return Handover::Yes;
+	}
+
+	void Battle::TrailTell(Battle& From, int Id)
+	{
+		for (Trailing& Tr : Trails)
+		{
+			if (Tr.Id != Id || Tr.FromRun == 0 || &From == this)
+			{
+				continue;
+			}
+			if (Tr.RunEnd < Tr.FromEnd - 1.0e-3)
+			{
+				Tr.FromEnd = Tr.RunEnd;
+				From.TrailCuts.push_back(TrailCut{ Tr.FromRun, Tr.FromBy, Tr.RunEnd });
+			}
+			if (!Tr.bOn)
+			{
+				const auto Low = std::lower_bound(TrailEnds.begin(), TrailEnds.end(), Tr.Run, [](const TrailEnd& L, uint32_t R) { return L.Run < R; });
+				if (Low != TrailEnds.end() && Low->Run == Tr.Run)
+				{
+					TrailEnd E = *Low;
+					E.Run = Tr.FromRun;
+					const auto There = std::lower_bound(From.TrailEnds.begin(), From.TrailEnds.end(), E.Run, [](const TrailEnd& L, uint32_t R) { return L.Run < R; });
+					if (There == From.TrailEnds.end() || There->Run != E.Run)
+					{
+						From.TrailEnds.insert(There, E);
+					}
+				}
+				Tr.FromRun = 0;
+			}
+		}
+	}
+
 	void Battle::EndTrail(const Trailing& Tr, double At, uint32_t NextRun)
 	{
 		// (nothing of its own in the air to end: no strip laid by this run)
@@ -12521,6 +12617,7 @@ namespace TheaterFx
 		E.LastPuff = Tr.Prev.Run == Tr.Run ? Tr.Prev.Born : At;
 		E.LastBar = Tr.Kept.Run == Tr.Run ? Tr.Kept.Born : E.LastPuff;
 		E.bStoodIn = Tr.Prev.StandA > 0.0;
+		E.bStopped = NextRun == 0;
 		Add(E);
 		if (NextRun != 0)
 		{
@@ -12528,6 +12625,12 @@ namespace TheaterFx
 			E.bAhead = true;
 			Add(E);
 		}
+	}
+
+	bool Battle::StoppedRun(uint32_t Run) const
+	{
+		const auto Low = std::lower_bound(TrailEnds.begin(), TrailEnds.end(), Run, [](const TrailEnd& L, uint32_t R) { return L.Run < R; });
+		return Low != TrailEnds.end() && Low->Run == Run && Low->bStopped;
 	}
 
 	double Battle::Frayed(uint32_t Run, double Born, bool bBar, double Now) const
@@ -21883,7 +21986,10 @@ namespace TheaterFx
 		const bool bStand = B.StandA > 0.0 && Stands(B.TrailRun, B.StandBars);
 		// (a trail that has left off thins out toward its end, Frayed. A piece standing in for a bar thins as the two over
 		// each other do, each by itself, or a step showed where the last bar ends)
-		const bool bFrays = B.Ribbon > 0.0 && !TrailEnds.empty();
+		// (and the pieces of filmed smoke laid in place of the strip's young ones, SlipBillow, where the trail was stopped: left
+		// whole they hung as a tuft by themselves past the end of the lengths, thinned away behind them. Where it only changed
+		// kind the next kind's go on from them)
+		const bool bFrays = !TrailEnds.empty() && (B.Ribbon > 0.0 || (B.Film == 2 && B.TrailRun != 0 && StoppedRun(B.TrailRun)));
 		const double FrayHere = bFrays ? Frayed(B.TrailRun, B.Born, B.ShowBy > 0.0, Now) : 1.0, FrayFar = bFrays && B.Back.bOn ? Frayed(B.Back.Run, B.Back.Born, B.ShowBy > 0.0, Now) : 1.0;
 		A *= FrayHere;
 		auto StandIn = [&B, &Paled](double Alpha_, double Age_, double Frays_)

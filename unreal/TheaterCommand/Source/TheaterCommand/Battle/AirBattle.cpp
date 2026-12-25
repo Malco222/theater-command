@@ -5366,6 +5366,26 @@ FBattleEffects* AAirBattle::KitAt(const FVector& WorldAt, const FBattleEffects* 
 	return Z < Base + Margin ? GroundFx.Get() : Air;
 }
 
+bool AAirBattle::HandTrail(FTrailOn& On, FBattleEffects& To, double Now, int32 Key, const FVector& At, const FVector& Velocity)
+{
+	// (the Mac's Midway of 25 December: every aircraft that went down in smoke left a gap in it 510 m up, at the clouds' base,
+	// a square end on either side. The lengths that hang on in the one kit ended at the last of them, up to 100 m short of
+	// where she passed, and the other kit's began anew)
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldTrailEnds"));
+	const TheaterFx::Battle::Handover Is = bOld || !On.Kit ? TheaterFx::Battle::Handover::No : To.TrailTake(*On.Kit, Now, Key, At, Velocity);
+	if (Is != TheaterFx::Battle::Handover::Yes)
+	{
+		return Is == TheaterFx::Battle::Handover::Soon; // (still in the kit it was in, and moved on there)
+	}
+	On.From = On.Kit;
+	On.Kit = &To;
+	if (++TrailsHanded == 1)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: a trail of smoke passes the clouds' base and goes on in the kit under it as one line (-TheaterAirOldTrailEnds: with a gap, as before)."));
+	}
+	return true;
+}
+
 FBattleEffects* AAirBattle::GroundKit() const
 {
 	if (GroundFx && Clouds)
@@ -10993,6 +11013,10 @@ void AAirBattle::PlayEffects()
 					if (TrailKits.RemoveAndCopyValue(PutOut, Out) && Out.Kit)
 					{
 						Out.Kit->TrailStop(PutOut);
+						if (Out.From)
+						{
+							Out.Kit->TrailTell(*Out.From, PutOut);
+						}
 					}
 				}
 				FTrailOn On;
@@ -11009,9 +11033,20 @@ void AAirBattle::PlayEffects()
 					{
 						On.KindT = Was->KindT;
 					}
+					On.From = Was->From;
 					if (Was->Kit && Was->Kit != On.Kit)
 					{
-						Was->Kit->TrailStop(E.Key, true);
+						FTrailOn Before = *Was;
+						if (HandTrail(Before, *On.Kit, Now, E.Key, At, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z)))
+						{
+							On.Kit = Before.Kit; // (the start below finds it lit there, and only changes its kind)
+							On.From = Before.From;
+						}
+						else
+						{
+							Was->Kit->TrailStop(E.Key, true);
+							On.From = nullptr;
+						}
 					}
 				}
 				TrailKits.Add(E.Key, On);
@@ -11033,19 +11068,27 @@ void AAirBattle::PlayEffects()
 					if (Kit && Kit != On->Kit)
 					{
 						// (passing the clouds' base: it goes on in the other kit, and what it has left in the air fades
-						// where it is; started there as of when its kind began, so it carries on at its full look and
-						// does not light again, and laid on from here)
-						if (On->Kit)
+						// where it is; joined to it, or else started there as of when its kind began, so it carries on at
+						// its full look and does not light again, and laid on from here)
+						if (!HandTrail(*On, *Kit, Now, E.Key, At, Velocity))
 						{
-							On->Kit->TrailStop(E.Key, true);
+							if (On->Kit)
+							{
+								On->Kit->TrailStop(E.Key, true);
+							}
+							On->Kit = Kit;
+							On->From = nullptr;
+							AirParts::TrailStart(Kit, On->KindT, E.Key, At, Velocity, On->Kind, On->Span);
+							Kit->TrailMove(Now, E.Key, At, Velocity);
 						}
-						On->Kit = Kit;
-						AirParts::TrailStart(Kit, On->KindT, E.Key, At, Velocity, On->Kind, On->Span);
-						Kit->TrailMove(Now, E.Key, At, Velocity);
 					}
 					else if (On->Kit)
 					{
 						On->Kit->TrailMove(Now, E.Key, At, Velocity);
+						if (On->From)
+						{
+							On->Kit->TrailTell(*On->From, E.Key);
+						}
 					}
 				}
 			}
@@ -11057,6 +11100,10 @@ void AAirBattle::PlayEffects()
 			if (S.Trails.Stop(E.Key) && bKept && On.Kit)
 			{
 				On.Kit->TrailStop(E.Key);
+				if (On.From)
+				{
+					On.Kit->TrailTell(*On.From, E.Key);
+				}
 			}
 			break;
 		}

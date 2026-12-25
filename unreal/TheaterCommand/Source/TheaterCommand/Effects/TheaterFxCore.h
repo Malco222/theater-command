@@ -622,6 +622,17 @@ namespace TheaterFx
 		void TrailStart(double Now, int Id, const Vec& At, const Vec& Carry, const char* Kind, double SpanM = 0.0, int Look = -1);
 		void TrailMove(double Now, int Id, const Vec& At, const Vec& Carry, double Power = -1.0);
 		void TrailStop(int Id, bool bGoesOn = false);
+		/** A trail that goes on from another kit into this one: an aircraft that smokes passes the base of the clouds, over
+		 * which one kit draws and under it another. Asked in place of From's TrailMove, each step until it is taken: From
+		 * closes its smoke with the next piece it lays, and what this kit lays from then on reaches back to that piece, as
+		 * wide, as dark and as old: one line of smoke, no gap and no square end. Soon: From moved it on, and no piece fell
+		 * due. No (no such trail there, or one whose smoke is no strip) and nothing is done: then stop it there and start it
+		 * here. Both kits on one thread, neither of them drawing. */
+		enum class Handover { No, Soon, Yes };
+		Handover TrailTake(Battle& From, double Now, int Id, const Vec& At, const Vec& Carry);
+		/** Tells the kit a trail was taken from how it has gone on here since, after each TrailMove and TrailStop: where it
+		 * goes sooner for a faster aircraft, or left off just after, what it left in that kit goes with it. */
+		void TrailTell(Battle& From, int Id);
 		/** A falling aircraft's debris row (art director 04:40Z). Kind: "explode" sheds every piece at once with a short
 		 * torn fireball; "burn" sheds 5 to 10 over its fall; "spin" a few, sometimes a wing. Mostly light torn skin plates
 		 * that flutter and glint, with a few heavy dark pieces that drop straight. AirFall once as the fall starts, with
@@ -1413,6 +1424,11 @@ namespace TheaterFx
 			// last piece TrailMove laid; a later call whose first piece would end sooner cuts the pieces before it)
 			uint32_t Run = 0;
 			double RunEnd = -1.0e18;
+			// (TrailTake: it is about to go on in another kit, so its next piece closes its smoke, and it has; and here, the
+			// run it had in the kit it came from, when it came and by when the last of that smoke goes, as last told there)
+			bool bHandsOn = false, bClosed = false;
+			uint32_t FromRun = 0;
+			double FromBy = 0.0, FromEnd = 0.0;
 			unsigned PlumeN = 0;
 		};
 		/** One air gun: its belt, its next round, and where it was at the last call (to lay rounds between calls). */
@@ -2048,6 +2064,7 @@ namespace TheaterFx
 			double At = 0.0, LastPuff = 0.0, LastBar = 0.0; // (when it begins to fray; when its last short piece and its last length that hangs on were laid)
 			bool bStoodIn = false; // (its last short pieces stood in for a bar, Bit::StandA)
 			bool bAhead = false; // (this is the run that came after, a kind that lays no lengths that hang on: its first pieces, still part of the way from the old kind's smoke, thin away with that one's end, or they stood by themselves as a dark block)
+			bool bStopped = false; // (it was stopped, and did not go over to another kind: its pieces of filmed smoke thin with it)
 		};
 		std::vector<TrailEnd> TrailEnds; // (by Run)
 		Span TrailFray; // (how many seconds of flight back from its end it has thinned over, at first and once frayed; 0: every trail ends as it was cut)
@@ -2065,6 +2082,7 @@ namespace TheaterFx
 		void NewRun(Trailing& Tr, double Now);
 		void EndTrail(const Trailing& Tr, double At, uint32_t NextRun = 0);
 		double Frayed(uint32_t Run, double Born, bool bBar, double Now) const;
+		bool StoppedRun(uint32_t Run) const;
 		double TrailCutFade = 3.0;
 		void CutTrails();
 		double CutOf(uint32_t Run_, double Born, double Was) const;
