@@ -145,6 +145,7 @@ namespace FleetSpray
 			// (the clock gone back: another battle)
 			Tracks.clear();
 			Puffs.clear();
+			SidePuff.clear();
 			Tally = Count();
 		}
 		const double Dt = T - LastT;
@@ -249,6 +250,75 @@ namespace FleetSpray
 		Tally.MostLive = std::max(Tally.MostLive, Now);
 	}
 
+	void Spray::Sides(double T, const std::vector<Hull>& Ships, const std::vector<Blow>& Struck, bool bSkipping, std::vector<Call>& Out)
+	{
+		SidePuff.erase(std::remove_if(SidePuff.begin(), SidePuff.end(), [T](const Alive& A) { return A.Until <= T; }), SidePuff.end());
+		if (bSkipping || !Given.bSprayRow)
+		{
+			return;
+		}
+		int Falling = 0;
+		for (const Alive& A : SidePuff)
+		{
+			Falling += A.Puffs;
+		}
+		for (const Blow& B : Struck)
+		{
+			const bool bNumbers = std::isfinite(B.X) && std::isfinite(B.Y) && std::isfinite(B.OutX) && std::isfinite(B.OutY) && std::isfinite(B.Rise);
+			if (!bNumbers || !(B.Strength >= SideFrom) || std::find(Near.begin(), Near.end(), B.Key) == Near.end())
+			{
+				continue;
+			}
+			const auto Her = std::find_if(Ships.begin(), Ships.end(), [&B](const Hull& H) { return H.Key == B.Key; });
+			const auto Kept = Tracks.find(B.Key);
+			if (Her == Ships.end() || Kept == Tracks.end())
+			{
+				continue;
+			}
+			Track& Tr = Kept->second;
+			const int Hand = B.Hand > 0 ? 1 : 0;
+			if (T - Tr.LastSide[Hand] < SideRest || (B.Along < 0.2 * Her->Long && T - Tr.LastSheet < 2.0))
+			{
+				continue;
+			}
+			// (no two alike, the same every play; never near her bridge)
+			const uint64_t Seed = Given.Seed * 0x2545F4914F6CDD1Dull + static_cast<uint64_t>(static_cast<uint32_t>(B.Key)) * 977ull + static_cast<uint64_t>(std::llround(T * 1000.0)) * 131ull + 11ull;
+			const double Top = std::min(SidePerRise * B.Rise * (0.8 + 0.5 * std::min(B.Strength, 1.0)) * (0.85 + 0.3 * Mix(Seed)), SideMost * BowOf(Her->Class, Her->Long).Bridge);
+			if (Top < SideLeast)
+			{
+				continue;
+			}
+			if (Falling + SidePuffs > MostSide)
+			{
+				++Tally.SidesDropped;
+				continue;
+			}
+			Call C;
+			C.Kit = Row::Side;
+			C.Is = What::Side;
+			C.Key = B.Key;
+			C.T = T;
+			// (a little out from her plates: what flies off them is seen in front of them)
+			C.X = B.X + B.OutX * SideOff * Top;
+			C.Y = B.Y + B.OutY * SideOff * Top;
+			C.WayX = B.OutX;
+			C.WayY = B.OutY;
+			C.GoesX = std::sin(Her->Heading) * Her->Speed;
+			C.GoesY = std::cos(Her->Heading) * Her->Speed;
+			C.Top = Top;
+			C.Life = RowPerRoot * std::sqrt(Top);
+			C.Puffs = SidePuffs;
+			C.Until = T + SideBorn + C.Life;
+			Tr.LastSide[Hand] = T;
+			SidePuff.push_back(Alive{ C.Until, C.Puffs });
+			Falling += C.Puffs;
+			Out.push_back(C);
+			++Tally.Sides;
+			++Tally.Calls;
+		}
+		Tally.MostSideLive = std::max(Tally.MostSideLive, Falling);
+	}
+
 	void Spray::Throw(double T, const Hull& H, const Sea& S, const Wind& W, std::vector<Call>& Out)
 	{
 		const double U = WindFor(W.U, W.bGale);
@@ -348,9 +418,9 @@ namespace FleetSpray
 		char Buf[400];
 		std::snprintf(Buf, sizeof Buf,
 			"Sea spray: %d sheets over the bows of the %d ships nearest the eye (%d green seas, %d with spindrift; %d left unthrown for room), "
-			"%d calls on the kit's %s, at most %d puffs alive at once (%d allowed of its 3,000).",
+			"%d calls on the kit's %s, at most %d puffs alive at once (%d allowed of its 3,000); %d smaller ones off their sides, at most %d puffs.",
 			Tally.Sheets, Nearest, Tally.Green, Tally.Spindrift, Tally.Dropped, Tally.Calls, Given.bSprayRow ? "filmed sheet" : "Bow row (its low spurts on the water)",
-			Tally.MostLive, MostLive);
+			Tally.MostLive, MostLive, Tally.Sides, Tally.MostSideLive);
 		return Buf;
 	}
 }
