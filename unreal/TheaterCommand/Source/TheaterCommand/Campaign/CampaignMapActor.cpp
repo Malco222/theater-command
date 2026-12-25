@@ -15,6 +15,8 @@
 #include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
 #include "Campaign/CampaignTrueLand.h" // (release 2, the land as it lies: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke)
 #include "Campaign/CampaignTrueWoods.h"
+#include "Campaign/CampaignWorldJoin.h"
+#include "Campaign/GroundAhead.h" // (speed, the ground begun as the game starts: tc.Speed.GroundAhead)
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapSmoke.h"
 
@@ -564,8 +566,17 @@ bool ACampaignMapActor::BuildMap()
 	}
 	SkyAsideBuilding = TFuture<void>();
 	SkyAside.Reset();
+	{
+		// (tc.Speed.GroundAhead: what the module began as the game started is taken below, piece by piece, where it is what is asked for here)
+		GroundAhead::FAsked Asked;
+		Asked.VerticalScale = VerticalScale;
+		Asked.HeightsOnce = CVarHeightsOnce.GetValueOnGameThread();
+		Asked.RiversNear = CVarRiversNear.GetValueOnGameThread();
+		Asked.SunMarch = CVarSunMarch.GetValueOnGameThread();
+		GroundAhead::Open(Asked);
+	}
 	FString Error;
-	if (!Data.Load(Error))
+	if (!GroundAhead::TakeData(Data) && !Data.Load(Error))
 	{
 		UE_LOG(LogTheater, Error, TEXT("The campaign map could not be built: %s"), *Error);
 		return false;
@@ -578,7 +589,10 @@ bool ACampaignMapActor::BuildMap()
 
 	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
 	LoadMaterials();
-	Terrain.Build(Data, CVarHeightsOnce.GetValueOnGameThread());
+	if (!GroundAhead::TakeTerrain(Terrain))
+	{
+		Terrain.Build(Data, CVarHeightsOnce.GetValueOnGameThread());
+	}
 	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
 	PaintGround();
 	PrepareLand();
@@ -671,6 +685,7 @@ bool ACampaignMapActor::BuildMap()
 			MapUnitsAMetre, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.GetSafeNormal().Z, -1.0, 1.0))));
 	}
 
+	GroundAhead::Close(); // (tc.Speed.GroundAhead: the table stands, and what is left of the early making is let go)
 	UE_LOG(LogTheater, Log, TEXT("Campaign table built in %.2f s: %d labels, %d army pieces"),
 		FPlatformTime::Seconds() - StartTime, Labels.Num(), Pieces.Num());
 	return true;
@@ -3403,11 +3418,14 @@ void ACampaignMapActor::PaintGround()
 {
 	const double StartTime = FPlatformTime::Seconds();
 	// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, as the painting begins)
-	Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread(), CVarSunMarch.GetValueOnGameThread());
+	if (!GroundAhead::TakePaint(Paint))
+	{
+		Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread(), CVarSunMarch.GetValueOnGameThread());
+	}
 
 	// The pictures the land's colour comes from: one pixel for every point of the terrain.
-	GroundPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
-	TintPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Tint, true, false, TEXT("TableTint"));
+	GroundPicture = GroundAhead::Picture(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
+	TintPicture = GroundAhead::Picture(Paint.NX, Paint.NY, Paint.Tint, true, false, TEXT("TableTint"));
 	ReliefPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Relief, false, false, TEXT("TableRelief"));
 	MasksPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Masks, false, false, TEXT("TableMasks"));
 	MasksSentFor = -1.0f; // (made without snow: the season lays its own the first time it is told the month)
@@ -3428,17 +3446,18 @@ void ACampaignMapActor::PaintGround()
 		Clear.Init(FColor(0, 0, 0, 255), Paint.NX * Paint.NY);
 		FogPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Clear, false, false, TEXT("TableFog"));
 	}
-	WaterPicture = CampaignTextures::Create(Paint.WaterNX, Paint.WaterNY, Paint.Water, true, false, TEXT("TableWater"));
+	WaterPicture = GroundAhead::Picture(Paint.WaterNX, Paint.WaterNY, Paint.Water, true, false, TEXT("TableWater"));
 	ShorePicture = CampaignTextures::Create(Paint.WaterNX, Paint.WaterNY, Paint.Surf, false, false, TEXT("TableShore"));
 
 	// The fine detail that repeats over it: grass, tree-tops, rock and sand, and the ripples on the water.
+	// (tc.Speed.GroundAhead: each as it was painted while the engine started, or painted here.)
 	TArray<FColor> Pixels;
-	CampaignTextures::MakeGroundDetail(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeGroundDetail, Pixels);
 	DetailPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableDetail"));
-	CampaignTextures::MakeGroundBumps(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeGroundBumps, Pixels);
 	BumpsPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableBumps"));
 	// The fields of the quilt: one pixel a field, read without smoothing so that each keeps its own tone and its edge.
-	CampaignTextures::MakeFields(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeFields, Pixels);
 	{
 		// (the mean of the quilt's own tones, as the land's paint reads them: what the strips fade toward from high up)
 		double Sum[3] = { 0.0, 0.0, 0.0 };
@@ -3457,11 +3476,11 @@ void ACampaignMapActor::PaintGround()
 		FieldsPicture->Filter = TF_Nearest;
 		FieldsPicture->UpdateResource();
 	}
-	CampaignTextures::MakeWaterBumps(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeWaterBumps, Pixels);
 	RipplesPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableRipples"));
-	CampaignTextures::MakeWaves(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeWaves, Pixels);
 	WavesPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableWaves"));
-	CampaignTextures::MakeHaze(Pixels);
+	GroundAhead::Pattern(&CampaignTextures::MakeHaze, Pixels);
 	HazePicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Pixels, false, true, TEXT("TableHaze"));
 
 	LandMaterial->SetTextureParameterValue(TEXT("Ground"), GroundPicture);
@@ -3472,7 +3491,7 @@ void ACampaignMapActor::PaintGround()
 		{
 			Paint.Occupied.Init(FColor(0, 0, 0, 0), Paint.NX * Paint.NY);
 		}
-		OccupiedPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Occupied, true, false, TEXT("TableOccupied"));
+		OccupiedPicture = GroundAhead::Picture(Paint.NX, Paint.NY, Paint.Occupied, true, false, TEXT("TableOccupied"));
 		LandMaterial->SetTextureParameterValue(TEXT("Occupied"), OccupiedPicture);
 		// ("-TheaterLandScalar=StripesThinSnow:0.4,Band:0.3" tries other numbers in the land's paint without a rebuild)
 		FString ScalarsAsked;
@@ -4109,38 +4128,6 @@ bool ACampaignMapActor::UpdateLand(FLandSheet& Sheet, float CameraDistance, cons
 	return Missing.Num() > 0;
 }
 
-namespace
-{
-	/**
-	 * A picture or a field that runs right round the world is made to meet itself at the seam: along each row the
-	 * two ends are brought to the value half way between them, and the correction dies away over Reach points in
-	 * from each end. What is laid by noise (the swell, the grit, the tooth of the slopes) does not otherwise come
-	 * round to where it started, and would show as a line down the middle of the Atlantic.
-	 */
-	void MeetAtSeam(TArray<FColor>& Pixels, int32 Wide, int32 High, int32 Reach, bool bAlphaToo)
-	{
-		if (Wide < Reach * 2 + 2 || Pixels.Num() < Wide * High)
-		{
-			return;
-		}
-		for (int32 J = 0; J < High; ++J)
-		{
-			FColor* Row = Pixels.GetData() + J * Wide;
-			const FColor West = Row[0], East = Row[Wide - 1];
-			const float Half[4] = { (East.R - West.R) * 0.5f, (East.G - West.G) * 0.5f, (East.B - West.B) * 0.5f, (East.A - West.A) * 0.5f };
-			for (int32 K = 0; K < Reach; ++K)
-			{
-				const float Much = FMath::Square(1.0f - static_cast<float>(K) / Reach);
-				auto Shift = [Much](uint8 Was, float By) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Was + By * Much), 0, 255)); };
-				FColor& A = Row[K];
-				FColor& B = Row[Wide - 1 - K];
-				A = FColor(Shift(A.R, Half[0]), Shift(A.G, Half[1]), Shift(A.B, Half[2]), bAlphaToo ? Shift(A.A, Half[3]) : A.A);
-				B = FColor(Shift(B.R, -Half[0]), Shift(B.G, -Half[1]), Shift(B.B, -Half[2]), bAlphaToo ? Shift(B.A, -Half[3]) : B.A);
-			}
-		}
-	}
-}
-
 void ACampaignMapActor::BuildWorld()
 {
 	if (FogAsideBuilding.IsValid())
@@ -4170,46 +4157,17 @@ void ACampaignMapActor::BuildWorld()
 		SeaScalar(TEXT("RippleTilingSecond"), Whole(0.0061));
 	}
 	// The land beyond today's map, on one coarse sheet that covers the whole world (the whole-world map, step one).
-	WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true, CVarHeightsOnce.GetValueOnGameThread());
-	WorldPaint.Build(Data, WorldTerrain, VerticalScale);
-	// (the world runs right round: its pictures are made to meet themselves at the seam)
-	MeetAtSeam(WorldPaint.Ground, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Tint, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Relief, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Masks, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Cover, WorldPaint.NX, WorldPaint.NY, 16, true);
-	MeetAtSeam(WorldPaint.Water, WorldPaint.WaterNX, WorldPaint.WaterNY, 16, true);
-	MeetAtSeam(WorldPaint.Surf, WorldPaint.WaterNX, WorldPaint.WaterNY, 16, true);
-	if (Paint.WaterNX > 1 && Paint.WaterNY > 1)
+	// (tc.Speed.GroundAhead: it may have been made as the game started, GroundAhead.cpp's MakeWorld, by these same three calls.)
+	if (!GroundAhead::TakeWorld(WorldTerrain, WorldPaint))
 	{
-		// Along the map's own box the world's sea takes the colour of the map's sea at that edge, dying away over
-		// some forty units, so that no line shows in the water where the map's sheet ends.
-		const double Reach = 42.0;
-		ParallelFor(WorldPaint.WaterNY, [&](int32 J)
-		{
-			for (int32 I = 0; I < WorldPaint.WaterNX; ++I)
-			{
-				const double X = WorldTerrain.OriginX + I * WorldPaint.WaterStep, Y = WorldTerrain.OriginY + J * WorldPaint.WaterStep;
-				const double EdgeX = FMath::Clamp(X, 0.0, Data.Width), EdgeY = FMath::Clamp(Y, 0.0, Data.Height);
-				const double Away = FVector2D::Distance(FVector2D(X, Y), FVector2D(EdgeX, EdgeY));
-				if (Away <= 0.0 || Away >= Reach)
-				{
-					continue; // inside the box (the map's own sea lies there) or too far off to matter
-				}
-				const int32 EI = FMath::Clamp(FMath::RoundToInt32(EdgeX / Paint.WaterStep), 0, Paint.WaterNX - 1), EJ = FMath::Clamp(FMath::RoundToInt32(EdgeY / Paint.WaterStep), 0, Paint.WaterNY - 1);
-				const FColor& Edge = Paint.Water[EJ * Paint.WaterNX + EI];
-				FColor& Here = WorldPaint.Water[J * WorldPaint.WaterNX + I];
-				const float Much = 1.0f - FMath::SmoothStep(0.0f, static_cast<float>(Reach), static_cast<float>(Away));
-				Here = FColor(static_cast<uint8>(FMath::Lerp(static_cast<float>(Here.R), static_cast<float>(Edge.R), Much)),
-					static_cast<uint8>(FMath::Lerp(static_cast<float>(Here.G), static_cast<float>(Edge.G), Much)),
-					static_cast<uint8>(FMath::Lerp(static_cast<float>(Here.B), static_cast<float>(Edge.B), Much)), Here.A);
-			}
-		});
+		WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true, CVarHeightsOnce.GetValueOnGameThread());
+		WorldPaint.Build(Data, WorldTerrain, VerticalScale);
+		WorldJoin::Finish(Data, Paint, WorldTerrain, WorldPaint);
 	}
 	WorldPictures.Reset();
 	auto Picture = [this](const TArray<FColor>& Pixels, int32 Wide, int32 High, bool bColour, const TCHAR* Name, bool bSharp = false)
 	{
-		UTexture2D* Made = CampaignTextures::Create(Wide, High, Pixels, bColour, false, Name, bSharp);
+		UTexture2D* Made = GroundAhead::Picture(Wide, High, Pixels, bColour, false, Name, bSharp);
 		WorldPictures.Add(Made);
 		return Made;
 	};
@@ -4411,7 +4369,7 @@ bool ACampaignMapActor::LaySnowBeyond()
 		THEATER_SPEED_SCOPE(SeasonMasksBeyond);
 		TArray<FColor> Pixels;
 		const int32 Snowed = MakeSnowMasksBeyond(WorldTerrain, WorldPaint, Hard, SouthHard, Pixels);
-		MeetAtSeam(Pixels, WorldPaint.NX, WorldPaint.NY, 16, true);
+		WorldJoin::MeetAtSeam(Pixels, WorldPaint.NX, WorldPaint.NY, 16, true);
 		CampaignTextures::Update(WorldSnowPicture, Pixels);
 		WorldSnowFor = Hard;
 		WorldSouthSnowFor = SouthHard;

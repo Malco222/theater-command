@@ -35,8 +35,10 @@ describe('the map\'s file of heights is kept once for every sheet of ground (tc.
   it('the switch is off as it comes, is read on the game\'s own thread and handed to every terrain by value', () => {
     const actor = map();
     expect(actor).toMatch(/TAutoConsoleVariable<int32> CVarHeightsOnce\(\s*TEXT\("tc\.Speed\.HeightsOnce"\), 0,/);
-    expect(actor.match(/CVarHeightsOnce\./g)).toHaveLength(3);
-    expect(actor.match(/CVarHeightsOnce\.GetValueOnGameThread\(\)/g)).toHaveLength(3);
+    // (three makers, and what tc.Speed.GroundAhead made is held against: waste-ground-ahead.test.ts)
+    expect(actor.match(/CVarHeightsOnce\./g)).toHaveLength(4);
+    expect(actor.match(/CVarHeightsOnce\.GetValueOnGameThread\(\)/g)).toHaveLength(4);
+    expect(actor).toContain('\t\tAsked.HeightsOnce = CVarHeightsOnce.GetValueOnGameThread();');
     expect(actor).toMatch(/\tTerrain\.Build\(Data, CVarHeightsOnce\.GetValueOnGameThread\(\)\);/);
     expect(actor).toMatch(/\tWorldTerrain\.BuildOver\(.*, 6\.0, true, CVarHeightsOnce\.GetValueOnGameThread\(\)\);/);
     expect(actor).toMatch(/const int32 HeightsOnceThen = CVarHeightsOnce\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[[^\]]*\bHeightsOnceThen\b[^\]]*\]\(\)/);

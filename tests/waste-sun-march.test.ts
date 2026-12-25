@@ -49,8 +49,10 @@ describe('a fine sheet reads no height where no ground can stand in the light\'s
   it('the switch is off as it comes, is read on the game\'s own thread and handed to the painter by value', () => {
     const actor = map();
     expect(actor).toMatch(/TAutoConsoleVariable<int32> CVarSunMarch\(\s*TEXT\("tc\.Speed\.SunMarch"\), 0,/);
-    expect(actor.match(/CVarSunMarch\./g)).toHaveLength(2);
-    expect(actor.match(/CVarSunMarch\.GetValueOnGameThread\(\)/g)).toHaveLength(2);
+    // (two painters, and what tc.Speed.GroundAhead made is held against: waste-ground-ahead.test.ts)
+    expect(actor.match(/CVarSunMarch\./g)).toHaveLength(3);
+    expect(actor.match(/CVarSunMarch\.GetValueOnGameThread\(\)/g)).toHaveLength(3);
+    expect(actor).toContain('\t\tAsked.SunMarch = CVarSunMarch.GetValueOnGameThread();');
     expect(actor).toMatch(/\tPaint\.Build\(Data, Terrain, VerticalScale, CVarRiversNear\.GetValueOnGameThread\(\), CVarSunMarch\.GetValueOnGameThread\(\)\);/);
     expect(actor).toMatch(/const int32 SunMarchThen = CVarSunMarch\.GetValueOnGameThread\(\);\s*const int32 HeightsOnceThen = CVarHeightsOnce\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[[^\]]*\bSunMarchThen\b[^\]]*\]\(\)/);
     expect(actor).toMatch(/Sheet->Paint\.Build\(\*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen\);/);

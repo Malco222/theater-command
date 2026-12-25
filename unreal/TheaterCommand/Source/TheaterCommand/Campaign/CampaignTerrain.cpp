@@ -23,14 +23,8 @@ namespace
 	int32 WorldWide = 0, WorldHigh = 0;
 	float WorldStep = 2.0f;
 
-	void LoadWorldHeights()
+	void ReadWorldHeights()
 	{
-		static bool bLooked = false;
-		if (bLooked)
-		{
-			return;
-		}
-		bLooked = true;
 		TArray<uint8> Bytes;
 		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data/Campaign/elevation-world.bin"));
 		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() < 16 || FMemory::Memcmp(Bytes.GetData(), "TCE2", 4) != 0)
@@ -50,6 +44,17 @@ namespace
 		WorldHigh = static_cast<int32>(FileHeight);
 		WorldHeights.SetNumUninitialized(WorldWide * WorldHigh);
 		FMemory::Memcpy(WorldHeights.GetData(), Bytes.GetData() + 16, WorldHeights.Num() * sizeof(int16));
+	}
+
+	/** The same, once a run: read by the first thread to ask, and every other waits for it (the map's own sheet and the world's may be built at once: GroundAhead.h). */
+	void LoadWorldHeights()
+	{
+		static const bool bLooked = []()
+		{
+			ReadWorldHeights();
+			return true;
+		}();
+		(void)bLooked;
 	}
 
 	/** The world's height at a point of the world's own frame (x east from the seam, round and round; y south from 71.4 N), in metres. */

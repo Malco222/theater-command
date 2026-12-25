@@ -95,27 +95,30 @@ namespace
 	 * little bluer than it is meant to look, by these shares of red, green and blue.
 	 * ("-TheaterTone=0.6,0.64,0.7" tries others without a rebuild.)
 	 */
+	// (These numbers of the launch's words, and the kept tables of the world below them, are each a function's own static made
+	// whole in one go, 25 December 2026: the map's own sheet and the world's may be painted at once on two threads
+	// (GroundAhead.h), and the second to ask must never read a number the first is still reading. The same numbers.)
 	/** How strongly a slope is leaned for the shading of the relief. ("-TheaterRelief=0.08" tries another.) */
 	float ReliefStrength()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.22f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterRelief="), Kept);
-		}
+			float Read = 0.22f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterRelief="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
 	/** How thick the noise must be before a wood stands: lower, and there are more woods. ("-TheaterWoods=0.58" tries another.) */
 	float WoodsFrom()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.575f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterWoods="), Kept);
-		}
+			float Read = 0.575f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterWoods="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -126,24 +129,23 @@ namespace
 	 */
 	float SmallFolds()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.33f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterFolds="), Kept);
-			Kept = FMath::Clamp(Kept, 0.0f, 1.0f);
-		}
+			float Read = 0.33f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterFolds="), Read);
+			return FMath::Clamp(Read, 0.0f, 1.0f);
+		}();
 		return Kept;
 	}
 
 	float LowlandCalm()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 1.0f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterLowland="), Kept);
-		}
+			float Read = 1.0f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterLowland="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -245,25 +247,24 @@ namespace
 	};
 	const FMountainLook& MountainLook()
 	{
-		static FMountainLook Kept;
-		static bool bRead = false;
-		if (!bRead)
+		static const FMountainLook Kept = []()
 		{
-			bRead = true;
+			FMountainLook Read;
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterMountains="), Asked, false))
 			{
 				Asked.ParseIntoArray(Parts, TEXT(","));
-				Kept.bOn = !(Parts.Num() == 1 && FCString::Atof(*Parts[0]) <= 0.0f);
-				float* const Numbers[] = { &Kept.From, &Kept.Folds, &Kept.Deep, &Kept.SnowOver, &Kept.SnowBand };
+				Read.bOn = !(Parts.Num() == 1 && FCString::Atof(*Parts[0]) <= 0.0f);
+				float* const Numbers[] = { &Read.From, &Read.Folds, &Read.Deep, &Read.SnowOver, &Read.SnowBand };
 				for (int32 K = 0; K < Parts.Num() && K < 5; ++K)
 				{
 					*Numbers[K] = FCString::Atof(*Parts[K]);
 				}
-				Kept.SnowBand = FMath::Max(Kept.SnowBand, 50.0f);
+				Read.SnowBand = FMath::Max(Read.SnowBand, 50.0f);
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -319,34 +320,34 @@ namespace
 	 */
 	FVector2f ClearingFrom()
 	{
-		static FVector2f Kept(-1.0f, -1.0f);
-		if (Kept.X < 0.0f)
+		static const FVector2f Kept = []()
 		{
-			Kept = FVector2f(0.76f, 0.16f);
+			FVector2f Read(0.76f, 0.16f);
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterClearings="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 2)
 			{
-				Kept = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
+				Read = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
 	/** How thickly the lakes of the northern forest lie, and the pools of the tundra, against what the rulings give: 1 is as ruled. ("-TheaterLakes=1.2,0.8" tries others.) */
 	FVector2f LakesFrom()
 	{
-		static FVector2f Kept(-1.0f, -1.0f);
-		if (Kept.X < 0.0f)
+		static const FVector2f Kept = []()
 		{
-			Kept = FVector2f(1.0f, 1.0f);
+			FVector2f Read(1.0f, 1.0f);
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLakes="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 2)
 			{
-				Kept = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
+				Read = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -394,17 +395,17 @@ namespace
 
 	FVector3f Tone()
 	{
-		static FVector3f Kept(0.0f);
-		if (Kept.X <= 0.0f)
+		static const FVector3f Kept = []()
 		{
-			Kept = FVector3f(0.74f, 0.79f, 0.83f); // (a tenth lighter than it first was: the far view by day now sits at the brightness of the art director's target)
+			FVector3f Read(0.74f, 0.79f, 0.83f); // (a tenth lighter than it first was: the far view by day now sits at the brightness of the art director's target)
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterTone="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 3)
 			{
-				Kept = FVector3f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
+				Read = FVector3f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 }

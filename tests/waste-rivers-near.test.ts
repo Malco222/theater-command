@@ -53,8 +53,10 @@ describe('a sheet of ground matches only the rivers that lie on it (tc.Speed.Riv
   it('the switch is off as it comes, is read on the game\'s own thread and handed to the painter by value', () => {
     const actor = map();
     expect(actor).toMatch(/TAutoConsoleVariable<int32> CVarRiversNear\(\s*TEXT\("tc\.Speed\.RiversNear"\), 0,/);
-    expect(actor.match(/CVarRiversNear\./g)).toHaveLength(2);
-    expect(actor.match(/CVarRiversNear\.GetValueOnGameThread\(\)/g)).toHaveLength(2);
+    // (two painters, and what tc.Speed.GroundAhead made is held against: waste-ground-ahead.test.ts)
+    expect(actor.match(/CVarRiversNear\./g)).toHaveLength(3);
+    expect(actor.match(/CVarRiversNear\.GetValueOnGameThread\(\)/g)).toHaveLength(3);
+    expect(actor).toContain('\t\tAsked.RiversNear = CVarRiversNear.GetValueOnGameThread();');
     // (Europe's own sheet is painted on the game's thread)
     expect(actor).toMatch(/\tPaint\.Build\(Data, Terrain, VerticalScale, CVarRiversNear\.GetValueOnGameThread\(\), CVarSunMarch\.GetValueOnGameThread\(\)\);/);
     // (a fine sheet is painted on another: the switch is read before the job is made and goes into it by value)

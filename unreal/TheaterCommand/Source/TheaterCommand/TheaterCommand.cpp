@@ -4,6 +4,7 @@
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
 #include "Battle/AirBands.h"
+#include "Campaign/GroundAhead.h"
 #include "Release2Ship.h"
 #include "Look/WholeLook.h"
 #include "Campaign/LayoutWatch.h"
@@ -46,10 +47,14 @@ public:
 		WholeLook::Start();
 		// (a test run's -TheaterLayoutWatch: every change of the screen weighed for lines that jump; Campaign/LayoutWatch.h)
 		LayoutWatch::Start();
+		// (tc.Speed.GroundAhead: the campaign map's ground, begun on other threads while the engine starts; Campaign/GroundAhead.h.
+		// After the list, which sets its switch and the looks it is painted with.)
+		GroundAhead::Begin();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		GroundAhead::GoHome();
 		// (an air battle's painters, if any is still at work: Battle/AirBands.h)
 		AirBands::GoHome();
 		LayoutWatch::Stop();

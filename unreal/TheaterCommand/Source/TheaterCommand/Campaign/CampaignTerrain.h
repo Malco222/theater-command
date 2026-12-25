@@ -24,6 +24,9 @@ public:
 	// (Never copied: each may read the map's heights out of a list of its own, and a copy would go on reading the first one's.)
 	FCampaignTerrain(const FCampaignTerrain&) = delete;
 	FCampaignTerrain& operator=(const FCampaignTerrain&) = delete;
+	// (It may be handed on whole: its list goes with it and lies where it lay, so Heights goes on pointing into it.)
+	FCampaignTerrain(FCampaignTerrain&&) = default;
+	FCampaignTerrain& operator=(FCampaignTerrain&&) = default;
 
 	/**
 	 * HeightsOnce (speed, 25 December 2026: the console's tc.Speed.HeightsOnce, 0 as it comes, which the map's actor
