@@ -609,7 +609,7 @@ describe('War meetings: the 3D game', () => {
     expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("warmeeting"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("warmeetingrule"\), (true|false),/);
     const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
     expect(pc).toContain('Add(TEXT("warmeetingrule"), TEXT("War meetings and messages to allies")');
-    expect(pc).toContain('else if (Id == TEXT("warmeetingrule"))');
+    expect(pc).toMatch(/else if \(Id == TEXT\("warmeetingrule"\)( \|\| Id == TEXT\("joinwarrule"\))?\)/);
     expect(pc).toContain('Now.bWarMeeting ? TEXT("ON") : TEXT("OFF"), Now.bWarMeeting');
     expect(readFileSync(`${root}Campaign/CampaignView.h`, 'utf8')).toContain('bool bWarMeeting = false;');
     expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting)');

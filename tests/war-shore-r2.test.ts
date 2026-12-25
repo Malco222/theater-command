@@ -244,6 +244,30 @@ describe('Promised shores: how a promise ends', () => {
   });
 });
 
+describe('Promised shores: its men stay to guard an island they took', () => {
+  // (Told by ai.ts hop where a taken island keeps a guard, islekeep.ts: tests/war-shore-guard-r2.test.ts once both are in.)
+  it('while the word stands: the line of the promise says who could sail, and why they stay', () => {
+    const g = war(), v = promise(g, 'Saipan');
+    note(g, { Saipan: { no: 'guard', risk: undefined, n: 2 } });
+    expect(M.landingNow(g, v)).toBe('2 corps could sail for it from Guam. It says: "My men there guard an island we took. They stay until others relieve them."');
+    expect(M.weigh(g, 'USA', [M.shoreAsk(g, v.at!)], [], { running: true }).gives.map((x) => x.t)).not.toContain('A dangerous crossing');
+    expect(M.secondThoughts(g, v)).toBeNull();
+  });
+  it('in the last month it breaks the word, and the player reads the same; asked again at once, it says when to ask', () => {
+    const g = war(), v = promise(g, 'Saipan');
+    g.turn = v.last;
+    note(g, { Saipan: { no: 'guard', risk: undefined } });
+    M.judge(g);
+    expect(v.end).toBe('broken');
+    expect(g.headlines[g.headlines.length - 1].text).toMatch(/Its men stayed at Guam\. It says: "My men there guard an island we took\./);
+    willing(g);
+    const a = M.answer(g, 'USA', [M.shoreAsk(g, v.at!)]);
+    expect(a).toMatchObject({ yes: false, price: null });
+    expect(a.words).toBe('Not yet. My men at Guam guard an island we took. Ask me again once others have relieved them.');
+    expect(a.trust.p).not.toBeNaN();
+  });
+});
+
 describe('Promised shores: the table and the message', () => {
   it('the message names the shores, and a click on the map asks for one', () => {
     const g = war();
