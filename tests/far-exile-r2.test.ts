@@ -613,7 +613,7 @@ describe('the next aim of a country that has lost its homeland', () => {
     expect([v.id, v.text.startsWith('Amsterdam is in your hands, or an ally\'s, by the end of '), v.label, v.done]).toEqual(['home', true, "Amsterdam in your hands or an ally's", false]);
     // Alone against Germany it is told what would open the way; with Britain on its side, which harbour lies nearest.
     expect(v.line).toBe('In the hands of Germany. No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).');
-    g.nations.NED.league = g.nations.UK.league = 'T';
+    g.nations.NED.league = g.nations.UK.league = true;
     expect([allied(g, 'NED', 'UK'), aimView(g, 'NED').line]).toEqual([true,
       'In the hands of Germany. No road leads there from your side\'s ground yet. The harbour nearest to it is Dover, and a landing of your side\'s can open the way. None of your 11 corps is there yet: bring some by road, by rail or BY SEA.']);
     // An ally takes it, and the aim is won; and it is never laid twice running.
