@@ -19,6 +19,7 @@
 #include "Campaign/GroundAhead.h" // (speed, the ground begun as the game starts: tc.Speed.GroundAhead)
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapSmoke.h"
+#include "Campaign/TownSums.h" // (speed, only the squares of towns that changed laid again: tc.Speed.TownsChanged)
 
 // (the land's own sun and shade at the evening: kept with the rest of the evening's look, in the room)
 FLinearColor ACampaignEnvironment_DuskSun();
@@ -301,6 +302,16 @@ namespace
 	TAutoConsoleVariable<int32> CVarLandQuick(
 		TEXT("tc.Speed.LandQuick"), 0,
 		TEXT("0 (as it comes): the rivers and the railways are laid one after another on the game's own thread, and each track is held against every stretch of every river for its bridges, as before. 1: the rivers and the railways are laid several at a time on the pool's threads and joined in their own order, and a track is held only against the stretches in its reach; the land is the same point for point. The time is the speed log's SetLand."),
+		ECVF_Default);
+
+	// (Smoother play, 25 December 2026: tc.Speed.TownsChanged.) When one town changes, every town of the map is raised again and
+	// every square of country they stand in is laid afresh: on the whole world 892 towns in 277 squares, 203 to 278 ms of the
+	// game's own thread each time on the MacBook Air (the night of 24 December 2026), with 48 to 120 ms more for handing the
+	// models over, twice within a few frames as a sitting's first war opens (the great cities' plots, then the yards of the
+	// great works) and again in play whenever a yard is seated or a works is wrecked. All but a few squares come out as they stood.
+	TAutoConsoleVariable<int32> CVarTownsChanged(
+		TEXT("tc.Speed.TownsChanged"), 0,
+		TEXT("0 (as it comes): whenever the towns are built again, every square of country they stand in is laid afresh, as before. 1: every town is still raised, but a square whose towns came out point for point as they stand (the same points, corners, facings, paint and places on the painted sheet, in the same materials) is left standing; only the squares that changed are laid again. The picture is the same. The log tells it: \"Towns built in ... squares laid again\". Needs tc.Speed.TownSquares."),
 		ECVF_Default);
 
 	/** Whether two wars' geography is the same, to the last digit. */
@@ -10403,6 +10414,7 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 void ACampaignMapActor::BuildTowns()
 {
 	THEATER_SPEED_SCOPE(BuildTowns);
+	const double BuildBegan = FPlatformTime::Seconds(); // (for the log's own line at the end: where a building's time goes)
 	TownMarkers->ClearInstances();
 	CapitalMarkers->ClearInstances();
 	if (!TownMesh)
@@ -10569,6 +10581,7 @@ void ACampaignMapActor::BuildTowns()
 		}
 		++Count;
 	}
+	const double RaisedAt = FPlatformTime::Seconds();
 	// (the squares' meshes are kept from one building to the next: those not wanted this time are left empty)
 	auto SquareMesh = [this](TArray<TObjectPtr<UProceduralMeshComponent>>& Pool, int32 Index, bool bFar)
 	{
@@ -10601,14 +10614,73 @@ void ACampaignMapActor::BuildTowns()
 			Mesh->SetMaterial(Section, SceneryMaterial);
 		}
 	};
-	int32 NearPoints = 0, FarPoints = 0;
+	// (Smoother play, 25 December 2026: tc.Speed.TownsChanged.) What Fill lays a square's mesh from is summed: every list it
+	// hands the mesh, in its order, the towns' own and the coins and derricks beside them, and whether they wear the painted
+	// sheet. A square's mesh whose last laying was from lists of the same sum, in the same two materials, holds those very
+	// points already, and is left as it stands: not cleared, not laid, not handed to the drawing thread again. A sum is
+	// believed only of a mesh that was in the list before this building and was laid by one with the switch on; the squares
+	// emptied below, a new mesh, a new material and a building with the switch off all leave none to believe.
+	const bool bSquaresKept = bSquares && CVarTownsChanged.GetValueOnGameThread() != 0;
+	if (!bSquaresKept || TownSumsTrim.Get() != TownMaterial.Get() || TownSumsPlain.Get() != SceneryMaterial.Get())
+	{
+		TownSquareSums.Reset();
+		TownFarSquareSums.Reset();
+	}
+	TownSquareSums.SetNum(FMath::Min(TownSquareSums.Num(), TownSquares.Num()));
+	TownFarSquareSums.SetNum(FMath::Min(TownFarSquareSums.Num(), TownFarSquares.Num()));
+	TArray<uint64> NearSums, FarSums;
+	if (bSquaresKept)
+	{
+		NearSums.SetNumZeroed(NearModels.Num());
+		FarSums.SetNumZeroed(FarModels.Num());
+		ParallelFor(NearModels.Num(), [&NearSums, &FarSums, &NearModels, &FarModels, &LooseModels, bTrim](int32 Index)
+		{
+			const FMiniatureMesh& Each = NearModels[Index];
+			const FMiniatureMesh& Beside = LooseModels[Index];
+			uint64 Sum = bTrim ? 1 : 0;
+			TownSums::Add(Sum, Each.Vertices);
+			TownSums::Add(Sum, Each.Triangles);
+			TownSums::Add(Sum, Each.Normals);
+			TownSums::Add(Sum, Each.Trim);
+			TownSums::Add(Sum, Each.Colors);
+			TownSums::Add(Sum, Beside.Vertices);
+			TownSums::Add(Sum, Beside.Triangles);
+			TownSums::Add(Sum, Beside.Normals);
+			TownSums::Add(Sum, Beside.Colors);
+			NearSums[Index] = Sum;
+			const FMiniatureMesh& High = FarModels[Index];
+			Sum = bTrim ? 1 : 0;
+			TownSums::Add(Sum, High.Vertices);
+			TownSums::Add(Sum, High.Triangles);
+			TownSums::Add(Sum, High.Normals);
+			TownSums::Add(Sum, High.Trim);
+			TownSums::Add(Sum, High.Colors);
+			FarSums[Index] = Sum;
+		});
+	}
+	const double SummedAt = FPlatformTime::Seconds();
+	int32 NearPoints = 0, FarPoints = 0, SquaresLaid = 0;
 	for (int32 Index = 0; Index < NearModels.Num(); ++Index)
 	{
 		NearPoints += NearModels[Index].Vertices.Num() + LooseModels[Index].Vertices.Num();
 		FarPoints += FarModels[Index].Vertices.Num();
-		Fill(bSquares ? SquareMesh(TownSquares, Index, false) : TownMesh.Get(), NearModels[Index], &LooseModels[Index]);
-		Fill(bSquares ? SquareMesh(TownFarSquares, Index, true) : TownFarMesh.Get(), FarModels[Index], nullptr);
+		UProceduralMeshComponent* const NearMesh = bSquares ? SquareMesh(TownSquares, Index, false) : TownMesh.Get();
+		if (!bSquaresKept || !TownSquareSums.IsValidIndex(Index) || TownSquareSums[Index] != NearSums[Index])
+		{
+			Fill(NearMesh, NearModels[Index], &LooseModels[Index]);
+			++SquaresLaid;
+		}
+		UProceduralMeshComponent* const FarMesh = bSquares ? SquareMesh(TownFarSquares, Index, true) : TownFarMesh.Get();
+		if (!bSquaresKept || !TownFarSquareSums.IsValidIndex(Index) || TownFarSquareSums[Index] != FarSums[Index])
+		{
+			Fill(FarMesh, FarModels[Index], nullptr);
+			++SquaresLaid;
+		}
 	}
+	TownSquareSums = MoveTemp(NearSums); // (none with the switch off)
+	TownFarSquareSums = MoveTemp(FarSums);
+	TownSumsTrim = TownMaterial.Get();
+	TownSumsPlain = SceneryMaterial.Get();
 	for (int32 Index = bSquares ? NearModels.Num() : 0; Index < TownSquares.Num(); ++Index)
 	{
 		if (TownSquares[Index])
@@ -10625,6 +10697,7 @@ void ACampaignMapActor::BuildTowns()
 	}
 	UE_LOG(LogTheater, Log, TEXT("Towns: %d, in %d points (and %d from high up), in %d square%s of country"), Count, NearPoints, FarPoints,
 		bSquares ? NearModels.Num() : 1, bSquares && NearModels.Num() != 1 ? TEXT("s") : TEXT(""));
+	const double LaidAt = FPlatformTime::Seconds();
 	KeepTownGrounds(MoveTemp(Grounds)); // (release 2, tc.Map.TrueTowns)
 	UE_LOG(LogTheater, Log, TEXT("Grander great cities (tc.Map.GrandCities): %s"), (TownsGrand & 1) != 0 ? TEXT("on, the cities and capitals stand in their grander form") : TEXT("off"));
 	UE_LOG(LogTheater, Log, TEXT("Grander great cities, the far side (tc.Map.GrandCitiesFar): %s"), (TownsGrand & 2) != 0 ? TEXT("on, the walled, timber, thatch and Indian towns stand in theirs") : TEXT("off"));
@@ -10795,6 +10868,10 @@ void ACampaignMapActor::BuildTowns()
 		}
 	}
 	UE_LOG(LogTheater, Log, TEXT("Windows to light: %d"), Panes);
+	// (where a building's time went, and what tc.Speed.TownsChanged spared: a square has two meshes, its near form and its far)
+	UE_LOG(LogTheater, Log, TEXT("Towns built in %.0f ms: raised in %.0f, summed in %.0f, %d of %d squares laid again in %.0f (tc.Speed.TownsChanged %s), their grounds, flags and lights in %.0f"),
+		(FPlatformTime::Seconds() - BuildBegan) * 1000.0, (RaisedAt - BuildBegan) * 1000.0, (SummedAt - RaisedAt) * 1000.0, SquaresLaid, NearModels.Num() * 2, (LaidAt - SummedAt) * 1000.0,
+		bSquaresKept ? TEXT("on") : TEXT("off"), (FPlatformTime::Seconds() - LaidAt) * 1000.0);
 }
 
 void ACampaignMapActor::SetWarAtNight(const TArray<FString>& Blackout, const TArray<int32>& Fronts)
