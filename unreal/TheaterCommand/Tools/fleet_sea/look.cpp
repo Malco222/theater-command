@@ -540,7 +540,8 @@ int main(int Argc, char** Argv)
 	// in the game (Battle/ShipRock.h). And "whole=AGE": she burns from end to end, her fire lit so many seconds ago at
 	// "from" (a share of half her length, her bow plus) on a deck "deckup" metres over the sea, as AAirStage::BurnWhole lights it,
 	// going on with her at "go" metres a second, and at "slows" more for each second before that.
-	struct Blow { std::string Row; double Along, Across, Up, Age; };
+	// (Smokes: the openings of hers that the smoke of it leaves by, in the game's frame; bCave: a torpedo's hole is one of them)
+	struct Blow { std::string Row; double Along, Across, Up, Age; std::vector<ShipOpenings::Opening> Smokes = {}; bool bCave = false; };
 	std::vector<Blow> Bursts;
 	for (std::stringstream Each(Ask.Hits); bShip && Each.good();)
 	{
@@ -559,6 +560,39 @@ int main(int Argc, char** Argv)
 	std::vector<ShipScarCore::Four> Holes;
 	if (!Bursts.empty() && Ask.Of("holes", 1.0) > 0.0)
 	{
+		// (and where the smoke of it comes out of her: FShipLooks::Smoke, her own openings and the hole in her side)
+		ShipOpenings::Table Openings;
+		{
+			std::ifstream File("../../Content/Data/Battle/ship-openings.json", std::ios::binary);
+			std::string Wrong;
+			if (!Openings.Read(std::string((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>()), Wrong)) { std::fprintf(stderr, "ship-openings.json: %s\n", Wrong.c_str()); }
+		}
+		const std::string Model = Ask.Ship.substr(Ask.Ship.find_last_of('/') + 1);
+		auto Smokes = [&](Blow& B, uint32_t Mix, const ShipDecks::Place* Side, double Hand, double Radius)
+		{
+			const bool bFish = B.Row == "torpedo";
+			ShipOpenings::Blow By;
+			By.X = -B.Along;
+			By.Y = bFish && Side ? Side->Y : -B.Across;
+			By.Z = bFish ? -ShipScarCore::TorpedoDeep : B.Up;
+			By.Row = B.Row;
+			By.Seed = Mix;
+			B.Smokes = Openings.Struck(Model, By);
+			std::erase_if(B.Smokes, [](const ShipOpenings::Opening& One) { return One.What == ShipOpenings::Kind::Hole; });
+			if (!Side || !(Radius > 0.3)) { return; }
+			ShipOpenings::Opening One;
+			One.X = Side->X;
+			One.Y = Side->Y;
+			One.Z = bFish ? 0.5 * (Radius - ShipScarCore::TorpedoDeep) : Side->Z;
+			One.WayY = Hand;
+			One.WayZ = 0.0;
+			One.Wide = 1.6 * Radius;
+			One.High = bFish ? std::max(0.6, Radius - ShipScarCore::TorpedoDeep) : 1.6 * Radius;
+			One.Over = std::max(0.0, B.Up - One.Z);
+			One.After = bFish ? 1.2 : 0.2;
+			B.Smokes.insert(B.Smokes.begin(), One);
+			B.bCave = bFish;
+		};
 		std::vector<float> At;
 		for (const Hull::Corner& C2 : Her.Corners) { At.insert(At.end(), { -C2.Rest.x, -C2.Rest.y, C2.Rest.z }); }
 		Decks = ShipDecks::Of(At.data(), Her.Corners.size(), Her.Index.data(), Her.Index.size());
@@ -570,13 +604,17 @@ int main(int Argc, char** Argv)
 			if (B.Row == "magazine") { continue; }
 			if (B.Row == "torpedo")
 			{
-				if (ShipDecks::Plating(Decks, -B.Along, 0.5, Hand, Found)) { Torn.Take(static_cast<float>(-Found.X), static_cast<float>(-Found.Y + ShipScarCore::SideIn * Hand), -ShipScarCore::TorpedoDeep, 0, ShipScarCore::TorpedoOf(Chance), 0.0); }
+				const bool bSide = ShipDecks::Plating(Decks, -B.Along, 0.5, Hand, Found);
+				if (bSide) { Torn.Take(static_cast<float>(-Found.X), static_cast<float>(-Found.Y + ShipScarCore::SideIn * Hand), -ShipScarCore::TorpedoDeep, 0, ShipScarCore::TorpedoOf(Chance), 0.0); }
+				Smokes(B, 77u + static_cast<uint32_t>(K), bSide ? &Found : nullptr, Hand, ShipScarCore::TorpedoOf(Chance).Hole);
 				continue;
 			}
 			const ShipScarCore::Size Burst = ShipScarCore::BurstOf(B.Row, false, Chance);
 			ShipDecks::DeckAt(Decks, -B.Along, -B.Across, B.Up);
 			Torn.Take(static_cast<float>(B.Along), static_cast<float>(B.Across), static_cast<float>(B.Up), 0, Burst, 0.0);
-			if (ShipDecks::Plating(Decks, -B.Along - 1.5, ShipScarCore::EntryHigh(B.Up, Chance), Hand, Found))
+			const bool bSide = ShipDecks::Plating(Decks, -B.Along - 1.5, ShipScarCore::EntryHigh(B.Up, Chance), Hand, Found);
+			Smokes(B, 77u + static_cast<uint32_t>(K), bSide ? &Found : nullptr, Hand, ShipScarCore::EntryOf(Burst).Hole);
+			if (bSide)
 			{
 				Torn.Take(static_cast<float>(-Found.X), static_cast<float>(-Found.Y + ShipScarCore::SideIn * Hand), static_cast<float>(Found.Z), 0, ShipScarCore::EntryOf(Burst), 0.0);
 			}
@@ -1364,6 +1402,12 @@ int main(int Argc, char** Argv)
 			for (size_t K = 0; K < Struck2; ++K)
 			{
 				const Vec Bow(std::sin(Head), std::cos(Head), 0.0), Abeam(std::cos(Head), -std::sin(Head), 0.0);
+				for (size_t M = 0; M < Bursts[K].Smokes.size(); ++M)
+				{
+					const ShipOpenings::Opening& One = Bursts[K].Smokes[M];
+					Kit->Kit.HullSmokeMove(Now, 7000 + 20 * static_cast<int>(K) + static_cast<int>(M), Vec(ShipY, ShipX, One.Z) + Bow * (-One.X - Behind(Ends - Now)) + Abeam * One.Y,
+						Bow * -One.WayX + Abeam * One.WayY + Vec(0.0, 0.0, One.WayZ), Bow * (Go + Slows * (Ends - Now)));
+				}
 				Kit->Kit.WoundMove(Now, 700 + static_cast<int>(K), Vec(ShipY, ShipX, std::max(Bursts[K].Up, 5.0)) + Bow * (Bursts[K].Along - Behind(Ends - Now)) - Abeam * Bursts[K].Across, Bow * (Go + Slows * (Ends - Now)));
 			}
 			int Id = static_cast<int>(Ask.Of("lit", 1.0));
@@ -1407,7 +1451,24 @@ int main(int Argc, char** Argv)
 					for (int K = 0; K < 3; ++K) { Kit->Kit.Shell(Ends - B.Age, Burst + Vec(0.0, 0.0, 3.0 * K), "bomb500", "town", true, Vec(), Goes); }
 				}
 				Kit->Kit.ShipBits(Ends - B.Age, Burst, B.Row.c_str(), Hers, bFish ? Abeam * (B.Across > 0.0 ? -1.0 : 1.0) : Vec());
-				if (!bMagazine) { Kit->Kit.Wound(Ends - B.Age, 700 + static_cast<int>(Struck2), Burst, B.Row.c_str()); }
+				const bool bMouths = !bMagazine && Kit->Kit.HasHullSmoke();
+				if (!bMagazine && !(bMouths && B.bCave)) { Kit->Kit.Wound(Ends - B.Age, 700 + static_cast<int>(Struck2), Burst, B.Row.c_str()); }
+				for (size_t M = 0; bMouths && M < B.Smokes.size(); ++M)
+				{
+					const ShipOpenings::Opening& One = B.Smokes[M];
+					TheaterFx::Battle::HullMouth Is;
+					Is.At = Middle + Bow * -One.X + Abeam * One.Y + Vec(0.0, 0.0, One.Z);
+					Is.Way = Bow * -One.WayX + Abeam * One.WayY + Vec(0.0, 0.0, One.WayZ);
+					Is.Wide = One.Wide;
+					Is.High = One.High;
+					Is.Share = One.Share;
+					Is.After = One.After;
+					Is.Seconds = Kit->Kit.WoundFor(B.Row.c_str()) * (0.55 + 0.45 * One.Share);
+					Is.Over = One.Over;
+					Is.Out = One.Out;
+					Is.bFire = std::hypot(-One.X - B.Along, -One.Y - B.Across, One.Z - (bFish ? -ShipScarCore::TorpedoDeep : B.Up)) < 8.0;
+					Kit->Kit.HullSmoke(Ends - B.Age, 7000 + 20 * static_cast<int>(Struck2) + static_cast<int>(M), Is);
+				}
 			}
 			if (!bLit && Ends - Whole < Now + Runs)
 			{

@@ -2084,6 +2084,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	{
 		Effects->LayOver(TEXT("battle-fx-sea-struck.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: a hit on a ship is a ball of fire that turns into its own smoke, and a ship lost to fire burns from end to end (-TheaterSeaStruck=1, release 2)"));
+		// (its smoke leaves by what is open in her, the hole, her portholes, doors and shutters, and never by blank plate: the
+		// owner, 25 December 2026. Battle/ShipOpenings says which, Battle/ShipLooks lays them, the kit draws them)
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoHullSmoke")))
+		{
+			Effects->LayOver(TEXT("battle-fx-hullsmoke.json"));
+			UE_LOG(LogTheater, Log, TEXT("Sea battle: a struck ship smokes out of her own openings (off with -TheaterSeaNoHullSmoke, release 2)"));
+		}
 	}
 	if (bWreckage)
 	{
