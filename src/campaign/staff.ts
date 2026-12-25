@@ -72,6 +72,7 @@ import { openQuality } from './units';
 import type { PlanFront } from './planfronts';
 import { roadHooks } from './musterhooks';
 import { BEATREACH_STAGE } from './stage';
+import { homeFaces, sideWarOn } from './sidewar';
 import { idleKey, ownArmyOn, ownArmyWatch } from './ownarmy';
 
 export interface Temper { attackAt: number; persist: number; minOdds: number }
@@ -2583,10 +2584,11 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   const far = reach > 0 ? new Int16Array(g.regions.length).fill(-1) : null;
   if (far) far[at.id] = 0;
   let front = false, mine = 0, foes = 0;
+  const them = new Set<string>();
   for (let i = 0; i < q.length; i++) {
     const r = g.regions[q[i]];
     // A town on this ground that still holds out is a front of its own.
-    if (atWar(g, nat, r.ctrl)) front = true;
+    if (atWar(g, nat, r.ctrl)) { front = true; them.add(r.ctrl); }
     for (const u of r.units) if (u.nat === nat && !u.dead && u.kind !== 'fort') mine += u.divs * u.str;
     for (const j of r.nb) {
       if (seen[j]) continue;
@@ -2594,11 +2596,16 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
       if (allied(g, nat, c)) { if (far) { if (far[r.id] >= reach) continue; far[j] = far[r.id] + 1; } seen[j] = 1; q.push(j); continue; }
       if (!atWar(g, nat, c)) continue;
       front = true;
+      them.add(c);
       seen[j] = 2;
       for (const u of g.regions[j].units) if (!u.dead && u.kind !== 'fort' && atWar(g, nat, u.nat)) foes += u.divs * u.str;
     }
   }
   if (!front) return null;
+  // (Every front has a commander, release 2, sidewar.ts behind its switch: ground overseas that touches no enemy but
+  // those the army at home fights by land is no second front, and is fed no more. Germany's in Norway, with Norway
+  // beaten and the Red Army in Finland next door, was shipped twenty divisions in the winter its own front fell apart.)
+  if (sideWarOn(g) && nat !== g.human) { const faced = homeFaces(g, nat); if ([...them].every((e) => faced.has(e))) return null; }
   // (A force put ashore for an enemy on the staff's own side of the ocean is the force its forecast asks for and no
   // more: it is short only against the enemy army next to its ground, never against the fifteen divisions a
   // lodgment across the water is built up to. Version 81, ruling 80.)

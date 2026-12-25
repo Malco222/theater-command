@@ -1784,6 +1784,8 @@ struct FCampaignView
 	bool bOwnArmy = false;
 	/** (Release 2, hitback.ts) 'Armies under attack hit back': a computer staff that has been attacked strikes weak points at once and opens its general offensive when it sees places enough. */
 	bool bHitBack = false;
+	/** (Release 2, sidewar.ts) 'Every front has a commander': a computer country's army across the sea fights its own front whatever the main army does, and comes home when its war is won. */
+	bool bSideWar = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

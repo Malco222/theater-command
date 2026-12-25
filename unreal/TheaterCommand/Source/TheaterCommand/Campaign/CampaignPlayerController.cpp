@@ -927,6 +927,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, hitback.ts; the computer opponent thread's find of 25 December 2026: the Red Army's great counter-offensive began by accident, or never.)
 			Add(TEXT("hitbackrule"), TEXT("Armies under attack hit back"), TEXT("A computer country that has been attacked strikes weak points in the enemy's line at once, up to two a month at good odds, and opens its general offensive when it sees three such places and has the strength to keep one going. Off: on the defensive it waits nine quiet months before it strikes a weak point, and opens a general offensive only on the overall advantage its character asks."),
 				Now.bHitBack ? TEXT("ON") : TEXT("OFF"), Now.bHitBack);
+			// (Release 2, sidewar.ts; the computer opponent thread's find of 25 December 2026: a fifth of Germany's army stood in Norway for years beside an empty town.)
+			Add(TEXT("sidewarrule"), TEXT("Every front has a commander"), TEXT("A computer country's army across the sea fights its own war, whatever the main army is doing: it attacks when it is strong enough there and takes the empty town in front of it. When its war is won it sails home if the main army needs it. Off, a computer country runs one offensive at a time, and its armies overseas stand still meanwhile."),
+				Now.bSideWar ? TEXT("ON") : TEXT("OFF"), Now.bSideWar);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1481,6 +1484,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bHitBack;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("sidewarrule"))
+	{
+		// (Release 2, sidewar.ts: every front has a commander; the computer opponent thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bSideWar;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
