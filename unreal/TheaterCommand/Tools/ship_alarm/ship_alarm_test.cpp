@@ -95,13 +95,13 @@ namespace
 		F.Add(1, "GER", "bb", 700.0);
 		F.Add(2, "USA", "ca", 300.0);
 		F.Add(3, "USA", "ss", 40.0);
-		F.Add(4, "UK", "mv", 60.0);
+		F.Add(4, "UK", "mv", 360.0);
 		F.Run(60.0);
 		const std::vector<Heard> A = F.Alarms();
 		Check(A.size() == 1, "one call to battle stations in a fight, not " + std::to_string(A.size()));
 		if (!A.empty())
 		{
-			Check(A[0].What.Ship == 2 && A[0].What.Take == "ship_alarm_gong", "from the nearest warship (no submarine, no merchant): " + A[0].What.Take);
+			Check(A[0].What.Ship == 2 && A[0].What.Take == "ship_alarm_gong", "from the nearest ship (no submarine): " + A[0].What.Take);
 			Check(Near(A[0].At, 1.0) && A[0].What.Family == "sea_alarm" && A[0].What.Db == -4.0, "a second in, in the alarms' family, at its level");
 		}
 		Check(F.Said("order_english_11", 4.0, 4.4) && F.Said("order_english_11", 7.2, 7.6), "her men answer it");
@@ -383,10 +383,17 @@ namespace
 		Merchant.Run(52.0);
 		Merchant.Ships[0].bSinking = true;
 		Merchant.Run(70.0);
-		Check(Merchant.Alarms().size() == 2 && Is(Merchant, 0, "alert_torpedo", 1, 50.0, 50.3) && Is(Merchant, 1, "alert_abandon", 1, 55.0, 58.0), "a merchant ship: the torpedo and the order to leave her, no gong and no sonar: " + Told(Merchant, 1));
+		Check(Merchant.Alarms().size() == 3 && Is(Merchant, 0, "ship_alarm_gong", 1, 1.0, 1.3) && Is(Merchant, 1, "alert_torpedo", 1, 50.0, 50.3) && Is(Merchant, 2, "alert_abandon", 1, 55.0, 58.0),
+			"a merchant ship, with no warship near: the gong, the torpedo and the order to leave her, no sonar: " + Told(Merchant, 1));
+		Fight Struck;
+		Struck.Add(1, "UK", "mv", 100.0);
+		Struck.Run(20.0);
+		Struck.Watch.Struck(1, true, Struck.Now);
+		Struck.Run(40.0);
+		Check(Struck.Alarms().size() == 2 && Is(Struck, 1, "ship_alarm_siren", 1, 20.0, 23.0), "a merchant ship struck by a torpedo sounds the siren: " + Told(Struck, 1));
 
 		Fight Late;
-		Late.Add(1, "UK", "mv", 100.0);
+		Late.Add(1, "UK", "mv", 1000.0); // (near enough to be warned of a torpedo by, too far for the call)
 		Late.Add(2, "UK", "ca", 5000.0);
 		Late.Run(5.0);
 		Late.Ships[0].Torpedo = 10.0;

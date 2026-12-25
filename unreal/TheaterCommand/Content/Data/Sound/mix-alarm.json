@@ -21,7 +21,7 @@
    "fire": { "takes": ["alert_fire"], "db": -2, "within": 600, "rings": 10.5, "again": 1000000, "apart": 60, "quiet": 8, "after": 9, "without": ["ss"], "_note": "once a ship, when it has had hold of her this long" },
    "hull": { "takes": ["hull_groan_01", "hull_groan_02"], "db": 2, "family": "sea_hull", "within": 900, "rings": 10, "again": 75, "apart": 20, "down": 0.4, "after": 45, "without": ["ss"], "_note": "no alarm, it lies under whatever sounds: her steel, once she is this far down (0 to 1) or this many seconds going" }
   },
-  "without": ["ss", "mv"],
+  "without": ["ss"],
   "others": "other",
   "of": { "USA": "us", "US": "us", "UK": "gb", "GBR": "gb", "GB": "gb", "ENG": "gb", "AUS": "gb", "NZL": "gb", "CAN": "gb", "GER": "de", "DE": "de" },
   "navies": {
