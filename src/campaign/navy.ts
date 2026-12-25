@@ -2109,8 +2109,8 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
   return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst.z, skyWon, lines, helps, hold: seaHold(g, nat, path, to) };
 }
 
-/** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. */
-export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
+/** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. (`account`: the crossing's own lines too, for a card that shows them; a list of many shores does without.) */
+export function planLanding(g: Game, cs: Corps[], to: Region, account = true): LandingPlan {
   const why = whyNotLand(g, cs, to);
   if (why) {
     // The lane's own refusal is the one that names a sea, a distance or a strait: say which, for the page.
@@ -2134,7 +2134,7 @@ export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
   const fight = defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat, to), surprise }) : null;
   return {
     why: null, surprise, path, risk, defended,
-    ...(surprise ? {} : { account: crossingAccount(g, nat, path, to) }),
+    ...(surprise || !account ? {} : { account: crossingAccount(g, nat, path, to) }),
     hold: holdFor(way.hold ?? seaHold(g, nat, path, to), cs, risk, fight ? fight.odds : null),
     sky: sky !== null && allied(g, sky, nat), sortie: surprise ? 0 : sortieAgainst(g, nat, path),
     assess: fight,

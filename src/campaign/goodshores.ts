@@ -12,12 +12,13 @@
 // Every figure is the landing card's own (navy.ts planLanding, afterCrossing; ashore.ts), and the enemy is what his map
 // shows: a shore he cannot see is counted and never judged. A landing is always his own call: no press takes them all.
 // It orders nothing. No rule of the war reads this file and no computer country asks it.
+import { skyKept, skyReadingKept } from './air';
 import { ashoreSays, type Told } from './ashore';
 import { allied, assess, atWar, fights, hostileUnits } from './game';
 import { unbidden } from './goodattacks';
 import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
-import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaPathTo, seaSearch, whyNotLand, type SeaHold } from './navy';
+import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaKept, seaPathTo, seaReadingKept, seaSearch, whyNotLand, type SeaHold } from './navy';
 import { FAIR } from './openground';
 import { prizeOf } from './towns';
 import { outlookOf } from './turn';
@@ -85,32 +86,39 @@ function pull(g: Game, to: Region, wanted: ReadonlySet<number>): number {
   return 1 + (wanted.has(to.id) ? 6 : 0) + (inland ? 2 : 0) + (p ? (p.capitalOf ? 5 : 0) + (p.frees ? 5 : 0) + 2 * p.factories + (p.harbour ? 2 : 0) + (p.yard > 0 ? 1 : 0) + (p.airfield > 0 ? 0.5 : 0) + p.vp / 2 : 0);
 }
 
-/** One landing by these corps, as its card would have it; null where it cannot be made. */
+const hopeless = (chance: number, sea: GoodShore['sea']): boolean => chance < FAIR || sea === 'shut';
+
+/** One landing by these corps, as its card would have it; null where it cannot be made. (`after` and the divisions are left at nothing where the beach or the sea behind it is lost already.) */
 export function shoreBy(g: Game, cs: Corps[], to: Region, told: Told[] = []): GoodShore | null {
   const me = g.human;
   if (!me || !cs.length) return null;
-  const p = planLanding(g, cs, to);
+  const p = planLanding(g, cs, to, false);
   if (p.why) return null;
   const going = p.defended && !p.surprise ? afterCrossing(cs, p.risk) : cs;
   const a = p.defended ? assess(g, going, to, landingOpts(g, cs, to)) : null, look = a ? outlookOf(g, a, to, going) : null;
-  const said = ashoreSays(g, cs, to, me, told), from = g.regions[cs[0].reg];
+  const chance = look?.chance ?? 1, sea = seaOf(p.hold), from = g.regions[cs[0].reg];
+  // (What the enemy could bring there is a long reckoning, and nobody lands where the beach or the sea behind it is lost already.)
+  const said = hopeless(chance, sea) ? null : ashoreSays(g, cs, to, me, told);
   return {
     from: from.id, to: to.id, corps: cs.map((c) => c.id), foes: hostileUnits(g, to, me).length, risk: p.risk,
-    chance: look?.chance ?? 1, lo: look ? (look.exact ? look.chance : look.chanceLo) : 1, hi: look ? (look.exact ? look.chance : look.chanceHi) : 1,
+    chance, lo: look ? (look.exact ? look.chance : look.chanceLo) : 1, hi: look ? (look.exact ? look.chance : look.chanceHi) : 1,
     won: look?.cost.won?.ours ?? null, lost: look?.cost.lost?.ours ?? null,
-    sea: seaOf(p.hold), after: said?.tone === 'lost' ? 'lost' : said?.tone === 'even' ? 'even' : 'holds', mine: said?.divs.ours ?? 0, theirs: said?.divs.theirs ?? 0,
+    sea, after: said?.tone === 'lost' ? 'lost' : said?.tone === 'even' ? 'even' : 'holds', mine: said?.divs.ours ?? 0, theirs: said?.divs.theirs ?? 0,
     bare: !from.units.some((u) => !u.dead && allied(g, u.nat, me) && !cs.includes(u)),
   };
 }
 
 /** How good a landing is all told, for the order of the list: the chance, what is left of it three months on, the sea behind it, and what is won. */
-const merit = (x: GoodShore, worth: number): number => x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * worth;
+const merit = (x: GoodShore, worth: number): number => (hopeless(x.chance, x.sea) ? 0.1 : 1) * x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * worth;
 
 /**
  * The shores he could land on as the month stands, the best first, each from the harbour that serves it best; null outside
  * the grand campaign, at peace, and with no ships. `wanted`: provinces his campaigns or his aim ask for.
  */
-export function shoresNow(g: Game, wanted: ReadonlySet<number> = new Set(), told: Told[] = []): Shores | null {
+export const shoresNow = (g: Game, wanted: ReadonlySet<number> = new Set(), told: Told[] = []): Shores | null =>
+  // (Nothing moves while it reads: the ways over the sea and the air over each shore are reckoned once.)
+  seaReadingKept(g, seaKept(), () => skyReadingKept(g, skyKept(), () => shoresRead(g, wanted, told)));
+function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores | null {
   const me = g.human;
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length || g.nations[me].sealift <= 0) return null;
   const ships = liftLeft(g, me), lift = g.nations[me].sealift;
@@ -142,7 +150,7 @@ export function shoresNow(g: Game, wanted: ReadonlySet<number> = new Set(), told
       if (x && x.risk < SHORE_RISK && (!best || merit(x, s.worth) > best.m)) best = { x, m: merit(x, s.worth) };
     }
     if (!best) continue;
-    if (best.x.chance < FAIR || best.x.sea === 'shut') out.poor.push(best.x);
+    if (hopeless(best.x.chance, best.x.sea)) out.poor.push(best.x);
     else if (best.x.after === 'lost') out.strong.push(best.x);
     else rows.push(best);
   }

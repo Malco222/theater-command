@@ -9,9 +9,10 @@
 //               orderSeaMarch): by road to the harbour, by ship as soon as one is free, and on by road.
 //
 // The player's own, as reserves.ts is: no computer country reads it and nothing is ordered that he has not pressed for.
+import { skyKept, skyReadingKept } from './air';
 import { fights, roomForAll } from './game';
 import { farGround, orderSeaMarch } from './marches';
-import { liftLeft } from './navy';
+import { liftLeft, seaKept, seaReadingKept } from './navy';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
 import { countMonths, seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
 import type { Corps, Game } from './types';
@@ -57,7 +58,8 @@ export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
   if (!plan || !me || !all.length || plan.now.eve) return null;
   const ships = liftLeft(g, me), lift = g.nations[me].sealift, key = keyOf(g, ships), had = kept.get(plan.now);
   if (had && had.key === key) return had.now;
-  const now = lift > 0 ? shareSea(g, me, plan, all, ships, lift) : { goals: [], all, left: all, ships, lift };
+  // (Nothing moves while it reads: each sea and the air over it are reckoned once.)
+  const now = lift > 0 ? seaReadingKept(g, seaKept(), () => skyReadingKept(g, skyKept(), () => shareSea(g, me, plan, all, ships, lift))) : { goals: [], all, left: all, ships, lift };
   kept.set(plan.now, { key, now });
   return now;
 }
