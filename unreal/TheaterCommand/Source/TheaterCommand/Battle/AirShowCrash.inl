@@ -535,6 +535,70 @@
 		M.At = AirT + M.In;
 		Meetings[E.Fid] = M;
 		for (Held& H : Later) if (H.Crash == E.Fid) H.At = M.bOver ? AirT : M.At + 1.5;
+		if (bBail && !M.bOver) JumpBefore(M);
+	}
+
+	namespace
+	{
+		constexpr double LeapS = 1.2, StayS = 1.6; // he is out so long before the two meet, or no sooner than so long after
+		constexpr double CutS = 3.0;               // the first out of a half of one cut in two, after she was
+		constexpr double NextS = 0.5;              // and one after another
+	}
+
+	void Show::JumpBefore(const Meeting& M)
+	{
+		// (nobody is seen to come to harm: a fighter's pilot, who would have jumped as he struck her, or been thrown out of the
+		// fire after, jumps in good time; his canopy opens when the battle says, as ever)
+		Craft* C = Find(M.Faller);
+		if (!C || M.Piece) return;
+		double Before = -10.0;
+		for (size_t K = 0; K < C->BailAt.size(); ++K)
+		{
+			double& At = C->BailAt[K];
+			if (static_cast<int>(K) >= C->BailNext)
+			{
+				const double Meets = C->FallT + std::max(0.0, M.At - AirT);
+				if (C->bFighter) At = std::min(At, std::max(C->FallT + 0.2, Meets - LeapS));
+				At = std::max(At, Before + NextS);
+				if (!C->bFighter && At > Meets - LeapS && At < Meets + StayS) At = Meets + StayS;
+			}
+			Before = At;
+		}
+	}
+
+	void Show::JumpAfter(Craft& C)
+	{
+		double Next = C.HitHow == "cut" ? CutS : StayS;
+		for (double& At : C.BailAt)
+		{
+			At = std::max(At, Next);
+			Next = At + NextS;
+		}
+	}
+
+	void Show::LetClear(double Dt)
+	{
+		for (size_t K = 0; K < Aboards.size();)
+		{
+			if (Aboards[K].When > AirT) { ++K; continue; }
+			Thing T = Aboards[K].Him;
+			const double Stayed = AirT - Aboards[K].Since;
+			Aboards.erase(Aboards.begin() + static_cast<long>(K));
+			AirBail::Man& M = T.Man;
+			// (out of the half he is in: every third man out of the tail)
+			const int Half = M.Nth % 3 == 2 ? PartTail : PartBody;
+			const auto P = std::find_if(Small.begin(), Small.end(), [&M, Half](const Thing& S) { return S.Kind == ThingKind::Piece && S.Key / 8 == M.From && (S.Part & Half); });
+			const double High = P == Small.end() ? 0.0 : P->At.Z - GroundAt(P->At.X, P->At.Y);
+			if (High < 100.0) { Check.BailsNone++; continue; }
+			const Vec Side = (P->Vel.Cross(Vec(0.0, 0.0, 1.0))).Unit(Vec(1.0, 0.0, 0.0)) * (M.Nth % 2 == 0 ? 1.0 : -1.0);
+			T.At = P->At + Side * 2.0 + Vec(0.0, 0.0, 1.0);
+			T.Vel = P->Vel * 0.96 + Side * 5.0;
+			T.Deck = DeckFor(T.At);
+			M.Opens = PullsIn(High, std::max(12.0, -T.Vel.Z), std::max(AirBail::OpenS + 0.1, M.Opens - Stayed)) + Dt;
+			M.bPlate = false;
+			Small.push_back(T);
+			Check.BailsOut++;
+		}
 	}
 
 	bool Show::LayAgain(Meeting& M, const Craft& C)
@@ -548,6 +612,7 @@
 		M.Clock = 0.0;
 		M.At = AirT + M.In;
 		M.bWas = false;
+		if (bBail) JumpBefore(M);
 		return true;
 	}
 
