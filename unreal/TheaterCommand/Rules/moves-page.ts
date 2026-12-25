@@ -7,7 +7,9 @@
 import { allied, hasRoom, placeName } from '../../../src/campaign/game';
 import { aboutMonths, farGround, forgetMarch, marchOf, marchState } from '../../../src/campaign/marches';
 import { LONE_FAR, RESERVE_FAR, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
+import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
+import { joinAct, joinHalf, opens } from './moves-join';
 import { seaAct, seaHalf } from './moves-sea';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -171,7 +173,8 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)
     if (close.length) out.push({ heading: 'CLOSE UP BEHIND THE FRONT', text: `The front has no room for ${goals.length ? 'the others' : 'them'} yet. ${more.length ? `${corpsN(sum(more))} more ${sum(more) === 1 ? 'goes' : 'go'} to ${places(s, more.map((x) => x.front.region))}.` : ''}`.trim(), rows: [...close.slice(0, CLOSE_ROWS).map((x) => goalRow(s, x, up)), ...(stay ? [stay] : [])] });
   }
-  out.push(...sea.sections);
+  // (moves-join.ts) The front full of small corps: joined, they make room for those that found no place.
+  out.push(...joinHalf(s, up, named).sections, ...sea.sections);
   const road = onTheRoad(s, me, up);
   if (road.n) out.push({ heading: `ON THEIR WAY  \u00B7  ${corpsN(road.n)}`, text: '', rows: road.rows });
   out.push({ heading: 'NEW CORPS', text: '', rows: [newCorpsRow(s, me, up, region)] });
@@ -188,7 +191,7 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
   return {
     id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head), last.head].filter(Boolean).join('. '),
     note: `Nothing moves until you press. Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
-    top: [...first.top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
+    top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
   };
 }
 
@@ -197,6 +200,7 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
   const me = s.human;
   if (!me) return { ok: false, note: 'There is no player.' };
   if (part[1] === 'sea') return seaAct(s, part, named);
+  if (part[1] === 'join') return joinAct(s, part, named);
   if (part[1] === 'send') {
     const plan = planReserves(s, undefined, named);
     if (!plan) return { ok: false, note: NOT_UP };
@@ -227,9 +231,11 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
 export function movesRow(s: Game, now: Reserves | null): { k: string; t: string; tip: string; cls: string; n: number; said: string; late?: boolean; chore?: 2 } | null {
   if (!now || !s.human || !s.nations[s.human].atWar.length) return null;
   const n = now.waiting.length - (now.places ? 0 : now.ready);
-  if (Math.min(n, now.places + now.close) < ROW_FROM) return null;
-  const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), first = now.room.filter((f) => !f.coast).slice(0, 3).map((f) => at(s, f.region)), full = now.places < ROW_FROM;
-  const room = !first.length ? 'The front is full, but there is room just behind it, a month from the next battle.' : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
+  // (moves-join.ts: small corps that fill the front, and the places it would have with them joined.)
+  const joined = opens(planJoins(s, now));
+  if (Math.min(n, now.places + now.close + joined) < ROW_FROM) return null;
+  const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), first = now.room.filter((f) => !f.coast).slice(0, 3).map((f) => at(s, f.region)), full = now.places + joined < ROW_FROM;
+  const room = !first.length ? joined ? `The front is full, but of small corps: joined into bigger ones they would open ${joined === 1 ? 'one place' : `${joined} places`}.` : 'The front is full, but there is room just behind it, a month from the next battle.' : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
     : `The front has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}${now.close ? ', and there is room just behind it' : ''}.`;
   const shore = bare.length ? ` The coast watch has named ${listed(bare)}, where nobody stands.` : '';
   return {
