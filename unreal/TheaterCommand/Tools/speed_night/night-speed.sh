@@ -171,6 +171,21 @@
 #                            upward, so at 10 m over the ground 400 m off; the high one 0.12 rad down, so at 22 m). grandprice.py --worst reads
 #                            it. OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word
 #                            against the rows
+#   speed-plainmen-vin  5 min  BY NAME ONLY (25 Dec)  WHAT THE FAR MEN'S PLAINER BODY SAVES, for the night after Saturday 26 December's and only in a
+#                            game that has the graphics thread's tc.Speed.PlainMen (aadd76e7c on claude/project-thread-5fwj7q; 0 as it comes, nobody's pick
+#                            needed: nothing is meant to be seen). A far dressed man gets a body of 0.63 of the points and 0.83 of the triangles, worn
+#                            under 26 of the window's lines tall; its guess is 0.2 to 0.35 ms of the chip, which no pair of flights can tell. So ONE launch
+#                            of Vinnitsa that begins with 2 (made, worn by no one), two eyes at the general's height (over the river, then along the
+#                            defence's line from the west), the switch turned to 1 and back, the launch's own picture between every two (1.5 s a window,
+#                            settled 0.5 s). plainmen.py beside this script tells each eye: what the body saves of the chip, what it does to the game
+#                            thread and the draw thread (it must add nothing there), how many men wore it; then the eyes together: A GAIN THE SPEED
+#                            THREAD CAN READ, or NO GAIN TO BE SEEN. The bar for 1 by default is that gain AND the same pictures (speed-plainmen-ride)
+#   speed-plainmen-nor  6 min  BY NAME ONLY (25 Dec)  THE SAME IN NORMANDY's live battle, seed 11, where every man is at the farthest size from the
+#                            general's height: behind the attack, then behind the defence
+#   speed-plainmen-ride 5 min  BY NAME ONLY (25 Dec)  THE HAND-OVER TO LOOK AT (asked by the land thread): Normandy twice, the switch at 1 and at 2 from
+#                            the launch, ONE placed eye riding 95 m straight in over kneeling, firing men from battle second 208, a still every half
+#                            second. No timing: shots/speed-plainmen-ride-worn against -made, still for still. WRONG is a man's tone or outline jumping
+#                            from one still to the next, or a row of men changing together. The graphics thread's and the land thread's to judge
 #   speed-landopen   9 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
 #                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
 #                            times more (26 openings of 24 December). Normandy's live battle opened five times, nobody in command, one placed eye
@@ -1068,6 +1083,45 @@ looksturns() { local n="$1" rows="$2" c b first=""; b="$(dirname "$0")/lookprice
   [ "$n" = speed-lookswith-vin ] || { [ -e "$O/eyes/speed-lookswith-vin.log" ] && first="$O/eyes/speed-lookswith-vin.log"; }
   if [ -e "$b" ]; then python3 -I "$b" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -40; else echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what the far dressed men's plainer body saves the chip (the thread "Improve graphics while cutting waste": tc.Speed.PlainMen, 0 as it comes; 1 a plainer body is
+# made as each set of men is first dressed, 0.63 of the points and 0.83 of the triangles of the farthest size, and worn by men under 26 of the window's lines tall;
+# 2 made, worn by no one; live between 1 and 2). Its guess is 0.2 to 0.35 ms of the 1.32 ms all the men cost at Vinnitsa, which no pair of flights can tell. So ONE
+# launch that begins with 2, under two placed eyes at the general's height, 70 m up, where every man is past the mark (the timed window's 878 lines: about 65 m off at
+# the 50 degree lens), the switch turned to 1 and back, the launch's own picture between every two (1.5 s a window, settled 0.5 s: the men change bodies in the next
+# frame): the same meshes made, the same men placed, only the body drawn differs. The eyes were set by both battles fought in the cloud (25 Dec), not flown: at
+# Vinnitsa over the river looking at the middle of the defence (about 2,100 men in the view) and then from the west along its line (3,900 to 5,400); in Normandy
+# behind the attack (1,600 to 1,900) and then behind the defence (about 1,650). Its name first, the eyes second, then the battle's own words
+PLAINVIN="4/118/1450/760/70/1450/1160/2/60,126/118/700/1000/70/1500/1300/2/55"; PLAINNOR="6/130/1450/100/70/1450/800/2/55,140/130/1440/1750/70/1440/1150/2/55"
+PLAINTURNS="base|worn:tc.Speed.PlainMen=1"
+plainmen() { local n="$1" eyes="$2" c b r="" stills; shift 2; b="$(dirname "$0")/plainmen.py"; [ -e "$b" ] || b="$D/tool/plainmen.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eyes" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 60) + 1 } END { print s + 0 }') # (a still half a second into each eye and every 60 s after)
+  fly "$D/tool/timed.sh" "$n" 480 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60 -TheaterSet=tc.Speed.PlainMen=2 "-TheaterLookTime=$PLAINTURNS" -TheaterLookTimeSettle=0.5 -TheaterLookTimeMeasure=1.5; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the far dressed men's plainer body)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -10
+  if [ -e "$b" ]; then r="$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-360 | head -24)"; echo "$r"; else echo "    $n: no plainmen.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the hand-over itself, which only the Mac can show (asked by the land thread, 25 Dec 20:01Z: a man whose shading jumps as he takes or leaves the plainer body is
+# noticed even at 13 lines): Normandy's live battle, seed 11, twice, once with the switch at 1 from the launch and once with 2 to hold it against, under ONE placed
+# eye that RIDES straight in over kneeling, firing men, 3 m up, from 130 m to 35 m off the point looked at (twice to half the hand-over's 65 m in the timed window
+# at this 50 degree lens), 95 m in 58 s, a still every half second. The place was set by that battle fought in the cloud (25 Dec): from second 200 to 270 some 45
+# attackers kneel and fire round 1245, 1025 among 400 lying and creeping, facing north; the eye comes at them from the north, 20 degrees off their front.
+# No timing: the stills are the reading, still for still by their numbers (the same battle second in both launches). 232 stills in all, so it is not begun with
+# under 1500 MB free on the disk
+PLAINRIDE="208/58/1290/1147/3/1245/1025/1/50/1257/1058/3"
+plainride() { local n="$1" way i r c=0 worn f; mkdir -p "$O/eyes"
+  f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}') # (232 stills: some 0.5 GB as they are written, by a guess of 2 MB a still, before jpg.sh makes them smaller)
+  [ "${f:-9999}" -ge 1500 ] || { echo "    $n: not begun: $f MB free on the disk, and its 232 stills want room (1500 MB and more)"; return 1; }
+  for way in worn=1 made=2; do i="$n-${way%=*}"; [ "$way" = made=2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $i: not begun, too late"; c=1; break; }
+    fly "$D/tool/timed.sh" "$i" 420 take -TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none "-TheaterLandEyes=$PLAINRIDE" -TheaterLandEyesEvery=0.5 "-TheaterSet=tc.Speed.PlainMen=${way#*=}"; r=$?; [ $r = 0 ] || c=$r
+    [ -e "$D/logs/$i.log" ] || return 1; cp "$D/logs/$i.log" "$O/eyes/"; "$D/tool/jpg.sh" "$i" 2>/dev/null
+    grep -E "names no console variable|Land battle: (placed eye [0-9]+ (from|rides|done)|the far dressed men's plainer body)" "$D/logs/$i.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+    grep -q "Land battle: placed eye 00 rides to" "$D/logs/$i.log" || { echo "    $i: THE EYE DID NOT RIDE (no 'placed eye 00 rides to' in the log): its stills are of one place, no reading of the hand-over"; c=1; }
+    worn="$(sed -n '/Land battle: placed eye 00 from/,$p' "$D/logs/$i.log" | grep -o 'of the farthest [0-9]* a frame in the plainer body' | sed -E 's/[^0-9]+([0-9]+).*/\1/' | tr '\n' ' ')"
+    echo "    $i: of the farthest men, a frame in the plainer body, the game's own lines under the eye one after another (every 10 s): ${worn:-no such line}"
+    [ "$way" = worn=1 ] && case " $worn" in *" "[1-9]*) ;; *) echo "    $i: NOBODY WORE THE PLAINER BODY under the ride (no body made, or the switch did not hold): its stills show today's men, no reading of the hand-over"; c=1;; esac
+    echo "    $i: $(ls "$D/shots/$i" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the ride (116), heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  echo "    $n: TO LOOK AT, still for still by their numbers (ls | sort -V; the same battle second in both): shots/$n-worn against shots/$n-made. RIGHT: nobody can name the still in which a man changed. WRONG: a man's tone, his helmet's glint or his outline jumping from one still to the next where the other launch's does not, or a row of men changing together. The graphics thread's MAC-FLIGHTS.md part 7 has the rest; its and the land thread's to judge"; return $c; }
 # what the grand land battle's two drawn looks cost the chip (the thread "Make land battles grand and epic": row farfront, the war on the skyline, one mesh
 # "LandFarWar", and row battlesmoke, the smoke over a long fight, one mesh "LandBanks"; the speed thread's budget for both together is 0.4 ms in the
 # general's view and 0.6 ms in the film's): Prokhorovka's live battle, seed 17, nobody in command, both rows on by their trial words whatever they are
@@ -1239,6 +1293,10 @@ piece() { local n="$1"; case "$n" in
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has 'TEXT("LandBuilt")' Battle/LandBattle.cpp; then out "$n" "this game has not the probe, the thinned stills and the buildings' name together yet"
     elif ! has '"fieldrows"' Release2Ship.cpp || ! has '"riverwater"' Release2Ship.cpp || ! has '"trackprints"' Release2Ship.cpp; then out "$n" "this game has not the six looks yet (the land thread's rows of 24 December)"
     elif [ "$n" = speed-looksbare-vin ]; then once "$NOW$n" looksturns "$n" "-TheaterR2Without=$LOOKSROWS"; else once "$NOW$n" looksturns "$n" "-TheaterR2With=$LOOKSROWS"; fi;;
+  speed-plainmen-vin|speed-plainmen-nor|speed-plainmen-ride) if ! has "tc.Speed.PlainMen" Battle/LandClothPlain.cpp; then out "$n" "this game has no tc.Speed.PlainMen yet (the thread Improve graphics while cutting waste, aadd76e7c on claude/project-thread-5fwj7q, not built in)"
+    elif [ "$n" = speed-plainmen-ride ]; then once "$NOW$n" plainride "$n"
+    elif [ "$n" = speed-plainmen-nor ]; then once "$NOW$n" plainmen "$n" "$PLAINNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
+    elif [ -e "$TICKET" ]; then once "$NOW$n" plainmen "$n" "$PLAINVIN" "-TheaterLandTicket=$TICKET"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-grandwar-pro|speed-grandworst-pro) if ! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out "$n" "this game has not the rows farfront and battlesmoke yet (the thread Make land battles grand and epic, claude/project-thread-5feua7, not built in)"
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills yet"
     elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst
