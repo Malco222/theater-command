@@ -981,6 +981,61 @@ private:
 	int32 BigWorksShown = -1; // 1 while they stand, 0 taken down again, -1 never stood
 	bool bBigWorksStale = false; // a count or a wreck changed: tended in the next frame
 	// ---- (end release 2)
+	// ---- (release 2, the true seats: Campaign/CampaignTrueSeats.cpp and Campaign/MapSeats.h; the faults of the MacBook
+	// Air's pictures of 25 December 2026: a shipyard across an airfield's runways, an airfield out over the sea, another in a hill)
+	/** True while "tc.Map.TrueSeats" is on: the shipyards stand at the water's edge and the airfields on dry, level ground of their own. */
+	static bool TrueSeatsWanted();
+	/** Where a province's shipyard and airfield stand, once found, and what they were found for. */
+	struct FWorksSeats
+	{
+		FVector2D Yard = FVector2D::ZeroVector, Field = FVector2D::ZeroVector;
+		double YardTurn = 0.0, YardLevel = 0.0, YardFoot = 0.0, FieldTurn = 0.0, FieldShare = 1.0;
+		bool bYard = false, bShore = false, bField = false; // (bShore: at the water's edge, not on dry ground for want of one)
+		uint32 For = 0;
+	};
+	/** The ground one of them takes, for what keeps off it: an oblong turned on the map. */
+	struct FSeatGround
+	{
+		FVector2D Middle = FVector2D::ZeroVector;
+		double Turn = 0.0, HalfLong = 0.0, HalfWide = 0.0;
+		int32 Region = INDEX_NONE;
+		/** How far a point of the map lies outside it. */
+		double Off(const FVector2D& Spot) const;
+		bool operator==(const FSeatGround& Other) const { return Region == Other.Region && Middle == Other.Middle && Turn == Other.Turn && HalfLong == Other.HalfLong && HalfWide == Other.HalfWide; }
+	};
+	/** How the aircraft stand on a field: from where they are measured, their share of their whole size, the field's breadth in it, and how many there is room for. */
+	struct FFieldRow
+	{
+		FVector At = FVector::ZeroVector;
+		double Scale = 1.0, Wide = 1.5;
+		int32 Most = 6;
+	};
+	/** Finds a place for every shipyard and airfield that has none yet, or whose town is another since. False while the switch is off. */
+	bool SeatWorks(const TArray<FIntVector4>& Works);
+	FWorksSeats SeatOf(int32 RegionId, bool bShips, int32 Planes) const;
+	/** Builds them; with bOn false, takes them down. How many stand. */
+	int32 StandSeats(const TArray<FIntVector4>& Works, bool bOn);
+	/** Whether the switch was turned, or the rivers and railways laid, since they were last stood. */
+	bool SeatsTurned() const;
+	/** How far a point of the map lies outside a province's shipyard and airfield (very far where it has none). */
+	double OffSeats(int32 RegionId, const FVector2D& Spot) const;
+	/** The two as rows of round places, for what keeps off round places. */
+	void SeatRounds(int32 RegionId, TArray<TPair<FVector2D, double>>& Out) const;
+	/** Those that reach into a stretch of the map. */
+	TArray<FSeatGround> SeatGroundsNear(const FBox2D& Stretch) const;
+	/** Whether a province's name lettered there would lie on its own or a neighbour's. */
+	bool SeatHidesWord(int32 RegionId, const FVector2D& Spot, double HalfLong, double Tall) const;
+	FFieldRow FieldRowOf(int32 RegionId) const;
+	/** How thick the woods are painted at a place (0 to 1; none beyond the table's own country). */
+	double WoodAt(double X, double Y) const;
+	/** Has the squares of wood planted again that lie under these. */
+	void ClearSeatTrees(const TArray<FSeatGround>& Changed);
+	TMap<int32, FWorksSeats> WorksSeats;
+	TArray<FSeatGround> SeatGrounds; // what stands, a province's together
+	TMap<int32, FIntPoint> SeatGroundsOf; // by region: the first of its own in SeatGrounds, and how many
+	TMap<int32, FVector2D> AirfieldLevels; // by region: how high its field is levelled (X, in the map's units), and the share of its whole size it is laid (Y)
+	int32 SeatsStoodFor = -1; // 0 off, 1 before the rivers and railways were laid, 2 since
+	// ---- (end release 2)
 
 	/** What the builder of a town is told of the place: its size, its works, its kit, its quay. (The table's towns and the studio's picture of one are built from the same.) */
 	void FillTownSite(const FCampaignRegion& Region, FMiniatureMesh::FTownSite& Site);
@@ -1526,6 +1581,10 @@ private:
 	TObjectPtr<UProceduralMeshComponent> BuildingsMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BigWorksMesh; // (release 2, tc.Map.BigWorks: the great works beside the towns)
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> SeatsMesh; // (release 2, tc.Map.TrueSeats: the shipyards, and what stands on the airfields)
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> SeatsFlatMesh; // (and the airfields' grass and runways)
 
 	// Smoke: puffs that rise from the chimneys of works, and for a few seconds from a battlefield. Each puff is a
 	// small fan of triangles turned to face the eye, dense in the middle and clear at the rim.
@@ -2011,6 +2070,8 @@ private:
 	struct FParkedField
 	{
 		FVector2D Spot = FVector2D::ZeroVector;
+		FVector At = FVector::ZeroVector; // (where its aircraft are measured from: see ShowAirfieldSigns)
+		double Scale = 1.0; // (tc.Map.TrueSeats: how large its aircraft are drawn, less than whole on a field laid smaller)
 		FString Nation;
 		FString YourNation; // (the player's, where his own groups stand on a field another country holds)
 		double Turn = 0.0, Wide = 1.5;

@@ -1,0 +1,15 @@
+# A bombed city by night, and the rivers under the moon: see NOTES-mapmends.md. Run with -TheaterWorld -TheaterNight and
+# "-TheaterBombedAt=Berlin:hard;Magdeburg".
+# 001-003: Germany, September 1939
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Berlin burns at its heart: orange at the fire, red round it, and the outer streets and the fields dark blue as the rest of the
+# land. Not the whole city one flat red. The flames are orange, not yellow-green
+look-at	Berlin middle
+# 005: the same close: roofs and walls near the fire still show their shapes in its light
+look-at	Berlin near
+# 006: from high up: Berlin and Magdeburg are two small glowing marks, found at once
+look-at	Berlin far
+# 007: the Rhine and its neighbours: darker than the fields beside them with a cold gleam, not pale like a road
+look-at	Rhineland middle
