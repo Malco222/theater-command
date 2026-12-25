@@ -94,6 +94,12 @@ double ALandBattle::MomentClock(double From, double To, double Real)
 		return To;
 	}
 	S.Moments.Read(S.Rec);
+	// (a fight of his that turns bad is a moment too, release 2, `fares`: LandFares tells the book, and takes it back)
+	if (FLandLive::RuleNow(TEXT("fares")))
+	{
+		S.Fares.Read(S.Rec);
+		S.Fares.Tell(S.Moments, S.Rec, To);
+	}
 	if (!S.Pass.IsOn())
 	{
 		S.MomentHere = S.Moments.Here(S.Rec, To);

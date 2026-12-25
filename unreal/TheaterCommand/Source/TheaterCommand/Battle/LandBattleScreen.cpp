@@ -566,7 +566,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			const LandMoments::Moment& M = S.Moments.All()[static_cast<size_t>(S.MomentHere)];
 			MomentWords = Wide(LandMoments::Plate(M));
 			MomentDoes = TEXT("GO THERE");
-			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side;
+			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side || M.What == LandMoments::Kind::Losing;
 		}
 		else if (S.QuietFor > FLandBattleState::QuietSaid)
 		{
@@ -1580,6 +1580,28 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		return Kind == "inf" ? TEXT("RIFLES") : Kind == "arm" ? TEXT("TANKS") : Kind == "art" ? TEXT("GUNS") : Kind == "mot" ? TEXT("MOTORISED") : Kind == "eng" ? TEXT("ENGINEERS")
 			: Kind == "mtn" ? TEXT("MOUNTAIN") : Kind == "cav" ? TEXT("CAVALRY") : Kind == "fort" ? TEXT("WORKS") : TEXT("");
 	};
+	// How each of his fights is going (release 2, the row `fares`; LandFares.h), while the day is undecided: null where the
+	// row is off or the unit is in no fight that can be told of. WINNING takes FIGHTING's place on its card; LOSING, and
+	// with the row on SHAKEN too, is an amber chip on its card and its name plate, and its mark on the small map is amber.
+	const bool bFares = S.Rec.After == 0 && !S.bCard && !Clip.Deploying() && FLandLive::RuleNow(TEXT("fares"));
+	auto FareOf = [&S, bFares, FaresAt = Clip.Now()](const LandCommand::Tag& T) -> const LandFares::Fare*
+	{
+		return bFares && T.bMine ? S.Fares.Of(T.Block, FaresAt) : nullptr;
+	};
+	// Its trouble, in a word: none where it has none, or the row is off.
+	auto TroubleOf = [bFares, &FareOf](const LandCommand::Tag& T) -> const TCHAR*
+	{
+		if (!bFares || !T.bMine || T.Says == LandCommand::Chip::Gone)
+		{
+			return nullptr;
+		}
+		if (T.State == "wavering")
+		{
+			return TEXT("SHAKEN");
+		}
+		const LandFares::Fare* Fare = T.State == "steady" ? FareOf(T) : nullptr;
+		return Fare && Fare->Says == LandFares::Word::Losing ? TEXT("LOSING") : nullptr;
+	};
 	// What it is doing now, in plain words, once the battle runs (the production lead, 22 November 23:10Z: plain feedback
 	// on what each unit is doing): the longer words first and a shorter where the card has no room; empty where a chip
 	// already says how it stands, or nothing is worth saying. Busy words in the desk's ink, a quiet one in the soft ink.
@@ -1655,7 +1677,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	auto HisOwn = [](const LandCommand::Tag& T) { return T.Says == LandCommand::Chip::Yours || T.Says == LandCommand::Chip::Radio; };
 	// How it stands, where that is news: running, holding until relieved (when help is due; help late, its men break
 	// sooner), gone from the field.
-	auto StateOf = [ClockNow = Clip.Now()](const LandCommand::Tag& T, FString& OutWords, FLinearColor& OutPaper, FLinearColor& OutInk)
+	auto StateOf = [ClockNow = Clip.Now(), &TroubleOf](const LandCommand::Tag& T, FString& OutWords, FLinearColor& OutPaper, FLinearColor& OutInk)
 	{
 		OutWords.Reset();
 		if (!T.bOrderable && T.Says == LandCommand::Chip::Gone) { OutWords = TEXT("GONE"); OutPaper = Track; OutInk = Muted; return; }
@@ -1666,6 +1688,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			OutWords = T.bWaitLate ? FString(TEXT("HELP LATE")) : Secs > 0 ? FString::Printf(TEXT("HELP IN %d:%02d"), Secs / 60, Secs % 60) : FString(TEXT("DUG IN"));
 			OutPaper = T.bWaitLate ? Alarm : LeafInk;
 			OutInk = Cream;
+		}
+		else if (const TCHAR* Trouble = TroubleOf(T))
+		{
+			OutWords = Trouble;
+			OutPaper = Amber;
+			OutInk = DeskInk;
 		}
 	};
 	// An order's time on the air, in the clock's own style ("0:01", never "1s").
@@ -2973,6 +3001,17 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const TCHAR* DoingShort = nullptr;
 			bool bBusy = true;
 			const TCHAR* Doing = Clip.Deploying() || !StateWords.IsEmpty() || bGone ? nullptr : DoingWords(T, DoingShort, bBusy);
+			// (release 2, `fares`: a fight that goes his way says so, in the woods' green)
+			FLinearColor DoingInk = bBusy ? DeskInk : InkSoft;
+			if (Doing && FCString::Strcmp(Doing, TEXT("FIGHTING")) == 0)
+			{
+				const LandFares::Fare* Fare = FareOf(T);
+				if (Fare && Fare->Says == LandFares::Word::Winning)
+				{
+					Doing = TEXT("WINNING");
+					DoingInk = LeafInk;
+				}
+			}
 			const TCHAR* DoingFits = Doing && WideOf(Doing, KindFace) <= Right - (X + 6.0) ? Doing
 				: DoingShort && WideOf(DoingShort, KindFace) <= Right - (X + 6.0) ? DoingShort : nullptr;
 			if (bClear && Doing && !DoingFits)
@@ -2980,7 +3019,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				// (the plainer screen's narrow cards: a shorter word still, rather than none)
 				static const TCHAR* const Least[][2] = { { TEXT("FALLING BACK"), TEXT("BACK") }, { TEXT("FIRING INTO COVER"), TEXT("FIRING") }, { TEXT("PINNED BY THE ENEMY"), TEXT("PINNED") },
 					{ TEXT("AT THE DOUBLE"), TEXT("RUNNING") }, { TEXT("CHARGING"), TEXT("CHARGE") }, { TEXT("ADVANCING"), TEXT("ATTACK") }, { TEXT("IN AMBUSH"), TEXT("AMBUSH") },
-					{ TEXT("AWAITING ORDERS"), TEXT("WAITING") }, { TEXT("FIGHTING"), TEXT("FIGHT") } };
+					{ TEXT("AWAITING ORDERS"), TEXT("WAITING") }, { TEXT("FIGHTING"), TEXT("FIGHT") }, { TEXT("WINNING"), TEXT("WINS") } };
 				for (const auto& Pair : Least)
 				{
 					if (FCString::Strcmp(Doing, Pair[0]) == 0 && WideOf(Pair[1], KindFace) <= Right - (X + 6.0))
@@ -2992,7 +3031,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const FString Kind = KindWord(T);
 			if (DoingFits)
 			{
-				Write(DoingFits, X + 6.0, LineY + 1.0, KindFace, bBusy ? DeskInk : InkSoft, 14);
+				Write(DoingFits, X + 6.0, LineY + 1.0, KindFace, DoingInk, 14);
 			}
 			else if (WideOf(Kind, KindFace) <= Right - (X + 6.0))
 			{
@@ -3272,7 +3311,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 			else if (!Each->bChosen)
 			{
-				Stroke(Each->X, Each->Y, Each->W, Each->D, Each->Face, 0.0, Brass, MapLayer + 5);
+				// (release 2, `fares`: his unit that wavers, or whose fight goes against it, in amber)
+				Stroke(Each->X, Each->Y, Each->W, Each->D, Each->Face, 0.0, TroubleOf(*Each) ? Amber : Brass, MapLayer + 5);
 			}
 			else
 			{
@@ -3362,8 +3402,18 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			bool bNowBusy = true;
 			if (const TCHAR* NowDoing = DoingWords(*Over, NowShort, bNowBusy))
 			{
-				const FString NowSaid(NowDoing);
-				Said.Add(TEXT("Now ") + NowSaid.ToLower() + TEXT("."));
+				// (release 2, `fares`: of a unit in a fight, how the fight goes, with whom and against how many)
+				const LandFares::Fare* Fare = FareOf(*Over);
+				if (!Fare || FCString::Strcmp(NowDoing, TEXT("FIGHTING")) != 0)
+				{
+					const FString NowSaid(NowDoing);
+					Said.Add(TEXT("Now ") + NowSaid.ToLower() + TEXT("."));
+				}
+				if (Fare)
+				{
+					const LandFeed::Block* Foe = S.Rec.BlockOf(Fare->Foe);
+					Said.Add(Wide(LandFares::Sentence(*Fare, Foe ? (Foe->Short.empty() ? Foe->Name : Foe->Short) : std::string())));
+				}
 			}
 		}
 		// (his unit told to move but held by an enemy on top of it: why it barely moves, and what breaks off, AI-8)

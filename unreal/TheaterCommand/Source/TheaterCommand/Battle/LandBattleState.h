@@ -9,6 +9,7 @@
 #include "Battle/LandCrater.h"
 #include "Battle/LandDesk.h"
 #include "Battle/LandEye.h"
+#include "Battle/LandFares.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandField.h"
 #include "Battle/FieldNotes.h"
@@ -319,6 +320,9 @@ struct FLandBattleState
 	bool bScoutOut = false, bPassJump = false;
 	int MomentHere = -1;
 	double QuietFor = 0.0;
+	/** How each of his fights is going (release 2, the rule row `fares`; LandFares.h): read each frame while the row is on,
+	 * SLandBattleScreen writes its words. */
+	LandFares::Book Fares;
 	/** His screen says ALL QUIET from this many real seconds of it on. */
 	static constexpr double QuietSaid = 1.5;
 	/** The opening his chief of staff points out (release 2, the rule row `opening`; LandOpening.h, LandBattleOpening.cpp), and

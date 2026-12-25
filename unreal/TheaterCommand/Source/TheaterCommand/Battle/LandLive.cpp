@@ -862,6 +862,15 @@ namespace
 		// words, LandBattleOpening.cpp the scene's part. He gives the order or lets it go; until he does the battle is the one
 		// fought without it. Off here; -TheaterLandRuleOpening turns it on for a run, -TheaterLandNoOpening off.)
 		{ TEXT("opening"), TEXT("Your chief of staff points out an opening"), TEXT("Now and then your chief of staff sees an attack that promises much: a sign at the top says which unit to send at which enemy and why, and an arrow on the ground shows the way. Press Y to give the order, press the words to see the unit first, or let it pass. He only counts enemies you have met, and gives no order himself. Off: no such signs."), TEXT("TheaterLandNoOpening"), false, TEXT("TheaterLandRuleOpening") },
+		// (release 2, 25 December 2026, for the same words of Brian's: on the MacBook Air's pictures every unit in a fight said
+		// FIGHTING, the one about to throw the enemy out as well as the one about to run, and SHAKEN, the first word of
+		// trouble, came 32 battle seconds before a unit ran. Which of two units in a fight gives way first shows in what the
+		// last twelve seconds cost each of them: over 60 battles LOSING stood on a card 56 battle seconds before its unit ran,
+		// and of the units it stood on 43 in 100 ran within 90 seconds and the enemy before them 2. LandFares reads it from
+		// the views, of enemies he has met only; the screen writes it, and the key N's plate offers a fight that turns bad.
+		// It is no lever: helping the unit so marked won no more battles. Words only. Off here; -TheaterLandRuleFares turns
+		// it on for a run, -TheaterLandNoFares off.)
+		{ TEXT("fares"), TEXT("Units say who is winning their fight"), TEXT("A unit in a fight says WINNING on its card while the enemy in front of it gives way faster than it does. When it is the other way round it says LOSING in amber, on its card, on its name over the field and on the small map, and a unit that wavers says SHAKEN the same way. Point at the unit to read whom it fights and how many are on it. With the key N, N takes you to a fight that turns bad. It only counts enemies you have met. Off: every unit in a fight says FIGHTING. Words only: no result changes."), TEXT("TheaterLandNoFares"), false, TEXT("TheaterLandRuleFares") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the

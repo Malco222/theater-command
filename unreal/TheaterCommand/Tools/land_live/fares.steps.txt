@@ -1,0 +1,49 @@
+# How each of the player's fights is going (row fares, OFF in the ship list until Brian's yes): WINNING, LOSING and SHAKEN on
+# the unit cards, the names over the field and the small map, in the practice battle, which opens from the front door without
+# a campaign.
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
+# -TheaterLandRuleFares, in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes (neither
+# -TheaterFieldNotesRun nor -TheaterKeepFieldNotes): their paper would stand over the field. About five minutes from the
+# front door; the longest time without a new picture is a minute.
+#
+# Which unit says what is NOT the same from run to run (the battle's dice are its own). To judge, in 010 to 014:
+# - a card in a fight says FIGHTING, or WINNING in green, or carries an amber chip LOSING or SHAKEN; never two of them;
+# - a unit whose card has the amber chip has the same chip after its name over the field, and no other unit has one;
+# - on the small map that unit's mark is amber, the others' brass;
+# - the chips after the names lie over no other name (the row tagroom keeps them apart);
+# - where the plate under the top band says "... IS LOSING ITS FIGHT", that unit's card says LOSING in the same picture;
+# - guns, mortars and machine-gun battalions say FIGHTING and nothing else: they get no such word.
+# The frame rate over 010 to 014 beside a run with -TheaterLandNoFares: it must cost nothing.
+#
+# WRONG in any picture: words over words, a chip cut at a card's edge, LOSING or WINNING once the result's card is up or
+# during a pursuit, a chip on an enemy's name.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: x4 up to the first shots
+land-key	3	running
+# 008: the first shots: every card in the fight still says FIGHTING (nothing is said of a fight in its first four seconds)
+land-wait	contact
+# 009: x1
+land-key	1	running
+# 010 to 013: KEY, FRAME RATE: the fights as they go
+land-wait	20
+land-wait	20
+land-wait	20
+land-wait	30
+# 014: N: where the plate offered a fight that turns bad the view goes to that unit, else to the hardest fight; no order goes
+land-key	n
+# 015: paused: the same words stand still
+land-key	space	paused
+# 016: on again
+land-key	space	running
+# 017: an army breaks: from the question on no card says WINNING or LOSING any more
+land-wait	broken
