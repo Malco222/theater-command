@@ -183,10 +183,10 @@ namespace
 				if (!O.Move.bFound) continue;
 				Moves M;
 				const double Dt = 1.0 / 60.0;
-				double Away = 0.0, AwayWas = 1.0, AwayAt = -1.0;
+				double Away = 0.0, AwayWas = 0.0, AwayAt = -1.0;
 				LandReveal::Runner Run;
 				Run.Begin(O.Move);
-				bool bCutOnce = true, bAwayDown = true, bFirst = true;
+				bool bCutOnce = true, bAwayDown = true, bAwayUp = true, bFirst = true;
 				LandEye::Pose Last;
 				for (double Real = 0.0; Run.On() && Real < 20.0; Real += Dt)
 				{
@@ -194,8 +194,16 @@ namespace
 					Last = Run.Update(bFirst ? 0.0 : Dt, Own, Away);
 					bCutOnce = bCutOnce && Last.bCut == (bFirst && Run.On());
 					bFirst = false;
-					if (Away < 1.0 && AwayAt < 0.0) AwayAt = Real;
-					bAwayDown = bAwayDown && Away <= AwayWas + 1e-12;
+					// (his screen goes over the first Gone seconds, never a frame of the move with all of it, and comes
+					// back over the last Back)
+					const bool bGoing = Real <= O.Move.Gone + 0.5 * Dt;
+					if (bGoing) bAwayUp = bAwayUp && Away > 0.0 && Away >= AwayWas - 1e-12;
+					else
+					{
+						if (Away < 1.0 && AwayAt < 0.0) AwayAt = Real;
+						bAwayDown = bAwayDown && Away <= std::max(AwayWas, 1.0) + 1e-12 && (AwayAt < 0.0 || Away <= AwayWas + 1e-12);
+						if (std::abs(Run.Real() - (O.Move.Seconds - O.Move.Back)) > 1e-6) Check(Run.Closing() == (Run.On() && Away < 1.0), Where + ": it does not say that it closes");
+					}
 					AwayWas = Away;
 					const double Now = T + Real * 0.5;
 					if (bLive) G.Grow(Now);
@@ -207,6 +215,7 @@ namespace
 				std::printf("  side %d at %5.1f s: %s, %d men near%s, %d ways flown; view %.1f ms, way %.1f ms; %s\n", Side, T, LandReveal::NameOf(O.Move.From), O.Move.Men, O.Move.Vehicle >= 0 ? " and a vehicle" : "", O.Move.Tried, O.EndMs, O.FindMs, M.Words().c_str());
 				Check(!Run.On() && Away == 0.0, Where + ": it did not end");
 				Check(bCutOnce, Where + ": a cut in the middle, or none as it begins");
+				Check(bAwayUp, Where + ": the screen does not go as it begins");
 				Check(bAwayDown && AwayAt > O.Move.Seconds - O.Move.Back - 0.05 && AwayAt < O.Move.Seconds - O.Move.Back + 0.5, Where + ": the screen comes back at the wrong time");
 				Check(M.Under == 0 && M.Within == 0 && M.Shut == 0, Where + Say(": in the ground or a thing (%d under, %d in a house or bank, %d at a thing)", M.Under, M.Within, M.Shut));
 				Check(M.Man >= 1.4, Where + Say(": a man %.2f m from the lens", M.Man));
@@ -238,7 +247,7 @@ namespace
 						LandGeneralEye::Input In;
 						const LandEye::Pose Own = Q.Own.Update(In, Dt, T);
 						const LandEye::Pose P = Taken.Update(K == 0 ? 0.0 : Dt, Own, Aw);
-						bDown = bDown && Aw <= Was + 1e-12;
+						bDown = bDown && (Until < 0.0 || Aw <= Was + 1e-12);
 						Was = Aw;
 						// (the step of its speed as he takes it, against how fast the rest has to go)
 						if (N >= 2 && std::abs(Real - Until + Q.Move.TakeOver) < 0.5 * Dt) Jolt = ((P.Eye - E1) - (E1 - E2)).Length() / Dt;

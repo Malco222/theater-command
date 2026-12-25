@@ -267,6 +267,7 @@ void ALandBattle::DrawWar(const FVector& EyeWorld, float RealSeconds)
 	W.View.X = EyeWorld.Y / UnitsPerMetre;
 	W.View.Y = EyeWorld.X / UnitsPerMetre;
 	W.View.Z = EyeWorld.Z / UnitsPerMetre;
+	W.View.Lens = S.Pose.Fov;
 	// (on the seconds of life the effects kit's own smoke runs on: it hangs still while the battle is held)
 	const double Step = FMath::Clamp(S.Lived - W.LifeWas, 0.0, 10.0);
 	W.LifeWas = S.Lived;

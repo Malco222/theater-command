@@ -199,7 +199,8 @@ namespace LandFilm
 			Play();
 			for (const LandKit::Vehicle& Vh : Kit.Vehicles())
 			{
-				if (Vh.Died >= 0.0 && T >= Vh.Died && (T - Vh.Died) * Life < 240.0) Pall.Add(Vh.Root.At.X, Vh.Root.At.Y, 0.05 * Dt * Life, 1.0);
+				// (as Battle/LandBattleWar.cpp has it: what burns smokes, not every tank that is lost)
+				if (Vh.BurnFrom >= 0.0 && T >= Vh.BurnFrom && (T - Vh.BurnFrom) * Life < 240.0) Pall.Add(Vh.Root.At.X, Vh.Root.At.Y, 0.05 * Dt * Life, 1.0);
 			}
 			Pall.Step(Dt * Life);
 			Dig();

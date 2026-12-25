@@ -23,6 +23,7 @@
 #include "Battle/LandPlay.h"
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
+#include "Battle/LandReveal.h"
 #include "Battle/LandSight.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
@@ -335,6 +336,10 @@ struct FLandBattleState
 	 * sets it too where the shot ends by itself, and clears it once ScreenAway is back at 0. */
 	double ScreenAway = 0.0;
 	bool bScreenTaken = false;
+	/** The battle's grand opening (release 2, the trial word "grandopen"; LandReveal): from beside his foremost men up and
+	 * back to where his own view stands behind his line. It is only drawn in place of his view: GeneralEye stands at its
+	 * end from its first frame, so his view is his the moment it is over. */
+	LandReveal::Runner Reveal;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;

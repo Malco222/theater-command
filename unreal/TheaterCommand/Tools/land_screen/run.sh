@@ -10,7 +10,7 @@ SRC="$ROOT/Source/TheaterCommand"
 OUT="$1"; NAME="$2"; BATTLE="$3"; shift 3
 mkdir -p "$OUT/build"
 [ -s "$OUT/build/widths.txt" ] || { python3 "$HERE/widths.py" "$ROOT/Content/Fonts" "$OUT/build/widths.new" && mv "$OUT/build/widths.new" "$OUT/build/widths.txt"; }
-CORES="LandBattleScreen LandHudWords LandAir LandBail LandBurn LandCommand LandCrater LandDesk LandEye LandFeed LandField LandFieldMap LandGeneralEye LandHulk LandJson LandKit LandMen LandMoments LandNight LandOdds LandPlay LandReplay LandSight LandSound LandTags LandTopple LandWalkPan LandWeather FieldNotes StaffWhisper ${LAND_SCREEN_MORE:-}"
+CORES="LandBattleScreen LandHudWords LandAir LandBail LandBurn LandCommand LandCrater LandDesk LandEye LandEyeGrand LandFeed LandField LandFieldMap LandGeneralEye LandHulk LandJson LandKit LandMen LandMoments LandNight LandOdds LandPlay LandReplay LandSight LandSound LandTags LandTopple LandWalkPan LandWeather FieldNotes StaffWhisper ${LAND_SCREEN_MORE:-}"
 FLAGS="-std=c++20 -O1 -ffunction-sections -fdata-sections -Wall -Wextra -Wshadow -Wno-unused-parameter -Werror -I$HERE/shim -I$SRC"
 export HERE SRC OUT FLAGS
 one() { local c="$1" o="$OUT/build/$(basename "$1" .cpp).o"; if [ ! -f "$o" ] || [ -n "$(find "$c" "$SRC/Battle" "$HERE/shim" -name "*.h" -newer "$o" -type f | head -1)$(find "$c" -newer "$o")" ]; then g++ $FLAGS -c "$c" -o "$o"; fi; }

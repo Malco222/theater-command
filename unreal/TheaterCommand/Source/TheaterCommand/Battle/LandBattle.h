@@ -1165,6 +1165,10 @@ private:
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
+	/** The battle's grand opening (release 2, the trial word "grandopen"; LandReveal): found and begun as the battle does,
+	 * his own view put at rest at its end behind it; and its step a frame, once his view has taken its own. */
+	void GrandOpening();
+	void RunReveal(double Real);
 	/** The field's ground under a pixel (metres, the field's own x east and y north), false off the field. */
 	bool GroundUnder(const FVector2D& Pixel, double& OutX, double& OutY) const;
 	/** A point of the field on the screen (pixels), false behind the camera. */

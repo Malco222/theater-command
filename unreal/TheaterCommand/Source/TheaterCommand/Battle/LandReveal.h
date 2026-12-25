@@ -31,9 +31,10 @@ namespace LandReveal
 
 	struct Settings
 	{
-		/** The whole move, real seconds; how long it goes with the men before it rises; how long before its end the
-		 * scene's cards and names begin to come back; and how long the rest of the way takes once he has taken over. */
-		double Seconds = 10.0, Low = 2.8, Back = 1.2, TakeOver = 0.6;
+		/** The whole move, real seconds; how long it goes with the men before it rises; how long the scene's cards and names
+		 * take to go as it begins, and how long before its end they begin to come back; and how long the rest of the way
+		 * takes once he has taken over. */
+		double Seconds = 10.0, Low = 2.8, Gone = 0.45, Back = 1.2, TakeOver = 0.6;
 		/** The lens it begins with (vertical degrees: a little longer than the command view's, so the men near it are men
 		 * and not faces pulled wide). It ends with the end pose's own. */
 		double Lens = 38.0;
@@ -63,7 +64,7 @@ namespace LandReveal
 	{
 		bool bFound = false;
 		Start From = Start::None;
-		double Seconds = 10.0, Low = 2.8, Back = 1.2, TakeOver = 0.6;
+		double Seconds = 10.0, Low = 2.8, Gone = 0.45, Back = 1.2, TakeOver = 0.6;
 		LandEye::Pose End;
 		/** The eye as it begins, the men's own way over the ground (metres a real second), and how it goes with them. */
 		Vec Eye, Going;
@@ -108,8 +109,8 @@ namespace LandReveal
 	/** The move's pose Real seconds after it began (bCut on none: the caller cuts as it begins). EndNow: where his own view
 	 * stands this frame, if it is not to the last bit where it stood when the move was found. */
 	LandEye::Pose At(const Plan& P, double Real, const LandEye::Pose* EndNow = nullptr);
-	/** How far the scene's cards, names and map are away at that time: 1 through the move, down to 0 over its last Back
-	 * seconds. */
+	/** How far the scene's cards, names and map are away at that time: up to 1 over its first Gone seconds (never 0 while it
+	 * runs, or the scene would take a frame of it for his own view), 1 through the move, down to 0 over its last Back. */
 	double ScreenAway(const Plan& P, double Real);
 
 	/** The move as the scene runs it. */
@@ -123,6 +124,9 @@ namespace LandReveal
 		/** Any key, wheel or click of his: the rest of the way in TakeOver seconds. Again: nothing more. */
 		void Take();
 		bool Taken() const { return TakenAt >= 0.0; }
+		/** Whether the scene's cards and names are on their way back by themselves (the last Back seconds): what he presses
+		 * now is his own screen's again. */
+		bool Closing() const { return bOn && TakenAt < 0.0 && Clock > Now.Seconds - Now.Back; }
 		/** Ends it at once, his own view drawn from this frame on (the next-moment key, the film, the after card). */
 		void Stop() { bOn = false; }
 		/** This frame's pose, and how far the screen is away (OutAway); Own is his own view's pose this frame. The first

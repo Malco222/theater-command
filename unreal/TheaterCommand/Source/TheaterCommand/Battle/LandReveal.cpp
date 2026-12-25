@@ -223,7 +223,8 @@ namespace LandReveal
 	double ScreenAway(const Plan& P, double Real)
 	{
 		if (!P.bFound || Real >= P.Seconds) return 0.0;
-		return 1.0 - Smooth((Real - (P.Seconds - P.Back)) / std::max(1e-3, P.Back));
+		const double Going = std::max(0.02, Smooth(Real / std::max(1e-3, P.Gone))), Left = 1.0 - Smooth((Real - (P.Seconds - P.Back)) / std::max(1e-3, P.Back));
+		return std::min(Going, Left);
 	}
 
 	LandEye::Pose Rest(LandGeneralEye::Eye& Eye, const LandGeneralEye::Input& Open, double Battle)
@@ -406,6 +407,7 @@ namespace LandReveal
 		Best.End.bCut = false;
 		Best.Seconds = std::max(5.0, Set.Seconds);
 		Best.Low = std::clamp(Set.Low, 0.8, 0.5 * Best.Seconds);
+		Best.Gone = std::clamp(Set.Gone, 0.0, Best.Seconds);
 		Best.Back = std::clamp(Set.Back, 0.1, Best.Seconds);
 		Best.TakeOver = std::max(0.05, Set.TakeOver);
 		Best.Lens = Set.Lens;

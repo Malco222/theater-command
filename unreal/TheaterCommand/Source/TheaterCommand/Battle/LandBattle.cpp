@@ -2827,6 +2827,9 @@ bool ALandBattle::Open()
 		// 4 to 9 s from where two of them are seen. -TheaterLandNickCard: a corps' earned name carded on the first kill of
 		// its men the film can go to, about 3 s, once a name; "-TheaterLandNickCard=The Iron Ravens" gives that name to
 		// the attacker's foot and tanks on a set piece, for the stills and the Mac's A/B.)
+		// (the film's big shots, release 2, the trial word "grandshots"; LandEyeGrand.cpp: a crane up from the men, a long
+		// lens down an advancing line, a drive behind the tanks, a rise over a burning field. Off, the same film)
+		Set.bGrand = LandParts::OnTrial("grandshots");
 		Set.bWhistle = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWhistle"));
 		Set.bLastStand = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandLastStand"));
 		S.bWhistleOn = Set.bWhistle;

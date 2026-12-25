@@ -217,7 +217,7 @@ namespace LandFront
 				for (int K = 0; K < 4; ++K)
 				{
 					const double Bx = X + Ax * (K - 1.5) * 46.0 + D.In(-8.0, 8.0), By = Y + Ay * (K - 1.5) * 46.0 + D.In(-8.0, 8.0);
-										const double Z = Land(Bx, By) + 5.0, Phase = std::fmod(Start - Lag * K + 4.0 * Period, Period);
+					const double Z = Land(Bx, By) + 5.0, Phase = std::fmod(Start - Lag * K + 4.0 * Period, Period);
 					// (the flash itself, and what it lights of the haze round it: by day little, by night the whole horizon)
 					for (int J = 0; J < 2; ++J)
 					{

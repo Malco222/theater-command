@@ -42,6 +42,7 @@ namespace LandVeil
 		double X = 0.0, Y = 0.0, Z = 0.0;
 		double Sight = 3500.0;
 		double SunX = 0.4, SunY = -0.6, SunZ = 0.7;
+		double Lens = 40.0; // how much it sees upright, degrees
 	};
 
 	// ---- the paint's own numbers (M_LandVeil has the same: Tools/land_front/veil_test.cpp reads them there)
@@ -58,6 +59,13 @@ namespace LandVeil
 	 * billows drawn out like a disc). Ground: the ground's height under it. */
 	constexpr int Parts = 3;
 	bool OfBank(const LandPall::Bank& B, int Part, double Ground, const View& V, Card& Out);
+	/** The smoke's cards as they are drawn, the farthest bank first (Ground: the ground's height at a place). See-through
+	 * smoke is paid by the coat and the pixel, and a bank that comes near the lens covers the picture ten times over: all of
+	 * them together may cover Coats of a picture, and where they would cover more, those that cover most for the little they
+	 * show thin out first, a little at a time, so none comes or goes at a stroke. It is reckoned for every bank round the
+	 * eye, so nothing changes as it turns. */
+	constexpr double Coats = 0.30;
+	void PallCards(const LandPall::Pall& P, double (*Ground)(const void* Of, double X, double Y), const void* Of, const View& V, std::vector<Card>& Out);
 
 	/** Its four corners round from the picture's upper left: field metres, and where the picture lies on them. */
 	void Corners(const Card& C, const View& V, double (&Out)[4][3], double (&OutU)[4], double (&OutV)[4]);

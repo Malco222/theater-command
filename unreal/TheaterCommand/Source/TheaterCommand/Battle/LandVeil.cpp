@@ -138,11 +138,9 @@ namespace LandVeil
 		}
 	}
 
-	void LayPall(const LandPall::Pall& P, double (*Ground)(const void*, double, double), const void* Of, const View& V, std::vector<Point>& Out)
+	void PallCards(const LandPall::Pall& P, double (*Ground)(const void*, double, double), const void* Of, const View& V, std::vector<Card>& Out)
 	{
 		Out.clear();
-		constexpr size_t All = 4 * static_cast<size_t>(LandPall::Pall::Most) * static_cast<size_t>(Parts);
-		Out.reserve(All);
 		const std::vector<LandPall::Bank>& Banks = P.Banks();
 		int Order[LandPall::Pall::Most];
 		double Off[LandPall::Pall::Most];
@@ -155,14 +153,56 @@ namespace LandVeil
 			Order[N++] = K;
 		}
 		std::sort(Order, Order + N, [&Off](int A, int B) { return Off[A] > Off[B]; });
+		// (how much of a picture each covers, and what it is worth for that)
+		double Covers[LandPall::Pall::Most * Parts], Worth[LandPall::Pall::Most * Parts], All = 0.0;
+		const double Upright = 2.0 * std::tan(0.5 * std::clamp(V.Lens, 4.0, 100.0) * 3.14159265358979 / 180.0), Picture = Upright * Upright * 16.0 / 9.0;
 		Card C;
 		for (int K = 0; K < N; ++K)
 		{
 			const LandPall::Bank& B = Banks[static_cast<size_t>(Order[K])];
 			const double Z = Ground ? Ground(Of, B.X, B.Y) : 0.0;
 			for (int Part = Parts - 1; Part >= 0; --Part)
-				if (OfBank(B, Part, Z, V, C)) Put(C, V, Out);
+			{
+				if (!OfBank(B, Part, Z, V, C)) continue;
+				const double Far = std::max(1.0, std::hypot(C.X - V.X, C.Y - V.Y)), Is = std::min(1.0, 4.0 * C.HalfWide * C.HalfHigh / (Far * Far * Picture));
+				const size_t At = Out.size();
+				Covers[At] = Is;
+				Worth[At] = C.Alpha / std::sqrt(Is + 0.002);
+				All += Is;
+				Out.push_back(C);
+			}
 		}
+		if (All <= Coats) return;
+		// (the least worth it takes to be drawn whole, so that what is left covers no more than that: halved toward it)
+		const auto Left = [](double Is, double Whole) { return std::clamp(2.0 * Is / Whole - 1.0, 0.0, 1.0); };
+		double Low = 0.0, High = 1e-6;
+		for (size_t K = 0; K < Out.size(); ++K) High = std::max(High, 2.0 * Worth[K]);
+		for (int Turn = 0; Turn < 24; ++Turn)
+		{
+			const double Mid = 0.5 * (Low + High);
+			double Sum = 0.0;
+			for (size_t K = 0; K < Out.size(); ++K) Sum += Covers[K] * Left(Worth[K], Mid);
+			(Sum > Coats ? Low : High) = Mid;
+		}
+		size_t Kept = 0;
+		for (size_t K = 0; K < Out.size(); ++K)
+		{
+			const double Alpha = Out[K].Alpha * Left(Worth[K], High);
+			if (Alpha < 0.002) continue;
+			if (Kept != K) Out[Kept] = Out[K];
+			Out[Kept++].Alpha = Alpha;
+		}
+		Out.resize(Kept);
+	}
+
+	void LayPall(const LandPall::Pall& P, double (*Ground)(const void*, double, double), const void* Of, const View& V, std::vector<Point>& Out)
+	{
+		Out.clear();
+		constexpr size_t All = 4 * static_cast<size_t>(LandPall::Pall::Most) * static_cast<size_t>(Parts);
+		Out.reserve(All);
+		static thread_local std::vector<Card> Cards;
+		PallCards(P, Ground, Of, V, Cards);
+		for (const Card& C : Cards) Put(C, V, Out);
 		while (Out.size() < All) Fold(V.X, V.Y, V.Z - 50.0, Out);
 	}
 }

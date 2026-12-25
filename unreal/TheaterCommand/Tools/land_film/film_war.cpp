@@ -62,6 +62,7 @@ namespace LandFilm
 		V.SunX = M.Sun.X;
 		V.SunY = M.Sun.Y;
 		V.SunZ = M.Sun.Z;
+		V.Lens = 2.0 * std::atan(M.TanHalf * M.High / std::max(1, M.Wide)) * 180.0 / 3.14159265358979;
 		LandVeil::Card Is;
 		if (Wanted("front"))
 		{
@@ -87,13 +88,12 @@ namespace LandFilm
 		if (M.Pall && Wanted("pall"))
 		{
 			if (std::getenv("LAND_WAR_SAY")) std::printf("pall at %.1f: %.1f in all, haze by %.2f\n", M.T, M.Pall->Total(), M.Pall->Haze());
-			for (const LandPall::Bank& B : M.Pall->Banks())
-			{
-				if (B.Alpha < 0.004) continue;
-				if (std::getenv("LAND_WAR_SAY")) std::printf("  %7.0f %7.0f  %3.0f x %2.0f m  hides %.2f  black %.2f\n", B.X, B.Y, B.HalfWide, B.HalfHigh, B.Alpha, B.Black);
-				for (int Part = LandVeil::Parts - 1; Part >= 0; --Part)
-					if (LandVeil::OfBank(B, Part, M.GroundAt ? M.GroundAt(B.X, B.Y) : 0.0, V, Is)) Out.push_back(Shown(Is, M));
-			}
+			if (std::getenv("LAND_WAR_SAY"))
+				for (const LandPall::Bank& B : M.Pall->Banks())
+					if (B.Alpha >= 0.004) std::printf("  %7.0f %7.0f  %3.0f x %2.0f m  hides %.2f  black %.2f\n", B.X, B.Y, B.HalfWide, B.HalfHigh, B.Alpha, B.Black);
+			std::vector<LandVeil::Card> Lying;
+			LandVeil::PallCards(*M.Pall, [](const void* Of, double X, double Y) { const Moment& Now = *static_cast<const Moment*>(Of); return Now.GroundAt ? Now.GroundAt(X, Y) : 0.0; }, &M, V, Lying);
+			for (const LandVeil::Card& C : Lying) Out.push_back(Shown(C, M));
 		}
 	}
 
