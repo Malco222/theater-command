@@ -43,12 +43,16 @@ namespace SeaNightParts
 	 * that sweeps past close by is a wall of haze across half the picture, cut where it meets a hull: nothing at the first
 	 * of these many half widths off its axis, all of it at the second. */
 	static constexpr double InsideAt = 3.0, OutsideFrom = 14.0;
+	/** [EST] The same light spread over a wider shaft is thinner: from this half width on (metres) it falls with the square
+	 * root of it (in truth with the width itself, which would leave nothing to see at the ship). */
+	static constexpr double FullTo = 4.0;
 	/** [EST] The eye inside the beam, or near it (shares of the spread): the lamp dazzles, its halo that much larger. And the
 	 * least a lamp's halo is across, as the eye sees it (radians): far off it is still a point of light. */
 	static constexpr double DazzleFrom = 2.0, DazzleTo = 12.0, Dazzle = 14.0, LeastHalo = 0.0022;
-	/** [EST] A lamp's heart and its halo (metres across), and the pool laid on the water where a beam's axis ends on the
-	 * sea (a sweep, or a target lost): the beam's own width there, a little over. */
-	static constexpr double Heart = 1.2, Halo = 4.0, PoolOver = 1.6;
+	/** [EST] A lamp's heart and its halo (metres from the middle to the rim) with the halo's share of the heart's light, and
+	 * the pool laid on the water where a beam's axis ends on the sea (a sweep, or a target lost): the beam's own width there,
+	 * a little over. */
+	static constexpr double Heart = 0.9, Halo = 2.6, HaloShare = 0.3, PoolOver = 1.6;
 
 	/** [EST] A round light's sides, and its fall-off: this share of its light this far out, then to nothing at the rim. */
 	static constexpr int32 DiscSides = 14;
@@ -306,9 +310,10 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 				const FVector At = From + Way * (Along * U);
 				const double Wide = HalfWide(Along);
 				const FVector OffHer = FVector::CrossProduct(Way, (At - EyeAt).GetSafeNormal());
+				const double Thin = FMath::Sqrt(FMath::Min(1.0, FullTo * U / FMath::Max(Wide, 1e-6)));
 				const double Fades = (Along <= B.Long ? FMath::Lerp(AtLamp, AtShip, Along / FMath::Max(B.Long, 1.0))
 													: FMath::Lerp(AtShip, 0.0, (Along - B.Long) / FMath::Max(Full - B.Long, 1.0)))
-					* Smooth(OffHer.Size(), EndsAt * B.Spread, EndsFrom * B.Spread) * LensShare;
+					* Smooth(OffHer.Size(), EndsAt * B.Spread, EndsFrom * B.Spread) * Thin * LensShare;
 				const FVector Side = OffHer.GetSafeNormal();
 				int32 Here[7];
 				for (int32 A = 0; A < 7; ++A)
@@ -333,8 +338,8 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 		// (off the axis by its sine: behind the lamp there is no beam to look into)
 		const double Into = (Way | Toward) > 0.0 ? 1.0 - Smooth(FVector::CrossProduct(Way, Toward).Size(), DazzleFrom * B.Spread, DazzleTo * B.Spread) : 0.0;
 		const double HaloWide = FMath::Max(Halo * (1.0 + Dazzle * Into) * U, LeastHalo * Away);
-		Parts[GlowSection].Disc(From, Right * HaloWide, Up * HaloWide, Ink(BeamInk, 0.5 * Burns));
-		Parts[GlowSection].Disc(From, Right * (Heart * U), Up * (Heart * U), Ink(HeartInk, Burns));
+		Parts[GlowSection].Disc(From, Right * HaloWide, Up * HaloWide, Ink(BeamInk, HaloShare * Burns * FMath::Lerp(LensShare, 1.0, Into)));
+		Parts[GlowSection].Disc(From, Right * (Heart * U), Up * (Heart * U), Ink(HeartInk, Burns * LensShare));
 		// Where its axis ends on the sea (a sweep, or a target lost): a pool on the water, the beam's own width there.
 		if (B.Target < 0 && To.Z < 2.0 * U)
 		{

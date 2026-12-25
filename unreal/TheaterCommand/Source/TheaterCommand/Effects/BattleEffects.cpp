@@ -229,6 +229,7 @@ void FBattleEffects::End()
 	Holder.Reset();
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
 	LampShine = UsualLampShine;
+	LampShare = 1.0f;
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
@@ -410,6 +411,11 @@ void FBattleEffects::LampsByRule()
 			LampLights[Index]->SetVolumetricScatteringIntensity(Indirect);
 		}
 	}
+}
+
+void FBattleEffects::SetLampShare(float Share)
+{
+	LampShare = FMath::Clamp(Share, 0.0f, 1.0f); // (the next frame's lamps have it: each is lit afresh every frame)
 }
 
 void FBattleEffects::SetLampShine(float Share)
@@ -1850,7 +1856,7 @@ void FBattleEffects::LayRest(double Now, int32 Drawn, double Day)
 		Lamp->SetWorldLocation(FVector(L.At.X, L.At.Y, L.At.Z) * UnitsPerMetre);
 		Lamp->SetLightColor(FLinearColor(L.Col.R, L.Col.G, L.Col.B));
 		Lamp->SetAttenuationRadius(static_cast<float>(L.Radius * UnitsPerMetre));
-		Lamp->SetIntensity(static_cast<float>(L.Strength * LampCandela));
+		Lamp->SetIntensity(static_cast<float>(L.Strength * LampCandela * LampShare));
 		Lamp->SetVisibility(true);
 	}
 }

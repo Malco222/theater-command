@@ -2645,6 +2645,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// (step 11: the night fighting's night by the day's light on the sea, in place of the recording's own reckoning)
 		Night.SetShare(Day.UnlitShare);
 		Night.SetLamps(bFilmNight ? NightLamps : 1.0);
+		if (bFilmNight && Effects)
+		{
+			Effects->SetLampShare(NightFires);
+		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
 		if (NightDome.Open(FSeaNightDome::FRoom{ this, Root.Get(), UnitsPerMetre }, DayWhen, StarStrength))
