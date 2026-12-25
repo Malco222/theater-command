@@ -317,7 +317,7 @@ namespace
 				&& Battle.find("\tB17NewRead(); ") < Battle.find("\tPlaneSkinsRead(); ") && Battle.find("\tPlaneSkinsRead(); ") < Battle.find("\tFarPaintRead(); ") && Count(Battle, "\tFarPaintRead(); ") == 1,
 			"F8 off: no far skin opened, no paint laid; read after the two rows it needs one of");
 		Check(Count(Battle, "Made.Far = FarPaint(Made.Shape);") == 1 && Count(Battle, "const bool bFarPainted = FarPaint(ShapeKey).IsValid();") == 1 && Count(Battle, "\tFarTick(); ") == 1 && Count(Battle, "FarDraw(*Lit, Mesh, P, Now, Away / Enlarged, bFeatheredFar)") == 1
-				&& Battle.find("FarDraw(*Lit") < Battle.find("const bool bLightWanted = ") && Count(Battle, "const double Seen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;") == 1,
+				&& Battle.find("FarDraw(*Lit") < Battle.find("const bool bLightWanted = ") && Count(Battle, "const double FarSeen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;") == 1,
 			"F8 her paint begun with her mesh and under the opening's black, made a mesh a frame, and drawn before the copies in plain paint are asked for");
 		Check(Count(Battle, "Lit->bNear || FarStruck(*Lit, P.Key)") == 1 && Count(Near, "Made->bNear || FarStruck(*Made, P.Key)") == 1,
 			"F8 one that shows its strikes stays close to by the same words in both places that ask");

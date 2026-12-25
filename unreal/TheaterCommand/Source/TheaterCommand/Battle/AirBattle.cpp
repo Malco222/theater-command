@@ -9506,8 +9506,8 @@ void AAirBattle::Draw(double Real)
 		{
 			// (with the row "flyFarPaint" a narrower lens carries the light shape farther out, as it does the bombs'; without it
 			// it brings it nearer, as it always has. One whose paint is still being laid has none)
-			const double Seen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;
-			const bool bLightWanted = Seen > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0) && !(Lit->Far.IsValid() && !Lit->Far->bFailed);
+			const double FarSeen = S.FarPaintOn == 1 ? Away / Enlarged : Away * Enlarged;
+			const bool bLightWanted = FarSeen > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0) && !(Lit->Far.IsValid() && !Lit->Far->bFailed);
 			UStaticMesh* Still = bLightWanted ? PlaneStill(Lit->Shape, true) : nullptr;
 			const bool bLight = Still != nullptr;
 			if (!Still)
