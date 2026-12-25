@@ -52,6 +52,7 @@ public:
 		FLinearColor Sky = FLinearColor::White;   // the sky's light over the horizon
 		FVector Sun = FVector::UpVector;          // the way to the key body, in the world's axes
 		double SunShare = 1.0;                    // its strength against a clear day's
+		double LeastSwell = 0.0, SwellLong = 0.0; // the swell raised to this height and length (FleetSwell::Weather; 0: as the wind has it)
 	};
 	/** Where the camera is this frame. */
 	struct FEye
@@ -94,6 +95,9 @@ public:
 	/** How high the water stands at a place of the board (metres over the still sea), as drawn: the waves longer than Least
 	 * metres, and the ships' bow waves and wakes where the fine picture of them lies. 0 when it is off. */
 	double HeightAt(double X, double Y, double Least = 0.0) const;
+	/** Of that the waves alone, without what the ships do to the water: what a ship rides (Battle/HullSeaScene). Quicker than
+	 * HeightAt, and right to a hand's breadth. */
+	double WavesAt(double X, double Y, double Least) const;
 	/** The height from trough to crest of the highest third of the waves (metres). */
 	double Significant() const { return bOn ? Swell.Significant() : 0.0; }
 

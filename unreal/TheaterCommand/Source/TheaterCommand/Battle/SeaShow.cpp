@@ -7023,6 +7023,12 @@ namespace SeaShow
 				S.Wake = 0.0;
 				S.Funnel = 0.0;
 			}
+			// (carried by the waves that are drawn, where the scene has someone for it; a boat keeps the show's own ride, which her
+			// men on her casing stand by: HandAt)
+			if (Carrier && H.Class != "ss")
+			{
+				Carrier->Ride(DrawT, -std::atan(H.Spd * H.Rate / Gee) / Deg * MotionOf(H.Class).TurnHeel, S);
+			}
 			OutShips.push_back(S);
 		}
 		OutPlanes.clear();
