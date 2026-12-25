@@ -2240,6 +2240,14 @@ namespace AirShow
 		bool bBoxApart = false;             // (SetBoxApart)
 		bool bCrashes = false;              // (SetCrashes)
 		std::map<int, Meeting> Meetings;    // (by the falling one's Fid)
+		/** (SetCrashes, SetBail) One of the crew of a bomber cut in two: still in what is left of her till she has fallen clear
+		 * of the fire (LetClear). */
+		struct Aboard
+		{
+			Thing Him;
+			double Since = 0.0, When = 0.0; // (air time: when he would have been thrown out of her, and when he is out)
+		};
+		std::vector<Aboard> Aboards;
 		mutable bool bGhost = false;        // (FallPath: a copy flown on, nothing of it seen or counted)
 		mutable std::map<std::pair<int, int>, std::pair<double, double>> StrikeEase; // (StrikesEasily: by loss and aircraft, when asked and what it takes)
 		struct FallWay { double T = -1e9; std::vector<Vec> Way; };
@@ -2515,6 +2523,11 @@ namespace AirShow
 		double StruckIn(const Event& E) const { return (E.T - ShownT) * Scale + E.StrikesAt + 0.6; }
 		/** C has just begun to fall by loss E: its way laid to the bomber it strikes, if it can meet one. */
 		void LayMeeting(Craft& C, const Event& E);
+		/** (SetBail) Nobody is seen to jump into a collision: he whose aircraft comes down at another is out before they meet, or
+		 * stays till well after; the crew of one that is struck stay till she has fallen clear, those of one cut in two too. */
+		void JumpBefore(const Meeting& M);
+		void JumpAfter(Craft& C);
+		void LetClear(double Dt);
 		/** Its way down bent to its meeting for Dt, and what a blow gave it dying away. */
 		void BendToMeet(Craft& C, double Dt);
 		/** After each step: the biggest piece of one blown apart bent to its meeting, and whoever touches, met. */
@@ -2727,6 +2740,9 @@ namespace AirShow
 		 * out moved along with her (Moved: the way she goes now; bAll: she is coming apart, whoever is left goes now). */
 		void PlanBail(Craft& C, const Event& E);
 		void LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll);
+		/** (SetBail) How long till a man's canopy is full, let go High over the ground and falling so fast, asked for in Left:
+		 * from 30 m up at the least; near the ground he pulls at once. */
+		double PullsIn(double High, double Falls, double Left);
 		/** (SetBail) Dt of a man's way; false once he is to be seen no more. */
 		bool FlyMan(Thing& T, double Dt);
 		void StartFall(Craft& C, const Event& E);

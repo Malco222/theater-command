@@ -5243,6 +5243,8 @@ with what they send (nothing of it is in any recording today, so every golden st
      metres on the other side, and two bombers spring apart instead of going down inside one another. The weights are the aircraft's; what a kilogram of torn metal takes (20 kJ) and how much stronger the wing's middle and weaker the rear
      fuselage are, are estimates, said so there: no measured figures were found;
    - so that the blow can be told, a bomber's way down is laid to a wing or the fuselage of the other rather than to her nose or tail, a fighter's across her middle rather than along her;
+   - nobody is seen to jump into it or out of its fire (item 185: nobody comes to harm in the picture): a fighter's pilot is out 1.2 air seconds before the two meet; the crew of a bomber coming down jump before that or 1.6 after; those of one
+     that is struck stay 1.6, and those of one cut in two 3, till she has fallen clear, and leave the half they are in (JumpBefore, JumpAfter, LetClear). A canopy may open that much after the battle's own time;
    - every other bomber's pilots see what comes down at them 3.5 air seconds off, after the time it takes them (WatchFallers, PickDodge, FlyDodge): they bank to 38 degrees at the most and pull away, up to 24 m, and slide back.
    A loss that finds nobody (one in 40, a fighter's where the box is nearly gone) is shown as an ordinary one.
    Off, the show is as it was to the last byte (every aircraft and effect of nine battles compared). The flight core costs about 0.1 ms a frame more in the cloud; the Mac's price is not known. Off: -TheaterAirNoCrashes; for a run:
