@@ -57,6 +57,14 @@ namespace ShipCrew
 		Tread,
 		Sidle,    // at the shoulder rests of a gun that turns: a step to his right as he goes round with her (backward: to his left)
 		SidleLow, // the same, crouched under a gun that points high, looking up along her
+		SitDeck,  // sitting on the deck, off watch
+		Rise,     // from there to his feet
+		Don,      // his helmet onto his head, and its strap
+		Mount,    // up a flight of steps, a tread to a foot, his hands on its rails (once round: two treads)
+		Descend,  // down one, his face the way he goes
+		Vault,    // over a wall as high as his waist: his hands on it, one leg over, then the other
+		Mantle,   // up onto a ledge as high, by his hands and a knee
+		Hop,      // down off one
 		Count
 	};
 	constexpr int Moves = static_cast<int>(Move::Count);
@@ -68,6 +76,12 @@ namespace ShipCrew
 	double PaceOf(Move What);
 	/** How far aside a man goes in one round of Sidle. */
 	constexpr double SidleStep = 0.30;
+	/** How high a flight's treads are over one another, and how far each lies ahead of the last: about what they are on every ship. */
+	constexpr double TreadRise = 0.275, TreadRun = 0.243;
+	/** Where a man is on his way over (Vault, Mantle, Hop), U of the time through it: the share of the level way behind him, and how
+	 * high he is over where he began, for one Rise up to the top of it and Fall down behind it. */
+	double AcrossAt(Move What, double U);
+	double HighAt(Move What, double U, double Rise, double Fall);
 	/** Its poses in the bank: the first, and how many. */
 	int FirstPose(Move What);
 	int PosesOf(Move What);
@@ -104,6 +118,7 @@ namespace ShipCrew
 		uint32_t Helmet = 0;  // its paint, 0xRRGGBB; 0: his cap
 		Job For = Job::Hand;
 		int Share = 1;        // of the men with that job, how many wear this one
+		int Same = -1;        // the look he wears once his helmet is on, where this is that one with his cap; else none
 	};
 	/** A navy's looks. Nation as SeaSailors::ArmyOf takes it, or FRA. bCarrier: her flight deck's men in their coloured jerseys
 	 * where the navy had them; bWhites: summer in warm water (SeaSailors::SummerWhites). */

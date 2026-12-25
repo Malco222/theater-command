@@ -337,6 +337,10 @@ struct FAirBattleState
 	/** ShipGunsTurnOn, the row "flyShipGunsTurn": those guns turn and lift after the aircraft they fire at
 	 * (AAirStage::SetGunsTurn, Battle/ShipGunMounts), where the finer ships are on (flyFineShips). Looks only. */
 	int ShipGunsTurnOn = -1;
+	/** The row "flyCrewStations" (with flyDeckCrew): the men of the ships below are off duty until the aircraft come near, then run
+	 * to their posts (AAirBattle::CrewsToStations; Battle/ShipCrewStations.h); and the ships on which the gong has rung. */
+	bool bCrewStations = false;
+	TSet<int32> CrewsRung;
 	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
 	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).

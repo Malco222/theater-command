@@ -1549,6 +1549,8 @@ private:
 	void PlayEffects();
 	void AimEye(double Real);
 	void PlaceTags();
+	/** (The row "flyCrewStations".) The gong rings on each ship the enemy's aircraft have come near. */
+	void CrewsToStations();
 	/** A one-shot at a world point, in a distance family of the mix; After: held that many real seconds; Cut: only the first seconds of the take. */
 	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take.
 	 * BigWithin: a big moment when it is heard this near, metres, whatever its name (row "deepsound"; 0: none). */

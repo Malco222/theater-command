@@ -146,6 +146,8 @@ namespace SeaLookSwitches
 		{ "TheaterSeaGunsTurn=", "0", "with Guns", "light guns", true },
 		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
 		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
+		// (and those men run to their posts when the gong rings, Battle/ShipCrewStations.h)
+		{ "TheaterSeaCrewStations=", "0", "with DeckCrew", "struck ships", true },
 		// (and "lets make the sailors look more detailed when up close": the film camera among those men, at a light gun that fires
 		// and at the rail of a ship going down, Battle/SeaAboard.h; the film is -TheaterSeaGrand's)
 		{ "TheaterSeaAboard=", "0", "with DeckCrew", "grand", true },
