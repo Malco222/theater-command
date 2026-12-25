@@ -6,12 +6,16 @@
 // A figure is a run of points painted in a set order (tools/battle-models/shipfit.py's man, and the older one of the big
 // ships): his trunk, his vest, his head and his hat between his limbs. From the middles of those runs come where he stands,
 // the way he faces, what he does with his hands and what he holds. With them go her guard rails: the top wire's places, from
-// forward aft, for the men who crowd to it when she is lost, and which of her light guns each gunner is at.
+// forward aft, for the men who crowd to it when she is lost, and which of her light guns each gunner is at. The places the
+// game lays along those rails, and the cells of her deck near them where men wait, are held to her steel here (steel.h),
+// since the game knows her decks only by half metres: a man with a wall through his legs stands a little aside, or nowhere.
 //
 // Usage: stations FOLDER-OF-Fine FOLDER-OF-Crew [NAME ...]     (no names: every ship in the folder)
 #include "Battle/LandJson.h"
 #include "Battle/ShipDecks.h"
+#include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
+#include "steel.h"
 
 #include <zlib.h>
 
@@ -22,6 +26,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -114,6 +119,97 @@ namespace
 			}
 		}
 		return Best;
+	}
+
+	/** Her file's words on the places at her rails and the deck behind them: where no man has room, by her near form's steel.
+	 * Json: her file without them. */
+	bool Aside(const std::string& From, const std::string& Name, const std::string& Json, ShipFineCore::Mesh& Near, std::string& Out)
+	{
+		ShipFineCore::Mesh Mid;
+		ShipCrew::Plan P;
+		std::string Error;
+		if (!Mesh(From + "/" + Name + ".mid.shp", Mid) || !ShipCrew::ReadPlan(Json, ShipDecks::Of(Mid.At.data(), Mid.At.size() / 3, Mid.Index.data(), Mid.Index.size()), P, Error))
+		{
+			std::printf("%s: no middle form, or no plan %s\n", Name.c_str(), Error.c_str());
+			return false;
+		}
+		std::vector<std::pair<uint32_t, uint32_t>> Figures;
+		for (const ShipCrew::Post& M : P.Posts) Figures.emplace_back(M.FirstPoint, M.Points);
+		ShipFineCore::LeaveOut(Near, Figures);
+		const ShipCrewSteel::Steel Hers(Near);
+		char Line[120];
+		Out = "\"aside\": {";
+		for (const int S : { 0, 1 })
+		{
+			const int Side = S == 1 ? 1 : -1;
+			std::vector<ShipCrew::RailPlace>& Rail = P.Rails[S];
+			std::string Words;
+			std::vector<ShipCrew::Place> Kept;
+			int Shut = -1; // the column nobody has room at the head of: nor behind it
+			for (const ShipCrew::RailPlace& R : Rail)
+			{
+				auto Good = [&](const ShipCrew::Place& At, double& Z)
+				{
+					return Hers.Room(At, Side, !R.bWire && R.Row == 0, Z) && std::none_of(Kept.begin(), Kept.end(), [&At](const ShipCrew::Place& K) { return std::hypot(K.X - At.X, K.Y - At.Y) < 0.42 && std::fabs(K.Z - At.Z) < 1.0; });
+				};
+				ShipCrew::Place Best = R.At;
+				double Z = R.At.Z;
+				bool bGood = R.Column != Shut && Good(R.At, Z) && std::fabs(Z - R.At.Z) < 0.08, bMoved = false;
+				for (const double In : { 0.0, 0.15, 0.30 })
+				{
+					for (const double Along : { 0.0, 0.2, -0.2, 0.4, -0.4 })
+					{
+						if (bGood || R.Column == Shut) continue;
+						// (to the centimetre, as the file has it)
+						const ShipCrew::Place To { std::round((R.At.X + Along) * 100.0) / 100.0, std::round((R.At.Y - Side * In) * 100.0) / 100.0, R.At.Z };
+						if (!Good(To, Z)) continue;
+						const ShipCrew::Place On { To.X, To.Y, std::round(Z * 100.0) / 100.0 };
+						if (!Good(On, Z) || std::fabs(Z - On.Z) > 0.08 || (R.Row == 0 && !P.Deck.Falls(On, Side))) continue;
+						// (on his own deck by its cells too, or he finds no way there; without a guard rail, with deck beside him)
+						auto Level = [&](double Y)
+						{
+							const int Cell = P.Deck.At(On.X, Y);
+							return P.Deck.Stands(Cell) && std::fabs(static_cast<double>(P.Deck.Up[static_cast<size_t>(Cell)]) - On.Z) < 0.5;
+						};
+						if (!Level(On.Y) || (!R.bWire && !Level(On.Y - 0.5) && !Level(On.Y + 0.5))) continue;
+						Best = On;
+						bGood = bMoved = true;
+					}
+				}
+				if (bGood) Kept.push_back(Best);
+				else Shut = R.Column;
+				if (bGood && !bMoved) continue;
+				if (bGood) std::snprintf(Line, sizeof(Line), "%s[%.2f, %.2f, %.2f, %.2f, %.2f]", Words.empty() ? "" : ", ", R.At.X, R.At.Y, Best.X, Best.Y, Best.Z);
+				else std::snprintf(Line, sizeof(Line), "%s[%.2f, %.2f]", Words.empty() ? "" : ", ", R.At.X, R.At.Y);
+				Words += Line;
+			}
+			Out += (S == 1 ? "\n\"starboard\": [" : "\"port\": [") + Words + (S == 1 ? "]},\n" : "],");
+		}
+		// (the deck men wait on: within some metres of a rail)
+		const ShipCrew::Floor& F = P.Deck;
+		std::string Runs;
+		size_t Run = 0;
+		bool bWas = false;
+		for (int C = 0; C < F.Cols * F.Rows; ++C)
+		{
+			bool bTight = false;
+			if (F.Stands(C))
+			{
+				const ShipCrew::Place At = F.Middle(C);
+				const std::vector<ShipCrew::RailPlace>& Rail = P.Rails[At.Y > 0.0 ? 1 : 0];
+				double Z = 0.0;
+				bTight = std::any_of(Rail.begin(), Rail.end(), [&At](const ShipCrew::RailPlace& R) { return R.Row == 0 && std::hypot(R.At.X - At.X, R.At.Y - At.Y) < 7.0 && std::fabs(R.At.Z - At.Z) < 1.5; }) && !Hers.Room(At, At.Y > 0.0 ? 1 : -1, false, Z);
+			}
+			if (bTight != bWas)
+			{
+				Runs += (Runs.empty() ? "" : ", ") + std::to_string(Run);
+				Run = 0;
+				bWas = bTight;
+			}
+			++Run;
+		}
+		Out += "\"tight\": {\"of\": " + std::to_string(F.Up.size()) + ", \"runs\": [" + Runs + (bWas ? ", " + std::to_string(Run) : "") + "]},\n";
+		return true;
 	}
 
 	bool One(const std::string& From, const std::string& Into, const std::string& Name)
@@ -255,10 +351,15 @@ namespace
 				Rails[S] += Line;
 			}
 		}
-		std::ofstream File(Into + "/" + Name + ".json");
-		File << "{\"name\": \"" << Name << "\", \"about\": \"Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; "
-			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; points, the figure's in her near form. Rails: places of the top wire, from forward aft.\", \"near_points\": " << M.Points << ",\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Men << "\n]}\n";
+		std::ostringstream Text;
+		Text << "{\"name\": \"" << Name << "\", \"about\": \"Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; "
+			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; points, the figure's in her near form. Rails: places of the top wire, from forward aft. Aside: places the game lays there where a man has no room, and where he stands instead, if anywhere. Tight: cells of her deck near them without room for a man, by runs: free, not, free.\", \"near_points\": " << M.Points << ",\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Men << "\n]}\n";
 		std::printf("%-18s %3zu men, %zu of them at %zu light guns, %zu + %zu places of rail%s\n", Name.c_str(), Count, AtGuns, Guns.size(), static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
+		std::string Json = Text.str(), Words;
+		if (!Aside(From, Name, Json, M, Words)) return false;
+		Json.insert(Json.find("\"men\": ["), Words);
+		std::ofstream File(Into + "/" + Name + ".json");
+		File << Json;
 		return File.good() && Count > 0;
 	}
 }

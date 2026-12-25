@@ -94,8 +94,10 @@ namespace ShipCrew
 		std::vector<RailPlace> Rails[2]; // port, starboard, from forward aft
 		std::vector<int> Doors;          // cells by a bulkhead, where men come up from below
 		std::vector<int> AtGuns;         // by the number of a light gun: how many posts are its
+		std::vector<uint8_t> Tight;      // by the deck's cells: 1 where her steel leaves nobody room to stand (none: not known)
 	};
-	/** From her crew file's text and her decks (ShipDecks::Of her model). False, with the reason, where the file does not read. */
+	/** From her crew file's text and her decks (ShipDecks::Of her middle form, as the scene has them: her file's words on single
+	 * places and cells are for those). False, with the reason, where the file does not read. */
 	bool ReadPlan(const std::string& Json, const ShipDecks::Grid& Decks, Plan& Out, std::string& OutError);
 
 	/** A man as he is to be drawn. */

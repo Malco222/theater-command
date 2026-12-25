@@ -195,6 +195,8 @@ namespace ShipCrew
 	{
 		const double Far = Flat(A, B);
 		const int Steps = std::max(1, static_cast<int>(std::ceil(Far / (0.5 * Cell))));
+		// (a place close under a deck house may lie in the cell of its roof: no way to that along the roof)
+		if (const int End = At(B.X, B.Y); Stands(End) && std::fabs(static_cast<double>(Up[static_cast<size_t>(End)]) - B.Z) > 1.0) return false;
 		// (his shoulders too: a hand's breadth to each side of the line)
 		const double Sx = Far > 1e-6 ? -(B.Y - A.Y) / Far * 0.22 : 0.0, Sy = Far > 1e-6 ? (B.X - A.X) / Far * 0.22 : 0.0;
 		double Was = A.Z;
@@ -313,8 +315,9 @@ namespace ShipCrew
 		}
 
 		/** The places at her side: along her guard rails (Wire: places of the top wire, from forward aft), their hands on it;
-		 * where a carrier's deck has none, and on a ship without, along the edge of her outermost floor. */
-		void LayRail(const Floor& F, const ShipDecks::Grid& Decks, int Side, double Long, const std::vector<Place>& Wire, std::vector<RailPlace>& Out)
+		 * where a deck has none, along the edge of her outermost floor or behind its bulwark. (Not in the tubs of her guns: their
+		 * men come down to the deck. A carrier's hang at her side, and their men go from there.) */
+		void LayRail(const Floor& F, const ShipDecks::Grid& Decks, int Side, double Long, bool bCarrier, const std::vector<Place>& Wire, std::vector<RailPlace>& Out)
 		{
 			Out.clear();
 			// (how far out her side is there, a hand's breadth under the deck)
@@ -338,28 +341,75 @@ namespace ShipCrew
 				}
 				return Y > 0.6 * Most && Y > 1.0;
 			};
-			const bool bRails = Wire.size() >= 8;
-			double Last = 1e9;
-			for (size_t K = 1; bRails && K < Wire.size(); ++K)
+			// (her steel at a man's hip there, from a little within Y on out: he stands behind a bulwark, out to its nearest. No
+			// room for him where it ends or bends in beside him, as at the round of a tub)
+			auto Behind = [&](double X, double Y, double Z)
 			{
-				const Place &A = Wire[K - 1], &B = Wire[K];
-				const double Run = A.X - B.X;
-				if (Run > 3.2 || std::fabs(A.Z - B.Z) > 0.35 || std::fabs(A.Y - B.Y) > 0.8) continue;
-				for (double X = std::min(A.X, Last); X > B.X;)
+				const std::vector<float>& Hers = Decks.Side[Side > 0 ? 1 : 0];
+				double Least = 1e9;
+				int Walls = 0;
+				for (const double Along : { -0.6, -0.3, 0.0, 0.3, 0.6 })
 				{
-					const double Gap = 0.62 + 0.30 * Own(Stir(static_cast<uint32_t>(static_cast<int>(X * 64.0) + 65536)), 7), W = std::clamp((A.X - X) / std::max(1e-6, Run), 0.0, 1.0);
-					if (std::fabs(X) < 0.46 * Long)
-					{
-						const double Y = std::fabs(A.Y + (B.Y - A.Y) * W), Z = A.Z + (B.Z - A.Z) * W - 1.05;
-						if (AtSide(X, Y)) Stands(F, Side, X, Y - 0.34, Z, EdgeAt(X, Z, Y), true, Out);
-					}
-					X -= Gap;
-					Last = X;
+					const int C = static_cast<int>(std::floor((-X - Along - Decks.X0) / Decks.Cell)), T = static_cast<int>(std::floor((Z + 0.8 - Decks.Z0) / Decks.Cell));
+					if (C < 0 || C >= Decks.Cols || T < 0 || T >= Decks.Tall) continue;
+					const double Has = std::fabs(static_cast<double>(Hers[static_cast<size_t>(T) * static_cast<size_t>(Decks.Cols) + static_cast<size_t>(C)]));
+					if (Has < Y - 0.4 || Has > Y + 1.5) continue;
+					Least = std::min(Least, Has);
+					++Walls;
+				}
+				return Walls == 0 ? Y : Walls == 5 ? std::min(Y, Least - 0.34) : -1.0;
+			};
+			// (her wires, each from one of its places to its next: the places of two rails one over the other come mixed, and one
+			// that runs on under a gun's tub has none for some metres there)
+			struct Span { Place A, B; };
+			std::vector<Span> Wires;
+			for (size_t K = 0; Wire.size() >= 8 && K < Wire.size(); ++K)
+			{
+				for (size_t N = K + 1; N < Wire.size() && Wire[K].X - Wire[N].X < 10.0; ++N)
+				{
+					const double Far = std::max(0.0, Wire[K].X - Wire[N].X - 3.2);
+					if (std::fabs(Wire[K].Z - Wire[N].Z) > 0.35 + 0.03 * Far || std::fabs(Wire[K].Y - Wire[N].Y) > 0.8) continue;
+					Wires.push_back({ Wire[K], Wire[N] });
+					break;
+				}
+			}
+			auto On = [](const Span& W, double X)
+			{
+				const double T = std::clamp((W.A.X - X) / std::max(1e-6, W.A.X - W.B.X), 0.0, 1.0);
+				return Place{ X, std::fabs(W.A.Y + (W.B.Y - W.A.Y) * T), W.A.Z + (W.B.Z - W.A.Z) * T };
+			};
+			// (a guard rail that runs past outside of there, or on the deck below: the men go from that)
+			auto Railed = [&](double X, double Y, double Z)
+			{
+				return std::any_of(Wires.begin(), Wires.end(), [&](const Span& W)
+				{
+					if (W.A.X < X - 0.3 || W.B.X > X + 0.3) return false;
+					const Place P = On(W, X);
+					return P.Y > Y + 0.1 || (!bCarrier && P.Y > Y - 1.2 && P.Z < Z);
+				});
+			};
+			double Last = 1e9;
+			std::vector<Place> Here;
+			for (double X = Wires.empty() ? -1e9 : Wires.front().A.X; !Wires.empty() && X > Wire.back().X; X -= 0.62 + 0.30 * Own(Stir(static_cast<uint32_t>(static_cast<int>(X * 64.0) + 65536)), 7))
+			{
+				if (std::fabs(X) >= 0.46 * Long) continue;
+				Here.clear();
+				for (const Span& W : Wires)
+				{
+					if (W.A.X >= X && W.B.X < X) Here.push_back(On(W, X));
+				}
+				// (the outermost that a man can go from)
+				std::sort(Here.begin(), Here.end(), [](const Place& A, const Place& B) { return A.Y > B.Y; });
+				const size_t Were = Out.size();
+				for (size_t K = 0; K < Here.size() && Out.size() == Were; ++K)
+				{
+					const Place& P = Here[K];
+					if (AtSide(X, P.Y)) Stands(F, Side, X, P.Y - 0.34, P.Z - 1.05, EdgeAt(X, P.Z - 1.05, P.Y), true, Out);
 				}
 			}
 			// (where no wire runs along her side, by a gun's bay or a boat's, and in a carrier's galleries: the edge itself)
+			const int Room = bCarrier ? 8 : 160;
 			std::vector<RailPlace> More;
-			Last = 1e9;
 			for (int C = 0; C < F.Cols; ++C)
 			{
 				const double X = F.Ahead0 - C * F.Cell;
@@ -371,12 +421,13 @@ namespace ShipCrew
 					const int R = Side > 0 ? K : F.Rows - 1 - K;
 					const int Cell = R * F.Cols + C;
 					if (!F.Stands(Cell) || F.Ledge(Cell, Side)) continue;
-					if (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(Cell)])] >= 8) Edge = Cell;
+					if (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(Cell)])] >= Room) Edge = Cell;
 					break;
 				}
 				if (Edge < 0) continue;
 				const Place At = F.Middle(Edge);
-				const double Y = At.Y * Side - 0.05;
+				const double Y = Behind(X, At.Y * Side - 0.05, At.Z);
+				if (Y < 0.0 || Railed(X, Y, At.Z)) continue;
 				if (std::any_of(Out.begin(), Out.end(), [&](const RailPlace& R) { return std::fabs(R.At.X - X) < 0.8 && Y - R.At.Y * Side < 0.9; })) continue;
 				const size_t Were = More.size();
 				Stands(F, Side, X, Y, At.Z, At.Y * Side + 0.3, false, More);
@@ -462,7 +513,35 @@ namespace ShipCrew
 			{
 				if (P.Items.size() == 3) Wire.push_back({ P.Items[0].Num(), P.Items[1].Num(), P.Items[2].Num() });
 			}
-			LayRail(F, Decks, S == 1 ? 1 : -1, Out.Long, Wire, Out.Rails[S]);
+			LayRail(F, Decks, S == 1 ? 1 : -1, Out.Long, Out.bCarrier, Wire, Out.Rails[S]);
+			// (the half-metre cells do not know a thin wall: where her steel would go through a man, her file has him stand a
+			// little aside, or nobody there)
+			std::vector<RailPlace>& Rail = Out.Rails[S];
+			for (const LandJson::Json& P : File["aside"][S == 1 ? "starboard" : "port"].Items)
+			{
+				if (P.Items.size() != 2 && P.Items.size() != 5) continue;
+				const auto Found = std::find_if(Rail.begin(), Rail.end(), [&P](const RailPlace& R) { return std::fabs(R.At.X - P.Items[0].Num()) < 0.011 && std::fabs(R.At.Y - P.Items[1].Num()) < 0.011; });
+				if (Found == Rail.end()) continue;
+				if (P.Items.size() == 2)
+				{
+					Rail.erase(Found);
+					continue;
+				}
+				Found->At = { P.Items[2].Num(), P.Items[3].Num(), P.Items[4].Num() };
+				if (Found->Row == 0) F.Falls(Found->At, S == 1 ? 1 : -1, &Found->bSheer);
+			}
+		}
+		Out.Tight.assign(F.Up.size(), 0);
+		if (static_cast<size_t>(File["tight"]["of"].Num()) == F.Up.size())
+		{
+			// (runs of cells: how many are free, how many are not, and so on)
+			size_t C = 0;
+			uint8_t Is = 0;
+			for (const LandJson::Json& Many : File["tight"]["runs"].Items)
+			{
+				for (size_t K = static_cast<size_t>(std::max(0.0, Many.Num())); K > 0 && C < Out.Tight.size(); --K) Out.Tight[C++] = Is;
+				Is ^= 1;
+			}
 		}
 
 		// Where men come up from below: floor with a bulkhead at its side.
@@ -489,12 +568,23 @@ namespace ShipCrew
 				}
 			}
 		}
+		// (a flight deck's middle is the aircraft's: her deck hands have the last metres to its edge)
+		double Middle = 0.0;
+		if (Out.bCarrier)
+		{
+			std::vector<double> Off;
+			for (int C = 0; C < F.Cols * F.Rows; ++C)
+			{
+				if (F.Stands(C) && std::fabs(F.Up[static_cast<size_t>(C)] - Flight) < 0.5f) Off.push_back(std::fabs(F.Middle(C).Y));
+			}
+			std::sort(Off.begin(), Off.end());
+			Middle = std::min(0.30 * Out.Beam, Off[Off.size() * 97 / 100] - 2.7);
+		}
 		std::vector<int> Walks;
 		for (int C = 0; C < F.Cols * F.Rows; ++C)
 		{
 			if (!Free.Stands(C) || F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 160) continue;
-			// (a flight deck's middle is the aircraft's)
-			if (Out.bCarrier && F.Up[static_cast<size_t>(C)] > Flight - 0.5f && std::fabs(F.Middle(C).Y) < 0.30 * Out.Beam) continue;
+			if (Out.bCarrier && F.Up[static_cast<size_t>(C)] > Flight - 0.5f && std::fabs(F.Middle(C).Y) < Middle) continue;
 			Walks.push_back(C);
 		}
 		const int Want = Out.Long < 80.0 ? 2 : static_cast<int>(Out.Long / (Out.bCarrier ? 7.0 : 10.0));
@@ -930,7 +1020,7 @@ namespace ShipCrew
 		}
 		Field Down;
 		Spread(F, Goals, 1.0e6f, Down);
-		std::vector<uint8_t> Full(F.Up.size(), 0);
+		std::vector<uint8_t> Full = Her->Tight;
 		std::vector<std::pair<double, int>> Near;
 		for (Man& M : All)
 		{

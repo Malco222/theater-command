@@ -119,7 +119,8 @@ int main(int Argc, char** Argv)
 		ShipFineCore::Mesh Model;
 		ShipCrew::Plan Plan;
 		std::string Error;
-		if (!Mesh(Folder + "/" + Name + ".near.shp", Model)) { Hold(false, Name, "no model"); continue; }
+		// (her decks off her middle form, as the scene reads them)
+		if (!Mesh(Folder + "/" + Name + ".mid.shp", Model)) { Hold(false, Name, "no model"); continue; }
 		const ShipDecks::Grid Decks = ShipDecks::Of(Model.At.data(), Model.Points, Model.Index.data(), Model.Index.size());
 		if (!ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), Decks, Plan, Error)) { Hold(false, Name, "no crew: " + Error); continue; }
 		const auto Began = std::chrono::steady_clock::now();

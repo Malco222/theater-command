@@ -141,7 +141,7 @@ int main(int Argc, char** Argv)
 		ShipFineCore::Mesh Her;
 		const auto P = std::make_shared<Plan>();
 		std::string Error;
-		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
+		if (!Mesh(Folder + "/" + Name + ".mid.shp", Her) || !ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
 		{
 			Hold(false, Name, "no ship: " + Error);
 			continue;

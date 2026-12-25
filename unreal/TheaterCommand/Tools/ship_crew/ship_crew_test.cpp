@@ -5,6 +5,7 @@
 // Usage: ship_crew_test Content/Models/Ships/Fine [NAME ...]
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
+#include "steel.h"
 
 #include <zlib.h>
 
@@ -134,7 +135,8 @@ namespace
 
 	/** How deep a man who goes over from there comes under a deck of hers before he is past it: he leaps as the air battles' men
 	 * do (Fleet::Drop), 3.4 m out by the time he is in the water, no slower than 1.8 m a second. The edge of the deck he stands
-	 * on may lie up to 1.3 m out: its cells are half a metre wide, and the rail stands within it. */
+	 * on may lie up to 1.3 m out: its cells are half a metre wide, and the rail stands within it. The cell he stands in may be
+	 * the deck house's beside him: her steel says that he has room there. */
 	double Through(const Plan& P, const Place& From, int Side)
 	{
 		constexpr double Rise = 1.6, Pull = 9.81;
@@ -143,7 +145,7 @@ namespace
 		for (double Off = 0.05; Off < P.Beam; Off += 0.1)
 		{
 			const int Cell = P.Deck.At(From.X, From.Y + Side * Off);
-			if (!P.Deck.Stands(Cell)) continue;
+			if (!P.Deck.Stands(Cell) || Cell == P.Deck.At(From.X, From.Y)) continue;
 			const double Z = static_cast<double>(P.Deck.Up[static_cast<size_t>(Cell)]), T = Off / Speed;
 			if (std::fabs(Z - From.Z) < 0.4 && Off < 1.3) continue;
 			Deep = std::max(Deep, Z - (From.Z + Rise * T - 0.5 * Pull * T * T));
@@ -195,15 +197,16 @@ int main(int Argc, char** Argv)
 	int Told1 = 0; // ships with a loader at a light gun
 	for (const std::string& Name : Ships)
 	{
-		ShipFineCore::Mesh Her;
+		ShipFineCore::Mesh Her, Mid;
 		Plan P;
 		std::string Error;
-		if (!Mesh(Folder + "/" + Name + ".near.shp", Her))
+		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !Mesh(Folder + "/" + Name + ".mid.shp", Mid))
 		{
 			Hold(false, Name, "no model");
 			continue;
 		}
-		const ShipDecks::Grid Decks = ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size());
+		// (her decks as the scene reads them, off her middle form)
+		const ShipDecks::Grid Decks = ShipDecks::Of(Mid.At.data(), Mid.Points, Mid.Index.data(), Mid.Index.size());
 		const bool bRead = ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), Decks, P, Error);
 		Hold(bRead, Name, "her crew file: " + Error);
 		if (!bRead) continue;
@@ -230,8 +233,37 @@ int main(int Argc, char** Argv)
 				const double Deep = Q.Row == 0 ? Through(P, Q.At, &R == &P.Rails[1] ? 1 : -1) : 0.0;
 				Hold(Deep < 0.2, Name, "a rail inside her: " + std::to_string(Deep) + " m through a deck from " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
 				// (a guard rail stands on a deck; without one the place needs a metre of level deck, or it is a ledge of her side)
-				const int In = P.Deck.At(Q.At.X, Q.At.Y - (&R == &P.Rails[1] ? 0.55 : -0.55));
-				if (Q.Row == 0 && !Q.bWire) Hold(P.Deck.Stands(In) && std::fabs(static_cast<double>(P.Deck.Up[static_cast<size_t>(In)]) - Q.At.Z) < 0.6, Name, "a place on a ledge at " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
+				auto Level = [&](double Y)
+				{
+					const int Cell = P.Deck.At(Q.At.X, Y);
+					return P.Deck.Stands(Cell) && std::fabs(static_cast<double>(P.Deck.Up[static_cast<size_t>(Cell)]) - Q.At.Z) < 0.6;
+				};
+				if (Q.Row == 0 && !Q.bWire) Hold(Level(Q.At.Y - 0.5) || Level(Q.At.Y + 0.5), Name, "a place on a ledge at " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
+			}
+		}
+		{
+			// Her own steel: nobody at a rail has it through him, nor nothing under his soles.
+			std::vector<std::pair<uint32_t, uint32_t>> Figures;
+			for (const Post& M : P.Posts) Figures.emplace_back(M.FirstPoint, M.Points);
+			ShipFineCore::LeaveOut(Her, Figures);
+			const ShipCrewSteel::Steel Hers(Her);
+			double Z = 0.0;
+			for (const int S : { 0, 1 })
+			{
+				for (const RailPlace& Q : P.Rails[S]) Hold(Hers.Room(Q.At, S == 1 ? 1 : -1, false, Z) && std::fabs(Z - Q.At.Z) < 0.12, Name, "no room for a man at " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z) + ": run stations again");
+				Crew C;
+				C.Begin(P, 7u, 0.0);
+				C.FromBelow(30);
+				C.Lose(S == 1 ? 1 : -1, false);
+				for (int K = 1; K <= 250; ++K) C.Step(K * 0.1, false, { 0.0, 0.0, 1.0 });
+				int Stand = 0, Shut = 0;
+				for (const Man& M : C.Men())
+				{
+					if (M.State != Man::Is::AtRail) continue;
+					++Stand;
+					Shut += Hers.Room(M.At, S == 1 ? 1 : -1, false, Z) ? 0 : 1;
+				}
+				Hold(Shut <= 2 + Stand / 25, Name, std::to_string(Shut) + " of " + std::to_string(Stand) + " men at her rail in her steel");
 			}
 		}
 
