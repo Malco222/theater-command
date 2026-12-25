@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17469c2 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b7b25cd 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32478,9 +32478,11 @@
     shipsInPort: () => shipsInPort,
     skyByNumbers: () => skyByNumbers,
     skyDenies: () => skyDenies,
+    skyKept: () => skyKept,
     skyOnLand: () => skyOnLand,
     skyOver: () => skyOver,
     skyReach: () => skyReach,
+    skyReadingKept: () => skyReadingKept,
     skyWatch: () => skyWatch,
     skyWords: () => skyWords,
     skyZone: () => skyZone,
@@ -67135,11 +67137,13 @@
       const f = cameFor.get(c.id);
       return f === void 0 || f === r.id;
     };
-    const seas = seaKept(), eyes = eyesKept();
-    const ask = (f) => seaReadingKept(g2, seas, () => staffEyesKept(g2, eyes, f));
+    const seas = seaKept(), eyes = eyesKept(), skies = skyKept();
+    const ask = (f) => seaReadingKept(g2, seas, () => staffEyesKept(g2, eyes, () => skyReadingKept(g2, skies, f)));
     const moved = () => {
       seas.r = null;
       eyes.eyes.clear();
+      skies.over.clear();
+      skies.close.clear();
     };
     const pickFor3 = (r, now2) => {
       const defended = fought2(r);
@@ -83911,7 +83915,32 @@
     return out;
   }
   var skyOnLand = (g2) => airWar(g2) ? { land: AIRWAR.sky.land, attack: AIRWAR.sky.attack, defence: AIRWAR.sky.defence, both: true } : { land: AIR.sky.land, attack: 0.3, defence: 0.2, both: false };
+  var skyNow = null;
+  var skyKept = () => ({ g: null, over: /* @__PURE__ */ new Map(), close: /* @__PURE__ */ new Map() });
+  function skyReadingKept(g2, kept8, f) {
+    if (skyNow) return f();
+    if (kept8.g !== g2) {
+      kept8.g = g2;
+      kept8.over.clear();
+      kept8.close.clear();
+    }
+    skyNow = kept8;
+    try {
+      return f();
+    } finally {
+      skyNow = null;
+    }
+  }
+  var closeCopy = (c) => ({ W: c.W, share: c.share, strikes: c.strikes, groups: c.groups.map((k) => ({ ...k })) });
   function airOverBattle(g2, side6, foes, region) {
+    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null;
+    if (!K5) return airOverNow(g2, side6, foes, region);
+    const k = `${[...side6].join(",")}|${[...foes].join(",")}|${region}`;
+    let v = K5.over.get(k);
+    if (v === void 0) K5.over.set(k, v = airOverNow(g2, side6, foes, region));
+    return v;
+  }
+  function airOverNow(g2, side6, foes, region) {
     const on2 = /* @__PURE__ */ new Map();
     const ours2 = (nat) => {
       let v = on2.get(nat);
@@ -84016,6 +84045,14 @@
   }
   var closeEdge = (W2) => CLOSE.most * Math.min(1, Math.max(0, W2) / CLOSE.full);
   function closeOf(g2, nats, enemies, region, underFoe = false) {
+    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null;
+    if (!K5) return closeNow(g2, nats, enemies, region, underFoe);
+    const k = `${[...nats].join(",")}|${[...enemies].join(",")}|${region}|${underFoe ? 1 : 0}`;
+    let v = K5.close.get(k);
+    if (v === void 0) K5.close.set(k, v = closeCopy(closeNow(g2, nats, enemies, region, underFoe)));
+    return closeCopy(v);
+  }
+  function closeNow(g2, nats, enemies, region, underFoe) {
     const out = { W: 0, share: 0, strikes: 0, groups: [] };
     if (!closeRules(g2)) return out;
     const wx = weatherOn(g2);
@@ -86660,10 +86697,13 @@
       for (const f of fighters) {
         if (f.moved === g2.turn || f.flew === g2.turn || held4?.has(f.id) || guards(f) && !spare2) continue;
         if (BP && whyNotMission(g2, f, "superiority", t) === null) continue;
-        for (const r of airBases2(g2, f)) {
+        const far2 = reach2(f, g2).ftrRange;
+        for (const r of g2.regions) {
           const d = km(g2, r.id, t);
-          if (!roomOn(r.id, f) || overOcean(g2, f, r)) continue;
-          if (d <= reach2(f, g2).ftrRange && (!move2 || d < move2.d || !!BP && d === move2.d && move2.f.base === cap25 && f.base !== cap25)) move2 = { f, to: r, d };
+          if (!(d <= far2) || overOcean(g2, f, r)) continue;
+          if (farIsle(g2, f, r) || whyNotMoveAir(g2, f, r) !== null) continue;
+          if (!roomOn(r.id, f)) continue;
+          if (!move2 || d < move2.d || !!BP && d === move2.d && move2.f.base === cap25 && f.base !== cap25) move2 = { f, to: r, d };
         }
       }
       if (!move2) break;
