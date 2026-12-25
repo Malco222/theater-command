@@ -10,7 +10,8 @@
 // the words of each; the line that counts what is left of a stretch, down to the last province; the shorter title the
 // chief's list takes where the full one is too long for its row; a great power at peace that is attacked; a small
 // country attacked in its own war, with no card; a war already fought that gains an enemy and keeps its aim; and a
-// landing named by its shore, with the country behind it as the next aim.
+// landing named by its shore, with the country behind it as the next aim; and that shore a great enemy's, however
+// empty the beaches of a small one at the far end of the world.
 //
 // Not pinned here: which stretch, capital or shore every saved war of the report is offered (the report's table lists
 // them), and the 3D game's own screens. No place is named here because history fought there: each is what the map
@@ -20,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AIMS, AIM_NEWS, aimSpot, aimView } from '../src/campaign/aims';
 import { allied, setWar, theatreName } from '../src/campaign/game';
+import { crossingsOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -257,5 +259,24 @@ describe('a landing that leads somewhere', () => {
     a = aimView(g, 'UK');
     expect([a.id, a.title, a.line]).toEqual(['theatre', 'Clear Italy', '17 provinces there are still in enemy hands. The nearest to take is Palermo.']);
     expect(g.flags['aim:won']).toBe(2);
+  }, 180000);
+
+  it('the war that counts comes first: a small country far away with empty beaches is no aim beside Italy (Aysen, 25 December 2026)', () => {
+    start('UK');
+    let g = game();
+    setWar(g, 'UK', 'ITA');
+    setWar(g, 'UK', 'CHL');
+    delete g.flags['aim:open'];
+    g.flags['aim:end'] = 2;
+    through(g);
+    g = game();
+    expect(aimView(g, 'UK').title).toBe('Clear North Africa');
+    // North Africa cleared, the enemy lies over the sea: Chile's shore is open to every ship and nobody stands there.
+    g.corps = g.corps.filter((c) => c.owner !== 'CHL');
+    for (const r of g.regions) if (theatreName(r) === 'North Africa' && g.nations.UK.atWar.includes(r.ctrl)) hand(g, 'UK', r);
+    through(g);
+    const now = game(), a = aimView(now, 'UK');
+    expect(crossingsOf(now, 'UK', { every: true }).some((x) => x.to.ctrl === 'CHL')).toBe(true);
+    expect([a.id, now.regions[now.flags['aim:at']].ctrl, a.title]).toEqual(['landing', 'ITA', 'A foothold in Calabria']);
   }, 180000);
 });
