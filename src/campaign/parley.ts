@@ -14,10 +14,10 @@
 
 import data from '../../data/campaign/parley.json';
 import type { Game, Nation, Region } from './types';
-import { atWar, newsName, newsWeek, sameSide, theName, theWords } from './game';
+import { atWar, capitalLost, collapseScore, collapseTo, homeLost, newsName, newsWeek, sameSide, theName, theWords } from './game';
 import { signPeace, transfer } from './diplomacy';
 import { CLIENTS, tiedPair, tieWar } from './far';
-import { besiegers, fieldCtrl, siegeSweep } from './siege';
+import { SIEGE, besiegers, fieldCtrl, siegeRules, siegeSweep } from './siege';
 import { NAVY, fleetPower } from './navy';
 import { stopOf } from './history';
 import { farOn } from './world';
@@ -28,6 +28,7 @@ interface Rules {
   power: string; stops: number[];
   sea: number; land: number; lead: number; months: number; truce: number; roused: number;
   sand: { months: number; fleet: number; share: number; held: number; stand: number; tired: number };
+  fall: { alarm: number };
   names: Record<string, string>;
   far: { sea: [number, string][]; land: [number, string][] };
   says: Record<string, string>;
@@ -733,6 +734,8 @@ export interface ParleyCard {
   late: string;
   /** What follows: "America will sign if you ask." or "America will not talk yet." */
   then: string; signs: boolean;
+  /** The line that says its end is near with no treaty at all (fallLine); '' while that is far off. */
+  fall: string;
   /** True while its offer of peace stands. */
   offer: boolean;
   /** The line that says its offer stands, and while what. */
@@ -754,6 +757,30 @@ export interface ParleyView { cards: ParleyCard[]; truces: ParleyTruce[] }
 function far(rows: [number, string][], his: number, yours: number): string {
   const share = yours > 0 ? his / yours : Infinity;
   return (rows.find(([from]) => share >= from) ?? rows[rows.length - 1])[1];
+}
+
+/**
+ * The end that needs no treaty, said on PEACE TALKS (words only; a playtest of December 2026: Tokyo and nine more home
+ * provinces American, "You are 20 short", 0 of 4 months, and a month later Japan gave up with no line anywhere that
+ * said so). A country the computer runs gives up when what it has lost outweighs its will (game.ts collapseScore
+ * against its resilience): the 3D game draws that will as a bar beside each power, red below PARLEY.fall.alarm. For an
+ * enemy whose capital is taken or under siege, or whose bar is red: what of it he can see on the map (its capital, the
+ * share of its homeland in enemy hands), how much will is left, and where the fall's own check would end it this
+ * month (collapseTo) that it is about to. '' otherwise, and where the siege's rules are not read.
+ */
+export function fallLine(g: Game, x: string, y: string): string {
+  const n = g.nations[y];
+  if (!n?.alive || n.capital < 0 || y === g.human || g.flags.open !== 1 || !siegeRules(g)) return '';
+  const S = PARLEY.says, lost = capitalLost(g, y), will = 1 - collapseScore(g, y) / n.resilience;
+  if (!(lost > 0) && !(will < PARLEY.fall.alarm)) return '';
+  const holder = g.regions[n.capital].ctrl, home = homeLost(g, y), pct = (v: number): number => Math.max(1, Math.round(v * 100));
+  const parts = [
+    ...(lost >= 1 ? [holder === x ? S.fallCapYours : fill(S.fallCapTaken, { holder: nameOf(g, holder) })] : lost > 0 ? [S.fallCapSiege] : []),
+    ...(home > 0 ? [fill(S.fallHome, { pct: pct(home) })] : []),
+  ];
+  const words = { Name: nameOf(g, y, true), why: parts.length ? ` ${parts.join(' ')}` : '' };
+  if (will > 0) return fill(S.fallNear, { ...words, pct: pct(will), weighs: S.fallWeighs });
+  return collapseTo(g, y, x) ? fill(S.fallDue, words) : fill(S.fallStands, { ...words, stand: Math.round(SIEGE.stand * 100) });
 }
 
 /**
@@ -817,14 +844,16 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
   const late = !n && read.all ? S.countLate : '';
   const then = fill(settle ? (settle.kind === 'claim' ? S.claimSign : S.tiredSign) : signs ? S.willSign : S.wontTalk, words);
+  const fall = fallLine(g, me.id, y);
   const lines = [
     `${label}:`,
     ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
     `${cap(months)}.${late ? ` ${late}` : ''}`,
     offer ? offered : then,
+    ...(fall ? [fall] : []),
     ...(signs || offer ? terms : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: need, months, late, then, signs, offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: need, months, late, then, signs, fall, offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
 }
 
 /** True where the player has something to read of it: a war the rule reads, or a truce he stands in. Cheap, for the list of rooms. */

@@ -4717,12 +4717,16 @@ function capitalWatch(g: Game, nat: string): void {
   else if (g.flags[key] === undefined) g.flags[key] = g.turn;
 }
 
-export function checkCollapse(g: Game, nat: string, by: string): void {
+/**
+ * Whom a country gives in to if its fall were checked now with `by` at its door, or null where it stands. It changes
+ * nothing: checkCollapse acts on it, and PEACE TALKS asks it to say that an enemy's end is near (parley.ts fallLine).
+ */
+export function collapseTo(g: Game, nat: string, by: string): string | null {
   const n = g.nations[nat];
-  if (!n || !n.alive || n.capital < 0) return;
+  if (!n || !n.alive || n.capital < 0) return null;
   // A country that has been liberated stands for as long as its capital does (the grand campaign).
-  if (standsFreed(g, n)) return;
-  if (collapseScore(g, nat) < n.resilience) return;
+  if (standsFreed(g, n)) return null;
+  if (collapseScore(g, nat) < n.resilience) return null;
   // The grand campaign: a country gives in to the enemy at its throat, not to whoever's month it happens to be, and
   // to nobody while no enemy holds any of its home ground or stands on its border.
   if (g.flags.open === 1) {
@@ -4732,12 +4736,17 @@ export function checkCollapse(g: Game, nat: string, by: string): void {
     // terms all the same, to the enemy at its throat or else to the one that struck it. The will test above is unchanged.)
     const seat = g.regions[n.capital];
     const press = atomPress(g, nat);
-    if (!press && siegeRules(g) && allied(g, nat, seat.ctrl) && !besieged(g, seat) && homeLost(g, nat) < SIEGE.stand) return;
+    if (!press && siegeRules(g) && allied(g, nat, seat.ctrl) && !besieged(g, seat) && homeLost(g, nat) < SIEGE.stand) return null;
     const to = victorOf(g, nat) ?? press;
-    if (!to) return;
+    if (!to) return null;
     by = to;
   }
-  capitulate(g, nat, by);
+  return by;
+}
+
+export function checkCollapse(g: Game, nat: string, by: string): void {
+  const to = collapseTo(g, nat, by);
+  if (to) capitulate(g, nat, to);
 }
 
 /** The share of a nation's home country, by worth, that an enemy holds. With `also`, as it would stand with that province taken too. */
