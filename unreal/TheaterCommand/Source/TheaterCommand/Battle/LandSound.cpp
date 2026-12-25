@@ -227,6 +227,16 @@ namespace LandSound
 		// (the deep mix's rows, there only when it is laid over this one: row "deepsound")
 		DeepSwaps = DeepSound::ReadChoices(M["land"]["swap"]);
 		DeepTrees.Read(M["land"]["trees"]);
+		DeepDepthOf.clear();
+		DeepDepth = Table();
+		if (const Json& Depth = M["land"]["depth"]; Depth.IsObject())
+		{
+			for (const std::string& Name : Takes(Depth["families"])) DeepDepthOf.insert(Name);
+			ReadTable(Depth["dbByMetres"], DeepDepth);
+		}
+		DeepDip = DeepSound::Duck();
+		DeepDip.Read(M["land"]["duck"]);
+		DeepDipClose = DeepDip.BedDb < 0.0 ? std::min(0.0, M["land"]["duck"]["closeDb"].Num(0.0)) : 0.0;
 		DeepDice.Seed(Seed);
 
 		// The takes, by list name.
@@ -1190,6 +1200,18 @@ namespace LandSound
 		(T.Name + KeyNow == PieceKey ? Seen : Copies[T.Name + KeyNow]).push_back({ Now + T.Delay, T.Pitch });
 		// Down among the men the whole battle is louder (land.closeView).
 		T.Db += CloseView.At(EarHeight, 0.0);
+		if (!DeepDepthOf.empty() && T.bSpatial && DeepDepthOf.count(T.Family)) T.Db += DeepDepth.At(Far, 0.0); // (row "deepsound", land.depth)
+		if (DeepDip.BedDb < 0.0) // (row "deepsound", land.duck: a big moment by the ear, and what gives way to it)
+		{
+			if (T.bBig)
+			{
+				if (!T.bSpatial || Far < DeepDip.Within) DeepDip.Moment(Now + T.Delay);
+			}
+			else if (T.Family != "voices")
+			{
+				T.Db += DeepDipCloseDb(Now + T.Delay);
+			}
+		}
 		const double Long = Length ? Length(T.Name) : 1.5;
 		Now_.push_back({ Now + T.Delay + (T.Cut > 0.0 ? T.Cut : std::max(0.1, Long - T.From)), Far });
 		++TakesByName[T.Name];
@@ -2053,6 +2075,10 @@ namespace LandSound
 		Place.bSilent = Cover == "water";
 		Place.Db = PlaceDb + (PlaceFullDb - PlaceDb) * MeterNow + (Cover == "buildings" ? PlaceTownDb : 0.0);
 		OutBeds.push_back(Place);
+		if (const double Dip = DeepDip.DbAt(Now); Dip < 0.0) // (row "deepsound", land.duck)
+		{
+			for (Bed& Row : OutBeds) Row.Db += Dip;
+		}
 		// Rain falling (RainShare): over the place's air, sinking a little as the fight swells but heard through it, and
 		// softer the lighter it falls (a light rain a quarter of a downpour's power).
 		if (RainShare > 0.0 && !RainTake.empty())

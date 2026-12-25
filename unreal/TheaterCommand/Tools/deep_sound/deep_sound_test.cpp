@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <set>
+#include <sstream>
 
 namespace
 {
@@ -264,7 +265,8 @@ namespace
 		Check(Today == Fight(SwapLaid, false, [](const std::string&) { return false; }, Without) && Without.Swapped == 0, "with none of the deep takes in the game, today's fight to the last digit");
 
 		const std::string Deeper = Fight(Laid, true, nullptr, With);
-		Check(With.Swapped > 0 && With.TreesHeard > 0, "deep takes and trees heard");
+		Check(With.Swapped > 0, "deep takes heard");
+		Check((With.TreesHeard > 0) == With.DeepTrees.Any(), "trees heard when the deep mix has land.trees, and none without");
 		for (const auto& Row : With.DeepSwaps)
 		{
 			// (a take whose row is in the game is never heard from its start any more: only a later piece of it)
@@ -280,6 +282,30 @@ namespace
 		}
 		std::printf("the ground's fight: %d takes today, %d with the deep mix, %d of them deep, %d trees\n", Times(Today, "\n"), Times(Deeper, "\n"), With.Swapped, With.TreesHeard);
 
+		// land.duck alone laid over: the same takes, the big moments at their own level, what starts under one near the ear
+		// softer by closeDb at the most, and all of it given back after.
+		LandSound::Mixer Dips;
+		std::string DuckLaid;
+		Check(DeepSound::LayOver(Mix, "{\"land\":{\"duck\":{\"within\":300,\"bedDb\":-9,\"closeDb\":-6,\"attackMs\":30,\"holdMs\":100,\"releaseMs\":300}}}", DuckLaid, Error), "a land.duck laid over");
+		const std::string Dipped = Fight(DuckLaid, false, nullptr, Dips);
+		std::istringstream Now(Today), Under(Dipped);
+		std::string A, B;
+		int Level = 0, Softer = 0, Wrong = 0;
+		while (std::getline(Now, A))
+		{
+			double DbNow = 0.0, DbUnder = 0.0;
+			int BigNow = 0, BigUnder = 0;
+			char HeadNow[160] = "", HeadUnder[160] = "";
+			const bool bRead = static_cast<bool>(std::getline(Under, B)) && std::sscanf(A.c_str(), "%159s %*s %*s %*s %*s %lf %*s %*s %*s %*s %*s %d", HeadNow, &DbNow, &BigNow) == 3
+				&& std::sscanf(B.c_str(), "%159s %*s %*s %*s %*s %lf %*s %*s %*s %*s %*s %d", HeadUnder, &DbUnder, &BigUnder) == 3;
+			const double Down = DbNow - DbUnder;
+			if (!bRead || std::string(HeadNow) != HeadUnder || BigNow != BigUnder || Down < -1e-9 || Down > 6.0 + 1e-9 || (BigNow && Down > 1e-9)) ++Wrong;
+			Down > 1e-9 ? ++Softer : ++Level;
+		}
+		Check(Wrong == 0 && !std::getline(Under, B), "land.duck: the same takes, none louder, none more than closeDb softer, a big moment never");
+		Check(Softer > 20 && Level > 50, "land.duck: some give way and it is given back");
+		std::printf("land.duck alone: %d takes softer, %d at their level\n", Softer, Level);
+		Check(Plain.DeepDipCloseDb(1.0) == 0.0 && Dips.DeepDip.BedDb == -9.0, "no dip without land.duck");
 		double Db = 0.0;
 		std::string FamilyName = "fire";
 		Check(Plain.DeepLoop("fire_loop", 3, Db, FamilyName) == "fire_loop" && Db == 0.0 && FamilyName == "fire", "a wreck's loop is today's without the deep mix");
@@ -294,7 +320,7 @@ namespace
 		const std::map<std::string, std::set<std::string>> Known{
 			{ "sea", { "swap", "guns", "hits", "blowUp", "duck", "fires", "farBed", "farBedBattleDb", "beds" } },
 			{ "air", { "swap", "shipHits", "blowUp", "duck", "shipFires", "cityFires" } },
-			{ "land", { "swap", "trees" } } };
+			{ "land", { "swap", "trees", "duck", "depth" } } };
 		std::set<std::string> Named;
 		for (const auto& Battle : Known)
 		{

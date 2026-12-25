@@ -13448,7 +13448,7 @@ void ALandBattle::PlayEngines()
 		double DeepDb = 0.0;
 		std::string DeepFamily("fire");
 		const FName Burning = bDeepFire ? FName(LandParts::Wide(S.Mix.DeepLoop("fire_loop", K, DeepDb, DeepFamily))) : Cue;
-		const float Loud = bDeepFire ? Volume * LandParts::Gain(DeepDb) : Volume;
+		const float Loud = Volume * LandParts::Gain(DeepDb + S.Mix.DeepDipCloseDb(S.Real)); // (land.duck too; neither with the row off: 0 dB)
 		if (!Player)
 		{
 			USoundBase* Loop = bDeepFire ? BattleMix::RoundAndRound(SoundOf(Burning)) : SoundOf(Cue, true);

@@ -7,6 +7,7 @@
 #include <functional>
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -146,6 +147,18 @@ namespace LandSound
 		std::map<std::string, DeepSound::Choice> DeepSwaps;
 		DeepSound::Timber DeepTrees;
 		DeepSound::Picker DeepDice;
+		/** land.duck: a big moment near the ear (a shell within its size's bigWithin, a tank knocked out, a row's own "big")
+		 * makes room for itself: the beds dip by bedDb, and every shot, burst and lesser blast that starts under it by closeDb,
+		 * the engines with them; orders and cries keep their level. Without it nothing on the ground gave way, and in a thick fight the
+		 * limiter pressed the blast as flat as the rifles. */
+		DeepSound::Duck DeepDip;
+		double DeepDipClose = 0.0;
+		/** land.depth: dB by metres for the families it names, on top of their distance law, whose fall is a straight line in dB to
+		 * nothing at 4 or 5 km: a gun 400 m off stood 5 dB under one at the camera's side, and a field of guns all sounded near. */
+		std::set<std::string> DeepDepthOf;
+		Table DeepDepth;
+		/** How far the shots and engines are down now (dB, 0 or less); 0 with the row off. */
+		double DeepDipCloseDb(double Now) const { return DeepDipClose < 0.0 ? DeepDip.DbAt(Now) * DeepDipClose / DeepDip.BedDb : 0.0; }
 		/** The takes those rows name, once each. */
 		std::vector<std::string> DeepNames() const;
 		/** The loop that plays for one of today's (a wreck's fire_loop), by the loop's own number, how much louder (dB) and in

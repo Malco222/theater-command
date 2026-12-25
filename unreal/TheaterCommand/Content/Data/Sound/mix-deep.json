@@ -1,46 +1,852 @@
 {
-	"_what": "The deep mix (the ship list's row deepsound, -TheaterDeepSound): laid over mix.json, objects field by field, lists and single values replaced. PLACEHOLDER: one entry of each kind the code reads (Battle/DeepSound.h); the sound director's own numbers replace it.",
+	"_what": "The deep mix (the ship list's row deepsound, -TheaterDeepSound): laid over mix.json, objects field by field, lists and single values replaced. Its takes (deep_*) are layers of real recordings, each named in Sounds/Real/CREDITS.md: a gun's or a blast's own edge, the same kind of blast slowed to half its speed for the chest (60 to 250 Hz, which a laptop's speakers still play), a demolition's low end under it, and the long roll of a distant blast and of thunder after it. What each key does stands at the head of Battle/DeepSound.h.",
+	"_levels": "Loudest 400 ms of the takes: battleship guns, bombs and heavy hits -13 LUFS, tank and field guns -14, shells near -13.5, far takes -18 to -20; today's takes stand at -16 near and -21 far.",
 	"distance": {
-		"sea_guns": { "full": 300, "silent": 20000, "lpf": [[600, 20000], [6000, 3500], [20000, 700]] },
-		"ship_fire": { "full": 40, "silent": 1500, "lpf": [[60, 20000], [1500, 1500]] },
-		"city_fire": { "full": 150, "silent": 6000, "lpf": [[300, 20000], [6000, 900]] }
+		"explosions": {
+			"full": 45
+		},
+		"sea_guns": {
+			"full": 300,
+			"silent": 20000,
+			"lpf": [
+				[
+					600,
+					20000
+				],
+				[
+					6000,
+					3500
+				],
+				[
+					20000,
+					700
+				]
+			],
+			"_why": "a battleship's guns are heard over the horizon: today's family (big_guns) ends at 4 km, and the enemy's line lies at 6 to 18"
+		},
+		"sea_blasts": {
+			"full": 200,
+			"silent": 15000,
+			"lpf": [
+				[
+					400,
+					20000
+				],
+				[
+					4000,
+					3500
+				],
+				[
+					15000,
+					700
+				]
+			]
+		},
+		"air_blasts": {
+			"full": 300,
+			"silent": 12000,
+			"lpf": [
+				[
+					400,
+					20000
+				],
+				[
+					3000,
+					3500
+				],
+				[
+					12000,
+					600
+				]
+			],
+			"_why": "bombs on a city are watched from 1 to 3 km up, where today's family has taken 11 to 35 dB off them"
+		},
+		"ship_fire": {
+			"full": 120,
+			"silent": 2500,
+			"lpf": [
+				[
+					60,
+					20000
+				],
+				[
+					2500,
+					1200
+				]
+			]
+		},
+		"city_fire": {
+			"full": 150,
+			"silent": 6000,
+			"lpf": [
+				[
+					300,
+					20000
+				],
+				[
+					6000,
+					900
+				]
+			]
+		}
+	},
+	"limits": {
+		"big_guns": 8,
+		"explosions": 9,
+		"_deep": "4 and 5 with today's takes of 1 to 4 s; the deep ones roll on for 4 to 8 s, and a gun nobody hears because the last one is still dying away is a gun missing"
+	},
+	"big": {
+		"duckDb": {
+			"bed": -9,
+			"loops": -6,
+			"close": -4,
+			"music": -8
+		},
+		"holdMs": 1000,
+		"releaseMs": 2200
+	},
+	"impacts": {
+		"middle": {
+			"takes": [
+				"shell_impact_near"
+			]
+		},
+		"_middle": "shell_impact_near alone: land.swap gives it a middle take past 60 m; shell_impact_near_03 is left to a round that holes a tank"
 	},
 	"sea": {
-		"swap": {
-			"torpedo_hit": { "takes": ["deep_torpedo_01", "deep_torpedo_02"], "db": 0, "big": true }
-		},
 		"guns": {
-			"bb": { "takes": ["deep_gun_bb_01", "deep_gun_bb_02", "deep_gun_bb_03", "deep_gun_bb_04"], "far": ["deep_gun_sea_far_01", "deep_gun_sea_far_02", "deep_gun_sea_far_03"], "farFrom": 2500, "db": 0, "family": "sea_guns", "big": true, "within": 600 },
-			"ca": { "takes": ["deep_gun_ca_01", "deep_gun_ca_02", "deep_gun_ca_03"], "far": ["deep_gun_sea_far_01", "deep_gun_sea_far_02", "deep_gun_sea_far_03"], "farFrom": 2500, "db": 0, "family": "sea_guns" },
-			"dd": { "takes": ["deep_gun_dd_01", "deep_gun_dd_02", "deep_gun_dd_03"], "db": 0 }
+			"bb": {
+				"takes": [
+					"deep_gun_bb_01",
+					"deep_gun_bb_02",
+					"deep_gun_bb_03",
+					"deep_gun_bb_04"
+				],
+				"db": 2,
+				"far": [
+					"deep_gun_sea_far_01",
+					"deep_gun_sea_far_02",
+					"deep_gun_sea_far_03"
+				],
+				"farFrom": 2500,
+				"family": "sea_guns",
+				"big": true,
+				"within": 800
+			},
+			"ca": {
+				"takes": [
+					"deep_gun_ca_01",
+					"deep_gun_ca_02",
+					"deep_gun_ca_03"
+				],
+				"db": 1,
+				"far": [
+					"deep_gun_sea_far_01",
+					"deep_gun_sea_far_02",
+					"deep_gun_sea_far_03"
+				],
+				"farFrom": 2500,
+				"family": "sea_guns",
+				"big": true,
+				"within": 400
+			},
+			"cl": {
+				"takes": [
+					"deep_gun_ca_01",
+					"deep_gun_ca_02",
+					"deep_gun_ca_03"
+				],
+				"db": -1.5,
+				"far": [
+					"deep_gun_sea_far_01",
+					"deep_gun_sea_far_02",
+					"deep_gun_sea_far_03"
+				],
+				"farFrom": 2500,
+				"family": "sea_guns"
+			},
+			"dd": {
+				"takes": [
+					"deep_gun_dd_01",
+					"deep_gun_dd_02",
+					"deep_gun_dd_03"
+				],
+				"db": -1,
+				"family": "big_guns"
+			},
+			"gun": {
+				"takes": [
+					"deep_gun_dd_01",
+					"deep_gun_dd_02",
+					"deep_gun_dd_03"
+				],
+				"db": -3,
+				"family": "big_guns"
+			}
 		},
 		"hits": {
-			"heavy": { "takes": ["deep_shiphit_heavy_01", "deep_shiphit_heavy_02", "deep_shiphit_heavy_03"], "db": 0, "big": true },
-			"medium": { "takes": ["deep_shiphit_01", "deep_shiphit_02", "deep_shiphit_03", "deep_shiphit_04"], "db": 0 }
+			"heavy": {
+				"takes": [
+					"deep_shiphit_heavy_01",
+					"deep_shiphit_heavy_02",
+					"deep_shiphit_heavy_03"
+				],
+				"db": 2.5,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 3500,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 1500
+			},
+			"medium": {
+				"takes": [
+					"deep_shiphit_01",
+					"deep_shiphit_02",
+					"deep_shiphit_03",
+					"deep_shiphit_04"
+				],
+				"db": 1,
+				"far": [
+					"deep_shell_mid_01",
+					"deep_shell_mid_02",
+					"deep_shell_mid_03",
+					"deep_shell_mid_04"
+				],
+				"farFrom": 3500,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 700
+			},
+			"light": {
+				"takes": [
+					"deep_shiphit_01",
+					"deep_shiphit_02",
+					"deep_shiphit_03",
+					"deep_shiphit_04"
+				],
+				"db": -3,
+				"family": "explosions"
+			},
+			"bomb": {
+				"takes": [
+					"deep_shiphit_heavy_01",
+					"deep_shiphit_heavy_02",
+					"deep_shiphit_heavy_03"
+				],
+				"db": 1.5,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 3500,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 1500
+			},
+			"torpedo": {
+				"takes": [
+					"deep_torpedo_01",
+					"deep_torpedo_02"
+				],
+				"db": 2,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 2500
+			}
 		},
-		"blowUp": { "takes": ["deep_blowup_01", "deep_blowup_02"], "db": 0, "big": true, "within": 6000 },
-		"duck": { "within": 1500, "bedDb": -8, "attackMs": 40, "holdMs": 900, "releaseMs": 1800 },
-		"fires": { "take": "deep_ship_fire_loop", "family": "ship_fire", "db": 0, "most": 3, "fadeIn": 1.5, "fadeOut": 2.5 },
-		"farBed": true,
-		"farBedBattleDb": -6
+		"blowUp": {
+			"takes": [
+				"deep_blowup_01",
+				"deep_blowup_02"
+			],
+			"db": 3,
+			"family": "sea_blasts",
+			"big": true,
+			"within": 8000
+		},
+		"swap": {
+			"torpedo_hit": {
+				"takes": [
+					"deep_torpedo_01",
+					"deep_torpedo_02"
+				],
+				"db": 2,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 2500
+			},
+			"deep_splash_heavy": {
+				"takes": [
+					"deep_splash_heavy_01",
+					"deep_splash_heavy_02",
+					"deep_splash_heavy_03"
+				],
+				"db": 0,
+				"family": "sea_blasts"
+			},
+			"deep_splash_medium": {
+				"takes": [
+					"deep_splash_medium_01",
+					"deep_splash_medium_02",
+					"deep_splash_medium_03"
+				],
+				"db": 0,
+				"family": "explosions"
+			}
+		},
+		"splashes": {
+			"heavy": {
+				"takes": [
+					"deep_splash_heavy"
+				],
+				"db": 0
+			},
+			"medium": {
+				"takes": [
+					"deep_splash_medium"
+				],
+				"db": 0
+			},
+			"light": {
+				"takes": [
+					"deep_splash_medium"
+				],
+				"db": -5
+			},
+			"_deep": "one name a size, not a recording: sea.swap picks one of its three and gives it its distance"
+		},
+		"duck": {
+			"within": 1500,
+			"bedDb": -8,
+			"attackMs": 40,
+			"holdMs": 900,
+			"releaseMs": 1800
+		},
+		"fires": {
+			"take": "deep_ship_fire_loop",
+			"family": "ship_fire",
+			"db": -2,
+			"most": 3,
+			"fadeIn": 1.5,
+			"fadeOut": 2.5
+		}
 	},
 	"air": {
 		"swap": {
-			"bomb_stick_01": { "takes": ["deep_stick_01", "deep_stick_02"], "db": 0 }
+			"flak_burst_01": {
+				"takes": [
+					"deep_flak_near_01",
+					"deep_flak_near_02",
+					"deep_flak_near_03"
+				],
+				"db": 0,
+				"far": [
+					"deep_flak_01",
+					"deep_flak_02",
+					"deep_flak_03",
+					"deep_flak_04"
+				],
+				"farFrom": 250
+			},
+			"plane_explode": {
+				"takes": [
+					"deep_planeblast_01",
+					"deep_planeblast_02",
+					"deep_planeblast_03"
+				],
+				"db": 1,
+				"big": true,
+				"within": 600
+			},
+			"explosion_far_01": {
+				"takes": [
+					"deep_shell_far_01",
+					"deep_shell_far_02",
+					"deep_shell_far_03",
+					"deep_shell_far_04"
+				],
+				"db": 0
+			},
+			"explosion_far_02": {
+				"takes": [
+					"deep_shell_far_01",
+					"deep_shell_far_02",
+					"deep_shell_far_03",
+					"deep_shell_far_04"
+				],
+				"db": 0
+			},
+			"bomb_stick_01": {
+				"takes": [
+					"deep_stick_01",
+					"deep_stick_02"
+				],
+				"db": 0,
+				"far": [
+					"deep_stick_far_01",
+					"deep_stick_far_02"
+				],
+				"farFrom": 900,
+				"family": "air_blasts",
+				"big": true,
+				"within": 1500
+			},
+			"shell_impact_near": {
+				"takes": [
+					"deep_bomb_01",
+					"deep_bomb_02",
+					"deep_bomb_03",
+					"deep_bomb_04"
+				],
+				"db": -1,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 900,
+				"family": "air_blasts"
+			},
+			"shell_impact_near_02": {
+				"takes": [
+					"deep_bomb_01",
+					"deep_bomb_02",
+					"deep_bomb_03",
+					"deep_bomb_04"
+				],
+				"db": -1,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 900,
+				"family": "air_blasts"
+			},
+			"shell_impact_near_03": {
+				"takes": [
+					"deep_bomb_01",
+					"deep_bomb_02",
+					"deep_bomb_03",
+					"deep_bomb_04"
+				],
+				"db": -1,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 900,
+				"family": "air_blasts"
+			},
+			"shell_impact_far": {
+				"takes": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"db": 0,
+				"family": "air_blasts"
+			},
+			"torpedo_hit": {
+				"takes": [
+					"deep_torpedo_01",
+					"deep_torpedo_02"
+				],
+				"db": 2,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 2500
+			},
+			"shell_splash": {
+				"takes": [
+					"deep_splash_heavy_01",
+					"deep_splash_heavy_02",
+					"deep_splash_heavy_03"
+				],
+				"db": 0
+			}
 		},
 		"shipHits": {
-			"bomb": { "takes": ["deep_shiphit_01", "deep_shiphit_02", "deep_shiphit_03", "deep_shiphit_04"], "db": 0 },
-			"heavy": { "takes": ["deep_shiphit_heavy_01", "deep_shiphit_heavy_02", "deep_shiphit_heavy_03"], "db": 0, "big": true }
+			"bomb": {
+				"takes": [
+					"deep_shiphit_heavy_01",
+					"deep_shiphit_heavy_02",
+					"deep_shiphit_heavy_03"
+				],
+				"db": 1.5,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 3000,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 1500
+			},
+			"heavy": {
+				"takes": [
+					"deep_shiphit_heavy_01",
+					"deep_shiphit_heavy_02",
+					"deep_shiphit_heavy_03"
+				],
+				"db": 2.5,
+				"far": [
+					"deep_bomb_far_01",
+					"deep_bomb_far_02",
+					"deep_bomb_far_03",
+					"deep_bomb_far_04"
+				],
+				"farFrom": 3000,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 2000
+			},
+			"torpedo": {
+				"takes": [
+					"deep_torpedo_01",
+					"deep_torpedo_02"
+				],
+				"db": 2,
+				"family": "sea_blasts",
+				"big": true,
+				"within": 2500
+			}
 		},
-		"blowUp": { "takes": ["deep_blowup_01", "deep_blowup_02"], "db": 0, "big": true, "within": 6000 },
-		"shipFires": { "take": "deep_ship_fire_loop", "family": "ship_fire", "db": 0, "most": 3, "fadeIn": 1.5, "fadeOut": 2.5 },
-		"cityFires": { "take": "deep_city_fire_loop", "family": "city_fire", "db": 0, "most": 3, "together": 400, "fadeIn": 2.5, "fadeOut": 2.5 }
+		"blowUp": {
+			"takes": [
+				"deep_blowup_01",
+				"deep_blowup_02"
+			],
+			"db": 3,
+			"family": "sea_blasts",
+			"big": true,
+			"within": 8000
+		},
+		"shipFires": {
+			"take": "deep_ship_fire_loop",
+			"family": "ship_fire",
+			"db": -2,
+			"most": 3,
+			"fadeIn": 1.5,
+			"fadeOut": 2.5
+		},
+		"cityFires": {
+			"take": "deep_city_fire_loop",
+			"family": "city_fire",
+			"db": -2,
+			"most": 3,
+			"together": 400,
+			"fadeIn": 2.5,
+			"fadeOut": 2.5
+		}
 	},
 	"land": {
-		"swap": {
-			"shell_impact_near": { "takes": ["deep_shell_near_01", "deep_shell_near_02", "deep_shell_near_03", "deep_shell_near_04"], "db": 0 },
-			"fire_loop": { "takes": ["deep_tank_fire_loop"], "db": 0 }
+		"closeView": {
+			"dbByCameraHeight": [
+				[
+					0,
+					-1.5
+				],
+				[
+					4,
+					-1.5
+				],
+				[
+					20,
+					-2.5
+				],
+				[
+					80,
+					-3.5
+				]
+			],
+			"_deep": "4.5 dB under today's (3, 3, 1.5, 0), and the deep takes' own db 5 or 6 up: a thick fight ran 7 to 11 dB into the limiter without a break, which left a shell beside the camera no louder than the rifles. Now there is room over the rifles for it"
 		},
-		"trees": { "takes": ["deep_tree_01", "deep_tree_02", "deep_tree_03"], "heavy": ["deep_tree_heavy_01", "deep_tree_heavy_02"], "heavyFrom": 0.6, "db": -3, "within": 250, "gap": 0.35, "family": "explosions" }
+		"depth": {
+			"families": [
+				"big_guns",
+				"explosions"
+			],
+			"dbByMetres": [
+				[
+					40,
+					0
+				],
+				[
+					120,
+					-2.5
+				],
+				[
+					300,
+					-6
+				],
+				[
+					700,
+					-9
+				],
+				[
+					2000,
+					-11
+				]
+			],
+			"_how": "on top of the families' own fall with distance, so that near and far stand apart"
+		},
+		"duck": {
+			"within": 150,
+			"bedDb": -9,
+			"closeDb": -6,
+			"attackMs": 30,
+			"holdMs": 450,
+			"releaseMs": 1500,
+			"_how": "a big moment near the ear (a shell within its bigWithin, a tank knocked out, a gun close by) makes room for itself: beds, and every shot that starts under it"
+		},
+		"swap": {
+			"tank_gun_01": {
+				"takes": [
+					"deep_tankgun_01",
+					"deep_tankgun_02",
+					"deep_tankgun_03",
+					"deep_tankgun_04"
+				],
+				"db": 5,
+				"big": true,
+				"within": 40
+			},
+			"tank_gun_02": {
+				"takes": [
+					"deep_tankgun_01",
+					"deep_tankgun_02",
+					"deep_tankgun_03",
+					"deep_tankgun_04"
+				],
+				"db": 5,
+				"big": true,
+				"within": 40
+			},
+			"field_gun_fire": {
+				"takes": [
+					"deep_fieldgun_01",
+					"deep_fieldgun_02",
+					"deep_fieldgun_03",
+					"deep_fieldgun_04"
+				],
+				"db": 5,
+				"big": true,
+				"within": 60
+			},
+			"field_gun_fire_02": {
+				"takes": [
+					"deep_fieldgun_01",
+					"deep_fieldgun_02",
+					"deep_fieldgun_03",
+					"deep_fieldgun_04"
+				],
+				"db": 5,
+				"big": true,
+				"within": 60
+			},
+			"artillery_fire_01": {
+				"takes": [
+					"deep_fieldgun_01",
+					"deep_fieldgun_02",
+					"deep_fieldgun_03",
+					"deep_fieldgun_04"
+				],
+				"db": 5,
+				"big": true,
+				"within": 60
+			},
+			"far_guns_01": {
+				"takes": [
+					"deep_gun_far_01",
+					"deep_gun_far_02",
+					"deep_gun_far_03",
+					"deep_gun_far_04"
+				],
+				"db": 4
+			},
+			"far_guns_02": {
+				"takes": [
+					"deep_gun_far_01",
+					"deep_gun_far_02",
+					"deep_gun_far_03",
+					"deep_gun_far_04"
+				],
+				"db": 4
+			},
+			"far_guns_03": {
+				"takes": [
+					"deep_gun_far_01",
+					"deep_gun_far_02",
+					"deep_gun_far_03",
+					"deep_gun_far_04"
+				],
+				"db": 4
+			},
+			"explosion_debris": {
+				"takes": [
+					"deep_shell_near_01",
+					"deep_shell_near_02",
+					"deep_shell_near_03",
+					"deep_shell_near_04"
+				],
+				"db": 6,
+				"far": [
+					"deep_shell_mid_01",
+					"deep_shell_mid_02",
+					"deep_shell_mid_03",
+					"deep_shell_mid_04"
+				],
+				"farFrom": 60
+			},
+			"shell_impact_near": {
+				"takes": [
+					"deep_shell_near_01",
+					"deep_shell_near_02",
+					"deep_shell_near_03",
+					"deep_shell_near_04"
+				],
+				"db": 6,
+				"far": [
+					"deep_shell_mid_01",
+					"deep_shell_mid_02",
+					"deep_shell_mid_03",
+					"deep_shell_mid_04"
+				],
+				"farFrom": 60
+			},
+			"shell_impact_near_02": {
+				"takes": [
+					"deep_shell_near_01",
+					"deep_shell_near_02",
+					"deep_shell_near_03",
+					"deep_shell_near_04"
+				],
+				"db": 6,
+				"far": [
+					"deep_shell_mid_01",
+					"deep_shell_mid_02",
+					"deep_shell_mid_03",
+					"deep_shell_mid_04"
+				],
+				"farFrom": 60
+			},
+			"shell_impact_near_03": {
+				"takes": [
+					"deep_tankhit_01",
+					"deep_tankhit_02",
+					"deep_tankhit_03"
+				],
+				"db": 6
+			},
+			"shell_impact_far": {
+				"takes": [
+					"deep_shell_far_01",
+					"deep_shell_far_02",
+					"deep_shell_far_03",
+					"deep_shell_far_04"
+				],
+				"db": 4
+			},
+			"explosion_far_01": {
+				"takes": [
+					"deep_shell_far_01",
+					"deep_shell_far_02",
+					"deep_shell_far_03",
+					"deep_shell_far_04"
+				],
+				"db": 4
+			},
+			"explosion_far_02": {
+				"takes": [
+					"deep_shell_far_01",
+					"deep_shell_far_02",
+					"deep_shell_far_03",
+					"deep_shell_far_04"
+				],
+				"db": 4
+			},
+			"grenade_blast": {
+				"takes": [
+					"deep_grenade_01",
+					"deep_grenade_02",
+					"deep_grenade_03"
+				],
+				"db": 2
+			},
+			"grenade_blast_02": {
+				"takes": [
+					"deep_grenade_01",
+					"deep_grenade_02",
+					"deep_grenade_03"
+				],
+				"db": 2
+			},
+			"grenade_blast_03": {
+				"takes": [
+					"deep_grenade_01",
+					"deep_grenade_02",
+					"deep_grenade_03"
+				],
+				"db": 2
+			},
+			"tank_knocked_out": {
+				"takes": [
+					"deep_tankkill_01",
+					"deep_tankkill_02",
+					"deep_tankkill_03"
+				],
+				"db": 6.5
+			},
+			"tank_knocked_out_02": {
+				"takes": [
+					"deep_tankkill_01",
+					"deep_tankkill_02",
+					"deep_tankkill_03"
+				],
+				"db": 6.5
+			},
+			"tank_knocked_out_03": {
+				"takes": [
+					"deep_tankkill_01",
+					"deep_tankkill_02",
+					"deep_tankkill_03"
+				],
+				"db": 6.5
+			},
+			"bomb_stick_01": {
+				"takes": [
+					"deep_stick_01",
+					"deep_stick_02"
+				],
+				"db": 0,
+				"far": [
+					"deep_stick_far_01",
+					"deep_stick_far_02"
+				],
+				"farFrom": 900
+			},
+			"fire_loop": {
+				"takes": [
+					"deep_tank_fire_loop"
+				],
+				"db": 0
+			}
+		},
+		"_trees": "land.trees (a tree a tank knocks down, heard as it strikes the ground) waits for a real recording of a falling tree"
 	}
 }
