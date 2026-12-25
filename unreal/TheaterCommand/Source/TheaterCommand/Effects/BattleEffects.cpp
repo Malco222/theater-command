@@ -512,6 +512,14 @@ void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const 
 	});
 }
 
+void FBattleEffects::BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.BowSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
 void FBattleEffects::WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres)
 {
 	Do([=, this]()

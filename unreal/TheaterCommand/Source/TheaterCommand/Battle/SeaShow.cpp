@@ -3519,6 +3519,7 @@ namespace SeaShow
 			H.Pitch = AtForce(R.Pitch, Force) * (0.35 + 0.65 * std::sqrt(std::max(0.0, 1.0 - Beam * Beam))) * Swells(ShownT, H.PitchT, H.Roll0 * 1.7 + 0.5) * Calm;
 			H.Heave = R.Heave * High * Swells(ShownT, H.PitchT * 1.05, H.Roll0 * 2.3 + 1.3) * Calm;
 			H.DiveAngle = Sinking != 0.0 ? Clamp(-std::atan(Sinking / std::max(1.5, std::fabs(H.Spd))) / Deg, -12.0, 12.0) : 0.0;
+			H.SeaPitch = H.Pitch;
 			H.Pitch = InTheWater(H.Pitch, SizeOf(H.Class).Long, H.Class == "ss") + H.DiveAngle;
 			if (H.Doing != Fate::Sinking && std::fabs(H.Heel) > Check.MostHeel)
 			{
@@ -6951,6 +6952,7 @@ namespace SeaShow
 			S.Heading = Wrap(H.Hdg + H.Rate * On) / Deg;
 			S.Heel = H.Heel;
 			S.Pitch = H.Pitch;
+			S.SeaPitch = H.SeaPitch;
 			S.DiveAngle = H.DiveAngle;
 			S.Heave = H.Heave;
 			S.Speed = H.Spd;

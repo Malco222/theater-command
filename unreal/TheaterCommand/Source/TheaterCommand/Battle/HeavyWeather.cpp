@@ -27,29 +27,6 @@ namespace HeavyWeatherParts
 		FHoldWater& operator=(const FHoldWater&) = delete;
 	};
 
-	/** A sheet through the kit's naval spray row where it has one (the requires-probe); false on a kit without it. */
-	template <typename TKit>
-	static bool SprayRow(TKit* Kit, const FVector& At, const FVector& Way, const FVector& Drift, float Top, float Fan, float Seconds, const FString& Kind)
-	{
-		if constexpr (FleetSpray::HasSprayRow<TKit, FVector, FString>)
-		{
-			Kit->BowSpray(At, Way, Drift, Top, Fan, Seconds, Kind);
-			return true;
-		}
-		else
-		{
-			(void)Kit;
-			(void)At;
-			(void)Way;
-			(void)Drift;
-			(void)Top;
-			(void)Fan;
-			(void)Seconds;
-			(void)Kind;
-			return false;
-		}
-	}
-
 	/** Metres from the eye's ground point: further off no splash on a deck is seen (Deluge). */
 	static constexpr double DelugeFarM = 4000.0;
 }
@@ -64,16 +41,14 @@ void FHeavyWeather::Open(TUniquePtr<FHeavyWeather>& Held, bool bSpray, bool bGal
 	Held = MakeUnique<FHeavyWeather>();
 	FleetSpray::Settings Given;
 	Given.bGale = bGale;
-	Given.bSprayRow = FleetSpray::HasSprayRow<FBattleEffects, FVector, FString>;
 	Given.Seed = Seed;
 	Held->Core = FleetSpray::Spray(Given);
-	UE_LOG(LogTheater, Display, TEXT("Sea spray: bow sheets on (-TheaterSeaSpray=1), through the kit's %s; Beaufort 7 and over (green seas, spindrift) %s."),
-		Given.bSprayRow ? TEXT("naval spray row") : TEXT("Bow row (its low spurts on the water: the kit has no naval spray row yet)"),
+	UE_LOG(LogTheater, Display, TEXT("Sea spray: bow sheets on (-TheaterSeaSpray=1); Beaufort 7 and over (green seas, spindrift) %s."),
 		bGale ? TEXT("with the gale") : TEXT("held back: the wind held to 13.8 m/s without the gale (-TheaterSeaGale)"));
 }
 
 void FHeavyWeather::Ship(TUniquePtr<FHeavyWeather>& Held, FBattleEffects* Kit, const SeaShow::Show& Show, const SeaShow::ShipOut& Ship, double UnitsPerMetre, double Now,
-                         bool bSkip, bool& bOnWater)
+                         bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong)
 {
 	(void)Ship;
 	if (!Held || !Kit)
@@ -83,11 +58,11 @@ void FHeavyWeather::Ship(TUniquePtr<FHeavyWeather>& Held, FBattleEffects* Kit, c
 	if (Now != Held->SteppedAt)
 	{
 		Held->SteppedAt = Now;
-		Held->Step(Kit, Show, UnitsPerMetre > 0.0 ? UnitsPerMetre : 100.0, Now, bSkip, bOnWater);
+		Held->Step(Kit, Show, UnitsPerMetre > 0.0 ? UnitsPerMetre : 100.0, Now, bSkip, bOnWater, DrawnLong);
 	}
 }
 
-void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater)
+void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong)
 {
 	using namespace HeavyWeatherParts;
 	// Every ship of the show as the spray sees her: today's table ride (step 5's look ride drops in here), the still face
@@ -98,14 +73,15 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 		FleetSpray::Hull& H = Hulls.emplace_back();
 		H.Key = S.Key;
 		H.Class = S.Class;
-		H.Long = S.Long;
+		const double* Drawn = DrawnLong.Find(S.Key);
+		H.Long = Drawn ? *Drawn : S.Long; // (her stem is where the stage has it)
 		H.Beam = S.Beam;
 		H.X = S.At.X;
 		H.Y = S.At.Y;
 		H.Heading = FMath::DegreesToRadians(S.Heading);
 		H.Speed = S.Speed;
 		H.Heave = S.Heave - S.Dived;
-		H.Pitch = S.Pitch;
+		H.Pitch = S.SeaPitch;
 		H.WaterAtStem = 0.0;
 		H.bTableRide = true;
 		H.bThrows = S.bShown && (S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping) && (S.Class != "ss" || S.Dive.empty() || S.Dive == "surfaced");
@@ -114,6 +90,8 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 	W.U = Show.WindSpeed();
 	W.From = Show.WindFrom();
 	W.bGale = Core.Set().bGale;
+	// (the filmed sheet where the kit has its film of water, else the kit's low spurts)
+	Core.SetSprayRow(Kit->HasFilmWater());
 	Core.Step(Now, Hulls, Show.Eye.X, Show.Eye.Y, W, bSkip, Calls);
 	const double U = UnitsPerMetre;
 	for (const FleetSpray::Call& C : Calls)
@@ -123,8 +101,7 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 		switch (C.Kit)
 		{
 		case FleetSpray::Row::Sheet:
-			SprayRow(Kit, At, Way, World(C.DriftX, C.DriftY, 0.0, U), static_cast<float>(C.Top), static_cast<float>(C.Fan), static_cast<float>(C.Life),
-				FString(UTF8_TO_TCHAR(FleetSpray::KindWord(C.Is))));
+			Kit->BowSpray(At, Way, World(C.GoesX, C.GoesY, 0.0, U), static_cast<float>(C.Top));
 			break;
 		case FleetSpray::Row::SeaSpurt:
 		{

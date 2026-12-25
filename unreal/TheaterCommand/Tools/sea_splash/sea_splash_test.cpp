@@ -447,6 +447,43 @@ namespace
 		Check("water aboard: breaks on her deck when it is down, and goes on with her", !bOff && bLaid && bBefore && bSits && bWith && Frames > 60 && Frames < 360 && On.Draw(12.0, Eye) == 0, std::to_string(Frames) + " frames");
 	}
 
+	/** The sheet off one side of a ship's bow (BowSpray, the row seaspray): when each piece of it is born and how high it gets. */
+	void CheckBow(const FxLamps::JsonRecipe& Recipe)
+	{
+		Battle Off, On;
+		Begin(Off, Recipe, false);
+		Begin(On, Recipe, true);
+		// (off her port bow as she runs along X at 14 metres a second)
+		const Vec Stem(0.0, 2.0, 0.0), Out(0.3, 1.0, 0.0), Goes(14.0, 0.0, 0.0);
+		constexpr double Top = 9.0;
+		const bool bOff = Off.BowSpray(0.0, Stem, Out, Goes, Top), bNone = On.BowSpray(0.0, Stem, Out, Goes, 0.0), bLaid = On.BowSpray(0.0, Stem, Out, Goes, Top);
+		const Battle::View Eye = Looking(Vec(20.0, 140.0, 12.0), Vec(20.0, 0.0, 6.0));
+		int Most = 0, First = -1, Full = -1, Last = 0;
+		double Up = 0.0, Ahead = -1e9, Astern = 0.0, Aside = 1e9;
+		for (int Frame = 0; Frame < 600; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const std::vector<Column> All = Columns(On, On.Draw(Now, Eye));
+			const int Here = static_cast<int>(All.size());
+			First = First < 0 && Here > 0 ? Frame : First;
+			Full = Here > Most ? Frame : Full;
+			Most = std::max(Most, Here);
+			Last = Here > 0 ? Frame : Last;
+			for (const Column& C : All)
+			{
+				Up = std::max(Up, C.Head().Z);
+				Ahead = std::max(Ahead, C.Foot().X - (Stem.X + Goes.X * Now));
+				Astern = std::max(Astern, Stem.X + Goes.X * Now - C.Foot().X);
+				Aside = std::min(Aside, C.Foot().Y - Stem.Y);
+			}
+		}
+		Check("bow spray: nothing without the film, nor a sheet of no height", !bOff && !bNone && bLaid && Off.Draw(1.0, Eye) == 0);
+		Check("bow spray: seven pieces at the most, one after another, down again within six seconds", Most >= 5 && Most <= 7 && First >= 0 && Full * Step > 0.5 && Last * Step < 6.0,
+			std::to_string(Most) + " together, " + Said("from %.2f s, all of them at %.2f s", First * Step, Full * Step) + Said(", gone at %.1f s, highest picture %.1f m", Last * Step, Up));
+		Check("bow spray: goes on with her and falls back along her side, never across her bow", Ahead < 3.0 && Astern > 4.0 && Aside > -1.0,
+			Said("%.1f m before her stem, %.1f m behind it", Ahead, Astern));
+	}
+
 	void CheckLens(const FxLamps::JsonRecipe& Recipe)
 	{
 		double Closest = 0.0;
@@ -600,6 +637,7 @@ int main(int Count, char** Words)
 	}
 	CheckSalvo(Recipe);
 	CheckAboard(Recipe);
+	CheckBow(Recipe);
 	CheckLens(Recipe);
 	CheckOthers(Recipe);
 	for (int I = 4; I < Count; ++I)

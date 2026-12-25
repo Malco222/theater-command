@@ -571,6 +571,12 @@ namespace TheaterFx
 		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec(), const Vec& Goes = Vec());
 		/** An armour-piercing round that misses: a low spurt of earth and a skip, no crown and no crater. */
 		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground, const char* Nation = nullptr);
+		/** A sheet of spray off one side of a ship's bow as she drives into a sea (Battle/FleetSpray says when, how high and
+		 * which way): seven pieces of the filmed water, Top metres high at the most, born one after another at At, the sea
+		 * beside her stem, which goes on by Goes (metres a second) meanwhile, as they do for the most part themselves; thrown
+		 * toward Out and then blown down the wind.
+		 * False, and nothing drawn, without the film (SetFilmWater). */
+		bool BowSpray(double Now, const Vec& At, const Vec& Out, const Vec& Goes, double Top);
 		/** Water flung up by a shell that missed, coming down on a ship (Battle/SeaDeluge says where, when and how much): After
 		 * seconds from now it breaks at At, a point on her deck, and splashes up Top metres, going on with her by Goes (metres
 		 * a second). False, and nothing drawn, without the fling's film (SetFilmFling). */
