@@ -57,19 +57,29 @@ namespace ShipCrew
 		int At(double X, double Y) const;         // the cell, -1 off her
 		Place Middle(int Which) const;
 		bool Stands(int Which) const { return Which >= 0 && Up[static_cast<size_t>(Which)] > Nothing; }
-		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre. */
-		bool Clear(const Place& A, const Place& B) const;
+		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre, and
+		 * room for his shoulders; not that on a gallery (bNarrow), where he goes along sideways if he must. */
+		bool Clear(const Place& A, const Place& B, bool bNarrow = false) const;
+		/** Whether that floor is no more than a ledge at her Side: a single cell across, the next one inward higher or none. A rubbing
+		 * strake, the shoulder of a bulge, the round of a submarine's hull: nobody stands there. */
+		bool Ledge(int Which, int Side) const;
+		/** Whether a man who goes over Side (+1 starboard, -1 port) from there falls clear of every deck and roof of hers: past a
+		 * ledge, or over the strip of a deck below if he stands high enough over it, but not onto the deck he stands on nor
+		 * through another. OutSheer: nothing of hers lies outside him at all, so that a rope from there hangs free. */
+		bool Falls(const Place& From, int Side, bool* OutSheer = nullptr) const;
 	};
 	/** A way from here to there: corners to walk between, or, where one is far over the next, a ladder. */
 	using Way = std::vector<Place>;
 
-	/** One place at a rail: in the first row his hands are on it. */
+	/** One place at a rail at her very side: in the first row his hands are on it, and a man who goes over it falls clear of her. */
 	struct RailPlace
 	{
 		Place At;
 		int Row = 0;
 		int Column = 0; // those behind one another have the same
 		double Edge = 0.0; // how far out from her middle her side is there
+		bool bSheer = false; // nothing of hers lies outside him (Floor::Falls)
+		bool bWire = false;  // a guard rail stands there: his hands are on it
 	};
 
 	struct Plan
@@ -153,8 +163,9 @@ namespace ShipCrew
 		/** Her magazine: everyone near Along is gone with it, and most of the rest are down. */
 		void BlowUp(double Along);
 		bool Leaving() const { return bLost; }
-		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest at that rail is taken off
-		 * her and where he stood given. False: nobody stands within Reach metres of there. */
+		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest of those with their hands on that
+		 * rail is taken off her and where he stood given. Never one who stands behind them, or higher up inside her: he would
+		 * fall through the deck. False: nobody stands at the rail within Reach metres of there. */
 		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
 		/** Her man of that number in Men is off her. */
 		void Gone(size_t Which);
@@ -195,6 +206,8 @@ namespace ShipCrew
 		void Do(Man& M, Move What, double From = 0.0);
 		void Fall(Man& M);
 		void Leave(Man& M);
+		/** He stands behind the others at her side, or found no place there: on to one that has come free nearer the rail. */
+		void MoveUp(Man& M);
 		bool Walk(Man& M, double Dt, double Speed, Move Gait);
 		void Works(Man& M, double Dt, bool bFights, const std::vector<double>* Guns);
 		void Muster(const Place& Fire, int Many);
