@@ -311,6 +311,11 @@ void ALandBattle::ShowGeneral()
 	}
 	LandFell::Phase("general: the clipboard");
 	G.Clipboard.Update(S.Rec, S.Battle);
+	// (how each of his fights is going, release 2, `fares`: read from the same views, a word for the screen and no more)
+	if (FLandLive::RuleNow(TEXT("fares")))
+	{
+		S.Fares.Read(S.Rec);
+	}
 	// (the enemy's hidden from him: kept off the screen in the film too, so it never gives the ambush away)
 	G.FoeHidden.clear();
 	for (const LandCommand::Tag& T : G.Clipboard.Tags())

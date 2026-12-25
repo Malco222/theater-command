@@ -127,6 +127,12 @@ int main(int Argc, char** Argv)
 	// (the moments, the row nextmoment: what the screen offers now, or the skip begun here and played on)
 	const bool bMoments = FLandLive::RuleNow(TEXT("nextmoment")) && !S.Rec.bSetup;
 	double Shown = At;
+	// (how each of his fights is going, the row fares: read as the scene reads it)
+	const bool bFares = FLandLive::RuleNow(TEXT("fares")) && !S.Rec.bSetup;
+	if (bFares)
+	{
+		S.Fares.Read(S.Rec);
+	}
 	if (bMoments)
 	{
 		S.Moments.Read(S.Rec);
@@ -152,6 +158,10 @@ int main(int Argc, char** Argv)
 		}
 		else
 		{
+			if (bFares)
+			{
+				S.Fares.Tell(S.Moments, S.Rec, At);
+			}
 			S.MomentHere = S.Moments.Here(S.Rec, At);
 			S.QuietFor = Asked.count("quiet") || S.Moments.IsQuiet(S.Rec, At) ? 10.0 : 0.0;
 		}
