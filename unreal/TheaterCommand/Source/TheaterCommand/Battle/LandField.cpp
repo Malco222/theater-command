@@ -462,6 +462,8 @@ namespace LandField
 			Line P;
 			std::vector<float> H, W;
 			std::vector<BankShape> Shape; // (none: the even bank)
+			bool bCut[2] = { false, false };   // its first and last end: cut for a gateway, a breach or a tank's way through
+			bool bRound[2] = { false, false }; // ("bankfaces": and slumped, RoundBankEnds: points more on its last stretch)
 			int Kind = HkHedgerow;
 			uint64_t Key = 0;
 		};
@@ -677,7 +679,8 @@ namespace LandField
 		 * and BankPaint's colour A of the way from its middle to its foot. */
 		bool bBankFaces = false;
 		void ShapeBanks();
-		Col BankPaint(double X, double Y, double A, double Steep, bool bLane) const;
+		void RoundBankEnds();
+		Col BankPaint(double X, double Y, double A, double Steep, bool bLane, double Cut = 0.0) const;
 		bool bRolling = false;
 		double RiseHigh = 0.0;
 		std::vector<float> RiseOf, HumpOf;
@@ -1640,6 +1643,66 @@ namespace LandField
 		}
 	}
 
+	/**
+	 * The banks' ends ("bankfaces"). Each fell from its full height to nothing in a straight line over two metres, so beside
+	 * every gateway stood a wedge of earth like a ramp's side. Where a bank is cut its earth slumps: steep out of the ground,
+	 * rounded off at the top, narrower as it goes, no two alike. Two points more on its last stretch, one where a bank simply
+	 * stops, on the same line, so the hedge on it grows as before. An end that runs into another bank is left.
+	 */
+	void Ground::Impl::RoundBankEnds()
+	{
+		std::vector<Run> Ended = Runs;
+		for (size_t Which = 0; Which < Runs.size(); ++Which)
+		{
+			Run& Rn = Ended[Which];
+			if (Rn.Kind == HkGarden || Rn.P.size() < 3) continue;
+			for (int Side = 0; Side < 2; ++Side)
+			{
+				const Run& Was = Runs[Which];
+				const size_t End = Side == 0 ? 0 : Was.P.size() - 1, Next = Side == 0 ? 1 : Was.P.size() - 2;
+				const double Long = Len(Was.P[Next] - Was.P[End]);
+				if (Long < 0.6) continue;
+				const std::vector<uint32_t>* Near = BGrid.At(Was.P[End].X, Was.P[End].Y);
+				bool bBuried = false;
+				for (size_t K = 0; Near && K < Near->size() && !bBuried; ++K)
+				{
+					const BankSeg& S = BSegs[(*Near)[K]];
+					double T;
+					if (S.Run == Which) continue;
+					const Run& Other = Runs[S.Run];
+					const double D = SegDist(Was.P[End], Other.P[S.K], Other.P[S.K + 1], T), Half = 0.5 * Lerp(Other.W[S.K], Other.W[S.K + 1], T);
+					bBuried = D < Half && BankProfile(D / Half, Lerp(Other.H[S.K], Other.H[S.K + 1], T)) > 0.5 * Was.H[Next];
+				}
+				if (bBuried) continue;
+				const uint64_t Own = Hash(Rn.Key, static_cast<uint64_t>(Side) + 0x5E0D);
+				const double Reach = std::min(Long, (Was.bCut[Side] ? 1.75 : 1.1) * (0.85 + 0.3 * Unit(Own))), Blunt = 0.62 + 0.3 * Unit(Mix(Own));
+				Line P;
+				std::vector<float> H, W;
+				for (const double Share : { 0.2, 0.36, 0.55 })
+				{
+					if ((Share == 0.36) == Was.bCut[Side]) continue; // (two where it is cut, one where it simply stops)
+					const double Up = std::pow(1.0 - std::pow(1.0 - Share, 2.2), Blunt), Broad = 0.5 + 0.5 * std::sqrt(1.0 - (1.0 - Share) * (1.0 - Share));
+					P.push_back(Lerp2(Was.P[End], Was.P[Next], Share * Reach / Long));
+					H.push_back(static_cast<float>(Up * Was.H[Next]));
+					W.push_back(static_cast<float>(Broad * Was.W[Next]));
+				}
+				if (Side == 1)
+				{
+					std::reverse(P.begin(), P.end());
+					std::reverse(H.begin(), H.end());
+					std::reverse(W.begin(), W.end());
+				}
+				const std::ptrdiff_t At = Side == 0 ? 1 : static_cast<std::ptrdiff_t>(Rn.P.size()) - 1;
+				Rn.P.insert(Rn.P.begin() + At, P.begin(), P.end());
+				Rn.H.insert(Rn.H.begin() + At, H.begin(), H.end());
+				Rn.W.insert(Rn.W.begin() + At, W.begin(), W.end());
+				Rn.W[Side == 0 ? 0 : Rn.W.size() - 1] = static_cast<float>(0.5 * Was.W[Next]);
+				Rn.bRound[Side] = true;
+			}
+		}
+		Runs = std::move(Ended);
+	}
+
 	/** The highest bank's rise above the ground here (0 off the banks). */
 	double Ground::Impl::BankAt(double X, double Y) const
 	{
@@ -1647,6 +1710,11 @@ namespace LandField
 		if (!Near) return 0.0;
 		double Best = 0.0;
 		const V2 P{ X, Y };
+		// (a bank with a rounded end, RoundBankEnds, by its nearest stretch alone, as it is swept: a stretch counts round its
+		// own ends too, and where the points lie a hand apart the higher ones stood over the lower. A run's stretches come one
+		// after the other in the list)
+		uint32_t Round = ~0u;
+		double Nearest = 1e9, Rounded = 0.0;
 		for (const uint32_t Id : *Near)
 		{
 			const BankSeg& S = BSegs[Id];
@@ -1654,6 +1722,20 @@ namespace LandField
 			double T;
 			const double D = SegDist(P, R.P[S.K], R.P[S.K + 1], T);
 			const double W = 0.5 * Lerp(R.W[S.K], R.W[S.K + 1], T);
+			const bool bRounded = R.bRound[0] || R.bRound[1];
+			if (bRounded)
+			{
+				if (S.Run != Round)
+				{
+					Best = std::max(Best, Rounded);
+					Round = S.Run;
+					Nearest = 1e9;
+					Rounded = 0.0;
+				}
+				if (D >= Nearest) continue;
+				Nearest = D;
+				Rounded = 0.0;
+			}
 			if (D >= W * BankEdge) continue;
 			const double High = Lerp(R.H[S.K], R.H[S.K + 1], T);
 			if (R.Shape.empty())
@@ -1666,9 +1748,11 @@ namespace LandField
 			const double Knee[2] = { Lerp(A.Knee[0], B.Knee[0], T), Lerp(A.Knee[1], B.Knee[1], T) };
 			// (its two sides differ: one or the other beside it, and round its end from one over to the other, with no step)
 			const double Over = D > 1e-9 ? 0.5 + 0.5 * Dot(P - R.P[S.K], Perp(Unit2(R.P[S.K + 1] - R.P[S.K]))) / D : 0.5;
-			Best = std::max(Best, Lerp(BankProfile(-D / W, High, Crest, Knee), BankProfile(D / W, High, Crest, Knee), Clamp01(Over)));
+			const double Rise = Lerp(BankProfile(-D / W, High, Crest, Knee), BankProfile(D / W, High, Crest, Knee), Clamp01(Over));
+			if (bRounded) Rounded = std::max(0.0, Rise);
+			else Best = std::max(Best, Rise);
 		}
-		return Best;
+		return std::max(Best, Rounded);
 	}
 
 	double Ground::Impl::BankNear(double X, double Y, double Reach) const
@@ -4747,6 +4831,8 @@ namespace LandField
 				Run R;
 				R.Kind = H.Kind;
 				R.Key = Hash(H.Key, static_cast<uint64_t>(K));
+				R.bCut[0] = !bNaturalA;
+				R.bCut[1] = !bNaturalB;
 				R.P = Resample(Dense, 2.0);
 				const double U1 = Unit(R.Key), U2 = Unit(Mix(R.Key));
 				// A hedgerow's bank 1.1 to 1.4 m high (a little more or less along it), 2.2 to 2.7 m across its foot; a lane's the same
@@ -4791,6 +4877,8 @@ namespace LandField
 					Run Thin;
 					Thin.Kind = R.Kind;
 					Thin.Key = R.Key;
+					Thin.bCut[0] = R.bCut[0];
+					Thin.bCut[1] = R.bCut[1];
 					const size_t Pts = R.P.size();
 					auto Keep1 = [&Thin, &R](size_t Q) {
 						Thin.P.push_back(R.P[Q]);
@@ -4803,8 +4891,9 @@ namespace LandField
 					{
 						size_t B = A + 1;
 						// Its ends (the tapers) at every point; elsewhere as far as 8 m while every point between stays within 20 cm of
-						// the line and its height and width within a few centimetres of straight.
-						while (A >= 1 && B + 2 < Pts && Len(R.P[B + 1] - R.P[A]) <= 8.0)
+						// the line and its height and width within a few centimetres of straight ("bankfaces": as far as 12 m, which
+						// pays for the rounder ends).
+						while (A >= 1 && B + 2 < Pts && Len(R.P[B + 1] - R.P[A]) <= (bBankFaces ? 12.0 : 8.0))
 						{
 							bool bFits = true;
 							const size_t C = B + 1;
@@ -4830,17 +4919,26 @@ namespace LandField
 				Runs.push_back(std::move(R));
 			}
 		}
-		if (bBankFaces) ShapeBanks();
-		BGrid.Init(-Band - 20.0, -Band - 20.0, FW + Band + 20.0, FH + Band + 20.0, 8.0);
-		for (size_t R = 0; R < Runs.size(); ++R)
-			for (size_t K = 0; K + 1 < Runs[R].P.size(); ++K)
-			{
-				BankSeg S;
-				S.Run = static_cast<uint32_t>(R);
-				S.K = static_cast<uint32_t>(K);
-				BGrid.Add(static_cast<uint32_t>(BSegs.size()), Runs[R].P[K], Runs[R].P[K + 1], 0.5 * BankEdge * std::max(Runs[R].W[K], Runs[R].W[K + 1]) + 0.1);
-				BSegs.push_back(S);
-			}
+		const auto FileBanks = [this]() {
+			BSegs.clear();
+			BGrid.Init(-Band - 20.0, -Band - 20.0, FW + Band + 20.0, FH + Band + 20.0, 8.0);
+			for (size_t R = 0; R < Runs.size(); ++R)
+				for (size_t K = 0; K + 1 < Runs[R].P.size(); ++K)
+				{
+					BankSeg S;
+					S.Run = static_cast<uint32_t>(R);
+					S.K = static_cast<uint32_t>(K);
+					BGrid.Add(static_cast<uint32_t>(BSegs.size()), Runs[R].P[K], Runs[R].P[K + 1], 0.5 * BankEdge * std::max(Runs[R].W[K], Runs[R].W[K + 1]) + 0.1);
+					BSegs.push_back(S);
+				}
+		};
+		FileBanks();
+		if (bBankFaces)
+		{
+			RoundBankEnds();
+			ShapeBanks();
+			FileBanks();
+		}
 		// The gates hang where they were cut (after the banks, so they stand on the ground the banks leave).
 		Inst.assign(static_cast<size_t>(Base::Count), {});
 		for (const GateAt& G : Gates)
@@ -6327,14 +6425,15 @@ namespace LandField
 	 * grass, fern and ivy with the earth broken out in places (most of all in a lane's side, where the carts rub), its foot
 	 * going over into the field's own colour with last year's leaves on it, so that no edge is ruled where the two meet.
 	 */
-	Col Ground::Impl::BankPaint(double X, double Y, double A, double Steep, bool bLane) const
+	Col Ground::Impl::BankPaint(double X, double Y, double A, double Steep, bool bLane, double Cut) const
 	{
 		const double Fine = Noise(X / 1.3, Y / 1.3, Seed ^ 0x33), Broad = Noise(X / 6.0, Y / 6.0, Seed ^ 0x34);
 		if (A > 1.0) return Mixed(GroundColour(X, Y), HedgeFoot, 0.3 + 0.2 * Fine);
-		if (A < BankTop + 0.05) return Varied(Mixed(HedgeFoot, BrambleGreen, 0.45 + 0.5 * Fine), 0.92 + 0.1 * Broad, 0.0);
+		if (A < BankTop + 0.05) return Varied(Mixed(Mixed(HedgeFoot, BrambleGreen, 0.45 + 0.5 * Fine), Varied(Earth, 0.72, 0.02), Cut * Clamp01(0.5 + 0.5 * Fine)), 0.92 + 0.1 * Broad, 0.0);
 		// (a face turned to the sun is lit as the field is not, and its weeds stand in their own shade: painted a little darker)
 		const Col Green = Mixed(Varied(Mixed(BankGrass, Fern, 0.35 + 0.6 * Fine), 0.86, 0.0), HedgeFoot, 0.35 + 0.4 * Broad);
-		const double Bare = Smooth(-0.05, 0.45, Broad + 0.4 * Fine + 0.05 * (Steep - 2.5)) * (bLane ? 0.75 : 0.35);
+		// (where it was cut, "Cut" to 1, its earth is broken out all the way up)
+		const double Bare = std::max(Smooth(-0.05, 0.45, Broad + 0.4 * Fine + 0.05 * (Steep - 2.5)) * (bLane ? 0.75 : 0.35), Cut * Clamp01(0.62 + 0.5 * Fine));
 		const Col Face = Mixed(Green, Varied(Earth, 0.72 + 0.14 * Fine, 0.02), Bare);
 		return bLane ? Face : Mixed(Face, GroundColour(X, Y), 0.25);
 	}
@@ -9570,8 +9669,12 @@ namespace LandField
 		{
 			std::vector<Section> Secs, FarSecs;
 			double SinceFar = 1e9;
+			const size_t LastOf = Rn.P.size() - 1;
 			for (size_t K = 0; K < Rn.P.size(); ++K)
 			{
+				double Cut = 0.0;
+				for (int Side = 0; Side < 2; ++Side)
+					if (Rn.bRound[Side] && Rn.bCut[Side]) Cut = std::max(Cut, Smooth(1.7, 0.4, Len(Rn.P[K] - Rn.P[Side == 0 ? 0 : LastOf])));
 				const V2 Way = Unit2(Rn.P[std::min(K + 1, Rn.P.size() - 1)] - Rn.P[K > 0 ? K - 1 : 0]), N = Perp(Way);
 				const double Half = 0.5 * Rn.W[K], High = Rn.H[K];
 				Section S;
@@ -9601,7 +9704,7 @@ namespace LandField
 						// (a hedge bank mostly grass and weeds over its earth: the second cut's read as bare clay)
 						C = Mixed(C, Earth, Clamp01(0.25 * Steep - 0.15 + 0.3 * N1) * (Rn.Kind == HkLaneBank ? 1.0 : 0.35));
 					}
-					if (bBankFaces) C = BankPaint(Q.X, Q.Y, A, High / std::max(0.3, 0.35 * Half), Rn.Kind == HkLaneBank);
+					if (bBankFaces) C = BankPaint(Q.X, Q.Y, A, High / std::max(0.3, 0.35 * Half), Rn.Kind == HkLaneBank, Cut);
 					if (A <= 1.0) C = Gritted(C, Q.X, Q.Y);
 					// (under snow the bank holds it on its top and gentle sides; thinner at the hedge's foot, where the hedge
 					// took the fall, and on a lane bank's steep face, the earth showing through in streaks)
@@ -9629,7 +9732,7 @@ namespace LandField
 				Secs.push_back(S);
 				// The far level: a ridge (its foot, its crest a little low, its foot) every 8 m or so.
 				if (K > 0) SinceFar += Len(Rn.P[K] - Rn.P[K - 1]);
-				if (SinceFar >= 8.0 || K + 1 == Rn.P.size())
+				if (SinceFar >= 8.0 || K + 1 == Rn.P.size() || (Rn.bRound[0] && K == 1) || (Rn.bRound[1] && K + 2 == Rn.P.size()))
 				{
 					SinceFar = 0.0;
 					Section F;
