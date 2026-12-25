@@ -39,7 +39,7 @@ import { TWO, twoOceansOn } from './twooceans';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, tasteOf, type Opening } from './opening';
 import { OWN_OP, choosesOwn, friendCalls, isOwnOp, nerveDealt, ownOps, passOver } from './ownwars';
-import { HITBACK, hitBackOn, hitBackWatch } from './hitback';
+import { HITBACK, attackedBy, hitBackOn, hitBackWatch } from './hitback';
 import { interceptEffort } from './intercepts';
 import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
@@ -1351,7 +1351,6 @@ export function attackMembers(g: Game, nat: string, skip?: FrontOpts['skip']): (
   return (c) => on.some((f) => M.counts(c, f)) || idle.some((f, k) => stood[k].has(c.reg) && M.counts(c, f));
 }
 
-
 /**
  * Armies under attack hit back (release 2, hitback.ts): true where a staff that would not open a general offensive on
  * a front by its usual odds opens one all the same: the reading is what it takes to keep one going, the staff has
@@ -1365,6 +1364,7 @@ function thinLine(g: Game, nat: string, f: Front, T: Temper): boolean {
   hitBackWatch.tell?.({ turn: g.turn, nat, what: 'opened', enemy: f.key, ratio: f.ratio, places });
   return true;
 }
+
 /**
  * A front between offensives (the design director's 11:41Z of 22 November 2026, on Hengyang's fall in month 67 of
  * one war in six): by the book, a front whose offensive is on, that the record's line shuts for the month but still
@@ -1627,7 +1627,7 @@ export function probing(g: Game, nat: string): { enemies: Set<string>; odds: num
       const at = flag(g, `st:probe:${nat}:${e}`);
       const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
       if (step) { enemies.add(e); k = Math.max(k, step); }
-      else if (hitBackOn(g) && (g.nations[e].lastFight[nat] ?? 0) > 0) { enemies.add(e); k = Math.max(k, 1); (hit ??= new Set()).add(e); }
+      else if (hitBackOn(g) && attackedBy(g, nat, e)) { enemies.add(e); k = Math.max(k, 1); (hit ??= new Set()).add(e); }
       if (g.flags.openings === 1 && OPENINGS.atWar.local) {
         const O = openingFor(g, nat, { enemies: [e] });
         if (O) { (seen ??= new Map()).set(e, O); if (!step) { enemies.add(e); k = Math.max(k, 1); } }

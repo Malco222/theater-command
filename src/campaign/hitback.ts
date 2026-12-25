@@ -47,6 +47,11 @@ export const HITBACK = data as unknown as { places: number };
 /** The rule is in play in this campaign. */
 export const hitBackOn = (g: Game): boolean => g.flags.open === 1 && g.flags.hitback === 1;
 
+/** True where `e` has attacked `nat` in the war they are fighting now: a battle, or ground of his walked into. (A battle of an earlier war between the two, before a peace, does not count.) */
+export function attackedBy(g: Game, nat: string, e: string): boolean {
+  const last = g.nations[e]?.lastFight[nat] ?? 0;
+  return last > 0 && last >= Math.max(g.flags[`war:${nat}:${e}`] ?? 0, g.flags[`war:${e}:${nat}`] ?? 0);
+}
 /** The Options switch. (The rule keeps no notes of its own: an offensive it opened is the staff's like any other.) */
 export function setHitBack(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1) return false;
