@@ -151,7 +151,7 @@
 	},
 	"shipLightGuns": {
 		"_what": "A ship's light guns at the aircraft, at sea and under an air battle (Battle/ShipGunSound.h). Each size its own takes; on false: every one of them plays air.gunsByCalibre.cannon, as today. aa40: 37 to 40 mm, the pom-pom too (a real Bofors aboard a destroyer); aa25: the 25 mm (the same shots, a little quicker and closer together: no recording of one was found); aa20: the guns of the 25 mm's slot whose rounds leave slower than aa20Under metres a second. part: where a take's firing ends and the next is due, the rest is its ring.",
-		"on": false,
+		"on": true,
 		"family": "sea_light_guns",
 		"reach": 4500,
 		"fadeOut": 0.35,
