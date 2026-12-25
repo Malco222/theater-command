@@ -281,9 +281,10 @@ describe('the price of houses and walls in real stone and wood under two eyes (s
     // (a tile's sheds, garden walls and bridges)
     expect(all[0]).toBe('LandBuilt');
     // (every kind of house LandField names, as the field's instanced parts are named)
-    const named = field.match(/static const char\* const Kinds\[11\] = \{ ([^}]+) \};/);
+    // (but "South", Italy's and Greece's own since the row southhouses: these two pieces fly at Vinnitsa, which has none)
+    const named = field.match(/static const char\* const Kinds\[1[12]\] = \{ ([^}]+) \};/);
     expect(named).not.toBeNull();
-    const houses = [...new Set(named![1].split(',').map((k: string) => k.trim().replace(/"/g, '')))];
+    const houses = [...new Set(named![1].split(',').map((k: string) => k.trim().replace(/"/g, '')))].filter((k) => k !== 'South');
     expect(houses).toHaveLength(9);
     expect(all.slice(1, 10)).toEqual(houses.map((k: string) => `LandThing_${k}`));
     expect(field).toContain('M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);');
