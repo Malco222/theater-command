@@ -65,7 +65,11 @@ describe('an air battle reads each aircraft\'s model file once a shape (tc.Speed
       expect(body, name).not.toContain('LoadFileToArray');
     }
     const bay = reader(source, 'TakeBay');
-    expect(bay).toMatch(/if \(!BayOf\(Kind, File, Parts, Part\)\s*\|\| Part\.Num\(\) == 0 \|\| Part\.Num\(\) > Made\.Vertices\.Num\(\) \|\| Shape\.Points\.Num\(\) != Made\.Vertices\.Num\(\)\)/);
+    expect(bay).toMatch(/if \(!BayOf\(Kind, File, Parts, PartOfPoint\)\s*\|\| PartOfPoint\.Num\(\) == 0 \|\| PartOfPoint\.Num\(\) > Made\.Vertices\.Num\(\) \|\| Shape\.Points\.Num\(\) != Made\.Vertices\.Num\(\)\)/);
+    // (the list of each point's part is not called Part: the loop over the file's parts below has a Part of its own, and
+    // the Mac's compiler refuses a name that hides another, -Wshadow -Werror; the cloud's trial does not build this reader)
+    expect(bay).not.toMatch(/TArray<int32> Part\b/);
+    expect(bay.match(/const TSharedPtr<FJsonObject> Part = /g)).toHaveLength(1);
     expect(bay).not.toContain('LoadFileToString');
     expect(bay).not.toContain('FJsonSerializer::Deserialize');
     // (the keeper's own line, the five and the bay's reader: nobody else is handed a kept text)

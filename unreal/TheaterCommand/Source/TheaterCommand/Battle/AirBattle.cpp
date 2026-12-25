@@ -7292,9 +7292,9 @@ namespace AirParts
 		// found in its text, no longer the whole file built into a tree for them)
 		TSharedPtr<FJsonObject> File;
 		const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
-		TArray<int32> Part;
-		if (!BayOf(Kind, File, Parts, Part)
-			|| Part.Num() == 0 || Part.Num() > Made.Vertices.Num() || Shape.Points.Num() != Made.Vertices.Num())
+		TArray<int32> PartOfPoint;
+		if (!BayOf(Kind, File, Parts, PartOfPoint)
+			|| PartOfPoint.Num() == 0 || PartOfPoint.Num() > Made.Vertices.Num() || Shape.Points.Num() != Made.Vertices.Num())
 		{
 			return;
 		}
@@ -7342,13 +7342,13 @@ namespace AirParts
 		for (int32 T = 0; T + 2 < Shape.Triangles.Num(); T += 3)
 		{
 			const int32 A = Shape.Triangles[T];
-			const int32 First = A < Part.Num() ? Part[A] : 0;
+			const int32 First = A < PartOfPoint.Num() ? PartOfPoint[A] : 0;
 			const int32* Piece = PieceOfPart.Find(First);
 			bool bOne = Piece != nullptr;
 			for (int32 C = 1; C < 3 && bOne; ++C)
 			{
 				const int32 Corner = Shape.Triangles[T + C];
-				bOne = (Corner < Part.Num() ? Part[Corner] : 0) == First;
+				bOne = (Corner < PartOfPoint.Num() ? PartOfPoint[Corner] : 0) == First;
 			}
 			if (!bOne)
 			{
