@@ -403,7 +403,7 @@ int main(int Argc, char** Argv)
 	By.SunUp = Ask.Of("sunup", 32.0) * Deg;
 	FleetSea::Numbers Nums;
 	FleetSea::NumbersOf(Sea, By, Rows, Columns, Nums);
-	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 0.75 * Sea.Significant());
+	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 1.2 * Sea.Significant()); // (as Battle/FleetSea.cpp)
 	// The ship: Away metres off along the line of sight (or the middle of the picture), her heading, her speed; she has
 	// come a long way, turning a little where "turn" says.
 	const double Away = Ask.Of("away", 600.0), Speed = Ask.Of("speed", 15.0), Aside = Ask.Of("aside", 0.0);
@@ -662,7 +662,7 @@ int main(int Argc, char** Argv)
 		{
 			Point& P = Points[static_cast<size_t>(R * (Columns + 1) + K)];
 			const float2 Uv(static_cast<float>(K) / static_cast<float>(Columns), static_cast<float>(R) / static_cast<float>(Rows));
-			P.Rest = Fns.Rest(Uv, Num(FN::Fan0), Num(FN::Fan1));
+			P.Rest = Fns.Rest(Uv, Num(FN::Fan0), Num(FN::Fan1), Num(FN::Foot));
 			const float3 Push = Fns.Push(P.Rest, Fns.Apart(Uv, Num(FN::Fan0), Num(FN::Fan1)), Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Cells), Place[0], Place[1], Place[2], Place[3]);
 			P.At = float3(P.Rest.x + Push.x * Bump, P.Rest.y + Push.y * Bump, Push.z * Bump);
 			P.At.z += Fns.Heaped(float2(P.At.x, P.At.y), Fns.Apart(Uv, Num(FN::Fan0), Num(FN::Fan1)), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Shape0, Shape1);

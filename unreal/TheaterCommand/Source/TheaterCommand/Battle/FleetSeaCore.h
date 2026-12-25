@@ -12,7 +12,7 @@ namespace FleetSea
 {
 	enum class Number : int
 	{
-		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Count
+		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Foot, Count
 	};
 	inline constexpr int NumberCount = static_cast<int>(Number::Count);
 	/** The parameter's name in the material. */
