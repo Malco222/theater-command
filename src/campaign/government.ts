@@ -1752,7 +1752,7 @@ function progressOf(g: Game, d: Directive): string {
   if (isHeld(g, d)) return alarmWords(GOV.directives.alarm.aside, { PLACE: inPeril(g, g.nations[d.nat]) });
   if (d.kind === 'raise') return `The army stands at ${armyCount(g, d.nat)} of ${d.target} divisions, in the field or forming.`;
   if (d.kind === 'trade') { const k = dealsOf(g, d.nat).length; return `You have ${k === 0 ? 'no trade agreements' : k === 1 ? 'one trade agreement' : `${k} trade agreements`}: one more is asked for. Open Trade to sign it.`; }
-  if (d.kind === 'build') return `You have ${civicCount(g, d.nat)} buildings standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`;
+  if (d.kind === 'build') { const k = civicCount(g, d.nat); return `You have ${k === 0 ? 'no buildings' : k === 1 ? 'one building' : `${k} buildings`} standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`; }
   if (d.kind === 'agent') { const k = agentsOf(g, d.nat).length; return `You have ${k === 0 ? 'no agents' : k === 1 ? 'one agent' : `${k} agents`}: one more is asked for. Open the secret service to recruit one.`; }
   if (d.kind === 'spare') { const lost = (d.lost ?? 0) + menLostSince(g, d.nat, d.seen ?? -1); return `The army has lost ${lost.toLocaleString('en-US')} men in battle since the order came: the cabinet will stand for ${(d.target ?? 0).toLocaleString('en-US')}.`; }
   const r = g.regions[d.region!];

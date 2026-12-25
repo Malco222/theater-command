@@ -20,7 +20,7 @@ import { atWar, createGame, declareWar } from '../src/campaign/game';
 import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { prizeOf, townSize } from '../src/campaign/towns';
+import { prizeOf, townName, townSize } from '../src/campaign/towns';
 import type { AirReport, BattleReport, Game, Headline, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -284,6 +284,25 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].figures).toEqual([{ n: '2', label: 'submarines lost' }]);
     expect(rows[0].line).toBe('Polish aircraft sink 1 German submarine. British aircraft sink 1 German submarine.');
+  });
+});
+
+describe('a new corps is told once (Sweden, January 1940; 25 December 2026)', () => {
+  it('as a delivery, where it stands now, and the plain sentence is not said again; one that tells more is', () => {
+    const month = (told: string) => {
+      const g = game(), c = g.corps.find((x) => x.nat === ME && !x.dead)!, [formed, stands] = home(g), mark = monthMark(g, ME);
+      c.name = 'XCIX Corps'; c.reg = stands.id;
+      mark.orders.push({ id: 987654, what: 'corps', label: 'infantry corps', plural: 'infantry corps', mark: 'inf', name: c.name, region: formed.id, unit: true });
+      news(g, { kind: 'info', text: told.replace('@', formed.name), nat: ME, region: formed.id });
+      const m = card(g, mark);
+      return { ready: m.home.filter((x) => / ready$/.test(x.text)).map((x) => `${x.count} ${x.text}, ${x.place}`), said: m.also.filter((x) => /XC(?:IX|VIII) Corps/.test(x)), stands: townName(stands) };
+    };
+    const plain = month('XCIX Corps has finished forming at @ and is ready for orders.');
+    expect(plain.ready).toEqual([`1 infantry corps ready, ${plain.stands}`]);
+    expect(plain.said).toEqual([]);
+    expect(month('XCIX Corps has finished forming at @, the nearest place with room to Batavia, and is ready for orders.').said).toHaveLength(1);
+    expect(month('XCIX Corps has finished forming at @ and is ready for orders. Veterans of I Corps are in its ranks.').said).toHaveLength(1);
+    expect(month('XCVIII Corps has finished forming at @ and is ready for orders.').said).toHaveLength(1); // (no delivery names it)
   });
 });
 

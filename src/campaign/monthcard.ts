@@ -2142,6 +2142,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const m = CIVIC_NEWS.exec(h.text);
     if (m) civicNews.set(`${m[1].toLowerCase()}|${m[2]}`, { h, verb: m[3], title: !!m[4] });
   }
+  const raised = new Set<string>(); // the corps the box says are ready, by name
   for (const o of mark.orders) {
     if (still.has(o.id)) continue;
     if (o.what === 'civic') {
@@ -2169,6 +2170,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       if (!done.some((x) => x.bare && x.text === text && x.place === place)) done.push({ sign: o.mark, count: 1, text, place, region: o.region, bare: true });
       continue;
     }
+    if (c) raised.add(c.name);
     group(done, o.mark, o.unit ? `${o.label}|${o.plural}|ready` : `${o.label}|${o.plural}|finished`, c ? c.reg : o.region, false);
   }
   for (const c of cityOrders(g, me)) {
@@ -2208,6 +2210,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const built = h.kind === 'info' ? /^The (anti-aircraft guns|airfields|searchlights) at (.+) are (?:in place|ready): level \d+\.$/.exec(h.text) : null;
     // (The headline gives a place its article, "at the Ruhr": the delivery row has the bare name.)
     if (built && card.home.some((x) => x.bare && x.region !== undefined && g.regions[x.region]?.name === built[2].replace(/^the /, '') && x.text.toLowerCase().startsWith(built[1]))) { used.add(h); continue; }
+    // (A quiet month in Sweden said "1 infantry corps ready, Gothenburg" and under it "XI Corps has finished forming at
+    // Stockholm and is ready for orders", the same corps: it had marched on to where he sends the new ones. The plain
+    // sentence is not said a second time; one that tells more, of the veterans in it or of a place that was full, is.)
+    const formedAt = h.kind === 'info' ? /^(.+) has finished forming at [^,]+ and is ready for orders\.$/.exec(h.text) : null;
+    if (formedAt && raised.has(formedAt[1])) { used.add(h); continue; }
     // (An empty store is told by its own line, below: the rules' news of it is not said twice.)
     if (h.kind === 'info' && dry.some((d) => d.news.test(h.text))) { used.add(h); continue; }
     if (h.kind === 'info') news.push(h);

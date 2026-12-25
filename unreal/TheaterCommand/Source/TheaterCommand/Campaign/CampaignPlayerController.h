@@ -996,7 +996,7 @@ public:
 	 * each in turn and puts a new army in his hand. The plate is said once nothing else holds the screen.
 	 */
 	void ShowReady();
-	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil; }
+	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil && !IsMonthNoticeHeld(); }
 	const TArray<FReadyUnit>& GetReadyUnits() const { return ReadyUnits; }
 	/**
 	 * (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026: "waits behind a button".) In a month whose enemy's moves
@@ -1042,6 +1042,8 @@ public:
 	FText GetRulesNote() const;
 	/** A line of news for the player, shown for a few seconds. Empty when there is none. */
 	FText GetNotice() const;
+	/** The month's own first words wait while its report lies open: they had covered the report's last rows. */
+	bool IsMonthNoticeHeld() const;
 	/** (Brian's memorial card) The plate for the capital ships just lost, and how far it is shown (0 none, 1 whole: it fades in and out). */
 	const FMemorialShow& GetMemorial() const { return Memorial; }
 	float GetMemorialShown() const;
@@ -2582,6 +2584,8 @@ private:
 
 	FString NoticeText;
 	double NoticeUntil = 0.0;
+	int32 MonthSaid = -1; // the notice that said the month's own first words (IsMonthNoticeHeld), and how long it still has to stand
+	double MonthNoticeLeft = 0.0;
 	// (release 2, tc.UI.DispatchLog) what the notice line has said lately, oldest first, each with the month it was said in
 	struct FKeptNotice
 	{

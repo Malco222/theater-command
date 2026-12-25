@@ -2501,6 +2501,7 @@ void ACampaignPlayerController::EnterCampaign()
 	ReadyUnits.Reset(); // (new units ready: nor a READY plate of the campaign left)
 	bReadyDue = false;
 	ReadySaid = -1;
+	MonthSaid = -1;
 	// ---- (end release 2)
 	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Nor the stops
 	// picked for a tour, the nudge on END THE MONTH or the eye's calm travel of the war just left; and where the war left
@@ -10475,6 +10476,19 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// a key or a click asks it to stop, and the next month's end is pressed when it falls due.
 	TickQuietRun();
 	// ---- (end release 2)
+	// The month's own note (its date, the stores and the men that run short, the units ready) waits while the report lies
+	// open, which it had covered at its foot, and stands for what was left of its time, four seconds at least, once it is
+	// put away. Any sentence said since, an answer to a press on the report among them, is shown over it as before.
+	if (IsMonthNoticeHeld())
+	{
+		const double HeldNow = FPlatformTime::Seconds();
+		MonthNoticeLeft = MonthNoticeLeft > 0.0 ? MonthNoticeLeft : FMath::Max(NoticeUntil - HeldNow, 4.0);
+		NoticeUntil = HeldNow + MonthNoticeLeft;
+	}
+	else
+	{
+		MonthNoticeLeft = 0.0;
+	}
 	// (Ruling 64.) The month's card, once nothing else has the screen.
 	if (bMonthCardDue && !Newsreel.bOn && Announcements.Num() == 0 && !IsPageBarred())
 	{
@@ -19691,6 +19705,7 @@ void ACampaignPlayerController::SayReady()
 	ReadyHeading = ReadyUnits.Num() == 1 ? FString(TEXT("READY FOR ORDERS")) : FString::Printf(TEXT("READY FOR ORDERS  \u00B7  %d NEW"), ReadyUnits.Num());
 	Notify(FString::Join(Lines, TEXT("\n")), 8.0 + 3.0 * FMath::Min(ReadyUnits.Num(), 3));
 	ReadySaid = NoticesSaid;
+	MonthSaid = NoticesSaid;
 	ReadyNext = 0;
 }
 
@@ -20117,6 +20132,7 @@ void ACampaignPlayerController::FinishMonth()
 	{
 		SayReady(); // (release 2, new units ready: a picture has the plate at once)
 	}
+	MonthSaid = Month.Fallen.IsEmpty() && !QuietRun.bPassing ? NoticesSaid : -1; // (the month's own words wait while its report lies open)
 }
 
 // ---- (release 2, tc.UI.MomentBanner; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and get really immersed in it")
@@ -20635,7 +20651,13 @@ FText ACampaignPlayerController::GetDispatches() const
 
 FText ACampaignPlayerController::GetNotice() const
 {
-	return FPlatformTime::Seconds() < NoticeUntil ? FText::FromString(NoticeText) : FText::GetEmpty();
+	return FPlatformTime::Seconds() < NoticeUntil && !IsMonthNoticeHeld() ? FText::FromString(NoticeText) : FText::GetEmpty();
+}
+
+// (Brian's Mac, the night of 25 December 2026: five lines of the month's own note lay over the last rows of its report.)
+bool ACampaignPlayerController::IsMonthNoticeHeld() const
+{
+	return bPageOpen && Page.Month.bValid && MonthSaid >= 0 && MonthSaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil;
 }
 
 FText ACampaignPlayerController::GetDateText() const
