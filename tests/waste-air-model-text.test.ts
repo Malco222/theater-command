@@ -117,7 +117,7 @@ describe('an air battle reads each aircraft\'s model file once a shape (tc.Speed
       expect(text).not.toMatch(/CoreMinimal|FString|TArray|UE_LOG/);
     }
     expect([...header.matchAll(/#include [<"]([^>"]+)[>"]/g)].map((line) => line[1])).toEqual(['cstddef', 'string', 'vector']);
-    expect([...body.matchAll(/#include [<"]([^>"]+)[>"]/g)].map((line) => line[1])).toEqual(['ModelText.h']);
+    expect([...body.matchAll(/#include [<"]([^>"]+)[>"]/g)].map((line) => line[1])).toEqual(['Battle/ModelText.h']);
     expect(body).toContain('return Times == 1 && Exact == 1 ? Found::One : Found::Unsure;');
     expect(body).toContain('bExact = bExact && C == Key[K];');
   });
