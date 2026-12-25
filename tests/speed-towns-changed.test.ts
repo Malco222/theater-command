@@ -26,7 +26,7 @@ const tools = 'unreal/TheaterCommand/Tools/speed_night';
 const night: string = readFileSync(`${tools}/night-speed.sh`, 'utf8');
 const steps: string[] = readFileSync(`${tools}/open_war/towns-changed.steps.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'));
 
-type How = { on: boolean; says?: 'on' | 'off'; line?: boolean; laid?: number; spare?: boolean; raise?: number; extra?: boolean; drift?: number };
+type How = { on: boolean; says?: 'on' | 'off'; line?: boolean; laid?: number; spare?: boolean; raise?: number; extra?: boolean; drift?: number; calm?: boolean };
 
 /** A made-up flight of the step file in the game's own words. */
 function flown(how: How): string {
@@ -71,9 +71,13 @@ function flown(how: How): string {
       if (how.extra) { const c = built(2); frame(c + 20, [['ShowBuildings', c + 3], ['BuildTowns', c]]); }
     } else if (verb === 'end-month') {
       at += 9000;
-      const a = built(10);
-      frame(a + 30, [['ShowWrecked', a + 4], ['BuildTowns', a]]);
-      after();
+      // (as the rules play them: Germany's month of January 1944 wrecks no works and builds no town again; America's
+      // first of March 1942, the sitting's last, wrecks one)
+      if (k === steps.lastIndexOf('end-month') && !how.calm) {
+        const a = built(10);
+        frame(a + 30, [['ShowWrecked', a + 4], ['BuildTowns', a]]);
+        after();
+      } else frame(310, [['ShowWar', 300]]);
     }
     at += 1500;
     say(`Steps: ${k + 1} (line ${13 + 2 * k}) ${verb} ${target}: ${verb === 'load' ? 'does' : 'view'}`);
@@ -95,7 +99,7 @@ describe('what building the towns again costs, and what only the changed squares
     const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
     expect(list).not.toBeNull();
     expect(list![1]).not.toContain('speed-townschanged');
-    expect(night).toMatch(/^#   speed-townschanged 9 min  BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-townschanged 13 min BY NAME ONLY/m);
     const body = night.slice(night.indexOf('townschanged() {'), night.indexOf('\n# the stops while the fine ground of a new part of the world is modelled'));
     expect(body.length).toBeGreaterThan(400);
     expect(body.match(/\bfly /g)).toHaveLength(1);
@@ -107,29 +111,39 @@ describe('what building the towns again costs, and what only the changed squares
     // (flights that priced nothing are not marked as flown)
     expect(body).toContain('case "$r" in *"NO READING"*) c=1;; esac');
     // (the unpacked wars do not stay on the Mac's disk)
-    expect(body).toContain('rm -f "$O/towns/"*-late-war.json');
+    expect(body).toContain('rm -f "$O/towns/"*-late-war.json "$O/towns/usa-1942-03-landings-on.json"');
+    // (four wars and two months: a launch has nine minutes for them)
+    expect(body).toContain('fly "$D/tool/timed.sh" "$n" 540 take');
     const asks = night.slice(night.indexOf('  speed-townschanged) if'), night.indexOf('  speed-openwar) if'));
     expect(asks).toContain('if ! has "tc.Speed.TownsChanged" Campaign/CampaignMapActor.cpp; then out "$n"');
     expect(asks).toContain('else once "$NOW$n" townschanged "$n"; fi;;');
+    // (and only from a tree that has the war whose month wrecks a works)
+    expect(asks).toContain('elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n"');
   });
 
-  it('opens three wars in one sitting and plays a month, from saved wars the piece unpacks, the same place looked at each time', () => {
+  it('opens four wars in one sitting and plays two months, from saved wars the piece unpacks, the same place looked at each time', () => {
     const verbs = steps.map((l) => l.split('\t')[0]);
-    expect(verbs.filter((v) => v === 'load')).toHaveLength(3);
+    expect(verbs.filter((v) => v === 'load')).toHaveLength(4);
     expect(verbs[0]).toBe('load');
-    expect(verbs.filter((v) => v === 'end-month')).toHaveLength(1);
-    expect(verbs[verbs.indexOf('end-month') + 1]).toBe('close');
+    expect(verbs.filter((v) => v === 'end-month')).toHaveLength(2);
+    verbs.forEach((v, k) => { if (v === 'end-month') expect(verbs[k + 1]).toBe('close'); });
+    // (the second month is the one that surely changes a town: America's first of March 1942 wrecks a works at Kiev,
+    // by the rules played in the cloud; Germany's of January 1944 wrecks none)
+    expect(steps[steps.lastIndexOf('end-month') - 3]).toBe('load\tusa-1942-03-landings-on.json\tdoes');
+    expect(steps[steps.lastIndexOf('end-month') - 1]).toBe('look-at\tKiev near');
+    expect(steps.slice(-2)).toEqual(['look-at\tKiev near', 'look-at\tKiev far']);
     const body = night.slice(night.indexOf('townschanged() {'), night.indexOf('towns_once() {'));
     for (const line of steps.filter((l) => l.startsWith('load\t'))) {
       const [, file, word] = line.split('\t');
       expect(word).toBe('does');
-      const folder = body.includes(`"$MONTHS/${file.replace('.json', '')}"`) ? 'month_wait' : body.includes(`"$OPENWAR/${file.replace('.json', '')}"`) ? 'open_war' : '';
+      const folder = body.includes(`"$MONTHS/${file.replace('.json', '')}"`) ? 'speed_night/month_wait' : body.includes(`"$OPENWAR/${file.replace('.json', '')}"`) ? 'speed_night/open_war'
+        : body.includes(`"$T/pacific_run/saves/${file.replace('.json', '')}"`) ? 'pacific_run/saves' : '';
       expect(folder, file).not.toBe('');
-      expect(existsSync(`${tools}/${folder}/${file}.gz`), file).toBe(true);
+      expect(existsSync(`${tools}/../${folder}/${file}.gz`), file).toBe(true);
     }
     // (near for the plots and yards, far for the towns' far form; after every war and after the month)
     const looks = steps.filter((l) => l.startsWith('look-at\t')).map((l) => l.split('\t')[1]);
-    expect(new Set(looks)).toEqual(new Set(['Berlin near', 'Berlin middle', 'Berlin far']));
+    expect(new Set(looks)).toEqual(new Set(['Berlin near', 'Berlin middle', 'Berlin far', 'Kiev near', 'Kiev far']));
     steps.forEach((l, k) => { if (l.startsWith('load\t') || l === 'close') expect(steps[k + 1], l).toBe('look-at\tBerlin near'); });
   });
 
@@ -144,14 +158,19 @@ describe('what building the towns again costs, and what only the changed squares
     // (a later war: a long frame each)
     expect(out).toMatch(/   step 5, load ger-1944-01-late-war\.json: 2 buildings\n(.*\n){2}                  SPARES 113 ms; its long frame's BuildTowns off 24\d, on 13\d, inside LayOutWar; /);
     expect(out).toMatch(/SPARES 111 ms; its long frame's BuildTowns off 24\d, on 13\d, inside ShowBuildings; /);
-    // (in play: a works wrecked as the month ends)
-    expect(out).toMatch(/   step 7, end-month: 1 building\n(.*\n){2}                  SPARES 13\d ms; its long frame's BuildTowns off 24\d, on 11\d, inside ShowWrecked; /);
+    // (in play: a works wrecked as the second month ends; the first month changes no town and has no building)
+    expect(out).not.toContain('   step 7, end-month');
+    expect(out).toMatch(/   step 17, end-month: 1 building\n(.*\n){2}                  SPARES 13\d ms; its long frame's BuildTowns off 24\d, on 11\d, inside ShowWrecked; /);
     expect(out).toContain('== step 1, load ger-1943-09-late-war.json: its 2 buildings together 497 ms off, 273 on: SPARES 224 ms');
-    expect(out).toMatch(/== step 7, end-month: its building 248 ms off, 11\d on: SPARES 13\d ms/);
-    expect(out).toMatch(/== SO, the whole sitting after its launch: the towns' buildings take 173\d ms of the game thread off and 93\d on: SPARES 80\d ms/);
+    expect(out).toContain('== step 14, load usa-1942-03-landings-on.json: its 2 buildings together 497 ms off, 273 on: SPARES 224 ms');
+    expect(out).toMatch(/== step 17, end-month: its building 24\d ms off, 11\d on: SPARES 13\d ms/);
+    expect(out).toMatch(/== SO, the whole sitting after its launch: the towns' buildings take 223\d ms of the game thread off and 120\d on: SPARES 102\d ms/);
+    // (which month's end priced anything is said in so many words)
+    expect(out).toContain('   the months played: step 7 changed no town and built none (it prices nothing); step 17 built the towns again\n');
+    expect(out).not.toContain("NO MONTH'S END BUILT THE TOWNS AGAIN");
     // (what no log told before: how a building splits)
     expect(out).toMatch(/   a building on average, the switch off: 24\d ms: raising 9\d, summing 0, laying 554 of 554 squares 140, grounds, flags and lights 12/);
-    expect(out).toMatch(/   a building on average, the switch on : 13\d ms: raising 9\d, summing 4, laying 82 of 554 squares 21, grounds, flags and lights 12/);
+    expect(out).toMatch(/   a building on average, the switch on : 13\d ms: raising 9\d, summing 4, laying 85 of 554 squares 22, grounds, flags and lights 12/);
     expect(out).not.toContain('THE RAISING DIFFERS');
     expect(out).toContain("   TO LOOK AT: the steps' pictures of t-2 beside t-1's, step for step");
     expect(out).not.toContain('NO READING');
@@ -180,7 +199,12 @@ describe('what building the towns again costs, and what only the changed squares
   it('says NO READING where nothing was priced', () => {
     expect(read(four({ line: false }, { line: false }))).toMatch(/: NO READING: no flight writes the line "Towns built in" \(a game without the switch's commit, or no campaign table was laid\)/);
     expect(read(four({}, { says: 'off' }))).toMatch(/: NO READING: THE SWITCH DID NOT HOLD in t-2 \(asked on, the game says off\)/);
-    expect(read(four({}, { laid: 554 }))).toMatch(/: NO READING: WITH THE SWITCH ON EVERY SQUARE WAS STILL LAID AGAIN \(554 of 554 in each of 14 buildings after the launch's own\)/);
+    expect(read(four({}, { laid: 554 }))).toMatch(/: NO READING: WITH THE SWITCH ON EVERY SQUARE WAS STILL LAID AGAIN \(554 of 554 in each of 18 buildings after the launch's own\)/);
+    // (no month's end changed a town: the wars' openings are still priced, and it is said that the months are not)
+    const calm = read(four({ calm: true }, { calm: true }));
+    expect(calm).toContain("   the months played: step 7 changed no town and built none (it prices nothing); step 17 changed no town and built none (it prices nothing)\n   NO MONTH'S END BUILT THE TOWNS AGAIN in these flights: what the switch spares at a month's end is not told here, only at a war's opening\n");
+    expect(calm).toMatch(/== SO, the whole sitting after its launch: .*: SPARES \d+ ms/);
+    expect(calm).not.toContain('NO READING');
     // (the flights with the switch were not begun, the night being over)
     const half = read([['t-1', { on: false }], ['t-2', null, '1']]);
     expect(half).toContain('   no log of t-2 in ');

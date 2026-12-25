@@ -3,9 +3,9 @@
 # stand in is laid afresh (BuildTowns: 203 to 278 ms on the whole world in the Mac's logs of 24 December, and 48 to
 # 120 ms more for handing the models over); with the switch only the squares that came out different are laid. One
 # sitting: a first war opened (the towns are built twice: the plots, then the yards), a second on the same land, a
-# month played to its end (a yard seated or a works wrecked builds them again), a third war. Flown four times by the
-# piece speed-townschanged of night-speed.sh (the switch off, on, on, off), which unpacks the saved wars beside a
-# copy of this file. Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped. Read with townsbuilt.py beside
+# month played to its end (a yard seated or a works wrecked builds them again), a third war, and a fourth with a month
+# in which a works IS wrecked. Flown four times by the piece speed-townschanged of night-speed.sh (the switch off, on,
+# on, off), which unpacks the saved wars beside a copy of this file. Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped. Read with townsbuilt.py beside
 # night-speed.sh, by the game's own line "Towns built in N ms: raised in N, ..." and its long frames.
 # Looked at, the same place every time, so that a flight with the switch can be held beside one without, step for
 # step: Berlin from near by (its plots and the buildings on them), from the middle height and from far (the towns'
@@ -31,3 +31,20 @@ load	sui-1944-03-late-war.json	does
 # 012, 013: Berlin as a foreign capital, near and far
 look-at	Berlin near
 look-at	Berlin far
+# 014: a fourth war on the same land: America, March 1942 (the Pacific run's saved war). Played in the rules in the
+# cloud on 25 December 2026, Germany's month above (step 7) wrecks and mends no works, so it may build no town again;
+# America's first month from this war wrecks one of Kiev's two works, and the Mac's log of 24 December shows the towns
+# built again at that month's end (296 ms inside ShowWrecked): the building a played month really pays for
+load	usa-1942-03-landings-on.json	does
+# 015: the capital, as after every war
+look-at	Berlin near
+# 016: Kiev before the month, both works whole
+look-at	Kiev near
+# 017, 018: that month played to its end, and its pages closed
+end-month
+close
+# 019: the capital, as after every month
+look-at	Berlin near
+# 020, 021: Kiev after it, near and far: one works roofless with a cold stack, the same with the switch as without
+look-at	Kiev near
+look-at	Kiev far

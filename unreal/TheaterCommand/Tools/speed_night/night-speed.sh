@@ -228,12 +228,14 @@
 #                            upward, so at 10 m over the ground 400 m off; the high one 0.12 rad down, so at 22 m). grandprice.py --worst reads
 #                            it. OVER here while speed-grandwar-pro is WITHIN is the land thread's to cure (thinner smoke near the lens), no word
 #                            against the rows
-#   speed-townschanged 9 min  BY NAME ONLY (25 Dec)  ONLY THE CHANGED TOWNS LAID AGAIN, for the night after Saturday 26 December's: the whole-game
+#   speed-townschanged 13 min BY NAME ONLY (25 Dec)  ONLY THE CHANGED TOWNS LAID AGAIN, for the night after Saturday 26 December's: the whole-game
 #                            thread's tc.Speed.TownsChanged, 0 as it comes. Whenever one town of the campaign map changes, every town is
 #                            raised again and every square of country laid afresh: 203 to 278 ms of the game thread on the whole world on
 #                            24 December and 48 to 120 ms more handing the models over, twice as a sitting's first war opens and again
-#                            when a yard is seated or a works wrecked. One step run on the whole world (three wars opened, a month played,
-#                            Berlin looked at from near, the middle and far), flown four times: the switch off, on, on, off.
+#                            when a yard is seated or a works wrecked. One step run on the whole world (four wars opened, two months played,
+#                            Berlin looked at from near, the middle and far, Kiev before and after the month that wrecks one of its works: the
+#                            first month of the Pacific run's America of March 1942, by the rules played in the cloud and the Mac's log of 24
+#                            December; Germany's month of January 1944 wrecks none), flown four times: the switch off, on, on, off.
 #                            townsbuilt.py beside this script reads the game's own line "Towns built in N ms: raised in N, ..." building
 #                            by building: SPARES, NOT TO BE TOLD, or NO READING (and then unmarked). It also tells, from the flights
 #                            without the switch, how a building splits between raising and laying, which no log told before. TO LOOK
@@ -953,14 +955,14 @@ openwar_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 420 take "-TheaterS
 # wars opened in one sitting and a month played, four launches, the switch off, on, on, off, so that each way has two and neither has the first launch alone.
 # The game writes a line at every building with the switch off too; townsbuilt.py sets them side by side, with the long frames they fall in
 townschanged() { local n="$1" b f i=0 c=0 r way told; b="$(dirname "$0")/townsbuilt.py"; [ -e "$b" ] || b="$D/tool/townsbuilt.py"; [ -e "$b" ] || b="$T/speed_night/townsbuilt.py"; mkdir -p "$O/towns"; told=()
-  for f in "$MONTHS/ger-1943-09-late-war" "$OPENWAR/ger-1944-01-late-war" "$MONTHS/sui-1944-03-late-war"; do gunzip -c "$f.json.gz" > "$O/towns/${f##*/}.json" || return 1; done
+  for f in "$MONTHS/ger-1943-09-late-war" "$OPENWAR/ger-1944-01-late-war" "$MONTHS/sui-1944-03-late-war" "$T/pacific_run/saves/usa-1942-03-landings-on"; do gunzip -c "$f.json.gz" > "$O/towns/${f##*/}.json" || return 1; done
   cp "$OPENWAR/towns-changed.steps.txt" "$O/towns/" || return 1
   for way in 0 1 1 0; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
     towns_once "$n-$i" "-TheaterSet=tc.Speed.TownsChanged=$way"; r=$?; [ $r = 0 ] || c=$r; told+=("$n-$i=$way"); done
-  rm -f "$O/towns/"*-late-war.json; r="$(python3 -I "$b" "$O/towns" "${told[@]}" | cut -c1-420)"; echo "$r"
+  rm -f "$O/towns/"*-late-war.json "$O/towns/usa-1942-03-landings-on.json"; r="$(python3 -I "$b" "$O/towns" "${told[@]}" | cut -c1-420)"; echo "$r"
   case "$r" in *"NO READING"*) c=1;; esac # (flights that priced nothing are not marked as flown)
   return $c; }
-towns_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 420 take "-TheaterSteps=$O/towns/towns-changed.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+towns_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 540 take "-TheaterSteps=$O/towns/towns-changed.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/towns/"; cp "$D/shots/$n/steps.jsonl" "$O/towns/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/towns/$n.log" | clean | cut -c1-200 | head -8
   echo "    $n: $(grep -a -c 'Towns built in' "$O/towns/$n.log") buildings of the towns told, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
@@ -1416,7 +1418,8 @@ piece() { local n="$1"; case "$n" in
     elif ! grep -q "TC_HOST_MONTH_PROGRESS" "$P/Content/Rules/campaign-rules.js"; then out "$n" "these rules tell no count yet"
     elif [ ! -e "$MONTHS/month-wait.steps.txt" ]; then out "$n" "no month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" monthwait "$n" -TheaterWorldMoves; fi;;
   speed-townschanged) if ! has "tc.Speed.TownsChanged" Campaign/CampaignMapActor.cpp; then out "$n" "this game has no tc.Speed.TownsChanged yet (the whole-game thread's 3ed21c434 on claude/project-thread-9ilk9l, not built in)"
-    elif [ ! -e "$OPENWAR/towns-changed.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" townschanged "$n"; fi;;
+    elif [ ! -e "$OPENWAR/towns-changed.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"
+    elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war whose first month wrecks a works"; else once "$NOW$n" townschanged "$n"; fi;;
   speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
     elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
   speed-landopen) if has "tc.Speed.StraightCloth" Campaign/TheaterSpeed.cpp && has "tc.Speed.BattleCard" Campaign/TheaterSpeed.cpp; then once "$NOW$n" landopen "$n"; else out "$n" "this game has not the two switches yet (tc.Speed.StraightCloth, tc.Speed.BattleCard)"; fi;;
