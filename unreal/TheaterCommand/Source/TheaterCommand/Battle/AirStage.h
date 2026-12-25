@@ -125,6 +125,10 @@ public:
 	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). An air battle comes to it through AirWaves,
 	 * below. Never called, as by Pearl Harbor and Midway, or with a sea made before it: the whitecaps as ever. */
 	void TearCaps(UTexture2D* Lace);
+	/** The sea battle's own breaking waves, after TearCaps (Battle/SeaCaps.h): a picture torn from the first in place of the smooth
+	 * ovals drawn for the view from high over Pearl Harbor, which stood round the ships like scraps of paper. Nothing where
+	 * TearCaps could do nothing. Never called by the air battles, Pearl Harbor and Midway: theirs as they are. */
+	void RoughCaps();
 	/** What lies on this sea told how it moves and what it mirrors (the sea battle's oil, Battle/SeaOilInk.inl): the picture of its
 	 * ripples, the six vectors it is read by, how the waves fold far off and the sky in them, by the names M_StageSea has for them.
 	 * False, and To as it was, where the sea lies still. */
@@ -550,6 +554,9 @@ private:
 	/** The breaking waves under an air battle (AirBreakers::Paint), made once, AirWaves. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaBreakers;
+	/** The sea battle's breaking waves' picture (RoughCaps), once it is wanted. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SeaRough;
 	/** Its shore: where the water lies calm, in a lee, open to the ocean, and how far from the edge (SeaFace::MakeShore),
 	 * made from this stage's land, reef and works when it is raised. */
 	UPROPERTY()

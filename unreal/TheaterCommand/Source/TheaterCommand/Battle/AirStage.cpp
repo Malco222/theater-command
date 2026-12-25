@@ -8,6 +8,7 @@
 #include "Battle/FieldPaint.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/NavyKin.h"
+#include "Battle/SeaCaps.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipCrew.h"
@@ -1658,6 +1659,10 @@ void AAirStage::BuildSea()
 	// surface tilts a few degrees, so the sun's path on the water breaks into glitter; past it, one plain sheet to
 	// far beyond every edge. (The art director's note on the first Mac run: over open water the picture showed haze,
 	// "no sea".)
+	if (Effects)
+	{
+		Effects->SetLampShine(0.0f); // (no broken white line on the water under a burning ship)
+	}
 	UTheaterStillMesh* Sea = UTheaterStillMesh::Make(this, TEXT("StageSea"));
 	Sea->SetupAttachment(Root);
 	Sea->bUseAsyncCooking = false;
@@ -4060,6 +4065,33 @@ void AAirStage::TearCaps(UTexture2D* Lace)
 	SeaInk->SetScalarParameterValue(TEXT("CapNearKeep"), 1.0f);
 }
 
+void AAirStage::RoughCaps()
+{
+	if (!SeaInk || SeaInk->K2_GetScalarParameterValue(TEXT("LaceUnits")) <= 0.0f)
+	{
+		return; // (as TearCaps says)
+	}
+	if (!SeaRough)
+	{
+		const std::vector<uint8_t> Rough = SeaCaps::Make(SeaCaps::Side, 160.0);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(SeaCaps::Side * SeaCaps::Side);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Rough[K * 4], Rough[K * 4 + 1], Rough[K * 4 + 2], Rough[K * 4 + 3]);
+		}
+		SeaRough = CampaignTextures::Create(SeaCaps::Side, SeaCaps::Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaRough")));
+	}
+	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
+	SeaInk->SetTextureParameterValue(TEXT("Foam"), SeaRough);
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), static_cast<float>(SeaCaps::Lace));
+	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(SeaCaps::Near * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(SeaCaps::Span * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FarCount"), static_cast<float>(SeaCaps::Left));
+	SeaInk->SetScalarParameterValue(TEXT("FarShare"), static_cast<float>(SeaCaps::Speck));
+	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves torn from the first (Battle/SeaCaps.h; -TheaterSeaOldCaps: as before)."));
+}
+
 bool AAirStage::SameWaves(UMaterialInstanceDynamic* To) const
 {
 	if (!To || !SeaInk || !SeaRipples)
@@ -4287,6 +4319,7 @@ void AAirStage::StartTest(const FString& Key)
 	if (OwnEffects->Begin(Root, UnitsPerMetre, [this](const FVector& Point) { return FVector(Point.X, Point.Y, GroundZ(Point)); }))
 	{
 		Effects = OwnEffects.Get();
+		Effects->SetLampShine(0.0f);
 		Effects->SetSun(TowardSun());
 		Effects->SetWind(FVector(-2.0, 3.0, 0.0)); // (the trade wind, from the north-east)
 	}

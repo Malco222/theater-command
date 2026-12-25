@@ -6,6 +6,7 @@
 #     game's own LayFoam and LayOil at the same moments;
 #   - wake_test: a ship's own waves have no steps in them, and the kept pictures of the wakes astern hold through pauses,
 #     haste and cuts;
+#   - caps_test: the sea battle's breaking waves (Battle/SeaCaps.h) are torn and of many sizes, not ovals, and are laid as told;
 #   - look: the picture maker built (the waves, the wakes and the shader's own text, compiled as C++, with the effects
 #     kit's flames and smoke), and one moment of Samar drawn with it into OUT/samar.ppm, to be looked at;
 #   - chip_check: the shaders' texts as the materials get them (the sea's two, the torn foam's, the oil's and the torn whitecaps'),
@@ -41,7 +42,7 @@ PARTS=("$SRC/Battle/SeaShow.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/SeaFeed
 for AIR_PART in AirShowTroops.cpp AirMarks.cpp; do
   if [ -f "$SRC/Battle/$AIR_PART" ]; then PARTS+=("$SRC/Battle/$AIR_PART"); fi
 done
-rm -f "$OUT/scene_test" "$OUT/look" "$OUT/wake_test"
+rm -f "$OUT/scene_test" "$OUT/look" "$OUT/wake_test" "$OUT/caps_test"
 step "scene_cut" python3 -I -B "$HERE/scene_cut.py" "$SRC" "$OUT/cut"
 step "scene_test (build)" build scene_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" -- "$HERE/scene_test.cpp" "${PARTS[@]}" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp"
 if [ -x "$OUT/scene_test" ]; then
@@ -54,7 +55,12 @@ if [ -x "$OUT/scene_test" ]; then
 fi
 step "wake_test (build)" build wake_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/wake_test.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp"
 if [ -x "$OUT/wake_test" ]; then step "wake_test" "$OUT/wake_test"; fi
-step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$HERE/scar_ink.cpp" "$SRC/Battle/ShipDecks.cpp" "$SRC/Battle/ShipOpenings.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
+step "caps_test (build)" build caps_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/caps_test.cpp" "$SRC/Battle/SeaCaps.cpp" "$SRC/Battle/SeaFace.cpp"
+if [ -x "$OUT/caps_test" ]; then
+  step "caps_test" "$OUT/caps_test" "$OUT/caps.pgm"
+  step "caps_test (the game's source)" "$OUT/caps_test" --source "$SRC"
+fi
+step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$HERE/scar_ink.cpp" "$SRC/Battle/ShipDecks.cpp" "$SRC/Battle/ShipOpenings.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/SeaCaps.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
   "$SRC/Battle/ShipFineCore.cpp" "$SRC/Battle/ShipPaintCore.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/LandDome.cpp" "$SRC/Battle/SeaFilmSky.cpp" "$SRC/Effects/TheaterFxCore.cpp"
 if [ -x "$OUT/look" ] && [ -x "$OUT/scene_test" ]; then
   "$OUT/scene_test" "$ROOT/Content/Data/SeaBattles/samar.json" at=300 ship=1088 away=260 round=130 up=13 out="$OUT/samar.txt" > /dev/null
