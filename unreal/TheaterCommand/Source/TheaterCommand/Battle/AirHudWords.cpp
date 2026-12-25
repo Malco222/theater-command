@@ -224,6 +224,14 @@ namespace AirHudWords
 		{
 			Out.Word = "NO LOSSES YET";
 		}
+		else if (!bSky && (bToFall || bFalling) && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
+		{
+			// (the bombs still aboard or in the air, none counted yet: the rules' scale has only the aircraft lost on it, and a
+			// raid loses aircraft on its way in whatever its bombs go on to do. Over Oahu that read BEHIND SO FAR for 196
+			// battle seconds, thirteen minutes at x1, beside "Your chance now: about 100%", and AHEAD SO FAR to a defender
+			// about to lose his ships. No verdict where there is none yet: the losses, and that the bombs are still to come.)
+			Out.Word = "SO FAR";
+		}
 		else
 		{
 			// (the rules' own scale: the raid is ahead at a ratio of 1 or more, sim.ts judge)
