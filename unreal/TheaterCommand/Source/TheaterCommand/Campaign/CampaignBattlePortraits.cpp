@@ -96,7 +96,7 @@ namespace BattleStudio
 	bool IsFigure(const FString& Model)
 	{
 		return Model.StartsWith(TEXT("Soldier:")) || Model.StartsWith(TEXT("Rider:")) || Model.StartsWith(TEXT("Pioneer:")) || Model.StartsWith(TEXT("Alpine:"))
-			|| Model.StartsWith(TEXT("Airborne:"));
+			|| Model.StartsWith(TEXT("Airborne:")) || Model.StartsWith(TEXT("Chosen:"));
 	}
 
 	/**
@@ -661,6 +661,11 @@ namespace BattleStudio
 			OutClip = "run"; // (a paratrooper: on the ground and off at a run)
 			OutAt = 0.2f;
 		}
+		else if (Kind == TEXT("Chosen"))
+		{
+			OutClip = "advance"; // (one of the country's own formations, the Guards or the Marines: its machine gunner going forward)
+			OutAt = 0.3f;
+		}
 		else
 		{
 			OutClip = "idle"; // (standing at ease with his rifle)
@@ -720,10 +725,24 @@ namespace BattleStudio
 		Out.Model = Model;
 		Out.Path = FileOf(File);
 		Out.How = How;
+		if (Kind == TEXT("Chosen"))
+		{
+			// (the same army's man with its light machine gun, America's with the automatic rifle: files the land battle has. Until
+			// 1942 the Germans' is the MG 34. Without one, its rifleman in this pose)
+			for (const TCHAR* With : { FMiniatureMesh::Year < 1942 ? TEXT("_lmg34") : TEXT("_lmg"), TEXT("_lmg"), TEXT("_bar") })
+			{
+				if (Has(File + With))
+				{
+					Out.Path = FileOf(File + With);
+					Out.How += TEXT(", its machine gunner");
+					break;
+				}
+			}
+		}
 		// (soldiers at the vehicles' detail, as the battle reads them under -TheaterLandDetailMen: the detailed man where
 		// the soldiers thread has made him, the usual one if he will not load)
 		const FString Detail = Folder / TEXT("Detail") / (TEXT("soldier_") + File + TEXT(".json"));
-		if (Weapon.IsEmpty() && FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen")) && FPaths::FileExists(Detail))
+		if (Weapon.IsEmpty() && Kind != TEXT("Chosen") && FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen")) && FPaths::FileExists(Detail))
 		{
 			Out.Fallback = Out.Path;
 			Out.Path = Detail;
@@ -745,6 +764,7 @@ namespace BattleStudio
 		Out.Seed = static_cast<uint64_t>(GetTypeHash(Tag)) * 2654435761ull + 17ull;
 		if (Kind == TEXT("Alpine")) { Out.Seed += 101ull; }        // (another man than the infantry's)
 		else if (Kind == TEXT("Airborne")) { Out.Seed += 202ull; }
+		else if (Kind == TEXT("Chosen")) { Out.Seed += 303ull; }
 		if (!Weapon.IsEmpty())
 		{
 			Out.Weapon = FPaths::ProjectContentDir() / TEXT("Models/Battle") / (Weapon + TEXT(".json"));

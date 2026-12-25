@@ -115,6 +115,17 @@
 #                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
 #                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
 #                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
+#   speed-lookswith-vin, speed-looksbare-vin  5 min each  BY NAME ONLY (25 Dec)  WHICH OF THE NEW LOOKS IS THE DEAR ONE, for Saturday 26 December's
+#                            night, when a pair "every look in" and "every look out" (looks-1/2, vin-1/2) is more than 2 frames a second apart, or
+#                            cannot be told for the heat: the two launches, the one WITH first, straight after one another. Vinnitsa's ticket with
+#                            nobody at a side under three placed eyes (the general's height over the river; the standing corn; low on the bank by
+#                            the bridge), what each of six looks draws hidden in turns with the launch's own picture between every two (2 s a
+#                            window, settled 1 s): the ground (fieldrows), the grass and corn (thickgrass), the sky (filmsky), the river and its reeds
+#                            (riverwater), what is built (wallwork), the tracks (trackprints). The second launch hides the same parts with the
+#                            six rows off, so a part's cost with its look less its cost without is the look's own price. lookprice.py beside
+#                            this script tells it: each look in each view with its error, the dearest first, and the fewest to take off so that
+#                            the rest stays within 2 frames a second. It judges no row; it names the row to try. Not told: openshot, hours,
+#                            trenches, longshadows (laid only in the general's own view), shell bursts, rain, snow, city, desert, rice
 #   speed-landopen   9 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
 #                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
 #                            times more (26 openings of 24 December). Normandy's live battle opened five times, nobody in command, one placed eye
@@ -930,6 +941,20 @@ MARKSEYE="172/72/1355/890/4/1383/900/2.2/45"; MARKS="LandRuts+LandTorn1_"
 # kit's models the one its paints call built, the rick. Parts hidden that wear another paint do no harm: both launches hide the same, and their difference is the surface's)
 WALLSEYE="60/72/1375/1487/2.2/1375/1467/2/65,134/72/1470/1470/12/1431/1477/2/55"
 WALLS="LandBuilt+LandThing_Farmhouse+LandThing_Barn+LandThing_Byre+LandThing_Church+LandThing_House+LandThing_Izba+LandThing_Khata+LandThing_Burnt+LandThing_Desert+LandThing_Haystack"
+# what each new look costs by itself (Brian's sixteen of 25 December, six of which a picture's parts can tell): Vinnitsa once more with nobody at a side, three placed
+# eyes that together hold a second for every second of the fight (the general's height over the river and the bridge; the standing corn; low on the bank by the bridge,
+# where the tracks run), and what each look draws hidden in turns. Its name first, -TheaterR2With= or -TheaterR2Without= with the six second. The two launches hide the
+# same parts, so what a part costs with its look less what it costs without is the look's own price (lookprice.py beside this script)
+LOOKSEYE="4/76/1450/760/70/1450/1160/2/60,86/74/1772/737/3/1642/962/7/55,166/78/1355/890/4/1383/900/2.2/45"; LOOKSROWS="fieldrows,thickgrass,filmsky,riverwater,wallwork,trackprints"
+LOOKSGRASS="LandThing_TallGrass+LandThing_Wheat+LandThing_Stalks+LandThing_Sward+LandThing_Tuft+LandThing_Flowers+LandThing_Poppies+LandThing_Fern+LandThing_Rosette+LandThing_Stubble+LandThing_Beet+LandThing_Clut"
+LOOKSTURNS="base|ground:tc.Speed.ProbeHide=LandGround|grass:tc.Speed.ProbeHide=$LOOKSGRASS|sky:tc.Speed.ProbeHide=LandFilmSky+LandClouds+LandNearClouds|river:tc.Speed.ProbeHide=LandRiver+LandThing_Reed|walls:tc.Speed.ProbeHide=$WALLS|tracks:tc.Speed.ProbeHide=$MARKS"
+looksturns() { local n="$1" rows="$2" c b first=""; b="$(dirname "$0")/lookprice.py"; [ -e "$b" ] || b="$D/tool/lookprice.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$TICKET" -TheaterLandSide=none "-TheaterLandEyes=$LOOKSEYE" -TheaterLandEyesEvery=60 "$rows" "-TheaterLookTime=$LOOKSTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|M_Land(Fields|FieldTracks|Tracks|Grass|FilmSky|River|Wall) is missing" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -12
+  [ "$n" = speed-lookswith-vin ] || { [ -e "$O/eyes/speed-lookswith-vin.log" ] && first="$O/eyes/speed-lookswith-vin.log"; }
+  if [ -e "$b" ]; then python3 -I "$b" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -40; else echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
@@ -1066,6 +1091,10 @@ piece() { local n="$1"; case "$n" in
     elif has '"wallwork"' Release2Ship.cpp; then BESIDE=""; once "$NOW$n" eyeturns "$n" "$WALLSEYE" "$WALLS" -TheaterR2With=wallwork
       [ ! -e "$O/eyes/$n.log" ] || grep -q 'in stone, limewash, slate and wood ("wallwork")' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN (the log has no 'in stone, limewash, slate and wood (\"wallwork\")': M_LandWall not built?): this reading is of the smooth paint"
     else out "$n" "this game has no row wallwork yet (the land thread's 003c3f670 not built in)"; fi;;
+  speed-lookswith-vin|speed-looksbare-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has 'TEXT("LandBuilt")' Battle/LandBattle.cpp; then out "$n" "this game has not the probe, the thinned stills and the buildings' name together yet"
+    elif ! has '"fieldrows"' Release2Ship.cpp || ! has '"riverwater"' Release2Ship.cpp || ! has '"trackprints"' Release2Ship.cpp; then out "$n" "this game has not the six looks yet (the land thread's rows of 24 December)"
+    elif [ "$n" = speed-looksbare-vin ]; then once "$NOW$n" looksturns "$n" "-TheaterR2Without=$LOOKSROWS"; else once "$NOW$n" looksturns "$n" "-TheaterR2With=$LOOKSROWS"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
 [ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
