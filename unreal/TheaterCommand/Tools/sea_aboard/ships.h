@@ -247,11 +247,8 @@ namespace AboardBench
 		return 0.22 * std::min(Share, 1.0) + 0.14 * std::min(Faces, 4) / 4.0 + 0.28 * std::max(0.0, 1.0 - Close / 0.30) + 0.14 * std::min(1.0, Open / 0.35) + 0.22 * Muzzle;
 	}
 
-	/** Metres of her that lie outside a place at a rail: next to nothing at her side, more at a rail up on her superstructure. */
-	inline double Inside(const ShipCrew::RailPlace& At) { return At.Edge - std::fabs(At.At.Y); }
-
 	/** Where a ship's men stand at her side on Side half a minute after the word to leave her, before any has gone over: as the
-	 * game's own crew would. Those at the rails of her superstructure, with deck still outside them, are not among these. */
+	 * game's own crew would. */
 	inline std::vector<Vec> Crowd(const ShipCrew::Plan& Of, int Side, uint32_t Seed, double List)
 	{
 		ShipCrew::Crew Men;
@@ -260,11 +257,8 @@ namespace AboardBench
 		Men.FromBelow(30);
 		for (double T = 0.1; T < 25.0; T += 0.1) Men.Step(T, false, { 0.0, Side * std::sin(List), std::cos(List) });
 		std::vector<Vec> Out;
-		const std::vector<ShipCrew::RailPlace>& Rail = Of.Rails[Side > 0 ? 1 : 0];
 		for (const ShipCrew::Man& One : Men.Men())
-			if (One.State == ShipCrew::Man::Is::AtRail && One.Side == Side
-				&& std::any_of(Rail.begin(), Rail.end(), [&One](const ShipCrew::RailPlace& R) { return R.Row == 0 && Inside(R) < 1.2 && std::hypot(R.At.X - One.At.X, R.At.Y - One.At.Y) < 1.6 && std::fabs(R.At.Z - One.At.Z) < 0.5; }))
-				Out.push_back({ One.At.X, One.At.Y, One.At.Z });
+			if (One.State == ShipCrew::Man::Is::AtRail && One.Side == Side) Out.push_back({ One.At.X, One.At.Y, One.At.Z });
 		return Out;
 	}
 

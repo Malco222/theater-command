@@ -58,10 +58,10 @@ which only drawing them showed. So steel close before the camera counts against 
 or sky behind the men count for it.
 
 Her rails likewise. Her men come together at a rail in two or three crowds, with long empty stretches between, so the bake sends
-three crews there by the game's own rules (`ShipCrew::Crew::Lose`) and keeps the places that see the crowds: 12 to 14 men from
-near. Only men at her own side count. Some stand at a rail up on her superstructure with metres of deck still outside them, and
-a man who jumps from there falls through the deck below: a film of the British cruiser showed two. The game leaves out places
-within 10 m of where she was struck hard, since her men keep away from there too (`ShipCrew::Fleet::Burns`).
+three crews there by the game's own rules (`ShipCrew::Crew::Lose`) and keeps the places that see the crowds: about ten men from
+near. In the battle the place is chosen for its worth, for the sun, and for being near her waist, where most of those who go
+over do so (`SeaShow`): without that a film of a destroyer had long moments with nobody jumping. Places within 10 m of where she
+was struck hard are left out, since her men keep away from there too (`ShipCrew::Fleet::Burns`).
 
 **Run `bake.sh` again after a finest model, a crew's file (`Content/Models/Ships/Crew`) or the way crews leave a ship has
 changed** (a minute and a half): a model with other points gets no shots aboard until then, a crew that has moved gets wrong

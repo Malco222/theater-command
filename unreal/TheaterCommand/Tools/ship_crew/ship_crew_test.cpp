@@ -132,6 +132,42 @@ namespace
 		}
 	}
 
+	/** How deep a man who goes over from there comes under a deck of hers before he is past it: he leaps as the air battles' men
+	 * do (Fleet::Drop), 3.4 m out by the time he is in the water, no slower than 1.8 m a second. The edge of the deck he stands
+	 * on may lie up to 1.3 m out: its cells are half a metre wide, and the rail stands within it. */
+	double Through(const Plan& P, const Place& From, int Side)
+	{
+		constexpr double Rise = 1.6, Pull = 9.81;
+		const double High = std::max(0.3, From.Z), Fall = (Rise + std::sqrt(Rise * Rise + 2.0 * Pull * High)) / Pull, Speed = std::max(1.8, 3.4 / std::max(0.6, Fall));
+		double Deep = 0.0;
+		for (double Off = 0.05; Off < P.Beam; Off += 0.1)
+		{
+			const int Cell = P.Deck.At(From.X, From.Y + Side * Off);
+			if (!P.Deck.Stands(Cell)) continue;
+			const double Z = static_cast<double>(P.Deck.Up[static_cast<size_t>(Cell)]), T = Off / Speed;
+			if (std::fabs(Z - From.Z) < 0.4 && Off < 1.3) continue;
+			Deep = std::max(Deep, Z - (From.Z + Rise * T - 0.5 * Pull * T * T));
+		}
+		return Deep;
+	}
+	/** How many of her men wait at her side in the place of another. */
+	int InAnother(const Crew& C)
+	{
+		int Out = 0;
+		for (size_t K = 0; K < C.Men().size(); ++K)
+		{
+			const Man& M = C.Men()[K];
+			for (size_t Q = 0; M.State == Man::Is::AtRail && Q < K; ++Q)
+			{
+				const Man& O = C.Men()[Q];
+				if (O.State != Man::Is::AtRail || std::hypot(O.At.X - M.At.X, O.At.Y - M.At.Y) > 0.25 || std::fabs(O.At.Z - M.At.Z) > 1.0) continue;
+				++Out;
+				break;
+			}
+		}
+		return Out;
+	}
+
 	std::map<Man::Is, int> Count(const Crew& C)
 	{
 		std::map<Man::Is, int> Out;
@@ -184,14 +220,19 @@ int main(int Argc, char** Argv)
 			AtGuns += M.Gun > 0 ? 1 : 0;
 			Hold(M.Group >= 0 && static_cast<size_t>(M.Group) < std::max<size_t>(1, Her.Groups.size()), Name, "a post on a part she has not");
 		}
-		if (!bBoat)
-		{
-			Hold(!P.Beats.empty(), Name, "no beats");
-			Hold(P.Rails[0].size() > 40 && P.Rails[1].size() > 40, Name, "no rails");
-		}
+		if (!bBoat) Hold(!P.Beats.empty(), Name, "no beats");
+		Hold(P.Rails[0].size() > 40 && P.Rails[1].size() > 40, Name, "no rails");
 		for (const std::vector<RailPlace>& R : P.Rails)
 		{
 			for (const RailPlace& Q : R) Hold(Q.Edge > std::fabs(Q.At.Y) - 0.05 && Q.Edge < std::fabs(Q.At.Y) + 5.0, Name, "a place at the rail " + std::to_string(std::fabs(Q.At.Y)) + " m out, her side " + std::to_string(Q.Edge));
+			for (const RailPlace& Q : R)
+			{
+				const double Deep = Q.Row == 0 ? Through(P, Q.At, &R == &P.Rails[1] ? 1 : -1) : 0.0;
+				Hold(Deep < 0.2, Name, "a rail inside her: " + std::to_string(Deep) + " m through a deck from " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
+				// (a guard rail stands on a deck; without one the place needs a metre of level deck, or it is a ledge of her side)
+				const int In = P.Deck.At(Q.At.X, Q.At.Y - (&R == &P.Rails[1] ? 0.55 : -0.55));
+				if (Q.Row == 0 && !Q.bWire) Hold(P.Deck.Stands(In) && std::fabs(static_cast<double>(P.Deck.Up[static_cast<size_t>(In)]) - Q.At.Z) < 0.6, Name, "a place on a ledge at " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
+			}
 		}
 
 		const double Dt = 1.0 / 30.0;
@@ -264,13 +305,24 @@ int main(int Argc, char** Argv)
 				{
 					Place At;
 					uint32_t Seed = 0;
-					if (C.TakeOver(((K / 24 * 37) % 80 - 40) * 0.01 * P.Long, Run == 1 && K % 48 == 0 ? 1 : -1, 0.3 * P.Long, At, Seed)) ++Took;
+					const int Over = Run == 1 && K % 48 == 0 ? 1 : -1;
+					if (C.TakeOver(((K / 24 * 37) % 80 - 40) * 0.01 * P.Long, Over, 0.3 * P.Long, At, Seed))
+					{
+						++Took;
+						const double Deep = Through(P, At, Over);
+						Hold(Deep < 0.35, Name, "a man goes over from inside her, " + std::to_string(Deep) + " m through a deck, from " + std::to_string(At.X) + " " + std::to_string(At.Y) + " " + std::to_string(At.Z));
+					}
 				}
 				Look(Name, P, C, L, T, Dt, Seen);
 				Fought = std::max(Fought, Count(C)[Man::Is::AtFire]);
 				Down = std::max(Down, static_cast<size_t>(Count(C)[Man::Is::Down]));
 				Lines = std::max(Lines, C.Hoses().size());
 				Ropes = std::max(Ropes, C.Ropes().size());
+				if (Run == 0 && K == static_cast<int>((LostAt + 38.0) / Dt))
+				{
+					const int Twice = InAnother(C);
+					Hold(Twice <= 1 + static_cast<int>(Began) / 25, Name, std::to_string(Twice) + " men at her rail stand in another");
+				}
 				if (Run == 0 && K == static_cast<int>((LostAt + 38.0) / Dt) && !bBoat)
 				{
 					std::map<Man::Is, int> N = Count(C);
