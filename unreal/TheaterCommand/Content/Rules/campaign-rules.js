@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fecde251e 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 12042f717 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -98221,10 +98221,10 @@
   }
   function shoreLiftWhy(n, ships, worth8) {
     const due = turnToDate(ships.due).label;
-    const menOf2 = (w) => (Math.round(w * MEN_PER_DIV / 100) * 100).toLocaleString("en-US");
+    const menOf3 = (w) => (Math.round(w * MEN_PER_DIV / 100) * 100).toLocaleString("en-US");
     if (ships.of <= 0) return ships.first ? `There are no landing ships in these waters for ${n.adj} troops yet. The first are due in ${due}.` : `There are no landing ships in these waters for ${n.adj} troops now. More are due in ${due}.`;
     if (ships.left * MEN_PER_DIV < 50) return `The landing ships in these waters have carried all the ${n.adj} troops they can for now. More are due in ${due}.`;
-    return `This force has ${menOf2(worth8)} men, and the landing ships in these waters can carry only ${menOf2(ships.left)} more ${n.adj} troops before ${turnToDate(ships.next).label}.`;
+    return `This force has ${menOf3(worth8)} men, and the landing ships in these waters can carry only ${menOf3(ships.left)} more ${n.adj} troops before ${turnToDate(ships.next).label}.`;
   }
   var sailsWith = (g2, nat, c) => g2.flags.open === 1 && g2.human !== nat && g2.human !== c.nat && c.joint === void 0 && allied(g2, nat, c.nat);
   var airborne = (cs) => cs.length > 0 && cs.every((c) => !!c.airborne);
@@ -106600,9 +106600,9 @@
   }
   function woundedLine(g2, c, fed2, level) {
     if (!hospOn(g2) || !c.wd) return "";
-    const menOf2 = (x) => (Math.round(x * MEN_PER_DIV / 100) * 100).toLocaleString("en-US");
-    if (!fed2) return `Wounded: ${menOf2(c.wd)} men waiting. Cut off, some will not come back. They rejoin once supply reaches the corps.`;
-    return `Wounded: ${menOf2(c.wd)} men in the hospitals; about ${menOf2(c.wd * Math.min(1, HOSP.back * (1 + HOSP.raise * level)))} rejoin next month.`;
+    const menOf3 = (x) => (Math.round(x * MEN_PER_DIV / 100) * 100).toLocaleString("en-US");
+    if (!fed2) return `Wounded: ${menOf3(c.wd)} men waiting. Cut off, some will not come back. They rejoin once supply reaches the corps.`;
+    return `Wounded: ${menOf3(c.wd)} men in the hospitals; about ${menOf3(c.wd * Math.min(1, HOSP.back * (1 + HOSP.raise * level)))} rejoin next month.`;
   }
 
   // ../../data/campaign/diary.json
@@ -114211,20 +114211,20 @@
     for (let i = cs.length - 1; i >= 0; i--) {
       const c = cs[i], ld = lentDiv(g2, c);
       if (!ld || !c.lent || !(lent[i] > 0)) continue;
-      const menOf2 = Math.round(ld.w * MEN_PER_DIV);
+      const menOf3 = Math.round(ld.w * MEN_PER_DIV);
       forces2.splice(i + 1, 0, {
         corps: lentForce(c),
         name: c.lent.name,
         nat: c.nat,
         kind: ld.kind,
         divs: 1,
-        men: menOf2,
+        men: menOf3,
         str: ld.w,
         org: c.org,
         xp: c.lent.xp,
         ...c.mor !== void 0 ? { mor: c.mor } : {},
         ...c.dug ? { dug: true } : {},
-        divisions: [{ name: c.lent.name, short: c.lent.name.replace(" Division", ""), str: ld.w, xp: c.lent.xp, men: menOf2 }],
+        divisions: [{ name: c.lent.name, short: c.lent.name.replace(" Division", ""), str: ld.w, xp: c.lent.xp, men: menOf3 }],
         share: lent[i] / tot,
         battles: 0,
         ...crosses2 && !crosses2(c) ? { cross: false } : {},
@@ -130266,9 +130266,9 @@
      * player can know: the bridge's battleStart); a figure that is no number counts none. budget: the figures it is set
      * for (the 2D page's dots: LAND.scale.page). The blocks of corps still coming up from next door count too.
      */
-    scale(menOf2 = (u) => u.men0, budget = LAND.scale.budget) {
+    scale(menOf3 = (u) => u.men0, budget = LAND.scale.budget) {
       const S6 = LAND.scale, men2 = this.allBlocks().reduce((s, u) => {
-        const m = menOf2(u);
+        const m = menOf3(u);
         return s + (Number.isFinite(m) ? Math.max(0, m) : 0);
       }, 0);
       const raw2 = men2 / budget;
@@ -152772,6 +152772,62 @@
     return { mark: mark3, pick: { case: pick5.case, sea: pick5.fact.sea, me: pick5.me, boats: pick5.boats, guard: pick5.guard }, recording: JSON.stringify(stagePick(m, pick5)) };
   }
 
+  // ../../src/campaign/toobig.ts
+  function roomTakers(g2, r, cs) {
+    const fighting3 = cs.filter((c) => c.kind !== "eng");
+    const free2 = g2.flags.postroom === 1 ? goingFree(g2, r, cs[0].nat, fighting3, true) : null;
+    return free2 ? fighting3.filter((c) => !free2.has(c)) : fighting3;
+  }
+  var menOf2 = (cs) => cs.reduce((n, c) => n + men(c), 0);
+  function tooSmallFor(g2, cs) {
+    if (!cs.length) return [];
+    const nat = cs[0].nat, from2 = g2.regions[cs[0].reg];
+    const shores = [], quays = [];
+    let sails2 = null;
+    const canSail = (c) => {
+      if (!sails2) {
+        sails2 = /* @__PURE__ */ new Set();
+        for (const x of cs) if (g2.regions.some((p) => p.id !== x.reg && p.port && whyNotShip(g2, x, p) === null)) sails2.add(x);
+      }
+      return sails2.has(c);
+    };
+    for (const r of g2.regions) {
+      if (r.id === from2.id || !r.seas.length || !islandOf(g2, r)) continue;
+      const left = roomLeft(g2, r, nat) * MEN_PER_DIV;
+      const why = whyNotLand(g2, cs, r);
+      if (why !== null && why === (roomRefusal(g2, r, cs) ?? roomSays(g2, r))) {
+        if (menOf2(roomTakers(g2, r, cs)) > left) shores.push({ region: r, left });
+        continue;
+      }
+      if (why === null || cs.some((c) => whyNotShip(g2, c, r) === null)) continue;
+      const kept9 = cs.some((c) => {
+        const quay = whyNotQuay(g2, c, r);
+        return quay !== null && quay === (roomRefusal(g2, r, [c]) ?? roomSays(g2, r)) && menOf2(roomTakers(g2, r, [c])) > left && !!sailWay(g2, c.nat, g2.regions[c.reg], r) && canSail(c);
+      });
+      if (kept9) quays.push({ region: r, left });
+    }
+    const rank2 = (x) => shores.includes(x) ? x.region.owner === nat ? 0 : 1 : 2;
+    return [...shores, ...quays].sort((a, b) => rank2(a) - rank2(b) || b.left - a.left || a.region.id - b.region.id);
+  }
+  var roomOf3 = (x, first2) => `${placeName(x.region.name)} (${x.left < 1e3 ? "full" : `${roomMen(x.left, "down")}${first2 ? " men" : ""}`})`;
+  function tooSmallLine(g2, cs, list10 = tooSmallFor(g2, cs)) {
+    if (!cs.length || !list10.length) return "";
+    const shown3 = list10.slice(0, 3), more = list10.length - shown3.length;
+    let said = false;
+    const names2 = shown3.map((x) => {
+      const s = roomOf3(x, !said && x.left >= 1e3);
+      if (x.left >= 1e3) said = true;
+      return s;
+    });
+    if (more) names2.push(`${more} more island${more === 1 ? "" : "s"}`);
+    const isles = names2.length === 1 ? names2[0] : `${names2.slice(0, -1).join(", ")} and ${names2[names2.length - 1]}`;
+    const taking = cs.filter((c) => c.kind !== "eng");
+    const who = taking.length === 1 ? named(taking[0].name, true) : "This force";
+    const split = taking.some((c) => whyNotBreakUp(g2, c, [0]) === null), room2 = list10.some((x) => x.left >= 1e3);
+    const cure = !room2 ? "" : taking.length === 1 ? split ? ": split it and send a part" : "" : split ? ": send fewer, or split a corps and send a part" : ": send fewer";
+    return `Not offered for want of room: ${isles}. ${who} has ${menOf2(taking).toLocaleString("en-US")}${cure}.`;
+  }
+
   // Rules/starts.ts
   var STARTS = [
     {
@@ -158831,6 +158887,7 @@
         line = "";
       }
     }
+    if (seaSmall && seaHand && seaHand === seaKey(s, ids2)) line = line ? `${line} ${seaSmall}` : seaSmall;
     return { line };
   }
   function gateOrder(gate, shut) {
@@ -159745,7 +159802,8 @@
     const s = game();
     seaHand = "";
     const ports = /* @__PURE__ */ new Set();
-    let beaches = [];
+    let beaches = [], small2 = [];
+    seaSmall = "";
     if (humanUp(s) && !onEve(s)) seaReading(s, () => {
       const cs = afield2(corpsById(s, ids2).filter((c) => canOrder(s, c)));
       const able2 = [];
@@ -159754,10 +159812,22 @@
         if (able2[able2.length - 1] !== c.id) able2.push(c.id);
       }
       beaches = landingTargets(s, cs).map((r) => r.id);
-      seaHand = able2.length || beaches.length ? seaKey(s, ids2) : "";
+      let tight = [];
+      try {
+        tight = cs.length ? tooSmallFor(s, cs) : [];
+      } catch {
+        tight = [];
+      }
+      small2 = tight.map((x) => x.region.id);
+      try {
+        seaSmall = tight.length ? tooSmallLine(s, cs, tight) : "";
+      } catch {
+        seaSmall = "";
+      }
+      seaHand = able2.length || beaches.length || small2.length ? seaKey(s, ids2) : "";
       seaAble = beaches.length ? cs.map((c) => c.id) : able2;
     });
-    return { ports: [...ports], beaches };
+    return { ports: [...ports], beaches, small: small2 };
   }
   function bySeaWhy(ids2, to) {
     const s = game();
@@ -159768,6 +159838,7 @@
   }
   var seaHand = "";
   var seaAble = [];
+  var seaSmall = "";
   var seaKey = (s, ids2) => `${s.seed}:${s.turn}:${[...ids2].sort((a, b) => a - b).join(",")}`;
   function behindWords(s, cs, lead2, still = () => "", to = -1) {
     const x = s.human ? leftBehind(s, s.human, cs, to) : null;
