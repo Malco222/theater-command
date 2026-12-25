@@ -753,7 +753,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const double PW = Inner + 24.0, PH = 158.0;
 			RideR = Size.X - 22.0;
 			RideL = RideR - PW;
-			RideT = BarH + 12.0;
+			RideT = bClear && RideL < Stands.Right + 8.0 ? Stands.Bottom + 6.0 : BarH + 12.0; // (as the camera's plate below)
 			RideB = RideT + PH;
 			// (the plate near solid and the count line in paper: on the Mac's release 2 check a fighter showed through the
 			// plate in Bremen 05c, and the count line read at 3.4 to 3.8 to 1)
