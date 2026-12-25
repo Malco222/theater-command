@@ -61,6 +61,14 @@ namespace FleetSpray
 	 * side, the last born RowBorn seconds after the first, each over after RowPerRoot seconds for the root of its height. */
 	inline constexpr int SkipPuffs = 13, RowPuffs = 7;
 	inline constexpr double SkipLife = 3.5, RowBorn = 0.8, RowPerRoot = 1.65;
+	/** A wave that strikes her SIDE (the row "hullsea", Battle/HullSea's hits) throws a smaller sheet, the kit's SideSpray:
+	 * [EST] only one that strikes harder than SideFrom of the hardest, SidePerRise metres high for each metre a second the
+	 * water goes up her plates at (3.4 to 5 in the recorded battles, so 3 to 5 m, a destroyer's deck and rail); each of her
+	 * sides rests SideRest seconds after one; none higher than SideMost of her bridge; it starts SideOff of its height out from
+	 * her plates; and nothing is thrown where a bow sheet still falls; SidePuffs pieces each, at
+	 * most MostSide of them alive, a room of their own, so that they never keep a bow sheet from being thrown. */
+	inline constexpr double SideFrom = 0.35, SidePerRise = 1.0, SideLeast = 1.6, SideRest = 0.9, SideBorn = 0.25, SideMost = 0.6, SideOff = 0.25;
+	inline constexpr int SidePuffs = 5, MostSide = 40;
 
 	/** A ship's bow as spray sees it: the Beaufort (rounded, WMO's) her bow first throws a sheet at, by the plan; her
 	 * forecastle's height over the waterline at the stem; and her bridge's (the tallest a sheet stands is a little over
@@ -140,12 +148,22 @@ namespace FleetSpray
 		Sheet,
 		SeaSpurt,
 		DeckSpurt,
+		Side, // (the kit's SideSpray: Way is out from her plates)
 	};
 	enum class What
 	{
 		Sheet,
 		Green,
 		Spindrift,
+		Side,
+	};
+	/** A wave that struck a ship's side, as Battle/HullSea tells it (HullSea::Hit): the ship, which side (0 or 1), where on
+	 * her plates and which way out from them, how far aft of her stem (metres), how hard (0 to 1), and how fast the water goes
+	 * up her side there (m/s). */
+	struct Blow
+	{
+		int Key = 0, Hand = 0;
+		double X = 0.0, Y = 0.0, Z = 0.0, OutX = 1.0, OutY = 0.0, Along = 0.0, Strength = 0.0, Rise = 0.0;
 	};
 	/** One call on the kit: board metres; Way the way it is thrown (a sheet's and a spurt's level); Goes her own way over the
 	 * sea (m/s), which her stem keeps to while it throws; Drift the wind across her deck the drops take (m/s); Top, Fan and
@@ -179,6 +197,7 @@ namespace FleetSpray
 	struct Count
 	{
 		int Sheets = 0, Green = 0, Spindrift = 0, Dropped = 0, MostLive = 0, Calls = 0;
+		int Sides = 0, SidesDropped = 0, MostSideLive = 0; // (the sheets off her sides, those there was no room for, their puffs)
 	};
 
 	/** The spray of a battle, frame by frame. */
@@ -192,6 +211,11 @@ namespace FleetSpray
 		 * taken afresh after). Out gets this frame's kit calls, nearest ship first. A clock gone back starts afresh.
 		 */
 		void Step(double T, std::vector<Hull>& Ships, double EyeX, double EyeY, const Wind& W, bool bSkipping, std::vector<Call>& Out);
+		/**
+		 * The same frame's waves that struck the ships' sides, after Step and with its ships: a smaller sheet for each hard one
+		 * on the ships that may throw (Throwing), added to Out. Nothing without the kit's filmed sheet (bSprayRow).
+		 */
+		void Sides(double T, const std::vector<Hull>& Ships, const std::vector<Blow>& Struck, bool bSkipping, std::vector<Call>& Out);
 		/** The puffs alive at T, as counted. */
 		int Live(double T) const;
 		const Count& Counted() const { return Tally; }
@@ -207,7 +231,7 @@ namespace FleetSpray
 		struct Track
 		{
 			double T = -1.0e9, StemRide = 0.0, Water = 0.0, Rate = 0.0, Immersion = 0.0;
-			double LastSheet = -1.0e9, SeenAt = -1.0e9;
+			double LastSheet = -1.0e9, SeenAt = -1.0e9, LastSide[2] = { -1.0e9, -1.0e9 };
 			bool bArmed = true, bHave = false;
 			uint64_t Sheets = 0;
 		};
@@ -218,7 +242,7 @@ namespace FleetSpray
 		};
 		Settings Given;
 		std::map<int, Track> Tracks;
-		std::vector<Alive> Puffs;
+		std::vector<Alive> Puffs, SidePuff; // (the bows', and the sides')
 		std::vector<int> Near;
 		std::vector<Call> Event;
 		Count Tally;
