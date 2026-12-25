@@ -4711,3 +4711,28 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, as a bomb strikes, torn planking wheeling up through the smoke and falling into the sea beside her; as a torpedo strikes, her whole length leaning slowly
    away and back, her red bottom showing on the high side. Wrong: a ship that jumps from one lie to another, one that rocks like a toy boat, flames that
    stand in the air beside a deck that has rolled from under them, pieces that hang in the sky, or fewer pictures a second than with both switched off.
+172. **The target city on streets of its own** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw", and "realistic like I'm
+   watching a World War II movie"). From the bomb sight and from the formation the town was a sheet of corduroy: within a quarter every street ran the same way, as far
+   apart as the next, with one house drawn over and over along it, up to a kilometre without a corner. Now each quarter is cut into streets and
+   blocks (Battle/AirTownPlan.h: a net of polygons halved again and again, crooked by a few degrees, each half a block as long and as deep as its kind is) and every
+   block is something: closed rows round a yard, rows of small houses with their gardens, houses in gardens of their own, works with saw-toothed halls, chimneys and yards,
+   allotments, a square with a church, a school with its playground, a football ground, a green. The old town keeps its crooked lanes. Houses face their own street
+   and differ in roof, width and height; behind them lie gardens, sheds and trees (Battle/AirLandTown.inl, a part of AirLand.cpp's painter).
+   - The plan of Bremen is as it was: river, walls, station, docks, parks, main roads and railways lie where they lay; the streets go round them. A bomb finds there what it
+     found before 94 times in a hundred (the town is ragged at its edge now).
+   - The station has platforms and tracks, the airfield worn grass, a runway, a track round it and hangars, the river meadows ditches and willows.
+   - In Asia a town wears what that country's villages wear: grey tile in Japan, iron and palm in the south (AirLandClimate's roofs). It wore German red.
+   - The coarse pictures (8 and 24 m a point) are as light as the sharp one over the same ground, in winter and in summer: the seam round the sharp picture was a step of up to
+     a third before.
+   - A bridge is painted 2.4 m high instead of 8: a fire takes whatever stands 3 m high for a house (AirCityHouses) and could burn its way out over the river on it.
+   - It costs nothing: painted as fast as before (Bremen's 4 km at 4 m in 0.3 s on four threads, both), the streets laid in 0.05 to 0.1 s more, all of it off the
+     game's thread, and no more texels on the chip.
+   Off: -TheaterAirOldTown (the rows as before, every picture to the byte). TC_REBUILD: nothing. New content: none.
+   The log: "Air battle ground: the town has streets of its own: 11376 blocks, 191 squares, 248 schools, 796 works among them" (Bremen's; other numbers elsewhere).
+   Tests: Tools/air_ground/run.sh (air_town_test: the net of streets by itself; Bremen and a made-up town against the older painter: how often a square of town repeats itself, 0.40
+   before and 0.21 now; what a bomb finds; nothing in the river; the coarse pictures' light; the same bytes with g++ and clang++; and air_ground_test, every older picture to the
+   byte), air_city_burn_test and air_bomb_ride_test, which now play over the new town. Picture 28 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen from the bomb run on, a city like a wartime reconnaissance photograph: no two blocks alike, streets that bend, long shadows off tall houses, factories
+   by the railways, green gaps. Wrong: a sheet of one pattern, a square seam where the sharp picture ends, houses or a church standing in the river, white or grey blocks without
+   houses in the middle of the town, a flicker in the houses as the camera moves (finer pattern than before: then say so, the cure lies in the picture's smaller copies), or the raid's
+   opening standing still longer than with the switch off.
