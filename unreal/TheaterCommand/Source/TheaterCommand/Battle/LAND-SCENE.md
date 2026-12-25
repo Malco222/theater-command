@@ -527,11 +527,19 @@ Where a block stands dug in, the ground is dug. Before, that was a brown patch w
 
 - `LandTrench::Works` plans them when the field is laid (`LandField::Ground::Begin`): along each stretch of field works a
   zigzag fire trench, crawl trenches back to a second line, rifle pits, and machine gun posts out before the line, clear of
-  hedges, lanes, houses, trees and water. None in the desert or on Mediterranean rock (stone sangars there, as before), in
-  a city, or in a battle played from a recording (`bNoTrenches`: its men know none).
+  hedges, lanes, houses, trees and water. None in a city, or in a battle played from a recording (`bNoTrenches`: its men
+  know none). In the desert and on Mediterranean rock too since 25 December 2026, with the stone sangars about them: until
+  then their lines lay on bare ground, and every man of them stood upright in the open to shoot.
+- A stretch is as deep as most of its columns of works squares. Where one column alone ran on into other works behind (Italy,
+  Ceprano), the whole line was dug 60 m behind its men.
+- Men on field works for whom there is no place (`Drill.bare`: more men than places, works taken from their owners) lie down
+  or kneel to shoot (`DR.life.bare`, part of `life`).
 - `Rise(X, Y)` is the one height for all: the bank up to 0.3 m over the ground, the floor 1.05 m under it. The tiles' near
   meshes are cut open there and given walls and floor, so nothing more is drawn a frame; the far meshes keep a brown strip.
   `LandCrater::Field::Trench` gives it to the men's feet, the wires and the tracks; a shell in a trench digs no bowl.
+- A line has 600 to 900 sandbags of 136 triangles, and a tile's `Built` is drawn at any distance. A tile with bags has a
+  `BuiltFar` (from `Tile::BuiltFrom`, 300 m) in which each is a block of 12 (`BagPlain`), so a line's timber and bags cost 30
+  triangles a metre there, 110 near by. (Found and measured by the thread that looks for waste.)
 - Every machine gun post, and the fire trench every 15 to 24 m, has an opening through the bank for a gun (`Nests`), with
   sandbags on either side; the ground there is 1.07 m over the floor (`GunRest`).
 - `Slots()` are the places where a man can stand. `TrenchesForTheRules` hands them to the rules' drill (`TC.landHedges`,

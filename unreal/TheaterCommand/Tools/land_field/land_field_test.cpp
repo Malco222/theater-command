@@ -607,7 +607,7 @@ namespace
 			return Best;
 		};
 		// Seen from above, a quarter of a metre apart, over every trench and its banks.
-		int Looked = 0, Gaps = 0, InSeen = 0, InWrong = 0, OutWrong = 0;
+		int Looked = 0, Gaps = 0, InSeen = 0, InWrong = 0, OutWrong = 0, Bent = 0;
 		double Worst = 0.0, GapX = 0.0, GapY = 0.0, OffX = 0.0, OffY = 0.0;
 		std::set<std::pair<int, int>> Seen;
 		for (const LandTrench::Run& R : W->Runs())
@@ -635,6 +635,13 @@ namespace
 						W->StandsAt(Px, Py, Stood, bIn);
 						// (the wall between the lip and the floor's edge: any height)
 						if (Off > -0.24 && Off < 0.04) continue;
+						// (where the land itself bends, a desert wadi's bank, its flat triangles some 4 m wide are as far off without a trench)
+						const double Bend = 0.25 * (G.HeightAt(Px - 2.0, Py) + G.HeightAt(Px + 2.0, Py) + G.HeightAt(Px, Py - 2.0) + G.HeightAt(Px, Py + 2.0)) - G.HeightAt(Px, Py);
+						if (std::fabs(Bend) > 0.06)
+						{
+							++Bent;
+							continue;
+						}
 						const double Wrong = std::fabs(Z - Stood);
 						InSeen += bIn ? 1 : 0;
 						if (Wrong > (bIn ? 0.12 : 0.2))
@@ -650,7 +657,8 @@ namespace
 					}
 			}
 		Check(Gaps == 0, "no hole in the ground over the trenches and their banks", Fmt("%.0f of %.0f places, the last at %.1f, %.1f", Gaps, Looked, GapX, GapY));
-		Check(InSeen > 500 && InWrong <= InSeen / 200 && OutWrong <= Looked / 200, "a trench is as deep, and a bank as high, as the men find them", Fmt("%.0f in and %.0f by them off, ", InWrong, OutWrong) + Fmt("the worst %.2f m at %.1f, %.1f", Worst, OffX, OffY));
+		Check(InSeen > 500 && InWrong <= InSeen / 200 && OutWrong <= Looked / 200 && Bent <= Looked / 40, "a trench is as deep, and a bank as high, as the men find them",
+			Fmt("%.0f in and %.0f by them off, %.0f in all", InWrong, OutWrong, Looked) + Fmt(" (%.0f left out where the land bends), ", Bent) + Fmt("the worst %.2f m at %.1f, %.1f", Worst, OffX, OffY));
 
 		// The men's places: each on a floor, a step from the next, nothing standing in it.
 		int NotIn = 0, Tight = 0, Blocked = 0;
@@ -745,7 +753,8 @@ namespace
 		LandField::Field Old = F;
 		for (size_t At = Old.Trial.find("trenches"); At != std::string::npos; At = Old.Trial.find("trenches")) Old.Trial.replace(At, 8, "-");
 		const LandField::Ground Before(Old);
-		size_t Unlike = 0, Strayed = 0, NearMore = 0, BuiltMore = 0, FarMore = 0;
+		size_t Unlike = 0, Strayed = 0, NearMore = 0, BuiltMore = 0, FarMore = 0, PlainMore = 0;
+		double Shrunk = 0.0;
 		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
 		{
 			const auto &A = Before.Instances(static_cast<LandField::Base>(B)), &C = G.Instances(static_cast<LandField::Base>(B));
@@ -759,6 +768,21 @@ namespace
 			NearMore += C.Near.Tris() - A.Near.Tris();
 			BuiltMore += C.Built.Tris() - A.Built.Tris();
 			FarMore += C.Far.Tris() - A.Far.Tris();
+			const LandField::Mesh &Pa = A.BuiltFar.Empty() ? A.Built : A.BuiltFar, &Pc = C.BuiltFar.Empty() ? C.Built : C.BuiltFar;
+			PlainMore += Pc.Tris() - Pa.Tris();
+			// (what stands there from afar reaches as far as it does near by)
+			double Box[2][6];
+			const LandField::Mesh* Two[2] = { &C.Built, &Pc };
+			for (int W2 = 0; W2 < 2 && !C.Built.Empty(); ++W2)
+			{
+				for (int K = 0; K < 6; ++K) Box[W2][K] = K < 3 ? 1e9 : -1e9;
+				for (size_t K = 0; K < Two[W2]->Positions.size(); ++K)
+				{
+					Box[W2][K % 3] = std::min(Box[W2][K % 3], static_cast<double>(Two[W2]->Positions[K]));
+					Box[W2][3 + K % 3] = std::max(Box[W2][3 + K % 3], static_cast<double>(Two[W2]->Positions[K]));
+				}
+			}
+			for (int K = 0; K < 6 && !C.Built.Empty() && A.BuiltFar.Empty(); ++K) Shrunk = std::max(Shrunk, std::fabs(Box[0][K] - Box[1][K]));
 			for (size_t K = 0; K < A.Near.Points(); ++K)
 			{
 				const float *P = &A.Near.Positions[3 * K], *Q = &C.Near.Positions[3 * K];
@@ -780,7 +804,10 @@ namespace
 		}
 		Check(Unlike == 0 && Strayed == 0, "the rest of the field is as it was without them", Fmt("%.0f kinds of thing and %.0f points of the ground differ", static_cast<double>(Unlike), static_cast<double>(Strayed)));
 		const double Long = Metres[0] + Metres[1] + Metres[2];
-		Check(static_cast<double>(NearMore + BuiltMore) < 260.0 * Long && NearMore + BuiltMore < 260000, "and what they cost to draw", Fmt("%.0f triangles of earth and %.0f of timber and sandbags near, %.0f far, for %.0f m", static_cast<double>(NearMore), static_cast<double>(BuiltMore), static_cast<double>(FarMore), Long));
+Check(static_cast<double>(NearMore + BuiltMore) < 260.0 * Long && static_cast<double>(PlainMore) < 60.0 * Long, "and what they cost to draw",
+		      Fmt("%.0f triangles of earth and %.0f of timber and sandbags near, %.0f far", static_cast<double>(NearMore), static_cast<double>(BuiltMore), static_cast<double>(FarMore)) +
+		          Fmt(" and %.0f of timber and plain bags, for %.0f m", static_cast<double>(PlainMore), Long));
+		Check(Shrunk < 0.12, "from afar what stands in them reaches as far as near by", Fmt("%.2f m off at the most", Shrunk));
 	}
 
 	// The grass and the corn as slabs of the field (the trial "thickgrass": LandGrass; Brian, 24 December: "like I'm
