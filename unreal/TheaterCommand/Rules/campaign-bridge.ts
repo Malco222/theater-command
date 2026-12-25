@@ -220,7 +220,7 @@ import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './move
 import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
-import { movesAct, movesPage, movesRow, type PageHalf } from './moves-page';
+import { movesAct, movesPage, movesRow, sendMonth, type PageHalf } from './moves-page';
 import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
@@ -5621,6 +5621,8 @@ function endMonth() {
       try { settleLulls(s); } catch { /* the order stands another month */ }
       // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.
       try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
+      // (moves-page.ts) The corps that wait in the rear go up, where he has said so once for every month.
+      try { const up = sendMonth(s, goalTownsNear(s)); if (up) out.told.push(up); } catch { /* they wait for his press */ }
       // (Release 2, wider.ts) And his ministers call up more of his people, where he has told them to go on with it.
       try { widerMonth(s); } catch { /* nobody is called up this month */ }
       // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a

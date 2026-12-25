@@ -332,3 +332,45 @@ describe("the chief's list", () => {
     expect(TC.view().todo.some((r) => r.k === 'page:moves')).toBe(false);
   });
 });
+
+describe('said once for every month (25 December 2026: the same press as each month of a German war opened)', () => {
+  const where = (): Map<number, [number, number]> => new Map(now().corps.filter((c) => c.nat === ME && !c.dead).map((c) => [c.id, [c.reg, marchOf(now(), c)]]));
+  it('the order sends those that wait now, says so on the page, and is taken back', () => {
+    const { g, put } = tired();
+    TC.load(saveGame(g));
+    TC.act('moves:send');
+    const pressed = where();
+    TC.load(saveGame(g));
+    const row = (): { title: string; buttons: Button[] } => section(TC.page('moves')!, 'EVERY MONTH').rows[0];
+    expect(row().buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['SEND THEM UP EVERY MONTH', 'moves:keep:1', true]]);
+    const did = TC.act('moves:keep:1');
+    expect(did.ok).toBe(true);
+    expect(did.note).toMatch(/^From now on the corps that wait in the rear go up as each month opens\. \d+ corps are on the road to /);
+    expect(where()).toEqual(pressed);
+    expect(put.some((c) => pressed.get(c.id)![1] >= 0)).toBe(true);
+    expect(row().title).toBe('Corps that wait in the rear go up by themselves');
+    expect(TC.page('moves')!.note).toMatch(/^Corps in the rear go up by themselves each month\. /);
+    // (Taken back, those on the road go on.)
+    expect(TC.act('moves:keep:0').ok).toBe(true);
+    expect(now().flags[`sendk:${ME}`]).toBeUndefined();
+    expect(where()).toEqual(pressed);
+  });
+
+  it('as a month opens it does what the press would do then, tells it in a line, and leaves the army told to hold', () => {
+    const { g, put } = rear();
+    holdArmy(g, put[0].reg, true);
+    TC.load(saveGame(g));
+    TC.endMonth();
+    const before = where();
+    TC.act('moves:send');
+    const pressed = where();
+    expect(put.some((c) => before.get(c.id)?.join() !== pressed.get(c.id)?.join())).toBe(true);
+    g.flags[`sendk:${ME}`] = 1;
+    TC.load(saveGame(g));
+    const lines = TC.endMonth().headlines.filter((h) => h.nat === ME).map((h) => h.text);
+    expect(where()).toEqual(pressed);
+    expect(lines.filter((t) => /^\d+ corps that waited in the rear (are on the road|have marched) to /.test(t))).toHaveLength(1);
+    expect(TC.view().todo.some((r) => r.t.endsWith('CORPS WAIT IN THE REAR'))).toBe(false);
+    for (const c of put.slice(0, 2)) expect(where().get(c.id)).toEqual([c.reg, -1]);
+  });
+});

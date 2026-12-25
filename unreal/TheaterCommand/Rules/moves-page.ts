@@ -4,8 +4,8 @@
 // is on its way; who stays, and why; and where new corps are to go. The reckoning is src/campaign/reserves.ts, and every
 // order here is the march a click on the map gives. (Its other half, the walk into open ground, is moves-open.ts.)
 
-import { allied, hasRoom, placeName, theName } from '../../../src/campaign/game';
-import { aboutMonths, farGround, forgetMarch, marchOf, marchState } from '../../../src/campaign/marches';
+import { allied, hasRoom, headline, placeName, theName } from '../../../src/campaign/game';
+import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLine } from '../../../src/campaign/marches';
 import { LONE_FAR, RESERVE_FAR, aimedAt, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
@@ -132,6 +132,34 @@ function newCorpsRow(g: Game, me: string, up: boolean, region: number): PageRow 
   };
 }
 
+/**
+ * SEND n CORPS UP as a standing order (25 December 2026: in two German wars played on the whole world corps waited in the
+ * rear in nearly every month, and the same button was pressed as every one of them opened). He may say it once: the corps
+ * that wait then go up by themselves as each month opens, to the places the page would show, by his own roads and never
+ * by sea. A corps told HOLD THIS LINE stays, and so do the guards, as with the press.
+ */
+export const sendKept = (g: Game): boolean => g.flags[`sendk:${g.human}`] === 1;
+/** What that order does as his month opens: the line that says so, or null where nobody waited or nobody could go. */
+export function sendMonth(g: Game, named: readonly number[] = []): MarchLine | null {
+  const plan = g.human && sendKept(g) ? planReserves(g, undefined, named) : null;
+  if (!plan || !(sum(plan.goals) + sum(plan.close))) return null;
+  const did = sendReserves(g, plan, -1), n = did.went.length, last = Math.max(0, ...did.went.map((x) => x.months));
+  if (!n) return null;
+  const to = did.goals.map((x) => x.front.region), who = `${cap(corpsN(n))} that waited in the rear`, goes = places(g, to);
+  const note = last ? `${who} ${n === 1 ? 'is' : 'are'} on the road to ${goes}: ${aboutMonths(last)}.` : `${who} ${n === 1 ? 'has' : 'have'} marched to ${goes}.`;
+  headline(g, 'info', note, g.human!, to[0]);
+  return { note, region: to[0], corps: did.went.map((x) => x.c.id) };
+}
+function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
+  const on = sendKept(g);
+  return {
+    nat: me, title: on ? 'Corps that wait in the rear go up by themselves' : 'Corps that wait in the rear stay until you send them',
+    lines: [on ? 'As each month opens they march to the places this page would show, by road and never by ship.' : 'You can say it once: then they go up as each month opens, as SEND THEM UP does.', ...(holdOn() ? ['To keep an army back, tell it HOLD THIS LINE.'] : [])],
+    buttons: [on ? { label: 'STOP SENDING THEM UP', act: 'moves:keep:0', ok: up, tip: up ? 'Takes the order back: corps in the rear wait until you send them. Those on the road go on.' : NOT_UP }
+      : { label: 'SEND THEM UP EVERY MONTH', act: 'moves:keep:1', ok: up, tip: up ? 'Sends up those that wait now, and from now on the ones that wait as each month opens, without another press.' : NOT_UP }],
+  };
+}
+
 const sum = (goals: ReserveGoal[]): number => goals.reduce((n, x) => n + x.send.length, 0);
 /** Of a full front, the most provinces behind it the page lists; the rest are counted in a line. */
 const CLOSE_ROWS = 5;
@@ -187,6 +215,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
   const road = onTheRoad(s, me, up);
   if (road.n) out.push({ heading: `ON THEIR WAY  \u00B7  ${corpsN(road.n)}`, text: '', rows: road.rows });
   out.push({ heading: 'NEW CORPS', text: '', rows: [newCorpsRow(s, me, up, region)] });
+  out.push({ heading: 'EVERY MONTH', text: '', rows: [everyMonthRow(s, me, up)] });
   return out;
 }
 
@@ -199,7 +228,7 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
   const sea = seaHalf(s, up, named);
   return {
     id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head), last.head].filter(Boolean).join('. '),
-    note: `Nothing moves until you press. Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
+    note: `${sendKept(s) ? 'Corps in the rear go up by themselves each month. The rest moves when you press.' : 'Nothing moves until you press.'} Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
     top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
   };
 }
@@ -221,6 +250,13 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
     const fronts = front ? `${front === 1 ? 'one place' : `${front} places`} at the front` : '', behind = back ? `${back === 1 ? 'one province' : `${back} provinces`} just behind ${front ? 'it' : 'the front'}` : '';
     const to = did.goals.length === 1 ? at(s, did.goals[0].front.region) : listed([fronts, coast ? `${coast === 1 ? 'a coast' : `${coast} coasts`} the watch has named` : '', behind].filter(Boolean));
     return { ok: true, note: `${cap(corpsN(n))} ${n === 1 ? 'is' : 'are'} ${kept ? 'on the road' : 'sent'} to ${to}: ${kept ? `${kept < n ? `${n - kept} ${n - kept === 1 ? 'is' : 'are'} there already, ` : ''}the last in ${aboutMonths(last)} more. Any other order ends a march.` : `${n === 1 ? 'it is' : 'they are'} there this month.`}${no}` };
+  }
+  if (part[1] === 'keep') {
+    const on = part[2] === '1';
+    if (!on) { delete s.flags[`sendk:${me}`]; return { ok: true, note: 'Corps in the rear wait until you send them.' }; }
+    s.flags[`sendk:${me}`] = 1;
+    const now = movesAct(s, ['moves', 'send'], named);
+    return { ok: true, note: `From now on the corps that wait in the rear go up as each month opens.${now.ok ? ` ${now.note}` : ''}` };
   }
   if (part[1] === 'stop') {
     const to = Number(part[2]), cs = s.corps.filter((c) => !c.dead && c.nat === me && marchOf(s, c) === to), n = cs.length;
