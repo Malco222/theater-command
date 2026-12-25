@@ -139,8 +139,8 @@ int main(int N, char** V)
 	S.Open(R.Opened);
 	Behind(S, 2300.0, 420.0, 8.0, 0.0);
 	S.Look(0.05);
-	const bool bTips = Moment.compare(0, 5, "setup") == 0 || Moment == "first-order" || Moment == "tip";
-	if (!bTips) S.D.Knows({ "pick", "engage", "pace", "plot", "film" });
+	const bool bTips = Moment.compare(0, 5, "setup") == 0 || Moment == "first-order" || Moment.find("tip") != std::string::npos;
+	if (!bTips) S.D.Knows({ "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" });
 	Rest(S, R, 0.6);
 	double X = 0.0, Y = 0.0;
 
@@ -167,6 +167,14 @@ int main(int N, char** V)
 		PointAt(Of(S, false, "bb"));
 	}
 	else if (Moment == "tip") { S.D.Press("begin"); Rest(S, R, 2.0); }
+	else if (Moment.compare(0, 5, "range") == 0)
+	{
+		// (nearly in range: the last two minutes of the way)
+		S.D.Press("begin");
+		while (S.Last["sea"]["quiet"].Truth() && S.Last["sea"]["minutes"].Int(9) > 2) S.Frame(R, 0.05);
+		Behind(S, 1500.0, 330.0, 7.0, 0.05);
+		Rest(S, R, 1.0);
+	}
 	else if (Moment.compare(0, 6, "engage") == 0)
 	{
 		S.D.Press("begin");

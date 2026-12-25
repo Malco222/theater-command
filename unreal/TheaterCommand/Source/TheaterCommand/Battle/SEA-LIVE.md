@@ -35,6 +35,15 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   run. `sea.fish` alone is asked then who is in danger and who is turning (not `combUntil` or `sea:comb`).
   F is then the fire of every battleship and cruiser in reach on one ship, and HOLD keeps their place under way. LOCK ON has no button
   there (J, or a double click on her card), so that the bar is no wider.
+- What the screen advises is what whole battles played against the rules (24 December, some 200 of a kind) have shown to work, and no more. Even fights
+  are won 48 times in 100 with no order at all; 65 to 69 with the battleships and cruisers turned side-on (steered to one side) as the
+  guns come into range. Which ship F names before `admiral` (45 to 47), which one the bombers are sent at (45), and pulling hurt ships back
+  (46) change nothing in the result; a hurt ship pulled back is a little less often lost, so the red line says "R may save a badly hit ship".
+  So the card's advice is the turn to one side, where the field does not say `admiral`.
+- Tips over the tray, one at a time, half a minute at most, never again once he has done the thing. Without `admiral` five, as they were: pick, engage,
+  pace, plot, film. With it three, and only as each matters, for the card has said how a ship is picked and told: B in the last
+  two minutes before the guns are in range; F when a battleship, cruiser or carrier of the enemy's in reach is under half her hull (the line names
+  her, she is ringed, and F is then for her); T when torpedoes run, which breaks in on the others. Unheeded, each comes twice in a battle at most.
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
   (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them). They are tied from the
   start, a number for each kind of ship he brought: battleships, carriers, cruisers, destroyers.

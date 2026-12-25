@@ -207,7 +207,13 @@ namespace SeaAdmiral
 		std::vector<std::string> Names;
 	};
 
-	constexpr const char* TipNames[5] = { "pick", "engage", "pace", "plot", "film" };
+	/** The first five are taught where the rules have no admiral's orders; where they have, the last three alone, each at the
+	 * moment it matters (B as the guns come into range, F at an enemy badly hurt, T as torpedoes run). */
+	constexpr int TipCount = 8;
+	constexpr const char* TipNames[TipCount] = { "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" };
+	constexpr int TipSide = 5, TipFocus = 6, TipDodge = 7;
+	/** An enemy's hull below which she is called badly hurt, and the fire of every big gun on her soonest puts her out. */
+	constexpr double HurtHull = 0.5;
 
 	struct Desk::Inner
 	{
@@ -297,10 +303,15 @@ namespace SeaAdmiral
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
 
 		// ---- the tips ------------------------------------------------------------------------------------------------------
-		bool Learnt[5] = { false, false, false, false, false };
+		bool Learnt[TipCount] = {};
 		std::vector<std::string> NewlyLearnt;
 		int Tip = -1;
 		double TipAt = 0.0, TipRest = -99.0;
+		/** Of the last three: how often each has stood its time out unheeded, and since when it may come again; and the enemy the one for F
+		 * speaks of. */
+		int TipSpent[TipCount] = {};
+		double TipAgain[TipCount] = {};
+		int TipFoe = -1;
 
 		// ---- the frame ----------------------------------------------------------------------------------------------------
 		/** Real seconds since the desk was made. */
@@ -399,6 +410,10 @@ namespace SeaAdmiral
 		void EscKey();
 		void Learn(int Tip);
 		void KeepTips();
+		/** Whether the moment of one of the last three is now. */
+		bool TipDue(int Which);
+		/** His own group of a kind's number key, "1"; empty: they are tied otherwise. */
+		std::string KeyOf(Kind K) const;
 		std::string TipWords() const;
 		bool Press(const std::string& Button);
 		bool Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat);
@@ -407,6 +422,7 @@ namespace SeaAdmiral
 		bool Up(int Button, double X, double Y);
 		void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Eye0);
 		int Foe() const;
+		int FoeAtPointer() const;
 		std::string HoverWords(const Found& F) const;
 		std::string Doing(const Piece& P) const;
 		/** How many of her guns can fire at her enemy: 3 all, 2 most, 1 few; 0 not said. */

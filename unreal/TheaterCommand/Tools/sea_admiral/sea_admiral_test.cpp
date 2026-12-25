@@ -156,6 +156,7 @@ namespace
 		std::vector<Ship> Ships;
 		std::string Me = "att", Broken = "null", Events = "[]", Zones = "[]", Over = "null";
 		double T = 0.0, NearHis = 0.0, NearTheirs = 0.0, Chance = 0.62;
+		int Minutes = 4;
 		bool bQuiet = true;
 		/** The rules have the admiral's orders and say so; bSays: their answers come whether they said so or not. */
 		bool bAdmiral = false, bSays = false;
@@ -183,8 +184,8 @@ namespace
 			char B[256];
 			std::snprintf(B, sizeof B, "{\"t\":%.1f,\"limit\":1500,\"me\":\"%s\",\"over\":%s,", T, Me.c_str(), Over.c_str());
 			char N[256];
-			std::snprintf(N, sizeof N, "\"sea\":{\"quiet\":%s,\"broken\":%s,\"near\":{\"%s\":%.3f,\"%s\":%.3f},\"odds\":1.1,\"chance\":%.3f,\"minutes\":4,", bQuiet ? "true" : "false", Broken.c_str(), Me.c_str(), NearHis,
-				Them.c_str(), NearTheirs, Chance);
+			std::snprintf(N, sizeof N, "\"sea\":{\"quiet\":%s,\"broken\":%s,\"near\":{\"%s\":%.3f,\"%s\":%.3f},\"odds\":1.1,\"chance\":%.3f,\"minutes\":%d,", bQuiet ? "true" : "false", Broken.c_str(), Me.c_str(), NearHis,
+				Them.c_str(), NearTheirs, Chance, Minutes);
 			return std::string(B) + "\"units\":[" + U + "],\"events\":" + Events + ",\"zones\":" + Zones + "," + N + "\"orders\":{" + O + "},\"called\":{" + C + "},\"strike\":{" + F + "}" + (bAdmiral || bSays ? ",\"fish\":{" + Tp + "},\"bears\":{" + Gn + "}" : std::string()) + "}}";
 		}
 		std::string Opened() const
@@ -236,7 +237,7 @@ namespace
 			for (const int Id : { 5, 13 }) M.Of(Id).Ships = M.Of(Id).Ships0 = 4;
 			M.Of(4).Strike = "{\"ready\":true,\"in\":0}";
 			S.Window(1440.0, 900.0);
-			if (bKnows) S.D.Knows({ "pick", "engage", "pace", "plot", "film" });
+			if (bKnows) S.D.Knows({ "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" });
 			S.Open(Read(M.Opened()));
 			S.Cam.Over(10000.0, 5400.0, 0.0, 2600.0, 520.0, 9.0);
 			Rest(0.6);
@@ -1305,6 +1306,97 @@ namespace
 		Check(bAll, "every fighting order stands in the bar at every size of window");
 	}
 
+	/** Where the rules have the admiral's orders three things are taught and no more, each as it matters: B, F and T. */
+	void AdmiralsTips()
+	{
+		Table A(false, "att", true);
+		const Sheet& Card = A.Rest(0.6);
+		Check(Says(Card, "ORDERS") && Says(Card, "right-click an enemy") && Says(Card, "fight by themselves") && !Says(Card, "Drag a box"), "with the admiral's orders the card says how a ship is told anything, and no tip stands under it");
+		const auto Tip = [&]() { for (const char* W : { "side-on to the enemy, so that", "is badly hurt. Press F", "Press T: the ships in danger", "Drag a box", "Space stops", "O opens", "C watches" }) if (Says(A.S.D.Paint(), W)) return std::string(W); return std::string(); };
+		A.S.D.Press("begin");
+		A.Rest(3.0);
+		Check(Tip().empty(), "far off yet: nothing to teach");
+		A.M.Minutes = 2;
+		A.Give();
+		A.Rest(1.5);
+		Check(Says(A.S.D.Paint(), "Nearly in range. Press 1 to pick your battleships, then B"), "nearly in range: B, and how to have the ships for it");
+		A.Key("1");
+		Check(Says(A.Frame(), "Nearly in range. Press B: your ships turn"), "with them in hand only the key");
+		// Torpedoes break in on it; the rest waits.
+		A.M.bQuiet = false;
+		A.M.Of(2).Fish = 40.0;
+		A.M.Of(12).Str = 0.7;
+		A.Give();
+		A.Rest(0.5);
+		Check(Tip() == "Press T: the ships in danger", "torpedoes running: T, at once");
+		A.Key("T");
+		A.M.Of(2).Fish = -1.0;
+		A.M.Of(2).bEvading = false;
+		A.Give();
+		A.Rest(2.0);
+		Check(Tip() == "is badly hurt. Press F" && Says(A.S.D.Paint(), "Enemy Cruiser 1 is badly hurt"), "learnt, and past: then the enemy that is badly hurt, by her name");
+		A.Clear();
+		// (he engaged another a while ago: F is for the one spoken of all the same)
+		double X = 0.0, Y = 0.0;
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		A.S.D.Leave();
+		A.Frame();
+		A.Clear();
+		A.Key("F");
+		Check(A.Do() == "attack" && A.Got[0]["target"].Int() == 12 && A.S.D.EnemyInMind() == 12, "F there is for the ship the line names");
+		A.Rest(5.0);
+		Check(Tip() == "side-on to the enemy, so that", "B again, not learnt yet");
+		A.Key("1");
+		A.Key("B");
+		A.Rest(5.0);
+		Check(Tip().empty(), "all three learnt: nothing more is taught");
+		std::vector<std::string> Got = A.S.D.TakeLearnt();
+		int N = 0;
+		for (const char* W : { "broadside", "focus", "dodge" }) N += static_cast<int>(std::count(Got.begin(), Got.end(), W));
+		Check(N == 3, "and the desk says so, for his next battle");
+
+		// Unheeded: half a minute, once more later, and then no more in this battle.
+		Table C(false, "att", true);
+		C.S.D.Press("begin");
+		C.M.bQuiet = false;
+		C.Give();
+		int Times = 0;
+		double Stood = 0.0;
+		bool bWas = false;
+		for (double S0 = 0.0; S0 < 240.0; S0 += 0.25)
+		{
+			const bool bIs = Says(C.Frame(0.25), "so that every gun can fire");
+			Times += bIs && !bWas;
+			Stood += bIs ? 0.25 : 0.0;
+			bWas = bIs;
+		}
+		Check(Times == 2 && Stood < 63.0, "a tip he does not heed comes twice, half a minute each, and lets him be");
+	}
+
+	/** Nothing on the page says what whole battles against the rules have shown to be untrue. */
+	void TrueAdvice()
+	{
+		std::printf("What the advice says\n");
+		const auto All = [](const Sheet& P) { std::string S; for (const Item& I : P.Items) if (I.What == Shape::Words) S += P.WordOf(I) + " "; return S; };
+		for (const bool bAdmiral : { false, true })
+			for (const int Fleet : { 0, 1, 2 }) // (all kinds; no carrier; destroyers alone)
+			{
+				Table A(false, "att", bAdmiral);
+				if (Fleet) std::erase_if(A.M.Ships, [&](const Ship& S) { return S.bHis && (std::string(S.Cls) == "cv" || (Fleet == 2 && std::string(S.Cls) != "dd")); });
+				A.S.D.Begin(Read(A.M.Opened()));
+				A.S.Last = Read(A.M.Text());
+				const std::string Page = All(A.Rest(0.6));
+				Check(Page.find("press K") == std::string::npos && Page.find("one ship at a time") == std::string::npos && Page.find("(F)") == std::string::npos, "the card promises nothing that does not work");
+				Check((Page.find("turn your battleships and cruisers side-on") != std::string::npos) == (!bAdmiral && Fleet < 2) && (Page.find("aircraft out by themselves") != std::string::npos) == (!bAdmiral && Fleet == 0), "it says what does, for the fleet he has");
+			}
+		Table A;
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.M.NearHis = 0.8;
+		Check(Says(A.Give(), "NEAR BREAKING OFF. R may save a badly hit ship."), "near breaking off: what R can do, and no more");
+	}
+
 	void Tips()
 	{
 		std::printf("The first battle's tips\n");
@@ -1334,6 +1426,7 @@ namespace
 		Table B(false);
 		B.S.D.Knows(Got);
 		Check(!Says(B.Rest(2.0), "Click one of your ships"), "what he has learnt is never shown again");
+		AdmiralsTips();
 	}
 
 	void Ending()
@@ -2007,6 +2100,7 @@ int main(int N, char** V)
 			FirstMinute();
 			WhoseShip();
 			AdmiralsOrders();
+			TrueAdvice();
 			Tips();
 			Ending();
 			Numbers(V[2]);

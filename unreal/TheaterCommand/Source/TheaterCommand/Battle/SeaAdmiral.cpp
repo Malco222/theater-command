@@ -782,13 +782,16 @@ namespace SeaAdmiral
 	/** The enemy he means: the one under the pointer, else the one he has marked. */
 	int Desk::Inner::Foe() const
 	{
-		if (bPointer && Asking == Question::None && !bEnded)
-		{
-			const Found F = At(Mx, My);
-			if (F.What == Under::Ship)
-				if (const Piece* P = Find(F.Piece); P && !P->bMine) return P->Id;
-		}
-		return Marked;
+		const int Id = FoeAtPointer();
+		return Id >= 0 ? Id : Marked;
+	}
+
+	int Desk::Inner::FoeAtPointer() const
+	{
+		if (!bPointer || Asking != Question::None || bEnded) return -1;
+		const Found F = At(Mx, My);
+		const Piece* P = F.What == Under::Ship ? Find(F.Piece) : nullptr;
+		return P && !P->bMine ? P->Id : -1;
 	}
 
 	// ---- His orders ----------------------------------------------------------------------------------------------------------
@@ -1021,6 +1024,7 @@ namespace SeaAdmiral
 		Send("{\"do\":\"sea:broadside\",\"units\":" + Units(Rest) + "}", S);
 		Ring("stamp");
 		Learn(1);
+		Learn(TipSide);
 		Say(Rest.size() == 1 ? Hers(*Find(Rest.front()), true) + (Find(Rest.front())->Ships0 > 1 ? " turn" : " turns") + " side-on to the enemy." : "They turn side-on to the enemy.", 2.4);
 	}
 
@@ -1050,6 +1054,7 @@ namespace SeaAdmiral
 		for (const int Id : Go)
 			if (Piece* P = Find(Id)) { P->bDodgeAsked = true; P->DodgeAt = T; }
 		Ring("stamp");
+		Learn(TipDodge);
 	}
 
 	void Desk::Inner::MainEffort(int Target)
@@ -1081,6 +1086,7 @@ namespace SeaAdmiral
 		Send("{\"do\":\"attack\",\"units\":" + Units(Us) + ",\"target\":" + std::to_string(Target) + "}", S);
 		Ring("stamp");
 		Learn(1);
+		if (bAdmiral) Learn(TipFocus);
 		Say(bAdmiral ? "Every battleship and cruiser in reach fires on " + Hers(*E, false) + "." : "The whole fleet goes for " + Hers(*E, false) + ".", bAdmiral ? 4.5 : 3.6);
 	}
 
@@ -1329,9 +1335,60 @@ namespace SeaAdmiral
 		if (Tip == Which) { Tip = -1; TipRest = Now + 1.2; }
 	}
 
+	std::string Desk::Inner::KeyOf(Kind K) const
+	{
+		int Number = 0;
+		for (const Piece& P : Pieces)
+			if (P.bMine && P.What == K && P.Heeds())
+			{
+				if (P.Group == 0 || (Number && P.Group != Number)) return std::string();
+				Number = P.Group;
+			}
+		return Number ? std::to_string(Number) : std::string();
+	}
+
+	bool Desk::Inner::TipDue(int Which)
+	{
+		if (Learnt[Which] || TipSpent[Which] >= 2 || Now < TipAgain[Which] || bWaiting || Broken >= 0) return false;
+		if (Which == TipDodge)
+			return std::any_of(Pieces.begin(), Pieces.end(), [](const Piece& P) { return P.bMine && P.Heeds() && P.FishIn >= 0.0 && !P.bDodging && !P.bDodgeAsked; });
+		if (Which == TipSide)
+		{
+			// (two minutes before the first gun: a big ship takes most of one to come round)
+			if (bQuiet && Tip != Which && (Minutes < 1 || Minutes > 2)) return false;
+			return std::any_of(Pieces.begin(), Pieces.end(), [](const Piece& P) { return P.bMine && P.Heeds() && P.What != Kind::Carrier && (P.bAsked ? P.Asked : P.Order).What != Deed::Broadside; });
+		}
+		// The worst hurt of the enemy's big ships that a battleship or a cruiser of his can reach. The one spoken of stays the one.
+		const auto Fits = [this](const Piece& E)
+		{
+			if (E.bMine || !E.Heeds() || !E.bSeen || E.What == Kind::Destroyer || E.Hull() >= HurtHull) return false;
+			return std::any_of(Pieces.begin(), Pieces.end(), [&E](const Piece& P)
+				{ return P.bMine && P.Heeds() && (P.What == Kind::Battleship || P.What == Kind::Cruiser) && std::hypot(P.X - E.X, P.Y - E.Y) < Rule::Reach[static_cast<int>(P.What)]; });
+		};
+		if (const Piece* E = Tip == Which ? Find(TipFoe) : nullptr; E && Fits(*E)) return true;
+		const Piece* Worst = nullptr;
+		for (const Piece& E : Pieces)
+			if (Fits(E) && (!Worst || E.Hull() < Worst->Hull())) Worst = &E;
+		TipFoe = Worst ? Worst->Id : -1;
+		return Worst != nullptr;
+	}
+
 	void Desk::Inner::KeepTips()
 	{
 		if (bEnded || bOver || !bBegun || Eye != View::Fleet) { Tip = -1; return; }
+		if (bAdmiral)
+		{
+			if (Tip >= 0 && Now - TipAt > 30.0) { ++TipSpent[Tip]; TipAgain[Tip] = Now + 40.0; Tip = -1; }
+			// The most pressing first; torpedoes break in on whatever stands there and wait for nothing.
+			int Want = -1;
+			for (const int Which : { TipDodge, TipFocus, TipSide })
+				if (Want < 0 && TipDue(Which)) Want = Which;
+			if (Want != TipDodge && Tip >= 0 && TipDue(Tip)) Want = Tip;
+			if (Want == Tip || (Want >= 0 && Want != TipDodge && Now < TipRest)) return;
+			Tip = Want;
+			TipAt = Now;
+			return;
+		}
 		// One at a time, and none stands for ever: after half a minute it gives way, and comes again later.
 		if (Tip >= 0 && Now - TipAt > 30.0) { TipRest = Now + 40.0; Tip = -1; }
 		if (Tip >= 0 || Now < TipRest) return;
@@ -1353,6 +1410,25 @@ namespace SeaAdmiral
 		case 2: return "Space stops and starts the battle. - and + change how fast it runs.";
 		case 3: return "O opens the plot: the whole battle from above. Orders work there too.";
 		case 4: return "C watches the battle as a film. C again brings you back.";
+		case TipSide:
+		{
+			const bool bGuns = std::any_of(Hand.begin(), Hand.end(), [this](int Id) { const Piece* P = Find(Id); return P && P->What != Kind::Carrier; });
+			const std::string Head = bQuiet ? "Nearly in range. " : "";
+			if (bGuns) return Head + "Press B: your ships turn side-on to the enemy, so that every gun can fire.";
+			for (const Kind K : { Kind::Battleship, Kind::Cruiser, Kind::Destroyer })
+				if (const int N = CountOf(true, K, true); N > 0)
+				{
+					const std::string Key0 = KeyOf(K), Who = KindWord(K, N > 1);
+					return Head + (Key0.empty() ? "Pick your " + Who + ", then press B" : "Press " + Key0 + " to pick your " + Who + ", then B") + (N > 1 ? ": they turn" : ": she turns") + " side-on to the enemy, so that every gun can fire.";
+				}
+			return std::string();
+		}
+		case TipFocus:
+		{
+			const Piece* E = Find(TipFoe);
+			return E ? Hers(*E, true) + " is badly hurt. Press F: every big gun in reach fires on her, and she is out of the fight sooner." : std::string();
+		}
+		case TipDodge: return "Press T: the ships in danger turn away at full speed. They fire less until the torpedoes are past, then go on as before.";
 		default: return std::string();
 		}
 	}
@@ -1537,7 +1613,7 @@ namespace SeaAdmiral
 			if (B == "allbreak") return Chasing() ? "End the chase: the sea is yours" : "Break off with the whole fleet: the sea is theirs. Asks first";
 			if (B == "full") return "Full speed, and back to cruising";
 			if (B == "main") return bAdmiral ? "Main effort: every battleship and cruiser in reach fires on one enemy" : "Main effort: the whole fleet goes for one enemy";
-			if (B == "strike") return "Send the carrier's bombers at an enemy";
+			if (B == "strike") return "Say which enemy the carrier's bombers go for. They fly by themselves whenever they are ready";
 			if (B == "lock") return "Lock on: the view follows her";
 			if (B == "ride") return "Ride with her, close by her side";
 			if (B == "film") return "Watch it as a film. C or Esc brings you back";
@@ -1718,7 +1794,13 @@ namespace SeaAdmiral
 		}
 		if (B == "staff") { AskFirst(Question::Staff); return true; }
 		if (B == "full") { ToggleFull(); return true; }
-		if (B == "main") { MainEffort(Foe()); return true; }
+		if (B == "main")
+		{
+			// (while the line over the tray says who is badly hurt, F is for her: not for the one he marked a while ago)
+			const int At0 = FoeAtPointer();
+			MainEffort(At0 >= 0 ? At0 : Tip == TipFocus ? TipFoe : Marked);
+			return true;
+		}
 		if (B == "strike") { Strike(Foe()); return true; }
 		if (B == "engage") { if (Marked < 0) return false; Engage(Marked); return true; }
 		return false;
@@ -1972,7 +2054,7 @@ namespace SeaAdmiral
 		Fresh->MeasuredAt = In->MeasuredAt;
 		Fresh->Now = In->Now;
 		Fresh->NewlyLearnt = std::move(In->NewlyLearnt);
-		for (int I = 0; I < 5; ++I) Fresh->Learnt[I] = In->Learnt[I];
+		std::copy(std::begin(In->Learnt), std::end(In->Learnt), std::begin(Fresh->Learnt));
 		In = std::move(Fresh);
 		In->SizeUp();
 		In->bWaiting = true;
@@ -2172,7 +2254,7 @@ namespace SeaAdmiral
 	void Desk::Knows(const std::vector<std::string>& Tips)
 	{
 		for (const std::string& Known : Tips)
-			for (int I = 0; I < 5; ++I)
+			for (int I = 0; I < TipCount; ++I)
 				if (Known == TipNames[I]) In->Learnt[I] = true;
 		if (In->Tip >= 0 && In->Learnt[In->Tip]) In->Tip = -1;
 	}

@@ -506,6 +506,9 @@ namespace SeaAdmiral
 			}
 			if (const Piece* E = I.Find(I.Marked); E && E->Live() && E->bAhead && std::find(Drawn, Drawn + N, I.Marked) == Drawn + N)
 				S.Round(E->SX, E->SY, E->SLong, E->SLong * 0.66 + 20.0, E->SLong * 0.25 + 22.0, E->SFace, SlateWord.At(0.95), 2.0);
+			// (the one the line over the tray would have him fire on)
+			if (const Piece* E = I.Tip == TipFocus ? I.Find(I.TipFoe) : nullptr; E && E->Live() && E->bAhead && E->Id != I.Marked && std::find(Drawn, Drawn + N, E->Id) == Drawn + N)
+				S.Round(E->PlaceX(), E->PlaceY(), E->SLong, E->SLong * 0.7 + 30.0, E->SLong * 0.3 + 30.0, E->Heading(), Alarm.At(Beat), 2.2);
 			// How far the guns of the one ship in hand reach.
 			if (I.Hand.size() == 1)
 				if (const Piece* P = I.Find(I.Hand.front()); P && P->bShown && P->What != Kind::Carrier)
@@ -570,7 +573,7 @@ namespace SeaAdmiral
 				for (const Piece& P : I.Pieces)
 				{
 					if (P.bMine != bMine || !P.bShown || !P.bOn || !P.bSeen) continue;
-					const bool bHand = bMine && I.InHand(P.Id), bAimed = !bMine && P.Id == I.Marked, bPoint = P.Id == Pointed;
+					const bool bHand = bMine && I.InHand(P.Id), bAimed = !bMine && (P.Id == I.Marked || (I.Tip == TipFocus && P.Id == I.TipFoe)), bPoint = P.Id == Pointed;
 					bool bBad = false;
 					const char* State = Plight(P, I, bBad);
 					if (!P.Live() && !State) continue;
@@ -787,8 +790,8 @@ namespace SeaAdmiral
 			else if (I.bHeld) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders; Space goes on.");
 			else if (I.Broken == 0) std::snprintf(Line, sizeof(Line), "YOUR FLEET IS BREAKING OFF. The battle ends when it is clear.");
 			else if (I.Broken == 1) std::snprintf(Line, sizeof(Line), "THE CHASE%s: sink what you can before they get away.", bRush ? " at \xC3\x97" "8" : "");
-			else if (I.Near[0] >= 0.75 && I.Near[0] >= I.Near[1]) { std::snprintf(Line, sizeof(Line), "YOUR FLEET IS NEAR BREAKING OFF. Pull the worst hit back (R)."); C = Ink{ 0xF0A184, 1.0f }; bCry = true; }
-			else if (I.Near[1] >= 0.75) std::snprintf(Line, sizeof(Line), "THE %s FLEET IS NEAR BREAKING OFF. Press them!", Capitals(Enemy).c_str());
+			else if (I.Near[0] >= 0.75 && I.Near[0] >= I.Near[1]) { std::snprintf(Line, sizeof(Line), "YOUR FLEET IS NEAR BREAKING OFF. R may save a badly hit ship."); C = Ink{ 0xF0A184, 1.0f }; bCry = true; }
+			else if (I.Near[1] >= 0.75) std::snprintf(Line, sizeof(Line), "THE %s FLEET IS NEAR BREAKING OFF. Keep firing!", Capitals(Enemy).c_str());
 			else if (bRush && I.Minutes > 0) std::snprintf(Line, sizeof(Line), "Closing at \xC3\x97" "8: in range in about %s. Give your orders now.", I.Minutes == 1 ? "a minute" : (std::to_string(I.Minutes) + " minutes").c_str());
 			else if (bRush) std::snprintf(Line, sizeof(Line), "Closing at \xC3\x97" "8 until the guns are in range.");
 			else std::snprintf(Line, sizeof(Line), "THE AIM: hit their ships until the %s fleet breaks off.", Enemy);
@@ -1380,8 +1383,15 @@ namespace SeaAdmiral
 				return;
 			}
 			const double W = std::min(600.0, I.W - 40.0), X = (I.W - W) / 2.0, In = 28.0;
-			const bool bCarrier = I.CountOf(true, Kind::Carrier, false) > 0;
-			const std::string Advice = bCarrier ? "Your carriers strike farthest: pick one, press K, then click an enemy ship." : I.HeadChance >= 0.0 && I.HeadChance < 0.42 ? "Put every gun on one ship at a time: point at her and press F." : "Your battleships do the damage. Keep the fleet together and hit one ship at a time (F).";
+			// What wins, as whole battles played against the rules have it: ships side-on as the guns come into range win half as
+			// many battles again; which ship is fired at, and which the bombers go for, makes no odds. Where the rules have the admiral's
+			// orders the lines over the tray teach those as they matter, and the card says only how a ship is told anything at all.
+			std::string Big;
+			for (const Kind K : { Kind::Battleship, Kind::Cruiser })
+				if (I.CountOf(true, K, false) > 0) Big += (Big.empty() ? "" : " and ") + std::string(KindWord(K, true));
+			const std::string Advice = I.bAdmiral ? std::string("Click one of your ships to pick her. Then right-click an enemy to fight her, or the sea to steer there. Left alone, your captains fight by themselves.")
+				: (I.CountOf(true, Kind::Carrier, false) > 0 ? "Your carriers send their aircraft out by themselves. " : "") + (Big.empty() ? std::string("Left alone, your captains fight by themselves. Give an order only where you want something else.")
+				: "As the guns come into range, turn your " + Big + " side-on: right-click the sea to one side of the enemy, and every gun can fire.");
 			std::vector<std::string> Aim, Hint;
 			const std::string Enemy = I.Sides[1].Adj.empty() ? std::string("enemy") : I.Sides[1].Adj;
 			Cut(B, "Hit their ships until the " + Enemy + " fleet has had enough and breaks off, before yours does.", 11, false, W - 2.0 * In - 70.0, Aim);
@@ -1436,7 +1446,7 @@ namespace SeaAdmiral
 			B.Say(OnCard + 3, X + In, Y, "THE AIM", 10, true, Gold);
 			for (const std::string& L : Aim) { B.Say(OnCard + 3, X + In + 70.0, Y, L, 11, false, Cream); Y += 17.0; }
 			Y += 5.0;
-			B.Say(OnCard + 3, X + In, Y, "ADVICE", 10, true, Gold);
+			B.Say(OnCard + 3, X + In, Y, I.bAdmiral ? "ORDERS" : "ADVICE", 10, true, Gold);
 			for (const std::string& L : Hint) { B.Say(OnCard + 3, X + In + 70.0, Y, L, 11, false, Cream); Y += 17.0; }
 			Y += 6.0;
 			const double Bw = Button(B, 0, 0.0, 0.0, 34.0, "BEGIN", "Space", "begin", true, false, false);
