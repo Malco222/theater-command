@@ -585,6 +585,18 @@ every face one smooth paint. With the word:
 - Mended with it, no word: a sandbag was a smooth round pipe. It is a pillow of cloth that sags, its ends sewn flat with two
   ears, some laid across, no two of one tone (`LandTrench`'s `Bag`).
 
+### The same fields from a man's height (25 December)
+
+- **The rows' picture is a hand broad a point**, so at a man's feet its furrows were a blur of dark bars. Within some
+  20 m `LandRowsChip.inl`'s `Tint` breaks them up by the ground's own grain (`Fine`, T_LandGrain's light: the pin
+  `LrFine`) into lumps, fainter than the rows: the clods, stubble and stalks stand there themselves.
+- **The picture of high grass and scrub** (`Laid`, the kinds Growth, Tall, Tussocks) is all but gone close by, where the
+  real clumps stand; lying flat it read as mats with holes in them.
+- **Italy and Greece** (`LandMed.cpp`, without a row): a stook is 44 bundles' worth of single straws near, nine past 24 m
+  and a cone past 80 m (`Sheaf`, `Stook`); dry fennel and thistles stand on round jointed stems (a flat blade vanishes
+  seen edge on and leaves its head in the air); field stones are broken stones (`Writer::Stone`: a ball cut by planes,
+  soil at its foot, lichen on top).
+
 ### The groove beside every lane (a repair, under the row `worndown`)
 
 The Mac's pictures of 24 December showed a dark line, dead straight, along the roads, and a dark hole at a bridge's end. The near

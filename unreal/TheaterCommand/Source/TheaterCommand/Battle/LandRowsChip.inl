@@ -212,8 +212,11 @@ struct FLandRows
 			float Rows = (How.x < 1.5f ? 0.6f : 0.0f) * On * Clamp01(1.4f - Pixel / 0.5f);
 			float Mask = Mix1(High, Clamp01(0.5f - 1.5f * (Row - 0.5f)), Rows);
 			float Shown = Bared(Share, Mask, Pixel, How.z);
-			// (close by, high grass stands there itself, and its picture, lying flat, would be a mat of it: fainter)
-			Shown = Shown * Mix1(1.0f, 0.30f + 0.70f * Clamp01((Pixel - 0.02f) / 0.07f), How.x > 4.5f ? 1.0f : 0.0f);
+			// (close by, high grass and bushes stand there themselves, and their picture, lying flat, would be a mat of them:
+			// all but gone)
+			float Growth = How.x > 2.5f && How.x < 3.5f ? 1.0f : 0.0f;
+			float Off = Clamp01((Pixel - 0.02f) / 0.07f);
+			Shown = Shown * Mix1(1.0f, 0.06f + 0.94f * Off, How.x > 4.5f ? 1.0f : Growth);
 			float Lies = Here * (Drifts > 0.5f ? 1.0f - Shown : Shown);
 			// (the wind works one place hard and leaves the next smooth, as the wider reading of its picture lies)
 			float Worked = How.y * Lies * Mix1(1.0f, 0.35f + 1.1f * Wide.z, Drifts);
@@ -235,7 +238,7 @@ struct FLandRows
 			Out.Cover = Mix1(Lies * (1.0f - 0.65f * max(Turf, Tussocks)), 1.0f, Bush);
 			// (pale stones lie on the ground between the scrub, the lightest of its picture, where the land has them: Under.w
 			// over 1 says how many)
-			float Stone = Scrub * Here * (1.0f - Shown) * Clamp01(Under.w - 1.0f) * Clamp01((Over.w - 0.86f) / 0.05f) * Clamp01(Tone.w / 0.14f);
+			float Stone = Scrub * Here * Mix1(1.0f, Off, Growth) * (1.0f - Shown) * Clamp01(Under.w - 1.0f) * Clamp01((Over.w - 0.86f) / 0.05f) * Clamp01(Tone.w / 0.14f);
 			Out.Paint = float3(Mix1(Out.Paint.x, 0.55f, Stone), Mix1(Out.Paint.y, 0.515f, Stone), Mix1(Out.Paint.z, 0.435f, Stone));
 			// (dry land has no patches but the wind's)
 			if (Thorny > 0.5f) Out.Even = Mix1(Out.Even, 1.5f - 0.3f * Turf, Here);
@@ -277,8 +280,9 @@ struct FLandRows
 	// ground faces up. How strong the rows are, the grass at the field's edge and the lane's tracks; and how green a lane's
 	// verge grows (FieldMap::LaneGreen). Across: metres over the rows (Turned's x by its 24), and how many of them a pixel
 	// spans. Longest: the metres of ground a pixel spans the way it spans the most, Slant how many times the other way.
-	// Deep: metres from the eye; Worn: 1 where the sward is trodden to the earth.
-	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn)
+	// Deep: metres from the eye; Worn: 1 where the sward is trodden to the earth; Fine: how light the ground's own grain is
+	// there (T_LandGrain, 0.5 "as painted").
+	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn, float Fine)
 	{
 		float K = Kind(Near);
 		float R = K < 1.5f ? Read.x : (K < 2.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
@@ -293,6 +297,12 @@ struct FLandRows
 		float Drilled = Corn + Hay;
 		float Passes = Mix1(Strip(Rim + 400.0f * Breadth, Breadth, Way(Near), Pixel), Strip(Across, Breadth, Way(Near), Pixel), In);
 		R = Mix1(R, Mix1(Rounds(Rim, Breadth, Pixel) + 0.3f * (R - 0.5f) + 0.35f * (PatchA - 0.5f), R, In), Drilled);
+		// (a point of the picture is as broad as a hand: at a man's feet its furrows would be a blur of dark bars. The ground's
+		// own grain breaks them there into lumps, light where one stands and dark between, and they are fainter: the clods,
+		// the stubble and the stalks stand there themselves)
+		float Close = Clamp01(1.4f - Longest / max(0.03f * Slant, 0.0001f));
+		float Lumps = Clamp01(0.5f + 1.2f * (R - 0.5f) + 2.2f * (Fine - 0.5f));
+		R = Mix1(R, 0.5f + 0.75f * (Lumps - 0.5f), Close);
 		float Row = 1.0f + (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On;
 		Row = Row * Mix1(1.0f, Passes, Drilled * Up * Rows);
 		// (the plough and the drill turn short of the edge: a metre or so of rank grass and weeds, frayed)

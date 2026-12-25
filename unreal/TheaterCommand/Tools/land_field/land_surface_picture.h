@@ -314,7 +314,7 @@ namespace LandSurfacePicture
 			{
 				const Chip::float3 T = Fn.Tint(Near, Said, Chip::float4(static_cast<float>(R[0]), static_cast<float>(R[1]), static_cast<float>(R[2]), static_cast<float>(R[3])),
 					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up * (1.0 - Face)), static_cast<float>(RowsHow * Rowed), static_cast<float>(HeadlandHow * Rowed), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
-					static_cast<float>(std::max(Across, std::hypot(StepE, StepN))), static_cast<float>(std::max(1.0, std::hypot(StepE, StepN) / std::max(1e-6, Across))), static_cast<float>(Depth), static_cast<float>(Worn));
+					static_cast<float>(std::max(Across, std::hypot(StepE, StepN))), static_cast<float>(std::max(1.0, std::hypot(StepE, StepN) / std::max(1e-6, Across))), static_cast<float>(Depth), static_cast<float>(Worn), static_cast<float>(Lum));
 				Lies[0] = T.x;
 				Lies[1] = T.y;
 				Lies[2] = T.z;
