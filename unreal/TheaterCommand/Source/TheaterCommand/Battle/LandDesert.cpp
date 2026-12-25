@@ -738,8 +738,34 @@ namespace LandScape
 				case CTwigs:
 				{
 					// a dead shrub: a dozen grey twigs splayed from a sand hummock's crown, its short sand tail to the lee
-					Chip(W, 0.0, 0.0, 0.22, 0.08, 0x7A16, TailRidge, TailFlank);
-					Tail(W, 0.14, 0.5, 0.36, 0.04, TailRidge, TailFlank);
+					if (Fd.FieldRows())
+					{
+						// (blown sand against its foot, drawn out to the lee, its rim lost in the ground: a stone's shape read as
+						// a pale coin under it)
+						const Tone Sand = Rgb(206, 188, 152);
+						constexpr int Round = 10;
+						const uint32_t Crown = W.Vert(0.03, 0.0, 0.055, 0.0, 0.0, 1.0, Sand);
+						uint32_t Rings[2][Round];
+						for (int R = 0; R < 2; ++R)
+							for (int B = 0; B < Round; ++B)
+							{
+								const double A = 2.0 * Pi * B / Round, X = std::cos(A), Y = std::sin(A);
+								const double Far = (R == 0 ? 0.13 : 0.3) * (0.85 + 0.3 * Unit(Hash(0x7A15, B))) * (1.0 + 0.9 * std::max(0.0, X) * std::max(0.0, X));
+								Rings[R][B] = W.Vert(Far * X, 0.8 * Far * Y, R == 0 ? 0.035 : -0.03, 0.22 * X, 0.22 * Y, 0.95, Sand);
+							}
+						for (int B = 0; B < Round; ++B)
+						{
+							const int N = (B + 1) % Round;
+							W.Tri(Crown, Rings[0][B], Rings[0][N]);
+							W.Tri(Rings[0][B], Rings[1][B], Rings[1][N]);
+							W.Tri(Rings[0][B], Rings[1][N], Rings[0][N]);
+						}
+					}
+					else
+					{
+						Chip(W, 0.0, 0.0, 0.22, 0.08, 0x7A16, TailRidge, TailFlank);
+						Tail(W, 0.14, 0.5, 0.36, 0.04, TailRidge, TailFlank);
+					}
 					const size_t Twigs = M.Near.Points();
 					for (int B = 0; B < 12; ++B)
 					{
