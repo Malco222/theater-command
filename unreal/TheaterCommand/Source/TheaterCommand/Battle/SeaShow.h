@@ -542,9 +542,8 @@ namespace SeaShow
 	 * heavy shell (300 mm and up) that strikes her and each bomb that bursts close aboard her (within CloseAboard of her side).
 	 * Its rate falls to nothing over 10 to 30 minutes, and stops where she goes down (her oil on the sea is then her slick).
 	 * Its numbers are hashed from the battle's seed, her key and the hole's number on her (Hashed): the show draws nothing for
-	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). This
-	 * round records it only, read only (Show::OilLeaks): the lane that lays it on the sea is the effects thread's sea_leak and
-	 * the scene's DrawMarks, the next round, behind a switch of its own that nothing reads yet.
+	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). It is
+	 * read only (Show::OilLeaks): Battle/SeaOil lays it on the sea, under -TheaterSeaOil=1 (row "seaoil").
 	 */
 	struct OilLeak
 	{
@@ -558,8 +557,14 @@ namespace SeaShow
 		double Life = 600.0; // seconds it runs, falling to nothing: 600 to 1,800
 		double Until = -1.0; // battle time it stopped short: she went down (below 0: it runs its life out)
 		/** Its rate at battle time T: 0 before she is holed, Rate0 as she is, falling smoothly (as the square of the share of
-		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. */
-		double RateAt(double T) const;
+		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. (Here whole: Battle/SeaOil needs no more of the show) */
+		double RateAt(double T) const
+		{
+			// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
+			if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
+			const double Left = 1.0 - (T - From) / Life;
+			return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
+		}
 		/** Its Rate0 and Life from the hash of Seed, Ship, Hole and What (the rest left as it is): a torpedo's hole 0.6 to 1,
 		 * a heavy shell's 0.2 to 0.45, a bomb's close aboard 0.1 to 0.3; each 600 to 1,800 s. */
 		static void Hashed(uint64_t Seed, OilLeak& Leak);
@@ -720,9 +725,19 @@ namespace SeaShow
 	{
 		int Most = 14, FarMost = 6;
 		double Life = 9.0, Far = 3500.0;
+		/** So many of the Most are kept for what falls within KeptWithin of the eye (0: none, as made): the film camera's, while
+		 * it waits beside a ship for the salvo on its way to her, which found no room left by the destroyers' fire elsewhere. */
+		int Kept = 0;
+		double KeptWithin = 900.0;
 		int Peak = 0, Given = 0, Refused = 0;
 		bool Take(double T, double FromEye);
 		int Standing(double T) const;
+		/** So many of the Most a destroyer's light shells leave free where they fall more than Near from the eye: where every
+		 * ship fires at once they took the whole room, and a cruiser's or a battleship's salvo fell beside the ship being
+		 * watched with no water thrown up. */
+		static constexpr int BigKept = 6;
+		static constexpr double Near = 900.0;
+		bool RoomForLight(double T, double FromEye) const { return FromEye <= Near || Standing(T) < Most - BigKept; }
 
 	private:
 		struct Lot
@@ -910,7 +925,7 @@ namespace SeaShow
 		/** Where ships went down: her wreckage, boats and rafts; her oil; her men in the water. */
 		const std::vector<FloatOut>& Floats() const { return OutFloats; }
 		const std::vector<SlickOut>& Slicks() const { return OutSlicks; }
-		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only, nothing draws them yet. */
+		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only (Battle/SeaOil lays it). */
 		const std::vector<OilLeak>& OilLeaks() const { return Leaks; }
 		/** Whether the show keeps its OilLeaks (true, as made). The cloud test plays a battle without them too and holds the
 		 * two to one show, ship for ship and effect for effect: the record moves nothing and draws nothing. */
@@ -920,6 +935,20 @@ namespace SeaShow
 		 * whose counts are the men in the water. A captor's whaler and its oarsmen (Swim::Boat, On its key) are here too. */
 		const std::vector<ManOut>& Hands() const { return OutHands; }
 		const std::vector<FloatOut>& Whalers() const { return OutWhalers; }
+		/** A ship still afloat whose men leave her, or are about to: for her crew on her deck (Battle/ShipCrew), who gather
+		 * at her rail before these go over it. */
+		struct Leaver
+		{
+			int Ship = 0;
+			double Start = 0.0, End = 0.0; // they go over between these (battle time)
+			int Men = 0, Out = 0;          // the show's own: in all, and over by now
+			bool bLeft = false;            // in good order (sea:abandon)
+			bool bStruck = false;          // a boat that struck: Hands are her crew now
+		};
+		void Leavers(std::vector<Leaver>& Out) const;
+		/** Most of ship Ship's men, and her rafts, go over that side of her from now (+1 her starboard, -1 her port): the high
+		 * one as the scene draws her, where her crew gather. Unsaid, her windward side. */
+		void OverSide(int Ship, double Side);
 		/** The share of the men in the water the show keeps (1: every man; less where there were more than the room). */
 		double MenShare() const { return Check.MenReal > 0 ? static_cast<double>(Check.MenKept) / Check.MenReal : 1.0; }
 		/** What has happened since it was last emptied: the caller plays it and clears it. */

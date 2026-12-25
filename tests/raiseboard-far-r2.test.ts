@@ -6,21 +6,23 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; }); // (the whole-world map: China, Nepal)
 import { harbourSite, offers } from '../src/campaign/arsenal';
 import { canRaiseKind } from '../src/campaign/economy';
+import { inExile } from '../src/campaign/exile';
+import { atWar, capitulate, declareWar } from '../src/campaign/game';
 import { FAR } from '../src/campaign/raiseboard';
-import { loadGame } from '../src/campaign/save';
+import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => any;
 interface Need { k: string; ok: boolean; text: string; tail: string; fix: string; act: string; can: boolean }
 interface Unit { id: string; key: string; size: string; cost: number; state: string; why: string; note: string; away: number; turns: number; most: number; where: string; city: number; pays?: string; needs: Need[] }
-interface Screen { road: string; units: Unit[]; cities: { name: string; region: number; slots: { id: string }[] }[] }
+interface Screen { road: string; groups: { id: string; hint: string }[]; units: Unit[]; cities: { name: string; region: number; slots: { id: string }[] }[] }
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 const ROWS = ['quickbuildrule', 'owncorpsrule', 'widerrule']; // (as the 3D game ships them: sizes of his own, and the wider call-up)
-const begin = (human: string): Screen => {
+const begin = (human: string, rows = ROWS): Screen => {
   const door = TC().starts() as { level: string; depth: string };
-  TC().start({ human, view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: 3, ship: ROWS });
-  TC().r2Ship(ROWS);
+  TC().start({ human, view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: 3, ship: rows });
+  TC().r2Ship(rows);
   return TC().raiseBoard(-1) as Screen;
 };
 const board = (): Screen => TC().raiseBoard(-1) as Screen;
@@ -162,5 +164,63 @@ describe('the BUILD screen, as 65 countries played it', () => {
         else expect([nat, u.key, u.needs.some((x) => !x.ok)]).toEqual([nat, u.key, true]);
       }
     }
+  }, 60_000);
+
+  // A small country's whole war (the playtest of 25 December 2026: the Netherlands, its home lost in April 1940, the war
+  // led from Java with 44 provinces). Every ship on the screen said the country has no coast, and heavy tanks that it has
+  // no city to build a factory in, though the rules took both orders.
+  const away = (nat: string): Screen => {
+    begin(nat, [...ROWS, 'exilerule']);
+    const g = war();
+    if (!atWar(g, 'GER', nat)) declareWar(g, 'GER', nat);
+    capitulate(g, nat, 'GER');
+    g.nations[nat].pp = 300;
+    expect(inExile(g, nat)).toBe(true);
+    TC().load(saveGame(g));
+    return board();
+  };
+
+  it('builds the yard, the factory and the ships of a country led from its colonies', () => {
+    for (const [nat, port] of [['NED', 'Batavia'], ['BEL', 'Matadi'], ['POR', 'Beira']]) {
+      const b = away(nat);
+      expect([nat, b.groups.find((x) => x.id === 'foot')!.hint]).toEqual([nat, 'any port of yours can train them']);
+      expect([nat, of(b, 'mg').state, of(b, 'mg').where]).toEqual([nat, 'ready', port]);
+      for (const u of b.units) for (const x of u.needs) expect([nat, u.id, /no coast|no city to build/.test(x.tail)]).toEqual([nat, u.id, false]);
+      const dd = of(b, 'dd'), yard = need(dd, 'yard');
+      expect([nat, yard.ok, yard.tail, yard.fix, yard.can, dd.away]).toEqual([nat, false, 'you have none yet', `Build a shipyard at ${port}`, true, 5]);
+      const works = need(of(b, 'heavy'), 'works');
+      expect([nat, works.ok, works.fix.startsWith('Build a factory in '), works.can]).toEqual([nat, false, true, true]);
+      expect([nat, press(yard.act).ok, press(works.act).ok]).toEqual([nat, true, true]);
+    }
+    // The turn it names is the turn the ship can be ordered.
+    const dd = need(of(away('NED'), 'dd'), 'yard');
+    expect(press(dd.act).ok).toBe(true);
+    wait(3);
+    const now = of(board(), 'dd');
+    expect([now.state, now.where, now.away]).toEqual(['ready', 'Batavia', 2]);
+    expect(press(`raise:order:1:-1:${now.key}`).ok).toBe(true);
+  }, 120_000);
+
+  it('still says so of a country with no coast at all, and keeps a colony\'s ground out while home stands', () => {
+    begin('SUI');
+    expect(need(of(paid('SUI', 60), 'dd'), 'yard')).toMatchObject({ ok: false, tail: 'your country has no coast: take a harbour from another first', fix: '' });
+    const b = begin('NED');
+    expect(b.groups.find((x) => x.id === 'foot')!.hint).toBe('any town at home can train them');
+    const g = war(), java = g.byName.Soerabaja.id;
+    expect(offers(g, 'NED', java).find((o) => o.key === 'work:factory')!.why).toBe('Factories are built in the home country.');
+    expect(harbourSite(g, 'NED', g.byName.Soerabaja)).toBe(false);
+  }, 60_000);
+
+  it('says why a corps does not form in the town he picked', () => {
+    begin('NED');
+    const g = war(), java = g.byName.Soerabaja.id;
+    const inf = offers(g, 'NED', java).find((o) => o.key === 'corps:inf')!;
+    expect(inf.apart).toBe('Forms up at Amsterdam: troops are raised at home and shipped to Soerabaja.');
+    const mg = (TC().raiseBoard(java) as Screen).units.find((u) => u.id === 'mg')!;
+    expect([mg.where, mg.note.includes('Forms up at Amsterdam: troops are raised at home and shipped to Soerabaja.')]).toEqual(['Amsterdam', true]);
+    // Picked at home, there is nothing to say; and without Quick building the list reads as it always did.
+    expect(offers(g, 'NED', g.nations.NED.capital).find((o) => o.key === 'corps:inf')!.apart).toBeUndefined();
+    delete g.flags.quick;
+    expect(offers(g, 'NED', java).find((o) => o.key === 'corps:inf')!.apart).toBeUndefined();
   }, 60_000);
 });

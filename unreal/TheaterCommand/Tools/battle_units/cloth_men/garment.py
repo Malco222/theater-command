@@ -217,8 +217,11 @@ class Tailor:
         wsmooth=None,
         collide_smooth=None,
         solid=None,
+        ride=None,
     ):
         W = s.weights(p, t)
+        if ride is not None:
+            W = ride(p, W)
         a, b, w = s.two(W)
         W2 = np.zeros_like(W)
         i = np.arange(len(p))

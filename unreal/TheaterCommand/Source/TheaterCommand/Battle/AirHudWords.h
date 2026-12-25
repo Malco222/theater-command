@@ -181,6 +181,22 @@ namespace AirHudWords
 	/** What the wide bar and the two thin ones at the top say, for the pointer over them. */
 	std::string BarSays(const AirFeed::Sky& Board);
 
+	/** One of a squadron's shorter names. bCode: its formation by its letters ("GC 3"), not by its words. */
+	struct ShortName
+	{
+		std::string Text;
+		bool bCode = false;
+	};
+	/**
+	 * A squadron's name made shorter step by step, for a card or a plate that has no room for it: the first that fits is
+	 * the one to write. First its longer words shortened ("354TH FTR. GP."), then, where it has a number, what tells it
+	 * from its neighbors put first and its formation down to its letters: "Groupement de Chasse 3 (4 of 10)" ends as "4th
+	 * GC 3", "II. Gruppe, 1. Jagddivision" as "II./1. JD", "No. 11 Group, 2nd Wing" as "2/11 Gp.". A name without a
+	 * number ("Akagi fighter patrol") tells most at its start: it has the first steps alone, and is cut from its end. (The
+	 * MacBook Air's pictures of 25 December 2026: eleven French squadrons, and every card read "GP.EME...".)
+	 */
+	std::vector<ShortName> ShorterNames(const std::string& Name);
+
 	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
 

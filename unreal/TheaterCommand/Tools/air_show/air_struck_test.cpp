@@ -2,7 +2,7 @@
 // recipe with the air battle's overlays, a frame every thirtieth of a second:
 //
 //   - her water (160): every row the air battle names for a torpedo, a bomb, a shell or an aircraft in the sea stands in its
-//     recipe, is one filmed column with the film of water on, is seen past the kit's own reach, and is gone in the end;
+//     recipe, is one filmed column (with low spray about its foot) with the film of water on, is seen past the kit's own reach, and is gone in the end;
 //   - her fire (161): it breaks out where she was struck, no flame and no smoke stands anywhere it has not come to, it is at
 //     both ends of the burning deck when the row's run_s says, and there it burns lower than amidships; nothing of it is as wide
 //     from one frame to the next as all at once; what goes up on her in those seconds does so behind its edge; and the
@@ -145,6 +145,14 @@ namespace
 		return Out;
 	}
 
+	/** How many filmed columns of water stand there: the low spray about a column's foot is the same film, a sixth as high at most. */
+	int Columns(const std::vector<Piece>& All)
+	{
+		double Highest = 0.0;
+		for (const Piece& Is : All) { Highest = Is.Film == 5 ? std::max(Highest, Is.Tall) : Highest; }
+		return static_cast<int>(std::count_if(All.begin(), All.end(), [Highest](const Piece& Is) { return Is.Film == 5 && Is.Tall > 0.5 * Highest; }));
+	}
+
 	uint64_t SumOf(const Battle& Kit)
 	{
 		uint64_t Sum = 1469598103934665603ull;
@@ -194,11 +202,11 @@ namespace
 				const Battle::View Eye = Looking(Vec(-Away, 0.0, 0.2 * Away), Vec(0.0, 0.0, 15.0));
 				Kit.Draw(0.0, Eye);
 				Kit.Shell(0.02, Vec(), Name.c_str(), "water", false);
-				int Columns = 0, All = 0;
-				for (const Piece& Is : Pieces(Kit, 1.6, Eye)) { Columns += Is.Film == 5 ? 1 : 0; ++All; }
-				Bad += Away < 1000.0 && Columns != 1 ? 1 : 0;
-				Unseen += Away > 1000.0 && Columns != 1 ? 1 : 0;
-				Most = std::max(Most, All);
+				const std::vector<Piece> All = Pieces(Kit, 1.6, Eye);
+				const int Stand = Columns(All);
+				Bad += Away < 1000.0 && Stand != 1 ? 1 : 0;
+				Unseen += Away > 1000.0 && Stand != 1 ? 1 : 0;
+				Most = std::max(Most, static_cast<int>(All.size()));
 				for (double T = 1.7; T < 60.0; T += 0.5) { Kit.Draw(T, Eye); }
 				for (const Piece& Is : Pieces(Kit, 60.0, Eye)) { Left += Is.Film == 5 ? 1 : 0; }
 			}
@@ -213,9 +221,7 @@ namespace
 		Kit.SetDrawBeyond(4000.0);
 		Kit.Draw(0.0, Eye);
 		Kit.Shell(0.02, Vec(), "sea_torpedo", "water", false);
-		int Columns = 0;
-		for (const Piece& Is : Pieces(Kit, 1.6, Eye)) { Columns += Is.Film == 5 ? 1 : 0; }
-		Check(Columns == 0, "(without battle-fx-air-splash.json it is not seen from there)");
+		Check(Columns(Pieces(Kit, 1.6, Eye)) == 0, "(without battle-fx-air-splash.json it is not seen from there)");
 	}
 
 	// ---- 161: her fire ----
@@ -435,10 +441,10 @@ namespace
 			const Battle::View High = Looking(Vec(-4000.0, -3000.0, 4500.0), Vec());
 			Kit.Draw(0.0, High);
 			Kit.Shell(0.02, Vec(), "river_bomb", "water", false);
-			int Columns = 0;
 			double Red = 0.0, Blue = 0.0;
-			for (const Piece& P : Pieces(Kit, 2.0, High)) { if (P.Film == 5) { ++Columns; Red += P.Red; Blue += P.Blue; } }
-			Check(Columns == 1 && Red > 1.05 * Blue, "in a river a column of muddy water, seen from the bombers", Say("red %.0f, blue %.0f", Red, Blue));
+			const std::vector<Piece> All = Pieces(Kit, 2.0, High);
+			for (const Piece& P : All) { if (P.Film == 5) { Red += P.Red; Blue += P.Blue; } }
+			Check(Columns(All) == 1 && Red > 1.05 * Blue, "in a river a column of muddy water, seen from the bombers", Say("red %.0f, blue %.0f", Red, Blue));
 		}
 		Check(Film(Base, false, 4.0, Off, One("town", "bomb500")) == Film(Air, false, 4.0, Off, One("town", "bomb500")), "and without the filmed smoke, as before");
 	}

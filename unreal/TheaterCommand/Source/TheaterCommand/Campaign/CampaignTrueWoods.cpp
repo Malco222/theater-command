@@ -228,9 +228,10 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 		constexpr double Dot = 0.5 / TheaterMapCrowns::SheetSide;
 		const double Left = static_cast<double>(Cell % TheaterMapCrowns::Across) / TheaterMapCrowns::Across + Dot, Right = static_cast<double>(Cell % TheaterMapCrowns::Across + 1) / TheaterMapCrowns::Across - Dot;
 		const double Top = static_cast<double>(Cell / TheaterMapCrowns::Across) / TheaterMapCrowns::Down + Dot, Low = static_cast<double>(Cell / TheaterMapCrowns::Across + 1) / TheaterMapCrowns::Down - Dot;
-		const float Leaf = Look.Leaf;
+		const double Fallen = SnowLying(FVector2D(At.X, At.Y), WinterHard);
+		const float Leaf = Look.Leaf * (Worn.Kind == TheaterMapCrowns::EKind::Bare ? FMath::Lerp(Woods::Wet(Fallen), 1.0f, Look.SnowEven) : 1.0f);
 		const FColor Colour(Woods::Kept(Worn.Leaf.R * Leaf), Woods::Kept(Worn.Leaf.G * Leaf), Woods::Kept(Worn.Leaf.B * Leaf), 255);
-		const FVector2D Snow(SnowLying(FVector2D(At.X, At.Y), WinterHard) * Look.Snow, 0.0);
+		const FVector2D Snow(Fallen * Look.Snow * FMath::Lerp(Woods::Carries(Worn.Kind, At.Seed), 1.0f, Look.SnowEven), 0.0);
 		for (int32 K = 0; K < 4; ++K)
 		{
 			const bool bRight = K == 1 || K == 2, bUp = K >= 2;
@@ -245,9 +246,13 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	};
 
 	// ---- the woods, and the copses among the fields
+	// (From the eye's side away from it: the eye looks north over the table, so the nearest trees are drawn first, and what
+	// stands hidden behind them is passed over by its depth before its leaves are worked out. The other way about, as it was
+	// until 25 December 2026, a deep wood was painted from the back, and a quarter of its dots for nothing.)
 	const int32 I0 = FMath::FloorToInt32(West / Woods::Spacing) - 1, I1 = FMath::CeilToInt32(East / Woods::Spacing), J0 = FMath::FloorToInt32(North / Woods::Spacing) - 1, J1 = FMath::CeilToInt32(South / Woods::Spacing);
-	for (int32 J = J0; J <= J1; ++J)
+	for (int32 Line = J0; Line <= J1; ++Line)
 	{
+		const int32 J = Look.NearFirst > 0.0f ? J0 + J1 - Line : Line;
 		for (int32 I = I0; I <= I1; ++I)
 		{
 			const Woods::FPlace At = Woods::PlaceAt(I, J);

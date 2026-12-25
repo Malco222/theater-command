@@ -49,15 +49,16 @@ namespace SeaLiveEye
 			if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || (Ship.Doing == SeaShow::Fate::Sinking && Ship.Down > 0.6)) continue;
 			const double Long = In.Long ? In.Long->DrawnLong(Ship) : Ship.Long, H = Ship.Heading * Rad;
 			// (her masthead, near enough: 40 m on a battleship, 17 m on a destroyer)
-			All.push_back({ Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0) });
+			All.push_back({ Ship.Key, Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0) });
 		}
 	}
 
-	double Hulls::Floor(double X, double Y) const
+	double Hulls::FloorBut(double X, double Y, int Key) const
 	{
 		double Up = Sea ? Sea->Floor(X, Y) : 0.0;
 		for (const Hull& H : All)
 		{
+			if (Key >= 0 && H.Key == Key) continue;
 			const double Dx = X - H.X, Dy = Y - H.Y;
 			if (std::fabs(Dx) > H.Half + H.Side + Skirt || std::fabs(Dy) > H.Half + H.Side + Skirt) continue;
 			const double Off = std::hypot(std::max(std::fabs(Dx * H.S + Dy * H.C) - H.Half, 0.0), std::max(std::fabs(Dx * H.C - Dy * H.S) - H.Side, 0.0));
@@ -462,6 +463,42 @@ namespace SeaLiveEye
 
 	// ---- One frame -------------------------------------------------------------------------------------------------------------
 
+	double Keeper::Swell::Floor(double X, double Y) const
+	{
+		return std::max(Sea ? Sea->Floor(X, Y) : 0.0, Least);
+	}
+
+	double Keeper::ClimbBy(const Seen& In, double Dt)
+	{
+		const double Arm = Free.Arm(), Way = Free.ArmOf(Free.WantZoom()) - Arm, Fast = Dt > 0.0 && ArmWas > 0.0 ? std::fabs(Arm - ArmWas) / Dt : 0.0;
+		ArmWas = Arm;
+		const double Level = std::cos(Free.Tilt());
+		const Vec Back{ -std::sin(Free.Heading()) * Level, -std::cos(Free.Heading()) * Level, std::sin(Free.Tilt()) }, Eye = Free.Pivot() + Back * Arm - Vec{ 0.0, 0.0, Free.Lift() };
+		double Lifts = 0.0;
+		if (In.Show && std::fabs(Way) > 5.0)
+		{
+			// (along the boom, as far as it goes in the next two seconds; it starts slowly, and will be faster than it is)
+			constexpr double Whole = 0.8, Ahead = 2.0;
+			const double Speed = std::max(Fast, std::fabs(Way));
+			for (double T = 0.0; T < Ahead; T += 0.04)
+			{
+				const double Gone = std::min(Speed * T, std::fabs(Way));
+				const Vec At = Eye + Back * (Way < 0.0 ? -Gone : Gone);
+				Lifts = std::max(Lifts, (Floor.Floor(At.X, At.Y) + Free.Set.FloorClear - At.Z) * (1.0 - Soft((T - Whole) / (Ahead - Whole))));
+				if (Gone >= std::fabs(Way)) break;
+			}
+		}
+		// (the wheel asks all at once; the climb begins and ends softly)
+		constexpr double Ease = 5.0;
+		for (double Left = Dt; Left > 0.0; Left -= 0.01)
+		{
+			const double Step = std::min(Left, 0.01);
+			Climbing += (Ease * Ease * (Lifts - Climbed) - 2.0 * Ease * Climbing) * Step;
+			Climbed += Climbing * Step;
+		}
+		return Climbed > 0.01 ? Eye.Z - Free.Set.FloorClear + Climbed : -1.0e9;
+	}
+
 	bool Keeper::Films(const SeaAdmiral::Desk& Desk, double RealDt)
 	{
 		if (!Desk.Closing()) OverFor = 0.0;
@@ -472,7 +509,10 @@ namespace SeaLiveEye
 
 	Shot Keeper::Frame(const Seen& In, SeaAdmiral::Desk& Desk, SeaFreeEye::Hands& Hands, const Shot* Film)
 	{
-		if (!bOpen) Open(In);
+		// (N has passed the quiet over: as the battle opened, low past his flagship at the enemy, now in range)
+		const bool bArrives = Desk.TakeArrival() && !Film;
+		if (!bOpen || bArrives) Open(In);
+		if (bArrives) bOwedCut = true;
 		const double Dt = std::isfinite(In.RealDt) ? std::clamp(In.RealDt, 0.0, 0.25) : 0.0;
 		const double Aspect = std::isfinite(In.Aspect) && In.Aspect > 0.1 ? In.Aspect : 16.0 / 9.0;
 		Free.Set.EyeMost = In.Ceiling;
@@ -602,6 +642,9 @@ namespace SeaLiveEye
 			const double Step = Free.Set.RiseRate * std::max(Free.Arm(), Free.Set.PanArmLeast) * Dt;
 			Feed.Rise = Step > 0.0 ? std::clamp(Room / Step, 0.0, Feed.Rise) : 0.0;
 		}
+		Climb.Least = ClimbBy(In, Dt);
+		Climb.Sea = Floor.Sea;
+		Floor.Sea = &Climb;
 		const FreeEye::Pose P = Free.Update(Feed, Dt, &Floor);
 		if (const double Nearest = Free.ZoomOf(ArmNear); Free.WantZoom() < Nearest) Free.Want(Kept, Kept, Nearest);
 		if (bFilm) return *Film;

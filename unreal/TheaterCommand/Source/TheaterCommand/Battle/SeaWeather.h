@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/SeaFilmSky.h"
 #include "Battle/SeaLookSwitches.h"
 #include "Battle/SeaSky.h"
 #include "UObject/StrongObjectPtr.h"
@@ -35,6 +36,11 @@ class UTheaterStillMesh;
  *   heaviest one's footprint for the sea's own material to darken and roughen (Squall). The rain at the eye is not
  *   here: that is the rain thread's own FWeatherFall, which takes the same strength (RainStrength).
  *
+ * Or, with -TheaterSeaClouds=film, the film sky the scene has chosen (Battle/SeaFilmSky): one of the land battle's four
+ * pictures of a whole sky, hung 14 km round the eye on M_LandFilmSky as LandDome lays it, its lit sides toward the sea's own
+ * sun; nothing is painted while the battle runs. The clouds' shade then is a stand-in cumulus day's of as much cover, and
+ * drifts with the wind; no far rain, sheet or band.
+ *
  * Everything is scaled by the day's light share (SetDayLight, the sea day's UnlitShare): the dome, the sheets, the band
  * and the rain dim together as the day does.
  *
@@ -60,7 +66,14 @@ public:
 		/** A picture run (-TheaterSeaBattleShots=): a dome painted at a cut is waited for before the frame is kept. In
 		 * play it never is: the last picture stays until the new one lands, so a cut never stalls the game thread. */
 		bool bPictures = false;
+		/** The film sky chosen for this battle (-TheaterSeaClouds=film), none where there is none; and the sky's light over the
+		 * horizon, which its haze takes (ASeaBattle::SeaSkyNow). */
+		const SeaFilmSky::Day* Film = nullptr;
+		FLinearColor Horizon = FLinearColor(0.57f, 0.62f, 0.71f);
 	};
+
+	/** The paint and the picture of a film sky, both there; else the log says which is missing. */
+	static bool HasFilm(LandDome::Kind Which);
 
 	FSeaWeather() = default;
 	~FSeaWeather();
@@ -174,10 +187,19 @@ private:
 	FKeptFunction KeptKey;
 	TWeakObjectPtr<UMaterialInstanceDynamic> ShadeInk;
 	TStrongObjectPtr<UTexture2D> ShadeSheet;
+	FVector ShadeCorner = FVector::ZeroVector; // (where its picture's corner lies in the world, before the wind's carry)
+
+	// The film sky (-TheaterSeaClouds=film): its dome is Dome and its paint DomeInk; which way its picture's sun lies.
+	SeaFilmSky::Day Film;
+	bool bFilm = false;
+	double FilmFacing = 0.0;
 
 	/** A board place in the world's own axes (ASeaBattle::World). */
 	FVector World(double East, double North, double Up) const;
 	void LayDome();
+	void BeginFilm();
+	bool LayFilm();
+	void FilmAt(const FVector& EyeWorld, double BattleSeconds);
 	void LayDeckSheet();
 	void LayHazeBand();
 	void LayShade();

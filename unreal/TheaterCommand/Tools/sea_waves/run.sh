@@ -6,6 +6,8 @@
 #     the game's lines that feed them;
 #   - graph_pin: the 15 materials Tools/build_content.py builds today, graph for graph, against graphs.sha, through the
 #     stand-in Unreal module (fake_unreal.py);
+#   - field_paint: the battles' own form of the painted surface (M_FieldSurface, M_FieldSteel, M_LandBlades and the rest)
+#     against M_MapSurface told what a battle tells it, the same picture on made-up pixels (field_paint_test.py; needs numpy);
 #   - pearl_pin: Pearl Harbor's and Midway's sea, the battle look, the convoy looks' core and the byte copies, against
 #     pearl.sha; and bUseUnity, and the campaign's three that take no new line, against 2f89c8e5 (the release 2 join;
 #     on an assembled release build the assembler sets PEARL_CAMPAIGN=report, and pearl_pin_test holds both modes);
@@ -78,6 +80,7 @@ if [ -x "$OUT/measure_test" ]; then
   step "measure_test" "$OUT/measure_test" "$SRC" "$OUT"
 fi
 step "graph_pin" python3 -I -B "$HERE/graph_pin.py" --out "$OUT"
+step "field_paint" python3 -I -B "$HERE/field_paint_test.py"
 step "pearl_pin" bash "$HERE/pearl_pin.sh"
 step "pearl_pin_test (the campaign files' check, by default and in the assembler's report mode)" bash "$HERE/pearl_pin_test.sh"
 step "room_scan (self-test)" python3 -I -B "$HERE/room_scan.py" --self-test

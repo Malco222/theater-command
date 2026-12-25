@@ -36,6 +36,7 @@ struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeaso
 class UTexture2D;
 struct FCampaignMeshBuffers;
 struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
+namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
 /**
  * The campaign table: Europe as a relief model set into a table, with the
@@ -524,7 +525,11 @@ public:
 	/** (Release 2, tc.UI.WornCards or "-TheaterWornCards"; the row cardpaint.) Whether the studio takes tanks, lorries, guns and
 	 * aircraft in the battles' worn paint: Campaign/CampaignWornCards.cpp. Off: in flat colours, as before. */
 	static bool IsWornCardStyle();
-	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures; false with the switch off. */
+	/** (Release 2, tc.UI.CardGround, on with tc.UI.WornCards.) Whether a machine's picture has a field, a sky or a sea behind her
+	 * in place of the studio's black: Campaign/CampaignCardGround.cpp. */
+	static bool IsCardGroundStyle();
+	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures, or her paint got ready; false with
+	 * the switch off. */
 	bool AreWornCardsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
@@ -602,6 +607,16 @@ public:
 			const bool bWere = bPiecesShown;
 			bPiecesShown = false;
 			SetPiecesShown(bWere);
+			// (Speed: tc.Speed.HoldAway. Its per-frame work was left while it was away: done at once with the last view
+			// asked, so the table comes back as it would have been, as HoldUpdates does for a land battle.)
+			if (bLeftAway)
+			{
+				bLeftAway = false;
+				if (bViewAsked && !bUpdatesHeld)
+				{
+					UpdateForCamera(LastAskedDistance, LastAskedYaw, LastAskedFocus);
+				}
+			}
 		}
 	}
 	bool IsPutAway() const { return bAwayForBattle; }
@@ -1101,6 +1116,16 @@ private:
 	 * is framed on into OutFraming (his own; a standing man's box while his file is still being read). False where no
 	 * battle figure can be had (no soldier file): the painted figure then stands as before. */
 	bool StageBattleFigure(const FString& Model, const FString& Kind, const FString& Tag, FMiniatureMesh& Built, TArray<FVector>& OutFraming);
+	// (Release 2, tc.UI.CardGround: Campaign/CampaignCardGround.cpp.) What stands behind a machine, one for each stage, made the first
+	// time one stands there: three sections, a field, a sky and a sea, of which one is seen; still while the showpiece turns.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> PortraitGround;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> ShowGround;
+	/** The machine just laid on the stage set in her field, sky or sea, where the switches ask for one: how big she is, how high her
+	 * ground or water lies from the stage's middle, and what is close round her (laid on the stage as its last section). */
+	void SetCardGround(UProceduralMeshComponent* Stage, const FString& Model, double Radius, double GroundZ, const CardGround::Sheet& Under);
+	void PutAwayCardGround(UProceduralMeshComponent* Stage);
 	/** The backdrop of that stage shown (his feet FeetZ under the stage's middle) or put away. */
 	void SetStudioBackdrop(UProceduralMeshComponent* Stage, bool bOn, double FeetZ);
 	/** The colour a battle figure's picture is cleared to before it is first taken: the backdrop's horizon. */
@@ -1118,7 +1143,28 @@ private:
 	bool StageWornMachine(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
 	/** Each frame, before UpdateBattlePortraits: the machines put together aside brought in, and the switch turned. */
 	void UpdateWornCards();
-	int32 WornCardsWere = -1; // (the switch at the last frame: -1 before the first)
+	int32 WornCardsWere = -1; // (the switches at the last frame: -1 before the first)
+	/** (tc.UI.WornCards: Campaign/CampaignCardShips.cpp.) A warship as the sea battles draw her, a carrier with aircraft on her deck,
+	 * into Built. False, and nothing built, for any other model, where she has no file, or until it is read: her pictures are taken
+	 * again then. */
+	bool BuildSeaShip(const FString& Model, FMiniatureMesh& Built);
+	/** Each frame, from UpdateWornCards: the first ship that waits for her file. */
+	void UpdateCardShips();
+	TArray<FString> CardShipsWaiting;
+	double CardShipsSince = 0.0;     // (when the first of them began to wait)
+	TSet<FString> CardShipsGivenUp;  // (their files never came)
+	/** Whether the engine has everything a held machine's paint needs, so that her picture shows it and not a grey stand-in. */
+	bool IsWornPaintReady(const FString& Model) const;
+	/** Each frame, from UpdateWornCards: the first machine whose paint is not ready is photographed on trial until it is. */
+	void SettleWornCards();
+	/** The paints' own materials and the pictures they share, held for as long as the table stands: let go, they would be made
+	 * ready all over again for the next card. */
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> WornCardShared;
+	/** Where the trial pictures go, which nobody sees. */
+	UPROPERTY()
+	TObjectPtr<UTextureRenderTarget2D> WornCardTrial;
+	int32 WornPaintsProven = 0; // (a bit a paint, WornStudio::BitOf: it has been drawn with nothing of it still to come)
 	/** The models last staged, and their inks, UnitCard::PaintSorts a model, which hold their sheets loaded. */
 	TArray<FString> WornCardsHeld;
 	UPROPERTY()
@@ -1592,6 +1638,7 @@ private:
 	bool bPiecesShown = true;
 	bool bAwayForBattle = false; // (a name of its own: ApplyCrowds has a local bPutAway)
 	bool bUpdatesHeld = false, bViewAsked = false; // (HoldUpdates, and the last view UpdateForCamera was asked)
+	bool bLeftAway = false; // (tc.Speed.HoldAway: UpdateForCamera was left at least once while the table was put away)
 	float LastAskedDistance = 0.0f, LastAskedYaw = 0.0f;
 	FVector LastAskedFocus = FVector::ZeroVector;
 	UPROPERTY()

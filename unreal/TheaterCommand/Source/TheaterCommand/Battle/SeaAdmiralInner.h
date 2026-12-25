@@ -36,7 +36,7 @@ namespace SeaAdmiral
 	/** (the order the tray and "all of a kind" keep: heaviest first) */
 	enum class Kind : uint8_t { Battleship, Carrier, Cruiser, Destroyer };
 	enum class Being : uint8_t { Steady, Wavering, Routing, Withdrawn, Gone };
-	enum class Deed : uint8_t { None, Move, Attack, Hold, Leave, Rescue };
+	enum class Deed : uint8_t { None, Move, Attack, Hold, Leave, Rescue, Broadside };
 
 	struct Told
 	{
@@ -70,11 +70,24 @@ namespace SeaAdmiral
 		bool bStrike = false, bStrikeReady = false;
 		double StrikeIn = 0.0;
 		std::string StrikeWhy;
+		/** Where the rules have the admiral's orders (Inner::bAdmiral): the battle seconds till the torpedoes at her arrive (below 0:
+		 * none are) and the most those were, whether she is turning away from them, or was told to and no view has shown it; and the share of her guns
+		 * that bear on the enemy she fires at (below 0: not said). */
+		double FishIn = -1.0, FishRun = 0.0, Bears = -1.0, DodgeAt = -99.0;
+		bool bDodging = false, bDodgeAsked = false;
 		bool bSeen = false;
 		int Group = 0;
 		/** The desk's own clock: her last hurt, and when she was out. */
 		double HurtAt = -99.0, OutAt = -99.0;
 		bool bSaidHard = false;
+		/** The enemy she was last told to engage (-1 none), with the whole fleet or by herself, and the battle's clock then: who
+		 * knocked a ship out is asked when the rules have dropped the order already. */
+		int Aim = -1;
+		bool bAimFleet = false;
+		double AimedAt = -99.0;
+		/** Her strength as the guns first met (below 0: not yet), and the quarters of her hull already told of (3, 2, 1; 4 none). */
+		double StrMet = -1.0;
+		int Quarter = 4;
 
 		// ---- as drawn ----
 		bool bShown = false, bAfire = false;
@@ -117,11 +130,23 @@ namespace SeaAdmiral
 		int Weight = 1;
 		bool bPlace = false;
 		double X = 0.0, Y = 0.0;
+		/** When it happened, while it waits its turn; when it was said, once it is. */
 		double Born = 0.0;
-		/** Those of one key are said together ("3 enemy destroyers sunk"). */
+		/** Those of one key are said together ("3 enemy destroyers sunk"), or the newer in place of the older ("hull 4"). */
 		std::string Key;
 		int Count = 1;
+		/** The first of several strikes that came together, as it was told ("Our bombers attack enemy Carrier 2"). */
+		std::string First;
 	};
+
+	/** The news, so that they are read and not a flood: one line in this many real seconds, and longer before one of no weight. */
+	namespace Pressroom
+	{
+		constexpr double Every = 5.0, EverySlight = 9.0;
+		constexpr int Slight = 2;
+		/** Of this weight a line waits for nothing: a fleet has broken off. */
+		constexpr int AtOnce = 7;
+	}
 
 	/** Chase: their fleet has broken off, and he says whether to go after it (as on land: PURSUE or END THE BATTLE). */
 	enum class Question : uint8_t { None, AllBreak, Staff, EndChase, Chase };
@@ -139,6 +164,8 @@ namespace SeaAdmiral
 		bool bBoard = false;
 		double X = 0.0, Y = 0.0;
 		bool bCard = false, bPlot = false;
+		/** By the one word for a far fleet, which stands for the largest of them: her own name does not come out of it. */
+		bool bFleet = false;
 	};
 
 	struct Zone
@@ -170,7 +197,11 @@ namespace SeaAdmiral
 		Told What;
 		std::vector<int> Units;
 		bool bStrike = false;
+		bool bDodge = false;
 	};
+
+	/** The share of a ship's guns from which it is said that all of them bear, and from which most do. */
+	constexpr double GunsAll = 0.9, GunsMost = 0.7;
 
 	struct Fleet
 	{
@@ -178,12 +209,23 @@ namespace SeaAdmiral
 		std::vector<std::string> Names;
 	};
 
-	constexpr const char* TipNames[5] = { "pick", "engage", "pace", "plot", "film" };
+	/** The first five are taught where the rules have no admiral's orders; where they have, the last three alone, each at the
+	 * moment it matters (B as the guns come into range, F at an enemy badly hurt, T as torpedoes run). */
+	constexpr int TipCount = 8;
+	constexpr const char* TipNames[TipCount] = { "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" };
+	constexpr int TipSide = 5, TipFocus = 6, TipDodge = 7;
+	/** From so many pieces of his the tray has a card for each kind of ship instead of one for each piece. */
+	constexpr int CrowdFrom = 15;
+	/** An enemy's hull below which she is called badly hurt, and the fire of every big gun on her soonest puts her out. */
+	constexpr double HurtHull = 0.5;
 
 	struct Desk::Inner
 	{
 		// ---- the battle as the rules last told it -------------------------------------------------------------------------
 		bool bBegun = false;
+		/** The rules have the admiral's orders (the field's `admiral`): BROADSIDE and the dodge, whose torpedoes they are, how many
+		 * guns bear. Without it the screen has none of them. */
+		bool bAdmiral = false;
 		int Me = 0;
 		double FieldSize = 20000.0;
 		std::string Title, Date, ZoneName;
@@ -228,6 +270,12 @@ namespace SeaAdmiral
 		int Speed = 1;
 		double PaceAt = -99.0;
 		bool bSlowedForContact = false;
+		/** N: the quiet water is passed over on the plot, to the first gun or the next aircraft. Where he looked from before it
+		 * and whether the plot was open; the raid he waves by with it, till that is over; how far the dark lies over the sea. */
+		bool bLeap = false, bLeapPlot = false, bLeapRaid = false, bArrived = false;
+		View LeapEye = View::Fleet;
+		int LeapRiding = -1;
+		double Veil = 0.0;
 
 		// ---- what stands over the sea --------------------------------------------------------------------------------------
 		Question Asking = Question::None;
@@ -245,9 +293,18 @@ namespace SeaAdmiral
 		Chart Small, Large;
 		bool bCardFolded = false;
 		std::vector<News> Said;
+		/** What has happened and is not said yet; when the last line was; ships lost so far, sunk and burnt out, by side and kind; and
+		 * whether the first hit on each side, and its battleships' first salvo, have been told. */
+		std::vector<News> ToSay;
+		std::vector<std::string> SaidEver;
+		double SaidAt = -99.0;
+		int OutSoFar[2][2][4] = {};
+		bool bFirstHit[2] = { false, false }, bBigGuns[2] = { false, false };
 		std::string Toast, Banner;
 		double ToastUntil = -99.0, BannerUntil = -99.0;
 		int TrayFrom = 0, TrayFits = 99;
+		/** In a crowded tray the kind whose own ships stand beside its card (-1 none): while any of them is in hand. */
+		int TrayOpen = -1;
 
 		// ---- the end ------------------------------------------------------------------------------------------------------
 		bool bEnded = false, bFailed = false, bClosed = false;
@@ -258,10 +315,15 @@ namespace SeaAdmiral
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
 
 		// ---- the tips ------------------------------------------------------------------------------------------------------
-		bool Learnt[5] = { false, false, false, false, false };
+		bool Learnt[TipCount] = {};
 		std::vector<std::string> NewlyLearnt;
 		int Tip = -1;
 		double TipAt = 0.0, TipRest = -99.0;
+		/** Of the last three: how often each has stood its time out unheeded, and since when it may come again; and the enemy the one for F
+		 * speaks of. */
+		int TipSpent[TipCount] = {};
+		double TipAgain[TipCount] = {};
+		int TipFoe = -1;
 
 		// ---- the frame ----------------------------------------------------------------------------------------------------
 		/** Real seconds since the desk was made. */
@@ -276,24 +338,27 @@ namespace SeaAdmiral
 		double KnotAt = 0.5;
 		/** How far the film view's desk stands in the picture, 0 to 1. */
 		double Shown = 1.0;
+		/** And the tray with his orders: over the film it comes only to a pointer at the picture's foot. */
+		double FootShown = 1.0;
 		Sheet Page;
 		WordBook Book;
 		LandTags::Layout TagRoom;
 		std::vector<LandTags::Want> TagWants;
 		std::vector<LandTags::Box> TagTaken;
 		/** Where each tag, card and plot mark was last painted, for his clicks (the last painted on top). */
-		struct Painted { int Piece = -1; Zone At; bool bCard = false; bool bPlot = false; };
+		struct Painted { int Piece = -1; Zone At; bool bCard = false; bool bPlot = false; bool bFleet = false; };
 		std::vector<Painted> Marks;
 		std::vector<Zone> Plates;
 		std::vector<Item> Sorted;
 		std::vector<std::string> Cut;
 		/** What lay under the pointer as the frame began. */
 		Found Over;
+		/** Where the pointer came to rest on Over's ship. */
+		double RestX = -1e9, RestY = -1e9;
 		/** The ships of his in the box he is drawing now: those it would pick. */
 		std::vector<int> Boxed;
-		/** The enemy's tracks running at his ships now: the piece, and which side of her they come from. */
+		/** The enemy's tracks running at his ships now: the piece they reach first, and how many others. */
 		int Warned = -1, WarnedMore = 0;
-		const char* WarnedFrom = "";
 
 		Inner() { Page.Book = &Book; }
 
@@ -310,12 +375,21 @@ namespace SeaAdmiral
 		void ReadEvents(const Json& Events);
 		void Hear(const Json& E);
 		void Report(News N);
+		/** What the views show and no event says: the big guns' first salvo, the first hit on each side, a big ship down a quarter. */
+		void Watch();
+		/** The weightiest of what waits, when its turn has come. */
+		void Utter();
+		std::string Losses(const News& N) const;
+		/** His ship, or his fleet, that was told to go for this enemy; empty: nobody was. */
+		std::string WhoseWork(const Piece& E) const;
 		void Say(const std::string& Words, double For = 3.6);
 		void Announce(const std::string& Words, double For = 3.0);
 		void Ring(const char* Sound);
 		void RingShip(Kind What);
 		void Project();
 		Found At(double X, double Y) const;
+		bool HullAt(double X, double Y, bool bFoes, int& Id) const;
+		bool StillOver(double X, double Y) const;
 		std::vector<int> Heeding(const std::vector<int>& Ids) const;
 		void Pick(int Id, bool bAdd);
 		void Gather(std::vector<int> Ids, bool bAdd);
@@ -324,6 +398,10 @@ namespace SeaAdmiral
 		void MarkFoe(int Id);
 		void LookAt(double X, double Y);
 		std::vector<int> Trayed() const;
+		bool Crowded() const;
+		/** All of a kind in hand, and their own cards out: a click on the kind's card, or its number. Again: the cards go in. */
+		void TakeKind(int K, bool bAdd);
+		void LookAtThem(const std::vector<int>& Ids);
 		void Send(const std::string& Command, Sent What);
 		void Engage(int Target);
 		void Steer(double X, double Y);
@@ -333,6 +411,9 @@ namespace SeaAdmiral
 		void MakeWay(const std::vector<int>& Units, int To);
 		void ToggleFull();
 		void HoldThem(Deed What);
+		/** B: those in hand turn side-on to the enemy, so that every gun bears. T: those with torpedoes at them turn away. */
+		void SideOn();
+		void Dodge();
 		void AskFirst(Question Q);
 		void Answer(bool bYes);
 		std::string AskWords() const;
@@ -344,6 +425,8 @@ namespace SeaAdmiral
 		void SlowDown(const std::string& Why);
 		void TogglePause();
 		void Begun();
+		void Leap();
+		void EndLeap();
 		void ToFilm(bool bOn);
 		void ToRide(bool bOn);
 		void ToLock(int Id);
@@ -351,6 +434,10 @@ namespace SeaAdmiral
 		void EscKey();
 		void Learn(int Tip);
 		void KeepTips();
+		/** Whether the moment of one of the last three is now. */
+		bool TipDue(int Which);
+		/** His own group of a kind's number key, "1"; empty: they are tied otherwise. */
+		std::string KeyOf(Kind K) const;
 		std::string TipWords() const;
 		bool Press(const std::string& Button);
 		bool Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat);
@@ -359,8 +446,11 @@ namespace SeaAdmiral
 		bool Up(int Button, double X, double Y);
 		void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Eye0);
 		int Foe() const;
+		int FoeAtPointer() const;
 		std::string HoverWords(const Found& F) const;
 		std::string Doing(const Piece& P) const;
+		/** How many of her guns can fire at her enemy: 3 all, 2 most, 1 few; 0 not said. */
+		int GunsOf(const Piece& P) const { return !bAdmiral || P.Bears < 0.0 || !P.Heeds() || P.What == Kind::Carrier ? 0 : P.Bears >= GunsAll ? 3 : P.Bears >= GunsMost ? 2 : 1; }
 		/** Minutes till her guns reach a place (0: in reach now; -1: never as things are), and the metres to it. */
 		int MinutesTo(const Piece& P, const Piece& E, double& Metres) const;
 		int CountOf(bool bMine, Kind K, bool bLiveOnly) const;
@@ -376,6 +466,9 @@ namespace SeaAdmiral
 
 	/** The words of a kind: "battleship", "battleships". */
 	const char* KindWord(Kind K, bool bMany);
+	/** Whose she is and which: "our Battleship 4", "enemy Battleship 4" (bHead: "Our", "Enemy", at the head of a line). Both
+	 * fleets number their own ships, so in any line of words a bare name could be either's; on her tag her colour and mark say it. */
+	std::string Hers(const Piece& P, bool bHead);
 	/** "3 km", "850 m". */
 	std::string Far(double Metres);
 }

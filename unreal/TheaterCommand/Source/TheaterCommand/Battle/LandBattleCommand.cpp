@@ -351,6 +351,16 @@ void ALandBattle::ShowGeneral()
 			}
 		}
 	}
+	// What an attack would cost (release 2, `odds`): asked of the rules while his pointer says ATTACK, once a second as the
+	// units move; their answer is there a frame or two later, and the screen says it by the pointer.
+	if (Live.IsValid() && FLandLive::RuleNow(TEXT("odds")))
+	{
+		std::string Question;
+		if (G.Odds.Ask(G.Clipboard.Chosen(), !S.bOver && G.Would == "ATTACK" ? G.OddsFoe : -1, S.Real, Question))
+		{
+			Live->Outlook(WideOf(Question));
+		}
+	}
 	LandFell::Phase("general: the tags and routes");
 	const std::vector<LandCommand::Tag>& Tags = G.Clipboard.Tags();
 	// (each unit's ground washed from high up, fading as the eye comes down: full at 300 m over the ground, gone by 150 m;
@@ -907,6 +917,7 @@ void ALandBattle::GeneralMove(const FVector2D& Pixel, int32 OnTag)
 		{
 			const bool bGuns = std::all_of(Hand.begin(), Hand.end(), [&Clip](int Id) { const LandCommand::Tag* T = Clip.TagOf(Id); return T && T->Kind == "art"; });
 			G.Would = bGuns || G.Armed == "fire" ? "FIRE ON IT" : "ATTACK";
+			G.OddsFoe = Foe;
 		}
 		else
 		{
@@ -1999,6 +2010,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		bGeneralMoved = false;
 		GeneralCarry = -1;
 		bGeneralCarryAll = false;
+	}
+	else if (Word == TEXT("moment"))
+	{
+		// (N, release 2: to what is happening, or on to the next thing that does; LandBattleMoments.cpp)
+		NextMoment();
 	}
 	else if (Word == TEXT("next") || Word == TEXT("back"))
 	{

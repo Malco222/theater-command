@@ -48,19 +48,21 @@ namespace SeaSky
 
 	// ---- The switches -----------------------------------------------------------------------------------------------
 
-	/** What is drawn of the clouds: none (today), the dome, or the puffs themselves (drawn as the dome until puffs mode
-	 * lands: the plan's step 13(e)). */
+	/** What is drawn of the clouds: none (today), the dome, the puffs themselves (drawn as the dome until puffs mode
+	 * lands: the plan's step 13(e)), or a film sky worked out off the Mac (Battle/SeaFilmSky, which needs no sky from the
+	 * rules). */
 	enum class Clouds
 	{
 		Off,
 		Dome,
-		Puffs
+		Puffs,
+		Film
 	};
 
 	/** The five weather switches as the scene takes them (Take). */
 	struct Asked
 	{
-		/** -TheaterSeaClouds=0|dome|puffs. */
+		/** -TheaterSeaClouds=0|dome|puffs|film. */
 		Clouds Draw = Clouds::Off;
 		/** -TheaterSeaCloudShade=1: the clouds' shade on the sea and the ships, by the key lamp's light function. */
 		bool bShade = false;

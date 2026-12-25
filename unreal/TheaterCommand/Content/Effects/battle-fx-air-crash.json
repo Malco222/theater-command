@@ -1,0 +1,60 @@
+{
+	"what": "An aircraft that goes into the ground, and what comes down of one (AIR-SCENE.md item 191, 25 December 2026; Brian: 'Make this the new go forward standard on all graphicw'). A heavy bomber's crash was a 250 kg bomb's ring of painted spikes, a ball of fire for half a second, and then one tall yellow flame like a candle's with no smoke over it. Here it is earth thrown up ahead of her, her petrol going up in rolling balls along the way she was going, scraps of her flung on past it, and a wreck that burns for minutes under its own black column, all of it out of the filmed smoke. Laid over battle-fx.json for the air battle's ground kit alone (FBattleEffects::LayOver), where its filmed fire is on (row flyGroundFire) and not with -TheaterAirOldCrash; TheaterFx::Battle::AirCrash draws it. Without this file, or without filmed smoke, a crash is as before.",
+	"how": "air_crash.<kind>: plane, one flown into the ground; piece, a wing or a tail 8 m wide or more that comes down by itself; scrap, a smaller piece (dust alone); belly, one set down on her belly (dust along her slide, no fire); water, one that goes into a river or, alight, into the sea (the column of water is another row's). Sizes are for an aircraft 30 m from tip to tip; a smaller one's go by her share of that to the power small_pow. run_s, run_m: how far on from where she struck it all lies, as seconds of her speed over the ground, and its bounds in metres. beyond_m: metres from the eye where the earth is no longer drawn. dirt: pieces of earth and dust; dirt_wide, dirt_up: how wide and how high it goes, as shares of her width; dirt_on: how far it is thrown on along her way; dirt_s: how long it stands; dirt_grow: how much it spreads; dirt_light: how light; dirt_colour, dirt_deep: the colour of deeper earth, and how much of it is mixed into the ground's own; dirt_after_s: over how many seconds it goes up; dirt_fire: how strongly her fire lights it. balls: balls of burning petrol, one where she struck and smaller ones on along her way; ball: each one's row as fuel_ball.film's, with across (of her width), last (the last one's share of the first), aside, after_s (from the first to the last), keeps (of her speed) and climb. lamp: how strongly they light the ground. scraps, scrap_m, scrap_mps: burning and dark pieces flung on, their size and speed. seats: burning places along the wreck; fire: the row of oil_fires they and the column over them burn by, and fire_small the one for an aircraft less than small_m metres wide; fire_reach: how wide that fire lies, of her width.",
+	"air_crash": {
+		"plane": {
+			"run_s": 0.38, "run_m": [5, 34], "beyond_m": 14000, "dirt": 9, "dirt_wide": 0.5, "dirt_on": 1.6, "dirt_up": 0.8, "dirt_s": [9, 18], "dirt_grow": 2.2, "dirt_light": 0.9,
+			"dirt_colour": [98, 74, 48], "dirt_deep": 0.6, "balls": 3,
+			"ball": {
+				"across": 0.95, "last": 0.55, "aside": 0.16, "after_s": 0.5, "keeps": 0.3, "climb": 1.6, "s": [2.4, 3.4], "beyond_m": 14000, "per_m": 0.45, "pieces": [7, 13], "hot": [0.72, 1.0],
+				"hot_s": [0.4, 1.0], "tongues": 5, "stem": 2, "smoke_s": [14, 26], "grow": 2.2, "colour": [24, 22, 20], "old": [50, 46, 42], "punch": 0.35
+			},
+			"lamp": 1.2, "scraps": 26, "scrap_m": [0.3, 1.1], "scrap_mps": 28, "seats": 7, "fire": "crash", "fire_reach": 0.6, "small_pow": 0.65, "dirt_fire": 0.55, "fire_small": "crash_small",
+			"small_m": 18
+		},
+		"piece": {
+			"run_s": 0.3, "run_m": [2, 14], "beyond_m": 9000, "small_pow": 0.65, "dirt": 6, "dirt_wide": 0.4, "dirt_on": 1.2, "dirt_up": 0.5, "dirt_s": [8, 14], "dirt_grow": 2.0, "dirt_light": 0.9,
+			"dirt_colour": [98, 74, 48], "dirt_deep": 0.6, "scraps": 10, "scrap_m": [0.2, 0.7], "scrap_mps": 16, "seats": 3, "fire": "crash_small", "fire_reach": 0.4, "dirt_fire": 0.15
+		},
+		"belly": {
+			"run_s": 0.9, "run_m": [20, 70], "beyond_m": 6000, "small_pow": 0.65, "dirt": 14, "dirt_wide": 0.3, "dirt_on": 1.0, "dirt_up": 0.14, "dirt_s": [7, 14], "dirt_grow": 2.6, "dirt_light": 0.8,
+			"dirt_colour": [96, 84, 68], "dirt_deep": 0.25, "dirt_after_s": 1.4, "scraps": 6, "scrap_m": [0.1, 0.3], "scrap_mps": 9
+		},
+		"scrap": {
+			"run_s": 0.2, "run_m": [1, 6], "beyond_m": 4000, "small_pow": 0.65, "dirt": 4, "dirt_wide": 0.45, "dirt_on": 1.0, "dirt_up": 0.5, "dirt_s": [5, 9], "dirt_grow": 2.2, "dirt_light": 0.9,
+			"dirt_colour": [98, 74, 48], "dirt_deep": 0.35
+		},
+		"water": {
+			"run_s": 0.2, "run_m": [4, 18], "beyond_m": 14000, "small_pow": 0.65, "dirt": 0, "balls": 2,
+			"ball": {
+				"across": 0.6, "last": 0.6, "aside": 0.16, "after_s": 0.5, "keeps": 0.3, "climb": 1.2, "s": [1.8, 2.6], "beyond_m": 14000, "per_m": 0.45, "pieces": [7, 13], "hot": [0.72, 1.0],
+				"hot_s": [0.4, 1.0], "tongues": 5, "stem": 0, "smoke_s": [10, 18], "grow": 2.2, "colour": [24, 22, 20], "old": [50, 46, 42], "punch": 0.35
+			},
+			"lamp": 0.9, "scraps": 12, "scrap_m": [0.3, 0.9], "scrap_mps": 24, "seats": 5, "fire": "crash", "fire_reach": 0.6, "fire_small": "crash_small", "small_m": 18
+		}
+	},
+	"oil_fires": {
+		"crash": {
+			"heads": [4, 5], "head_spread": 0.22, "head_r": [0.25, 0.4], "flame_up_m": 0.0, "flame_every_s": 0.3, "flame_r_m": [5, 9], "flame_tall": [0.8, 1.6], "flame_life_s": [0.6, 1.1],
+			"flame_odds": 0.7, "flame_point": 0.35, "column_every_s": 1.6, "column_life_s": [70, 115], "rise_mps": [7, 10], "burst_mps": [9, 12], "burst_drag": 0.12, "slow_mps2": 0.0, "base_every_s": 2.2,
+			"base_life_s": [5, 9], "base_rise_mps": [0.6, 1.6], "base_r": [0.45, 0.7], "base_alpha": [0.35, 0.5], "base_flat": 0.5, "windage": [0.95, 1.25], "r0": [0.38, 0.55], "r1": [1.7, 2.9],
+			"grow": 0.7, "alpha": [0.86, 0.97], "hold": 0.5, "heart": 0.7, "rough": 0.5, "cool": 1.0, "colour": [22, 20, 19], "colour_top": [52, 48, 44], "lamp": 0.0, "lamp_reach": 1.5, "twin_px": 160,
+			"keep": 1, "sun_side": 1.3, "lit_colour": [92, 86, 79], "pale_up_m": 500, "pale_up_most": 0.6, "pale_up_pow": 1.0, "pale_up_colour": [104, 99, 93], "pale_up_lit": [122, 117, 111],
+			"thin_up": 0.55, "lumps": 5, "lumps_px": 260, "lumps_r": [0.18, 0.56], "lumps_out": [0.3, 1.0], "lumps_alpha": 0.8, "lumps_inner": 0.7, "lumps_light": 0.6, "lumps_rim": 0.8, "take_s": 3,
+			"take_from": 0.7, "film_ink": 1.0, "film_every_s": 0.75, "flame_beyond_m": 9000, "flame_over": 0.35, "flame_glow": 0.25, "house_wide_m": [18, 27], "house_glow": 0.16, "house_glow_wide": 2.4,
+			"house_glow_each": 1, "house_takes_s": 1.2, "line_tall": [1.7, 2.4], "line_foot": 0.35, "line_up": 0.1, "short_odds": 0.55, "short_life_s": [6, 13], "short_r1": [0.85, 1.35],
+			"film_glow": [0.28, 0.6], "film_reach_m": 19, "house_flame": [0.32, 0.6], "house_above": 0.35
+		},
+		"crash_small": {
+			"heads": [4, 5], "head_spread": 0.22, "head_r": [0.25, 0.4], "flame_up_m": 0.0, "flame_every_s": 0.3, "flame_r_m": [5, 9], "flame_tall": [0.8, 1.6], "flame_life_s": [0.6, 1.1],
+			"flame_odds": 0.7, "flame_point": 0.35, "column_every_s": 1.9, "column_life_s": [35, 65], "rise_mps": [7, 10], "burst_mps": [9, 12], "burst_drag": 0.12, "slow_mps2": 0.0, "base_every_s": 2.2,
+			"base_life_s": [5, 9], "base_rise_mps": [0.6, 1.6], "base_r": [0.45, 0.7], "base_alpha": [0.35, 0.5], "base_flat": 0.5, "windage": [0.95, 1.25], "r0": [0.38, 0.55], "r1": [1.4, 2.3],
+			"grow": 0.7, "alpha": [0.86, 0.97], "hold": 0.5, "heart": 0.7, "rough": 0.5, "cool": 1.0, "colour": [22, 20, 19], "colour_top": [52, 48, 44], "lamp": 0.0, "lamp_reach": 1.5, "twin_px": 160,
+			"keep": 1, "sun_side": 1.3, "lit_colour": [92, 86, 79], "pale_up_m": 260, "pale_up_most": 0.6, "pale_up_pow": 1.0, "pale_up_colour": [104, 99, 93], "pale_up_lit": [122, 117, 111],
+			"thin_up": 0.55, "lumps": 5, "lumps_px": 260, "lumps_r": [0.18, 0.56], "lumps_out": [0.3, 1.0], "lumps_alpha": 0.8, "lumps_inner": 0.7, "lumps_light": 0.6, "lumps_rim": 0.8, "take_s": 3,
+			"take_from": 0.7, "film_ink": 1.0, "film_every_s": 0.75, "flame_beyond_m": 9000, "flame_over": 0.35, "flame_glow": 0.25, "house_wide_m": [18, 27], "house_glow": 0.16, "house_glow_wide": 2.4,
+			"house_glow_each": 1, "house_takes_s": 1.2, "line_tall": [1.7, 2.4], "line_foot": 0.35, "line_up": 0.1, "short_odds": 0.5, "short_life_s": [5, 10], "short_r1": [0.85, 1.35],
+			"film_glow": [0.28, 0.6], "film_reach_m": 19, "house_flame": [0.32, 0.6], "house_above": 0.35
+		}
+	}
+}

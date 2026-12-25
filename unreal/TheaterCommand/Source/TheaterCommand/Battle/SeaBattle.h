@@ -5,6 +5,7 @@
 #include "Battle/ConvoyLooks.h" // D1 hook (convoy looks)
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
 #include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
+#include "Battle/SeaOil.h" // (oil on the stage's sea, row "seaoil")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
 #include "Battle/SeaWeather.h" // the clouds and the weather (step 13)
 #include "Battle/SeaFrames.h" // (the release 2 ocean, step 0: the frames by thread)
@@ -44,6 +45,8 @@ class SWidget;
 struct FSeaBattleState;
 struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
+namespace DeepSound { struct Choice; }
+namespace SeaGrand { class Body; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -210,7 +213,7 @@ private:
 		FVector2D At = FVector2D::ZeroVector;
 		double T = 0.0, Heading = 0.0, Long = 100.0, Beam = 12.0, NextSteam = 0.0;
 		int32 Puffs = 0;
-		bool bSmoke = false;
+		bool bSmoke = false, bOpen = false, bShut = false; // (black smoke from the cut; or, torn in two by her magazine, out of her longer part, until that is under)
 	};
 	/** A sound held back (flash before bang), on the real clock. */
 	struct FLater
@@ -220,6 +223,7 @@ private:
 		FVector Where = FVector::ZeroVector;
 		FName Family;
 		float Volume = 1.0f;
+		double BigWithin = 0.0; // (row "deepsound": a big moment when it is heard this near, metres; 0: none)
 	};
 	/** An oil fire lit while the picture run skipped ahead: lit once it lands, as long burning as it should be. */
 	struct FOilLater
@@ -263,9 +267,14 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> MarkInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> FoamInk;
-	/** The picture that tears the foam (FleetSwell::MakeLace), made once, under bTornFoam. */
+	/** The picture that tears the foam and the oil (FleetSwell::MakeLace), made once, under bTornFoam or bSeaOil. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FoamLace;
+	/** Ships' oil on the water (M_SeaOil, bSeaOil), under the foam and the smoke. */
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> OilSheet;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> OilInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PlaneInk;
 	/** Where ships went down (DrawWrecks): their rafts, boats and wreckage and their men in the water, solid and lit on
@@ -287,6 +296,11 @@ private:
 	TObjectPtr<UAudioComponent> DayBed;
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> BattleBed;
+	/** (Row "deepsound".) Another fight's guns beyond this one, and the loops of the ships that burn, by the ship's key. */
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> FarBed;
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> FireLoops;
 	/** The two flags at the bar's ends, the player's and the enemy's (Campaign/CampaignFlags, the card's own). */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> MyFlag;
@@ -464,6 +478,48 @@ private:
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
+	/** And what a hit on a ship shows (-TheaterSeaStruck=1, only with the fires: battle-fx-sea-struck.json over the kit's recipe):
+	 * a ball of fire as big as the shell that turns into its own black smoke, left astern of her; and a ship lost to fire burns
+	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
+	 * shell's sparks and five fires on her deck, as before. */
+	bool bStruck = false;
+	/** And, with it, a magazine that goes up: the great blast, a cloud that stands for a minute and her hull torn in two
+	 * (-TheaterSeaMagazine=1: battle-fx-sea-magazine.json). Off: three bursts, and she goes down whole. */
+	bool bMagazine = false;
+	/** And how she takes it (25 December): a blow rolls, pitches and shakes the ship it strikes, by its weight and hers
+	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
+	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
+	bool bRock = false, bWreckage = false;
+	/** The battle filmed grand (-TheaterSeaGrand=1; Battle/SEA-GRAND.md): the film camera's great shots (SeaDirector), a low sun
+	 * more often than not, and a camera that a broadside or a near shell shakes when its sound arrives. GrandBody stands only
+	 * with it. GrandFelt: how much of the shaking the picture takes (1 in the film, less in his own view); GrandRoll: the
+	 * picture turned over to the right, degrees, by a camera made fast to a rolling ship. Off: as before, all of it. */
+	TSharedPtr<SeaGrand::Body> GrandBody;
+	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
+	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
+	 * that no cut comes of it). */
+	FRotator GrandFacing(double BattleT);
+	/** And her light guns at the aircraft (25 December, "how about the machine gun fire from the ships"; -TheaterSeaGuns=1): each
+	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
+	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
+	bool bLightGuns = false;
+	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
+	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
+	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
+	bool bDeckCrew = false;
+	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
+	TSet<int32> CrewsLeaving;
+	double CrewsToldAt = -1.0;
+	/** (bDeckCrew.) The men of the show's seen going over the side: how far from there one of her crew stood who is him now (the
+	 * board's metres), and since when; he is brought from the one to the other in his first half second (FromTheRail). */
+	struct FOverRail
+	{
+		FVector Off = FVector::ZeroVector;
+		double At = 0.0;
+		bool bIn = false; // (he is in the water, and has thrown up his splash)
+	};
+	TMap<int32, FOverRail> OverRail;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
@@ -516,9 +572,25 @@ private:
 	SeaFoam::Sheet FoamSheet;
 	/** OpenOn: that ink and its picture; false where the build has none. */
 	bool OpenFoam();
+	/** The lace, made if it is not there yet (OpenFoam, OpenOil). */
+	void MakeLacePicture();
 	/** DrawMarks: the ships' foam put into its lists, in the ink's own words (red fresh foam, green old, blue the wave's own
 	 * water; the texture place the sky in that water and the sun on the foam). */
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+	/** -TheaterSeaOil=1 (row "seaoil"; the owner, 25 December 2026, of ships going down: "Or oil slicks"), where the stage's own sea
+	 * is drawn: the trails out of ships' holed sides (SeaShow's OilLeaks) and the slicks where they went down, as Battle/SeaOil
+	 * lays them, with their own ink (M_SeaOil, Battle/SeaOilInk.inl). By default, or where that ink is missing, DrawMarks' brown
+	 * ovals where ships went down and no trail, as before. */
+	bool bSeaOil = false;
+	SeaOil::Sheet OilNet;
+	SeaOil::Trails OilTrails;
+	SeaMarksPool::Shape OilShape;
+	/** OpenOn: that ink and its mesh; false where the build has none. */
+	bool OpenOil();
+	/** DrawMarks, before the foam, which is thin in thick oil: the oil's net laid and sent. */
+	void LayOil();
+	/** The wind over the board as the oil takes it: the way it blows times metres a second. */
+	SeaOil::Wind OilWind() const;
 	/** The fires it mirrors. */
 	void LightRealSea();
 	/** The men who have jumped, and when each reached the water (MenJumping, MenLanded). */
@@ -573,6 +645,15 @@ private:
 		FVector Where = FVector::ZeroVector;
 	};
 	TArray<FFiltered> Filtered;
+	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships. */
+	struct FAboard
+	{
+		TWeakObjectPtr<UAudioComponent> Player;
+		int32 Ship = 0;
+		double Along = 0.0;
+		bool bHull = false; // (her steel groaning: no alarm, and none is hushed with it)
+	};
+	TArray<FAboard> Aboard;
 	void RefilterSounds();
 	TSet<FName> SoundsMissing;
 	TSharedPtr<FJsonObject> Mix;
@@ -632,9 +713,16 @@ private:
 	void WorkOutTheDay(double FogZ, const SeaDay::TodayScene& Scene, bool bSay);
 	/** Field mode, after the room is taken: the lens's exposure and night grade, the unlit inks, the far smoke's sky. */
 	void DressTheDay();
+	/** The film sky over this battle (-TheaterSeaClouds=film; Battle/SeaFilmSky), chosen in OpenOn before the sea is raised,
+	 * since the lamps, the haze and what the sea mirrors take their shares of light from it. None at night, in field mode, or
+	 * without its paint and picture. */
+	SeaFilmSky::Day FilmDay;
+	bool bFilmDay = false;
+	void ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation);
 	/** The key body's way in the world (field mode's sun, moon or glow; the stage's sun in seed mode). */
 	FVector DayKeyWay() const;
-	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's. */
+	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's, or as much of it as a
+	 * film sky leaves. */
 	FLinearColor SeaSkyNow() const;
 
 	/** The scene opened on a recording's text (BeginReplay's file, or BeginMonthScene's); Where names it in a warning. */
@@ -642,6 +730,9 @@ private:
 	/** The show on to battle time To at once, keeping what lasts (ships gone down, oil burning), the camera cut: a
 	 * picture run's skip, or the month's scene's cut between its windows. */
 	void SkipTo(double To);
+	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
+	 * them, wakes and funnel smoke, is laid all the way. */
+	void RunOnTo(double To);
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its
@@ -687,6 +778,12 @@ private:
 	void StepTo(double T, bool bSkip);
 	void LayAndSteer();
 	void PlayEffects(bool bSkip);
+	/** (bDeckCrew.) Each ship whose men leave her has her crew told, once, and the show which side they gather at. */
+	void TellCrews();
+	/** (bDeckCrew.) The show's men who go over the side now begin where one of her crew stood: MenJoined is filled with them
+	 * all, and those moved, only while there are any on their way (as DrawWrecks joins a struck boat's hands to them). And each
+	 * who goes into the water throws up a splash (with the filmed columns: the row man_over of battle-fx-crew.json). */
+	void FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::vector<SeaShow::ManOut>& MenJoined);
 	void DrawPlanes();
 	void LayWakes();
 	void DrawMarks();
@@ -727,11 +824,26 @@ private:
 	/** The torpedo words (Battle/SeaWordsCore) for the moment shown, each tag put on the screen through the eye just aimed. */
 	void PlaceTorpedoWords();
 
-	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true);
-	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40), heard
-	 * as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
-	void GunFired(int32 Key, int32 Slot, const FVector& At);
+	/** A one-shot at a world point, in a distance family of the mix, heard after its flash. BigWithin: heard this near
+	 * (metres) it is a big moment, and the sea's beds give way to it (row "deepsound"; 0: none). */
+	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true, double BigWithin = 0.0);
+	/** The take itself started now (Sound, once it has crossed the water). */
+	UAudioComponent* SoundNow(const FName& Name, const FVector& Where, const FName& Family, float Volume, double BigWithin);
+	/** (Row "deepsound".) One of a row's takes in place of today's: false where today's is to play. */
+	bool SoundDeep(const DeepSound::Choice* Row, const FVector& Where, const FName& Family);
+	/** (Row "deepsound".) The beds dipped after a big moment, the far fleets' bed; and the loops of the ships that burn. */
+	void DeepBeds(double Dt);
+	void DeepFires();
+	/** (Row "shipalarm", Battle/ShipAlarm.h.) Each frame: the alarms and shouts due now begun on their ships, those that
+	 * sound moved with them, and one cut short whose ship is lost. */
+	void ShipAlarms();
+	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40, its rounds'
+	 * metres a second), heard as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
+	void GunFired(int32 Key, int32 Slot, const FVector& At, double Mv);
 	void GunStopped(int32 Key);
+	/** (Row "deepsound", shipLightGuns, Battle/ShipGunSound.h.) Each frame: the light guns' takes due now begun, and those of a
+	 * battery fallen silent let go. */
+	void LightGunsHeard();
 	USoundBase* SoundOf(const FName& Name, bool bLoop = false);
 	USoundAttenuation* FamilyOf(const FName& Name);
 	void Beds();

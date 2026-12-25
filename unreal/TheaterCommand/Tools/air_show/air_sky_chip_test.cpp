@@ -447,6 +447,12 @@ int main(int Argc, char** Argv)
 			C.F = AirSky::Lay(Rec.Board.Cloud, P);
 			C.Eyes = { Vec(TX, TY - 1500.0, 4800.0), Vec(TX - 1200.0, TY + 1300.0, 3000.0), Vec(TX + 2000.0, TY + 500.0, 900.0) };
 			Cases.push_back(C);
+			// (and that deck with hills and valleys: item 197)
+			P.bHills = true;
+			C.Name += ", hills and valleys";
+			C.F = AirSky::Lay(Rec.Board.Cloud, P);
+			C.Eyes = { Vec(TX, TY - 6000.0, 5000.0), Vec(TX - 9000.0, TY + 9000.0, 3200.0), Vec(TX + 6000.0, TY + 500.0, 2100.0) };
+			Cases.push_back(C);
 		}
 	}
 

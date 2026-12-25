@@ -52,7 +52,9 @@ struct FKey;
  *   are pressed by their letters.
  * - "land-click WHAT": a button by its words (ALL FALL BACK: the question's own where it is up, else the bar's; KEEP
  *   FIGHTING; FILM; PURSUE; END THE BATTLE; CONTINUE; or action:<what it does> for any other), "field" (the left button mid-screen),
- *   "field-right" (the right button there) or "drag" (a box dragged across the middle with the left button).
+ *   "field-right" (the right button there), "drag" (a box dragged across the middle with the left button) or "enemy" (no
+ *   press: the pointer rests on the name of the enemy unit nearest the middle, through any land-wait after it, for its card
+ *   and, with a unit in hand and the rule `odds`, what an attack would cost, which the expect word "odds" asks for).
  * - "land-wait WHEN": battle seconds (150), real seconds from the line (20s), "begun" (the night and the placing over),
  *   "contact" (the armies met), "broken" (an army has broken; where he won, the question PURSUE or END is up, release 2's
  *   rule `pursue`) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
@@ -62,7 +64,7 @@ struct FKey;
  * BACK's question is up, whether the army is falling back, and what the step changed: an order sent, the hand, the
  * view moved, the pace. Expect words for them: does, nothing (no order, hand, question, film or pace changed), asks (the
  * question up), closed (no question and not falling back), falls-back, view, paused, running, order (an order went),
- * card (the after card).
+ * odds (the enemy unit pointed at says what an attack would cost), card (the after card).
  *
  * (Release 2, tc.Map.Trackpad; Brian, 16 December 2026: "not easy to move around the map".) Three verbs play the map
  * under the hand, each through the controller's own door for it (the trackpad's TakeTrackpad, the wheel's WheelAt, the
@@ -132,10 +134,14 @@ private:
 		int32 Hand = 0;
 		double Eye[3] = { 0.0, 0.0, 0.0 }, LookAt[3] = { 0.0, 0.0, 0.0 };
 		FString Armed, Said, Held; // Held: the units in hand, by number (Tab moves the hand without changing its size)
+		bool bOdds = false;
+		FString Pointed; // the enemy unit pointed at (land-click enemy), and what an attack on it would cost
 	};
 	void ActLand(ACampaignPlayerController& Player, const FStep& Step);
 	void LandKey(SLandBattleScreen& Screen, const FString& Low);
 	void LandClick(SLandBattleScreen& Screen, const FString& Low);
+	/** The pointer laid on an enemy unit's name, no button pressed: false where there is none to point at. */
+	bool LandPoint(SLandBattleScreen& Screen);
 	/** One press of a mouse button on the battle screen, from one point to another (the same point for a click). */
 	void LandMouse(SLandBattleScreen& Screen, const FKey& Button, const FVector2D& FromLocal, const FVector2D& ToLocal);
 	FLandSeen LandLook() const;
@@ -202,6 +208,9 @@ private:
 	TWeakObjectPtr<ALandBattle> LandOpen;
 	FString LandWait, LandPass;
 	FName LandHeld;
+	// (land-click enemy) the pointer is held on an enemy unit's name, and whose
+	bool bLandPoints = false;
+	int32 LandPointed = INDEX_NONE;
 	FLandSeen LandBefore;
 	// (tc.Map.Trackpad) the pointer's spot, set by point-at, and the place there; a step of the hand's, what it watches and
 	// what it found

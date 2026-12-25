@@ -109,13 +109,22 @@ namespace
 		double MassTallLeast = 1.0, MassWholeLeast = 1.0, MassStretchWide = 0.0;
 		bool MassStretched = false;
 		int MassStretchMen = 0;
+		// (shots among the men in which nobody is to be seen, half a second in: the men lying in the tall grass, 25 December)
+		int AmongMen = 0, NobodyIn = 0;
+		bool bAskSeen = false;
 		double MassFrom = 0.0, MassTo = 0.0, MassStart = -1.0, MassReal = 0.0, MassLeast = 1.0, MassLeastAt = 0.0, MassHeight = 0.0, MassFar = 0.0;
 
 		void Feed(const LandEye::Director& D, const LandEye::Pose& P, double From, double B, double R, double Dt)
 		{
 			++Frames;
 			const bool bAir = P.Shot == LandEye::Kind::Open || P.Shot == LandEye::Kind::Wide;
-			if (P.bCut) { BurstDue = -1.0; LostSince = -1.0; CutReal = R; }
+			if (P.bCut) { BurstDue = -1.0; LostSince = -1.0; CutReal = R; bAskSeen = !bAir && B > 12.0; }
+			if (bAskSeen && R - CutReal >= 0.5)
+			{
+				bAskSeen = false;
+				++AmongMen;
+				if (D.MostShown(P, B, 0.7 * Set.FindLeast) < 0.7 * Set.FindLeast) ++NobodyIn;
+			}
 			if (Frames == 1)
 			{
 				D.MassWindow(MassFrom, MassTo);
@@ -361,10 +370,12 @@ namespace
 			if (MassShots > 0 && MassStretched)
 				std::printf(" (the front too wide for one picture: those of the densest %.0f m of it, %d men; the whole front's %.0f%% at the least)", MassStretchWide, MassStretchMen, 100.0 * MassWholeLeast);
 			if (MassShots > 0) std::printf(", of them 2 px tall or more on the 665 px drawn %.0f%% at the least", 100.0 * MassTallLeast);
-			if (bMassGate && Rec->End >= MassTo && MassFrom > 0.0 && MassShots != 1) Fault("the whole mass was not shot once in its window (CD1)");
+			if (bMassGate && Rec->End >= MassTo && MassFrom > 0.0 && MassShots != 1 && !(Set.bFindMen && MassShots == 0)) Fault("the whole mass was not shot once in its window (CD1)");
 			if (MassShots > 0 && (MassStart < MassFrom - 0.05 || MassStart > MassTo + 0.05)) Fault("the whole mass was shot outside its window (CD1)");
 			if (MassShots > 0 && MassLeast < 0.80) Fault("the whole mass's picture held under 80% of the men drawn (CD1)");
 			if (MassShots > 0 && MassReal < Set.MassLength * 0.9) Fault("the whole mass was cut short");
+			std::printf("; %d of %d shots among the men with nobody to be seen in them", NobodyIn, AmongMen);
+			if (Set.bFindMen && NobodyIn * 20 > AmongMen) Fault("with \"findmen\" on, more than one shot in twenty shows nobody");
 			if (BurstsKept > 0) Fault("a shell landed at the lens and the shot was not cut on its flash");
 			if (static_cast<double>(OwnNear) / std::max(1, OwnFrames) > 0.005) Fault("the lens came within its own man's face more than 0.5% of the time");
 			if (static_cast<double>(OwnFilled) / std::max(1, OwnLooks) > 0.03) Fault("its own man filled the picture more than 3% of the time");
@@ -2626,6 +2637,7 @@ int main(int argc, char** argv)
 		return Top;
 	};
 	EW.Crop = CornAt;
+	EW.Growth = [&Field](double X, double Y) { return Field.GrowthAt(X, Y); };
 	EW.Solid = [&Sight](const Vec& At, int Except) { return static_cast<int>(Sight.At(At, Except)); };
 	OpeningBench(Rec, EW);
 	if (std::getenv("LAND_PLAY_ONLY_OPEN")) { std::printf("the opening shot alone: %d faults\n", Faults); return Faults ? 1 : 0; }
@@ -2803,6 +2815,8 @@ int main(int argc, char** argv)
 	const bool bWhistleTest = std::getenv("LAND_PLAY_WHISTLE") != nullptr;
 	const bool bNickTest = std::getenv("LAND_PLAY_NICK") != nullptr;
 	const bool bStandTest = std::getenv("LAND_PLAY_STAND") != nullptr;
+	// (LAND_PLAY_FINDMEN=1: the film among the men only where somebody can be seen, as the scene with the trial word "findmen")
+	ES.bFindMen = std::getenv("LAND_PLAY_FINDMEN") != nullptr;
 	ES.bWhistle = bWhistleTest;
 	ES.bLastStand = bStandTest;
 	// (LAND_PLAY_WHISTLE=hidden: the attacker's foot hidden from the player all battle, the officer among them: the whistle
@@ -3976,8 +3990,8 @@ int main(int argc, char** argv)
 				HoleMs += Ms;
 				HoleMsMost = std::max(HoleMsMost, Ms);
 			}
-			static const char* Names[] = { "muzzle", "shots", "shell", "size", "skip", "glance", "plate", "screen" };
-			static_assert(sizeof(Names) / sizeof(Names[0]) == static_cast<size_t>(LandPlay::FxKind::Screen) + 1, "a name for every effect kind");
+			static const char* Names[] = { "muzzle", "shots", "shell", "size", "skip", "glance", "plate", "screen", "solid" };
+			static_assert(sizeof(Names) / sizeof(Names[0]) == static_cast<size_t>(LandPlay::FxKind::Solid) + 1, "a name for every effect kind");
 			++FxCount[Names[static_cast<int>(E.Kind)]];
 			if (std::isnan(E.At.X) || std::isnan(E.At.Y) || std::isnan(E.At.Z)) Fault("an effect at no number", Battle);
 			if (!bSections || !RoundIx.count(E.Round)) continue;

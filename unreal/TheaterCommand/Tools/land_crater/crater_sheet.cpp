@@ -4,6 +4,7 @@
 // switch off and on, and paints them seen from a man's height a little way off, lit by a low sun (a small software
 // painter, PPM). Also checks, with the switch on, that each hole is its own, that the long holes lie along the way their
 // rounds came, and that with the switch off the holes are what they were.
+// LooseSheet: the same for the soil lying loose (release 2, "loosesoil": LandCrater::Field::bLoose), over the variety.
 //
 // Usage: crater_sheet <folder> [ground word: earth, sand, snow, mud, blackearth, woods] (Tools/land_crater/run.sh)
 #include "Battle/LandCrater.h"
@@ -209,10 +210,11 @@ namespace
 
 	/** A barrage's holes on Word's ground: the rows mortar bombs, a tank's high explosive, 105s and 150s, each round
 	 * coming from the south-west (the guns' side), a little either way. */
-	void Lay(Laid& Out, const std::string& Word, bool bVariety)
+	void Lay(Laid& Out, const std::string& Word, bool bVariety, bool bLoose = false)
 	{
 		Out.Holes = LandCrater::Field();
 		Out.Holes.bVariety = bVariety;
+		Out.Holes.bLoose = bLoose;
 		Out.Holes.Begin(GroundZ, 4242u, [Word](double X, double Y) { return GroundColour(Word, X, Y); });
 		const char* Rows[] = { "mortar", "gun75", "howitzer", "heavy" };
 		for (int R = 0; R < 4; ++R)
@@ -311,6 +313,183 @@ namespace
 			}
 			M.Triangles.insert(M.Triangles.end(), { First, First + 1, First + 2, First, First + 2, First + 3 });
 		}
+	}
+
+	/** Whether a triangle is a flooded hole's water (Size::Puddle). */
+	bool IsWater(const LandField::Mesh& M, size_t Tr)
+	{
+		for (size_t K = 0; K < 3; ++K)
+		{
+			const LandField::Rgb8& C = M.Colours[M.Triangles[Tr + K]];
+			const bool bPool = C.R == LandCrater::PuddleWater.R && C.G == LandCrater::PuddleWater.G && C.B == LandCrater::PuddleWater.B;
+			const bool bShore = C.R == LandCrater::PuddleShore.R && C.G == LandCrater::PuddleShore.G && C.B == LandCrater::PuddleShore.B;
+			if (!bPool && !bShore) return false;
+		}
+		return true;
+	}
+
+	/** The loose soil's checks (release 2, "loosesoil": LandCrater::Field::bLoose): against the same barrage without it. */
+	void LooseSheet(const std::string& Dir, const std::string& Word, const Laid& On)
+	{
+		Laid Loose;
+		Lay(Loose, Word, true, true);
+		char Buf[240];
+		// The same holes in the same places, cut the same way; more of them, but not many times more.
+		{
+			size_t Same = 0, Was = 0, Now = 0;
+			for (size_t K = 0; K < On.Holes.All().size(); ++K)
+			{
+				const LandCrater::Field::Hole& A = On.Holes.All()[K];
+				const LandCrater::Field::Hole& B = Loose.Holes.All()[K];
+				Same += A.X == B.X && A.Y == B.Y && A.R == B.R && A.Long == B.Long && A.Deep == B.Deep && A.Cut == B.Cut ? 1u : 0u;
+			}
+			for (const Laid* L : { &On, static_cast<const Laid*>(&Loose) })
+				for (int P = 0; P < L->Holes.Patches(); ++P)
+					for (const LandField::Mesh& M : L->Holes.PatchAt(P).Sections) (L == &On ? Was : Now) += M.Triangles.size() / 3;
+			const double Each = static_cast<double>(Now - Was) / static_cast<double>(On.Holes.All().size());
+			std::snprintf(Buf, sizeof Buf, "%zu of %zu the same; %.0f triangles a hole, %.0f more", Same, On.Holes.All().size(), static_cast<double>(Now) / static_cast<double>(On.Holes.All().size()), Each);
+			Check(Same == On.Holes.All().size() && Each > 50.0 && Each < 900.0, "loose soil: every hole where it was, as wide, as deep and cut alike", Buf);
+		}
+		// No hole through the world, and the ground's cut edge under the rim, though its crest is lower here and there.
+		{
+			long Inside = 0, Bare = 0, Edge = 0, Seen = 0;
+			for (const LandCrater::Field::Hole& H : Loose.Holes.All())
+			{
+				for (double Y = H.Y - 4.013; !H.Cut.empty() && Y <= H.Y + 4.0; Y += 0.05)
+				{
+					for (double X = H.X - 4.017; X <= H.X + 4.0; X += 0.05)
+					{
+						double Top = 0.0;
+						if (!LandCrater::Inside(H.Cut, X, Y)) continue;
+						++Inside;
+						Bare += Loose.Holes.TopAt(X, Y, Top) ? 0 : 1;
+					}
+				}
+				for (size_t K = 0; K + 1 < H.Cut.size(); K += 2)
+				{
+					const size_t Next = (K + 2) % H.Cut.size();
+					for (int T = 0; T < 8; ++T)
+					{
+						const double X = H.Cut[K] + (H.Cut[Next] - H.Cut[K]) * T / 8.0, Y = H.Cut[K + 1] + (H.Cut[Next + 1] - H.Cut[K + 1]) * T / 8.0;
+						double Top = 0.0, WasTop = 0.0;
+						++Edge;
+						// (where two holes are torn into each other one's edge lies in the other's bowl: with the soil loose or not)
+						if (Loose.Holes.TopAt(X, Y, Top) && Top < GroundZ(X, Y) - 0.01 && On.Holes.TopAt(X, Y, WasTop) && WasTop >= GroundZ(X, Y)) ++Seen;
+					}
+				}
+			}
+			std::snprintf(Buf, sizeof Buf, "%ld points inside the cuts, %ld with no face; %ld of %ld places on their edges newly under the ground", Inside, Bare, Seen, Edge);
+			Check(Inside > 1000 && Bare == 0 && Seen == 0, "loose soil: no hole through the world, no cut edge of the ground in sight", Buf);
+		}
+		// A body lies on every face but the lumps', which are low; and no face hangs where none is read.
+		{
+			long Points = 0, Under = 0, Lumps = 0, Turned = 0, Before = 0;
+			double Highest = 0.0;
+			for (int P = 0; P < Loose.Holes.Patches(); ++P)
+			{
+				for (const LandField::Mesh& M : Loose.Holes.PatchAt(P).Sections)
+				{
+					for (size_t Tr = 0; Tr + 2 < M.Triangles.size(); Tr += 3)
+					{
+						const float* A = &M.Positions[M.Triangles[Tr] * 3];
+						const float* B = &M.Positions[M.Triangles[Tr + 1] * 3];
+						const float* C = &M.Positions[M.Triangles[Tr + 2] * 3];
+						const double Px = (A[0] + B[0] + C[0]) / 3.0, Py = (A[1] + B[1] + C[1]) / 3.0, Pz = (A[2] + B[2] + C[2]) / 3.0;
+						const double Far = std::max({ std::hypot(A[0] - B[0], A[1] - B[1]), std::hypot(B[0] - C[0], B[1] - C[1]), std::hypot(C[0] - A[0], C[1] - A[1]) });
+						const double Up = (static_cast<double>(B[0]) - A[0]) * (static_cast<double>(C[1]) - A[1]) - (static_cast<double>(B[1]) - A[1]) * (static_cast<double>(C[0]) - A[0]);
+						double Top = 0.0;
+						if (IsWater(M, Tr)) continue;
+						++Points;
+						Turned += Up < -0.02 ? 1 : 0; // (a face of some size seen from below)
+						if (!Loose.Holes.TopAt(Px, Py, Top) || Top >= Pz - 0.01) continue;
+						Highest = std::max(Highest, Pz - Top);
+						if (Far < 0.75) ++Lumps;
+						else ++Under;
+					}
+				}
+			}
+			for (int P = 0; P < On.Holes.Patches(); ++P)
+			{
+				for (const LandField::Mesh& M : On.Holes.PatchAt(P).Sections)
+				{
+					for (size_t Tr = 0; Tr + 2 < M.Triangles.size(); Tr += 3)
+					{
+						const float* A = &M.Positions[M.Triangles[Tr] * 3];
+						const float* B = &M.Positions[M.Triangles[Tr + 1] * 3];
+						const float* C = &M.Positions[M.Triangles[Tr + 2] * 3];
+						const double Up = (static_cast<double>(B[0]) - A[0]) * (static_cast<double>(C[1]) - A[1]) - (static_cast<double>(B[1]) - A[1]) * (static_cast<double>(C[0]) - A[0]);
+						Before += Up < -0.02 && !IsWater(M, Tr) ? 1 : 0;
+					}
+				}
+			}
+			std::snprintf(Buf, sizeof Buf, "%ld triangles, %ld of lumps over the face, the highest by %.2f m; %ld others; %ld turned over, %ld before", Points, Lumps, Highest, Under, Turned, Before);
+			Check(Lumps > 200 && Highest < 0.4 && Under == 0 && Turned <= Before, "loose soil: the lumps lie low, and a body lies on every other face", Buf);
+		}
+		// A big hole's thrown soil never lies as a lid over a small one's bowl beside it.
+		{
+			double Lid[2] = { 0.0, 0.0 };
+			long Read = 0;
+			for (int Loosened = 0; Loosened < 2; ++Loosened)
+			{
+				for (int Turn = 0; Turn < 24; ++Turn)
+				{
+					LandCrater::Field Alone, Both;
+					for (LandCrater::Field* F : { &Alone, &Both })
+					{
+						F->bVariety = true;
+						F->bLoose = Loosened == 1;
+						F->Begin(GroundZ, 99u + static_cast<uint32_t>(Turn), [&Word](double X, double Y) { return GroundColour(Word, X, Y); });
+						F->Add(0.0, 0.0, "mortar", 0.0, Word, 0.7, 0.7);
+					}
+					const double A = 2.0 * Pi * Turn / 24.0, Off = 4.6 + 0.35 * (Turn % 7);
+					Both.Add(Off * std::cos(A), Off * std::sin(A), "heavy", 0.0, Word, 0.7, 0.7);
+					const LandCrater::Field::Hole& Small = Both.All()[0];
+					const LandCrater::Field::Hole& Big = Both.All()[1];
+					// (a bowl that reaches under the big one's crest has soil falling into it, as it should)
+					bool bClear = true;
+					for (size_t K = 0; K + 1 < Small.Cut.size(); K += 2) bClear = bClear && std::hypot(Small.Cut[K] - Big.X, Small.Cut[K + 1] - Big.Y) > 1.2 * Big.R * Big.Long;
+					if (!bClear) continue;
+					long In = 0, Over = 0;
+					for (int P = 0; P < Both.Patches(); ++P)
+					{
+						for (const LandField::Mesh& M : Both.PatchAt(P).Sections)
+						{
+							for (double Y = -1.5; Y <= 1.5; Y += 0.1)
+							{
+								for (double X = -1.5; X <= 1.5; X += 0.1)
+								{
+									double Bowl = 0.0;
+									if (!LandCrater::Inside(Small.Cut, X, Y) || !Alone.TopAt(X, Y, Bowl)) continue;
+									++In;
+									for (size_t Tr = 0; Tr + 2 < M.Triangles.size(); Tr += 3)
+									{
+										const float* Pa = &M.Positions[M.Triangles[Tr] * 3];
+										const float* Pb = &M.Positions[M.Triangles[Tr + 1] * 3];
+										const float* Pc = &M.Positions[M.Triangles[Tr + 2] * 3];
+										if (std::max({ std::hypot(Pa[0] - Pb[0], Pa[1] - Pb[1]), std::hypot(Pb[0] - Pc[0], Pb[1] - Pc[1]), std::hypot(Pc[0] - Pa[0], Pc[1] - Pa[1]) }) < 0.75 || IsWater(M, Tr)) continue;
+										const double Det = (Pb[1] - Pc[1]) * (Pa[0] - Pc[0]) + (Pc[0] - Pb[0]) * (Pa[1] - Pc[1]);
+										if (std::fabs(Det) < 1e-9) continue;
+										const double Ka = ((Pb[1] - Pc[1]) * (X - Pc[0]) + (Pc[0] - Pb[0]) * (Y - Pc[1])) / Det;
+										const double Kb = ((Pc[1] - Pa[1]) * (X - Pc[0]) + (Pa[0] - Pc[0]) * (Y - Pc[1])) / Det;
+										if (Ka < 0.0 || Kb < 0.0 || Ka + Kb > 1.0) continue;
+										if (Ka * Pa[2] + Kb * Pb[2] + (1.0 - Ka - Kb) * Pc[2] > Bowl + 0.12)
+										{
+											++Over;
+											break;
+										}
+									}
+								}
+							}
+						}
+					}
+					if (In > 0) Lid[Loosened] = std::max(Lid[Loosened], static_cast<double>(Over) / static_cast<double>(In));
+					Read += In;
+				}
+			}
+			std::snprintf(Buf, sizeof Buf, "%ld points read; the most of a bowl under a lid %.0f%% without the loose soil, %.1f%% with it", Read, 100.0 * Lid[0], 100.0 * Lid[1]);
+			Check(Read > 2000 && Lid[1] < 0.005, "loose soil: a big hole's thrown soil never lies as a lid over a small hole beside it", Buf);
+		}
+		PaintLaid(Loose, Dir + "/craters-" + Word + "-loose.ppm", -21.0, -20.0, 2.2, -9.0, -6.0, 66.0);
 	}
 
 	Picture PaintWreck(const Laid& L, const Camera& Cam, const Wreck* Hull)
@@ -683,6 +862,7 @@ int main(int Argc, char** Argv)
 		std::sscanf(std::getenv("CRATER_ZOOM"), "%lf %lf", &Zx, &Zy);
 		PaintLaid(On, Dir + "/zoom-" + Word + ".ppm", Zx, Zy - 0.3, 9.0, Zx, Zy, 50.0, 1e9);
 	}
+	LooseSheet(Dir, Word, On);
 	// Scorched ground round a burnt-out tank (release 2, the "scorch" look): its pictures on every ground, its checks.
 	ScorchSheet(Dir, Word);
 	std::printf("%s\n", Failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

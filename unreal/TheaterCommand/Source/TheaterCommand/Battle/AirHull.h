@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Async/Future.h"
+#include "Battle/AirFar.h"
 #include "Battle/AirHullKinds.h"
 #include "Battle/AirHullOwn.h"
 #include "Battle/AirHullPack.h"
@@ -135,6 +136,21 @@ namespace AirHull
 
 	/** That paint filled, lifted off her a little more at each level and for each coat under it: Near on her first level, Far on the rest. On any thread. */
 	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame);
+	/** (the row "flyFarPaint", Battle/AirFar.h) A painted aircraft past 300 m: her far skin (ReadKind's "Far/<Kind>") at each level
+	 * with a shape's paint laid on it, filled on a thread of the painters'; read it only once Done is ready. */
+	struct FFarFilled;
+	struct FFarLaying
+	{
+		TFuture<void> Done;
+		TSharedPtr<FFarFilled, ESPMode::ThreadSafe> Filled;
+		int32 Triangles[AirFar::Levels] = {};
+		double Ms = 0.0;
+	};
+	/** In Frame, as the battle's shape of her stands, whose copies it takes the place of. Half and bTwoSheets: AirFar::Make's. */
+	TSharedPtr<FFarLaying, ESPMode::ThreadSafe> LayFar(const FPackRef& Far, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, double Half, bool bTwoSheets);
+	/** One of its levels as a mesh, its slots AirFar::Part's, on those inks (null: nothing was laid). On the game's thread. */
+	UStaticMesh* FarMeshOf(UObject* Owner, const FFarLaying& Laid, int32 Level, const TArray<UMaterialInterface*>& Inks);
+
 	/** And as a mesh over her body's, measured as her body is, so that both change level together (null: none was laid). On the game's thread. */
 	UStaticMesh* InkMeshOf(UObject* Owner, const FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body);
 }

@@ -4,6 +4,8 @@
 #include "ProceduralMeshComponent.h"
 #include "TheaterStillMesh.generated.h"
 
+struct FTheaterStillKeeps;
+
 /**
  * (Speed, 17 November 2026.) A hand-built model that Unreal draws the way it draws a stored one.
  *
@@ -28,6 +30,36 @@
  * used on one: tests/speed-still-shade.test.ts holds it.
  *
  * tc.Speed.StillMeshes 0 draws every still mesh the old way again, from the next frame.
+ *
+ * (Waste, 25 December 2026: tc.Speed.LeanStill, 0 as it comes.) A procedural mesh keeps every point it was given in
+ * Unreal's editing form for as long as it lives, shown or not, 152 bytes a point (three places of doubles, a colour,
+ * four pairs of texture places of doubles), and a still mesh's proxy turns all of them into the chip's form again
+ * each time one is made: when the model is first shown, and again every time it is hidden and shown. The map lays
+ * every square of woods of the whole country and shows only those round the eye (143 squares and five million points
+ * on the smaller map, 760 MB of editing copy that nothing reads while they are out of sight), and the turning-over
+ * was 83 million points in three minutes of play, up to 163 ms in one frame (the Mac's logs of 24 December).
+ *
+ * With the switch at 1 when a model is made, the kinds named in TheaterStillMesh.cpp (the ground's tiles and the
+ * squares of towns and of woods: the kinds nothing reads back) give their editing copy back at the end of the frame
+ * they are laid in, and keep their points once, in the chip's form, 56 bytes a point:
+ *   laid and not yet shown: set aside as plain points (what the proxy's own conversion makes of them);
+ *   first shown: the proxy fills its buffers from those, by the same call as before, and from then on the model keeps
+ *     the buffers themselves for the proxies that follow;
+ *   hidden: the last proxy takes the buffers off the chip, as before, but what they hold of the points stays;
+ *   shown again: the drawing thread sends them to the chip from there. Nothing is turned over or filled a second time.
+ * The chip never holds more than it does with the switch off: a hidden model's buffers are off it, as before. And the
+ * buffers are filled by the same call from points converted by the same lines, so the picture is the same to the
+ * pixel. A section laid again or cleared is seen (its editing copy is back, or its box is gone) and what was kept of
+ * it is let go. A section that something can stand on (laid with collision) keeps its editing copy, as before. Such a
+ * model is always drawn as a still mesh, also with tc.Speed.StillMeshes 0, because the old way has nothing to read.
+ *
+ * What that asks of the rest of the game: GetProcMeshSection of such a model shows no points and no corners from the
+ * end of the frame it was laid in. A count of what the model is made of asks PointsOf and CornersOf below, and the
+ * pacing of what is shown in a frame asks OwedOf, which as it comes counts a hidden model's every point, switch off
+ * or on (tc.Speed.LeanStillResend); nothing may read the points themselves back. tests/waste-lean-still.test.ts holds the list of who reads an editing copy.
+ * Tools/lean_still/run.sh builds this file on stand-ins for the engine and compares what is drawn, and what the chip
+ * holds, with the switch off and on, through thousands of models laid, shown, hidden, cleared, laid again and thrown
+ * away.
  */
 UCLASS()
 class UTheaterStillMesh : public UProceduralMeshComponent
@@ -38,10 +70,32 @@ public:
 	explicit UTheaterStillMesh(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
+	virtual void CreateRenderState_Concurrent(FRegisterComponentContext* Context) override;
+	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
+	virtual void BeginDestroy() override;
 
 	/** A new still mesh for Outer, named after its kind ("LandTile_12"), so that the speed census can count by kind. */
 	static UTheaterStillMesh* Make(UObject* Outer, const TCHAR* Kind);
 
 	/** Every still mesh's proxy made again: after tc.Speed.StillMeshes has changed, so that the change is seen at once. */
 	static void RemakeAll();
+
+	/** How many points section Section of Mesh is made of: of any procedural mesh, and of a still mesh also where the
+	 * section's editing copy has been given back (tc.Speed.LeanStill). On the game thread. */
+	static int32 PointsOf(UProceduralMeshComponent* Mesh, int32 Section);
+
+	/** The same for its corners, three a triangle. */
+	static int32 CornersOf(UProceduralMeshComponent* Mesh, int32 Section);
+
+	/** What showing Mesh still costs, in points, for pacing what is shown in a frame (tc.Speed.ShowSpread). Every
+	 * point of a model that keeps its editing copy, as the map counted them before. Of one that has given it back
+	 * (tc.Speed.LeanStill): the points not yet in buffers, which the game's side still has to fill, and, while the
+	 * model is out of the scene, the points in buffers that the drawing thread will send to the chip again, at the
+	 * share tc.Speed.LeanStillResend (100 hundredths as it comes: every point, so a hidden square counts exactly as
+	 * with the switch off and the squares come at the same pace). Nothing for buffers that are on the chip. */
+	static int32 OwedOf(UProceduralMeshComponent* Mesh);
+
+	/** (tc.Speed.LeanStill; its own and its proxy's, nobody else's.) What is kept of the sections whose editing copy
+	 * has been given back; nullptr for a model that keeps its editing copy, as before. */
+	FTheaterStillKeeps* Keeps = nullptr;
 };

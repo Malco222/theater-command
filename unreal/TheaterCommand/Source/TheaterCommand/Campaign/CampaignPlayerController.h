@@ -1189,6 +1189,7 @@ public:
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
 	void OrderRaise(const FString& Key, int32 Count);
+	void RingRaise(const FString& Action) const; // what was just ordered there is heard: its engine, its gun, its boots
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
@@ -2259,7 +2260,8 @@ private:
 	void Notify(const FString& Text, double Seconds = 5.0);
 	void OpenFaceOff(int32 RegionId, bool bOpening = false, const FAttackPreview* Given = nullptr);
 	/** (tc.Speed.CardAside) OpenFaceOff(RegionId, true) with its forecast worked out on the rules' thread: the card stands at once and fills when it comes. */
-	void OpenFaceOffAside(int32 RegionId);
+	void OpenFaceOffAside(int32 RegionId, bool bWiden = true); // (bWiden: the staff brings in everyone in reach where that is the better attack; not for a row of MOVE THE ARMY, which names its corps)
+	void RowHandBack(); // the card of such a row is put away: the hand is the whole army of its province again
 	/**
 	 * (Rules 84.1.) The army in hand is ordered onto enemy ground with no army in its field. Where the town's guard
 	 * will fight, opens the attack card and returns true. Otherwise returns false (nothing is risked: no card and no
@@ -2369,6 +2371,7 @@ private:
 	int32 ArmyRegion = INDEX_NONE;
 	TArray<int32> PickedCorps;
 	TArray<int32> PickedBeforeMass; // the corps that were in hand before "send everyone" was pressed on the attack card
+	bool bRowHand = false; // the attack card was opened from a row of MOVE THE ARMY: the corps in hand are that row's and may stand in several provinces
 	TArray<FReachRegion> Reach;
 	TSet<int32> EnemyReach; // with an army in hand: the regions the enemy he can see could strike next month
 	/** (release 1) A view of the map that has been kept, to come back to: where it looks, from how far, turned and tipped how. */

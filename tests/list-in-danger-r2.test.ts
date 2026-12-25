@@ -44,7 +44,7 @@ function reserve(g: Game, divs: number): void {
   g.flags[`mp:${g.human}`] = divs;
   expect(menLeft(g, g.human!)).toBe(divs);
 }
-const OFFER = /^(THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|DESIGN TEAMS?|TRADING HOUSE/;
+const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|DESIGN TEAMS?|TRADING HOUSE/;
 
 describe('what only offers him something waits while the house burns', () => {
   it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
@@ -52,11 +52,13 @@ describe('what only offers him something waits while the house burns', () => {
     expect(view().alarms).toHaveLength(4);
     // (Find 1 of the third playtest of 24 December 2026: 23 corps wait in the rear and the front has room for 22. That is a
     // sixth row, so the chores below it share one.)
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '23 CORPS WAIT IN THE REAR', 'THE ROAD TO KUOPIO IS OPEN', '3 CHORES WAIT']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '23 CORPS WAIT IN THE REAR', 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
+    // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
+    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);
     // With the reserves on their way the list is what it was.
     reservesUp();
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'THE ROAD TO KUOPIO IS OPEN', '3 TOWNS ARE WORTH BUILDING IN']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH', '3 TOWNS ARE WORTH BUILDING IN']);
   }, 120000);
 
   it('Britain in November 1940: a quiet home and no red row leave the order as it was; a corps that starves turns it', () => {

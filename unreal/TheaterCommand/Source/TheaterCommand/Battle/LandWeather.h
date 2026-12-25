@@ -52,6 +52,9 @@ namespace LandWeather
 		/** The sky's own brightness (the deck the battle draws) times this: a rain's sky a darker grey lid than a dry
 		 * overcast's, and snow's darker than the snow lying under it (the art director's R1 and S2). */
 		double SkyTimes = 1.0;
+		/** The same for the film sky's clouds (the row filmsky): rain's as SkyTimes; snow's over 1, for the clouds it draws
+		 * under a closed deck are rain clouds, and a sky full of snow is a pale one (white flakes on a dark sky are stars). */
+		double DomeTimes = 1.0;
 		/** The ground's and the things' surfaces when wet (M_LandSurface's and M_MapSurface's "Roughness" and "Specular");
 		 * negative: as they were. */
 		double GroundRough = -1.0, GroundSpecular = -1.0, ThingRough = -1.0, ThingSpecular = -1.0, SteelRough = -1.0, SteelSpecular = -1.0;

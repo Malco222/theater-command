@@ -165,10 +165,14 @@ namespace LandField
 		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
 		bool bNoTrenches = false;
 		/** The game has no material for the rivers' water (M_LandRiver not built): a river stays painted on the ground, also
-		 * where the trial "riverwater" is asked for. */
+		 * where the trial "riverwater" is asked for, and the rice fields' water likewise ("rice"). */
 		bool bNoRiver = false;
 		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
+		/** Whether the ground's own surface draws how the fields lie (Ground::MapFields; the trial "fieldrows"). */
+		bool FieldRows() const { return !Trial.empty() && Tried("fieldrows") && !bNoRows; }
+		/** Whether a tree past the reach of its crown stands there still, as LandTree::FarCrown (the trial "farcrowns"). */
+		bool FarCrowns() const { return !Trial.empty() && Tried("farcrowns"); }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
 		/** The game has no material for the barks (M_LandBark not built): the trees' wood in plain paint, as before the trial
@@ -213,12 +217,36 @@ namespace LandField
 		None,
 		/** Corn standing in its drill rows. */
 		Standing,
-		/** Stubble or mown hay in the cutter's swaths. */
+		/** Stubble in the cutter's swaths. */
 		Swaths,
 		/** Ploughed land in its furrows. */
 		Ploughed,
 		/** Beet, potatoes, beans, maize: plants in rows a stride apart. */
-		Planted
+		Planted,
+		/** A city's street in its setts, and the flags beside it (Region::PavedAt). */
+		Paved,
+		/** A meadow mown some weeks ago: of its swaths a breath is left. */
+		Mown,
+		/** Beet that stands there itself round the eye (the trial "beetrows"): under it the hoed soil, past it its leaves. */
+		Beet
+	};
+
+	/** What lies over a whole land, drawn over it as seen from above (Ground::MapFields). */
+	enum class LiesOver : uint8_t
+	{
+		Nothing,
+		/** Snow the wind has worked; the field under it shows where it lies thin. */
+		Snow,
+		/** The desert's sand, blown over its gravel. */
+		Sand,
+		/** Scrub, standing in patches on open ground. */
+		Growth,
+		/** The dry steppe's grass, in drifts on its bare ground, with low bushes between. */
+		Grass,
+		/** The tropics' grass as high as a man, green growth coming up where it stands thin. */
+		Tall,
+		/** A meadow's tussocks: the rank grass and weeds that the cattle leave. */
+		Tussocks
 	};
 
 	/** What is drawn at a place (finer than the rules' cell). */
@@ -279,6 +307,7 @@ namespace LandField
 		OfRender = 124, // lime render over masonry, or plaster inside
 		OfBeam = 132, // wood that lies level along its wall: a joist, a log, a fascia
 		OfLoose = 140, // ash, dust, dug earth: a few stones in it
+		OfWattle = 148, // rods woven in and out of stakes, seen from afar
 		OfNone = 255
 	};
 
@@ -318,8 +347,12 @@ namespace LandField
 		Mesh Near;
 		/** Far: the ground about 16.7 m apart, its colours averaged from the near ground's, the banks as simple ridges. */
 		Mesh Far;
-		/** The houses, church, barns and stone walls standing on this tile: one level, drawn at any distance. */
+		/** The houses, church, barns and stone walls standing on this tile, drawn at any distance unless it has a BuiltFar. */
 		Mesh Built;
+		/** Where a region's field walls stand close (Italy's have half a million triangles between them): the same with each
+		 * wall drawn plainly, for the eye that is BuiltFrom metres and more away. Empty on every other tile. */
+		Mesh BuiltFar;
+		static constexpr double BuiltFrom = 300.0;
 		/** The metres between the near level's ground points (for choosing a level). */
 		double Spacing = 0.0;
 	};
@@ -433,6 +466,7 @@ namespace LandField
 		         // bracken keeps to the banks: the art director's cut 5 note)
 		Reed,    // clutter: a clump of reeds, 1.7 to 2.3 m, a bulrush among them, along a river's edge (the trial
 		         // "riverwater"; no mesh on a field without its water)
+		Beet,    // clutter: a metre of a beet row, three plants (the trial "beetrows"; no mesh without it)
 		// clutter of a region's own (LandScape: the desert's pebbles and camel thorn, the jungle's leaf litter ...), its
 		// mesh the region's (Region::ClutterMesh); none where the ground has no region
 		Clut0,
@@ -441,6 +475,14 @@ namespace LandField
 		Clut3,
 		Clut4,
 		Clut5,
+		// (a city's own, on trial "outskirts", where the country round it fills the six before)
+		Clut6,
+		Clut7,
+		Clut8,
+		Clut9,
+		Clut10,
+		Clut11,
+		Clut12,
 		Count
 	};
 	/** The kit's slots, Kit0 to Kit63 one after another (a region names its slot K as Kit0 + K, from its first twenty; the
@@ -470,6 +512,9 @@ namespace LandField
 		 * false, for every other base.
 		 */
 		Mesh FarCards, Crown, CrownCards;
+		/** A house (Draw::House) with a Crown wears it from here on, metres: a city's 13,000 buildings, whose plain level
+		 * keeps every window (LandCity, the trial "cityfar"). */
+		static constexpr double BlocksFrom = 700.0;
 		bool bBoughs = false;
 		/** Its wood near the eye wears its bark, and the dark within it dead twigs (release 2, the trial "filmtrees"): Near's
 		 * Uvs are its places on the barks' picture (LandTree::RindStep; T_LandBark, M_LandBark). Set before it is grown. */
@@ -637,6 +682,21 @@ namespace LandField
 		double MeshSeconds = 0.0; // the tiles and the ring
 	};
 
+	/** A mesh's colours for the painted surface (Ground::Unpaint), and what it had when they were worked out (Ground::UnpaintLaid). */
+	struct ThinPaint
+	{
+		std::vector<Rgb8> Colours;
+		std::vector<uint8_t> Whole;
+		/** UnpaintLaid's: what the ground's own colour there is over its field's plain tone, two for each point (green, red;
+		 * Ground::PaintOne's 128 is 0.5), 0 where nothing is painted. */
+		std::vector<float> Lit;
+		std::vector<float> At;
+		std::vector<Rgb8> Was;
+		/** Which of its points are burnt ground and not torn soil (the first, and the one after the last), said by whoever
+		 * lays it before it is asked (LandCrater's BurntPoints); none: soil, all of it. */
+		std::vector<std::pair<uint32_t, uint32_t>> Burnt;
+	};
+
 	class Ground
 	{
 	public:
@@ -696,6 +756,10 @@ namespace LandField
 		 * the eye (some 40 to 80 m): about one thing a square metre in grass, two in standing corn.
 		 */
 		void Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const;
+		/** How high what grows at a place stands over the ground, metres: the tallest of the corn, the tall grass, the
+		 * bracken, the reeds and a region's own maize, millet, rice and kunai within Half metres, from the same clutter
+		 * the picture lays; 0 where nothing does. (The film camera: whether a man lying there can be seen.) */
+		double GrowthAt(double X, double Y, double Half = 0.6) const;
 		/**
 		 * Where the cattle's paths are trodden bare in a box: a place every half metre along them, none where one is
 		 * grassed over, none under snow. The same places whether the clutter lays their earth in pieces or the ground
@@ -705,11 +769,23 @@ namespace LandField
 		/**
 		 * How the fields lie, for the ground's own surface to draw what the tiles' points are too far apart to hold (on
 		 * trial, "fieldrows"): a picture over the field and its band, Metre metres a pixel, row 0 the south edge, four
-		 * bytes a pixel. Red: the way the parcel's rows run, from east round to north, 256 to half a turn. Green: what
+		 * bytes a pixel. Red: the way the parcel's rows run, from east round to north, 256 to half a turn; where nothing
+		 * lies in rows, how much of the ground stands under rank grass (0 to 15, times 16) and how much of that is pale
+		 * with awns (0 to 15). Green: what
 		 * lies in rows there (Lies, times 32) and, on a lane that wheels wear and on its verge, its half width in fifths
 		 * of a metre (1 to 31). Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
-		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre. Empty with the word off, or where snow
-		 * hides it.
+		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre (in a strip field, to the strip's). Empty
+		 * with the word off.
+		 *
+		 * On a city's street and up to 3 metres beside it (Lies::Paved; "wallwork" too): red the way its rows of setts run,
+		 * green's lower five bits how dusty it lies (0 to 31), alpha metres in from its kerb, 128 on it and 16 a metre.
+		 *
+		 * Paint: the crops' own plain tones, a picture of the same points for the chip to read between (red, green, blue as a
+		 * mesh's colours are; its smaller sizes after it, each half the last), so that a field ends where it ends: the tiles'
+		 * own points are 4 metres apart near and 17 far off, and smeared one field into the next. A tile's colours are then
+		 * what a place's differs from it (Unpaint). Its alpha is what lies over the land there (Over), 0 to 1: how much of
+		 * what is under the snow shows, how far the desert's gravel is under sand, how much of the tropics is under tall grass;
+		 * and where nothing does, how even it stands (1 a worked field, 0 a meadow).
 		 */
 		struct FieldMap
 		{
@@ -717,9 +793,42 @@ namespace LandField
 			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
 			/** How green the strip beside a lane and down its middle grows (LandScape::Region::LaneGreen). */
 			double LaneGreen = 1.0;
+			LiesOver Over = LiesOver::Nothing;
+			/** How much of the lie's soft patches (T_LandLie) this land's fields show: 1 the bocage's small ones; on great ones
+			 * so much of it reads from the hill as a stained cloth. */
+			double Lie = 1.0;
+			std::vector<std::vector<uint8_t>> Paint;
+			/** What lies over the land, for LandRowsChip.inl's Laid: the picture of it (Tools/land_look; null for none), the
+			 * second ground's colour (Under, 0 to 1 as a mesh keeps its colours; the fourth 0 where that is the field's own
+			 * tone: it is then the snow's) and How. */
+			const char* OverPicture = nullptr;
+			float Under[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			float How[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 			std::vector<uint8_t> Px;
 		};
+		/** A colour as the whole land wears it (on trial "gritty", and in the rain): as it is where neither is. */
+		Rgb8 Worn(const Rgb8& C) const;
+		/** The byte a painted place's colour has where it is just as its field's plain tone (Unpaint). */
+		static constexpr double PaintOne = 128.0;
+		/** How many metres from the map's rim what lies over the land comes in (from RimFrom on, over RimOver more): beyond
+		 * the map the tiles' own colours carry it. The surface reckons the same. */
+		static constexpr double RimFrom = 4.0, RimOver = 60.0;
 		FieldMap MapFields() const;
+		/**
+		 * A tile's mesh's colours for the painted surface (FieldMap::Paint): at each point what its colour is over its field's
+		 * plain tone (128 as painted), and in Whole 0; or the colour itself and 255 where nothing is painted (a lane, a yard, a
+		 * wood's floor). Apart: metres round a point its colour is the mean of (FarApart for a tile's far mesh, 0 for its near one).
+		 */
+		double FarApart(const Tile& T) const;
+		void Unpaint(const Mesh& M, double Apart, std::vector<Rgb8>& Colours, std::vector<uint8_t>& Whole) const;
+		/**
+		 * The same for what the fight lays on the ground (a patch's shell holes, a track's marks): a point that has the
+		 * ground's own colour is the ground there, tone, snow, sand and grass and all, and one of torn soil its own colour
+		 * whole; between the two by how far its colour lies toward the soil's (Soil: what a shell throws out here). So a
+		 * hole's thrown soil thins out into whatever lies there with no edge. OffX, OffY, OffZ: metres its points stand off the field's. Kept: the mesh's last answer; its first
+		 * points that stand as they did are not asked again (a hole is added to a patch of many).
+		 */
+		void UnpaintLaid(const Mesh& M, const Rgb8& Soil, ThinPaint& Kept, double OffX = 0.0, double OffY = 0.0, double OffZ = 0.0) const;
 		/**
 		 * Burnt ground for the clutter (the scorch layer's, LandScorch): a round at X, Y in which the near clutter thins
 		 * and dries. Within Core metres 3 things in 10 stay (the same ones each time, by each thing's own number); from
@@ -765,11 +874,11 @@ namespace LandField
 		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
 		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
 		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
-		 * bank is. Empty where no river runs.
+		 * bank is. Empty where no river runs and no rice field lies under water; Plots, how many of those do ("rice").
 		 */
 		struct RiverMap
 		{
-			int W = 0, H = 0;
+			int W = 0, H = 0, Plots = 0;
 			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
 			std::vector<uint8_t> Lies, Looks;
 		};

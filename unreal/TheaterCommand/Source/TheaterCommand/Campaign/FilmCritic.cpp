@@ -1053,7 +1053,7 @@ void FilmCritic::Air(const AActor* Battle, const FAirBattleState& S, const ACame
 	int32 GroupShown = -1;
 	if (S.bFlying && S.GlideT < 0.0)
 	{
-		const double RaidEnd = AirDesk::Flyover::RaidLong;
+		const double RaidEnd = S.Fly.RaidEnds();
 		const double TargetEnd = RaidEnd + AirDesk::Flyover::TargetLong;
 		if (S.FlyT < RaidEnd)
 		{

@@ -1,14 +1,23 @@
 #include "Battle/AirStage.h"
 
+#include "Battle/AirBreakers.h"
 #include "Battle/AirCaps.h"
 #include "Battle/AirShine.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
+#include "Battle/AirWakes.h"
+#include "Battle/FieldPaint.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/NavyKin.h"
+#include "Battle/SeaCaps.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
+#include "Battle/SeaFoam.h"
+#include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
+#include "Battle/ShipFireMouths.h"
+#include "Battle/ShipPlateCore.h"
+#include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
 #include "Camera/CameraActor.h"
@@ -20,6 +29,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/TheaterSpeed.h" // (TheaterSpeed::PictureShare: tc.Speed.PictureSizes)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -50,6 +60,20 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+/** (SetWakes, AIR-SCENE.md item 196.) The ships' ways through the water, and when and for whom their foam was last laid. */
+struct FStageWakes
+{
+	AirWakes::Fleet Fleet;
+	std::vector<AirWakes::Berth> At;
+	FleetWake::Scene Scene;
+	SeaFoam::Sheet Sheet;
+	double LaidAt = -1.0e9;                    // the battle's time the foam was last laid for
+	FVector LaidFor = FVector::ZeroVector;     // and the eye (the board's metres), and the way it looked
+	FVector LaidWay = FVector::ForwardVector;
+	double Sun = 1.0, Sky = 1.0;               // (LightWakes)
+	int32 Told = 0;
+};
 
 namespace StageParts
 {
@@ -228,9 +252,15 @@ namespace StageParts
 	 * A model file's sockets (its "sockets": funnel mouths, periscope heads, gun muzzles, depth-charge racks), each at
 	 * its place in the game's frame (nose toward -X, right hand at -Y, metres), read once a file.
 	 */
-	static const TMap<FString, FVector>& SocketsOf(const FString& File)
+	static const TMap<FString, FVector>& SocketsOf(const FString& File, std::vector<ShipGunPlaces::Place>* OutLightGuns = nullptr)
 	{
 		static TMap<FString, TMap<FString, FVector>> Read;
+		static TMap<FString, std::vector<ShipGunPlaces::Place>> LightGuns; // (her "aa.1" and on, in her own metres, with the way each looks)
+		if (OutLightGuns)
+		{
+			SocketsOf(File);
+			*OutLightGuns = LightGuns.FindRef(File);
+		}
 		if (const TMap<FString, FVector>* Known = Read.Find(File))
 		{
 			return *Known;
@@ -253,6 +283,21 @@ namespace StageParts
 				if (Socket.IsValid() && Socket->TryGetStringField(TEXT("name"), Name) && Socket->TryGetArrayField(TEXT("at"), At) && At->Num() >= 3)
 				{
 					Out.Add(Name, FVector(-(*At)[0]->AsNumber(), -(*At)[1]->AsNumber(), (*At)[2]->AsNumber()));
+					if (Name.StartsWith(TEXT("aa.")))
+					{
+						ShipGunPlaces::Place Gun;
+						Gun.Fore = (*At)[0]->AsNumber();
+						Gun.Right = (*At)[1]->AsNumber();
+						Gun.Up = (*At)[2]->AsNumber();
+						Gun.N = FCString::Atoi(*Name.RightChop(3));
+						const TArray<TSharedPtr<FJsonValue>>* Way = nullptr;
+						if (Socket->TryGetArrayField(TEXT("facing"), Way) && Way->Num() >= 2)
+						{
+							Gun.WayFore = (*Way)[0]->AsNumber();
+							Gun.WayRight = (*Way)[1]->AsNumber();
+						}
+						LightGuns.FindOrAdd(File).push_back(Gun);
+					}
 				}
 			}
 		}
@@ -629,6 +674,7 @@ void AAirStage::EndPlay(const EEndPlayReason::Type Reason)
 		OwnEffects.Reset();
 	}
 	Effects = nullptr;
+	Crews.Reset();     // (waits for a navy's men still being read)
 	FineShips.Reset(); // (waits for a mesh still being read; what is drawn keeps its own until it goes)
 	Super::EndPlay(Reason);
 }
@@ -768,6 +814,18 @@ bool AAirStage::ShipAt(int32 Id, FVector& Out) const
 	return true;
 }
 
+bool AAirStage::LieNow(int32 Id, FShipLie& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship)
+	{
+		return false;
+	}
+	Out = FShipLie();
+	LieOf(*Ship, Out);
+	return true;
+}
+
 bool AAirStage::ShipLie(int32 Id, double& OutLong, FVector& OutBow, bool& bOutHarbour) const
 {
 	const FShip* Ship = Ships.Find(Id);
@@ -896,8 +954,11 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 	Lie.Beam = Ship.Beam;
 	Lie.High = Ship.High;
 	Lie.UnitsPerMetre = UnitsPerMetre;
+	Lie.Goes = Ship.Goes;
+	Lie.bSteel = bSteelHits;
 	Lie.bAtSea = !Ship.bHarbour && !Ship.bDocked;
 	Lie.Decks = DecksOf(Ship);
+	Lie.Model = Ship.FineName.IsEmpty() ? nullptr : &Ship.FineName;
 	if (!Lie.Decks || !Ship.Hull)
 	{
 		return;
@@ -910,6 +971,13 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 		Lie.bBroken = true;
 		Lie.CutAt = Ship.Cut * Ship.Long;
 		Lie.ForePitch = Ship.Fore->GetRelativeRotation().Pitch;
+		Lie.ForeRoll = Ship.Fore->GetRelativeRotation().Roll;
+		if (Ship.bTorn)
+		{
+			Lie.Base = Ship.Base;
+			Lie.RestOff = Ship.Hull->GetRelativeLocation() - Ship.Base;
+			Lie.ForeOff = Ship.Fore->GetRelativeLocation() - Ship.Base;
+		}
 	}
 	if (const TArray<FVector4>* Tops = FunnelsOf.Find(Ship.Given.Id))
 	{
@@ -997,6 +1065,37 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	return true;
 }
 
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+{
+	FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
+	{
+		return 0;
+	}
+	if (!Ship->LightGuns.IsValid())
+	{
+		std::vector<ShipGunPlaces::Place> Guns;
+		StageParts::SocketsOf(Ship->File, &Guns);
+		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
+		Ship->LightGuns->Served = [this, Id](int N) { return CrewAtGun(Id, N); };
+	}
+	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
+	const FTransform Frame = Ship->Hull->GetComponentTransform();
+	const FVector Fit = Ship->Stretch * UnitsPerMetre;
+	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
+	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
+	if (Gun < 0)
+	{
+		return 0;
+	}
+	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
+	CrewGunFires(Id, At.N);
+	// (a mount's second stream a barrel's breadth beside the first)
+	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
+	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
+	return At.N;
+}
+
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)
 {
 	FShip* Ship = Ships.Find(Id);
@@ -1059,6 +1158,25 @@ bool AAirStage::BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const
 	const FVector Along = FRotator(0.0, Ship->Yaw, 0.0).RotateVector(FVector::ForwardVector);
 	OutWorld = GetActorTransform().TransformPosition(Ship->Base + Along * (Ship->Cut * Ship->Long * UnitsPerMetre));
 	OutAt = Ship->SunkAt;
+	return true;
+}
+
+bool AAirStage::TornMouth(int32 Id, double Now, FVector& OutWorld) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->Fore || !Ship->bTorn || Ship->SunkAt < 0.0)
+	{
+		return false;
+	}
+	// (as MoveShip lays that part: from the cut it goes on toward amidships and past it)
+	const double T = FMath::Max(0.0, Now - Ship->SunkAt) / FMath::Max(Ship->Pace, 0.25), Long = (0.5 + FMath::Abs(Ship->Cut)) * Ship->Long;
+	double Off = 0.0, Over = 0.0;
+	if (!ShipTorn::Mouth(ShipTorn::Lies(T, false, Long, Ship->High), Long, 0.25 * Ship->Beam, Off, Over))
+	{
+		return false;
+	}
+	const FVector Along = FRotator(0.0, Ship->Yaw, 0.0).RotateVector(FVector::ForwardVector);
+	OutWorld = GetActorTransform().TransformPosition(Ship->Base + (Along * (Ship->Cut * Ship->Long + (Ship->Cut < 0.0 ? Off : -Off)) + FVector(0.0, 0.0, Over + 1.0)) * UnitsPerMetre);
 	return true;
 }
 
@@ -1255,6 +1373,10 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	TanksAlight.Reset();
 	// (each stage its own run of looks: the same strike on the same stage looks the same each time it is played)
@@ -1276,16 +1398,19 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 		UE_LOG(LogTheater, Warning, TEXT("Stage: M_MapSurface is missing (Tools/build_content.py makes it); the default material stands in."));
 		Surface = UMaterial::GetDefaultMaterial(MD_Surface);
 	}
-	auto Ink = [this, Surface](float Roughness, float Specular)
+	// (without the campaign map's own parts, the same to see: Battle/FieldPaint.h)
+	UMaterialInterface* Plain = FieldPaint::Surface(Surface);
+	UMaterialInterface* Steel = FieldPaint::Steel(Surface);
+	auto Ink = [this](UMaterialInterface* On, float Roughness, float Specular)
 	{
-		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Surface, this);
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(On, this);
 		Made->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 		Made->SetScalarParameterValue(TEXT("Specular"), Specular);
 		Made->SetScalarParameterValue(TEXT("Grain"), 0.0f);
 		Made->SetScalarParameterValue(TEXT("Tooth"), 0.0f);
 		return Made;
 	};
-	GroundInk = Ink(0.9f, 0.15f);
+	GroundInk = Ink(Plain, 0.9f, 0.15f);
 	// The ground's own grain, finer than its points are apart: the campaign map's noise at two sizes, one tile to
 	// 1,800 m and one to 260 m of the stage (AirGround paints the broader patches point by point; the art director's
 	// mottle at two scales on build 1734). -TheaterGroundGrain= tunes it, 0 for none.
@@ -1296,9 +1421,9 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 	GroundInk->SetScalarParameterValue(TEXT("GrainTilingFine"), static_cast<float>(1.0 / (260.0 * UnitsPerMetre)));
 	// (the shallows and the reef take no grain: their open-sea edge is painted the sea's colour to vanish into it, and
 	// the sea has none; the cloud pre-check on round 6)
-	WaterInk = Ink(0.9f, 0.15f);
-	SeaInk = Ink(0.2f, 0.5f); // (a tighter sun path on the water)
-	SteelInk = Ink(0.55f, 0.4f);
+	WaterInk = Ink(Plain, 0.9f, 0.15f);
+	SeaInk = Ink(Plain, 0.2f, 0.5f); // (a tighter sun path on the water)
+	SteelInk = Ink(Steel, 0.55f, 0.4f);
 	// Land that lies past LandReach from the raid's aim is left out, its ground with it (the flight core and the clouds
 	// have the sea there): a strike on a fleet is fought at sea. Midway's atoll, 38 km from the fleet's aim, showed
 	// through the haze as a pale flat ring a quarter of the picture wide (the art director on build 1756's Midway 05:
@@ -1553,6 +1678,10 @@ void AAirStage::BuildSea()
 	// surface tilts a few degrees, so the sun's path on the water breaks into glitter; past it, one plain sheet to
 	// far beyond every edge. (The art director's note on the first Mac run: over open water the picture showed haze,
 	// "no sea".)
+	if (Effects)
+	{
+		Effects->SetLampShine(0.0f); // (no broken white line on the water under a burning ship)
+	}
 	UTheaterStillMesh* Sea = UTheaterStillMesh::Make(this, TEXT("StageSea"));
 	Sea->SetupAttachment(Root);
 	Sea->bUseAsyncCooking = false;
@@ -2264,6 +2393,10 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		return;
 	}
 	Ship->Hits++;
+	if (Wakes.IsValid())
+	{
+		Wakes->Fleet.Struck(Id, TCHAR_TO_UTF8(*Strike)); // (and she loses some of her way)
+	}
 	if (Ship->FirstHitAt < 0.0)
 	{
 		Ship->FirstHitAt = Now;
@@ -2280,6 +2413,15 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		// Each hit its own look (Battle/Fates): a fire put out or spreading, a torpedo's flooding and list, steam, a
 		// bomb bursting on armour, a carrier's deck park going up. Hurt: each hit she has taken counts a quarter.
 		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);
+		// (and she rocks with it, where her look has it strike: SetRocking)
+		double Along = 0.0;
+		Looks.StruckAt(Id, Along);
+		Jolt(*Ship, ShipRock::BlowOf(TCHAR_TO_UTF8(*Strike)),
+			Side != 0.0 ? Side : Looks.SideOf(Id), Along, Now);
+		if (Ship->bCrew)
+		{
+			CrewStruck(*Ship, Strike, Side, Now);
+		}
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2362,7 +2504,11 @@ void AAirStage::Blast(FShip& Ship, bool bBig, double Now)
 	const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
 	// (her bow is toward the model's -X; her look may name the after magazine)
 	const FVector Forward = Ship.Base - Along * (Ship.Long * (Ship.End == TEXT("aft") ? -0.25 : 0.25) * U);
-	const int32 Blasts = bBig ? 7 : 3;
+	// (SEA-STRUCK.md, "A magazine": where the kit's recipe has one it is drawn whole, by her length, the biggest of the battle
+	// bigger again, and none of these. At sea it tears her in two there: ShipTorn)
+	const bool bWholeBlast = Effects->HasMagazine();
+	const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;
+	Jolt(Ship, ShipRock::Blow::Magazine, Ship.Side, Ship.End == TEXT("aft") ? 0.25 : -0.25, Now, bBig ? 1.25 : 1.0);
 	for (int32 K = 0; K < Blasts; ++K)
 	{
 		const FVector Spot = Forward + FVector(Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, (Ship.High * 0.2 + K * 3.0) * U);
@@ -2376,7 +2522,90 @@ void AAirStage::Blast(FShip& Ship, bool bBig, double Now)
 	// her oil's column on the water burning on where she went down: the ship looks thread, 15:25Z)
 	FShipLie Lie;
 	LieOf(Ship, Lie);
+	if (bWholeBlast)
+	{
+		const FVector Bow = GetActorTransform().TransformVectorNoScale(-Along);
+		Effects->Magazine(GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.2 * U)), GetActorTransform().TransformPosition(Ship.Base), Bow,
+			static_cast<float>(Ship.Long), static_cast<float>(Ship.Beam), Ship.Goes, bBig ? 1.15f : 0.95f);
+		if (ScarredSteel() && !Ship.FineName.IsEmpty())
+		{
+			// (and both sides of the wound are burnt black at once, and what lies next to it amidships by the time the cloud has
+			// lifted off her: in the ink's own frame, her bow plus)
+			const double Hers = Ship.End == TEXT("aft") ? -Ship.Long : Ship.Long;
+			const float DeckUp = static_cast<float>(Ship.High * 0.2);
+			Ship.Scars.Take(static_cast<float>(0.25 * Hers), 0.0f, DeckUp, 0, ShipScarCore::BurntOf(0.5 * Ship.Beam + 7.0), Now, 0.5);
+			Ship.Scars.Take(static_cast<float>(0.12 * Hers), 0.0f, DeckUp, 0, ShipScarCore::BurntOf(0.5 * Ship.Beam + 3.0), Now, 4.0);
+		}
+	}
 	Looks.Light(Ship.Given.Id, Lie, Ship.End == TEXT("aft") ? 0.25 : -0.25, Ship.Beam * (bBig ? 2.0 : 1.2), Ship.bHarbour ? 1800.0 : 32.0, Now, Effects, false);
+	FShipLooks::Bits(Lie, Effects, GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.3 * U)), TEXT("magazine"), FVector::ZeroVector);
+}
+
+void AAirStage::PartHull(FShip& Ship)
+{
+	// (her model, whole as she was drawn, cut at Ship.Cut of her length from amidships: her hull keeps what is abaft it, Fore
+	// takes what is forward of it)
+	FMiniatureMesh Model;
+	FString File;
+	FVector Stretch;
+	// (a finer ship from her middle form, painted as she was, and what drew her whole goes)
+	TArray<FVector2D> Marks; // (what her worn steel asks of each point: none unless it is on)
+	const bool bFine = Ship.FineHull && FineShips.IsValid() && FineShips->Model(Ship.FineName, ShipFineCore::Form::Mid, Model, Marks);
+	if (!bFine)
+	{
+		StageParts::HullModel(Ship.Given, false, UnitsPerMetre, Model, File, Stretch, ShipPaint);
+	}
+	if (!bFine && File.IsEmpty())
+	{
+		StageParts::InStagePaint(Model, Ship.Given.Nation); // (as she was drawn whole: the stage's Measure 1 on the kit's miniature)
+	}
+	ShipIce::Glaze(Model, UnitsPerMetre, Frost, Ship.Given.Face, Clock); // S6 hook (ship ice): her halves keep the ice she had whole
+	TArray<int32> Stern, Bow;
+	for (int32 K = 0; K + 2 < Model.Triangles.Num(); K += 3)
+	{
+		const double X = (Model.Vertices[Model.Triangles[K]].X + Model.Vertices[Model.Triangles[K + 1]].X + Model.Vertices[Model.Triangles[K + 2]].X) / 3.0;
+		(X < Ship.Cut * Ship.Long * UnitsPerMetre ? Bow : Stern).Append({ Model.Triangles[K], Model.Triangles[K + 1], Model.Triangles[K + 2] });
+	}
+	if (Bow.Num() > 0 && Stern.Num() > 0 && Ship.Hull)
+	{
+		Ship.Hull->CreateMeshSection(0, Model.Vertices, Stern, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
+		// (her halves are cut from her whole model, her guns in it as they lie stowed: those drawn on their own go)
+		for (FShip::FGun& Gun : Ship.Guns)
+		{
+			if (Gun.Mount)
+			{
+				Gun.Mount->SetVisibility(false);
+			}
+			if (Gun.Barrel)
+			{
+				Gun.Barrel->SetVisibility(false);
+			}
+		}
+		Ship.Guns.Reset();
+		if (Ship.FineHull)
+		{
+			Ship.FineHull->SetVisibility(false);
+			Ship.FineHull = nullptr;
+		}
+		if (Ship.bTwoMeshes)
+		{
+			// (her halves are cut from her near model: the far one goes, and the halves are drawn however far off she is)
+			Ship.Hull->ClearMeshSection(1);
+			Ship.Hull->SetMeshSectionVisible(0, true);
+			Ship.bTwoMeshes = false;
+		}
+		UProceduralMeshComponent* Fore = NewObject<UProceduralMeshComponent>(this);
+		Fore->SetupAttachment(Root);
+		Fore->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Fore->SetCastShadow(true);
+		Fore->RegisterComponent();
+		Fore->CreateMeshSection(0, Model.Vertices, Bow, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
+		Fore->SetMaterial(0, Ship.Hull->GetMaterial(0)); // (the ink she was drawn whole with)
+		Fore->SetVisibility(!Ship.bHidden);
+		Fore->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
+		Ship.Fore = Fore;
+		ShipMeshes.Add(Fore);
+	}
 }
 
 void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const FString& End)
@@ -2390,6 +2619,10 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 	LieOf(*Ship, Lie); // (before her end moves or parts her: her decks are read off her while she is whole)
 	Ship->How = How;
 	Ship->SunkAt = Now;
+	if (Wakes.IsValid())
+	{
+		Wakes->Fleet.Lost(Id, TCHAR_TO_UTF8(*How)); // (and all of her way)
+	}
 	if (const Fates::Fate* Look = Looks.Sink(Id, Ship->Given.Class, How, Ship->bHarbour, Now))
 	{
 		// Her end's details from her look; she goes on toward the side she was flooding on, where she was.
@@ -2411,6 +2644,12 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 	if (How == TEXT("explode"))
 	{
 		Blast(*Ship, bBig, Now);
+		if (Effects && Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked)
+		{
+			Ship->Cut = Ship->End == TEXT("aft") ? ShipTorn::Place : -ShipTorn::Place;
+			PartHull(*Ship);
+			Ship->bTorn = Ship->Fore != nullptr;
+		}
 	}
 	else if (How == TEXT("burn") && Effects)
 	{
@@ -2425,7 +2664,15 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		// from the flames up, so it joins the column and hides nothing; five drawn alike read as a row of candles, the Mac's
 		// Midway of 24 December 2026)
 		// (and where the scene burns her whole, SetWholeFires, none of these: BurnOil's one fire has all her length)
-		const bool bFilmed = Effects->IsFilmed(), bWhole = bWholeFires && bFilmed;
+		const bool bFilmed = Effects->IsFilmed();
+		bool bWhole = bWholeFires && bFilmed;
+		if (bWhole)
+		{
+			// (at once, under way or not: she takes it with her, RideWhole. With no room for one more such fire, the five)
+			Ship->Booms = 0;
+			BurnOil(*Ship, Now);
+			bWhole = OilLit.Contains(Id);
+		}
 		int32 Room = bWhole ? 0 : FMath::Max(2, FShipLooks::MostFires - Looks.FiresOn(Id, Now));
 		Ship->Booms = bWhole ? 0 : -1;
 		for (const FVector2D& Fire : { FVector2D(-0.4, 0.7), FVector2D(0.4, 0.9), FVector2D(0.0, 0.45), FVector2D(-0.2, 1.0), FVector2D(0.2, 0.6) })
@@ -2440,67 +2687,7 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 	else if (How == TEXT("break"))
 	{
 		// Broken in two amidships: her model cut in halves, bow and stern, each going its own way.
-		FMiniatureMesh Model;
-		FString File;
-		FVector Stretch;
-		// (a finer ship from her middle form, painted as she was, and what drew her whole goes)
-		TArray<FVector2D> Marks; // (what her worn steel asks of each point: none unless it is on)
-		const bool bFine = Ship->FineHull && FineShips.IsValid() && FineShips->Model(Ship->FineName, ShipFineCore::Form::Mid, Model, Marks);
-		if (!bFine)
-		{
-			StageParts::HullModel(Ship->Given, false, UnitsPerMetre, Model, File, Stretch, ShipPaint);
-		}
-		if (!bFine && File.IsEmpty())
-		{
-			StageParts::InStagePaint(Model, Ship->Given.Nation); // (as she was drawn whole: the stage's Measure 1 on the kit's miniature)
-		}
-		ShipIce::Glaze(Model, UnitsPerMetre, Frost, Ship->Given.Face, Clock); // S6 hook (ship ice): her halves keep the ice she had whole
-		TArray<int32> Stern, Bow;
-		for (int32 K = 0; K + 2 < Model.Triangles.Num(); K += 3)
-		{
-			const double X = (Model.Vertices[Model.Triangles[K]].X + Model.Vertices[Model.Triangles[K + 1]].X + Model.Vertices[Model.Triangles[K + 2]].X) / 3.0;
-			(X < Ship->Cut * Ship->Long * UnitsPerMetre ? Bow : Stern).Append({ Model.Triangles[K], Model.Triangles[K + 1], Model.Triangles[K + 2] });
-		}
-		if (Bow.Num() > 0 && Stern.Num() > 0 && Ship->Hull)
-		{
-			Ship->Hull->CreateMeshSection(0, Model.Vertices, Stern, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
-			// (her halves are cut from her whole model, her guns in it as they lie stowed: those drawn on their own go)
-			for (FShip::FGun& Gun : Ship->Guns)
-			{
-				if (Gun.Mount)
-				{
-					Gun.Mount->SetVisibility(false);
-				}
-				if (Gun.Barrel)
-				{
-					Gun.Barrel->SetVisibility(false);
-				}
-			}
-			Ship->Guns.Reset();
-			if (Ship->FineHull)
-			{
-				Ship->FineHull->SetVisibility(false);
-				Ship->FineHull = nullptr;
-			}
-			if (Ship->bTwoMeshes)
-			{
-				// (her halves are cut from her near model: the far one goes, and the halves are drawn however far off she is)
-				Ship->Hull->ClearMeshSection(1);
-				Ship->Hull->SetMeshSectionVisible(0, true);
-				Ship->bTwoMeshes = false;
-			}
-			UProceduralMeshComponent* Fore = NewObject<UProceduralMeshComponent>(this);
-			Fore->SetupAttachment(Root);
-			Fore->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Fore->SetCastShadow(true);
-			Fore->RegisterComponent();
-			Fore->CreateMeshSection(0, Model.Vertices, Bow, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
-			Fore->SetMaterial(0, Ship->Hull->GetMaterial(0)); // (the ink she was drawn whole with)
-			Fore->SetVisibility(!Ship->bHidden);
-			Fore->SetRelativeLocationAndRotation(Ship->Base, FRotator(0.0, Ship->Yaw, 0.0));
-			Ship->Fore = Fore;
-			ShipMeshes.Add(Fore);
-		}
+		PartHull(*Ship);
 		if (Effects)
 		{
 			Effects->ShellOfSize(GetActorTransform().TransformPosition(Ship->Base + FVector(0.0, 0.0, 3.0 * U)), TEXT("bomb500"), TEXT("water"), true);
@@ -2528,13 +2715,18 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 			Looks.Light(Id, Lie, 0.0, Ship->Beam * 0.6, 600.0, Now, Effects, false);
 		}
 	}
-	// (her oil: at once where she lies still; a ship under way runs on out of it, so it waits for her, LightOil)
-	Ship->bOilOwed = Ship->bUnderWay;
+	// (her oil: at once where she lies still; a ship under way runs on out of it, so it waits for her, LightOil, unless it is
+	// the fire along all of her, which goes with her)
+	Ship->bOilOwed = Ship->bUnderWay && !OilLit.Contains(Id);
 	if (!Ship->bUnderWay)
 	{
 		BurnOil(*Ship, Now);
 	}
 	MoveShip(*Ship, Now);
+	if (Ship->bCrew)
+	{
+		CrewSinks(*Ship, Now);
+	}
 }
 
 void AAirStage::LightOil(int32 Id, double Now)
@@ -2565,6 +2757,11 @@ void AAirStage::BurnOil(FShip& Ship, double Now)
 			int32 Least = -1;
 			for (const TPair<int32, int32>& Lit : OilLit)
 			{
+				const FShip* Other = Ships.Find(Lit.Key);
+				if (Other && Other->Booms >= 0)
+				{
+					continue; // (ablaze from end to end: put out, she would stand there with nothing on her at all)
+				}
 				if (Lit.Value < Rank && (Least < 0 || Lit.Value < OilLit.FindRef(Least)))
 				{
 					Least = Lit.Key;
@@ -2637,6 +2834,10 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 	}
 	Effects->ShipFire(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-Shift * Half, 0.0, DeckZ)), static_cast<float>(Ship.Long * 0.6), TEXT("wall"),
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since, bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom));
+	Ship.BurnsDeck = DeckZ;
+	Ship.bBurnsGoing = Ship.bUnderWay;
+	OpenWhole(Ship, Lie, bAtOnce);
+	RideWhole(Ship);
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
 		// What it leaves on her: burnt out along all of it, black from side to side, marks so close that they run together. (Fewer
@@ -2653,6 +2854,74 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 			Ship.Scars.Take(static_cast<float>((Lies + Shift) * Half), static_cast<float>((K % 2 ? 0.15 : -0.15) * Ship.Beam), static_cast<float>(DeckZ), 0, Soot, Now + Later, ShipScarCore::FireSpreads);
 		}
 	}
+}
+
+void AAirStage::OpenWhole(FShip& Ship, const FShipLie& Lie, bool bAtOnce)
+{
+	// (AIR-SCENE.md item 177; the owner, 25 December 2026, of a struck carrier: "Shouldn't smoke be coming out of the windows? It's
+	// not just coming out a random side of the ship". The fire's flames on her sides stood at places of the kit's own choosing)
+	for (const FShip::FMouth& Was : Ship.BurnsOut)
+	{
+		Effects->HullSmokeOut(Was.Id);
+	}
+	Ship.BurnsOut.Reset();
+	if (Ship.FineName.IsEmpty() || !Effects->HasHullSmoke())
+	{
+		return;
+	}
+	const std::vector<ShipOpenings::Opening> Lit = ShipFireMouths::Of(FShipLooks::Openings(), std::string(TCHAR_TO_UTF8(*Ship.FineName)), 0.5 * Ship.Long, WholeShift(Ship.Given.Id),
+		Ship.BurnsFrom, bAtOnce, static_cast<uint32>(Ship.Given.Id));
+	if (Lit.empty())
+	{
+		return;
+	}
+	Effects->ShipFireShut(238000 + Ship.Given.Id);
+	int32 Next = 340000 + (Ship.Given.Id % 1000) * 32;
+	for (const ShipOpenings::Opening& One : Lit)
+	{
+		FShip::FMouth& Mouth = Ship.BurnsOut.AddDefaulted_GetRef();
+		Mouth.Id = Next++;
+		Mouth.Mine = FVector(One.X, One.Y, One.Z);
+		Mouth.Way = FVector(One.WayX, One.WayY, One.WayZ);
+		FBattleEffects::FHullMouth Is;
+		Is.At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		Is.Way = FShipLooks::WayInWorld(Lie, Mouth.Way);
+		Is.Wide = static_cast<float>(One.Wide);
+		Is.High = static_cast<float>(One.High);
+		Is.Share = static_cast<float>(One.Share);
+		Is.After = static_cast<float>(One.After);
+		Is.Seconds = 1800.0f; // (as long as the battle lasts: she burned for hours)
+		Is.Over = static_cast<float>(One.Over);
+		Is.Out = static_cast<float>(One.Out);
+		Effects->HullSmoke(Mouth.Id, Is);
+	}
+}
+
+void AAirStage::RideWhole(FShip& Ship)
+{
+	// A ship lost to fire runs on for a minute or two before her way is off her, and her fire goes with her: its place each frame
+	// as BurnWhole laid it, and how she goes, by which its flames lean and its smoke is left astern.
+	if (!Effects || (!Ship.bBurnsGoing && Ship.BurnsOut.IsEmpty()))
+	{
+		return;
+	}
+	FShipLie Lie;
+	LieOf(Ship, Lie);
+	for (const FShip::FMouth& Mouth : Ship.BurnsOut)
+	{
+		const FVector At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		if (Lie.World.InverseTransformPosition(At).Z > Lie.SeaZ) // (none smokes under water)
+		{
+			Effects->HullSmokeMove(Mouth.Id, At, FShipLooks::WayInWorld(Lie, Mouth.Way), Lie.Goes);
+		}
+	}
+	if (!Ship.bBurnsGoing)
+	{
+		return;
+	}
+	const double Half = 0.5 * Ship.Long;
+	Effects->ShipFireMove(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-WholeShift(Ship.Given.Id) * Half, 0.0, Ship.BurnsDeck)),
+		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, Ship.Goes);
 }
 
 void AAirStage::Explosions(FShip& Ship, double Now)
@@ -2682,16 +2951,18 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 			Share = ShipFireRun::Edge(Ship.BurnsFrom, K, Ship.SunkAt + At[K] + 0.2 - Ship.BurnsSince) + WholeShift(Ship.Given.Id);
 		}
 		const FVector Seat = FShipLooks::FireSeat(Lie, -0.5 * FMath::Clamp(Share, -0.9, 0.9), 0.4 * Ship.Beam);
+		Jolt(Ship, ShipRock::Blow::Boom, K % 2 ? 1.0 : -1.0, -0.5 * FMath::Clamp(Share, -0.9, 0.9), Now);
 		const FVector Where = FShipLooks::InWorld(Lie, Seat);
 		// Petrol: a ball of fire off the deck. A bomb or a warhead: a burst that throws her deck about.
 		if (K % 3 != 1)
 		{
-			Effects->FuelBall(Where + FVector(0.0, 0.0, 0.1 * Ship.Beam * UnitsPerMetre), Shown.FRandRange(0.45f, 0.8f) * static_cast<float>(Ship.Beam), FVector(0.0, 0.0, Shown.FRandRange(5.0f, 11.0f) * UnitsPerMetre));
+			Effects->FuelBall(Where + FVector(0.0, 0.0, 0.1 * Ship.Beam * UnitsPerMetre), Shown.FRandRange(0.45f, 0.8f) * static_cast<float>(Ship.Beam), FVector(0.0, 0.0, Shown.FRandRange(5.0f, 11.0f) * UnitsPerMetre), Ship.Goes);
 		}
 		if (K % 3 != 0)
 		{
-			Effects->ShellOfSize(Where, K == 1 ? TEXT("bomb500") : TEXT("bomb250"), TEXT("town"), true);
+			Effects->ShellOfSize(Where, K == 1 ? TEXT("bomb500") : TEXT("bomb250"), TEXT("town"), true, FVector::ZeroVector, Ship.Goes);
 		}
+		FShipLooks::Bits(Lie, Effects, Where, K == 1 ? TEXT("bomb250") : TEXT("boom"), FVector::ZeroVector);
 	}
 }
 
@@ -2701,6 +2972,9 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	{
 		return;
 	}
+	// (what she still moves from blows, on top of how she is steered: SetRocking's bUnderWayToo; none otherwise, a ship nobody
+	// steers having it in her Way list, trim and heave already)
+	const ShipRock::Lean Struck = bRockUnderWay && Ship.bUnderWay ? Ship.Lay : ShipRock::Lean();
 	if (Ship.How.IsEmpty())
 	{
 		// Afloat: her looks' list, trim and settle (a torpedo's flooding, a bow stove in), eased in, counter-flooded back.
@@ -2709,7 +2983,7 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		if (Looks.Pose(Ship.Given.Id, Now, List, Trim, Settle) || Ship.bUnderWay)
 		{
 			Settle = Ship.bDocked ? FMath::Min(Settle, 0.5) : Settle;
-			Ship.Hull->SetRelativeLocationAndRotation(Ship.Base - FVector(0.0, 0.0, (Settle - Ship.WayHeave) * UnitsPerMetre), FRotator(Trim + Ship.WayTrim, Ship.Yaw, List + Ship.WayList));
+			Ship.Hull->SetRelativeLocationAndRotation(Ship.Base - FVector(0.0, 0.0, (Settle - Ship.WayHeave - Struck.Heave) * UnitsPerMetre), FRotator(Trim + Ship.WayTrim + Struck.Trim, Ship.Yaw, List + Ship.WayList + Struck.List));
 		}
 		return;
 	}
@@ -2747,6 +3021,11 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 			Depth += Under * StageParts::EaseIn((T - 28.0) / 60.0);
 		}
 	}
+	else if (Ship.How == TEXT("explode") && Ship.bTorn)
+	{
+		// (ShipTorn, below; Depth is only how she is told to be under)
+		Depth = T >= ShipTorn::Seconds ? Ship.High + 30.0 : 0.0;
+	}
 	else if (Ship.How == TEXT("explode"))
 	{
 		// (the forward magazine: she goes down by the bow; the after one, by the stern)
@@ -2763,16 +3042,32 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		Break = (Ship.bHarbour ? 12.0 : 28.0) * StageParts::Ease(T / 25.0);
 		Depth = Ship.bHarbour ? 6.0 * StageParts::Ease(T / 20.0) : (Ship.High + 30.0) * StageParts::EaseIn(T / 40.0);
 	}
-	Roll += WasList + Ship.WayList;
-	Pitch += WasTrim + Ship.WayTrim;
-	Depth += WasSettle - Ship.WayHeave;
+	Roll += WasList + Ship.WayList + Struck.List;
+	Pitch += WasTrim + Ship.WayTrim + Struck.Trim;
+	Depth += WasSettle - Ship.WayHeave - Struck.Heave;
 	if (Ship.bDocked)
 	{
 		// (on a dock's floor she goes no lower: Cassin and Downes burned out where they lay, Cassin rolled onto Downes)
 		Depth = FMath::Min(Depth, 0.5);
 	}
 	const FVector At = Ship.Base - FVector(0.0, 0.0, Depth * UnitsPerMetre);
-	if (Ship.Fore)
+	if (Ship.Fore && Ship.bTorn)
+	{
+		// (torn in two by her magazine: each part turns about its torn end at the waterline, ShipTorn, and goes on from the
+		// list and trim she had. A positive pitch lifts the model's +X, so the bow's part stands up with a negative one)
+		const double CutX = Ship.Cut * Ship.Long, ForeLong = 0.5 * Ship.Long + CutX, RestLong = Ship.Long - ForeLong;
+		const FVector Wound(CutX * UnitsPerMetre, 0.0, 0.0), AtRest = FRotator(0.0, Ship.Yaw, 0.0).RotateVector(Wound);
+		const auto Lay = [&](UProceduralMeshComponent* Mesh, bool bFore)
+		{
+			const double Long = bFore ? ForeLong : RestLong;
+			const ShipTorn::Part Part = ShipTorn::Lies(T, Long < 0.5 * Ship.Long, Long, Ship.High);
+			const FRotator Turn(Pitch + (bFore ? -Part.Rise : Part.Rise), Ship.Yaw, Roll + Side * Part.Roll);
+			Mesh->SetRelativeLocationAndRotation(At + AtRest - Turn.RotateVector(Wound) - FVector(0.0, 0.0, Part.Depth * UnitsPerMetre), Turn);
+		};
+		Lay(Ship.Hull, false);
+		Lay(Ship.Fore, true);
+	}
+	else if (Ship.Fore)
 	{
 		// The stern's half lifts its stern (+X up is a nose-up pitch), the bow's half its bow: a V, sinking at the break.
 		Ship.Hull->SetRelativeLocationAndRotation(At, FRotator(Break, Ship.Yaw, Roll));
@@ -2792,12 +3087,34 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		Ship.NextChurn = Now + Shown.FRandRange(4.0f, 6.0f);
 		const FRotator Turned(0.0, Ship.Yaw, 0.0);
 		const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
-		const int32 Churns = FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7);
-		for (int32 K = 0; K < Churns; ++K)
+		const auto Boil = [&](double From, double To, int32 Churns)
 		{
-			const double Share = (K + Shown.FRandRange(0.2f, 0.8f)) / Churns - 0.5;
-			const double Off = (Ship.Beam * 0.5 + Shown.FRandRange(0.5f, 3.0f)) * (K % 2 ? 1.0 : -1.0);
-			Effects->ShellOfSize(GetActorTransform().TransformPosition(At + (Along * (Share * Ship.Long) + Abeam * Off) * UnitsPerMetre), TEXT("churn"), TEXT("water"));
+			for (int32 K = 0; K < Churns; ++K)
+			{
+				const double Share = (K + Shown.FRandRange(0.2f, 0.8f)) / Churns;
+				const double Off = (Ship.Beam * 0.5 + Shown.FRandRange(0.5f, 3.0f)) * (K % 2 ? 1.0 : -1.0);
+				Effects->ShellOfSize(GetActorTransform().TransformPosition(At + (Along * FMath::Lerp(From, To, Share) + Abeam * Off) * UnitsPerMetre), TEXT("churn"), TEXT("water"));
+			}
+		};
+		if (Ship.Fore && Ship.bTorn)
+		{
+			// (each part of a ship torn in two only where the sea still breaks along it, closer together and twice as often)
+			Ship.NextChurn = Now + Shown.FRandRange(2.0f, 3.2f);
+			const double CutX = Ship.Cut * Ship.Long;
+			for (const bool bFore : { true, false })
+			{
+				const double Long = bFore ? 0.5 * Ship.Long + CutX : 0.5 * Ship.Long - CutX;
+				double From = 0.0, To = 0.0;
+				ShipTorn::Awash(ShipTorn::Lies(T, Long < 0.5 * Ship.Long, Long, Ship.High), Long, 0.28 * Ship.Beam, 0.25 * Ship.Beam, From, To);
+				if (From < Long - 0.5)
+				{
+					Boil(CutX + (bFore ? -From : From), CutX + (bFore ? -To : To), FMath::Clamp(FMath::RoundToInt((To - From) / 20.0), 1, 5));
+				}
+			}
+		}
+		else
+		{
+			Boil(-0.5 * Ship.Long, 0.5 * Ship.Long, FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7));
 		}
 	}
 	if (Depth >= Ship.High + 25.0)
@@ -2820,6 +3137,271 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 			}
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ships that rock when they are struck (AIR-SCENE.md item 171). The owner, 25 December 2026: "if a boat gets hit shouldnt
+// it rock a bit or a lot?" The numbers and the reasons are Battle/ShipRock.h's; here are the ships.
+
+ShipRock::Body AAirStage::BodyOf(const FShip& Ship)
+{
+	ShipRock::Body Body;
+	Body.Long = Ship.Long;
+	Body.Beam = Ship.Beam;
+	Body.bAtSea = !Ship.bHarbour;
+	Body.Id = Ship.Given.Id;
+	return Body;
+}
+
+void AAirStage::Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share)
+{
+	if (!bRocking || (Ship.bUnderWay && !bRockUnderWay) || Ship.bDocked)
+	{
+		return;
+	}
+	ShipRock::Strike Hit;
+	Hit.At = Now;
+	Hit.What = What;
+	Hit.Side = Side;
+	Hit.Along = Along;
+	Hit.Share = Share;
+	Ship.Rocks.Take(Hit);
+}
+
+void AAirStage::NearMiss(const FVector& WorldAt, double Kilos, double Now)
+{
+	if (!bRocking || !bRaised)
+	{
+		return;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPosition(WorldAt);
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (Ship.bGone || !Ship.Hull)
+		{
+			continue;
+		}
+		// (in her own frame, metres: along her, plus toward her stern, and across. How far off her side or her ends it fell)
+		const FVector Mine = FRotator(0.0, Ship.Yaw, 0.0).UnrotateVector(Local - Ship.Base) / UnitsPerMetre;
+		const double Off = FMath::Sqrt(FMath::Square(FMath::Max(0.0, FMath::Abs(Mine.X) - 0.5 * Ship.Long)) + FMath::Square(FMath::Max(0.0, FMath::Abs(Mine.Y) - 0.5 * Ship.Beam)));
+		const double Reach = Kilos >= 500.0 ? 45.0 : 30.0;
+		if (Off < Reach)
+		{
+			Jolt(Ship, ShipRock::Blow::Near, Mine.Y < 0.0 ? -1.0 : 1.0, FMath::Clamp(Mine.X / FMath::Max(Ship.Long, 1.0), -0.5, 0.5), Now,
+				(Kilos >= 500.0 ? 1.0 : 0.7) * FMath::Square(1.0 - Off / Reach));
+		}
+	}
+}
+
+void AAirStage::RockShips(double Now)
+{
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	const FVector Eye = Player && Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (bRockUnderWay && Ship.bUnderWay)
+		{
+			// (one somebody steers is laid afresh every frame, her ride on the sea with it: the blows alone, on top, MoveShip)
+			Ship.Lay = Ship.Rocks.Moving(Now) ? Ship.Rocks.Lies(BodyOf(Ship), Now, 0.0) : ShipRock::Lean();
+			continue;
+		}
+		if (Ship.bUnderWay || Ship.bDocked || Ship.bGone || Ship.bHidden || !Ship.Hull)
+		{
+			continue;
+		}
+		// (less of the sea's ride as she fills, and little of it under a fire that has all her length: its flames stand where
+		// they were lit, and her deck must not come away from under them)
+		const double Ended = Ship.How.IsEmpty() ? 0.0 : StageParts::Ease(FMath::Max(0.0, Now - Ship.SunkAt) / 20.0);
+		const double SeaShare = 1.0 - Ended * (Ship.How == TEXT("burn") ? 0.6 : 1.0);
+		const ShipRock::Body Body = BodyOf(Ship);
+		const ShipRock::Lean Lies = Ship.Rocks.Lies(Body, Now, SeaShare);
+		// (one whose move nobody could see is let lie: under a third of a point of the picture at her distance. A moved ship
+		// has her shadow drawn afresh, and a fleet is mostly far off)
+		const double Off = FVector::Dist(Eye, Ship.Hull->GetComponentLocation()) / UnitsPerMetre;
+		if (ShipRock::Apart(Body, Lies, Ship.Lay) < FMath::Max(0.004, 0.00025 * Off))
+		{
+			continue;
+		}
+		Ship.Lay = Lies;
+		Ship.WayList = Lies.List;
+		Ship.WayTrim = Lies.Trim;
+		Ship.WayHeave = Lies.Heave;
+		if (Ship.How.IsEmpty())
+		{
+			// (MoveShip, which comes after, lays her on her looks' list and trim where she has any; one that has none it would
+			// leave where she is)
+			Ship.Hull->SetRelativeLocationAndRotation(Ship.Base + FVector(0.0, 0.0, Lies.Heave * UnitsPerMetre), FRotator(Lies.Trim, Ship.Yaw, Lies.List));
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The water the ships make (AIR-SCENE.md item 196). The Mac's picture of 25 December had a carrier at Midway standing on the
+// sea as if she were parked. How she loses her way when she is struck is Battle/AirWakes.h's; how the water looks, the sea
+// battles' own (Battle/SeaFoam.h); here are the ships and the eye.
+
+bool AAirStage::SetWakes(bool bOn)
+{
+	if (!bOn)
+	{
+		Wakes.Reset();
+		if (WakeMesh)
+		{
+			WakeMesh->ClearMeshSection(0);
+		}
+		return false;
+	}
+	if (Wakes.IsValid())
+	{
+		return true;
+	}
+	UMaterialInterface* Torn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFoam.M_SeaFoam"));
+	if (!Torn)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Stage: M_SeaFoam is missing (run Tools/build_content.sh once to make it): the ships make no wakes."));
+		return false;
+	}
+	WakeInk = UMaterialInstanceDynamic::Create(Torn, this);
+	WakeInk->SetTextureParameterValue(TEXT("Lace"), LaceOfSea());
+	WakeInk->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001)));
+	if (!WakeMesh)
+	{
+		WakeMesh = NewObject<UProceduralMeshComponent>(this);
+		WakeMesh->SetupAttachment(Root);
+		WakeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		WakeMesh->SetCastShadow(false);
+		WakeMesh->bUseAsyncCooking = false;
+		// (on the water, so under all that is drawn over it: the clouds' sheet and shadows, the smoke, the splashes. Over the
+		// far sky and its haze, which lie behind it)
+		WakeMesh->SetTranslucentSortPriority(-46);
+		WakeMesh->RegisterComponent();
+	}
+	Wakes = MakeShared<FStageWakes>();
+	Wakes->Sun = Wakes->Sky = -1.0;
+	LightWakes(1.0, 1.0);
+	return true;
+}
+
+void AAirStage::LightWakes(double Sun, double Sky)
+{
+	if (!Wakes.IsValid() || !WakeInk || (FMath::Abs(Sun - Wakes->Sun) < 0.01 && FMath::Abs(Sky - Wakes->Sky) < 0.01))
+	{
+		return;
+	}
+	Wakes->Sun = Sun;
+	Wakes->Sky = Sky;
+	// (the ink takes no light of its own: the sea battles' numbers under the same lamps, of which the sun gives white foam about
+	// two thirds of its light; and the sky the water mirrors, with the water's own dark under it, as ASeaBattle::OpenFoam)
+	const float Mirrored = static_cast<float>(Sky);
+	WakeInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(0.98 * (0.67 * Sun + 0.33 * Sky)));
+	WakeInk->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(0.57f * Mirrored, 0.62f * Mirrored, 0.71f * Mirrored, 1.0f));
+	WakeInk->SetVectorParameterValue(TEXT("Deep"), FLinearColor(0.004f * Mirrored, 0.011f * Mirrored, 0.016f * Mirrored, 1.0f));
+}
+
+void AAirStage::LayWakes(double Now)
+{
+	FStageWakes& W = *Wakes;
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	if (!Player || !Player->PlayerCameraManager || !WakeMesh)
+	{
+		return;
+	}
+	// (the board's metres: X east, the world's Y; Y north, the world's X)
+	const FVector EyeLocal = GetActorTransform().InverseTransformPosition(Player->PlayerCameraManager->GetCameraLocation()) / UnitsPerMetre;
+	const FVector WayLocal = GetActorTransform().InverseTransformVectorNoScale(Player->PlayerCameraManager->GetCameraRotation().Vector());
+	const FVector Eye(EyeLocal.Y, EyeLocal.X, FMath::Max(EyeLocal.Z, 1.0)), Way(WayLocal.Y, WayLocal.X, WayLocal.Z);
+	double Nearest = 1.0e9;
+	W.At.clear();
+	for (const TPair<int32, FShip>& Pair : Ships)
+	{
+		const FShip& Ship = Pair.Value;
+		if (Ship.bHarbour || Ship.bDocked || Ship.bUnderWay)
+		{
+			continue;
+		}
+		if (Ship.SunkAt < 0.0 && !Ship.bGone)
+		{
+			W.Fleet.Join(Pair.Key, TCHAR_TO_UTF8(*Ship.Given.Class), Now); // (once; one laid later comes in then)
+		}
+		const double Off = FVector::Dist(Eye, FVector(Ship.Given.At.X, Ship.Given.At.Y, 0.0));
+		if (Ship.bHidden || Off > 45000.0)
+		{
+			continue;
+		}
+		Nearest = FMath::Min(Nearest, Off);
+		AirWakes::Berth& Lies = W.At.emplace_back();
+		Lies.Key = Pair.Key;
+		Lies.X = Ship.Given.At.X;
+		Lies.Y = Ship.Given.At.Y;
+		Lies.AheadX = FMath::Sin(Ship.Given.Face);
+		Lies.AheadY = FMath::Cos(Ship.Given.Face);
+		// (her hull's own beam: the model's is a carrier's flight deck, which hangs well out over the water)
+		Lies.Long = Ship.Long;
+		Lies.Beam = FMath::Min(Ship.Beam, AirFeed::HullOf(TCHAR_TO_UTF8(*Ship.Given.Class), TCHAR_TO_UTF8(*Ship.Given.Name), TCHAR_TO_UTF8(*Ship.Given.Nation)).Beam);
+	}
+	if (W.Told == 0 && !W.Fleet.Empty())
+	{
+		W.Told = 1;
+		UE_LOG(LogTheater, Display, TEXT("Stage: the ships at sea make way: a wave at each one's bow and a wake behind her (AIR-SCENE.md item 196)."));
+	}
+	W.Fleet.Advance(Now);
+	// (laid again once the water has gone by about a point of the picture at the nearest ship's distance; at once where the eye
+	// has jumped or turned away, for the sheet is as fine as the last eye wanted it)
+	const double Step = FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
+	if (FMath::Abs(Now - W.LaidAt) < Step && FVector::Dist(Eye, W.LaidFor) < 0.1 * Nearest && FVector::DotProduct(Way, W.LaidWay) > 0.97)
+	{
+		return;
+	}
+	W.LaidAt = Now;
+	W.LaidFor = Eye;
+	W.LaidWay = Way;
+	W.Fleet.Lay(W.At, W.Scene);
+	const FVector Sun = TowardSun();
+	SeaFoam::Look By;
+	By.EyeX = Eye.X;
+	By.EyeY = Eye.Y;
+	By.EyeZ = Eye.Z;
+	By.WayX = Way.X;
+	By.WayY = Way.Y;
+	By.WayZ = Way.Z;
+	By.HalfWide = FMath::DegreesToRadians(FMath::Clamp(static_cast<double>(Player->PlayerCameraManager->GetFOVAngle()), 2.0, 120.0) * 0.5);
+	By.SunX = Sun.Y;
+	By.SunY = Sun.X;
+	By.SunZ = Sun.Z;
+	SeaFoam::Lay(W.Scene, By, W.Sheet);
+	const int32 Count = static_cast<int32>(W.Sheet.Points.size());
+	if (Count == 0 || W.Sheet.Index.empty())
+	{
+		WakeMesh->ClearMeshSection(0);
+		return;
+	}
+	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
+	TArray<FVector> V, N;
+	TArray<FVector2D> U;
+	TArray<FColor> C;
+	TArray<int32> T;
+	V.Reserve(Count);
+	N.Reserve(Count);
+	U.Reserve(Count);
+	C.Reserve(Count);
+	T.Reserve(static_cast<int32>(W.Sheet.Index.size()));
+	for (const SeaFoam::Point& P : W.Sheet.Points)
+	{
+		V.Add(BoardToLocal(FVector2D(P.X, P.Y), P.Z));
+		N.Add(FVector::UpVector);
+		U.Add(FVector2D(P.Sky, P.Lit));
+		C.Add(FColor(Byte(P.Fresh), Byte(P.Old), Byte(P.Water), 255));
+	}
+	for (const int32_t K : W.Sheet.Index)
+	{
+		T.Add(K);
+	}
+	WakeMesh->CreateMeshSection(0, V, T, N, U, C, TArray<FProcMeshTangent>(), false);
+	WakeMesh->SetMaterial(0, WakeInk);
 }
 
 int32 AAirStage::BombOnOil(const FVector& WorldAt, TArray<TPair<FVector, float>>& OutBalls)
@@ -2859,6 +3441,20 @@ int32 AAirStage::BombOnOil(const FVector& WorldAt, TArray<TPair<FVector, float>>
 void AAirStage::Advance(double Now)
 {
 	Clock = Now;
+	// How each ship under way goes (Steer lays her; a leap, as where a run of pictures skips ahead, is no speed of hers).
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (!Ship.bUnderWay || Now == Ship.GoesAt)
+		{
+			continue;
+		}
+		const FVector Here = GetActorTransform().TransformPosition(Ship.Base);
+		const FVector Goes = Ship.GoesAt >= 0.0 && Now > Ship.GoesAt ? (Here - Ship.GoesFrom) / (Now - Ship.GoesAt) : FVector::ZeroVector;
+		Ship.Goes = Goes.Size() < 40.0 * UnitsPerMetre ? Goes : FVector::ZeroVector;
+		Ship.GoesFrom = Here;
+		Ship.GoesAt = Now;
+	}
 	// The steps of each hit's look now due, played where she lies now.
 	Looks.Advance(Now, Effects, [this](int32 Id, FShipLie& Lie)
 	{
@@ -2876,9 +3472,18 @@ void AAirStage::Advance(double Now)
 	{
 		LayScars(Now);
 	}
+	if (bRocking)
+	{
+		RockShips(Now);
+	}
+	if (Wakes.IsValid())
+	{
+		LayWakes(Now);
+	}
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		MoveShip(Pair.Value, Now);
+		RideWhole(Pair.Value);
 		if (Pair.Value.Booms >= 0)
 		{
 			Explosions(Pair.Value, Now);
@@ -2892,6 +3497,10 @@ void AAirStage::Advance(double Now)
 	if (bFlags)
 	{
 		ShowFlags();
+	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now);
 	}
 }
 
@@ -2944,7 +3553,7 @@ void AAirStage::ShowNearOrFar()
 // ---------------------------------------------------------------------------------------------------------------
 // The finer ships (22 December: Battle/ShipFineMesh, Battle/ShipFineCore).
 
-void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn, bool bScarred)
+void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn, bool bScarred, bool bPlated)
 {
 	for (TObjectPtr<UShipFineComponent>& Part : FineParts)
 	{
@@ -2954,6 +3563,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 		}
 	}
 	FineParts.Reset();
+	DropCrews(); // (they stand on these: SetCrews after this)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -2961,7 +3571,8 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	WornInk = nullptr;
 	bWornSteel = bWorn;
 	bScarredSteel = bScarred;
-	if (bOn && (bWorn || bScarred))
+	bPlatedSteel = bPlated;
+	if (bOn && (bWorn || bScarred || bPlated))
 	{
 		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!WornInk)
@@ -2976,7 +3587,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	}
 }
 
-UMaterialInterface* AAirStage::FineInk(int32 Id)
+UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Long)
 {
 	if (!WornInk)
 	{
@@ -2987,6 +3598,14 @@ UMaterialInterface* AAirStage::FineInk(int32 Id)
 	Hers->SetScalarParameterValue(TEXT("Her"), Worn.Her);
 	Hers->SetScalarParameterValue(TEXT("Strong"), !bWornSteel ? 0.0f : Frost.On() ? 0.35f * Worn.Strong : Worn.Strong); // (ice lies over most of it)
 	Hers->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
+	if (PlatedSteel())
+	{
+		// (as fitted to her own model, so that no lap runs through a row of her portholes; ice fills the most of it)
+		const ShipPlateCore::Laid& Plates = ShipPlateCore::Of(std::string(TCHAR_TO_UTF8(*Name)));
+		const ShipPlateCore::Four Laid = ShipPlateCore::PlatesOf(Plates, Frost.On() ? 0.5f : 1.0f, Long), Strakes = ShipPlateCore::StrakesOf(Plates);
+		Hers->SetVectorParameterValue(TEXT("Plates"), FLinearColor(Laid.X, Laid.Y, Laid.Z, Laid.W));
+		Hers->SetVectorParameterValue(TEXT("Strakes"), FLinearColor(Strakes.X, Strakes.Y, Strakes.Z, Strakes.W));
+	}
 	return Hers;
 }
 
@@ -3087,7 +3706,7 @@ bool AAirStage::LayFine(FShip& Ship)
 	Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Hull->SetCastShadow(true);
 	Hull->RegisterComponent();
-	UMaterialInterface* HerInk = FineInk(Ship.Given.Id);
+	UMaterialInterface* HerInk = FineInk(Ship.Given.Id, Name, Head->Long);
 	Hull->SetMaterial(0, HerInk); // (for her halves, if she breaks in two: Sink)
 	ShipMeshes.Add(Hull);
 	auto Part = [this, &Mid, HerInk](USceneComponent* Holder, const FVector& At, int32 First, int32 Last)
@@ -3148,6 +3767,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	StageParts::SocketFunnels(Ship.File, Ship.Given.Class, Ship.Stretch, U, FunnelsOf.FindOrAdd(Ship.Given.Id));
 	UE_LOG(LogTheater, Log, TEXT("Stage: ship %d (%s:%s) drawn as %s, %d funnels, %d turrets."), Ship.Given.Id, *Ship.Given.Class, *Ship.Given.Nation, *Ship.File,
 		FunnelsOf[Ship.Given.Id].Num(), Ship.Guns.Num());
+	if (Crews.IsValid())
+	{
+		LayCrew(Ship); // (before her near form is asked for)
+	}
 	return true;
 }
 
@@ -3208,7 +3831,18 @@ void AAirStage::ShowFine()
 		}
 		Her.bNearReady = bFineAtOnce || FineShips->InHand(Ship.FineName, ShipFineCore::Form::Near, Pair.Key);
 	}
-	ShipFineCore::Choose(Seen, FineLimits);
+	// (Speed: tc.Speed.PictureSizes. Her pixels above are the window's; in a fine window filled from a picture of half
+	// its lines her middle form begins where it would in a plain window of the picture's size, and never later than a
+	// little before her nearest form is fetched. The nearest form keeps the window's measure, where a change would show
+	// on small ships. At a share of 1, as it comes, the limits are the stage's own.)
+	ShipFineCore::Limits LimitsNow = FineLimits;
+	const double DrawnShare = TheaterSpeed::PictureShare();
+	if (DrawnShare < 1.0 && FineLimits.MidFrom > 0.0)
+	{
+		LimitsNow.MidFrom = FMath::Min(FineLimits.MidFrom / DrawnShare, 0.9 * FineLimits.NearFetch);
+		LimitsNow.MidKeep = LimitsNow.MidFrom * FineLimits.MidKeep / FineLimits.MidFrom;
+	}
+	ShipFineCore::Choose(Seen, LimitsNow);
 	for (const ShipFineCore::Seen& Her : Seen)
 	{
 		FShip& Ship = Ships[Her.Key];
@@ -3375,7 +4009,7 @@ void AAirStage::ShowFlags()
 			UMaterialInstanceDynamic* Ink = UMaterialInstanceDynamic::Create(Cloth, this);
 			TArray<FLinearColor> Pixels;
 			CampaignFlags::PaintAtSea(Pair.Key, FLinearColor(0.4f, 0.4f, 0.4f), Pixels);
-			Ink->SetTextureParameterValue(TEXT("Flag"), CampaignFlags::MakeTexture(Pixels, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("ShipFlag"))));
+			Ink->SetTextureParameterValue(TEXT("Flag"), CampaignFlags::MakeTexture(Pixels, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("ShipFlag"))));
 			// (lit by the battle's own sun and sky, with only a little light of its own, as thin cloth lets some through; and
 			// weathered: the table's flags carry half their light themselves, to be read on the map)
 			Ink->SetScalarParameterValue(TEXT("Glow"), 0.10f);
@@ -3477,6 +4111,10 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	// (the battle's own run of looks: the same action played again looks the same)
 	Looks.Begin(Seed ^ 0x5EAu);
@@ -3504,9 +4142,12 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		UE_LOG(LogTheater, Warning, TEXT("Stage: M_MapSurface is missing (Tools/build_content.py makes it); the default material stands in."));
 		Surface = UMaterial::GetDefaultMaterial(MD_Surface);
 	}
-	auto Ink = [this, Surface](float Roughness, float Specular)
+	// (without the campaign map's own parts, the same to see: Battle/FieldPaint.h)
+	UMaterialInterface* Plain = FieldPaint::Surface(Surface);
+	UMaterialInterface* Steel = FieldPaint::Steel(Surface);
+	auto Ink = [this](UMaterialInterface* On, float Roughness, float Specular)
 	{
-		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Surface, this);
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(On, this);
 		Made->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 		Made->SetScalarParameterValue(TEXT("Specular"), Specular);
 		Made->SetScalarParameterValue(TEXT("Grain"), 0.0f);
@@ -3514,8 +4155,8 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		return Made;
 	};
 	// (the sea and the ships' steel as Raise makes them; there is no ground to ink)
-	SeaInk = Ink(0.2f, 0.5f);
-	SteelInk = Ink(0.55f, 0.4f);
+	SeaInk = Ink(Plain, 0.2f, 0.5f);
+	SteelInk = Ink(Steel, 0.55f, 0.4f);
 	// THE MOVING SEA for the fleet action (Brian, 21 November 23:37Z: "make the water more realistic"): Pearl's moving
 	// sea, with the battle's own wind (SetSeaWind), seen from the fleet camera's low eye, 28 to 60 m up with the ships
 	// 1 to 3 km off (the art director's fleet water targets, 23:44Z): the sea mirrors the sky looked at low across it,
@@ -3630,7 +4271,70 @@ void AAirStage::TearCaps(UTexture2D* Lace)
 	SeaInk->SetScalarParameterValue(TEXT("CapNearKeep"), 1.0f);
 }
 
-void AAirStage::AirWaves()
+void AAirStage::RoughCaps()
+{
+	if (!SeaInk || SeaInk->K2_GetScalarParameterValue(TEXT("LaceUnits")) <= 0.0f)
+	{
+		return; // (as TearCaps says)
+	}
+	if (!SeaRough)
+	{
+		const std::vector<uint8_t> Rough = SeaCaps::Make(SeaCaps::Side, 160.0);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(SeaCaps::Side * SeaCaps::Side);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Rough[K * 4], Rough[K * 4 + 1], Rough[K * 4 + 2], Rough[K * 4 + 3]);
+		}
+		SeaRough = CampaignTextures::Create(SeaCaps::Side, SeaCaps::Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaRough")));
+	}
+	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
+	SeaInk->SetTextureParameterValue(TEXT("Foam"), SeaRough);
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), static_cast<float>(SeaCaps::Lace));
+	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(SeaCaps::Near * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(SeaCaps::Span * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FarCount"), static_cast<float>(SeaCaps::Left));
+	SeaInk->SetScalarParameterValue(TEXT("FarShare"), static_cast<float>(SeaCaps::Speck));
+	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves torn from the first (Battle/SeaCaps.h; -TheaterSeaOldCaps: as before)."));
+}
+
+bool AAirStage::SameWaves(UMaterialInstanceDynamic* To) const
+{
+	if (!To || !SeaInk || !SeaRipples)
+	{
+		return false;
+	}
+	To->SetTextureParameterValue(TEXT("Ripples"), SeaRipples);
+	for (const TCHAR* Name : { TEXT("SwellA"), TEXT("SwellB"), TEXT("ChopA"), TEXT("ChopB"), TEXT("RippleA"), TEXT("RippleB"), TEXT("SkyColour"), TEXT("SkyHigh") })
+	{
+		To->SetVectorParameterValue(Name, SeaInk->K2_GetVectorParameterValue(Name));
+	}
+	for (const TCHAR* Name : { TEXT("SkyTilt"), TEXT("SkyTiltFall"), TEXT("SkyBend"), TEXT("FarDepth"), TEXT("FarLean") })
+	{
+		To->SetScalarParameterValue(Name, SeaInk->K2_GetScalarParameterValue(Name));
+	}
+	return true;
+}
+
+UTexture2D* AAirStage::LaceOfSea()
+{
+	if (!SeaLace)
+	{
+		static constexpr int32 Side = 512;
+		std::vector<uint8_t> Lace;
+		FleetSwell::MakeLace(Side, Lace);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Side * Side);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Lace[K * 4], Lace[K * 4 + 1], Lace[K * 4 + 2], Lace[K * 4 + 3]);
+		}
+		SeaLace = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaLace")));
+	}
+	return SeaLace;
+}
+
+void AAirStage::AirWaves(bool bBreakers)
 {
 	const FLinearColor ReadA = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamA")) : FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
 	const FLinearColor ReadB = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamB")) : ReadA;
@@ -3645,8 +4349,8 @@ void AAirStage::AirWaves()
 		const float By = static_cast<float>(1.0 / Times);
 		return FLinearColor(Read.R * By, Read.G * By, Read.B * By, Read.A);
 	};
-	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, AirCaps::Small));
-	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, AirCaps::Large));
+	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, bBreakers ? AirCaps::BreakersSmall : AirCaps::Small));
+	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, bBreakers ? AirCaps::BreakersLarge : AirCaps::Large));
 	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
 	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(AirCaps::Near * WorldPerMetre));
 	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(AirCaps::Span * WorldPerMetre));
@@ -3655,27 +4359,40 @@ void AAirStage::AirWaves()
 	SeaInk->SetScalarParameterValue(TEXT("HeadFade"), static_cast<float>(AirCaps::Dulls));
 	SeaInk->SetScalarParameterValue(TEXT("TailLife"), static_cast<float>(AirCaps::Foam));
 	const bool bTears = SeaInk->K2_GetScalarParameterValue(TEXT("LaceUnits")) > 0.0f;
-	if (bTears && !SeaLace)
-	{
-		static constexpr int32 Side = 512;
-		std::vector<uint8_t> Lace;
-		FleetSwell::MakeLace(Side, Lace);
-		TArray<FColor> Pixels;
-		Pixels.SetNumUninitialized(Side * Side);
-		for (int32 K = 0; K < Pixels.Num(); ++K)
-		{
-			Pixels[K] = FColor(Lace[K * 4], Lace[K * 4 + 1], Lace[K * 4 + 2], Lace[K * 4 + 3]);
-		}
-		SeaLace = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaLace")));
-	}
 	if (bTears)
 	{
-		TearCaps(SeaLace);
+		TearCaps(LaceOfSea());
 	}
-	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
-	SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
-	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
-		bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+	if (!bBreakers)
+	{
+		SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
+		SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
+		UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
+			bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+		return;
+	}
+	// (item 178: each a crest that topples, with its foam behind it, painted as it is; the picture the material reads is another,
+	// the material the same)
+	if (!SeaBreakers)
+	{
+		const double Began = FPlatformTime::Seconds();
+		const std::vector<uint8_t> Painted = AirBreakers::Paint(AirCaps::BreakersSide, AirCaps::BreakersMetres, AirCaps::Breakers);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(AirCaps::BreakersSide * AirCaps::BreakersSide);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Painted[K * 4], Painted[K * 4 + 1], Painted[K * 4 + 2], Painted[K * 4 + 3]);
+		}
+		SeaBreakers = CampaignTextures::Create(AirCaps::BreakersSide, AirCaps::BreakersSide, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaBreakers")));
+		UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves' own picture painted in %.0f ms."), 1000.0 * (FPlatformTime::Seconds() - Began));
+	}
+	SeaInk->SetTextureParameterValue(TEXT("Foam"), SeaBreakers);
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), static_cast<float>(bTears ? AirCaps::BreakersLace : 0.0));
+	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(AirCaps::BreakersShare));
+	SeaInk->SetScalarParameterValue(TEXT("TailShare"), 1.0f);
+	SeaInk->SetVectorParameterValue(TEXT("HeadColour"), FLinearColor(AirCaps::Crest[0], AirCaps::Crest[1], AirCaps::Crest[2], 1.0f));
+	SeaInk->SetVectorParameterValue(TEXT("TailColour"), FLinearColor(AirCaps::Stain[0], AirCaps::Stain[1], AirCaps::Stain[2], 1.0f));
+	UE_LOG(LogTheater, Display, TEXT("Stage: each breaking wave a crest with its foam behind it (AIR-SCENE.md item 178; -TheaterAirCutCaps: as torn chips, before)."));
 }
 
 void AAirStage::AirShine()
@@ -3813,6 +4530,7 @@ void AAirStage::StartTest(const FString& Key)
 	if (OwnEffects->Begin(Root, UnitsPerMetre, [this](const FVector& Point) { return FVector(Point.X, Point.Y, GroundZ(Point)); }))
 	{
 		Effects = OwnEffects.Get();
+		Effects->SetLampShine(0.0f);
 		Effects->SetSun(TowardSun());
 		Effects->SetWind(FVector(-2.0, 3.0, 0.0)); // (the trade wind, from the north-east)
 	}

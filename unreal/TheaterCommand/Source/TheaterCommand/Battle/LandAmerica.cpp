@@ -532,7 +532,7 @@ namespace LandScape
 				if (C == Corn) return Month >= 5 && Month <= 11 ? Lies::Planted : Lies::Ploughed;
 				if (C == Wheat) return Month >= 7 && Month <= 9 ? Lies::Swaths : Lies::Standing;
 				if (C == Oats) return Month >= 8 && Month <= 10 ? Lies::Swaths : Month >= 5 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
-				if (C == Hay) return Month == 6 || Month == 8 ? Lies::Swaths : Lies::None;
+				if (C == Hay) return Month == 6 || Month == 8 ? Lies::Mown : Lies::None;
 				return C == Fallow ? Lies::Ploughed : Lies::None;
 			}
 

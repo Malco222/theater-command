@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandSandBushes.inl"
 
 #include <algorithm>
 #include <cmath>
@@ -337,21 +338,54 @@ namespace LandScape
 				// (the grass's own light and dark: the patches a man sees running away from him)
 				return Varied(T, 0.97 - 0.05 * Sd + 0.04 * Broad + 0.04 * Pt + 0.06 * Bn, 0.01 * Broad);
 			}
+			/** The steppe as the ground's surface lays it ("fieldrows"): its grass of one tone by the month, thicker and thinner
+			 * in the hollows and on the rises, and no blots: what lies bare between is the surface's own picture (OverAt). */
+			Tone Turf() const
+			{
+				const Tone Summer = bSouth ? Rgb(160, 141, 100) : Mixed(Rgb(158, 146, 104), Rgb(122, 126, 82), Green);
+				return bSouth ? Mixed(Summer, Rgb(120, 124, 80), 0.8 * Green) : bWinter ? Rgb(168, 156, 122) : Summer;
+			}
+			Tone Turf(const Spot& S) const
+			{
+				return Varied(Mixed(Turf(), GrassGreen, (0.1 + 0.25 * Green) * Smooth(0.0, -0.6, S.Broad)), 1.0 + 0.05 * S.Broad, 0.012 * S.Broad);
+			}
+			/** One picture of drifts for the grass on its bare ground (T_LandSand's, its sheets the grass here). */
+			LandField::LiesOver Over() const override { return LandField::LiesOver::Grass; }
+			Bushes OverBushes() const override { return { SandBushes, std::size(SandBushes), LandField::Base::Fern }; }
+			Tone OverTone() const override { return bSouth ? Rgb(150, 131, 99) : bWinter ? Rgb(136, 122, 94) : Rgb(150, 138, 106); }
+			/** How much of the ground lies bare: most on the sand and in the blow-outs, least in the meadows and the hollows. */
+			double OverAt(const Spot& S) const override
+			{
+				const double Sd = Read(S.X, S.Y, 2), Pt = Read(S.X, S.Y, 3);
+				double Bare = (bSouth ? 0.5 : 0.28) + 0.2 * Read(S.X, S.Y, 4) + 0.25 * S.Broad + 0.2 * Sd;
+				Bare = std::max(Bare, 0.9 * std::max(BlownOut(Sd, Pt), S.Kind == KRough || S.Crop == Sandy ? RoughSand(S) : 0.0));
+				if (S.Kind == KVillage || S.Kind == KYard) Bare = std::max(Bare, 0.6); // (trampled round the tents)
+				if (S.Kind == KField || S.Crop == Meadow) Bare *= 1.0 - 0.8 * Inside(S);
+				return std::clamp(Lerp(Bare, 0.9, 0.7 * Smooth(24.0, 2.0, S.Lane)), 0.03, 0.96);
+			}
 			static double BlownOut(double Sd, double Pt) { return Smooth(0.6, 0.95, Sd) * Smooth(0.25, 0.7, -Pt); }
 			/** How far a parcel's own ground reaches here: 0 at its edge to 1 some Reach metres in, its line wavering with
 			 * the patches. */
 			double Inside(const Spot& S, double Reach = 40.0) const { return Smooth(0.0, Reach, S.Edge + 0.5 * Reach * Read(S.X, S.Y, 3)); }
 			/** The rules' rough ground's sand: blown out in patches inside the parcel, never the parcel's own shape. */
 			double RoughSand(const Spot& S) const { return Inside(S) * Smooth(-0.3, 0.4, -Read(S.X, S.Y, 3)); }
+			/** The grass at a place, or, where the ground's surface lays it itself, its one tone. */
+			Tone Grass(const Spot& S, double Meadow_, double Rough) const
+			{
+				if (S.Ours <= 0.0) return Fd.FieldRows() ? Mixed(Grass(S.X, S.Y, S.Broad, Meadow_, Rough), Mixed(Turf(S), OverTone(), OverAt(S)), 0.8) : Grass(S.X, S.Y, S.Broad, Meadow_, Rough); // (beyond the laid field, what its picture comes to)
+				const Tone Laid = Mixed(Turf(S), GrassGreen, (0.1 + 0.4 * Green) * Meadow_);
+				return S.Ours >= 1.0 ? Laid : Mixed(Mixed(Turf(S), OverTone(), OverAt(S)), Laid, S.Ours);
+			}
 			Tone Open(const Spot& S) const
 			{
 				// (beyond the band the parcels' edges are not measured: there the land's own noises alone, no parcel's sand)
-				if (!S.bLaid) return Grass(S.X, S.Y, S.Broad, 0.0, 0.0);
-				return Grass(S.X, S.Y, S.Broad, S.Kind == KField || S.Crop == Meadow ? Inside(S) : 0.0, S.Kind == KRough || S.Crop == Sandy ? RoughSand(S) : 0.0);
+				if (!S.bLaid) return Grass(S, 0.0, 0.0);
+				return Grass(S, S.Kind == KField || S.Crop == Meadow ? Inside(S) : 0.0, S.Kind == KRough || S.Crop == Sandy ? RoughSand(S) : 0.0);
 			}
 
 			Tone Colour(const Spot& S) const override
 			{
+				if (S.bPlain) return Turf();
 				switch (S.Kind)
 				{
 				case KLane:
@@ -361,16 +395,16 @@ namespace LandScape
 					const double Phase = Off / 0.9 + 0.5 * Noise(S.X / 45.0, S.Y / 45.0, Seed ^ 0xF7);
 					const double Line = 2.0 * std::fabs(Phase - std::floor(Phase) - 0.5);
 					const double RutK = Smooth(0.55, 0.9, Line) * Smooth(S.LaneHalf + 0.4, S.LaneHalf - 0.8, Off);
-					const Tone G = Grass(S.X, S.Y, S.Broad, 0.0, 0.0);
+					const Tone G = Grass(S, 0.0, 0.0);
 					Tone T = Mixed(G, Dust, 0.35 * Smooth(S.LaneHalf + 1.0, 0.3 * S.LaneHalf, Off));
 					return Mixed(T, Mixed(Dust, Rut, 0.4), 0.75 * RutK);
 				}
 				case KVillage:
-				case KYard: return Mixed(Grass(S.X, S.Y, S.Broad, 0.0, 0.0), Dust, 0.35 * Smooth(-0.3, 0.4, Read(S.X, S.Y, 3))); // (trampled in patches round the tents, no edge to the plot)
+				case KYard: return Mixed(Grass(S, 0.0, 0.0), Dust, 0.35 * (1.0 - 0.6 * S.Ours) * Smooth(-0.3, 0.4, Read(S.X, S.Y, 3))); // (trampled in patches round the tents, no edge to the plot)
 				case KWater: return Rgb(74, 92, 98);
-				case KMarsh: return Mixed(Grass(S.X, S.Y, S.Broad, 1.0, 0.0), Rgb(108, 120, 72), 0.8 * Inside(S, 20.0));
-				case KWorks: return Mixed(Grass(S.X, S.Y, S.Broad, 0.0, 0.0), Mixed(Sand, SandDark, 0.5), 0.5 * Inside(S, 25.0) * Smooth(-0.5, 0.3, Read(S.X, S.Y, 4))); // (sand thrown up from the pits, in heaps)
-				case KWoods: return Mixed(Grass(S.X, S.Y, S.Broad, 0.4, 0.0), Rgb(118, 120, 88), 0.3 * Inside(S, 25.0)); // (litter under the pea-shrub)
+				case KMarsh: return Mixed(Grass(S, 1.0, 0.0), Rgb(108, 120, 72), 0.8 * Inside(S, 20.0));
+				case KWorks: return Mixed(Grass(S, 0.0, 0.0), Mixed(Sand, SandDark, 0.5), 0.5 * Inside(S, 25.0) * Smooth(-0.5, 0.3, Read(S.X, S.Y, 4))); // (sand thrown up from the pits, in heaps)
+				case KWoods: return Mixed(Grass(S, 0.4, 0.0), Rgb(118, 120, 88), 0.3 * Inside(S, 25.0)); // (litter under the pea-shrub)
 				default: break;
 				}
 				return Open(S);
@@ -486,6 +520,14 @@ namespace LandScape
 					return true;
 				default: return false;
 				}
+			}
+
+			/** (on trial, "fieldrows": the low bushes of T_LandSand, wormwood and pea-shrub here) */
+			bool OwnClutter(LandField::Base B, LandField::BaseMesh& M) const override
+			{
+				if (B != LandField::Base::Fern || !Fd.FieldRows()) return false;
+				ThornBush(M, 0x7406, Rgb(86, 84, 60), bSouth ? Rgb(140, 138, 104) : Rgb(136, 142, 114));
+				return true;
 			}
 
 			void ClutterMesh(int K, LandField::BaseMesh& M) const override

@@ -117,6 +117,19 @@ namespace TheaterMapWoods
 		}
 		return bBare ? FDress{ EKind::Bare, Times(Twigs, L), 1.75 } : FDress{ EKind::Leafy, Times(Leaf, L), 1.5 };
 	}
+	/**
+	 * How much of the snow that lies at a place one tree there carries, 0 to 1. On the Mac's pictures of the night of 25
+	 * December every tree was white over: a leafless one, all twigs, read as a scrap of white paper lying on the field, and
+	 * a wood of them as torn paper. Snow stays on a fir's boughs, on one more than on the next; a bare tree carries a line
+	 * of it here and there and stays dark.
+	 */
+	inline float Carries(TheaterMapCrowns::EKind Kind, uint32_t Seed)
+	{
+		const float T = Throw(Seed, 8u);
+		return Kind == TheaterMapCrowns::EKind::Bare ? 0.25f * T : 0.12f + 0.58f * T;
+	}
+	/** And how light bare twigs are where so much snow lies round them (0 to 1): wet and dark against it. */
+	inline float Wet(double Lying) { return 1.0f - 0.45f * static_cast<float>(Lying); }
 	/** Which of the sheet's pictures of its kind a tree is. */
 	inline int CellOf(TheaterMapCrowns::EKind Kind, uint32_t Seed)
 	{

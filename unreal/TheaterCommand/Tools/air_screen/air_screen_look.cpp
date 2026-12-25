@@ -8,7 +8,9 @@
 //   2,882 by 1,786 pixels the game-screen size is 1.65 and the screen's own letters 1.25 of it), rows=<row,row>, live (his to fight, not a recording's), me=att|def, hand=<how many of his
 //   groups in hand>, hand=ids:<id,id>, close (the close view), x=, y= (the pointer, in the screen's units), press=<key,key>,
 //   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
-//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second)
+//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second), cut=<real seconds>
+//   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
+//   far out of it again), film (in the opening film's frame)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -134,8 +136,16 @@ int main(int Argc, char** Argv)
 		S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut());
 		S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
 	}
+	S.bOver = S.Desk.Head().bOver && S.Show.Shown() >= S.Desk.Head().T - 1e-6; // (AAirBattle::Tick; its card four seconds on)
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
+	S.bTimeCut = Asked.count("cut") > 0;
+	S.bStraightIn = S.bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
+	S.Cut.SetStraight(S.bStraightIn);
+	S.bFlying = Asked.count("film") > 0;
+	S.FlyBars = S.bFlying ? 1.0 : 0.0;
+	for (double T = 0.0; S.bTimeCut && T < Num("cut", 0.0); T += Real) S.Cut.Step(Real, Real / S.Board.Scale, 1.0, false, Real, S.Board.Scale);
+	for (double T = 0.0; S.bTimeCut && T < Num("lift", 0.0); T += Real) S.Cut.Step(Real / S.Board.Scale, Real / S.Board.Scale, 0.0, false, Real, S.Board.Scale);
 	S.Question = static_cast<int>(Num("ask", 0.0));
 	S.bCard = Asked.count("card") > 0;
 	S.Note = Asked["note"];
