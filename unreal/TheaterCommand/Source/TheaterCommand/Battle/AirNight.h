@@ -51,6 +51,7 @@ namespace AirNight
 	struct Rig
 	{
 		double Key = 1.0, Fill = 1.0, Sky = 1.0;
+		double Air = 1.0;       // how bright the open sky stands, a share of the day's
 		double Kelvin = 6500.0; // the key's
 		double Stops = 0.0;     // how far the lens is opened over the day's
 		/** The lens' own grade (BattleLook::Grade's figures, the day's here): the day's contrast would drown the ground and
@@ -235,7 +236,8 @@ namespace AirNight
 	 * standing by itself where it enters it. Drift: the clouds' own now. 1: all of it. */
 	double ClearTo(const AirSky::Field& Sky, const Vec& Drift, const Vec& From, const Vec& To);
 
-	/** Triangles as a mesh takes them: the board's metres, a colour and a strength a point (0 to 255, linear). */
+	/** Points as the scene's lean mesh takes them, four to a piece (its triangles 0 1 2 and 0 2 3): the board's metres, a
+	 * colour and a strength a point (0 to 255, linear). */
 	struct Laid
 	{
 		struct Point
@@ -244,18 +246,14 @@ namespace AirNight
 			uint8_t R = 0, G = 0, B = 0, A = 0;
 		};
 		std::vector<Point> Points;
-		std::vector<int32_t> Triangles;
-		void Reset()
-		{
-			Points.clear();
-			Triangles.clear();
-		}
+		size_t Pieces() const { return Points.size() / 4; }
 	};
-	/** The light a full strength stands for in each of the four: the paint's own Strength. The soft ones are kept small so
+	/** The light a full strength stands for in each paint: the paint's own Strength. The soft ones are kept small so
 	 * that a faint glow has steps enough and shows no rings. */
 	inline constexpr double ShaftTop = 0.5, GlowTop = 0.5, HeartTop = 8.0;
 	/** The beams as ribbons turned to the eye. */
 	void LayShafts(const std::vector<Shaft>& Shafts, const Vec& Eye, Laid& Out);
-	/** The discs, faded where the eye comes close; Pixel: how wide one of the picture's is, in radians. */
-	void LaySpots(const std::vector<Spot>& Spots, const Vec& Eye, double Pixel, double Top, Laid& Out);
+	/** The discs, faded where the eye comes close; Pixel: how wide one of the picture's is, in radians. Only those that hang
+	 * between Low and High (metres), so that what is under the clouds and what is over them can be drawn in turn. */
+	void LaySpots(const std::vector<Spot>& Spots, const Vec& Eye, double Pixel, double Top, Laid& Out, double Low = -1e9, double High = 1e9);
 }

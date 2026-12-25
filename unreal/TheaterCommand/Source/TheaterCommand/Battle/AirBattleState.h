@@ -14,6 +14,7 @@
 #include "Battle/AirLookBack.h"
 #include "Battle/AirMoments.h"
 #include "Battle/AirNextTime.h"
+#include "Battle/AirNight.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
@@ -23,6 +24,7 @@
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/AirVapour.h"
+#include "Battle/SeaNightDome.h"
 #include "Battle/ShipGunSound.h"
 #include "Battle/FreeEye.h"
 
@@ -542,4 +544,15 @@ struct FAirBattleState
 	/** (Row "armsound", Battle/ArmsSound.h.) The aircraft's guns' takes in turn, and the crash of two aircraft. */
 	ArmsSound::Air Arms;
 	std::set<int> AlarmSinking; // (the ships shown going down)
+	/** (Release 2, a raid by night he flies himself, the row flyNight: Battle/AirBattleNight.cpp.) Whether this battle is
+	 * drawn by night; false, and nothing below is used, in any other. The night's own light and lens, its searchlights,
+	 * flares and fire bombs, and the real stars with the moon, laid at the eye's first frame and at each cut. */
+	bool bNightLit = false;
+	AirNight::Rig NightRig;
+	double NightInX = 0.0, NightInY = 1.0; // (the raid's way in: the moon stands by it)
+	AirNight::Scene Night;
+	FSeaNightDome NightDome;
+	float NightLens = -1.0f; // (the lens it was laid for; under 0: not laid yet)
+	FVector NightEye = FVector::ZeroVector;
+	int32 NightStarts = 0;
 };

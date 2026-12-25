@@ -86,6 +86,7 @@ namespace AirNight
 		R.Key = 0.030 + 0.210 * Shine;
 		R.Fill = 0.020 + 0.035 * Shine;
 		R.Sky = 0.100 + 0.140 * Shine;
+		R.Air = 0.012 + 0.016 * Shine;
 		R.Kelvin = 8000.0;
 		R.Stops = 0.7;
 		R.Contrast = 1.18;
@@ -931,23 +932,22 @@ namespace AirNight
 
 	namespace
 	{
-		int32_t Put(Laid& Out, const Vec& At, const Ink& Colour, double Strength)
+		Laid::Point Dot(const Vec& At, const Ink& Colour, double Strength)
 		{
+			const auto Byte = [](double V) { return static_cast<uint8_t>(std::lround(Clamp(V, 0.0, 1.0) * 255.0)); };
 			Laid::Point P;
 			P.X = static_cast<float>(At.X);
 			P.Y = static_cast<float>(At.Y);
 			P.Z = static_cast<float>(At.Z);
-			const auto Byte = [](double V) { return static_cast<uint8_t>(std::lround(Clamp(V, 0.0, 1.0) * 255.0)); };
 			P.R = Byte(Colour.R);
 			P.G = Byte(Colour.G);
 			P.B = Byte(Colour.B);
 			P.A = Byte(Strength);
-			Out.Points.push_back(P);
-			return static_cast<int32_t>(Out.Points.size()) - 1;
+			return P;
 		}
-		void Face(Laid& Out, int32_t A, int32_t B, int32_t C)
+		void Piece(Laid& Out, const Laid::Point& A, const Laid::Point& B, const Laid::Point& C, const Laid::Point& D)
 		{
-			Out.Triangles.insert(Out.Triangles.end(), { A, B, C });
+			Out.Points.insert(Out.Points.end(), { A, B, C, D });
 		}
 	}
 
@@ -964,7 +964,7 @@ namespace AirNight
 				continue;
 			}
 			const Vec Way = All * (1.0 / Long);
-			int32_t Before[Wide] = {};
+			Laid::Point Before[Wide];
 			for (int Ring = 0; Ring <= Rings; ++Ring)
 			{
 				// (closer together by the lamp, where it narrows)
@@ -974,25 +974,29 @@ namespace AirNight
 				const double Ends = B.Fades > 0.0 ? 1.0 : 1.0 - Smooth(0.42, 1.0, Along / Long);
 				const double Light = (B.bMaster ? 0.150 : 0.105) * (0.30 + 0.70 * std::exp(-Along / 2600.0)) * Ends * B.Light * Smooth(60.0, 520.0, (At - Eye).Length());
 				const Vec To = Unit(Across(Way, At - Eye));
-				int32_t Now[Wide];
+				Laid::Point Now[Wide];
 				for (int K = 0; K < Wide; ++K)
 				{
-					Now[K] = Put(Out, At + To * (Side[K] * Half), B.bMaster ? MasterInk : BeamInk, Light * Share[K] / ShaftTop);
+					Now[K] = Dot(At + To * (Side[K] * Half), B.bMaster ? MasterInk : BeamInk, Light * Share[K] / ShaftTop);
 				}
 				for (int K = 0; Ring > 0 && K + 1 < Wide; ++K)
 				{
-					Face(Out, Before[K], Now[K], Now[K + 1]);
-					Face(Out, Before[K], Now[K + 1], Before[K + 1]);
+					Piece(Out, Before[K], Now[K], Now[K + 1], Before[K + 1]);
 				}
 				std::copy(Now, Now + Wide, Before);
 			}
 		}
 	}
 
-	void LaySpots(const std::vector<Spot>& Spots, const Vec& Eye, double Pixel, double Top, Laid& Out)
+	void LaySpots(const std::vector<Spot>& Spots, const Vec& Eye, double Pixel, double Top, Laid& Out, double Low, double High)
 	{
+		constexpr int MostRound = 24;
 		for (const Spot& S : Spots)
 		{
+			if (S.At.Z < Low || S.At.Z >= High)
+			{
+				continue;
+			}
 			const Vec To = S.At - Eye;
 			const double Far = To.Length();
 			double Wide = S.Across, Light = S.Light;
@@ -1021,12 +1025,10 @@ namespace AirNight
 			{
 				// (a streak: a kite, bright in the middle)
 				const Vec Over = Unit(Across(S.Along, Look)) * Wide;
-				const int32_t Mid = Put(Out, At, S.Colour, Strength);
-				const int32_t Rim[4] = { Put(Out, At + S.Along, S.Colour, 0.0), Put(Out, At + Over, S.Colour, 0.0), Put(Out, At - S.Along, S.Colour, 0.0), Put(Out, At - Over, S.Colour, 0.0) };
-				for (int K = 0; K < 4; ++K)
-				{
-					Face(Out, Mid, Rim[K], Rim[(K + 1) % 4]);
-				}
+				const Laid::Point Mid = Dot(At, S.Colour, Strength), Head = Dot(At + S.Along, S.Colour, 0.0), Tail = Dot(At - S.Along, S.Colour, 0.0);
+				const Laid::Point Left = Dot(At + Over, S.Colour, 0.0), Right = Dot(At - Over, S.Colour, 0.0);
+				Piece(Out, Mid, Head, Left, Tail);
+				Piece(Out, Mid, Tail, Right, Head);
 				continue;
 			}
 			Vec Right(1.0, 0.0, 0.0), Up(0.0, 1.0, 0.0);
@@ -1040,34 +1042,34 @@ namespace AirNight
 				}
 			}
 			const double Seen = Wide / (Far * std::max(Pixel, 1e-6));
-			const int Round = Seen < 3.0 ? 4 : Seen < 9.0 ? 7 : Seen < 40.0 ? 12 : 24, Rings = Seen < 9.0 ? 1 : 4;
+			const int Round = Seen < 3.0 ? 4 : Seen < 9.0 ? 8 : Seen < 40.0 ? 12 : MostRound, Rings = Seen < 9.0 ? 1 : 4;
 			// (a bell's falling away, by quarters of the way out)
 			static const double Bell[5] = { 1.0, 0.78, 0.38, 0.10, 0.0 };
-			const int32_t Mid = Put(Out, At, S.Colour, Strength);
-			int32_t First = 0;
+			const Laid::Point Mid = Dot(At, S.Colour, Strength);
+			Laid::Point Before[MostRound], Now[MostRound];
 			for (int Ring = 1; Ring <= Rings; ++Ring)
 			{
 				const double Way = Wide * Ring / Rings;
-				const int32_t Began = static_cast<int32_t>(Out.Points.size());
 				for (int K = 0; K < Round; ++K)
 				{
 					const double Turn = 2.0 * Pi * K / Round;
-					Put(Out, At + Right * (Way * std::cos(Turn)) + Up * (Way * std::sin(Turn)), S.Colour, Strength * (Rings == 1 ? 0.0 : Bell[Ring]));
+					Now[K] = Dot(At + Right * (Way * std::cos(Turn)) + Up * (Way * std::sin(Turn)), S.Colour, Strength * (Rings == 1 ? 0.0 : Bell[Ring]));
 				}
-				for (int K = 0; K < Round; ++K)
+				if (Ring == 1)
 				{
-					const int32_t A = Began + K, B = Began + (K + 1) % Round;
-					if (Ring == 1)
+					for (int K = 0; K < Round; K += 2)
 					{
-						Face(Out, Mid, A, B);
-					}
-					else
-					{
-						Face(Out, First + K, A, B);
-						Face(Out, First + K, B, First + (K + 1) % Round);
+						Piece(Out, Mid, Now[K], Now[K + 1], Now[(K + 2) % Round]);
 					}
 				}
-				First = Began;
+				else
+				{
+					for (int K = 0; K < Round; ++K)
+					{
+						Piece(Out, Before[K], Now[K], Now[(K + 1) % Round], Before[(K + 1) % Round]);
+					}
+				}
+				std::copy(Now, Now + Round, Before);
 			}
 		}
 	}
