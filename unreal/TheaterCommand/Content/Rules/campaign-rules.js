@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b28253858 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b4840f6d8 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -39369,7 +39369,7 @@
       off: "Peace by asking is off: no country signs a peace for the asking."
     },
     after: {
-      _about: "Peace after the great war (the switch 'afterwar', built 25 December 2026, off until Brian says yes; parley.ts, 'Once the great war is over'). From the month the war between the alliances is decided every country the player still fights will sign: it wants back the ground he took from it and hands back what it took from him. Where it holds more of his than he of its, or its side has taken nothing from him for 'quiet' months running, each side keeps what it holds instead. 'quiet' is half a year, as the six months of the rule above.",
+      _about: "Peace after the great war (the switch 'afterwar', built 25 December 2026, on by Brian's pick of that day; parley.ts, 'Once the great war is over'). From the month the war between the alliances is decided every country the player still fights will sign: it wants back the ground he took from it and hands back what it took from him. Where it holds more of his than he of its, or its side has taken nothing from him for 'quiet' months running, each side keeps what it holds instead. 'quiet' is half a year, as the six months of the rule above.",
       quiet: 6,
       says: {
         label: "The great war is decided, and {Name} has nothing more to gain from this one.",
@@ -80866,7 +80866,7 @@
     const at10 = g2.nations[nat]?.gov?.off?.[region];
     return at10 !== void 0 && g2.turn - at10 < GOV.directives.take.again && hopeless(g2, nat, g2.regions[region]) ? at10 : void 0;
   }
-  function close3(g2, n, st, how, why = "The place is no longer in an enemy's hands") {
+  function close3(g2, n, st, how, why) {
     const d = st.dir;
     const swing = GOV.forms[formOf(n.id)].swing;
     delete st.dir;
@@ -80876,7 +80876,7 @@
     if (how === "void") {
       st.next = g2.turn + GOV.directives.retry;
       note2(g2, st, `Directive withdrawn: ${d.title}.`);
-      headline(g2, "info", d.kind === "hold" ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.` : `The directive is withdrawn: ${d.title}. ${why}, and the war cabinet will think again.`, n.id, d.region);
+      headline(g2, "info", d.kind === "hold" && !why ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.` : `The directive is withdrawn: ${d.title}. ${why ?? "The place is no longer in an enemy's hands"}, and the war cabinet will think again.`, n.id, d.region);
       return;
     }
     if (how === "done") {
@@ -80920,6 +80920,16 @@
     }
     judgeVow(g2, n, st);
     watchStood(g2, n, st);
+  }
+  function peaceOvertakes(g2, nat) {
+    const st = govOf(g2, nat), n = g2.nations[nat];
+    if (!st || !n.alive) return;
+    const over = (i) => {
+      const r = g2.regions[i ?? -1];
+      return !!r && !allied(g2, nat, r.ctrl) && !atWar(g2, nat, r.ctrl);
+    };
+    if (st.dir && over(st.dir.region)) close3(g2, n, st, "void", "You are at peace with the country that holds the place");
+    if (st.vow && over(st.vow.region)) closeVow(g2, n, st, "void");
   }
   function townAsked(g2, nat) {
     const d = seen(g2, nat)?.dir;
@@ -169920,6 +169930,7 @@ ${[...groups].map(([why, names6]) => `${why}: ${some4(names6)}.`).join("\n")}`, 
     if (part2[0] === "parley") {
       const up3 = humanUp(s) && !onEve(s);
       const r = part2[1] === "accept" ? parleyAccept(s, part2[2] ?? "", up3) : part2[1] === "ask" ? part2[2] === "all" ? parleyAskAll(s, up3) : parleyAsk(s, part2[2] ?? "", up3) : { ok: false, said: "" };
+      if (r.ok) peaceOvertakes(s, s.human);
       return { ok: r.ok, note: r.said, fly: fly2, flies, open: r.ok && !parleyHas(s) ? "close" : "", view: view2() };
     }
     if (part2[0] === "annex") {
@@ -172984,8 +172995,8 @@ ${[...groups].map(([why, names6]) => `${why}: ${some4(names6)}.`).join("\n")}`, 
     // (Release 2, parley.ts: Peace by asking, 15 December 2026. Its ship list row ships ON since Brian chose it on 22
     // December. The rule itself is off until this or the options row turns it on.)
     parleyrule: (s) => setParley(s, true),
-    // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Built switched off: its ship list row ships OFF
-    // until Brian says yes.)
+    // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
+    // that day. The rule itself is off until this or the options row turns it on.)
     afterwarrule: (s) => setAfterWar(s, true),
     // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Its ship list row ships ON
     // since Brian chose it on 22 December. The rule itself is off until this or the options row turns it on.)
