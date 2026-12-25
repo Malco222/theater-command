@@ -306,19 +306,19 @@
 				"takes": [
 					"deep_splash_heavy"
 				],
-				"db": 0
+				"db": -4
 			},
 			"medium": {
 				"takes": [
 					"deep_splash_medium"
 				],
-				"db": 0
+				"db": -4
 			},
 			"light": {
 				"takes": [
 					"deep_splash_medium"
 				],
-				"db": -5
+				"db": -9
 			},
 			"_deep": "one name a size, not a recording: sea.swap picks one of its three and gives it its distance"
 		},
