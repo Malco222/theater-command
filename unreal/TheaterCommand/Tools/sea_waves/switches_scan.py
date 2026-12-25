@@ -94,6 +94,10 @@ TABLE = [
     # (and their steel worn by the sea, and what hits leave on it: M_ShipSteel, Battle/ShipGritInk.inl and ShipScarCore)
     ("TheaterSeaShipGrit=", "0, 1 (the finer ships' plates, rust, grime, salt and deck planks)", "0", "with FineShips", "ship grit", True),
     ("TheaterSeaShipScars=", "0, 1 (torn holes, burnt paint and soot where each hit struck)", "0", "with FineShips", "ship scars", True),
+    # (the plating under their clean paint: M_ShipSteel, Battle/ShipPlateInk.inl)
+    ("TheaterSeaShipPlates=", "0, 1 (the finer ships' plate laps, rivets, welds and dished plates)", "0", "with FineShips", "ship plates", True),
+    # (and the sea's light on it: M_ShipSteel, Battle/ShipSeaInk.inl)
+    ("TheaterSeaShipSeaLight=", "0, 1 (the sun off the waves on the finer ships' sides, and those wet along the waterline)", "0", "with FineShips", "ship sea light", True),
     # (the owner's words of 23 December: the ships' anti-aircraft tracers thin streaks, and each ship her nation's flag)
     ("TheaterSeaTracers=", "0, 1 (the ships' anti-aircraft tracers thin streaks, battle-fx-sea-tracers.json)", "0", "own", "tracers", True),
     ("TheaterSeaFlags=", "0, 1 (each ship flies her nation's flag, moving in the wind)", "0", "own", "flags", True),
@@ -106,6 +110,7 @@ TABLE = [
     # (25 December, the owner's words: a ship that is hit rocks, and wreckage flies off her)
     ("TheaterSeaRock=", "0, 1 (a shell, a bomb, a torpedo or a near miss rolls and shakes the ship it strikes, by its weight and hers, Battle/ShipRock.h)", "0", "own", "struck ships", True),
     ("TheaterSeaWreckage=", "0, 1 (deck planks, plates and splinters fly off a ship that is hit, battle-fx-sea-shipbits.json)", "0", "own", "struck ships", True),
+    ("TheaterSeaGrand=", "0, 1 (the film camera's great shots, a low sun more often than not, a camera the guns shake when their sound arrives, Battle/SEA-GRAND.md)", "0", "own", "grand", True),
     ("TheaterSeaGuns=", "0, 1 (the ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near, battle-fx-ship-guns.json; only with -TheaterSeaFire=1)", "0", "with Fire", "light guns", True),
     ("TheaterSeaDeckCrew=", "0, 1 (a living crew on every finer ship's deck in place of her model's still figures: at her guns, at her fires, over her side when she is lost, Battle/ShipCrew)", "0", "with FineShips", "struck ships", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)

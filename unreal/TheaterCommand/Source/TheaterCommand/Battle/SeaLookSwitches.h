@@ -114,6 +114,10 @@ namespace SeaLookSwitches
 		{ "TheaterSeaShipGrit=", "0", "with FineShips", "ship grit", true },
 		// (and what hits leave on it, Battle/ShipScarCore.h: torn holes, burnt paint and soot where each struck)
 		{ "TheaterSeaShipScars=", "0", "with FineShips", "ship scars", true },
+		// (and the plating under their clean paint, Battle/ShipPlateInk.inl: laps, rivets, welds, plates dished between the frames)
+		{ "TheaterSeaShipPlates=", "0", "with FineShips", "ship plates", true },
+		// (and the sea's light on it, Battle/ShipSeaInk.inl: the sun off the waves over their sides, and those wet along the waterline)
+		{ "TheaterSeaShipSeaLight=", "0", "with FineShips", "ship sea light", true },
 		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
 		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
 		{ "TheaterSeaTracers=", "0", "own", "tracers", true },
@@ -132,6 +136,9 @@ namespace SeaLookSwitches
 		// rolls and shakes the ship it strikes, Battle/ShipRock.h; and her deck, plates and splinters fly off her)
 		{ "TheaterSeaRock=", "0", "own", "struck ships", true },
 		{ "TheaterSeaWreckage=", "0", "own", "struck ships", true },
+		// (the same day, "grand and epic", "realistic and cinimatic": the film camera's great shots, a low sun more often than
+		// not, and a camera shaken by the guns when their sound arrives: Battle/SEA-GRAND.md)
+		{ "TheaterSeaGrand=", "0", "own", "grand", true },
 		// (and "how about the machine gun fire from the ships": her light guns fire out of the guns on her model, with burning gas,
 		// gun smoke and brass seen from near, Battle/ShipGunPlaces.h)
 		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },

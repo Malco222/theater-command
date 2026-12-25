@@ -8,7 +8,7 @@ namespace FleetSea
 	const char* NameOf(Number Which)
 	{
 		static const char* const Names[NumberCount] = { "Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun",
-			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps" };
+			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Foot" };
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -100,6 +100,8 @@ namespace FleetSea
 	void NumbersNow(const FleetSwell::Field& Sea, const FleetSwell::Fan& Laid, double EyeX, double EyeY, double EyeUp, const Window (&Wins)[2], Numbers& Out)
 	{
 		Put(Out[Number::Fan0], Laid.Left, Laid.Span, Laid.Near, Laid.Scale);
+		const double Ahead = Laid.Left + 0.5 * Laid.Span;
+		Put(Out[Number::Foot], -std::cos(Ahead) * Laid.Back, -std::sin(Ahead) * Laid.Back, 0.0, 0.0);
 		float* const F = Out[Number::Fan1];
 		F[0] = static_cast<float>(Laid.Grow);
 		F[3] = static_cast<float>(EyeUp);

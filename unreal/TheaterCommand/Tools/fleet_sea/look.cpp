@@ -227,6 +227,7 @@ namespace
 		std::vector<Turret> Turrets;
 		std::vector<uint32_t> Index;
 		float Long = 100.0f, Beam = 10.0f;
+		std::string Name; // (her model's)
 		std::vector<ShipGunPlaces::Place> Light; // (her light guns' muzzles: "aa.1" and on)
 	};
 	std::vector<std::string> Strings(const std::string& Json, const std::string& Name)
@@ -250,6 +251,7 @@ namespace
 		const size_t At = Json.find("\"" + Name + "\":");
 		return At == std::string::npos ? Else : std::atof(Json.c_str() + At + Name.size() + 3);
 	}
+	bool bEvenShade = false; // "evenshade=1": her corners' shade kept in the corners (ShipFineCore::EvenShade)
 	bool ReadHull(const std::string& Stem, const std::string& Form, Hull& Out)
 	{
 		const std::vector<uint8_t> Packed = Bytes(Stem + "." + Form + ".shp"), Told = Bytes(Stem + ".json");
@@ -260,6 +262,7 @@ namespace
 		uLongf Got = Whole;
 		ShipFineCore::Mesh Mesh;
 		if (uncompress(Raw.data(), &Got, Packed.data() + Head, Packed.size() - Head) != Z_OK || !ShipFineCore::Read(Raw.data(), Raw.size(), Mesh)) { return false; }
+		if (bEvenShade) { ShipFineCore::EvenShade(Mesh); }
 		const std::string Json(Told.begin(), Told.end());
 		ShipFineCore::Paints Paints;
 		for (const std::string& Hex : Strings(Json, "colours"))
@@ -272,11 +275,14 @@ namespace
 		}
 		Paints.Names(Strings(Json, "paint_names"));
 		std::vector<ShipFineCore::Coat> Coats;
-		ShipFineCore::PaintAll(Mesh, Paints, ShipPaintCore::Options(), Coats);
+		ShipPaintCore::Options As;
+		As.bShade = true; // (as FShipFineStore lays it: the file's own shade in her corners)
+		ShipFineCore::PaintAll(Mesh, Paints, As, Coats);
 		std::vector<int> Kinds;
 		for (const std::string& Name : Strings(Json, "paint_names")) { Kinds.push_back(static_cast<int>(ShipGritCore::KindOf(Name))); }
 		Out.Long = static_cast<float>(Value(Json, "length", 100.0));
 		Out.Beam = static_cast<float>(Value(Json, "beam", 10.0));
+		Out.Name = Stem.substr(Stem.find_last_of('/') + 1);
 		for (size_t At = Json.find("\"aa."); At != std::string::npos; At = Json.find("\"aa.", At + 1))
 		{
 			const size_t Opens = Json.find('[', At), Ends = Json.find('}', At), Ways = Json.find("\"facing\"", At), Way = Ways < Ends ? Json.find('[', Ways) : std::string::npos;
@@ -525,12 +531,13 @@ int main(int Argc, char** Argv)
 	}
 	FleetSea::Numbers Nums;
 	FleetSea::NumbersOf(Sea, By, Rows, Columns, Nums);
-	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 0.75 * Sea.Significant());
+	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 1.2 * Sea.Significant()); // (as Battle/FleetSea.cpp)
 	// The ship: Away metres off along the line of sight (or the middle of the picture), her heading, her speed; she has
 	// come a long way, turning a little where "turn" says.
 	const double Away = Ask.Of("away", 600.0), Speed = Ask.Of("speed", 15.0), Aside = Ask.Of("aside", 0.0);
 	const double Head = Ask.Of("heading", 0.0) * Deg, Turn = Ask.Of("turn", 0.0) * Deg;
 	Hull Her;
+	bEvenShade = Ask.Of("evenshade", Ask.Of("sealight", 0.0)) > 0.0; // (with the sea's light, as the game has it)
 	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Ask.Of("mid", Away < 900.0 ? 0.0 : 1.0) > 0.5 ? "mid" : "near", Her);
 	// Her crew: "without=FILE" leaves out of her near form the points the file names (a first and a count a line: the still
 	// figures her modeller stood on her); "men=FILE" stands others on her, who go with her as she rocks and breaks; and
@@ -1043,7 +1050,7 @@ int main(int Argc, char** Argv)
 		{
 			Point& P = Points[static_cast<size_t>(R * (Columns + 1) + K)];
 			const float2 Uv(static_cast<float>(K) / static_cast<float>(Columns), static_cast<float>(R) / static_cast<float>(Rows));
-			P.Rest = Fns.Rest(Uv, Num(FN::Fan0), Num(FN::Fan1));
+			P.Rest = Fns.Rest(Uv, Num(FN::Fan0), Num(FN::Fan1), Num(FN::Foot));
 			const float3 Push = Fns.Push(P.Rest, Fns.Apart(Uv, Num(FN::Fan0), Num(FN::Fan1)), Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Cells), Place[0], Place[1], Place[2], Place[3]);
 			P.At = float3(P.Rest.x + Push.x * Bump, P.Rest.y + Push.y * Bump, Push.z * Bump);
 			P.At.z += Fns.Heaped(float2(P.At.x, P.At.y), Fns.Apart(Uv, Num(FN::Fan0), Num(FN::Fan1)), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Shape0, Shape1);
@@ -1106,10 +1113,13 @@ int main(int Argc, char** Argv)
 
 	// The lamps (the engine's: a paint's light is its colour over pi times the lamp; the shine is GGX with Schlick's share).
 	const float KeyIs = 7.0f * static_cast<float>(Clouds.Day.Sun), AboveIs = 0.72f * static_cast<float>(Clouds.Day.Above / Clouds.Day.Horizon);
-	const float3 Key(KeyIs * 1.06f, KeyIs * 0.97f, KeyIs * 0.80f); // (4,900 K, as the engine whitens it)
+	// ("whiter=1": the 6,500 K that sea battles have had since 25 December, a little warmed by the air, where these pictures
+	// kept the 4,900 K of the first ones, as the engine whitens it)
+	const bool bWhiter = Ask.Of("whiter", 0.0) > 0.0;
+	const float3 Key(KeyIs * (bWhiter ? 1.0f : 1.06f), KeyIs * 0.97f, KeyIs * (bWhiter ? 0.92f : 0.80f));
 	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft, float Sunlit = 1.0f)
 	{
-		const float Nl = std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
+		const float Nl = Sunlit * std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
 		const float3 H = Chip::normalize(Sun + V);
 		const float Nh = std::max(N.x * H.x + N.y * H.y + N.z * H.z, 0.0f), Vh = std::max(V.x * H.x + V.y * H.y + V.z * H.z, 0.0f);
 		const float A = std::max(Roughness * Roughness, 0.002f), A2 = A * A, Dd = (Nh * Nh * (A2 - 1.0f) + 1.0f);
@@ -1274,9 +1284,13 @@ int main(int Argc, char** Argv)
 		White += static_cast<long long>(Whites * 1000.0);
 		Count += Seen;
 	});
+	// "plates=1": the ships' clean paint on its plating, the row "shipplates".
+	const float Plates = static_cast<float>(Ask.Of("plates", 0.0));
+	// "sealight=1": the sea's light on her and the wet along her waterline, the row "shipsealight"; "seanow=" the second of it.
+	const float SeaLit = static_cast<float>(Ask.Of("sealight", 0.0)), SeaNow = static_cast<float>(Ask.Of("seanow", 3.0));
 	// The ship, over the water she stands before (each point's own light). "shadows=1": and the shadows of the ship asked for and
-	// of her men on them both, the sun's own view of them on a square of 4,096 points.
-	constexpr int SunSide = 4096;
+	// of her men on them both, the sun's own view of them on a square of 8,192 points (a point of it is 3 cm on the longest ship).
+	constexpr int SunSide = 8192;
 	struct SunsView
 	{
 		std::vector<float> Near;
@@ -1350,8 +1364,10 @@ int main(int Argc, char** Argv)
 	auto Sunlit = [&](const float3& At, const float3& N)
 	{
 		if (!Shade.bOn) { return 1.0f; }
-		// (a little off the plate it lies on, so that a plate does not shade itself)
-		const float3 P = At + N * 0.05f;
+		// (a little off the plate it lies on, so that a plate does not shade itself: the further, the more it slants from the sun,
+		// for there the points asked round it lie deeper than it does; without that such a wall shows stripes and rows of dashes)
+		const float Face = N.x * Sun.x + N.y * Sun.y + N.z * Sun.z;
+		const float3 P = At + N * (0.02f + 2.9f / Shade.Per * std::sqrt(std::max(0.0f, 1.0f - Face * Face)));
 		const float X = (P.x * Shade.A.x + P.y * Shade.A.y + P.z * Shade.A.z - Shade.X0) * Shade.Per, Y = (P.x * Shade.B.x + P.y * Shade.B.y + P.z * Shade.B.z - Shade.Y0) * Shade.Per;
 		const float Deep = P.x * Sun.x + P.y * Sun.y + P.z * Sun.z + 0.06f;
 		float Lit2 = 0.0f;
@@ -1379,6 +1395,10 @@ int main(int Argc, char** Argv)
 			Of[I].Paint = C2.Paint;
 			See(Of[I]);
 		}
+		const ShipPlateCore::Laid& Laid = ShipPlateCore::Of(Built.Name);
+		const double Keys[3] = { SeaLit * Key.x, SeaLit * Key.y, SeaLit * Key.z };
+		const ShipSeaCore::Four HerLight = ShipSeaCore::LightOf(Keys, Sun.z, Built.Name), HerGlow = ShipSeaCore::GlowOf(Keys, Sun.z, Built.Beam);
+		const ShipPlateCore::Four HerPlates = ShipPlateCore::PlatesOf(Laid, Plates, Built.Long), HerStrakes = ShipPlateCore::StrakesOf(Laid);
 		Every(Bands, [&](int Band)
 		{
 			const int From = High * Band / Bands, To = High * (Band + 1) / Bands;
@@ -1397,15 +1417,48 @@ int main(int Argc, char** Argv)
 					const float3 Clean = A.Paint * Wa + B.Paint * Wb + D.Paint * Wd;
 					float Coat[3] = { Clean.x, Clean.y, Clean.z }, Finish[2] = { 0.6f, 0.4f };
 					const Hull::Corner& First = Built.Corners[Built.Index[K]];
+					const Hull::Corner& Second = Built.Corners[Built.Index[K + 1]];
+					const Hull::Corner& Third = Built.Corners[Built.Index[K + 2]];
+					const float SunOn = bShaded ? Sunlit(At, N) : 1.0f; // (by her side as it is built, before the plating leans it)
+					if (Plates > 0.0f)
+					{
+						// (where the point beside it and the one under it lie on her, over a whole point of the picture)
+						auto RestBy = [&](double Px, double Py)
+						{
+							const double Area = (static_cast<double>(B.X) - A.X) * (static_cast<double>(D.Y) - A.Y) - (static_cast<double>(D.X) - A.X) * (static_cast<double>(B.Y) - A.Y);
+							double Qa = ((B.X - Px) * (D.Y - Py) - (D.X - Px) * (B.Y - Py)) / Area, Qb = ((D.X - Px) * (A.Y - Py) - (A.X - Px) * (D.Y - Py)) / Area, Qd = 1.0 - Qa - Qb;
+							Qa /= A.W; Qb /= B.W; Qd /= D.W;
+							const double Sum = Qa + Qb + Qd;
+							return First.Rest * static_cast<float>(Qa / Sum) + Second.Rest * static_cast<float>(Qb / Sum) + Third.Rest * static_cast<float>(Qd / Sum);
+						};
+						const float3 Rest = First.Rest * Wa + Second.Rest * Wb + Third.Rest * Wd, Faces = Chip::normalize(First.RestFacing * Wa + Second.RestFacing * Wb + Third.RestFacing * Wd);
+						const float3 Dx = RestBy(X + 0.5 + Super, Y + 0.5) - Rest, Dy = RestBy(X + 0.5, Y + 0.5 + Super) - Rest;
+						const float Point3 = 0.1f * static_cast<float>(Super) * std::sqrt(At.x * At.x + At.y * At.y + (static_cast<float>(EyeUp) - At.z) * (static_cast<float>(EyeUp) - At.z)) / static_cast<float>(Scale);
+						const float Foot[3] = { std::max(std::hypot(Dx.x, Dy.x), Point3), std::max(std::hypot(Dx.y, Dy.y), Point3), std::max(std::hypot(Dx.z, Dy.z), Point3) };
+						const int Piece = (First.Group + 1) / 2;
+						const Hull::Turret* House = Piece > 0 && static_cast<size_t>(Piece) <= Built.Turrets.size() ? &Built.Turrets[static_cast<size_t>(Piece) - 1] : nullptr;
+						float Leans[3] = { 0.0f, 0.0f, 0.0f };
+						ScarInk::Plate({ Rest.x - static_cast<float>(House ? House->Pivot[0] : 0.0), Rest.y - static_cast<float>(House ? House->Pivot[1] : 0.0), Rest.z }, { Faces.x, Faces.y, Faces.z }, Foot, Coat, Finish, Leans, First.Kind, Piece, HerPlates, HerStrakes);
+						// (from her own frame into the picture's: a turret's first turned as it is trained)
+						const float Turns = House && std::hypot(First.RestFacing.x, First.RestFacing.y) > 0.3f ? std::atan2(First.Facing.y, First.Facing.x) - std::atan2(First.RestFacing.y, First.RestFacing.x) : 0.0f;
+						const float Lx = Leans[0] * std::cos(Turns) - Leans[1] * std::sin(Turns), Ly = Leans[0] * std::sin(Turns) + Leans[1] * std::cos(Turns);
+						N = Chip::normalize(N + float3(static_cast<float>(Lx * Cx + Ly * Cy), static_cast<float>(Lx * Cy - Ly * Cx), Leans[2]));
+					}
+					float Gives[3] = { 0.0f, 0.0f, 0.0f };
+					if (SeaLit > 0.0f)
+					{
+						const float3 Here = First.At * Wa + Second.At * Wb + Third.At * Wd;
+						const float Far = std::sqrt(At.x * At.x + At.y * At.y + (static_cast<float>(EyeUp) - At.z) * (static_cast<float>(EyeUp) - At.z));
+						ScarInk::Sea({ Here.x, Here.y, Here.z }, { static_cast<float>(N.x * Cx + N.y * Cy), static_cast<float>(N.x * Cy - N.y * Cx), N.z }, { static_cast<float>(Sun.x * Cx + Sun.y * Cy), static_cast<float>(Sun.x * Cy - Sun.y * Cx), Sun.z },
+							Coat, Finish, Gives, First.Kind, Far / static_cast<float>(Scale), 0.5f * Built.Long, HerLight, HerGlow, SeaNow);
+					}
 					if (One.Scars && First.Group == 0)
 					{
-						const Hull::Corner& Second = Built.Corners[Built.Index[K + 1]];
-						const Hull::Corner& Third = Built.Corners[Built.Index[K + 2]];
 						const float3 Rest = First.Rest * Wa + Second.Rest * Wb + Third.Rest * Wd, Faces = First.RestFacing * Wa + Second.RestFacing * Wb + Third.RestFacing * Wd;
 						const float Far = std::sqrt(At.x * At.x + At.y * At.y + (static_cast<float>(EyeUp) - At.z) * (static_cast<float>(EyeUp) - At.z));
 						ScarInk::Lay({ Rest.x, Rest.y, Rest.z }, { Faces.x, Faces.y, Faces.z }, Coat, Finish, First.Kind, Far / static_cast<float>(Scale), 0, *One.Scars);
 					}
-					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(float3(Coat[0], Coat[1], Coat[2]), N, V, Finish[0], Finish[1], bShaded ? Sunlit(At, N) : 1.0f);
+					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(float3(Coat[0], Coat[1], Coat[2]), N, V, Finish[0], Finish[1], 1.0f, SunOn) + float3(Coat[0] * Gives[0], Coat[1] * Gives[1], Coat[2] * Gives[2]);
 				});
 			}
 		});

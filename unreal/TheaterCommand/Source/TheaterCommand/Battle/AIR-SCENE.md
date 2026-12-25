@@ -4105,6 +4105,22 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: `Tools/fx_air_ends`, new: 18 checks, 13 of which the kit fails as it was. A fire put out 2.5 km off: the largest step
    along the trail 0.4 pixels, before 10.6; the fold's 0.2, before 62.9. `Tools/battle_fire/golden-film-off.txt` is made again.
    Look for: a bomber whose crew puts out an engine: the black trail stays, turns white at the engine and thins away.
+   **And item 203, the same smoke at the clouds' base** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of
+   that night trails still ended in a square cut in mid-air, or had a clean gap with two square ends (Midway). Over the clouds'
+   base one effects kit draws and under it another; an aircraft that fell past it (510 m up at Midway, 26 of them in that one
+   battle) was stopped in the first and started anew in the second. The long lengths that outlive the young smoke ended at the last
+   of them, up to 100 m short of the place, and the new ones began past it, so six seconds later there was the gap.
+   - Handed over now (`TrailTake`, `AAirBattle::HandTrail`): the kit it leaves closes its smoke with the next piece that falls
+     due, and the kit it comes to reaches back to that very piece, as wide, dark and old. It has to be a piece that falls due by
+     itself: one laid just for this, a metre past the last, left a notch.
+   - What it left behind hears how it goes on (`TrailTell`): cut shorter as the fall gathers speed, and frayed with it at its end.
+   - A trail stopped and lit again in one moment (an aircraft that smokes begins to fall) goes on; before, it left a gap too.
+   - A stopped trail's filmed pieces thin with its strip; before, a loose tuft of them hung past its end.
+   Off: -TheaterAirOldTrailEnds (the clouds' base as before; the last two are faults of the kit and have no switch). The log
+   says it once a battle: "a trail of smoke passes the clouds' base".
+   Tests: `Tools/fx_air_ends`, 34 checks and the scene's side: no gap and no step where it passed, for fire, smoke and streak.
+   Look for: Midway, aircraft falling to the sea: each black trail one line from where she was hit to where she is, thinning away
+   at its old end. Wrong: a gap about 500 m up, a square end, a darker band where it passed.
 142. **Wheeler Field under the American take-off** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no
    asset). The Mac's night of 24 December, Oahu: the Warhawks took off over bare golden hills. Items 121 and 127 lay a field only
    over a country the painter painted; a stage's land is a mesh, a point every 150 m, made to be seen from the raid's height.
@@ -4487,6 +4503,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    says which: "Stage: the breaking waves of many sizes ..., torn into foam" or "whole: M_StageSea was made before it could".
    Tests: air_caps_test (the material's own sums over 300 m of sea: a third as many great white places, twice as many small ones; the
    names of its numbers against Tools/build_content.py). Picture: 18 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   (Low over the sea the torn ones still stood as scraps of paper on the Mac: item 178 has them now.)
    Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
    flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
    camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.
@@ -4795,6 +4812,28 @@ with what they send (nothing of it is in any recording today, so every golden st
    before); Tools/fx_air_ends (the trail drawn: thinner every second, nothing left hanging).
    Look for: over Bremen, a bomber that drops back with an engine out: dark smoke for half a minute, then puffs, then clean air behind a propeller that stands still. Wrong: smoke cut off all at
    once, a clean engine whose propeller spins on, a propeller that stops while its engine still burns, or an engine that comes back to life.
+176. **Crews who bail out** (release 2, 25 December 2026; the owner: "remember parachutes and realistic graphics if they can bail out"). What was wrong: a parachute appeared in the air under a falling aircraft, a
+   cone on a stick, 1.6 s later open, and was gone as it touched the ground. How many get out and when each canopy opens is the battle's, and stays so. Now each is a man (AirShow::Show::SetBail,
+   Battle/AirBail.h, no engine lines in it):
+   - **his way out**: a fighter's pilot and a carrier plane's crew climb out of the seat and go over the side, the hood gone first; a heavy bomber's men by the nose hatch, the bomb bay, the side door and
+     the tail hatch, a two-engined one's by the floor, the nose and the side, one after another, each hatch's door off with the first. He goes at her speed, is slowed by the air as a man is, turns over
+     as he falls, and passes her tail wide of it, however she spins;
+   - **his canopy**: he pulls after a free fall of 0.6 to 2.3 air seconds; the silk streams out in half a second, fills from the crown in 0.8, squids and springs, and is full on the battle's own
+     moment, to the frame, with the crack of it there; it swings him, less and less, and carries him with the smoke's wind at 6 to 10 m/s down;
+   - **down**: on land he folds at the knees and the silk falls over downwind; in the sea it spreads on the water beside a man in a yellow vest. Seen for 150 air s;
+   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 6,000 triangles within
+     60 m, 1,400 at 400 m, 480 at 1.2 km and 100 far off, all in the one mesh of small things.
+   Mended the same day (found by the thread "Make air battles grand and epic"): tan patches like windows stood in a canopy for the half second it filled. Which side of the silk is seen was asked by the way
+   from the hem's middle, wrong wherever the silk looks down or folds in; now the order of its points gives it, all over. Within 60 m the canopy has 18 rings, no longer 10, so its top is round.
+   A man too near the ground for an open canopy leaves sooner, and from under 100 m is not shown: nobody is ever seen to come to harm, as before. Looks only; the dice are thrown as they were, so every
+   aircraft, hit and fire goes as before. The crews' radio counts him for the aircraft he left (Thing::Man.From), no longer for the nearest falling one.
+   Off: -TheaterAirOldChutes (as before, to the byte). The log: "Air battle: crews who bail out leave by their own hatches and come down under parachutes that stream out and fill".
+   New content: none; TC_REBUILD: nothing.
+   Tests: Tools/air_bail/run.sh (Bremen, Midway, Oahu: off to the byte; as many men as the battle lets out, each full canopy on its moment, none down without one, 2 m or more from her tail; the same
+   way at 15 frames a second as at 120; every point and facing of what is drawn).
+   Look for: over Bremen, a B-17 going down with a string of men behind her, and their canopies opening one by one. Wrong: a man who stands still in the air, one who goes through her wing or tail, a
+   canopy black on the sunlit side or see-through from one side, lines that do not meet the silk or the man, a parachute that pops from nothing to full, or fewer pictures a second than with
+   -TheaterAirOldChutes.
 177. **Smoke comes out of a ship's own openings** (release 2, 25 December 2026; the owner, of the clip of a struck carrier: "Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the
    ship"). What was wrong: each hit smoked from its hole in the deck alone, and a carrier lost to fire had flames at places on her side that the effects kit chose by chance, on blank plate. Now:
    - **where**: the sea battles' table (SEA-STRUCK.md, Battle/ShipOpenings, Content/Data/Battle/ship-openings.json) has every porthole, door, casemate, hangar shutter, hangar end and lift of the 44 finer
@@ -4813,3 +4852,298 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, a carrier struck by a bomb: within five seconds smoke rolls out of the shutters along her hangar and from under the after end of her flight deck, with fire behind it. Wrong: smoke
    that starts on blank plate, a puff cut off along a straight line where it meets her side, smoke coming up through the flight deck, a glowing disc in an opening, or fewer pictures a second than
    with -TheaterAirNoHullSmoke.
+180. **Straight into the fight** (release 2, 25 December 2026; the row `flyStraightIn`, shipped ON; it needs `flyTimeCut`). Brian, 03:47Z: "i dont
+   like the minute later count down before the battle", "it is just a waste of time". What stood there: the opening film ran out, its
+   camera glided 2.5 s to the strategy view, and then item 116's black stood with the raid's title and THE FORMATIONS CLOSE · 1 MINUTE
+   LATER, 2 MINUTES LATER until they met: 4.0 s on the Mac on 23 December, 5 to 8 s over ten recordings, 9 to 12 s from the film's last picture to the fight.
+   Now the film goes dark over its own last quarter second, or the quarter second after a key (`AAirBattle::FilmCuts`); under the black the film is put away with
+   no glide (`FilmStep`) and the same battle seconds are flown as fast as the machine can, 30 ms of them a frame (`StraightOn`:
+   steps of 0.8 battle s, of 0.2 once the rules, a second ahead, say they meet); it stays dark until frames come quickly again, 0.12 s of them, never
+   past 1 s, and lifts over half a second at his own pace, the camera put on the fight and not swept to it. No title, no words, no count. The flight home
+   goes the same way. Of the effects of hidden steps only what begins, ends or stays is played (`AirDesk::KeepLasting`), so no minute of flak
+   sounds in one bang. The old fast run is never seen, the results are the same, and with the row off everything is item 116's to the byte.
+   Whoever lays something along a flight frame by frame (the contrails) finds steps of up to 1.6 air seconds inside one frame: hook it in after `S.Show.Advance`
+   in `StraightOn` too.
+   Tests: `air_straight_in_test` (the blink's law; ten recordings from the film to the end with the row off and on: 0.9 to 1.6 s from the film to the
+   fight, nothing in view past his pace, the same aircraft fallen, the meeting not flown past; what a hidden step leaves; the scene's side);
+   Tools/air_screen draws it (rows=flyStraightIn, film, cut=, lift=).
+   Off: -TheaterAirNoStraightIn, or the Battle rules card. In a run nobody watches: -TheaterAirTimeCut with it. The log: "Air battle: a cut ends: 10.1
+   air minutes flown behind the black in 0.9 real seconds".
+   Look for: a live raid of his own, once with the film let run out and once ended with a key: a blink, then both formations in the picture
+   and the fight on. Wrong: a jerk or a half-built picture as the black lifts, the camera sweeping across the country, a bang of many shells at once, or a black that stands for more than two seconds.
+178. **Waves that break like waves** (release 2, 25 December 2026; Battle/AirBreakers.h, AirCaps.h, `AAirStage::AirWaves`). What was wrong, on the MacBook Air's Midway of 24 December, low over the sea: the breaking waves
+   lay on the water like scraps of torn paper, item 159 or not. The whitecaps' picture that every stage reads (SeaFace::MakeFoam) paints a wave as an oval of one white with a cut edge; tearing it with the lace only made
+   smaller scraps with cut edges. Now an air battle has a picture of its own, painted once as its stage is raised (1,024 points for 160 m, some 0.15 s):
+   - each wave is a **crest** that bows across the wind, thick where it topples, patchy along it, a long one breaking in lengths; its front is the only quick edge it has;
+   - **behind it** foam lies in strands that thin out up the wind to nothing;
+   - most are 1 to 3 m wide and faint, a few up to 12 m; a crest is a shade off white, and the foam it leaves has the water's own colour, paler.
+   The material is the same and so are its sums: a crest still runs, goes dull and leaves its foam as in item 159, and far off they turn to faint flecks. The lace tears them only a quarter as much.
+   Pearl Harbor's and Midway's set pieces and the sea battles keep theirs.
+   Off: -TheaterAirCutCaps (item 159's torn ones), -TheaterAirOldCaps (the sea as made). The log: "Stage: the breaking waves' own picture painted in N ms" and "Stage: each breaking wave a crest with its foam behind it".
+   New content: none; TC_REBUILD: nothing of its own (with a sea made before 24 December they are whole, and still no chips).
+   Tests: air_caps_test (the picture: the same each time, foam behind each crest and none before it, no two waves touching, no seam; the material's sums over 300 m of sea: each white crest in more than twice the pale foam
+   a torn chip had, no more of the sea white; every name against Tools/build_content.py). Picture 32 in /mnt/project-files/air-raid-looks-1224/, tool sea-waves-tool beside it.
+   Look for: at Midway, along the camera over the wave tops, small curved crests with a soft tail, here and there a big one. Wrong: a white patch with a cut edge all round, round dots in rows, a tail on the side the wind
+   blows to, or fewer pictures a second over open sea than with -TheaterAirCutCaps.
+179. **Engine smoke that rolls, and a flame that starts as a tongue** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics"). What was wrong, on the drawing table's film of a crew
+   that bails out: only a burning engine's smoke came from the filmed pictures. A smoking or dead engine's was still a soft strip, and seen from ahead of her, as the chasing camera sees it, a comb of grey spikes;
+   every aircraft's old smoke was a rope of soft balls; and near by (item 185's camera, 45 m) the flame began at the engine with a straight bright edge, like a strip cut from paper, over a pale disc. Now, in one recipe
+   laid over the others (Content/Effects/battle-fx-air-enginesmoke.json) and only where filmed fires are on:
+   - **a smoking engine, a leaking one, a dead one** (smoke, oil, streak, spent, doused) trail the same filmed billows as a fire, from the engine on, brown grey or nearly black by the kind;
+   - **old smoke** of every kind that burns or smokes hangs in filmed lumps, fading in from 28 pixels wide, and a length of it that points at the eye is one soft round (LayRound), not a dash;
+   - **the flame** begins narrow and thin over a slim yellow heart and is at its full strength some 2.5 m on (film_tongue, Battle::LayStream); the loose soft balls at its tips are gone.
+     A burning tank's flame, 20 m and longer, was a pipe with square shoulders 7 m behind the engine at first: it is a short flame at the root now, with the long one widening out of it (Battle::FilmStreams, Bit::TongueLong; picture 37).
+   A holed radiator's white vapour is as it was: filmed, it was a rope.
+   Cost: over the three recordings on average fewer pieces than before (Bremen 144 to 141, Midway 70 to 65, Oahu 34 to 26) and a little less time; one aircraft that only smokes has some 170 where it had 100.
+   Off: -TheaterAirOldEngineSmoke (as before, to the byte). The log: "Air battle: the smoke of hit engines and old smoke rolls and hangs as filmed smoke". New content: that recipe; TC_REBUILD: nothing.
+   Tests: air_engine_smoke_test (from ahead no spikes where there were 47 to 139; no soft strip at the engine; no soft balls; the flame's root; the pieces; without filmed fires soft pieces alone; vapour to the byte).
+   Pictures 34 and 35 in /mnt/project-files/air-raid-looks-1224/, tool bail-out-tool beside them.
+   Look for: at Bremen, a B-17 with a dead engine seen from ahead and beside: smoke that rolls off the nacelle and thins out behind her. Wrong: spikes or a comb behind an aircraft that comes toward the camera, a chain of
+   discs, a gap between the engine and its smoke, a yellow ball hanging off a burning engine, or fewer pictures a second than with -TheaterAirOldEngineSmoke.
+190. **Each picture of the ground under a name of its own** (release 2, 25 December 2026; items 180 to 185 are on other branches; found and mended by the Mac update manager on the MacBook Air's own flights). What was wrong: at the take-off the ground between
+   the airfield's fine picture and the woods was black. Its three pictures were all called AirHomePicture_0: a free name was asked of the battle, while the pictures are kept in the transient package, and the engine drops
+   the number a name ends in, so each was made over the one before while its sheet still wore it. The country's own three (AirLandPicture) had the same fault, so craters and scorched ground went into the wrong one, and
+   so had the flags of a stage's ships. The free name is asked for in the package that keeps the picture now. A fault mended: no switch, and nothing to rebuild with TC_REBUILD.
+   Tests: tests/air-picture-names-r2.test.ts (every Battle/Air*.cpp: no picture kept in the transient package with a name asked for elsewhere).
+   Look for: green or snowy fields right up to the woods at the take-off; at Bremen, craters and scorched ground where the bombs fell; each ship's own flag at Midway. Wrong: black ground, or the log's "waiting for resource
+   cleanup" on a picture of the air battle's.
+191. **An aircraft that crashes burns** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics"). What was wrong: a heavy bomber flown into the ground was a 250 kg bomb's ring of painted
+   spikes, a ball of fire for half a second, then one tall yellow flame like a candle's with no smoke over it, for 1,600 of the kit's pieces; one that went into the sea alight left nothing but a splash. Now, in one recipe
+   laid on the ground's kit (Content/Effects/battle-fx-air-crash.json; `TheaterFx::Battle::AirCrash`, `FBattleEffects::AirCrash`, `AAirBattle::WreckBurns`) and only where the ground's filmed fire is on (row flyGroundFire):
+   - **her petrol** goes up in rolling balls along the way she was going, one where she struck and two smaller ones on from it, with earth thrown up ahead of her and scraps flung on past, some alight;
+   - **her wreck** lies in flames under a black column that leans down the wind: a heavy for 240 seconds of the battle's clock, a fighter for 110. She leaves a crater on the painted country;
+   - **a fighter** is about half as wide as a heavy and her smoke thinner; **a wing or a tail** (8 m and more) throws earth and burns 45 s; a smaller scrap is a puff of dust; a **belly landing** is dust along her slide, no fire;
+   - **in a river** she goes up out of a column of water; **in the sea** only one that came down alight (AirShow's Fx::Text "fire" on the Splash): her petrol burns on the water for 70 s, a fighter's 40.
+   At most eight heavies and six smaller wrecks burn at once; the next puts the oldest out, and its smoke stands on. Rule 13's ball is wider, for these roll on and climb.
+   Cost: a heavy some 100 pieces at most where she had 1,600; 25 bombers and 34 smaller wrecks in five minutes at most 1,110 together, of the kit's 3,000.
+   Off: -TheaterAirOldCrash (as before, to the byte), or without filmed fire. The log: "Air battle: an aircraft that crashes goes up in burning petrol and lies burning under her own smoke". New content: that recipe;
+   TC_REBUILD: nothing. In the same head: the soft strip of dark smoke with a square end under a burning engine's flame, seen from 45 m by item 185's camera, is gone (item 179's switch).
+   Tests: air_crash_test (along her way; the pieces; each kind; how it ends; a hard day's wrecks in the kit's room; off to the byte; no number that is none; the scene's side), air_engine_smoke_test (no such strip).
+   Picture 36 in /mnt/project-files/air-raid-looks-1224/, tool crash-tool beside it.
+   Look for: at Bremen, a bomber that goes down: a rolling ball of fire on along her way, then a wreck in flames under a tall black column, still there minutes later; from the bombers' height a few thin black columns with a spark at
+   the foot. At Midway, a plane that falls burning: fire on the water where she went in. Wrong: painted spikes, a lone candle's flame, grey balls, fire on a belly landing, a fire that hangs over the sea or the ground, or fewer pictures a
+   second as one strikes than with -TheaterAirOldCrash.
+190a. **Distant aircraft keep their paint** (release 2, 25 December 2026; the row "Paint on distant aircraft", flyFarPaint, ON since
+   Brian's pick "Add all three", 25 December, and off again if the Mac shows it wrong or slow; Battle/AirFar.h, AirBattleFar.inl,
+   tools/plane-skins/far.py, Content/Models/Hull/Far; Brian: "find ways to make the graphics in the
+   game better but also removing waste"). What was wrong: past 300 m a painted aircraft (items 120 and 125) fell to her model file's far shape,
+   one flat colour a point: her camouflage, wear and panel lines went out at once. And that far shape has more triangles than the painted
+   level drawn nearer in: a Stuka some 12,000 at 300 m, where close to she has 4,839 on her third level. In a raid nearly every aircraft is past 300 m.
+   Now, for the new B-17 and every type with a pack:
+   - **her own painted skin, taken further down**, three levels, from 300, 700 and 1,500 m: the Stuka 1,807, 914 and 405 triangles, the Bf 109
+     982, 524 and 225, the Wellington 3,374, 1,567 and 803, the new B-17 9,876, 5,027 and 2,834. A skin taken down shrinks, so each is let out
+     again until it reaches as far as she does; no level is more than two pixels short of her outline. Panes are painted on, dark;
+   - **her stars, number and group's colours** are laid on each level by themselves (AirFar::Make), on a thread of the painters', in bigger pieces
+     the farther it is. On a skin this coarse a smoothed facing says little: paint is laid by the way each triangle faces;
+   - **copies**: one mesh a shape and level, and one of her airscrews' haze (out to 1,500 m, as before). How worn she is goes with her copy as
+     six numbers, so nothing changes at 300 m but how fine she is. M_AirHullFar and M_AirHullFarInk are M_AirHull's sums without her rivets'
+     relief and the chips' edges, which are under a pixel there.
+   Two things a copy cannot show: a stopped airscrew's blades (her own mesh shows them, with nothing else of her on it) and the holes in one
+   that has been hit (she stays close to out to 450 m). Until her paint there is laid, or where anything of it is missing, she is drawn as
+   before; the light shape (item AS1's, from 1,500 m) is not used for a painted one.
+   Found on the way, mended only with the row on: under a narrow lens the light shape's distance moved the wrong way, so that a zoomed eye saw
+   the plainest shape nearer than the open one did.
+   Off: the row, or -TheaterAirNoFarPaint; for a run on: -TheaterAirFarPaint. TC_REBUILD: nothing (M_AirHullFar and M_AirHullFarInk are made when
+   missing). M_AirHull and M_AirHullInk ask by default for three small blank sheets (AirBlank_A) in place of the B-17's three of 4,096, so that
+   loading either no longer loads those; TC_REBUILD=M_AirHull,M_AirHullInk makes them so, but brings every aircraft's sheets in again and takes
+   minutes: it can wait for a day when they are made anyway. The log: "Air battle: paint on distant aircraft: on", then for each
+   shape "9876 triangles from 300 m, 5027 from 700 m and 2834 from 1500 m, with its markings (its far shape in plain paint: 15947)" (more
+   by her markings than the numbers above). NOT compiled in the cloud.
+   Parts, for tc.Speed.ProbeHide and the bills: AirPlaneFar0, AirPlaneFar1, AirPlaneFar2, AirPlaneFarHaze.
+   Tests: air_far_test (every pack: outline, panes, a star on each side of each wing, levels, the scene's side), air_hull_material.py (the two materials
+   against the near one's sums). Against the real painted aircraft seen from as far, by a plain renderer, mean difference of 255 over her:
+   at 300 m the B-17 21.6 before and 2.9 now, the Bf 109 24.3 and 5.0; at 700 m 19.6 and 4.0, 17.9 and 6.0; past 1,500 m about even.
+   Look for: a bomber stream whose far aircraft are as worn and as different from each other as the near ones, and no change of
+   colour as one passes 300 m. Wrong: a star that flickers or shows through a wing, a gap in an outline, an aircraft that turns lighter or
+   darker or glossier at 300, 700 or 1,500 m, or airscrews that vanish at 300 m. In the first battle after it is switched on, short stops as
+   its new paints are first seen are the engine making them ready, once.
+192. **What a round leaves on the aircraft it strikes** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics", and of planes that are hit: "i like the debris coming off the planes when
+   hit"). What was wrong: a 20 mm shell was a painted star of three points, then a soft black blob shaped like a spade and a round clod or two; a machine gun's round one white chip, near by a paper cut-out. Now, in one recipe
+   laid on the air battle's kits (Content/Effects/battle-fx-air-strike.json; `TheaterFx::Battle::StrikeFilm`) and only where the kit has a filmed fire on:
+   - **a shell** bursts in a white flash and a torn ball of fire a metre or two across, out in a blink, whose smoke stays hanging where she was struck while she flies on out of it; the hole trails grey smoke for a quarter to
+     half a second; sparks fly; and two to five torn sheets of her skin turn over and glint as they fall behind;
+   - **a bullet or a flak splinter** is a glowing spark with a wisp of pale smoke, now and then a spark or a flake of paint;
+   - **a ship's 25 and 40 mm shells** burst as shells do. Before, they struck as bullets, for the kit has no row of its own for them.
+   When, where and how often a round strikes is the battle's, as before; so are the marks on her skin, the spray of oil or fuel out of the hole (flyOilFilm) and the sound.
+   Cost: a shell some 18 pieces at most near by where it had 10, from 450 m off three; over Bremen's whole raid, seen from beside a bomber that is struck seven times, 143 pieces on average against 142 and at most 622 against 618.
+   Off: -TheaterAirOldStrikes (as before, to the byte), or without filmed fire. The log: "Air battle: a shell that strikes an aircraft bursts in fire and torn smoke and tears off her skin". New content: that recipe; TC_REBUILD: nothing.
+   Tests: air_strike_test (left behind and never ahead of her; the hole's smoke; her skin; each kind of round; from far off; a long fight; off to the byte; no number that is none; the scene's side).
+   Picture 38 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, a B-17 with a fighter behind her: a flash on her wing, a ball of fire that is smoke before it is past her tail, thin grey smoke out of the hole, bits of metal that glint. At Midway, a bomber in the ships' fire
+   struck by the same bursts. Wrong: a star of points, a black spade, a ball of fire that flies along with her, a white chip, sheets of metal as large as a door, or fewer pictures a second than with -TheaterAirOldStrikes.
+193. **Sunlight on an aircraft's smoke** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics"). What was wrong: the filmed smoke of item 179 has light from the side, from above
+   and from behind it, but none from behind the eye, so with the sun at the camera's back, or level with the smoke, a trail was one flat grey from edge to edge. Now every point of a billow is lit by the way it faces, as round
+   as a barrel across the trail and half as round along it: up to half as bright again on the sun's side, down to a third in its own shadow, a little light from the sky on top (`game.smoke_form` in
+   Content/Effects/battle-fx-air-enginesmoke.json; `TheaterFx::Battle::FormGain`). An old length's lumps come in before its billows have thinned (`old_lumps_from`), so that it never shows as a flat bar between them.
+   Only aircraft's smoke: the ships', the city's and the bursts' are as they were.
+   **Mended with it, in every trail**: when the near end of a long old length lay beside the eye, faded to nothing, and its far end was in sight, its strength was shared by nothing and the whole length was one solid dark block
+   from the picture's edge inwards (30 of 6,800 looks beside one bomber over Bremen, 85 of 6,500 at Midway). This part has no switch.
+   Cost: over Bremen and Midway as many pieces on average as before, give or take one, at most 465 against 447 beside a bomber hit hard.
+   Off: -TheaterAirOldEngineSmoke (with all of item 179; the solid block stays mended). New content: none, two keys in that recipe; TC_REBUILD: nothing.
+   Tests: air_engine_smoke_test, part F (the sun's side brighter than the shadow's; a lit top and a dark underside, level beside it; of as many pieces; 160 looks beside an old trail, no solid block).
+   Bremen and Midway with the keys taken out are the same to the byte as at 5293438e6, but for the looks that had the block.
+   Picture 39 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, a B-17 with a dead engine, seen from beside or above: smoke with a lit upper side and a dark lower one, rolling. Wrong: smoke black all over with the sun behind the camera, pale as steam, or a line where
+   light and dark meet along the whole trail.
+194. **Torn cloud and small clouds** (release 2, 25 December 2026; the Mac's own pictures of that night: "one ragged white column at the right, like cotton wool"). What was wrong: a scrap of cloud in the break over the target
+   (item 168) was four sheets, each a third to a half solid, that lay over each other as plates with cut edges; seen along the wind they stood one behind the other as a white column. And the small clouds at sea were pressed flat over a
+   solid dark base: saucers on plates, one like the next, in rows before the big ones. Now, only with the real-looking clouds' sheet:
+   - **a scrap** is nine sheets of mixed sizes, 5 to 14 hundredths solid, wider apart, so that they only add up in its middle; all nine in a line hide half of what is behind them;
+   - **a small cloud's** body is domed, its base narrower and half see-through.
+   Each cloud stands where it did, as wide and as tall, of as many lumps; a scrap has five more. The big ones are untouched.
+   Off: -TheaterAirOldClouds (as before, to the byte; it takes all of item 164's clouds with it). TC_REBUILD: nothing.
+   Tests: air_noon_ground_test (the scraps; the small ones over 20 skies), air_sky_chip_test (the graphics chip draws what the painter draws), air_show_test.
+   Picture 40 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, over the city, thin torn wisps with the streets showing through; at Midway, small round clouds between the big ones. Wrong: a white column or plate over the city, a flat dark lens under a small cloud.
+195. **Bomb craters** (release 2, 25 December 2026; the Mac's own pictures of that night, the square at Bremen). What was wrong: every bomb left the same round dark spot in a round ring, so a stick of bombs was a row of like
+   ovals, and where several fell together the ground went black. Now each hole is torn its own way (`Painter::Crater`, asked for by `AirLand::Place::bCraters`): of another size and outline, some longer than wide, a few metres off its
+   stick's line; earth thrown out in tongues and clods, or, among houses, the pale rubble of the walls it brought down; the low sun on the heap's near side and on the pit's far wall. The near picture and the finer one over the
+   town have the same hole. Where the bombs fall, their bursts and fires are the battle's, as before.
+   Cost: 0.17 ms a bomb on the finer picture here.
+   Off: -TheaterAirOldCraters (as before, to the byte). TC_REBUILD: nothing; new content: none.
+   Tests: air_crater_test (Tools/air_ground/run.sh): the older one to the byte; 200 bombs, 200 craters; its light; many on one spot; in two pictures; its box; its cost; the scene's side.
+   Picture 41 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, after the bombs: torn holes with pale rubble round them, no two alike. Wrong: rows of like ovals, a black patch, a crater on the river.
+196. **Ships that make way** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night, a carrier at Midway standing on the sea as if parked). What was wrong: the
+   rules give a ship one place for the whole battle, for the bombs are aimed at it, and she was drawn there with still water round her. Now every ship on the open sea has a wave at her bow, white water along her sides and a wake about
+   a kilometre long behind her in one slow curve, all of them the same way, and the foam runs aft past her (`Battle/AirWakes.h`; laid by `Battle/SeaFoam.h` and drawn with M_SeaFoam, both the sea battles' own and untouched). She stays
+   where the battle has her: the water goes by. Warships 25 knots, a submarine 16, a merchant 10.
+   - a bomb costs her a fifth of her speed, a torpedo nearly half, over a minute, and her wake shortens and thins with it; one the battle keeps afloat goes on at a third of her speed at the least;
+   - one that is lost stops within a minute and a half (within half a minute where she blows up), and the last of her wake runs out astern and fades.
+   Her speed is for the water alone: nothing in the battle asks for it. None in a harbour, a dock or on a stage of a harbour (Pearl, Oahu); none for the sea battles, whose ships steam and have their own.
+   Cost: all 20 ships of Midway 3,100 to 4,900 points in one sheet, 0.3 to 0.5 ms here to lay, and laid again only when the water has gone by about a point of the picture (every frame beside a ship, some twice a second from 3 km up at x1).
+   Off: -TheaterAirNoWakes (as before). Without M_SeaFoam: none, and the log says so. The log: "Air battle: ships at sea make bow waves and wakes". New content: none; TC_REBUILD: nothing where the row seafoam's M_SeaFoam is built.
+   Tests: air_wakes_test (her way at any run of frames; struck, lost, wound back; the recorded fleet with its foam; the scene's side).
+   Picture 42 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, from the dive bombers' height, white lines behind every ship; low beside a carrier, a torn white wave at her bow; the burning ones without. Wrong: foam that slides over a ship's deck, a wake with a cut edge, foam seen
+   through a cloud below the camera, foam brighter than the breaking waves, or one that stutters aft in steps.
+197. **Hills and valleys of cloud** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night, the raids on Bremen and the Rhineland). What was wrong: the deck
+   under the bombers was one flat lid whose tiles all had the same light, 218 to 240 of 255 on the Mac: a white sheet, on which the battle's grade left nothing to see. Now its tiles stand on slow swells along the wind with heaps 2.2 km
+   and lumps 1.1 km across on them (`Hills` in Battle/AirSky.cpp, asked for by `AirSky::Placing::bHills`), up to 420 m from hollow to crown or 0.38 of the deck's thickness, and each has the sun its place has: a crown's near side white, its
+   far side and the hollow behind it blue. The winter sun over Germany stands 13 degrees up, so the shade is long; under a high sun it is less. Four tiles in five have a lump on them, one in five before.
+   Every tile lies where it did, as wide and as thick: the same gaps, the same hole over the target, the same shade on the ground. The far sheet that carries the deck on to the horizon is a fifth less bright, as its tiles are taken
+   together (`Field::HillsMean`). The sky over it is untouched. By day only; the land and sea battles' decks never ask for it.
+   Cost: about 17 in 100 more lumps of cloud in the picture (1,310 against 1,104 at Bremen), laid once; no new points sent, no change to the text the graphics chip runs.
+   Off: -TheaterAirFlatDeck (as before, to the byte); -TheaterAirOldClouds takes it too. The log: "Air battle: the deck has hills and valleys, the sun on their near sides". New content: none; TC_REBUILD: nothing.
+   Tests: air_noon_ground_test (36 skies: the tiles' places, the deck's room, the light toward and away from the sun, the laid square's edge, the lumps drawn, the scene's side); air_sky_chip_test (the graphics chip draws them as the painter does).
+   Picture 43 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
+   Look for: at Bremen, from the bombers' height, rows of white crowns with blue hollows between them. Wrong: single tiles that stand out like tiles, a hard line where the far sheet begins, hollows as dark as the ground in the gaps.
+198. **Cloud out to the horizon** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night). What was wrong: the deck's tiles end 14 to 20 km from the eye, and past them it went
+   on as one plain sheet, a blank white band a fifth of the picture high between the clouds and the sky. Now the hills and hollows of item 197 go on over that sheet from 14 km out to 80, thinning from 30: two flat rings round the eye
+   (`AAirBattle::LayDeckTops`), the cloud and over it the sun on it, in the drawn tiles' two paints. Each has one picture of the whole laid square from above (`AirSky::FarTopsOf`, 512 dots a side, 86 m a dot), which repeats as the
+   square does; so what is seen far off is what the tiles show when the eye gets there, the broad breaks and the hole over the target too. Small gaps are closed in it: from low over them a cloud's height hides the gap behind it.
+   The plain sheet stays under it and goes on alone past 80 km into the haze. The rings move with the eye 60 m at a time, and the picture stays where it is over the ground. Seen from over the deck alone; from under it all is as before.
+   Cost: the pictures are painted once a battle on the painters' threads, 0.08 s here, and shown when they are done (a picture run waits for them); 1,584 triangles each; two more see-through layers over the band past 14 km; 2.8 MB.
+   Off: -TheaterAirPlainFarDeck (as before); gone with the hills too (-TheaterAirFlatDeck, -TheaterAirOldClouds). By day only, never in the land or sea battles. The log: "Air battle: the deck's hills go on past the drawn tiles".
+   New content: none (it draws with M_Cloud); TC_REBUILD: nothing.
+   Tests: air_noon_ground_test (8 skies: sunny where the tiles are sunny, blue where they are in shade, open where the break is, no line where it repeats, the scene's side).
+   Picture 44 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
+   Look for: at Bremen, from the bombers' height, cloud that rolls on to the horizon. Wrong: a pattern that slides or stutters as the eye moves, a ring round the eye where it begins, stripes that shimmer, tops seen from under the deck.
+
+181. **A trail from every engine** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "how about vapor trails for bombers at high levels", "make it
+   realistic and cinimatic feeling"; the row "flyGrandTrails", "Vapor trails from every engine"). (Items 174 to 180 are two other threads' and come with their branches.) The kit's contrails (item 64)
+   are a strip a piece in a room of 2,000, made for a few fighters: a box of 48 bombers with kilometres of trail behind each would want tens of thousands. Here a trail is the line of places its aircraft
+   has been, and one ribbon is drawn through them (Battle/AirVapour, engine-free; Battle/AirBattleVapour.cpp puts it in the scene).
+   - **Calm, so that the aircraft are what the eye goes to** (the owner of the first ones, 25 December 2026, 13:49Z: "i think the vapor trails are cool but kinda distracting"). The first ones were four hard, solid
+     white lines an aircraft, whole 50 m behind her: a box of dark bombers sat on a wall of white. Now each trail is seen through (Look::Ice, 0.18 of a solid one), has no edge (the chip's Body), begins 45 to 80 m behind the
+     engine and is whole only 320 m farther on, thins out from an eighth of its life on, and a raid of more than twelve bombers shares the white of twelve among them (Look::Crowd, Trails::Share: each has by the root of
+     their number less, 0.5 at 48).
+   - Each engine draws a thin line, no two alike in where they begin and how much is in them. Within some 350 m the lines of each wing are drawn into that wing's tip vortex, four become two; within one kilometre
+     the two run together into one lumpy band that spreads, sinks some 65 m and wanders with the air. It hangs 28 air seconds in dry air, 60 in damp (the day's cloud cover), four to five kilometres behind a B-17.
+   - A fighter leaves one line, and it stays where he flew: turns stand in the sky as curls.
+   - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls, and thins out there the longer the air has had it.
+   - It is lit as a round thing, in its material alone (M_AirVapour, unlit, two-sided; Battle/AirVapourChip.inl is its text, and the cloud's test runs the same): bright toward the sun, blue in the shade,
+     burning white where the eye looks toward the sun through it. Near the eye, where it is dense, its lumps stand out as on a rope, the side away from the sun is dark and the seam between
+     two lines darker still; far off, where it is thin, that evens out. Its lumps are a sheet made by arithmetic at the first battle that needs it (256 by 1,024): no picture in the repository.
+   - The whole sky's trails are one mesh of one section, at most 9,000 quads (up to 2,300 over Bremen), laid each frame on a worker thread between Draw and the frame's end: 0.2 to 0.8 ms a frame there on the average, 2 at the most
+     in the cloud, 0.04 ms on the game's own thread. The Mac's price is not known yet.
+   - Near the eye it fades (from 55 m), so that no trail is ever a sheet over the lens (item 150).
+   - It forms at the day's own trail height, as before (AirFeed::TrailHeight: 4,600 m over north Germany in winter, 7,600 in summer), and nowhere lower.
+   It needs flyVapour on, and M_AirVapour, which Tools/build_content.sh makes where it is missing (TC_REBUILD: nothing the first time, M_AirVapour after a change of its text, as on 25 December 14:00Z; no Mac had it before that). Without the material the log says so and
+   the kit's contrails are drawn. With the row on the kit's are not drawn as well. Off: -TheaterAirNoGrandTrails (item 64's contrails, to the byte). For a run: -TheaterAirGrandTrails.
+   To try by eye: tc.Battle.TrailBright and tc.Battle.TrailThick (1 as drawn).
+   **Trap for whoever flies the show in a loop of its own** (item 180's StraightOn): the places are taken after each S.Show.Advance, so `TrailsFly();` belongs behind every such call; without it a trail has one
+   straight piece over what was flown there.
+   Which raids trail at all is item 182's. The log: "Air battle: "Vapor trails from every engine" (flyGrandTrails) on: from 4600 m up, each hangs 60 s"; with nobody to trail that day, from 0 m up.
+   Tests: air_vapour_test (made-up aircraft, the sheet, the chip's text, every recording, the scene's side).
+   Look for: over Bremen in December, from the opening on, clear air behind every B-17, then soft white lines that join into a pale ribbon and are gone some kilometres back, and faint curls where the fighters turn. Wrong: white so dense that a bomber in front of it is
+   lost, a line that starts at the wing itself, a ribbon with a hard edge or one that turns with the camera like a card, a zigzag or a gap in it, trails in front of clouds that lie nearer, black trails, a square pattern in them, or fewer
+   pictures a second than with -TheaterAirNoGrandTrails.
+182. **A raid drawn as high as it flew, and not every raid high** (release 2, 25 December 2026; the same ask, and of the calmer trails of item 181 "the new vapor trails looks much better", "dont always have them on, only a high level
+   missions or some groups of bombers higher than others"; the row "flyHighRaid", "Bombers at their real height"). The rules start every raid in the middle one of their three bands, 4,500 m, whatever
+   flies it; trails form from 4,600 m up at the lowest: no bomber ever left one, in eleven recordings not for one second. Now a raid by day on a target on land is one of three kinds (Battle/AirHeights.h, Level):
+   - **a high mission**, one in four: at the height such bombers flew (AirHeights::FlownAt, with the record it is from): the B-17 at 7,900 m, the Lancaster at 5,900, the He 111 at 5,200, the SM.79 at 5,400, the G4M at 7,300, the G3M
+     at 6,400. All of it trails, and so do the fighters up there;
+   - **a mixed one**, three in ten: at the same height just under the air that keeps a trail, its high squadrons (the box's three flights stepped up on the lead's right, 9 of 24) flying 300 m, 1,000 feet, over the rest and alone
+     trailing, with the fighters above them (AirShow::Group::StepUp, TightSlotOf; the trails whole within 120 m of that air's floor instead of 600, Show::TrailWholeM);
+   - **an ordinary one**, all others: half as far over the rules' band (the B-17 at 6,200 m) in dry air. Nobody trails, fighters neither.
+   Which one is by the battle's title, date and place (AirHeights::NumberOf), so the same battle is the same kind every time it is opened; no dice of the scene's move. The day's height for trails (AirFeed::TrailHeight) is kept to: where
+   it is over the raid, none is a high one, so nobody trails in a warm sky. A fight for the sky alone is a high one, drawn at 7,000, one time in four, else at 5,750. A raid of light or medium bombers, a strike on ships, a raid on troops
+   and a night raid keep the rules' heights, and nobody trails over them.
+   - Everything in the battle goes up by one rising curve: the ground stays the ground, what was above stays above, a climb is a climb.
+   - Looks only: the bands, the odds, every number on the screen and the clouds are the rules' own (Group::CountAlt), and the battle ends the same.
+   - With it a bomb falls longer, by the root of the height (a third over Bremen). While only the bombs fall the clock runs so much quicker still (BombEye::SetFar, Raise::FallsLonger; with the row off 1, nothing
+     changes): the bombs ridden down over Bremen take 47 real seconds from release to the last look at x1, for 44 from the rules' height; without it 53. At the bursts the clock is the player's own, as before.
+   - The city is seen from farther up: the look back at it burning from 8.2 km for 4.7, seven of its eight fires in the picture.
+   Off: -TheaterAirNoHighRaid. A run of one kind: -TheaterAirRaidLevel=high, mixed or ordinary. By their own number the recordings are: Content/Data/AirBattles/bremen-b17 a mixed one, Tools/air_show/data/bremen-b17-1944 a high mission,
+   lancaster-day and he111-1940 ordinary ones. TC_REBUILD: nothing. The log: "Air battle: the raid is drawn at 7900 m, its high squadrons fly over the rest and trail"; over ships and troops "no high mission".
+   Tests: air_vapour_test (the three kinds over 4,000 raids and every recording); air_bomb_ride_test and air_bail_film_test --high and --mixed; air_box_apart_test with AIR_APART_LEVEL. Look for: on a high mission B-17s far above the clouds
+   with their trails, the ground hazy and small; on a mixed one nine of them up over the rest with white behind them and clean sky behind the others. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the
+   screen that has changed, bombs that burst in the air, trails on every raid, trails that blink.
+183. **The big shots a raid opens with** (release 2, 25 December 2026; "grand and epic", and "why is the bomber movie showing only a few bombers?"; the row "flyGrandOpen", "Grand opening shots"). The opening's
+   first shot stood behind the raid's last three aircraft for 5 s. In its place two (Battle/AirGrand, in AirDesk::Flyover::BeginGrand):
+   - 7.5 s: from 25 m beside one bomber of the raid's sunny side, her crew in their windows, away ahead and up without a cut until every bomber of the raid is in the picture with its trail behind it. The eye flies with
+     the raid; its distance grows by the same share each second, so that the box is felt to grow; another group of bombers within 4 km is held too.
+   - 3.5 s: from 185 m under them (a wide formation from farther down), over the clouds, looking up as they come over, through a wider lens (68 degrees).
+   The target's shot and the third follow as they were, 6 s later: whoever asks when the raid's part ends asks Flyover::RaidEnds(), not RaidLong. A raid of fewer than three bombers opens as before. The player ends it with a key as
+   ever. Off: -TheaterAirNoGrandOpen. TC_REBUILD: nothing. The log: "Air battle: the grand opening ("Grand opening shots", flyGrandOpen): 11.0 s of the raid, from beside aircraft N."
+   Tests: air_grand_test, over every recorded raid. The picture run's 00-flyover-raid (at 3 s) is taken in the middle of the first shot.
+   Look for: at Bremen a B-17 filling the picture, then the whole box. Wrong: a wing through the lens, a bomber that changes its look as the eye draws away (its far shape taken too near), a jump, or some of the raid
+   outside the picture as the shot ends.
+184. **Every aircraft drawn** (release 2, 25 December 2026; the same question; the row "flyFullRaid", "Every aircraft drawn"). The rules draw at most 150 aircraft a battle, all sides together, and let one stand for several beyond that:
+   over Bremen 24 B-17s for 48, 233 aircraft shown as 117. On, up to 400 are drawn one for one (src/battle/air/drawn.ts; the 3D game tells the rules before each battle, TC.airDrawn). A bigger battle has one stand
+   for two. No count, loss or verdict moves (tests/battle-air-scale.test.ts), nor the numbers on the screen.
+   A recording shows as many as it was made with: Content/Data/AirBattles/bremen-b17.json, which the test flights replay, draws 12 B-17s for 48, with this row or without. Tools/air_show/data/grand/bremen-48.json is
+   that raid fought with every aircraft drawn: copied into Content/Data/AirBattles/ for a run, `-TheaterAirBattle=bremen-48` plays it.
+   What it costs: in the cloud the flight core takes 0.5 ms a frame for 233 aircraft, 3.2 at the worst. The Mac's price for drawing twice as many is NOT known: price this row by itself before it is on.
+   Off: -TheaterAirNoFullRaid. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). The log: "Air battle: "Every aircraft drawn" (flyFullRaid) on: the rules answer {"drawn":400}".
+   Tests: tests/air-drawn.test.ts. Look for: the raid card's 48 bombers, and 48 in the sky.
+185. **A crew that bails out, filmed** (release 2, 25 December 2026; "make it realistic and cinimatic feeling", "remember parachutes"; the row "flyBailFilm", "A crew bails out, filmed"). Crews leave by their own hatches and come
+   down under real parachutes (item 176), but the strategy camera holds the formations from a kilometre off, where a man is less than a dot. Once a battle it is taken for one crew, in one take (Battle/AirBailFilm,
+   AirBattleBailFilm.cpp), 14 to 19 real seconds at x1:
+   - beside her: off a bomber going down, a little behind and over her, as the first man drops away behind (2 to 7 s). From the sunny side and low (11 degrees over her) where it can; but **no man is to look as if he fell
+     through her fire**, so Begin tries both sides at five heights (Overs, to 54 degrees) and takes the first from which neither of her first two men passes before her flames (PastFlames, from the doors, the wind and where the
+     fall's trail starts), and as she rolls and dives the eye rises or sinks round her to keep it so for the next man (RiseClear). A crew who would be seen before them for longer than half a real second from everywhere is
+     left alone, and the next one is looked at;
+   - with the next man out: the bomber flies on out of the picture, the eye closes in to 25 m as he falls, looks up his lines as they stream so that the silk fills inside the picture, stands 28 m
+     off man and canopy, and goes slowly round under him, looking up past him at the rest of the raid (8 s once his canopy is full).
+   Only a bomber of whom four or more get out, still going 60 m a second or more over the ground, over the deck with room under her: in a flat spin she and her men come down side by side. One that has slowed by the time
+   the next man leaves, or a man already far behind her, is cut to instead. The eye goes with him on springs, so nothing jolts it, and never nearer her than a span.
+   Never while the bomb run's eye, the look back or the attacks on ships have the camera, nor with a box 4.6 km or less from the target on its way in, for the bomb run's eye takes it there. Picking a group, a drag or the
+   wheel ends it for the battle. Some battles have no such crew, and nothing is filmed: in two of eight recorded raids where a crew of four or more got out.
+   It reads Show::Things() and Planes() and changes nothing in the show. It needs item 176's crews (off with -TheaterAirOldChutes). Off: -TheaterAirNoBailFilm; for a run: -TheaterAirBailFilm. TC_REBUILD: nothing.
+   The log: "Air battle: a crew bails out, filmed: begins at air 714.5 s (bomber 19, 7 men)." and "... over at air 723.0 s, 8.5 air seconds, man 1, his canopy seen full."
+   To see it soon: -TheaterAirBattle=../../../Tools/air_show/data/bail-soon -TheaterAirBailFilm at x1, hands off the camera: the take begins 45 to 65 real seconds in (sooner where the opening film is skipped) and lasts 19 (cut from
+   Tools/air_show/data/grand/bremen-48.json, battle seconds 320 to 365).
+   Tests: air_bail_film_test, over every recorded raid at both heights (no man where her flames are for half a second, most in 0.0 to 0.4). Look for: at Bremen (bremen-b17) about 24 real minutes in at x1, the burning bomber large on the right, the first man already behind her, then the second
+   man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast, a man
+   seen against the flames.
+199. **One going down that hits another** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "have the other planes aware and try to avoid if
+   possible", "but have the physics be real that they can hit each other", "enemy planes going down can take out bombers to if they cant control it"; the row "flyCrashes", "Falling planes can hit others", shipped on). Until now a falling
+   aircraft was steered round the rest (item 94), and a bomber "struck by a falling aircraft" was only words.
+   **The rules** (switch 'crash', src/battle/air/crash.ts; told as a battle opens, AirRulesArgs): each way down out of its pilot's hands is flown through the box step by step; where wing or fuselage of the one touches the other's, that
+   bomber's crew has the time it takes to see it and pull; one who is not clear by then is lost too, told as a loss of her own ("struck", with the loss that struck her). No chance is written down for it anywhere. Over 240 raids: one
+   or two struck in most, 3 to 4 in 100 more bombers lost, the winner hardly ever another.
+   **The show** (Show::SetCrashes, Battle/AirShowCrash.inl): which of the drawn bombers fall is the scene's, by whose guns were on them, so the two are brought together here:
+   - the one to strike is one that comes near a bomber of that box by itself (Strikes, StrikesEasily); where none does yet, the loss waits for one, 36 air seconds at the most, a minute for a fighter, whose pilots press in meanwhile;
+   - her way down is laid to the bomber and the moment that ask the least of it, clear of all the others (EasiestMeeting), and bent there a little all the way (BendToMeet): 1 to 15 m/s2, 28 for a fighter; a fighter keeps the way it had
+     when it was hit (bCarry) and does not drop like a stone;
+   - the two touch, airframe on airframe (MeetNow): she loses the wing or the tail that was struck, or is cut in two or set on fire; the one that struck her loses what it struck with, a fighter breaks up;
+   - every other bomber's pilots see what comes down at them 3.5 air seconds off, after the time it takes them (WatchFallers, PickDodge, FlyDodge): they bank to 38 degrees at the most and pull away, up to 24 m, and slide back.
+   A loss that finds nobody (one in 40, a fighter's where the box is nearly gone) is shown as an ordinary one.
+   Off, the show is as it was to the last byte (every aircraft and effect of nine battles compared). The flight core costs about 0.1 ms a frame more in the cloud; the Mac's price is not known. Off: -TheaterAirNoCrashes; for a run:
+   -TheaterAirCrashes. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). A recording made without the switch has nobody struck, and only the pilots who get out of the way: to see one,
+   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 358, 379 and 382; the second by a fighter).
+   The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
+   Tests: tests/battle-air-crash.test.ts; air_collide_test; air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
+   folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.

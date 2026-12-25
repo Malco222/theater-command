@@ -470,6 +470,17 @@ namespace BargainLayer
 			TArray<FVector2D> UVs;
 			TArray<FColor> Colors;
 			TArray<FProcMeshTangent> Tangents;
+			/**
+			 * (Speed, 25 December 2026: the ground's share of BargainMeshes told from the sections'.) A strip as AddStrip
+			 * laid it: where its points begin among Vertices, and how many pairs across it. Until Stand has run, each of
+			 * those points holds its place on the map and its lift, not yet its place on the table.
+			 */
+			struct FRun
+			{
+				int32 First = 0;
+				int32 Pairs = 0;
+			};
+			TArray<FRun> Runs;
 
 			void Reset()
 			{
@@ -479,6 +490,7 @@ namespace BargainLayer
 				UVs.Reset();
 				Colors.Reset();
 				Tangents.Reset();
+				Runs.Reset();
 			}
 
 			int32 Add(const FVector& Position, const FColor& Colour)
@@ -518,6 +530,24 @@ namespace BargainLayer
 			TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 			TWeakObjectPtr<UMaterialInstanceDynamic> Ink;
 			FMeshBuild Build;
+			/**
+			 * (Speed, tc.Speed.LanesSpread.) The ribbons being laid again for the eye a few ms a frame: the three sections'
+			 * points as AddStrip laid them, which section is being put on the ground and from which of its points on.
+			 * While it is on, the mesh shows the sections as they were laid before.
+			 */
+			struct FSpread
+			{
+				bool bOn = false;
+				FMeshBuild Builds[3];
+				int32 Section = 0;
+				int32 At = 0;
+				int32 Frames = 0;
+			};
+			FSpread Spread;
+			/** (Speed) What the laying under way has taken so far, for the speed log's line on it: see TellLaid. */
+			int32 TookPoints = 0;
+			double TookGround = 0.0;
+			double TookSections = 0.0;
 			Bargains::FStrip Strip;
 			std::vector<Bargains::FPath> Rings;
 			std::vector<Bargains::FTintShape> Tints;
@@ -688,46 +718,106 @@ namespace BargainLayer
 			return Mesh;
 		}
 
-		/** One strip as triangles: Outer[k] and Inner[k] across it, each side in its own colour. */
-		void AddStrip(FMeshBuild& Build, const ACampaignMapActor& Map, const Bargains::FStrip& Strip, double Lift, const FColor& OuterInk, const FColor& InnerInk)
+		/**
+		 * One strip: Outer[k] and Inner[k] across it, each side in its own colour. Its points are laid by their place on
+		 * the map and their lift; Stand puts them on the ground and makes the triangles, as the section is committed.
+		 */
+		void AddStrip(FMeshBuild& Build, const Bargains::FStrip& Strip, double Lift, const FColor& OuterInk, const FColor& InnerInk)
 		{
 			const size_t Count = FMath::Min(Strip.Outer.size(), Strip.Inner.size());
-			int32 LastOuter = INDEX_NONE, LastInner = INDEX_NONE;
-			for (size_t K = 0; K < Count; ++K)
-			{
-				const int32 Outer = Build.Add(Map.SurfacePointOver(Strip.Outer[K].X, Strip.Outer[K].Y, Lift), OuterInk);
-				const int32 Inner = Build.Add(Map.SurfacePointOver(Strip.Inner[K].X, Strip.Inner[K].Y, Lift), InnerInk);
-				if (LastOuter != INDEX_NONE)
-				{
-					Build.Face(LastOuter, LastInner, Outer);
-					Build.Face(LastInner, Outer, Inner);
-				}
-				LastOuter = Outer;
-				LastInner = Inner;
-			}
-		}
-
-		void Commit(FState& S, UProceduralMeshComponent* Mesh, int32 Section)
-		{
-			if (S.Build.Triangles.Num() == 0)
+			if (Count == 0)
 			{
 				return;
 			}
-			Mesh->CreateMeshSection(Section, S.Build.Vertices, S.Build.Triangles, S.Build.Normals, S.Build.UVs, S.Build.Colors, S.Build.Tangents, false);
+			FMeshBuild::FRun& Run = Build.Runs.AddDefaulted_GetRef();
+			Run.First = Build.Vertices.Num();
+			Run.Pairs = static_cast<int32>(Count);
+			for (size_t K = 0; K < Count; ++K)
+			{
+				Build.Add(FVector(Strip.Outer[K].X, Strip.Outer[K].Y, Lift), OuterInk);
+				Build.Add(FVector(Strip.Inner[K].X, Strip.Inner[K].Y, Lift), InnerInk);
+			}
+		}
+
+		/**
+		 * (Speed, 25 December 2026; the Mac's logs of 23 and 24 December: BargainMeshes 13 to 26 ms in 110 long frames,
+		 * the ribbons laid again on each 8.5% of the eye's height.) Every point AddStrip laid is put on the ground, clear
+		 * of every bump within a short reach (five questions of the ground a point), and each strip's triangles are made:
+		 * the very points and triangles, in the very order, that AddStrip made strip by strip before. Done in one go so
+		 * that the speed log names the ground's share (BargainGround) apart from the sections' (BargainSections).
+		 */
+		void StandPoints(FMeshBuild& Build, const ACampaignMapActor& Map, int32 From, int32 To)
+		{
+			for (int32 Each = From; Each < To; ++Each)
+			{
+				const FVector Flat = Build.Vertices[Each];
+				Build.Vertices[Each] = Map.SurfacePointOver(Flat.X, Flat.Y, Flat.Z);
+			}
+		}
+
+		/** Each strip's triangles, once all its points stand: the pair before and this pair, as AddStrip made them as it came to each pair. */
+		void Faces(FMeshBuild& Build)
+		{
+			for (const FMeshBuild::FRun& Run : Build.Runs)
+			{
+				for (int32 Pair = 1; Pair < Run.Pairs; ++Pair)
+				{
+					const int32 LastOuter = Run.First + 2 * (Pair - 1), LastInner = LastOuter + 1, Outer = LastOuter + 2, Inner = LastOuter + 3;
+					Build.Face(LastOuter, LastInner, Outer);
+					Build.Face(LastInner, Outer, Inner);
+				}
+			}
+			Build.Runs.Reset();
+		}
+
+		/** All of Build's points put on the ground and its triangles made; the seconds the ground took. */
+		double Stand(FMeshBuild& Build, const ACampaignMapActor& Map)
+		{
+			const double Began = FPlatformTime::Seconds();
+			{
+				THEATER_SPEED_SCOPE(BargainGround);
+				for (const FMeshBuild::FRun& Run : Build.Runs)
+				{
+					StandPoints(Build, Map, Run.First, Run.First + 2 * Run.Pairs);
+				}
+			}
+			const double Took = FPlatformTime::Seconds() - Began;
+			Faces(Build);
+			return Took;
+		}
+
+		/** One section of the mesh made from Build, whose points stand and whose triangles are made. */
+		void MakeSection(FState& S, const FMeshBuild& Build, UProceduralMeshComponent* Mesh, int32 Section)
+		{
+			THEATER_SPEED_SCOPE(BargainSections);
+			const double Began = FPlatformTime::Seconds();
+			Mesh->CreateMeshSection(Section, Build.Vertices, Build.Triangles, Build.Normals, Build.UVs, Build.Colors, Build.Tangents, false);
 			if (UMaterialInstanceDynamic* Ink = S.Ink.Get())
 			{
 				Mesh->SetMaterial(Section, Ink);
 			}
+			S.TookSections += FPlatformTime::Seconds() - Began;
+		}
+
+		void Commit(FState& S, const ACampaignMapActor& Map, UProceduralMeshComponent* Mesh, int32 Section)
+		{
+			S.TookPoints += S.Build.Vertices.Num();
+			S.TookGround += Stand(S.Build, Map);
+			if (S.Build.Triangles.Num() == 0)
+			{
+				return;
+			}
+			MakeSection(S, S.Build, Mesh, Section);
 		}
 
 		/** Section 0, the tints: the seller's outer border, coasts and all, as the regions it holds now draw it. */
-		void LayTints(FState& S, ACampaignMapActor* Map, UProceduralMeshComponent* Mesh, double Pixel)
+		void FillTints(FState& S, ACampaignMapActor* Map, double Pixel, FMeshBuild& Build)
 		{
 			const FCampaignMapData& Data = Map->GetData();
 			const FCampaignSession* Session = S.Player.IsValid() ? S.Player->GetSession() : nullptr;
 			const TArray<FString>* Holders = Session ? &Session->GetView().RegionHolder : nullptr;
 			S.Tints.resize(S.Look.Tints.size());
-			S.Build.Reset();
+			Build.Reset();
 			for (size_t Each = 0; Each < S.Look.Tints.size(); ++Each)
 			{
 				const Bargains::FTintLook& Tint = S.Look.Tints[Each];
@@ -758,14 +848,19 @@ namespace BargainLayer
 				const FColor Border = VertexOf(Tint.Ink, static_cast<float>(Tint.Alpha)), Inside = VertexOf(Tint.Ink, 0.0f);
 				for (const Bargains::FStrip& Strip : Shape.Strips)
 				{
-					AddStrip(S.Build, *Map, Strip, TintLift, Border, Inside);
+					AddStrip(Build, Strip, TintLift, Border, Inside);
 				}
 			}
-			Commit(S, Mesh, 0);
 		}
 
-		/** Sections 1 and 2, the lanes: the paper casing under, then the dashes from the seller and the cut's two ticks. */
-		void LayLanes(FState& S, ACampaignMapActor* Map, UProceduralMeshComponent* Mesh, double Pixel)
+		void LayTints(FState& S, ACampaignMapActor* Map, UProceduralMeshComponent* Mesh, double Pixel)
+		{
+			FillTints(S, Map, Pixel, S.Build);
+			Commit(S, *Map, Mesh, 0);
+		}
+
+		/** The lanes' shapes for the eye: each lane's casing, dashes and ticks at Pixel, kept in S.Lanes. */
+		void ShapeLanes(FState& S, ACampaignMapActor* Map, double Pixel)
 		{
 			const FCampaignMapData& Data = Map->GetData();
 			const double MinX = Data.WorldMinX, MapW = Data.bWorld ? Data.WorldWidth : 0.0;
@@ -774,17 +869,26 @@ namespace BargainLayer
 			{
 				Bargains::LayLane(S.Book.Rows[static_cast<size_t>(S.Look.Lanes[Each].Row)], Pixel, MinX, MapW, S.Lanes[Each].Shape);
 			}
-			S.Build.Reset();
+		}
+
+		/** Section 1's points: the paper casing under every lane. */
+		void FillCasings(FState& S, FMeshBuild& Build)
+		{
+			Build.Reset();
 			const FColor Paper = VertexOf(Bargains::Kit::Paper200, Bargains::Lane::CasingA);
 			for (const FLaneLaid& Lane : S.Lanes)
 			{
 				for (size_t Strip = 0; Strip < Lane.Shape.CasingCount && Strip < Lane.Shape.Casing.size(); ++Strip)
 				{
-					AddStrip(S.Build, *Map, Lane.Shape.Casing[Strip], CasingLift, Paper, Paper);
+					AddStrip(Build, Lane.Shape.Casing[Strip], CasingLift, Paper, Paper);
 				}
 			}
-			Commit(S, Mesh, 1);
-			S.Build.Reset();
+		}
+
+		/** Section 2's points: the dashes from the seller and the cut's two ticks, in the holder's colour. */
+		void FillDashes(FState& S, double Pixel, FMeshBuild& Build)
+		{
+			Build.Reset();
 			for (size_t Each = 0; Each < S.Lanes.size(); ++Each)
 			{
 				const FLaneLaid& Lane = S.Lanes[Each];
@@ -792,7 +896,7 @@ namespace BargainLayer
 				for (size_t Dash = 0; Dash < Lane.Shape.Dashes.Num(); ++Dash)
 				{
 					Bargains::Casing(Lane.Shape.Dashes[Dash], Bargains::Lane::DashW * 0.5 * Pixel, S.Strip);
-					AddStrip(S.Build, *Map, S.Strip, DashLift, Holder, Holder);
+					AddStrip(Build, S.Strip, DashLift, Holder, Holder);
 				}
 				if (S.Look.Lanes[Each].bCut && Lane.Shape.Gap.bOk)
 				{
@@ -800,11 +904,60 @@ namespace BargainLayer
 					{
 						const Bargains::FPath Across = { Tick.A, Tick.B };
 						Bargains::Casing(Across, Bargains::Lane::TickW * 0.5 * Pixel, S.Strip);
-						AddStrip(S.Build, *Map, S.Strip, DashLift, Holder, Holder);
+						AddStrip(Build, S.Strip, DashLift, Holder, Holder);
 					}
 				}
 			}
-			Commit(S, Mesh, 2);
+		}
+
+		/** Sections 1 and 2, the lanes: the paper casing under, then the dashes from the seller and the cut's two ticks. */
+		void LayLanes(FState& S, ACampaignMapActor* Map, UProceduralMeshComponent* Mesh, double Pixel)
+		{
+			ShapeLanes(S, Map, Pixel);
+			FillCasings(S, S.Build);
+			Commit(S, *Map, Mesh, 1);
+			FillDashes(S, Pixel, S.Build);
+			Commit(S, *Map, Mesh, 2);
+		}
+
+		/** (Speed) Forgets what a laying has taken, as one begins. */
+		void TookNothing(FState& S)
+		{
+			S.TookPoints = 0;
+			S.TookGround = 0.0;
+			S.TookSections = 0.0;
+		}
+
+		/** (Speed) The speed log's line on a laying of the ribbons, at once or over Frames frames: its points, and what the ground and the sections took. */
+		void TellLaid(const FState& S, int32 Frames, double Began)
+		{
+			if (!TheaterSpeed::IsLogging())
+			{
+				return;
+			}
+			if (Frames > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: the trade lanes were laid again over %d frames, %d points: the ground %.1f ms, the sections %.1f ms (tc.Speed.LanesSpread %.1f ms a frame)"),
+					Frames, S.TookPoints, S.TookGround * 1000.0, S.TookSections * 1000.0, TheaterSpeed::LanesSpread());
+			}
+			else
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: the trade lanes were laid at once, %d points: the ground %.1f ms, the sections %.1f ms, %.1f ms in all"),
+					S.TookPoints, S.TookGround * 1000.0, S.TookSections * 1000.0, (FPlatformTime::Seconds() - Began) * 1000.0);
+			}
+		}
+
+		/** (Speed, tc.Speed.LanesSpread.) A laying over frames is given up: whoever calls lays the ribbons afresh. */
+		void DropSpread(FState& S)
+		{
+			if (S.Spread.bOn)
+			{
+				S.Spread.bOn = false;
+				for (FMeshBuild& Build : S.Spread.Builds)
+				{
+					Build.Reset();
+				}
+			}
 		}
 
 		/**
@@ -815,6 +968,7 @@ namespace BargainLayer
 		void LayMeshes(FState& S, ACampaignMapActor* Map, double Eye)
 		{
 			THEATER_SPEED_SCOPE(BargainMeshes);
+			DropSpread(S); // (tc.Speed.LanesSpread: all of it is laid here and now, for the book and the eye as they are)
 			S.LaidAt = Eye;
 			const bool bAny = S.Book.bOn && (!S.Look.Lanes.empty() || !S.Look.Tints.empty());
 			if (!Map || !bAny)
@@ -825,11 +979,113 @@ namespace BargainLayer
 				}
 				return;
 			}
+			const double Began = FPlatformTime::Seconds();
+			TookNothing(S);
 			const double Pixel = Bargains::PixelOf(Eye, Map->UnitScale, 1.0, PictureTick);
 			UProceduralMeshComponent* Mesh = MeshOf(S, Map);
 			Mesh->ClearAllMeshSections();
 			LayTints(S, Map, Mesh, Pixel);
 			LayLanes(S, Map, Mesh, Pixel);
+			TellLaid(S, 0, Began);
+		}
+
+		/**
+		 * (Speed, tc.Speed.LanesSpread; 25 December 2026. The Mac's logs of 23 and 24 December: the ribbons laid again on
+		 * each 8.5% of the eye's height took 13 to 26 ms of that one frame, in 110 frames of over 33 ms and in every
+		 * such step of a zoom besides.) A frame's share of a laying over frames. The points are put on the ground while
+		 * Budget seconds last (0: no limit, the rest of it now), one run of them at the least (256, or what is left of a
+		 * section); once they all stand, in that frame where its ms are not yet spent and else in the next, the
+		 * triangles are made and the three sections take the place of those laid before, all in one frame as LayMeshes
+		 * makes them (a procedural mesh is handed to the drawing thread whole in every frame in which a section of it
+		 * was made, so one a frame would hand it over three times). The very points, triangles and sections LayMeshes
+		 * makes at once for the same eye and book. Where the map or the mesh is no longer the one it began for, all of
+		 * it is laid at once instead.
+		 */
+		void StepSpread(FState& S, ACampaignMapActor* Map, double Budget)
+		{
+			FState::FSpread& Laying = S.Spread;
+			if (!Laying.bOn)
+			{
+				return;
+			}
+			UProceduralMeshComponent* Mesh = S.Mesh.Get();
+			if (!Map || !Mesh || S.MeshMap.Get() != Map)
+			{
+				LayMeshes(S, Map, S.LaidAt); // (it drops the laying under way)
+				return;
+			}
+			THEATER_SPEED_SCOPE(BargainMeshes);
+			++Laying.Frames;
+			const double Began = FPlatformTime::Seconds();
+			bool bSpent = false;
+			{
+				THEATER_SPEED_SCOPE(BargainGround);
+				for (; Laying.Section < 3 && !bSpent; ++Laying.Section, Laying.At = 0)
+				{
+					FMeshBuild& Build = Laying.Builds[Laying.Section];
+					const int32 Count = Build.Vertices.Num();
+					while (Laying.At < Count && !bSpent)
+					{
+						const int32 To = FMath::Min(Laying.At + 256, Count);
+						StandPoints(Build, *Map, Laying.At, To);
+						Laying.At = To;
+						bSpent = Budget > 0.0 && FPlatformTime::Seconds() - Began >= Budget;
+					}
+					if (Laying.At < Count)
+					{
+						break; // (the frame's ms are spent inside this section: it goes on from this point)
+					}
+				}
+				S.TookGround += FPlatformTime::Seconds() - Began;
+			}
+			if (Laying.Section < 3 || bSpent)
+			{
+				return; // (the other points, or the making, in the frames after)
+			}
+			Mesh->ClearAllMeshSections();
+			for (int32 Section = 0; Section < 3; ++Section)
+			{
+				FMeshBuild& Build = Laying.Builds[Section];
+				S.TookPoints += Build.Vertices.Num();
+				Faces(Build);
+				if (Build.Triangles.Num() > 0)
+				{
+					MakeSection(S, Build, Mesh, Section);
+				}
+				Build.Reset();
+			}
+			Laying.bOn = false;
+			TellLaid(S, Laying.Frames, Began);
+		}
+
+		/**
+		 * (Speed, tc.Speed.LanesSpread.) The eye has risen or come down by a step: the ribbons' shapes are worked out for
+		 * it here (the plain geometry, some 2 ms), and their points left for StepSpread to put on the ground over the
+		 * frames that follow. False, and nothing done, where it is to be laid at once as before: the switch at 0, a run
+		 * that only takes pictures (the photographer arranges each picture the moment it asks), no mesh yet for this map,
+		 * or nothing to draw.
+		 */
+		bool BeginSpread(FState& S, ACampaignMapActor* Map, double Eye)
+		{
+			const bool bAny = S.Book.bOn && (!S.Look.Lanes.empty() || !S.Look.Tints.empty());
+			if (TheaterSpeed::LanesSpread() <= 0.0 || TheaterSpeed::PictureRun() || !Map || !bAny || S.MeshMap.Get() != Map || !S.Mesh.IsValid())
+			{
+				return false;
+			}
+			THEATER_SPEED_SCOPE(BargainMeshes);
+			DropSpread(S);
+			S.LaidAt = Eye;
+			TookNothing(S);
+			const double Pixel = Bargains::PixelOf(Eye, Map->UnitScale, 1.0, PictureTick);
+			FillTints(S, Map, Pixel, S.Spread.Builds[0]);
+			ShapeLanes(S, Map, Pixel);
+			FillCasings(S, S.Spread.Builds[1]);
+			FillDashes(S, Pixel, S.Spread.Builds[2]);
+			S.Spread.bOn = true;
+			S.Spread.Section = 0;
+			S.Spread.At = 0;
+			S.Spread.Frames = 0;
+			return true;
 		}
 
 		/**
@@ -848,6 +1104,7 @@ namespace BargainLayer
 			{
 				return; // (no mesh was made, and none is wanted)
 			}
+			StepSpread(S, Map, 0.0); // (tc.Speed.LanesSpread: a laying under way is finished first, so the lanes stand at S.LaidAt)
 			THEATER_SPEED_SCOPE(BargainMeshes);
 			UProceduralMeshComponent* Mesh = MeshOf(S, Map);
 			Mesh->ClearMeshSection(0);
@@ -1480,10 +1737,16 @@ namespace BargainLayer
 					S.bFar = bFar;
 					Relook(S, false); // (the quiet seals and the plate lines come or go; the lanes stand, and the zoom's re-lay follows)
 				}
-				else if (Bargains::Relay(S.LaidAt, S.Eye))
+				else if (!S.Spread.bOn && Bargains::Relay(S.LaidAt, S.Eye))
 				{
-					LayMeshes(S, Map, S.Eye);
+					// (tc.Speed.LanesSpread: over the frames that follow, where it is on; and while one laying is under way
+					// the next waits for it, so the ribbons are never more than one laying behind the eye)
+					if (!BeginSpread(S, Map, S.Eye))
+					{
+						LayMeshes(S, Map, S.Eye);
+					}
 				}
+				StepSpread(S, Map, TheaterSpeed::LanesSpread() * 0.001);
 				if (FMath::Abs(Px - S.LaidPx) > 1e-4)
 				{
 					LayWords(S);

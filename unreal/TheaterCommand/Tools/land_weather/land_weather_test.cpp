@@ -170,8 +170,10 @@ namespace
 			});
 			Check(Capped.Kind == WeatherFall::Kind::Snow && std::fabs(Capped.Strength - 0.5) < 1e-9, Said("pick.snow.most 0.5 caps the heaviest snow (%.2f)", Capped.Strength));
 		}
-		// Snow's lid and haze: the haze the lid's own grey, darker than the snow lying; the sky darker the harder it snows.
-		Check(Snow.HazeToward > 0.75 && Snow.SkyTimes < 0.8 && Snow.LightTimes == 1.0, Said("heavy snow: the haze mostly the lid's grey (%.2f), the lid darker (%.2f), the snow lying as lit", Snow.HazeToward, Snow.SkyTimes));
+		// Snow's lid and haze: the haze the lid's own grey, darker than the snow lying; the old deck a little darker the harder
+		// it snows, the film sky's dark rain clouds paler (white flakes on a dark sky are stars); rain's sky darker in both.
+		Check(Snow.HazeToward > 0.75 && Snow.SkyTimes < 0.95 && Snow.LightTimes == 1.0, Said("heavy snow: the haze mostly the lid's grey (%.2f), the lid darker (%.2f), the snow lying as lit", Snow.HazeToward, Snow.SkyTimes));
+		Check(Snow.DomeTimes > 2.0 && Heavy.DomeTimes < 1.0 && Heavy.DomeTimes == Heavy.SkyTimes, Said("a snowing film sky is a pale one (%.2f times), a raining one a dark one (%.2f)", Snow.DomeTimes, Heavy.DomeTimes));
 		// The field's wet ground, before the field knows its snow.
 		{
 			Asked A;
@@ -255,7 +257,7 @@ namespace
 		for (size_t K = 0; K < std::min(Read.Snow.size(), Standing.Snow.size()); ++K)
 			Check(SameLayer(Read.Snow[K], Standing.Snow[K]), "the file's snow layer " + Standing.Snow[K].Name + " is the standing one");
 		Check(std::fabs(Read.RainStep - Standing.RainStep) < 1e-6 && std::fabs(Read.SnowStep - Standing.SnowStep) < 1e-6 && Read.LeastPx == Standing.LeastPx &&
-			Read.StrengthAlpha == Standing.StrengthAlpha && Read.StrengthAlphaCurve == Standing.StrengthAlphaCurve && Read.SnowStrengthAlpha == Standing.SnowStrengthAlpha && Read.StrengthLength == Standing.StrengthLength && Read.MostDrops == Standing.MostDrops, "the file's steps, least pixels, strength alpha and length and most drops are the standing ones");
+			Read.StrengthAlpha == Standing.StrengthAlpha && Read.StrengthAlphaCurve == Standing.StrengthAlphaCurve && Read.SnowStrengthAlpha == Standing.SnowStrengthAlpha && Read.SnowShutter == Standing.SnowShutter && Read.StrengthLength == Standing.StrengthLength && Read.MostDrops == Standing.MostDrops, "the file's steps, least pixels, strength alpha and length and most drops are the standing ones");
 		// The pick and the day: the file's numbers give what the standing ones give, everywhere.
 		int Differ = 0;
 		for (const char* Word : { "clear", "rain", "snow", "mud", "" })
@@ -272,7 +274,7 @@ namespace
 							A.Look = Look;
 							const LandWeather::Weather X = LandWeather::Pick(A, Book), Y = LandWeather::Pick(A, LandWeather::Book());
 							const bool bSame = X.Kind == Y.Kind && std::fabs(X.Strength - Y.Strength) < 1e-9 && std::fabs(X.Wet - Y.Wet) < 1e-9 && std::fabs(X.HazeTimes - Y.HazeTimes) < 1e-9 &&
-								std::fabs(X.HazeToward - Y.HazeToward) < 1e-9 && std::fabs(X.LightTimes - Y.LightTimes) < 1e-9 && std::fabs(X.SkyTimes - Y.SkyTimes) < 1e-9 && std::fabs(X.GroundRough - Y.GroundRough) < 1e-9 &&
+								std::fabs(X.HazeToward - Y.HazeToward) < 1e-9 && std::fabs(X.LightTimes - Y.LightTimes) < 1e-9 && std::fabs(X.SkyTimes - Y.SkyTimes) < 1e-9 && std::fabs(X.DomeTimes - Y.DomeTimes) < 1e-9 && std::fabs(X.GroundRough - Y.GroundRough) < 1e-9 &&
 								std::fabs(X.GroundSpecular - Y.GroundSpecular) < 1e-9 && std::fabs(X.ThingRough - Y.ThingRough) < 1e-9 && std::fabs(X.SteelRough - Y.SteelRough) < 1e-9 &&
 								std::fabs(X.InkOverHaze - Y.InkOverHaze) < 1e-9 && std::fabs(X.HazeInk[0] - Y.HazeInk[0]) < 1e-9 && std::fabs(X.HazeInk[2] - Y.HazeInk[2]) < 1e-9;
 							Differ += bSame ? 0 : 1;
@@ -283,8 +285,8 @@ namespace
 			"pick.snow.from_cover", "pick.snow.full_cover", "pick.snow.least", "pick.snow.most", "pick.mud.from_cover", "pick.mud.least", "pick.mud.more", "day.rain.wet_least", "day.rain.haze_more",
 			"day.rain.haze_toward", "day.rain.haze_curve", "day.rain.haze_r", "day.rain.haze_g", "day.rain.haze_b", "day.rain.dimmer", "day.rain.ground_rough_less", "day.rain.ground_specular_more",
 			"day.rain.thing_rough_less", "day.rain.thing_specular_more", "day.rain.steel_rough", "day.rain.steel_specular", "day.rain.ink_over_haze", "day.rain.sky_dimmer", "day.snow.haze_more",
-			"day.snow.haze_toward", "day.snow.haze_r", "day.snow.haze_g", "day.snow.haze_b", "day.snow.dimmer", "day.snow.sky_dimmer", "day.snow.ink_over_haze", "fall.rain_step", "fall.snow_step",
-			"fall.least_px", "fall.strength_alpha", "fall.strength_alpha_curve", "fall.snow_strength_alpha", "fall.strength_length", "fall.most_drops" };
+			"day.snow.haze_toward", "day.snow.haze_curve", "day.snow.dome_more", "day.snow.haze_r", "day.snow.haze_g", "day.snow.haze_b", "day.snow.dimmer", "day.snow.sky_dimmer", "day.snow.ink_over_haze", "fall.rain_step", "fall.snow_step",
+			"fall.least_px", "fall.strength_alpha", "fall.strength_alpha_curve", "fall.snow_strength_alpha", "fall.snow_shutter_s", "fall.strength_length", "fall.most_drops" };
 		static const char* const LayerKeys[] = { "box_m", "density", "fall", "spread", "wind_share", "width_m", "length_m", "alpha", "tone", "near_from_m", "near_full_m", "far_fade", "flutter_m", "order", "off" };
 		int Unknown = 0;
 		for (const auto& [Key, Value] : Numbers)
@@ -397,14 +399,15 @@ namespace
 			Check(Compared > 0 && WorstWorld < 2e-3, Name + Said(": a drop stays put in the world as the eye moves and the mesh is set down again (%.0f drops, %.4f m at worst)", Compared, WorstWorld));
 		}
 
-		// Falling at its speed, with the wind; a streak along its way, a flake square to the eye.
+		// Falling at its speed, with the wind; a streak along its way; a flake square to the eye and
+		// drawn out along its way by as far as it drifts while the lens stands open.
 		{
 			const double Dt = 1.0 / 60.0;
 			WeatherFall::Params A = Full, B = Full;
 			A.Box[1] = 10.0f;
 			B.Box[1] = static_cast<float>(10.0 + Dt);
 			const C::float3 Eye(0.0f, 0.0f, 1.7f);
-			bool bSpeed = true, bWind = true, bAlong = true, bSquare = true;
+			bool bSpeed = true, bWind = true, bAlong = true, bSquare = true, bDrawn = true;
 			int Seen = 0;
 			for (int I = 0; I < N; ++I)
 			{
@@ -428,6 +431,10 @@ namespace
 					const float F = C::length(Facing);
 					bSquare = bSquare && std::fabs(C::dot(X.Corner[1] - X.Corner[0], Facing)) / (C::length(X.Corner[1] - X.Corner[0]) * F) < 1e-3f &&
 						std::fabs(C::dot(X.Corner[3] - X.Corner[0], Facing)) / (C::length(X.Corner[3] - X.Corner[0]) * F) < 1e-3f;
+					const C::float3 Way = C::float3(Full.Move[0], Full.Move[1], -static_cast<float>(M.Drops[static_cast<size_t>(I) * 16] * Full.Move[2]));
+					const C::float3 Square = Facing / F, Seen2 = Way - Square * C::dot(Way, Square);
+					const float Wide = C::length(X.Corner[1] - X.Corner[0]), Long = C::length(X.Corner[3] - X.Corner[0]);
+					bDrawn = bDrawn && std::fabs(Long - Wide - C::length(Seen2) * static_cast<float>(R.SnowShutter)) < 1e-3f * std::max(1.0f, F);
 				}
 			}
 			Check(Seen > 0 && bSpeed, Name + Said(": every drop falls at its speed, %.1f m/s within its spread (%.0f drops)", L.Fall, Seen));
@@ -439,6 +446,7 @@ namespace
 			else
 			{
 				Check(bSquare, Name + ": a flake square to the eye");
+				Check(bDrawn, Name + ": and drawn out by as far as it drifts while the lens stands open");
 			}
 		}
 

@@ -13,6 +13,7 @@
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include <algorithm>
 #include <cmath>
@@ -161,4 +162,71 @@ void AAirBattle::Tell(const FString& Words)
 {
 	State->Note = std::string(TCHAR_TO_UTF8(*Words));
 	State->NoteAge = 0.0;
+}
+
+bool AAirBattle::FilmCuts() const
+{
+	const FAirBattleState& S = *State;
+	const AirFeed::Top& Head = S.Desk.Head();
+	return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);
+}
+
+void AAirBattle::FilmStep()
+{
+	FAirBattleState& S = *State;
+	if (!S.bStraightIn || !S.bFlying || S.GlideT >= 0.0)
+	{
+		return;
+	}
+	if (S.Cut.Cover() >= 1.0)
+	{
+		// (dark: the film is over at once, its frame with it, and the eye goes to the fight in this same frame, AimEye)
+		S.GlideT = S.GlideLong = 0.1;
+		S.FlyBars = S.Curtain = 0.0;
+		bLookSet = false;
+	}
+	else if (S.bFilmCut && !FilmCuts())
+	{
+		// (they met while it was still growing dark: the short glide, as with the row off)
+		S.GlideT = 0.0;
+		S.GlideLong = 0.8;
+		bLookSet = false;
+	}
+}
+
+void AAirBattle::StraightOn()
+{
+	FAirBattleState& S = *State;
+	if (!S.bStraightIn || !S.Cut.Hurries())
+	{
+		return;
+	}
+	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StraightOn);
+	const double End = S.bReplay ? S.Recording.Views.back().Head.T : 1e18;
+	const double From = FPlatformTime::Seconds();
+	while (FPlatformTime::Seconds() - From < AirDesk::TimeCut::HurryS)
+	{
+		S.Desk.Reach(S.Show.Shown());
+		const AirFeed::Top& Head = S.Desk.Head();
+		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding) || S.Show.StrikeOn() || TickFailures > 0)
+		{
+			break; // (there: they meet, or the bombs are about to fall, or the last are home)
+		}
+		const double Was = S.BattleT;
+		S.BattleT = FMath::Min(End, Was + (Head.Contact < 0.0 && S.Desk.MeetsAt() >= 0.0 ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));
+		Feed();
+		if (!S.bReplay)
+		{
+			S.BattleT = FMath::Min(S.BattleT, S.FedT);
+		}
+		if (S.BattleT <= Was + 1e-6)
+		{
+			break; // (the rules gave nothing new: Tick counts and tells that)
+		}
+		AirDesk::KeepLasting(S.Show.Effects);
+		S.Show.Advance(S.BattleT);
+		TrailsFly(); // (and the high bombers' trails: each step laid where it was flown, not one straight piece over them all)
+		S.Cut.Flew(S.BattleT - Was, S.Board.Scale);
+		bLookSet = false; // (kilometres on in one frame: the eye is put there, not swept)
+	}
 }

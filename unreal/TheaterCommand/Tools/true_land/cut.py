@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Cuts the map's fourth look out of the game's own CampaignMapActor.h and .cpp, for land_test.cpp to build and run without
-the engine: cut.py <CampaignMapActor.h> <CampaignMapActor.cpp> <out folder>. A line that is not found is a fault."""
+the engine: cut.py <CampaignMapActor.h> <CampaignMapActor.cpp> <CampaignTrueSeats.cpp> <out folder>. A line that is not found is a fault."""
 import sys
 
-header, source, out = open(sys.argv[1]).read(), open(sys.argv[2]).read(), sys.argv[3]
+header, source, seats, out = open(sys.argv[1]).read(), open(sys.argv[2]).read(), open(sys.argv[3]).read(), sys.argv[4]
 
 
 def between(text, start, end, whole=False):
@@ -26,6 +26,10 @@ write("true_land_functions.inc",
       between(source, "bool ACampaignMapActor::TakeBillows()\n", "\n}\n", True),
       between(source, "float ACampaignMapActor::RiverFrozen(", "\n}\n", True),
       between(source, "void ACampaignMapActor::RiverCutInks(", "\n}\n", True))
+write("true_seat_ground.inc", between(header, "\tstruct FSeatGround\n", "\n\t};\n", True))
+write("true_seat_functions.inc",
+      between(seats, "double ACampaignMapActor::FSeatGround::Off(", "\n}\n", True),
+      between(seats, "TArray<ACampaignMapActor::FSeatGround> ACampaignMapActor::SeatGroundsNear(", "\n}\n", True))
 write("true_rivers.inc", between(source, "\t\tif (!bRiverBeyond && TrueLand::Rivers())\n", "\n\t\t}\n", True))
 write("true_smoke_tint.inc", between(source, "\tauto AtThisHour = [&]", "\n\t};\n", True))
 write("true_smoke.inc",

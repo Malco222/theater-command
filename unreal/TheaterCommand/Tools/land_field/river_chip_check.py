@@ -26,9 +26,9 @@ pictures = re.findall(r'"(\w+)"', re.search(r'for k, name in enumerate\(\(((?:"\
 assert len(numbers) == 12 and len(pictures) == 4, f"build_land_river's pins are not where this looks for them: {numbers} {pictures}"
 outs = re.findall(r'\("(Rv\w+)", O\.CMOT_FLOAT3\)', glue)
 assert outs == ["RvLight", "RvNormal", "RvRest"], outs
-args = "float2 RvWhere, float3 RvEye, float3 RvSheet, float RvTime, " + ", ".join(f"float4 {n}" for n in numbers) + ", " + ", ".join(f"Texture2D {n}, SamplerState {n}Sampler" for n in pictures)
+args = "float2 RvWhere, float3 RvEye, float4 RvSheet, float RvTime, float RvFar, " + ", ".join(f"float4 {n}" for n in numbers) + ", " + ", ".join(f"Texture2D {n}, SamplerState {n}Sampler" for n in pictures)
 args += ", " + ", ".join(f"inout float3 {n}" for n in outs)
-call = "Where, Eye, Sheet, GTime, " + ", ".join(f"G{n}" for n in numbers) + ", " + ", ".join(f"T{n}, S{n}" for n in pictures) + ", A, B, C"
+call = "Where, Eye, Sheet, GTime, Place.w * 0.01f, " + ", ".join(f"G{n}" for n in numbers) + ", " + ", ".join(f"T{n}, S{n}" for n in pictures) + ", A, B, C"
 shader = "cbuffer Given : register(b0) { float GTime; " + " ".join(f"float4 G{n};" for n in numbers) + " }\n"
 shader += "".join(f"Texture2D T{n} : register(t{i}); SamplerState S{n} : register(s{i});\n" for i, n in enumerate(pictures))
 compiler = sys.argv[1] if len(sys.argv) > 1 else "glslangValidator"
@@ -40,7 +40,7 @@ float3 Custom({args})
 {{
 // {text}
 }}
-float4 main(float4 Place : SV_Position, float2 Where : TEXCOORD0, float3 Eye : TEXCOORD1, float3 Sheet : TEXCOORD2) : SV_Target0
+float4 main(float4 Place : SV_Position, float2 Where : TEXCOORD0, float3 Eye : TEXCOORD1, float4 Sheet : TEXCOORD2) : SV_Target0
 {{
 	float3 A = 0.0f, B = 0.0f, C = 0.0f;
 	float3 Own = Custom({call});

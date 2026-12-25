@@ -74,6 +74,7 @@ enum EForceInit { ForceInit };
 
 struct FVector2D
 {
+	bool operator==(const FVector2D& B) const { return X == B.X && Y == B.Y; }
 	double X, Y;
 	FVector2D() = default;
 	FVector2D(double InX, double InY) : X(InX), Y(InY) {}

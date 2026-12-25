@@ -107,6 +107,10 @@ public:
 	bool TakeOne(std::string& OutDelta);
 	/** One of the player's orders: TC.landOrder's command, as JSON ({ "do": "move", "units": [..], ... }). */
 	void Order(const FString& CommandJson);
+	/** What an attack would cost, asked for the words by his pointer (release 2, row `odds`): TC.landOutlook's arguments,
+	 * "[[ids],target]", as LandOdds::Desk writes them. The answer comes back as kind "outlook" with them, its note the
+	 * rules' reading. It changes nothing in the battle. */
+	void Outlook(const FString& ArgumentsJson);
 	/** A block placed in the setup step, facing Face (radians, 0 north, clockwise). */
 	void Place(int32 Id, double X, double Y, double Face);
 	/** Several blocks placed as one act in the setup step, all of them or none (release 2, drawing up): TC.landPlaceMany's

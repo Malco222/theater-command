@@ -2,10 +2,12 @@
 //
 // Tries the speed switches' rules that have nothing of Unreal's in them, on any computer: tc.Speed.Size's arithmetic
 // against made-up graphics chips (Campaign/PictureSize.h), tc.Speed.Waste's rule (Campaign/WastedPictures.h) and
-// tc.Speed.Tell's reading of what the Mac's own tools say (Campaign/SlowedMacWords.h). From this folder:
+// tc.Speed.Tell's reading of what the Mac's own tools say (Campaign/SlowedMacWords.h), and the speed log's count of
+// the engine's work on shaders (Campaign/ShaderSpell.h). From this folder:
 //   c++ -std=c++20 -Wall -Wextra -Wshadow -Werror -I../../Source/TheaterCommand speed_rules_test.cpp -o /tmp/speed-rules && /tmp/speed-rules
 
 #include "Campaign/PictureSize.h"
+#include "Campaign/ShaderSpell.h"
 #include "Campaign/SlowedMacWords.h"
 #include "Campaign/WastedPictures.h"
 
@@ -199,6 +201,51 @@ int main()
 
 		Check(!IsTestRun(Game) && !IsTestRun("") && !IsTestRun("../../x.uproject -game -TheaterWorld -TheaterSet=tc.Speed.Waste=2"), "the Play icon's own words are play");
 		Check(IsTestRun("x.uproject -game -TheaterWorld -TheaterLandScene=normandy") && IsTestRun("-TheaterWorldwide") && IsTestRun("x -game -unattended") && IsTestRun("x \"-TheaterShots=/a b\""), "any other of the game's words, or -unattended, is a test");
+	}
+	{
+		// The speed log's count of the engine's work on shaders (Campaign/ShaderSpell.h).
+		using ESaid = FShaderSpell::ESaid;
+		FShaderSpell Spell;
+		bool bQuiet = true;
+		for (int Frame = 0; Frame < 500; ++Frame)
+		{
+			bQuiet = bQuiet && Spell.Frame(0, 0.0167) == ESaid::Nothing;
+		}
+		Check(bQuiet && !Spell.bOpen && Spell.Spells == 0, "a battle in which nothing is compiled has no line");
+
+		// (the Mac's first fallen tree of 24 December as it would read: nine jobs asked in three goes, two frames of 230
+		// and 208 ms among them, three frames without a job between the goes, then nothing more)
+		const int Jobs[] = { 2, 2, 0, 0, 0, 6, 6, 3, 1, 0, 0 };
+		const double Took[] = { 0.0167, 0.230, 0.208, 0.0167, 0.0167, 0.0167, 0.215, 0.0167, 0.0167, 0.202, 0.0167 };
+		bool bRight = Spell.Frame(Jobs[0], Took[0]) == ESaid::Began && Spell.Most == 2;
+		for (int Frame = 1; Frame < 11; ++Frame)
+		{
+			bRight = bRight && Spell.Frame(Jobs[Frame], Took[Frame]) == ESaid::Nothing;
+		}
+		Check(bRight && Spell.bOpen, "a spell begins with its first job, said once, and goes on over a few frames without one");
+		int Ended = 0, EndedAt = -1;
+		for (int Frame = 2; Frame < 60; ++Frame) // (two quiet frames are behind it already)
+		{
+			if (Spell.Frame(0, 0.0167) == ESaid::Ended)
+			{
+				++Ended;
+				EndedAt = Frame + 1;
+			}
+		}
+		Check(Ended == 1 && EndedAt == FShaderSpell::QuietFrames && !Spell.bOpen && Spell.Spells == 1, "...and ends once, after thirty frames in a row without a job");
+		Check(Spell.Most == 6 && Spell.Frames == 9 && Spell.Slow == 3, "its count: the most jobs in one frame, its frames with the bridged ones, those over 33 ms");
+		Check(Spell.Seconds > 0.752 && Spell.Seconds < 0.754 && Spell.Worst > 229.9 && Spell.Worst < 230.1, "...its length to its last job and its longest frame");
+		Check(Spell.Worst < 231.0 && Spell.Frames == 9, "the frames after its last job, a long one among them, are no part of it");
+
+		// (a second spell begins clean)
+		Check(Spell.Frame(4, 0.0167) == ESaid::Began && Spell.Most == 4 && Spell.Frames == 1 && Spell.Slow == 0, "the next spell counts from nothing");
+		bool bBridged = true;
+		for (int Frame = 0; Frame < FShaderSpell::QuietFrames - 1; ++Frame)
+		{
+			bBridged = bBridged && Spell.Frame(0, 0.050) == ESaid::Nothing;
+		}
+		Check(bBridged && Spell.Frame(1, 0.0167) == ESaid::Nothing && Spell.Frames == FShaderSpell::QuietFrames + 1 && Spell.Slow == FShaderSpell::QuietFrames - 1 && Spell.Worst > 49.9 && Spell.Worst < 50.1,
+			"twenty-nine frames without a job are bridged by the job after them, and are the spell's");
 	}
 	std::printf(Failed ? "%d FAILED\n" : "all hold\n", Failed);
 	return Failed ? 1 : 0;

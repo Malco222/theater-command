@@ -1,0 +1,144 @@
+{
+  "what": "What flies off a hit in the land battles, seen close (release 2, behind the land battle's row hotscraps). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Seen through the film camera in the cloud (Tools/land_film, Prokhorovka and Normandy, 25 December 2026): the embers of a tank's cook-off, 5 to 10 cm wide and drawn as long as they fly in a thirtieth of a second, were flat orange lozenges a hand wide (scraps.hot); the clods of a shell burst, lifted by land_grade for an older, darker burst, were smooth pale yellow leaves drawn out along their flight before today's near black filmed one (land_grade.grounds, burst.debris.clods: darker, more ragged, shorter, with a dark side); the wood out of a hedge was the same leaves, paler still (scraps.sliver); the lumps thrown at the lens were black bats; and a knocked-out vehicle's first smoke was separate soft balls beside its fire's filmed column (scraps.smoke, steam.smoke.film). The keys under scraps are read by Battle::ReadScraps, and explained at Battle::ScrapLook. The air and the sea keep their own.",
+  "scraps": {
+    "hot": {
+      "on": 1,
+      "wide": 0.4,
+      "least_px": 1.2,
+      "most_px": 2.8,
+      "shutter_s": 0.0208,
+      "uneven": 0.35,
+      "over": 2.4,
+      "white_for": 0.35,
+      "tail_fade": 0.85,
+      "more": 2.0,
+      "white": [
+        255,
+        226,
+        164
+      ]
+    },
+    "sliver": {
+      "on": 1,
+      "thin": [
+        0.18,
+        0.4
+      ],
+      "long": [
+        7,
+        18
+      ],
+      "turns_a_second": [
+        0.6,
+        2.6
+      ],
+      "bark": [
+        74,
+        60,
+        48
+      ],
+      "grey": [
+        122,
+        108,
+        90
+      ],
+      "fresh": [
+        190,
+        164,
+        122
+      ],
+      "bark_share": 0.45,
+      "fresh_share": 0.2
+    },
+    "smoke": {
+      "on": 1,
+      "ink": 1.3,
+      "wide": 1.3
+    },
+    "lens": {
+      "_how": "on: a clod or a splinter fades out as it comes close to the lens, by game.lens_cap's thrown_whole_m and thrown_gone_m (8 and 4 m), which asked for a puff and so passed the clods by, streaks along their flight: one a hand wide, 1.5 m off, was a black smear across a fifth of the picture for a tenth of a second.",
+      "on": 1
+    }
+  },
+  "steam": {
+    "smoke": {
+      "film": 1
+    },
+    "smoulder": {
+      "film": 1
+    }
+  },
+  "burst": {
+    "debris": {
+      "lens": {
+        "rough": [
+          0.35,
+          0.55
+        ],
+        "shade": [
+          0.7,
+          1.0
+        ]
+      },
+      "clods": {
+        "rough": [
+          0.45,
+          0.75
+        ],
+        "most_long": 1.8,
+        "shade": 1.6
+      }
+    }
+  },
+  "land_grade": {
+    "grounds": {
+      "earth": {
+        "paint": {
+          "clod": [
+            83,
+            72,
+            43
+          ]
+        }
+      },
+      "mud": {
+        "paint": {
+          "clod": [
+            77,
+            68,
+            41
+          ]
+        }
+      },
+      "snow": {
+        "paint": {
+          "clod": [
+            88,
+            80,
+            53
+          ]
+        }
+      },
+      "woods": {
+        "paint": {
+          "clod": [
+            87,
+            74,
+            42
+          ]
+        }
+      }
+    },
+    "burst": {
+      "debris": {
+        "clods": {
+          "shade": 1.3,
+          "tint": [
+            0.6,
+            1.25
+          ]
+        }
+      }
+    }
+  }
+}

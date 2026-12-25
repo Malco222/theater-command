@@ -88,6 +88,9 @@ namespace LandCrater
 		 */
 		int Spray = 0;
 		double Puddle = 0.0;
+		/** The soil lying loose (Field::bLoose): how many lumps of it lie on the rim and down the bowl's sides, over what is
+		 * laid without them; 0 none of it, the hole as before to the byte. Under a hand high, and not read by TopAt. */
+		int Lumps = 0;
 	};
 
 	/** A flooded hole's water (Size::Puddle): murky brown-grey, darker than the mud round it, as water shows from
@@ -124,6 +127,12 @@ namespace LandCrater
 	/** By the effects kit's ground word: "earth" (the bocage's brown loam), "woods" (darker, with leaf mould), "mud",
 	 * "town" (grey with stone and plaster), "sand", "snow" (brown-black earth thrown on the white). Any other: earth. */
 	Soil SoilOf(const std::string& Ground);
+	/** The soil a shell throws out of a battlefield's open ground (LandField::Ground::MapFields' and UnpaintLaid's); bSteppe:
+	 * its black earth. */
+	inline Rgb8 ThrownOn(const LandField::Ground& G, bool bSteppe)
+	{
+		return G.Worn(SoilOf(G.SnowLying() >= 0.5 ? "snow" : bSteppe ? "blackearth" : *G.EarthWord() ? G.EarthWord() : "earth").Thrown);
+	}
 
 	/** The drawn ground's height at a place (the field's x and y, metres). */
 	using HeightFn = std::function<double(double X, double Y)>;
@@ -248,6 +257,9 @@ namespace LandCrater
 			const std::string& Ground);
 		/** How far a vehicle's scorch is laid: the most of her records' Burnt (0: none). */
 		double Scorched(int Of) const;
+		/** Which points of a section are burnt ground and not a hole's (the first, and the one after the last): what lies
+		 * between the ground's colour and theirs is soot, not soil (LandField's ThinPaint::Burnt). */
+		std::vector<std::pair<uint32_t, uint32_t>> BurntPoints(const Place& Where) const;
 		/** How far round her middle a burnt-out vehicle's browned grass reaches, metres (its ring's radius, ragged a tenth
 		 * either way): half her length and 2 m. */
 		static double ScorchReach(double Long) { return 0.5 * std::max(0.0, Long) + 2.0; }
@@ -256,6 +268,9 @@ namespace LandCrater
 		bool BreachFloor(double X, double Y, double& OutZ) const;
 		/** Where a hole may be dug (set before the first Add; none: anywhere). */
 		std::function<bool(double X, double Y)> Dig;
+		/** How the whole land's colours are worn (LandField::Ground::Worn: "gritty", rain), for the soil to be of the ground
+		 * it came from: on ground laid darker the bare soil shone like chalk (set before the first Add; none: as it is). */
+		std::function<Rgb8(const Rgb8& C)> Worn;
 		/** The drawn ground's normal, to light the thrown soil by (Lay's Lit; set before the first Add). */
 		UpFn Lit;
 		/** The ground's height as drawn (LandField::Ground::DrawnZ), for the thrown soil to lie on, over Height where
@@ -286,13 +301,21 @@ namespace LandCrater
 		 * and a newer hole's thrown soil lying on an older one's in its colour (SoilAt).
 		 */
 		bool bVariety = false;
+		/**
+		 * The holes' soil lying loose (release 2, on trial "loosesoil"). Seen from a man's height a hole was a black well with a
+		 * smooth lip of clay round it: its bowl painted darker than soot lies, its crest one even roll. With this the bowl is the
+		 * ground's own damp soil, the crest lies broken and lower, and lumps lie on it, down its sides and on the floor
+		 * (Size::Lumps). An old hole, grown over, is as before.
+		 */
+		bool bLoose = false;
 		/** The game's and the checks' one reading of Dig: open ground (a field of corn or stubble, a pasture, rough
 		 * grass, the country beyond), not a lane, a bank, a yard, a garden or orchard, the woods (a tree or a hedge would
-		 * hang over a bowl dug under it), a floor, a wall's line, water or marsh. G must outlive the function. */
-		static std::function<bool(double X, double Y)> DigOn(const LandField::Ground& G)
+		 * hang over a bowl dug under it), a floor, a wall's line, water or marsh. bWorks: a dug-in line's bare ground too where no
+		 * trench is drawn on it ("loosesoil": it is flat earth, and a hole there was a dark disc in a ring). G must outlive the function. */
+		static std::function<bool(double X, double Y)> DigOn(const LandField::Ground& G, bool bWorks = false)
 		{
 			const LandField::Ground* Gp = &G;
-			return [Gp](double X, double Y) {
+			return [Gp, bWorks](double X, double Y) {
 				// (on trial "trenches": a dug-in line's ground is a field round its trenches; a hole on their banks is laid over them)
 				const LandTrench::Works* Dug = Gp->Trenches();
 				if (Dug && Dug->Off(X, Y) < LandTrench::Works::Reach + 0.3)
@@ -302,7 +325,7 @@ namespace LandCrater
 				switch (Gp->At(X, Y).What)
 				{
 				case LandField::Drawn::Works:
-					return Dug != nullptr;
+					return Dug != nullptr || bWorks;
 				case LandField::Drawn::Crop:
 				case LandField::Drawn::Pasture:
 				case LandField::Drawn::Rough:
@@ -381,6 +404,8 @@ namespace LandCrater
 			 * BurntX, BurntY: the way the wind laid her soot (a unit way; 0, 0: no wind). */
 			double Burnt = 0.0;
 			int BurntOf = 0;
+			/** The point after its last in that section (a scorch's: BurntPoints). */
+			uint32_t Beyond = 0;
 			double BurntX = 0.0, BurntY = 0.0;
 		};
 		const std::vector<Hole>& All() const { return Holes; }
@@ -396,6 +421,8 @@ namespace LandCrater
 		uint64_t Seed = 1;
 		uint64_t EditNo = 0;
 		std::string Earth;
+		/** SoilOf's paint for a ground word, worn as the land is. */
+		Soil WornSoil(const std::string& Ground) const;
 		std::vector<Hole> Holes;
 		/** The breaches among them (Holes' indexes, in the order laid): BreachFloor looks only at these, never the
 		 * squares' lists, since the ground under every eye ray and every tank's footprint asks it. */
@@ -417,6 +444,13 @@ namespace LandCrater
 		/** A new hole laid in Into's section from FirstIndex on: older holes cut by its cut (CutLine, kept in H and
 		 * TakeCuts), filed by the 8 m squares its Reach touches, its section listed as changed. */
 		void Keep(Hole& H, std::vector<double>&& CutLine, size_t FirstIndex, double Reach);
+		/** A new hole's thrown soil (Into's triangles from FirstIndex on) cut away over older holes' bowls where a face of it lies
+		 * across one as a lid: its sides are metres apart out there, and two of them stand either side of a small bowl (bLoose
+		 * alone). */
+		void ClearOlder(const Hole& H, LandField::Mesh& Into, size_t FirstIndex) const;
+		/** Whether a face of H's thrown soil (P's points A, B, C) is such a lid over Old's bowl: no corner of it lies in there, or
+		 * the bowl lies clear of H's crest. Where it reaches under the crest H's soil falls into it, and those faces stay. */
+		static bool Lids(const Hole& H, const Hole& Old, const float* P, uint32_t A, uint32_t B, uint32_t C);
 		/** A breach's grid face at X, Y (false off its grid). */
 		bool OnBreach(const Hole& H, double X, double Y, double& OutZ) const;
 	};
@@ -472,7 +506,7 @@ namespace LandCrater
 	{
 	public:
 		/** What the ground is at a point, for the strips' colour: none where no mark is left (water, a floor, a wall). */
-		enum class Under : uint8_t { None, Grass, Corn, Earth };
+		enum class Under : uint8_t { None, Grass, Corn, Earth, Sand };
 		using KindFn = std::function<Under(double X, double Y)>;
 
 		static constexpr double PatchSize = 64.0;
@@ -540,7 +574,8 @@ namespace LandCrater
 
 		void Begin(HeightFn InHeight, ColourFn InUnder, KindFn InKind);
 		/** What a track leaves on this ground (the game's and the checks' one reading): standing corn laid flat, pasture,
-		 * rough and gardens pressed grass, stubble, plough, woods and marsh torn earth; nothing on a lane's floor (its own
+		 * rough and gardens pressed grass, stubble, plough, woods and marsh torn earth, a desert's plain and bare stone
+		 * sand; nothing on a lane's floor (its own
 		 * ruts), a cobbled place, a bank, a wall's line, a house's floor or water. G must outlive the function. */
 		static KindFn KindOn(const LandField::Ground& G)
 		{
@@ -550,6 +585,7 @@ namespace LandCrater
 				const LandField::Surface Su = Gp->At(X, Y);
 				const std::string Fx = Su.Fx;
 				if (Fx == "town" || Fx == "water") return Under::None;
+				const Under Bare = Fx == "sand" || Fx == "rock" ? Under::Sand : Under::Earth;
 				switch (Su.What)
 				{
 				case LandField::Drawn::Crop: return Gp->CornAt(X, Y) ? Under::Corn : Under::Earth;
@@ -557,11 +593,11 @@ namespace LandCrater
 				case LandField::Drawn::Rough:
 				case LandField::Drawn::Village:
 				case LandField::Drawn::Beyond:
-					return Fx == "earth" ? Under::Grass : Under::Earth;
+					return Fx == "earth" ? Under::Grass : Bare;
 				case LandField::Drawn::Works:
 				case LandField::Drawn::Woods:
 				case LandField::Drawn::Marsh:
-					return Under::Earth;
+					return Bare;
 				default: return Under::None; // (a lane's floor, a yard, a bank, a wall's line, a floor, water)
 				}
 			};

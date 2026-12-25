@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""What a setting saves of the processor's named jobs, read from one flight whose settings take turns.
+
+The game's timing turns ("Whole look timing: window N, <setting>: ...") say frames, game, draw and chip ms by
+setting, but not what a single job costs. Its speed log does ("Speed: 5.0 s ..." and "Speed: ms a frame ..."), five
+seconds at a time. This sets the two together: a speed report counts for a setting when its five seconds lie wholly
+inside one of that setting's windows, so the windows must be longer than the reports (-TheaterLookTimeSettle=2.5
+-TheaterLookTimeMeasure=7.5: ten seconds each).
+
+Each report of a setting is set against the reports of "base" nearest before and after it, since smoke and heat change
+as a battle goes on. Printed for each setting: how many reports, the jobs' ms under it and under base beside it, and
+what is saved, with the middle of the report-by-report savings, which one odd window cannot carry.
+
+Usage: jobturns.py <log> [<job> ...]     (default: the effects kit's jobs)
+"""
+import re
+import statistics
+import sys
+
+JOBS = ["EffectsKitOnWorker", "EffectsWait", "EffectsSend"]
+STAMP = re.compile(r"\[\d{4}\.\d\d\.\d\d-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]")
+REPORT = re.compile(r"Speed: ([\d.]+) s, ([\d.]+) frames a second .*?game ([\d.]+) ms, draw ([\d.]+) ms, graphics chip ([\d.]+) ms")
+SHARES = re.compile(r"Speed: ms a frame \(jobs inside others are counted in both\): (.*)")
+JOB = re.compile(r"(\w+) ([\d.]+) \(worst")
+BEGUN = re.compile(r"Whole look timing: begun.*?each settled ([\d.]+) s and timed ([\d.]+) s")
+WINDOW = re.compile(r"Whole look timing: window \d+, ([^:]+): ")
+
+
+def clock(line):
+    m = STAMP.match(line)
+    return None if not m else int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(m.group(4)) / 1000.0
+
+
+def read(path):
+    """The windows (from, to, setting) and the speed reports (from, to, numbers) of a log, seconds since its first stamp."""
+    windows, reports, row, long, last, first, day = [], [], None, None, None, None, 0.0
+    with open(path, errors="replace") as log:
+        for line in log:
+            at = clock(line)
+            if at is None:
+                continue
+            if first is None:
+                first = at
+            at += day
+            if at < first - 1.0:  # (midnight went by)
+                day += 86400.0
+                at += 86400.0
+            m = BEGUN.search(line)
+            if m:
+                long, last = float(m.group(1)) + float(m.group(2)), at
+                continue
+            m = WINDOW.search(line)
+            if m and long is not None:
+                # (a view held for stills lies between two windows: a window never began before its own length ago)
+                windows.append((max(last, at - long - 0.5), at, m.group(1)))
+                last = at
+                continue
+            m = REPORT.search(line)
+            if m:
+                row = {"game": float(m.group(3)), "draw": float(m.group(4)), "chip": float(m.group(5)), "fps": float(m.group(2))}
+                reports.append((at - float(m.group(1)), at, row))
+                continue
+            m = SHARES.search(line)
+            if m and row is not None:
+                for name, value in JOB.findall(m.group(1)):
+                    row[name] = float(value)
+    return windows, reports
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 2
+    jobs = argv[2:] or JOBS
+    windows, reports = read(argv[1])
+    if not windows:
+        print("no timing windows in this log")
+        return 1
+    held = []  # (each report that lies inside one window, a tenth of a second allowed at either end)
+    for start, end, row in reports:
+        for a, b, name in windows:
+            if start >= a - 0.1 and end <= b + 0.1:
+                held.append((end, name, row))
+                break
+    base = [(at, row) for at, name, row in held if name == "base"]
+    names = [n for n in dict.fromkeys(name for _, name, _ in held) if n != "base"]
+    print("%d windows, %d speed reports, %d of them inside one window (%d of base)" % (len(windows), len(reports), len(held), len(base)))
+    if not base or not names:
+        print("nothing to set side by side: the windows must be longer than a speed report")
+        return 1
+    columns = jobs + ["game", "draw", "chip"]
+    wide = max(len(c) for c in columns)
+    for name in names:
+        saved = {c: [] for c in columns}
+        own = {c: [] for c in columns}
+        beside = {c: [] for c in columns}
+        count = 0
+        for at, setting, row in held:
+            if setting != name:
+                continue
+            before = [r for t, r in base if t < at][-1:]
+            after = [r for t, r in base if t > at][:1]
+            near = before + after
+            count += 1
+            for c in columns:
+                if not any(c in r for r in near + [row]):
+                    continue  # (a job that never ran beside it: no smoke in the air yet)
+                was = sum(r.get(c, 0.0) for r in near) / len(near)
+                own[c].append(row.get(c, 0.0))
+                beside[c].append(was)
+                saved[c].append(was - row.get(c, 0.0))
+        print("%s: %d reports" % (name, count))
+        print("  %-*s %9s %9s %9s %9s" % (wide, "ms a frame", "base", name[:9], "saved", "middle"))
+        for c in columns:
+            if not saved[c]:
+                print("  %-*s %9s" % (wide, c, "never ran"))
+                continue
+            n = len(saved[c])
+            print("  %-*s %9.2f %9.2f %9.2f %9.2f" % (wide, c, sum(beside[c]) / n, sum(own[c]) / n, sum(saved[c]) / n, statistics.median(saved[c])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

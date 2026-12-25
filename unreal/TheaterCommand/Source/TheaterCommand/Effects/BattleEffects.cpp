@@ -31,6 +31,8 @@ namespace
 		TEXT("1: burning vehicles, wrecks and houses in a land battle carry moving pictures of a real fuel fire. 0: the drawn tongues."));
 	TAutoConsoleVariable<int32> ShellFilmSwitch(TEXT("tc.Battle.ShellFilm"), 0,
 		TEXT("Release 2 (the row shellfilm): a land battle's shells and bombs that burst in the ground as moving pictures of a simulated burst (FBattleEffects::OfferFilmFires; needs M_LandFilm). 0: drawn piece by piece."));
+	TAutoConsoleVariable<int32> CloseSmokeSwitch(TEXT("tc.Battle.CloseSmoke"), 0,
+		TEXT("Release 2 (the row nearsmoke): 1: filmed smoke and shell bursts so close to the lens that a dot of their picture is wider than a pixel are rolled by eddies smaller than a dot (CloseBy in M_LandFire and M_LandFilm). 0: the picture's own dots."));
 	TAutoConsoleVariable<int32> AirFireSwitch(TEXT("tc.Battle.AirFire"), 0,
 		TEXT("1: a burning engine's or tank's flame in an air battle is a moving picture of a fire in the slipstream. 0: the drawn tongues."));
 }
@@ -502,11 +504,11 @@ void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, co
 	});
 }
 
-void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground)
+void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()
 	{
-		Core.Skip(Time(), ToFx(WorldAt), ToFxWay(Heading), Named(Ground).c_str());
+		Core.Skip(Time(), ToFx(WorldAt), ToFxWay(Heading), Named(Ground).c_str(), Named(Nation).c_str());
 	});
 }
 
@@ -526,11 +528,19 @@ void FBattleEffects::VehicleDust(int32 Id, const FVector& SocketAt, const FVecto
 	});
 }
 
-void FBattleEffects::Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground)
+void FBattleEffects::Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()
 	{
-		Core.Shots(Time(), Gun, ToFx(From), ToFx(To), Named(Weapon).c_str(), Rounds, PerSecond, Named(Ground).c_str());
+		Core.Shots(Time(), Gun, ToFx(From), ToFx(To), Named(Weapon).c_str(), Rounds, PerSecond, Named(Ground).c_str(), Named(Nation).c_str());
+	});
+}
+
+void FBattleEffects::SolidShot(const FVector& From, const FVector& To, float Seconds, const FString& Nation)
+{
+	Do([=, this]()
+	{
+		Core.SolidShot(Time(), ToFx(From), ToFx(To), Seconds, Named(Nation).c_str());
 	});
 }
 
@@ -581,6 +591,24 @@ void FBattleEffects::TrailStop(int32 Id, bool bGoesOn)
 	{
 		Core.TrailStop(Id, bGoesOn);
 	});
+}
+
+TheaterFx::Battle::Handover FBattleEffects::TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity)
+{
+	// (the two kits' cores read each other's trail: only on this thread, with neither of them at its frame on a worker)
+	if (!IsReady() || !From.IsReady() || bDrawing || From.bDrawing)
+	{
+		return TheaterFx::Battle::Handover::No;
+	}
+	return Core.TrailTake(From.Core, Now, Id, ToFx(At), ToFx(Velocity));
+}
+
+void FBattleEffects::TrailTell(FBattleEffects& From, int32 Id)
+{
+	if (IsReady() && From.IsReady() && !bDrawing && !From.bDrawing)
+	{
+		Core.TrailTell(From.Core, Id);
+	}
 }
 
 void FBattleEffects::VapourMove(double Now, int32 Key, const FVector& At, const FVector& Velocity, float Strength, const TArray<FVector>& Engines, float Cover, float SpanMetres)
@@ -776,6 +804,19 @@ void FBattleEffects::FuelBall(const FVector& WorldAt, float AcrossMetres, const 
 	{
 		Core.FuelBall(Time(), ToFx(WorldAt), AcrossMetres, ToFx(Velocity), ToFx(Goes));
 	});
+}
+
+void FBattleEffects::AirCrash(int32 Id, const FVector& WorldAt, float SpanMetres, const FVector& Velocity, const FString& Ground, const FString& Kind, double UntilSeconds)
+{
+	Do([=, this]()
+	{
+		Core.AirCrash(Time(), Id, ToFx(WorldAt), SpanMetres, ToFx(Velocity), Named(Ground).c_str(), Named(Kind).c_str(), UntilSeconds);
+	});
+}
+
+bool FBattleEffects::HasAirCrash(const FString& Kind) const
+{
+	return Core.HasAirCrash(Named(Kind).c_str());
 }
 
 void FBattleEffects::BurnOut(int32 Id, float OverSeconds, const FString& How)
@@ -1222,6 +1263,7 @@ bool FBattleEffects::HangInk(UMaterialInterface* Base)
 		Mesh->SetMaterial(Section, Instance);
 	}
 	Ink = Instance;
+	bCloseInk = false; // (the material's own; ReadFilmFires asks again)
 	return true;
 }
 
@@ -1247,6 +1289,12 @@ void FBattleEffects::ReadFilmFires()
 		return;
 	}
 	const bool bLand = FilmFires == EFilmFires::Land;
+	const bool bClose = bLand && CloseSmokeSwitch.GetValueOnGameThread() != 0;
+	if (bClose != bCloseInk && Ink.IsValid())
+	{
+		bCloseInk = bClose;
+		Ink->SetScalarParameterValue(TEXT("CloseBy"), bClose ? 1.0f : 0.0f); // (a material without the number passes it by)
+	}
 	const bool bFires = !bNoFilmFires && (bLand ? LandFireSwitch : AirFireSwitch).GetValueOnGameThread() != 0;
 	const bool bBursts = bLand && !bNoFilmBursts && ShellFilmSwitch.GetValueOnGameThread() != 0;
 	if (bFires == bFilmFires && bBursts == bFilmBursts)
@@ -1527,6 +1575,12 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 		return false;
 	}
 	ReadFilmFires();
+	if (TheaterSpeed::BriskPuffs() != Core.Brisk())
+	{
+		// (between two Draws, on this thread: no task is running. The same picture either way)
+		Core.SetBrisk(!Core.Brisk());
+		UE_LOG(LogTheater, Log, TEXT("Speed: the effects' puffs are worked out %s from now on (tc.Speed.BriskPuffs)"), Core.Brisk() ? TEXT("all points at once") : TEXT("point by point"));
+	}
 	Clock = Now;
 	PlayTest(Now);
 	const TheaterFx::Vec EyeAt = ToFx(Eye);

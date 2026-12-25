@@ -102,10 +102,10 @@ describe('the price of a row\'s parts inside one launch (speed-prints-vin, speed
 
   it('stands last in the night\'s list, the launch with the row first', () => {
     expect(names.slice(-4)).toEqual(['speed-prints-vin', 'speed-marks-vin', 'speed-walls-vin', 'speed-houses-vin']);
-    expect(names).toHaveLength(27);
-    expect(new Set(names).size).toBe(27);
-    expect(night).toContain('twenty-seven pieces');
-    expect(night).toContain('about 152 minutes in all');
+    expect(names).toHaveLength(46);
+    expect(new Set(names).size).toBe(46);
+    expect(night).toContain('forty-six pieces');
+    expect(night).toContain('about 225 minutes in all');
     expect(night).toMatch(/^#   speed-walls-vin +5 min +WHAT HOUSES AND WALLS COST IN REAL STONE, PLASTER AND WOOD/m);
     expect(night).toMatch(/^#   speed-houses-vin +5 min +the same launch with the game as built/m);
     expect(night).toMatch(/^#   speed-prints-vin +5 min +WHAT THE VEHICLES' MARKS COST AS REAL PRINTS/m);
@@ -281,9 +281,11 @@ describe('the price of houses and walls in real stone and wood under two eyes (s
     // (a tile's sheds, garden walls and bridges)
     expect(all[0]).toBe('LandBuilt');
     // (every kind of house LandField names, as the field's instanced parts are named)
-    const named = field.match(/static const char\* const Kinds\[11\] = \{ ([^}]+) \};/);
+    const named = field.match(/static const char\* const Kinds\[\d+\] = \{ ([^}]+) \};/);
     expect(named).not.toBeNull();
-    const houses = [...new Set(named![1].split(',').map((k: string) => k.trim().replace(/"/g, '')))];
+    const houses = [...new Set(named![1].split(',').map((k: string) => k.trim().replace(/"/g, '')))]
+      // (the Mediterranean's village house, the row southhouses, stands in no field at Vinnitsa)
+      .filter((k: string) => k !== 'South');
     expect(houses).toHaveLength(9);
     expect(all.slice(1, 10)).toEqual(houses.map((k: string) => `LandThing_${k}`));
     expect(field).toContain('M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);');

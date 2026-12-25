@@ -1,0 +1,202 @@
+{
+ "what": "A soldier's own anti-tank weapon in the land battles, seen close (release 2, behind the land battle's row launchers). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it a man's bazooka went off with a towed gun's flash, a flat orange star a metre wide in front of his face. The keys are read by Battle::HandShot and explained there; which army fires what is LandPlay's LauncherOf. It needs the filmed fires (landfire).",
+ "muzzle": {
+  "hand": {
+   "rocket60": {
+    "_how": "the American 60 mm bazooka: 1.37 m of tube, its rocket burnt out before it leaves it",
+    "on": 1,
+    "flash_m": 0.45,
+    "back_m": 1.35,
+    "flame_m": 1.6,
+    "hot_s": [
+     0.045,
+     0.075
+    ],
+    "light_w": 2500,
+    "smoke": {
+     "puffs": 6,
+     "front_puffs": 2,
+     "reach_m": 3.2,
+     "wide_m": 1.1,
+     "s": [
+      3,
+      6
+     ],
+     "alpha": 0.44,
+     "colour": [
+      168,
+      162,
+      150
+     ]
+    },
+    "dust": {
+     "puffs": 5,
+     "reach_m": 2.2,
+     "wide_m": 0.9,
+     "s": [
+      3,
+      5.5
+     ],
+     "alpha": 0.42,
+     "under_m": 1.4
+    }
+   },
+   "rocket88": {
+    "_how": "the German 88 mm Panzerschreck, which its men called the stovepipe: a flame and a cloud at both ends",
+    "on": 1,
+    "flash_m": 0.8,
+    "back_m": 1.6,
+    "flame_m": 2.6,
+    "hot_s": [
+     0.05,
+     0.09
+    ],
+    "light_w": 4000,
+    "smoke": {
+     "puffs": 9,
+     "front_puffs": 4,
+     "reach_m": 5.0,
+     "wide_m": 1.6,
+     "s": [
+      4,
+      8
+     ],
+     "alpha": 0.5,
+     "colour": [
+      160,
+      154,
+      142
+     ]
+    },
+    "dust": {
+     "puffs": 7,
+     "reach_m": 3.2,
+     "wide_m": 1.2,
+     "s": [
+      3.5,
+      6.5
+     ],
+     "alpha": 0.42,
+     "under_m": 1.5
+    }
+   },
+   "spring": {
+    "_how": "the British PIAT: a spring throws the bomb, whose small charge burns in the tube; no fire behind",
+    "on": 1,
+    "flash_m": 0.16,
+    "back_m": 0.0,
+    "flame_m": 0.0,
+    "hot_s": [
+     0.03,
+     0.045
+    ],
+    "smoke": {
+     "puffs": 0,
+     "front_puffs": 2,
+     "reach_m": 1.6,
+     "wide_m": 0.5,
+     "s": [
+      1.5,
+      3
+     ],
+     "alpha": 0.22,
+     "colour": [
+      172,
+      168,
+      158
+     ]
+    },
+    "dust": {
+     "puffs": 1,
+     "reach_m": 0.8,
+     "wide_m": 0.6,
+     "s": [
+      2,
+      3.5
+     ],
+     "alpha": 0.3,
+     "under_m": 0.5
+    }
+   },
+   "atrifle": {
+    "_how": "a long anti-tank rifle, the Soviet 14.5 mm PTRD and its kind: a sharp flash, two more out of its muzzle brake, and the dust thrown up where he lies",
+    "on": 1,
+    "flash_m": 0.95,
+    "jets_m": 0.6,
+    "back_m": 0.0,
+    "flame_m": 0.0,
+    "hot_s": [
+     0.04,
+     0.06
+    ],
+    "light_w": 1600,
+    "smoke": {
+     "puffs": 0,
+     "front_puffs": 3,
+     "reach_m": 2.2,
+     "wide_m": 0.55,
+     "s": [
+      1.8,
+      3.5
+     ],
+     "alpha": 0.28,
+     "colour": [
+      170,
+      166,
+      156
+     ]
+    },
+    "dust": {
+     "puffs": 4,
+     "reach_m": 1.5,
+     "wide_m": 0.8,
+     "s": [
+      2.5,
+      4.5
+     ],
+     "alpha": 0.45,
+     "under_m": 0.6
+    }
+   },
+   "grenade": {
+    "_how": "a grenade off the muzzle of an army rifle, which is what a man holds where his army's launcher is not modelled yet: a short flash at the muzzle, a puff in front, nothing behind",
+    "on": 1,
+    "flash_m": 0.7,
+    "back_m": 0.0,
+    "flame_m": 0.0,
+    "hot_s": [
+     0.05,
+     0.075
+    ],
+    "light_w": 700,
+    "smoke": {
+     "puffs": 0,
+     "front_puffs": 4,
+     "reach_m": 1.7,
+     "wide_m": 1.4,
+     "s": [
+      2,
+      4
+     ],
+     "alpha": 0.6,
+     "colour": [
+      172,
+      167,
+      157
+     ]
+    },
+    "dust": {
+     "puffs": 2,
+     "reach_m": 1.0,
+     "wide_m": 0.7,
+     "s": [
+      2,
+      4
+     ],
+     "alpha": 0.36,
+     "under_m": 0.6
+    }
+   }
+  }
+ }
+}

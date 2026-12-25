@@ -101,8 +101,10 @@ public:
 	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
 	 * steel (sizes.<size>.deck) is born with. */
 	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
-	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. */
-	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground);
+	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. Nation:
+	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
+	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
+	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation = FString());
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
@@ -114,8 +116,12 @@ public:
 	 * it stands still; low, long and lingering at speed, drifting on the wind. */
 	void VehicleDust(int32 Id, const FVector& SocketAt, const FVector& Velocity, const FString& Ground, bool bTracked = true);
 	/** Rounds fired by one gun (any number that stays the same for that gun) toward To: every fifth a tracer. Ground
-	 * is what they strike, for the little dust spurts there ("earth" if left out). */
-	void Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground = TEXT("earth"));
+	 * is what they strike, for the little dust spurts there ("earth" if left out). Nation: whose gun it is, as for Skip. */
+	void Shots(int32 Gun, const FVector& From, const FVector& To, const FString& Weapon, int32 Rounds, float PerSecond, const FString& Ground = TEXT("earth"), const FString& Nation = FString());
+	/** A tank's or an anti-tank gun's solid shot on its way: the tracer in its base, seen from the muzzle at From to where
+	 * it strikes, To, Seconds of the kit's clock later. Nothing without the land battles' sparks (battle-fx-land-tracers.json).
+	 * Its strike is the caller's: ShellOfSize on armour, Glance or Skip. */
+	void SolidShot(const FVector& From, const FVector& To, float Seconds, const FString& Nation = FString());
 	/** A gun on an aircraft firing: call it every frame while the trigger is down, for each gun (Gun: any number that
 	 * stays the same for that gun). Now is this frame's time on the same clock Tick is given; an air scene with its
 	 * own air time (slowed when the player slows it) gives its own FBattleEffects that time in both. Muzzle is where
@@ -169,6 +175,13 @@ public:
 	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
 	 * what is in the air here does not fray at its end (game.trail_fray). */
 	void TrailStop(int32 Id, bool bGoesOn = false);
+	/** The same, joined (a falling aircraft passing the clouds' base): a trail lit in From goes on in this kit, one line of
+	 * smoke with no gap. In place of From's TrailMove, each frame until it is taken: Soon, it is still From's, moved on;
+	 * No, it cannot be (no such trail there, its smoke no strip, or a kit is drawing): then TrailStop it there, going on, and
+	 * TrailStart it here. */
+	TheaterFx::Battle::Handover TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity);
+	/** After each TrailMove and TrailStop of a trail taken from From: what it left there ends as the rest of it does. */
+	void TrailTell(FBattleEffects& From, int32 Id);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at
@@ -254,6 +267,14 @@ public:
 	 * aeroplane's, a truck's), of which the fire keeps a little. Call it at the moment the fuel goes; a fire that
 	 * burns on after it is Burn's, called with it. Goes: of a ship under way it goes up on, as ShellOfSize's. */
 	void FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	/** An aircraft flown into the ground at WorldAt (AIR-SCENE.md item 191): earth thrown up ahead of her, her petrol going up in
+	 * balls of fire along the way she was going, burning scraps, and her wreck alight under a black column of its own. That fire
+	 * is one with OilFire's: Id is the caller's own, a second crash of the same Id puts the first one's out, and so does OilStop;
+	 * UntilSeconds, on Tick's clock, when it goes out by itself (0: until then). SpanMetres: how wide she was. Velocity: how she
+	 * struck. Ground: as ShellOfSize's. Kind: plane, piece, scrap, belly or water, the recipe's air_crash rows; only where
+	 * HasAirCrash(Kind), else it draws nothing. */
+	void AirCrash(int32 Id, const FVector& WorldAt, float SpanMetres, const FVector& Velocity, const FString& Ground, const FString& Kind, double UntilSeconds = 0.0);
+	bool HasAirCrash(const FString& Kind) const;
 	/** The crew puts that fire out over OverSeconds (0: the recipe's 6 to 12 s): its flames are eaten back from the
 	 * edges to the seat, shrinking steadily and never all gone and back; a dull glow and small flickering embers
 	 * stay 10 to 20 s; its smoke pales from black through grey to grey-white and is gone inside about a minute. How "water" (a ship's hoses: a surge of white steam at the
@@ -541,6 +562,7 @@ private:
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)
 	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
 	bool bFilmBursts = false, bNoFilmBursts = false; // (the same for a land battle's shell bursts: Ink is M_LandFilm's)
+	bool bCloseInk = false; // (tc.Battle.CloseSmoke as Ink has it, a land battle's alone)
 	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts; } // (Ink reads pictures, so the mesh must have their places)
 	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, tc.Battle.ShellFilm, before each frame the kit draws)
 	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)

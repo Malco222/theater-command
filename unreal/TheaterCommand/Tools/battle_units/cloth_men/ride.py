@@ -16,6 +16,7 @@ CLIPS = (
 )
 WHOLE = ('btn',)  # moves as one hard thing
 SHEET = ('pocket', 'flap')  # its edge is sewn down into the cloth
+TAPE = ('tape_',)  # goes over his shoulder in one line, whatever the cloth under it does
 FAR = 0.05  # metres: further off the tunic than this a point keeps the bones it had
 SHEET_OFF = 0.0016  # how far the middle of a pocket stands off
 STIFF_OFF = 0.0015  # and a shoulder board, at the least, in any pose
@@ -164,6 +165,11 @@ def ride(man, new, Wo, least=0.0045, boards=True):
             i = cKDTree(p0).query(e['p2'])[1]
             e['p2'] = e['p2'] + (board['p2'] - p0)[i]
             e['w2'] = board['w2'][i]
+            continue
+        if e['name'].startswith(TAPE):
+            f, share = under.find(e['p2'], under.facing(e['p2']))
+            far = np.linalg.norm(e['p2'] - np.einsum('nk,nkj->nj', share, under.q[f]), axis=1) > FAR
+            stand_off(man, e, under, f, share, 0.0012, False, far, frames(under.q, f)[:, :, 2], S)
             continue
         was[e['name']] = (e, e['p2'].copy())
         lay(man, e, under, S, least, boards and e['name'].startswith('board_'))

@@ -5,6 +5,9 @@
 # as ABSOLUTE paths, in Brian's window (1441 by 878), and never with -TheaterOpeningScroll:
 #   first with -TheaterFieldNotesRun (a player who was never given a note), then with -TheaterKeepFieldNotes (one who was:
 #   the first run's own notebook, field-notes-runs.json, never Brian's).
+# With neither word a run's notes are off, and nothing below the card shows.
+# From 007 on (25 December 2026) each note's deed is done in turn, as far as the new key N's; the second run has those notes
+# behind it already, and shows the last two.
 
 # 001: the scenarios' page at its top
 press	HISTORICAL SCENARIOS
@@ -16,8 +19,38 @@ scroll-to	FIGHT THE BATTLE
 # there is not kept, so there are two)
 press	FIGHT THE BATTLE
 land-wait	12s
-# 005: the first run: STAFF NOTE 1 OF 7, "Set out your army". Its last line, "Place one unit, or BEGIN THE BATTLE.", on two
+# 005: the first run: STAFF NOTE 1 OF 8 (OF 7 with the row nextmoment off), "Set out your army". Its last line, "Place one unit, or BEGIN THE BATTLE.", on two
 # lines, both inside the paper; brass corners on BEGIN THE BATTLE
 land-wait	12s
 # 006: BEGIN THE BATTLE: DONE stamped under that line, over no word, its letters in the middle of its frame
 land-click	action:general:begin
+# 007: the first run: STAFF NOTE 2, "Look over the field"
+land-wait	5s
+# 008: the view moved: DONE stamped
+land-key	w	view
+# 009: STAFF NOTE 3, "Take your time", brass corners on PAUSE
+land-wait	5s
+# 010: paused: DONE stamped under the note's line, over no word
+land-key	space	paused
+# 011: running again
+land-key	space	running
+# 012: STAFF NOTE 4, "Take a unit in hand", corners on the tag of a unit of his
+land-wait	5s
+# 013: the next unit in hand: DONE stamped
+land-key	tab	does
+# 014: STAFF NOTE 5, "Give an order"
+land-wait	5s
+# 015: told to hold, an order as any other: DONE stamped
+land-key	h	order
+# 016: STAFF NOTE 6 OF 8, "Skip the quiet" (25 December 2026, only with the row nextmoment on): four lines of words, "Press N."
+# beside its box; brass corners round the plate under the top band, ALL QUIET, SKIP AHEAD and its key N, the whole plate in
+# sight inside them; the paper over neither. (Where a unit of his has something to show just then, the plate says that and
+# GO THERE instead.) With the row off: STAFF NOTE 6 OF 7, "What decides it", and no plate
+land-wait	7s
+# 017: N pressed: the staff map, THE ARMIES CLOSE IN, and no staff note, corner or stamp over it
+land-key	n
+# 018: back on the field, the armies about to meet, nothing of the map left; the note stamped DONE, or gone already. The log
+# says: field note "quiet" up, then DONE, in this order and once each
+land-wait	18s
+# 019: STAFF NOTE 7 OF 8, "What decides it"
+land-wait	5s

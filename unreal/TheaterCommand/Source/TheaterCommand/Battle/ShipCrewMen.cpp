@@ -115,7 +115,7 @@ namespace ShipCrew
 				LookAt(0.35f * std::sin(Round), 0.02f);
 				break;
 			case Move::Carry:
-				Both(D, { 0.30f, 0.f, 1.10f }, 0.13f, { 0.f, 0.f, 1.f }, { 0.f, 0.f, 1.f });
+				Both(D, { 0.35f, 0.f, 1.10f }, 0.13f, { 0.f, 0.f, 1.f }, { 0.f, 0.f, 1.f });
 				D.Shown[Clip] = true;
 				D.Nose = { 0.f, 1.f, 0.f };
 				break;
@@ -181,7 +181,7 @@ namespace ShipCrew
 				const float Swing = 0.16f * std::sin(Round);
 				D.bHands = true;
 				D.Do.Left = { { 0.03f, -0.10f, 0.03f }, { 0.f, 1.f, 0.f }, 1.f, Work::Helmet };
-				D.Do.Right = { { 0.60f * std::cos(Swing + 0.25f), 0.12f + 0.60f * std::sin(Swing + 0.25f), 1.46f }, { 0.f, 0.f, -1.f }, W, Work::Body };
+				D.Do.Right = { { 0.60f * std::cos(Swing + 0.25f), 0.12f + 0.60f * std::sin(Swing + 0.25f), 1.46f }, { 0.f, -1.f, 0.f }, W, Work::Body };
 				LookAt(Swing + 0.2f, 0.04f);
 				break;
 			}
@@ -192,7 +192,7 @@ namespace ShipCrew
 				break;
 			case Move::Hose:
 				D.bHands = true;
-				D.Do.Left = { { 0.24f, 0.06f, 0.99f + 0.01f * std::sin(Round) }, { 0.f, 1.f, 0.3f }, 1.f, Work::Body };
+				D.Do.Left = { { 0.29f, 0.06f, 0.99f + 0.01f * std::sin(Round) }, { 0.f, 1.f, 0.3f }, 1.f, Work::Body };
 				D.Do.Right = { { 0.52f, 0.10f, 1.13f + 0.02f * std::sin(Round) }, { 0.f, -1.f, 0.3f }, 1.f, Work::Body };
 				D.Do.Bow = 0.24f;
 				D.Shown[Nozzle] = true;
@@ -200,25 +200,26 @@ namespace ShipCrew
 				break;
 			case Move::Hold:
 				D.bHands = true;
-				D.Do.Left = { { 0.12f, 0.10f, 0.95f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
-				D.Do.Right = { { 0.40f, 0.12f, 0.98f + 0.02f * std::sin(Round) }, { 0.f, -1.f, 0.f }, 1.f, Work::Body };
+				D.Do.Left = { { 0.24f, 0.08f, 0.97f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
+				D.Do.Right = { { 0.48f, 0.12f, 1.00f + 0.02f * std::sin(Round) }, { 0.f, -1.f, 0.f }, 1.f, Work::Body };
 				D.Do.Bow = 0.20f;
 				LookAt(0.1f * std::sin(Round), 0.f);
 				break;
 			case Move::Drag:
 				D.bHands = true;
-				D.Do.Right = { { 0.20f, 0.15f, 1.38f }, { 0.f, 0.f, 1.f }, 1.f, Work::Body };
+				D.Do.Right = { { 0.25f, 0.16f, 1.41f }, { 0.f, 0.f, 1.f }, 1.f, Work::Body };
 				D.Do.Bow = 0.16f;
 				break;
 			case Move::Beckon:
 				D.bHands = true;
 				D.Do.Right = { { 0.16f + 0.26f * std::cos(Round), 0.30f + 0.10f * std::sin(Round), 1.93f - 0.10f * std::cos(Round) }, { 1.f, 0.f, 0.f }, 1.f, Work::Body };
+				D.Do.Left = { { 0.10f, -0.34f, 0.92f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
 				LookAt(-0.6f, 0.f);
 				break;
 			case Move::Slide:
 				D.bHands = true;
-				D.Do.Left = { { 0.17f, 0.f, 1.90f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
-				D.Do.Right = { { 0.17f, 0.01f, 1.72f }, { 0.f, -1.f, 0.f }, 1.f, Work::Body };
+				D.Do.Left = { { 0.22f, 0.f, 1.90f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
+				D.Do.Right = { { 0.22f, 0.01f, 1.72f }, { 0.f, -1.f, 0.f }, 1.f, Work::Body };
 				LookAt(0.4f, -0.6f);
 				break;
 			default: break;
@@ -251,6 +252,35 @@ namespace ShipCrew
 			F.T[2] = At.Z;
 			return F;
 		}
+		/** His arms carried a little out from his sides: the clips are a man's in a tunic, and his life jacket is thicker. Each arm
+		 * turned about its shoulder, round the way his chest faces. */
+		void ArmsOut(const LandMen::Soldier& S, Xform* Bones, float By)
+		{
+			const Vec3 Ahead = Bones[S.Reach.Chest].Turn({ 1.f, 0.f, 0.f });
+			for (const int Side : { 0, 1 })
+			{
+				const int Arm = S.Reach.Arms[Side].Upper;
+				const Vec3 At = Bones[Arm].Point(S.Bones[static_cast<size_t>(Arm)].Head);
+				const float A = Side ? By : -By, C = std::cos(A), Sn = std::sin(A), D = 1.f - C;
+				Xform Turn;
+				const float About[9] = { C + Ahead.X * Ahead.X * D, Ahead.X * Ahead.Y * D - Ahead.Z * Sn, Ahead.X * Ahead.Z * D + Ahead.Y * Sn,
+					Ahead.Y * Ahead.X * D + Ahead.Z * Sn, C + Ahead.Y * Ahead.Y * D, Ahead.Y * Ahead.Z * D - Ahead.X * Sn,
+					Ahead.Z * Ahead.X * D - Ahead.Y * Sn, Ahead.Z * Ahead.Y * D + Ahead.X * Sn, C + Ahead.Z * Ahead.Z * D };
+				std::memcpy(Turn.R, About, sizeof(About));
+				const Vec3 Now = Turn.Turn(At);
+				Turn.T[0] = At.X - Now.X;
+				Turn.T[1] = At.Y - Now.Y;
+				Turn.T[2] = At.Z - Now.Z;
+				// (a bone's parent stands before it in the file)
+				bool bHis[LandMen::MaxBones] = {};
+				for (size_t B = 0; B < S.Bones.size(); ++B)
+				{
+					const int Up = S.Bones[B].Parent;
+					bHis[B] = static_cast<int>(B) == Arm || (Up >= 0 && bHis[Up]);
+					if (bHis[B]) Bones[B] = LandMen::Compose(Turn, Bones[B]);
+				}
+			}
+		}
 		void PoseOf(const LandMen::Soldier& S, Move What, float U, Posed& Out)
 		{
 			const MoveRow& Row = RowOf(What);
@@ -267,6 +297,8 @@ namespace ShipCrew
 				LandMen::Sample(Of, Time, P);
 			}
 			LandMen::BoneFrames(S, P, Out.Bones);
+			const bool bHangs = What != Move::Sit && What != Move::Climb && What != Move::Slide && What != Move::Plunge && What != Move::Swim && What != Move::Tread;
+			if (bHangs) ArmsOut(S, Out.Bones, 0.12f);
 			const Doing D = DoingAt(What, U);
 			if (D.bHands) LandHands::Put(S, Out.Bones, Xform(), D.Do);
 			Out.Lift = D.Lift;
@@ -585,6 +617,22 @@ namespace ShipCrew
 		return Out;
 	}
 
+	bool BonesOf(const LandMen::Soldier& S, int Pose, LandMen::Xform* OutBones)
+	{
+		int What = 0;
+		while (What + 1 < Moves && Pose >= FirstPose(static_cast<Move>(What + 1))) ++What;
+		const MoveRow& Row = Rows[What];
+		const int K = std::clamp(Pose - FirstPose(static_cast<Move>(What)), 0, Row.Poses - 1);
+		Posed P;
+		PoseOf(S, static_cast<Move>(What), static_cast<float>(K) / static_cast<float>(Row.bLoops ? Row.Poses : Row.Poses - 1), P);
+		for (size_t B = 0; B < S.Bones.size(); ++B)
+		{
+			OutBones[B] = P.Bones[B];
+			OutBones[B].T[2] += P.Lift;
+		}
+		return std::any_of(P.Shown, P.Shown + Things, [](bool bShown) { return bShown; });
+	}
+
 	bool Body::Make(const LandMen::Soldier& S, const std::string& Helmets, const std::string& HelmetName, std::string& OutError)
 	{
 		if (!S.Reach.bAll)
@@ -732,6 +780,18 @@ namespace ShipCrew
 		{
 			std::vector<float>().swap(Places[Z]);
 			std::vector<float>().swap(Facings[Z]);
+		}
+	}
+
+	void Body::HeldOnly(Size How, std::vector<uint32_t>& OutTriangles, std::vector<uint8_t>& OutRgb) const
+	{
+		const Shape& Sh = Of(How);
+		std::vector<uint32_t> All;
+		Dressed(How, LookRow(), All, OutRgb);
+		OutTriangles.clear();
+		for (size_t K = 0; K + 2 < All.size(); K += 3)
+		{
+			if (Sh.Of[All[K]] == Part::Held) OutTriangles.insert(OutTriangles.end(), { All[K], All[K + 1], All[K + 2] });
 		}
 	}
 

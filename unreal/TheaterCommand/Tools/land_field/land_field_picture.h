@@ -50,6 +50,8 @@ namespace LandFieldPicture
 		double LightTimes = 1.0;
 		/** The deck's own brightness under the weather (LandWeather's SkyTimes, as the battle's SkyShine). */
 		double SkyTimes = 1.0;
+		/** The film sky's clouds' brightness under it (LandWeather's DomeTimes). */
+		double DomeTimes = 1.0;
 		std::function<void(const Lens& V, const std::vector<float>& Depth, std::vector<float>& Light, std::vector<float>& Cover)> Over;
 	};
 

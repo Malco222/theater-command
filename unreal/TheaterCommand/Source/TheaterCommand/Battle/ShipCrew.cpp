@@ -140,18 +140,25 @@ struct FShipCrews::FBody
 	bool bTold = false;
 	bool bTried[ShipCrew::Sizes] = {};
 	UMaterialInstanceDynamic* Inks[ShipCrew::Sizes] = {}; // (held by Kept)
+	/** The same navy's men in cloth, read after these; null where it has none. */
+	std::shared_ptr<FCloth> Cloth;
 
 	/** Any thread; touches nothing but itself. */
 	void Run()
 	{
 		const double Began = FPlatformTime::Seconds();
-		bGood = Read();
+		LandMen::Soldier Sailor;
+		bGood = Read(Sailor);
 		Seconds = FPlatformTime::Seconds() - Began;
 		bDone.store(true, std::memory_order_release);
+		if (bGood && Cloth)
+		{
+			ReadCloth(*Cloth, Sailor);
+		}
 	}
 
 private:
-	bool Read()
+	bool Read(LandMen::Soldier& Sailor)
 	{
 		std::string Text, Helmets;
 		if (!ShipCrewParts::ReadText(ShipCrewParts::SailorFile(File), Text) || !ShipCrewParts::ReadText(ShipCrewParts::MenFolder() / TEXT("sailor_helmets.json"), Helmets))
@@ -159,7 +166,6 @@ private:
 			Error = "a file is missing";
 			return false;
 		}
-		LandMen::Soldier Sailor;
 		if (!Sailor.Load(Text, Error) || !Men.Make(Sailor, Helmets, Helmet, Error))
 		{
 			return false;
@@ -208,6 +214,7 @@ FShipCrews::FShipCrews(AActor* InOwner, USceneComponent* InParent, double InUnit
 	PlainInk->SetScalarParameterValue(TEXT("Grain"), 0.1f);
 	PlainInk->SetScalarParameterValue(TEXT("Tooth"), 0.0f);
 	Kept.Add(PlainInk);
+	ReadyCloth();
 }
 
 FShipCrews::~FShipCrews()
@@ -298,6 +305,7 @@ FShipCrews::FBody* FShipCrews::BodyOf(int32 Kind)
 	Made->File = Navy.File;
 	Made->Helmet = Navy.Helmet;
 	Made->U = U;
+	Made->Cloth = StartCloth(Navy.File);
 	if (bAtOnce)
 	{
 		Made->Run();
@@ -358,7 +366,14 @@ bool FShipCrews::MakePart(FBody& Of, int32 Key, FPart& Part)
 	std::vector<uint32_t> Triangles;
 	std::vector<uint8_t> Rgb;
 	const ShipCrew::Size How = static_cast<ShipCrew::Size>(Size);
-	Of.Men.Dressed(How, Navy.Looks[static_cast<size_t>(Look)], Triangles, Rgb);
+	if (Look == HeldAlone)
+	{
+		Of.Men.HeldOnly(How, Triangles, Rgb);
+	}
+	else
+	{
+		Of.Men.Dressed(How, Navy.Looks[static_cast<size_t>(Look)], Triangles, Rgb);
+	}
 	UStaticMesh* Mesh = ShipCrewParts::MeshOf(Owner.Get(), Of.RestAt[Size], Of.RestFacing[Size], Rgb, Triangles, &Of.Men.Of(How).Paint, Of.Inks[Size], U);
 	if (!Mesh)
 	{
@@ -597,15 +612,26 @@ void FShipCrews::Draw()
 		return;
 	}
 	Fleet.End(Shown);
+	ChooseCloth(bAtOnce ? MAX_int32 : 1);
 	TArray<int32> Wanted;
-	for (const ShipCrew::Picture::Row& Row : Shown.Rows)
+	const auto Want = [this, &Wanted](int32 Key)
 	{
-		const int32 Key = PartKey(Row.Of, Row.Look, static_cast<int32>(Row.How));
 		const FPart* Part = Parts.Find(Key);
 		if (!Part || !Part->bTried)
 		{
-			Wanted.Add(Key);
+			Wanted.AddUnique(Key);
 		}
+	};
+	for (const ShipCrew::InCloth& Man : Dressed)
+	{
+		if (Man.bHolds)
+		{
+			Want(PartKey(Man.Of, HeldAlone, 0));
+		}
+	}
+	for (const ShipCrew::Picture::Row& Row : Shown.Rows)
+	{
+		Want(PartKey(Row.Of, Row.Look, static_cast<int32>(Row.How)));
 	}
 	MakeSome(bAtOnce ? MAX_int32 : 1, Wanted);
 	for (TPair<int32, FPart>& Each : Parts)
@@ -623,10 +649,20 @@ void FShipCrews::Draw()
 			{
 				for (const ShipCrew::Drawn& Man : Row.Men)
 				{
-					Part->Now.Add(&Man);
+					if (!Man.bInCloth)
+					{
+						Part->Now.Add(&Man);
+					}
 				}
 				break;
 			}
+		}
+	}
+	for (const ShipCrew::InCloth& Man : Dressed)
+	{
+		if (FPart* Part = Man.bHolds ? Parts.Find(PartKey(Man.Of, HeldAlone, 0)) : nullptr)
+		{
+			Part->Now.Add(Man.Man);
 		}
 	}
 	for (TPair<int32, FPart>& Each : Parts)
@@ -648,6 +684,7 @@ void FShipCrews::Draw()
 		}
 		Send(Copies, ShipCrewParts::Carries);
 	}
+	DrawCloth();
 	DrawRods(0, Shown.Hoses);
 	DrawRods(1, Shown.Ropes);
 	DrawRods(2, Shown.Water);
@@ -662,10 +699,19 @@ void FShipCrews::TakeSplashes(std::vector<ShipCrew::Place>& Out)
 void FShipCrews::Clear()
 {
 	Fleet.Clear();
+	Wardrobe.Clear();
+	Dressed.clear();
 	At.Reset();
 	Before.Reset();
 	Carried.Reset();
 	for (TPair<int32, FPart>& Each : Parts)
+	{
+		if (UInstancedStaticMeshComponent* Copies = Each.Value.Copies.Get())
+		{
+			Send(Copies, 0);
+		}
+	}
+	for (TPair<int32, FClothPart>& Each : ClothParts)
 	{
 		if (UInstancedStaticMeshComponent* Copies = Each.Value.Copies.Get())
 		{

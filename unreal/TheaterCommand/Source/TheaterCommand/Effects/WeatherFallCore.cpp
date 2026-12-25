@@ -130,12 +130,14 @@ namespace WeatherFall
 		R.SnowStrengthAlpha = 0.7;
 		R.StrengthLength = 0.3;
 		R.Snow = {
-			Snowed("near", 8.0, 2.0, 0.03, 0.9, 0.4, 1.0, 0.12, 2),
-			Snowed("middle", 22.0, 1.0, 0.025, 0.8, 3.0, 4.5, 0.15, 0),
-			Snowed("far", 64.0, 0.2, 0.05, 0.55, 8.0, 12.0, 0.2, -1),
+			Snowed("near", 8.0, 5.0, 0.03, 0.9, 0.7, 2.2, 0.12, 2),
+			Snowed("middle", 22.0, 3.5, 0.025, 0.9, 3.0, 4.5, 0.15, 0),
+			Snowed("far", 44.0, 0.6, 0.045, 0.7, 8.0, 11.0, 0.2, -1),
 		};
-		// (the flakes soft discs, the near ones 5 to 9 pixels in a 675-pixel picture and the middle ones 2 to 4, as the
-		// big soft flakes a lens sees near it: the art director's S3, round 2)
+		R.SnowShutter = 0.025;
+		// (the flakes soft, the near ones 5 to 9 pixels in a 675-pixel picture and the middle ones 2 to 4, as the big soft
+		// flakes a lens sees near it: the art director's S3, round 2. Three times as many since 25 December, the far
+		// box smaller, so that they stand thick; none whole within 2.2 m, where a round one read as a lamp)
 		R.Snow[0].WindShare = 0.75;
 		R.Snow[2].WindShare = 0.45;
 		return R;
@@ -155,6 +157,7 @@ namespace WeatherFall
 		Num("strength_alpha", StrengthAlpha);
 		Num("strength_alpha_curve", StrengthAlphaCurve);
 		Num("snow_strength_alpha", SnowStrengthAlpha);
+		Num("snow_shutter_s", SnowShutter);
 		Num("strength_length", StrengthLength);
 		double Most = MostDrops;
 		Num("most_drops", Most);
@@ -165,6 +168,7 @@ namespace WeatherFall
 		StrengthAlpha = std::clamp(StrengthAlpha, 0.0, 1.0);
 		StrengthAlphaCurve = std::clamp(StrengthAlphaCurve, 0.25, 4.0);
 		SnowStrengthAlpha = std::clamp(SnowStrengthAlpha, 0.0, 1.0);
+		SnowShutter = std::clamp(SnowShutter, 0.0, 0.1);
 		StrengthLength = std::clamp(StrengthLength, 0.0, 1.0);
 		for (Layer& L : Rain) ReadLayer(Find, "rain", L);
 		for (Layer& L : Snow) ReadLayer(Find, "snow", L);
@@ -263,7 +267,7 @@ namespace WeatherFall
 		P.Move[2] = static_cast<float>(Step);
 		P.Move[3] = static_cast<float>(K == Kind::Snow ? L.Flutter : 0.0);
 		P.Look[0] = static_cast<float>(L.Width);
-		P.Look[1] = static_cast<float>(L.Length * (R.StrengthLength + (1.0 - R.StrengthLength) * S));
+		P.Look[1] = static_cast<float>(K == Kind::Snow ? R.SnowShutter : L.Length * (R.StrengthLength + (1.0 - R.StrengthLength) * S));
 		P.Look[2] = static_cast<float>(L.NearFrom);
 		P.Look[3] = static_cast<float>(L.NearFull);
 		P.Lens[0] = static_cast<float>(std::max(0.0, PixelAngle));

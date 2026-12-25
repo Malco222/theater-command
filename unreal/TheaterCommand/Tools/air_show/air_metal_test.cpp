@@ -582,16 +582,16 @@ int main(int Argc, char** Argv)
 				&& Count(Block, "vector(m, \"FillBelow\", (0.0, 0.0, 0.0, 0.0),") == 1 && Count(Block, "vector(m, \"FillSun\", (0.0, 0.0, 0.0, 0.0),") == 1,
 			"SheenSun, FillSky, FillBelow and FillSun nothing until C++ sets them: no guard, no fill");
 		Check(Count(Block, "to_property(") == 4 && Count(Block, "MP_ROUGHNESS") == 1 && Count(Block, "MP_SPECULAR") == 1 && Count(Block, "MP_METALLIC") == 1
-				&& Count(Block, "MP_EMISSIVE_COLOR") == 1 && Count(Block, "to_property(plus(m, given, sky_fill, ") == 1,
-			"roughness, specular, metal and emissive each connected once; the emissive the given fill plus the sky's");
-		Check(Count(Script, "    if not air:\n        to_property(times(m, chipped, 0.85, 750, -700), \"\", unreal.MaterialProperty.MP_METALLIC)\n") == 1
-				&& Count(Script, "    if not air:\n        # (M_AirPaint wires its emissive below: this, and the sky's and the cloud's light on the aircraft)\n        to_property(given, \"\", unreal.MaterialProperty.MP_EMISSIVE_COLOR)\n") == 1
+				&& Count(Block, "MP_EMISSIVE_COLOR") == 1 && Count(Block, "to_property(sky_fill if field else plus(m, given, sky_fill, ") == 1,
+			"roughness, specular, metal and emissive each connected once; the emissive the sky's fill, on the battles' own form with no figure's fill to add");
+		Check(Count(Script, "    if not air and wears:\n        to_property(times(m, chipped, 0.85, 750, -700), \"\", unreal.MaterialProperty.MP_METALLIC)\n") == 1
+				&& Count(Script, "    if not air and not field:\n        # (M_AirPaint wires its emissive below: this, and the sky's and the cloud's light on the aircraft)\n        to_property(given, \"\", unreal.MaterialProperty.MP_EMISSIVE_COLOR)\n") == 1
 				&& Count(Script, "    if not air:\n        # (M_AirPaint wires its own roughness and specular below; the ground's roughness above is left unwired there)\n") == 1,
 			"M_MapSurface's own metal, emissive, roughness and specular kept as they were, under if not air");
 		// (the builder's own line names "air", off by default; what other materials add after it, as the campaign map's
 		// "shroud" did on 23 December, is theirs, so the line is read as far as "air" and no further)
 		Check(Count(Script, "alpha_rough=False, air=False") == 1 && Count(Script, "def build_map_surface(name=\"M_MapSurface\", ") == 1
-				&& Count(Script, "build_map_surface(\"M_AirPaint\", air=True)") == 1
+				&& Count(Script, "build_map_surface(\"M_AirPaint\", air=True, field=True, grained=False)") == 1
 				&& Count(Script, "(\"M_AirPaint\", build_air_paint_or_tell)") == 1 && Count(Script, "M_AirPaint was not built") == 1,
 			"M_AirPaint built when missing or asked (TC_REBUILD=M_AirPaint), told when it fails");
 	}

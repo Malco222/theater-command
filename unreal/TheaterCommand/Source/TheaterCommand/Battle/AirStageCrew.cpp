@@ -115,6 +115,22 @@ void AAirStage::CrewFires(int32 Id, double Until)
 	}
 }
 
+void AAirStage::CrewGunFires(int32 Id, int32 Gun)
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (Ship && Ship->bCrew && Crews.IsValid())
+	{
+		// (as long as a mount's burst may pause between two rounds, ShipGunPlaces::Ship::BurstOverS, and a little over)
+		Crews->Men().GunFires(Id, Gun, 0.7);
+	}
+}
+
+int32 AAirStage::CrewAtGun(int32 Id, int32 Gun) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() ? Crews->Men().Serves(Id, Gun) : 1;
+}
+
 void AAirStage::CrewOff(int32 Id)
 {
 	FShip* Ship = Ships.Find(Id);

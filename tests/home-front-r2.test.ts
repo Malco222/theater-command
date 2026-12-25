@@ -236,7 +236,13 @@ describe('the home front board', () => {
     (globalThis as { TC_HOME_FRONT?: unknown }).TC_HOME_FRONT = 1;
     const on = TC().view() as View;
     expect(on.pages.some((p) => p.id === 'home' && p.label === 'THE HOME FRONT')).toBe(true);
-    const chip = on.todo.find((t) => t.k === 'page:home')!;
+    // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month. That
+    // makes six, so the towns share one row with the other chores, which names them and their room; with research at the
+    // staff there is room again, and the row stands by itself.)
+    expect(on.todo).toHaveLength(5);
+    expect(on.todo.at(-1)!.t).toBe('4 CHORES WAIT');
+    expect(on.todo.at(-1)!.tip).toContain('4 towns are worth building in (THE HOME FRONT)');
+    const chip = act('desk:research:staff').view.todo.find((t) => t.k === 'page:home')!;
     expect(chip).toBeDefined();
     const g = loadGame(text())!;
     const can = civicReady(g, 'GER');

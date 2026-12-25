@@ -1,0 +1,12 @@
+# ground-stop.steps.txt (speed thread, 25 December 2026): the whole world laid, a war begun in China, and four far places
+# looked at, so that the fine ground of new parts of the world is modelled again and again. Flown five times by the piece
+# speed-groundstop of night-speed.sh, each time with another way of modelling it (tc.Speed.QuietModel); read with
+# groundstop.py beside it. Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped.
+# 001: a campaign begun in China: two pairs of fine sheets
+start	CHN 1939-09 seed 1	does
+# 002 to 004: four far places, each with ground that has not been modelled yet. A step waits for its fine ground, so its
+# "settled" time says how long the ground was in coming
+look-at	Kansas City middle
+look-at	Buenos Aires middle
+look-at	Kansas City near
+look-at	Resistencia near

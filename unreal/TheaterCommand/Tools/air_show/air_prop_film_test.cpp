@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -421,8 +422,13 @@ int main(int Argc, char** Argv)
 	// ---- F1 ----
 	std::printf("F1 the blades' cover, every aircraft model's airscrew\n");
 	{
-		int Models = 0, Held = 0;
-		double Worst = 0.0;
+		// (four of the small countries' fighters have blades of their own, a round shank and a slim blade
+		// (tools/battle-models/small-planes/outside.py, BLADE), all four the one blade, measured here ring by ring; their
+		// discs are drawn by BladeCover like every other's, a little denser than these)
+		const std::set<std::string> Slim = { "D21", "Gladiator", "MS406", "P24" };
+		constexpr double SlimOfThree[10] = { 0.0, 0.215, 0.154, 0.138, 0.125, 0.108, 0.092, 0.075, 0.058, 0.033 };
+		int Models = 0, Held = 0, Slims = 0;
+		double Worst = 0.0, Denser = 0.0;
 		std::string WorstAt;
 		std::vector<std::string> Files;
 		for (const char* Dir : { "/Models", "/Models/Old" })
@@ -438,12 +444,20 @@ int main(int Argc, char** Argv)
 			if (!ReadModel(F, M) || M.Screws.Screws.empty()) continue;
 			++Models;
 			bool bHeld = true;
+			const bool bSlim = Slim.count(M.Name) > 0;
+			Slims += bSlim ? 1 : 0;
 			for (size_t Screw = 0; Screw < M.Screws.Screws.size(); ++Screw)
 			{
 				const std::vector<double> Got = CoverOf(M, static_cast<int>(Screw));
 				for (size_t K = 1; K < Got.size(); ++K)
 				{
-					const double Want = AirLooks::BladeCover(AirLooks::CoverRings[K], M.Screws.Screws[Screw].Blades);
+					const double Law = AirLooks::BladeCover(AirLooks::CoverRings[K], M.Screws.Screws[Screw].Blades);
+					const double Want = bSlim ? SlimOfThree[K] : Law;
+					if (bSlim)
+					{
+						auto Veil = [](double Cover) { return std::min(AirLooks::FilmMost, 1.0 - std::pow(1.0 - Cover, AirLooks::FilmGamma)); };
+						Denser = std::max(Denser, Veil(Law) - Veil(Got[K]));
+					}
 					const double Off = std::fabs(Got[K] - Want);
 					if (Off > Worst) { Worst = Off; WorstAt = M.Name + Fmt(" at %.3f of its radius: %.3f against %.3f", AirLooks::CoverRings[K], Got[K], Want); }
 					bHeld = bHeld && Off <= 0.02;
@@ -451,8 +465,10 @@ int main(int Argc, char** Argv)
 			}
 			Held += bHeld ? 1 : 0;
 		}
-		Check(Models >= 20 && Held == Models, "every model's blades cover their disc as BladeCover says, ring by ring, within 0.02",
+		Check(Models >= 20 && Held == Models, "every model's blades cover their disc as BladeCover says, ring by ring, within 0.02 (the four slim ones as measured)",
 			Fmt("%.0f of %.0f models; the worst ", Held, Models) + WorstAt);
+		Check(Slims == static_cast<int>(Slim.size()) && Denser > 0.0 && Denser <= 0.15, "the four slim-bladed fighters' discs, drawn by BladeCover too, hide at most 0.15 more of the sky than their own blades would",
+			Fmt("%.0f models, %.3f more of it at most", static_cast<double>(Slims), Denser));
 		Check(std::fabs(AirLooks::BladeCover(0.5, 3) - 0.166) < 0.01 && std::fabs(AirLooks::BladeCover(0.5, 4) - 0.222) < 0.01 && AirLooks::BladeCover(1.0, 3) == 0.0,
 			"three blades cover a sixth of the ring half way out, four a third more, none past the tips",
 			Fmt("%.3f, %.3f", AirLooks::BladeCover(0.5, 3), AirLooks::BladeCover(0.5, 4)));

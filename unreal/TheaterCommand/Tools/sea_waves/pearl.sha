@@ -6,8 +6,8 @@
 # Re-pinned at the release 2 join (2f89c8e5): 1de26028 (air scene, 22 Nov, AIR-SCENE 39; in release 1.5 23951a1a and 1.5.1
 # 3e098f1f, so in release 2 from its base; 10f85ffb forked before it) adds one line, "TanksAlight.Reset();": a stage raised
 # again forgets which oil tanks a bomb set alight. It draws nothing on the sea, shore, ships' ride, haze, sky or grade; no switch.
-64c557aae70f50870bae9016d4cde7502a5a5a4b4fe6a27e1156ea7ff230c6b5  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::Raise
-4d36aa7bc11da4e577df9740ecd64e5c91640a99e4dadfd081470885db1d5235  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::RaiseSea
+b95c6aa1757c0095067e18cdbcc9078cea51e15d7f5318e9baf2b0a7d110f183  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::Raise
+be072464aef806d7825f37ee58172ca1b121b521d0395ce550fba7b547fddd33  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::RaiseSea
 9ce3efd9cd8133ede4dd65d4b9d29916f64c2f90430f25c93106dcd8b9ddabc4  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::BuildSea
 fdec05d605cbad4d405c18494c34428aea8181e8ab6fd16f56ed610d25b02aeb  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::MovingSea
 db05b077033588c07447e5c9fdc676e1b7bd295918fbd703856d564945689a92  body Source/TheaterCommand/Battle/AirStage.cpp AAirStage::ShoreAt

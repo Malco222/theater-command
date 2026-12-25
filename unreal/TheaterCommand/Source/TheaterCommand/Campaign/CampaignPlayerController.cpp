@@ -921,6 +921,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, coastheld.ts; the campaign playtest's find of 24 December 2026: the conquered coast stood empty.)
 			Add(TEXT("coastheldrule"), TEXT("The conquered coast is watched"), TEXT("A computer country at war with a sea power posts corps in the harbours it has conquered when its own scouts see an army gathering in that enemy's ports: one corps for every three it counts there, first in the harbours its reserves would reach last. The guard stays six months after the count that called for it. Never more than about one corps in eight. Once you are ashore the watch is dropped and every spare corps goes for your landing. Off: a computer country guards only its home harbours, and meets a landing on conquered ground with its reserves."),
 				Now.bCoastHeld ? TEXT("ON") : TEXT("OFF"), Now.bCoastHeld);
+			// (Release 2, secondfront.ts; the computer opponent thread's find of 25 December 2026: no western army landed in Europe before Germany fell.)
+			Add(TEXT("secondfrontrule"), TEXT("The second front comes when the map says so"), TEXT("Computer-run Britain and America may land in France or Italy before history's months, once their staffs see the army that holds that coast tied down elsewhere or a friend hard pressed. A staff that sees it makes a plan and keeps it a year: it gathers a landing force of full-strength corps at its quay, America ships its army across the Atlantic faster, and the allies count each other's forces as one invasion. Their armies overseas sail on too, once no enemy troops are left near them: Britain's army in Egypt down the Red Sea, then for the islands and Italy. Every test of a landing still stands: the crossing, the odds on the beach, the army near it. And computer Britain keeps at home only what covers an invasion force it sees gathering across the water, never more than the fixed share of its army it kept until the end of 1942. Off: no landing of theirs on the Italian mainland before July 1943 or in France before May 1944. Needs Countries take their chance."),
+				Now.bSecondFront ? TEXT("ON") : TEXT("OFF"), Now.bSecondFront);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1418,6 +1421,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bCoastHeld;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("secondfrontrule"))
+	{
+		// (Release 2, secondfront.ts: the second front comes when the map says so; the computer opponent thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bSecondFront;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -4922,6 +4944,36 @@ void ACampaignPlayerController::OrderRaise(const FString& Key, int32 Count)
 		PressPage(FString::Printf(TEXT("raise:order:%d:%d:%s"), FMath::Clamp(Count, 1, 9), RaiseDesk.City, *Key));
 	}
 }
+
+void ACampaignPlayerController::RingRaise(const FString& Action) const
+{
+	// What was ordered is heard after the stamp, as in the arsenal after the coins: engines, guns, marching boots, and the
+	// hammer for a building. (Ships answer with sounds of their own, row shipanswers: see PressPage.)
+	if (!IsRaiseScreen())
+	{
+		return;
+	}
+	if (Action.StartsWith(TEXT("raise:factory:")) || Action.StartsWith(TEXT("raise:yard:")) || Action.StartsWith(TEXT("civic:")))
+	{
+		CampaignSounds::PlayLater(this, TEXT("hammer"), 0.25f, 0.6f);
+		return;
+	}
+	if (!Action.StartsWith(TEXT("raise:order:")))
+	{
+		return;
+	}
+	for (const FRaiseUnit& Unit : Page.Home.Raising.Units)
+	{
+		if (Action.EndsWith(TEXT(":") + Unit.Key))
+		{
+			if (const TCHAR* const Sound = CampaignSounds::OfUnit(Unit.Id))
+			{
+				CampaignSounds::PlayLater(this, Sound, 0.35f, 0.35f);
+			}
+			return;
+		}
+	}
+}
 // ---- (end release 2)
 
 void ACampaignPlayerController::ShowMoreHomeTowns()
@@ -5265,6 +5317,29 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 			{
 				CampaignSounds::Play(this, TEXT("pickup"), 0.5f);
 			}
+			else if (Parts[1] == TEXT("attack") && Parts.Num() >= 5 && PickUpArmyIn(Number))
+			{
+				// (release 2, the campaign's sixth round: a row of MOVE THE ARMY, "goto:attack:<where the army stands>:<the
+				// enemy province>:<corps>.<corps>".) The card of that attack with the row's own corps on it: an army he told to
+				// hold, and the guard the row leaves behind, are not brought in by the staff.
+				const int32 Enemy = FCString::Atoi(*Parts[3]);
+				const FReachRegion* There = FindReach(Enemy);
+				TArray<FString> Named;
+				Parts[4].ParseIntoArray(Named, TEXT("."));
+				if (There && There->bAttack && Named.Num() > 0)
+				{
+					PickedCorps.Reset();
+					for (const FString& One : Named)
+					{
+						PickedCorps.Add(FCString::Atoi(*One));
+					}
+					OpenFaceOffAside(Enemy, false);
+				}
+				else
+				{
+					CampaignSounds::Play(this, TEXT("pickup"), 0.5f); // (no longer in its reach: the army is in hand, and the map shows where it can go)
+				}
+			}
 		}
 		return;
 	}
@@ -5324,11 +5399,19 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		FleetInHand = Extras.Joined; // the fleet in hand is part of another now: that one is in hand
 	}
 	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	// (row shipanswers: a ship ordered on the BUILD screen, "raise:order:1:-1:ship:dd", answers after the stamp, as one
+	// ordered in the arsenal does after the coins)
+	const int32 ShipOrdered = bOk && Action.StartsWith(TEXT("raise:order:")) ? Action.Find(TEXT(":ship:")) : INDEX_NONE;
+	if (ShipOrdered != INDEX_NONE)
+	{
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Action.Mid(ShipOrdered + 1)), 0.35f, 0.35f);
+	}
 	if (bOk)
 	{
 		// Whatever it was may have changed the table: the fog lifted, the world at war.
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
+		RingRaise(Action);
 	}
 	if (!Note.IsEmpty())
 	{
@@ -6030,6 +6113,12 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 		return OneView.ProjectWith(WordMiddle, Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
 	};
 	const float Provinces = FMath::GetMappedRangeValueClamped(FVector2f(6500.0f, 8500.0f), FVector2f(0.8f, 0.0f), Distance);
+	// (release 2, tc.Map.NamesUnder: under an army that has come to stand on it a province's name sinks back, and is there again when it marches)
+	TArray<FVector> Armies;
+	if (Provinces > 0.01f && ACampaignMapActor::NamesUnderWanted())
+	{
+		Map->ArmyRounds(Armies);
+	}
 	for (const ACampaignMapActor::FMapWord& Word : Map->GetMapWords())
 	{
 		WordMiddle = Map->MapToWorld((Word.From.X + Word.To.X) * 0.5, (Word.From.Y + Word.To.Y) * 0.5);
@@ -6053,7 +6142,7 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 				Name.Along = -Name.Along;
 				Name.Up = -Name.Up;
 			}
-			Name.Alpha = Provinces;
+			Name.Alpha = Provinces * (ACampaignMapActor::ArmyOnWord(Armies, Word.From, 0.55 * Word.Height * Word.Text.Len(), Word.Height) ? 0.22f : 1.0f);
 			Name.bShadowed = Word.bOverRoofs;
 			continue;
 		}
@@ -12627,6 +12716,12 @@ int32 ACampaignPlayerController::SeaNear(const FVector2D& MapPoint) const
 	return Best;
 }
 
+const FViewFleet* ACampaignPlayerController::FleetNow(int32 FleetId) const
+{
+	const FCampaignSession* Session = GetSession();
+	return Session ? Session->GetView().Fleets.FindByPredicate([FleetId](const FViewFleet& Each) { return Each.Id == FleetId; }) : nullptr;
+}
+
 bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 {
 	FCampaignSession* Session = GetSession();
@@ -12650,7 +12745,7 @@ bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 	AdviserSaw(3);
 	FleetNext = Fleet->Stance == TEXT("raid") ? TEXT("raid") : Fleet->Stance == TEXT("hunt") ? TEXT("hunt") : TEXT("patrol");
 	FleetHoverSea = INDEX_NONE;
-	CampaignSounds::Play(this, TEXT("ship_horn"), 0.35f);
+	CampaignSounds::Play(this, CampaignSounds::OfFleet(Fleet), 0.35f);
 	RefreshOrders();
 	return true;
 }
@@ -12670,7 +12765,7 @@ bool ACampaignPlayerController::AttackFleetWith(int32 Target, FString* Said)
 	{
 		return true;
 	}
-	CampaignSounds::Play(this, TEXT("ship_horn"), 0.4f);
+	CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.4f);
 	OpenPage(Card);
 	return true;
 }
@@ -12746,6 +12841,18 @@ bool ACampaignPlayerController::FleetOrderOnFleet(const AArmyPiece* Aimed)
 	}
 	// An enemy's fleet: the attack card (false where fleet attacks are off). Any other country's: FleetOnFleetAtPeace.
 	return IsEnemyFleet(Aimed, Now->GetView()) ? AttackFleetWith(Aimed->GetForceId()) : FleetOnFleetAtPeace(Aimed);
+}
+
+bool ACampaignPlayerController::ClickOnFleetFigure(int32 FleetId)
+{
+	AArmyPiece* const Figure = Map.IsValid() ? Map->FindFleetPiece(FleetId) : nullptr;
+	// (a card over the table takes the click, as for the right button below)
+	if (!Figure || IsTableBusy())
+	{
+		return false;
+	}
+	ClickOnTable(Figure, INDEX_NONE);
+	return true;
 }
 
 bool ACampaignPlayerController::RightClickOnFleetFigure(int32 FleetId)
@@ -12994,7 +13101,7 @@ void ACampaignPlayerController::OrderFleetTo(int32 Zone)
 	FString Note;
 	if (Session->OrderForce(FString::Printf(TEXT("fleet:%d:%d:%s"), FleetInHand, Zone, *FleetNext), Note))
 	{
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.45f);
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
 		Notify(FString::Printf(TEXT("%s sails for the %s, to %s."), *Name, *Sea, FleetNext == TEXT("raid") ? TEXT("raid merchant shipping") : FleetNext == TEXT("hunt") ? TEXT("hunt submarines") : TEXT("patrol")), 5.0);
@@ -13053,7 +13160,7 @@ void ACampaignPlayerController::FleetToNewBase(int32 RegionId)
 	}
 	if (Session->OrderForce(FString::Printf(TEXT("fleetbase:%d:%d"), FleetInHand, RegionId), Note))
 	{
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.45f);
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
 		Notify(FString::Printf(TEXT("%s moves its base to %s, and lies in harbour there for the month."), *Name, *Port), 6.0);
@@ -13081,7 +13188,7 @@ void ACampaignPlayerController::FleetToHarbour()
 	}
 	if (Session->OrderForce(FString::Printf(TEXT("fleet:%d:%d:port"), FleetInHand, Home), Note))
 	{
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfFleet(FleetNow(FleetInHand)), 0.45f);
 		// (1.5.2) Cut off beyond a shut strait it makes for a harbour on its side instead, which becomes its base: the
 		// harbour named is the one it is in now.
 		const FViewFleet* Now = Session->GetView().Fleets.FindByPredicate([this](const FViewFleet& Each) { return Each.Id == FleetInHand; });
@@ -13248,7 +13355,7 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 			PutDownFleet();
 		}
 		ShowForce(Piece->IsFleet(), Piece->GetForceId());
-		CampaignSounds::Play(this, Piece->IsFleet() ? TEXT("ship_horn") : TEXT("fighter_pass"), 0.35f);
+		CampaignSounds::Play(this, Piece->IsFleet() ? CampaignSounds::OfFleet(FleetNow(Piece->GetForceId())) : TEXT("fighter_pass"), 0.35f);
 		return;
 	}
 	if (FleetInHand != INDEX_NONE && !Piece)
@@ -15703,7 +15810,7 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 		}
 		ShowWar(Session->GetView(), Convoys, CarriedFrom);
 		CampaignSounds::Play(this, TEXT("stamp"), 0.7f);
-		CampaignSounds::Play(this, TEXT("ship_horn"), 0.4f);
+		CampaignSounds::Play(this, TEXT("ship_answer_transport"), 0.4f);
 		PickedCorps.Reset();
 		for (const FCorpsMove& Convoy : Convoys)
 		{
@@ -17102,16 +17209,34 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 	FaceOff.GuardIds = Preview.GuardIds;
 }
 
-void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
+void ACampaignPlayerController::RowHandBack()
+{
+	if (!bRowHand)
+	{
+		return;
+	}
+	bRowHand = false;
+	if (ArmyRegion != INDEX_NONE)
+	{
+		PickUpArmyIn(ArmyRegion);
+	}
+}
+
+void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId, bool bWiden)
 {
 	FCampaignSession* Session = GetSession();
 	if (!Session || !Map.IsValid())
 	{
 		return;
 	}
+	bRowHand = !bWiden;
 	if (bScripted || !TheaterSpeed::CardAside() || IsAnswering() || PickedCorps.Num() == 0)
 	{
-		OpenFaceOff(RegionId, true); // (at once, as before: a run's steps and pictures, or the rules busy with an order)
+		OpenFaceOff(RegionId, bWiden); // (at once, as before: a run's steps and pictures, or the rules busy with an order)
+		if (!FaceOff.bVisible)
+		{
+			RowHandBack();
+		}
 		return;
 	}
 	// (Speed, the UI director's bar of 22 November 2026: every press answers within a tenth of a second. In map run 7
@@ -17139,7 +17264,7 @@ void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
 	FaceOff.OddsLine = FText::FromString(TEXT("The staff are working out the odds..."));
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	const TArray<int32> Hand = PickedCorps;
-	Session->PreviewAside(Hand, RegionId, true, true, [Self, RegionId, Hand](const FAttackPreview& Preview)
+	Session->PreviewAside(Hand, RegionId, bWiden, true, [Self, RegionId, Hand, bWiden](const FAttackPreview& Preview)
 	{
 		ACampaignPlayerController* Me = Self.Get();
 		if (!Me || !Me->FaceOff.bVisible || !Me->FaceOff.bPending || Me->FaceOff.Region != RegionId)
@@ -17149,10 +17274,14 @@ void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
 		Me->FaceOff.bVisible = false;
 		if (Me->PickedCorps != Hand)
 		{
-			Me->OpenFaceOff(RegionId, true); // (the pick changed under the card: its forecast is asked again, at once)
+			Me->OpenFaceOff(RegionId, bWiden); // (the pick changed under the card: its forecast is asked again, at once)
 			return;
 		}
-		Me->OpenFaceOff(RegionId, true, &Preview); // (and where the forecast refuses, the card goes and the reason is said)
+		Me->OpenFaceOff(RegionId, bWiden, &Preview); // (and where the forecast refuses, the card goes and the reason is said)
+		if (!Me->FaceOff.bVisible)
+		{
+			Me->RowHandBack();
+		}
 	});
 }
 
@@ -17464,6 +17593,10 @@ void ACampaignPlayerController::LeaveGuard()
 	const TArray<int32> GoWithoutGuard = FaceOff.GuardIds; // (a copy: opening the card writes FaceOff afresh)
 	PickedCorps = GoWithoutGuard;
 	OpenFaceOff(GuardedRegion);
+	if (FaceOff.bVisible && FaceOff.bWidened)
+	{
+		FaceOff.Opened = FText::FromString(TEXT("The guard stays where it stands. The others go in.")); // (it read "Every corps the roads will carry is going in.")
+	}
 }
 
 void ACampaignPlayerController::ProbeLine()
@@ -17497,7 +17630,7 @@ void ACampaignPlayerController::ProbeLine()
 	// provinces, and reading the tray again would cut the hand back to one of them while the card still said everyone goes.
 	const TArray<int32> Going = PickedCorps;
 	RefreshOrders();
-	if (PickedBeforeMass.Num() > 0)
+	if (PickedBeforeMass.Num() > 0 || bRowHand)
 	{
 		PickedCorps = Going;
 	}
@@ -17511,6 +17644,7 @@ void ACampaignPlayerController::ProbeLine()
 			PickedCorps = PickedBeforeMass;
 		}
 		PickedBeforeMass.Reset();
+		RowHandBack();
 	}
 }
 
@@ -18120,6 +18254,10 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 			PickedCorps = HandBefore;
 			RefreshOrders();
 		}
+		if (Result.Moved.Num() == 0)
+		{
+			RowHandBack(); // (and after the card of a row of MOVE THE ARMY, whose corps may stand in several provinces)
+		}
 		if (bStorm || bSally)
 		{
 			Notify(Result.Note.IsEmpty() ? FString(bSally ? TEXT("The sortie could not go out.") : TEXT("The assault could not go in.")) : Result.Note, 7.0);
@@ -18338,8 +18476,14 @@ void ACampaignPlayerController::CloseFaceOff()
 	}
 	PickedBeforeMass.Reset();
 	const bool bMoment = FaceOff.bVisible && FaceOff.bResolved && bMomentDue;
+	const bool bRowOff = FaceOff.bVisible && !FaceOff.bResolved;
 	bMomentDue = false;
 	FaceOff.bVisible = false;
+	if (bRowOff)
+	{
+		RowHandBack(); // (called off: the row's corps may stand in several provinces, and the hand is one army again)
+	}
+	bRowHand = false;
 	if (bMoment)
 	{
 		StartMoment(FaceOff.Region);

@@ -47,6 +47,8 @@ namespace SeaLiveEye
 		Vec Eye, Look;
 		double Lens = SeaFreeEye::LensNear;
 		bool bCut = false;
+		/** Degrees the camera leans over, plus its right side down: a boat's roll, a ship's heel (only the film's grand shots). */
+		double Roll = 0.0;
 	};
 
 	/** The sea and every hull on it as one floor for the eye, sloping up round each ship: one that steams over the place he
@@ -54,12 +56,15 @@ namespace SeaLiveEye
 	struct Hulls : FreeEye::World
 	{
 		const FreeEye::World* Sea = nullptr;
-		double Floor(double X, double Y) const override;
+		double Floor(double X, double Y) const override { return FloorBut(X, Y, -1); }
+		/** The same with one ship left out (her key): for a camera aboard her, or in a boat close beside her. */
+		double FloorBut(double X, double Y, int Key) const;
 		void Take(const Seen& In);
 
 	private:
 		struct Hull
 		{
+			int Key;
 			double X, Y, S, C, Half, Side, High;
 		};
 		std::vector<Hull> All;

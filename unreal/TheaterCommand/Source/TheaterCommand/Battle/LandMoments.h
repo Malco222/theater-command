@@ -1,0 +1,189 @@
+#pragma once
+
+#include "Battle/LandFeed.h"
+
+#include <string>
+#include <vector>
+
+/**
+ * The battle's moments, and the way past its quiet stretches (release 2, the land rule row `nextmoment`; Brian, 24
+ * December 2026 12:37Z: "making sure the gameplay during the battles is easy and fun yet realistic like I'm watching a
+ * World War II movie"), plain C++: the scene and the screen only do what it says (LandBattleMoments.cpp,
+ * LandBattleScreen.cpp). Tools/land_live/moments.sh is its cloud test.
+ *
+ * Why: over 80 practice battles fought in the cloud on 24 December the first shot fell 100 to 124 battle seconds in, three
+ * and a half to four real minutes at x1, and two thirds of the battle lay in stretches of over 25 seconds with nothing new
+ * in them; while a unit in trouble ran about 25 seconds after it began to waver, wherever the player was looking.
+ *
+ * So one key, N: where something is happening, or is about to, the view goes there; where nothing is, the quiet is passed
+ * over as a war film passes it, on a map of the field with both armies closing on it, and the battle is back at its own
+ * pace just before the next thing happens.
+ *
+ * Like a football broadcast: no one shows you the bus ride, and when the ball is in play the picture is where the ball is.
+ *
+ * It tells and shows what the battle's own dispatches tell, never more (they keep the player's sight), and it gives no
+ * order: the same battle is fought, second for second, with it or without it.
+ */
+namespace LandMoments
+{
+	enum class Kind
+	{
+		/** Units come into a fight (the guns and mortars, which fire from the first second, are left out). */
+		Shots,
+		/** One of his units wavers; runs; is hit from the side or behind. */
+		Shaken,
+		Running,
+		Side,
+		/** An enemy unit runs. */
+		EnemyRuns,
+		/** A corps from next door has come up. */
+		Help,
+		/** One of his units stands where he sent it, with nothing more to do. */
+		Arrived,
+		/** An army is near breaking; has broken. */
+		NearBreak,
+		Broken,
+		/** The day's last minute. */
+		LastMinute
+	};
+
+	struct Moment
+	{
+		double T = 0.0;
+		Kind What = Kind::Shots;
+		/** The unit it tells of, -1 where it tells of an army or the clock. */
+		int Unit = -1;
+		bool bMine = false;
+		/** As the battle's own dispatch says it ("2nd Panzer Division is wavering."). */
+		std::string Words;
+		/** He has been taken to it, or was there. */
+		bool bSeen = false;
+	};
+
+	/** What has happened and, as far as the rules have fought, what is about to. */
+	class Book
+	{
+	public:
+		/** Reads what is new in the recording (every frame; nothing where nothing is new). A battle whose men were placed
+		 * again is read afresh. */
+		void Read(const LandFeed::Recording& Rec);
+
+		const std::vector<Moment>& All() const { return Moments; }
+		/** The one to go to at a battle time: it has happened, still stands and he has not been to it; the weightiest, of
+		 * two alike the later. -1 none. */
+		int Here(const LandFeed::Recording& Rec, double Battle) const;
+		/** The first one after a battle time that he has not been to, as far as the rules have fought; else his last minute,
+		 * which the clock knows from the start. -1 none yet. */
+		int Next(double Battle) const;
+		/** The weightiest of those from a moment on within Window battle seconds of it: a dozen units meet the enemy
+		 * together, and the view can go to one. The moment itself where none is weightier. */
+		int BestFrom(int From, double Window) const;
+		/** He is taken to it: it and its unit's others till Until are told. */
+		void See(int Which, double Until);
+		/** Nothing is happening at a battle time: none of his units but his guns is in a fight, or was within Lull, nothing
+		 * is there to go to and nothing the rules know of comes within Soon, told or not. */
+		bool IsQuiet(const LandFeed::Recording& Rec, double Battle) const;
+		/** His unit that has the hardest of it at a battle time: in a fight, its spirit the lowest; not Not (the one in his
+		 * hand, so that asking again goes on to the next). -1 none. */
+		int Hardest(const LandFeed::Recording& Rec, double Battle, int Not) const;
+		/** Where a moment's unit stands at a battle time, field metres; false where it tells of no unit, or of one his side
+		 * does not see. */
+		bool PlaceOf(const LandFeed::Recording& Rec, int Which, double Battle, double& OutX, double& OutY) const;
+
+		/** One this near ahead (battle seconds) is gone to and waited for, not skipped to. */
+		static constexpr double Soon = 8.0;
+		/** A fight is over this long after the last of his units was in one; the next after it is a moment again (battle
+		 * seconds). */
+		static constexpr double Lull = 8.0;
+
+	private:
+		std::vector<Moment> Moments;
+		size_t EventsRead = 0, ViewsRead = 0;
+		double ReadTo = -1.0;
+		/** Each of his units: its order at the last view read (a march to a point), and when it was last told as hit from
+		 * the side. */
+		struct Mine
+		{
+			int Block = -1;
+			bool bMarching = false;
+			double ToX = 0.0, ToY = 0.0;
+			double SideAt = -1.0e9;
+		};
+		std::vector<Mine> Own;
+		/** The last shots told of, or run into them; and the last view one of his was in a fight in. */
+		double ShotsAt = -1.0e9, FoughtAt = -1.0e9;
+
+		Mine& OwnOf(int Block);
+		void Add(const Moment& M);
+	};
+
+	/** The quiet passed over: a cover over the picture, the battle's clock run fast under it, and the picture back just
+	 * before the next moment. */
+	class Skip
+	{
+	public:
+		/** Real seconds: the cover falls, the least it stays, the view flies to the place under it, it lifts. */
+		static constexpr double DownS = 0.45, LeastS = 1.6, ArriveS = 1.2, UpS = 0.6;
+		/** Battle seconds a real second under the whole cover (x16 as the pace's buttons count), and at x1. */
+		static constexpr double Fast = 8.0, Plain = 0.5;
+		/** The fast run ends this many battle seconds before the moment, so that it is seen to happen. */
+		static constexpr double Before = 1.8;
+		/** From this much cover on nothing of the field shows: the first half of it falls as the dark, the second brings the
+		 * map up out of it; his keys reach the battle again below it. */
+		static constexpr double Dark = 0.5;
+		/** How far ahead of the picture the rules are wanted, battle seconds, while it runs. Little: what he orders once he
+		 * is back must wait no longer than it does at any other time (LandBattleLive's LiveLead). */
+		static constexpr double Lead = 6.0, LeadAfter = 2.5;
+
+		void Start(double Battle);
+		/** He pressed a key: back to the battle as it stands. */
+		void Stop();
+		void Clear() { *this = Skip(); }
+
+		struct Frame
+		{
+			/** The battle time to show. */
+			double Battle = 0.0;
+			/** This frame the fast run ended: the view goes to Which (-1: nowhere, it was stopped or nothing came). */
+			bool bArrived = false;
+			int Which = -1;
+		};
+		Frame Step(double Real, double Battle, const LandFeed::Recording& Rec, Book& Of);
+
+		bool IsOn() const { return Now != Phase::Off; }
+		/** How far ahead of a battle time the rules are wanted. */
+		double AheadOf(double Battle) const;
+		/** The cover's strength, 0 to 1. */
+		double Cover() const;
+		/** The fast run is over and the view is on its way: the map marks the place. */
+		bool IsArriving() const { return Now == Phase::Arrive || Now == Phase::Up; }
+		/** Real seconds since the fast run ended; 0 before. */
+		double Arrived() const { return Now == Phase::Arrive ? Age : Now == Phase::Up && Found >= 0 ? ArriveS + Age : 0.0; }
+		/** What it came to (-1 not yet, or nothing). */
+		int CameTo() const { return Found; }
+		/** The battle time it began at: the ways on the map are drawn from there. */
+		double From() const { return Began; }
+
+	private:
+		enum class Phase
+		{
+			Off,
+			Down,
+			Under,
+			Arrive,
+			Up
+		};
+		Phase Now = Phase::Off;
+		double Began = 0.0;
+		/** Real seconds in this phase; under the cover in all; and since the clock last moved under it. */
+		double Age = 0.0, Still = 0.0;
+		int Found = -1;
+		double FoundAt = -1.0;
+		bool bStopped = false;
+	};
+
+	/** The plate's words for a moment, in capitals and with no stop ("2ND PANZER DIVISION IS WAVERING"). */
+	std::string Plate(const Moment& M);
+	/** What the map says over it: while the quiet passes, and once it has come to a moment. */
+	std::string Heading(const LandFeed::Recording& Rec, const Book& Of, const Skip& Pass, double Battle);
+}
