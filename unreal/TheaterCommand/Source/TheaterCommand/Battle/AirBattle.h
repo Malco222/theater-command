@@ -712,6 +712,18 @@ private:
 	TObjectPtr<UTexture2D> CloudTable;
 	int32 SkyLays = 0, SkyShadePaints = 0;
 	double SkyLayBytes = 0.0;
+	/** tc.Speed.AirSkyOnce and tc.Speed.AirSkyTrim (Battle/AirBattleSkyLean.cpp; both 0 as they come): whether this
+	 * M_CloudTurned knows how to paint a puff once ("Twice"), whether the chip's mesh holds one face now and is made in
+	 * pieces, how many of its pieces are drawn, and the trim's count for the log. */
+	bool bSkyOnceKnown = false, bSkyOnceSaid = false, bSkyOneFace = false, bSkyPieces = false;
+	int32 SkyPiecesShown = 0, SkyLeanFrames = 0, SkyLeanBare = 0, SkyLeanRun = 0;
+	double SkyLeanBegan = 0.0, SkyLeanSaidAt = 0.0;
+	/** As LaySky makes the chip's mesh: true where a switch is on and the mesh was laid here instead. */
+	bool SkyLeanOpen(UMaterialInstanceDynamic* Ink);
+	/** The chip's mesh laid, again if need be: in pieces or whole, one face or both. */
+	void SkyLeanLay(bool bPieces, bool bOneFace, UMaterialInstanceDynamic* Ink);
+	/** Each frame once the eye is set: a switch turned, the pieces that hold puffs drawn, none where no puff can show. */
+	void SkyLeanStep();
 	/** Waits for a turn painted aside, if one is under way, and sends it (bSend). */
 	void SkyFinish(bool bSend);
 	/** Sends the rooms a turn painted (What, AirSky::Rooms::Sent as a number) to the three meshes, from the points and
