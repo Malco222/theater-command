@@ -1,0 +1,6 @@
+{
+	"what": "Anti-aircraft bursts over a fleet, out of the sea fire's filmed smoke (Battle/SEA-BROADSIDE.md, 25 December 2026). On the MacBook Air the painted bursts off Samar stood as a row of round dark dots, all alike. Here each is black as it bursts, then greys, is pulled apart down the wind and torn to rags, and no two are gone at the same time. The same way of drawing as the air battle's (battle-fx-air-flakfilm.json says what each word means; TheaterFxCore.cpp, Battle::FlakPuff), greyer and more torn, for at sea they are seen against pale water and from kilometres off. Laid over the sea battle's kit (FBattleEffects::LayOver), and drawn only where the filmed smoke is on; without it, or with -TheaterSeaOldFlakPuffs, the painted burst.",
+	"air_flak": {
+		"heavy": {"filmed": {"pieces": 8, "legs": [0, 2.4], "across_m": 17, "grow": 3.0, "stretch_mps": 1.6, "hang_s": [16, 38], "fire_s": 0.05, "hot": 0.8, "alpha": 0.97, "colour": [62, 57, 52], "colour_old": [128, 123, 117]}}
+	}
+}
