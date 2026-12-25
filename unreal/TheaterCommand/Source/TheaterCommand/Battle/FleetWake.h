@@ -118,6 +118,7 @@ namespace FleetWake
 	{
 		float X = 0, Hull = 0, Crest = 0, Reach = 0;                             // where her side and her bow wave's crest lie; past Reach only her wave's arms
 		float Froth = 0, FrothIn = 1, FrothOut = 1, Wander = 0;                  // the breaking crest: how much, 1 / its widths, how far it strays
+		float Spill = 0, Falls = 1, Torn = 0;                                    // its outer side: how white, how far down that the white runs (metres); how torn its white is
 		float Swell = 0, SwellIn = 1, SwellOut = 1;                              // the wave under it (metres)
 		float Wash = 0, Left = 0, LeftAt = 0, LeftIn = 1, LeftOut = 1;           // between it and her side; the thread it leaves
 		float Side = 0, SideOut = 1, Along = 0, AlongOut = 1, Slick = 0;         // the white line along her, and her own wave there
