@@ -8208,7 +8208,8 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
 /**
  * (Release 2; the small countries' playtest of 25 December 2026, find 18: eleven German divisions new beside Salonika's
  * seven, and a list that said "NEXT AIM: TAKE TIRANA".) The row for an enemy army that came up beside a province of his
- * this month and outweighs his side there (arrived.ts): one row, the dearest place named and the others in its sentence.
+ * this month, outweighs his side there and has a real chance of taking it (arrived.ts): one row, the dearest place named
+ * and the others in its sentence.
  * A place that another row of the list speaks of already is not said twice. A press takes the army there in hand.
  */
 function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
@@ -8218,12 +8219,14 @@ function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
   const n = Math.round(x.held), divs = (k: number): string => `${inWords(k)} ${k === 1 ? 'division' : 'divisions'}`;
   const own = r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), help = helpTo(s, me, r.id, [r.id], pictureSight(s));
   const rest = all.slice(1), more = rest.length ? ` The same goes for ${listNames([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...(rest.length > 3 ? [`${rest.length - 3} more`] : [])])}.` : '';
+  // (Where nobody stands the chance says nothing new.)
+  const odds = x.chance === null || x.held < 0.1 ? '' : x.chance >= 0.95 ? ', and is all but certain to take it' : `, and about ${Math.round(x.chance * 100)} chances in a hundred of taking it`;
   // (Belgium led from the Congo, August 1940: nobody at Buta, no army that could come, and "dig in, or fall back".)
   const advice = own ? (help ? 'Bring more troops there, dig in, or fall back before it comes.' : 'Dig in, or fall back before it comes.')
     : help ? 'Send troops there before it comes, or be ready to lose it.' : 'Raise troops near it (BUILD), or be ready to lose it.';
   return {
     k: `${own ? 'siege' : 'goto'}:${r.id}`, tone: 1, t: long.length <= 34 ? long : 'A STRONGER ENEMY HAS COME UP',
-    tip: `${upFirst(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there. ${help ? `Nearest ${own ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.` : `No ${own ? 'other ' : ''}army of yours can come by road or rail.`} ${advice}${more}`,
+    tip: `${upFirst(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there${odds}. ${help ? `Nearest ${own ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.` : `No ${own ? 'other ' : ''}army of yours can come by road or rail.`} ${advice}${more}`,
   };
 }
 

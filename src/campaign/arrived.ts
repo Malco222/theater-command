@@ -6,12 +6,14 @@
 // for enemy troops where none stood, and the list of a month he plays himself said nothing. So:
 //   enemyBeside   as he hands a month over: how much of the enemy he can see beside his ground, and where;
 //   noteArrivals  as the next one opens: where an army's weight more stands there than did;
-//   arrivals      the provinces where so much more has come up that it now outweighs his side there, the dearest first.
+//   arrivals      the provinces where so much more has come up that it now outweighs his side there and would have a real
+//                 chance of taking the place, the dearest first.
 // It is told in the month it happens and while it is true: once he has brought up enough, the row is gone. All of it is
 // what his own side can see (his sightOf). The marks are flags, dated, in the player's own save; no computer country reads them.
 import { threatTo } from './alarms';
-import { allied, fights } from './game';
+import { allied, assess, chanceOn, fights, limitAttackers } from './game';
 import { sightOf } from './intel';
+import { armyOf } from './joint';
 import { besieged, fieldCtrl } from './siege';
 import { humanUp, onEve } from './turn';
 import type { Corps, Game, Region } from './types';
@@ -20,6 +22,13 @@ import type { Corps, Game, Region } from './types';
 export const ARRIVED_LEAST = 3;
 /** ... and it is told only where all he sees there weighs this much against what his side has in the place. */
 export const ARRIVED_OVER = 1.25;
+/**
+ * ... and where what he sees there would have this chance or better of taking the place. Divisions alone cried wolf: "a
+ * stronger enemy beside Moscow" stood for 28 divisions against 22 that had no chance at all, and Japan had the row for
+ * China's many weak corps in nine months of fourteen. (Counted in six wars of 4 to 24 months: of 64 arrivals 16
+ * places were lost within two months, every one at 39 chances in a hundred or more; of the 27 below 33 none was.)
+ */
+export const ARRIVED_CHANCE = 1 / 3;
 
 /** The mark of a province an army came up beside: the month it did, and where most of it came to. */
 const CAME = 'came:';
@@ -62,6 +71,23 @@ export interface Arrival {
   /** All he can see beside the place, and what his side has in it, in divisions at full strength. */
   weight: number;
   held: number;
+  /** The chance the best army among them would have of taking it, or null where the position cannot be read without writing to it. */
+  chance: number | null;
+}
+
+/** The best chance an enemy army he can see beside a province would have against what stands there now. Nothing is written, no dice are thrown. */
+function chanceAgainst(g: Game, r: Region, seen: Uint8Array): number | null {
+  if (g.supplyDirty) return null; // (A forecast draws the supply picture afresh where it is stale; a row may not.)
+  const foe = threatTo(g, g.human!), armies = new Map<string, Corps[]>();
+  for (const j of r.nb) if (seen[j]) for (const c of g.regions[j].units) if (!c.dead && foe(c) && c.kind !== 'fort') armies.set(armyOf(c), [...(armies.get(armyOf(c)) ?? []), c]);
+  let best = 0;
+  for (const cs of armies.values()) {
+    const going = limitAttackers(g, cs, r);
+    if (!going.some(fights)) continue;
+    const a = assess(g, going, r);
+    best = Math.max(best, chanceOn(a.odds, a.dice));
+  }
+  return best;
 }
 
 /** The arrivals of this month, the capital first, then by what the place is worth. */
@@ -69,15 +95,18 @@ export function arrivals(g: Game, seen?: Uint8Array): Arrival[] {
   const me = g.human;
   if (!me || !humanUp(g) || onEve(g)) return [];
   const out: Arrival[] = [];
-  let now: Map<number, number> | null = null;
+  let now: Map<number, number> | null = null, sight: Uint8Array | null = null;
   for (const k of Object.keys(g.flags)) {
     if (!k.startsWith(CAME) || Math.floor(g.flags[k] / 100000) !== g.turn) continue;
     const r = g.regions[Number(k.slice(CAME.length))];
     if (!r || fieldCtrl(g, r) !== me || besieged(g, r)) continue;
-    now ??= enemyBeside(g, seen);
+    sight ??= seen ?? sightOf(g, me);
+    now ??= enemyBeside(g, sight);
     const from = g.flags[k] % 100000, foe = threatTo(g, me), there = g.regions[from]?.units.filter((c) => !c.dead && foe(c)).sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id) ?? [];
     const weight = r.nb.reduce((n, j) => n + (now!.get(j) ?? 0), 0), held = holders(g, me, r);
-    if (now.has(from) && there.length && weight >= ARRIVED_LEAST && weight >= held * ARRIVED_OVER) out.push({ region: r.id, from, by: there[0].nat, weight, held });
+    if (!now.has(from) || !there.length || weight < ARRIVED_LEAST || weight < held * ARRIVED_OVER) continue;
+    const chance = chanceAgainst(g, r, sight);
+    if (chance === null || chance >= ARRIVED_CHANCE) out.push({ region: r.id, from, by: there[0].nat, weight, held, chance });
   }
   const cap = g.nations[me].capital, at = (x: Arrival): Region => g.regions[x.region];
   return out.sort((a, b) => Number(b.region === cap) - Number(a.region === cap) || Number(at(b).cap) - Number(at(a).cap) || at(b).vp - at(a).vp || at(b).fac - at(a).fac || b.weight / (b.held + 1) - a.weight / (a.held + 1) || a.region - b.region);
