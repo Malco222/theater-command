@@ -21,7 +21,7 @@ struct FRaiseLook
 		, TagAmber(FLinearColor(FColor::FromHex(TEXT("E0A13C"))), 3.0f)
 		, Corner(FLinearColor(FColor::FromHex(TEXT("0E0B08"))).CopyWithNewOpacity(0.82f), 4.0f, FLinearColor(FColor::FromHex(TEXT("6E675B"))), 1.0f)
 		, Panel(FLinearColor(FColor::FromHex(TEXT("1B150F"))), 5.0f, FLinearColor(FColor::FromHex(TEXT("8A6B3B"))), 1.0f)
-		, Plate(FLinearColor(FColor::FromHex(TEXT("120E0A"))).CopyWithNewOpacity(0.78f), 0.0f)
+		, Plate(FLinearColor(FColor::FromHex(TEXT("120E0A"))).CopyWithNewOpacity(0.9f), 0.0f)
 		, Hair(FLinearColor(FColor::FromHex(TEXT("4B3D2D"))), 0.0f)
 		, SlotBusy(FLinearColor(FColor::FromHex(TEXT("0E0B08"))), 3.0f, FLinearColor(FColor::FromHex(TEXT("E0B872"))), 1.0f)
 		, SlotFree(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 3.0f, FLinearColor(FColor::FromHex(TEXT("5C4A35"))), 1.0f)
@@ -124,18 +124,20 @@ static constexpr float RaiseShape = 336.0f / 552.0f;
  * unit is out of reach. It keeps its shape: in a place of another shape it fills the place and what stands over is cut
  * off, off its sides alike, off its height by Lift (0 all of it below, 1 all of it above). Until 25 December 2026 it was
  * pressed into the place instead, and the Mac's pictures showed the panel's guns and tanks a sixth too low.
+ * Raised: so much more goes off its top, and where that is more than stands over, the place's foot stays bare by the
+ * rest: for a place whose foot lies behind a name.
  */
-TSharedRef<SWidget> RaisePicture(const FString& Tag, const FString& Id, float Wide, float High, bool bDim, float Lift = 0.5f)
+TSharedRef<SWidget> RaisePicture(const FString& Tag, const FString& Id, float Wide, float High, bool bDim, float Lift = 0.5f, float Raised = 0.0f)
 {
 	const TSharedPtr<FSlateBrush> Taken = Id.IsEmpty() ? TSharedPtr<FSlateBrush>() : PortraitOf(RaiseModel(Tag, Id), true);
 	const FVector2D Full(FMath::Max(Wide, High / RaiseShape), FMath::Max(High, Wide * RaiseShape));
-	const float Beside = (static_cast<float>(Full.X) - Wide) * 0.5f, Over = static_cast<float>(Full.Y) - High;
+	const float Beside = (static_cast<float>(Full.X) - Wide) * 0.5f, Over = static_cast<float>(Full.Y) - High, Above = Over * Lift + Raised;
 	TSharedRef<SWidget> Drawn = Taken.IsValid()
 		? StaticCastSharedRef<SWidget>(SNew(SPortrait).Picture(Taken).Size(Full))
 		: StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(Full));
 	return SNew(SBox).WidthOverride(Wide).HeightOverride(High).Clipping(EWidgetClipping::ClipToBounds)
 		[
-			SNew(SBorder).BorderImage(&NoBrush).Padding(FMargin(-Beside, -Over * Lift, -Beside, -Over * (1.0f - Lift))).ColorAndOpacity(bDim ? FLinearColor(0.42f, 0.41f, 0.40f, 1.0f) : FLinearColor::White)[Drawn]
+			SNew(SBorder).BorderImage(&NoBrush).Padding(FMargin(-Beside, -Above, -Beside, Above - Over)).ColorAndOpacity(bDim ? FLinearColor(0.42f, 0.41f, 0.40f, 1.0f) : FLinearColor::White)[Drawn]
 		];
 }
 
@@ -590,9 +592,15 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	const float Left = Tall - 2.0f - static_cast<float>(Checks->GetDesiredSize().Y + Foot->GetDesiredSize().Y) - ChecksIn.Top - ChecksIn.Bottom - FootIn.Bottom;
 	const float High = FMath::Clamp(FMath::FloorToFloat(Left), 96.0f, FMath::RoundToFloat(Across * RaiseShape));
 
+	// (Her name lies over the picture's lowest quarter, and tracks, keels and wheels stood behind it. So the picture is
+	// raised by the sky that is empty over her, and where it must be cut lower she keeps her turret or her fin before
+	// her tracks. Measured on the studio's large pictures of 155 machines, 25 December 2026: above the name stands all
+	// of a tank or a ship, where a fourteenth and an eighth of them were hidden. A man keeps his head first.)
+	const bool bFoot = Unit.Group == TEXT("foot"), bAloft = Unit.Group == TEXT("air"), bAfloat = Unit.Group == TEXT("sea");
+	const float Lift = bFoot ? 0.08f : bAloft ? 0.4f : bAfloat ? 0.75f : 0.6f, Raised = bFoot ? 8.0f : bAloft ? 10.0f : 20.0f;
+
 	TSharedRef<SWidget> Head = SNew(SOverlay)
-		// (cut lower, a man loses his boots, which stand behind his name, and a machine the empty sky over it first)
-		+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, Across, High, false, Unit.Group == TEXT("foot") ? 0.15f : 0.7f)]
+		+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, Across, High, false, Lift, Raised)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(10.0f, 10.0f, 0.0f, 0.0f)[Step || bReady ? RaiseTag(Unit, Plan, 9.5f) : SNullWidget::NullWidget]
 		+ SOverlay::Slot().VAlign(VAlign_Bottom)
 		[
