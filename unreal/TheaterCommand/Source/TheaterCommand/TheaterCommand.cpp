@@ -52,9 +52,9 @@ public:
 
 	virtual void ShutdownModule() override
 	{
-		PicturesAhead::Stop();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
+		PicturesAhead::Stop();
 	}
 };
 

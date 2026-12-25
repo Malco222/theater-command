@@ -89,7 +89,7 @@ describe('the title card', () => {
     expect(battle).toContain('S.Real += bNight || S.bOpening ? 0.0 : Real;');
     expect(source('Battle/LandBattleScreen.cpp')).toMatch(/if \(S->bOpening\)\s*\{\s*return FReply::Handled\(\);/);
     expect(source('Battle/LandBattleCommand.cpp')).toMatch(/if \(S\.bOpening\)\s*\{\s*ScriptAt = RealT;[^\n]*\n\s*return;/);
-    expect(source('Battle/LandBattleNotes.cpp').match(/F\.bBusy = [^;]*\|\| S\.bOpening;/g)).toHaveLength(2);
+    expect(source('Battle/LandBattleNotes.cpp').match(/F\.bBusy = F\.bBusy \|\| S\.bOpening;/g)).toHaveLength(2);
     expect(source('Campaign/CampaignStepPlayer.cpp')).toMatch(/if \(S->bOpening\)\s*\{\s*return true;/);
   });
 
