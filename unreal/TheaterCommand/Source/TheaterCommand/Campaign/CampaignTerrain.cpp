@@ -91,6 +91,130 @@ namespace
 		return (Flat > 0.0f) == (Smooth > 0.0f) ? Smooth : Flat;
 	}
 
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.SunMarch.) Heights that WorldMetresAt cannot exceed: one for each block of
+	 * WorldTopSide by WorldTopSide cells of the world's heights, in whole metres, made once by whoever asks first.
+	 *
+	 * In a cell WorldMetresAt reads the sixteen heights round it as a Catmull-Rom surface, or the four nearest flat.
+	 * Along one line such a curve's two outer weights are nought or less and come to -T(1 - T)/2, at least -1/8, and
+	 * all four come to one; over the two directions the weights below nought come to at least -(1/8 + 1/8 + 2/64).
+	 * So the surface is nowhere above the largest of the sixteen by more than 0.28125 of their spread, and the flat
+	 * reading is nowhere above the largest of its four. Where none of the sixteen is above the sea the answer is
+	 * never above it either: the surface is only taken where it lies the same side of the sea as the flat reading.
+	 * A block's number is that bound over every height any of its cells can read, with WorldTopSlack metres on top
+	 * for the rounding of the sums (under one metre whatever heights the file holds), rounded up.
+	 */
+	const int32 WorldTopSide = 4;
+	const double WorldTopSlack = 4.0;
+	const int16 WorldTopNone = TNumericLimits<int16>::Max(); // (a bound too high to keep: asked about such a block, the answer is "none")
+	struct FWorldTops
+	{
+		TArray<int16> Tops;
+		int32 Wide = 0, High = 0;
+	};
+	const FWorldTops& WorldTops()
+	{
+		// (a function's own static: made by the first thread to ask, and every other waits for it. The world's heights
+		// were read before any terrain that reads them was built, so they stand by now and are not changed again.)
+		static const FWorldTops Made = []()
+		{
+			FWorldTops Fresh;
+			if (WorldWide <= 1 || WorldHigh <= 1)
+			{
+				return Fresh;
+			}
+			Fresh.Wide = (WorldWide + WorldTopSide - 1) / WorldTopSide;
+			Fresh.High = (WorldHigh + WorldTopSide - 1) / WorldTopSide;
+			Fresh.Tops.SetNumUninitialized(Fresh.Wide * Fresh.High);
+			for (int32 BlockY = 0; BlockY < Fresh.High; ++BlockY)
+			{
+				// (a cell Y0 reads rows Y0 - 1 to Y0 + 2, held inside the file)
+				const int32 RowFrom = FMath::Max(BlockY * WorldTopSide - 1, 0);
+				const int32 RowTo = FMath::Min(BlockY * WorldTopSide + WorldTopSide - 1 + 2, WorldHigh - 1);
+				for (int32 BlockX = 0; BlockX < Fresh.Wide; ++BlockX)
+				{
+					// (a cell X0 reads columns X0 - 1 to X0 + 2, round the world)
+					int32 Most = TNumericLimits<int16>::Lowest(), Least = TNumericLimits<int16>::Max();
+					for (int32 Row = RowFrom; Row <= RowTo; ++Row)
+					{
+						const int16* Heights = WorldHeights.GetData() + Row * WorldWide;
+						for (int32 Column = BlockX * WorldTopSide - 1; Column <= BlockX * WorldTopSide + WorldTopSide - 1 + 2; ++Column)
+						{
+							const int32 Height = Heights[((Column % WorldWide) + WorldWide) % WorldWide];
+							Most = FMath::Max(Most, Height);
+							Least = FMath::Min(Least, Height);
+						}
+					}
+					const double Top = (Most > 0 ? Most + 0.28125 * (Most - Least) : 0.0) + WorldTopSlack;
+					Fresh.Tops[BlockY * Fresh.Wide + BlockX] = Top >= WorldTopNone ? WorldTopNone : static_cast<int16>(FMath::CeilToInt32(Top));
+				}
+			}
+			return Fresh;
+		}();
+		return Made;
+	}
+
+	/** A height in metres that WorldMetresAt(X, Y) is not above, from the blocks' numbers alone: nothing of the sixteen heights is read. */
+	float WorldMetresAtMost(double X, double Y)
+	{
+		if (WorldWide <= 1)
+		{
+			return 0.0f; // (WorldMetresAt's own answer)
+		}
+		const FWorldTops& Kept = WorldTops();
+		if (Kept.Wide <= 0)
+		{
+			return TNumericLimits<float>::Max();
+		}
+		// (the cell exactly as WorldMetresAt finds it)
+		const double Gx = X / WorldStep, Gy = FMath::Clamp(Y / WorldStep, 0.0, static_cast<double>(WorldHigh - 1));
+		const int32 X0 = FMath::FloorToInt32(Gx), Y0 = FMath::Min(FMath::FloorToInt32(Gy), WorldHigh - 2);
+		int32 Column = X0 % WorldWide;
+		if (Column < 0)
+		{
+			Column += WorldWide;
+		}
+		const int16 Top = Kept.Tops[(Y0 / WorldTopSide) * Kept.Wide + Column / WorldTopSide];
+		return Top == WorldTopNone ? TNumericLimits<float>::Max() : static_cast<float>(Top);
+	}
+
+	/** The same for every place of a box at once: a height that WorldMetresAt is above nowhere from (MinX, MinY) to (MaxX, MaxY). */
+	float WorldMetresAtMostOver(double MinX, double MinY, double MaxX, double MaxY)
+	{
+		if (WorldWide <= 1)
+		{
+			return 0.0f;
+		}
+		const FWorldTops& Kept = WorldTops();
+		// (the cells of the box's two corners, each exactly as WorldMetresAt finds a place's cell: dividing, holding and
+		// rounding down never put a place between the corners into a cell outside theirs)
+		const int32 FirstX = FMath::FloorToInt32(MinX / WorldStep), LastX = FMath::FloorToInt32(MaxX / WorldStep);
+		const int32 FirstY = FMath::Min(FMath::FloorToInt32(FMath::Clamp(MinY / WorldStep, 0.0, static_cast<double>(WorldHigh - 1))), WorldHigh - 2);
+		const int32 LastY = FMath::Min(FMath::FloorToInt32(FMath::Clamp(MaxY / WorldStep, 0.0, static_cast<double>(WorldHigh - 1))), WorldHigh - 2);
+		if (Kept.Wide <= 0 || LastX < FirstX || LastY < FirstY || LastX - FirstX >= WorldWide)
+		{
+			return TNumericLimits<float>::Max(); // (no blocks, or a box no march asks about: no bound)
+		}
+		int16 Top = 0;
+		for (int32 CellX = FirstX; CellX <= LastX;)
+		{
+			int32 Column = CellX % WorldWide;
+			if (Column < 0)
+			{
+				Column += WorldWide;
+			}
+			const int32 BlockX = Column / WorldTopSide;
+			for (int32 BlockY = FirstY / WorldTopSide; BlockY <= LastY / WorldTopSide; ++BlockY)
+			{
+				Top = FMath::Max(Top, Kept.Tops[BlockY * Kept.Wide + BlockX]);
+			}
+			// (on to the first cell of the next block along; the world's last block is the narrower, and the cell after
+			// its last is the world's first again)
+			CellX += FMath::Min(WorldTopSide - Column % WorldTopSide, WorldWide - Column);
+		}
+		return Top == WorldTopNone ? TNumericLimits<float>::Max() : static_cast<float>(Top);
+	}
+
 	/** Fills a ring into the fine bitmap. The ring is in map units; the bitmap's corner stands at (OffX, OffY). */
 	void FillRing(const TArray<FVector2D>& InRing, double Px, int32 RW, int32 RH, int16 Value, TArray<int16>& Raster, double OffX = 0.0, double OffY = 0.0)
 	{
@@ -290,6 +414,37 @@ float FCampaignTerrain::MetresAt(double X, double Y) const
 	const int16* Row1 = Row0 + ElevationWidth;
 	return FMath::Lerp(FMath::Lerp(static_cast<float>(Row0[0]), static_cast<float>(Row0[1]), Fx),
 		FMath::Lerp(static_cast<float>(Row1[0]), static_cast<float>(Row1[1]), Fx), Fy);
+}
+
+float FCampaignTerrain::MetresAtMost(double X, double Y) const
+{
+	// (Speed: tc.Speed.SunMarch.) Where MetresAt reads the world's heights, by the same test as MetresAt makes.
+	if (WorldShiftX >= 0.0 && (ElevationWidth <= 1 || X < 0.0 || Y < 0.0 || X > ElevationWidth - 1 || Y > ElevationHeight - 1))
+	{
+		return WorldMetresAtMost(X + WorldShiftX, Y);
+	}
+	return TNumericLimits<float>::Max(); // (the map's own heights: no bound is kept for them)
+}
+
+float FCampaignTerrain::MetresAtMostOver(double MinX, double MinY, double MaxX, double MaxY) const
+{
+	// (Speed: tc.Speed.SunMarch.) Only where MetresAt reads the world's heights at every place of the box: where the
+	// box lies wholly to one side of the map's own heights, which is MetresAt's own test asked of the box's edges.
+	if (WorldShiftX >= 0.0 && (ElevationWidth <= 1 || MaxX < 0.0 || MaxY < 0.0 || MinX > ElevationWidth - 1 || MinY > ElevationHeight - 1))
+	{
+		return WorldMetresAtMostOver(MinX + WorldShiftX, MinY, MaxX + WorldShiftX, MaxY);
+	}
+	return TNumericLimits<float>::Max();
+}
+
+void FCampaignTerrain::ReadyMetresAtMost() const
+{
+	// (only where this terrain reads the world's heights and they are there: a sitting that begins on the smaller map
+	// makes nothing, and the whole world laid later in it makes its own)
+	if (WorldShiftX >= 0.0 && WorldWide > 1)
+	{
+		WorldTops();
+	}
 }
 
 float FCampaignTerrain::FineLandHeightAt(double X, double Y) const

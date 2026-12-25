@@ -56,19 +56,19 @@ describe('a sheet of ground matches only the rivers that lie on it (tc.Speed.Riv
     expect(actor.match(/CVarRiversNear\./g)).toHaveLength(2);
     expect(actor.match(/CVarRiversNear\.GetValueOnGameThread\(\)/g)).toHaveLength(2);
     // (Europe's own sheet is painted on the game's thread)
-    expect(actor).toMatch(/\tPaint\.Build\(Data, Terrain, VerticalScale, CVarRiversNear\.GetValueOnGameThread\(\)\);/);
+    expect(actor).toMatch(/\tPaint\.Build\(Data, Terrain, VerticalScale, CVarRiversNear\.GetValueOnGameThread\(\), CVarSunMarch\.GetValueOnGameThread\(\)\);/);
     // (a fine sheet is painted on another: the switch is read before the job is made and goes into it by value)
-    expect(actor).toMatch(/const int32 RiversNearThen = CVarRiversNear\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, HazeThen = MoveTemp\(Haze\)\]\(\)/);
-    expect(actor).toMatch(/Sheet->Paint\.Build\(\*Map, Sheet->Shape, Scale, RiversNearThen\);/);
+    expect(actor).toMatch(/const int32 RiversNearThen = CVarRiversNear\.GetValueOnGameThread\(\);\s*const int32 SunMarchThen = CVarSunMarch\.GetValueOnGameThread\(\);\s*Sheet->Building = TheaterSpeed::ModelAside\(Quiet, \[Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HazeThen = MoveTemp\(Haze\)\]\(\)/);
+    expect(actor).toMatch(/Sheet->Paint\.Build\(\*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen\);/);
     // (the world's coarse sheet lays no ruled river and every course reaches it: it is handed nothing, which is off)
     expect(actor).toMatch(/\tWorldPaint\.Build\(Data, WorldTerrain, VerticalScale\);/);
-    expect(header()).toMatch(/void Build\(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear = 0\);/);
+    expect(header()).toMatch(/void Build\(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear = 0, int32 SunMarch = 0\);/);
   });
 
   it('the painter itself reads no console variable: it runs on other threads and is built in the cloud on stand-ins', () => {
     const source = ground();
     expect(source).not.toMatch(/TAutoConsoleVariable|IConsoleManager|GetValueOn(Game|Any|Render)Thread/);
-    expect(source).toMatch(/void FCampaignGround::Build\(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear\)/);
+    expect(source).toMatch(/void FCampaignGround::Build\(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear, int32 SunMarch\)/);
     // (the switch is looked at in two places only: whether the near ruling is made, and whether a course is passed over)
     const code = build().split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
     expect(code.match(/(?<![.\w])RiversNear\b/g)).toHaveLength(3); // (its name among Build's arguments, and the two looks)
@@ -181,7 +181,9 @@ describe('a sheet of ground matches only the rivers that lie on it (tc.Speed.Riv
     }
     const run = readFileSync(`${tools}/run.sh`, 'utf8');
     expect(run).toMatch(/cmp <\("\$OUT\/before" "\$BEFORE" 0 /);
-    expect(run).toContain('for Switch in 1 0; do');
+    // (before against both switches on and both off, byte for byte; one on and the other off by each sheet's sum)
+    expect(run).toContain('for Switch in 3 0; do');
+    expect(run).toContain('for Switch in 2 1; do');
     expect(run).toContain('for Chart in whole americas none; do');
   });
 });

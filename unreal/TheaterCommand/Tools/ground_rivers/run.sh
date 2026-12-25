@@ -1,10 +1,13 @@
 #!/bin/bash
-# The proof for tc.Speed.RiversNear (Campaign/CampaignGround.cpp, 25 December 2026). The game's own painter of the
-# ground is built twice against hand-written stand-ins for Unreal: as it stood before the switch (BEFORE, a checkout
-# of the commit before it) and as it stands in this tree. Each then paints Europe's own sheet, the world's coarse
-# sheet and every fine sheet the map rules beyond Europe, on the whole world and on the smaller chart, and the bytes
-# of every picture and list the painter keeps are held against each other with cmp: before against the switch on,
-# and before against the switch off.
+# The proof for tc.Speed.RiversNear and tc.Speed.SunMarch (Campaign/CampaignGround.cpp, 25 December 2026). The
+# game's own painter of the ground is built twice against hand-written stand-ins for Unreal: as it stood before the
+# switches (BEFORE, a checkout of the commit before them) and as it stands in this tree. Each then paints Europe's
+# own sheet, the world's coarse sheet and every fine sheet the map rules beyond Europe, on the whole world and on the
+# smaller chart, and the bytes of every picture and list the painter keeps are held against each other with cmp:
+# before against both switches on, and before against both off. With one switch on and the other off the painter as
+# it stands paints them all again, and the sum of each sheet's bytes is held against the sum from before. First of
+# all the heights SunMarch rests on (FCampaignTerrain::MetresAtMost) are held against the true heights at 36 places
+# in every cell of the world's heights.
 #
 #   BEFORE=/path/to/older/unreal/TheaterCommand Tools/ground_rivers/run.sh
 #
@@ -40,7 +43,7 @@ build() { # <tree> <name> [flags]
 
 echo "Building the painter as it stood ($BEFORE) and as it stands ($AFTER) with $CXX"
 build "$BEFORE" before || exit 1
-build "$AFTER" after -DPROOF_HAS_SWITCH || exit 1
+build "$AFTER" after "-DPROOF_HAS_SWITCH -DPROOF_HAS_SUN" || exit 1
 
 Verdicts="$OUT/verdicts.txt"
 : > "$Verdicts"
@@ -56,7 +59,27 @@ hold() { # <log name> <switch of the tree after> <which> <part> <chart's words..
 	fi
 }
 
-for Switch in 1 0; do
+# (what SunMarch rests on: the bound is nowhere below the height)
+if "$OUT/after" "$AFTER" 0 tops -TheaterWorld -TheaterFar > /dev/null 2> "$OUT/tops.txt" && grep -q "^TOPS HOLD" "$OUT/tops.txt"; then
+	echo "the same: tops ($(grep -c . "$OUT/tops.txt") lines; $(grep '^Tops: [0-9]' "$OUT/tops.txt" | head -1 | sed 's/^Tops: //'))" | tee -a "$Verdicts"
+else
+	echo "DIFFERENT OR BROKEN: tops (see $OUT/tops.txt)" | tee -a "$Verdicts"
+fi
+
+sums() { # <log name> <switches> <the log name of the same sheets painted before> <which> <part> <chart's words...>
+	local Name="$1" Log="$OUT/$1" Switch="$2" Was="$OUT/$3" Which="$4" Part="$5"
+	shift 5
+	"$OUT/after" "$AFTER" "$Switch" "$Which" "$Part" "$@" > /dev/null 2> "$Log.after.txt"
+	if grep -q "^In all" "$Log.after.txt" \
+		&& [ "$(grep -o 'sum [0-9a-f]*' "$Was.before.txt")" = "$(grep -o 'sum [0-9a-f]*' "$Log.after.txt")" ] \
+		&& [ "$(grep '^In all' "$Was.before.txt")" = "$(grep '^In all' "$Log.after.txt")" ]; then
+		echo "the same: $Name by its sums ($(grep -c 'painted in' "$Log.after.txt") sheets, $(grep '^In all' "$Log.after.txt" | sed 's/In all //; s/ written.*//'))" | tee -a "$Verdicts"
+	else
+		echo "DIFFERENT OR BROKEN: $Name (see $Log.after.txt and $Was.before.txt)" | tee -a "$Verdicts"
+	fi
+}
+
+for Switch in 3 0; do
 	for Chart in whole americas none; do
 		case $Chart in
 			whole) Words="-TheaterWorld -TheaterFar" ;;
@@ -71,6 +94,27 @@ for Switch in 1 0; do
 		if [ $Chart != none ]; then
 			for Part in $(seq 0 $((JOBS - 1))); do
 				hold "$Chart-fine-part$Part-switch$Switch" $Switch fine "$Part/$JOBS" $Words &
+			done
+			wait
+		fi
+	done
+done
+# (one switch without the other: the painter as it stands, by its sums against the bytes painted before)
+for Switch in 2 1; do
+	for Chart in whole americas none; do
+		case $Chart in
+			whole) Words="-TheaterWorld -TheaterFar" ;;
+			americas) Words="-TheaterWorld" ;;
+			none) Words="" ;;
+		esac
+		sums "$Chart-europe-switch$Switch" $Switch "$Chart-europe-switch3" europe 0/1 $Words &
+		if [ $Chart != none ]; then
+			sums "$Chart-coarse-switch$Switch" $Switch "$Chart-coarse-switch3" coarse 0/1 $Words &
+		fi
+		wait
+		if [ $Chart != none ]; then
+			for Part in $(seq 0 $((JOBS - 1))); do
+				sums "$Chart-fine-part$Part-switch$Switch" $Switch "$Chart-fine-part$Part-switch3" fine "$Part/$JOBS" $Words &
 			done
 			wait
 		fi
