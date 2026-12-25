@@ -55,7 +55,8 @@ press	JAPAN SAILS FOR ATTU
 # 013: the month ends: March 1940, no ERROR. The month card leads with "Japanese troops land at Attu from the sea" and
 # carries the band "Japan offers peace". Attu is in Japan's colour on the map.
 end-month		does
-# 014: the card closed: the list now holds the row JAPAN OFFERS PEACE (second, under NEXT AIM: A FOOTHOLD IN FORMOSA)
+# 014: the card closed: the list now holds the row JAPAN OFFERS PEACE (second, under NEXT AIM: A FOOTHOLD IN FORMOSA),
+# and no row and no card of the coast watch: Japan came for Attu alone and lands nowhere else
 close
 
 # ---- PART 4. March 1940: Attu is lost and Japan offers peace ----

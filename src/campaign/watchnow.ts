@@ -17,6 +17,7 @@ import { STACK } from './types';
 import { TRUEWATCH, trueWatchOn, watchFill } from './truewatch';
 import { NAVY, landingOpts, lookAcross, seaPathTo, seaSearch, shipsFor } from './navy';
 import { harbourShut } from './neutralports';
+import { rivalShut } from './parley';
 import { hopShores, pacificGround } from './pacific';
 import { frontArmys, lineShut } from './line';
 import { descentAsks, heedsCard, holdsAshore, oddsAs } from './staff';
@@ -104,6 +105,10 @@ function sails(g: Game, att: string, q: Region, all: Corps[], r: Region, reach: 
   const D = descentAsks();
   const cs = bound.size ? all.filter((c) => { const f = bound.get(c.id); return f === undefined || f === r.id; }) : all;
   if (!D || !cs.length || r.seas.length === 0 || !atWar(g, att, r.ctrl) || lineShut(g, att, r) || friendlyUnits(g, r, att).length > 0) return 0;
+  // (A rival's demand, parley.ts rivalShut: a country that came for ground it named puts nobody ashore anywhere else of
+  // his while it fights him alone, navy.ts whyNotLand. The long check of 25 December 2026: with both rules on, the watch
+  // called six American shores open in the month Japan landed on Attu, the one shore it had come for.)
+  if (rivalShut(g, att, r)) return 0;
   const look = lookAcross(g, att, q, r, reach);
   if (!look || look.barred || look.account.risk > D.risk || (heedsCard(r) && !look.account.hold.open)) return 0;
   return waveFor(g, att, q, cs, r, D.odds)?.length ?? 0;
@@ -171,13 +176,19 @@ function kept(g: Game): { by: string; quay: Region; shore: Region }[] {
 
 /** "A", "A or B", "A, B or C". */
 const anyOf = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
+const allOf = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** A count of harbours in a word, as a card says it. */
+const COUNT: Record<number, string> = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six' };
 
 /**
  * The watch's report as the player's month opens (turn.ts beginHuman, last of all; and at once when the rule is
  * switched on in his month). The shores a landing can sail for are kept for the row, the worthiest `keep` of them.
- * Each harbour a force stands in gets one 'Coast watch' card that names its shores, the worthiest first, leaving out
- * any shore a card named within the last `again` months: the row carries a shore whose way opens and shuts month by
- * month, a card names it twice a year. The save keeps the month each shore was last named (flags `twc:<shore>`).
+ * Each enemy gets one 'Coast watch' card a month, which names the harbours its forces stand in and their shores, the
+ * worthiest first, leaving out any shore a card named within the last `again` months: the row carries a shore whose
+ * way opens and shuts month by month, a card names it twice a year. (One card for each harbour until the long check
+ * of 25 December 2026: in the month Japan went to war three harbours wrote three cards, which took both bands of the
+ * month's card and left "Japan offers peace" under them.) The save keeps the month each shore was last named (flags
+ * `twc:<shore>`).
  * Nothing with the switch off, and in a war nobody plays.
  */
 export function watchOpens(g: Game): void {
@@ -190,23 +201,30 @@ export function watchOpens(g: Game): void {
     g.flags[`tw:q:${i}`] = o.quay.id + 1;
     g.flags[`tw:b:${i}`] = g.order.indexOf(o.by) + 1;
   });
-  const S = TRUEWATCH.says, quays = new Map<string, WatchOpen[]>();
+  const S = TRUEWATCH.says, foes = new Map<string, WatchOpen[]>();
   for (const o of open) {
     const last = g.flags[`twc:${o.shore.id}`];
     if (last !== undefined && g.turn - last < TRUEWATCH.again) continue;
-    const k = `${o.by}:${o.quay.id}`, at = quays.get(k);
-    if (at) at.push(o); else quays.set(k, [o]);
+    const at = foes.get(o.by);
+    if (at) at.push(o); else foes.set(o.by, [o]);
   }
-  for (const list of quays.values()) {
+  for (const list of foes.values()) {
     for (const o of list) g.flags[`twc:${o.shore.id}`] = g.turn;
     const first = list[0], shore = placeName(first.shore.name);
     const named = list.slice(0, TRUEWATCH.cardNames).map((o) => placeName(o.shore.name));
     if (list.length > named.length) named.push(watchFill(S.cardMore, { n: list.length - named.length }));
     const bare = !hostileUnits(g, first.shore, first.by).length && !townHeld(g, first.shore);
-    warning(g, 'Coast watch', watchFill(S.card, {
-      adj: g.nations[first.by].adj, quay: harbourName(first.quay), force: first.free === 1 ? 'one corps' : `${first.free} corps`, shores: anyOf(named),
-      stop: list.length > 1 ? S.stopMany : watchFill(bare ? S.stopBare : S.stop, { shore }),
-    }), d, first.shore.id, first.by);
+    // (The harbours in the order of their worthiest shore, each counted once with the force that stands in it.)
+    const quays = [...new Map(list.map((o) => [o.quay.id, o])).values()];
+    const corps = (n: number): string => (n === 1 ? 'one corps' : `${n} corps`);
+    const stop = list.length > 1 ? S.stopMany : watchFill(bare ? S.stopBare : S.stop, { shore });
+    const text = quays.length === 1
+      ? watchFill(S.card, { adj: g.nations[first.by].adj, quay: harbourName(first.quay), force: corps(first.free), shores: anyOf(named), stop })
+      : watchFill(S.cardMany, {
+        adj: g.nations[first.by].adj, n: COUNT[quays.length] ?? String(quays.length), force: corps(quays.reduce((n, o) => n + o.free, 0)), shores: anyOf(named), stop,
+        quays: allOf([...quays.slice(0, TRUEWATCH.cardNames).map((o) => harbourName(o.quay)), ...(quays.length > TRUEWATCH.cardNames ? [`${quays.length - TRUEWATCH.cardNames} more`] : [])]),
+      });
+    warning(g, 'Coast watch', text, d, first.shore.id, first.by);
   }
 }
 

@@ -27,7 +27,7 @@ import type { Game } from './types';
 
 export const TRUEWATCH = data as unknown as {
   again: number; names: number; cardNames: number; keep: number; quays: number;
-  says: Record<'on' | 'off' | 'card' | 'cardMore' | 'stop' | 'stopBare' | 'stopMany' | 'rowOne' | 'rowMany' | 'rowTip' | 'rowLine' | 'rowMore', string>;
+  says: Record<'on' | 'off' | 'card' | 'cardMany' | 'cardMore' | 'stop' | 'stopBare' | 'stopMany' | 'rowOne' | 'rowMany' | 'rowTip' | 'rowLine' | 'rowMore', string>;
 };
 
 /** The switch as set (the flag 'truewatch'; Options row "The coast watch reports real sailings"). */

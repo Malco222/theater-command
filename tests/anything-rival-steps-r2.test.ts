@@ -129,6 +129,13 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     expect(e.month.bands.map((b) => b.text)).toContain('Japan offers peace');
     says('carries the band "Japan offers peace"');
     expect(todo().slice(0, 2).map((x) => x.t)).toEqual(['NEXT AIM: A FOOTHOLD IN FORMOSA', 'JAPAN OFFERS PEACE']);
+    // (The coast watch reports real sailings is on in the ship list too. Japan came for Attu alone and lands nowhere
+    // else while it fights him alone, parley.ts rivalShut: the watch calls no other shore open, and writes no card.
+    // The long check of 25 December 2026 had it call six.)
+    expect(SHIP).toContain('truewatchrule');
+    expect(todo().some((x) => /CAN SAIL FOR/.test(x.t))).toBe(false);
+    expect(e.month.bands.some((b) => /coast watch/i.test(b.text))).toBe(false);
+    says('no row and no card of the coast watch');
     says('the row JAPAN OFFERS PEACE (second, under NEXT AIM: A FOOTHOLD IN FORMOSA)');
   }, 300_000);
 

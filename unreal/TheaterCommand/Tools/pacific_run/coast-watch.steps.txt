@@ -36,10 +36,10 @@ close
 press	LANDINGS CAN SAIL FOR 3 OF YOUR SHORES
 # 006: 2 armies still have moves left: the first press shows the nudge
 end-month
-# 007: the second ends the month. November 1942. The card has two Coast watch warnings, one for each harbour: from
-# Tokyo "enough to carry 2 corps. Nothing bars their way to Dutch Harbor", and from Kuantan "enough to carry one
-# corps. Nothing bars their way to Palawan", which ends "nobody holds it now." Adak, Kiska and Attu are not named
-# again: a shore is named by a card once in half a year, and the row carries it meanwhile
+# 007: the second ends the month. November 1942. The card has one Coast watch warning for both harbours, "The coast
+# watch reports Japanese shipping gathering at two harbours". Read in full it names them: "Tokyo and Kuantan, with
+# troops on the quays, enough to carry 3 corps in all. Nothing bars their way to Dutch Harbor or Palawan". Adak, Kiska
+# and Attu are not named again: a shore is named by a card once in half a year, and the row carries it meanwhile
 end-month		does
 # ---- November 1942: five shores ----
 # 008: Esc. In red: LANDINGS CAN SAIL FOR 5 OF YOUR SHORES. Its tip names four, Dutch Harbor first, and then says "And

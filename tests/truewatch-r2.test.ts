@@ -228,6 +228,26 @@ describe('the card and the red row', () => {
 
   it('one card for a harbour, however many shores its force could sail for: it names the worthiest and counts the rest', () => {
     const g = war();
+    put(g, 'JAP', 'Paramushiro');
+    const north = openShores(g, 'USA');
+    expect(north.length).toBeGreaterThan(TRUEWATCH.cardNames);
+    expect(new Set(north.map((o) => o.quay.name))).toEqual(new Set(['Paramushiro']));
+    const had = cards(g).length;
+    watchOpens(g);
+    const got = cards(g).slice(had);
+    expect(got.length).toBe(1);
+    const shown = north.slice(0, TRUEWATCH.cardNames).map((o) => placeName(o.shore.name));
+    expect(got[0].text.startsWith('The coast watch reports Japanese shipping gathering at Paramushiro, with troops on the quays: enough to carry one corps. ')).toBe(true);
+    expect(got[0].text).toContain(`Nothing bars their way to ${shown.slice(0, -1).join(', ')}, ${shown[shown.length - 1]} or ${north.length - shown.length} more of your shores, and they can sail`);
+    expect(got[0].text.endsWith(S.stopMany)).toBe(true);
+    expect(got[0].region).toBe(north[0].shore.id);
+    for (const o of north) expect(g.flags[`twc:${o.shore.id}`], o.shore.name).toBe(g.turn);
+  });
+
+  it('one card a month for an enemy, however many harbours its forces stand in: it names the harbours, and the shores of them all', () => {
+    // (The long check of 25 December 2026: three harbours wrote three cards in the month Japan went to war, which took
+    // both bands of the month's card and left "Japan offers peace" under them.)
+    const g = war();
     put(g, 'JAP', 'Paramushiro'); put(g, 'JAP', 'Kwajalein');
     const open = openShores(g, 'USA'), north = open.filter((o) => o.quay.name === 'Paramushiro');
     expect(north.length).toBeGreaterThan(TRUEWATCH.cardNames);
@@ -235,14 +255,18 @@ describe('the card and the red row', () => {
     const had = cards(g).length;
     watchOpens(g);
     const got = cards(g).slice(had);
-    expect(got.length).toBe(2);
-    const card = got.find((h) => h.text.includes('gathering at Paramushiro'))!;
-    const shown = north.slice(0, TRUEWATCH.cardNames).map((o) => placeName(o.shore.name));
-    expect(card.text).toContain(`Nothing bars their way to ${shown.slice(0, -1).join(', ')}, ${shown[shown.length - 1]} or ${north.length - shown.length} more of your shores, and they can sail`);
-    expect(card.text.endsWith(S.stopMany)).toBe(true);
-    expect(card.region).toBe(north[0].shore.id);
+    expect(got.length).toBe(1);
+    const quays = [...new Set(open.map((o) => o.quay.name))];
+    expect([...quays].sort()).toEqual(['Kwajalein', 'Paramushiro']);
+    expect(got[0].text.startsWith(`The coast watch reports Japanese shipping gathering at two harbours: ${quays[0]} and ${quays[1]}, with troops on the quays, enough to carry 2 corps in all. `)).toBe(true);
+    const shown = open.slice(0, TRUEWATCH.cardNames).map((o) => placeName(o.shore.name));
+    expect(got[0].text).toContain(`Nothing bars their way to ${shown.slice(0, -1).join(', ')}, ${shown[shown.length - 1]} or ${open.length - shown.length} more of your shores, and they can sail`);
+    expect(got[0].text.endsWith(S.stopMany)).toBe(true);
+    expect([got[0].region, got[0].warn, got[0].about]).toEqual([open[0].shore.id, 'Coast watch', 'JAP']);
     // (Every shore of its is marked as named, kept for the row or not.)
     for (const o of open) expect(g.flags[`twc:${o.shore.id}`], o.shore.name).toBe(g.turn);
+    // the month's card heads its band with the count, where the names would not fit
+    expect(got[0].text.split(': ')[0]).toBe('The coast watch reports Japanese shipping gathering at two harbours');
   });
 
   it('the same shore is named by no second card for half a year, open all the while or barred in between; a new shore of the same harbour is', () => {

@@ -103,13 +103,12 @@ describe('the picture steps of The coast watch reports real sailings say what th
     e = TC().endMonth() as Ended;
     expect(TC().view().date).toBe('November 1942');
     cards = watch(e);
-    expect(cards.map((b) => b.text)).toEqual(['The coast watch reports Japanese shipping gathering at Tokyo', 'The coast watch reports Japanese shipping gathering at Kuantan']);
-    says('November 1942. The card has two Coast watch warnings, one for each harbour');
-    expect(whole(cards[0])).toContain('enough to carry 2 corps. Nothing bars their way to Dutch Harbor');
-    says('from Tokyo "enough to carry 2 corps. Nothing bars their way to Dutch Harbor"');
-    expect(whole(cards[1])).toContain('enough to carry one corps. Nothing bars their way to Palawan');
-    expect(whole(cards[1]).endsWith('nobody holds it now.')).toBe(true);
-    says('from Kuantan "enough to carry one corps. Nothing bars their way to Palawan", which ends "nobody holds it now."');
+    // (one card a month for an enemy, whatever the number of harbours: the month's card keeps a band for other news)
+    expect(cards.map((b) => b.text)).toEqual(['The coast watch reports Japanese shipping gathering at two harbours']);
+    says('November 1942. The card has one Coast watch warning for both harbours, "The coast watch reports Japanese shipping gathering at two harbours"');
+    const both = 'Tokyo and Kuantan, with troops on the quays, enough to carry 3 corps in all. Nothing bars their way to Dutch Harbor or Palawan';
+    expect(whole(cards[0])).toContain(`gathering at two harbours: ${both}, and they can sail before you next give orders.`);
+    says(`Read in full it names them: "${both}"`);
     // (a shore is named by a card once in half a year: the three islands of October are in the row, not on a card)
     expect(cards.some((b) => /Adak|Kiska|Attu/.test(whole(b)))).toBe(false);
     says('Adak, Kiska and Attu are not named again');
