@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2ef8cf4a7 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fe2a88ed2 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -113205,6 +113205,7 @@
       carrierBattle: "Where both sides bring carriers and neither a battleship (ruling 239, 11): 'field' fights it out here, carriers striking from beyond the guns' reach; 'staff' leaves it to the dice, as an action where one side has no gun ship is (b438). It stays 'field' until the design director has read how many such actions the campaign fights.",
       look: "What the 3D game draws and nothing in the rules reads (the ship plan's B1, ruling 239 at 23:20Z: look fields that move no number, src/battle/sea/sim.ts showLooks). A ship that goes out of the fight burning limps for her own side's edge, her course turned off it by up to half of 'limpSpread' radians either way (a hash of her piece and how many it has lost, no dice), at 'limpSpeed' of her class's cruising speed, in place of the 3D game freezing her where she left the line.",
       line: "The battle line (the ship plan's R1, ruling 239's order at 23:20Z; src/battle/sea/sim.ts planLines). Once the guns have met, each side's battleships and cruisers fighting at will or under a fleet order turn together onto one course and keep it at the cruising speed of the slowest of them: the rows they drew up in become columns in line ahead, as long as the rows were wide (b438), the foremost along the course the van. The course is square to the bearing of the enemy's line (its battleships and cruisers), bent toward it by up to 'bend' radians while it lies beyond best range (at the guns' reach, the whole of it) and away while within it, so the rear row comes into reach; on the hand the enemy's line is moving across that bearing (more than 'across' metres a second on average), so the line keeps level with its van and bends across its head as it draws ahead, crossing its T. With the enemy coming straight on it turns to starboard, as the enemy's captains do: the field is the same turned half round for either side (b402), so the lines pass on opposite courses and wheel to keep each other abeam. Turning toward the field's east instead put the defender's line ahead of the attacker's and won it 3 to 5 in 100 more of the same fleets. It turns together onto the other hand when its van's course would take it within 'margin' metres of the field's edge 'edge' metres on, and when its van steers within 'crossed' radians of an enemy line whose course lies square to the bearing (its T crossed: it turns away together onto the hand that runs with the enemy); once formed, and after a turn together, it holds its hand 'settle' seconds while it comes round. A piece more than ai.keep metres from the middle of the line works back toward it at up to flank. There is no line against destroyers alone: at the speed of its slowest ship a line could not bring them to action, and against coasts' aircraft the gun fleet lost 7 in 100 more than the card either way round. A carrier group without battleships forms none: its cruisers stay with its carriers (the historian: Samar, October 1944), and in line they lost the carriers' side 6 to 9 in 100 to a battle line. A piece the player sends at a target, a point or a speed of its own leaves the line; it dissolves once a side breaks off or the enemy has no gun ship left, and the chase is run as before. Destroyers keep their jobs (torp). No dice. Fought each ship for itself, broadside on at the edge of reach, a line's rear row stood out of reach (bbl: the battleships idle 0.86 a battle and losing 0.69 to angle and range).",
+      orders: "The admiral's orders count (release 2; the ticket's place.admiral, the campaign's flag seaOrders; src/battle/sea/sim.ts admiral; off, no number here is read). Played whole battles by the hundred on 24 December showed why: a fleet told to hold, sent to a line across the enemy's bows or given a target did worse than, or no better than, one left alone, because ships stopped where they arrived, the fleet's target moved only the captains' own choice, and a ship knocked out was paid back in full. stand: a ship told to hold, or arrived where she was sent, keeps way on side-on to the nearest enemy within 'see' metres, up and down past her point in legs of 'leg' metres, or up to a leg toward him to come into reach. broadside: ships ordered side-on steer one course square to the enemy's gun ships, bent toward him by up to 'bend' radians while he lies beyond 'range' metres and away while he lies within it, over 'band' metres. focus: the share of the hull a knocked-out ship still owed that her side's enemies pay back in lighter fire: under 1, sinking one ship at a time is worth more than hurting them all. answer: the computer's line lies side-on too, as the player's does, once half of his battleships and cruisers by weight have lain so for this many seconds under orders of his: turning first is worth that much time, and no more. fish: a salvo misses a big ship left to her captain 'comb' of the time and then takes 1 / (1 - comb) of its weight when it hits, so a fleet left alone loses on average what it did; a ship told to turn from it, and round in time, is missed up to 'evade' of the time; one held on a course is always hit.",
       carriers: "How a navy's carriers keep company where they keep no station (the design director, 20:50Z and 20:56Z, by navy and era as a 239 style; the historian's carrier-spacing-record.md); where they keep station (ai) they stand abreast at the same spacing (21:00Z). Each navy has a path, '_' every navy not named; a side stands at the step its research has reached, one step for each of 'grow' it holds in order (the campaign's Carrier task forces: 'fast carriers, battleships and their screen sailing and fighting as one body'), read off the nation's record by the sea ticket as land's styles grow by doctrines held, never by a date. 'herself': each carrier steers off her own enemy, but never closes inside 'spacing' metres of a sister: with one inside it and her course closing on her she turns square to the line between them, neither closing nor opening by will (every navy in 1942 and Japan throughout manoeuvred each for herself under air attack and drew apart by miles: Coral Sea, Midway). 'guide': the first carrier by id in formation is the guide and keeps her standoff, at slow while a follower lies more than 'spacing' metres from her place, so they reach their places; each other keeps her place abreast of the guide, 'spacing' metres apart across the line from the enemy (the US cruising dispositions from late 1943; the British Pacific Fleet, 1945, on US signal books). Both run wherever the carriers keep no station, before the guns meet as after (a carrier group's ring holds every gun ship, so it has no station before contact either). A carrier with an enemy strike aloft at her is out of the guide's formation and steers her own standoff, as a carrier under direct attack swung on her own, and a guide under attack hands the formation to the next by id; the spacing line binds her still (with none under attack, two carriers struck at once came 9-80 m apart). The spacings are the record's laid figures: US 1942 2,740 m (Coral Sea, 3,000 yd, H), US late 1943-45 and the BPF about 2,300 m (2,500 yd, L-M), Japan's Kido Butai box 7,000 m (M), Formation ZK 2,000 m (1944, L, inferred); Britain 1942 has no figure and takes the US 1942 one; a navy not named takes the US path, the guide coming with the research. Not laid: the US June 1942 to mid-1943 step of one carrier to a ring, the rings 9,000-18,500 m apart, which nothing on the ticket marks (the design director, 20:56Z: no marker invented)."
     },
     field: {
@@ -113351,6 +113352,13 @@
       margin: 1500,
       crossed: 0.6,
       settle: 60
+    },
+    orders: {
+      stand: { leg: 1500, see: 9e3 },
+      broadside: { range: 4800, band: 1200, bend: 0.5 },
+      focus: 0.75,
+      answer: 90,
+      fish: { comb: 0.4, evade: 0.7 }
     },
     carriers: {
       path: {
@@ -113707,7 +113715,9 @@
       // Release 2's own water (captains mind their own side's torpedoes): on only where the battle's ticket has it on
       // (place.ownWater, which the sim itself reads), so the scene's "Friendly torpedoes" words come on for this battle
       // (SeaFeed.cpp reads field.ownWater). Off, there is no key and the field is as before. Look only.
-      ...t.place.ownWater ? { ownWater: true } : {}
+      ...t.place.ownWater ? { ownWater: true } : {},
+      // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
+      ...t.place.admiral ? { admiral: true } : {}
     };
   }
   function strikeOf(sim, u) {
@@ -113743,7 +113753,8 @@
       minutes: sim.quiet && !sim.over ? minutesToRange(sim, me) : 0,
       orders: orders2,
       called,
-      strike: strike2
+      strike: strike2,
+      ...sim.ticket.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}
     };
   }
   function seaHead2(t, me) {
@@ -114064,6 +114075,11 @@
     if (on2) g2.flags.ownWater = 1;
     else delete g2.flags.ownWater;
   }
+  var seaOrdersOn = (g2) => g2.flags.open === 1 && g2.flags.seaOrders === 1;
+  function setSeaOrders(g2, on2) {
+    if (on2) g2.flags.seaOrders = 1;
+    else delete g2.flags.seaOrders;
+  }
   function sailorsOf(g2, zone) {
     if (!sailorsOn(g2)) return null;
     const water = waterOf(g2.seas[zone].key, turnToDate(g2.turn).month);
@@ -114090,7 +114106,7 @@
       date: turnToDate(g2.turn).label,
       // The second in the same sea this month is "The second action ...", as the battle stars name it.
       title: seaAction(zone.name, 1 + g2.seaReports.filter((r) => r.turn === g2.turn && r.zone === m.zone).length),
-      place: { zone: m.zone, zoneName: zone.name, fleets, air: air2, ...sailors ? { sailors } : {}, ...ownWaterOn(g2) ? { ownWater: true } : {} },
+      place: { zone: m.zone, zoneName: zone.name, fleets, air: air2, ...sailors ? { sailors } : {}, ...ownWaterOn(g2) ? { ownWater: true } : {}, ...seaOrdersOn(g2) ? { admiral: true } : {} },
       att: sideTicket(attNat, nation2(attNat).adj, nation2(attNat).color, human("att"), fleets.filter((f) => f.side === "att"), researchOf(g2, attNat)),
       def: sideTicket(defNat, nation2(defNat).adj, nation2(defNat).color, human("def"), fleets.filter((f) => f.side === "def"), researchOf(g2, defNat)),
       reckoning: { A: m.A, D: m.D, odds: odds2, dice: DICE, even: 1 },
@@ -114856,11 +114872,13 @@
   var customRules = (war) => Object.keys(CUSTOM_RULES).filter((id) => !war || war.flags["r2:" + id] !== 1 || CUSTOM_RULES[id].on(war));
   var SEA_RULES = {
     ownwaterrule: (g2) => setOwnWater(g2, true),
-    sailorsrule: (g2) => setSailors(g2, true)
+    sailorsrule: (g2) => setSailors(g2, true),
+    seaordersrule: (g2) => setSeaOrders(g2, true)
   };
   var seaRules = (war) => [
     ...!war || war.flags["r2:ownwaterrule"] !== 1 || ownWaterOn(war) ? ["ownwaterrule"] : [],
-    ...war && sailorsOn(war) ? ["sailorsrule"] : []
+    ...war && sailorsOn(war) ? ["sailorsrule"] : [],
+    ...!war || war.flags["r2:seaordersrule"] !== 1 || seaOrdersOn(war) ? ["seaordersrule"] : []
   ];
   var TECH2 = tech_default;
   var NATIONS = nations_default;
@@ -142330,6 +142348,22 @@
        * ticket's ownWater (the campaign's switch, ticket.ts ownWaterOn); off, nothing below reads or writes anything.
        */
       __publicField(this, "ownWater");
+      /**
+       * The admiral's orders count (release 2; Brian's focus of 24 December, battles "easy and fun yet realistic"; numbers:
+       * data/battle/sea.json orders). Played 192 times over, an even battle was lost by the orders themselves: ships told to
+       * hold, or drawn up in a line across the enemy's bows, stopped dead bow-on with four guns in ten bearing; and naming a
+       * target changed nothing. With the ticket's admiral on: ships that hold or have reached their point keep way on, side-on to
+       * the enemy (standTo); he can order a broadside (sideOn); his battleships and cruisers fire on the ship he names
+       * whenever she is in reach (aim), and a ship knocked out takes more of her guns with her (fallOut); and torpedoes can
+       * miss a ship that turns from them (missed). The rules are the same for both sides: a side left to its captains
+       * fights as it did, on average. Off, nothing below reads or writes anything.
+       */
+      __publicField(this, "admiral");
+      /** The salvo each ship the player has told to turn away is turning from, by her id, until it lands (evade). */
+      __publicField(this, "evading", /* @__PURE__ */ new Map());
+      /** The computer's side whose line has turned side-on as the player's did (answers), and since when his has lain so. */
+      __publicField(this, "answered", null);
+      __publicField(this, "sideSince", null);
       /** The own-side salvo each ship keeps clear of, by her id (keepClear): held until its heads are past her or it lands. */
       __publicField(this, "clearing", /* @__PURE__ */ new Map());
       /** The pieces holding their salvo for a ship of their own in the way, by id: that ship's piece and the second it was
@@ -142491,6 +142525,7 @@
       }
       this.sail = ticket.place.sailors;
       this.ownWater = ticket.place.ownWater === true;
+      this.admiral = ticket.place.admiral === true;
       this.caps = sunkCaps(ticket.place.fleets, ticket.reckoning.odds);
       this.plainCaps = sunkCaps(ticket.place.fleets, ticket.reckoning.odds, true);
       this.ai = { att: !ticket.att.human, def: !ticket.def.human };
@@ -142665,8 +142700,28 @@
         }
         case "hold": {
           const us = mine6(c.units);
-          for (const u of us) this.orders.set(u.id, { kind: "hold" });
+          for (const u of us) this.orders.set(u.id, this.admiral ? { kind: "hold", x: u.x, y: u.y } : { kind: "hold" });
           return us.length > 0;
+        }
+        case "sea:broadside": {
+          if (!this.admiral) return false;
+          const us = mine6(c.units).filter((u) => u.extra.cls !== "cv");
+          if (!us.length || this.gunless(other4(by2))) return false;
+          const together2 = { hand: 0, course: 0, speed: 0, turned: -Infinity, t: -1 };
+          for (const u of us) this.orders.set(u.id, { kind: "broadside", with: together2 });
+          return true;
+        }
+        case "sea:evade": {
+          if (!this.admiral) return false;
+          let any = false;
+          for (const u of mine6(c.units)) {
+            const s = this.fishAt(u);
+            if (s) {
+              this.evading.set(u.id, s);
+              any = true;
+            }
+          }
+          return any;
         }
         case "withdraw": {
           const us = mine6(c.units);
@@ -142824,6 +142879,7 @@
       this.landStrikes();
       this.recover();
       this.landTorps();
+      for (const [id, s] of this.evading) if (s.at <= this.t || this.byId.get(id).state === "routing") this.evading.delete(id);
       this.coastAir();
       if (this.sail) {
         this.pickUp();
@@ -142909,7 +142965,7 @@
     aim(u) {
       const o = this.orders.get(u.id);
       const C5 = SEA.classes[u.extra.cls];
-      if (o?.kind === "attack" && !o.fleet) {
+      if (o?.kind === "attack" && (!o.fleet || this.admiral && BIG_GUNS.has(u.extra.cls))) {
         const foe = this.byId.get(o.target);
         if (foe && live6(foe) && dist(u.x, u.y, foe.x, foe.y) <= C5.reach) {
           u.extra.target = foe.id;
@@ -143038,15 +143094,24 @@
       if (u.state === "routing" || o.kind === "leave") {
         want = this.breakOffCourse(u, home2);
         speed = C5.speed * SEA.speeds.flank;
+      } else if (this.evading.has(u.id)) {
+        want = this.combCourse(u, this.evading.get(u.id));
+        speed = C5.speed * SEA.speeds.flank;
       } else if (o.kind === "move") {
         const d = dist(u.x, u.y, o.x, o.y);
-        if (d > ARRIVE) want = bearing(u.x, u.y, o.x, o.y);
+        if (this.admiral && (o.there || d <= ARRIVE)) {
+          o.there = true;
+          ({ want, speed } = this.standTo(u, o.x, o.y, o.face));
+        } else if (d > ARRIVE) want = bearing(u.x, u.y, o.x, o.y);
         else {
           want = o.face ?? u.face;
           speed = 0;
         }
       } else if (o.kind === "hold") {
-        speed = 0;
+        if (this.admiral) ({ want, speed } = this.standTo(u, o.x ?? u.x, o.y ?? u.y));
+        else speed = 0;
+      } else if (o.kind === "broadside") {
+        ({ want, speed } = this.sideOn(u, o.with));
       } else if (o.kind === "rescue") {
         const w = this.wreckFor(o);
         if (w && dist(u.x, u.y, w.x, w.y) > ARRIVE) want = bearing(u.x, u.y, w.x, w.y);
@@ -143151,6 +143216,113 @@
         this.say({ what: "withdrawn", unit: u.id, side: u.side, text: `${this.told(u, true)} ${this.many(u) ? "have broken off and make" : "has broken off and makes"} for port.` });
       }
     }
+    // ---- The admiral's orders (release 2; data/battle/sea.json orders) -------------------------------------------------
+    /** The enemy salvo running at her that lands first, or null. */
+    fishAt(u) {
+      let best = null;
+      for (const s of this.torps) if (s.target === u.id && s.side !== u.side && s.weight > 0 && s.at > this.t && (!best || s.at < best.at)) best = s;
+      return best;
+    }
+    /**
+     * The course and speed of a ship lying on a point (told to hold there, or sent to it and arrived): under way at 'slow',
+     * side-on to the nearest enemy still fighting within orders.stand.see metres, so that every gun bears, up and down
+     * past the point in legs of orders.stand.leg metres either way, or up to a leg toward him to come into reach. A ship stopped is what no captain would have been in
+     * reach of the enemy's guns; she keeps her place, and her broadside, as a line on a patrol line did. With no enemy in
+     * sight she turns to 'face', where the order gave one, and lies there.
+     */
+    standTo(u, x, y, face) {
+      const N = SEA.orders.stand, foe = this.steerFoe(u);
+      if (u.extra.cls === "cv" || !foe || dist(u.x, u.y, foe.x, foe.y) > N.see) return { want: face ?? u.face, speed: 0 };
+      const b = bearing(u.x, u.y, foe.x, foe.y);
+      let h = this.hand.get(u.id);
+      if (h === void 0) h = Math.abs(turn(u.face, b + Math.PI / 2)) <= Math.abs(turn(u.face, b - Math.PI / 2)) + 1e-6 ? 1 : -1;
+      const along = (u.x - x) * Math.sin(b + Math.PI / 2) + (u.y - y) * Math.cos(b + Math.PI / 2);
+      if (h * along > N.leg) h = -h;
+      this.hand.set(u.id, h);
+      const C5 = SEA.classes[u.extra.cls], ahead2 = (u.x - x) * Math.sin(b) + (u.y - y) * Math.cos(b);
+      if (this.contactAt !== null && dist(u.x, u.y, foe.x, foe.y) > SEA.ai.broadside && ahead2 < N.leg) return { want: norm(b + h * SEA.line.bend), speed: C5.speed };
+      return { want: norm(b + h * Math.PI / 2), speed: C5.speed * SEA.speeds.slow };
+    }
+    /**
+     * The course and speed of a ship under the order to turn side-on (sea:broadside). The ships named together steer one
+     * course at the speed of the slowest, so they keep the places they had: rows abreast become a line ahead. The course is
+     * square to the bearing from their middle to the middle of the enemy's battleships and cruisers (of his gun ships where
+     * he has neither), bent toward him by up to orders.broadside.bend while he lies beyond orders.broadside.range metres and
+     * away while he lies within it, over 'band' metres; on the hand that is the shorter turn, starboard with the enemy dead
+     * ahead, as his line turns (b402). They go about together off the field's edge, as a line does (planLine).
+     */
+    sideOn(u, G5) {
+      if (G5.t !== this.t) {
+        const us = this.units.filter((f) => {
+          const o = this.orders.get(f.id);
+          return live6(f) && f.state !== "routing" && o?.kind === "broadside" && o.with === G5;
+        });
+        const big = this.lineFoes(u.side), foes = big.length ? big : this.units.filter((e) => e.side !== u.side && live6(e) && e.state !== "routing" && e.extra.cls !== "cv");
+        G5.t = this.t;
+        G5.speed = Math.min(...us.map((f) => SEA.classes[f.extra.cls].speed * SEA.speeds[f.extra.speed]));
+        if (foes.length) {
+          const N = SEA.orders.broadside, [mx, my] = this.middle(us), [ex, ey] = this.middle(foes);
+          const b = bearing(mx, my, ex, ey), bend = clamp12((dist(mx, my, ex, ey) - N.range) / N.band, -1, 1) * N.bend;
+          const on2 = (h) => norm(b + h * (Math.PI / 2 - bend));
+          if (!G5.hand) {
+            let sx = 0, sy = 0;
+            for (const f of us) {
+              sx += Math.sin(f.face);
+              sy += Math.cos(f.face);
+            }
+            const face = Math.atan2(sx, sy);
+            G5.hand = Math.abs(turn(face, on2(1))) <= Math.abs(turn(face, on2(-1))) + 1e-6 ? 1 : -1;
+          }
+          G5.course = on2(G5.hand);
+          const L3 = SEA.line, F2 = SEA.field.size, m = L3.margin;
+          const out = (h) => {
+            const x = mx + Math.sin(on2(h)) * L3.edge, y = my + Math.cos(on2(h)) * L3.edge;
+            return x < m || x > F2 - m || y < m || y > F2 - m;
+          };
+          if (this.t - G5.turned >= L3.settle && out(G5.hand) && !out(-G5.hand)) {
+            G5.hand = -G5.hand;
+            G5.turned = this.t;
+            G5.course = on2(G5.hand);
+          }
+        }
+      }
+      return { want: G5.course, speed: G5.speed };
+    }
+    /**
+     * The chance a salvo misses the ship it was fired at (orders.fish). A big ship left to her captain turns from it as well
+     * as she can (combing), and it misses her 'comb' of the time; a ship told to turn away (evade) and round by the time it
+     * lands, up to 'evade' of the time, by how near her stern is to the tracks; one the player holds on a course, at a point
+     * or side-on is never missed. A salvo that finds a big ship takes 1 / (1 - comb) of its weight (landTorps), so that a
+     * fleet left to its captains loses on average what it lost when torpedoes always hit. A destroyer, which no captain
+     * turns by herself (combing), is hit as before unless she is told to turn.
+     */
+    missChance(foe, s) {
+      const N = SEA.orders.fish, o = this.orders.get(foe.id);
+      const held4 = foe.state !== "routing" && o !== void 0 && (o.kind === "move" || o.kind === "hold" || o.kind === "broadside" || o.kind === "rescue");
+      const turned = this.evading.get(foe.id) === s ? N.evade * Math.max(0, Math.cos(turn(foe.face, s.dir))) : 0;
+      return Math.max(held4 || foe.extra.cls === "dd" ? 0 : N.comb, turned);
+    }
+    /** What the screens show of the torpedoes running at a side's ships: by ship, the seconds until the first of them lands
+     *  and whether she is turning away on his order. Empty with the admiral's orders off. */
+    fishOf(side6) {
+      const out = {};
+      if (this.admiral && !this.over) for (const u of this.units) {
+        if (u.side !== side6 || !live6(u)) continue;
+        const s = this.fishAt(u);
+        if (s) out[u.id] = { in: Math.max(0, Math.round(s.at - this.t)), evading: this.evading.get(u.id) === s };
+      }
+      return out;
+    }
+    /** The share of her guns that bear on the enemy she fires at, by her heading (fire): fire.endOn end-on, 1 side-on. By
+     *  gun ship of a side with a target in reach. Empty with the admiral's orders off. */
+    bearsOf(side6) {
+      const out = {};
+      if (this.admiral && !this.over) for (const u of this.units) {
+        const foe = u.side === side6 && live6(u) && u.extra.cls !== "cv" && u.engaged !== void 0 ? this.byId.get(u.engaged) : void 0;
+        if (foe) out[u.id] = Math.round(100 * (SEA.fire.endOn + (1 - SEA.fire.endOn) * Math.abs(Math.sin(turn(u.face, bearing(u.x, u.y, foe.x, foe.y)))))) / 100;
+      }
+      return out;
+    }
     // ---- The battle line ---------------------------------------------------------------------------------------------
     /** Whether a piece sails in its side's battle line: a battleship or cruiser fighting at will or under a fleet order, at
      *  cruising speed, not breaking off. A piece the player sends at a target, a point or a speed of its own leaves it. */
@@ -143171,11 +143343,12 @@
       return [x / w, y / w];
     }
     /** The line's course: square to the bearing of the enemy's gun ships on its hand, bent toward them while they lie
-     *  beyond its best range and away while they lie within it (line.bend at the guns' reach). */
-    lineCourse(members, foes, hand2) {
-      const [mx, my] = this.middle(members), [ex, ey] = this.middle(foes), C5 = SEA.classes.bb;
+     *  beyond its best range and away while they lie within it (line.bend at the guns' reach). A line that answers the
+     *  player's (answers) lies as his does (sideOn: orders.broadside). */
+    lineCourse(members, foes, hand2, answers3 = false) {
+      const [mx, my] = this.middle(members), [ex, ey] = this.middle(foes), C5 = SEA.classes.bb, N = SEA.orders.broadside;
       const b = bearing(mx, my, ex, ey), d = dist(mx, my, ex, ey);
-      const bend = clamp12((d - C5.best) / (C5.reach - C5.best), -1, 1) * SEA.line.bend;
+      const bend = answers3 ? clamp12((d - N.range) / N.band, -1, 1) * N.bend : clamp12((d - C5.best) / (C5.reach - C5.best), -1, 1) * SEA.line.bend;
       return norm(b + hand2 * (Math.PI / 2 - bend));
     }
     /** The pieces in order along a course, the foremost first. */
@@ -143223,7 +143396,9 @@
       const P2 = this.linePlans[side6];
       P2.t = this.t;
       P2.members = [];
-      if (this.contactAt === null || this.broken !== null || this.gunless(other4(side6))) return;
+      if (this.broken !== null || this.gunless(other4(side6))) return;
+      const answers3 = this.admiral && this.answers(side6);
+      if (this.contactAt === null && !answers3) return;
       if (this.groupAt[side6]) return;
       const foes = this.lineFoes(side6);
       const members = this.units.filter((u) => u.side === side6 && this.inLine(u));
@@ -143239,18 +143414,48 @@
         }
         const lat = (vx * Math.cos(b) - vy * Math.sin(b)) / foes.length;
         const hand2 = Math.abs(lat) > N.across ? Math.sign(lat) : 1;
-        L3 = { order: [], hand: hand2, course: this.lineCourse(members, foes, hand2), speed: 0, turned: this.t };
+        L3 = { order: [], hand: hand2, course: this.lineCourse(members, foes, hand2, answers3), speed: 0, turned: this.t };
         this.lines[side6] = L3;
         this.mark(`${side6}:lineFormed`, 1);
         this.say({ what: "sea:line", unit: members[0].id, side: side6, text: "", extra: { why: "form", hand: hand2, course: Math.round(L3.course * 100) / 100 } });
       }
-      L3.course = this.lineCourse(members, foes, L3.hand);
+      L3.course = this.lineCourse(members, foes, L3.hand, answers3);
       L3.order = this.alongCourse(members, L3.course);
       L3.speed = Math.min(...members.map((u) => SEA.classes[u.extra.cls].speed)) * SEA.speeds.cruise;
       P2.members = L3.order.map((id) => this.byId.get(id));
       const g2 = P2.members[0], F2 = SEA.field.size, m = N.margin;
       const ax = g2.x + Math.sin(L3.course) * N.edge, ay = g2.y + Math.cos(L3.course) * N.edge;
       if (this.t - L3.turned >= N.settle && (ax < m || ax > F2 - m || ay < m || ay > F2 - m)) this.turnTogether(side6, -L3.hand, "edge");
+    }
+    /**
+     * Whether the computer's line lies side-on as the player's does (the admiral's orders on). His battleships and cruisers
+     * under orders of their own, half of their weight or more, side-on to it within orders.stand.see metres for
+     * orders.answer seconds, and its admiral has seen it and turns his line too, before the guns meet if need be; it keeps so
+     * to the end. So turning first is worth those seconds of whole broadsides against his bows, and no more.
+     */
+    answers(side6) {
+      if (this.answered === side6) return true;
+      if (!this.ai[side6] || this.ai[other4(side6)]) return false;
+      const mine6 = this.lineFoes(other4(side6)), his = this.lineFoes(side6);
+      if (!mine6.length || !his.length) return false;
+      const [mx, my] = this.middle(mine6);
+      let on2 = 0, all = 0;
+      for (const u of his) {
+        const w = this.weightOf(u);
+        all += w;
+        if (!this.inLine(u) && dist(u.x, u.y, mx, my) <= SEA.orders.stand.see && Math.abs(Math.sin(turn(u.face, bearing(u.x, u.y, mx, my)))) > 0.85) on2 += w;
+      }
+      if (on2 < all / 2) {
+        this.sideSince = null;
+        return false;
+      }
+      this.sideSince ?? (this.sideSince = this.t);
+      if (this.t - this.sideSince < SEA.orders.answer) return false;
+      this.answered = side6;
+      const lead2 = mine6.reduce((a, b) => this.weightOf(b) > this.weightOf(a) + 1e-9 ? b : a);
+      this.mark(`${side6}:answers`, 1);
+      this.say({ what: "sea:line", unit: lead2.id, side: side6, text: `The ${this.adj(side6)} line turns side-on too.`, extra: { why: "answer", hand: this.lines[side6]?.hand ?? 1, course: Math.round(lead2.face * 100) / 100 } });
+      return true;
     }
     /** The enemy's battleships and cruisers still fighting: the line a line deploys against. Against destroyers alone
      *  there is none: the gun ships fight each for itself, as before. */
@@ -143269,7 +143474,7 @@
       const gf = this.combSteered.has(g2.id) || this.clearSteered.has(g2.id) || this.clearBack.has(g2.id) ? L3.course : g2.face;
       if (!broadside || Math.abs(turn(gf, bearing(g2.x, g2.y, ex, ey))) >= N.crossed) return 0;
       const foes = this.lineFoes(side6);
-      const off3 = (h) => Math.abs(turn(this.lineCourse(ours2, foes, h), them.course));
+      const off3 = (h) => Math.abs(turn(this.lineCourse(ours2, foes, h, this.answered === side6), them.course));
       return off3(1) <= off3(-1) ? 1 : -1;
     }
     /** A side's line turns together onto a hand: every piece steers the new course at once, so the rear leads. */
@@ -143277,7 +143482,7 @@
       const L3 = this.lines[side6], members = this.linePlans[side6].members;
       if (!L3 || !members.length) return;
       L3.hand = hand2;
-      L3.course = this.lineCourse(members, this.lineFoes(side6), hand2);
+      L3.course = this.lineCourse(members, this.lineFoes(side6), hand2, this.answered === side6);
       L3.order = this.alongCourse(members, L3.course);
       this.linePlans[side6].members = L3.order.map((id) => this.byId.get(id));
       L3.turned = this.t;
@@ -144265,7 +144470,7 @@
         const own2 = u.str * n02 - (u.extra.ships - 1);
         if (own2 <= 1e-9 || own2 > hurt2 + 1e-9) return;
         u.str = (u.extra.ships - 1) / n02;
-        this.debt[other4(u.side)] += this.info.get(u.id).weight * own2 * this.deck[u.id] * SEA.fire.hull;
+        this.debt[other4(u.side)] += this.info.get(u.id).weight * own2 * this.deck[u.id] * SEA.fire.hull * (this.admiral ? SEA.orders.focus : 1);
         this.loseShip(u, own2);
       }
     }
@@ -144986,7 +145191,7 @@
     }
     /** Whether the player's order takes a piece off its run: sent somewhere, held, withdrawn, or sent at another ship. */
     toldOff(o, run) {
-      return o.kind === "move" || o.kind === "hold" || o.kind === "leave" || o.kind === "rescue" || o.kind === "attack" && !o.fleet && o.target !== run.target;
+      return o.kind === "move" || o.kind === "hold" || o.kind === "broadside" || o.kind === "leave" || o.kind === "rescue" || o.kind === "attack" && !o.fleet && o.target !== run.target;
     }
     /** A run ends: after its launch it may run again torp.again seconds after it; broken off before, as soon as it is fit. */
     endRun(u, run, done) {
@@ -145061,6 +145266,21 @@
         }
         at5 ?? (at5 = this.heaviest(other4(s.side)));
         if (!at5) continue;
+        if (this.admiral && at5 === foe) {
+          const dodged = this.evading.get(at5.id) === s;
+          if (this.rng.next() < this.missChance(at5, s)) {
+            this.evading.delete(at5.id);
+            this.mark(`${s.side}:salvoMissed`, 1);
+            this.say({ what: "sea:torpedoMiss", unit: at5.id, side: s.side, text: dodged ? `${this.told(at5, true)} ${this.many(at5) ? "turn" : "turns"} away, and the torpedoes miss.` : `Torpedoes from ${this.told(this.byId.get(s.from))} miss ${this.told(at5)}.`, extra: { from: s.from, turned: dodged } });
+            continue;
+          }
+          if (at5.extra.cls !== "dd") {
+            const more = 1 / (1 - SEA.orders.fish.comb);
+            s.weight *= more;
+            s.drawn *= more;
+          }
+          this.evading.delete(at5.id);
+        }
         const among = at5.extra.ships > 1 ? `find their mark among the ${RULES_CLASSES[at5.extra.cls].many} ${ofFleet(at5.extra.fleet)}` : `hit ${this.told(at5)}`;
         const by2 = this.byId.get(s.from);
         this.say({ what: "sea:torpedoHit", unit: at5.id, side: s.side, text: `Torpedoes from ${this.told(by2)} ${among}.`, extra: { from: s.from } });
@@ -145783,7 +146003,7 @@
       });
       return {
         // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-        field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...ticket.place.ownWater ? { ownWater: true } : {} },
+        field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...ticket.place.ownWater ? { ownWater: true } : {}, ...ticket.place.admiral ? { admiral: true } : {} },
         head: seaHead2(ticket, ses.me),
         look: sceneField(ticket, sim, P2),
         view: viewOut(ses, sim.view(ses.me))
@@ -155048,6 +155268,8 @@
       sailors: sailorsOn(s),
       // (Release 2, the sea field's own water: battle/sea/ticket.ts) Whether captains mind their own side's torpedoes.
       ownWater: ownWaterOn(s),
+      // (Release 2, the admiral's orders: battle/sea/ticket.ts) Whether his orders count for more in a fleet action he commands.
+      seaOrders: seaOrdersOn(s),
       // (Release 2, mines.ts) Whether fleets can lay mines at sea, and the fields the player knows of: his side's and the enemy's he has found.
       seaMines: seaMinesOn(s),
       mines: minesSeen(s),
@@ -165855,6 +166077,13 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
       note4 = ownWaterOn(s) ? "Friendly torpedoes are watched: in fleet actions fought live on the sea field, a destroyer holds its torpedoes while one of its own ships is in their way, and ships keep out of the way of their own side's torpedoes." : on2 ? "Watching for friendly torpedoes works in the grand campaign only." : "Friendly torpedoes are no longer watched.";
       return { ok: ok4, note: note4, fly: fly2, flies, open: open4, view: view2() };
     }
+    if (part2[0] === "seaordersrule") {
+      const on2 = part2[1] === "on";
+      setSeaOrders(s, on2);
+      ok4 = true;
+      note4 = seaOrdersOn(s) ? "Your orders at sea count: in fleet actions fought live, ships you hold or send somewhere stay side-on to the enemy, your big ships fire at the one you name, and torpedoes can miss a ship that turns away." : on2 ? "Orders at sea work in the grand campaign only." : "Orders at sea are as they were: ships you hold stop where they are, and torpedoes always hit.";
+      return { ok: ok4, note: note4, fly: fly2, flies, open: open4, view: view2() };
+    }
     if (part2[0] === "fleetshadow") {
       const id = Number(part2[1]);
       const name = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
@@ -167968,6 +168197,11 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
     setSailors(s, !!on2);
     return { on: sailorsOn(s) };
   };
+  globalThis.TC.seaOrders = (on2) => {
+    const s = game();
+    setSeaOrders(s, !!on2);
+    return { on: seaOrdersOn(s) };
+  };
   globalThis.TC.ownWater = (on2) => {
     const s = game();
     setOwnWater(s, !!on2);
@@ -168212,6 +168446,12 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
     ownwaterrule: (s) => {
       setOwnWater(s, true);
       return ownWaterOn(s);
+    },
+    // (Release 2, battle/sea/ticket.ts seaOrdersOn: fleet actions fought live only, switched in any month, so an older war
+    // takes it too; the 3D's list has its row (seaorders).)
+    seaordersrule: (s) => {
+      setSeaOrders(s, true);
+      return seaOrdersOn(s);
     },
     // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
     secondyardrule: (s) => {
