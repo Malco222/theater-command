@@ -9003,11 +9003,11 @@ bool ALandBattle::LayFilmSky()
 	}
 	double SunTimes = 1.0, SkyTimes = 1.0, Haze = 0.4, Depth = 1.5;
 	LandLook::Asked(TEXT("TheaterLandFilmSky="), { &SunTimes, &SkyTimes, &Haze, &Depth, &Day.DomePace });
-	// (under rain or snow falling, a darker lid still, as the old deck is: the weather's SkyTimes, LandWeather)
+	// (under rain a darker lid still, as the old deck is, and under falling snow a paler one: the weather's DomeTimes)
 	if (bFalling && State.IsValid() && State->Weather.Kind != WeatherFall::Kind::None)
 	{
-		SunTimes *= State->Weather.SkyTimes;
-		SkyTimes *= State->Weather.SkyTimes;
+		SunTimes *= State->Weather.DomeTimes;
+		SkyTimes *= State->Weather.DomeTimes;
 	}
 	const LandDome::Ink Lit = LandDome::InksOf(Which, SunUp, Day.Overcast);
 	auto Ink = [](const double (&Of)[3], double Times) { return FLinearColor(static_cast<float>(Of[0] * Times), static_cast<float>(Of[1] * Times), static_cast<float>(Of[2] * Times), 1.0f); };

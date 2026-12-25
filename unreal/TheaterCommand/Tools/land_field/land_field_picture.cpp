@@ -1393,8 +1393,8 @@ namespace LandFieldPicture
 				L.Bounce[C] = 0.10 * GameStop * Lit.Whole * Warm[C] / Pi;
 				L.HazeCol[C] = GameHaze * Air.Ink[C];
 				L.HazeSun[C] = GameHaze * (Air.Ink[C] + Air.Toward[C]);
-				L.CloudSun[C] = Clouds.Sun[C] * Sk.SkyTimes;
-				L.CloudSky[C] = Clouds.Sky[C] * Sk.SkyTimes;
+				L.CloudSun[C] = Clouds.Sun[C] * Sk.DomeTimes;
+				L.CloudSky[C] = Clouds.Sky[C] * Sk.DomeTimes;
 				L.SunCol[C] *= Sk.LightTimes;
 				L.Sky[C] *= Sk.LightTimes;
 				L.Bounce[C] *= Sk.LightTimes;
