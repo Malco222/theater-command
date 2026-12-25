@@ -1,5 +1,5 @@
-// The coast watch reports real sailings (release 2, truewatch.ts; built 25 December 2026, OFF until the owner
-// answers): what the player's watch asks of the map as his month opens, and the card and the red row it gives him.
+// The coast watch reports real sailings (release 2, truewatch.ts; built 25 December 2026, ON since the owner's pick
+// of that day): what the player's watch asks of the map as his month opens, and the card and the red row it gives him.
 //
 // A computer staff at war in the Pacific lands of its own accord (ai.ts hop) the month it has a force free in a
 // harbour within reach of an open shore and the staff's own tests pass: a way the enemy's ships do not keep closed, a

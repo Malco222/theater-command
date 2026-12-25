@@ -1,4 +1,4 @@
-// The coast watch reports real sailings (release 2; built 25 December 2026, OFF until the owner answers). From the
+// The coast watch reports real sailings (release 2; built 25 December 2026, ON since the owner's pick of that day). From the
 // Pacific playtest of 24 December 2026, notes J56, J67 and A61: as Japan the watch warned thirteen times of landings
 // at Kushiro and Kyoto that never came, and none of the four landings that did come was warned of; as America it
 // warned four months running of the same force. "After the second a player stops moving troops for it."

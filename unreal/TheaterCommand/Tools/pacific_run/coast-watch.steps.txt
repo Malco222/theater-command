@@ -1,6 +1,6 @@
-# The coast watch reports real sailings (row truewatch; OFF in the ship list until the owner answers its card, so the
-# one saved game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE
-# launch, 15 steps, about three minutes: three months are ended.
+# The coast watch reports real sailings (row truewatch; ON in the ship list since the owner's pick of 25 December
+# 2026, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on when
+# it is loaded). ONE launch, 15 steps, about three minutes: three months are ended.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
 # The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
@@ -55,7 +55,7 @@ end-month		does
 # Japanese troops at Adak can land on Attu." and "A press goes to Kiska."
 close
 # 012 to 014: OPTIONS, THE SEA: the switch "The coast watch reports real sailings" reads ON (this saved game has it
-# on; a new campaign has it OFF until the owner has chosen)
+# on, and so has a new campaign since the owner's pick)
 press	MENU
 press	OPTIONS
 press	THE SEA

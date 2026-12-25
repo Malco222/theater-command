@@ -12752,7 +12752,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'truewatchrule') {
-    // (Release 2, truewatch.ts) The coast watch reports real sailings, switched in any month. Off until the owner answers.
+    // (Release 2, truewatch.ts) The coast watch reports real sailings, switched in any month.
     setTrueWatch(s, part[1] === 'on');
     // (Switched on in his own month, the watch reports at once, as it would have as the month opened: watchnow.ts.)
     if (trueWatchSet(s) && humanUp(s)) watchOpens(s);
@@ -15396,8 +15396,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, grounded.ts: Grounded aircraft burn less, 25 December 2026. Its ship list row ships OFF until the
   // owner answers, so this is reached only when that row is turned on or a run asks by name.)
   groundedrule: (s) => { setGrounded(s, true); return true; },
-  // (Release 2, truewatch.ts: The coast watch reports real sailings, 25 December 2026. Its ship list row ships OFF until
-  // the owner answers, so this is reached only when that row is turned on or a run asks by name.)
+  // (Release 2, truewatch.ts: The coast watch reports real sailings, 25 December 2026. Its ship list row ships ON since the
+  // owner's pick "Use the rebuilt warnings" of that day, for the update after 26 December's.)
   truewatchrule: (s) => setTrueWatch(s, true),
   // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Its ship list row ships ON since the owner's
   // pick "Let Japan demand land" of that day, for the update after 26 December's.)

@@ -52,13 +52,13 @@ const holder = (name: string): string => { const g = game(); return g.regions.fi
 const goes = (r: Row): string => game().regions[+r.k.split(':')[1]].name;
 
 describe('the picture steps of The coast watch reports real sailings say what the rules give', () => {
-  it('loads its one saved game as written, with the switch on in the save and off in the ship list', () => {
+  it('loads its one saved game as written, with the switch on in the save and in the ship list', () => {
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(15);
     says('ONE launch, 15 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('truewatchrule');
-    says('OFF in the ship list until the owner answers its card');
+    // (the row ships ON since the owner's pick of 25 December 2026; the saved game has the switch on in itself too)
+    expect(SHIP).toContain('truewatchrule');
+    says('ON in the ship list since the owner\'s pick of 25 December 2026');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), trueWatchOn(g), TC().view().trueWatch]).toEqual(['USA', 'September 1942', 3, true, true]);
