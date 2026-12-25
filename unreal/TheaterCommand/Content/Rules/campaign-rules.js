@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 41802d3e3 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 73f6c93c9 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -113702,6 +113702,10 @@
     const repair = repairLines({ att: lostOn(t, x, "att", what), def: lostOn(t, x, "def", what) }, me, t[them].adj);
     return (x.toDice ? [staffLine2, r.lines[0], ...repair, lossLine2] : [staffLine2, r.lines[0], lossLine2, ...repair]).filter((l) => !!l);
   }
+  var nightField = (night) => {
+    const { reach: reach3, flight, burn, r } = SEA.night.star;
+    return { ...night, star: { reach: reach3, flight, burn, r }, point: SEA.night.point };
+  };
   function sceneField(t, s, P2) {
     const sideOut = (side6) => ({ nat: t[side6].nat, adj: t[side6].adj, human: t[side6].human, fleets: t.place.fleets.filter((f) => f.side === side6).map((f) => ({ id: f.id, name: f.name, ships: f.ships })) });
     return {
@@ -113727,9 +113731,7 @@
       ...t.place.ownWater ? { ownWater: true } : {},
       // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
       ...t.place.admiral ? { admiral: true } : {},
-      // And a night action's moon and whose radar finds the range, with how long a star shell burns and how far it lights, for the
-      // scene's dark and the desk's words (place.night).
-      ...t.place.night ? { night: { ...t.place.night, star: { reach: SEA.night.star.reach, flight: SEA.night.star.flight, burn: SEA.night.star.burn, r: SEA.night.star.r }, point: SEA.night.point } } : {}
+      ...t.place.night ? { night: nightField(t.place.night) } : {}
     };
   }
   function strikeOf(sim, u) {
@@ -142287,6 +142289,11 @@
     const cx = mine6.reduce((n, u) => n + u.x, 0) / mine6.length, cy = mine6.reduce((n, u) => n + u.y, 0) / mine6.length;
     return nearestEnemy(units2, side6, cx, cy);
   }
+  var OPENED = {
+    fired: "The enemy has opened fire: your ships answer.",
+    point: "The enemy is close aboard: your ships open fire.",
+    light: "Star shell lights the enemy: your ships open fire."
+  };
   var LET_GO = /* @__PURE__ */ new Set(["hold", "withdraw", "withdrawAll", "move", "line"]);
   var STEER = /* @__PURE__ */ new Set(["move", "line"]);
   var SeaSim = class {
@@ -143453,7 +143460,8 @@
     /**
      * Once a second: what each side makes out (night). A ship within a lookout's sight (outTo) is seen; one whose guns have
      * just fired, one ablaze, and one under a star shell of the side's are seen as far as night.flash. The first enemy made out lays the
-     * side's guns (night.lay). Ships holding their fire open once the enemy is within night.point of one of them.
+     * side's guns (night.lay). Ships holding their fire open once the enemy is within night.point of one of them, or their
+     * side's star shell bursts over him.
      */
     lookOut() {
       const N = SEA.night;
@@ -143478,6 +143486,7 @@
         }
         const open4 = this.ai[side6] ? this.openAt[side6] : N.point;
         if (this.holds.size && mine6.some((u) => this.holds.has(u.id) && theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= open4))) this.openFire(side6, "point");
+        if (this.holds.size && this.stars.some((s) => s.side === side6 && s.at <= this.t)) this.openFire(side6, "light");
         if (this.broken !== null || this.t < this.nextStar[side6] || mine6.some((u) => this.holds.has(u.id))) continue;
         const first2 = this.ai[side6] && this.contactAt === null && mine6.some((u) => theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= this.lightAt[side6]));
         if (first2 || this.contactAt !== null && this.t - this.contactAt >= N.star.wait) this.starShell(side6, mine6.filter(steady2));
@@ -143500,7 +143509,7 @@
       if (!held4.length) return;
       for (const u of held4) this.holds.delete(u.id);
       this.laid[side6] = Math.min(this.laid[side6], this.t);
-      this.say({ what: "sea:openFire", unit: held4[0].id, side: side6, text: why === "fired" ? "The enemy has opened fire: your ships answer." : "The enemy is close aboard: your ships open fire.", extra: { why, only: side6 } });
+      this.say({ what: "sea:openFire", unit: held4[0].id, side: side6, text: OPENED[why], extra: { why, only: side6 } });
     }
     /** One of these ships fires star shells over the enemy nearest any of them: false with none in reach, or too soon. */
     starShell(side6, us) {
@@ -145995,7 +146004,7 @@
         units: this.units.map((u) => ({ ...u, extra: { ...u.extra }, abilities: u.abilities?.map((a) => ({ ...a })) })),
         balance: this.balance(),
         events: this.dark && as ? events.flatMap((e) => this.toldTo(as, e)) : events,
-        zones: this.zones.map((z) => ({ ...z })),
+        zones: (this.dark && as ? this.zones.filter((z) => z.kind !== "torpedo" || z.side === as || !this.torps.some((s) => s.from === z.unit && s.at === z.until && !this.tracks(s))) : this.zones).map((z) => ({ ...z })),
         ai: { ...this.ai },
         over: this.over,
         breaking: { att: this.nearBreak("att"), def: this.nearBreak("def") },

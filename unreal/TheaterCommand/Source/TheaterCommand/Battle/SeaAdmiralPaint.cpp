@@ -638,8 +638,10 @@ namespace SeaAdmiral
 					T.AnchorY = Top;
 					T.A = 0.95;
 					const std::string Adj = bMine ? std::string("YOUR") : I.Sides[1].Adj.empty() ? std::string("ENEMY") : Capitals(I.Sides[1].Adj);
-					std::string Words = Ships * 10 >= Live0 * 8 ? Adj + " FLEET" : Many < 1.5 ? Capitals(Hers(*Head, true)) : std::to_string(Ships) + (bMine ? std::string(" OF YOUR SHIPS") : " " + Adj + " SHIPS");
-					T.Words = B.Of(Words + "  " + Far(Deep / Many));
+					// (by night nobody can tell that these are all of them, and how near they are to his ships stands in the night's line)
+					const bool bDark = !bMine && I.Night.bOn;
+					std::string Words = Ships * 10 >= Live0 * 8 && !bDark ? Adj + " FLEET" : Many < 1.5 ? Capitals(Hers(*Head, true)) : std::to_string(Ships) + (bMine ? std::string(" OF YOUR SHIPS") : " " + Adj + " SHIPS");
+					T.Words = B.Of(bDark && I.Stealing() ? Words : Words + "  " + Far(Deep / Many));
 					T.WordsW = B.Wide(T.Words, 9, true);
 					Put(T, T.WordsW + 22.0, 17.0);
 					From = To;
@@ -1634,7 +1636,7 @@ namespace SeaAdmiral
 			{
 				Y += 5.0;
 				B.Say(OnCard + 3, X + In, Y, "NIGHT", 10, true, Gold);
-				Moon(B, OnCard + 2, X + In + 48.0, Y, 6.0, I.Night);
+				Moon(B, OnCard + 2, X + In + 8.0, Y + 17.0, 6.0, I.Night);
 				for (const std::string& L : Night0) { B.Say(OnCard + 3, X + In + 70.0, Y, L, 11, false, Cream); Y += 17.0; }
 			}
 			Y += 6.0;

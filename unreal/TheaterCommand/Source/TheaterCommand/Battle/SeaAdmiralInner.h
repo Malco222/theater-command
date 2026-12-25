@@ -454,7 +454,7 @@ namespace SeaAdmiral
 		/** Nothing happens yet: no gun has fired, nor (at night) has his side made out the enemy. */
 		bool Calm() const { return bQuiet && !(Night.bOn && Night.bSighted); }
 		/** By night, while no gun has fired: he may hold his fire. */
-		bool Stealing() const { return Night.bOn && !Night.bMet && bQuiet && Broken < 0 && !bOver && Night.Guns > 0; }
+		bool Stealing() const { return Night.bOn && !Night.bMet && Broken < 0 && !bOver && Night.Guns > 0; }
 		/** Every ship of his holds her fire (or was just told to). */
 		bool Silent() const { return Night.bAsked ? Night.bAskedOn : Night.Guns > 0 && Night.Silent >= Night.Guns; }
 		bool Rushing() const;

@@ -7,7 +7,7 @@ import { diceChance } from '../core/parity';
 import type { FieldResult, Side } from '../core/types';
 import { SEA } from './numbers';
 import type { SeaLosses, SeaSim } from './sim';
-import { SEA_CLASSES, type SeaClass, type SeaNightState, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
+import { SEA_CLASSES, type SeaClass, type SeaNight, type SeaNightState, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
 import { andList, kindsOf, repairLines } from './words';
 
 export const live = (u: SeaUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn';
@@ -141,6 +141,13 @@ export function afterLines(t: SeaTicket, r: FieldResult, me: Side, headline = fa
 /** Where and when an action is dressed for: its month (0 = January) and its latitude and longitude. Looks only. */
 export interface FieldLook { when: { year: number; month: number }; latLon: [number, number] }
 
+/** A night action's moon and whose radar finds the range, with how far a star shell reaches, how long it flies and burns and how far
+ *  it lights, and the range at which silent ships open fire by themselves: for the scene's dark and the desk's words (place.night). */
+export const nightField = (night: SeaNight) => {
+  const { reach, flight, burn, r } = SEA.night.star;
+  return { ...night, star: { reach, flight, burn, r }, point: SEA.night.point };
+};
+
 /**
  * The whole field as the 3D scene reads it (SeaFeed.cpp ReadField): TC.seaStart's field, and what that leaves to the
  * ticket. The recorder (tools/sea-record) writes it at the head of a recording, and a live battle's start hands it as
@@ -162,9 +169,7 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
     // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
     ...(t.place.admiral ? { admiral: true as const } : {}),
-    // And a night action's moon and whose radar finds the range, with how long a star shell burns and how far it lights, for the
-    // scene's dark and the desk's words (place.night).
-    ...(t.place.night ? { night: { ...t.place.night, star: { reach: SEA.night.star.reach, flight: SEA.night.star.flight, burn: SEA.night.star.burn, r: SEA.night.star.r }, point: SEA.night.point } } : {}),
+    ...(t.place.night ? { night: nightField(t.place.night) } : {}),
   };
 }
 

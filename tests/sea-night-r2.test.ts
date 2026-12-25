@@ -96,6 +96,17 @@ describe('in the dark', () => {
     expect(near()).toBeGreaterThan(N.see.ca);
   });
 
+  it('ships that hold their fire open it as their own star shell bursts, and say why', () => {
+    const { sim, s, ids, near } = field();
+    order(sim, { do: 'sea:holdFire', units: ids, on: true });
+    until(sim, () => near() < 5000);
+    expect(order(sim, { do: 'sea:star', units: ids })).toBe(true);
+    const told = events(sim, N.star.flight + 1, 'att').filter((e) => e.what === 'sea:openFire');
+    expect(told).toHaveLength(1);
+    expect(told[0]!.extra!.why).toBe('light');
+    expect(s.holds.size).toBe(0);
+  });
+
   it('by day both orders are refused, and the desk and the scene say nothing of a night', () => {
     const { sim, ids } = field(null);
     expect(order(sim, { do: 'sea:holdFire', units: ids, on: true })).toBe(false);
@@ -131,7 +142,23 @@ describe('what a side is told', () => {
     const { sim } = field(DARK, 3);
     const all = events(sim, 900, 'att');
     expect(all.some((e) => e.what === 'sea:strike' || e.what === 'sea:airRaid')).toBe(false);
-    expect((sim as any).torps.concat().every((x: any) => !x.unseen || x.weight >= 0)).toBe(true);
+  });
+
+  it('the water of a salvo nobody saw launched is marked only once its tracks can be seen', () => {
+    // (Destroyers run in past the lookouts' range before they launch, so this one is let go by hand, out of sight.)
+    const { sim, s } = field(DARK, 3);
+    until(sim, () => sim.t > 5);
+    const boat = sim.units.find((u) => u.side === 'def' && u.extra.cls === 'dd')!, mark = sim.units.find((u) => u.side === 'att')!;
+    const water = (side: Side): number => sim.view(side).zones.filter((z) => z.kind === 'torpedo').length;
+    s.bank[boat.id] = 0.2;
+    s.launch(boat, mark, null);
+    const salvo = s.torps[0];
+    expect(salvo.unseen).toBe(true);
+    expect([water('att'), water('def')]).toEqual([0, 1]);
+    until(sim, () => salvo.at - sim.t <= N.fish + 1);
+    expect(water('att')).toBe(0);
+    until(sim, () => salvo.at - sim.t <= N.fish);
+    expect(water('att')).toBe(1);
   });
 });
 

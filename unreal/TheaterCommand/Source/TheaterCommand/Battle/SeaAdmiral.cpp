@@ -239,7 +239,7 @@ namespace SeaAdmiral
 		const bool bWasQuiet = bQuiet;
 		const bool bTouched = View["contact"].IsNumber();
 		bQuiet = S["quiet"].Kind == Json::Type::Bool ? S["quiet"].Flag : !bTouched;
-		const bool bWasSighted = Night.bSighted;
+		const bool bWasSighted = Night.bSighted, bWasMet = Night.bMet;
 		if (const Json& Dark = S["night"]; Night.bOn && Dark.IsObject())
 		{
 			Night.Guns = std::clamp(Dark["guns"].Int(0), 0, 400);
@@ -378,14 +378,15 @@ namespace SeaAdmiral
 				P.bSaidHard = true;
 				SlowDown(Hers(P, true) + " is badly hit");
 			}
-		if (bWasQuiet && !bQuiet && Broken < 0 && !bOver && T > 0.0 && !bSlowedForContact)
+		// (by night destroyers may be running in with torpedoes long before a gun fires)
+		if ((Night.bOn ? !bWasMet && Night.bMet : bWasQuiet && !bQuiet) && Broken < 0 && !bOver && T > 0.0 && !bSlowedForContact)
 		{
 			bSlowedForContact = true;
 			Ring("bell");
 			SlowDown(Night.bOn ? "THE GUNS OPEN FIRE" : "IN RANGE");
 		}
 		// (By night the fight begins as he makes them out: there is time yet to choose who fires first.)
-		else if (Night.bOn && !bWasSighted && Night.bSighted && bQuiet && Broken < 0 && !bOver && T > 0.0)
+		else if (Night.bOn && !bWasSighted && Night.bSighted && !Night.bMet && Broken < 0 && !bOver && T > 0.0)
 		{
 			Ring("bell");
 			SlowDown("SHIPS IN THE DARK");
@@ -1154,7 +1155,7 @@ namespace SeaAdmiral
 
 	void Desk::Inner::HoldFire()
 	{
-		if (Night.bMet || !bQuiet) { Say("The guns have fired: there is nothing left to hide."); return; }
+		if (Night.bMet) { Say("The guns have fired: there is nothing left to hide."); return; }
 		if (Broken >= 0) return;
 		std::vector<int> Us;
 		for (const Piece& P : Pieces)
