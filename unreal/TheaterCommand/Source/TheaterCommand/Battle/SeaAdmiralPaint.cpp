@@ -790,17 +790,22 @@ namespace SeaAdmiral
 			Ink C = Pale.At(0.92);
 			const char* const Enemy = I.Sides[1].Adj.empty() ? "enemy" : I.Sides[1].Adj.c_str();
 			bool bCry = false;
-			if (I.bWaiting && !I.bCardFolded) std::snprintf(Line, sizeof(Line), "Your fleet closes with the enemy. Press Space to take command.");
-			else if (I.bWaiting) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders, then press Space to begin.");
+			if (I.bWaiting && !I.bCardFolded) std::snprintf(Line, sizeof(Line), "Your fleet closes with the enemy. Space: take command. N: straight to the first gun.");
+			else if (I.bWaiting) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders. Space begins, N goes straight to the first gun.");
 			else if (I.bHeld) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders; Space goes on.");
 			else if (I.Broken == 0) std::snprintf(Line, sizeof(Line), "YOUR FLEET IS BREAKING OFF. The battle ends when it is clear.");
 			else if (I.Broken == 1) std::snprintf(Line, sizeof(Line), "THE CHASE%s: sink what you can before they get away.", bRush ? " at \xC3\x97" "8" : "");
 			else if (I.Near[0] >= 0.75 && I.Near[0] >= I.Near[1]) { std::snprintf(Line, sizeof(Line), "YOUR FLEET IS NEAR BREAKING OFF. R may save a badly hit ship."); C = Ink{ 0xF0A184, 1.0f }; bCry = true; }
 			else if (I.Near[1] >= 0.75) std::snprintf(Line, sizeof(Line), "THE %s FLEET IS NEAR BREAKING OFF. Keep firing!", Capitals(Enemy).c_str());
-			else if (bRush && I.Minutes > 0) std::snprintf(Line, sizeof(Line), "Closing at \xC3\x97" "8: in range in about %s. Give your orders now.", I.Minutes == 1 ? "a minute" : (std::to_string(I.Minutes) + " minutes").c_str());
-			else if (bRush) std::snprintf(Line, sizeof(Line), "Closing at \xC3\x97" "8 until the guns are in range.");
+			else if (I.bLeap) std::snprintf(Line, sizeof(Line), "To the first gun...");
+			else if (bRush && I.Minutes > 0) std::snprintf(Line, sizeof(Line), "In range in about %s. Give your orders, or press N to go there now.", I.Minutes == 1 ? "a minute" : (std::to_string(I.Minutes) + " minutes").c_str());
+			else if (bRush) std::snprintf(Line, sizeof(Line), "Nearly in range. Press N to go there now.");
 			else std::snprintf(Line, sizeof(Line), "THE AIM: hit their ships until the %s fleet breaks off.", Enemy);
+			// (while the fleets only close, the line is N's button)
+			const bool bSkips = !I.bLeap && !I.bHeld && bRush && I.Broken < 0;
+			if (bSkips && B.Hot("nextmoment")) C = White;
 			const double Tw = B.Say(OnDesk + 3, I.W / 2.0, Y + 40.0, Line, 10, bCry, C, 0.5);
+			if (bSkips) B.Spot(I.W / 2.0 - Tw / 2.0 - 8.0, Y + 31.0, Tw + 16.0, 19.0, "nextmoment");
 			if (bCry) B.Tri(OnDesk + 3, I.W / 2.0 - Tw / 2.0 - 17.0, Y + 45.0, I.W / 2.0 - Tw / 2.0 - 5.0, Y + 45.0, I.W / 2.0 - Tw / 2.0 - 11.0, Y + 34.5, Alarm);
 		}
 
@@ -1749,6 +1754,8 @@ namespace SeaAdmiral
 		const bool bCard = bEnded || Asking != Question::None;
 		B.Fade = bEnded ? 0.0 : Shown;
 		double Foot = H, Middle = W / 2.0, PlotLeft = W;
+		// (N: the dark over the sea while the quiet is passed over on the plot)
+		if (Veil > 0.0 && !bEnded) B.Box(OnDesk - 1, 0.0, 0.0, W, H, Dark.At(0.97 * Veil));
 		if (B.Fade > 0.02)
 		{
 			TopLine(*this, B);

@@ -472,7 +472,10 @@ namespace SeaLiveEye
 
 	Shot Keeper::Frame(const Seen& In, SeaAdmiral::Desk& Desk, SeaFreeEye::Hands& Hands, const Shot* Film)
 	{
-		if (!bOpen) Open(In);
+		// (N has passed the quiet over: as the battle opened, low past his flagship at the enemy, now in range)
+		const bool bArrives = Desk.TakeArrival() && !Film;
+		if (!bOpen || bArrives) Open(In);
+		if (bArrives) bOwedCut = true;
 		const double Dt = std::isfinite(In.RealDt) ? std::clamp(In.RealDt, 0.0, 0.25) : 0.0;
 		const double Aspect = std::isfinite(In.Aspect) && In.Aspect > 0.1 ? In.Aspect : 16.0 / 9.0;
 		Free.Set.EyeMost = In.Ceiling;

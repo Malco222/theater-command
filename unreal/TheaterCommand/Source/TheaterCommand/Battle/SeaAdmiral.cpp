@@ -23,6 +23,8 @@ namespace SeaAdmiral
 		constexpr double Guard = 0.4;
 		/** The rush of the approach and the chase. */
 		constexpr int Rush = 8;
+		/** N, battle seconds a real second: an approach of four to nine minutes in two to five seconds. */
+		constexpr int LeapRush = 120;
 
 		double Share(double V) { return std::isfinite(V) ? std::clamp(V, 0.0, 1.0) : 0.0; }
 		double Sane(double V, double Else) { return std::isfinite(V) ? V : Else; }
@@ -222,6 +224,7 @@ namespace SeaAdmiral
 		const bool bWasQuiet = bQuiet;
 		const bool bTouched = View["contact"].IsNumber();
 		bQuiet = S["quiet"].Kind == Json::Type::Bool ? S["quiet"].Flag : !bTouched;
+		if (bLeap && (!bQuiet || Broken >= 0 || !View["over"].IsNull())) EndLeap();
 		const Json& How = S["near"].IsObject() ? S["near"] : View["breaking"];
 		Near[0] = Share(How[Ours].Num(Near[0]));
 		Near[1] = Share(How[Theirs].Num(Near[1]));
@@ -1273,7 +1276,48 @@ namespace SeaAdmiral
 			const double Go = bCardFolded || !bQuiet ? 0.0 : (Prologue - ShownT) / 5.0;
 			return Go < 0.08 ? 0.0 : std::min(1.0, Go);
 		}
+		// (the dark first: nobody sees ships and planes jump)
+		if (bLeap && Veil > 0.95) return LeapRush;
 		return Rushing() ? Rush : Speed;
+	}
+
+	void Desk::Inner::Leap()
+	{
+		if (!bQuiet || Broken >= 0) { Say("The guns are firing: there is no quiet to pass over."); return; }
+		if (bWaiting) Begun();
+		else Ring("tick");
+		bHeld = false;
+		bApproachHand = false;
+		// (aircraft over a fleet now: he passes them over with it, and those that come after stop it)
+		bLeapRaid = Now < RaidUntil;
+		bRaidWaved = true;
+		bLeap = true;
+		bLeapPlot = bLarge;
+		LeapEye = Eye;
+		LeapRiding = Riding;
+		Eye = View::Fleet;
+		Riding = -1;
+		bLarge = true;
+		Large.bHis = false;
+		Large.bSet = false;
+	}
+
+	void Desk::Inner::EndLeap()
+	{
+		if (!bLeap) return;
+		bLeap = false;
+		bLarge = bLeapPlot;
+		if (const Piece* P = Find(LeapRiding); LeapEye == View::Film || (LeapEye == View::Ride && P && P->Live()))
+		{
+			Eye = LeapEye;
+			Riding = LeapRiding;
+			MovedAt = Now - 1.0;
+		}
+		// (his own view stood on water his ships have long left; one that follows a ship is with her still)
+		else bArrived = Lock < 0;
+		// (and whatever stopped it is shown at the battle's own pace)
+		PaceAt = -99.0;
+		Speed = 1;
 	}
 
 	void Desk::Inner::SetSpeed(int To)
@@ -1362,6 +1406,7 @@ namespace SeaAdmiral
 	{
 		if (Left.bDrag || Right.bDrag) { Left = Grip(); Right = Grip(); }
 		else if (Armed != Wanted::None) { Armed = Wanted::None; ToastUntil = Now; }
+		else if (bLeap) EndLeap();
 		else if (bLarge) bLarge = false;
 		else if (Eye == View::Film) ToFilm(false);
 		else if (Eye == View::Ride) ToRide(false);
@@ -1707,6 +1752,7 @@ namespace SeaAdmiral
 			if (B == "lock") return "Lock on: the view follows her";
 			if (B == "ride") return "Ride with her, close by her side";
 			if (B == "film") return "Watch it as a film. C or Esc brings you back";
+			if (B == "nextmoment") return bLeap ? "Stop here" : "Straight to the first gun, or to the next aircraft (N)";
 			if (B == "staff") return "Hand it to the staff: they settle the rest at once. Asks first";
 			if (B == "plot") return "The plot, large: the whole battle from above";
 			if (B == "fold") return bFolded ? "Open the small plot" : "Fold the small plot away";
@@ -1808,6 +1854,15 @@ namespace SeaAdmiral
 			return true;
 		};
 		int V = 0;
+		if (B == "nextmoment")
+		{
+			if (!bBegun || bOver) return false;
+			if (bLeap) EndLeap();
+			else Leap();
+			return true;
+		}
+		// (any other word of his ends it, and is done)
+		EndLeap();
 		if (B == "begin") { if (!bWaiting) return false; Begun(); return true; }
 		if (B == "pause") { if (!bBegun || bOver) return false; TogglePause(); return true; }
 		if (Tail("speed:", V)) { if (V != 1 && V != 2 && V != 4) return false; SetSpeed(V); return true; }
@@ -1913,7 +1968,7 @@ namespace SeaAdmiral
 	{
 		struct Bind { const char* Key; const char* Button; };
 		static const Bind Binds[] = { { "Space", "pause" }, { "Minus", "slower" }, { "Plus", "faster" }, { "H", "hold" }, { "R", "breakoff" }, { "L", "allbreak" }, { "G", "full" },
-			{ "F", "main" }, { "K", "strike" }, { "J", "lock" }, { "V", "ride" }, { "I", "low" }, { "O", "plot" }, { "M", "fold" }, { "C", "film" }, { "Tab", "next" } };
+			{ "N", "nextmoment" }, { "F", "main" }, { "K", "strike" }, { "J", "lock" }, { "V", "ride" }, { "I", "low" }, { "O", "plot" }, { "M", "fold" }, { "C", "film" }, { "Tab", "next" } };
 		const bool bDigit = Name.size() == 1 && Name[0] >= '1' && Name[0] <= '9';
 		const char* Button = nullptr;
 		for (const Bind& B : Binds)
@@ -2099,6 +2154,12 @@ namespace SeaAdmiral
 		int Raided = 0; // (1 his ships, 2 theirs)
 		for (const Stand& S : Ships)
 			if (const Piece* P = Find(S.Piece); P && S.bShown && S.bRaided && Raided != 1) Raided = P->bMine ? 1 : 2;
+		if (bLeap && !Raided) bLeapRaid = false;
+		if (bLeap && Raided && !bLeapRaid)
+		{
+			EndLeap();
+			RaidUntil = -1e9;
+		}
 		if (Raided && !bWaiting && !bOver && !bEnded)
 		{
 			// (a lull of half a minute between two waves is one raid)
@@ -2132,6 +2193,7 @@ namespace SeaAdmiral
 		// (over the film the tray stays away till he goes for it: the picture's foot, or the whole desk of it once it is out)
 		const bool bFoot = Eye == View::Fleet || bLarge || (bPointer && My > H - (FootShown > 0.5 ? 118.0 : 58.0) && Mx < Small.At.X);
 		FootShown = std::clamp(FootShown + (bFoot ? Dt * 6.0 : -Dt * 4.0), 0.0, 1.0);
+		Veil = std::clamp(Veil + (bLeap ? Dt * 5.0 : -Dt * 2.0), 0.0, 1.0);
 		// The knot of the rope: at their flag as they break off, at his as he does.
 		const double Least = std::min(Near[0], Near[1]);
 		const double Knot = Broken == 1 ? 1.0 : Broken == 0 ? 0.0 : Share(0.5 + 0.5 * (Near[1] - Near[0]) / std::max(0.02, 1.0 - Least));
@@ -2343,6 +2405,8 @@ namespace SeaAdmiral
 		Y = In->LookY;
 		return true;
 	}
+
+	bool Desk::TakeArrival() { return std::exchange(In->bArrived, false); }
 
 	bool Desk::TakeLow(int& Piece)
 	{
