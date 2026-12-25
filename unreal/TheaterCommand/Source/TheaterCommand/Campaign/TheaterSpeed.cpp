@@ -223,6 +223,15 @@ namespace
 	TAutoConsoleVariable<int32> CVarTidyAside(
 		TEXT("tc.Speed.TidyAside"), 1,
 		TEXT("1 has Unreal clear out what is no longer used every five minutes, where it did every 61 s in one frame of 40 to 63 ms, and at once behind any pause of a quarter of a second that the game already has (a load, a month's end); 0 leaves it every 61 s, as before. A test's run (-unattended) keeps its 61 s and has the second half only. Read as the table is laid. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarTidyBattle(
+		TEXT("tc.Speed.TidyBattle"), 0,
+		TEXT("(for measuring first, with tc.Speed.TidyAside) 0 (as it comes): while a battle's scene has the picture the clear-out is asked for behind any pause of a quarter of a second, and the engine's own clock asks for it as on the table, as before. 1: once one clear-out has been done behind the scene's own load (or 45 s after the scene took the picture) no pause is taken for it, and in a player's game the engine's clock is held off, until the scene is put away; the clear-out then comes behind the way back to the table. One is still asked for in the open with the game two gigabytes over its least. 2: and a test's run (-unattended) has its clock held off too, to measure what a player's game would do. Why: on the Mac, 24 December 2026, a stop of 266 ms in a fight was followed at once by a frame of 247 ms of which the clear-out was 229. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarHoldAway(
+		TEXT("tc.Speed.HoldAway"), 0,
+		TEXT("(for measuring first) 0 (as it comes): under an air or a sea battle the table that is put away has its lettering, standards and smoke worked out every frame all the same, 1.0 to 1.9 ms of the game thread, as before. 1: while it is put away that work is left, and done once with the last view asked as it is brought back, as under a land battle since November. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarPictureSizes(
+		TEXT("tc.Speed.PictureSizes"), 0,
+		TEXT("(for measuring first) 0 (as it comes): a land battle's men and an air battle's ships take their finer forms by how many of the WINDOW's pixels they stand, as before. 1: by how many of the pixels the picture is drawn in, where the window is a fine one filled from a picture of half its lines (r.SecondaryScreenPercentage.GameViewport under 100): the men's two finer sizes and a ship's middle form begin where they would in a plain window of the picture's size. A man's farthest size and a ship's nearest form keep the window's measure. Nothing changes in a window drawn pixel for pixel. Read every frame."));
 
 	TAutoConsoleVariable<int32> CVarFrameCap(
 		TEXT("tc.Speed.FrameCap"), 0,
@@ -322,6 +331,10 @@ namespace
 	double TidyWeighedAt = 0.0; // (...when the game's memory was last read for it, once a second)
 	double TidyLowMB = 0.0; // (...and the least the game has held since the engine last cleared out)
 	bool bTidyOwed = false; // (...and the game holds half a gigabyte over that least: the next pause is taken, whenever the last clear-out was)
+	double SceneSince = 0.0; // (tc.Speed.TidyBattle: when a battle's scene took the picture, by the machine's clock; 0 on the table)
+	double TidyDoneAt = 0.0; // (...when the engine last cleared out in fact, by the same clock: an ask is not yet a clear-out)
+	float TidyEveryWas = 0.0f; // (...and the engine's own wait between clear-outs as it was found when held off for the scene; 0 while not held off)
+	double TidyLeftSaidAt = 0.0; // (...and when the log last said that a pause was left untaken)
 
 	// (The machine's own state, for the log's line on it: see ReadMachine.)
 	struct FMachineReading
@@ -892,6 +905,25 @@ namespace TheaterSpeed
 		return CVarWarmTwins.GetValueOnGameThread() != 0;
 	}
 
+	bool HoldAway()
+	{
+		return CVarHoldAway.GetValueOnGameThread() != 0;
+	}
+
+	double PictureShare()
+	{
+		if (CVarPictureSizes.GetValueOnGameThread() == 0)
+		{
+			return 1.0;
+		}
+		// (the share of the window's lines the picture is drawn in: the player's controller sets it to 50 in a fine
+		// window, where two of the window's pixels a point are filled from one of the picture's)
+		static IConsoleVariable* const Filled = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport"));
+		const double Hundredths = Filled ? static_cast<double>(Filled->GetFloat()) : 100.0;
+		// (0 is the engine's "as the screen asks": the window's own measure then, as before)
+		return Hundredths > 0.0 && Hundredths < 100.0 ? FMath::Clamp(Hundredths / 100.0, 0.4, 1.0) : 1.0;
+	}
+
 	int32 WarmTell()
 	{
 		return FMath::Clamp(CVarWarmTell.GetValueOnGameThread(), 0, 2);
@@ -1205,8 +1237,36 @@ namespace TheaterSpeed
 	// stutters, 100 and 140 ms, and made each of them 40 ms longer: a quarter of a second takes the loads and the
 	// months' ends and leaves those. And the half minute does not hold when a clear-out is owed, see TidyWhenHeavy:
 	// a second load inside the half minute left its 900 MB to be cleared out in the open.)
+	// (Speed: tc.Speed.TidyBattle. Whether the clear-out waits for a battle's end: the switch asked, a scene with the
+	// picture, and its opening over. In the opening the field or the sky comes up, in frames of a second and more, and
+	// the clear-out behind those takes away what the table left: so the opening lasts until one clear-out has been
+	// DONE since the scene took the picture (an ask alone is not counted: the engine may put it off a frame, and a
+	// longer wait set meanwhile would cancel it), and five seconds at the least; with none done, 45 s, by which time
+	// no battle has begun its fight.)
+	static const double TidyOpeningLeast = 5.0, TidyOpeningMost = 45.0;
+	static bool TidyWaitsForBattle(double Now)
+	{
+		if (CVarTidyBattle.GetValueOnGameThread() == 0 || CVarTidyAside.GetValueOnGameThread() == 0 || SceneSince <= 0.0)
+		{
+			return false;
+		}
+		const double In = Now - SceneSince;
+		return In > TidyOpeningMost || (In > TidyOpeningLeast && TidyDoneAt > SceneSince);
+	}
+
 	static void TidyBehind(double FrameTook)
 	{
+		if (FrameTook > 0.25 && TidyWaitsForBattle(FPlatformTime::Seconds()))
+		{
+			// (a stop in a fight is not made longer: on the Mac, 24 December 2026, a frame of 247 ms behind a stop of 266.
+			// Said at most every ten seconds: a row of long frames is one stop.)
+			if (bLogging && FPlatformTime::Seconds() - TidyLeftSaidAt > 10.0)
+			{
+				TidyLeftSaidAt = FPlatformTime::Seconds();
+				UE_LOG(LogTheater, Display, TEXT("Speed: a pause of %.0f ms in a battle is not taken for the engine's clear-out, which waits for the battle's end (tc.Speed.TidyBattle)"), FrameTook * 1000.0);
+			}
+			return;
+		}
 		if (FrameTook > 0.25 && CVarTidyAside.GetValueOnGameThread() != 0 && GEngine && (bTidyOwed || FPlatformTime::Seconds() - TidiedAt > 30.0))
 		{
 			TidiedAt = FPlatformTime::Seconds(); // (asked: not asked again for half a minute, whatever comes of it, unless one is owed again)
@@ -1264,6 +1324,59 @@ namespace TheaterSpeed
 			{
 				UE_LOG(LogTheater, Display, TEXT("Speed: the engine's clear-out is owed, the game holding %.0f MB, %.0f over its least since the last: the next pause is taken for it (tc.Speed.TidyAside)"), HoldsMB, OverMB);
 			}
+		}
+	}
+
+	// (Speed: tc.Speed.TidyBattle, the engine's own clock. Told every frame whether a battle's scene has the picture,
+	// by the player's tick through TrimHighMap. In a battle's fight the engine's own wait between clear-outs is held
+	// off, an hour, and put back as it was found when the scene is put away or the switch is taken off: the engine has
+	// then waited longer than its wait and clears out in the next frame, behind the way back to the table, and one is
+	// owed besides, so that the way back's own pause is taken whenever the last was. In a test's run only where the
+	// switch is 2: a test keeps its minute, which is what finds an object held too loosely (see the first half).)
+	static void NoteSceneForTidy(bool bScene)
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (bScene && SceneSince <= 0.0)
+		{
+			SceneSince = Now;
+		}
+		else if (!bScene)
+		{
+			SceneSince = 0.0;
+		}
+		const int32 Asked = CVarTidyBattle.GetValueOnGameThread();
+		const bool bHoldOff = TidyWaitsForBattle(Now) && (Asked >= 2 || !FApp::IsUnattended());
+		if (bHoldOff == (TidyEveryWas > 0.0f))
+		{
+			return;
+		}
+		static const TCHAR* const EveryName = TEXT("gc.TimeBetweenPurgingPendingKillObjects");
+		IConsoleVariable* const Between = IConsoleManager::Get().FindConsoleVariable(EveryName);
+		if (!Between)
+		{
+			return;
+		}
+		if (bHoldOff)
+		{
+			// (the wait as found is kept whatever comes of the set, so that it is tried once a scene and put back the same)
+			const float Was = Between->GetFloat();
+			TidyEveryWas = FMath::Max(Was, 1.0f);
+			if (Was < 3600.0f)
+			{
+				Between->Set(3600.0f, ECVF_SetByCode);
+			}
+			UE_LOG(LogTheater, Display, TEXT("Speed: the engine's own clear-out is held off while the battle stands, %s %.0f where it was %.0f (tc.Speed.TidyBattle)"), EveryName, Between->GetFloat(), Was);
+		}
+		else
+		{
+			Between->Set(TidyEveryWas, ECVF_SetByCode);
+			// (what waited: the game's memory now against the least it held since the last clear-out, which is the most a
+			// battle without one has piled up)
+			const double HoldsMB = static_cast<double>(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024.0);
+			UE_LOG(LogTheater, Display, TEXT("Speed: the engine's own clear-out is let go again, %s back at %.0f, and one is owed; the game holds %.0f MB, %.0f over its least since the last (tc.Speed.TidyBattle)"),
+				EveryName, Between->GetFloat(), HoldsMB, TidyLowMB > 0.0 ? FMath::Max(HoldsMB - TidyLowMB, 0.0) : 0.0);
+			TidyEveryWas = 0.0f;
+			bTidyOwed = true;
 		}
 	}
 
@@ -1593,6 +1706,7 @@ namespace TheaterSpeed
 
 	void TrimHighMap(double Height, bool bScene, bool bLandBattle)
 	{
+		NoteSceneForTidy(bScene); // (tc.Speed.TidyBattle: the one place the player's tick says every frame whether a battle's scene has the picture)
 		if (bLandBattle)
 		{
 			return; // (the battle sets the same settings for itself and puts them back as it found them, laid or not)
@@ -2535,6 +2649,7 @@ namespace TheaterSpeed
 					if (IsInGameThread())
 					{
 						TidiedAt = FPlatformTime::Seconds();
+						TidyDoneAt = TidiedAt; // (tc.Speed.TidyBattle: done, not only asked)
 						TidyLowMB = 0.0; // (the least is found afresh: what was cleared goes over the frames that follow)
 						bTidyOwed = false;
 					}
