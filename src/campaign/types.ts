@@ -480,8 +480,8 @@ export interface ShoreWord {
   /** The harbour the force stands in, and its corps. */
   quay: number;
   n: number;
-  /** What kept it in harbour: its ships are busy, the enemy's fleet shuts the way, his aircraft hold the sky over the beach, the crossing is too dangerous (the chance of being caught, in hundredths), he would cut the men off behind them, or something else. */
-  no?: 'lift' | 'sea' | 'air' | 'risk' | 'cut' | 'other';
+  /** What kept it in harbour: its ships are busy, the enemy's fleet shuts the way, his aircraft hold the sky over the beach, the crossing is too dangerous (the chance of being caught, in hundredths), he would cut the men off behind them, its men stay to guard an island they took (islekeep.ts; told of a promised shore alone), or something else. */
+  no?: 'lift' | 'sea' | 'air' | 'risk' | 'cut' | 'guard' | 'other';
   risk?: number;
   /** The sea that is shut, or the most dangerous one on the way (an index into the seas). */
   zone?: number;
