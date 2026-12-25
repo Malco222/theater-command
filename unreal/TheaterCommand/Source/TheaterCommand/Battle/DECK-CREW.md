@@ -1,6 +1,6 @@
 # The crew on the deck (rows `deckcrew` and `flyDeckCrew`)
 
-Release 2, 25 December 2026. The owner that day: "What about soldiers on deck", "Should they be jumping off if going down?", "lets make the sailors look more detailed when up close". Both rows are OFF until the owner's yes on their card.
+Release 2, 25 December 2026. The owner that day: "What about soldiers on deck", "Should they be jumping off if going down?", "lets make the sailors look more detailed when up close". Both rows are ON for the update of Saturday 26 December: the owner's pick of 25 December, 13:49Z, "Add the living sailors", on the card "Add living sailors to the ships in your WW2 game?" (they stay only if they look right and battles stay smooth on the MacBook Air).
 
 At sea: `deckcrew`, `-TheaterSeaDeckCrew=1`, only with the finer ships (`-TheaterSeaFineShips=1`); without them it is refused with a line in the log. In the air battles: `flyDeckCrew` on the Battle rules card, `-TheaterAirDeckCrew` / `-TheaterAirNoDeckCrew`, only with `flyFineShips`.
 
