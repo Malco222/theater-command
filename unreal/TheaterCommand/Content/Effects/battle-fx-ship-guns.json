@@ -14,9 +14,9 @@
    "falls_up_deg": 7,
    "falls_a_second": 6,
    "falls_colour": [214, 222, 224],
-   "hmg": { "flash_m": 0.9, "flash_wide": 0.2, "gas": 4, "hot_s": [0.018, 0.034], "smoke_every_s": 0.3, "smoke_out_m": 1.4, "smoke_m": [0.9, 3.4], "smoke_s": [1.4, 2.4], "smoke_alpha": 0.08, "breech_m": 1.3, "deck_m": 1.2, "lie_s": 2.5, "falls_one_in": 8, "falls_high_m": [1.0, 1.7] },
-   "aa25": { "flash_m": 1.5, "flash_wide": 0.2, "gas": 5, "hot_s": [0.02, 0.04], "smoke_every_s": 0.22, "smoke_out_m": 1.9, "smoke_m": [1.3, 4.8], "smoke_s": [1.6, 2.8], "smoke_alpha": 0.10, "breech_m": 1.6, "deck_m": 1.4, "lie_s": 3.0, "falls_one_in": 6, "falls_high_m": [1.4, 2.4] },
-   "aa40": { "flash_m": 2.6, "flash_wide": 0.21, "gas": 6, "hot_s": [0.028, 0.055], "smoke_every_s": 0.2, "smoke_out_m": 3.0, "smoke_m": [2.0, 6.6], "smoke_s": [2.2, 3.8], "smoke_alpha": 0.14, "breech_m": 2.4, "deck_m": 1.5, "lie_s": 3.5, "falls_one_in": 3, "falls_high_m": [2.4, 4.0] }
+   "hmg": { "flash_m": 0.7, "flash_wide": 0.2, "gas": 4, "hot_s": [0.018, 0.034], "smoke_every_s": 0.3, "smoke_out_m": 1.4, "smoke_m": [0.9, 3.4], "smoke_s": [1.4, 2.4], "smoke_alpha": 0.08, "breech_m": 1.3, "deck_m": 1.2, "lie_s": 2.5, "falls_one_in": 8, "falls_high_m": [1.0, 1.7] },
+   "aa25": { "flash_m": 1.05, "flash_wide": 0.2, "gas": 5, "hot_s": [0.02, 0.04], "smoke_every_s": 0.22, "smoke_out_m": 1.9, "smoke_m": [1.3, 4.8], "smoke_s": [1.6, 2.8], "smoke_alpha": 0.10, "breech_m": 1.6, "deck_m": 1.4, "lie_s": 3.0, "falls_one_in": 6, "falls_high_m": [1.4, 2.4] },
+   "aa40": { "flash_m": 1.9, "flash_wide": 0.21, "gas": 6, "hot_s": [0.028, 0.055], "smoke_every_s": 0.2, "smoke_out_m": 3.0, "smoke_m": [2.0, 6.6], "smoke_s": [2.2, 3.8], "smoke_alpha": 0.14, "breech_m": 2.4, "deck_m": 1.5, "lie_s": 3.5, "falls_one_in": 3, "falls_high_m": [2.4, 4.0] }
   }
  }
 }

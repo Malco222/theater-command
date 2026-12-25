@@ -8987,16 +8987,17 @@ namespace TheaterFx
 			B.R0 = Long * L.Wide * (0.35 + 0.65 * Swell) * (N == 1 ? 1.2 : 1.0);
 			B.RMid = 1.12 * B.R0;
 			B.R1 = 1.3 * B.R0;
-			B.FilmHot = L.Hot * (1.0 - 0.5 * Out_) * D.U(0.9, 1.05); // (yellow at the muzzle, orange out along it)
-			B.FilmHotS = L.HotS.B + (L.HotS.A - L.HotS.B) * Out_;
-			B.Life = 1.7 * B.FilmHotS;
+			B.FilmHot = L.Hot * (1.0 - 0.4 * Out_) * D.U(0.92, 1.05); // (yellow at the muzzle, orange out along it)
+			// (it is gone before it is cold: a flash that is let cool to brown hangs in the picture as a puff of dust)
+			B.Life = 1.2 * (L.HotS.B + (L.HotS.A - L.HotS.B) * Out_);
+			B.FilmHotS = 3.0 * B.Life;
 			B.GrowBy = 0.5 * B.Life;
 			B.Grow = 0.6;
 			B.FilmWhite = 0.45 * (1.0 - Out_);
 			B.Col = B.Col2 = L.SmokeCol * 0.3; // (gone cold it is brown and all but gone, no pale puff of its own)
-			B.Alpha = 1.0 - 0.3 * Out_;
+			B.Alpha = 1.0 - 0.45 * Out_;
 			B.FadeIn = 0.002;
-			B.Hold = 0.35;
+			B.Hold = 0.3;
 			B.Turn = D.U(-Pi, Pi);
 			B.FilmPaint = 0.8;
 			B.FilmRollS = 0.12;

@@ -241,19 +241,17 @@ struct FLampStandIn
 	}
 };
 
-// (the film sky, row seaclouds: off here, so today's light is what is measured)
-inline constexpr bool bFilmDay = false;
-struct FFilmDayStandIn
-{
-	double Sun = 1.0, Above = 1.0, Horizon = 1.0;
-};
-inline constexpr FFilmDayStandIn FilmDay;
-
 /** U1's view under the water, as LightTheBattle asks it (absent above the water). */
 struct FUnderStandIn
 {
 	float Share = 1.0f;
 	float LightShare() const { return Share; }
+};
+
+/** A filmed sky's shares of the day's light (SeaFilmSky::Day), all of it. */
+struct FFilmDayStandIn
+{
+	double Sun = 1.0, Above = 1.0, Horizon = 1.0, Unlit = 1.0;
 };
 
 /** A material's parameters, kept by name. */
