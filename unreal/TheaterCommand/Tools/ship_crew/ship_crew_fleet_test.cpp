@@ -1,0 +1,309 @@
+// The crews of a scene's ships without the engine (Battle/ShipCrewFleet; the row "deckcrew"): every ship laid in turn before an
+// eye that comes from far off, looks away and comes back, while she rolls, is struck, trains her turrets, breaks in two and goes
+// down. Holds that who is drawn is drawn where he stands and moves no faster than a man on a ship does, that the drawing keeps its
+// limits, that a ship first seen long after she was lost shows the men of that hour, that a clock run back or leapt ahead does
+// no harm, that men who go over the side reach the water and swim; and says what a frame costs.
+//
+// Usage: ship_crew_fleet_test Content/Models/Ships/Fine [NAME ...]
+#include "Battle/LandJson.h"
+#include "Battle/ShipCrewFleet.h"
+#include "Battle/ShipFineCore.h"
+
+#include <zlib.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace ShipCrew;
+
+namespace
+{
+	constexpr double Pi = 3.14159265358979;
+	int Wrong = 0, Asked = 0;
+	std::map<std::string, int> Said;
+	void Hold(bool bTrue, const std::string& Ship, const std::string& What)
+	{
+		++Asked;
+		if (bTrue) return;
+		++Wrong;
+		if (Said[Ship + What.substr(0, 24)]++ < 2) std::printf("WRONG  %s: %s\n", Ship.c_str(), What.c_str());
+	}
+	std::string Text(const std::string& Path)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		return std::string((std::istreambuf_iterator<char>(In)), std::istreambuf_iterator<char>());
+	}
+	bool Mesh(const std::string& Path, ShipFineCore::Mesh& Out)
+	{
+		const std::string Packed = Text(Path);
+		uint32_t Long = 0;
+		const size_t Head = Packed.empty() ? 0 : ShipFineCore::PackedHead(reinterpret_cast<const uint8_t*>(Packed.data()), Packed.size(), Long);
+		if (Head == 0) return false;
+		std::vector<uint8_t> Raw(Long);
+		uLongf Got = Long;
+		return uncompress(Raw.data(), &Got, reinterpret_cast<const uint8_t*>(Packed.data()) + Head, Packed.size() - Head) == Z_OK && ShipFineCore::Read(Raw.data(), Raw.size(), Out);
+	}
+	double Apart(const Place& A, const Place& B) { return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z)); }
+
+	/** A ship's frame from where she is, her heading (radians), her list and her trim (degrees; to starboard, by the bow). */
+	Frame FrameOf(const Place& At, double Heading, double List, double Trim)
+	{
+		const double Ch = std::cos(Heading), Sh = std::sin(Heading), Cl = std::cos(List * Pi / 180.0), Sl = std::sin(List * Pi / 180.0), Ct = std::cos(Trim * Pi / 180.0), St = std::sin(Trim * Pi / 180.0);
+		Frame F;
+		F.At = At;
+		F.Ahead = { Ct * Ch, Ct * Sh, -St };
+		const Place Right { -Sh, Ch, 0.0 }, Top { St * Ch, St * Sh, Ct };
+		F.Starboard = { Right.X * Cl - Top.X * Sl, Right.Y * Cl - Top.Y * Sl, Right.Z * Cl - Top.Z * Sl };
+		F.Up = { Top.X * Cl + Right.X * Sl, Top.Y * Cl + Right.Y * Sl, Top.Z * Cl + Right.Z * Sl };
+		return F;
+	}
+	Eye EyeOf(const Place& At, const Place& Onto, double PerMetre)
+	{
+		Eye E;
+		E.At = At;
+		const double L = std::max(1e-6, Apart(At, Onto));
+		E.Ahead = { (Onto.X - At.X) / L, (Onto.Y - At.Y) / L, (Onto.Z - At.Z) / L };
+		E.PerMetre = PerMetre;
+		E.Wide = 0.6;
+		return E;
+	}
+	size_t MenOf(const Picture& P)
+	{
+		size_t N = 0;
+		for (const Picture::Row& R : P.Rows) N += R.Men.size();
+		return N;
+	}
+	void Check(const std::string& Ship, const Picture& P, const Fleet& F, double Dt)
+	{
+		Hold(static_cast<int>(MenOf(P)) == P.Men && P.Men <= F.MenMost, Ship, "more men than there is room for");
+		size_t Near = 0;
+		for (const Picture::Row& R : P.Rows)
+		{
+			Hold(!R.Men.empty(), Ship, "a row of nobody");
+			Hold(R.Of >= 0 && static_cast<size_t>(R.Of) < F.Kinds().size() && R.Look >= 0 && static_cast<size_t>(R.Look) < F.Kinds()[static_cast<size_t>(R.Of)].Looks.size(), Ship, "a look there is none of");
+			Near += R.How == Size::Near ? R.Men.size() : 0;
+			for (const Drawn& M : R.Men)
+			{
+				for (const Stance* S : { &M.Now, &M.Before })
+				{
+					Hold(std::isfinite(S->At.X + S->At.Y + S->At.Z + S->Ahead.X + S->Up.Z), Ship, "a man at no place");
+					Hold(S->A >= 0 && S->B >= 0 && S->A < AllPoses() && S->B < AllPoses() && S->Share >= 0.f && S->Share <= 1.f, Ship, "a pose there is none of");
+					const double La = Apart(S->Ahead, {}), Lu = Apart(S->Up, {}), D = S->Ahead.X * S->Up.X + S->Ahead.Y * S->Up.Y + S->Ahead.Z * S->Up.Z;
+					Hold(std::fabs(La - 1.0) < 1e-5 && std::fabs(Lu - 1.0) < 1e-5 && std::fabs(D) < 1e-5, Ship, "a man out of true");
+				}
+				// (his ship's own way here is 12 m a second, and she rolls; one who falls comes to 25)
+				Hold(Apart(M.Now.At, M.Before.At) < 28.0 * Dt + 0.05, Ship, "a leap of " + std::to_string(Apart(M.Now.At, M.Before.At)) + " m");
+			}
+		}
+		Hold(static_cast<int>(Near) <= F.NearMost, Ship, "too many near");
+		for (const std::vector<Rod>* Rods : { &P.Hoses, &P.Ropes, &P.Water })
+		{
+			for (const Rod& R : *Rods) Hold(std::isfinite(R.From.X + R.From.Y + R.From.Z + R.To.X + R.To.Y + R.To.Z + R.WasFrom.X + R.WasTo.X) && R.Thick > 0.0 && Apart(R.From, R.To) < 90.0, Ship, "a line of no length");
+		}
+	}
+}
+
+int main(int Argc, char** Argv)
+{
+	if (Argc < 2) return 2;
+	const std::string Folder = Argv[1];
+	std::vector<std::string> Names(Argv + 2, Argv + Argc);
+	if (Names.empty())
+	{
+		for (const auto& E : std::filesystem::directory_iterator(Folder))
+		{
+			const std::string File = E.path().filename().string(), Ends = ".near.shp";
+			if (File.size() > Ends.size() && File.compare(File.size() - Ends.size(), Ends.size(), Ends) == 0) Names.push_back(File.substr(0, File.size() - Ends.size()));
+		}
+		std::sort(Names.begin(), Names.end());
+	}
+	const char* Nations[] = { "USA", "UK", "JAP", "GER", "ITA", "FRA", "SOV" };
+	std::vector<std::shared_ptr<const Plan>> Plans;
+	double All = 0.0, Worst = 0.0, Catch = 0.0;
+	long Frames = 0;
+	auto Timed = [](const std::function<void()>& Do)
+	{
+		const auto From = std::chrono::steady_clock::now();
+		Do();
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - From).count();
+	};
+	for (const std::string& Name : Names)
+	{
+		ShipFineCore::Mesh Her;
+		const auto P = std::make_shared<Plan>();
+		std::string Error;
+		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
+		{
+			Hold(false, Name, "no ship: " + Error);
+			continue;
+		}
+		Plans.push_back(P);
+		std::vector<Place> Pivots;
+		LandJson::Json Small;
+		if (LandJson::Parse(Text(Folder + "/" + Name + ".json"), Small, Error))
+		{
+			for (const LandJson::Json& T : Small["turrets"].Items)
+			{
+				const std::vector<LandJson::Json>& At = T["pivot"].Items;
+				Pivots.push_back(At.size() == 3 ? Place { At[0].Num(), At[1].Num(), At[2].Num() } : Place {});
+			}
+		}
+		const bool bBoat = Name.rfind("Submarine", 0) == 0;
+		const double Dt = 1.0 / 30.0;
+		int Over = 0, Swam = 0, Splashed = 0;
+		for (int Run = 0; Run < 2; ++Run)
+		{
+			// Run 0: hit, burning, leaning over and leaving her in good order. Run 1: she breaks in two and her two parts stand up.
+			Fleet F;
+			F.bOwnWater = true;
+			const int Kind0 = F.KindOf(Nations[Plans.size() % 7], P->bCarrier, Run == 1);
+			Hold(F.KindOf(Nations[Plans.size() % 7], P->bCarrier, Run == 1) == Kind0, Name, "a kind made twice");
+			F.Lay(5, P, Kind0, 99u);
+			Hold(F.Has(5) && !F.Lost(5) && !F.Has(6), Name, "not laid");
+			Picture Out;
+			const double LostAt = Run == 0 ? 40.0 : 12.0, Ends = Run == 0 ? 110.0 : 55.0;
+			size_t Most = 0;
+			int Broke = 0;
+			for (int K = 0; K * Dt < Ends; ++K)
+			{
+				const double T = 100.0 + K * Dt, On = K * Dt, After = std::max(0.0, On - LostAt);
+				Place Middle { 12.0 * On, 3.0 * On, -0.03 * After };
+				Lying L;
+				L.SeaZ = 0.0;
+				L.Goes = { 12.0, 3.0, 0.0 };
+				L.Rest = FrameOf(Middle, 0.24, 4.0 * std::sin(0.6 * On) + std::min(26.0, 0.5 * After), std::min(8.0, 0.1 * After));
+				L.Fore = L.Rest;
+				if (Run == 1 && After > 1.0)
+				{
+					L.bBroken = true;
+					L.CutAt = 0.05 * P->Long;
+					L.Rest = FrameOf(Middle, 0.24, 6.0, -std::min(75.0, 2.5 * After));
+					L.Fore = FrameOf(Middle, 0.24, -4.0, std::min(75.0, 2.5 * After));
+					// (hinged at the break, so that nobody by it is thrown)
+					++Broke;
+				}
+				for (size_t H = 0; H < Pivots.size(); ++H) L.Houses.push_back({ Pivots[H], 0.8 * std::sin(0.3 * On + static_cast<double>(H)) });
+				if (K == 150) F.Tell(5, { Happening::Is::Strike, T, 0.1, 1, 3.0, false, 0 });
+				if (std::fabs(On - LostAt) < 0.5 * Dt)
+				{
+					if (Run == 1) F.Tell(5, { Happening::Is::BlowUp, T, 0.05, 0, 1.0, false, 0 });
+					F.Tell(5, { Happening::Is::Lose, T, 0.0, Run == 0 ? -1 : 1, 1.0, Run == 1, 40 });
+					Hold(F.Lost(5), Name, "told, and not lost");
+				}
+				F.Fights(5, On > 5.0);
+				// (from 90 m, from 25, and for two seconds the other way)
+				const double Off = 0.5 * P->Long + (K % 600 < 300 ? 90.0 : 25.0);
+				Place At { Middle.X - 0.5 * Off, Middle.Y - Off, 18.0 }, Onto { Middle.X, Middle.Y, 6.0 };
+				if (K % 600 >= 500 && K % 600 < 560) Onto = { At.X - 100.0, At.Y - 300.0, 18.0 };
+				const double Took = Timed([&]()
+				{
+					F.Begin(T, EyeOf(At, Onto, 1250.0));
+					if (F.Sees(5, Middle)) F.Lies(5, L);
+					F.End(Out);
+				});
+				All += Took;
+				Worst = std::max(Worst, Took);
+				++Frames;
+				// (where she breaks her two halves part from one frame to the next, here, and the men on them)
+				if (Broke != 1) Check(Name, Out, F, Broke > 1 ? 4.0 * Dt : Dt);
+				Most = std::max(Most, MenOf(Out));
+				Over = std::max(Over, Run == 0 ? Out.InWater : 0);
+				// (a man's splash: where the sea is, near enough to be seen, told once)
+				for (const Place& In : Out.Splashes) Hold(std::fabs(In.Z - L.SeaZ) < 1e-6 && F.ShowsSplash(In), Name, "a splash that is not on the sea, or too far off to show");
+				Hold(Out.Splashes.size() <= static_cast<size_t>(Out.InWater), Name, "more splashes than men in the water");
+				Splashed += Run == 0 ? static_cast<int>(Out.Splashes.size()) : 0;
+				Swam += Run == 0 && On > LostAt + 40.0 && Out.InWater > 0 ? 1 : 0;
+				if (Run == 1 && After > 25.0) Hold(Out.Men <= Out.InWater + 4 || Out.Men < static_cast<int>(P->Posts.size() / 3), Name, "men stand on a deck that stands on end: " + std::to_string(Out.Men - Out.InWater));
+			}
+			Hold(Most > (bBoat ? 5u : 20u), Name, "only " + std::to_string(Most) + " men drawn");
+		}
+		if (!bBoat) Hold(Over >= 8 && Swam > 0, Name, "only " + std::to_string(Over) + " in the water");
+		if (!bBoat) Hold(Splashed >= 4 && Splashed <= static_cast<int>(P->Posts.size()) + 60, Name, std::to_string(Splashed) + " splashes");
+
+		// First seen three minutes after she was lost, against one watched all the way: about as many still aboard.
+		if (!bBoat)
+		{
+			int Aboard[2] = {};
+			for (int Late = 0; Late < 2; ++Late)
+			{
+				Fleet F;
+				F.bOwnWater = true;
+				F.Lay(1, P, F.KindOf("UK", P->bCarrier, false), 7u);
+				Lying L;
+				L.Rest = L.Fore = FrameOf({}, 0.0, 6.0, 0.0);
+				Picture Out;
+				for (int K = 0; K <= 1500; ++K)
+				{
+					const double T = 0.1 * K;
+					if (K == 100) F.Tell(1, { Happening::Is::Lose, T, 0.0, 1, 1.0, false, 0 });
+					const bool bLook = Late == 0 || K == 1500;
+					const double Off = bLook ? 0.5 * P->Long + 60.0 : 9000.0;
+					F.Begin(T, EyeOf({ 0.0, -Off, 15.0 }, {}, 1250.0));
+					const bool bSees = F.Sees(1, {});
+					Hold(bSees == bLook, Name, "seen when far, or not when near");
+					if (bSees) F.Lies(1, L);
+					const double Took = Timed([&]() { F.End(Out); });
+					if (Late == 1 && K == 1500) Catch = std::max(Catch, Took);
+				}
+				Aboard[Late] = Out.Men - Out.InWater;
+				// The clock back to before it was told: all at their posts, none in the water; then told again.
+				F.Begin(5.0, EyeOf({ 0.0, -0.5 * P->Long - 60.0, 15.0 }, {}, 1250.0));
+				if (F.Sees(1, {})) F.Lies(1, L);
+				F.End(Out);
+				Hold(!F.Lost(1) && Out.InWater == 0 && Out.Men > static_cast<int>(P->Posts.size() / 3), Name, "the clock ran back and her men did not");
+				// And leapt an hour ahead.
+				F.Begin(3600.0, EyeOf({ 0.0, -0.5 * P->Long - 60.0, 15.0 }, {}, 1250.0));
+				if (F.Sees(1, {})) F.Lies(1, L);
+				F.End(Out);
+				Hold(Out.Men > static_cast<int>(P->Posts.size() / 3), Name, "nobody aboard an hour later");
+			}
+			Hold(std::abs(Aboard[0] - Aboard[1]) <= 6 + static_cast<int>(P->Posts.size()) / 5, Name, "watched, " + std::to_string(Aboard[0]) + " are still aboard; seen late, " + std::to_string(Aboard[1]));
+		}
+	}
+
+	// All of them at once, an eye among them.
+	double Full = 0.0, FullWorst = 0.0;
+	if (Plans.size() > 8)
+	{
+		Fleet F;
+		for (size_t K = 0; K < Plans.size(); ++K) F.Lay(static_cast<int>(K), Plans[K], F.KindOf(Nations[K % 7], Plans[K]->bCarrier, false), static_cast<uint32_t>(K));
+		Picture Out;
+		int Most = 0, Ships = 0;
+		for (int K = 0; K < 900; ++K)
+		{
+			const double T = K / 30.0;
+			const double Took = Timed([&]()
+			{
+				F.Begin(T, EyeOf({ -30.0 + 0.2 * K, -40.0, 20.0 }, { 400.0, 200.0, 0.0 }, 2200.0));
+				for (size_t S = 0; S < Plans.size(); ++S)
+				{
+					const Place Middle { static_cast<double>(S % 7) * 190.0, static_cast<double>(S / 7) * 60.0, 0.0 };
+					if (!F.Sees(static_cast<int>(S), Middle)) continue;
+					Lying L;
+					L.Rest = L.Fore = FrameOf(Middle, 0.1, 3.0 * std::sin(T + static_cast<double>(S)), 0.0);
+					F.Lies(static_cast<int>(S), L);
+				}
+				F.End(Out);
+			});
+			if (K > 0) Full += Took, FullWorst = std::max(FullWorst, Took);
+			Check("all", Out, F, 1.0 / 30.0);
+			Most = std::max(Most, Out.Men);
+			Ships = std::max(Ships, Out.Ships);
+			if (K % 90 == 45) F.Tell(static_cast<int>(static_cast<size_t>(K) % Plans.size()), { Happening::Is::Strike, T, 0.0, 1, 2.0, false, 0 });
+		}
+		Hold(Most > 200 && Ships > 3, "all", "only " + std::to_string(Most) + " men on " + std::to_string(Ships) + " ships");
+		std::printf("all %zu ships before one eye: up to %d men on %d ships drawn; a frame %.3f ms, the longest %.2f ms\n", Plans.size(), Most, Ships, Full / 899.0, FullWorst);
+	}
+	std::printf("a frame of one ship near by: %.3f ms, the longest %.2f ms; one first seen 140 s after she was lost: %.2f ms at most\n", All / std::max(1L, Frames), Worst, Catch);
+	std::printf("%d of %d held\n", Asked - Wrong, Asked);
+	return Wrong == 0 && Asked > 0 ? 0 : 1;
+}

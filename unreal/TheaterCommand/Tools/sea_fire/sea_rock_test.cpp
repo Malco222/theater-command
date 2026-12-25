@@ -255,19 +255,27 @@ namespace
 		// Off a ship at 28 knots: seen from the ship, what it does a moment after is what it does off one that lies still, and
 		// then it falls astern. On her deck only what came down on her as she is by then.
 		const Vec Goes(14.4, 0.0, 0.0);
-		Battle Run, Lies;
-		Begin(Run, Sea);
-		Begin(Lies, Sea);
 		const Battle::View Off = Looking(Vec(0.0, 700.0, 120.0), Vec(0.0, 0.0, 25.0));
-		Run.Draw(0.0, Off);
-		Lies.Draw(0.0, Off);
-		for (int K = 0; K < 6; ++K)
-		{
-			Run.ShipBits(1.0, Vec(-60.0 + 20.0 * K, 2.0, Deck), "bomb500", Ship(Vec(), Goes));
-			Lies.ShipBits(1.0, Vec(-60.0 + 20.0 * K, 2.0, Deck), "bomb500", Ship(Vec(), Vec()));
-		}
 		auto Mean = [](const std::vector<Vec>& All) { double Sum = 0.0; for (const Vec& P : All) { Sum += P.X; } return All.empty() ? 0.0 : Sum / static_cast<double>(All.size()); };
-		const double Soon = Mean(Middles(Run, 1.5, Off)) - Mean(Middles(Lies, 1.5, Off)), Then = Mean(Middles(Run, 3.5, Off)) - Mean(Middles(Lies, 3.5, Off));
+		// (the kit's dice go by the place, and it throws other pieces for a ship under way than for one that lies still, so one throw
+		// of each says little: eight, a step apart along her)
+		constexpr int Throws = 8;
+		double Soon = 0.0, Then = 0.0;
+		for (int Throw = 0; Throw < Throws; ++Throw)
+		{
+			Battle Run, Lies;
+			Begin(Run, Sea);
+			Begin(Lies, Sea);
+			Run.Draw(0.0, Off);
+			Lies.Draw(0.0, Off);
+			for (int K = 0; K < 6; ++K)
+			{
+				Run.ShipBits(1.0, Vec(-60.0 + 20.0 * K + 0.7 * Throw, 2.0, Deck), "bomb500", Ship(Vec(), Goes));
+				Lies.ShipBits(1.0, Vec(-60.0 + 20.0 * K + 0.7 * Throw, 2.0, Deck), "bomb500", Ship(Vec(), Vec()));
+			}
+			Soon += (Mean(Middles(Run, 1.5, Off)) - Mean(Middles(Lies, 1.5, Off))) / Throws;
+			Then += (Mean(Middles(Run, 3.5, Off)) - Mean(Middles(Lies, 3.5, Off))) / Throws;
+		}
 		Check(Soon > 0.6 * 0.5 * Goes.X && Soon < 1.05 * 0.5 * Goes.X, "off a ship under way it goes on with her at first", Say("%.1f m on in half a second, she %.1f", Soon, 0.5 * Goes.X));
 		Check(Then > Soon && Then < 0.8 * 2.5 * Goes.X, "and is left astern", Say("%.1f m in two and a half, she %.1f", Then, 2.5 * Goes.X));
 		const uint64_t Still = Film(Sea, Vec());
@@ -328,8 +336,8 @@ namespace
 int main(int Argc, char** Argv)
 {
 	const std::string Root = Argc > 1 ? Argv[1] : ".", Effects = Root + "/Content/Effects/";
-	LandJson::Json Whole, Hits, Over, Fates;
-	if (!Read(Effects + "battle-fx.json", Whole) || !Read(Effects + "battle-fx-sea-struck.json", Hits) || !Read(Effects + "battle-fx-sea-shipbits.json", Over) || !Read(Root + "/Content/Data/Battle/fates.json", Fates))
+	LandJson::Json Whole, Hits, Magazine, Over, Fates;
+	if (!Read(Effects + "battle-fx.json", Whole) || !Read(Effects + "battle-fx-sea-struck.json", Hits) || !Read(Effects + "battle-fx-sea-magazine.json", Magazine) || !Read(Effects + "battle-fx-sea-shipbits.json", Over) || !Read(Root + "/Content/Data/Battle/fates.json", Fates))
 	{
 		return 1;
 	}
@@ -338,6 +346,7 @@ int main(int Argc, char** Argv)
 	{
 		Recipe->Walk(Whole, "");
 		Recipe->Walk(Hits, "");
+		Recipe->Walk(Magazine, "");
 	}
 	Sea.Walk(Over, "");
 	Rocks();

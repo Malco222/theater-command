@@ -8,7 +8,9 @@
 #include "Battle/NavyKin.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
+#include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
+#include "Battle/ShipFireMouths.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -229,9 +231,15 @@ namespace StageParts
 	 * A model file's sockets (its "sockets": funnel mouths, periscope heads, gun muzzles, depth-charge racks), each at
 	 * its place in the game's frame (nose toward -X, right hand at -Y, metres), read once a file.
 	 */
-	static const TMap<FString, FVector>& SocketsOf(const FString& File)
+	static const TMap<FString, FVector>& SocketsOf(const FString& File, std::vector<ShipGunPlaces::Place>* OutLightGuns = nullptr)
 	{
 		static TMap<FString, TMap<FString, FVector>> Read;
+		static TMap<FString, std::vector<ShipGunPlaces::Place>> LightGuns; // (her "aa.1" and on, in her own metres, with the way each looks)
+		if (OutLightGuns)
+		{
+			SocketsOf(File);
+			*OutLightGuns = LightGuns.FindRef(File);
+		}
 		if (const TMap<FString, FVector>* Known = Read.Find(File))
 		{
 			return *Known;
@@ -254,6 +262,21 @@ namespace StageParts
 				if (Socket.IsValid() && Socket->TryGetStringField(TEXT("name"), Name) && Socket->TryGetArrayField(TEXT("at"), At) && At->Num() >= 3)
 				{
 					Out.Add(Name, FVector(-(*At)[0]->AsNumber(), -(*At)[1]->AsNumber(), (*At)[2]->AsNumber()));
+					if (Name.StartsWith(TEXT("aa.")))
+					{
+						ShipGunPlaces::Place Gun;
+						Gun.Fore = (*At)[0]->AsNumber();
+						Gun.Right = (*At)[1]->AsNumber();
+						Gun.Up = (*At)[2]->AsNumber();
+						Gun.N = FCString::Atoi(*Name.RightChop(3));
+						const TArray<TSharedPtr<FJsonValue>>* Way = nullptr;
+						if (Socket->TryGetArrayField(TEXT("facing"), Way) && Way->Num() >= 2)
+						{
+							Gun.WayFore = (*Way)[0]->AsNumber();
+							Gun.WayRight = (*Way)[1]->AsNumber();
+						}
+						LightGuns.FindOrAdd(File).push_back(Gun);
+					}
 				}
 			}
 		}
@@ -630,6 +653,7 @@ void AAirStage::EndPlay(const EEndPlayReason::Type Reason)
 		OwnEffects.Reset();
 	}
 	Effects = nullptr;
+	Crews.Reset();     // (waits for a navy's men still being read)
 	FineShips.Reset(); // (waits for a mesh still being read; what is drawn keeps its own until it goes)
 	Super::EndPlay(Reason);
 }
@@ -1020,6 +1044,35 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	return true;
 }
 
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+{
+	FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
+	{
+		return 0;
+	}
+	if (!Ship->LightGuns.IsValid())
+	{
+		std::vector<ShipGunPlaces::Place> Guns;
+		StageParts::SocketsOf(Ship->File, &Guns);
+		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
+	}
+	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
+	const FTransform Frame = Ship->Hull->GetComponentTransform();
+	const FVector Fit = Ship->Stretch * UnitsPerMetre;
+	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
+	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
+	if (Gun < 0)
+	{
+		return 0;
+	}
+	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
+	// (a mount's second stream a barrel's breadth beside the first)
+	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
+	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
+	return At.N;
+}
+
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)
 {
 	FShip* Ship = Ships.Find(Id);
@@ -1278,6 +1331,10 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	TanksAlight.Reset();
 	// (each stage its own run of looks: the same strike on the same stage looks the same each time it is played)
@@ -2308,6 +2365,10 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		Looks.StruckAt(Id, Along);
 		Jolt(*Ship, ShipRock::BlowOf(TCHAR_TO_UTF8(*Strike)),
 			Side != 0.0 ? Side : Looks.SideOf(Id), Along, Now);
+		if (Ship->bCrew)
+		{
+			CrewStruck(*Ship, Strike, Side, Now);
+		}
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2605,6 +2666,10 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		BurnOil(*Ship, Now);
 	}
 	MoveShip(*Ship, Now);
+	if (Ship->bCrew)
+	{
+		CrewSinks(*Ship, Now);
+	}
 }
 
 void AAirStage::LightOil(int32 Id, double Now)
@@ -2714,6 +2779,7 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since, bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom));
 	Ship.BurnsDeck = DeckZ;
 	Ship.bBurnsGoing = Ship.bUnderWay;
+	OpenWhole(Ship, Lie, bAtOnce);
 	RideWhole(Ship);
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
@@ -2733,16 +2799,69 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 	}
 }
 
+void AAirStage::OpenWhole(FShip& Ship, const FShipLie& Lie, bool bAtOnce)
+{
+	// (AIR-SCENE.md item 177; the owner, 25 December 2026, of a struck carrier: "Shouldn't smoke be coming out of the windows? It's
+	// not just coming out a random side of the ship". The fire's flames on her sides stood at places of the kit's own choosing)
+	for (const FShip::FMouth& Was : Ship.BurnsOut)
+	{
+		Effects->HullSmokeOut(Was.Id);
+	}
+	Ship.BurnsOut.Reset();
+	if (Ship.FineName.IsEmpty() || !Effects->HasHullSmoke())
+	{
+		return;
+	}
+	const std::vector<ShipOpenings::Opening> Lit = ShipFireMouths::Of(FShipLooks::Openings(), std::string(TCHAR_TO_UTF8(*Ship.FineName)), 0.5 * Ship.Long, WholeShift(Ship.Given.Id),
+		Ship.BurnsFrom, bAtOnce, static_cast<uint32>(Ship.Given.Id));
+	if (Lit.empty())
+	{
+		return;
+	}
+	Effects->ShipFireShut(238000 + Ship.Given.Id);
+	int32 Next = 340000 + (Ship.Given.Id % 1000) * 32;
+	for (const ShipOpenings::Opening& One : Lit)
+	{
+		FShip::FMouth& Mouth = Ship.BurnsOut.AddDefaulted_GetRef();
+		Mouth.Id = Next++;
+		Mouth.Mine = FVector(One.X, One.Y, One.Z);
+		Mouth.Way = FVector(One.WayX, One.WayY, One.WayZ);
+		FBattleEffects::FHullMouth Is;
+		Is.At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		Is.Way = FShipLooks::WayInWorld(Lie, Mouth.Way);
+		Is.Wide = static_cast<float>(One.Wide);
+		Is.High = static_cast<float>(One.High);
+		Is.Share = static_cast<float>(One.Share);
+		Is.After = static_cast<float>(One.After);
+		Is.Seconds = 1800.0f; // (as long as the battle lasts: she burned for hours)
+		Is.Over = static_cast<float>(One.Over);
+		Is.Out = static_cast<float>(One.Out);
+		Effects->HullSmoke(Mouth.Id, Is);
+	}
+}
+
 void AAirStage::RideWhole(FShip& Ship)
 {
 	// A ship lost to fire runs on for a minute or two before her way is off her, and her fire goes with her: its place each frame
 	// as BurnWhole laid it, and how she goes, by which its flames lean and its smoke is left astern.
-	if (!Ship.bBurnsGoing || !Effects)
+	if (!Effects || (!Ship.bBurnsGoing && Ship.BurnsOut.IsEmpty()))
 	{
 		return;
 	}
 	FShipLie Lie;
 	LieOf(Ship, Lie);
+	for (const FShip::FMouth& Mouth : Ship.BurnsOut)
+	{
+		const FVector At = FShipLooks::InWorld(Lie, Mouth.Mine);
+		if (Lie.World.InverseTransformPosition(At).Z > Lie.SeaZ) // (none smokes under water)
+		{
+			Effects->HullSmokeMove(Mouth.Id, At, FShipLooks::WayInWorld(Lie, Mouth.Way), Lie.Goes);
+		}
+	}
+	if (!Ship.bBurnsGoing)
+	{
+		return;
+	}
 	const double Half = 0.5 * Ship.Long;
 	Effects->ShipFireMove(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-WholeShift(Ship.Given.Id) * Half, 0.0, Ship.BurnsDeck)),
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, Ship.Goes);
@@ -3130,6 +3249,10 @@ void AAirStage::Advance(double Now)
 	{
 		ShowFlags();
 	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now);
+	}
 }
 
 void AAirStage::ShowNearOrFar()
@@ -3191,6 +3314,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 		}
 	}
 	FineParts.Reset();
+	DropCrews(); // (they stand on these: SetCrews after this)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -3385,6 +3509,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	StageParts::SocketFunnels(Ship.File, Ship.Given.Class, Ship.Stretch, U, FunnelsOf.FindOrAdd(Ship.Given.Id));
 	UE_LOG(LogTheater, Log, TEXT("Stage: ship %d (%s:%s) drawn as %s, %d funnels, %d turrets."), Ship.Given.Id, *Ship.Given.Class, *Ship.Given.Nation, *Ship.File,
 		FunnelsOf[Ship.Given.Id].Num(), Ship.Guns.Num());
+	if (Crews.IsValid())
+	{
+		LayCrew(Ship); // (before her near form is asked for)
+	}
 	return true;
 }
 
@@ -3714,6 +3842,10 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	// (the battle's own run of looks: the same action played again looks the same)
 	Looks.Begin(Seed ^ 0x5EAu);

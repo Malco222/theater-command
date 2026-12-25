@@ -1,0 +1,22 @@
+{
+ "what": "The light guns of a ship, seen from near (release 2, 25 December 2026; the owner: 'how about the machine gun fire from the ships'). Laid last over battle-fx.json by a sea battle with the row seaguns (-TheaterSeaGuns=1) and by an air battle with flyShipGuns, over the rows aa25 (20 to 25 mm), aa40 (37 to 40 mm) and hmg (12.7 and 13 mm) of air_guns, for a gun that stands on a ship and no other (Battle::DeckRound; below_mps: one that goes faster stands on an aircraft). It needs the filmed smoke: without it every round is drawn as before. Tracers, rates and reach are not touched.",
+ "air_guns": {
+  "deck": {
+   "_how": "flash_m how far the flash reaches out of the muzzle, flash_wide its half width as a share of that, gas how many billows of burning gas it is where it stands gas_px long in the picture (one far off), hot how hot it is at the muzzle (1: white and yellow; it is orange out along it), hot_s how long the outermost and the innermost burn, dim the share of rounds that hardly flash. smoke_every_s: a gun leaves one piece of smoke behind so often while it fires, within smoke_within_m of the eye, thrown smoke_out_m out, smoke_m wide young and old, smoke_s its life, smoke_alpha, smoke_colour. brass_within_m: its cases seen, out of the breech breech_m behind the muzzle and deck_m down to the deck, where they lie lie_s. A round laid no higher than falls_up_deg comes down in the sea: one in falls_one_in is seen to, no more than falls_a_second in all, within falls_within_m, a spurt falls_high_m high.",
+   "below_mps": 40,
+   "gas_px": 14,
+   "hot": 0.95,
+   "dim": 0.18,
+   "smoke_within_m": 320,
+   "smoke_colour": [160, 157, 150],
+   "brass_within_m": 60,
+   "falls_within_m": 2600,
+   "falls_up_deg": 7,
+   "falls_a_second": 6,
+   "falls_colour": [214, 222, 224],
+   "hmg": { "flash_m": 0.9, "flash_wide": 0.2, "gas": 4, "hot_s": [0.018, 0.034], "smoke_every_s": 0.3, "smoke_out_m": 1.4, "smoke_m": [0.9, 3.4], "smoke_s": [1.4, 2.4], "smoke_alpha": 0.08, "breech_m": 1.3, "deck_m": 1.2, "lie_s": 2.5, "falls_one_in": 8, "falls_high_m": [1.0, 1.7] },
+   "aa25": { "flash_m": 1.5, "flash_wide": 0.2, "gas": 5, "hot_s": [0.02, 0.04], "smoke_every_s": 0.22, "smoke_out_m": 1.9, "smoke_m": [1.3, 4.8], "smoke_s": [1.6, 2.8], "smoke_alpha": 0.10, "breech_m": 1.6, "deck_m": 1.4, "lie_s": 3.0, "falls_one_in": 6, "falls_high_m": [1.4, 2.4] },
+   "aa40": { "flash_m": 2.6, "flash_wide": 0.21, "gas": 6, "hot_s": [0.028, 0.055], "smoke_every_s": 0.2, "smoke_out_m": 3.0, "smoke_m": [2.0, 6.6], "smoke_s": [2.2, 3.8], "smoke_alpha": 0.14, "breech_m": 2.4, "deck_m": 1.5, "lie_s": 3.5, "falls_one_in": 3, "falls_high_m": [2.4, 4.0] }
+  }
+ }
+}

@@ -4795,3 +4795,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    before); Tools/fx_air_ends (the trail drawn: thinner every second, nothing left hanging).
    Look for: over Bremen, a bomber that drops back with an engine out: dark smoke for half a minute, then puffs, then clean air behind a propeller that stands still. Wrong: smoke cut off all at
    once, a clean engine whose propeller spins on, a propeller that stops while its engine still burns, or an engine that comes back to life.
+177. **Smoke comes out of a ship's own openings** (release 2, 25 December 2026; the owner, of the clip of a struck carrier: "Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the
+   ship"). What was wrong: each hit smoked from its hole in the deck alone, and a carrier lost to fire had flames at places on her side that the effects kit chose by chance, on blank plate. Now:
+   - **where**: the sea battles' table (SEA-STRUCK.md, Battle/ShipOpenings, Content/Data/Battle/ship-openings.json) has every porthole, door, casemate, hangar shutter, hangar end and lift of the 44 finer
+     ships, read off their models. A hit's openings are chosen in FShipLooks::Smoke, for this battle and the sea battles alike: the hole, then up to seven near it, each later and thinner the
+     farther the smoke has to come;
+   - **a carrier that burns from end to end** (AAirStage::OpenWhole, Battle/ShipFireMouths.h): fourteen of her openings on both sides, the hangar's ends and shutters first, each from when the fire has
+     run along her to it. The kit's own flames on her side are put out (ShipFireShut);
+   - **how it looks** (the kit's HullSmoke, rows hull_smoke of battle-fx-hullsmoke.json): it is pushed out flat, rolls along under what stands out over it, a flight deck or a gun gallery, comes round
+     its edge and climbs from there; what the wind blows on to her side stays against the plates until it is up past them, and never goes in through them. While it is thick, flames stand in the
+     opening, in a hangar's end on its floor, and light it. Smoke and flames ride with her, list and all, and none comes out under water.
+   It costs a carrier ablaze some 570 of the kit's 3,000 pieces, a hit about 150; fewer from afar, and fewer when the kit is full.
+   Off: -TheaterAirNoHullSmoke (as before, to the byte). The log: "Air battle: a ship that is hit smokes out of her own windows, doors, hangars and gun ports" and "Ship looks: smoke comes out of ships'
+   openings". New content: battle-fx-hullsmoke.json and ship-openings.json; TC_REBUILD: nothing. An older ship with no finer model smokes from the hole alone.
+   Tests: Tools/hull_smoke/run.sh (off to the byte; every puff out of 170 openings followed for its whole life, in still air and with 8 m/s on that side; the carrier's fourteen; the cost), Tools/ship_openings/run.sh.
+   Clip and picture 30 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, a carrier struck by a bomb: within five seconds smoke rolls out of the shutters along her hangar and from under the after end of her flight deck, with fire behind it. Wrong: smoke
+   that starts on blank plate, a puff cut off along a straight line where it meets her side, smoke coming up through the flight deck, a glowing disc in an opening, or fewer pictures a second than
+   with -TheaterAirNoHullSmoke.
