@@ -23,6 +23,7 @@ import { bombWorn, oilHeld } from './aircampaigns';
 import { atomWorn } from './atom';
 import { goodsShare } from './squeeze';
 import { noScript } from './noscript';
+import { restBurn } from './grounded';
 
 export type Good = 'oil' | 'sup';
 
@@ -250,10 +251,10 @@ export function navyAllowance(g: Game, nat: string): number {
  * peacetime allowance burns that and no more (`navyAllowance`), and false for the count of what a war would ask,
  * which fills the depots on the first day and sizes the tanks: there every ship burns as it lies, as it always did.
  */
-function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: number; foot: number; footDivs: number; air: number; planes: number; sea: number; atSea: number; port: number; inPort: number } {
+function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: number; foot: number; footDivs: number; air: number; planes: number; rest: number; resting: number; sea: number; atSea: number; port: number; inPort: number } {
   const N = RES.oil.need;
   const allowance = books ? navyAllowance(g, nat) : 0;
-  const u = { fast: 0, fastDivs: 0, foot: 0, footDivs: 0, air: 0, planes: 0, sea: 0, atSea: 0, port: 0, inPort: 0 };
+  const u = { fast: 0, fastDivs: 0, foot: 0, footDivs: 0, air: 0, planes: 0, rest: 0, resting: 0, sea: 0, atSea: 0, port: 0, inPort: 0 };
   // (The far side: a corps burns what it holds, as it fights with what it holds. A row kept under a division's full
   // strength, a tank regiment of a quarter of a division or a brigade, burns that share of a division's fuel and is
   // counted as that much of a division: Japan's thirteen tank regiments of December 1941 burned as thirteen tank
@@ -264,7 +265,13 @@ function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: 
     const rate = N.corps[c.kind] ?? N.corps._default, divs = sized ? c.divs * (c.full ?? 1) : c.divs;
     if (c.kind === 'arm' || c.kind === 'mot') { u.fast += rate * divs; u.fastDivs += divs; } else { u.foot += rate * divs; u.footDivs += divs; }
   }
-  for (const f of g.airFleets) if (f.nat === nat) { u.planes += f.ftr + f.bmr; u.air += (f.ftr + f.bmr) * N.air; }
+  // (Release 2, grounded.ts: in the month's own books a group that rests and refits burns a resting group's share, on
+  // a line of its own. The count of what a war would ask, which sizes the tanks, takes every group as flying.)
+  for (const f of g.airFleets) {
+    if (f.nat !== nat) continue;
+    const planes = f.ftr + f.bmr, share = books ? restBurn(g, f) : 1;
+    if (share < 1) { u.resting += planes; u.rest += planes * N.air * share; } else { u.planes += planes; u.air += planes * N.air; }
+  }
   for (const f of g.fleets) {
     if (f.nat !== nat) continue;
     let burn = 0, hulls = 0;
@@ -318,6 +325,7 @@ function outLines(g: Game, nat: string, good: Good, asked?: boolean): ResLine[] 
       { key: 'fast', label: 'Tanks and lorried troops', amount: u.fast * k, count: u.fastDivs },
       { key: 'foot', label: 'The rest of the army', amount: u.foot * k, count: u.footDivs },
       { key: 'air', label: 'Aircraft', amount: u.air * k, count: u.planes },
+      { key: 'rest', label: 'Aircraft stood down', amount: u.rest * k, count: u.resting },
       { key: 'sea', label: 'Ships at sea', amount: u.sea * k, count: u.atSea },
       { key: 'port', label: 'Ships in harbour', amount: u.port * k, count: u.inPort },
     ].filter((l) => l.amount > 1e-9);

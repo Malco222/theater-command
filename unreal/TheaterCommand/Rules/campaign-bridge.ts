@@ -183,6 +183,8 @@ import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/c
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { cityShoreSays, cityShoreSet, setCityShore } from '../../../src/campaign/cityshore';
+import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src/campaign/grounded';
+import { backOnPatrol, groundRow, standDownQuiet } from '../../../src/campaign/groundstaff';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
@@ -1388,6 +1390,8 @@ function drawView(step = false) {
     secondWave: waveSet(s),
     // (Release 2, cityshore.ts) Whether a city that enemy troops hold is shut to landings from the sea, where there is ground beside it to come by (the switch as set: it reads on the whole-world chart, at the stops its table names).
     cityShore: cityShoreSet(s),
+    // (Release 2, grounded.ts) Whether an air group that rests and refits burns a quarter of its oil and is counted nowhere (the switch as set).
+    grounded: groundedSet(s),
     // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
     armclock: armclockSet(s),
     // (Release 2, noscript.ts) Whether Anything goes follows no history: nothing comes by the calendar, and a campaign begun there opens with level strengths and wars dealt by chance (the switch as set: it reads only at that stop of the history dial).
@@ -8407,6 +8411,8 @@ function todoRows(s: Game): TodoRow[] {
     const v = pictureStores(s), ways = new Map();
     if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
   } catch { /* the list stands without the rows */ }
+  // (Release 2, groundstaff.ts) An air group he stood down to save oil with ground the enemy holds in its reach again: amber, and a press opens OIL.
+  try { const row = groundRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
@@ -12739,6 +12745,25 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = waveSays(waveSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'groundedrule') {
+    // (Release 2, grounded.ts) Grounded aircraft burn less, switched in any month. Off until the owner answers.
+    setGrounded(s, part[1] === 'on');
+    ok = true;
+    note = groundedSays(groundedSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'ground') {
+    // (Release 2, groundstaff.ts) The OIL page's two orders: every air group that has had nothing to fly at since last month stands down, or
+    // every group that rests goes back on patrol. The page is read again with what they changed.
+    const me = s.human ? s.nations[s.human] : null;
+    if (me && groundedOn(s) && (part[1] === 'down' || part[1] === 'up')) {
+      const did = part[1] === 'down' ? standDownQuiet(s, me.id) : backOnPatrol(s, me.id);
+      ok = did.groups.length > 0;
+      note = did.note;
+      open = 'oil';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'cityshorerule') {
     // (Release 2, cityshore.ts) Cities are not stormed from the sea, switched in any month. Off until the owner answers.
     setCityShore(s, part[1] === 'on');
@@ -15353,6 +15378,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, cityshore.ts: Cities are not stormed from the sea, 24 December 2026. Its ship list row ships OFF until
   // the owner answers, so this is reached only when that row is turned on or a run asks by name.)
   cityshorerule: (s) => setCityShore(s, true),
+  // (Release 2, grounded.ts: Grounded aircraft burn less, 25 December 2026. Its ship list row ships OFF until the
+  // owner answers, so this is reached only when that row is turned on or a run asks by name.)
+  groundedrule: (s) => { setGrounded(s, true); return true; },
   // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Its ship list row ships ON since the owner's
   // pick "Let Japan demand land" of that day, for the update after 26 December's.)
   rivalrule: (s) => setRival(s, true),

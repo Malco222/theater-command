@@ -1,0 +1,37 @@
+{
+  "_about": "Grounded aircraft burn less (release 2; built 25 December 2026 from the Pacific playtest of 24 December, notes J51 and J52: Japan's oil had five months left, its aircraft burned more than all that came in, and a month with no raid flown saved nothing, because an air group burned the same flying or idle). Read by src/campaign/grounded.ts and src/campaign/groundstaff.ts, and only where the switch is on (the flag 'grounded', the options row 'Grounded aircraft burn less', act 'groundedrule:on'), in the grand campaign. 'burn' is the share of its oil an air group burns while it rests and refits: the share a ship in harbour burns of what it burns at sea (resources.json oil.need.port), for engines run up on the ground, test flights and the ground crews' lorries. A resting group flies nothing at all. It was already left out of raids, of escorts, of the defence against raids and of the air over a sea; where this rule reads it is also left out of the aircraft counted over a land battle (it already met no raid, guarded no supply column and put nothing over a sea), and the player's own air staff leaves a group he has stood down as it is. 'staff' is when a computer's air staff stands its quiet groups down: 'left', when its oil lasts that many months or fewer at the month's rate, or the need went unmet; 'back', and once it has begun it goes on until the oil lasts more than this many months. 'quiet.months' is how far back a group's record is read, this month and the one before: a quiet group is a land group on plain patrol that in those months flew no raid and no reconnaissance, did not change its field, and had no battle of its side's on land or at sea within its reach and no enemy raid within its fighters' reach. Where the record does not reach that far back (the war's first months, a war that began in them, or more reports than a saved game keeps), a group with ground in its reach that an enemy holds, or that borders such ground, is not quiet either. Only what its own side fought and what the map shows is asked, so the order tells a player nothing he could not know.",
+  "burn": 0.25,
+  "staff": {
+    "left": 3,
+    "back": 6
+  },
+  "quiet": {
+    "months": 2
+  },
+  "says": {
+    "on": "Grounded aircraft burn less is on. An air group ordered to rest and refit burns a quarter of its oil, and flies nothing at all: no raid, no escort, no defence against raids, and it is not counted over a battle. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country that is short of oil stands its quiet groups down too.",
+    "off": "Grounded aircraft burn less is off. An air group burns the same oil whether it flies or rests.",
+    "rest": " Stood down it burns a quarter of its oil, and it is not counted over a battle.",
+    "idle": "Aircraft burn {air} a month. {groups} on patrol ({planes} aircraft) {have} had nothing to fly at since last month: no battle and no raid within {their} reach, and no raid of {their} own. Stood down {they} would burn a quarter, {gain} a month less, and fly nothing until you put {them} back on patrol.",
+    "busy": "Aircraft burn {air} a month, and every group on patrol has flown, moved or had fighting within its reach since last month. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.",
+    "down": "{groups} ({planes} aircraft) {stand} down and {burn} {now} a month in place of {full}.",
+    "near": " Since last month there was fighting within reach of {names}.",
+    "did": "{groups} {stand} down: {names}. {They} {burn} {gain} a month less, and {fly} nothing until {theyAre} put back on patrol.",
+    "didNone": "Every air group on patrol has flown, moved or had fighting within its reach since last month: nothing was stood down.",
+    "up": "{groups} {are} back on patrol.",
+    "upNone": "No air group was standing down.",
+    "downLabel": "STAND DOWN THE QUIET GROUPS",
+    "downTip": "Every land air group on plain patrol that has had nothing to fly at since last month rests and refits from now on: it burns a quarter of its oil and flies nothing, and it meets no raid. Groups on a raid, an escort, ground support or a sea patrol are left alone.",
+    "upLabel": "ALL BACK ON PATROL",
+    "upTip": "Every air group that rests and refits goes back on patrol, at its full burn.",
+    "rowOne": "A STOOD-DOWN AIR GROUP MISSED A FIGHT",
+    "rowMany": "{n} STOOD-DOWN AIR GROUPS MISSED A FIGHT",
+    "rowTip": "{names} {stand} down to save oil, and since last month there was fighting within {their} reach: {what}. Stood down {theyFly} nothing and {meet} no raid. Put {them} back on patrol with ALL BACK ON PATROL on the OIL page, or one at a time on the air group's own page. A press opens OIL.",
+    "whatBattle": "a battle at {place}",
+    "whatBattles": "{n} battles (the last at {place})",
+    "whatRaid": "a raid on {place}",
+    "whatRaids": "{n} raids (the last on {place})",
+    "whatSea": "a sea fight {place}",
+    "whatSeas": "{n} sea fights (the last {place})"
+  }
+}

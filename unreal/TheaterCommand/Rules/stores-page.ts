@@ -2,8 +2,10 @@
 // supplies ran out, and the one place that said why was the hover of a gauge.) The two pages OIL and SUPPLIES: the
 // month's books line by line, with a lane that brings nothing and why, what the shortage costs, and what he can do
 // about it. A press on the chief's row opens its page, and DIPLOMACY has a door to each. They read the books the top
-// bar shows (resources.ts `stores`) and the advice of runningdry.ts; nothing is ordered here.
+// bar shows (resources.ts `stores`) and the advice of runningdry.ts. One order is given here, where its rule reads
+// (release 2, groundstaff.ts): the air groups with nothing to fly at stand down, or those that rest go back on patrol.
 
+import { GROUNDED } from '../../../src/campaign/grounded';
 import { GOOD_NAME, laneNotCounted, type Good, type StoresView } from '../../../src/campaign/resources';
 import { DRY_DOOR, dryCosts, dryHelps, dryPage, dryStands, monthsLeft, onlyPc, type DryState } from '../../../src/campaign/runningdry';
 import type { Game } from '../../../src/campaign/types';
@@ -27,7 +29,7 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
     note: [dryStands(b, state), `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
     top: [{ label: DRY_DOOR[other], act: `open:${dryPage(other)}`, ok: true, tip: `The same page for ${other === 'oil' ? 'the oil' : 'the supplies'}.` }],
     sections: [
-      ...(helps.length ? [{ heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '', rows: helps.map((h) => ({ nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `Up to ${tenth(h.gain)} a month` : 'More', lines: [h.text], buttons: h.region >= 0 ? [see(h.region)] : h.research ? [{ label: 'OPEN RESEARCH', act: 'open:research', ok: true, tip: 'The design offices: put a team on it there.' }] : [], ...(h.gone || h.peace ? { tones: ['muted'] } : {}) })) }] : []),
+      ...(helps.length ? [{ heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '', rows: helps.map((h) => ({ nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `Up to ${tenth(h.gain)} a month` : 'More', lines: [h.text], buttons: h.region >= 0 ? [see(h.region)] : h.research ? [{ label: 'OPEN RESEARCH', act: 'open:research', ok: true, tip: 'The design offices: put a team on it there.' }] : h.ground ? [{ label: h.ground === 'down' ? GROUNDED.says.downLabel : GROUNDED.says.upLabel, act: `ground:${h.ground}`, ok: true, tip: h.ground === 'down' ? GROUNDED.says.downTip : GROUNDED.says.upTip }] : [], ...(h.gone || h.peace ? { tones: ['muted'] } : {}) })) }] : []),
       { heading: `COMES IN EACH MONTH  \u00B7  ${tenth(b.made)}`, text: '', rows: comes },
       { heading: `GOES OUT EACH MONTH  \u00B7  ${tenth(b.need)}`, text: '', rows: b.spend.filter((l) => l.amount >= 0.05).map((l) => row(`${l.label}  \u00B7  ${tenth(l.amount)}`)) },
     ],

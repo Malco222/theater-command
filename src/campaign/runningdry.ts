@@ -13,6 +13,7 @@ import { breadBill, runsOf } from './bread';
 import { CIVIC, whyNotCivic } from './buildings';
 import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
+import { groundHelps } from './groundstaff';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
 import { RES, fieldOut, fieldOverseas, fieldYield, laneKey, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
@@ -120,6 +121,8 @@ export interface DryHelp {
   drain?: boolean;
   /** Something to order on the RESEARCH screen: the page gives it a button that opens it. */
   research?: boolean;
+  /** An order to the air groups (release 2, groundstaff.ts): the page gives it the button that stands the quiet ones down, or puts those that rest back on patrol. */
+  ground?: 'down' | 'up';
 }
 
 /** How far a field may lie from his ground to be called in reach: provinces by land, and a sea counted as one. */
@@ -237,9 +240,16 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   const need = Math.max(b.need, 1e-9), burns = (key: string): number => b.spend.find((l) => l.key === key)?.amount ?? 0;
   const air = burns('air'), sea = burns('sea'), fast = burns('fast'), least = need / 4;
   const drains: { a: number; text: string; gain: number }[] = [];
-  if (air >= least) drains.push({ a: air, gain: 0, text: `Aircraft burn ${num(air)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
+  const grounds: DryHelp[] = [];
+  // (Release 2, grounded.ts: where a resting group burns less, the lever is said in the place of "saves nothing", with
+  // the order that pulls it: groundstaff.ts. What standing the quiet groups down would save ranks with the other gains,
+  // by its size; the groups that already stand down are said under "where it goes", however little the rest burn.)
+  const ground = groundHelps(g, nat, air);
+  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? {} : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}) }); }
+  else if (air >= least) drains.push({ a: air, gain: 0, text: `Aircraft burn ${num(air)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
   if (sea >= least && navyAllowance(g, nat) <= 0) drains.push({ a: sea, gain: sea * (1 - RES.oil.need.port), text: `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing.` });
   if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and lorried troops burn ${num(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
+  out.push(...grounds);
   for (const x of drains.sort((p, q) => q.gain - p.gain || q.a - p.a)) out.push({ text: x.text, gain: x.gain, region: -1, drain: true });
   return out;
 }

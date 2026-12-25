@@ -27,6 +27,7 @@ import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, 
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { planShores } from './cityshore';
+import { staffGrounds } from './groundstaff';
 import { cratesLeft, cratesSailed } from './cratedair';
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
@@ -1209,6 +1210,9 @@ function mainCampaign(g: Game, nat: string): void {
   shoreAI(g, nat);
   // (A landing plan holds the sky it lands under: its air staff is told the shores it still owes a landing on. Rider b631 (iv) to ruling 234.)
   airAI(g, nat, ph, planSkies(g, nat, ph, FR));
+  // (Release 2, groundstaff.ts: in a month when its oil is short the groups that have had nothing to fly at since last
+  // month stand down, once the rest are based and flown. Nothing with that rule's switch off.)
+  staffGrounds(g, nat);
   if (open) homeAgain(g, nat);
   // A nation at peace gives its army no orders, unless its staff is bringing it up for a war of its own choosing.
   // (A rival's demand, noscript.ts rivalMuster: or it has given the player notice that it may sail for ground of his.
