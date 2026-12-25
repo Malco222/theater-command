@@ -8,7 +8,9 @@
 //      next; many blows together held; the swell's ride small, and none in harbour; the same clock, the same ship;
 //   B. what is torn off her (the effects kit's ShipBits): nothing from a recipe without its rows, and nothing else drawn
 //      any different for it; sheets, planks and plates that fly for some seconds, come down round her and splash; no piece
-//      under the sea or stuck in the air; a whole strike's in a fifth of the kit's room;
+//      under the sea or stuck in the air; a whole strike's in a fifth of the kit's room; the same of the filmed blast and
+//      its few great pieces (item 173: "The debris doesn't look good"), in a third of the pieces, each showing a picture
+//      there is, and all of it as before for a kit that cannot show them;
 //   C. the scene's side, read from its source.
 //
 // Usage: air_ship_rock_test <Content/Effects>
@@ -23,6 +25,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -226,10 +229,11 @@ namespace
 	}
 
 	/** Bombs on a deck, drawn: with Bits the ship's debris asked for too, but out of the eye's picture. */
-	uint64_t Laid(const JsonRecipe& R, bool bBits, bool bElsewhere)
+	uint64_t Laid(const JsonRecipe& R, bool bBits, bool bElsewhere, bool bWreck = false)
 	{
 		TheaterFx::Battle Fx;
 		Begin(Fx, R);
+		Fx.SetFilmWreck(bWreck);
 		uint64_t Hash = 1469598103934665603ull;
 		TheaterFx::Battle::Hulk Ship;
 		Ship.HalfLong = 124.0;
@@ -250,6 +254,107 @@ namespace
 			Mix(Hash, Fx.Colours().data(), static_cast<size_t>(N * Fx.PerPuff()) * 4);
 		}
 		return Hash;
+	}
+
+	/** The recipe as it is, but for the rows of the filmed debris. */
+	class NoFilmRows final : public TheaterFx::Recipe
+	{
+	public:
+		explicit NoFilmRows(const JsonRecipe& In) : R(In) {}
+		bool Find(const char* Path, double& Out) const override { return !std::strstr(Path, ".film_m") && R.Find(Path, Out); }
+
+	private:
+		const JsonRecipe& R;
+	};
+
+	void PartFilmed(const JsonRecipe& Without, const JsonRecipe& With)
+	{
+		std::printf("B2. the same as a filmed blast\n");
+		using Kit = TheaterFx::Battle;
+		{
+			Kit A, B;
+			Begin(A, With);
+			Begin(B, Without);
+			Check(A.HasWreckRows() && !B.HasWreckRows(), "the recipe asks for it, one without its rows does not", "");
+		}
+		Check(Laid(Without, true, false, true) == Laid(Without, false, false), "a kit that can show it, from a recipe without the rows: nothing, to the byte", "");
+		Check(Laid(With, true, true, true) == Laid(With, false, true), "every other burst is as it was, to the byte", "");
+		Check(Laid(With, true, false, true) != Laid(With, true, false, false), "and hers is another", "");
+		const NoFilmRows Older(With);
+		for (const char* Kind : { "bomb250", "bomb500", "torpedo", "boom", "magazine" })
+		{
+			const bool bSide = std::string(Kind) == "torpedo", bEnd = std::string(Kind) == "magazine";
+			Kit::Hulk Ship;
+			Ship.HalfLong = 124.0;
+			Ship.HalfBeam = 16.0;
+			const FxVec At = bSide ? FxVec(30.0, 17.0, 11.0) : FxVec(30.0, 2.0, 20.5);
+			const auto Look = Eye(FxVec(0.0, -650.0, 120.0), FxVec(0.0, 0.0, 40.0));
+			int Most = 0, Blasts = 0, Pieces = 0;
+			double High = 0.0, Low = 1e9, Last = 0.0, Fallen = 0.0, Was = -1.0;
+			bool bThere = true, bOn = true, bLit = true;
+			Kit Fx, Flat;
+			for (Kit* F : { &Fx, &Flat })
+			{
+				if (F == &Fx) Begin(*F, With);
+				else
+				{
+					F->Setup(&Older, +[](void*, double, double) { return 0.0; }, nullptr, 7);
+					F->SetDrawBeyond(4000.0);
+					F->SetFilm(true, true);
+				}
+				F->SetFilmWater(true);
+				F->SetFilmWreck(true);
+				F->Draw(0.0, Look);
+				F->ShipBits(1.0, At, Kind, Ship, bSide ? FxVec(0.0, 1.0, 0.0) : FxVec());
+			}
+			const int Per = Fx.PerPuff();
+			for (double T = 1.0; T < 26.0; T += 1.0 / 30.0)
+			{
+				const int N = Fx.Draw(T, Look);
+				Most = std::max(Most, N);
+				if (N > 0) Last = T - 1.0;
+				int Now7 = 0, Now8 = 0;
+				for (int I = 0; I < N; ++I)
+				{
+					const float* Told = Fx.Films().data() + static_cast<size_t>(I) * Kit::FilmTold;
+					const int Shows = static_cast<int>(std::lround(Told[0]));
+					if (Shows != 7 && Shows != 8) continue;
+					(Shows == 7 ? Now7 : Now8)++;
+					bThere &= Told[1] >= 0.0f && Told[1] <= static_cast<float>(Shows == 7 ? Kit::DebrisFrames - 1 : Kit::WreckKinds * Kit::WreckPoses);
+					bLit &= std::fabs(Told[2]) <= 1.0f && Told[3] >= 0.0f && std::fabs(Told[2]) + Told[3] <= 1.001f;
+					FxVec Mid;
+					for (int K = 0; K < Per; ++K) Mid = Mid + Fx.Points()[static_cast<size_t>(I * Per + K)] * (1.0 / Per);
+					if (Shows == 7 && !bEnd)
+					{
+						bOn &= Told[1] >= static_cast<float>(Was);
+						Was = Told[1];
+					}
+					if (Shows == 8)
+					{
+						High = std::max(High, Mid.Z);
+						Low = std::min(Low, Mid.Z);
+						Fallen = T - 1.0;
+					}
+				}
+				Blasts = std::max(Blasts, Now7);
+				Pieces = std::max(Pieces, Now8);
+			}
+			int Before = 0;
+			bool bFlat = true;
+			for (double T = 1.0; T < 5.0; T += 1.0 / 15.0)
+			{
+				const int N = Flat.Draw(T, Look);
+				Before = std::max(Before, N);
+				for (int I = 0; I < N; ++I) bFlat &= Flat.Films()[static_cast<size_t>(I) * Kit::FilmTold] < 6.5f;
+			}
+			const std::string Named = Kind;
+			Check(Blasts == (bEnd ? 2 : 1) && Pieces >= 2 && Pieces <= (bEnd ? 16 : 7), (Named + ": one filmed blast and a few great pieces").c_str(), Said("%d and %d, %d of the kit's pieces in all, %d as flat ones", Blasts, Pieces, Most, Before));
+			Check(3 * Most <= Before + 60 && Most >= 4, (Named + ": in far fewer of the kit's pieces").c_str(), "");
+			Check(bThere && bOn && bLit, (Named + ": each shows a picture there is, the blast's from first to last, its light shared out once").c_str(), "");
+			Check(High > 20.0 && High < (bEnd ? 230.0 : 90.0) && Low > -8.0 && Fallen > 2.5 && Fallen < (bEnd ? 16.0 : 9.0), (Named + ": the great ones go up over her deck and are soon down in the sea").c_str(), Said("%.0f m high, lowest %.1f m, the last down after %.1f s", High, Low, Fallen));
+			Check(Last < 24.0, (Named + ": and nothing is left hanging").c_str(), Said("%.0f s", Last));
+			Check(bFlat && Before >= 25, (Named + ": rows without a film are flat pieces as before").c_str(), "");
+		}
 	}
 
 	void PartBits(const JsonRecipe& Without, const JsonRecipe& With)
@@ -342,8 +447,8 @@ namespace
 	int Source(const std::string& Root)
 	{
 		std::printf("C. the scene's side\n");
-		std::string Battle, Stage, Looks, Sea;
-		if (!ReadText(Root + "/Battle/AirBattle.cpp", Battle) || !ReadText(Root + "/Battle/AirStage.cpp", Stage) || !ReadText(Root + "/Battle/ShipLooks.cpp", Looks) || !ReadText(Root + "/Battle/SeaBattle.cpp", Sea))
+		std::string Battle, Stage, Looks, Sea, Kit, Content;
+		if (!ReadText(Root + "/Effects/BattleEffects.cpp", Kit) || !ReadText(Root + "/../../Tools/build_content.py", Content) || !ReadText(Root + "/Battle/AirBattle.cpp", Battle) || !ReadText(Root + "/Battle/AirStage.cpp", Stage) || !ReadText(Root + "/Battle/ShipLooks.cpp", Looks) || !ReadText(Root + "/Battle/SeaBattle.cpp", Sea))
 		{
 			std::printf("FAIL: no source at %s\n", Root.c_str());
 			return 1;
@@ -358,6 +463,11 @@ namespace
 		const size_t Ticks = Stage.find("void AAirStage::Advance("), Rocks = Stage.find("RockShips(Now);", Ticks), Moved = Stage.find("MoveShip(Pair.Value, Now);", Ticks);
 		Check(Ticks != std::string::npos && Rocks != std::string::npos && Moved != std::string::npos && Rocks < Moved, "she is rocked before she is laid", "");
 		Check(Times(Looks, "Bits(Lie, Effects, ") == 2, "her looks' bursts and a torpedo's column throw it", "");
+		// (item 173: the sheet and who reads it. 56 pictures eight to a row, and under them, from row 28 of the pieces' own
+		// grid, 32 poses to a row)
+		using Fx = TheaterFx::Battle;
+		Check(Fx::DebrisFrames == 56 && Fx::WreckPoses == 32 && Fx::WreckKinds == 4 && Content.find("float Across = bPiece ? 32.0 : 8.0;") != std::string::npos && Content.find("min(One + 1.0, 55.0)") != std::string::npos && Content.find("float Down = bPiece ? 28.0 : 0.0;") != std::string::npos, "M_SeaFilm's text and the kit agree on the sheet of debris", "");
+		Check(Times(Content, "sea_film_sheet(\"T_ShipDebris\", \"ship_debris\", \"make_sheet.sh\")") == 1 && Times(Content, "parameter_name=\"Wreck\"") == 1 && Times(Kit, "K2_GetTextureParameterValue(TEXT(\"Wreck\"))") == 1 && Times(Kit, "Core.SetFilmWreck(bWreck);") == 1, "and it is asked for by its name before a piece shows it", "");
 		return Failures ? 1 : 0;
 	}
 }
@@ -387,6 +497,7 @@ int main(int Count, char** Given)
 		return 1;
 	}
 	PartBits(Without, With);
+	PartFilmed(Without, With);
 	std::printf("%d failed\n", Failures);
 	return Failures ? 1 : 0;
 }

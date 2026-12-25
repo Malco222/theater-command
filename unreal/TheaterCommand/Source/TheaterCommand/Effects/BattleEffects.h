@@ -403,7 +403,10 @@ public:
 	 * flames burn, for review pictures.
 	 * bWater: the columns of water that shells, bombs and torpedoes throw up are moving pictures too, of a simulated column of
 	 * drops (TheaterFx::Battle::SetFilmWater): the mesh takes M_SeaFilm, which draws all that M_SeaFire does, and reads a sheet
-	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before. */
+	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before.
+	 * A recipe whose ship_bits have film_m rows has M_SeaFilm too, whatever bWater says: what a blow throws off a ship is then
+	 * a film of a simulated blast and a few great pieces turning over (TheaterFx::Battle::SetFilmWreck), out of the material's
+	 * sheet Wreck. An M_SeaFilm made before it had that sheet: a log line, and the flat pieces as before. */
 	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
@@ -415,7 +418,11 @@ public:
 	 * scene has. They burn as pictures while tc.Battle.LandFire or tc.Battle.AirFire is 1, read at each Tick, so one fight can
 	 * be drawn both ways; while it is 0 the scene draws and costs what it did. Without the material (Tools/build_content.sh
 	 * with TC_REBUILD=M_LandFire,M_AirFire) a log line, once, and the fires as before. Not together with SetFilm.
-	 * "-TheaterFilmGain=" is how brightly they burn, for review pictures. */
+	 * "-TheaterFilmGain=" is how brightly they burn, for review pictures.
+	 * On land shells and bombs that burst in the ground are moving pictures too while tc.Battle.ShellFilm is 1, whichever
+	 * way the fires burn: one of two films of a simulated burst (TheaterFx::Battle::SetFilmBursts; Tools/land_burst). The
+	 * mesh then wears M_LandFilm, which draws all that M_LandFire does. Without it (TC_REBUILD=M_LandFilm) a log line, once,
+	 * and the bursts as before. */
 	enum class EFilmFires : uint8 { None, Land, Air };
 	void OfferFilmFires(EFilmFires Which);
 	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
@@ -501,9 +508,11 @@ private:
 	bool bFilmInk = false; // (Ink is M_SeaFire's or M_SeaFilm's: SetFilm)
 	float SoftMetres = 0.0f; // (SetSoftContact's, while it is on)
 	EFilmFires FilmFires = EFilmFires::None; // (OfferFilmFires: which this scene has)
-	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's or M_AirFire's)
+	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)
 	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
-	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, before each frame the kit draws)
+	bool bFilmBursts = false, bNoFilmBursts = false; // (the same for a land battle's shell bursts: Ink is M_LandFilm's)
+	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts; } // (Ink reads pictures, so the mesh must have their places)
+	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, tc.Battle.ShellFilm, before each frame the kit draws)
 	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)
 	UMaterialInterface* PlainInk() const; // (what the mesh wears without pictures)
 	static constexpr int32 MostLamps = TheaterFx::Battle::MostLamps;

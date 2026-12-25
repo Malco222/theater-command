@@ -3893,6 +3893,24 @@ void AAirStage::TearCaps(UTexture2D* Lace)
 	SeaInk->SetScalarParameterValue(TEXT("CapNearKeep"), 1.0f);
 }
 
+bool AAirStage::SameWaves(UMaterialInstanceDynamic* To) const
+{
+	if (!To || !SeaInk || !SeaRipples)
+	{
+		return false;
+	}
+	To->SetTextureParameterValue(TEXT("Ripples"), SeaRipples);
+	for (const TCHAR* Name : { TEXT("SwellA"), TEXT("SwellB"), TEXT("ChopA"), TEXT("ChopB"), TEXT("RippleA"), TEXT("RippleB"), TEXT("SkyColour"), TEXT("SkyHigh") })
+	{
+		To->SetVectorParameterValue(Name, SeaInk->K2_GetVectorParameterValue(Name));
+	}
+	for (const TCHAR* Name : { TEXT("SkyTilt"), TEXT("SkyTiltFall"), TEXT("SkyBend"), TEXT("FarDepth"), TEXT("FarLean") })
+	{
+		To->SetScalarParameterValue(Name, SeaInk->K2_GetScalarParameterValue(Name));
+	}
+	return true;
+}
+
 void AAirStage::AirWaves()
 {
 	const FLinearColor ReadA = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamA")) : FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);

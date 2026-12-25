@@ -14,6 +14,7 @@
 //          11 cut stone: a coping, a row of slabs      12 wood, one plank or beam   13 sacking        14 cut stone, one block
 //          15 lime render: rain-streaked, chipped to its undercoat, no clay under it                  16 wood that lies level
 //          17 loose stuff: ash, dust, dug earth, a few stones and bits of brick in it
+//          18 a wattle fence from afar: rods woven in and out of stakes
 // It says what paint lies there (Paint, in the vertex colours' own numbers), how the face leans (Lean, added to the mesh's
 // facing: the field's east, north and up) and how dull it is (Rough, times the ink's own).
 // The pictures are Tools/land_look/make_wall_textures.py's: T_LandStone (Stone) and T_LandDaub (Daub).
@@ -125,7 +126,7 @@ struct LandWallFns
 	{
 		float What = floor(Code * 31.875f), Said = Code > 0.99f ? 0.0f : 1.0f;
 		float Lime = Is(What, 0.0f), Coat = Is(What, 15.0f), Field = Is(What, 1.0f), Block = Is(What, 2.0f), Brick = Is(What, 3.0f), Slate = Is(What, 4.0f), Tile = Is(What, 5.0f);
-		float Thatch = Is(What, 6.0f), Lying = Is(What, 16.0f), Wood = Is(What, 12.0f) + Lying, Hewn = Is(What, 14.0f), Board = Is(What, 7.0f) + Wood, Char = Is(What, 8.0f), Loose = Is(What, 17.0f), Broken = Is(What, 9.0f) + Loose, Sett = Is(What, 10.0f), Cut = Is(What, 11.0f) + Hewn, Sack = Is(What, 13.0f);
+		float Thatch = Is(What, 6.0f), Lying = Is(What, 16.0f), Wood = Is(What, 12.0f) + Lying, Hewn = Is(What, 14.0f), Board = Is(What, 7.0f) + Wood, Char = Is(What, 8.0f), Loose = Is(What, 17.0f), Broken = Is(What, 9.0f) + Loose, Sett = Is(What, 10.0f), Cut = Is(What, 11.0f) + Hewn, Sack = Is(What, 13.0f), Wattle = Is(What, 18.0f);
 		// (one plank or one block: its grain and no joints)
 		float Many = 1.0f - Wood - Hewn;
 		// (snow lies on it: nothing of it shows)
@@ -169,8 +170,8 @@ struct LandWallFns
 		float2 Run = Two(0.3125f * (1.0f + 5.0f * Thatch + 4.6f * Board + 1.3f * Broken + 0.9f * (Slate + Tile + Cut)), 0.3125f * (1.0f - 0.68f * Thatch - 0.70f * Board + 1.3f * Broken + 0.9f * (Slate + Tile + Cut)));
 
 		// What is laid piece by piece: how long and how high a piece is, its bond, its joint.
-		float High = 0.075f * Brick + 0.125f * Slate + 0.155f * Tile + 3.1f * Board + 0.115f * Sett + 40.0f * Cut + (Lime + Coat + Field + Block + Thatch + Char + Broken + Sack);
-		float Long = 0.235f * Brick + 0.21f * Slate + 0.17f * Tile + 0.205f * Board + 0.15f * Sett + 0.92f * Cut + (Lime + Coat + Field + Block + Thatch + Char + Broken + Sack);
+		float High = 0.075f * Brick + 0.125f * Slate + 0.155f * Tile + 3.1f * Board + 0.115f * Sett + 40.0f * Cut + (Lime + Coat + Field + Block + Thatch + Char + Broken + Sack + Wattle);
+		float Long = 0.235f * Brick + 0.21f * Slate + 0.17f * Tile + 0.205f * Board + 0.15f * Sett + 0.92f * Cut + (Lime + Coat + Field + Block + Thatch + Char + Broken + Sack + Wattle);
 		float Gap = 0.0055f * Brick + 0.0025f * Slate + 0.002f * Tile + 0.0045f * Board + 0.009f * Sett + 0.004f * Cut;
 		float Laid = Brick + Slate + Tile + Board + Sett + Cut;
 		// (boards stand side by side, each broken off at its own height; the others lie in rows, each row on its own from the last)
@@ -243,6 +244,11 @@ struct LandWallFns
 		// Sacking: its weave, seen close by, earth rubbed into it.
 		float Weave = sin(Uv.x * 785.0f) * sin(Uv.y * 785.0f) * saturate(1.4f - 360.0f * max(Foot.x, Foot.y));
 		Paint = Mixed(Paint, Own * (1.0f + Speak * (0.55f * Fine + 0.40f * Cloud + 0.10f * Weave)), Sack);
+		// Wattle: each rod its own tone, round, dark where the next one lies on it, and now before a stake, now behind it.
+		float Rod = Uv.y / 0.071f, RodOf = floor(Rod), InRod = 2.0f * Part(Rod) - 1.0f, Bay = Uv.x / 0.514f;
+		float Weft = sin(3.14159265f * (Bay + RodOf)), Clear = saturate(1.35f - 16.0f * Foot.y);
+		float3 Woven = Own * (1.0f + Speak * (0.45f * Fine + 0.30f * Cloud + Clear * (0.52f * (Lot(RodOf, 41.0f) - 0.5f) + 0.17f - 0.62f * InRod * InRod + 0.20f * Weft)));
+		Paint = Mixed(Paint, Woven, Wattle);
 		// Broken stuff: stones of three sizes thrown down one over the other, dust and crumbs between them; each tipped its own
 		// way, light on its broken edge, dark under it. (Seen from so far that they are no wider than the pixel: their mean.)
 		float2 Tipped = Two(0.0f, 0.0f);
@@ -291,8 +297,8 @@ struct LandWallFns
 		Right = Right + Told * ((Odd - 0.5f) * (0.10f * Brick + 0.16f * Lapped + 0.18f * Board + 0.12f * Sett) + Sett * 1.5f * (InCol - 0.5f) * abs(InCol - 0.5f) * 2.0f);
 		Up = Up + Told * ((Tone - 0.5f) * (0.08f * Brick + 0.12f * Lapped + 0.10f * Sett) - 0.05f * Lapped + Sett * 1.5f * (InRow - 0.5f) * abs(InRow - 0.5f) * 2.0f);
 
-		Right = Right + Tipped.x;
-		Up = Up + Tipped.y;
+		Right = Right + Tipped.x + Wattle * Clear * 0.35f * cos(3.14159265f * (Bay + RodOf));
+		Up = Up + Tipped.y + Wattle * Clear * 0.9f * InRod;
 		float Was = Right;
 		Right = lerp(Right, Up, Across);
 		Up = lerp(Up, Was, Across);

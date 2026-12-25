@@ -542,9 +542,8 @@ namespace SeaShow
 	 * heavy shell (300 mm and up) that strikes her and each bomb that bursts close aboard her (within CloseAboard of her side).
 	 * Its rate falls to nothing over 10 to 30 minutes, and stops where she goes down (her oil on the sea is then her slick).
 	 * Its numbers are hashed from the battle's seed, her key and the hole's number on her (Hashed): the show draws nothing for
-	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). This
-	 * round records it only, read only (Show::OilLeaks): the lane that lays it on the sea is the effects thread's sea_leak and
-	 * the scene's DrawMarks, the next round, behind a switch of its own that nothing reads yet.
+	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). It is
+	 * read only (Show::OilLeaks): Battle/SeaOil lays it on the sea, under -TheaterSeaOil=1 (row "seaoil").
 	 */
 	struct OilLeak
 	{
@@ -558,8 +557,14 @@ namespace SeaShow
 		double Life = 600.0; // seconds it runs, falling to nothing: 600 to 1,800
 		double Until = -1.0; // battle time it stopped short: she went down (below 0: it runs its life out)
 		/** Its rate at battle time T: 0 before she is holed, Rate0 as she is, falling smoothly (as the square of the share of
-		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. */
-		double RateAt(double T) const;
+		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. (Here whole: Battle/SeaOil needs no more of the show) */
+		double RateAt(double T) const
+		{
+			// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
+			if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
+			const double Left = 1.0 - (T - From) / Life;
+			return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
+		}
 		/** Its Rate0 and Life from the hash of Seed, Ship, Hole and What (the rest left as it is): a torpedo's hole 0.6 to 1,
 		 * a heavy shell's 0.2 to 0.45, a bomb's close aboard 0.1 to 0.3; each 600 to 1,800 s. */
 		static void Hashed(uint64_t Seed, OilLeak& Leak);
@@ -910,7 +915,7 @@ namespace SeaShow
 		/** Where ships went down: her wreckage, boats and rafts; her oil; her men in the water. */
 		const std::vector<FloatOut>& Floats() const { return OutFloats; }
 		const std::vector<SlickOut>& Slicks() const { return OutSlicks; }
-		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only, nothing draws them yet. */
+		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only (Battle/SeaOil lays it). */
 		const std::vector<OilLeak>& OilLeaks() const { return Leaks; }
 		/** Whether the show keeps its OilLeaks (true, as made). The cloud test plays a battle without them too and holds the
 		 * two to one show, ship for ship and effect for effect: the record moves nothing and draws nothing. */

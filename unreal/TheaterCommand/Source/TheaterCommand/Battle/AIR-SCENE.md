@@ -4711,3 +4711,55 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, as a bomb strikes, torn planking wheeling up through the smoke and falling into the sea beside her; as a torpedo strikes, her whole length leaning slowly
    away and back, her red bottom showing on the high side. Wrong: a ship that jumps from one lie to another, one that rocks like a toy boat, flames that
    stand in the air beside a deck that has rolled from under them, pieces that hang in the sky, or fewer pictures a second than with both switched off.
+172. **The target city on streets of its own** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw", and "realistic like I'm
+   watching a World War II movie"). From the bomb sight and from the formation the town was a sheet of corduroy: within a quarter every street ran the same way, as far
+   apart as the next, with one house drawn over and over along it, up to a kilometre without a corner. Now each quarter is cut into streets and
+   blocks (Battle/AirTownPlan.h: a net of polygons halved again and again, crooked by a few degrees, each half a block as long and as deep as its kind is) and every
+   block is something: closed rows round a yard, rows of small houses with their gardens, houses in gardens of their own, works with saw-toothed halls, chimneys and yards,
+   allotments, a square with a church, a school with its playground, a football ground, a green. The old town keeps its crooked lanes. Houses face their own street
+   and differ in roof, width and height; behind them lie gardens, sheds and trees (Battle/AirLandTown.inl, a part of AirLand.cpp's painter).
+   - The plan of Bremen is as it was: river, walls, station, docks, parks, main roads and railways lie where they lay; the streets go round them. A bomb finds there what it
+     found before 94 times in a hundred (the town is ragged at its edge now).
+   - The station has platforms and tracks, the airfield worn grass, a runway, a track round it and hangars, the river meadows ditches and willows.
+   - In Asia a town wears what that country's villages wear: grey tile in Japan, iron and palm in the south (AirLandClimate's roofs). It wore German red.
+   - The coarse pictures (8 and 24 m a point) are as light as the sharp one over the same ground, in winter and in summer: the seam round the sharp picture was a step of up to
+     a third before.
+   - A bridge is painted 2.4 m high instead of 8: a fire takes whatever stands 3 m high for a house (AirCityHouses) and could burn its way out over the river on it.
+   - It costs nothing: painted as fast as before (Bremen's 4 km at 4 m in 0.3 s on four threads, both), the streets laid in 0.05 to 0.1 s more, all of it off the
+     game's thread, and no more texels on the chip.
+   Off: -TheaterAirOldTown (the rows as before, every picture to the byte). TC_REBUILD: nothing. New content: none.
+   The log: "Air battle ground: the town has streets of its own: 11376 blocks, 191 squares, 248 schools, 796 works among them" (Bremen's; other numbers elsewhere).
+   Tests: Tools/air_ground/run.sh (air_town_test: the net of streets by itself; Bremen and a made-up town against the older painter: how often a square of town repeats itself, 0.40
+   before and 0.21 now; what a bomb finds; nothing in the river; the coarse pictures' light; the same bytes with g++ and clang++; and air_ground_test, every older picture to the
+   byte), air_city_burn_test and air_bomb_ride_test, which now play over the new town. Picture 28 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen from the bomb run on, a city like a wartime reconnaissance photograph: no two blocks alike, streets that bend, long shadows off tall houses, factories
+   by the railways, green gaps. Wrong: a sheet of one pattern, a square seam where the sharp picture ends, houses or a church standing in the river, white or grey blocks without
+   houses in the middle of the town, a flicker in the houses as the camera moves (finer pattern than before: then say so, the cure lies in the picture's smaller copies), or the raid's
+   opening standing still longer than with the switch off.
+173. **What a blow tears off a ship, as a film; and smoke that thins away** (release 2, 25 December 2026; the owner, of the clips of struck ships: "The debris doesn't look good" and "The
+   smoke shouldn't just disappear"). What was wrong with item 171's pieces: each was a flat scrap, all much of a size and nearly black, so together they hung over the ship like
+   confetti, the rafts looked like combs, and a white column under every one stood along her side like a row of teeth. Real wreckage is thousands of fragments, most too small to
+   have a shape, thrown fast, stopped by the air within a second, and only a few great pieces.
+   - **the blast** (`Tools/ship_debris`: debris.cpp, sheet.py, make_sheet.sh; T_ShipDebris.png, 4096 by 4096): 6,500 fragments thrown out of a deck by numbers, each slowed by its size,
+     tumbling and blurred by its speed, the hot ones drawing ragged arcs of smoke that the air stirs, rendered lit from three sides, 56 pictures over 7.5 s. In the game it is one
+     piece that shows the film (Bit::Film 7), as wide as the recipe's film_m says: 96 to 122 m for a thousand-pound bomb.
+   - **the great pieces** (Film 8): a sheet of deck on its beams, a bent plate, a length of catwalk, splintered timbers, modelled and rendered in 32 poses each. Three to seven to a
+     blow, 2.4 to 8.5 m long, they turn over, go up over her mast and are down in the sea within seven seconds. At most two of them throw up water, low and broad; the
+     others only beat the sea white, and the small ones patter down round her.
+   - It costs less: a bomb 12 to 16 of the kit's 3,000 pieces where item 171's took 190 to 260, a magazine 33 for 550. They have dice of their own: every other burst is as it was, to
+     the byte.
+   - **the smoke** (the sea battles' work, SEA-STRUCK.md; the rows thins, spreads and wound of battle-fx-air-struck.json): the hole a bomb or a torpedo leaves smokes on for the better
+     part of a minute, thick and dark at first and with fire in it, thinner and paler as it burns down; the burst's cloud keeps its foot on it, leans with the wind, spreads and thins to
+     nothing. Before, the cloud let go of the deck after four seconds and went out as a whole.
+   - The fireball on a deck no longer flings out small puffs of its own: they went black at once and hung beside it like cotton.
+   It needs M_SeaFilm made again (TC_REBUILD=M_SeaFilm brings in the new sheet): with an older one the log says "no sheet of a ship's debris in this material" and item 171's flat pieces fly.
+   M_SeaFilm is now taken whenever the recipe has a film_m row, with the row splashfilm off too (then without its columns of water).
+   Off: -TheaterAirNoShipDebris (no debris at all, as before item 171). New content: T_ShipDebris.png; battle-fx-air-shipbits.json and battle-fx-air-struck.json are changed.
+   The log: "Battle effects: fires and their smoke from the filmed sheet (M_SeaFilm, and the columns of water from theirs, and a ship's debris from its own)".
+   Tests: air_ship_rock_test, part B2 (each kind of blow: one blast, how many great pieces, how high and how long they fly, that each shows a picture there is, nothing left
+   hanging; a kit without the sheet or a recipe without film_m as before) and its --source part (the material and the kit agree on the sheet); Tools/battle_fire/chip_check.py sea.
+   Clip 29 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, as a bomb strikes, brown dust and splinters bursting out of the deck in a star of ragged arcs that rain down within five seconds, two or three great pieces wheeling
+   over it; afterwards smoke that stays on the deck where it burns and drifts off paler and paler. Wrong: a square edge or a hard rim round the burst, pieces that are white, black or
+   transparent all over, a picture of flames or water where debris should be (the sheet is not the one the kit thinks), brown bursts in front of a torpedo's water, a cloud that goes out at once,
+   or fewer pictures a second than with -TheaterAirNoShipDebris.

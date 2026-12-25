@@ -7201,7 +7201,16 @@ namespace LandHouse
 				const double Ae = 0.5 * Pi - std::atan2(P.SinP, P.CosP); // (the eaves' roll: from the slope's normal round to the level)
 				const double Qw = (P.Bh + P.R) / P.CosP;                  // (the underside back to the wall)
 				// (the butts' rise dies away toward the verges, the roll round them smooth)
-				auto Lift = [&](double X, double Q, double Fr) { return 0.01 * Noise(X / 0.4, Q / 0.3, P.S.Key ^ 0x57A3) + Lip * Fr * Smooth(Xt, Xt - 0.35, std::fabs(X)); };
+				// ("wallwork": laid by hand, bundle by bundle: each course's line wanders and jags, its butts proud in one stretch and
+				// combed flat in the next, so that no line can be followed along the roof)
+				auto Proud = [&](double X, double Q) { return P.S.bWork ? 0.08 + 1.15 * Smooth(0.42, 0.78, Noise01(X / 0.75, 3.1 * std::floor(Q * NQ / Qt + 0.5), P.S.Key ^ 0x57A8)) : 1.0; };
+				auto Line = [&](int I, int J, int Sd) {
+					const double Q = Qt * I / NQ;
+					if (!P.S.bWork || I <= 0 || I >= NQ) return Q;
+					const double X = -Xt + 2.0 * Xt * J / NX;
+					return Q + (0.075 * Noise(X / 1.5, 1.7 * I + 40.0 * Sd, P.S.Key ^ 0x57A9) + 0.045 * (Unit(Hash(P.S.Key ^ 0x57AA, static_cast<uint64_t>((I * 256 + J) * 2 + (Sd > 0)))) - 0.5)) * Smooth(Xt, Xt - 0.35, std::fabs(X));
+				};
+				auto Lift = [&](double X, double Q, double Fr) { return 0.01 * Noise(X / 0.4, Q / 0.3, P.S.Key ^ 0x57A3) + Lip * Fr * Proud(X, Q) * Smooth(Xt, Xt - 0.35, std::fabs(X)); };
 				for (int Sd = -1; Sd <= 1; Sd += 2)
 				{
 					const V3 Nr = RoofN(P, Sd), Dn{ 0.0, Sd * P.CosP, -P.SinP }, Ho{ 0.0, static_cast<double>(Sd), 0.0 };
@@ -7217,13 +7226,14 @@ namespace LandHouse
 						for (int J = 0; J < NX; ++J)
 						{
 							const double X0 = -Xt + 2.0 * Xt * J / NX, X1 = -Xt + 2.0 * Xt * (J + 1) / NX;
-							const V3 A0 = RoofAt(P, Sd, X0, Q0, Lift(X0, Q0, 0.0)), A1 = RoofAt(P, Sd, X1, Q0, Lift(X1, Q0, 0.0));
-							const V3 A2 = RoofAt(P, Sd, X1, Q1, Lift(X1, Q1, F1)), A3 = RoofAt(P, Sd, X0, Q1, Lift(X0, Q1, F1));
-							B.Quad(A0, A1, A2, A3, Straw(X0, Q0), Straw(X1, Q0), Straw(X1, Q1), Straw(X0, Q1), Nr);
+							const double Qa = Line(I, J, Sd), Qb = Line(I, J + 1, Sd), Qc = Line(I + 1, J + 1, Sd), Qd = Line(I + 1, J, Sd);
+							const V3 A0 = RoofAt(P, Sd, X0, Qa, Lift(X0, Qa, 0.0)), A1 = RoofAt(P, Sd, X1, Qb, Lift(X1, Qb, 0.0));
+							const V3 A2 = RoofAt(P, Sd, X1, Qc, Lift(X1, Qc, F1)), A3 = RoofAt(P, Sd, X0, Qd, Lift(X0, Qd, F1));
+							B.Quad(A0, A1, A2, A3, Straw(X0, Qa), Straw(X1, Qb), Straw(X1, Qc), Straw(X0, Qd), Nr);
 							if (I + 1 < NQ)
 							{
-								const V3 B2 = RoofAt(P, Sd, X1, Q1, Lift(X1, Q1, 0.0)), B3 = RoofAt(P, Sd, X0, Q1, Lift(X0, Q1, 0.0));
-								const Col Ca = Scaled(Straw(X0, Q1), 0.84), Cb = Scaled(Straw(X1, Q1), 0.84);
+								const V3 B2 = RoofAt(P, Sd, X1, Qc, Lift(X1, Qc, 0.0)), B3 = RoofAt(P, Sd, X0, Qd, Lift(X0, Qd, 0.0));
+								const Col Ca = Scaled(Straw(X0, Qd), 0.84), Cb = Scaled(Straw(X1, Qc), 0.84);
 								B.Quad(A3, A2, B2, B3, Ca, Cb, Cb, Ca, Dn);
 							}
 							// (its straws combed down: long thin wisps lying along the slope, paler and darker)
@@ -8665,7 +8675,11 @@ namespace LandHouse
 				for (int I = 0; I < NQ; ++I) Cum[static_cast<size_t>(I) + 1] = Cum[static_cast<size_t>(I)] + 1.0 + 0.4 * (Unit(Hash(P.S.Key ^ 0x57C0, static_cast<uint64_t>(I))) - 0.5);
 				for (int I = 0; I <= NQ; ++I) En[static_cast<size_t>(I)] = (Eb - Er) * Cum[static_cast<size_t>(I)] / Cum[static_cast<size_t>(NQ)];
 				// (each butts' line: its own E at each place round the roof; the slopes' top and the eaves' roll stay true)
-				auto Ec = [&](int I, size_t K) { return En[static_cast<size_t>(I)] + (I > 0 && I < NQ ? 0.035 * Noise(Shape[K].U / 1.3, 1.7 * I, P.S.Key ^ 0x57C1) : 0.0); };
+				// ("wallwork": laid by hand, bundle by bundle: the line wanders twice as far and jags, and its butts stand proud in
+				// one stretch and lie combed flat in the next, so that no line can be followed round the roof)
+				auto Jag = [&](int I, size_t K) { return P.S.bWork ? 0.045 * Noise(Shape[K].U / 2.1, 2.3 * I, P.S.Key ^ 0x57C6) + 0.05 * (Unit(Hash(P.S.Key ^ 0x57C7, static_cast<uint64_t>(I) * 4096 + K)) - 0.5) : 0.0; };
+				auto Proud = [&](int I, size_t K) { return P.S.bWork ? 0.08 + 1.15 * Smooth(0.42, 0.78, Noise01(Shape[K].U / 0.75, 3.1 * I, P.S.Key ^ 0x57C8)) : 1.0; };
+				auto Ec = [&](int I, size_t K) { return En[static_cast<size_t>(I)] + (I > 0 && I < NQ ? 0.035 * Noise(Shape[K].U / 1.3, 1.7 * I, P.S.Key ^ 0x57C1) + Jag(I, K) : 0.0); };
 				// (how far a place on a ring at an inset is from the nearest hip, as a share of the butts' rise kept)
 				auto HipOf = [&](const V3& Pt, double Inset) {
 					const double Ha = P.Ex - Inset, Hb = P.Ey - Inset, Hr = std::clamp(std::min(P.Rc, Hb - 0.02), 0.0, P.Rc);
@@ -8686,11 +8700,11 @@ namespace LandHouse
 					{
 						const RingPt& Rp = Qi[K];
 						const double E = Ec(I, K) + Dn, Hf = HipOf(Rp.P, Si);
-						const double Fk = bPer && I + 1 <= NQ ? Fr * Dn / std::max(0.05, Ec(I + 1, K) - Ec(I, K)) : Fr;
+						const double Fk = (bPer && I + 1 <= NQ ? Fr * Dn / std::max(0.05, Ec(I + 1, K) - Ec(I, K)) : Fr) * Proud(bPer ? I + 1 : I, K);
 						const V3 Nn = SlopeN(P, Rp.H), Dw = Rp.H * P.CosP - Up * P.SinP;
 						const V3 At_ = Rp.P + Rp.H * ((E - En[static_cast<size_t>(I)]) * P.CosP) + V3{ 0.0, 0.0, TopZ(P, (Eb - E) * P.CosP) } + Nn * Lift(Rp.U, E, Fk, Hf);
 						const Col C = StrawAt(P, Rp.U, E, Rp.H, true);
-						Out.push_back(B.Vert(At_, bButt ? Norm(Nn + Dw) : Nn, Scaled(C, bButt ? 0.93 : 1.0 - Shadow * Hf)));
+						Out.push_back(B.Vert(At_, bButt ? Norm(Nn + Dw) : Nn, Scaled(C, bButt ? 0.93 : 1.0 - Shadow * Hf * std::min(1.0, Proud(I, K)))));
 					}
 				};
 				std::vector<uint32_t> Va, Vm, Vb, Vc, Vd;
@@ -8740,7 +8754,7 @@ namespace LandHouse
 							const double Fb = std::min(0.97, Fa + Ln);
 							const V3 H = Norm(Shape[K].H + (Shape[J].H - Shape[K].H) * A);
 							const double E0 = Lerp(Ec(I, K), Ec(I, J), A), E1 = Lerp(Ec(I + 1, K), Ec(I + 1, J), A);
-							const double Hf = HipOf(Q0[K].P + (Q0[J].P - Q0[K].P) * A, S0);
+							const double Hf = HipOf(Q0[K].P + (Q0[J].P - Q0[K].P) * A, S0) * Lerp(Proud(I + 1, K), Proud(I + 1, J), A);
 							auto Pt = [&](double Fq) {
 								const V3 Pa = Q0[K].P + (Q0[J].P - Q0[K].P) * A, Pb = Q1[K].P + (Q1[J].P - Q1[K].P) * A;
 								const double E = E0 + (E1 - E0) * Fq, Enm = En[static_cast<size_t>(I)] + (En[static_cast<size_t>(I) + 1] - En[static_cast<size_t>(I)]) * Fq;

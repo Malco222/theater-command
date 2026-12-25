@@ -124,6 +124,10 @@ public:
 	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). An air battle comes to it through AirWaves,
 	 * below. Never called, as by Pearl Harbor and Midway, or with a sea made before it: the whitecaps as ever. */
 	void TearCaps(UTexture2D* Lace);
+	/** What lies on this sea told how it moves and what it mirrors (the sea battle's oil, Battle/SeaOilInk.inl): the picture of its
+	 * ripples, the six vectors it is read by, how the waves fold far off and the sky in them, by the names M_StageSea has for them.
+	 * False, and To as it was, where the sea lies still. */
+	bool SameWaves(UMaterialInstanceDynamic* To) const;
 	/** The breaking waves as an air battle's eye sees them, from the wave tops to a few kilometres up (the air scene's, after Raise;
 	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
 	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */

@@ -8,7 +8,8 @@
 #     Tools/air_ground/run.sh [out folder]          (default ${TMPDIR:-/tmp}/air_ground)
 #
 # What it checks: air_ground_test.cpp's head. AIR_GROUND_ONE=g++ builds the choosing with one compiler only;
-# AIR_GROUND_NO_PAINT=1 leaves out the painter (it builds the air show's files, about a minute).
+# AIR_GROUND_NO_PAINT=1 leaves out the painter (it builds the air show's files, about a minute), AIR_GROUND_NO_TOWN=1 the
+# town on streets of its own (air_town_test.cpp's head; about a minute).
 #
 # data/paint-europe-b519bae2.txt was made by the same test built against b519bae2's own files:
 #     git archive b519bae2 unreal/TheaterCommand/Source/TheaterCommand/Battle unreal/TheaterCommand/Source/TheaterCommand/Effects | tar -x -C <base>
@@ -58,6 +59,36 @@ if [ "${AIR_GROUND_NO_PAINT:-}" != "1" ]; then
     -o "$OUT/air_ground_paint"
   nice -n 10 "$OUT/air_ground_paint" --paint "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirGround/towns.json" \
     "$HERE/data/paint-europe-b519bae2.txt" "$HERE/data/paint-rims-54767a26.txt" | tee "$OUT/paint.txt" || STATUS=1
+fi
+if [ "${AIR_GROUND_NO_TOWN:-}" != "1" ]; then
+  # (the town on streets of its own, AIR-SCENE.md item 172: air_town_test's head; both compilers' words and digests alike)
+  town() {
+    local CC="$1" TAG="$2" EXTRA="$3" F
+    mkdir -p "$OUT/$TAG/town"
+    for F in Battle/AirLandClimate Battle/AirLand Battle/AirFeed Battle/AirShow Battle/AirShowTroops Battle/AirMarks Battle/ShipGuns Battle/AirSky Effects/TheaterFxCore; do
+      echo "$F"
+    done | xargs -P 2 -I{} sh -c "nice -n 10 $CC -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Werror $EXTRA -I'$SRC' -c '$SRC/{}.cpp' -o '$OUT/$TAG/town/'\$(basename {}).o" || return 1
+    nice -n 10 $CC -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Werror $EXTRA -I"$SRC" "$HERE/air_town_test.cpp" "$OUT/$TAG/town/"*.o -o "$OUT/air_town_test_$TAG" -pthread || return 1
+    nice -n 10 "$OUT/air_town_test_$TAG" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirGround/towns.json" "$SRC" > "$OUT/$TAG/town.txt"
+  }
+  BUILT=()
+  for CC in ${AIR_GROUND_ONE:-g++ clang++}; do
+    command -v "$CC" > /dev/null 2>&1 || continue
+    TAG=gcc
+    EXTRA=""
+    if [ "$CC" = "clang++" ]; then TAG=clang; EXTRA="-Wunreachable-code-aggressive"; fi
+    echo "== air_town_test, $CC"
+    if town "$CC" "$TAG" "$EXTRA"; then echo "  ok   the town on its own streets"; else grep "FAIL" "$OUT/$TAG/town.txt" || echo "  FAIL it does not build"; STATUS=1; fi
+    BUILT+=("$TAG")
+  done
+  if [ "${#BUILT[@]}" -eq 2 ]; then
+    if diff "$OUT/gcc/town.txt" "$OUT/clang/town.txt" > "$OUT/town.diff"; then
+      echo "  ok   g++ and clang++ paint the same town"
+    else
+      echo "  FAIL g++ and clang++ paint another town (see $OUT/town.diff)"
+      STATUS=1
+    fi
+  fi
 fi
 if [ "$STATUS" -eq 0 ]; then echo "air_ground: all passed, in $OUT"; else echo "air_ground: FAILED, in $OUT"; fi
 exit $STATUS
