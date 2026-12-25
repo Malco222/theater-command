@@ -810,6 +810,77 @@ Check(static_cast<double>(NearMore + BuiltMore) < 260.0 * Long && static_cast<do
 		Check(Shrunk < 0.12, "from afar what stands in them reaches as far as near by", Fmt("%.2f m off at the most", Shrunk));
 	}
 
+	/** The trial "snowmud": along the vehicles' ways the ground shows through the snow, and it is mud; where nobody went the snow
+	 * lies as it lay; and what lies on the ground (a track's mark) is told the colour that is drawn there. */
+	void CheckSnowMud(const LandField::Field& F, const LandField::Ground& G)
+	{
+		if (!F.Tried("fieldrows") || G.SnowLying() <= 0.3) return;
+		const LandField::Ground::FieldMap Map = G.MapFields();
+		if (Map.Paint.empty()) return;
+		if (!F.Tried("snowmud"))
+		{
+			int Other = 0;
+			for (double Y = 10.0; Y < F.Depth(); Y += 31.0)
+				for (double X = 10.0; X < F.Width(); X += 31.0)
+				{
+					const LandField::Rgb8 A = G.ColourAt(X, Y), B = G.ShownAt(X, Y);
+					Other += A.R != B.R || A.G != B.G || A.B != B.B;
+				}
+			Check(Other == 0 && Map.How[0] == 1.0f, "without \"snowmud\" the snow's surface and what is laid on it are as they were", Fmt("%.0f places told otherwise", static_cast<double>(Other)));
+			return;
+		}
+		// (how near a way each point of the map lies: 2 on a vehicle's own middle, 1 within some 8 metres of anybody's, 0 clear)
+		const auto At = [&Map](double X, double Y) {
+			const int I = static_cast<int>((X - Map.X0) / Map.Metre), J = static_cast<int>((Y - Map.Y0) / Map.Metre);
+			return I < 0 || J < 0 || I >= Map.W || J >= Map.H ? std::numeric_limits<size_t>::max() : static_cast<size_t>(J) * static_cast<size_t>(Map.W) + static_cast<size_t>(I);
+		};
+		std::vector<uint8_t> Near(static_cast<size_t>(Map.W) * static_cast<size_t>(Map.H), 0);
+		for (const LandField::Field::Way& W : F.Ways)
+			for (size_t K = 0; K + 1 < W.Points.size(); ++K)
+			{
+				const double DX = W.Points[K + 1].first - W.Points[K].first, DY = W.Points[K + 1].second - W.Points[K].second, Long = std::hypot(DX, DY);
+				for (double T = 0.0; T <= Long; T += 3.0)
+				{
+					const double X = W.Points[K].first + DX * T / std::max(Long, 1e-9), Y = W.Points[K].second + DY * T / std::max(Long, 1e-9);
+					for (double V = -8.0; V <= 8.0; V += 2.0)
+						for (double U = -8.0; U <= 8.0; U += 2.0)
+							if (const size_t P = At(X + U, Y + V); P < Near.size()) Near[P] = std::max<uint8_t>(Near[P], 1);
+					if (const size_t P = At(X, Y); P < Near.size() && W.HalfWidth > 1.2) Near[P] = 2;
+				}
+			}
+		const auto Luma = [](const LandField::Rgb8& C) { return 0.3 * C.R + 0.59 * C.G + 0.11 * C.B; };
+		double Bare[3] = {}, Dark[3] = {}, Red[3] = {};
+		long Of[3] = {};
+		for (size_t P = 0; P < Near.size(); ++P)
+		{
+			const double X = Map.X0 + (static_cast<double>(P % static_cast<size_t>(Map.W)) + 0.5) * Map.Metre, Y = Map.Y0 + (static_cast<double>(P / static_cast<size_t>(Map.W)) + 0.5) * Map.Metre;
+			if (std::min({ X, Y, F.Width() - X, F.Depth() - Y }) < LandField::Ground::RimFrom + LandField::Ground::RimOver) continue;
+			const LandField::Drawn What = G.At(X, Y).What;
+			if (What != LandField::Drawn::Pasture && What != LandField::Drawn::Crop) continue;
+			const uint8_t* C = &Map.Paint[0][P * 4];
+			const LandField::Rgb8 Own = G.ColourAt(X, Y), Seen = G.ShownAt(X, Y);
+			++Of[Near[P]];
+			Bare[Near[P]] += C[3] / 255.0;
+			Red[Near[P]] += C[0] - C[2];
+			Dark[Near[P]] += Luma(Own) - Luma(Seen);
+		}
+		if (Of[0] < 200 || Of[2] < 200)
+		{
+			std::printf("  the snow: too few places to judge it by (%ld on the vehicles' ways, %ld where nobody went)\n", Of[2], Of[0]);
+			return;
+		}
+		for (int K = 0; K < 3; ++K)
+			if (Of[K] > 0)
+			{
+				Bare[K] /= static_cast<double>(Of[K]);
+				Red[K] /= static_cast<double>(Of[K]);
+				Dark[K] /= static_cast<double>(Of[K]);
+			}
+		std::printf("  the snow: bare %.0f%% on the vehicles' ways, %.0f%% where nobody went; told darker by %.0f and %.0f; %ld and %ld places\n", 100.0 * Bare[2], 100.0 * Bare[0], Dark[2], Dark[0], Of[2], Of[0]);
+		Check(Bare[2] > Bare[0] + 0.15 && Bare[2] < 0.8 && Red[2] > 15.0 && Dark[2] > Dark[0] + 12.0 && Map.How[0] > 1.1f && Map.How[0] < 1.5f,
+			"where vehicles went through the snow it lies in rags and the mud shows between, and a track's mark is told so", Fmt("%.0f%% bare", 100.0 * Bare[2]) + Fmt(", %.0f%% beyond", 100.0 * Bare[0]) + Fmt("; told darker by %.0f", Dark[2]) + Fmt(", %.0f beyond", Dark[0]));
+	}
+
 	// The grass and the corn as slabs of the field (the trial "thickgrass": LandGrass; Brian, 24 December: "like I'm
 	// watching a World War II movie"): each card whole on its picture and seen from both sides, every other thing on the
 	// ground where it was, and no more to draw than the clumps before them though they run half as far again.
@@ -2002,6 +2073,7 @@ int main(int Argc, char** Argv)
 	CheckRiver(F, G);
 	CheckWalls(F, G);
 	CheckBankHoles(F, G);
+	CheckSnowMud(F, G);
 	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
 	// and the ground under it, which keeps its shape and, field by field, its colour.
 	{

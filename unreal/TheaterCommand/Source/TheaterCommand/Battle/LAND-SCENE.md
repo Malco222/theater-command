@@ -598,6 +598,25 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
   hollow (a sunken lane's floor).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
+### Snow torn up into mud (release 2, the row `snowmud`, on as a repair, 25 December)
+Where a battle ran through snow its ground was a flat brown wash from one ridge to the next: every vehicle's way of the whole battle was
+painted as slush on the mesh's points, four metres apart, and a face between them has no edge. A meadow's bare patch was a smooth blob,
+and one that ran over a field's edge was cut off with a ruler, since only the field's side had rows to say where snow lies thin. Now, with
+`fieldrows` in snow:
+- **Where they went is a share, not a colour**: `Ground::SnowMap` lays the vehicles' ways (1) and the men's (0.24), blurred, into the
+  fields' map (`FieldMap::Paint`'s alpha: how much of the snow is gone; its rgb leans to mud) and the mesh's own smear is taken back by the
+  same share (`Spot::Torn`, `Over` in `LandSnow.cpp`). So the mud is drawn at the surface's own fineness and not at the lattice's.
+- **Rags and clods** (`LandRowsChip.inl`, `Laid`; asked for by `How.x` 1.25 in place of 1): the snow's edge breaks in crumbs, sharpest at
+  mud (`Torn`), softer at grass; mud has the thrown soil's clods; a meadow's blades stand out of the snow (T_LandSward's own), the
+  grass between them dark and wet. The rows fade over the last 1.6 m to a field's edge, so no patch ends on a ruled line.
+- **What lies on it asks `Ground::ShownAt`**, not `ColourAt`: the colour with the bared share in it. A track's mark that asked the mesh's
+  colour was a white stripe across mud. `LandBattle.cpp` asks it for `Ruts.Begin` and `FieldMeanPaint`.
+- It adds no triangle. Its price is the surface's: some twenty small sums a dot on snow within about 35 m of the eye (`Fine`). Off, or
+  without `fieldrows` or without snow, every dot and every point is as before.
+- Checked by `CheckSnowMud` in `Tools/land_field` (it needs a file with the vehicles' recorded ways, `normandy-1944.json` with a snow
+  depth: some half of the ground on the ways bare and a seventh beyond, a mark's colour darker there by 47 to 50 of 255).
+- New after a change here: `TC_REBUILD=M_LandFields,M_LandFieldTracks,M_LandFieldsWet,M_LandFieldTracksWet`.
+
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
 
 OFF until Brian has seen it. (Brian, 24 December 2026: "improving the graphics", "Make it look great".) What `LandField` builds
