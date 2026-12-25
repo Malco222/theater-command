@@ -679,6 +679,16 @@ behind them, a hand shorter; what stands on the ground throws its shadow as befo
 `Land battle: under a sun N degrees up the ground's shadow is thrown by M copies of its tiles`. To compare:
 `-TheaterR2Without=lowsunshade`. The evening light of `hours` (suns of 11 to 16 degrees) needs it too.
 
+### Where a limb leaves its trunk (a repair, under the row `filmtrees`; 25 December)
+
+The Mac's pictures showed a soft ring where trunk and fork of a film tree meet: a limb was a pipe whose open end stood out
+of the trunk. In `LandTree.cpp`, for the Near trees' wood only (the far levels are as they were):
+
+- A limb starts inside the trunk and below the fork, swells as it comes out of it, and is at its own thickness a trunk's
+  width further on (`Timber`). A `Crotch` tells `Tube` which wood it leaves: close to it the limb's shading leans to the
+  trunk's, and its lower points are drawn down along it, so the two read as one piece.
+- Bends in limbs of 8 cm and more are rounded (they were from 14 cm). A tree's triangles are as many as before.
+
 ### Rivers (release 2, the row `riverwater`)
 
 OFF until Brian has seen it. (Brian, 23 and 24 December 2026: "the tanks are driving in the
