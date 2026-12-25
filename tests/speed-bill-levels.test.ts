@@ -174,7 +174,7 @@ describe('speed-hidden-nor, the trial of leaving out what is hidden behind other
   it('stands right after speed-straight-nor, once', () => {
     expect(list.filter((n: string) => n === 'speed-hidden-nor')).toHaveLength(1);
     expect(list[list.indexOf('speed-hidden-nor') - 1]).toBe('speed-straight-nor');
-    expect(list).toHaveLength(41);
+    expect(list).toHaveLength(42);
   });
 
   it('flies Normandy as built, with the four settings in turns and a still under each', () => {

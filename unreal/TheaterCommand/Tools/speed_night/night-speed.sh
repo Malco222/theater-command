@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: forty-one pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec; speed-crowns-nor second, its stand-in trio speed-far1-nor, speed-far0-nor, speed-far2-nor, and speed-crowns-pro since 25 Dec 03:58Z, for that night too; speed-crowns2k-nor by its name only; speed-wired-nor since 25 Dec 04:20Z, after speed-hold60-vin, and speed-wiredbill-nor by its name only; speed-hidden-nor since 25 Dec 05:40Z, after speed-straight-nor), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 205 minutes in all (of the far crowns' four Normandy pieces either the one flies or the trio, by what the
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: forty-two pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec; speed-crowns-nor second, its stand-in trio speed-far1-nor, speed-far0-nor, speed-far2-nor, and speed-crowns-pro since 25 Dec 03:58Z, for that night too; speed-crowns2k-nor by its name only; speed-wired-nor since 25 Dec 04:20Z, after speed-hold60-vin, and speed-wiredbill-nor by its name only; speed-hidden-nor since 25 Dec 05:40Z, after speed-straight-nor), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 212 minutes in all (of the far crowns' four Normandy pieces either the one flies or the trio, by what the
 # game has: with the trio 3 minutes more). What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
@@ -91,6 +91,16 @@
 #   speed-wiredbill-nor 7 min  by its name only: the same flight with the engine's bill of the first 12,000 frames (-csvGpuStats and the
 #                            shadow maps' counts), so that stormbill.py says of each stutter in them whether every pass slowed alike
 #                            (the chip as a whole: either reading) or a few passes (the game's own drawing); about 20 MB more on the disk
+#   speed-leanstill-nor 7 min  WHAT THE LEAN STILL MODELS LEAVE OF THE MAC'S MEMORY UNDER A BATTLE (since 25 Dec 06:02Z, after speed-own-nor): the
+#                            whole-game thread's tc.Speed.LeanStill (off as it comes) lets the campaign table's largest still models, the
+#                            ground's tiles and the squares of towns and woods, give Unreal's editing copy of their points back, 96 bytes
+#                            a point. The table lies put away under every battle, so that is memory a battle never uses. speed-wired-nor's
+#                            flight again with the switch on by name (it is read as a model is made), the watcher beside it; memside.py
+#                            beside this script sets the two flights' readings side by side: pages free, wired down and in the compressor
+#                            at the run's middle, pages pressed and written out over the run. RIGHT: the same battle, the same picture,
+#                            more room. Two launches differ by some 150 MB themselves; under that the reader says so. The stutters are
+#                            counted as speed-wired-nor's are: fewer would be the lead worth a second night. A game without the switch
+#                            leaves this piece out, unmarked
 #   speed-lean-gen    6 min  the lean ways of speed-lean-vin in the general's view (Vinnitsa's step run), where the smoke is thickest: the
 #                            day's bills put the fight's extra time beside the smoke's sending there and beside the vehicles' drawing in the film
 #   speed-leaves-vin  7 min  WHAT tc.Speed.StillLeaves GIVES, unbilled, Vinnitsa's step run: "grass" (1), "trees" (2), "both" (3) in turns.
@@ -529,6 +539,20 @@ hidden() { local n=speed-hidden-nor c; mkdir -p "$O/hiddenpairs"
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"; grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read|view [0-9]+ held)" "$D/logs/$n.log" | clean | cut -c1-230
   grep -E "Whole look timing: (THE WHOLE BATTLE|so far)" "$D/logs/$n.log" | clean | cut -c1-330 | tail -6
   echo "    $n: $(grep -a -c 'Whole look timing: window' "$D/logs/$n.log") windows timed, $(ls "$O/hiddenpairs" 2>/dev/null | grep -c '^held-.*\.png$') stills of 12 in hiddenpairs, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (25 Dec) what the whole-game thread's lean still models (tc.Speed.LeanStill, read as a model is made, so by name at the launch) leave of the Mac's memory under a land
+# battle: speed-wired-nor's flight again with the switch on, the watcher beside it; memside.py sets the two flights' readings side by side. The table is put away under a
+# battle, so nothing of it is in the picture, and the flight's stutters are counted as speed-wired-nor's are.
+leanstill() { local n="$1" c b m other f; mkdir -p "$O/wired"
+  b="$(dirname "$0")/wiredstorm.py"; [ -e "$b" ] || b="$D/tool/wiredstorm.py"; m="$(dirname "$0")/memside.py"; [ -e "$m" ] || m="$D/tool/memside.py"
+  [ -e "$WATCHER" ] || { echo "    $n: no wiredwatch.py beside this script or in $D/tool: nothing would be noted, not flown"; return 1; }
+  MEMWATCH=1 fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.LeanStill=1; c=$?; [ -e "$D/logs/$n.log" ] && cp "$D/logs/$n.log" "$O/wired/"
+  [ -e "$O/wired/$n.log" ] || return 1
+  echo "    $n: $(grep -a -c 'Speed: tc.Speed.LeanStill set to 1 (-TheaterSet)' "$O/wired/$n.log") line says the switch was set by name (1 is right; 0: the game did not take it and this flight is speed-wired-nor again)"
+  if [ -e "$b" ] && [ -e "$O/wired/$n.tsv" ]; then python3 -I "$b" "$O/wired/$n.log" "$O/wired/$n.tsv" | cut -c1-330 | sed -n "1,12p"; else echo "    $n: no wiredstorm.py beside this script or in $D/tool, or no readings: read in the speed thread"; fi
+  other=""; for f in "$O/wired/speed-wired-nor.tsv" "$D/speed/wired/speed-wired-nor.tsv"; do [ -e "$f" ] && { other="$f"; break; }; done
+  if [ -e "$m" ] && [ -n "$other" ] && [ -e "$O/wired/$n.tsv" ]; then python3 -I "$m" "$other" "$O/wired/$n.tsv" | cut -c1-300 | sed -n "1,8p"
+  else echo "    $n: no memside.py beside this script or in $D/tool, or no readings of speed-wired-nor from this night to set beside it: read in the speed thread"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # what a row's own effects cost where no part of them can be hidden by name and its variable cannot fairly be turned inside a launch: the filmed shell bursts (the land
 # thread's row shellfilm; a burst's smoke outlasts any turn). Two launches of one live battle under the same placed eyes, no seed named, with the engine's bill running
 # (price() reads this G; no ProfileGPU trees, no rhi.Metal.Sample settings): the row on from the start by its trial word, and off by it. Its name first, the live battle
@@ -646,6 +670,7 @@ piece() { local n="$1"; case "$n" in
   speed-ownfilm-vin) if ! has "tc.Speed.PictureSizes" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.PictureSizes yet"
     elif [ -e "$TICKET" ]; then once "$NOW$n" ownfilm "$n"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-wiredbill-nor) once "$NOW$n" wired "$n" bill;;
+  speed-leanstill-nor) if has "tc.Speed.LeanStill" Campaign/TheaterStillMesh.cpp; then once "$NOW$n" leanstill "$n"; else out "$n" "this game has no tc.Speed.LeanStill yet (the whole-game thread's 95f81118f not built in)"; fi;;
   speed-straight-nor) if has "tc.Speed.StraightMesh" Campaign/TheaterSpeed.cpp; then once "$NOW$n" straight; else out "$n" "this game has no tc.Speed.StraightMesh yet (ded03c5f7 not built in)"; fi;;
   speed-hidden-nor) if has "TheaterLookTimeHold" Look/WholeLook.cpp; then once "$NOW$n" hidden; else out "$n" "this game cannot hold a view under each setting yet (-TheaterLookTimeHold)"; fi;;
   speed-looks-tula) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/tula.steps.txt" "$LOOKS";;
@@ -685,7 +710,7 @@ piece() { local n="$1"; case "$n" in
       [ ! -e "$O/eyes/$n.log" ] || grep -q 'in stone, limewash, slate and wood ("wallwork")' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN (the log has no 'in stone, limewash, slate and wood (\"wallwork\")': M_LandWall not built?): this reading is of the smooth paint"
     else out "$n" "this game has no row wallwork yet (the land thread's 003c3f670 not built in)"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
