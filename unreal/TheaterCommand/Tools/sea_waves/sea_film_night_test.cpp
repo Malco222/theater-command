@@ -4,6 +4,7 @@
 // Usage: Tools/sea_waves/run_night_sky.sh
 #include "Battle/SeaDayCore.h"
 #include "Battle/SeaFilmSky.h"
+#include "Battle/ShipSeaCore.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,11 +100,20 @@ namespace
 		Check(Lum(L.HourLight) < 0.25 && L.HourLight.B > L.HourLight.R, Of + "smoke is dark, and blue rather than brown");
 		// (the engine's own sky, lit by the key, comes out at the horizon the haze and the sea have)
 		const SeaDay::Rgb Now = SeaDay::BuiltInScene(100.0).SeaSkyLight;
-		const SeaDay::Rgb Made{ L.Behind.R * L.KeyShare * Under.Key * L.KeyTint.R, L.Behind.G * L.KeyShare * Under.Key * L.KeyTint.G, L.Behind.B * L.KeyShare * Under.Key * L.KeyTint.B };
+		const SeaDay::Rgb Made{ L.Behind.R * L.KeyShare * Under.Key * L.KeyLamp.R, L.Behind.G * L.KeyShare * Under.Key * L.KeyLamp.G, L.Behind.B * L.KeyShare * Under.Key * L.KeyLamp.B };
 		const SeaDay::Rgb Want{ L.SeaSkyLight.R / Now.R, L.SeaSkyLight.G / Now.G, L.SeaSkyLight.B / Now.B };
 		Check(std::fabs(Made.R - Want.R) < 1e-9 && std::fabs(Made.G - Want.G) < 1e-9 && std::fabs(Made.B - Want.B) < 1e-9, Of + "sky, haze and water end in one horizon");
 		Check(L.Air.Kind == SeaDay::HazeKind::Today && L.Air.Start == SeaDay::BuiltInScene(100.0).FogStart && !L.Air.bSun, Of + "the air is the clear day's: the rules say who is seen");
-		Check(!L.bPerPixelTransmittance, Of + "a low moon does not turn the battle orange");
+		// (the engine takes the air's share off the lamp of its sky, wherever that is worked out: what is left on the sea is the
+		// night's blue at the night's strength, or a low moon would turn the battle orange and halve its light)
+		const SeaDay::LampPaint Told = SeaDay::PaintOf(L.KeyLamp);
+		const double High = L.Key.Toward.Z;
+		const SeaDay::Rgb Lands{ Told.Strength * Told.Colour.R * ShipSeaCore::AirLeaves(0, High), Told.Strength * Told.Colour.G * ShipSeaCore::AirLeaves(1, High), Told.Strength * Told.Colour.B * ShipSeaCore::AirLeaves(2, High) };
+		Check(!L.bPerPixelTransmittance && std::fabs(Lands.R - L.KeyTint.R) < 1e-9 && std::fabs(Lands.G - L.KeyTint.G) < 1e-9 && std::fabs(Lands.B - L.KeyTint.B) < 1e-9, Of + "what lands of the moon's light is blue and whole, however low she stands");
+		for (const SeaDay::LampPaint& Lamp : { Told, SeaDay::PaintOf(L.FillTint) })
+		{
+			Check(std::max({ Lamp.Colour.R, Lamp.Colour.G, Lamp.Colour.B }) <= 1.0 && std::min({ Lamp.Colour.R, Lamp.Colour.G, Lamp.Colour.B }) > 0.1 && Lamp.Strength >= 1.0 && Lamp.Strength < 5.0, Of + "a lamp's colour keeps within its bytes, its strength does the rest");
+		}
 		Check(L.StarShare > 0.4 && L.Stars.Visible > 0.4, Of + "there are stars");
 	}
 }
@@ -161,7 +171,7 @@ int main()
 	const Look True = LookOf(NightOver(30.0, 1.0), StageSun(), A, TodayScene());
 	for (const Look* L : { &Seeded, &True })
 	{
-		Check(L->Contrast == 0.0 && L->Behind.R < 0.0 && L->KeyTint.R == 1.0 && L->KeyTint.B == 1.0 && L->FillTint.R == 1.0 && L->FillTint.B == 1.0, "the day, and the true night, keep their own lens, lamps and air");
+		Check(L->Contrast == 0.0 && L->Behind.R < 0.0 && L->KeyTint.R == 1.0 && L->KeyTint.B == 1.0 && L->KeyLamp.R == 1.0 && L->KeyLamp.B == 1.0 && L->FillTint.R == 1.0 && L->FillTint.B == 1.0, "the day, and the true night, keep their own lens, lamps and air");
 	}
 	std::printf("sea_film_night_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;

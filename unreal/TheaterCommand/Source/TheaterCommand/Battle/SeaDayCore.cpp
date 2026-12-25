@@ -1,4 +1,5 @@
 #include "Battle/SeaDayCore.h"
+#include "Battle/ShipSeaCore.h"
 
 #include <algorithm>
 #include <cmath>
@@ -909,9 +910,13 @@ namespace SeaDay
 		L.KeyShare = N.Key;
 		L.KeyLight = KeyDay * N.Key;
 		L.KeyTint = N.KeyTint;
+		{
+			const double High = std::sin(N.KeyUp * Deg);
+			L.KeyLamp = { N.KeyTint.R / ShipSeaCore::AirLeaves(0, High), N.KeyTint.G / ShipSeaCore::AirLeaves(1, High), N.KeyTint.B / ShipSeaCore::AirLeaves(2, High) };
+		}
 		L.FillTint = N.FillTint;
 		L.Kelvin = TwilightKelvin; // (white: the tint is the night's colour)
-		L.bPerPixelTransmittance = false; // (the air would redden a low moon as it does a sun)
+		L.bPerPixelTransmittance = false; // (the air taken once for the whole lamp, at the sea: KeyLamp has it back)
 		L.SkyShare = N.Sky * N.Fill;
 		L.SkyLight = SkyDay * L.SkyShare;
 		L.FillShare = L.SkyShare;
@@ -929,9 +934,9 @@ namespace SeaDay
 		L.SkyAway = L.SeaSkyLight;
 		L.SkyHigh = Times(Scene.SkyHigh, Dark);
 		L.SkyOnScreen = StillOf(Times(LightOfStill(Scene.SkyOnScreen, FitRed, FitBlue), Dark), FitRed, FitBlue);
-		// (the engine's own sky is lit by the key: brought from what that lamp makes of it to the night's horizon)
+		// (the engine's own sky is lit by the key as its lamp is told: brought from what that makes of it to the night's horizon)
 		auto Back = [&](double Sky, double Tint) { return Sky / std::max(N.Key * Under.Key * Tint, 1e-6); };
-		L.Behind = { Back(Dark.R, N.KeyTint.R), Back(Dark.G, N.KeyTint.G), Back(Dark.B, N.KeyTint.B) };
+		L.Behind = { Back(Dark.R, L.KeyLamp.R), Back(Dark.G, L.KeyLamp.G), Back(Dark.B, L.KeyLamp.B) };
 
 		// (the day's clear haze: how far ships are made out is the rules' to say, and the scene hides them until they are)
 		L.Air.Kind = HazeKind::Today;
@@ -958,6 +963,16 @@ namespace SeaDay
 		L.Moon.Bright = Scale(LightOfStill(Grey(0.92), FitRed, FitBlue), Open);
 		L.Stars.Bright = Scale(LightOfStill(Grey(0.8), FitRed, FitBlue), Open);
 		return L;
+	}
+
+	LampPaint PaintOf(const Rgb& Tint)
+	{
+		const double Most = std::max({ Tint.R, Tint.G, Tint.B });
+		if (!(Most > 1.0))
+		{
+			return { Tint, 1.0 };
+		}
+		return { Scale(Tint, 1.0 / Most), Most };
 	}
 
 	std::string Say(const Look& L)

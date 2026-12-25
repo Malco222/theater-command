@@ -39,6 +39,9 @@ first sight of the enemy, not the first gun. The opening card tells of the moon,
 - The light: `SeaDay::FilmNight` (`NightFilm`), a film's night and not the true, nearly black one, which stays under `-TheaterSeaDay=field`. The
   lens is 1.5 stops open and the moon dimmed by as much, so that flashes and fires glow. Without a moon the key light comes from the side: from
   straight above it makes white decks over black hulls. `-TheaterSeaNightFilm=key,sky,fill,stops,contrast` tries others.
+- The key is the sun of the engine's sky, so the engine takes the air's share off it, wherever that is worked out: a moon 12 degrees up would
+  land orange and at half its strength (AIR-SCENE.md's figures). `KeyLamp` is the tint with that share put back (`ShipSeaCore::AirLeaves`). And a
+  lamp's colour is held in bytes, so `PaintOf` keeps it at 1 at the most and gives the rest to the lamp's intensity.
 - Star shells and searchlights (`SeaNightCore` says who lights whom; `FSeaNight` draws) are dimmed for the open lens by `LensShare`.
   `-TheaterSeaNightBeam=lamp,shaft` tries others, `-TheaterSeaNightFight=0` takes the searchlights out of a night battle.
 - The effects kit's fires and fireballs burn a few metres off the steel, so less of their lamps is left (`NightFires`, by

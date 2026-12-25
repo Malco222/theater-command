@@ -2981,12 +2981,13 @@ void ASeaBattle::LightTheBattle()
 		const float Want = (bMain ? 7.0f : 0.75f) * Left * (Under ? Under->LightShare() : 1.0f);
 		// (the release 2 ocean plan, step 11: field mode's key and fills as shares of today's; seed mode never reads them)
 		// (and a grand battle's low sun a little stronger, for what the air takes of it, -TheaterSeaGrand=1: 1 otherwise)
-		const float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
+		float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
 		FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
 		if (bFilmNight)
 		{
-			const SeaDay::Rgb& Tint = bMain ? Day.KeyTint : Day.FillTint;
-			Shade = FLinearColor(Shade.R * static_cast<float>(Tint.R), Shade.G * static_cast<float>(Tint.G), Shade.B * static_cast<float>(Tint.B), 1.0f);
+			const SeaDay::LampPaint Paint = SeaDay::PaintOf(bMain ? Day.KeyLamp : Day.FillTint);
+			Shade = FLinearColor(Shade.R * static_cast<float>(Paint.Colour.R), Shade.G * static_cast<float>(Paint.Colour.G), Shade.B * static_cast<float>(Paint.Colour.B), 1.0f);
+			KeyWant *= static_cast<float>(Paint.Strength);
 		}
 		if (!Light->GetLightColor().Equals(Shade, 0.002f))
 		{
@@ -3020,13 +3021,14 @@ void ASeaBattle::LightTheBattle()
 		// U1 hook (under water): the sky's light tinted and dimmed with the sun's, so the under-water picture does not
 		// wash out and nothing pops at the face
 		FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		const SeaDay::LampPaint Paint = bFilmNight ? SeaDay::PaintOf(Day.FillTint) : SeaDay::LampPaint();
 		if (bFilmNight)
 		{
-			Shade = FLinearColor(Shade.R * static_cast<float>(Day.FillTint.R), Shade.G * static_cast<float>(Day.FillTint.G), Shade.B * static_cast<float>(Day.FillTint.B), 1.0f);
+			Shade = FLinearColor(Shade.R * static_cast<float>(Paint.Colour.R), Shade.G * static_cast<float>(Paint.Colour.G), Shade.B * static_cast<float>(Paint.Colour.B), 1.0f);
 		}
 		const float SkyWant = 0.72f * (bFilmDay ? static_cast<float>(FilmDay.Above) : 1.0f) * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
 		// (step 11: field mode's sky light; -TheaterSeaGrand=1: more of it under a low sun)
-		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill);
+		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill * Paint.Strength);
 		if (!Sky->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Sky->SetLightColor(Shade);

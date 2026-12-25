@@ -330,6 +330,9 @@ namespace SeaDay
 		/** The key's own colour beside its warmth, the fills' and the sky's lamp's, and the air behind everything as a share of
 		 * what the key would light in it (the engine's sky; below 0: as the scene has it). Only a film night sets them. */
 		Rgb KeyTint{ 1.0, 1.0, 1.0 }, FillTint{ 1.0, 1.0, 1.0 }, Behind{ -1.0, -1.0, -1.0 };
+		/** What the key's lamp is told for KeyTint to be what lands on the sea: the key is the sun of the engine's sky, so the
+		 * engine takes the air's share off it by itself, most of the blue and the most from a low lamp. */
+		Rgb KeyLamp{ 1.0, 1.0, 1.0 };
 		Rgb HourLight{ 1.0, 1.0, 1.0 };         // what the hour does to smoke (the kit's Tick)
 		/** The light on the level sea (the key's lamp times the sine of its height, the sky light, FillsOnSea fills), and
 		 * every unlit piece's factor: that against a clear day's at the same sun (at UnlitDayLowest for a lower one), at
@@ -387,6 +390,15 @@ namespace SeaDay
 	/** A look worked out by LookOf in field mode, lit as the film's night. The clouds' shares of the key and of the sky's lamp
 	 * are the scene's to take (it does by day too); what is no lamp, the sky's colours and the haze, has them in it here. */
 	Look FilmNight(const Look& Worked, const NightFilm& N, const TodayScene& Given, const CloudsLeave& Under, double UnitsPerMetre);
+
+	/** A tint as one of the engine's lamps can be told it: its colour is held in bytes, so no part of it may stand over 1. The
+	 * colour with its strongest part at 1, and what the lamp's intensity takes over for it. */
+	struct LampPaint
+	{
+		Rgb Colour{ 1.0, 1.0, 1.0 };
+		double Strength = 1.0;
+	};
+	LampPaint PaintOf(const Rgb& Tint);
 
 	/** A smooth step from 0 at From to 1 at To, either way round (From above To: falling as X rises). */
 	double Ease(double From, double To, double X);
