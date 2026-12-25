@@ -410,4 +410,27 @@ describe('War meetings: the 3D game', () => {
     expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting)');
     expect(readFileSync(`${root}Campaign/CampaignOptionShelves.h`, 'utf8')).toContain('{ TEXT("warmeetingrule"), TEXT("war") }');
   });
+
+  it('the 3D game opens the table at its doors, and gives it the whole screen, Esc and Enter', () => {
+    const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
+    const body = (head: string): string => { const at = pc.indexOf(`ACampaignPlayerController::${head}`); expect(at, head).toBeGreaterThan(0); return pc.slice(at, pc.indexOf('\n}\n', at)); };
+    // The doors: DIPLOMACY and the to-do list open a page by its id, a row of MOVE THE ARMY presses a button of one.
+    const open = body('OpenPage(const FString& Id)');
+    expect(open.indexOf('WarTable::Press(this, Id);')).toBeGreaterThan(0);
+    expect(open.indexOf('WarTable::Press(this, Id);')).toBeLessThan(open.indexOf('Page = Session->Page(Id'));
+    expect(body('PressPage(const FString& Action)')).toMatch(/if \(Action\.StartsWith\(TEXT\("table:"\)\)\)\s*\{\s*OpenPage\(Action\);/);
+    // Open, it is busy as a paper is; it hides under one, so it never asks itself.
+    expect(body('IsTableBusy() const')).toContain('return IsPaperUp() || WarTable::IsOpen(this);');
+    expect(body('IsPaperUp() const')).not.toContain('WarTable');
+    expect(body('Escape()')).toContain('else if (WarTable::StepBack(this))');
+    expect(body('EndMonth()')).toContain('bLessonGuideOpen || WarTable::IsOpen(this)) && bEnterByKey && !bScripted');
+    expect(pc).toContain('WarTable::EnterWar();');
+    const hud = readFileSync(`${root}Campaign/CampaignHUD.cpp`, 'utf8');
+    expect(hud).toContain('WarTable::MakeTable(Controller)');
+    expect(hud.match(/Controller->IsFrameHidden\(\) \|\| WarTable::IsOpen\(Controller\.Get\(\)\)/g)).toHaveLength(2);
+    // One reader for the answer, plain C++ that the cloud draws and checks: the engine's file lays nothing out itself.
+    const table = readFileSync(`${root}Campaign/WarTable.cpp`, 'utf8');
+    for (const each of ['ReadView', 'LayPanels', 'LayMarks', 'LayTip', 'LayNote', 'LayersOf', 'UnitsOf']) expect(table).toContain(`WarTableLook::${each}(`);
+    expect(readFileSync(`${root}Campaign/WarTableCalls.cpp`, 'utf8')).toContain('Host->Call(TEXT("warTable")');
+  });
 });

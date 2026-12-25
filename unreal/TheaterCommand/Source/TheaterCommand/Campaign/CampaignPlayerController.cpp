@@ -7,6 +7,7 @@
 
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
+#include "Campaign/WarTable.h" // war table hook
 #include "Campaign/BattleSchool.h"
 #include "Campaign/CampaignCameraPawn.h"
 #include "Campaign/CampaignEnvironment.h"
@@ -2537,6 +2538,7 @@ void ACampaignPlayerController::EnterCampaign()
 	EdgeNews.Clear(); // (Release 2, news at the map's edge; ruling 131: merge by hand) (nor its seals)
 	bEdgeNewsDue = false;
 	BargainLayer::EnterWar(this); // (release 2, a neutral's bargains: the war before's card and lanes put away, and this war's book read)
+	WarTable::EnterWar(); // (war table hook: the war before's meeting is forgotten)
 	bNightTold = false;
 	AlarmShown = 0;
 	RefreshOrders();
@@ -5127,6 +5129,12 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	CloseDiplomacy();
 	CloseResearch();
 	CloseGenerals();
+	if (Id.StartsWith(TEXT("table:")))
+	{
+		ClosePage();
+		WarTable::Press(this, Id); // (war table hook: the doors to the meeting, to a message and to the book are no pages)
+		return;
+	}
 	RaiseDesk.City = INDEX_NONE; // (release 2, Quick building: the BUILD screen opens with no city picked)
 	const int32 Revision = Page.Revision + 1;
 	Page = Session->Page(Id, PageRegion(Id));
@@ -5221,6 +5229,11 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	FCampaignSession* Session = GetSession();
 	if (!Session || !bPageOpen)
 	{
+		return;
+	}
+	if (Action.StartsWith(TEXT("table:")))
+	{
+		OpenPage(Action); // (war table hook: ASK AN ALLY TO JOIN on a row of the attacks worth making)
 		return;
 	}
 	if (Action.StartsWith(TEXT("goto:")))
@@ -10250,6 +10263,10 @@ void ACampaignPlayerController::Escape()
 	{
 		CloseFaceOff();
 	}
+	else if (WarTable::StepBack(this))
+	{
+		// (war table hook: a step back in the meeting, or away from the table)
+	}
 	else if (BargainLayer::CloseCard())
 	{
 		// (release 2, a neutral's bargains: the bid card is put away; its seal opens it again)
@@ -10654,6 +10671,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 				break;
 			}
 		}
+		bPointerOverPanel = bPointerOverPanel || WarTable::HoldsPointer(this); // (war table hook: its lists keep their wheel)
 		if (Button != HoveredButton)
 		{
 			HoveredButton = Button;
@@ -16069,6 +16087,20 @@ void ACampaignPlayerController::AfterFarMarch(const TArray<FCorpsMove>& Marches,
 
 bool ACampaignPlayerController::IsTableBusy() const
 {
+	return IsPaperUp() || WarTable::IsOpen(this); // (war table hook: a war meeting has the whole screen, and the map under it is its own)
+}
+
+void ACampaignPlayerController::ShowWarAfterTable()
+{
+	if (FCampaignSession* Session = GetSession())
+	{
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		RefreshOrders();
+	}
+}
+
+bool ACampaignPlayerController::IsPaperUp() const
+{
 	// (Rules 84.3.3: the Guide's list of the ten lessons lies over the table as a paper does. The key guard, the hover
 	// and the right button read it here.)
 	return bWatching || Newsreel.bOn || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Document.bValid || bLedgerOpen || bArsenalOpen || bDiplomacyOpen || bResearchOpen || bGeneralsOpen || bPageOpen || bLessonGuideOpen || Announcements.Num() > 0
@@ -18513,7 +18545,7 @@ void ACampaignPlayerController::EndMonth()
 	}
 	// (A paper laid over the map has no lit button: Enter never ends the month behind it. Esc puts it away. The Guide's
 	// list of the ten lessons is such a paper.)
-	if ((Document.bValid || bLessonGuideOpen) && bEnterByKey && !bScripted)
+	if ((Document.bValid || bLessonGuideOpen || WarTable::IsOpen(this)) && bEnterByKey && !bScripted) // (war table hook: nor the month behind a meeting)
 	{
 		return;
 	}

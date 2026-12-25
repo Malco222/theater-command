@@ -1125,6 +1125,141 @@ namespace WarTableLook
 		return true;
 	}
 
+	void MeshLine(const std::vector<FPt>& Points, double Width, double Dash, double Soft, std::vector<FVert>& Out)
+	{
+		// (points on top of each other are one)
+		std::vector<FPt> P;
+		for (const FPt& Each : Points)
+		{
+			if (P.empty() || std::abs(Each.X - P.back().X) + std::abs(Each.Y - P.back().Y) > 1e-3) { P.push_back(Each); }
+		}
+		if (P.size() < 2 || Width <= 0) { return; }
+		const double In = std::max(0.0, Width / 2 - Soft / 2), Over = Width / 2 + Soft / 2;
+		auto Quad = [&Out](const FPt& A, double Aa, const FPt& B, double Ba, const FPt& C, double Ca, const FPt& D, double Da)
+		{
+			Out.push_back(FVert{ A, Aa }); Out.push_back(FVert{ B, Ba }); Out.push_back(FVert{ C, Ca });
+			Out.push_back(FVert{ C, Ca }); Out.push_back(FVert{ B, Ba }); Out.push_back(FVert{ D, Da });
+		};
+		// One unbroken piece: a strip along its points, each joint cut along the middle of its turn.
+		auto Strip = [&](const std::vector<FPt>& S, bool bRing)
+		{
+			const size_t N = bRing ? S.size() - 1 : S.size();
+			if (N < 2) { return; }
+			std::vector<FPt> Side;
+			for (size_t K = 0; K < N; ++K)
+			{
+				const bool bBefore = bRing || K > 0, bAfter = bRing || K + 1 < N;
+				const FPt& Here = S[K];
+				const FPt& Was = S[bBefore ? (K + N - 1) % N : K];
+				const FPt& Next = S[bAfter ? (K + 1) % N : K];
+				auto Across = [](const FPt& A, const FPt& B) { const double X = B.X - A.X, Y = B.Y - A.Y, L = std::max(1e-9, std::sqrt(X * X + Y * Y)); return FPt{ -Y / L, X / L }; };
+				const FPt One = bBefore ? Across(Was, Here) : Across(Here, Next), Two = bAfter ? Across(Here, Next) : One;
+				FPt Mid{ One.X + Two.X, One.Y + Two.Y };
+				const double L = std::sqrt(Mid.X * Mid.X + Mid.Y * Mid.Y);
+				if (L < 1e-6) { Side.push_back(Two); continue; } // (straight back on itself)
+				Mid.X /= L; Mid.Y /= L;
+				const double Reach = std::min(2.6, 1.0 / std::max(0.2, Mid.X * Two.X + Mid.Y * Two.Y));
+				Side.push_back(FPt{ Mid.X * Reach, Mid.Y * Reach });
+			}
+			auto At = [&](size_t K, double Off) { return FPt{ S[K].X + Side[K].X * Off, S[K].Y + Side[K].Y * Off }; };
+			for (size_t K = 0; K + 1 < N + (bRing ? 1 : 0); ++K)
+			{
+				const size_t J = (K + 1) % N;
+				if (Soft > 0) { Quad(At(K, -Over), 0, At(J, -Over), 0, At(K, -In), 1, At(J, -In), 1); }
+				if (In > 0) { Quad(At(K, -In), 1, At(J, -In), 1, At(K, In), 1, At(J, In), 1); }
+				if (Soft > 0) { Quad(At(K, In), 1, At(J, In), 1, At(K, Over), 0, At(J, Over), 0); }
+			}
+		};
+		if (Dash <= 0)
+		{
+			const FPt &A = P.front(), &B = P.back();
+			Strip(P, P.size() > 3 && std::abs(A.X - B.X) + std::abs(A.Y - B.Y) < 1e-2);
+			return;
+		}
+		// Broken: a dash, then a gap of three quarters of one, along the whole of it.
+		std::vector<FPt> Piece{ P.front() };
+		bool bInk = true;
+		double Left = Dash;
+		for (size_t K = 0; K + 1 < P.size(); ++K)
+		{
+			const FPt A = P[K], B = P[K + 1];
+			const double Long = std::sqrt((B.X - A.X) * (B.X - A.X) + (B.Y - A.Y) * (B.Y - A.Y));
+			double Gone = 0;
+			while (Long - Gone > Left)
+			{
+				Gone += Left;
+				const FPt Here{ A.X + (B.X - A.X) * Gone / Long, A.Y + (B.Y - A.Y) * Gone / Long };
+				if (bInk) { Piece.push_back(Here); Strip(Piece, false); }
+				Piece.assign(1, Here);
+				bInk = !bInk;
+				Left = bInk ? Dash : Dash * 0.75;
+			}
+			Left -= Long - Gone;
+			if (bInk) { Piece.push_back(B); }
+		}
+		if (bInk) { Strip(Piece, false); }
+	}
+
+	void MeshGlow(const FRect& At, std::vector<FVert>& Out)
+	{
+		constexpr int Wide = 32, High = 18;
+		auto Corner = [&At](int X, int Y)
+		{
+			const double U = static_cast<double>(X) / Wide, V = static_cast<double>(Y) / High;
+			const double Dx = (U - 0.5) / 0.62, Dy = (V - 0.46) / 0.68, Far = std::sqrt(Dx * Dx + Dy * Dy);
+			return FVert{ FPt{ At.X + At.W * U, At.Y + At.H * V }, std::max(0.0, std::min(1.0, (Far - 0.42) / 0.58)) };
+		};
+		for (int Y = 0; Y < High; ++Y)
+		{
+			for (int X = 0; X < Wide; ++X)
+			{
+				const FVert A = Corner(X, Y), B = Corner(X + 1, Y), C = Corner(X, Y + 1), D = Corner(X + 1, Y + 1);
+				Out.insert(Out.end(), { A, B, C, C, B, D });
+			}
+		}
+	}
+
+	int LayersOf(const std::vector<FDraw>& Draws, std::vector<int>& Out)
+	{
+		Out.assign(Draws.size(), 0);
+		std::vector<FRect> Room(Draws.size());
+		int Most = 0;
+		for (size_t K = 0; K < Draws.size(); ++K)
+		{
+			const FDraw& D = Draws[K];
+			FRect R = D.At;
+			if (!D.Points.empty() || !D.Tris.empty())
+			{
+				double MinX = 1e9, MinY = 1e9, MaxX = -1e9, MaxY = -1e9;
+				for (const std::vector<FPt>* List : { &D.Points, &D.Tris })
+				{
+					for (const FPt& P : *List) { MinX = std::min(MinX, P.X); MinY = std::min(MinY, P.Y); MaxX = std::max(MaxX, P.X); MaxY = std::max(MaxY, P.Y); }
+				}
+				const double Edge = D.EdgeW * 2 + 1;
+				R = FRect{ MinX - Edge, MinY - Edge, MaxX - MinX + 2 * Edge, MaxY - MinY + 2 * Edge };
+			}
+			if (std::abs(D.Turn) > 1e-9)
+			{
+				// (turned about its middle: the room of its turned corners)
+				const double T = D.Turn * 3.14159265358979323846 / 180, Cos = std::cos(T), Sin = std::sin(T);
+				double MinX = 1e9, MinY = 1e9, MaxX = -1e9, MaxY = -1e9;
+				for (const FPt& P : { FPt{ R.X, R.Y }, FPt{ R.Right(), R.Y }, FPt{ R.X, R.Bottom() }, FPt{ R.Right(), R.Bottom() } })
+				{
+					const double X = D.Mid.X + (P.X - D.Mid.X) * Cos - (P.Y - D.Mid.Y) * Sin, Y = D.Mid.Y + (P.X - D.Mid.X) * Sin + (P.Y - D.Mid.Y) * Cos;
+					MinX = std::min(MinX, X); MinY = std::min(MinY, Y); MaxX = std::max(MaxX, X); MaxY = std::max(MaxY, Y);
+				}
+				R = FRect{ MinX, MinY, MaxX - MinX, MaxY - MinY };
+			}
+			Room[K] = FRect{ R.X - 1, R.Y - 1, R.W + 2, R.H + 2 };
+			for (size_t J = 0; J < K; ++J)
+			{
+				if (Room[J].Meets(Room[K])) { Out[K] = std::max(Out[K], Out[J] + (Draws[J].Kind == EDraw::Shape ? 2 : 1)); }
+			}
+			Most = std::max(Most, Out[K] + (D.Kind == EDraw::Shape ? 2 : 1));
+		}
+		return Most;
+	}
+
 	void UnitsOf(double PixelsWide, double PixelsHigh, double& W, double& H, double& PerUnit)
 	{
 		// (1920 across and 1080 down always fit, whichever way the window is the longer)

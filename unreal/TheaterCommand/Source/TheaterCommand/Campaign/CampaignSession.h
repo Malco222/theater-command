@@ -547,6 +547,10 @@ public:
 	/** The player, as the seller, sells the bargain Id to Buyer ("" for nobody). */
 	bool BargainSell(const FString& Id, const FString& Buyer, FString& OutNote);
 
+	// War table hook: war meetings and messages to allies (Campaign/WarTableCalls.cpp; switched off until Brian says yes)
+	/** One press on the war table ("table:meet" ...): the whole table after it as JSON text, for Campaign/WarTableLook. Takes the new picture of the war where the press changed it. */
+	bool WarTable(const FString& Act, FString& OutJson);
+
 private:
 	bool CallRules(const FString& Function, const FString& ArgumentsJson, TSharedPtr<FJsonObject>& OutObject);
 	struct FAside;

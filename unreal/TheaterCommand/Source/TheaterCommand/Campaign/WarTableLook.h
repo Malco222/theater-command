@@ -133,6 +133,21 @@ namespace WarTableLook
 	/** Lays a line that came of a press, for the moment it stands. */
 	void LayNote(const std::string& Note, double W, double H, const FMeasure& Measure, std::vector<FDraw>& Draws);
 
+	// ---- For whoever paints it ---------------------------------------------------------------------------------------
+
+	/** A corner of a triangle, and how solid the ink is there. */
+	struct FVert { FPt At; double A = 1; };
+	/** A line's triangles, three corners each: its joints mitred, its edges fading out over Soft units, broken where Dash is above 0. */
+	void MeshLine(const std::vector<FPt>& Points, double Width, double Dash, double Soft, std::vector<FVert>& Out);
+	/** The Glow's triangles: how far each corner is on the way from the clear middle (0) to the rim's ink (1), in A. */
+	void MeshGlow(const FRect& At, std::vector<FVert>& Out);
+	/**
+	 * The layer of each draw of a list, so that those that never touch share one (the engine draws a layer's words and
+	 * plain boxes together) and each still lies over all it was drawn after. A shape has its rim on the layer above it.
+	 * Gives how many layers there are.
+	 */
+	int LayersOf(const std::vector<FDraw>& Draws, std::vector<int>& Out);
+
 	/** The units across and down for a window of so many pixels, and its pixels a unit. */
 	void UnitsOf(double PixelsWide, double PixelsHigh, double& W, double& H, double& PerUnit);
 }

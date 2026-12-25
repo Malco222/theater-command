@@ -3,6 +3,7 @@
 // marks: one "x,y,fx,fy" a plan in the table's units, parted by ";" ("-" for a place that cannot be told).
 #include "Campaign/WarTableLook.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -54,18 +55,32 @@ namespace
 		for (size_t K = 0; K < List.size(); ++K) { std::printf("%s%.2f,%.2f", K ? "," : "", List[K].X, List[K].Y); }
 		std::printf("]");
 	}
+	/** Writes a list in the order of its layers, as the engine paints it. */
 	void Write(const char* Name, const std::vector<FDraw>& Draws)
 	{
+		std::vector<int> Layers;
+		LayersOf(Draws, Layers);
+		std::vector<size_t> Order(Draws.size());
+		for (size_t K = 0; K < Order.size(); ++K) { Order[K] = K; }
+		std::stable_sort(Order.begin(), Order.end(), [&Layers](size_t A, size_t B) { return Layers[A] < Layers[B]; });
 		std::printf("\"%s\":[", Name);
 		for (size_t K = 0; K < Draws.size(); ++K)
 		{
-			const FDraw& D = Draws[K];
+			const FDraw& D = Draws[Order[K]];
 			std::printf("%s{\"k\":%d,\"x\":%.2f,\"y\":%.2f,\"w\":%.2f,\"h\":%.2f,\"f\":[%u,%.4f],\"e\":[%u,%.4f],\"ew\":%.2f,\"r\":%.2f,\"d\":%.1f,\"across\":%s,\"turn\":%.2f,\"mx\":%.1f,\"my\":%.1f",
 				K ? ",\n" : "", static_cast<int>(D.Kind), D.At.X, D.At.Y, D.At.W, D.At.H, D.Fill.Rgb, D.Fill.A, D.Edge.Rgb, D.Edge.A, D.EdgeW, D.Radius, D.Dash, D.bAcross ? "true" : "false", D.Turn, D.Mid.X, D.Mid.Y);
 			if (D.Kind == EDraw::Text) { std::printf(",\"t\":%s,\"face\":%d,\"size\":%.2f,\"gap\":%d", Quoted(D.Text).c_str(), static_cast<int>(D.Font.Face), D.Font.Size, D.Font.Spacing); }
 			if (D.Kind == EDraw::Flag) { std::printf(",\"key\":%s", Quoted(D.Key).c_str()); }
 			Points("tris", D.Tris);
-			Points("pts", D.Points);
+			if (D.Points.size() > 1 && D.EdgeW > 0)
+			{
+				// (the line's own triangles, as the engine fills them: the picture smooths their edges itself)
+				std::vector<FVert> Mesh;
+				MeshLine(D.Points, D.EdgeW, D.Dash, 0, Mesh);
+				std::vector<FPt> Line;
+				for (const FVert& V : Mesh) { Line.push_back(V.At); }
+				Points("line", Line);
+			}
 			std::printf("}");
 		}
 		std::printf("]");
@@ -158,6 +173,8 @@ int main(int Count, char** Args)
 	Write("over", Over);
 	std::printf("}\n");
 	const int Faults = Check(Picture, W, H);
-	std::cerr << Args[1] << ": " << Picture.Draws.size() << " draws, " << Picture.Hits.size() << " places to press, " << Faults << " faults\n";
+	std::vector<int> Layers;
+	const int Deep = LayersOf(Picture.Draws, Layers);
+	std::cerr << Args[1] << ": " << Picture.Draws.size() << " draws on " << Deep << " layers, " << Picture.Hits.size() << " places to press, " << Faults << " faults\n";
 	return Faults > 0 ? 1 : 0;
 }
