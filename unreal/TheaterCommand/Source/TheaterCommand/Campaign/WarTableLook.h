@@ -23,7 +23,7 @@ namespace WarTableLook
 
 	struct FBtn { std::string Label, Act, Tip; bool bOk = true, bOn = false; int Up = 0; };
 	struct FCard { std::string Nat, Name, Quote, Wants, Fears, Record, Stance, Turn, Act; int Kept = 0, Broken = 0; bool bOn = false; };
-	struct FPlan { int From = -1, Region = -1; std::string Nat, Head, Title, Act, Foe, Foes; std::vector<std::string> For, Against; bool bOn = false, bMine = false, bAsked = false; };
+	struct FPlan { int From = -1, Region = -1; std::string Nat, Head, Title, Act, Foe, Foes; std::vector<std::string> For, Against; bool bOn = false, bMine = false, bAsked = false, bHold = false; };
 	struct FCase { std::string Id, Text, Why, Moves, Act; int Force = 0; };
 	struct FColumn { std::string Nat, Name, Act, GivesHead, GetsHead, Says, Badge, Tone; bool bMe = false, bOn = false; std::vector<FBtn> Jobs; std::vector<std::string> Gives, Gets; int Costs = 0, Gains = 0; double Tilt = 0; };
 	struct FTrust { std::string Nat, Name, Badge, Tone, Why; std::vector<FBtn> Chips; };

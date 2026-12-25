@@ -41,7 +41,7 @@ export function pledgeOrders(g: Game, nat: string, phase: PlanPhase, attacked: (
     const name = g.regions[v.at].name;
     if ((v.kind === 'hold' || v.kind === 'lend') && v.n) {
       phase.staging = { ...(phase.staging ?? {}), [name]: Math.max(phase.staging?.[name] ?? 0, v.n) };
-      if (v.kind === 'lend') phase.pledged = [...(phase.pledged ?? []), name];
+      phase.pledged = [...(phase.pledged ?? []), name];
     } else if (v.kind === 'strike' && g.turn >= v.first - 1 && phase.posture === 'attack' && attacked(v.at)) {
       phase.objectives = [name, ...(phase.objectives ?? []).filter((x) => x !== name)];
       if (phase.targets && !phase.targets.includes(name)) phase.targets = [name, ...phase.targets];

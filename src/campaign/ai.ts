@@ -118,7 +118,7 @@ const offHome = (c: Corps, to: Region): boolean => { const on = tied.get(c.id); 
  * months later. It goes home when its own line needs it, as the player is told, not when an attack wants it.)
  * Nobody carries the mark with the rule off.
  */
-const lentOut = (g: Game, c: Corps): boolean => g.flags[`hlp:${c.id}`] !== undefined;
+export const lentOut = (g: Game, c: Corps): boolean => g.flags[`hlp:${c.id}`] !== undefined;
 /** Whether a province is barred to a corps this month because it answers on its own ground (its piece of home ground, or its front's) and the province is off that ground. */
 export const homeBars = (c: Corps, to: Region): boolean => offHome(c, to);
 // (A main effort leaves no city or port it holds empty next to ground an enemy holds, beyond the old chart: the

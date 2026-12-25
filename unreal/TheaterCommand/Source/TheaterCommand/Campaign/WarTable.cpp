@@ -510,7 +510,7 @@ namespace WarTable
 		{
 			const ACampaignMapActor* Map = Player ? Player->GetMap() : nullptr;
 			FVector World = FVector::ZeroVector;
-			return Map && Player->PointerOnTable(World) ? Map->RegionAtWorld(World) : INDEX_NONE;
+			return Map && Player->PlaceUnderPointer(World) ? Map->RegionAtWorld(World) : INDEX_NONE;
 		}
 
 		// -----------------------------------------------------------------------------------------------------------

@@ -406,7 +406,11 @@ export interface AllyLetter {
 export type PledgeTerm = Pick<Pledge, 'kind' | 'enemy' | 'at' | 'n' | 'good' | 'amt' | 'months' | 'then'> & { by?: number; /** A strike promised for later: "that place is next". */ next?: 1 };
 
 /** A place put forward at a war meeting, and by whom. */
-export interface MeetPlan { by: string; at: number; enemy: string; month: number }
+export interface MeetPlan {
+  by: string; at: number; enemy: string; month: number;
+  /** A place of the alliance's own, to be held against that enemy; without it, a place of the enemy's to be taken. */
+  hold?: 1;
+}
 
 /** A war meeting under way (meetingtable.ts). */
 export interface WarMeeting {
@@ -420,7 +424,7 @@ export interface WarMeeting {
   swayed: Record<string, number>;
   heard: Record<string, string[]>;
   /** The job of each country at the table, the player's among them, and what he has laid on the scale for each ally. */
-  jobs: Record<string, 'main' | 'help' | 'pin' | 'none'>;
+  jobs: Record<string, 'main' | 'help' | 'pin' | 'hold' | 'none'>;
   offers: Record<string, PledgeTerm[]>;
 }
 

@@ -6,7 +6,7 @@
 // A message being written is kept here and not in the save: until hands are shaken nothing has happened.
 
 import { armiesSeen } from '../../../src/campaign/intel';
-import { placeName, sameSide, theName } from '../../../src/campaign/game';
+import { atWar, placeName, sameSide, theName } from '../../../src/campaign/game';
 import { fieldCtrl } from '../../../src/campaign/siege';
 import * as M from '../../../src/campaign/meeting';
 import * as T from '../../../src/campaign/meetingtable';
@@ -16,7 +16,7 @@ import { cap, listed } from './page-words';
 
 export interface TableButton { label: string; act: string; ok: boolean; tip: string; on?: boolean; /** ▲ how much the ally cares, 1 to 3. */ up?: number }
 export interface TableCard { nat: string; name: string; quote: string; wants: string; fears: string; kept: number; broken: number; record: string; stance: 'for' | 'against'; turn: string; act: string; on: boolean }
-export interface TablePlan { /** Where its arrow starts, or -1 (from over the sea). */ from: number; region: number; nat: string; head: string; title: string; for: string[]; against: string[]; act: string; on: boolean; mine: boolean; asked: boolean; foe: string; foes: string }
+export interface TablePlan { /** Where its arrow starts, or -1 (from over the sea); of a place to be held, where the enemy stands. */ from: number; region: number; nat: string; head: string; title: string; for: string[]; against: string[]; act: string; on: boolean; mine: boolean; asked: boolean; /** A place of their own, to be held: a line before it, and no arrow. */ hold: boolean; foe: string; foes: string }
 export interface TableCase { id: string; text: string; why: string; force: number; moves: string; act: string }
 export interface TableColumn { nat: string; name: string; me: boolean; on: boolean; act: string; jobs: TableButton[]; givesHead: string; gives: string[]; getsHead: string; gets: string[]; says: string; costs: number; gains: number; tilt: number; badge: string; tone: Tone }
 export type Tone = 'good' | 'fair' | 'bad' | 'dim';
@@ -40,8 +40,8 @@ export interface TableView {
 }
 
 type Ask = M.AskKind;
-interface Draft { seed: number; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string }
-const blank = (): Draft => ({ seed: 0, turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '' });
+interface Draft { seed: number; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
+const blank = (): Draft => ({ seed: 0, turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '', seats: [] });
 let D: Draft = blank();
 
 const nm = (g: Game, nat: string, start = false): string => (nat === 'UK' ? 'Britain' : theName(g.nations[nat], start));
@@ -99,10 +99,17 @@ function sweetChips(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm
 
 // ---- The meeting ----------------------------------------------------------------------------------------------------------------
 
-function foesAt(g: Game, id: number): { foe: string; foes: string } {
-  const foe = fieldCtrl(g, g.regions[id]), rows = armiesSeen(g, g.human).filter((a) => a.reg === id && !a.mine && a.nat !== g.human);
+function foesAt(g: Game, id: number, enemy = ''): { foe: string; foes: string } {
+  // (At a place to be held: those that stand next door.)
+  const foe = enemy || fieldCtrl(g, g.regions[id]), rows = armiesSeen(g, g.human).filter((a) => (enemy ? g.regions[id].nb.includes(a.reg) : a.reg === id) && !a.mine && a.nat !== g.human);
   const his = rows.filter((a) => M.foesWith(g, g.human!).includes(a.nat) || a.nat === foe), n = his.reduce((s, a) => s + (a.divs ?? 0), 0), c = his.reduce((s, a) => s + a.corps, 0);
   return { foe, foes: his.length === 0 ? 'nobody seen' : his.some((a) => a.divs === null) ? `${c} corps` : `${Math.round(n)} ${Math.round(n) === 1 ? 'division' : 'divisions'}` };
+}
+/** The side a place would be attacked from: the ground beside it with the most enemy troops he can see, or -1. */
+function pressFrom(g: Game, id: number): number {
+  const near = g.regions[id].nb.filter((j) => atWar(g, g.human!, fieldCtrl(g, g.regions[j]))), rows = armiesSeen(g, g.human);
+  const w = (j: number): number => rows.reduce((s, a) => (a.reg === j && !a.mine ? s + a.corps : s), 0);
+  return near.sort((a, b) => w(b) - w(a) || a - b)[0] ?? -1;
 }
 const record = (k: number, b: number): string => {
   const t = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -112,41 +119,54 @@ const record = (k: number, b: number): string => {
 function quoteOf(g: Game, nat: string, plan: MeetPlan): string {
   const P = at(g, plan.at), m = T.meetingNow(g)!, own = m.plans.find((p) => p.by === nat), s = T.stanceOn(g, nat, plan), R = M.readingOf(g, nat);
   const b = M.blowAt(g, nat, plan.at);
+  if (plan.hold) {
+    const mine = g.regions[plan.at].ctrl === nat, F = nm(g, plan.enemy, true);
+    if (plan.by === nat) return R.fear > 0.25 ? `${F} stands before ${P}. Alone I cannot hold it.` : `${F} is gathering before ${P}. Stand with me there.`;
+    if ((m.swayed[`${nat}:${plan.at}`] ?? 0) > 0 && s >= 0) return `You have a point. We hold ${P}, then.`;
+    if (!M.foesWith(g, nat).includes(plan.enemy)) return `${F} is no enemy of mine. What is ${P} to me?`;
+    if (s >= 0 && mine) return `You would stand with me at ${P}? Then we hold it.`;
+    if (s >= 0) return g.regions[plan.at].nb.some((j) => g.regions[j].ctrl === nat) ? `If ${P} goes, I am next. Tell me what you need.` : `${cap(P)} must not fall. Tell me what you need.`;
+    return own && !own.hold ? `You talk of holding on. I could be in ${at(g, own.at)}.` : own ? `And who helps me at ${at(g, own.at)}?` : `${cap(P)} is a long way from my war.`;
+  }
   if (plan.by === nat) return b && b.odds >= 1 ? `My staff gives ${P} ${b.odds.toFixed(1)} to 1. Why wait?` : `${cap(P)} is what I need. Come with me.`;
   if ((m.swayed[`${nat}:${plan.at}`] ?? 0) > 0 && s >= 0) return `You have a point. ${cap(P)}, then.`;
   if (!M.foesWith(g, nat).includes(plan.enemy)) return `${nm(g, plan.enemy, true)} is no enemy of mine. What is ${P} to me?`;
   if (s >= 0) return M.brunt(g, nat, plan.enemy) >= 0.3 ? `Strike at ${P}, and I will feel it on my own front.` : `${cap(P)}? Good. Then who does what?`;
   if (R.fear > 0.25) return `The enemy stands on my own land, and you talk of ${P}?`;
-  return own ? `${cap(at(g, own.at))} is within my reach. Why gamble on ${P}?` : `${cap(P)} will cost us dear. What do I gain by it?`;
+  return own?.hold ? `First help me hold ${at(g, own.at)}. Then we talk of ${P}.` : own ? `${cap(at(g, own.at))} is within my reach. Why gamble on ${P}?` : `${cap(P)} will cost us dear. What do I gain by it?`;
 }
+/** A plan in two or three words: a place and a month, or a place to be held. */
+const planTitle = (g: Game, p: MeetPlan): string => (p.hold ? `Hold ${at(g, p.at)}` : `${cap(at(g, p.at))}, ${M.monthName(p.month)}`);
 const whose = (g: Game, p: MeetPlan): string => (p.by === g.human ? 'YOUR PLAN' : `${nm(g, p.by).toUpperCase()}'S PLAN`);
 
 function debate(g: Game, v: TableView): void {
   const m = T.meetingNow(g)!, plan = m.plans[m.on], me = g.human!;
   if (!m.who.includes(D.who) || plan.by === D.who) D.who = m.who.find((n) => T.stanceOn(g, n, plan) < 0) ?? m.who.find((n) => n !== plan.by) ?? m.who[0];
-  v.title = 'Where do we strike next?';
+  v.title = 'Where do we fight next?';
   v.cards = m.who.map((nat): TableCard => {
     const [k, b] = M.wordOf(g, nat), w = T.wantsOf(g, nat), s = T.stanceOn(g, nat, plan);
     return { nat, name: bare(g, nat), quote: quoteOf(g, nat, plan), wants: `${cap(w.wants)}.`, fears: `${w.fears}.`, kept: k, broken: b, record: record(k, b), stance: s >= 0 ? 'for' : 'against', turn: s >= 0 ? '' : `${(T.turnsRound(g, nat, plan) ?? '').replace(/\.$/, '')}.`, act: `table:who:${nat}`, on: nat === D.who };
   });
   v.plans = m.plans.map((p, k): TablePlan => {
     const side = [me, ...m.who].map((n) => ({ n, ok: n === me ? p.by === me : T.stanceOn(g, n, p) >= 0 }));
-    return { from: startOf(g, p.by, p.at), region: p.at, nat: p.by, head: whose(g, p), title: `${cap(at(g, p.at))}, ${M.monthName(p.month)}`, for: side.filter((x) => x.ok).map((x) => x.n), against: side.filter((x) => !x.ok && x.n !== me).map((x) => x.n), act: `table:plan:${k}`, on: k === m.on, mine: p.by === me, asked: false, ...foesAt(g, p.at) };
+    return { from: p.hold ? pressFrom(g, p.at) : startOf(g, p.by, p.at), hold: !!p.hold, region: p.at, nat: p.by, head: whose(g, p), title: planTitle(g, p), for: side.filter((x) => x.ok).map((x) => x.n), against: side.filter((x) => !x.ok && x.n !== me).map((x) => x.n), act: `table:plan:${k}`, on: k === m.on, mine: p.by === me, asked: false, ...foesAt(g, p.at, p.hold ? p.enemy : '') };
   });
   const nat = D.who, left = T.pressLeft(g, nat), s = T.stanceOn(g, nat, plan);
   v.caseHead = `MAKE YOUR CASE TO ${nm(g, nat).toUpperCase()}`;
   v.caseNote = plan.by === nat ? 'It is its own plan. It needs no telling.' : left <= 0 ? 'It has heard enough. It will not listen any more.' : `Pick a reason. You can press ${left === 1 ? 'once more' : 'twice'} before it digs in.`;
   if (plan.by !== nat && left > 0) v.cases = T.argumentsFor(g, nat, plan).map((a): TableCase => ({ id: a.id, text: a.text, why: a.why, force: a.force === 2 ? 3 : a.force, moves: a.force === 2 ? `moves ${nm(g, nat)} a lot` : a.force === 1 ? `moves ${nm(g, nat)} a little` : `${nm(g, nat)} shrugs`, act: `table:say:${nat}:${a.id}` }));
   const mine = m.plans.findIndex((p) => p.by === me), his = m.plans.findIndex((p) => p.by === nat);
-  v.main = plan.by === me || mine < 0 ? btn(plan.by === me ? 'GO WITH MY PLAN' : `TAKE ${whose(g, plan)}`, `table:settle:${m.on}`, `${cap(at(g, plan.at))} it is. Next: who does what.`)
-    : btn(`TAKE ${whose(g, plan)}`, `table:settle:${m.on}`, `${cap(at(g, plan.at))} it is. Next: who does what.`);
-  if (plan.by === me && his >= 0) v.side.push(btn(`TAKE ${whose(g, m.plans[his])}`, `table:settle:${his}`, `${cap(at(g, m.plans[his].at))} it is. ${nm(g, nat, true)} is for it from the start.`));
+  v.main = plan.by === me || mine < 0 ? btn(plan.by === me ? 'GO WITH MY PLAN' : `TAKE ${whose(g, plan)}`, `table:settle:${m.on}`, `${plan.hold ? `We hold ${at(g, plan.at)}` : `${cap(at(g, plan.at))} it is`}. Next: who does what.`)
+    : btn(`TAKE ${whose(g, plan)}`, `table:settle:${m.on}`, `${plan.hold ? `We hold ${at(g, plan.at)}` : `${cap(at(g, plan.at))} it is`}. Next: who does what.`);
+  if (plan.by === me && his >= 0) v.side.push(btn(`TAKE ${whose(g, m.plans[his])}`, `table:settle:${his}`, `${m.plans[his].hold ? `We hold ${at(g, m.plans[his].at)}` : `${cap(at(g, m.plans[his].at))} it is`}. ${nm(g, nat, true)} is for it from the start.`));
   if (plan.by !== me && mine >= 0) v.side.push(btn('BACK TO MY PLAN', `table:plan:${mine}`, 'Puts your own plan on the table again.'));
   v.side.push(btn('EACH GOES ITS OWN WAY', 'table:end', 'The meeting ends with nothing agreed. Nobody holds it against you.'));
-  v.foot = `Click a place on the map to change your plan.${s < 0 && left <= 0 && plan.by !== nat ? ` ${nm(g, nat, true)} can still take part, but it will ask a higher price.` : ''}`;
+  v.foot = `Click a place on the map to change your plan: the enemy\'s to take it, your own side\'s to hold it.${s < 0 && left <= 0 && plan.by !== nat ? ` ${nm(g, nat, true)} can still take part, but it will ask a higher price.` : ''}`;
 }
 
-const JOBS: { job: T.Job; label: string }[] = [{ job: 'main', label: 'Main attack' }, { job: 'help', label: 'Help it' }, { job: 'pin', label: 'Pin them down' }, { job: 'none', label: 'Stay out' }];
+const JOBS: { job: T.Job; label: string }[] = [{ job: 'main', label: 'Main attack' }, { job: 'help', label: 'Help it' }, { job: 'pin', label: 'Pin them down' }, { job: 'hold', label: 'Hold its line' }, { job: 'none', label: 'Stay out' }];
+/** The same parts where a place is to be held. */
+const HOLDS: { job: T.Job; label: string }[] = [{ job: 'main', label: 'Stand there' }, { job: 'help', label: 'Send help' }, { job: 'pin', label: 'Attack elsewhere' }, { job: 'hold', label: 'Hold its line' }, { job: 'none', label: 'Stay out' }];
 const blocks = (v: number): number => Math.max(0, Math.min(9, Math.round(v)));
 const tilt = (gains: number, costs: number): number => Math.max(-1, Math.min(1, (gains - costs) / 3));
 
@@ -155,11 +175,14 @@ function mineOn(g: Game): { gains: number; costs: number; stop: string | null } 
   const m = T.meetingNow(g)!, me = g.human!, part = T.partOfMine(g);
   const paid = m.who.flatMap((n) => (m.jobs[n] !== 'none' ? m.offers[n] ?? [] : []));
   const got = m.who.map((n) => (T.standsAt(g, n)?.yes ? T.askOf(g, n, m.jobs[n]) : null)).filter((x): x is PledgeTerm => !!x);
-  let gains = got.reduce((s, x) => s + Math.max(0, M.offerWorth(g, me, x)), 0), costs = 0, stop: string | null = null;
+  // (Its own ground kept is worth to him what it is worth.)
+  const plan = m.plans[m.on], kept = plan.hold && g.regions[plan.at].ctrl === me && got.length ? M.worthTo(g, me, g.regions[plan.at]) * 0.6 : 0;
+  let gains = kept + got.reduce((s, x) => s + Math.max(0, M.offerWorth(g, me, x)), 0), costs = 0, stop: string | null = null;
   for (const x of paid) costs += x.kind === 'goods' ? M.goodsWorth(g, me, x.good!, x.amt!, x.months ?? 3) : x.kind === 'ground' ? M.worthTo(g, me, g.regions[x.at!]) * 0.6 : 0.8;
   if (part) {
     const r = part.at !== undefined ? g.regions[part.at] : null, b = r ? M.blowAt(g, me, r.id) : null;
-    if (r) { const c = b ? M.chanceOf(g, me, b) : 0.5; gains += M.worthTo(g, me, r) * c; if (b && b.odds < 1) stop = `Your staff gives ${at(g, r.id)} only ${b.odds.toFixed(1)} to 1.`; }
+    if (r && part.kind === 'lend') { gains += M.worthTo(g, me, r) * 0.5; costs += (part.n ?? 1) * 0.4; }
+    else if (r) { const c = b ? M.chanceOf(g, me, b) : 0.5; gains += M.worthTo(g, me, r) * c; if (b && b.odds < 1) stop = `Your staff gives ${at(g, r.id)} only ${b.odds.toFixed(1)} to 1.`; }
     costs += 1.2;
   }
   return { gains, costs, stop };
@@ -168,18 +191,21 @@ function mineOn(g: Game): { gains: number; costs: number; stop: string | null } 
 function parts(g: Game, v: TableView): void {
   const m = T.meetingNow(g)!, plan = m.plans[m.on], me = g.human!, P = at(g, plan.at);
   if (!m.who.includes(D.who) || (m.jobs[D.who] ?? 'none') === 'none') D.who = m.who.find((n) => m.jobs[n] !== 'none' && !T.standsAt(g, n)?.yes) ?? m.who.find((n) => m.jobs[n] !== 'none') ?? m.who[0];
-  v.kicker = `WAR MEETING  \u00B7  OPERATION ${T.coverName(g, plan)}  \u00B7  ${year(plan.month).toUpperCase()}`;
-  v.title = `${cap(P)}: who does what?`;
-  const own = mineOn(g), part = T.partOfMine(g), meJob = m.jobs[me] ?? 'none', can = M.placesOfMine(g);
+  v.kicker = `WAR MEETING  \u00B7  OPERATION ${T.coverName(g, plan)}`;
+  v.title = plan.hold ? `Hold ${P}: who does what?` : `${cap(P)}: who does what?`;
+  const own = mineOn(g), part = T.partOfMine(g), meJob = m.jobs[me] ?? 'none', can = M.placesOfMine(g), ours = g.regions[plan.at].ctrl === me;
   const others = m.who.filter((n) => m.jobs[n] !== 'none');
   v.columns.push({
     nat: me, name: 'You', me: true, on: false, act: '',
-    jobs: JOBS.map(({ job, label }) => {
-      const no = (job === 'main' || job === 'help') && !can.includes(plan.at) ? `No army of yours can attack ${P} from where it stands.` : job === 'pin' && !can.some((id) => fieldCtrl(g, g.regions[id]) === plan.enemy) ? `You have no front with ${nm(g, plan.enemy)}.` : '';
-      return btn(label, `table:job:${me}:${job}`, no || (job === 'main' ? `You attack ${P} yourself.` : job === 'help' ? `You attack ${P} beside your ally.` : job === 'pin' ? `You attack ${nm(g, plan.enemy)} anywhere on your own front that month.` : 'You leave the fighting to them.'), !no || meJob === job, meJob === job);
+    jobs: (plan.hold ? HOLDS.filter((x) => x.job !== 'hold' && x.job !== (ours ? 'help' : 'main')) : JOBS.filter((x) => x.job !== 'hold')).map(({ job, label }) => {
+      const front = can.some((id) => fieldCtrl(g, g.regions[id]) === plan.enemy);
+      const no = job === 'pin' ? (front ? '' : `You have no front with ${nm(g, plan.enemy)}.`) : job === 'none' ? '' : plan.hold ? (job === 'help' && M.canBring(g, plan.at) <= 0 ? `No army of yours can come to ${P} in time.` : '') : !can.includes(plan.at) ? `No army of yours can attack ${P} from where it stands.` : '';
+      const tip = plan.hold ? (job === 'main' ? `Your army stands at ${P} itself.` : job === 'help' ? `You bring troops to ${P}. It becomes a promise.` : job === 'pin' ? `You attack ${nm(g, plan.enemy)} on another front, so that it must look both ways.` : 'You leave it to them.')
+        : job === 'main' ? `You attack ${P} yourself.` : job === 'help' ? `You attack ${P} beside your ally.` : job === 'pin' ? `You attack ${nm(g, plan.enemy)} anywhere on your own front that month.` : 'You leave the fighting to them.';
+      return btn(label, `table:job:${me}:${job}`, no || tip, !no || meJob === job, meJob === job);
     }),
     givesHead: 'YOU GIVE', gives: [...(part ? [M.termWords(g, part, false)] : []), ...others.flatMap((n) => (m.offers[n] ?? []).map((x) => x.kind === 'favor' ? `A favor, owed to ${nm(g, n)}` : `${chipWords(g, x).replace(/^It keeps/, `${nm(g, n, true)} keeps`)}${x.kind === 'goods' ? ` to ${nm(g, n)}` : ''}`))],
-    getsHead: 'YOU GET', gets: [...(meJob === 'main' && !m.who.some((n) => (m.offers[n] ?? []).some((x) => x.kind === 'ground')) ? [`${cap(P)}, in your hands`] : []), ...others.filter((n) => T.standsAt(g, n)?.yes).map((n) => `${nm(g, n, true)}: ${M.termWords(g, T.askOf(g, n, m.jobs[n])!).replace(/^./, (c) => c.toLowerCase())}`)],
+    getsHead: 'YOU GET', gets: [...(plan.hold ? (ours ? [`${cap(P)} stays yours`] : [`${cap(P)} stays in friendly hands`]) : meJob === 'main' && !m.who.some((n) => (m.offers[n] ?? []).some((x) => x.kind === 'ground')) ? [`${cap(P)}, in your hands`] : []), ...others.filter((n) => T.standsAt(g, n)?.yes).map((n) => `${nm(g, n, true)}: ${M.termWords(g, T.askOf(g, n, m.jobs[n])!).replace(/^./, (c) => c.toLowerCase())}`)],
     says: own.stop ?? '', costs: blocks(own.costs), gains: blocks(own.gains), tilt: tilt(own.gains, own.costs),
     badge: own.stop ? 'A RISK' : own.gains >= own.costs ? 'WORTH IT' : 'COSTS YOU MORE', tone: own.stop ? 'fair' : own.gains >= own.costs ? 'good' : 'bad',
   });
@@ -188,14 +214,14 @@ function parts(g: Game, v: TableView): void {
     const gets = a?.weighed.gets.reduce((s, x) => s + x.v, 0) ?? 0, gives = a?.weighed.gives.reduce((s, x) => s + x.v, 0) ?? 0;
     v.columns.push({
       nat, name: bare(g, nat), me: false, on: nat === D.who && job !== 'none', act: `table:who:${nat}`,
-      jobs: rows.map((r) => btn(JOBS.find((x) => x.job === r.job)!.label, `table:job:${nat}:${r.job}`, r.stop ?? r.words, !r.stop || r.job === job, r.job === job)),
+      jobs: rows.map((r) => btn((plan.hold ? HOLDS : JOBS).find((x) => x.job === r.job)!.label, `table:job:${nat}:${r.job}`, r.stop ?? r.words, !r.stop || r.job === job, r.job === job)),
       givesHead: 'IT GIVES', gives: a ? [M.termWords(g, T.askOf(g, nat, job)!), ...a.weighed.gives.filter((x) => x.v >= 0.15 && !/ a month$/.test(x.t)).map((x) => x.t)] : ['Nothing. It fights its own war.'],
       getsHead: 'IT GETS', gets: a ? [...a.weighed.gets.filter((x) => x.v >= 0.15).map((x) => x.t), ...(a.price ? ['\u2026and it wants more'] : [])] : [],
       says: a ? a.words : '', costs: blocks(gives), gains: blocks(gets), tilt: a ? tilt(gets, gives) : 0,
       badge: !a ? 'STAYS OUT' : a.yes ? 'WILL SHAKE ON IT' : a.price ? 'NOT YET: WANTS MORE' : 'WILL NOT DO IT', tone: !a ? 'dim' : a.yes ? 'good' : a.price ? 'fair' : 'bad',
     });
   }
-  v.when = [...new Set(m.who.filter((n) => m.jobs[n] !== 'none').flatMap((n) => M.monthsFor(g, n)))].sort((a, b) => a - b).slice(0, 4).map((t) => btn(M.monthName(t), `table:when:${t}`, 'Everybody strikes in this month.', true, t === plan.month));
+  v.when = plan.hold ? [] : [...new Set(m.who.filter((n) => m.jobs[n] !== 'none').flatMap((n) => M.monthsFor(g, n)))].sort((a, b) => a - b).slice(0, 4).map((t) => btn(M.monthName(t), `table:when:${t}`, 'Everybody strikes in this month.', true, t === plan.month));
   const nat = D.who, a = T.standsAt(g, nat), ask = T.askOf(g, nat, m.jobs[nat] ?? 'none');
   if (ask) {
     v.sweetHead = `SWEETEN ${nm(g, nat).toUpperCase()}'S DEAL`;
@@ -208,10 +234,10 @@ function parts(g: Game, v: TableView): void {
       v.payNote = later ? `Safer for you, but ${nm(g, nat)} likes it less.` : `${nm(g, nat, true)} has it before it moves.`;
     }
     if (a?.price) v.side.push(btn('GIVE IT WHAT IT ASKS', `table:price:${nat}`, `${cap(listed(a.price.map((x) => chipWords(g, x).replace(/^./, (c) => c.toLowerCase()))))}.`));
-    if (!a?.yes) v.side.push(btn(`GO WITHOUT ${nm(g, nat).toUpperCase()}`, `table:job:${nat}:none`, 'It stays out of it, and fights its own war.'));
+    if (!a?.yes && !(plan.hold && g.regions[plan.at].ctrl === nat)) v.side.push(btn(`GO WITHOUT ${nm(g, nat).toUpperCase()}`, `table:job:${nat}:none`, 'It stays out of it, and fights its own war.'));
   }
-  const R = T.ready(g), open = others.filter((n) => !R.includes(n));
-  v.main = btn('READ THE PLAN OUT', 'table:hand', R.length ? open.length ? `${listed(open.map((n) => nm(g, n, true)))} would not shake hands on it as it stands.` : 'Everybody at the table is ready to shake hands.' : 'Nobody at the table will shake on this yet.', R.length > 0);
+  const R = T.ready(g), open = others.filter((n) => !R.includes(n)), wait = T.whyNoHands(g);
+  v.main = btn('READ THE PLAN OUT', 'table:hand', wait ?? (open.length ? `${listed(open.map((n) => nm(g, n, true)))} would not shake hands on it as it stands.` : 'Everybody at the table is ready to shake hands.'), !wait);
 }
 
 function handshake(g: Game, v: TableView): void {
@@ -220,7 +246,7 @@ function handshake(g: Game, v: TableView): void {
   v.kicker = `WAR MEETING  \u00B7  OPERATION ${T.coverName(g, plan)}`;
   v.sheetHead = `THE PLAN FOR ${year(plan.month).toUpperCase()}`;
   const said = (x: PledgeTerm, its: boolean): string => { const t = M.termWords(g, x, true).replace(/^./, (c) => c.toLowerCase()); return its && x.by === plan.month ? t.replace(` in ${M.monthName(plan.month)}`, ' the same month') : t; };
-  v.sheet.push({ nat: me, name: bare(g, me), text: `${part ? `${said(part, false)}.` : 'takes no part in the attack.'}${R.flatMap((n) => (m.offers[n] ?? []).map((x) => (x.kind === 'strike' ? ` ${cap(at(g, x.at!))} is next.` : x.kind === 'ground' ? ` ${nm(g, n, true)} keeps ${at(g, x.at!)}.` : x.kind === 'favor' ? ` It owes ${nm(g, n)} a favor.` : ` It sends ${nm(g, n)} ${M.goodsWords(x.good!, x.amt!)} a month${x.then ? ', once that is done' : ''}.`))).filter((t, k, A) => A.indexOf(t) === k).join('')}` });
+  v.sheet.push({ nat: me, name: bare(g, me), text: `${part ? `${said(part, false)}.` : plan.hold ? (g.regions[plan.at].ctrl === me && m.jobs[me] === 'main' ? `stands at ${at(g, plan.at)} itself.` : 'takes no part in it.') : 'takes no part in the attack.'}${R.flatMap((n) => (m.offers[n] ?? []).map((x) => (x.kind === 'strike' ? ` ${cap(at(g, x.at!))} is next.` : x.kind === 'ground' ? ` ${nm(g, n, true)} keeps ${at(g, x.at!)}.` : x.kind === 'favor' ? ` It owes ${nm(g, n)} a favor.` : ` It sends ${nm(g, n)} ${M.goodsWords(x.good!, x.amt!)} a month${x.then ? ', once that is done' : ''}.`))).filter((t, k, A) => A.indexOf(t) === k).join('')}` });
   for (const n of R) v.sheet.push({ nat: n, name: bare(g, n), text: `${said(T.askOf(g, n, m.jobs[n])!, true)}.` });
   v.flags = [{ nat: me, word: 'your hand?' }, ...R.map((n) => ({ nat: n, word: 'agreed' }))];
   v.trust = R.map((n): TableTrust => {
@@ -256,7 +282,7 @@ function settleDraft(g: Game): void {
     const A = M.amounts(g, D.nat, D.good);
     if (A.length && !A.includes(D.amt)) D.amt = A[Math.floor((A.length - 1) / 2)];
   }
-  if ((D.ask === 'strike' || D.ask === 'hold' || D.ask === 'lend') && D.at < 0) D.at = M.placesFor(g, D.nat, D.ask, 1)[0] ?? -1;
+  if ((D.ask === 'strike' || D.ask === 'hold' || D.ask === 'lend') && D.at < 0) { const had = M.openPledges(g, D.nat).filter((x) => x.kind === D.ask).map((x) => x.at), P = M.placesFor(g, D.nat, D.ask, 4); D.at = P.find((id) => !had.includes(id)) ?? P[0] ?? -1; }
   if ((D.ask === 'hold' || D.ask === 'lend') && D.at >= 0) { const most = M.mostAt(g, D.nat, D.at, D.ask); if (most > 0) D.n = Math.max(1, Math.min(D.n, most)); }
 }
 function canAsk(g: Game, ask: Ask): string | null {
@@ -291,10 +317,10 @@ function message(g: Game, v: TableView): void {
   if (D.ask === 'strike' || D.ask === 'busy') v.when = M.monthsFor(g, nat).map((t) => btn(M.monthName(t), `table:by:${t}`, '', true, t === D.by));
   const x = termOf(g), N = g.nations[nat], from = N.capital !== undefined && N.capital >= 0 ? g.regions[N.capital].name : bare(g, nat);
   if (!x) return;
-  if (x.at !== undefined) v.plans = [{ from: x.kind === 'strike' ? startOf(g, nat, x.at) : -1, region: x.at, nat, head: `YOU ASK ${nm(g, nat).toUpperCase()} FOR`, title: `${cap(at(g, x.at))}${x.kind === 'strike' ? `, ${M.monthName(D.by)}` : `, ${D.n} corps`}`, for: [], against: [], act: '', on: true, mine: false, asked: true, ...(x.kind === 'strike' ? foesAt(g, x.at) : { foe: '', foes: '' }) }];
+  if (x.at !== undefined) v.plans = [{ from: x.kind === 'strike' ? startOf(g, nat, x.at) : pressFrom(g, x.at), hold: x.kind !== 'strike', region: x.at, nat, head: `YOU ASK ${nm(g, nat).toUpperCase()} FOR`, title: `${cap(at(g, x.at))}${x.kind === 'strike' ? `, ${M.monthName(D.by)}` : `, ${D.n} corps`}`, for: [], against: [], act: '', on: true, mine: false, asked: true, ...(x.kind === 'strike' ? foesAt(g, x.at) : { foe: '', foes: '' }) }];
   const a = M.answer(g, nat, [x], D.offers);
   v.wire = { from: `TELEGRAM FROM ${from.toUpperCase()}`, when: 'THE SAME DAY', text: `${a.words}${a.by !== undefined ? ` ${M.monthName(a.by)} would suit me better.` : ''}` };
-  if (a.yes || a.price) { v.badge = FOES[a.trust.word]; v.tone = TONE[a.trust.word]; v.badgeWhy = a.trust.why; } else { const [k, b] = M.wordOf(g, nat); v.badgeWhy = k || b ? `${nm(g, nat, true)} has ${record(k, b)} its word to you.`.replace('No promises made yet its word to you', 'made you no promise yet') : ''; }
+  if (a.yes || a.price) { v.badge = FOES[a.trust.word]; v.tone = TONE[a.trust.word]; v.badgeWhy = a.trust.why; } else { const [k, b] = M.wordOf(g, nat); v.badgeWhy = k || b ? `${nm(g, nat, true)} ${M.recordWords(k, b)}.` : ''; }
   if (a.yes) v.main = btn('SHAKE HANDS ON IT', 'table:agree', 'The promise goes into the book. It weighs it again each month, and may go back on it.');
   else if (a.price) v.main = btn(`AGREE: ${listed(a.price.map((y) => chipWords(g, y))).toUpperCase()}`, 'table:agree', 'You shake hands on its price.');
   if (!a.yes && a.by !== undefined) v.side.push(btn(`ASK FOR ${M.monthName(a.by).toUpperCase()}`, `table:by:${a.by}`, 'The month it named.'));
@@ -309,17 +335,34 @@ function letters(g: Game): TableLetter[] {
   }));
 }
 /** Before the meeting: who comes, what it costs, and when they would come again. */
+/** What an ally could do now, for the player to read before he calls it. */
+function couldWords(g: Game, nat: string): string {
+  const c = T.couldDo(g, nat), rest = [...(c.lend ? ['send you troops'] : []), ...(c.hold ? ['hold its own line'] : []), ...(c.goods ? ['send money or stores'] : [])];
+  if (c.full) return 'It has promised you two things already, and will keep those first.';
+  if (c.strike.length) return `It could attack ${listed(c.strike.slice(0, 2).map((id) => at(g, id))).replace(' and ', ' or ')}${rest.length ? `, ${listed(rest).replace(' and ', ' or ')}` : ''}.`;
+  return rest.length ? `It is in no state to attack yet. It could ${listed(rest).replace(' and ', ' or ')}.` : 'It can do little for you just now.';
+}
+/** Those he has asked to the table, or the ones that could do the most. */
+function seated(g: Game): string[] {
+  const all = M.alliesOf(g), kept = D.seats.filter((n) => all.includes(n));
+  return kept.length ? kept : T.guests(g);
+}
 function call(g: Game, v: TableView): void {
-  const no = T.whyNoMeeting(g), who = M.alliesOf(g).slice(0, M.MEETING.meeting.seats), pc = M.MEETING.meeting.pc;
+  const no = T.whyNoMeeting(g), all = M.alliesOf(g), who = all.length ? seated(g) : [], pc = M.MEETING.meeting.pc;
   v.title = 'Call your allies to the table?';
   v.leave = btn('NOT NOW', 'table:leave', 'Nobody is called, and nothing is spent.');
-  v.flags = who.map((n) => ({ nat: n, word: bare(g, n) }));
+  v.cards = who.map((nat): TableCard => { const [k, b] = M.wordOf(g, nat); return { nat, name: bare(g, nat), quote: '', wants: couldWords(g, nat), fears: '', kept: k, broken: b, record: record(k, b), stance: 'for', turn: '', act: '', on: true }; });
+  if (all.length > who.length) {
+    v.whereHead = `WHO COMES? ${M.MEETING.meeting.seats === 2 ? 'TWO' : M.MEETING.meeting.seats} AT THE MOST`;
+    v.allies = all.slice(0, 8).map((n) => btn(n, `table:seat:${n}`, who.includes(n) ? `${bare(g, n)} comes.` : `Asks ${nm(g, n)} instead.`, true, who.includes(n)));
+  }
   v.sheet = [
     { nat: '', name: 'Where', text: 'You put a place on the map, and so does each ally. You argue about it with facts from your own war.' },
     { nat: '', name: 'Who', text: 'Then you share out the work. An ally shakes hands only if there is something in it for its own side.' },
     { nat: '', name: 'After', text: `A yes is not a guarantee. It weighs its promise again each month, and you hear who kept it.` },
   ];
-  v.foot = no ?? `It takes ${pc} political capital, and you have ${Math.floor(g.nations[g.human!].pc)}. Your allies come again in ${M.monthName(g.turn + M.MEETING.meeting.every)} at the earliest.`;
+  const idle = who.length > 0 && who.every((n) => { const c = T.couldDo(g, n); return !c.strike.length && !c.lend && !c.hold && !c.goods; });
+  v.foot = no ?? `${idle ? `${who.length > 1 ? 'Neither of them can do much' : `${nm(g, who[0], true)} can do little`} for you just now. You may want to wait. ` : ''}It takes ${pc} political capital, and you have ${Math.floor(g.nations[g.human!].pc)}. Your allies come again in ${M.monthName(g.turn + M.MEETING.meeting.every)} at the earliest.`;
   v.main = btn('CALL THE MEETING', 'table:call', no ?? `Takes ${pc} political capital.`, !no);
 }
 
@@ -361,7 +404,7 @@ export function tableView(g: Game, note = '', dirty = false, look = -1): TableVi
     main: null, side: [], allies: [], asks: [], whereHead: '', where: [], whereNote: '', much: [], wire: null, badge: '', tone: 'dim', badgeWhy: '', letters: [], promises: [],
   };
   if (D.open === 'meeting' && m) {
-    v.steps = ['WHERE WE STRIKE', 'WHO DOES WHAT', 'SHAKE HANDS'].map((t, k) => btn(`${k + 1}  ${t}`, `table:step:${k + 1}`, '', k + 1 < m.step, k + 1 === m.step));
+    v.steps = ['WHERE WE FIGHT', 'WHO DOES WHAT', 'SHAKE HANDS'].map((t, k) => btn(`${k + 1}  ${t}`, `table:step:${k + 1}`, '', k + 1 < m.step, k + 1 === m.step));
     if (m.step === 1) debate(g, v); else if (m.step === 2) parts(g, v); else handshake(g, v);
   } else if (D.open === 'call') call(g, v);
   else if (D.open === 'word') message(g, v);
@@ -385,8 +428,15 @@ export function tableAct(g: Game, act: string, up: boolean): TableView {
       D.open = 'meeting';
       return say('', false, m.plans[m.on].at);
     }
+    case 'seat': {
+      // (One more to the table; with the seats full, in place of the one who has sat there longest. The last one stays.)
+      if (m || !M.alliesOf(g).includes(p[2])) return say('');
+      const now = seated(g), k = now.indexOf(p[2]);
+      D.seats = k >= 0 ? (now.length > 1 ? now.filter((n) => n !== p[2]) : now) : [...now, p[2]].slice(-M.MEETING.meeting.seats);
+      return say('');
+    }
     case 'call': {
-      const no = m ? null : T.openMeeting(g);
+      const no = m ? null : T.openMeeting(g, seated(g));
       if (no) return say(no);
       D.open = 'meeting'; D.who = '';
       const n = T.meetingNow(g)!;

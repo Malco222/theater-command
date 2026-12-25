@@ -1949,6 +1949,8 @@ public:
 	void SayNote(const FString& Note) { Notify(Note, 6.0); }
 	/** War table hook: a screen, a card or a paper lies over the map (IsTableBusy without the war table itself). */
 	bool IsPaperUp() const;
+	/** War table hook: the place on the map under the pointer. */
+	bool PlaceUnderPointer(FVector& OutWorld) const { return PointerOnTable(OutWorld); }
 	/** War table hook: a handshake or a place handed over changed the war: the map and the orders are laid out again. */
 	void ShowWarAfterTable();
 	/** The weather in the east this month, for the date plate; empty in clear weather. */

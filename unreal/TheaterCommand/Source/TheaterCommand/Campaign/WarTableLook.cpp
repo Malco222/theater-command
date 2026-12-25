@@ -1041,8 +1041,15 @@ namespace WarTableLook
 			const double Pw = 1060, X = (W - Pw) / 2, In = 40, Room = Pw - 2 * In, ColW = (Room - 2 * 24) / 3;
 			double TextH = 0;
 			for (const FSheetRow& Each : View.Sheet) { TextH = std::max(TextH, Pen.ParaHigh(ColW, Each.Text, Body)); }
-			const double FlagsH = View.Flags.empty() ? 0 : 78 + 40 + 26, FootH = Pen.ParaHigh(Room, View.Foot, SmallItalic) + 18;
-			const double High = 30 + 21 + 54 + 26 + FlagsH + 26 + TextH + 28 + FootH + 56 + 32;
+			// (Who comes, side by side: the flag, the name, its record, and what it could do for him now.)
+			const size_t Guests = std::min<size_t>(2, View.Cards.size());
+			const double GuestW = Guests > 1 ? (Room - 36) / 2 : Room, GuestText = GuestW - 118;
+			double GuestsH = 0;
+			for (size_t K = 0; K < Guests; ++K) { GuestsH = std::max(GuestsH, 34 + 25 + Pen.ParaHigh(GuestText, View.Cards[K].Wants, Body)); }
+			GuestsH = Guests == 0 ? 0 : std::max(GuestsH, 62.0) + 24;
+			const double PickH = View.Allies.empty() ? 0 : 26 + 48 + 24;
+			const double FootH = Pen.ParaHigh(Room, View.Foot, SmallItalic) + 18;
+			const double High = 30 + 21 + 54 + 26 + GuestsH + PickH + 26 + TextH + 28 + FootH + 56 + 32;
 			const FRect At{ X, (H - High) / 2, Pw, High };
 			Pen.Panel(At);
 			Out.Solid.push_back(At);
@@ -1050,16 +1057,29 @@ namespace WarTableLook
 			Pen.Kicker(X + In, Y, View.Kicker);
 			Pen.Text(X + In, Y + 21, 54, View.Title, Head, FInk{ Kit::Bright, 1 });
 			Y += 21 + 54 + 26;
-			if (!View.Flags.empty())
+			for (size_t K = 0; K < Guests; ++K)
 			{
+				const FCard& Each = View.Cards[K];
+				const double Gx = X + In + static_cast<double>(K) * (GuestW + 36);
+				Pen.Flag(Gx, Y + 4, 96, Each.Nat);
+				Pen.Text(Gx + 118, Y - 3, 34, Each.Name, FFace{ EFace::SerifBold, 25, 0 }, FInk{ Kit::Bright, 1 });
+				Pen.Text(Gx + 118, Y + 32, 24, Each.Record, Small, FInk{ Each.Broken > Each.Kept ? Kit::Bad : Each.Kept > 0 ? Kit::Good : Kit::Muted, 1 });
+				Pen.Para(Gx + 118, Y + 59, GuestText, Each.Wants, Body, FInk{ Kit::Cream, 1 });
+			}
+			Y += GuestsH;
+			if (!View.Allies.empty())
+			{
+				Pen.Kicker(X + In, Y, View.WhereHead);
 				double Along = X + In;
-				for (const FFlagWord& Each : View.Flags)
+				for (const FBtn& Each : View.Allies)
 				{
-					Pen.Flag(Along, Y, 130, Each.Nat);
-					Pen.Text(Along, Y + 84, 34, Each.Word, FFace{ EFace::SerifBold, 23, 0 }, FInk{ Kit::Bright, 1 });
-					Along += std::max(130.0, Pen.Wide(Each.Word, FFace{ EFace::SerifBold, 23, 0 })) + 34;
+					const FRect Ring{ Along, Y + 26, 72, 48 };
+					Pen.Box(Ring, FInk{ 0, Each.bOn ? 0.25 : 0.0 }, FInk{ Each.bOn ? Kit::Brass : Kit::Edge, 1 }, Each.bOn ? 2.5 : 1, 4);
+					Pen.Flag(FRect{ Along + 6, Y + 32, 60, 36 }, Each.Label, Each.bOn ? 1 : 0.62);
+					Pen.Hit(Ring, Each, 4);
+					Along += 82;
 				}
-				Y += FlagsH;
+				Y += PickH;
 			}
 			for (size_t K = 0; K < View.Sheet.size(); ++K)
 			{
@@ -1099,7 +1119,7 @@ namespace WarTableLook
 		Each(V, "plans", Out.Plans, [](const FValue& One, FPlan& P)
 		{
 			Get(One, "from", P.From); Get(One, "region", P.Region); Get(One, "nat", P.Nat); Get(One, "head", P.Head); Get(One, "title", P.Title); Get(One, "act", P.Act); Get(One, "foe", P.Foe); Get(One, "foes", P.Foes);
-			Get(One, "for", P.For); Get(One, "against", P.Against); Get(One, "on", P.bOn); Get(One, "mine", P.bMine); Get(One, "asked", P.bAsked);
+			Get(One, "for", P.For); Get(One, "against", P.Against); Get(One, "on", P.bOn); Get(One, "mine", P.bMine); Get(One, "asked", P.bAsked); Get(One, "hold", P.bHold);
 		});
 		Get(V, "caseHead", Out.CaseHead); Get(V, "caseNote", Out.CaseNote);
 		Each(V, "cases", Out.Cases, [](const FValue& One, FCase& C) { Get(One, "id", C.Id); Get(One, "text", C.Text); Get(One, "why", C.Why); Get(One, "moves", C.Moves); Get(One, "act", C.Act); Get(One, "force", C.Force); });
@@ -1317,36 +1337,56 @@ namespace WarTableLook
 			FPt Tail = Marks[K].bFrom ? Marks[K].From : FPt{ Tip.X - 110, Tip.Y - 90 };
 			double Dx = Tip.X - Tail.X, Dy = Tip.Y - Tail.Y, Long = std::sqrt(Dx * Dx + Dy * Dy);
 			if (Long < 1) { Dx = 1; Dy = 0; Long = 1; }
-			// (never a stub, never across half the map: the arrow is a hand's length whatever the height of the eye)
-			const double Want = std::max(110.0, std::min(190.0, Long * 1.25));
-			Tail = FPt{ Tip.X - Dx / Long * Want, Tip.Y - Dy / Long * Want };
-			// (a bend to its left, as a hand would sweep it)
-			const double Bend = Want * 0.22;
-			const FPt Mid{ (Tail.X + Tip.X) / 2 + Dy / Long * Bend, (Tail.Y + Tip.Y) / 2 - Dx / Long * Bend };
-			auto On = [&](double T) { const double U = 1 - T; return FPt{ U * U * Tail.X + 2 * U * T * Mid.X + T * T * Tip.X, U * U * Tail.Y + 2 * U * T * Mid.Y + T * T * Tip.Y }; };
-			auto Way = [&](double T) { const double U = 1 - T; FPt D{ 2 * U * (Mid.X - Tail.X) + 2 * T * (Tip.X - Mid.X), 2 * U * (Mid.Y - Tail.Y) + 2 * T * (Tip.Y - Mid.Y) }; const double L = std::max(1e-6, std::sqrt(D.X * D.X + D.Y * D.Y)); return FPt{ D.X / L, D.Y / L }; };
-			constexpr int Parts = 14;
-			const double Neck = 0.68;
-			std::vector<FPt> LeftSide, RightSide;
-			for (int S = 0; S <= Parts; ++S)
+			std::vector<FPt> Rim, Tris;
+			if (P.bHold)
 			{
-				const double T = Neck * S / Parts, Half = 9 + 5.5 * T / Neck;
-				const FPt C = On(T), D = Way(T);
-				LeftSide.push_back(FPt{ C.X + D.Y * Half, C.Y - D.X * Half });
-				RightSide.push_back(FPt{ C.X - D.Y * Half, C.Y + D.X * Half });
+				// (A place to be held: a wall across the way the enemy would come, its teeth turned to him.)
+				const double Face = std::atan2(-Dy, -Dx);
+				constexpr int Parts = 13;
+				const double Half = 1.15, In = 40, Out = 52, Tooth = 64;
+				auto Ring = [&](double Turn, double Far) { return FPt{ Tip.X + std::cos(Face + Turn) * Far, Tip.Y + std::sin(Face + Turn) * Far }; };
+				for (int S = 0; S < Parts; ++S)
+				{
+					const double From = -Half + 2 * Half * S / Parts, To = -Half + 2 * Half * (S + 1) / Parts, Far = S % 2 == 0 ? Tooth : Out;
+					const FPt A = Ring(From, In), B = Ring(To, In), C = Ring(From, Far), D = Ring(To, Far);
+					Tris.insert(Tris.end(), { A, C, B, B, C, D });
+					Rim.push_back(C); Rim.push_back(D);
+				}
+				for (int S = Parts; S >= 0; --S) { Rim.push_back(Ring(-Half + 2 * Half * S / Parts, In)); }
+				Rim.push_back(Rim.front());
 			}
-			const FPt C = On(Neck), D = Way(Neck);
-			const FPt BarbL{ C.X + D.Y * 32 - D.X * 5, C.Y - D.X * 32 - D.Y * 5 }, BarbR{ C.X - D.Y * 32 - D.X * 5, C.Y + D.X * 32 - D.Y * 5 };
-			std::vector<FPt> Rim = LeftSide;
-			Rim.push_back(BarbL); Rim.push_back(Tip); Rim.push_back(BarbR);
-			for (size_t S = RightSide.size(); S-- > 0;) { Rim.push_back(RightSide[S]); }
-			Rim.push_back(LeftSide.front());
-			std::vector<FPt> Tris;
-			for (size_t S = 0; S + 1 < LeftSide.size(); ++S)
+			else
 			{
-				Tris.insert(Tris.end(), { LeftSide[S], RightSide[S], LeftSide[S + 1], LeftSide[S + 1], RightSide[S], RightSide[S + 1] });
+				// (never a stub, never across half the map: the arrow is a hand's length whatever the height of the eye)
+				const double Want = std::max(110.0, std::min(190.0, Long * 1.25));
+				Tail = FPt{ Tip.X - Dx / Long * Want, Tip.Y - Dy / Long * Want };
+				// (a bend to its left, as a hand would sweep it)
+				const double Bend = Want * 0.22;
+				const FPt Mid{ (Tail.X + Tip.X) / 2 + Dy / Long * Bend, (Tail.Y + Tip.Y) / 2 - Dx / Long * Bend };
+				auto On = [&](double T) { const double U = 1 - T; return FPt{ U * U * Tail.X + 2 * U * T * Mid.X + T * T * Tip.X, U * U * Tail.Y + 2 * U * T * Mid.Y + T * T * Tip.Y }; };
+				auto Way = [&](double T) { const double U = 1 - T; FPt D{ 2 * U * (Mid.X - Tail.X) + 2 * T * (Tip.X - Mid.X), 2 * U * (Mid.Y - Tail.Y) + 2 * T * (Tip.Y - Mid.Y) }; const double L = std::max(1e-6, std::sqrt(D.X * D.X + D.Y * D.Y)); return FPt{ D.X / L, D.Y / L }; };
+				constexpr int Parts = 14;
+				const double Neck = 0.68;
+				std::vector<FPt> LeftSide, RightSide;
+				for (int S = 0; S <= Parts; ++S)
+				{
+					const double T = Neck * S / Parts, Half = 9 + 5.5 * T / Neck;
+					const FPt C = On(T), D = Way(T);
+					LeftSide.push_back(FPt{ C.X + D.Y * Half, C.Y - D.X * Half });
+					RightSide.push_back(FPt{ C.X - D.Y * Half, C.Y + D.X * Half });
+				}
+				const FPt C = On(Neck), D = Way(Neck);
+				const FPt BarbL{ C.X + D.Y * 32 - D.X * 5, C.Y - D.X * 32 - D.Y * 5 }, BarbR{ C.X - D.Y * 32 - D.X * 5, C.Y + D.X * 32 - D.Y * 5 };
+				Rim = LeftSide;
+				Rim.push_back(BarbL); Rim.push_back(Tip); Rim.push_back(BarbR);
+				for (size_t S = RightSide.size(); S-- > 0;) { Rim.push_back(RightSide[S]); }
+				Rim.push_back(LeftSide.front());
+				for (size_t S = 0; S + 1 < LeftSide.size(); ++S)
+				{
+					Tris.insert(Tris.end(), { LeftSide[S], RightSide[S], LeftSide[S + 1], LeftSide[S + 1], RightSide[S], RightSide[S + 1] });
+				}
+				Tris.insert(Tris.end(), { BarbL, BarbR, Tip });
 			}
-			Tris.insert(Tris.end(), { BarbL, BarbR, Tip });
 			if (P.bAsked)
 			{
 				FDraw& Halo = Pen.Add(EDraw::Line, FRect{});

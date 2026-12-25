@@ -6,7 +6,7 @@
 // player has one, weighs its promise again every month, and the book keeps who stood by his word, the player too.
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createGame, atWar } from '../src/campaign/game';
+import { createGame, atWar, placeName } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { fieldCtrl } from '../src/campaign/siege';
@@ -155,7 +155,7 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(end.end).toBe('broken');
     expect(end.why).toBeTruthy();
     expect(told(g, 'France broke its word to you')).toBe(1);
-    expect(brokenWords(g, 0)).toEqual([expect.stringMatching(/^France broke its word to you: an attack on /)]);
+    expect(brokenWords(g, 0)).toEqual([expect.stringMatching(/^France broke its word to you: it promised an attack on /)]);
     expect(M.wordOf(g, 'FRA')[1]).toBe(1);
     // (What the player owed for it falls away.)
     expect(openPledges(g, 'UK')).toEqual([]);
@@ -299,6 +299,89 @@ describe('War meetings: a promise can be called to mind', () => {
   });
 });
 
+// (Whole wars played with it, 25 December 2026: while an alliance is losing, no ally's staff would attack anything, and four
+// meetings of five ended with nothing. So a meeting can also be about a place to hold together.)
+describe('War meetings: a place to hold', () => {
+  const pressed = (): Game => {
+    const g = war(true);
+    // The German army comes up before Alsace and Lorraine, and is stronger there than what France has in them.
+    const at = g.regions[M.placesFor(g, 'FRA', 'hold', 1)[0]], from = at.nb.map((j) => g.regions[j]).find((r) => fieldCtrl(g, r) === 'GER')!;
+    for (const c of g.corps.filter((x) => x.nat === 'GER' && !x.dead && x.kind !== 'fort' && x.reg !== from.id).slice(0, 12)) { const r = g.regions[c.reg]; r.units = r.units.filter((u) => u !== c); c.reg = from.id; from.units.push(c); }
+    return g;
+  };
+  it('an ally that would attack nothing puts the place it could lose on the map', () => {
+    const g = pressed(), T1 = M.threatsTo(g, 'FRA');
+    expect(T1.length).toBeGreaterThan(0);
+    for (const x of T1) { expect(g.regions[x.at].ctrl).toBe('FRA'); expect(x.enemy).toBe('GER'); expect(x.ratio).toBeGreaterThan(1); }
+    expect(M.wouldStrike(g, 'FRA')).toEqual([]);
+    expect(T.openMeeting(g, ['FRA'])).toBeNull();
+    const plan = T.meetingNow(g)!.plans.find((p) => p.by === 'FRA')!;
+    expect(plan).toMatchObject({ hold: 1, at: T1[0].at, enemy: 'GER' });
+    expect(T.stanceOn(g, 'FRA', plan)).toBeGreaterThan(0);
+  });
+  it('it stands there with him, he brings troops, and both are held to it', () => {
+    const g = pressed();
+    expect(T.openMeeting(g, ['FRA'])).toBeNull();
+    const m = T.meetingNow(g)!, k = m.plans.findIndex((p) => p.by === 'FRA');
+    expect(T.settle(g, k)).toBeNull();
+    expect(T.jobsFor(g, 'FRA').map((j) => j.job)).toEqual(['main', 'pin', 'none']);
+    expect(T.giveJob(g, 'FRA', 'main')).toBeNull();
+    expect(T.giveJob(g, 'UK', 'help')).toBeNull();
+    const n = M.canBring(g, m.plans[k].at);
+    expect(n).toBeGreaterThan(0);
+    expect(T.partOfMine(g)).toMatchObject({ kind: 'lend', at: m.plans[k].at });
+    for (const x of T.standsAt(g, 'FRA')!.price ?? []) T.addOffer(g, 'FRA', x);
+    expect(T.standsAt(g, 'FRA')!.yes).toBe(true);
+    // (A friend's place is held with that friend or not at all.)
+    expect(T.whyNoHands(g)).toBeNull();
+    expect(T.giveJob(g, 'FRA', 'none')).toBeNull();
+    expect(T.toHandshake(g)).not.toBeNull();
+    expect(T.giveJob(g, 'FRA', 'main')).toBeNull();
+    for (const x of T.standsAt(g, 'FRA')!.price ?? []) T.addOffer(g, 'FRA', x);
+    expect(T.toHandshake(g)).toBeNull();
+    expect(T.shakeAll(g)).toEqual(['FRA']);
+    expect(openPledges(g, 'FRA')[0]).toMatchObject({ kind: 'hold', at: m.plans[k].at });
+    const mine = openPledges(g, 'UK').find((v) => v.kind === 'lend')!;
+    // He never sends them: France waits, says so, and holds it against him.
+    for (let i = 0; i < 6 && !g.council!.pledges.find((x) => x.id === mine.id)?.end; i++) month(g);
+    const end = g.council!.pledges.find((x) => x.id === mine.id)!;
+    if (fieldCtrl(g, g.regions[mine.at!]) === 'FRA') { expect(end.end).toBe('broken'); expect(told(g, 'You broke your word to France')).toBe(1); } else expect(['off', 'kept']).toContain(end.end);
+  }, 60_000);
+  it('an ally that marches off from the place it promised to keep has not kept its word', () => {
+    const g = pressed(), B = M.council(g), at = M.threatsTo(g, 'FRA')[0].at;
+    B.pledges.push({ id: B.next++, by: 'FRA', to: 'UK', kind: 'hold', deal: B.next++, made: g.turn, first: g.turn, last: g.turn + 2, at, n: 2, met: 1 });
+    const v = B.pledges.at(-1)!, r = g.regions[at], off = g.regions[g.nations.FRA.capital!];
+    for (const c of r.units.filter((u) => u.nat === 'FRA' && u.kind !== 'fort')) { r.units = r.units.filter((u) => u !== c); c.reg = off.id; off.units.push(c); }
+    g.turn++; M.judge(g);
+    expect(told(g, `France is leaving ${placeName(r.name)}`)).toBe(1);
+    g.turn++; M.judge(g);
+    expect(v.end).toBe('broken');
+    expect(v.why).toMatch(/^It keeps none there, not 2\.$/);
+  });
+  it('troops he does send keep his word', () => {
+    const g = pressed(), B = M.council(g), at = M.threatsTo(g, 'FRA')[0].at;
+    B.pledges.push({ id: B.next++, by: 'UK', to: 'FRA', kind: 'lend', deal: B.next++, made: g.turn, first: g.turn + 1, last: g.turn + 1, at, n: 1 });
+    const c = g.corps.find((x) => x.nat === 'UK' && !x.dead && x.kind !== 'fort')!, r = g.regions[c.reg];
+    r.units = r.units.filter((u) => u !== c); c.reg = at; g.regions[at].units.push(c);
+    month(g);
+    expect(B.pledges.at(-1)!.met ?? 0).toBe(1);
+    if (!B.pledges.at(-1)!.end) month(g);
+    expect(M.mineTo(g, 'FRA')[1]).toBe(0);
+  }, 60_000);
+  it('he can put a place of either side on the map: the enemy\'s to take it, their own to hold it, and no quiet one', () => {
+    const g = pressed();
+    T.openMeeting(g, ['FRA']);
+    const hold = M.threatsTo(g, 'FRA').at(-1)!.at;
+    expect(T.putPlan(g, hold)).toBeNull();
+    expect(T.meetingNow(g)!.plans[T.meetingNow(g)!.on]).toMatchObject({ at: hold, hold: 1 });
+    expect(T.putPlan(g, g.nations.UK.capital!)).toMatch(/^No enemy stands beside /);
+    const foe = g.regions.find((r) => fieldCtrl(g, r) === 'GER' && r.nb.some((j) => g.regions[j].ctrl === 'FRA'))!.id;
+    expect(T.putPlan(g, foe)).toBeNull();
+    expect(T.meetingNow(g)!.plans[T.meetingNow(g)!.on].hold).toBeUndefined();
+    for (const p of T.meetingNow(g)!.plans) expect(T.argumentsFor(g, 'FRA', p).length).toBeGreaterThan(1);
+  });
+});
+
 describe('War meetings: the table as the 3D game draws it', () => {
   const press = (g: Game, act: string): TableView => tableAct(g, act, true);
   const buttons = (v: TableView): TableButton[] => [...v.steps, v.leave, ...v.when, ...v.sweet, ...v.pay, ...(v.main ? [v.main] : []), ...v.side, ...v.allies, ...v.asks, ...v.where, ...v.much, ...v.columns.flatMap((c) => c.jobs), ...v.trust.flatMap((t) => t.chips), ...v.letters.flatMap((l) => l.buttons), ...v.promises.flatMap((x) => x.buttons)];
@@ -323,6 +406,14 @@ describe('War meetings: the table as the 3D game draws it', () => {
     expect(v.open).toBe('call');
     expect(v.main!.ok).toBe(true);
     sound(v);
+    // (Who comes, and what each could do for him now. Another may be asked in its place, and at least one stays.)
+    expect(v.cards.map((c) => c.nat)).toContain('FRA');
+    for (const c of v.cards) expect(c.wants).toMatch(/^It /);
+    for (const b of v.allies) sound(press(g, b.act));
+    for (const c of press(g, 'table:meet').cards.map((x) => x.nat)) press(g, `table:seat:${c}`);
+    v = press(g, 'table:meet');
+    expect(v.cards.length).toBeGreaterThan(0);
+    if (!v.cards.some((c) => c.nat === 'FRA')) press(g, 'table:seat:FRA');
     const pc = g.nations.UK.pc;
     v = press(g, 'table:call');
     expect(g.nations.UK.pc).toBe(pc - M.MEETING.meeting.pc);
