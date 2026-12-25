@@ -162885,15 +162885,19 @@ ${note4}`;
         ]
       };
     });
-    const targets2 = (o?.attack ?? []).map((t) => {
-      const p = previewFleetAttack(s, id, t);
-      const them = p?.theirs.fleets.find((x) => x.id === t);
+    const aims = (o?.attack ?? []).map((t) => {
+      const p = previewFleetAttack(s, id, t), them = p?.theirs.fleets.find((x) => x.id === t);
+      return { t, p, them, one: p?.where === "sea" && them?.known === "report" ? `${p.zone}:${them.nat}` : "" };
+    });
+    const targets2 = aims.filter((x, i) => !x.one || aims.findIndex((y) => y.one === x.one) === i).map(({ t, p, them, one: one2 }) => {
+      const met2 = one2 ? aims.filter((y) => y.one === one2) : [];
       const where2 = p ? p.where === "harbour" ? `In harbour${them?.known === "exact" ? ` at ${p.port}` : ""}.` : `At sea, ${seaWhere(p.zoneName)}.` : "";
+      const most = ["A fleet", "A small fleet", "A few ships"].find((w) => met2.some((y) => y.them?.size === w));
       return {
         nat: them?.nat ?? "",
         title: them?.name ?? "An enemy fleet",
         // (1.5.3) Hopeless odds read "less than 0.1 to 1", not "0.0 to 1", as on the card.
-        lines: [where2, p?.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1.` : "Its strength is not known."].filter(Boolean),
+        lines: [where2, met2.length > 1 ? `${met2.length} forces are reported there${most ? `, the largest ${most.toLowerCase()}` : ""}. An attack meets them all.` : "", p?.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1.` : `${met2.length > 1 ? "Their" : "Its"} strength is not known.`].filter(Boolean),
         buttons: [{ label: "ATTACK", act: `open:fleetattack:${id}:${t}`, ok: up3, tip: "Shows the odds first. Or drop the fleet on theirs on the map." }]
       };
     });
