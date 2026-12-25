@@ -13529,9 +13529,10 @@ namespace LandHouse
 				const int NA = bFine ? 20 : 9, NR = bFine ? 6 : 3;
 				auto Rise = [&](double A, double T) {
 					const double Ca = std::cos(A), Sa = std::sin(A);
-					return High * std::pow(std::max(0.0, 1.0 - T), 0.85) * (0.8 + 0.4 * Noise01(2.0 * T * Ca + 4.0, 2.0 * T * Sa + 4.0, Seed ^ 0x11)) + 0.07 * (1.0 - T) * Noise(5.0 * T * Ca, 5.0 * T * Sa, Seed ^ 0x12);
+					// (round on top and drawn out at its foot, one flank fuller than another: a straight slope all round is a cone)
+					return High * std::pow(std::max(0.0, 1.0 - T * T), 1.7) * (0.62 + 0.62 * Noise01(1.7 * T * Ca + 4.0, 1.7 * T * Sa + 4.0, Seed ^ 0x11)) + 0.13 * (1.0 - T) * Noise(3.4 * T * Ca, 3.4 * T * Sa, Seed ^ 0x12);
 				};
-				auto Edge = [&](double A) { return 0.85 + 0.3 * Noise01(1.5 * std::cos(A) + 4.0, 1.5 * std::sin(A) + 4.0, Seed ^ 0x13); };
+				auto Edge = [&](double A) { return 0.76 + 0.48 * Noise01(1.9 * std::cos(A) + 4.0, 1.9 * std::sin(A) + 4.0, Seed ^ 0x13); };
 				auto On = [&](double A, double T) {
 					const double E = Edge(A);
 					return O + V3{ RX * E * T * std::cos(A), RY * E * T * std::sin(A), Rise(A, T) - 0.02 };
