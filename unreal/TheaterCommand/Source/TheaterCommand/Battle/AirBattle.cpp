@@ -23,6 +23,7 @@
 #include "Battle/AirStage.h"
 #include "Battle/AirTurret.h"
 #include "Battle/LandLive.h"
+#include "Battle/ModelText.h"
 #include "Battle/SeaSplashRows.h" // (a torpedo's own column of water: which row, which recipe file)
 #include "Battle/ShipGuns.h"
 #include "Camera/CameraActor.h"
@@ -6395,6 +6396,210 @@ namespace AirParts
 		return Carried.Num() == Points && Points > 0 ? Carried : None;
 	}
 
+	// (Waste, 25 December 2026.) Read at each of a shape's readers, on the game's thread: a battle's shapes are made
+	// under its opening's black, so a change shows at the next battle's opening.
+	static TAutoConsoleVariable<int32> CVarAirFileOnce(
+		TEXT("tc.Speed.AirFileOnce"), 0,
+		TEXT("0 (as it comes): as an air battle's shapes are made, each reader of an aircraft's parts (airscrews, blur discs, glass, guns, the bay) reads her whole model file for itself, megabytes of it up to seven times a shape, and the bay's reader builds the whole text into a tree for two small fields. 1: the file's text is read once a shape and the bay's two fields are found in it (Battle/ModelText); the shapes made are the same. The opening's log line gives the time (\"aircraft shapes made ready under the opening's black ... in N ms\")."),
+		ECVF_Default);
+
+	static bool AirFileOnce()
+	{
+		return CVarAirFileOnce.GetValueOnGameThread() != 0;
+	}
+
+	/**
+	 * (Waste, 25 December 2026; tc.Speed.AirFileOnce, 0 as it comes.) An aircraft's file for the readers below. Each
+	 * of them read the whole file for itself (megabytes, into a wide string and back into bytes), up to seven times
+	 * for one shape, and the bay's reader then built the whole text into a tree to look at two small fields of it: a
+	 * tenth to a quarter of a second for one aircraft, under the opening's black. With the switch on the text is read
+	 * once a shape, as its bytes, and the bay's reader finds its two fields in it (Battle/ModelText).
+	 *
+	 * The text is what each reader made before, byte for byte. Where a file is not plain letters and figures all
+	 * through (a byte order mark, a letter outside ASCII, a nought), it is read the long way, as before.
+	 */
+	static bool PlainFileText(const FString& Path, std::string& Out, bool& bOutPlain)
+	{
+		TArray<uint8> Bytes;
+		bOutPlain = false;
+		Out.clear();
+		if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent))
+		{
+			return false;
+		}
+		uint8 Bits = 0;
+		bool bNought = false;
+		for (const uint8 Byte : Bytes)
+		{
+			Bits |= Byte;
+			bNought |= Byte == 0;
+		}
+		bOutPlain = (Bits & 0x80) == 0 && !bNought;
+		if (bOutPlain && Bytes.Num() > 0)
+		{
+			Out.assign(reinterpret_cast<const char*>(Bytes.GetData()), static_cast<size_t>(Bytes.Num()));
+		}
+		return true;
+	}
+
+	/** The two files' texts kept while one shape is made: its near file and, with -TheaterOldVehicles, its far one. */
+	struct FModelFileTexts
+	{
+		FString Paths[2];
+		std::shared_ptr<const std::string> Texts[2];
+		int32 Next = 0;
+	};
+	static FModelFileTexts& ModelFileTexts()
+	{
+		static FModelFileTexts Kept;
+		return Kept;
+	}
+
+	/** The text of the model file at Path, or nothing where there is no such file. On the game's thread. Whoever asks
+	 * holds what he is given, so it is his to read to his end whatever is asked after. */
+	static std::shared_ptr<const std::string> ModelFileText(const FString& Path)
+	{
+		if (!AirFileOnce())
+		{
+			// (as before: the whole file read and turned for whoever asks, and nothing kept)
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *Path))
+			{
+				return nullptr;
+			}
+			return std::make_shared<const std::string>(TCHAR_TO_UTF8(*Text));
+		}
+		FModelFileTexts& Kept = ModelFileTexts();
+		for (int32 K = 0; K < 2; ++K)
+		{
+			if (Kept.Texts[K] && Kept.Paths[K] == Path)
+			{
+				return Kept.Texts[K];
+			}
+		}
+		std::string Plain;
+		bool bPlain = false;
+		if (!PlainFileText(Path, Plain, bPlain))
+		{
+			return nullptr;
+		}
+		std::shared_ptr<const std::string> Read;
+		if (bPlain)
+		{
+			Read = std::make_shared<const std::string>(MoveTemp(Plain));
+		}
+		else
+		{
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *Path))
+			{
+				return nullptr;
+			}
+			Read = std::make_shared<const std::string>(TCHAR_TO_UTF8(*Text));
+		}
+		Kept.Paths[Kept.Next] = Path;
+		Kept.Texts[Kept.Next] = Read;
+		Kept.Next = 1 - Kept.Next;
+		return Read;
+	}
+
+	/** The shape is made: its files' texts are let go (AAirBattle::ShapeFor). */
+	static void ForgetModelFileTexts()
+	{
+		FModelFileTexts& Kept = ModelFileTexts();
+		for (int32 K = 0; K < 2; ++K)
+		{
+			Kept.Texts[K].reset();
+			Kept.Paths[K].Empty();
+		}
+	}
+
+	/**
+	 * What the bay's reader asks of an aircraft's file: its "parts", and of its near shape which part each point is of
+	 * ("near": {"part": [...]}). False where the file has not both, as before.
+	 *
+	 * With tc.Speed.AirFileOnce on, the short way: the two fields found in the file's text and read alone, the parts
+	 * by the engine's own reader as before, the points' parts as the plain whole numbers they are written as. A
+	 * value's text read alone is the value the whole tree held, so what comes of it is the same. Where the text is not
+	 * surely what it seems (ModelText says Unsure), the long way.
+	 *
+	 * One thing the short way does not do: it does not read the rest of the file, so it cannot refuse a file for a
+	 * fault somewhere else in it, as the tree did. Every model file with a bay is read whole by a strict reader in
+	 * tests/waste-air-model-text.test.ts, so that there is none such in a build; and a file the engine's reader
+	 * refuses gives no sculpted model either (ReadModelFile reads it with the same reader).
+	 *
+	 * The long way, and with the switch off, is the bay's reader as it was: the whole file into a tree.
+	 */
+	static bool BayOf(const FString& Kind, TSharedPtr<FJsonObject>& OutHeld, const TArray<TSharedPtr<FJsonValue>>*& OutParts, TArray<int32>& OutPart)
+	{
+		OutParts = nullptr;
+		OutPart.Reset();
+		const FString Path = FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json"));
+		if (AirFileOnce())
+		{
+			const std::shared_ptr<const std::string> Held = ModelFileText(Path);
+			if (!Held)
+			{
+				return false;
+			}
+			const std::string& FileText = *Held;
+			const ModelText::Span Whole = ModelText::Top(FileText);
+			ModelText::Span PartsAt, NearAt, PartAt;
+			const ModelText::Found HasParts = ModelText::Field(FileText, Whole, "parts", PartsAt);
+			const ModelText::Found HasNear = HasParts == ModelText::Found::One ? ModelText::Field(FileText, Whole, "near", NearAt) : ModelText::Found::Unsure;
+			const ModelText::Found HasPart = HasNear == ModelText::Found::One ? ModelText::Field(FileText, NearAt, "part", PartAt) : ModelText::Found::Unsure;
+			if (HasParts == ModelText::Found::None || HasNear == ModelText::Found::None || HasPart == ModelText::Found::None)
+			{
+				return false; // (the object is whole and has no such field: whole or not, the tree gave no bay either)
+			}
+			if (HasPart == ModelText::Found::One)
+			{
+				const FString PartsText = TEXT("{\"parts\":") + Wide(FileText.substr(PartsAt.Begin, PartsAt.Size())) + TEXT("}");
+				if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(PartsText), OutHeld) || !OutHeld.IsValid() || !OutHeld->TryGetArrayField(TEXT("parts"), OutParts))
+				{
+					return false;
+				}
+				std::vector<int> Plain;
+				if (ModelText::PlainInts(FileText, PartAt, Plain))
+				{
+					OutPart.Append(Plain.data(), static_cast<int32>(Plain.size()));
+					return true;
+				}
+				// (not all plain whole numbers: each read by the engine's reader, as before)
+				TSharedPtr<FJsonObject> PartHeld;
+				const TArray<TSharedPtr<FJsonValue>>* PartList = nullptr;
+				const FString PartText = TEXT("{\"part\":") + Wide(FileText.substr(PartAt.Begin, PartAt.Size())) + TEXT("}");
+				if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(PartText), PartHeld) || !PartHeld.IsValid() || !PartHeld->TryGetArrayField(TEXT("part"), PartList))
+				{
+					return false;
+				}
+				OutPart.Reserve(PartList->Num());
+				for (const TSharedPtr<FJsonValue>& Value : *PartList)
+				{
+					OutPart.Add(static_cast<int32>(Value->AsNumber()));
+				}
+				return true;
+			}
+			// (Unsure: the long way)
+		}
+		// The long way, as the bay's reader was.
+		FString Text;
+		const TSharedPtr<FJsonObject>* Near = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* PartOf = nullptr;
+		if (!FFileHelper::LoadFileToString(Text, *Path)
+			|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), OutHeld) || !OutHeld.IsValid()
+			|| !OutHeld->TryGetArrayField(TEXT("parts"), OutParts) || !OutHeld->TryGetObjectField(TEXT("near"), Near) || !(*Near)->TryGetArrayField(TEXT("part"), PartOf))
+		{
+			return false;
+		}
+		OutPart.Reserve(PartOf->Num());
+		for (const TSharedPtr<FJsonValue>& Value : *PartOf)
+		{
+			OutPart.Add(static_cast<int32>(Value->AsNumber()));
+		}
+		return true;
+	}
+
 	/**
 	 * A sculpted aircraft's airscrews (Battle/AirScrew), found by the paints its file gives the points the model was made
 	 * from, in order: their blades are taken out of its near shape, which turns them as discs. Read wrong (its points
@@ -6407,12 +6612,12 @@ namespace AirParts
 	 */
 	static void TakeScrews(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U, bool bPropBlur = false)
 	{
-		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
+		const std::shared_ptr<const std::string> Held = ModelFileText(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")));
+		if (!Held)
 		{
 			return;
 		}
-		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::string& FileText = *Held;
 		const std::vector<int> Paints = AirScrew::NearPaints(FileText);
 		const AirScrew::PaintsAre Are = AirScrew::PaintKinds(FileText);
 		if (Paints.empty() || static_cast<int32>(Paints.size()) > Made.Vertices.Num() || Shape.Triangles.Num() != Made.Triangles.Num())
@@ -6494,12 +6699,12 @@ namespace AirParts
 		{
 			Path = FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Old") / (Kind + TEXT(".json"));
 		}
-		FString Text;
-		if (Shape.Triangles.Num() != Mesh.Triangles.Num() || !FFileHelper::LoadFileToString(Text, *Path))
+		const std::shared_ptr<const std::string> Held = Shape.Triangles.Num() != Mesh.Triangles.Num() ? nullptr : ModelFileText(Path);
+		if (!Held)
 		{
 			return false;
 		}
-		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::string& FileText = *Held;
 		const std::vector<int> Paints = bFarMesh ? AirScrew::FarPaints(FileText) : AirScrew::NearPaints(FileText);
 		const AirScrew::PaintsAre Are = AirScrew::PaintKinds(FileText);
 		if (Paints.empty() || static_cast<int32>(Paints.size()) > Mesh.Vertices.Num())
@@ -6534,7 +6739,6 @@ namespace AirParts
 	 */
 	static bool TakeFarScrews(FShape& Away, const FMiniatureMesh& Far, const FShape& Near, const FString& Kind, const FVector& Middle, double Fit)
 	{
-		FString Text;
 		// (the file the far mesh itself was read from: with -TheaterOldVehicles, Models/Old's where one is kept, as
 		// FMiniatureMesh reads it; the near screws' file and this one not the same model, SameScrews leaves the shape be)
 		static const bool bOldVehicles = FParse::Param(FCommandLine::Get(), TEXT("TheaterOldVehicles"));
@@ -6543,11 +6747,12 @@ namespace AirParts
 		{
 			Path = FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Old") / (Kind + TEXT(".json"));
 		}
-		if (Near.Screws.Num() == 0 || !FFileHelper::LoadFileToString(Text, *Path))
+		const std::shared_ptr<const std::string> Held = Near.Screws.Num() == 0 ? nullptr : ModelFileText(Path);
+		if (!Held)
 		{
 			return false;
 		}
-		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::string& FileText = *Held;
 		const std::vector<int> Paints = AirScrew::FarPaints(FileText);
 		const AirScrew::PaintsAre Are = AirScrew::PaintKinds(FileText);
 		if (Paints.empty() || static_cast<int32>(Paints.size()) > Far.Vertices.Num() || Away.Triangles.Num() != Far.Triangles.Num() || Away.Points.Num() != Far.Vertices.Num())
@@ -6982,13 +7187,13 @@ namespace AirParts
 		{
 			return false; // (and so is any other painted aircraft's, AirBattleSkins.inl)
 		}
-		FString Text;
-		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
-			|| !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
+		const std::shared_ptr<const std::string> Held = !(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
+			? nullptr : ModelFileText(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")));
+		if (!Held)
 		{
 			return false;
 		}
-		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::string& FileText = *Held;
 		const std::vector<int> FilePaints = AirScrew::NearPaints(FileText);
 		if (FilePaints.empty() || static_cast<int32>(FilePaints.size()) > Shape.Points.Num())
 		{
@@ -7083,15 +7288,13 @@ namespace AirParts
 	 * racked load is, to be hung as the real one and to go when it falls; null, as before, only a bay is) */
 	static void TakeBay(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U, const TCHAR* Store = nullptr)
 	{
-		FString Text;
+		// (Waste, 25 December 2026: the two fields of her file that are asked for, BayOf; with tc.Speed.AirFileOnce on
+		// found in its text, no longer the whole file built into a tree for them)
 		TSharedPtr<FJsonObject> File;
 		const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
-		const TSharedPtr<FJsonObject>* Near = nullptr;
-		const TArray<TSharedPtr<FJsonValue>>* PartOf = nullptr;
-		if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json"))))
-			|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) || !File.IsValid()
-			|| !File->TryGetArrayField(TEXT("parts"), Parts) || !File->TryGetObjectField(TEXT("near"), Near) || !(*Near)->TryGetArrayField(TEXT("part"), PartOf)
-			|| PartOf->Num() == 0 || PartOf->Num() > Made.Vertices.Num() || Shape.Points.Num() != Made.Vertices.Num())
+		TArray<int32> Part;
+		if (!BayOf(Kind, File, Parts, Part)
+			|| Part.Num() == 0 || Part.Num() > Made.Vertices.Num() || Shape.Points.Num() != Made.Vertices.Num())
 		{
 			return;
 		}
@@ -7131,12 +7334,6 @@ namespace AirParts
 		if (DoorsFound != 2 && !(Store && DoorsFound == 0))
 		{
 			return;
-		}
-		TArray<int32> Part;
-		Part.Reserve(PartOf->Num());
-		for (const TSharedPtr<FJsonValue>& Value : *PartOf)
-		{
-			Part.Add(static_cast<int32>(Value->AsNumber()));
 		}
 		TArray<TMap<int32, int32>> Remap;
 		Remap.SetNum(3);
@@ -7205,13 +7402,13 @@ namespace AirParts
 	 */
 	static void TakeGuns(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
 	{
-		FString Text;
-		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
-			|| !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
+		const std::shared_ptr<const std::string> Held = !(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
+			? nullptr : ModelFileText(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")));
+		if (!Held)
 		{
 			return;
 		}
-		AirTurret::File Law = AirTurret::Read(std::string(TCHAR_TO_UTF8(*Text)));
+		AirTurret::File Law = AirTurret::Read(*Held);
 		if (Law.Mounts.empty() || static_cast<int32>(Law.Part.size()) > Shape.Points.Num())
 		{
 			return;
@@ -7900,6 +8097,12 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	if (!Shapes.Contains(ShapeKey))
 	{
+		// (Waste, 25 December 2026, tc.Speed.AirFileOnce: her files' texts, read once for all her parts' readers, are let
+		// go with this)
+		ON_SCOPE_EXIT
+		{
+			AirParts::ForgetModelFileTexts();
+		};
 		FMiniatureMesh::bTorpedoLoad = bTorpedo;
 		FMiniatureMesh::bMarkFit = bFit;
 		FMiniatureMesh::bGroupTriangle = bOnTriangle;
