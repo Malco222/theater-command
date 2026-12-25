@@ -210,6 +210,7 @@ import { raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, placesSaid, townName } from '../../../src/campaign/towns';
+import { nameSaid } from '../../../src/campaign/unitnotes';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
@@ -1007,13 +1008,13 @@ function drawView(step = false) {
         // Known from a report some months old: its name and its arm, and its strength only as a band.
         const card = corpsKnownAs(s, c);
         const lo = card?.strLo ?? c.str, hi = card?.strHi ?? c.str, mid = (lo + hi) / 2;
-        return { id: c.id, nat: c.nat, name: c.name, kind: c.kind, elite: '', divs: c.divs, str: mid, org: 0.5, reg: c.reg, ap: 0, apMax: 0, gen: null, posture: postureOf(c), canOrder: false, supplied: true, men: Math.round(c.divs * 15000 * mid), xp: 0, grade: '', nick: null, honours: [], dim: false, stale: kn.age, strLo: lo, strHi: hi, carry: carriedBy(s, c), ...markOf(c) };
+        return { id: c.id, nat: c.nat, name: nameSaid(c.name), kind: c.kind, elite: '', divs: c.divs, str: mid, org: 0.5, reg: c.reg, ap: 0, apMax: 0, gen: null, posture: postureOf(c), canOrder: false, supplied: true, men: Math.round(c.divs * 15000 * mid), xp: 0, grade: '', nick: null, honours: [], dim: false, stale: kn.age, strLo: lo, strHi: hi, carry: carriedBy(s, c), ...markOf(c) };
       }
       // (Battle groups; the Mac's pictures of 11 December 2026) a division lent to it counts where it stands: in its
       // corps' divisions and men, and so in its army's figures and its flag
       const lentHere = lentCard(s, c);
       return ({
-      id: c.id, nat: s.human && c.joint === s.human ? s.human : c.nat, ally: s.human && c.joint === s.human ? c.nat : '', name: c.name, kind: c.kind, elite: c.elite ?? '', divs: c.divs + (lentHere ? 1 : 0), str: c.str, org: c.org, reg: c.reg,
+      id: c.id, nat: s.human && c.joint === s.human ? s.human : c.nat, ally: s.human && c.joint === s.human ? c.nat : '', name: nameSaid(c.name), kind: c.kind, elite: c.elite ?? '', divs: c.divs + (lentHere ? 1 : 0), str: c.str, org: c.org, reg: c.reg,
       ...(c.vol ? { vol: c.vol } : {}), // (release 2) a volunteer legion: its home, whose flag it flies
       ap: c.ap, apMax: c.apMax, gen: generalOf(s, c)?.name ?? null, posture: postureOf(c),
       // (release 1) the province it is marching to on a standing order, or -1, and about how many months it has still to go
@@ -5200,7 +5201,7 @@ function lateMark(s: Game): MonthMark | null {
  */
 function wellSaid<T>(s: Game, x: T): T {
   if (typeof x === 'string') {
-    const said = theWords(x);
+    const said = nameSaid(theWords(x));
     return placesSaid(s, said.startsWith('The ') && !x.startsWith('The ') ? said.slice(4) : said) as T;
   }
   if (Array.isArray(x)) return x.map((y) => wellSaid(s, y)) as T;
@@ -5212,7 +5213,7 @@ function wellSaid<T>(s: Game, x: T): T {
 function pageSaid<T>(s: Game, x: T): T {
   if (Array.isArray(x)) return x.map((y) => pageSaid(s, y)) as T;
   if (!x || typeof x !== 'object') return wellSaid(s, x);
-  return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : k === 'title' && typeof y === 'string' ? placesSaid(s, y) : pageSaid(s, y)])) as T;
+  return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : k === 'title' && typeof y === 'string' ? placesSaid(s, nameSaid(y)) : pageSaid(s, y)])) as T;
 }
 
 /** The rules' card in the shape the screen reads. */
