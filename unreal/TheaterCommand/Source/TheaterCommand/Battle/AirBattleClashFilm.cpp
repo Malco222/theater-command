@@ -75,6 +75,9 @@ void AAirBattle::ClashLook(double Real, bool bRunning)
 	case AirClashFilm::Take::Next:
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the first attack, filmed: in with fighter %d at bomber %d, at air %.1f s."), Film.Next, Film.Second, S.Show.AirNow());
 		break;
+	case AirClashFilm::Take::Away:
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the first attack, filmed: along the bombers, off bomber %d, at air %.1f s."), Film.Last, S.Show.AirNow());
+		break;
 	case AirClashFilm::Take::None:
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the first attack, filmed: over at air %.1f s, %.1f air seconds."), S.Show.AirNow(), Film.Till - Film.From);
 		break;

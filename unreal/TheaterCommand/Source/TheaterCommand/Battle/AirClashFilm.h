@@ -1,11 +1,11 @@
 // The first attack, filmed (release 2, the Battle rules card's row "flyClashFilm"; AIR-SCENE.md item 201). The moment an air
 // battle turns on, enemy fighters going in at a formation of bombers, was seen from the strategy camera alone, a kilometre
-// off, where a fighter is a dozen pixels. Here the camera is taken for it, once a battle, in three takes:
+// off, where a fighter is a dozen pixels. Here the camera is taken for it, once a battle, in up to four takes:
 //  - behind a fighter as he goes in, the formation growing before him;
 //  - beside the bomber he comes at, off her far side: she large in the picture and he beyond her, larger and larger, his guns
 //    firing, until he rolls away under her;
-//  - behind another who goes in after him, where one does: as he fires the eye slackens and lets him go, he dives away under
-//    them, and it comes to rest close off the bombers and looks along them.
+//  - behind another who goes in after him, where one does, until he has fired and breaks away;
+//  - and off the side of one of the bombers, those about her beyond her in the picture, as they fly on.
 // As the bomb run's eye (AirDesk::BombEye) it is only for the strategy camera, and a hand on the camera gives it up. It reads
 // what the show draws and changes nothing in it: who goes in at whom, when, and what comes of it is the battle's.
 // Plain C++, for Unreal and the tests alike.
@@ -19,7 +19,7 @@
 class AirClashFilm
 {
 public:
-	/** What is on: behind the first; beside the bomber; behind the next; let go of him, and come to rest off the bombers. */
+	/** What is on: behind the first; beside the bomber; behind the next; and along the bombers as they fly on. */
 	enum class Take { None, First, Beside, Next, Away };
 
 	/** A formation of fewer bombers (within BoxM of the one gone for) is not filmed. Films a battle. */
@@ -39,7 +39,7 @@ public:
 	static constexpr double FellS = 2.6, LeftS = 0.2;
 	/** No take is cut from sooner than this, nor is one flown behind for longer (air seconds). */
 	static constexpr double TakeLeastS = 1.4, BehindMostS = 6.0;
-	/** Who is let go of is one with this many others within NearM of his bomber, to come to rest off (metres). */
+	/** The next is one with this many others within NearM of his bomber, to end with (metres). */
 	static constexpr int NearLeast = 3;
 	static constexpr double NearM = 320.0;
 	/** Whose way passes the bomber by farther than this is not going in at her (metres); nor one that closes slower (metres an air second). */
@@ -57,14 +57,20 @@ public:
 	/** Both in one picture: from there he and the bomber are no farther apart than this to begin with, and he is never farther
 	 * from the middle of it (degrees). */
 	static constexpr double BothMost = 32.0, HimOff = 17.0;
-	/** It lets go of him where, slackening over SlackS air seconds, it comes to rest this far off the first bomber in its way
-	 * (her spans, metres at least), and is held there until AwayS after it let go. Where he turns away early it goes on to
-	 * them by itself, slackening over SlackMostS at the most, and is given that much longer; farther out than FarM more
-	 * than that brings it there is nothing to see. */
-	static constexpr double SlackS = 1.95, SlackMostS = 4.2, FarM = 450.0, RestSpans = 1.7, RestM = 44.0, AwayS = 4.8;
+	/** Behind him no longer than this after he has broken away; nor nearer to one of them than NearS of the eye's way goes, past
+	 * her by RestM and RestSpans of her spans (air seconds, metres). */
+	static constexpr double BrokeS = 0.35, NearS = 0.5, RestSpans = 1.7, RestM = 44.0;
+	/** Along them, for so long (air seconds): how far off the one it is beside (her spans), how high round her and how far round
+	 * from her nose (degrees), each tried by as many of them as are nearest the one he went for; the lens, degrees across; and
+	 * how fast it draws back from her (of how far off it is, an air second). No fewer of the others in it than AlongLeast. */
+	static constexpr double AwayS = 3.1;
+	static constexpr double AlongOffs[2] = { 2.0, 2.7 };
+	static constexpr double AlongHighs[4] = { -14.0, -6.0, 3.0, 12.0 };
+	static constexpr double AlongStep = 24.0, AlongLens = 52.0, DrawBack = 0.05;
+	static constexpr int AlongOf = 6, AlongLeast = 3;
 	/** How stiff the springs are that turn the eye (an air second), and the most it turns (degrees an air second). */
 	static constexpr double TurnStiff = 4.2, TurnMost = 52.0;
-	/** Let go of him, no farther from the middle of the picture than this is she (degrees). */
+	/** Along them, no farther from the middle of the picture than this is she (degrees). */
 	static constexpr double OffMiddle = 13.0;
 	/** The eye keeps this high over the ground or the sea (metres), and all of it this far from the deck of cloud. */
 	static constexpr double LowM = 16.0, DeckM = 90.0;
@@ -92,12 +98,12 @@ public:
 	void GiveUp();
 	bool Over() const { return bOver; }
 
-	/** For the log and the tests: each film, the air seconds it began, was beside her, he was past, went in with the next, let
-	 * go of him and ended (-1 not yet), and whom it was with. */
+	/** For the log and the tests: each film, the air seconds it began, was beside her, he was past, went in with the next, was
+	 * along them and ended (-1 not yet), and whom it was with. */
 	struct Taken
 	{
 		double From = -1.0, BesideAt = -1.0, PastAt = -1.0, NextAt = -1.0, AwayAt = -1.0, Till = -1.0;
-		int First = -1, Bomber = -1, Next = -1, Second = -1; // who came first, and at whom; who came next, and at whom
+		int First = -1, Bomber = -1, Next = -1, Second = -1, Last = -1; // who came first, and at whom; who came next, and at whom; and off whom it ended
 	};
 	std::vector<Taken> All;
 
@@ -127,8 +133,7 @@ private:
 	Vec Nose;                // the way the fighter gone in with flies, eased
 	double Hand = 1.0;       // the side of him the eye is on
 	Vec EyeGoing;            // metres an air second
-	Vec Rest, Slack;         // where the eye comes to rest off the bomber he went for, and how far it still is from there
-	double SlackFor = 1.0;
+	double BrokeAt = -1.0;   // the air second he it is behind broke away (-1: he goes in)
 
 	static std::vector<Run> Runs(const AirShow::Show& Show);
 	bool Follow(const AirShow::Show& Show, const Told& Now, double Air, Take As, double Least, double Most);
@@ -136,7 +141,9 @@ private:
 	bool StandBy(const AirShow::Show& Show, const Told& Now, double Air);
 	bool Behind(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 	bool Beside(const AirShow::Show& Show, const Told& Now, double Air, double Step);
-	bool LetGo(const AirShow::Show& Show, double Air, double Step);
+	bool GoAlong(const AirShow::Show& Show, const Told& Now, double Air);
+	bool Along(const AirShow::Show& Show, double Air, double Step);
+	Vec LookAlong(const AirShow::Show& Show, const Vec& EyeAt, const Vec& Hers) const;
 	void Turn(const Vec& To, double Step);
 	void End(double Air);
 };

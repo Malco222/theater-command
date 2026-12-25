@@ -96,6 +96,26 @@ namespace
 		const double Top = Show.CloudTop;
 		return Top <= 0.0 || (A.Z > Top + AirClashFilm::DeckM && B.Z > Top + AirClashFilm::DeckM) || (A.Z < Base - AirClashFilm::DeckM && B.Z < Base - AirClashFilm::DeckM);
 	}
+
+	/** Whether the first of her crew has left her a moment ago: what is about her men is AirBailFilm's. */
+	bool CrewLeaves(const AirShow::Show& Show, int Key)
+	{
+		return std::any_of(Show.Things().begin(), Show.Things().end(), [Key](const AirShow::Thing& T) { return T.Kind == AirShow::ThingKind::Chute && T.Man.bOn && T.Man.From == Key && T.Age >= AirClashFilm::LeftS; });
+	}
+
+	/** Where a way from the eye lies in a picture so many degrees across: 0 its middle, 1 its edges. */
+	bool Framed(const Vec& Way, double Lens, const Vec& To, double& X, double& Y)
+	{
+		const Vec Right = Vec(Way.Y, -Way.X, 0.0).Unit(Vec(1.0, 0.0, 0.0)), Up = Right.Cross(Way);
+		const double Deep = To.Dot(Way), Half = std::tan(0.5 * Lens * Deg);
+		if (Deep <= 1e-3)
+		{
+			return false;
+		}
+		X = To.Dot(Right) / (Deep * Half);
+		Y = To.Dot(Up) / (Deep * Half * 9.0 / 16.0);
+		return std::fabs(X) < 1.0 && std::fabs(Y) < 1.0;
+	}
 }
 
 std::vector<AirClashFilm::Run> AirClashFilm::Runs(const AirShow::Show& Show)
@@ -214,6 +234,7 @@ bool AirClashFilm::Follow(const AirShow::Show& Show, const Told& Now, double Air
 	Prey = One->Her->Key;
 	Hand = Side;
 	Nose = One->Goes.Unit();
+	BrokeAt = -1.0;
 	Turning = Vec();
 	EyeGoing = One->Goes;
 	Out.bCut = true;
@@ -231,7 +252,7 @@ bool AirClashFilm::Behind(const AirShow::Show& Show, const Told& Now, double Air
 	Her = Find(Show, Prey);
 	if (!Him || !Her || Air - Since > BehindMostS)
 	{
-		return false;
+		return GoAlong(Show, Now, Air);
 	}
 	const Vec Goes = GoesOf(*Him);
 	Nose = (Nose + (Goes.Unit(Nose) - Nose) * (1.0 - std::exp(-Step / 0.3))).Unit(Nose);
@@ -258,6 +279,7 @@ bool AirClashFilm::Behind(const AirShow::Show& Show, const Told& Now, double Air
 	Out.Plane = Lead;
 	Out.Lens = WithLens;
 	const bool bGoesIn = !Him->bFalling && Him->Task == "attacking";
+	BrokeAt = bGoesIn ? -1.0 : BrokeAt < 0.0 ? Air : BrokeAt;
 	if (What == Take::First && Air - Since >= TakeLeastS)
 	{
 		// Cut from to the bomber's side as he is about to fire; and where he has turned away, to one another comes at.
@@ -269,7 +291,7 @@ bool AirClashFilm::Behind(const AirShow::Show& Show, const Told& Now, double Air
 		}
 	}
 	// How far the eye may go on as it goes now, measured from the formation, before it is as near one of them as it may be.
-	const Vec HerGoes = GoesOf(*Her), By = EyeGoing - HerGoes;
+	const Vec By = EyeGoing - GoesOf(*Her);
 	const double Fast = By.Length();
 	const Vec Along = By.Unit(Nose);
 	double Room = (Her->At - EyeAt).Length();
@@ -282,19 +304,12 @@ bool AirClashFilm::Behind(const AirShow::Show& Show, const Told& Now, double Air
 			Room = std::min(Room, Ahead - std::sqrt(Keep * Keep - Aside * Aside));
 		}
 	}
-	if (!bGoesIn || Room < SlackS * Fast)
+	// Cut from, once he has rolled away or before she is out of the picture or the eye among them, to those who fly on.
+	double X = 0.0, Y = 0.0;
+	const bool bHer = Framed(Way, WithLens, Hers, X, Y) && std::max(std::fabs(X), std::fabs(Y)) < 0.9;
+	if ((!bGoesIn && Air - BrokeAt >= BrokeS) || Room < NearS * Fast || (!bHer && !Her->bFalling && Air - Since >= TakeLeastS))
 	{
-		if (Room > SlackMostS * Fast + FarM)
-		{
-			return false; // (turned away too far out for the eye to go on to them by itself)
-		}
-		What = Take::Away;
-		Since = All.back().AwayAt = Air;
-		At = Her->At;
-		Going = HerGoes;
-		SlackFor = std::clamp(Room / std::max(1.0, Fast), 0.7, SlackMostS);
-		Slack = By * SlackFor;
-		Rest = EyeAt - At + Slack;
+		return GoAlong(Show, Now, Air);
 	}
 	return true;
 }
@@ -467,7 +482,7 @@ bool AirClashFilm::Beside(const AirShow::Show& Show, const Told& Now, double Air
 	Out.Lens = BesideLens;
 	if (bFell)
 	{
-		return Air - FellAt < FellS && std::none_of(Show.Things().begin(), Show.Things().end(), [this](const AirShow::Thing& T) { return T.Kind == AirShow::ThingKind::Chute && T.Man.bOn && T.Man.From == Prey && T.Age >= LeftS; });
+		return Air - FellAt < FellS && !CrewLeaves(Show, Prey);
 	}
 	// (another of the formation that drifts up to the eye once he is past ends it sooner)
 	const bool bRoom = Film.PastAt < 0.0 || ClearOf(Show, Prey, EyeAt, Going, 0.25) >= 0.8;
@@ -482,39 +497,155 @@ bool AirClashFilm::Beside(const AirShow::Show& Show, const Told& Now, double Air
 	return bRoom && Air - Film.PastAt < PastS + WaitS && Air - Since < BesideMostS;
 }
 
-bool AirClashFilm::LetGo(const AirShow::Show& Show, double Air, double Step)
+AirShow::Vec AirClashFilm::LookAlong(const AirShow::Show& Show, const Vec& EyeAt, const Vec& Hers) const
 {
-	const double Gone = Air - Since;
-	At += Going * Step;
-	Slack = Slack * std::exp(-Step / SlackFor);
-	const Vec EyeAt = At + Rest - Slack;
-	const AirShow::PlaneOut* Him = Find(Show, Lead);
-	const AirShow::PlaneOut* Her = Find(Show, Prey);
-	// He in the picture until he is away under them; then the bombers, she nearest, and those beyond her.
-	const Vec Hers = ((Her && !Her->bFalling ? Her->At : At) - EyeAt).Unit(Way);
+	// Between her and those about her beyond her, the near ones more; she never far from the middle.
 	Vec Mean;
 	double Sum = 0.0;
 	for (const AirShow::PlaneOut& P : Show.Planes())
 	{
 		const Vec To = P.At - EyeAt;
-		if (IsBomber(P) && To.Length() < 900.0 && Angle(To, Way) < 50.0 * Deg)
+		if (P.Key != Prey && IsBomber(P) && To.Length() < 900.0)
 		{
-			const double Much = 1.0 / (60.0 + To.Length());
+			const double Much = (1.0 - Smooth((Angle(To, Hers) / Deg - 28.0) / 20.0)) / (60.0 + To.Length());
 			Mean += To.Unit() * Much;
 			Sum += Much;
 		}
 	}
-	const double With = 0.34 * (1.0 - Smooth(Gone / 2.2));
-	Vec Look = Sum > 0.0 ? Hers * 0.6 + (Mean * (1.0 / Sum)) * 0.4 : Hers;
+	const Vec Look = Sum > 1e-9 ? (Hers * 0.4 + (Mean * (1.0 / Sum)) * 0.6).Unit(Hers) : Hers;
 	const double Off = Angle(Look, Hers) / Deg;
-	Look = Off > OffMiddle ? Hers + (Look.Unit(Hers) - Hers) * (OffMiddle / Off) : Look;
-	Look = Look.Unit(Way) * (1.0 - With) + (Him ? (Him->At - EyeAt).Unit(Way) : Way) * With;
-	Turn(Look.Unit(Way), Step);
+	return Off > OffMiddle ? (Hers + (Look - Hers) * (OffMiddle / Off)).Unit(Hers) : Look;
+}
+
+bool AirClashFilm::GoAlong(const AirShow::Show& Show, const Told& Now, double Air)
+{
+	const AirShow::PlaneOut* Mark = Find(Show, Prey);
+	if (!Mark)
+	{
+		return false;
+	}
+	std::vector<const AirShow::PlaneOut*> Them;
+	for (const AirShow::PlaneOut& P : Show.Planes())
+	{
+		if (IsBomber(P) && (P.At - Mark->At).Length() < BoxM)
+		{
+			Them.push_back(&P);
+		}
+	}
+	const Vec By = Mark->At;
+	std::sort(Them.begin(), Them.end(), [&By](const AirShow::PlaneOut* A, const AirShow::PlaneOut* B)
+	{
+		const double Fa = (A->At - By).Length(), Fb = (B->At - By).Length();
+		return Fa != Fb ? Fa < Fb : A->Key < B->Key;
+	});
+	Them.resize(std::min(Them.size(), static_cast<size_t>(AlongOf)));
+	const int Was = Prey;
+	double Best = -1e9;
+	const AirShow::PlaneOut* Of = nullptr;
+	Vec BestStand;
+	for (const AirShow::PlaneOut* Her : Them)
+	{
+		const Vec Goes = GoesOf(*Her);
+		Prey = Her->Key;
+		for (const double Far : AlongOffs)
+		{
+			for (const double High : AlongHighs)
+			{
+				for (double Round = 0.0; Round < 359.9; Round += AlongStep)
+				{
+					const Vec Place = (HeadOf((Her->Heading + Round) * Deg) * std::cos(High * Deg) + Vec(0.0, 0.0, std::sin(High * Deg))) * (Far * Her->Span);
+					const Vec EyeAt = Her->At + Place, Hers = (Place * -1.0).Unit();
+					if (EyeAt.Z < GroundAt(Show, EyeAt) + LowM + 4.0 || !SameSky(Show, Now.Base, EyeAt, Her->At) || ClearOf(Show, Her->Key, EyeAt, Goes, AwayS) < 1.0)
+					{
+						continue;
+					}
+					// The most of the others in it, the nearer the better, none cut by its edge close by; the sun behind the eye;
+					// and looked up at against the sky rather than down on against the country.
+					const Vec Look = LookAlong(Show, EyeAt, Hers);
+					double Many = 0.0, Cut = 0.0;
+					int Others = 0;
+					for (const AirShow::PlaneOut& Q : Show.Planes())
+					{
+						const Vec To = Q.At - EyeAt;
+						const double Off = To.Length();
+						if (Q.Key == Her->Key || !IsBomber(Q) || Off > 1200.0)
+						{
+							continue;
+						}
+						double X = 0.0, Y = 0.0;
+						const double Wide = Q.Span / (2.0 * Off * std::tan(0.5 * AlongLens * Deg));
+						const bool bIn = Framed(Look, AlongLens, To, X, Y);
+						if (bIn && Wide > 0.02 && Angle(To, Hers) > std::atan(0.4 / Far))
+						{
+							Many += std::min(1.0, Wide / 0.09);
+							++Others;
+						}
+						Cut += Wide > 0.2 && std::max(std::fabs(X), std::fabs(Y)) > 1.0 - 0.6 * Wide && std::max(std::fabs(X), std::fabs(Y)) < 1.0 + Wide ? 1.0 : 0.0;
+					}
+					if (Others < AlongLeast)
+					{
+						continue;
+					}
+					const double Worth = 0.45 * std::min(Many, 6.0) - 0.8 * Cut + 0.6 * Now.Sun.Dot(Place.Unit()) + 0.7 * std::clamp(Look.Z / 0.15, -1.0, 1.0);
+					if (Worth > Best)
+					{
+						Best = Worth;
+						Of = Her;
+						BestStand = Place;
+					}
+				}
+			}
+		}
+	}
+	if (!Of)
+	{
+		Prey = Was;
+		return false;
+	}
+	What = Take::Away;
+	Prey = Of->Key;
+	FellAt = -1.0;
+	At = Of->At;
+	Going = GoesOf(*Of);
+	Stand = BestStand;
+	Turning = Vec();
+	Taken& Film = All.back();
+	Since = Film.AwayAt = Air;
+	Film.Last = Prey;
+	Out.bCut = true;
+	return Along(Show, Air, 0.0);
+}
+
+bool AirClashFilm::Along(const AirShow::Show& Show, double Air, double Step)
+{
+	const AirShow::PlaneOut* Her = Find(Show, Prey);
+	const bool bFell = Her && Her->bFalling;
+	FellAt = !bFell ? -1.0 : FellAt < 0.0 ? Air : FellAt;
+	if (Her && !bFell)
+	{
+		Going += (GoesOf(*Her) - Going) * (1.0 - std::exp(-Step / 0.5));
+		At = Her->At;
+	}
+	else
+	{
+		At += Going * Step;
+	}
+	const double S = RoundDeg * Deg * Step, C = std::cos(S), N = std::sin(S);
+	Stand = Vec(Stand.X * C + Stand.Y * N, Stand.Y * C - Stand.X * N, Stand.Z) * (1.0 + DrawBack * Step);
+	const Vec EyeAt = At + Stand, Look = LookAlong(Show, EyeAt, ((Her ? Her->At : At) - EyeAt).Unit());
+	if (Out.bCut)
+	{
+		Way = Look;
+	}
+	else
+	{
+		Turn(Look, Step);
+	}
 	Out.Eye = EyeAt;
 	Out.Look = EyeAt + Way * 100.0;
-	Out.Plane = Gone < 1.5 ? Lead : Prey;
-	Out.Lens = WithLens;
-	return Gone < std::max(AwayS, 1.9 * SlackFor);
+	Out.Plane = Prey;
+	Out.Lens = AlongLens;
+	return Air - Since < AwayS && !(bFell && CrewLeaves(Show, Prey)) && (Air - Since < 1.0 || ClearOf(Show, Prey, EyeAt, Going, 0.25) >= 0.8);
 }
 
 void AirClashFilm::Watch(const AirShow::Show& Show, const Told& Now)
@@ -552,7 +683,7 @@ void AirClashFilm::Watch(const AirShow::Show& Show, const Told& Now)
 	}
 	Out.What = AirDesk::BombEye::Part::Fall;
 	Out.OverGround = LowM - 4.0;
-	const bool bGoesOn = What == Take::Beside ? Beside(Show, Now, Air, Step) : What == Take::Away ? LetGo(Show, Air, Step) : Behind(Show, Now, Air, Step);
+	const bool bGoesOn = What == Take::Beside ? Beside(Show, Now, Air, Step) : What == Take::Away ? Along(Show, Air, Step) : Behind(Show, Now, Air, Step);
 	if (!bGoesOn)
 	{
 		End(Air);

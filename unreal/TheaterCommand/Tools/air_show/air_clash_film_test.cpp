@@ -227,7 +227,7 @@ namespace
 					if (!P.bShown) continue;
 					By[P.Key] = &P;
 					const double Off = (P.At - Shot.Eye).Length() / std::max(1.0, P.Span);
-					if (Off < It.Nearest && !(Film.Of() != Take::Beside && P.Key == (Film.Of() == Take::First || Whom.Next < 0 ? Whom.First : Whom.Next)))
+					if (Off < It.Nearest && !(Film.Of() != Take::Beside && Film.Of() != Take::Away && P.Key == (Film.Of() == Take::First || Whom.Next < 0 ? Whom.First : Whom.Next)))
 					{
 						It.Nearest = Off;
 						It.Close = Said("%.0f", P.Key) + (P.bFighter ? ", a fighter" : ", a bomber") + (P.bFalling ? " going down" : "") + Said(", at air %.1f s", Air);
@@ -335,7 +335,7 @@ namespace
 			const AirClashFilm::Taken& Told = It.All[K];
 			const bool bWhole = Told.BesideAt >= 0.0 && S.ComesSeen > 0, bNext = Told.NextAt >= 0.0, bAway = Told.AwayAt >= 0.0;
 			Taken += bWhole ? 1 : 0;
-			std::printf("  from air %.1f s: %.1f real s behind %d, %.1f beside bomber %d; then %.1f behind %d at %d, and %.1f let go of him; %.1f in all\n", Told.From, S.First, Told.First, S.Beside, Told.Bomber, S.With, Told.Next, Told.Second, S.Away, S.Real);
+			std::printf("  from air %.1f s: %.1f real s behind %d, %.1f beside bomber %d; then %.1f behind %d at %d, and %.1f along them off bomber %d; %.1f in all\n", Told.From, S.First, Told.First, S.Beside, Told.Bomber, S.With, Told.Next, Told.Second, S.Away, Told.Last, S.Real);
 			std::printf("    he who comes %.0f thousandths of the picture's width at the most, the one gone in with %.0f to %.0f; %d bombers in the last picture, the largest %.0f; the nearest aircraft %.2f spans, the ground %.0f m; %.0f degrees a second, %.0f m a second squared; %d frames with guns firing\n",
 				1000.0 * S.ComesBig, 1000.0 * S.HimSmall, 1000.0 * S.HimBig, S.Rest, 1000.0 * S.RestBig, S.Nearest, S.Low, S.Turn, S.Jolt, S.Fires);
 			Check(S.First > 1.5 && S.Real > 7.0 && S.Real < 33.0, "behind the first, and not too long in all", Said("%.1f and %.1f s", S.First, S.Real));
@@ -352,11 +352,15 @@ namespace
 			}
 			if (bAway)
 			{
-				Check(S.Away > 6.0 && S.PreyOut == 0 && S.Rest >= 1 && S.RestBig > 0.05, "those he goes for in it all the while, and the formation as it ends", Said("%.1f s, %.0f frames not; %.0f bombers, %.2f", S.Away, S.PreyOut, S.Rest, S.RestBig));
+				Check(S.Away > 2.0 && S.Away < 6.6 && S.Rest > AirClashFilm::AlongLeast - 1 && S.RestBig > 0.15, "the formation as it ends, one of them large and others beyond her", Said("%.1f s, %.0f bombers, %.2f", S.Away, S.Rest, S.RestBig));
+			}
+			if (bNext || bAway)
+			{
+				Check(S.PreyOut == 0, "she he goes for, and she the eye is off, in the picture", Said("%.0f frames not", S.PreyOut));
 			}
 			Check(S.Clouded == 0, "no cloud between", Said("%.0f frames", S.Clouded));
 			Check(S.Nearest > 0.8 && S.Low > 11.0, "nothing in the eye's way", S.Close);
-			Check(S.Cuts == 1 + (Told.BesideAt >= 0.0 ? 1 : 0) + (bNext ? 1 : 0) && S.LooseCuts == 0, "a cut to each of them, no other", Said("%.0f", S.Cuts));
+			Check(S.Cuts == 1 + (Told.BesideAt >= 0.0 ? 1 : 0) + (bNext ? 1 : 0) + (bAway ? 1 : 0) && S.LooseCuts == 0, "a cut to each of them, no other", Said("%.0f", S.Cuts));
 			Check(S.Turn < 32.0 && S.Jolt < 45.0, "the eye steady, and no fast turn", Said("%.0f degrees a second, %.0f m a second squared", S.Turn, S.Jolt));
 			Check(S.Pace < 0.52, "at the player's own pace, half a second of the air battle in each of his", Said("%.2f", S.Pace));
 			Check(It.bTouchedOver && !It.bTouchedAgain && It.Touched < 1.1, "his hand on the camera ends it at once, and for the battle", Said("%.2f real s", It.Touched));
