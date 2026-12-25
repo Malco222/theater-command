@@ -376,6 +376,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	{
 		HoverBlock = -1;
 		TagBoxes.Reset();
+		FoldBoxes.Reset();
+		Folds.Reset();
+		HoverCorps = -1;
 		Tags.Reset();
 		TagsAt = TagsFrom = -1.0;
 		MapFrame = LandFieldMap::Frame();
@@ -713,6 +716,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			// (nothing of it to press or to point at; as it comes back its names are laid afresh)
 			HoverBlock = -1;
 			TagBoxes.Reset();
+			FoldBoxes.Reset();
+			Folds.Reset();
+			HoverCorps = -1;
 			Tags.Reset();
 			TagsAt = TagsFrom = -1.0;
 			MapFrame = LandFieldMap::Frame();
@@ -727,6 +733,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// and no map of the field to press)
 		HoverBlock = -1;
 		TagBoxes.Reset();
+		FoldBoxes.Reset();
+		Folds.Reset();
+		HoverCorps = -1;
 		Tags.Reset();
 		TagsAt = TagsFrom = -1.0;
 		MapFrame = LandFieldMap::Frame();
@@ -1490,9 +1499,64 @@ int32 SLandBattleScreen::TagUnder(const FVector2D& Local) const
 	return -1;
 }
 
+int32 SLandBattleScreen::CorpsUnder(const FVector2D& Local) const
+{
+	for (int32 K = FoldBoxes.Num() - 1; K >= 0; --K)
+	{
+		if (FoldBoxes[K].Rect.ContainsPoint(Local))
+		{
+			return K;
+		}
+	}
+	return -1;
+}
+
+int32 SLandBattleScreen::PlateUnder(const FVector2D& Local) const
+{
+	const int32 Tag = TagUnder(Local);
+	const int32 Corps = Tag >= 0 ? -1 : CorpsUnder(Local);
+	const FLandBattleState* S = Corps >= 0 && Battle.IsValid() ? Battle->GetState() : nullptr;
+	if (!S || FoldBoxes[Corps].Blocks.empty())
+	{
+		return Tag;
+	}
+	// (a corps' plate, release 2, the row "corpsnames": an order given on it goes to the unit under it that is nearest
+	// those he holds, as they stand on his screen)
+	const std::vector<int>& Under = FoldBoxes[Corps].Blocks;
+	const LandCommand::General& Clip = S->General.Clipboard;
+	double X = 0.0, Y = 0.0;
+	int32 Held = 0;
+	for (const FLandGeneralShown::Mark& M : S->General.Marks)
+	{
+		const LandCommand::Tag* T = Clip.TagOf(M.Block);
+		if (T && T->bChosen)
+		{
+			X += M.FootX;
+			Y += M.FootY;
+			++Held;
+		}
+	}
+	int32 Best = Under[0];
+	double Least = -1.0;
+	for (const FLandGeneralShown::Mark& M : S->General.Marks)
+	{
+		if (Held > 0 && std::find(Under.begin(), Under.end(), M.Block) != Under.end())
+		{
+			const double Far = FMath::Square(M.FootX - X / Held) + FMath::Square(M.FootY - Y / Held);
+			if (Least < 0.0 || Far < Least)
+			{
+				Least = Far;
+				Best = M.Block;
+			}
+		}
+	}
+	return Best;
+}
+
 double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
 {
 	TagBoxes.Reset();
+	FoldBoxes.Reset();
 	const ALandBattle* Scene = Battle.Get();
 	const FLandBattleState* State = Scene ? Scene->GetState() : nullptr;
 	if (!State)
@@ -2298,6 +2362,32 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// (with "tagroom" walked twice: once to measure every name, then, each with its place, to draw them)
 	const size_t MarkCount = G.Marks.size();
 	size_t Nth = 0;
+	// (release 2, the row "corpsnames": in a big battle the units of one corps that lie beyond one edge of his view, or
+	// whose names would touch, stand under one plate with the corps' name and their number; LandFold.h)
+	const bool bFold = bTagRoom && FLandLive::RuleNow(TEXT("corpsnames"));
+	std::vector<LandFold::Unit> FoldUnits;
+	struct FCorpsPlate
+	{
+		FString Name, Count;
+		double NameW = 0.0, Wide = 0.0, Str = 0.0, Mor = 1.0;
+		bool bHis = true, bKnown = false;
+	};
+	std::vector<FCorpsPlate> CorpsPlates;
+	auto MarkOf = [&G](int Block) -> const FLandGeneralShown::Mark*
+	{
+		for (const FLandGeneralShown::Mark& One : G.Marks)
+		{
+			if (One.Block == Block)
+			{
+				return &One;
+			}
+		}
+		return nullptr;
+	};
+	if (!bFold && !Folds.Last().empty())
+	{
+		Folds.Reset();
+	}
 	for (size_t Turn = bTagRoom ? 0 : MarkCount; Turn < 2 * MarkCount; ++Turn)
 	{
 		const bool bMeasure = Turn < MarkCount;
@@ -2308,6 +2398,54 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			TagsFrom = TagsFrom < 0.0 || S.Real < TagsFrom ? S.Real : TagsFrom;
 			const double Since = S.Real - TagsFrom < 0.5 ? 1.0 : TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
 			TagsAt = S.Real;
+			if (bFold)
+			{
+				const std::vector<LandFold::Corps>& Folded = Folds.Fold(FoldUnits, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 });
+				// (the corps' plates first, then the units still under their own names, in their order)
+				std::vector<LandTags::Want> Each;
+				for (const LandFold::Corps& C : Folded)
+				{
+					FCorpsPlate P;
+					// (the corps' name without what it is made of: "Seventh Army: LXXXIV Corps (352nd and 716th Divisions)"
+					// is LXXXIV CORPS on its plate, and whole on the list under the pointer)
+					P.Name = Wide(LandFold::Brief(C.Parent)).ToUpper() + (C.bTeams ? TEXT(" TEAMS") : TEXT(""));
+					P.Count = FString::FromInt(static_cast<int32>(C.Blocks.size()));
+					P.NameW = WideOf(P.Name, Typed(11.0f, true, 0));
+					P.Wide = P.NameW + 12.0 + DrawChip(P.Count, Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
+					int32 Known = 0;
+					double Least = 1.0;
+					for (const int Block : C.Blocks)
+					{
+						if (const LandCommand::Tag* One = Clip.TagOf(Block))
+						{
+							P.bHis = P.bHis && HisOwn(*One);
+							if (One->bKnown)
+							{
+								P.Str += FMath::Clamp(One->Str, 0.0, 1.0);
+								Least = FMath::Min(Least, One->Mor);
+								++Known;
+							}
+						}
+					}
+					P.bKnown = Known > 0;
+					P.Str = Known > 0 ? P.Str / Known : 0.0;
+					P.Mor = Least;
+					CorpsPlates.push_back(P);
+					Each.push_back({ C.Id, C.X - P.Wide * 0.5, C.Y - 12.0, P.Wide, 24.0, C.bMine });
+				}
+				if (!Folded.empty())
+				{
+					for (const LandTags::Want& One : Wants)
+					{
+						if (Folds.CorpsOf(One.Block) < 0)
+						{
+							Each.push_back(One);
+						}
+					}
+					Wants = Each;
+					Nth = Folded.size();
+				}
+			}
 			Tags.Lay(Wants, Taken, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 }, Since);
 		}
 		const FLandGeneralShown::Mark& M = G.Marks[Turn % MarkCount];
@@ -2325,6 +2463,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Ring.Add(Local(M.Corners[(K % 4) * 2], M.Corners[(K % 4) * 2 + 1]));
 			}
 			Lines(Ring, BrightBrass, 2.0f, 3);
+		}
+		if (!bMeasure && bFold && Folds.CorpsOf(M.Block) >= 0)
+		{
+			// (under its corps' name, which is drawn after the units' own)
+			continue;
 		}
 		const bool bFoe = !T->bMine;
 		const FSlateFontInfo Face = Typed(11.0f, true, 0);
@@ -2373,6 +2516,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			// (its strength's bar under it takes 3 more)
 			Wants.push_back({ M.Block, WantX, WantY, TW, TH + 3.0, T->bMine });
+			if (bFold)
+			{
+				// (one that has something to say, or that he can't tell, keeps its own name whatever its corps does)
+				FoldUnits.push_back({ M.Block, T->bMine, T->Parent, !T->Team.empty(), !T->bKnown || !StateWords.IsEmpty(), T->bChosen, WantX, WantY, TW, TH + 3.0 });
+			}
 			continue;
 		}
 		double TX = FMath::Clamp(WantX, 8.0, FMath::Max(8.0, Size.X - TW - 8.0));
@@ -2432,6 +2580,56 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Fill(TX, TY + TH, TW * FMath::Clamp(T->Str, 0.0, 1.0), 3.0, bFoe ? Cream : T->Mor < 0.4 ? Amber : bClear ? BrightBrass : Brass, 6);
 		}
 		TagBoxes.Add({ FSlateRect(static_cast<float>(TX - 2.0), static_cast<float>(TY - 2.0), static_cast<float>(TX + TW + 2.0), static_cast<float>(TY + TH + 5.0)), M.Block });
+	}
+
+	// ---- The corps' plates (release 2, the row "corpsnames"): the corps' name, how many of its units stand under it, and
+	// what is left of them; a pip at each of those on the field, tied to it. The left button on one of his own takes all
+	// under it in hand. ----
+	for (size_t K = 0; bFold && K < Folds.Last().size() && K < CorpsPlates.size() && K < Tags.Last().size(); ++K)
+	{
+		const LandFold::Corps& C = Folds.Last()[K];
+		const FCorpsPlate& P = CorpsPlates[K];
+		const LandTags::Place& Own = Tags.Last()[K];
+		const bool bFoe = !C.bMine;
+		const double TX = Own.X, TY = Own.Y, TW = P.Wide, TH = 21.0;
+		if (!Own.bEdge)
+		{
+			for (const int Block : C.Blocks)
+			{
+				if (const FLandGeneralShown::Mark* M = MarkOf(Block))
+				{
+					const FVector2D Foot = Local(M->FootX, M->FootY);
+					const FVector2D Tie(FMath::Clamp(Foot.X, TX + 6.0, FMath::Max(TX + 6.0, TX + TW - 6.0)), Foot.Y < TY ? TY : TY + TH);
+					Lines({ Foot, Tie }, (bFoe ? Slate : Brass) * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 3);
+					Fill(Foot.X - 2.0, Foot.Y - 2.0, 4.0, 4.0, bFoe ? Slate : Brass, 3);
+				}
+			}
+		}
+		else
+		{
+			// (the arrow: from the plate's edge nearest its units, the way to the middle of them)
+			const FVector2D Mid(TX + TW * 0.5, TY + TH * 0.5);
+			const FVector2D Way = (FVector2D(C.X, C.Y) - Mid).GetSafeNormal();
+			if (!Way.IsNearlyZero())
+			{
+				const double Reach = FMath::Min(FMath::Abs(Way.X) > 1e-6 ? (TW * 0.5) / FMath::Abs(Way.X) : 1e9, FMath::Abs(Way.Y) > 1e-6 ? (TH * 0.5) / FMath::Abs(Way.Y) : 1e9);
+				const FVector2D Base = Mid + Way * (Reach + 2.0), Tip = Base + Way * 9.0, Across(-Way.Y, Way.X);
+				Lines({ Base + Across * 5.0, Tip, Base - Across * 5.0, Base + Across * 5.0 }, bFoe ? Slate : BrightBrass, 2.0f, 6);
+			}
+		}
+		if (C.bChosen)
+		{
+			Fill(TX - 2.0, TY - 2.0, TW + 4.0, TH + 4.0 + 4.0, BrightBrass, 4);
+		}
+		Fill(TX, TY, TW, TH, bFoe ? Slate : bClear && P.bHis ? Brass : Paper, 5);
+		Write(P.Name, TX + 6.0, TY + 2.0, Typed(11.0f, true, 0), bFoe ? Cream : DeskInk, 6);
+		DrawChip(P.Count, Leather, Cream, -1.0, TX + P.NameW + 12.0, TY, TH, true, 6);
+		if (P.bKnown)
+		{
+			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
+			Fill(TX, TY + TH, TW * P.Str, 3.0, bFoe ? Cream : P.Mor < 0.4 ? Amber : bClear ? BrightBrass : Brass, 6);
+		}
+		FoldBoxes.Add({ FSlateRect(static_cast<float>(TX - 2.0), static_cast<float>(TY - 2.0), static_cast<float>(TX + TW + 2.0), static_cast<float>(TY + TH + 5.0)), C.bMine, C.Blocks });
 	}
 
 	// ---- The corps coming up from next door (neighbours join the fight, release 2): who, where and how soon. ----
@@ -3392,6 +3590,71 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		// (the whole map looks where it is pressed; the fold's plate, added after it, is taken first)
 		Buttons.Add({ FSlateRect(static_cast<float>(MX), static_cast<float>(MY), static_cast<float>(MX + MW), static_cast<float>(MY + MH)), FString(TEXT("map:look")) });
 		Buttons.Add({ FSlateRect(static_cast<float>(FoldX - 2.0), static_cast<float>(MY), static_cast<float>(MX + MW), static_cast<float>(FoldY + FoldH + 2.0)), FString(TEXT("map:fold")) });
+	}
+
+	// ---- A corps' plate under the pointer reads out who stands under it (release 2, the row "corpsnames"): each unit's
+	// whole name and its real men, and under his own what a click does. On paper, above the plate or beside it, as a
+	// unit's own plate is. ----
+	if (HoverCorps >= 0 && HoverCorps < FoldBoxes.Num() && HoverBlock < 0 && GeneralHeld < 0 && FoldBoxes[HoverCorps].Rect.ContainsPoint(HoverAt))
+	{
+		const FFoldBox& Box = FoldBoxes[HoverCorps];
+		const FSlateFontInfo NameFace = Typed(11.0f, true, 30), SaidFace = Serif(TEXT("Regular"), 13.0f);
+		FString Head;
+		TArray<FString> Names, Mens;
+		double NamesW = 0.0, MensW = 0.0;
+		for (const int Block : Box.Blocks)
+		{
+			const LandCommand::Tag* T = Clip.TagOf(Block);
+			if (!T)
+			{
+				continue;
+			}
+			Head = Head.IsEmpty() ? Wide(T->Parent).ToUpper() : Head;
+			const int Men = T->Men >= 0 ? T->Men : T->Men0;
+			// (about: to the hundred from a thousand up, else to the ten, as on a unit's own plate)
+			const int Step = Men >= 1000 ? 100 : 10;
+			Names.Add(Wide(T->Name));
+			Mens.Add(T->bKnown && Men > 0 ? FString::Printf(TEXT("about %s men"), *FText::AsNumber(FMath::Max(Step, (Men + Step / 2) / Step * Step)).ToString()) : FString());
+			NamesW = FMath::Max(NamesW, WideOf(Names.Last(), SaidFace));
+			MensW = FMath::Max(MensW, WideOf(Mens.Last(), SaidFace));
+		}
+		const FString Does = Box.bMine ? FString(TEXT("Click: take them all in hand. Twice: go there.")) : FString();
+		const double PW = FMath::Max3(WideOf(Head, NameFace), NamesW + (MensW > 0.0 ? 18.0 + MensW : 0.0), WideOf(Does, SaidFace)) + 20.0;
+		const double PH = 26.0 + 19.0 * Names.Num() + (Does.IsEmpty() ? 0.0 : 23.0);
+		const double BL = Box.Rect.Left, BT = Box.Rect.Top, BR = Box.Rect.Right, BB = Box.Rect.Bottom;
+		double PX = (BL + BR) * 0.5 - PW * 0.5, PY = BT - PH - 6.0;
+		if (BL < 40.0 || BR > Size.X - 40.0)
+		{
+			// (a plate at the left or the right edge stands in a column of them: beside it, toward the field, not over
+			// its neighbours)
+			PX = BL < 40.0 ? BR + 12.0 : BL - PW - 12.0;
+			PY = (BT + BB) * 0.5 - PH * 0.5;
+		}
+		else if (PY < FieldTop)
+		{
+			// (no room above: under it)
+			PY = BB + 6.0;
+		}
+		PX = FMath::Clamp(PX, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
+		PY = FMath::Clamp(PY, FieldTop, FMath::Max(FieldTop, Size.Y - PH - 8.0));
+		if (PX < BR && BL < PX + PW && PY < BB && BT < PY + PH)
+		{
+			// (pushed back onto its plate by the screen's edge: beside it, on the side with more room)
+			PX = FMath::Clamp(Size.X - BR >= BL ? BR + 8.0 : BL - PW - 8.0, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
+		}
+		Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 31);
+		Fill(PX, PY, PW, PH, Paper, 31);
+		Write(Head, PX + 10.0, PY + 5.0, NameFace, Box.bMine ? DeskInk : Slate, 32);
+		for (int32 K = 0; K < Names.Num(); ++K)
+		{
+			Write(Names[K], PX + 10.0, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
+			Write(Mens[K], PX + PW - 10.0 - WideOf(Mens[K], SaidFace), PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
+		}
+		if (!Does.IsEmpty())
+		{
+			Fill(PX + 10.0, PY + 24.0 + 19.0 * Names.Num() + 2.0, PW - 20.0, 1.0, Brass, 32);
+			Write(Does, PX + 10.0, PY + 24.0 + 19.0 * Names.Num() + 5.0, SaidFace, DeskInk, 32);
+		}
 	}
 
 	// ---- The plate of the unit under the pointer: its whole name, what it belongs to, its real men and the drawing ratio
@@ -4581,8 +4844,21 @@ FReply SLandBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPo
 		// (not while he holds the map of the field: one hold at a time)
 		if (Button >= 0 && GeneralHeld < 0 && !bMapHeld)
 		{
+			// (a corps' plate, release 2, the row "corpsnames": the left button on one of his own takes all that stand
+			// under it in hand, with Shift beside those he holds)
+			const int32 Corps = Button == 0 ? CorpsUnder(Local) : -1;
+			if (Corps >= 0 && FoldBoxes[Corps].bMine && TagUnder(Local) < 0)
+			{
+				FString Word = Event.IsShiftDown() ? TEXT("takemore:") : TEXT("take:");
+				for (const int Block : FoldBoxes[Corps].Blocks)
+				{
+					Word += FString::Printf(TEXT("%d,"), Block);
+				}
+				Battle->GeneralDo(Word);
+				return FReply::Handled();
+			}
 			GeneralHeld = Button;
-			Battle->GeneralPress(ToPixels(Geometry, Local), Button, Event.IsShiftDown(), TagUnder(Local));
+			Battle->GeneralPress(ToPixels(Geometry, Local), Button, Event.IsShiftDown(), PlateUnder(Local));
 			// (capture asked again while it is held would release it first, and its loss let this press go: the 3D
 			// pre-check, 22 November 05:29Z)
 			return HasMouseCapture() ? FReply::Handled() : FReply::Handled().CaptureMouse(SharedThis(this));
@@ -4633,7 +4909,7 @@ FReply SLandBattleScreen::OnMouseButtonUp(const FGeometry& Geometry, const FPoin
 		else if (Battle.IsValid())
 		{
 			const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
-			Battle->GeneralRelease(ToPixels(Geometry, Local), Button, Event.IsShiftDown(), TagUnder(Local));
+			Battle->GeneralRelease(ToPixels(Geometry, Local), Button, Event.IsShiftDown(), PlateUnder(Local));
 		}
 		// (the middle button still sliding keeps the capture)
 		return bSliding ? FReply::Handled() : FReply::Handled().ReleaseMouseCapture();
@@ -4667,10 +4943,18 @@ FReply SLandBattleScreen::OnMouseButtonDoubleClick(const FGeometry& Geometry, co
 	if (IsGeneral() && Event.GetEffectingButton() == EKeys::LeftMouseButton && !Passing(Battle.IsValid() ? Battle->GetState() : nullptr) && !AllBackAsking(Battle.IsValid() ? Battle->GetState() : nullptr)
 		&& !ShotHasView(Battle.IsValid() ? Battle->GetState() : nullptr))
 	{
-		const FButton* Hit = ButtonAt(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition()));
+		const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+		const FButton* Hit = ButtonAt(Local);
 		if (Hit && Hit->Action.StartsWith(TEXT("pick:")) && Battle.IsValid())
 		{
 			Battle->GeneralDo(TEXT("follow:") + Hit->Action.Mid(5));
+		}
+		// (one of his own corps' plates clicked twice, release 2, the row "corpsnames": the view glides to that corps, where
+		// its units have their own names again; the press itself takes them in hand, as the first did)
+		const int32 Corps = Hit || TagUnder(Local) >= 0 ? -1 : CorpsUnder(Local);
+		if (Corps >= 0 && FoldBoxes[Corps].bMine && !FoldBoxes[Corps].Blocks.empty() && Battle.IsValid())
+		{
+			Battle->GeneralDo(FString::Printf(TEXT("follow:%d"), FoldBoxes[Corps].Blocks[0]));
 		}
 	}
 	return OnMouseButtonDown(Geometry, Event);
@@ -4740,6 +5024,7 @@ void SLandBattleScreen::OnMouseLeave(const FPointerEvent& Event)
 {
 	SLeafWidget::OnMouseLeave(Event);
 	HoverBlock = -1;
+	HoverCorps = -1;
 	if (FLandBattleState* S = Battle.IsValid() ? Battle->EditState() : nullptr)
 	{
 		S->GeneralIn.EdgeRight = S->GeneralIn.EdgeAhead = 0.0;
@@ -4843,12 +5128,15 @@ FReply SLandBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerE
 		const FButton* Over = ButtonAt(Local);
 		const int32 TagHere = Over ? -1 : TagUnder(Local);
 		HoverBlock = !Over ? TagHere : Over->Action.StartsWith(TEXT("pick:")) ? FCString::Atoi(*Over->Action.Mid(5)) : -1;
+		// (a corps' plate under the pointer reads out who stands under it)
+		HoverCorps = Over || TagHere >= 0 ? -1 : CorpsUnder(Local);
 		// (over his bar or a card, while ALL FALL BACK's question is up or the battle's first shot is filmed, no word by the
 		// pointer and no plate)
 		const bool bAsking = AllBackAsking(Battle->GetState()) || ShotHasView(Battle->GetState());
 		if (bAsking)
 		{
 			HoverBlock = -1;
+			HoverCorps = -1;
 		}
 		if (FLandBattleState* Pointed = Battle->EditState())
 		{

@@ -2017,6 +2017,21 @@ void ALandBattle::GeneralDo(const FString& Word)
 			S.NoteAge = 0.0;
 		}
 	}
+	else if (Word.StartsWith(TEXT("take:")) || Word.StartsWith(TEXT("takemore:")))
+	{
+		// (a corps' plate clicked, release 2, the row "corpsnames": all that stand under it in hand, "takemore" beside
+		// those he holds; the units by their numbers, a comma after each)
+		const bool bMore = Word.StartsWith(TEXT("takemore:"));
+		TArray<FString> Numbers;
+		Word.Mid(bMore ? 9 : 5).ParseIntoArray(Numbers, TEXT(","), true);
+		std::vector<int> Taken;
+		for (const FString& Number : Numbers)
+		{
+			Taken.push_back(FCString::Atoi(*Number));
+		}
+		Clip.Choose(Taken, bMore);
+		GeneralPickBlock = -1;
+	}
 	else if (Word.StartsWith(TEXT("follow:")))
 	{
 		// (a unit's card clicked twice: the view glides to it and keeps it in the middle till he moves the view)

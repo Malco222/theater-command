@@ -45,6 +45,15 @@ void ALandBattle::GeneralDo(const FString& Word)
 {
 	Done.push_back(ShimNarrow(Word.S));
 	State->bScreenTaken = State->bScreenTaken || Done.back() == "takeview"; // (as the scene does)
+	// (a corps' plate clicked, the row corpsnames: all under it in hand, as the scene does)
+	const bool bMore = Done.back().rfind("takemore:", 0) == 0;
+	if (bMore || Done.back().rfind("take:", 0) == 0)
+	{
+		std::vector<int> Taken;
+		std::stringstream In(Done.back().substr(bMore ? 9 : 5));
+		for (std::string One; std::getline(In, One, ',');) { if (!One.empty()) Taken.push_back(std::atoi(One.c_str())); }
+		State->General.Clipboard.Choose(Taken, bMore);
+	}
 }
 
 bool FSlateFontMeasure::Load(const char* File)

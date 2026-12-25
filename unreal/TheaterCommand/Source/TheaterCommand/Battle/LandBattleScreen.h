@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/LandFold.h"
 #include "Battle/LandTags.h"
 #include "CoreMinimal.h"
 #include "Battle/LandFieldMap.h"
@@ -95,6 +96,18 @@ private:
 		int32 Block = -1;
 	};
 	mutable TArray<FTagBox> TagBoxes;
+	/** One plate for a corps whose units' names would crowd his screen (release 2, the row "corpsnames"; LandFold.h): which
+	 * units stand under which corps' name from one frame to the next, the plates as drawn this frame for a click on one,
+	 * and the one under his pointer (an index into them, -1 none), which reads out who stands under it. */
+	struct FFoldBox
+	{
+		FSlateRect Rect;
+		bool bMine = true;
+		std::vector<int> Blocks;
+	};
+	mutable LandFold::Book Folds;
+	mutable TArray<FFoldBox> FoldBoxes;
+	mutable int32 HoverCorps = -1;
 	/** Each name's own room on his screen (release 2, the trial word "tagroom"; LandTags.h): whether it is on, the names'
 	 * places from one frame to the next, the real second they were last laid, and the dispatches' plates this frame. */
 	bool bTagRoom = false;
@@ -154,6 +167,11 @@ private:
 	FVector2D ToPixels(const FGeometry& Geometry, const FVector2D& Local) const;
 	FVector2D ToLocal(const FGeometry& Geometry, const FVector2D& Pixels) const;
 	int32 TagUnder(const FVector2D& Local) const;
+	/** The corps' plate under a place on the screen as drawn this frame: an index into FoldBoxes, -1 none. */
+	int32 CorpsUnder(const FVector2D& Local) const;
+	/** The unit a press there means: the one whose tag is there, or, on a corps' plate, the unit under it nearest those he
+	 * holds (-1 none). */
+	int32 PlateUnder(const FVector2D& Local) const;
 	/** The general's tags, routes, drags, cards and order bar; the height his cards take at the bottom. */
 	double PaintGeneral(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	/** Field notes (release 2, FieldNotes.h): the note up, its buttons (LATER or CLOSE, NOTES OFF, the paper itself) and
