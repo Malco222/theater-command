@@ -107,7 +107,7 @@ namespace ShipOpenings
 			for (const LandJson::Json& Line : Hers.Values[S].Items)
 			{
 				const int What = Line.At(0).Int(-1);
-				if (Line.Count() != 7 || What < 0 || What >= static_cast<int>(Kinds.size()))
+				if (Line.Count() != 9 || What < 0 || What >= static_cast<int>(Kinds.size()))
 				{
 					OutError = Hers.Keys[S] + ": a line that is no opening";
 					return false;
@@ -126,6 +126,8 @@ namespace ShipOpenings
 				}
 				One.Wide = 0.01 * Line.At(5).Num();
 				One.High = 0.01 * Line.At(6).Num();
+				One.Over = 0.01 * Line.At(7).Num();
+				One.Out = 0.01 * Line.At(8).Num();
 				All.push_back(One);
 			}
 			Read.emplace_back(Hers.Keys[S], std::move(All));

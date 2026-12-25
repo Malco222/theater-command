@@ -4,7 +4,7 @@
 //
 //  1. the file reads, has every fine ship, and a spoilt one is refused and leaves the table as it was;
 //  2. each opening lies on her model, in the game's own frame: a porthole's middle on glass, a door's on her door paint or
-//     an open doorway's black, and each faces outward and stands over the water;
+//     an open doorway's black, and each faces outward and stands over the water; and it knows the steel over it;
 //  3. a hit gives the hole first and then openings of her own near it, on the hand that was struck, later and thinner the
 //     farther off; a torpedo's hole is under water and does not smoke; a light shell makes none; the same hit always the
 //     same, another one another; a ship that is not in the table the hole alone;
@@ -72,7 +72,7 @@ int main(int Count, char** Words)
 	Check(LandJson::ReadFile(Root + "/Content/Data/Battle/ship-openings.json", Text) && Hers.Read(Text, Why), "the game's table reads " + Why);
 	bool bRefused = true;
 	for (const char* Spoilt : { "", "{", "{\"kinds\":[\"window\"],\"ships\":{}}", "{\"kinds\":[\"chimney\"],\"ships\":{\"A\":[]}}", "{\"kinds\":[\"window\"],\"ships\":{\"A\":[[0,1,2]]}}",
-		"{\"kinds\":[\"window\"],\"ships\":{\"A\":[[3,1,2,3,4,5,6]]}}" })
+		"{\"kinds\":[\"window\"],\"ships\":{\"A\":[[3,1,2,3,4,5,6,7,8]]}}", "{\"kinds\":[\"window\"],\"ships\":{\"A\":[[0,1,2,3,4,5,6]]}}" })
 	{
 		std::string Said;
 		bRefused = bRefused && !Hers.Read(Spoilt, Said) && !Said.empty() && Hers.Of("Akagi");
@@ -154,6 +154,35 @@ int main(int Count, char** Words)
 	Check(Has == Ships.size(), "every one of the " + std::to_string(Ships.size()) + " fine ships is in it");
 	std::printf("     %zu openings; the farthest from its own paint %.2f m past its rim; %zu face inward, %zu under a metre over the water\n", All, Worst, Inward, Low);
 	Check(All > 6000 && Off == 0 && Inward == 0 && Low == 0, "each lies on its own paint on her model, faces outward and stands over the water");
+
+	// ---- 2b. What her smoke has to climb past: under a flight deck as far up as the deck and out round its edge, on a ship
+	// without one to the top of the wall it is in, which stands out no farther than a gallery.
+	bool bLimits = true;
+	int Under = 0, Reaches = 0, Farther = 0, Walls = 0, Level = 0;
+	for (const std::string& Name : Ships)
+	{
+		double Flight = 0.0;
+		for (const Opening& One : *Hers.Of(Name))
+		{
+			Flight = One.What == Kind::Lift ? std::max(Flight, One.Z) : Flight;
+		}
+		for (const Opening& One : *Hers.Of(Name))
+		{
+			bLimits = bLimits && One.Over >= 0.0 && One.Over < 20.0 && One.Out >= 0.0 && One.Out <= (One.What == Kind::HangarEnd ? 27.0 : 9.0);
+			Level += (One.WayZ > 0.5 || (std::fabs(One.WayX) > 0.75 && One.What != Kind::HangarEnd)) && (One.Over > 0.0 || One.Out > 0.0) ? 1 : 0;
+			if (One.What != Kind::Shutter && One.What != Kind::Window)
+			{
+				continue;
+			}
+			const bool bUnder = Flight > 0.0 && One.Z < Flight - 2.0 && std::fabs(One.WayY) > 0.95 && One.WayY * One.Y > 0.0 && std::fabs(One.X) < 60.0 && Flight - One.Z < 12.0;
+			Under += bUnder ? 1 : 0;
+			Reaches += bUnder && One.Z + One.Over > Flight - 1.0 ? 1 : 0;
+			Farther += bUnder && One.Out > 0.5 ? 1 : 0;
+			Walls += Flight == 0.0 && One.Out > 4.0 ? 1 : 0;
+		}
+	}
+	std::printf("     %d openings under a flight deck: %d have her side up to it, %d something that stands out over them; %d on other ships with more than 4 m over them\n", Under, Reaches, Farther, Walls);
+	Check(bLimits && Level == 0 && Under > 500 && Reaches > 0.9 * Under && Farther > 0.8 * Under && Walls < 250, "each knows how far her side goes on over it, and stands out");
 
 	// ---- 3. A hit.
 	bool bHole = true, bOwn = true, bHand = true, bOrder = true, bRange = true, bRoom = true, bSteady = true;

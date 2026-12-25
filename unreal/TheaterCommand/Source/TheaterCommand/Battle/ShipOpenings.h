@@ -25,6 +25,7 @@ namespace ShipOpenings
 		double X = 0.0, Y = 0.0, Z = 0.0;          // its middle
 		double WayX = 0.0, WayY = 0.0, WayZ = 1.0; // the way it faces, of length 1: a side's outward, a hatch's or a lift's up
 		double Wide = 0.0, High = 0.0;             // a level one's length and breadth
+		double Over = 0.0, Out = 0.0;              // how far her side goes on up above it, and stands out over it (a flight deck, a gallery)
 		Kind What = Kind::Hole;
 		double After = 0.0; // seconds from the hit until it smokes
 		double Share = 1.0; // how thickly, 0 to 1
