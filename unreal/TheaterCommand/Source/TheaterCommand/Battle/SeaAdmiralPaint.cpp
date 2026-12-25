@@ -752,16 +752,19 @@ namespace SeaAdmiral
 			std::snprintf(Clock, sizeof(Clock), "%d:%02d", Sec / 60, Sec % 60);
 			B.Say(OnDesk + 3, X + 65.0, Cy, Clock, 11, true, Cream, 0.5);
 
-			// The rope between the flags: its knot runs to the flag of the fleet that breaks.
+			// The rope between the flags: its knot runs to the flag of the fleet that breaks, and the words over it say so.
 			const double Fw = 31.0, Fh = 20.0, Lx = X + Block, Rx = X + W - Block - Fw;
 			B.Flag(OnDesk + 2, Lx, Cy - Fh / 2.0, Fw, Fh, 0);
 			B.Flag(OnDesk + 2, Rx, Cy - Fh / 2.0, Fw, Fh, 1);
-			const double Bx = Lx + Fw + 9.0, Bw = Rx - 9.0 - Bx, K = Bx + Bw * std::clamp(I.KnotAt, 0.0, 1.0);
-			B.Round(OnDesk + 1, Bx - 1.0, Cy - 5.0, Bw + 2.0, 10.0, 3.0, Dark.At(0.7), Cream.At(0.25), 1.0);
-			B.Box(OnDesk + 2, Bx, Cy - 4.0, K - Bx, 8.0, Gold);
-			B.Box(OnDesk + 2, K, Cy - 4.0, Bx + Bw - K, 8.0, Slate);
-			B.Box(OnDesk + 3, Bx + Bw / 2.0 - 0.75, Cy - 8.0, 1.5, 16.0, Pale.At(0.55));
-			B.Round(OnDesk + 4, K - 3.0, Cy - 8.0, 6.0, 16.0, 2.0, Pale, Dark, 1.0);
+			const double Bx = Lx + Fw + 9.0, Bw = Rx - 9.0 - Bx, K = Bx + Bw * std::clamp(I.KnotAt, 0.0, 1.0), Ry = Cy + 5.5;
+			B.Say(OnDesk + 3, Bx + Bw / 2.0, Cy - 8.0, "WHO BREAKS OFF FIRST", 8, true, Cream.At(B.Hot("rope") ? 1.0 : 0.72), 0.5);
+			B.Round(OnDesk + 1, Bx - 1.0, Ry - 4.5, Bw + 2.0, 9.0, 3.0, Dark.At(0.7), Cream.At(0.25), 1.0);
+			B.Box(OnDesk + 2, Bx, Ry - 3.5, K - Bx, 7.0, Gold);
+			B.Box(OnDesk + 2, K, Ry - 3.5, Bx + Bw - K, 7.0, Slate);
+			B.Box(OnDesk + 3, Bx + Bw / 2.0 - 0.75, Ry - 6.0, 1.5, 12.0, Pale.At(0.55));
+			B.Round(OnDesk + 4, K - 3.0, Ry - 6.5, 6.0, 13.0, 2.0, Pale, Dark, 1.0);
+			// (nothing to press: it answers the pointer with how far along each fleet is)
+			B.Spot(Lx, Cy - 13.0, Rx + Fw - Lx, 27.0, "rope", true);
 
 			// The pace.
 			const bool bRush = I.Rushing();

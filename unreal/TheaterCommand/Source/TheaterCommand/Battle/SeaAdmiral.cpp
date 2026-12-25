@@ -1606,6 +1606,14 @@ namespace SeaAdmiral
 		if (F.What == Under::Button)
 		{
 			const std::string& B = F.Button;
+			if (B == "rope")
+			{
+				const std::string Them = Sides[1].Adj.empty() ? std::string("the enemy's fleet") : "the " + Sides[1].Adj + " fleet";
+				if (Broken == 0) return "Our fleet has had enough, and is breaking off";
+				if (Broken == 1) return "They have had enough: " + Them + " has broken off";
+				if (Near[0] < 0.005 && Near[1] < 0.005) return "A fleet that is hurt enough breaks off, and the sea is the other's. Nobody is hurt yet";
+				return "Hurt enough to break off: our fleet " + Percent(Near[0]) + " of the way, " + Them + " " + Percent(Near[1]);
+			}
 			if (B == "broadside") return "Broadside: turn side-on to the enemy, so that every gun can fire";
 			if (B == "evade") return "Turn away from the torpedoes at full speed. She fires less while she turns";
 			if (B == "hold") return bAdmiral ? "Hold: keep their place, side-on to the enemy, and go on firing" : "Hold: stop where they are and keep firing";

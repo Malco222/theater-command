@@ -1395,6 +1395,26 @@ namespace
 		A.M.bQuiet = false;
 		A.M.NearHis = 0.8;
 		Check(Says(A.Give(), "NEAR BREAKING OFF. R may save a badly hit ship."), "near breaking off: what R can do, and no more");
+
+		// The bar between the flags says what it is, and under the pointer how far along each fleet is.
+		Table R0;
+		R0.Key("Space");
+		const auto OnRope = [&R0](const char* Words)
+		{
+			for (const auto& Q : R0.S.D.Paint().Spots)
+				if (R0.S.D.Paint().Book->Text(Q.Name) == "rope") { R0.S.D.Move(Q.X + Q.W * 0.4, Q.Y + Q.H / 2); break; }
+			return Says(R0.Frame(), Words);
+		};
+		Check(Says(R0.Frame(), "WHO BREAKS OFF FIRST") && OnRope("Nobody is hurt yet"), "the bar between the flags has its words");
+		R0.M.bQuiet = false;
+		R0.M.NearHis = 0.35;
+		R0.M.NearTheirs = 0.6;
+		R0.Give();
+		Check(OnRope("our fleet 35% of the way, the German fleet 60%") && R0.S.D.Paint().Pointer == 0, "and under the pointer the two figures; it is nothing to press");
+		R0.M.Broken = "\"def\"";
+		R0.Give();
+		R0.S.D.Press("no");
+		Check(OnRope("the German fleet has broken off") || Says(R0.Frame(), "PURSUE"), "and who it was");
 	}
 
 	void Tips()

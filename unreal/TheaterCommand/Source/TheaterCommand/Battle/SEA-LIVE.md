@@ -50,7 +50,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
-- One line at the top centre says THE AIM: what wins.
+- One line at the top centre says THE AIM: what wins. Over it the bar between the two flags, WHO BREAKS OFF FIRST: its knot runs to the
+  flag of the fleet that is nearer to it; under the pointer it gives both in figures.
 - The news at the upper left, three lines at most: what a commander would be told, from the first gun on. The first salvos, the
   battleships' first, the first hit on each side, a battleship, carrier or cruiser down to three quarters, half and a quarter of her hull (each
   once), the ships lost, counted, and whose work it was where he had named her ("Our Battleship 1 knocked out enemy
