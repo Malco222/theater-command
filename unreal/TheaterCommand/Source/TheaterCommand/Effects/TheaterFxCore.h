@@ -1552,8 +1552,12 @@ namespace TheaterFx
 			// over the fire; the rest go aloft. film_glow, film_reach_m, SetFilm: how strongly the fire lights the smoke
 			// over it and how far up, in place of AsBillow's own. lamp_seats: so many lamps along the line, lamp_own of
 			// their colour the flames' own by day, each lamp_out half beams out on the side the eye is on, where the fires in
-			// her side light it and the sea. 0: as before)
+			// her side light it and the sea. 0: as before.
+			// wind_widen, SetFilm: how much wider a ship's smoke swells in a wind that carries it off faster than wind_whole of
+			// her reach a second: the times faster, to this power, wind_most at the most. Without it a strong wind draws the
+			// puffs of a small ship apart into single black balls)
 			double ShortOdds = 0.0, FilmReachM = 0.0, LampOwn = 0.0, LampOut = 0.0, LineUp = 0.55, LineFoot = 0.0;
+			double WindWiden = 0.0, WindWhole = 0.09, WindMost = 2.0;
 			Span ShortLife{ 20.0, 35.0 }, ShortR1{ 0.2, 0.3 }, FilmGlow{ 0.35, 0.75 };
 			int LampSeats = 1;
 			bool Lines() const { return Line.B > Line.A; }
