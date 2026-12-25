@@ -1969,6 +1969,101 @@ namespace AirDesk
 		Out = Shot();
 	}
 
+	void BombEye::StandShot(const Stand& At, double Age, const AirShow::PlaneOut& Bomber, AirShow::Vec& Eye, AirShow::Vec& Look)
+	{
+		constexpr double Rad = 3.14159265358979323846 / 180.0;
+		const double Size = std::max(RunLeastM, Bomber.Span), H = Bomber.Heading * Rad;
+		const double Drift = std::max(0.0, CrowdDriftMost - CrowdDrift * std::max(0.0, Age));
+		const double Round = (At.Round + (At.Round < 0.0 ? -Drift : Drift)) * Rad, Under = At.Under * Rad;
+		const AirShow::Vec Fwd(std::sin(H), std::cos(H), 0.0), Right(std::cos(H), -std::sin(H), 0.0), Up(0.0, 0.0, 1.0);
+		const AirShow::Vec Level = Fwd * std::cos(Round) + Right * std::sin(Round);
+		const double Far = Size * At.Off;
+		Eye = Bomber.At + (Level * std::cos(Under) - Up * std::sin(Under)) * Far;
+		// (the picture's right, as it looks back along Level at her)
+		const AirShow::Vec Across(-Level.Y, Level.X, 0.0);
+		Look = Bomber.At - Up * (Size * 0.25) - Across * (At.Aside * Far * std::tan(0.5 * RunLens * Rad));
+	}
+
+	double BombEye::Crowd(const Stand& At, double Age, const AirShow::PlaneOut& Bomber, const std::vector<AirShow::PlaneOut>& Planes, int* InPicture)
+	{
+		AirShow::Vec Eye, Look;
+		StandShot(At, Age, Bomber, Eye, Look);
+		AirShow::Vec F = Look - Eye;
+		F = F * (1.0 / std::max(1e-6, std::sqrt(F.Dot(F))));
+		AirShow::Vec R(F.Y, -F.X, 0.0);
+		R = R * (1.0 / std::max(1e-6, std::sqrt(R.Dot(R))));
+		const AirShow::Vec U(R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X);
+		const double Tan = std::tan(0.5 * RunLens * 3.14159265358979323846 / 180.0);
+		// (a place in the picture: X and Y in half widths from its middle, so its top is at 9/16, and Z ahead of the eye)
+		const auto Place = [&](const AirShow::Vec& P)
+		{
+			const AirShow::Vec D = P - Eye;
+			const double Z = D.Dot(F);
+			return Z > 1.0 ? AirShow::Vec(D.Dot(R) / (Z * Tan), D.Dot(U) / (Z * Tan), Z) : AirShow::Vec(9.0, 9.0, Z);
+		};
+		const AirShow::Vec Her = Place(Bomber.At);
+		const double HerHalf = 0.5 * Bomber.Span / (Her.Z * Tan);
+		double Sum = 0.0;
+		int In = 0;
+		for (const AirShow::PlaneOut& P : Planes)
+		{
+			if (P.Key == Bomber.Key || P.bFighter || !P.bShown || P.bFalling || P.Side != Bomber.Side) continue;
+			const AirShow::Vec Gap = P.At - Eye;
+			if (Gap.Dot(Gap) < 2.6 * P.Span * P.Span) Sum -= 8.0; // (some 1.6 spans: a wing through the eye)
+			const AirShow::Vec It = Place(P.At);
+			if (It.Z <= 1.0) continue;
+			const double Half = 0.5 * P.Span / (It.Z * Tan), Dx = std::fabs(It.X - Her.X), Dy = std::fabs(It.Y - Her.Y);
+			if (std::fabs(It.X) > 0.95 || std::fabs(It.Y) > 0.52) continue;
+			++In;
+			if (It.Z < Her.Z)
+			{
+				if (Dx < HerHalf + Half && Dy < 0.4 * (HerHalf + Half)) Sum -= 4.0;
+				continue;
+			}
+			const bool bHidden = Dx < 0.6 * HerHalf && Dy < 0.22 * HerHalf;
+			Sum += std::min(1.0, Half / 0.08) * (bHidden ? 0.3 : 1.0);
+		}
+		if (InPicture) *InPicture = In;
+		return Sum;
+	}
+
+	BombEye::Stand BombEye::PickStand(const AirShow::PlaneOut& Bomber, const std::vector<AirShow::PlaneOut>& Planes, const AirShow::Vec& Sun)
+	{
+		// (how well the sun lights what is seen of her from a stand: her flank and her fin most of all, her nose a little. Past
+		// a third of the full light nothing more is gained)
+		const auto LitWorth = [&](const Stand& At)
+		{
+			constexpr double Rad = 3.14159265358979323846 / 180.0;
+			const double H = Bomber.Heading * Rad, Round = At.Round * Rad;
+			const double Front = Sun.X * std::sin(H) + Sun.Y * std::cos(H), Flank = Sun.X * std::cos(H) - Sun.Y * std::sin(H);
+			return 9.0 * std::min(0.35, Flank * std::sin(Round) + 0.35 * Front * std::cos(Round));
+		};
+		Stand Best;
+		double Most = -1e18;
+		for (const double Round : { 28.0, 40.0, 52.0, 66.0, 80.0 })
+			for (const double Turn : { 1.0, -1.0 })
+				for (const double Under : { 8.0, 12.0, 17.0 })
+					for (const double Off : { 3.0, 3.6 })
+						for (const double Aside : { 0.0, 0.18, -0.18, 0.34, -0.34 })
+						{
+							Stand It;
+							It.Round = Turn * Round;
+							It.Under = Under;
+							It.Off = Off;
+							It.Aside = Aside;
+							// (as the run begins and as its drift ends; and, where nothing is gained, near her front quarter with
+							// her in the middle)
+							const double Worth = std::min(Crowd(It, 0.0, Bomber, Planes), Crowd(It, CrowdDriftMost / CrowdDrift, Bomber, Planes))
+								- 0.4 * std::fabs(Round - 45.0) / 45.0 - 0.1 * (Under - 8.0) / 9.0 - 0.6 * std::fabs(Aside) - 0.1 * (Off - 3.0) + LitWorth(It);
+							if (Worth > Most)
+							{
+								Most = Worth;
+								Best = It;
+							}
+						}
+		return Best;
+	}
+
 	void BombEye::Watch(const AirShow::Show& Show, int MySide)
 	{
 		const double Air = Show.AirNow();
@@ -2031,6 +2126,11 @@ namespace AirDesk
 			const double H = L->Heading * 3.14159265358979323846 / 180.0;
 			const AirShow::Vec Right(std::cos(H), -std::sin(H), 0.0);
 			Hand = N > 0 && (Mid * (1.0 / N) - L->At).Dot(Right) > 0.0 ? -1.0 : 1.0;
+			if (bCrowd)
+			{
+				Stood = PickStand(*L, Planes, Sun);
+				StoodAt = Air;
+			}
 		}
 		if (Out.What == Part::Run)
 		{
@@ -2062,6 +2162,7 @@ namespace AirDesk
 					Out.Eye = L->At + Fwd * (Size * RunAhead) + Right * (Hand * Size * RunSide) - Up * (Size * RunBelow);
 					Out.Look = L->At - Up * (Size * 0.25) - Fwd * (Size * 0.1);
 					Out.Lens = RunLens;
+					if (bCrowd) StandShot(Stood, Air - StoodAt, *L, Out.Eye, Out.Look);
 					return;
 				}
 			}

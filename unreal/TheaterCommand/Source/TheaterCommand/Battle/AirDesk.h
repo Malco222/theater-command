@@ -809,6 +809,32 @@ namespace AirDesk
 		static constexpr double LookEase = 0.8, ShutHoldS = 0.5, NoBayHoldS = 2.5, FallHoldS = 6.0, RunMostS = 40.0, FallMostS = 75.0;
 		/** A burst counts as the box's within this of where the fall's eye looks (metres across the ground). */
 		static constexpr double BurstNearM = 2500.0;
+		/**
+		 * The run filmed with her box about her (24 December 2026, AIR-SCENE.md item 169). On the MacBook Air the run was half a
+		 * minute of one bomber alone on an empty sky: the eye stood beside her and looked up past her, and her box flies close
+		 * behind her, out of the picture; of a box of fifty, one other was in it. With SetCrowd on, the eye stands off her
+		 * front quarter, a little under her, on the side, at the height and with the turn that show the most of the others
+		 * behind her (PickStand, once for each bomber it goes with), low enough for her doors and high enough for the horizon
+		 * and the clouds under them, and drifts round her toward her nose while the run lasts, so
+		 * that more of the box and of the flak it has flown through comes into the picture.
+		 */
+		void SetCrowd(bool bOn) { bCrowd = bOn; }
+		bool CrowdOn() const { return bCrowd; }
+		/** Toward the sun: from the shaded side a bomber's olive paint is a black shape, so the eye stands on the lit one
+		 * unless the other shows some six more of them (none told: by the others alone). */
+		void SetSun(const AirShow::Vec& Toward) { Sun = Toward; }
+		/** Where it stands: degrees round her from dead ahead (right of her over 0) as its drift ends, degrees under her and spans off; and how
+		 * far off the picture's middle she is put to make room for the others (a share of its half width, right over 0). */
+		struct Stand
+		{
+			double Round = 0.0, Under = 0.0, Off = 0.0, Aside = 0.0;
+		};
+		static constexpr double CrowdDrift = 0.7, CrowdDriftMost = 14.0; // (degrees an air second round her, and in all)
+		/** The others in the picture from a stand, Age air seconds on, each by its size there; one before her or close to the
+		 * eye counts against it. */
+		static double Crowd(const Stand& At, double Age, const AirShow::PlaneOut& Bomber, const std::vector<AirShow::PlaneOut>& Planes, int* InPicture = nullptr);
+		static Stand PickStand(const AirShow::PlaneOut& Bomber, const std::vector<AirShow::PlaneOut>& Planes, const AirShow::Vec& Sun = AirShow::Vec());
+		static void StandShot(const Stand& At, double Age, const AirShow::PlaneOut& Bomber, AirShow::Vec& Eye, AirShow::Vec& Look);
 		/** Each frame once the show has advanced, before its effects are played and cleared (AAirBattle::Tick). */
 		void Watch(const AirShow::Show& Show, int MySide);
 		const Shot& Now() const { return Out; }
@@ -863,6 +889,10 @@ namespace AirDesk
 	private:
 		int Watched = -1, Lead = -1;
 		double Hand = 1.0;
+		bool bCrowd = false;
+		Stand Stood;
+		AirShow::Vec Sun;
+		double StoodAt = 0.0; // (air seconds: when it took that stand)
 		bool bOver = false, bHadBay = false;
 		double LastAir = -1.0, GoneAt = -1.0, LastBurst = -1.0, FallSeen = -1.0;
 		AirShow::Vec LookNow, BurstSum, FallEye;

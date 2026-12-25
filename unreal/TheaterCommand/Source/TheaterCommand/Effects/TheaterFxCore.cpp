@@ -8684,26 +8684,135 @@ namespace TheaterFx
 		{
 			const uint64_t SeedsWas = Seeds;
 			const size_t FlashesWas = Flashes.size();
-			AirFlakLaid(Now, At, "heavy");
-			LingerFrom(First, LingerOf("flak"), Now, At, 1.0, 0.0);
+			if (!AirFlakLaid(Now, At, "heavy"))
+			{
+				LingerFrom(First, LingerOf("flak"), Now, At, 1.0, 0.0);
+			}
 			Bits.erase(Bits.begin() + static_cast<std::ptrdiff_t>(First), Bits.end());
 			Flashes.erase(Flashes.begin() + static_cast<std::ptrdiff_t>(FlashesWas), Flashes.end());
 			Seeds = SeedsWas;
 			LingerAfter = LingerNo;
 			LingerNo = Mix64(PlaceKey(At) ^ (static_cast<uint64_t>(static_cast<int64_t>(std::clamp(Now, 0.0, 1.0e9) * 1000.0)) + 0xF1A4C0ull));
 		}
-		AirFlakLaid(Now, At, Kind);
-		// (a kind with its own linger.flak.by.<kind>.gone_s lingers by that row; any other, heavy too, by linger.flak as
-		// before. Asked by name only where the row is: by a name with none, LingerOf would take no linger at all)
-		const std::string LingerName = Kind && *Kind && Has(std::string("linger.flak.by.") + Kind + ".gone_s") ? std::string(Kind) : std::string();
-		LingerFrom(First, LingerOf("flak", LingerName), Now, At, 1.0, 0.0);
+		// (a filmed burst's own billows hang as long as the painted ones linger: FlakPuff)
+		if (!AirFlakLaid(Now, At, Kind))
+		{
+			// (a kind with its own linger.flak.by.<kind>.gone_s lingers by that row; any other, heavy too, by linger.flak as
+			// before. Asked by name only where the row is: by a name with none, LingerOf would take no linger at all)
+			const std::string LingerName = Kind && *Kind && Has(std::string("linger.flak.by.") + Kind + ".gone_s") ? std::string(Kind) : std::string();
+			LingerFrom(First, LingerOf("flak", LingerName), Now, At, 1.0, 0.0);
+		}
 		if (bOwnCount)
 		{
 			LingerNo = LingerAfter;
 		}
 	}
 
-	void Battle::AirFlakLaid(double Now, const Vec& At, const char* Kind)
+	void Battle::FlakPuff(double Now, const Vec& At, const std::string& Row, Dice& D)
+	{
+		// (AIR-SCENE.md item 170: near the eye the painted burst's soft petals were one grey blur on the MacBook Air, 24
+		// December 2026. Here it is out of the sea fire's filmed billows: a blink of dark red fire in the heart, then a small
+		// hard knot of black smoke with knobs on it and a leg or two flung out of it, that boils for a second, hangs, and
+		// slowly swells, greys and is torn to rags along the wind. Never a ball: no two knobs alike, the heart off the middle)
+		const std::string P = Row + "filmed.";
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		const int N = static_cast<int>(Of("pieces", 7.0, 1.0, 40.0)), Legs = static_cast<int>(std::lround(D.U(Of("legs.0", 0.0, 0.0, 10.0), Of("legs.1", 0.0, 0.0, 10.0))));
+		const double Rc = 0.5 * Of("across_m", 17.0, 0.5, 200.0) * D.U(0.8, 1.2), Grow = Of("grow", 2.4, 1.0, 10.0), Shear = Of("stretch_mps", 0.35, 0.0, 10.0);
+		const double Hot = Of("hot", 0.8, 0.0, 4.0), FireS = Of("fire_s", 0.07, 0.01, 2.0), Reach = Of("beyond_m", 0.0, 0.0, 1.0e5), Alpha = Of("alpha", 0.97, 0.0, 1.0);
+		const Span Lives{ Of("hang_s.0", 22.0, 1.0, 300.0), Of("hang_s.1", 48.0, 1.0, 300.0) };
+		const Rgb Black = Picture(P + "colour", Rgb::FromPicture(24, 23, 23)), Grey = Picture(P + "colour_old", Rgb::FromPicture(92, 89, 86));
+		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+		// (longer one way than the others, whichever way the shell was going when it burst)
+		const Vec Long = Vec(D.Bell(), D.Bell(), 0.6 * D.Bell()).Unit(Down);
+		const auto Billow = [&](const Vec& Toward, double Off, double R, double Heat, double Tall, double Lives_)
+		{
+			Bit B;
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.15 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.Born = Now;
+			B.Drag = 9.0; // (a shell's gas is stopped dead by the air within a few metres)
+			B.From = At + Toward * (0.35 * Off * Rc);
+			// (thrown there in a blink; and then carried along with the wind, a little faster the farther down it lies)
+			B.Vel = Toward * (0.65 * Off * Rc * B.Drag);
+			B.Windage = 1.0;
+			B.Drift = Down * (Shear * Lives_ * (Toward.Dot(Down) * Off + 0.5 * D.Bell())) + ZUp * (0.3 * Shear * Lives_ * D.Bell());
+			B.DriftFrom = 0.4;
+			B.DriftFor = Lives_;
+			B.Life = Lives_;
+			B.R0 = 0.35 * R * Rc;
+			B.RMid = R * Rc;
+			B.R1 = R * Rc * Grow * D.U(0.85, 1.2);
+			B.GrowBy = 0.35;
+			B.GrowEarly = 0.3;
+			B.Grow = 0.75;
+			B.Along = Toward;
+			B.FilmTall = Tall;
+			B.Turn = Tall > 1.0 ? D.U(-0.25, 0.25) : D.U(-Pi, Pi);
+			B.Col = Black * D.U(0.85, 1.2);
+			B.Col2 = Grey * D.U(0.9, 1.1);
+			B.Alpha = Alpha;
+			B.FadeIn = 0.012;
+			B.Hold = 0.12;
+			B.FilmHeat = FireS * Heat;
+			B.FilmBorn = Hot * Heat;
+			B.OwnBeyond = Reach;
+			B.LeastPx = 1.5;
+			B.LeastKeep = 0.5;
+			Bits.push_back(B);
+		};
+		for (int I = 0; I < N; ++I)
+		{
+			// (first the heart's two or three, then the knobs round it, each smaller the farther out it stands)
+			const double K = N > 1 ? static_cast<double>(I) / (N - 1) : 0.0;
+			const Vec Any = Vec(D.Bell(), D.Bell(), D.Bell()).Unit(ZUp), Toward = (Any + Long * (Any.Dot(Long) * 0.8)).Unit(ZUp);
+			const double Off = I == 0 ? D.U(0.0, 0.15) : 0.3 + 0.6 * K * D.U(0.7, 1.25), R = I == 0 ? D.U(0.5, 0.62) : (0.52 - 0.24 * K) * D.U(0.8, 1.2);
+			// (the small ones gone first, by when the great ones have swollen over them)
+			Billow(Toward, Off, R, 1.0 - 0.6 * K, 1.0, Lives.Pick(D) * (1.0 - 0.55 * K));
+		}
+		for (int I = 0; I < Legs; ++I)
+		{
+			// (a splinter's own smoke, drawn out after it: gone long before the rest)
+			const Vec Toward = Vec(D.Bell(), D.Bell(), D.Bell() - 0.7).Unit(ZUp * -1.0);
+			Billow(Toward, D.U(0.75, 1.2), D.U(0.17, 0.27), 0.3, D.U(1.7, 2.5), Lives.Pick(D) * 0.3);
+		}
+		// (the fire's own light through the smoke: a blink, dark red at its edge and never a disc)
+		if (Hot > 0.0)
+		{
+			Bit H;
+			H.Born = Now;
+			H.From = At + Long * (0.15 * Rc * D.Bell());
+			H.Life = 1.4 * FireS;
+			H.R0 = 0.3 * Rc;
+			H.R1 = 0.75 * Rc;
+			H.Grow = 0.5;
+			H.Col = Rgb::FromPicture(255, 206, 128);
+			H.Col2 = Rgb::FromPicture(255, 120, 40);
+			H.Over = 1.8;
+			H.Alpha = 0.8;
+			H.FadeIn = 0.002;
+			H.Hold = 0.3;
+			H.Heart = 0.2;
+			H.Rim = 0.0;
+			H.Rough = 0.4;
+			H.Nearer = Rc;
+			H.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+			H.OwnBeyond = Reach;
+			H.bLight = true;
+			H.bWhole = true;
+			Bits.push_back(H);
+			Flash L;
+			L.At = At;
+			L.Col = Rgb::FromPicture(255, 170, 60);
+			L.Born = Now;
+			L.Life = FireS;
+			L.Strength = Num(Row + "lamp", 0.35);
+			L.Radius = Num(Row + "lamp_reach_m", 60.0);
+			Flashes.push_back(L);
+		}
+	}
+
+	bool Battle::AirFlakLaid(double Now, const Vec& At, const char* Kind)
 	{
 		// The art director's hanging-smoke brief (2026-11-16 03:44Z), the look Brian picked: smoke, never a body. Five
 		// to eight lobes of different sizes in a crooked chain, longer along the wind and lopsided, with three to five
@@ -8719,6 +8828,11 @@ namespace TheaterFx
 		const std::string P = "air_flak." + Name + ".";
 		const size_t Mine = Bits.size(); // (this burst's pieces, from here on)
 		Dice D(++Seeds * 86028121ull ^ PlaceKey(At));
+		if ((bFilmAir || bFilmSmoke) && Has(P + "filmed.pieces"))
+		{
+			FlakPuff(Now, At, P, D);
+			return true;
+		}
 		const double Half = std::max(0.5, 0.5 * Num(P + "long_m", 22.0)); // (floored: a zero length would divide by nothing below)
 		const double AcrossK = Num(P + "across_m", 16.0) / std::max(2.0 * Half, 1e-3);
 		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)); // (down the wind, level)
@@ -8883,6 +8997,7 @@ namespace TheaterFx
 		{
 			for (size_t I = Mine; I < Bits.size(); ++I) Bits[I].OwnBeyond = OwnFar;
 		}
+		return false;
 	}
 
 	const Battle::TrailRow& Battle::TrailRowOf(const std::string& Kind)

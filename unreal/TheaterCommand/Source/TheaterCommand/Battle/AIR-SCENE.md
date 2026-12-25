@@ -4658,3 +4658,35 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: from the bomb sight and in the look back, streets, roofs, river and fields told apart at a glance, still a grey winter's
    day; the fires and the smoke still the brightest and the darkest things in it. Wrong: a town as bright as the clouds, a square of other brightness
    round the target or the take-off's field, hangars that look dark on pale grass, or white balls over the city.
+169. **The bomb run over a defended city** (release 2, 25 December 2026; for every raid by day on a target on land). What was wrong, on the Mac's
+   Bremen of 24 December: the half minute before the bombs fall was one B-17 alone on an empty sky. The eye stood beside her and looked up past
+   her, so that of a box of fifty one or two others were in it; and the battle tells of flak only while no fighters are engaged and
+   stops two kilometres short of the target, so that the best defended place in the raid was its quietest.
+   - **the guns round the target** (`Battle/AirFlakField.h`, `AirShow::Show::SetFlakField`): once the battle has told of heavy guns at a box of level
+     bombers, one to six batteries a box fire salvos of four at it as long as it is in their reach. Every second one lays a barrage a quarter
+     of a kilometre to two and a half ahead of it, the others aim, each salvo nearer than the last. No burst harms anyone: what is hit the battle
+     decides, as before. None lies within 1.4 spans of an aircraft, 45 m of the eye or 100 m of the ground; 320 hang at most; they have dice of
+     their own, so that nothing else in the raid changes. Not over ships (they have their own guns), and not by night.
+   - **her box behind her** (`AirDesk::BombEye::SetCrowd`): for each bomber it goes with, the eye takes the stand off her front quarter that shows the most of
+     the others behind her, none of them before her or near the eye, and on the side the sun lights (`SetSun`: from the other her olive paint is a black
+     shape) unless that costs some six of them. It drifts round her toward her nose while the run lasts.
+     Others in the picture on average, before and now: 2.6 and 4.9 (bremen-b17), 5.5 and 7.0 (bremen-b17-typical), 3.0 and 7.7 (bremen-b17-1944),
+     2.1 and 3.0 (he111-1940), 6.0 and 6.0 (lancaster-day), 5.0 and 3.9 (leo-1940, whose lit side is the emptier one).
+   Off: -TheaterAirOldFlakField, -TheaterAirOldBombRun. The field goes with row flyShipFlak too, whose cheap far bursts it needs. TC_REBUILD: nothing.
+   The log: "over a target on land the batteries fire salvos and a barrage", "the bomb run is filmed with the lead's box behind her", and as the run's eye ends "the guns round the
+   target have laid 600 bursts, 320 of them hanging at once at most".
+   Tests: air_flak_field_test (the batteries alone; five raids and a fleet, each with and without). Picture: 26 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: on the run to the target a sky with black bursts before, among and behind the bombers, the older ones grey rags, four to ten
+   bombers in the picture, the sun on their sides. Wrong: a burst inside a wing, a wall of smoke that hides the lead, a bomber through the eye, a jump
+   of the picture, or fewer pictures a second than the same raid with -TheaterAirOldFlakField.
+170. **An anti-aircraft burst seen close** (release 2, 25 December 2026; Content/Effects/battle-fx-air-flakfilm.json, `TheaterFx::Battle::FlakPuff`). What was wrong:
+   near the eye a burst was a soft blue-grey blur with no edge. Now it is made of the sea fire's filmed billows: a blink of dark red fire in its heart, black within
+   half a second, a hard knot some 20 m across with knobs on it and up to two short legs, longer one way than the others; it boils for a
+   second, hangs, swells to twice its size, greys, and is torn to rags along the wind, gone in 25 to 50 s. Light guns' bursts are the same, small and grey.
+   Ten pieces near the eye, four beyond 1.2 km over land (2.5 km at sea), two beyond 5 km: these are filmed too, for the raid flies on into them. In the worst view of
+   six raids some 1,260 of the kit's 3,000 pieces; over a fleet with its whole wall of fire in the picture 1,060, where the painted ones took 680.
+   Only with a filmed fire (row airfire, flyGroundFire): without one, or without the file, every puff is as it was, to the byte. Off: -TheaterAirOldFlakPuffs.
+   TC_REBUILD: nothing. New content: the one JSON file.
+   Tests: air_flak_field_test, part D. Picture: 26.
+   Look for: in any flight through flak, over Bremen and over Midway's ships, small black hard-edged bursts with a red wink as they go off, no two alike.
+   Wrong: a grey blur, a brown ball, a burst that glows for longer than a blink, or one that vanishes all at once.
