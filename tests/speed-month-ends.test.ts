@@ -3,7 +3,8 @@
 // timed there. Two pieces of the night's script time them: speed-monthwait flies the game over two saved wars and
 // Tools/speed_night/monthends.py reads its log; speed-months-jsc (month_wait/months.py) asks the same months of the
 // Mac's own JavaScript shell with the game shut, the installed rules beside the shorter wait. memmarks.py notes the
-// game's own memory beside a flight that is flown anyway. Held here: the readers on logs of the test's own, the shell
+// game's own memory beside a flight that is flown anyway; whichcores.py notes on which of the Mac's cores the rules work
+// while a month is played (quick ones, thrifty ones, how fast). Held here: the readers on logs of the test's own, the shell
 // against the game's own doorway, and the pieces' guards and launch words. Nothing here judges a flight.
 // @ts-ignore (node's own modules: the test writes small logs and runs the Mac's Python tools on them)
 import { spawn, spawnSync } from 'node:child_process';
@@ -163,16 +164,73 @@ describe('what a sitting leaves of the memory (memmarks.py)', () => {
   }, 30000);
 });
 
-describe('the two pieces of the night', () => {
+describe('which cores the rules work on while he waits (whichcores.py)', () => {
+  const read = (tsv: string[], log: string): string => {
+    const dir = fresh();
+    writeFileSync(join(dir, 'wait.cores.tsv'), ['# whichcores 1', ...tsv].join('\n') + '\n');
+    writeFileSync(join(dir, 'wait.log'), log);
+    const run = spawnSync('python3', ['-I', `${tools}/whichcores.py`, 'table', join(dir, 'wait.cores.tsv'), join(dir, 'wait.log')], { encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    return run.stdout;
+  };
+  const t0 = Date.UTC(2026, 11, 27, 9, 0, 0) / 1000;
+  const log = '[2026.12.27-09.00.08:000][400]LogTheater: Display: Speed: the machine: heat heavy (2 of 4); of its 8 cores the game kept 2.4 busy\n'
+    + '[2026.12.27-09.00.30:000][500]LogTheater: Display: Speed: the rules took 20000.0 ms over endMonth\n[2026.12.27-09.00.31:000][550]LogTheater: Display: Speed: the rules took 400.0 ms over endMonth\n';
+
+  it.skipIf(!python)('says how much of the wait the helper worked, on which kind of core and at what pace, and what the game kept', () => {
+    // from 10 s to 30 s the helper has a whole core: a quarter of it a quick one at 3.0 GHz, the rest a thrifty one at 2.0; the game two and a half cores, all quick
+    const rows: string[] = [];
+    for (let s = 0; s <= 40; s += 0.5) {
+      const w = Math.min(20, Math.max(0, s - 10)), g = 2.5 * s;
+      rows.push(`${(t0 + s).toFixed(2)}\tgame\t70\twork=${g};steps=${g * 4};beats=${g * 3};ready=0;quick=${g};qsteps=${g * 4};qbeats=${g * 3}`,
+        `${(t0 + s).toFixed(2)}\trules\t71\twork=${w};steps=${w * 5};beats=${w * 0.25 * 3 + w * 0.75 * 2};ready=${w * 0.1};quick=${w * 0.25};qsteps=${w * 2};qbeats=${w * 0.25 * 3}`);
+    }
+    const out = read(rows, log);
+    expect(out.match(/a month of/g)?.length).toBe(1); // (the short one is no wait)
+    expect(out).toContain("a month of 20.0 s, the Mac's heat heavy");
+    expect(out).toMatch(/the rules helper +at work 100 % of the time, +25 % of it on the quick cores at 3\.0 GHz, the thrifty ones at 2\.0 GHz, 5\.0 billion steps a second; ready without a core 2\.0 s/);
+    expect(out).toMatch(/the game +at work 250 % of the time, 100 % of it on the quick cores at 3\.0 GHz, 4\.0 billion steps a second/);
+  });
+
+  it.skipIf(!python)('says so where the Mac does not tell its cores apart, or the watch came late', () => {
+    const rows = [0, 40].map((s) => `${(t0 + s).toFixed(2)}\trules\t71\twork=${s};steps=${s * 5};beats=${s * 2};ready=0`);
+    const out = read(rows, log);
+    expect(out).toContain('2.0 GHz on average (this Mac does not tell the two kinds of core apart)');
+    expect(out).toMatch(/the game +not watched through all of it/);
+  });
+
+  it('finds the helper by the line the game writes, rides beside the flight and is stopped with it', () => {
+    expect(host).toContain('compiled as they run (helper process %d)');
+    expect(readFileSync(`${tools}/whichcores.py`, 'utf8')).toContain('JavaScript shell, compiled as they run \\(helper process (\\d+)\\)');
+    expect(speed).toContain('Speed: the machine: heat %s');
+    expect(night).toContain('python3 -I "$k" watch "$D/logs/$n.log" "$O/months/$n.cores.tsv" 900 $$ & kp=$!;');
+    expect(night).toContain('[ -n "$kp" ] && { kill "$kp" 2>/dev/null; wait "$kp" 2>/dev/null; }');
+    expect(months).toContain("os.path.join(os.path.dirname(HERE), 'whichcores.py')");
+  });
+});
+
+describe('the pieces of the night', () => {
   it('are flown by name only, behind the folder they need, and leave nothing of size', () => {
     const list: string = /^\[ \$# -gt 0 \] \|\| set -- (.*)$/m.exec(night)![1];
-    for (const piece of ['speed-monthwait', 'speed-months-jsc']) {
+    for (const piece of ['speed-monthwait', 'speed-monthwait-calm', 'speed-months-jsc']) {
       expect(night).toContain(`  ${piece}) if [ -e "$MONTHS/`);
       expect(list.split(' ')).not.toContain(piece);
       expect(night).toMatch(new RegExp(`^#   ${piece} +\\d min  BY NAME ONLY`, 'm'));
     }
     expect(night).toContain('take "-TheaterSteps=$O/months/month-wait.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar');
     expect(night).toContain('rm -f "$O/months/sui-1944-03-late-war.json" "$O/months/ger-1943-09-late-war.json"');
+  });
+
+  it('flies the same two wars once more with the countries counted, by name only, where the game and its rules can', () => {
+    expect(night).toContain('monthwait "$n" -TheaterWorldMoves');
+    expect(night).toMatch(/speed-worldmoves\) if ! has "tc\.UI\.WorldMoves" Campaign\/CampaignPlayerController\.cpp;/);
+    expect(night).toMatch(/^#   speed-worldmoves +\d min  BY NAME ONLY/m);
+    const list: string = /^\[ \$# -gt 0 \] \|\| set -- (.*)$/m.exec(night)![1];
+    expect(list.split(' ')).not.toContain('speed-worldmoves');
+  });
+
+  it('flies them once more drawn at 30 frames a second, set for that launch alone', () => {
+    expect(night).toContain('monthwait "$n" -TheaterSet=t.MaxFPS=30;');
   });
 
   it('two wars, two months each, two presses a month (the first may only show the nudge) and the card put away', () => {
