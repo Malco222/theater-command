@@ -235,7 +235,8 @@ export function movesRow(s: Game, now: Reserves | null): { k: string; t: string;
   const joined = opens(planJoins(s, now));
   if (Math.min(n, now.places + now.close + joined) < ROW_FROM) return null;
   const bare = now.room.filter((f) => f.coast).map((f) => at(s, f.region)), first = now.room.filter((f) => !f.coast).slice(0, 3).map((f) => at(s, f.region)), full = now.places + joined < ROW_FROM;
-  const room = !first.length ? joined ? `The front is full, but of small corps: joined into bigger ones they would open ${joined === 1 ? 'one place' : `${joined} places`}.` : 'The front is full, but there is room just behind it, a month from the next battle.' : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
+  const small = joined ? ` Its small corps, joined into bigger ones, would open ${joined === 1 ? 'one place' : `${joined} places`} there.` : '';
+  const room = !first.length ? `The front is full${now.close || !joined ? ', but there is room just behind it, a month from the next battle' : ''}.${small}` : now.eve ? `You have no front by land, but the border has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}.`
     : `The front has room${now.places < n ? ` for ${now.places} of them` : ''}, first of all at ${listed(first)}${now.close ? ', and there is room just behind it' : ''}.`;
   const shore = bare.length ? ` The coast watch has named ${listed(bare)}, where nobody stands.` : '';
   return {

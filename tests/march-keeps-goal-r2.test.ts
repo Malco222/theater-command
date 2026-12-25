@@ -63,9 +63,9 @@ function nextMonth(g: Game, before?: () => void): ReturnType<typeof advanceMarch
 }
 const kept = (g: Game): string[] => Object.keys(g.flags).filter((k) => k.startsWith('march') || k.startsWith('hot:'));
 /** Fill a province with small corps of his until it has no room for one more like `c`. They are returned. */
-function fill(g: Game, r: Region, c: Corps, leave = 0): Corps[] {
+function fill(g: Game, r: Region, c: Corps, leave = 0, divs = 1): Corps[] {
   const put: Corps[] = [];
-  for (let k = 0; hasRoom(g, r, c) && k < 12; k++) put.push(addCorps(g, ME, `Filler ${r.name} ${k}`, 'inf', 1, r.id, {}));
+  for (let k = 0; hasRoom(g, r, c) && k < 12; k++) put.push(addCorps(g, ME, `Filler ${r.name} ${k}`, 'inf', divs, r.id, {}));
   for (let k = 0; k < leave && put.length; k++) relocate(g, put.pop()!, place(g, 'Nantes'));
   return put;
 }
@@ -289,12 +289,13 @@ describe('the chief\'s list: many corps far behind a front that is fighting', ()
   it('where the front is full, it stands once a third of the field army is idle four provinces back, takes the largest group in hand, and counts no corps told to march or to hold', () => {
     flags.TC_HOLD_ORDER = true;
     const each = 9, { g, put } = idle(each);
-    for (const name of ['Alsace', 'Lorraine']) expect(fill(g, place(g, name), put[0]).length).toBeGreaterThan(0);
+    // (Corps of the usual size: small ones the page would join into bigger ones, small-corps-r2.test.ts.)
+    for (const name of ['Alsace', 'Lorraine']) expect(fill(g, place(g, name), put[0], 0, 3).length).toBeGreaterThan(0);
     TC.load(saveGame(g));
     // (With room left just behind the front MOVE THE ARMY brings them up to there, and that is the one row.)
     expect(waits()!.tip).toContain('The front is full, but there is room just behind it, a month from the next battle.');
     expect(rear()).toBeUndefined();
-    for (const f of reservesOf(g)!.behind) for (let k = 0; k < RESERVE_BEHIND; k++) addCorps(g, ME, `Close Corps ${f.region} ${k}`, 'inf', 1, f.region, {});
+    for (const f of reservesOf(g)!.behind) for (let k = 0; k < RESERVE_BEHIND; k++) addCorps(g, ME, `Close Corps ${f.region} ${k}`, 'inf', 3, f.region, {});
     TC.load(saveGame(g));
     expect(waits()).toBeUndefined();
     const row = rear()!;
