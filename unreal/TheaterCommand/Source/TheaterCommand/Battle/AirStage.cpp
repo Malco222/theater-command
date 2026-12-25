@@ -8,6 +8,7 @@
 #include "Battle/NavyKin.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
+#include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
@@ -630,6 +631,7 @@ void AAirStage::EndPlay(const EEndPlayReason::Type Reason)
 		OwnEffects.Reset();
 	}
 	Effects = nullptr;
+	Crews.Reset();     // (waits for a navy's men still being read)
 	FineShips.Reset(); // (waits for a mesh still being read; what is drawn keeps its own until it goes)
 	Super::EndPlay(Reason);
 }
@@ -1277,6 +1279,10 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	TanksAlight.Reset();
 	// (each stage its own run of looks: the same strike on the same stage looks the same each time it is played)
@@ -2307,6 +2313,10 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		Looks.StruckAt(Id, Along);
 		Jolt(*Ship, ShipRock::BlowOf(TCHAR_TO_UTF8(*Strike)),
 			Side != 0.0 ? Side : Looks.SideOf(Id), Along, Now);
+		if (Ship->bCrew)
+		{
+			CrewStruck(*Ship, Strike, Side, Now);
+		}
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2604,6 +2614,10 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		BurnOil(*Ship, Now);
 	}
 	MoveShip(*Ship, Now);
+	if (Ship->bCrew)
+	{
+		CrewSinks(*Ship, Now);
+	}
 }
 
 void AAirStage::LightOil(int32 Id, double Now)
@@ -3129,6 +3143,10 @@ void AAirStage::Advance(double Now)
 	{
 		ShowFlags();
 	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now);
+	}
 }
 
 void AAirStage::ShowNearOrFar()
@@ -3190,6 +3208,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 		}
 	}
 	FineParts.Reset();
+	DropCrews(); // (they stand on these: SetCrews after this)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -3384,6 +3403,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	StageParts::SocketFunnels(Ship.File, Ship.Given.Class, Ship.Stretch, U, FunnelsOf.FindOrAdd(Ship.Given.Id));
 	UE_LOG(LogTheater, Log, TEXT("Stage: ship %d (%s:%s) drawn as %s, %d funnels, %d turrets."), Ship.Given.Id, *Ship.Given.Class, *Ship.Given.Nation, *Ship.File,
 		FunnelsOf[Ship.Given.Id].Num(), Ship.Guns.Num());
+	if (Crews.IsValid())
+	{
+		LayCrew(Ship); // (before her near form is asked for)
+	}
 	return true;
 }
 
@@ -3713,6 +3736,10 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	// (the battle's own run of looks: the same action played again looks the same)
 	Looks.Begin(Seed ^ 0x5EAu);

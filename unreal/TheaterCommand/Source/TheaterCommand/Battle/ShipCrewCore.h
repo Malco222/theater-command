@@ -12,7 +12,7 @@
  * "Should they be jumping off if going down?").
  *
  *   Plan    what one ship's model gives: every man's post, read off the figures her modeller stood on her
- *           (Content/Models/Ships/Fine/<Name>.crew.json, Tools/ship_crew/stations.cpp), the floor her men walk on (her decks'
+ *           (Content/Models/Ships/Crew/<Name>.json, Tools/ship_crew/stations.cpp), the floor her men walk on (her decks'
  *           heights, Battle/ShipDecks), the beats her deck hands walk and the places at her rails.
  *   Crew    one ship's men from frame to frame: at their posts, on their beats, down as something strikes her, off with a
  *           hose to the fire, and, once she is lost, from wherever they are to the rail and over it.
@@ -199,4 +199,15 @@ namespace ShipCrew
 	/** The way up a man's body stands, in her own frame, when the world's vertical there is Up: he keeps his feet on the deck
 	 * and his head over them as she leans, as far as his ankles go. A man lying down lies on the deck. */
 	Place Upright(const Man& Of, const Place& Up);
+
+	/** A piece of water in the air: a thread of a stream, a lump it has broken into, a drop. */
+	struct Jet
+	{
+		Place From, To;
+		double Thick = 0.01; // from its middle
+		Place Goes;          // metres a second
+	};
+	/** The water from a hose's nozzle at a moment, in her own frame: whole for a third of its way, then threads that part, then
+	 * lumps, and what is thrown up where it lands. No piece thinner than Least. Adds to Out. */
+	void Stream(const Hose& From, double Clock, double Least, std::vector<Jet>& Out);
 }

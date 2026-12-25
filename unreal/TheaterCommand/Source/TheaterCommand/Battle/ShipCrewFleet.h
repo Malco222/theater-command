@@ -107,6 +107,8 @@ namespace ShipCrew
 		};
 		std::vector<Row> Rows;  // only those with men
 		std::vector<Rod> Hoses, Ropes, Water;
+		std::vector<Place> Splashes; // where men of its own (Fleet::bOwnWater) have gone into the sea since the frame before, those
+		                             // near enough for it to show (Fleet::ShowsSplash): the scene's effects kit throws the water up
 		int Men = 0, Ships = 0, InWater = 0;
 	};
 
@@ -117,6 +119,8 @@ namespace ShipCrew
 		int MenMost = 640, NearMost = 150;
 		/** How tall a man stands in the picture, in its points, before he is drawn as well as that; under the last not at all. */
 		double NearFrom = 44.0, FarFrom = 15.0, SpeckFrom = 4.6;
+		/** And how tall he would stand where he goes into the sea before that shows. */
+		double SplashFrom = 7.0;
 		/** Her men jump of themselves and swim, where the scene has nobody else to say who does (the air battles). */
 		bool bOwnWater = false;
 
@@ -127,6 +131,8 @@ namespace ShipCrew
 		/** A ship with a crew. Laid again under the same Id: her men begin afresh. */
 		void Lay(int Id, const std::shared_ptr<const Plan>& Her, int Of, uint32_t Seed);
 		bool Has(int Id) const { return Ships.count(Id) != 0; }
+		/** How many men she has on deck, at their posts and on their beats. */
+		int Hands(int Id) const;
 		void Take(int Id) { Ships.erase(Id); }
 		void Clear();
 		void Tell(int Id, const Happening& What);
@@ -145,6 +151,8 @@ namespace ShipCrew
 		/** One of ship Id's men goes over the side now (Crew::TakeOver): where he stood, in the scene. False where nobody of hers
 		 * is at that rail within Reach metres of Along (metres ahead of amidships), or her men are not being shown. */
 		bool GoesOver(int Id, double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
+		/** Whether a man's splash there is near enough to the eye to be seen. */
+		bool ShowsSplash(const Place& At) const;
 
 	private:
 		struct Aboard
@@ -194,6 +202,7 @@ namespace ShipCrew
 		std::vector<Kind> All;
 		std::map<int, Aboard> Ships;
 		std::vector<Loose> Water;
+		std::vector<Place> Splashes; // since the last End
 		double Clock = 0.0, Before = 0.0;
 		bool bBegun = false;
 		Eye Seen;

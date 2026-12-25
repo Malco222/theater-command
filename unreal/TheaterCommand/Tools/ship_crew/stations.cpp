@@ -1,14 +1,14 @@
 // Where each ship's crew stands (the row "deckcrew"; Battle/ShipCrewCore.h, Battle/DECK-CREW.md). The ship modeller stood
 // some sixty to three hundred still figures on every finer ship, each at his work: at a light gun's sights, with a clip in
 // his arms behind her breech, on the bridge wing with his glasses. This reads them out of her near form, man by man, into
-// Content/Models/Ships/Fine/<Name>.crew.json, so that living men can take their places and the figures be left out.
+// Content/Models/Ships/Crew/<Name>.json, so that living men can take their places and the figures be left out.
 //
 // A figure is a run of points painted in a set order (tools/battle-models/shipfit.py's man, and the older one of the big
 // ships): his trunk, his vest, his head and his hat between his limbs. From the middles of those runs come where he stands,
 // the way he faces, what he does with his hands and what he holds. With them go her guard rails: the top wire's places, from
 // forward aft, for the men who crowd to it when she is lost.
 //
-// Usage: stations FOLDER-OF-Fine OUT-FOLDER [NAME ...]     (no names: every ship in the folder)
+// Usage: stations FOLDER-OF-Fine FOLDER-OF-Crew [NAME ...]     (no names: every ship in the folder)
 #include "Battle/LandJson.h"
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
@@ -208,7 +208,7 @@ namespace
 				Rails[S] += Line;
 			}
 		}
-		std::ofstream File(Into + "/" + Name + ".crew.json");
+		std::ofstream File(Into + "/" + Name + ".json");
 		File << "{\"name\": \"" << Name << "\", \"about\": \"Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; "
 			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); points, the figure's in her near form. Rails: places of the top wire, from forward aft.\", \"near_points\": " << M.Points << ",\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Men << "\n]}\n";
 		std::printf("%-18s %3zu men, %zu + %zu places of rail%s\n", Name.c_str(), Count, static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
@@ -220,7 +220,7 @@ int main(int Argc, char** Argv)
 {
 	if (Argc < 3)
 	{
-		std::printf("stations FOLDER-OF-Fine OUT-FOLDER [NAME ...]\n");
+		std::printf("stations FOLDER-OF-Fine FOLDER-OF-Crew [NAME ...]\n");
 		return 2;
 	}
 	std::vector<std::string> Names(Argv + 3, Argv + Argc);

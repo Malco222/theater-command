@@ -7,6 +7,10 @@
 #include "Battle/ShipIce.h"
 #include "Battle/ShipPaintCore.h"
 #include "Components/MeshComponent.h"
+
+#include <utility>
+#include <vector>
+
 #include "ShipFineMesh.generated.h"
 
 class FShipFineShape;
@@ -69,6 +73,10 @@ public:
 	bool Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out, TArray<FVector2D>& OutMarks);
 	/** Where her decks, roofs and sides stand, read off her middle form as it was read; null before that. */
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks(const FString& Name) const;
+	/** Her still figures left out of her near form when that is read: runs of its points (the first, how many), of a form that
+	 * has NearPoints of them (another file's are left alone). For a ship whose living crew is drawn (Battle/ShipCrew): said when
+	 * she is laid, before her near form is asked for. */
+	void LeaveOut(const FString& Name, const std::vector<std::pair<uint32_t, uint32_t>>& Runs, uint32_t NearPoints);
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);
 
@@ -83,6 +91,11 @@ private:
 	};
 	/** A mesh's name among those held: the ship, the form and, where there is a frost, whose. */
 	FString KeyOf(const FString& Name, ShipFineCore::Form Which, int32 Her) const;
+	struct FLeft
+	{
+		std::vector<std::pair<uint32_t, uint32_t>> Runs;
+		uint32_t NearPoints = 0;
+	};
 	double UnitsPerMetre = 100.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
@@ -90,6 +103,7 @@ private:
 	double Now = 0.0;
 	TMap<FString, TSharedPtr<FShipFineHead, ESPMode::ThreadSafe>> Heads;
 	TMap<FString, FHeld> Shapes;
+	TMap<FString, FLeft> Figures;
 	TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> DeckGrids;
 };
 

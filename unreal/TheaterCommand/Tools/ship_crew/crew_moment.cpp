@@ -9,7 +9,8 @@
 //     lean=SECOND:LIST:TRIM:SUNK      (keys; list starboard down, trim bow down, degrees; metres)
 //     roll=DEGREES:SECONDS            (she rolls in the swell, so far to each side in so long from side to side and back)
 //     over=SECOND:A_SECOND            (men go over the side from then on, so many a second)
-// Writes out/without, and for each moment out/men.NNNN, out/swim.NNNN and a line of out/moments: number, second, list, trim, sunk.
+// Writes out/without, and for each moment out/men.NNNN, out/swim.NNNN and a line of out/moments: number, second, list, trim, sunk, and
+// where men have just gone into the sea.
 #include "Battle/LandMen.h"
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
@@ -206,7 +207,7 @@ int main(int Argc, char** Argv)
 		}
 	}
 	Plan Hers;
-	if (!ReadPlan(Text(Fine + ".crew.json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), Hers, Error))
+	if (!ReadPlan(Text("Content/Models/Ships/Crew/" + Ship + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), Hers, Error))
 	{
 		std::printf("%s: %s\n", Ship.c_str(), Error.c_str());
 		return 1;
@@ -261,6 +262,7 @@ int main(int Argc, char** Argv)
 		return L;
 	};
 	std::vector<Swimmer> Water;
+	std::vector<std::pair<Place, double>> Plunges; // (where men went in, and when)
 	std::vector<Raft> Rafts;
 	uint32_t Dice = 12345;
 	auto Roll = [&Dice]() { Dice = Dice * 1664525u + 1013904223u; return static_cast<double>(Dice >> 8) / 16777216.0; };
@@ -331,6 +333,7 @@ int main(int Argc, char** Argv)
 					W.At.Z = 0.0;
 					W.Doing = Swimmer::Enters;
 					W.Since = 0.0;
+					Plunges.push_back({ W.At, T });
 				}
 			}
 			else if (W.Doing == Swimmer::Enters && W.Since > 1.45)
@@ -415,23 +418,9 @@ int main(int Argc, char** Argv)
 		for (const Hose& H : All.Hoses())
 		{
 			Hers2.Bar(H.Line, 0.04, 0.04, 0x9C9684u, 6);
-			if (H.Water <= 0.02) continue;
-			// (a stream that breaks up as it goes)
-			std::vector<Place> Line;
-			const double Far = std::hypot(H.Onto.X - H.Nozzle.X, H.Onto.Y - H.Nozzle.Y) * H.Water;
-			const double Way = std::atan2(H.Onto.Y - H.Nozzle.Y, H.Onto.X - H.Nozzle.X);
-			for (int K = 0; K <= 12; ++K)
-			{
-				const double W = K / 12.0;
-				Line.push_back({ H.Nozzle.X + std::cos(Way) * Far * W, H.Nozzle.Y + std::sin(Way) * Far * W, H.Nozzle.Z + 2.6 * W * (1.0 - W) + (H.Onto.Z - H.Nozzle.Z) * W * H.Water });
-			}
-			Hers2.Bar(Line, 0.02, 0.10, 0xD4DCDEu, 6);
-			for (int K = 0; K < 46; ++K)
-			{
-				const double W = std::fmod(0.021 * K * 7.0 + T * 1.4, 1.0), R = 0.05 + 0.34 * W;
-				const Place P { H.Nozzle.X + std::cos(Way) * Far * W + R * (Roll() - 0.5), H.Nozzle.Y + std::sin(Way) * Far * W + R * (Roll() - 0.5), H.Nozzle.Z + 2.6 * W * (1.0 - W) + (H.Onto.Z - H.Nozzle.Z) * W * H.Water + R * (Roll() - 0.5) };
-				Hers2.Bar({ P, { P.X + std::cos(Way) * 0.26, P.Y + std::sin(Way) * 0.26, P.Z - 0.05 } }, 0.022, 0.012, 0xDFE5E6u, 3);
-			}
+			std::vector<Jet> Wet;
+			Stream(H, T, 0.0, Wet);
+			for (const Jet& J : Wet) Hers2.Bar({ J.From, J.To }, J.Thick, J.Thick, 0xD4DCDEu, 5);
 		}
 		for (const Rope& R : All.Ropes())
 		{
@@ -469,17 +458,6 @@ int main(int Argc, char** Argv)
 				Swim.Point(S.Point(static_cast<double>(At[K]), static_cast<double>(At[K + 1]), static_cast<double>(At[K + 2])), S.Way(static_cast<double>(Way[K]), static_cast<double>(Way[K + 1]), static_cast<double>(Way[K + 2])), C);
 			}
 			for (const uint32_t C : Skin.Triangles) Swim.Corners.push_back(First + C);
-			if (W.Doing == Swimmer::Enters && W.Since < 0.9)
-			{
-				// (his splash: a crown of drops, up and down again)
-				for (int K = 0; K < 130; ++K)
-				{
-					const double A = 2.399 * K, Out2 = (0.15 + 0.55 * std::fmod(K * 0.618, 1.0)) * (0.5 + 1.1 * W.Since), V = 2.2 + 2.6 * std::fmod(K * 0.38, 1.0), Z = V * W.Since - 4.9 * W.Since * W.Since, R = 0.012 + 0.035 * std::fmod(K * 0.27, 1.0);
-					if (Z <= 0.0) continue;
-					const Place Q { W.At.X + Out2 * std::cos(A), W.At.Y + Out2 * std::sin(A), Z };
-					Swim.Bar({ { Q.X, Q.Y, Z - R }, { Q.X, Q.Y, Z + R } }, R, 0.4 * R, 0xE6EBECu, 5);
-				}
-			}
 		}
 		for (const Raft& R : Rafts)
 		{
@@ -496,7 +474,16 @@ int main(int Argc, char** Argv)
 		char Name[32];
 		std::snprintf(Name, sizeof(Name), "%04d", Frame);
 		if (!Hers2.Write(Out + "/men." + Name) || !Swim.Write(Out + "/swim." + Name)) return 1;
-		Moments << Name << " " << T << " " << Now.List << " " << Now.Trim << " " << Now.Sunk << "\n";
+		Moments << Name << " " << T << " " << Now.List << " " << Now.Trim << " " << Now.Sunk << " ";
+		// (for look's shells=: each man's splash of the last six seconds, X:Y:AGE from amidships, or - where there is none)
+		const char* Between = "";
+		for (const auto& [Where, When] : Plunges)
+		{
+			if (T - When > 6.0) continue;
+			Moments << Between << Where.X << ":" << Where.Y << ":" << T - When;
+			Between = ",";
+		}
+		Moments << (*Between ? "" : "-") << "\n";
 		if (Number("say", 1.0) > 0.5)
 		{
 			const char* Names[] = { "at posts", "on beats", "down", "going", "at the fire", "coming back", "leaving", "at the rail", "on ropes", "dead", "gone" };

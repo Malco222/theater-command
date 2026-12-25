@@ -122,6 +122,9 @@ namespace ShipCrew
 		/** A look's triangles of a size, and its colours, sRGB, three bytes a point. */
 		void Dressed(Size How, const LookRow& Look, std::vector<uint32_t>& OutTriangles, std::vector<uint8_t>& OutRgb) const;
 
+		/** Lets the poses go, once they are where the scene draws them from; its shapes and looks stay. */
+		void Forget();
+
 	private:
 		Shape Shapes[Sizes];
 		std::vector<float> Places[Sizes], Facings[Sizes];

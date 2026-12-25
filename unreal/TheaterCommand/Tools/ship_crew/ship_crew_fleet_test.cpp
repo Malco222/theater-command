@@ -141,7 +141,7 @@ int main(int Argc, char** Argv)
 		ShipFineCore::Mesh Her;
 		const auto P = std::make_shared<Plan>();
 		std::string Error;
-		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !ReadPlan(Text(Folder + "/" + Name + ".crew.json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
+		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size()), *P, Error))
 		{
 			Hold(false, Name, "no ship: " + Error);
 			continue;
@@ -159,7 +159,7 @@ int main(int Argc, char** Argv)
 		}
 		const bool bBoat = Name.rfind("Submarine", 0) == 0;
 		const double Dt = 1.0 / 30.0;
-		int Over = 0, Swam = 0;
+		int Over = 0, Swam = 0, Splashed = 0;
 		for (int Run = 0; Run < 2; ++Run)
 		{
 			// Run 0: hit, burning, leaning over and leaving her in good order. Run 1: she breaks in two and her two parts stand up.
@@ -217,12 +217,17 @@ int main(int Argc, char** Argv)
 				if (Broke != 1) Check(Name, Out, F, Broke > 1 ? 4.0 * Dt : Dt);
 				Most = std::max(Most, MenOf(Out));
 				Over = std::max(Over, Run == 0 ? Out.InWater : 0);
+				// (a man's splash: where the sea is, near enough to be seen, told once)
+				for (const Place& In : Out.Splashes) Hold(std::fabs(In.Z - L.SeaZ) < 1e-6 && F.ShowsSplash(In), Name, "a splash that is not on the sea, or too far off to show");
+				Hold(Out.Splashes.size() <= static_cast<size_t>(Out.InWater), Name, "more splashes than men in the water");
+				Splashed += Run == 0 ? static_cast<int>(Out.Splashes.size()) : 0;
 				Swam += Run == 0 && On > LostAt + 40.0 && Out.InWater > 0 ? 1 : 0;
 				if (Run == 1 && After > 25.0) Hold(Out.Men <= Out.InWater + 4 || Out.Men < static_cast<int>(P->Posts.size() / 3), Name, "men stand on a deck that stands on end: " + std::to_string(Out.Men - Out.InWater));
 			}
 			Hold(Most > (bBoat ? 5u : 20u), Name, "only " + std::to_string(Most) + " men drawn");
 		}
 		if (!bBoat) Hold(Over >= 8 && Swam > 0, Name, "only " + std::to_string(Over) + " in the water");
+		if (!bBoat) Hold(Splashed >= 4 && Splashed <= static_cast<int>(P->Posts.size()) + 60, Name, std::to_string(Splashed) + " splashes");
 
 		// First seen three minutes after she was lost, against one watched all the way: about as many still aboard.
 		if (!bBoat)

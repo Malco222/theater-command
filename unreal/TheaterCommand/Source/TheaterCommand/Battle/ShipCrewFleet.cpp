@@ -122,6 +122,7 @@ namespace ShipCrew
 	{
 		Ships.clear();
 		Water.clear();
+		Splashes.clear();
 		bBegun = false;
 	}
 
@@ -133,6 +134,12 @@ namespace ShipCrew
 		New.Her = Her;
 		New.Of = Of;
 		New.Seed = Seed | 1u;
+	}
+
+	int Fleet::Hands(int Id) const
+	{
+		const auto It = Ships.find(Id);
+		return It == Ships.end() ? 0 : static_cast<int>(It->second.Her->Posts.size() + It->second.Her->Beats.size());
 	}
 
 	void Fleet::Tell(int Id, const Happening& What)
@@ -320,6 +327,7 @@ namespace ShipCrew
 					L.Goes.Z -= Gravity * Step;
 					if (L.At.Z > L.SeaZ) continue;
 					L.At.Z = L.SeaZ;
+					if (Left < 0.5 && ShowsSplash(L.At)) Splashes.push_back(L.At); // (not one the clock has jumped past)
 					Do(Move::Plunge);
 					L.Over = 0.6;
 				}
@@ -398,6 +406,9 @@ namespace ShipCrew
 	void Fleet::Runs(const Aboard& Her, Picture& Out) const
 	{
 		if (ManHigh * Seen.PerMetre / Her.Off < 9.0) return;
+		// (nothing thinner than half a point of the picture, which would come and go)
+		const double Least = 0.25 * Her.Off / Seen.PerMetre;
+		std::vector<Jet> Wet;
 		auto Lay = [&Her](std::vector<Rod>& Into, const Place& A, const Place& B, double Thick)
 		{
 			Rod R;
@@ -411,20 +422,16 @@ namespace ShipCrew
 		for (const Hose& H : Her.Men.Hoses())
 		{
 			for (size_t K = 0; K + 1 < H.Line.size(); ++K) Lay(Out.Hoses, H.Line[K], H.Line[K + 1], 0.04);
-			if (H.Water <= 0.02) continue;
-			// The stream: solid at the nozzle, wider and broken up as it goes, and the drops about it.
-			const double Far = std::hypot(H.Onto.X - H.Nozzle.X, H.Onto.Y - H.Nozzle.Y) * H.Water, Bearing = std::atan2(H.Onto.Y - H.Nozzle.Y, H.Onto.X - H.Nozzle.X);
-			const double C = std::cos(Bearing), S = std::sin(Bearing);
-			auto On = [&](double W) { return Place { H.Nozzle.X + C * Far * W, H.Nozzle.Y + S * Far * W, H.Nozzle.Z + 2.6 * W * (1.0 - W) + (H.Onto.Z - H.Nozzle.Z) * W * H.Water }; };
-			for (int K = 0; K < 10; ++K) Lay(Out.Water, On(K / 10.0), On((K + 1) / 10.0), 0.02 + 0.08 * K / 10.0);
-			for (uint32_t K = 0; K < 30; ++K)
+			Wet.clear();
+			Stream(H, Clock, Least, Wet);
+			for (const Jet& J : Wet)
 			{
-				const double W = std::fmod(0.147 * K + Clock * 1.4, 1.0), Wide = 0.05 + 0.34 * W;
-				Place P = On(W);
-				P.X += Wide * (Own(K, 41) - 0.5);
-				P.Y += Wide * (Own(K, 42) - 0.5);
-				P.Z += Wide * (Own(K, 43) - 0.5);
-				Lay(Out.Water, P, { P.X + 0.26 * C, P.Y + 0.26 * S, P.Z - 0.05 }, 0.017);
+				Lay(Out.Water, J.From, J.To, J.Thick);
+				if (!Her.bWas) continue;
+				// (it is not her that moves it: where that water was a frame ago)
+				Rod& R = Out.Water.back();
+				R.WasFrom = Her.Was.Under(J.From.X).Point(Plus(J.From, J.Goes, Before - Clock));
+				R.WasTo = Her.Was.Under(J.From.X).Point(Plus(J.To, J.Goes, Before - Clock));
 			}
 		}
 		const Place Up = Her.How.Rest.Vertical();
@@ -526,6 +533,8 @@ namespace ShipCrew
 			Her.bShown = Her.bWas = true;
 		}
 		Swim(Dt);
+		Out.Splashes = std::move(Splashes);
+		Splashes.clear();
 		for (Loose& L : Water)
 		{
 			Man M;
@@ -543,20 +552,6 @@ namespace ShipCrew
 			L.Last = S;
 			L.bLast = true;
 			++Out.InWater;
-			if (L.Does != Move::Plunge || L.Since > 0.8 || ManHigh * Seen.PerMetre / std::max(1.0, Long(Plus(L.At, Seen.At, -1.0))) < 9.0) continue;
-			// (what he throws up as he goes in)
-			for (uint32_t K = 0; K < 26; ++K)
-			{
-				const double A = 2.399 * K, V = 2.0 + 2.6 * Own(K, 44), Far = (0.16 + 0.5 * Own(K, 45)) * (0.5 + 1.2 * L.Since), Z = V * L.Since - 0.5 * Gravity * L.Since * L.Since;
-				if (Z <= 0.02) continue;
-				Rod R;
-				R.From = { L.At.X + Far * std::cos(A), L.At.Y + Far * std::sin(A), L.SeaZ + Z };
-				R.To = Plus(R.From, { 0.06 * std::cos(A), 0.06 * std::sin(A), 0.05 * (V - Gravity * L.Since) });
-				R.WasFrom = R.From;
-				R.WasTo = R.To;
-				R.Thick = 0.012 + 0.020 * Own(K, 46);
-				Out.Water.push_back(R);
-			}
 		}
 	}
 
@@ -568,5 +563,11 @@ namespace ShipCrew
 		if (!It->second.Men.TakeOver(Along, Side, Reach, At, OutSeed)) return false;
 		OutAt = It->second.How.Under(At.X).Point(At);
 		return true;
+	}
+
+	bool Fleet::ShowsSplash(const Place& At) const
+	{
+		const double Off = std::max(1.0, Long(Plus(At, Seen.At, -1.0)));
+		return ManHigh * Seen.PerMetre / Off >= SplashFrom;
 	}
 }

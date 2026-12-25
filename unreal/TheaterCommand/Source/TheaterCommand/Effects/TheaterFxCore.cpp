@@ -3519,6 +3519,8 @@ namespace TheaterFx
 			// brings her oil and smoke with it: its foot is the row's base_colour, for as long as it goes up)
 			const Rgb Own = WaterCol.Mix(Tinted(WaterCol, Look->Tint, 1.0), Look->DyeK);
 			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D);
+			// (lean: how much of the wind it goes with. A man's splash, two metres of it, is down again before the wind has it)
+			Bits.back().FilmLean = Bits.back().FilmLean * NumOf("lean", 1.0, 0.0, 1.0);
 			return;
 		}
 		// the surge: a low ring of spray racing out over the sea from the column's foot and settling

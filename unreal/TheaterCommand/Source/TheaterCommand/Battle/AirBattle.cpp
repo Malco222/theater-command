@@ -2128,6 +2128,10 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::SplashesFile));
 			Kit.LayOver(TEXT("battle-fx-air-splash.json")); // (over those two: seen from as far off as an air battle is watched)
+			if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
+			{
+				Kit.LayOver(TEXT("battle-fx-crew.json")); // (and a man's, who jumps off a ship: Battle/DECK-CREW.md)
+			}
 		}
 	};
 	LayRows(*Effects);
@@ -2454,6 +2458,13 @@ void AAirBattle::Raise()
 				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);
 				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their hits %s."),
 					Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+				// (Battle/DECK-CREW.md; the owner, 25 December 2026: "What about soldiers on deck", "Should
+				// they be jumping off if going down?")
+				if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
+				{
+					Stage->SetCrews(true, true, false, !ShotFolder.IsEmpty());
+					UE_LOG(LogTheater, Display, TEXT("Air battle: a living crew on every finer ship's deck (the Battle rules card's row flyDeckCrew, or -TheaterAirDeckCrew)."));
+				}
 			}
 			// The ships as the battle lays them (the first view that carries them).
 			if (S.bReplay)
@@ -5341,6 +5352,20 @@ void AAirBattle::Tick(float DeltaSeconds)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
 		Stage->Advance(S.Show.AirNow());
+	}
+	// (flyDeckCrew: men who jumped off a ship going down go into the sea with a splash, a filmed column like a shell's, as high
+	// as a man; Battle/DECK-CREW.md)
+	if (Stage && S.bFilmWater)
+	{
+		TArray<FVector> WentIn;
+		Stage->TakeCrewSplashes(WentIn);
+		if (FBattleEffects* Kit = WentIn.Num() > 0 ? GroundKit() : nullptr)
+		{
+			for (const FVector& At : WentIn)
+			{
+				Kit->ShellOfSize(At, TEXT("man_over"), TEXT("water"));
+			}
+		}
 	}
 	Play(Real);
 	PlaceTags();
@@ -10255,6 +10280,10 @@ void AAirBattle::PlayEffects()
 			// it gets there). The flash and smoke along the bore at her deck (muzzle.ship_aa, a main battery's gun
 			// muzzle.ship_main: no dust ring, as the guns stand over the sea), and the boom: the mix's flak firing take,
 			// after the flash by the distance (none within 150 m, at most 3 s), no closer together than its soundEvery.
+			if (Stage)
+			{
+				Stage->CrewFires(E.Key, S.BattleT + 6.0); // (her crews serve her light guns with it)
+			}
 			if (FBattleEffects* Kit = GroundKit())
 			{
 				const FVector Bore = (World(E.Aim.X, E.Aim.Y, E.Aim.Z) - At).GetSafeNormal();

@@ -726,6 +726,15 @@ namespace ShipCrew
 		return true;
 	}
 
+	void Body::Forget()
+	{
+		for (int Z = 0; Z < Sizes; ++Z)
+		{
+			std::vector<float>().swap(Places[Z]);
+			std::vector<float>().swap(Facings[Z]);
+		}
+	}
+
 	void Body::Dressed(Size How, const LookRow& Look, std::vector<uint32_t>& OutTriangles, std::vector<uint8_t>& OutRgb) const
 	{
 		const Shape& Sh = Of(How);

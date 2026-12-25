@@ -164,7 +164,7 @@ int main(int Argc, char** Argv)
 			continue;
 		}
 		const ShipDecks::Grid Decks = ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size());
-		const bool bRead = ReadPlan(Text(Folder + "/" + Name + ".crew.json"), Decks, P, Error);
+		const bool bRead = ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), Decks, P, Error);
 		Hold(bRead, Name, "her crew file: " + Error);
 		if (!bRead) continue;
 		const bool bBoat = Name.rfind("Submarine", 0) == 0;

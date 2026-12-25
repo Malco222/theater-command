@@ -920,6 +920,20 @@ namespace SeaShow
 		 * whose counts are the men in the water. A captor's whaler and its oarsmen (Swim::Boat, On its key) are here too. */
 		const std::vector<ManOut>& Hands() const { return OutHands; }
 		const std::vector<FloatOut>& Whalers() const { return OutWhalers; }
+		/** A ship still afloat whose men leave her, or are about to: for her crew on her deck (Battle/ShipCrew), who gather
+		 * at her rail before these go over it. */
+		struct Leaver
+		{
+			int Ship = 0;
+			double Start = 0.0, End = 0.0; // they go over between these (battle time)
+			int Men = 0, Out = 0;          // the show's own: in all, and over by now
+			bool bLeft = false;            // in good order (sea:abandon)
+			bool bStruck = false;          // a boat that struck: Hands are her crew now
+		};
+		void Leavers(std::vector<Leaver>& Out) const;
+		/** Most of ship Ship's men, and her rafts, go over that side of her from now (+1 her starboard, -1 her port): the high
+		 * one as the scene draws her, where her crew gather. Unsaid, her windward side. */
+		void OverSide(int Ship, double Side);
 		/** The share of the men in the water the show keeps (1: every man; less where there were more than the room). */
 		double MenShare() const { return Check.MenReal > 0 ? static_cast<double>(Check.MenKept) / Check.MenReal : 1.0; }
 		/** What has happened since it was last emptied: the caller plays it and clears it. */
