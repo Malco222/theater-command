@@ -3748,6 +3748,9 @@ void AAirBattle::LaySky()
 	S.SkyPlace.bFilm = AirParts::FilmClouds();
 	// (AIR-SCENE.md item 197: a deck with hills and valleys, lit by the day's sun; "-TheaterAirFlatDeck", the flat lid as before)
 	S.SkyPlace.bHills = S.SkyPlace.bFilm && !S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFlatDeck"));
+	// (AIR-SCENE.md item 207: scattered clouds with relief seen from over them; "-TheaterAirWhiteClouds", every top one white
+	// as before)
+	S.SkyPlace.bRelief = S.SkyPlace.bFilm && !S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirWhiteClouds"));
 	// ("-TheaterWeather=0.2" lays the day's cloud over that share of the sky, "-TheaterWeather=deck,0.95" a deck of it:
 	// each kind of day for a picture, the battle's own height and seed kept)
 	FString Weather;
@@ -3774,6 +3777,10 @@ void AAirBattle::LaySky()
 	if (S.Sky.bHills)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the deck has hills and valleys, the sun on their near sides; its top %.2f as bright as a flat one's."), static_cast<double>(S.Sky.HillsMean.G));
+	}
+	if (S.Sky.bRelief)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the clouds have relief seen from over them, their crowns lit and their hollows grey."));
 	}
 	if (S.Sky.Puffs.empty())
 	{
