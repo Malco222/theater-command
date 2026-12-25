@@ -52,7 +52,7 @@ bool AAirBattle::SoundDeep(const DeepSound::Choice* Row, const FVector& Where, c
 		return false;
 	}
 	// (after its flash, as a bomb's burst is: none within 150 m, at most 3 s)
-	const float After = Metres < 150.0 ? 0.0f : static_cast<float>(FMath::Min(3.0, Metres / 343.0));
+	const float After = static_cast<float>(Row->After + (Metres < 150.0 ? 0.0 : FMath::Min(3.0, Metres / 343.0)));
 	const FString Kin = Row->Family.empty() ? FString(Family) : FString(UTF8_TO_TCHAR(Row->Family.c_str()));
 	Sound(UTF8_TO_TCHAR(Take.c_str()), Where, *Kin, AirDeepGain(Row->Db), After, 0.0f, 0.0f, 0.0f, Deep.BigWithin(*Row));
 	return true;
@@ -79,6 +79,7 @@ bool AAirBattle::SoundShipHit(int32 Ship, const std::string& What, double Weight
 		return false;
 	}
 	Last = RealT;
+	SoundDeep(S.Deep.Shed(DeepSound::Kit::ShedBy(What, Weight), RealT), Where, TEXT("explosions")); // (air.debris: what it tore off, falling in the sea)
 	return true;
 }
 

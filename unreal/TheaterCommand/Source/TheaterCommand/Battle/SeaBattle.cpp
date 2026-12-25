@@ -3339,6 +3339,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		case SeaShow::FxKind::TorpedoHit:
 			// (its sound is the battle's own cue)
 			Stage->Hit(E.Key, TEXT("torpedo"), Now, FString(), bTrueSide ? StruckSide(E) : 0.0);
+			SoundDeep(S.Deep.Shed("torpedo", RealT), OnSea, TEXT("explosions")); // (row "deepsound", sea.debris: what it tore off, falling in the sea)
 			if (bLimpLooks)
 			{
 				LastStrike.Add(E.Key, TEXT("torpedo"));
@@ -3363,7 +3364,10 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			Stage->Sink(E.Key, StageWay(E.What), E.Size > 0.5, Now, Wide(StageEnd));
 			if (!bSkip && Sunk && Sunk->bShown)
 			{
-				SoundDeep(S.Deep.BlowUpFor(E.What), World(Sunk->At.X, Sunk->At.Y, 6.0), TEXT("explosions")); // (row "deepsound": her magazine, or her back breaking)
+				if (SoundDeep(S.Deep.BlowUpFor(E.What), World(Sunk->At.X, Sunk->At.Y, 6.0), TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking)
+				{
+					SoundDeep(S.Deep.Shed("blowUp", RealT), World(Sunk->At.X, Sunk->At.Y, 0.0), TEXT("explosions")); // (and the pieces of her, coming down)
+				}
 			}
 			// D1 hook (convoy looks): Sink (E.What "crushed": the hump of air and the boil; "scuttled": men and rafts)
 			if (SubLooks) { SubLooks->Effect(E, Now, bSkip); } // D1 hook (convoy looks)
@@ -3591,6 +3595,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			{
 				Sound(TEXT("shell_impact_near"), At, TEXT("explosions"));
 			}
+			SoundDeep(S.Deep.Shed(E.Kind == SeaShow::FxKind::ShellHit ? std::string(DeepSound::ShellRow(E.Size)) : DeepSound::Kit::ShedBy(E.What, E.Size), RealT), OnSea, TEXT("explosions")); // (sea.debris: what it tore off, falling in the sea)
 			break;
 		case SeaShow::FxKind::NearMiss:
 			if (Kit)
@@ -8276,12 +8281,29 @@ bool ASeaBattle::SoundDeep(const DeepSound::Choice* Row, const FVector& Where, c
 		return false;
 	}
 	DeepSound::Kit& Deep = State->Deep;
-	const std::string Take = Deep.Dice.Pick(*Row, Eye ? FVector::Dist(Where, Eye->GetActorLocation()) / UnitsPerMetre : 0.0);
+	const double Metres = Eye ? FVector::Dist(Where, Eye->GetActorLocation()) / UnitsPerMetre : 0.0;
+	const std::string Take = Deep.Dice.Pick(*Row, Metres);
 	if (Take.empty())
 	{
 		return false;
 	}
-	Sound(FName(*SeaParts::Wide(Take)), Where, Row->Family.empty() ? Family : FName(*SeaParts::Wide(Row->Family)), SeaParts::FromDb(Row->Db), true, Deep.BigWithin(*Row));
+	const FName Kin = Row->Family.empty() ? Family : FName(*SeaParts::Wide(Row->Family));
+	if (Row->After > 0.0)
+	{
+		// (a moment later than its cause: held as a far bang is, for its own wait and its way over the water)
+		if (Later.Num() < 64)
+		{
+			FLater& Held = Later.AddDefaulted_GetRef();
+			Held.At = RealT + (Row->After + (Metres > 150.0 ? FMath::Min(Metres / 343.0, 8.0) : 0.0)) / Speed;
+			Held.Name = FName(*SeaParts::Wide(Take));
+			Held.Where = Where;
+			Held.Family = Kin;
+			Held.Volume = SeaParts::FromDb(Row->Db);
+			Held.BigWithin = Deep.BigWithin(*Row);
+		}
+		return true;
+	}
+	Sound(FName(*SeaParts::Wide(Take)), Where, Kin, SeaParts::FromDb(Row->Db), true, Deep.BigWithin(*Row));
 	return true;
 }
 

@@ -190,6 +190,17 @@ namespace
 		Check(Air.Struck("torpedo", 0.0)->Takes[0] == "t" && Air.Struck("", 500.0)->Takes[0] == "h" && !Air.Struck("", 250.0), "the air's hits, a torpedo's own row first");
 		Check(Air.BlowUpFor("settle") && !Air.BlowUpFor("explode") && Air.CityFires.Together == 100.0, "the ways a blast is heard for, as the mix says");
 
+		DeepSound::Kit Sheds;
+		Check(!Sheds.Shed("torpedo", 0.0), "an empty kit sheds nothing");
+		Sheds.Read(Read(R"({"debris":{"_gap":2,"torpedo":{"takes":["t"],"after":3},"heavy":{"takes":["h"]},"blowUp":{"takes":["b"],"after":99}}})"), false);
+		const DeepSound::Choice* Falls = Sheds.Shed(DeepSound::Kit::ShedBy("torpedo", 0.0), 10.0);
+		Check(Falls && Falls->Takes[0] == "t" && Falls->After == 3.0, "a torpedo's debris, three seconds after it");
+		Check(!Sheds.Shed("heavy", 11.9) && Sheds.Shed("blowUp", 11.9) && !Sheds.Shed("heavy", 13.8) && Sheds.Shed("heavy", 13.95), "one shower at a time, a blown up ship's always");
+		Check(!Sheds.Shed(DeepSound::Kit::ShedBy("dive", 250.0), 30.0) && Sheds.Shed(DeepSound::Kit::ShedBy("dive", 500.0), 30.0), "debris by the bomb's weight; none where the mix has no row");
+		Check(Sheds.Of(Sheds.Debris, "blowUp")->After == 20.0 && Sheds.Names() == std::vector<std::string>({ "b", "h", "t" }), "never later than 20 s, and its takes are named");
+		Sheds.bOn = false;
+		Check(!Sheds.Shed("torpedo", 99.0), "off, no debris");
+
 		DeepSound::Timber Trees;
 		Check(!Trees.Any() && !Trees.Due(1.0, 0.0, 0.0), "no land.trees: no tree is heard");
 		Trees.Read(Read(R"({"takes":["t"],"heavy":["o"],"db":-3,"within":250,"gap":0.35})"));
@@ -318,8 +329,8 @@ namespace
 		Check(DeepSound::LayOver(Mix, Deep, Laid, Error), "the two files, one over the other: " + Error);
 		const LandJson::Json Over = Read(Deep), M = Read(Laid);
 		const std::map<std::string, std::set<std::string>> Known{
-			{ "sea", { "swap", "guns", "hits", "blowUp", "duck", "fires", "farBed", "farBedBattleDb", "beds" } },
-			{ "air", { "swap", "shipHits", "blowUp", "duck", "shipFires", "cityFires" } },
+			{ "sea", { "swap", "guns", "hits", "blowUp", "debris", "duck", "fires", "farBed", "farBedBattleDb", "beds" } },
+			{ "air", { "swap", "shipHits", "blowUp", "debris", "duck", "shipFires", "cityFires" } },
 			{ "land", { "swap", "trees", "duck", "depth" } } };
 		std::set<std::string> Named;
 		for (const auto& Battle : Known)
@@ -342,7 +353,7 @@ namespace
 				All.push_back(&Trees.Light);
 				All.push_back(&Trees.Heavy);
 			}
-			for (const auto* Table : { &Kit.Swap, &Kit.Guns, &Kit.Hits })
+			for (const auto* Table : { &Kit.Swap, &Kit.Guns, &Kit.Hits, &Kit.Debris })
 				for (const auto& Row : *Table) All.push_back(&Row.second);
 			for (const DeepSound::Choice* One : { &Kit.BlowUp, &Kit.ShipFires.Loops, &Kit.CityFires.Loops }) All.push_back(One);
 			for (const DeepSound::Choice* One : All)

@@ -146,11 +146,12 @@ namespace DeepSound
 	// Which recording.
 
 	/** What plays for one moment: the takes near and far (Far past FarFrom metres), how much louder than the caller asks,
-	 * the distance family where it is not the caller's, and whether it is a big moment (Within metres; 0: the duck's). */
+	 * the distance family where it is not the caller's, whether it is a big moment (Within metres; 0: the duck's), and how
+	 * long after the moment itself it begins (After, seconds: what a blow threw up comes down later). */
 	struct Choice
 	{
 		std::vector<std::string> Takes, Far;
-		double FarFrom = 1200.0, Db = 0.0, Within = 0.0;
+		double FarFrom = 1200.0, Db = 0.0, Within = 0.0, After = 0.0;
 		std::string Family;
 		bool bBig = false;
 		/** The two lists as one word each: entries with the same takes share their memory of the last ones played. */
@@ -177,6 +178,7 @@ namespace DeepSound
 		Out.FarFrom = J["farFrom"].Num(Out.FarFrom);
 		Out.Db = std::clamp(J["db"].Num(0.0), -60.0, 24.0);
 		Out.Within = std::max(0.0, J["within"].Num(0.0));
+		Out.After = std::clamp(J["after"].Num(0.0), 0.0, 20.0);
 		Out.Family = J["family"].Str("");
 		Out.bBig = J["big"].Truth(false);
 		for (const std::string& Name : Out.Takes) Out.NearId += Name + "|";
@@ -480,6 +482,8 @@ namespace DeepSound
 	{
 		bool bOn = false;
 		std::map<std::string, Choice> Swap, Guns, Hits;
+		/** What a blow tears off a ship, heard as it falls in the sea beside her: by the hits' rows, and "blowUp". */
+		std::map<std::string, Choice> Debris;
 		Choice BlowUp;
 		/** The ways down a ship's end is heard as a blast: those the picture shows as one. */
 		std::vector<std::string> BlowUpWays{ "explode", "break" };
@@ -496,6 +500,8 @@ namespace DeepSound
 			Swap = ReadChoices(Battle["swap"]);
 			Guns = ReadChoices(Battle["guns"]);
 			Hits = ReadChoices(Battle[bSea ? "hits" : "shipHits"]);
+			Debris = ReadChoices(Battle["debris"]);
+			DebrisGap = std::max(0.0, Battle["debris"]["_gap"].Num(DebrisGap));
 			BlowUp = ReadChoice(Battle["blowUp"]);
 			if (Battle["blowUp"].Has("ways")) BlowUpWays = NamesOf(Battle["blowUp"]["ways"]);
 			Dip.Read(Battle["duck"]);
@@ -512,7 +518,7 @@ namespace DeepSound
 		std::vector<std::string> Names() const
 		{
 			std::vector<std::string> Out;
-			for (const auto* Table : { &Swap, &Guns, &Hits })
+			for (const auto* Table : { &Swap, &Guns, &Hits, &Debris })
 				for (const auto& Pair : *Table) NamesInto(Pair.second, Out);
 			for (const Choice* One : { &BlowUp, &ShipFires.Loops, &CityFires.Loops }) NamesInto(*One, Out);
 			std::sort(Out.begin(), Out.end());
@@ -543,7 +549,24 @@ namespace DeepSound
 			return bOn && BlowUp.Any() && std::find(BlowUpWays.begin(), BlowUpWays.end(), Way) != BlowUpWays.end() ? &BlowUp : nullptr;
 		}
 
+		/** What is heard falling into the sea after a blow of this row ("torpedo", "heavy", "bomb"; "blowUp" for a ship that
+		 * goes up) at Now: one shower at a time, no two begun within DebrisGap seconds, but a blown up ship's always. Null
+		 * where the mix has none, and with the row off. */
+		const Choice* Shed(const std::string& Blow, double Now)
+		{
+			const Choice* Row = Of(Debris, Blow);
+			if (!Row || (Blow != "blowUp" && Now - ShedAt < DebrisGap)) return nullptr;
+			ShedAt = Now;
+			return Row;
+		}
+
+		/** The debris row of what an aircraft dropped, as Struck picks the blow's own. */
+		static std::string ShedBy(const std::string& What, double Weight) { return What == "torpedo" ? What : std::string(BombRow(What, Weight)); }
+
 		/** How near a moment of this row counts as a big one, metres; 0 for a row that is none. */
 		double BigWithin(const Choice& Row) const { return !Row.bBig ? 0.0 : Row.Within > 0.0 ? Row.Within : Dip.Within; }
+
+	private:
+		double DebrisGap = 2.5, ShedAt = -1e9;
 	};
 }

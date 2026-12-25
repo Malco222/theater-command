@@ -10539,7 +10539,10 @@ void AAirBattle::PlayEffects()
 				Stage->Sink(E.Key, AirParts::Wide(E.What), E.Size >= 1.0, Now);
 				FVector Lies = At;
 				Stage->ShipAt(E.Key, Lies);
-				SoundDeep(S.Deep.BlowUpFor(E.What), Lies, TEXT("explosions")); // (row "deepsound": her magazine, or her back breaking; off, nothing)
+				if (SoundDeep(S.Deep.BlowUpFor(E.What), Lies, TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking; off, nothing)
+				{
+					SoundDeep(S.Deep.Shed("blowUp", RealT), Lies, TEXT("explosions")); // (and the pieces of her, coming down)
+				}
 			}
 			if (ShipRealT < 0.0)
 			{

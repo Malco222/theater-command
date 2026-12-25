@@ -61,6 +61,20 @@
 			],
 			"_why": "bombs on a city are watched from 1 to 3 km up, where today's family has taken 11 to 35 dB off them"
 		},
+		"sea_debris": {
+			"full": 300,
+			"silent": 3000,
+			"lpf": [
+				[
+					200,
+					20000
+				],
+				[
+					3000,
+					2500
+				]
+			]
+		},
 		"ship_fire": {
 			"full": 120,
 			"silent": 2500,
@@ -270,6 +284,49 @@
 			"family": "sea_blasts",
 			"big": true,
 			"within": 8000
+		},
+		"debris": {
+			"_gap": 2.5,
+			"_what": "what a blow tears off a ship, heard falling in the sea beside her from 3 s after it (the air battle's picture lets the pieces down from 3 to 9 s)",
+			"bomb": {
+				"takes": [
+					"deep_debris_sea_01",
+					"deep_debris_sea_02",
+					"deep_debris_sea_03"
+				],
+				"db": -1,
+				"after": 3,
+				"family": "sea_debris"
+			},
+			"heavy": {
+				"takes": [
+					"deep_debris_sea_01",
+					"deep_debris_sea_02",
+					"deep_debris_sea_03"
+				],
+				"db": 1,
+				"after": 3,
+				"family": "sea_debris"
+			},
+			"torpedo": {
+				"takes": [
+					"deep_debris_sea_01",
+					"deep_debris_sea_02",
+					"deep_debris_sea_03"
+				],
+				"db": 1,
+				"after": 3,
+				"family": "sea_debris"
+			},
+			"blowUp": {
+				"takes": [
+					"deep_debris_sea_long_01",
+					"deep_debris_sea_long_02"
+				],
+				"db": 4,
+				"after": 2.5,
+				"family": "sea_debris"
+			}
 		},
 		"swap": {
 			"torpedo_hit": {
@@ -535,6 +592,49 @@
 			"family": "sea_blasts",
 			"big": true,
 			"within": 8000
+		},
+		"debris": {
+			"_gap": 2.5,
+			"_what": "as sea.debris; Battle/ShipLooks throws the pieces up",
+			"bomb": {
+				"takes": [
+					"deep_debris_sea_01",
+					"deep_debris_sea_02",
+					"deep_debris_sea_03"
+				],
+				"db": -1,
+				"after": 3,
+				"family": "sea_debris"
+			},
+			"heavy": {
+				"takes": [
+					"deep_debris_sea_01",
+					"deep_debris_sea_02",
+					"deep_debris_sea_03"
+				],
+				"db": 1,
+				"after": 3,
+				"family": "sea_debris"
+			},
+			"torpedo": {
+				"takes": [
+					"deep_debris_sea_01",
+					"deep_debris_sea_02",
+					"deep_debris_sea_03"
+				],
+				"db": 1,
+				"after": 3,
+				"family": "sea_debris"
+			},
+			"blowUp": {
+				"takes": [
+					"deep_debris_sea_long_01",
+					"deep_debris_sea_long_02"
+				],
+				"db": 4,
+				"after": 2.5,
+				"family": "sea_debris"
+			}
 		},
 		"shipFires": {
 			"take": "deep_ship_fire_loop",
