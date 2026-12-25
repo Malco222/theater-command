@@ -45,4 +45,13 @@ describe('the 3D game\'s side', () => {
     expect(hud).toContain('TEXT("%d of %d countries"), Moved, Of');
     expect(hud).toMatch(/\.Hand_Lambda\(\[this\]\(\) \{ return static_cast<float>\(MonthOf\([^\n]*\)\) \+ WorldMoved\(\); \}\)/);
   });
+
+  it('has its picture taken while the month is played, once a month, for Brian to see on his Mac first', () => {
+    const steps = read('Campaign/CampaignStepPlayer.cpp');
+    expect(steps).toMatch(/bMonth && !bWaitSeen && Player\.GetWorldMoved\(Moved, Of\) && Moved \* 2 >= Of/);
+    expect(steps).toContain('TEXT("step-%03d-waiting.png"), Logged + 1');
+    const night = readFileSync('unreal/TheaterCommand/Tools/speed_night/night-speed.sh', 'utf8');
+    expect(night).toContain('monthwait "$n" -TheaterWorldMoves');
+    expect(night.match(/^\[ \$# -gt 0 \] \|\| set -- (.*)$/m)![1].split(' ')).not.toContain('speed-worldmoves');
+  });
 });
