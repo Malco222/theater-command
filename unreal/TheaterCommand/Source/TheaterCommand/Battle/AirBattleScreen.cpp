@@ -2,6 +2,7 @@
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleState.h"
+#include "Battle/AirHand.h"
 #include "Battle/AirHudWords.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/LandLive.h"
@@ -396,6 +397,7 @@ void SAirBattleScreen::Construct(const FArguments& Args)
 	Battle = Args._Battle;
 	bClear = AAirBattle::ClearHudOn();
 	bSkyZoom = bClear && FLandLive::RuleNow(TEXT("flySkyZoom"));
+	bAllFighters = AAirBattle::AllFightersOn();
 	SetVisibility(EVisibility::Visible);
 }
 
@@ -1486,6 +1488,10 @@ void SAirBattleScreen::Do(const FString& Action)
 	{
 		Battle->TakeSquadron(FCString::Atoi(*Action.Mid(6)), false);
 	}
+	else if (Action == TEXT("fighters"))
+	{
+		Battle->TakeFighters();
+	}
 	else if (Action == TEXT("map"))
 	{
 		bMapFolded = !bMapFolded;
@@ -2044,6 +2050,11 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	else if (S.Hand.empty())
 	{
 		Lead = S.bClose ? FString() : FString(TEXT("Click a squadron, or press its number, to give it orders."));
+		// (the row "flyAllFighters": and all his fighters at once, where there are several)
+		if (bAllFighters && !S.bClose && S.Question == 0 && AirHand::Fighters(S.Show.Groups(), S.Desk.MySideIndex(), false).size() > 1)
+		{
+			Orders.Add({ TEXT("ALL FIGHTERS"), TEXT("0"), TEXT("fighters"), false });
+		}
 	}
 	else
 	{
@@ -2094,7 +2105,8 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		Orders.Add({ TEXT("BREAK OFF"), TEXT("R"), TEXT("breakoff"), false });
 	}
 	const double OrderGap = 6.0;
-	const FSlateFontInfo LeadFace = Orders.Num() > 0 ? Typed(10.0f, true) : Typed(10.0f);
+	const bool bNamed = Orders.Num() > 0 && !S.Hand.empty(); // (whose orders these are)
+	const FSlateFontInfo LeadFace = bNamed ? Typed(10.0f, true) : Typed(10.0f);
 	const double LeadW = Lead.IsEmpty() ? 0.0 : Pen.WideOf(Lead, LeadFace) + 16.0;
 	// (the rows: what goes in each, from the first)
 	TArray<TArray<FOrder>> Rows;
@@ -2122,7 +2134,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	if (!Lead.IsEmpty())
 	{
 		Pen.Fill(FootIn, RowY, LeadW, OrderH, Plate, 6);
-		Pen.Write(Lead, FootIn + 8.0, RowY + 6.0, LeadFace, Orders.Num() > 0 ? BrightBrass : Cream, 7);
+		Pen.Write(Lead, FootIn + 8.0, RowY + 6.0, LeadFace, bNamed ? BrightBrass : Cream, 7);
 	}
 	for (int32 K = 0; K < Rows.Num(); ++K)
 	{
@@ -2522,6 +2534,11 @@ bool SAirBattleScreen::ClearKey(const FKeyEvent& Event, const FAirBattleState& S
 			}
 			return true;
 		}
+	}
+	if (bAllFighters && Key == EKeys::Zero)
+	{
+		Battle->TakeFighters();
+		return true;
 	}
 	if (Key == EKeys::Tab)
 	{

@@ -97,6 +97,8 @@ private:
 	/** (Release 2, the row flySkyZoom, read as the battle opens) The map draws closer to the fight: the look it has come to,
 	 * in which battle and when, and what it is fitted to. */
 	bool bSkyZoom = false;
+	/** (Release 2, the row flyAllFighters, read as the battle opens) The key 0 takes all his fighters. */
+	bool bAllFighters = false;
 	mutable AirSkyMap::Frame MapLook;
 	mutable AirSkyMap::Aim MapAim;
 	mutable const void* MapLookOf = nullptr;

@@ -839,6 +839,11 @@ namespace
 		// No rule changes: the same orders, given sooner. Off here; -TheaterAirFirstOrders turns it on for a run, a run nobody
 		// watches too, -TheaterAirNoFirstOrders off.)
 		{ TEXT("flyFirstOrders"), TEXT("Send your fighters high from the opening film"), TEXT("In the battle in the air, the opening film has one button, SEND YOUR FIGHTERS HIGH (the U key). Press it and your fighters climb above the enemy on the way in, if there is time. From above, they dive first and hit harder. The film runs on, and nothing waits for your answer. The HIGH button in the battle says whether there is still time to climb. Off: the film has no button. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoFirstOrders"), false, TEXT("TheaterAirFirstOrders") },
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: a big raid is eleven squadrons and
+		// more, and an order for all his fighters took ten clicks with Shift held. Battle/AirHand says whom the key takes,
+		// Tools/air_screen/all_fighters.sh holds it. Only with flyClearHud on. Controls only: no rule changes. Off here;
+		// -TheaterAirAllFighters turns it on for a run, -TheaterAirNoAllFighters off.)
+		{ TEXT("flyAllFighters"), TEXT("One key for all your fighters"), TEXT("In the battle in the air, the 0 key or the button ALL FIGHTERS takes every fighter squadron of yours in hand at once, so that one order reaches them all. Press it again for only the squadrons not in a fight. Off: you take squadrons one at a time, or several with Shift held. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoAllFighters"), false, TEXT("TheaterAirAllFighters") },
 		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
 		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
 		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,

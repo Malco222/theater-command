@@ -195,6 +195,10 @@ public:
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);
+	/** (Release 2, the row flyAllFighters) All his fighter squadrons taken with the key 0; pressed again, those not in a
+	 * fight (Battle/AirHand). A squadron followed stays followed. */
+	void TakeFighters();
+	static bool AllFightersOn();
 	/** The hand emptied (Esc). */
 	void LetGoOfHand();
 	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */

@@ -137,6 +137,7 @@ namespace
 	{
 		static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 		if (Low.Len() == 1 && Low[0] >= TEXT('1') && Low[0] <= TEXT('9')) { return Numbers[Low[0] - TEXT('1')]; }
+		if (Low == TEXT("0")) { return EKeys::Zero; } // (the row "flyAllFighters")
 		if (Low == TEXT("tab")) { return EKeys::Tab; }
 		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
 		if (Low == TEXT("faster")) { return EKeys::Equals; }

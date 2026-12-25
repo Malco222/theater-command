@@ -3,13 +3,15 @@
 // its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
 // (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
 // (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
-// here is called. At the end, the word he gives in the opening film (the row flyFirstOrders).
+// here is called. With them, all his fighters taken at once (the row flyAllFighters) and, at the end, the word he gives in
+// the opening film (the row flyFirstOrders).
 
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirFirstOrders.h"
+#include "Battle/AirHand.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
@@ -58,6 +60,31 @@ void AAirBattle::TakeSquadron(int32 Id, bool bAdd)
 		{
 			RideOn(Id, Key);
 		}
+	}
+}
+
+bool AAirBattle::AllFightersOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
+}
+
+void AAirBattle::TakeFighters()
+{
+	FAirBattleState& S = *State;
+	if (S.bCard || S.bFlying || S.bReplay || S.Question != 0)
+	{
+		return;
+	}
+	const int Side = S.Desk.MySideIndex();
+	const std::vector<int> Took = AirHand::Next(S.Show.Groups(), Side, S.Hand);
+	if (!Took.empty())
+	{
+		S.Hand = Took;
+	}
+	const std::string Says = AirHand::Says(S.Show.Groups(), Side, Took);
+	if (!Says.empty())
+	{
+		Tell(FString(UTF8_TO_TCHAR(Says.c_str())));
 	}
 }
 

@@ -392,6 +392,7 @@ namespace AirHudWords
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
 			{ "close", "Your fighters stay beside the bombers and fight only what comes at them." },
 			{ "ahead", "Your fighters fly ahead of the bombers and clear the way. The bombers are more alone while they do." },
+			{ "fighters", "Take all your fighter squadrons in hand at once. Press it again for only those not in a fight." },
 			{ "hunt", "Your fighters leave the bombers and go after the enemy's fighters." },
 			{ "strafe", "Your fighters go down to the road and shoot up the column. Its guns shoot back." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },

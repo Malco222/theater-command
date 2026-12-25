@@ -16,6 +16,7 @@
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
+#include "Battle/AirHand.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/LandLive.h"
 
@@ -33,6 +34,21 @@ void AAirBattle::GiveFirstWord()
 {
 	Done.push_back(FirstWordOffered() ? "climb above them" : "no word asked");
 	State->First.Give();
+}
+
+bool AAirBattle::AllFightersOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
+}
+
+void AAirBattle::TakeFighters()
+{
+	FAirBattleState& S = *State;
+	const std::vector<int> Took = AirHand::Next(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand);
+	Done.push_back("take " + std::to_string(Took.size()) + " fighter squadrons");
+	if (!Took.empty()) S.Hand = Took;
+	S.Note = AirHand::Says(S.Show.Groups(), S.Desk.MySideIndex(), Took);
+	S.NoteAge = 0.0;
 }
 
 std::wstring FCommandLine::Given;
@@ -294,7 +310,7 @@ int main(int Argc, char** Argv)
 	for (const std::string& Key : Parts(Asked["press"]))
 	{
 		FKeyEvent Event;
-		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "2", EKeys::Two }, { "3", EKeys::Three }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen },
+		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "0", EKeys::Zero }, { "1", EKeys::One }, { "2", EKeys::Two }, { "3", EKeys::Three }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen },
 			{ "plus", EKeys::Equals }, { "esc", EKeys::Escape }, { "tab", EKeys::Tab }, { "c", EKeys::C }, { "h", EKeys::H }, { "r", EKeys::R }, { "j", EKeys::J }, { "left", EKeys::Left },
 			{ "l", EKeys::L }, { "b", EKeys::B }, { "g", EKeys::G }, { "t", EKeys::T }, { "f", EKeys::F }, { "w", EKeys::W }, { "a", EKeys::A }, { "right", EKeys::Right }, { "up", EKeys::Up }, { "u", EKeys::U } };
 		const auto It = Keys.find(Key);
