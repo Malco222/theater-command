@@ -1286,8 +1286,8 @@ int main(int Argc, char** Argv)
 	// "sealight=1": the sea's light on her and the wet along her waterline, the row "shipsealight"; "seanow=" the second of it.
 	const float SeaLit = static_cast<float>(Ask.Of("sealight", 0.0)), SeaNow = static_cast<float>(Ask.Of("seanow", 3.0));
 	// The ship, over the water she stands before (each point's own light). "shadows=1": and the shadows of the ship asked for and
-	// of her men on them both, the sun's own view of them on a square of 4,096 points.
-	constexpr int SunSide = 4096;
+	// of her men on them both, the sun's own view of them on a square of 8,192 points (a point of it is 3 cm on the longest ship).
+	constexpr int SunSide = 8192;
 	struct SunsView
 	{
 		std::vector<float> Near;
@@ -1361,8 +1361,10 @@ int main(int Argc, char** Argv)
 	auto Sunlit = [&](const float3& At, const float3& N)
 	{
 		if (!Shade.bOn) { return 1.0f; }
-		// (a little off the plate it lies on, so that a plate does not shade itself)
-		const float3 P = At + N * 0.05f;
+		// (a little off the plate it lies on, so that a plate does not shade itself: the further, the more it slants from the sun,
+		// for there the points asked round it lie deeper than it does; without that such a wall shows stripes and rows of dashes)
+		const float Face = N.x * Sun.x + N.y * Sun.y + N.z * Sun.z;
+		const float3 P = At + N * (0.02f + 2.9f / Shade.Per * std::sqrt(std::max(0.0f, 1.0f - Face * Face)));
 		const float X = (P.x * Shade.A.x + P.y * Shade.A.y + P.z * Shade.A.z - Shade.X0) * Shade.Per, Y = (P.x * Shade.B.x + P.y * Shade.B.y + P.z * Shade.B.z - Shade.Y0) * Shade.Per;
 		const float Deep = P.x * Sun.x + P.y * Sun.y + P.z * Sun.z + 0.06f;
 		float Lit2 = 0.0f;
