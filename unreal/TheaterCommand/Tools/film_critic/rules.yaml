@@ -1297,10 +1297,13 @@ rules:
       said: "seen: a sinking U-boat's black smoke ends on a ruled straight line at the horizon"
       also:
         - {who: Mac update manager, when: "2026-12-24 08:31Z", said: "seen (Samar): the new smoke is too black and breaks into hard, separate dark balls from far off"}
-    tags: [sea-battle, sea-close, land-vehicles, land-village, land-fall, air-bombs, map-raid, map-city]
+        - {who: film critic, when: "2026-12-25 17:50Z", said: "seen (Midway, the Mac's stills t-106 and t-218): trails of smoke behind aircraft end in a square cut in mid-air, or have a clean gap with two square ends; two streaks of funnel smoke at sea begin in empty air"}
+    tags: [sea-battle, sea-close, land-vehicles, land-village, land-fall, air-battle, air-chase, air-bombs, map-raid, map-city]
     picture: >
-      Is there a column of smoke? Does it thin and fade out softly at its edges and top? FAIL if any smoke ends on a
-      sharp straight edge or line (for example cut off flat along the horizon). CAN'T TELL if there is no smoke.
+      Is there a column or a trail of smoke? Does it thin and fade out softly at its edges and its ends? FAIL if any smoke
+      ends on a sharp straight edge or line (cut off flat along the horizon, or a trail behind an aircraft that stops in a
+      square end or has a clean gap in it), or if it begins in empty air away from anything that could make it. A trail
+      that runs out of the picture's edge is no fault. CAN'T TELL if there is no smoke.
     owner: effects
     weight: normal
     known: open
@@ -3306,3 +3309,119 @@ rules:
     weight: normal
     known: fixed
     known_note: "fixed (6ad87c8c): a regression check"
+
+  # ---------------------------------------------------------------- the critic's own finds in the Mac's stills of 25 December
+
+  - id: far-water-never-over-smoke
+    title: Water far off never shines through smoke in front
+    words: >
+      What is nearer hides what is farther: the foam, wake or splash of a ship behind never shows on top of the smoke, the
+      fire or the ship in front of it.
+    from:
+      who: film critic
+      when: "2026-12-25 17:50Z"
+      said: "seen (sea battles, four of the Mac's stills): the white foam of a ship behind lies over the near ship's fire and black smoke, like a white bar across both"
+    tags: [sea-battle, sea-close, air-bombs]
+    picture: >
+      Is there thick smoke or fire in front of the sea? If so, is the water behind it hidden by it? FAIL if white foam, a
+      wake or a bow wave lies on top of thick dark smoke or flames that stand nearer to the camera than that water. Thin
+      smoke may let the sea show through evenly: that is no fault. CAN'T TELL if no smoke stands before the sea.
+    owner: navy
+    weight: high
+    known: open
+    known_note: "the cause was read in SeaBattle.cpp on 25 Dec (the foam's sheet has no sort priority) and sent to the sea thread"
+
+  - id: map-places-stand-on-land
+    title: Towns, airfields and yards stand on their own ground
+    words: >
+      On the campaign map every town, airfield, factory and yard stands whole on dry level ground of its own: not over the
+      sea, not sunk in a hill, and never on top of another. A shipyard alone may reach into the water.
+    from:
+      who: film critic
+      when: "2026-12-25 17:50Z"
+      said: "seen (the Mac's map stills): a shipyard on top of an airfield south of London and near Rome, Kent's airfield hanging over the sea, the airfield north of Rome half buried, houses of Rome and Maldonado standing in the water"
+    tags: [map, map-city, map-army, map-raid]
+    picture: >
+      Look at each airfield, shipyard, factory and block of houses near the camera. Does it stand whole on land, on ground of
+      its own? FAIL if an airfield or houses reach out over the sea, if one is partly sunk in a hill, or if two of them lie
+      on top of each other. A shipyard's or harbor's slips and quays may reach into the water. CAN'T TELL if none is near
+      enough to see. Say which town it is by.
+    owner: map
+    weight: high
+    known: open
+
+  - id: fire-light-stays-near-the-fire
+    title: A fire lights what is near it, no more
+    words: >
+      At night a fire throws a warm light on the walls and smoke close to it, which fades within a few blocks; the city,
+      its fields and its rivers keep their own night colors.
+    from:
+      who: film critic
+      when: "2026-12-25 17:50Z"
+      said: "seen (the Mac's map still of Berlin at night): one fire paints the whole city and its fields flat red, and the flames look green against it"
+    tags: [map-night, map-raid, map-city]
+    picture: >
+      Is it night, with something burning? If so, does the fire's light fade softly within a few blocks of the flames, with
+      the rest of the city in its own dark colors? FAIL if one fire turns a whole city or the fields round it flat red or
+      orange, or if the flames themselves look green or dull beside their own glow. CAN'T TELL by day or without a fire.
+    owner: map
+    weight: normal
+    known: open
+
+  - id: screen-never-contradicts-itself
+    title: Two places on the screen never say opposite things
+    words: >
+      Everything the screen says about one unit, one battle or one moment agrees: the same squadron has the same number of
+      aircraft in every place, a unit's card says what the message about it says, a word under the clock cannot be read as
+      the result, and a bar beside a loss is filled for what was lost.
+    from:
+      who: film critic
+      when: "2026-12-25 17:50Z"
+      said: "seen (the Mac's stills): 'Aircraft 1 of 9' beside '22 aircraft' for one squadron; bars beside MEN LOST filled for what is left; 'has gone to ground' beside a card that says ADVANCING; HELD under the clock beside A NARROW DEFEAT"
+      also:
+        - {who: Brian, when: "2026-11-22 04:14Z", said: "I want it to reflect the actual number of units each side is bringing to the fight"}
+    tags: [ui, air-battle, air-chase, land-deploy, land-advance, air-after-card, land-after-card, sea-after-card]
+    picture: >
+      Read all the words and numbers. Is there anything (a unit, a loss, a result) that the screen tells about in two
+      places? Do the two agree? FAIL if two numbers for the same thing differ, if a card and a message say opposite things
+      about the same unit at the same time, or if a bar beside a loss is long where the loss is small. Quote both places.
+      Messages are a log, so an older line may be out of date: fail those only when the line is the newest one. CAN'T TELL
+      if nothing is said twice.
+    owner: ui
+    weight: high
+    known: open
+
+  - id: units-have-their-own-names
+    title: No two units share a name
+    words: >
+      Every unit on the field has a name of its own among its side's units, on its sign, its card and the map.
+    from:
+      who: film critic
+      when: "2026-12-25 17:50Z"
+      said: "seen (Tula, the Mac's general view): two enemy units far apart are both called TULA GUARD"
+    tags: [land-opening, land-deploy, land-advance]
+    picture: >
+      Read the signs over the units. Does each unit of one side have a name of its own? FAIL if two separate units of the
+      same side carry exactly the same name in one picture. The two sides may each have a 1st Artillery: that is no fault.
+      CAN'T TELL if fewer than two signs of one side can be read.
+    owner: ui
+    weight: normal
+    known: open
+
+  - id: open-hatches-are-open
+    title: Under an open hatch there is a hole
+    words: >
+      Where a hatch, door or lid stands open there is a dark opening behind it, or a man in it: never the same solid
+      surface as when it is shut.
+    from:
+      who: film critic
+      when: "2026-12-25 17:50Z"
+      said: "seen (film shots at Prokhorovka and Orel): turret hatch lids stand open over a flat disc or solid roof, on two T-34s and a German tank"
+    tags: [land-vehicles]
+    picture: >
+      Is a tank or vehicle close enough to see a hatch lid or door that stands open? If so, is there a dark opening (or a
+      man) where it was? FAIL if there is only solid surface under or behind an open lid. CAN'T TELL if none stands open or
+      the opening is not in view.
+    owner: models
+    weight: normal
+    known: open
