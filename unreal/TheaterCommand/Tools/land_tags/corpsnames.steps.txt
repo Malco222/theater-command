@@ -1,4 +1,5 @@
-# One name for each corps in a big battle (row corpsnames, OFF in the ship list until Brian's yes; asked 25 December 2026).
+# One name for each corps in a big battle (row corpsnames, ON in the ship list for the update after 26 December's by
+# Brian's pick "One tag per corps", 25 December 2026 23:26Z: only if it looks right and battles stay smooth on the Mac).
 # In the practice battle, which opens from the front door without a campaign: there the enemy has 14 units and folds, the
 # player's own 11 are too few and keep every name (a side folds from 13 units up).
 # Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with

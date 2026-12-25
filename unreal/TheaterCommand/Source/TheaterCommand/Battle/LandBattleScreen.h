@@ -143,6 +143,11 @@ private:
 	/** His cards' row, scrolled (the first card shown) where more units than fit: the row never wraps (the UI director,
 	 * 22 November 18:26Z); kept in range by the painting. */
 	mutable int32 CardFirst = 0;
+	/** How many cards an arrow turns the row (one; a row full on the plainer screen where the army fills more than two
+	 * rows), and the mark of the units in hand when the row was last painted (-1 none), so that a change of them can
+	 * bring a card into view once: both set by the painting. */
+	mutable int32 CardStep = 1;
+	mutable int32 CardHand = -1;
 	/** The clock's and the camera's buttons (PAUSE, x1, x2, x4, FILM) stand in the top bar beside the clock where it has
 	 * the room, else at the foot's right end: worked out each frame before his screen is painted. */
 	mutable bool bControlsOnTop = false;

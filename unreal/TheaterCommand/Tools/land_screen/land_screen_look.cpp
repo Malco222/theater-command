@@ -5,6 +5,7 @@
 // game's. The last lines printed say where the screen's own buttons run over one another or off the screen.
 // Usage: land_screen_look <battle folder> <widths> <out.txt> key=value ...
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
+//   ties=<key>:<block>.<block>/<key>:<block> (those blocks tied to that number key, his hand left as it was),
 //   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
 //   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
 //   the pointer, laid at x, y>, tip=<0 to 6, 7 with the rule nextmoment: a new general's staff note of that number up; its
@@ -205,6 +206,23 @@ int main(int Argc, char** Argv)
 	const size_t Hand = static_cast<size_t>(Num("hand", 0.0));
 	if (Hand > 0) Clip.Choose(std::vector<int>(Mine.begin(), Mine.begin() + static_cast<std::ptrdiff_t>(std::min(Hand, Mine.size()))), false);
 	if (Asked.count("tie")) Clip.Tie(1);
+	// (ties=<key>:<block>.<block>/<key>:<block>...: those blocks tied to that number key, his hand left as it was)
+	if (Asked.count("ties"))
+	{
+		const std::vector<int> Held = Clip.Chosen();
+		std::stringstream Each(Asked["ties"]);
+		for (std::string One; std::getline(Each, One, '/');)
+		{
+			const size_t Colon = One.find(':');
+			if (Colon == std::string::npos) continue;
+			std::vector<int> Blocks;
+			std::stringstream Ids(One.substr(Colon + 1));
+			for (std::string Id; std::getline(Ids, Id, '.');) if (!Id.empty()) Blocks.push_back(std::atoi(Id.c_str()));
+			Clip.Choose(Blocks, false);
+			Clip.Tie(std::atoi(One.substr(0, Colon).c_str()));
+		}
+		Clip.Choose(Held, false);
+	}
 	Clip.Update(S.Rec, At);
 	S.Desk.Begin(S.Rec, S.Rec.Me == 1 ? 1 : 0);
 	for (double T = std::max(0.0, At - 20.0); T < At; T += 0.25) S.Desk.Update(T, 0.25);

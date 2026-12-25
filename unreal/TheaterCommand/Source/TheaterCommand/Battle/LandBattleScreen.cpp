@@ -2383,6 +2383,9 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		FString Name, Count;
 		double NameW = 0.0, Wide = 0.0, Str = 0.0, Mor = 1.0;
 		bool bHis = true, bKnown = false;
+		// (the number key every unit under it is tied to, 0 where none is, they differ, or the row "groups" is off: its
+		// chip stands before the corps' name as before a unit's, so a corps he tied still says which key takes it)
+		int Group = 0;
 	};
 	std::vector<FCorpsPlate> CorpsPlates;
 	auto MarkOf = [&G](int Block) -> const FLandGeneralShown::Mark*
@@ -2423,13 +2426,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					P.Name = Wide(LandFold::Brief(C.Parent)).ToUpper() + (C.bTeams ? TEXT(" TEAMS") : TEXT(""));
 					P.Count = FString::FromInt(static_cast<int32>(C.Blocks.size()));
 					P.NameW = WideOf(P.Name, Typed(11.0f, true, 0));
-					P.Wide = P.NameW + 12.0 + DrawChip(P.Count, Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
-					int32 Known = 0;
+					int32 Known = 0, Seen = 0;
 					double Least = 1.0;
 					for (const int Block : C.Blocks)
 					{
 						if (const LandCommand::Tag* One = Clip.TagOf(Block))
 						{
+							P.Group = !C.bMine || !bGroupKeys ? 0 : Seen == 0 ? One->Group : P.Group == One->Group ? P.Group : 0;
+							++Seen;
 							P.bHis = P.bHis && HisOwn(*One);
 							if (One->bKnown)
 							{
@@ -2442,6 +2446,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					P.bKnown = Known > 0;
 					P.Str = Known > 0 ? P.Str / Known : 0.0;
 					P.Mor = Least;
+					P.Wide = (P.Group > 0 ? 19.0 : 0.0) + P.NameW + 12.0 + DrawChip(P.Count, Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
 					CorpsPlates.push_back(P);
 					Each.push_back({ C.Id, C.X - P.Wide * 0.5, C.Y - 12.0, P.Wide, 24.0, C.bMine });
 				}
@@ -2634,8 +2639,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Fill(TX - 2.0, TY - 2.0, TW + 4.0, TH + 4.0 + 4.0, BrightBrass, 4);
 		}
 		Fill(TX, TY, TW, TH, bFoe ? Slate : bClear && P.bHis ? Brass : Paper, 5);
-		Write(P.Name, TX + 6.0, TY + 2.0, Typed(11.0f, true, 0), bFoe ? Cream : DeskInk, 6);
-		DrawChip(P.Count, Leather, Cream, -1.0, TX + P.NameW + 12.0, TY, TH, true, 6);
+		const double TiedW = P.Group > 0 ? 19.0 : 0.0;
+		if (TiedW > 0.0)
+		{
+			TiedChip(P.Group, TX + 4.0, TY + 2.5, 6);
+		}
+		Write(P.Name, TX + 6.0 + TiedW, TY + 2.0, Typed(11.0f, true, 0), bFoe ? Cream : DeskInk, 6);
+		DrawChip(P.Count, Leather, Cream, -1.0, TX + TiedW + P.NameW + 12.0, TY, TH, true, 6);
 		if (P.bKnown)
 		{
 			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
@@ -3090,6 +3100,31 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Fit = FMath::Max(1, static_cast<int32>((Room + CardGap) / (CW + CardGap)));
 			First = FMath::Clamp(CardFirst, 0, Count - Fit);
 		}
+		// (the plainer screen in a big battle, release 2: at Voronezh, a campaign battle of 68 units drawn in the cloud on
+		// 25 December 2026, eight cards are in view, the arrows turned the row one card at a press, sixty presses to its
+		// end, and a unit taken in hand on the field kept its card out of sight. An army of more than two rows full is
+		// turned a row at a press; and when the units in hand change and none of them has its card in view, the row turns
+		// so that it begins with the first of them. Only then: the arrows still turn the row freely while he holds a unit.)
+		CardStep = bClear && bScroll && Count > 2 * Fit ? Fit : 1;
+		{
+			int32 HandFirst = -1, HandCount = 0;
+			bool bHandInView = false;
+			for (int32 K = 0; K < Count; ++K)
+			{
+				if (Mine[K]->bChosen)
+				{
+					HandFirst = HandFirst < 0 ? K : HandFirst;
+					++HandCount;
+					bHandInView = bHandInView || (K >= First && K < First + Fit);
+				}
+			}
+			const int32 HandMark = HandFirst < 0 ? -1 : Mine[HandFirst]->Block * 1000 + HandCount;
+			if (bClear && bScroll && HandMark != CardHand && HandFirst >= 0 && !bHandInView)
+			{
+				First = FMath::Clamp(HandFirst, 0, Count - Fit);
+			}
+			CardHand = HandMark;
+		}
 		CardFirst = First;
 		// (the UI director, 20:52Z: line 1 the full name alone, bold at about 13 px as Brian sees it; line 2 the kind word at
 		// about 12, and at its right the command chip and at most one mark of how it stands)
@@ -3223,7 +3258,28 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				KitSign(KindSign(T), Right - 17.0, LineY, 17.0, bGone ? Muted : InkSoft, 14);
 				Right -= 18.0;
 			}
-			if (!OwnerWords.IsEmpty() || Air >= 0.0)
+			// (the plainer screen's narrow cards: an order's time on the air and the chip of how the unit stands do not both
+			// fit on line 2, and the chip ran out of its card over its neighbour's (Volhynia, June 1944: LOSING beside
+			// "1:19", drawn in the cloud 25 December 2026). The chip is the news: the time gives way and the radio's sign
+			// alone, on a narrow chip of its own, says an order is on its way (LOSING and SHAKEN leave it just room on a
+			// card of eight to the page); where even the sign has no room beside the chip, the sign goes too.)
+			int32 AirShown = 2;
+			if (bClear && Air >= 0.0 && !StateWords.IsEmpty())
+			{
+				const double StateNeeds = StateWords.StartsWith(TEXT("HELP IN ")) ? 15.0 + WideOf(StateWords.RightChop(8), ChipFace) + 8.0
+					: DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, ChipH, false, 0);
+				if (DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, ChipH, false, 0) + 4.0 + StateNeeds > Right - (X + 6.0))
+				{
+					AirShown = 17.0 + 2.0 + StateNeeds <= Right - (X + 4.0) ? 1 : 0;
+				}
+			}
+			if (AirShown == 1)
+			{
+				Fill(Right - 17.0, LineY, 17.0, ChipH, OwnerPaper, 14);
+				RadioSign(Right - 15.0, LineY + (ChipH - 13.0) * 0.5, 13.0, OwnerInk, 15);
+				Right -= 19.0;
+			}
+			else if (AirShown == 2 && (!OwnerWords.IsEmpty() || Air >= 0.0))
 			{
 				const double OwnerW = DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, ChipH, false, 0);
 				DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, Right - OwnerW, LineY, ChipH, true, 14);
@@ -3613,7 +3669,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const FSlateFontInfo NameFace = Typed(11.0f, true, 30), SaidFace = Serif(TEXT("Regular"), 13.0f);
 		FString Head;
 		TArray<FString> Names, Mens;
-		double NamesW = 0.0, MensW = 0.0;
+		// (each unit's number key before its name, where any of them is tied: a corps tied only in part, or to two keys,
+		// carries no chip on its plate and says here which of its units are whose)
+		TArray<int32> Keys;
+		double NamesW = 0.0, MensW = 0.0, KeysW = 0.0;
 		for (const int Block : Box.Blocks)
 		{
 			const LandCommand::Tag* T = Clip.TagOf(Block);
@@ -3621,6 +3680,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			{
 				continue;
 			}
+			Keys.Add(Box.bMine && bGroupKeys ? T->Group : 0);
+			KeysW = Keys.Last() > 0 ? 20.0 : KeysW;
 			Head = Head.IsEmpty() ? Wide(T->Parent).ToUpper() : Head;
 			const int Men = T->Men >= 0 ? T->Men : T->Men0;
 			// (about: to the hundred from a thousand up, else to the ten, as on a unit's own plate)
@@ -3631,7 +3692,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			MensW = FMath::Max(MensW, WideOf(Mens.Last(), SaidFace));
 		}
 		const FString Does = Box.bMine ? FString(TEXT("Click: take them all in hand. Twice: go there.")) : FString();
-		const double PW = FMath::Max3(WideOf(Head, NameFace), NamesW + (MensW > 0.0 ? 18.0 + MensW : 0.0), WideOf(Does, SaidFace)) + 20.0;
+		const double PW = FMath::Max3(WideOf(Head, NameFace), KeysW + NamesW + (MensW > 0.0 ? 18.0 + MensW : 0.0), WideOf(Does, SaidFace)) + 20.0;
 		const double PH = 26.0 + 19.0 * Names.Num() + (Does.IsEmpty() ? 0.0 : 23.0);
 		const double BL = Box.Rect.Left, BT = Box.Rect.Top, BR = Box.Rect.Right, BB = Box.Rect.Bottom;
 		double PX = (BL + BR) * 0.5 - PW * 0.5, PY = BT - PH - 6.0;
@@ -3659,7 +3720,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		Write(Head, PX + 10.0, PY + 5.0, NameFace, Box.bMine ? DeskInk : Slate, 32);
 		for (int32 K = 0; K < Names.Num(); ++K)
 		{
-			Write(Names[K], PX + 10.0, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
+			if (Keys[K] > 0)
+			{
+				TiedChip(Keys[K], PX + 10.0, PY + 25.0 + 19.0 * K, 32);
+			}
+			Write(Names[K], PX + 10.0 + KeysW, PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
 			Write(Mens[K], PX + PW - 10.0 - WideOf(Mens[K], SaidFace), PY + 24.0 + 19.0 * K, SaidFace, InkSoft, 32);
 		}
 		if (!Does.IsEmpty())
@@ -4750,8 +4815,9 @@ void SLandBattleScreen::Do(const FString& Action)
 	}
 	else if (Action == TEXT("cards:next") || Action == TEXT("cards:back"))
 	{
-		// (the card row scrolled a card at a time; the painting keeps it in range)
-		CardFirst = FMath::Max(0, CardFirst + (Action == TEXT("cards:next") ? 1 : -1));
+		// (the card row scrolled a card at a time, or a row at a time on the plainer screen where the army fills more than
+		// two rows (CardStep, set by the painting); the painting keeps it in range)
+		CardFirst = FMath::Max(0, CardFirst + (Action == TEXT("cards:next") ? CardStep : -CardStep));
 	}
 	else if (Action.StartsWith(TEXT("pick:")))
 	{
