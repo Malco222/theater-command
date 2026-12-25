@@ -4976,13 +4976,13 @@ SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at on
 
 
 def _ship_steel_text():
-    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, its words for what it hands back turned into the
-    shader's, and what gives it one point of one ship."""
+    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl and Battle/ShipPlateInk.inl, their words for what they
+    hand back turned into the shader's, and what gives them one point of one ship."""
     import re
-    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl"))
+    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl"))
     left = re.search(r"SG_\w+.{0,40}", ink)
     if left:
-        raise RuntimeError("Battle/ShipGritInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
+        raise RuntimeError("Battle/ShipGritInk.inl or ShipPlateInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
     return ink + """
 // (the glue: one point of one ship. SgMark is ShipGritCore::MarkOf's: her piece's number over the point's kind, and how high
 // the piece's own middle stands. The game's ships lie with their bows toward -X and their right hands at -Y.)
@@ -4997,6 +4997,16 @@ float SgPixel = max(length(ddx(SgWhere)), length(ddy(SgWhere))) / SgUnits;
 float3 SgEnd;
 float3 SgBend;
 float3 SgOut = Grit.Steel(SgAt, SgFace, pow(max(SgMesh.xyz, 0.0f), 2.2f), SgKind, SgPixel, SgHer, SgStrong, SgEnd, SgBend);
+// (how she is plated, on clean paint: the row "shipplates", none by itself; asked how fine a point of the picture is along each
+// of her own three ways, since her side is mostly seen aslant and a lap along it shows long after a joint across it has gone)
+float3 SgRight = ddx(SgPlace) / SgUnits;
+float3 SgDown = ddy(SgPlace) / SgUnits;
+if (SgPlates.x > 0.0f && SgPixel < 12.0f)
+{
+ShipPlateFns SgPlating;
+SgOut = SgPlating.Plated(SgAt, SgFace, max(sqrt(SgRight * SgRight + SgDown * SgDown), 0.1f * SgPixel), SgOut, SgKind, SgPiece, SgHer, SgPlates.x, SgPlates.y, SgPlates.z, SgPlates.w,
+	SgStrakes.x, SgStrakes.y, SgStrakes.z, SgStrakes.w, SgEnd, SgBend);
+}
 float3 SgLeant = SgFace + SgBend;
 SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
 SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
@@ -5022,8 +5032,9 @@ def build_ship_steel():
     hold: plates and seams, rust, grime, salt, wet and a deck's planks, by where the pixel lies on her at rest, so that it
     goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
     how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
-    marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. The cloud's painter
-    (Tools/ship_grit/look.cpp) compiles the same text."""
+    marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. "Plates" and "Strakes" are
+    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. The
+    cloud's painter (Tools/ship_grit/look.cpp) compiles the same text."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_ShipSteel")
     m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
@@ -5041,6 +5052,7 @@ def build_ship_steel():
             "SgMark": node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 650, coordinate_index=0),
             "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
     # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
+    pins.update({"SgPlates": (vector(m, "Plates", (0.0, 0.0, 100.0, 0.3), -2300, 800), "RGBA"), "SgStrakes": (vector(m, "Strakes", (1.8, 0.17, 1.62, 0.17), -2300, 950), "RGBA")})
     pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
     steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
     to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -5676,7 +5688,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # row "wallwork"), the same: built once when missing; TC_REBUILD=M_LandWall after a change to Battle/LandWallInk.inl, whose
 # text its Custom node holds, to make_wall_textures.py's two pictures, to wall_work, or to M_MapSurface.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
-# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
+# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl, to Battle/ShipPlateInk.inl or to build_ship_steel.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
 for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):

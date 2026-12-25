@@ -25,7 +25,7 @@ text = room["_ship_steel_text"]()
 
 # (what each pin is handed: read from build_ship_steel's own words, so that one forgotten there fails here)
 build = taken["build_ship_steel"]
-kinds = {"SgMesh": "float4", "SgPlace": "float3", "SgFacing": "float3", "SgWhere": "float3", "SgMark": "float2", "SgHer": "float", "SgStrong": "float", "SgUnits": "float"}
+kinds = {"SgMesh": "float4", "SgPlace": "float3", "SgFacing": "float3", "SgWhere": "float3", "SgMark": "float2", "SgHer": "float", "SgStrong": "float", "SgUnits": "float", "SgPlates": "float4", "SgStrakes": "float4"}
 wired = set(re.findall(r'"(Sg\w+)":', build))
 assert 'f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0)' in build and '"RGBA") for k in range(SHIP_SCARS)' in build, "build_ship_steel wires no marks, or none that are off by themselves"
 handed = re.findall(r'\("(Steel\w+)", O\.CMOT_FLOAT3\)', build)
@@ -45,7 +45,7 @@ namespace Chip
 	}}
 	#undef out
 }}
-int main() {{ Chip::float3 A, B; return Chip::Custom({{}}, {{}}, {{}}, {{}}, {{}}, 0.0f, 1.0f, 100.0f, {"{}, " * scars}A, B).x < 0.0f; }}
+int main() {{ Chip::float3 A, B; return Chip::Custom({{}}, {{}}, {{}}, {{}}, {{}}, 0.0f, 1.0f, 100.0f, {{}}, {{}}, {"{}, " * scars}A, B).x < 0.0f; }}
 """
 folder = sys.argv[1]
 os.makedirs(folder, exist_ok=True)
