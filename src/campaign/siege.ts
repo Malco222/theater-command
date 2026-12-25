@@ -1367,10 +1367,13 @@ export function siegeView(g: Game, region: number, reach?: SeaReach): SiegeView 
   if (driveOut(g) && inside && !by) lines.push('The garrison will hold the town after the field is lost: it must then be stormed or starved out.');
   if (by) {
     const closed = ringClosed(g, r);
+    // (The campaign playtest of 25 December 2026, find 38: his own Calcutta, shut in, told him how a fleet would starve it.)
+    const his = !!g.human && allied(g, r.ctrl, g.human);
     const seas = bySea ? feedingSeas(g, r, walk).map((z) => g.seas[z].name) : [];
-    lines.push(bySea ? `Ships still reach the harbour${seas.length ? ` by ${seaWhatList(seas)}` : ''}: the town cannot be starved while they do.${byBook ? ' Food comes in across the lake as well, so closing the sea would not starve it.' : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? 'those waters' : 'that water'} to them, starts its stores running down.`}`
+    lines.push(bySea ? `Ships still reach the harbour${seas.length ? ` by ${seaWhatList(seas)}` : ''}: the town cannot be starved while they do.${byBook ? ' Food comes in across the lake as well, so closing the sea would not starve it.' : his ? ` Keep ${seas.length > 1 ? 'those waters' : 'that water'} open: once an enemy fleet can close ${seas.length > 1 ? 'them' : 'it'}, its stores start running down.`
+      : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? 'those waters' : 'that water'} to them, starts its stores running down.`}`
       : byBook ? 'Food still comes in across the lake: however close the ring, the town is not starved while no player\'s troops stand in it.'
-      : !closed ? 'The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down. Take the ground next door, or bring more troops up beside it.'
+      : !closed ? `The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down.${his ? '' : ' Take the ground next door, or bring more troops up beside it.'}`
       : left > 0 ? `Closely invested. Its stores will feed the defenders ${left === 1 ? 'one more month' : `${left} more months`}; after that they go hungry.`
       : inside ? 'Its stores are gone: the garrison is starving, and loses men and heart every month.' : 'Its stores are gone: it is about to give in.');
     // The crews' own clock, read alike by both sides and by the computer's staffs (13:05Z).

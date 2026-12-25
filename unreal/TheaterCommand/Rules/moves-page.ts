@@ -4,7 +4,7 @@
 // is on its way; who stays, and why; and where new corps are to go. The reckoning is src/campaign/reserves.ts, and every
 // order here is the march a click on the map gives. (Its other half, the walk into open ground, is moves-open.ts.)
 
-import { allied, hasRoom, headline, placeName, theName } from '../../../src/campaign/game';
+import { allied, atWar, hasRoom, headline, placeName, theName } from '../../../src/campaign/game';
 import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLine } from '../../../src/campaign/marches';
 import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
@@ -91,11 +91,14 @@ function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: {
   return lines.length ? { nat: me, title: `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} where ${n === 1 ? 'it is' : 'they are'}`, lines, buttons: [] } : null;
 }
 
-/** Whether a march under way gets nowhere as things stand: it stood still last month, or the next province on its road is full and no road leads round it. */
+/** An enemy army stands in the field there, as round a town of his: a march stops before it, and only an attack goes in. */
+const shutBy = (g: Game, me: string, id: number): boolean => g.regions[id].units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, me));
+
+/** Whether a march under way gets nowhere as things stand: it stood still last month, the enemy stands in the next province on its road, or that is full and no road leads round it. */
 function standsStill(g: Game, c: Corps, to: number): boolean {
   if ((g.flags[`marchWait:${c.id}`] ?? 0) > 0) return true;
   const next = marchState(g, c)?.road[0], full = (id: number): boolean => id !== to && !hasRoom(g, g.regions[id], c);
-  return next !== undefined && full(next) && !farGround(g, c, full).has(to);
+  return next !== undefined && (shutBy(g, c.nat, next) || (full(next) && !farGround(g, c, full).has(to)));
 }
 
 /** His marches under way, by the place they are bound for. */
@@ -107,7 +110,9 @@ function onTheRoad(g: Game, me: string, up: boolean): { rows: PageRow[]; n: numb
     // (Those that stand before a full province: no month is promised them.)
     const stand = cs.filter((c) => standsStill(g, c, to)), go = cs.filter((c) => !stand.includes(c));
     const months = Math.max(1, ...go.map((c) => marchState(g, c)?.months ?? 1)), n = cs.length, next = stand.length ? marchState(g, stand[0])?.road[0] : undefined;
-    const waits = !stand.length ? '' : `${go.length ? cap(corpsN(stand.length)) : n === 1 ? 'It' : 'They'} ${stand.length === 1 ? 'stands' : 'stand'} still at ${places(g, stand.map((c) => c.reg))}: ${next === undefined ? 'the way is closed' : `${g.regions[next].name}, next on the road, has no room`}.`;
+    // (Before a town of his the enemy stands round: an attack opens the way, not a wait. Find 38 of the playtest of 25 December 2026.)
+    const shut = next !== undefined && shutBy(g, me, next);
+    const waits = !stand.length ? '' : `${go.length ? cap(corpsN(stand.length)) : n === 1 ? 'It' : 'They'} ${stand.length === 1 ? 'stands' : 'stand'} still at ${places(g, stand.map((c) => c.reg))}: ${next === undefined ? 'the way is closed' : shut ? `the enemy stands at ${g.regions[next].name}, next on the road, and an attack must open the way` : `${g.regions[next].name}, next on the road, has no room`}.`;
     return {
       nat: g.regions[to].ctrl, title: `${g.regions[to].name}  \u00B7  ${corpsN(n)} on the road`, lines: [go.length ? `Now at ${places(g, go.map((c) => c.reg))}. ${n === 1 ? 'It is' : 'The last is'} there in ${aboutMonths(months)}.` : '', waits].filter(Boolean),
       buttons: [there(to), { label: n === 1 ? 'STOP IT' : 'STOP THEM', act: `moves:stop:${to}`, ok: up, tip: up ? `Ends ${n === 1 ? 'this march' : 'these marches'}: ${n === 1 ? 'the corps stays' : 'the corps stay'} where ${n === 1 ? 'it has' : 'they have'} got to and ${n === 1 ? 'waits' : 'wait'} for your orders.` : NOT_UP }],

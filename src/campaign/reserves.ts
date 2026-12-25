@@ -135,7 +135,7 @@ export function aimedAt(g: Game, me: string): Set<string> {
 }
 
 /** The provinces no more than COVER_FAR marches in front of a town he can least afford to lose, over his side's ground: each with the nearest of those towns. */
-function covered(g: Game, me: string): Map<number, number> {
+export function covered(g: Game, me: string): Map<number, number> {
   const out = new Map<number, number>(), towns = new Set<number>();
   const mine = (id: number): boolean => id >= 0 && !!g.regions[id] && allied(g, me, g.regions[id].ctrl);
   if (mine(g.nations[me].capital)) towns.add(g.nations[me].capital);

@@ -55,6 +55,9 @@ export function reasons(s: Game): Map<number, string> {
   return out;
 }
 
+/** The far stronger enemy a win would put them in front of (goodattacks.ts, trap): a warning on the row, and a reason to ask him only where the ground behind them would lie open too. */
+const outweighed = (s: Game, x: GoodAttack): string => `More than twice their weight of the enemy stands next door to ${s.regions[x.at].name}, and may drive them out again`;
+
 /**
  * What the place is worth, and what he takes it for: "To win: Finland's capital, 2 factories and a harbour. Your long
  * campaign asks for it." Nothing for plain ground that leads nowhere. (The playtest of 24 December 2026, the list's third
@@ -87,7 +90,7 @@ function yours(s: Game, x: GoodAttack): string {
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind ${x.bare.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;
-  if (x.trap) return `More than twice their weight of the enemy stands next door to ${s.regions[x.at].name}, and may drive them out again${x.trap.behind.length ? ` with nobody left at ${names(s, x.trap.behind)} behind them` : ''}, so it is yours to call.`;
+  if (x.trap?.behind.length) return `${outweighed(s, x)} with nobody left at ${names(s, x.trap.behind)} behind them, so it is yours to call.`;
   if (x.thin.length) return `It would leave ${names(s, x.thin)} no stronger than the enemy who would then stand beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (Math.round(x.chance * 100) < SURE * 100) return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
   if (x.dear) return 'It is dear even if it is won, so it is yours to call.';
@@ -126,11 +129,11 @@ function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | 
 }
 
 function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null): PageRow {
-  const why = yours(s, x), word = promised(s, x), cost = price(x), storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
+  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
-    lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(why ? [why] : [])],
-    tones: [...(word ? ['amber'] : []), ...(gain ? [''] : []), '', ...(cost ? ['muted'] : []), ...(big ? [''] : []), ...(why ? ['amber'] : [])],
+    lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(next ? [next] : []), ...(why ? [why] : [])],
+    tones: [...(word ? ['amber'] : []), ...(gain ? [''] : []), '', ...(cost ? ['muted'] : []), ...(big ? [''] : []), ...(next ? ['amber'] : []), ...(why ? ['amber'] : [])],
     buttons: [
       { label: storm ? 'STORM IT' : 'ATTACK', act: `strike:${storm ? 's' : 'a'}${x.at}`, ok: up, tip: up ? `${whoGoes(s, x)} The battle is decided at once, as when you leave it to your generals. ${storm ? 'To see to it on the map, press PICK UP THE ARMY and choose STORM on its card.' : 'To command it yourself, press OPEN ITS CARD.'}` : NOT_UP },
       storm ? { label: 'PICK UP THE ARMY', act: `goto:army:${from}`, ok: true, tip: `Takes the army at ${s.regions[from].name} in hand on the map.` }

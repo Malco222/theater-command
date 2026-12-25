@@ -182,6 +182,12 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
   return out.sort((a, b) => order[a.how] - order[b.how]);
 }
 
+/** The nearest army that can come to a threatened town, as a row says it (helpTo). `more`: troops of his stand in the town already. */
+export function helpWords(help: ReturnType<typeof helpTo>, more: boolean): string {
+  if (!help) return `No ${more ? 'other ' : ''}army of yours can come by road or rail.`;
+  return `Nearest ${more ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
+}
+
 /** What a threat to a goal town says: who and how far, which goal asks for it, and what of his can come. */
 export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint8Array): string {
   if (x.how === 'sea') return seaThreatWords(g, nat, x, seen);
@@ -193,8 +199,7 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
   const r = g.regions[x.region], there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length;
   // (Never the troops already on that road, whose leaving would open it wider: danger.ts says the same of the capital's.)
   const help = helpTo(g, nat, x.region, x.road ? [x.region, x.road.via] : [x.region], seen);
-  const can = !help ? `No ${there ? 'other ' : ''}army of yours can come by road or rail.` : `Nearest ${there ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
-  return `${where} ${x.town} is a town ${x.goal}, asks for. ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${can}`;
+  return `${where} ${x.town} is a town ${x.goal}, asks for. ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${helpWords(help, there > 0)}`;
 }
 
 /** The same for a town he can come to over the sea: what was seen, which goal asks for the town, who is in it, and how more can get there. */
@@ -205,7 +210,7 @@ function seaThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint8Array):
     : `${theName(g.nations[x.by], true)} took ${placeName(isle.name)} in ${turnToDate(isle.since).label}, ${isle.seas.some((z) => r.seas.includes(z)) ? 'on the same sea as' : 'one sea from'} ${x.town}.`;
   const there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length, lift = liftLeft(g, nat);
   const help = r.nb.length ? helpTo(g, nat, x.region, [x.region], seen) : null;
-  const can = help ? `Nearest ${there ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`
+  const can = help ? helpWords(help, there > 0)
     : r.port ? `More can come only by sea: ${lift ? `your ships can still carry ${lift} corps this month` : 'all your shipping is in use this month'}.` : 'No army of yours can come by road or rail.';
   return `${sign} Troops can come ashore there from the sea. ${x.town} is a town ${x.goal}, asks for. ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${can}`;
 }

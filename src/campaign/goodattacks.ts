@@ -16,8 +16,8 @@
 //
 // `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, with nobody left
 // open behind it, no front left no stronger than the enemy beside it that was the stronger before (the beaten counted where
-// they can fall back beside it), no far stronger enemy next door to the place it takes, and at no dear price. What is not
-// stays on the list with its own press, since it is his to call.
+// they can fall back beside it), no far stronger enemy next door to the place it takes with nobody left behind it to cover a
+// town he cannot afford to lose, and at no dear price. What is not stays on the list with its own press, since it is his to call.
 //
 // A corps he has given an order of his own is on nobody's list: told to hold its line or to stand, to dig in, to wait for a
 // storm, at work, on a march he sent it on himself, or off the air: an attack ends an army's radio silence, and with it the
@@ -35,6 +35,7 @@ import { marchOf, staffMarch } from './marches';
 import { FAIR, OUTWEIGHED, weight } from './openground';
 import { boundBy, vowOf } from './promised';
 import { quietArmyOf } from './radiosilence';
+import { covered } from './reserves';
 import { blocked } from './rivers';
 import { holdsLine, lullKey, standsThisMonth } from './round';
 import { inExile } from './exile';
@@ -78,7 +79,7 @@ export interface GoodAttack {
   seat?: true;
   /** Provinces where his army is the stronger today and would be no stronger than the enemy beside it with these corps gone. */
   thin: number[];
-  /** The enemy next door to the place weighs more than OUTWEIGHED times what would stand in it after a win, and may take it back. `behind`: the provinces they come from where nobody of his side would be left. */
+  /** The enemy next door to the place weighs more than OUTWEIGHED times what would stand in it after a win, and may take it back. `behind`: the provinces they come from where nobody of his side would be left, in front of a town he can least afford to lose; only then is it no sure attack. */
   trap?: { behind: number[] };
   /** A win is likely to cost DEAR men or more. */
   dear: boolean;
@@ -90,8 +91,17 @@ export interface GoodAttack {
 }
 
 /** True for a corps he has given no order of his own: only these are put into an attack for him. */
-export const unbidden = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c)
-  && (marchOf(g, c) < 0 || staffMarch(g, c)) && (!holdsLine(g, c) || g.flags[lullKey(c.id)] >> 1 === c.reg + 1);
+export const unbidden = (g: Game, c: Corps): boolean => (marchOf(g, c) < 0 || staffMarch(g, c)) && atEase(g, c);
+/** The same, his marches left aside. */
+const atEase = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c)
+  && (!holdsLine(g, c) || g.flags[lullKey(c.id)] >> 1 === c.reg + 1);
+/**
+ * A corps he sent on a march of its own that stands at the gate: the place it marches to is held or besieged by the enemy,
+ * and beside it. The attack there is what he sent it for. (Find 38 of the playtest of 25 December 2026: two corps sent to
+ * Calcutta over the sea stood still beside it, "has no room", and only once their march was ended did the list offer the
+ * town at 90 to 94%.)
+ */
+const atTheGate = (g: Game, c: Corps, to: number): boolean => marchOf(g, c) === to && g.regions[c.reg].nb.includes(to) && atEase(g, c);
 
 /** The enemy's field army in a province as his map gives it, in divisions at full strength: the middle of the staff's band where it is not all identified, and what his agents report there. */
 function shownAt(g: Game, me: string, j: number): number {
@@ -129,13 +139,17 @@ function thinned(g: Game, me: string, go: Corps[], r: Region, seen: Uint8Array):
  * Whether a win would only put this force in front of a far stronger enemy: what openground.ts asks of ground nobody holds,
  * asked of ground he fights for. (Find 36 of the playtest of 25 December 2026: September 1940, "ATTACK MERSA MATRUH, about
  * 90%", 1.1 divisions from El Alamein with 6.1 Italian ones at Sidi Barrani beside it. The month after, Matruh and El Alamein
- * were both Italian, 4 wars of 4, and nobody stood before Cairo.)
+ * were both Italian, 4 wars of 4, and nobody stood before Cairo.) On a long front it is a word of warning and no more: of 33
+ * such attacks in 30 wars of eight months, the place was held three months later about as often as after any other win. What
+ * loses more than the place is a town behind it that nobody was left to cover. (Germany in Libya, late 1942, with such attacks
+ * from any empty ground left to the player: 312 and 310 provinces after eight months, against 331 and 320.)
  */
 function trapAt(g: Game, me: string, go: Corps[], r: Region, seen: Uint8Array): GoodAttack['trap'] {
   const inside = new Set([...followers(g, go, r), ...r.units.filter((u) => !u.dead && allied(g, u.nat, me))]);
   const near = r.nb.reduce((sum, j) => sum + (seen[j] ? shownAt(g, me, j) : 0), 0);
   if (near <= OUTWEIGHED * weight(g, [...inside])) return undefined;
-  return { behind: fromOf(go).filter((id) => !g.regions[id].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !inside.has(u))) };
+  const front = covered(g, me);
+  return { behind: fromOf(go).filter((id) => front.has(id) && !g.regions[id].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !inside.has(u))) };
 }
 /** The fewest of these corps that together weigh `want`, and of those the lightest: one that will do, or the heaviest and then again. */
 function leastOf(g: Game, cs: Corps[], want: number): Corps[] {
@@ -198,7 +212,7 @@ function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook,
     what, at, corps: go.map((c) => c.id), from: fromOf(go), guard, chance: look.chance, lo, hi, foes,
     won: look.cost.won?.ours ?? null, lost: look.cost.lost?.ours ?? null, bare, round, thin, ...(trap ? { trap } : {}), dear, report,
     // (Read in whole percents, as the page prints it: "about 70%" never stands over "under 70%".)
-    sure: Math.round(look.chance * 100) >= SURE * 100 && lo >= SURE_LOW && !report && !bare.length && !round.length && !thin.length && !trap && !dear,
+    sure: Math.round(look.chance * 100) >= SURE * 100 && lo >= SURE_LOW && !report && !bare.length && !round.length && !thin.length && !trap?.behind.length && !dear,
   };
 }
 
@@ -268,18 +282,19 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length) return [];
   ensureSupply(g);
   // (Troops he promised an ally at a place attack no other from there: promised.ts. A town they stand round themselves they may storm.)
-  const sworn = boundBy(g), own = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me && unbidden(g, c));
+  const sworn = boundBy(g), army = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me), own = army.filter((c) => unbidden(g, c));
   const beside = new Set<number>(), rings = new Set<number>();
   for (const c of own) {
     if (c.ap > 0 && !sworn.has(c.id)) for (const j of g.regions[c.reg].nb) beside.add(j);
     if (!c.town && atWar(g, me, g.regions[c.reg].ctrl)) rings.add(c.reg);
   }
+  for (const c of army) { const to = c.ap > 0 && !sworn.has(c.id) ? marchOf(g, c) : -1; if (to >= 0 && atTheGate(g, c, to)) beside.add(to); }
   type Goal = { key: string; r: Region; with: Corps[]; by: (cs: Corps[]) => GoodAttack | null };
   const goals: Goal[] = [];
   for (const j of beside) {
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
-    const can = candidates(g, r).filter((c) => unbidden(g, c) && !sworn.has(c.id) && !blocked(g, c, r));
+    const can = candidates(g, r).filter((c) => (unbidden(g, c) || atTheGate(g, c, j)) && !sworn.has(c.id) && !blocked(g, c, r));
     if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => attackBy(g, me, cs, r, seen) });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });

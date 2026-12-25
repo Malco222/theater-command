@@ -194,7 +194,7 @@ describe('what the list never touches', () => {
     const near = (g: Game, x: GoodAttack): number => g.regions[x.at].nb.reduce((n, j) => n + shown(g, j), 0);
     for (const name of [SOV, GER]) {
       const g = open(name);
-      for (const x of attacksNow(g)) if (x.what === 'attack') expect([x.at, !!x.trap && x.sure, near(g, x) > OUTWEIGHED * stand(g, x) + 0.01]).toEqual([x.at, false, !!x.trap]);
+      for (const x of attacksNow(g)) if (x.what === 'attack') expect([x.at, !!x.trap?.behind.length && x.sure, near(g, x) > OUTWEIGHED * stand(g, x) + 0.01]).toEqual([x.at, false, !!x.trap]);
     }
     // Two worn Italian corps at Mersa Matruh, and the two British ones of El Alamein: a safe attack while nobody stands behind it.
     const matruh = (host: number): { x: GoodAttack; press: string[]; line: string } => {
@@ -220,14 +220,12 @@ describe('what the list never touches', () => {
     const g = game(), latvia = attacksNow(g).find((x) => g.regions[x.at].name === 'Latvia')!;
     expect(Math.round(latvia.chance * 100)).toBeGreaterThanOrEqual(SURE * 100);
     expect([latvia.dear, latvia.sure]).toEqual([true, false]);
-    const line = (): string => attacks(page())!.rows.find((r) => r.title.startsWith('Latvia'))!.lines.at(-1)!;
-    // (With two reasons the row has the graver one: here a stronger enemy next door as well.)
-    expect(line()).toBe('More than twice their weight of the enemy stands next door to Latvia, and may drive them out again, so it is yours to call.');
-    const near = new Set(g.regions[latvia.at].nb.flatMap((j) => g.regions[j].units).filter((c) => c.nat === 'SOV').map((c) => c.id));
-    g.corps = g.corps.filter((c) => !near.has(c.id));
-    for (const j of g.regions[latvia.at].nb) g.regions[j].units = g.regions[j].units.filter((c) => !near.has(c.id));
-    TC().load(saveGame(g)); TC().r2Ship(SHIP);
-    expect(line()).toBe('It is dear even if it is won, so it is yours to call.');
+    // (A far stronger enemy next door as well: a warning above the reason, since somebody of his is left behind them.)
+    const row = attacks(page())!.rows.find((r) => r.title.startsWith('Latvia'))!;
+    expect(latvia.trap).toEqual({ behind: [] });
+    expect(row.lines.slice(-2)).toEqual(['More than twice their weight of the enemy stands next door to Latvia, and may drive them out again.', 'It is dear even if it is won, so it is yours to call.']);
+    expect(row.tones!.slice(-2)).toEqual(['amber', 'amber']);
+    expect(row.tones!.length).toBe(row.lines.length);
   });
 });
 
