@@ -396,6 +396,18 @@ class APlayerController;
  *                         (Campaign/CampaignPiecesSpread.cpp, AArmyPiece::StandFor). 0: all in the frame that lays the
  *                         war, as before. The same pieces, to the point, either way: Tools/pieces_spread. In the speed
  *                         log BuildPiece is one piece made, whichever way, and KeepPieces the frames after.
+ *   tc.Speed.KeepShips    0 (default, until the Mac has timed it; 25 December 2026). A fleet's piece shows three ships at
+ *                         the most, however many it has, and they are nearly all of what it costs: 43,000 to 240,000
+ *                         points, 4 to 20 ms in the cloud where an army of the old look takes 2. All of them were made
+ *                         again whenever anything on its plate changed. On the whole world 16 or so of 35 fleets are made
+ *                         again at a month's end; in 8 to 11 of those the very same ships stood there before, and in 3
+ *                         to 5 more nothing but the wake came or went. With the switch on those ships stay
+ *                         (AArmyPiece::ShipsAsked says what they were built from), and the wake lies in a plain mesh of
+ *                         its own beside them (AArmyPiece::WakeBody), so that it can come and go, and so that a fleet's
+ *                         ships are a still model at sea too, not handed to the draw thread afresh every frame. 0: as
+ *                         before. The same picture either way, but that the see-through wake is put in order among
+ *                         other see-through things by its own middle, a few units from where the two together had
+ *                         theirs. Tools/pieces_spread proves the rest to the point.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -793,6 +805,7 @@ namespace TheaterSpeed
 	bool PieceShade(); // (tc.Speed.PieceShade) a piece's model made again keeps the shadow the table gave the piece: false throws one until the eye has been close, as before
 	bool PieceStill(); // (tc.Speed.PieceStill) a piece's body without a wake is a still model: false a plain procedural mesh, as before
 	double PiecesSpread(); // (tc.Speed.PiecesSpread) the ms a frame new models of armies and fleets nobody can see may take: 0 all in the frame that lays the war, as before
+	bool KeepShips(); // (tc.Speed.KeepShips) a fleet made again keeps the ships that stand there where they are the ones it asks for: false all of it made again, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool HandAhead(); // (tc.Speed.HandAhead) what an army asks as it is taken in hand, asked ahead on the rules' thread while the pointer rests on its flag: false in the press's frame, as before
 	bool BargainsAhead(); // (tc.Speed.BargainsAhead) the map's look at the bargains asked together with an order that changes the war: false in the frame after it, as before

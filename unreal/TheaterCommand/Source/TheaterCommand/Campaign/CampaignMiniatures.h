@@ -308,8 +308,10 @@ struct FMiniatureMesh
 	 */
 	void WingMarking(const FVector& Where, double Radius, const FString& Tag, double Turn = 0.0);
 
-	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. */
-	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false);
+	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. (With bShips false only their wakes: tc.Speed.KeepShips, for a fleet whose ships stand already.) */
+	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false, bool bShips = true);
+	/** (Speed, 25 December 2026: tc.Speed.KeepShips.) All that decides which ships Fleet shows and how they are built and painted: two fleets of which it says the same have the same ships to the point, however many they are of each class. */
+	static FString FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
 	/** One ship's wake laid on the water: the ribbon astern, the V from her bow and the curl at her stem. Reach is 1 on patrol and 1.5 on passage; the two rooms are how far the V may spread on each side (less than nothing: the open sea). */
 	static void LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus);
 

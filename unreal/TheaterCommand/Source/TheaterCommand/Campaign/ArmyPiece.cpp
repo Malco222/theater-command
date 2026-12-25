@@ -409,7 +409,13 @@ void AArmyPiece::MakeOwed(ACampaignMapActor* Map)
 	{
 		return;
 	}
+	const double Ran = BentRan, Progress = BentProgress;
+	const FVector2D Bows = BentBows;
 	Rebuild(Map, *Nation);
+	if (Progress >= 0.0)
+	{
+		BendWake(Ran, Bows, Progress); // (a fleet on her way: her new wake lies as her tick laid the old one in this frame)
+	}
 	if (What == 1 && Standard)
 	{
 		Standard->SetVisibility(!bAtAnchor, true); // (as SetAtAnchor left the old one: a fleet in harbour flies none)
@@ -557,6 +563,16 @@ void AArmyPiece::SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nati
 	StandFor(Map, Nation, FString::Printf(TEXT("%s|air|%d|%d|%d"), *Nation.Tag, InWing.Id, InWing.Fighters / 50, InWing.Bombers / 50));
 }
 
+FString AArmyPiece::ShipsAsked(const ACampaignMapActor* Map) const
+{
+	if (!TheaterSpeed::KeepShips() || What != 1 || Fleet.bReport || bGlimpsed)
+	{
+		return FString();
+	}
+	return FString::Printf(TEXT("%s|%.4f|%d%d"), *FMiniatureMesh::FleetLook(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, NationTag),
+		Map->UnitScale, ShipRideWanted() ? 1 : 0, TheaterSpeed::PieceStill() ? 1 : 0);
+}
+
 void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 {
 	THEATER_SPEED_SCOPE(BuildPiece);
@@ -575,26 +591,46 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	}
 	Parts.Reset();
 	SelectionRing = nullptr;
-	if (Body)
+	// (Speed, 25 December 2026: tc.Speed.KeepShips.) A fleet shows three ships at the most, whatever her numbers, and
+	// they are most of what a piece costs to make. Where the same three stand here already they stay, and so does her
+	// wake unless she puts to sea or comes into harbour.
+	const bool bAtSea = What == 1 && !Fleet.bReport && Fleet.Stance != TEXT("port");
+	const FString ShipsWanted = ShipsAsked(Map);
+	const bool bWakeApart = !ShipsWanted.IsEmpty();
+	const bool bShipsStand = bWakeApart && Body && ShipsWanted == ShipsOf;
+	const bool bWakeStands = bShipsStand && WakeBody && bAtSea;
+	ShipsOf = ShipsWanted;
+	if (WakeBody && WakeBody != Body && !bWakeStands)
 	{
-		Body->DestroyComponent();
-		Body = nullptr;
+		WakeBody->DestroyComponent(); // (a wake of its own beside the ships)
 	}
-	WakeBody = nullptr; // (the same mesh, where the body carried a wake)
-	// (Release 2, a fleet under way, second part.) Her ships' own meshes go with the body. How each stood is kept, so
-	// that a fleet remade in the middle of her turn does not snap upright.
-	const TArray<FHullRide> HullsWere = MoveTemp(HullRides);
-	HullRides.Reset();
-	Funnels.Reset(); // (release 2, funnel smoke: they are her model's, and go with it)
-	for (UProceduralMeshComponent* HullMesh : Hulls)
+	TArray<FHullRide> HullsWere;
+	if (!bShipsStand)
 	{
-		if (HullMesh)
+		if (Body)
 		{
-			HullMesh->DestroyComponent();
+			Body->DestroyComponent();
+			Body = nullptr;
 		}
+		// (Release 2, a fleet under way, second part.) Her ships' own meshes go with the body. How each stood is kept, so
+		// that a fleet remade in the middle of her turn does not snap upright.
+		HullsWere = MoveTemp(HullRides);
+		HullRides.Reset();
+		Funnels.Reset(); // (release 2, funnel smoke: they are her model's, and go with it)
+		for (UProceduralMeshComponent* HullMesh : Hulls)
+		{
+			if (HullMesh)
+			{
+				HullMesh->DestroyComponent();
+			}
+		}
+		Hulls.Reset();
+		bHullsLevel = true;
 	}
-	Hulls.Reset();
-	bHullsLevel = true;
+	if (!bWakeStands)
+	{
+		WakeBody = nullptr; // (the same mesh as the body, where that carried a wake)
+	}
 	if (Flock)
 	{
 		Flock->DestroyComponent();
@@ -694,9 +730,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			Model.Pillar(FVector(0.0, 0.0, Top), 1.5 * U, 1.25 * U, 0.34 * U, Marker, 6);
 			Model.Pillar(FVector(0.0, 0.0, Top + 0.34 * U), 0.9 * U, 0.0, 0.5 * U, Colour, 6);
 		}
-		else
+		else if (!bShipsStand || (bAtSea && !bWakeStands)) // (tc.Speed.KeepShips: nothing where all of her stands, and her wake alone where her ships do)
 		{
-			Model.Fleet(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, U, Colour, NationTag, Fleet.Stance != TEXT("port"));
+			Model.Fleet(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, U, Colour, NationTag, bAtSea, !bShipsStand);
 			// (Release 2, funnel smoke: where each of her ships' funnels ends, for the smoke the map draws from it.)
 			for (int32 SmokerIndex = 0; SmokerIndex < Model.Ships.Num(); ++SmokerIndex)
 			{
@@ -1256,28 +1292,49 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	// and left alone until it is made again, so it is a still model: drawn like a stored one, and its shadow kept while
 	// it stands (TheaterStillMesh.h). Before, every body was procedural for the sake of the fleets' wakes.
 	const bool bWakeToCome = Model.Wake[0].Vertices.Num() > 0 && Map->GetWakeMaterial();
-	if (bWakeToCome || !TheaterSpeed::PieceStill())
+	if (bWakeApart && bWakeToCome)
 	{
-		UProceduralMeshComponent* Plain = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body")));
-		WakeBody = bWakeToCome ? Plain : nullptr;
-		Body = Plain;
+		// (tc.Speed.KeepShips: the wake lies in a mesh of its own, so that it can come and go while her ships stay, and
+		// her ships, at sea too, are a still model.)
+		UProceduralMeshComponent* Foam = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Wake")));
+		Foam->SetupAttachment(Root);
+		Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Foam->SetCastShadow(false); // (see-through foam throws none)
+		Foam->RegisterComponent();
+		WakeBody = Foam;
 	}
-	else
+	if (!bShipsStand)
 	{
-		Body = UTheaterStillMesh::Make(this, TEXT("Body"));
+		if ((bWakeToCome && !bWakeApart) || !TheaterSpeed::PieceStill())
+		{
+			UProceduralMeshComponent* Plain = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body")));
+			if (bWakeToCome && !bWakeApart)
+			{
+				WakeBody = Plain;
+			}
+			Body = Plain;
+		}
+		else
+		{
+			Body = UTheaterStillMesh::Make(this, TEXT("Body"));
+		}
+		Body->SetupAttachment(Root);
+		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (TheaterSpeed::PieceShade())
+		{
+			// (Speed, 24 December 2026: tc.Speed.PieceShade.) A model made again throws the shadow the table last gave this
+			// piece, as its camp and a fleet's own ships do. Left to itself a new body throws one, and SetShadows, asked
+			// for what the piece already remembers, changes nothing: so every piece made again away from the eye went on
+			// throwing a shadow from any height, its whole model drawn into the shadow maps every frame.
+			Body->SetCastShadow(bCastsShadows);
+		}
+		Body->RegisterComponent();
 	}
-	Body->SetupAttachment(Root);
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (TheaterSpeed::PieceShade())
+	if (bShipsStand)
 	{
-		// (Speed, 24 December 2026: tc.Speed.PieceShade.) A model made again throws the shadow the table last gave this
-		// piece, as its camp and a fleet's own ships do. Left to itself a new body throws one, and SetShadows, asked
-		// for what the piece already remembers, changes nothing: so every piece made again away from the eye went on
-		// throwing a shadow from any height, its whole model drawn into the shadow maps every frame.
-		Body->SetCastShadow(bCastsShadows);
+		RideHulls(0.0, 0.0, 0.0); // (they lie as they lay, or level where nobody is near enough to see them ride)
 	}
-	Body->RegisterComponent();
-	if (!bGlimpsed) // (ruling 154: an army he only glimpses has no base and no pieces)
+	else if (!bGlimpsed) // (ruling 154: an army he only glimpses has no base and no pieces)
 	{
 		// (Release 2, a fleet under way, second part: tc.Map.ShipRide.) Each ship of a fleet in a small mesh of her own,
 		// about her own middle on the water, so that she can heel in her turn and ride the swell (Campaign/ShipRide.h);
@@ -1352,9 +1409,16 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		}
 	}
 	// (a fleet at sea: its wake, foam lying on the water. Two of them, on patrol and on passage: the one that is not wanted is hidden.)
-	bHasWake = false;
-	WakeLaid.Reset();
-	bWakeBent = false; // (a new mesh: its wake is as it was built)
+	if (bWakeStands)
+	{
+		StraightenWake(); // (tc.Speed.KeepShips: as it was built)
+	}
+	else
+	{
+		bHasWake = false;
+		WakeLaid.Reset();
+		bWakeBent = false; // (a new mesh: its wake is as it was built)
+	}
 	if (bWakeToCome && WakeBody)
 	{
 		for (int32 Passage = 0; Passage < 2; ++Passage)
@@ -1374,6 +1438,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			WakeReach = FMath::Max(WakeReach, -Point.Y);
 		}
 		bHasWake = true;
+	}
+	if (bHasWake && WakeBody)
+	{
 		WakeBody->SetMeshSectionVisible(1, !bMarching);
 		WakeBody->SetMeshSectionVisible(2, bMarching);
 	}
@@ -1873,6 +1940,9 @@ void AArmyPiece::SailCourse(const TArray<FVector>& At, const TArray<FVector2D>& 
 
 void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 {
+	BentRan = Ran;
+	BentBows = Bows;
+	BentProgress = Progress;
 	if (!bHasWake || !WakeBody || WakeLaid.Num() == 0 || SailAt.Num() < 2)
 	{
 		return;
@@ -1901,6 +1971,7 @@ void AArmyPiece::StraightenWake()
 		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
 	}
 	bWakeBent = false;
+	BentProgress = -1.0;
 }
 
 void AArmyPiece::SetEye(double EyeDistance, bool bByFocus)
@@ -2466,8 +2537,8 @@ bool AArmyPiece::FilmFleet(FString& OutName, int32& OutWake, double& OutProgress
 	OutName = Fleet.Name;
 	const int32 Sections = Body->GetNumSections();
 	const FProcMeshSection* HullSection = Sections > 0 ? Body->GetProcMeshSection(0) : nullptr;
-	const FProcMeshSection* PatrolSection = bHasWake && Sections > 1 ? Body->GetProcMeshSection(1) : nullptr;
-	const FProcMeshSection* PassageSection = bHasWake && Sections > 2 ? Body->GetProcMeshSection(2) : nullptr;
+	const FProcMeshSection* PatrolSection = bHasWake && WakeBody && WakeBody->GetNumSections() > 1 ? WakeBody->GetProcMeshSection(1) : nullptr;
+	const FProcMeshSection* PassageSection = bHasWake && WakeBody && WakeBody->GetNumSections() > 2 ? WakeBody->GetProcMeshSection(2) : nullptr;
 	const FProcMeshSection* WakeSection = nullptr;
 	OutWake = 0;
 	if (PassageSection && PassageSection->bSectionVisible && PassageSection->ProcVertexBuffer.Num() > 0)

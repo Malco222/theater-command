@@ -216,6 +216,9 @@ namespace
 	TAutoConsoleVariable<float> CVarPiecesSpread(
 		TEXT("tc.Speed.PiecesSpread"), 0.0f,
 		TEXT("The ms a frame that new models of the campaign map's armies and fleets may take where nobody can see them, once the war has changed under them (3 is the measure to try): a piece in sight is made at once, as before; the others wear their old models until their turn, the nearest to the eye's point first, and are made in the frame they come into sight at the latest. 0 makes them all in the frame that lays the war, as before (some 180 at a month's end on the whole world, 270 to 360 ms on the Mac, 24 December 2026). The same pieces either way. Off until the Mac has timed it."));
+	TAutoConsoleVariable<int32> CVarKeepShips(
+		TEXT("tc.Speed.KeepShips"), 0,
+		TEXT("1 keeps the ships of a fleet on the campaign map when only its number, its plate or what it is about has changed, and makes only its colours, its plate and, as it puts to sea or comes into harbour, its wake again; the wake lies in a mesh of its own, so that a fleet's ships are a still model at sea as in harbour, drawn like a stored one. 0 makes the whole fleet again for any change, as before (a fleet costs as much to make as two to ten armies, and in two of three made again at a month's end the same ships stood there before), with ships and wake in one plain hand-built model at sea. Read as a fleet is made. The same picture either way. Off until the Mac has timed it."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
@@ -1123,6 +1126,11 @@ namespace TheaterSpeed
 	double PiecesSpread()
 	{
 		return FMath::Clamp(static_cast<double>(CVarPiecesSpread.GetValueOnGameThread()), 0.0, 1000.0);
+	}
+
+	bool KeepShips()
+	{
+		return CVarKeepShips.GetValueOnGameThread() != 0;
 	}
 
 	float SidesFade()
