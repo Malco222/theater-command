@@ -155461,8 +155461,8 @@
   var HERE2 = {
     air: (at5) => `The first crews are flying${at5 ? ` from ${at5}` : ""}.`,
     ship: (at5) => `The yard${at5 ? ` at ${at5}` : ""} has launched, fitted out and handed over.`,
-    tank: (at5) => `They have rolled out of the works${at5 ? ` in ${at5}` : ""}.`,
-    men: (at5) => `They have marched out of their barracks${at5 ? ` in ${at5}` : ""}.`
+    tank: (at5, many2) => `${many2 ? "They have" : "It has"} rolled out of the works${at5 ? ` in ${at5}` : ""}.`,
+    men: (at5, many2) => `${many2 ? "They have marched out of their" : "It has marched out of its"} barracks${at5 ? ` in ${at5}` : ""}.`
   };
   var kindOf5 = (key10, id) => /^air:/.test(key10) ? "air" : /^ship:/.test(key10) ? "ship" : ["arm", "heavy", "mot", "art", "at"].includes(id) ? "tank" : "men";
   function wishHere(s, w, u) {
@@ -155474,7 +155474,7 @@
       title: `YOUR ${name.toUpperCase()} ${it ? "ARE" : "IS"} HERE`,
       kicker: `As you asked · ${when2(s.turn)}`,
       good: true,
-      text: `${HERE2[kindOf5(w.key, u?.id ?? "")](town)} You asked for ${it ? "them" : "it"} ${took <= 0 ? "this month" : `${turns3(took)} ago`}.`,
+      text: `${HERE2[kindOf5(w.key, u?.id ?? "")](town, it)} You asked for ${it ? "them" : "it"} ${took <= 0 ? "this month" : `${turns3(took)} ago`}.`,
       more: spot ? `${corps2 ? `${corps2.name} waits` : it ? "They wait" : "It waits"} for your orders in ${spot.name}.` : "",
       facts: [
         ...corps2 ? [{ label: "Strength", value: turnsOf(corps2.divs, "division") }] : [],
