@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2a2b316ac 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fc929abd3 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -65619,6 +65619,12 @@
     const quay = (c) => g2.regions[c.reg].port ? 0 : 1;
     return out.sort((a, b) => quay(a) - quay(b) || b.divs * b.str - a.divs * a.str || a.id - b.id);
   }
+  function nextWarWarns(g2, nat, won, idle) {
+    const divs = Math.round(idle.reduce((s, c) => s + c.divs * c.str, 0) / 5) * 5;
+    const from2 = won === "atlantic" ? "Europe" : "the Pacific", to = won === "atlantic" ? "the Pacific" : "Europe";
+    const months6 = NEXTWAR.months === 2 ? "two months" : `${NEXTWAR.months} months`;
+    return `With the war in ${from2} won, the ${g2.nations[nat].adj} armies there are boarding ship for ${to}: ${divs >= 5 ? `about ${divs} divisions in all` : "a few divisions in all"}. The first can land in ${months6}, and more will follow each month as troopships come free.`;
+  }
 
   // ../../data/campaign/islekeep.json
   var islekeep_default = {
@@ -68433,6 +68439,7 @@
       g2.flags[`nw:${nat}`] = g2.turn;
       const n = g2.nations[nat];
       headline(g2, "event", `With the war in ${won === "atlantic" ? "Europe" : "the Pacific"} won, ${n.adj} armies there board ship for ${won === "atlantic" ? "the Pacific" : "Europe"}.`, nat, here.id);
+      if (g2.human && g2.human !== nat && atWar(g2, nat, g2.human)) warning(g2, "An army is on its way", nextWarWarns(g2, nat, won, idle), g2.human, void 0, nat);
     }
     return sent;
   }
@@ -98203,7 +98210,8 @@
         tell7("all", "All of these together", helps.some((h) => h.id === "sky") ? withSky(g2, to.id, nat, rest) : rest());
       }
     }
-    return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst2.z, skyWon, lines: lines2, helps, hold: seaHold(g2, nat, path, to) };
+    const spent = risk > 5e-3 && !helps.some((h) => h.id === "sea" || h.id === "all") && fleetsOf(g2, nat).some((f) => surfaceShips(f) > 0 && !inPassage(f) && f.zone === worst2.z && atSea(f)) && !fleetsOf(g2, nat).some((f) => surfaceShips(f) > 0 && !inPassage(f) && !(f.zone === worst2.z && atSea(f)) && fleetReach(g2, f).includes(worst2.z)) ? `Your fleets within reach already patrol ${seaWhat(name(worst2.z))}. Waiting alone will not make this crossing safer; a way by another sea may be.` : void 0;
+    return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst2.z, skyWon, lines: lines2, helps, ...spent ? { spent } : {}, hold: seaHold(g2, nat, path, to) };
   }
   function planLanding(g2, cs, to) {
     const why = whyNotLand(g2, cs, to);
@@ -157466,6 +157474,7 @@
       out.push("What would make it safer:");
       for (const h of a.helps) out.push(`${h.text.replace(/[.\s]+$/, "")}: the danger would then be about ${Math.round(h.risk * 100)} in 100.`);
     }
+    if (a.spent) out.push(a.spent);
     return out.filter(Boolean);
   }
   function crossingsPage(s) {
