@@ -23,6 +23,7 @@
 #include "Async/Async.h" // (AsyncThread)
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Components/AudioComponent.h" // (the campaign map's background sound keeps its players: TStrongObjectPtr wants the whole class)
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
