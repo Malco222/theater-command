@@ -20,7 +20,7 @@
   ],
   "spread": 0.3,
   "billow": 1.5,
-  "least_m": 0.9,
+  "least_m": 1.5,
   "take_s": 4,
   "wind": 0.85,
   "thins": 0.3,
