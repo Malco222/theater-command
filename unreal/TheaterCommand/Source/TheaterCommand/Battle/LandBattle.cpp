@@ -2939,6 +2939,13 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-land-tracers.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: tracers as thin sparks in each army's own colour, tank shots seen on their way (landtracers, release 2)"));
 	}
+	// (release 2, on trial "gunfilm": a big gun's shot is burning gas and a film of its rolling smoke, by its calibre; it needs
+	// the filmed fires, landfire, and M_LandFilm: SetGunFilm below)
+	if (LandParts::OnTrial("gunfilm"))
+	{
+		Effects->LayOver(TEXT("battle-fx-land-guns.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: big guns' flash and smoke as a film shows them (gunfilm, release 2)"));
+	}
 	if (!Effects->Begin(Root, UnitsPerMetre, [this, FieldPtr](const FVector& Point)
 		{
 			return FVector(Point.X, Point.Y, FieldPtr->HeightAt(Point.Y / UnitsPerMetre, Point.X / UnitsPerMetre) * UnitsPerMetre);
@@ -3135,8 +3142,9 @@ bool ALandBattle::Open()
 			bSpread ? TEXT("on") : FireSpread == 0 ? TEXT("off (-TheaterLandFireSpread=0)") : TEXT("off (no M_FireSpread: rebuild TC_REBUILD=M_BattlePuffs,M_FireSpread)"),
 			bSoft ? TEXT("on, 0.1 m") : SoftContact == 0 ? TEXT("off (-TheaterLandSoftContact=0)") : TEXT("off (no M_BattlePuffsSoft: rebuild TC_REBUILD=M_BattlePuffsSoft)"));
 		// (the owner, 24 December 2026: the sea's filmed fire here too. tc.Battle.LandFire, the row "landfire"; and
-		// its shell bursts as moving pictures: tc.Battle.ShellFilm, the row "shellfilm")
+		// its shell bursts as moving pictures: tc.Battle.ShellFilm, the row "shellfilm"; and its big guns' smoke, "gunfilm")
 		Effects->OfferFilmFires(FBattleEffects::EFilmFires::Land);
+		Effects->SetGunFilm(LandParts::OnTrial("gunfilm"));
 	}
 	// The shade where things meet the ground, for the battle only (the graphics audit, 22 November): the map's speed
 	// trims switched off the soft shade in corners and under things, the contact shadows, and the finer sun shadows for
@@ -10975,7 +10983,7 @@ void ALandBattle::PlayEffects()
 		switch (E.Kind)
 		{
 		case LandPlay::FxKind::Muzzle:
-			Effects->Muzzle(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Name, Ground);
+			Effects->Muzzle(At, WorldWay(E.Way.X, E.Way.Y, E.Way.Z).GetSafeNormal(), Name, Ground, static_cast<float>(E.GunMm));
 			break;
 		case LandPlay::FxKind::Shots:
 			Effects->Shots(E.Gun, At, World(E.To.X, E.To.Y, E.To.Z), Name, E.Rounds, static_cast<float>(E.PerSecond), Ground, LandParts::Wide(E.Army)); // (rounds a life second, on the kit's life clock: the mix cuts the burst alike)

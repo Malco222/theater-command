@@ -951,6 +951,44 @@ dice between the two nearest slices. The preview (`tools/battle-fx/preview`, `FX
 flash; the smoke at 5 and at 20 seconds, which thins from its edges and never pops; a barrage from the general's view; one
 burst close beside a man; snow, sand and a town. A before and after in one fight: `-TheaterSet=tc.Battle.ShellFilm=0`.
 
+## A big gun's shot as a film shows it (release 2, the row `gunfilm`, off until passed)
+
+A tank's, an anti-tank gun's or a howitzer's shot was an orange star and a few round puffs. The owner, 23 November: "how does
+the gun fire look when they shoot? can we make the mussel flash realistic?" With the row it is burning gas, a cloud of powder
+smoke that shoots out, tears, rolls over and hangs, and the dust that the blast beats off the ground.
+
+- **The smoke is one piece that shows a film of a simulated shot.** `Tools/land_muzzle/shot.cpp` lets five million grains out of
+  a 75 mm bore into the air of `Tools/land_burst/smoke_box.h` (the shell burst's own air, now shared by both), once
+  ahead and once out of a muzzle brake, most of it to both sides. It is filmed from the side and from 20 degrees off the
+  bore, 16 pictures each over 6 seconds. `sheet.py` packs the four films into `T_LandShot.png` (4096 by 2048);
+  `make_sheet.sh` runs all, some ten minutes.
+- **A young cloud is a metre wide and an old one sixteen**, so each picture shows only as much as its cloud needs
+  (`ShotWide` in `shot_shape.h`), and `Battle::ShotWide` shows it as wide: the first instants are as sharp as the last.
+  `land_muzzle_test` holds the two to each other.
+- `Battle::GunShot` (`TheaterFxCore.cpp`) lays the shot, by the calibre (`LandPlay::Effect::GunMm`, from the tank's or the
+  gun's model): the smoke's one piece (kind 7, `LayShot`), some ten pieces of the filmed fire drawn out along the bore,
+  white, yellow and orange and gone in a tenth of a second, and up to seven low, thin pieces of dust in the ground's own colour, none off
+  water or marsh or under a gun that stands high. Lamp and brass case are as before. The figures are a 75's in
+  `Content/Effects/battle-fx-land-guns.json` (`muzzle.shot`; `shot_k` in a gun's own row is its share, a howitzer's 0.85).
+- `M_LandFilm` draws it (`LAND_FILM_BURST_HLSL`, texture `Shot`). `FBattleEffects::SetGunFilm` switches it on where the
+  material has that texture and `landfire` is on; without them a log line and the old flash.
+- Rifles, machine guns, mortars, infantry's rockets and the ships' guns are as before. **Off, every frame is the same to the
+  byte** (`Tools/land_muzzle/run.sh`, against `golden-film-off.txt`; it also fires eight guns on eight grounds from six
+  sides).
+- **The price**: 300 shots in 50 seconds lay 6% of the pieces and take 8% of the processor's time that they did. The sheet
+  is 8 MB of the chip's memory.
+
+**Traps.** Jets of grains on air without whirls smaller than its cells roll up into smooth round heads, like ink in water: `shot.cpp`
+adds a curl field of a hand's, an arm's and a man's length. Smoke that reaches the wall of the box of air heaps up there as an
+upright column: it has to thin out before. Cooling fire laid over pale smoke turns pink: a piece of the fire has to be gone where it no
+longer burns. Dust as solid as smoke reads as cotton on snow and as stones on grass (`FilmSheer`). The close smoke's
+own dots (`CloseBy`) are 256 a picture each way; this one's pictures are twice as wide as high and need 512 across, or near
+the lens the smoke is smeared sideways. Two film makers started at once after a new sheet read it half unpacked: whole grey boards.
+
+**On the Mac, look at**: a tank from the side as she fires (fire at the muzzle, not beside it; no pink); a Panzer's three clouds; the
+smoke at 2 and at 6 seconds; from behind the turret (no edge of a picture in the sky); a gun in snow and one on sand; a howitzer
+battery from the general's view; dusk. It needs `TC_REBUILD=M_LandFilm`, which brings the sheet in.
+
 ## A burning tank as a film shows it (release 2, off until passed)
 
 Brian, 23 November: "the tank on fire doesnt look realistic". Before this, every kill lit the same single bonfire, about
