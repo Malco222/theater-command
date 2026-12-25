@@ -3335,7 +3335,9 @@ tank: what they show is what the battle has.
   and size: 92 pieces for a skirmish, about 375 for two corps. Scenery: no unit stands there, nothing of it is counted.
   A column is one band of 14 stretches that bends over with the wind, winds a little and turns its broad side to the eye
   (`LandFront::Band`, `LandVeil`'s `OfPlume`), one coat of smoke where the billows it was made of at first lay six deep; it
-  widens toward its foot, and low smoke lies about that (`Kind::Lies`), for what burns is wider than one flame. On
+  widens toward its foot, and low smoke lies about that (`Kind::Lies`), for what burns is wider than one flame. Its foot comes
+  out of that smoke over the lowest 4.5 % of its height (`PlumeSoft`): cut off sharp, a far column stood on the land like a
+  post. Beside these columns the old smoke over a burnt-out tank reads as a ribbed rope: `farfront` belongs with `tanksmoke`. On
   it runs a film of 64 pictures of a simulated oil fire's smoke, 480 m of it, that comes round (`Tools/land_plume`,
   `T_LandPlume`: the air on a grid, some millions of grains of soot in it, lit from the right, from above and from the
   left). Between two pictures the smoke rolls on: each is read as far down or up as it climbs meanwhile (`ClimbFoot`,

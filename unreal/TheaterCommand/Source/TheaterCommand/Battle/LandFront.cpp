@@ -329,7 +329,9 @@ namespace LandFront
 		const double Late = std::clamp((Up - 0.30) / 0.70, 0.0, 1.0), Torn = Late * Late * (3.0 - 2.0 * Late);
 		Is.Worn = 0.60 * Torn;
 		const double Far = std::hypot(Is.X - EyeX, Is.Y - EyeY);
-		Is.Alpha = P.Alpha * (1.0 - Torn) * Clear(Far, Is.Z - P.Z, Sight);
+		// (its foot is lost in the ground's own smoke: cut off sharp there, a column stands on the land like a post)
+		const double Rises = std::clamp(Up / PlumeSoft, 0.0, 1.0);
+		Is.Alpha = P.Alpha * (1.0 - Torn) * Rises * Clear(Far, Is.Z - P.Z, Sight);
 		return Is;
 	}
 

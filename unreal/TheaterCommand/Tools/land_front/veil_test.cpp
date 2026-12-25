@@ -101,7 +101,8 @@ namespace
 					// about each place 22 m)
 					Check(Out > (P.Of == LandFront::Kind::Burst ? 215.0 : 380.0), Where + ": a piece near the field, " + std::to_string(Out) + " m");
 					if (P.Of == LandFront::Kind::Flash) Check(P.Life <= 0.35, Where + ": a flash that stays");
-					// (a standing column: its stretches hang together, foot in the ground and nothing left where it ends)
+					// (a standing column: its stretches hang together, its foot in the ground and lost in the smoke there, and
+					// nothing left where it ends)
 					if (P.Of == LandFront::Kind::Plume)
 					{
 						LandVeil::Card C, Next;
@@ -110,6 +111,7 @@ namespace
 						for (int K = 0; K < 4; ++K)
 							Check(std::fabs(C.Sides[K]) + C.Aboves[K] <= 1.0 + 1e-9 && C.Aboves[K] >= 0.0 && C.Worns[K] >= 0.0 && C.Worns[K] < 0.9 && C.Dims[K] > 0.5 && C.Dims[K] <= 1.0, Where + ": a column lit wrongly");
 						if (P.Stretch == 0) Check(bShown && C.At[3][2] < P.Z + 1.0 && C.At[2][2] < P.Z + 1.0 && C.Spot[3] > 0.95 && C.Spot[3] < 1.0, Where + ": a column that stands off the ground");
+						if (P.Stretch == 0) Check(C.Alphas[2] < 1e-9 && C.Alphas[3] < 1e-9 && (C.Alphas[0] > 0.0 || P.Away > 3000.0), Where + ": a column cut off sharp at its foot");
 						if (P.Stretch + 1 == LandFront::Stretches) Check(C.Alphas[0] < 1e-6 && C.Alphas[1] < 1e-6 && C.Spot[0] < 0.001, Where + ": a column cut off at its top");
 						else
 						{

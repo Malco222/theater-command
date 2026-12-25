@@ -98,6 +98,7 @@ namespace LandFront
 	constexpr double PlumeLean = 1.35;  // how a column bends over: the wind has taken it so far as this power of its height
 	constexpr double PlumeStill = 0.5;  // how much of its bends to either side is gone at its top
 	constexpr double PlumeRoot = 0.9, PlumeRooted = 0.07; // what burns is wider than one flame: so much wider at the foot, gone by so much of its height
+	constexpr double PlumeSoft = 0.045; // so much of its height its foot takes to come out of the smoke on the ground
 	/** The film on a column (Tools/land_plume/plume_shape.h has the same): its pictures, seconds from one to the next, how much
 	 * of a column they show, metres, and half of what they show across at the foot and at the top. */
 	constexpr int PlumePictures = 64;
