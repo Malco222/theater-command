@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0884b7505 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 805a4b45b 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -138344,7 +138344,8 @@
         u.hid = true;
         u.lostAt = [u.x, u.y];
         const where2 = this.inWoods(u) ? "the woods" : "the hedges";
-        this.say({ what: "land:hidden", unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where2}.` : "", x: u.x, y: u.y });
+        const how = u.speed > 0.5 ? "is out of the enemy's sight" : "has gone to ground";
+        this.say({ what: "land:hidden", unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} ${how} in ${where2}.` : "", x: u.x, y: u.y });
       }
     }
     /** (sight) Where a block gone to ground again was last seen by the other side; null where it is not hidden, or was never seen. */
