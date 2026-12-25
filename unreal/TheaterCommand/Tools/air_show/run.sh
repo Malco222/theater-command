@@ -1239,5 +1239,43 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The high bombers' trails and the height a raid is drawn at (AIR-SCENE.md items 181 and 182, release 2, 25 December 2026;
+# the rows flyGrandTrails and flyHighRaid; Brian: "how about vapor trails for bombers at high levels"). air_vapour_test: what a
+# trail does behind made-up aircraft, its sheet and its chip's text, the heights; every recording flown with the raise and
+# without; the scene's side, read from its source. About 40 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$HERE" \
+    "$HERE/air_vapour_test.cpp" "$SRC/Battle/AirVapour.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_vapour_test" -pthread; then echo "FAIL: air_vapour_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_vapour_test" --laws > "$OUT/air_vapour_test.txt" \
+    && "$OUT/air_vapour_test" "$HERE/data/grand/bremen-48.json" "$ROOT"/Content/Data/AirBattles/*.json "$HERE/data/bremen-b17-1944.json" "$HERE/data/lancaster-day.json" "$HERE/data/he111-1940.json" "$HERE/data/fleet-us-1944.json" >> "$OUT/air_vapour_test.txt" \
+    && "$OUT/air_vapour_test" --source "$ROOT" >> "$OUT/air_vapour_test.txt"; then
+    echo "pass: the high bombers' trails, at the height they flew ($C)"
+  else
+    echo "FAIL: the high bombers' trails ($C; $OUT/air_vapour_test.txt):"
+    grep "FAIL" "$OUT/air_vapour_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- The big shots a raid opens with (AIR-SCENE.md item 183, release 2, 25 December 2026; the row flyGrandOpen; Brian: "i want
+# the air battles to be grand and epic feeling", "why is the bomber movie showing only a few bombers?"). air_grand_test, over
+# every recorded raid's opening: every one of its bombers in the picture as the first shot ends, begun close beside one of them,
+# even all the way; the second from under them; the shots after them as they were; raids too small for it; and the scene's side,
+# read from its source. About 5 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_grand_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_grand_test" -pthread; then echo "FAIL: air_grand_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_grand_test" "$HERE/data/grand/bremen-48.json" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/*.json > "$OUT/air_grand_test.txt" \
+    && "$OUT/air_grand_test" --source "$SRC" >> "$OUT/air_grand_test.txt"; then
+    echo "pass: the big shots a raid opens with ($C)"
+  else
+    echo "FAIL: the big shots a raid opens with ($C; $OUT/air_grand_test.txt):"
+    grep "FAIL" "$OUT/air_grand_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

@@ -15,6 +15,7 @@
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/AirVapour.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -228,6 +229,7 @@ struct FAirBattleState
 	 */
 	bool bWarming = false;
 	double Curtain = 0.0;
+	double FlyWide = 0.0;       // (the grand opening: its last picture's lens, by which its cuts are told)
 	int FlyPictures = 0;        // (the picture run: the flyover's shots taken, one bit each)
 	FVector GlideEye = FVector::ZeroVector;
 	FRotator GlideFacing = FRotator::ZeroRotator;
@@ -319,6 +321,14 @@ struct FAirBattleState
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp; AIR-SCENE.md item 181) GrandTrailsOn: -1 not yet read, 0 the
+	 * kit's contrails as above, 1 the ribbons of Battle/AirVapour in their place. Ribbons: every trail in the sky; RibbonKeys:
+	 * who trailed on the last step, sorted; RibbonSeen: every aircraft there has been to see; RibbonAt: that step's clock. */
+	int GrandTrailsOn = -1;
+	AirVapour::Trails Ribbons;
+	std::vector<int> RibbonKeys;
+	std::set<int> RibbonSeen;
+	double RibbonAt = -1.0;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count

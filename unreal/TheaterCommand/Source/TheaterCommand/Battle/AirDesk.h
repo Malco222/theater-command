@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/AirFeed.h"
+#include "Battle/AirGrand.h"
 #include "Battle/AirHudWords.h"
 #include "Battle/AirShow.h"
 
@@ -559,6 +560,7 @@ namespace AirDesk
 		{
 			AirShow::Vec Eye, Look;
 			int Index = -1; // 0 the raid, 1 what it comes for, 2 the guard; -1 when the shots are over
+			double Wide = 50.0; // this shot's own lens, degrees across (Lens below, but for the grand opening's second)
 		};
 		static constexpr double RaidLong = 5.0, TargetLong = 4.5, GuardLong = 3.5, Glide = 2.5;
 		/** The lens of the shots, degrees across. */
@@ -602,9 +604,22 @@ namespace AirDesk
 		/** The shot T real seconds after Begin, on the groups and their planes as they are now. */
 		Shot At(double T, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes) const;
 		/** When the shots end (the glide to the strategy view follows). */
-		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
+		double Length() const { return RaidEnds() + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
 		int RaidGroup() const { return Raid; }
 		int GuardGroup() const { return Guard; }
+		/**
+		 * (25 December 2026, Brian: "i want the air battles to be grand and epic feeling", "why is the bomber movie showing only
+		 * a few bombers?"; the row flyGrandOpen, AIR-SCENE.md item 183) The raid's own part of the opening in two shots of
+		 * Battle/AirGrand in place of the one behind its trailing three: from beside one bomber out to all of them, then
+		 * from under them as they come over. The target's shot and the third follow as they were, that much later. After
+		 * Begin, once the planes stand; Sun: the way toward it; CloudTop: the top of the day's clouds, metres. False (the
+		 * opening as it was) where the raid has fewer than three level bombers up.
+		 */
+		bool BeginGrand(const std::vector<AirShow::PlaneOut>& Planes, const AirShow::Vec& Sun, double CloudTop);
+		bool IsGrand() const { return bGrand; }
+		int GrandStar() const { return Grand.StarKey(); }
+		/** When the raid's part ends and the target's begins, T as At's. */
+		double RaidEnds() const { return bGrand ? AirGrand::Opening::Long() : RaidLong; }
 		/** The raid's shot stands farther back than its trailing three ask, to hold a big raid (RaidHolds). */
 		bool StoodBack() const { const auto It = Stands.find(Raid); return It != Stands.end() && It->second.first > 1.0; }
 		/**
@@ -690,7 +705,7 @@ namespace AirDesk
 		};
 		void SetStrips(const std::vector<Strip>& Given) { Strips = Given; }
 		static constexpr double OnStrip = 400.0;
-		bool HomeSeen(double T) const { return Scrambling() && Guard < 0 && T >= RaidLong + TargetLong && T < RaidLong + TargetLong + ClimbLong; }
+		bool HomeSeen(double T) const { return Scrambling() && Guard < 0 && T >= RaidEnds() + TargetLong && T < RaidEnds() + TargetLong + ClimbLong; }
 		/**
 		 * The shots' clock, Real seconds on from T. It waits for the take-off's field (AIR-SCENE.md item 143): with one still
 		 * being made (bMaking), the target's shot stays on its last picture, its eye come to rest, FieldWait seconds at most.
@@ -718,6 +733,9 @@ namespace AirDesk
 
 	private:
 		int Raid = -1, Guard = -1;
+		/** The grand opening (BeginGrand): it remembers where the raid was last seen, as the other shots do (Last). */
+		bool bGrand = false;
+		mutable AirGrand::Opening Grand;
 		/** The climb (BeginClimb): its squadron's model, nation and span, where its leader starts and the way it climbs. */
 		bool bClimb = false;
 		/** The scramble (BeginClimb where the defence waits on its field): ClimbFrom the field, ClimbHeading the way it

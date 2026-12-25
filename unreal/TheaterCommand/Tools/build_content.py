@@ -1465,6 +1465,62 @@ def build_air_town_or_tell():
             unreal.log_error("Theater Command: and the half-built M_AirTown could not be removed:\n" + traceback.format_exc())
 
 
+def build_air_vapour():
+    """THE HIGH BOMBERS' TRAILS (release 2, the row flyGrandTrails; Battle/AirBattleVapour.cpp). One mesh of flat ribbons turned to
+    the eye, laid each frame by Battle/AirVapour. A point's four texture places are the eight numbers of AirVapour::Numbers:
+    where the dot is across and along its ribbon, how much ice the eye looks through, how old it is; then how the sun
+    stands to it. The Custom node is Battle/AirVapourChip.inl as it stands (the cloud's drawings and test compile the same text
+    as C++) and two readings of "Sheet", the lumps the ribbons are torn by. "SunInk" and "SkyInk" are the light of the day,
+    "Thickness" how solid they are. Light of its own, see-through, seen from both sides, as the clouds are (M_CloudTurned)."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material("M_AirVapour")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    text = _battle_text("AirVapourChip.inl") + """
+// (the glue: one dot of one ribbon. The smaller copies of the sheet are picked by the way along it, and only a third by the
+// way across: a far ribbon is a few dots wide, and picked by that its lumps would melt into one grey line)
+FVapourChip AvChip;
+AvChip.Pad = 0.0f;
+float4 AvRibbon = float4(AvA.x, AvA.y, AvB.x * AvThick, AvB.y);
+float4 AvLight = float4(AvC.x, AvC.y, AvD.x, AvD.y);
+float4 AvAt = AvChip.Places(AvRibbon);
+float4 AvDx = ddx(AvAt) * float4(0.35f, 1.0f, 0.35f, 1.0f);
+float4 AvDy = ddy(AvAt) * float4(0.35f, 1.0f, 0.35f, 1.0f);
+FVapourLook AvLook = AvChip.Look(AvRibbon, AvLight, Sheet.SampleGrad(SheetSampler, AvAt.xy, AvDx.xy, AvDy.xy),
+    Sheet.SampleGrad(SheetSampler, AvAt.zw, AvDx.zw, AvDy.zw), AvSun, AvSky);
+AvAlpha = AvLook.Alpha;
+return AvLook.Colour;
+"""
+    stand = stand_in(True)
+    sheet = node(m, unreal.MaterialExpressionTextureObjectParameter, -1100, -300, parameter_name="Sheet", texture=stand, sampler_type=sampler_for(stand))
+    pins = {"Sheet": sheet}
+    for which, name in enumerate(("AvA", "AvB", "AvC", "AvD")):
+        pins[name] = node(m, unreal.MaterialExpressionTextureCoordinate, -1100, -100 + which * 100, coordinate_index=which)
+    pins["AvSun"] = vector(m, "SunInk", (1.09, 0.96, 0.82, 1.0), -1100, 350)
+    pins["AvSky"] = vector(m, "SkyInk", (0.18, 0.25, 0.35, 1.0), -1100, 550)
+    pins["AvThick"] = scalar(m, "Thickness", 1.0, -1100, 750)
+    dot = custom(m, -600, 0, "AirVapourChip", text, pins, (("AvAlpha", O.CMOT_FLOAT1),))
+    to_property(dot, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(one_in(m, unreal.MaterialExpressionSaturate, (dot, "AvAlpha"), -300, 200), "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_air_vapour_or_tell():
+    """M_AirVapour is the row flyGrandTrails' alone: without it the effects kit's own contrails are drawn, as before. Whatever goes
+    wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_air_vapour()
+    except Exception:
+        unreal.log_error("Theater Command: M_AirVapour was not built (the high bombers' trails are the effects kit's, as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_AirVapour"):
+                eal.delete_asset(f"{MATERIALS}/M_AirVapour")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_AirVapour could not be removed:\n" + traceback.format_exc())
+
+
 # ---- Helpers for the larger materials: small sums written the way they are said ----------------
 
 def _feed(material, target, pin, value):
@@ -5617,7 +5673,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+# (Release 2, 25 December: M_AirVapour, the high bombers' trails (the row "flyGrandTrails"), the same: TC_REBUILD=M_AirVapour after a
+# change to build_air_vapour or to Battle/AirVapourChip.inl.)
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

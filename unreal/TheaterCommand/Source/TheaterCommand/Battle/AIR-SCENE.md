@@ -4763,3 +4763,55 @@ with what they send (nothing of it is in any recording today, so every golden st
    over it; afterwards smoke that stays on the deck where it burns and drifts off paler and paler. Wrong: a square edge or a hard rim round the burst, pieces that are white, black or
    transparent all over, a picture of flames or water where debris should be (the sheet is not the one the kit thinks), brown bursts in front of a torpedo's water, a cloud that goes out at once,
    or fewer pictures a second than with -TheaterAirNoShipDebris.
+181. **A trail from every engine** (release 2, 25 December 2026; the owner: "i want the air battles to be grand and epic feeling", "how about vapor trails for bombers at high levels", "make it
+   realistic and cinimatic feeling"; the row "flyGrandTrails", "Vapor trails from every engine"). (Items 174 to 180 are two other threads' and come with their branches.) The kit's contrails (item 64)
+   are a strip a piece in a room of 2,000, made for a few fighters: a box of 48 bombers with minutes of trail behind each would want some 40,000. Here a trail is the line of places its aircraft
+   has been, and one ribbon is drawn through them (Battle/AirVapour, engine-free; Battle/AirBattleVapour.cpp puts it in the scene).
+   - Each engine draws a thin hard line that begins 20 to 50 m behind it. Within some 500 m the lines of each wing are drawn into that wing's tip vortex, four become two; within two kilometres
+     the two run together into one lumpy band that spreads, sinks some 80 m and wanders with the air. It hangs 45 air seconds in dry air, 260 in damp (the day's cloud cover).
+   - A fighter leaves one line, and it stays where he flew: turns stand in the sky as curls.
+   - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls.
+   - It is lit as a round thing, in its material alone (M_AirVapour, unlit, two-sided; Battle/AirVapourChip.inl is its text, and the cloud's test runs the same): bright toward the sun, blue in the shade,
+     burning white where the eye looks toward the sun through it. Its lumps are a sheet made by arithmetic at the first battle that needs it (256 by 1,024): no picture in the repository.
+   - The whole sky's trails are one mesh of one section, at most 9,000 quads (1,000 to 3,300 over Bremen), laid each frame on a worker thread between Draw and the frame's end: 0.4 to 1.4 ms a frame there
+     in the cloud, 0.04 ms on the game's own thread. The Mac's price is not known yet.
+   - Near the eye it fades (from 55 m), so that no trail is ever a sheet over the lens (item 150).
+   - It forms at the day's own trail height, as before (AirFeed::TrailHeight: 4,600 m over north Germany in winter, 7,600 in summer), and nowhere lower.
+   It needs flyVapour on, and M_AirVapour, which Tools/build_content.sh makes where it is missing (TC_REBUILD: nothing the first time, M_AirVapour after a change of its text). Without the material the log says so and
+   the kit's contrails are drawn. With the row on the kit's are not drawn as well. Off: -TheaterAirNoGrandTrails (item 64's contrails, to the byte). For a run: -TheaterAirGrandTrails.
+   To try by eye: tc.Battle.TrailBright and tc.Battle.TrailThick (1 as drawn).
+   **Trap for whoever flies the show in a loop of its own** (item 180's StraightOn): the places are taken after each S.Show.Advance, so `TrailsFly();` belongs behind every such call; without it a trail has one
+   straight piece over what was flown there.
+   The log: "Air battle: "Vapor trails from every engine" (flyGrandTrails) on: from 4600 m up, each hangs 260 s".
+   Tests: air_vapour_test (made-up aircraft, the sheet, the chip's text, every recording, the scene's side).
+   Look for: over Bremen in December, from the opening on, white lines behind every B-17 that become broad ribbons running back to the horizon, and hooks and curls where the fighters turn. Wrong: a line that starts
+   at the wing itself, a ribbon with a hard edge or one that turns with the camera like a card, a zigzag or a gap in it, trails in front of clouds that lie nearer, black trails, a square pattern in them, or fewer
+   pictures a second than with -TheaterAirNoGrandTrails.
+182. **A raid drawn as high as it flew** (release 2, 25 December 2026; the same ask; the row "flyHighRaid", "Bombers at their real height"). The rules start every raid in the middle one of their three bands, 4,500 m, whatever
+   flies it; trails form from 4,600 m up at the lowest: no bomber ever left one, in eleven recordings not for one second. Now a raid by day on a target on land is drawn at the height such bombers flew
+   (Battle/AirHeights.h, with the record it is from): the B-17 at 7,900 m, the Lancaster at 5,900, the He 111 at 5,200, the SM.79 at 5,400, the G4M at 7,300, the G3M at 6,400; the others as they were. A fight
+   for the sky alone is drawn at 7,000.
+   - Everything in the battle goes up by one rising curve: the ground stays the ground, what was above stays above, a climb is a climb. A strike on ships, a raid on troops and a night raid keep the rules' heights.
+   - Looks only: the bands, the odds, every number on the screen and the clouds are the rules' own (Group::CountAlt), and the battle ends the same.
+   - With it a bomb falls longer (over Bremen the run's last part 98 s of the clock for 74), and the city is seen from farther up.
+   Off: -TheaterAirNoHighRaid. TC_REBUILD: nothing. The log: "Air battle: the raid is drawn at 7900 m, as such aircraft flew".
+   Tests: air_vapour_test. Look for: B-17s far above the clouds with their trails, the ground hazy and small. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the screen that has changed, bombs
+   that burst in the air.
+183. **The big shots a raid opens with** (release 2, 25 December 2026; "grand and epic", and "why is the bomber movie showing only a few bombers?"; the row "flyGrandOpen", "Grand opening shots"). The opening's
+   first shot stood behind the raid's last three aircraft for 5 s. In its place two (Battle/AirGrand, in AirDesk::Flyover::BeginGrand):
+   - 7.5 s: from 25 m beside one bomber of the raid's sunny side, her crew in their windows, away ahead and up without a cut until every bomber of the raid is in the picture with its trail behind it. The eye flies with
+     the raid; its distance grows by the same share each second, so that the box is felt to grow; another group of bombers within 4 km is held too.
+   - 3.5 s: from 185 m under them (a wide formation from farther down), over the clouds, looking up as they come over, through a wider lens (68 degrees).
+   The target's shot and the third follow as they were, 6 s later: whoever asks when the raid's part ends asks Flyover::RaidEnds(), not RaidLong. A raid of fewer than three bombers opens as before. The player ends it with a key as
+   ever. Off: -TheaterAirNoGrandOpen. TC_REBUILD: nothing. The log: "Air battle: the grand opening ("Grand opening shots", flyGrandOpen): 11.0 s of the raid, from beside aircraft N."
+   Tests: air_grand_test, over every recorded raid. The picture run's 00-flyover-raid (at 3 s) is taken in the middle of the first shot.
+   Look for: at Bremen a B-17 filling the picture, then the whole box. Wrong: a wing through the lens, a bomber that changes its look as the eye draws away (its far shape taken too near), a jump, or some of the raid
+   outside the picture as the shot ends.
+184. **Every aircraft drawn** (release 2, 25 December 2026; the same question; the row "flyFullRaid", "Every aircraft drawn"). The rules draw at most 150 aircraft a battle, all sides together, and let one stand for several beyond that:
+   over Bremen 24 B-17s for 48, 233 aircraft shown as 117. On, up to 400 are drawn one for one (src/battle/air/drawn.ts; the 3D game tells the rules before each battle, TC.airDrawn). A bigger battle has one stand
+   for two. No count, loss or verdict moves (tests/battle-air-scale.test.ts), nor the numbers on the screen.
+   A recording shows as many as it was made with: Content/Data/AirBattles/bremen-b17.json, which the test flights replay, draws 12 B-17s for 48, with this row or without. Tools/air_show/data/grand/bremen-48.json is
+   that raid fought with every aircraft drawn: copied into Content/Data/AirBattles/ for a run, `-TheaterAirBattle=bremen-48` plays it.
+   What it costs: in the cloud the flight core takes 0.5 ms a frame for 233 aircraft, 3.2 at the worst. The Mac's price for drawing twice as many is NOT known: price this row by itself before it is on.
+   Off: -TheaterAirNoFullRaid. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). The log: "Air battle: "Every aircraft drawn" (flyFullRaid) on: the rules answer {"drawn":400}".
+   Tests: tests/air-drawn.test.ts. Look for: the raid card's 48 bombers, and 48 in the sky.
