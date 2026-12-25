@@ -41,7 +41,7 @@ import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { landingsOn, noteSea, noteShores, notesShores, swornShores } from './pledges';
 import { hitBackWatch } from './hitback';
 import { COLONYHELP, colonyHelpOn, colonyHelpWatch, forgetSent, frontsOf, groundAbout, keptCorps, markSent, spareFor, type Plea } from './colonyhelp';
-import { SIDEWAR, SIDE_FIRST, sideArmies, sideWarWatch, spareIn, type SideArmy } from './sidewar';
+import { SIDEWAR, SIDE_FIRST, sideArmies, sideWarOn, sideWarWatch, spareIn, type SideArmy } from './sidewar';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -281,11 +281,21 @@ const spared = (g: Game, c: Corps): boolean => relieves(g, c.nat) && wornOut(g, 
 export const aside = (g: Game, r: Region, nat: string): boolean => ofTheatre(g, r, nat) || (sideNow !== null && sideNow.nat === nat && sideNow.g === g && sideNow.on.has(r.id));
 /** (A side theatre's ground alone: what the ground of an army with a staff of its own, sidewar.ts, is read beside.) */
 const ofTheatre = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
-/** The staffs a computer nation's army has in the grand campaign and the ground of each: the main one, and one in every theatre overseas where it has an army apart (staff.ts `blowsOf`; meeting.ts). */
-export const staffsOf = (g: Game, nat: string): { where: string; scope?: Set<number>; skip?: (r: Region) => boolean }[] => [
-  { where: '', skip: (r) => aside(g, r, nat) },
-  ...THEATRES.flatMap((_, k) => (apart(g, k, nat) && g.corps.some((c) => c.nat === nat && !c.dead && theatreRegions(g)[k].has(c.reg)) ? [{ where: `:t${k}`, scope: theatreRegions(g)[k] }] : [])),
-];
+/**
+ * The staffs a computer nation's army has in the grand campaign and the ground of each: the main one, one in every
+ * theatre overseas where it has an army apart, and one for each army that stands apart on Europe's chart (sidewar.ts)
+ * (staff.ts `blowsOf`; meeting.ts). Pure: those armies are read on a copy of the game's marks, for `sideArmies` keeps
+ * the place it knows each by.
+ */
+export function staffsOf(g: Game, nat: string): { where: string; scope?: Set<number>; skip?: (r: Region) => boolean }[] {
+  const sides = sideWarOn(g) ? sideArmies({ ...g, flags: { ...g.flags } }, nat, (r) => ofTheatre(g, r, nat)).filter((a) => a.slot >= 0) : [];
+  const theirs = new Set(sides.flatMap((a) => [...a.ground]));
+  return [
+    { where: '', skip: (r) => aside(g, r, nat) || theirs.has(r.id) },
+    ...THEATRES.flatMap((_, k) => (apart(g, k, nat) && g.corps.some((c) => c.nat === nat && !c.dead && theatreRegions(g)[k].has(c.reg)) ? [{ where: `:t${k}`, scope: theatreRegions(g)[k] }] : [])),
+    ...sides.map((a) => ({ where: `:t${SIDE_FIRST + a.slot}`, scope: a.ground })),
+  ];
+}
 /** An army run by a theatre's plan stays on that theatre's ground: it neither marches out of it nor takes a short cut round it. */
 const within = (r: Region): boolean => !scope || scope.has(r.id);
 /**
@@ -3092,6 +3102,20 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     }
     // (Those in reach wait for them: nobody takes them for another shore meanwhile.)
     taken([...near, ...send]);
+  }
+  // (A promised shore that nobody in reach could sail for, because the men who would do guard an island they took: the ally is told that.)
+  if (tells && guards.size) for (const id of sworn) {
+    const r = g.regions[id];
+    if (still(seen.get(id)) || done.has(id) || !mine(r, true)) continue;
+    let far = Infinity;
+    for (const [at, kept] of guards) {
+      const q = g.regions[at], path = seaPath(g, nat, q, r, { max: range, surprise: true });
+      if (!path || path.length >= far) continue;
+      const w = waveFrom(q, [...kept, ...(quays.get(at) ?? [])].filter((c) => forShore(c, r)).sort((a, b) => atkPower(g, a) - atkPower(g, b) || a.id - b.id), r, fought(r));
+      if (!w) continue;
+      far = path.length;
+      seen.set(id, { quay: at, n: w.length, no: 'guard', w, far });
+    }
   }
   if (tells) noteShores(g, nat, Object.fromEntries([...seen].filter(([id, s]) => !done.has(id) && atWar(g, nat, g.regions[id].ctrl) && still(s)).map(([id, { w: _w, far: _far, ...s }]) => [id, s])));
 }
