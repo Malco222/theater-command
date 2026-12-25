@@ -23,9 +23,12 @@ import { wishMoney } from './wish';
  * `back`: a building that earns its price back within this many months is worth its place on his list; a slower one is
  * a small gain. `save`: the plan would rather wait this many months for the best building than buy a poor one.
  * `upkeep`: the months of upkeep and orders the plan keeps in hand. `grown`: the months the treasury grows with nothing
- * bought before the money is called idle. `wounded`: the men a month a hospital must bring back to count while men are short.
+ * bought before the money is called idle. `bank`: how many infantry corps the treasury would pay for, over what the plan
+ * keeps in hand, before it is idle although towns are being built; `begins`, how many before the months are counted;
+ * `again`, after how many more of them he is told once more. `wounded`: the men a month a hospital must bring back
+ * to count while men are short.
  */
-export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, wounded: 500 } as const;
+export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, begins: 1, again: 6, wounded: 500 } as const;
 
 const TOP = 3;
 
@@ -284,9 +287,9 @@ export function offerWords(g: Game, nat: string, w: TownsWorth, books: TownBooks
  * (Find 6: Romania's treasury went from 5,743 to 13,591 in seventeen months with nothing on order, and RUN QUIET MONTHS
  * passed it.) How long his money has lain idle, kept from month to month by the doorway beside its other counts:
  * `months` the months the treasury has grown with nothing on order and nothing bought; `at` what it held, in points,
- * when he was last told; `fresh` true in the month he is told.
+ * when he was last told, and `told` how many months it had grown then; `fresh` true in the month he is told.
  */
-export interface IdleMoney { months: number; at: number; fresh: boolean }
+export interface IdleMoney { months: number; at: number; fresh: boolean; told?: number }
 
 /**
  * As a month opens: `spare` whether the treasury he handed the last one over with would already have paid for something,
@@ -296,11 +299,32 @@ export interface IdleMoney { months: number; at: number; fresh: boolean }
  */
 export function idleMonth(was: IdleMoney, spare: boolean, had: number, has: number): IdleMoney {
   if (!spare) return { months: 0, at: 0, fresh: false };
-  return { months: Math.min(999, was.months + (has > had + 1e-9 ? 1 : 0)), at: was.at, fresh: false };
+  return { ...was, months: Math.min(999, was.months + (has > had + 1e-9 ? 1 : 0)), fresh: false };
 }
 
-/** Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again only when it has doubled since. */
-export function idleTold(i: IdleMoney, has: number): IdleMoney {
-  if (i.months < TOWN_WORTH.grown || (i.at > 0 && has < 2 * i.at)) return i;
-  return { ...i, at: Math.max(1, Math.round(has)), fresh: true };
+/**
+ * Whether a treasury fills although something is on order: what the plan does not keep in hand of `purse` would pay for
+ * TOWN_WORTH.bank infantry corps (`price` each), and the corps, aircraft and ships on order come to less than half of that.
+ * (Find 46 of the campaign playtest of 25 December 2026: a player who builds in his towns every month always has something
+ * on order, so Germany's treasury went from 4,421 to 26,670 in 24 months, and to 62,000 without the staff's plan, with no
+ * word of it. And its second round: one brigade on order among 15,000 kept the row silent, and so did the plan itself. A
+ * player who pays it each month hands the month over with what it left, 57 to 110 points in America, while the treasury
+ * opened higher month after month, 159 at the last: so `purse` is what the month opened with.) `most`: for so many corps
+ * instead. The months are counted from TOWN_WORTH.begins on and he is told at TOWN_WORTH.bank: counted from there too, the
+ * first word came three months late, at 16,017 in Germany and 14,061 in Britain (the same playtest, its fourth round).
+ */
+export function bankFull(g: Game, nat: string, price: number, purse = g.nations[nat].pp, most: number = TOWN_WORTH.bank): boolean {
+  const idle = purse - planKeeps(g, nat), units = g.nations[nat].queue.reduce((sum, b) => sum + (b.what === 'corps' || b.what === 'air' || b.what === 'ship' ? b.cost : 0), 0);
+  return idle >= most * price && units < idle / 2;
+}
+
+/**
+ * Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again
+ * when it has doubled since. `gone`: while something is on order its row stands for that one month only, so then he is
+ * told also once it has grown for TOWN_WORTH.again months more. (Double alone was a long time: told at 18,941 in April
+ * 1941, Germany heard no more of it until 37,827, eleven months later.)
+ */
+export function idleTold(i: IdleMoney, has: number, gone = false): IdleMoney {
+  if (i.months < TOWN_WORTH.grown || (i.at > 0 && has < 2 * i.at && !(gone && i.months >= (i.told ?? 0) + TOWN_WORTH.again))) return i;
+  return { ...i, at: Math.max(1, Math.round(has)), fresh: true, told: i.months };
 }

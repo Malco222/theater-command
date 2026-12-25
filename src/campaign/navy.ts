@@ -5297,10 +5297,14 @@ export function screenGap(f: Fleet): number {
 export function torpedoRisk(g: Game, f: Fleet, z: number): number {
   const gap = screenGap(f);
   if (gap <= 0) return 0;
+  return Math.min(FLEETS.screen.most, boatsAgainst(g, f, z) * FLEETS.screen.risk * gap);
+}
+
+/** What the submarines at war with this fleet weigh in this sea; with `nat`, that nation's own. (Boats in passage to a new base fire on nothing on their way: holdsSea, release 2, the far chart.) */
+function boatsAgainst(g: Game, f: Fleet, z: number, nat?: string): number {
   let subs = 0;
-  // (Boats in passage to a new base fire on nothing on their way: holdsSea, release 2, the far chart.)
-  for (const x of g.fleets) if (x.zone === z && holdsSea(x) && x.ships.ss > 0 && atWar(g, x.nat, f.nat)) subs += boatsOut(g, x) * quality(g, x.nat) * fit(g, x);
-  return Math.min(FLEETS.screen.most, subs * FLEETS.screen.risk * gap);
+  for (const x of g.fleets) if (x.zone === z && holdsSea(x) && x.ships.ss > 0 && (nat === undefined || x.nat === nat) && atWar(g, x.nat, f.nat)) subs += boatsOut(g, x) * quality(g, x.nat) * fit(g, x);
+  return subs;
 }
 
 /** The grand campaign: heavy ships at sea among enemy submarines without destroyers enough to screen them may be torpedoed. */
@@ -5328,7 +5332,11 @@ function torpedoes(g: Game, nat: string): void {
     afloatWatch.tell?.({ route: 'torpedo', nat: f.nat, sunk: { ...none(), [cls]: sinks ? 1 : 0 }, saved: { ...none(), [cls]: sinks ? 0 : 1 } });
     f.ready = Math.max(0, f.ready - 0.05);
     if (subScene.on) lookTorpedo(g, f, cls, sinks);
-    if (sinks) headline(g, 'battle', `A submarine torpedoes and sinks a ${NAVY.classes[cls].one} of ${fleetName(f)} ${seaWhere(g.seas[f.zone].name)}: the fleet has too few destroyers to screen its heavy ships.`, nat, undefined, { arm: 'sea', lost: nat });
+    // (Seven wars read month by month, 25 December 2026: Germany's boats held the Western Approaches, and "A submarine
+    // torpedoes and sinks a carrier of the Home Fleet" stood under ELSEWHERE as a far country's news. Where most of the
+    // boats in that sea are the player's, the ship is theirs, and the news says so.)
+    const boats = sinks && g.human ? boatsAgainst(g, f, f.zone, g.human) : 0, his = boats > 0 && boats * 2 >= boatsAgainst(g, f, f.zone);
+    if (sinks) headline(g, 'battle', `A submarine torpedoes and sinks a ${NAVY.classes[cls].one} of ${fleetName(f)} ${seaWhere(g.seas[f.zone].name)}: the fleet has too few destroyers to screen its heavy ships.`, nat, undefined, { arm: 'sea', ...(his ? { won: g.human! } : {}), lost: nat });
     // (The ship is hit and the repair parties save it: the fleet is the less fit for sea all the same.)
     // (Rider 2 of 22 November: the fleet is named once, "One of its cruisers is badly hit, ...".)
     else headline(g, 'battle', `A submarine attacks ${fleetName(f)} ${seaWhere(g.seas[f.zone].name)}: the fleet has too few destroyers to screen its heavy ships. ${keptAfloat(f, { ...none(), [cls]: 1 }, 'its')}`, nat, undefined, { arm: 'sea' });

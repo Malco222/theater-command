@@ -10,6 +10,7 @@ import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, s
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { joinAct, joinHalf, opens } from './moves-join';
+import { everyMonthHold, holdKept, keepHolding } from './moves-open';
 import { seaAct, seaHalf } from './moves-sea';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -158,7 +159,8 @@ export function sendMonth(g: Game, named: readonly number[] = []): MarchLine | n
   headline(g, 'info', note, g.human!, to[0]);
   return { note, region: to[0], corps: did.went.map((x) => x.c.id) };
 }
-function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
+/** Its row under EVERY MONTH, here and on YOUR STAFF. */
+export function everyMonthRow(g: Game, me: string, up: boolean): PageRow {
   const on = sendKept(g);
   return {
     nat: me, title: on ? 'Corps that wait in the rear go up by themselves' : 'Corps that wait in the rear stay until you send them',
@@ -231,7 +233,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
   const road = onTheRoad(s, me, up);
   if (road.n) out.push({ heading: `ON THEIR WAY  \u00B7  ${corpsN(road.n)}`, text: '', rows: road.rows });
   out.push({ heading: 'NEW CORPS', text: '', rows: [newCorpsRow(s, me, up, region)] });
-  out.push({ heading: 'EVERY MONTH', text: '', rows: [everyMonthRow(s, me, up)] });
+  out.push({ heading: 'EVERY MONTH', text: '', rows: [everyMonthRow(s, me, up), ...(holdOn() ? [everyMonthHold(s, me, up)] : [])] });
   return out;
 }
 
@@ -244,7 +246,7 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
   const sea = seaHalf(s, up, named);
   return {
     id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head), last.head].filter(Boolean).join('. '),
-    note: `${sendKept(s) ? 'Corps in the rear go up by themselves each month. The rest moves when you press.' : 'Nothing moves until you press.'} Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
+    note: `${sendKept(s) ? 'Corps in the rear go up by themselves each month. The rest moves when you press.' : 'Nothing moves until you press.'}${holdOn() && holdKept(s) ? ' Armies at the front with nothing to do hold by themselves.' : ''} Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
     top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
   };
 }
@@ -274,6 +276,7 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
     const now = movesAct(s, ['moves', 'send'], named);
     return { ok: true, note: `From now on the corps that wait in the rear go up as each month opens.${now.ok ? ` ${now.note}` : ''}` };
   }
+  if (part[1] === 'hold') return holdOn() ? keepHolding(s, part[2] === '1') : { ok: false, note: 'That order cannot be given now.' };
   if (part[1] === 'stop') {
     const to = Number(part[2]), cs = s.corps.filter((c) => !c.dead && c.nat === me && marchOf(s, c) === to), n = cs.length;
     if (!n || !s.regions[to]) return { ok: false, note: 'Nobody is on the road there.' };

@@ -13,6 +13,7 @@ import { islandOf } from '../src/campaign/islands';
 import { parleyCard, setParley } from '../src/campaign/parley';
 import { ROADS, seatGoals, seatNews, seatView } from '../src/campaign/roads';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { placesSaid } from '../src/campaign/towns';
 import { stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
@@ -68,7 +69,7 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     expect(after.some((l) => /not called/.test(l))).toBe(false);
     const open = seatView(game())!.groups.flatMap((x) => x.rows).filter((r) => r.state === 'open');
     expect(open.length).toBeGreaterThan(10);
-    for (const r of open) expect(after.some((l) => l.startsWith(`${r.name}: waiting its turn. It gathers at ${r.place}`))).toBe(true);
+    for (const r of open) expect(after.some((l) => l.startsWith(placesSaid(game(), `${r.name}: waiting its turn. It gathers at ${r.place}.`).slice(0, -1)))).toBe(true);
     // (A force whose ground is not his still says what it waits for.)
     expect(after.some((l) => / waits until .+ is yours\./.test(l))).toBe(true);
   });
@@ -122,10 +123,10 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     expect(land.lines[0]).toContain('the United States, the United Kingdom and the Netherlands');
     // (One line for each formed landing force that has enemy ground to go for, and no line for a force not formed.)
     for (const x of G.goals) {
-      const line = land.lines.find((l) => l.startsWith(`${x.name}, at `));
+      const line = land.lines.find((l) => l.startsWith(`${x.name}, `));
       if (!x.corps) { expect(line).toBeUndefined(); continue; }
       expect(line).toBeDefined();
-      expect(line!.startsWith(`${x.name}, at ${g.regions[x.corps.reg].name}: `)).toBe(true);
+      expect(line!.startsWith(placesSaid(g, `${x.name}, at ${g.regions[x.corps.reg].name}: `))).toBe(true);
       const reach = /: (.+) is in reach by sea\. /.exec(line!);
       if (reach) { expect(x.to).toContain(reach[1]); promised.set(x.corps.id, reach[1]); } else expect(line).toMatch(/ is not in reach\. \S/);
       // (His fog: a place out of his sight is not counted for him.)

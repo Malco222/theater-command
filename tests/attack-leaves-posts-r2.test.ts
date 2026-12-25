@@ -61,7 +61,7 @@ describe('an army told to hold its line', () => {
     expect(c.ids).toEqual([army(g, '4th Army').id]);
     expect([c.pickedIds, c.opened]).toEqual([[], '']);
     expect(c.mass).toMatch(/^One more corps stands within reach\. /);
-    expect(c.mass.endsWith(' That would take your army at Banat off the line you told it to hold.')).toBe(true);
+    expect(c.mass.endsWith(' That would take your army in the Banat off the line you told it to hold.')).toBe(true);
     const all = TC.previewAttack(c.massIds, at(g, 'Oltenia').id, false) as Card;
     expect([...all.ids].sort()).toEqual([army(g, '4th Army').id, army(g, '5th Army').id].sort());
     expect(all.mass).toBe('');
@@ -72,15 +72,15 @@ describe('an army told to hold its line', () => {
     holdArmy(g, at(g, 'Banat').id, true);
     const c = card(g, ['4th Army']);
     expect([...c.ids].sort()).toEqual([army(g, '3rd Army').id, army(g, '4th Army').id].sort());
-    expect(c.opened.startsWith('The staff has brought in every corps the roads will carry, except your army at Banat, which you told to hold its line. 2 corps go in at ')).toBe(true);
+    expect(c.opened.startsWith('The staff has brought in every corps the roads will carry, except your army in the Banat, which you told to hold its line. 2 corps go in at ')).toBe(true);
     // With an enemy beside the city its army stays as well: two sentences.
     at(g, 'Ploiesti').ctrl = 'YUG';
     addCorps(g, 'YUG', 'Second Army', 'inf', 6, 'Ploiesti', {});
     addCorps(g, 'ROM', '6th Army', 'inf', 3, 'Transylvania', {});
     ensureSupply(g);
     const d = card(g, ['4th Army']);
-    expect(d.opened).toMatch(/^The staff has brought in every corps the roads will carry, except your army in Bucharest: it holds your capital, .+ Your army at Banat stays too, as you ordered\.$/);
-    expect(d.mass).toMatch(/ That would take your army out of Bucharest, your capital, .+ That would also take your army at Banat off the line you told it to hold\.$/);
+    expect(d.opened).toMatch(/^The staff has brought in every corps the roads will carry, except your army in Bucharest: it holds your capital, .+ Your army in the Banat stays too, as you ordered\.$/);
+    expect(d.mass).toMatch(/ That would take your army out of Bucharest, your capital, .+ That would also take your army in the Banat off the line you told it to hold\.$/);
     // The capital's army told to hold as well: named once, for the city's sake.
     holdArmy(g, at(g, 'Bucharest').id, true);
     const e = card(g, ['4th Army']);
@@ -105,13 +105,13 @@ describe('an army told to hold its line', () => {
     expect(openingForce(g, [army(g, '4th Army')], at(g, 'Oltenia')).widened).toBe(false);
     const c = card(g, ['4th Army']);
     expect(c.ids).toEqual([army(g, '4th Army').id]);
-    expect(c.mass.endsWith(' That would take away the troops you promised an ally at Banat.')).toBe(true);
+    expect(c.mass.endsWith(' That would take away the troops you promised an ally in the Banat.')).toBe(true);
     // Beside an army on its line, both in one breath.
     const h = staged([['3rd Army', 'Bucharest', 4]]);
     h.flags.warmeeting = 1;
     council(h).pledges.push({ id: council(h).next++, by: 'ROM', deal: 1, made: h.turn, first: h.turn, last: h.turn + 3, kind: 'hold', to: 'GER', at: at(h, 'Banat').id, n: 1 });
     holdArmy(h, at(h, 'Bucharest').id, true);
-    expect(card(h, ['4th Army']).mass.endsWith(' That would take your army at Bucharest off the line you told it to hold. That would also take away the troops you promised an ally at Banat.')).toBe(true);
+    expect(card(h, ['4th Army']).mass.endsWith(' That would take your army at Bucharest off the line you told it to hold. That would also take away the troops you promised an ally in the Banat.')).toBe(true);
   });
 
   it('asking writes nothing', () => {

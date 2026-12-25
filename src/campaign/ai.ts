@@ -2992,7 +2992,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (!pick) { wanting.push(r); continue; }
     const plan = ahead ? null : ask(() => planLanding(g, pick.w, r));
     // (Told of a shore it names too, where the ships were all out, or the force it looked at first has sailed for another.)
-    if (tells && plan && !still(seen.get(r.id))) seen.set(r.id, { quay: pick.q.id, n: pick.w.length, ...(liftLeft(g, nat) < pick.w.length ? { no: 'lift' as const } : keptBy(r, plan) ?? { no: 'other' as const }), w: pick.w, far: pick.far });
+    if (tells && plan && !still(seen.get(r.id))) seen.set(r.id, { quay: pick.q.id, n: pick.w.length, ...(liftLeft(g, nat) < pick.w.length ? { no: 'lift' as const } : ask(() => keptBy(r, plan)) ?? { no: 'other' as const }), w: pick.w, far: pick.far });
     const cnt = `st:hopStuck:${nat}:${r.id}`, at = `st:hopStuckAt:${nat}:${r.id}`;
     if (plan && !plan.why && plan.risk > D.risk) {
       const k = g.flags[at] === g.turn - 1 ? g.flags[cnt] ?? 0 : 0;

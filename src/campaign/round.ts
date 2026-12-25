@@ -77,6 +77,20 @@ export const holdsLine = (g: Game, c: Corps): boolean => {
 /** The same, where the order is his own: not one that was given only because nothing was worth doing there (lullKey). */
 export const postedByHim = (g: Game, c: Corps): boolean => holdsLine(g, c) && g.flags[lullKey(c.id)] >> 1 !== c.reg + 1;
 
+/**
+ * The war as it would stand with every order to hold taken back; the war itself where none stands. For readings alone: a
+ * front his armies hold for want of anything better is a front that stands still, and no army has left it. (The campaign
+ * playtest of 25 December 2026: one press on HOLD, and the list no longer named the way round a front that had stood
+ * still for months, for the armies it told to hold no longer waited for orders.)
+ */
+export function unheld(g: Game): Game {
+  const held = g.corps.filter((c) => !c.dead && c.nat === g.human && holdsLine(g, c));
+  if (!held.length) return g;
+  const flags = { ...g.flags };
+  for (const c of held) { delete flags[heldKey(c.id)]; delete flags[lullKey(c.id)]; }
+  return { ...g, flags };
+}
+
 /** A corps the player could tell to hold its line: his to order, in the field, with no standing order of another kind. A spent month is no bar: he marches it to its post and tells it to hold there. */
 const couldHold = (g: Game, c: Corps): boolean => canOrder(g, c) && c.kind !== 'fort' && c.town === undefined && !c.job && marchOf(g, c) < 0;
 

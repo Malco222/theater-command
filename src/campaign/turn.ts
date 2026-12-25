@@ -2689,8 +2689,8 @@ export function damagedCities(g: Game): RepairView[] {
 }
 
 /** What 'Repair all' would do now: the towns the treasury can pay for, best first, their price and what they bring back each month. */
-export function repairAllOutlook(g: Game): RepairAll | null {
-  return g.human && damageRules(g) ? repairAllPlan(g, g.human) : null;
+export function repairAllOutlook(g: Game, towns?: RepairView[]): RepairAll | null {
+  return g.human && damageRules(g) ? repairAllPlan(g, g.human, towns) : null;
 }
 
 /** Every damaged town on the map, for the map's marks: where and how badly. */

@@ -182,10 +182,10 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
   return out.sort((a, b) => order[a.how] - order[b.how]);
 }
 
-/** The nearest army that can come to a threatened town, as a row says it (helpTo). `more`: troops of his stand in the town already. */
+/** The nearest army that can come to a threatened town, as a row says it (helpTo); "best", where a nearer one would lay its own place open. `more`: troops of his stand in the town already. */
 export function helpWords(help: ReturnType<typeof helpTo>, more: boolean): string {
   if (!help) return `No ${more ? 'other ' : ''}army of yours can come by road or rail.`;
-  return `Nearest ${more ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
+  return `${help.past ? 'Best' : 'Nearest'} ${more ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
 }
 
 /** What a threat to a goal town says: who and how far, which goal asks for it, and what of his can come. */

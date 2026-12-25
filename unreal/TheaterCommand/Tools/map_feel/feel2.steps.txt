@@ -29,7 +29,7 @@
 # 001: the table as it opens (Greece, September 1939, seed 1)
 start	GRE 1939-09 seed 1
 # 002: the opening flight skipped. Must show the chief's list with five rows, in this order: YOUR GOAL NEEDS A LEAGUE,
-# 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 4 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
+# 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
 # red or amber), and nothing of its words is cut off
 key	space
 # 003: the objectives page (the O key opens it; the step opens it by its name, since the step player has no O). Must show, after the campaigns' entries, one more entry headed "NEXT AIM  ·  NEW
@@ -54,15 +54,16 @@ press	BACK TO THE WAR
 # ---- Finland: the BUILD board on day one ---------------------------------------------------------------------------
 # 009: Finland, September 1939, seed 1
 start	FIN 1939-09 seed 1
-# 010: the opening flight skipped. Must show the chief's list with five rows, the last two NOTHING IS ON ORDER and 4 TOWNS ARE
+# 010: the opening flight skipped. Must show the chief's list with five rows, the last two NOTHING IS ON ORDER and 2 TOWNS ARE
 # WORTH BUILDING IN (the next aim has no free row here: it stands on the objectives page alone)
 key	space
 # 011: the key 1, the BUILD door. Must show the board's head "BUILD  ·  FINLAND  ·  SEPTEMBER 1939" and under it, as the
 # board's headline, "2,188 to spend, +889 a turn", on the tab UNITS
 key	1
 # 012: the tab CITIES, the towns' board. Must show the staff strip beginning "You raise the forces and run the towns and
-# trade yourself." with no word of what comes first (something can be paid for), and as the first town Helsinki, "capital",
-# its building the market hall for 810, with a lit BUILD
+# trade yourself." with no word of what comes first (something can be paid for), as the first row "The staff's plan" with
+# the kind "one press, 2 towns" and "2 buildings" for 1,620, and as the first town Helsinki, "capital", its building the
+# market hall for 810, each with a lit BUILD
 press	CITIES
 # 013: Esc puts the board away
 close
@@ -79,11 +80,12 @@ key	1
 #   - its own line: "Building plan: 8 buildings", 6,280, 3 months, and under it "Up to a quarter of the treasury, in 8
 #     towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return
 #     comes first, in every town you hold, and only what earns its price back ..." with a lit BUILD;
-#   - under it two more lines, each with its own BUILD: "17 buildings" for 13,390 ("Up to half the treasury, in 17
+#   - under it three more lines, each with its own BUILD: "17 buildings" for 13,390 ("Up to half the treasury, in 17
 #     towns: ...") and "22 buildings" for 16,780 ("All you can spare, with at least 3,000 kept in hand, about two months of
-#     upkeep and orders, in 22 towns: ...");
+#     upkeep and orders, in 22 towns: ...") and "15 buildings, and so every month" for 11,770 ("Up to half of what you
+#     can spare, now and as each month opens, until you stop it on YOUR STAFF. ...");
 #   - at the row's right NO fold square and NO map square (a town's row has both; their room is kept, so the plan's
-#     BUILD stands in line with the towns' BUILD buttons), and under the three lines NO button TOWN PLAN.
+#     BUILD stands in line with the towns' BUILD buttons), and under the four lines NO button TOWN PLAN.
 # The second row is Hanover, a town's row as before, with both squares, its line beginning "Pays back in 20 months"; the
 # towns worth building in stand first, and the last row of the list is "60 more towns", with no button. Check that the plan's long sentences fold inside
 # the row and push no button out of it

@@ -31,11 +31,11 @@ const doors = globalThis as { TC_BUILD_DOOR?: unknown; TC_HOME_FRONT?: unknown; 
 beforeEach(() => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; doors.TC_HOLD_ORDER = 1; });
 afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; delete doors.TC_HOLD_ORDER; });
 
-function open(name: string, change: (g: Game) => void = () => {}): Game {
+function open(name: string, change: (g: Game) => void = () => {}, ship = SHIP): Game {
   TC().load(read(`Tools/map_feel/${name}.save.json`));
-  TC().r2Ship(SHIP);
+  TC().r2Ship(ship);
   const g = game(); change(g); computeSupply(g);
-  TC().load(saveGame(g)); TC().r2Ship(SHIP);
+  TC().load(saveGame(g)); TC().r2Ship(ship);
   return game();
 }
 /** His word, as the war table writes it down. */
@@ -139,8 +139,11 @@ describe('an attack he promised an ally', () => {
 });
 
 it('with the war meetings off nothing of it is read', () => {
-  const plain = open(SOV), { x, from } = first(plain), was = JSON.stringify([attacksNow(plain), page(), frontNow(plain), shoresNow(plain)]);
-  const g = open(SOV, (s) => { word(s, { kind: 'hold', to: 'UK', at: from, n: 5 }, false); word(s, { kind: 'strike', to: 'UK', at: x.at, first: s.turn + 2 }, false); });
+  // (Brian switched them on on 25 December 2026: the shipped list without their row)
+  const off = SHIP.filter((id) => id !== 'warmeetingrule');
+  expect(off.length).toBe(SHIP.length - 1);
+  const plain = open(SOV, undefined, off), { x, from } = first(plain), was = JSON.stringify([attacksNow(plain), page(), frontNow(plain), shoresNow(plain)]);
+  const g = open(SOV, (s) => { word(s, { kind: 'hold', to: 'UK', at: from, n: 5 }, false); word(s, { kind: 'strike', to: 'UK', at: x.at, first: s.turn + 2 }, false); }, off);
   expect([boundBy(g).size, unmet(g).size, vowOf(g, x.at)]).toEqual([0, 0, null]);
   expect(JSON.stringify([attacksNow(g), page(), frontNow(g), shoresNow(g)])).toBe(was);
 });
