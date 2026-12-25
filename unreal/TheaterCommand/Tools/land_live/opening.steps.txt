@@ -1,4 +1,4 @@
-# The opening his chief of staff points out (row opening, OFF in the ship list till Brian says yes), in the practice battle,
+# The opening his chief of staff points out (row opening, ON in the ship list by Brian's pick of 25 Dec 2026 13:58Z), in the practice battle,
 # which opens from the front door without a campaign.
 # Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
 # -TheaterLandRuleOpening, in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes. About

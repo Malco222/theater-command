@@ -95,6 +95,31 @@ describe('the quiet of a land battle passed over unseen', () => {
     expect(JSON.stringify(told)).toBe(JSON.stringify(seen));
   }, 120_000);
 
+  it('is the same fight with his chief of staff thinking besides (row `opening`), whose advice is still true after it', () => {
+    const A = open('normandy-1944'), B = open('normandy-1944');
+    const over = { thinking: 0, offered: 0 };
+    let last = 0;
+    /** The quiet passed over up to t; what he still offers then stands: in its time, a unit and an enemy both on their feet. */
+    const skip = (t: number): void => {
+      scout(B, t); pass(B, t);
+      const o = B.counsel(1).opening;
+      if (!o) return;
+      expect(B.sim.t).toBeLessThanOrEqual(o.until);
+      for (const id of [o.unit, o.target]) expect(['steady', 'wavering']).toContain(B.sim.units.find((u) => u.id === id)!.state);
+    };
+    while (B.sim.t < 125) {
+      B.to(B.sim.t + 0.5);
+      const { busy, opening } = B.counsel(600);
+      // (once in the middle of a thought; and each time he has said something, a short way first, then beyond its time)
+      if (opening && opening.n !== last) { last = opening.n; over.offered++; skip(B.sim.t + 5); skip(B.sim.t + 15); }
+      else if (busy && !over.thinking) { over.thinking++; skip(B.sim.t + 8); }
+    }
+    expect(over.thinking).toBe(1);
+    expect(over.offered).toBeGreaterThan(0);
+    watch(A, B.sim.t);
+    expect(fight(B)).toBe(fight(A));
+  }, 240_000);
+
   it('sends the scout home at an order, and the next one knows of it', () => {
     const L = open('normandy-1944');
     watch(L, 5);

@@ -1,4 +1,4 @@
-# The skip key N the quick way (row quickpass, OFF in the ship list till Brian says yes), in the practice battle, which opens from
+# The skip key N the quick way (row quickpass, ON in the ship list by Brian's pick of 25 Dec 2026 13:58Z), in the practice battle, which opens from
 # the front door without a campaign. The same opening as skip.steps.txt beside it, whose head says what holds for both.
 # Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
 # -TheaterLandRuleNextMoment -TheaterLandRuleQuickPass, in the player's window (1441 by 878), and never with -TheaterOpeningScroll.
