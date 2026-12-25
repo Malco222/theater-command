@@ -1,4 +1,4 @@
-// Taken islands keep a guard (release 2, behind g.flags.islekeep, off, and NOT YET OFFERED to the owner).
+// Taken islands keep a guard (release 2, behind g.flags.islekeep, on by the owner's pick of 25 December 2026).
 //
 // The find (the Pacific thread, 25 December 2026: sixteen whole wars between the computers with the Pacific's three
 // rules of that day on, the whole world, History's shape). Islands change hands again and again. One war from

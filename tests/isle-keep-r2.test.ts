@@ -1,6 +1,6 @@
 // Taken islands keep a guard (release 2; the Pacific thread, 25 December 2026). src/campaign/islekeep.ts (the switch
 // and its words) and heldisles.ts (the reckoning), read by a computer staff's ships in ai.ts hop, behind the switch
-// g.flags.islekeep, off as shipped.
+// g.flags.islekeep, on as shipped by the owner's pick of 25 December 2026.
 //
 // The gate. Off, a staff's ships take whoever stands ready on an island for the next landing and leave its base
 // command of about 1,000 men. On, they take nobody from an island its side took in this war beyond what leaves a guard
@@ -76,9 +76,9 @@ describe('the switch', () => {
     expect(Object.keys(g.flags).sort()).toEqual(before);
   }, 300000);
 
-  it('has its row in the ship list, OFF, and its place on the Options shelf of the computer countries', () => {
+  it('has its row in the ship list, ON by the owner\'s pick, and its place on the Options shelf of the computer countries', () => {
     const SRC = '../unreal/TheaterCommand/Source/TheaterCommand/';
-    expect(read(`${SRC}Release2Ship.cpp`)).toContain('{ TEXT("islekeep"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("islekeeprule"), false, TEXT("OFF, and NOT YET OFFERED to the owner');
+    expect(read(`${SRC}Release2Ship.cpp`)).toContain('{ TEXT("islekeep"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("islekeeprule"), true, TEXT("ON for the update after 26 December, by the owner\'s pick of 25 December 2026');
     expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("islekeeprule"), TEXT("rivals") }');
     expect(read(`${SRC}Campaign/CampaignPlayerController.cpp`)).toContain('Add(TEXT("islekeeprule"), TEXT("Taken islands keep a guard")');
   });
