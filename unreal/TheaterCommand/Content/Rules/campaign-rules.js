@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6c4030653 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 31816b673 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -117385,15 +117385,20 @@
     }));
     return all.sort((a, b) => use.get(b) - use.get(a)).slice(0, M3.meeting.seats);
   }
-  function openMeeting(g2, named8 = []) {
-    const no = whyNoMeeting(g2);
-    if (no) return no;
-    const me = g2.human, can2 = alliesOf(g2), asked4 = named8.filter((n) => can2.includes(n)).slice(0, M3.meeting.seats), who = asked4.length ? asked4 : guests(g2), plans = [];
-    for (const nat of [me, ...who]) {
+  function plansWith(g2, who) {
+    const plans = [];
+    for (const nat of [g2.human, ...who]) {
       const p = planOf2(g2, nat, who);
       if (p && !plans.some((x) => x.at === p.at)) plans.push(p);
     }
-    if (!plans.length) return "No enemy stands near you or your allies. There is nothing to plan yet.";
+    return plans;
+  }
+  var NO_PLAN = "Nobody at this table sees an attack worth making this month, and no line of yours or theirs is in danger.";
+  function openMeeting(g2, named8 = []) {
+    const no = whyNoMeeting(g2);
+    if (no) return no;
+    const me = g2.human, can2 = alliesOf(g2), asked4 = named8.filter((n) => can2.includes(n)).slice(0, M3.meeting.seats), who = asked4.length ? asked4 : guests(g2), plans = plansWith(g2, who);
+    if (!plans.length) return NO_PLAN;
     g2.nations[me].pc -= M3.meeting.pc;
     const B3 = council(g2);
     B3.met = g2.turn;
@@ -118102,7 +118107,8 @@
     return kept8.length ? kept8 : guests(g2);
   }
   function call(g2, v) {
-    const no = whyNoMeeting(g2), all = alliesOf(g2), who = all.length ? seated(g2) : [], pc2 = MEETING.meeting.pc;
+    const all = alliesOf(g2), who = all.length ? seated(g2) : [], pc2 = MEETING.meeting.pc;
+    const no = whyNoMeeting(g2) ?? (plansWith(g2, who).length ? null : `${NO_PLAN} Ask again next month, or send word to one ally.`);
     v.title = "Call your allies to the table?";
     v.leave = btn("NOT NOW", "table:leave", "Nobody is called, and nothing is spent.");
     v.cards = who.map((nat) => {
