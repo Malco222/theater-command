@@ -576,11 +576,13 @@ class Shop:
         self.lathe(at, Z, prof, paint, u, part=part)
 
     # -- a casting: a skin over level plans
-    def cast(self, keys, paint, sides=44, top=0.05, steps=3, between=3, top_paint=None, bottom=True, part=None, n_top=None):
+    def cast(self, keys, paint, sides=44, top=0.05, steps=3, between=3, top_paint=None, bottom=True, part=None, n_top=None, roof_rings=0):
         """A cast shape (a turret, a hull nose) as a skin over egg-shaped level plans.
 
         keys: dicts z, xc (middle), af, ar (lengths ahead and behind), b (half-width), n (squareness), yc. Between keys
-        the plan is carried over smoothly; the upper edge is rounded over to radius `top` and closed with a roof."""
+        the plan is carried over smoothly; the upper edge is rounded over to radius `top` and closed with a roof.
+        roof_rings: rings cut in a wide flat roof on the way to its middle, so that dirt and shadow (which only a point
+        can carry) lie on it in patches and not in rays from its edge."""
         sides = self.n(sides, 10)
         between = between if self.fine else 1
         steps = steps if self.fine else 1
@@ -615,7 +617,13 @@ class Shop:
             self.m.use(part)
         self.m.skin(rings, paint, (False, False), True)
         n = len(rings[-1])
-        self.m.add(rings[-1] + [mid], [(k, (k + 1) % n, n) for k in range(n)], top_paint or paint, True, lambda p: Z)
+        rim = rings[-1]
+        for j in range(roof_rings if self.fine else 0):
+            t = (j + 1.0) / (roof_rings + 1.0)
+            ring = [p.lerp(Vector((mid.x + (p.x - mid.x) * 0.35, mid.y + (p.y - mid.y) * 0.1, p.z)), t) for p in rings[-1]]
+            self.m.add(rim + ring, [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], top_paint or paint, True, lambda p: Z)
+            rim = ring
+        self.m.add(rim + [mid], [(k, (k + 1) % n, n) for k in range(n)], top_paint or paint, True, lambda p: Z)
         if bottom:
             lowm = sum(rings[0], Vector()) / n
             self.m.add(rings[0] + [lowm], [(k, (k + 1) % n, n) for k in range(n)], "shade", False, lambda p: -Z)
