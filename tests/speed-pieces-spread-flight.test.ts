@@ -186,7 +186,7 @@ describe("the map's armies and fleets made only where they are seen: the Mac fli
     const dflt = night.split('\n').find((l) => l.startsWith('[ $# -gt 0 ] || set -- ')) ?? '';
     expect(dflt.length).toBeGreaterThan(100);
     expect(dflt).not.toContain('piecesspread');
-    const fn = night.slice(night.indexOf('piecesspread() {'), night.indexOf('\n# a held view beside the same view moving'));
+    const fn = night.slice(night.indexOf('piecesspread() {'), night.indexOf("\n# the same for the fleets' ships kept where they stand"));
     expect(fn.length).toBeGreaterThan(600);
     expect(fn.match(/\bfly /g)).toHaveLength(1);
     expect(fn).toContain('fly "$D/tool/timed.sh" "$n" 900 take "-TheaterSteps=$O/months/pieces-spread.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0${PSMORE:+,$PSMORE}"');
