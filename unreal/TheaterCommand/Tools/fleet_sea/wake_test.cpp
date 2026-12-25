@@ -4,12 +4,17 @@
 //
 // And the pictures of the wakes astern that are kept for up to half a second (FleetWake::Rota): with the battle paused, run
 // on at eight times its pace, stepped back, the camera cut away or gone to another size, a picture drawn over them is the one
-// that would have been drawn whole, and none is ever asked to lie where they do not reach. Built and run by run.sh.
+// that would have been drawn whole, and none is ever asked to lie where they do not reach.
+//
+// And the sea's sheet (FleetSwell::FanFor) reaches past the picture's lower corners: the waves push its edges to and fro, and
+// from low over a rough sea a corner of the picture had no water in it. Built and run by run.sh.
+#include "Battle/FleetSwell.h"
 #include "Battle/FleetWake.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <random>
 
 namespace
 {
@@ -56,6 +61,94 @@ namespace
 		Her.X = Her.Path.back().X + 0.48 * Her.Long * Her.AheadX;
 		Her.Y = Her.Path.back().Y + 0.48 * Her.Long * Her.AheadY;
 		return Her;
+	}
+
+	/** How far the edges of the sea's sheet come into the picture at the worst, as a share of its half width (0: never), over
+	 * eyes from 2 to 25 m up in seas of 5 to 17 m/s, held a metre and a half over the water as the battle holds them. */
+	double EdgesInSight(int& OutPictures, int& OutHoled)
+	{
+		using namespace FleetSwell;
+		constexpr double Deg = Pi / 180.0;
+		constexpr double Eyes[][2] = { { 2.0, 60.0 }, { 2.0, 30.0 }, { 3.0, 85.0 }, { 4.0, 60.0 }, { 4.0, 8.0 }, { 6.0, 45.0 }, { 12.0, 60.0 }, { 25.0, 30.0 } }; // (metres up, the lens in degrees)
+		std::mt19937 Deal(20261225u);
+		std::uniform_real_distribution<double> Any(0.0, 1.0);
+		double Worst = 0.0;
+		OutPictures = OutHoled = 0;
+		for (const double Wind : { 5.0, 9.0, 13.0, 17.0 })
+		{
+			Weather Told;
+			Told.Wind = Wind;
+			Told.Toward = 200.0 * Deg;
+			Told.Seed = 5;
+			Field Sea;
+			Sea.Begin(Told);
+			for (int Moment = 0; Moment < 4; ++Moment)
+			{
+				Sheet Made[Bands];
+				const Sheet* Frames[Bands];
+				for (int B = 0; B < Bands; ++B)
+				{
+					Sea.Make(B, 20.0 + 25.0 * Moment, nullptr, Made[B]);
+					Frames[B] = &Made[B];
+				}
+				// (where the waves have pushed a place of the still sea, by the nearest of their own points)
+				auto Pushed = [&](double X, double Y, double (&Out)[3])
+				{
+					Out[0] = X;
+					Out[1] = Y;
+					Out[2] = 0.0;
+					for (int B = 0; B < Bands; ++B)
+					{
+						const double C = std::cos(Sea.Lies(B)), S = std::sin(Sea.Lies(B)), Cell = Sea.Length(B) / N;
+						auto Turned = [](double At) { const int I = static_cast<int>(std::fmod(std::floor(At), N)); return static_cast<size_t>(I < 0 ? I + N : I); };
+						const size_t K = Turned((Y * C - X * S) / Cell) * N + Turned((X * C + Y * S) / Cell);
+						Out[0] += static_cast<double>(Made[B].East[K]);
+						Out[1] += static_cast<double>(Made[B].North[K]);
+						Out[2] += static_cast<double>(Made[B].Up[K]);
+					}
+				};
+				for (int Place = 0; Place < 60; ++Place)
+				{
+					const double X = 5000.0 * Any(Deal), Y = 5000.0 * Any(Deal), Facing = 2.0 * Pi * Any(Deal), Pitch = (20.0 * Any(Deal) - 14.0) * Deg, Water = Sea.HeightAt(Frames, X, Y);
+					for (const double (&Eye)[2] : Eyes)
+					{
+						const double Up = std::max(Eye[0], Water + 1.5), HalfWide = 0.5 * Eye[1] * Deg, HalfHigh = std::atan(std::tan(HalfWide) * 0.625);
+						const Fan Laid = FanFor(Up, Facing, Pitch, HalfWide, HalfHigh, 1.2 * Sea.Significant());
+						if (Laid.Span > 2.0 * Pi - 1e-6)
+						{
+							continue; // (all round the eye: it has no edges)
+						}
+						const double Fx = std::cos(Facing) * std::cos(Pitch), Fy = std::sin(Facing) * std::cos(Pitch), Fz = std::sin(Pitch), Rx = std::sin(Facing), Ry = -std::cos(Facing);
+						const double Ux = Ry * Fz, Uy = -Rx * Fz, Uz = Rx * Fy - Ry * Fx, FootX = X - std::cos(Facing) * Laid.Back, FootY = Y - std::sin(Facing) * Laid.Back;
+						double In = 0.0;
+						auto Look = [&](double Way, double Off)
+						{
+							double At[3];
+							Pushed(FootX + std::cos(Way) * Off, FootY + std::sin(Way) * Off, At);
+							const double A = At[0] - X, B = At[1] - Y, C = At[2] - Up, Ahead = A * Fx + B * Fy + C * Fz;
+							if (Ahead > 0.1)
+							{
+								const double Side = std::fabs(A * Rx + B * Ry) / Ahead / std::tan(HalfWide), High = std::fabs(A * Ux + B * Uy + C * Uz) / Ahead / std::tan(HalfHigh);
+								In = std::max(In, std::min(1.0 - Side, 1.0 - High));
+							}
+						};
+						for (double Off = Laid.Near; Off < 400.0; Off += 0.25 + 0.02 * Off)
+						{
+							Look(Laid.Left, Off);
+							Look(Laid.Left + Laid.Span, Off);
+						}
+						for (int K = 0; K <= 24; ++K)
+						{
+							Look(Laid.Left + Laid.Span * K / 24.0, Laid.Near);
+						}
+						++OutPictures;
+						OutHoled += In > 0.0 ? 1 : 0;
+						Worst = std::max(Worst, In);
+					}
+				}
+			}
+		}
+		return Worst;
 	}
 }
 
@@ -253,6 +346,14 @@ int main()
 		Failed += (bGood ? 0 : 1) + (bQuiet ? 0 : 1);
 		std::printf("  %s  kept wakes: %d of %d pictures over them, at the most %.3f m from the one drawn whole (%.3f m in haste), shares from %.2f to %.2f\n", bGood ? "ok  " : "FAIL", Shared, Pictures, Most, Hurried, LeastShare, MostShare);
 		std::printf("  %s  kept wakes: %d drawn in all, %d of them while the battle stood still\n", bQuiet ? "ok  " : "FAIL", Drawn, Paused);
+	}
+	{
+		int Pictures = 0, Holed = 0;
+		const double Worst = EdgesInSight(Pictures, Holed);
+		const bool bGood = Holed == 0 && Pictures > 5000;
+		++Checks;
+		Failed += bGood ? 0 : 1;
+		std::printf("  %s  the sea's sheet: its edges stand in %d of %d pictures (at the worst %.2f of the half width)\n", bGood ? "ok  " : "FAIL", Holed, Pictures, Worst);
 	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;

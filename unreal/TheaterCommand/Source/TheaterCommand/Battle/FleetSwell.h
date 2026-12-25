@@ -150,6 +150,8 @@ namespace FleetSwell
 	 * THE FAN: where the points of the sea's sheet lie for an eye and a lens. The sheet is a fan round the point under the
 	 * eye: its columns share out the width of the view, its rows lie close together near the eye and further apart the
 	 * further out, all the way to the horizon, so a long lens has as fine a sea a mile off as a wide one has at its feet.
+	 * Its foot stands behind the eye's by what the waves push the water to and fro, or its edges come into the picture's lower
+	 * corners when the eye is low over a rough sea.
 	 * A row's distance is Near + Scale (e^(Grow g) - 1), g = 0.6 v + 0.4 v^8, v from 0 to 1: most rows lie where waves can be
 	 * told apart, few in the last haze.
 	 */
@@ -158,6 +160,7 @@ namespace FleetSwell
 		double Left = 0.0, Span = 2.0 * Pi; // the first column's way (radians from east toward north) and all the columns'
 		double Near = 0.0, Scale = 1.0, Grow = 1.0;
 		double Farthest = 0.0;
+		double Back = 0.0; // how far behind the eye's foot the fan has its own (metres, against the eye's way)
 	};
 	/** Height: the eye over the still sea. Facing and Pitch: where it looks (radians from east toward north; up positive).
 	 * HalfWide, HalfHigh: half the lens's angles (radians). Roll is taken as part of the margin. Tallest: how high the

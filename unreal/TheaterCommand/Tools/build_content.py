@@ -4853,7 +4853,7 @@ def _fleet_sea_texts():
 // (the glue: one point of the sheet; its texture coordinate is its column and row)
 FleetSeaFns Sea;
 float2 SeaUv = float2(SeaRaw.x / Fan1.z, SeaRaw.y / Fan1.y);
-float2 SeaAt = Sea.Rest(SeaUv, Fan0, Fan1);
+float2 SeaAt = Sea.Rest(SeaUv, Fan0, Fan1, Foot);
 float SeaApart = Sea.Apart(SeaUv, Fan0, Fan1);
 float3 SeaPush = Sea.Push(SeaAt, SeaApart, Turn0, Turn1, Per0, Per1, Cells, {given("Place0", "Place1", "Place2", "Place3")});
 float2 SeaStands = float2(SeaAt.x + SeaPush.x, SeaAt.y + SeaPush.y);
@@ -4917,7 +4917,7 @@ def build_fleet_sea():
         return kept[name]
 
     pins = {"SeaRaw": node(m, unreal.MaterialExpressionTextureCoordinate, -2800, -200, coordinate_index=0)}
-    pins.update({n: number(n) for n in ("Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Win0", "Win1", "Lift", "Eye")})
+    pins.update({n: number(n) for n in ("Fan0", "Fan1", "Foot", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Win0", "Win1", "Lift", "Eye")})
     pins.update({n: given(n) for n in ("Place0", "Place1", "Place2", "Place3", "Shape0", "Shape1")})
     sheet = custom(m, -2200, 0, "FleetSeaPoints", points, pins, (("SeaPlaces", O.CMOT_FLOAT4), ("SeaUp", O.CMOT_FLOAT1)))
     to_property(sheet, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
