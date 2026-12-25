@@ -2000,6 +2000,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		GeneralCarry = -1;
 		bGeneralCarryAll = false;
 	}
+	else if (Word == TEXT("moment"))
+	{
+		// (N, release 2: to what is happening, or on to the next thing that does; LandBattleMoments.cpp)
+		NextMoment();
+	}
 	else if (Word == TEXT("next") || Word == TEXT("back"))
 	{
 		// (Tab: his next unit in hand, and the view glides to it)

@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Battle/LandFieldMap.h"
 #include "Battle/LandHudWords.h"
+#include "Battle/LandReplay.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -154,6 +155,13 @@ private:
 	/** The replay map (release 2, LandReplay.h), open over the after card: the field from above, the blocks where the
 	 * battle had them at the time its 20 seconds have reached, the ways they went, its clock, its key, AGAIN and CLOSE. */
 	void PaintReplay(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	/** A field as a staff map draws it (LandReplay.h), laid into its box: the ground, and the blocks where they stand at a
+	 * battle time with the ways they went. KnownFrom below 0, the replay map's: the whole way of every block, one not yet
+	 * found as its outline. From 0 up, a battle still being fought: only what his side sees now, and the ways since then. */
+	void PaintStaffMap(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId, const LandReplay::Map& M, const LandReplay::Fit& Fit, double T, double KnownFrom, float Fade) const;
+	/** A quiet stretch passed over (release 2, the row `nextmoment`; LandMoments.h): the whole screen a staff map coming up
+	 * out of the dark, both armies closing on it as far as his side sees them, and the place it has come to ringed. */
+	void PaintPass(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	/** Which note the home was chosen for (-2 none yet), when, and whether it stands at the right edge. */
 	mutable int32 NoteShown = -2;
 	mutable double NoteSince = 0.0;

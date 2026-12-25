@@ -208,6 +208,10 @@ namespace LandReplay
 	/** The map from the battle's recording; false (and why) where it has no field or no views to replay. */
 	bool Build(const LandFeed::Recording& Rec, Map& Out, std::string& OutWhy);
 
+	/** A map laid before (Build) brought up to its recording's last view while the battle is still fought (LandMoments' skip,
+	 * release 2): its units, their ways and ends, the works found and the nations, all afresh. Its ground stays. */
+	void Refresh(const LandFeed::Recording& Rec, Map& M);
+
 	/** Where a block stands at a battle time, as the map draws it. */
 	struct Pose
 	{
@@ -251,6 +255,11 @@ namespace LandReplay
 	/** The block's way up to a battle time: its kept points before it, and its place then last. */
 	std::vector<std::pair<double, double>> WayTo(const Piece& P, double T);
 
+	/** The block's way from one battle time to a later one as far as his side has seen it: from where it was then, or where
+	 * it was last found since; none while his side does not know where it is. What a map shown while the battle is fought
+	 * may draw. */
+	std::vector<std::pair<double, double>> WayKnown(const Piece& P, double From, double T);
+
 	/** A block's pose as the map draws it: one that has run past the field's edge at the place it crossed; one that fled
 	 * drawn wholly inside that edge, so that its stroke out across it shows. */
 	Pose Drawn(const Map& M, const Piece& P, const Pose& At);
@@ -265,6 +274,9 @@ namespace LandReplay
 	struct Fit
 	{
 		double Scale = 1.0, X0 = 0.0, Y0 = 0.0, W = 0.0, H = 0.0;
+		/** Turned half round, so that a player whose ground is the field's north has it at the foot, as on his small map
+		 * (LandFieldMap); off, north is up. */
+		bool bTurned = false;
 		/** The field (W by H metres) into the box (its left, top, width, height in screen units). */
 		void Into(double FieldW, double FieldH, double BoxX, double BoxY, double BoxW, double BoxH);
 		/** A field point (metres) on the screen. */
