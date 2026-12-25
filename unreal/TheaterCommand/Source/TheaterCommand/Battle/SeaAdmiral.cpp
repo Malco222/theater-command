@@ -624,6 +624,14 @@ namespace SeaAdmiral
 		if (ToSay.empty()) return;
 		const auto Next = std::max_element(ToSay.begin(), ToSay.end(), [](const News& A, const News& B) { return A.Weight < B.Weight; });
 		if (Next->Weight < AtOnce && Now - SaidAt < (Next->Weight <= Slight ? EverySlight : Every)) return;
+		// (lines that came together were told as one only now: the next wave at the same ships comes "again" too)
+		if (Next->Count > 1 && Next->Key.compare(0, 4, "air ") == 0)
+		{
+			const std::string Stem = Next->Text.substr(0, Next->Text.size() - 1);
+			for (const char* const More : { "", " again.", " once more." })
+				if (*More == 0 || std::find(SaidEver.begin(), SaidEver.end(), Next->Text) != SaidEver.end()) Next->Text = Stem + (*More ? More : ".");
+			if (std::find(SaidEver.begin(), SaidEver.end(), Next->Text) != SaidEver.end()) { ToSay.erase(Next); return; }
+		}
 		SaidAt = Now;
 		Next->Born = Now;
 		if (SaidEver.size() < 1000) SaidEver.push_back(Next->Text);
