@@ -140,7 +140,7 @@ namespace
 		if (Low == TEXT("tab")) { return EKeys::Tab; }
 		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
 		if (Low == TEXT("faster")) { return EKeys::Equals; }
-		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmb")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmbun")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
 		return EKeys::Invalid;
 	}
 

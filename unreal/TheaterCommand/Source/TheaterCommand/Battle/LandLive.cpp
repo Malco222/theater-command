@@ -818,6 +818,13 @@ namespace
 		// it. Only with flyClearHud on. Looks only. Off here; -TheaterAirSkyZoom turns it on for a run, -TheaterAirNoSkyZoom
 		// off.)
 		{ TEXT("flySkyZoom"), TEXT("The map of the sky follows the fight"), TEXT("In the battle in the air, the small map of the sky moves in closer to where the squadrons fight, and out again when they part. A right click on it sends a squadron to a place more exactly. If the target lies off the map, an arrow points the way. Off: the map always shows the whole way in. It needs the plainer air battle screen. Looks only: no result changes."), TEXT("TheaterAirNoSkyZoom"), false, TEXT("TheaterAirSkyZoom") },
+		// (release 2, 25 December 2026, for the same words of Brian's: the clock ran fast from the last frame of the opening
+		// film until the formations met, behind a black since flyTimeCut, so a battle in the air gave no moment to command
+		// before its first shot, and that is when height is decided. Battle/AirFirstOrders has the wait and whether a climb is
+		// in time, Tools/air_screen/first_orders.sh holds it; read with the pace in AAirBattle::RealPaceRead. Only with
+		// flyClearHud on. No rule changes: the same orders, given sooner. Off here; -TheaterAirFirstOrders turns it on for a
+		// run, a run nobody watches too, -TheaterAirNoFirstOrders off.)
+		{ TEXT("flyFirstOrders"), TEXT("Orders before the formations meet"), TEXT("In the battle in the air, the sky waits up to twenty seconds for your orders before the picture cuts to the formations meeting. One press sends your fighters up above the enemy, where they dive first and hit harder, and N flies on at once. The HIGH button says whether there is still time to climb. Off: the cut comes as soon as the opening ends, as before. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoFirstOrders"), false, TEXT("TheaterAirFirstOrders") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }

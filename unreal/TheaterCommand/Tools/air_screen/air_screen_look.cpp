@@ -8,7 +8,8 @@
 //   2,882 by 1,786 pixels the game-screen size is 1.65 and the screen's own letters 1.25 of it), rows=<row,row>, live (his to fight, not a recording's), me=att|def, hand=<how many of his
 //   groups in hand>, hand=ids:<id,id>, close (the close view), x=, y= (the pointer, in the screen's units), press=<key,key>,
 //   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
-//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second)
+//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second), first=<real seconds> (with the row
+//   flyFirstOrders: the sky has waited so long for his orders), climbs (and he has sent his fighters up)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -109,6 +110,7 @@ int main(int Argc, char** Argv)
 	S.Desk.Begin(S.Board, Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
 	S.bFollowKeep = S.bLockOn = true;
+	S.bFirstOrders = FLandLive::RuleNow(TEXT("flyFirstOrders"));
 
 	// The battle flown to the time asked, one view in hand ahead of what is shown, at the clock's own paces.
 	const double At = std::min(Num("at", 60.0), S.Recording.Views.back().Head.T);
@@ -136,6 +138,16 @@ int main(int Argc, char** Argv)
 	}
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
+	if (S.bFirstOrders && Asked.count("first"))
+	{
+		AirFirstOrders::Moment::Told Now;
+		Now.bUp = AirFirstOrders::AnyUp(S.Show.Groups(), S.Desk.MySideIndex());
+		S.First.Step(Now);
+		if (Asked.count("climbs")) S.First.Climbs();
+		Now.Real = Num("first", 0.0);
+		S.First.Step(Now);
+		if (S.First.Waits()) S.ClockTag = S.Words.ClockTag = "WAITING FOR YOUR ORDERS";
+	}
 	S.Question = static_cast<int>(Num("ask", 0.0));
 	S.bCard = Asked.count("card") > 0;
 	S.Note = Asked["note"];

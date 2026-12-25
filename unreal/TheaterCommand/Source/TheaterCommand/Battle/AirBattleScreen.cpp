@@ -1856,6 +1856,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		Buttons.Add({ FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht)), Action });
 	};
 	FFoot Foot;
+	StripAt = FSlateRect(0.0f, 0.0f, 0.0f, 0.0f);
 
 	// ---- The column at the right, from the foot up: the staff, the map of the sky, the views. In the film view only the
 	// way out of it. ----
@@ -2075,6 +2076,39 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		Top -= OrderGap + 24.0;
 		Pen.Fill(FootIn, Top, Pen.WideOf(Tip, Typed(10.0f)) + 16.0, 24.0, Plate, 6);
 		Pen.Write(Tip, FootIn + 8.0, Top + 4.0, Typed(10.0f), Cream, 7);
+	}
+	// (the row flyFirstOrders: while the sky waits for his orders, what he may still do before they meet, in the middle
+	// over the foot, a line at its lower edge running out with the wait)
+	if (bLive && S.bFirstOrders && S.First.Waits() && S.Question == 0)
+	{
+		const AirFirstOrders::Climb Climb = AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), {}, S.Board.TargetX, S.Board.TargetY, S.Board.Scale).Now;
+		const bool bClimbs = S.First.Climbing(), bOffer = bClimbs || AirFirstOrders::Offers(Climb);
+		const FString Title = TEXT("YOUR ORDERS, BEFORE THEY MEET"), Says = Wide(AirFirstOrders::StripSays(Climb, bClimbs));
+		const FString Up = bClimbs ? TEXT("CLIMBING") : TEXT("CLIMB ABOVE THEM"), On = TEXT("FLY ON");
+		const FSlateFontInfo TitleFace = Typed(12.0f, true, 30), SaysFace = Serif(TEXT("Regular"), 13.0f), ButtonFace = Typed(12.0f, true);
+		const double UpW = bOffer ? Pen.CapWidth(Up, TEXT("U"), ButtonFace) + 14.0 : 0.0, OnW = Pen.CapWidth(On, TEXT("N"), ButtonFace) + 14.0;
+		const double ButtonsW = UpW + (bOffer ? 10.0 : 0.0) + OnW, ButtonH = 32.0, In = 18.0;
+		const double Wd = FMath::Max3(ButtonsW, Pen.WideOf(Title, TitleFace), Pen.WideOf(Says, SaysFace)) + 2.0 * In, Ht = 108.0;
+		const double X = FMath::RoundToDouble((Size.X - Wd) * 0.5), Y = FMath::RoundToDouble(Top - 14.0 - Ht), Middle = X + Wd * 0.5;
+		Pen.Edged(X, Y, Wd, Ht, Brass, FLinearColor(Leather.R, Leather.G, Leather.B, 0.94f), 6);
+		Pen.Write(Title, Middle - Pen.WideOf(Title, TitleFace) * 0.5, Y + 9.0, TitleFace, BrightBrass, 8);
+		Pen.Write(Says, Middle - Pen.WideOf(Says, SaysFace) * 0.5, Y + 31.0, SaysFace, Cream, 8);
+		double BX = Middle - ButtonsW * 0.5;
+		const double BY = Y + 61.0;
+		if (bOffer)
+		{
+			Pen.CapButton(Up, TEXT("U"), BX, BY, ButtonH, ButtonFace, bClimbs, 8, UpW);
+			if (!bClimbs)
+			{
+				Press(BX, BY, UpW, ButtonH, TEXT("firstclimb"));
+			}
+			BX += UpW + 10.0;
+		}
+		Pen.CapButton(On, TEXT("N"), BX, BY, ButtonH, ButtonFace, false, 8, OnW);
+		Press(BX, BY, OnW, ButtonH, TEXT("flyon"));
+		Pen.Fill(X + 1.0, Y + Ht - 5.0, (Wd - 2.0) * S.First.Left(), 4.0, Brass, 8);
+		StripAt = FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht));
+		Top = Y;
 	}
 	Foot.Top = Top - 6.0;
 	return Foot;
@@ -2368,6 +2402,12 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	else if (Over)
 	{
 		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
+		// (the row flyFirstOrders: HIGH says whether the fighters in hand would be up in time)
+		if (S.bFirstOrders && Over->Action == TEXT("high") && S.HandHas(true))
+		{
+			const std::string Climb = AirFirstOrders::HighSays(AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, S.Board.TargetX, S.Board.TargetY, S.Board.Scale).Now);
+			Says = Climb.empty() ? Says : Wide(Climb);
+		}
 	}
 	else if (SkyMap.Holds(HoverAt))
 	{
@@ -2403,7 +2443,11 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 		Top = SkyMap.Y; // (beside the map's marks it would hide the marks)
 	}
 	const FSlateFontInfo Face = Serif(TEXT("Regular"), 12.5f);
-	const TArray<FString> Lines = Pen.Broken(Says, Face, 420.0);
+	// (beside the strip that waits for his orders, or over it: never on its own buttons)
+	const bool bStrip = StripAt.Bottom > StripAt.Top && Under > StripAt.Top;
+	const bool bLeftOf = bStrip && Middle < StripAt.Left && StripAt.Left > 260.0f, bRightOf = bStrip && Middle > StripAt.Right && Size.X - StripAt.Right > 260.0;
+	const double From = bRightOf ? StripAt.Right + 8.0 : 8.0, To = bLeftOf ? StripAt.Left - 8.0 : Size.X - 8.0;
+	const TArray<FString> Lines = Pen.Broken(Says, Face, FMath::Min(420.0, To - From - 24.0));
 	double Wd = 0.0;
 	for (const FString& Each : Lines)
 	{
@@ -2411,8 +2455,12 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	}
 	Wd += 24.0;
 	const double Ht = 13.0 + 19.0 * Lines.Num();
-	const double X = FMath::Clamp(Middle - Wd * 0.5, 8.0, FMath::Max(8.0, Size.X - 8.0 - Wd));
-	const double Y = Top > Size.Y * 0.5 ? Top - 8.0 - Ht : Under + 9.0;
+	const double X = FMath::Clamp(Middle - Wd * 0.5, From, FMath::Max(From, To - Wd));
+	double Y = Top > Size.Y * 0.5 ? Top - 8.0 - Ht : Under + 9.0;
+	if (bStrip && !bLeftOf && !bRightOf)
+	{
+		Y = StripAt.Top - 8.0 - Ht;
+	}
 	const auto Faded = [Shown](FLinearColor Ink) { Ink.A *= Shown; return Ink; };
 	Pen.Edged(X, Y, Wd, Ht, Faded(Brass), Faded(Paper), 16);
 	for (int32 K = 0; K < Lines.Num(); ++K)
@@ -2473,6 +2521,11 @@ bool SAirBattleScreen::ClearKey(const FKeyEvent& Event, const FAirBattleState& S
 	if (Key == EKeys::M)
 	{
 		bMapFolded = !bMapFolded;
+		return true;
+	}
+	if (S.bFirstOrders && S.First.Waits() && S.Question == 0 && (Key == EKeys::U || Key == EKeys::N))
+	{
+		Battle->Press(Key == EKeys::U ? TEXT("firstclimb") : TEXT("flyon"));
 		return true;
 	}
 	if (Key == EKeys::J)

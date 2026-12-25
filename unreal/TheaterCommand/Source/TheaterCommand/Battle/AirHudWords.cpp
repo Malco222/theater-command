@@ -211,6 +211,8 @@ namespace AirHudWords
 			{ "low", "Fly low. Guns on the ground hit you half again as often, and fighters above can dive on you." },
 			{ "middle", "Fly at the middle height." },
 			{ "high", "Fly high. Guns on the ground hit you about half as often, and fighters can dive on what is below. The climb is slow." },
+			{ "firstclimb", "All your fighters climb to the highest height, about a minute on the clock. They dive on what they meet." },
+			{ "flyon", "Fly on to where the formations meet. Your orders stand." },
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
 			{ "close", "Your fighters stay beside the bombers and fight only what comes at them." },
 			{ "ahead", "Your fighters fly ahead of the bombers and clear the way. The bombers are more alone while they do." },

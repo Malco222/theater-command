@@ -3,12 +3,13 @@
 // its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
 // (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
 // (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
-// here is called.
+// here is called. At the end, the wait for his orders before the formations meet (the row flyFirstOrders).
 
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirFirstOrders.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
@@ -161,4 +162,58 @@ void AAirBattle::Tell(const FString& Words)
 {
 	State->Note = std::string(TCHAR_TO_UTF8(*Words));
 	State->NoteAge = 0.0;
+}
+
+bool AAirBattle::FirstOrdersStep(double Real)
+{
+	FAirBattleState& S = *State;
+	if (S.bReplay || S.First.Over())
+	{
+		return false;
+	}
+	if (S.Hand != S.FirstHand)
+	{
+		S.FirstHand = S.Hand; // (he took squadrons in hand: time for the order they are taken for)
+		S.First.Orders();
+	}
+	const int Side = S.Desk.MySideIndex();
+	const bool bWaited = S.First.Waits();
+	AirFirstOrders::Moment::Told Now;
+	Now.Real = Real;
+	Now.bFilm = S.bFlying || S.bWarming || S.Curtain > 0.0 || S.Cut.Cover() > 0.0;
+	Now.bUp = AirFirstOrders::AnyUp(S.Show.Groups(), Side);
+	Now.bMet = S.Desk.Head().Contact >= 0.0 || S.Desk.Head().bOver;
+	Now.bHeld = S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard;
+	const bool bWaits = S.First.Step(Now);
+	if (!bWaited && S.First.Waits())
+	{
+		const AirFirstOrders::Weighed Climb = AirFirstOrders::Weigh(S.Show.Groups(), Side, {}, S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the sky waits for his orders from battle second %.1f: %d fighter squadrons could climb, %s"), S.BattleT,
+			static_cast<int32>(Climb.Who.size()), Climb.Now == AirFirstOrders::Climb::Ready ? TEXT("in time") : Climb.Now == AirFirstOrders::Climb::Close ? TEXT("perhaps in time") : TEXT("no use: no CLIMB button"));
+	}
+	else if (bWaited && !S.First.Waits())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: flown on at battle second %.1f, after %.1f real seconds; his fighters %s"), S.BattleT, S.First.Stood(),
+			S.First.Climbing() ? TEXT("climb") : TEXT("were not sent up from the strip"));
+	}
+	return bWaits;
+}
+
+void AAirBattle::FirstOrdersPress(const FString& Button)
+{
+	FAirBattleState& S = *State;
+	if (!S.bFirstOrders || !S.First.Waits())
+	{
+		return;
+	}
+	if (Button == TEXT("flyon"))
+	{
+		S.First.FlyOn();
+		return;
+	}
+	const AirFirstOrders::Weighed Climb = AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), {}, S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
+	if (AirFirstOrders::Offers(Climb.Now) && !S.First.Climbing() && Order(FString(UTF8_TO_TCHAR(S.Desk.Band(Climb.Who, 2).c_str()))))
+	{
+		S.First.Climbs();
+	}
 }

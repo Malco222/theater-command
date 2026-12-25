@@ -179,6 +179,10 @@ public:
 	// off none of it is called. ----
 	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
 	static bool ClearHudOn();
+	/** (release 2, the row flyFirstOrders) A frame of the wait before the formations meet: true while the sky waits for his
+	 * orders and the clock is to run at his own pace; and the strip's two buttons, CLIMB ABOVE THEM and FLY ON. */
+	bool FirstOrdersStep(double Real);
+	void FirstOrdersPress(const FString& Button);
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);

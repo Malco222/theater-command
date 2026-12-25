@@ -1,0 +1,27 @@
+# Orders before the formations meet (row flyFirstOrders) on the Mac: the raid of clear-raid.steps.txt (France, January
+# 1940, seed 1, DAY BOMBING: RHINELAND; the formations meet at about battle second 181), flown live from the campaign, his
+# fighters sent up from the strip.
+# Launch: -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterAirCampaignLive -TheaterAirClearHud
+#   -TheaterAirFirstOrders -TheaterAirTimeCut
+# The log says "the sky waits for his orders from battle second ...: ... in time", then "flown on at battle second ...,
+# after ... real seconds; his fighters climb". Without -TheaterAirFirstOrders the same steps show today's black at 005.
+
+# 001: the French table
+start	FRA 1940-01 seed 1
+# 002: the raid's card
+open-page	plan:bomb:7:33.10	card DAY BOMBING: RHINELAND
+# 003, 004: flown; the opening flyover over
+press	FLY IT YOURSELF	does
+air-wait	flyover
+# 005: the strip over the foot, two buttons on it, the sky clear, the clock's tag WAITING FOR YOUR ORDERS
+air-wait	2s
+# 006: squadron 1 in hand, its orders under the strip and clear of it
+air-key	1
+# 007: U: the strip says CLIMBING, the squadron's card and HIGH lit; 008: two seconds on, nose up
+air-key	u
+air-wait	2s
+# 009: four seconds after U the black, with THE FORMATIONS CLOSE
+air-wait	3s
+# 010: the formations met, his fighters above; 011: their dive
+air-wait	184
+air-wait	195

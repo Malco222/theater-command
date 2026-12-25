@@ -111,6 +111,9 @@ private:
 	{
 		double Top = 0.0, ColumnLeft = 0.0, ColumnTop = 0.0;
 	};
+	/** (Release 2, the row flyFirstOrders) The strip over the foot as last drawn, no size while the sky does not wait: no
+	 * button's sentence is written over it. */
+	mutable FSlateRect StripAt = FSlateRect(0.0f, 0.0f, 0.0f, 0.0f);
 	/** The top bar's name, clock and buttons. */
 	void PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** The line that wins the raid's countdown and how the raid stands, on a plate under the bar: its box. */
