@@ -844,6 +844,12 @@ namespace
 		// Tools/air_screen/all_fighters.sh holds it. Only with flyClearHud on. Controls only: no rule changes. Off here;
 		// -TheaterAirAllFighters turns it on for a run, -TheaterAirNoAllFighters off.)
 		{ TEXT("flyAllFighters"), TEXT("One key for all your fighters"), TEXT("In the battle in the air, the 0 key or the button ALL FIGHTERS takes every fighter squadron of yours in hand at once, so that one order reaches them all. Press it again for only the squadrons not in a fight. Off: you take squadrons one at a time, or several with Shift held. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoAllFighters"), false, TEXT("TheaterAirAllFighters") },
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: in the Rhineland raid the Mac flew,
+		// three fresh enemy squadrons came round at his bombers with nobody in their way, and nothing on the screen said so.
+		// The land battle's key N (nextmoment), in the air: Battle/AirMoments says what there is to go to,
+		// Tools/air_screen/moments.sh holds it. Only with flyClearHud and flyFollowKeep on. Looks and camera only: no rule
+		// changes, no order is given. Off here; -TheaterAirNextMoment turns it on for a run, -TheaterAirNoNextMoment off.)
+		{ TEXT("flyNextMoment"), TEXT("Go to what matters in the air"), TEXT("In the battle in the air, a line under the raid's plate says what needs you most: enemy fighters coming at your bombers with nobody in their way, a squadron that wavers, the bomb run. The N key takes you there and stays with it. Esc goes back to the whole fight. No order is given, and the squadrons in hand stay in hand. Off: no line, and N does nothing. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoNextMoment"), false, TEXT("TheaterAirNextMoment") },
 		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
 		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
 		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,

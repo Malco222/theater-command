@@ -9,7 +9,7 @@
 //   groups in hand>, hand=ids:<id,id>, close (the close view), x=, y= (the pointer, in the screen's units), press=<key,key>,
 //   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
 //   over=<id> (that ship under the pointer, which has rested at x=, y= for a second), word (with the row
-//   flyFirstOrders: he has given his word in the film), cut=<real seconds>
+//   flyFirstOrders: he has given his word in the film), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
 //   far out of it again), film (in the opening film's frame)
 
@@ -17,6 +17,7 @@
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirHand.h"
+#include "Battle/AirMoments.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/LandLive.h"
 
@@ -49,6 +50,18 @@ void AAirBattle::TakeFighters()
 	if (!Took.empty()) S.Hand = Took;
 	S.Note = AirHand::Says(S.Show.Groups(), S.Desk.MySideIndex(), Took);
 	S.NoteAge = 0.0;
+}
+
+bool AAirBattle::NextMomentOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyNextMoment"));
+}
+
+void AAirBattle::NextMoment()
+{
+	const int Id = State->Moments.Take(State->Show.Shown());
+	Done.push_back("the eye to " + std::to_string(Id));
+	if (Id >= 0) State->Watch = Id;
 }
 
 std::wstring FCommandLine::Given;
@@ -142,6 +155,8 @@ int main(int Argc, char** Argv)
 	S.Card = S.Desk.CardOf(S.Recording.Card);
 	S.bFollowKeep = S.bLockOn = true;
 	S.bFirstOrders = FLandLive::RuleNow(TEXT("flyFirstOrders"));
+	S.bNextMoment = FLandLive::RuleNow(TEXT("flyNextMoment"));
+	S.Watch = static_cast<int>(Num("watch", -1.0));
 
 	// The battle flown to the time asked, one view in hand ahead of what is shown, at the clock's own paces.
 	const double At = std::min(Num("at", 60.0), S.Recording.Views.back().Head.T);
@@ -166,6 +181,7 @@ int main(int Argc, char** Argv)
 		S.Show.Effects.clear();
 		S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut());
 		S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
+		if (S.bNextMoment) S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.Watch);
 	}
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
@@ -312,7 +328,7 @@ int main(int Argc, char** Argv)
 		FKeyEvent Event;
 		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "0", EKeys::Zero }, { "1", EKeys::One }, { "2", EKeys::Two }, { "3", EKeys::Three }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen },
 			{ "plus", EKeys::Equals }, { "esc", EKeys::Escape }, { "tab", EKeys::Tab }, { "c", EKeys::C }, { "h", EKeys::H }, { "r", EKeys::R }, { "j", EKeys::J }, { "left", EKeys::Left },
-			{ "l", EKeys::L }, { "b", EKeys::B }, { "g", EKeys::G }, { "t", EKeys::T }, { "f", EKeys::F }, { "w", EKeys::W }, { "a", EKeys::A }, { "right", EKeys::Right }, { "up", EKeys::Up }, { "u", EKeys::U } };
+			{ "l", EKeys::L }, { "b", EKeys::B }, { "g", EKeys::G }, { "t", EKeys::T }, { "f", EKeys::F }, { "w", EKeys::W }, { "a", EKeys::A }, { "right", EKeys::Right }, { "up", EKeys::Up }, { "u", EKeys::U }, { "n", EKeys::N } };
 		const auto It = Keys.find(Key);
 		if (It == Keys.end()) { std::fprintf(stderr, "no key called %s\n", Key.c_str()); return 1; }
 		Event.Key = It->second;

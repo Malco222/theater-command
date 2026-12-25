@@ -11,6 +11,7 @@
 #include "Battle/AirGrit.h"
 #include "Battle/AirHold.h"
 #include "Battle/AirLookBack.h"
+#include "Battle/AirMoments.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
@@ -411,6 +412,9 @@ struct FAirBattleState
 	 * each squadron flies (AirBattleHud.cpp FirstWordStep). Read once as a battle begins, with the one above. */
 	bool bFirstOrders = false;
 	AirFirstOrders::FirstWord First;
+	/** "Go to what matters" (flyNextMoment, 25 December 2026): what there is to go to, and what he has seen of it. */
+	bool bNextMoment = false;
+	AirMoments::Book Moments;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

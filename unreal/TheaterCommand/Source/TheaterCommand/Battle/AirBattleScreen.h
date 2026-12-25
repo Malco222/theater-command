@@ -99,6 +99,8 @@ private:
 	bool bSkyZoom = false;
 	/** (Release 2, the row flyAllFighters, read as the battle opens) The key 0 takes all his fighters. */
 	bool bAllFighters = false;
+	/** (Release 2, the row flyNextMoment, read as the battle opens) A plate says what matters most now, N goes there. */
+	bool bNextMoment = false;
 	mutable AirSkyMap::Frame MapLook;
 	mutable AirSkyMap::Aim MapAim;
 	mutable const void* MapLookOf = nullptr;
@@ -121,6 +123,8 @@ private:
 	void PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** The line that wins the raid's countdown and how the raid stands, on a plate under the bar: its box. */
 	FSlateRect PaintStanding(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** Under that plate, what matters most now and the key that goes there (bNextMoment): the box of both. */
+	FSlateRect PaintMoment(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, const FSlateRect& Under) const;
 	/** The cards of his squadrons, the orders the ones in hand can take, the views, the map and the staff. */
 	FFoot PaintFoot(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** The look the map of the sky has now: the whole board, or with bSkyZoom on its way to the fight. */

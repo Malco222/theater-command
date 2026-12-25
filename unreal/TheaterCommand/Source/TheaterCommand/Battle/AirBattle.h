@@ -199,6 +199,12 @@ public:
 	 * fight (Battle/AirHand). A squadron followed stays followed. */
 	void TakeFighters();
 	static bool AllFightersOn();
+	/** (Release 2, the row flyNextMoment) The key N: the eye goes to what matters most now and stays with it, his squadron
+	 * or the enemy's (Battle/AirMoments says which); in the film view it rides there. Nothing is ordered, and the hand
+	 * stays as it is. ReadMoments, once a frame after the tags: what there is to go to. */
+	void NextMoment();
+	void ReadMoments();
+	static bool NextMomentOn();
 	/** The hand emptied (Esc). */
 	void LetGoOfHand();
 	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */

@@ -3,8 +3,8 @@
 // its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
 // (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
 // (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
-// here is called. With them, all his fighters taken at once (the row flyAllFighters) and, at the end, the word he gives in
-// the opening film (the row flyFirstOrders).
+// here is called. With them, all his fighters taken at once (the row flyAllFighters), the eye taken to what matters most
+// (the row flyNextMoment) and, at the end, the word he gives in the opening film (the row flyFirstOrders).
 
 #include "Battle/AirBattle.h"
 
@@ -12,6 +12,7 @@
 #include "Battle/AirDesk.h"
 #include "Battle/AirFirstOrders.h"
 #include "Battle/AirHand.h"
+#include "Battle/AirMoments.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
@@ -85,6 +86,50 @@ void AAirBattle::TakeFighters()
 	if (!Says.empty())
 	{
 		Tell(FString(UTF8_TO_TCHAR(Says.c_str())));
+	}
+}
+
+bool AAirBattle::NextMomentOn()
+{
+	// (it stays with a squadron, so it needs the row that stays with one)
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyFollowKeep")) && FLandLive::RuleNow(TEXT("flyNextMoment"));
+}
+
+void AAirBattle::ReadMoments()
+{
+	FAirBattleState& S = *State;
+	if (!S.bNextMoment || S.bFlying || S.bCard)
+	{
+		return;
+	}
+	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
+}
+
+void AAirBattle::NextMoment()
+{
+	FAirBattleState& S = *State;
+	if (!S.bNextMoment || S.bCard || S.bFlying || S.Question != 0)
+	{
+		return;
+	}
+	const int Id = S.Moments.Take(S.Show.Shown());
+	if (Id < 0 || !S.TagOf(Id))
+	{
+		Tell(TEXT("Nothing in the sky needs you yet."));
+		return;
+	}
+	if (S.LockKey >= 0)
+	{
+		LockLetGo(TEXT("N, the next moment"));
+	}
+	S.Watch = Id;
+	if (S.bClose && Id != S.RideGroup)
+	{
+		const int Key = AirDesk::RideStep(S.Show.Planes(), Id, -1, 0);
+		if (Key >= 0)
+		{
+			RideOn(Id, Key);
+		}
 	}
 }
 

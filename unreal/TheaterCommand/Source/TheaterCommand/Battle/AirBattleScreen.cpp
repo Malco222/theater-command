@@ -296,22 +296,6 @@ namespace
 		return G && G->Figures0 > 0 ? FMath::Clamp(static_cast<double>(G->Figures) / G->Figures0, 0.0, 1.0) : 1.0;
 	}
 
-	/** Whether most of a bomber squadron have let their bombs go: the rules keep it flying in until it leaves the board. */
-	bool BombsGone(const FAirBattleState& S, int Id)
-	{
-		int Flying = 0, Gone = 0;
-		for (const AirShow::PlaneOut& P : S.Show.Planes())
-		{
-			if (P.Group != Id || P.bFalling)
-			{
-				continue;
-			}
-			++Flying;
-			Gone += P.bBombsGone ? 1 : 0;
-		}
-		return Gone * 2 > Flying;
-	}
-
 	/** What a squadron is doing, in a word or two for its card; bWarn: a word he should act on. */
 	FString DoingOf(const AirDesk::Tag& T, const AirShow::Group* G, bool bBombsGone, bool& bWarn)
 	{
@@ -398,6 +382,7 @@ void SAirBattleScreen::Construct(const FArguments& Args)
 	bClear = AAirBattle::ClearHudOn();
 	bSkyZoom = bClear && FLandLive::RuleNow(TEXT("flySkyZoom"));
 	bAllFighters = AAirBattle::AllFightersOn();
+	bNextMoment = AAirBattle::NextMomentOn();
 	SetVisibility(EVisibility::Visible);
 }
 
@@ -691,7 +676,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		Y += 20.0;
 	}
 	// (the plainer screen has the aim, the countdown and how it stands on one plate under the bar instead)
-	const FSlateRect Stands = bClear && !S.bCard ? PaintStanding(Geometry, OutDrawElements, LayerId, S) : FSlateRect();
+	const FSlateRect Stands = bClear && !S.bCard ? PaintMoment(Geometry, OutDrawElements, LayerId, S, PaintStanding(Geometry, OutDrawElements, LayerId, S)) : FSlateRect();
 	if (!bClear)
 	{
 		// THE AIM (b397): what the raid is for, how it stands, the aircraft lost; on a slip of paper as wide as its
@@ -1492,6 +1477,10 @@ void SAirBattleScreen::Do(const FString& Action)
 	{
 		Battle->TakeFighters();
 	}
+	else if (Action == TEXT("moment"))
+	{
+		Battle->NextMoment();
+	}
 	else if (Action == TEXT("map"))
 	{
 		bMapFolded = !bMapFolded;
@@ -1885,6 +1874,47 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	return FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht));
 }
 
+FSlateRect SAirBattleScreen::PaintMoment(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, const FSlateRect& Under) const
+{
+	if (!bNextMoment)
+	{
+		return Under;
+	}
+	// (its room is kept for it whether it is up or not: the messages at the left and the words at the right do not wrap anew
+	// or hop as it comes and goes)
+	const double Width = Geometry.GetLocalSize().X, Most = 560.0;
+	const FSlateRect Room(FMath::Min(Under.Left, static_cast<float>((Width - Most) * 0.5)), Under.Top, FMath::Max(Under.Right, static_cast<float>((Width + Most) * 0.5)), Under.Bottom + 33.0f);
+	const AirMoments::Moment* M = !S.bFlying && S.Question == 0 ? S.Moments.Offered() : nullptr;
+	if (!M)
+	{
+		return Room;
+	}
+	const FAirPens Pen(Geometry, Out, LayerId);
+	const FSlateFontInfo Face = Typed(10.0f, true, 20);
+	const FString Key = TEXT("N"), Does = TEXT("GO THERE");
+	const double CapW = Pen.WideOf(Key, FAirPens::KeyFace()) + 11.0, DoesW = Pen.WideOf(Does, Face), Beside = 14.0 + 18.0 + DoesW + 8.0 + CapW + 10.0;
+	FString Name;
+	if (const AirDesk::Tag* Of = S.TagOf(M->Group); Of && Of->bMine)
+	{
+		FSlateFontInfo NameFace = Face;
+		Name = CardName(Pen, Of->Name, 190.0, NameFace);
+	}
+	const FString Words = Wide(AirMoments::Says(*M, std::string(TCHAR_TO_UTF8(*Name))));
+	const double Wd = Pen.WideOf(Words, Face) + Beside, Ht = 28.0, X = (Width - Wd) * 0.5, Y = Under.Bottom + 5.0;
+	Pen.Edged(X, Y, Wd, Ht, M->bTrouble ? Amber : Brass, Leather, 5);
+	if (M->bTrouble)
+	{
+		Pen.Fill(X + 1.0, Y + 1.0, 4.0, Ht - 2.0, Amber, 7);
+	}
+	Pen.Write(Words, X + 14.0, Y + 6.0, Face, Cream, 7);
+	const double CapX = X + Wd - 10.0 - CapW;
+	Pen.Write(Does, CapX - 8.0 - DoesW, Y + 6.0, Face, BrightBrass, 7);
+	Pen.Edged(CapX, Y + 5.0, CapW, 18.0, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), Leather, 7);
+	Pen.Write(Key, CapX + 5.5, Y + 6.0, FAirPens::KeyFace(), Cream, 9);
+	Buttons.Add({ FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht)), TEXT("moment") });
+	return Room;
+}
+
 void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, double BandTop) const
 {
 	const bool bGiven = S.bFirstOrders && S.First.Given();
@@ -2006,7 +2036,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			Pen.Write(Name, X + 26.0, Y + (NameFace.Size < 9.0f ? 5.5 : 4.0), NameFace, T.bGone ? Muted : DeskInk, 8);
 			Pen.Aircraft(T.bFighter, X + CW - 25.0, Y + (bTall ? 19.0 : 21.0), 19.0, T.bGone ? Muted : InkSoft, 8);
 			bool bWarn = false;
-			const FString Doing = DoingOf(T, G, !T.bFighter && BombsGone(S, T.Id), bWarn);
+			const FString Doing = DoingOf(T, G, !T.bFighter && AirMoments::BombsGone(S.Show.Planes(), T.Id), bWarn);
 			const FSlateFontInfo UnderFace = Typed(8.7f), DoingFace = Typed(8.7f, bWarn);
 			const FString Count = T.bGone ? FString() : FString::FromInt(FCString::Atoi(*Wide(T.Count))) + (CW >= 200.0 ? TEXT(" AIRCRAFT  ") : TEXT("  "));
 			const double CountW = bTall ? 0.0 : Pen.WideOf(Count, UnderFace), DoingRoom = CW - 7.0 - (bTall ? 4.0 : 28.0 + CountW);
@@ -2538,6 +2568,11 @@ bool SAirBattleScreen::ClearKey(const FKeyEvent& Event, const FAirBattleState& S
 	if (bAllFighters && Key == EKeys::Zero)
 	{
 		Battle->TakeFighters();
+		return true;
+	}
+	if (bNextMoment && Key == EKeys::N)
+	{
+		Battle->NextMoment();
 		return true;
 	}
 	if (Key == EKeys::Tab)

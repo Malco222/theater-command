@@ -12,7 +12,7 @@ OUT="$1"; NAME="$2"; BATTLE="$3"; shift 3
 [ -f "$BATTLE" ] || BATTLE="$ROOT/Content/Data/AirBattles/$BATTLE.json"
 mkdir -p "$OUT/build"
 [ -s "$OUT/build/widths.txt" ] || { python3 "$LAND/widths.py" "$ROOT/Content/Fonts" "$OUT/build/widths.new" && mv "$OUT/build/widths.new" "$OUT/build/widths.txt"; }
-CORES="Battle/AirBattleScreen Battle/AirSkyMap Battle/AirFirstOrders Battle/AirHand Battle/AirHudWords Battle/AirShow Battle/AirShowTroops Battle/AirMarks Battle/ShipGuns Battle/AirSky Battle/AirFeed Battle/AirDesk Battle/AirGround Battle/AirShipStay Battle/FreeEye Effects/TheaterFxCore ${AIR_SCREEN_MORE:-}"
+CORES="Battle/AirBattleScreen Battle/AirSkyMap Battle/AirFirstOrders Battle/AirHand Battle/AirHudWords Battle/AirMoments Battle/AirShow Battle/AirShowTroops Battle/AirMarks Battle/ShipGuns Battle/AirSky Battle/AirFeed Battle/AirDesk Battle/AirGround Battle/AirShipStay Battle/FreeEye Effects/TheaterFxCore ${AIR_SCREEN_MORE:-}"
 FLAGS="-std=c++20 -O1 -ffunction-sections -fdata-sections -Wall -Wextra -Wshadow -Wno-unused-parameter -Werror -I$HERE/shim -I$LAND/shim -I$SRC"
 export HERE LAND SRC OUT FLAGS
 one() { local c="$1" o="$OUT/build/$(basename "$1" .cpp).o"; if [ ! -f "$o" ] || [ -n "$(find "$c" "$SRC/Battle" "$HERE/shim" -name "*.h" -newer "$o" -type f | head -1)$(find "$c" -newer "$o")" ]; then clang++ $FLAGS -c "$c" -o "$o"; fi; }

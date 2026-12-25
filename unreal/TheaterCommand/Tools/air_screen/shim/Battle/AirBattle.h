@@ -36,6 +36,8 @@ public:
 	void TakeSquadron(int32 Id, bool bAdd) { Done.push_back((bAdd ? "take and add " : "take ") + std::to_string(Id)); }
 	static bool AllFightersOn();
 	void TakeFighters(); // (air_screen_look.cpp, as the game's)
+	static bool NextMomentOn();
+	void NextMoment();
 	void LetGoOfHand() { Done.push_back("let go of the hand"); }
 	void RideSquadron(int32 Id) { Done.push_back("ride " + std::to_string(Id)); }
 	void LockSquadron() { Done.push_back("lock"); }

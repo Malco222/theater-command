@@ -5321,6 +5321,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	Play(Real);
 	PlaceTags();
+	ReadMoments();
 	if (S.NoteAge >= 0.0 && !S.Note.empty())
 	{
 		S.NoteAge += Real;
@@ -5737,6 +5738,7 @@ void AAirBattle::RealPaceRead()
 	// the minute later count down before the battle", "it is just a waste of time"): the same cut with no title, no words
 	// and no count, from the opening film's last frame to the formations meeting, and as long as the reckoning takes
 	// (AirDesk::TimeCut::SetStraight; FilmCuts, FilmStep and StraightOn in AirBattleHud.cpp). Only where the cut is on.
+	State->bNextMoment = NextMomentOn();
 	State->bStraightIn = State->bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
 	State->Cut.SetStraight(State->bStraightIn);
 	if (State->bStraightIn)
