@@ -203,6 +203,7 @@ namespace LandMoments
 
 	int Book::Here(const LandFeed::Recording& Rec, double Battle) const
 	{
+		if (Rec.bOver && Battle >= Rec.End - 1e-6) return -1; // (decided: nothing on the field is news any more)
 		const LandFeed::View* V = Rec.ViewAt(Battle);
 		int Best = -1;
 		for (size_t K = 0; K < Moments.size() && Moments[K].T <= Battle; ++K)

@@ -203,6 +203,7 @@ int main(int Argc, char** Argv)
 			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
 		}
 	}
+	S.bOver = S.Desk.Head().bOver && S.Show.Shown() >= S.Desk.Head().T - 1e-6; // (AAirBattle::Tick; its card four seconds on)
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
 	if (S.bFirstOrders && Asked.count("word")) S.First.Give();

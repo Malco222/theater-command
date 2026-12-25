@@ -60,7 +60,23 @@ namespace LandHudWords
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack)
 	{
 		Aim Out;
-		if (!Rec.bLive || Rec.Me < 0 || Rec.bOver) return Out;
+		if (!Rec.bLive || Rec.Me < 0) return Out;
+		if (Rec.bOver && Battle >= Rec.End - 1e-6)
+		{
+			const int Winner = LandFeed::SideOf(Rec.Result.Winner);
+			if (Winner < 0) return Out;
+			const bool bMine = Winner == Rec.Me, bAttackLost = Winner == 1;
+			const std::string& How = Rec.Result.How;
+			Out.Won = bMine ? 1 : -1;
+			Out.Time = bMine ? "THE FIELD IS YOURS" : "THE FIELD IS THEIRS";
+			if (How == "time") Out.Task = "THE DAY IS OVER";
+			else if (How == "withdrew") Out.Task = bMine ? "THEIR ARMY HAS WITHDRAWN" : "YOUR ARMY HAS WITHDRAWN";
+			else if (How == "spent" && bAttackLost) Out.Task = bMine ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else if (How == "spent") Out.Task = bMine ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
+			else if (How == "rout" || How == "destroyed") Out.Task = bMine ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			else Out.Task = "THE BATTLE IS DECIDED"; // (a day the staff fought out: "objective")
+			return Out;
+		}
 		if (Rec.After > 0 && Battle >= Rec.AfterAt - 1e-6)
 		{
 			Out.Task = Rec.AfterWinner == Rec.Me ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
