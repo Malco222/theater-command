@@ -1,7 +1,8 @@
 #!/bin/bash
 # The ships' crews without the engine (the row "deckcrew"; Battle/DECK-CREW.md):
 #   stations              every ship's crew file is what her near form gives today (else run: stations FINE CREW)
-#   ship_crew_test        every man of every ship through a battle, a hit, a fire and her loss (ShipCrewCore, ShipCrewMen)
+#   ship_crew_test        every man of every ship through a battle, a hit, a fire and her loss (ShipCrewCore, ShipCrewMen), and
+#                         nobody at a rail with her steel through him (steel.h)
 #   ship_crew_fleet_test  which men are drawn and how finely, for ships far and near (ShipCrewFleet)
 #   ship_crew_cloth_test  the men near the eye in cloth: every navy's dressed sailor in every pose, who is drawn so (ShipCrewCloth)
 #   crew_show_test        the sea show's men in the water leave each lost ship on the side her crew gather at (SeaShow)
@@ -39,12 +40,12 @@ for CXX in ${SHIP_CREW_COMPILERS:-g++ clang++}; do
   $CXX "${FLAGS[@]}" -O2 "$HERE/ship_crew_fleet_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/fleet_$CXX" & JOBS+=($!)
   $CXX "${FLAGS[@]}" -O2 "$HERE/ship_crew_cloth_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/cloth_$CXX" & JOBS+=($!)
   $CXX "${FLAGS[@]}" -O2 "$HERE/crew_show_test.cpp" "${SHOW[@]}" -o "$OUT/show_$CXX" & JOBS+=($!)
-  $CXX "${FLAGS[@]}" -O2 "$HERE/stations.cpp" "${SHIP[@]}" -lz -o "$OUT/stations_$CXX" & JOBS+=($!)
+  $CXX "${FLAGS[@]}" -O2 "$HERE/stations.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/stations_$CXX" & JOBS+=($!)
   Wait "${JOBS[@]}"
   [ "$STATUS" -eq 0 ] || { echo "ship_crew: does not build with $CXX"; exit 1; }
   echo "== stations, $CXX"
   rm -rf "$OUT/stations" && mkdir -p "$OUT/stations"
-  "$OUT/stations_$CXX" "$FINE" "$OUT/stations" > "$OUT/stations.txt"
+  printf '%s\n' "${NAMES[@]}" | xargs -P4 -n3 "$OUT/stations_$CXX" "$FINE" "$OUT/stations" > "$OUT/stations.txt" || STATUS=1
   if diff -rq "$OUT/stations" Content/Models/Ships/Crew; then echo "  ${#NAMES[@]} ships, every crew file as her near form gives it"; else echo "  FAIL a crew file is not her near form's"; STATUS=1; fi
   echo "== ship_crew_test, $CXX"
   Each "$OUT/crew_$CXX"
