@@ -371,6 +371,36 @@ namespace
 		Check(Film(Sea, 12.0, Eye, Lies) == Film(Sea, 12.0, Eye, Told), "told that she lies where she lay, it is the fire it was, to the byte; and another ship's number or no number moves nothing");
 	}
 
+	/** The white water round her as she goes, whole or torn (AAirStage::MoveShip's churns, every so many seconds so many): how
+	 * many of the kit's pieces it takes at most, seen from Off metres away. */
+	int Boils(const FxLamps::JsonRecipe& Recipe, bool bTorn, double Whole, double Off)
+	{
+		Battle Kit;
+		Begin(Kit, Recipe, Vec(-2.0, 1.0, 0.0));
+		const Battle::View Eye = Looking(Vec(0.0, Off, 25.0), Vec(0.0, 0.0, 5.0));
+		int Most = 0;
+		double Next = 0.0;
+		for (int F = 0; F <= 80 * 5; ++F)
+		{
+			const double T = F / 5.0;
+			if (T >= Next && !(bTorn && T >= ShipTorn::Seconds))
+			{
+				Next = T + (bTorn ? 2.6 : 5.0);
+				auto Lay = [&](double From, double To, int Count) { for (int K = 0; K < Count; ++K) { Kit.Shell(T, Vec(From + (To - From) * (K + 0.5) / Count, (K % 2 ? 1.0 : -1.0) * 0.07 * Whole, 0.0), "churn", "water"); } };
+				if (!bTorn) { Lay(-0.5 * Whole, 0.5 * Whole, std::clamp(static_cast<int>(std::lround(Whole / 27.5)), 1, 7)); }
+				for (int Part = 0; bTorn && Part < 2; ++Part)
+				{
+					const double Of = (Part ? 0.5 - ShipTorn::Place : 0.5 + ShipTorn::Place) * Whole, Way = Part ? 1.0 : -1.0, Cut = ShipTorn::Place * Whole;
+					double From = 0.0, To = 0.0;
+					ShipTorn::Awash(ShipTorn::Lies(T, Part == 1, Of, 0.17 * Whole), Of, 0.035 * Whole, 0.03 * Whole, From, To);
+					if (From < Of - 0.5) { Lay(Cut + Way * From, Cut + Way * To, std::clamp(static_cast<int>(std::lround((To - From) / 20.0)), 1, 5)); }
+				}
+			}
+			Most = std::max(Most, Kit.Draw(T, Eye));
+		}
+		return Most;
+	}
+
 	// ---- a magazine ----
 	void Magazine(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Struck, const FxLamps::JsonRecipe& Sea)
 	{
@@ -462,6 +492,8 @@ namespace
 		for (const Piece& One : Water(false)) { Columns += One.Film == 5; Ring += One.At.Z < 6.0 && One.Film == 2; }
 		Check(Walls >= 10 && Inside == 0 && Highest > 0.08 * Big && Highest < 0.2 * Big, "the sea goes up along her sides in walls of spray", Say("%.0f of them, %.0f inside her, %.0f m the highest", Walls, Inside, Highest));
 		Check(Columns == 0 && Ring >= Low + 12, "and is the low ring it was where the columns are not filmed", Say("%.0f low pieces against %.0f, %.0f columns", Ring, Low, Columns));
+		const int Torn = Boils(Sea, true, Big, 400.0), Entire = Boils(Sea, false, Big, 400.0);
+		Check(Torn > Entire && Torn < 700, "and the white water round her two halves takes less than a quarter of the kit's room", Say("%.0f pieces at most, %.0f round a whole ship as she sinks", Torn, Entire));
 	}
 
 	// ---- and what is left of her ----
@@ -498,6 +530,21 @@ namespace
 				Check(bDown && Turn < 9.0 && Drop < 14.0, Which + ": no jump in it, and it only goes down", Say("%.1f degrees and %.1f m a second at most", Turn, Drop));
 				Check(Peak > 0.2 * Of && Steep > 30.0, Which + ": its whole end stands up out of the sea", Say("%.0f m up, %.0f degrees, half of it after %.0f s", Peak, Steep, Rises));
 				Check(Under > 0.6 * Gone && Under <= Gone, Which + ": and it is under", Say("after %.0f s", Under));
+				// (where the sea breaks along it: all of it at first, then a stretch that is wet and no longer, ending as it goes under)
+				const double Keel = 0.035 * Whole, Board = 0.03 * Whole;
+				double From = 0.0, To = 0.0, Widest = 0.0, Dry = -1.0;
+				bool bInside = true;
+				ShipTorn::Awash(ShipTorn::Lies(0.0, bShort, Of, High), Of, Keel, Board, From, To);
+				const bool bAll = From == 0.0 && To == Of;
+				for (int F = 1; F <= 50 * 10; ++F)
+				{
+					const double T = F / 10.0, Up = std::sin(ShipTorn::Lies(T, bShort, Of, High).Rise * 3.14159265358979 / 180.0);
+					ShipTorn::Awash(ShipTorn::Lies(T, bShort, Of, High), Of, Keel, Board, From, To);
+					bInside = bInside && From >= 0.0 && From <= To && To <= Of;
+					if (Up > 0.5) { Widest = std::max(Widest, To - From); }
+					if (Dry < 0.0 && From >= Of) { Dry = T; }
+				}
+				Check(bAll && bInside && Widest < 0.2 * Whole && Dry > 0.5 * Gone && Dry <= Gone, Which + ": the sea boils only where it breaks along it", Say("%.0f m of it at most once it is steep, none after %.0f s", Widest, Dry));
 			}
 		}
 	}
@@ -568,7 +615,7 @@ namespace
 		Check(Has(Kit, "Core.ShipFireMove(Time(), Id,") && Has(Kit, "ToFx(Goes)"), "and the kit is told");
 		Check(Has(Rows, "TEXT(\"-TheaterSeaStruck=1\")"), "it stands on the release 2 list");
 		Check(Has(Rows, "TEXT(\"-TheaterSeaMagazine=1\")") && Has(Open, "TakeOnOffWhere(SeaLook, \"TheaterSeaMagazine=\", bStruck, &bRefused)") && Has(Open, "\t\tif (bMagazine)\n\t\t{\n\t\t\tEffects->LayOver(TEXT(\"battle-fx-sea-magazine.json\"));"), "and a magazine that goes up has a switch of its own, that counts only with this one");
-		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
+		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, ") && Has(Stage, "ShipTorn::Awash(ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
 	}
 
 	/** How much of the sky the filmed smoke hides: every piece's own size by its cover. */

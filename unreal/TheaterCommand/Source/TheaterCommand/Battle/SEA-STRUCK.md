@@ -38,7 +38,7 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 
 ## Her magazine (`seamagazine`)
 
-`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves. Needs `seastruck`. Off: three bursts, and she goes down whole.
+`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves, the sea boiling white only where it still breaks along each of them (`ShipTorn::Awash`). Needs `seastruck`. Off: three bursts, and she goes down whole.
 
 ## The light guns up close (`seaguns`, `flyShipGuns`)
 
