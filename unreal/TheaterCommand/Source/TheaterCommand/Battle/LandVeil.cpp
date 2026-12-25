@@ -138,7 +138,7 @@ namespace LandVeil
 		}
 	}
 
-	void LayPall(const LandPall::Pall& P, double (*Ground)(void*, double, double), void* Of, const View& V, std::vector<Point>& Out)
+	void LayPall(const LandPall::Pall& P, double (*Ground)(const void*, double, double), const void* Of, const View& V, std::vector<Point>& Out)
 	{
 		Out.clear();
 		constexpr size_t All = 4 * static_cast<size_t>(LandPall::Pall::Most) * static_cast<size_t>(Parts);

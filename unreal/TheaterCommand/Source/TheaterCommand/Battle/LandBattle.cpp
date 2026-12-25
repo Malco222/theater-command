@@ -3043,6 +3043,7 @@ bool ALandBattle::Open()
 	PickWeather(); // (G10: the battle's weather, before the table is hidden and the day laid for it)
 	HideTheTable();
 	MakeFall(); // (G10: the drops, in the haze's colour)
+	MakeWar(); // (the war on the skyline and the smoke over the fight, "farfront" and "battlesmoke")
 
 	Eye = Here->SpawnActor<ACameraActor>();
 	if (Eye)
@@ -7931,6 +7932,7 @@ void ALandBattle::HideTheTable()
 		HazeInk = FLinearColor(static_cast<float>(Evening.Ink[0]), static_cast<float>(Evening.Ink[1]), static_cast<float>(Evening.Ink[2]));
 	}
 	FallInk = HazeInk;
+	HazeLaid = HazeDensity;
 	// (old smoke pales into the air behind it, the effects kit's slow smoke: the horizon's haze as the screen shows it,
 	// its sRGB pixel; the haze's own colour stands for it, the stills' horizon reading within a few levels of it)
 	if (Effects)
@@ -9627,6 +9629,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	PlayEffects();
 	FlyOver(EyeWorld); // (Effects (R2): the fighters on call over the field, -TheaterLandAirSupport)
 	DrawFall(EyeWorld, static_cast<float>(Real)); // (G10: rain and snow round the eye, -TheaterLandFalling)
+	DrawWar(EyeWorld, static_cast<float>(Real)); // ("farfront" and "battlesmoke")
 	Mark = LandParts::Seconds();
 	LandFell::Phase("tick: the breaches");
 	MakeBreaches();

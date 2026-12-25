@@ -58,6 +58,7 @@ namespace LandField
 	struct ThinPaint;
 }
 struct FLandSky;
+struct FLandWarRound;
 
 /**
  * The ground battle's 3D scene (release 2; Brian, 21 November 2026: "when a soldier gets hit have their body be on
@@ -216,6 +217,15 @@ private:
 	bool bFalling = false;
 	/** The drops' colour: the haze's as HideTheTable lays it for the weather, times the weather's InkOverHaze. */
 	FLinearColor FallInk = FLinearColor(0.5f, 0.52f, 0.55f, 1.0f);
+	/** How dense that haze is at the field's ground, as HideTheTable lays it (0.0069 the bocage's summer air). */
+	double HazeLaid = 0.0069;
+	/** The war beyond the field and the smoke that gathers over the fight (release 2, the trial words "farfront" and
+	 * "battlesmoke"; Battle/LandBattleWar.cpp): what they are now, and a mesh each. None with both words off. */
+	TSharedPtr<FLandWarRound> War;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> FarWarMesh;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BanksMesh;
 	TSharedPtr<SLandBattleScreen> Screen;
 	TSharedPtr<SWidget> ScreenFrame;
 
@@ -1299,6 +1309,10 @@ private:
 	void MakeFall();
 	/** G10: each frame, after the effects: the drops round the eye. */
 	void DrawFall(const FVector& EyeWorld, float RealSeconds);
+	/** The war beyond the field and the smoke over the fight ("farfront", "battlesmoke"; Battle/LandBattleWar.cpp): laid
+	 * after HideTheTable, whose haze they stand in, and drawn each frame after the effects, whose shells feed the smoke. */
+	void MakeWar();
+	void DrawWar(const FVector& EyeWorld, float RealSeconds);
 	/** The men on each light car and motorcycle from FromVehicle on (release 2's jeeps, field cars and motorcycles): a
 	 * rider in the crowd for each seat her kind fills that his army's infantry file has a clip for. */
 	void SeatLight(int32 FromVehicle);

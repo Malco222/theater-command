@@ -75,5 +75,5 @@ namespace LandVeil
 	/** Four points for each piece, always as many: what is not seen now is folded up in one place. Triangles 0 1 2, 0 2 3. */
 	void LayFront(const std::vector<LandFront::Piece>& Front, double Seconds, const View& V, std::vector<Point>& Out);
 	/** Four for each part of LandPall's Most banks, the farthest bank first. Ground: the ground's height at a place. */
-	void LayPall(const LandPall::Pall& P, double (*Ground)(void* Of, double X, double Y), void* Of, const View& V, std::vector<Point>& Out);
+	void LayPall(const LandPall::Pall& P, double (*Ground)(const void* Of, double X, double Y), const void* Of, const View& V, std::vector<Point>& Out);
 }

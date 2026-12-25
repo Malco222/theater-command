@@ -2,9 +2,10 @@
 """The text of M_LandFire and M_AirFire compiled as the shader it becomes (no Unreal needed): BATTLE_FIRE_LOOK_HLSL taken out
 of Tools/build_content.py, wrapped as the engine wraps a Custom node's with the pins build_battle_fire gives it, and a
 shader compiler asked. With "sea": the same for M_SeaFilm, SEA_FILM_LOOK_HLSL and build_sea_film. With "burst": for
-M_LandFilm, LAND_FILM_LOOK_HLSL and the pins build_battle_fire gives it besides.
+M_LandFilm, LAND_FILM_LOOK_HLSL and the pins build_battle_fire gives it besides. With "veil": for M_LandVeil,
+LAND_VEIL_LOOK_HLSL and build_land_veil.
 
-    python3 Tools/battle_fire/chip_check.py [sea|burst] [the compiler]     (from unreal/TheaterCommand; glslangValidator, Ubuntu's
+    python3 Tools/battle_fire/chip_check.py [sea|burst|veil] [the compiler]   (from unreal/TheaterCommand; glslangValidator, Ubuntu's
                                                                      glslang-tools, when none is named, or Microsoft's dxc)
 """
 import ast
@@ -14,9 +15,9 @@ import subprocess
 import sys
 import tempfile
 
-sea, burst = "sea" in sys.argv[1:], "burst" in sys.argv[1:]
-look, builder, called = ("SEA_FILM_LOOK_HLSL", "build_sea_film", "sea film's") if sea else ("BATTLE_FIRE_LOOK_HLSL", "build_battle_fire", "land film's" if burst else "battle fire's")
-compiler = next((a for a in sys.argv[1:] if a not in ("sea", "burst")), "glslangValidator")
+sea, burst, veil = "sea" in sys.argv[1:], "burst" in sys.argv[1:], "veil" in sys.argv[1:]
+look, builder, called = ("LAND_VEIL_LOOK_HLSL", "build_land_veil", "land veil's") if veil else ("SEA_FILM_LOOK_HLSL", "build_sea_film", "sea film's") if sea else ("BATTLE_FIRE_LOOK_HLSL", "build_battle_fire", "land film's" if burst else "battle fire's")
+compiler = next((a for a in sys.argv[1:] if a not in ("sea", "burst", "veil")), "glslangValidator")
 here = os.path.dirname(os.path.abspath(__file__))
 source = open(os.path.join(here, "..", "build_content.py"), encoding="utf-8").read()
 tree = ast.parse(source).body
@@ -36,7 +37,7 @@ names = re.findall(r'"(\w+)": (?:\(|\w)', pins)
 if burst:
     names = re.findall(r'"(\w+)": (?:\(|\w)', re.search(r"own = \{(\"Burst.*?)\}\n", glue, re.S).group(1)) + names
 kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Fire": "Texture2D", "Water": "Texture2D", "Burst": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
-         "Paint": "float3", "Tint": "float3", "UnderGlow": "float3", "WaterShade": "float3", "BurstShade": "float3"}
+         "Paint": "float3", "Tint": "float3", "UnderGlow": "float3", "WaterShade": "float3", "BurstShade": "float3", "Haze": "float3"}
 kind = {n: kinds.get(n, "float") for n in names}
 images = [n for n in names if kind[n] == "Texture2D"]
 numbers = [n for n in names if n not in images]
