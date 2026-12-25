@@ -14,6 +14,11 @@
  * Between, it rides alongside, looks down the line through a long lens, lets a ship pass close, and rises over the fleet so
  * nobody forgets who is where. His ships fire to the right and the enemy's to the left wherever the picture allows it.
  *
+ * With bGrand (the row "seagrand", Battle/SEA-GRAND.md) it has four shots more, from places where a ship looks her size: a
+ * boat under her bow, her own bridge as the big guns fire, a boat far down on the dark side of her broadside, and one close
+ * ahead of a ship as the salvo comes down round her; and the line, the rise and the end of a ship are filmed from lower and
+ * for longer. Without it nothing here differs from what it was.
+ *
  * Every shot moves with what it shows and every change of shot is a clean cut. Plain C++, no engine: Tools/sea_director
  * films whole battles with it.
  */
@@ -33,6 +38,11 @@ namespace SeaDirector
 		Sinking,   // slowly up and away from one going down
 		Torpedo,   // low behind its track, to the ship it runs at
 		Strike,    // behind an aircraft going in
+		// Only with bGrand:
+		Bow,       // a boat that lies still close to her way: her bow comes over it
+		Bridge,    // from her bridge as her guns fire, over the turrets
+		LowSide,   // her broadside from down on the water, from the side the enemy is not on
+		NearMiss,  // from the water close off her bow as a salvo falls round her
 		Count
 	};
 	const char* NameOf(Kind What);
@@ -47,15 +57,23 @@ namespace SeaDirector
 		/** The film is put away: its next frame opens on a fresh shot. */
 		void Leave() { bRolling = false; }
 
-		/** Degrees clockwise from north the sun stands at, and whether that is known: a ship lit from the side has a shape. */
-		double SunFrom = 0.0;
+		/** Degrees clockwise from north the sun stands at, and whether that is known: a ship lit from the side has a shape.
+		 * How high it stands, degrees: against a low one a line of ships is black on the light. */
+		double SunFrom = 0.0, SunUp = 45.0;
 		bool bSun = false;
+		/** The grand shots (the row "seagrand"); set before the first frame. */
+		bool bGrand = false;
 
 		bool Rolling() const { return bRolling; }
 		Kind Showing() const { return Now.What; }
 		/** The ship it shows, and the one she fires at or is fired on by (keys, -1 none). */
 		int On() const { return bRolling ? Now.On : -1; }
 		int With() const { return bRolling ? Now.With : -1; }
+		/** It stands by a ship for the shells that are to fall round her: how many of the scene's columns of water to keep for
+		 * them (SeaShow::ColumnRoom::Kept). */
+		int KeepsColumns() const { return bGrand && bRolling && (Now.What == Kind::UnderFire || Now.What == Kind::NearMiss) ? 6 : 0; }
+		/** The shot has stood its time by the next frame, and waits for no moment. */
+		bool Ends(double RealDt) const { return bRolling && Now.Due < 0.0 && Now.T + RealDt >= Now.For; }
 		/** Real seconds since the last cut. */
 		double Age() const { return Now.T; }
 
@@ -87,8 +105,11 @@ namespace SeaDirector
 			double Lens0 = 42.0, Lens1 = 42.0;
 			/** What it looks at: metres along her course from her middle, metres up, and in the end this share of the way to With. */
 			double Ahead = 0.0, LookUp0 = 12.0, LookUp1 = 12.0, Toward = 0.0;
-			/** Passing: the boat lies still here (metres from north and east of the board's corner). */
+			/** Passing, Bow: the boat lies still here (metres from north and east of the board's corner). */
 			double StillX = 0.0, StillY = 0.0;
+			/** Bridge: metres to starboard of her middle line the camera stands (Ahead of her middle), and how far it looks down
+			 * (degrees); Bear is then off her bow and not from north. */
+			double Abeam = 0.0, Down = 0.0;
 		};
 		/** A ship as a place that moves, for judging a shot before it is taken. */
 		struct Mark
@@ -100,7 +121,11 @@ namespace SeaDirector
 		static const SeaShow::ShipOut* Afloat(const SeaLiveEye::Seen& In, int Key);
 		static double LongOf(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship);
 		void Look(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
-		static void Idles(const SeaLiveEye::Seen& In, double Since, std::vector<Beat>& Out);
+		void Idles(const SeaLiveEye::Seen& In, double Since, std::vector<Beat>& Out) const;
+		/** How much of both fleets stands in a shot's last picture: more for his own. */
+		double Fleets(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
+		/** How good a line the ships make in a shot's last picture: each that stands whole in it and clear of the nearer ones. */
+		double Line(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		bool Begin(const SeaLiveEye::Seen& In, const Beat& From);
 		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
 		double Try(const SeaLiveEye::Seen& In, const Beat& From, const SeaShow::ShipOut& Ship, double Bear, Take& Out) const;
@@ -110,11 +135,16 @@ namespace SeaDirector
 		/** Where a shot's camera stands and looks, U of the way through it, with what it shows at Ship. */
 		static void Lay(const Take& Of, double U, const Vec& Ship, double Heading, const Vec& Other, Vec& Eye, Vec& At);
 		SeaLiveEye::Shot Picture(const SeaLiveEye::Seen& In, double Dt);
+		/** Aboard her: the picture goes with her heel, her pitch and her heave. From a small boat: its own. */
+		void Ride(const SeaShow::ShipOut& Ship, SeaLiveEye::Shot& Out) const;
+		void Boat(const SeaLiveEye::Seen& In, SeaLiveEye::Shot& Out) const;
 		/** What the shot showed is out of it: gone, hidden, or the camera would be run down. */
 		bool Lost(const SeaLiveEye::Seen& In, double Dt);
 
 		Take Now;
 		bool bRolling = false, bCut = false;
+		/** A battleship's broadside has been filmed. */
+		bool bGreatGuns = false;
 		SeaLiveEye::Hulls Floor;
 		std::vector<Mark> Marks;
 		/** What it shows, where it was last frame and how it went (metres a real second): when a torpedo has struck or an

@@ -1,6 +1,7 @@
 """The paints a dressed man has beyond his army's own (Content/Data/LandBattles/armies.json)"""
 
-from man import hexrgb, paints
+from armies import body
+from man import NAMES, Man, hexrgb, paints
 
 NEW = {
     'piping': 60,
@@ -34,6 +35,10 @@ ALL = {'steel blade': '7C8084'}  # (a drawn bayonet: brighter than the blued rif
 
 
 def new_paints(army):
+    if body(army) != army:  # a sailor: all the colours of the plain sailor file
+        d = Man(army).d
+        ids = {**{n: i for i, n in enumerate(NAMES)}, **d['new_paints']}
+        return {ids[n]: (n, c) for n, c in d['colours'].items() if n in ids}
     return {NEW[k]: (k, v) for k, v in {**OWN.get(army, {}), **ALL}.items() if k in NEW}
 
 

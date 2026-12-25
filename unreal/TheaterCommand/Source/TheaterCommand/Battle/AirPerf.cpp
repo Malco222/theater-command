@@ -162,9 +162,9 @@ namespace AirPerf
 		F.VDive = std::max(R.Dive / 3.6, F.VTop);
 		F.GMax = GMaxOf(R);
 		// (the turn: a measured radius where the historian laid one, else worked out; held to sane bounds, a fighter's 150
-		// to 450 m as the brief of 24 November sets them, any other's 150 to 2,500 m. Two are held: the Me 262A works out at
-		// about 495 m and flies at 450, still the widest of the fighters; the Swordfish I, a biplane, at about 136 m and
-		// flies at 150.)
+		// to 450 m as the brief of 24 November sets them, any other's 150 to 2,500 m. Three are held: the Me 262A works out at
+		// about 495 m and flies at 450, still the widest of the fighters; the two biplanes, the Swordfish I at about 136 m
+		// and the Gladiator I at about 124 m, fly at 150.)
 		double Radius = RadiusWorked(R);
 		if (Radius <= 0.0) Radius = bFighter ? 300.0 : 800.0;
 		F.RMin = bFighter ? std::clamp(Radius, 150.0, 450.0) : std::clamp(Radius, 150.0, 2500.0);

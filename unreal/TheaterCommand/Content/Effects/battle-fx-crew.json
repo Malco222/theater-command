@@ -1,0 +1,147 @@
+{
+ "what": "Laid over battle-fx.json by the battles whose ships have living crews (rows deckcrew and flyDeckCrew; Battle/DECK-CREW.md): the splash of a man who goes over the side, thrown by FBattleEffects::ShellOfSize(At, \"man_over\", \"water\"). It changes no row of any other recipe.",
+ "sizes": {
+  "man_over": {
+   "_what": "a man who jumps off a ship that is going down, going into the sea feet first from 4 to 12 m: a column a little lower than he is, up and down again in a second and a half; a small patch of foam. Only as a filmed column (row splashfilm): painted in pieces so small it is a white ghost.",
+   "scale": 0.2,
+   "quiet": 1,
+   "crown_m": [
+    1.1,
+    1.9
+   ],
+   "spout_m": [
+    1.1,
+    1.9
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    2,
+    3
+   ],
+   "shake_within_m": 0,
+   "calibres": [],
+   "cue_size": "howitzer",
+   "lens_near_m": 2.0,
+   "spout": {
+    "rise_s": 0.35,
+    "hang_s": [
+     0.05,
+     0.1
+    ],
+    "curtain_s": [
+     0.5,
+     0.7
+    ],
+    "wide": 0.14,
+    "crown_wide": 0.26,
+    "piece_max_m": 1.2,
+    "body": 90,
+    "fingers": [
+     11,
+     14
+    ],
+    "finger_lean_deg": [
+     3,
+     18
+    ],
+    "finger_reach": [
+     0.6,
+     0.97
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 1.5,
+    "side_spray": 6,
+    "foot": 16,
+    "surge": 14,
+    "foam": 8,
+    "foam_reach": 0.5,
+    "foam_alpha": 0.45,
+    "foam_s": [
+     3,
+     5
+    ],
+    "mist": 0,
+    "base_to": 0.4,
+    "foot_white": 0.0,
+    "halve_past": 1800,
+    "quarter_past": 2300,
+    "busy_quarter": 0.45,
+    "far_px": 40,
+    "far_foot": 0.6,
+    "far_over": 1.0,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.6,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 3,
+    "mist_lumps_px": 60,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.2,
+    "base_colour": [
+     50,
+     84,
+     98
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     1.4,
+     0.5
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.0,
+     0.1
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     3,
+     0.3,
+     0.1
+    ],
+    "crown_rain": 10,
+    "hang_skirt": 5,
+    "hang_spray": 0.14,
+    "fall_surge": 6,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 2000,
+    "lean": 0.12
+   }
+  }
+ }
+}

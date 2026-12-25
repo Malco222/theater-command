@@ -510,6 +510,31 @@ namespace
 		Check(LandReplay::Length(LandReplay::WayTo(A, 10.0)) >= LandReplay::LeastMove, "live: 100 m leaves a trace");
 		Check(LandReplay::WayTo(A, -1.0).empty(), "live: no way before it is there");
 
+		// The way a map shown while the battle is fought may draw: from a battle time on, the enemy's only where it is known.
+		const std::vector<std::pair<double, double>> Since = LandReplay::WayKnown(A, 5.0, 12.5), Met = LandReplay::WayKnown(B, 10.0, 30.0);
+		Check(!Since.empty() && Near(Since.front().first, 150.0) && Near(Since.back().first, 225.0) && Near(LandReplay::Length(Since), 75.0), "live: his own way since a battle time, from where it stood then");
+		Check(LandReplay::WayKnown(B, 10.0, 15.0).empty(), "live: no way of an enemy not met yet");
+		Check(!Met.empty() && Near(Met.front().second, 500.0) && Near(Met.back().second, 450.0), "live: one met since: its way from where it was found, nothing of how it came there");
+
+		// The same battle laid half way and brought up as it is fought: the map of the whole of it.
+		LandFeed::Recording Part = Rec;
+		Part.Views.resize(20);
+		LandReplay::Map Grown;
+		Check(LandReplay::Build(Part, Grown, Why) && Grown.Pieces.size() == 2 && !LandReplay::PoseAt(Grown.Pieces[1], 19.0).bSeen, "live: laid while it is fought, the enemy not known yet");
+		Part.Views = Rec.Views;
+		LandReplay::Refresh(Part, Grown);
+		bool bSame = Grown.Pieces.size() == M.Pieces.size() && Grown.bUnfound == M.bUnfound && Grown.bFled == M.bFled && Grown.bFellBack == M.bFellBack && Near(Grown.T0, M.T0) && Near(Grown.T1, M.T1)
+			&& Grown.Nations[0] == M.Nations[0] && Grown.Nations[1] == M.Nations[1] && Grown.Shapes.size() == M.Shapes.size();
+		for (size_t K = 0; bSame && K < M.Pieces.size(); ++K)
+		{
+			for (double T = 0.0; T <= 41.0; T += 0.7)
+			{
+				const LandReplay::Pose One = LandReplay::PoseAt(M.Pieces[K], T), Two = LandReplay::PoseAt(Grown.Pieces[K], T);
+				bSame = bSame && Near(One.X, Two.X) && Near(One.Y, Two.Y) && One.bThere == Two.bThere && One.bSeen == Two.bSeen && One.Ended == Two.Ended;
+			}
+		}
+		Check(bSame, "live: brought up to its last view it is the map laid of the whole battle");
+
 		// The corners: facing east (pi/2), the front is east of the middle, the frontage runs north and south.
 		const LandReplay::Pose P = LandReplay::PoseAt(A, 0.0);
 		const std::vector<std::pair<double, double>> C = LandReplay::Corners(A, P);
@@ -1097,6 +1122,10 @@ namespace
 		Check(Near(SouthWest.first, 100.0) && Near(NorthEast.first, 1000.0), "fit: west on the left, east on the right");
 		Check(SouthWest.second > NorthEast.second, "fit: north up");
 		Check(Near(NorthEast.second, 50.0 + (900.0 - 600.0) * 0.5) && Near(SouthWest.second - NorthEast.second, 600.0), "fit: centred top to bottom, the field's shape kept");
+		LandReplay::Fit Round = F;
+		Round.bTurned = true;
+		const std::pair<double, double> Place = F.On(700.0, 300.0), Turned = Round.On(3000.0 - 700.0, 2000.0 - 300.0);
+		Check(Near(Place.first, Turned.first) && Near(Place.second, Turned.second) && Near(Round.On(0.0, 0.0).second, NorthEast.second), "fit: turned half round, the field's north lies at the foot");
 		F.Into(1000.0, 2000.0, 0.0, 0.0, 800.0, 500.0);
 		Check(Near(F.Scale, 0.25) && Near(F.On(0.0, 2000.0).first, 275.0), "fit: a tall field fills the height, centred side to side");
 	}
@@ -1160,8 +1189,10 @@ namespace
 		Check(Open.find("EKeys::Escape") != std::string::npos && Open.find("replay:close") != std::string::npos, "screen: ESC closes the map");
 		Check(Keys.find("Key == EKeys::M && S->bCard") != std::string::npos && Keys.find("replay:open") != std::string::npos, "screen: M opens the map from the after card");
 		Check(Keys.find("// (the replay map open") < Keys.find("if (Key == EKeys::Enter && S->bCard)"), "screen: the map's keys come before the after card's Enter");
-		const std::string Paint = Between(Text, "void SLandBattleScreen::PaintReplay(", "\n}\n");
-		Check(!Paint.empty(), "screen: PaintReplay drawn");
+		// (the ground and the blocks are painted by PaintStaffMap, which the quiet passed over in a live battle has too)
+		const std::string Staff = Between(Text, "void SLandBattleScreen::PaintStaffMap(", "\n}\n"), Replay = Between(Text, "void SLandBattleScreen::PaintReplay(", "\n}\n");
+		Check(!Staff.empty() && !Replay.empty() && Replay.find("PaintStaffMap(") != std::string::npos, "screen: PaintReplay drawn, its ground and blocks by PaintStaffMap");
+		const std::string Paint = Staff + Replay;
 		for (const char* Word : { "TEXT(\"REPLAY MAP\")", "TEXT(\"AGAIN\")", "TEXT(\"SPACE\")", "TEXT(\"CLOSE\")", "TEXT(\"ESC\")", "TEXT(\"NOT YET FOUND\")", "TEXT(\"FLED\")", "TEXT(\"FELL BACK\")",
 				 "TEXT(\"DESTROYED\")", "TEXT(\"GONE\")",
 				 "\"replay:again\"", "\"replay:close\"" })

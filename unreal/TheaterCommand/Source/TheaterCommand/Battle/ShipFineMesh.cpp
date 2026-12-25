@@ -165,6 +165,8 @@ struct FShipFineStore::FJob
 	TSharedPtr<FShipFineHead, ESPMode::ThreadSafe> Head;
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape;
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
+	std::vector<std::pair<uint32_t, uint32_t>> Figures;     // (her still figures, left out where her living crew is drawn)
+	uint32_t FiguresOf = 0;                                 // (the points of the near form they are of)
 	double Seconds = 0.0;
 	bool bGood = false;
 	std::atomic<bool> bDone{ false };
@@ -178,6 +180,17 @@ struct FShipFineStore::FJob
 		bGood = ShipFineParts::ReadMesh(Name, Which, Mesh);
 		if (bGood)
 		{
+			if (Which == ShipFineCore::Form::Near && !Figures.empty())
+			{
+				if (Mesh.Points == FiguresOf)
+				{
+					ShipFineCore::LeaveOut(Mesh, Figures);
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Stage: %s's crew file is of another near form (%u points, hers has %u): her still figures stay."), *Name, FiguresOf, Mesh.Points);
+				}
+			}
 			std::vector<ShipFineCore::Coat> Coats;
 			ShipFineCore::PaintAll(Mesh, Head->Paints, Paint, Coats);
 			Fill(Mesh, Coats);
@@ -456,6 +469,11 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 		Job->Frost = Frost;
 		Job->bMarks = bMarks;
 		Job->Head = Heads.FindRef(Name);
+		if (const FLeft* Left = Which == ShipFineCore::Form::Near ? Figures.Find(Name) : nullptr)
+		{
+			Job->Figures = Left->Runs;
+			Job->FiguresOf = Left->NearPoints;
+		}
 		Job->Shape = FShipFineShape::Make();
 		if (Which == ShipFineCore::Form::Mid && !DeckGrids.Contains(Name))
 		{
@@ -510,6 +528,13 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 	UE_LOG(LogTheater, Log, TEXT("Stage: finer ship %s in hand: %u points, %u triangles, %.0f ms %s."), *Key, Held.Made->Ranges.Points, Held.Made->Ranges.Triangles,
 		Done->Seconds * 1000.0, bNow ? TEXT("in the frame") : TEXT("on a thread of its own"));
 	return Held.Made;
+}
+
+void FShipFineStore::LeaveOut(const FString& Name, const std::vector<std::pair<uint32_t, uint32_t>>& Runs, uint32_t NearPoints)
+{
+	FLeft& Left = Figures.FindOrAdd(Name);
+	Left.Runs = Runs;
+	Left.NearPoints = NearPoints;
 }
 
 TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> FShipFineStore::Decks(const FString& Name) const

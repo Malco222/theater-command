@@ -159,11 +159,13 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     // (place.ownWater, which the sim itself reads), so the scene's "Friendly torpedoes" words come on for this battle
     // (SeaFeed.cpp reads field.ownWater). Off, there is no key and the field is as before. Look only.
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
+    // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
+    ...(t.place.admiral ? { admiral: true as const } : {}),
   };
 }
 
 /** An order as the desk shows it: the sim's own (sim.ts orderOf), its point to a metre. */
-export interface DeskOrder { kind: 'move' | 'attack' | 'hold' | 'leave' | 'rescue'; x?: number; y?: number; target?: number; fleet?: boolean; ship?: number }
+export interface DeskOrder { kind: 'move' | 'attack' | 'hold' | 'leave' | 'rescue' | 'broadside'; x?: number; y?: number; target?: number; fleet?: boolean; ship?: number }
 /** A carrier's strike: whether it can fly off now, the seconds till it can, and why not, in words. */
 export interface DeskStrike { ready: boolean; in: number; why?: string }
 /** The view's 'sea' (Battle/SEA-LIVE.md): what the desk reads beside the pieces. */
@@ -177,6 +179,10 @@ export interface SeaDesk {
   orders: Record<string, DeskOrder>;
   called: Record<string, string>;
   strike: Record<string, DeskStrike>;
+  /** With the admiral's orders on only (sim.ts fishOf, bearsOf): the torpedoes running at his ships, and how much of each
+   *  one's guns bear on her target. */
+  fish?: Record<string, { in: number; evading: boolean }>;
+  bears?: Record<string, number>;
 }
 
 /** Why a carrier cannot strike now, or null where it can. */
@@ -218,7 +224,7 @@ export function seaDesk(sim: SeaSim, me: Side, last?: SeaDesk | null): SeaDesk {
     near: held ? held.near : { att: round(sim.nearBreak('att'), 1000), def: round(sim.nearBreak('def'), 1000) },
     odds: held ? held.odds : round(oddsNow(sim), 1000), chance: held ? held.chance : round(handFor(sim, me), 1000),
     minutes: sim.quiet && !sim.over ? minutesToRange(sim, me) : 0,
-    orders, called, strike,
+    orders, called, strike, ...(sim.ticket.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}),
   };
 }
 

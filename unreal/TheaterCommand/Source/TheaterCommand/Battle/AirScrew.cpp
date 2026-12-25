@@ -6,6 +6,7 @@
 #include <map>
 #include <numeric>
 #include <tuple>
+#include <utility>
 
 namespace AirScrew
 {
@@ -94,6 +95,51 @@ namespace AirScrew
 			// (a blade much fatter than build_plane.py's is not one of its blades)
 			R.bGood = std::max(SpreadLo, SpreadHi) < R.Radius * 0.25;
 			return R;
+		}
+
+		/**
+		 * The shaft of a two-bladed airscrew (the I-16's), whose blades stand in one line and so say nothing by lying across
+		 * each other: of the two ways square to that line, the one its blades are thin in. Each blade's outer half (where
+		 * its pitch is the least) is measured about its own middle, the two together: one is turned by its pitch the one way
+		 * and the other as much the other way, so that the pitch goes out of the sum. No way (zero) if the two are not thin.
+		 */
+		Vec3 ShaftOfTwo(const std::vector<Vec3>& Points, const std::vector<int>* const Two[2], const Vec3 Outs[2], const Vec3& Hub, double Radius)
+		{
+			const Vec3 Line = Sub(Outs[0], Outs[1]);
+			if (Len(Line) < 1.9) return {}; // (not one line: 36 degrees off it and more)
+			const Vec3 Along = Mul(Line, 1.0 / Len(Line));
+			const Vec3 Aside = std::fabs(Along.X) < 0.7 ? Vec3{ 1.0, 0.0, 0.0 } : Vec3{ 0.0, 1.0, 0.0 };
+			Vec3 U = Sub(Aside, Mul(Along, Dot(Aside, Along)));
+			U = Mul(U, 1.0 / Len(U));
+			const Vec3 V = Cross(Along, U);
+			double UU = 0.0, UV = 0.0, VV = 0.0;
+			for (int Side = 0; Side < 2; ++Side)
+			{
+				std::vector<std::pair<double, double>> Outer;
+				double MidU = 0.0, MidV = 0.0;
+				for (const int K : *Two[Side])
+				{
+					const Vec3 D = Sub(Points[static_cast<size_t>(K)], Hub);
+					if (Dot(D, Outs[Side]) < 0.5 * Radius) continue;
+					Outer.emplace_back(Dot(D, U), Dot(D, V));
+					MidU += Outer.back().first;
+					MidV += Outer.back().second;
+				}
+				if (Outer.size() < 3) return {};
+				const double Each = 1.0 / static_cast<double>(Outer.size());
+				MidU *= Each;
+				MidV *= Each;
+				for (const auto& [A, B] : Outer)
+				{
+					UU += Each * (A - MidU) * (A - MidU);
+					UV += Each * (A - MidU) * (B - MidV);
+					VV += Each * (B - MidV) * (B - MidV);
+				}
+			}
+			const double Half = 0.5 * (UU + VV), Apart = std::hypot(0.5 * (UU - VV), UV);
+			if (Half - Apart > 0.4 * (Half + Apart)) return {};
+			const double Broad = 0.5 * std::atan2(2.0 * UV, UU - VV);
+			return Add(Mul(U, -std::sin(Broad)), Mul(V, std::cos(Broad)));
 		}
 
 		/** (the row "flyPropBlur") The strings of the array a file's key Key holds, the key with its array after it:
@@ -220,9 +266,16 @@ namespace AirScrew
 					const Vec3 C = Cross(G.Outs[I], G.Outs[J]);
 					if (Len(C) > Best) { Best = Len(C); Axis = C; }
 				}
+			const double Many = static_cast<double>(G.Of.size());
+			if (Best < 0.3 && G.Of.size() == 2)
+			{
+				const std::vector<int>* const Two[2] = { &Blades[static_cast<size_t>(G.Of[0])], &Blades[static_cast<size_t>(G.Of[1])] };
+				const Vec3 Outs[2] = { G.Outs[0], G.Outs[1] };
+				Axis = ShaftOfTwo(Points, Two, Outs, Mul(G.Sum, 1.0 / Many), G.RadiusSum / Many);
+				Best = Len(Axis);
+			}
 			if (Best < 0.3) continue;
 			Screw Made;
-			const double Many = static_cast<double>(G.Of.size());
 			Made.Hub = Mul(G.Sum, 1.0 / Many);
 			Made.Axis = Mul(Axis, 1.0 / Best);
 			Made.Radius = G.RadiusSum / Many;

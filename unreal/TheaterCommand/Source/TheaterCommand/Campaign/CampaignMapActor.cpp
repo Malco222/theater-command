@@ -1,4 +1,5 @@
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignCardGround.h"
 #include "Algo/Reverse.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Campaign/TheaterStillMesh.h"
@@ -223,6 +224,77 @@ namespace
 	TAutoConsoleVariable<float> CVarShipSmokeLong(
 		TEXT("tc.Map.ShipSmokeLong"), 1.0f,
 		TEXT("With tc.Map.ShipSmoke: how far astern a ship's smoke streams under way, 0 (it stands over her) to 2 (twice as far)."));
+
+	// (Waste, 25 December 2026.) The land's sheets are painted on other threads while the ground is built
+	// (TrueLand::Begin), but LoadMaterials, the very next thing, asked for the trees' sheet and the towns' at once, and
+	// asking waits for the painting: the Mac's logs of 24 December have "The campaign map's sheet of trees: painted in
+	// 1.35 s, 1.69 s of them waited for" at every launch, the game's thread standing still for it in a table built in
+	// 4.5 s. Nothing reads those two pictures until a frame is drawn: they are only named to the woods' and towns'
+	// paints. With the switch on they are named just before the towns and the woods are built, when the ground has been
+	// built and painted and the sheets are long done. The same paints with the same pictures when the table stands.
+	// Read once as a table's materials are loaded.
+	TAutoConsoleVariable<int32> CVarLateSheets(
+		TEXT("tc.Speed.LateSheets"), 0,
+		TEXT("0 (as it comes): as the campaign table is built its materials ask for the trees' painted sheet and the towns' at once, and the game's thread waits for their painting (1.6 to 1.8 s of every launch on the Mac). 1: the two pictures are given to their materials just before the towns and woods are built, by when they are painted; the table that stands is the same. The log tells it: \"The campaign map's sheet of trees: painted in N s, N s of them waited for\" and \"Campaign table built in N s\"."));
+	// (Waste, 25 December 2026.) On the whole-world map the rules cross 145 rivers of the wider chart, in 8,257
+	// stretches, and the heights give 3,228 painted courses. To know which painted course is a ruled river itself,
+	// FCampaignGround::Build holds every point of a course against every stretch. A sheet did that for every course in
+	// its own rows of the world, whether any turn of the world brought the course onto the sheet or not: Europe's own
+	// sheet for the rivers of North America and Asia, the two sheets west of Ireland for every river of their
+	// latitudes, of which not one reaches them. Counted in the cloud on stand-ins, five sixths of Europe's matching
+	// went to courses that were then laid nowhere; the Mac's logs of 24 December have "Ground: 995 x 1143 pixels of
+	// paint ... made in 2.4 s" on the whole world against 0.8 to 1.1 s on the smaller map, on the game's own thread at
+	// every launch. With the switch on such a course is passed over before the work, and a place is held against the
+	// ruled stretches within 32 units of it alone. The same waters either way: every picture Build makes is byte for
+	// byte what it was (Tools/ground_rivers). Read here, on the game's own thread, as a sheet's painting begins, and
+	// handed to Build, which may run on another.
+	TAutoConsoleVariable<int32> CVarRiversNear(
+		TEXT("tc.Speed.RiversNear"), 0,
+		TEXT("0 (as it comes): a sheet of ground matches every painted river course in its rows of the world with every ruled stretch of river, as before. 1: only the courses that some turn of the world brings onto the sheet, and each place against the ruled stretches within 32 units of it alone; the pictures that are painted are the same. The log tells it: \"Ground: N x N pixels of paint ... made in N s\", \"Campaign table built in N s\" and \"fine sheet N,N was modelled in N s\". Read as a sheet's painting begins."),
+		ECVF_Default);
+
+	// (Speed, 25 December 2026: tc.Speed.SunMarch, with the map graphics thread's agreement. A fine sheet of ground
+	// beyond Europe works out its thrown shadows by a march toward the sun from nine points of every cell, up to 17
+	// steps each, and read the world's height at every step through the sixteen heights round it: three quarters of
+	// the sheet's painting, by a profile of the game's own painter, though the light's line climbs some 89 m of ground
+	// a step and over sea, plains and low hills nothing can stand above it. With the switch on a step is passed over
+	// unread where a height kept for each small block of the world shows that no ground there can stand in the
+	// light's way (FCampaignTerrain::MetresAtMost; 1.5 MB, made once), and a whole cell's nine marches at once where
+	// nothing they cross can. The same shadows either way: every picture Build makes is byte for byte what it was
+	// (Tools/ground_rivers). Read and handed to Build as RiversNear is.)
+	TAutoConsoleVariable<int32> CVarSunMarch(
+		TEXT("tc.Speed.SunMarch"), 0,
+		TEXT("0 (as it comes): a fine sheet of ground beyond Europe reads the ground's height at every step of every march toward the sun that its thrown shadows are worked out by, as before. 1: a step is passed over unread where no ground there can stand in the light's way; the pictures that are painted are the same. The log tells it: \"fine sheet X,Y was modelled in N s on other threads\". Read as a sheet's painting begins."),
+		ECVF_Default);
+
+	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
+	bool bLeavesOwed = false;
+	bool bTrimOwed = false;
+
+	/** (tc.Speed.LateSheets) The painted sheets LoadMaterials left for later are given to their materials: the very calls it
+	 * would have made. The trees' only where the woods wear their painted cards (LoadMaterials owes it only then), the towns'
+	 * only where the towns' two paints were made. */
+	void LayOwedSheets(UMaterialInstanceDynamic* Woods, UMaterialInstanceDynamic* Town, UMaterialInstanceDynamic* StudioTown)
+	{
+		if (bLeavesOwed && Woods)
+		{
+			Woods->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+		}
+		if (bTrimOwed && (Town || StudioTown))
+		{
+			UTexture2D* Sheet = TrueLand::TownSheet(); // (one picture of the sheet for both towns' paints, as in LoadMaterials)
+			if (Town)
+			{
+				Town->SetTextureParameterValue(TEXT("Trim"), Sheet);
+			}
+			if (StudioTown)
+			{
+				StudioTown->SetTextureParameterValue(TEXT("Trim"), Sheet);
+			}
+		}
+		bLeavesOwed = false;
+		bTrimOwed = false;
+	}
 
 	bool ShipSmokeWanted()
 	{
@@ -454,6 +526,10 @@ bool ACampaignMapActor::BuildMap()
 		BuildWarRoom();
 	}
 	BuildSheetMargin();
+	// (tc.Speed.LateSheets: the trees' and towns' sheets, painted by now. The trees' only where the woods wear the painted
+	// cards: without them WoodsMaterial is a plain surface that has no such picture. BuildTowns is called from other places
+	// too; the owed sheets are given here only, once in each building of the table.)
+	LayOwedSheets(bTrueWoods ? WoodsMaterial.Get() : nullptr, TownMaterial.Get(), StudioTownMaterial.Get());
 	BuildTowns();
 	BuildParade();
 	BuildTrees();
@@ -3063,6 +3139,11 @@ void ACampaignMapActor::LoadMaterials()
 		StudioMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town);
 	}
 	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	// (Waste, 25 December 2026, tc.Speed.LateSheets: whether the trees' and towns' painted sheets are asked for here, and
+	// waited for, or given in BuildMap just before the towns are built)
+	const bool bLateSheets = CVarLateSheets.GetValueOnGameThread() != 0;
+	bLeavesOwed = false;
+	bTrimOwed = false;
 	// (Release 2, the land as it lies: the trees as painted cards, and the dark that lies under them and along the rivers.)
 	bTrueWoods = false;
 	if (TrueLand::Woods())
@@ -3070,7 +3151,12 @@ void ACampaignMapActor::LoadMaterials()
 		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapWoods.M_MapWoods")))
 		{
 			WoodsMaterial = UMaterialInstanceDynamic::Create(Painted, this);
-			WoodsMaterial->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+			// (tc.Speed.LateSheets: asking for the sheet waits for its painting; with the switch on it is given in BuildMap, LayOwedSheets)
+			bLeavesOwed = bLateSheets;
+			if (!bLateSheets)
+			{
+				WoodsMaterial->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+			}
 			WoodsMaterial->SetScalarParameterValue(TEXT("Toward"), TrueLand::Numbers().Toward);
 			bTrueWoods = true;
 		}
@@ -3087,12 +3173,23 @@ void ACampaignMapActor::LoadMaterials()
 		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapTown.M_MapTown")))
 		{
 			TownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
-			TownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			bTrimOwed = bLateSheets; // (tc.Speed.LateSheets, as the trees' sheet above: both towns' paints are given it in LayOwedSheets)
+			// (Waste, 25 December 2026: the sheet was asked for twice, once for each of the towns' two paints, and each asking
+			// made a picture of its own of the same painted levels, 2048 by 1024 with its smaller copies: about 11 MB of the
+			// chip's memory for a second copy of the same picture. One picture now, given to both.)
+			UTexture2D* TownsSheet = bLateSheets ? nullptr : TrueLand::TownSheet();
+			if (!bLateSheets)
+			{
+				TownMaterial->SetTextureParameterValue(TEXT("Trim"), TownsSheet);
+			}
 			TownMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White * TrueLand::Numbers().Towns);
 			// (the town in the raid's picture stands in the studio, high over the middle of the table: like StudioMaterial it knows
 			// neither the fog of war nor the weather down there, only the film look's darker tone)
 			StudioTownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
-			StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			if (!bLateSheets)
+			{
+				StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TownsSheet);
+			}
 			StudioTownMaterial->SetVectorParameterValue(TEXT("Tint"), (FilmLook::On() ? FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town : FLinearColor::White) * TrueLand::Numbers().Towns);
 		}
 		else
@@ -3237,7 +3334,8 @@ namespace
 void ACampaignMapActor::PaintGround()
 {
 	const double StartTime = FPlatformTime::Seconds();
-	Paint.Build(Data, Terrain, VerticalScale);
+	// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, as the painting begins)
+	Paint.Build(Data, Terrain, VerticalScale, CVarRiversNear.GetValueOnGameThread(), CVarSunMarch.GetValueOnGameThread());
 
 	// The pictures the land's colour comes from: one pixel for every point of the terrain.
 	GroundPicture = CampaignTextures::Create(Paint.NX, Paint.NY, Paint.Ground, true, false, TEXT("TableGround"));
@@ -4212,7 +4310,7 @@ int32 ACampaignMapActor::MakeSnowMasksBeyond(const FCampaignTerrain& Shape, cons
 			Mask.G = Green;
 		}
 		Snowed += InRow;
-	});
+	}, TheaterSpeed::ModelLoop());
 	return Snowed.load();
 }
 
@@ -4410,23 +4508,26 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			float Hard = 0.0f, SouthHard = 0.0f; // (and with the snow that lies this month)
 			WintersBeyond(Hard, SouthHard);
 			// (Speed: tc.Speed.QuietModel, for measuring. How its loops run: spread over the cores as before, on this one
-			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
-			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
+			// thread alone, spread at the background's priority, or shared with helpers of its own. And where it runs: on
+			// the engine's pool as before, or on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, HazeThen = MoveTemp(Haze)]()
+			// (tc.Speed.RiversNear and tc.Speed.SunMarch: read here, on the game's own thread, and handed to the sheet's painting by value)
+			const int32 RiversNearThen = CVarRiversNear.GetValueOnGameThread();
+			const int32 SunMarchThen = CVarSunMarch.GetValueOnGameThread();
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, RiversNearThen, SunMarchThen, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
 				const double Apron = 36.0;
 				Sheet->Shape.BuildOver(*Map, Box.Min.X - Apron, Box.Min.Y - Apron, Box.GetSize().X + 2.0 * Apron, Box.GetSize().Y + 2.0 * Apron, 1.5, true);
-				Sheet->Paint.Build(*Map, Sheet->Shape, Scale);
+				Sheet->Paint.Build(*Map, Sheet->Shape, Scale, RiversNearThen, SunMarchThen);
 				if (bAside)
 				{
 					PrepareFineSheet(*Sheet, HazeThen, Hard, SouthHard);
 				}
 				Sheet->ModelSeconds = FPlatformTime::Seconds() - Began; // (for the speed log: read only once bBuilt is seen)
 				Sheet->bBuilt = true;
-			});
+			}, TheaterSpeed::SheetHands());
 		}
 	}
 
@@ -10042,7 +10143,7 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 		static const TPair<const TCHAR*, int32> Named[] = {
 			TPair<const TCHAR*, int32>(TEXT("Berlin"), 8), TPair<const TCHAR*, int32>(TEXT("Paris"), 4), TPair<const TCHAR*, int32>(TEXT("London"), 5),
 			TPair<const TCHAR*, int32>(TEXT("Moscow"), 6), TPair<const TCHAR*, int32>(TEXT("Rome"), 7), TPair<const TCHAR*, int32>(TEXT("Warsaw"), 2),
-			TPair<const TCHAR*, int32>(TEXT("Budapest"), 3), TPair<const TCHAR*, int32>(TEXT("Madrid"), 0), TPair<const TCHAR*, int32>(TEXT("Athens"), 7),
+			TPair<const TCHAR*, int32>(TEXT("Budapest"), 3), TPair<const TCHAR*, int32>(TEXT("Madrid"), 0), TPair<const TCHAR*, int32>(TEXT("Athens"), 9),
 			TPair<const TCHAR*, int32>(TEXT("Ankara"), 2), TPair<const TCHAR*, int32>(TEXT("Stockholm"), 0), TPair<const TCHAR*, int32>(TEXT("Brussels"), 3),
 		};
 		Site.Landmark = (Region.Id * 7 + 1) % 4;
@@ -16289,6 +16390,8 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	TArray<FVector> Framing;
 	bool bBattleLook = false;
 	SetStudioBackdrop(Stage, false, 0.0);
+	PutAwayCardGround(Stage);
+	bool bMachine = false; // (release 2, tc.UI.CardGround: a tank, an aircraft or a ship, who gets a field, a sky or a sea behind her)
 	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Team")))
 	{
 		// (a gun's crew is always the battle's: there is no painted one. Where it cannot be had, a painted rifleman)
@@ -16451,9 +16554,13 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	{
 		return true; // (release 2, tc.UI.WornCards: in the battles' worn paint, framed and laid there: CampaignWornCards.cpp)
 	}
-	else if (!Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true))
+	else if (!BuildSeaShip(Model, Built) && !Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true)) // (release 2, tc.UI.WornCards: a warship as the sea battles draw her)
 	{
 		return false;
+	}
+	else
+	{
+		bMachine = true;
 	}
 	if (Built.Vertices.Num() == 0)
 	{
@@ -16506,6 +16613,11 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	Stage->SetMaterial(PlainAt, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
+	if (bMachine)
+	{
+		// (release 2, tc.UI.CardGround: she was built standing on her ground, or on the water, at nothing)
+		SetCardGround(Stage, Model, OutRadius, -Middle.Z, CardStudio::UnderOf(CardStudio::PlaceNow(Model), Built.Vertices, Built.Triangles, OutRadius, -Middle.Z));
+	}
 	return true;
 }
 
@@ -16716,6 +16828,13 @@ void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double 
 	{
 		// (release 2, Quick building: a gun and her crew are wider than they are high, and all of them is the picture)
 		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.92, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
+	}
+	else if (bLarge && CardStudio::PlaceFor(Model) == CardGround::Place::Sea)
+	{
+		// (The Mac's pictures of 25 December 2026: a carrier ran off both sides of her card, and a battleship's bow and a
+		// cruiser's were cut off. The aircraft on a ship's deck has so many points that both ends of her hull fell into the
+		// outermost hundredth, which the box above leaves out for a tank's aerial. A ship is fitted by all of her.)
+		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.9, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
 	}
 	else if (Model.StartsWith(TEXT("Target:")))
 	{
@@ -19988,6 +20107,13 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	{
 		return;
 	}
+	// (Speed: tc.Speed.HoldAway. Put away under an air or a sea battle, the table is hidden and its lettering, standards
+	// and smoke are worked out for nobody, 1.0 to 1.9 ms a frame: left, and done once as it is brought back, SetPutAway.)
+	if (bAwayForBattle && TheaterSpeed::HoldAway())
+	{
+		bLeftAway = true;
+		return;
+	}
 	THEATER_SPEED_SCOPE(MapUpdate);
 	// (lines put off by a press that changed whose ground is whose: see SetHolders)
 	// (Release 2: while an order's result card holds its ink at the start, the front line waits with it, and is drawn in
@@ -20203,15 +20329,15 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	// point first and one always; the rest are still owed the frame after, and the photographer and the step player
 	// wait for them (bSquaresComing). A square taken away costs nothing and goes at once, as before.)
 	const int32 ShowSpread = TheaterSpeed::ShowSpread();
+	// (Waste, 25 December 2026, the whole-game thread's find: a square that has given Unreal's editing copy back
+	// (tc.Speed.LeanStill) has no points left there to count, so every such square would have passed in the one
+	// frame. The still mesh itself says what a showing still costs: every point of a model that keeps its copy, the
+	// very number counted here before; and of a lean one the points not yet in buffers and, while it is hidden, those
+	// the drawing thread will send to the chip again, at tc.Speed.LeanStillResend's share: all of them as it comes,
+	// so the squares come at the same pace with the switch off and on.)
 	auto PointsOf = [](UProceduralMeshComponent* Mesh)
 	{
-		int32 Points = 0;
-		for (int32 Section = 0; Mesh && Section < Mesh->GetNumSections(); ++Section)
-		{
-			const FProcMeshSection* Its = Mesh->GetProcMeshSection(Section);
-			Points += Its ? Its->ProcVertexBuffer.Num() : 0;
-		}
-		return Points;
+		return UTheaterStillMesh::OwedOf(Mesh);
 	};
 	bSquaresComing = false;
 	{

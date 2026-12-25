@@ -1,0 +1,17 @@
+# What the Mac's pictures of the night of 25 December 2026 showed on the campaign map, mended: see NOTES-wintermend.md.
+# Played once with -TheaterSeason=5, which holds the table at January whatever month the war is in.
+# 001-003: Germany, September 1939, under January's snow
+start	GER 1939-09 seed 1
+key	space
+close
+# 004-005: the woods round Moscow: leafless trees brown and thin with a little snow, firs dark green with some of it on their
+# boughs. No white scraps of paper; the ground between the trees is as white as it was
+look-at	Moscow middle
+look-at	Moscow near
+# 006: Sweden's woods: dark, and still winter
+look-at	Stockholm middle
+# 007: Rome: an arena of arches, its outer wall standing only on the far side, a sunken bowl of seats and a dark floor; beside it a
+# domed temple with a round hole in the dome and a porch of columns
+look-at	Rome near
+# 008: Athens: a rock in the middle of the town with a pale temple on it, columns round it and no roof
+look-at	Athens near

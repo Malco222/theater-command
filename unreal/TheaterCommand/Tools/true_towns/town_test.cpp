@@ -83,7 +83,7 @@ namespace
 		}
 	}
 
-	struct FBuilt { std::string Name; FMiniatureMesh Mesh; TArray<FVector> Chimneys, Panes; bool bFar = false; };
+	struct FBuilt { std::string Name; FMiniatureMesh Mesh; TArray<FVector> Chimneys, Panes; bool bFar = false, bRock = false; };
 	/** A town of every manner of building and size, near and far, open and packed, inland and with a quay; and every gift at every stage. */
 	void Every(bool bPaint, bool bTreesNoted, const std::function<void(FBuilt&)>& Each)
 	{
@@ -99,7 +99,7 @@ namespace
 			Site.Factories = (Which * 5) % 7;
 			Site.Ruined = Kind == 3 ? 2 : 0;
 			Site.Seed = 11 + Which * 7;
-			Site.Landmark = Which % 9;
+			Site.Landmark = bPaint && Which % 18 == 16 ? 9 : Which % 9; // (9, Athens' rock, is of the painted towns alone)
 			Site.bPacked = Kind == 2 && Site.Tier >= 2;
 			Site.bFar = Kind == 1;
 			Site.bGrand = Site.bGrandFar = Which % 5 != 0;
@@ -118,6 +118,7 @@ namespace
 			FBuilt Built;
 			Built.Name = "look " + std::to_string(Site.Look) + ", size " + std::to_string(Site.Tier) + ", kind " + std::to_string(Kind);
 			Built.bFar = Site.bFar;
+			Built.bRock = Site.Landmark == 9;
 			Built.Mesh.Windows = &Built.Panes;
 #ifdef PAINTED
 			Built.Mesh.bTrim = bPaint;
@@ -205,7 +206,7 @@ namespace
 				if ((Strip == static_cast<int32>(EStrip::House) || Strip == static_cast<int32>(EStrip::Grand) || Strip == static_cast<int32>(EStrip::Tiles)) && Real > 0.02) { Wants(Laid / Real > 2500.0 && Laid / Real < 400000.0, One.Name, "a wall's or a roof's paint is stretched", Laid / Real); }
 			}
 			// the same town: its lights and its smoke are where they were, and it is not much dearer
-			Wants(One.Panes.Num() == Was.Panes.Num(), One.Name, "it has other windows by night", One.Panes.Num() - Was.Panes.Num());
+			Wants(One.bRock ? One.Panes.Num() <= Was.Panes.Num() : One.Panes.Num() == Was.Panes.Num(), One.Name, "it has other windows by night", One.Panes.Num() - Was.Panes.Num());
 			Wants(One.Chimneys.Num() == Was.Chimneys.Num(), One.Name, "other chimneys smoke", One.Chimneys.Num() - Was.Chimneys.Num());
 			for (int32 K = 0; K < FMath::Min(One.Chimneys.Num(), Was.Chimneys.Num()); ++K) { if (!One.Chimneys[K].Equals(Was.Chimneys[K], 0.01)) { Wants(false, One.Name, "a chimney smokes elsewhere"); break; } }
 			Wants(Many < 1.8 * Was.Points + 200, One.Name, "the paint makes it much dearer", static_cast<double>(Many) / FMath::Max(Was.Points, 1));

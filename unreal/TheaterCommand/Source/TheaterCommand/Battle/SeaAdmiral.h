@@ -111,9 +111,9 @@ namespace SeaAdmiral
 		/** The pointer left the window, or the screen lost the mouse: drags are dropped, no hover stands. */
 		void Leave();
 		/** A button by its name, as a click on it; false where there is no such button or it cannot be pressed now.
-		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "pick:<piece>", "hold", "breakoff", "allbreak", "full",
-		 * "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff", "yes", "no", "clear",
-		 * "next", "prev", "tip", "tray:more", "tray:less", "news:<n>", "look:<piece>", "continue". */
+		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "nextmoment" (N: the quiet passed over), "pick:<piece>", "hold", "breakoff", "allbreak", "full",
+		 * "broadside" and "evade" (both only where the rules have them: the field's `admiral`), "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff", "yes", "no", "clear",
+		 * "next", "prev", "tip", "tray:more", "tray:less", "group:<kind>" (a large fleet's: 0 battleships, 1 carriers, 2 cruisers, 3 destroyers), "news:<n>", "look:<piece>", "continue". */
 		bool Press(const std::string& Button);
 
 		// ---- What the scene takes from him ------------------------------------------------------------------------------------
@@ -123,6 +123,8 @@ namespace SeaAdmiral
 		void Answered(bool bOk);
 		/** Battle seconds a real second now: 0 held; with the approach's and the chase's rush. */
 		double Pace() const;
+		/** The quiet minutes before the first shot are run by faster than he set (Pace() above x4): nothing is asked of him. */
+		bool Hurries() const;
 		View Looking() const;
 		/** The piece he rides with, -1 none. */
 		int RideOn() const;
@@ -132,6 +134,9 @@ namespace SeaAdmiral
 		void LetGo();
 		/** Once: he asked to be taken to a place on the board. */
 		bool TakeLook(double& X, double& Y);
+		/** Once: the quiet water has been passed over (N), and his own view stands where it stood: the scene shows him his
+		 * fleet anew, as at the opening. */
+		bool TakeArrival();
 		/** Once: I, the look from deck height (or back up, when the view is low already: the scene knows). Piece: whose deck,
 		 * -1 wherever his view stands. */
 		bool TakeLow(int& Piece);

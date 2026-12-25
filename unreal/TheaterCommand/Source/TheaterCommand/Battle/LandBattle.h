@@ -47,6 +47,10 @@ namespace LandFeed
 {
 	struct Grown;
 }
+namespace LandReplay
+{
+	struct Map;
+}
 namespace LandKit
 {
 	class Model;
@@ -179,6 +183,9 @@ public:
 	void ReplayDo(const FString& Word);
 	/** The after card offers REPLAY MAP: its row on and the map laid. */
 	bool ReplayShown() const;
+	/** The key N goes to what is happening (release 2, the rule row `nextmoment`; LandBattleMoments.cpp): his own live battle
+	 * is being fought and the row is on. */
+	bool MomentsShown() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -813,6 +820,9 @@ private:
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundAttenuation>> Families;
 	TSet<FName> SoundsMissing;
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music and its background; null with both off. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	void PlaySoundtrack(double RealDt, double EarX, double EarY, double EyeHeight, int32 Fighting);
 	/** The beds, one loop each, at the level the mixer says. */
 	UPROPERTY()
 	TMap<FName, TObjectPtr<UAudioComponent>> BedPlayers;
@@ -1157,6 +1167,15 @@ private:
 	void TickFieldNotes();
 	/** The replay map: laid once the after card is up (its row on), its 20 seconds played (LandBattleReplay.cpp). */
 	void TickReplay(double Real);
+	/** The hedgerows, walls, lanes and houses the scene laid, put on a staff map (LandBattleReplay.cpp). */
+	void GroundOnMap(LandReplay::Map& Out) const;
+	/** The battle's moments, release 2 (LandBattleMoments.cpp). Each frame of a live battle: what has happened read, and
+	 * while a quiet stretch is passed over the clock run fast to the next; the battle time to show, To where nothing is
+	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
+	 * moment's place, its unit in his hand if it is his. */
+	double MomentClock(double From, double To, double Real);
+	void NextMoment();
+	void GoToMoment(int32 Which);
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
@@ -1400,14 +1419,19 @@ private:
 	 * earlier one on this actor left. WarmField, each frame once the eye is aimed: on its first frame the switch is
 	 * read; WarmLook hangs a sheet for each paint a procedural mesh of the battle's wears (WarmSheet: by its paint, its
 	 * shadow and its custom depth, once each) and a fallen copy for each kind of standing thing and the plates of roots
-	 * (WarmCopy); the shelf goes with the eye, and WarmFieldDone takes it down and says in the log what hung and for
-	 * how long.
+	 * (WarmCopy), and with tc.Speed.WarmTwins a twin of each kind of instanced mesh made by then (WarmTwin); the shelf
+	 * goes with the eye, and WarmFieldDone takes it down and says in the log what hung and for how long.
 	 */
 	void BeginWarmField();
 	void WarmField(float DeltaSeconds);
 	void WarmLook();
 	bool WarmSheet(UMaterialInterface* Ink, bool bShade, bool bDepth);
 	bool WarmCopy(const UInstancedStaticMeshComponent* Like, bool bFelled);
+	/** tc.Speed.WarmTwins (off as it comes; read with the shelf's first frame): a twin of the kind Like is of, unless one
+	 * of that kind hangs already. A kind: the paints of its mesh's nearest level, its shadow, its custom depth, whether
+	 * it moves and keeps each instance's place a frame before, whether the wind bends it, whether decals fall on it,
+	 * and the layout of its mesh's points. False: none hung. */
+	bool WarmTwin(const UInstancedStaticMeshComponent* Like);
 	void WarmFieldDone(const TCHAR* Why);
 	bool bWarmBegun = false, bWarmDone = false;
 	int32 WarmFrames = 0, WarmQuick = 0;
@@ -1423,10 +1447,28 @@ private:
 	};
 	TArray<FWarmPaint> WarmPaints;
 	FString WarmNames;
+	/** A twin hung already: its kind's paints (addresses to tell paints apart by, never read through) and ways. */
+	struct FWarmKind
+	{
+		TArray<const void*, TInlineAllocator<4>> Paints;
+		uint32 Ways = 0;
+	};
+	TArray<FWarmKind> WarmKinds;
+	FString WarmTwinNames;
+	/** Beside WarmTwins, one for one: whether the twin keeps each instance's place a frame before, as its kind does. */
+	TArray<bool> WarmTwinKeeps;
+	/** Whether twins are hung at all (the switch as the shelf's first frame read it); whether those that keep a place
+	 * a frame before were moved last frame, and so are still to be told that they stand; and the frame to which the
+	 * shelf steps (longer where something was hung late). */
+	bool bWarmTwins = false;
+	bool bWarmTwinsMoving = false;
+	int32 WarmStepTo = 0;
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> WarmSheets;
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> WarmCopies;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> WarmTwins;
 	/**
 	 * tc.Speed.WarmTell (a measurement's tool, off as it comes; LandBattleTell.cpp, where the why and the how stand).
 	 * The kinds of mesh and paint the Mac draws for the first time after the battle's opening, named in the log as

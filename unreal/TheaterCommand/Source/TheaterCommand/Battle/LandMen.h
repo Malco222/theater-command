@@ -259,6 +259,13 @@ namespace LandMen
 		std::vector<Limb> Limbs;
 	};
 
+	/**
+	 * A sailor's dressed file (Cloth/soldier_<NAVY>_sailor.json, Tools/battle_units/cloth_men/sailors.py; the ships' crews of
+	 * Battle/ShipCrewCloth): the three nearer levels of a man of so many bones, each with as many heads as it has. His far
+	 * sizes are the plain sailor's (Battle/ShipCrewMen), so the file has no far level, which a soldier's must have
+	 * (Soldier::Dress). Reads the levels, their pictures, the kits and the paints, and nothing else of Out. */
+	bool ReadSailorCloth(const std::string& Text, size_t Bones, Cloth& Out, std::string& OutError);
+
 	/** One soldier file (soldier_<ARMY>.json), read once. */
 	class Soldier
 	{

@@ -20,6 +20,7 @@ works the graph out as numbers, point by point:
 Usage: Tools/sea_surf/run.sh   (or: python3 sea_surf_test.py [path to build_content.py])
 """
 import ast
+import functools
 import hashlib
 import math
 import os
@@ -185,7 +186,8 @@ def functions_of(path):
                 keep.append(part)
             except (ValueError, SyntaxError):
                 pass
-    names = {"unreal": Unreal(), "mel": Editing, "eal": Assets, "asset_tools": Assets}
+    # (what the file brings in at its top is not run either: a function wears functools.lru_cache since 24 December 2026)
+    names = {"unreal": Unreal(), "mel": Editing, "eal": Assets, "asset_tools": Assets, "functools": functools}
     exec(compile(ast.Module(body=keep, type_ignores=[]), path, "exec"), names)
     return names
 

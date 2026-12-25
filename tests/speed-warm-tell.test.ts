@@ -134,7 +134,8 @@ describe('the game\'s own names of what the Mac draws for the first time in a la
     expect(looks).not.toBeNull();
     expect(moves).not.toBeNull();
     expect(Math.max(...looks![1].split(',').map(Number))).toBeLessThan(Number(moves![1]) + 1);
-    expect(field).toContain('else if (WarmFrames > LandWarm::Moves + 2 && WarmQuick >= LandWarm::QuickWanted && Hung >= LandWarm::Least)');
+    // (the shelf steps to WarmStepTo, which is never under Moves: speed-warm-field.test.ts)
+    expect(field).toContain('else if (WarmFrames > WarmStepTo + 2 && WarmQuick >= LandWarm::QuickWanted && Hung >= LandWarm::Least)');
     expect(field.indexOf('WarmStill();')).toBeGreaterThan(field.indexOf('WarmFieldDone(TEXT("the frames quick again"));'));
   });
 });

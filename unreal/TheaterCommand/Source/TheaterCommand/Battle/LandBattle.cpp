@@ -4,6 +4,8 @@
 #include "Async/ParallelFor.h"
 
 #include "Battle/AirSky.h"
+#include "Battle/BattleMix.h" // (the mix, and the deep one over it: row "deepsound")
+#include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/FieldPaint.h"
 #include "Battle/LandArmourInk.h"
 #include "Battle/LandBattleScreen.h"
@@ -2009,7 +2011,8 @@ bool ALandBattle::Open()
 
 	// The mix: read here as a tree for the distance families and the buses, and by the sound core as text.
 	FString MixText;
-	if (FFileHelper::LoadFileToString(MixText, *(FPaths::ProjectContentDir() / TEXT("Data/Sound/mix.json"))))
+	bool bDeepMix = false; // (row "deepsound": mix-deep.json lies over it)
+	if (BattleMix::Load(MixText, bDeepMix))
 	{
 		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(MixText), Mix);
 	}
@@ -2105,6 +2108,15 @@ bool ALandBattle::Open()
 			Weak->TakeSeconds.Add(Take, Long > 0.0f && Long < 600.0f ? Long : 1.5f);
 			return static_cast<double>(Weak->TakeSeconds[Take]);
 		};
+		if (bDeepMix)
+		{
+			// (row "deepsound": which of its takes the game has, and all of them fetched now, not in the fight)
+			S.Mix.DeepDice.Has = [Weak](const std::string& Name) { return Weak.IsValid() && Weak->SoundOf(FName(LandParts::Wide(Name))) != nullptr; };
+			for (const std::string& Name : S.Mix.DeepNames())
+			{
+				SoundOf(FName(LandParts::Wide(Name)));
+			}
+		}
 	}
 
 	// The ground (LandField): the bocage, the lanes, the village, out to the haze.
@@ -5392,6 +5404,12 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 	// at, so a tall window has the finer sizes from farther; and the men come since they were last looked at, riders or a
 	// live battle's)
 	const double ClothLines = ClothPx * 1.8 * FMath::Clamp(Tall, 600.0, 2200.0) / (2.0 * FMath::Tan(FMath::DegreesToRadians(25.0)));
+	// (Speed: tc.Speed.PictureSizes. In a fine window filled from a picture of half its lines the two finer sizes go by
+	// the picture's pixels: 1, the window's own measure, unless the switch is on and the window is such a one.)
+	if (Cloth.IsValid())
+	{
+		Cloth->SetDrawnShare(TheaterSpeed::PictureShare());
+	}
 	if (Cloth.IsValid() && Cloth->Known() != Crowd.Count())
 	{
 		Cloth->Grow(Crowd);
@@ -7086,6 +7104,19 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 	TArray<FVector> P, N;
 	TArray<FColor> C;
 	TArray<int32> T;
+	// (Speed, 25 December 2026: where the making's time goes, said in a line after it. A live battle's first piece stood
+	// 0.1 to 0.5 s on the Mac here, about 4 ms a vehicle, and the log could not say on what. Seconds; each lap gives the
+	// time since the lap before to one count. Nothing is done differently for it.)
+	double BodyInkS = 0.0, BodyFarS = 0.0, BodyFillS = 0.0, BodyCompS = 0.0, BodySectS = 0.0, BodyRestS = 0.0;
+	int32 BodiesMade = 0, BodyPoints = 0;
+	const double BodiesFrom = FPlatformTime::Seconds();
+	double BodyLapAt = BodiesFrom;
+	const auto BodyLap = [&BodyLapAt](double& To)
+	{
+		const double LapNow = FPlatformTime::Seconds();
+		To += LapNow - BodyLapAt;
+		BodyLapAt = LapNow;
+	};
 	// TK1: past the hand-over a vehicle is drawn as instances of her model's merged far pieces (Battle/LandCrowd): each
 	// is enlisted there, and a body it merges makes no far section of its own
 	if (!FarCrowd.IsValid())
@@ -7096,7 +7127,9 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 	{
 		const LandKit::Vehicle& Vehicle = S.Armour->Vehicles()[V];
 		const LandKit::Model& Model = Vehicle.Look();
+		BodyLap(BodyRestS);
 		const bool bEnlisted = FarCrowd->Enlist(static_cast<int32>(V), Model); // TK1
+		BodyLap(BodyFarS);
 		// (release 2, "armourskin": her own ink, and what is strapped on her, by her number in the battle)
 		const uint32 Own = HashCombine(GetTypeHash(static_cast<int32>(V)), GetTypeHash(static_cast<uint64>(S.Rec.Seed)));
 		UMaterialInterface* WornInk = Model.bSkin && ArmourInk.IsValid() ? ArmourInk->InkFor(static_cast<int32>(V), Model, Own, SteelInk.Get()) : nullptr;
@@ -7104,6 +7137,7 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 		{
 			ArmourInk->SayUnfit(Model);
 		}
+		BodyLap(BodyInkS);
 		for (size_t B = 0; B < Model.Bodies.size(); ++B)
 		{
 			const LandKit::Body& Body = Model.Bodies[B];
@@ -7114,7 +7148,9 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			const bool bFarSection = !Body.Far.Triangles.empty() && !(bEnlisted && FarCrowd->TakesFar(static_cast<int32>(V), static_cast<int32>(B))); // TK1
 			const FString Name = BodyRound == 0 ? FString::Printf(TEXT("LandBody%d_%d"), static_cast<int32>(V), static_cast<int32>(B))
 				: FString::Printf(TEXT("LandBody%d_%d_%d"), static_cast<int32>(V), static_cast<int32>(B), BodyRound);
+			BodyLap(BodyRestS);
 			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*Name), true, Body.bTrack ? ULandTrackMesh::StaticClass() : UProceduralMeshComponent::StaticClass());
+			BodyLap(BodyCompS);
 			const LandGear::Load* Load = nullptr;
 			if (WornInk && !Body.Near.Triangles.empty())
 			{
@@ -7125,23 +7161,33 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 				TArray<FVector2D> Places[4];
 				LandParts::FromWorn(Body.Near, Load ? &Load->Mesh : nullptr, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
 				LandParts::WornPlaces(Model, Body, Load, Places);
+				BodyLap(BodyFillS);
+				BodyPoints += P.Num();
 				Mesh->CreateMeshSection(0, P, T, N, Places[0], Places[1], Places[2], Places[3], C, TArray<FProcMeshTangent>(), false);
 				Mesh->SetMaterial(0, WornInk);
+				BodyLap(BodySectS);
 			}
 			else if (!Body.Near.Triangles.empty())
 			{
 				LandParts::FromBody(Body.Near, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
+				BodyLap(BodyFillS);
+				BodyPoints += P.Num();
 				Mesh->CreateMeshSection(0, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 				// (release 2, tc.Look.Worn: her own worn ink; the steel ink with it off. Look/WholeLook.h)
 				Mesh->SetMaterial(0, WholeLook::VehicleInk(SteelInk.Get(), static_cast<int32>(V), this));
+				BodyLap(BodySectS);
 			}
 			if (bFarSection) // TK1
 			{
 				LandParts::FromBody(Body.Far, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
+				BodyLap(BodyFillS);
+				BodyPoints += P.Num();
 				Mesh->CreateMeshSection(1, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 				Mesh->SetMaterial(1, WholeLook::VehicleInk(SteelInk.Get(), static_cast<int32>(V), this));
 				Mesh->SetMeshSectionVisible(1, Body.Near.Triangles.empty());
+				BodyLap(BodySectS);
 			}
+			++BodiesMade;
 			BodyMeshes.Add(Mesh);
 			FBodyDrawn& D = BodiesDrawn.AddDefaulted_GetRef();
 			D.Mesh = Mesh;
@@ -7166,6 +7212,13 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			D.Load = Load ? &Load->Mesh : nullptr;
 			D.bWorn = WornInk != nullptr;
 		}
+	}
+	BodyLap(BodyRestS);
+	if (BodiesMade > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: %d bodies of %d vehicles made in %.0f ms (%d points): their components %.0f, the points laid %.0f, the sections handed to the engine %.0f, the vehicles' inks %.0f, the far crowd's enlisting %.0f, the rest %.0f"),
+			BodiesMade, FMath::Max(0, static_cast<int32>(S.Armour->Vehicles().size()) - FMath::Max(0, FromVehicle)), (FPlatformTime::Seconds() - BodiesFrom) * 1000.0, BodyPoints,
+			BodyCompS * 1000.0, BodyFillS * 1000.0, BodySectS * 1000.0, BodyInkS * 1000.0, BodyFarS * 1000.0, BodyRestS * 1000.0);
 	}
 	if (ArmourInk.IsValid())
 	{
@@ -9778,7 +9831,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 	S.Battle = FMath::Min(S.Rec.End + 8.0, S.Battle + Real * S.SpeedNow / S.Life);
 	if (Live.IsValid())
 	{
-		S.Battle = LiveClock(From, S.Battle, Real);
+		// (release 2, `nextmoment`: a quiet stretch being passed over runs the clock itself)
+		S.Battle = LiveClock(From, MomentClock(From, S.Battle, Real), Real);
 	}
 	S.Lived += Real * S.SpeedNow;
 	S.Real += bNight ? 0.0 : Real;
@@ -13344,6 +13398,11 @@ void ALandBattle::PlaySound(double RealDt)
 	// nothing waits and this starts nothing).
 	const double SoundPace = FMath::Max(0.25 / S.Life, S.SpeedNow / S.Life);
 	S.Mix.Arrive(S.Real, SoundPace, Ear, S.Takes);
+	// (release 2, `nextmoment`: a quiet stretch passed over goes by without its shots, the beds low under the map)
+	if (S.Pass.Cover() >= LandMoments::Skip::Dark)
+	{
+		S.Noises.clear();
+	}
 	for (const LandPlay::Noise& N : S.Noises)
 	{
 		S.Mix.Hear(N, S.Real, S.Battle, SoundPace, Ear, S.Takes);
@@ -13353,6 +13412,11 @@ void ALandBattle::PlaySound(double RealDt)
 			S.General.RangeHeard[N.Veiled] = S.Real;
 		}
 	}
+	for (const LandTopple::Thud& Tree : S.TreesDown) // (row "deepsound", land.trees; off, none is ever put here)
+	{
+		S.Mix.HearTree(Tree.Heavy, LandPlay::Vec(Tree.X, Tree.Y, Tree.Z), S.Real, SoundPace, Ear, S.Takes);
+	}
+	S.TreesDown.clear();
 	// The beds by how much of the battle is fighting round the ear, and the ground the ear stands on.
 	int32 Fighting = 0, Blocks = 0;
 	if (const LandFeed::View* V = S.Rec.ViewAt(S.Battle))
@@ -13380,6 +13444,7 @@ void ALandBattle::PlaySound(double RealDt)
 	const double Contact = S.Rec.Contact >= 0.0 ? S.Rec.Contact : 0.0;
 	S.Mix.Tick(S.Real, RealDt, Ear, Fighting, Blocks > 0 ? static_cast<double>(Fighting) / Blocks : 0.0, S.Battle >= Contact, Cover, S.Beds);
 	LiftDb = S.Mix.CloseDb(Ear.CameraHeight);
+	PlaySoundtrack(RealDt, Ear.At.X, Ear.At.Y, Ear.CameraHeight, Fighting);
 	StartTakes();
 	if (RealT - SoundLogAt >= 20.0)
 	{
@@ -13388,7 +13453,7 @@ void ALandBattle::PlaySound(double RealDt)
 	}
 
 	// The beds: one loop each, at the level the mix says.
-	const float BedGain = LandParts::Gain(BusDb(TEXT("bed")));
+	const float BedGain = LandParts::Gain(BusDb(TEXT("bed"))) * static_cast<float>(1.0 - 0.6 * S.Pass.Cover());
 	for (const LandSound::Bed& Bed : S.Beds)
 	{
 		const FName Name(LandParts::Wide(Bed.Name));
@@ -13809,6 +13874,55 @@ bool ALandBattle::StillHeld(int32 Voice, int32 Use) const
 	return Voice < 0 || (State.IsValid() && State->Voices.Holds(Voice, Use));
 }
 
+void ALandBattle::PlaySoundtrack(double RealDt, double EarX, double EarY, double EyeHeight, int32 Fighting)
+{
+	// Release 2, rows "layeredscore" and "battleair" (Battle/BattleSoundtrack.h): the battle's layered music and its
+	// background, told how the battle stands. With both off nothing is made and nothing here is heard.
+	if (!Soundtrack.IsValid())
+	{
+		if (!FBattleSoundtrack::IsWanted())
+		{
+			return;
+		}
+		Soundtrack = MakeShared<FBattleSoundtrack>();
+	}
+	FLandBattleState& S = *State;
+	FBattleSoundtrack::FTold Told;
+	Told.Around.Where = BattleAtmosphere::Scene::Land;
+	Told.Around.bMet = S.Rec.Contact >= 0.0 && S.Battle >= S.Rec.Contact;
+	Told.Around.bOver = S.bOver;
+	Told.Around.Meter = S.Mix.Meter();
+	Told.Around.Far = FMath::Max(0.0, EyeHeight);
+	// (eight companies in the fight round the ear are a whole crowd; six vehicles on the move near it a whole column,
+	// one standing with her engine running a third of one)
+	Told.Around.Crowd = FMath::Min(1.0, Fighting / 8.0);
+	if (S.Armour)
+	{
+		double Column = 0.0;
+		for (const LandKit::Vehicle& V : S.Armour->Vehicles())
+		{
+			if (!V.bDead && V.Fade >= 0.5 && FMath::Square(V.Root.At.X - EarX) + FMath::Square(V.Root.At.Y - EarY) < FMath::Square(900.0))
+			{
+				Column += V.bMoving ? 1.0 : 0.33;
+			}
+		}
+		Told.Around.Column = FMath::Min(1.0, Column / 6.0);
+	}
+	const bool bDefends = S.Rec.Me == 1; // (a film, with no side of his own, is watched from the attacker's)
+	if (const LandFeed::View* V = S.Rec.ViewAt(S.Battle))
+	{
+		Told.OwnBreak = bDefends ? V->BreakingDef : V->BreakingAtt;
+		Told.EnemyBreak = bDefends ? V->BreakingAtt : V->BreakingDef;
+	}
+	if (S.bOver)
+	{
+		const std::string& Winner = S.Rec.Result.Winner;
+		Told.Ended = Winner != "att" && Winner != "def" ? BattleScore::Result::Nobody : (Winner == "def") == bDefends ? BattleScore::Result::Won : BattleScore::Result::Lost;
+	}
+	Told.DipDb = BattleSoundtrack::BlastDipDb(S.Mix, S.Real);
+	Soundtrack->Tick(this, Told, RealDt);
+}
+
 void ALandBattle::PlayEngines()
 {
 	FLandBattleState& S = *State;
@@ -13886,14 +14000,21 @@ void ALandBattle::PlayEngines()
 			continue;
 		}
 		const FVector At = World(V.Root.At.X, V.Root.At.Y, V.Root.At.Z + 1.2);
+		// (row "deepsound", land.swap's fire_loop: a wreck burns by a deeper loop, the same one as long as she burns)
+		const bool bDeepFire = bFire && !S.Mix.DeepSwaps.empty();
+		double DeepDb = 0.0;
+		std::string DeepFamily("fire");
+		const FName Burning = bDeepFire ? FName(LandParts::Wide(S.Mix.DeepLoop("fire_loop", K, DeepDb, DeepFamily))) : Cue;
+		const float Loud = Volume * LandParts::Gain(DeepDb + S.Mix.DeepDipCloseDb(S.Real)); // (land.duck too; neither with the row off: 0 dB)
 		if (!Player)
 		{
-			USoundBase* Loop = SoundOf(Cue, true);
+			USoundBase* Loop = bDeepFire ? BattleMix::RoundAndRound(SoundOf(Burning)) : SoundOf(Cue, true);
 			if (!Loop)
 			{
 				continue;
 			}
-			Player = UGameplayStatics::SpawnSoundAtLocation(this, Loop, At, FRotator::ZeroRotator, Volume, 1.0f, 0.0f, FamilyOf(bFire ? TEXT("fire") : TEXT("engines")), nullptr, false);
+			Player = UGameplayStatics::SpawnSoundAtLocation(this, Loop, At, FRotator::ZeroRotator, Loud, 1.0f, 0.0f,
+				FamilyOf(bDeepFire ? FName(LandParts::Wide(DeepFamily)) : FName(bFire ? TEXT("fire") : TEXT("engines"))), nullptr, false);
 			if (!Player)
 			{
 				continue;
@@ -13906,7 +14027,7 @@ void ALandBattle::PlayEngines()
 		}
 		else
 		{
-			Player->SetVolumeMultiplier(Volume);
+			Player->SetVolumeMultiplier(Loud);
 		}
 		Player->SetWorldLocation(At);
 	}
@@ -14302,12 +14423,14 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 
 double ALandBattle::BusDb(const FString& Bus) const
 {
+	// (the battle's own sounds stand back while Brian's recording plays: row "layeredscore"; 0 otherwise)
+	const double Back = Soundtrack.IsValid() ? Soundtrack->BackDb() : 0.0;
 	// (read from the mix's tree once a bus: it was a path through the tree for every take)
 	if (const double* Known = BusDbs.Find(Bus))
 	{
-		return *Known;
+		return *Known + Back;
 	}
-	return BusDbs.Add(Bus, LandParts::MixNumber(Mix, TEXT("buses.") + Bus + TEXT(".gainDb"), 0.0));
+	return BusDbs.Add(Bus, LandParts::MixNumber(Mix, TEXT("buses.") + Bus + TEXT(".gainDb"), 0.0)) + Back;
 }
 
 // ---- The picture run -------------------------------------------------------------------------------------------
@@ -14529,6 +14652,11 @@ void ALandBattle::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Limiter);
 		Limiter = nullptr;
+	}
+	if (Soundtrack.IsValid())
+	{
+		Soundtrack->Close();
+		Soundtrack.Reset();
 	}
 	for (TPair<FName, TObjectPtr<UAudioComponent>>& Pair : BedPlayers)
 	{

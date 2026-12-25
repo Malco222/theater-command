@@ -60,7 +60,23 @@ namespace LandHudWords
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack)
 	{
 		Aim Out;
-		if (!Rec.bLive || Rec.Me < 0 || Rec.bOver) return Out;
+		if (!Rec.bLive || Rec.Me < 0) return Out;
+		if (Rec.bOver && Battle >= Rec.End - 1e-6)
+		{
+			const int Winner = LandFeed::SideOf(Rec.Result.Winner);
+			if (Winner < 0) return Out;
+			const bool bMine = Winner == Rec.Me, bAttackLost = Winner == 1;
+			const std::string& How = Rec.Result.How;
+			Out.Won = bMine ? 1 : -1;
+			Out.Time = bMine ? "THE FIELD IS YOURS" : "THE FIELD IS THEIRS";
+			if (How == "time") Out.Task = "THE DAY IS OVER";
+			else if (How == "withdrew") Out.Task = bMine ? "THEIR ARMY HAS WITHDRAWN" : "YOUR ARMY HAS WITHDRAWN";
+			else if (How == "spent" && bAttackLost) Out.Task = bMine ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else if (How == "spent") Out.Task = bMine ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
+			else if (How == "rout" || How == "destroyed") Out.Task = bMine ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			else Out.Task = "THE BATTLE IS DECIDED"; // (a day the staff fought out: "objective")
+			return Out;
+		}
 		if (Rec.After > 0 && Battle >= Rec.AfterAt - 1e-6)
 		{
 			Out.Task = Rec.AfterWinner == Rec.Me ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
@@ -301,6 +317,18 @@ namespace LandHudWords
 		return Out;
 	}
 
+	double HintShown(double Rested, size_t Letters)
+	{
+		// (a grown reader takes in some 17 letters a second: twice that long, but never under 4 s; the longest, what the bars
+		// at the top say, has 258)
+		const double Comes = 0.2, Fades = 0.6, Reads = std::clamp(1.5 + 0.12 * static_cast<double>(Letters), 4.0, 24.0);
+		if (!(Rested >= Comes))
+		{
+			return 0.0;
+		}
+		return std::clamp((Comes + Reads + Fades - Rested) / Fades, 0.0, 1.0);
+	}
+
 	std::string HintOf(const std::string& Action)
 	{
 		struct Hint
@@ -320,6 +348,7 @@ namespace LandHudWords
 			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },
 			{ "general:topview", "Look straight down on the field. Press again to go back." },
 			{ "general:hillview", "Look along the ground from low down. Press again to go back." },
+			{ "general:moment", "Go to where something is happening. When all is quiet, a map shows the time passing until something does." },
 			{ "general:lockon", "Follow the unit in hand as it moves. Press again to let go." },
 			{ "general:ride", "Watch the unit in hand from close by, as a film. C or Esc brings you back." },
 			{ "general:double", "Then click the ground: they go there at a run, faster but easier to hit, and short of breath on arrival." },

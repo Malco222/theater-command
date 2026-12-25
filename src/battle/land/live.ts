@@ -24,6 +24,7 @@ import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
 import { drawnUp, type Formation } from './formation';
+import { outlook, type Outlook } from './outlook';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor, MODEL_CAL } from './shells';
 import { farther } from './nearer';
@@ -1141,6 +1142,14 @@ export class LiveBattle {
       if (why) return why;
     }
     return null;
+  }
+
+  /**
+   * What sending those of his blocks at that enemy would be like, for the words by his pointer (outlook.ts); null where
+   * nothing honest can be said. Asked as often as he points: it changes nothing in the battle.
+   */
+  outlook(ids: readonly number[], target: number): Outlook | null {
+    return this.me ? outlook(this.sim, ids, target, this.me) : null;
   }
 
   /**

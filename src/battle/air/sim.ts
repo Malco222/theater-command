@@ -20,6 +20,7 @@ import { ShipBook, splitWings } from './ships';
 import { TroopBook, TROOPS, type MarkNews, type MarkWhat } from './troops';
 import { coolOf, crewOf, fateOf, fighterEngines, freshMemory, hitOf, kindOf, ramShare, seaAt, type FateMemory, type Scene } from './fates';
 import { bomberGuns, fighterGuns, type GunKind } from './guns';
+import { airDrawn } from './drawn';
 import { airRules, type AirRule } from './rules';
 import { partsOf, splitUnits, squadOf } from './squadrons';
 import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
@@ -158,7 +159,7 @@ export class AirSim implements BattleSim<AirUnit> {
   private hitRng: Rng;
   /** The aircraft one model stands for, the same for every group in this battle (SKY.look.all). */
   private per = 1;
-  /** The models the battle may show at the start: the 3D game's SKY.look.all, or the browser page's own (its option). */
+  /** The models the battle may show at the start: the 3D game's (airDrawn), or the browser page's own (its option). */
   private look: number;
   /** A box's stragglers that are shown as a model falling out (AR1): the box's next loss is its straggler's, so one is shown only when that loss brings a model down. */
   private stragShown = new Set<number>();
@@ -337,7 +338,7 @@ export class AirSim implements BattleSim<AirUnit> {
     this.ticket = ticket;
     this.place = ticket.place;
     this.show = opts.show ?? true;
-    this.look = Math.max(1, opts.look ?? SKY.look.all);
+    this.look = Math.max(1, opts.look ?? airDrawn());
     this.when = ticket.place.when ?? { year: 1939, month: 8 };
     this.rules = airRules();
     this.rng = new Rng(ticket.seed);

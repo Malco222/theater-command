@@ -270,7 +270,25 @@ describe('one row a town, with its end state (find 2e)', () => {
     a.since = g.turn;
     a.prev = ME;
     const rows = at(monthCard(g, mark, ME, { whole: true }), a);
-    expect(rows.map((r) => `${r.tag}: ${r.line}`)).toEqual(['WON: One corps took the province. It was lost again before the month was out.']);
+    expect(rows.map((r) => `${r.tag}: ${r.line}`)).toEqual(['LOST: One corps took the province. It was lost again before the month was out.']);
+    expect(rows[0].head).toBe(`${a.name} is taken and lost again`);
+  });
+
+  // (Seen on the Mac, 25 December 2026: "Petsamo holds. The line holds where it stood." led December 1939, and Petsamo had been starved out the same month.)
+  it('an attack thrown back and the province lost after it leads as lost, in its head and in the sentence beneath', () => {
+    const g = game();
+    const [x] = home(g);
+    const mark = monthMark(g, ME);
+    land(g, x, { attNat: 'POL', defNat: ME, taken: false });
+    x.since = g.turn;
+    x.prev = ME;
+    x.ctrl = 'POL';
+    const card = monthCard(g, mark, ME), [r] = at(card, x);
+    expect(at(card, x)).toHaveLength(1);
+    expect([r.tag, r.tone, r.head]).toEqual(['LOST', 'bad', `${x.name} is lost`]);
+    expect(r.follows).toBe(r.line);
+    expect(r.line).toMatch(/ attack was thrown back\. It was lost later in the month, without a battle\.$/);
+    expect(card.lead).toBe(r);
   });
 
   it('their relief thrown back and then his siege broken: one row that says how it ended', () => {

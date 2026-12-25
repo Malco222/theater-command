@@ -214,7 +214,7 @@ export interface Prize {
 const listed = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 /** A country's name as the owner of something: "Canada's", "the United States'". */
-const whoseIs = (n: { name: string }): string => `${theName(n as Parameters<typeof theName>[0])}${/s$/.test(n.name) ? "'" : "'s"}`;
+export const whoseIs = (n: { name: string }): string => `${theName(n as Parameters<typeof theName>[0])}${/s$/.test(n.name) ? "'" : "'s"}`;
 /**
  * A town's share of its country's victory points (the UI director, review-1441x878, 18 November): the count before
  * the owner, "2 of Canada's 13 victory points"; a town that holds them all, "Panama's only victory point" or "all 3

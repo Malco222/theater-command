@@ -21,6 +21,8 @@ lines = [
     "",
     "Brian approved these recordings on 18 November 2026. They are cut and mixed for this game by the project's sound",
     "thread from the recordings below; nothing here is synthesised and nothing comes from a film, a series or a game.",
+    "The ships' answers to a click (`ship_answer_*`) came later, at Brian's ask of 25 December 2026, with a listening page",
+    "where each can be passed, sent back or cut.",
     "The game is for personal use only.",
     "",
     "| The game's moment | Recording | Cut from | Shared on | Licence | Credit owed |",

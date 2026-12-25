@@ -1026,6 +1026,7 @@ struct FRaiseNeed
 	FString Kind; // its sign: works, yard, town, line, tech, men, money, rifles, friend, field, limit, other
 	FString Text, Tail; // "1 factory", "Berlin has 4"
 	FString Fix, Terms, Act, WhyNot; // "Research Tank arm", "3 turns", the press, and why it cannot be pressed now
+	FString Under; // what of that why stands under the press: nothing where the line above it says it
 	int32 Count = 0; // how many of them, for the card's short row of ticks: 0 where a tick says it all
 	bool bOk = false, bCan = false;
 };
@@ -1039,6 +1040,7 @@ struct FRaiseUnit
 	FString State; // ready, wait (not his month), poor (money alone is missing), busy (every line is taken), locked
 	FString Why, Where, Note, Ready; // Where is the city that builds it, Ready the month it would stand
 	int32 Cost = 0, Turns = 0, City = INDEX_NONE;
+	FString Tag; // why no number of turns brings it: "no coast", "no plans"; empty everywhere else
 	FString Pays; // "21,300 rifles", where that is the price and not money (China's corps); empty everywhere else
 	int32 Away = 0; // turns until the first could stand, with every missing need begun today
 	int32 Most = 0; // how many could be ordered at once now
@@ -1655,6 +1657,7 @@ struct FCampaignView
 	bool bVoyageLog = false; // (release 2, voyage.ts) each fleet keeps a voyage log on its page
 	bool bSailors = false; // (release 2, the sea field's sailor rules: battle/sea/ticket.ts) men go into the water when a ship goes down
 	bool bOwnWater = false; // (release 2, the sea field's own water: battle/sea/ticket.ts) captains mind their own side's torpedoes
+	bool bSeaOrders = false; // (release 2, the sea field's admiral: battle/sea/ticket.ts) the player's orders in a fleet action count
 	bool bSeaMines = false; // (release 2, mines.ts) fleets can lay minefields at sea
 	bool bHeavySeas = false; // (release 2, heavyseas.ts) gales blow at sea: fleets slowed, convoys late, shadows lost
 	bool bShadowRelay = false; // (release 2, shadow.ts) a fresh squadron takes over a shadow whose fuel has run out (the switch as set)
@@ -1778,6 +1781,8 @@ struct FCampaignView
 	bool bPosts = false;
 	/** (Release 2, coastheld.ts) 'The conquered coast is watched': a computer staff's coast watch covers the harbours it has taken too. */
 	bool bCoastHeld = false;
+	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
+	bool bSecondFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
