@@ -11,13 +11,12 @@
  * A division fights on a field of 3 km, and until now nothing moved past its edge: a war film never shows that. This is
  * what stands on the skyline there: smoke columns over burning dumps and villages, leaning with the battle's own wind; the
  * enemy's and one's own gun lines far behind, their flashes running along the horizon; a barrage that walks along a distant
- * ridge; and the low dust all that raises. Nothing of it is a unit, a gun or a man, nothing of it can be fought or is
+ * ridge. Nothing of it is a unit, a gun or a man, nothing of it can be fought or is
  * counted anywhere, and it all lies well outside the field.
  *
  * Plain C++, no engine. Make lays the pieces once, as the field is laid; At says where a piece is and how it looks at a
- * moment, from its own numbers and the clock alone, so the game can hand the pieces to the graphics chip once and let the
- * material work At out for every corner (M_LandFront, Tools/build_content.py: the same sums), and the film maker
- * (Tools/land_film) draws the same sky.
+ * moment, from its own numbers and the clock alone. LandVeil makes cards of them, for the game and for the film maker
+ * (Tools/land_film) alike.
  */
 namespace LandFront
 {
@@ -41,7 +40,6 @@ namespace LandFront
 		Burst, // a shell burst on a far ridge (the film of one, Tools/land_burst): thrown up, hangs, gone until its next turn
 		Flash, // a gun's flash on the horizon: a tenth of a second, then nothing until its next turn
 		Glow,  // the fire's light at a column's foot (only as it gets dark)
-		Bank,  // low dust or smoke lying along the ground, always there
 	};
 
 	struct Piece
@@ -55,7 +53,8 @@ namespace LandFront
 		double Life = 60.0, Period = 60.0;   // seconds it is seen, and until it comes again
 		double Phase = 0.0;                  // seconds into its turn as the battle opens
 		double Side = 0.0, Above = 0.5;      // the light on it: from the right (1) or the left (-1), from above
-		double Picture = 0.0, Roll = 0.0;    // which picture of the smoke's film it is born with; radians
+		double Picture = 0.0, Run = 0.0;     // which picture of its film it is born with, and how many it goes through in its life
+		double Roll = 0.0;                   // radians
 		double Ink[3] = { 0.2, 0.2, 0.2 };   // its colour as a share of the haze's own (a flash's and a glow's: times it)
 		double Alpha = 0.5;                  // what it hides at its thickest, seen from close by
 		double Away = 0.0;                   // metres from the field's middle (they come farthest first)
@@ -80,11 +79,8 @@ namespace LandFront
 	 * carries much farther. */
 	double Clear(double Far, double Over, double Sight);
 
-	// (the numbers of At that the material shares: Tools/land_front/front_test.cpp reads them in build_content.py too)
 	constexpr double SmokeClimb = 0.85, SmokeSwell = 0.72, SmokeLean = 1.3;
 	constexpr double HazeDeep = 110.0;  // metres over the ground by which the haze's thick lies below
 	constexpr double HazeLow = 1.35, HazeHigh = 0.55; // how thick it lies at the ground and up there: 1 over Sight times it
-	constexpr double SmokeFilm = 1.6;   // pictures of the smoke's film a second
-	constexpr double BurstFoot = 0.34;  // the share of a burst's height over which it is lost in its own dust at the ground
 	constexpr double BurstFilm = 0.075; // how soon a burst's film runs out: this share of what is left of it a second
 }

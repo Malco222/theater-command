@@ -82,9 +82,9 @@ namespace LandPall
 		Free->Y = Y;
 		Free->Much = Much;
 		Free->Black = Black;
-		Free->Picture = std::floor(64.0 * Dice()) + (Dice() < 0.5 ? 64.0 : 0.0);
+		Free->Turn = 6.28318530717958648 * Dice();
 		Free->bFlip = Dice() < 0.5;
-		Free->Wide = 1.35 + 0.5 * Dice();
+		Free->Wide = 1.25 + 0.45 * Dice();
 	}
 
 	void Pall::Step(double Seconds)
@@ -103,12 +103,11 @@ namespace LandPall
 			C.X += Wx * Dt;
 			C.Y += Wy * Dt;
 			C.Age += Dt;
+			C.Lived += Dt;
 			C.Much *= std::exp(-Dt / Lasts);
 			const double R = Reach(C), Thick = 1.0 - std::exp(-0.34 * C.Much * (Born * Born) / (R * R) * 2.6), Want = 0.50 * Thick;
 			// (it comes out of the bursts' own smoke as that thins, over some ten seconds, and never jumps)
 			C.Seen += (Want - C.Seen) * (1.0 - std::exp(-Dt / 7.0));
-			C.Picture += 0.55 * Dt;
-			if (C.Picture >= 128.0) C.Picture -= 128.0;
 			Sum += C.Much;
 			if (C.Much < 0.12 && C.Seen < 0.004)
 			{
@@ -119,10 +118,14 @@ namespace LandPall
 			B.X = C.X;
 			B.Y = C.Y;
 			B.HalfWide = R * C.Wide;
-			B.HalfHigh = std::min(30.0, 6.0 + 0.30 * R);
+			B.HalfHigh = std::min(34.0, 7.0 + 0.36 * R);
 			B.Alpha = C.Seen;
 			B.Black = C.Black;
-			B.Picture = C.Picture;
+			// (long down the wind and a little aslant of it, each its own way)
+			const double Lies = std::atan2(Wy, Wx) + 0.5 * std::sin(C.Turn);
+			B.LieX = std::cos(Lies);
+			B.LieY = std::sin(Lies);
+			B.Turn = C.Turn + 0.045 * C.Lived;
 			B.bFlip = C.bFlip;
 		}
 	}

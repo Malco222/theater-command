@@ -122,7 +122,8 @@ namespace LandFront
 					P.High = D.In(0.9, 1.1);
 					P.Life = P.Period = Quick;
 					P.Phase = Quick * (K + 0.5) / Rooted;
-					P.Picture = std::floor(D.In(0.0, 64.0)) + (D.One() < 0.5 ? 64.0 : 0.0);
+					P.Picture = std::floor(D.In(0.0, 42.0)) + (D.One() < 0.5 ? 64.0 : 0.0);
+					P.Run = 20.0;
 					P.Roll = D.In(-0.4, 0.4);
 					const double Tone = D.In(0.92, 1.08);
 					P.Ink[0] = Tone * Mix(0.50, 0.150, Black);
@@ -146,7 +147,10 @@ namespace LandFront
 					P.High = D.In(0.85, 1.05);
 					P.Life = P.Period = Life;
 					P.Phase = Life * (K + 0.5) / Billows;
-					P.Picture = std::floor(D.In(0.0, 64.0)) + (D.One() < 0.5 ? 64.0 : 0.0);
+					// (its film does not come round to its beginning: each billow has one run through it and no more)
+					const double Born = std::floor(D.In(0.0, 14.0));
+					P.Picture = Born + (D.One() < 0.5 ? 64.0 : 0.0);
+					P.Run = 62.9 - Born;
 					P.Roll = D.In(-0.5, 0.5);
 					const double Tone = D.In(0.92, 1.08);
 					P.Ink[0] = Tone * Mix(0.50, 0.150, Black);
@@ -196,9 +200,11 @@ namespace LandFront
 					P.High = D.In(0.92, 1.12);
 					P.Picture = D.One() < 0.5 ? 0.0 : 64.0;
 					const double Tone = D.In(0.92, 1.08);
-					P.Ink[0] = 0.40 * Tone;
-					P.Ink[1] = 0.35 * Tone;
-					P.Ink[2] = 0.30 * Tone;
+					// (dark earth, the paler and yellower the drier the ground)
+					const double Sand = std::clamp((S.Dust - 0.3) / 0.7, 0.0, 1.0);
+					P.Ink[0] = Tone * Mix(0.40, 0.66, Sand);
+					P.Ink[1] = Tone * Mix(0.35, 0.56, Sand);
+					P.Ink[2] = Tone * Mix(0.30, 0.42, Sand);
 					P.Alpha = 0.95;
 					Put(P);
 				}
@@ -232,25 +238,6 @@ namespace LandFront
 						Put(P);
 					}
 				}
-			}
-
-			/** The dust and thin smoke that lie along a stretch of the front. */
-			void Lie(double X, double Y, double Long, double Deep)
-			{
-				Piece P;
-				P.Of = Kind::Bank;
-				P.X = X;
-				P.Y = Y;
-				P.Z = Land(X, Y) + 0.35 * Deep;
-				P.R0 = P.R1 = Long;
-				P.High = Deep / Long;
-				P.Life = P.Period = D.In(50.0, 90.0);
-				P.Phase = D.In(0.0, P.Life);
-				P.Ink[0] = Mix(0.62, 0.86, S.Dust);
-				P.Ink[1] = Mix(0.60, 0.76, S.Dust);
-				P.Ink[2] = Mix(0.58, 0.60, S.Dust);
-				P.Alpha = 0.5 * Mix(1.0, 0.45, S.Wet);
-				Put(P);
 			}
 		};
 	}
@@ -302,14 +289,6 @@ namespace LandFront
 			M.Barrage(X, Y, M.Ax * Hand * Step * 0.8 + M.Fx * Step * 0.6, M.Ay * Hand * Step * 0.8 + M.Fy * Step * 0.6, Shells);
 			M.Place(M.D.In(-0.7, 0.2) * HalfAlong, Hand * (HalfAcross + M.D.In(320.0, 620.0)), 280.0, X, Y);
 			M.Barrage(X, Y, M.Ax * Step, M.Ay * Step, Shells);
-			// The dust and smoke that lie over it.
-			for (int K = 0; K < 3; ++K)
-			{
-				M.Place(Hand * (HalfAlong + 900.0 + 1100.0 * K), M.D.In(-500.0, 500.0), 700.0, X, Y);
-				M.Lie(X, Y, M.D.In(320.0, 520.0), M.D.In(24.0, 40.0));
-				M.Place((K - 1.0) * (0.7 * HalfAlong) + M.D.In(-250.0, 250.0), Hand * (HalfAcross + M.D.In(1100.0, 1900.0)), 800.0, X, Y);
-				M.Lie(X, Y, M.D.In(380.0, 620.0), M.D.In(26.0, 44.0));
-			}
 		}
 		// (farthest first: they are laid over each other in this order)
 		std::stable_sort(M.Out.begin(), M.Out.end(), [](const Piece& A, const Piece& B) { return A.Away > B.Away; });
@@ -338,7 +317,7 @@ namespace LandFront
 			// (a billow comes out of the fire within its first twenty-fifth and thins all the way up)
 			Shows = std::min(1.0, Part * 25.0) * std::pow(1.0 - Part, 0.8);
 			Is.Worn = 0.05 + 0.42 * Part;
-			Is.Picture = P.Picture + Age * SmokeFilm;
+			Is.Picture = P.Picture + P.Run * Part;
 		}
 		else if (bBurst)
 		{
@@ -349,8 +328,7 @@ namespace LandFront
 			Is.Picture = P.Picture + 62.9 * std::sqrt(1.0 - std::exp(-Age * BurstFilm));
 		}
 		else if (P.Of == Kind::Flash) Shows = (1.0 - Part) * (1.0 - Part);
-		else if (P.Of == Kind::Glow) Shows = 0.78 + 0.22 * std::sin(2.0 * Pi * Part) * std::cos(6.0 * Pi * Part);
-		else Shows = 0.85 + 0.15 * std::sin(2.0 * Pi * Part);
+		else Shows = 0.78 + 0.22 * std::sin(2.0 * Pi * Part) * std::cos(6.0 * Pi * Part);
 		Is.HalfWide = P.R0 + (P.R1 - P.R0) * Swell;
 		Is.HalfHigh = Is.HalfWide * P.High;
 		// (the wind is stronger the higher it gets: a column bends over)

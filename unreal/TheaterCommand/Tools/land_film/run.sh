@@ -32,7 +32,7 @@ mkdir -p "$OBJ" "$LAND_FILM_OUT/raw"
 . "$ROOT/Tools/land_field/field_files.sh"
 B="$SRC/Battle"
 HOOKS="$(realpath "${HOOKS:-$HERE/film_hooks.cpp}")"
-FILES="$HERE/land_film.cpp $HOOKS $LAND_FIELD_FILES $B/LandWeather.cpp $B/LandDay.cpp $B/LandDome.cpp $B/LandJson.cpp $B/LandCrater.cpp $B/LandMen.cpp $B/LandMenCrouch.cpp $B/LandMenTrench.cpp $B/LandFeed.cpp $B/LandKit.cpp $B/Fates.cpp $B/LandTeamGun.cpp $B/LandSight.cpp $B/LandPlay.cpp $B/LandBurn.cpp $B/LandFront.cpp $B/LandPall.cpp $B/LandArmourSkin.cpp $B/LandGear.cpp $SRC/Effects/TheaterFxCore.cpp $SRC/Effects/WeatherFallCore.cpp $ROOT/Tools/land_weather/weather_fall_picture.cpp"
+FILES="$HERE/land_film.cpp $HOOKS $LAND_FIELD_FILES $B/LandWeather.cpp $B/LandDay.cpp $B/LandDome.cpp $B/LandJson.cpp $B/LandCrater.cpp $B/LandMen.cpp $B/LandMenCrouch.cpp $B/LandMenTrench.cpp $B/LandFeed.cpp $B/LandKit.cpp $B/Fates.cpp $B/LandTeamGun.cpp $B/LandSight.cpp $B/LandPlay.cpp $B/LandBurn.cpp $B/LandFront.cpp $B/LandPall.cpp $B/LandVeil.cpp $B/LandArmourSkin.cpp $B/LandGear.cpp $SRC/Effects/TheaterFxCore.cpp $SRC/Effects/WeatherFallCore.cpp $ROOT/Tools/land_weather/weather_fall_picture.cpp"
 one() {
   f="$1"; o="$OBJ/$(echo "$f" | md5sum | cut -c1-8)-$(basename "$f" .cpp).o"
   if [ ! -f "$o" ] || ! sha1sum --status -c "$o.sum" 2>/dev/null; then

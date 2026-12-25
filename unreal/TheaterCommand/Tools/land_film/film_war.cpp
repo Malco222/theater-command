@@ -1,7 +1,9 @@
-// The film maker's hooks with the war beyond the field in them (Battle/LandFront, the row "farfront"), drawn as the game's
-// M_LandFront draws it: HOOKS=Tools/land_film/film_war.cpp Tools/land_film/run.sh ...
+// The film maker's hooks with the war beyond the field in them (Battle/LandFront, the row "farfront") and the smoke that
+// gathers over a long fight (Battle/LandPall, the row "battlesmoke"), the very cards the game lays (Battle/LandVeil) as its
+// paint M_LandVeil draws them: HOOKS=Tools/land_film/film_war.cpp Tools/land_film/run.sh ...
+// LAND_WAR_WITHOUT="front,pall" leaves them out, LAND_FRONT_SEED=3 lays another front, LAND_WAR_SAY=1 tells the banks.
 #include "film_cards.h"
-#include "Battle/LandFront.h"
+#include "Battle/LandVeil.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -14,95 +16,84 @@ namespace LandFilm
 		std::vector<LandFront::Piece> Front;
 		bool bMade = false;
 
-		/** LAND_WAR_WITHOUT="front,pall" leaves them out. */
 		bool Wanted(const char* Part)
 		{
 			const char* Out = std::getenv("LAND_WAR_WITHOUT");
 			return !Out || !std::strstr(Out, Part);
 		}
-	}
 
-	void Cards(const Moment& M, std::vector<Card>& Out)
-	{
-		if (!bMade)
+		Card Shown(const LandVeil::Card& Is, const Moment& M)
 		{
-			bMade = true;
-			LandFront::Settings S;
-			S.Wide = M.FieldWide;
-			S.Deep = M.FieldDeep;
-			S.WindX = M.Wind.X;
-			S.WindY = M.Wind.Y;
-			S.SunX = M.Sun.X;
-			S.SunY = M.Sun.Y;
-			S.SunZ = M.Sun.Z;
-			S.Dark = M.Dark;
-			S.Ground = M.GroundAt;
-			if (const char* Seed = std::getenv("LAND_FRONT_SEED")) S.Seed = static_cast<uint32_t>(std::atoi(Seed));
-			Front = LandFront::Make(S);
-		}
-		for (const LandFront::Piece& P : Front)
-		{
-			if (!Wanted("front")) break;
-			const LandFront::Seen Is = LandFront::At(P, M.Life, M.Eye.X, M.Eye.Y, M.Sight);
-			if (!Is.bShown) continue;
 			Card C;
 			C.At = { Is.X, Is.Y, Is.Z };
 			C.HalfWide = Is.HalfWide;
 			C.HalfHigh = Is.HalfHigh;
-			C.Roll = P.Roll;
-			C.bHaze = false;
-			C.bLit = false;
-			C.Alpha = Is.Alpha;
-			C.Contact = 12.0;
-			C.Side = P.Side;
-			C.Above = P.Above;
+			C.bUpright = Is.bUpright;
+			C.Roll = Is.Roll;
+			C.bFlip = Is.bFlip;
+			C.Of = Is.Of == LandVeil::Show::Smoke ? Sheet::Smoke : Is.Of == LandVeil::Show::Burst ? Sheet::Burst : Sheet::Puff;
 			C.Picture = Is.Picture;
+			C.Side = Is.Side;
+			C.Above = Is.Above;
 			C.Worn = Is.Worn;
-			const P3 Ink{ P.Ink[0] * M.Haze.X, P.Ink[1] * M.Haze.Y, P.Ink[2] * M.Haze.Z };
-			if (P.Of == LandFront::Kind::Smoke || P.Of == LandFront::Kind::Burst)
-			{
-				const bool bBurst = P.Of == LandFront::Kind::Burst;
-				C.Of = bBurst ? Sheet::Burst : Sheet::Smoke;
-				C.bUpright = bBurst;
-				C.Foot = bBurst ? LandFront::BurstFoot : 0.0;
-				C.Paint = { 0.9 * Ink.X, 0.9 * Ink.Y, 0.9 * Ink.Z };
-				C.InShade = { 0.6 * Ink.X, 0.6 * Ink.Y, 0.6 * Ink.Z };
-			}
-			else
-			{
-				C.Soft = P.Of == LandFront::Kind::Bank ? 1.3 : 2.0;
-				C.Paint = Ink;
-			}
-			Out.push_back(C);
+			C.Soft = 2.0;
+			C.bLit = false;
+			C.bHaze = false;
+			C.Alpha = Is.Alpha;
+			C.Contact = LandVeil::Contact;
+			C.Foot = Is.Of == LandVeil::Show::Burst ? LandVeil::BurstFoot : 0.0;
+			C.NearGone = 0.6;
+			C.NearWhole = 4.0;
+			const P3 Ink{ Is.Ink[0] * M.Haze.X, Is.Ink[1] * M.Haze.Y, Is.Ink[2] * M.Haze.Z };
+			const double Lamp = Is.Of == LandVeil::Show::Soft ? 1.0 : LandVeil::Lamp, Open = Is.Of == LandVeil::Show::Soft ? 0.0 : LandVeil::Open;
+			C.Paint = { Lamp * Ink.X, Lamp * Ink.Y, Lamp * Ink.Z };
+			C.InShade = { Open * Ink.X, Open * Ink.Y, Open * Ink.Z };
+			return C;
 		}
-		if (!M.Pall || !Wanted("pall")) return;
-		if (std::getenv("LAND_WAR_SAY"))
+	}
+
+	void Cards(const Moment& M, std::vector<Card>& Out)
+	{
+		LandVeil::View V;
+		V.X = M.Eye.X;
+		V.Y = M.Eye.Y;
+		V.Z = M.Eye.Z;
+		V.Sight = M.Sight;
+		V.SunX = M.Sun.X;
+		V.SunY = M.Sun.Y;
+		V.SunZ = M.Sun.Z;
+		LandVeil::Card Is;
+		if (Wanted("front"))
 		{
-			std::printf("pall at %.1f: %.1f in all, haze by %.2f\n", M.T, M.Pall->Total(), M.Pall->Haze());
+			if (!bMade)
+			{
+				bMade = true;
+				LandFront::Settings S;
+				S.Wide = M.FieldWide;
+				S.Deep = M.FieldDeep;
+				S.WindX = M.Wind.X;
+				S.WindY = M.Wind.Y;
+				S.SunX = M.Sun.X;
+				S.SunY = M.Sun.Y;
+				S.SunZ = M.Sun.Z;
+				S.Dark = M.Dark;
+				S.Ground = M.GroundAt;
+				if (const char* Seed = std::getenv("LAND_FRONT_SEED")) S.Seed = static_cast<uint32_t>(std::atoi(Seed));
+				Front = LandFront::Make(S);
+			}
+			for (const LandFront::Piece& P : Front)
+				if (LandVeil::OfPiece(P, M.Life, V, Is)) Out.push_back(Shown(Is, M));
+		}
+		if (M.Pall && Wanted("pall"))
+		{
+			if (std::getenv("LAND_WAR_SAY")) std::printf("pall at %.1f: %.1f in all, haze by %.2f\n", M.T, M.Pall->Total(), M.Pall->Haze());
 			for (const LandPall::Bank& B : M.Pall->Banks())
-				if (B.Alpha >= 0.004) std::printf("  %7.0f %7.0f  %3.0f x %2.0f m  hides %.2f  black %.2f\n", B.X, B.Y, B.HalfWide, B.HalfHigh, B.Alpha, B.Black);
-		}
-		for (const LandPall::Bank& B : M.Pall->Banks())
-		{
-			if (B.Alpha < 0.004) continue;
-			Card C;
-			const double Ground = M.GroundAt ? M.GroundAt(B.X, B.Y) : 0.0;
-			C.At = { B.X, B.Y, Ground + 0.62 * B.HalfHigh };
-			C.HalfWide = B.HalfWide;
-			C.HalfHigh = B.HalfHigh;
-			C.bUpright = true;
-			C.bFlip = B.bFlip;
-			C.Of = Sheet::Smoke;
-			C.Picture = B.Picture;
-			C.Worn = 0.15;
-			C.Above = 0.6;
-			const double K = 1.0 - 0.75 * B.Black;
-			C.Paint = { 0.200 * K, 0.185 * K, 0.165 * K };
-			C.Alpha = B.Alpha;
-			C.Contact = 14.0;
-			C.NearGone = LandPall::Pall::NearGone;
-			C.NearWhole = LandPall::Pall::NearWhole;
-			Out.push_back(C);
+			{
+				if (B.Alpha < 0.004) continue;
+				if (std::getenv("LAND_WAR_SAY")) std::printf("  %7.0f %7.0f  %3.0f x %2.0f m  hides %.2f  black %.2f\n", B.X, B.Y, B.HalfWide, B.HalfHigh, B.Alpha, B.Black);
+				for (int Part = LandVeil::Parts - 1; Part >= 0; --Part)
+					if (LandVeil::OfBank(B, Part, M.GroundAt ? M.GroundAt(B.X, B.Y) : 0.0, V, Is)) Out.push_back(Shown(Is, M));
+			}
 		}
 	}
 

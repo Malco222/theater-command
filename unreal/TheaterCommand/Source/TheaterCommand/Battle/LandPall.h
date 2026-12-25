@@ -13,7 +13,7 @@
  * of thin smoke and dust where it stood, that goes off slowly with the battle's wind, spreads as it thins, and runs into the
  * next one's. Where nothing fires there is none; where most does, the fight lies in smoke.
  *
- * Never more than Most banks, a card each, so the whole of it is one small mesh the game lays again each frame ("LandBanks").
+ * Never more than Most banks, three cards each (LandVeil), so the whole of it is one small mesh the game lays again each frame ("LandBanks").
  * They thin out round the lens. Plain C++, no engine; the film maker (Tools/land_film) draws the same.
  */
 namespace LandPall
@@ -24,7 +24,8 @@ namespace LandPall
 		double HalfWide = 0.0, HalfHigh = 0.0;
 		double Alpha = 0.0;                  // what it hides at its thickest, seen from outside
 		double Black = 0.0;                  // 0 dust and powder smoke, 1 a burning vehicle's
-		double Picture = 0.0;                // which picture of the smoke's film
+		double LieX = 1.0, LieY = 0.0;       // the way it lies long
+		double Turn = 0.0;                   // radians: where its slow rolling is
 		bool bFlip = false;
 	};
 
@@ -51,7 +52,7 @@ namespace LandPall
 	private:
 		struct Cloud
 		{
-			double X = 0.0, Y = 0.0, Much = 0.0, Black = 0.0, Age = 0.0, Seen = 0.0, Picture = 0.0, Wide = 1.0;
+			double X = 0.0, Y = 0.0, Much = 0.0, Black = 0.0, Age = 0.0, Lived = 0.0, Seen = 0.0, Turn = 0.0, Wide = 1.0;
 			bool bOn = false, bFlip = false;
 		};
 		std::vector<Cloud> Clouds;
