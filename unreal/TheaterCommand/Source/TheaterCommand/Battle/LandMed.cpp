@@ -837,6 +837,9 @@ namespace LandScape
 				}
 			}
 
+			/** (the wet winter's furrow ridges are no lumps: they lie along the grain, water between them, in their own paint) */
+			bool EarthLumps(LandField::Base B) const override { return B == ClutOf(CClod) && Wet <= 0.6; }
+
 			bool Dress(LandField::Placed& P, const Spot& S, double U4, double U5, double U6, double U7) const override
 			{
 				if (P.Kind == LandField::Base::Stubble)
@@ -1110,10 +1113,8 @@ namespace LandScape
 						M.FarFrom = 35.0f;
 						break;
 					}
-					// clods: a few lumps of earth, built grey-brown (the tint gives the earth's own colour)
-					W.Rock(0.0, 0.0, 0.11, 0.07, 41, Rgb(136, 130, 124), Rgb(84, 80, 76));
-					W.Rock(0.2, -0.08, 0.08, 0.05, 42, Rgb(132, 126, 120), Rgb(80, 76, 72));
-					W.Rock(-0.12, 0.18, 0.06, 0.04, 43, Rgb(128, 122, 116), Rgb(78, 74, 70));
+					// clods: the plough's lumps and crumbs, the ground's own colour (EarthLumps)
+					W.Clods(Seed ^ 0xC10Dull);
 					M.FarFrom = 35.0f;
 					break;
 				}

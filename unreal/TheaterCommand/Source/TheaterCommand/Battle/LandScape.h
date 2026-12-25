@@ -385,6 +385,11 @@ namespace LandScape
 			return false;
 		}
 
+		/** Whether this clutter is lumps of the ground's own earth (Writer::Clods): LandField tints it as the ground is
+		 * painted where it lies, field, strip and all. A tone of its own, however near, reads from a few metres up as holes
+		 * or prints in the field. Under snow the region's own tint stays: what shows is the earth, not the snow. */
+		virtual bool EarthLumps(LandField::Base B) const { (void)B; return false; }
+
 		// ---- the kit: Kit0..Kit19 (LandField::KitSlots) from a region's battle models, Clut0..Clut5 its clutter
 		/** The kit's folder: Content/Models/<Folder> in the game, battle-models/<folder> in the shared folder. */
 		virtual const char* Folder() const { return ""; }
@@ -504,5 +509,10 @@ namespace LandScape
 		void Bead(double X, double Y, double Z, double Rad, double Tall, const Tone& Top, const Tone& Foot);
 		/** A lumpy rock: a squashed icosphere-like ball of Radius, Height high, its points pushed by a noise of Seed. */
 		void Rock(double CX, double CY, double Radius, double Height, uint64_t RockSeed, const Tone& Lit, const Tone& Under);
+		/** Turned earth as the plough and the harrow leave it, over about a metre: a few broken lumps up to a hand's length
+		 * among their crumbs, no two alike, nothing regular. Every face flat, a dry crust on what looks up and the damp
+		 * earth on what is broken off. Earth is mid grey (128) where the tint is the ground's own colour
+		 * (Region::EarthLumps); under snow the soil itself, Lying (0 to 1) the snow on what looks up. */
+		void Clods(uint64_t ClodSeed, const Tone& Earth = Rgb(128, 122, 118), double Lying = 0.0);
 	};
 }

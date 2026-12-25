@@ -12670,6 +12670,13 @@ namespace LandField
 						P.ScaleZ = static_cast<float>((0.78 + 0.4 * U5) * (1.0 - 0.2 * Smooth(-0.6, -2.4, Shore)));
 						P.Tint = bStraw ? Tint8(1.5 + 0.2 * U6, 1.24 + 0.1 * U6, 1.05) : Tint8(0.9 + 0.2 * U6, 0.95 + 0.1 * U6, 0.94);
 					}
+					// (lumps of the ground's own earth: its colour as painted just here, a touch lighter or darker each)
+					if (bDressed && !G.SnowLay && G.Rg->EarthLumps(P.Kind))
+					{
+						const Col Here = PaintAt(X, Y, What);
+						const double Light = (0.95 + 0.12 * U6) / 128.0;
+						P.Tint = Tint8(Here.R * Light, Here.G * Light, Here.B * Light);
+					}
 					// (on trial, "thickgrass": the slabs of grass take something of the colour of the ground they grow in, so a
 					// field's grass is its own field's and the clumps don't stand on it like things set down there)
 					if (G.bSlabs && !G.SnowLay && !bReed && (P.Kind == Base::Tuft || P.Kind == Base::TallGrass || bOwnGrass || RgSlab == LandGrass::Slab::Weeds))
