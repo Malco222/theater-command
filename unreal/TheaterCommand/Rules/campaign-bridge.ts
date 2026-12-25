@@ -147,7 +147,7 @@ import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
-import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
+import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, AirSide, SeaSide, Ships, Stance } from '../../../src/campaign/types';
@@ -248,12 +248,12 @@ import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
-import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
+import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, hasTradeBook, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
 import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicOffers, civicReach, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import type { GovernorKind } from '../../../src/campaign/buildings';
 import { helpersSaid, warPurse } from '../../../src/campaign/warpurse';
 import { ownOrders, readyLine, readyNow, type OnOrder } from '../../../src/campaign/quietready';
-import { TOWN_WORTH, backIn, backSpan, factoryGain, lacksWorks, offerWords, planKeeps, townBooks, townsWorth, idleMonth, idleTold, savedFor, worthPlan, worthSaid, type FactoryOffer, type WorthOffer } from '../../../src/campaign/townworth';
+import { TOWN_WORTH, backIn, backSpan, factoryGain, lacksWorks, lookAtTowns, offerWords, planKeeps, townBooks, townsWorth, idleMonth, idleTold, savedFor, worthPlan, worthSaid, type FactoryOffer, type WorthOffer } from '../../../src/campaign/townworth';
 import { buildersSoldiersOn, evacTarget, evacWorksOn, evacsOf, evacuateWorks, railTownsOn, railWords, raiseWords, setBuildersSoldiers, setEvacWorks, setRailTowns, threatened, whyNotEvacuate } from '../../../src/campaign/railtowns';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
@@ -408,10 +408,13 @@ function chartOf(s: Game): { seas: number[]; old: { zone: number; nat: string; m
   try {
     const me = s.human;
     if (!me || !s.nations[me]?.alive) return { seas, old };
-    for (const z of s.seas) {
-      const p = seaPictureOf(s, z.id, me);
-      seas[z.id] = p.word.startsWith('In full view') ? 3 : p.search >= p.needFind ? 2 : p.search >= p.needReport ? 1 : 0;
-    }
+    // (One sea reading: every sea's fleets and the aircraft over it weighed once.)
+    seaReading(s, () => {
+      for (const z of s.seas) {
+        const p = seaPictureOf(s, z.id, me);
+        seas[z.id] = p.word.startsWith('In full view') ? 3 : p.search >= p.needFind ? 2 : p.search >= p.needReport ? 1 : 0;
+      }
+    });
     const live = new Set<string>();
     for (const f of s.fleets) {
       const key = `sight:${f.id}`;
@@ -601,6 +604,8 @@ interface PictureTrade {
   /** Whether a country would sign now: the book's `offers.some((o) => o.why === null)`. */
   anyReady: () => boolean;
 }
+/** Whether the player has a trade book to open, for the button that leads to it. (Speed, 25 December 2026: THE HOME FRONT, TOWNS TO BUILD UP and every town plan drew up the whole book to ask it.) */
+const hasTrade = (s: Game): boolean => !!s.human && hasTradeBook(s, s.human);
 let pictureDepth = 0;
 let pictureTradeKept: { s: Game; trade: PictureTrade | null } | null = null;
 function pictureTrade(s: Game): PictureTrade | null {
@@ -633,7 +638,7 @@ function workOutPictureTrade(s: Game): PictureTrade | null {
     anyReady: () => {
       if (ready === null) {
         const ctx = new Map();
-        ready = n.pc >= TRADE_RULES.sign.pc && deals.length < houses && Object.values(s.nations).some((b) => whyNoTradeWith(s, nat, b.id, ctx, false) === null);
+        ready = n.pc >= TRADE_RULES.sign.pc && deals.length < houses && seaReading(s, () => Object.values(s.nations).some((b) => whyNoTradeWith(s, nat, b.id, ctx, false) === null));
       }
       return ready;
     },
@@ -695,6 +700,9 @@ const pictureDamaged = (s: Game): RepairLike[] => inPicture(s, 'damaged', () => 
 const pictureGunsAlone = (s: Game): ReturnType<typeof gunsAloneOf> => inPicture(s, 'alone', () => gunsAloneOf(s));
 /** His books of oil and supplies: the two gauges, the chief's list and the alerts of one picture read them once. */
 const pictureStores = (s: Game): ReturnType<typeof depots> => inPicture(s, 'stores', () => depots(s));
+/** A nation's ledger, and the towns' share of his: a board asked for the same books some seven times over, each a walk of every province. */
+const pictureLedger = (s: Game, nat: string): ReturnType<typeof ledgerOf> => inPicture(s, `ledger:${nat}`, () => ledgerOf(s, nat));
+const pictureTownBooks = (s: Game): ReturnType<typeof townBooks> => inPicture(s, 'townbooks', () => townBooks(s, s.human ?? '', pictureLedger(s, s.human ?? '')));
 /**
  * (The campaign playtest of 24 December 2026, find 5: "110 TOWNS CAN BUILD", and nothing said which was worth its price.)
  * The buildings worth their price in his towns, and what each card says of the one it offers: how soon it pays back by
@@ -708,12 +716,14 @@ const worthNow = (s: Game, works: boolean): ReturnType<typeof townsWorth> => {
   // (A factory where the arsenal would put one, the capital, asked for only where it opens the way to tanks or could pay.)
   try {
     const cap = s.nations[me]?.capital ?? -1, base = works ? pictureOffers(s).find((o) => o.key === 'work:factory') : undefined;
-    if (base && (lacksWorks(s, me) || backIn(base.cost, factoryGain(s, me, townBooks(s, me), s.regions[cap])) <= TOWN_WORTH.back)) {
+    if (base && (lacksWorks(s, me) || backIn(base.cost, factoryGain(s, me, pictureTownBooks(s), s.regions[cap])) <= TOWN_WORTH.back)) {
       const o = arsenalOffers(s, cap).find((x) => x.key === 'work:factory');
       if (o && o.at >= 0 && (!o.why || o.poor)) factory = { region: o.at, label: o.label, cost: o.cost, months: o.months };
     }
   } catch { factory = null; }
-  return townsWorth(s, me, { farms, men }, factory);
+  // (The look at every province is the same for the list with the factory and the list without it.)
+  const looked = s.nations[me]?.alive && budgeted(s) ? inPicture(s, `looked:${farms}:${men}`, () => lookAtTowns(s, me, { farms, men }, pictureTownBooks(s))) : null;
+  return townsWorth(s, me, { farms, men }, factory, looked);
 };
 /** A page read as a picture is: what several of its parts ask of the same books is worked out once. */
 function asPicture<T>(work: () => T): T {
@@ -724,7 +734,7 @@ const pictureWorth = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'w
 // (Speed, 25 December 2026: the same list without the factory, which a province's card asked for once for every
 // building it offers and once more for the one to press first. A reading like the rest, so once a picture.)
 const pictureWorthPlain = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth:plain', () => worthNow(s, false));
-const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'worth:said', () => offerWords(s, s.human ?? '', pictureWorthPlain(s)));
+const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'worth:said', () => offerWords(s, s.human ?? '', pictureWorthPlain(s), s.human && s.nations[s.human]?.alive && budgeted(s) ? pictureTownBooks(s) : null));
 /** How each of the two stands (runningdry.ts), from how it stood as this month opened (todoStood, noteTodoOpened). */
 const STOCKS = ['oil', 'sup'] as const;
 const dryOf = (v: ReturnType<typeof depots>, good: (typeof STOCKS)[number]): DryState => (v ? dryState(v[good], todoStood[`dry:${good}`] ?? 0) : 0);
@@ -1539,7 +1549,7 @@ const shown = (pp: number): number => Math.round(pp * BUDGET.scale);
 const inHand = (pp: number): number => (pp >= 0 ? Math.floor(pp * BUDGET.scale + 1e-6) : shown(pp));
 
 /** What a nation's treasury gains in a month, after its forces are paid for, in production points (0 where there is no ledger). */
-const netOf = (s: Game, nat: string): number => { try { return ledgerOf(s, nat).net; } catch { return 0; } };
+const netOf = (s: Game, nat: string): number => { try { return pictureLedger(s, nat).net; } catch { return 0; } };
 /**
  * The words for an order the treasury cannot pay for yet: how far short it is, what the treasury holds, and how many
  * months of saving that is at this month's earnings. (Brian, 8 December 2026, as Sweden: "i also couldnt build any
@@ -1562,7 +1572,7 @@ const netOnce = (s: Game, nat: string): (() => number) => { let v: number | null
  * is charged and the treasury can run into debt; in the scenarios only income is counted.
  */
 function treasuryOf(s: Game, nat: string) {
-  const L = ledgerOf(s, nat);
+  const L = pictureLedger(s, nat);
   return {
     pp: Math.floor(s.nations[nat].pp),
     income: Math.round(income(s, nat)),
@@ -3718,7 +3728,7 @@ function gatesOf(s: Game) {
       const i = v.line.indexOf(key);
       const mark = i < 0 ? '' : open && v.line[i + key.length] === '.' ? `${key}.` : key;
       const lead = i < 0 ? v.line : v.line.slice(0, i), rest = i < 0 ? '' : v.line.slice(i + mark.length);
-      // (for a fleet's route that is refused: the gate named, with the same reason, as gateBar words it)
+      // (for a fleet's route that is refused: the gate named, with the same reason, as gateBars words it)
       const shut = open ? '' : `${v.theName} ${/s$/.test(v.name) ? 'are' : 'is'} closed to your ships: ${v.why}.`;
       return { id: v.id, name: v.name, x: spot.x, y: spot.y, holder: v.holder, open, lead, mark, rest, shut, order: v.order ?? '', orderLine: v.orderLine, shutLine: v.shutLine };
     });
@@ -3729,10 +3739,10 @@ function gatesOf(s: Game) {
 function barredSeas(s: Game, f: Game['fleets'][number]): number[] {
   const out: number[] = [];
   try {
-    const now = new Set(fleetReach(s, f));
+    const now = new Set(fleetReach(s, f)), barOf = gateBars(s, f);
     for (let z = 0; z < s.seas.length; z++) {
       if (now.has(z)) continue;
-      const bar = gateBar(s, f, z);
+      const bar = barOf(z);
       if (bar) out.push(z, bar.gate.id);
     }
   } catch { out.length = 0; }
@@ -10302,7 +10312,7 @@ function townPage(s: Game, region: number): Page | null {
       // (Release 2, THE HOME FRONT) The way back to the board, where the game shows it.
       ...(homeFrontOn() ? [{ label: 'THE HOME FRONT', act: 'open:home', ok: true, tip: 'Every town of yours on one board, with raising forces and everything on order.' }] : []),
       { label: 'TOWNS TO BUILD UP', act: 'open:towns', ok: true, tip: 'The best place for each kind of building now.' },
-      { label: 'TRADE AGREEMENTS', act: 'open:trade', ok: !!tradeLedger(s), tip: 'What the commerce of your towns is traded for.' },
+      { label: 'TRADE AGREEMENTS', act: 'open:trade', ok: hasTrade(s), tip: 'What the commerce of your towns is traded for.' },
     ],
     sections,
   };
@@ -10666,7 +10676,7 @@ function townsPage(s: Game): Page | null {
   return {
     id: 'towns', title: 'TOWNS TO BUILD UP', headline: `${goods.length === 0 ? 'No town is worth building in now' : goods.length === 1 ? 'One town is worth building in' : `${goods.length} towns are worth building in`}${going.length ? `, ${going.length} going up` : ''}`,
     note: 'Commerce pays into the treasury, farming fills the depots, learning quickens research, training and medicine look after the army, and administration brings in tax and political capital. Pick any province of yours on the map and press TOWN PLAN to see its plots.',
-    top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: !!tradeLedger(s), tip: 'What the commerce of your towns is traded for.' }],
+    top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: hasTrade(s), tip: 'What the commerce of your towns is traded for.' }],
     sections,
   };
 }
@@ -10862,7 +10872,7 @@ function homeBoard(s: Game): HomeBoard | null {
   const rank = new Map<string, number>(advice.lines.map((l, i) => [l, i]));
   const place = new Map<number, number>(advice.home.map((id, i) => [id, i]));
   const pays = new Map<number, number>();
-  try { for (const p of ledgerOf(s, me.id).provinces) pays.set(p.id, shown(p.total)); } catch { /* a campaign with no ledger */ }
+  try { for (const p of pictureLedger(s, me.id).provinces) pays.set(p.id, shown(p.total)); } catch { /* a campaign with no ledger */ }
   const held = s.regions.filter((r) => r.ctrl === me.id).sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6) || (pays.get(b.id) ?? 0) - (pays.get(a.id) ?? 0) || a.id - b.id);
   const towns: HomeTown[] = [];
   const queueOn = townQueueOn(s);
@@ -11203,7 +11213,7 @@ interface PlanBudget { share: 25 | 50 | 100; list: ReturnType<typeof worthPlan>[
 function staffPlan(s: Game, w = pictureWorth(s)): { leave: number; budgets: PlanBudget[]; save: string } | null {
   const me = s.human ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return null;
-  const leave = planKeeps(s, me.id), { list: whole, save: wait } = worthPlan(s, me.id, w.all, leave, netOf(s, me.id));
+  const leave = planKeeps(s, me.id, pictureLedger(s, me.id)), { list: whole, save: wait } = worthPlan(s, me.id, w.all, leave, netOf(s, me.id));
   const budgets: PlanBudget[] = [];
   if (whole.length >= 3) for (const share of [25, 50, 100] as const) {
     let sum = 0;
@@ -11361,7 +11371,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
     id: 'home', title: `${raising ? 'BUILD' : 'THE HOME FRONT'}  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}`,
     headline: raising ? `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, ${h.net < 0 ? '−' : '+'}${cash(Math.abs(h.net))} a turn` : far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : worth === 1 ? 'one town is worth building in' : worth ? `${worth} towns are worth building in` : `${n === 1 ? 'one town' : `${n} towns`} can take a building, for small gains`}`,
     note: 'Every town of yours, raising forces and everything on order, in one place. BUILD puts up the building your staff would choose for that town; TOWN PLAN shows every choice.',
-    top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: !!tradeLedger(s), tip: 'What the commerce of your towns is traded for.' }],
+    top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: hasTrade(s), tip: 'What the commerce of your towns is traded for.' }],
     sections: [
       ...(plan ? [{ heading: "THE STAFF'S BUILDING PLAN", text: 'Many towns at one press, at the price and in the time each building has on its own.', rows: !plan.best ? [{ nat: '', title: 'Save for the best', lines: [plan.note], buttons: [] }] : [plan.best, ...plan.more].map((b) => ({
         nat: '', title: `${b.label}  \u00B7  ${cash(b.cost)}  \u00B7  the last in ${monthsWords(b.months)}`, lines: [b.effect], buttons: [{ label: 'BUILD', act: b.act, ok: b.ok, tip: b.effect }],
@@ -11691,7 +11701,10 @@ function savingsTrack(s: Game, nat: string, money: number, net: number, ways: Mo
 }
 
 /** The player's trade: agreements in force and how the goods travel, and every country he could sign with. */
-function tradePage(s: Game): Page | null {
+// (Speed, 25 December 2026: one sea reading and one set of routes for the book and for the reasons under NOT TODAY, each
+// of which looked over every sea again.)
+const tradePage = (s: Game): Page | null => seaReading(s, () => tradePageNow(s));
+function tradePageNow(s: Game): Page | null {
   const b = tradeLedger(s);
   if (!b) return null;
   const up = humanUp(s) && !onEve(s);
@@ -11716,10 +11729,10 @@ function tradePage(s: Game): Page | null {
   }));
   const waits = byPay.filter((o) => o.why !== null && (o.poor || o.full)), away = byPay.filter((o) => o.why !== null && !o.poor && !o.full);
   const lacks = waits.some((o) => o.full) ? 'A TRADING HOUSE FREE' : 'THE POLITICAL CAPITAL';
-  const groups = new Map<string, string[]>();
+  const groups = new Map<string, string[]>(), ways = new Map();
   for (const o of away) {
     // (what stands in the way on their side: a full house of his own hides it)
-    const why = whyNoTradeWith(s, s.human!, o.nat, new Map(), false) ?? o.why!;
+    const why = whyNoTradeWith(s, s.human!, o.nat, ways, false) ?? o.why!;
     const head = / has no trading house free\.$/.test(why) ? 'No trading house of their own free' : /^You are at war with /.test(why) ? 'At war with you'
       : /^Feeling in /.test(why) ? 'Feeling runs too strongly against it' : /^No way is open /.test(why) ? 'No way open for the goods' : / will not sign with you\.$/.test(why) ? 'They will not sign with you' : why.replace(/\.$/, '');
     groups.set(head, [...(groups.get(head) ?? []), theName(s, o.nat)]);
@@ -12177,9 +12190,11 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
 function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
+  let aired: ReturnType<typeof airPage> = null;
   const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? asPicture(() => townsPage(s)) : id === 'home' ? asPicture(() => homePage(s, region)) : part[0] === 'town' ? townPage(s, Number(part[1]))
     : id === 'spies' ? spiesPage(s, region) : id === 'spyreport' ? spyReportPage(s) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
-    : airPage(s, id, region) ? airPage(s, id, region)
+    // (Speed, 25 December 2026: an air page was drawn up twice, once to see whether there was one.)
+    : (aired = airPage(s, id, region)) ? aired
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
@@ -13747,9 +13762,9 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'trade') {
     const who = s.nations[part[2]]?.name ?? part[2];
     if (part[1] === 'sign') {
-      const why = tradeLedger(s)?.offers.find((o) => o.nat === part[2])?.why ?? null;
       ok = orderTrade(s, part[2]);
-      note = ok ? `A trade agreement is signed with ${who}.` : why ?? 'That agreement cannot be signed now.';
+      // (An order that fails changes nothing, so the book still says why it did; one that goes through needs no book.)
+      note = ok ? `A trade agreement is signed with ${who}.` : tradeLedger(s)?.offers.find((o) => o.nat === part[2])?.why ?? 'That agreement cannot be signed now.';
     } else if (part[1] === 'end') {
       ok = orderEndTrade(s, part[2]);
       note = ok ? `The trade agreement with ${who} is ended.` : 'That cannot be done now.';

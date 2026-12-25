@@ -33,7 +33,7 @@ import { guarantorsOf } from './guarantees';
 import { corpsKnown, sightOf } from './intel';
 import { founders, invites, leagueMembers, pathOptions, small, standsWith, whyNotInvite } from './league';
 import { raisable } from './manpower';
-import { NAVY, canPass, crossingsOf, type CrossingOutlook } from './navy';
+import { NAVY, canPass, crossingsOf } from './navy';
 import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
@@ -378,12 +378,8 @@ let shoresMemo: { g: Game; turn: number; nat: string; shores: Region[] } | null 
 function shoresFor(g: Game, nat: string): Region[] {
   if (shoresMemo && shoresMemo.g === g && shoresMemo.turn === g.turn && shoresMemo.nat === nat) return shoresMemo.shores;
   const rows: { to: Region; end: number; cut: number; seen: number; risk: number }[] = [];
-  const safest = new Map<number, CrossingOutlook>();
-  if (g.nations[nat].sealift > 0) for (const x of crossingsOf(g, nat, { every: true })) {
-    const had = safest.get(x.to.id);
-    if (!had || x.account.risk < had.account.risk) safest.set(x.to.id, x);
-  }
-  for (const x of safest.values()) {
+  // (Each beach once, by the safest way to it.)
+  for (const x of g.nations[nat].sealift > 0 ? crossingsOf(g, nat, { every: true }) : []) {
     const s = seenAt(g, nat, x.to), hold = x.account.hold;
     rows.push({
       to: x.to, end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,

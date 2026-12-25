@@ -17,7 +17,7 @@
  * What an interface calls:
  *   gateViews(g, viewer)     every gate: its name, holder, open or shut to the viewer, and the pointing box's line
  *   gateSpot(g, gate)        where its mark stands on the map: on the water, at the gate
- *   gateBar(g, fleet, sea)   the shut gate that keeps a fleet from a sea it could otherwise reach, with the one line that says why
+ *   gateBar(g, fleet, sea)   the shut gate that keeps a fleet from a sea it could otherwise reach, with the one line that says why (gateBars for many seas)
  */
 import { turnToDate } from '../core/ticket';
 import { allied, atWar, theName } from './game';
@@ -155,7 +155,10 @@ export function gateSpot(g: Game, gt: Gate): { x: number; y: number } {
  * The shut gate that keeps a fleet from a sea: the sea is beyond its reach as the gates stand and within it were
  * they open. Null where no gate is the reason. The line is the one a refused order says.
  */
-export function gateBar(g: Game, f: Fleet, zone: number): { gate: GateView; line: string } | null {
+export const gateBar = (g: Game, f: Fleet, zone: number): { gate: GateView; line: string } | null => gateBars(g, f)(zone);
+
+/** gateBar for one sea after another: the fleet's way is walked once with the gates as they stand and once with them open, not twice for every sea. */
+export function gateBars(g: Game, f: Fleet): (zone: number) => { gate: GateView; line: string } | null {
   const walk = (free: boolean): { d: Int16Array; via: Int16Array } => {
     const d = new Int16Array(g.seas.length).fill(-1), via = new Int16Array(g.seas.length).fill(-1);
     const q: number[] = [];
@@ -174,9 +177,13 @@ export function gateBar(g: Game, f: Fleet, zone: number): { gate: GateView; line
     }
     return { d, via };
   };
-  if (walk(false).d[zone] >= 0) return null;
-  const open = walk(true);
-  if (open.d[zone] < 0 || open.via[zone] < 0) return null;
-  const gate = view(g, g.gates[open.via[zone]], open.via[zone], f.nat);
-  return { gate, line: `${gate.theName} ${/s$/.test(gate.name) ? 'are' : 'is'} closed to your ships: ${gate.why}.` };
+  const shut = walk(false);
+  let open: ReturnType<typeof walk> | null = null;
+  return (zone) => {
+    if (shut.d[zone] >= 0) return null;
+    open ??= walk(true);
+    if (open.d[zone] < 0 || open.via[zone] < 0) return null;
+    const gate = view(g, g.gates[open.via[zone]], open.via[zone], f.nat);
+    return { gate, line: `${gate.theName} ${/s$/.test(gate.name) ? 'are' : 'is'} closed to your ships: ${gate.why}.` };
+  };
 }

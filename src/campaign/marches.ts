@@ -186,7 +186,9 @@ function hopsTo(g: Game, asked: Iterable<number>): Int32Array {
  * a corps with A weeks ends within A provinces of where it stands, rounded up, an attack is next door, and the
  * ground beside what it reaches with a week in hand lies within A as well. tests/waste-enemy-reach.test.ts holds
  * both: the least step, and the same answer with and without `asked` through played months. A rule that ever takes
- * something off a march step has to leave `asked` out here, or count the steps anew.
+ * something off a march step has to leave `asked` out here, or count the steps anew. The same holds for every place on
+ * the way: with A weeks left at a province more than A from all of them, nothing past it can matter, so reach is handed
+ * the distances and turns back there.
  */
 export function enemyReach(g: Game, matters: (id: number) => boolean, asked?: Iterable<number>): Set<number> {
   const danger = new Set<number>();
@@ -201,7 +203,7 @@ export function enemyReach(g: Game, matters: (id: number) => boolean, asked?: It
     if (hops && hops[e.reg] > Math.ceil(fresh)) continue;
     e.ap = fresh;
     try {
-      for (const [id, r] of reach(g, e)) {
+      for (const [id, r] of reach(g, e, hops ?? undefined)) {
         if (id !== e.reg && matters(id)) danger.add(id);
         if (!r.attack && e.ap - r.cost >= 1) {
           for (const j of g.regions[id].nb) if (atWar(g, e.nat, g.regions[j].ctrl) && matters(j)) danger.add(j);

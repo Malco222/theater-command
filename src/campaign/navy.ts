@@ -642,8 +642,20 @@ const seaSkyMul = (g: Game, z: number): number => (weatherOn(g) ? skySupport(sky
 
 export interface SeaBalance { ships: number; air: number; total: number }
 
-/** One side's strength in a sea: its fleets at sea there, and its aircraft within reach. */
+/**
+ * One side's strength in a sea: its fleets at sea there, and its aircraft within reach. (Speed, 25 December 2026: inside
+ * a sea reading each side of each sea is counted once a nation, from the reading's picture of the seas. The list of
+ * crossings asked it of the same few seas for every quay and beach.) Nobody writes into what this gives.
+ */
 export function seaSide(g: Game, z: number, nat: string, hostile: boolean, form: boolean = farOn(g)): SeaBalance {
+  const R = readingOf(g);
+  if (!R || form !== farOn(g)) return sideNow(g, z, nat, hostile, form);
+  const sides = (R.sides ??= new Map()), k = `${hostile ? '-' : '+'}${nat}`;
+  let a = sides.get(k);
+  if (!a) sides.set(k, (a = []));
+  return (a[z] ??= (R.seas ??= new SeaPicture(g)).balance(z, nat, hostile));
+}
+function sideNow(g: Game, z: number, nat: string, hostile: boolean, form: boolean): SeaBalance {
   // (The far side: of its friends, those at war with an enemy of its own in this sea: besideIn.)
   const beside = hostile ? null : besideIn(g, z, nat, form, true);
   let ships = 0;
@@ -704,7 +716,11 @@ export function seaReckoned(g: Game, z: number, nat: string): SeaBalance {
  * read can change while it is asked; the reading is dropped as the question returns, and an order is never asked
  * inside one. A question about another game (a copy) reads that game afresh.
  */
-interface SeaReading { g: Game; closed: Map<string, Int8Array>; risk: Map<string, Float64Array>; searches: Map<string, SeaSearch>; steps: Map<string, ConvoySteps> }
+interface SeaReading { g: Game; closed: Map<string, Int8Array>; risk: Map<string, Float64Array>; searches: Map<string, SeaSearch>; steps: Map<string, ConvoySteps>;
+  /** (Made as they are first asked for.) The seas as they stand, and each side's strength in each, by side and nation. */
+  seas?: SeaPicture; sides?: Map<string, SeaBalance[]>;
+  /** Whether enemy fighters shut the sky over a coast to a nation's landings (skyDenies). */
+  denied?: Map<string, boolean>; }
 let reading: SeaReading | null = null;
 export function seaReading<T>(g: Game, f: () => T): T {
   if (reading) return f();
@@ -712,6 +728,12 @@ export function seaReading<T>(g: Game, f: () => T): T {
   try { return f(); } finally { reading = null; }
 }
 const readingOf = (g: Game): SeaReading | null => (reading !== null && reading.g === g ? reading : null);
+/** Asks something of a war changed for the moment of asking (withSky): nothing kept is read, and nothing it finds is kept. */
+function outsideReading<T>(f: () => T): T {
+  const was = reading;
+  reading = null;
+  try { return f(); } finally { reading = was; }
+}
 
 /** A sea is closed to a nation's troopships and supply ships when the enemy is much the stronger there. */
 export function closedTo(g: Game, z: number, nat: string): boolean {
@@ -904,11 +926,23 @@ export class SeaPicture {
 
   /** seaSide's total. */
   private side(z: number, nat: string, hostile: boolean): number {
-    const g = this.g;
     const beside = hostile ? null : this.beside(z, nat);
+    return this.ships(z, nat, hostile, beside) + this.air(z, nat, hostile, beside) * NAVY.air.weight;
+  }
+
+  /** seaSide, from the picture. */
+  balance(z: number, nat: string, hostile: boolean): SeaBalance {
+    const beside = hostile ? null : this.beside(z, nat);
+    const ships = this.ships(z, nat, hostile, beside), air = this.air(z, nat, hostile, beside) * NAVY.air.weight;
+    return { ships, air, total: ships + air };
+  }
+
+  /** One side's fleets at sea in a sea. */
+  private ships(z: number, nat: string, hostile: boolean, beside: ((x: string) => boolean) | null): number {
+    const g = this.g;
     let ships = 0;
     for (const f of this.afloat(z)) if (hostile ? atWar(g, f.nat, nat) : allied(g, f.nat, nat) && (!beside || beside(f.nat))) ships += f.power;
-    return ships + this.air(z, nat, hostile, beside) * NAVY.air.weight;
+    return ships;
   }
 
   /** besideIn, from the picture's lists. */
@@ -1769,7 +1803,7 @@ function caughtIn(ds: SeaDanger[]): number {
 function withSky<T>(g: Game, region: number, nat: string, f: () => T): T {
   const was = g.sky[region];
   g.sky[region] = { nat, turn: g.turn };
-  try { return f(); } finally { if (was) g.sky[region] = was; else delete g.sky[region]; }
+  try { return outsideReading(f); } finally { if (was) g.sky[region] = was; else delete g.sky[region]; }
 }
 
 /** What would make a crossing safer, and how dangerous it would be then. */
@@ -2029,20 +2063,36 @@ const round = (x: number): string => Math.round(x).toLocaleString('en-US');
 export const monthsLong = (n: number): string => (n === 1 ? 'a month' : `${numberWord(n)} months`);
 export const numberWord = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n);
 
+/** What crossings are weighed against each other by: the account's figures, without its lines, its helps and the sea behind the beach. */
+interface CrossingWeighed { ds: SeaDanger[]; risk: number; sky: 'ours' | 'denied' | 'open'; worst: SeaDanger; fly: ReturnType<ReturnType<typeof skyReach>>; skyWon: number | null }
+function crossingWeighed(g: Game, nat: string, path: number[], to: Region, reach: ReturnType<typeof skyReach>): CrossingWeighed {
+  const ds = seaDangers(g, nat, path, to);
+  const risk = caughtIn(ds);
+  const holder = skyOver(g, to.id);
+  const sky = holder !== null && allied(g, holder, nat) ? 'ours' : skyDenied(g, nat, to.id) ? 'denied' : 'open';
+  const worst = ds.reduce((a, d) => (d.caught > a.caught ? d : a), ds[ds.length - 1]);
+  // Where the fight for the sky over the beach could be flown from, if anywhere.
+  const fly = sky === 'ours' ? null : reach(to.id);
+  const skyWon = fly ? withSky(g, to.id, nat, () => landingRisk(g, nat, path, to)) : null;
+  return { ds, risk, sky, worst, fly, skyWon };
+}
+/** skyDenies, asked once a coast and nation inside a sea reading. */
+function skyDenied(g: Game, nat: string, region: number): boolean {
+  const R = readingOf(g);
+  if (!R) return skyDenies(g, nat, region);
+  const m = (R.denied ??= new Map()), k = `${nat}|${region}`;
+  let v = m.get(k);
+  if (v === undefined) m.set(k, (v = skyDenies(g, nat, region)));
+  return v;
+}
+
 /**
  * The account of a crossing by these seas to that coast. Nothing is changed. (`reach` is the answer to where the
  * nation's fighters can fight for the sky, when the caller has it already.)
  */
 export function crossingAccount(g: Game, nat: string, path: number[], to: Region, reach: ReturnType<typeof skyReach> = skyReach(g, nat)): CrossingAccount {
-  const ds = seaDangers(g, nat, path, to);
-  const risk = caughtIn(ds);
-  const holder = skyOver(g, to.id);
-  const sky = holder !== null && allied(g, holder, nat) ? 'ours' : skyDenies(g, nat, to.id) ? 'denied' : 'open';
-  const worst = ds.reduce((a, d) => (d.caught > a.caught ? d : a), ds[ds.length - 1]);
+  const { ds, risk, sky, worst, fly, skyWon } = crossingWeighed(g, nat, path, to, reach);
   const name = (z: number): string => g.seas[z].name;
-  // Where the fight for the sky over the beach could be flown from, if anywhere.
-  const fly = sky === 'ours' ? null : reach(to.id);
-  const skyWon = fly ? withSky(g, to.id, nat, () => landingRisk(g, nat, path, to)) : null;
   // (The Pacific playtest, 24 December 2026: these figures are strength, a battleship counting ten, and are now called so. They used to be called "ships".)
   const lines: TicketLine[] = [{ label: 'The way', value: path.map((z, i) => (i ? `then ${seaWhat(name(z))}` : seaWhat(name(z)))).join(', '), effect: path.length > 1 ? 'every sea crossed is a chance to be found' : undefined }];
   for (const d of ds) {
@@ -2259,8 +2309,15 @@ function armyReach(g: Game, nat: string): Uint8Array {
   return byLand;
 }
 
-/** One crossing looked at: the lane (through a closed sea if there is no other), what bars it, and its account. */
-function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingOutlook, 'foe' | 'owner' | 'home' | 'planned'> | null {
+/**
+ * A crossing weighed and not yet accounted for. (Speed, 25 December 2026: the list tries every quay against every beach,
+ * some hundreds of ways for a power at war round the world, and shows a dozen. Which are shown hangs on their risk, their
+ * sky and what bars them; the account's lines, its helps and the sea behind the beach are written for those alone.)
+ */
+type CrossingLook = Omit<CrossingOutlook, 'account'> & { account: Pick<CrossingWeighed, 'risk' | 'sky' | 'skyWon'> };
+
+/** One crossing looked at: the lane (through a closed sea if there is no other), what bars it, and its weight. */
+function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingLook, 'foe' | 'owner' | 'home' | 'planned'> | null {
   const n = g.nations[nat];
   let path = seaPath(g, nat, from, to, { max: NAVY.landing.range });
   let shut = -1;
@@ -2269,7 +2326,7 @@ function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: Retur
     if (!path) return null;
     shut = path.find((z) => closedTo(g, z, nat)) ?? -1;
   }
-  const account = crossingAccount(g, nat, path, to, reach);
+  const account = crossingWeighed(g, nat, path, to, reach);
   const barred = n.sealift <= 0 ? 'lift' : shut >= 0 ? 'sea' : account.sky === 'denied' ? 'sky' : null;
   const bar = barred === 'lift' ? `${n.name} has no shipping for a landing. Troopships are laid down in the shipyards.`
     : barred === 'sea' ? `${seaHead(g.seas[shut].name)} ${seaIs(g.seas[shut].name)} closed to your troopships: the enemy is much the stronger there.`
@@ -2285,11 +2342,16 @@ function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: Retur
  * named as the plan comes first, with a safer way to the same shore after it when there is one.
  */
 export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: boolean } = {}): CrossingOutlook[] {
+  // (Speed, 25 December 2026: one sea reading for the whole list. Every quay is tried against every beach, and each
+  // try counted the same few seas, searched from the same quay and asked every fleet's answer again.)
+  return seaReading(g, () => crossingsNow(g, nat, o));
+}
+function crossingsNow(g: Game, nat: string, o: { short?: boolean; every?: boolean }): CrossingOutlook[] {
   // (The playtest of 24 December 2026, second look, finding 8: the player's next aim names a shore that leads
   // somewhere, and the safest beach of a country is often an island with nothing behind it.) Asked for `every`, the
-  // answer is every crossing nothing bars today, to each beach from each port, not the one safest for each stretch
+  // answer is the safest crossing nothing bars today to each beach there is, not the one safest for each stretch
   // of shore: the same looks, nothing more reckoned. The page and the computer do not ask for it.
-  const every: CrossingOutlook[] = [];
+  const every = new Map<number, CrossingLook>();
   const n = g.nations[nat];
   if (!seaWar(g) || !n?.alive || !n.atWar.length) return [];
   // One port for each stretch of water: the one with most of this nation's troops on its quays.
@@ -2322,10 +2384,12 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: 
   }
   const plan = plannedCrossing(g, nat);
   const reach = skyReach(g, nat);
-  const out: CrossingOutlook[] = [];
+  const out: CrossingLook[] = [];
+  // (The account in full, for a crossing the list gives: the way's own figures again, with their lines.)
+  const told = (x: CrossingLook): CrossingOutlook => ({ ...x, account: crossingAccount(g, nat, x.path, x.to, reach) });
   // What a crossing would run with the sky over its beach won, where that can be done and nothing else bars the way.
-  const won = (x: CrossingOutlook): number => (x.barred === 'lift' || x.barred === 'sea' ? Infinity : x.account.skyWon ?? (x.account.sky === 'ours' ? x.account.risk : Infinity));
-  const better = (a: CrossingOutlook, b: CrossingOutlook | null): boolean => {
+  const won = (x: CrossingLook): number => (x.barred === 'lift' || x.barred === 'sea' ? Infinity : x.account.skyWon ?? (x.account.sky === 'ours' ? x.account.risk : Infinity));
+  const better = (a: CrossingLook, b: CrossingLook | null): boolean => {
     if (!b) return true;
     if ((a.bar === null) !== (b.bar === null)) return a.bar === null;
     return a.account.risk < b.account.risk - 1e-9;
@@ -2333,7 +2397,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: 
   for (const [k, coasts] of shores) {
     const [owner, foe, far] = k.split(':');
     const home = owner === foe && far === '0';
-    let best: CrossingOutlook | null = null, hope: CrossingOutlook | null = null, short: CrossingOutlook | null = null;
+    let best: CrossingLook | null = null, hope: CrossingLook | null = null, short: CrossingLook | null = null;
     // The lane depends only on the waters at each end: one look for each pair, then the sky over each coast.
     const lanes = new Map<string, Region[]>();
     for (const c of coasts) lanes.set(c.seas.join(','), [...(lanes.get(c.seas.join(',')) ?? []), c]);
@@ -2343,8 +2407,8 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: 
         for (const c of group) {
           const look = lookAcross(g, nat, p, c, reach);
           if (!look) continue;
-          const row: CrossingOutlook = { ...look, foe, owner, home, planned: false };
-          if (o.every && row.bar === null) every.push(row);
+          const row: CrossingLook = { ...look, foe, owner, home, planned: false };
+          if (o.every && row.bar === null && row.account.risk < (every.get(c.id)?.account.risk ?? Infinity)) every.set(c.id, row);
           if (better(row, best)) best = row;
           if (won(row) < Infinity && (!hope || won(row) < won(hope) - 1e-9)) hope = row;
           if (o.short && row.barred === 'sea' && (!short || row.path.length < short.path.length)) short = row;
@@ -2355,7 +2419,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: 
     if (plan && `${plan.to.owner}:${plan.to.ctrl}:${plan.to.overseas ? 1 : 0}` === k) {
       const look = lookAcross(g, nat, plan.from, plan.to, reach);
       if (look) {
-        const named: CrossingOutlook = { ...look, foe, owner, home, planned: true };
+        const named: CrossingLook = { ...look, foe, owner, home, planned: true };
         out.push(named);
         if (best && best.from === named.from && best.to === named.to) best = null;
         else if (best && !better(best, named)) best = null;
@@ -2363,15 +2427,15 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: 
     }
     if (best) out.push(best);
     // A beach whose sky could be won, where that would make it a clearly safer way than the safest as things stand.
-    const shown: CrossingOutlook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
+    const shown: CrossingLook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
     if (hope && !shown.some((x) => x.from === hope!.from && x.to === hope!.to) && shown.every((x) => x.bar !== null || won(hope!) < x.account.risk - 0.05) && shown.every((x) => won(hope!) < won(x) - 0.05)) out.push({ ...hope, hope: true });
     // For the page (ruling 207): the short crossing a closed sea bars, where every way listed to this shore is longer.
-    const listed: CrossingOutlook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
+    const listed: CrossingLook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
     if (short && listed.length && listed.every((x) => x.barred !== 'sea' && x.path.length > short!.path.length)) out.push({ ...short, short: true });
   }
-  if (o.every) return every;
+  if (o.every) return [...every.values()].map(told);
   // The enemy's own country first, then the safest.
-  return out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.home) - Number(a.home) || Number(a.bar !== null) - Number(b.bar !== null) || a.account.risk - b.account.risk || a.to.id - b.to.id);
+  return out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.home) - Number(a.home) || Number(a.bar !== null) - Number(b.bar !== null) || a.account.risk - b.account.risk || a.to.id - b.to.id).map(told);
 }
 
 // ---- The coast watch's report --------------------------------------------------------------------------
