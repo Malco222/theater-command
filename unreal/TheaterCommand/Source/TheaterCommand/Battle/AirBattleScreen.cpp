@@ -750,7 +750,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const bool bChosen = S.RideGroup >= 0 || !S.Hand.empty();
 			const FString Kicker = bChosen ? FString(TEXT("RIDING WITH")) : FString(TEXT("RIDING WITH \u00B7 THE VIEW FOLLOWS THE FIGHT"));
 			const FString Name = Wide(Ridden->Name);
-			FString Count = Wide(AirDesk::RideCount(S.Show.Planes(), Group, S.Subject.Plane));
+			FString Count = Wide(AirDesk::RideCount(S.Show.Planes(), Group, S.Subject.Plane, Ridden->Strength));
 			if (!Ridden->Doing.empty())
 			{
 				Count += (Count.IsEmpty() ? TEXT("") : TEXT(" \u00B7 ")) + Wide(Ridden->Doing);

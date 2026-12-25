@@ -11,7 +11,8 @@
  * same place, and each was drawn there. Here each takes the free place nearest its own, one after another as people
  * find seats in a row: the units on the screen before those beyond its edge, his own before the enemy's, then always in
  * the same order, so that nobody's place depends on who moved last. A name keeps the side it went to unless another is
- * a good deal nearer, and slides to a new place rather than jumping, so the names do not dance as the view moves.
+ * a good deal nearer, and slides to a new place rather than jumping, so the names do not dance as the view moves; but
+ * where the slide would take it across another name it goes there at once, for two over each other can't be read.
  *
  * Plain C++ (no engine): Tools/land_tags/run.sh lays out crowded screens and flies a view over an army with it.
  */

@@ -37,6 +37,17 @@ namespace LandHudWords
 	 */
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack);
 
+	/**
+	 * How the army that broke gave way (Rec.AfterBroke, the rules' own reason in the dispatch of its break): worn out along
+	 * its line with the rest of it still steady it is spent, not broken: an attack called off, a defence giving up the
+	 * ground (the MacBook Air's pictures of 25 December: "The Soviet army has broken." beside "most of it was still
+	 * steady"). False: half of it running or gone, or no reason given.
+	 */
+	bool WasSpent(const LandFeed::Recording& Rec);
+	/** The question's heading, on the enemy's army: "The Soviet army has broken.", "The Soviet army gives up the ground.",
+	 * "The Soviet army calls off its attack." */
+	std::string BreakHead(const LandFeed::Recording& Rec);
+
 	/** Seconds one dispatch stays up, as the desk's; and how near in time several of a kind are told as one. */
 	constexpr double Stays = 9.0, Together = 5.0;
 
