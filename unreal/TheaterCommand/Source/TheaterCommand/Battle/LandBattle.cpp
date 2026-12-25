@@ -10576,6 +10576,13 @@ void ALandBattle::PlayEffects()
 	}
 	for (const LandPlay::Effect& E : S.Fx)
 	{
+		// (release 2, `quickpass`: a quiet stretch the clock went over in this one frame leaves its shell holes, MakeCraters,
+		// and the smoke screens that still hang; its flashes and bursts are long gone)
+		const double Gone = S.bPassJump ? S.Battle - E.T : 0.0;
+		if (Gone > 0.5 && E.Kind != LandPlay::FxKind::Screen)
+		{
+			continue;
+		}
 		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
 		const FString Name = LandParts::Wide(E.Name);
 		const FString Ground = E.Ground.empty() ? FString(TEXT("earth")) : LandParts::Wide(E.Ground);
@@ -10611,8 +10618,12 @@ void ALandBattle::PlayEffects()
 			const float Across = Cal < 70.0 ? 18.0f : Cal < 85.0 ? 24.0f : 30.0f;
 			// (a screen the player called hangs as long as the rules' sight block holds it: their hang, in battle seconds,
 			// on the kit's life clock; the general's thread, 22 November 20:22Z)
-			const float Seconds = E.Hang > 0.0 ? static_cast<float>(E.Hang * FMath::Max(0.1, S.Life))
-				: Cal < 70.0 ? 60.0f : Cal < 85.0 ? 90.0f : 150.0f;
+			const float Seconds = (E.Hang > 0.0 ? static_cast<float>(E.Hang * FMath::Max(0.1, S.Life))
+				: Cal < 70.0 ? 60.0f : Cal < 85.0 ? 90.0f : 150.0f) - static_cast<float>(Gone * S.Life);
+			if (Gone > 0.5 && Seconds < 2.0f)
+			{
+				break; // (blown away before the picture came back)
+			}
 			Effects->SmokeScreen(At, Across, Seconds, Name.IsEmpty() ? FString(TEXT("canister")) : Name, -1);
 			break;
 		}
@@ -12692,6 +12703,13 @@ void ALandBattle::PlayArmourEvents()
 	for (const LandKit::Event& E : S.Armour->Events)
 	{
 		FString Fx = LandParts::Wide(E.Fx);
+		// (release 2, `quickpass`: what happened in a quiet stretch the clock went over in this one frame: what burns goes on
+		// burning, but no blast, hatch or cry of long ago is seen or heard now)
+		const bool bLongAgo = S.bPassJump && S.Battle - E.T > 1.0;
+		if (bLongAgo && !E.bLoop && !Fx.Contains(TEXT("fire")) && !Fx.Contains(TEXT("burn")) && !Fx.Contains(TEXT("smoke_column")))
+		{
+			continue;
+		}
 		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
 		const FVector Up = WorldWay(E.Facing.X, E.Facing.Y, E.Facing.Z).GetSafeNormal(0.01, FVector::UpVector);
 		// (the round's: her gun's flash and blast dust, the strike's sparks and burst, small arms' rattle; the mix's: the
@@ -12706,7 +12724,7 @@ void ALandBattle::PlayArmourEvents()
 		// Her fuel going up: a rolling ball of burning fuel over her engine deck, once a vehicle, as a tank brews up (her
 		// ammunition's blast) or a lorry is knocked out (its fire starting). Some 8 m across for a tank (the art
 		// director's ruling), 6 for a lorry; it rolls on as she was moving. Her own fire burns on after it as before.
-		if (Effects && E.Vehicle >= 0 && static_cast<size_t>(E.Vehicle) < S.Armour->Vehicles().size()
+		if (Effects && !bLongAgo && E.Vehicle >= 0 && static_cast<size_t>(E.Vehicle) < S.Armour->Vehicles().size()
 			&& (Fx == TEXT("magazine_blast") || (Fx == TEXT("fire_start") && S.Armour->Vehicles()[static_cast<size_t>(E.Vehicle)].Look().Kind == "carrier"))
 			&& (!S.Burns.bOn || PlanOf(static_cast<size_t>(E.Vehicle)).Story.bBurns)) // (Effects (R2): a lorry shot through that does not burn)
 		{
@@ -12769,7 +12787,7 @@ void ALandBattle::PlayArmourEvents()
 			}
 		}
 		// Her own sounds that the mix does not make: hatches, the engine starting, brakes.
-		if (!E.Cue.empty() && !E.bLoop)
+		if (!E.Cue.empty() && !E.bLoop && !bLongAgo)
 		{
 			const FString Cue = LandParts::Wide(E.Cue);
 			if (Cue.Contains(TEXT("hatch")) || Cue.Contains(TEXT("start")) || Cue.Contains(TEXT("brake")) || Cue.Contains(TEXT("squeal")) || Cue.Contains(TEXT("breech")))
@@ -12803,6 +12821,10 @@ void ALandBattle::PlayArmourEvents()
 			while (L.Next < L.Story.Calls.size() && L.Story.Calls[L.Next].At <= Since)
 			{
 				const LandBurn::Call& C = L.Story.Calls[L.Next++];
+				if (S.bPassJump && Since - C.At > C.Seconds + C.Over + 2.0)
+				{
+					continue; // (burnt out in the quiet the clock went over, `quickpass`)
+				}
 				LandKit::V3 Spot, Way;
 				FVector At, Up = FVector::UpVector;
 				if (V.SocketNow(C.Socket, Spot, Way) || V.SocketNow("engine", Spot, Way))

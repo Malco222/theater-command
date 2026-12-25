@@ -4151,6 +4151,8 @@ void SLandBattleScreen::PaintPass(const FGeometry& Geometry, FSlateWindowElement
 		return;
 	}
 	const FLandBattleState& S = *State;
+	// (the battle time the map shows: its own while it runs over what was fought unseen, `quickpass`)
+	const double At = S.Pass.MapAt(S.Battle);
 	// (the second half of the cover: the map up out of the dark)
 	const float Up = static_cast<float>(FMath::Clamp((S.Pass.Cover() - LandMoments::Skip::Dark) / (1.0 - LandMoments::Skip::Dark), 0.0, 1.0));
 	const FLinearColor Risen(1.0f, 1.0f, 1.0f, Up);
@@ -4180,7 +4182,7 @@ void SLandBattleScreen::PaintPass(const FGeometry& Geometry, FSlateWindowElement
 	const double Edge = 14.0, HeadH = 66.0, FootH = 62.0;
 	Fill(Edge, Edge, Size.X - 2.0 * Edge, Size.Y - 2.0 * Edge, Brass * Risen, 1);
 	Fill(Edge + 1.0, Edge + 1.0, Size.X - 2.0 * Edge - 2.0, Size.Y - 2.0 * Edge - 2.0, Paper * Risen, 2);
-	const FString Heading = Wide(LandMoments::Heading(S.Rec, S.Moments, S.Pass, S.Battle));
+	const FString Heading = Wide(LandMoments::Heading(S.Rec, S.Moments, S.Pass, At));
 	float HeadSize = 26.0f;
 	while (HeadSize > 14.0f && WideOf(Heading, Serif(TEXT("Bold"), HeadSize)) > Size.X - 2.0 * Edge - 60.0)
 	{
@@ -4198,7 +4200,7 @@ void SLandBattleScreen::PaintPass(const FGeometry& Geometry, FSlateWindowElement
 		Fit.Into(M.W, M.H, BoxX, BoxY, BoxW, BoxH);
 		Fit.bTurned = OwnGroundNorth(S.Rec, S.General.Clipboard.Side());
 		// (its own layers begin at 23)
-		PaintStaffMap(Geometry, OutDrawElements, LayerId - 19, M, Fit, S.Battle, S.Pass.From(), Up);
+		PaintStaffMap(Geometry, OutDrawElements, LayerId - 19, M, Fit, At, S.Pass.From(), Up);
 	}
 	// (the place it has come to: a ring that closes on it)
 	double AtX = 0.0, AtY = 0.0;
@@ -4224,13 +4226,13 @@ void SLandBattleScreen::PaintPass(const FGeometry& Geometry, FSlateWindowElement
 	// how to stop.
 	const double Left = bMap ? Fit.X0 : BoxX, Wd = bMap ? M.W * Fit.Scale : BoxW, FY = Size.Y - Edge - FootH + 14.0;
 	const double Day = S.Rec.Limit > 0.0 ? S.Rec.Limit : FMath::Max(1.0, S.Battle);
-	const double From = Wd * FMath::Clamp(S.Pass.From() / Day, 0.0, 1.0), Now = Wd * FMath::Clamp(S.Battle / Day, 0.0, 1.0);
+	const double From = Wd * FMath::Clamp(S.Pass.From() / Day, 0.0, 1.0), Now = Wd * FMath::Clamp(At / Day, 0.0, 1.0);
 	Fill(Left, FY, Wd, 4.0, Track * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f * Up), 14);
 	Fill(Left, FY, From, 4.0, Track * Risen, 15);
 	Fill(Left + From, FY, Now - From, 4.0, Amber * Risen, 15);
 	const FSlateFontInfo FootFace = Typed(10.5f, true, 20);
 	const double FootY = FY + 12.0;
-	const FString Aim = Wide(LandHudWords::AimAt(S.Rec, S.Battle, S.General.bAllBack).Line());
+	const FString Aim = Wide(LandHudWords::AimAt(S.Rec, At, S.General.bAllBack).Line());
 	Write(Aim, Left, FootY, FootFace, DeskInk, 14);
 	double KeyX = Left + WideOf(Aim, FootFace) + 34.0;
 	const FString Owners[2] = { TEXT("YOURS"), TEXT("THE ENEMY YOU CAN SEE") };
@@ -4241,7 +4243,7 @@ void SLandBattleScreen::PaintPass(const FGeometry& Geometry, FSlateWindowElement
 		Write(Owners[K], KeyX + 26.0, FootY, FootFace, DeskInk, 14);
 		KeyX += 26.0 + WideOf(Owners[K], FootFace) + 26.0;
 	}
-	const FString Stop = S.Pass.IsArriving() ? FString() : FString(TEXT("ANY KEY STOPS HERE"));
+	const FString Stop = S.Pass.IsArriving() || S.Pass.IsPassing() ? FString() : FString(TEXT("ANY KEY STOPS HERE"));
 	Write(Stop, Left + Wd - WideOf(Stop, FootFace), FootY, FootFace, InkSoft, 14);
 }
 

@@ -90,6 +90,9 @@ namespace LandMoments
 		 * does not see. */
 		bool PlaceOf(const LandFeed::Recording& Rec, int Which, double Battle, double& OutX, double& OutY) const;
 
+		/** The same book to go on in from here, over a recording that holds only what comes after (Scout). */
+		Book Onward() const;
+
 		/** One this near ahead (battle seconds) is gone to and waited for, not skipped to. */
 		static constexpr double Soon = 8.0;
 		/** A fight is over this long after the last of his units was in one; the next after it is a moment again (battle
@@ -117,8 +120,39 @@ namespace LandMoments
 		void Add(const Moment& M);
 	};
 
+	/**
+	 * What the scout reports (release 2, the row `quickpass`; Brian, 25 December 2026 03:47Z, of the wait before an air
+	 * battle: "it is just a waste of time"). Nearly all of the rules' work is the drawn men's steps, and under the map nobody
+	 * sees them: so a copy of the battle with no men in it is sent ahead (TC.landScout), and its events and views are read
+	 * here, beside the recording and never into it, until the next moment is in them.
+	 *
+	 * Like a rider sent down the road: he comes back and says what lies ahead, and the column has not moved a step.
+	 */
+	class Scout
+	{
+	public:
+		/** He rides from where the rules stand: Rec read to there, and Of with it. */
+		void Begin(const LandFeed::Recording& Rec, const Book& Of);
+		/** One piece of his report. False (and why) where it cannot be read. */
+		bool Take(const std::string& Piece, std::string& OutWhy);
+		void Clear() { *this = Scout(); }
+
+		bool IsOut() const { return bOut; }
+		/** The battle time he has seen to. */
+		double Seen() const { return Ahead.Fought; }
+		/** When the first moment after a battle time comes; -1 while he has not seen one. */
+		double Goal(double Battle) const;
+
+	private:
+		bool bOut = false;
+		LandFeed::Recording Ahead;
+		Book Found;
+	};
+
 	/** The quiet passed over: a cover over the picture, the battle's clock run fast under it, and the picture back just
-	 * before the next moment. */
+	 * before the next moment. The quick way (the row `quickpass`): the clock stands under the cover while the scout finds the
+	 * moment and the rules fight on to a little before it with nobody drawn, the map runs over what they fought at its own
+	 * pace, and once the men have found their feet the clock goes over all of it in one frame. */
 	class Skip
 	{
 	public:
@@ -134,8 +168,14 @@ namespace LandMoments
 		/** How far ahead of the picture the rules are wanted, battle seconds, while it runs. Little: what he orders once he
 		 * is back must wait no longer than it does at any other time (LandBattleLive's LiveLead). */
 		static constexpr double Lead = 6.0, LeadAfter = 2.5;
+		/** The quick way. Battle seconds the men are drawn again before the picture comes back, so that they stand and move as
+		 * ever by then; the least worth passing over so (a shorter way is run fast, as without it). */
+		static constexpr double Settle = 5.0, LeastPass = 10.0;
+		/** Real seconds: the map's run over it, however long it was; the scout is waited for no longer than this, and the rules
+		 * on their way, which cannot be called back, no longer than that. */
+		static constexpr double SweepS = 1.9, ScoutS = 3.0, RulesS = 12.0;
 
-		void Start(double Battle);
+		void Start(double Battle, bool bQuickly = false);
 		/** He pressed a key: back to the battle as it stands. */
 		void Stop();
 		void Clear() { *this = Skip(); }
@@ -147,6 +187,10 @@ namespace LandMoments
 			/** This frame the fast run ended: the view goes to Which (-1: nowhere, it was stopped or nothing came). */
 			bool bArrived = false;
 			int Which = -1;
+			/** The quick way: the rules are to fight on to this battle time with nobody drawn (told once; below 0 not now). */
+			double PassTo = -1.0;
+			/** This frame the clock went over the whole quiet at once: nothing in between was seen or heard. */
+			bool bJumped = false;
 		};
 		Frame Step(double Real, double Battle, const LandFeed::Recording& Rec, Book& Of);
 
@@ -164,6 +208,19 @@ namespace LandMoments
 		/** The battle time it began at: the ways on the map are drawn from there. */
 		double From() const { return Began; }
 
+		/** The quick way: the scout is out, or is to be sent (the scene asks the rules for him); what he found, the battle time
+		 * the next moment comes at, or the battle's end. */
+		bool WantsScout() const { return bQuick && GoalAt < 0.0 && !bStopped && (Now == Phase::Down || Now == Phase::Under); }
+		void Goal(double At);
+		/** The battle time the map shows: the clock's, but while it runs over what was fought unseen. */
+		double MapAt(double Battle) const { return bPassing && Now == Phase::Under && Sweep > Battle ? Sweep : Battle; }
+		/** A key stops it still: not once the rules are on their way, for they do not come back. */
+		bool CanStop() const { return !bPassing && (Now == Phase::Down || Now == Phase::Under); }
+		/** The rules are on their way past it with nobody drawn, the clock not yet. */
+		bool IsPassing() const { return bPassing && (Now == Phase::Down || Now == Phase::Under); }
+		/** Real seconds since it began (the log's). */
+		double Took() const { return All; }
+
 	private:
 		enum class Phase
 		{
@@ -180,6 +237,13 @@ namespace LandMoments
 		int Found = -1;
 		double FoundAt = -1.0;
 		bool bStopped = false;
+		/** The quick way: taken; the rules on their way; what the scout found; where the rules stood as they set out, and at the
+		 * last look; the map's own time and how long it has run. */
+		bool bQuick = false, bPassing = false;
+		double GoalAt = -1.0, SetOut = 0.0, LastFought = 0.0;
+		double Sweep = 0.0, SweepAge = 0.0, All = 0.0;
+
+		void Quickly(double Real, double Battle, const LandFeed::Recording& Rec, Book& Of, Frame& Out);
 	};
 
 	/** The plate's words for a moment, in capitals and with no stop ("2ND PANZER DIVISION IS WAVERING"). */

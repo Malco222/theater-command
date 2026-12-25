@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 1085b53bf 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of e880f3636 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -5766,6 +5766,8 @@
     }
     return [least, nx, ny];
   }
+  var WAY = ["vx", "vy", "heading", "speed", "pushed", "front", "track", "wx", "wy", "net", "trod", "jam", "stuck", "fast", "slow", "lastX", "lastY", "harm", "phase", "since"];
+  var BACK = { stood: 3, turned: 0.15 };
   var LEADS = { loader: ["mg", "at", "hmg", "mortar"], crew: ["gun"], rifle: ["officer"], holder: ["holder"], spotter: ["sniper"] };
   var SPACE = { men: 1.6, crew: 1.1, cell: 2, pass: 0.6 };
   var NOBODY = [];
@@ -5840,6 +5842,8 @@
       __publicField(this, "narrow", []);
       __publicField(this, "seed");
       __publicField(this, "settled", false);
+      /** Where each block stood as the steps nobody watches began (unseen); null while the men are watched. */
+      __publicField(this, "left", null);
       /**
        * Platoon cam (release 2; Brian, 22 November: "Do 2 and 3"): the squad leading each side's assault, as [block, group
        * (grp)], chosen every half second (Drill.pickLeads), and the battle time the next choice is made.
@@ -6045,7 +6049,7 @@
      * (thin). They are kept under the block's id less one, negative, so no lookup by a block's id finds them, and the 3D
      * game draws them with the block's own men (view).
      */
-    addMech(u) {
+    addMech(u, was) {
       const key = -(u.id + 1);
       this.squads.delete(key);
       if (!this.b.mech || u.kind !== "arm") return;
@@ -6063,7 +6067,7 @@
         tray: { value: c, enumerable: true },
         men0: { value: Math.round(u.men0 * M.share), enumerable: true }
       });
-      this.squads.set(key, this.make(v, { base, n: c, carriers, of: u.id }));
+      this.squads.set(key, this.make(v, { base, n: c, carriers, of: u.id }, was));
     }
     /**
      * An armoured block's carriers, its tray over four of them (one at least). What its corps carries where the campaign
@@ -6397,7 +6401,7 @@
       });
     }
     // ---- Who is in a block ------------------------------------------------------------------------------------------
-    make(u, mech) {
+    make(u, mech, was) {
       const men = [], veh = [];
       const n = mech ? mech.n : Math.max(0, u.figures0);
       const roles = rolesFor(u.kind, u.tray, n, u.team);
@@ -6514,6 +6518,7 @@
         lost: 0,
         ...mech ? { of: mech.of } : {}
       };
+      if (was) for (const k of WAY) sq[k] = was[k];
       this.layStart(sq);
       return sq;
     }
@@ -6542,10 +6547,11 @@
     layStart(sq) {
       const u = sq.u;
       sq.phase = this.phaseOf(sq);
-      const tpl = u.kind === "arm" || u.kind === "art" ? "line" : sq.phase === "rest" ? "rest" : "line";
+      const files = sq.phase === "column" && u.kind !== "arm" && u.kind !== "art";
+      const tpl = files ? "column" : u.kind === "arm" || u.kind === "art" ? "line" : sq.phase === "rest" ? "rest" : "line";
       for (const m of sq.men) {
         const [a, l] = this.slot(sq, m, tpl);
-        const s = toWorld(u, u.face, a, l);
+        const s = toWorld(u, files ? sq.heading : u.face, a, l);
         const best = this.seek(sq, m, s, this.threatDir(sq), sq.men);
         m.x = best.x;
         m.y = best.y;
@@ -6616,28 +6622,7 @@
       }
       for (const sq of this.squads.values()) {
         const u = sq.u;
-        const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
-        sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
-        sq.lastStr = u.str;
-        const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
-        sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
-        sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
-        sq.lastX = u.x;
-        sq.lastY = u.y;
-        sq.track.push(u.x, u.y);
-        if (sq.track.length > 2) sq.trod += moved;
-        if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
-          const [x0, y0, x1, y1] = sq.track;
-          sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
-          sq.track.splice(0, 2);
-        }
-        const span2 = (sq.track.length / 2 - 1) * DT;
-        sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
-        sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
-        sq.net = Math.hypot(sq.wx, sq.wy);
-        this.gait(sq, span2, moved);
-        sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
-        sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+        this.goes(sq);
         this.dooms(sq);
         if (this.exits && this.leaves(sq)) continue;
         this.falls(sq);
@@ -6675,6 +6660,186 @@
       if (t >= this.leadAt) {
         this.leadAt = t + 0.5;
         this.pickLeads();
+      }
+    }
+    /** What a block has lost and the ground it has made, a step on: what its men go by (its harm, its way, its pace). */
+    goes(sq) {
+      const u = sq.u;
+      const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
+      sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
+      sq.lastStr = u.str;
+      const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
+      sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
+      sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
+      sq.lastX = u.x;
+      sq.lastY = u.y;
+      sq.track.push(u.x, u.y);
+      if (sq.track.length > 2) sq.trod += moved;
+      if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
+        const [x0, y0, x1, y1] = sq.track;
+        sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
+        sq.track.splice(0, 2);
+      }
+      const span2 = (sq.track.length / 2 - 1) * DT;
+      sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
+      sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
+      sq.net = Math.hypot(sq.wx, sq.wy);
+      this.gait(sq, span2, moved);
+      sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
+      sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+    }
+    /**
+     * A step of the fight that nobody watches (LiveBattle.pass, release 2, row `quickpass`; looks only, as all the drill):
+     * the men stay where they are, and only what must not stand still goes on: their blocks' ways and paces, a killing
+     * round in the air, a stretcher on its way, the men of a block that has left the fight. back() stands the rest again.
+     */
+    unseen() {
+      if (this.b.over) return;
+      if (!this.left) {
+        this.left = /* @__PURE__ */ new Map();
+        for (const [key, sq] of this.squads) this.left.set(key, { x: sq.u.x, y: sq.u.y, face: sq.u.face });
+      }
+      this.hullGrid = null;
+      this.footGrid = null;
+      this.drawOn();
+      for (const sq of this.squads.values()) {
+        this.goes(sq);
+        this.dooms(sq);
+        if (this.exits && this.leaves(sq)) continue;
+        if (sq.carries?.length) {
+          for (const c of sq.carries) this.carryStep(sq, c);
+          sq.carries = sq.carries.filter((c) => c.front.job === c || c.rear.job === c);
+        }
+      }
+      this.shellKills.clear();
+      this.byOf.clear();
+      this.landAt.clear();
+      this.hitNow.clear();
+      this.bursts.length = 0;
+    }
+    /**
+     * The men back after steps nobody watched (unseen): those of a block that has gone on are drawn up afresh where it is
+     * now, as it goes now, by what draws them up when the battle opens (make); those of one that has stood stay as they
+     * are. The fallen lie where they fell, and a stretcher and its bearers are where they have got to. Whom the block lost
+     * meanwhile lies on the field at once, with no round for him now. The steps after this one settle the rest: the
+     * picture comes back a few seconds on.
+     */
+    back() {
+      const left = this.left, t = this.b.t;
+      this.left = null;
+      if (!left) return;
+      for (const u of this.b.units) this.join(u);
+      const gone = /* @__PURE__ */ new Set();
+      for (const [key, was] of left) {
+        const sq = this.squads.get(key), u = sq?.u;
+        if (!sq || !u) continue;
+        sq.nextThink = t + roll(this.seed, u.id, key, 6) * 0.3;
+        if (key !== u.id || !live(u) || Math.hypot(u.x - was.x, u.y - was.y) < BACK.stood && Math.abs(wrap(u.face - was.face)) < BACK.turned) continue;
+        const its = [key, -(key + 1), -(key + 1) - 1e6, -(key + 1) - 2e6, -(key + 1) - 3e6];
+        const old = its.map((k) => this.squads.get(k)), h = this.trails.get(key);
+        this.digs?.leave(key);
+        this.squads.set(key, this.make(u, void 0, sq));
+        this.addMech(u, old[1]);
+        this.addEscorts(u);
+        if (h && this.trails.has(key)) this.trails.set(key, h);
+        its.forEach((k, i) => {
+          const now = this.squads.get(k);
+          if (old[i] && now) this.takeUp(old[i], now, gone);
+          if (now) this.rolls(now);
+        });
+        this.priMemo.delete(key);
+      }
+      for (const [k, list] of this.escorts) this.escorts.set(k, list.filter((m) => !gone.has(m)));
+      this.tankMemo = { t: -1, at: {} };
+      this.layApart();
+      const shot = this.shots.length;
+      for (const sq of this.squads.values()) if (live(sq.u) || !this.exits) {
+        this.falls(sq);
+        this.dooms(sq, true);
+      }
+      this.shots.push(...this.shots.splice(shot).filter((r) => r.fc));
+      this.bursts.length = 0;
+    }
+    /** A block's men drawn up afresh (back) take over from those before them: the fallen, the stretchers and whoever is leaving are as they were, the rest are new. */
+    takeUp(old, now, gone) {
+      const keeps = (m) => m.fell !== void 0 || !!m.job || m.lv !== void 0 || !!m.light;
+      for (const f of ["men", "veh"]) for (let i = 0; i < now[f].length; i++) {
+        const m = old[f][i];
+        if (!m || m.n !== now[f][i].n) continue;
+        if (keeps(m)) now[f][i] = m;
+        else gone.add(m);
+      }
+      for (const m of old.fo ?? []) gone.add(m);
+      now.lost = old.lost;
+      now.lastStr = old.lastStr;
+      now.shelledAt = old.shelledAt;
+      now.lying = old.lying;
+      now.dressing = old.dressing;
+      now.carries = old.carries;
+      now.brs = old.brs?.map((m) => keeps(m) ? m : now.men.find((x) => x.n === m.n) ?? m);
+      for (const m of now.brs ?? []) m.br = true;
+      now.flank = old.flank;
+      now.flankOf = old.flankOf;
+      now.smokeAt = old.smokeAt;
+      now.smokeLeft = old.smokeLeft;
+      now.closeAt = old.closeAt;
+      now.nextThink = this.b.t;
+      now.memo = void 0;
+      if (now.tier >= 1) {
+        for (const m of now.men) if (m.j === void 0 && m.fell !== void 0) this.regroup(now, m);
+      }
+    }
+    /**
+     * Vehicles drawn up afresh while their block is on its way (back) are on their way with it: its lorries in their file
+     * with the men aboard, its tanks under way. Drawn up as a battle opens they stood behind it or at a halt, each took its
+     * order in its own moment, and they closed up on the block for the next twenty seconds.
+     */
+    rolls(sq) {
+      const v = sq.speed, u = sq.u;
+      if (v <= 0.4 || sq.phase === "hold" || sq.phase === "startline") return;
+      const way = this.bearing(sq), under = (m) => {
+        m.pose = "drive";
+        m.face = way;
+        m.v = v;
+        m.went = v;
+      };
+      if (u.kind === "arm") {
+        if (!this.tankmind) return;
+        for (const m of sq.men) if (m.role === "tank" && m.fell === void 0 && !m.tm && this.stands(sq, m)) {
+          under(m);
+          m.way = v;
+          m.tm = this.mindOf(sq, m, this.b.t);
+          const s = this.tankPlace(sq, m);
+          m.x = s[0];
+          m.y = s[1];
+          m.spot = s;
+          m.slotAt = s;
+          m.cover = "none";
+        }
+        if (this.trunks) this.clearTrunks(sq);
+        this.clearAll(sq);
+        this.dryAll(sq);
+        return;
+      }
+      if (u.kind !== "mot" || sq.down || !sq.veh.length || sq.men.some((m) => m.fell === void 0 && !m.job && m.pose !== "mounted")) return;
+      sq.veh.forEach((c, i) => {
+        const s = toWorld(u, way, 0, u.d / 2 - 8 - i * 18);
+        under(c);
+        c.x = s[0];
+        c.y = s[1];
+        c.spot = s;
+        c.slotAt = s;
+        c.cover = "none";
+        if (this.b.trucks) c.roadF = way;
+      });
+      if (this.trunks) this.clearTrunks(sq);
+      this.clearAll(sq);
+      this.dryAll(sq);
+      for (const m of sq.men) if (m.pose === "mounted" && m.fell === void 0) {
+        const p = this.seat(sq, m);
+        m.x = p[0];
+        m.y = p[1];
+        m.spot = p;
       }
     }
     /**
@@ -11668,7 +11833,7 @@
       if (!tanks.length) return;
       let e, behind;
       for (const m of tanks) {
-        const tm = m.tm ?? (m.tm = { next: t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220)), ph: sq.phase, bnd: m.k % 2 ? "cover" : "go", halt: 0, settle: lerpIn(T.settle, roll(this.seed, u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed });
+        const tm = m.tm ?? (m.tm = this.mindOf(sq, m, t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220))));
         if ((m.went ?? 0) < 0.3) tm.still ?? (tm.still = t);
         else tm.still = void 0;
         if (t < tm.next) continue;
@@ -11714,6 +11879,10 @@
         this.mind(sq, m, tm, tanks, e, behind);
         if (m.pose === "halt" && m.shot !== void 0 && t - m.shot < 1.5) m.pose = "fire";
       }
+    }
+    /** A tank's own mind as she is given her first order: she takes it up at battle time next. */
+    mindOf(sq, m, next) {
+      return { next, ph: sq.phase, bnd: m.k % 2 ? "cover" : "go", halt: 0, settle: lerpIn(DR.tankmind.settle, roll(this.seed, sq.u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed };
     }
     /**
      * Where a tank left behind by her block makes for: the place her own orders give her (mind, tanks). Sent to a rifleman's
@@ -16860,7 +17029,7 @@
         this.pending = this.pending.filter((p) => !(p.id === w.unit && p.held));
         if (u && now.some((p) => !p.smoke)) delete u.orderAt;
         if (u && fighting2(u)) for (const p of now) {
-          p.go();
+          p.go(this, u);
           p.held.went = r33(this.t);
         }
       }
@@ -16885,7 +17054,7 @@
       this.pending = this.pending.filter((p) => !slot(p));
       if (held2.due <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
-        go();
+        go(this, u);
         held2.went = r33(this.t);
         return;
       }
@@ -17001,7 +17170,7 @@
           const back = !!this.aftermath && by2 === this.aftermath.side;
           for (const u of us) {
             const o = back ? { kind: "withdraw", x: c.x + (us.length > 1 ? u.x - cx : 0), y: by2 === "att" ? 0 : this.field.h, via: true, ...c.run ? { run: true } : {} } : { kind: "move", x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...c.run ? { run: true } : {} };
-            give(u, () => this.send(u, o));
+            give(u, (b, w) => b.send(w, { ...o }));
           }
           this.say({ what: "contact", side: by2, text: "" });
           this.events.pop();
@@ -17014,7 +17183,7 @@
           hands(us);
           for (const p of lineUp(us, by2, c.x0, c.y0, c.x1, c.y1, 150)) {
             const u = this.unit(p.id);
-            give(u, () => this.send(u, { kind: "move", x: p.x, y: p.y, face: p.face }));
+            give(u, (b, w) => b.send(w, { kind: "move", x: p.x, y: p.y, face: p.face }));
           }
           return true;
         }
@@ -17024,12 +17193,12 @@
           if (!t || t.side === by2 || !live2(t) || t.hid && !(this.staffing && this.lostTrack(t)) || !all.length) return false;
           hands(all);
           const lone = all.some((u) => u.team !== "snp") ? all.filter((u) => u.team === "snp") : [];
-          for (const u of lone) give(u, () => {
-            u.order = null;
-            u.path = [];
-            u.keepFace = null;
-            u.aim = t.id;
-            delete u.cut;
+          for (const u of lone) give(u, (_, w) => {
+            w.order = null;
+            w.path = [];
+            w.keepFace = null;
+            w.aim = t.id;
+            delete w.cut;
           });
           const us = lone.length ? all.filter((u) => u.team !== "snp") : all;
           if (!us.length) return true;
@@ -17047,33 +17216,33 @@
               const e = foes.reduce((m, f) => dist(f.x, f.y, px, py) < dist(m.x, m.y, px, py) ? f : m, t);
               if (e !== t) {
                 const o2 = { kind: "attack", x: e.x, y: e.y, target: e.id, press: true, lane: lane - ((e.x - t.x) * rx + (e.y - t.y) * ry), axis, ...together };
-                give(u, () => this.send(u, o2));
+                give(u, (b, w) => b.send(w, { ...o2 }));
                 return;
               }
             }
             const o = { kind: "attack", x: t.x, y: t.y, target: t.id, press: us.length > 1, ...us.length > 1 ? { lane, axis } : {}, ...together };
-            give(u, () => this.send(u, o));
+            give(u, (b, w) => b.send(w, { ...o }));
           });
           return true;
         }
         case "hold": {
           const us = mine(c.units);
           hands(us);
-          for (const u of us) give(u, () => {
-            u.order = null;
-            u.path = [];
-            u.keepFace = null;
-            delete u.aim;
-            delete u.search;
-            delete u.searchR;
-            delete u.cut;
+          for (const u of us) give(u, (_, w) => {
+            w.order = null;
+            w.path = [];
+            w.keepFace = null;
+            delete w.aim;
+            delete w.search;
+            delete w.searchR;
+            delete w.cut;
           });
           return us.length > 0;
         }
         case "withdraw": {
           const us = mine(c.units);
           hands(us);
-          for (const u of us) give(u, () => this.send(u, { kind: "withdraw", x: u.x, y: by2 === "att" ? 0 : this.field.h }));
+          for (const u of us) give(u, (b, w) => b.send(w, { kind: "withdraw", x: w.x, y: by2 === "att" ? 0 : b.field.h }));
           return us.length > 0;
         }
         case "withdrawAll": {
@@ -17138,7 +17307,7 @@
             this.fallBar[by2] = this.breaking(by2);
             this.coming = this.coming.filter((k) => k.u.side !== by2);
             hands(us);
-            for (const u of us) give(u, () => this.send(u, { kind: "withdraw", x: u.x, y: by2 === "att" ? 0 : this.field.h }));
+            for (const u of us) give(u, (b, w) => b.send(w, { kind: "withdraw", x: w.x, y: by2 === "att" ? 0 : b.field.h }));
             this.say({ what: "land:fallBack", side: by2, text: `${this.army(by2)} falls back.` });
             return true;
           }
@@ -17148,7 +17317,7 @@
             const us = all.filter((_, i) => whys[i] === null);
             if (!us.length) return false;
             hands(us);
-            for (const u of us) give(u, () => this.wait(u));
+            for (const u of us) give(u, (b, w) => b.wait(w));
             return true;
           }
           if (c.do === "land:cut") {
@@ -17163,7 +17332,7 @@
             for (const u of us) {
               const k = (u.x - cx) * ax + (u.y - cy) * ay, q = us.length > 1 ? this.hedgeNear(p.x + ax * k, p.y + ay * k, LAND.cutters.near) : null;
               const [px, py] = q ? [q.x, q.y] : [x, y];
-              give(u, () => this.cutGo(u, px, py));
+              give(u, (b, w) => b.cutGo(w, px, py));
             }
             return true;
           }
@@ -17173,7 +17342,7 @@
             if (!l.every(Number.isFinite)) return false;
             const us = mine(c.units ?? []).filter((u) => this.smokeWhy(u, l[0], l[1], l[2], l[3]) === null);
             if (!us.length) return false;
-            for (const u of us) give(u, () => this.lay(u, l), true);
+            for (const u of us) give(u, (b, w) => b.lay(w, l), true);
             return true;
           }
           if (c.do === "land:staff") {
@@ -17196,14 +17365,14 @@
             const us = mine(c.units ?? []).filter((u) => u.kind !== "fort");
             if (!Number.isFinite(x) || !Number.isFinite(y) || !us.length) return false;
             hands(us);
-            for (const u of us) give(u, () => {
-              u.order = null;
-              u.path = [];
-              u.keepFace = null;
-              delete u.aim;
-              u.search = [x, y];
-              delete u.searchR;
-              delete u.cut;
+            for (const u of us) give(u, (_, w) => {
+              w.order = null;
+              w.path = [];
+              w.keepFace = null;
+              delete w.aim;
+              w.search = [x, y];
+              delete w.searchR;
+              delete w.cut;
             });
             return true;
           }
@@ -17212,12 +17381,12 @@
             const guns = mine(c.units ?? []).filter((u) => u.kind === "art");
             if (!t || t.side === by2 || !live2(t) || t.hid || !guns.length) return false;
             hands(guns);
-            for (const u of guns) give(u, () => {
-              u.order = null;
-              u.path = [];
-              u.keepFace = null;
-              u.aim = t.id;
-              delete u.cut;
+            for (const u of guns) give(u, (_, w) => {
+              w.order = null;
+              w.path = [];
+              w.keepFace = null;
+              w.aim = t.id;
+              delete w.cut;
             });
             return true;
           }
@@ -17243,7 +17412,7 @@
         return;
       }
       if (!air) {
-        go();
+        go(this, u);
         return;
       }
       const R = LAND.radio, hit = u.state === "wavering" || u.str < R.hqAt * u.str0;
@@ -17251,7 +17420,7 @@
       this.pending = this.pending.filter((p) => p.id !== u.id || !p.smoke !== !smoke);
       if (at <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
-        go();
+        go(this, u);
         return;
       }
       this.pending.push(smoke ? { at, id: u.id, go, smoke } : { at, id: u.id, go });
@@ -17268,7 +17437,7 @@
         if (!u) continue;
         if (!p.smoke) delete u.orderAt;
         if (fighting2(u)) {
-          p.go();
+          p.go(this, u);
           if (p.held) p.held.went = Math.round(this.t * 1e3) / 1e3;
         }
       }
@@ -21183,6 +21352,47 @@
     }
   };
 
+  // ../../src/battle/land/ahead.ts
+  function copied(root, keep) {
+    const done = /* @__PURE__ */ new Map();
+    const of = (o) => {
+      if (o === null || typeof o !== "object" || keep.has(o)) return o;
+      const was = done.get(o);
+      if (was !== void 0) return was;
+      if (ArrayBuffer.isView(o)) {
+        const c2 = o.slice();
+        done.set(o, c2);
+        return c2;
+      }
+      if (o instanceof Map) {
+        const c2 = /* @__PURE__ */ new Map();
+        done.set(o, c2);
+        for (const [k, v] of o) c2.set(of(k), of(v));
+        return c2;
+      }
+      if (o instanceof Set) {
+        const c2 = /* @__PURE__ */ new Set();
+        done.set(o, c2);
+        for (const v of o) c2.add(of(v));
+        return c2;
+      }
+      const c = Array.isArray(o) ? new Array(o.length) : Object.create(Object.getPrototypeOf(o));
+      done.set(o, c);
+      for (const k of Object.keys(o)) c[k] = of(o[k]);
+      return c;
+    };
+    return of(root);
+  }
+  function aheadOf(b) {
+    const { drill } = b;
+    b.drill = null;
+    try {
+      return copied(b, /* @__PURE__ */ new Set([b.ticket, b.field]));
+    } finally {
+      b.drill = drill;
+    }
+  }
+
   // ../../src/battle/land/formation.ts
   var FORMATIONS = ["line", "two", "wedge", "column"];
   var ROW = 110;
@@ -22272,7 +22482,7 @@
         k.out = r2(t);
       }
     }
-    /** Ends every track: its last point kept (the recorder's close, at the battle's end). */
+    /** Ends every track where its man stands: its last point kept (the recorder's close, at the battle's end; and as nobody watches for a while, LiveBattle.pass). */
     close() {
       for (const k of this.order) if (k.pend.length) {
         const q = k.pend[k.pend.length - 1];
@@ -22505,6 +22715,10 @@
       __publicField(this, "lastPhase", "");
       __publicField(this, "placed", false);
       __publicField(this, "sentOver", false);
+      /** The copy of the fight sent ahead (scout), the last second and phase told of it; null while none is out. */
+      __publicField(this, "scouting", null);
+      /** Nobody has watched the men since pass: they stand again before the next step that is watched (back). */
+      __publicField(this, "unwatched", false);
       this.me = opts.me ?? null;
       this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: void 0 } : ticket);
       const guns = opts.atguns === true && opts.hide !== false ? withAtGuns(ticket) : ticket;
@@ -22711,6 +22925,10 @@
         this.seen.add(r.n);
         this.roundsNew.push(r);
       }
+      this.lookOn(t);
+    }
+    /** The step's events, and the view of its second where that is new. */
+    lookOn(t) {
       const v = this.sim.view();
       for (const e of v.events) this.events.push(e);
       const phase = v.after?.phase ?? "";
@@ -22721,15 +22939,15 @@
       }
     }
     /** One view as the recording keeps it: the blocks as the player may know them, and what the release 2 rows add. */
-    row(v, t) {
+    row(v, t, sim = this.sim) {
       return {
         t: r2(t),
-        units: v.units.map((u) => landUnitOut(u, v.t, !this.me || this.sim.known(u), !!this.me && u.side === this.me, this.sim)),
+        units: v.units.map((u) => landUnitOut(u, v.t, !this.me || sim.known(u), !!this.me && u.side === this.me, sim)),
         balance: v.balance,
         zones: v.zones,
         // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
         // nobody playing, or no spread, the true ones, as the view above read them)
-        ...v.breaking ? { breaking: { att: r32(this.sim.shownBar("att", this.me)), def: r32(this.sim.shownBar("def", this.me)) } } : {},
+        ...v.breaking ? { breaking: { att: r32(sim.shownBar("att", this.me)), def: r32(sim.shownBar("def", this.me)) } } : {},
         ...v.contact !== void 0 ? { contact: v.contact } : {},
         ...v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p.phase, main: p.main ?? [], startY: p.startY ?? null }])) } : {},
         ...v.setup ? { setup: v.setup } : {},
@@ -22739,12 +22957,12 @@
         ...v.riders?.length ? { riders: v.riders } : {},
         // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
         // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
-        ...this.sim.screenView(this.me ?? void 0),
+        ...sim.screenView(this.me ?? void 0),
         // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
         // by its t and unit; the night patrol: the attack's own route, and where it was caught)
-        ...this.sim.phonesView(this.me ?? void 0),
-        ...this.sim.bearerView(this.me ?? void 0),
-        ...this.sim.patrolView(this.me ?? void 0),
+        ...sim.phonesView(this.me ?? void 0),
+        ...sim.bearerView(this.me ?? void 0),
+        ...sim.patrolView(this.me ?? void 0),
         // (after the break, pursue: who broke, who chooses or pursues, and the phase)
         ...v.after ? { after: v.after } : {},
         ...v.over ? { over: v.over } : {}
@@ -22756,11 +22974,73 @@
      */
     tick(seconds, maxSteps = 50) {
       const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
+      if (this.unwatched) this.back();
+      if (steps) this.scouting = null;
       for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== "ask"; i++) {
         this.sim.step();
         this.look();
       }
       return this.delta();
+    }
+    /**
+     * What lies ahead, up to battle time `t` (release 2, row `quickpass`): a copy of the fight is fought on by itself, with
+     * no men drawn, and told in a delta's shapes, its events and views and nothing of the men; the battle itself has not
+     * moved. The next call goes on from there, at most maxSteps steps each. `halt` where the copy ends or would ask the
+     * player: he is taken no further unseen. An order, or the battle going on, calls the scout home: his word no longer holds.
+     */
+    scout(t, maxSteps = 100) {
+      const S = this.scouting ?? (this.scouting = { sim: aheadOf(this.sim), second: this.lastView, phase: this.lastPhase }), sim = S.sim;
+      const events = [], views = [];
+      const halted = () => !!sim.over || !!sim.setup || sim.aftermath?.phase === "ask";
+      for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !halted(); i++) {
+        sim.step();
+        if (sim.over) break;
+        const v = sim.view(), phase = v.after?.phase ?? "";
+        for (const e of v.events) events.push(e);
+        if (Math.floor(sim.t) !== S.second || phase !== S.phase) {
+          S.second = Math.floor(sim.t);
+          S.phase = phase;
+          views.push(this.row(v, sim.t, sim));
+        }
+      }
+      return { t: r2(sim.t), ...halted() ? { halt: true } : {}, men: [], tails: [], rounds: [], events, views, phases: [], contact: sim.contactAt };
+    }
+    /**
+     * Fights on until battle time `t` with nobody watching the men (release 2, row `quickpass`): the same fight, a fortieth
+     * of the work. They stay where they are, and stand again where their blocks have got to as soon as anything is watched
+     * (back). At most maxSteps steps; never past the battle's end, nor where the player is asked.
+     */
+    pass(t, maxSteps = 200) {
+      this.scouting = null;
+      const sim = this.sim;
+      if (!this.unwatched) {
+        this.unwatched = true;
+        this.keeper.close();
+      }
+      for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !sim.over && !sim.setup && sim.aftermath?.phase !== "ask"; i++) {
+        sim.drill = null;
+        try {
+          sim.step();
+        } finally {
+          sim.drill = this.drill;
+        }
+        this.drill.unseen();
+        if (sim.over) {
+          this.unwatched = false;
+          this.drill.back();
+          this.drill.step();
+          this.look();
+          break;
+        }
+        this.lookOn(sim.t);
+      }
+      return this.delta();
+    }
+    /** The men stand again after a pass, where their blocks have got to. */
+    back() {
+      this.unwatched = false;
+      this.drill.back();
+      if (!this.sim.over) this.look();
     }
     /** Fights on until battle time `t` (or the end), at most maxSteps steps. */
     to(t, maxSteps = 50) {
@@ -22798,6 +23078,7 @@
     /** One of the player's orders, in the rules' own shapes. False where the rules refuse it. */
     order(c) {
       if (!this.me) return false;
+      this.scouting = null;
       const was = this.sim.aftermath?.phase, ok4 = this.sim.command(c, this.me);
       if (ok4 && was && this.sim.over) {
         const v = this.sim.view();
@@ -23241,6 +23522,12 @@
     },
     landTo(t, maxSteps) {
       return live4 ? live4.to(t, maxSteps ?? 50) : none;
+    },
+    landScout(t, maxSteps) {
+      return live4 ? live4.scout(t, maxSteps ?? 100) : none;
+    },
+    landPass(t, maxSteps) {
+      return live4 ? live4.pass(t, maxSteps ?? 200) : none;
     },
     landOrder(c) {
       const ok4 = need().order(c);

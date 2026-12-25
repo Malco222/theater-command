@@ -1,0 +1,36 @@
+# The skip key N the quick way (row quickpass, OFF in the ship list till Brian says yes), in the practice battle, which opens from
+# the front door without a campaign. The same opening as skip.steps.txt beside it, whose head says what holds for both.
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
+# -TheaterLandRuleNextMoment -TheaterLandRuleQuickPass, in the player's window (1441 by 878), and never with -TheaterOpeningScroll.
+# No staff notes. About a minute and a half from the front door.
+#
+# What it is for: without the row the skip of step 008 takes about 5 seconds here and 12 over a long quiet; with it about 4, however
+# long the quiet is. The log says it: "Land moments: from 7 s to 45 s passed over in N s ...". N over 6: say so, and the row stays off.
+# (Under the map the rules fight on with no soldier drawn. The question of this file is whether they stand right as it lifts.)
+#
+# THE FRAME RATE counts in 010 (the map running, then the field's first two seconds) and in 011, to hold it against.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: ALL QUIET, SKIP AHEAD and the key N on the plate
+land-wait	6
+# 008: N, the picture as the map has just come up: the whole staff map, THE ARMIES CLOSE IN above it
+land-key	n
+# 009: KEY: the map running: his units further up the field than in 008, each with its way behind it. Wrong: they stand still
+land-wait	1s
+# 010: KEY, FRAME RATE: the map is gone, the view is at 4TH ARMORED DIVISION, which is in his hand, and its first shots fall about
+# now. Wrong: men in heaps, in rows like a parade, or lying in the open with nobody shooting; half-tracks or tanks at a
+# halt behind a line that walks on; dead men or wrecks lying about, for nobody has been shot yet
+land-wait	47
+# 011: KEY, FRAME RATE (to compare): four seconds on, the same men in the fight. Wrong: anybody sliding, or faster than the others
+land-wait	4s
+# 012: the view drawn back over his own ground: the units behind are on their way as well, none left where it stood before the skip
+land-key	s	view

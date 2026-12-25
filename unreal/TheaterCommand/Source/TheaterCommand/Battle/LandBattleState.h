@@ -301,6 +301,10 @@ struct FLandBattleState
 	 * skip (1 laid, -1 it could not be, 0 not yet), and how many of the rules' views it has. */
 	LandMoments::Book Moments;
 	LandMoments::Skip Pass;
+	/** The quick way past them (the row `quickpass`): the scout's report, whether one is out, and whether the clock went over
+	 * the whole quiet in this one frame (nothing in between is played). */
+	LandMoments::Scout PassScout;
+	bool bScoutOut = false, bPassJump = false;
 	int MomentHere = -1;
 	double QuietFor = 0.0;
 	/** His screen says ALL QUIET from this many real seconds of it on. */

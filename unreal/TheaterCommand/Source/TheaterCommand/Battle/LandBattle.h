@@ -1134,6 +1134,9 @@ private:
 	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
 	 * moment's place, its unit in his hand if it is his. */
 	double MomentClock(double From, double To, double Real);
+	/** The quick way past a quiet stretch (release 2, the rule row `quickpass`): a scout sent when the skip wants one, his
+	 * report read as it comes, and called home. */
+	void ScoutTheQuiet();
 	void NextMoment();
 	void GoToMoment(int32 Which);
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's

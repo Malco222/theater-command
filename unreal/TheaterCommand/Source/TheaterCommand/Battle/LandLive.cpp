@@ -800,6 +800,13 @@ namespace
 		// scene's part, SLandBattleScreen::PaintPass the map. The rules' clock alone runs faster: no result changes. Off
 		// here; -TheaterLandRuleNextMoment turns it on for a run, -TheaterLandNoNextMoment off.)
 		{ TEXT("nextmoment"), TEXT("Go to the action, skip the quiet"), TEXT("While you command a battle, a small sign at the top says what is happening: a unit of yours in trouble, the first shots, a march that has ended. Press N, or the sign, and your view goes there. When all is quiet, N shows a staff map with both armies on the move and brings you back just before the next thing happens. No fight of your units is ever skipped, and any key stops it. Off: no sign, and you wait or speed the battle up yourself. Looks and controls only: no result changes."), TEXT("TheaterLandNoNextMoment"), false, TEXT("TheaterLandRuleNextMoment") },
+		// (release 2, 25 December 2026, 03:47Z: Brian on the wait before an air battle, "it is just a waste of time". N took 12
+		// to 15 seconds over three quiet minutes, because the rules worked out every soldier's steps under a map where nobody
+		// sees them: 97 parts in 100 of their work. With this a scout, a copy of the battle with no men in it, finds the next
+		// moment first; the rules then fight up to it with nobody drawn, the men find their feet again, and the clock goes over
+		// it in one frame: 4 to 6 seconds in all. The same fight to the last shot (tests/land-quickpass). Only with nextmoment.
+		// Off here; -TheaterLandRuleQuickPass turns it on for a run, -TheaterLandNoQuickPass off.)
+		{ TEXT("quickpass"), TEXT("Skip the quiet faster"), TEXT("When you press N in a quiet stretch, the staff map takes you to the next thing that happens in about five seconds, however far off it is. Off: about twelve. Looks and controls only: the battle goes just the same."), TEXT("TheaterLandNoQuickPass"), false, TEXT("TheaterLandRuleQuickPass") },
 		// (release 2, 25 December 2026, from the same words of Brian's: the second find of the 80 battles played. Pointing at an
 		// enemy said ATTACK and nothing of what it would cost, and two thirds of what an attacker loses comes from the units
 		// beside the one he goes at. The rules are asked (TC.landOutlook, src/battle/land/outlook.ts: only what his staff may
@@ -1058,6 +1065,44 @@ bool FLandLive::TakeOne(std::string& OutDelta)
 	return Deltas.Dequeue(OutDelta);
 }
 
+void FLandLive::ScoutOut()
+{
+	ScoutOn.store(++Scouts);
+	if (Wake) Wake->Trigger();
+}
+
+void FLandLive::ScoutHome()
+{
+	ScoutOn.store(0);
+	if (Wake) Wake->Trigger();
+}
+
+double FLandLive::ScoutFrom() const
+{
+	return Scouts > 0 && ScoutSet.load() == Scouts ? ScoutAt.load() : -1.0;
+}
+
+bool FLandLive::TakeScouted(std::string& OutDelta, bool& bOutHalt)
+{
+	FScouted Next;
+	while (Scouted.Dequeue(Next))
+	{
+		if (Next.Scout == Scouts)
+		{
+			OutDelta = MoveTemp(Next.Delta);
+			bOutHalt = Next.bHalt;
+			return true;
+		}
+	}
+	return false;
+}
+
+void FLandLive::PassTo(double T)
+{
+	PassT.store(T);
+	ScoutHome();
+}
+
 void FLandLive::Order(const FString& CommandJson)
 {
 	Requests.Enqueue({ TEXT("order"), TEXT("landOrder"), TEXT("[") + CommandJson + TEXT("]"), CommandJson });
@@ -1111,10 +1156,11 @@ void FLandLive::Answers(TArray<FAnswer>& Out)
 	}
 }
 
-double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk)
+double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk, bool* bOutHalt)
 {
 	// {"t":12.3,"end":12.3,... : the rules write t first, and end straight after it on the battle's last delta; or
-	// "ask":true there while the player who won has not chosen between PURSUE and END (release 2, `pursue`).
+	// "ask":true there while the player who won has not chosen between PURSUE and END (release 2, `pursue`); or, in a
+	// scout's word, "halt":true where he can see no further (release 2, `quickpass`).
 	bOutLast = false;
 	bOutAsk = false;
 	if (Delta.compare(0, 5, "{\"t\":") != 0)
@@ -1130,6 +1176,7 @@ double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk
 	}
 	bOutLast = std::strncmp(Past, ",\"end\":", 7) == 0;
 	bOutAsk = std::strncmp(Past, ",\"ask\":true", 11) == 0;
+	if (bOutHalt) *bOutHalt = std::strncmp(Past, ",\"halt\":true", 12) == 0;
 	return T;
 }
 
@@ -1213,6 +1260,11 @@ uint32 FLandLive::Run()
 	// (after the break, release 2 `pursue`: the player who won is asked and the rules fight nothing more until he
 	// answers, so no more is asked of them; an order they take while he is asked is his answer)
 	bool bAsked = false;
+	// (the way past a quiet stretch, release 2 `quickpass`: the scout under way, and how far he has seen; one who can see no
+	// further, or whose word no longer holds because an order was taken, sends nothing more)
+	int32 Scout = 0;
+	double Seen = 0.0;
+	bool bScoutDone = false;
 	const double HeaderAt = FPlatformTime::Seconds();
 	while (!bStopping.load())
 	{
@@ -1246,6 +1298,7 @@ uint32 FLandLive::Run()
 			if (A.bOk && (Asked.Kind == TEXT("place") || Asked.Kind == TEXT("drawup"))) bNeedPiece = true;
 			if (A.bOk && Asked.Kind == TEXT("begin")) { bDeploying = false; bNeedPiece = true; }
 			if (A.bOk && Asked.Kind == TEXT("order") && bAsked) { bAsked = false; bNeedPiece = true; }
+			if (Asked.Kind == TEXT("order")) bScoutDone = true;
 			// (the hedges in, the blocks on their lines hide: their men stand again; given or not, the clock may run)
 			if (Asked.Kind == TEXT("hedges"))
 			{
@@ -1259,19 +1312,59 @@ uint32 FLandLive::Run()
 		const double Target = WantT.load() + AheadT.load();
 		const double Now = FoughtT.load();
 		const bool bFieldWait = !bFieldIn.load() && FPlatformTime::Seconds() - HeaderAt < 20.0;
-		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && !bAsked && LandLivePace::Due(Now, Target, bEmptyPieces);
+		const bool bMayFight = !bDeploying && !bFieldWait && !bOver.load() && !bAsked;
+		// (release 2, `quickpass`: while the scout is out the battle stands, and he goes on five battle seconds a call)
+		const int32 Out = bMayFight ? ScoutOn.load() : 0;
+		if (Out != 0 && !bNeedPiece)
+		{
+			if (Out != Scout)
+			{
+				Scout = Out;
+				Seen = Now;
+				bScoutDone = false;
+				ScoutAt.store(Now);
+				ScoutSet.store(Out);
+			}
+			if (!bScoutDone)
+			{
+				FString Word;
+				CallFrom.store(FPlatformTime::Seconds());
+				const bool bSeen = Host->Call(TEXT("landScout"), FString::Printf(TEXT("[%.3f]"), Seen + 5.0), Word, Error);
+				CallFrom.store(0.0);
+				const FTCHARToUTF8 Narrow(*Word);
+				FScouted Piece;
+				Piece.Scout = Scout;
+				Piece.Delta.assign(Narrow.Get(), static_cast<size_t>(Narrow.Length()));
+				bool bLast = false, bAsk = false;
+				const double T = bSeen ? TimeOf(Piece.Delta, bLast, bAsk, &Piece.bHalt) : -1.0;
+				if (T < 0.0)
+				{
+					// (the battle itself is as it was: the quiet is then run fast, as without him)
+					UE_LOG(LogTheater, Warning, TEXT("Land battle (live): TC.landScout failed at %.1f s: %s"), Seen, *Error);
+				}
+				bScoutDone = T <= Seen || Piece.bHalt;
+				Seen = FMath::Max(Seen, T);
+				if (T >= 0.0) Scouted.Enqueue(MoveTemp(Piece));
+				continue;
+			}
+		}
+		// (told to fight on with nobody drawn: twenty battle seconds a call, for nothing he orders comes meanwhile)
+		const double Pass = PassT.load();
+		const bool bUnseen = bMayFight && Pass > Now + 0.05;
+		const bool bBehind = bUnseen || (bMayFight && Out == 0 && LandLivePace::Due(Now, Target, bEmptyPieces));
 		if (bNeedPiece || bBehind)
 		{
 			// At most half a battle second a call, so orders given meanwhile wait no longer than that.
-			const double To = bBehind ? LandLivePace::To(Now, Target) : Now;
+			const double To = bUnseen ? FMath::Min(Pass, Now + 20.0) : bBehind ? LandLivePace::To(Now, Target) : Now;
+			const TCHAR* const Function = bUnseen ? TEXT("landPass") : TEXT("landTo");
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
 			CallFrom.store(Began);
-			const bool bStepped = Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			const bool bStepped = Host->Call(Function, bUnseen ? FString::Printf(TEXT("[%.3f]"), To) : FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
 			CallFrom.store(0.0);
 			if (!bStepped)
 			{
-				Fail(FString::Printf(TEXT("TC.landTo failed at %.1f s: %s"), Now, *Error));
+				Fail(FString::Printf(TEXT("TC.%s failed at %.1f s: %s"), Function, Now, *Error));
 				break;
 			}
 			const double Ms = (FPlatformTime::Seconds() - Began) * 1000.0;
@@ -1283,7 +1376,7 @@ uint32 FLandLive::Run()
 			const double T = TimeOf(Delta, bLast, bAsk);
 			if (T < 0.0)
 			{
-				Fail(TEXT("TC.landTo's answer is not a delta"));
+				Fail(FString::Printf(TEXT("TC.%s's answer is not a delta"), Function));
 				break;
 			}
 			if (bLast)
@@ -1311,6 +1404,8 @@ uint32 FLandLive::Run()
 			if (bLast) bOver.store(true);
 			bAsked = bAsk;
 			bNeedPiece = false;
+			// (there, or no further to be had: the men stand again in the next piece asked for)
+			if (bUnseen && (T >= Pass - 0.05 || T <= Now || bLast || bAsk)) PassT.store(-1.0);
 			bDidSomething = true;
 		}
 		if (!bDidSomething && Wake)

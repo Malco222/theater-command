@@ -10,8 +10,9 @@
 //   the pointer, laid at x, y>, tip=<0 to 6, 7 with the rule nextmoment: a new general's staff note of that number up; its
 //   own, 5, wants quiet=1 too>,
 //   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
-//   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
-//   nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
+//   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it),
+//   quick=<battle seconds> (with pass: the quick way, the rule quickpass; the scout back after 0.3 s, the next moment there),
+//   quiet=1 (as if nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
 //   cost, at x, y; on an enemy's tag there, on its card), away=<0 to 1> (the battle's first shot filmed, his screen so far
 //   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
 //   of them reached)
@@ -134,9 +135,10 @@ int main(int Argc, char** Argv)
 			LandFeed::Grown Grown;
 			LandFeed::Recording Ahead;
 			LandFeed::ReadRecording(Header, Ahead, Error);
-			S.Pass.Start(At);
+			S.Pass.Start(At, Asked.count("quick") > 0);
 			for (double Real = 0.0; Real < Num("pass", 0.0) && S.Pass.IsOn(); Real += 1.0 / 30.0)
 			{
+				if (Real >= 0.3 && S.Pass.WantsScout()) S.Pass.Goal(Num("quick", 0.0));
 				while (Ahead.Fought < Shown + S.Pass.AheadOf(Shown) && std::getline(In, Line) && LandFeed::AppendDelta(Line, Ahead, Grown, Error)) {}
 				S.Moments.Read(Ahead);
 				Shown = S.Pass.Step(1.0 / 30.0, Shown, Ahead, S.Moments).Battle;
@@ -144,7 +146,7 @@ int main(int Argc, char** Argv)
 			S.Rec = Ahead;
 			std::string Why;
 			S.PassLaid = LandReplay::Build(S.Rec, S.PassMap, Why) ? 1 : -1;
-			std::printf("pass: from %.1f s to %.1f s, the cover %.2f, came to %d\n", At, Shown, S.Pass.Cover(), S.Pass.CameTo());
+			std::printf("pass: from %.1f s to %.1f s, the map at %.1f s, the cover %.2f, came to %d\n", At, Shown, S.Pass.MapAt(Shown), S.Pass.Cover(), S.Pass.CameTo());
 		}
 		else
 		{
