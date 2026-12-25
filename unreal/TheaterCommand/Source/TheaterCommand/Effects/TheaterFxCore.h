@@ -454,6 +454,9 @@ namespace TheaterFx
 		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
 		double FilmDrawn = 1.0;
 		Vec FilmAstern;
+		// (how pale a smoke it is: 0 burning oil's, black at its seat and mostly its own grey; 1 a smoke round's, white from its
+		// first second, which keeps the colour it was given and takes light into its shaded folds)
+		double FilmPale = 0.0;
 		// (a piece of a big gun's blast, Battle::GunBlast, FilmHotS over 0: the same rolling piece is fire first and then its
 		// own smoke. FilmHot is how hot it is born, 1 yellow-white, and it cools over FilmHotS seconds through orange and a
 		// dull red into its own colour, of which it keeps FilmPaint (the rest grey); it goes through the first half of its
@@ -2430,6 +2433,32 @@ namespace TheaterFx
 		void Splinter(Bit& B) const;
 		/** A soft puff of a knocked-out vehicle's smoke made a piece of the filmed column (LandBillow); nothing without SetFilmFires. */
 		void HatchBillow(Bit& B, double Ink) const;
+		/** A smoke round's screen as a film shows it (smoke_screen.film; release 2, the row "screenfilm"): its pieces are pieces of
+		 * the filmed column, white, and go as RollScreen has it. Off, or without filmed fires: soft white puffs, as before. */
+		struct ScreenLook
+		{
+			bool bOn = false;
+			double Every = 0.3;                    // (seconds from one piece to the next, once the round gushes in full)
+			double Wide = 0.3, Grow = 0.42;         // (a piece's radius by its end, a share of the screen's width, and the power of its age by which it gets there)
+			double SwayLeast = 0.25, Sway = 0.12;  // (the whole stream's swing to its sides: metres a second in still air, and this share of the wind's speed more)
+			double Gust = 0.3, Puff = 0.5;         // (how unevenly the wind takes it along, and it heaves up off the canister, shares of each)
+			double Heap = 0.3;                     // (how unevenly it heaps up along its length: this share taller and lower, by turns)
+			double Eddy = 0.35;                    // (how far off the stream's middle a billow rolls, a share of the stream's own width)
+			double Shear = 0.3;                    // (how much further the wind takes the tall ones, a share of its way)
+			double Rags = 0.22, RagKeep = 0.55;    // (the share of the pieces torn off its top, and how thick those are)
+			double Turn = 0.6, Ink = 1.0, LitInk = 1.0, SunSide = 1.3;
+			double BallWide = 1.1, Dazzle = 0.6;   // (a phosphorus round's ball: so many times as wide as the soft puffs', and how much whiter its shaded side is than the stream's, a share of the way to the lit one)
+			double Trail = 0.9;                    // (its thin arms stay soft puffs: how bright their rims are, of the lit side)
+			Span Start{ 1.7, 2.6 }, Size{ 0.55, 1.05 }, Life{ 26.0, 44.0 }, Up{ 0.3, 0.9 }, RagUp{ 0.9, 1.7 }, Drawn{ 1.3, 1.9 }, Thins{ 0.3, 0.6 }, Alpha{ 0.8, 1.0 };
+			Rgb Dark, Lit;
+		};
+		ScreenLook Screens;
+		void ReadScreens();
+		bool FilmsScreens() const { return Screens.bOn && bFilmLand && HasFilm(); }
+		/** A piece of a screen laid at T, made one of the filmed stream; Full: how much of it the round gives just then. */
+		void RollScreen(Bit& B, const Source& S, double T, double Full) const;
+		/** A soft puff of a phosphorus round's ball made a piece of the film; it goes as it went. */
+		void ScreenBillow(Bit& B) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);

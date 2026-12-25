@@ -1,0 +1,70 @@
+{
+  "what": "A smoke round's screen as a film shows it (release 2, behind the land battle's row screenfilm). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it the screen was laid of soft white balls of one tone: a smooth white wall with a hard foot. The keys are read by Battle::ReadScreens and used by Battle::RollScreen and Battle::ScreenBillow. It needs the filmed fires (landfire).",
+  "smoke_screen": {
+    "film": {
+      "_how": "every_s: seconds from one piece to the next. start_m: a piece's radius at the canister of a screen 24 m wide. wide, grow, size: its radius by its end as a share of the screen's width, the power of its age by which it gets there, and each piece's own share of it. heap: how unevenly the stream heaps up along its length. up_mps, rag_up_mps, puff: how it gushes up off the canister. sway_least_mps, sway, gust: its swing to its sides and how unevenly the wind takes it, by slow waves that all pieces of one moment share. eddy: how far off its middle a billow rolls. shear: how much further the wind takes the tall ones. rags, rag_keep: the share of pieces torn off its top and how thick those are. drawn, thins: how long old pieces are drawn out down the wind, and from which share of its life each thins away. dark, lit, sun_side: its shaded and its lit side. ball_wide, dazzle, trail: a phosphorus round's ball and its thin arms. Every key has a default in TheaterFxCore.h (ScreenLook).",
+      "on": 1,
+      "every_s": 0.3,
+      "start_m": [
+        2.3,
+        3.3
+      ],
+      "wide": 0.35,
+      "grow": 0.42,
+      "size": [
+        0.55,
+        1.05
+      ],
+      "life_s": [
+        26,
+        44
+      ],
+      "up_mps": [
+        0.3,
+        1.1
+      ],
+      "sway_least_mps": 0.25,
+      "sway": 0.22,
+      "gust": 0.18,
+      "puff": 0.7,
+      "eddy": 0.32,
+      "shear": 0.3,
+      "rags": 0.2,
+      "rag_keep": 0.42,
+      "rag_up_mps": [
+        0.7,
+        1.5
+      ],
+      "drawn": [
+        1.3,
+        1.9
+      ],
+      "thins": [
+        0.2,
+        0.5
+      ],
+      "alpha": [
+        0.75,
+        0.95
+      ],
+      "turn": 0.6,
+      "dark": [
+        164,
+        160,
+        153
+      ],
+      "lit": [
+        242,
+        235,
+        221
+      ],
+      "ink": 1.0,
+      "lit_ink": 1.0,
+      "sun_side": 1.3,
+      "heap": 0.55,
+      "ball_wide": 1.1,
+      "dazzle": 0.6,
+      "trail": 0.9
+    }
+  }
+}

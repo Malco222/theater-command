@@ -283,6 +283,14 @@ namespace LandParts
 		return How;
 	}
 
+	/** Whether fires on land are filmed flames and smoke: the row "landfire" is a console variable (tc.Battle.LandFire), no trial
+	 * word, so OnTrial never finds it. */
+	static bool FilmedFires()
+	{
+		const IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.Battle.LandFire"));
+		return Switch && Switch->GetInt() != 0;
+	}
+
 	/** The ground's surface with the fields' rows and the lanes' tracks (release 2, "fieldrows": M_LandFields,
 	 * build_content.py); none with the word off, or without it (Tools/build_content.sh not run since it came), said once. */
 	static UMaterialInterface* RowedGround()
@@ -3043,6 +3051,13 @@ bool ALandBattle::Open()
 	{
 		Effects->LayOver(TEXT("battle-fx-land-tracers.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: tracers as thin sparks in each army's own colour, tank shots seen on their way (landtracers, release 2)"));
+	}
+	// (release 2, on trial "screenfilm": a smoke round's screen rolls, winds and trails away; it is made of the filmed column,
+	// so only with landfire)
+	if (LandParts::OnTrial("screenfilm") && LandParts::FilmedFires())
+	{
+		Effects->LayOver(TEXT("battle-fx-land-screen.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: smoke screens that roll and trail away down the wind (screenfilm, release 2)"));
 	}
 	// (release 2, on trial "hotscraps": what flies off a hit: sparks as thin lines, splinters of wood, dark lumps of earth, and
 	// a hit vehicle's first smoke out of the filmed column, where landfire draws that)
