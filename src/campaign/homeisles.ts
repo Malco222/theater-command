@@ -32,6 +32,8 @@ export function homeIsles(g: Game, nat: string): Set<number> | null {
 function enemySeas(g: Game, nat: string, isles: Set<number>): number {
   const most = ISLEGUARD.near[ISLEGUARD.near.length - 1][0];
   let best = Infinity;
+  // (Speed, the month's wait: the harbours are looked up once, not again for every enemy.)
+  const harbours = g.regions.filter((r) => r.port && r.seas.length > 0);
   for (const e of [...g.nations[nat].atWar].sort()) {
     const x = g.nations[e];
     if (!x?.alive || x.dormant || !(x.sealift > 0)) continue;
@@ -42,11 +44,13 @@ function enemySeas(g: Game, nat: string, isles: Set<number>): number {
       if (d[q[i]] >= Math.min(most, best - 1)) continue;
       for (const j of g.seas[q[i]].adj) if (d[j] < 0 && canPass(g, j, q[i], e)) { d[j] = d[q[i]] + 1; q.push(j); }
     }
-    for (const r of g.regions) {
-      if (!r.port || !r.seas.some((z) => d[z] > 0)) continue;
-      if (r.ctrl !== e && !(allied(g, e, r.ctrl) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== 'fort'))) continue;
-      for (const z of r.seas) if (d[z] > 0 && d[z] < best) best = d[z];
+    for (const r of harbours) {
+      let far = Infinity;
+      for (const z of r.seas) if (d[z] > 0 && d[z] < far) far = d[z];
+      if (far >= best || (r.ctrl !== e && !(allied(g, e, r.ctrl) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== 'fort')))) continue;
+      best = far;
     }
+    if (best <= 1) return best;
   }
   return best;
 }

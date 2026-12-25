@@ -1933,6 +1933,13 @@ export interface CrossingAccount {
   skyWon: number | null;
   lines: TicketLine[];
   helps: CrossingHelp[];
+  /**
+   * Where the invader's fleets within reach already patrol the worst sea and danger is left: that waiting alone will
+   * not make the crossing safer. (The playtest of the Pacific's three rules, 25 December 2026, D: off Honshu the
+   * danger stood at 17 to 22 in 100 for ten months with every American fleet on patrol there, the card kept its
+   * silence, and the player's carriers fell from six to one while he waited.) Absent otherwise.
+   */
+  spent?: string;
   /** Once ashore: whether the sea behind the beach could be kept open. */
   hold: SeaHold;
 }
@@ -2229,7 +2236,13 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
       tell('all', 'All of these together', helps.some((h) => h.id === 'sky') ? withSky(g, to.id, nat, rest) : rest());
     }
   }
-  return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst.z, skyWon, lines, helps, hold: seaHold(g, nat, path, to) };
+  // (Said only where it is so: a fleet of his with ships of the line is at sea there, none within reach is anywhere
+  // else, and the card has just offered no fleet to send. From the share the card calls a crossing with some risk.)
+  const spent = risk > 0.005 && !helps.some((h) => h.id === 'sea' || h.id === 'all')
+    && fleetsOf(g, nat).some((f) => surfaceShips(f) > 0 && !inPassage(f) && f.zone === worst.z && atSea(f))
+    && !fleetsOf(g, nat).some((f) => surfaceShips(f) > 0 && !inPassage(f) && !(f.zone === worst.z && atSea(f)) && fleetReach(g, f).includes(worst.z))
+    ? `Your fleets within reach already patrol ${seaWhat(name(worst.z))}. Waiting alone will not make this crossing safer; a way by another sea may be.` : undefined;
+  return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst.z, skyWon, lines, helps, ...(spent ? { spent } : {}), hold: seaHold(g, nat, path, to) };
 }
 
 /** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. (`account`: the crossing's own lines too, for a card that shows them; a list of many shores does without.) */

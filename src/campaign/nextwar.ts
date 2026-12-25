@@ -84,3 +84,17 @@ export function idleOver(g: Game, nat: string, won: 'atlantic' | 'pacific'): Cor
   const quay = (c: Corps): number => (g.regions[c.reg].port ? 0 : 1);
   return out.sort((a, b) => quay(a) - quay(b) || b.divs * b.str - a.divs * a.str || a.id - b.id);
 }
+
+/**
+ * The warning a player gets when an enemy's army of a war that is won boards ship for his own (the playtest of the
+ * Pacific's three rules, 25 December 2026, finding C: Japan's player learnt it from one line deep in a long report,
+ * while America's divisions in Asia went from 6 to 27 in three months). It says about how large the army over there
+ * is, to the nearest five divisions, as the world's papers have it once a great war has ended, and when the first of
+ * it can land. Words only.
+ */
+export function nextWarWarns(g: Game, nat: string, won: 'atlantic' | 'pacific', idle: Corps[]): string {
+  const divs = Math.round(idle.reduce((s, c) => s + c.divs * c.str, 0) / 5) * 5;
+  const from = won === 'atlantic' ? 'Europe' : 'the Pacific', to = won === 'atlantic' ? 'the Pacific' : 'Europe';
+  const months = NEXTWAR.months === 2 ? 'two months' : `${NEXTWAR.months} months`;
+  return `With the war in ${from} won, the ${g.nations[nat].adj} armies there are boarding ship for ${to}: ${divs >= 5 ? `about ${divs} divisions in all` : 'a few divisions in all'}. The first can land in ${months}, and more will follow each month as troopships come free.`;
+}

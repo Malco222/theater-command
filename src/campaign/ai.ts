@@ -23,7 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
-import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand, seaRisk } from './navy';
+import { NAVY, canSailTo, canShip, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand, seaRisk } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { cratesLeft, cratesSailed } from './cratedair';
@@ -34,7 +34,9 @@ import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, homeGuard, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
-import { NEXTWAR, idleOver, nextWarOn, wonOcean } from './nextwar';
+import { NEXTWAR, idleOver, nextWarOn, nextWarWarns, wonOcean } from './nextwar';
+import { isleKeepOn } from './islekeep';
+import { keptBack, shortIsles } from './heldisles';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { landingsOn, noteSea, noteShores, notesShores, swornShores } from './pledges';
 import { hitBackWatch } from './hitback';
@@ -64,7 +66,7 @@ import { STAFF_FOG, eyesKept, genericDiv, reckonSeen, staffEye, staffEyesKept, s
 import { helpAsks, helpTold, openingLanded, openingTold, standsBy } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, byLorry, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fedNextMonth, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
-  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
+  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, warning, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
 import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
@@ -2821,6 +2823,41 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
   }
   for (const cs of quays.values()) cs.sort((a, b) => atkPower(g, a) - atkPower(g, b) || a.id - b.id);
   const taken = (cs: Corps[]): void => { for (const at of quays.values()) for (const c of cs) { const i = at.indexOf(c); if (i >= 0) at.splice(i, 1); } };
+  // (Release 2, islekeep.ts, behind its switch: the ships take nobody from an island its side took in this war beyond
+  // what leaves a guard the enemy must stop for, heldisles.ts. The landings, the aims and the bringing up all read `quays`.
+  // And an island of its own that stands short of that guard is relieved before anybody lands anywhere: one corps a
+  // month to each, the weakest free corps the ships can bring this month that makes up what is short or, failing one,
+  // the strongest they can bring (navy.ts canShip: a way open to the troopships, a month's sailing at most), within
+  // the floor at home every departure respects. `guards` names the corps kept, by harbour, for whoever tells an ally
+  // why a force did not sail: empty with the switch off.)
+  const guards = new Map<number, Corps[]>();
+  if (isleKeepOn(g)) {
+    const eye = eyeOf(g, nat);
+    for (const [id, cs] of quays) {
+      const kept = keptBack(g, nat, g.regions[id], cs, eye);
+      if (!kept.size) continue;
+      guards.set(id, [...kept]);
+      quays.set(id, cs.filter((c) => !kept.has(c)));
+      if (hopWatch.tell) for (const c of kept) hopWatch.tell({ nat, kind: 'aside', to: g.regions[id], from: g.regions[id], force: [c], why: 'the island\'s guard' });
+    }
+    const size = (c: Corps): number => c.divs * c.str;
+    for (const { r, short } of shortIsles(g, nat, eye)) {
+      if (liftLeft(g, nat) < 1) break;
+      const free: Corps[] = [];
+      for (const [id, cs] of quays) if (id !== r.id && !(leavesHome(g, nat, g.regions[id]) && mayLeave(g, nat) < 1)) for (const c of cs) if (g.flags[`st:hopUp:${c.id}`] === undefined) free.push(c);
+      // (Of the corps the ships can bring this month, one that makes up what is short before one that does not: the
+      // weakest that does, or the strongest that does not.)
+      const does = (c: Corps): boolean => size(c) >= short - 1e-9;
+      const order = free.filter((c) => canShip(g, c, r)).sort((a, b) => Number(does(b)) - Number(does(a)) || (does(a) ? size(a) - size(b) : size(b) - size(a)) || a.id - b.id);
+      for (const c of order) {
+        const from = g.regions[c.reg];
+        if (!shipMove(g, c, r)) continue;
+        taken([c]);
+        hopWatch.tell?.({ nat, kind: 'bring', to: r, from, force: [c], why: 'relief' });
+        break;
+      }
+    }
+  }
   const most = (q: Region, have: number): number => Math.min(have, cap, leavesHome(g, nat, q) ? mayLeave(g, nat) : Infinity);
   // What fights on a shore (rider b614 to ruling 234, (2): the odds count every defender): the corps in the field and,
   // where nobody stands in the field, the town itself, its garrison and its guard. An empty shore is one with nothing
@@ -3497,6 +3534,8 @@ function toTheNextWar(g: Game, nat: string, most: number): number {
     g.flags[`nw:${nat}`] = g.turn;
     const n = g.nations[nat];
     headline(g, 'event', `With the war in ${won === 'atlantic' ? 'Europe' : 'the Pacific'} won, ${n.adj} armies there board ship for ${won === 'atlantic' ? 'the Pacific' : 'Europe'}.`, nat, here.id);
+    // (And a player still at war with that country gets a warning of his own, on the month's card: nextwar.ts.)
+    if (g.human && g.human !== nat && atWar(g, nat, g.human)) warning(g, 'An army is on its way', nextWarWarns(g, nat, won, idle), g.human, undefined, nat);
   }
   return sent;
 }
