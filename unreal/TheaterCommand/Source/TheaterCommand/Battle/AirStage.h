@@ -29,7 +29,11 @@ class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
-namespace ShipCrew { struct Plan; }
+namespace ShipCrew
+{
+	struct GunHand;
+	struct Plan;
+}
 namespace AirGround
 {
 	struct Drawn;
@@ -407,6 +411,8 @@ public:
 	void CrewGunFires(int32 Id, int32 Gun);
 	/** How many living men stand at it: 0 where they are hit, at a fire or leaving her. 1 on a ship without a living crew. */
 	int32 CrewAtGun(int32 Id, int32 Gun) const;
+	/** Where they stand and which way they face now, in her own frame: only those who are at that gun. False: not known. */
+	bool CrewStandsAtGun(int32 Id, int32 Gun, std::vector<ShipCrew::GunHand>& Out) const;
 	/** Where her men stand at her rail on Side (1 starboard, -1 port) now, metres ahead of amidships. False: not known. */
 	bool CrewAtRail(int32 Id, int32 Side, std::vector<double>& Out) const;
 	/** Her men leave her from now; bQuick: she has not a minute. Over: how many the scene will send over her side in all; those

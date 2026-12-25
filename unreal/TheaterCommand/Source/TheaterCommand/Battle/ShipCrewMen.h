@@ -55,6 +55,8 @@ namespace ShipCrew
 		Plunge,   // into the water and up again (his root on the sea's face, here and in the next two)
 		Swim,
 		Tread,
+		Sidle,    // at the shoulder rests of a gun that turns: a step to his right as he goes round with her (backward: to his left)
+		SidleLow, // the same, crouched under a gun that points high, looking up along her
 		Count
 	};
 	constexpr int Moves = static_cast<int>(Move::Count);
@@ -64,6 +66,8 @@ namespace ShipCrew
 	bool Loops(Move What);
 	/** How fast it carries him, metres a second (walks and runs); 0 for one who stands. */
 	double PaceOf(Move What);
+	/** How far aside a man goes in one round of Sidle. */
+	constexpr double SidleStep = 0.30;
 	/** Its poses in the bank: the first, and how many. */
 	int FirstPose(Move What);
 	int PosesOf(Move What);

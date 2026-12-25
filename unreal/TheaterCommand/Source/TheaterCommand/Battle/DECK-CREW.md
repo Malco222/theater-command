@@ -17,6 +17,15 @@ The ship modeller stood 8 to 328 figures on every finer ship (4,285 on the 44), 
 
 **Which gun.** Each post in a crew file says which light gun it is of (`gun`, the N of the model's socket `aa.N`), found by `stations.cpp` from where the man stands: 0.4 to 5.2 m behind the muzzle, no more than 2.2 m to its side, below it, facing much as it does. All light guns of the 44 ships have a crew but six of `Cruiser_SOV`'s 20. `AAirStage::LightGunAt`, which gives every burst of tracer a real gun, tells the crew (`CrewGunFires`), and asks how many men still stand there (`CrewAtGun`), so that a gun whose men are down is taken last. A ship never told of a gun (the row for the light guns' streams off) has all her gunners work while she fires, as before.
 
+**At a gun that turns** (rows `seagunsturn`, `flyShipGunsTurn`; `SEA-STRUCK.md`, "The guns turn"). `AAirStage::LightGunPose` says each frame how a gun drawn as a piece of its own lies; `Crew::Lay` takes that and the crew goes with her:
+- whoever sits on her or stands on her platform is carried with her exactly (1,254 men);
+- the man at an Oerlikon's shoulder rests goes round as she goes, by side-steps a third of a metre long, and gets down under her as she points above 26 degrees;
+- the rest (loaders, the gun captain) stay where they are until she is a quarter to four fifths of a metre round from them, then walk after her, or run where she is far ahead.
+
+How far round each has room is in his crew file (`goes`): every ten degrees, how often 15 cm nearer to her he has to step to clear a tub's wall, a locker or a guard rail, or that there is no room. 143 of the 775 who go on foot cannot go all the way; such a man stops at the end of his ground and waits there with his clip. Where that man is her gunner (22 guns on 8 ships), `CrewAtGun` answers 0 while she points where he cannot follow, so another gun fires.
+
+A gun that has leapt more than 20 degrees since the last picture (a film's cut) has her crew about her at once, also when the stage lays its ships twice in one picture with the clock unchanged. `AAirStage::CrewStandsAtGun` tells whoever films a gun where each of its men stands now, how he faces and how high his eyes are.
+
 **Near the eye.** The men who stand tallest in the picture are drawn in real cloth: a draped jumper and trousers, a sewn life jacket of their navy's kind with its tapes, a hat or a helmet, and one of eight faces with skin, brows and hair. It is what the ground battle's soldiers near the camera wear (`LAND-CLOTH.md`'s ink and file), made for six navies by `Tools/battle_units/cloth_men/sailors.py`. From about 25 to 40 m on by the lens a man is under 50 points tall and drawn as before; no difference shows there. Loose sleeves and a life jacket are thicker than the plain body, so in every move but sitting, climbing and swimming the arms stand a little out from the sides (`ShipCrewMen.cpp`, `ArmsOut`), for the plain men too: the one changes to the other without a jump. What a man holds (a clip, a hose's nozzle, glasses) stays the plain body's. While a navy's file is still being read, or if it or its ink is missing, her men stay plain and the log says so.
 
 **His own camera.** In a sea battle he commands, the wheel stopped 40 m from what he looks at, where a man is some 75 points tall and has no face. Turned on there while he looks at a ship with a living crew, it now brings him alongside her (`SeaDeckEye`, `SeaLiveEye::Keeper`): like a cameraman in a boat that keeps station on her, 20 m off to begin with, 7 m at the nearest, where a man is a third to two thirds of the picture tall. He looks along her deck from a slant, not square at her plating, and a wall round everything of hers, smooth enough to slide along, keeps him a metre off her. The page for his hands is `SEA-LIVE.md`.
@@ -31,11 +40,11 @@ All of it is looks. Which ship is struck or lost, and how many men are in the wa
 
 | File | What |
 | --- | --- |
-| `Content/Models/Ships/Crew/<Name>.json` | Every man's post and the guard rails, read off the near form by `Tools/ship_crew/stations.cpp`, and where at those rails and on the deck behind them a man has no room by her steel (`steel.h`): the game knows her decks by half metres only, off her middle form, and would stand men in the walls of gun tubs. After a change to a finer ship, or to the way places are laid along a rail (`LayRail`): run it again. |
+| `Content/Models/Ships/Crew/<Name>.json` | Every man's post and the guard rails, read off the near form by `Tools/ship_crew/stations.cpp`, and where at those rails and on the deck behind them a man has no room by her steel (`steel.h`), and how far round his gun each man can go (`goes`, `mounts`; the guns' measures are `Ships/Mounts/<Name>.json`): the game knows her decks by half metres only, off her middle form, and would stand men in the walls of gun tubs. After a change to a finer ship or her mounts' file, or to the way places are laid along a rail (`LayRail`): run it again. `Content/Data/SeaAboard.json` is then old too (`Tools/sea_aboard/bake.sh`). |
 | `ShipCrewCore` | One crew from frame to frame (no engine). |
-| `ShipCrewMen` | The sailor's 31 moves, 454 poses, and the rig they are made on (no engine). |
+| `ShipCrewMen` | The sailor's 33 moves, 486 poses, and the rig they are made on (no engine). |
 | `ShipCrewFleet` | Which ships' men are seen, how finely, and where each stands in the scene (no engine). |
-| `ShipCrewCloth` | A navy's dressed sailor in all 454 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
+| `ShipCrewCloth` | A navy's dressed sailor in all 486 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
 | `ShipCrewDress` | Their drawing: file read and laid out beside the game, one mesh made a frame, instanced on `M_LandCloth`. |
 | `Content/Models/Soldiers/Cloth/soldier_<NAVY>_sailor.json`, `T_Cloth_<NAVY>_sailor_*` | The dressed sailor and his pictures. The pictures come in only when their ink is made again: `TC_REBUILD=M_LandCloth`. |
 | `ShipCrew` | The drawing: one pose picture a body and size, instanced meshes on `M_LandCrowd`, hoses and ropes as rods, a hose's water as many thin ones: threads that part, lumps and drops (`ShipCrew::Stream`). |
@@ -56,7 +65,7 @@ In the cloud, one frame of some fifteen ships before the eye takes 0.07 to 0.18 
 
 ## The tests
 
-`Tools/ship_crew/run.sh`, both compilers and the address checker: the crew files against the ships, every man of all 44 ships through a battle (on a deck, no leaps, no man stuck), that nobody who goes over falls through a deck of hers, stands on a ledge of her side to do it, or (but for a man in 25) waits inside another, that the loaders at the gun that fires work and the others wait, the picking of who is drawn, every navy's dressed sailor in every pose against the plain one (no farther out than 0.2 m) and who is drawn so in a crowd of 140, and the show's jumpers leaving by the side the crew gathers at. `Tools/ship_fine/run.sh` holds the leaving out of the figures. Not held anywhere in the cloud: `ShipCrew.cpp`, `ShipCrewDress.cpp`, `StraightMesh.cpp`, `AirStageCrew.cpp` and the scenes' calls, which need Unreal.
+`Tools/ship_crew/run.sh`, both compilers and the address checker: the crew files against the ships, every man of all 44 ships through a battle (on a deck, no leaps, no man stuck), that nobody who goes over falls through a deck of hers, stands on a ledge of her side to do it, or (but for a man in 25) waits inside another, that the loaders at the gun that fires work and the others wait, that with every light gun swinging to and fro for half a minute each man on a gun is where it has taken him, the gunner at his rests, the loaders about her and nobody inside her or outside a guard rail, the picking of who is drawn, every navy's dressed sailor in every pose against the plain one (no farther out than 0.2 m) and who is drawn so in a crowd of 140, and the show's jumpers leaving by the side the crew gathers at. `Tools/ship_fine/run.sh` holds the leaving out of the figures. Not held anywhere in the cloud: `ShipCrew.cpp`, `ShipCrewDress.cpp`, `StraightMesh.cpp`, `AirStageCrew.cpp` and the scenes' calls, which need Unreal.
 
 `deck_eye_test.cpp` (in the same run) flies the camera beside every one of the 44 ships while she rolls and turns and his hands are thrown about: never nearer to her than its wall, no jolt, men in the picture where he begins. `Tools/sea_live/run.sh` plays whole battles with it (the manner `deck`): in and out by the wheel, past other ships, as she is struck.
 
@@ -74,6 +83,7 @@ Right:
 - pictures 03 to 06 and 09 to 11 stand close beside a deck, 04 and 10 with men a third of the picture tall or more, none of them inside a hull or with the sea racing by;
 - with the camera at a gun, 5 to 15 m off, the men have woven cloth, tied life jackets, hats and faces, no two neighbours the same; going out past 40 m nobody seen to change;
 - one gun of a row fires: the men at it hand it clips, those at the next stand and wait;
+- with the turning guns on too, a gun that follows a plane takes the men in its seats with it, the man at an Oerlikon's rests steps round behind it with his hands on it, and the loaders come after; as the film cuts to a gun its men are already about it;
 - the log says "a living crew on every finer ship's deck" and, for each navy, "Ships' crews: the ... sailor read and posed".
 
 Wrong, and the row stays off:

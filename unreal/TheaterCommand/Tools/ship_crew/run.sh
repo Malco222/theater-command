@@ -37,12 +37,12 @@ Each()
 }
 for CXX in ${SHIP_CREW_COMPILERS:-g++ clang++}; do
   JOBS=()
-  $CXX "${FLAGS[@]}" -O2 "$HERE/ship_crew_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/crew_$CXX" & JOBS+=($!)
+  $CXX "${FLAGS[@]}" -O2 "$HERE/ship_crew_test.cpp" "$B/ShipGunMounts.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/crew_$CXX" & JOBS+=($!)
   $CXX "${FLAGS[@]}" -O2 "$HERE/ship_crew_fleet_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/fleet_$CXX" & JOBS+=($!)
   $CXX "${FLAGS[@]}" -O2 "$HERE/ship_crew_cloth_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/cloth_$CXX" & JOBS+=($!)
   $CXX "${FLAGS[@]}" -O2 "$HERE/deck_eye_test.cpp" "$B/SeaDeckEye.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/eye_$CXX" & JOBS+=($!)
   $CXX "${FLAGS[@]}" -O2 "$HERE/crew_show_test.cpp" "${SHOW[@]}" -o "$OUT/show_$CXX" & JOBS+=($!)
-  $CXX "${FLAGS[@]}" -O2 "$HERE/stations.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/stations_$CXX" & JOBS+=($!)
+  $CXX "${FLAGS[@]}" -O2 "$HERE/stations.cpp" "$B/ShipGunMounts.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/stations_$CXX" & JOBS+=($!)
   Wait "${JOBS[@]}"
   [ "$STATUS" -eq 0 ] || { echo "ship_crew: does not build with $CXX"; exit 1; }
   echo "== stations, $CXX"
@@ -65,7 +65,7 @@ if [ "${SHIP_CREW_CHECKERS:-1}" = 1 ]; then
   CHECK=(g++ "${FLAGS[@]}" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)
   FEW=(Destroyer_USA Submarine Freighter Akagi Battleship_UK)
   JOBS=()
-  "${CHECK[@]}" "$HERE/ship_crew_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/crew_checked" & JOBS+=($!)
+  "${CHECK[@]}" "$HERE/ship_crew_test.cpp" "$B/ShipGunMounts.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/crew_checked" & JOBS+=($!)
   "${CHECK[@]}" "$HERE/ship_crew_fleet_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/fleet_checked" & JOBS+=($!)
   "${CHECK[@]}" "$HERE/ship_crew_cloth_test.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/cloth_checked" & JOBS+=($!)
   "${CHECK[@]}" "$HERE/deck_eye_test.cpp" "$B/SeaDeckEye.cpp" "${MEN[@]}" "${SHIP[@]}" -lz -lpthread -o "$OUT/eye_checked" & JOBS+=($!)

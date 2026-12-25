@@ -165,6 +165,12 @@ int32 AAirStage::CrewAtGun(int32 Id, int32 Gun) const
 	return Ship && Ship->bCrew && Crews.IsValid() ? Crews->Men().Serves(Id, Gun) : 1;
 }
 
+bool AAirStage::CrewStandsAtGun(int32 Id, int32 Gun, std::vector<ShipCrew::GunHand>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().AtGun(Id, Gun, Out);
+}
+
 bool AAirStage::CrewAtRail(int32 Id, int32 Side, std::vector<double>& Out) const
 {
 	const FShip* Ship = Ships.Find(Id);
@@ -381,6 +387,21 @@ void AAirStage::ShowCrews(double Now)
 				const FVector Pivot = Gun.Mount->GetRelativeLocation() / U;
 				House.Pivot = { -Pivot.X, -Pivot.Y, Pivot.Z };
 				House.Turn = FMath::DegreesToRadians(Gun.Mount->GetRelativeRotation().Yaw);
+			}
+		}
+		// (her light guns that turn: their men go round with them)
+		if (const ShipCrew::Plan* Plan = Ship.GunsTurn.IsValid() ? Crews->PlanOf(Ship.FineName) : nullptr)
+		{
+			for (const ShipCrew::Turner& Gun : Plan->Turning)
+			{
+				ShipCrew::Laid Laid;
+				Laid.N = Gun.N;
+				FVector2D Axis;
+				FVector Trunnions;
+				if (LightGunPose(Id, Gun.N, Laid.Turn, Laid.Raise, Axis, Trunnions))
+				{
+					How.Guns.push_back(Laid);
+				}
 			}
 		}
 		Men.Lies(Id, How);

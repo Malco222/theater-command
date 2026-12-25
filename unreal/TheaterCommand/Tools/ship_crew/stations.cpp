@@ -15,6 +15,7 @@
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
+#include "Battle/ShipGunMounts.h"
 #include "steel.h"
 
 #include <zlib.h>
@@ -121,9 +122,129 @@ namespace
 		return Best;
 	}
 
+	/** A man as her modeller stood him. */
+	struct Figure
+	{
+		V3 Sole, Ahead;
+		double Seat = 1.0;         // his hips over his soles
+		std::string Does, Wears, Holds, Goes;
+		bool bVest = false;
+		int Group = 0, Gun = 0;
+		size_t First = 0, Many = 0; // his points
+	};
+	bool Has(const ShipGunMounts::Runs& Runs, size_t Point)
+	{
+		return std::any_of(Runs.begin(), Runs.end(), [Point](const std::pair<uint32_t, uint32_t>& R) { return Point >= R.first && Point < static_cast<size_t>(R.first) + R.second; });
+	}
+	/** A man whose head her modeller stood through a deck over him (the galleries of a carrier): to the nearest place clear of
+	 * it, round the gun he serves, or, where he has none, straight out toward her side. One at a gun that does not turn stays,
+	 * hidden behind her as he is, rather than stand before her muzzle; so does a lookout in his hatch. */
+	void FromUnder(std::vector<Figure>& Men, size_t Which, const ShipGunMounts::File& Mounts, const ShipCrewSteel::Steel& Hers)
+	{
+		Figure& Him = Men[Which];
+		const ShipCrew::Place Now { Him.Sole.X, Him.Sole.Y, Him.Sole.Z };
+		const auto Mount = std::find_if(Mounts.Mounts.begin(), Mounts.Mounts.end(), [&Him](const ShipGunMounts::Mount& M) { return M.N == Him.Gun; });
+		const bool bRound = Him.Gun > 0 && Mount != Mounts.Mounts.end(), bOn = bRound && Hers.On(Now, Him.Gun);
+		if (Him.Seat < 0.70 || (!bRound && (Him.Gun > 0 || Him.Does == "look")) || !Hers.Low(Now, Him.Gun)) return;
+		for (int K = 1; K <= (bRound ? 48 : 16); ++K)
+		{
+			// (ten degrees at a time to either side, not before the muzzles, and at each a little nearer or farther)
+			const double Turn = bRound ? (K / 2 % 2 == 0 ? 1.0 : -1.0) * 10.0 * (K / 4 + 1) / 57.29577951308232 : 0.0;
+			const double By = bRound ? (K % 2 == 0 ? 1.0 : 0.85) : 0.0, C = std::cos(Turn), S = std::sin(Turn);
+			ShipCrew::Place To { Now.X, Now.Y + (Now.Y > 0.0 ? 0.15 : -0.15) * K, Now.Z };
+			if (bRound)
+			{
+				const double X = Now.X - Mount->AxisFore, Y = Now.Y - Mount->AxisRight;
+				To = { Mount->AxisFore + By * (X * C - Y * S), Mount->AxisRight + By * (X * S + Y * C), Now.Z };
+				if (std::cos(std::atan2(To.Y - Mount->AxisRight, To.X - Mount->AxisFore) - Mount->Bearing / 57.29577951308232) > 0.3) continue;
+			}
+			double Z = 0.0;
+			if (!Hers.Room(To, 1, false, Z, bOn ? 0 : Him.Gun)) continue;
+			if (std::any_of(Men.begin(), Men.end(), [&](const Figure& O) { return &O != &Him && std::hypot(O.Sole.X - To.X, O.Sole.Y - To.Y) < 0.55 && std::fabs(O.Sole.Z - To.Z) < 1.5; })) continue;
+			Him.Sole = { To.X, To.Y, Z };
+			Him.Ahead = { Him.Ahead.X * C - Him.Ahead.Y * S, Him.Ahead.X * S + Him.Ahead.Y * C, 0.0 };
+			return;
+		}
+	}
+
+	/** How he goes with his gun as she turns (Figure::Goes, and her file's word): "with" where he is on her; else by the way
+	 * she has turned from how she was built, every ten degrees to starboard, how many times 15 cm nearer to her he has to step
+	 * there to have room, x where he cannot come. Nothing where he does not serve a gun that turns. */
+	std::string GoesWith(const Figure& Him, const ShipGunMounts::File& Mounts, const ShipCrewSteel::Steel& Hers)
+	{
+		const auto Mount = std::find_if(Mounts.Mounts.begin(), Mounts.Mounts.end(), [&Him](const ShipGunMounts::Mount& M) { return M.N == Him.Gun; });
+		if (Him.Gun <= 0 || Mount == Mounts.Mounts.end()) return "";
+		const double X = Him.Sole.X - Mount->AxisFore, Y = Him.Sole.Y - Mount->AxisRight, Off = std::hypot(X, Y);
+		const bool bHers = Has(Mount->Turns, Him.First);
+		if (!bHers && Off > 2.6) return "";
+		if (Him.Seat < 0.70 || Hers.On({ Him.Sole.X, Him.Sole.Y, Him.Sole.Z }, Mount->N)) return "with";
+		auto Clear = [&](double Round, double Step)
+		{
+			const double A = Round / 57.29577951308232, C = std::cos(A), S = std::sin(A);
+			// (the man at her shoulder rests comes in 18 cm under her as she points up: Crew::Stood)
+			for (const double In : { 0.0, Him.Does == "gun" ? 0.18 : 0.0 })
+			{
+				const double By = std::min(1.0, std::max(Off - 0.15 * Step - In, std::min(0.62, Off - 0.15 * Step)) / Off);
+				const ShipCrew::Place To { Mount->AxisFore + By * (X * C - Y * S), Mount->AxisRight + By * (X * S + Y * C), Him.Sole.Z };
+				double Z = 0.0;
+				if (!Hers.Room(To, 1, false, Z, Mount->N) || std::fabs(Z - To.Z) > 0.15 || Hers.Touches(To, 0.16, Mount->N)) return false;
+			}
+			return true;
+		};
+		// (room there, and a hand's breadth to either side)
+		auto Has = [&](int At, int Step) { return (Step == 0 || Off - 0.15 * Step >= 0.62) && Clear(At * 10.0, Step) && Clear(At * 10.0 + 3.4, Step) && Clear(At * 10.0 - 3.4, Step); };
+		std::string Out(36, 'x');
+		Out[0] = '0';
+		for (const int Way : { 1, -1 })
+		{
+			for (int K = 1; K < 36; ++K)
+			{
+				const int At = Way > 0 ? K : 36 - K;
+				if (Out[static_cast<size_t>(At)] != 'x') break;
+				int Step = 0;
+				while (Step <= 4 && !Has(At, Step)) ++Step;
+				if (Step > 4) break;
+				Out[static_cast<size_t>(At)] = static_cast<char>('0' + Step);
+			}
+		}
+		// (and no more than a hand nearer from one place to the next, where he can come in earlier)
+		for (int Pass = 0; Pass < 4; ++Pass)
+		{
+			for (int At = 1; At < 36; ++At)
+			{
+				char& Here = Out[static_cast<size_t>(At)];
+				const char Beside = std::max(Out[static_cast<size_t>(At - 1)] == 'x' ? '0' : Out[static_cast<size_t>(At - 1)], Out[static_cast<size_t>((At + 1) % 36)] == 'x' ? '0' : Out[static_cast<size_t>((At + 1) % 36)]);
+				if (Here != 'x' && Beside > Here + 1 && Has(At, Beside - '1')) Here = static_cast<char>(Beside - 1);
+			}
+		}
+		// (between two of them he is as much nearer as he is on his way from the one to the other)
+		for (int At = 0; At < 36; ++At)
+		{
+			char &A = Out[static_cast<size_t>(At)], &B = Out[static_cast<size_t>((At + 1) % 36)];
+			auto Between = [&](int Sa, int Sb)
+			{
+				for (double On = 0.125; On < 1.0; On += 0.125)
+				{
+					if (!Clear((At + On) * 10.0, Sa + On * (Sb - Sa))) return false;
+				}
+				return true;
+			};
+			if (A == 'x' || B == 'x' || Between(A - '0', B - '0')) continue;
+			for (const int More : { 1, 2, 3 })
+			{
+				const int Sa = A - '0' + (At > 0 ? More & 1 : 0), Sb = B - '0' + (At < 35 ? More >> 1 : 0);
+				if (std::max(Sa, Sb) > 5 || !Between(Sa, Sb) || !Has(At, Sa) || !Has((At + 1) % 36, Sb)) continue;
+				A = static_cast<char>('0' + Sa);
+				B = static_cast<char>('0' + Sb);
+				break;
+			}
+		}
+		return Out;
+	}
+
 	/** Her file's words on the places at her rails and the deck behind them: where no man has room, by her near form's steel.
 	 * Json: her file without them. */
-	bool Aside(const std::string& From, const std::string& Name, const std::string& Json, ShipFineCore::Mesh& Near, std::string& Out)
+	bool Aside(const std::string& From, const std::string& Name, const std::string& Json, const ShipCrewSteel::Steel& Hers, std::string& Out)
 	{
 		ShipFineCore::Mesh Mid;
 		ShipCrew::Plan P;
@@ -133,10 +254,6 @@ namespace
 			std::printf("%s: no middle form, or no plan %s\n", Name.c_str(), Error.c_str());
 			return false;
 		}
-		std::vector<std::pair<uint32_t, uint32_t>> Figures;
-		for (const ShipCrew::Post& M : P.Posts) Figures.emplace_back(M.FirstPoint, M.Points);
-		ShipFineCore::LeaveOut(Near, Figures);
-		const ShipCrewSteel::Steel Hers(Near);
 		char Line[120];
 		Out = "\"aside\": {";
 		for (const int S : { 0, 1 })
@@ -223,6 +340,13 @@ namespace
 			std::printf("%s: cannot be read\n", Name.c_str());
 			return false;
 		}
+		ShipGunMounts::File Mounts;
+		const std::vector<uint8_t> Measured = Whole(From + "/../Mounts/" + Name + ".json");
+		if (!ShipGunMounts::Read(std::string(Measured.begin(), Measured.end()), Mounts) || Mounts.Near != M.Points)
+		{
+			std::printf("%s: no measure of her gun mounts, or of another model (tools/battle-models/gunmounts.py)\n", Name.c_str());
+			return false;
+		}
 		std::vector<std::string> Paints;
 		for (const LandJson::Json& P : Head["paint_names"].Items) Paints.push_back(P.Str());
 		std::vector<int> Group(M.Points, 0);
@@ -260,8 +384,8 @@ namespace
 			}
 		}
 		const std::vector<LightGun> Guns = LightGuns(Head);
-		std::string Men;
-		size_t Count = 0, Broken = 0, AtGuns = 0;
+		std::vector<Figure> Men;
+		size_t Broken = 0;
 		for (size_t Q = 0; Q < Heads.size(); ++Q)
 		{
 			const size_t H = Heads[Q], Trunk = H - 2, Stop = Q + 1 < Heads.size() ? Heads[Q + 1] - 2 : Runs.size();
@@ -282,7 +406,10 @@ namespace
 				continue;
 			}
 			const char* Holds = "";
-			if (Last + 1 < Stop && Is(Last + 1, { "ammo", "gunmetal", "brass" }) && Apart(Runs[Last + 1].Mid, Runs[H - 1].Mid) < 0.75)
+			// (before his chest, or in his hands over his head)
+			const V3 &HandA = Runs[Hands.empty() ? Arms[0] : Hands[0]].Mid, &HandB = Runs[Hands.size() > 1 ? Hands[1] : Arms[1]].Mid;
+			const V3 Between{ 0.5 * (HandA.X + HandB.X), 0.5 * (HandA.Y + HandB.Y), 0.5 * (HandA.Z + HandB.Z) };
+			if (Last + 1 < Stop && Is(Last + 1, { "ammo", "gunmetal", "brass" }) && (Apart(Runs[Last + 1].Mid, Runs[H - 1].Mid) < 0.75 || Apart(Runs[Last + 1].Mid, Between) < 0.45))
 			{
 				++Last;
 				Holds = Is(Last, { "gunmetal" }) ? "drum" : "round";
@@ -304,16 +431,20 @@ namespace
 			const V3 Foot = Feet.empty() ? V3() : Own(Runs[Feet[0]].Mid);
 			const bool bCap = Is(H + 1, { "flash" });
 			const char* Wears = Is(H + 1, { "helmet" }) ? "helmet" : bCap ? (Runs[H + 1].Top - Runs[H + 1].Low > 0.2 ? "hood" : "cap") : "bare";
-			const size_t P0 = Runs[First].First, P1 = Runs[Last].First + Runs[Last].Many;
-			const int Gun = GunOf(Guns, { Seat.X, Seat.Y, Sole }, Ahead);
-			const std::string Serves = Gun > 0 ? "\"gun\": " + std::to_string(Gun) + ", " : "";
-			AtGuns += Gun > 0 ? 1 : 0;
-			char Line[340];
-			std::snprintf(Line, sizeof(Line), "%s\n  {\"at\": [%.2f, %.2f, %.2f], \"yaw\": %.0f, \"does\": \"%s\", \"seat\": %.2f, \"wears\": \"%s\", \"vest\": %s, \"holds\": \"%s\", \"group\": %d, %s\"points\": [%zu, %zu]}",
-				Count > 0 ? "," : "", Seat.X, Seat.Y, Sole, std::atan2(Ahead.Y, Ahead.X) * 57.29577951308232, Does(Seat.Z - Sole, Foot.X, Hand[0], Hand[1]), Seat.Z - Sole, Wears, Is(H - 1, { "vest" }) ? "true" : "false", Holds,
-				Group[P0], Serves.c_str(), P0, P1 - P0);
-			Men += Line;
-			++Count;
+			Figure Him;
+			Him.Sole = { Seat.X, Seat.Y, Sole };
+			Him.Ahead = Ahead;
+			Him.Seat = Seat.Z - Sole;
+			Him.Does = Does(Him.Seat, Foot.X, Hand[0], Hand[1]);
+			Him.Wears = Wears;
+			Him.Holds = Holds;
+			Him.bVest = Is(H - 1, { "vest" });
+			Him.First = Runs[First].First;
+			Him.Many = Runs[Last].First + Runs[Last].Many - Him.First;
+			Him.Group = Group[Him.First];
+			Him.Gun = GunOf(Guns, Him.Sole, Ahead);
+			for (const ShipGunMounts::Mount& Of : Mounts.Mounts) Him.Gun = Has(Of.Turns, Him.First) ? Of.N : Him.Gun;
+			Men.push_back(Him);
 		}
 		// Her rails: the wires are painted as rope, the topmost about a metre over the deck beside it; of those abreast of one
 		// another the outermost counts.
@@ -351,16 +482,56 @@ namespace
 				Rails[S] += Line;
 			}
 		}
+		// What is left of her without them: the floor they stand on, and the way round their guns.
+		std::vector<std::pair<uint32_t, uint32_t>> Figures;
+		for (const Figure& Him : Men) Figures.emplace_back(static_cast<uint32_t>(Him.First), static_cast<uint32_t>(Him.Many));
+		ShipFineCore::LeaveOut(M, Figures);
+		std::vector<int> Owner(M.Points, 0);
+		for (const ShipGunMounts::Mount& Of : Mounts.Mounts)
+		{
+			for (const ShipGunMounts::Runs* R : { &Of.Turns, &Of.Lifts })
+			{
+				for (const std::pair<uint32_t, uint32_t>& Each : *R) std::fill_n(Owner.begin() + Each.first, Each.second, Of.N);
+			}
+		}
+		const ShipCrewSteel::Steel Hers(M, Owner);
+		std::string Lines;
+		size_t AtGuns = 0, Rides = 0, Walks = 0, Shut = 0;
+		for (Figure& Him : Men)
+		{
+			// (her modeller stood some a hand over the deck, at the height of the gun's platform beside them, or a hand in it)
+			double Z = 0.0;
+			if (Him.Seat >= 0.70 && Hers.Floor({ Him.Sole.X, Him.Sole.Y, Him.Sole.Z }, Z) && std::fabs(Z - Him.Sole.Z) < 0.35) Him.Sole.Z = Z;
+			FromUnder(Men, static_cast<size_t>(&Him - Men.data()), Mounts, Hers);
+			Him.Goes = GoesWith(Him, Mounts, Hers);
+			AtGuns += Him.Gun > 0 ? 1 : 0;
+			Rides += Him.Goes == "with" ? 1 : 0;
+			Walks += Him.Goes.size() == 36 ? 1 : 0;
+			Shut += Him.Goes.size() == 36 && Him.Goes.find('x') != std::string::npos ? 1 : 0;
+			char Line[400];
+			std::snprintf(Line, sizeof(Line), "%s\n  {\"at\": [%.2f, %.2f, %.2f], \"yaw\": %.0f, \"does\": \"%s\", \"seat\": %.2f, \"wears\": \"%s\", \"vest\": %s, \"holds\": \"%s\", \"group\": %d, %s%s\"points\": [%zu, %zu]}",
+				Lines.empty() ? "" : ",", Him.Sole.X, Him.Sole.Y, Him.Sole.Z, std::atan2(Him.Ahead.Y, Him.Ahead.X) * 57.29577951308232, Him.Does.c_str(), Him.Seat, Him.Wears.c_str(), Him.bVest ? "true" : "false", Him.Holds.c_str(),
+				Him.Group, Him.Gun > 0 ? ("\"gun\": " + std::to_string(Him.Gun) + ", ").c_str() : "", Him.Goes.empty() ? "" : ("\"goes\": \"" + Him.Goes + "\", ").c_str(), Him.First, Him.Many);
+			Lines += Line;
+		}
+		std::string Turning;
+		for (const ShipGunMounts::Mount& Of : Mounts.Mounts)
+		{
+			if (std::none_of(Men.begin(), Men.end(), [&Of](const Figure& Him) { return Him.Gun == Of.N && !Him.Goes.empty(); })) continue;
+			char Line[80];
+			std::snprintf(Line, sizeof(Line), "%s[%d, %.3f, %.3f, %.0f]", Turning.empty() ? "" : ", ", Of.N, Of.AxisFore, Of.AxisRight, Of.Lift);
+			Turning += Line;
+		}
 		std::ostringstream Text;
 		Text << "{\"name\": \"" << Name << "\", \"about\": \"Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; "
-			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; points, the figure's in her near form. Rails: places of the top wire, from forward aft. Aside: places the game lays there where a man has no room, and where he stands instead, if anywhere. Tight: cells of her deck near them without room for a man, by runs: free, not, free.\", \"near_points\": " << M.Points << ",\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Men << "\n]}\n";
-		std::printf("%-18s %3zu men, %zu of them at %zu light guns, %zu + %zu places of rail%s\n", Name.c_str(), Count, AtGuns, Guns.size(), static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
+			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; goes, how he goes with her as she turns: with, on her; or on his feet, by the way she has turned, every ten degrees to starboard, how often 15 cm nearer to her he steps to have room, x where he has none; points, the figure's in her near form. Rails: places of the top wire, from forward aft. Aside: places the game lays there where a man has no room, and where he stands instead, if anywhere. Tight: cells of her deck near them without room for a man, by runs: free, not, free. Mounts: a gun that turns: N, what she turns about (ahead, starboard), the degrees she was built pointing up.\", \"near_points\": " << M.Points << ",\n\"mounts\": [" << Turning << "],\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Lines << "\n]}\n";
+		std::printf("%-18s %3zu men, %zu of them at %zu light guns: %zu ride, %zu walk round (%zu not all the way); %zu + %zu places of rail%s\n", Name.c_str(), Men.size(), AtGuns, Guns.size(), Rides, Walks, Shut, static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
 		std::string Json = Text.str(), Words;
-		if (!Aside(From, Name, Json, M, Words)) return false;
+		if (!Aside(From, Name, Json, Hers, Words)) return false;
 		Json.insert(Json.find("\"men\": ["), Words);
 		std::ofstream File(Into + "/" + Name + ".json");
 		File << Json;
-		return File.good() && Count > 0;
+		return File.good() && !Men.empty();
 	}
 }
 

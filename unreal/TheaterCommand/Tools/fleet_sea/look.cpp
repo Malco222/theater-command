@@ -54,7 +54,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without, Flyer;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Flak, Water, Debris, Hits, Oil, Slick, Sky, SkyIs, Men, Swimmers, Without, Flyer, Laid;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -362,7 +362,8 @@ namespace
 	 * with "turns" those that turn (her file in Ships/Mounts, ShipGunMounts) laid on the plane as AAirStage::PickLightGun lays them.
 	 * They fire in bursts at a plane on the bearing "aim" off her bow, "foe" metres off and "rise" degrees up, that goes round
 	 * her "swing" degrees a second; or with "fly" flies straight at so many metres a second, "flyto" degrees off her bow and
-	 * "climb" down (below 0) or up a second, and is there at "flyat". Metres in her own frame: fore of her middle, right of her
+	 * "climb" down (below 0) or up a second, and is there at "flyat". With "laid=FILE" those that turn lie as it says (lines "N TURN
+	 * RAISE"; Tools/ship_crew/crew_moment writes them beside the men) and none fires. Metres in her own frame: fore of her middle, right of her
 	 * keel, up from the water. */
 	struct LightFire
 	{
@@ -413,6 +414,21 @@ namespace
 						}
 					}
 				}
+			}
+			if (!Ask.Laid.empty())
+			{
+				std::ifstream Told(Ask.Laid);
+				double Turn = 0.0, Raise = 0.0;
+				for (int N = 0; Told >> N >> Turn >> Raise;)
+				{
+					for (size_t K = 0; K < Lays.size(); ++K)
+					{
+						if (File.Mounts[K].N != N) { continue; }
+						Lays[K].Turn = Turn;
+						Lays[K].Raise = Raise;
+					}
+				}
+				return;
 			}
 			const double Long = Her.Long, Beam = Her.Beam, Deck = Ask.Of("aadeck", Long > 200.0 ? 12.0 : Long > 150.0 ? 9.0 : 6.0) + 1.5;
 			const double From = Ask.Of("aafrom", std::floor((Ends - Ask.Of("aafor", 6.0)) * 60.0) / 60.0); // (a film gives all its pictures one "aafrom")
@@ -610,6 +626,7 @@ int main(int Argc, char** Argv)
 		else if (Name == "swimmers") { Ask.Swimmers = Value; }
 		else if (Name == "flyer") { Ask.Flyer = Value; }
 		else if (Name == "without") { Ask.Without = Value; }
+		else if (Name == "laid") { Ask.Laid = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	const int Super = static_cast<int>(Ask.Of("super", 2)), Wide = static_cast<int>(Ask.Of("wide", 1280)) * Super, High = static_cast<int>(Ask.Of("high", 720)) * Super;
