@@ -41,7 +41,7 @@ end-month
 # YOUR CABINET ASKS, and its words whole: "The war cabinet asks whether our troops should enter Estonia, Latvia and
 # Lithuania. Estonia becomes part of your country, without a fight. Latvia becomes part of your country, without a
 # fight: Latvia and Courland. Lithuania becomes part of your country, without a fight. New corps would form: 8th Army
-# at Latvia and 11th Army at Lithuania, 3 divisions each. Finland may lean further toward the Axis in the months after,
+# in Latvia and 11th Army in Lithuania, 3 divisions each. Finland may lean further toward the Axis in the months after,
 # because of it." Under them: "Nothing happens unless you say so. Open your list: its row 2 QUESTIONS FROM YOUR
 # CABINET leads to your two answers." and at the foot one figure: "You would gain", "Estonia, Latvia and Lithuania".
 # This is the longest card of the three: check that no line is cut off and the foot's one figure does not look lost.
@@ -53,7 +53,7 @@ key	k
 close
 # 005: K. Must show the SECOND question's own card (before this version's last mend both banners would have shown the
 # first): "The war cabinet asks whether to demand Bessarabia and Bukovina from Romania. Bessarabia and Bukovina pass to
-# you from Romania, without a fight. New corps would form: 9th Army at Bessarabia, 3 divisions. Romania leans 35 points
+# you from Romania, without a fight. New corps would form: 9th Army in Bessarabia, 3 divisions. Romania leans 35 points
 # toward the Axis at once. Romania may lean further toward the Axis in the months after, because of it." and the foot
 # "You would gain", "Bessarabia and Bukovina"
 key	k
@@ -63,7 +63,7 @@ close
 # war cabinet asks two things of you." and the note "Nothing happens unless you say so. A question stands for as long
 # as it can be done, and one never answered is a no." Two entries, each with its lines and two buttons:
 #   - "Estonia, Latvia and Lithuania": four lines in green ("Estonia becomes part of your country, without a fight."
-#     and the three after it, the last "New corps would form: 8th Army at Latvia and 11th Army at Lithuania, 3
+#     and the three after it, the last "New corps would form: 8th Army in Latvia and 11th Army in Lithuania, 3
 #     divisions each.") and one in amber ("Finland may lean further toward the Axis in the months after, because of
 #     it.");
 #   - "Bessarabia and Bukovina": two lines in green and two in amber, the first amber one "Romania leans 35 points

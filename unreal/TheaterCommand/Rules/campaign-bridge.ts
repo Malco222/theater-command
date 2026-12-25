@@ -209,7 +209,7 @@ import { oddsWord } from '../../../src/campaign/seaplan';
 import { raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
-import { inOrAt, townName } from '../../../src/campaign/towns';
+import { inOrAt, placesSaid, townName } from '../../../src/campaign/towns';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
@@ -5164,6 +5164,20 @@ function lateMark(s: Game): MonthMark | null {
   try { return s.turn === 1 ? markOfRules(s) : markBackTo(s, s.turn); } catch { return null; }
 }
 
+/**
+ * What the month and the chief's list tell him, with every place as English says it: "in Lorraine", "on the Riviera"
+ * (towns.ts placesSaid), and "the Danzig Corridor" where a desk's line named it bare (game.ts theWords). A name that
+ * opens a line stays as it came: it may be a label. A row's key (`k`) is no text of his.
+ */
+function wellSaid<T>(s: Game, x: T): T {
+  if (typeof x === 'string') {
+    const said = theWords(x);
+    return placesSaid(s, said.startsWith('The ') && !x.startsWith('The ') ? said.slice(4) : said) as T;
+  }
+  if (Array.isArray(x)) return x.map((y) => wellSaid(s, y)) as T;
+  return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : wellSaid(s, y)])) as T : x;
+}
+
 /** The rules' card in the shape the screen reads. */
 function shownCard(s: Game, c: RuleCard): MonthCard {
   const tone = (x: CardTone): number => (x === 'good' ? 1 : x === 'bad' ? -1 : x === 'warn' ? 2 : 0);
@@ -5941,7 +5955,7 @@ function endMonth() {
     // TC.needsYou to read its warnings, deliveries and research. The card itself is made exactly as before.)
     const ruled = fallen || !s.human ? null : cardOfRules(s, monthBook ?? markBackTo(s, month0), s.human, { whole: true });
     quietCard = ruled && quietRun ? { turn: s.turn, card: ruled } : null;
-    month = ruled ? shownCard(s, ruled) : null;
+    month = ruled ? wellSaid(s, shownCard(s, ruled)) : null;
   } catch { month = null; quietCard = null; }
   lastCard = month;
   // (the month is counted for the run in hand, and its news of the world kept for the list a stop shows)
@@ -5951,7 +5965,7 @@ function endMonth() {
   try { openMonthBook(s); } catch { monthBook = null; }
   // (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him this month, for the table to say plainly.
   const ready = fallen ? [] : readyOf(s, h0);
-  return { steps, headlines, events, fallen, announce, newsreel, year, month, ready, view: view() };
+  return { steps, headlines: wellSaid(s, headlines), events: wellSaid(s, events), fallen, announce: wellSaid(s, announce), newsreel: wellSaid(s, newsreel), year, month, ready, view: view() };
 }
 
 /** The player's standing order for the picked corps on the day the enemy comes. */
@@ -7928,7 +7942,7 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
   // (The rest of find 5 of the playtest of 24 December 2026.) Should more red and amber rows stand than the screen draws,
   // the last it draws names all that have no row: "3 MORE WARNINGS" (morewarnings.ts).
   const names = quietNames(s);
-  return shareLastRow(todoFolded(s), (r) => todoTone(s, r), TODO_SHOWN, (t) => quietSentence(t, names));
+  return wellSaid(s, shareLastRow(todoFolded(s), (r) => todoTone(s, r), TODO_SHOWN, (t) => quietSentence(t, names)));
 }
 
 /** The chief's list with its chores folded, before the warnings that find no row on the screen are gathered (shareLastRow). */

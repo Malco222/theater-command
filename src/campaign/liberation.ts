@@ -409,6 +409,8 @@ export interface PassingCard {
 
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** The same after "its": "its one home province", "its 17 home provinces". */
+const own = (n: number, one: string): string => (n === 1 ? `one ${one}` : count(n, one));
 
 /** An entry on the roll in words, the same for both interfaces. */
 export function passingCard(g: Game, p: Passing): PassingCard {
@@ -432,15 +434,15 @@ export function passingCard(g: Game, p: Passing): PassingCard {
   if (p.nat === 'VIC' && p.by === 'FRA' && p.how === 'annexed') {
     return {
       ...base, kicker: `Dissolved · ${when}`, title: 'The government at Vichy is no more',
-      text: `${Name} ended in ${when}. Its ${count(p.provinces, 'province')} at home, and its ground overseas, ${p.provinces === 1 ? 'is' : 'are'} France's again.`,
+      text: `${Name} ended in ${when}. Its ${own(p.provinces, 'province')} at home, and its ground overseas, ${p.provinces === 1 ? 'is' : 'are'} France's again.`,
       more: 'France is whole again under its own government, and what was Vichy\'s fights beside it.',
       facts: [{ label: 'Passed to', value: B.name }, { label: 'Home provinces', value: String(p.provinces) }, { label: 'Week of the war', value: String(p.weeks ?? (p.turn - 1) * 4 + p.week) }],
     };
   }
   const week = p.weeks !== undefined ? ((p.weeks - 1) % 4) + 1 : p.week;
-  const text = p.how === 'annexed' ? `${Name} was annexed by ${theName(B)} in ${when}. Its ${count(p.provinces, 'province')} ${p.provinces === 1 ? 'is' : 'are'} part of ${theName(B)} now.`
+  const text = p.how === 'annexed' ? `${Name} was annexed by ${theName(B)} in ${when}. Its ${own(p.provinces, 'province')} ${p.provinces === 1 ? 'is' : 'are'} part of ${theName(B)} now.`
     : p.how === 'terms' ? `${Name} left the war in ${when}. Its ground is divided by the terms, and its armies have laid down their arms.`
-      : `${Name} asked ${theName(B)} for terms in the ${NTH[week] ?? 'last'} week of ${when}. Its armies have laid down their arms, and its ${count(p.provinces, 'home province')} ${p.provinces === 1 ? 'is' : 'are'} under foreign flags.`;
+      : `${Name} asked ${theName(B)} for terms in the ${NTH[week] ?? 'last'} week of ${when}. Its armies have laid down their arms, and its ${own(p.provinces, 'home province')} ${p.provinces === 1 ? 'is' : 'are'} under foreign flags.`;
   const never = X.alive ? null : whyNoReturn(g, p.nat);
   const more = X.alive ? `${Name} has since been liberated and is back in the war.`
     : never ? (g.flags.open === 1 ? `${Name} will not return. ${never}` : '')
