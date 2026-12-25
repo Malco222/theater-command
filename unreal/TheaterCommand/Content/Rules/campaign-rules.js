@@ -149861,16 +149861,18 @@
   var BIG = 4;
   var OPEN_FROM = 45;
   var OPEN_TO = 85;
-  function biggest(all, field5) {
+  function worthFighting(all, turn2, field5) {
     const open4 = (x) => x.what === "attack" && x.foes > 0 && x.corps.length + x.foes >= BIG && pct14(x.chance) >= OPEN_FROM && pct14(x.chance) <= OPEN_TO;
-    return all.filter(open4).sort((a, b) => b.foes - a.foes || b.corps.length - a.corps.length || a.at - b.at).slice(0, 3).find(field5) ?? null;
+    const had = all.filter(open4).sort((a, b) => b.foes - a.foes || b.corps.length - a.corps.length || a.at - b.at).slice(0, 3);
+    const first2 = had.findIndex(field5), next = first2 >= 0 && turn2 % 2 ? had.findIndex((x, i) => i > first2 && field5(x)) : -1;
+    return first2 < 0 ? null : next < 0 ? { it: had[first2], first: true } : { it: had[next], first: false };
   }
   function attackRow(s, up3, x, big, gain) {
     const why = yours2(s, x), cost = price2(x), storm3 = x.what === "storm", from2 = x.from[0] ?? x.at, one2 = x.corps.length === 1;
     return {
       nat: s.regions[x.at].ctrl,
       title: `${storm3 ? "Storm " : ""}${place3(s, x)}  ·  ${chance(x)}`,
-      lines: [...gain ? [gain] : [], whoGoes2(s, x), ...cost ? [cost] : [], ...big ? [`The biggest battle here that could go either way. To command it yourself, open its card${x.sure ? " before you order them all" : ""}.`] : [], ...why ? [why] : []],
+      lines: [...gain ? [gain] : [], whoGoes2(s, x), ...cost ? [cost] : [], ...big ? [`${big === "first" ? "The biggest" : "A big"} battle here that could go either way. To command it yourself, open its card${x.sure ? " before you order them all" : ""}.`] : [], ...why ? [why] : []],
       tones: [...gain ? [""] : [], "", ...cost ? ["muted"] : [], ...big ? [""] : [], ...why ? ["amber"] : []],
       buttons: [
         { label: storm3 ? "STORM IT" : "ATTACK", act: `strike:${storm3 ? "s" : "a"}${x.at}`, ok: up3, tip: up3 ? `${whoGoes2(s, x)} The battle is decided at once, as when you leave it to your generals. ${storm3 ? "To see to it on the map, press PICK UP THE ARMY and choose STORM on its card." : "To command it yourself, press OPEN ITS CARD."}` : NOT_UP },
@@ -149883,12 +149885,12 @@
     const all = up3 ? attacksNow(s) : [];
     const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
     if (!all.length && !done.length) return { top: [], sections: [], head: "" };
-    const sure2 = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS5), bill2 = sure2.reduce((sum4, x) => sum4 + (x.won ?? 0), 0), big = biggest(all.slice(0, ROWS5), field5), why = n ? reasons(s) : /* @__PURE__ */ new Map();
+    const sure2 = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS5), bill2 = sure2.reduce((sum4, x) => sum4 + (x.won ?? 0), 0), big = worthFighting(all.slice(0, ROWS5), s.turn, field5), why = n ? reasons(s) : /* @__PURE__ */ new Map();
     const top = !sure2.length ? [] : [{
       label: sure2.length === 1 ? `ATTACK ${place3(s, sure2[0]).toUpperCase()}` : `ATTACK AT ${sure2.length} PLACES`,
       act: "strike:all",
       ok: up3,
-      tip: `Orders ${sure2.length === 1 ? "the attack" : "the attacks"} at ${listed17([...sure2.slice(0, 6).map((x) => place3(s, x)), ...sure2.length > 6 ? [`${sure2.length - 6} more`] : []])}, ${sure2.length === 1 ? "" : "each "}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind.${bill2 >= 100 ? ` Likely to cost you about ${men2(bill2)} men${sure2.length === 1 ? "" : " in all"}.` : ""} The ${sure2.length === 1 ? "battle is" : "battles are"} decided at once.${big?.sure ? ` To command the one at ${place3(s, big)} yourself, open its card first.` : ""}`
+      tip: `Orders ${sure2.length === 1 ? "the attack" : "the attacks"} at ${listed17([...sure2.slice(0, 6).map((x) => place3(s, x)), ...sure2.length > 6 ? [`${sure2.length - 6} more`] : []])}, ${sure2.length === 1 ? "" : "each "}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind.${bill2 >= 100 ? ` Likely to cost you about ${men2(bill2)} men${sure2.length === 1 ? "" : " in all"}.` : ""} The ${sure2.length === 1 ? "battle is" : "battles are"} decided at once.${big?.it.sure ? ` To command the one at ${place3(s, big.it)} yourself, open its card first.` : ""}`
     }];
     return {
       top,
@@ -149897,7 +149899,7 @@
         heading: `ATTACKS WORTH MAKING${n ? `  ·  ${n}` : ""}`,
         text: [...done, n ? `Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all. ${leftOut(s)}` : "No other attack looks worth making this month."].join("\n"),
         rows: [
-          ...all.slice(0, ROWS5).map((x) => attackRow(s, up3, x, x === big, worth8(s, x.at, why))),
+          ...all.slice(0, ROWS5).map((x) => attackRow(s, up3, x, x !== big?.it ? null : big.first ? "first" : "next", worth8(s, x.at, why))),
           ...more.length ? [{ nat: "", title: `${more.length} more`, lines: [`${listed17(more.map((x) => `${place3(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []
         ]
       }]
