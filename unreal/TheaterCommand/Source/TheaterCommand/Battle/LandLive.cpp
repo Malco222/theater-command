@@ -879,6 +879,16 @@ namespace
 		// It is no lever: helping the unit so marked won no more battles. Words only. Off here; -TheaterLandRuleFares turns
 		// it on for a run, -TheaterLandNoFares off.)
 		{ TEXT("fares"), TEXT("Units say who is winning their fight"), TEXT("A unit in a fight says WINNING on its card while the enemy in front of it gives way faster than it does. When it is the other way round it says LOSING in amber, on its card, on its name over the field and on the small map, and a unit that wavers says SHAKEN the same way. Point at the unit to read whom it fights and how many are on it. With the key N, N takes you to a fight that turns bad. It only counts enemies you have met. Off: every unit in a fight says FIGHTING. Words only: no result changes."), TEXT("TheaterLandNoFares"), false, TEXT("TheaterLandRuleFares") },
+		// (release 2, 25 December 2026, for the same words of Brian's: a campaign battle of a great power, fought out in the
+		// cloud and its screen drawn (Voronezh, May 1942: 16 German corps, 46 divisions and 22 support battalions against 28
+		// Soviet units), stood 96 name plates round and over the field, most of them pinned at the edge of his view for
+		// units beyond it. With this the units of one corps beyond one edge, and those on the field whose names would
+		// touch, stand under one plate with the corps' name and their number (LandFold); pointed at, it lists them, and
+		// the left button on one of his own takes them all in hand. A side with fewer than 13 units keeps every name, and
+		// so does a unit with something to say (RUNNING, LOSING, SHAKEN, help due) or one he holds without the rest. The
+		// screen only: no rule of the battle. Off here; -TheaterLandRuleCorpsNames turns it on for a run,
+		// -TheaterLandNoCorpsNames off.)
+		{ TEXT("corpsnames"), TEXT("Big battles: one name for each corps"), TEXT("In a battle where a side has 13 units or more, the units of one corps that lie beyond the edge of your view share one name plate with the corps' name and how many they are, and so do units far off whose names would lie against each other. Look that way or come closer and each division has its own name again. Point at a corps' plate to read who is under it; click one of your own to take them all in hand, twice to go and look at them. A unit that is running, losing or shaken always keeps its own name. Off: every unit has its own name plate at all times. The screen only: no result changes."), TEXT("TheaterLandNoCorpsNames"), false, TEXT("TheaterLandRuleCorpsNames") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
