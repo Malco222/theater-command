@@ -312,6 +312,7 @@ namespace TheaterFx
 		bool bThrown = false;
 		double MostLong = 0.0; // (a thrown lump: drawn no longer than this times its width, in place of burst.debris.clods.most_long; 0: that)
 		bool bChip = false; // (grounds.<ground>.chips: a stone splinter flung low and fast, its face catching the sun as it turns, Glint)
+		double Sliver = 0.0; // (scraps.sliver: a splinter of torn wood, this many times as long as it is wide, going end over end at Tumble until it lies; 0: a lump)
 		bool bFarCull = false; // (a land hit's piece, burst.far: past gone_beyond_m and under gone_px across at its biggest, it takes no place and is not laid)
 		double LensNear = 0.0; // (game.lens_cap: its burst's own near_m, sizes.<size>.lens_near_m, where that is more than the cap's)
 		double Land = 1e9, Land2 = 1e9;
@@ -1545,6 +1546,7 @@ namespace TheaterFx
 			// (a rag's shadow side, Bit::ShadowCol, and how far it goes to it; the plume's head: Cap of its rags lay
 			// another, CapWide times as big, in its top from CapFrom of its reach up, living CapLife and going off down the wind)
 			Rgb Shadow;
+			bool bSmoke = false; // (steam.<kind>.film: smoke and not steam, a piece of the filmed column where HatchBillow makes it one)
 			double ShadowK = 0.0, SideShade = 0.0, Cap = 0.0, CapWide = 2.0, CapFrom = 0.62; // (SideShade: how far a rag thrown to the plume's side away from the sun goes to the shadow colour all over)
 			Span CapLife{ 3.0, 6.0 };
 		};
@@ -2393,6 +2395,32 @@ namespace TheaterFx
 		};
 		SparkLook LandSpark;
 		void ReadSpark();
+		/** What flies off a hit in the land battles, seen close (release 2, row hotscraps, battle-fx-land-scraps.json; scraps.hot
+		 * and scraps.sliver, read at Setup). Hot: every spark and ember is a thin line as long as it flies while a film
+		 * camera's shutter is open, white-hot as it leaves and dull red as it dies, and there are more of them; it was a flat
+		 * orange lozenge a hand wide. Sliver: the wood a shell tears out of a hedge or a tree is long thin splinters of bark
+		 * and torn heartwood, going end over end; it was pale leaves. */
+		struct ScrapLook
+		{
+			bool bHot = false;
+			double Wide = 0.4, LeastPx = 1.2, MostPx = 2.8, ShutterS = 1.0 / 48.0, Uneven = 0.35, Over = 2.0, WhiteFor = 0.35, TailFade = 0.85, More = 1.0;
+			Rgb White;
+			bool bSliver = false;
+			Span Thin, Long, Turns;       // (a splinter's width as a share of the lump it takes the place of; its length over its width; how fast it turns)
+			Rgb Bark, Grey, Fresh;        // (what it shows: bark, weathered wood, wood torn open)
+			double BarkShare = 0.45, FreshShare = 0.2;
+			bool bSmoke = false;          // (scraps.smoke: with filmed fires on, the smoke out of a knocked-out vehicle's hatches is pieces of the filmed column too)
+			double SmokeInk = 1.7, SmokeWide = 1.3;
+		};
+		ScrapLook Hits;
+		void ReadScraps();
+		/** The hot pieces laid since First, More of them for each: their own dice, so all else falls as it did. */
+		void MoreHot(size_t First);
+		static bool IsHot(const Bit& B) { return B.Form == Bit::Shape::Streak && B.bLight && !B.bThrown && !B.bFired && B.Glow == 0 && !(B.HalfLength > 0.0); }
+		/** A thrown lump of torn wood made a splinter of (Bit::Sliver). */
+		void Splinter(Bit& B) const;
+		/** A soft puff of a knocked-out vehicle's smoke made a piece of the filmed column (LandBillow); nothing without SetFilmFires. */
+		void HatchBillow(Bit& B, double Ink) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);

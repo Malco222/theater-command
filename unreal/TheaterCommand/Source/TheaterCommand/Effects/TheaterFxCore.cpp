@@ -388,6 +388,7 @@ namespace TheaterFx
 		TracerDayEdge = Picture("tracer.day_edge", Rgb::FromPicture(235, 180, 70));
 		TracerDayOver = std::max(1.0, Num("tracer.day_over", 1.0));
 		ReadSpark();
+		ReadScraps();
 		CannonHeartCol = Picture("air_guns.flash_heart", Rgb::FromPicture(240, 220, 150));
 		FlameCol = Picture("fire.flame_colour", Rgb::FromPicture(207, 134, 56));
 		FlashCoreCol = Picture("burst.flash.core_colour", Rgb::FromPicture(236, 168, 72));
@@ -2543,7 +2544,8 @@ namespace TheaterFx
 			B.Gravity = 9.8;
 			B.R0 = B.R1 = LaunchR[I];
 			const bool bShower = I >= ShowerFrom && I < ShowerTo;
-			B.Col = (P.bSplinter && D.U() < 0.35 ? P.Splinter : (bShower ? P.Stone : P.Clod)) * (bShower ? ShowerShade.Pick(D) : ClodTint.Pick(D));
+			bool bWood = false;
+			B.Col = (P.bSplinter && D.U() < 0.35 ? (bWood = true, P.Splinter) : (bShower ? P.Stone : P.Clod)) * (bShower ? ShowerShade.Pick(D) : ClodTint.Pick(D));
 			if (bWet && I < ShowerTo)
 			{
 				B.Col = WetClod * (bShower ? WetShower.Pick(DW) : WetTint.Pick(DW));
@@ -2604,6 +2606,10 @@ namespace TheaterFx
 			const Vec Landed = B.At1;
 			const double Down = B.Born + B.Land;
 			const double R = B.R0;
+			if (bWood && Hits.bSliver && !bWet && I < ShowerTo)
+			{
+				Splinter(B);
+			}
 			if (DustTrails > 0 && !bWet && I < ShowerTo && R > TrailFrom && B.Land > 0.6)
 			{
 				// (thin dust shed along its flight, each puff where the clod was at that moment)
@@ -4582,6 +4588,7 @@ namespace TheaterFx
 	void Battle::Armour(double T0, const Vec& At, double Scale, Dice& D)
 	{
 		// A shell that strikes a tank and does not go in: sparks, a small grey puff gone in 2 s, a short flash. No earth.
+		const size_t HotFrom = Bits.size();
 		const Rgb Spark = Picture("on_armour.spark_colour", Rgb::FromPicture(255, 214, 140));
 		const Rgb Flame = Picture("fire.flame_colour", Rgb::FromPicture(207, 134, 56));
 		const double K = std::sqrt(Scale);
@@ -4611,6 +4618,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		for (int I = 0; I < 4; ++I)
 		{
 			Bit B;
@@ -7895,6 +7903,119 @@ namespace TheaterFx
 				Streak(T + Reach, From + Aim * Dist, Off, Speed * Num("tracer.ricochet.slower", 0.5), std::max(0.15, Life - Reach)); // (from the strike point, never behind it)
 			}
 		}
+	}
+
+	void Battle::ReadScraps()
+	{
+		Hits = ScrapLook();
+		const std::string P = "scraps.hot.", Q = "scraps.sliver.";
+		Hits.bHot = Num(P + "on", 0.0) > 0.5;
+		if (Hits.bHot)
+		{
+			Hits.Wide = SafeNum(Num(P + "wide", 0.4), 0.05, 4.0, 0.4);
+			Hits.LeastPx = SafeNum(Num(P + "least_px", 1.2), 0.25, 16.0, 1.2);
+			Hits.MostPx = std::max(Hits.LeastPx, SafeNum(Num(P + "most_px", 2.8), 0.25, 64.0, 2.8));
+			Hits.ShutterS = SafeNum(Num(P + "shutter_s", 1.0 / 48.0), 0.001, 0.2, 1.0 / 48.0);
+			Hits.Uneven = SafeNum(Num(P + "uneven", 0.35), 0.0, 0.9, 0.35);
+			Hits.Over = SafeNum(Num(P + "over", 2.0), 1.0, 8.0, 2.0);
+			Hits.WhiteFor = SafeNum(Num(P + "white_for", 0.35), 0.01, 1.0, 0.35);
+			Hits.TailFade = SafeNum(Num(P + "tail_fade", 0.85), 0.0, 1.0, 0.85);
+			Hits.More = SafeNum(Num(P + "more", 0.0), 0.0, 6.0, 0.0);
+			Hits.White = Picture(P + "white", Rgb::FromPicture(255, 232, 178));
+		}
+		Hits.bSliver = Num(Q + "on", 0.0) > 0.5;
+		if (Hits.bSliver)
+		{
+			Hits.Thin = Range(Q + "thin", 0.2, 0.42);
+			Hits.Long = Range(Q + "long", 7.0, 18.0);
+			Hits.Turns = Range(Q + "turns_a_second", 0.6, 2.6);
+			Hits.Bark = Picture(Q + "bark", Rgb::FromPicture(74, 60, 48));
+			Hits.Grey = Picture(Q + "grey", Rgb::FromPicture(122, 108, 90));
+			Hits.Fresh = Picture(Q + "fresh", Rgb::FromPicture(190, 164, 122));
+			Hits.BarkShare = SafeNum(Num(Q + "bark_share", 0.45), 0.0, 1.0, 0.45);
+			Hits.FreshShare = SafeNum(Num(Q + "fresh_share", 0.2), 0.0, 1.0, 0.2);
+		}
+		Hits.bSmoke = Num("scraps.smoke.on", 0.0) > 0.5;
+		Hits.SmokeInk = SafeNum(Num("scraps.smoke.ink", 1.7), 0.1, 8.0, 1.7);
+		Hits.SmokeWide = SafeNum(Num("scraps.smoke.wide", 1.3), 0.2, 4.0, 1.3);
+	}
+
+	void Battle::MoreHot(size_t First)
+	{
+		if (!Hits.bHot || !(Hits.More > 0.0))
+		{
+			return;
+		}
+		const size_t Last = Bits.size();
+		for (size_t I = First; I < Last; ++I)
+		{
+			if (!IsHot(Bits[I]))
+			{
+				continue;
+			}
+			Dice S(PlaceKey(Bits[I].From) ^ Mix64(static_cast<uint64_t>(I - First) * 0x9E3779B97F4A7C15ull + static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Bits[I].Born) * 1000.0))));
+			for (double Owed = Hits.More; Owed > 0.0; Owed -= 1.0)
+			{
+				if (Owed < 1.0 && !(S.U() < Owed))
+				{
+					break;
+				}
+				// (each from the same place, a little later, its own way and speed: most slower and smaller than the one the
+				// hit was drawn by, so it is a spray of bright grains and never a hand of equal fingers)
+				Bit B = Bits[I];
+				const double Fast = B.Vel.Length();
+				const double X = S.Bell(), Y = S.Bell(), Z = S.Bell();
+				const Vec Way = (B.Vel * (1.0 / std::max(Fast, 1e-6)) + Vec(X, Y, Z) * 0.35).Unit(ZUp);
+				B.Vel = Way * (Fast * S.U(0.35, 1.25));
+				B.Born += S.U(0.0, 0.07);
+				B.Drag *= S.U(0.8, 1.6);
+				B.Life *= S.U(0.45, 1.05);
+				B.R0 = B.R1 = B.R0 * S.U(0.5, 1.0);
+				Bits.push_back(B);
+			}
+		}
+	}
+
+	void Battle::Splinter(Bit& B) const
+	{
+		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x9E3779B97F4A7C15ull ^ 0x5B1Dull);
+		const double Kind = S.U(), Tone = S.U(0.8, 1.15), Thin = Hits.Thin.Pick(S);
+		const Rgb& Wood = Kind < Hits.BarkShare ? Hits.Bark : (Kind > 1.0 - Hits.FreshShare ? Hits.Fresh : Hits.Grey);
+		B.Col = B.Col2 = Wood * Tone;
+		B.R0 = B.R1 = B.R0 * Thin;
+		B.Sliver = std::max(1.0, Hits.Long.Pick(S));
+		// (so many half turns in its flight that it comes down level, and lies as it landed)
+		const double Halves = std::max(1.0, std::round(2.0 * Hits.Turns.Pick(S) * std::max(B.Land2, 0.1)));
+		B.Tumble = (S.U() < 0.5 ? -1.0 : 1.0) * Pi * Halves / std::max(B.Land2, 0.1);
+		B.Turn = B.TurnRate = 0.0;
+		B.Rough = S.U(0.15, 0.4);
+		B.Point = S.U(0.1, 0.9);
+		B.Tail = S.U(0.1, 0.9);
+	}
+
+	void Battle::HatchBillow(Bit& B, double Ink) const
+	{
+		if (!Hits.bSmoke || !bFilmLand || !HasFilm())
+		{
+			return;
+		}
+		// (how it goes, widens and pales stays as it was; its own dice, by its own seed)
+		Dice S(static_cast<uint64_t>(B.LumpSeed) * 0x94D049BB133111EBull ^ 0x4A7C4ull);
+		B.Film = 2;
+		B.FilmFlip = S.U() < 0.5;
+		B.FilmFrom = S.U(0.14, 0.36) * FilmFrames + (S.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (either of its two films; past its first pictures, which are one smooth ball)
+		B.Turn = S.U(-0.35, 0.35);
+		B.Rough = B.TwinPx = 0.0;
+		B.Lumps = 0;
+		B.ShadowK = 0.0;
+		B.R0 *= Hits.SmokeWide;
+		B.R1 *= Hits.SmokeWide;
+		B.Col = B.Col * Ink;
+		B.Col2 = B.Col2 * Ink;
+		B.FadeIn = std::max(B.FadeIn, 0.1);
+		B.FilmSeat = B.From;
+		B.FilmReach = 1.0;
+		B.FilmGlow = 0.0;
 	}
 
 	void Battle::ReadSpark()
@@ -13872,6 +13993,7 @@ namespace TheaterFx
 		R.Old = Picture(Has(P + "colour_old.0") ? P + "colour_old" : std::string("steam.colour_old"), Rgb::FromPicture(226, 230, 236));
 		R.Shadow = Picture("steam.shadow", Rgb::FromPicture(186, 194, 208));
 		R.ShadowK = Safe(Num("steam.shadow_k", 0.0), 0.0, 1.0, 0.0);
+		R.bSmoke = Num(P + "film", 0.0) > 0.5;
 		R.SideShade = Safe(Num("steam.side_shade", 0.0), 0.0, 1.0, 0.0);
 		R.Cap = Safe(Num(P + "cap", 0.0), 0.0, 1.0, 0.0);
 		R.CapWide = Safe(Num(P + "cap_wide", 2.0), 1.0, 6.0, 2.0);
@@ -13941,6 +14063,10 @@ namespace TheaterFx
 				B.Col = B.Col.Mix(R.Shadow, R.SideShade * Away);
 				B.Col2 = B.Col2.Mix(R.Shadow, R.SideShade * Away);
 			}
+		}
+		if (R.bSmoke)
+		{
+			HatchBillow(B, Hits.SmokeInk);
 		}
 		Bits.push_back(B);
 		if (R.Cap > 0.0)
@@ -14227,6 +14353,7 @@ namespace TheaterFx
 			B.Rough = 0.3;
 			B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			B.Turn = D.U(0.0, 2.0 * Pi);
+			HatchBillow(B, BillowInk);
 			Bits.push_back(B);
 		}
 		// (the embers: orange, thrown up and out in short arcs, cooling to dull red as they fall)
@@ -14235,6 +14362,7 @@ namespace TheaterFx
 		// over 1: most go low and slow and a few high (the power their heights are skewed by), one in four leaves a
 		// few frames late, they start from across the hatch and some are thrown wide, so the flash is the pop's
 		// first frame and no frame shows an even fan)
+		const size_t HotFrom = Bits.size();
 		const bool bUneven = R.EmberUneven > 1.0;
 		const int NEmbers = static_cast<int>(std::lround(R.Embers.Pick(D)));
 		for (int I = 0; I < NEmbers; ++I)
@@ -14260,6 +14388,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		// (now and then a dark fragment, tumbling: a hatch cover's catch, a shell case; from a tank it lands and lies
 		// a moment, from a ship's deck it is gone when it comes down)
 		if (D.U() < R.FragmentOdds)
@@ -15070,6 +15199,7 @@ namespace TheaterFx
 			Bits.back().Rim = 0.35;
 		}
 		// (the sparks: up through it and out of its top, falling back cooled)
+		const size_t HotFrom = Bits.size();
 		for (double Owed = R.JetSparks; Owed > 0.0; Owed -= 1.0)
 		{
 			if (Owed < 1.0 && !(D.U() < Owed))
@@ -15099,6 +15229,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		// (its smoke: black, rolling up and off down the wind. First cut: one puff from its top by the dice, a chain
 		// of separate blobs. Now by the clock, a puff each jet_smoke_every_s, two in five from its sides in its upper
 		// half and the rest from its top, each born wider than the way to the one before it)
@@ -15134,6 +15265,7 @@ namespace TheaterFx
 			B.Rough = bRoar ? 0.42 : 0.3;
 			B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
 			B.Turn = D.U(0.0, 2.0 * Pi);
+			HatchBillow(B, BillowInk);
 			Bits.push_back(B);
 		}
 	}
@@ -15206,6 +15338,7 @@ namespace TheaterFx
 		const double Uneven = Safe(Num(P + "spark_uneven", 1.0), 1.0, 6.0, 1.0);
 		const bool bUneven = Uneven > 1.0;
 		Dice Du(PlaceKey(At) * 0x9E3779B97F4A7C15ull ^ static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Now) * 1000.0)) ^ 0x5BA2C5ull ^ (Own >> 7));
+		const size_t HotFrom = Bits.size();
 		for (int I = 0; I < NSparks; ++I)
 		{
 			const double Out_ = Cone * std::sqrt(D.U()), Round_ = D.U(0.0, 2.0 * Pi);
@@ -15240,6 +15373,7 @@ namespace TheaterFx
 			B.bLight = true;
 			Bits.push_back(B);
 		}
+		MoreHot(HotFrom);
 		if (bSmall)
 		{
 			return; // (a small arm's: its flash and its sparks, and its shot takes no place among those followed)
@@ -22399,6 +22533,56 @@ namespace TheaterFx
 		}
 		case Bit::Shape::Streak:
 		{
+			if (B.Sliver > 0.0)
+			{
+				// (scraps.sliver: a splinter of wood going end over end in a plane of its own, seen as short as it points at the
+				// eye; level when it lands, and so it lies)
+				const double Az = 2.0 * Pi * static_cast<double>(B.LumpSeed & 0xFFFFu) / 65536.0, Lean = 1.2 * (static_cast<double>(B.LumpSeed >> 16) / 65536.0 - 0.5);
+				const Vec Lies(std::cos(Az), std::sin(Az), 0.0);
+				const Vec Over = Vec(-Lies.Y, Lies.X, 0.0) * std::sin(Lean) + ZUp * std::cos(Lean);
+				const double Th = B.Tumble * std::min(Age, B.Land2);
+				const Vec Points = Lies * std::cos(Th) + Over * std::sin(Th);
+				double Width = Rad;
+				const double Least = B.LeastPx * MetresAPixel * 0.5;
+				if (Width < Least)
+				{
+					A *= Width / Least;
+					Width = Least;
+				}
+				AxA = Points * std::max(Rad * B.Sliver, Width);
+				AxB = Points.Cross(Eye.Eye - P).Unit(Eye.Up) * Width;
+				break;
+			}
+			if (Hits.bHot && IsHot(B))
+			{
+				// (scraps.hot: a spark or an ember as a film sees it: a hair of light as long as it flies while the shutter is
+				// open, a few pixels wide however near, white-hot as it leaves and dull red as it dies, fading toward its tail)
+				const Vec Flies = Going(B, Age);
+				const Vec Seen = Flies - Eye.Forward * Flies.Dot(Eye.Forward);
+				const double L = Seen.Length(), Spent = Clamp01(Age / std::max(B.Life, 1e-6));
+				const double Lot = static_cast<double>(Mix64(B.Serial * 0x9E3779B97F4A7C15ull + 0x407ull) >> 11) * (1.0 / 9007199254740992.0);
+				const double Least = 0.5 * Hits.LeastPx * MetresAPixel;
+				double Width = std::min(Rad * Hits.Wide, 0.5 * Hits.MostPx * MetresAPixel);
+				if (Width < Least)
+				{
+					A *= std::sqrt(std::max(Width, 0.0) / Least);
+					Width = Least;
+				}
+				const double Half = Width + 0.5 * Hits.ShutterS * (1.0 + Hits.Uneven * (2.0 * Lot - 1.0)) * L;
+				const double Young = 1.0 - Clamp01(Spent / Hits.WhiteFor);
+				Col = Col.Mix(Hits.White, Young);
+				PutK = std::clamp(1.0 + (Hits.Over - 1.0) * (1.0 - Spent), 1.0, LitGain) / LitGain;
+				A *= 0.75 + 0.25 * std::sin(40.0 * Age * (0.7 + 0.6 * Lot) + 6.28 * Lot); // (it flickers as it turns)
+				const Vec Ua = L > 1e-6 ? Seen * (1.0 / L) : Eye.Right;
+				AxA = Ua * Half;
+				AxB = Eye.Forward.Cross(Ua).Unit(Eye.Up) * Width;
+				PointNow = 0.2;
+				TailNow = 0.8;
+				LayFadeHead = 1.0;
+				LayFadeTail = 1.0 - Hits.TailFade;
+				bLayFade = true;
+				break;
+			}
 			// (a tracer keeps its own heading, but an air gun's, slowing and falling over a long flight, bends with it)
 			const Vec Way = B.HalfLength > 0.0 ? (B.Gravity > 0.0 ? Going(B, Age).Unit(B.Along) : B.Along) : Going(B, Age);
 			const double Speed = Way.Length();
