@@ -54,15 +54,16 @@ namespace SeaFoam
 		void AcrossHer(double L, double B, double Tail, const Row& R, int Hand, double Step, double Life, Place (&Out)[Across])
 		{
 			const double X = R.Back, V = std::max(R.Speed, 0.5), M = std::clamp(R.Made, 0.0, 1.0), Quick = std::clamp(V / 13.0, 0.0, 1.25);
+			const double White = Quick * (Quick < 1.0 ? 1.7 - 0.7 * Quick : 1.0); // (her bow wave is lower at 20 knots than at 26, but as white)
 			const double Astern = std::max(X - Tail, 0.0), Aft = std::max(X, 0.0), Rise = FleetWake::BowRise(V, M), Fine = Ease(9.0, 4.0, Step), Finest = Ease(5.0, 2.2, Step);
 			const double Ragged = 0.5 + (Stray(R.Along / 13.0, Hand + 11) - 0.5) * Fine, Longer = Stray(R.Along / 41.0, Hand + 71), Broader = Stray(R.Along / 23.0, Hand + 31);
 			const double Torn = 0.5 + (Stray(R.Along / 5.5, Hand + 131) - 0.5) * Finest;
 			// Her bow wave: whole only where her stem throws it up, then torn ever more and falling to pieces; and what it leaves lying
 			// where it broke. (At its start it is no wider than she is there, and comes to its breadth with the way it has run.)
 			const double Comes = Ease(-0.3, 0.055 * L, X), Stem = std::exp(-Aft / (0.035 * L)) * Ease(-0.3, 0.1, X), Lasts = std::exp(-std::max(X - 0.12 * L, 0.0) / (0.32 * L)), Rags = Ease(0.02 * L, 0.24 * L, X);
-			const double Holds = Mix(1.0, std::clamp(0.10 + 0.95 * Ragged + 0.75 * (Torn - 0.5) + 0.35 * (Longer - 0.5), 0.0, 1.25), Rags);
+			const double Holds = Mix(1.0, std::clamp(0.36 + 0.82 * Ragged + 0.80 * (Torn - 0.5) + 0.30 * (Longer - 0.5), 0.0, 1.25), Rags);
 			const double Pile = 0.75 * Rise * Ease(-0.3, 0.1, X) * std::exp(-Aft / (0.05 * L)); // (the water stands heaped against her stem)
-			const double Froth = std::min(1.02 * M * Quick * std::max(Comes, Stem) * Lasts * Holds, 0.92), Swell = std::max(Rise * Comes * Lasts * (0.80 + 0.26 * Ragged + 0.14 * Torn), 0.9 * Pile);
+			const double Froth = std::min(1.02 * M * White * std::max(Comes, Stem) * Lasts * Holds, 0.92), Swell = std::max(Rise * Comes * Lasts * (0.80 + 0.26 * Ragged + 0.14 * Torn), 0.9 * Pile);
 			const double Left = 0.62 * M * Quick * Ease(0.10 * L, 0.45 * L, X) * std::exp(-Astern / (V * 9.0)) * Ease(3.0 * L, 1.4 * L, X) * (0.15 + 1.15 * Longer);
 			const double Opens = Ease(-0.3, 0.07 * L, X), In = Mix(0.30, 1.0, Opens) + 0.055 * Aft, Wide = Mix(0.16, 0.5, Opens) + 0.018 * Aft;
 			const double Crest = std::min(FleetWake::BowCrest(L, B, X), FleetWake::BowCrest(L, B, 0.8 * L) + 0.04 * std::max(X - 0.8 * L, 0.0)) + (0.055 * (Longer - 0.5) + 0.020 * (Torn - 0.5)) * Aft - 0.34 * (1.0 - Opens); // (at her stem right on her)
