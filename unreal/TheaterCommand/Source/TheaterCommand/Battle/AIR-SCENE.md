@@ -4433,6 +4433,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    smoke; in the look back glowing blocks by the river, black shells beside them. Wrong: a sharp square with an edge where the coarse town
    begins, the ground flickering as the eye moves (the two sheets fighting), a jerk in the flyover as it is laid, burning houses that are
    white or plain orange paint (turn tc.Battle.TownFire down or up), black squares, or fewer pictures a second than without it.
+   **And item 204, no more orange bricks** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Bremen the burning
+   blocks were flat grids of orange brick with no flame over them, under soft orange balls. Three causes. The beams of a burning roof were
+   painted as every third texel (6 m): even stripes, brick courses from the air; the fire now lies in uneven heaps, a dull red round
+   them, black between, and its walls stand dark against it. The flames faded from a look 33 degrees down on, so the camera that rides down
+   with the bombs saw them half gone: oil_fires.block.house_above_from 0.8 (53 degrees) keeps them whole there, and 8 great and 20 small
+   ones stand over a fire for 5 and 12 (house_wide_m, line_tall, house_flame go with it). And the light over a young fire
+   (house_glow_young) lay in front of the smoke as a disc: half as strong now, wider, over every second house.
+   "-TheaterAirOldBlocks" paints and seats them as before; the flames' own numbers go back with
+   "-TheaterFxSet=oil_fires.block.house_above_from=0.55,oil_fires.block.house_glow_young.0=0.26". The log says "burning houses glow in
+   heaps". Test: air_city_burn_test ("the glow has no rows in it", "and stand whole to a camera that looks down at them aslant"). A crashed
+   aircraft's fire and the ships' keep theirs. Not seen on the Mac yet.
 155. **The words wait for the bombs** (release 2, 24 December 2026; a mend of item 148's row flyShipStruck, ON; no row of its own).
    What was wrong: at Midway the line at the top said "sunk: 3" and gave the staff's odds for a won battle while the torpedoes were still in
    the water (the Mac's film of 24 December). The battle counts all that a raid's bombs will do in the moment they are let go, and the
