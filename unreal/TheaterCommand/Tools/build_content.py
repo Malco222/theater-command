@@ -4523,6 +4523,17 @@ def hull_texture(name, sheet, kind):
     return texture
 
 
+def hull_sheet_or_keep(name, sheet, kind):
+    """hull_texture, or nothing with TC_AIR_SHEETS=keep where that sheet is in the project already: M_AirHull alone is then
+    made again in seconds (its graph, and the small stand-ins it names in its sheets' place), where bringing every
+    aircraft's sheets in again takes minutes and working room on the disk. Only where no sheet's picture file has changed:
+    one that has is not brought in by it. Without it, as before."""
+    import os
+    if os.environ.get("TC_AIR_SHEETS", "") == "keep" and eal.does_asset_exist(f"{AIR_TEXTURES}/T_{name}_{sheet}_{kind}"):
+        return
+    hull_texture(name, sheet, kind)
+
+
 def other_hulls_or_tell():
     """The sheets of every other painted aircraft, brought in with M_AirHull, which wears them all. One type whose sheets
     cannot be is told, and flies in its plain paint; the others, and the new B-17, are made as before."""
@@ -4531,7 +4542,7 @@ def other_hulls_or_tell():
     for kind, sheets in sorted(painted_sheets(os.listdir(hull_folder())).items()):
         try:
             for each in sheets:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
         except Exception:
             unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
@@ -4722,7 +4733,7 @@ def build_air_hull_or_tell(name, ink, far=False):
                 hull_texture(*each)
         if not ink and not far:
             for each in HULL_SHEETS:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
             other_hulls_or_tell()
         build_air_hull(name, ink, far)
     except Exception:
@@ -6068,7 +6079,10 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # after a change to build_air_glass.)
 # (M_AirHull and M_AirHullInk, an aircraft's painted skin close to and the paint laid over it (row flyB17New), the same:
 # built once when missing; TC_REBUILD=M_AirHull,M_AirHullInk after a change to build_air_hull or to her sheets in
-# Content/Models/Hull, which M_AirHull's build brings in again.)
+# Content/Models/Hull, which M_AirHull's build brings in again. With TC_AIR_SHEETS=keep beside it the sheets that are in the
+# project already are left alone and only the two materials are made again: for a change to build_air_hull alone, as the
+# small stand-ins the materials name since 25 December in her sheets' place, without which her first sheets stay in the
+# chip's memory with any painted aircraft.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks

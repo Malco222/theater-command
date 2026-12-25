@@ -824,6 +824,8 @@ private:
 	TArray<TObjectPtr<UStaticMesh>> HullInkMeshes;
 	TArray<FString> HullNames;
 	bool bHullTried = false;
+	/** tc.Speed.HullAsked as this battle opened, and whether her sheets are in her inks and her pack read (HullSheets). */
+	bool bHullAsked = false, bHullSheets = false;
 	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the painters' threads (HullPaint). */
 	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullLayings;
 	/** What each of her wears of her own, by her key, laid the first time she comes near and kept for the battle. */
@@ -1658,6 +1660,9 @@ private:
 	void HullFinish(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look) const;
 	UMaterialInstanceDynamic* HullShade(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look, const AirHullOwn::Dirt& Each);
 	bool HullReady();
+	/** Her six sheets in her inks and her pack read: at once where they were as the battle opened, else now, when the first of
+	 * her is made (tc.Speed.HullAsked). False, said once by HullReady's one try, where one cannot be read. */
+	bool HullSheets();
 	void HullPaint(const FString& Shape);
 	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
 	bool HullTriangle(const AirShow::PlaneOut& P) const;
