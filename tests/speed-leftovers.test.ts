@@ -419,10 +419,10 @@ describe('the pieces in the Mac\'s list (speed-own-nor, speed-ownfilm-vin)', () 
     expect(film).toContain('stills of 6 in ownpairs');
   });
 
-  it('keep the list whole: forty-two names, each once', () => {
-    expect(names).toHaveLength(42);
-    expect(new Set(names).size).toBe(42);
-    expect(night).toContain('forty-two pieces');
-    expect(night).toContain('about 212 minutes in all');
+  it('keep the list whole: forty-six names, each once', () => {
+    expect(names).toHaveLength(46);
+    expect(new Set(names).size).toBe(46);
+    expect(night).toContain('forty-six pieces');
+    expect(night).toContain('about 225 minutes in all');
   });
 });

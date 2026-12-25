@@ -87,13 +87,13 @@ describe('two flights\' memory side by side on made-up readings (memside.py)', (
 describe('the Mac\'s list flies the battle again with the switch on, the watcher beside it', () => {
   const from = night.indexOf('\nleanstill() {');
   const fn = night.slice(from, night.indexOf('\n# what a row\'s own effects cost', from));
-  it('stands right after the flight in his own window, in a list of forty-two', () => {
+  it('stands right after the flight in his own window, in a list of forty-six', () => {
     const list = (night.split('\n').find((l: string) => l.startsWith('[ $# -gt 0 ] || set -- ')) ?? '').replace('[ $# -gt 0 ] || set -- ', '').trim().split(/\s+/);
-    expect(list).toHaveLength(42);
+    expect(list).toHaveLength(46);
     expect(list.indexOf('speed-leanstill-nor')).toBe(list.indexOf('speed-own-nor') + 1);
     expect(list.indexOf('speed-own-nor')).toBe(list.indexOf('speed-wired-nor') + 1);
-    expect(night).toContain('forty-two pieces');
-    expect(night).toContain('about 212 minutes in all');
+    expect(night).toContain('forty-six pieces');
+    expect(night).toContain('about 225 minutes in all');
   });
   it('flies only in a game that has the switch, and says why not otherwise', () => {
     expect(night).toContain('speed-leanstill-nor) if has "tc.Speed.LeanStill" Campaign/TheaterStillMesh.cpp; then once "$NOW$n" leanstill "$n"; '

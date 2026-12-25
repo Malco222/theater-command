@@ -14,6 +14,8 @@ eye NN done" lines) and says, eye for eye by its number:
   - the DRIFT between the two launches WITH the row: the heat's share, which no row made;
   - the row's price: the launch without against the mean of the two with, the three errors taken together.
 A price under the drift is no price: the three then only bound it.
+The far crowns say in the log that they were laid; for any other row (the city's far blocks, "cityfar") the ship list's
+own line "... is held back for this run" must stand in the middle launch alone.
 
 Run with python3 -I. Standard library only.
 """
@@ -29,6 +31,7 @@ MEASURE = re.compile(r"-TheaterLookTimeMeasure=([\d.]+)")
 WITH = re.compile(r"-TheaterR2With=([\w,]+)")
 WITHOUT = re.compile(r"-TheaterR2Without=([\w,]+)")
 CROWNS = re.compile(r"Land battle: (\d+) trees stand on past ([\d.]+) m, to ([\d.]+) m")
+HELD = re.compile(r"Release 2 ship list: (.+?) is held back for this run")
 
 
 def when(m):
@@ -39,7 +42,11 @@ def read(path):
     """The log's placed eyes, each with the timed windows that lie whole inside it."""
     eyes, wins, heat, last = [], [], "?", 0.0
     settle, measure, row, off, crowns, asked = 0.5, 2.0, "", "", "", False
+    held = set()
     for line in open(path, errors="replace"):
+        m = HELD.search(line)
+        if m:
+            held.add(m[1])
         if not asked and "TheaterLookTime=" in line:
             asked = True
             m = SETTLE.search(line)
@@ -80,7 +87,7 @@ def read(path):
         # (a window's line is written as its measure ends; its setting was laid a settle and a measure before)
         e["wins"] = [w for w in wins if w["s"] - settle - measure >= e["began"] - 0.05 and w["s"] <= end + 0.05]
         e["cut"] = e["ended"] is None
-    return dict(path=path, name=path.rsplit("/", 1)[-1], eyes={e["n"]: e for e in eyes}, row=row, off=off, crowns=crowns)
+    return dict(path=path, name=path.rsplit("/", 1)[-1], eyes={e["n"]: e for e in eyes}, row=row, off=off, crowns=crowns, held=held)
 
 
 def sem(values):
@@ -128,7 +135,20 @@ def main():
         return 2
     one, two, three = (read(p) for p in logs)
     print(f"== {one['name']}, {two['name']}, {three['name']}: the row on, off and on again under the same placed eye")
+    # (a row other than the far crowns, which say in the log that they were laid: the ship list's own line tells that the
+    # middle launch held a row back that the two others had)
+    of_crowns = any("farcrowns" in r["row"] or "farcrowns" in r["off"] or r["crowns"] for r in (one, two, three))
+    if not of_crowns:
+        only = two["held"] - one["held"] - three["held"]
+        if not two["off"]:
+            print(f"   {two['name']}: NO -TheaterR2Without= IN THE MIDDLE LAUNCH'S WORDS: the three say nothing of a row")
+        elif not only:
+            print(f"   {two['name']}: THE SHIP LIST HELD NOTHING BACK in the launch that should be without {two['off']} (no 'is held back for this run' line that the two others lack): the three say nothing of the row")
+        else:
+            print(f"   {two['name']}: held back in this launch alone: {'; '.join(sorted(only))}")
     for run, should in ((one, True), (two, False), (three, True)):
+        if not of_crowns:
+            break
         if should and not run["crowns"]:
             print(f"   {run['name']}: THE FAR CROWNS WERE NOT LAID in a launch that should have them: the three say nothing of the row")
         elif not should and run["crowns"]:
