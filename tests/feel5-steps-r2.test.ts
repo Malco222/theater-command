@@ -79,8 +79,8 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     load('feel5-ita-mar1941');
     expect(TC().view().date).toBe('March 1941');
     const war = (TC().warPlan('GRE').lines as string[]);
-    says(`"${war[0]}" and "${war[1]}"`);
-    expect(war).toHaveLength(7);
+    says(`"${war[0]}" and "${war[1]}" and "${war[2]}"`);
+    expect(war).toHaveLength(8);
     const pay = war.find((l) => l.startsWith('Your industry goes'))!;
     says(`"${pay.slice(0, pay.indexOf('. ') < 0 ? undefined : pay.indexOf('. ') + 1)}"`);
     const g = loadGame(TC().save().text)!, rome = g.byName.Rome;

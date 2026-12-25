@@ -56,9 +56,9 @@ close
 load	feel5-ita-mar1941.save.json
 # 010: the war question on Greece, as the WAR button in DIPLOMACY opens it. Its first lines must say who joins: "The United
 # Kingdom declares war on you the same month: it is Greece's guarantor since April 1939." and "Greece joins the Allies the
-# moment it is attacked, and its 7 divisions fight for them.", and further on "Your industry goes from half speed to full war
-# work, about 1,504 a month more." Seven lines in all: check that none is cut off and that DECLARE WAR stays on the card. No war
-# is declared here
+# moment it is attacked, and its 7 divisions fight for them." and "Canada follows the United Kingdom into it before the month is
+# out, with 5 divisions.", and further on "Your industry goes from half speed to full war work, about 1,504 a month more." Eight
+# lines in all: check that none is cut off and that DECLARE WAR stays on the card. No war is declared here
 ask-war	Greece
 # 011: Esc puts the question away
 close

@@ -212,7 +212,7 @@ import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrder
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
-import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
+import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
 import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
@@ -234,7 +234,7 @@ import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submar
 import { assess as assessFight, battleCost, chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
 import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, placed, theWords } from '../../../src/campaign/game';
-import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf, warWorkLeft } from '../../../src/campaign/world';
+import { CHART_NOW, answersOf, attachWorld, closedCountry, followersInto, motherLine, patronOf, warWorkLeft } from '../../../src/campaign/world';
 import { footingLine, warShare } from '../../../src/campaign/footing';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
@@ -4739,9 +4739,10 @@ function besideSays(s: Game, to: number): string {
   for (const j of s.regions[to].nb) {
     const r = s.regions[j];
     if (r.ctrl === me || allied(s, r.ctrl, me) || !atWar(s, me, r.ctrl)) continue;
-    const k = knownHolders(s, j, seen);
-    if (k === null) blind++;
-    else if (k.length) { n += k.length; at.push(r.name); }
+    // (The small countries' playtest of 25 December 2026, find 10: MOVE THE ARMY counted an army that is seen but not yet
+    // identified, and this line did not. Both take the count from one place now.)
+    const m = foesIn(s, me, j, seen).n;
+    if (m) { n += m; at.push(r.name); } else if (knownHolders(s, j, seen) === null) blind++;
   }
   const known = n ? `Your reports show ${n} enemy corps beside it, at ${listNames(at)}.` : 'Your reports show no enemy corps beside it.';
   return blind ? `${known} ${blind === 1 ? 'One enemy province beside it is' : `${blind} enemy provinces beside it are`} out of your sight.` : known;
@@ -7260,6 +7261,12 @@ function warPlan(on: string, target = -1) {
     const dry = dryWar(s, [on]);
     const follow = dry ? dry.enemies.filter((x) => !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
     if (follow.length) lines.push(`${upFirst(listOf(follow.map((x) => theName(s, x))))} ${follow.length === 1 ? 'stands' : 'stand'} with ${theName(s, on)} already and ${follow.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(follow.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
+    // (Those bound to it, or to a country that comes to its help, that follow with the month's end: read by the same terms.)
+    const later = dry ? followersInto(dry.war, s.human, [...new Set([on, ...f.league, ...dry.enemies, ...[...helps.values()].flat()])]) : [];
+    for (const of of new Set(later.map((x) => x.of))) {
+      const who = later.filter((x) => x.of === of).map((x) => x.nat), one = who.length === 1;
+      lines.push(`${upFirst(listOf(who.map((x) => theName(s, x))))} ${one ? 'follows' : 'follow'} ${theName(s, of)} into it before the month is out, with ${divsOf(who.reduce((sum, id) => sum + fieldArmy(s, id), 0))}${one ? '' : ' between them'}.`);
+    }
     if (dry?.allies.length) lines.push(`It puts you beside ${listOf(dry.allies.map((x) => theName(s, x)))}: ${dry.allies.length === 1 ? 'it becomes your ally' : 'they become your allies'} the same day.`);
   }
   // (Rules 84.2.5; ruling 211(b).) A mother country that may stand by it: the odds in plain words, never a promise.
@@ -8865,19 +8872,28 @@ function spiesPage(s: Game, region: number): Page | null {
   };
 }
 
+/** (The small countries' playtest of 25 December 2026, find 13: Turkey took the victory at war with Britain, France and five more, and nothing said that those wars go on.) The wars his own country is still in once the war between the alliances is decided. '' where there is none. */
+function warsGoOn(s: Game): string {
+  const foes = s.human ? s.nations[s.human].atWar.filter((x) => s.nations[x]?.alive) : [];
+  const all = foes.map((x) => theName(s, x)), named = all.length > 6 ? [...all.slice(0, 5), `${inWords(all.length - 5)} more`] : all;
+  return foes.length ? `You are still at war with ${listOf(named)}, and that war goes on.` : '';
+}
+
 function lastActPage(s: Game): Page | null {
   const act = lastAct(s);
   if (!act || !(act.decided || act.on)) return null;
   const board = standings(s);
   const up = humanUp(s);
+  // (Find 12 of the same playtest: "97.59479270357015 divisions". Whole divisions, as every card counts them.)
+  const wholeDivs = (n: number): string => { const k = Math.max(n > 0 ? 1 : 0, Math.round(n)); return `${k.toLocaleString('en-US')} division${k === 1 ? '' : 's'}`; };
   const row = (r: (typeof board.rows)[number]): PageRow => ({
     nat: r.nat, title: r.you ? `${r.name} (you)` : r.name,
     lines: [r.alive
-      ? `${r.provinces} province${r.provinces === 1 ? '' : 's'}, ${pct(r.share)} of the world. ${r.few ? `Fewer than ${r.divisions} divisions` : `${r.exact ? '' : 'About '}${r.divisions} division${r.divisions === 1 ? '' : 's'}`}${r.income !== null ? `. Income ${Math.round(r.income * board.scale).toLocaleString('en-US')} a month` : ''}.`
+      ? `${r.provinces} province${r.provinces === 1 ? '' : 's'}, ${pct(r.share)} of the world. ${r.few ? `Fewer than ${r.divisions} divisions` : `${r.exact ? '' : 'About '}${wholeDivs(r.divisions)}`}${r.income !== null ? `. Income ${Math.round(r.income * board.scale).toLocaleString('en-US')} a month` : ''}.`
       : `Fell in ${r.fell ? turnToDate(r.fell.turn).label : 'the war'}${r.fell ? ` to ${theName(s, r.fell.to)}` : ''}.`],
     buttons: [],
   });
-  const top: PageButton[] = [];
+  const top: PageButton[] = [], goOn = act.on || act.winner ? '' : warsGoOn(s);
   let note = '';
   // (Version 71) Brian's rule for winning the world: the last great power standing takes it, once it holds a set share
   // of the map's worth; the small countries left then lay down their arms. The board says which great powers still
@@ -8900,10 +8916,10 @@ function lastActPage(s: Game): Page | null {
     : `The last act began in ${turnToDate(act.since).label}. Every alliance is dissolved and every nation still standing is at war with every other. ${act.left} are left. The last one standing wins the world.`;
   else {
     const why = whyNotOrderDomination(s);
-    note = `The war between the alliances is decided. You can take the victory and leave the world as it is, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the last nation standing wins. It cannot be undone.${act.peace ? ' You have taken the victory; the last act stays open to you.' : ''}`;
+    note = `The war between the alliances is decided. You can take the victory and leave the world as it is, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the last nation standing wins. It cannot be undone.${act.peace ? ' You have taken the victory; the last act stays open to you.' : ''}${goOn ? ` ${goOn}` : ''}`;
     if (domAsked === 0) top.push({ label: 'WORLD DOMINATION', act: 'dom:ask', ok: up && why === null, tip: why ?? 'Turn on every nation still standing. You will be asked twice whether you mean it.', danger: true });
     else top.push({ label: domAsked === 1 ? 'YES, I MEAN IT' : 'YES. BEGIN THE LAST ACT. IT CANNOT BE UNDONE', act: domAsked === 1 ? 'dom:ask2' : 'dom:yes', ok: up && why === null, tip: why ?? '', danger: true }, { label: 'NO', act: 'dom:no', ok: true, tip: 'Leave things as they are.' });
-    if (!act.peace) top.push({ label: 'TAKE THE VICTORY AND KEEP THE PEACE', act: 'dom:peace', ok: up, tip: 'The war is won. The world stays as it is, and the last act can still be chosen in a later month.' });
+    if (!act.peace) top.push({ label: 'TAKE THE VICTORY AND KEEP THE PEACE', act: 'dom:peace', ok: up, tip: `${goOn ? `The war between the alliances is won, and the world stays as it is. ${goOn}` : 'The war is won. The world stays as it is, and'}${goOn ? ' The' : ' the'} last act can still be chosen in a later month.` });
   }
   return {
     id: 'lastact', title: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT',
@@ -14120,7 +14136,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   else if (action === 'dom:ask2') { domAsked = 2; ok = true; }
   else if (action === 'dom:no') { domAsked = 0; ok = true; }
   else if (action === 'dom:yes') { domAsked = 0; ok = orderDomination(s); note = ok ? 'The last act has begun. Every nation still standing is at war with every other.' : whyNotOrderDomination(s) ?? 'It cannot be chosen now.'; }
-  else if (action === 'dom:peace') { domAsked = 0; ok = orderKeepPeace(s); note = ok ? 'You take the victory, and the world stays as it is.' : ''; }
+  else if (action === 'dom:peace') { domAsked = 0; ok = orderKeepPeace(s); note = ok ? ['You take the victory, and the world stays as it is.', warsGoOn(s)].filter(Boolean).join(' ') : ''; }
   const news = s.headlines.slice(h0).map((h) => h.text);
   return { ok, note: news.length ? news.join(' ') : note, fly, flies: fly ? [fly] : [], open: '', view: view() };
 }

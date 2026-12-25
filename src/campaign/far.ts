@@ -193,6 +193,12 @@ function answers(g: Game, client: string, e: string, quiet: boolean): boolean {
   return true;
 }
 
+/** The clients that enter a war with `e` as the month ends, once their patrons, among `into`, are in it (clientMonth's own terms). Nothing is changed. */
+export function clientsInto(g: Game, e: string, into: ReadonlySet<string>): { nat: string; of: string }[] {
+  if (!ANY || !farOn(g)) return [];
+  return Object.entries(CLIENTS).filter(([c, row]) => into.has(row.patron) && !into.has(c) && row.wars.includes(e) && !g.nations[c]?.atWar.includes(e) && tieHolds(g, c, row.patron) && !sameSide(g, c, e)).map(([c, row]) => ({ nat: c, of: row.patron }));
+}
+
 /**
  * The month of the clients' ties: each client into its patron's wars with the neighbours on its row and out of them
  * again, each patron into a war somebody has made on its client, and the parting where a tie has stopped reading.

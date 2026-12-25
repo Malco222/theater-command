@@ -20,7 +20,7 @@ let walked: { s: Game; turn: number; lines: string[] } | null = null;
 /** "2 corps from Brest walk in, 1 stays on guard there." */
 function whoGoes(s: Game, x: OpenGoal): string {
   const n = x.go.length;
-  const stay = !x.stay ? '' : x.keep === 'attack' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, where an attack looks fair` : `, ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} on guard there`;
+  const stay = !x.stay ? '' : x.keep === 'attack' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, where an attack looks fair` : x.keep === 'end' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, since ${s.regions[x.to].name} leads no further` : `, ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} on guard there`;
   return `${corps(n)} from ${s.regions[x.from].name} ${n === 1 ? 'walks' : 'walk'} in${stay}.`;
 }
 const besideIt = (x: OpenGoal): string => (!x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} beside it${x.risky ? `, more than twice the weight of what would walk in. The press for all of them leaves this one to you` : ''}.`);
@@ -76,7 +76,7 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
   if (n || f.left.length || done.length) {
     out.push({
       heading: `OPEN GROUND${n ? `  \u00B7  ${n} PROVINCE${n === 1 ? '' : 'S'}` : ''}`,
-      text: [...done, n ? 'Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind.' : done.length ? 'No more open ground this month.' : ''].filter(Boolean).join('\n'),
+      text: [...done, n ? 'Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind, or where the ground leads no further.' : done.length ? 'No more open ground this month.' : ''].filter(Boolean).join('\n'),
       rows: [
         ...shown.map((x) => goalRow(s, up, x)),
         ...(n > shown.length ? [line(`${n - shown.length} more`, [`${names(s, f.goals.slice(ROWS).map((x) => x.to), 6)}.`])] : []),
