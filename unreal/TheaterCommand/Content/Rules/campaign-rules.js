@@ -171279,15 +171279,17 @@ ${standing10}`,
       words: (key10) => unitWords(s, me.id, key10)
     };
   };
-  function wishFromSavings(s) {
+  function wishFromSavings(s, begin2 = true) {
     const f = savesFor(s), me = s.human ? s.nations[s.human] : null;
     if (!f || !me || !wishOn(s)) return;
     const { money: money10, gain, board } = raiseBooks(s, me), b = board(-1), u = b?.units.find((x) => x.key.split("@")[0] === f.key.split("@")[0]);
-    if (u && whyNoWish(s, me.id, u) === null) addWish(s, me.id, u, s.turn + wishBook(s, b, money10, gain).offer(u).ready);
+    if (u?.state === "ready") return;
+    const w = u && whyNoWish(s, me.id, u) === null ? addWish(s, me.id, u, s.turn + wishBook(s, b, money10, gain).offer(u).ready) : null;
     setSavesFor(s, null);
+    if (w && begin2) wishStep(s, me.id, wishHands(s));
   }
   WISH_MONTH.run = (g2) => {
-    wishFromSavings(g2);
+    wishFromSavings(g2, false);
     wishStep(g2, g2.human, wishHands(g2), true);
   };
   function wishDays(s) {
