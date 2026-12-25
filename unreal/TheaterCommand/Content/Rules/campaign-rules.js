@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b6cc45654 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2e3e2b213 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -80533,7 +80533,10 @@
       const k = dealsOf(g2, d.nat).length;
       return `You have ${k === 0 ? "no trade agreements" : k === 1 ? "one trade agreement" : `${k} trade agreements`}: one more is asked for. Open Trade to sign it.`;
     }
-    if (d.kind === "build") return `You have ${civicCount(g2, d.nat)} buildings standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`;
+    if (d.kind === "build") {
+      const k = civicCount(g2, d.nat);
+      return `You have ${k === 0 ? "no buildings" : k === 1 ? "one building" : `${k} buildings`} standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`;
+    }
     if (d.kind === "agent") {
       const k = agentsOf(g2, d.nat).length;
       return `You have ${k === 0 ? "no agents" : k === 1 ? "one agent" : `${k} agents`}: one more is asked for. Open the secret service to recruit one.`;
@@ -150853,8 +150856,8 @@
     for (const h of hs) {
       if (!h.arm || h.warn || h.kind !== "battle" && h.kind !== "event") continue;
       if (!involves(h) || freedBand(h)) continue;
-      const raised = raisedNews(h);
-      if (raised && raisedAt2.has(h.region)) {
+      const raised2 = raisedNews(h);
+      if (raised2 && raisedAt2.has(h.region)) {
         used.add(h);
         continue;
       }
@@ -150936,7 +150939,7 @@
         if (more) row2.line = `${row2.line} ${more}`;
         if (worth9) row2.follows = `${row2.line} ${worth9}`;
       }
-      if (raised && !fought2.has(h.region)) {
+      if (raised2 && !fought2.has(h.region)) {
         raisedAt2.add(h.region);
         const town = townName(g2.regions[h.region]), by2 = raisedBy.get(h.region);
         Object.assign(row2, { tag: "HELD", tone: "good", picture: "town", line: `The siege of ${town} is raised.`, head: `The siege of ${theIn(town)} is raised`, theirs: by2 ?? null });
@@ -150973,7 +150976,7 @@
         ...ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {},
         ...h.arm === "land" && PROBE.test(h.text) ? { probe: true } : {},
         ...moved ? { moved } : {},
-        ...raised && raisedAt2.has(h.region) && raisedBy.get(h.region) ? { lifted: raisedBy.get(h.region) } : {}
+        ...raised2 && raisedAt2.has(h.region) && raisedBy.get(h.region) ? { lifted: raisedBy.get(h.region) } : {}
       });
     }
     const seasSank = /* @__PURE__ */ new Map();
@@ -151477,6 +151480,7 @@
       const m = CIVIC_NEWS.exec(h.text);
       if (m) civicNews.set(`${m[1].toLowerCase()}|${m[2]}`, { h, verb: m[3], title: !!m[4] });
     }
+    const raised = /* @__PURE__ */ new Set();
     for (const o of mark4.orders) {
       if (still.has(o.id)) continue;
       if (o.what === "civic") {
@@ -151501,6 +151505,7 @@
         if (!done.some((x) => x.bare && x.text === text && x.place === place4)) done.push({ sign: o.mark, count: 1, text, place: place4, region: o.region, bare: true });
         continue;
       }
+      if (c) raised.add(c.name);
       group(done, o.mark, o.unit ? `${o.label}|${o.plural}|ready` : `${o.label}|${o.plural}|finished`, c ? c.reg : o.region, false);
     }
     for (const c of cityOrders(g2, me)) {
@@ -151543,6 +151548,11 @@
       }
       const built = h.kind === "info" ? /^The (anti-aircraft guns|airfields|searchlights) at (.+) are (?:in place|ready): level \d+\.$/.exec(h.text) : null;
       if (built && card.home.some((x) => x.bare && x.region !== void 0 && g2.regions[x.region]?.name === built[2].replace(/^the /, "") && x.text.toLowerCase().startsWith(built[1]))) {
+        used.add(h);
+        continue;
+      }
+      const formedAt = h.kind === "info" ? /^(.+) has finished forming at [^,]+ and is ready for orders\.$/.exec(h.text) : null;
+      if (formedAt && raised.has(formedAt[1])) {
         used.add(h);
         continue;
       }
