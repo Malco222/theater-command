@@ -1032,7 +1032,7 @@ function drawView(step = false) {
       ...((c as { town?: unknown }).town && c.nat === s.human ? { apOut: (() => { try { return apForOrders(s, c); } catch { return 0; } })() } : {}),
       // Its story so far: how seasoned it is, the name the army gives it, and the honours on its colours.
       xp: Math.round(c.xp * 100), grade: grade(c.xp), nick: c.nick ?? null,
-      honours: [...honoursOf(s, c).filter((a) => !a.old).map((a) => ({ title: awardTitle(s, a), ribbon: honourDef(a.hon)?.ribbon ?? ['#b08d57', '#f2ead6'] })),
+      honours: [...honoursOf(s, c).filter((a) => !a.old).map((a) => ({ title: placesSaid(s, awardTitle(s, a)), ribbon: honourDef(a.hon)?.ribbon ?? ['#b08d57', '#f2ead6'] })),
         // (Release 2, heldline.ts, behind its switch) The 'held the line' medal, as one more ribbon.
         ...(() => { const h = heldRibbon(s, c); return h ? [h] : []; })()],
       dim: false,
@@ -15949,7 +15949,7 @@ function r2Ship(ids: string[]) {
     if (typeof fn === 'function') table[name] = (...x: unknown[]) => { const out = fn(...x); return out && typeof out === 'object' && g ? say(g, out) : out; };
   };
   heard('page', (s, out) => (out.id === 'moves' ? wellSaid(s, out) : pageSaid(s, out)));
-  for (const name of ['province', 'previewAttack', 'marchPlan']) heard(name, (s, out) => pageSaid(s, out));
+  for (const name of ['province', 'previewAttack', 'marchPlan', 'landingPlan', 'takeOutlook', 'stormLook', 'sallyLook', 'railTip', 'railShow', 'warPlan', 'generals', 'arsenal', 'roll']) heard(name, (s, out) => pageSaid(s, out));
   for (const name of ['act', 'attack', 'move', 'rail', 'ship', 'landOn', 'force', 'forceOrder', 'walkIn']) heard(name, (s, out) => { if (typeof out.note === 'string') out.note = wellSaid(s, out.note); return out; });
   for (const name of Object.keys(table)) {
     const fn = table[name];
