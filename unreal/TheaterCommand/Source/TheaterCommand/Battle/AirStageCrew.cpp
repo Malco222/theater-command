@@ -386,8 +386,8 @@ void AAirStage::ShowCrews(double Now)
 	Eye.PerMetre = Across / (2.0 * Half);
 	Eye.Wide = FMath::Atan(Half * FMath::Sqrt(1.0 + FMath::Square(High / Across))) + 0.05;
 	ShipCrew::Fleet& Men = Crews->Men();
-	const double Clock = CrewClock(Now);
-	Men.Begin(Clock, Eye);
+	const double CrewTime = CrewClock(Now);
+	Men.Begin(CrewTime, Eye);
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -401,7 +401,7 @@ void AAirStage::ShowCrews(double Now)
 		{
 			ShipCrew::Happening Out;
 			Out.What = ShipCrew::Happening::Is::FiresOut;
-			Out.At = Clock;
+			Out.At = CrewTime;
 			Men.Tell(Id, Out);
 		}
 		Ship.bCrewFire = bFire;
