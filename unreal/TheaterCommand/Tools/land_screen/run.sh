@@ -2,6 +2,7 @@
 # The general's battle screen drawn in the cloud by its own code (land_screen_look.cpp), at the size of the window on
 # the MacBook Air: run.sh <out folder> <name> <battle folder> key=value ... (land_screen_look.cpp lists them). The battle
 # folder is one Tools/land_live wrote (header.json, deltas.jsonl). Builds once and again only where a source is newer.
+# clash.py <out folder>/<name>.txt then names any words written over other words.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

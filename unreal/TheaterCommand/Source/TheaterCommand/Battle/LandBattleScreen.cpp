@@ -579,8 +579,51 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	const FSlateRect MomentBox(static_cast<float>((Size.X - MomentW) * 0.5), 76.0f, static_cast<float>((Size.X + MomentW) * 0.5), 104.0f);
 	// (the dispatches' width: half the screen; beside the plate no wider than leaves the widest of its lines clear, whether
 	// one is up or not, so that they never wrap anew as it comes and goes)
+	// (once an army has broken the same middle is the pursuit's line's, whatever the rows: on the Mac of 25 December its line
+	// was written over the messages)
+	const bool bBroken = S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After > 0 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
+	const bool bMiddle = bMoments || bBroken;
 	const double NewsHalf = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
-	const double NewsRoom = bMoments ? FMath::Clamp(Size.X * 0.5 - 285.0 - 42.0, 240.0, NewsHalf) : NewsHalf;
+	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - 285.0 - 42.0, 240.0, NewsHalf) : NewsHalf;
+	// (a message's lines; one that would be cut short for want of lines beside the middle says so with three points)
+	auto NewsRows = [&](const std::string& Text, const FSlateFontInfo& Face)
+	{
+		TArray<FString> Rows = Wrap(Wide(Text), Face, NewsRoom);
+		if (bGeneral && bMiddle && Rows.Num() > GeneralStripLines)
+		{
+			Rows.SetNum(GeneralStripLines);
+			FString& Last = Rows.Last();
+			while (Last.Len() > 1 && WideOf(Last + TEXT("..."), Face) > NewsRoom)
+			{
+				Last.LeftChopInline(1);
+			}
+			Last = Last.TrimEnd() + TEXT("...");
+		}
+		return Rows;
+	};
+	// The pursuit after a break (release 2, `pursue`): its line in the middle under the title band and the button under it,
+	// laid out here so that his units' names keep clear of them and drawn further down.
+	const bool bRunning = bBroken && S.Rec.After == 2;
+	const bool bHisPursuit = bRunning && S.Rec.AfterWinner == S.Rec.Me;
+	const FSlateFontInfo RunFace = Serif(TEXT("Regular"), 13.0f);
+	const double RunTop = 66.0 + 10.0, RunLineH = 24.0;
+	TArray<FString> RunLines;
+	if (bRunning)
+	{
+		const int32 RunLeft = FMath::Max(0, FMath::CeilToInt32(S.Rec.AfterUntil - S.Battle));
+		const FString Till = FString::Printf(TEXT("The pursuit ends in %d:%02d at the latest."), RunLeft / 60, RunLeft % 60);
+		// (the army that pursues stands inside its line, so its first letter goes small: "the German army")
+		FString ByName = S.Rec.AfterWinnerName.empty() ? FString(TEXT("the enemy army")) : Wide(S.Rec.AfterWinnerName);
+		ByName = ByName.Left(1).ToLower() + ByName.Mid(1);
+		// (the plainer screen's title band says already that his army has broken)
+		const FString RunWord = bHisPursuit ? TEXT("Your army pursues. ") + Till
+			: bClear ? TEXT("Your men are falling back. ") + Till
+			: FString::Printf(TEXT("Your army has broken and falls back to your own edge of the field, with %s in pursuit. "), *ByName) + Till;
+		const double Clear = bGeneral ? Size.X - 2.0 * (18.0 + NewsRoom + 16.0 + 8.0) - 20.0 : Size.X - 560.0;
+		RunLines = Wrap(RunWord, RunFace, FMath::Clamp(Clear, 200.0, 550.0));
+	}
+	const FString RunEnd = bHisPursuit ? TEXT("CALL OFF THE PURSUIT") : TEXT("END THE BATTLE");
+	const double RunEndW = WideOf(RunEnd, Typed(10.0f, true, 30)) + 22.0;
 	if (bGeneral)
 	{
 		// (the keel: one real piece on his screen's lowest layer, made before anything else of it. The engine begins a
@@ -600,9 +643,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			for (int32 K = static_cast<int32>(NewsLines.size()) - 1; K >= 0 && NewsBoxes.Num() < 3; --K)
 			{
 				const LandDesk::Line& L = NewsLines[static_cast<size_t>(K)];
-				const TArray<FString> Rows = Wrap(Wide(L.Text), NewsFace, NewsRoom);
+				const TArray<FString> Rows = NewsRows(L.Text, NewsFace);
 				// (beside the plate they wrap sooner: an older one that would be cut short is left out)
-				if (bMoments && NewsBoxes.Num() > 0 && NewsBoxes.Num() + Rows.Num() > 3)
+				if (bMiddle && NewsBoxes.Num() > 0 && NewsBoxes.Num() + Rows.Num() > 3)
 				{
 					break;
 				}
@@ -621,6 +664,16 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			if (MomentW > 0.0)
 			{
 				NewsBoxes.Add(MomentBox);
+			}
+			if (bRunning)
+			{
+				double RunW = RunEndW;
+				for (const FString& Each : RunLines)
+				{
+					RunW = FMath::Max(RunW, WideOf(Each, RunFace) + 20.0);
+				}
+				NewsBoxes.Add(FSlateRect(static_cast<float>((Size.X - RunW) * 0.5), static_cast<float>(RunTop), static_cast<float>((Size.X + RunW) * 0.5),
+					static_cast<float>(RunTop + RunLineH * RunLines.Num() + (S.AfterSent == 0 ? 34.0 : 0.0))));
 			}
 		}
 		if (!bAway)
@@ -783,7 +836,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		int32 Rows = 0;
 		for (const LandDesk::Line& L : NewsLines)
 		{
-			Pieces.Add(Wrap(Wide(L.Text), Face, NewsRoom));
+			Pieces.Add(NewsRows(L.Text, Face));
 			Rows += Pieces.Last().Num();
 		}
 		double DY = Size.Y - 60.0 - CardsH - 20.0 * Rows;
@@ -795,7 +848,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			int32 Shown = 0;
 			for (int32 K = Pieces.Num() - 1; K >= 0 && Shown < GeneralStripLines; --K)
 			{
-				if (bMoments && Shown > 0 && Shown + Pieces[K].Num() > GeneralStripLines)
+				if (bMiddle && Shown > 0 && Shown + Pieces[K].Num() > GeneralStripLines)
 				{
 					break;
 				}
@@ -1028,29 +1081,19 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const double Next = Button(TEXT("PURSUE  P"), TEXT("general:pursue"), QX + 22.0, QLine, true, 16);
 		Button(TEXT("END THE BATTLE"), TEXT("general:endbattle"), Next, QLine, false, 16);
 	}
-	else if (S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After == 2 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6)
+	else if (bRunning)
 	{
-		const bool bHisPursuit = S.Rec.AfterWinner == S.Rec.Me;
-		const int32 RunLeft = FMath::Max(0, FMath::CeilToInt32(S.Rec.AfterUntil - S.Battle));
-		const FString Till = FString::Printf(TEXT("The pursuit ends in %d:%02d at the latest."), RunLeft / 60, RunLeft % 60);
-		// (the army that pursues stands inside its line, so its first letter goes small: "the German army")
-		FString ByName = S.Rec.AfterWinnerName.empty() ? FString(TEXT("the enemy army")) : Wide(S.Rec.AfterWinnerName);
-		ByName = ByName.Left(1).ToLower() + ByName.Mid(1);
-		const FString RunWord = bHisPursuit ? TEXT("Your army pursues. ") + Till
-			: FString::Printf(TEXT("Your army has broken and falls back to your own edge of the field, with %s in pursuit. "), *ByName) + Till;
-		const FSlateFontInfo RunFace = Serif(TEXT("Regular"), 13.0f);
-		double RunY = BarH + 10.0;
-		for (const FString& Each : Wrap(RunWord, RunFace, FMath::Max(300.0, Size.X - 560.0)))
+		double RunY = RunTop;
+		for (const FString& Each : RunLines)
 		{
 			const double RunW = WideOf(Each, RunFace);
-			Fill(Size.X * 0.5 - RunW * 0.5 - 10.0, RunY, RunW + 20.0, 24.0, Plate, 6);
+			Fill(Size.X * 0.5 - RunW * 0.5 - 10.0, RunY, RunW + 20.0, RunLineH, Plate, 6);
 			Write(Each, Size.X * 0.5 - RunW * 0.5, RunY + 3.0, RunFace, BrightBrass, 7);
-			RunY += 24.0;
+			RunY += RunLineH;
 		}
 		if (S.AfterSent == 0)
 		{
-			const FString RunEnd = bHisPursuit ? TEXT("CALL OFF THE PURSUIT") : TEXT("END THE BATTLE");
-			Button(RunEnd, TEXT("general:endbattle"), (Size.X - WideOf(RunEnd, Typed(10.0f, true, 30)) - 22.0) * 0.5, RunY + 6.0, false, 8);
+			Button(RunEnd, TEXT("general:endbattle"), (Size.X - RunEndW) * 0.5, RunY + 6.0, false, 8);
 		}
 	}
 
@@ -2145,12 +2188,6 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			if (TopWords.Num() > 0)
 			{
 				Taken.push_back({ TopMiddle - TopW * 0.5 - 10.0, TopWordsY, TopMiddle + TopW * 0.5 + 10.0, TopWordsY - 2.0 + 26.0 * TopWords.Num() });
-			}
-			if (S.Rec.After == 2)
-			{
-				// (the pursuit's line and its button, which OnPaint draws under the top bar)
-				const double RunW = FMath::Max(300.0, Size.X - 560.0);
-				Taken.push_back({ Size.X * 0.5 - RunW * 0.5 - 10.0, 74.0, Size.X * 0.5 + RunW * 0.5 + 10.0, 160.0 });
 			}
 		}
 		if (SpotterLines.Num() > 0)
