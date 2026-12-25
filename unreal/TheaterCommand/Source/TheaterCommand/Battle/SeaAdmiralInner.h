@@ -36,7 +36,7 @@ namespace SeaAdmiral
 	/** (the order the tray and "all of a kind" keep: heaviest first) */
 	enum class Kind : uint8_t { Battleship, Carrier, Cruiser, Destroyer };
 	enum class Being : uint8_t { Steady, Wavering, Routing, Withdrawn, Gone };
-	enum class Deed : uint8_t { None, Move, Attack, Hold, Leave, Rescue };
+	enum class Deed : uint8_t { None, Move, Attack, Hold, Leave, Rescue, Broadside };
 
 	struct Told
 	{
@@ -70,6 +70,11 @@ namespace SeaAdmiral
 		bool bStrike = false, bStrikeReady = false;
 		double StrikeIn = 0.0;
 		std::string StrikeWhy;
+		/** Where the rules have the admiral's orders (Inner::bAdmiral): the battle seconds till the torpedoes at her arrive (below 0:
+		 * none are) and the most those were, whether she is turning away from them, or was told to and no view has shown it; and the share of her guns
+		 * that bear on the enemy she fires at (below 0: not said). */
+		double FishIn = -1.0, FishRun = 0.0, Bears = -1.0, DodgeAt = -99.0;
+		bool bDodging = false, bDodgeAsked = false;
 		bool bSeen = false;
 		int Group = 0;
 		/** The desk's own clock: her last hurt, and when she was out. */
@@ -190,7 +195,11 @@ namespace SeaAdmiral
 		Told What;
 		std::vector<int> Units;
 		bool bStrike = false;
+		bool bDodge = false;
 	};
+
+	/** The share of a ship's guns from which it is said that all of them bear, and from which most do. */
+	constexpr double GunsAll = 0.9, GunsMost = 0.7;
 
 	struct Fleet
 	{
@@ -204,6 +213,9 @@ namespace SeaAdmiral
 	{
 		// ---- the battle as the rules last told it -------------------------------------------------------------------------
 		bool bBegun = false;
+		/** The rules have the admiral's orders (the field's `admiral`): BROADSIDE and the dodge, whose torpedoes they are, how many
+		 * guns bear. Without it the screen has none of them. */
+		bool bAdmiral = false;
 		int Me = 0;
 		double FieldSize = 20000.0;
 		std::string Title, Date, ZoneName;
@@ -366,6 +378,9 @@ namespace SeaAdmiral
 		void MakeWay(const std::vector<int>& Units, int To);
 		void ToggleFull();
 		void HoldThem(Deed What);
+		/** B: those in hand turn side-on to the enemy, so that every gun bears. T: those with torpedoes at them turn away. */
+		void SideOn();
+		void Dodge();
 		void AskFirst(Question Q);
 		void Answer(bool bYes);
 		std::string AskWords() const;
@@ -394,6 +409,8 @@ namespace SeaAdmiral
 		int Foe() const;
 		std::string HoverWords(const Found& F) const;
 		std::string Doing(const Piece& P) const;
+		/** How many of her guns can fire at her enemy: 3 all, 2 most, 1 few; 0 not said. */
+		int GunsOf(const Piece& P) const { return !bAdmiral || P.Bears < 0.0 || !P.Heeds() || P.What == Kind::Carrier ? 0 : P.Bears >= GunsAll ? 3 : P.Bears >= GunsMost ? 2 : 1; }
 		/** Minutes till her guns reach a place (0: in reach now; -1: never as things are), and the metres to it. */
 		int MinutesTo(const Piece& P, const Piece& E, double& Metres) const;
 		int CountOf(bool bMine, Kind K, bool bLiveOnly) const;

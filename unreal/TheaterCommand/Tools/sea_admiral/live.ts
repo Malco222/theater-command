@@ -3,7 +3,7 @@
 // them, and his orders taken as TC.battleOrder takes them. The view's `sea` block is SEA-LIVE.md's, written here from the
 // sim's own questions, as sea-page.ts asks them, so the test needs nothing of the bridge.
 //
-//   node live.mjs serve <practice> <seed> <att|def>            a line in ({"tick":s} {"order":{...}} {"end":1}), a line out
+//   node live.mjs serve <practice> <seed> <att|def> [admiral]  a line in ({"tick":s} {"order":{...}} {"end":1}), a line out
 //   node live.mjs record <practice> <seed> <att|def> <step> <file>   the computer on both sides, every step seconds
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -111,21 +111,78 @@ export function ended(sim: SeaSim, t: SeaTicket, me: Side): Record<string, unkno
   };
 }
 
+/**
+ * A stand-in for the rules' answers to the admiral's orders (SEA-LIVE.md: the field's `admiral`, `sea:broadside`,
+ * `sea:evade`, sea.fish, sea.bears), so that the desk's screen can be played and drawn before the rules have them. It
+ * shows what the rules would say and changes nothing of the fight, but that a broadside is a hold: the ships do not
+ * really turn, and a salvo said to have missed has hit all the same. Take it out once src/battle/sea answers for itself.
+ */
+export function standIn(sim: SeaSim, me: Side) {
+  const sideOn = new Set<number>(), dodging = new Map<number, number>(), aimed = new Map<string, number>(), told = new Set<string>();
+  const near = (a: number): number => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  return {
+    order(c: Record<string, unknown>): boolean | null {
+      const ids = (Array.isArray(c.units) ? (c.units as number[]) : []).filter((id) => sim.units.some((u) => u.id === id && u.side === me && live(u) && u.state !== 'routing'));
+      if (c.do === 'sea:broadside') {
+        if (!ids.length || !sim.command({ do: 'hold', units: ids } as never, me)) return false;
+        for (const id of ids) sideOn.add(id);
+        return true;
+      }
+      if (c.do === 'sea:evade') { for (const id of ids) if (aimed.size) dodging.set(id, sim.t); return ids.length > 0; }
+      if (c.do !== 'sea:speed') for (const id of ids) sideOn.delete(id);
+      return null;
+    },
+    view(v: Record<string, unknown>): Record<string, unknown> {
+      const s = v.sea as Record<string, unknown>, orders = s.orders as Record<string, unknown>;
+      for (const id of sideOn) if (orders[id]) orders[id] = { kind: 'broadside' };
+      const events = v.events as { t: number; what: string; unit?: number; side?: string; extra?: Record<string, unknown> }[];
+      for (const e of events) if (e.what === 'sea:torpedo' && e.side !== me) aimed.set(`${e.unit} ${Math.round(e.t)}`, Number(e.extra?.target));
+      const fish: Record<string, unknown> = {}, bears: Record<string, number> = {};
+      for (const z of v.zones as { kind: string; side: string; unit: number; at: number; until: number }[]) {
+        if (z.kind !== 'torpedo' || z.side === me) continue;
+        const id = aimed.get(`${z.unit} ${Math.round(z.at)}`), u = sim.units.find((q) => q.id === id);
+        if (id === undefined || !u || u.side !== me || !live(u)) continue;
+        const left = Math.max(0, Math.round(z.until - sim.t)), was = fish[id] as { in: number } | undefined;
+        if (!was || left < was.in) fish[id] = { in: left, evading: dodging.has(id) };
+      }
+      for (const e of events) {
+        if (e.what !== 'sea:torpedoHit' || e.unit === undefined || !dodging.has(e.unit) || told.has(`${e.unit} ${e.t}`)) continue;
+        told.add(`${e.unit} ${e.t}`);
+        e.extra = { ...e.extra, miss: true };
+      }
+      for (const id of [...dodging.keys()]) if (!fish[id]) dodging.delete(id);
+      for (const u of sim.units) {
+        const foe = sim.units.find((q) => q.id === u.engaged);
+        if (u.side !== me || !live(u) || u.extra.cls === 'cv' || !foe) continue;
+        // (end-on four guns in ten, side-on all of them)
+        const off = near(Math.atan2(foe.x - u.x, foe.y - u.y) - u.face);
+        bears[u.id] = sideOn.has(u.id) ? 1 : r3(0.4 + 0.6 * Math.min(1, Math.sin(off) * 1.3));
+      }
+      return { ...v, sea: { ...s, orders, fish, bears } };
+    },
+  };
+}
+
 const [, , mode, which, seed, side, step, file] = process.argv;
 if (mode === 'serve') {
   const me: Side = side === 'def' ? 'def' : 'att';
   const { sim, t } = open(Number(which), Number(seed), me);
+  // (the word "admiral" after the side: with the stand-in)
+  const hand = step === 'admiral' ? standIn(sim, me) : null;
+  const seen = (v: Record<string, unknown>): Record<string, unknown> => (hand ? hand.view(v) : v);
   const say = (x: unknown): void => { process.stdout.write(`${JSON.stringify(x)}\n`); };
   let owed = 0;
-  say(opened(sim, t, me));
+  const first = opened(sim, t, me);
+  if (hand) { (first.field as Record<string, unknown>).admiral = true; first.view = seen(first.view as Record<string, unknown>); }
+  say(first);
   createInterface({ input: process.stdin }).on('line', (l) => {
     const q = JSON.parse(l) as { tick?: number; order?: Record<string, unknown>; end?: number; why?: number };
     if (q.tick !== undefined) {
       owed += q.tick;
       while (owed >= DT - 1e-9 && !sim.over) { sim.step(); owed -= DT; }
-      say(viewOf(sim, t, me));
+      say(seen(viewOf(sim, t, me)));
     } else if (q.order) {
-      say({ ok: sim.command(q.order as never, me) });
+      say({ ok: hand?.order(q.order) ?? sim.command(q.order as never, me) });
     } else say(sim.over ? ended(sim, t, me) : null);
   });
 } else if (mode === 'record') {

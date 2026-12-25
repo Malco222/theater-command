@@ -310,7 +310,8 @@ namespace SeaAdmiral
 			if (P.State == Being::Gone) return I.Now - P.OutAt < 14.0 ? "SINKING" : nullptr;
 			if (P.State == Being::Withdrawn) return I.Now - P.OutAt < 10.0 ? "OUT OF THE FIGHT" : nullptr;
 			if (P.State == Being::Routing) return "BREAKING OFF";
-			if (P.CombUntil > I.T) { bBad = false; return "TURNING AWAY"; }
+			if (I.bAdmiral ? P.bDodging || P.bDodgeAsked : P.CombUntil > I.T) { bBad = false; return "TURNING AWAY"; }
+			if (P.FishIn >= 0.0) return "TORPEDOES!";
 			if (P.bAfire) return "ON FIRE";
 			if (P.Hull() < 0.35) return "BADLY HIT";
 			if (P.State == Being::Wavering) return "WAVERING";
@@ -324,7 +325,7 @@ namespace SeaAdmiral
 		{
 			static const char* const All[][3] = {
 				{ "SINKING", "SINKING", "LOST" }, { "OUT OF THE FIGHT", "OUT", "OUT" }, { "BREAKING OFF", "LEAVING", "GOING" }, { "TURNING AWAY", "TURNING", "TURNS" },
-				{ "ON FIRE", "ON FIRE", "FIRE" }, { "BADLY HIT", "BAD HIT", "HURT" }, { "WAVERING", "WAVERS", "SHAKY" }, { "TORPEDO RUN", "TORPEDOES", "RUN IN" } };
+				{ "ON FIRE", "ON FIRE", "FIRE" }, { "BADLY HIT", "BAD HIT", "HURT" }, { "WAVERING", "WAVERS", "SHAKY" }, { "TORPEDO RUN", "ATTACKING", "RUN IN" }, { "TORPEDOES!", "TORPEDO!", "ALARM" } };
 			for (const auto& One : All)
 				if (Words == One[0]) return One[By];
 			return "";
@@ -853,11 +854,51 @@ namespace SeaAdmiral
 			}
 		}
 
+		/** The same where he can do something about them (the rules' `fish`): whose ship they are at, the key that turns her away, and a
+		 * line that shortens as they run. Once all of those are turning, it says so instead. */
+		void FishWarning(Desk::Inner& I, Brush& B, double& Y)
+		{
+			// (the soonest of those that do nothing yet; when all are turning, the soonest of them)
+			const Piece* First = nullptr;
+			int Still = 0, Turning = 0;
+			for (const Piece& P : I.Pieces)
+			{
+				if (!P.bMine || !P.Live() || P.FishIn < 0.0) continue;
+				const bool bTurns = P.bDodging || P.bDodgeAsked || !P.Heeds();
+				++(bTurns ? Turning : Still);
+				const bool bFirstTurns = First && (First->bDodging || First->bDodgeAsked || !First->Heeds());
+				if (!First || (bFirstTurns && !bTurns) || (bFirstTurns == bTurns && P.FishIn < First->FishIn)) First = &P;
+			}
+			if (!First || I.bWaiting) return;
+			I.Warned = First->Id;
+			const int More = (Still ? Still : Turning) - 1;
+			const std::string Head = "Torpedoes at " + Hers(*First, false) + (More > 1 ? " and " + std::to_string(More) + " more ships" : More == 1 ? std::string(" and one more ship") : std::string()) + "!";
+			const std::string Tail = Still ? std::string() : More > 0 || First->Ships0 > 1 ? "They are turning away" : First->Heeds() ? "She is turning away" : "She cannot turn away";
+			char Name[24];
+			std::snprintf(Name, sizeof(Name), "look:%d", First->Id);
+			const double Hw = B.Wide(Head, 12, true), Tw = Still ? Button(B, 0, 0.0, 0.0, 22.0, "TURN AWAY", "T", "evade", true, false, false) : B.Wide(Tail, 11, false);
+			const double W = 34.0 + Hw + 12.0 + Tw + (Still ? 6.0 : 14.0), X = (I.W - W) / 2.0, H = 32.0;
+			const double Beat = Still ? 0.65 + 0.35 * std::sin(I.Now * 7.0) : 0.55;
+			B.Round(OnDesk, X, Y, W, H, 4.0, Ink{ 0x3A130B, 0.86f }, Alarm.At(Beat), 1.6);
+			B.Tri(OnDesk + 3, X + 10.0, Y + 20.5, X + 26.0, Y + 20.5, X + 18.0, Y + 7.0, Alarm);
+			B.Say(OnDesk + 3, X + 34.0, Y + 14.0, Head, 12, true, White);
+			// How long till they are there: the line shortens as they run.
+			const double Left0 = std::max(0.0, First->FishIn - std::max(0.0, I.ShownT - I.T));
+			B.Box(OnDesk + 1, X + 34.0, Y + H - 7.0, Hw, 2.0, Dark.At(0.7));
+			B.Box(OnDesk + 2, X + 34.0, Y + H - 7.0, Hw * std::clamp(Left0 / std::max(1.0, First->FishRun), 0.0, 1.0), 2.0, Alarm);
+			B.Spot(X, Y, W, H, Name);
+			if (Still) Button(B, OnDesk + 4, X + 46.0 + Hw, Y + 5.0, 22.0, "TURN AWAY", "T", "evade", true);
+			else B.Say(OnDesk + 3, X + 46.0 + Hw, Y + H / 2.0, Tail, 11, false, Pale);
+			I.Plates.push_back({ X, Y, W, H });
+			Y += H + 8.0;
+		}
+
 		/** Torpedoes coming at his ships: said over everything else till they have passed. */
 		void Warning(Desk::Inner& I, Brush& B, double& Y)
 		{
 			I.Warned = -1;
 			I.WarnedMore = 0;
+			if (I.bAdmiral) return FishWarning(I, B, Y);
 			const Salvo* First = nullptr;
 			for (const Salvo& S : I.Salvos)
 			{
@@ -961,7 +1002,7 @@ namespace SeaAdmiral
 					if (bWideCard) B.Say(OnDesk + 3, Nx, Y + 13.0, Fit(B, Name, 9, true, W - 52.0), 9, true, Cream.At(A));
 					else B.Say(OnDesk + 3, Nx, Y + 13.0, Name, 11, true, Cream.At(A));
 					const Told& O = P.bAsked ? P.Asked : P.Order;
-					const char* Doing = bOut ? (P.State == Being::Gone ? "lost" : "out") : O.What == Deed::Attack ? (P.What == Kind::Carrier ? "striking" : "engaging") : O.What == Deed::Move ? "steering" : O.What == Deed::Hold ? "holding" : O.What == Deed::Leave ? "leaving" : P.Foe >= 0 ? "firing" : "";
+					const char* Doing = bOut ? (P.State == Being::Gone ? "lost" : "out") : O.What == Deed::Attack ? (P.What == Kind::Carrier ? "striking" : "engaging") : O.What == Deed::Move ? "steering" : O.What == Deed::Hold ? "holding" : O.What == Deed::Broadside ? "side-on" : O.What == Deed::Leave ? "leaving" : P.Foe >= 0 ? "firing" : "";
 					// (cards are narrow: the shorter word for it before one cut short)
 					std::string Word0 = State ? State : Doing;
 					for (int Try = 1; State && Try < 3 && B.Wide(Word0, 8, true) > Cx + W - 5.0 - Nx; ++Try) Word0 = Shorter(State, Try);
@@ -1001,7 +1042,7 @@ namespace SeaAdmiral
 		void Orders(Desk::Inner& I, Brush& B, double PlotLeft, double Middle, double& Top)
 		{
 			if (I.Hand.empty()) return;
-			int Ships = 0, Flank = 0, Hold = 0, Carriers = 0;
+			int Ships = 0, Flank = 0, Hold = 0, Carriers = 0, Side = 0;
 			for (const int Id : I.Hand)
 			{
 				const Piece& P = *I.Find(Id);
@@ -1009,12 +1050,13 @@ namespace SeaAdmiral
 				Flank += (P.GaitAsked >= 0 ? P.GaitAsked : P.Gait) == 2;
 				Hold += (P.bAsked ? P.Asked : P.Order).What == Deed::Hold;
 				Carriers += P.What == Kind::Carrier;
+				Side += (P.bAsked ? P.Asked : P.Order).What == Deed::Broadside;
 			}
 			const Piece& Lead = *I.Find(I.Hand.front());
 			const int N = static_cast<int>(I.Hand.size());
 			const std::string Who = N == 1 ? "Our " + Lead.Called : std::to_string(Ships) + " ships in hand", What = N == 1 ? I.Doing(Lead) : std::string();
 			struct One { const char* Words; const char* Key; const char* Name; bool bLit; };
-			One All[8];
+			One All[9];
 			int M = 0;
 			// (the enemy marked with a left click, for one who has no right button to hand)
 			bool bAtHer = true;
@@ -1026,24 +1068,43 @@ namespace SeaAdmiral
 			}
 			if (I.Marked >= 0 && !bAtHer) All[M++] = { "ENGAGE", "", "engage", false };
 			if (Carriers) All[M++] = { "STRIKE", "K", "strike", I.Armed == Wanted::Strike };
+			if (I.bAdmiral && Carriers < N && !I.Chasing()) All[M++] = { "BROADSIDE", "B", "broadside", Side > 0 && Side == N - Carriers };
 			All[M++] = { "HOLD", "H", "hold", Hold == N };
 			All[M++] = { "BREAK OFF", "R", "breakoff", false };
 			All[M++] = { "FULL SPEED", "G", "full", Flank == N };
 			All[M++] = { "MAIN EFFORT", "F", "main", I.Armed == Wanted::Main };
-			All[M++] = { "LOCK ON", "J", "lock", I.Lock >= 0 };
+			// (one order more, one button less: J goes on, and a double click on her card)
+			if (!I.bAdmiral) All[M++] = { "LOCK ON", "J", "lock", I.Lock >= 0 };
 			All[M++] = { "RIDE", "V", "ride", false };
 			const double H = 34.0, Bh = 24.0, Ww = B.Wide(Who, 11, true);
-			double Buttons = 0.0;
-			for (int K = 0; K < M; ++K) Buttons += Button(B, 0, 0.0, 0.0, Bh, All[K].Words, All[K].Key, All[K].Name, false, false, false) + 4.0;
-			const double Room = PlotLeft - 24.0 - Buttons - Ww - 34.0;
+			double Buttons = 0.0, Last = 0.0;
+			for (int K = 0; K < M; ++K) Buttons += Last = Button(B, 0, 0.0, 0.0, Bh, All[K].Words, All[K].Key, All[K].Name, false, false, false) + 4.0;
+			// (in a narrow window RIDE, which is for the view alone, gives way; its key goes on)
+			if (I.bAdmiral && PlotLeft - 24.0 - Buttons - Ww - 34.0 < 0.0) { Buttons -= Last; --M; }
+			// How many of her guns can fire as she lies now, and what to do about it: of the one ship he has picked, nowhere else.
+			const int Guns = N == 1 ? I.GunsOf(Lead) : 0;
+			const bool bTurns = Lead.bDodging || Lead.bDodgeAsked || (Lead.bAsked ? Lead.Asked : Lead.Order).What == Deed::Broadside;
+			const char* const GunWords = Guns == 3 ? "ALL GUNS" : Guns == 2 ? "MOST GUNS" : "FEW GUNS";
+			const std::string GunMore = Guns == 0 || Guns == 3 || bTurns ? std::string() : std::string(": turn her side-on (B)");
+			double Gw = Guns ? B.Wide(GunWords, 10, true) + 12.0 : 0.0;
+			const double Gm = GunMore.empty() ? 0.0 : B.Wide(GunMore, 10, false);
+			const double All0 = PlotLeft - 24.0 - Buttons - Ww - 34.0;
+			const bool bGuns = Guns && All0 >= Gw, bMore = bGuns && Gm > 0.0 && All0 >= Gw + Gm + 60.0;
+			Gw = bGuns ? Gw + (bMore ? Gm : 0.0) : 0.0;
+			const double Room = All0 - Gw;
 			const std::string Says = What.empty() || Room < 60.0 ? std::string() : Fit(B, What, 10, false, std::min(Room, 230.0));
 			const double Sw = Says.empty() ? 0.0 : B.Wide(Says, 10, false) + 10.0;
-			const double W = 12.0 + Ww + Sw + 14.0 + Buttons + 1.0;
+			const double W = 12.0 + Ww + Sw + Gw + 14.0 + Buttons + 1.0;
 			const double X = std::clamp(Middle - W / 2.0, 12.0, std::max(12.0, PlotLeft - 12.0 - W)), Y = Top - 8.0 - H, Cy = Y + H / 2.0;
 			B.Plate(OnDesk, X, Y, W, H, 5.0, 0.66, Gold.At(0.35));
 			B.Say(OnDesk + 3, X + 12.0, Cy, Who, 11, true, Pale);
 			if (!Says.empty()) B.Say(OnDesk + 3, X + 22.0 + Ww, Cy, Says, 10, false, Cream.At(Lead.bAsked && N == 1 ? 0.6 : 0.85));
-			double Bx = X + 12.0 + Ww + Sw + 14.0;
+			if (bGuns)
+			{
+				const double Gx = X + 12.0 + Ww + Sw + 12.0, Wide0 = B.Say(OnDesk + 3, Gx, Cy, GunWords, 10, true, Guns == 3 ? Gold : Guns == 2 ? Pale : Ink{ 0xF0A184, 1.0f });
+				if (bMore) B.Say(OnDesk + 3, Gx + Wide0, Cy, GunMore, 10, false, Cream.At(0.9));
+			}
+			double Bx = X + 12.0 + Ww + Sw + Gw + 14.0;
 			for (int K = 0; K < M; ++K) Bx += Button(B, OnDesk + 1, Bx, Cy - Bh / 2.0, Bh, All[K].Words, All[K].Key, All[K].Name, All[K].bLit, false, true) + 4.0;
 			Top = Y;
 		}

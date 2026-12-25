@@ -126,10 +126,13 @@ namespace
 int main(int N, char** V)
 {
 	if (N < 7) return 2;
-	const std::string Moment = V[3];
+	// (a "+" at its end: with the admiral's orders, BROADSIDE and the dodge, by live.ts's stand-in for them)
+	std::string Moment = V[3];
+	const bool bAdmiral = !Moment.empty() && Moment.back() == '+';
+	if (bAdmiral) Moment.pop_back();
 	// (the fleets: "-few" two small lines, "-18" eighteen pieces a side, else the largest)
 	const bool bSmall = Moment.find("few") != std::string::npos, bEighteen = Moment.find("-18") != std::string::npos;
-	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : bEighteen ? 7 : 5, Moment == "after" ? 3 : Moment.compare(0, 5, "chase") == 0 ? 9 : 7, true);
+	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : bEighteen ? 7 : 5, Moment == "after" ? 3 : Moment.compare(0, 5, "chase") == 0 ? 9 : 7, true, bAdmiral);
 	Scene S;
 	S.D.SetMeasure(Letters(V[2]));
 	S.Window(std::atof(V[4]), std::atof(V[5]));
