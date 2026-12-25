@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e7c82b45c 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 35075791e 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -49805,6 +49805,7 @@
   function openingEffort(g2, nat, o) {
     openingWatch.tell?.({ turn: g2.turn, nat, on: o.enemy, what: "effort", why: o.why, tied: o.tied, with: o.with, friend: o.friend, ask: o.ask });
   }
+  var ofName = (name) => name.endsWith("s") ? `${name}'` : `${name}'s`;
   var nameOf3 = (g2, id) => id && g2.nations[id] ? theName(g2.nations[id]) : "its other enemies";
   var Name = (g2, id) => theName(g2.nations[id], true);
   function openingTold(g2, nat, o, at5) {
@@ -50066,7 +50067,7 @@
           );
           return "";
         }
-        const where2 = x === me ? "your frontier" : `the frontiers of ${nameOf3(g2, x)} and its allies, yours among them`;
+        const where2 = x === me ? "your frontier" : `your frontier, and ${ofName(nameOf3(g2, x))}`;
         warning(
           g2,
           "An army on your frontier",
@@ -159169,7 +159170,7 @@
         kicker: `The war cabinet · ${turnToDate(s.turn).label}`,
         good: true,
         text: `${annexAsk(q)}. ${annexGain(q).join(" ")}${q.corps ? ` New corps would form: ${q.corps}.` : ""} ${annexCost(q)}`,
-        more: `Nothing happens unless you say so. The row ${annexRow(s)?.t ?? ANNEX_TITLE} on your list opens the page with your two answers.`,
+        more: `Nothing happens unless you say so. Open your list: its row ${annexRow(s)?.t ?? ANNEX_TITLE} leads to your two answers.`,
         facts: [{ label: "You would gain", value: q.what }],
         region: s.byName[q.from[0].ground[0]]?.id ?? capitalOfNat(me0)
       });
