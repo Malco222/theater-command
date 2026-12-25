@@ -61,9 +61,12 @@ Her rails likewise. Her men come together at a rail in two or three crowds, with
 six crews there by the game's own rules (`ShipCrew::Crew::Lose`), a dozen men of each over the side already, and keeps the places
 that see the crowds from near: about twelve men; one at 9 m counts four times one at 18. Which rail fills differs from crew to
 crew all the same, so in the battle the men who stand there at that moment are counted (`AAirStage::CrewAtRail`): no picture of
-a rail with fewer than three, and the fuller one first. Besides, in the battle the place is chosen for its worth, for the sun, and for being near her waist, where most of those who go
-over do so (`SeaShow`): without that a film of a destroyer had long moments with nobody jumping. Places within 10 m of where she
-was struck hard are left out, since her men keep away from there too (`ShipCrew::Fleet::Burns`).
+a rail with fewer than three, and the fuller one first. Besides, in the battle the place is chosen for its worth, for the sun, and
+for being near her waist, where most of those who go over do so (`SeaShow`, `SeaAboard::RailWorth`): without that a film of a
+destroyer had long moments with nobody jumping. The bake keeps ten of a rail's fourteen places by the same rule, and the other
+four for their worth alone: when it chose all by worth, a German destroyer's lay near the stern, every one, and her men jumped
+out of the picture. Places within 10 m of where she was struck hard are left out, since her men keep away from there too
+(`ShipCrew::Fleet::Burns`).
 
 **Run `bake.sh` again after a finest model, a crew's file (`Content/Models/Ships/Crew`) or the way crews leave a ship has
 changed**, or a gun's file (`Content/Models/Ships/Mounts`) (a minute and a half): a model with other points gets no shots aboard until then, a crew that has moved gets wrong
@@ -79,8 +82,14 @@ that row a sailor stays 12 m off.
 
 With that row a gun seldom points the way it was built: of 6,900 bursts in six battles two in three were more than 30 degrees
 round from it, and one filmed gun in four would have pointed into the camera. So the bake turns every such gun, with its shield
-and its men, by 30 degrees at a time (12 ways, 5,666 positions, a place at 97 in 100 of them) and keeps up to eight places for
-each, one from every way round. Then:
+and its men, by 30 degrees at a time (12 ways) and keeps up to eight places for each, one from every way round. On all 44 ships 98
+in 100 of the turned guns the test asks for have one. Then:
+
+- **Where its men are** the crew's own rule says (`ShipCrew::StoodBy`, page `DECK-CREW.md`), in the bake as in the battle: those on
+  the gun's platform go round with it, the gunner at the shoulder rests follows and crouches as the barrel rises, the loaders walk
+  after it, and a man without room waits at the end of his ground. A gun whose gunner has no room to follow it is not filmed (32 of
+  the test's 2,812). In the battle the stage tells where each man's head is that moment (`AAirStage::CrewStandsAtGun`,
+  `SeaAboard::Her::Heads`), a loader who is still on his way too, and the camera looks after those.
 
 - **Which place.** The scene tells what each gun fires at (`Men::Fires`), and how that moves. The place is one of those for the
   turn nearest to where the gun will lie, and not one the barrel comes within 26 degrees of in the next 3.5 seconds.
@@ -120,7 +129,8 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 - `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
   pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact.
 - `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
-  gun that turns at six turns between those it was baked at; six of `sea_director`'s battles are filmed with those shots, with the
+  gun that turns at six turns between those it was baked at, a living crew about it (`ShipCrew::Crew`) against where the camera
+  takes the men to be; six of `sea_director`'s battles are filmed with those shots, with the
   guns as built and with guns that turn, and it looks whether the gun fires, whether men go over, and where the barrel points
   while they last.
 - `Tools/sea_live/run.sh`, `Tools/sea_admiral/run.sh`: the desk and the clock behind it, unchanged without the row.

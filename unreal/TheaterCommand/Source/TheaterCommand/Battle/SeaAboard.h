@@ -88,7 +88,7 @@ namespace SeaAboard
 		std::function<bool(int Side, std::vector<double>& Along)> Rail;
 		const ShipGunMounts::File* Mounts = nullptr; // her light guns that turn (AAirStage::GunMountsOf); null: all stand as built
 		std::function<bool(int Gun, Laid& Out)> Lay; // how one of them lies now (AAirStage::LightGunPose); empty or false: as built
-		// Where the men at a gun have their heads now, her own frame; empty or false: not known, they go round with it as one piece.
+		// Where the men at a gun have their heads now, her own frame; empty or false: not known, they are where her crew's rule takes them.
 		std::function<bool(int Gun, std::vector<Vec>& Out)> Heads;
 		SeaDirector::Aboard::Frame Lies;
 	};
@@ -104,7 +104,8 @@ namespace SeaAboard
 		Vec Bore;                        // the way of the barrel itself, for a gun that turns; else as Way
 		double Feet = 0.0;
 	};
-	/** The gun as it was built, or lying so, its men gone round with it. False where nobody stands by it. */
+	/** The gun as it was built, or lying so, its men gone round with it by her crew's own rule (ShipCrew::StoodBy). False where nobody
+	 * stands by it, or where the man who aims it has no room to follow. */
 	bool CrewOf(const Her& Ship, int Gun, Crew& Out, const Laid& As = Laid());
 	/** Place number Which of Places: where the camera would stand and look, nothing asked of her yet. The picture holds the men
 	 * from the chest up and the gun out to her muzzle, or as much of the barrel as a lens that keeps the men large can. */
