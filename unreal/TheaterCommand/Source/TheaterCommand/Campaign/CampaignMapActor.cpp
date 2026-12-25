@@ -16539,7 +16539,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	{
 		return true; // (release 2, tc.UI.WornCards: in the battles' worn paint, framed and laid there: CampaignWornCards.cpp)
 	}
-	else if (!Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true))
+	else if (!BuildSeaShip(Model, Built) && !Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true)) // (release 2, tc.UI.WornCards: a warship as the sea battles draw her)
 	{
 		return false;
 	}

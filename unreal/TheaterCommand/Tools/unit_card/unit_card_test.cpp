@@ -6,11 +6,13 @@
 // enough points for a card, the mark on her skin and as large as it was painted, blades wherever she has engines with screws,
 // and the few points that a picture is framed on reaching as far as all of them do. Then what she stands before on her card
 // (Battle/CardGround: a field, a sky, a sea), through every camera of the studio: nothing seen past it, light enough round her
-// outline to tell a dark machine by, and no ship or aircraft cut off at the picture's edge. The warships are the cards' own,
-// which the game builds in code (built_ships), for seven navies, and six of the sea battles' ships, whose trooper has a card.
+// outline to tell a dark machine by, and no ship or aircraft cut off at the picture's edge. The warships are the sea battles'
+// (Battle/CardShip), each file that one of ten navies sails, a carrier with her aircraft on her deck; and the ones that the game
+// builds in code (built_ships), which stand on a card until a file is read.
 // Usage: unit_card_test <Content folder> [name ...]
 
 #include "Battle/AirHullKinds.h"
+#include "Battle/CardShip.h"
 #include "Battle/LandKit.h"
 #include "Battle/NationKit.h"
 #include "Battle/UnitCard.h"
@@ -179,10 +181,10 @@ namespace
 		if (!bAircraft && (Low < -0.30 || Low > 0.10)) L.Fault("she stands " + std::to_string(Low) + " m off her ground");
 	}
 
-	/** An aircraft or a plain vehicle's near shape out of her own file: the file's colours, no country's. */
-	bool FlatFrom(const Value& Root, UnitCard::Flat& Out, std::vector<bool>* Metal)
+	/** An aircraft or a plain vehicle's near shape (or another: Form) out of her own file: the file's colours, no country's. */
+	bool FlatFrom(const Value& Root, UnitCard::Flat& Out, std::vector<bool>* Metal, const char* Form = "near")
 	{
-		const Value Near = Root["near"];
+		const Value Near = Root[Form];
 		const Value Points = Near["points"], Facings = Near["facings"], Paints = Near["paints"], Triangles = Near["triangles"], Colours = Root["colours"];
 		std::vector<int> Paint, Corner;
 		if (!Points.Numbers(Out.At) || !Facings.Numbers(Out.Out) || !Paints.Numbers(Paint) || !Triangles.Numbers(Corner) || Out.Out.size() != Out.At.size() || Paint.size() * 3 != Out.At.size()) return false;
@@ -285,25 +287,42 @@ namespace
 		if (!Wrong.empty()) L.Fault(Wrong);
 	}
 
-	/** A ship of the sea battles, whose troopship is on a card too. */
-	void Ship(const std::string& Content, const std::string& Kind)
+	/** A ship of the sea battles as Campaign/CampaignCardShips.cpp builds her: Plane, if any, is ranged on her deck. */
+	void Ship(const std::string& Content, const std::string& File, const std::string& Plane)
 	{
 		Line L;
-		L.Name = Kind;
+		L.Name = File + (Plane.empty() ? "" : "+" + Plane);
 		std::string Text, Why;
 		LandKit::Json Doc;
 		UnitCard::Flat Shape;
-		if (!ReadFile(Content + "/Models/Ships/" + Kind + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("her file cannot be read " + Why);
-		if (L.Why.empty())
+		if (!ReadFile(Content + "/Models/Ships/" + File + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("her file cannot be read " + Why);
+		std::vector<float> Points;
+		for (size_t K = 0; K < Shape.At.size(); ++K) Points.push_back(Shape.At[K] * (K % 3 == 2 ? 100.0f : -100.0f));
+		if (L.Why.empty() && !Plane.empty())
 		{
-			std::vector<float> Points;
-			for (size_t K = 0; K < Shape.At.size(); ++K) Points.push_back(Shape.At[K] * (K % 3 == 2 ? 100.0f : -100.0f));
-			AtSea(L, std::move(Points), std::move(Shape.Colour), std::move(Shape.Corners));
+			LandKit::Json PlaneDoc;
+			UnitCard::Flat Machine;
+			if (!ReadFile(Content + "/Models/" + Plane + ".json", Text) || !PlaneDoc.Parse(Text, Why) || !FlatFrom(PlaneDoc.Root(), Machine, nullptr, "far")) L.Fault("the plane on her deck cannot be read " + Why);
+			const std::vector<CardShip::Spot> Spots = CardShip::Park(Points, Shape.Corners, 100.0);
+			L.Said += "  " + std::to_string(Spots.size()) + " aircraft on her deck";
+			if (Spots.size() != 10) L.Fault("not ten aircraft on her deck");
+			double Low = 0.0;
+			for (size_t K = 2; K < Machine.At.size(); K += 3) Low = std::min(Low, static_cast<double>(Machine.At[K]));
+			if (Low + CardShip::Stands < 0.05 || Low + CardShip::Stands > 0.8) L.Fault("her aircraft stand in the deck or hang over it");
+			for (const CardShip::Spot& Spot : Spots)
+			{
+				const uint32_t First = static_cast<uint32_t>(Points.size() / 3);
+				const double Where[3] = { Spot.X, Spot.Y, Spot.Deck + CardShip::Stands * 100.0 };
+				for (size_t K = 0; K < Machine.At.size(); ++K) Points.push_back(static_cast<float>(Where[K % 3] + static_cast<double>(Machine.At[K]) * (K % 3 == 2 ? 100.0 : -100.0)));
+				Shape.Colour.insert(Shape.Colour.end(), Machine.Colour.begin(), Machine.Colour.end());
+				for (const uint32_t Corner : Machine.Corners) Shape.Corners.push_back(First + Corner);
+			}
 		}
+		if (L.Why.empty()) AtSea(L, std::move(Points), std::move(Shape.Colour), std::move(Shape.Corners));
 		L.Tell();
 	}
 
-	/** A warship as the game builds her in code, which is the one on her card (her aircraft the plain fighter, whole: a third of a battleship's points and
+	/** A warship as the game builds her in code, which stands on her card until her file is read (her aircraft the plain fighter, whole: a third of a battleship's points and
 	 * nearly all of a carrier's). */
 	void Built(const std::string& Content, const std::string& Kind, const std::string& Nation)
 	{
@@ -462,11 +481,27 @@ int main(int argc, char** argv)
 	{
 		if (Wanted(Kind)) Jobs.push_back({ 2, Kind, "" });
 	}
-	for (const char* Kind : { "Battleship_UK", "Carrier_USA", "Cruiser_GER", "Destroyer_USA", "Submarine_GER", "Troopship" })
+	const auto Afloat = [&](const std::string& File, const std::string& Plane)
 	{
-		if (!Wanted(Kind)) continue;
-		if (std::filesystem::exists(Content + "/Models/Ships/" + Kind + ".json")) Jobs.push_back({ 3, Kind, "" });
-		else std::printf("  (%s is not in this checkout: her sea is not looked at)\n", Kind);
+		const bool bHad = std::any_of(Jobs.begin(), Jobs.end(), [&](const Job& Each) { return Each.Sort == 3 && Each.Name == File && Each.Nation == Plane; });
+		if (!bHad && Wanted(File)) Jobs.push_back({ 3, File, Plane });
+	};
+	const auto Sails = [&](const std::string& File) { return std::filesystem::exists(Content + "/Models/Ships/" + File + ".json"); };
+	if (!Sails("Battleship")) std::printf("  (the sea battles' ships are not in this checkout: they are not looked at)\n");
+	else
+	{
+		Afloat("Troopship", "");
+		for (const std::string& Kind : BuiltShips::Names())
+		{
+			if (!CardShip::OnCards(Kind)) { std::printf("  %s has no card of the sea battles' own\n", Kind.c_str()); ++Faults; }
+			for (const char* Nation : { "UK", "USA", "GER", "JAP", "ITA", "FRA", "SOV", "HUN", "CAN", "VIC" })
+			{
+				const std::vector<std::string> Files = CardShip::FilesOf(Kind, Nation);
+				const auto Hers = std::find_if(Files.begin(), Files.end(), Sails);
+				if (Hers == Files.end()) { std::printf("  %s:%s has no file\n", Kind.c_str(), Nation); ++Faults; continue; }
+				for (const int Year : { 1939, 1944 }) Afloat(*Hers, Kind == "Carrier" ? CardShip::DeckPlane(Nation, Year) : std::string());
+			}
+		}
 	}
 	for (const std::string& Kind : BuiltShips::Names())
 	{
@@ -483,7 +518,7 @@ int main(int argc, char** argv)
 		for (size_t K = Next++; K < Jobs.size(); K = Next++)
 		{
 			const Job& J = Jobs[K];
-			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : J.Sort == 2 ? Aircraft(Content, J.Name) : J.Sort == 3 ? Ship(Content, J.Name) : Built(Content, J.Name, J.Nation);
+			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : J.Sort == 2 ? Aircraft(Content, J.Name) : J.Sort == 3 ? Ship(Content, J.Name, J.Nation) : Built(Content, J.Name, J.Nation);
 		}
 	};
 	std::vector<std::thread> Hands;

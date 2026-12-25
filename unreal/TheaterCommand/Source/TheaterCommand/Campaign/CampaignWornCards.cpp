@@ -710,7 +710,7 @@ namespace WornStudio
 bool ACampaignMapActor::AreWornCardsComing() const
 {
 	const WornStudio::FStudio& S = WornStudio::Studio();
-	return S.bRunning || S.Queue.Num() > 0 || S.Settling.Num() > 0;
+	return S.bRunning || S.Queue.Num() > 0 || S.Settling.Num() > 0 || CardShipsWaiting.Num() > 0;
 }
 
 bool ACampaignMapActor::IsWornPaintReady(const FString& Model) const
@@ -975,6 +975,7 @@ void ACampaignMapActor::UpdateWornCards()
 		S.Queue.Reset();
 		S.Settling.Reset();
 	}
+	UpdateCardShips(); // (the warships' files: CampaignCardShips.cpp)
 	// A machine put together aside comes in.
 	if (S.bRunning && (!S.Running.IsValid() || S.Running.IsReady()))
 	{

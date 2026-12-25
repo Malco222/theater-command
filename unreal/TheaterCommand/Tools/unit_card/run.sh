@@ -13,7 +13,7 @@ mkdir -p "$OUT"
 python3 -I -B "$HERE/built_ships/cut_shapes.py" "$SRC/Campaign/CampaignMiniatures.cpp" "$OUT/ship_shapes.inc"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -pthread -I$HERE/built_ships -I$SRC -I$HERE -I$OUT"
 FILES="$HERE/unit_card_test.cpp $HERE/card_ground_check.cpp $HERE/built_ships/built_ships.cpp $SRC/Campaign/CampaignShips.cpp"
-for NAME in UnitCard CardGround LandKit LandArmourSkin LandGear LandJson Fates AirScrew; do FILES="$FILES $SRC/Battle/$NAME.cpp"; done
+for NAME in UnitCard CardGround CardShip LandKit LandArmourSkin LandGear LandJson Fates AirScrew; do FILES="$FILES $SRC/Battle/$NAME.cpp"; done
 export FLAGS OUT CXX="${CXX:-g++}"
 # (one compiler run a file, three at a time; clang only reads them, for the warnings the Mac's compiler gives)
 if command -v clang++ >/dev/null 2>&1; then
