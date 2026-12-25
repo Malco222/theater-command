@@ -3827,9 +3827,12 @@ float2 RvUv = float2((RvAt.x - Place.x) * Place.z, (RvAt.y - Place.y) * Place.w)
 float4 RvHere = Lies.SampleLevel(LiesSampler, RvUv, 0.0f);
 // (the arms of the river that run on past the field's edge have only their mesh to say how deep they are)
 float RvIn = RvUv.x > 0.0f && RvUv.y > 0.0f && RvUv.x < 1.0f && RvUv.y < 1.0f ? 1.0f : 0.0f;
-float RvEdge = lerp(8.0f, RvHere.x * 15.9375f - 8.0f, RvIn);
-float RvDepth = lerp(RvSheet.z * 2.5f, RvHere.w * 2.55f, RvIn);
-float2 RvRun = float2(RvSheet.x * 2.0f - 1.0039f, RvSheet.y * 2.0f - 1.0039f);
+// (the mesh's alpha: 1 on a river; under it a flooded rice field, the leaf that stands in it, its still water a hand deep)
+float RvField = RvSheet.w < 0.99f ? 1.0f : 0.0f;
+float RvEdge = lerp(lerp(8.0f, RvHere.x * 15.9375f - 8.0f, RvIn), 1.0f, RvField);
+float RvDepth = lerp(lerp(RvSheet.z * 2.5f, RvHere.w * 2.55f, RvIn), 0.07f, RvField);
+float2 RvRows = float2(RvSheet.x * 2.0f - 1.0039f, RvSheet.y * 2.0f - 1.0039f);
+float2 RvRun = RvRows * (1.0f - RvField);
 float RvShelf = River.Iced(RvAt, RvEdge, Mud.w, Ripples, RipplesSampler);
 float RvIce = River.Ease(-0.12f, 0.12f, RvShelf);
 float4 RvCrust = float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -3837,7 +3840,15 @@ float4 RvCrust = float4(0.0f, 0.0f, 0.0f, 0.0f);
 {
 	RvCrust = River.IceLooks(RvAt, RvShelf, Ripples, RipplesSampler);
 }
-float4 RvLean = River.Lean(RvAt, RvGx, RvGy, RvWide, RvRun, RvEdge, float4(Wind.x, Wind.y, Wind.z, Wind.w + RvTime), Ripples, RipplesSampler) * (1.0f - RvIce);
+float4 RvLean = River.Lean(RvAt, RvGx, RvGy, RvWide, RvRun, RvEdge, float4(Wind.x, Wind.y, Wind.z, Wind.w + RvTime), Ripples, RipplesSampler) * ((1.0f - RvIce) * (1.0f - 0.6f * RvField));
+float RvRice = 0.0f;
+float3 RvLeaf = float3(0.0f, 0.0f, 0.0f);
+[branch] if (RvField > 0.5f && RvSheet.w > 0.002f)
+{
+	RvRice = River.Rice(RvAt, RvRows, RvSheet.w * 2.04f, RvRay, min(length(RvGx), length(RvGy)), RvFar, Ripples, RipplesSampler);
+	RvLeaf = River.RiceLooks(RvAt, RvRay, RvSheet.z * 2.0f, Ripples, RipplesSampler);
+}
+float RvMirrors = River.Mirrors(RvRay, RvLean) * High.w * (1.0f - (0.35f + 0.6f * RvCrust.w) * RvIce);
 float3 RvTurn = River.Turned(RvRay, RvLean);
 float3 RvSky = River.Sky(RvTurn, Low, High);
 [branch] if (Clouds.x > 0.0f)
@@ -3845,18 +3856,17 @@ float3 RvSky = River.Sky(RvTurn, Low, High);
 	RvSky = River.Clouded(RvTurn, RvSky, Sun, Low, Clouds, CloudSun, CloudSky, Dome, DomeSampler);
 }
 float4 RvStands = float4(0.0f, 0.0f, 0.0f, 0.0f);
-[branch] if (RvIn > 0.5f)
+[branch] if (RvIn > 0.5f && RvMirrors * (1.0f - RvRice) > 0.012f)
 {
 	RvStands = River.Stands(RvAt, RvTurn, River.Grain(RvAt), Place, Sun, Key, Shade, Lies, LiesSampler, Looks, LooksSampler);
 }
-float RvMirrors = River.Mirrors(RvRay, RvLean) * High.w * (1.0f - (0.35f + 0.6f * RvCrust.w) * RvIce);
-float3 RvBody = lerp(River.Body(RvDepth, Deep, Mud, RvLean), float3(RvCrust.x, RvCrust.y, RvCrust.z), RvIce);
+float3 RvBody = lerp(River.Body(RvDepth, Deep, Mud, RvLean) * lerp(1.0f, 2.4f * RvSheet.z, RvField), float3(RvCrust.x, RvCrust.y, RvCrust.z), RvIce);
 float3 RvShown = float3(RvStands.x, RvStands.y, RvStands.z) + RvSky * (1.0f - RvStands.w);
-RvLight = RvShown * RvMirrors + RvBody * (1.0f - RvMirrors) * float3(Shade.x, Shade.y, Shade.z) * 0.75f;
+RvLight = (RvShown * RvMirrors + RvBody * (1.0f - RvMirrors) * float3(Shade.x, Shade.y, Shade.z) * 0.75f) * (1.0f - RvRice) + RvLeaf * float3(Shade.x, Shade.y, Shade.z) * (0.75f * RvRice);
 float3 RvFaces = normalize(float3(-RvLean.y, -RvLean.x, 1.0f));
 RvNormal = RvFaces;
-RvRest = float3(lerp(0.16f + 0.8f * RvLean.z, 0.28f + 0.4f * RvCrust.w, RvIce), 0.255f, 0.0f);
-return RvBody * (1.0f - RvMirrors);
+RvRest = float3(lerp(lerp(0.16f + 0.8f * RvLean.z, 0.28f + 0.4f * RvCrust.w, RvIce), 0.8f, RvRice), 0.255f * (1.0f - 0.7f * RvRice), 0.0f);
+return lerp(RvBody * (1.0f - RvMirrors), RvLeaf, RvRice);
 """
 
 
@@ -3871,6 +3881,8 @@ def build_land_river():
     where that meets nothing it shows the day's sky, with the film sky's own clouds when they hang there ("Dome"). The
     lamps light the water's silt (and throw the trees' shadows on it) and glint on it; the ambient occlusion pin keeps the
     table's sky light off it, which mirrors a room. The mesh's colours say which way the water runs and how deep it is.
+    A flooded rice field (the row "rice", LandField's LayBasins) is the same water, still and a hand deep: its colours say
+    which way its rows run, its own shade, and in the alpha how much leaf the young rice carries over it.
     LandBattle's LayRiver hands in the pictures and the numbers, by the names Battle/LandRiverInk.inl gives them."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_LandRiver")
@@ -3883,8 +3895,11 @@ def build_land_river():
     defaults = {"Place": (0.0, 0.0, 0.001, 0.001), "Wind": (0.22, 0.10, 0.45, 0.0), "Sun": (0.5, 0.5, 0.7, 0.6), "Key": (1.3, 1.2, 1.0, 0.0), "Shade": (0.4, 0.45, 0.55, 0.0),
                 "Low": (0.62, 0.66, 0.70, 5.0), "High": (0.16, 0.22, 0.34, 1.0), "Clouds": (0.0, 0.0, 0.0, 0.0), "CloudSun": (0.38, 0.369, 0.35, 1.5), "CloudSky": (0.166, 0.191, 0.23, 0.4),
                 "Deep": (0.040, 0.045, 0.026, 1.9), "Mud": (0.078, 0.066, 0.040, 0.0)}
-    pins = {"RvWhere": plain, "RvEye": node(m, unreal.MaterialExpressionCameraVectorWS, -2250, 200), "RvSheet": node(m, unreal.MaterialExpressionVertexColor, -2250, 350),
-            "RvTime": node(m, unreal.MaterialExpressionTime, -2250, 430)}
+    # (the mesh's own fourth number too: a flooded rice field says there how much leaf stands in it)
+    sheet = node(m, unreal.MaterialExpressionVertexColor, -2450, 350)
+    whole = pair(m, sheet, (sheet, "A"), -2250, 350)
+    pins = {"RvWhere": plain, "RvEye": node(m, unreal.MaterialExpressionCameraVectorWS, -2250, 200), "RvSheet": whole,
+            "RvTime": node(m, unreal.MaterialExpressionTime, -2250, 430), "RvFar": times(m, node(m, unreal.MaterialExpressionPixelDepth, -2450, 460), 0.01, -2250, 460)}
     for k, (name, value) in enumerate(defaults.items()):
         # (a parameter's own first output is its three colours: all four are taken)
         pins[name] = (vector(m, name, value, -2250, 500 + 160 * k), "RGBA")

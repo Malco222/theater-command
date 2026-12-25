@@ -296,11 +296,11 @@ namespace LandParts
 		return Walls;
 	}
 
-	/** The rivers' water (release 2, "riverwater": M_LandRiver, build_content.py); none with the word off, or without it, said
-	 * once. */
+	/** The rivers' water (release 2, "riverwater": M_LandRiver, build_content.py), which the flooded rice fields' is too
+	 * ("rice"); none with both words off, or without it, said once. */
 	static UMaterialInterface* RiverPaint()
 	{
-		if (!OnTrial("riverwater"))
+		if (!OnTrial("riverwater") && !OnTrial("rice"))
 		{
 			return nullptr;
 		}
@@ -309,7 +309,7 @@ namespace LandParts
 		if (!Water && !bToldNoRiver)
 		{
 			bToldNoRiver = true;
-			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandRiver is missing (run Tools/build_content.sh): the rivers are painted on the ground as before \"riverwater\"."));
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandRiver is missing (run Tools/build_content.sh): the rivers and the flooded rice fields are painted on the ground as before \"riverwater\"."));
 		}
 		return Water;
 	}
@@ -3466,7 +3466,9 @@ void ALandBattle::LayField()
 	TornSettleAfter = FMath::Clamp(TornSettleAfter, 0.5, 600.0);
 	TornBakeMs = FMath::Clamp(TornBakeMs, 0.05, 50.0);
 	const double LaidFrom = LandParts::Seconds();
-	int32 StaticMade = 0, Points = 0;
+	int32 StaticMade = 0, Points = 0, PlainWalls = 0;
+	// (a region's many field walls drawn plainly from afar; -TheaterLandWallsWhole draws them whole at any distance, to price it)
+	const bool bPlainWalls = !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWallsWhole"));
 	// The tiles' colours as M_LandFields takes them (LayFieldRows): each what its place differs from its field's plain tone
 	// (LandField's Unpaint), near and far, worked out over the cores.
 	const std::vector<LandField::Tile>& Fields = G.Tiles();
@@ -3519,6 +3521,15 @@ void ALandBattle::LayField()
 		D.Near = Lay(Tile.Near, GroundInk, !bRing, TEXT("LandGround"), Painted);
 		D.Far = Lay(Tile.Far, GroundInk, !bRing, TEXT("LandGround"), Painted ? Painted + 1 : nullptr);
 		D.Built = Lay(Tile.Built, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing, TEXT("LandBuilt")); // (a name of its own: tc.Speed.ProbeHide)
+		if (bPlainWalls && !Tile.BuiltFar.Empty())
+		{
+			D.BuiltFar = Lay(Tile.BuiltFar, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing, TEXT("LandBuiltFar"));
+			if (D.BuiltFar.IsValid())
+			{
+				D.BuiltFar->SetVisibility(false);
+				++PlainWalls;
+			}
+		}
 		// (the near ground within 700 m, as the field's own painter switches, the far beyond: a tile of the ring has
 		// only its one level)
 		D.FarFrom = Tile.Far.Empty() ? 1e12 : 700.0;
@@ -3542,6 +3553,10 @@ void ALandBattle::LayField()
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the ground (GS8): %d meshes, %d of them static (cached draw), %d points, %d ring tiles with no shadow, in %.2f s%s; torn ground %s"), Made, StaticMade,
 		Points, static_cast<int32>(G.Ring().size()), LandParts::Seconds() - LaidFrom, bStaticTiles ? TEXT("") : TEXT(" (-TheaterLandTilesProcedural: procedural, as before)"),
 		bTornBakes ? *FString::Printf(TEXT("baked static after %.1f s unchanged, within %.2f ms a frame"), TornSettleAfter, TornBakeMs) : TEXT("procedural (-TheaterLandTornProcedural)"));
+	if (PlainWalls > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the field walls of %d tiles drawn plainly from %.0f m"), PlainWalls, LandField::Tile::BuiltFrom);
+	}
 	LayThings();
 	LayWires();
 	LayStretchers();
@@ -4382,6 +4397,17 @@ void ALandBattle::ShowField(const FVector& EyeWorld, double Battle)
 				}
 			}
 			Tile.Far->SetVisibility(!bNear);
+		}
+		// (a tile of many field walls: plain ones from afar, with a few metres' play so an eye that rests there never flickers)
+		if (Tile.BuiltFar.IsValid() && Tile.Built.IsValid())
+		{
+			const bool bPlain = Far > LandField::Tile::BuiltFrom + (Tile.bBuiltFarShown ? 0.0 : 15.0);
+			if (bPlain != Tile.bBuiltFarShown)
+			{
+				Tile.bBuiltFarShown = bPlain;
+				Tile.Built->SetVisibility(!bPlain);
+				Tile.BuiltFar->SetVisibility(bPlain);
+			}
 		}
 	}
 	// The grass round the eye and round what it looks at: its squares coming into reach laid, those leaving it given
@@ -8618,7 +8644,9 @@ void ALandBattle::LayRiver()
 {
 	// A river with water in it (release 2, the trial "riverwater"): LandRiver's level sheet over the bed dug in the ground,
 	// painted by M_LandRiver, which mirrors the banks (two pictures of them, LandField's MapRiver), the day's sky and, where
-	// the film sky hangs, its clouds. Called once the day's lamps, haze and sky are known.
+	// the film sky hangs, its clouds. In rice country (the trial "rice") the sheet holds each flooded plot too, its water
+	// a hand over the mud between its banks: the points' alpha tells the river (255) from a plot, and there how much rice
+	// stands in it. Called once the day's lamps, haze and sky are known.
 	// "-TheaterLandRiver=mirror,ripples,slow,pace,zenith,shade" tries others: how much of the mirror is kept (1), how strong
 	// the small ripples (0.22) and the slow ones (0.10) are, how fast it runs (0.45 m a second), and the open sky overhead
 	// and the shaded banks in it (both times the day's own).
@@ -8713,8 +8741,8 @@ void ALandBattle::LayRiver()
 	GroundKept.Add(Shape);
 	GroundKept.Add(Mesh);
 	RiverInk = Ink;
-	UE_LOG(LogTheater, Display, TEXT("Land battle look: the river's water (\"riverwater\"): %d triangles, its banks' pictures %d x %d, %.1f m a point, %s%s, in %.0f ms"), static_cast<int32>(Sheet.Tris()),
-		Map.W, Map.H, Map.Metre, Clouds ? TEXT("the film sky's clouds in it") : TEXT("the open sky in it"), Snow > 0.0 ? TEXT(", ice along its banks") : TEXT(""), (LandParts::Seconds() - From) * 1000.0);
+	UE_LOG(LogTheater, Display, TEXT("Land battle look: the river's water (\"riverwater\"): %d triangles, %d flooded rice plots, its banks' pictures %d x %d, %.1f m a point, %s%s, in %.0f ms"), static_cast<int32>(Sheet.Tris()),
+		Map.Plots, Map.W, Map.H, Map.Metre, Clouds ? TEXT("the film sky's clouds in it") : TEXT("the open sky in it"), Snow > 0.0 ? TEXT(", ice along its banks") : TEXT(""), (LandParts::Seconds() - From) * 1000.0);
 }
 
 bool ALandBattle::LayFilmSky()

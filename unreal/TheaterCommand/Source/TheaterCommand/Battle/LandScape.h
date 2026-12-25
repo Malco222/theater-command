@@ -362,6 +362,18 @@ namespace LandScape
 		virtual LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const { return LiesOf(S.Crop); }
 		/** Metres from a place in a strip field to its strip's edge. */
 		virtual double StripEdge(const Spot& S) const { return S.Edge; }
+		/** A plot of a rice field that stands under water between its banks: its own number, its middle, the way its rows run
+		 * (radians from east), its length along them and its width, metres of water; and how it looks: Leaf, how much leaf the
+		 * young rice carries over a square metre of it (0 none yet, 1.5 before the water is lost under it), Shade its own
+		 * light and dark round 1. */
+		struct Basin
+		{
+			uint64_t Key = 0;
+			double X = 0.0, Y = 0.0, Way = 0.0, Long = 0.0, Wide = 0.0;
+			double Leaf = 0.0, Shade = 1.0;
+		};
+		/** Whether a place lies in such a plot this month, and which. */
+		virtual bool BasinAt(const Spot& /*S*/, Basin& /*Out*/) const { return false; }
 		/** What lies over the whole of this land (snow aside), how much of the second ground shows at a place, 0 to 1, and its
 		 * colour and picture (Ground::MapFields). */
 		virtual LandField::LiesOver Over() const { return LandField::LiesOver::Tussocks; }
@@ -411,6 +423,18 @@ namespace LandScape
 
 		// ---- the clutter round the eye
 		virtual Grown Grow(const Spot& S, double Pick) const = 0;
+		/** What is laid by the line and not by chance (a rice field's banks, end to end, and its plants, hill by hill): each a
+		 * clutter kind, its place, the way it lies and a number of its own. */
+		struct Lined
+		{
+			LandField::Base Kind = LandField::Base::Count;
+			double X = 0.0, Y = 0.0, Yaw = 0.0;
+			uint64_t Key = 0;
+		};
+		/** Those of S's own parcel whose middles lie within Half metres of (MX, MY) both ways (a few more may be told: the
+		 * field keeps what lies in its square and in the parcel). */
+		virtual void InLines(const Spot& /*S*/, double /*MX*/, double /*MY*/, double /*Half*/, std::vector<Lined>& /*Out*/) const {}
+		virtual bool LaysLines() const { return false; }
 		/** One clutter thing's size and tint (as built: Scale 0.8 to 1.2, Tint 128); U4..U7 its own numbers 0..1. Return
 		 * false to keep LandField's own dressing for the kind (the bocage's grasses and stones). */
 		virtual bool Dress(LandField::Placed& P, const Spot& S, double U4, double U5, double U6, double U7) const

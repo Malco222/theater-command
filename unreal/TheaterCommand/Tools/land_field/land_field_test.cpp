@@ -400,7 +400,9 @@ namespace
 			return Map.Lies[(static_cast<size_t>(J) * static_cast<size_t>(Map.W) + static_cast<size_t>(I)) * 4 + static_cast<size_t>(C)];
 		};
 		// The sheet from above: each triangle in the field, its level, and the ground under it.
-		long Seen = 0, Tilted = 0, Bare = 0, DryUnder = 0, DrySquares = 0;
+		// (the rice country's flooded plots lie in the same sheet, told by their points' marks: each follows its own terrace and
+		// dips under the ground at its rim, so there only the way over the ground counts)
+		long Seen = 0, Tilted = 0, Bare = 0, DryUnder = 0, DrySquares = 0, Flooded = 0, Aloft = 0;
 		double Steepest = 0.0;
 		for (size_t K = 0; K + 2 < Sheet.Triangles.size(); K += 3)
 		{
@@ -413,6 +415,12 @@ namespace
 				Mz += P[C][2] / 3.0;
 			}
 			if (Mx < 0.0 || My < 0.0 || Mx >= F.Width() || My >= F.Depth()) continue;
+			if (!Sheet.Marks.empty() && Sheet.Marks[Sheet.Triangles[K]] < 251)
+			{
+				++Flooded;
+				if (Mz > G.HeightAt(Mx, My) + 0.12) ++Aloft;
+				continue;
+			}
 			++Seen;
 			const double Wide = std::max({ std::hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]), std::hypot(P[1][0] - P[2][0], P[1][1] - P[2][1]), 1.0 });
 			const double Rise = (std::max({ P[0][2], P[1][2], P[2][2] }) - std::min({ P[0][2], P[1][2], P[2][2] })) / Wide;
@@ -424,6 +432,7 @@ namespace
 			if (What == LandField::Drawn::Water && std::fabs(Top - Mz) > 0.12) ++Bare;
 		}
 		Check(Seen > 100 && Tilted == 0, "the river's water lies level", Fmt("%.0f triangles in the field, the steepest climbs %.3f m a metre", static_cast<double>(Seen), Steepest));
+		if (Flooded > 0) Check(Aloft * 1000 <= Flooded, "a flooded rice plot's water lies in its plot, not over the ground round it", Fmt("%.0f of %.0f triangles more than 12 cm up", static_cast<double>(Aloft), static_cast<double>(Flooded)));
 		Check(Bare == 0, "who asks for the ground's height on the water gets the water's", Fmt("%.0f of %.0f places off by more than 12 cm", static_cast<double>(Bare), static_cast<double>(Seen)));
 		for (int J = 0; J < F.Rows; ++J)
 			for (int I = 0; I < F.Cols; ++I)
@@ -462,8 +471,12 @@ namespace
 		for (int B = 0; B < static_cast<int>(LandField::Base::Tuft); ++B)
 			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
 			{
-				const double In = Read(P.X, P.Y, 0);
-				if (In < 0.0) continue;
+				// (between the map's points, which are 2 m apart: the nearest one's word can be a metre and more off at a bend)
+				const double U = (P.X - Map.X0) / Map.Metre - 0.5, V = (P.Y - Map.Y0) / Map.Metre - 0.5, FU = U - std::floor(U), FV = V - std::floor(V);
+				const double BX = Map.X0 + (std::floor(U) + 0.5) * Map.Metre, BY = Map.Y0 + (std::floor(V) + 0.5) * Map.Metre;
+				const double A = Read(BX, BY, 0), Bq = Read(BX + Map.Metre, BY, 0), C = Read(BX, BY + Map.Metre, 0), D = Read(BX + Map.Metre, BY + Map.Metre, 0);
+				if (std::min({ A, Bq, C, D }) < 0.0) continue;
+				const double In = (A * (1.0 - FU) + Bq * FU) * (1.0 - FV) + (C * (1.0 - FU) + D * FU) * FV;
 				++Things;
 				if (In <= 128 + 12) continue;
 				if (Wading < 4) First += (Wading ? ", " : "") + G.BaseOf(P.Kind).Name + Fmt(" at %.0f, %.0f (%.1f m in)", P.X, P.Y, (In - 128.0) / 16.0);
@@ -1902,7 +1915,8 @@ int main(int Argc, char** Argv)
 					// (a point's own middle: a bank, a yard or a wood there would have rows drawn over it)
 					if (Kind > 0 && (What == LandField::Drawn::Woods || What == LandField::Drawn::Works || What == LandField::Drawn::Yard || What == LandField::Drawn::Floor || What == LandField::Drawn::Water)) ++Off;
 					if (Half > 0) ++Ruts;
-					if (Half > 0 && std::abs(static_cast<int>(Px[2]) - 128) > (Half / 5.0 + 2.8) * 16.0) ++Unlaned;
+					// (its half width told to 20 cm)
+					if (Half > 0 && std::abs(static_cast<int>(Px[2]) - 128) > (Half / 5.0 + 2.9) * 16.0) ++Unlaned;
 				}
 			std::printf("  fields' rows: standing %.1f%%, swaths %.1f%%, ploughed %.1f%%, planted %.1f%% of the map; made in %.0f ms\n", 100.0 * OfKind[1] / Points, 100.0 * OfKind[2] / Points, 100.0 * OfKind[3] / Points,
 			            100.0 * OfKind[4] / Points, Took);
@@ -2069,6 +2083,14 @@ int main(int Argc, char** Argv)
 			const LandField::Ground Before(Old);
 			size_t Moved = 0;
 			std::map<int, std::array<double, 7>> Sums;
+			// (where a second ground of its own colour lies over a dry or hot land's, sand or high grass or scrub, the tiles bear
+			// the first alone and the surface lays the second: as much of it as the map's paint says)
+			const LandField::Ground::FieldMap Laid = G.MapFields();
+			const bool bSecond = Laid.Over != LandField::LiesOver::Nothing && Laid.Over != LandField::LiesOver::Snow && Laid.Over != LandField::LiesOver::Tussocks && !Laid.Paint.empty();
+			auto Covered = [&](double X, double Y) {
+				const int I = static_cast<int>((X - Laid.X0) / Laid.Metre), J = static_cast<int>((Y - Laid.Y0) / Laid.Metre);
+				return !bSecond || I < 0 || J < 0 || I >= Laid.W || J >= Laid.H ? 0.0 : Laid.Paint[0][(static_cast<size_t>(J) * Laid.W + I) * 4 + 3] / 255.0;
+			};
 			for (size_t T2 = 0; T2 < G.Tiles().size(); ++T2)
 			{
 				const LandField::Mesh &A = Before.Tiles()[T2].Near, &B = G.Tiles()[T2].Near;
@@ -2086,9 +2108,10 @@ int main(int Argc, char** Argv)
 					S[1] += A.Colours[K].R;
 					S[2] += A.Colours[K].G;
 					S[3] += A.Colours[K].B;
-					S[4] += B.Colours[K].R;
-					S[5] += B.Colours[K].G;
-					S[6] += B.Colours[K].B;
+					const double Second = Covered(B.Positions[3 * K], B.Positions[3 * K + 1]);
+					S[4] += B.Colours[K].R + Second * (255.0 * Laid.Under[0] - B.Colours[K].R);
+					S[5] += B.Colours[K].G + Second * (255.0 * Laid.Under[1] - B.Colours[K].G);
+					S[6] += B.Colours[K].B + Second * (255.0 * Laid.Under[2] - B.Colours[K].B);
 				}
 			}
 			int Fields = 0, Turned = 0;
@@ -2104,8 +2127,9 @@ int main(int Argc, char** Argv)
 			}
 			Check(Moved == 0, "the ground keeps its shape under them", Fmt("%.0f tiles moved", static_cast<double>(Moved)));
 			// (standing corn is trodden to mud far less with its rows drawn, so a field of it is 6 to 17 lighter and warmer; snow
-			// is laid another way altogether, its colour that of the snow alone)
-			Check(Fields > 5 && (G.SnowLying() > 0.0 || (Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
+			// is laid another way altogether, its colour that of the snow alone; and with a second ground drawn in its own streaks
+			// and patches a whole land may stand a shade paler, none by more than a tenth)
+			Check(Fields > 5 && (G.SnowLying() > 0.0 || (bSecond ? Worst < 25.0 : Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
 		}
 	}
 	// The bocage's farmhouses built to the vehicles' detail (release 2, the trial "houses", LandHouse), and their barns and
@@ -2252,7 +2276,9 @@ int main(int Argc, char** Argv)
 				{
 					const float X = M->Positions[I], Y = M->Positions[I + 1], Z = M->Positions[I + 2];
 					const double Nl = std::hypot(M->Normals[I], M->Normals[I + 1], M->Normals[I + 2]);
-					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > HalfX || std::fabs(Y) > HalfY || Z < -6.0f || Z > 9.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
+					// (a khata's doorstep goes on down in flat stones where the ground falls away before it)
+					const float Steps = bKhata && Z < 0.0f ? 1.6f : 0.0f;
+					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > HalfX || std::fabs(Y) > HalfY + Steps || Z < -6.0f || Z > 9.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
 				}
 				for (const uint32_t Ix : M->Triangles)
 					if (static_cast<size_t>(Ix) * 3 >= M->Positions.size()) bOk = false;
@@ -2295,7 +2321,9 @@ int main(int Argc, char** Argv)
 				{
 					const float X = M->Positions[I], Y = M->Positions[I + 1], Z = M->Positions[I + 2];
 					const double Nl = std::hypot(M->Normals[I], M->Normals[I + 1], M->Normals[I + 2]);
-					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > 6.2f || std::fabs(Y) > 6.2f || Z < -6.0f || Z > 9.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
+					// (the ramp before its gate and what fell from its walls run on outward under the ground, for a fall of it)
+					const float Wide = Z > -0.35f ? 6.2f : 9.5f;
+					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > Wide || std::fabs(Y) > Wide || Z < -6.0f || Z > 9.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
 				}
 				for (const uint32_t Ix : M->Triangles)
 					if (static_cast<size_t>(Ix) * 3 >= M->Positions.size()) bOk = false;
@@ -2540,7 +2568,20 @@ int main(int Argc, char** Argv)
 
 	// The clutter: what a soldier's eye gets round it, and that boxes that overlap agree.
 	{
-		const double CX = F.bTown ? F.TownX : F.Width() / 2.0, CY = F.bTown ? F.TownY - 500.0 : F.Depth() / 2.0;
+		double CX = F.bTown ? F.TownX : F.Width() / 2.0, CY = F.bTown ? F.TownY - 500.0 : F.Depth() / 2.0;
+		// (where nothing lies at the field's middle, a village's street or a lane, the nearest place where something does)
+		{
+			const double X0 = CX, Y0 = CY;
+			std::vector<LandField::Placed> Some;
+			for (int Ring = 0; Ring < 12 && Some.size() < 40; ++Ring)
+				for (int Way = 0; Way < (Ring ? 8 : 1) && Some.size() < 40; ++Way)
+				{
+					CX = X0 + 60.0 * Ring * std::cos(0.7853981634 * Way);
+					CY = Y0 + 60.0 * Ring * std::sin(0.7853981634 * Way);
+					Some.clear();
+					G.Clutter(CX - 10.0, CY - 10.0, CX + 10.0, CY + 10.0, Some);
+				}
+		}
 		size_t Wide = 0;
 		for (const double Half : { 40.0, 60.0 })
 		{
@@ -3542,7 +3583,7 @@ int main(int Argc, char** Argv)
 				LandField::Drawn On;
 				const double Stand = G.HeightAt(X, Y, &On);
 				if (On == LandField::Drawn::Floor) continue;
-				const double Gap = std::fabs((G.DrawnZ(X, Y) - Stand) - (Old.DrawnZ(X, Y) - Old.HeightAt(X, Y)));
+				const double Gap = std::fabs(G.DrawnZ(X, Y) - Stand) - std::fabs(Old.DrawnZ(X, Y) - Old.HeightAt(X, Y)); // (how much worse than without)
 				if (Gap > Off) { Off = Gap; OffX = X; OffY = Y; }
 			}
 		std::sort(Range.begin(), Range.end());
@@ -3561,7 +3602,23 @@ int main(int Argc, char** Argv)
 		Check(Slope.back() < 0.25, "no rise steeper than a tank takes without a thought", Fmt("%.1f%%", 100.0 * Slope.back()));
 		Check(Off < 0.12, "what stands on a rise stands on the ground drawn", Fmt("off by %.3f m more than without at the worst, ", Off) + Fmt("at %.0f, %.0f", OffX, OffY));
 	}
-	Check(T.NearTris + T.BuiltTris < 1500000, "near level (ground, lanes, banks) and buildings under 1.5 million triangles", Fmt("%.0f + %.0f", static_cast<double>(T.NearTris), static_cast<double>(T.BuiltTris)));
+	// (the field walls of a tile that has many are drawn plainly from BuiltFrom on: the most of them any eye in the field has
+	// before it)
+	size_t Raised = 0, PlainTiles = 0;
+	for (const LandField::Tile& Eye : G.Tiles())
+	{
+		const double EX = 0.5 * (Eye.X0 + Eye.X1), EY = 0.5 * (Eye.Y0 + Eye.Y1);
+		size_t Sum = 0;
+		for (const LandField::Tile& Tl : G.Tiles())
+		{
+			const double DX = std::max({ 0.0, Tl.X0 - EX, EX - Tl.X1 }), DY = std::max({ 0.0, Tl.Y0 - EY, EY - Tl.Y1 });
+			Sum += !Tl.BuiltFar.Empty() && std::hypot(DX, DY) > LandField::Tile::BuiltFrom ? Tl.BuiltFar.Tris() : Tl.Built.Tris();
+		}
+		Raised = std::max(Raised, Sum);
+		PlainTiles += Eye.BuiltFar.Empty() ? 0 : 1;
+	}
+	Check(T.NearTris + Raised < 1500000, "near level (ground, lanes, banks) and buildings under 1.5 million triangles",
+	      Fmt("%.0f + %.0f", static_cast<double>(T.NearTris), static_cast<double>(Raised)) + Fmt(" (%.0f with every wall whole; %.0f tiles with plain walls from afar)", static_cast<double>(T.BuiltTris), static_cast<double>(PlainTiles)));
 	if (bSteppe)
 	{
 		// The steppe: the collective farm's great fields, no hedge or gate; the farm's cottages and sheds, a share burnt;

@@ -60,6 +60,9 @@ namespace LandScape
 			KBundShort = 12 // the same 6 m long, at a line's ends
 		};
 		constexpr double BundLong = 16.0, BundShort = 6.0;
+		// (a bund's width where the water meets it, how far apart its lengths' middles lie, and where the rice begins, metres from
+		// its middle)
+		constexpr double BankWide = 0.5, BankPitch = 2.4, RiceFrom = 0.55;
 
 		enum Clut : int
 		{
@@ -93,15 +96,15 @@ namespace LandScape
 		// (a flooded plot's water from above: a darker grey-green, the muddy water and the sky's dim in it, not the sky's
 		// own pale: the art director's new-grounds carry, 23 November; the Mac read it 207, 216, 208)
 		const Tone Water = Rgb(100, 112, 102);
-		const Tone RiceGreen = Rgb(96, 132, 50);
-		const Tone RiceYoung = Rgb(104, 136, 64);
+		const Tone RiceGreen = Rgb(84, 116, 44);
+		const Tone RiceYoung = Rgb(92, 122, 56);
 		const Tone RiceGold = Rgb(178, 150, 74);
 		const Tone StubbleC = Rgb(150, 130, 92);
 		const Tone Mud = Rgb(103, 94, 74);
 		const Tone WheatGreen = Rgb(100, 124, 62);
 		const Tone RapeYellow = Rgb(176, 164, 74);
-		const Tone BundGrass = Rgb(106, 118, 64);
-		const Tone OpenGrass = Rgb(110, 120, 73);
+		const Tone BundGrass = Rgb(94, 112, 58);
+		const Tone OpenGrass = Rgb(86, 114, 50);
 		const Tone HillGrass = Rgb(95, 110, 61);
 		const Tone RedEarth = Rgb(152, 95, 65);
 		const Tone GreyEarth = Rgb(140, 126, 100);
@@ -134,37 +137,56 @@ namespace LandScape
 		}
 
 		/**
-		 * A ridge along x from -Half to Half: Wide across its foot and High at its crown, rounded (six points across) or plain
-		 * (four); its ends sunk below the ground over Sink metres, so lengths laid end to end run on into one another.
+		 * A length of a paddy's bank along x from -Half to Half: earth heaped and trodden by hand, its crown never level nor its
+		 * sides even, wet and dark at the water's edge; its ends sunk, so that lengths laid end to end run on into one another.
+		 * A ring of points every Step metres; bFull six points to a ring, else four.
 		 */
-		void Ridge(Writer& W, double Half, double High, double Wide, const Tone& Crest, const Tone& Flank, const Tone& Foot, bool bRound, double Sink)
+		void Bank(Writer& W, double Half, double Step, double High, double Wide, uint64_t S, const Tone& Crest, const Tone& Flank, const Tone& Foot, bool bFull)
 		{
+			const int Rings = std::max(3, static_cast<int>(std::lround(2.0 * Half / Step))) + 1;
 			struct Pt
 			{
-				double Y, Z, NY, NZ;
+				double X, Y, Z;
 				Tone C;
 			};
-			const double H = 0.5 * Wide;
-			const std::vector<Pt> Round = { { -H, -0.05, -0.6, 0.8, Foot }, { -0.62 * H, 0.62 * High, -0.45, 0.89, Flank }, { -0.24 * H, High, -0.12, 0.99, Crest },
-											{ 0.24 * H, High, 0.12, 0.99, Crest }, { 0.62 * H, 0.62 * High, 0.45, 0.89, Flank }, { H, -0.05, 0.6, 0.8, Foot } };
-			const std::vector<Pt> Plain = { { -H, -0.05, -0.5, 0.87, Foot }, { -0.25 * H, High, -0.15, 0.99, Crest }, { 0.25 * H, High, 0.15, 0.99, Crest }, { H, -0.05, 0.5, 0.87, Foot } };
-			const std::vector<Pt>& Pr = bRound ? Round : Plain;
-			const double Xs[4] = { -Half, -Half + Sink, Half - Sink, Half };
-			const int Rings = Sink > 0.0 ? 4 : 2;
-			std::vector<std::vector<uint32_t>> V(static_cast<size_t>(Rings));
+			const int Many = bFull ? 6 : 4;
+			// (across: from one foot over the crown to the other)
+			static const double Full[6][2] = { { -1.0, -0.10 }, { -0.74, 0.50 }, { -0.34, 0.95 }, { 0.30, 1.0 }, { 0.72, 0.54 }, { 1.0, -0.10 } };
+			static const double Spare[4][2] = { { -1.0, -0.10 }, { -0.42, 0.93 }, { 0.38, 0.97 }, { 1.0, -0.10 } };
+			std::vector<Pt> P;
 			for (int R = 0; R < Rings; ++R)
 			{
-				const double X = Sink > 0.0 ? Xs[R] : (R == 0 ? -Half : Half);
-				const bool bEnd = Sink > 0.0 && (R == 0 || R == 3);
-				for (const Pt& P : Pr) V[static_cast<size_t>(R)].push_back(W.Vert(X, P.Y * (bEnd ? 0.7 : 1.0), bEnd ? -0.06 : P.Z, 0.0, P.NY, P.NZ, P.C));
-			}
-			for (int R = 0; R + 1 < Rings; ++R)
-				for (size_t K = 0; K + 1 < Pr.size(); ++K)
+				const double T = 2.0 * R / (Rings - 1) - 1.0;
+				const bool bEnd = R == 0 || R == Rings - 1;
+				const double Up = bEnd ? 0.25 : 0.78 + 0.36 * Unit(Hash(S, 0x81, static_cast<uint64_t>(R))), Off = bEnd ? 0.0 : 0.16 * Wide * (Unit(Hash(S, 0x82, static_cast<uint64_t>(R))) - 0.5);
+				for (int K = 0; K < Many; ++K)
 				{
-					const std::vector<uint32_t>& A = V[static_cast<size_t>(R)];
-					const std::vector<uint32_t>& B = V[static_cast<size_t>(R) + 1];
-					W.Tri(A[K], B[K], B[K + 1]);
-					W.Tri(A[K], B[K + 1], A[K + 1]);
+					const double* Of = bFull ? Full[K] : Spare[K];
+					const uint64_t H = Hash(S, 0x83, static_cast<uint64_t>(R * 8 + K));
+					const double Shares = std::clamp(Of[1], 0.0, 1.0), Out = bEnd ? 0.8 : 0.86 + 0.3 * Unit(Hash(H, 1)), Lift = bEnd ? 1.0 : 0.88 + 0.24 * Unit(Hash(H, 2));
+					const Tone C = Shares < 0.05 ? Foot : Shares < 0.7 ? Mixed(Flank, Foot, 0.35 * Unit(Hash(H, 3))) : Mixed(Crest, Flank, 0.6 * Unit(Hash(H, 3)));
+					P.push_back({ T * Half + (bEnd ? 0.0 : 0.3 * Step * (Unit(Hash(H, 4)) - 0.5)), 0.5 * Wide * Of[0] * Out + Off, High * (Of[1] > 0.0 ? Of[1] * Up * Lift : Of[1]) - (bEnd ? 0.06 : 0.0), Varied(C, 0.88 + 0.24 * Unit(Hash(H, 5)), 0.0) });
+				}
+			}
+			auto At = [&](int R, int K) -> const Pt& { return P[static_cast<size_t>(std::clamp(R, 0, Rings - 1) * Many + std::clamp(K, 0, Many - 1))]; };
+			std::vector<uint32_t> V;
+			for (int R = 0; R < Rings; ++R)
+				for (int K = 0; K < Many; ++K)
+				{
+					// (its facing from its neighbours)
+					const Pt &A = At(R - 1, K), &B = At(R + 1, K), &C = At(R, K - 1), &D = At(R, K + 1);
+					const double UX = B.X - A.X, UY = B.Y - A.Y, UZ = B.Z - A.Z, VX = D.X - C.X, VY = D.Y - C.Y, VZ = D.Z - C.Z;
+					double NX = UY * VZ - UZ * VY, NY = UZ * VX - UX * VZ, NZ = UX * VY - UY * VX;
+					const double N = std::max(1e-9, std::sqrt(NX * NX + NY * NY + NZ * NZ)) * (NZ < 0.0 ? -1.0 : 1.0);
+					const Pt& Q = At(R, K);
+					V.push_back(W.Vert(Q.X, Q.Y, Q.Z, NX / N, NY / N, NZ / N, Q.C));
+				}
+			for (int R = 0; R + 1 < Rings; ++R)
+				for (int K = 0; K + 1 < Many; ++K)
+				{
+					const uint32_t A = V[static_cast<size_t>(R * Many + K)], B = V[static_cast<size_t>((R + 1) * Many + K)], C = V[static_cast<size_t>((R + 1) * Many + K + 1)], D = V[static_cast<size_t>(R * Many + K + 1)];
+					W.Tri(A, B, C);
+					W.Tri(A, C, D);
 				}
 		}
 
@@ -271,6 +293,8 @@ namespace LandScape
 				int Stage = SMud;
 				double Bund = 99.0; // metres to the nearest bund's middle
 				double Way = 0.0;   // the bund's line (radians from east)
+				// (in the paddies' lattice: the plot's middle in its parcel's frame, and its size from bund's middle to bund's middle)
+				double Along = 0.0, Across = 0.0, Long = 0.0, Wide = 0.0;
 			};
 
 			/** A parcel's paddy lattice: its plots L along its grain and W across it, the lattice's offsets, and its blocks
@@ -333,7 +357,121 @@ namespace LandScape
 				// (the nearer bund: one across the grain, or one along it)
 				P.Bund = std::min(DA, DB);
 				P.Way = DA < DB ? S.Angle + 0.5 * Pi : S.Angle;
+				P.Along = (std::floor(A) + 0.5 - Lt.OffA) * L;
+				P.Across = (std::floor(B) + 0.5 - Lt.OffB) * W;
+				P.Long = L;
+				P.Wide = W;
 				return P;
+			}
+
+			// ---------------------------------------------------------------- the fields as the ground's own surface has them
+
+			/** Each plot lies its own way (Ground::MapFields): its rows, its colour and its edge are asked at every place. */
+			bool LiesInStrips(int C) const override { return C == Paddy || C == Terrace; }
+			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
+			{
+				using LandField::Lies;
+				if (S.Crop == Terrace)
+				{
+					// (along the step, as the slope lies)
+					const double GX = RulesZ(S.X + 4.0, S.Y) - RulesZ(S.X - 4.0, S.Y), GY = RulesZ(S.X, S.Y + 4.0) - RulesZ(S.X, S.Y - 4.0);
+					if (std::hypot(GX, GY) > 1e-6) Angle = std::atan2(GX, -GY);
+				}
+				switch (PlotOf(S).Stage)
+				{
+				case SSeedling:
+				case SYoung:
+				case SGreen:
+				case SRipe: return Lies::Planted;
+				case SRape: return Lies::Standing;
+				case SStubble:
+				case SWinter: return Lies::Planted;
+				case SMud: return Lies::Ploughed;
+				default: return Lies::None;
+				}
+			}
+			/** The rank grass on the common land between the paddies: buffalo keep it short, so that it stands in a few
+			 * places only, and never as dark as on a moor. */
+			double OverAt(const Spot& S) const override
+			{
+				if (S.Crop == Garden) return 0.0;
+				return std::min(0.42, 0.6 * Region::OverAt(S));
+			}
+			double StripEdge(const Spot& S) const override { return PlotOf(S).Bund; }
+
+			/** The plots under water: flooded for the planting, planted out, and the young rice until it hides the water. */
+			bool BasinAt(const Spot& S, Basin& Out) const override
+			{
+				if (S.Crop != Paddy || (S.Kind != KField && S.Kind != KOpen)) return false;
+				const PlotAt P = PlotOf(S);
+				if (P.Stage != SWater && P.Stage != SSeedling && P.Stage != SYoung) return false;
+				const double Ca = std::cos(S.Angle), Sa = std::sin(S.Angle), DA = P.Along - S.Along, DB = P.Across - S.Across, U = Unit(Hash(P.Key, 0xF100));
+				Out.Key = P.Key;
+				Out.X = S.X + DA * Ca - DB * Sa;
+				Out.Y = S.Y + DA * Sa + DB * Ca;
+				Out.Way = S.Angle;
+				Out.Long = P.Long - BankWide;
+				Out.Wide = P.Wide - BankWide;
+				Out.Leaf = P.Stage == SWater ? 0.0 : P.Stage == SSeedling ? 0.10 + 0.12 * U : 0.55 + 0.7 * U;
+				Out.Shade = 0.86 + 0.28 * Unit(Hash(P.Key, 0xF101));
+				return true;
+			}
+
+			// ---------------------------------------------------------------- what is laid by the line
+
+			bool LaysLines() const override { return true; }
+			/** The banks, a length every PitchOf metres along each of the lattice's lines, and in each plot its hills of rice (or
+			 * their stubble, or the winter wheat), patch by patch in one set of rows from bank to bank. */
+			void InLines(const Spot& S, double MX, double MY, double Half, std::vector<Lined>& Out) const override
+			{
+				if (S.Crop != Paddy || (S.Kind != KField && S.Kind != KOpen)) return;
+				const Lattice Lt = LatticeOf(S.Key);
+				const double Ca = std::cos(S.Angle), Sa = std::sin(S.Angle);
+				// (the square's middle in the parcel's frame, and how far the square reaches in it)
+				const double MA = S.Along + (MX - S.X) * Ca + (MY - S.Y) * Sa, MB = S.Across - (MX - S.X) * Sa + (MY - S.Y) * Ca;
+				const double Reach = Half * (std::fabs(Ca) + std::fabs(Sa));
+				auto Put = [&](LandField::Base Kind, double A, double B, double Yaw, uint64_t Key) {
+					const double DA = A - S.Along, DB = B - S.Across;
+					Out.push_back({ Kind, S.X + DA * Ca - DB * Sa, S.Y + DA * Sa + DB * Ca, Yaw, Key });
+				};
+				const int A0 = static_cast<int>(std::floor((MA - Reach) / Lt.L + Lt.OffA)), A1 = static_cast<int>(std::floor((MA + Reach) / Lt.L + Lt.OffA));
+				const int B0 = static_cast<int>(std::floor((MB - Reach) / Lt.W + Lt.OffB)), B1 = static_cast<int>(std::floor((MB + Reach) / Lt.W + Lt.OffB));
+				for (int A = A0; A <= A1; ++A)
+					for (int B = B0; B <= B1; ++B)
+					{
+						const double Left = (A - Lt.OffA) * Lt.L, Low = (B - Lt.OffB) * Lt.W;
+						const uint64_t Key = Hash(S.Key, static_cast<uint64_t>(static_cast<int64_t>(A) + 512), static_cast<uint64_t>(static_cast<int64_t>(B) + 512));
+						// (each plot has the banks along its first two sides; the other two are its neighbours')
+						for (const bool bAcross : { false, true })
+						{
+							const double Side = bAcross ? Lt.W : Lt.L;
+							const int Many = std::max(1, static_cast<int>(std::lround(Side / BankPitch)));
+							for (int K = 0; K < Many; ++K)
+							{
+								const double Go = (K + 0.5) * Side / Many, A2 = Left + (bAcross ? 0.0 : Go), B2 = Low + (bAcross ? Go : 0.0);
+								if (std::fabs(A2 - MA) > Reach || std::fabs(B2 - MB) > Reach) continue;
+								const uint64_t H = Hash(Key, 0xBA4C, static_cast<uint64_t>(2 * K + (bAcross ? 1 : 0)));
+								Put(ClutOf(CBund), A2, B2, S.Angle + (bAcross ? 0.5 * Pi : 0.0) + (Unit(Hash(H, 9)) < 0.5 ? 0.0 : Pi), H);
+							}
+						}
+						const int Stage = StageOf(S.Key, Hash(S.Key, static_cast<uint64_t>((static_cast<int64_t>(A) + 512) / Lt.BA), static_cast<uint64_t>((static_cast<int64_t>(B) + 512) / Lt.BB) ^ 0xB10C), Key);
+						const bool bRice = Stage == SSeedling || Stage == SYoung || Stage == SGreen || Stage == SRipe;
+						if (!bRice && Stage != SStubble && Stage != SWinter) continue;
+						if (SnowLying > 0.25 && Stage != SStubble) continue;
+						// (a patch of the clutter's is four rows of four hills, 1.2 m square)
+						const double InA = Lt.L - 2.0 * RiceFrom, InB = Lt.W - 2.0 * RiceFrom;
+						const int NA = std::max(1, static_cast<int>(InA / 1.2)), NB = std::max(1, static_cast<int>(InB / 1.2));
+						const double SA = InA / NA, SB = InB / NB;
+						const int K0 = std::max(0, static_cast<int>((MA - Reach - Left - RiceFrom) / SA - 0.5)), K1 = std::min(NA - 1, static_cast<int>((MA + Reach - Left - RiceFrom) / SA));
+						const int R0 = std::max(0, static_cast<int>((MB - Reach - Low - RiceFrom) / SB - 0.5)), R1 = std::min(NB - 1, static_cast<int>((MB + Reach - Low - RiceFrom) / SB));
+						for (int R = R0; R <= R1; ++R)
+							for (int K = K0; K <= K1; ++K)
+							{
+								const uint64_t H = Hash(Key, 0x21CE, static_cast<uint64_t>(R * 64 + K));
+								if (Unit(Hash(H, 8)) < 0.012) continue; // (a corner here and there has failed)
+								Put(ClutOf(bRice ? CRice : CStubble), Left + RiceFrom + (K + 0.5) * SA, Low + RiceFrom + (R + 0.5) * SB, S.Angle + (Unit(Hash(H, 9)) < 0.5 ? 0.0 : Pi), H);
+							}
+					}
 			}
 
 			// ---------------------------------------------------------------- the land
@@ -491,7 +629,7 @@ namespace LandScape
 			LandGrass::Slab SlabOf(int Slot) const override
 			{
 				using LandGrass::Slab;
-				return Slot == CGrass || Slot == CCrop ? Slab::Tuft : Slot == CRice ? Slab::Rows : Slot == CReed ? Slab::Tall : Slab::None;
+				return Slot == CGrass || Slot == CCrop ? Slab::Tuft : Slot == CRice ? Slab::Rows : Slot == CReed ? Slab::Tall : Slot == CBund ? Slab::Bank : Slab::None;
 			}
 
 			Grown Grow(const Spot& S, double Pick) const override
@@ -505,8 +643,8 @@ namespace LandScape
 					if ((S.Crop == Paddy || S.Crop == Terrace) && S.Kind != KWoods && S.Kind != KLane && S.Kind != KVillage && S.Kind != KYard)
 					{
 						const PlotAt P = PlotOf(S);
-						if (S.Crop == Paddy && P.Bund < 0.25) return Grown{ ClutOf(CBund), 2.0 };
-						return P.Stage == SStubble ? Grown{ ClutOf(CStubble), 0.95 } : Grown{};
+						// (the paddies' bunds and stubble: InLines)
+						return P.Stage == SStubble && S.Crop == Terrace ? Grown{ ClutOf(CStubble), 0.95 } : Grown{};
 					}
 					return Pick < 0.4 ? Grown{ ClutOf(CGrass), 0.25 } : Grown{};
 				}
@@ -522,8 +660,9 @@ namespace LandScape
 				case Terrace:
 				{
 					const PlotAt P = PlotOf(S);
-					if (S.Crop == Paddy && P.Bund < 0.25) return Grown{ ClutOf(CBund), 2.0 };
-					if (S.Edge < 0.4) return Grown{ ClutOf(CGrass), 1.0 };
+					if (S.Edge < 1.0) return Grown{ ClutOf(CGrass), 1.6 };
+					// (the paddies' bunds and what stands in rows between them: InLines)
+					if (S.Crop == Paddy && P.Stage != SMud && P.Stage != SRape) return Grown{};
 					switch (P.Stage)
 					{
 					case SSeedling: return Grown{ ClutOf(CRice), 0.55 };
@@ -559,7 +698,6 @@ namespace LandScape
 					// the slope as it falls)
 					// (a thing stays where it is laid: the boxes round the eye that overlap must lay the same things)
 					const PlotAt Pl = bPaddy ? PlotOf(S) : PlotAt{};
-					if (S.Crop == Paddy) P.Yaw = static_cast<float>(S.Angle + (U7 < 0.5 ? 0.0 : Pi));
 					P.Scale = 1.0f;
 					if (K == CStubble && (Pl.Stage == SWinter || S.Crop == Garden))
 					{
@@ -578,16 +716,16 @@ namespace LandScape
 					switch (Pl.Stage)
 					{
 					case SSeedling:
-						P.ScaleZ = static_cast<float>(0.3 + 0.1 * U5);
+						P.ScaleZ = static_cast<float>(0.4 + 0.12 * U5);
 						P.Tint = Tint(0.8 * L, 1.05 * L, 0.8 * L);
 						break;
 					case SYoung:
-						P.ScaleZ = static_cast<float>(0.55 + 0.15 * U5);
+						P.ScaleZ = static_cast<float>(0.6 + 0.18 * U5);
 						P.Tint = Tint(0.75 * L, 1.02 * L, 0.75 * L);
 						break;
 					case SRipe:
 						P.ScaleZ = static_cast<float>(0.95 + 0.15 * U5);
-						P.Tint = Tint(1.59 * L, 0.89 * L, 0.94 * L); // (the tips some 185, 152, 70: gold; the tint is on the linear colour)
+						P.Tint = Tint(1.42 * L, 1.02 * L, 0.72 * L); // (the tips some 178, 158, 62: gold; the tint is on the linear colour)
 						break;
 					default:
 						P.ScaleZ = static_cast<float>(0.9 + 0.2 * U5);
@@ -598,11 +736,8 @@ namespace LandScape
 				}
 				case CBund:
 				{
-					// (a length of bund laid on its line, turned along it)
-					const PlotAt Pl = PlotOf(S);
-					P.Yaw = static_cast<float>(Pl.Way + (U7 < 0.5 ? 0.0 : Pi));
-					P.Scale = static_cast<float>(0.85 + 0.3 * U4);
-					P.ScaleZ = static_cast<float>(0.75 + 0.4 * U5);
+					P.Scale = static_cast<float>(0.97 + 0.1 * U4);
+					P.ScaleZ = static_cast<float>(0.8 + 0.35 * U5);
 					P.Tint = Green > 0.5 ? Tint(0.92 + 0.08 * U6, 0.98 + 0.06 * U6, 0.9) : Tint(1.1 + 0.06 * U6, 1.02, 0.9);
 					return true;
 				}
@@ -686,27 +821,33 @@ namespace LandScape
 					break;
 				case CBund:
 				{
-					// a bund 3 m long along its x: a raised, rounded ridge of earth some 0.3 m high and 0.5 m across its foot,
-					// grassed, the grass thick along its crown (the art director, 06:57Z: not flat dark boards); its ends sunk
-					// so the lengths run on into one another. Under the snow: its flanks drifted white, its crown blown bare,
-					// dark dead grass and earth.
+					// a length of a paddy's bank, 3 m along its x and some 0.3 m high: heaped earth, never level, dark where the
+					// water laps it, grass thick along its crown and hanging down its sides (the art director, 06:57Z: not flat
+					// dark boards). Under the snow: its flanks drifted white, its crown blown bare, dark dead grass and earth.
 					const bool bSnow = SnowLying > 0.25;
-					const Tone Crest = bSnow ? Rgb(98, 90, 72) : Green > 0.5 ? Rgb(102, 110, 66) : Rgb(134, 122, 92);
-					const Tone Flank = bSnow ? Rgb(224, 228, 234) : Green > 0.5 ? Rgb(94, 98, 62) : Rgb(122, 110, 84);
-					const Tone Foot = bSnow ? Rgb(230, 234, 240) : Rgb(100, 96, 70);
-					Ridge(W, 1.5, 0.3, 0.5, Crest, Flank, Foot, true, 0.3);
+					const Tone Dry = Mixed(Varied(Mud, 1.05, 0.0), Soil(), 0.5 + 0.4 * Red);
+					const Tone Crest = bSnow ? Rgb(98, 90, 72) : Mixed(Dry, Green > 0.5 ? Rgb(84, 104, 50) : Rgb(124, 120, 82), 0.5);
+					const Tone Flank = bSnow ? Rgb(224, 228, 234) : Varied(Mixed(Dry, Green > 0.5 ? Rgb(82, 94, 54) : Rgb(116, 106, 84), 0.45), 0.86, 0.0);
+					const Tone Foot = bSnow ? Rgb(230, 234, 240) : Varied(Dry, 0.62, 0.0);
+					Bank(W, 1.55, 0.34, 0.27, 0.68, 0xB04D, Crest, Flank, Foot, true);
 					const size_t Grass = M.Near.Points();
-					const Tone TuftFoot = bSnow ? Rgb(112, 100, 78) : Rgb(88, 102, 56), TuftTip = bSnow ? Rgb(160, 146, 112) : Green > 0.5 ? Rgb(140, 152, 88) : Rgb(170, 156, 112);
-					for (int T = 0; T < 10; ++T) Tuft(W, -1.35 + 0.3 * T, 0.0, bSnow ? 3 : 6, 0.1, 0.08, 0.14, 0.1, 0.015, Hash(0xB0D, T), TuftFoot, TuftTip);
-					for (size_t P = Grass; P < M.Near.Points(); ++P) M.Near.Positions[3 * P + 2] += 0.28f;
+					const Tone TuftFoot = bSnow ? Rgb(112, 100, 78) : Rgb(70, 88, 42), TuftTip = bSnow ? Rgb(160, 146, 112) : Green > 0.5 ? Rgb(118, 136, 70) : Rgb(158, 150, 102);
+					for (int T = 0; T < 18; ++T)
+					{
+						const uint64_t H = Hash(0xB0D, T);
+						const double Across = 0.5 * (Unit(Hash(H, 21)) - 0.5), Lies = 0.25 * std::max(0.0, 1.0 - 9.0 * Across * Across);
+						const size_t First = M.Near.Points();
+						Tuft(W, -1.42 + 0.165 * T + 0.1 * Unit(Hash(H, 22)), Across, bSnow ? 3 : 7, 0.1, 0.14, 0.2, 0.15, 0.022, H, TuftFoot, TuftTip);
+						for (size_t P = First; P < M.Near.Points(); ++P) M.Near.Positions[3 * P + 2] += static_cast<float>(Lies);
+					}
 					LitUp(M.Near, Grass);
 					M.Paint = 2;
-					M.FarFrom = 90.0f;
+					M.FarFrom = 80.0f;
 					break;
 				}
 				case CGrass:
 					// a clump of sward: thirty-odd blades over some 0.6 m, a hand or two high
-					Tuft(W, 0.0, 0.0, 34, 0.3, 0.08, 0.16, 0.08, 0.016, 0x6A55, Rgb(88, 100, 56), Rgb(146, 154, 92));
+					Tuft(W, 0.0, 0.0, 34, 0.3, 0.08, 0.16, 0.08, 0.016, 0x6A55, Rgb(76, 92, 46), Rgb(122, 138, 74));
 					LitUp(M.Near, 0);
 					M.Paint = 2;
 					M.FarFrom = 45.0f;
@@ -769,19 +910,21 @@ namespace LandScape
 				// lines, so the ground's points do not blur the plots' edges): near, rounded, a little inside the near
 				// clutter's bunds laid over it; far, a plain ridge. Under the snow its flanks white, its crown dark.
 				const bool bSnow = SnowLying > 0.25;
-				const Tone Crest = bSnow ? Rgb(98, 90, 72) : Green > 0.5 ? Rgb(102, 110, 66) : Rgb(134, 122, 92);
-				const Tone Flank = bSnow ? Rgb(224, 228, 234) : Green > 0.5 ? Rgb(94, 98, 62) : Rgb(122, 110, 84);
-				const Tone Foot = bSnow ? Rgb(230, 234, 240) : Rgb(100, 96, 70);
+				const Tone Crest = bSnow ? Rgb(98, 90, 72) : Green > 0.5 ? Rgb(94, 112, 56) : Rgb(124, 120, 82);
+				const Tone Flank = bSnow ? Rgb(224, 228, 234) : Green > 0.5 ? Rgb(84, 98, 52) : Rgb(112, 107, 76);
+				const Tone Foot = bSnow ? Rgb(230, 234, 240) : Rgb(80, 74, 56);
 				const double Half = 0.5 * (K == KBundLine ? BundLong : BundShort);
 				M.Near = LandField::Mesh();
 				M.Far = LandField::Mesh();
 				{
 					Writer W(M.Near);
-					Ridge(W, Half, 0.27, 0.46, Crest, Flank, Foot, true, 0.6);
+					Bank(W, Half + 0.5, 0.8, 0.22, 0.46, 0xB04E, Crest, Flank, Foot, false);
+					LitUp(M.Near, 0); // (grass from top to foot, which the sky lights on every side)
 				}
 				{
 					Writer W(M.Far);
-					Ridge(W, Half, 0.3, 0.6, Crest, Flank, Foot, false, 0.0);
+					Bank(W, Half + 0.4, 4.0, 0.32, 0.66, 0xB04F, Crest, Flank, Foot, false);
+					LitUp(M.Far, 0);
 				}
 				M.FarFrom = 50.0f;
 				M.Radius = static_cast<float>(Half);
@@ -1010,9 +1153,9 @@ namespace LandScape
 			}
 
 			/**
-			 * The bunds between the blocks of plots as ridges in their lines over the whole field, so the grid reads from
-			 * afar where the clutter's bunds (round the eye) are not laid: each paddy parcel's lattice walked out from its
-			 * middle along each block line, a 16 m length where the whole of it lies in the parcel, a 6 m one at the ends.
+			 * The bunds as ridges in their lines over the whole field, so the grid reads from afar where the clutter's bunds
+			 * (round the eye) are not laid: each paddy parcel's lattice walked out from its middle along each of its lines, a
+			 * 16 m length where the whole of it lies in the parcel, a 6 m one at the ends.
 			 */
 			void Bunds(Host& H)
 			{
@@ -1068,9 +1211,9 @@ namespace LandScape
 							}
 						};
 						for (int K = static_cast<int>(std::ceil(-Reach / Lt.L + Lt.OffA)); K <= static_cast<int>(std::floor(Reach / Lt.L + Lt.OffA)); ++K)
-							if ((K + 512) % Lt.BA == 0) Line(true, (K - Lt.OffA) * Lt.L);
+							Line(true, (K - Lt.OffA) * Lt.L);
 						for (int K = static_cast<int>(std::ceil(-Reach / Lt.W + Lt.OffB)); K <= static_cast<int>(std::floor(Reach / Lt.W + Lt.OffB)); ++K)
-							if ((K + 512) % Lt.BB == 0) Line(false, (K - Lt.OffB) * Lt.W);
+							Line(false, (K - Lt.OffB) * Lt.W);
 					}
 			}
 

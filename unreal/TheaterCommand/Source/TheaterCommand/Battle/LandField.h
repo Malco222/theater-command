@@ -165,7 +165,7 @@ namespace LandField
 		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
 		bool bNoTrenches = false;
 		/** The game has no material for the rivers' water (M_LandRiver not built): a river stays painted on the ground, also
-		 * where the trial "riverwater" is asked for. */
+		 * where the trial "riverwater" is asked for, and the rice fields' water likewise ("rice"). */
 		bool bNoRiver = false;
 		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
@@ -341,8 +341,12 @@ namespace LandField
 		Mesh Near;
 		/** Far: the ground about 16.7 m apart, its colours averaged from the near ground's, the banks as simple ridges. */
 		Mesh Far;
-		/** The houses, church, barns and stone walls standing on this tile: one level, drawn at any distance. */
+		/** The houses, church, barns and stone walls standing on this tile, drawn at any distance unless it has a BuiltFar. */
 		Mesh Built;
+		/** Where a region's field walls stand close (Italy's have half a million triangles between them): the same with each
+		 * wall drawn plainly, for the eye that is BuiltFrom metres and more away. Empty on every other tile. */
+		Mesh BuiltFar;
+		static constexpr double BuiltFrom = 300.0;
 		/** The metres between the near level's ground points (for choosing a level). */
 		double Spacing = 0.0;
 	};
@@ -845,11 +849,11 @@ namespace LandField
 		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
 		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
 		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
-		 * bank is. Empty where no river runs.
+		 * bank is. Empty where no river runs and no rice field lies under water; Plots, how many of those do ("rice").
 		 */
 		struct RiverMap
 		{
-			int W = 0, H = 0;
+			int W = 0, H = 0, Plots = 0;
 			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
 			std::vector<uint8_t> Lies, Looks;
 		};

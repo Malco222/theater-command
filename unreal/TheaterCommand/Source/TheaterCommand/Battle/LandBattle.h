@@ -345,6 +345,10 @@ private:
 		/** Each a static mesh of its own (GS8: drawn from the engine's cached draw commands), or with
 		 * -TheaterLandTilesProcedural a procedural mesh as before. */
 		TWeakObjectPtr<UMeshComponent> Near, Far, Built;
+		/** Where many field walls stand on it (Tile::BuiltFar): what stands on it with the walls plain, in Built's place from
+		 * LandField::Tile::BuiltFrom metres on. */
+		TWeakObjectPtr<UMeshComponent> BuiltFar;
+		bool bBuiltFarShown = false;
 		/** Once a hole is dug in it, its near ground by parts (LandCrater::Dug), drawn in Near's place. */
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> NearParts;
 		bool bNearShown = false;
