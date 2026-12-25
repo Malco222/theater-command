@@ -89,6 +89,11 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'bids', k: '^page:goods$', t: '', key: 'offer', by: 'there', why: 'Countries at war still bid for your goods, and nothing is sold until you choose.', sort: ['unsold'] },
   { id: 'bids-wait', k: '^page:goods$', t: '', key: null, by: 'there', why: '' },
   { id: 'cause', k: '^diplomacy$', t: '', key: 'offer', by: 'title', why: '{t}.' },
+  // (Release 2, war meetings, meeting.ts.) An ally's letter waits one month for its answer, and a place he promised an ally is
+  // his to hand over: each stops a run the month it comes. A meeting he left ends with the month he hands over: it stops none.
+  { id: 'ally-table', k: '^page:table:meet$', t: '', key: null, by: 'there', why: '' },
+  { id: 'ally-owed', k: '^page:table:', t: '^YOU OWE ', key: 'offer', by: 'title', why: '{t}, as you promised.' },
+  { id: 'ally-writes', k: '^page:table:', t: '', key: 'offer', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, find 7.) Trouble away from home: an army of his with nowhere to fall back
   // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
   { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },

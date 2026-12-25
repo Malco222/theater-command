@@ -454,3 +454,12 @@ export function tableRow(g: Game): { k: string; t: string; tip: string } | null 
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
   return v ? { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` } : null;
 }
+
+/**
+ * What a run of quiet months stops for besides the row above: a word broken since the headline `from`, an ally's or his
+ * own, each as the news's first sentence. A promise kept, or late, stops none: the news and the book tell it.
+ */
+export function brokenWords(g: Game, from: number): string[] {
+  if (!M.meetingOn(g)) return [];
+  return g.headlines.slice(from).filter((h) => /(broke its word to you|^You broke your word to )/.test(h.head ?? '')).map((h) => h.text);
+}

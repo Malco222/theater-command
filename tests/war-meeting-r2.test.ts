@@ -14,9 +14,10 @@ import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import * as M from '../src/campaign/meeting';
 import * as T from '../src/campaign/meetingtable';
 import { openPledges, pledgesDue } from '../src/campaign/pledges';
+import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import type { Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { tableAct, tableRow, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
+import { brokenWords, tableAct, tableRow, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
 const up = (g: Game): void => { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); };
 const month = (g: Game): void => { endHuman(g); up(g); };
@@ -154,6 +155,7 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(end.end).toBe('broken');
     expect(end.why).toBeTruthy();
     expect(told(g, 'France broke its word to you')).toBe(1);
+    expect(brokenWords(g, 0)).toEqual([expect.stringMatching(/^France broke its word to you: an attack on /)]);
     expect(M.wordOf(g, 'FRA')[1]).toBe(1);
     // (What the player owed for it falls away.)
     expect(openPledges(g, 'UK')).toEqual([]);
@@ -375,6 +377,26 @@ describe('War meetings: the table as the 3D game draws it', () => {
     expect(press(g, 'table:letter:70:0').letters).toEqual([]);
     expect(tableRow(g)).toBeNull();
   });
+
+  it('a run of quiet months stops for a letter and for a broken word, once each, and for nothing else of the table', () => {
+    const g = war(true, true), B = M.council(g), name = (w: string): boolean => w === 'france', from = g.headlines.length;
+    const signs = (had: ReturnType<typeof tableRow>): string[] => { const now = tableRow(g); return now ? quietRowSigns([now], had ? [quietRowMark(had)] : [], name).map((x) => `${x.key}: ${x.why}`) : []; };
+    B.letters = [{ id: 70, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(g)] }];
+    expect(signs(null)).toEqual(['offer: France writes to you.']);
+    expect(signs(tableRow(g))).toEqual([]);
+    M.answerLetter(g, 70, false);
+    // A meeting he left ends with the month he hands over.
+    press(g, 'table:meet'); press(g, 'table:call'); press(g, 'table:leave');
+    expect(tableRow(g)).toMatchObject({ k: 'page:table:meet' });
+    expect(signs(null)).toEqual([]);
+    expect(brokenWords(g, from)).toEqual([]);
+    // The attack he promised France and never makes.
+    B.pledges.push({ id: B.next++, by: 'UK', to: 'FRA', kind: 'strike', deal: B.next++, made: g.turn, first: g.turn, last: g.turn, enemy: 'GER', at: id(g, 'Schleswig-Holstein') });
+    month(g);
+    expect(brokenWords(g, from)).toHaveLength(1);
+    expect(brokenWords(g, from)[0]).toMatch(/^France waited for your attack on Schleswig-Holstein/);
+    expect(brokenWords(g, g.headlines.length)).toEqual([]);
+  }, 60_000);
 
   it('out of his month the table is closed', () => {
     const g = war(true, true);

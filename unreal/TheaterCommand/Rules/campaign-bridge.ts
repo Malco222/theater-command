@@ -139,7 +139,7 @@ import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../sr
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { meetingNow } from '../../../src/campaign/meetingtable';
-import { tableAct, tableRow } from './war-table';
+import { brokenWords, tableAct, tableRow } from './war-table';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -5337,6 +5337,8 @@ function quietSigns(s: Game): QuietSign[] {
     warned.add(h.warn);
     out.push({ key: 'warning', why: stop(`${h.warn}: ${quietTip(h.text)}`) });
   }
+  // (War meetings, release 2.) An ally that went back on its promise, or a promise of his own that he broke.
+  for (const t of brokenWords(s, mark.h)) out.push({ key: 'warning', why: stop(quietTip(t)) });
   // The card of the month just closed: the warnings it makes from the position itself (his country in danger, a
   // seat's stake), what was delivered, and research done with a design team left idle.
   const card = quietCard && quietCard.turn === s.turn ? quietCard.card : null;
