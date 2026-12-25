@@ -153,44 +153,85 @@ namespace LandVeil
 			Order[N++] = K;
 		}
 		std::sort(Order, Order + N, [&Off](int A, int B) { return Off[A] > Off[B]; });
-		// (how much of a picture each covers, and what it is worth for that)
-		double Covers[LandPall::Pall::Most * Parts], Worth[LandPall::Pall::Most * Parts], All = 0.0;
-		const double Upright = 2.0 * std::tan(0.5 * std::clamp(V.Lens, 4.0, 100.0) * 3.14159265358979 / 180.0), Picture = Upright * Upright * 16.0 / 9.0;
+		// (how much of a picture each covers, what it is worth for that, and the way it lies from the eye)
+		constexpr double Turn = 3.14159265358979;
+		constexpr size_t Room = static_cast<size_t>(LandPall::Pall::Most) * static_cast<size_t>(Parts);
+		double Covers[Room], Worth[Room], Way[Room], Half[Room], All = 0.0;
+		size_t Bank[Room];
+		const double Upright = 2.0 * std::tan(0.5 * std::clamp(V.Lens, 4.0, 100.0) * Turn / 180.0), Picture = Upright * Upright * 16.0 / 9.0;
+		const double Side = std::atan(0.5 * Upright * 16.0 / 9.0);
 		Card C;
 		for (int K = 0; K < N; ++K)
 		{
 			const LandPall::Bank& B = Banks[static_cast<size_t>(Order[K])];
 			const double Z = Ground ? Ground(Of, B.X, B.Y) : 0.0;
+			// (a bank's cards go and come together: one left standing alone shows its round edge)
+			const size_t First = Out.size();
+			double Is = 0.0, Thick = 0.0;
 			for (int Part = Parts - 1; Part >= 0; --Part)
 			{
 				if (!OfBank(B, Part, Z, V, C)) continue;
-				const double Far = std::max(1.0, std::hypot(C.X - V.X, C.Y - V.Y)), Is = std::min(1.0, 4.0 * C.HalfWide * C.HalfHigh / (Far * Far * Picture));
 				const size_t At = Out.size();
-				Covers[At] = Is;
-				Worth[At] = C.Alpha / std::sqrt(Is + 0.002);
-				All += Is;
+				const double Far = std::max(1.0, std::hypot(C.X - V.X, C.Y - V.Y));
+				Covers[At] = std::min(1.0, 4.0 * C.HalfWide * C.HalfHigh / (Far * Far * Picture));
+				Way[At] = std::atan2(C.Y - V.Y, C.X - V.X);
+				Half[At] = std::atan(C.HalfWide / Far);
+				Bank[At] = static_cast<size_t>(K);
+				Is += Covers[At] / Parts;
+				Thick += C.Alpha / Parts;
 				Out.push_back(C);
+			}
+			// (and one that would fill a good part of the picture by itself costs as much half thinned out as whole: it goes)
+			double Shows = std::clamp((WholeGone - Is) / (WholeGone - WholeTo), 0.0, 1.0);
+			Shows *= Shows * (3.0 - 2.0 * Shows);
+			if (Thick * Shows < 0.001)
+			{
+				Out.resize(First);
+				continue;
+			}
+			for (size_t At = First; At < Out.size(); ++At)
+			{
+				Out[At].Alpha *= Shows;
+				Worth[At] = Thick * Shows / std::sqrt(Is + 0.002);
+				All += Covers[At];
 			}
 		}
 		if (All <= Coats) return;
-		// (the least worth it takes to be drawn whole, so that what is left covers no more than that: halved toward it)
+		// (for each bank, the least worth it takes to be drawn whole, so that what is left in a picture with that bank at its
+		// middle covers no more than that: halved toward it. What stands behind his back takes nothing from what he sees.)
 		const auto Left = [](double Is, double Whole) { return std::clamp(2.0 * Is / Whole - 1.0, 0.0, 1.0); };
-		double Low = 0.0, High = 1e-6;
-		for (size_t K = 0; K < Out.size(); ++K) High = std::max(High, 2.0 * Worth[K]);
-		for (int Turn = 0; Turn < 24; ++Turn)
+		double Most = 1e-6;
+		for (size_t K = 0; K < Out.size(); ++K) Most = std::max(Most, 2.0 * Worth[K]);
+		double Alphas[Room];
+		for (size_t From = 0, To = 0; From < Out.size(); From = To)
 		{
-			const double Mid = 0.5 * (Low + High);
-			double Sum = 0.0;
-			for (size_t K = 0; K < Out.size(); ++K) Sum += Covers[K] * Left(Worth[K], Mid);
-			(Sum > Coats ? Low : High) = Mid;
+			while (To < Out.size() && Bank[To] == Bank[From]) ++To;
+			const LandPall::Bank& B = Banks[static_cast<size_t>(Order[Bank[From]])];
+			const double Middle = std::atan2(B.Y - V.Y, B.X - V.X);
+			double Here[Room], Sum = 0.0;
+			for (size_t K = 0; K < Out.size(); ++K)
+			{
+				double Aside = std::fabs(Way[K] - Middle);
+				if (Aside > Turn) Aside = 2.0 * Turn - Aside;
+				Here[K] = Covers[K] * std::clamp((Side + Half[K] + 0.2 - Aside) / 0.2, 0.0, 1.0);
+				Sum += Here[K];
+			}
+			double Low = 0.0, High = Sum <= Coats ? 0.0 : Most;
+			for (int Go = 0; Go < 16 && High > 0.0; ++Go)
+			{
+				const double Mid = 0.5 * (Low + High);
+				double Is = 0.0;
+				for (size_t K = 0; K < Out.size(); ++K) if (Here[K] > 0.0) Is += Here[K] * Left(Worth[K], Mid);
+				(Is > Coats ? Low : High) = Mid;
+			}
+			for (size_t K = From; K < To; ++K) Alphas[K] = High > 0.0 ? Out[K].Alpha * Left(Worth[K], High) : Out[K].Alpha;
 		}
 		size_t Kept = 0;
 		for (size_t K = 0; K < Out.size(); ++K)
 		{
-			const double Alpha = Out[K].Alpha * Left(Worth[K], High);
-			if (Alpha < 0.002) continue;
+			if (Alphas[K] < 0.002) continue;
 			if (Kept != K) Out[Kept] = Out[K];
-			Out[Kept++].Alpha = Alpha;
+			Out[Kept++].Alpha = Alphas[K];
 		}
 		Out.resize(Kept);
 	}

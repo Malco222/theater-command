@@ -6,6 +6,7 @@
 #include "Battle/LandVeil.h"
 
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 

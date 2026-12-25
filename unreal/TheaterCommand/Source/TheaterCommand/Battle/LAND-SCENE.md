@@ -2751,6 +2751,49 @@ the whole battle plays again in 20 real seconds on a map seen from straight abov
   card still and takes `12-replay-start`, `13-replay-half-way` and `14-replay-end`, then CLOSE.
 - Switch: the ship list's row `replaymap` (`-TheaterReplayMap`). Off: nothing laid, nothing drawn.
 
+## Grand land battles (release 2, off until Brian has picked them)
+
+Brian, 25 December 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
+battles", "make it realistic and cinimatic feeling". Four rows, each a trial word of its own; with all four off the scene
+and the film are the ones they were (the film to the bit: `Tools/land_grand/digest-*.txt`). None adds a man, a gun or a
+tank: what they show is what the battle has.
+
+- **`grandopen`, the opening (`LandReveal`, `ALandBattle::GrandOpening` and `RunReveal`).** BEGIN THE BATTLE opens beside a
+  few of his foremost men, walks with them 2.8 s, then a crane goes up and back over their heads to the hill view; ten
+  seconds in one move. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
+  another, so nothing jumps at the end. The battle runs on at its own pace. Any key, click or wheel ends it in 0.6 s along
+  the same way (`bScreenTaken`; the screens thread's `ScreenAway` clears the screen meanwhile, 0.45 s to go and 1.2 s to
+  come). A question, the film view, a place he jumps to or the after card cut it at once. It is laid only for a view he
+  has not moved, and takes the place of `openshot` where both are on. Finding the way costs some 0.1 s once, under the cut
+  at BEGIN.
+- **`grandshots`, the film (`LandEyeGrand.cpp`, `LandEye::Settings::bGrand`).** About one shot in ten: a crane from a few men
+  to the line, a long lens along an advancing line, a drive behind tanks, a barrage walking over the field. Each is flown
+  beforehand against the field, the men and the vehicles as they will stand, and is taken only where all of it is clear.
+- **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
+  420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
+  and size: 140 pieces for a skirmish, about 520 for two corps. Scenery: no unit stands there, nothing of it is counted.
+- **`battlesmoke`, the smoke over a long fight (`LandPall`, `LandVeil`, the component `LandBanks`).** Every shell, big gun
+  and burning vehicle of the battle feeds up to 24 low banks where it happened; they go off with the wind over minutes, and
+  the day's haze thickens by a third at most. Smoke is paid by the coat: `PallCards` holds what lies before any one way of
+  looking to about 0.3 of a picture, thins a bank out as each of its three cards comes to fill 0.10 to 0.27 of it, and nothing of a bank is
+  drawn within 22 m of the lens. In the test a picture holds a tenth of itself in coats on average, just under one whole coat at the worst.
+
+One paint, `M_LandVeil` (`Tools/build_content.py`, `build_land_veil`; it reads `T_SeaFire` and `T_LandShellFilm`), one mesh
+and one draw each, no shadow, custom depth, velocity, light or collision; both components are in the picture from the
+battle's first frame, so no paint is first used in the fight. The speed thread's budget: 0.4 ms of the chip in the
+general's view, 0.6 ms in the film, for the two together. Not yet priced on the Mac.
+
+Traps: `T_SeaFire`'s lower half does not loop (pictures 44 to 62 do); a low bank drawn as one wide card shows the billows
+drawn out like a saucer, so a bank is three cards; a column's foot floats unless its lowest billows are rooted; the far
+haze must be reckoned from the eye's height, not the card's.
+
+- Checks: `Tools/land_grand/run.sh <battle.json>...` (every opening flown over the men, the ends, the keys, the film's
+  grand shots, the film without them against its digest), `Tools/land_front/run.sh` (the skyline and the smoke, the paint's
+  numbers against `LandVeil.h`, the shader compiled).
+- The clips he judges: `Tools/land_film` draws a recording in the cloud with the field, the men, the vehicles, the effects'
+  own cards, shadows and haze; `HOOKS=Tools/land_film/film_war.cpp` adds the skyline and the smoke by these very files
+  (`LAND_WAR_WITHOUT=front,pall` leaves them out). It is a likeness: Unreal's own light and air differ.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

@@ -62,9 +62,10 @@ namespace LandVeil
 	/** The smoke's cards as they are drawn, the farthest bank first (Ground: the ground's height at a place). See-through
 	 * smoke is paid by the coat and the pixel, and a bank that comes near the lens covers the picture ten times over: all of
 	 * them together may cover Coats of a picture, and where they would cover more, those that cover most for the little they
-	 * show thin out first, a little at a time, so none comes or goes at a stroke. It is reckoned for every bank round the
-	 * eye, so nothing changes as it turns. */
+	 * show thin out first, a little at a time, so none comes or goes at a stroke. It is reckoned for each bank as if
+	 * he looked straight at it, so nothing changes as the eye turns. */
 	constexpr double Coats = 0.30;
+	constexpr double WholeTo = 0.10, WholeGone = 0.27; // a bank thins out as each of its cards comes to cover these shares of it
 	void PallCards(const LandPall::Pall& P, double (*Ground)(const void* Of, double X, double Y), const void* Of, const View& V, std::vector<Card>& Out);
 
 	/** Its four corners round from the picture's upper left: field metres, and where the picture lies on them. */

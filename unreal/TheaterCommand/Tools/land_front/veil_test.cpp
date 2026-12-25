@@ -210,7 +210,8 @@ namespace
 			for (const LandVeil::Point& P : Out) Inked += P.A > 0 ? 1 : 0;
 			Check(Quiet.Total() <= 0.0 && Quiet.Haze() <= 1.0 && Inked == 0, "smoke over a quiet field");
 		}
-		double AllWorst = 0.0;
+		double AllWorst = 0.0, Coated = 0.0;
+		int Pictures = 0, Over = 0;
 		for (const double Beat : { 0.35, 1.0, 3.0 })
 			for (uint32_t Seed = 1; Seed <= 5; ++Seed)
 			{
@@ -252,7 +253,10 @@ namespace
 						std::vector<LandVeil::Point> Two;
 						LandVeil::LayPall(Q, nullptr, nullptr, V, Two);
 						Check(Same(Out, Two), Where + ": not the same smoke twice");
-						const Cover C = CoverOf(Out, V, 0.0, -0.12);
+						const Cover C = CoverOf(Out, V, 0.785398 * (Frames / 30 % 8), -0.12);
+						Coated += C.Any + C.Two;
+						++Pictures;
+						Over += C.Any + C.Two > 0.4 ? 1 : 0;
 						Worst.Any = std::max(Worst.Any, C.Any);
 						Worst.Two = std::max(Worst.Two, C.Two);
 						Worst.Hidden = std::max(Worst.Hidden, C.Hidden);
@@ -275,12 +279,13 @@ namespace
 				Check(Peak > 1.02 && Peak <= 1.35, Where + ": the haze at its thickest is " + std::to_string(Peak) + " times the day's");
 				Check(P.Haze() < 1.0 + 0.3 * (Peak - 1.0), Where + ": the smoke stays, the haze " + std::to_string(P.Haze()) + " eight minutes after the last shell");
 				Check(Worst.Hidden < 0.10, Where + ": it hides " + std::to_string(100.0 * Worst.Hidden) + " % of his picture");
-				Check(Worst.Any + Worst.Two < 0.70, Where + ": coats over " + std::to_string(Worst.Any + Worst.Two) + " of the picture");
+				Check(Worst.Any + Worst.Two < 1.0, Where + ": coats over " + std::to_string(Worst.Any + Worst.Two) + " of the picture");
 				AllWorst = std::max(AllWorst, Worst.Any + Worst.Two);
 				if (Seed == 1) std::printf("smoke, %s: the haze up to %.2f times the day's, %.2f at the end; cards over %.0f %% of his picture and %.0f %% of it again by more coats, over half hidden %.1f %%; %.4f ms a frame\n", Where.c_str(), Peak, P.Haze(), 100.0 * Worst.Any, 100.0 * Worst.Two, 100.0 * Worst.Hidden, Cost / Frames);
 				Check(Cost / Frames < 0.1, Where + ": dearer than a tenth of a millisecond a frame");
 			}
-		std::printf("smoke: at the most %.0f %% of a picture in coats, whatever the wind\n", 100.0 * AllWorst);
+		std::printf("smoke: %.0f %% of a picture in coats on average, over 40 %% in one picture of %.0f, %.0f %% at the most, whichever way he looks\n", 100.0 * Coated / Pictures, static_cast<double>(Pictures) / std::max(1, Over), 100.0 * AllWorst);
+		Check(Coated / Pictures < 0.15 && Over * 12 < Pictures, "smoke: too many pictures full of it");
 		// (a lens in the thick of it: nothing of a bank within NearGone metres)
 		LandPall::Bank B;
 		B.X = 700.0;
