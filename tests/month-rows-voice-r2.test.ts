@@ -15,6 +15,7 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { setDesk } from '../src/campaign/depth';
 import { atWar, createGame, declareWar } from '../src/campaign/game';
 import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -214,6 +215,23 @@ describe('one row a place and kind in the air and at sea', () => {
       line: `Their bombers hit factories in ${name(towns[2])}, ${name(towns[3])}, ${name(towns[1])} and ${name(towns[0])} by night. They were beaten off over ${name(towns[4])}.` });
     // It opens the report of the heaviest raid that hit.
     expect(one[0].report).toEqual({ type: 'air', id: g.airReports.find((r) => r.region === towns[2].id)!.id });
+  });
+  it('his own raids on factories are one row where his air staff flies them, and a row each where he does (25 December 2026)', () => {
+    const g = game(), mark = monthMark(g, ME), [a, ...rest] = fields(g), name = (r: Region): string => r.name;
+    land(g, a, { attLost: 40000, defLost: 60000 });
+    rest.slice(0, 5).forEach((r, i) => air(g, r, { attNat: ME, defNat: 'POL', mission: 'night', attLost: [2, 9, 5, 1, 30][i], won: i < 4 }));
+    const mine = (): ReturnType<typeof order> => order(card(g, mark)).filter((r) => r.sign === 'bmr');
+    // (The game is his from here: staffs serve the player only.)
+    g.flags.open = 1; g.human = ME;
+    setDesk(g, 'air', false);
+    expect(mine()).toHaveLength(5);
+    setDesk(g, 'air', true);
+    const rows = mine();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ place: 'Five provinces', tag: 'HIT', tone: 'good', region: rest[1].id, figures: [{ n: '47', label: 'bombers lost' }],
+      line: `Your bombers hit factories in ${name(rest[1])}, ${name(rest[2])}, ${name(rest[0])} and ${name(rest[3])} by night. They were beaten off over ${name(rest[4])}.` });
+    expect(rows[0].facts.map((f) => `${f.n} ${f.label}`)).toEqual(['1,000 aircraft flew', '47 lost', '0 of theirs shot down']);
+    expect(rows[0].report).toEqual({ type: 'air', id: g.airReports.find((r) => r.region === rest[1].id)!.id });
   });
   it('a sky won and then lost is lost, whoever flew at whom', () => {
     const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);

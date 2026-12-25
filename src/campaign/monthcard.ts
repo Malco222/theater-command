@@ -2006,17 +2006,26 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (Two German wars of 25 December 2026, 14 months each: "Their bombers hit its factories by night." stood on two to
   // six of a card's seven rows, 62 times in all, and a siege or an ally's landing lay under the fold.) From three places
   // on they are one row that names the heaviest first and opens the heaviest's report. The raid that leads keeps the
-  // lead, and what his own bombers did stays a row a target: he ordered each.
-  const bombed = ranked.filter((x) => x.flew && !x.flew.att && x.row.picture === 'factories' && x.row !== card.lead);
-  if (bombed.length >= RAIDED_ROWS) {
+  // lead. What his own bombers did stays a row a target where he ordered each; where his air staff flies them he ordered
+  // none, and they are one row too (another German war of that day: his staff's raids on London, Yorkshire, Lancashire
+  // and the Midlands took up to five of the seven rows in eleven months of fifteen).
+  for (const att of [false, true]) {
+    if (att && !staffRuns(g, me, 'air')) continue;
+    const bombed = ranked.filter((x) => x.flew && x.flew.att === att && x.row.picture === 'factories' && x.row !== card.lead);
+    if (bombed.length < RAIDED_ROWS) continue;
     const hit = bombed.filter((x) => x.flew!.hit), off = bombed.filter((x) => !x.flew!.hit), keep = hit[0] ?? bombed[0], row = keep.row;
     const at = (xs: Ranked[], most: number): string => { const names = xs.map((x) => (named ? placeName(x.flew!.report.place) : x.flew!.report.place)); return names.length > most ? `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more` : listOf(names); };
-    const theirs = bombed.reduce((t, x) => t + x.flew!.theirs, 0), ours = bombed.reduce((t, x) => t + x.flew!.ours, 0);
-    row.head = hit.length ? `Bombers hit factories in ${at(hit, 4)}` : `The bombers are beaten off over ${at(off, 4)}`;
-    row.place = `${count(bombed.length)} ${card.lead?.picture === 'factories' && card.lead.tone === 'bad' ? 'more ' : ''}provinces`;
-    row.line = hit.length ? `Their bombers hit factories in ${at(hit, 4)}${hit.every((x) => x.flew!.report.mission === 'night') ? ' by night' : ''}.${off.length ? ` They were beaten off over ${at(off, 3)}.` : ''}` : `The bombers were beaten off over ${at(off, 4)}.`;
-    row.figures = theirs ? [{ n: num(theirs), label: 'shot down' }] : ours ? [{ n: num(ours), label: ours === 1 ? 'fighter lost' : 'fighters lost' }] : [];
-    row.facts = [{ n: num(bombed.reduce((t, x) => t + x.flew!.flown, 0)), label: 'aircraft came' }, { n: num(ours), label: 'lost' }, { n: num(theirs), label: 'of theirs shot down' }];
+    const sum = (of: (f: NonNullable<Ranked['flew']>) => number): number => bombed.reduce((t, x) => t + of(x.flew!), 0);
+    const theirs = sum((f) => f.theirs), ours = sum((f) => f.ours), whose = att ? 'Your' : 'Their', plane = bombed.every((x) => x.flew!.report.att.every((u) => !u.lostFtr)) ? 'bomber' : 'aircraft';
+    row.head = hit.length ? `${att ? 'Your bombers' : 'Bombers'} hit factories in ${at(hit, 4)}` : `${att ? 'Your' : 'The'} bombers are beaten off over ${at(off, 4)}`;
+    row.place = `${count(bombed.length)} ${card.lead?.picture === 'factories' && card.lead.tone === (att ? 'good' : 'bad') ? 'more ' : ''}provinces`;
+    row.line = hit.length ? `${whose} bombers hit factories in ${at(hit, 4)}${hit.every((x) => x.flew!.report.mission === 'night') ? ' by night' : ''}.${off.length ? ` They were beaten off over ${at(off, 3)}.` : ''}` : `${att ? 'Your' : 'The'} bombers were beaten off over ${at(off, 4)}.`;
+    // (The price of his own raids is said as on a row of one raid, and what they shot down where they lost nobody.)
+    const down = sum((f) => f.down), sent = sum((f) => f.bmr), shot = { n: num(theirs), label: 'shot down' };
+    if (att && sent > 0 && down / sent > AIRWAR.ai.raids.loss) row.line += ` The price was high: ${num(down)} bombers did not come back.`;
+    const lostHere = { n: num(ours), label: att ? (plane === 'bomber' ? `bomber${ours === 1 ? '' : 's'} lost` : 'aircraft lost') : ours === 1 ? 'fighter lost' : 'fighters lost' };
+    row.figures = att ? (ours ? [lostHere] : theirs ? [shot] : []) : theirs ? [shot] : ours ? [lostHere] : [];
+    row.facts = [{ n: num(sum((f) => f.flown)), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ours), label: 'lost' }, { n: num(theirs), label: 'of theirs shot down' }];
     for (const x of bombed) if (x !== keep) ranked.splice(ranked.indexOf(x), 1);
   }
   card.bands = banded.slice(0, 2).map((b) => b.band);
