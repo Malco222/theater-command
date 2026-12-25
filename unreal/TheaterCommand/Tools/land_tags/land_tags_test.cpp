@@ -4,11 +4,13 @@
  * land_tags_test [scene.txt]: also writes the scene of Brian's picture (Tula, 1:48) before and after, for picture.py.
  */
 #include "Battle/LandTags.h"
+#include "land_tags_plain.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <random>
 #include <string>
@@ -278,6 +280,62 @@ namespace
 		const std::vector<Place> Big = Room.Lay({ { 1, 50.0, 90.0, 900.0, 24.0, true } }, {}, Field, 0.016);
 		Check(Big.size() == 1 && std::fabs(Big[0].X - 8.0) < 0.01, "a name wider than the field begins at its left edge");
 	}
+	/** A great battle (Voronezh, May 1942: 96 names, most of them beyond the edges of the view): the quick way lays every
+	 * name where the plain way does, to the last digit, frame after frame as the view moves, and for far less work. */
+	void Great(int Names, unsigned Seed, bool bLetters = false)
+	{
+		const double Wd = 1393.0, Ht = 863.0, Dt = 1.0 / 60.0;
+		const Box Field{ 8.0, 72.0, Wd - 8.0, Ht - 86.0 };
+		std::mt19937 Dice(Seed);
+		auto U = [&Dice](double Lo, double Hi) { return std::uniform_real_distribution<double>(Lo, Hi)(Dice); };
+		struct Unit { double X, Y, Vx, Vy; bool bMine; double W; };
+		std::vector<Unit> Army;
+		for (int K = 0; K < Names; ++K)
+		{
+			const bool bMine = K % 3 != 0;
+			// (a quarter on the screen, the rest up to two screens off it any way)
+			const bool bOn = K % 4 == 0;
+			Army.push_back({ bOn ? U(0.0, Wd) : U(-2.0 * Wd, 3.0 * Wd), bOn ? U(72.0, Ht - 110.0) : U(-2.0 * Ht, 3.0 * Ht), U(-0.4, 0.4), U(-0.4, 0.4), bMine, bMine ? U(100.0, 215.0) : U(95.0, 240.0) });
+			// (as in the game: a name is so many letters wide, and many are as wide as each other)
+			if (bLetters) Army.back().W = 14.0 + 10.4 * std::floor(U(7.0, 21.0));
+		}
+		LandTags::Layout Quick;
+		PlainTags::Layout Slow;
+		const int Frames = 240;
+		int Differ = 0;
+		double QuickMs = 0.0, SlowMs = 0.0, Furthest = 0.0;
+		for (int F = 0; F < Frames; ++F)
+		{
+			// (the view pans a screen's width and back, and for a second stands still)
+			const double Pan = F < 60 ? 0.0 : 9.0 * (F < 150 ? 1.0 : -1.0);
+			std::vector<Want> W;
+			for (size_t K = 0; K < Army.size(); ++K)
+			{
+				Unit& A = Army[K];
+				A.X += A.Vx - Pan;
+				A.Y += A.Vy;
+				// (one in nine is out of sight for a while, as a hidden enemy is)
+				if (K % 9 == 4 && F / 40 % 2 == 1) continue;
+				W.push_back({ static_cast<int>(K), A.X, A.Y, A.W, 24.0, A.bMine });
+			}
+			const std::vector<Box> Taken = Furniture(Wd, Ht, false, F / 80 % 4);
+			auto Start = std::chrono::steady_clock::now();
+			const std::vector<Place>& P = Quick.Lay(W, Taken, Field, Dt);
+			QuickMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count();
+			Start = std::chrono::steady_clock::now();
+			const std::vector<Place>& Q = Slow.Lay(W, Taken, Field, Dt);
+			SlowMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count();
+			for (size_t K = 0; K < W.size(); ++K)
+			{
+				const bool bSame = P.size() == Q.size() && P[K].X == Q[K].X && P[K].Y == Q[K].Y && P[K].bEdge == Q[K].bEdge && P[K].bAside == Q[K].bAside;
+				Differ += bSame ? 0 : 1;
+				Furthest = bSame || P.size() != Q.size() ? Furthest : std::max(Furthest, std::hypot(P[K].X - Q[K].X, P[K].Y - Q[K].Y));
+			}
+		}
+		Check(Differ == 0, Say("%.0f names, %.0f frames: the same places as the plain way to the last digit (%.0f differ, the furthest by %.2f)", Names, Frames, Differ, Furthest));
+		// (a crowd costs the plain way most and saves the quick way most; a few names cost either next to nothing)
+		Check(QuickMs * (Names >= 90 ? 3.0 : 1.0) < SlowMs || SlowMs / Frames < 0.05, Say("%.0f names: %.3f ms a frame, the plain way %.3f", Names, QuickMs / Frames, SlowMs / Frames));
+	}
 }
 
 int main(int Count, char** Words)
@@ -288,6 +346,15 @@ int main(int Count, char** Words)
 	Flight(30.0);
 	Scene(Count > 1 ? Words[1] : nullptr);
 	Corners();
+	Great(96, 1942);
+	Great(96, 7, true);
+	Great(160, 3);
+	Great(30, 11);
+	// (LAND_TAGS_SOAK=<how many>: that many more battles of every size, for a long look)
+	if (const char* Soak = std::getenv("LAND_TAGS_SOAK"))
+	{
+		for (int K = 0; K < std::atoi(Soak); ++K) Great(12 + (K * 37) % 210, 1000u + static_cast<unsigned>(K), K % 2 == 1);
+	}
 	std::printf(Failed ? "%d checks FAILED\n" : "all passed\n", Failed);
 	return Failed ? 1 : 0;
 }
