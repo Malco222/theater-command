@@ -247,15 +247,28 @@ namespace AboardBench
 		return 0.22 * std::min(Share, 1.0) + 0.14 * std::min(Faces, 4) / 4.0 + 0.28 * std::max(0.0, 1.0 - Close / 0.30) + 0.14 * std::min(1.0, Open / 0.35) + 0.22 * Muzzle;
 	}
 
-	/** Where a ship's men stand at her side on Side half a minute after the word to leave her, before any has gone over: as the
-	 * game's own crew would. */
+	/** Where a ship's men stand at her side on Side half a minute after the word to leave her, as the game's own crew would, a dozen
+	 * of them over it by then: from her waist and her stern, or anywhere along her, as SeaShow sends them. */
 	inline std::vector<Vec> Crowd(const ShipCrew::Plan& Of, int Side, uint32_t Seed, double List)
 	{
 		ShipCrew::Crew Men;
 		Men.Begin(Of, Seed, 0.0);
 		Men.Lose(Side, false);
 		Men.FromBelow(30);
-		for (double T = 0.1; T < 25.0; T += 0.1) Men.Step(T, false, { 0.0, Side * std::sin(List), std::cos(List) });
+		double Next = 14.0;
+		for (double T = 0.1; T < 28.0; T += 0.1)
+		{
+			Men.Step(T, false, { 0.0, Side * std::sin(List), std::cos(List) });
+			if (T < Next) continue;
+			Next += 1.1;
+			Seed = Seed * 1664525u + 1013904223u;
+			const double Roll = static_cast<double>(Seed >> 20) / 4096.0;
+			const uint32_t Way = Seed >> 8 & 3u;
+			const double Along = Way == 0u ? -0.12 + 0.16 * Roll : Way == 1u ? -0.41 + 0.1 * Roll : -0.4 + 0.8 * Roll;
+			ShipCrew::Place At;
+			uint32_t Whose = 0;
+			Men.TakeOver(Along * Of.Long, Side, 5.0, At, Whose);
+		}
 		std::vector<Vec> Out;
 		for (const ShipCrew::Man& One : Men.Men())
 			if (One.State == ShipCrew::Man::Is::AtRail && One.Side == Side) Out.push_back({ One.At.X, One.At.Y, One.At.Z });
@@ -298,7 +311,7 @@ namespace AboardBench
 				if (Hers.Hit(Eye, To.Unit(), Long) < Long - 0.35) continue;
 				const double Aside = Dot(To, Right) / (Half * Deep), One = 1.0 / static_cast<double>(Men.size());
 				Out.Near += Long < 17.0 ? One : 0.0;
-				Shown += One * std::min(1.0, 10.0 / Long) * (1.0 - 0.7 * Aside * Aside);
+				Shown += One * std::min(1.0, 81.0 / (Long * Long)) * (1.0 - 0.7 * Aside * Aside);
 			}
 		if (Out.Near < Few || Hers.Room(Eye) < 0.6) return {};
 		double Close = 0.0, Open = 0.0;
@@ -309,7 +322,7 @@ namespace AboardBench
 				Close += Off < 5.0 ? 1.0 / (Wide * Tall) : 0.0;
 				Open += Off >= 25.0 ? 1.0 / (Wide * Tall) : 0.0;
 			}
-		Out.Worth = 0.65 * std::min(1.0, Shown / 11.0) + 0.15 * std::max(0.0, 1.0 - Close / 0.25) + 0.20 * std::min(1.0, Open / 0.35);
+		Out.Worth = 0.65 * Shown / (Shown + 2.5) + 0.15 * std::max(0.0, 1.0 - Close / 0.25) + 0.20 * std::min(1.0, Open / 0.35);
 		return Out;
 	}
 }

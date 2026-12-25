@@ -286,15 +286,21 @@ namespace SeaAboard
 		if (!Ship.Decks || !Ship.Decks->Good() || !Ship.Men || !Ship.Seen || Ship.Seen->NearPoints != Ship.Men->NearPoints || Side == 0) return false;
 		const Aboard::Frame& Lies = Ship.Lies;
 		double Best = 0.0;
+		std::vector<double> There;
+		const bool bTold = Ship.Rail && Ship.Rail(Side, There);
 		for (const Shown& Place : Ship.Seen->Rails[Side > 0 ? 1 : 0])
 		{
 			const Aboard::Rail One = RailOf(*Ship.Men, Side, Place.Which);
+			// (the stretch of her rail in the picture's near half, and how many of them stand along it at this moment)
+			const double Middle = One.At.X + 0.5 * One.Along;
+			const auto Here = std::count_if(There.begin(), There.end(), [Middle](double X) { return std::fabs(X - Middle) < 6.5; });
+			if (bTold && Here < 3) continue;
 			// (not where the sea is at the rail, or where she burns: her men keep away from there)
 			if (Lies.Point(One.At).Z < 1.6 || std::any_of(Ship.Burns.begin(), Ship.Burns.end(), [&One](double X) { return std::fabs(X - One.At.X - 0.5 * One.Along) < 10.0; })) continue;
 			if (!HasRoom(*Ship.Decks, RailEye(Lies, One, 0.0)) || !HasRoom(*Ship.Decks, RailEye(Lies, One, 1.0))) continue;
-			double Good = 3.0 * Place.Worth + 0.5 * Chance(Turn, Place.Which);
+			double Good = 3.0 * Place.Worth + 0.5 * Chance(Turn, Place.Which) + (bTold ? std::min(0.1 * static_cast<double>(Here - 3), 0.8) : 0.0);
 			// (most of those who go over do so from her waist (SeaShow), so the picture is better the nearer it is)
-			Good -= 1.2 * std::min(1.0, std::fabs(One.At.X + One.Along + 0.04 * Ship.Men->Long) / (0.3 * Ship.Men->Long));
+			Good -= 0.7 * std::min(1.0, std::fabs(One.At.X + One.Along + 0.04 * Ship.Men->Long) / (0.3 * Ship.Men->Long));
 			if (Sun.Length() > 0.5)
 			{
 				const Vec Eye = RailEye(Lies, One, 1.0), F = One.At + Vec{ One.Along, 0.0, 0.0 } - Eye;

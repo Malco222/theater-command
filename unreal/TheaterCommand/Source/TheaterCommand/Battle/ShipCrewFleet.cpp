@@ -172,6 +172,16 @@ namespace ShipCrew
 			if (H.What == Happening::Is::Strike && H.Hard >= 2.0) Out.push_back(H.Along * It->second.Her->Long);
 	}
 
+	bool Fleet::AtRail(int Id, int Side, std::vector<double>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		for (const Man& M : It->second.Men.Men())
+			if (M.State == Man::Is::AtRail && M.Side == Side) Out.push_back(M.At.X);
+		return true;
+	}
+
 	void Fleet::Fights(int Id, bool bFires)
 	{
 		const auto It = Ships.find(Id);

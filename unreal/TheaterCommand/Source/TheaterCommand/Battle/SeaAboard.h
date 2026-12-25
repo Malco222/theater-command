@@ -62,6 +62,8 @@ namespace SeaAboard
 		const Faces* Seen = nullptr;
 		std::vector<double> Burns; // where she was struck hard, metres ahead of amidships: nobody stands at the rail there
 		std::function<int(int Gun)> Serve; // how many men stand at a gun of hers now (AAirStage::CrewAtGun); empty: all of them
+		// Where her men stand at her rail on a side now, metres ahead of amidships (AAirStage::CrewAtRail); empty or false: not known.
+		std::function<bool(int Side, std::vector<double>& Along)> Rail;
 		SeaDirector::Aboard::Frame Lies;
 	};
 
@@ -88,7 +90,8 @@ namespace SeaAboard
 	SeaDirector::Aboard::Rail RailOf(const ShipCrew::Plan& Men, int Side, int Which);
 	/** The camera of a shot off the rail, from 0 its beginning to 1 its end, in her own frame while she lies so. */
 	Vec RailEye(const SeaDirector::Aboard::Frame& Lies, const SeaDirector::Aboard::Rail& Of, double Share);
-	/** Off her rail on Side (+1 starboard) where the most men come together at it, looking along it. */
+	/** Off her rail on Side (+1 starboard) where the most men come together at it, looking along it: never where fewer than three
+	 * stand now (where that is known). */
 	bool ByRail(const Her& Ship, int Side, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Rail& Out);
 
 	/** What the scene hands the director (Director::Men). */

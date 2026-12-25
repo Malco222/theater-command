@@ -58,8 +58,10 @@ which only drawing them showed. So steel close before the camera counts against 
 or sky behind the men count for it.
 
 Her rails likewise. Her men come together at a rail in two or three crowds, with long empty stretches between, so the bake sends
-three crews there by the game's own rules (`ShipCrew::Crew::Lose`) and keeps the places that see the crowds: about ten men from
-near. In the battle the place is chosen for its worth, for the sun, and for being near her waist, where most of those who go
+six crews there by the game's own rules (`ShipCrew::Crew::Lose`), a dozen men of each over the side already, and keeps the places
+that see the crowds from near: about twelve men; one at 9 m counts four times one at 18. Which rail fills differs from crew to
+crew all the same, so in the battle the men who stand there at that moment are counted (`AAirStage::CrewAtRail`): no picture of
+a rail with fewer than three, and the fuller one first. Besides, in the battle the place is chosen for its worth, for the sun, and for being near her waist, where most of those who go
 over do so (`SeaShow`): without that a film of a destroyer had long moments with nobody jumping. Places within 10 m of where she
 was struck hard are left out, since her men keep away from there too (`ShipCrew::Fleet::Burns`).
 
@@ -69,7 +71,7 @@ ones. `bake.sh check` says whether the file is old.
 
 Which men are a gun's own, her crew's file says (`ShipCrew::Post::Gun`). There is no such shot while the ship is not yet drawn
 in her nearest form, is torn in two, or has fewer than two of a gun's men left at it (`AAirStage::CrewAtGun`); 53 of the 613
-light guns with a crew have no place that is worth it, nor has the American submarine's rail. Among her men the camera may
+light guns with a crew have no place that is worth it, nor have the submarines' rails but the American one's. Among her men the camera may
 stand nearer than elsewhere (4 m and more from a face): the sailors' thread found that their clothes hold up from there. Without
 that row a sailor stays 12 m off.
 

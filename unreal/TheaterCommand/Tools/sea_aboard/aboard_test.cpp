@@ -99,6 +99,7 @@ int main(int Argc, char** Argv)
 		int Sides = 0;
 		for (const int Side : { 1, -1 })
 			for (const double List : { 2.0, 12.0 })
+			for (const uint32_t Crew : { 99u, 4711u })
 			{
 				if (Her.Men.Rails[Side > 0 ? 1 : 0].size() < 6) continue;
 				++Rails;
@@ -107,6 +108,17 @@ int main(int Argc, char** Argv)
 				Ship.Lies.Ahead = Vec{ 0.6, 0.8, 0.0 };
 				Ship.Lies.Starboard = Vec{ 0.8 * std::cos(A), -0.6 * std::cos(A), -std::sin(A) };
 				Ship.Lies.Up = Vec{ 0.8 * std::sin(A), -0.6 * std::sin(A), std::cos(A) };
+				// (another crew than those the places were chosen by, as it stands there while some go over)
+				const std::vector<std::vector<Vec>> Men{ AboardBench::Crowd(Her.Men, Side, Crew, -Side * A) };
+				int Asked = 0;
+				Ship.Rail = [&](int At, std::vector<double>& Along)
+				{
+					Along.clear();
+					++Asked;
+					for (const Vec& Man : Men[0])
+						if (At == Side) Along.push_back(Man.X);
+					return true;
+				};
 				Aboard::Rail One;
 				const auto Began = std::chrono::steady_clock::now();
 				const bool bIs = SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, One);
@@ -116,8 +128,6 @@ int main(int Argc, char** Argv)
 				if (!bIs) continue;
 				++RailsPlaced;
 				++Sides;
-				// (other crews than those the places were chosen by, as they stand there when the first goes over)
-				const std::vector<std::vector<Vec>> Men{ AboardBench::Crowd(Her.Men, Side, 99u, -Side * A), AboardBench::Crowd(Her.Men, Side, 4711u, -Side * A) };
 				double Near = 0.0;
 				for (const double U : { 0.0, 1.0 })
 				{
@@ -133,8 +143,13 @@ int main(int Argc, char** Argv)
 				Aboard::Rail Other;
 				if (SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, Other)) Is(std::fabs(Other.At.X + 0.5 * Other.Along - Ship.Burns[0]) >= 10.0, Her.Name + ": not where she burns");
 				Ship.Burns.clear();
+				// (nobody at that rail: no picture of it; not known: as good a one as any)
+				Ship.Rail = [](int, std::vector<double>& Along) { Along.clear(); return true; };
+				Is(Asked > 0 && !SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, Other), Her.Name + ": an empty rail filmed");
+				Ship.Rail = nullptr;
+				Is(SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, Other), Her.Name + ": no rail without word of her men");
 			}
-		std::printf("  %-16s %2zu light guns, %2d with men by them, %2d filmed; rails %d of 4\n", Her.Name.c_str(), Her.Guns.size(), Here, Has, Sides);
+		std::printf("  %-16s %2zu light guns, %2d with men by them, %2d filmed; rails %d of 8\n", Her.Name.c_str(), Her.Guns.size(), Here, Has, Sides);
 	}
 	std::printf("aboard: %d guns, %d manned, %d filmed (%.1f men in each), %d of them with two men in three or more, %d of %d faces clear in her finest form, %d of %d cameras within a foot of steel, %d of %d rails (%.1f men seen from near at each, fewer than three at %d); %.2f ms a gun, %.2f at most, %.2f a rail, %.2f at most\n",
 		Guns, Manned, Placed, Seen / std::max(Placed, 1), Third, Clear, Heads, Tight, Eyes, RailsPlaced, Rails, RailMen / std::max(RailsPlaced, 1), Few, Ms / std::max(Manned, 1), Most, RailMs / std::max(Rails, 1), RailMost);

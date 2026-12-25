@@ -210,6 +210,11 @@ int main(int Argc, char** Argv)
 					if (K == 10) Hold(F.Serves(5, OneGun) == P->AtGuns[static_cast<size_t>(OneGun)] && F.Serves(5, 0) == 0 && F.Serves(5, 511) == 0 && F.Serves(9, OneGun) == 0, Name, "a gun's crew miscounted");
 					if (On > 6.0 && On < 16.0) F.GunFires(5, OneGun, 0.5);
 					if (After > 25.0) Hold(F.Serves(5, OneGun) == 0, Name, "a gun still served as she is left");
+					// (nobody stands at a rail before the word; half a minute after it they stand at the one they go over, along her)
+					std::vector<double> High, Low;
+					const bool bKnown = F.AtRail(5, -1, High) && F.AtRail(5, 1, Low);
+					if (On > 6.0 && On < 16.0) Hold(bKnown && High.empty() && Low.empty(), Name, "men at the rail before she is lost");
+					if (After > 30.0 && After < 31.0) Hold(bKnown && !High.empty() && Low.empty() && std::all_of(High.begin(), High.end(), [&](double X) { return std::fabs(X) < 0.5 * P->Long; }), Name, "nobody at the rail as she is left");
 				}
 				// (from 90 m, from 25, and for two seconds the other way)
 				const double Off = 0.5 * P->Long + (K % 600 < 300 ? 90.0 : 25.0);

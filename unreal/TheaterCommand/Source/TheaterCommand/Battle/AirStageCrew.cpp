@@ -165,6 +165,12 @@ int32 AAirStage::CrewAtGun(int32 Id, int32 Gun) const
 	return Ship && Ship->bCrew && Crews.IsValid() ? Crews->Men().Serves(Id, Gun) : 1;
 }
 
+bool AAirStage::CrewAtRail(int32 Id, int32 Side, std::vector<double>& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	return Ship && Ship->bCrew && Crews.IsValid() && Crews->Men().AtRail(Id, Side, Out);
+}
+
 void AAirStage::CrewOff(int32 Id)
 {
 	FShip* Ship = Ships.Find(Id);

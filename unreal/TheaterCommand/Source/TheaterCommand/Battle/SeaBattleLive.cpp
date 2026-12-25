@@ -295,6 +295,7 @@ void ASeaBattle::BoardShips()
 		Out.Guns = Hers.Guns;
 		Out.Burns = Hers.Burns;
 		Out.Serve = [this, Key](int Gun) { return Stage ? static_cast<int>(Stage->CrewAtGun(Key, Gun)) : 0; };
+		Out.Rail = [this, Key](int Side, std::vector<double>& Along) { return Stage && Stage->CrewAtRail(Key, Side, Along); };
 		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
 		const FVector At = BoardOf(Hers.At);
 		const auto Way = [this, &At](const FVector& Metre)

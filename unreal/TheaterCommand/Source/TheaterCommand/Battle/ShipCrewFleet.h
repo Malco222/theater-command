@@ -143,6 +143,9 @@ namespace ShipCrew
 		bool Lost(int Id) const;
 		/** Where she was struck hard enough to burn, metres ahead of amidships: her men keep away from there (Crew::Lose). */
 		void Burns(int Id, std::vector<double>& Out) const;
+		/** Where her men stand at her rail on Side (+1 starboard) now, metres ahead of amidships. False: not known, she has not
+		 * been seen yet. */
+		bool AtRail(int Id, int Side, std::vector<double>& Out) const;
 		/** Her light guns fire, or not. */
 		void Fights(int Id, bool bFires);
 		/** Her light gun Gun (N of her model's socket "aa.N") fires for the next Seconds. From the first such word on only the men

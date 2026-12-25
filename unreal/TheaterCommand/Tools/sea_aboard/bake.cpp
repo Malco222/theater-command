@@ -13,13 +13,13 @@ namespace
 	constexpr double Least = 0.55;
 	constexpr size_t Most = 14;
 
-	/** The places off her rail on Side: from three crews of hers, upright and leaning. */
+	/** The places off her rail on Side: from six crews of hers, upright and leaning. */
 	std::vector<SeaAboard::Shown> Rails(const AboardBench::Hull& Her, const AboardBench::Steel& Hers, int Side)
 	{
 		constexpr double Lists[2] = { 0.03, 0.18 };
 		std::vector<std::vector<FreeEye::Vec>> Men[2];
 		for (int L = 0; L < 2; ++L)
-			for (const uint32_t Seed : { 7u, 1031u, 50021u }) Men[L].push_back(AboardBench::Crowd(Her.Men, Side, Seed, Lists[L]));
+			for (const uint32_t Seed : { 7u, 1031u, 50021u, 77u, 9041u, 300007u }) Men[L].push_back(AboardBench::Crowd(Her.Men, Side, Seed, Lists[L]));
 		const std::vector<ShipCrew::RailPlace>& Rail = Her.Men.Rails[Side > 0 ? 1 : 0];
 		std::vector<SeaAboard::Shown> All;
 		double Last = 1.0e9;
