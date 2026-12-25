@@ -251,6 +251,7 @@ namespace
 		const size_t At = Json.find("\"" + Name + "\":");
 		return At == std::string::npos ? Else : std::atof(Json.c_str() + At + Name.size() + 3);
 	}
+	bool bEvenShade = false; // "evenshade=1": her corners' shade kept in the corners (ShipFineCore::EvenShade)
 	bool ReadHull(const std::string& Stem, const std::string& Form, Hull& Out)
 	{
 		const std::vector<uint8_t> Packed = Bytes(Stem + "." + Form + ".shp"), Told = Bytes(Stem + ".json");
@@ -261,6 +262,7 @@ namespace
 		uLongf Got = Whole;
 		ShipFineCore::Mesh Mesh;
 		if (uncompress(Raw.data(), &Got, Packed.data() + Head, Packed.size() - Head) != Z_OK || !ShipFineCore::Read(Raw.data(), Raw.size(), Mesh)) { return false; }
+		if (bEvenShade) { ShipFineCore::EvenShade(Mesh); }
 		const std::string Json(Told.begin(), Told.end());
 		ShipFineCore::Paints Paints;
 		for (const std::string& Hex : Strings(Json, "colours"))
@@ -535,6 +537,7 @@ int main(int Argc, char** Argv)
 	const double Away = Ask.Of("away", 600.0), Speed = Ask.Of("speed", 15.0), Aside = Ask.Of("aside", 0.0);
 	const double Head = Ask.Of("heading", 0.0) * Deg, Turn = Ask.Of("turn", 0.0) * Deg;
 	Hull Her;
+	bEvenShade = Ask.Of("evenshade", Ask.Of("sealight", 0.0)) > 0.0; // (with the sea's light, as the game has it)
 	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Ask.Of("mid", Away < 900.0 ? 0.0 : 1.0) > 0.5 ? "mid" : "near", Her);
 	// Her crew: "without=FILE" leaves out of her near form the points the file names (a first and a count a line: the still
 	// figures her modeller stood on her); "men=FILE" stands others on her, who go with her as she rocks and breaks; and

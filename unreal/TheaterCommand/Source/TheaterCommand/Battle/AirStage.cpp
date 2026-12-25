@@ -3382,7 +3382,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	Looks.KeepMarks(ScarredSteel());
 	if (bOn)
 	{
-		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);
+		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr, SeaLitSteel());
 	}
 }
 
