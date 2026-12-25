@@ -5,7 +5,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
+import { roadTo } from '../src/campaign/aims';
 import { addCorps, atWar, computeSupply, hostileUnits } from '../src/campaign/game';
+import { goalOf } from '../src/campaign/goals';
 import { DEAR, DEAR_CORPS, SURE, SURE_LOW, attacksNow, readAgain, type GoodAttack } from '../src/campaign/goodattacks';
 import { armiesSeen, sightOf } from '../src/campaign/intel';
 import { followers, leftEmpty } from '../src/campaign/leftempty';
@@ -14,14 +16,15 @@ import { FAIR, weight } from '../src/campaign/openground';
 import { quietArmies } from '../src/campaign/radiosilence';
 import { holdsLine, lullKey } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { attackOutlook, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
+import { attackOutlook, orderAttack, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
+import { Rng } from '../src/core/rng';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { attacksRow, forgetOpened } from '../unreal/TheaterCommand/Rules/moves-attacks';
+import { attacksRow, forgetOpened, worth, worthFighting } from '../unreal/TheaterCommand/Rules/moves-attacks';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
-interface Row { title: string; lines: string[]; buttons: Button[] }
+interface Row { title: string; lines: string[]; tones?: string[]; buttons: Button[] }
 interface Page { headline: string; top: Button[]; sections: { heading: string; text: string; rows: Row[] }[] }
 interface Did { ok: boolean; note: string; view: { todo: { k: string; t: string; tip: string }[] } }
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
@@ -209,15 +212,53 @@ describe('the page MOVE THE ARMY', () => {
       const row = part.rows[i], key = `strike:${x.what === 'storm' ? 's' : 'a'}${x.at}`;
       expect(row.title).toMatch(/ {2}\u00B7 {2}(about \d+%|\d+ to \d+%)$/);
       expect(row.title.startsWith('Storm ')).toBe(x.what === 'storm');
-      expect(row.lines[0]).toContain(`${x.corps.length} corps`);
+      // (Above who goes, what is to be won there: only where there is something.)
+      const from = row.lines.findIndex((l) => l.startsWith(`${x.corps.length} corps`));
+      expect([from === 0 || from === 1, row.tones!.length]).toEqual([true, row.lines.length]);
       expect(row.buttons.map((b) => [b.label, b.act])).toEqual(x.what === 'storm' ? [['STORM IT', key], ['PICK UP THE ARMY', `goto:army:${x.from[0]}`]] : [['ATTACK', key], ['OPEN ITS CARD', `goto:attack:${x.from[0]}:${x.at}:${x.corps.join('.')}`]]);
       expect(row.lines.some((l) => /yours to call\.$/.test(l))).toBe(!x.sure);
       // What it costs if it is won, and what if it is not.
-      if (x.what === 'attack') expect(row.lines[1]).toMatch(/^Likely to cost you about [\d,]+ men if it is won, [\d,]+ if it is thrown back\.$/);
+      if (x.what === 'attack') expect(row.lines[from + 1]).toMatch(/^Likely to cost you about [\d,]+ men if it is won, [\d,]+ if it is thrown back\.$/);
     });
     const bill = Number(/Likely to cost you about ([\d,]+) men in all\./.exec(all(p)!.tip)![1].replace(/,/g, ''));
     expect(Math.abs(bill - sure.reduce((n, x) => n + (x.won ?? 0), 0))).toBeLessThan(60);
     expect(part.text).toContain('Armies you told to hold and corps you sent somewhere yourself are left out.');
+  });
+
+  it('says above who goes what is to be won there, and what he plays for there; nothing for plain ground', () => {
+    const g = open(SOV), list = attacksNow(g), rows = attacks(page())!.rows, row = (name: string): string[] => rows.find((r) => r.title.startsWith(name))!.lines;
+    const factories = g.regions.find((r) => r.name === 'Orel')!.fac;
+    expect(factories).toBe(1);
+    expect(row('Orel')[0]).toBe('To win back: a factory.');
+    // Berlin is what the long campaign asks for, and Uman the first province of the shortest way there.
+    expect(goalOf(g, 'SOV', 'long')!.hold).toContain('Berlin');
+    const way = roadTo(g, 'SOV', g.byName.Berlin)!;
+    expect(way.next.name).toBe('Uman');
+    expect(row('Uman')[0]).toBe(`The first of ${way.marches} marches on the road to Berlin, which your long campaign asks for.`);
+    expect(row('Vologda')[0]).toMatch(/^\d+ corps from /);
+    // A capital says whose it is.
+    expect(worth(g, g.byName.Helsinki.id)).toBe("To win: Finland's capital and a factory.");
+    expect(worth(g, g.byName.Berlin.id)).toMatch(/^To win: Germany's capital(,| and) .*\.$/);
+  });
+
+  it('names the next largest every other month, so a battle he leaves alone is not named for ever', () => {
+    // (The playtest of 24 December 2026, third look: Helsinki in 31 of 57 months of the Soviet war.)
+    const row = (at: number, foes: number, chance: number): GoodAttack => ({ what: 'attack', at, foes, chance, corps: [1, 2, 3] }) as unknown as GoodAttack;
+    const three = [row(5, 2, 0.6), row(6, 4, 0.5), row(7, 3, 0.8)], all = (): boolean => true, said = (list: GoodAttack[], turn: number, field = all as (x: GoodAttack) => boolean) => { const w = worthFighting(list, turn, field); return w && [w.it.at, w.first]; };
+    expect(said(three, 10)).toEqual([6, true]);
+    expect(said(three, 11)).toEqual([7, false]);
+    expect(said(three, 12)).toEqual([6, true]);
+    // Alone, or with no other that has a field of its own, it is the biggest every month; a walkover is none.
+    expect(said([three[1]], 11)).toEqual([6, true]);
+    expect(said(three, 11, (x) => x.at === 7)).toEqual([7, true]);
+    expect(said([row(6, 4, 0.95)], 10)).toBeNull();
+    // The sentence on the row.
+    const lines = (turn: number): string[] => { const g = open(GER); g.turn = turn; return attacks(page())!.rows.flatMap((r) => r.lines.filter((l) => / battle here that could go either way\./.test(l))); };
+    const at = open(GER).turn + (open(GER).turn % 2);
+    expect(lines(at)).toHaveLength(1);
+    expect(lines(at)[0]).toMatch(/^The biggest battle here/);
+    expect(lines(at + 1)).toHaveLength(1);
+    expect(lines(at + 1)[0]).toMatch(/^(A big|The biggest) battle here/);
   });
 
   it('names the biggest battle that could go either way, once, and opens its card with the row\'s own corps', () => {
@@ -238,6 +279,26 @@ describe('the page MOVE THE ARMY', () => {
     // The 3D side of that press: the army at the first number in hand, the corps named after the second, and the card without the staff's widening.
     const cpp = read('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp'), way = cpp.slice(cpp.indexOf('Parts[1] == TEXT("attack") && Parts.Num() >= 5 && PickUpArmyIn(Number)'));
     expect(way.slice(0, 1200)).toMatch(/FCString::Atoi\(\*Parts\[3\]\);[\s\S]*Parts\[4\]\.ParseIntoArray\(Named, TEXT\("\."\)\);[\s\S]*bAttack[\s\S]*PickedCorps\.Reset\(\);[\s\S]*OpenFaceOffAside\(Enemy, false\);/);
+  });
+
+  it('no win is automatic: an attack the list calls safe is lost about as often as its chance says', () => {
+    // (Brian, 25 December 2026, with his yes to the list: "I don't want it to be an automatic win if he predicts it".)
+    open(SOV);
+    const text = (TC().save() as { text: string }).text, sure = attacksNow(game()).filter((x) => x.sure && x.what === 'attack').slice(0, 2), N = 30;
+    expect(sure.length).toBeGreaterThan(0);
+    for (const x of sure) {
+      let won = 0;
+      for (let i = 0; i < N; i++) {
+        const g = loadGame(text)!;
+        g.rng = new Rng(1000 + i * 7919);
+        computeSupply(g);
+        if (orderAttack(g, x.corps.map((id) => g.corps.find((c) => c.id === id)!), g.regions[x.at])?.taken) won++;
+      }
+      // (Thirty throws: within a fifth of the chance on the row, and never all of them.)
+      expect(won).toBeLessThan(N);
+      expect(Math.abs(won / N - x.chance)).toBeLessThan(0.2);
+    }
+    expect(attacks(page())!.text).toContain("The chance is your staff's estimate, not a promise: every attack is a battle of its own, and some will be thrown back.");
   });
 
   it('orders one attack from its row, with exactly the corps it names', () => {

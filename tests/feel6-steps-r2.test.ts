@@ -51,7 +51,7 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
     expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 3 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 23 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
     says(part.heading);
     says(`"${part.rows[0].title}" and "${part.rows[0].lines[0]}"`);
-    says(`"${part.rows[1].title}" and "${part.rows[1].lines[0]}"`);
+    says(`"${part.rows[1].title}" and "${part.rows[1].lines[0]}" over "${part.rows[1].lines[1]}"`);
     expect(part.rows.map((r) => r.buttons.map((b) => b.label))).toEqual(part.rows.map((r) => (r.title.startsWith('Storm ') ? ['STORM IT', 'PICK UP THE ARMY'] : ['ATTACK', 'OPEN ITS CARD'])));
     // (The biggest battle, and the first card's own place: the list's last steps open it.)
     const big = part.rows.filter((r) => r.lines.some((l) => l.startsWith('The biggest battle')));
@@ -67,7 +67,7 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
     says(`first button reads ${q.top[0].label}`);
     expect([holder('Tikhvin'), holder('Uman')]).toEqual(['SOV', 'SOV']);
     const orel = then.rows.find((r) => r.title.startsWith('Orel'))!;
-    says(`"${orel.title}", with "${orel.lines.at(-1)}" in amber`);
+    says(`"${orel.title}", with "${orel.lines[0]}" first and "${orel.lines.at(-1)}" in amber`);
     expect(orel.tones!.at(-1)).toBe('amber');
     // (The words scroll-to looks for stand on a button below the attacks, and on none above.)
     const to = orders.find((l) => l.startsWith('scroll-to\t'))!.slice(10), has = (rows: Row[]): boolean => rows.some((r) => r.buttons.some((b) => b.label === to));
