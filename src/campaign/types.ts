@@ -348,7 +348,8 @@ export interface OccupiedGround {
 
 /**
  * One promise between the player and an ally of his, either way (meeting.ts; release 2, with its switch on).
- *   strike: attack a province; busy: attack one enemy, wherever it pays; hold: keep so many corps at a place of its own;
+ *   strike: attack a province; busy: attack one enemy, wherever it pays; land: come ashore from the sea on ground that
+ *   enemy holds, where its own staff finds a beach; hold: keep so many corps at a place of its own;
  *   lend: bring so many corps to a place where the player's army stands; goods: money, oil or supplies every month;
  *   ground: a province the giver takes is handed over; favor: one later ask that is not refused.
  */
@@ -356,7 +357,7 @@ export interface Pledge {
   id: number;
   by: string;
   to: string;
-  kind: 'strike' | 'busy' | 'hold' | 'lend' | 'goods' | 'ground' | 'favor';
+  kind: 'strike' | 'busy' | 'land' | 'hold' | 'lend' | 'goods' | 'ground' | 'favor';
   /** The bargain it belongs to: every promise made with the same handshake has its number. */
   deal: number;
   made: number;
@@ -382,8 +383,11 @@ export interface Pledge {
   fear?: number;
   /** The attacks of that kind it had made already in the month of the handshake: they do not count. */
   was?: number;
-  /** The corps are in place (hold, lend): from here on it is kept by staying. */
+  /** A landing its staff was planning already on the day of the handshake. */
+  own?: 1;
+  /** The corps are in place (hold, lend): from here on it is kept by staying. The landing has been made (land, busy), at `at`; `lost`: it was thrown back. */
   met?: 1;
+  lost?: 1;
   late?: 1;
   /** The player made the attack too early for it to count, and has been told. */
   early?: 1;
@@ -405,6 +409,22 @@ export interface AllyLetter {
   gives: PledgeTerm[];
   /** It calls in a favor the player owes. */
   due?: 1;
+}
+
+/** How a landing of an ally's stood when its staff last looked at it (ai.ts crossSea): what it answers the player from. */
+export interface SeaWord {
+  turn: number;
+  foe: string;
+  /** The harbour its force gathers in, the corps that stand ready there, and those a landing takes. */
+  quay: number;
+  have: number;
+  need: number;
+  /** What kept it ashore: too few ships, or the last test its best beach failed. */
+  no?: string;
+  /** It has men ashore already, there, and every ship goes to them. */
+  ashore?: number;
+  /** Its ships are back from a landing, and sail again in this month. */
+  rest?: number;
 }
 
 /** One side's part of a bargain before anyone has shaken on it. */
@@ -446,6 +466,8 @@ export interface CouncilBook {
   letters?: AllyLetter[];
   /** The month an ally last wrote. */
   wrote?: number;
+  /** How the landings of his allies stand, by country, and ':o' after it for its army overseas (only where second fronts go by the map: secondfront.ts). */
+  sea?: Record<string, SeaWord>;
 }
 
 /** Bread a country sends every month, to a province it occupies or to a hungry neutral (bread.ts; release 2, with its switch on). */

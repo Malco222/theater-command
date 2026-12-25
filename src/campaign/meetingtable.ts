@@ -13,12 +13,12 @@
 // It is held about twice a year and costs a little political capital, so that it stays an occasion and no monthly chore.
 
 import data from '../../data/campaign/meeting.json';
-import type { Game, MeetPlan, PledgeTerm, WarMeeting } from './types';
+import type { Game, MeetPlan, PledgeTerm, Region, WarMeeting } from './types';
 import { atWar, placeName, theName } from './game';
 import { fieldCtrl } from './siege';
 import { hashString } from '../core/rng';
 import {
-  alliesOf, amounts, answer, blowAt, brunt, busyFoes, canBring, chanceOf, council, facing, mineTo, monthName, monthsFor, mostAt, offerWorth, placesFor,
+  aimOf, alliesOf, amounts, answer, blowAt, brunt, busyFoes, canBring, chanceOf, council, facing, landAsk, landFoes, mineTo, monthName, monthsFor, mostAt, offerWorth, placesFor,
   payOf, placesOfMine, readingOf, shake, soonest, sweeteners, termWords, threatsTo, trustIn, weigh, wordOf, worthTo, wouldStrike, type Answer,
 } from './meeting';
 import { meetingOn, openPledges } from './pledges';
@@ -46,6 +46,17 @@ export function whyNoMeeting(g: Game): string | null {
 const monthOfMine = (g: Game, who: string[]): number => Math.max(g.turn + 1, who.length ? Math.min(...who.map((n) => soonest(g, n))) : 0);
 /** A place to hold, as a plan. */
 const holdPlan = (g: Game, by: string, id: number, enemy: string): MeetPlan => ({ by, at: id, enemy, month: g.turn + 1, hold: 1 });
+/** The landing an ally would promise against an enemy as things stand, or null: its force stands at a quay, and no price is asked here. */
+function landing(g: Game, nat: string, enemy: string): PledgeTerm | null {
+  if (!landFoes(g, nat).includes(enemy)) return null;
+  const x = landAsk(g, enemy);
+  return weigh(g, nat, [x], []).stop ? null : x;
+}
+/** The shore an ally's staff has its eye on, where it could promise a landing there. */
+export function shoreOf(g: Game, nat: string): Region | null {
+  for (const e of landFoes(g, nat)) { const r = aimOf(g, nat, e); if (r && landing(g, nat, e)) return r; }
+  return null;
+}
 /** The place a country puts on the map: where it would strike next, or what it could lose. An ally names no attack its own staff would not make. */
 function planOf(g: Game, nat: string, who: string[]): MeetPlan | null {
   // (An ally asks for help at a place its own army can still stand at: at another it could agree to nothing itself.)
@@ -62,24 +73,27 @@ function planOf(g: Game, nat: string, who: string[]): MeetPlan | null {
     return best ? { by: nat, at: best.id, enemy: fieldCtrl(g, g.regions[best.id]), month: monthOfMine(g, who) } : null;
   }
   const w = readingOf(g, nat).wish, can = wouldStrike(g, nat), id = w && can.includes(w.target.id) ? w.target.id : can[0];
+  // (A shore its landing force could sail for, where that is worth more to it than what lies before its army on land.)
+  const shore = hard ? null : shoreOf(g, nat), b = id === undefined ? null : blowAt(g, nat, id);
+  if (shore && worthTo(g, nat, shore) * M.land.worth > (b ? worthTo(g, nat, b.target) * chanceOf(g, nat, b) : 0)) return { by: nat, at: shore.id, enemy: fieldCtrl(g, shore), month: soonest(g, nat) };
   if (danger && (hard || id === undefined)) return holdPlan(g, nat, danger.at, danger.enemy);
   return id === undefined ? null : { by: nat, at: id, enemy: fieldCtrl(g, g.regions[id]), month: soonest(g, nat) };
 }
 
 /** What an ally could do now if it were asked, in a word each: what the player reads before he calls it to the table. */
-export function couldDo(g: Game, nat: string): { full: boolean; strike: number[]; lend: boolean; hold: boolean; goods: boolean } {
+export function couldDo(g: Game, nat: string): { full: boolean; strike: number[]; land: string[]; lend: boolean; hold: boolean; goods: boolean } {
   // (Two promises open, and it makes no third.)
-  if (openPledges(g, nat).length >= M.most) return { full: true, strike: [], lend: false, hold: false, goods: false };
+  if (openPledges(g, nat).length >= M.most) return { full: true, strike: [], land: [], lend: false, hold: false, goods: false };
   return {
     full: false,
-    strike: wouldStrike(g, nat), lend: placesFor(g, nat, 'lend', 3).some((id) => mostAt(g, nat, id, 'lend') > 0), hold: placesFor(g, nat, 'hold', 1).length > 0,
+    strike: wouldStrike(g, nat), land: landFoes(g, nat).filter((e) => landing(g, nat, e)), lend: placesFor(g, nat, 'lend', 3).some((id) => mostAt(g, nat, id, 'lend') > 0), hold: placesFor(g, nat, 'hold', 1).length > 0,
     goods: (['pp', 'oil', 'sup'] as const).some((good) => { const A = amounts(g, nat, good); return A.length > 0 && !weigh(g, nat, [{ kind: 'goods', good, amt: A[0], months: M.goods.months }], []).stop; }),
   };
 }
 /** Who comes if the player names nobody: those that could do the most, the larger army first among equals. */
 export function guests(g: Game): string[] {
   const all = alliesOf(g).slice(0, T.asked);
-  const use = new Map(all.map((n, k) => { const c = couldDo(g, n); return [n, (c.strike.length ? 3 : 0) + (c.lend ? 1.5 : 0) + (c.hold ? 1 : 0) + (c.goods ? 0.5 : 0) + (threatsTo(g, n).length ? 1 : 0) - k * 0.4]; }));
+  const use = new Map(all.map((n, k) => { const c = couldDo(g, n); return [n, (c.strike.length ? 3 : 0) + (c.land.length ? 3 : 0) + (c.lend ? 1.5 : 0) + (c.hold ? 1 : 0) + (c.goods ? 0.5 : 0) + (threatsTo(g, n).length ? 1 : 0) - k * 0.4]; }));
   return all.sort((a, b) => use.get(b)! - use.get(a)!).slice(0, M.meeting.seats);
 }
 
@@ -260,14 +274,19 @@ export function askOf(g: Game, nat: string, job: Job): PledgeTerm | null {
   }
   if (plan.hold) {
     if (job === 'main') return holder === nat && mostAt(g, nat, plan.at, 'hold') > 0 ? { kind: 'hold', at: plan.at, n: stand(g, nat, plan.at), by } : null;
-    if (job === 'pin') return busyFoes(g, nat).includes(plan.enemy) ? { kind: 'busy', enemy: plan.enemy, by: Math.max(by, soonest(g, nat)) } : null;
+    if (job === 'pin') return landing(g, nat, plan.enemy) ?? (busyFoes(g, nat).includes(plan.enemy) ? { kind: 'busy', enemy: plan.enemy, by: Math.max(by, soonest(g, nat)) } : null);
     if (holder === nat) return null;
     const n = Math.min(T.lend, mostAt(g, nat, plan.at, 'lend'));
     return n > 0 ? { kind: 'lend', at: plan.at, n, by } : holder === me ? stores(g, nat) : null;
   }
-  if (job === 'main') return { kind: 'strike', at: plan.at, enemy: plan.enemy, by };
-  if (job === 'pin') return busyFoes(g, nat).includes(plan.enemy) && !blowAt(g, nat, plan.at) ? { kind: 'busy', enemy: plan.enemy, by } : null;
-  // Help: an attack beside the place, from its own line; else corps for the army that makes the attack; else goods for it.
+  // (A shore its army cannot march to: it comes from the sea, where its own staff finds the beach. That is the place itself, or help
+  // for it, where its staff looks at the same waters; against the same enemy elsewhere it keeps him busy.)
+  const sails = blowAt(g, nat, plan.at) ? null : landing(g, nat, plan.enemy), aim = sails ? aimOf(g, nat, plan.enemy) : null;
+  const there = !!aim && (aim.id === plan.at || aim.nb.includes(plan.at) || aim.seas.some((s) => g.regions[plan.at].seas.includes(s)));
+  if (job === 'main') return there ? sails : { kind: 'strike', at: plan.at, enemy: plan.enemy, by };
+  if (job === 'pin') return sails && !there ? sails : busyFoes(g, nat).includes(plan.enemy) && !blowAt(g, nat, plan.at) ? { kind: 'busy', enemy: plan.enemy, by } : null;
+  // Help: a landing on the same coast, beside whoever attacks the place; an attack beside it, from its own line; else corps for the army that makes the attack; else goods for it.
+  if (there) return sails;
   if (blowAt(g, nat, plan.at) && m.jobs[me] === 'main') return { kind: 'strike', at: plan.at, enemy: plan.enemy, by };
   const beside = readingOf(g, nat).blows.filter((b) => b.target.nb.includes(plan.at) && fieldCtrl(g, b.target) === plan.enemy).sort((a, b) => b.odds - a.odds)[0];
   if (beside && chanceOf(g, nat, beside) > 0) return { kind: 'strike', at: beside.target.id, enemy: plan.enemy, by };
@@ -416,7 +435,8 @@ export const coverName = (g: Game, plan: MeetPlan): string => T.names[(hashStrin
 export function wantsOf(g: Game, nat: string): { wants: string; fears: string } {
   const R = readingOf(g, nat), n = g.nations[nat], danger = threatsTo(g, nat)[0], foe = n.atWar.filter((e) => g.nations[e]?.alive).sort((a, b) => brunt(g, nat, b) - brunt(g, nat, a))[0];
   const cap = n.capital !== undefined && n.capital >= 0 ? at(g, n.capital) : The(g, nat);
-  const wants = R.fear > T.fear ? `${foe ? The(g, foe, true) : 'The enemy'} off its own land` : R.wish && wouldStrike(g, nat).includes(R.wish.target.id) ? `${at(g, R.wish.target.id)[0].toUpperCase()}${at(g, R.wish.target.id).slice(1)}, in its own hands` : danger ? `To keep ${at(g, danger.at)}` : 'To hold what it has, and build up';
+  const shore = R.fear > T.fear ? null : shoreOf(g, nat), own = meetingNow(g)?.plans.find((p) => p.by === nat);
+  const wants = shore && own?.at === shore.id ? `A landing at ${at(g, shore.id)}` : R.fear > T.fear ? `${foe ? The(g, foe, true) : 'The enemy'} off its own land` : R.wish && wouldStrike(g, nat).includes(R.wish.target.id) ? `${at(g, R.wish.target.id)[0].toUpperCase()}${at(g, R.wish.target.id).slice(1)}, in its own hands` : danger ? `To keep ${at(g, danger.at)}` : 'To hold what it has, and build up';
   const fears = R.fear > T.fear ? `${foe ? The(g, foe, true) : 'The enemy'} at the gates of ${cap}` : R.corps < T.small ? 'Losing the few corps it has' : R.loyal < 0.35 ? 'Dying for somebody else\'s war' : 'Heavy losses for little ground';
   return { wants, fears };
 }

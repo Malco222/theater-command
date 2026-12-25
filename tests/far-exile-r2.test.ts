@@ -625,7 +625,11 @@ describe('the next aim of a country that has lost its homeland', () => {
     expect(v.line).toBe('In the hands of Germany. No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).');
     g.nations.NED.league = g.nations.UK.league = true;
     expect([allied(g, 'NED', 'UK'), aimView(g, 'NED').line]).toEqual([true,
-      'In the hands of Germany. No road leads there from your side\'s ground yet. The harbour nearest to it is Dover, and a landing of your side\'s can open the way. None of your 11 corps is there yet: bring some by road, by rail or BY SEA.']);
+      'In the hands of Germany. No road leads there from your side\'s ground yet. The harbour nearest to it is Dover, and a landing of your side\'s can open the way. None of your 11 corps is there yet: bring some by road or by rail. You have no ships to bring them by sea.']);
+    // (On this map the Dutch keep no harbour for a yard. With troopships of its own the line says BY SEA again.)
+    g.nations.NED.sealift = 1;
+    expect(aimView(g, 'NED').line).toContain('bring some by road, by rail or BY SEA.');
+    g.nations.NED.sealift = 0;
     // An ally takes it, and the aim is won; and it is never laid twice running.
     old.prev = 'GER'; old.ctrl = 'UK';
     expect([aimView(g, 'NED').done, aimView(g, 'NED').line]).toEqual([true, 'Held by the United Kingdom.']);

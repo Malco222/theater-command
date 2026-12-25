@@ -1784,6 +1784,8 @@ struct FCampaignView
 	bool bCoastHeld = false;
 	/** (Release 2, meeting.ts) 'War meetings and messages to allies': the player's deals with his allies (WarTable.h draws them). */
 	bool bWarMeeting = false;
+	/** (Release 2, secondfront.ts) 'The second front comes when the map says so': computer-run Britain and America land when their staffs read an opening, not by history's months. */
+	bool bSecondFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

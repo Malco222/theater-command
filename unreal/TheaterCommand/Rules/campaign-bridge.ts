@@ -141,6 +141,7 @@ import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { meetingNow } from '../../../src/campaign/meetingtable';
 import { brokenWords, tableAct, tableRow } from './war-table';
+import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/campaign/secondfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
@@ -1523,6 +1524,7 @@ function drawView(step = false) {
     posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
     warmeeting: meetingOn(s), // (release 2, meeting.ts: war meetings and messages to allies)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
+    secondfront: secondFrontOn(s), // (release 2, secondfront.ts: the second front comes when the map says so)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
@@ -13961,6 +13963,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = coastHeldHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'secondfrontrule') {
+    // (Release 2, secondfront.ts: the western Allies' computer staffs land when they read an opening on the shore's
+    // holder, not by history's months, and Britain's guard at home goes by what an enemy could ship across. The
+    // computer opponent thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setSecondFront(s, on);
+    note = secondFrontHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'twooceansrule') {
     // (Release 2, twooceans.ts: computer America goes on raising an army after its lost garrisons have come home.
     // The Pacific playtest's find of 24 December 2026.) In any month.
@@ -15574,6 +15585,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   warmeetingrule: (s) => setMeeting(s, true),
   // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
   coastheldrule: (s) => setCoastHeld(s, true),
+  // (Release 2, secondfront.ts: the second front comes when the map says so; switched in any month.)
+  secondfrontrule: (s) => setSecondFront(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
   twooceansrule: (s) => setTwoOceans(s, true),
   dummyrule: (s) => setDummyRule(s, true),
