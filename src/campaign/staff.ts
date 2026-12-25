@@ -2580,7 +2580,15 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   // German army in Poland from 1941 to the war's end, every lift of its army abroad was kept for Berbera, and that
   // army landed on no island of the Mediterranean. Nor is a colony built up to the fifteen divisions a lodgment
   // on the enemy's own continent is. A landing on a mainland is reckoned as it always was. 0 with that rule off.)
-  const reach = at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+  const colony = at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+  // (And with that rule a landing on a mainland is the ground within 'plan.far' marches of its harbour: a front
+  // farther off than that is the business of the armies that marched there, fed by the roads behind them. With
+  // Germany and Italy beaten and Europe in friendly hands the ground won from Sicily ran overland through Russia
+  // to Korea: in a playtest war America's landing in Sicily was "short" against Japan's army there, its second
+  // force's ships were kept to feed Sicily, and six American corps sailed from Korea to Florida to Sicily, losing
+  // 1,300 to 4,600 men a crossing. From any harbour of France or Italy every front of Europe lies within the
+  // table's marches. 0 or no number: no limit, as it was.)
+  const reach = colony > 0 ? colony : !at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.far ?? 0 : 0;
   const far = reach > 0 ? new Int16Array(g.regions.length).fill(-1) : null;
   if (far) far[at.id] = 0;
   let front = false, mine = 0, foes = 0;
@@ -2609,7 +2617,7 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   // (A force put ashore for an enemy on the staff's own side of the ocean is the force its forecast asks for and no
   // more: it is short only against the enemy army next to its ground, never against the fifteen divisions a
   // lodgment across the water is built up to. Version 81, ruling 80.)
-  const hold = reach > 0 || (keepsDoor(g, nat) && beyondEurope(at.id)) ? 0 : D.hold ?? 15;
+  const hold = colony > 0 || (keepsDoor(g, nat) && beyondEurope(at.id)) ? 0 : D.hold ?? 15;
   return { at, ports: q.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r)), short: mine < Math.max(hold, (D.feed ?? 2) * foes) };
 }
 
