@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Async/Future.h" // (TFuture: ModelAside)
 #include "Async/ParallelFor.h" // (EParallelForFlags)
+#include "Campaign/SheetCrew.h" // (a fine sheet's own helpers, tc.Speed.QuietModel 5)
 #include "HAL/PlatformTime.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 
@@ -128,6 +129,14 @@ class APlayerController;
  *                         3: each sheet on a thread of its own at the engine's lowest priority, its loops on that
  *                         thread. 4: as 3, and on a Mac the thread is marked as background work, which Apple's chips
  *                         keep to their efficiency cores, leaving the fast ones to the frame. STILL FOR MEASURING.
+ *                         5 (25 December 2026): as 3, with helpers of its own for the loops (Campaign/SheetCrew.h; how
+ *                         many: tc.Speed.SheetHands), so that the ground comes about as soon as with 0 while none of the
+ *                         engine's workers is at it. In the logs of 24 December the picture of the whole-world map stood
+ *                         still for 0.4 to 3.2 s, 58 times, each time inside the seconds in which sheets were modelled on
+ *                         all four of the Mac's workers and until they were done: the draw thread waits there for a small
+ *                         job of its own. STILL FOR MEASURING (speed-groundstop of Tools/speed_night/night-speed.sh).
+ *   tc.Speed.SheetHands   2 (default): with tc.Speed.QuietModel 5, the helpers a fine sheet has beside the thread that
+ *                         models it, up to 6. (Two sheets are modelled at a time.) Read as a sheet is begun.
  *   tc.Speed.FontRoom     1 (default): Unreal is allowed eight pages for the letters it has cut (Slate's font cache;
  *                         Slate.MaxFontAtlasPagesBeforeFlush), where it had one and threw every letter away each time a
  *                         second was wanted: a 25 to 45 ms frame about ten times in a two-minute journey (the same
@@ -679,7 +688,8 @@ namespace TheaterSpeed
 	bool BordersKept();
 	int32 SheetShelf(); // how many fine sheets are kept on the shelf: 0 for none, as before
 	double TileTime(); // the ms of tiles stood up in a frame: 0 for no limit, as before
-	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
+	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac, 5 as 3 with helpers of its own
+	int32 SheetHands(); // (tc.Speed.SheetHands) those helpers: 0 without tc.Speed.QuietModel 5
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
@@ -734,7 +744,8 @@ namespace TheaterSpeed
 
 	/**
 	 * (tc.Speed.QuietModel.) Stood on a thread while it models a fine sheet quietly: the loops under it that would
-	 * spread over the cores (ModelLoop) run on that thread alone (1), or spread at the background's priority (2).
+	 * spread over the cores (ModelLoop) run on that thread alone (1, 3, 4), or spread at the background's priority (2),
+	 * or are shared with the sheet's own helpers (5).
 	 * Elsewhere, and with the switch off, they spread as they always have.
 	 */
 	struct FQuietModelling
@@ -747,13 +758,25 @@ namespace TheaterSpeed
 	private:
 		int32 Was = 0;
 	};
-	/** How a loop of a sheet's modelling is to run on this thread: spread over the cores as ever, or (under an FQuietModelling) as that asks. */
-	EParallelForFlags ModelLoop();
+	/** What a loop of a sheet's modelling is told: the engine's own word on it, or the helpers that share it. */
+	struct FModelLoop
+	{
+		EParallelForFlags Flags = EParallelForFlags::None;
+		TheaterSheetCrew::FCrew* Crew = nullptr;
+	};
+	/**
+	 * How a loop of a sheet's modelling is to run on this thread: spread over the cores as ever (AsEver: the loop's own
+	 * word for that), or, under an FQuietModelling, as that asks.
+	 */
+	FModelLoop ModelLoop(EParallelForFlags AsEver = EParallelForFlags::None);
+	/** The engine's ParallelFor for a loop with ModelLoop's word (found by that word's type): the engine's own, or shared with the crew. */
+	void ParallelFor(int32 Num, TFunctionRef<void(int32)> Body, FModelLoop How);
 	/**
 	 * (tc.Speed.QuietModel.) Sets a fine sheet's modelling going aside and returns the future that says when it is
-	 * done: on the engine's pool as before (0, 1, 2), or on a thread of its own at the lowest priority (3, 4).
+	 * done: on the engine's pool as before (0, 1, 2), or on a thread of its own at the lowest priority (3, 4, 5), with
+	 * so many helpers beside it, of the same priority, for the loops under an FQuietModelling of 5.
 	 */
-	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work);
+	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work, int32 Hands = 0);
 
 	/**
 	 * What was made in a frame, for the speed log (on any thread): a long frame is followed by a line of these, and

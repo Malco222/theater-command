@@ -1,6 +1,7 @@
 #include "Campaign/CampaignTextures.h"
 
 #include "Async/ParallelFor.h"
+#include "Campaign/TheaterSpeed.h" // (ModelLoop: tc.Speed.QuietModel)
 #include "Engine/Texture2D.h"
 #include "TextureResource.h"
 
@@ -66,7 +67,7 @@ namespace
 		{
 			// (Unbalanced: each band a batch of its own; without it the engine puts many together into one long one)
 			ParallelFor(FMath::DivideAndRoundUp(High, Band), [&Rows, High](int32 B) { Rows(B * Band, FMath::Min(High, (B + 1) * Band)); },
-				EParallelForFlags::BackgroundPriority | EParallelForFlags::Unbalanced);
+				TheaterSpeed::ModelLoop(EParallelForFlags::BackgroundPriority | EParallelForFlags::Unbalanced)); // (or as tc.Speed.QuietModel has a fine sheet's thread do it)
 		}
 		else
 		{

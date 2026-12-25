@@ -4096,7 +4096,7 @@ int32 ACampaignMapActor::MakeSnowMasksBeyond(const FCampaignTerrain& Shape, cons
 			Mask.G = Green;
 		}
 		Snowed += InRow;
-	});
+	}, TheaterSpeed::ModelLoop());
 	return Snowed.load();
 }
 
@@ -4294,8 +4294,8 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			float Hard = 0.0f, SouthHard = 0.0f; // (and with the snow that lies this month)
 			WintersBeyond(Hard, SouthHard);
 			// (Speed: tc.Speed.QuietModel, for measuring. How its loops run: spread over the cores as before, on this one
-			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
-			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
+			// thread alone, spread at the background's priority, or shared with helpers of its own. And where it runs: on
+			// the engine's pool as before, or on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
 			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, HazeThen = MoveTemp(Haze)]()
 			{
@@ -4310,7 +4310,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 				}
 				Sheet->ModelSeconds = FPlatformTime::Seconds() - Began; // (for the speed log: read only once bBuilt is seen)
 				Sheet->bBuilt = true;
-			});
+			}, TheaterSpeed::SheetHands());
 		}
 	}
 
