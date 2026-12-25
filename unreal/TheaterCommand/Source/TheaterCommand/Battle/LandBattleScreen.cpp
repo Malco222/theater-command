@@ -1215,7 +1215,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// (the plainer screen, release 2: the day in numbers, his units and one thing to do better, under the verdict)
 		if (bClear && !bDayRead)
 		{
-			Today = LandHudWords::DayOf(S.Rec);
+			const bool bAttacks = FLandLive::RuleNow(TEXT("nexttime"));
+			Today = LandHudWords::DayOf(S.Rec, bAttacks ? S.General.Attacks.Sent() : 0, bAttacks ? S.General.Attacks.Bad() : 0);
 			bDayRead = true;
 		}
 		const bool bDay = bClear && Today.bShow;

@@ -213,4 +213,6 @@ struct FLandGeneralShown
 	 * what the rules say of sending his hand there (nothing asked with the row off, so nothing said). */
 	int OddsFoe = -1;
 	LandOdds::Desk Odds;
+	/** The attacks he has sent in this battle and what that said of each (release 2, row `nexttime`): for the after card. */
+	LandOdds::Ledger Attacks;
 };

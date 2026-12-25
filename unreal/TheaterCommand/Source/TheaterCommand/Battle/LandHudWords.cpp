@@ -1,6 +1,7 @@
 #include "Battle/LandHudWords.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
@@ -168,7 +169,7 @@ namespace LandHudWords
 		return Line.rfind("By the day's end, ", 0) == 0 || Line.rfind("In all, ", 0) == 0;
 	}
 
-	Day DayOf(const LandFeed::Recording& Rec)
+	Day DayOf(const LandFeed::Recording& Rec, int Attacks, int Against)
 	{
 		Day Out;
 		if (!Rec.bLive || !Rec.bOver || Rec.Me < 0 || Rec.Me > 1 || Rec.Views.empty()) return Out;
@@ -305,7 +306,19 @@ namespace LandHudWords
 		}
 		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
 		if (Rec.Result.How == "withdrew" || (bWon && Rec.Result.Level.rfind("Close", 0) != 0)) return Out;
-		if (Idle > 0)
+		if (Against >= 2 && Against * 3 >= Attacks)
+		{
+			// (test battles on the ten practice grounds, an order every 15 seconds as a new player might give them, won in 100:
+			// defending 42 with none given, 44 with only attacks IN YOUR FAVOR, 18 with only COSTLY ones and BAD TRADES at enemies
+			// more than 350 metres off; attacking 64, 65 and 45, those at any distance; 200 battles each, 65 of 100)
+			const std::string Part = Against < Attacks ? std::to_string(Against) + " of your " + std::to_string(Attacks) + " attacks"
+				: Against == 2 ? "both your attacks" : "all " + std::to_string(Against) + " of your attacks";
+			const std::string Said = " where your pointer said COSTLY or A BAD TRADE. ";
+			Out.Tip = Me == 1 ? "You held this ground, and " + Part + " went out" + Said + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR."
+				: Part + " went in" + Said + "Look for one where it says IN YOUR FAVOR.";
+			Out.Tip[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Out.Tip[0])));
+		}
+		else if (Idle > 0)
 		{
 			Out.Tip = Idle == 1 ? FirstIdle + " never fired a shot. Bring every unit near enough to fight."
 				: std::to_string(Idle) + " of your units never fired a shot. Bring every unit near enough to fight.";

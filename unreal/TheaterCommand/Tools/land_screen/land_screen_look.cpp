@@ -14,7 +14,8 @@
 //   quick=<battle seconds> (with pass: the quick way, the rule quickpass; the scout back after 0.3 s, the next moment there),
 //   quiet=1 (as if nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
 //   cost, at x, y; on an enemy's tag there, on its card), opening="1 60 75 3 9 4 flank even" (the rule opening: the rules' note on an opening, up at the time
-//   shown, and its way on the ground), away=<0 to 1> (the battle's first shot filmed, his screen so far
+//   shown, and its way on the ground), attacks=<n> and against=<k> of them (the rule nexttime, with over: the attacks he sent in, and
+//   those where his pointer said COSTLY), away=<0 to 1> (the battle's first shot filmed, his screen so far
 //   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
 //   of them reached)
 
@@ -280,6 +281,11 @@ int main(int Argc, char** Argv)
 		{
 			for (const LandPlay::Vec& C : Corner) { G.MapView.push_back(C.X); G.MapView.push_back(C.Y); }
 		}
+	}
+	for (int K = 0; K < Num("attacks", 0.0); ++K)
+	{
+		const LandOdds::Read Said = { K < Num("against", 0.0) ? LandOdds::Word::Costly : LandOdds::Word::Good, 1.0, 0, 0 };
+		G.Attacks.Took({ K }, 1000, &Said);
 	}
 	if (Asked.count("over"))
 	{

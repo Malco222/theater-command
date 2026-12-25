@@ -819,6 +819,13 @@ namespace
 		// know) and the pointer says it, LandOdds the words. Words only: no result changes. Off here; -TheaterLandRuleOdds
 		// turns it on for a run, -TheaterLandNoOdds off.)
 		{ TEXT("odds"), TEXT("Say what an attack would cost"), TEXT("With up to three units in hand, point at an enemy unit you have met, and the pointer says whether attacking it is in your favor, about even, costly or a bad trade, how many enemy units stand in your way and how many can fire on you there. It only counts enemies you have met. Off: the pointer says ATTACK. Words only: no result changes."), TEXT("TheaterLandNoOdds"), false, TEXT("TheaterLandRuleOdds") },
+		// (release 2, 25 December 2026, for the same words of Brian's: battles played in the cloud as a new player might, an
+		// order to attack every 15 seconds, were lost far more often by the defender, and it was the attacks the pointer calls
+		// COSTLY or A BAD TRADE that lost them. The card of a lost battle spoke of units that never fired and of blows from the
+		// side, and not of that. LandOdds::Ledger keeps what he sent in and what stood by his pointer, LandHudWords::DayOf has
+		// the words. Only with clearhud and odds on. Words only. Off here; -TheaterLandRuleNextTime turns it on for a run,
+		// -TheaterLandNoNextTime off.)
+		{ TEXT("nexttime"), TEXT("The result says which attacks cost you"), TEXT("After a land battle you lost or barely won, the result says how many of your attacks went in where the pointer said COSTLY or A BAD TRADE, and what to do instead. It needs the plainer battle screen and the row that says what an attack would cost. Off: the result does not mention them. Words only: no result changes."), TEXT("TheaterLandNoNextTime"), false, TEXT("TheaterLandRuleNextTime") },
 		// (release 2, 25 December 2026, for the same words of Brian's: 2,000 battles fought in the cloud with orders given by a
 		// plain rule (the flank, two on one, only at good odds) were won LESS often than with none given, and those with the one
 		// or two orders thought through on copies of the battle more often. So the staff that thinks is his: the rules' thread
