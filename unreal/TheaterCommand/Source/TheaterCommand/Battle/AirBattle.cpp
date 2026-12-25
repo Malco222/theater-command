@@ -2448,10 +2448,11 @@ void AAirBattle::Raise()
 			{
 				GroundFx->SetSun(Stage->TowardSun());
 			}
-			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one)
+			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one; and item 178: painted as waves
+			// break, which low over the sea the torn ones did not pass for)
 			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCaps")))
 			{
-				Stage->AirWaves();
+				Stage->AirWaves(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirCutCaps")));
 			}
 			// (AIR-SCENE.md item 167: the sun on it as sparkle, not white lumps)
 			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldShine")))

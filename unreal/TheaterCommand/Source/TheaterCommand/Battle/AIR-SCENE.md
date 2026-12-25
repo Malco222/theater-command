@@ -4487,6 +4487,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    says which: "Stage: the breaking waves of many sizes ..., torn into foam" or "whole: M_StageSea was made before it could".
    Tests: air_caps_test (the material's own sums over 300 m of sea: a third as many great white places, twice as many small ones; the
    names of its numbers against Tools/build_content.py). Picture: 18 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   (Low over the sea the torn ones still stood as scraps of paper on the Mac: item 178 has them now.)
    Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
    flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
    camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.
@@ -4833,3 +4834,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, a carrier struck by a bomb: within five seconds smoke rolls out of the shutters along her hangar and from under the after end of her flight deck, with fire behind it. Wrong: smoke
    that starts on blank plate, a puff cut off along a straight line where it meets her side, smoke coming up through the flight deck, a glowing disc in an opening, or fewer pictures a second than
    with -TheaterAirNoHullSmoke.
+178. **Waves that break like waves** (release 2, 25 December 2026; Battle/AirBreakers.h, AirCaps.h, `AAirStage::AirWaves`). What was wrong, on the MacBook Air's Midway of 24 December, low over the sea: the breaking waves
+   lay on the water like scraps of torn paper, item 159 or not. The whitecaps' picture that every stage reads (SeaFace::MakeFoam) paints a wave as an oval of one white with a cut edge; tearing it with the lace only made
+   smaller scraps with cut edges. Now an air battle has a picture of its own, painted once as its stage is raised (1,024 points for 160 m, some 0.15 s):
+   - each wave is a **crest** that bows across the wind, thick where it topples, patchy along it, a long one breaking in lengths; its front is the only quick edge it has;
+   - **behind it** foam lies in strands that thin out up the wind to nothing;
+   - most are 1 to 3 m wide and faint, a few up to 12 m; a crest is a shade off white, and the foam it leaves has the water's own colour, paler.
+   The material is the same and so are its sums: a crest still runs, goes dull and leaves its foam as in item 159, and far off they turn to faint flecks. The lace tears them only a quarter as much.
+   Pearl Harbor's and Midway's set pieces and the sea battles keep theirs.
+   Off: -TheaterAirCutCaps (item 159's torn ones), -TheaterAirOldCaps (the sea as made). The log: "Stage: the breaking waves' own picture painted in N ms" and "Stage: each breaking wave a crest with its foam behind it".
+   New content: none; TC_REBUILD: nothing of its own (with a sea made before 24 December they are whole, and still no chips).
+   Tests: air_caps_test (the picture: the same each time, foam behind each crest and none before it, no two waves touching, no seam; the material's sums over 300 m of sea: each white crest in more than twice the pale foam
+   a torn chip had, no more of the sea white; every name against Tools/build_content.py). Picture 32 in /mnt/project-files/air-raid-looks-1224/, tool sea-waves-tool beside it.
+   Look for: at Midway, along the camera over the wave tops, small curved crests with a soft tail, here and there a big one. Wrong: a white patch with a cut edge all round, round dots in rows, a tail on the side the wind
+   blows to, or fewer pictures a second over open sea than with -TheaterAirCutCaps.
