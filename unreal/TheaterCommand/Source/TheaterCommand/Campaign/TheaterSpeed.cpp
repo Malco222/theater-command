@@ -4,6 +4,7 @@
 #include "Async/Async.h" // (AsyncThread: a fine sheet modelled on a thread of its own, tc.Speed.QuietModel)
 #include "CoreGlobals.h" // (IsInGameThread)
 #include "Campaign/PictureSize.h" // (tc.Speed.Size's arithmetic)
+#include "Campaign/ProbePaint.h" // (tc.Speed.ProbePaint's reading)
 #include "Campaign/ShaderSpell.h" // (when the engine was at work on materials' shaders: two lines of the speed log)
 #include "Campaign/SlowedMacWords.h" // (whether the command line is the Play icon's own)
 #include "Campaign/TheaterStillMesh.h"
@@ -20,6 +21,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
+#include "Materials/MaterialInstanceDynamic.h" // (tc.Speed.ProbePaint: a paint's own numbers)
 #include "Misc/ScopeLock.h"
 #include "Misc/ScopeRWLock.h" // (FRWLock)
 #include "Misc/App.h" // (FApp::IsUnattended: a test's run keeps the engine's clear-out every minute, tc.Speed.TidyAside)
@@ -348,6 +350,10 @@ namespace
 		TEXT("tc.Speed.ProbeNoShade"),
 		TEXT(""),
 		TEXT("(as tc.Speed.ProbeHide) While it is set, the kinds of part it names throw no shadow and are drawn as ever: the price of a kind's shadows alone. Emptied or changed, every part throws its shadow again."));
+	TAutoConsoleVariable<FString> CVarProbePaint(
+		TEXT("tc.Speed.ProbePaint"),
+		TEXT(""),
+		TEXT("A measurement's tool, empty as it comes and never a look of the game's. While it is set, every paint that the game itself has told the number it names has one part of that number made the value given, only where it is what follows an @: FieldHow.x:1@1.25 makes the first part of the fields' FieldHow 1 where it is 1.25 (snow as it lay before the row snowmud, whose paints have 1.25; bare ground's 0 and sand's 2 are left), several joined by plus signs. So a look that a paint's own arithmetic draws, with no part to hide, is priced inside one fight (-TheaterLookTime's turns). Emptied or changed, every paint has its number back as the game told it. A word that is misspelt is not read at all."));
 
 	FRWLock HoldersGuard; // (tc.Speed.HoldersLock: see TheaterSpeed::FHoldersRead)
 
@@ -2809,6 +2815,169 @@ namespace TheaterSpeed
 		}
 	}
 
+	/**
+	 * tc.Speed.ProbePaint: the third measuring tool, for a look that a paint's own arithmetic draws. Hiding a part
+	 * (tc.Speed.ProbeHide) prices what is drawn; snow torn into mud, the fields' rows or a wet street are no parts: the
+	 * ground's one paint works them out dot by dot, and asks one of its numbers whether to. So this turns that number,
+	 * inside one fight, on every paint the game itself has told it (a paint that only has it from its parent is not this
+	 * look's, and is left), and where the word says so only on one that has the look's own value (FieldHow.x:1@1.25: a
+	 * field with no snow keeps its 0). The paints are walked twice a second while it is set, since a fight makes new ones (ground a
+	 * shell dug); one the game tells its number anew meanwhile is laid again, and what the game said then is what it gets
+	 * back. Emptied or changed, every paint still alive has its number back, unless the game has told it another since.
+	 * What it cannot price: work the chip's program does whatever the number says (a compiler may do both sides of a
+	 * small choice and pick); that is in every frame, with the look and without, and only two builds side by side show it.
+	 */
+	static void TickProbePaint(double Now)
+	{
+		struct FPainted
+		{
+			TWeakObjectPtr<UMaterialInstanceDynamic> Paint;
+			FName Number;
+			FLinearColor Was = FLinearColor::Black;
+			FLinearColor Laid = FLinearColor::Black;
+		};
+		static TArray<FPainted> PaintTaken;
+		static FString PaintLaid;
+		static std::vector<ProbePaint::Ask> PaintAsks;
+		static double PaintNextWalk = 0.0;
+		static int32 PaintWalks = 0, PaintLater = 0, PaintAgain = 0;
+		const FString Asked = CVarProbePaint.GetValueOnGameThread();
+		if (Asked.IsEmpty() && PaintLaid.IsEmpty())
+		{
+			return; // (as it comes: nothing asked and nothing to put back)
+		}
+		const auto ToldOf = [](UMaterialInstanceDynamic* Paint, const FName& Number) -> const FVectorParameterValue*
+		{
+			return Paint->VectorParameterValues.FindByPredicate([&Number](const FVectorParameterValue& Each)
+			{
+				return Each.ParameterInfo.Name == Number && Each.ParameterInfo.Association == EMaterialParameterAssociation::GlobalParameter;
+			});
+		};
+		if (Asked != PaintLaid)
+		{
+			int32 Back = 0, Told = 0;
+			for (const FPainted& Each : PaintTaken)
+			{
+				UMaterialInstanceDynamic* Alive = Each.Paint.Get();
+				if (!Alive)
+				{
+					continue;
+				}
+				const FVectorParameterValue* Is = ToldOf(Alive, Each.Number);
+				if (Is && Is->ParameterValue.Equals(Each.Laid, 1.e-6f))
+				{
+					Alive->SetVectorParameterValue(Each.Number, Each.Was);
+					++Back;
+				}
+				else
+				{
+					++Told; // (the game has told it another since: that stands)
+				}
+			}
+			if (PaintTaken.Num() > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed probe: %d of %d paints have their numbers back as the game told them (%d laid after the first walk, %d laid again; %d the game told anew, left)"),
+					Back, PaintTaken.Num(), PaintLater, PaintAgain, Told);
+			}
+			PaintTaken.Reset();
+			PaintAsks.clear();
+			PaintLaid = Asked;
+			PaintNextWalk = 0.0;
+			PaintWalks = PaintLater = PaintAgain = 0;
+			if (!Asked.IsEmpty())
+			{
+				std::string Why;
+				if (!ProbePaint::Read(std::string(TCHAR_TO_UTF8(*Asked)), PaintAsks, &Why))
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Speed probe: tc.Speed.ProbePaint \"%s\" is not read (%s): nothing is laid"), *Asked, UTF8_TO_TCHAR(Why.c_str()));
+				}
+			}
+		}
+		if (PaintAsks.empty() || Now < PaintNextWalk)
+		{
+			return;
+		}
+		PaintNextWalk = Now + 0.5;
+		const std::vector<std::string> Names = ProbePaint::Names(PaintAsks);
+		int32 Laid = 0, Already = 0;
+		FString Said;
+		for (const std::string& Name : Names)
+		{
+			const FName Number(UTF8_TO_TCHAR(Name.c_str()));
+			int32 Here = 0, So = 0;
+			FLinearColor First = FLinearColor::Black, Made = FLinearColor::Black, Left = FLinearColor::Black;
+			for (TObjectIterator<UMaterialInstanceDynamic> It; It; ++It)
+			{
+				UMaterialInstanceDynamic* Paint = *It;
+				if (!IsValid(Paint) || Paint->HasAnyFlags(RF_ClassDefaultObject))
+				{
+					continue;
+				}
+				const FVectorParameterValue* Told = ToldOf(Paint, Number);
+				if (!Told)
+				{
+					continue;
+				}
+				const FLinearColor Is = Told->ParameterValue;
+				float Parts[4] = { Is.R, Is.G, Is.B, Is.A };
+				const bool bChanges = ProbePaint::Lay(PaintAsks, Name, Parts);
+				const FLinearColor Wanted(Parts[0], Parts[1], Parts[2], Parts[3]);
+				FPainted* Mine = PaintTaken.FindByPredicate([Paint, &Number](const FPainted& Each) { return Each.Paint.Get() == Paint && Each.Number == Number; });
+				if (Mine)
+				{
+					if (bChanges)
+					{
+						Mine->Was = Is; // (the game told it anew while the probe held it)
+						Mine->Laid = Wanted;
+						Paint->SetVectorParameterValue(Number, Wanted);
+						++PaintAgain;
+					}
+					continue;
+				}
+				if (!bChanges)
+				{
+					if (So++ == 0)
+					{
+						Left = Is;
+					}
+					continue;
+				}
+				FPainted& One = PaintTaken.AddDefaulted_GetRef();
+				One.Paint = Paint;
+				One.Number = Number;
+				One.Was = Is;
+				One.Laid = Wanted;
+				Paint->SetVectorParameterValue(Number, Wanted);
+				if (Here++ == 0)
+				{
+					First = Is;
+					Made = Wanted;
+				}
+			}
+			Laid += Here;
+			Already += So;
+			if (PaintWalks == 0)
+			{
+				Said += Here > 0
+					? FString::Printf(TEXT(" %s made (%.3f, %.3f, %.3f, %.3f) on %d paints, the first of which had (%.3f, %.3f, %.3f, %.3f), and %d more are left as they are;"),
+						*Number.ToString(), Made.R, Made.G, Made.B, Made.A, Here, First.R, First.G, First.B, First.A, So)
+					: So > 0
+						? FString::Printf(TEXT(" %s changed on no paint (%d were told it and are left as they are, the first with (%.3f, %.3f, %.3f, %.3f): the look it asks for is not laid here);"),
+							*Number.ToString(), So, Left.R, Left.G, Left.B, Left.A)
+						: FString::Printf(TEXT(" %s changed on no paint (0 were told it and are left as they are: no paint here has such a number);"), *Number.ToString());
+			}
+		}
+		if (PaintWalks++ == 0)
+		{
+			Said.RemoveFromEnd(TEXT(";"));
+			UE_LOG(LogTheater, Display, TEXT("Speed probe: tc.Speed.ProbePaint \"%s\":%s"), *PaintLaid, *Said);
+		}
+		else
+		{
+			PaintLater += Laid;
+		}
+	}
+
 	void NoteFrame(float DeltaSeconds, UWorld* World)
 	{
 		ApplyCommandLineSets(); // (in case no table was laid first: it is done once)
@@ -2817,6 +2986,7 @@ namespace TheaterSpeed
 		ApplyFrameCap(); // (after the command line's sets, so that -TheaterSet=tc.Speed.FrameCap=60 is in force from the first frame)
 		TickPictureSize(FPlatformTime::Seconds()); // (tc.Speed.Size: after the cap, which says how many frames are asked)
 		TickProbe(World, FPlatformTime::Seconds()); // (tc.Speed.ProbeHide, tc.Speed.ProbeNoShade: nothing unless a measurement sets one)
+		TickProbePaint(FPlatformTime::Seconds()); // (tc.Speed.ProbePaint: nothing unless a measurement sets it)
 		// (Speed: tc.Speed.TidyAside, the second half. The frame just ended by the machine's own clock, which the game's
 		// speed and its pauses do not stretch; and when the engine last cleared out, whoever asked.)
 		const double SeenNow = FPlatformTime::Seconds();

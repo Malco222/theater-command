@@ -135,6 +135,20 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-snowmud-orel 4 min  BY NAME ONLY (25 Dec)  WHAT SNOW TORN INTO MUD COSTS (the land thread's row snowmud, on as a repair: 9ff588922 on
+#                            claude/project-thread-96pic9; it leaves itself out of a game without it), for a night after Saturday 26
+#                            December's. The row adds no part: the ground's one paint works the rags and clods out dot by dot, so nothing
+#                            can be hidden. tc.Speed.ProbePaint turns the paint's own number inside one fight (FieldHow.x:1@1.25: snow
+#                            as before the row, only where the row's 1.25 stands) under two placed eyes at Orel in January, the general's
+#                            height and 3 m up; paintturns.py beside this script (it wants eyeturns.py beside it) gives each eye's price
+#                            with its error. In the cloud that field lies under deep snow (1.00) and little shows through
+#   speed-snowthaw-orel 4 min BY NAME ONLY (25 Dec)  THE SAME WHERE THE ROW WORKS HARDEST: the same ticket with its month made April (a copy
+#                            beside the logs; the land thread's file is not touched), when by the cloud's count the snow lies thin (0.35)
+#                            and earth and grass show all over. It says NO READING, and is not marked, where no snow lies in it at all
+#   speed-snowbare-orel 4 min BY NAME ONLY (25 Dec)  AND OREL IN JANUARY WITHOUT THE ROW (-TheaterR2Without=snowmud), the same eyes: its
+#                            stills beside speed-snowmud-orel's (shots/), and the two launches' own pictures side by side, which under
+#                            some 2 ms say nothing (two launches differ by the Mac's heat) and are the check that nothing large hides
+#                            outside the turns. Fly it after speed-snowmud-orel
 #   speed-rulesahead  6 min  BY NAME ONLY (25 Dec)  THE RULES BEGUN BEFORE THE CAMPAIGN TABLE, for a night after Saturday 26 December's (the whole-game
 #                            thread's tc.Speed.RulesAhead, 0 as it comes: a942dbfd4 and fbe7f07d9 on claude/project-thread-9ilk9l; it leaves
 #                            itself out of a game without it). The rules' helper is started before the table and reads its 14 MB book
@@ -1406,6 +1420,22 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(di
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
+# what a look costs that the ground's own paint draws (25 Dec; the land thread's row snowmud, snow torn into mud by tanks and boots). No part is added for it, so
+# tc.Speed.ProbeHide has nothing to hide: tc.Speed.ProbePaint turns the paint's number that asks for it (the fields' FieldHow begins with 1.25 in place of snow's 1),
+# in turns with the launch's own picture under two placed eyes: the general's height over the open ground east of the wood, then 3 m up over the same ground,
+# looking north. Its name first, the ticket second; further words after. What the turns cannot hold (work the chip's program does whatever the number says, and
+# what the row lays into the fields' map as the battle opens) the launch without the row is flown for, the two set side by side by BESIDE.
+SNOWEYES="20/72/1760/860/70/1780/1230/2/55,100/72/1760/1000/3/1760/1200/2/55"; SNOWWORD="FieldHow.x:1@1.25"
+paintturns() { local n="$1" ticket="$2" c b stills r; shift 2; b="$(dirname "$0")/paintturns.py"; [ -e "$b" ] || b="$D/tool/paintturns.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$SNOWEYES" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$ticket" -TheaterLandSide=none "-TheaterLandEyes=$SNOWEYES" -TheaterLandEyesEvery=24 "-TheaterLookTime=base|plain:tc.Speed.ProbePaint=$SNOWWORD" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2 "$@"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the ground's look)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | sed -E "s/the ground's look: ([^(]*)\(.*(month [0-9]+; snow lying [0-9.]+)\)/the ground's look: \1(\2)/" | cut -c1-200 | head -8
+  if [ ! -e "$b" ] || [ ! -e "$(dirname "$b")/eyeturns.py" ]; then echo "    $n: no paintturns.py with eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; return 1; fi
+  r=$(python3 -I "$b" ${BESIDE:+"$BESIDE"} "$O/eyes/$n.log" | cut -c1-300 | head -40); echo "$r"
+  if [ -n "${SNOWBARE:-}" ]; then case "$r" in *"$n.log"*"== SO the look's paint work"*) echo "    $n: THE ROW WAS LAID in the launch that should have none (-TheaterR2Without=snowmud did not hold): no launch without it, not marked"; c=1;; esac
+  else case "$r" in *"== SO the look's paint work"*) ;; *) echo "    $n: no price of the row from this launch: not marked, to be flown again once the cause is known"; c=1;; esac; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null); whether the row stays is the land thread's and the update manager's to say (this script judges no row)"; return $c; }
 # the rules begun before the campaign table (25 Dec; the whole-game thread's tc.Speed.RulesAhead, 0 as it comes, read as the launch has it): all it can give is the
 # game thread's wait from "Campaign table built" to "Bringing up level for play", 0.215 to 0.273 s in the Mac's 46 full logs of 23 December, so it is priced by that
 # wait and by launches: the shortest sitting on the whole world (speed-groundahead's steps) as built and with it, "- R - R R -", so that neither side has only the
@@ -1604,6 +1634,15 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-snowmud-orel|speed-snowthaw-orel|speed-snowbare-orel) if ! has "tc.Speed.ProbePaint" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbePaint yet (the speed thread's commit of 25 December on claude/project-thread-ui9xg3 not built in)"
+    elif ! has '"snowmud"' Release2Ship.cpp; then out "$n" "this game has no row snowmud yet (the land thread's 9ff588922 on claude/project-thread-96pic9 not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif [ ! -e "$S/orel-january.json" ]; then out "$n" "no ticket at $S/orel-january.json"
+    elif [ "$n" = speed-snowmud-orel ]; then BESIDE="" once "$NOW$n" paintturns "$n" "$S/orel-january.json" -TheaterR2With=snowmud
+    elif [ "$n" = speed-snowbare-orel ]; then BESIDE=""; [ -e "$O/eyes/speed-snowmud-orel.log" ] && BESIDE="$O/eyes/speed-snowmud-orel.log"; SNOWBARE=1 once "$NOW$n" paintturns "$n" "$S/orel-january.json" -TheaterR2Without=snowmud
+    else mkdir -p "$O/eyes"; sed 's/"January 1943"/"April 1943"/' "$S/orel-january.json" > "$O/eyes/orel-april.json"
+      if grep -q '"April 1943"' "$O/eyes/orel-april.json" && ! grep -q '"January 1943"' "$O/eyes/orel-april.json"; then BESIDE="" once "$NOW$n" paintturns "$n" "$O/eyes/orel-april.json" -TheaterR2With=snowmud
+      else out "$n" "the ticket at $S/orel-january.json names no \"January 1943\" to make April of"; fi; fi;;
   speed-rulesahead) if ! has "tc.Speed.RulesAhead" Campaign/CampaignSession.cpp; then out "$n" "this game has no tc.Speed.RulesAhead yet (the whole-game thread's a942dbfd4 on claude/project-thread-9ilk9l, not built in)"
     elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" rulesahead "$n"; fi;;
   speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city|speed-farholes-dusk) if ! has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then out "$n" "this game has no tc.Speed.FarHolesBare yet (the thread Improve graphics while cutting waste, 7d6064646 on claude/project-thread-5fwj7q, not built in)"
