@@ -84,15 +84,17 @@ describe('a province on the way that is full is a wait, never the end of the ord
     let news = nextMonth(g, () => { block = fill(g, place(g, 'Rennes'), a); });
     expect([where(g, a), where(g, b)]).toEqual(['Maine', 'Maine']);
     expect(news).toMatchObject({ ended: [], waiting: [], told: [] });
-    // Month after month they wait there, longer than any other wait is given, and each month is one line for both.
+    // Month after month they wait there, longer than any other wait is given, and it is one line for both, told in the first
+    // month and every third month after it (25 December 2026: a war as Thailand had the same line 23 months out of 66).
     for (let m = 1; m <= WAIT_MONTHS + 2; m++) {
       const from = g.headlines.length;
       news = nextMonth(g);
       expect(news.ended).toEqual([]);
       expect(news.waiting).toEqual([{ corps: a.id, at: at(g, 'Maine'), to: at(g, 'Brittany'), behind: at(g, 'Rennes') }, { corps: b.id, at: at(g, 'Maine'), to: at(g, 'Brittany'), behind: at(g, 'Rennes') }]);
       const line = '2 of your corps wait at Maine on their marches: Rennes, next on their road, is full. They keep their orders and go on when there is room.';
-      expect(news.told).toEqual([{ note: line, region: at(g, 'Maine'), corps: [a.id, b.id] }]);
-      expect(marchNews(g, from)).toEqual([line]);
+      const told = m % 3 === 1;
+      expect(news.told).toEqual(told ? [{ note: line, region: at(g, 'Maine'), corps: [a.id, b.id] }] : []);
+      expect(marchNews(g, from)).toEqual(told ? [line] : []);
       expect([marchOf(g, a), marchOf(g, b)]).toEqual([at(g, 'Brittany'), at(g, 'Brittany')]);
       expect(g.flags[`marchWait:${a.id}`]).toBe(m);
     }
