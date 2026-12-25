@@ -171,6 +171,37 @@ describe('a goal on the research chart', () => {
   }, 60000);
 });
 
+describe('a goal beside MAKE IT HAPPEN (wish.ts)', () => {
+  it('a unit he asks for takes the team off a step of the road; it goes back to that step first, and the goal is reached', () => {
+    TC().start({ human: 'ROM', view: 'grand', seed: 1 });
+    TC().r2Ship([...SHIP.filter((x) => x !== 'wishrule'), 'wishrule', 'labgoalsrule']);
+    const id = nodes().find((n) => n.name === 'Assembly lines')!.id, road = roadTo(new Set(game().nations.ROM.tech!.done), id);
+    expect(road).toHaveLength(2);
+    expect(press(id).ok).toBe(true);
+    const work = (): string[] => game().nations.ROM.tech!.work.map((w) => w.id), aside = (): string[] => (game().nations.ROM.tech!.aside ?? []).map((w) => w.id);
+    expect(work()).toEqual([road[0]]);
+    const unit = (TC().raiseBoard(-1) as { units: { key: string; wish?: { act: string; under: string } }[] }).units.find((u) => u.key.split('@')[0] === 'corps:arm')!;
+    expect(unit.wish!.under).toMatch(/A research team leaves Machine tools until /);
+    expect(act(unit.wish!.act).ok).toBe(true);
+    expect([work(), aside(), labGoalsNow()]).toEqual([['tanks'], [road[0]], [id]]);
+    // Its card says whose work it waits for, offers no second goal, and the goal still counts the months it has to wait.
+    expect(card(road[0])).toMatchObject({ tag: 'ON THE WAY', can: false });
+    expect(card(road[0]).go).toBeUndefined();
+    expect(card(road[0]).why).toMatch(/^Its team was needed for a unit you asked for\./);
+    expect(press(road[0]).ok).toBe(false);
+    const t = game().nations.ROM.tech!, due = goalMonths(game(), [id]).get(id)!;
+    expect(due).toBeGreaterThan(t.work[0].left + t.aside![0].left);
+    const seen: string[] = [];
+    for (let k = 0; k < due && !game().nations.ROM.tech!.done.includes(id); k++) {
+      TC().endMonth();
+      const w = work()[0] ?? '';
+      if (seen.at(-1) !== w) seen.push(w);
+    }
+    expect(game().nations.ROM.tech!.done).toContain(id);
+    expect(seen.slice(0, 3)).toEqual(['tanks', road[0], id]);
+  }, 240000);
+});
+
 function labGoalsNow(): string[] { return game().nations[game().human!].tech!.goals ?? []; }
 
 describe('the 3D game', () => {
