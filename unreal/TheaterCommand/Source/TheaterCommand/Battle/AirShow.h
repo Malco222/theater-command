@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/AirFlakField.h"
 #include "Battle/AirMarks.h"
 #include "Battle/AirTurret.h"
 #include "Battle/NationKit.h"
@@ -1233,6 +1234,24 @@ namespace AirShow
 		void SetShipFlak(bool bOn) { bShipFlak = bOn; }
 		bool ShipFlak() const { return bShipFlak; }
 		/**
+		 * The guns round a target on land (24 December 2026, AIR-SCENE.md item 169; AirFlakField.h). Once the battle has told
+		 * heavy flak on a box of level bombers, and there are no ships below, the batteries fire on it until it is out of
+		 * the ring: salvos of four about the box and a barrage in the air ahead of it, up to some six bursts an air second,
+		 * no more than FlakFieldMost hanging, each clear of every aircraft and of the eye, told as the ships' bursts are by
+		 * how far they are from the eye. So it needs SetShipFlak, whose far bursts are cheap ones. Looks only, on dice of
+		 * its own: every loss, hit and flight stays as it was. Off here; the air battle sets it for a raid by day.
+		 */
+		void SetFlakField(bool bOn) { bFlakField = bOn; }
+		bool FlakFieldOn() const { return bFlakField; }
+		/** The bursts of it that hang at once at most, and how long the kit hangs one (air seconds). */
+		static constexpr int FlakFieldMost = 320;
+		static constexpr double FlakFieldHangS = 50.0;
+		static constexpr double FieldEyeM = 45.0; // (none bursts nearer the eye: its smoke would fill the picture)
+		static constexpr double FieldFullM = 1200.0; // (a burst laid nearer the eye than this is a whole one, farther off one of fewer pieces)
+		/** For the tests and the log: the bursts it has laid, and the most that hung at once. */
+		int FlakFieldLaid() const { return FieldLaid; }
+		int FlakFieldHung() const { return FieldHung; }
+		/**
 		 * (development only: the air battle's -TheaterAirShipFlakMost=rounds,bursts,streams,splashes) The wall's bounds, for
 		 * judging on the Mac how much fire the frame carries: the heavy rounds shown a second, the bursts hanging at once,
 		 * the light streams, the splashes of the splash wall standing. One not above nought keeps the shipped bound; each
@@ -1998,6 +2017,10 @@ namespace AirShow
 		bool bGunsTurn = false;             // (SetGunsTurn)
 		void TellGunLines(const Craft& C, PlaneOut& P) const;
 		bool bShipFlak = false;             // (SetShipFlak)
+		bool bFlakField = false;            // (SetFlakField)
+		std::map<int, AirFlakField::Guns> FieldGuns; // (by box, from the first heavy flak the battle tells on it)
+		std::deque<double> FieldHangs;      // when each burst that still hangs was laid (AirT)
+		int FieldLaid = 0, FieldHung = 0;
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
@@ -2367,6 +2390,8 @@ namespace AirShow
 		 * ground or the sea this frame, and flak's splinters on the aircraft it hit. */
 		void LandStray();
 		void FlakRound(double Dt);
+		/** (SetFlakField) The batteries round a target on land, this frame. */
+		void FlakField(double Dt);
 		/** The ships' anti-aircraft guns this frame (ShipGuns.cpp): the light guns' streams at the raiders in their reach,
 		 * the heavy guns' rounds bursting where the raiders were going to be, a few rounds striking home. With no air
 		 * time passing (Dt 0), every stream stopped. */

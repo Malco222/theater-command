@@ -2328,7 +2328,12 @@ namespace TheaterFx
 		void LingerFrom(size_t First, const LingerRow& RowIn, double T0, const Vec& Mid, double MidWindage, double Tall);
 		void MuzzleLaid(double Now, const Vec& At, const Vec& Facing, const char* GunIn, const char* GroundIn, const GunLook* Look = nullptr);
 		void AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind);
-		void AirFlakLaid(double Now, const Vec& At, const char* Kind);
+		/** One burst's flash and smoke, of the kind given. True where it was laid of filmed billows (FlakPuff), which hang by
+		 * their own row and take no linger. */
+		bool AirFlakLaid(double Now, const Vec& At, const char* Kind);
+		/** The same burst out of the filmed smoke, where a filmed fire is on and the kind has a row "filmed" with "pieces"
+		 * (battle-fx-air-flakfilm.json). Row: "air_flak.<kind>.". */
+		void FlakPuff(double Now, const Vec& At, const std::string& Row, Dice& D);
 		Rgb SkyTail; // (what old smoke pales to once the scene has said what is behind it: see SetSky)
 		bool bSkyKnown = false;
 
