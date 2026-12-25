@@ -5,6 +5,7 @@
 // Usage: ship_crew_test Content/Models/Ships/Fine [NAME ...]
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
+#include "steel.h"
 
 #include <zlib.h>
 
@@ -48,6 +49,9 @@ namespace
 		uLongf Got = Long;
 		return uncompress(Raw.data(), &Got, reinterpret_cast<const uint8_t*>(Packed.data()) + Head, Packed.size() - Head) == Z_OK && ShipFineCore::Read(Raw.data(), Raw.size(), Out);
 	}
+
+	/** A loader at a light gun. */
+	bool Loads(const Post& P) { return P.Gun > 0 && (P.Does == Move::Load || P.Does == Move::Reach || P.Does == Move::Drum || P.Does == Move::Pass); }
 
 	/** She lists to starboard and settles: the world's up in her own frame, and the sea on her. */
 	struct Lie
@@ -129,6 +133,43 @@ namespace
 		}
 	}
 
+	/** How deep a man who goes over from there comes under a deck of hers before he is past it: he leaps as the air battles' men
+	 * do (Fleet::Drop), 3.4 m out by the time he is in the water, no slower than 1.8 m a second. The edge of the deck he stands
+	 * on may lie up to 1.3 m out: its cells are half a metre wide, and the rail stands within it. The cell he stands in may be
+	 * the deck house's beside him: her steel says that he has room there. */
+	double Through(const Plan& P, const Place& From, int Side)
+	{
+		constexpr double Rise = 1.6, Pull = 9.81;
+		const double High = std::max(0.3, From.Z), Fall = (Rise + std::sqrt(Rise * Rise + 2.0 * Pull * High)) / Pull, Speed = std::max(1.8, 3.4 / std::max(0.6, Fall));
+		double Deep = 0.0;
+		for (double Off = 0.05; Off < P.Beam; Off += 0.1)
+		{
+			const int Cell = P.Deck.At(From.X, From.Y + Side * Off);
+			if (!P.Deck.Stands(Cell) || Cell == P.Deck.At(From.X, From.Y)) continue;
+			const double Z = static_cast<double>(P.Deck.Up[static_cast<size_t>(Cell)]), T = Off / Speed;
+			if (std::fabs(Z - From.Z) < 0.4 && Off < 1.3) continue;
+			Deep = std::max(Deep, Z - (From.Z + Rise * T - 0.5 * Pull * T * T));
+		}
+		return Deep;
+	}
+	/** How many of her men wait at her side in the place of another. */
+	int InAnother(const Crew& C)
+	{
+		int Out = 0;
+		for (size_t K = 0; K < C.Men().size(); ++K)
+		{
+			const Man& M = C.Men()[K];
+			for (size_t Q = 0; M.State == Man::Is::AtRail && Q < K; ++Q)
+			{
+				const Man& O = C.Men()[Q];
+				if (O.State != Man::Is::AtRail || std::hypot(O.At.X - M.At.X, O.At.Y - M.At.Y) > 0.25 || std::fabs(O.At.Z - M.At.Z) > 1.0) continue;
+				++Out;
+				break;
+			}
+		}
+		return Out;
+	}
+
 	std::map<Man::Is, int> Count(const Crew& C)
 	{
 		std::map<Man::Is, int> Out;
@@ -153,17 +194,19 @@ int main(int Argc, char** Argv)
 	}
 	double Worst = 0.0, All = 0.0;
 	long Steps = 0;
+	int Told1 = 0; // ships with a loader at a light gun
 	for (const std::string& Name : Ships)
 	{
-		ShipFineCore::Mesh Her;
+		ShipFineCore::Mesh Her, Mid;
 		Plan P;
 		std::string Error;
-		if (!Mesh(Folder + "/" + Name + ".near.shp", Her))
+		if (!Mesh(Folder + "/" + Name + ".near.shp", Her) || !Mesh(Folder + "/" + Name + ".mid.shp", Mid))
 		{
 			Hold(false, Name, "no model");
 			continue;
 		}
-		const ShipDecks::Grid Decks = ShipDecks::Of(Her.At.data(), Her.Points, Her.Index.data(), Her.Index.size());
+		// (her decks as the scene reads them, off her middle form)
+		const ShipDecks::Grid Decks = ShipDecks::Of(Mid.At.data(), Mid.Points, Mid.Index.data(), Mid.Index.size());
 		const bool bRead = ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), Decks, P, Error);
 		Hold(bRead, Name, "her crew file: " + Error);
 		if (!bRead) continue;
@@ -171,25 +214,96 @@ int main(int Argc, char** Argv)
 		Hold(P.NearPoints == Her.Points, Name, "her crew file is another model's: run stations again");
 		Hold(P.Posts.size() >= (bBoat ? 6u : 30u), Name, "too few men");
 		uint32_t Last = 0;
+		int AtGuns = 0;
 		for (const Post& M : P.Posts)
 		{
 			Hold(M.FirstPoint >= Last && M.Points > 60 && M.FirstPoint + M.Points <= Her.Points, Name, "a figure's points are not hers");
 			Last = M.FirstPoint + M.Points;
 			Hold(std::fabs(M.At.X) < 0.56 * P.Long && std::fabs(M.At.Y) < 0.60 * P.Beam && M.At.Z > 0.5 && M.At.Z < 60.0, Name, "a post off her");
+			AtGuns += M.Gun > 0 ? 1 : 0;
 			Hold(M.Group >= 0 && static_cast<size_t>(M.Group) < std::max<size_t>(1, Her.Groups.size()), Name, "a post on a part she has not");
 		}
-		if (!bBoat)
-		{
-			Hold(!P.Beats.empty(), Name, "no beats");
-			Hold(P.Rails[0].size() > 40 && P.Rails[1].size() > 40, Name, "no rails");
-		}
+		if (!bBoat) Hold(!P.Beats.empty(), Name, "no beats");
+		Hold(P.Rails[0].size() > 40 && P.Rails[1].size() > 40, Name, "no rails");
 		for (const std::vector<RailPlace>& R : P.Rails)
 		{
 			for (const RailPlace& Q : R) Hold(Q.Edge > std::fabs(Q.At.Y) - 0.05 && Q.Edge < std::fabs(Q.At.Y) + 5.0, Name, "a place at the rail " + std::to_string(std::fabs(Q.At.Y)) + " m out, her side " + std::to_string(Q.Edge));
+			for (const RailPlace& Q : R)
+			{
+				const double Deep = Q.Row == 0 ? Through(P, Q.At, &R == &P.Rails[1] ? 1 : -1) : 0.0;
+				Hold(Deep < 0.2, Name, "a rail inside her: " + std::to_string(Deep) + " m through a deck from " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
+				// (a guard rail stands on a deck; without one the place needs a metre of level deck, or it is a ledge of her side)
+				auto Level = [&](double Y)
+				{
+					const int Cell = P.Deck.At(Q.At.X, Y);
+					return P.Deck.Stands(Cell) && std::fabs(static_cast<double>(P.Deck.Up[static_cast<size_t>(Cell)]) - Q.At.Z) < 0.6;
+				};
+				if (Q.Row == 0 && !Q.bWire) Hold(Level(Q.At.Y - 0.5) || Level(Q.At.Y + 0.5), Name, "a place on a ledge at " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z));
+			}
+		}
+		{
+			// Her own steel: nobody at a rail has it through him, nor nothing under his soles.
+			std::vector<std::pair<uint32_t, uint32_t>> Figures;
+			for (const Post& M : P.Posts) Figures.emplace_back(M.FirstPoint, M.Points);
+			ShipFineCore::LeaveOut(Her, Figures);
+			const ShipCrewSteel::Steel Hers(Her);
+			double Z = 0.0;
+			for (const int S : { 0, 1 })
+			{
+				for (const RailPlace& Q : P.Rails[S]) Hold(Hers.Room(Q.At, S == 1 ? 1 : -1, false, Z) && std::fabs(Z - Q.At.Z) < 0.12, Name, "no room for a man at " + std::to_string(Q.At.X) + " " + std::to_string(Q.At.Y) + " " + std::to_string(Q.At.Z) + ": run stations again");
+				Crew C;
+				C.Begin(P, 7u, 0.0);
+				C.FromBelow(30);
+				C.Lose(S == 1 ? 1 : -1, false);
+				for (int K = 1; K <= 250; ++K) C.Step(K * 0.1, false, { 0.0, 0.0, 1.0 });
+				int Stand = 0, Shut = 0;
+				for (const Man& M : C.Men())
+				{
+					if (M.State != Man::Is::AtRail) continue;
+					++Stand;
+					Shut += Hers.Room(M.At, S == 1 ? 1 : -1, false, Z) ? 0 : 1;
+				}
+				Hold(Shut <= 2 + Stand / 25, Name, std::to_string(Shut) + " of " + std::to_string(Stand) + " men at her rail in her steel");
+			}
 		}
 
 		const double Dt = 1.0 / 30.0;
 		std::string Told;
+		{
+			// One light gun fires, and the scene says which: its own men serve it, those at the others stand ready.
+			Crew C;
+			C.Begin(P, 5u, 0.0);
+			int Gun = 0;
+			for (const Post& M : P.Posts) Gun = Gun == 0 && Loads(M) ? M.Gun : Gun;
+			const int Crewed = static_cast<int>(P.AtGuns.size()) - 1;
+			Hold(AtGuns > 0 && Crewed > 0, Name, "nobody at a light gun");
+			for (int N = 1; N <= Crewed; ++N) Hold(C.At(N) == P.AtGuns[static_cast<size_t>(N)], Name, "a gun's crew miscounted at the start");
+			std::vector<double> Guns(P.AtGuns.size(), -1.0);
+			double Busy[2] = { 0.0, 0.0 }, Whole[2] = { 0.0, 0.0 };
+			const Lie Level;
+			for (int K = 1; K <= 480; ++K)
+			{
+				const double T = K * Dt;
+				if (Gun > 0 && T > 2.0 && T < 14.0) Guns[static_cast<size_t>(Gun)] = T + 0.5;
+				C.Step(T, true, Level.Up(), &SeaAt, &Level, &Guns);
+				for (const Man& M : C.Men())
+				{
+					if (T < 4.0 || T > 14.0 || M.Post < 0 || !Loads(P.Posts[static_cast<size_t>(M.Post)])) continue;
+					const int Which = P.Posts[static_cast<size_t>(M.Post)].Gun == Gun ? 0 : 1;
+					Whole[Which] += 1.0;
+					Busy[Which] += M.bBusy ? 1.0 : 0.0;
+				}
+			}
+			if (Gun > 0)
+			{
+				Hold(Busy[0] > 0.6 * Whole[0], Name, "the firing gun's loaders work only " + std::to_string(Busy[0] / std::max(1.0, Whole[0])) + " of the time");
+				Hold(Busy[1] < 0.5 * Whole[1] + 1.0, Name, "the other guns' loaders work " + std::to_string(Busy[1] / std::max(1.0, Whole[1])) + " of the time");
+				++Told1;
+			}
+			C.Lose(1, true);
+			C.Step(16.1, true, Level.Up(), &SeaAt, &Level, &Guns);
+			for (int N = 1; N <= Crewed; ++N) Hold(C.At(N) == 0, Name, "a gun still served as she is left");
+		}
 		for (int Run = 0; Run < 3; ++Run)
 		{
 			// Run 0: struck twice, then lost and left in good order; run 1: lost quickly; run 2: her magazine.
@@ -223,13 +337,24 @@ int main(int Argc, char** Argv)
 				{
 					Place At;
 					uint32_t Seed = 0;
-					if (C.TakeOver(((K / 24 * 37) % 80 - 40) * 0.01 * P.Long, Run == 1 && K % 48 == 0 ? 1 : -1, 0.3 * P.Long, At, Seed)) ++Took;
+					const int Over = Run == 1 && K % 48 == 0 ? 1 : -1;
+					if (C.TakeOver(((K / 24 * 37) % 80 - 40) * 0.01 * P.Long, Over, 0.3 * P.Long, At, Seed))
+					{
+						++Took;
+						const double Deep = Through(P, At, Over);
+						Hold(Deep < 0.35, Name, "a man goes over from inside her, " + std::to_string(Deep) + " m through a deck, from " + std::to_string(At.X) + " " + std::to_string(At.Y) + " " + std::to_string(At.Z));
+					}
 				}
 				Look(Name, P, C, L, T, Dt, Seen);
 				Fought = std::max(Fought, Count(C)[Man::Is::AtFire]);
 				Down = std::max(Down, static_cast<size_t>(Count(C)[Man::Is::Down]));
 				Lines = std::max(Lines, C.Hoses().size());
 				Ropes = std::max(Ropes, C.Ropes().size());
+				if (Run == 0 && K == static_cast<int>((LostAt + 38.0) / Dt))
+				{
+					const int Twice = InAnother(C);
+					Hold(Twice <= 1 + static_cast<int>(Began) / 25, Name, std::to_string(Twice) + " men at her rail stand in another");
+				}
 				if (Run == 0 && K == static_cast<int>((LostAt + 38.0) / Dt) && !bBoat)
 				{
 					std::map<Man::Is, int> N = Count(C);
@@ -246,6 +371,7 @@ int main(int Argc, char** Argv)
 		}
 		std::printf("%-18s %3zu posts, %2zu beats, %3zu + %3zu at the rails, %3zu doors; %s\n", Name.c_str(), P.Posts.size(), P.Beats.size(), P.Rails[0].size(), P.Rails[1].size(), P.Doors.size(), Told.c_str());
 	}
+	std::printf("%d ships whose loaders serve the gun that fires\n", Told1);
 	std::printf("a step of a ship's crew: %.3f ms, the longest %.2f ms\n", All / std::max(1L, Steps), Worst);
 	std::printf("%d of %d held\n", Asked - Wrong, Asked);
 	return Wrong == 0 && Asked > 0 ? 0 : 1;

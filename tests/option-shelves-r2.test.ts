@@ -121,6 +121,11 @@ describe('where a row stands', () => {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
+    // (THE SEA had grown to 41 on 25 December 2026, with the living crews: a sea battle's smoke, fire and wreckage stand with the other battles'.)
+    for (const [id, shelf] of [['r2:seafire', 'effects'], ['r2:seastruck', 'effects'], ['r2:seagunsmoke', 'effects'], ['r2:seawreckage', 'effects'], ['r2:deckcrew', 'sea'], ['r2:seafineships', 'sea']]) {
+      expect(shipRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
     expect([...on.keys()].length).toBeLessThanOrEqual(15);
   });
 
