@@ -219,7 +219,12 @@ public:
 	bool HasFineTroops() const { return FineTroops != nullptr; }
 	const FTroopsLaid& GetTroops() const { return TroopsAre; }
 	/** What they are to be laid from (the map says it when the armies are laid out), and whether they stand as something else as yet. */
-	void WantTroops(const FString& Wanted) { TroopsWanted = Wanted; }
+	void WantTroops(const FString& Wanted, double Reach = 0.0, double Most = 1.0)
+	{
+		TroopsWanted = Wanted;
+		TroopsReach = Reach;
+		TroopsMost = Most;
+	}
 	bool AreTroopsStale() const { return TroopsWanted != TroopsMade; }
 	/** They are left as they stand until this time of the world's clock: others are on their way to join them. */
 	void HoldTroops(double Until) { TroopsHeld = Until; }
@@ -435,6 +440,8 @@ private:
 	bool bFlagOnFoot = false; // and the flag with them
 	FTroopsLaid TroopsAre;
 	FString TroopsMade, TroopsWanted;
+	double TroopsReach = 0.0, TroopsMost = 1.0; // how far from their middle they stand at life size, and how much larger they are ever drawn
+	double PoleBehind = 0.0; // how far behind that middle, as the viewer sees it, their flag is planted: see StandTroops
 	double TroopsHeld = 0.0;
 	double TroopsEye = 6000.0; // how far the eye is, as the map last said
 	FVector4 TroopsAt = FVector4(0.0, 0.0, 0.0, -1.0); // where they are shown, and at how many times their size

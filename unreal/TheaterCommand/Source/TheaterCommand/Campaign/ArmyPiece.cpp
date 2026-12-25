@@ -860,7 +860,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	// (Art fix 8: the flag is three quarters the size it was. The plate under it keeps its lettering.)
 	const double FlagWidth = 6.6 * 0.75 * U * Size, FlagHeight = FlagWidth / 1.5;
 	const double PoleHeight = (What == 2 ? 7.0 : 8.4) * U + FlagHeight; // (an air group's plate hangs clear above its aircraft)
-	const FVector Pole = bField ? FVector::ZeroVector : FVector(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece (in the field: in the middle of its troops)
+	const FVector Pole = bField ? FVector::ZeroVector : FVector(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece (in the field that is said by the size of its troops: StandTroops)
 	// (The standard is a thing of its own, standing on the foot of its pole: see the header.)
 	StandardFoot = Pole + FVector(0.0, 0.0, Top);
 	StandardHangs = 0.0;
@@ -882,7 +882,14 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	else
 	{
 		const double Thick = bField ? 0.15 * U : 0.2 * U;
-		Staff.Pillar(FVector::ZeroVector, Thick, Thick, PoleHeight, IronPaint, 8);
+		const double Under = bField ? 1.6 * U : 0.0; // (it stands in the ground, which falls away under it on a slope)
+		Staff.Pillar(FVector(0.0, 0.0, -Under), Thick, Thick, PoleHeight + Under, IronPaint, 8);
+		for (int32 K = 0; bField && K < 7; ++K)
+		{
+			// (bags round its foot)
+			const double Round = K * UE_DOUBLE_TWO_PI / 7.0;
+			Staff.Pillar(FVector(0.42 * U * FMath::Cos(Round), 0.42 * U * FMath::Sin(Round), -0.25 * U), 0.21 * U, 0.15 * U, 0.47 * U, FLinearColor(FColor::FromHex(K % 2 == 0 ? TEXT("6A5F45") : TEXT("544B36"))), 6);
+		}
 	}
 	Staff.Ball(FVector(0.0, 0.0, PoleHeight + 0.4 * U), FVector(1.1 * U), BrassPaint, 6, 10);
 	const double Hoist = 0.2 * U; // where the cloth begins, just clear of the pole
@@ -1516,12 +1523,15 @@ void AArmyPiece::TurnStandard()
 
 FVector AArmyPiece::StandardStands() const
 {
+	const double Own = FMath::Max(GetActorScale3D().X, 0.1);
+	// (Release 2, tc.Map.TrueArmies: the flag of an army in the field is planted behind its troops and a little to the
+	// left, as it stood at the back of the disc, whichever way the map is turned. PoleBehind is nothing for all others.)
+	const FVector Planted = PoleBehind > 0.0 ? StandardFoot + FVector(PoleBehind, -0.3 * PoleBehind, 0.0) / Own : StandardFoot;
 	if (StandardScale <= 1.0f || !ACampaignMapActor::FlagsHomeWanted())
 	{
-		return StandardFoot;
+		return Planted;
 	}
-	const double Own = FMath::Max(GetActorScale3D().X, 0.1);
-	return StandardFoot - FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector(FVector(0.0, 0.0, TheaterMapStandard::LetDown(StandardHangs, StandardScale) / Own));
+	return Planted - FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector(FVector(0.0, 0.0, TheaterMapStandard::LetDown(StandardHangs, StandardScale) / Own));
 }
 
 FVector AArmyPiece::OnStandard(const FVector& Point) const

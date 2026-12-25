@@ -151,7 +151,7 @@ namespace TheaterMapArmies
 			{
 				// Back from its tail along the way it came, bending a little.
 				FRut Rut;
-				Rut.Gauge = What == EWhat::HeavyTank ? 2.7 : What == EWhat::Carrier ? 1.8 : 2.3;
+				Rut.Gauge = (What == EWhat::HeavyTank ? 2.7 : What == EWhat::Carrier ? 1.8 : 2.3) * Size;
 				double Way = (Turn + 180.0) * 3.14159265358979 / 180.0, RX = X, RY = Y;
 				const double Bend = Luck(0.07);
 				const int Steps = 7 + static_cast<int>(Throw(Seed, ++Drawn) * 4.0);
@@ -166,7 +166,7 @@ namespace TheaterMapArmies
 			}
 		};
 		/** Men in two loose files either side of a line, staggered, none in step with his neighbour. */
-		constexpr double ManSize = 1.3;
+		constexpr double ManSize = 1.55, Stout = 1.22; // (men and machines are larger than their ground: a man of life size is a speck on a map)
 		auto Files = [&](EWhat Who, int Many, double CX, double CY, double Apart, double Deep, double Size)
 		{
 			const int Front = (Many + 1) / 2;
@@ -179,7 +179,7 @@ namespace TheaterMapArmies
 		};
 		// (one corps fills the whole ground, two a half each, more a group each)
 		const int Share = Groups == 1 ? 3 : Groups == 2 ? 2 : 1;
-		static const double Wedge[4][3][2] = { {}, { { 0.0, 0.0 } }, { { 1.7, -1.7 }, { -2.0, 1.9 } }, { { 4.3, 0.2 }, { -0.7, -4.2 }, { -1.2, 4.1 } } };
+		static const double Wedge[4][3][2] = { {}, { { 0.0, 0.0 } }, { { 2.0, -2.4 }, { -2.0, 2.5 } }, { { 4.9, 0.2 }, { -0.7, -4.6 }, { -1.3, 4.5 } } };
 		for (int G = 0; G < Groups; ++G)
 		{
 			const double CX = Slots[Groups][G][0], CY = Slots[Groups][G][1];
@@ -193,7 +193,7 @@ namespace TheaterMapArmies
 				const EWhat What = Corps[G] == ECorps::Heavy ? EWhat::HeavyTank : Corps[G] == ECorps::Armour ? EWhat::Tank : EWhat::Carrier;
 				for (int K = 0; K < Share; ++K)
 				{
-					Put(What, CX + Wedge[Share][K][0] + Luck(0.3), CY + Wedge[Share][K][1] + Luck(0.25), Luck(7.0), 1.0, true);
+					Put(What, CX + Wedge[Share][K][0] + Luck(0.3), CY + Wedge[Share][K][1] + Luck(0.25), Luck(7.0), Stout, true);
 				}
 				// Men with them: a few behind armour, a section beside its lorries.
 				const int Men = Corps[G] == ECorps::Motor ? (Share == 3 ? 8 : Share == 2 ? 4 : 3) : (Share == 3 ? 5 : Share == 2 ? 3 : 2);
@@ -222,14 +222,14 @@ namespace TheaterMapArmies
 					static const double Ride[7][2] = { { 4.4, 0.0 }, { 2.9, -2.6 }, { 2.8, 2.6 }, { -0.6, -3.9 }, { -0.8, 3.9 }, { -3.2, -1.6 }, { -3.4, 1.7 } };
 					for (int K = 0; K < Riders; ++K)
 					{
-						Put(EWhat::Rider, Ride[K][0] + Luck(0.35), Ride[K][1] + Luck(0.3), Luck(9.0), 1.15, false);
+						Put(EWhat::Rider, Ride[K][0] + Luck(0.35), Ride[K][1] + Luck(0.3), Luck(9.0), 1.4, false);
 					}
 				}
 				else
 				{
 					for (int K = 0; K < Riders; ++K)
 					{
-						Put(EWhat::Rider, CX + (K % 2 == 0 ? 1.4 : -1.7) - (K / 2) * 0.4 + Luck(0.3), CY + (K - (Riders - 1) * 0.5) * 1.45 + Luck(0.2), Luck(9.0), 1.15, false);
+						Put(EWhat::Rider, CX + (K % 2 == 0 ? 1.4 : -1.7) - (K / 2) * 0.4 + Luck(0.3), CY + (K - (Riders - 1) * 0.5) * 1.45 + Luck(0.2), Luck(9.0), 1.4, false);
 					}
 				}
 				break;
@@ -251,13 +251,13 @@ namespace TheaterMapArmies
 				break;
 			case ECorps::Guns:
 			{
-				static const double Battery[3][2] = { { 1.6, -4.3 }, { 2.3, 0.6 }, { 1.4, 5.1 } };
+				static const double Battery[3][2] = { { 1.6, -4.7 }, { 2.4, 0.3 }, { 1.4, 5.3 } };
 				for (int K = 0; K < Share; ++K)
 				{
 					const double GX = CX + (Share == 3 ? Battery[K][0] : Wedge[Share][K][0]), GY = CY + (Share == 3 ? Battery[K][1] : Wedge[Share][K][1]);
-					Put(EWhat::Gun, GX, GY, Luck(4.0), 1.0, false);
-					Put(EWhat::Rifleman, GX - 0.9, GY - 1.2 + Luck(0.2), 28.0 + Luck(10.0), ManSize, false);
-					Put(EWhat::Rifleman, GX - 2.4, GY + 1.0 + Luck(0.2), -14.0 + Luck(10.0), ManSize, false);
+					Put(EWhat::Gun, GX, GY, Luck(4.0), 1.15, false);
+					Put(EWhat::Rifleman, GX - 1.0, GY - 1.45 + Luck(0.2), 28.0 + Luck(10.0), ManSize, false);
+					Put(EWhat::Rifleman, GX - 2.7, GY + 1.2 + Luck(0.2), -14.0 + Luck(10.0), ManSize, false);
 				}
 				break;
 			}
@@ -271,9 +271,10 @@ namespace TheaterMapArmies
 				if (Share == 3)
 				{
 					// A company in the field: two sections forward, a third behind the flag.
-					Files(EWhat::Rifleman, 6, CX + 3.0, CY - 2.9, 1.75, 2.0, ManSize);
-					Files(EWhat::Rifleman, 6, CX + 2.6, CY + 3.3, 1.75, 2.0, ManSize);
-					Files(EWhat::Rifleman, bHills ? 3 : 4, CX - 3.1, CY - (bHills ? 1.6 : 0.2), 1.9, 2.0, ManSize);
+					// (with no vehicle among them they are larger still: they are all there is to see of it)
+					Files(EWhat::Rifleman, 6, CX + 3.1, CY - 3.1, 2.0, 2.4, 1.25 * ManSize);
+					Files(EWhat::Rifleman, 6, CX + 2.7, CY + 3.6, 2.0, 2.4, 1.25 * ManSize);
+					Files(EWhat::Rifleman, bHills ? 3 : 4, CX - 3.2, CY - (bHills ? 1.6 : 0.2), 2.1, 2.3, 1.25 * ManSize);
 				}
 				else if (Share == 2)
 				{
@@ -524,7 +525,7 @@ namespace TheaterMapArmies
 		static const float Caked[3] = { 0.066f, 0.045f, 0.024f }, Dusty[3] = { 0.170f, 0.130f, 0.080f };
 		const double Own = Throw(Seed, 71u);
 		const double Blot = Rolling(X, Y + 0.7 * Z, bMan ? 0.5 : 1.1, Seed + 3u), Fine = Rolling(X + 0.5 * Z, Y, bMan ? 0.25 : 0.45, Seed + 9u);
-		const float Dull = static_cast<float>(bMan ? 0.62 + 0.22 * Own : (0.62 + 0.26 * Own) * (0.80 + 0.36 * Fine));
+		const float Dull = static_cast<float>(bMan ? 0.95 + 0.22 * Own : (1.02 + 0.28 * Own) * (0.80 + 0.36 * Fine));
 		const float Dust = static_cast<float>(bMan ? 0.0 : (0.10 + 0.34 * Own) * Ease(0.35, 0.9, Up) * Ease(0.25, 0.8, Blot));
 		const double High = bMan ? 0.45 : 0.75 + 0.45 * Own;
 		const float Mud = static_cast<float>((bMan ? 0.45 : 0.86) * (1.0 - Ease(0.35 * High, 1.45 * High, Z + (Blot - 0.5) * (bMan ? 0.2 : 0.8))));

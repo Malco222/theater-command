@@ -1337,6 +1337,9 @@ private:
 	double FieldRoom(const FVector2D& Middle, double Out) const;
 	/** How the ground lies round a place where an army stands, as one number; nought on Europe's own map, whose ground never changes. */
 	double GroundOfTroops(const FVector2D& Middle) const;
+	/** Moves those of an army who would stand in a river to its nearer bank: they are clear of it near the eye and as large as they are ever drawn. */
+	void KeepTroopsDry(FTheaterTroopPlan& Plan) const;
+	mutable TArray<FBox2D> TroopRiverBoxes; // the box each river's ribbon runs in, found once: an army looks only at the rivers near it
 	/** Its things, and what tells of its supply and its rest, at so many times their size, counted from the flag's foot. DressTroops returns where its fire burns, at their life size. */
 	void StandThings(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
 	FVector DressTroops(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;

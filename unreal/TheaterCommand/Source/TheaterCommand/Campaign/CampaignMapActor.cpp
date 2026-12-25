@@ -7383,6 +7383,7 @@ void ACampaignMapActor::BuildWaterways()
 {
 	RiverMesh->ClearAllMeshSections();
 	RiverPaths.Reset();
+	TroopRiverBoxes.Reset(); // (release 2, tc.Map.TrueArmies)
 	RiverBroad.Reset();
 	RiverHalf.Reset();
 	// A river is a ribbon of water set into the land along its course: narrow at the source, broader at the
@@ -12660,27 +12661,43 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 		*bOutSmall = bSmall;
 	}
 	FVector2D Spot = Spots.IsValidIndex(Slot) ? Spots[Slot] : Slot == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Slot);
-	if (bField && Slot == 0 && (!Spots.IsValidIndex(Slot) || FieldRoom(Spot, 7.0) < 0.5))
+	if (bField && (!Spots.IsValidIndex(Slot) || (Slot == 0 && FieldRoom(Spot, 7.0) < 0.5)))
 	{
-		// (Release 2, tc.Map.TrueArmies: a small island or a town that fills its province. Its army stands where most of
-		// the ground round it is open, and closer to the houses than elsewhere.)
-		double Best = FieldRoom(Spot, 4.0) + 0.05; // (as close as its troops ever stand: see PlanTroops)
-		for (const double Out : { 6.5, 5.0, 3.5 })
+		// (Release 2, tc.Map.TrueArmies: a small island, a town that fills its province, or more armies than a small country
+		// has fields for. An army stands where most of the ground round it is open, and closer to the houses than
+		// elsewhere; the second and third of a full province each take what the ones before them have left.)
+		TArray<FVector2D, TInlineAllocator<4>> Taken;
+		for (int32 Which = Slot == 0 ? 0 : FMath::Min(Spots.Num(), Slot); Which <= Slot; ++Which)
 		{
-			for (double Bearing = 20.0; Bearing < 380.0; Bearing += 20.0)
+			Taken.Reset();
+			for (int32 Before = 0; Before < FMath::Min(Which, Spots.Num()); ++Before)
 			{
-				const double Rad = FMath::DegreesToRadians(Bearing);
-				const FVector2D Near = Region.Center + FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)) * (TownRadius(Region.Id) + Out);
-				if (Data.FindRegionAt(Near.X, Near.Y) != Region.Id || GroundAt(Near.X, Near.Y) <= 0.0f)
+				Taken.Add(Spots[Before]);
+			}
+			Spot = Spots.IsValidIndex(Which) ? Spots[Which] : Which == 0 ? Region.Centroid : Region.Center + FVector2D(0.0, -6.0 * Which);
+			double Best = FieldRoom(Spot, 4.0) + 0.05; // (as close as its troops ever stand: see PlanTroops)
+			for (const double Out : { 6.5, 5.0, 3.5 })
+			{
+				for (double Bearing = 20.0; Bearing < 380.0; Bearing += 20.0)
 				{
-					continue;
+					const double Rad = FMath::DegreesToRadians(Bearing);
+					const FVector2D Near = Region.Center + FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)) * (TownRadius(Region.Id) + Out);
+					if (Data.FindRegionAt(Near.X, Near.Y) != Region.Id || GroundAt(Near.X, Near.Y) <= 0.0f
+						|| Taken.ContainsByPredicate([&Near](const FVector2D& Other) { return FVector2D::DistSquared(Near, Other) < 9.0 * 9.0; }))
+					{
+						continue;
+					}
+					const double Open = FieldRoom(Near, 4.0);
+					if (Open > Best)
+					{
+						Best = Open;
+						Spot = Near;
+					}
 				}
-				const double Open = FieldRoom(Near, 4.0);
-				if (Open > Best)
-				{
-					Best = Open;
-					Spot = Near;
-				}
+			}
+			if (Which < Slot)
+			{
+				Spots.Add(Spot);
 			}
 		}
 	}

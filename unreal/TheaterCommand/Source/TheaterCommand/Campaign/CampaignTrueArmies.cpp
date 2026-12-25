@@ -385,6 +385,14 @@ void AArmyPiece::DropFineTroops()
 void AArmyPiece::StandTroops(double EyeDistance, bool bInSight)
 {
 	TroopsEye = EyeDistance;
+	// (The flag is planted behind them, as far as they reach at the size they are drawn: its cloth would hide those who stand
+	// farther from the eye than its pole. From high up, where they are specks, it flies over the middle of them.)
+	const double Behind = 0.66 * TroopsReach * TheaterMapArmies::Grown(EyeDistance, TroopsMost) * (1.0 - TheaterMapArmies::Ease(6500.0, 12000.0, EyeDistance));
+	if (FMath::Abs(Behind - PoleBehind) > (Behind > 0.0 ? 1.0 : 0.0))
+	{
+		PoleBehind = Behind;
+		ApplyStandard();
+	}
 	auto Show = [](UProceduralMeshComponent* Laid, bool bOn)
 	{
 		if (Laid && Laid->IsVisible() != bOn)
@@ -758,7 +766,7 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 		for (size_t K = 0; K < Plan.Army.Things.size() && bAll; ++K)
 		{
 			const FThing& One = Plan.Army.Things[K];
-			const double Further = 1.0 + 0.7 * ReachOf(One.What) / FMath::Max(std::hypot(One.X, One.Y), 1.0); // (to its far side)
+			const double Further = 1.0 + 0.7 * ReachOf(One.What) * One.Size / FMath::Max(std::hypot(One.X, One.Y), 1.0); // (to its far side)
 			bAll = Open(WorldToMap(Plan.Flat(One.X * Further, One.Y * Further, Growth)));
 		}
 		if (bAll)
@@ -767,10 +775,109 @@ void ACampaignMapActor::PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& P
 			break;
 		}
 	}
+	KeepTroopsDry(Plan);
 	Plan.Ground = GroundOfTroops(Middle);
 	Plan.Made = FString::Printf(TEXT("%s|%s|%u|%.0f,%.0f,%.1f|%.0f|%.2f|%.2f|%d%d%d%d%d%d|%s"), *Plan.Tag, *Named, Plan.Seed, Middle.X * 8.0, Middle.Y * 8.0, Plan.Ground, Bearing, Size * Closer, Plan.Most,
 		Plan.bOnSnow ? 1 : 0, Plan.bSupplied ? 1 : 0, Plan.bCutOff ? 1 : 0, Plan.bTents ? 1 : 0, Plan.bFire ? 1 : 0, Plan.bPitched ? 1 : 0,
 		*(FMiniatureMesh::MainTankOf(Plan.Tag) + FMiniatureMesh::HeavyTankOf(Plan.Tag) + FMiniatureMesh::MainGunOf(Plan.Tag) + FMiniatureMesh::MainCarrierOf(Plan.Tag)));
+}
+
+void ACampaignMapActor::KeepTroopsDry(FTheaterTroopPlan& Plan) const
+{
+	using namespace TheaterMapArmies;
+	if (TroopRiverBoxes.Num() != RiverPaths.Num())
+	{
+		TroopRiverBoxes.Reset(RiverPaths.Num());
+		for (int32 River = 0; River < RiverPaths.Num(); ++River)
+		{
+			FBox2D Box(ForceInit);
+			for (int32 K = 0; K < RiverPaths[River].Num() && RiverHalf.IsValidIndex(River) && K < RiverHalf[River].Num(); ++K)
+			{
+				Box += RiverPaths[River][K];
+			}
+			TroopRiverBoxes.Add(Box);
+		}
+	}
+	struct FWater
+	{
+		FVector2D From, Along;
+		double Whole, HalfFrom, HalfTo;
+	};
+	TArray<FWater, TInlineAllocator<48>> Waters;
+	const FVector2D Middle = WorldToMap(Plan.Foot);
+	const double Span = Plan.Army.Reach * Plan.Metre * Plan.Most / UnitScale + 3.0;
+	for (int32 River = 0; River < RiverPaths.Num(); ++River)
+	{
+		if (!TroopRiverBoxes[River].bIsValid || !TroopRiverBoxes[River].ExpandBy(Span).IsInside(Middle))
+		{
+			continue;
+		}
+		const TArray<FVector2D>& Path = RiverPaths[River];
+		for (int32 K = 1; K < Path.Num() && K < RiverHalf[River].Num(); ++K)
+		{
+			if (FVector2D::DistSquared(Path[K], Middle) < FMath::Square(Span + 4.0))
+			{
+				const FVector2D Along = Path[K] - Path[K - 1];
+				Waters.Add({ Path[K - 1], Along, FMath::Max(Along.SizeSquared(), 1.0e-9), RiverHalf[River][K - 1], RiverHalf[River][K] });
+			}
+		}
+	}
+	if (Waters.Num() == 0)
+	{
+		return;
+	}
+	const double ToMap = Plan.Metre / UnitScale;
+	auto Dry = [&](const FThing& One, double X, double Y)
+	{
+		for (const double Growth : { 1.0, 0.5 * (1.0 + Plan.Most), Plan.Most })
+		{
+			const FVector2D Place = WorldToMap(Plan.Flat(X, Y, Growth));
+			const double Room = (0.25 + 0.55 * ReachOf(One.What) * One.Size) * ToMap * Growth;
+			for (const FWater& Water : Waters)
+			{
+				const double Share = FMath::Clamp(FVector2D::DotProduct(Place - Water.From, Water.Along) / Water.Whole, 0.0, 1.0);
+				if (FVector2D::DistSquared(Place, Water.From + Water.Along * Share) < FMath::Square(FMath::Lerp(Water.HalfFrom, Water.HalfTo, Share) + Room))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+	std::vector<FThing>& Things = Plan.Army.Things;
+	for (size_t K = 0; K < Things.size(); ++K)
+	{
+		FThing& One = Things[K];
+		if (Dry(One, One.X, One.Y))
+		{
+			continue;
+		}
+		// (a little further each time, all round, until it is dry there and nobody stands there)
+		bool bMoved = false;
+		for (double Out = 0.8; Out < 9.0 && !bMoved; Out += 0.8)
+		{
+			for (int32 Round = 0; Round < 12 && !bMoved; ++Round)
+			{
+				const double Way = (Round + 0.5 * Throw(Plan.Seed, static_cast<uint32>(K))) * UE_DOUBLE_TWO_PI / 12.0;
+				const double X = One.X + Out * FMath::Cos(Way), Y = One.Y + Out * FMath::Sin(Way);
+				if (std::hypot(X, Y) > Plan.Army.Reach + 1.0 || !Dry(One, X, Y))
+				{
+					continue;
+				}
+				bool bFree = true;
+				for (size_t Other = 0; Other < Things.size() && bFree; ++Other)
+				{
+					bFree = Other == K || std::hypot(X - Things[Other].X, Y - Things[Other].Y) > 0.75 * (ReachOf(One.What) * One.Size + ReachOf(Things[Other].What) * Things[Other].Size);
+				}
+				if (bFree)
+				{
+					One.X = X;
+					One.Y = Y;
+					bMoved = true;
+				}
+			}
+		}
+	}
 }
 
 void ACampaignMapActor::StandThings(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const
@@ -796,7 +903,7 @@ void ACampaignMapActor::StandThings(const FTheaterTroopPlan& Plan, double Growth
 		if (Rolls(One.What) || One.What == EWhat::Gun || One.What == EWhat::Pontoon)
 		{
 			// What rolls lies on the slope under it.
-			const double Half = 0.6 * ReachOf(One.What);
+			const double Half = 0.6 * ReachOf(One.What) * One.Size;
 			const FVector Fore = OnGround(One.X + Half, One.Y), Aft = OnGround(One.X - Half, One.Y), Far = OnGround(One.X, One.Y + 0.6 * Half), Near = OnGround(One.X, One.Y - 0.6 * Half);
 			Up = FVector::CrossProduct(Fore - Aft, Far - Near).GetSafeNormal();
 			Up = Up.IsNearlyZero() ? FVector::UpVector : Up.Z < 0.0 ? -Up : Up;
@@ -804,13 +911,6 @@ void ACampaignMapActor::StandThings(const FTheaterTroopPlan& Plan, double Growth
 		}
 		const double Turned = FMath::DegreesToRadians(Plan.Bearing + One.Turn);
 		Stamp(Into, TroopModel(static_cast<int32>(One.What), Plan.Tag, Plan.bOnSnow, bFine), At, FVector(FMath::Cos(Turned), FMath::Sin(Turned), 0.0), Up, Metre * One.Size, One.What, Seed);
-	}
-	// The bags round the foot of the pole.
-	const FLinearColor Bag = TroopHex(TEXT("6A5F45")), BagDark = TroopHex(TEXT("544B36"));
-	for (int32 K = 0; K < 7; ++K)
-	{
-		const double Round = K * UE_DOUBLE_TWO_PI / 7.0;
-		Into.Pillar(OnGround(0.62 * FMath::Cos(Round), 0.62 * FMath::Sin(Round)), 0.3 * Metre, 0.2 * Metre, 0.32 * Metre, K % 2 == 0 ? Bag : BagDark, 6);
 	}
 }
 
@@ -960,7 +1060,7 @@ void ACampaignMapActor::LayTroops(AArmyPiece* Piece, bool bFine)
 	// The ground they stand on: trodden in a ragged patch, dry and pale on its high places and mud in its low ones, with
 	// the ruts of what rolled in over it.
 	{
-		const FLinearColor Dry = bSand ? FLinearColor(FColor(146, 122, 86)) : FLinearColor(FColor(124, 102, 74)), Wet = bSand ? FLinearColor(FColor(110, 90, 62)) : FLinearColor(FColor(80, 64, 46));
+		const FLinearColor Dry = bSand ? FLinearColor(FColor(160, 134, 96)) : FLinearColor(FColor(150, 125, 92)), Wet = bSand ? FLinearColor(FColor(110, 90, 62)) : FLinearColor(FColor(98, 78, 55));
 		const FLinearColor Cut = bSand ? FLinearColor(FColor(88, 72, 50)) : FLinearColor(FColor(52, 42, 31));
 		const double Step = 1.0;
 		const int32 Half = FMath::CeilToInt32((Plan.Army.Reach + 2.5) / Step), Across = 2 * Half + 1;
@@ -1064,7 +1164,7 @@ void ACampaignMapActor::LayTroops(AArmyPiece* Piece, bool bFine)
 double ACampaignMapActor::ArmyClearing(int32 Which)
 {
 	// (the first place of each province is where its one army stands, drawn half as large again from the usual height)
-	return AArmyPiece::InTheField() && Which == 0 ? 11.4 : 7.8;
+	return AArmyPiece::InTheField() && Which == 0 ? 10.0 : 7.8;
 }
 
 void ACampaignMapActor::BuildTroops()
@@ -1083,7 +1183,7 @@ void ACampaignMapActor::BuildTroops()
 			FTheaterTroopPlan Plan;
 			PlanTroops(Piece, Plan);
 			bNone &= !Piece->HasTroops();
-			Piece->WantTroops(Plan.Made);
+			Piece->WantTroops(Plan.Made, Plan.Army.Reach * Plan.Metre, Plan.Most);
 		}
 		else if (Piece)
 		{
@@ -1138,7 +1238,7 @@ void ACampaignMapActor::KeepTroops(double CameraDistance, const FVector& CameraF
 				Piece->SetRestLocation(SurfacePoint(Stands.X, Stands.Y, 0.0));
 				FTheaterTroopPlan Plan;
 				PlanTroops(Piece, Plan);
-				Piece->WantTroops(Plan.Made);
+				Piece->WantTroops(Plan.Made, Plan.Army.Reach * Plan.Metre, Plan.Most);
 			}
 		}
 		if (Piece->AreTroopsStale())
@@ -1230,6 +1330,10 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 	}
 	FTheaterTroopPlan Plan;
 	PlanTroops(Piece, Plan);
+	if (bThenGone)
+	{
+		Piece->WantTroops(FString(), Plan.Army.Reach * Plan.Metre, Plan.Most);
+	}
 	Walk->Lasts = MarchLasts(Walk->Road.Long());
 	Walk->Metre = Plan.Metre;
 	Walk->Most = Plan.Most;
