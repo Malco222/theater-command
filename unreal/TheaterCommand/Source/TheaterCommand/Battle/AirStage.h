@@ -36,6 +36,7 @@ namespace ShipCrew
 {
 	struct GunHand;
 	struct Plan;
+	struct Runner;
 }
 namespace AirGround
 {

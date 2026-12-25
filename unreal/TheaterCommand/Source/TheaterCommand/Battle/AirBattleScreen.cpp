@@ -2608,42 +2608,6 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		}
 		Buttons.Add({ FSlateRect(static_cast<float>(X - 1.0), static_cast<float>(Y - 1.0), static_cast<float>(X + 14.0), static_cast<float>(Y + 14.0)), FString::Printf(TEXT("group:%d"), One.Tag->Id) });
 	}
-	{
-		// The target's name at the map's foot, or at its top (left of the map's own key) where a squadron's mark stands on it.
-		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
-		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 40.0);
-		const double Wd = Pen.WideOf(Place, PlaceFace);
-		const double X = FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd), Foot = M.Y + M.H - 16.0, Top = M.Y + 4.0;
-		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
-		auto Under = [&Marks, Wd](double From, double Y)
-		{
-			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 7.0 && One.At.Y < Y + 19.0; });
-		};
-		const bool bTop = Under(X, Foot) && !Under(TopX, Top);
-		double NameX = bTop ? TopX : X, NameY = bTop ? Top : Foot;
-		if (Under(X, Foot) && !bTop)
-		{
-			// (marks on it at the foot and at the top, as over Midway on the MacBook Air's pictures of 25 December, the third
-			// squadron's mark printed on the name: along the foot, then along the top, to the place nearest its own that is
-			// clear of every mark, in steps of a mark's half so it does not creep with them; none clear, the foot as before)
-			double Least = -1.0;
-			for (int32 Row = 0; Row < 2; ++Row)
-			{
-				const double Y = Row == 0 ? Foot : Top, Home = Row == 0 ? X : TopX, Last = Row == 0 ? M.X + M.W - 5.0 - Wd : M.X + M.W - 24.0 - Wd;
-				for (double From = M.X + 5.0; From <= Last + 0.01; From += 7.0)
-				{
-					const double Off = FMath::Abs(From - Home) + (Row == 1 ? 3.0 : 0.0);
-					if (!Under(From, Y) && (Least < 0.0 || Off < Least))
-					{
-						Least = Off;
-						NameX = From;
-						NameY = Y;
-					}
-				}
-			}
-		}
-		Pen.Write(Place, NameX, NameY, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
-	}
 	// Folded away with M.
 	const FSlateFontInfo KeyFace = FAirPens::KeyFace();
 	Pen.Edged(M.X + M.W - 19.0, M.Y + 4.0, 15.0, 15.0, Muted * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), Leather, 12);
