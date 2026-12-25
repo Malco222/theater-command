@@ -155,7 +155,7 @@ shows a ship's end or a magazine the battle runs at its true pace, whatever the 
 and goes back to the desk's at the cut; nothing of it is made good. Where the picture before was already of a great ship going
 down, her end cuts in as it begins. A battle run faster than two and a half times shows neither her end nor the sweep.
 
-### The alarm (row `seaopening`, `-TheaterSeaOpening=1`, OFF until the owner's yes; only with `seagrand`, `seaaboard` and `crewstations` ON, and only in a battle he commands)
+### The alarm (row `seaopening`, `-TheaterSeaOpening=1`, ON for the update after Saturday 26 December's, the owner's pick of 25 December, 23:55Z; only with `seagrand`, `seaaboard` and `crewstations` ON, and only in a battle he commands)
 
 The sailors run to their guns when the gong rings (`Battle/DECK-CREW.md`, "Battle stations"), and nobody saw it: it rang a
 second after the scene opened, behind the opening card, and by the time he had read that and pressed BEGIN the run was over.
@@ -250,4 +250,4 @@ the light on a hull seen from the water against a low sun, and whether the last 
 `Tools/sea_live/mac/end` is a battle for it (add `-TheaterSeaEpic=1` while the row is off).
 For `seaopening`: the cut at BEGIN from the view over the fleet to three metres from a face (is the finest form there, are the
 men dressed, does the picture stand still?), and whether gong and men start together. `Tools/sea_live/mac/opening` is a battle
-for it (add `-TheaterSeaOpening=1` while the row is off).
+for it.
