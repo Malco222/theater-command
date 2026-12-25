@@ -39,6 +39,9 @@ namespace TrueSea
 	/** Its colours by day, as the material has them (build_sea_true): the sky in a wave that leans away, what comes back out of deep water, foam, and the milky water under it. */
 	inline const FLinearColor SkyByDay(0.265f, 0.35f, 0.435f), DeepByDay(0.0012f, 0.0045f, 0.0105f), FoamByDay(0.56f, 0.61f, 0.62f), MilkByDay(0.17f, 0.24f, 0.25f);
 
+	/** A ship's wake over it (M_Wake's "Foam" and "Band"): the churned water under the foam was matched to the pale sea, and lay on dark water like a beam of light. */
+	inline const FLinearColor WakeFoam(0.54f, 0.6f, 0.62f), WakeBand(0.13f, 0.3f, 0.31f);
+
 	/** Whether the map asks for it: the switch, or the launch word. Asked once, the same from then on. */
 	bool On();
 	const FNumbers& Numbers();

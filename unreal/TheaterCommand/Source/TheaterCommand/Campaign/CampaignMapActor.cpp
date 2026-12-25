@@ -3289,6 +3289,11 @@ void ACampaignMapActor::LoadMaterials()
 		{
 			SeaParent = AsItLooks;
 			bTrueSea = true;
+			if (WakeInk)
+			{
+				WakeInk->SetVectorParameterValue(TEXT("Foam"), TrueSea::WakeFoam);
+				WakeInk->SetVectorParameterValue(TEXT("Band"), TrueSea::WakeBand);
+			}
 		}
 	}
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);

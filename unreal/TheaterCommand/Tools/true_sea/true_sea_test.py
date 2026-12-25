@@ -233,7 +233,7 @@ def main():
         check(np.abs(sheet.drawn(sea, what) - Square(x, y, x / 2000.0, numbers={"Paper": 1.0}).drawn(old, what)).max() < off, "the paper map is M_Sea's: %s" % what[3:].lower())
     check(np.abs(sheet.drawn(sea, "MP_NORMAL") - np.array([0.0, 0.0, 1.0])).max() < 1e-9, "and lies flat")
 
-    # 4. The surf. An island two thousand units wide, looked at from above; the wind blows toward (0.25, 0.9) of (east, north).
+    # 4. The surf. An island two thousand units wide, looked at from above; the wind blows toward (0.25, 0.9) of (north, east), from the west.
     side = 640
     wind = math.atan2(0.9, 0.25)
     heading = (math.cos(wind), math.sin(wind))
