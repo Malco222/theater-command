@@ -2,7 +2,9 @@
 // machine gun, mortar and anti-tank gun is set up with its crew, as the game makes them for its studio, and checked: all her
 // men there, none under the ground, none out of the picture's ground, their hands at their work, every triangle facing the
 // way its points do. Each is painted as the studio's small picture frames it.
-// Usage: crew_pictures_test <Content folder> <out folder> <army:weapon file:turn> ...
+// And one man alone in a pose, as the cards of foot troops show him (Campaign/CampaignBattlePortraits' PoseOf and OrderFor):
+// "man:<soldier file>:<army whose colours he wears>:<clip>:<seconds into it>".
+// Usage: crew_pictures_test <Content folder> <out folder> <army:weapon file:turn | man:file:army:clip:seconds> ...
 #include "Battle/LandCrewPicture.h"
 
 #include <algorithm>
@@ -125,6 +127,78 @@ namespace
 	}
 }
 
+namespace
+{
+	/** One man of a soldier file, painted by an army's row, in one of his clips: as BattleStudio::MakeFigure stands him. */
+	void OneMan(const std::string& Content, const std::string& Into, const std::string& Armies, std::stringstream& Split)
+	{
+		std::string File, Row, Clip, At, Text, Error;
+		std::getline(Split, File, ':');
+		std::getline(Split, Row, ':');
+		std::getline(Split, Clip, ':');
+		std::getline(Split, At, ':');
+		const std::string Name = "man-" + File + "-" + Row + "-" + Clip;
+		const std::shared_ptr<LandMen::Soldier> Him = std::make_shared<LandMen::Soldier>();
+		if (!ReadFile(Content + "/Models/Soldiers/soldier_" + File + ".json", Text) || !Him->Load(Text, Error, false))
+		{
+			Check(false, Name + ": his file: " + Error);
+			return;
+		}
+		LandMen::Crowd Crowd;
+		LandMen::Crowd::Options With;
+		With.Front = "west";
+		With.bReadRounds = false;
+		const LandMen::GroundFn Flat = [](double, double) { return LandMen::Ground(); };
+		bool bMade = Crowd.ReadArmies(Armies, Error);
+		Crowd.AddSoldier(Row, Him);
+		bMade = bMade && Crowd.Build("{\"seed\": 1, \"date\": \"June 1943\", \"blocks\": [], \"men\": []}", Flat, With, Error);
+		const int Man = bMade ? Crowd.AddRider(Row, Row, 17u, Row) : -1, Which = Him->ClipIndex(Clip);
+		if (Man < 0 || Which < 0)
+		{
+			Check(false, Name + ": " + (Which < 0 ? std::string("no such clip") : Error));
+			return;
+		}
+		LandMen::Placing Stand;
+		Stand.Facing = 3.14159265358979f;
+		LandMen::Crowd::Ride Ride;
+		Ride.bShown = true;
+		Ride.Seat = LandMen::WorldOf(Stand, Flat);
+		Ride.Clip = Which;
+		Ride.Time = At.empty() ? 0.0f : std::stof(At);
+		Crowd.SetRide(Man, Ride);
+		Crowd.SetEye(0.0, -4.0, 1.6);
+		Crowd.Update(0.0);
+		const int Points = Crowd.PointsOf(Man, LandMen::Near);
+		std::vector<float> Where(static_cast<size_t>(std::max(Points, 0)) * 3), Facing(Where.size());
+		const int Skinned = Points > 0 ? Crowd.Skin(Man, LandMen::Near, Where.data(), Facing.data()) : 0;
+		const LandMen::Look& Look = Crowd.LookOf(Man, LandMen::Near);
+		if (Points <= 0 || Skinned != Points || Look.Points != Points || Look.Rgb.size() < Where.size())
+		{
+			Check(false, Name + ": his near mesh did not come whole");
+			return;
+		}
+		// (the field's x east, y north, to the picture's own axes, which Paint turns into the studio's: x the way he faces, y his right)
+		LandCrewPicture::Picture P;
+		P.Men = 1;
+		double Low = 1e9, High = -1e9;
+		for (size_t K = 0; K < static_cast<size_t>(Points); ++K)
+		{
+			for (std::vector<float>* Of : { &P.Points, &P.Facings })
+			{
+				const std::vector<float>& From = Of == &P.Points ? Where : Facing;
+				Of->insert(Of->end(), { -From[K * 3 + 1], -From[K * 3], From[K * 3 + 2] });
+			}
+			Low = std::min(Low, static_cast<double>(Where[K * 3 + 2]));
+			High = std::max(High, static_cast<double>(Where[K * 3 + 2]));
+			P.Colours.insert(P.Colours.end(), { Look.Rgb[K * 3], Look.Rgb[K * 3 + 1], Look.Rgb[K * 3 + 2], 255 });
+		}
+		P.Triangles.assign(Look.Triangles.begin(), Look.Triangles.end());
+		Check(Low > -0.12 && High > 0.4 && High < 2.4, Name + ": not a man on the ground");
+		std::printf("%-44s %d points, high %.2f m, low %.3f m\n", Name.c_str(), Points, High, Low);
+		Paint(P, Into + "/" + Name + ".ppm");
+	}
+}
+
 int main(int Count, char** Words)
 {
 	if (Count < 4)
@@ -142,6 +216,11 @@ int main(int Count, char** Words)
 		std::stringstream Split(Words[A]);
 		std::string Army, Weapon, Turn;
 		std::getline(Split, Army, ':');
+		if (Army == "man")
+		{
+			OneMan(Content, Into, Armies, Split);
+			continue;
+		}
 		std::getline(Split, Weapon, ':');
 		std::getline(Split, Turn, ':');
 		const std::string Name = Army + "-" + Weapon;
