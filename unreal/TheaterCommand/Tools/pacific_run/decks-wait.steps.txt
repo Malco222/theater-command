@@ -49,8 +49,10 @@ close
 end-month
 # 009: the second ends the month with no strike planned. July 1943, and the month's card says who flew it: among your
 # staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no strike
-# for them this month", and in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea."
-# with "3 ships sunk"
+# for them this month", and the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air",
+# with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost"
+# and "0 of theirs shot down". (Until 25 December a British landing at Zamboanga led this card and the strike was an
+# entry below it; with the island rows on in the ship list the strike leads.)
 end-month		does
 # 010: Esc: the map. The 4th Fleet is still off Wake Island, so the list again shows, in amber, YOUR CARRIERS CAN
 # STRIKE A FLEET
@@ -68,8 +70,8 @@ scroll-to	STRIKE FROM THE AIR
 # every ship hit leaves the fleet less fit for sea." The button FLY THE RAID
 press	STRIKE FROM THE AIR
 # 014: FLY THE RAID: flown at once, and the report opens: THE RAID REPORT · WATERS OFF WAKE ISLAND, headed "Air strike
-# on the 4th Fleet: unopposed". It reads "July 1943. One destroyer of the 4th Fleet is sunk. The raid lost 6 aircraft.
-# No fighters came up."
+# on the 4th Fleet: unopposed". It reads "July 1943. One cruiser and 1 destroyer of the 4th Fleet are sunk. The raid
+# lost 5 aircraft. No fighters came up."
 press	FLY THE RAID	does
 # 015: Esc: the map. The row of the carriers is gone from the chief's list: the strike is planned and flown
 close
@@ -83,7 +85,7 @@ end-month		does
 close
 
 # ---- August 1943: he holds them back ----
-# 019: the strike wing's own page, PACIFIC CARRIER FLEET STRIKE WING, headed "367 bombers aboard the Pacific Carrier
+# 019: the strike wing's own page, PACIFIC CARRIER FLEET STRIKE WING, headed "368 bombers aboard the Pacific Carrier
 # Fleet". Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in
 # place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in
 # harbour." with the button GIVE THIS ORDER
@@ -100,8 +102,8 @@ end-month
 end-month		does
 # 024: Esc: the map, with no row for the carriers
 close
-# 025: the fleet's aircraft, a month on: THE AIRCRAFT OF THE PACIFIC CARRIER FLEET, headed "8 carriers: 607 of 624
-# aircraft aboard". Its strike wing reads "367 of 384 strike aircraft. Reaches 450 km. Readiness 100%." and, under it,
+# 025: the fleet's aircraft, a month on: THE AIRCRAFT OF THE PACIFIC CARRIER FLEET, headed "8 carriers: 608 of 624
+# aircraft aboard". Its strike wing reads "368 of 384 strike aircraft. Reaches 450 km. Readiness 100%." and, under it,
 # begins "Stood down to rest and refit.": the order has stood through his staff's month
 open-page	wings:40
 # 026: Esc puts the page away

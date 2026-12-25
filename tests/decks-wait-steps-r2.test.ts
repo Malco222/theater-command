@@ -43,7 +43,7 @@ const game = () => loadGame(TC().save().text)!;
 interface Row { k: string; t: string; tip: string; tone?: number }
 interface Entry { title: string; lines: string[]; buttons: { label: string; act: string }[] }
 interface Page { title: string; headline: string; note: string; top: { label: string; act: string; ok: boolean }[]; sections: { heading: string; rows: Entry[] }[]; card?: Record<string, any> }
-interface Month { month: { staff: { text: string }[]; rows: { place: string; tag: string; text: string; figures: { value: string; label: string }[] }[] } }
+interface Month { month: { lead: { stamp: string; headline: string; line: string; figures: { value: string; label: string }[] } | null; staff: { text: string }[]; rows: { place: string; tag: string; text: string; figures: { value: string; label: string }[] }[] } }
 const list = (): Row[] => TC().view().todo as Row[];
 const mine = (): Row | undefined => list().find((r) => /^YOUR CARRIERS CAN STRIKE|^ENEMY CARRIERS IN REACH/.test(r.t));
 const kept = () => game().fleets.find((f) => f.nat === 'USA' && f.name === 'Pacific Carrier Fleet')!;
@@ -114,9 +114,13 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(TC().view().date).toBe('July 1943');
     expect(e.month.staff.map((x) => x.text)).toContain(late);
     says(`July 1943, and the month's card says who flew it: among your staff's lines "${late}"`);
-    const hit = e.month.rows.find((r) => r.place === 'The 4th Fleet')!;
-    expect([hit.tag, hit.text, hit.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', '235 bombers struck the fleet at sea.', ['3 ships sunk']]);
-    says('the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea." with "3 ships sunk"');
+    // (Until 25 December 2026 a British landing at Zamboanga led this card and the strike was an entry among its rows;
+    // with the island rows on in the ship list the landing weighs less, and the strike is the card's lead story.)
+    const lead = e.month.lead!;
+    expect([lead.stamp, lead.headline, lead.line, lead.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', 'The 4th Fleet is struck from the air', 'One cruiser and 2 destroyers of the 4th Fleet are sunk.', ['235 aircraft flew', '6 lost', '0 of theirs shot down']]);
+    expect(e.month.rows.some((r) => r.place === 'The 4th Fleet')).toBe(false);
+    says('the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air", with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost" and "0 of theirs shot down"');
+    says('with the island rows on in the ship list the strike leads');
     // July: the enemy fleet is still there, and the row is back.
     expect([mine()?.t, mine()?.tone]).toEqual(['YOUR CARRIERS CAN STRIKE A FLEET', 1]);
     says('the list again shows, in amber, YOUR CARRIERS CAN STRIKE A FLEET');
@@ -134,10 +138,10 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     says(`It reads "${c.effects}" The button FLY THE RAID`);
     expect(orders).toContain('press\tFLY THE RAID\tdoes');
     const did = TC().act(c.fly.act) as { ok: boolean; note: string; open: string };
-    expect([did.ok, did.note, /^airreport:\d+$/.test(did.open)]).toEqual([true, 'One destroyer of the 4th Fleet is sunk.', true]);
+    expect([did.ok, did.note, /^airreport:\d+$/.test(did.open)]).toEqual([true, 'One cruiser and 1 destroyer of the 4th Fleet are sunk.', true]);
     const rep = TC().page(did.open) as Page;
-    expect([plain(rep.title), rep.headline, rep.note]).toEqual(['THE RAID REPORT · WATERS OFF WAKE ISLAND', 'Air strike on the 4th Fleet: unopposed', 'July 1943. One destroyer of the 4th Fleet is sunk. The raid lost 6 aircraft. No fighters came up.']);
-    says('the report opens: THE RAID REPORT · WATERS OFF WAKE ISLAND, headed "Air strike on the 4th Fleet: unopposed". It reads "July 1943. One destroyer of the 4th Fleet is sunk. The raid lost 6 aircraft. No fighters came up."');
+    expect([plain(rep.title), rep.headline, rep.note]).toEqual(['THE RAID REPORT · WATERS OFF WAKE ISLAND', 'Air strike on the 4th Fleet: unopposed', 'July 1943. One cruiser and 1 destroyer of the 4th Fleet are sunk. The raid lost 5 aircraft. No fighters came up.']);
+    says('the report opens: THE RAID REPORT · WATERS OFF WAKE ISLAND, headed "Air strike on the 4th Fleet: unopposed". It reads "July 1943. One cruiser and 1 destroyer of the 4th Fleet are sunk. The raid lost 5 aircraft. No fighters came up."');
     expect(mine()).toBeUndefined();
     says('The row of the carriers is gone from the chief\'s list: the strike is planned and flown');
     // (a wing that has flown offers no second strike this month)
@@ -157,8 +161,8 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     expect(orders).toContain(`open-page\tgroup:${wing.id}`);
     const group = (): Page => TC().page(`group:${wing.id}`) as Page;
     const orders0 = group().sections.find((s) => s.heading === 'STANDING ORDERS')!.rows;
-    expect([group().title, group().headline]).toEqual(['PACIFIC CARRIER FLEET STRIKE WING', '367 bombers aboard the Pacific Carrier Fleet']);
-    says('the strike wing\'s own page, PACIFIC CARRIER FLEET STRIKE WING, headed "367 bombers aboard the Pacific Carrier Fleet"');
+    expect([group().title, group().headline]).toEqual(['PACIFIC CARRIER FLEET STRIKE WING', '368 bombers aboard the Pacific Carrier Fleet']);
+    says('the strike wing\'s own page, PACIFIC CARRIER FLEET STRIKE WING, headed "368 bombers aboard the Pacific Carrier Fleet"');
     const rest = orders0.find((r) => r.title === 'Rest and refit')!;
     expect([rest.lines.join(' '), rest.buttons.map((b) => [b.label, b.act])]).toEqual(['Stands down: it regains 35% readiness a month in place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour.', [['GIVE THIS ORDER', `job:${wing.id}:rest`]]]);
     says('Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour." with the button GIVE THIS ORDER');
@@ -181,12 +185,12 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     // A month on, the order stands.
     expect(orders).toContain(`open-page\twings:${f.id}`);
     const w = TC().page(`wings:${f.id}`) as Page;
-    expect([w.title, w.headline]).toEqual(['THE AIRCRAFT OF THE PACIFIC CARRIER FLEET', '8 carriers: 607 of 624 aircraft aboard']);
-    says('THE AIRCRAFT OF THE PACIFIC CARRIER FLEET, headed "8 carriers: 607 of 624 aircraft aboard"');
+    expect([w.title, w.headline]).toEqual(['THE AIRCRAFT OF THE PACIFIC CARRIER FLEET', '8 carriers: 608 of 624 aircraft aboard']);
+    says('THE AIRCRAFT OF THE PACIFIC CARRIER FLEET, headed "8 carriers: 608 of 624 aircraft aboard"');
     const sw = w.sections.flatMap((x) => x.rows).find((r) => r.title === 'Pacific Carrier Fleet strike wing')!;
-    expect(sw.lines[0]).toBe('367 of 384 strike aircraft. Reaches 450 km. Readiness 100%.');
+    expect(sw.lines[0]).toBe('368 of 384 strike aircraft. Reaches 450 km. Readiness 100%.');
     expect(sw.lines[1].startsWith('Stood down to rest and refit.')).toBe(true);
-    says('Its strike wing reads "367 of 384 strike aircraft. Reaches 450 km. Readiness 100%." and, under it, begins "Stood down to rest and refit."');
+    says('Its strike wing reads "368 of 384 strike aircraft. Reaches 450 km. Readiness 100%." and, under it, begins "Stood down to rest and refit."');
     expect(game().airFleets.find((x) => x.id === wing.id)!.mission).toBe('rest');
   }, 900000);
 
