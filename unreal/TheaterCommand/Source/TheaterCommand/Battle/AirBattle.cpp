@@ -2455,10 +2455,13 @@ void AAirBattle::Raise()
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))
 			{
 				// (at most two in the nearest form; in a picture run it is read in the frame that wants it; clean paint, as the
-				// owner picked for the sea; struck ships keep their holes and their soot)
-				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their hits %s."),
-					Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+				// owner picked for the sea; struck ships keep their holes and their soot; and that paint on plating by the same
+				// word as at sea, the row "shipplates")
+				FString Plates;
+				const bool bPlates = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaShipPlates="), Plates, false) && Plates == TEXT("1");
+				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their steel %s; their hits %s."),
+					Stage->PlatedSteel() ? TEXT("plated, on clean paint (-TheaterSeaShipPlates=1)") : TEXT("plain"), Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 			}
 			// The ships as the battle lays them (the first view that carries them).
 			if (S.bReplay)

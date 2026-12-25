@@ -9,6 +9,7 @@
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineMesh.h"
+#include "Battle/ShipPlateCore.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -3181,7 +3182,7 @@ void AAirStage::ShowNearOrFar()
 // ---------------------------------------------------------------------------------------------------------------
 // The finer ships (22 December: Battle/ShipFineMesh, Battle/ShipFineCore).
 
-void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn, bool bScarred)
+void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn, bool bScarred, bool bPlated)
 {
 	for (TObjectPtr<UShipFineComponent>& Part : FineParts)
 	{
@@ -3198,7 +3199,8 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	WornInk = nullptr;
 	bWornSteel = bWorn;
 	bScarredSteel = bScarred;
-	if (bOn && (bWorn || bScarred))
+	bPlatedSteel = bPlated;
+	if (bOn && (bWorn || bScarred || bPlated))
 	{
 		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!WornInk)
@@ -3213,7 +3215,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	}
 }
 
-UMaterialInterface* AAirStage::FineInk(int32 Id)
+UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Long)
 {
 	if (!WornInk)
 	{
@@ -3224,6 +3226,14 @@ UMaterialInterface* AAirStage::FineInk(int32 Id)
 	Hers->SetScalarParameterValue(TEXT("Her"), Worn.Her);
 	Hers->SetScalarParameterValue(TEXT("Strong"), !bWornSteel ? 0.0f : Frost.On() ? 0.35f * Worn.Strong : Worn.Strong); // (ice lies over most of it)
 	Hers->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
+	if (PlatedSteel())
+	{
+		// (as fitted to her own model, so that no lap runs through a row of her portholes; ice fills the most of it)
+		const ShipPlateCore::Laid& Plates = ShipPlateCore::Of(std::string(TCHAR_TO_UTF8(*Name)));
+		const ShipPlateCore::Four Laid = ShipPlateCore::PlatesOf(Plates, Frost.On() ? 0.5f : 1.0f, Long), Strakes = ShipPlateCore::StrakesOf(Plates);
+		Hers->SetVectorParameterValue(TEXT("Plates"), FLinearColor(Laid.X, Laid.Y, Laid.Z, Laid.W));
+		Hers->SetVectorParameterValue(TEXT("Strakes"), FLinearColor(Strakes.X, Strakes.Y, Strakes.Z, Strakes.W));
+	}
 	return Hers;
 }
 
@@ -3324,7 +3334,7 @@ bool AAirStage::LayFine(FShip& Ship)
 	Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Hull->SetCastShadow(true);
 	Hull->RegisterComponent();
-	UMaterialInterface* HerInk = FineInk(Ship.Given.Id);
+	UMaterialInterface* HerInk = FineInk(Ship.Given.Id, Name, Head->Long);
 	Hull->SetMaterial(0, HerInk); // (for her halves, if she breaks in two: Sink)
 	ShipMeshes.Add(Hull);
 	auto Part = [this, &Mid, HerInk](USceneComponent* Holder, const FVector& At, int32 First, int32 Last)

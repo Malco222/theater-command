@@ -178,7 +178,7 @@ struct ShipPlateFns
 				LeanA = LeanA + 0.15f * Bolt.x;
 				LeanZ = LeanZ + 0.15f * Bolt.y;
 			}
-			Out = Out * (1.0f - saturate(Shade) * Wall);
+			Out = Out * (1.0f - min(max(Shade, 0.0f), 0.62f) * Wall); // (where joints cross, shade upon shade is still paint in shade)
 			Lean = bEnd ? float3(0.0f, LeanA, LeanZ) : float3(LeanA, 0.0f, LeanZ);
 			Lean = Lean * Wall;
 			Finish = float3(lerp(0.55f, Kind > 4.5f ? Rough - 0.06f : Rough, Wall), lerp(0.4f, 0.5f, Wall), 0.0f);
@@ -210,7 +210,7 @@ struct ShipPlateFns
 				LeanY = LeanY + 0.6f * Rivets * (One.y + Two.y);
 				Shade = Shade + 0.28f * Rivets * max(One.z, Two.z);
 			}
-			Out = Out * (1.0f + Floor * (0.085f * Whole * (ToneA - 0.5f) - saturate(Shade)));
+			Out = Out * (1.0f + Floor * (0.085f * Whole * (ToneA - 0.5f) - min(max(Shade, 0.0f), 0.62f)));
 			Lean = Lean + float3(LeanX, LeanY, 0.0f) * Floor;
 			Finish = float3(lerp(Finish.x, lerp(0.66f, 0.50f, ToneB * Whole), Floor), lerp(Finish.y, 0.45f, Floor), 0.0f);
 		}
