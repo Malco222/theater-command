@@ -1525,6 +1525,7 @@ int main(int Argc, char** Argv)
 		}
 		const uint8_t* Rgba = Kit->Kit.Colours().data();
 		const float* Told2 = Kit->Kit.Films().data();
+		const float Touch = static_cast<float>(Ask.Of("touch", 0.14)); // (TouchShare; 0: cut hard, as until 25 December 2026)
 		Every(High / 8, [&](int Band)
 		{
 			const int From = Band * 8, To = Band == High / 8 - 1 ? High : From + 8;
@@ -1534,6 +1535,27 @@ int main(int Argc, char** Argv)
 				float Top = 1e9f, Foot = -1e9f, Least = 1e9f;
 				for (size_t I = First; I < First + static_cast<size_t>(Each); ++I) { Top = std::min(Top, Laid2[I].Y); Foot = std::max(Foot, Laid2[I].Y); Least = std::min(Least, Laid2[I].W); }
 				if (Least < 0.05f || Foot < static_cast<float>(From) || Top > static_cast<float>(To)) { continue; }
+				// (softened where it meets the ship or the sea, but where it lies on the water: SEA_TOUCH_HLSL)
+				float Soft = 0.0f, Lies = 0.0f;
+				if (Told2[static_cast<size_t>(K) * TheaterFx::Battle::FilmTold] > 0.5f && Touch > 0.0f)
+				{
+					const Point &A = Laid2[First + 1 + static_cast<size_t>(Ring)], &B = Laid2[First + 1 + static_cast<size_t>(Ring + Ring / 4)], &D = Laid2[First + 1 + static_cast<size_t>(Ring + Ring / 2)];
+					const float3 E1 = B.At - A.At, E2 = D.At - A.At;
+					double Ua, Va, Ub, Vb, Ud, Vd;
+					Kit->Kit.FilmSpot(1 + Ring, Ua, Va); Kit->Kit.FilmSpot(1 + Ring + Ring / 4, Ub, Vb); Kit->Kit.FilmSpot(1 + Ring + Ring / 2, Ud, Vd);
+					// (the step in the world over the step on the picture, going across the screen)
+					const float X1 = B.X - A.X, Y1 = B.Y - A.Y, X2 = D.X - A.X, Y2 = D.Y - A.Y, Turn = X1 * Y2 - X2 * Y1;
+					if (std::fabs(Turn) > 1e-6f)
+					{
+						const float G1 = Y2 / Turn, G2 = -Y1 / Turn; // (one point to the right is so much of each side)
+						const float3 Step = E1 * G1 + E2 * G2;
+						const float Su = static_cast<float>(Ub - Ua) * G1 + static_cast<float>(Ud - Ua) * G2, Sv = static_cast<float>(Vb - Va) * G1 + static_cast<float>(Vd - Va) * G2;
+						Soft = std::clamp(Touch * std::hypot(Step.x, Step.y, Step.z) / std::max(std::hypot(Su, Sv), 1e-6f), 0.1f, 6.0f);
+						const float3 Faces(E1.y * E2.z - E1.z * E2.y, E1.z * E2.x - E1.x * E2.z, E1.x * E2.y - E1.y * E2.x);
+						const float Share = std::clamp((std::fabs(Faces.z) / std::max(std::hypot(Faces.x, Faces.y, Faces.z), 1e-6f) - 0.9f) / 0.07f, 0.0f, 1.0f);
+						Lies = Share * Share * (3.0f - 2.0f * Share);
+					}
+				}
 				auto Draw3 = [&](int Ia, int Ib, int Ic)
 				{
 					const Point &A = Laid2[First + static_cast<size_t>(Ia)], &B = Laid2[First + static_cast<size_t>(Ib)], &D = Laid2[First + static_cast<size_t>(Ic)];
@@ -1553,11 +1575,17 @@ int main(int Argc, char** Argv)
 							// (each point once: the edge two triangles share is the first's)
 							if (Wa < 0.0f || Wb < 0.0f || Wd <= 0.0f) { continue; }
 							const size_t At = static_cast<size_t>(Y) * Wide + X;
-							if (Wa / A.W + Wb / B.W + Wd / D.W < C.Deep[At]) { continue; }
+							const float Nears = Wa / A.W + Wb / B.W + Wd / D.W;
+							if (Nears < C.Deep[At]) { continue; }
 							float Paint[4];
 							for (int J = 0; J < 4; ++J) { Paint[J] = (Wa * static_cast<float>(Ca[J]) + Wb * static_cast<float>(Cb[J]) + Wd * static_cast<float>(Cd[J])) / 255.0f; }
 							const float U = Wa * static_cast<float>(Uv[0][0]) + Wb * static_cast<float>(Uv[1][0]) + Wd * static_cast<float>(Uv[2][0]), V = Wa * static_cast<float>(Uv[0][1]) + Wb * static_cast<float>(Uv[1][1]) + Wd * static_cast<float>(Uv[2][1]);
-							const float4 Shows = Kit->Look(U, V, Paint, &Told2[static_cast<size_t>(K) * TheaterFx::Battle::FilmTold]);
+							float4 Shows = Kit->Look(U, V, Paint, &Told2[static_cast<size_t>(K) * TheaterFx::Battle::FilmTold]);
+							if (Soft > 0.0f && C.Deep[At] > 0.0f)
+							{
+								const float Seen = std::clamp((1.0f / C.Deep[At] - 1.0f / Nears) / Soft, 0.0f, 1.0f);
+								Shows.w *= Seen + (1.0f - Seen) * Lies;
+							}
 							C.Light[At] = C.Light[At] * (1.0f - Shows.w) + float3(Shows.x, Shows.y, Shows.z) * Shows.w;
 						}
 					}
