@@ -2012,8 +2012,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const topG = leads.find((x) => x.sub === GROUND_FRONT) ?? leads.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
   // (Three German wars read month by month, 25 December 2026: 27 of 43 cards were headed by one raid on Hamburg, Paris or
   // the Ruhr, and 0.1% of German production was what it had stopped. The first such raid leads; while they go on month
-  // after month they are a row, and a month with no greater news has no lead story. Raids that stop RAID_LEADS or more
-  // of a country's production in the month, wreck a factory, or cost what a division does (some hundred aircraft), lead as before.)
+  // after month any other news with a picture goes before them, and they lead only a month that has nothing else. Raids
+  // that stop RAID_LEADS or more of a country's production in the month, wreck a factory, or cost what a division does
+  // (some hundred aircraft), lead by their weight as before.)
   const smallRaid = (x: Ranked): boolean => {
     if (!x.flew || x.row.picture !== 'factories' || x.weight >= MEN_PER_DIV) return false;
     const { att, report } = x.flew, worked = (y: AirReport): boolean => (y.mission === 'bomb' || y.mission === 'night') && (g.regions[y.region]?.fac ?? 0) > 0 && mine(att ? y.attNat : y.defNat);
@@ -2021,7 +2022,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     return stopped < RAID_LEADS && !now.some((y) => / factory was wrecked /.test(y.result)) && g.airReports.some((y) => y.turn < report.turn && y.turn >= report.turn - 3 && worked(y));
   };
   const air = ranked.filter((x) => x.row.cls === 4 && x.row.picture !== null);
-  const topS = air[0] && smallRaid(air[0]) ? air.find((x) => x.fleet || x.great) : air[0];
+  const topS = air.find((x) => !smallRaid(x)) ?? air[0];
   // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
   const best = topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS;

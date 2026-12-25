@@ -234,25 +234,26 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(rows[0].report).toEqual({ type: 'air', id: g.airReports.find((r) => r.region === rest[1].id)!.id });
   });
   // (Three German wars of 43 months: 27 cards were headed by one raid that had stopped 0.1% of the country's production.)
-  it('a small raid heads the card the first time, and is a row while such raids go on (25 December 2026)', () => {
-    const month = (before: number | null, share: string, more = '', attLost = 5): MonthCard => {
-      const g = game(), city = works(g), result = `The bombing stopped 4% of its output for a month: ${share} of German production.`;
+  it('a small raid heads the card the first time, and leaves the head to other news while such raids go on (25 December 2026)', () => {
+    const lead = (before: number | null, share: string, more = '', attLost = 5, alone = false): string => {
+      const g = game(), city = works(g), [field] = fields(g), result = `The bombing stopped 4% of its output for a month: ${share} of German production.`;
       g.turn = 12;
       if (before !== null) { air(g, city, { mission: 'night', result }); g.airReports[g.airReports.length - 1].turn = g.turn - before; }
       const mark = monthMark(g, ME);
       air(g, city, { mission: 'night', attLost, result: result + more });
-      const c = card(g, mark);
-      expect(at(c, city)).toHaveLength(1);
-      return c;
+      // (A raid on an airfield by fewer aircraft: lighter news.)
+      if (!alone) air(g, field, { attNat: ME, defNat: 'POL', mission: 'airfield', attLost: 1, result: 'The airfield is out of use.' });
+      return card(g, mark).lead!.picture!;
     };
-    expect(month(null, '0.1%').lead).toMatchObject({ kind: 'AIR RAID' });
-    expect(month(4, '0.1%').lead).toMatchObject({ kind: 'AIR RAID' });
-    expect(month(1, '0.1%').lead).toBeNull();
-    expect(month(3, 'less than 0.1%').lead).toBeNull();
-    // What it did, or what it cost, makes it a story again.
-    expect(month(1, '1.4%').lead).toMatchObject({ kind: 'AIR RAID' });
-    expect(month(1, '0.1%', ' A factory was wrecked outright: it earns nothing until engineers rebuild it.').lead).toMatchObject({ kind: 'AIR RAID' });
-    expect(month(1, '0.1%', '', 180).lead).toMatchObject({ kind: 'AIR RAID' });
+    expect(lead(null, '0.1%')).toBe('factories');
+    expect(lead(4, '0.1%')).toBe('factories');
+    expect(lead(1, '0.1%')).toBe('airfield');
+    expect(lead(3, 'less than 0.1%')).toBe('airfield');
+    // What it did, or what it cost, makes it a story again; and it heads a month that has nothing else.
+    expect(lead(1, '1.4%')).toBe('factories');
+    expect(lead(1, '0.1%', ' A factory was wrecked outright: it earns nothing until engineers rebuild it.')).toBe('factories');
+    expect(lead(1, '0.1%', '', 180)).toBe('factories');
+    expect(lead(1, '0.1%', '', 5, true)).toBe('factories');
   });
   it('a sky won and then lost is lost, whoever flew at whom', () => {
     const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
