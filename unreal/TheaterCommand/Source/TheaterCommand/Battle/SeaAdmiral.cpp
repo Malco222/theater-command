@@ -75,9 +75,6 @@ namespace SeaAdmiral
 			const double K = L > 1e-9 ? std::clamp(((Px - Ax) * Dx + (Py - Ay) * Dy) / L, 0.0, 1.0) : 0.0;
 			return std::hypot(Px - Ax - K * Dx, Py - Ay - K * Dy);
 		}
-
-		/** "Battleship 1" at the head of a line, "their Battleship 1" for an enemy. */
-		std::string Hers(const Piece& P, bool bHead) { return P.bMine ? P.Name : (bHead ? "Their " : "their ") + P.Name; }
 	}
 
 	using namespace DeskInside;
@@ -92,6 +89,8 @@ namespace SeaAdmiral
 		default: return bMany ? "destroyers" : "destroyer";
 		}
 	}
+
+	std::string Hers(const Piece& P, bool bHead) { return (P.bMine ? (bHead ? "Our " : "our ") : (bHead ? "Enemy " : "enemy ")) + P.Name; }
 
 	std::string Far(double M)
 	{
@@ -137,6 +136,7 @@ namespace SeaAdmiral
 			Sides[S].Names.clear();
 			for (size_t I = 0; I < Side["fleets"].Count() && I < 12; ++I) Sides[S].Names.push_back(Side["fleets"].At(I).Str(""));
 		}
+		bAdmiral = Field["admiral"].Truth(false);
 		if (Field["wind"].IsNumber()) { bWind = true; WindFrom = Sane(Field["wind"].Num(), 0.0); }
 		Small.X = Small.Y = Large.X = Large.Y = FieldSize / 2.0;
 	}
@@ -242,6 +242,7 @@ namespace SeaAdmiral
 		const Json& Flights = S["strike"];
 		for (Piece& P : Pieces)
 		{
+			if (const Told& O = P.bAsked ? P.Asked : P.Order; O.What == Deed::Attack) { P.Aim = O.Target; P.bAimFleet = O.bFleet; P.AimedAt = T; }
 			P.Order = Told();
 			P.bStrike = false;
 		}
@@ -251,7 +252,7 @@ namespace SeaAdmiral
 				{
 					const Json& O = Orders.Values[I];
 					const std::string& K = O["kind"].Str();
-					P->Order.What = K == "move" ? Deed::Move : K == "attack" ? Deed::Attack : K == "hold" ? Deed::Hold : K == "leave" ? Deed::Leave : K == "rescue" ? Deed::Rescue : Deed::None;
+					P->Order.What = K == "move" ? Deed::Move : K == "attack" ? Deed::Attack : K == "hold" ? Deed::Hold : K == "leave" ? Deed::Leave : K == "rescue" ? Deed::Rescue : K == "broadside" ? Deed::Broadside : Deed::None;
 					P->Order.X = Sane(O["x"].Num(), 0.0);
 					P->Order.Y = Sane(O["y"].Num(), 0.0);
 					P->Order.Target = O["target"].Int(-1);
@@ -267,6 +268,26 @@ namespace SeaAdmiral
 					P->StrikeIn = std::max(0.0, Sane(F["in"].Num(), 0.0));
 					P->StrikeWhy = F["why"].Str("");
 				}
+		for (Piece& P : Pieces)
+		{
+			P.FishIn = P.Bears = -1.0;
+			P.bDodging = false;
+		}
+		if (const Json& Fish = S["fish"]; bAdmiral && Fish.IsObject())
+			for (size_t I = 0; I < Fish.Count(); ++I)
+				if (Piece* P = Find(std::atoi(Fish.Keys[I].c_str())); P && P->bMine && P->Live())
+				{
+					P->FishIn = std::clamp(Sane(Fish.Values[I]["in"].Num(), 0.0), 0.0, 9999.0);
+					P->bDodging = Fish.Values[I]["evading"].Truth();
+				}
+		if (const Json& Guns = S["bears"]; bAdmiral && Guns.IsObject())
+			for (size_t I = 0; I < Guns.Count(); ++I)
+				if (Piece* P = Find(std::atoi(Guns.Keys[I].c_str())); P && P->bMine && Guns.Values[I].IsNumber()) P->Bears = Share(Guns.Values[I].Num());
+		for (Piece& P : Pieces)
+		{
+			P.FishRun = P.FishIn < 0.0 ? 0.0 : std::max(P.FishRun, P.FishIn);
+			if (P.bDodgeAsked && (P.bDodging || P.FishIn < 0.0 || T > P.DodgeAt + 2.0)) P.bDodgeAsked = false;
+		}
 		// An order he gave stands as "ordered" until a view shows it, or shows that the rules have gone on without it.
 		for (Piece& P : Pieces)
 			if (P.bAsked && ((P.Order.What == P.Asked.What && (P.Asked.What != Deed::Attack || P.Order.Target == P.Asked.Target)) || T > P.AskedAt + 2.0 || !P.Heeds())) P.bAsked = false;
@@ -317,20 +338,14 @@ namespace SeaAdmiral
 		Salvos.erase(std::remove_if(Salvos.begin(), Salvos.end(), [this](const Salvo& A) { return A.Until <= T; }), Salvos.end());
 
 		ReadEvents(View["events"]);
+		Watch();
 
 		for (Piece& P : Pieces)
 			if (P.bMine && P.Big() && P.Heeds() && !P.bSaidHard && P.Hull() < 0.35)
 			{
+				// (said across the picture; the news have her quarters: Watch)
 				P.bSaidHard = true;
-				News N;
-				N.Text = P.Name + " is badly hit.";
-				N.Good = -1;
-				N.Weight = 4;
-				N.bPlace = true;
-				N.X = P.PlaceX();
-				N.Y = P.PlaceY();
-				Report(N);
-				SlowDown(P.Name + " is badly hit");
+				SlowDown(Hers(P, true) + " is badly hit");
 			}
 		if (bWasQuiet && !bQuiet && Broken < 0 && !bOver && T > 0.0 && !bSlowedForContact)
 		{
@@ -382,25 +397,34 @@ namespace SeaAdmiral
 			Report(N);
 		};
 
-		if (What == "contact") Tell(0, 2, "The fleets are in range. The guns open fire.");
+		if (What == "contact") Tell(0, 5, "The first salvos! The fleets are in range.");
 		else if (What == "sea:sunk" || What == "sea:burning" || What == "sea:abandon" || What == "sea:surrender")
 		{
 			if (!P) return;
 			const Kind K = X["cls"].IsString() ? KindOf(X["cls"].Text) : P->What;
 			const bool bBurnt = What == "sea:burning", bBig = K == Kind::Battleship || K == Kind::Carrier;
-			const std::string One = KindWord(K, false);
-			std::string Words;
-			if (bHis && P->Ships0 == 1) Words = bBurnt ? P->Name + " is burning and out of the fight." : P->Name + " goes down.";
-			else if (bHis) Words = bBurnt ? "One of our " + std::string(KindWord(K, true)) + " is burning and out of the fight." : "We have lost a " + One + ".";
-			else Words = bBurnt ? "Enemy " + One + " burning and out of the fight." : "Enemy " + One + " sunk!";
-			std::string Key = std::string(bBurnt ? "burnt " : "sunk ") + (bHis ? "h " : "e ") + One;
-			// (his own big ships each by their own name)
-			if (bHis && P->Ships0 == 1) Key += std::to_string(P->Id);
-			Tell(bHis ? -1 : 1, bBig ? 6 : 3, Words, Key);
+			++OutSoFar[bHis ? 0 : 1][bBurnt ? 1 : 0][static_cast<int>(K)];
+			const int Weight = bBig ? 6 : K == Kind::Cruiser ? 5 : 3;
+			if (P->Ships0 == 1)
+			{
+				// A ship by herself by her own name, whose she is said with it: both fleets have a Battleship 4. And whose work it was,
+				// where he had named her.
+				const std::string By = bHis || K == Kind::Destroyer ? std::string() : WhoseWork(*P);
+				std::string Words = Hers(*P, true) + (bBurnt ? " is burning and out of the fight." : bHis ? " is sunk." : " is sunk!");
+				if (!By.empty()) Words = By + (bBurnt ? " knocked out " + Hers(*P, false) + ": she is burning and out of the fight!" : " sank " + Hers(*P, false) + "!");
+				// (the same key as her quarters: what waits to be said of her hull is old news now)
+				Tell(bHis ? -1 : 1, Weight, Words, "hull " + std::to_string(P->Id));
+			}
+			else
+			{
+				// (counted with others of its kind still waiting to be said: Losses has the words)
+				N.Key = std::string(bBurnt ? "burnt " : "sunk ") + (bHis ? "h " : "e ") + KindWord(K, false);
+				Tell(bHis ? -1 : 1, Weight, Losses(N), N.Key);
+			}
 			if (bHis && P->Big())
 			{
 				P->bSaidHard = true;
-				SlowDown(P->Name + (bBurnt ? " is out of the fight" : " is lost"));
+				SlowDown(Hers(*P, true) + (bBurnt ? " is out of the fight" : " is lost"));
 			}
 			if (bBig) Ring("bell");
 		}
@@ -422,34 +446,35 @@ namespace SeaAdmiral
 			// (his own stands in the top line as long as it is so; once a fleet has broken off neither is said)
 			if (!bHis && Broken < 0) Tell(1, 4, "The " + Enemy + " fleet is near breaking off. Press them!", "near");
 		}
-		else if (What == "wavering") { if (P && P->bMine) Tell(-1, 2, P->Name + (P->Ships0 > 1 ? " are wavering." : " is wavering.")); }
-		else if (What == "rallied") { if (P && P->bMine) Tell(1, 1, P->Name + (P->Ships0 > 1 ? " are steady again." : " is steady again.")); }
-		else if (What == "routing") { if (P && P->bMine && Broken != 0) Tell(-1, 3, P->Name + (P->Ships0 > 1 ? " have had enough and break off." : " has had enough and breaks off.")); }
-		else if (What == "gone") { if (P && P->bMine && P->Ships0 > 1) Tell(-1, 4, "All " + std::to_string(P->Ships0) + " ships of " + P->Name + " are lost."); }
-		else if (What == "withdrawn") { if (P && P->bMine && Broken != 0) Tell(-1, 2, P->Name + (P->Ships0 > 1 ? " are out of the fight." : " is out of the fight.")); }
+		else if (What == "wavering") { if (P && P->bMine) Tell(-1, 2, Hers(*P, true) + (P->Ships0 > 1 ? " are wavering." : " is wavering.")); }
+		else if (What == "rallied") { if (P && P->bMine) Tell(1, 1, Hers(*P, true) + (P->Ships0 > 1 ? " are steady again." : " is steady again.")); }
+		else if (What == "routing") { if (P && P->bMine && Broken != 0) Tell(-1, 3, Hers(*P, true) + (P->Ships0 > 1 ? " have had enough and break off." : " has had enough and breaks off.")); }
+		else if (What == "gone") { if (P && P->bMine && P->Ships0 > 1) Tell(-1, 4, "All " + std::to_string(P->Ships0) + " ships of " + Hers(*P, false) + " are lost."); }
+		else if (What == "withdrawn") { if (P && P->bMine && Broken != 0) Tell(-1, 2, Hers(*P, true) + (P->Ships0 > 1 ? " are out of the fight." : " is out of the fight.")); }
 		else if (What == "ability")
 		{
 			if (X["key"].Str("strike") != "strike") return;
 			const Piece* At = Find(X["target"].Int(-1));
 			const int Many = X["count"].Int(0);
 			if (At) { N.bPlace = true; N.X = At->PlaceX(); N.Y = At->PlaceY(); }
-			if (bHis) Tell(0, 3, (Many > 0 ? std::to_string(Many) + " bombers fly off" : std::string("Bombers fly off")) + (At ? " to strike " + Hers(*At, false) + "." : "."));
-			else Tell(-1, 4, "Enemy bombers in the air" + (At && At->bMine ? ": they are after " + At->Name + "." : std::string(".")));
+			if (bHis) Tell(0, 3, (Many > 0 ? std::to_string(Many) + " bombers fly off" : std::string("Bombers fly off")) + (At ? " to strike " + Hers(*At, false) + "." : "."), "air off");
+			else Tell(-1, 4, "Enemy bombers in the air" + (At && At->bMine ? ": they are after " + Hers(*At, false) + "." : std::string(".")), "air on");
 		}
 		else if (What == "sea:strike" || What == "sea:air")
 		{
-			// (the piece named is the one struck; the side is the aircraft's)
+			// (the piece named is the one struck; the side is the aircraft's. What it did to her is no gun's first hit.)
 			if (!P) return;
+			P->StrMet = P->Str;
 			const std::string Who = What == "sea:air" ? "aircraft from the coast" : "bombers";
 			const double Got = X["landed"].Num(1.0), Flown = X["flown"].Num(1.0);
 			const bool bTurned = Flown > 0.0 && Got < 0.34 * Flown;
-			if (bHis) Tell(bTurned ? 0 : 1, 4, "Our " + Who + " attack " + Hers(*P, false) + (bTurned ? ", but few get through." : "."));
-			else Tell(bTurned ? 1 : -1, 4, "Enemy " + Who + " attack " + P->Name + (bTurned ? ". Few get through." : "."));
+			if (bHis) Tell(bTurned ? 0 : 1, 4, "Our " + Who + " attack " + Hers(*P, false) + (bTurned ? ", but few get through." : "."), bTurned ? "" : "air ours");
+			else Tell(bTurned ? 1 : -1, 4, "Enemy " + Who + " attack " + Hers(*P, false) + (bTurned ? ". Few get through." : "."), bTurned ? "" : "air theirs");
 		}
 		else if (What == "sea:torpedo")
 		{
 			const Piece* At = Find(X["target"].Int(-1));
-			if (P && P->bMine) Tell(0, 2, P->Name + (P->Ships0 > 1 ? " fire" : " fires") + " torpedoes" + (At ? " at " + Hers(*At, false) + "." : "."));
+			if (P && P->bMine) Tell(0, 2, Hers(*P, true) + (P->Ships0 > 1 ? " fire" : " fires") + " torpedoes" + (At ? " at " + Hers(*At, false) + "." : "."));
 			else if (At && At->bMine)
 			{
 				Ring("bell");
@@ -459,50 +484,160 @@ namespace SeaAdmiral
 		}
 		else if (What == "sea:torpedoHit")
 		{
-			if (P) Tell(P->bMine ? -1 : 1, 5, P->bMine ? "Torpedo hit on " + P->Name + "!" : "Our torpedoes hit " + Hers(*P, false) + "!");
+			if (P && X["miss"].Truth()) Tell(P->bMine ? 1 : 0, 5, (P->bMine ? "Torpedoes missed " : "Our torpedoes missed ") + Hers(*P, false) + (P->bMine ? "!" : "."));
+			else if (P) Tell(P->bMine ? -1 : 1, 5, P->bMine ? "Torpedo hit on " + Hers(*P, false) + "!" : "Our torpedoes hit " + Hers(*P, false) + "!");
 		}
-		else if (What == "sea:comb") { if (P && P->bMine) Tell(0, 2, P->Name + (P->Ships0 > 1 ? " turn" : " turns") + " away from the torpedoes.", "comb"); }
+		// (where he turns them away himself, `fish` alone says who is turning)
+		else if (What == "sea:comb") { if (P && P->bMine && !bAdmiral) Tell(0, 2, Hers(*P, true) + (P->Ships0 > 1 ? " turn" : " turns") + " away from the torpedoes.", "comb"); }
 	}
 
 	void Desk::Inner::Report(News N)
 	{
 		if (N.Text.empty()) return;
 		N.Born = Now;
-		// (the same words again within a breath are not said twice)
-		for (News& Was : Said)
-			if (Was.Text == N.Text && N.Key.compare(0, 4, "sunk") != 0 && N.Key.compare(0, 5, "burnt") != 0 && Now - Was.Born < 9.0) return;
+		const bool bCounts = N.Key.compare(0, 4, "sunk") == 0 || N.Key.compare(0, 5, "burnt") == 0;
+		if (!bCounts)
+		{
+			// The same words are never said twice: a second strike at the same ship comes "again", a third "once more".
+			for (const News& Was : ToSay)
+				if (Was.Text == N.Text) return;
+			for (const News& Was : Said)
+				if (Was.Text == N.Text && Now - Was.Born < 9.0) return;
+			const auto Told0 = [this](const std::string& Words) { return std::find(SaidEver.begin(), SaidEver.end(), Words) != SaidEver.end(); };
+			if (Told0(N.Text))
+			{
+				const char End = N.Text.back();
+				const std::string Stem = N.Text.substr(0, N.Text.size() - 1);
+				if (Stem.size() >= 6 && Stem.compare(Stem.size() - 6, 6, " again") == 0) return;
+				N.Text = Stem + " again" + End;
+				if (Told0(N.Text)) N.Text = Stem + " once more" + End;
+				if (Told0(N.Text)) return;
+				for (const News& Was : ToSay)
+					if (Was.Text == N.Text) return;
+			}
+		}
 		if (!N.Key.empty())
-			for (size_t I = 0; I < Said.size(); ++I)
-				if (Said[I].Key == N.Key && Now - Said[I].Born < 9.0)
+			for (News& Was : ToSay)
+				if (Was.Key == N.Key)
 				{
-					News Was = Said[I];
-					Said.erase(Said.begin() + static_cast<std::ptrdiff_t>(I));
-					Was.Count += 1;
-					Was.Born = Now;
-					Was.bPlace = N.bPlace;
-					Was.X = N.X;
-					Was.Y = N.Y;
-					// "sunk e destroyer": those of a kind lost within a breath are counted, not listed.
-					const size_t Cut0 = Was.Key.rfind(' ');
-					const std::string One = Cut0 == std::string::npos ? std::string() : Was.Key.substr(Cut0 + 1), Many = std::to_string(Was.Count) + " ";
-					if (Was.Key.compare(0, 7, "sunk h ") == 0) Was.Text = "We have lost " + Many + One + "s.";
-					else if (Was.Key.compare(0, 7, "sunk e ") == 0) Was.Text = Many + "enemy " + One + "s sunk!";
-					else if (Was.Key.compare(0, 8, "burnt h ") == 0) Was.Text = Many + "of our " + One + "s are burning and out of the fight.";
-					else if (Was.Key.compare(0, 8, "burnt e ") == 0) Was.Text = Many + "enemy " + One + "s burning and out of the fight.";
-					else Was.Text = N.Text;
-					Said.insert(Said.begin(), std::move(Was));
+					if (bCounts) N.Count = Was.Count + 1;
+					N.Weight = std::max(N.Weight, Was.Weight);
+					if (bCounts) N.Text = Losses(N);
+					else if (N.Key.compare(0, 4, "air ") == 0)
+					{
+						// (three carriers' aircraft come in together: one line, not three)
+						N.First = Was.First.empty() ? Was.Text.substr(0, Was.Text.size() - 1) : Was.First;
+						N.Count = Was.Count + 1;
+						N.Text = N.First + (N.Count > 2 ? " and " + std::to_string(N.Count - 1) + " more ships." : std::string(" and one more ship."));
+					}
+					Was = std::move(N);
 					return;
 				}
-		if (Said.size() >= 3)
+		if (ToSay.size() >= 24) ToSay.erase(std::min_element(ToSay.begin(), ToSay.end(), [](const News& A, const News& B) { return A.Weight < B.Weight; }));
+		ToSay.push_back(std::move(N));
+	}
+
+	/** "We have lost a destroyer.", "2 more enemy destroyers sunk: 5 so far!": those of a kind lost within a breath are counted, not
+	 * listed, and a line is never word for word the one before. */
+	std::string Desk::Inner::Losses(const News& N) const
+	{
+		const bool bBurnt = N.Key.compare(0, 5, "burnt") == 0, bHis = N.Key.find(" h ") != std::string::npos, bMany = N.Count > 1;
+		const std::string One = N.Key.substr(N.Key.rfind(' ') + 1);
+		const Kind K = One == "battleship" ? Kind::Battleship : One == "carrier" ? Kind::Carrier : One == "cruiser" ? Kind::Cruiser : Kind::Destroyer;
+		const int All = std::max(N.Count, OutSoFar[bHis ? 0 : 1][bBurnt ? 1 : 0][static_cast<int>(K)]);
+		const bool bMore = All > N.Count;
+		const std::string Many = std::to_string(N.Count) + (bMore ? " more " : " "), Word = KindWord(K, bMany);
+		const std::string SoFar = bMore ? ": " + std::to_string(All) + " so far" : std::string();
+		if (bBurnt)
 		{
-			// Never a flood: the least of the three gives way, and a small word waits for no great one.
-			size_t Least = 0;
-			for (size_t I = 1; I < Said.size(); ++I)
-				if (Said[I].Weight - (Now - Said[I].Born) * 0.5 <= Said[Least].Weight - (Now - Said[Least].Born) * 0.5) Least = I;
-			if (Said[Least].Weight - (Now - Said[Least].Born) * 0.5 > N.Weight) return;
-			Said.erase(Said.begin() + static_cast<std::ptrdiff_t>(Least));
+			const std::string Who = bHis ? (bMany ? Many + "of our " : bMore ? std::string("Another of our ") : std::string("One of our ")) + KindWord(K, true) : (bMany ? Many + "enemy " : bMore ? std::string("Another enemy ") : std::string("An enemy ")) + Word;
+			return Who + (bMany ? " are" : " is") + " burning and out of the fight" + SoFar + ".";
 		}
-		Said.insert(Said.begin(), std::move(N));
+		if (bHis) return "We have lost " + (bMany ? Many : bMore ? std::string("another ") : std::string("a ")) + Word + SoFar + ".";
+		return (bMany ? Many + "enemy " : bMore ? std::string("Another enemy ") : std::string("Enemy ")) + Word + " sunk" + SoFar + "!";
+	}
+
+	std::string Desk::Inner::WhoseWork(const Piece& E) const
+	{
+		const Piece* Best = nullptr;
+		int Many = 0;
+		for (const Piece& P : Pieces)
+		{
+			// (the rules drop the order with the ship: what he had last told her, a few seconds since)
+			if (!P.bMine || P.Aim != E.Id || T - P.AimedAt > 4.0 || !P.Live()) continue;
+			if (P.bAimFleet) return "Your fleet";
+			++Many;
+			if (!Best || static_cast<int>(P.What) < static_cast<int>(Best->What)) Best = &P;
+		}
+		return !Best ? std::string() : Many > 1 ? std::string("Your ships") : Hers(*Best, true);
+	}
+
+	void Desk::Inner::Watch()
+	{
+		if (bQuiet || Broken >= 0 || bOver) return;
+		const auto Of = [this](const Piece& P, int Good, int Weight, std::string Words, std::string Key = std::string())
+		{
+			News N;
+			N.Good = Good;
+			N.Weight = Weight;
+			N.Text = std::move(Words);
+			N.Key = std::move(Key);
+			N.bPlace = true;
+			N.X = P.PlaceX();
+			N.Y = P.PlaceY();
+			Report(N);
+		};
+		for (Piece& P : Pieces)
+		{
+			const int S = P.bMine ? 0 : 1, Good = P.bMine ? -1 : 1;
+			if (P.StrMet < 0.0) P.StrMet = P.Str;
+			if (!P.Live() || !P.bSeen) continue;
+			if (P.What == Kind::Battleship && P.Foe >= 0 && !bBigGuns[S])
+			{
+				bBigGuns[S] = true;
+				Of(P, 0, 3, CountOf(P.bMine, Kind::Battleship, false) > 1 ? (P.bMine ? "Our battleships open fire." : "The enemy's battleships open fire.") : Hers(P, true) + " opens fire.");
+			}
+			// The first shell home on either side: the rules wear a hull away bit by bit, so it is told when one can be seen.
+			if (!bFirstHit[S] && (P.StrMet - P.Str) * P.Ships0 >= 0.03)
+			{
+				bFirstHit[S] = true;
+				Of(P, Good, 4, P.bMine ? "First hit on us: " + Hers(P, false) + (P.Ships0 > 1 ? " are struck." : " is struck.") : "First hit! Our guns strike " + Hers(P, false) + ".");
+			}
+			if (P.What == Kind::Destroyer || P.Ships0 != 1) continue;
+			// Three quarters of her hull left, half, a quarter: each once, and only the last of them where two fall together.
+			const double Hull0 = P.Hull();
+			const int Now0 = Hull0 <= 0.0 ? 0 : Hull0 < 0.25 ? 1 : Hull0 < 0.5 ? 2 : Hull0 < 0.75 ? 3 : 4;
+			if (Now0 >= P.Quarter) continue;
+			P.Quarter = Now0;
+			if (Now0 == 0) continue;
+			static const char* const Words[3] = { " is nearly finished: hull ", " is badly damaged: hull ", " is damaged: hull " };
+			const bool bNamed = !P.bMine && P.Id == Marked;
+			Of(P, Good, (P.Big() ? 6 : 4) - Now0 + (bNamed ? 1 : 0), Hers(P, true) + Words[Now0 - 1] + Percent(Hull0) + ".", "hull " + std::to_string(P.Id));
+		}
+	}
+
+	void Desk::Inner::Utter()
+	{
+		using namespace Pressroom;
+		// (what waited too long is no news any more; of great things a little longer)
+		ToSay.erase(std::remove_if(ToSay.begin(), ToSay.end(), [this](const News& N) { return Now - N.Born > (N.Weight <= 4 ? 13.0 : 22.0); }), ToSay.end());
+		if (ToSay.empty()) return;
+		const auto Next = std::max_element(ToSay.begin(), ToSay.end(), [](const News& A, const News& B) { return A.Weight < B.Weight; });
+		if (Next->Weight < AtOnce && Now - SaidAt < (Next->Weight <= Slight ? EverySlight : Every)) return;
+		// (lines that came together were told as one only now: the next wave at the same ships comes "again" too)
+		if (Next->Count > 1 && Next->Key.compare(0, 4, "air ") == 0)
+		{
+			const std::string Stem = Next->Text.substr(0, Next->Text.size() - 1);
+			for (const char* const More : { "", " again.", " once more." })
+				if (*More == 0 || std::find(SaidEver.begin(), SaidEver.end(), Next->Text) != SaidEver.end()) Next->Text = Stem + (*More ? More : ".");
+			if (std::find(SaidEver.begin(), SaidEver.end(), Next->Text) != SaidEver.end()) { ToSay.erase(Next); return; }
+		}
+		SaidAt = Now;
+		Next->Born = Now;
+		if (SaidEver.size() < 1000) SaidEver.push_back(Next->Text);
+		Said.insert(Said.begin(), std::move(*Next));
+		ToSay.erase(Next);
+		if (Said.size() > 3) Said.pop_back();
 	}
 
 	void Desk::Inner::Say(const std::string& Words, double For)
@@ -541,6 +676,35 @@ namespace SeaAdmiral
 			for (const Piece& P : Pieces)
 				if (P.bMine && static_cast<int>(P.What) == K) Ids.push_back(P.Id);
 		return Ids;
+	}
+
+	bool Desk::Inner::Crowded() const
+	{
+		// (counted with those lost: the tray does not change its ways in the middle of a battle)
+		return std::count_if(Pieces.begin(), Pieces.end(), [](const Piece& P) { return P.bMine; }) >= CrowdFrom;
+	}
+
+	void Desk::Inner::LookAtThem(const std::vector<int>& Ids)
+	{
+		if (Ids.empty()) return;
+		double X = 0.0, Y = 0.0;
+		for (const int Id : Ids) { X += Find(Id)->PlaceX(); Y += Find(Id)->PlaceY(); }
+		LookAt(X / static_cast<double>(Ids.size()), Y / static_cast<double>(Ids.size()));
+	}
+
+	void Desk::Inner::TakeKind(int K, bool bAdd)
+	{
+		std::vector<int> Us;
+		for (const Piece& P : Pieces)
+			if (P.bMine && P.Heeds() && static_cast<int>(P.What) == K) Us.push_back(P.Id);
+		if (Us.empty()) { Say(std::string("None of our ") + KindWord(static_cast<Kind>(std::clamp(K, 0, 3)), true) + " answers any more."); return; }
+		const bool bTwice = LastDigit == 10 + K && Now - LastDigitAt < 0.6, bAll = Hand.size() == Us.size() && std::all_of(Us.begin(), Us.end(), [this](int Id) { return InHand(Id); });
+		LastDigit = 10 + K;
+		LastDigitAt = Now;
+		if (bTwice && !bAdd) { LookAtThem(Us); return; }
+		if (TrayOpen == K && bAll && !bAdd) { TrayOpen = -1; Ring("click"); return; }
+		Gather(Us, bAdd);
+		if (!bAdd) { TrayOpen = K; TrayFrom = 0; }
 	}
 
 	/** Those lost, gone home or out of hand leave it by themselves. */
@@ -598,7 +762,7 @@ namespace SeaAdmiral
 		if (!P || !P->bMine) return;
 		if (!P->Heeds())
 		{
-			Say(P->State == Being::Gone ? P->Name + " is lost." : P->State == Being::Withdrawn ? P->Name + " has left the fight." : P->Name + " is breaking off and no longer answers.");
+			Say(Hers(*P, true) + (P->State == Being::Gone ? " is lost." : P->State == Being::Withdrawn ? " has left the fight." : " is breaking off and no longer answers."));
 			return;
 		}
 		if (bAdd && InHand(Id))
@@ -641,7 +805,11 @@ namespace SeaAdmiral
 		const int N = static_cast<int>(All.size());
 		const int Id = All[static_cast<size_t>(((At0 + By) % N + N) % N)];
 		Gather({ Id }, false);
-		if (const Piece* P = Find(Id); P && P->bShown && !P->bOn && Eye == View::Fleet) LookAt(P->PlaceX(), P->PlaceY());
+		if (const Piece* P = Find(Id))
+		{
+			TrayOpen = static_cast<int>(P->What);
+			if (P->bShown && !P->bOn && Eye == View::Fleet) LookAt(P->PlaceX(), P->PlaceY());
+		}
 	}
 
 	int Desk::Inner::CountOf(bool bMine, Kind K, bool bLiveOnly) const
@@ -655,13 +823,16 @@ namespace SeaAdmiral
 	/** The enemy he means: the one under the pointer, else the one he has marked. */
 	int Desk::Inner::Foe() const
 	{
-		if (bPointer && Asking == Question::None && !bEnded)
-		{
-			const Found F = At(Mx, My);
-			if (F.What == Under::Ship)
-				if (const Piece* P = Find(F.Piece); P && !P->bMine) return P->Id;
-		}
-		return Marked;
+		const int Id = FoeAtPointer();
+		return Id >= 0 ? Id : Marked;
+	}
+
+	int Desk::Inner::FoeAtPointer() const
+	{
+		if (!bPointer || Asking != Question::None || bEnded) return -1;
+		const Found F = At(Mx, My);
+		const Piece* P = F.What == Under::Ship ? Find(F.Piece) : nullptr;
+		return P && !P->bMine ? P->Id : -1;
 	}
 
 	// ---- His orders ----------------------------------------------------------------------------------------------------------
@@ -743,7 +914,7 @@ namespace SeaAdmiral
 		Learn(1);
 		if (Us.size() == 1)
 			if (const Piece* P = Find(Us.front()); P->What == Kind::Carrier && P->bStrike && !P->bStrikeReady)
-				Say(P->Name + " strikes as soon as her aircraft are ready.");
+				Say(Hers(*P, true) + " strikes as soon as her aircraft are ready.");
 	}
 
 	/** Whether a point is his own sea while he chases a beaten enemy: an order to steer there ends the battle (sim.ts ownSea). */
@@ -872,6 +1043,61 @@ namespace SeaAdmiral
 		Learn(1);
 	}
 
+	void Desk::Inner::SideOn()
+	{
+		// (in the chase their backs are to him, and the rules take any standing order for home or a halt as letting them go)
+		if (Chasing()) { Say("They are running for home: right-click one of them to go after her."); return; }
+		std::vector<int> Us = Heeding(Hand);
+		if (Us.empty())
+		{
+			Say(Broken == 0 ? "Your fleet is already breaking off." : "Pick your ships first, then B turns them side-on to the enemy, so that every gun can fire.", 4.5);
+			return;
+		}
+		Us.erase(std::remove_if(Us.begin(), Us.end(), [this](int Id) { return Find(Id)->What == Kind::Carrier; }), Us.end());
+		if (Us.empty()) { Say("A carrier has no big guns: she is best kept away from the enemy."); return; }
+		std::vector<int> Rest;
+		for (const int Id : Us)
+			if (const Piece* P = Find(Id); (P->bAsked ? P->Asked : P->Order).What != Deed::Broadside) Rest.push_back(Id);
+		if (Rest.empty()) { Say("They have that order already: side-on to the enemy, every gun firing."); return; }
+		Sent S;
+		S.What.What = Deed::Broadside;
+		S.Units = Rest;
+		Send("{\"do\":\"sea:broadside\",\"units\":" + Units(Rest) + "}", S);
+		Ring("stamp");
+		Learn(1);
+		Learn(TipSide);
+		Say(Rest.size() == 1 ? Hers(*Find(Rest.front()), true) + (Find(Rest.front())->Ships0 > 1 ? " turn" : " turns") + " side-on to the enemy." : "They turn side-on to the enemy.", 2.4);
+	}
+
+	void Desk::Inner::Dodge()
+	{
+		// Those in hand with torpedoes at them; where none of those in hand has any, every ship of his that has: the line that
+		// cries them offers this key, so it must do what the line says whatever he holds.
+		std::vector<int> Us, All;
+		bool bDeaf = false;
+		for (const Piece& P : Pieces)
+			if (P.bMine && P.Live() && P.FishIn >= 0.0)
+			{
+				if (!P.Heeds()) { bDeaf = true; continue; }
+				All.push_back(P.Id);
+				if (InHand(P.Id)) Us.push_back(P.Id);
+			}
+		if (Us.empty()) Us = All;
+		if (Us.empty()) { Say(bDeaf ? "The ships they run at are breaking off and no longer answer." : "No torpedoes are running at your ships."); return; }
+		std::vector<int> Go;
+		for (const int Id : Us)
+			if (const Piece* P = Find(Id); !P->bDodging && !P->bDodgeAsked) Go.push_back(Id);
+		if (Go.empty()) { Say(Us.size() > 1 ? "They are turning away already." : Hers(*Find(Us.front()), true) + " is turning away already."); return; }
+		Sent S;
+		S.Units = Go;
+		S.bDodge = true;
+		Send("{\"do\":\"sea:evade\",\"units\":" + Units(Go) + "}", S);
+		for (const int Id : Go)
+			if (Piece* P = Find(Id)) { P->bDodgeAsked = true; P->DodgeAt = T; }
+		Ring("stamp");
+		Learn(TipDodge);
+	}
+
 	void Desk::Inner::MainEffort(int Target)
 	{
 		Armed = Wanted::None;
@@ -881,7 +1107,7 @@ namespace SeaAdmiral
 		if (!E || E->bMine || !E->Live())
 		{
 			Armed = Wanted::Main;
-			Say("MAIN EFFORT: click the enemy ship your whole fleet should go for.", 8.0);
+			Say(bAdmiral ? "MAIN EFFORT: click the enemy ship all your big guns should fire on." : "MAIN EFFORT: click the enemy ship your whole fleet should go for.", 8.0);
 			return;
 		}
 		Marked = Target;
@@ -901,7 +1127,8 @@ namespace SeaAdmiral
 		Send("{\"do\":\"attack\",\"units\":" + Units(Us) + ",\"target\":" + std::to_string(Target) + "}", S);
 		Ring("stamp");
 		Learn(1);
-		Say("The whole fleet goes for " + Hers(*E, false) + ".");
+		if (bAdmiral) Learn(TipFocus);
+		Say(bAdmiral ? "Every battleship and cruiser in reach fires on " + Hers(*E, false) + "." : "The whole fleet goes for " + Hers(*E, false) + ".", bAdmiral ? 4.5 : 3.6);
 	}
 
 	void Desk::Inner::Strike(int Target)
@@ -952,7 +1179,7 @@ namespace SeaAdmiral
 			const Piece* P = Find(Id);
 			const Told& O = P->bAsked ? P->Asked : P->Order;
 			const int In0 = static_cast<int>(std::ceil(P->StrikeIn / 60.0));
-			if (Slow.empty() || In0 < Soonest) { Soonest = In0; Slow = P->Name; }
+			if (Slow.empty() || In0 < Soonest) { Soonest = In0; Slow = Hers(*P, true); }
 			if (O.What == Deed::Attack && O.Target == Target && !O.bFleet) continue;
 			S.Units = { Id };
 			Send("{\"do\":\"attack\",\"units\":[" + std::to_string(Id) + "],\"target\":" + std::to_string(Target) + "}", S);
@@ -1149,9 +1376,60 @@ namespace SeaAdmiral
 		if (Tip == Which) { Tip = -1; TipRest = Now + 1.2; }
 	}
 
+	std::string Desk::Inner::KeyOf(Kind K) const
+	{
+		int Number = 0;
+		for (const Piece& P : Pieces)
+			if (P.bMine && P.What == K && P.Heeds())
+			{
+				if (P.Group == 0 || (Number && P.Group != Number)) return std::string();
+				Number = P.Group;
+			}
+		return Number ? std::to_string(Number) : std::string();
+	}
+
+	bool Desk::Inner::TipDue(int Which)
+	{
+		if (Learnt[Which] || TipSpent[Which] >= 2 || Now < TipAgain[Which] || bWaiting || Broken >= 0) return false;
+		if (Which == TipDodge)
+			return std::any_of(Pieces.begin(), Pieces.end(), [](const Piece& P) { return P.bMine && P.Heeds() && P.FishIn >= 0.0 && !P.bDodging && !P.bDodgeAsked; });
+		if (Which == TipSide)
+		{
+			// (two minutes before the first gun: a big ship takes most of one to come round)
+			if (bQuiet && Tip != Which && (Minutes < 1 || Minutes > 2)) return false;
+			return std::any_of(Pieces.begin(), Pieces.end(), [](const Piece& P) { return P.bMine && P.Heeds() && P.What != Kind::Carrier && (P.bAsked ? P.Asked : P.Order).What != Deed::Broadside; });
+		}
+		// The worst hurt of the enemy's big ships that a battleship or a cruiser of his can reach. The one spoken of stays the one.
+		const auto Fits = [this](const Piece& E)
+		{
+			if (E.bMine || !E.Heeds() || !E.bSeen || E.What == Kind::Destroyer || E.Hull() >= HurtHull) return false;
+			return std::any_of(Pieces.begin(), Pieces.end(), [&E](const Piece& P)
+				{ return P.bMine && P.Heeds() && (P.What == Kind::Battleship || P.What == Kind::Cruiser) && std::hypot(P.X - E.X, P.Y - E.Y) < Rule::Reach[static_cast<int>(P.What)]; });
+		};
+		if (const Piece* E = Tip == Which ? Find(TipFoe) : nullptr; E && Fits(*E)) return true;
+		const Piece* Worst = nullptr;
+		for (const Piece& E : Pieces)
+			if (Fits(E) && (!Worst || E.Hull() < Worst->Hull())) Worst = &E;
+		TipFoe = Worst ? Worst->Id : -1;
+		return Worst != nullptr;
+	}
+
 	void Desk::Inner::KeepTips()
 	{
 		if (bEnded || bOver || !bBegun || Eye != View::Fleet) { Tip = -1; return; }
+		if (bAdmiral)
+		{
+			if (Tip >= 0 && Now - TipAt > 30.0) { ++TipSpent[Tip]; TipAgain[Tip] = Now + 40.0; Tip = -1; }
+			// The most pressing first; torpedoes break in on whatever stands there and wait for nothing.
+			int Want = -1;
+			for (const int Which : { TipDodge, TipFocus, TipSide })
+				if (Want < 0 && TipDue(Which)) Want = Which;
+			if (Want != TipDodge && Tip >= 0 && TipDue(Tip)) Want = Tip;
+			if (Want == Tip || (Want >= 0 && Want != TipDodge && Now < TipRest)) return;
+			Tip = Want;
+			TipAt = Now;
+			return;
+		}
 		// One at a time, and none stands for ever: after half a minute it gives way, and comes again later.
 		if (Tip >= 0 && Now - TipAt > 30.0) { TipRest = Now + 40.0; Tip = -1; }
 		if (Tip >= 0 || Now < TipRest) return;
@@ -1173,6 +1451,25 @@ namespace SeaAdmiral
 		case 2: return "Space stops and starts the battle. - and + change how fast it runs.";
 		case 3: return "O opens the plot: the whole battle from above. Orders work there too.";
 		case 4: return "C watches the battle as a film. C again brings you back.";
+		case TipSide:
+		{
+			const bool bGuns = std::any_of(Hand.begin(), Hand.end(), [this](int Id) { const Piece* P = Find(Id); return P && P->What != Kind::Carrier; });
+			const std::string Head = bQuiet ? "Nearly in range. " : "";
+			if (bGuns) return Head + "Press B: your ships turn side-on to the enemy, so that every gun can fire.";
+			for (const Kind K : { Kind::Battleship, Kind::Cruiser, Kind::Destroyer })
+				if (const int N = CountOf(true, K, true); N > 0)
+				{
+					const std::string Key0 = KeyOf(K), Who = KindWord(K, N > 1);
+					return Head + (Key0.empty() ? "Pick your " + Who + ", then press B" : "Press " + Key0 + " to pick your " + Who + ", then B") + (N > 1 ? ": they turn" : ": she turns") + " side-on to the enemy, so that every gun can fire.";
+				}
+			return std::string();
+		}
+		case TipFocus:
+		{
+			const Piece* E = Find(TipFoe);
+			return E ? Hers(*E, true) + " is badly hurt. Press F: every big gun in reach fires on her, and she is out of the fight sooner." : std::string();
+		}
+		case TipDodge: return "Press T: the ships in danger turn away at full speed. They fire less until the torpedoes are past, then go on as before.";
 		default: return std::string();
 		}
 	}
@@ -1277,36 +1574,73 @@ namespace SeaAdmiral
 			for (const Painted& M : Marks)
 			{
 				if (!M.bPlot) continue;
-				const double D = std::hypot(X - M.At.X - M.At.W / 2.0, Y - M.At.Y - M.At.H / 2.0) - (bBig ? M.At.W * 0.3 : 0.0);
+				const Piece* P = Armed != Wanted::None ? Find(M.Piece) : nullptr;
+				// (he is to name an enemy: one beside his own ship is the one he means)
+				const double D = (P && P->bMine ? 6.0 : 0.0) + std::hypot(X - M.At.X - M.At.W / 2.0, Y - M.At.Y - M.At.H / 2.0) - (bBig ? M.At.W * 0.3 : 0.0);
 				if (D < Best) { Best = D; F.What = Under::Ship; F.Piece = M.Piece; }
 			}
 			return F;
 		}
 		if (Through.SeaUnder && W > 0.0 && H > 0.0) F.bBoard = Through.SeaUnder(X / W, Y / H, F.X, F.Y) && std::isfinite(F.X) && std::isfinite(F.Y);
-		for (size_t I = Marks.size(); I-- > 0;)
-			if (!Marks[I].bPlot && Marks[I].At.Has(X, Y))
+		if (StillOver(X, Y)) { F.What = Under::Ship; F.Piece = Over.Piece; F.bFleet = Over.bFleet; return F; }
+		// While he is to name an enemy (STRIKE, FIRE) his own ships are looked through: the enemy on the horizon stands
+		// behind them, and behind their names. Only where no enemy is there is it his own ship after all.
+		for (const bool bFoes : { true, false })
+		{
+			if (bFoes && Armed == Wanted::None) continue;
+			for (size_t I = Marks.size(); I-- > 0;)
 			{
+				if (Marks[I].bPlot || !Marks[I].At.Has(X, Y)) continue;
+				if (const Piece* P = Find(Marks[I].Piece); bFoes && !Marks[I].bCard && P && P->bMine) continue;
 				F.What = Under::Ship;
 				F.Piece = Marks[I].Piece;
 				F.bCard = Marks[I].bCard;
+				F.bFleet = Marks[I].bFleet;
 				return F;
 			}
+			for (const Zone& Z : Plates)
+				if (Z.Has(X, Y)) { F.What = Under::Plate; return F; }
+			if (HullAt(X, Y, bFoes, F.Piece)) { F.What = Under::Ship; return F; }
+		}
+		if (F.bBoard) F.What = Under::Sea;
+		return F;
+	}
+
+	bool Desk::Inner::StillOver(double X, double Y) const
+	{
+		// A name grows as she is pointed at and may slide aside for its neighbours, out from under a pointer at rest. Were
+		// she let go then, the names of two ships side by side would change places without end: she stays the one he points
+		// at till he moves, or till she herself has gone from there.
+		if (Over.What != Under::Ship || Over.bCard || Over.bPlot || std::hypot(X - RestX, Y - RestY) > 2.0) return false;
+		const Piece* P = Find(Over.Piece);
+		if (!P || !P->bShown || P->State == Being::Gone || (P->bMine && Armed != Wanted::None)) return false;
 		for (const Zone& Z : Plates)
-			if (Z.Has(X, Y)) { F.What = Under::Plate; return F; }
+			if (Z.Has(X, Y)) return false;
+		bool bNear = false;
+		for (const Painted& M : Marks)
+		{
+			if (M.bCard && M.At.Has(X, Y)) return false;
+			bNear = bNear || (!M.bCard && !M.bPlot && M.Piece == P->Id && Zone{ M.At.X - 40.0, M.At.Y - 40.0, M.At.W + 80.0, M.At.H + 80.0 }.Has(X, Y));
+		}
+		return bNear;
+	}
+
+	bool Desk::Inner::HullAt(double X, double Y, bool bFoes, int& Id) const
+	{
 		// Her hull: from her bow to her column's last ship, from the water to her masthead.
 		double Best = 12.0;
+		bool bAny = false;
 		for (const Piece& P : Pieces)
 		{
-			if (!P.bShown || !P.bAhead || !P.bSeen || P.State == Being::Gone) continue;
+			if (!P.bShown || !P.bAhead || !P.bSeen || P.State == Being::Gone || (bFoes && P.bMine)) continue;
 			const double Bx = P.BowU * W, By = P.BowV * H, Ex = P.EndU * W, Ey = P.EndV * H, Rise = std::max(0.0, (P.V - P.TopV) * H);
 			double D = Off(X, Y, Bx, By, Ex, Ey);
 			if (X > std::min(Bx, Ex) - 3.0 && X < std::max(Bx, Ex) + 3.0 && Y < std::max(By, Ey) + 3.0 && Y > std::min(By, Ey) - Rise) D = std::min(D, 1.0 + 4.0 * D / (D + Rise + 1.0));
 			// (two in one place: the nearer to the eye)
 			D += std::min(4.0, P.Deep / 6000.0);
-			if (D < Best) { Best = D; F.What = Under::Ship; F.Piece = P.Id; }
+			if (D < Best) { Best = D; bAny = true; Id = P.Id; }
 		}
-		if (F.What == Under::Nothing && F.bBoard) F.What = Under::Sea;
-		return F;
+		return bAny;
 	}
 
 	int Desk::Inner::MinutesTo(const Piece& P, const Piece& E, double& M) const
@@ -1328,13 +1662,15 @@ namespace SeaAdmiral
 		if (P.State == Being::Gone) return "lost";
 		if (P.State == Being::Withdrawn) return "out of the fight";
 		if (P.State == Being::Routing) return "breaking off";
+		if (P.bDodging || P.bDodgeAsked) return "turning away from torpedoes";
 		const Told& O = P.bAsked ? P.Asked : P.Order;
 		const Piece* E = O.What == Deed::Attack ? Find(O.Target) : nullptr;
 		switch (O.What)
 		{
+		case Deed::Broadside: return "side-on to the enemy";
 		case Deed::Move: return "steering";
 		case Deed::Attack: return !E ? "engaging" : P.What == Kind::Carrier ? "striking " + Hers(*E, false) : (O.bFleet ? "main effort: " : "engaging ") + Hers(*E, false);
-		case Deed::Hold: return "holding";
+		case Deed::Hold: return bAdmiral ? "holding her place" : "holding";
 		case Deed::Leave: return "breaking off";
 		case Deed::Rescue: return "picking up survivors";
 		default: break;
@@ -1348,12 +1684,22 @@ namespace SeaAdmiral
 		if (F.What == Under::Button)
 		{
 			const std::string& B = F.Button;
-			if (B == "hold") return "Hold: stop where they are and keep firing";
+			if (B == "rope")
+			{
+				const std::string Them = Sides[1].Adj.empty() ? std::string("the enemy's fleet") : "the " + Sides[1].Adj + " fleet";
+				if (Broken == 0) return "Our fleet has had enough, and is breaking off";
+				if (Broken == 1) return "They have had enough: " + Them + " has broken off";
+				if (Near[0] < 0.005 && Near[1] < 0.005) return "A fleet that is hurt enough breaks off, and the sea is the other's. Nobody is hurt yet";
+				return "Hurt enough to break off: our fleet " + Percent(Near[0]) + " of the way, " + Them + " " + Percent(Near[1]);
+			}
+			if (B == "broadside") return "Broadside: turn side-on to the enemy, so that every gun can fire";
+			if (B == "evade") return "Turn away from the torpedoes at full speed. She fires less while she turns";
+			if (B == "hold") return bAdmiral ? "Hold: keep their place, side-on to the enemy, and go on firing" : "Hold: stop where they are and keep firing";
 			if (B == "breakoff") return "Break off: the ships in hand leave the fight for home";
 			if (B == "allbreak") return Chasing() ? "End the chase: the sea is yours" : "Break off with the whole fleet: the sea is theirs. Asks first";
 			if (B == "full") return "Full speed, and back to cruising";
-			if (B == "main") return "Main effort: the whole fleet goes for one enemy";
-			if (B == "strike") return "Send the carrier's bombers at an enemy";
+			if (B == "main") return bAdmiral ? "Main effort: every battleship and cruiser in reach fires on one enemy" : "Main effort: the whole fleet goes for one enemy";
+			if (B == "strike") return "Say which enemy the carrier's bombers go for. They fly by themselves whenever they are ready";
 			if (B == "lock") return "Lock on: the view follows her";
 			if (B == "ride") return "Ride with her, close by her side";
 			if (B == "film") return "Watch it as a film. C or Esc brings you back";
@@ -1361,6 +1707,18 @@ namespace SeaAdmiral
 			if (B == "plot") return "The plot, large: the whole battle from above";
 			if (B == "fold") return bFolded ? "Open the small plot" : "Fold the small plot away";
 			if (B == "pause") return bHeld ? "Go on" : "Pause";
+			if (B.compare(0, 6, "group:") == 0 && B.size() == 7)
+			{
+				const int K = std::clamp(B[6] - '0', 0, 3);
+				double Worst = 2.0;
+				for (const Piece& P : Pieces)
+					if (P.bMine && P.Live() && static_cast<int>(P.What) == K) Worst = std::min(Worst, P.Hull());
+				const std::string Who = KindWord(static_cast<Kind>(K), CountOf(true, static_cast<Kind>(K), false) != 1);
+				if (Worst > 1.5) return "Our " + Who + (Who.back() == 's' ? " are lost" : " is lost");
+				if (Who.back() != 's') return "Our " + Who + ": hull " + Percent(Worst) + (TrayOpen == K ? ". Click: put her card away" : ". Click: pick her");
+				return "Our " + Who + ": " + std::to_string(CountOf(true, static_cast<Kind>(K), true)) + " of " + std::to_string(CountOf(true, static_cast<Kind>(K), false)) + " left, the worst hull " + Percent(Worst)
+					+ (TrayOpen == K ? ". Click: put their cards away" : ". Click: pick them all, and see each");
+			}
 			if (B.compare(0, 5, "news:") == 0) return "Click to look there";
 			if (B.compare(0, 5, "look:") == 0) return "Click to look there";
 			return std::string();
@@ -1372,8 +1730,9 @@ namespace SeaAdmiral
 		const char* const Dot = "  \xC2\xB7  ";
 		if (P->bMine)
 		{
-			std::string S = P->Called + Dot + Doing(*P);
+			std::string S = "Our " + P->Called + Dot + Doing(*P);
 			if (!Hull0.empty()) S += Dot + Hull0;
+			if (const int Guns = GunsOf(*P); Guns > 0) S += Dot + std::string(Guns == 3 ? "all guns can fire" : Guns == 2 ? "most guns can fire" : "few guns can fire");
 			if (P->bStrike && P->Heeds())
 			{
 				const int In0 = static_cast<int>(std::ceil(P->StrikeIn / 60.0));
@@ -1381,8 +1740,8 @@ namespace SeaAdmiral
 			}
 			return S;
 		}
-		std::string Her = P->Called;
-		if (!P->Live()) return Her + Dot + "out of the fight";
+		const std::string Her = "enemy " + P->Called;
+		if (!P->Live()) return "Enemy " + P->Called + Dot + "out of the fight";
 		const std::vector<int> Us = Heeding(Hand);
 		const Piece* Lead = nullptr;
 		double Metres0 = 0.0;
@@ -1396,7 +1755,7 @@ namespace SeaAdmiral
 			if (A->What == Kind::Carrier && Us.size() > 1) continue;
 			if (!Lead || (In0 >= 0 && (Mins < 0 || In0 < Mins)) || (In0 == Mins && M < Metres0)) { Lead = A; Mins = In0; Metres0 = M; }
 		}
-		if (Armed == Wanted::Main) return "MAIN EFFORT: the whole fleet at " + Her;
+		if (Armed == Wanted::Main) return (bAdmiral ? "MAIN EFFORT: all guns in reach at " : "MAIN EFFORT: the whole fleet at ") + Her;
 		if (Armed == Wanted::Strike || (Lead && Lead->What == Kind::Carrier))
 		{
 			std::string S = "STRIKE: " + Her;
@@ -1408,7 +1767,7 @@ namespace SeaAdmiral
 			}
 			return S;
 		}
-		if (!Lead) return "Enemy " + Her + Dot + Hull0 + (P->State == Being::Routing ? std::string(Dot) + "breaking off" : std::string());
+		if (!Lead) return "Enemy " + P->Called + Dot + Hull0 + (P->State == Being::Routing ? std::string(Dot) + "breaking off" : std::string());
 		std::string S = "ENGAGE: " + Her + ", " + Far(Metres0);
 		if (Mins == 0) S += ", in range";
 		else if (Mins < 0) S += ", out of range and drawing away";
@@ -1504,6 +1863,7 @@ namespace SeaAdmiral
 			Ring("click");
 			return true;
 		}
+		if (Tail("group:", V)) { if (V < 0 || V > 3 || !Crowded() || !CountOf(true, static_cast<Kind>(V), false)) return false; TakeKind(V, false); return true; }
 		if (Tail("pick:", V)) { if (!Find(V) || !Find(V)->bMine) return false; Pick(V, false); return true; }
 		if (B == "next") { Next(1); return true; }
 		if (B == "prev") { Next(-1); return true; }
@@ -1517,6 +1877,12 @@ namespace SeaAdmiral
 		}
 		if (!bBegun || bOver) return false;
 		if (B == "hold") { HoldThem(Deed::Hold); return true; }
+		if (B == "broadside" || B == "evade")
+		{
+			if (!bAdmiral) return false;
+			if (B == "evade") Dodge(); else SideOn();
+			return true;
+		}
 		if (B == "breakoff") { HoldThem(Deed::Leave); return true; }
 		if (B == "allbreak")
 		{
@@ -1527,7 +1893,13 @@ namespace SeaAdmiral
 		}
 		if (B == "staff") { AskFirst(Question::Staff); return true; }
 		if (B == "full") { ToggleFull(); return true; }
-		if (B == "main") { MainEffort(Foe()); return true; }
+		if (B == "main")
+		{
+			// (while the line over the tray says who is badly hurt, F is for her: not for the one he marked a while ago)
+			const int At0 = FoeAtPointer();
+			MainEffort(At0 >= 0 ? At0 : Tip == TipFocus ? TipFoe : Marked);
+			return true;
+		}
 		if (B == "strike") { Strike(Foe()); return true; }
 		if (B == "engage") { if (Marked < 0) return false; Engage(Marked); return true; }
 		return false;
@@ -1542,6 +1914,9 @@ namespace SeaAdmiral
 		const char* Button = nullptr;
 		for (const Bind& B : Binds)
 			if (Name == B.Key) Button = B.Button;
+		// (only where the rules have them: else B and T are nobody's)
+		if (bAdmiral && Name == "B") Button = "broadside";
+		if (bAdmiral && Name == "T") Button = "evade";
 		const bool bHis = Button || bDigit || Name == "Esc" || Name == "Enter";
 		if (bChord && !bDigit) return false;
 		if (!bDown) return bHis;
@@ -1589,12 +1964,10 @@ namespace SeaAdmiral
 			LastDigit = static_cast<int>(D);
 			LastDigitAt = Now;
 			Gather(Us, bShift);
-			if (bTwice)
-			{
-				double X = 0.0, Y = 0.0;
-				for (const int Id : Us) { X += Find(Id)->PlaceX(); Y += Find(Id)->PlaceY(); }
-				LookAt(X / static_cast<double>(Us.size()), Y / static_cast<double>(Us.size()));
-			}
+			// (the number of a kind brings out its ships' own cards too)
+			for (int K = 0; K < 4 && !bShift; ++K)
+				if (KeyOf(static_cast<Kind>(K)) == Name && TrayOpen != K) { TrayOpen = K; TrayFrom = 0; }
+			if (bTwice) LookAtThem(Us);
 			return true;
 		}
 		Press(Button);
@@ -1660,6 +2033,7 @@ namespace SeaAdmiral
 			{
 				const std::string Name = On.Button;
 				if (Name.compare(0, 5, "pick:") == 0) Pick(std::atoi(Name.c_str() + 5), G.bShift || G.bChord);
+				else if (Name.compare(0, 6, "group:") == 0 && (G.bShift || G.bChord)) TakeKind(std::atoi(Name.c_str() + 6), true);
 				else Press(Name);
 			}
 			return true;
@@ -1742,10 +2116,18 @@ namespace SeaAdmiral
 		}
 		// (the news ages only while the battle runs, so what he stopped to read stays)
 		if (PaceNow() <= 0.0 && !bEnded)
+		{
 			for (News& N : Said) N.Born += Dt;
+			for (News& N : ToSay) N.Born += Dt;
+			SaidAt += Dt;
+		}
+		Utter();
 		while (!Said.empty() && Now - Said.back().Born > (Said.size() > 1 ? 7.0 + Said.back().Weight : 30.0)) Said.pop_back();
 		const bool bStill = Eye != View::Fleet && !bEnded && Asking == Question::None && Now - MovedAt > 2.6 && !bWaiting;
 		Shown = std::clamp(Shown + (bStill ? -Dt * 2.0 : Dt * 5.0), 0.0, 1.0);
+		// (over the film the tray stays away till he goes for it: the picture's foot, or the whole desk of it once it is out)
+		const bool bFoot = Eye == View::Fleet || bLarge || (bPointer && My > H - (FootShown > 0.5 ? 118.0 : 58.0) && Mx < Small.At.X);
+		FootShown = std::clamp(FootShown + (bFoot ? Dt * 6.0 : -Dt * 4.0), 0.0, 1.0);
 		// The knot of the rope: at their flag as they break off, at his as he does.
 		const double Least = std::min(Near[0], Near[1]);
 		const double Knot = Broken == 1 ? 1.0 : Broken == 0 ? 0.0 : Share(0.5 + 0.5 * (Near[1] - Near[0]) / std::max(0.02, 1.0 - Least));
@@ -1773,7 +2155,7 @@ namespace SeaAdmiral
 		Fresh->MeasuredAt = In->MeasuredAt;
 		Fresh->Now = In->Now;
 		Fresh->NewlyLearnt = std::move(In->NewlyLearnt);
-		for (int I = 0; I < 5; ++I) Fresh->Learnt[I] = In->Learnt[I];
+		std::copy(std::begin(In->Learnt), std::end(In->Learnt), std::begin(Fresh->Learnt));
 		In = std::move(Fresh);
 		In->SizeUp();
 		In->bWaiting = true;
@@ -1927,11 +2309,12 @@ namespace SeaAdmiral
 		I.Asked.pop_front();
 		if (bOk) return;
 		for (const int Id : S.Units)
-			if (Piece* P = I.Find(Id)) { P->bAsked = false; P->GaitAsked = -1; }
+			if (Piece* P = I.Find(Id)) { P->bAsked = false; P->bDodgeAsked = false; P->GaitAsked = -1; }
 		const Piece* E = S.What.What == Deed::Attack ? I.Find(S.What.Target) : nullptr;
 		const Piece* Us = S.Units.empty() ? nullptr : I.Find(S.Units.front());
 		if (E && !E->Live()) I.Say(Hers(*E, true) + " is out of the fight already.");
-		else if (Us && !Us->Heeds()) I.Say(Us->Name + " is breaking off and no longer answers.");
+		else if (Us && !Us->Heeds()) I.Say(Hers(*Us, true) + " is breaking off and no longer answers.");
+		else if (S.bDodge) I.Say("Too late to turn: the torpedoes are there.");
 		else if (S.bStrike) I.Say("The bombers cannot fly now. They go when they are ready.");
 		else I.Say(I.bOver ? "The battle is over." : "That order could not be carried out.");
 	}
@@ -1972,7 +2355,7 @@ namespace SeaAdmiral
 	void Desk::Knows(const std::vector<std::string>& Tips)
 	{
 		for (const std::string& Known : Tips)
-			for (int I = 0; I < 5; ++I)
+			for (int I = 0; I < TipCount; ++I)
 				if (Known == TipNames[I]) In->Learnt[I] = true;
 		if (In->Tip >= 0 && In->Learnt[In->Tip]) In->Tip = -1;
 	}
