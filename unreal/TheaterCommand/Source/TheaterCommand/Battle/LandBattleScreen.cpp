@@ -1926,10 +1926,22 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	}
 
 	// ---- The woods' edges near his ground, while he deploys: a unit set down inside starts hidden. ----
+	// (pieces that go on one from the other are drawn as one line: rounded woods have many short ones)
+	TArray<FVector2D> WoodsRun;
 	for (size_t K = 0; K + 1 < G.WoodsEdge.size(); K += 2)
 	{
-		Lines({ Local(G.WoodsEdge[K].first, G.WoodsEdge[K].second), Local(G.WoodsEdge[K + 1].first, G.WoodsEdge[K + 1].second) }, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
+		if (K > 0 && G.WoodsEdge[K] != G.WoodsEdge[K - 1])
+		{
+			Lines(WoodsRun, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
+			WoodsRun.Reset();
+		}
+		if (WoodsRun.Num() == 0)
+		{
+			WoodsRun.Add(Local(G.WoodsEdge[K].first, G.WoodsEdge[K].second));
+		}
+		WoodsRun.Add(Local(G.WoodsEdge[K + 1].first, G.WoodsEdge[K + 1].second));
 	}
+	Lines(WoodsRun, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
 
 	// ---- His ground, while he stands his blocks on it: a dashed brass edge along the ground. ----
 	if (G.RoomEdge.size() >= 2)
