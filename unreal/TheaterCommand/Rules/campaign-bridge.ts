@@ -722,7 +722,10 @@ function asPicture<T>(work: () => T): T {
   try { return work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
 }
 const pictureWorth = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth', () => worthNow(s, true));
-const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'worth:said', () => offerWords(s, s.human ?? '', worthNow(s, false)));
+// (Speed, 25 December 2026: the same list without the factory, which a province's card asked for once for every
+// building it offers and once more for the one to press first. A reading like the rest, so once a picture.)
+const pictureWorthPlain = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth:plain', () => worthNow(s, false));
+const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'worth:said', () => offerWords(s, s.human ?? '', pictureWorthPlain(s)));
 /** How each of the two stands (runningdry.ts), from how it stood as this month opened (todoStood, noteTodoOpened). */
 const STOCKS = ['oil', 'sup'] as const;
 const dryOf = (v: ReturnType<typeof depots>, good: (typeof STOCKS)[number]): DryState => (v ? dryState(v[good], todoStood[`dry:${good}`] ?? 0) : 0);
@@ -1609,7 +1612,7 @@ function ledger() {
     // (Release 2, the MONEY board) The quickest ways to earn more, and what the savings buy month by month.
     ...((money, net) => {
       let ways: MoneyWay[] = [];
-      try { ways = L.budget ? waysToEarn(s, me, money, net) : []; } catch { ways = []; }
+      try { ways = L.budget ? waysToEarn(s, me, money, net, L.net) : []; } catch { ways = []; }
       let track: ReturnType<typeof savingsTrack> = [];
       try { track = L.budget ? savingsTrack(s, me, money, net, ways) : []; } catch { track = []; }
       return { ways, track, atWar: s.nations[me].atWar.length > 0 };
@@ -1725,9 +1728,12 @@ const guardLeft = (s: Game, id: number): number => 1 - Math.max(0, Math.min(100,
 // friends, supply, bridges, mines and the enemy's full moves, so a plate could stay quiet beside an enemy who had just
 // come up. A picture is drawn from one state of the war, so inside one the answer cannot go stale; outside a picture it
 // is worked out afresh. It is asked once a picture today, by the town plates.)
-function guardReach(s: Game, me: string): Set<number> {
-  return inPicture(s, `guard:${me}`, () => {
-    try { return enemyReach(s, (id) => s.regions[id]?.ctrl === me); } catch { return new Set<number>(); }
+// (Speed, 25 December 2026: asked of the towns that wear the guard's plate alone, `towns`, and whole for those only.
+// It was the largest single piece of a picture, the full march of every enemy corps in sight, to answer for a few
+// towns most of which no enemy is anywhere near: enemyReach passes over a corps too far from all of them.)
+function guardReach(s: Game, me: string, towns: number[]): Set<number> {
+  return inPicture(s, `guard:${me}:${towns.join(',')}`, () => {
+    try { return enemyReach(s, (id) => s.regions[id]?.ctrl === me, towns); } catch { return new Set<number>(); }
   });
 }
 
@@ -1745,7 +1751,8 @@ function glanceMarks(s: Game, seen: Uint8Array) {
     up: number; upFig: string; upWords: string;
     dmg: number; dmgFig: string; dmgWords: string;
   }[] = [];
-  let reach: Set<number> | null = null;
+  // (His towns held by their guard alone: which of them the enemy can reach is asked once the list is whole, below.)
+  const guarded: (typeof out)[number][] = [];
   // (Speed, the far map.) Asked once a picture, not once a town: whether a country is his ally (as glanceSight asks it,
   // allied(holder, him)), and how many of his air groups and of his fleets in port each town has, counted as the plate
   // counts them. Nothing in a picture moves them.
@@ -1808,16 +1815,17 @@ function glanceMarks(s: Game, seen: Uint8Array) {
     }
     if (!garr && !guardOnly && !orderFig && up < 0 && !hurt) continue;
     // (the guard alone, out of the enemy's reach: no "guard" on the plate, and no plate if it has nothing else to say)
-    let quiet = false;
-    if (guardOnly && see.own) {
-      if (!reach) reach = guardReach(s, me);
-      quiet = !reach.has(r.id);
-    }
-    out.push({
+    const row = {
       region: r.id, own: see.own, spied: see.spied, ago: see.spied ? see.ago : -1,
-      garr, guard: guardOnly, quiet, garrFig: guardOnly ? 'guard' : garr ? sayDivs(garr) : '', garrWords,
+      garr, guard: guardOnly, quiet: false, garrFig: guardOnly ? 'guard' : garr ? sayDivs(garr) : '', garrWords,
       orderFig, orderWords, up, upFig, upWords, dmg: hurt?.pct ?? 0, dmgFig, dmgWords,
-    });
+    };
+    if (guardOnly && see.own) guarded.push(row);
+    out.push(row);
+  }
+  if (guarded.length) {
+    const reach = guardReach(s, me, guarded.map((p) => p.region));
+    for (const p of guarded) p.quiet = !reach.has(p.region);
   }
   return out;
 }
@@ -3410,7 +3418,14 @@ function reachOf(ids: number[]) {
   let danger = new Set<number>();
   try {
     const me = s.human;
-    if (me && humanUp(s)) danger = enemyReach(s, (id) => { const r = s.regions[id]; return r.ctrl === me || allied(s, r.ctrl, me) || merged.has(id); });
+    if (me && humanUp(s)) {
+      // (Speed, 25 December 2026: all the ground that matters is named to enemyReach, which then passes over an enemy
+      // corps too far from every piece of it to come near within its month. The answer is whole, and in the same order.)
+      const matters = (id: number): boolean => { const r = s.regions[id]; return r.ctrl === me || allied(s, r.ctrl, me) || merged.has(id); };
+      const ground: number[] = [];
+      for (const r of s.regions) if (matters(r.id)) ground.push(r.id);
+      danger = enemyReach(s, matters, ground);
+    }
   } catch { danger = new Set<number>(); }
   // Friendly ground beyond this month's reach (release 1, marches that carry on): each such province with about how
   // many months the march would take, two by two; and the road still ahead of a corps already on a standing march.
@@ -6347,8 +6362,17 @@ function landOn(ids: number[], to: number) {
   return { ok: r.ok, taken: !!r.taken, note: r.ok ? bits.join(' ') : r.why ?? 'The landing could not be made.', moved, view: view() };
 }
 
-/** What a territory holds, and what the player can raise or build there this month. */
+/**
+ * What a territory holds, and what the player can raise or build there this month.
+ * (Speed, 25 December 2026: read as a picture is. A click on one of his towns worked out the whole country's list of
+ * buildings worth their price once for every building the card offers, and the books of men, stores and offers under
+ * it each time again: a third of a second's tenth on the whole world for a card that reads one province. Nothing a
+ * card reads changes while it is drawn up, so each is worked out once a card. The card's words are the same.)
+ */
 function province(id: number) {
+  return asPicture(() => provinceCard(id));
+}
+function provinceCard(id: number) {
   const s = game();
   const r = s.regions[id];
   const me = s.human;
@@ -6395,7 +6419,7 @@ function province(id: number) {
         best: (() => {
           if (!t.mine || !s.human) return '';
           // (Find 5 of the campaign playtest of 24 December 2026: what is worth its price here comes before the staff's own order.)
-          const rank = [...worthNow(s, false).all.filter((o) => o.region === r.id).map((o) => o.line), ...civicAdvice(s, s.human).lines];
+          const rank = [...pictureWorthPlain(s).all.filter((o) => o.region === r.id).map((o) => o.line), ...civicAdvice(s, s.human).lines];
           const open = t.offers.filter((o) => o.why === null || o.poor || queueOf_(o.line).queue).sort((a, b) => rank.indexOf(a.line) - rank.indexOf(b.line));
           return open[0]?.line ?? '';
         })(),
@@ -11385,9 +11409,13 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
 // the money comes from. Display only: the town plan's and the arsenal's own offers, prices and orders, laid out a town
 // at a time with what each one earns a month and the month the savings reach its price. Nothing here changes a rule.
 
-/** What a change would add to the month's net, in the player's money: the change is made, the books read, and it is undone at once. */
-function netGainBy(s: Game, nat: string, change: () => () => void): number {
-  const before = ledgerOf(s, nat).net;
+/**
+ * What a change would add to the month's net, in the player's money: the change is made, the books read, and it is undone at once.
+ * (Speed, 25 December 2026: `before` is the net as the books stand, where the caller has read them already. Every
+ * change is undone before the next is tried, so it is the same number for a whole list of offers; the MONEY board
+ * read the whole country's books 17 times to price 8 offers, and reads them 9 times now.)
+ */
+function netGainBy(s: Game, nat: string, change: () => () => void, before = ledgerOf(s, nat).net): number {
   const undo = change();
   let after = before;
   try { after = ledgerOf(s, nat).net; } finally { undo(); }
@@ -11483,7 +11511,7 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
   for (const o of t.offers) {
     const cost = shown(o.cost);
     const open = o.why === null || o.poor;
-    const gain = open && (o.line === 'market' || o.line === 'farm' || o.line === 'hall') ? netGainBy(s, me.id, civicTry(s, o.line, region)) : 0;
+    const gain = open && (o.line === 'market' || o.line === 'farm' || o.line === 'hall') ? netGainBy(s, me.id, civicTry(s, o.line, region), L.net) : 0;
     const does = gain > 0 ? (o.line === 'hall' ? 'a month, and favour' : 'a month') : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
     const back = paybackWords(cost, gain);
     const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : o.why ?? '';
@@ -11504,7 +11532,7 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     const cost = shown(o.cost);
     const here = o.at === region;
     const open = here && (!o.why || o.poor);
-    const gain = open && what === 'factory' ? netGainBy(s, me.id, factoryTry(s, region)) : 0;
+    const gain = open && what === 'factory' ? netGainBy(s, me.id, factoryTry(s, region), L.net) : 0;
     const does = gain > 0 ? (atPeace ? 'a month, more at war' : 'a month') : BOARD_DOES[what] ?? o.blurb;
     const back = paybackWords(cost, gain);
     const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : !here ? (o.why || `It cannot be built at ${r.name}.`) : o.why ?? '';
@@ -11620,7 +11648,7 @@ interface MoneyWay { region: number; town: string; line: string; name: string; c
  * market, farms, a town hall) where each can go up, and a factory where the arsenal would put one, each priced by what
  * it would add to the month's balance. Quickest to pay for itself first.
  */
-function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[] {
+function waysToEarn(s: Game, nat: string, money: number, net: number, before: number): MoneyWay[] {
   const n = s.nations[nat];
   const out: MoneyWay[] = [];
   const lines = ['market', 'farm', 'hall'];
@@ -11642,7 +11670,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[
     const all = found[line].sort((a, b) => b.rough - a.rough || a.o.cost - b.o.cost || a.r.id - b.r.id);
     // (farms pay the same anywhere: one card for them, wherever it can go up first)
     for (const f of all.slice(0, line === 'farm' ? 1 : 3)) {
-      const gain = netGainBy(s, nat, civicTry(s, line, f.r.id));
+      const gain = netGainBy(s, nat, civicTry(s, line, f.r.id), before);
       if (gain <= 0) continue;
       const cost = shown(f.o.cost);
       out.push({ region: f.r.id, town: f.town, line, name: f.o.label, cost, months: f.o.months, gain, back: paybackWords(cost, gain), when: savedBy(s, money, net, cost).when, anywhere: line === 'farm' && all.length > 1, war: false });
@@ -11651,7 +11679,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[
   // (a factory where the arsenal would put one: the capital first, as the arsenal's own pick needs a province)
   const fac = [n.capital, -1].map((at) => arsenalOffers(s, at).find((o) => o.key === 'work:factory')).find((o) => !!o && o.at >= 0 && (!o.why || o.poor));
   if (fac && fac.at >= 0 && (!fac.why || fac.poor)) {
-    const gain = netGainBy(s, nat, factoryTry(s, fac.at));
+    const gain = netGainBy(s, nat, factoryTry(s, fac.at), before);
     const cost = shown(fac.cost);
     if (gain > 0) out.push({ region: fac.at, town: townBuildings(s, fac.at)?.town ?? s.regions[fac.at].name, line: 'factory', name: fac.label, cost, months: fac.months, gain, back: paybackWords(cost, gain), when: savedBy(s, money, net, cost).when, anywhere: false, war: !n.atWar.length });
   }
