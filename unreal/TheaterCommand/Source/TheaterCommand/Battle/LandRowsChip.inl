@@ -212,6 +212,8 @@ struct FLandRows
 			float Rows = (How.x < 1.5f ? 0.6f : 0.0f) * On * Clamp01(1.4f - Pixel / 0.5f);
 			float Mask = Mix1(High, Clamp01(0.5f - 1.5f * (Row - 0.5f)), Rows);
 			float Shown = Bared(Share, Mask, Pixel, How.z);
+			// (close by, high grass stands there itself, and its picture, lying flat, would be a mat of it: fainter)
+			Shown = Shown * Mix1(1.0f, 0.30f + 0.70f * Clamp01((Pixel - 0.02f) / 0.07f), How.x > 4.5f ? 1.0f : 0.0f);
 			float Lies = Here * (Drifts > 0.5f ? 1.0f - Shown : Shown);
 			// (the wind works one place hard and leaves the next smooth, as the wider reading of its picture lies)
 			float Worked = How.y * Lies * Mix1(1.0f, 0.35f + 1.1f * Wide.z, Drifts);

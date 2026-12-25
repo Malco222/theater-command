@@ -111,6 +111,10 @@
 
 namespace LandParts
 {
+	/** The woods out to the horizon (the row "farcrowns"), switched in a running battle: to price them inside one launch. */
+	static TAutoConsoleVariable<int32> FarCrownsSwitch(TEXT("tc.Battle.FarCrowns"), 1,
+		TEXT("1: with the row farcrowns on, trees are drawn to the horizon. 0: they end where they do without it. Can be switched while a battle runs."));
+
 	static FString Wide(const std::string& Text)
 	{
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
@@ -3727,6 +3731,10 @@ void ALandBattle::LayThings()
 	float FarTreesTo = 3200.0f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandFarTreesTo="), FarTreesTo);
 	const bool bFarCrowns = LandParts::OnTrial("farcrowns") && TreesTo > 0.0f && FarTreesTo > TreesTo;
+	FarCrownCopies.Reset();
+	FarCrownsEnd = FMath::RoundToInt32(FarTreesTo * UnitsPerMetre);
+	NearCrownsEnd = FMath::RoundToInt32(TreesTo * UnitsPerMetre);
+	bFarCrownsShown = true;
 	int32 FarCrowned = 0, FarCrownTris = 0;
 	double SaidShrubFar = 0.0, SaidTreeFar = 0.0;
 	int32 Instances = 0, Meshes = 0;
@@ -4157,6 +4165,10 @@ void ALandBattle::LayThings()
 			else if ((bShrub && ShrubsTo > 0.0f) || ((bTree || bBig) && TreesTo > 0.0f))
 			{
 				Copies->SetCullDistances(0, FMath::RoundToInt32((bTree || bBig ? (bFarCrowns ? FarTreesTo : TreesTo) : ShrubsTo) * U));
+				if (bFarCrowns && (bTree || bBig))
+				{
+					FarCrownCopies.Add(Copies);
+				}
 			}
 			Copies->RegisterComponent();
 			if (bClutter)
@@ -9342,6 +9354,24 @@ UTexture2D* ALandBattle::FlagOf(int32 Side) const
 
 // ---- Each frame ------------------------------------------------------------------------------------------------
 
+void ALandBattle::TurnFarCrowns()
+{
+	const bool bShow = LandParts::FarCrownsSwitch.GetValueOnGameThread() != 0;
+	if (bShow == bFarCrownsShown || FarCrownCopies.Num() < 1)
+	{
+		return;
+	}
+	bFarCrownsShown = bShow;
+	for (UInstancedStaticMeshComponent* Copies : FarCrownCopies)
+	{
+		if (Copies)
+		{
+			Copies->SetCullDistances(0, bShow ? FarCrownsEnd : NearCrownsEnd);
+		}
+	}
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the trees drawn to %.0f m (tc.Battle.FarCrowns %d), %d meshes"), (bShow ? FarCrownsEnd : NearCrownsEnd) / UnitsPerMetre, bShow ? 1 : 0, FarCrownCopies.Num());
+}
+
 void ALandBattle::Tick(float DeltaSeconds)
 {
 	LAND_SCOPE(Tick);
@@ -9416,6 +9446,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	}
 	FLandBattleState& S = *State;
 	const double FrameBegan = LandParts::Seconds();
+	TurnFarCrowns();
 	// The night before the attack (LandNight): while its shots play, the battle's clock waits at its start; the men and
 	// the tanks are posed at the night's own time, the camera is the night's, and no rules, words or fire run. Its light
 	// rises over the battle's opening after (Dark and Black, on the lens: NightLook).
@@ -12535,6 +12566,10 @@ const LandField::ThinPaint* ALandBattle::ThinOf(int32 Kind, int32 A, int32 B, co
 	}
 	else
 	{
+		if (Kind == 0)
+		{
+			Thin.Burnt = State->Holes.BurntPoints(LandCrater::Field::Place{ A, B });
+		}
 		State->Field->UnpaintLaid(M, State->Thrown, Thin, At.X, At.Y, At.Z);
 	}
 	return &Thin;

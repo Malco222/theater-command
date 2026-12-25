@@ -1929,6 +1929,20 @@ namespace LandCrater
 		return true;
 	}
 
+	std::vector<std::pair<uint32_t, uint32_t>> Field::BurntPoints(const Place& Where) const
+	{
+		std::vector<std::pair<uint32_t, uint32_t>> Out;
+		for (const int K : Scorches)
+		{
+			const Hole& H = Holes[static_cast<size_t>(K)];
+			if (H.In.Patch == Where.Patch && H.In.Section == Where.Section)
+			{
+				Out.emplace_back(H.First, H.Beyond);
+			}
+		}
+		return Out;
+	}
+
 	double Field::Scorched(int Of) const
 	{
 		double Most_ = 0.0;
@@ -2169,6 +2183,7 @@ namespace LandCrater
 			const double Dx = Into.Positions[P * 3] - X, Dy = Into.Positions[P * 3 + 1] - Y;
 			H.Out = std::max(H.Out, std::sqrt(Dx * Dx + Dy * Dy));
 		}
+		H.Beyond = static_cast<uint32_t>(Into.Colours.size());
 		const int Number = static_cast<int>(Holes.size());
 		Keep(H, std::vector<double>(), FirstIndex, H.Out);
 		Scorches.push_back(Number);
