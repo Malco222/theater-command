@@ -61,6 +61,7 @@ namespace LandFilm
 	{
 		int Wide = 1280, High = 544, S = 2; // (the picture; the spots across a pixel)
 		bool bEffects = true, bCards = true, bNearDark = true, bSpread = true;
+		bool bEach = false;                 // (the ground worked out at every spot, not once a pixel)
 		double Grain = 0.25;                // (the game camera's film grain, 0 none)
 		double EffectsLight = 0.55;         // (what a bare colour of the kit's is in the picture's linear light: the game's stop)
 		double Dark = 0.85;                 // (how dark the near dark may go)
@@ -105,7 +106,7 @@ namespace LandFilm
 			std::printf("effects: picture gain %.2f, a lamp's candela %.0f, lamps %d, room for %d pieces\n", static_cast<double>(Gain), Candela, MostLamps, B.Core.Room());
 		}
 
-		View ViewOf(const Shot& S) const
+		View ViewOf(const Shot& S, double Jx = 0.0, double Jy = 0.0) const
 		{
 			View V;
 			V.Eye = { S.Eye[0], S.Eye[1], S.Eye[2] };
@@ -117,11 +118,20 @@ namespace LandFilm
 			V.Tan = std::tan(0.5 * S.Fov * Pi / 180.0);
 			V.W = Is.Wide * Is.S;
 			V.H = Is.High * Is.S;
+			if (Jx != 0.0 || Jy != 0.0)
+			{
+				// (looking a part of a pixel aside)
+				const double Px = 2.0 * V.Tan / Is.Wide;
+				V.Fwd = Unit(V.Fwd + V.Right * (Jx * Px) + V.Up * (Jy * Px));
+				V.Right = Unit(V.Right - V.Fwd * Dot(V.Right, V.Fwd));
+				V.Up = Cross(V.Right, V.Fwd);
+			}
 			return V;
 		}
 
-		/** The frame as bytes. The fight stands at its time already (Fight::Step with this very view). */
-		void Paint(const View& V, const V3& LookAt, int Frame, double Seconds, double HazeBy, std::vector<uint8_t>& Out)
+		/** The frame as bytes: Paint once, or a few times in turn (Part of Parts: moments of one open shutter, laid over
+		 * each other), then Finish. The fight stands at the moment already (Fight::Step with this very view). */
+		void Paint(const View& V, const V3& LookAt, int Frame, double Seconds, double HazeBy, int Part = 0, int Parts = 1)
 		{
 			const auto T0 = Clock::now();
 			auto At = T0;
@@ -130,6 +140,7 @@ namespace LandFilm
 				At = Clock::now();
 				return S;
 			};
+			if (Part == 0) Took = Times{};
 			L = B.Lamp;
 			Wind.Time = B.Now * Fight::Life;
 			if (Is.Sunlit[0] >= 0.0)
@@ -146,18 +157,23 @@ namespace LandFilm
 			const double High = std::max(0.3, V.Eye.Z - B.G->HeightAt(V.Eye.X, V.Eye.Y));
 			for (const std::array<double, 3>& H : B.NewHoles) Suns.Mend(*B.G, V.Eye, H[0], H[1], H[2] + 1.0);
 			B.NewHoles.clear();
-			Suns.Lay(*B.G, L, V.Eye, V.Fwd, High, std::max(B.F.Width(), B.F.Depth()));
-			Suns.BlankMoving();
+			// (the shadows stand for the whole of an open shutter)
+			if (Part == 0)
+			{
+				Suns.Lay(*B.G, L, V.Eye, V.Fwd, High, std::max(B.F.Width(), B.F.Depth()));
+				Suns.BlankMoving();
+			}
 			std::vector<LandField::Placed> Clutter = B.ClutterRound(V.Eye);
 			// (and the box round what a long lens looks at, LandCarpet's LookHalf)
 			if (const V3 Off = LookAt - V.Eye; std::hypot(Off.X, Off.Y) > LandCarpet::Squares::LookApart) AddLooked(LookAt, V.Eye, Clutter);
 			std::erase_if(Clutter, [&](const LandField::Placed& P) { return std::hypot(P.X - V.Eye.X, P.Y - V.Eye.Y) < (P.Kind == LandField::Base::Stalks ? Is.Clear : Is.Room); });
-			CornShades(Clutter, V);
+			if (Part == 0) CornShades(Clutter, V);
 			Folk.Begin();
 			B.Give(Folk, V, 1.6 / Is.S);
 			Folk.MakeAll();
-			for (SunMap& M : Suns.Maps) Folk.Throw(M);
-			Took.Suns = Lap();
+			if (Part == 0)
+				for (SunMap& M : Suns.Maps) Folk.Throw(M);
+			Took.Suns += Lap();
 
 			// ---- the field
 			if (T.W != V.W || T.H != V.H) T.Init(V.W, V.H, false);
@@ -175,20 +191,20 @@ namespace LandFilm
 				}
 			Took.FieldTris = Sc.Tris;
 			LandFilm::Lay(T, V, Sc.Draws, true, &Wind);
-			Took.Field = Lap();
+			Took.Field += Lap();
 
 			// ---- the men and the vehicles
 			Folk.Draw(T, V);
 			Took.UnitTris = Folk.TrisSeen;
 			Took.Things = Folk.Count;
-			Took.Units = Lap();
+			Took.Units += Lap();
 
 			if (Is.bNearDark) NearDark(V);
-			Took.Dark = Lap();
+			Took.Dark += Lap();
 			TheaterFx::Battle::Lamp Lit[4];
 			const int Lamps = Is.bEffects ? B.Core.Lamps(B.Now * Fight::Life, Lit, MostLamps, 1.0) : 0;
 			LightAll(V, Lit, Lamps);
-			Took.Light = Lap();
+			Took.Light += Lap();
 
 			std::vector<Card> Own;
 			if (Is.bCards) Cards(Mo, Own);
@@ -196,10 +212,40 @@ namespace LandFilm
 			Took.Puffs = static_cast<size_t>(std::max(0, B.Puffs));
 			Covered.assign(static_cast<size_t>(Is.Wide) * static_cast<size_t>(Is.High), 0.0f);
 			LayPieces(V, Own);
-			Took.Effects = Lap();
-			Tone(Frame, Out);
-			Took.Tone = Lap();
-			Took.All = Since(T0);
+			Took.Effects += Lap();
+			Tone(Part == 0, 1.0f / static_cast<float>(Parts));
+			Took.Tone += Lap();
+			Took.All += Since(T0);
+		}
+
+		void Finish(int Frame, std::vector<uint8_t>& Out)
+		{
+			Out.resize(Acc.size());
+			Hands().For((Is.High + 7) / 8, [&](int R) {
+				for (int Py = R * 8; Py < std::min(Is.High, R * 8 + 8); ++Py)
+				{
+					uint32_t Seed = (static_cast<uint32_t>(Py) * 0x9E3779B1u ^ static_cast<uint32_t>(Frame + 7) * 0x85EBCA6Bu) | 1u;
+					Seed = (Seed ^ (Seed >> 15)) * 0xC2B2AE35u | 1u;
+					const auto Die = [&Seed]() {
+						Seed ^= Seed << 13;
+						Seed ^= Seed >> 17;
+						Seed ^= Seed << 5;
+						return static_cast<float>(Seed >> 8) / 16777216.0f;
+					};
+					for (int Px = 0; Px < Is.Wide; ++Px)
+					{
+						const size_t At = (static_cast<size_t>(Py) * static_cast<size_t>(Is.Wide) + static_cast<size_t>(Px)) * 3;
+						float C[3] = { Acc[At], Acc[At + 1], Acc[At + 2] };
+						if (Is.Grain > 0.0)
+						{
+							// (the film's grain, most in the middle greys)
+							const float Y = 0.3f * C[0] + 0.6f * C[1] + 0.1f * C[2], G = (Die() + Die() + Die() - 1.5f) * static_cast<float>(Is.Grain) * 0.055f * std::sqrt(std::clamp(4.0f * Y * (1.0f - Y), 0.0f, 1.0f));
+							for (float& Ch : C) Ch += G;
+						}
+						for (size_t Ch = 0; Ch < 3; ++Ch) Out[At + Ch] = static_cast<uint8_t>(std::clamp(C[Ch] * 255.0f + Die(), 0.0f, 255.0f));
+					}
+				}
+			});
 		}
 
 		static Fight*& Fighting()
@@ -211,6 +257,7 @@ namespace LandFilm
 	private:
 		Target T;
 		Light L;
+		std::vector<float> Acc;     // (the picture, 0 to 1 as the screen has it, laid up from the shutter's moments)
 		std::vector<float> Lin;     // (three a spot, before the tone)
 		std::vector<float> Open;    // (a pixel's near dark: 1 open)
 		std::vector<float> Covered; // (how much of a pixel is the kit's own fire and light)
@@ -460,6 +507,16 @@ namespace LandFilm
 									for (int Ch = 0; Ch < 3; ++Ch) Lin[(static_cast<size_t>(Py * S + A) * static_cast<size_t>(W) + static_cast<size_t>(Px * S + C)) * 3 + static_cast<size_t>(Ch)] = static_cast<float>(Sky[Ch]);
 							continue;
 						}
+						if (S > 1 && !Is.bEach && OneFace(Px, Py))
+						{
+							// (all of one piece of ground: lit once, for the whole pixel)
+							double Out[3];
+							OneSpot(V, Px * S + S / 2, Py * S + S / 2, Dim, Near, Out, S * 0.8);
+							for (int A = 0; A < S; ++A)
+								for (int C = 0; C < S; ++C)
+									for (int Ch = 0; Ch < 3; ++Ch) Lin[(static_cast<size_t>(Py * S + A) * static_cast<size_t>(W) + static_cast<size_t>(Px * S + C)) * 3 + static_cast<size_t>(Ch)] = static_cast<float>(Out[Ch]);
+							continue;
+						}
 						for (int A = 0; A < S; ++A)
 							for (int C = 0; C < S; ++C)
 							{
@@ -474,8 +531,28 @@ namespace LandFilm
 			(void)H;
 		}
 
+		/** Whether a pixel's spots are all of the field's own ground, one smooth piece of it. */
+		bool OneFace(int Px, int Py) const
+		{
+			const int S = Is.S;
+			const size_t K0 = static_cast<size_t>(Py * S) * static_cast<size_t>(T.W) + static_cast<size_t>(Px * S);
+			const float Z = T.Depth[K0];
+			float Lo = Z, Hi = Z;
+			for (int A = 0; A < S; ++A)
+				for (int C = 0; C < S; ++C)
+				{
+					const size_t K = K0 + static_cast<size_t>(A) * static_cast<size_t>(T.W) + static_cast<size_t>(C);
+					if (T.Depth[K] == Empty || T.Mat[K] != MatField || Folk.Ids[K] != 0) return false;
+					Lo = std::min(Lo, T.Depth[K]);
+					Hi = std::max(Hi, T.Depth[K]);
+					const float* A0 = &T.Normal[K0 * 3], *A1 = &T.Normal[K * 3];
+					if (A0[0] * A1[0] + A0[1] * A1[1] + A0[2] * A1[2] < 0.985f * std::sqrt((A0[0] * A0[0] + A0[1] * A0[1] + A0[2] * A0[2]) * (A1[0] * A1[0] + A1[1] * A1[1] + A1[2] * A1[2]))) return false;
+				}
+			return Hi - Lo < 0.12f * Z;
+		}
+
 		/** A spot's light: LandFieldPicture's Shade for the field, the engine's plain lit surface for a man or a vehicle. */
-		void OneSpot(const View& V, int X, int Y, double Dim, const std::vector<LampAt>& Near, double (&Out)[3]) const
+		void OneSpot(const View& V, int X, int Y, double Dim, const std::vector<LampAt>& Near, double (&Out)[3], double Wide = 1.0) const
 		{
 			const size_t K = static_cast<size_t>(Y) * static_cast<size_t>(T.W) + static_cast<size_t>(X);
 			if (T.Depth[K] == Empty)
@@ -510,7 +587,7 @@ namespace LandFilm
 			V3 Face = N;
 			if (T.Mat[K] == MatField && GroundSurface().bOn)
 			{
-				const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / T.W, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
+				const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / T.W * Wide, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
 				const double Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
 				double Lean[3] = { N.X, N.Y, N.Z };
 				const V3 Slide = Unit(Ray - N * Dot(N, Ray));
@@ -1004,21 +1081,12 @@ namespace LandFilm
 			for (float& One : C) One = std::clamp(One, 0.0f, 1.0f);
 		}
 
-		void Tone(int Frame, std::vector<uint8_t>& Out)
+		void Tone(bool bFirst, float Share)
 		{
 			const int S = Is.S;
-			Out.resize(static_cast<size_t>(Is.Wide) * static_cast<size_t>(Is.High) * 3);
+			Acc.resize(static_cast<size_t>(Is.Wide) * static_cast<size_t>(Is.High) * 3);
 			Hands().For((Is.High + 7) / 8, [&](int R) {
 				for (int Py = R * 8; Py < std::min(Is.High, R * 8 + 8); ++Py)
-				{
-					uint32_t Seed = (static_cast<uint32_t>(Py) * 0x9E3779B1u ^ static_cast<uint32_t>(Frame + 7) * 0x85EBCA6Bu) | 1u;
-					Seed = (Seed ^ (Seed >> 15)) * 0xC2B2AE35u | 1u;
-					const auto Die = [&Seed]() {
-						Seed ^= Seed << 13;
-						Seed ^= Seed >> 17;
-						Seed ^= Seed << 5;
-						return static_cast<float>(Seed >> 8) / 16777216.0f;
-					};
 					for (int Px = 0; Px < Is.Wide; ++Px)
 					{
 						double Sum[3] = {};
@@ -1034,15 +1102,8 @@ namespace LandFilm
 						float C[3];
 						for (int Ch = 0; Ch < 3; ++Ch) C[Ch] = static_cast<float>(ToPicture(Sum[Ch] / (S * S)) / 255.0);
 						if (Is.bSpread && Covered[At] > 0.004f) Spread(C, std::min(1.0f, 1.6f * Covered[At]));
-						if (Is.Grain > 0.0)
-						{
-							// (the film's grain, most in the middle greys)
-							const float Y = 0.3f * C[0] + 0.6f * C[1] + 0.1f * C[2], G = (Die() + Die() + Die() - 1.5f) * static_cast<float>(Is.Grain) * 0.055f * std::sqrt(std::clamp(4.0f * Y * (1.0f - Y), 0.0f, 1.0f));
-							for (float& Ch : C) Ch += G;
-						}
-						for (int Ch = 0; Ch < 3; ++Ch) Out[At * 3 + static_cast<size_t>(Ch)] = static_cast<uint8_t>(std::clamp(C[Ch] * 255.0f + Die(), 0.0f, 255.0f));
+						for (size_t Ch = 0; Ch < 3; ++Ch) Acc[At * 3 + Ch] = (bFirst ? 0.0f : Acc[At * 3 + Ch]) + C[Ch] * Share;
 					}
-				}
 			});
 		}
 	};

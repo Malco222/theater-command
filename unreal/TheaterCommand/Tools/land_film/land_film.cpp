@@ -41,6 +41,32 @@ namespace
 		return bOk;
 	}
 
+	/** The shutter's moments each look a part of a pixel aside, so that together they smooth the edges too. */
+	double Jit(int Part, int Way, int Of)
+	{
+		double At = 0.0, By = 1.0;
+		const int Base = Way == 0 ? 2 : 3;
+		for (int K = Part + 1; K > 0; K /= Base) At += (By /= Base) * (K % Base);
+		return Of > 1 ? At - 0.5 : 0.0;
+	}
+
+	/** On from A toward C (or, where there is no next, on as it came from Before). */
+	Shot Between(const Shot& A, const Shot& C, const Shot& Before, double On)
+	{
+		Shot Out = A;
+		const auto Go = [&](double Shot::* Is) { Out.*Is = A.*Is + On * (C.*Is - A.*Is + A.*Is - Before.*Is); };
+		Go(&Shot::T);
+		Go(&Shot::Fov);
+		Go(&Shot::Roll);
+		Go(&Shot::Haze);
+		for (int K = 0; K < 3; ++K)
+		{
+			Out.Eye[K] = A.Eye[K] + On * (C.Eye[K] - A.Eye[K] + A.Eye[K] - Before.Eye[K]);
+			Out.Look[K] = A.Look[K] + On * (C.Look[K] - A.Look[K] + A.Look[K] - Before.Look[K]);
+		}
+		return Out;
+	}
+
 	int Usage()
 	{
 		std::fprintf(stderr,
@@ -51,6 +77,9 @@ namespace
 			"  --every N             every Nth frame only\n"
 			"  --size WxH            the picture, pixels (1280x544)\n"
 			"  --samples N           spots across a pixel (2: four a pixel)\n"
+			"  --blur N              motion blur: N moments of an open shutter laid over each other (1; 4 with --samples 1 costs\n"
+			"                        about two plain frames);  --shutter X: open for this part of a frame's time (0.5)\n"
+			"  --each                the ground worked out at every spot of a pixel, not once (slower, a little crisper)\n"
 			"  --fps N               the film's frames a second (24)\n"
 			"  --crf N               its quality, less is better (14)\n"
 			"  --warm S              the last seconds of battle before the first frame are played finely (20)\n"
@@ -74,6 +103,8 @@ int main(int Argc, char** Argv)
 	std::vector<int> Stills;
 	int From = 0, To = 1 << 30, Every = 1, Crf = 14;
 	double Fps = 24.0, Warm = 20.0, HazeBy = 1.0;
+	int Blur = 1;
+	double Shutter = 0.5;
 	bool bQuick = false, bWhere = false, bWhat = false;
 	for (int K = 3; K < Argc; ++K)
 	{
@@ -102,6 +133,9 @@ int main(int Argc, char** Argv)
 		else if (A == "--grain") Is.Grain = std::atof(Next().c_str());
 		else if (A == "--clear") Is.Clear = std::atof(Next().c_str());
 		else if (A == "--room") Is.Room = std::atof(Next().c_str());
+		else if (A == "--blur") Blur = std::clamp(std::atoi(Next().c_str()), 1, 16);
+		else if (A == "--shutter") Shutter = std::atof(Next().c_str());
+		else if (A == "--each") Is.bEach = true;
 		else if (A == "--wind") Is.Sway = std::atof(Next().c_str());
 		else if (A == "--sunlit")
 		{
@@ -220,12 +254,12 @@ int main(int Argc, char** Argv)
 	for (int N = From; N <= To; ++N)
 	{
 		const Shot& S = Path.Frames[static_cast<size_t>(N)];
-		const View V = Ps.ViewOf(S);
+		const View V = Ps.ViewOf(S, Blur > 1 ? Jit(0, 0, Blur) : 0.0, Blur > 1 ? Jit(0, 1, Blur) : 0.0);
 		const auto T0 = Clock::now();
 		// (a leap in the time, at a cut: played through)
 		while (B.Now >= 0.0 && S.T - B.Now > 1.0 / 12.0) B.Step(B.Now + std::min(1.0 / 24.0, S.T - B.Now), V, Is.Wide);
 		B.Step(S.T, V, Is.Wide);
-		const double Stepped = Since(T0);
+		double Stepped = Since(T0);
 		if (!Wanted(N)) continue;
 		if (bWhere)
 		{
@@ -258,7 +292,25 @@ int main(int Argc, char** Argv)
 			}
 			continue;
 		}
-		Ps.Paint(V, { S.Look[0], S.Look[1], S.Look[2] }, N, (N - From) / Fps, S.Haze * HazeBy, Rgb);
+		Ps.Paint(V, { S.Look[0], S.Look[1], S.Look[2] }, N, (N - From) / Fps, S.Haze * HazeBy, 0, Blur);
+		if (Blur > 1)
+		{
+			// (the shutter's other moments, on the way to the next frame, or on from the one before at a cut and at the end)
+			const bool bOn = N + 1 < static_cast<int>(Path.Frames.size()) && !Path.IsCut(N + 1);
+			const Shot& To_ = bOn ? Path.Frames[static_cast<size_t>(N) + 1] : S;
+			const Shot& Fr = !bOn && N > 0 && !Path.IsCut(N) ? Path.Frames[static_cast<size_t>(N) - 1] : S;
+			for (int Part = 1; Part < Blur; ++Part)
+			{
+				const double On = Shutter * Part / Blur;
+				const Shot Mid = Between(S, bOn ? To_ : S, bOn ? S : Fr, On);
+				const View Vm = Ps.ViewOf(Mid, Jit(Part, 0, Blur), Jit(Part, 1, Blur));
+				const auto T1 = Clock::now();
+				B.Step(Mid.T, Vm, Is.Wide);
+				Stepped += Since(T1);
+				Ps.Paint(Vm, { Mid.Look[0], Mid.Look[1], Mid.Look[2] }, N, (N - From + On) / Fps, Mid.Haze * HazeBy, Part, Blur);
+			}
+		}
+		Ps.Finish(N, Rgb);
 		const Times& Tk = Ps.Took;
 		Painted += Stepped + Tk.All;
 		++Count;

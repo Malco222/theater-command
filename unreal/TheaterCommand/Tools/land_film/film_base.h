@@ -265,6 +265,7 @@ namespace LandFilm
 	public:
 		std::vector<Shot> Frames;
 		std::vector<int> Cuts; // (the first frames of the shots after the first)
+		bool IsCut(int N) const { return std::find(Cuts.begin(), Cuts.end(), N) != Cuts.end(); }
 		bool Read(const std::string& Path, double Aspect, const std::function<double(double, double)>& Ground, std::string& Why)
 		{
 			std::ifstream F(Path);
