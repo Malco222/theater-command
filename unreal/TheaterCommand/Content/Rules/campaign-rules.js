@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d0ec5daab 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 23f5ab14c 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -37939,15 +37939,15 @@
     says: {
       on: "Your own carriers wait for you is on: a carrier fleet you keep under your own orders flies no strike as the month opens. Its aircraft wait for you to plan one (CARRIER AIRCRAFT, PLAN A STRIKE); end the month without one and your admirals fly it then.",
       off: "Your own carriers wait for you is off: your admirals fly the aircraft of every carrier fleet as each month opens, those of a fleet you keep under your own orders too.",
-      who: "Under your own orders: your admirals leave it where you send it, and its aircraft wait for you. End a month with no strike planned for them and your admirals fly them at ships in reach.",
+      who: "Under your own orders: your admirals leave it where you send it, and its aircraft wait for you. End a month with no strike planned for them and your admirals fly them at ships in reach. Aircraft you order to rest and refit stay on deck until you change that order.",
       rowFleet: "YOUR CARRIERS CAN STRIKE A FLEET",
+      rowCarriers: "ENEMY CARRIERS IN REACH",
       rowHarbour: "YOUR CARRIERS CAN STRIKE A HARBOUR",
-      rowTrade: "YOUR CARRIERS CAN STRIKE SHIPPING",
       rowMany: "{n} CARRIER FLEETS CAN STRIKE",
-      rowTip: "{what} You keep {that} under your own orders, so {its} aircraft wait for you: a press opens them, and PLAN A STRIKE shows the chance and the losses before you give the order. End the month without one and your admirals fly it for you.",
+      rowTip: "{what} You keep {that} under your own orders, so {its} aircraft wait for you: a press opens the strike's card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.",
       whatFleet: "{Target} {is} {where}, in reach of {fleet}.",
+      whatCarriers: "{Target}, with {carriers}, is {where}, in reach of {fleet}.",
       whatHarbour: "Enemy ships lie in harbour at {place}, in reach of {fleet}.",
-      whatTrade: "The enemy's shipping crosses {sea}, in reach of {fleet}.",
       found: "{name}",
       reported: "ships reported",
       late: "flew {fleet's} aircraft at {what}, as you had planned no strike for them this month",
@@ -58168,6 +58168,179 @@
     gunsPerLevel: 6
   };
 
+  // ../../data/campaign/shadow.json
+  var shadow_default = {
+    _about: "Shadowing (release 2; Brian, 24 November 2026 19:47Z, 'yes to all', of the idea 'a cruiser can shadow an enemy fleet: it follows wherever that fleet goes and reports where it is'). A fleet of cruisers (destroyers may sail with them; no battleship or carrier) is set on an enemy fleet it can reach. At the start of every country's month it follows that fleet into the sea it is in, or off the harbour it lies in, while that is in its reach, and keeps it identified for its side all month. At the start of its own side's month it reports where it is. Out of its reach, contact is lost and the shadow ends. A shadow does not seek battle. Found alone by an enemy who would fight it, it keeps its distance 'slip' of the time (it is faster than what it follows), and fights otherwise. The computer's admirals set at most 'ai.most' at a time each, on the enemy's strongest known fleet at sea in reach, with a fleet at or above 'ai.ready' readiness, and bring it home below 'ai.home', as their admirals bring any worn fleet home. The two figures are the thread's proposal, to the design director.",
+    slip: 0.7,
+    ai: {
+      most: 1,
+      ready: 0.6,
+      home: 0.5
+    },
+    _relay: "The shadow relay (release 2; Brian, 24 November 2026 20:38Z, 'yes to all', of the idea 'when a shadowing squadron runs low on fuel and has to go home, a fresh squadron takes over without losing contact'). Its own switch, read only with shadowing on. A shadow's fuel lasts 'months' months on station; then, at the start of its own side's month, it makes for harbour. A fleet of cruisers of the same country lying in harbour, at 'ready' readiness or better and able to shadow the same fleet, takes over first, and contact is kept; with none, contact is lost. The same for every country.",
+    relay: { months: 3, ready: 0.75 }
+  };
+
+  // ../../src/campaign/shadow.ts
+  var SHADOW = shadow_default;
+  var shadowOn = (g2) => g2.flags.open === 1 && g2.flags.shadow === 1;
+  function setShadow(g2, on2) {
+    if (on2) g2.flags.shadow = 1;
+    else {
+      delete g2.flags.shadow;
+      for (const f of g2.fleets) {
+        delete f.shadow;
+        delete f.shadowAt;
+      }
+    }
+  }
+  var shadowRelayOn = (g2) => shadowOn(g2) && g2.flags.shadowRelay === 1;
+  function setShadowRelay(g2, on2) {
+    if (on2) g2.flags.shadowRelay = 1;
+    else {
+      delete g2.flags.shadowRelay;
+      for (const f of g2.fleets) delete f.shadowAt;
+    }
+  }
+  var cap8 = (s) => s[0].toUpperCase() + s.slice(1);
+  var hisMonth2 = (g2) => g2.human !== null && g2.order[g2.phase] === g2.human;
+  var shadowShips = (f) => f.ships.ca > 0 && f.ships.bb === 0 && f.ships.cv === 0;
+  function watchSea(g2, f, t) {
+    const reach3 = fleetReach(g2, f);
+    if (atSea(t)) return reach3.includes(t.zone) ? t.zone : -1;
+    if (reach3.includes(t.home)) return t.home;
+    const r = t.base >= 0 ? g2.regions[t.base] : void 0;
+    return r?.seas.find((z) => reach3.includes(z)) ?? -1;
+  }
+  var whereIs = (g2, t) => atSea(t) ? seaWhere(g2.seas[t.zone]?.name ?? "sea") : `in harbour at ${t.port}`;
+  function ruleOut2(g2, f, t) {
+    if (!shipCount(f.ships)) return "There is no such fleet.";
+    if (f.stance === "passage") return passageWhy(g2, f);
+    if (!shadowShips(f)) return "Shadowing is cruisers' work: a fleet of cruisers, with destroyers or without, and no battleship or carrier. Split the cruisers off first.";
+    if (!t || t.nat === f.nat || !shipCount(t.ships) || fleetKnown(g2, t, f.nat) === "none") return "No such enemy fleet is known.";
+    if (!atWar(g2, f.nat, t.nat)) return `${g2.nations[t.nat]?.name ?? t.nat} is not at war with ${g2.nations[f.nat].name}.`;
+    if (surfaceShips(t) <= 0) return "Submarines run submerged: there is nothing on the surface to follow.";
+    if (f.shadow === t.id) return `It shadows ${fleetName(t)} already.`;
+    if (watchSea(g2, f, t) < 0) return `${cap8(fleetName(t))} is ${whereIs(g2, t)}, out of its reach from ${f.port}.`;
+    return null;
+  }
+  function whyNotShadow(g2, id, target) {
+    if (!shadowOn(g2)) return "Shadowing is ordered only where that is switched on.";
+    const f = g2.fleets.find((x) => x.id === id);
+    if (!f || f.nat !== g2.human || !hisMonth2(g2)) return "Only your own fleet can be given the order, in your own month.";
+    return ruleOut2(g2, f, g2.fleets.find((x) => x.id === target));
+  }
+  function setOn2(g2, f, t) {
+    const z = watchSea(g2, f, t);
+    if (z < 0 || !sail(g2, f, z, "patrol")) return false;
+    f.shadow = t.id;
+    if (shadowRelayOn(g2)) f.shadowAt = g2.turn;
+    (t.seen ?? (t.seen = {}))[f.nat] = g2.turn;
+    return true;
+  }
+  function orderShadow(g2, id, target) {
+    if (whyNotShadow(g2, id, target) !== null) return false;
+    const f = g2.fleets.find((x) => x.id === id), t = g2.fleets.find((x) => x.id === target);
+    if (!setOn2(g2, f, t)) return false;
+    f.ordered = true;
+    return true;
+  }
+  function stopShadow(f) {
+    if (f.shadow === void 0) return false;
+    delete f.shadow;
+    delete f.shadowAt;
+    return true;
+  }
+  var fuelLeft = (g2, f) => Math.max(0, SHADOW.relay.months - (g2.turn - (f.shadowAt ?? g2.turn)));
+  function reliefFor(g2, f, t) {
+    return g2.fleets.filter((r) => r.id !== f.id && r.nat === f.nat && r.shadow === void 0 && r.stance === "port" && !r.tied && r.ready >= SHADOW.relay.ready && ruleOut2(g2, r, t) === null).sort((a, b) => b.ready - a.ready || a.id - b.id)[0];
+  }
+  function shadowTargets(g2, id) {
+    if (!shadowOn(g2)) return [];
+    return g2.fleets.filter((t) => whyNotShadow(g2, id, t.id) === null).map((t) => t.id);
+  }
+  function shadowsFollow(g2, nat) {
+    if (!shadowOn(g2)) return;
+    const relieved = /* @__PURE__ */ new Set();
+    for (const f of g2.fleets) {
+      if (f.shadow === void 0 || relieved.has(f.id)) continue;
+      const own2 = f.nat === nat;
+      const tell7 = (text) => {
+        if (own2 && f.nat === g2.human) headline(g2, "info", text, f.nat);
+      };
+      const t = g2.fleets.find((x) => x.id === f.shadow);
+      if (!shipCount(f.ships) || !g2.nations[f.nat]?.alive || !shadowShips(f)) {
+        stopShadow(f);
+        continue;
+      }
+      if (!t || !shipCount(t.ships) || surfaceShips(t) <= 0) {
+        stopShadow(f);
+        tell7(`${cap8(fleetName(f))} has nothing left to shadow: the fleet it followed is gone.`);
+        continue;
+      }
+      if (!atWar(g2, f.nat, t.nat)) {
+        stopShadow(f);
+        tell7(`${cap8(fleetName(f))} stops shadowing ${fleetName(t)}: the two countries are no longer at war.`);
+        continue;
+      }
+      if (own2 && atSea(t) && inGale(g2, t.zone) && new Rng(hashString(`galeshadow:${g2.seed}:${g2.turn}:${f.id}`)).next() < HEAVY2.contact) {
+        stopShadow(f);
+        tell7(`${cap8(fleetName(f))} has lost ${fleetName(t)} in the gale ${whereIs(g2, t)}.`);
+        continue;
+      }
+      if (own2 && shadowRelayOn(g2)) {
+        f.shadowAt ?? (f.shadowAt = g2.turn);
+        if (fuelLeft(g2, f) <= 0) {
+          const r = reliefFor(g2, f, t);
+          stopShadow(f);
+          sail(g2, f, f.home, "port");
+          if (r && setOn2(g2, r, t)) {
+            if (f.ordered) r.ordered = true;
+            relieved.add(r.id);
+            tell7(`${cap8(fleetName(r))} takes over shadowing ${fleetName(t)} from ${fleetName(f)}, which makes for ${f.port} to refuel. Contact is kept: it reports ${fleetName(t)} ${whereIs(g2, t)}.`);
+          } else tell7(`${cap8(fleetName(f))} must make for ${f.port} to refuel after ${SHADOW.relay.months} months shadowing ${fleetName(t)}, and no fresh cruiser fleet lies in harbour to take over: contact is lost, ${whereIs(g2, t)}.`);
+          continue;
+        }
+      }
+      const z = watchSea(g2, f, t);
+      if (z < 0) {
+        stopShadow(f);
+        tell7(`${cap8(fleetName(f))} has lost contact with ${fleetName(t)}: last seen ${whereIs(g2, t)}, out of its reach from ${f.port}.`);
+        continue;
+      }
+      if (f.zone !== z || f.stance !== "patrol") sail(g2, f, z, "patrol");
+      (t.seen ?? (t.seen = {}))[f.nat] = g2.turn;
+      tell7(`${cap8(fleetName(f))}, shadowing ${fleetName(t)}, reports it ${whereIs(g2, t)}.`);
+    }
+  }
+  var allShadows = (g2, met2) => shadowOn(g2) && met2.length > 0 && met2.every((f) => f.shadow !== void 0);
+  function aiShadows(g2, nat) {
+    if (!shadowOn(g2) || nat === g2.human || !g2.nations[nat]?.atWar.length) return;
+    const mine6 = g2.fleets.filter((f) => f.nat === nat && shipCount(f.ships) > 0);
+    for (const f of mine6) if (f.shadow !== void 0 && f.ready < SHADOW.ai.home) {
+      stopShadow(f);
+      sail(g2, f, f.home, "port");
+    }
+    if (mine6.filter((f) => f.shadow !== void 0).length >= SHADOW.ai.most) return;
+    const free2 = mine6.filter((f) => f.shadow === void 0 && shadowShips(f) && f.ready >= SHADOW.ai.ready && f.stance !== "escort" && f.stance !== "passage" && f.duty !== "raid");
+    if (!free2.length) return;
+    const prey = g2.fleets.filter((t) => atSea(t) && atWar(g2, nat, t.nat) && surfaceShips(t) > 0 && fleetKnown(g2, t, nat) !== "none").sort((a, b) => fleetReckoned(g2, b, nat) - fleetReckoned(g2, a, nat) || a.id - b.id);
+    for (const t of prey) {
+      const f = free2.find((x) => ruleOut2(g2, x, t) === null);
+      if (f && setOn2(g2, f, t)) return;
+    }
+  }
+  function shadowLine(g2, f) {
+    if (!shadowOn(g2) || f.shadow === void 0) return "";
+    const t = g2.fleets.find((x) => x.id === f.shadow);
+    if (!t) return "";
+    const line = `Shadowing ${fleetName(t)}: it reports it ${whereIs(g2, t)}, and follows it wherever it goes in its reach.`;
+    if (!shadowRelayOn(g2)) return line;
+    const left = fuelLeft(g2, f), r = reliefFor(g2, f, t);
+    const fuel = left <= 1 ? "Its fuel runs out at the start of next month" : `Its fuel lasts ${left} more months on station`;
+    return `${line} ${fuel}: ${r ? `${fleetName(r)}, in harbour at ${r.port}, would take over.` : "no fresh cruiser fleet lies in harbour to take over, so contact would be lost."}`;
+  }
+
   // ../../src/campaign/fleetattack.ts
   var FLEET_ATTACK = fleetattack_default;
   var fleetAttackOn = (g2) => g2.flags.open === 1 && g2.flags.fleetAttack !== 0;
@@ -58175,7 +58348,7 @@
     if (on2) delete g2.flags.fleetAttack;
     else g2.flags.fleetAttack = 0;
   }
-  var cap8 = (s) => s[0].toUpperCase() + s.slice(1);
+  var cap9 = (s) => s[0].toUpperCase() + s.slice(1);
   var zero2 = () => ({ bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 });
   var pct5 = (x) => `${Math.round(x * 100)}%`;
   var sum = (g2, fs) => fs.reduce((s, x) => s + fleetPower(g2, x), 0);
@@ -58214,20 +58387,20 @@
     if (!fleetAttackOn(g2)) return "Fleets are sent straight at the enemy only where that is switched on.";
     const f = ownFleet(g2, id);
     if (!f) return "Only your own fleet can be given the order, in your own month.";
-    if (!shipCount(f.ships)) return `${cap8(fleetName(f))} has no ships.`;
+    if (!shipCount(f.ships)) return `${cap9(fleetName(f))} has no ships.`;
     if (surfaceShips(f) <= 0) return "Submarines fight no fleet action: they raid shipping, and escorts hunt them.";
-    if (f.attacked === g2.turn) return `${cap8(fleetName(f))} has already been sent at the enemy this month.`;
-    if (hasSought(g2, f)) return `${cap8(fleetName(f))} has already sought battle this month: a fleet seeks battle once a month.`;
+    if (f.attacked === g2.turn) return `${cap9(fleetName(f))} has already been sent at the enemy this month.`;
+    if (hasSought(g2, f)) return `${cap9(fleetName(f))} has already sought battle this month: a fleet seeks battle once a month.`;
     if (f.stance === "passage") return passageWhy(g2, f);
-    if (cutOff(g2, f)) return `${cap8(fleetName(f))} is cut off beyond a shut strait: send it to harbour on its side first.`;
+    if (cutOff(g2, f)) return `${cap9(fleetName(f))} is cut off beyond a shut strait: send it to harbour on its side first.`;
     const t = g2.fleets.find((x) => x.id === target);
     if (!t || !shipCount(t.ships) || fleetKnown(g2, t, f.nat) === "none") return "No such enemy fleet is known.";
     if (!asAtWar && !atWar(g2, f.nat, t.nat)) return `${g2.nations[t.nat]?.name ?? t.nat} is not at war with ${g2.nations[f.nat].name}.`;
     if (surfaceShips(t) <= 0) return "Submarines are not brought to a fleet action: send ships to hunt them in their sea.";
     if (!groundOf4(g2, f, t)) {
       const foe = foeWords(g2, [t], identified(g2, f.nat));
-      if (!foe.one) return `${cap8(foe.text)} are ${atSea(t) ? seaWhere(g2.seas[t.zone].name) : "in harbour"}, out of reach of ${fleetName(f)} from ${f.port}.`;
-      return atSea(t) ? `${cap8(fleetName(t))} is ${seaWhere(g2.seas[t.zone].name)}, out of reach of ${fleetName(f)} from ${f.port}.` : `${t.port} is out of reach of ${fleetName(f)} from ${f.port}.`;
+      if (!foe.one) return `${cap9(foe.text)} are ${atSea(t) ? seaWhere(g2.seas[t.zone].name) : "in harbour"}, out of reach of ${fleetName(f)} from ${f.port}.`;
+      return atSea(t) ? `${cap9(fleetName(t))} is ${seaWhere(g2.seas[t.zone].name)}, out of reach of ${fleetName(f)} from ${f.port}.` : `${t.port} is out of reach of ${fleetName(f)} from ${f.port}.`;
     }
     return null;
   }
@@ -58343,7 +58516,7 @@
     plan.lines.push({ label: "Forces", value: `${ourShips} ${ourShips === 1 ? "ship" : "ships"} against ${shipsIn(met2)}`, effect: `Fleet strength ${Math.round(ours2.ships)} against ${Math.round(theirs.ships)}` });
     if (at5.harbour) {
       const port = identified(g2, viewer)(t) ? at5.port : null;
-      plan.lines.push({ label: "In harbour", value: `${cap8(listNames(met2))} at anchor ${port ? `at ${port}` : "in harbour"}`, effect: `Ships at anchor fight at ${pct5(at5.anchor)} of their weight` });
+      plan.lines.push({ label: "In harbour", value: `${cap9(listNames(met2))} at anchor ${port ? `at ${port}` : "in harbour"}`, effect: `Ships at anchor fight at ${pct5(at5.anchor)} of their weight` });
       if (at5.shore > 0) plan.lines.push({ label: "Shore batteries", value: port ? `The guns of ${port}` : "The harbour's guns", effect: `Worth ${Math.round(at5.shore)} to the defence` });
     }
     if (airA > 0.5 || airD > 0.5) plan.lines.push({ label: "Air", value: airA > airD ? "You have the stronger air cover from the coast" : airD > airA ? "The enemy has the stronger air cover from the coast" : "Even", effect: `Worth ${Math.round(airA)} against ${Math.round(airD)}` });
@@ -58352,13 +58525,14 @@
     if (!at5.harbour) plan.lines.push({ label: "Search", value: seaPicture(g2, at5.zone, f.nat).word });
     const worn = mine6.filter((x) => x.ready < 0.8);
     if (worn.length) plan.lines.push({ label: "Readiness", value: `${worn.map((x) => x.name).join(", ")} not fully fit for sea`, effect: "A fleet in need of refit fights below its strength" });
-    plan.notes.push(plan.enough ? `Your admiral would have offered battle at these odds anyway: this fights it now, not at the month's end.` : `Your admiral would not offer battle at these odds (he wants ${B3.seek} to 1 and has ${oddsWord(mid)}): it is your order, and it will be carried out.`);
+    const fast = !at5.harbour && allShadows(g2, met2), one2 = met2.length === 1;
+    plan.notes.push(plan.enough ? fast ? `${cap9(listNames(met2))} ${one2 ? "is a fast scouting force" : "are fast scouting forces"}: left to your admiral at the month's end, ${one2 ? "it" : "they"} would most likely keep ${one2 ? "its" : "their"} distance. This order brings ${one2 ? "it" : "them"} to battle now.` : `Your admiral would have offered battle at these odds anyway: this fights it now, not at the month's end.` : `Your admiral would not offer battle at these odds (he wants ${B3.seek} to 1 and has ${oddsWord(mid)}): it is your order, and it will be carried out.`);
     const foe = foeWords(g2, [t], identified(g2, viewer));
-    if (!at5.harbour && !foe.one) plan.notes.push(`${cap8(foe.text)} may not be patrolling. If not, they have to be found first: about ${pct5(B3.catchRaider)} of the time. Not found, your fleet patrols ${seaWhere(sea.name)}.`);
-    else if (plan.found < 1) plan.notes.push(`${cap8(foe.text)} is not patrolling, so it has to be found first: about ${pct5(plan.found)} of the time. Not found, your fleet patrols ${seaWhere(sea.name)}.`);
+    if (!at5.harbour && !foe.one) plan.notes.push(`${cap9(foe.text)} may not be patrolling. If not, they have to be found first: about ${pct5(B3.catchRaider)} of the time. Not found, your fleet patrols ${seaWhere(sea.name)}.`);
+    else if (plan.found < 1) plan.notes.push(`${cap9(foe.text)} is not patrolling, so it has to be found first: about ${pct5(plan.found)} of the time. Not found, your fleet patrols ${seaWhere(sea.name)}.`);
     if (plan.slips > 0) plan.notes.push(`Outweighed ${B3.evadeAt} to 1 or more, the enemy makes for port about ${pct5(plan.slips)} of the time, which leaves you the sea.`);
     if (at5.harbour) plan.notes.push("A fleet in harbour cannot make for port: it is there, and it fights where it lies.");
-    if (mine6.length > 1) plan.notes.push(`${cap8(listNames(mine6.slice(1)))}, already patrolling ${seaWhere(sea.name)}, ${mine6.length === 2 ? "joins" : "join"} the attack.`);
+    if (mine6.length > 1) plan.notes.push(`${cap9(listNames(mine6.slice(1)))}, already patrolling ${seaWhere(sea.name)}, ${mine6.length === 2 ? "joins" : "join"} the attack.`);
     plan.notes.push("The side that loses breaks off and makes for its home port. A fleet attacks once a month, and stays where the battle leaves it until the next.");
     if (viewer !== null && fogOn(g2, viewer)) plan.notes.push("What your side has not found is not in these figures.");
     return plan;
@@ -58381,7 +58555,7 @@
     if (!at5.harbour) {
       if (t.stance !== "patrol" && !rng.chance(NAVY.battle.catchRaider)) {
         const foe = foes([t]);
-        const text = `${cap8(fleetName(f))} searched ${seaWhere(zone.name)} for ${foe.text} and did not find ${foe.one ? "it" : "them"}.`;
+        const text = `${cap9(fleetName(f))} searched ${seaWhere(zone.name)} for ${foe.text} and did not find ${foe.one ? "it" : "them"}.`;
         headline(g2, "event", text, f.nat);
         return { outcome: "missed", report: null, text };
       }
@@ -58390,7 +58564,7 @@
       if (A3 >= NAVY.battle.evadeAt * D4 && rng.chance(NAVY.battle.evade)) {
         for (const x of met2) sail(g2, x, x.home, "port");
         const foe = foes(met2);
-        const text = `${cap8(foe.text)} ${foe.one ? "declines" : "decline"} battle ${seaWhere(zone.name)} and ${foe.one ? "makes" : "make"} for port.`;
+        const text = `${cap9(foe.text)} ${foe.one ? "declines" : "decline"} battle ${seaWhere(zone.name)} and ${foe.one ? "makes" : "make"} for port.`;
         headline(g2, "event", text, met2[0].nat, void 0, { arm: "sea", won: f.nat, lost: met2[0].nat });
         return { outcome: "declined", report: null, text };
       }
@@ -60504,8 +60678,8 @@
     return names2.length ? { heading: STRAFE_WORDS.heading, note: STRAFE_WORDS.note, names: [...names2], none: "" } : { heading: STRAFE_WORDS.heading, note: "", names: [], none: STRAFE_WORDS.none[why] };
   }
   var list3 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var cap9 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
-  var named3 = (xs) => cap9(list3(xs.map(theGroupName)));
+  var cap10 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  var named3 = (xs) => cap10(list3(xs.map(theGroupName)));
   function strafedLine(rep, reader) {
     if (rep.mission !== "ground" || !rep.strafed || reader === null || reader !== rep.attNat) return "";
     const little = rep.strafeLittle?.names ?? [], end2 = rep.strafeEnd ?? {};
@@ -63735,7 +63909,7 @@
   var weight = (c) => c.divs * c.str;
   var clamp012 = (x) => Math.max(0, Math.min(1, x));
   var listAnd3 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var cap10 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  var cap11 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   var supportRules = (g2) => g2.flags.open === 1;
   var carries = (c) => isFoot(c, true);
   function gunsOfTheDay(year) {
@@ -63895,7 +64069,7 @@
     if (at5 && f.alone >= 0.05) out.push({ sign: "tank", text: `${aloneWords(at5)}: their guns take ${shareOf2(f.alone)} of the tanks' attack.` });
     if (at5 && f.shock !== null) {
       const parts2 = antiTankParts(at5);
-      out.push({ sign: "anti-tank", text: at5.strength < 0.1 || !parts2.length ? "Few anti-tank guns: your tanks' shock counts in full." : `${cap10(listAnd3(parts2))}: your tanks' shock counts ${shareWords2(f.shock)}.` });
+      out.push({ sign: "anti-tank", text: at5.strength < 0.1 || !parts2.length ? "Few anti-tank guns: your tanks' shock counts in full." : `${cap11(listAnd3(parts2))}: your tanks' shock counts ${shareWords2(f.shock)}.` });
     }
     if (f.machineGuns) out.push({ sign: "machine-gun", text: f.mgDug ? "Machine guns, dug in: most of your losses will be infantry." : "Machine guns in the open: more of your losses will be infantry." });
     if (f.worksCut >= 0.05) out.push({ sign: "mortar", text: `Fieldworks: your ${f.mortars && f.gunsIn ? "mortars and guns" : f.mortars ? "mortars" : "guns"} take ${shareOf2(f.worksCut)} of them away.` });
@@ -64176,17 +64350,22 @@
     exact.sort((a, b) => fleetPower(g2, b) - fleetPower(g2, a) || a.id - b.id);
     return { exact, reported, whole: reported + unseen === 0 };
   }
-  function fleetToHold(g2, nat, z, h, more = 0) {
-    const foeShips = seaSide(g2, z, nat, true).ships;
+  function fleetToHold(g2, nat, z, h, more = 0, needed = true) {
+    const foe = foesFound(g2, z, nat).exact.find((x) => surfaceShips(x) > 0) ?? null;
+    if (!needed && !foe) return null;
     let best = null, bestP = Infinity, bestPort = false;
     for (const f of g2.fleets) {
       if (f.nat !== nat || inPassage(f) || !shipCount(f.ships) || surfaceShips(f) <= 0 || f.zone === z && holds3(f)) continue;
       if (f.ready < NAVY.ready.sortieAt) continue;
       const p = fleetPower(g2, f);
-      if (p <= 0 || p < NAVY.battle.seek * foeShips || !wouldOpen(h, more + p) || !fleetReach(g2, f).includes(z)) continue;
-      const port = !atSea(f);
-      if (!best || port && !bestPort || port === bestPort && p < bestP) {
-        best = f;
+      if (p <= 0 || needed && !wouldOpen(h, more + p) || !fleetReach(g2, f).includes(z)) continue;
+      const plan = foe ? planFleetAttack(g2, f.id, foe.id, nat) : null;
+      if (foe && !(plan?.odds && plan.enough)) continue;
+      const odds2 = plan?.odds?.mid ?? null, port = !atSea(f);
+      const finer = odds2 !== null ? odds2 > (best?.odds ?? 0) : p < bestP;
+      const better2 = !best || (needed ? port && !bestPort || port === bestPort && finer : finer);
+      if (better2) {
+        best = { fleet: f, odds: odds2, foe };
         bestP = p;
         bestPort = port;
       }
@@ -71430,23 +71609,43 @@
     }
     return out;
   }
+  function carriersThere(g2, w) {
+    const x = w.m === "fleet" ? g2.fleets.find((f) => f.id === w.t) : void 0;
+    return x && fleetFound(g2, x, w.fleet.nat) === "exact" ? x.ships.cv : 0;
+  }
   function whatSaid(g2, w) {
     const fleet = fleetName(w.fleet);
     if (w.m === "harbour") return fill12(DECKSWAIT.says.whatHarbour, { place: g2.regions[w.t]?.name ?? "an enemy port", fleet });
-    if (w.m === "fleet") {
-      const x = g2.fleets.find((f) => f.id === w.t);
-      const sea = x ? g2.seas[x.zone] : void 0, known = !!x && fleetFound(g2, x, w.fleet.nat) === "exact";
-      return fill12(DECKSWAIT.says.whatFleet, { Target: upFirst7(known ? fleetName(x) : DECKSWAIT.says.reported), is: known ? "is" : "are", where: sea ? seaWhere(sea.name) : "at sea", fleet });
-    }
-    return fill12(DECKSWAIT.says.whatTrade, { sea: g2.seas[w.t] ? seaWhat(g2.seas[w.t].name) : "a sea", fleet });
+    const x = g2.fleets.find((f) => f.id === w.t);
+    const sea = x ? g2.seas[x.zone] : void 0, known = !!x && fleetFound(g2, x, w.fleet.nat) === "exact";
+    const where2 = sea ? seaWhere(sea.name) : "at sea", cv = carriersThere(g2, w);
+    if (cv > 0) return fill12(DECKSWAIT.says.whatCarriers, { Target: upFirst7(fleetName(x)), carriers: `${cv} carrier${cv === 1 ? "" : "s"}`, where: where2, fleet });
+    return fill12(DECKSWAIT.says.whatFleet, { Target: upFirst7(known ? fleetName(x) : DECKSWAIT.says.reported), is: known ? "is" : "are", where: where2, fleet });
   }
+  var strikeWing = (g2, c) => g2.airFleets.find((f) => f.ship === c.id && f.kind === "bmr");
   function decksRow(g2, nat) {
-    const ws = decksWaiting(g2, nat);
+    const ws = decksWaiting(g2, nat).filter((x) => x.m !== "strike");
     if (!ws.length) return null;
-    const w = ws[0], one2 = ws.length === 1;
-    const t = !one2 ? fill12(DECKSWAIT.says.rowMany, { n: ws.length }) : w.m === "fleet" ? DECKSWAIT.says.rowFleet : w.m === "harbour" ? DECKSWAIT.says.rowHarbour : DECKSWAIT.says.rowTrade;
+    ws.sort((a, b) => carriersThere(g2, b) - carriersThere(g2, a));
+    const w = ws[0], one2 = ws.length === 1, wing = strikeWing(g2, w.fleet);
+    const t = !one2 ? fill12(DECKSWAIT.says.rowMany, { n: ws.length }) : carriersThere(g2, w) > 0 ? DECKSWAIT.says.rowCarriers : w.m === "fleet" ? DECKSWAIT.says.rowFleet : DECKSWAIT.says.rowHarbour;
     const tip = fill12(DECKSWAIT.says.rowTip, { what: ws.map((x) => whatSaid(g2, x)).join(" "), that: one2 ? "that fleet" : "those fleets", its: one2 ? "its" : "their" });
-    return { k: `page:wings:${w.fleet.id}`, t, tip, ...ws.some((x) => x.m !== "strike") ? { tone: 1 } : {} };
+    return { k: wing ? `page:plan:${w.m}:${w.t}:${wing.id}` : `page:wings:${w.fleet.id}`, t, tip, tone: 1 };
+  }
+  function decksAtRest(g2) {
+    const nat = g2.human;
+    if (nat === null || !decksWaitOn(g2) || !g2.nations[nat]?.alive) return [];
+    const waits4 = new Set(fleetsOf(g2, nat).filter((c) => decksWait(g2, c)).map((c) => c.id));
+    return g2.airFleets.filter((f) => f.nat === nat && f.ship !== void 0 && waits4.has(f.ship) && f.mission === "rest").map((f) => f.id);
+  }
+  function decksStayAtRest(g2, rested4) {
+    if (!rested4.length || !decksWaitOn(g2)) return;
+    for (const id of rested4) {
+      const f = g2.airFleets.find((x) => x.id === id), c = f && g2.fleets.find((x) => x.id === f.ship);
+      if (!f || !c || !decksWait(g2, c) || f.mission !== "support" || f.flew === g2.turn) continue;
+      f.mission = "rest";
+      f.target = -1;
+    }
   }
   function atSaid(g2, r) {
     if (r.region >= 0) return fill12(DECKSWAIT.says.atHarbour, { place: g2.regions[r.region]?.name ?? r.place });
@@ -71480,7 +71679,7 @@
   var forKey = (id) => `screenfor:${id}`;
   var atKey2 = (id) => `screenat:${id}`;
   var stuckKey = (id) => `screenstuck:${id}`;
-  var cap11 = (s) => s[0].toUpperCase() + s.slice(1);
+  var cap12 = (s) => s[0].toUpperCase() + s.slice(1);
   var dds = (n) => `${n} destroyer${n === 1 ? "" : "s"}`;
   var they = (n, verb2, cap110 = true) => `${n === 1 ? cap110 ? "It" : "it" : cap110 ? "They" : "they"} ${n === 1 ? verb2 === "are" ? "is" : `${verb2}s` : verb2}`;
   var vb = (n, verb2) => n === 1 ? `${verb2}s` : verb2;
@@ -71534,13 +71733,13 @@
   function whyNotScreen(g2, t, donor) {
     if (!seaWar(g2)) return "Fleets are split only in the grand campaign.";
     if (donor.id === t.id || donor.nat !== t.nat) return "Only another fleet of the same navy can send destroyers.";
-    if (screenWanted(g2, t) <= 0) return `${cap11(fleetName(t))} has the destroyers its heavy ships need${screenComing(g2, t).length ? ", with those on their way" : ""}.`;
-    if (inPassage(donor)) return `${cap11(fleetName(donor))} is on a voyage: it is split once it is in.`;
-    if (donor.attacked === g2.turn) return `${cap11(fleetName(donor))} was sent at the enemy this month: it stays where the battle left it until next month.`;
-    if (g2.flags[forKey(donor.id)] !== void 0) return `${cap11(fleetName(donor))} is itself on its way to screen another fleet.`;
-    if (donor.stance === "escort" || donor.stance === "hunt") return `${cap11(fleetName(donor))}'s destroyers are at work ${donor.stance === "escort" ? "with the convoys" : "hunting submarines"}: give it another order first.`;
+    if (screenWanted(g2, t) <= 0) return `${cap12(fleetName(t))} has the destroyers its heavy ships need${screenComing(g2, t).length ? ", with those on their way" : ""}.`;
+    if (inPassage(donor)) return `${cap12(fleetName(donor))} is on a voyage: it is split once it is in.`;
+    if (donor.attacked === g2.turn) return `${cap12(fleetName(donor))} was sent at the enemy this month: it stays where the battle left it until next month.`;
+    if (g2.flags[forKey(donor.id)] !== void 0) return `${cap12(fleetName(donor))} is itself on its way to screen another fleet.`;
+    if (donor.stance === "escort" || donor.stance === "hunt") return `${cap12(fleetName(donor))}'s destroyers are at work ${donor.stance === "escort" ? "with the convoys" : "hunting submarines"}: give it another order first.`;
     const spare2 = Math.min(donor.ships.dd - screenNeed(donor), shipCount(donor.ships) - 1);
-    if (spare2 <= 0) return `${cap11(fleetName(donor))} has no destroyers beyond those its own heavy ships need.`;
+    if (spare2 <= 0) return `${cap12(fleetName(donor))} has no destroyers beyond those its own heavy ships need.`;
     const s = step2(g2, donor, t, false);
     if (s.k === "stuck") return s.why;
     return whyNotDetach(g2, donor, { dd: Math.min(spare2, screenWanted(g2, t)) });
@@ -71590,7 +71789,7 @@
     const sq = detach(g2, donor, { dd: o.n });
     if (!sq) return null;
     sq.ordered = true;
-    const left = `${cap11(dds(o.n))} leave${o.n === 1 ? "s" : ""} ${fleetName(donor)}`;
+    const left = `${cap12(dds(o.n))} leave${o.n === 1 ? "s" : ""} ${fleetName(donor)}`;
     const r = advance2(g2, sq, t);
     if (r.out === "joined") return { n: o.n, joined: true, made: -1, text: `${left} and join${o.n === 1 ? "s" : ""} ${fleetName(t)}: ${screenWord(t)}.` };
     if (r.out === "stuck") {
@@ -71632,18 +71831,18 @@
       const t = screenBound(g2, f);
       if (!t || !shipCount(t.ships)) {
         forget2(g2, id);
-        headline(g2, "info", `${cap11(fleetName(f))} was sent to screen a fleet that is no longer there: it ${inPassage(f) ? `sails on for ${f.port}` : `lies at ${f.port}`} and awaits your order.`, nat, f.base);
+        headline(g2, "info", `${cap12(fleetName(f))} was sent to screen a fleet that is no longer there: it ${inPassage(f) ? `sails on for ${f.port}` : `lies at ${f.port}`} and awaits your order.`, nat, f.base);
         continue;
       }
       const n = f.ships.dd, name = fleetName(f);
       const r = advance2(g2, f, t);
       if (r.out === "joined") {
         forget2(g2, id);
-        headline(g2, "info", `${cap11(dds(n))} of ${name} join${n === 1 ? "s" : ""} ${fleetName(t)} ${atSea(t) && !inPassage(t) && g2.seas[t.zone] ? seaWhere(g2.seas[t.zone].name) : `at ${t.port}`}: ${screenWord(t)}.`, nat, t.base);
+        headline(g2, "info", `${cap12(dds(n))} of ${name} join${n === 1 ? "s" : ""} ${fleetName(t)} ${atSea(t) && !inPassage(t) && g2.seas[t.zone] ? seaWhere(g2.seas[t.zone].name) : `at ${t.port}`}: ${screenWord(t)}.`, nat, t.base);
       } else if (r.out === "stuck") {
         if (g2.flags[stuckKey(id)] === g2.turn - 1) {
           forget2(g2, id);
-          headline(g2, "info", `${cap11(name)} cannot reach ${fleetName(t)}, which it was sent to screen. ${r.why ?? ""} It lies at ${f.port} and awaits your order.`.replace(/\s+/g, " "), nat, f.base);
+          headline(g2, "info", `${cap12(name)} cannot reach ${fleetName(t)}, which it was sent to screen. ${r.why ?? ""} It lies at ${f.port} and awaits your order.`.replace(/\s+/g, " "), nat, f.base);
         } else g2.flags[stuckKey(id)] = g2.turn;
       } else {
         delete g2.flags[stuckKey(id)];
@@ -75405,7 +75604,7 @@
       for (const f of g2.fleets) delete f.task;
     }
   }
-  var hisMonth2 = (g2) => g2.human !== null && g2.order[g2.phase] === g2.human;
+  var hisMonth3 = (g2) => g2.human !== null && g2.order[g2.phase] === g2.human;
   function jobNow(f) {
     if (!atSea(f)) return null;
     if (f.stance === "escort") return f.lane !== void 0 ? { zone: f.zone, stance: "escort", lane: f.lane } : null;
@@ -75419,7 +75618,7 @@
   function whyNotTask(g2, f) {
     if (!taskForceOn(g2)) return "Task forces are made only where that is switched on.";
     if (!f || !shipCount(f.ships)) return "There is no such fleet.";
-    if (f.nat !== g2.human || !hisMonth2(g2)) return "Only your own fleets, in your own month.";
+    if (f.nat !== g2.human || !hisMonth3(g2)) return "Only your own fleets, in your own month.";
     if (f.task) return "It is a task force already.";
     if (!g2.nations[f.nat].atWar.length) return "In peace a fleet keeps to harbour: a task force is made in a war.";
     if (!jobNow(f)) return "Send it out on a job first: a patrol, a raid, a submarine hunt or a convoy escort. That job becomes its standing order.";
@@ -75488,179 +75687,6 @@
     const why = whyNotBack(g2, f);
     if (why) return `Task force: it ${job}, but cannot go back to it now. ${why}`;
     return f.ready < TASKFORCE.back ? `Task force refitting: it ${job}, and goes back at ${Math.round(TASKFORCE.back * 100)}% readiness (now ${Math.round(f.ready * 100)}%).` : `Task force: it ${job}, and goes back to it next month.`;
-  }
-
-  // ../../data/campaign/shadow.json
-  var shadow_default = {
-    _about: "Shadowing (release 2; Brian, 24 November 2026 19:47Z, 'yes to all', of the idea 'a cruiser can shadow an enemy fleet: it follows wherever that fleet goes and reports where it is'). A fleet of cruisers (destroyers may sail with them; no battleship or carrier) is set on an enemy fleet it can reach. At the start of every country's month it follows that fleet into the sea it is in, or off the harbour it lies in, while that is in its reach, and keeps it identified for its side all month. At the start of its own side's month it reports where it is. Out of its reach, contact is lost and the shadow ends. A shadow does not seek battle. Found alone by an enemy who would fight it, it keeps its distance 'slip' of the time (it is faster than what it follows), and fights otherwise. The computer's admirals set at most 'ai.most' at a time each, on the enemy's strongest known fleet at sea in reach, with a fleet at or above 'ai.ready' readiness, and bring it home below 'ai.home', as their admirals bring any worn fleet home. The two figures are the thread's proposal, to the design director.",
-    slip: 0.7,
-    ai: {
-      most: 1,
-      ready: 0.6,
-      home: 0.5
-    },
-    _relay: "The shadow relay (release 2; Brian, 24 November 2026 20:38Z, 'yes to all', of the idea 'when a shadowing squadron runs low on fuel and has to go home, a fresh squadron takes over without losing contact'). Its own switch, read only with shadowing on. A shadow's fuel lasts 'months' months on station; then, at the start of its own side's month, it makes for harbour. A fleet of cruisers of the same country lying in harbour, at 'ready' readiness or better and able to shadow the same fleet, takes over first, and contact is kept; with none, contact is lost. The same for every country.",
-    relay: { months: 3, ready: 0.75 }
-  };
-
-  // ../../src/campaign/shadow.ts
-  var SHADOW = shadow_default;
-  var shadowOn = (g2) => g2.flags.open === 1 && g2.flags.shadow === 1;
-  function setShadow(g2, on2) {
-    if (on2) g2.flags.shadow = 1;
-    else {
-      delete g2.flags.shadow;
-      for (const f of g2.fleets) {
-        delete f.shadow;
-        delete f.shadowAt;
-      }
-    }
-  }
-  var shadowRelayOn = (g2) => shadowOn(g2) && g2.flags.shadowRelay === 1;
-  function setShadowRelay(g2, on2) {
-    if (on2) g2.flags.shadowRelay = 1;
-    else {
-      delete g2.flags.shadowRelay;
-      for (const f of g2.fleets) delete f.shadowAt;
-    }
-  }
-  var cap12 = (s) => s[0].toUpperCase() + s.slice(1);
-  var hisMonth3 = (g2) => g2.human !== null && g2.order[g2.phase] === g2.human;
-  var shadowShips = (f) => f.ships.ca > 0 && f.ships.bb === 0 && f.ships.cv === 0;
-  function watchSea(g2, f, t) {
-    const reach3 = fleetReach(g2, f);
-    if (atSea(t)) return reach3.includes(t.zone) ? t.zone : -1;
-    if (reach3.includes(t.home)) return t.home;
-    const r = t.base >= 0 ? g2.regions[t.base] : void 0;
-    return r?.seas.find((z) => reach3.includes(z)) ?? -1;
-  }
-  var whereIs = (g2, t) => atSea(t) ? seaWhere(g2.seas[t.zone]?.name ?? "sea") : `in harbour at ${t.port}`;
-  function ruleOut2(g2, f, t) {
-    if (!shipCount(f.ships)) return "There is no such fleet.";
-    if (f.stance === "passage") return passageWhy(g2, f);
-    if (!shadowShips(f)) return "Shadowing is cruisers' work: a fleet of cruisers, with destroyers or without, and no battleship or carrier. Split the cruisers off first.";
-    if (!t || t.nat === f.nat || !shipCount(t.ships) || fleetKnown(g2, t, f.nat) === "none") return "No such enemy fleet is known.";
-    if (!atWar(g2, f.nat, t.nat)) return `${g2.nations[t.nat]?.name ?? t.nat} is not at war with ${g2.nations[f.nat].name}.`;
-    if (surfaceShips(t) <= 0) return "Submarines run submerged: there is nothing on the surface to follow.";
-    if (f.shadow === t.id) return `It shadows ${fleetName(t)} already.`;
-    if (watchSea(g2, f, t) < 0) return `${cap12(fleetName(t))} is ${whereIs(g2, t)}, out of its reach from ${f.port}.`;
-    return null;
-  }
-  function whyNotShadow(g2, id, target) {
-    if (!shadowOn(g2)) return "Shadowing is ordered only where that is switched on.";
-    const f = g2.fleets.find((x) => x.id === id);
-    if (!f || f.nat !== g2.human || !hisMonth3(g2)) return "Only your own fleet can be given the order, in your own month.";
-    return ruleOut2(g2, f, g2.fleets.find((x) => x.id === target));
-  }
-  function setOn2(g2, f, t) {
-    const z = watchSea(g2, f, t);
-    if (z < 0 || !sail(g2, f, z, "patrol")) return false;
-    f.shadow = t.id;
-    if (shadowRelayOn(g2)) f.shadowAt = g2.turn;
-    (t.seen ?? (t.seen = {}))[f.nat] = g2.turn;
-    return true;
-  }
-  function orderShadow(g2, id, target) {
-    if (whyNotShadow(g2, id, target) !== null) return false;
-    const f = g2.fleets.find((x) => x.id === id), t = g2.fleets.find((x) => x.id === target);
-    if (!setOn2(g2, f, t)) return false;
-    f.ordered = true;
-    return true;
-  }
-  function stopShadow(f) {
-    if (f.shadow === void 0) return false;
-    delete f.shadow;
-    delete f.shadowAt;
-    return true;
-  }
-  var fuelLeft = (g2, f) => Math.max(0, SHADOW.relay.months - (g2.turn - (f.shadowAt ?? g2.turn)));
-  function reliefFor(g2, f, t) {
-    return g2.fleets.filter((r) => r.id !== f.id && r.nat === f.nat && r.shadow === void 0 && r.stance === "port" && !r.tied && r.ready >= SHADOW.relay.ready && ruleOut2(g2, r, t) === null).sort((a, b) => b.ready - a.ready || a.id - b.id)[0];
-  }
-  function shadowTargets(g2, id) {
-    if (!shadowOn(g2)) return [];
-    return g2.fleets.filter((t) => whyNotShadow(g2, id, t.id) === null).map((t) => t.id);
-  }
-  function shadowsFollow(g2, nat) {
-    if (!shadowOn(g2)) return;
-    const relieved = /* @__PURE__ */ new Set();
-    for (const f of g2.fleets) {
-      if (f.shadow === void 0 || relieved.has(f.id)) continue;
-      const own2 = f.nat === nat;
-      const tell7 = (text) => {
-        if (own2 && f.nat === g2.human) headline(g2, "info", text, f.nat);
-      };
-      const t = g2.fleets.find((x) => x.id === f.shadow);
-      if (!shipCount(f.ships) || !g2.nations[f.nat]?.alive || !shadowShips(f)) {
-        stopShadow(f);
-        continue;
-      }
-      if (!t || !shipCount(t.ships) || surfaceShips(t) <= 0) {
-        stopShadow(f);
-        tell7(`${cap12(fleetName(f))} has nothing left to shadow: the fleet it followed is gone.`);
-        continue;
-      }
-      if (!atWar(g2, f.nat, t.nat)) {
-        stopShadow(f);
-        tell7(`${cap12(fleetName(f))} stops shadowing ${fleetName(t)}: the two countries are no longer at war.`);
-        continue;
-      }
-      if (own2 && atSea(t) && inGale(g2, t.zone) && new Rng(hashString(`galeshadow:${g2.seed}:${g2.turn}:${f.id}`)).next() < HEAVY2.contact) {
-        stopShadow(f);
-        tell7(`${cap12(fleetName(f))} has lost ${fleetName(t)} in the gale ${whereIs(g2, t)}.`);
-        continue;
-      }
-      if (own2 && shadowRelayOn(g2)) {
-        f.shadowAt ?? (f.shadowAt = g2.turn);
-        if (fuelLeft(g2, f) <= 0) {
-          const r = reliefFor(g2, f, t);
-          stopShadow(f);
-          sail(g2, f, f.home, "port");
-          if (r && setOn2(g2, r, t)) {
-            if (f.ordered) r.ordered = true;
-            relieved.add(r.id);
-            tell7(`${cap12(fleetName(r))} takes over shadowing ${fleetName(t)} from ${fleetName(f)}, which makes for ${f.port} to refuel. Contact is kept: it reports ${fleetName(t)} ${whereIs(g2, t)}.`);
-          } else tell7(`${cap12(fleetName(f))} must make for ${f.port} to refuel after ${SHADOW.relay.months} months shadowing ${fleetName(t)}, and no fresh cruiser fleet lies in harbour to take over: contact is lost, ${whereIs(g2, t)}.`);
-          continue;
-        }
-      }
-      const z = watchSea(g2, f, t);
-      if (z < 0) {
-        stopShadow(f);
-        tell7(`${cap12(fleetName(f))} has lost contact with ${fleetName(t)}: last seen ${whereIs(g2, t)}, out of its reach from ${f.port}.`);
-        continue;
-      }
-      if (f.zone !== z || f.stance !== "patrol") sail(g2, f, z, "patrol");
-      (t.seen ?? (t.seen = {}))[f.nat] = g2.turn;
-      tell7(`${cap12(fleetName(f))}, shadowing ${fleetName(t)}, reports it ${whereIs(g2, t)}.`);
-    }
-  }
-  var allShadows = (g2, met2) => shadowOn(g2) && met2.length > 0 && met2.every((f) => f.shadow !== void 0);
-  function aiShadows(g2, nat) {
-    if (!shadowOn(g2) || nat === g2.human || !g2.nations[nat]?.atWar.length) return;
-    const mine6 = g2.fleets.filter((f) => f.nat === nat && shipCount(f.ships) > 0);
-    for (const f of mine6) if (f.shadow !== void 0 && f.ready < SHADOW.ai.home) {
-      stopShadow(f);
-      sail(g2, f, f.home, "port");
-    }
-    if (mine6.filter((f) => f.shadow !== void 0).length >= SHADOW.ai.most) return;
-    const free2 = mine6.filter((f) => f.shadow === void 0 && shadowShips(f) && f.ready >= SHADOW.ai.ready && f.stance !== "escort" && f.stance !== "passage" && f.duty !== "raid");
-    if (!free2.length) return;
-    const prey = g2.fleets.filter((t) => atSea(t) && atWar(g2, nat, t.nat) && surfaceShips(t) > 0 && fleetKnown(g2, t, nat) !== "none").sort((a, b) => fleetReckoned(g2, b, nat) - fleetReckoned(g2, a, nat) || a.id - b.id);
-    for (const t of prey) {
-      const f = free2.find((x) => ruleOut2(g2, x, t) === null);
-      if (f && setOn2(g2, f, t)) return;
-    }
-  }
-  function shadowLine(g2, f) {
-    if (!shadowOn(g2) || f.shadow === void 0) return "";
-    const t = g2.fleets.find((x) => x.id === f.shadow);
-    if (!t) return "";
-    const line = `Shadowing ${fleetName(t)}: it reports it ${whereIs(g2, t)}, and follows it wherever it goes in its reach.`;
-    if (!shadowRelayOn(g2)) return line;
-    const left = fuelLeft(g2, f), r = reliefFor(g2, f, t);
-    const fuel = left <= 1 ? "Its fuel runs out at the start of next month" : `Its fuel lasts ${left} more months on station`;
-    return `${line} ${fuel}: ${r ? `${fleetName(r)}, in harbour at ${r.port}, would take over.` : "no fresh cruiser fleet lies in harbour to take over, so contact would be lost."}`;
   }
 
   // ../../data/campaign/voyage.json
@@ -76445,7 +76471,9 @@
     crowdedNews(g2);
     screensMonth(g2, current2(g2));
     taskForcesMonth(g2, current2(g2));
+    const rested4 = decksAtRest(g2);
     staffMonth(g2);
+    decksStayAtRest(g2, rested4);
     pressQueue(g2);
     settleWaits(g2, current2(g2));
     stormNews(g2);
@@ -80043,8 +80071,8 @@
     return best;
   }
   function boldness2(odds2, depth) {
-    const P2 = GOV.promise, felt = odds2 * (P2.deep[Math.min(depth, P2.deep.length) - 1] ?? 1);
-    return clamp6(2 * Math.log2(P2.fullOdds / Math.max(felt, 0.01)), 0, P2.oddsMost) + (depth - 1) * P2.perDepth;
+    const P2 = GOV.promise, felt2 = odds2 * (P2.deep[Math.min(depth, P2.deep.length) - 1] ?? 1);
+    return clamp6(2 * Math.log2(P2.fullOdds / Math.max(felt2, 0.01)), 0, P2.oddsMost) + (depth - 1) * P2.perDepth;
   }
   function noteReach(g2, nat, st) {
     const P2 = GOV.promise;
@@ -112727,8 +112755,9 @@
       const shut = r.seas.length > 0 && r.seas.every((z) => closedTo(g2, z, nat));
       if (shut) {
         const z = [...r.seas].sort((a, b) => seaHold(g2, a, nat).foe - seaHold(g2, b, nat).foe)[0], sea = seaWhat(g2.seas[z].name);
-        const f = foesFound(g2, z, nat).whole ? fleetToHold(g2, nat, z, seaHold(g2, z, nat)) : null;
-        return `The enemy holds ${sea}, off ${town}: no troops reach it by ship until that sea is opened. ${f ? `${fleetName(f).replace(/^t/, "T")} at ${placeName(f.port)} is strong enough to open it on patrol there` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? "twice" : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it: a fleet on patrol in it counts, and will have to fight for it`}.`;
+        const f = foesFound(g2, z, nat).whole ? fleetToHold(g2, nat, z, seaHold(g2, z, nat))?.fleet ?? null : null;
+        const reaches2 = g2.fleets.some((x) => x.nat === nat && surfaceShips(x) > 0 && !inPassage(x) && fleetReach(g2, x).includes(z));
+        return `The enemy holds ${sea}, off ${town}: no troops reach it by ship until that sea is opened. ${f ? `${fleetName(f).replace(/^t/, "T")} at ${placeName(f.port)} is strong enough to open it on patrol there` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? "twice" : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it: ${reaches2 ? "a fleet on patrol in it counts, and will have to fight for it" : `none of your fleets reaches it from its base, and one based at ${town} would`}`}.`;
       }
       const ports = /* @__PURE__ */ new Map();
       for (const c of g2.corps) {
@@ -112747,13 +112776,15 @@
           else between3 = true;
           continue;
         }
-        const n = cs.filter((c) => whyNotQuay(g2, c, r, true) === null).length;
-        if (n) from2.push({ name: placeName(p.name), n, seas: way.length });
+        let can2 = cs.filter((c) => whyNotQuay(g2, c, r, true) === null).sort((a, b) => men(b) - men(a) || a.id - b.id);
+        const holds5 = islandOf(g2, p) ? [...p.units, ...p.garr ?? []].filter((c) => !c.dead && c.nat === nat && c.kind !== "fort").length : Infinity;
+        if (can2.length >= holds5) can2 = can2.slice(0, Math.max(0, holds5 - 1));
+        if (can2.length) from2.push({ name: placeName(p.name), n: can2.length, seas: way.length, best: men(can2[0]) });
       }
       const could = from2.reduce((n, x) => n + x.n, 0);
       if (could && lift2 < 1) return `All your shipping is in use this month, so no more comes by sea.`;
       if (could) {
-        from2.sort((a, b) => a.seas - b.seas || b.n - a.n);
+        from2.sort((a, b) => b.best - a.best || a.seas - b.seas || b.n - a.n);
         const n = Math.min(could, lift2), names2 = from2.slice(0, 2).map((x) => x.name);
         return `By sea, your ships can bring ${corpsWord(n)} more this month, from ${listed14(names2, "or")}${from2.length > 2 ? " among others" : ""}.`;
       }
@@ -149873,9 +149904,17 @@
   function dryCosts(b) {
     const now2 = shortNow(b), met2 = now2 ? b.met : b.need > 0 ? Math.max(0, Math.min(1, b.made / b.need)) : 1;
     if (met2 >= DRY.met) return "";
-    const said = (now2 && b.effects.length ? b.effects : shortageWords(b.good, met2)).map((x) => x.charAt(0).toLowerCase() + x.slice(1));
-    return `${now2 ? "What it costs you now" : "Once they are empty"}: ${said.join("; ")}.`;
+    const said = felt(now2 && b.effects.length ? b.effects : shortageWords(b.good, met2)).map((x) => x.charAt(0).toLowerCase() + x.slice(1));
+    return said.length ? `${now2 ? "What it costs you now" : "Once they are empty"}: ${said.join("; ")}.` : "";
   }
+  var felt = (lines2) => lines2.filter((x) => {
+    const shares3 = x.match(/\d+%/g);
+    return !shares3 || shares3.some((p) => p !== "0%");
+  });
+  var slightShort = (b) => shortNow(b) && felt(b.effects.length ? b.effects : shortageWords(b.good, b.met)).every((x) => {
+    const shares3 = x.match(/\d+%/g);
+    return !!shares3 && shares3.every((p) => Number(p.slice(0, -1)) <= 1);
+  });
   var REACH3 = 4;
   function fieldsInReach(g2, nat) {
     const feeds = (r) => !fieldOverseas(r) || RES.lanes.some((l) => l.to === nat && !!l.fields?.includes(r.name));
@@ -149921,7 +149960,7 @@
     const nats = [...new Set(fs.map((f) => f.nat))];
     return list8(nats.map((id) => `${list8(fs.filter((f) => f.nat === id).map(fleetName))} of ${theName(g2.nations[id])}`));
   }
-  function seaShut2(g2, nat, id) {
+  function seaShut2(g2, nat, id, oilShort) {
     const z = laneShutSea(g2, id);
     if (z < 0 || !g2.seas[z]) return null;
     const h = seaHold(g2, z, nat), found2 = foesFound(g2, z, nat), sea = seaWhat(g2.seas[z].name);
@@ -149930,16 +149969,20 @@
     const rest = restingOver(g2, nat, z), names2 = rest.groups.map((f) => f.name), n = names2.length;
     const said = n > 4 ? list8([...names2.slice(0, 3), `${n - 3} more`]) : list8(names2);
     const byAir = n > 0 && wouldOpen(h, rest.adds);
-    const airText = !n ? "" : byAir ? `${said} ${n === 1 ? "stands" : "stand"} down within reach of it: back on patrol ${n === 1 ? "it" : "they"} should open it.` : `${said} ${n === 1 ? "stands" : "stand"} down within reach of it: back on patrol ${n === 1 ? "it" : "they"} would help, and would not be enough alone.`;
-    const fleet = found2.whole && !byAir ? fleetToHold(g2, nat, z, h, rest.adds) : null;
-    const fleetText = fleet ? `${up3(fleetName(fleet))}${atSea(fleet) ? "" : ` at ${fleet.port}`} is strong enough to open it on patrol there${n ? " with them" : ""}: it outweighs the ships that hold it, and will have to fight them.` : byAir ? "" : found2.whole ? `None of your fleets that can reach it outweighs the ships there: it opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? "twice" : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? "twice" : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`;
+    const price2 = n ? burnOf(g2, nat, rest.groups).saved : 0;
+    const priceText = price2 >= 0.05 ? ` Flying again ${n === 1 ? "it burns" : "they burn"} about ${num14(price2)} more oil a month${oilShort ? ", and your oil is short" : ""}.` : "";
+    const airText = !n ? "" : byAir ? `${said} ${n === 1 ? "stands" : "stand"} down within reach of it: back on patrol ${n === 1 ? "it" : "they"} should open it.${priceText}` : `${said} ${n === 1 ? "stands" : "stand"} down within reach of it: back on patrol ${n === 1 ? "it" : "they"} would help, and would not be enough alone.${priceText}`;
+    const pick5 = found2.whole ? fleetToHold(g2, nat, z, h, rest.adds, !byAir) : null, fleet = pick5?.fleet;
+    const at5 = fleet && !atSea(fleet) ? ` at ${fleet.port}` : "";
+    const reads3 = pick5?.foe && pick5.odds ? `its own page gives it ${oddsWord(pick5.odds)} to 1 against ${fleetName(pick5.foe)}` : "";
+    const fleetText = fleet && byAir ? `${up3(fleetName(fleet))}${at5} could also fight them there: ${reads3}.` : fleet ? `${up3(fleetName(fleet))}${at5} is strong enough to open it on patrol there${n ? " with them" : ""}${reads3 ? `: ${reads3}, and it will have to fight` : ""}.` : byAir ? "" : found2.whole ? `None of your fleets that can reach it has the odds to fight the ships there: it opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? "twice" : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? "twice" : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it.`;
     return {
       text: [who, airText, fleetText].filter(Boolean).join(" "),
       ...n ? { sea: { z, names: said } } : {},
       ...fleet ? { holder: { id: fleet.id, name: fleet.name, sea } } : {}
     };
   }
-  function laneHelp(g2, nat, l, good) {
+  function laneHelp(g2, nat, l, good, oilShort = false) {
     const full2 = l.full[good], lost = full2 * (1 - l.flow);
     if (full2 < 0.05 || lost < 0.3) return null;
     if (l.state === "cut" || l.state === "idle") {
@@ -149947,7 +149990,7 @@
       const why = laneKey(g2, l.id, nat) || l.why, gone = / does not run again\.$/.test(why), region = laneTurnsOn(g2, nat, l.id);
       const row2 = RES.lanes.find((x) => x.id === l.id), foes = [row2?.source, ...row2?.shutBy ?? [], RES.deals.find((x) => x.id === l.id)?.seller].filter((x) => !!x && !!g2.nations[x] && atWar(g2, x, nat));
       const peace = !gone && region < 0 && foes.length > 0, back = peace ? ` Only peace with ${list8(foes.map((x) => theName(g2.nations[x])))} opens it again.` : l.kind === "land" && region >= 0 ? ` It comes again once ${placeName(g2.regions[region].name)} is out of enemy hands.` : "";
-      const shut = gone || peace ? null : seaShut2(g2, nat, l.id);
+      const shut = gone || peace ? null : seaShut2(g2, nat, l.id, oilShort);
       return { text: `Stopped: ${l.name}, ${num14(full2)} a month. ${why}${back}${shut ? ` ${shut.text}` : ""}`, gain: full2, region, ...gone ? { gone } : {}, ...peace ? { peace } : {}, ...shut?.sea ? { sea: shut.sea } : {}, ...shut?.holder ? { holder: shut.holder } : {} };
     }
     if (l.kind !== "sea") return { text: `${up3(l.name)} is losing ${num14(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
@@ -149985,7 +150028,7 @@
       }
     }
     for (const l of v.lanes) {
-      const h = laneHelp(g2, nat, l, "oil");
+      const h = laneHelp(g2, nat, l, "oil", shortNow(v.oil));
       if (h) out.push(h);
     }
     const said = new Set(out.filter((h) => h.region >= 0).map((h) => h.region));
@@ -150074,7 +150117,7 @@
   function supplyHelps(g2, nat, v, ways2) {
     const out = [], b = v.sup;
     for (const l of v.lanes) {
-      const h = laneHelp(g2, nat, l, "sup");
+      const h = laneHelp(g2, nat, l, "sup", shortNow(v.oil));
       if (h) out.push(h);
     }
     const farm = CIVIC.lines.find((l) => !!l.sup);
@@ -150121,7 +150164,7 @@
     const drain = helps.find((h) => h.drain), first2 = helps.filter((h) => !h.drain).slice(0, drain ? TOLD2 - 1 : TOLD2);
     const told3 = [...first2, ...drain ? [drain] : []].map((h) => h.text);
     const into2 = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
-    const tone = state === 3 && shortNow(b) ? 2 : state === 2 ? 1 : void 0;
+    const tone = state === 3 && shortNow(b) ? slightShort(b) ? 1 : 2 : state === 2 ? 1 : void 0;
     return {
       k: `page:${PAGE[good]}`,
       t: dryTitle(b, state),
@@ -150182,7 +150225,8 @@
       id: dryPage(good),
       title: GOOD_NAME[good].toUpperCase(),
       headline: state === 3 ? b.met < 0.995 ? `Run out: ${onlyPc(b.met)} of the need was met as this month opened` : "The need is met again, with next to nothing in the depots" : dryLasts(b, s.turn) || (b.net > 0.05 ? "The stock is growing" : "The stock is steady"),
-      note: [dryStands(b, state), `The depots hold ${tenth4(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join("\n"),
+      // (Played on 25 December 2026: "The depots hold 760.7" right after "The oil depots are empty" read as if 760.7 lay in them.)
+      note: [dryStands(b, state), b.stock < 0.05 ? `Full, they would hold ${tenth4(b.cap)} at this month's rate of use.` : `The depots hold ${tenth4(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join("\n"),
       top: [{ label: DRY_DOOR[other4], act: `open:${dryPage(other4)}`, ok: true, tip: `The same page for ${other4 === "oil" ? "the oil" : "the supplies"}.` }],
       sections: [
         ...helps.length ? [{
@@ -163090,16 +163134,21 @@ ${note4}`;
         ]
       };
     });
+    const deck = s.airFleets.find((w) => w.ship === id && w.kind === "bmr" && w.bmr >= 1 && w.flew !== s.turn && w.mission !== "rest");
     const targets2 = (o?.attack ?? []).map((t) => {
       const p = previewFleetAttack(s, id, t);
       const them = p?.theirs.fleets.find((x) => x.id === t);
+      const fromAir = !!deck && whyNotMission(s, deck, "fleet", t) === null;
       const where2 = p ? p.where === "harbour" ? `In harbour${them?.known === "exact" ? ` at ${p.port}` : ""}.` : `At sea, ${seaWhere(p.zoneName)}.` : "";
       return {
         nat: them?.nat ?? "",
         title: them?.name ?? "An enemy fleet",
         // (1.5.3) Hopeless odds read "less than 0.1 to 1", not "0.0 to 1", as on the card.
         lines: [where2, p?.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1.` : "Its strength is not known."].filter(Boolean),
-        buttons: [{ label: "ATTACK", act: `open:fleetattack:${id}:${t}`, ok: up4, tip: "Shows the odds first. Or drop the fleet on theirs on the map." }]
+        buttons: [
+          { label: "ATTACK", act: `open:fleetattack:${id}:${t}`, ok: up4, tip: "Shows the odds first. Or drop the fleet on theirs on the map." },
+          ...fromAir ? [{ label: "STRIKE FROM THE AIR", act: `open:plan:fleet:${t}:${deck.id}`, ok: up4, tip: "Its strike aircraft go for that fleet, and its ships stay where they are. The card shows the chance and the losses before you give the order." }] : []
+        ]
       };
     });
     const shadows = (o?.shadow ?? []).map((t) => {
