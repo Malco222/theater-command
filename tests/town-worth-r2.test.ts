@@ -201,7 +201,7 @@ describe("the staff's plan for a small purse", () => {
     expect(keeps).toBeCloseTo(2 * ledger(g, 'ROM').upkeepTotal, 6);
     expect(keeps).toBeLessThan(5);
     const plan = page().home.towns[0];
-    expect([plan.region, plan.town, plan.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
+    expect([plan.region, plan.town, plan.size]).toEqual([-1, "The staff's plan", 'one press, 3 towns']);
     const last = plan.more[plan.more.length - 1] ?? plan.best!;
     expect(last.effect).toContain(`with at least ${Math.round(keeps * 100)} kept in hand, about two months of upkeep and orders`);
     const list = worthPlan(g, 'ROM', townsWorth(g, 'ROM', { farms: 0, men: false }).all, keeps, ledger(g, 'ROM').net).list;
