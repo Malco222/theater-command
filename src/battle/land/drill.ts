@@ -1956,7 +1956,7 @@ export class Drill {
       this.addMech(u, old[1]);
       this.addEscorts(u);
       if (h && this.trails.has(key)) this.trails.set(key, h);
-      its.forEach((k, i) => { const now = this.squads.get(k); if (old[i] && now) this.takeUp(old[i], now, gone); });
+      its.forEach((k, i) => { const now = this.squads.get(k); if (old[i] && now) this.takeUp(old[i], now, gone); if (now) this.rolls(now); });
       this.priMemo.delete(key);
     }
     for (const [k, list] of this.escorts) this.escorts.set(k, list.filter((m) => !gone.has(m)));
@@ -1987,6 +1987,39 @@ export class Drill {
     now.memo = undefined;
     // (a section whose first man has fallen joins another, as it had)
     if (now.tier >= 1) for (const m of now.men) if (m.j === undefined && m.fell !== undefined) this.regroup(now, m);
+  }
+
+  /**
+   * Vehicles drawn up afresh while their block is on its way (back) are on their way with it: its lorries in their file
+   * with the men aboard, its tanks under way. Drawn up as a battle opens they stood behind it or at a halt, each took its
+   * order in its own moment, and they closed up on the block for the next twenty seconds.
+   */
+  private rolls(sq: Squad): void {
+    const v = sq.speed, u = sq.u;
+    if (v <= 0.4 || sq.phase === 'hold' || sq.phase === 'startline') return;
+    const way = this.bearing(sq), under = (m: Man): void => { m.pose = 'drive'; m.face = way; m.v = v; m.went = v; };
+    if (u.kind === 'arm') {
+      if (!this.tankmind) return;
+      for (const m of sq.men) if (m.role === 'tank' && m.fell === undefined && !m.tm && this.stands(sq, m)) {
+        under(m); m.way = v; m.tm = this.mindOf(sq, m, this.b.t);
+        const s = this.tankPlace(sq, m);
+        m.x = s[0]; m.y = s[1]; m.spot = s; m.slotAt = s; m.cover = 'none';
+      }
+      if (this.trunks) this.clearTrunks(sq);
+      this.clearAll(sq);
+      this.dryAll(sq);
+      return;
+    }
+    if (u.kind !== 'mot' || sq.down || !sq.veh.length || sq.men.some((m) => m.fell === undefined && !m.job && m.pose !== 'mounted')) return;
+    sq.veh.forEach((c, i) => {
+      const s = toWorld(u, way, 0, u.d / 2 - 8 - i * 18);
+      under(c); c.x = s[0]; c.y = s[1]; c.spot = s; c.slotAt = s; c.cover = 'none';
+      if (this.b.trucks) c.roadF = way;
+    });
+    if (this.trunks) this.clearTrunks(sq);
+    this.clearAll(sq);
+    this.dryAll(sq);
+    for (const m of sq.men) if (m.pose === 'mounted' && m.fell === undefined) { const p = this.seat(sq, m); m.x = p[0]; m.y = p[1]; m.spot = p; }
   }
 
   /**
@@ -6381,7 +6414,7 @@ export class Drill {
     let e: LandUnit | null | undefined, behind: number | undefined;
     for (const m of tanks) {
       // (her first order too from her own moment)
-      const tm = (m.tm ??= { next: t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220)), ph: sq.phase, bnd: m.k % 2 ? 'cover' : 'go', halt: 0, settle: lerpIn(T.settle, roll(this.seed, u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed });
+      const tm = (m.tm ??= this.mindOf(sq, m, t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220))));
       if ((m.went ?? 0) < 0.3) tm.still ??= t;
       else tm.still = undefined;
       if (t < tm.next) continue;
@@ -6413,6 +6446,11 @@ export class Drill {
       this.mind(sq, m, tm, tanks, e, behind);
       if (m.pose === 'halt' && m.shot !== undefined && t - m.shot < 1.5) m.pose = 'fire';
     }
+  }
+
+  /** A tank's own mind as she is given her first order: she takes it up at battle time next. */
+  private mindOf(sq: Squad, m: Man, next: number): NonNullable<Man['tm']> {
+    return { next, ph: sq.phase, bnd: m.k % 2 ? 'cover' : 'go', halt: 0, settle: lerpIn(DR.tankmind.settle, roll(this.seed, sq.u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed };
   }
 
   /**
