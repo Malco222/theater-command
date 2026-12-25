@@ -2824,6 +2824,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    curve); it draws the peach blobs of 15 December and the red dashes of 16 December much as the Mac did. Not seen on
    the Mac yet. Look for (`-TheaterAirBattle=oahu`, the picture oahu-06b-guns-fire-back; then `midway-fleet`): glowing
    orange points climbing from the ships and burning out, small yellow flickers along their decks, none on the water.
+   **And item 205, aircraft's rounds are sparks too** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of
+   Midway the bullets round a carrier were thick cream bars, square at both ends. They were not the ships' but the Japanese
+   fighters': aircraft's tracers had no `tail_fade`, and by day a streak is drawn straight-sided, so each was one
+   even bar of the round's palest colour. Now every aircraft's round fades to nothing at its tail (`tail_fade` 1.0,
+   `core_tail_fade` 0.9), is a little thinner (`body_px` 5.0 for 5.4, the cannon's `tracer_wide` 1.1 for 1.25), and burns
+   orange with a pale head (body 255,150,58, core 255,214,130; Japan, Germany, Italy and any other nation. America, Britain
+   and the Soviet Union keep their own colours). Only `battle-fx-air-tracers.json` and its twin in tools/battle-fx; no code.
+   To turn it back for a run: `-TheaterFxSet=air_guns.cannon20.tail_fade=0,air_guns.cannon20.core_tail_fade=0`, and the same
+   for `rifle` and `hmg`. Tests: Tools/fx_air_ten and Tools/fx_brisk, air_strike_test. Not seen on the Mac yet. Look for
+   (`-TheaterAirBattle=midway-fleet`): short hot streaks with a bright head and no square end.
 
 106. **Real bombs hanging in the open bay and under her** (release 2, 22 December 2026; Brian's "make the bombs look
    realistic" again). Inside the row `flyBombLook` (item 103): no new row; off, every aircraft is drawn as before, her
