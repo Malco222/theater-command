@@ -1,4 +1,4 @@
-// The painted aircraft past 300 m (the row "flyFarPaint", AIR-SCENE.md item 190; Brian, 25 December 2026: "find ways to make
+// The painted aircraft past 300 m (the row "flyFarPaint", AIR-SCENE.md item 190a; Brian, 25 December 2026: "find ways to make
 // the graphics in the game better but also removing waste"). Included by AirBattle.cpp alone, after AirBattleSkins.inl, whose
 // types these are, the new B-17's (AirBattleHull.inl) among them.
 //

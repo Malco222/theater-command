@@ -4907,8 +4907,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Bremen, a bomber that goes down: a rolling ball of fire on along her way, then a wreck in flames under a tall black column, still there minutes later; from the bombers' height a few thin black columns with a spark at
    the foot. At Midway, a plane that falls burning: fire on the water where she went in. Wrong: painted spikes, a lone candle's flame, grey balls, fire on a belly landing, a fire that hangs over the sea or the ground, or fewer pictures a
    second as one strikes than with -TheaterAirOldCrash.
-190. **Distant aircraft keep their paint** (release 2, 25 December 2026; the row "Paint on distant aircraft", flyFarPaint, OFF until Brian has
-   seen it; Battle/AirFar.h, AirBattleFar.inl, tools/plane-skins/far.py, Content/Models/Hull/Far; Brian: "find ways to make the graphics in the
+190a. **Distant aircraft keep their paint** (release 2, 25 December 2026; the row "Paint on distant aircraft", flyFarPaint, ON since
+   Brian's pick "Add all three", 25 December, and off again if the Mac shows it wrong or slow; Battle/AirFar.h, AirBattleFar.inl,
+   tools/plane-skins/far.py, Content/Models/Hull/Far; Brian: "find ways to make the graphics in the
    game better but also removing waste"). What was wrong: past 300 m a painted aircraft (items 120 and 125) fell to her model file's far shape,
    one flat colour a point: her camouflage, wear and panel lines went out at once. And that far shape has more triangles than the painted
    level drawn nearer in: a Stuka some 12,000 at 300 m, where close to she has 4,839 on her third level. In a raid nearly every aircraft is past 300 m.

@@ -1062,7 +1062,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- And the same aircraft past 300 m (AIR-SCENE.md item 190, release 2, 25 December 2026; Brian: "find ways to make the
+# ---- And the same aircraft past 300 m (AIR-SCENE.md item 190a, release 2, 25 December 2026; Brian: "find ways to make the
 # graphics in the game better but also removing waste"; the row flyFarPaint). air_far_test, over every pack
 # tools/plane-skins/far.py has written into Content/Models/Hull/Far, each of its three levels with paint laid as the game
 # lays it: her outline kept to two pixels, her panes dark, a star on one side of a wing there alone, whole and over her skin;
