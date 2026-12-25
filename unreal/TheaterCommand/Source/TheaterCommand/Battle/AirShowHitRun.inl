@@ -163,9 +163,12 @@
 			C.Burst = 0.0;
 			C.bHitChosen = false;
 		};
+		// (SetCrashes: one of his group is to be lost here and run into a bomber on its way down: he presses his attack home,
+		// half as near again, so that whoever is hit as he goes in is where he cannot help it)
+		const bool bHome = bCrashes && StrikesOwed(G.Id, E.Id);
 		auto FlyIt = [&](Cmd K, double Least)
 		{
-			HitClear(C, K, E.Id);
+			if (!bHome || C.Step != Phase::Run || !T || Len(T->P - C.P) < 220.0) HitClear(C, K, E.Id);
 			MindGround(C, K, Least);
 			Fly(C, K, Dt, true);
 		};
@@ -217,7 +220,7 @@
 			// what misses her goes on into empty sky, not into the bombers beyond her. A hit owed is laid true
 			// (Squeeze); his aim only passes her by. (With a loss or a hit the battle has counted on the box at his
 			// group's guns, or his burst carrying one, he goes in on her as one who means to hit: no passing by.)
-			const bool bOwed = DueAllOn(E.Id, G.Id) > 0 || Carrying(C.Key, -1) != nullptr;
+			const bool bOwed = DueAllOn(E.Id, G.Id) > 0 || Carrying(C.Key, -1) != nullptr || bHome;
 			const Vec Aim = Tp + Tv * (Dist / 800.0) + (bOwed ? Vec() : PassBy(C, *T, Dist));
 			// (in at full throttle, his dive's speed kept; from behind he throttles back inside 450 m, to hold his fire
 			// on her a second or two at a closing of some 50 m/s; coming up at her from below he keeps his speed, to
@@ -236,10 +239,10 @@
 			Squeeze(C, *T, G, Range, 12.0 * Deg, bHead ? 0.8 : 1.2, bHead ? 1.4 : bStern ? 2.2 : 1.8, Dt);
 			// And breaks at the last moment, a second and a half out at the closing he has (no nearer than 130 m, close
 			// astern 100), or as soon as another of the box is close before his nose.
-			const double Near = bStrafe ? 330.0 : C.Pass == "close" ? Clamp(1.2 * Closing, 100.0, 300.0) : Clamp(1.5 * Closing, 130.0, 420.0);
+			const double Near = bStrafe ? 330.0 : bHome ? Clamp(0.75 * Closing, 70.0, 190.0) : C.Pass == "close" ? Clamp(1.2 * Closing, 100.0, 300.0) : Clamp(1.5 * Closing, 130.0, 420.0);
 			const bool bPast = C.StepT > 2.0 && Dist < 500.0 && ToT.Dot(Ahead(C.Hdg, C.Gam)) < 0.0;
 			bool bCrowded = false;
-			if (!bStrafe)
+			if (!bStrafe && !bHome)
 			{
 				const Vec Nose = Ahead(C.Hdg, C.Gam);
 				for (int Key_ : MembersOf(E.Id))
