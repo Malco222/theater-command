@@ -163514,6 +163514,11 @@
     if (Array.isArray(x)) return x.map((y) => wellSaid(s, y));
     return x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === "k" || k === "key" ? y : wellSaid(s, y)])) : x;
   }
+  function pageSaid(s, x) {
+    if (Array.isArray(x)) return x.map((y) => pageSaid(s, y));
+    if (!x || typeof x !== "object") return wellSaid(s, x);
+    return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === "k" || k === "key" ? y : k === "title" && typeof y === "string" ? placesSaid(s, y) : pageSaid(s, y)]));
+  }
   function shownCard(s, c) {
     const tone = (x) => x === "good" ? 1 : x === "bad" ? -1 : x === "warn" ? 2 : 0;
     const figures = (fs) => fs.map((f) => ({ value: f.n, label: f.label }));
@@ -164286,6 +164291,7 @@
       monthBook = null;
     }
     const ready4 = fallen ? [] : readyOf(s, h0);
+    for (const x of steps) for (const k of ["note", "allyNote", "nearNote"]) if (typeof x[k] === "string") x[k] = wellSaid(s, x[k]);
     return { steps, headlines: wellSaid(s, headlines), events: wellSaid(s, events), fallen, announce: wellSaid(s, announce), newsreel: wellSaid(s, newsreel), year: year2, month: month3, ready: ready4, view: view2() };
   }
   function stance(ids2, posture) {
@@ -170383,7 +170389,7 @@ ${[...groups].map(([why, names7]) => `${why}: ${some4(names7)}.`).join("\n")}`, 
   function page(id, region = -1) {
     const s = game();
     const part2 = id.split(":");
-    const p = id === "repairs" ? repairsPage(s) : id === "lorries" ? lorriesPage(s) : id === "atom" ? atomPage2(s) : id === "staff" ? staffPage(s) : id === "cabinet" ? cabinetPage(s) : id === "men" ? menPage(s) : id === "trade" ? tradePage(s) : id === "towns" ? asPicture(() => townsPage(s)) : id === "home" ? asPicture(() => homePage(s, region)) : part2[0] === "town" ? townPage(s, Number(part2[1])) : id === "spies" ? spiesPage(s, region) : id === "spyreport" ? spyReportPage(s) : id === "crossings" ? crossingsPage(s) : id === "lastact" ? lastActPage(s) : id === "forces" ? forcesPage(s) : id === "reports" ? reportsPage(s) : id === "diary" ? diaryPage(s) : part2[0] === "battle" ? battleReportPage(s, Number(part2[1])) : id === "goals" ? goalsPage(s) : id === "heroes" ? heroesPage(s) : part2[0] === "fleet" ? fleetPage(s, Number(part2[1])) : part2[0] === "fleetattack" ? fleetAttackPage(s, Number(part2[1]), Number(part2[2])) : part2[0] === "shell" ? shellPage(s, Number(part2[1]), Number(part2[2])) : airPage(s, id, region) ? airPage(s, id, region) : id === "airfield" ? airfieldPage2(s, region) : part2[0] === "raid" ? raidPage(s, part2[1], Number(part2[2])) : part2[0] === "rebase" ? rebasePage2(s, Number(part2[1])) : part2[0] === "fold" ? foldPage(s, Number(part2[1])) : id === "offers" ? offersPage(s) : id === "abroad" ? abroadPage(s) : id === "peace" ? peacePage(s) : id === "annex" ? annexPage(s) : id === "patience" ? patiencePage(s) : id === "south" ? southPage(s) : id === "occupied" ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === "weather" ? weatherPage(s, humanUp(s) && !onEve(s)) : id === "bread" ? breadPage(s, humanUp(s) && !onEve(s)) : id === "goods" ? goodsPage(s, humanUp(s) && !onEve(s)) : id === "moves" ? wellSaid(s, movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s)))) : id === "oil" ? stockPage(s, "oil") : id === "supplies" ? stockPage(s, "sup") : null;
+    const p = id === "repairs" ? repairsPage(s) : id === "lorries" ? lorriesPage(s) : id === "atom" ? atomPage2(s) : id === "staff" ? staffPage(s) : id === "cabinet" ? cabinetPage(s) : id === "men" ? menPage(s) : id === "trade" ? tradePage(s) : id === "towns" ? asPicture(() => townsPage(s)) : id === "home" ? asPicture(() => homePage(s, region)) : part2[0] === "town" ? townPage(s, Number(part2[1])) : id === "spies" ? spiesPage(s, region) : id === "spyreport" ? spyReportPage(s) : id === "crossings" ? crossingsPage(s) : id === "lastact" ? lastActPage(s) : id === "forces" ? forcesPage(s) : id === "reports" ? reportsPage(s) : id === "diary" ? diaryPage(s) : part2[0] === "battle" ? battleReportPage(s, Number(part2[1])) : id === "goals" ? goalsPage(s) : id === "heroes" ? heroesPage(s) : part2[0] === "fleet" ? fleetPage(s, Number(part2[1])) : part2[0] === "fleetattack" ? fleetAttackPage(s, Number(part2[1]), Number(part2[2])) : part2[0] === "shell" ? shellPage(s, Number(part2[1]), Number(part2[2])) : airPage(s, id, region) ? airPage(s, id, region) : id === "airfield" ? airfieldPage2(s, region) : part2[0] === "raid" ? raidPage(s, part2[1], Number(part2[2])) : part2[0] === "rebase" ? rebasePage2(s, Number(part2[1])) : part2[0] === "fold" ? foldPage(s, Number(part2[1])) : id === "offers" ? offersPage(s) : id === "abroad" ? abroadPage(s) : id === "peace" ? peacePage(s) : id === "annex" ? annexPage(s) : id === "patience" ? patiencePage(s) : id === "south" ? southPage(s) : id === "occupied" ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === "weather" ? weatherPage(s, humanUp(s) && !onEve(s)) : id === "bread" ? breadPage(s, humanUp(s) && !onEve(s)) : id === "goods" ? goodsPage(s, humanUp(s) && !onEve(s)) : id === "moves" ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s))) : id === "oil" ? stockPage(s, "oil") : id === "supplies" ? stockPage(s, "sup") : null;
     if (p && id === "atom" && s.human) {
       const a = s.nations[s.human]?.atom;
       if (a && (a.bombs ?? 0) > 0) a.seen = s.turn;
@@ -173760,6 +173766,19 @@ ${[...groups].map(([why, names7]) => `${why}: ${some4(names7)}.`).join("\n")}`, 
   globalThis.TC.r2Ship = r2Ship;
   {
     const table = globalThis.TC;
+    const heard = (name2, say3) => {
+      const fn = table[name2];
+      if (typeof fn === "function") table[name2] = (...x) => {
+        const out = fn(...x);
+        return out && typeof out === "object" && g ? say3(g, out) : out;
+      };
+    };
+    heard("page", (s, out) => out.id === "moves" ? wellSaid(s, out) : pageSaid(s, out));
+    for (const name2 of ["province", "previewAttack", "marchPlan"]) heard(name2, (s, out) => pageSaid(s, out));
+    for (const name2 of ["act", "attack", "move", "rail", "ship", "landOn", "force", "forceOrder", "walkIn"]) heard(name2, (s, out) => {
+      if (typeof out.note === "string") out.note = wellSaid(s, out.note);
+      return out;
+    });
     for (const name2 of Object.keys(table)) {
       const fn = table[name2];
       if (typeof fn !== "function") continue;
