@@ -365,6 +365,41 @@ namespace
 		}
 	}
 
+	/** A lens a few metres from a shell: earth that flies by it (scraps.lens). */
+	void CheckLens(const FxLamps::JsonRecipe& Plain, const FxLamps::JsonRecipe& Laid)
+	{
+		int Close[2] = { 0, 0 }, Off[2] = { 0, 0 };
+		double Longest[2] = { 0.0, 0.0 };
+		for (int With = 0; With < 2; ++With)
+		{
+			for (int Try = 0; Try < 40; ++Try)
+			{
+				Battle Kit;
+				Begin(Kit, With ? Laid : Plain);
+				const Vec At = On(9.0 * Try, 0.0), Lens = At + Vec(-9.0 + 0.1 * Try, -8.0, 1.8);
+				Kit.Shell(0.0, At, "how105", Try % 2 ? "earth" : "woods");
+				for (int F = 6; F < 90; ++F)
+				{
+					const Battle::View Eye = Looking(Lens, At + Up * 2.0);
+					for (const Seen& S : Frame(Kit, F * Step, Eye))
+					{
+						if (S.Film != 0.0f || S.A < 225 || S.R + S.G + S.B > 330) continue;
+						const double Deep = (S.Mid - Lens).Dot(Eye.Forward);
+						if (Deep > 0.2 && Deep < 4.0) ++Close[With];
+						if (Deep > 0.2 && Deep < 8.0) Longest[With] = std::max(Longest[With], S.Long);
+						if (Deep > 8.5) ++Off[With];
+					}
+				}
+			}
+		}
+		std::printf("  earth by the lens: %d solid pieces nearer than 4 m, the longest %.0f px, %d past 8.5 m; with the overlay %d, %.0f, %d\n",
+			Close[0], Longest[0], Off[0], Close[1], Longest[1], Off[1]);
+		Check("without it clods cross close to the lens", Close[0] > 10);
+		Check("with it none stands solid nearer than 4 m", Close[1] == 0, Said("%.0f", Close[1]));
+		Check("nor is one large in the picture", Longest[1] < 0.6 * Longest[0], Said("%.0f px, before %.0f", Longest[1], Longest[0]));
+		Check("and they still fly farther off", Off[1] > 1000 && Off[1] > Off[0] / 3);
+	}
+
 	void CheckRoom(const FxLamps::JsonRecipe& Plain, const FxLamps::JsonRecipe& Laid)
 	{
 		double Total[2] = { 0.0, 0.0 };
@@ -408,6 +443,7 @@ int main(int Count, char** Args)
 	CheckSparks(Plain, Laid);
 	CheckSmoke(Plain, Laid);
 	CheckEarthAndWood(Plain, Laid);
+	CheckLens(Plain, Laid);
 	CheckRoom(Plain, Laid);
 	std::printf("land scraps: %d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;

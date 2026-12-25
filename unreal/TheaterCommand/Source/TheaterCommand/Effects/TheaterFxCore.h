@@ -315,6 +315,7 @@ namespace TheaterFx
 		double Sliver = 0.0; // (scraps.sliver: a splinter of torn wood, this many times as long as it is wide, going end over end at Tumble until it lies; 0: a lump)
 		bool bFarCull = false; // (a land hit's piece, burst.far: past gone_beyond_m and under gone_px across at its biggest, it takes no place and is not laid)
 		double LensNear = 0.0; // (game.lens_cap: its burst's own near_m, sizes.<size>.lens_near_m, where that is more than the cap's)
+		double LensBy = 1.0; // (SetLensFade's distances and the cap's near_m for this piece, times this: a man's own shot is a hand wide and hides nothing close by)
 		double Land = 1e9, Land2 = 1e9;
 		Vec Vel2, At1, At2;
 		// (a piece laid by a fire, a steam vent or a cook-off that rides a moving ship, BurnMove. bCarried: it was born
@@ -400,6 +401,8 @@ namespace TheaterFx
 		// last game.trail_cut_fade_s before it, and the trail goes from its old end)
 		uint32_t TrailRun = 0;
 		double CutAt = 1.0e18;
+		// (Battle::PlumePast: laid with its age on it, it comes into sight from here, over as long as a cut piece takes to go)
+		double DawnAt = -1.0e18;
 		Rgb PaleUpCol, PaleUpLit;
 		// (the far form, Battle::FarLay: 0, anything else, drawn as ever. 1, a piece of a near burst that has a far form
 		// too (a bomb of a stick), drawn while FarAt, where it struck, is within the draw range; 2, a piece of that far
@@ -453,6 +456,9 @@ namespace TheaterFx
 		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
 		double FilmDrawn = 1.0;
 		Vec FilmAstern;
+		// (how pale a smoke it is: 0 burning oil's, black at its seat and mostly its own grey; 1 a smoke round's, white from its
+		// first second, which keeps the colour it was given and takes light into its shaded folds)
+		double FilmPale = 0.0;
 		// (a piece of a big gun's blast, Battle::GunBlast, FilmHotS over 0: the same rolling piece is fire first and then its
 		// own smoke. FilmHot is how hot it is born, 1 yellow-white, and it cools over FilmHotS seconds through orange and a
 		// dull red into its own colour, of which it keeps FilmPaint (the rest grey); it goes through the first half of its
@@ -460,6 +466,8 @@ namespace TheaterFx
 		// wide, standing on the moving sea and lit by the ball for as long; bFilmLies: water beaten white, lying on it)
 		double FilmHot = 0.0, FilmHotS = 0.0, FilmPaint = 0.2, FilmFlat = 1.0, FilmRollS = 1.0;
 		double FilmWhite = 1.0; // (how much of a great blast's white first instant it has: a light gun's flash is out before that is over)
+		double FilmSheer = 1.0; // (how much of it hides what is behind it at the most, for dust one sees through)
+		double FilmTongue = 0.0; // (over 0, a jet of burning gas: born FilmDrawn times as long as it is wide along FilmWay and round again over so many seconds, and gone where it no longer burns)
 		bool bFilmLies = false;
 		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
 		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
@@ -616,6 +624,17 @@ namespace TheaterFx
 		void TrailStart(double Now, int Id, const Vec& At, const Vec& Carry, const char* Kind, double SpanM = 0.0, int Look = -1);
 		void TrailMove(double Now, int Id, const Vec& At, const Vec& Carry, double Power = -1.0);
 		void TrailStop(int Id, bool bGoesOn = false);
+		/** A trail that goes on from another kit into this one: an aircraft that smokes passes the base of the clouds, over
+		 * which one kit draws and under it another. Asked in place of From's TrailMove, each step until it is taken: From
+		 * closes its smoke with the next piece it lays, and what this kit lays from then on reaches back to that piece, as
+		 * wide, as dark and as old: one line of smoke, no gap and no square end. Soon: From moved it on, and no piece fell
+		 * due. No (no such trail there, or one whose smoke is no strip) and nothing is done: then stop it there and start it
+		 * here. Both kits on one thread, neither of them drawing. */
+		enum class Handover { No, Soon, Yes };
+		Handover TrailTake(Battle& From, double Now, int Id, const Vec& At, const Vec& Carry);
+		/** Tells the kit a trail was taken from how it has gone on here since, after each TrailMove and TrailStop: where it
+		 * goes sooner for a faster aircraft, or left off just after, what it left in that kit goes with it. */
+		void TrailTell(Battle& From, int Id);
 		/** A falling aircraft's debris row (art director 04:40Z). Kind: "explode" sheds every piece at once with a short
 		 * torn fireball; "burn" sheds 5 to 10 over its fall; "spin" a few, sometimes a wing. Mostly light torn skin plates
 		 * that flutter and glint, with a few heavy dark pieces that drop straight. AirFall once as the fall starts, with
@@ -759,6 +778,15 @@ namespace TheaterFx
 		/** That vent is on a moving ship: once a frame, where it is now, the way it blows and the ship's velocity
 		 * there (metres a second). Its steam is born at the vent as it moves and torn astern. */
 		void SteamMove(double Now, int Id, const Vec& At, const Vec& Way, const Vec& Velocity);
+		/** A running funnel's smoke made whole, for a scene that cuts or leaps ahead: called in TrailMove's place. After a
+		 * leap of a few seconds the smoke she let go meanwhile is laid; after a longer one, or on a funnel just started, all
+		 * that hangs behind a ship who has steamed so for as long as it lasts, and what the funnel had in the air goes.
+		 * Eye: where she is seen from now (a far ship's puffs are laid fewer and bigger). bAtOnce: there in the next picture
+		 * (behind a cut), else come into sight as PlumeGone's goes out of it. */
+		void PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce);
+		/** A funnel's trail stopped and its smoke taken away, at once or over a few seconds. TrailStop leaves it to drift, as
+		 * it should where her fires are out; where she steams on, the end it leaves hangs by itself in the empty air. */
+		void PlumeGone(double Now, int Id, bool bAtOnce);
 		/** Ammunition cooking off inside a burning tank (or a ship's gun mount, or aircraft parked on a deck), seen at
 		 * its hatch, At, Across metres wide, opening along Up: Pops sharp pops (held to 0..40) at ragged, quickening
 		 * moments over Over seconds, each a small flash by the flash rule, a grey-black puff, orange embers in short
@@ -1418,11 +1446,17 @@ namespace TheaterFx
 			// and that power a few seconds late, for a sharp rise is her ringing up; the black surge that follows; and the
 			// slow wander of its puffs' climb and drift, each taking most of the last one's)
 			double PlumeOwed = 1.0e9, PowerLate = -1.0, SurgeFrom = 0.0, SurgeUntil = -1.0e18, PlumeRise = 1.0, PlumeSide = 0.0;
+			double PlumeKeeps = -1.0e18; // (PlumePast, laying smoke with its age on it: a puff gone by then is not kept)
 			double Squeeze = 1.0; // (longest_m: the share of its row's time the trail was last laid by, 1 when not squeezed; TrailKind's closing bar takes it)
 			// (Bit::CutAt: this kind's run of the trail, a new one at each TrailKind, and when the row's life ends for the
 			// last piece TrailMove laid; a later call whose first piece would end sooner cuts the pieces before it)
 			uint32_t Run = 0;
 			double RunEnd = -1.0e18;
+			// (TrailTake: it is about to go on in another kit, so its next piece closes its smoke, and it has; and here, the
+			// run it had in the kit it came from, when it came and by when the last of that smoke goes, as last told there)
+			bool bHandsOn = false, bClosed = false;
+			uint32_t FromRun = 0;
+			double FromBy = 0.0, FromEnd = 0.0;
 			unsigned PlumeN = 0;
 		};
 		/** One air gun: its belt, its next round, and where it was at the last call (to lay rounds between calls). */
@@ -2013,6 +2047,11 @@ namespace TheaterFx
 		/** A big gun's blast out of the filmed smoke (muzzle.<row>.blast.*, with SetFilm): the ball that turns into its own
 		 * rolling smoke, and the sea beaten white under it. In place of the row's ring and soft cloud. */
 		void GunBlast(double Now, const Vec& At, const Vec& Fw, const std::string& Row);
+		/** A shot of a man's own anti-tank weapon (muzzle.hand.<Kind>, as in "at_gun:rocket88"; it needs SetFilmFires): a rocket
+		 * launcher's fire and smoke out of the back of its tube and the dust they strike up behind him, a spring launcher's
+		 * bare thud, an anti-tank rifle's sharp flash out of its muzzle brake. In place of the towed gun's flash. */
+		void HandShot(double Now, const Vec& At, const Vec& Fw, const std::string& Kind, const char* Ground);
+		bool HandShotOn(const std::string& Kind) const;
 		/** A ball of fire out of the filmed smoke (SetFilm; the recipe's row at Row: fuel_ball.filmed., sizes.<size>.deck.): one
 		 * rolling cloud Across metres wide that is fire first, FireS seconds of it, and then its own smoke; it climbs Lift
 		 * metres while it burns. Goes: the velocity of the ship it goes up on (Shell's). */
@@ -2053,6 +2092,7 @@ namespace TheaterFx
 			double At = 0.0, LastPuff = 0.0, LastBar = 0.0; // (when it begins to fray; when its last short piece and its last length that hangs on were laid)
 			bool bStoodIn = false; // (its last short pieces stood in for a bar, Bit::StandA)
 			bool bAhead = false; // (this is the run that came after, a kind that lays no lengths that hang on: its first pieces, still part of the way from the old kind's smoke, thin away with that one's end, or they stood by themselves as a dark block)
+			bool bStopped = false; // (it was stopped, and did not go over to another kind: its pieces of filmed smoke thin with it)
 		};
 		std::vector<TrailEnd> TrailEnds; // (by Run)
 		Span TrailFray; // (how many seconds of flight back from its end it has thinned over, at first and once frayed; 0: every trail ends as it was cut)
@@ -2070,6 +2110,7 @@ namespace TheaterFx
 		void NewRun(Trailing& Tr, double Now);
 		void EndTrail(const Trailing& Tr, double At, uint32_t NextRun = 0);
 		double Frayed(uint32_t Run, double Born, bool bBar, double Now) const;
+		bool StoppedRun(uint32_t Run) const;
 		double TrailCutFade = 3.0;
 		void CutTrails();
 		double CutOf(uint32_t Run_, double Born, double Was) const;
@@ -2430,6 +2471,7 @@ namespace TheaterFx
 			double BarkShare = 0.45, FreshShare = 0.2;
 			bool bSmoke = false;          // (scraps.smoke: with filmed fires on, the smoke out of a knocked-out vehicle's hatches is pieces of the filmed column too)
 			double SmokeInk = 1.7, SmokeWide = 1.3;
+			bool bLens = false;           // (scraps.lens: a clod or a splinter fades out as it comes close to the lens, as game.lens_cap has it for puffs)
 		};
 		ScrapLook Hits;
 		void ReadScraps();
@@ -2440,6 +2482,32 @@ namespace TheaterFx
 		void Splinter(Bit& B) const;
 		/** A soft puff of a knocked-out vehicle's smoke made a piece of the filmed column (LandBillow); nothing without SetFilmFires. */
 		void HatchBillow(Bit& B, double Ink) const;
+		/** A smoke round's screen as a film shows it (smoke_screen.film; release 2, the row "screenfilm"): its pieces are pieces of
+		 * the filmed column, white, and go as RollScreen has it. Off, or without filmed fires: soft white puffs, as before. */
+		struct ScreenLook
+		{
+			bool bOn = false;
+			double Every = 0.3;                    // (seconds from one piece to the next, once the round gushes in full)
+			double Wide = 0.3, Grow = 0.42;         // (a piece's radius by its end, a share of the screen's width, and the power of its age by which it gets there)
+			double SwayLeast = 0.25, Sway = 0.12;  // (the whole stream's swing to its sides: metres a second in still air, and this share of the wind's speed more)
+			double Gust = 0.3, Puff = 0.5;         // (how unevenly the wind takes it along, and it heaves up off the canister, shares of each)
+			double Heap = 0.3;                     // (how unevenly it heaps up along its length: this share taller and lower, by turns)
+			double Eddy = 0.35;                    // (how far off the stream's middle a billow rolls, a share of the stream's own width)
+			double Shear = 0.3;                    // (how much further the wind takes the tall ones, a share of its way)
+			double Rags = 0.22, RagKeep = 0.55;    // (the share of the pieces torn off its top, and how thick those are)
+			double Turn = 0.6, Ink = 1.0, LitInk = 1.0, SunSide = 1.3;
+			double BallWide = 1.1, Dazzle = 0.6;   // (a phosphorus round's ball: so many times as wide as the soft puffs', and how much whiter its shaded side is than the stream's, a share of the way to the lit one)
+			double Trail = 0.9;                    // (its thin arms stay soft puffs: how bright their rims are, of the lit side)
+			Span Start{ 1.7, 2.6 }, Size{ 0.55, 1.05 }, Life{ 26.0, 44.0 }, Up{ 0.3, 0.9 }, RagUp{ 0.9, 1.7 }, Drawn{ 1.3, 1.9 }, Thins{ 0.3, 0.6 }, Alpha{ 0.8, 1.0 };
+			Rgb Dark, Lit;
+		};
+		ScreenLook Screens;
+		void ReadScreens();
+		bool FilmsScreens() const { return Screens.bOn && bFilmLand && HasFilm(); }
+		/** A piece of a screen laid at T, made one of the filmed stream; Full: how much of it the round gives just then. */
+		void RollScreen(Bit& B, const Source& S, double T, double Full) const;
+		/** A soft puff of a phosphorus round's ball made a piece of the film; it goes as it went. */
+		void ScreenBillow(Bit& B) const;
 		const TracerHue* LandHueOf(const char* Nation, bool bShot);
 		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
 		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);
@@ -2464,6 +2532,8 @@ namespace TheaterFx
 		const DustRow& DustRowOf(const std::string& Ground);
 		void TrailPuff(double T, const Vec& At, const Vec& Carry, Trailing& Tr, const TrailRow& Row, Dice& D);
 		void PlumeMove(double Now, Trailing& Tr, const TrailRow& Row, const Vec& At, const Vec& Carry, double PowerIn); // (a funnel's plume, laid by time)
+		static uint32_t PlumeSeedOf(int Id); // (Bit::EvenSeed: one to a trail)
+		void PlumeLift(double Now, int Id, bool bAtOnce); // (PlumeGone's smoke alone: the trail goes on)
 		void Shed(double Now, const Vec& At, const Vec& Vel, const Vec& Throw, double SpanM, double DeckZ, int Sort, Dice& D); // (one piece: Sort 0 a skin plate, 1 a heavy piece, 2 a wing)
 		void FilmBlast(double Now, const Vec& At, const Vec& Vel, double SpanM, double Across, double Hang, double Whiter, uint64_t Seed); // (the ruled fire cloud out of the sea fire's filmed billows: SetFilmFires)
 		void TornFireball(double Now, const Vec& At, const Vec& Vel, double SpanM, Dice& D, double Across = 0.0, double Hang = 0.0, double Whiter = 1.0); // (Across over 0: the ruled fire cloud, that many spans across, its smoke hanging Hang s)
@@ -2657,6 +2727,8 @@ namespace TheaterFx
 		 * nor what it threw that falls back, nor a piece already under a row. */
 		void LingerFrom(size_t First, const LingerRow& RowIn, double T0, const Vec& Mid, double MidWindage, double Tall);
 		void MuzzleLaid(double Now, const Vec& At, const Vec& Facing, const char* GunIn, const char* GroundIn, const GunLook* Look = nullptr);
+		/** The lamp of a gun's flash on the ground at its foot (muzzle.<row>.light_w), as MuzzleLaid hangs it. */
+		void GunLamp(double Now, const Vec& At, const Vec& Fw, const std::string& M, double Len, double LampS);
 		void AirHitLaid(double Now, const Vec& At, const Vec& Normal, const Vec& Carry, const char* Kind);
 		bool StrikeFilm(double Now, const Vec& At, const Vec& Skin, const Vec& Carry, double Strike, bool bShell); // (what a round leaves on the skin it struck, out of the filmed smoke: air_hit.film; false, and nothing laid, without those)
 		/** One burst's flash and smoke, of the kind given. True where it was laid of filmed billows (FlakPuff), which hang by

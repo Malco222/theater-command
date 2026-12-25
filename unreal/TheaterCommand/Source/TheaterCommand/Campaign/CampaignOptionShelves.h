@@ -131,9 +131,10 @@ namespace OptionShelves
 			{ TEXT("r2:outskirts"), TEXT("fields") }, { TEXT("r2:desertland"), TEXT("fields") }, { TEXT("r2:trigh"), TEXT("fields") },
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
-			{ TEXT("r2:lowsunshade"), TEXT("effects") }, { TEXT("r2:ruinash"), TEXT("effects") }, // (the sun's, and the fire's)
-			{ TEXT("r2:loosesoil"), TEXT("effects") }, { TEXT("r2:hotscraps"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
+			{ TEXT("r2:lowsunshade"), TEXT("effects") }, { TEXT("r2:ruinash"), TEXT("effects") }, { TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
+			{ TEXT("r2:loosesoil"), TEXT("effects") }, { TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
 			{ TEXT("r2:filmsky"), TEXT("effects") }, { TEXT("r2:hours"), TEXT("effects") }, { TEXT("r2:falling"), TEXT("effects") }, { TEXT("r2:fallingsnow"), TEXT("effects") }, { TEXT("r2:longshadows"), TEXT("effects") }, // (the sky's)
+			{ TEXT("r2:openhatches"), TEXT("effects") }, // (a tank's own, close up; BATTLE LOOKS is full)
 			// (and the smoke, fire and wreckage of a battle at sea: THE SEA had grown to 41 with the living crews, 25 December 2026)
 			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") },
 		};

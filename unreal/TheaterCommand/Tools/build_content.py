@@ -5274,13 +5274,13 @@ SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at on
 
 
 def _ship_steel_text():
-    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl and Battle/ShipPlateInk.inl, their words for what they
+    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, ShipPlateInk.inl and ShipSeaInk.inl, their words for what they
     hand back turned into the shader's, and what gives them one point of one ship."""
     import re
-    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl"))
+    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl") + _battle_text("ShipSeaInk.inl"))
     left = re.search(r"SG_\w+.{0,40}", ink)
     if left:
-        raise RuntimeError("Battle/ShipGritInk.inl or ShipPlateInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
+        raise RuntimeError("Battle/ShipGritInk.inl, ShipPlateInk.inl or ShipSeaInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
     return ink + """
 // (the glue: one point of one ship. SgMark is ShipGritCore::MarkOf's: her piece's number over the point's kind, and how high
 // the piece's own middle stands. The game's ships lie with their bows toward -X and their right hands at -Y.)
@@ -5309,6 +5309,20 @@ float3 SgLeant = SgFace + SgBend;
 SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
 SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
 SteelFinish = SgEnd;
+// (the sea's light on her side and the wet along her waterline: the row "shipsealight", none where half her length is nought)
+float3 SgSent = float3(0.0f, 0.0f, 0.0f);
+if (SgSeaLong > 0.0f && SgKind > 0.5f && SgPixel < 0.30f)
+{
+ShipSeaFns SgSea;
+float SgBy = SgSea.Near(SgPixel);
+float3 SgSun = float3(-SgSeaSun.x, -SgSeaSun.y, SgSeaSun.z);
+SgSun = SgSun / max(length(SgSun), 0.0001f);
+SgLeant = float3(-SteelFacing.x, -SteelFacing.y, SteelFacing.z);
+SgOut = SgSea.Soaked(SgOut, SgBy * SgSea.Wet(SgHere, SgKind, SgSeaLong, SgNow, SgPixel), SteelFinish, SgEnd);
+SteelFinish = SgEnd;
+SgSent = SgSeaLight.xyz * (SgBy * SgSea.Thrown(SgHere, SgLeant, SgSun, SgKind, SgSeaGlow.w, SgSeaLight.w, SgNow, SgPixel))
+	+ SgSeaGlow.xyz * (SgBy * SgSea.Glows(SgHere, SgLeant, SgKind, SgSeaGlow.w, SgSeaLight.w));
+}
 // (the marks of the hits she has taken, from the first pin on; a ship not hit yet has none and costs one question)
 if (SgScar0.w >= 0.0f)
 {
@@ -5317,6 +5331,7 @@ float3 SgMet = float3(0.0f, 0.0f, 1000.0f);
 SgOut = Grit.Scarred(SgHere, SgFace, SgOut, SgKind, SgPixel, SgMet, SgEnd, SgLast);
 SteelFinish = SgLast;
 }
+SteelGlow = SgOut * SgSent;
 return SgOut;
 """
 
@@ -5331,7 +5346,9 @@ def build_ship_steel():
     goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
     how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
     marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. "Plates" and "Strakes" are
-    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. The
+    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. "SeaLong"
+    (half her length), "SeaSun", "SeaLight" and "SeaGlow" are the sea's light on her side and the wet along her waterline (the
+    row "shipsealight", Battle/ShipSeaInk.inl, Battle/ShipSeaCore.h), none while SeaLong is nought. The
     cloud's painter (Tools/ship_grit/look.cpp) compiles the same text."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_ShipSteel")
@@ -5351,9 +5368,17 @@ def build_ship_steel():
             "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
     # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
     pins.update({"SgPlates": (vector(m, "Plates", (0.0, 0.0, 100.0, 0.3), -2300, 800), "RGBA"), "SgStrakes": (vector(m, "Strakes", (1.8, 0.17, 1.62, 0.17), -2300, 950), "RGBA")})
+    # (the way to the sun is given in the world and asked for in her own frame, as her facing is)
+    sun = node(m, unreal.MaterialExpressionTransform, -2000, 1100,
+               transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+               transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    connect(vector(m, "SeaSun", (0.5, 0.5, 0.7, 0.0), -2300, 1100), "", sun, "")
+    pins.update({"SgSeaSun": sun, "SgSeaLong": scalar(m, "SeaLong", 0.0, -2300, 1250), "SgNow": node(m, unreal.MaterialExpressionTime, -2300, 1350),
+                 "SgSeaLight": (vector(m, "SeaLight", (0.0, 0.0, 0.0, 6.0), -2300, 1450), "RGBA"), "SgSeaGlow": (vector(m, "SeaGlow", (0.0, 0.0, 0.0, 10.0), -2300, 1600), "RGBA")})
     pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
-    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
+    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3), ("SteelGlow", O.CMOT_FLOAT3)))
     to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(steel, "SteelGlow", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     leant = node(m, unreal.MaterialExpressionTransform, -700, 400,
                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)

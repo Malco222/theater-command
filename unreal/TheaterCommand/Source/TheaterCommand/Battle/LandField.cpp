@@ -13555,10 +13555,11 @@ namespace LandField
 			if (std::fabs(U - MU) > Reach || std::fabs(V - MV) > Reach) continue;
 			const double X = (CosW * U + SinW * V) * Back, Y = (CosW * V - SinW * U) * Back;
 			if (X < SX || X >= SX + Wide || Y < SY || Y >= SY + Wide || X < Box[0] || Y < Box[1] || X >= Box[2] || Y >= Box[3]) continue;
-			if (!InRaster(X, Y) || !Painted(Pix(X, Y)) || (OccR[Pix(X, Y)] & (OcHouse | OcNear | OcWall | OcVehicle | OcMan))) continue;
+			if (!InRaster(X, Y) || !Painted(Pix(X, Y)) || (OccR[Pix(X, Y)] & (OcHouse | OcNear | OcWall))) continue;
 			const double First = Bs.At[K][3] / 255.0;
 			const LandScape::Spot S = SpotAt(X, Y, true);
-			if (S.Ours < 0.5 || LandScape::BushAt(First, Rg->OverAt(S)) < 0.5) continue;
+			// (also where the picture has it faint: a faint one with nothing over it is a stain on the ground)
+			if (S.Ours < 0.5 || LandScape::BushAt(First, Rg->OverAt(S)) < 0.12) continue;
 			const uint64_t H = Hash(Hash(Seed ^ 0xB054ull, K), static_cast<uint64_t>(static_cast<int64_t>(std::floor(X))) * 73856093ull ^ static_cast<uint64_t>(static_cast<int64_t>(std::floor(Y))));
 			Placed P;
 			P.Kind = Bs.Kind;
@@ -13567,7 +13568,10 @@ namespace LandField
 			P.Z = static_cast<float>(Top(X, Y, nullptr));
 			P.Yaw = static_cast<float>(2.0 * Pi * Unit(H));
 			P.Scale = static_cast<float>(1.12 * Bs.At[K][2] / 100.0);
-			P.ScaleZ = P.Scale * static_cast<float>(0.8 + 0.5 * Unit(Mix(H)));
+			// (where men go they are trodden down, and where wheels and tracks go flat, but never gone: the ground's picture has
+			// them there too, and without the bush over it that read as a pool of oil)
+			const uint8_t Gone = OccR[Pix(X, Y)];
+			P.ScaleZ = P.Scale * static_cast<float>((0.8 + 0.5 * Unit(Mix(H))) * ((Gone & OcVehicle) ? 0.3 : (Gone & OcMan) ? 0.6 : 1.0));
 			const double Shade = 0.88 + 0.24 * Unit(Hash(H, 1));
 			P.Tint = Tint8(Shade * (0.96 + 0.1 * Unit(Hash(H, 2))), Shade, Shade * 0.97);
 			Out.push_back(P);
@@ -14062,8 +14066,14 @@ namespace LandField
 					// (a tuft here and there on ploughed or bare ground is a tuft, no clump of the meadow's)
 					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
-					// works, where the ground falls away under it, it is drawn in)
-					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02)) P.Scale *= 0.45f;
+					// works, where the ground falls away under it, it is drawn in; and as low as that, or it stands there like a
+					// shaving brush: lowest where men tread and dig)
+					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02))
+					{
+						const bool bTrodden = What == Drawn::Lane || What == Drawn::Works || Heap > 0.02;
+						P.Scale *= bTrodden ? 0.5f : 0.45f;
+						P.ScaleZ *= static_cast<float>((bTrodden ? 0.34 : 0.6) + 0.22 * Unit(Hash(H, 0x5A7Eull)));
+					}
 					// (on trial, "feet": nothing grows inside a bush's body, a trunk or a stack that would stand more than a
 					// hand's height over its foot, nor so near its edge that its blades would blow through the leaves; the
 					// short sward, a stone, what lies flat and what stands lower down a bank's flank stay)

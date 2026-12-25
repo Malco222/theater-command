@@ -496,9 +496,9 @@ int main(int Argc, char** Argv)
 	AAirStage Stage;
 	Stage.Hurt = static_cast<int32>(Num("hurt", -1.0));
 	G.Stage = &Stage;
-	// (the recipe lies beside the battles: Content/Data/SeaBattles, Content/Effects)
+	// (the recipe lies beside the battles: Content/Data/SeaBattles, Content/Effects; the stand-ins lie in Tools/sea_show/stand-ins)
 	const std::string Battles = std::string(Argv[1]).substr(0, std::string(Argv[1]).find_last_of('/') + 1);
-	if (!G.Effects->Begin(Battles + "../../Effects/"))
+	if (!G.Effects->Begin(Battles + "../../Effects/") && !G.Effects->Begin(Battles + "../../../Content/Effects/"))
 	{
 		std::printf("cannot read the effects kit's recipe\n");
 		return 1;

@@ -21,6 +21,15 @@ namespace LandDesk
 		return Level;
 	}
 
+	bool Outlived(const LandFeed::Recording& Rec, const std::string& What, int Unit, double Battle)
+	{
+		if (What != "land:hidden" || Unit < 0) return false;
+		const LandFeed::View* V = Rec.ViewAt(Battle);
+		if (!V) return false;
+		const auto U = std::find_if(V->Units.begin(), V->Units.end(), [Unit](const LandFeed::Unit& Each) { return Each.Id == Unit; });
+		return U != V->Units.end() && (U->Act == "march" || U->Act == "run" || U->Act == "fight");
+	}
+
 	void Desk::Begin(const LandFeed::Recording& InRecording, int InOwn)
 	{
 		Rec = &InRecording;
@@ -103,7 +112,9 @@ namespace LandDesk
 		{
 			if (E.T > Battle) break;
 			if (E.Text.empty() || E.What == "shell" || E.What == "end") continue;
-			if (Battle - E.T > 9.0) continue;
+			if (Battle - E.T > 9.0 || Outlived(*Rec, E.What, E.Unit, Battle)) continue;
+			// (the same words twice, a unit through two hedges one after the other: once, and new again)
+			std::erase_if(Now.Lines, [&E](const Line& Each) { return Each.Text == E.Text; });
 			Line L;
 			L.T = E.T;
 			L.Text = E.Text;

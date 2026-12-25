@@ -520,10 +520,10 @@ namespace
 					B.WorstPop = std::fabs(Out.Heave - B.LastHeave);
 					B.PopAt = T;
 				}
-				// (surfaced, she rides where the show has her, less her trim awash: the deck of the stage's model 0.5 m out; her
+				// (surfaced, she rides where the show has her, less her low trim: the deck of the stage's model SurfacedDeck out; her
 				// tanks blown, forced up or scuttled, none of it: riding high, her model's own waterline at the sea)
 				const double ShowHeave = Ship.Heave - Ship.Dived;
-				const double Awash = (B.Stage.Deck * B.Stage.Up - 0.5) * (1.0 - Smooth(0.0, 1.0, B.State.Blown));
+				const double Awash = (B.Stage.Deck * B.Stage.Up - SurfacedDeck()) * (1.0 - Smooth(0.0, 1.0, B.State.Blown));
 				if (Ship.Dive == "surfaced" && Ship.Dived < 0.05 && std::fabs(Out.Heave - (ShowHeave - Awash)) > B.WorstOff)
 				{
 					B.WorstOff = std::fabs(Out.Heave - (ShowHeave - Awash));
