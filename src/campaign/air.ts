@@ -4551,13 +4551,19 @@ function callUp(g: Game, nat: string, mine: AirFleet[], t: number, BP: typeof AI
       // The fighters that guard the homeland stay over it.
       if (f.moved === g.turn || f.flew === g.turn || held?.has(f.id) || (guards(f) && !spare)) continue;
       if (BP && whyNotMission(g, f, 'superiority', t) === null) continue;
-      for (const r of airBases(g, f)) {
+      // (Speed, the month's wait: only a field within the fighters' reach of the beach is ever chosen, and none across
+      // an ocean, so a field is asked whether the group may move to it (`airBases`: the same test, province by
+      // province in the same order) only inside that reach and on this side of the ocean.)
+      const far = reach(f, g).ftrRange;
+      for (const r of g.regions) {
         const d = km(g, r.id, t);
-        // (Not onto airfields that are full already: aircraft that cannot be served fly nowhere. Nor across an
-        // ocean, where a group goes only by sea.)
-        if (!roomOn(r.id, f) || overOcean(g, f, r)) continue;
+        // (Not across an ocean, where a group goes only by sea.)
+        if (!(d <= far) || overOcean(g, f, r)) continue;
+        if (farIsle(g, f, r) || whyNotMoveAir(g, f, r) !== null) continue;
+        // (Not onto airfields that are full already: aircraft that cannot be served fly nowhere.)
+        if (!roomOn(r.id, f)) continue;
         // (Of two groups that could go as near, a player's staff sends the one that is not over the capital.)
-        if (d <= reach(f, g).ftrRange && (!move || d < move.d || (!!BP && d === move.d && move.f.base === cap && f.base !== cap))) move = { f, to: r, d };
+        if (!move || d < move.d || (!!BP && d === move.d && move.f.base === cap && f.base !== cap)) move = { f, to: r, d };
       }
     }
     if (!move) break;
