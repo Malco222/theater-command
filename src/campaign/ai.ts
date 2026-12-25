@@ -23,7 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
-import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand } from './navy';
+import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { cratesLeft, cratesSailed } from './cratedair';
@@ -2868,7 +2868,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (!far.length) continue;
     near.sort(byWorth); far.sort(byWorth);
     const havens = ask(() => g.regions
-      .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !harbourShut(g, nat, p) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
+      .filter((p) => p.port && p.seas.length > 0 && allied(g, nat, p.ctrl) && pacificGround(g, p) && !harbourShut(g, nat, p) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
       // (Release 2, twooceans.ts, behind its switch: only to a harbour with a way to that shore open to the troopships now.)
       .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: !twoOceansOn(g) })?.length ?? Infinity }))
       .filter((x) => x.far < Infinity)
@@ -3214,7 +3214,8 @@ export function ferry(g: Game, nat: string): void {
     if (!front) return [];
     let ports = order.get(c.reg);
     if (!ports) {
-      const far = new Map(front.ports.slice(front.lodged).map((p) => [p.id, seaPath(g, nat, g.regions[c.reg], p)?.length ?? Infinity]));
+      // (One search from the harbour it stands in for them all: a sea reading.)
+      const far = seaReading(g, () => new Map(front.ports.slice(front.lodged).map((p) => [p.id, seaPath(g, nat, g.regions[c.reg], p)?.length ?? Infinity])));
       // (For America and Canada the main front first: a harbour in France or the Low Countries before any other, ruling 98(e).)
       ports = mainFirst(nat, [...front.ports.slice(0, front.lodged), ...front.ports.slice(front.lodged).sort((a, b) => far.get(a.id)! - far.get(b.id)!)]);
       order.set(c.reg, ports);

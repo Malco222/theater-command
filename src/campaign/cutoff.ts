@@ -30,9 +30,10 @@
 // picture is kept by: the sources, which of them are cut depots, the roads, and the railways as they were built (not
 // whether one is torn up this month: the railhead's own count, rails.ts, does that).
 //
-// Imports only types, so that no file waits on another when the rules load.
+// Imports only types, and beside.ts, which does the same, so that no file waits on another when the rules load.
 
 import data from '../../data/campaign/cutoff.json';
+import { besideOf } from './beside';
 import type { Region } from './types';
 
 export const CUTOFF = data as unknown as { road: number; inland: number; rivers: string[][]; depot: number; stock: number; refill: number; fade: number; floor: number; order: number };
@@ -54,7 +55,7 @@ export const depotSpent = (eaten: number): boolean => eaten >= 10 * CUTOFF.stock
  * lives on a cut-off depot, which depot that is, and -1 for every other; null where no depot is cut off.
  */
 export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cuts: number[], carry: number[], lorry: (r: Region) => number, own: (r: Region) => boolean, rails: (r: number) => number[], left?: Uint8Array): Int16Array | null {
-  const near = new Uint8Array(ok.length);
+  const near = new Uint8Array(ok.length), { from, to } = besideOf(regions);
   const take = (j: number, ring: number[]): void => { near[j] = 1; ring.push(j); };
   // First the sources that are refilled, a ring at a time: what the source's own railway joins on is the first ring's,
   // and ground where roads are not counted (Europe's map, a country's own) is the ring's it is reached in.
@@ -62,13 +63,13 @@ export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cu
   for (const s of seeds) if (!near[s] && !cuts.includes(s)) take(s, ring);
   for (let step = 0; ring.length; step++) {
     for (let i = 0; i < ring.length; i++) {
-      const joined = rails(ring[i]);
-      for (const j of regions[ring[i]].nb) if (ok[j] && !near[j] && (!lorry(regions[j]) || (step === 0 && joined.includes(j)))) take(j, ring);
+      const a = ring[i], joined = step === 0 ? rails(a) : null;
+      for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j] && (!lorry(regions[j]) || (joined !== null && joined.includes(j)))) take(j, ring); }
     }
     if (left) for (const a of ring) left[a] = CUTOFF.road - step;
     if (step === CUTOFF.road) break;
     const next: number[] = [];
-    for (const a of ring) for (const j of regions[a].nb) if (ok[j] && !near[j] && step < lorry(regions[j])) take(j, next);
+    for (const a of ring) for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j] && step < lorry(regions[j])) take(j, next); }
     ring = next;
   }
   // Then the depots none of that reached, those that still carry furthest first. One that carries less joins in at its
@@ -79,9 +80,9 @@ export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cu
     ring = [];
     for (let far = Math.max(...alone.map((i) => carry[i])); far > 0; far--) {
       const next: number[] = [];
-      for (const a of ring) for (const j of regions[a].nb) if (ok[j] && !near[j]) { take(j, next); by[j] = by[a]; }
+      for (const a of ring) for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j]) { take(j, next); by[j] = by[a]; } }
       for (const i of alone) if (carry[i] === far && !near[cuts[i]]) { take(cuts[i], next); by[cuts[i]] = cuts[i]; }
-      for (let i = 0; i < next.length; i++) for (const j of regions[next[i]].nb) if (ok[j] && !near[j] && own(regions[j])) { take(j, next); by[j] = by[next[i]]; }
+      for (let i = 0; i < next.length; i++) for (let a = next[i], k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j] && own(regions[j])) { take(j, next); by[j] = by[a]; } }
       if (left) for (const a of next) left[a] = far - 1;
       ring = next;
     }

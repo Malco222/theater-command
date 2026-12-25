@@ -11,7 +11,7 @@ import { civicHouses, civicSum } from './buildings';
 import { govMul } from './government';
 import { provinceYield } from './economy';
 import { atWar, bloc, headline } from './game';
-import { canPass, seaOdds, zoneOf } from './navy';
+import { canPass, seaOdds, seaReading, zoneOf } from './navy';
 import { WORLD, worldOn } from './world';
 import type { Game, Nation, Region, TradeDeal } from './types';
 import { chartDist } from './wrap';
@@ -102,7 +102,8 @@ function seaView(g: Game, nat: string, ctx: TradeCtx): SeaView {
   const n = g.nations[nat];
   const war = n.atWar.length > 0;
   // (Each sea's closing and risk from one count of its sides: navy.ts seaOdds. The playtest's finding 41.)
-  const odds = war ? g.seas.map((z) => seaOdds(g, z.id, nat)) : null;
+  // (And all of them in one sea reading, so that what each sea holds is looked at once: navy.ts seasStanding.)
+  const odds = war ? seaReading(g, () => g.seas.map((z) => seaOdds(g, z.id, nat))) : null;
   v = {
     shut: g.seas.map((_, i) => !!odds && odds[i].shut),
     risk: g.seas.map((_, i) => (odds ? odds[i].risk : 0)),

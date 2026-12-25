@@ -105,6 +105,13 @@ const levelOf = (g: Game, seen: number | undefined): { level: 'exact' | 'report'
   return age <= INTEL.reports.fresh ? { level: 'exact', age } : age <= INTEL.reports.keep ? { level: 'report', age } : { level: 'none', age: -1 };
 };
 
+/** Whether a report last had in that month still tells anything: levelOf's level, 'none' or not. */
+const isKnown = (g: Game, seen: number | undefined): boolean => {
+  if (seen === undefined) return false;
+  const age = Math.max(0, g.turn - seen);
+  return age <= INTEL.reports.fresh || age <= INTEL.reports.keep;
+};
+
 /**
  * How well a computer staff knows a corps, and how old its report is: as intel.ts corpsKnown answers the player.
  * Everything is 'exact' with the switch off, with the fog lifted, and of its own side's corps.
@@ -225,7 +232,8 @@ function typicalOf(g: Game, eye: StaffEye, of: string): number {
   let sum = 0, n = 0, own = 0, m = 0;
   for (const c of g.corps) {
     if (c.dead || c.kind === 'fort' || c.reg < 0) continue;
-    if (c.nat === of && levelOf(g, lastKnown(eye.books, c)).level !== 'none') { sum += c.divs * c.str; n++; }
+    if (c.nat !== of && c.nat !== eye.nat) continue;
+    if (c.nat === of && isKnown(g, lastKnown(eye.books, c))) { sum += c.divs * c.str; n++; }
     else if (c.nat === eye.nat) { own += c.divs * c.str; m++; }
   }
   v = n ? sum / n : m ? own / m : STAFF_FOG.typical;

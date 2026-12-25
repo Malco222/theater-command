@@ -100,15 +100,32 @@ export function besiegers(g: Game, r: Region): Corps[] {
 }
 
 /** True while an enemy army stands in the field of a province whose town it has not taken. */
-export const besieged = (g: Game, r: Region): boolean => g.flags.sieges === 1 && r.units.length > 0 && r.units.some((u) => atWar(g, u.nat, r.ctrl));
+export const besieged = (g: Game, r: Region): boolean => foeIn(g, r) !== null;
+/**
+ * The first corps in the field of a province that is at war with whoever holds its town. (Speed, the month's wait, 25
+ * December 2026: asked of every province of the world several hundred times a month. Most have nobody in the field, so
+ * that is looked at before the switch, and a corps of the same army as the one before it is not asked about again.)
+ */
+function foeIn(g: Game, r: Region): Corps | null {
+  const all = r.units;
+  if (!all.length || g.flags.sieges !== 1) return null;
+  const holder = r.ctrl;
+  let last = '';
+  for (let i = 0; i < all.length; i++) {
+    const nat = all[i].nat;
+    if (nat === last) continue;
+    if (atWar(g, nat, holder)) return all[i];
+    last = nat;
+  }
+  return null;
+}
 
 /**
  * The nation whose army holds the countryside of a province: whoever holds its town, unless an enemy army stands
  * round it. Supply and the marching of armies go by this; whose province it is goes by `ctrl`, as it always did.
  */
 export function fieldCtrl(g: Game, r: Region): string {
-  if (g.flags.sieges !== 1 || !r.units.length) return r.ctrl;
-  const foe = r.units.find((u) => atWar(g, u.nat, r.ctrl));
+  const foe = foeIn(g, r);
   return foe ? armyOf(foe) : r.ctrl;
 }
 
@@ -191,7 +208,8 @@ export function guardOf(g: Game, r: Region): number {
   const row = farGuardRow(g, r), size = townSize(g, r);
   const full = row
     ? (farGuard(r) === 0 ? 0 : estAt(row.named?.[r.name] ?? (size === 'village' ? 0 : row[size]), g.turn) ?? 0)
-    : Math.min(SIEGE.guard[size], SIEGE.guardShare * Math.max(n.armyPeak, armySize(g, n.id))) * farGuard(r);
+    // (Where the army at its greatest already gives the town all it can have, today's is not counted: the lesser of the two is the same.)
+    : (SIEGE.guardShare * n.armyPeak >= SIEGE.guard[size] ? SIEGE.guard[size] : Math.min(SIEGE.guard[size], SIEGE.guardShare * Math.max(n.armyPeak, armySize(g, n.id)))) * farGuard(r);
   const left = full * (1 - clamp((g.flags[`guard:${r.id}`] ?? 0) / 100, 0, 1));
   return left > 0.02 ? left : 0;
 }
