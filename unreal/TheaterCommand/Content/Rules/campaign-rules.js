@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6397e2102 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c6ac06b5f 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -72077,7 +72077,7 @@
     const stays = (u) => !u.dead && allied(g2, u.nat, me) && u.kind !== "eng" && !roomless(g2, u) && !off3.has(u) && (marchOf(g2, u) < 0 || g2.flags[`marchWait:${u.id}`] !== void 0);
     return (id) => {
       let wall = kept8.get(id);
-      if (wall === void 0) kept8.set(id, wall = g2.regions[id].units.length >= STACK && islandOf(g2, g2.regions[id]) === null && g2.regions[id].units.filter(stays).length >= STACK);
+      if (wall === void 0) kept8.set(id, wall = islandOf(g2, g2.regions[id]) === null && !roomForDivision(g2, g2.regions[id], me, g2.regions[id].units.filter(stays).length));
       return wall;
     };
   }
