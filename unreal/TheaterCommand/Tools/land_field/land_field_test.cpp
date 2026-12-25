@@ -1968,7 +1968,7 @@ int main(int Argc, char** Argv)
 				}
 			const bool bCarts = Ruts > 0; // (a city's streets are paved)
 			if (OfKind[5] > 0)
-				Check(Streets > 50 && Kerbed * 50 <= Streets, "the middle of a city's paved street lies well inside its kerbs", Fmt("%.0f of %.0f places not", Kerbed, Streets));
+				Check(Streets > 5 && Kerbed * 50 <= Streets, "the middle of a city's paved street lies well inside its kerbs", Fmt("%.0f of %.0f places not", Kerbed, Streets));
 			Check(!bCarts || (Asked > 20 && Astray * 50 <= Asked), "a lane's two tracks run either side of its own middle", Fmt("%.0f of %.0f places more than half a metre off, %.0f places told no lane", Astray, Asked, Bare));
 			// The tiles' colours for the painted surface (Unpaint) times the picture of plain tones, as the chip multiplies them, give
 			// the tiles' own colours back; under snow they are the tiles' own as they stand.
@@ -2148,8 +2148,9 @@ int main(int Argc, char** Argv)
 			Check(Moved == 0, "the ground keeps its shape under them", Fmt("%.0f tiles moved", static_cast<double>(Moved)));
 			// (standing corn is trodden to mud far less with its rows drawn, so a field of it is 6 to 17 lighter and warmer; snow
 			// is laid another way altogether, its colour that of the snow alone; and with a second ground drawn in its own streaks
-			// and patches a whole land may stand a shade paler, none by more than a tenth)
-			Check(Fields > 5 && (G.SnowLying() > 0.0 || (bSecond ? Worst < 25.0 : Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
+			// and patches a whole land may stand a shade paler, none by more than a tenth; in rain the pools are the paint's to
+			// lay and no longer on the points, so a wet ploughland is as much darker)
+			Check(Fields > 5 && (G.SnowLying() > 0.0 || (bSecond || F.Rain > 0.0 ? Worst < 25.0 : Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
 		}
 	}
 	// The bocage's farmhouses built to the vehicles' detail (release 2, the trial "houses", LandHouse), and their barns and

@@ -259,6 +259,26 @@ namespace LandParts
 		return Rowed;
 	}
 
+	/** The form of a ground's surface that rain falls on (release 2, "falling" with "fieldrows": M_LandFieldsWet or
+	 * M_LandFieldTracksWet, build_content.py): water standing in ruts, furrows and gutters, the grey sky in it and on all that
+	 * is wet; the dry one's own where that is missing, said once. */
+	static UMaterialInterface* Rained(UMaterialInterface* Dry)
+	{
+		if (!Dry)
+		{
+			return nullptr;
+		}
+		const FString Name = Dry->GetName() + TEXT("Wet");
+		UMaterialInterface* Wet = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Materials/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		static bool bToldNoWet = false;
+		if (!Wet && !bToldNoWet)
+		{
+			bToldNoWet = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/%s is missing (run Tools/build_content.sh): the ground under the rain is dark, but no water stands on it."), *Name);
+		}
+		return Wet ? Wet : Dry;
+	}
+
 	/** The ground's surface under the vehicles' marks (release 2, "trackprints": M_LandTracks, or M_LandFieldTracks where the
 	 * fields have their rows, build_content.py); none with the word off, or without it, said once. */
 	static UMaterialInterface* TrackedGround(bool bRows)
@@ -2207,7 +2227,7 @@ bool ALandBattle::Open()
 		}
 		// (release 2, G10: rain falling over this battle wets its open ground, laid with it; none without
 		// -TheaterLandFalling: Battle/LandBattleWeather.cpp)
-		Lay.Rain = RainOnField(LandParts::Wide(Lay.Weather), LandParts::Wide(std::string(LandScape::NameOf(LandScape::Pick(Lay)))));
+		GroundWet = Lay.Rain = RainOnField(LandParts::Wide(Lay.Weather), LandParts::Wide(std::string(LandScape::NameOf(LandScape::Pick(Lay)))));
 		// (the looks' mend, 22 December 2026: which country's look the ground takes, and by what; and on an island whether
 		// its sand looks are on, for without them its coral ground is all but white, and reads as snow under the palms)
 		{
@@ -3343,7 +3363,7 @@ void ALandBattle::LayFieldRows()
 {
 	FieldRowsMap = nullptr;
 	FieldPaintMap = nullptr;
-	UMaterialInterface* Rowed = LandParts::RowedGround();
+	UMaterialInterface* Rowed = GroundWet > 0.0 ? LandParts::Rained(LandParts::RowedGround()) : LandParts::RowedGround();
 	if (!Rowed || !GroundInk || !State->Field)
 	{
 		return;
@@ -3442,6 +3462,10 @@ bool ALandBattle::MakeTracksInk()
 	if (!Tracked)
 	{
 		return false;
+	}
+	if (GroundWet > 0.0 && FieldRowsMap)
+	{
+		Tracked = LandParts::Rained(Tracked);
 	}
 	// The ground's own paint as it stands by now (the wind, the wear, the fields' map), under the marks.
 	TracksInk = UMaterialInstanceDynamic::Create(Tracked, this);
@@ -8368,6 +8392,7 @@ void ALandBattle::HideTheTable()
 	LightTheBattle();
 	LaySky();
 	LayRiver();
+	SoakGround();
 	SinkGroundShade();
 	UE_LOG(LogTheater, Display, TEXT("Land battle look: %s, cover %.2f (overcast %.2f), clouds from %.0f m; the sun %.0f degrees up; key %.2f at %.0f K, the sky's fill %.2f at %.0f K and the sky light %.2f, shaded open ground %.2f of sunlit in light before the grade; the haze from %.0f m, %.4f at the ground (%.0f m), falloff %.3f, at most %.2f; the sky %.2f bright (its own pixels %.2f, for the sun's height), air %.2f, dust %.2f, haze over it %.2f (%d skies)"),
 		Day.bDeck ? TEXT("a deck") : TEXT("cumulus"), Day.Cover, Day.Overcast, Day.Base, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0))),
@@ -8428,6 +8453,36 @@ void ALandBattle::LightTheBattle()
 			Sky->SetIntensity(Day->SkyLight);
 		}
 	}
+}
+
+void ALandBattle::SoakGround()
+{
+	if (GroundWet > 0.0 && WallInk)
+	{
+		// (the buildings and garden walls streaked and darker: LandWallInk.inl's How)
+		WallInk->SetVectorParameterValue(TEXT("WallHow"), FLinearColor(1.0f, 1.0f, 1.0f, static_cast<float>(FMath::Clamp(GroundWet, 0.0, 1.0))));
+	}
+	if (GroundWet <= 0.0 || !FieldRowsMap)
+	{
+		return; // (dry; or without "fieldrows": the paint's own puddles, LandField)
+	}
+	// How strong the ground gives the sky back, how hard the rain beats on the water, and the sky's light: the haze's own colour
+	// at the skyline and a darker one overhead, as the rivers have it (LayRiver), a little less of it than the haze itself,
+	// for the drops break it up. Tools/land_field's painter hands in the same (land_field_picture.cpp).
+	double Mirror = 1.0, Beats = FMath::Clamp((GroundWet - 0.55) / 0.45, 0.0, 1.0), Skyline = 0.82, Zenith = 1.0;
+	LandLook::Asked(TEXT("TheaterLandWetGround="), { &Mirror, &Beats, &Skyline, &Zenith });
+	const double Low = FMath::Clamp(Skyline, 0.0, 4.0), High = Low * FMath::Clamp(Zenith, 0.0, 4.0);
+	for (UMaterialInstanceDynamic* Ink : { GroundInk.Get(), TracksInk.Get() })
+	{
+		if (Ink)
+		{
+			Ink->SetVectorParameterValue(TEXT("WetHow"), FLinearColor(static_cast<float>(FMath::Clamp(GroundWet, 0.0, 1.0)), static_cast<float>(FMath::Clamp(Beats, 0.0, 1.0)), 0.0f, static_cast<float>(FMath::Clamp(Mirror, 0.0, 2.0))));
+			Ink->SetVectorParameterValue(TEXT("WetLow"), FLinearColor(static_cast<float>(FallInk.R * Low), static_cast<float>(FallInk.G * Low), static_cast<float>(FallInk.B * Low), 5.0f));
+			Ink->SetVectorParameterValue(TEXT("WetHigh"), FLinearColor(static_cast<float>(FallInk.R * High * 0.85), static_cast<float>(FallInk.G * High * 0.87), static_cast<float>(FallInk.B * High * 0.90), 1.0f));
+		}
+	}
+	UE_LOG(LogTheater, Display, TEXT("Land battle: water stands on the ground (falling, %s): %.2f wet, the rain beating on it at %.2f, the sky's light %.2f, %.2f, %.2f (-TheaterLandWetGround=mirror,beats,skyline,zenith)"),
+		GroundInk && GroundInk->GetMaterial() ? *GroundInk->GetMaterial()->GetName() : TEXT("?"), GroundWet, Beats, FallInk.R * Low, FallInk.G * Low, FallInk.B * Low);
 }
 
 void ALandBattle::SinkGroundShade()

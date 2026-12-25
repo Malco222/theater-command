@@ -214,6 +214,11 @@ private:
 	 * without the switch, and the battle as before. */
 	TUniquePtr<FWeatherFall> Fall;
 	bool bFalling = false;
+	/** How wet the rain leaves the open ground, 0 to 1 (RainOnField); 0 in the dry and without the row "falling". */
+	double GroundWet = 0.0;
+	/** Hands the wet ground's surface (M_LandFieldsWet, M_LandFieldTracksWet) how wet it is and the sky's light it gives back,
+	 * once the day's haze is known. */
+	void SoakGround();
 	/** The drops' colour: the haze's as HideTheTable lays it for the weather, times the weather's InkOverHaze. */
 	FLinearColor FallInk = FLinearColor(0.5f, 0.52f, 0.55f, 1.0f);
 	TSharedPtr<SLandBattleScreen> Screen;

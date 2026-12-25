@@ -156,15 +156,16 @@ namespace LandWeather
 		{
 			W.Wet = std::clamp(Num(Numbers, "day.rain.wet_least", 0.55) + (1.0 - Num(Numbers, "day.rain.wet_least", 0.55)) * S, 0.0, 1.0);
 			// (the haze thickens with the strength's square: a light rain keeps half the field's depth at a kilometre, a
-			// downpour closes it to a ghost; the art director's R5. Its colour a darker grey than any dry day's, the sky's
-			// low value, R1)
-			W.HazeTimes = 1.0 + Num(Numbers, "day.rain.haze_more", 1.3) * std::pow(S, Num(Numbers, "day.rain.haze_curve", 2.0));
+			// downpour closes it to a ghost; the art director's R5. Its colour a darker grey than any dry day's, R1, by the
+			// measure of the battles' film sky and dark grade since 24 December: a rainy sky is still the brightest thing in
+			// the picture, and what the wet ground gives back)
+			W.HazeTimes = 1.0 + Num(Numbers, "day.rain.haze_more", 1.8) * std::pow(S, Num(Numbers, "day.rain.haze_curve", 2.0));
 			W.HazeToward = Num(Numbers, "day.rain.haze_toward", 0.95) * std::sqrt(S); // (even a light rain's sky goes grey)
-			W.HazeInk[0] = Num(Numbers, "day.rain.haze_r", 0.2);
-			W.HazeInk[1] = Num(Numbers, "day.rain.haze_g", 0.21);
-			W.HazeInk[2] = Num(Numbers, "day.rain.haze_b", 0.23);
-			W.LightTimes = 1.0 - Num(Numbers, "day.rain.dimmer", 0.12) * S;
-			W.SkyTimes = 1.0 - Num(Numbers, "day.rain.sky_dimmer", 0.4) * S;
+			W.HazeInk[0] = Num(Numbers, "day.rain.haze_r", 0.42);
+			W.HazeInk[1] = Num(Numbers, "day.rain.haze_g", 0.435);
+			W.HazeInk[2] = Num(Numbers, "day.rain.haze_b", 0.455);
+			W.LightTimes = 1.0 - Num(Numbers, "day.rain.dimmer", 0.06) * S;
+			W.SkyTimes = 1.0 - Num(Numbers, "day.rain.sky_dimmer", 0.12) * S;
 			// (wet things shine: the ground's sheen from the sky at a low angle, the hedges' and the walls' a little, the
 			// steel most; the rougher the wetter, from the dry numbers each ink was made with. The ground's and the plants'
 			// no smoother than 0.75 at the wettest, the art director's R2: sheen is for flat hard things)

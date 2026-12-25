@@ -15,6 +15,7 @@
 #include "Battle/LandRiver.h"
 #include "Battle/LandDay.h"
 #include "Battle/LandDome.h"
+#include "Battle/LandScape.h"
 #include "land_surface_picture.h"
 #include "../fleet_sea/chip.h"
 
@@ -885,7 +886,7 @@ namespace LandFieldPicture
 						for (int Q = 0; Q < 3; ++Q) Own[Q] = std::pow(std::max(0.0f, T.Albedo[K * 3 + Q]), 1.0f / 2.2f);
 						const V3 Nw = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] });
 						const Chip::float3 At = OnWall(PX, PY), Fw{ static_cast<float>(Nw.X), static_cast<float>(Nw.Y), static_cast<float>(Nw.Z) };
-						const WallInk::LandWallLook Is = WallInk::LandWallFns().Look(At, Fw, OnWall(PX + 1.0, PY) - At, OnWall(PX, PY + 1.0) - At, static_cast<float>(A.Wall) / 255.0f, { Own[0], Own[1], Own[2] }, WallsOf().How, WallsOf().Stone, WallsOf().Daub);
+						const WallInk::LandWallLook Is = WallInk::LandWallFns().Look(At, Fw, OnWall(PX + 1.0, PY) - At, OnWall(PX, PY + 1.0) - At, static_cast<float>(A.Wall) / 255.0f, { Own[0], Own[1], Own[2] }, WallInk::float4(WallsOf().How.x, WallsOf().How.y, WallsOf().How.z, GroundSurface().Rain[0]), WallsOf().Stone, WallsOf().Daub);
 						const float Paint[3] = { Is.Paint.x, Is.Paint.y, Is.Paint.z }, Bent[3] = { Is.Lean.x, Is.Lean.y, Is.Lean.z };
 						for (int Q = 0; Q < 3; ++Q)
 						{
@@ -1248,6 +1249,8 @@ namespace LandFieldPicture
 			double Bounce[3];
 			double HazeCol[3], HazeSun[3];
 			double Beta = 3.912 / 3500.0;
+			double Floor = 0.0; // (the field's own height, where the haze is as thick as told: AirBetween)
+			double FogTimes = 1.0; // (the haze over the low sky, under rain or snow the thicker)
 			double Exposure = 0.85;
 			double Cover = 0.45, Base = 900.0;
 			/** A grey day's softness (Sky::Overcast): shade lifted toward light by this share, the sky a deck. */
@@ -1368,9 +1371,15 @@ namespace LandFieldPicture
 			WarmthOf(Lit.KeyKelvin, Warm);
 			WarmthOf(Lit.FillKelvin, Cool);
 			const double Haze[3] = { 0.62 * Sk.HazeTint[0], 0.66 * Sk.HazeTint[1], 0.70 * Sk.HazeTint[2] };
-			const double Dull[3] = { 0.50, 0.52, 0.54 };
+			double Dull[3] = { 0.50, 0.52, 0.54 };
+			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			if (Own.bSet) std::copy_n(Own.HazeOvercast, 3, Dull);
 			double Ink[3];
-			for (int C = 0; C < 3; ++C) Ink[C] = Haze[C] + (Dull[C] - Haze[C]) * Day.Overcast;
+			for (int C = 0; C < 3; ++C)
+			{
+				Ink[C] = Haze[C] + (Dull[C] - Haze[C]) * Day.Overcast;
+				Ink[C] += (Sk.FallHaze[C] - Ink[C]) * std::clamp(Sk.HazeToward, 0.0, 1.0); // (rain or snow falling: LandWeather's haze, lamps and lid)
+			}
 			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
 			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
 			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
@@ -1384,13 +1393,17 @@ namespace LandFieldPicture
 				L.Bounce[C] = 0.10 * GameStop * Lit.Whole * Warm[C] / Pi;
 				L.HazeCol[C] = GameHaze * Air.Ink[C];
 				L.HazeSun[C] = GameHaze * (Air.Ink[C] + Air.Toward[C]);
-				L.CloudSun[C] = Clouds.Sun[C];
-				L.CloudSky[C] = Clouds.Sky[C];
+				L.CloudSun[C] = Clouds.Sun[C] * Sk.SkyTimes;
+				L.CloudSky[C] = Clouds.Sky[C] * Sk.SkyTimes;
+				L.SunCol[C] *= Sk.LightTimes;
+				L.Sky[C] *= Sk.LightTimes;
+				L.Bounce[C] *= Sk.LightTimes;
 			}
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
 			if (Day.bLow) L.Colour += (Colour - L.Colour) * LandDay::Evening(Day.SunZ, Day.Overcast);
+			L.FogTimes = std::max(1.0, Sk.HazeTimes);
 			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
 			L.Soft = Day.Overcast;
 			L.Cover = Sk.Cover;
@@ -1450,6 +1463,15 @@ namespace LandFieldPicture
 			}
 		}
 
+		/** How thick the game's haze lies between two heights, against its thickness on the field: it halves with every 100 m up
+		 * (LandBattle's HazeFalloff 0.1), so far hills' tops stand out of it. 1 where the picture is not lit as the game lights it. */
+		double AirBetween(const Light& L, double From, double To)
+		{
+			if (!L.bGame) return 1.0;
+			const double Rise = 0.01 * (To - From), At = std::pow(2.0, -0.01 * std::max(0.0, From - L.Floor));
+			return At * (std::fabs(Rise) < 0.01 ? 1.0 : (1.0 - std::pow(2.0, -Rise)) / (0.6931 * Rise));
+		}
+
 		/** The haze's colour along a ray: bluish away from the sun, warmer and brighter toward it. */
 		void HazeOf(const Light& L, const V3& Ray, double Out[3])
 		{
@@ -1469,7 +1491,7 @@ namespace LandFieldPicture
 				const double Round = std::atan2(Ray.X, Ray.Y) - std::atan2(L.Sun.X, L.Sun.Y);
 				double Of[4];
 				DomeOf(L.Dome).At((L.bDomeTurned ? -Round : Round) / (2.0 * Pi), 1.0 - LandDome::UpAt(High * 180.0 / Pi), Of);
-				const double Fog = std::min(0.98, 1.0 - std::pow(2.0, -0.055 / std::max(Ray.Z, 0.004)));
+				const double Fog = std::min(0.98, 1.0 - std::pow(2.0, -0.055 * L.FogTimes / std::max(Ray.Z, 0.004)));
 				const double Blue[3] = { 0.050, 0.060, 0.080 }, Glow[3] = { 1.0, 0.93, 0.8 };
 				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], 0.4);
 				for (int C = 0; C < 3; ++C)
@@ -1676,15 +1698,19 @@ namespace LandFieldPicture
 							const V3 Ray = Unit(P - V.Eye);
 							float Paint[3] = { T.Albedo[K * 3], T.Albedo[K * 3 + 1], T.Albedo[K * 3 + 2] };
 							V3 Face = N; // (as the light finds it; the shadows go by the ground's own)
+							LandSurfacePicture::Surface::Wet Rained; // (the sky that wet ground gives back)
 							if (T.Mat[K] == MatField && GroundSurface().bOn && !V.bOrtho)
 							{
 								const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
 								const double Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
 								double Lean[3] = { N.X, N.Y, N.Z };
+								Rained.Ray[0] = Ray.X;
+								Rained.Ray[1] = Ray.Y;
+								Rained.Ray[2] = Ray.Z;
 								// (the way the eye looks along the face itself, a pixel's length of it: a steep face is read by it)
 								const V3 Slide = Unit(Ray - N * Dot(N, Ray));
 								const double Slid[3] = { Slide.X * Across * Slant, Slide.Y * Across * Slant, Slide.Z * Across * Slant };
-								GroundSurface().Lay(P.X, P.Y, P.Z, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Slid, Paint, Lean, static_cast<float>(T.Whole[K]) / 255.0f, static_cast<float>(T.Lit[2 * K]) / 255.0f, static_cast<float>(T.Lit[2 * K + 1]) / 255.0f);
+								GroundSurface().Lay(P.X, P.Y, P.Z, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Slid, Paint, Lean, static_cast<float>(T.Whole[K]) / 255.0f, static_cast<float>(T.Lit[2 * K]) / 255.0f, static_cast<float>(T.Lit[2 * K + 1]) / 255.0f, &Rained);
 								Face = { Lean[0], Lean[1], Lean[2] };
 							}
 							// A face seen from behind (a blade's back, a leaf turned away) is lit as its front.
@@ -1758,12 +1784,12 @@ namespace LandFieldPicture
 										+ Gloss.Sky * (L.Sky[C] * Gloss.Up + L.Bounce[C] * (1.0 - Gloss.Up)) + Gloss.Sun * L.SunCol[C] * Lit;
 								}
 								else if (Mat == MatWater) Out[C] = Water[C];
-								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
+								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK) + Rained.Shine[C];
 							}
 							if (bHaze)
 							{
 								const double D = std::sqrt(Dot(P - V.Eye, P - V.Eye));
-								const double Keep = std::exp(-L.Beta * D);
+								const double Keep = std::exp(-L.Beta * D * AirBetween(L, V.Eye.Z, P.Z));
 								double Haze[3];
 								HazeOf(L, Ray, Haze);
 								for (int C = 0; C < 3; ++C) Out[C] = Out[C] * Keep + Haze[C] / L.Exposure * 0.82 * (1.0 - Keep);
@@ -1944,6 +1970,7 @@ namespace LandFieldPicture
 			const double MidX = 0.5 * F.Width(), MidY = 0.5 * F.Depth(), MidZ = G.At(MidX, MidY).Z;
 			const double Climb = (Lamp.Base - MidZ) / std::max(Lamp.Sun.Z, 0.15);
 			const double UX = MidX + Lamp.Sun.X * Climb, UY = MidY + Lamp.Sun.Y * Climb;
+			Lamp.Floor = MidZ;
 			Lamp.AnchorU = 0.5 - (UY / 4000.0 - std::floor(UY / 4000.0));
 			Lamp.AnchorV = 0.5 - (UX / 4000.0 - std::floor(UX / 4000.0));
 		}
@@ -1959,6 +1986,16 @@ namespace LandFieldPicture
 			UnpaintedTiles().clear();
 			if (!Fields.Px.empty()) std::printf("  the fields' map: %d x %d in %.0f ms\n", Fields.W, Fields.H, Took);
 			GroundSurface().LayRows(std::move(Fields));
+			// (rain on it: as LandBattle's SoakGround hands it in, the haze's colour at the skyline and a darker one overhead)
+			if (F.Rain > 0.0)
+			{
+				double Haze[3];
+				HazeOf(L, { 0.0, 1.0, 0.0 }, Haze);
+				const auto Of = [&](int C, double By) { return static_cast<float>(Haze[C] / L.Exposure * 0.82 * By); };
+				GroundSurface().Rain = { static_cast<float>(F.Rain), static_cast<float>(std::clamp((F.Rain - 0.55) / 0.45, 0.0, 1.0)), 3.7f, 1.0f };
+				GroundSurface().SkyLow = { Of(0, 1.0), Of(1, 1.0), Of(2, 1.0), 5.0f };
+				GroundSurface().SkyHigh = { Of(0, 0.85), Of(1, 0.87), Of(2, 0.90), 1.0f };
+			}
 		}
 		const double TX = F.bTown ? F.TownX : 0.5 * F.Width(), TY = F.bTown ? F.TownY : F.Depth();
 		const int W = 3200, H = 1800;

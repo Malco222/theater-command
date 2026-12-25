@@ -661,6 +661,9 @@ namespace LandField
 		/** The thaw's wet ground drawn (on trial, "wet", where Field::Weather lays the mud), or rain's: Wetted. */
 		bool bWet = false;
 		/** Rain's wetness on the open ground (Field::Rain, none over snow), 0 to 1: 0 where the wet is the thaw's. */
+		/** The water standing on it is the ground's own paint's to draw, by the hand (M_LandFieldsWet, LandRowsChip.inl's Wetted): none
+		 * is painted on the points. */
+		bool bPoolsDrawn = false;
 		double RainWet = 0.0;
 		/** Each field's own tone and state over its crop's paint (on trial, "fieldtone"): Toned. */
 		bool bTone = false;
@@ -985,6 +988,7 @@ namespace LandField
 				const double Puddle = Smooth(0.25, 0.6, Noise(X / 23.0, Y / 23.0, Seed ^ 0x3E7));
 				return Mixed(Varied(C, 0.8, 0.0), Rgb(66, 58, 44), 0.35 * Puddle);
 			}
+			if (bPoolsDrawn) return Soaked(C);
 			const double W = std::clamp(RainWet, 0.0, 1.0);
 			// (the hollows: the bottoms of the ground's own 24 m dips, Land's finest relief, the same noise, so the water
 			// stands where the drawn ground is low; broken into pools by a finer noise. Two noises a point, not a look round
@@ -1031,7 +1035,9 @@ namespace LandField
 			// standing in it and no richer, so it stays gold seen from above and does not turn burnt orange; its red over
 			// green kept, within 0.05)
 			const double Most = std::max({ C.R, C.G, C.B }), Least = std::min({ C.R, C.G, C.B });
-			const double Sat = Most > 0.0 ? (Most - Least) / Most : 0.0, Gold = Smooth(0.45, 0.6, Sat) * (C.R >= C.G && C.G > C.B ? 1.0 : 0.0);
+			const double Sat = Most > 0.0 ? (Most - Least) / Most : 0.0, Hue = Most > Least ? 60.0 * (C.G - C.B) / (Most - Least) : 0.0;
+			// (gold and no redder: the south's orange earth darkens as all bare earth does)
+			const double Gold = Smooth(0.45, 0.6, Sat) * (C.R >= C.G && C.G > C.B ? Smooth(31.0, 37.0, Hue) : 0.0);
 			const double Grey = (C.R + C.G + C.B) / 3.0, Rich = 1.0 + 0.6 * W * (1.0 - Sat) * (1.0 - Gold);
 			// (its red a touch less, the grade's curve warming a darker gold by about as much)
 			const Col Deep{ std::max(0.0, Grey + (C.R - Grey) * Rich) * (1.0 - 0.03 * W * Gold), std::max(0.0, Grey + (C.G - Grey) * Rich), std::max(0.0, Grey + (C.B - Grey) * Rich) };
@@ -1040,11 +1046,12 @@ namespace LandField
 		/** Rain's soak on a thing's tint (the corn standing, the stubble, the hay in its cocks and stacks): darker the
 		 * harder it falls, to about three quarters of dry in a downpour, its hue kept (the art director's R3: red over
 		 * green kept 1.05 to 1.15; round 2's A, red over green up by no more than 0.05: the grade's curve warms a darker
-		 * gold by itself, so its red a touch less). As it was where no rain falls. */
-		Rgb8 Soaked(const Rgb8& T) const
+		 * gold by itself, so its red a touch less). As it was where no rain falls. Drinks: the share that a downpour
+		 * takes away (a dry land's straw and stones more than corn, green grass less). */
+		Rgb8 Soaked(const Rgb8& T, double Drinks = 0.25) const
 		{
 			if (RainWet <= 0.0) return T;
-			const double W = std::clamp(RainWet, 0.0, 1.0), Keep = 1.0 - 0.25 * W;
+			const double W = std::clamp(RainWet, 0.0, 1.0), Keep = 1.0 - Drinks * W;
 			const auto One = [Keep](double V) { return static_cast<uint8_t>(std::clamp(std::lround(V * Keep), 0L, 255L)); };
 			Rgb8 Out;
 			Out.R = One(T.R * (1.0 - 0.03 * W));
@@ -1781,6 +1788,7 @@ namespace LandField
 		if ((Fd.Weather == "mud" || RainWet > 0.0) && PlainFx == 0) PlainFx = 4; // (the thaw's mud over open earth: Field::Weather; or rain's)
 		bWet = PlainFx == 4 && Fd.Weather == "mud" && !Fd.Trial.empty() && Fd.Tried("wet"); // (its look, on trial)
 		if (RainWet > 0.0) bWet = true; // (rain's wet ground, wherever it falls: Wetted)
+		bPoolsDrawn = RainWet > 0.0 && !Fd.bNoRows && !Fd.Trial.empty() && Fd.Tried("fieldrows");
 		bTone = !Fd.Trial.empty() && Fd.Tried("fieldtone"); // (each field its own tone: on trial)
 		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRuinAsh = !Fd.Trial.empty() && Fd.Tried("ruinash");
@@ -9377,7 +9385,8 @@ namespace LandField
 					if (RainWet > 0.0 && A < Half + LaneWall + 0.01)
 					{
 						C = Wetted(C, Q.X, Q.Y);
-						if (A <= Half + 0.01) C = Mixed(C, Water, 0.6 * std::clamp(RainWet, 0.0, 1.0) * std::exp(-Sq((A - 0.8) / 0.25)));
+						// (their water the paint's own to lay where it does that: churned mud under it)
+						if (A <= Half + 0.01) C = bPoolsDrawn ? Varied(C, 1.0 - 0.22 * std::clamp(RainWet, 0.0, 1.0) * std::exp(-Sq((A - 0.8) / 0.34)), 0.0) : Mixed(C, Water, 0.6 * std::clamp(RainWet, 0.0, 1.0) * std::exp(-Sq((A - 0.8) / 0.25)));
 					}
 					S.P.push_back({ Q.X, Q.Y, Z });
 					S.C.push_back(C);
@@ -13732,10 +13741,16 @@ namespace LandField
 						if (B.X >= X0 && B.X < X1 && B.Y >= Y0 && B.Y < Y1) Out.push_back(B);
 					}
 			}
-		// (rain: the corn standing and the stubble soaked darker, Soaked)
+		// (rain: the corn standing and the stubble soaked darker, Soaked; where the wet ground has a paint of its own, a region's
+		// straw, stones, litter and tufts with them)
 		if (G.RainWet > 0.0)
 			for (size_t K = Before; K < Out.size(); ++K)
-				if (Impl::Soaks(Out[K].Kind)) Out[K].Tint = G.Soaked(Out[K].Tint);
+			{
+				const Base What = Out[K].Kind;
+				if (Impl::Soaks(What)) Out[K].Tint = G.Soaked(Out[K].Tint);
+				else if (G.bPoolsDrawn && What >= Base::Clut0 && What <= Base::Clut12) Out[K].Tint = G.Soaked(Out[K].Tint, 0.34);
+				else if (G.bPoolsDrawn && (What == Base::Tuft || What == Base::TallGrass || What == Base::Stone)) Out[K].Tint = G.Soaked(Out[K].Tint, G.Rg ? 0.34 : 0.16);
+			}
 	}
 
 	void Ground::TroddenIn(double X0, double Y0, double X1, double Y1, std::vector<std::pair<double, double>>& Out) const

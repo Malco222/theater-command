@@ -55,7 +55,8 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
    `TC_REBUILD=M_LandSurface Tools/build_content.sh` to bring them in again. Should anything in it fail, the log says
    so and the rest of `build_content.py` goes on; the battle then draws its ground on M_MapSurface. `M_LandFields` with
    `T_LandLie`, `T_LandRows`, `T_LandSward`, `T_LandDrift`, `T_LandSand`, `T_LandScrub` and `T_LandTall` is made the same way
-   when it is missing; `TC_REBUILD=M_LandFields,M_LandFieldTracks` after a change to it (both hold `LandRowsChip.inl`'s text).
+   when it is missing; `TC_REBUILD=M_LandFields,M_LandFieldTracks` after a change to it (both hold `LandRowsChip.inl`'s text,
+   and so do their forms for rain, `M_LandFieldsWet` and `M_LandFieldTracksWet`).
 3. `-TheaterLandBattle=normandy-1944` on the command line plays the recorded battle once the table is up. The table is
    hidden while it plays. The clock runs at twice life until the armies are about to meet, then at life.
 4. Adding `-TheaterLandBattleShots=<folder>` takes the art director's pictures and then quits: `01-opening`,
@@ -672,7 +673,8 @@ the ground; with a light that comes in almost along the ground the depth inside 
 allowance, so the ground lies in its own shadow, and Unreal's virtual shadow maps then darken the triangle to its edges. Under a
 sun lower than 24 degrees (`SinkGroundShade`, after the day's light is set) no part of the ground throws a shadow by itself any
 more: not the tiles, their dug parts, the torn squares or the tracks. A hidden copy of each tile (the same mesh, none made anew)
-throws it from 0.35 m under the ground, 1.5 m under it for the far level. Banks, sunken lanes and trenches still shade what lies
+throws it from 0.35 m under the ground, 1.5 m under it for the far level. A tile with shell holes in it has a copy a part
+(`SinkPart`), with the same holes, so that light still falls into them. Banks, sunken lanes and trenches still shade what lies
 behind them, a hand shorter; what stands on the ground throws its shadow as before. With a higher sun nothing differs. The log:
 `Land battle: under a sun N degrees up the ground's shadow is thrown by M copies of its tiles`. To compare:
 `-TheaterR2Without=lowsunshade`. The evening light of `hours` (suns of 11 to 16 degrees) needs it too.
@@ -780,15 +782,16 @@ What the battle does for it (all looks; nothing in any fight reads it):
   it is near; none shows within 0.6 m of the lens or at a box's edge; none is drawn under a pixel and a quarter wide.
   The drops hang still while the battle is held, and fall through the night's own shots.
 - The sky: rain and snow always fall from a closed sky (a forced rain on a fair day too), the deck a darker grey lid
-  under them (its brightness times 1 - 0.4 x strength in rain, 1 - 0.45 x in snow, so the grey lid sits 15 or more
-  under the snow lying). The art director's R1 and S2.
-- The haze: thicker (1 + 1.3 x strength squared for rain, so a light rain keeps the field's depth and a downpour closes
+  under them (its brightness times 1 - 0.12 x strength in rain, 1 - 0.45 x in snow, so the grey lid sits 15 or more
+  under the snow lying). The art director's R1 and S2. (Rain's was 0.4 until 25 December: the film sky's own rain clouds
+  are dark already, and with it the day was night.)
+- The haze: thicker (1 + 1.8 x strength squared for rain, so a light rain keeps the field's depth and a downpour closes
   it; 1 + 0.6 x for snow, so the far village still reads in heavy snow over the winter's own white haze) and drawn,
-  the square root of the strength's share of the way, toward a darker rain grey (0.2, 0.21, 0.23 linear) or the snow's
+  the square root of the strength's share of the way, toward a rain grey (0.42, 0.435, 0.455 linear) or the snow's
   grey lid itself (0.38, 0.40, 0.45: the haze is laid over the sky at the horizon, so it must not be lighter than the
   lid, or the lid and the snow meet as one pane; round 2). The drops take the haze's colour, a little brighter (snow's
   flakes three times, light discs about L225 to 240 against the lid, a wood or a hull).
-- The light: the day's lamps 0.88 to 1 of the day's (rain); snow leaves them as they were, so the snow lying stays white.
+- The light: the day's lamps 0.94 to 1 of the day's (rain); snow leaves them as they were, so the snow lying stays white.
 - The wet: under rain the open earth is the thaw's mud for the effects (the holes' soil, torn ruts, thrown mud, a deep
   hole's water), and LandField's `Field::Rain` soaks the ground's colour: deeper, never greyer (the paler and drier the
   darker: a lane's dust to about 55% of dry, green grass hardly darker), the corn, the stubble and the hay to about three
@@ -798,6 +801,27 @@ What the battle does for it (all looks; nothing in any fight reads it):
   grass or standing corn, where soft pools read as bruises until the ground's material carries a wet mask with a firm
   edge: round 2's B) and along the lanes' ruts, the overcast's grey it mirrors. The ground, the hedges' and the clutter's paint and the steel shine wet (Roughness and
   Specular: grass and leaves no smoother than 0.75, steel 0.5).
+- The water on it (25 December, with `fieldrows`): the ground in rain is drawn by a form of its own, `M_LandFieldsWet`
+  (`M_LandFieldTracksWet` for the tanks' tracks), made only for battles in the rain, so a dry day pays nothing.
+  `LandRowsChip.inl` has it in four parts, and the painter runs the same text:
+  - `Standing` says how much of a place's hollows hold water: most in a lane's two wheel ruts, then a street's gutters and
+    worn hollows, ploughland and trodden earth; hardly any in grass, none in standing corn, which drinks it.
+  - `Wetted` puts it there. The edge is firm (a hand's width), with a rim of sodden earth, because soft pools read as
+    bruises. A puddle's bed is the soil's own colour, darker, so it never looks like a hole or like paint. All the rest
+    wears a film of water, most on a street's setts, least on grass. Water and film give the sky back by the angle they are
+    seen at (water's own law: 2% straight down, nearly all of it along the ground), less where trees or a street's houses
+    stand in the way. So a street shines toward its end and shows its stones at one's feet.
+  - `Rings` are the drops' rings on standing water, in two lattices, out to where a point of the picture covers a finger's
+    width; the drops that burst on hard ground are sparks close by.
+  - `Heavens` is the sky's light by height: the skyline's grey, and a darker one overhead.
+  - `ALandBattle::SoakGround` hands in how wet, how hard the rain beats and the sky's two greys (the haze's own ink, 0.82 of
+    it). `-TheaterLandWetGround=mirror,beats,skyline,zenith` tries other numbers.
+  - `LandField` paints no pools on the points then (`bPoolsDrawn`), only churned mud in the lanes' ruts, and soaks a region's
+    straw, stones, litter and tufts once. Without `fieldrows` the painted pools stay.
+- The walls (25 December, with `wallwork`): `WallHow`'s fourth number is the wet. Plaster is stained dark in broad patches
+  from the top and the foot, brick and wood darken evenly, slate and tile least, and all shine more. Trap: this paint is mixed
+  in the screen's coded colours, where a factor of 0.76 already halves the light; and strong thin streaks turned plaster into
+  planks.
 - The streaks: a light rain's shorter and fainter than a downpour's: its length times 0.3 + 0.7 x strength, its alpha
   times the strength to the 1.5th power (strength_alpha 0, strength_alpha_curve 1.5; the layers' alphas 0.45, 0.35,
   0.22), so a light rain's streaks lift a third less off the ground than a downpour's (round 2's C). The three layers
@@ -807,7 +831,8 @@ What the battle does for it (all looks; nothing in any fight reads it):
 
 Switches for the Mac's stills: `-TheaterLandFall=rain,0.8`, `=snow,0.5`, `=0.6` (snow where it lies, else rain) or
 `=none`, whatever the day (it turns the look on too, falling snow's switch or not). `-TheaterFxSet=fall.rain.far.density=0.1` sets any recipe number
-at launch. Build the material once: `TC_REBUILD=M_LandFall` (it is made by `build_content.sh` when missing). Without it
+at launch. Build the material once: `TC_REBUILD=M_LandFall` (it is made by `build_content.sh` when missing). `M_LandFieldsWet` and
+`M_LandFieldTracksWet` are made the same way when missing; if they are, the log warns and the ground is drawn by its dry form. Without it
 nothing falls and the log says so; the haze, the light and the wet ground are laid anyway.
 
 The cloud test: `Tools/land_weather/run.sh` (the pick, the recipe file against the code, and the chip's own arithmetic:
@@ -2654,7 +2679,8 @@ the climate's look exactly as it did, byte for byte.
     wherever they run through it and 12 m past its last street. A yard (`bYard`) is trodden earth and grit without a kerb.
   - The setts' place comes from the near metres (the pin `LgFine`, `plain_metres(near=True)`): at 4 mm steps their joints shook.
   - Round, even dots of grit read as confetti; irregular dull bits, smaller than a thumb, shaded on one side, read as rubble.
-  - After a change to `LandRowsChip.inl`: `TC_REBUILD=M_LandFields,M_LandFieldTracks`, and `M_LandWall` after `LandWallInk.inl`.
+  - After a change to `LandRowsChip.inl`: `TC_REBUILD=M_LandFields,M_LandFieldTracks,M_LandFieldsWet,M_LandFieldTracksWet`,
+    and `M_LandWall` after `LandWallInk.inl`.
 - **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
   `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
   street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
