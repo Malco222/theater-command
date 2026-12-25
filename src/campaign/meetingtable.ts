@@ -111,13 +111,20 @@ export function guests(g: Game): string[] {
   return all.sort((a, b) => use.get(b)! - use.get(a)!).slice(0, M.meeting.seats);
 }
 
+/** The places that would lie on the map with these allies at the table: the player's own first, then each of theirs. */
+export function plansWith(g: Game, who: string[]): MeetPlan[] {
+  const plans: MeetPlan[] = [];
+  for (const nat of [g.human!, ...who]) { const p = planOf(g, nat, who); if (p && !plans.some((x) => x.at === p.at)) plans.push(p); }
+  return plans;
+}
+/** What is said where a meeting would sit before an empty map. */
+export const NO_PLAN = 'Nobody at this table sees an attack worth making this month, and no line of yours or theirs is in danger.';
 /** Calls the meeting: the allies named come (or those that could do the most), and everybody puts a place on the map. */
 export function openMeeting(g: Game, named: string[] = []): string | null {
   const no = whyNoMeeting(g);
   if (no) return no;
-  const me = g.human!, can = alliesOf(g), asked = named.filter((n) => can.includes(n)).slice(0, M.meeting.seats), who = asked.length ? asked : guests(g), plans: MeetPlan[] = [];
-  for (const nat of [me, ...who]) { const p = planOf(g, nat, who); if (p && !plans.some((x) => x.at === p.at)) plans.push(p); }
-  if (!plans.length) return 'No enemy stands near you or your allies. There is nothing to plan yet.';
+  const me = g.human!, can = alliesOf(g), asked = named.filter((n) => can.includes(n)).slice(0, M.meeting.seats), who = asked.length ? asked : guests(g), plans = plansWith(g, who);
+  if (!plans.length) return NO_PLAN;
   g.nations[me].pc -= M.meeting.pc;
   const B = council(g);
   B.met = g.turn;

@@ -376,7 +376,9 @@ function seated(g: Game): string[] {
   return kept.length ? kept : T.guests(g);
 }
 function call(g: Game, v: TableView): void {
-  const no = T.whyNoMeeting(g), all = M.alliesOf(g), who = all.length ? seated(g) : [], pc = M.MEETING.meeting.pc;
+  const all = M.alliesOf(g), who = all.length ? seated(g) : [], pc = M.MEETING.meeting.pc;
+  // (An empty map is no meeting: he reads it here, before he calls anybody.)
+  const no = T.whyNoMeeting(g) ?? (T.plansWith(g, who).length ? null : `${T.NO_PLAN} Ask again next month, or send word to one ally.`);
   v.title = 'Call your allies to the table?';
   v.leave = btn('NOT NOW', 'table:leave', 'Nobody is called, and nothing is spent.');
   v.cards = who.map((nat): TableCard => { const [k, b] = M.wordOf(g, nat); return { nat, name: bare(g, nat), quote: '', wants: couldWords(g, nat), fears: '', kept: k, broken: b, record: record(k, b), stance: 'for', turn: '', act: '', on: true }; });
