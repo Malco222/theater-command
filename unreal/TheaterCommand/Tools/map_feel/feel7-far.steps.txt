@@ -1,0 +1,27 @@
+# The seventh round of the campaign's feel, 25 December 2026 (release 2), the part that needs the whole world: a country led from
+# its colonies gets an aim of its own, THE WAY HOME. It names the capital it left, who holds it, the friendly ground
+# nearest to it, and whether his own troops are there. (Before, Belgium's list said NEW RESEARCH for years.)
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterWorld -TheaterFar (the saved war is of the whole world), -TheaterScreenSize=medium and
+# -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/feel7-far-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The saved war was played by the computer from September 1939, but for one thing: the aim it had, NEW RESEARCH, was put
+# down in July 1940, so that the next one is laid as September opens and not a year later.
+
+# 001: the war loaded, led from the Congo. Must show, first in the chief's list and in amber, A STRONGER ENEMY BESIDE BUTA. Its
+# card: "Italian troops have come up to Juba, beside Buta, and can attack it next month. The enemy has about three
+# divisions beside it, against nobody of yours there. No army of yours can come by road or rail. Raise troops near it
+# (BUILD), or be ready to lose it. The same goes for Paulis and Watsa."
+load	feel7-far-bel-aug1940.save.json
+# 002: END THE MONTH, one press (no army waits)
+end-month
+# 003: Esc. September 1940, and first in the list, in its ordinary colour, NEXT AIM: THE WAY HOME
+close
+# 004: that row pressed. Must show YOUR OBJECTIVES with, at its foot, NEXT AIM · THE WAY HOME: "Brussels is in your hands, or an
+# ally's, by the end of June 1941." and one row, an open ring, "Brussels in your hands or an ally's", under it "In the hands
+# of Germany. Your side stands 3 marches from it, at Paris. You have no corps in the field: raise one first (BUILD), so that
+# it can go home with the others." and a button GO THERE
+press	NEXT AIM: THE WAY HOME
+# 005: GO THERE. Must show the map at Brussels, under the German flag
+press	GO THERE
