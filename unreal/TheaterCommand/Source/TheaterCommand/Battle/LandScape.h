@@ -468,6 +468,20 @@ namespace LandScape
 		 * model (Out its kind and roof; LandField gives each house's footprint and look): false where the slot keeps its
 		 * model. */
 		virtual bool KitHouse(int Slot, LandHouse::Spec& Out) const { (void)Slot; (void)Out; return false; }
+		/** A house the region lays as the frame's own plain building (Host::Building), Long by Deep, its hurt and its key as
+		 * laid: false where that stays; else Out the house LandHouse builds in its place (its kind, size, storeys, roof, hurt and
+		 * look; few of them, for each unlike the others takes a kit slot and a model of its own). It stands on the same plot and
+		 * hides no more than the plain one. */
+		virtual bool OwnHouse(double Long, double Deep, int Storeys, int Hurt, uint64_t Key, LandHouse::Spec& Out) const
+		{
+			(void)Long;
+			(void)Deep;
+			(void)Storeys;
+			(void)Hurt;
+			(void)Key;
+			(void)Out;
+			return false;
+		}
 		/** How many steps down the frame budget's ladder of nearer far-draw distances the game takes for this ground (0,
 		 * GS9's own, to 4; production/theatre-budgets-1122/budgets.md section B): its dense woods' trees and shrubs turn
 		 * plain, to crowns and out sooner. By its look unless the region says. */
