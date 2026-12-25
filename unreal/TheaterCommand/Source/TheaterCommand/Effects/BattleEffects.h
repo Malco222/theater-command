@@ -105,6 +105,10 @@ public:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
 	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation = FString());
+	/** A sheet of spray off one side of a ship's bow, thrown toward Out from the sea beside her stem at WorldAt, TopMetres high
+	 * at the most (TheaterFx::Battle::BowSpray). Goes: her velocity, world units a second. Filmed water, so nothing is drawn
+	 * where HasFilmWater is false. */
+	void BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres);
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
@@ -456,6 +460,8 @@ public:
 	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
+	/** Whether its water is filmed too (SetFilm's bWater, where the material and its sheet are there). */
+	bool HasFilmWater() const { return bFilmInk && bFilmedWater; }
 	/** The land and air battles' fires as moving pictures (the owner, 24 December 2026, of the sea's: "Can we have that same
 	 * fire in air and land battles?"). Land: a burning vehicle, wreck or house carries flames that roll over into their own
 	 * black smoke, out of a sheet of 64 pictures of a simulated fuel fire (M_LandFire). Air: an aircraft's fire is one torn
@@ -561,6 +567,7 @@ private:
 	float InkBrightness = 1.0f; // (the Brightness Begin gave Ink: picture.lit_gain)
 	bool bSoftInk = false; // (Ink is M_BattlePuffsSoft's: SetSoftContact)
 	bool bFilmInk = false; // (Ink is M_SeaFire's or M_SeaFilm's: SetFilm)
+	bool bFilmedWater = false; // (and its columns of water are films: SetFilm's bWater)
 	float SoftMetres = 0.0f; // (SetSoftContact's, while it is on)
 	EFilmFires FilmFires = EFilmFires::None; // (OfferFilmFires: which this scene has)
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)

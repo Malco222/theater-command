@@ -518,6 +518,14 @@ void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const 
 	});
 }
 
+void FBattleEffects::BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.BowSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
 void FBattleEffects::Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground)
 {
 	Do([=, this]()
@@ -1233,6 +1241,7 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	Mesh->SetMaterial(0, Instance);
 	Ink = Instance;
 	bFilmInk = true;
+	bFilmedWater = bColumns;
 	Do([=, this]()
 	{
 		Core.SetFilm(true, true);

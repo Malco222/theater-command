@@ -289,6 +289,9 @@ namespace SeaShow
 		Vec At;              // her waterline amidships (Z 0 afloat)
 		/** Degrees: heading clockwise from north; heel (plus: starboard side down), pitch (plus: bow up). */
 		double Heading = 0.0, Heel = 0.0, Pitch = 0.0;
+		/** Degrees, plus bow up: her pitch as the sea would have it. The sea is drawn level about her, so Pitch is held to what
+		 * shows no red bottom; the spray her bow throws goes by this. */
+		double SeaPitch = 0.0;
 		/** Degrees, plus bow up: a boat's angle diving or surfacing, her pitch less the sea's (0 for a ship). */
 		double DiveAngle = 0.0;
 		double Heave = 0.0;  // metres: how far the swell lifts her (plus) or lets her fall from her waterline
@@ -1031,6 +1034,7 @@ namespace SeaShow
 			double Hdg = 0.0, Spd = 0.0, Rate = 0.0; // radians, m/s, radians a second
 			double Heel = 0.0, Pitch = 0.0, Heave = 0.0;
 			double DiveAngle = 0.0; // a boat's angle diving or surfacing (degrees, plus bow up), in her Pitch
+			double SeaPitch = 0.0; // her pitch before it was held to the level sea that is drawn (ShipOut's)
 			double Back = 0.0;      // a follower: metres of track behind her leader, as she has closed up so far
 			double SOn = 0.0;       // a follower: where she is along his track (how far he had steamed when he passed there)
 			double Roll0 = 0.0, RollT = 10.0, PitchT = 7.0; // her own phase on the swell, and her roll and pitch periods
