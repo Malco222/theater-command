@@ -12,6 +12,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignFilmLook.h" // (release 2, the film look: tc.Map.Film)
 #include "Campaign/BigWorks.h" // (release 2, the great works: tc.Map.BigWorks)
+#include "Campaign/MapRiverMouths.h" // (release 2, tc.Map.RiverMouths: where the rivers end)
 #include "Campaign/CampaignSnowLook.h" // (release 2, winter that looks like winter: tc.Map.TrueSnow)
 #include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
 #include "Campaign/CampaignTrueLand.h" // (release 2, the land as it lies: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke)
@@ -394,6 +395,11 @@ namespace
 	TAutoConsoleVariable<int32> CVarFireGlow(
 		TEXT("tc.Map.FireGlow"), 1,
 		TEXT("1: by night a burning town's light is bright beside the fire and falls away fast, its flames are orange, and the rivers are darker than the land; 0: as before 25 December 2026. Fires change at once, rivers at the next turn of day or night."));
+
+	// (Release 2.) The fault M7 of those pictures: POLAND lettered across its armies' flags, Bohemia across an army.
+	TAutoConsoleVariable<int32> CVarNamesUnder(
+		TEXT("tc.Map.NamesUnder"), 1,
+		TEXT("1: the names on the campaign map lie under the armies' flags, a province's name keeps off the place where its army stands and sinks back where one covers it; 0: as before 25 December 2026, over them. The flags at once, the places the next time the names are laid."));
 
 	bool SurfWanted()
 	{
@@ -5644,6 +5650,7 @@ void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 			UE_LOG(LogTheater, Display, TEXT("Rivers: the %s is drawn on through %d of its crossings that lie beyond its mouth"), *Land.Rivers[Index].Name, Added - Beyond.Num());
 		}
 	}
+	CarryRiversOn(); // (release 2, tc.Map.RiverMouths)
 	bLandLaid = true;
 	bWorksShown = false;
 	BuildWaterways();
@@ -7523,25 +7530,7 @@ void ACampaignMapActor::BuildWaterways()
 	// (Seen at Quebec in the first picture of the rule below: asked only of the one place, a ribbon broke off on dry
 	// land short of its first bridge. The chart draws the estuary's head as a channel a unit or two across, which no
 	// sheet of ground shows as water: the very channel the ribbon is there to stand for.)
-	auto SeaAt = [this](const FVector2D& At)
-	{
-		if (Data.FindRegionAt(At.X, At.Y) != INDEX_NONE)
-		{
-			return false;
-		}
-		if (Data.IsCharted(At.X, At.Y))
-		{
-			for (const TArray<FVector2D>& Ring : Data.Land)
-			{
-				if (FCampaignMapData::PointInRing(Ring, At.X, At.Y))
-				{
-					return false; // (land no province claims, or a lake cut out of it: the lakes have their own rule)
-				}
-			}
-			return true;
-		}
-		return WorldTerrain.HasElevation() && WorldTerrain.MetresAt(WrapX(At.X), At.Y) <= 0.0f;
-	};
+	auto SeaAt = [this](const FVector2D& At) { return ChartSeaAt(At); };
 	auto OpenSeaAt = [&SeaAt](const FVector2D& At)
 	{
 		return SeaAt(At) && SeaAt(At + FVector2D(2.0, 0.0)) && SeaAt(At - FVector2D(2.0, 0.0)) && SeaAt(At + FVector2D(0.0, 2.0)) && SeaAt(At - FVector2D(0.0, 2.0));
@@ -7737,6 +7726,15 @@ void ACampaignMapActor::BuildWaterways()
 				bRises = FVector2D::DistSquared(Other.Course[K], River.Course[0]) > 16.0;
 			}
 		}
+		// (release 2, tc.Map.RiverMouths: a river that ends at no water the map draws, in a swamp or a desert, thins out over
+		// its last twenty units; it stopped there at its full breadth)
+		double RunWhole = 0.0;
+		const bool bSinks = RiverSinks.IsValidIndex(RiverIndex) && RiverSinks[RiverIndex];
+		for (int32 K = 1; K < Path.Num() && bSinks; ++K)
+		{
+			RunWhole += FVector2D::Distance(Path[K], Path[K - 1]);
+		}
+		auto Sinks = [bSinks, &RunWhole](double Down) { return bSinks ? TheaterRiverMouths::Sinks(RunWhole - Down) : 1.0; };
 		if (!bRiverBeyond && TrueLand::Rivers())
 		{
 			// (Release 2, the land as it lies, tc.Map.TrueRivers: Europe's rivers swell and narrow between ragged banks, with
@@ -7751,7 +7749,7 @@ void ACampaignMapActor::BuildWaterways()
 			}
 			auto HalfThere = [&](double Down, double Share) // (so far down the river, that share of its points behind)
 			{
-				const double Rises = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Down)) : 1.0;
+				const double Rises = (bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Down)) : 1.0) * Sinks(Down);
 				return Broad * FMath::Lerp(0.5, 1.0, FMath::Sqrt(Share)) * Rises * Lie::Swell(Down, RiverIndex);
 			};
 			for (int32 K = 0; K < Path.Num(); ++K)
@@ -7793,7 +7791,7 @@ void ACampaignMapActor::BuildWaterways()
 				}
 				const FVector2D Along = (Fine[FMath::Min(K + 1, Fine.Num() - 1)] - Fine[FMath::Max(K - 1, 0)]).GetSafeNormal(), Side(Along.Y, -Along.X);
 				const FVector2D Came = (At - Fine[FMath::Max(K - Lie::Bend, 0)]).GetSafeNormal(), Goes = (Fine[FMath::Min(K + Lie::Bend, Fine.Num() - 1)] - At).GetSafeNormal();
-				const double Thin = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, FineRun[K])) : 1.0;
+				const double Thin = (bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, FineRun[K])) : 1.0) * Sinks(FineRun[K]);
 				const Lie::FSection Cross = Lie::At(FineRun[K], RiverIndex, HalfThere(FineRun[K], FineShare[K]), Thin, Side.X, Side.Y, Came.X * Goes.Y - Came.Y * Goes.X, Drawn);
 				FRiverCut Cut;
 				Cut.At = At;
@@ -7855,6 +7853,26 @@ void ACampaignMapActor::BuildWaterways()
 			}
 			return;
 		}
+		const bool bToChartShore = bRiverBeyond && RiverMouthsWanted();
+		// (Release 2, tc.Map.RiverMouths; the Salado on the Mac, 25 December 2026: a river stopped in a field in sight of the
+		// sea. The coarse sheet's points lie six units apart, and toward a shore its ground slopes down over all of the last
+		// two of them, where a fine sheet's stands high to the beach: the ribbon laid on it lay under the land the eye sees.
+		// It is laid where a fine sheet will have the ground, as it is farther inland.)
+		auto LaidAt = [this, bToChartShore](const FVector2D& At, double Up)
+		{
+			FVector Laid = SurfacePointOver(At.X, At.Y, Up);
+			const double X = WrapX(At.X);
+			if (bToChartShore && WorldTerrain.NX > 0 && WorldTerrain.ShoreAt(X, At.Y) < 12.0f && !FineSheetAt(X, At.Y) && !ChartSeaAt(At))
+			{
+				double Ground = WorldTerrain.FineLandHeightAt(X, At.Y);
+				for (const FVector2D& Step : { FVector2D(0.8, 0.0), FVector2D(-0.8, 0.0), FVector2D(0.0, 0.8), FVector2D(0.0, -0.8) })
+				{
+					Ground = FMath::Max(Ground, static_cast<double>(WorldTerrain.FineLandHeightAt(X + Step.X, At.Y + Step.Y)));
+				}
+				Laid.Z = FMath::Max(Laid.Z, MapToWorld(At.X, At.Y, Ground + Up).Z);
+			}
+			return Laid;
+		};
 		// (how far along the river each point lies, how broad the river is there and how brown: for its sand bars)
 		TArray<double> RunAt, HalfAt;
 		TArray<float> BrownAt;
@@ -7878,11 +7896,13 @@ void ACampaignMapActor::BuildWaterways()
 			const double Wanders = (1.0 + FMath::SmoothStep(0.08f, 0.34f, JungleHere) * (Wander > 0.0 ? 0.4 * Wander : 0.3 * Wander)) * (bRiverBeyond ? Flare : 1.0);
 			// (it widens into the open water it meets: to a little over twice its breadth, over its last seven points)
 			const double Widens = MeetsWater < Path.Num() && K <= MeetsWater ? 1.0 + 1.2 * FMath::SmoothStep(static_cast<double>(MeetsWater - 7), static_cast<double>(MeetsWater), static_cast<double>(K)) : 1.0;
-			const double Rises = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Run)) : 1.0;
+			const double Rises = (bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Run)) : 1.0) * Sinks(Run);
 			const double Half = Broad * FMath::Lerp(0.5, 1.0, FMath::Sqrt(static_cast<double>(K) / FMath::Max(Path.Num() - 1, 1))) * Wanders * Widens * Rises;
 			Halves.Add(Half);
 			// A river does not run over the sea: stop where the land does.
-			if (GroundAt(Path[K].X, Path[K].Y) <= 0.0f && K > Path.Num() / 2)
+			// (Release 2, tc.Map.RiverMouths: beyond Europe that is asked of the chart, above, and of it alone. The coarse
+			// sheet's own shore lies up to two of its points off the one a fine sheet shows.)
+			if (!bToChartShore && K > Path.Num() / 2 && GroundAt(Path[K].X, Path[K].Y) <= 0.0f)
 			{
 				break;
 			}
@@ -7960,7 +7980,7 @@ void ACampaignMapActor::BuildWaterways()
 			for (int32 P = 0; P < 5; ++P)
 			{
 				// (the banks a hair lower than the water between them, so the water is never hidden by its bank)
-				Here[P] = Into.AddVertex(SurfacePointOver(Across[P].X, Across[P].Y, (P == 0 || P == 4 ? Lift - 0.03 : Lift) - Under), FVector::UpVector, Inks[P]);
+				Here[P] = Into.AddVertex(LaidAt(Across[P], (P == 0 || P == 4 ? Lift - 0.03 : Lift) - Under), FVector::UpVector, Inks[P]);
 				if (bKeepInks)
 				{
 					PlainInks[Kind].Add(Plain[P]);
@@ -12088,12 +12108,59 @@ void ACampaignMapActor::BuildLabels()
 	BuildWords();
 }
 
+bool ACampaignMapActor::NamesUnderWanted()
+{
+	return CVarNamesUnder.GetValueOnGameThread() != 0;
+}
+
+void ACampaignMapActor::ArmyRounds(TArray<FVector>& Out) const
+{
+	Out.Reset(Pieces.Num());
+	for (const TObjectPtr<AArmyPiece>& Piece : Pieces)
+	{
+		if (Piece && !Piece->IsHidden())
+		{
+			const FVector2D Stands = WorldToMap(Piece->GetActorLocation());
+			Out.Add(FVector(Stands.X, Stands.Y, 0.9 * Piece->GetBaseRadius() * Piece->GetActorScale3D().X / UnitScale));
+		}
+	}
+}
+
+bool ACampaignMapActor::ArmyOnWord(const TArray<FVector>& Rounds, const FVector2D& Spot, double HalfLong, double Tall)
+{
+	return Rounds.ContainsByPredicate([&Spot, HalfLong, Tall](const FVector& Round)
+	{
+		return TheaterBigWorks::HidesWord(Spot.X - Round.X, Spot.Y - Round.Y, Round.Z, Round.Z, HalfLong, Tall, 0.0);
+	});
+}
+
 void ACampaignMapActor::BuildWords()
 {
 	THEATER_SPEED_SCOPE(BuildWords);
 	MapWords.Reset();
 	int32 NamesMoved = 0, NamesOffShore = 0;
 	FString NamesOnWater, NamesOverRoofs;
+	// (release 2, tc.Map.NamesUnder: where each province's army stands, or would, for the names to keep off: the round of its
+	// base, and a little of the ground behind it that its men hide from a player who looks north; and off one another)
+	const bool bOffArmies = NamesUnderWanted();
+	TArray<FVector2D> ArmyPlaces;
+	for (int32 Id = 0; bOffArmies && Id < Data.Regions.Num(); ++Id)
+	{
+		ArmyPlaces.Add(WorldToMap(ArmySpot(Id, 0, 1)));
+	}
+	auto WordTaken = [this, &ArmyPlaces](int32 RegionId, const FVector2D& Spot, double HalfWide, double Tall)
+	{
+		auto Hides = [&ArmyPlaces, &Spot, HalfWide, Tall](int32 Id)
+		{
+			return ArmyPlaces.IsValidIndex(Id) && TheaterBigWorks::HidesWord(Spot.X - ArmyPlaces[Id].X, Spot.Y - ArmyPlaces[Id].Y, 6.4, 6.4, HalfWide, Tall, 1.5);
+		};
+		// (nor across the name of a province lettered before it)
+		auto Crosses = [&Spot, HalfWide, Tall](const FMapWord& Laid)
+		{
+			return FMath::Abs(Laid.From.Y - Spot.Y) < 0.7 * (Tall + Laid.Height) && FMath::Abs(Laid.From.X - Spot.X) < HalfWide + 0.55 * Laid.Height * Laid.Text.Len() + 0.5;
+		};
+		return Hides(RegionId) || Data.Regions[RegionId].Neighbors.ContainsByPredicate(Hides) || MapWords.ContainsByPredicate(Crosses);
+	};
 	// A province's own name, small, lying on its ground: for every province that has no plate, and for every one
 	// whose plate carries its town's name instead.
 	for (const FCampaignRegion& Region : Data.Regions)
@@ -12118,6 +12185,7 @@ void ACampaignMapActor::BuildWords()
 			// or else round the town, the nearest clear place first, north before south.
 			const double Roofs = TownRadius(Region.Id) + 2.5, HalfWide = 0.55 * Tall * Region.Name.Len() + 0.5;
 			double BehindWorks = 0.0; // (release 2, tc.Map.BigWorks: see below)
+			bool bOffArmy = false; // (release 2, tc.Map.NamesUnder: the same)
 			auto Clear = [&](const FVector2D& Spot)
 			{
 				if (Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
@@ -12143,6 +12211,10 @@ void ACampaignMapActor::BuildWords()
 							return false;
 						}
 					}
+				}
+				if (bOffArmy && WordTaken(Region.Id, Spot, HalfWide, Tall))
+				{
+					return false;
 				}
 				return BehindWorks <= 0.0 || (!BigWorksHideWord(Region.Id, Spot, HalfWide, Tall, BehindWorks) && !SeatHidesWord(Region.Id, Spot, HalfWide, Tall));
 			};
@@ -12185,13 +12257,15 @@ void ACampaignMapActor::BuildWords()
 			bool bWasClear = false, bPlaced = false;
 			// (release 2, tc.Map.BigWorks: clear of the great works too, their stacks and all; or at least of the halls; and
 			// where the province has no such place, where the name lies without them. With no yards that is the first look.)
-			for (const double Behind : { 9.0, 3.5, 0.0 })
+			// (and off the armies' places, tc.Map.NamesUnder, while there is room for that too)
+			for (const double Behind : { 9.0, 3.5, -3.5, 0.0 })
 			{
-				if (bPlaced || (Behind > 0.0 && BigWorksYards.Num() == 0 && SeatGrounds.Num() == 0))
+				bOffArmy = bOffArmies && Behind > 0.0;
+				if (bPlaced || (Behind < 0.0 && !bOffArmies) || (Behind != 0.0 && BigWorksYards.Num() == 0 && SeatGrounds.Num() == 0 && !bOffArmy))
 				{
 					continue;
 				}
-				BehindWorks = Behind;
+				BehindWorks = FMath::Abs(Behind);
 				bWasClear = Clear(At);
 				bPlaced = bWasClear && OffShore(At);
 				for (double Out = Roofs + 1.5; Out < Roofs + 26.0 && !bPlaced; Out += 3.0)
@@ -12289,6 +12363,40 @@ void ACampaignMapActor::BuildWords()
 					}
 					bOverRoofs = true;
 					NamesOverRoofs += (NamesOverRoofs.IsEmpty() ? TEXT("") : TEXT(", ")) + Region.Name;
+				}
+			}
+		}
+		else if (bOffArmies)
+		{
+			// (tc.Map.NamesUnder: a province with no plate has its name at its middle, which is where its army stands too: the
+			// name steps aside, to the south first, where the ground is open to the eye)
+			const double HalfWide = 0.55 * Tall * Region.Name.Len() + 0.5;
+			auto Open = [&](const FVector2D& Spot)
+			{
+				for (const double End : { -1.0, 0.0, 1.0 })
+				{
+					if (GroundAt(Spot.X + End * HalfWide, Spot.Y) <= 0.0f)
+					{
+						return false;
+					}
+				}
+				return Data.FindRegionAt(Spot.X, Spot.Y) == Region.Id && !WordTaken(Region.Id, Spot, HalfWide, Tall) && !BigWorksHideWord(Region.Id, Spot, HalfWide, Tall, 3.5) && !SeatHidesWord(Region.Id, Spot, HalfWide, Tall);
+			};
+			const FVector2D Kept = At;
+			bool bOpen = Open(Kept);
+			for (double Out = 3.0; Out < 26.0 && !bOpen; Out += 2.5)
+			{
+				for (const double Bearing : { 180.0, 135.0, -135.0, 90.0, -90.0, 45.0, -45.0, 0.0 })
+				{
+					const double Turn = FMath::DegreesToRadians(Bearing);
+					const FVector2D Spot = Kept + FVector2D(FMath::Sin(Turn), -FMath::Cos(Turn)) * Out;
+					if (Open(Spot))
+					{
+						At = Spot;
+						bOpen = true;
+						++NamesMoved;
+						break;
+					}
 				}
 			}
 		}

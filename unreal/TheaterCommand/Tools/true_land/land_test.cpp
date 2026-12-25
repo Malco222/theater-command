@@ -101,6 +101,7 @@ void ACampaignMapActor::TestLayRivers()
 		const double Broad = TestBroads.IsValidIndex(RiverIndex) ? TestBroads[RiverIndex] : 0.9;
 		RiverPaths.Add(Path);
 		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
+		auto Sinks = [](double) { return 1.0; }; // (tc.Map.RiverMouths: none of these rivers ends in a swamp)
 #include "true_rivers.inc"
 	};
 	for (int32 RiverIndex = 0; RiverIndex < Land.Rivers.Num(); ++RiverIndex) { LayRiver(RiverIndex); }
