@@ -16542,7 +16542,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	SetStudioBackdrop(Stage, false, 0.0);
 	PutAwayCardGround(Stage);
 	bool bMachine = false; // (release 2, tc.UI.CardGround: a tank, an aircraft or a ship, who gets a field, a sky or a sea behind her)
-	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Team")))
+	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Chosen") || Kind == TEXT("Team")))
 	{
 		// (a gun's crew is always the battle's: there is no painted one. Where it cannot be had, a painted rifleman)
 		const bool bTeam = Kind == TEXT("Team");

@@ -175,6 +175,13 @@ public:
 	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
 	 * what is in the air here does not fray at its end (game.trail_fray). */
 	void TrailStop(int32 Id, bool bGoesOn = false);
+	/** The same, joined (a falling aircraft passing the clouds' base): a trail lit in From goes on in this kit, one line of
+	 * smoke with no gap. In place of From's TrailMove, each frame until it is taken: Soon, it is still From's, moved on;
+	 * No, it cannot be (no such trail there, its smoke no strip, or a kit is drawing): then TrailStop it there, going on, and
+	 * TrailStart it here. */
+	TheaterFx::Battle::Handover TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity);
+	/** After each TrailMove and TrailStop of a trail taken from From: what it left there ends as the rest of it does. */
+	void TrailTell(FBattleEffects& From, int32 Id);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at
@@ -291,6 +298,12 @@ public:
 	/** That leak is on something under way: its opening is now at WorldAt, facing Way, going at Velocity (world units
 	 * a second). Every frame while she moves, as BurnMove. The jet leaves the opening and bends astern. */
 	void SteamMove(int32 Id, const FVector& WorldAt, const FVector& Way, const FVector& Velocity);
+	/** A ship's funnel smoke ("funnel") made whole after a cut or a leap of the clock, in TrailMove's place: what she let go
+	 * meanwhile, or, on a trail just started, all that would hang behind her, seen from Eye. bAtOnce: behind a cut; else it
+	 * comes into sight over some seconds. PlumeGone ends such a trail and takes its smoke away the same way, for a ship who
+	 * steams on. */
+	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce);
+	void PlumeGone(double Now, int32 Id, bool bAtOnce);
 	/** Ammunition cooking off at WorldAt (a tank's hatch, a ship's gun mount, aircraft parked on a deck), Up the way
 	 * out of it, the opening AcrossMetres wide: Pops small pops over OverSeconds, each a small flash, a grey-black
 	 * puff, embers in short arcs and now and then a tumbling fragment (never a glowing round going skyward); and

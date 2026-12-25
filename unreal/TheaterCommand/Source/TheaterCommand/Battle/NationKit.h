@@ -112,6 +112,29 @@ namespace NationKit
 		return Inside::Pick(Rows, Inside::Plain(Of), 0, "Sherman");
 	}
 
+	/** What a nation's "HeavyTank" is drawn as: every country can raise a corps of them (quickbuild.ts), and beside its tanks on the
+	 * BUILD screen it must be seen to be the heavier one. Always another type than LightTankOf's and MediumTankOf's, except where
+	 * no heavier one of its make is modelled yet; for those nothing comes back, and the line tank stands: America (the Pershing
+	 * is wanted), Britain and the dominions that go on to Shermans (the Churchill), France (whose line tank is the Char B1). */
+	inline const char* HeavyTankOf(const std::string& Of, int Reached)
+	{
+		static const Inside::Row Rows[] = {
+			{ "GER", "Tiger", 0, nullptr },
+			{ "SOV", "KV1", 1942, "KV1Cast" }, { "MGL", "KV1", 1942, "KV1Cast" }, { "CHN", "KV1", 1942, "KV1Cast" },
+			// (those Germany armed: Hungary fought in some ten of them in 1944, Italy's crews trained on them in 1943, and Japan bought
+			// one that year which no ship could bring)
+			{ "HUN", "Tiger", 0, nullptr }, { "ROM", "Tiger", 0, nullptr }, { "BUL", "Tiger", 0, nullptr }, { "SVK", "Tiger", 0, nullptr }, { "FIN", "Tiger", 0, nullptr },
+			{ "ESP", "Tiger", 0, nullptr }, { "AUT", "Tiger", 0, nullptr }, { "ITA", "Tiger", 0, nullptr }, { "JAP", "Tiger", 0, nullptr },
+			{ "MAN", "Tiger", 0, nullptr }, { "THA", "Tiger", 0, nullptr },
+			// (the Sherman beside a line tank that is smaller: the Stuart until 1942, the Matilda until 1943; Australia keeps hers)
+			{ "USA", "Sherman", 1942, "" }, { "UK", "Sherman", 1943, "" }, { "CAN", "Sherman", 1943, "" }, { "NZL", "Sherman", 1943, "" }, { "SAF", "Sherman", 1943, "" },
+			{ "IND", "Sherman", 1943, "" }, { "AUS", "Sherman", 0, nullptr },
+			{ "FRA", "", 0, nullptr }, { "VIC", "", 0, nullptr }, { "FFR", "", 0, nullptr },
+		};
+		// (every other: the Char B1, the one heavy tank that was in line in the West as the war began)
+		return Inside::Pick(Rows, Inside::Plain(Of), Reached, "CharB1");
+	}
+
 	/** What a nation's plain fighter ("Fighter:GRE") is drawn as. */
 	inline const char* FighterOf(const std::string& Of, int Reached)
 	{
@@ -157,7 +180,7 @@ namespace NationKit
 		return Inside::Pick(Rows, Inside::Plain(Of), Reached, "Blenheim");
 	}
 
-	/** A name the rules give, "Fighter:GRE", "Bomber:GRE", "BomberFine:GRE", "LightTank:GRE" or "MediumTank:GRE" (or the kind with
+	/** A name the rules give, "Fighter:GRE", "Bomber:GRE", "BomberFine:GRE", "LightTank:GRE", "MediumTank:GRE" or "HeavyTank:GRE" (or the kind with
 	 * its nation apart), as the machine it is drawn as, without its nation; empty for any other name. */
 	inline std::string KindFor(const std::string& Name, const std::string& Nation, const Reach& R)
 	{
@@ -170,6 +193,7 @@ namespace NationKit
 		if (Kind == "Bomber" || Kind == "BomberFine") return BomberOf(Nat, R.Of(Nat, 2));
 		if (Kind == "LightTank") return LightTankOf(Nat, R.Of(Nat, 0));
 		if (Kind == "MediumTank") return MediumTankOf(Nat, R.Of(Nat, 0));
+		if (Kind == "HeavyTank") return HeavyTankOf(Nat, R.Of(Nat, 0));
 		return std::string();
 	}
 

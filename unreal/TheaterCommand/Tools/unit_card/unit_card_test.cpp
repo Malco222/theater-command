@@ -242,6 +242,46 @@ namespace
 		L.Tell();
 	}
 
+	/** Every country's heavy tank (NationKit::HeavyTankOf) is another picture than its tanks' card shows beside it, with a file of
+	 * its own, in any year its designers can have reached; or none, where no heavier one of its make is modelled yet. */
+	void HeavyTanks(const std::string& Content)
+	{
+		// (FMiniatureMesh::MainTankOf's own lines, for those it does not leave to the tables)
+		const auto Line = [](const std::string& Of, int Reached) -> std::string
+		{
+			if (Of == "GER") return Reached >= 1944 ? "Panther" : "PanzerIV";
+			if (Of == "SOV") return Reached >= 1944 ? "T34-85" : Reached >= 1941 ? "T34" : NationKit::LightTankOf(Of, Reached);
+			if (Of == "USA") return Reached >= 1942 ? "Sherman" : NationKit::LightTankOf(Of, Reached);
+			if (Of == "FRA" || Of == "VIC" || Of == "FFR") return "CharB1";
+			if (Of == "ITA") return "M13";
+			if (Of == "JAP") return "Type97";
+			if (Of == "POL") return "7TP";
+			if (Of == "AUS") return "Matilda";
+			if (Of == "UK" || Of == "CAN" || Of == "NZL" || Of == "SAF" || Of == "IND") return Reached >= 1943 ? "Sherman" : "Matilda";
+			return Reached >= 1942 ? NationKit::MediumTankOf(Of, Reached) : NationKit::LightTankOf(Of, Reached);
+		};
+		std::string Without, Same;
+		int Many = 0;
+		for (const char* Of : { "GER", "SOV", "USA", "UK", "CAN", "AUS", "NZL", "SAF", "IND", "FRA", "VIC", "FFR", "ITA", "JAP", "POL", "HUN", "SVK", "CZE", "BUL", "AUT", "SWE", "SUI", "IRN", "PER", "LIT", "LAT", "EST",
+			"IRL", "ROM", "YUG", "TUR", "BEL", "LUX", "NED", "DEN", "NOR", "FIN", "ESP", "POR", "GRE", "THA", "MAN", "MGL", "CHN", "BRA", "MEX", "ARG", "CHL", "COL", "VEN", "BOL", "PAR", "CUB", "NEP", "AFG", "IRQ", "SAU" })
+		{
+			for (int Reached = 1939; Reached <= 1945; ++Reached)
+			{
+				const std::string Heavy = NationKit::HeavyTankOf(Of, Reached);
+				++Many;
+				if (Heavy.empty())
+				{
+					Without += std::string(" ") + Of + " " + std::to_string(Reached);
+					continue;
+				}
+				if (Heavy == Line(Of, Reached)) Same += std::string(" ") + Of + " " + std::to_string(Reached);
+				if (!std::filesystem::exists(Content + "/Models/" + Heavy + ".json")) Same += " (no file of " + Heavy + ")";
+			}
+		}
+		std::printf("  heavy tanks: %d looked at; none of its own yet:%s\n", Many, Without.c_str());
+		if (!Same.empty()) { std::printf("  FAIL: the heavy tank is the line tank again:%s\n", Same.c_str()); ++Faults; }
+	}
+
 	void Plain(const std::string& Content, const std::string& Kind)
 	{
 		Line L;
@@ -450,6 +490,7 @@ int main(int argc, char** argv)
 	const std::string Content = argv[1];
 	const std::vector<std::string> Only(argv + 2, argv + argc);
 	const auto Wanted = [&Only](const std::string& Name) { return Only.empty() || std::find(Only.begin(), Only.end(), Name) != Only.end(); };
+	HeavyTanks(Content);
 	const auto Named = [](const std::string& Folder, const std::string& Ending)
 	{
 		std::vector<std::string> Out;
@@ -471,6 +512,12 @@ int main(int argc, char** argv)
 		if (!Wanted(Kind)) continue;
 		Jobs.push_back({ 0, Kind, "" });
 		Jobs.push_back({ 0, Kind, "GRE" });
+	}
+	// ("Tiger:HUN": a vehicle in one country's service, where that is asked for by name)
+	for (const std::string& Each : Only)
+	{
+		const size_t Colon = Each.find(':');
+		if (Colon != std::string::npos) Jobs.push_back({ 0, Each.substr(0, Colon), Each.substr(Colon + 1) });
 	}
 	for (const char* Kind : { "25pdr", "KV1", "KV1Cast", "T34-85", "MediumTank" })
 	{

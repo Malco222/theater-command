@@ -398,7 +398,7 @@ int main(int Count, char** Args)
 		const Told A = Fire(Mid, 150.0, 20.0, 13.0, 1), B = Fire(Far, 600.0, 20.0, 13.0, 8, nullptr, 30), C = Fire(Was, 600.0, 20.0, 13.0, 8, nullptr, 30);
 		Check(A.Cases == 0, "no brass seen from 150 m", Fmt("%.0f", A.Cases));
 		Check(B.Smokes == 0, "no gun smoke seen from 600 m", Fmt("%.0f", B.Smokes));
-		Check(B.Most <= C.Most * 1.35 + 40.0 && B.MostHeld < 2600, "eight ships from 600 m, hardly more than it was", Fmt("%.0f pieces at most (as it was: %.0f)", B.Most, C.Most));
+		Check(B.Most <= C.Most * 1.35 + 40.0 && B.MostHeld < 2600, "eight ships from 600 m, hardly more than it was", Fmt("%.0f pieces at most (as it was: %.0f), %.0f held", B.Most, C.Most, B.MostHeld));
 	}
 	{
 		Scene Low(true);

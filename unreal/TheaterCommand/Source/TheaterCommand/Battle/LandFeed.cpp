@@ -502,6 +502,29 @@ namespace LandFeed
 			ReadMarks(J, T);
 		}
 
+		/**
+		 * Units of one side with one short name, told apart in their full names by a number at the end alone ("Town guard of
+		 * Tula (1)", "(2)"): the number goes on the short name too ("Tula guard 2"), or two signs on the field read the same
+		 * (the MacBook Air's pictures of 25 December).
+		 */
+		void TellApart(std::vector<Block>& Blocks)
+		{
+			std::vector<std::string> Numbers(Blocks.size());
+			for (size_t K = 0; K < Blocks.size(); ++K)
+			{
+				const std::string& Name = Blocks[K].Name;
+				const size_t Open = Name.rfind(" (");
+				if (Open == std::string::npos || Name.back() != ')') continue;
+				const std::string Number = Name.substr(Open + 2, Name.size() - Open - 3);
+				if (Number.empty() || Number.find_first_not_of("0123456789") != std::string::npos) continue;
+				for (size_t J = 0; J < Blocks.size(); ++J)
+				{
+					if (J != K && Blocks[J].Side == Blocks[K].Side && Blocks[J].Short == Blocks[K].Short) Numbers[K] = " " + Number;
+				}
+			}
+			for (size_t K = 0; K < Blocks.size(); ++K) Blocks[K].Short += Numbers[K];
+		}
+
 		void ReadEvent(const Json& E, Event& Row)
 		{
 			Row.T = E["t"].Num(0.0);
@@ -511,6 +534,7 @@ namespace LandFeed
 			Row.Cue = E["cue"].Str("");
 			Row.Cal = E["cal"].Str("");
 			Row.Ground = E["ground"].Str("");
+			Row.Broke = E["brokeBy"]["by"].Str("");
 			Row.Unit = E["unit"].Int(-1);
 			Row.On = E["on"].Int(-1);
 			Row.By = E["by"].Int(-1);
@@ -836,6 +860,7 @@ namespace LandFeed
 			Row.bJoins = B["joins"].Truth(false);
 			Out.Blocks.push_back(std::move(Row));
 		}
+		TellApart(Out.Blocks);
 		for (const Json& P : Root["phases"].Items)
 		{
 			std::vector<Phase> List;

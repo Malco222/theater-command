@@ -582,7 +582,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// (the plainer screen's title band says already that his army has broken)
 		const FString RunWord = bHisPursuit ? TEXT("Your army pursues. ") + Till
 			: bClear ? TEXT("Your men are falling back. ") + Till
-			: FString::Printf(TEXT("Your army has broken and falls back to your own edge of the field, with %s in pursuit. "), *ByName) + Till;
+			: FString::Printf(TEXT("Your army %s and falls back to your own edge of the field, with %s in pursuit. "), LandHudWords::WasSpent(S.Rec) ? TEXT("is spent") : TEXT("has broken"), *ByName) + Till;
 		const double Clear = bGeneral ? Size.X - 2.0 * (18.0 + NewsRoom + 16.0 + 8.0) - 20.0 : Size.X - 560.0;
 		RunLines = Wrap(RunWord, RunFace, FMath::Clamp(Clear, 200.0, 550.0));
 	}
@@ -719,9 +719,10 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 				X += Wd + 5.0;
 			}
 		}
-		else if (!bGeneral)
+		else if (!bGeneral && !S.bCard)
 		{
-			const FString Pace = S.SpeedNow <= 0.0 ? FString(TEXT("HELD")) : FString::Printf(TEXT("x%s"), *FString::SanitizeFloat(S.SpeedNow, 0));
+			// (PAUSED, never HELD, which beside a defeat read as "you held"; and with the result's card up no pace at all)
+			const FString Pace = S.SpeedNow <= 0.0 ? FString(TEXT("PAUSED")) : FString::Printf(TEXT("x%s"), *FString::SanitizeFloat(S.SpeedNow, 0));
 			const FSlateFontInfo PaceFace = SmallCaps();
 			Write(Pace, Size.X - 22.0 - WideOf(Pace, PaceFace), 38.0, PaceFace, S.SpeedNow <= 0.0 ? Amber : Muted, 2);
 		}
@@ -1002,7 +1003,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	{
 		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
 		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
-		const FString Head = (S.Rec.AfterBrokeName.empty() ? FString(TEXT("The enemy army")) : Wide(S.Rec.AfterBrokeName)) + TEXT(" has broken.");
+		const FString Head = Wide(LandHudWords::BreakHead(S.Rec));
 		const TArray<FString> Lines = Wrap(TEXT("Pursue it, or end the battle now. The clock stands until you choose. A pursuit goes on until the last of that army has left the field. It can cost them more men, and you can call it off at any time."), LineFace, Inner);
 		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
 		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
@@ -1171,7 +1172,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		if (bDay)
 		{
-			// ---- Both armies, side by side: what each lost, and a bar of what each has left. ----
+			// ---- Both armies, side by side: what each lost, in figures and as a bar filled as far as the loss goes (filled for
+			// what was left, 131 of 480 tanks lost looked like three quarters: the MacBook Air's pictures of 25 December). ----
 			const FSlateFontInfo LabelFace = Typed(9.5f, true, 30), FigureFace = Typed(11.0f, true);
 			const FLinearColor Gone(DeskInk.R, DeskInk.G, DeskInk.B, 0.22f), Cold = Slate;
 			const double LabelW = 112.0, ColGap = 24.0, ColW = (Inner - LabelW - ColGap) * 0.5;
@@ -1200,9 +1202,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 					Write(Figure, Cols[K], CY2 - 1.0, FigureFace, DeskInk, 22);
 					const double At = Cols[K] + FMath::Max(58.0, WideOf(Figure, FigureFace) + 8.0);
 					Write(Rest, At, CY2 + 1.0, LineFace, InkSoft, 22);
-					const double BarX = Cols[K] + 158.0, BarW = FMath::Max(0.0, ColW - 158.0), Left = FMath::Clamp(1.0 - static_cast<double>(LostNow) / Had, 0.0, 1.0);
+					const double BarX = Cols[K] + 158.0, BarW = FMath::Max(0.0, ColW - 158.0), Share = FMath::Clamp(static_cast<double>(LostNow) / Had, 0.0, 1.0);
 					Fill(BarX, CY2 + 4.0, BarW, 9.0, Gone, 22);
-					Fill(BarX, CY2 + 4.0, BarW * Left, 9.0, K == 0 ? Brass : Cold, 23);
+					Fill(BarX, CY2 + 4.0, BarW * Share, 9.0, K == 0 ? Brass : Cold, 23);
 				}
 				CY2 += 24.0;
 			}
@@ -3970,14 +3972,15 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 	};
 
 	// The panel: the map as large as the screen allows, its head (REPLAY MAP and the battle's name) above, its clock,
-	// key and buttons below; paper, with a brass edge, over the dimmed battle.
-	const double Pad = 26.0, HeadH = 62.0, FootH = 84.0;
-	const double MostW = FMath::Max(320.0, FMath::Min(Size.X - 40.0, 1400.0)), MostH = FMath::Max(240.0, Size.Y - 40.0);
+	// key and buttons below; paper, with a brass edge, over the dimmed battle, and clear of the top bar, whose title and
+	// flags it cut through (the MacBook Air's pictures of 25 December).
+	const double Pad = 26.0, HeadH = 62.0, FootH = 84.0, Roof = 67.0 + 12.0;
+	const double MostW = FMath::Max(320.0, FMath::Min(Size.X - 40.0, 1400.0)), MostH = FMath::Max(240.0, Size.Y - Roof - 12.0);
 	LandReplay::Fit Fit;
 	Fit.Into(M.W, M.H, 0.0, 0.0, MostW - 2.0 * Pad, FMath::Max(120.0, MostH - HeadH - FootH));
 	const double MapW = M.W * Fit.Scale, MapH = M.H * Fit.Scale;
 	const double PW = FMath::Min(MostW, FMath::Max(MapW + 2.0 * Pad, 620.0)), PH = HeadH + MapH + FootH;
-	const double PX = (Size.X - PW) * 0.5, PY = FMath::Max(10.0, (Size.Y - PH) * 0.5);
+	const double PX = (Size.X - PW) * 0.5, PY = Roof + FMath::Max(0.0, (Size.Y - 12.0 - Roof - PH) * 0.5);
 	Fit.Into(M.W, M.H, PX + (PW - MapW) * 0.5, PY + HeadH, MapW, MapH);
 	Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 20);
 	Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 21);

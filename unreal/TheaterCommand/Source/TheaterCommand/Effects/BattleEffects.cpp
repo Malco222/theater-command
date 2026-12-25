@@ -593,6 +593,24 @@ void FBattleEffects::TrailStop(int32 Id, bool bGoesOn)
 	});
 }
 
+TheaterFx::Battle::Handover FBattleEffects::TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity)
+{
+	// (the two kits' cores read each other's trail: only on this thread, with neither of them at its frame on a worker)
+	if (!IsReady() || !From.IsReady() || bDrawing || From.bDrawing)
+	{
+		return TheaterFx::Battle::Handover::No;
+	}
+	return Core.TrailTake(From.Core, Now, Id, ToFx(At), ToFx(Velocity));
+}
+
+void FBattleEffects::TrailTell(FBattleEffects& From, int32 Id)
+{
+	if (IsReady() && From.IsReady() && !bDrawing && !From.bDrawing)
+	{
+		Core.TrailTell(From.Core, Id);
+	}
+}
+
 void FBattleEffects::VapourMove(double Now, int32 Key, const FVector& At, const FVector& Velocity, float Strength, const TArray<FVector>& Engines, float Cover, float SpanMetres)
 {
 	// (at most four engines, in the kit's metres, held by value for the queued call)
@@ -838,6 +856,22 @@ void FBattleEffects::SteamMove(int32 Id, const FVector& WorldAt, const FVector& 
 	Do([=, this]()
 	{
 		Core.SteamMove(Time(), Id, ToFx(WorldAt), ToFxWay(Way), ToFx(Velocity));
+	});
+}
+
+void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce);
+	});
+}
+
+void FBattleEffects::PlumeGone(double Now, int32 Id, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumeGone(Now, Id, bAtOnce);
 	});
 }
 

@@ -237,12 +237,14 @@ namespace ConvoyLook
 	void ForceUp(BoatState& S, double T, double Sub);
 	/**
 	 * Her tanks blown (bOn: the show's surfacing "forced", or her scuttling, her crew getting out) or flooded again (a dive):
-	 * blown, she rides high on the surface, her model's own waterline at the sea and her deck some 2.2 m out, not awash
+	 * blown, she rides high on the surface, her model's own waterline at the sea and her deck some 2.2 m out, not at SurfacedDeck
 	 * (the sea scene's men go over her side from her deck's height, its 2.5 m: SeaShow's CompanyOf "ss"); eased over
 	 * BlowFor seconds either way.
 	 */
 	void Blow(BoatState& S, bool bOn);
 	double BlowFor();
+	/** Metres her casing's deck lies over the still sea on the surface, her tanks not blown. */
+	double SurfacedDeck();
 	/** Seconds a boat forced up takes to come up. */
 	double ForcedUpFor();
 	/** Scuttled after she struck (the show's Sink "scuttled" for a boat its ShipOut has struck): her main vents opened now,

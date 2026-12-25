@@ -263,7 +263,7 @@ namespace TheaterMapSeats
 
 	// ---- The airfield.
 
-	struct FField
+	struct FAirfieldSeat
 	{
 		double X = 0.0, Y = 0.0, Turn = 0.0; // its middle, and the way its first runway lies (degrees on the table)
 		double Share = 1.0;					 // how large it is laid: less than whole on an island too small for it
@@ -331,7 +331,7 @@ namespace TheaterMapSeats
 	 * an islet that half of the smallest field would not stand on, which shows none, as before.
 	 */
 	template <class GroundAt, class OwnAt>
-	FField SeatField(double X, double Y, double Roofs, int Size, const std::vector<FPlace>& Places, const std::vector<FBlock>& Blocks, const std::vector<FLine>& Lines, GroundAt&& Ground, OwnAt&& Own)
+	FAirfieldSeat SeatField(double X, double Y, double Roofs, int Size, const std::vector<FPlace>& Places, const std::vector<FBlock>& Blocks, const std::vector<FLine>& Lines, GroundAt&& Ground, OwnAt&& Own)
 	{
 		struct FTry
 		{
@@ -358,7 +358,7 @@ namespace TheaterMapSeats
 			std::stable_sort(All.begin(), All.end(), [](const FTry& A, const FTry& B) { return A.Fond < B.Fond; });
 			return All;
 		}();
-		FField Best;
+		FAirfieldSeat Best;
 		for (const double Share : { 1.0, 0.75, 0.55, LeastShare })
 		{
 			const double HalfLong = FieldHalfLong(Size) * Share + FieldBank, HalfWide = FieldHalfWide(Size) * Share + FieldBank;
@@ -412,7 +412,7 @@ namespace TheaterMapSeats
 				Cost += 60.0 * Lie.Wet + 5.0 * Lie.Foreign + 14.0 * Lie.Wood + Rough(Lie.Highest - Lie.Lowest);
 				if (Cost < Best.Cost)
 				{
-					Best = FField{ PX, PY, Turn, Share, Cost, Lie.Wet, Lie.Wet * 2 <= Lie.Tried };
+					Best = FAirfieldSeat{ PX, PY, Turn, Share, Cost, Lie.Wet, Lie.Wet * 2 <= Lie.Tried };
 				}
 			}
 		}

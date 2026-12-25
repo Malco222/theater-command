@@ -1100,8 +1100,12 @@ namespace LandKit
 			std::vector<float> Ash;
 			// (release 2, the row "armourskin": each point's place on the model's sheet, two a point; empty without one)
 			std::vector<float> Spots;
+			// (release 2, the row "openhatches": what shows down an open hatch has a colour of its own, linear light, three a
+			// point, which no coat, dust or mud changes; under 0, or past the list's end: a point as any other)
+			std::vector<float> Own;
 			std::vector<uint32_t> Triangles;
 			size_t Count() const { return Paints.size(); }
+			bool HasOwn(size_t K) const { return Own.size() >= (K + 1) * 3 && Own[K * 3] >= 0.0f; }
 		};
 
 		bool ReadRaw(const Json::Value& M, const std::vector<int>& PartNumbers, RawMesh& Out, std::string& OutError)
@@ -1600,6 +1604,583 @@ namespace LandKit
 				}
 			}
 			R.Triangles.swap(Cut);
+		}
+
+		/** What OpenHoles needs to know of one hatch: the part it is, what it hangs on, and the colours of what shows. */
+		struct HoleColours
+		{
+			int Black = 10, Steel = 5;
+			Lin Rim, Inside, Seat;
+		};
+
+		/** Cuts a real opening under a hatch lid (release 2, the row "openhatches", Dress::bOpenHatches). The files show the
+		 * inside of an open hatch as a black disc two millimetres over the solid plate: dust settles on that as on any
+		 * roof, so a lid stood open over closed armour (the Mac's close film shots, 25 December 2026). Here the disc goes,
+		 * the plate is cut away inside its outline, and a well goes down from the cut: the armour's thickness in worn
+		 * steel, then the inside's pale paint, dark within a hand's breadth, a seat, and a black floor.
+		 *
+		 * Lid: the hatch's part. Hangs: the parts it hangs on, up to the hull or turret (the disc is on one of them). Owner: which
+		 * part each part is drawn with. New points are added after the old ones; a removed triangle's points stay, drawn
+		 * by nothing. Deepest: how far down the well goes at most (metres); it stops short of the floor or the turret's
+		 * underside. Gives what it cut; no depth where there is nothing to open (then nothing changes). */
+		Model::HatchHole OpenHoles(RawMesh& R, int Lid, const std::vector<int>& Hangs, const std::vector<int>& Owner, const HoleColours& Of, double Deepest)
+		{
+			const auto PointOf = [&R](uint32_t P) { return V3(R.Points[P * 3], R.Points[P * 3 + 1], R.Points[P * 3 + 2]); };
+			const auto FacingOf = [&R](uint32_t P) { return V3(R.Facings[P * 3], R.Facings[P * 3 + 1], R.Facings[P * 3 + 2]); };
+			const size_t Count = R.Triangles.size() / 3;
+			V3 Lo(1e9, 1e9, 1e9), Hi(-1e9, -1e9, -1e9);
+			for (size_t K = 0; K < R.Count(); ++K)
+			{
+				if (R.Parts[K] == Lid)
+				{
+					const V3 At = PointOf(static_cast<uint32_t>(K));
+					Lo = V3(std::min(Lo.X, At.X), std::min(Lo.Y, At.Y), std::min(Lo.Z, At.Z));
+					Hi = V3(std::max(Hi.X, At.X), std::max(Hi.Y, At.Y), std::max(Hi.Z, At.Z));
+				}
+			}
+			if (Lo.X > Hi.X)
+			{
+				return {};
+			}
+			const V3 LidMiddle = (Lo + Hi) * 0.5;
+			// The disc: black triangles of what the lid hangs on, under the lid. The side of it that looks at the lid says which
+			// way is out.
+			struct Dark
+			{
+				uint32_t T = 0;
+				V3 Middle, Out;
+				double Area = 0.0;
+				bool bIn = false;
+			};
+			std::vector<Dark> Darks;
+			V3 Way(0.0, 0.0, 0.0);
+			for (size_t T = 0; T < Count; ++T)
+			{
+				const uint32_t* V = &R.Triangles[T * 3];
+				if (R.Paints[V[0]] != Of.Black || std::find(Hangs.begin(), Hangs.end(), R.Parts[V[0]]) == Hangs.end())
+				{
+					continue;
+				}
+				const V3 A = PointOf(V[0]), B = PointOf(V[1]), C = PointOf(V[2]);
+				Dark One;
+				One.T = static_cast<uint32_t>(T);
+				One.Middle = (A + B + C) * (1.0 / 3.0);
+				One.Out = (B - A).Cross(C - A);
+				One.Area = 0.5 * One.Out.Length();
+				if (One.Area < 1e-7)
+				{
+					continue;
+				}
+				One.Out = One.Out.Unit();
+				if (One.Out.Dot(FacingOf(V[0])) < 0.0)
+				{
+					One.Out = One.Out * -1.0;
+				}
+				const double Near = 0.03;
+				One.bIn = One.Middle.X > Lo.X - Near && One.Middle.X < Hi.X + Near && One.Middle.Y > Lo.Y - Near && One.Middle.Y < Hi.Y + Near
+					&& One.Middle.Z > Lo.Z - Near && One.Middle.Z < Hi.Z + Near && (LidMiddle - One.Middle).Dot(One.Out) > 0.0;
+				if (One.bIn)
+				{
+					Way = Way + One.Out * One.Area;
+				}
+				Darks.push_back(One);
+			}
+			// (a side door has no disc in the file: there the way in has the door's own outline, a little inside its edge)
+			const bool bDoor = Way.Length() < 0.004;
+			int Holds = Hangs.empty() ? -1 : Hangs.front();
+			if (bDoor)
+			{
+				V3 Sum(0.0, 0.0, 0.0);
+				double Held = 0.0;
+				for (size_t K = 0; K < R.Count(); ++K)
+				{
+					if (R.Parts[K] == Holds)
+					{
+						Sum = Sum + PointOf(static_cast<uint32_t>(K));
+						Held += 1.0;
+					}
+				}
+				const V3 Size = Hi - Lo;
+				if (Held < 1.0 || Size.Z < 2.5 * std::min(Size.X, Size.Y))
+				{
+					return {};
+				}
+				const V3 Off = LidMiddle - Sum * (1.0 / Held);
+				Way = Size.X < Size.Y ? V3(Off.X < 0.0 ? -1.0 : 1.0, 0.0, 0.0) : V3(0.0, Off.Y < 0.0 ? -1.0 : 1.0, 0.0);
+			}
+			else
+			{
+				Holds = R.Parts[R.Triangles[std::find_if(Darks.begin(), Darks.end(), [](const Dark& One) { return One.bIn; })->T * 3]];
+			}
+			const V3 N = Way.Unit();
+			// (all of the disc that lies in the one plane: the highest of what looks out)
+			double Plane = bDoor ? std::min(Lo.Dot(N), Hi.Dot(N)) : -1e9;
+			for (const Dark& One : Darks)
+			{
+				if (One.bIn && One.Out.Dot(N) > 0.98)
+				{
+					Plane = std::max(Plane, One.Middle.Dot(N));
+				}
+			}
+			const V3 Across = (std::fabs(N.X) < 0.8 ? V3(1.0, 0.0, 0.0) : V3(0.0, 1.0, 0.0)).Cross(N).Unit(), Along = N.Cross(Across);
+			struct Flat
+			{
+				double X = 0.0, Y = 0.0;
+			};
+			std::vector<Flat> Spread;
+			double Dark2 = 0.0;
+			for (const Dark& One : Darks)
+			{
+				if (One.bIn && One.Out.Dot(N) > 0.98 && std::fabs(One.Middle.Dot(N) - Plane) < 0.003)
+				{
+					Dark2 += One.Area;
+					for (size_t I = 0; I < 3; ++I)
+					{
+						const V3 At = PointOf(R.Triangles[One.T * 3 + I]);
+						Spread.push_back({ At.Dot(Across), At.Dot(Along) });
+					}
+				}
+			}
+			for (size_t K = 0; bDoor && K < R.Count(); ++K)
+			{
+				if (R.Parts[K] == Lid)
+				{
+					const V3 At = LidMiddle + (PointOf(static_cast<uint32_t>(K)) - LidMiddle) * 0.88;
+					Spread.push_back({ At.Dot(Across), At.Dot(Along) });
+				}
+			}
+			// Its outline: the hull round its points, corner after corner the way round that N sees as leftward.
+			std::sort(Spread.begin(), Spread.end(), [](const Flat& A, const Flat& B) { return A.X < B.X || (A.X == B.X && A.Y < B.Y); });
+			const auto Turn = [](const Flat& A, const Flat& B, const Flat& C) { return (B.X - A.X) * (C.Y - A.Y) - (B.Y - A.Y) * (C.X - A.X); };
+			std::vector<Flat> Rim;
+			for (int Pass = 0; Pass < 2; ++Pass)
+			{
+				const size_t Base = Rim.size();
+				for (size_t I = 0; I < Spread.size(); ++I)
+				{
+					const Flat& At = Spread[Pass == 0 ? I : Spread.size() - 1 - I];
+					while (Rim.size() >= Base + 2 && Turn(Rim[Rim.size() - 2], Rim.back(), At) <= 1e-7)
+					{
+						Rim.pop_back();
+					}
+					Rim.push_back(At);
+				}
+				if (!Rim.empty())
+				{
+					Rim.pop_back();
+				}
+			}
+			double Area = 0.0;
+			for (size_t I = 0; I < Rim.size(); ++I)
+			{
+				const Flat &A = Rim[I], &B = Rim[(I + 1) % Rim.size()];
+				Area += 0.5 * (A.X * B.Y - A.Y * B.X);
+			}
+			// (a shape with a bay in it, or no bigger than a hand, is no way in)
+			if (Rim.size() < 3 || Area < 0.02 || (!bDoor && Dark2 < 0.9 * Area))
+			{
+				return {};
+			}
+			Flat Middle;
+			for (const Flat& At : Rim)
+			{
+				Middle.X += At.X / static_cast<double>(Rim.size());
+				Middle.Y += At.Y / static_cast<double>(Rim.size());
+			}
+			const auto Inside = [&Rim, &Turn](const Flat& At, double Slack)
+			{
+				for (size_t I = 0; I < Rim.size(); ++I)
+				{
+					const Flat &A = Rim[I], &B = Rim[(I + 1) % Rim.size()];
+					const double Long = std::max(1e-9, std::sqrt((B.X - A.X) * (B.X - A.X) + (B.Y - A.Y) * (B.Y - A.Y)));
+					if (Turn(A, B, At) < -Slack * Long)
+					{
+						return false;
+					}
+				}
+				return true;
+			};
+			const int Drawn = Owner[static_cast<size_t>(Holds)];
+			const double Bed = -Plane;
+			// (what lies just over the plane is the plate's own dome, more of it under a door in a round turret)
+			const double Over = bDoor ? 0.06 : 0.02;
+			// (how high a face lies over the plane where this spot sees it: false where the spot is off the triangle)
+			const auto HeightAt = [&](const uint32_t* V, const Flat& At, double& Out)
+			{
+				Flat C[3];
+				double H[3];
+				for (size_t I = 0; I < 3; ++I)
+				{
+					const V3 P = PointOf(V[I]);
+					C[I] = { P.Dot(Across), P.Dot(Along) };
+					H[I] = P.Dot(N) + Bed;
+				}
+				const double Whole = Turn(C[0], C[1], C[2]);
+				if (std::fabs(Whole) < 1e-10)
+				{
+					return false;
+				}
+				const double U = Turn(C[1], C[2], At) / Whole, W = Turn(C[2], C[0], At) / Whole, Q = 1.0 - U - W;
+				if (U < -1e-6 || W < -1e-6 || Q < -1e-6)
+				{
+					return false;
+				}
+				Out = H[0] * U + H[1] * W + H[2] * Q;
+				return true;
+			};
+			std::vector<double> Top(Rim.size(), -1.0);
+			// (her plates that may lie under the disc, her faces below it that look the other way, and those that stand upright)
+			std::vector<uint32_t> Under, Below, Beside;
+			double RimLo[2] = { 1e9, 1e9 }, RimHi[2] = { -1e9, -1e9 };
+			for (const Flat& At : Rim)
+			{
+				RimLo[0] = std::min(RimLo[0], At.X);
+				RimHi[0] = std::max(RimHi[0], At.X);
+				RimLo[1] = std::min(RimLo[1], At.Y);
+				RimHi[1] = std::max(RimHi[1], At.Y);
+			}
+			for (size_t T = 0; T < Count; ++T)
+			{
+				const uint32_t* V = &R.Triangles[T * 3];
+				if (Owner[static_cast<size_t>(R.Parts[V[0]])] != Drawn || R.Paints[V[0]] == Of.Black)
+				{
+					continue;
+				}
+				const double Up = (FacingOf(V[0]) + FacingOf(V[1]) + FacingOf(V[2])).Dot(N) / 3.0;
+				double Least[2] = { 1e9, 1e9 }, Most[2] = { -1e9, -1e9 }, Low = 1e9, High = -1e9;
+				for (size_t I = 0; I < 3; ++I)
+				{
+					const V3 P = PointOf(V[I]);
+					const double X = P.Dot(Across), Y = P.Dot(Along), Z = P.Dot(N) + Bed;
+					Least[0] = std::min(Least[0], X);
+					Most[0] = std::max(Most[0], X);
+					Least[1] = std::min(Least[1], Y);
+					Most[1] = std::max(Most[1], Y);
+					Low = std::min(Low, Z);
+					High = std::max(High, Z);
+				}
+				if (High < -2.0 * Deepest || Low > Over || Least[0] > RimHi[0] || Most[0] < RimLo[0] || Least[1] > RimHi[1] || Most[1] < RimLo[1])
+				{
+					continue;
+				}
+				(Up > 0.05 ? Under : Up < -0.05 ? Below : Beside).push_back(static_cast<uint32_t>(T));
+				double H = 0.0;
+				for (size_t I = 0; I < Rim.size(); ++I)
+				{
+					// (the highest of her plates along the rim, no further under the disc than a cupola's ring is high)
+					if (Up > 0.2 && HeightAt(V, Rim[I], H) && H < Over - 0.008 && H > -0.07)
+					{
+						Top[I] = std::max(Top[I], H);
+					}
+				}
+			}
+			if (Under.empty())
+			{
+				return {};
+			}
+			// How deep: down through her from the middle, in at each face that looks up and out at each that looks away, short of
+			// where the way comes out into the air (a turret's underside). Shells that touch or overlap count as one: a cupola
+			// stands on the roof with a floor of its own. Under a thin plate with more of her below it lies a room of hers, as in
+			// an open gun carriage: the well goes on into it.
+			double Depth = Deepest;
+			{
+				const Flat At{ Middle.X + 0.0131, Middle.Y + 0.0073 };
+				std::vector<std::pair<double, int>> Met;
+				double H = 0.0;
+				for (const uint32_t T : Under)
+				{
+					if (HeightAt(&R.Triangles[T * 3], At, H)) Met.push_back({ H, 1 });
+				}
+				for (const uint32_t T : Below)
+				{
+					if (HeightAt(&R.Triangles[T * 3], At, H)) Met.push_back({ H, -1 });
+				}
+				std::sort(Met.begin(), Met.end(), [](const std::pair<double, int>& A, const std::pair<double, int>& B) { return A.first > B.first; });
+				// (nothing of hers close under the lid: a door in a spaced plate, a mesh screen over an open turret)
+				if (Met.empty() || Met.front().first < -0.09)
+				{
+					return {};
+				}
+				int In = 0;
+				for (size_t I = 0; I < Met.size(); ++I)
+				{
+					In = std::max(0, In + Met[I].second);
+					if (In > 0 || Met[I].second > 0 || Met[I].first > -0.005)
+					{
+						continue;
+					}
+					const bool bMore = I + 1 < Met.size();
+					if (!bMore || (Met[I].first - Met[I + 1].first > 0.03 && Met.front().first - Met[I].first > 0.09))
+					{
+						Depth = std::min(Depth, -Met[I].first - 0.04);
+						break;
+					}
+				}
+			}
+			if (Depth < 0.12)
+			{
+				return {};
+			}
+			// The disc goes, and what the plate has inside the outline.
+			std::vector<uint8_t> Gone(Count, 0);
+			for (const Dark& One : Darks)
+			{
+				const Flat At{ One.Middle.Dot(Across), One.Middle.Dot(Along) };
+				const double H = One.Middle.Dot(N) + Bed;
+				if (H < 0.004 && H > -0.02 && Inside(At, 0.002))
+				{
+					Gone[One.T] = 1;
+				}
+			}
+			struct Corner
+			{
+				Flat At;
+				double H = 0.0, U = 0.0, W = 0.0, Q = 0.0; // (its height over the plane, and its share of each corner of the triangle cut)
+			};
+			std::vector<uint32_t> More;
+			// A point of a cut triangle, with everything the file gives a point as far between the corners' as it lies.
+			const auto Add = [&R](const uint32_t* V, const Corner& C)
+			{
+				const double S[3] = { C.U, C.W, C.Q };
+				const auto Whole = [&](const std::vector<int>& List)
+				{
+					return static_cast<int>(std::lround(List[V[0]] * S[0] + List[V[1]] * S[1] + List[V[2]] * S[2]));
+				};
+				V3 At(0.0, 0.0, 0.0), Faces(0.0, 0.0, 0.0);
+				double Open = 0.0, Spot[2] = { 0.0, 0.0 };
+				for (size_t I = 0; I < 3; ++I)
+				{
+					At = At + V3(R.Points[V[I] * 3], R.Points[V[I] * 3 + 1], R.Points[V[I] * 3 + 2]) * S[I];
+					Faces = Faces + V3(R.Facings[V[I] * 3], R.Facings[V[I] * 3 + 1], R.Facings[V[I] * 3 + 2]) * S[I];
+					Open += static_cast<double>(R.ShadeIn[V[I]]) * S[I];
+					if (!R.Spots.empty())
+					{
+						Spot[0] += static_cast<double>(R.Spots[V[I] * 2]) * S[I];
+						Spot[1] += static_cast<double>(R.Spots[V[I] * 2 + 1]) * S[I];
+					}
+				}
+				Faces = Faces.Unit();
+				const int Blend = Whole(R.Blend), Soot = Whole(R.SootIn), Wear = Whole(R.Wear), Second = Whole(R.Blend2), Dust = Whole(R.DustIn), Haze = Whole(R.Haze);
+				const int PaintOf = R.Paints[V[0]], PartOf = R.Parts[V[0]];
+				for (const double P : { At.X, At.Y, At.Z }) R.Points.push_back(static_cast<float>(P));
+				for (const double P : { Faces.X, Faces.Y, Faces.Z }) R.Facings.push_back(static_cast<float>(P));
+				R.Paints.push_back(PaintOf);
+				R.Parts.push_back(PartOf);
+				R.Blend.push_back(Blend);
+				R.SootIn.push_back(Soot);
+				R.Wear.push_back(Wear);
+				R.Blend2.push_back(Second);
+				R.DustIn.push_back(Dust);
+				R.Haze.push_back(Haze);
+				R.ShadeIn.push_back(static_cast<float>(Open));
+				if (!R.Spots.empty())
+				{
+					R.Spots.push_back(static_cast<float>(Spot[0]));
+					R.Spots.push_back(static_cast<float>(Spot[1]));
+				}
+				return static_cast<uint32_t>(R.Count() - 1);
+			};
+			const auto Between = [](const Corner& A, const Corner& B, double T)
+			{
+				Corner C;
+				C.At = { Lerp(A.At.X, B.At.X, T), Lerp(A.At.Y, B.At.Y, T) };
+				C.H = Lerp(A.H, B.H, T);
+				C.U = Lerp(A.U, B.U, T);
+				C.W = Lerp(A.W, B.W, T);
+				C.Q = Lerp(A.Q, B.Q, T);
+				return C;
+			};
+			std::vector<uint32_t> Within = Under;
+			Within.insert(Within.end(), Below.begin(), Below.end());
+			Within.insert(Within.end(), Beside.begin(), Beside.end());
+			for (const uint32_t T : Within)
+			{
+				const uint32_t V[3] = { R.Triangles[T * 3], R.Triangles[T * 3 + 1], R.Triangles[T * 3 + 2] };
+				std::vector<Corner> Left(3);
+				for (size_t I = 0; I < 3; ++I)
+				{
+					const V3 P = PointOf(V[I]);
+					Left[I].At = { P.Dot(Across), P.Dot(Along) };
+					Left[I].H = P.Dot(N) + Bed;
+				}
+				Left[0].U = Left[1].W = Left[2].Q = 1.0;
+				std::vector<std::vector<Corner>> Kept;
+				for (size_t E = 0; E < Rim.size() && Left.size() >= 3; ++E)
+				{
+					const Flat &A = Rim[E], &B = Rim[(E + 1) % Rim.size()];
+					std::vector<Corner> In, Away;
+					for (size_t I = 0; I < Left.size(); ++I)
+					{
+						const Corner &P = Left[I], &Q = Left[(I + 1) % Left.size()];
+						const double Dp = Turn(A, B, P.At), Dq = Turn(A, B, Q.At);
+						(Dp >= 0.0 ? In : Away).push_back(P);
+						if ((Dp >= 0.0) != (Dq >= 0.0))
+						{
+							const Corner C = Between(P, Q, Dp / (Dp - Dq));
+							In.push_back(C);
+							Away.push_back(C);
+						}
+					}
+					if (Away.size() >= 3)
+					{
+						Kept.push_back(std::move(Away));
+					}
+					Left = std::move(In);
+				}
+				double Low = 1e9, High = -1e9, Size = 0.0;
+				for (size_t I = 0; I < Left.size(); ++I)
+				{
+					Low = std::min(Low, Left[I].H);
+					High = std::max(High, Left[I].H);
+					if (I >= 2)
+					{
+						const V3 A(Left[I - 1].At.X - Left[0].At.X, Left[I - 1].At.Y - Left[0].At.Y, Left[I - 1].H - Left[0].H);
+						const V3 B(Left[I].At.X - Left[0].At.X, Left[I].At.Y - Left[0].At.Y, Left[I].H - Left[0].H);
+						Size += 0.5 * A.Cross(B).Length();
+					}
+				}
+				// (nothing of it over the hole, or it stands clear of it: left whole)
+				if (Left.size() < 3 || Size < 1e-7 || Low < -Depth - 0.01 || High > Over)
+				{
+					continue;
+				}
+				Gone[T] = 1;
+				for (const std::vector<Corner>& Piece : Kept)
+				{
+					uint32_t First = 0, Last = 0;
+					for (size_t I = 0; I < Piece.size(); ++I)
+					{
+						const uint32_t Here = Add(V, Piece[I]);
+						if (I == 0)
+						{
+							First = Here;
+						}
+						if (I >= 2)
+						{
+							More.insert(More.end(), { First, Last, Here });
+						}
+						Last = Here;
+					}
+				}
+			}
+			std::vector<uint32_t> Kept;
+			Kept.reserve(R.Triangles.size() + More.size() + Rim.size() * 36);
+			for (size_t T = 0; T < Count; ++T)
+			{
+				if (!Gone[T])
+				{
+					Kept.insert(Kept.end(), { R.Triangles[T * 3], R.Triangles[T * 3 + 1], R.Triangles[T * 3 + 2] });
+				}
+			}
+			Kept.insert(Kept.end(), More.begin(), More.end());
+			// (which way round the file winds a face that looks at you)
+			double Winds = 0.0;
+			for (const uint32_t T : Under)
+			{
+				const uint32_t* V = &R.Triangles[T * 3];
+				Winds += (PointOf(V[1]) - PointOf(V[0])).Cross(PointOf(V[2]) - PointOf(V[0])).Dot(FacingOf(V[0]));
+			}
+			// The well. (its colours are its own, RawMesh::Own: no coat, no dust and no mud reach it)
+			R.Own.resize(R.Count() * 3, -1.0f);
+			const auto Put = [&](const Flat& At, double H, const V3& Faces, int PaintOf, const Lin& C)
+			{
+				const V3 P = Across * At.X + Along * At.Y + N * (H - Bed);
+				for (const double X : { P.X, P.Y, P.Z }) R.Points.push_back(static_cast<float>(X));
+				for (const double X : { Faces.X, Faces.Y, Faces.Z }) R.Facings.push_back(static_cast<float>(X));
+				R.Paints.push_back(PaintOf);
+				R.Parts.push_back(Holds);
+				for (std::vector<int>* List : { &R.Blend, &R.SootIn, &R.Wear, &R.Blend2, &R.DustIn, &R.Haze }) List->push_back(0);
+				R.ShadeIn.push_back(1.0f);
+				if (!R.Spots.empty())
+				{
+					// (the sheet's plain corner)
+					R.Spots.push_back(0.0f);
+					R.Spots.push_back(0.0f);
+				}
+				for (const double X : { C.R, C.G, C.B }) R.Own.push_back(static_cast<float>(X));
+				return static_cast<uint32_t>(R.Count() - 1);
+			};
+			const auto Face = [&Kept, Winds](uint32_t A, uint32_t B, uint32_t C)
+			{
+				if (Winds >= 0.0) Kept.insert(Kept.end(), { A, B, C });
+				else Kept.insert(Kept.end(), { A, C, B });
+			};
+			struct Ring
+			{
+				double Down = 0.0, Wide = 1.0;
+				Lin C;
+				bool bSteel = false;
+			};
+			const double Thick = std::min(0.035, 0.2 * Depth);
+			const std::vector<Ring> Rings = {
+				{ 0.0, 1.0, Of.Rim, true }, { Thick, 1.0, Of.Rim * 0.55, true },
+				{ Thick, 1.0, Of.Inside * 0.34, false }, { Lerp(Thick, Depth, 0.22), 1.0, Of.Inside * 0.13, false },
+				{ Lerp(Thick, Depth, 0.52), 0.97, Of.Inside * 0.035, false }, { Depth, 0.92, Of.Inside * 0.008, false } };
+			std::vector<uint32_t> Before;
+			for (size_t K = 0; K < Rings.size(); ++K)
+			{
+				const Ring& One = Rings[K];
+				std::vector<uint32_t> Now;
+				for (size_t I = 0; I < Rim.size(); ++I)
+				{
+					const Flat At{ Lerp(Middle.X, Rim[I].X, One.Wide), Lerp(Middle.Y, Rim[I].Y, One.Wide) };
+					const V3 In = (Across * (Middle.X - Rim[I].X) + Along * (Middle.Y - Rim[I].Y)).Unit();
+					// (the rim takes the plate's own height, a domed roof's or a cupola's sunk ring's; the floor is level)
+					const double From = Top[I] > -0.9 ? Top[I] + 0.0005 : -0.0015;
+					Now.push_back(Put(At, K + 1 == Rings.size() ? -Depth : From - One.Down, In, One.bSteel ? Of.Steel : Of.Black, One.C));
+				}
+				if (K > 0 && K != 2)
+				{
+					for (size_t I = 0; I < Rim.size(); ++I)
+					{
+						const size_t J = (I + 1) % Rim.size();
+						// (seen from inside the well: round the rim leftward, then down)
+						Face(Before[I], Before[J], Now[I]);
+						Face(Before[J], Now[J], Now[I]);
+					}
+				}
+				Before = std::move(Now);
+			}
+			// (the floor looks down, away from the sun and from what falls)
+			const uint32_t Centre = Put(Middle, -Depth, N * -1.0, Of.Black, Of.Inside * 0.004);
+			for (size_t I = 0; I < Rim.size(); ++I)
+			{
+				Face(Before[I], Before[(I + 1) % Rim.size()], Centre);
+			}
+			// A seat, where there is room for one and it lies level under the hole.
+			if (N.Z > 0.8 && Depth > 0.4)
+			{
+				const double Half = 0.55 * std::sqrt(Area / 3.14159265);
+				// (it faces half aside, so no dust lies on it either)
+				const V3 Faces = (Across * 0.95 + N * 0.3).Unit();
+				std::vector<uint32_t> Edge;
+				for (int I = 0; I < 12; ++I)
+				{
+					const double A = I * 6.28318531 / 12.0;
+					Edge.push_back(Put({ Middle.X + Half * std::cos(A), Middle.Y + Half * std::sin(A) }, -0.8 * Depth, Faces, Of.Black, Of.Seat * 0.5));
+				}
+				const uint32_t Mid = Put(Middle, -0.8 * Depth + 0.015, Faces, Of.Black, Of.Seat);
+				for (size_t I = 0; I < 12; ++I)
+				{
+					Face(Edge[I], Edge[(I + 1) % 12], Mid);
+				}
+			}
+			R.Triangles.swap(Kept);
+			// The lid's inner side: her sheet was baked with the lids shut, so it holds nothing but the crack's own dark and wear there,
+			// drawn out over the whole lid like planks. Open to the sky it wears plain paint.
+			for (size_t K = 0; !R.Spots.empty() && K < R.Count(); ++K)
+			{
+				if (R.Parts[K] == Lid && FacingOf(static_cast<uint32_t>(K)).Dot(N) < -0.7)
+				{
+					R.Spots[K * 2] = R.Spots[K * 2 + 1] = 0.0f;
+				}
+			}
+			Model::HatchHole Cut;
+			Cut.Depth = Depth;
+			Cut.Area = Area;
+			Cut.Middle = Across * Middle.X + Along * Middle.Y + N * Plane;
+			Cut.Out = N;
+			return Cut;
 		}
 	}
 
@@ -3111,6 +3692,32 @@ namespace LandKit
 		bBurntCoat = D.bBurntCoat;
 		// (her own near points, before the cut adds its own after them: what counts her paint's shares counts these)
 		const size_t NearOwn = Near.Count();
+		// (release 2, the row "openhatches", Dress::bOpenHatches: a real opening under every lid. After the count, so her paint's
+		// shares and her camouflage stay as they are.)
+		if (D.bOpenHatches)
+		{
+			Holes.resize(Hatches.size());
+			HoleColours Of;
+			Of.Black = Black;
+			Of.Steel = Steel;
+			Of.Rim = FromPicture(92, 86, 78);
+			Of.Inside = FromPicture(196, 188, 166);
+			Of.Seat = FromPicture(58, 40, 28);
+			for (size_t I = 0; I < Hatches.size(); ++I)
+			{
+				const size_t H = static_cast<size_t>(Hatches[I]);
+				if (!Parts[H].bShown)
+				{
+					continue;
+				}
+				std::vector<int> Hangs;
+				for (int P = Parts[H].Parent; P >= 0; P = Parts[static_cast<size_t>(P)].Parent)
+				{
+					Hangs.push_back(P);
+				}
+				Holes[I] = OpenHoles(Near, Hatches[I], Hangs, Owner, Of, 0.55);
+			}
+		}
 		std::vector<float> NearEdgeOwn;
 		if (D.bBurntCoat)
 		{
@@ -3148,7 +3755,7 @@ namespace LandKit
 			for (size_t K = 0; K < Whole.size(); ++K)
 			{
 				const Part& P = Parts[static_cast<size_t>(Near.Parts[K])];
-				Whole[K] = P.Kind == PartKind::Spin || P.bLink ? 1 : 0;
+				Whole[K] = P.Kind == PartKind::Spin || P.bLink || Near.HasOwn(K) ? 1 : 0;
 			}
 			CutAlong(Near, Near.Ash, Whole, 0.2);
 		}
@@ -3331,6 +3938,30 @@ namespace LandKit
 				const int PartK = Raw.Parts[K];
 				const V3 At(Raw.Points[K * 3], Raw.Points[K * 3 + 1], Raw.Points[K * 3 + 2]);
 				const V3 Up(Raw.Facings[K * 3], Raw.Facings[K * 3 + 1], Raw.Facings[K * 3 + 2]);
+				if (Raw.HasOwn(K))
+				{
+					// (down an open hatch: its own colour, whatever she wears; burnt out, the black of a gutted hull)
+					const Lin Mine(Raw.Own[K * 3], Raw.Own[K * 3 + 1], Raw.Own[K * 3 + 2]);
+					const Lin After = Mix(Mine, SootBlack, 0.8) * 0.4;
+					Colour[K * 4] = ToPicture(Mine.R);
+					Colour[K * 4 + 1] = ToPicture(Mine.G);
+					Colour[K * 4 + 2] = ToPicture(Mine.B);
+					Burn[K] = 1.0f;
+					if (D.bMarks)
+					{
+						float* To = &Dirt[K * 6];
+						To[3] = static_cast<float>(Mine.R);
+						To[4] = static_cast<float>(Mine.G);
+						To[5] = static_cast<float>(Mine.B);
+					}
+					if (D.bBurntCoat)
+					{
+						BurntTo[K * 3] = ToPicture(After.R);
+						BurntTo[K * 3 + 1] = ToPicture(After.G);
+						BurntTo[K * 3 + 2] = ToPicture(After.B);
+					}
+					continue;
+				}
 				// A spinning part's blotches go round with it, and every wheel of a side wears the same ones (so a road
 				// wheel is one mesh drawn many times): their noise is read in the part's own place.
 				const Part& P = Parts[static_cast<size_t>(PartK)];
@@ -7143,6 +7774,7 @@ namespace LandKit
 			D.FieldDust[I] = FieldDust[I];
 		}
 		D.bBurntCoat = bBurntCoat;
+		D.bOpenHatches = bOpenHatches;
 		if (OwnCoat)
 		{
 			D.Own = OwnCoat(B.Nation);

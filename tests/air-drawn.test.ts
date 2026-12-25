@@ -53,7 +53,7 @@ describe('every aircraft drawn (TC.airDrawn)', () => {
     expect(TC.airDrawn(true)).toEqual({ drawn: SKY.look.full });
     expect(TC.airDrawn()).toEqual({ drawn: SKY.look.full });
     expect(TC.airDrawn(false)).toEqual({ drawn: SKY.look.all });
-    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false });
+    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false, crash: false });
   });
 });
 
