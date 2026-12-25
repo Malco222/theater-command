@@ -238,8 +238,8 @@ namespace
 		// (release 2, the night raids: Brian, 25 December 2026, "keep going" to the idea "Fly the night raid": "Today your
 		// staff settles every night raid on paper. With this you'd fly it in 3D: searchlights sweeping, colored target flares
 		// falling, bombers seen as black shapes against the burning city." FLY IT YOURSELF on the raid card of a raid by
-		// night; the rules are told of it by TC.airKinds, src/battle/air/night.ts. Off until Brian has seen it and said yes,
-		// then this row flips to on in one line; -TheaterAirRuleNight turns it on for a run, -TheaterAirNoRuleNight off.
+		// night; the rules are told of it by TC.airKinds, src/battle/air/night.ts. Brian's pick that evening: "Let me fly night
+		// raids", so release 2's list turns it on (Release2Ship.cpp); -TheaterAirNoRuleNight turns it off for a run.
 		// The campaign reads it (AAirBattle::CampaignLiveOn(TEXT("night"))); it is never sent to the land rules.)
 		{ TEXT("flyNight"), TEXT("Fly night raids yourself"), TEXT("On a bombing raid by night, FLY IT YOURSELF takes you into the dark over the city: searchlights sweep for your bombers, colored flares fall on the target, and you choose which flares to bomb on and when to corkscrew. Off: your crews fly every night raid."), TEXT("TheaterAirNoRuleNight"), false, TEXT("TheaterAirRuleNight") },
 		// (Bomber nose art, release 2: the modeller's 200 paintings on the American bombers in the air battles, Brian, 25
