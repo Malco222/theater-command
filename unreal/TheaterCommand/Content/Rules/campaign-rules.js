@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 11e03074e 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ef1046a1f 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -87387,6 +87387,7 @@
     const strafe = strafedLine(rep, g2.human);
     if (strafe) lines2.splice((fought2.staff ? 1 : 0) + (B3 > 0 ? 1 : 0), 0, strafe);
     if (fought2.day?.told.length) lines2.push(...fought2.day.told);
+    if (fought2.night?.told.length) lines2.push(...fought2.night.told);
     if (fought2.aces?.told.length) lines2.push(...fought2.aces.told);
     return {
       lines: lines2,
@@ -89914,7 +89915,7 @@
     }
     const lostB = att.reduce((s, x) => s + x.lostBmr, 0);
     const bombed = fix ? fix.through() : Math.max(0, Math.min(a.B, a.B - lostB + (staff ? Math.min(lostB, battle?.lostAfter ?? 0) - staff.away : 0)));
-    const through3 = transit ? 0 : bombed * (night ? C5.night.accuracy : dayAim(g2, nat, m)) * techMul(g2, nat, "bombers") * a.aim * (battle?.day?.aim ?? 1);
+    const through3 = transit ? 0 : bombed * (night ? C5.night.accuracy : dayAim(g2, nat, m)) * techMul(g2, nat, "bombers") * a.aim * (battle?.day?.aim ?? 1) * (battle?.night?.aim ?? 1);
     if (battle?.aces?.seen.length) bookAces(g2, battle.aces.seen);
     let result = "", value = 0, ground = 0, shipsSunk = 0, notable2 = false;
     let city = null;
@@ -145175,6 +145176,150 @@
     return out.slice(0, 4);
   }
 
+  // ../../data/battle/air-night.json
+  var air_night_default = {
+    _about: [
+      "A night raid flown by the player (src/battle/air/night.ts; the 3D game's row flyNight, TC.airKinds 'night'). Until now the staff settled every night raid, because a bomber's only choices in the dark were its height and whether to jettison (the design director, b384(c): night comes when its choices change the result through the rules, air-every-battle-1124.md, ruling 4). These are the choices, and what each is worth. The raid card stays the average: a raid whose commander gives no order (it bombs on the red flares and never corkscrews) loses what the card says and bombs as the card says, over many nights; tests/air-night.test.ts holds that.",
+      "flares: the best crews go in first and drop colored target flares, and the rest bomb on them. The red go down when the leading bombers are 'lead' metres from the target, the green 'next' air seconds later, dropped by crews who have seen where the red fell. How far each lands from the aiming point (metres) is drawn for the battle, a circular scatter of 'red' and 'green' metres a side, and told as they fall. Bombs dropped on flares that lie d metres off count exp(-(d/fade)^2) over that same figure's mean for the red, so bombing on the red is the average night. A group that waits goes round once more and bombs on whichever lies nearer. G, laid for the choice: the record gives only that marked raids put about two in five of their bombs within three miles where unmarked ones put one in ten to one in four (historian/night-form-reads-1125.md, reads 6 and 8), which the campaign's own night accuracy already carries.",
+      "round: going round again is one full circle of radius r metres over the edge of the target ring, some 89 air seconds, all of it under the guns at the guns' own rate; and the flares draw the night fighters in: those still fighting get 'fighters' of what the whole defence had for the bombers at the start, shared by the group's size. Mailly-le-Camp, 3 to 4 May 1944: the main force was kept circling the marking flares waiting for the word to bomb, and 42 of 362 were lost, more than half of those that fell in combat over the target (historian/night-form-reads-1125.md, C). Coventry and Hamburg went straight in.",
+      "corkscrew: the bomber crews' answer to a night fighter: a steep diving and climbing turn, one side and the other, which a heavier night fighter could not follow and which slid out of a searchlight's beam. It wore the pilot out and nobody could aim a bomb while it lasted. Here an order that lasts 'for' air seconds: the fighters do 'fighters' of their harm to the group, a light that holds it loses it within 'loose' air seconds, it makes 'speed' of its way, and its run on the target stops until it flies level again. 'rest' air seconds before the crews can do it again. It scatters the group: bombs dropped at once after it count 'scatter' less, and the group is together again 'gather' air seconds later. G, laid for the choice; the staff's own crews corkscrewed too, so the card's average already has the ordinary use of it.",
+      "lights: searchlights catch a bomber group inside the guns' ring on its way in, unless cloud covers more than 'cloud' of the sky (about one night in five over Germany in winter). Below that the light has to come through the gaps, so the wait grows with the cover: over the share of the sky that is open, and never less than 'gaps' of it. The wait for a light, in air seconds, is 'every' x (lamps + half) / lamps, over 'band' by height (low, middle, high). A light holds for 'hold' air seconds, and while it does the guns do 'guns' of their work on that group, for every gun turns on the bomber in the beams. The guns' work is divided by its mean over a run, so the lights move when the guns' losses fall and never how many a raid without orders loses. half: the number of lamps at which half the most is reached. lamps: how many are drawn and counted round the target, 'least' where only the light guns every target has stand there, 'level' more for each level of searchlights built (City defences), 'heavy' more for each heavy gun, at most 'most'. German searchlight batteries had 9 to 16 lights and a city's belt many batteries; these are the few round the aiming point."
+    ],
+    flares: { lead: 12e3, next: 120, red: 900, green: 600, fade: 2e3, good: 700, poor: 1500 },
+    round: { r: 1200, fighters: 0.25 },
+    corkscrew: { for: 60, rest: 90, fighters: 0.5, loose: 4, speed: 0.8, scatter: 0.25, gather: 90 },
+    lights: { every: 30, half: 12, hold: 24, guns: 1.8, cloud: 0.92, gaps: 0.3, band: [1.5, 1, 0.6], least: 6, level: 4, heavy: 0.1, most: 24 }
+  };
+
+  // ../../src/battle/air/night.ts
+  var NIGHT = air_night_default;
+  var lampsAt = (level, heavy2) => Math.min(NIGHT.lights.most, Math.round(NIGHT.lights.least + NIGHT.lights.level * level + NIGHT.lights.heavy * heavy2));
+  function flareAim(off3) {
+    const F2 = NIGHT.flares, k = F2.fade * F2.fade / (F2.fade * F2.fade + 2 * F2.red * F2.red);
+    return Math.exp(-((off3 / F2.fade) ** 2)) / k;
+  }
+  var flareWord = (off3) => off3 <= NIGHT.flares.good ? "good" : off3 >= NIGHT.flares.poor ? "poor" : "fair";
+  var metres = (m) => m < 1e3 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : `${(Math.round(m / 100) / 10).toFixed(1)} km`;
+  var NightBook = class {
+    constructor(place4, cover4, rng) {
+      __publicField(this, "place", place4);
+      __publicField(this, "flares");
+      __publicField(this, "groups", /* @__PURE__ */ new Map());
+      /** Whether searchlights can reach the raid at all: lamps there, and not too much cloud below it. */
+      __publicField(this, "beams");
+      /** The share of the sky open to them. */
+      __publicField(this, "open");
+      /** When the red fell (air seconds since: counts up from 0), null before. */
+      __publicField(this, "since", null);
+      __publicField(this, "caught", 0);
+      __publicField(this, "rng");
+      this.rng = rng;
+      const F2 = NIGHT.flares, T3 = SKY.target;
+      const fall2 = (colour2, side6) => {
+        const u = rng.next(), v = rng.next();
+        const off3 = side6 * Math.sqrt(-2 * Math.log(1 - u * 0.995)), way = v * 2 * Math.PI;
+        return { colour: colour2, x: T3.x + Math.cos(way) * off3, y: T3.y + Math.sin(way) * off3, off: off3, aim: flareAim(off3), at: null };
+      };
+      this.flares = { red: fall2("red", F2.red), green: fall2("green", F2.green) };
+      this.beams = place4.lamps > 0 && cover4 <= NIGHT.lights.cloud;
+      this.open = Math.max(NIGHT.lights.gaps, 1 - cover4);
+    }
+    of(id) {
+      let g2 = this.groups.get(id);
+      if (!g2) this.groups.set(id, g2 = { wait: false, round: null, been: false, screw: 0, rest: 0, scatter: 0, lit: null, on: null, aim: 1 });
+      return g2;
+    }
+    /** The flares' clock: `lead` is how far the leading bombers still are from the target. Answers a fall as it happens. */
+    drop(lead2, dt, t) {
+      const F2 = NIGHT.flares;
+      if (this.since === null) {
+        if (lead2 > F2.lead) return null;
+        this.since = 0;
+        this.flares.red.at = t;
+        return this.flares.red;
+      }
+      this.since += dt;
+      if (this.flares.green.at === null && this.since >= F2.next) {
+        this.flares.green.at = t;
+        return this.flares.green;
+      }
+      return null;
+    }
+    /** The flares a group bombs on now: the red, or for one that went round the nearer of the two; null before any has fallen. */
+    best(g2) {
+      const { red, green } = this.flares;
+      if (red.at === null) return null;
+      return g2.been && green.at !== null && green.off < red.off ? green : red;
+    }
+    /** The mean wait for a searchlight to find a group at that height, air seconds. */
+    wait(band2) {
+      const L3 = NIGHT.lights, n = this.place.lamps;
+      return L3.every * (n + L3.half) / Math.max(1, n) / L3.band[band2] / this.open;
+    }
+    /**
+     * How hard the guns fire at a group now against their mean: harder while a light holds it, less while none does, one
+     * on average over a run (the share of the time a light holds it: its hold over its hold and the wait for the next).
+     */
+    guns(g2, band2) {
+      if (!this.beams) return 1;
+      const L3 = NIGHT.lights, held5 = L3.hold / (L3.hold + this.wait(band2));
+      return (g2.lit ? L3.guns : 1) / (1 + (L3.guns - 1) * held5);
+    }
+    /** What the night fighters do to a group now: all of it, or less while it corkscrews. */
+    fighters(g2) {
+      return g2.screw > 0 ? NIGHT.corkscrew.fighters : 1;
+    }
+    /** How well a group's bombs would count if they fell now: its flares, and how scattered a corkscrew has left it. */
+    aimNow(g2) {
+      return (this.best(g2)?.aim ?? 1) * (1 - NIGHT.corkscrew.scatter * g2.scatter);
+    }
+    /** Orders a corkscrew; false while one is under way or the crews are not rested. */
+    screw(g2) {
+      if (g2.screw > 0 || g2.rest > 0) return false;
+      g2.screw = NIGHT.corkscrew.for;
+      g2.scatter = 1;
+      if (g2.lit) g2.lit.left = Math.min(g2.lit.left, NIGHT.corkscrew.loose);
+      return true;
+    }
+    /**
+     * One group's tick: the corkscrew and the crews' rest, and the searchlights. `under`: it is inside the guns' ring on
+     * its way in. Answers 'lit' as a light finds it and 'dark' as it loses it.
+     */
+    tick(g2, band2, under, dt) {
+      const K5 = NIGHT.corkscrew;
+      if (g2.screw > 0) {
+        g2.screw = Math.max(0, g2.screw - dt);
+        if (g2.screw <= 0) g2.rest = K5.rest;
+      } else {
+        g2.rest = Math.max(0, g2.rest - dt);
+        g2.scatter = Math.max(0, g2.scatter - dt / K5.gather);
+      }
+      if (g2.lit) {
+        g2.lit.left -= dt;
+        if (g2.lit.left > 0 && under) return null;
+        g2.lit = null;
+        return "dark";
+      }
+      if (!under || !this.beams || g2.screw > 0) return null;
+      if (this.rng.next() >= 1 - Math.exp(-dt / this.wait(band2))) return null;
+      g2.lit = { id: ++this.caught, left: NIGHT.lights.hold };
+      return "lit";
+    }
+  };
+  function nightLines(o) {
+    const n = o.bombed.reduce((s, b) => s + b.n, 0);
+    if (n <= 0) return [];
+    const by2 = (c) => {
+      const xs = o.bombed.filter((b) => b.on === c);
+      return { n: xs.reduce((s, b) => s + b.n, 0), off: xs[0]?.off ?? 0 };
+    };
+    const red = by2("red"), green = by2("green");
+    const one2 = (c, off3) => `the ${c} flares, ${metres(off3)} from the aiming point`;
+    const on2 = red.n && green.n ? `${one2("red", red.off)}, and on ${one2("green", green.off)}` : red.n ? one2("red", red.off) : one2("green", green.off);
+    const pct17 = Math.round(o.aim * 100);
+    return [`The bombs fell on ${on2}: ${pct17 >= 105 ? "better than" : pct17 <= 95 ? "worse than" : "as well as on"} a usual night (${pct17}%).${o.round ? " The raid went round again to wait for the green." : ""}`];
+  }
+
   // ../../src/battle/air/sim.ts
   var C4 = SKY.cues;
   var toldOf2 = (B3, seat5) => {
@@ -145416,6 +145561,14 @@
       __publicField(this, "day", null);
       /** (Switch 'day') Groups held back: by group id, how long (battle seconds), until when (null: from when it is scrambled), and whether it waits on the ground. */
       __publicField(this, "holds", /* @__PURE__ */ new Map());
+      /**
+       * (Release 2, a night raid flown by the player: night.ts) The night's flares, searchlights and corkscrews; null for any
+       * other battle, and then nothing below that asks for it does anything. 'nightKit': what the whole defence had for the
+       * bombers as it was armed, of which the night fighters the flares draw in are given a share.
+       */
+      __publicField(this, "night", null);
+      __publicField(this, "nightKit", 0);
+      __publicField(this, "litTold", /* @__PURE__ */ new Set());
       /** (Switch 'day') Escorts going after their bombers after a late rendezvous, until they reach their box. */
       __publicField(this, "catching", /* @__PURE__ */ new Set());
       /**
@@ -145575,6 +145728,11 @@
       }
       this.deal();
       this.arm();
+      if (this.place.dark) {
+        const c = this.place.cloud, hidden = !!c?.weather && c.weather !== "clear";
+        this.night = new NightBook(this.place.dark, hidden ? 1 : c?.cover ?? 0, this.rng.fork(101));
+        this.nightKit = this.units.reduce((t, u) => t + (u.side === "def" ? u.kit.bmr : 0), 0);
+      }
       if (this.rules.aces) this.layAces();
       if (this.rules.crash) this.crashRng = new Rng(ticket.seed).fork(101);
       if (this.troops) {
@@ -146249,6 +146407,7 @@
       this.scramble();
       if (this.holds.size || this.catching.size) this.dayHolds();
       if (this.troops) this.strafeDue();
+      if (this.night) this.darken(dt);
       for (const u of this.units) if (!off2(u) && !this.heldNow(u)) this.fly(u, dt);
       this.touch();
       this.wear(dt);
@@ -146353,15 +146512,22 @@
           const s = this.strafing.get(u.id);
           return s ? s.run ? s.to : s.from : [u.x, u.y];
         }
-        case "route":
-          return u.dropped || u.jettisoned ? [u.x, -5e3] : [T3.x + u.lane, T3.y];
+        // (A night raid's group makes for the flares it is to bomb on, and on over them to the far side of the ring: one that
+        // corkscrews there flies on, never stands over the target.)
+        case "route": {
+          if (u.dropped || u.jettisoned) return [u.x, -5e3];
+          if (!this.night) return [T3.x + u.lane, T3.y];
+          const M5 = this.nightMark(u);
+          return [M5.x + u.lane, Math.min(T3.y + T3.r, Math.max(M5.y, u.y + 1e3))];
+        }
         case "home":
           return [u.homeX, u.homeY];
         case "wait":
           return [u.x, u.y];
         case "patrol": {
-          const e = this.nearest(u, (v) => dist(v.x, v.y, j.x, j.y) <= SKY.escort.reach);
-          return e ? [e.x, e.y, e] : [j.x, j.y];
+          const at10 = this.night && u.side === "def" && j.x === T3.x && j.y === T3.y ? this.lastFlares() : j;
+          const e = this.nearest(u, (v) => dist(v.x, v.y, at10.x, at10.y) <= SKY.escort.reach);
+          return e ? [e.x, e.y, e] : [at10.x, at10.y];
         }
         case "intercept": {
           const e = this.unit(j.on);
@@ -146429,9 +146595,11 @@
       if (this.show) this.engaging(u, was);
       const d = dist(u.x, u.y, tx, ty);
       const climbing = u.to > u.band;
-      const v = (u.air === "bmr" ? SKY.speed.bmr : SKY.speed.ftr) * (climbing ? SKY.speed.climbing : 1) * dt;
+      const G5 = this.night && u.air === "bmr" ? this.night.of(u.id) : null;
+      const v = (u.air === "bmr" ? SKY.speed.bmr : SKY.speed.ftr) * (climbing ? SKY.speed.climbing : 1) * (G5 && G5.screw > 0 ? NIGHT.corkscrew.speed : 1) * dt;
       u.speed = 0;
-      if (d > 1) {
+      if (G5?.round) this.roundOnce(u, G5, v);
+      else if (d > 1) {
         u.face = bearing(u.x, u.y, tx, ty);
         const k = Math.min(1, v / d);
         u.x += (tx - u.x) * k;
@@ -146451,11 +146619,17 @@
       }
       if (u.air === "bmr" && u.side === "att" && u.job.do === "route" && !u.dropped && !u.jettisoned) {
         const T3 = SKY.target;
-        if (dist(u.x, u.y, T3.x, T3.y) <= T3.r || Math.abs(u.lane) > T3.r && dist(u.x, u.y, T3.x + u.lane, T3.y) < 1) {
-          u.run += dt;
-          if (u.run >= SKY.run) {
+        const M5 = G5 ? this.nightMark(u) : null;
+        if (M5 ? M5.y - u.y <= T3.r : dist(u.x, u.y, T3.x, T3.y) <= T3.r || Math.abs(u.lane) > T3.r && dist(u.x, u.y, T3.x + u.lane, T3.y) < 1) {
+          if (G5 && G5.wait && !G5.been && !G5.round) this.goRound(u, G5);
+          if (!G5 || !G5.round && G5.screw <= 0) u.run += dt;
+          if (u.run >= SKY.run || M5 && u.run >= SKY.run / 4 && M5.y - u.y <= T3.r - SKY.run * SKY.speed.bmr) {
+            if (G5) {
+              G5.on = this.night.best(G5)?.colour ?? null;
+              G5.aim = this.night.aimNow(G5);
+            }
             u.dropped = u.n;
-            this.say("air:bombs", u, `${told(this.called(u), u.strike === "torpedo" ? "{N} [attacks|attack]" : "{N} [bombs|bomb]")} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target.`, { n: u.n }, C4.bombs);
+            this.say("air:bombs", u, `${told(this.called(u), u.strike === "torpedo" ? "{N} [attacks|attack]" : "{N} [bombs|bomb]")} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target${G5?.on ? `, on the ${G5.on} flares` : ""}.`, { n: u.n, ...G5?.on ? { flares: G5.on, aim: Math.round(G5.aim * 1e3) / 1e3 } : {} }, C4.bombs);
             this.bombsFall();
             if (this.sea) for (const x of this.sea.drop(this.droppedNow(), u.strike ?? "bomb", this.t, u.corps)) this.say(x.what, u, x.text, x.extra);
             if (this.troops) this.marksHit(u, this.troops.land(this.droppedNow(), this.strafed, "bomb", u.x, u.y));
@@ -146463,6 +146637,103 @@
         }
       }
       if (u.job.do === "strafe") this.pass(u);
+    }
+    // ---------------------------------------------------------------------------------------------------------------
+    // A night raid (release 2, night.ts): the flares, the circle, the searchlights and the corkscrew.
+    /** The night's tick, before anyone moves: the flares as they fall, then each bomber group's lights and corkscrew. */
+    darken(dt) {
+      const N = this.night, T3 = SKY.target;
+      const boxes = this.units.filter((u) => u.side === "att" && u.air === "bmr" && flying2(u));
+      const coming3 = boxes.filter((u) => !away(u) && !u.dropped && !u.jettisoned);
+      const mine6 = this.ticket.att.human;
+      if (coming3.length) {
+        const f = N.drop(Math.min(...coming3.map((u) => dist(u.x, u.y, T3.x, T3.y))), dt, this.t);
+        if (f) {
+          const word3 = flareWord(f.off);
+          this.say(
+            "air:flares",
+            null,
+            mine6 ? `The ${f.colour} flares are down, ${metres(f.off)} from the aiming point: ${word3 === "good" ? "well placed" : word3 === "poor" ? "badly placed" : "fairly placed"}.` : `${f.colour === "red" ? "Red" : "Green"} flares are falling over ${placeName(this.place.name)}.`,
+            { colour: f.colour, off: Math.round(f.off), aim: Math.round(f.aim * 1e3) / 1e3, how: word3, x: f.x, y: f.y }
+          );
+        }
+      }
+      for (const u of boxes) {
+        const g2 = N.of(u.id), lit = g2.lit?.id;
+        const under = !u.dropped && !u.jettisoned && !away(u) && dist(u.x, u.y, T3.x, T3.y) <= SKY.flakR;
+        const now2 = N.tick(g2, u.band, under, dt);
+        if (now2 === "lit") {
+          const first2 = mine6 && !this.litTold.has(u.id);
+          this.litTold.add(u.id);
+          this.say("air:lit", u, first2 ? told(this.called(u), "Searchlights have caught {n}: every gun turns on [it|them].") : "", { id: g2.lit.id, left: g2.lit.left });
+        } else if (now2 === "dark") this.say("air:unlit", u, "", { id: lit });
+      }
+    }
+    /**
+     * A group starts its circle at the edge of the target ring, and the flares draw the night fighters in: those still
+     * fighting get their second wind (air-night.json round.fighters), shared by their weight and the group's size.
+     */
+    goRound(u, g2) {
+      const R3 = NIGHT.round;
+      g2.round = { p: 0, x: u.x + R3.r * Math.cos(u.face), y: u.y - R3.r * Math.sin(u.face), from: u.face };
+      u.run = 0;
+      const B3 = this.units.reduce((t, b) => t + (b.side === "att" && b.air === "bmr" ? b.n0 : 0), 0);
+      const up3 = this.units.filter((f) => f.side === "def" && f.air === "ftr" && flying2(f) && !away(f) && f.kit0 > 0);
+      const W3 = up3.reduce((t, f) => t + this.weight(f), 0);
+      if (W3 > 0) for (const f of up3) f.kit.bmr += R3.fighters * this.nightKit * (u.n0 / Math.max(1, B3)) * this.weight(f) / W3;
+    }
+    /** A group on its circle: `v` metres further round it, clockwise; all the way round, it goes in. */
+    roundOnce(u, g2, v) {
+      const R3 = NIGHT.round.r, c = g2.round, x0 = u.x, y0 = u.y;
+      c.p = Math.min(1, c.p + v / (2 * Math.PI * R3));
+      const a = c.from + 2 * Math.PI * c.p;
+      u.x = c.x - R3 * Math.cos(a);
+      u.y = c.y + R3 * Math.sin(a);
+      u.face = Math.atan2(Math.sin(a), Math.cos(a));
+      u.speed = dist(x0, y0, u.x, u.y) / DT;
+      if (c.p >= 1) {
+        g2.round = null;
+        g2.been = true;
+      }
+    }
+    /** Where a bomber group makes for by night: the flares it is to bomb on, or the target while it has none (none have fallen, or it waits for the green). */
+    nightMark(u) {
+      const g2 = this.night.of(u.id);
+      return (g2.wait && !g2.been ? null : this.night.best(g2)) ?? SKY.target;
+    }
+    /** The flares a bomber group still coming is making for, else the last that fell; the target while none have. */
+    lastFlares() {
+      const N = this.night, next = this.units.find((u) => u.side === "att" && u.air === "bmr" && flying2(u) && u.job.do === "route" && !u.dropped && !u.jettisoned);
+      if (next) return this.nightMark(next);
+      const { red, green } = N.flares;
+      return green.at !== null ? green : red.at !== null ? red : SKY.target;
+    }
+    /** What the 3D game draws and the order bar reads of a bomber group by night. */
+    darkShown(u) {
+      const g2 = this.night.of(u.id), K5 = NIGHT.corkscrew, done = u.dropped > 0 || u.jettisoned || away(u);
+      return {
+        flares: g2.wait || g2.been ? "green" : "red",
+        ...g2.been ? { been: true } : {},
+        ...g2.round ? { round: Math.round(g2.round.p * 1e3) / 1e3 } : {},
+        ...g2.screw > 0 ? { screw: Math.round(g2.screw / K5.for * 1e3) / 1e3 } : {},
+        ...g2.rest > 0 && !done ? { rest: Math.round(g2.rest / K5.rest * 1e3) / 1e3 } : {},
+        ...g2.lit ? { lit: g2.lit.id } : {}
+      };
+    }
+    /** The night over the target in each view: the flares that have fallen, and until the green the moment they are due. */
+    nightView() {
+      const N = this.night;
+      return {
+        lamps: N.beams ? N.place.lamps : 0,
+        moon: N.place.moon,
+        flares: ["red", "green"].map((c) => N.flares[c]).filter((f) => f.at !== null).map((f) => ({ colour: f.colour, x: Math.round(f.x), y: Math.round(f.y), off: Math.round(f.off), how: flareWord(f.off), at: f.at }))
+      };
+    }
+    /** The after card's line on the flares the raid bombed on. */
+    nightTold() {
+      const N = this.night, bs = this.units.filter((u) => u.side === "att" && u.air === "bmr" && u.dropped > 0);
+      const bombed = bs.map((u) => ({ on: N.of(u.id).on, n: u.dropped })).filter((b) => b.on !== null).map((b) => ({ ...b, off: N.flares[b.on].off }));
+      return nightLines({ bombed, aim: this.nightAim(), round: bs.some((u) => N.of(u.id).been) });
     }
     // ---------------------------------------------------------------------------------------------------------------
     // A raid on troops (release 2): the raid's fighters go down on the troops.
@@ -146699,7 +146970,7 @@
             const pass = this.show ? this.passes.get(x.air === "bmr" ? `${other5.id}:${x.id}` : `${x.id}:${other5.id}`) : void 0;
             const how = this.show ? { form: x.form, style: x.style, ...pass ? { pass } : {} } : {};
             const extra = x.air === "bmr" ? { with: other5.id, ...how } : this.show ? { with: other5.id, ...how } : void 0;
-            this.say("contact", x, told(this.called(x), "{N} [is|are] in a fight."), extra, x.air === "bmr" ? C4.onBombers : C4.dogfight);
+            this.say("contact", x, told(this.called(x), this.night && x.air === "bmr" ? "Night fighters are on {n}." : "{N} [is|are] in a fight."), extra, x.air === "bmr" ? C4.onBombers : C4.dogfight);
             if (this.metAt === null) this.metAt = this.t;
             if (this.day) this.dayMet(x);
           }
@@ -146867,7 +147138,7 @@
             if (most <= 0) continue;
             const cover4 = covers2.get(b.id) ?? this.cover(b, live7);
             covers2.set(b.id, cover4);
-            const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover4 * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1));
+            const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover4 * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1) * (this.night ? this.night.fighters(this.night.of(b.id)) : 1));
             owe(b, u.id, k);
             u.fire.push({ on: b.id, rate: k / dt, ...this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {} });
             if (cover4 > 1.2) b.mor = clamp013(b.mor - SKY.morale.alone * dt);
@@ -146904,7 +147175,7 @@
           if (u.dropped || u.jettisoned) continue;
           const pass = SKY.flak.hold ? this.beats.get(u.id) : void 0;
           const own2 = pass?.go ? pass.by : null;
-          owe(u, own2 ?? "flak", u.n * P2.gunLoss * SKY.flak.band[u.band] * this.flakNorm * dt / this.flakIn);
+          owe(u, own2 ?? "flak", u.n * P2.gunLoss * SKY.flak.band[u.band] * this.flakNorm * dt * (this.night ? this.night.guns(this.night.of(u.id), u.band) : 1) / this.flakIn);
           u.shot = Math.min(1, u.shot + dt / this.flakIn);
           if (own2 !== null) holding2.set(u.id, own2);
         } else if (SKY.flak.fighters > 0) owe(u, "flak", u.n * P2.gunLoss * SKY.flak.fighters * SKY.flak.band[u.band] * dt / this.flakT);
@@ -147542,7 +147813,8 @@
         flak: u.side === "att" && this.place.gunLoss > 0 && !done && !away(u) && !this.held.has(u.id) && dist(u.x, u.y, SKY.target.x, SKY.target.y) <= SKY.flakR ? SKY.flak.kinds[this.shownBand(u)] : [],
         ...this.heldLook(u, done),
         // (Switch 'aces') The veteran crews flying in it now, for its tag: 0 once the last of them is down or out of it.
-        ...this.vets.has(u.id) ? { vets: this.vetsFlying(u) } : {}
+        ...this.vets.has(u.id) ? { vets: this.vetsFlying(u) } : {},
+        ...this.night && u.side === "att" ? this.darkShown(u) : {}
       };
     }
     /**
@@ -147940,6 +148212,29 @@
           });
           return us.length > 0;
         }
+        // A night raid (release 2, night.ts). Which flares to bomb on: go round once more for the green, or bomb as they lie.
+        case "air:flares": {
+          if (!this.night) return false;
+          const us = mine6(c.units).filter((u) => u.air === "bmr" && u.job.do === "route" && !u.dropped && !u.jettisoned && !this.night.of(u.id).been);
+          for (const u of us) {
+            const g2 = this.night.of(u.id);
+            if (g2.wait === (c.wait === true)) continue;
+            g2.wait = c.wait === true;
+            if (!g2.wait && g2.round) {
+              g2.been = this.night.flares.green.at !== null;
+              g2.round = null;
+            }
+            this.say("air:round", u, g2.wait ? told(this.called(u), "{N} will go round again and wait for the green flares.") : told(this.called(u), "{N} [goes|go] straight in."), { wait: g2.wait });
+          }
+          return us.length > 0;
+        }
+        // The corkscrew: shakes off a night fighter or a searchlight, and nobody can bomb while it lasts.
+        case "air:corkscrew": {
+          if (!this.night) return false;
+          const us = mine6(c.units).filter((u) => u.air === "bmr" && this.night.screw(this.night.of(u.id)));
+          for (const u of us) this.say("air:corkscrew", u, told(this.called(u), "{N} [corkscrews|corkscrew]."), { for: NIGHT.corkscrew.for });
+          return us.length > 0;
+        }
         case "air:jettison": {
           const us = mine6(c.units).filter((u) => u.air === "bmr" && !u.dropped && !u.jettisoned);
           for (const u of us) {
@@ -148005,7 +148300,7 @@
       const units2 = this.units.map((u) => ({ ...u, spotted: { att: this.sees("att", u), def: this.sees("def", u) } })).filter((u) => !as || u.side === as || u.spotted[as]);
       const events = this.events;
       this.events = [];
-      return { t: this.t, limit: this.ticket.limit, units: units2, balance: this.balance(), events, zones: this.zones, ai: { ...this.ai }, over: this.over, breaking: { att: this.nearBreak("att"), def: this.nearBreak("def") }, contact: this.metAt, ...this.sea ? { ships: this.sea.view() } : {}, ...this.troops ? { marks: this.troops.view() } : {} };
+      return { t: this.t, limit: this.ticket.limit, units: units2, balance: this.balance(), events, zones: this.zones, ai: { ...this.ai }, over: this.over, breaking: { att: this.nearBreak("att"), def: this.nearBreak("def") }, contact: this.metAt, ...this.sea ? { ships: this.sea.view() } : {}, ...this.troops ? { marks: this.troops.view() } : {}, ...this.night ? { night: this.nightView() } : {} };
     }
     /** Every event so far, for the after-action card and replays. */
     history() {
@@ -148109,13 +148404,31 @@
       return this.units.filter((u) => u.side === "att" && u.air === "bmr").reduce((t, u) => t + u.dropped, 0);
     }
     /**
+     * The bombers that have dropped as their bombs count: by night each group's by the flares it bombed on and how
+     * scattered a corkscrew left it (night.ts); in any other raid the bombers themselves (the day's cloud is in the law).
+     */
+    hitsNow() {
+      if (!this.night) return this.droppedNow();
+      return this.units.filter((u) => u.side === "att" && u.air === "bmr").reduce((t, u) => t + u.dropped * (u.dropped > 0 ? this.night.of(u.id).aim : 1), 0);
+    }
+    /**
+     * How a night raid's bombs counted beside the bombers that dropped them (1 the average night). Handed to the staff
+     * partway, those still on their way count as the staff's own would.
+     */
+    nightAim() {
+      const bs = this.units.filter((u) => u.side === "att" && u.air === "bmr");
+      const coming3 = this.staff ? bs.filter((b) => !off2(b) && !b.dropped && !b.jettisoned && !away(b)).reduce((t, b) => t + b.n, 0) : 0;
+      const n = this.droppedNow() + coming3;
+      return n > 0 ? (this.hitsNow() + coming3) / n : 1;
+    }
+    /**
      * As each box bombs: whether the bombs dropped so far have cut the railway, or wrecked a factory outright, by the
      * campaign's own law against the field's throws (b397). Told once each, as it happens.
      */
     bombsFall() {
       const L3 = this.place.bombs;
       if (!L3) return;
-      const n = this.droppedNow();
+      const n = this.hitsNow();
       if (!this.railCut && railChanceOf(L3, n) > this.rolls.rail) {
         this.railCut = true;
         this.say("air:rail", null, `The railway through ${placeName(this.place.name)} is cut.`, { x: SKY.target.x, y: SKY.target.y });
@@ -148134,7 +148447,7 @@
       const R3 = this.place.reckon, L3 = this.place.bombs;
       const lost = (s) => this.units.filter((u) => u.side === s).reduce((t, u) => t + u.n0 - u.n, 0);
       const dropped = this.droppedNow();
-      const worth10 = this.place.mission === "superiority" ? 0 : this.sea ? this.sea.value() : this.troops ? this.troops.value(dropped, this.strafed) : L3 ? bombWorth(L3, dropped) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0)) : this.through0 > 0 ? R3.value * Math.min(1.5, dropped / this.through0) : 0;
+      const worth10 = this.place.mission === "superiority" ? 0 : this.sea ? this.sea.value() : this.troops ? this.troops.value(dropped, this.strafed) : L3 ? bombWorth(L3, this.hitsNow()) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0)) : this.through0 > 0 ? R3.value * Math.min(1.5, dropped / this.through0) : 0;
       const up3 = (s) => this.units.filter((u) => u.side === s && u.air === "ftr" && flying2(u)).reduce((t, u) => t + u.n, 0);
       const l = { att: lost("att"), def: lost("def") };
       return { lost: l, worth: worth10, cut: this.railCut, ruined: this.ruined, ratio: (l.def + worth10 + 10) / (l.att + 10), up: { att: up3("att"), def: up3("def") } };
@@ -148153,7 +148466,7 @@
       const L3 = this.place.bombs;
       let pr, pf, value;
       if (L3) {
-        const t = this.droppedNow(), T3 = Math.max(t, this.throughNow(bmrToCome));
+        const t = this.hitsNow(), T3 = Math.max(t, this.throughNow(bmrToCome) + t - this.droppedNow());
         const rest2 = (done, p) => done ? 1 : p(T3);
         pr = rest2(this.railCut, (n) => railChanceOf(L3, n));
         pf = rest2(this.ruined, (n) => ruinChanceOf(L3, n));
@@ -148216,6 +148529,8 @@
         ...this.place.bombs ? { rolls: this.staff ? { ...this.railCut ? { rail: 0 } : {}, ...this.ruined ? { ruin: 0 } : {} } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {},
         // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
         ...this.day ? { day: { aim: this.place.bombs ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {},
+        // (A night raid) How its bombs counted, and the after card's line on the flares they fell on.
+        ...this.night ? { night: { aim: this.nightAim(), told: this.nightTold() } } : {},
         ...this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}
       };
     }
@@ -148474,7 +148789,7 @@
   // ../../src/battle/air/ticket.ts
   var FOUGHT_KINDS = ["bomb", "superiority"];
   var SHIP_KINDS = ["harbour", "fleet"];
-  var MORE_KINDS = ["ground"];
+  var MORE_KINDS = ["ground", "night"];
   var asked3 = [];
   function flyKinds(kinds2) {
     if (kinds2) {
@@ -148497,7 +148812,7 @@
     const m = kind;
     const a = assessAir(g2, fleets, m, target);
     if (a.why) return { ticket: null, why: a.why };
-    if (more && a.D <= 0 && a.aa <= 0) return { ticket: null, why: "No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it." };
+    if (more && a.D <= 0 && a.aa <= 0 && !(m === "night" && a.gunLoss > 0)) return { ticket: null, why: "No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it." };
     const fc = forecastAir(g2, a, m, target);
     const C5 = AIR.combat;
     const night = m === "night";
@@ -148629,6 +148944,9 @@
       saved: { att: AIR.pilots.away, def: AIR.pilots.home },
       ...ships ? { ships } : {},
       ...marks ? { marks } : {},
+      // A night raid flown by the player (release 2, night.ts): the searchlights round the target, by the guns and the
+      // levels of lights built there, and the moon, drawn from the battle's own seed.
+      ...more && night ? { dark: { lamps: lampsAt(lightsAt(g2, target), a.guns.heavy), moon: Math.round(hashString(`moon:${seed}`) % 1e3 / 10) / 100 } } : {},
       // When it is fought, the aircraft each side's groups are, as the 3D game draws them (doctrine.ts), and their guns
       // that month (guns.ts).
       when: when3,
@@ -148658,7 +148976,7 @@
       seed,
       turn: g2.turn,
       date: date3,
-      title: m === "superiority" ? `The fight for the sky over ${placeName(a.place)}` : m === "ground" ? `The raid on the troops at ${placeName(a.place)}` : m === "harbour" ? `The raid on ${harbour2}` : quarry2 ? `The strike on the ${quarry2.name}` : `The air battle over ${placeName(a.place)}`,
+      title: more && night ? `The night raid on ${placeName(a.place)}` : m === "superiority" ? `The fight for the sky over ${placeName(a.place)}` : m === "ground" ? `The raid on the troops at ${placeName(a.place)}` : m === "harbour" ? `The raid on ${harbour2}` : quarry2 ? `The strike on the ${quarry2.name}` : `The air battle over ${placeName(a.place)}`,
       place: place4,
       att: side6(nat, att, g2.human === nat),
       def: side6(defNat, def, g2.human === defNat),
@@ -148726,6 +149044,7 @@
       ...Object.keys(fell2).length ? { fell: fell2, shot } : {},
       ...Object.keys(guns2).length ? { guns: guns2 } : {},
       ...o.day ? { day: { aim: o.day.aim, told: [...o.day.told] } } : {},
+      ...o.night ? { night: { aim: o.night.aim, told: [...o.night.told] } } : {},
       ...o.aces ? { aces: { seen: o.aces.seen.map((a) => ({ ...a })), told: [...o.aces.told] } } : {}
     };
   }
@@ -152487,7 +152806,9 @@
       ...v.ships ? { ships: v.ships } : {},
       // A raid on troops carries the troops under it (src/battle/air/troops.ts, release 2): the guns' fire, the cut so far
       // and the pieces changed since the view before. The air thread's; passed as it comes.
-      ...v.marks ? { marks: v.marks } : {}
+      ...v.marks ? { marks: v.marks } : {},
+      // A night raid's flares, lights and moon (src/battle/air/night.ts; TC.airKinds 'night' above).
+      ...v.night ? { night: v.night } : {}
     };
   }
   var RUSH2 = 4;
