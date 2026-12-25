@@ -6596,7 +6596,9 @@ def build_battle_fire_or_tell(name, *how):
 # What a card of the war round a land battle looks like (build_land_veil): Battle/LandVeil lays them, Tools/land_film draws
 # the same sums, and Tools/land_front/run.sh holds the numbers here to LandVeil's (Lamp 0.9, Open 0.6, OpenLeast 0.35,
 # BurstFoot 0.34). Shows.x is 0 a soft round light, 2 a billow of the smoke in the lower half of T_SeaFire, 6 a shell burst
-# out of T_LandBurst; Shows.y the picture, which stays within its own film of 64. The pictures are read a little inside
+# out of T_LandBurst, 12 a stretch of a standing column out of T_LandPlume, whose film of 64 comes round to its beginning and
+# rolls on from one picture to the next (each of the two read as far down or up as the smoke climbs between them: ClimbFoot
+# 0.008, ClimbTop 0.003); Shows.y the picture, which stays within its own film of 64. The pictures are read a little inside
 # their edges, the farther off the more: a card eight pixels wide would have its neighbours' rims in it. The colours are
 # shares of the haze's own light, so a card stands in any day's air without the engine's haze over it.
 LAND_VEIL_LOOK_HLSL = """
@@ -6616,7 +6618,28 @@ if (Shows.x > 0.5)
 	float2 First = float2(fmod(One, 16.0), floor(One / 16.0)) + Own;
 	float2 Then = float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own;
 	[branch]
-	if (Shows.x > 5.5)
+	if (Shows.x > 11.5)
+	{
+		float2 Grid = float2(16.0, 4.0);
+		float Whole = floor(Shows.y);
+		float Goes = Shows.y - Whole;
+		float Now = fmod(Whole, 64.0);
+		float After = fmod(Whole + 1.0, 64.0);
+		float Climbs = lerp(0.003, 0.008, saturate(Spot.y) * saturate(Spot.y));
+		float2 Edge = clamp(max(abs(SlopeX), abs(SlopeY)), float2(0.004, 0.002), 0.45);
+		float2 Low = clamp(Spot + float2(0.0, Goes * Climbs), Edge, 1.0 - Edge);
+		float2 High = clamp(Spot - float2(0.0, (1.0 - Goes) * Climbs), Edge, 1.0 - Edge);
+		float4 Is = Texture2DSampleGrad(Plume, PlumeSampler, (float2(fmod(Now, 16.0), floor(Now / 16.0)) + Low) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Plume, PlumeSampler, (float2(fmod(After, 16.0), floor(After / 16.0)) + High) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Goes);
+		float Side = abs(Light.x);
+		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+		float Give = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
+		Lit = float3(Give, Give, Give);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+		Shown = 1.0 - Thin * sqrt(Thin);
+	}
+	else if (Shows.x > 5.5)
 	{
 		float2 Grid = float2(16.0, 8.0);
 		float4 Is = Texture2DSampleGrad(Burst, BurstSampler, First / Grid, SlopeX / Grid, SlopeY / Grid);
@@ -6676,10 +6699,12 @@ def build_land_veil():
     thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
     burst = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown))
     spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
+    standing = battle_fire_sheet("T_LandPlume", "land_plume", "make_sheet.sh")
+    plume = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Plume", texture=standing, sampler_type=sampler_for(standing))
     paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
     rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
     look = custom(m, -600, 0, "LandVeilLook", LAND_VEIL_LOOK_HLSL,
-                  {"Smoke": smoke, "Burst": burst, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                  {"Smoke": smoke, "Burst": burst, "Plume": plume, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
                    "Haze": rgb("Haze", (0.62, 0.66, 0.70, 1.0), 750), "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 900)},
                   (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))

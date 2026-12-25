@@ -87,8 +87,11 @@ namespace
 				Check(Same(One, Two), Where + ": not the same war twice");
 				Check(One.size() == 4 * All.size() && Whole(One), Where + ": not a whole mesh");
 				double Off = 1e300;
+				int Next_ = 0; // (a column's stretches follow each other: LayFront goes by it)
 				for (const LandFront::Piece& P : All)
 				{
+					Check(P.Of == LandFront::Kind::Plume ? P.Stretch == Next_ : Next_ == 0, Where + ": a column's stretches out of their order");
+					Next_ = P.Of == LandFront::Kind::Plume ? (P.Stretch + 1) % LandFront::Stretches : 0;
 					Check(P.Away <= Off + 1e-6, Where + ": not the farthest first");
 					Off = P.Away;
 					const double Out = Outside(P.X, P.Y, S.Wide, S.Deep);
@@ -98,6 +101,52 @@ namespace
 					// about each place 22 m)
 					Check(Out > (P.Of == LandFront::Kind::Burst ? 215.0 : 380.0), Where + ": a piece near the field, " + std::to_string(Out) + " m");
 					if (P.Of == LandFront::Kind::Flash) Check(P.Life <= 0.35, Where + ": a flash that stays");
+					// (a standing column: its stretches hang together, foot in the ground and nothing left where it ends)
+					if (P.Of == LandFront::Kind::Plume)
+					{
+						LandVeil::Card C, Next;
+						const bool bShown = LandVeil::OfPiece(P, 31.7, V, C);
+						Check(C.bBand && C.Picture >= 0.0 && C.Picture < LandFront::PlumePictures, Where + ": a column without its film");
+						for (int K = 0; K < 4; ++K)
+							Check(std::fabs(C.Sides[K]) + C.Aboves[K] <= 1.0 + 1e-9 && C.Aboves[K] >= 0.0 && C.Worns[K] >= 0.0 && C.Worns[K] < 0.9 && C.Dims[K] > 0.5 && C.Dims[K] <= 1.0, Where + ": a column lit wrongly");
+						if (P.Stretch == 0) Check(bShown && C.At[3][2] < P.Z + 1.0 && C.At[2][2] < P.Z + 1.0 && C.Spot[3] > 0.95 && C.Spot[3] < 1.0, Where + ": a column that stands off the ground");
+						if (P.Stretch + 1 == LandFront::Stretches) Check(C.Alphas[0] < 1e-6 && C.Alphas[1] < 1e-6 && C.Spot[0] < 0.001, Where + ": a column cut off at its top");
+						else
+						{
+							LandFront::Piece On = P;
+							++On.Stretch;
+							LandVeil::OfPiece(On, 31.7, V, Next);
+							double Gap = 0.0;
+							for (int A = 0; A < 3; ++A) Gap = std::max({ Gap, std::fabs(C.At[0][A] - Next.At[3][A]), std::fabs(C.At[1][A] - Next.At[2][A]) });
+							Check(Gap < 1e-6 && std::fabs(C.Alphas[0] - Next.Alphas[3]) < 1e-9 && std::fabs(C.Sides[0] - Next.Sides[3]) < 1e-9 && std::fabs(C.Spot[0] - Next.Spot[3]) < 1e-12, Where + ": a gap in a column");
+						}
+						// (never crossed over itself: its right hand stays to the right all the way up)
+						const double Rx = (C.At[1][0] - C.At[0][0]) * (C.At[2][0] - C.At[3][0]) + (C.At[1][1] - C.At[0][1]) * (C.At[2][1] - C.At[3][1]) + (C.At[1][2] - C.At[0][2]) * (C.At[2][2] - C.At[3][2]);
+						Check(Rx > 0.0, Where + ": a column turned over");
+						// (nor folded over itself on the picture, which would lay two coats of it along a line: both its triangles turn the
+						// same way round for the eye, wherever that stands on the field)
+						for (int K = 0; K < 6 && P.Stretch + 1 < LandFront::Stretches; ++K)
+						{
+							LandVeil::View Eye = V;
+							Eye.X = S.Wide * (0.1 + 0.16 * K);
+							Eye.Y = S.Deep * (K % 2 ? 0.85 : 0.15);
+							Eye.Z = K % 3 ? 4.0 : 90.0;
+							if (!LandVeil::OfPiece(P, 31.7 + 23.0 * K, Eye, C)) continue;
+							const auto Round = [&C, &Eye](int A, int B, int D) {
+								double N[3][3];
+								for (int Row = 0; Row < 3; ++Row)
+								{
+									const double(&At)[3] = C.At[Row == 0 ? A : Row == 1 ? B : D];
+									N[Row][0] = At[0] - Eye.X;
+									N[Row][1] = At[1] - Eye.Y;
+									N[Row][2] = At[2] - Eye.Z;
+								}
+								return N[0][0] * (N[1][1] * N[2][2] - N[1][2] * N[2][1]) - N[0][1] * (N[1][0] * N[2][2] - N[1][2] * N[2][0]) + N[0][2] * (N[1][0] * N[2][1] - N[1][1] * N[2][0]);
+							};
+							const bool bRound = Round(0, 1, 2) > 0.0;
+							Check((Round(0, 2, 3) > 0.0) == bRound && (Round(0, 1, 3) > 0.0) == bRound && (Round(1, 2, 3) > 0.0) == bRound, Where + ": a column folded over itself");
+						}
+					}
 					// (a column's smoke may lean out over the field: high over it, never down on it)
 					for (int K = 0; K < 8; ++K)
 					{

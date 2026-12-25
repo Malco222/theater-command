@@ -23,12 +23,23 @@ head, made = open(sys.argv[1]).read(), open(sys.argv[2]).read()
 is_ = {n: float(re.search(r"\b%s = ([0-9.]+)" % n, head).group(1)) for n in ("Lamp", "Open", "OpenLeast", "Contact", "BurstFoot")}
 look = made[made.index('LAND_VEIL_LOOK_HLSL = """'):]; look = look[:look.index('"""', 30)]
 paint = made[made.index("def build_land_veil():"):]; paint = paint[:paint.index("\ndef ", 10)]
+# (and the smoke columns' film is laid as it was taken: LandFront.h against Tools/land_plume/plume_shape.h)
+front, shape = open(sys.argv[1].replace("LandVeil.h", "LandFront.h")).read(), open(sys.argv[2].replace("build_content.py", "land_plume/plume_shape.h")).read()
+wide = [float(n) for n in re.search(r"return ([0-9.]+)f \+ ([0-9.]+)f \* Up;", shape).groups()]
+taken = {"PlumePictures": float(re.search(r"Pictures = (\d+)", shape).group(1)), "PlumeEvery": float(re.search(r"Every = ([0-9.]+)f", shape).group(1)),
+         "PlumeHigh": float(re.search(r"HighM = ([0-9.]+)f", shape).group(1)), "PlumeFoot": wide[0], "PlumeTop": sum(wide)}
+wrong = [f"{n}: the film has {v}, LandFront.h {float(re.search(r'\b%s = ([0-9.]+)' % n, front).group(1))}" for n, v in taken.items() if abs(float(re.search(r"\b%s = ([0-9.]+)" % n, front).group(1)) - v) > 1e-6]
 m = re.search(r"Lit = ([0-9.]+) \* Lit \+ ([0-9.]+) \* \(([0-9.]+) \+ ([0-9.]+) \* Lit\);", look)
 got = {"Lamp": float(m.group(1)), "Open": float(m.group(2)), "OpenLeast": float(m.group(3)),
        "BurstFoot": float(re.search(r"Low = saturate\(\(1\.0 - Spot\.y\) / ([0-9.]+)\)", look).group(1)),
        "Contact": float(re.search(r'"FadeCm", ([0-9.]+)', paint).group(1)) / 100.0}
+shares = float(m.group(3)) + float(m.group(4))
+m = re.search(r"float Climbs = lerp\(([0-9.]+), ([0-9.]+), saturate\(Spot\.y\) \* saturate\(Spot\.y\)\);", look)
+is_ |= {n: float(re.search(r"\b%s = ([0-9.]+)" % n, head).group(1)) for n in ("ClimbFoot", "ClimbTop")}
+got |= {"ClimbTop": float(m.group(1)), "ClimbFoot": float(m.group(2))}
 bad = [f"{n}: the paint has {got[n]}, LandVeil.h {is_[n]}" for n in is_ if abs(got[n] - is_[n]) > 1e-9]
-if abs(float(m.group(3)) + float(m.group(4)) - 1.0) > 1e-9: bad.append("the open light's two shares are not one")
+if abs(shares - 1.0) > 1e-9: bad.append("the open light's two shares are not one")
+bad += wrong
 print("\n".join("FAILED: " + b for b in bad) if bad else "the paint's numbers are LandVeil's")
 sys.exit(1 if bad else 0)
 PY

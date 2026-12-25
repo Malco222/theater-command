@@ -3218,20 +3218,29 @@ tank: what they show is what the battle has.
   begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
-  and size: 140 pieces for a skirmish, about 520 for two corps. Scenery: no unit stands there, nothing of it is counted.
+  and size: 92 pieces for a skirmish, about 375 for two corps. Scenery: no unit stands there, nothing of it is counted.
+  A column is one band of 14 stretches that bends over with the wind, winds a little and turns its broad side to the eye
+  (`LandFront::Band`, `LandVeil`'s `OfPlume`), one coat of smoke where the billows it was made of at first lay six deep; it
+  widens toward its foot, and low smoke lies about that (`Kind::Lies`), for what burns is wider than one flame. On
+  it runs a film of 64 pictures of a simulated oil fire's smoke, 480 m of it, that comes round (`Tools/land_plume`,
+  `T_LandPlume`: the air on a grid, some millions of grains of soot in it, lit from the right, from above and from the
+  left). Between two pictures the smoke rolls on: each is read as far down or up as it climbs meanwhile (`ClimbFoot`,
+  `ClimbTop`). A higher column's film runs slower, as a higher column does.
 - **`battlesmoke`, the smoke over a long fight (`LandPall`, `LandVeil`, the component `LandBanks`).** Every shell, big gun
   and burning vehicle of the battle feeds up to 24 low banks where it happened; they go off with the wind over minutes, and
   the day's haze thickens by a third at most. Smoke is paid by the coat: `PallCards` holds what lies before any one way of
   looking to about 0.3 of a picture, thins a bank out as each of its three cards comes to fill 0.10 to 0.27 of it, and nothing of a bank is
   drawn within 22 m of the lens. In the test a picture holds a tenth of itself in coats on average, just under one whole coat at the worst.
 
-One paint, `M_LandVeil` (`Tools/build_content.py`, `build_land_veil`; it reads `T_SeaFire` and `T_LandShellFilm`), one mesh
+One paint, `M_LandVeil` (`Tools/build_content.py`, `build_land_veil`; it reads `T_SeaFire`, `T_LandBurst` and `T_LandPlume`), one mesh
 and one draw each, no shadow, custom depth, velocity, light or collision; both components are in the picture from the
 battle's first frame, so no paint is first used in the fight. The speed thread's budget: 0.4 ms of the chip in the
 general's view, 0.6 ms in the film, for the two together. Not yet priced on the Mac.
 
 Traps: `T_SeaFire`'s lower half does not loop (pictures 44 to 62 do); a low bank drawn as one wide card shows the billows
-drawn out like a saucer, so a bank is three cards; a column's foot floats unless its lowest billows are rooted; the far
+drawn out like a saucer, so a bank is three cards; a column of round billows looked like a stack of paper discs in clear air, which
+the film maker's own thick haze had hidden (judge the skyline with `--haze 0.43`, about the game's); a band as wide as a column folds
+over itself where it is turned at each of its own bends, and two coats of it show as thin dark lines (`veil_test.cpp` holds that none does); the far
 haze must be reckoned from the eye's height, not the card's.
 
 - Checks: `Tools/land_grand/run.sh <battle.json>...` (every opening flown over the men, the ends, the keys, the film's

@@ -97,6 +97,7 @@ namespace LandFilm
 			Sheets[2] = { &PngOf(Tools + "/land_burst/T_LandBurst.png"), 16, 8, 0, 128 };
 			Sheets[3] = { Sheets[1].P, 16, 8, 0, 64 }; // (its upper half, flames twice as high as wide)
 			Sheets[4] = { &PngOf(Tools + "/land_muzzle/T_LandShot.png"), 8, 8, 0, 64 }; // (a gun's smoke: SetFilmShots)
+			Sheets[5] = { &PngOf(Tools + "/land_plume/T_LandPlume.png"), 16, 4, 0, 64 }; // (a standing column on the skyline: Battle/LandVeil)
 			Gain = static_cast<float>(B.Core.PictureGain());
 			Wind.Begin(*B.G, B.Wind[0], B.Wind[1], Is.Sway);
 			double C = 2000.0, M = 2.0;
@@ -262,7 +263,7 @@ namespace LandFilm
 		std::vector<float> Lin;     // (three a spot, before the tone)
 		std::vector<float> Open;    // (a pixel's near dark: 1 open)
 		std::vector<float> Covered; // (how much of a pixel is the kit's own fire and light)
-		FilmPic Sheets[5];
+		FilmPic Sheets[6];
 		float Gain = 1.0f;
 		double Candela = 2000.0;
 		int MostLamps = 2;
@@ -839,8 +840,8 @@ namespace LandFilm
 			P.Fade = static_cast<float>(std::clamp((Away - C.NearGone) / std::max(0.01, C.NearWhole - C.NearGone), 0.0, 1.0) * C.Alpha);
 			if (P.Fade <= 0.001f) return;
 			AirOver(V, Mid, C.bHaze, P);
-			P.Sheet = C.Of == Sheet::LandFire ? &Sheets[0] : C.Of == Sheet::Smoke ? &Sheets[1] : C.Of == Sheet::Burst ? &Sheets[2] : C.Of == Sheet::SeaFire ? &Sheets[3] : nullptr;
-			P.Kind = C.Of == Sheet::LandFire || C.Of == Sheet::SeaFire ? 3 : C.Of == Sheet::Smoke ? 2 : C.Of == Sheet::Burst ? 6 : 0;
+			P.Sheet = C.Of == Sheet::LandFire ? &Sheets[0] : C.Of == Sheet::Smoke ? &Sheets[1] : C.Of == Sheet::Burst ? &Sheets[2] : C.Of == Sheet::SeaFire ? &Sheets[3] : C.Of == Sheet::Plume ? &Sheets[5] : nullptr;
+			P.Kind = C.Of == Sheet::Plume ? 12 : C.Of == Sheet::LandFire || C.Of == Sheet::SeaFire ? 3 : C.Of == Sheet::Smoke ? 2 : C.Of == Sheet::Burst ? 6 : 0;
 			const V3 Look = Unit(To);
 			V3 Right, Up;
 			if (C.bUpright)
@@ -885,7 +886,9 @@ namespace LandFilm
 				P.Light[K] = static_cast<float>(C.bLit ? Pn[K] * L.SunCol[K] * C.SunShare * Through : Pn[K]);
 				P.SkyIn[K] = static_cast<float>(C.bLit ? Pn[K] * (0.75 * L.Sky[K] + 0.25 * L.Bounce[K]) : K == 0 ? C.InShade.X : K == 1 ? C.InShade.Y : C.InShade.Z);
 			}
+			if (C.bBand) P.Fade = 1.0f;
 			V3 At[4] = { Mid - Right * C.HalfWide + Up * C.HalfHigh, Mid + Right * C.HalfWide + Up * C.HalfHigh, Mid + Right * C.HalfWide - Up * C.HalfHigh, Mid - Right * C.HalfWide - Up * C.HalfHigh };
+			for (int K = 0; K < 4 && C.bBand; ++K) At[K] = { C.Corner[K].X, C.Corner[K].Y, C.Corner[K].Z };
 			Flake Q[2];
 			float X[4], Y[4], Z[4];
 			for (int K = 0; K < 4; ++K)
@@ -910,8 +913,11 @@ namespace LandFilm
 					Q[K].Y[I] = Y[A];
 					Q[K].Z[I] = Z[A];
 					Q[K].U[I] = C.bFlip ? 1.0f - Us[A] : Us[A];
-					Q[K].V[I] = Vs[A];
+					Q[K].V[I] = C.bBand ? static_cast<float>(C.Down[A]) : Vs[A];
 					Q[K].C[I] = 0xFFFFFFFFu;
+					// (a band's light, wear and thickness change along it: its four bytes carry them, in the paint's order below)
+					const auto Byte = [](double Of_) { return static_cast<uint32_t>(std::lround(255.0 * std::clamp(Of_, 0.0, 1.0))); };
+					if (C.bBand) Q[K].C[I] = Byte(0.5 + 0.5 * C.Sides[A]) | Byte(C.Aboves[A]) << 8 | Byte(C.Worns[A]) << 16 | Byte(C.Alphas[A]) << 24;
 				}
 				Put(Q[K]);
 			}
@@ -1045,15 +1051,25 @@ namespace LandFilm
 					if (P.Sheet)
 					{
 						const float Fine = bClose && (P.Kind == 6 || P.Kind == 9 || P.Kind == 2) ? CloseBy(U, V, P.Told[1], TexPerPx, P.Kind == 9 ? 512.0f : 256.0f) : 0.0f;
-						P.Sheet->Read(One, U, V, Lv, Shows);
+						// (a standing column rolls on from one picture to the next: LAND_VEIL_LOOK_HLSL)
+						const float Climbs = P.Kind == 12 ? 0.003f + (0.008f - 0.003f) * std::clamp(V * V, 0.0f, 1.0f) : 0.0f;
+						P.Sheet->Read(One, U, std::min(V + On * Climbs, 0.998f), Lv, Shows);
 						if (On > 0.002f)
 						{
 							float Two[4];
-							P.Sheet->Read(Next, U, V, Lv, Two);
+							P.Sheet->Read(Next, U, std::max(V - (1.0f - On) * Climbs, 0.002f), Lv, Two);
 							for (int K = 0; K < 4; ++K) Shows[K] += (Two[K] - Shows[K]) * On;
 						}
 						if (Shows[3] <= 0.002f) continue;
-						if (P.Kind >= 6)
+						if (P.Kind == 12)
+						{
+							const float Aside = 2.0f * (W0 * Cr[0][0] + W1 * Cr[1][0] + W2 * Cr[2][0]) - 1.0f, Above = W0 * Cr[0][1] + W1 * Cr[1][1] + W2 * Cr[2][1], Worn = W0 * Cr[0][2] + W1 * Cr[1][2] + W2 * Cr[2][2];
+							const float Side = std::fabs(Aside), Lights = Side * (Aside >= 0.0f ? Shows[0] : Shows[2]) + Above * Shows[1] + (1.0f - Side - Above) * 0.5f * (Shows[0] + Shows[2]);
+							const float Lit = std::clamp(1.5f * P12(std::max(Lights, 0.0f)), 0.0f, 1.0f), Thin = 1.0f - std::clamp((Shows[3] - Worn) / std::max(1.0f - Worn, 0.02f), 0.0f, 1.0f);
+							for (int K = 0; K < 3; ++K) Shows[K] = Lit;
+							Shows[3] = 1.0f - Thin * std::sqrt(Thin);
+						}
+						else if (P.Kind >= 6)
 						{
 							const float Side = std::fabs(P.Told[2]), Lights = Side * (P.Told[2] >= 0.0f ? Shows[0] : Shows[2]) + P.Told[3] * Shows[1] + (1.0f - Side - P.Told[3]) * 0.5f * (Shows[0] + Shows[2]);
 							const float Lit = std::clamp(1.5f * P12(Lights), 0.0f, 1.0f);

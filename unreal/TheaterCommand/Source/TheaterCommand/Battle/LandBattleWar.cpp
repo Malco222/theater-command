@@ -11,7 +11,7 @@
 // Both are cards that face the eye, all of a kind in one mesh and one draw in one paint, M_LandVeil; what each card is, is
 // worked out by Battle/LandVeil, which the film maker in the cloud draws by too (Tools/land_film), so the clips he judges
 // show these very cards. No shadow, no custom depth, no light of their own, no collision. "LandFarWar" is laid again some
-// twenty times a second (its billows climb a metre or two a second, kilometres off), "LandBanks" each frame there is one.
+// twenty times a second (its smoke climbs a few metres a second, kilometres off), "LandBanks" each frame there is one.
 //
 // "-TheaterLandWar=sight,size,smoke" tries other numbers: how far one sees (times the day's own, 1), how big the war round
 // the field is (0 a skirmish to 1 two corps; under 0 the battle's own size), and how much smoke gathers (times, 1).

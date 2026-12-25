@@ -36,15 +36,16 @@ namespace LandFront
 
 	enum class Kind : uint8_t
 	{
-		Smoke, // a billow of a standing column: born at the foot, climbs, leans, swells, thins, and is born again
+		Plume, // a stretch of a standing column of smoke: a band that bends over with the wind, with the film of one on it
 		Burst, // a shell burst on a far ridge (the film of one, Tools/land_burst): thrown up, hangs, gone until its next turn
 		Flash, // a gun's flash on the horizon: a tenth of a second, then nothing until its next turn
 		Glow,  // the fire's light at a column's foot (only as it gets dark)
+		Lies,  // the low smoke that lies about a column's foot: without it the foot ends in a clean cut on the horizon
 	};
 
 	struct Piece
 	{
-		Kind Of = Kind::Smoke;
+		Kind Of = Kind::Burst;
 		double X = 0.0, Y = 0.0, Z = 0.0;    // its foot, field metres
 		double DriftX = 0.0, DriftY = 0.0;   // how far the wind takes it over its life, metres
 		double Rise = 0.0;                   // how high it climbs over its life, metres
@@ -58,6 +59,9 @@ namespace LandFront
 		double Ink[3] = { 0.2, 0.2, 0.2 };   // its colour as a share of the haze's own (a flash's and a glow's: times it)
 		double Alpha = 0.5;                  // what it hides at its thickest, seen from close by
 		double Away = 0.0;                   // metres from the field's middle (they come farthest first)
+		int Stretch = 0;                     // a plume's: which of its Stretches, 0 at the foot
+		double Sway = 0.0, SwayAt = 0.0;     // a plume's: how far it winds to either side at its top, metres, and where in it
+		bool bFlip = false;                  // its picture left for right
 	};
 
 	struct Seen
@@ -74,12 +78,30 @@ namespace LandFront
 	/** A piece at this many seconds of life after the battle opened, for an eye at EyeX, EyeY in a day whose haze lets one see
 	 * Sight metres over the ground. */
 	Seen At(const Piece& P, double Seconds, double EyeX, double EyeY, double Sight);
+	/** One column across, Up of the way from its foot (0) to where nothing is left of it (1): its middle, the way it goes there
+	 * (of length 1), half its width, and how it looks. The same column's stretches meet in the same places. */
+	struct Across
+	{
+		double X = 0.0, Y = 0.0, Z = 0.0;
+		double WayX = 0.0, WayY = 0.0, WayZ = 1.0;
+		double Half = 0.0, Alpha = 0.0, Picture = 0.0, Worn = 0.0;
+	};
+	Across Band(const Piece& P, double Up, double Seconds, double EyeX, double EyeY, double Sight);
+	/** Where its stretch K begins (K from 0 to Stretches): shorter ones at the foot, where it widens the most. */
+	double StretchFrom(int K);
 	/** What the haze leaves of a thing Far metres off that stands Over metres over the ground: at the ground little more than
 	 * of the land there, or it would hang in the sky over a horizon nobody sees; smoke that stands over the thick of the haze
 	 * carries much farther. */
 	double Clear(double Far, double Over, double Sight);
 
-	constexpr double SmokeClimb = 0.85, SmokeSwell = 0.72, SmokeLean = 1.3;
+	constexpr int Stretches = 14;
+	constexpr double PlumeLean = 1.35;  // how a column bends over: the wind has taken it so far as this power of its height
+	constexpr double PlumeStill = 0.5;  // how much of its bends to either side is gone at its top
+	constexpr double PlumeRoot = 0.9, PlumeRooted = 0.07; // what burns is wider than one flame: so much wider at the foot, gone by so much of its height
+	/** The film on a column (Tools/land_plume/plume_shape.h has the same): its pictures, seconds from one to the next, how much
+	 * of a column they show, metres, and half of what they show across at the foot and at the top. */
+	constexpr int PlumePictures = 64;
+	constexpr double PlumeEvery = 1.6, PlumeHigh = 480.0, PlumeFoot = 18.0, PlumeTop = 146.0;
 	constexpr double HazeDeep = 110.0;  // metres over the ground by which the haze's thick lies below
 	constexpr double HazeLow = 1.35, HazeHigh = 0.55; // how thick it lies at the ground and up there: 1 over Sight times it
 	constexpr double BurstFilm = 0.075; // how soon a burst's film runs out: this share of what is left of it a second

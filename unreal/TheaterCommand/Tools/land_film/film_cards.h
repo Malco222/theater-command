@@ -28,6 +28,7 @@ namespace LandFilm
 		Smoke,      // Tools/sea_fire/T_SeaFire.png, lower half: two films (0 to 63, 64 to 127) of a mass of oil smoke, square
 		Burst,      // Tools/land_burst/T_LandBurst.png: two films (0 to 63, 64 to 127) of a shell burst in the ground, square
 		SeaFire,    // Tools/sea_fire/T_SeaFire.png, upper half: 64 pictures of an oil fire's flames, a loop, twice as high as wide
+		Plume,      // Tools/land_plume/T_LandPlume.png: 64 pictures of a standing column of smoke, a loop, twice as high as wide
 	};
 
 	struct Card
@@ -55,6 +56,12 @@ namespace LandFilm
 		double Foot = 0.0;                // the share of its height over which it thins out downward, from its lower edge up (0 not)
 		double NearGone = 0.6, NearWhole = 4.0; // metres from the lens: gone and whole
 		bool bHaze = true;
+
+		// (a piece of a band in place of a card, only of Plume: its corners round from the upper left; at each, how far down the
+		// picture it lies, its Side, Above and Worn and how much it hides. At is its middle.)
+		bool bBand = false;
+		P3 Corner[4];
+		double Down[4] = {}, Sides[4] = {}, Aboves[4] = {}, Worns[4] = {}, Alphas[4] = {};
 	};
 
 	/** What a frame is, told to the hooks. */

@@ -23,6 +23,7 @@ namespace LandVeil
 			P.Worn = static_cast<float>(C.Worn);
 			const double Gain = std::max({ C.Ink[0], C.Ink[1], C.Ink[2], 1e-3 });
 			P.Gain = static_cast<float>(Gain);
+			const float Bright = P.Gain;
 			P.R = Byte(C.Ink[0] / Gain);
 			P.G = Byte(C.Ink[1] / Gain);
 			P.B = Byte(C.Ink[2] / Gain);
@@ -34,6 +35,14 @@ namespace LandVeil
 				P.Z = static_cast<float>(At[K][2]);
 				P.U = static_cast<float>(U[K]);
 				P.V = static_cast<float>(W[K]);
+				if (C.bBand)
+				{
+					P.Side = static_cast<float>(C.Sides[K]);
+					P.Above = static_cast<float>(C.Aboves[K]);
+					P.Worn = static_cast<float>(C.Worns[K]);
+					P.Gain = Bright * static_cast<float>(C.Dims[K]);
+					P.A = Byte(C.Alphas[K]);
+				}
 				Out.push_back(P);
 			}
 		}
@@ -48,8 +57,93 @@ namespace LandVeil
 		}
 	}
 
+	namespace
+	{
+		/** One end of a stretch of a standing column: where its left and right corners stand, and how it looks there. */
+		struct End
+		{
+			double Left[3], Right[3];
+			double Mid[3];
+			double Up, Half, Side, Above, Worn, Alpha, Dim, Picture;
+		};
+
+		End EndOf(const LandFront::Piece& P, int K, double Seconds, const View& V)
+		{
+			End E;
+			E.Up = LandFront::StretchFrom(K);
+			const LandFront::Across Is = LandFront::Band(P, E.Up, Seconds, V.X, V.Y, V.Sight);
+			double D[3] = { Is.X - V.X, Is.Y - V.Y, Is.Z - V.Z };
+			const double Long = std::max(1.0, std::sqrt(D[0] * D[0] + D[1] * D[1] + D[2] * D[2])), Flat = std::max(1e-6, std::sqrt(D[0] * D[0] + D[1] * D[1]));
+			for (double& One : D) One /= Long;
+			// (its right hand lies across the eye's way and its own, or rather mostly that of the column as a whole: turned at every
+			// bend of its own it would fold over itself, wide as it is. At the foot it is level. A little of the level right keeps
+			// it whole where it comes straight at the eye)
+			const double All = std::sqrt(P.DriftX * P.DriftX + P.DriftY * P.DriftY + P.Rise * P.Rise), Leans = std::min(1.0, E.Up / 0.2), Whole = 0.85 / std::max(1.0, All);
+			const double Gx = Leans * (0.15 * Is.WayX + Whole * P.DriftX), Gy = Leans * (0.15 * Is.WayY + Whole * P.DriftY), Gz = 0.15 * Is.WayZ + Whole * P.Rise;
+			const double Level = 0.15 * Long / Flat;
+			double R[3] = { D[1] * Gz - D[2] * Gy + Level * D[1], D[2] * Gx - D[0] * Gz - Level * D[0], D[0] * Gy - D[1] * Gx };
+			const double Wide = std::max(1e-6, std::sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]));
+			for (double& One : R) One /= Wide;
+			// (lit by the sun, and by the sky above it: what of it comes from its right, from along it, and from behind it)
+			const double Lx = 0.75 * V.SunX, Ly = 0.75 * V.SunY, Lz = 0.75 * V.SunZ + 0.25;
+			double Side = std::clamp(Lx * R[0] + Ly * R[1] + Lz * R[2], -1.0, 1.0);
+			E.Above = std::clamp(Lx * Is.WayX + Ly * Is.WayY + Lz * Is.WayZ, 0.0, 1.0);
+			if (const double Sum = std::fabs(Side) + E.Above; Sum > 1.0)
+			{
+				Side /= Sum;
+				E.Above /= Sum;
+			}
+			E.Side = P.bFlip ? -Side : Side;
+			E.Dim = 1.0 - 0.35 * std::max(0.0, V.SunX * D[0] + V.SunY * D[1] + V.SunZ * D[2]);
+			E.Mid[0] = Is.X;
+			E.Mid[1] = Is.Y;
+			E.Mid[2] = Is.Z;
+			for (int A = 0; A < 3; ++A)
+			{
+				E.Left[A] = E.Mid[A] - R[A] * Is.Half;
+				E.Right[A] = E.Mid[A] + R[A] * Is.Half;
+			}
+			E.Half = Is.Half;
+			E.Worn = Is.Worn;
+			E.Alpha = std::min(1.0, Is.Alpha);
+			E.Picture = Is.Picture;
+			return E;
+		}
+
+		/** A stretch of a standing column: a piece of a band that goes where the smoke goes and turns its broad side to the eye. */
+		bool OfPlume(const LandFront::Piece& P, const End& Low, const End& High, Card& Out)
+		{
+			Out = Card();
+			Out.Of = Show::Plume;
+			Out.bBand = true;
+			Out.bFlip = P.bFlip;
+			for (int K = 0; K < 4; ++K)
+			{
+				const End& E = K < 2 ? High : Low;
+				const double(&From)[3] = K == 0 || K == 3 ? E.Left : E.Right;
+				for (int A = 0; A < 3; ++A) Out.At[K][A] = From[A];
+				Out.Spot[K] = PlumeSeat * (1.0 - E.Up);
+				Out.Sides[K] = E.Side;
+				Out.Aboves[K] = E.Above;
+				Out.Worns[K] = E.Worn;
+				Out.Alphas[K] = E.Alpha;
+				Out.Dims[K] = E.Dim;
+			}
+			Out.X = 0.5 * (Low.Mid[0] + High.Mid[0]);
+			Out.Y = 0.5 * (Low.Mid[1] + High.Mid[1]);
+			Out.Z = 0.5 * (Low.Mid[2] + High.Mid[2]);
+			Out.HalfWide = std::max(Low.Half, High.Half);
+			Out.HalfHigh = 0.5 * std::hypot(High.Mid[0] - Low.Mid[0], High.Mid[1] - Low.Mid[1], High.Mid[2] - Low.Mid[2]);
+			Out.Picture = Low.Picture;
+			for (int K = 0; K < 3; ++K) Out.Ink[K] = P.Ink[K];
+			Out.Alpha = std::max(Low.Alpha, High.Alpha);
+			return Out.Alpha > 0.002;
+		}
+	}
+
 	bool OfPiece(const LandFront::Piece& P, double Seconds, const View& V, Card& Out)
 	{
+		if (P.Of == LandFront::Kind::Plume) return OfPlume(P, EndOf(P, P.Stretch, Seconds, V), EndOf(P, P.Stretch + 1, Seconds, V), Out);
 		const LandFront::Seen Is = LandFront::At(P, Seconds, V.X, V.Y, V.Sight);
 		if (!Is.bShown) return false;
 		Out = Card();
@@ -59,7 +153,7 @@ namespace LandVeil
 		Out.HalfWide = Is.HalfWide;
 		Out.HalfHigh = Is.HalfHigh;
 		Out.Roll = P.Roll;
-		Out.Of = P.Of == LandFront::Kind::Burst ? Show::Burst : P.Of == LandFront::Kind::Smoke ? Show::Smoke : Show::Soft;
+		Out.Of = P.Of == LandFront::Kind::Burst ? Show::Burst : Show::Soft;
 		Out.bUpright = P.Of == LandFront::Kind::Burst;
 		Out.Picture = Is.Picture;
 		Out.Worn = Is.Worn;
@@ -103,6 +197,16 @@ namespace LandVeil
 
 	void Corners(const Card& C, const View& V, double (&Out)[4][3], double (&OutU)[4], double (&OutV)[4])
 	{
+		if (C.bBand)
+		{
+			for (int K = 0; K < 4; ++K)
+			{
+				for (int A = 0; A < 3; ++A) Out[K][A] = C.At[K][A];
+				OutU[K] = (K == 1 || K == 2) != C.bFlip ? 1.0 : 0.0;
+				OutV[K] = C.Spot[K];
+			}
+			return;
+		}
 		// (the way to it, its right and its up: the field's x is east, y north, z up)
 		const double Dx = C.X - V.X, Dy = C.Y - V.Y, Dz = C.Z - V.Z, Flat = std::max(1e-6, std::hypot(Dx, Dy)), Long = std::max(1e-6, std::hypot(Flat, Dz));
 		const double Rx = Dy / Flat, Ry = -Dx / Flat;
@@ -131,9 +235,19 @@ namespace LandVeil
 		Out.clear();
 		Out.reserve(4 * Front.size());
 		Card C;
+		End Low{}, High{};
 		for (const LandFront::Piece& P : Front)
 		{
-			if (OfPiece(P, Seconds, V, C)) Put(C, V, Out);
+			bool bShown;
+			if (P.Of == LandFront::Kind::Plume)
+			{
+				// (a column's stretches come one after the other from the foot up: where one ends the next begins)
+				Low = P.Stretch > 0 ? High : EndOf(P, 0, Seconds, V);
+				High = EndOf(P, P.Stretch + 1, Seconds, V);
+				bShown = OfPlume(P, Low, High, C);
+			}
+			else bShown = OfPiece(P, Seconds, V, C);
+			if (bShown) Put(C, V, Out);
 			else Fold(P.X, P.Y, P.Z, Out);
 		}
 	}

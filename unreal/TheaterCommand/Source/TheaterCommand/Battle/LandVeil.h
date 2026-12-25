@@ -20,7 +20,8 @@ namespace LandVeil
 	{
 		Soft = 0,  // a round soft light
 		Smoke = 2, // the lower half of T_SeaFire
-		Burst = 6  // T_LandBurst
+		Burst = 6, // T_LandBurst
+		Plume = 12 // T_LandPlume, a standing column of smoke (this paint's own; the kit has none)
 	};
 
 	struct Card
@@ -34,6 +35,12 @@ namespace LandVeil
 		double Side = 0.0, Above = 0.5;   // the light on its picture, from the right (1) or the left (-1), and from above
 		double Ink[3] = { 0.0, 0.0, 0.0 }; // shares of the haze's light
 		double Alpha = 0.0;
+		// (a stretch of a standing column is no card but a piece of a band: its corners round from the upper left, the light, the
+		// wear and what it hides at each)
+		bool bBand = false;
+		double At[4][3] = {};
+		double Spot[4] = {};              // how far down the picture each corner lies
+		double Sides[4] = {}, Aboves[4] = {}, Worns[4] = {}, Alphas[4] = {}, Dims[4] = { 1.0, 1.0, 1.0, 1.0 };
 	};
 
 	/** An eye in a day: how far one sees over the ground, and the way to the sun. */
@@ -50,6 +57,12 @@ namespace LandVeil
 	constexpr double OpenLeast = 0.35;           // what is left of the second in its deepest shade
 	constexpr double Contact = 12.0;             // metres over which it thins out before the ground or a hull behind it
 	constexpr double BurstFoot = 0.34;           // the share of a burst's height over which it is lost in its own dust below
+	constexpr double PlumeSeat = 0.972; // how far down its picture a column's foot lies: under that is the burning floor itself
+	/** How far a column's smoke climbs from one of its film's pictures to the next, as a share of the picture's height, at the
+	 * foot and at the top (as Tools/land_plume/sheet.py measures it, by the square of the way down): each of the two pictures
+	 * that are mixed is read as much farther down or up, so the smoke rolls on between them and does not fade from the one to
+	 * the other. */
+	constexpr double ClimbFoot = 0.008, ClimbTop = 0.003;
 	/** An ink that comes out as the haze itself, where Side and Above are 0. */
 	constexpr double AsHaze = 1.0 / (Lamp + Open);
 

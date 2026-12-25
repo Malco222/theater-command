@@ -32,7 +32,7 @@ namespace LandFilm
 			C.bUpright = Is.bUpright;
 			C.Roll = Is.Roll;
 			C.bFlip = Is.bFlip;
-			C.Of = Is.Of == LandVeil::Show::Smoke ? Sheet::Smoke : Is.Of == LandVeil::Show::Burst ? Sheet::Burst : Sheet::Puff;
+			C.Of = Is.Of == LandVeil::Show::Plume ? Sheet::Plume : Is.Of == LandVeil::Show::Smoke ? Sheet::Smoke : Is.Of == LandVeil::Show::Burst ? Sheet::Burst : Sheet::Puff;
 			C.Picture = Is.Picture;
 			C.Side = Is.Side;
 			C.Above = Is.Above;
@@ -45,8 +45,19 @@ namespace LandFilm
 			C.Foot = Is.Of == LandVeil::Show::Burst ? LandVeil::BurstFoot : 0.0;
 			C.NearGone = 0.6;
 			C.NearWhole = 4.0;
+			C.bBand = Is.bBand;
+			for (int K = 0; K < 4 && Is.bBand; ++K)
+			{
+				C.Corner[K] = { Is.At[K][0], Is.At[K][1], Is.At[K][2] };
+				C.Down[K] = Is.Spot[K];
+				C.Sides[K] = Is.Sides[K];
+				C.Aboves[K] = Is.Aboves[K];
+				C.Worns[K] = Is.Worns[K];
+				C.Alphas[K] = Is.Alphas[K];
+			}
 			const P3 Ink{ Is.Ink[0] * M.Haze.X, Is.Ink[1] * M.Haze.Y, Is.Ink[2] * M.Haze.Z };
-			const double Lamp = Is.Of == LandVeil::Show::Soft ? 1.0 : LandVeil::Lamp, Open = Is.Of == LandVeil::Show::Soft ? 0.0 : LandVeil::Open;
+			const double Dim = Is.bBand ? 0.25 * (Is.Dims[0] + Is.Dims[1] + Is.Dims[2] + Is.Dims[3]) : 1.0; // (a stretch's four are much alike)
+			const double Lamp = Is.Of == LandVeil::Show::Soft ? 1.0 : Dim * LandVeil::Lamp, Open = Is.Of == LandVeil::Show::Soft ? 0.0 : Dim * LandVeil::Open;
 			C.Paint = { Lamp * Ink.X, Lamp * Ink.Y, Lamp * Ink.Z };
 			C.InShade = { Open * Ink.X, Open * Ink.Y, Open * Ink.Z };
 			return C;
