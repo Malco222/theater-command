@@ -384,6 +384,7 @@ export function keepsFrom(g: Game, s: ShoreWord): string {
     case 'air': return 'Their fighters hold the sky over the beach.';
     case 'risk': return `The crossing is too dangerous yet${sea ? `, above all ${seaWhere(sea)}` : ''}: ${s.risk ?? 0} in 100 that my ships are caught.`;
     case 'cut': return 'They could close the sea behind my men, and starve them out.';
+    case 'guard': return 'My men there guard an island we took. They stay until others relieve them.';
     default: return 'My staff has not found its day yet.';
   }
 }
@@ -411,7 +412,7 @@ const turnedTo = (g: Game, nat: string): string | undefined => [nat, `${nat}:o`]
 /** How a landing an ally has promised stands today, in a line for the book of promises. */
 export function landingNow(g: Game, v: Pledge): string {
   if (v.met) return v.lost ? `It landed at ${at(g, v.at!)}, and was thrown back.` : `It landed at ${at(g, v.at!)}.`;
-  if (v.named) { const w = shoreNow(g, v.by, v.at!); return w ? `${w.n} corps ${w.n === 1 ? 'stands' : 'stand'} ready at ${at(g, w.quay)}. It says: "${keepsFrom(g, w)}"` : 'It has no force within reach of it just now.'; }
+  if (v.named) { const w = shoreNow(g, v.by, v.at!); return w ? `${w.n} corps ${w.no === 'guard' ? 'could sail for it from' : w.n === 1 ? 'stands ready at' : 'stand ready at'} ${at(g, w.quay)}. It says: "${keepsFrom(g, w)}"` : 'It has no force within reach of it just now.'; }
   const s = landingOf(g, v.by, v.enemy!);
   if (!s) { const e = turnedTo(g, v.by); return e ? `Its landing force has turned on ${The(g, e)}.` : 'Its landing force has gone from the coast.'; }
   if (s.ashore !== undefined) return `Its men are ashore at ${at(g, s.ashore)}.`;
@@ -535,13 +536,15 @@ function askedShore(g: Game, nat: string, x: PledgeTerm, out: Weighed, running: 
   if (hopAims(g, nat).some((a) => a.to.id === r.id)) out.gets.push({ t: 'Its staff means to land there anyway', v: M.land.plan, say: 'My staff has been planning it.' });
   if (push > 0.1) out.gets.push({ t: `Pushes ${The(g, foe)} back from its own line`, v: push * 1.5, say: `It draws ${The(g, foe)} off my own line.` });
   out.gives.push({ t: 'Men lost on the beaches', v: S.blood + S.share * Math.min(1, (s?.n ?? 1) / Math.max(1, R.corps)), say: 'A landing costs more men than any battle on land.' });
-  if (s && !running && s.no !== 'lift' && s.no !== 'other') out.gives.push({ t: s.no === 'air' ? 'Enemy fighters over the beach' : s.no === 'cut' ? 'It could be cut off there' : 'A dangerous crossing', v: S.trouble, say: keepsFrom(g, s) });
+  if (s && !running && s.no !== 'lift' && s.no !== 'guard' && s.no !== 'other') out.gives.push({ t: s.no === 'air' ? 'Enemy fighters over the beach' : s.no === 'cut' ? 'It could be cut off there' : 'A dangerous crossing', v: S.trouble, say: keepsFrom(g, s) });
   if (R.fear > 0.05) out.gives.push({ t: 'Fewer troops to guard its own land', v: R.fear * M.cost.fear, say: 'The enemy stands on my own land. I need my men there.' });
   const W = running ? undefined : shoresFor(g, nat, 1)[0];
   if (W !== undefined && W !== r.id) {
     const miss = (worthTo(g, nat, g.regions[W]) * S.worth - v) * S.wish;
     if (miss > 0.2) out.gives.push({ t: `Gives up ${at(g, W)}, which it wants more`, v: miss, say: `I would sooner go for ${at(g, W)}.` });
   }
+  // (Told while the shore was promised, and read once more after that promise has ended.)
+  if (s && !running && s.no === 'guard') { out.later = 1; out.stop = `My men at ${at(g, s.quay)} guard an island we took. Ask me again once others have relieved them.`; }
   if (s && !running && shutOff(s)) {
     out.later = 1;
     out.stop = `${s.no === 'air' ? `Their fighters hold the sky over ${where}. Win it` : `${keepsFrom(g, s)} Drive it off`}, and ask me again: ${s.n} corps of mine ${s.n === 1 ? 'lies' : 'lie'} ready at ${at(g, s.quay)}.`;
@@ -658,6 +661,7 @@ function clears(g: Game, s: ShoreWord): string {
     case 'air': return 'Enemy fighters hold the sky there. It sails once the sky is won.';
     case 'risk': return `The crossing is too dangerous yet${sea ? `, above all ${seaWhere(sea)}` : ''}. It sails once it is safer.`;
     case 'cut': return 'The enemy could cut its men off there. It sails once the sea behind them is safe.';
+    case 'guard': return `Its men at ${at(g, s.quay)} guard an island they took. It sails once others relieve them.`;
     default: return 'Its force stands ready, but its staff has not found its day.';
   }
 }
@@ -1108,7 +1112,7 @@ export function judge(g: Game): void {
 
 /** Why a landing never came though the ally stood by its promise: what its staff noted of it last. */
 function whyNoLanding(g: Game, v: Pledge): string {
-  if (v.named) { const w = shoreNow(g, v.by, v.at!); return w ? `Its force lay ready at ${at(g, w.quay)}. It says: "${keepsFrom(g, w)}"` : `It had no force left within reach of ${at(g, v.at!)}.`; }
+  if (v.named) { const w = shoreNow(g, v.by, v.at!); return w ? `Its ${w.no === 'guard' ? 'men stayed' : 'force lay ready'} at ${at(g, w.quay)}. It says: "${keepsFrom(g, w)}"` : `It had no force left within reach of ${at(g, v.at!)}.`; }
   const s = landingOf(g, v.by, v.enemy!);
   if (!s) { const e = turnedTo(g, v.by); return e ? `It turned its landing force on ${The(g, e)} instead.` : 'It has sent its landing force elsewhere.'; }
   if (s.ashore !== undefined) return `Its men at ${at(g, s.ashore)} needed every ship.`;
