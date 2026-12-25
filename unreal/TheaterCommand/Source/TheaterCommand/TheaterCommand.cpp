@@ -6,6 +6,7 @@
 #include "Release2Ship.h"
 #include "Look/WholeLook.h"
 #include "Campaign/LayoutWatch.h"
+#include "Campaign/PicturesAhead.h"
 
 DEFINE_LOG_CATEGORY(LogTheater);
 
@@ -45,10 +46,13 @@ public:
 		WholeLook::Start();
 		// (a test run's -TheaterLayoutWatch: every change of the screen weighed for lines that jump; Campaign/LayoutWatch.h)
 		LayoutWatch::Start();
+		// (an update's last launch, -TheaterPicturesAhead: every picture of the project made ready once; Campaign/PicturesAhead.h)
+		PicturesAhead::Start();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		PicturesAhead::Stop();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
 	}

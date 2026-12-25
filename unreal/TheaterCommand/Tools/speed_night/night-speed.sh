@@ -114,6 +114,12 @@
 #                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
 #                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
 #                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
+#   speed-pictures   4 min  BY NAME ONLY (25 Dec), THE LAST STEP OF AN UPDATE MORE THAN A TEST: every picture of the project made ready for this
+#                            Mac's chip once (-TheaterPicturesAhead; Campaign/PicturesAhead.h), so that no plane or tank is met for the first
+#                            time in a battle: the first Wellington stood the picture for 4.3 s on 24 December, the first LeO 451 for 2.6 s.
+#                            The launch loads one after another, says how many had to be made and quits by itself; a second launch says whether
+#                            they were kept (it should make none). It leaves 1.5 GB of the disk alone. First time some minutes, after an
+#                            update as long as its new pictures take. Only in a game that knows the word
 #   speed-wired-nor   7 min  WHAT STUTTERS NORMANDY ON A WARM MAC, THE CHIP'S HEAT OR THE MAC'S MEMORY: Normandy's live battle as built,
 #                            unbilled, nothing set, and beside it wiredwatch.py notes the Mac's memory five times a second and the graphics
 #                            driver's own counts every 0.4 s (vm_stat, ioreg, sysctl iogpu once: all three only read, none needs a right
@@ -749,6 +755,11 @@ groundstop() { local n="$1" b way i=0 c=0 r ways="0 3 2 1 0" told=(); b="$(dirna
 groundstop_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/groundstop/ground-stop.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundstop/"; cp "$D/shots/$n/steps.jsonl" "$O/groundstop/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundstop/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# every picture of the project made ready once, and a second launch that should find them all kept (-TheaterPicturesAhead)
+pictures() { local n="$1" i c=0 r; for i in 1 2; do [ $i = 2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-2: no time left, not flown"; break; }
+    fly "$D/tool/timed.sh" "$n-$i" $([ $i = 1 ] && echo 900 || echo 400) plain -TheaterPicturesAhead; r=$?; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n-$i.log" ] || return 1
+    grep -a "Pictures ahead: .* ready in " "$D/logs/$n-$i.log" | clean | cut -c1-260; echo "    $n-$i: the engine says it built $(grep -a -c "LogTexture: .*Building texture" "$D/logs/$n-$i.log")"
+    [ $i = 1 ] && grep -a -E "Pictures ahead: .* took [0-9]+ ms" "$D/logs/$n-$i.log" | sed -E 's/.*Pictures ahead: //' | sort -t' ' -k3 -n -r | head -8 | sed 's/^/      /'; done; return $c; }
 # a land battle in Brian's own window: run.sh's "plain" words in place of "take" (no window asked for, not unattended, his own options and war files, which run.sh
 # checks are left as they were). The walk is pressed in code and the game quits itself when it is done ("the walk done ... the game quits"). The test window's
 # flight of the same battle is the wired piece's, looked for among this night's logs, and set beside it by ownside.py
@@ -973,6 +984,7 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$MONTHS/month-wait.steps.txt" ]; then out "$n" "no month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" monthwait "$n" -TheaterWorldMoves; fi;;
   speed-openwar) if ! has "tc.Speed.LandQuick" Campaign/CampaignMapActor.cpp || ! has "tc.Speed.PressAside" Campaign/CampaignPlayerController.cpp; then out "$n" "this game has not the whole-game thread's five switches yet (87a8458f8 not built in)"
     elif [ ! -e "$OPENWAR/open-war.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no open_war and month_wait folders beside this script or in $T/speed_night"; else once "$NOW$n" openwar "$n"; fi;;
+  speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
   speed-monthwait) if [ -e "$MONTHS/month-wait.steps.txt" ]; then once "$NOW$n" monthwait "$n"; else out "$n" "no month_wait folder beside this script or in $T/speed_night"; fi;;
