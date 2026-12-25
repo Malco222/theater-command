@@ -776,6 +776,18 @@ namespace AirShow
 		int Meetings = 0;                  // ways down laid to run into a bomber the battle says was struck
 		int MeetingsMet = 0;               // and seen to: the two airframes touching as she is lost
 		int MeetingsByFighters = 0;        // of those met, by a fighter going down
+		/** Each of those met: how fast the one came past the other, metres a second; what they had between them to tear with,
+		 * megajoules; where they first touched (metres ahead and right of her middle); how far each part of hers was torn as her
+		 * loss was shown (starboard wing, port wing, fuselage behind the wing, at it, ahead of it; 1 all the way); what she lost
+		 * ("wing", "cut", "body"), and on which side. */
+		struct Blow
+		{
+			int By = 0, Her = 0;
+			bool bFighter = false, bPiece = false;
+			double Speed = 0.0, Has = 0.0, X = 0.0, Y = 0.0, Torn[5] = {}, Side = 0.0, After = 0.0;
+			std::string Lost;
+		};
+		std::vector<Blow> Blows;
 		int StruckUnmet = 0;               // bombers the battle says were struck, lost with nothing seen to touch them
 		double MeetApart = 0.0;            // the farthest apart two airframes were as they met, metres (skin to skin)
 		double MeetPull = 0.0;             // the hardest a way down was bent to meet one, m/s2
@@ -793,6 +805,8 @@ namespace AirShow
 	{
 		double Foot = 0.0, Hide = 0.0;
 	};
+
+	struct Hulk; // (AirShowCrash.inl: an aircraft as what another tears through)
 
 	class Show
 	{
@@ -1830,6 +1844,8 @@ namespace AirShow
 		{
 			int Faller = 0, Victim = 0, Box = -1, Piece = 0;
 			double At = 0.0, In = 0.0, Pull = 0.0; // (when, air time; how long after it was laid; how hard its way is bent)
+			double Across = 0.0;                   // (how fast it would cut across her fuselage then, metres a second)
+			bool bClean = false;                   // (a fighter's: its way ends in her fuselage, nothing of her wing before it)
 			double Clock = 0.0;                    // (how long since it was laid, by its own steps)
 			Vec Aim;
 			std::vector<Vec> Way; // (its way down as it was laid, WayStep apart)
@@ -1838,6 +1854,16 @@ namespace AirShow
 			// (where the two were a step ago, for a blow between two steps)
 			Vec WasF, WasV;
 			bool bWas = false;
+			// (touching, Grind: one going through the other; for how long, and how long since they last touched or drew nearer; how far through
+			// each part of either is torn, by AirShowCrash.inl's zones, the falling one's first, 1 all the way; which have gone; what
+			// she has been given of the other's way; and the nearest they came, for a blow that tears nothing)
+			bool bIn = false;
+			double InT = 0.0, Out = 0.0, Gap = 1e9, Torn[2][5] = {};
+			int Off[2] = { 0, 0 };
+			Vec Blow, NearWhere, First; // (First: where, about her middle, her own axes)
+			double Hard = 0.0, Has = 0.0; // (as they touched: how fast, m/s, and with how much, joules)
+			double Nearest = 1e9, NearAt = 0.25;
+			int NearZone = 4;
 			// (a piece: how far it has been moved over from the way it was laid on, and how fast it goes over)
 			Vec Over, OverVel;
 		};
@@ -2394,8 +2420,9 @@ namespace AirShow
 		 * it, without what pushes it aside, down to 40 m over the ground. */
 		std::vector<Vec> FallPath(const Craft& F, double Step, int N) const;
 		/** The bomber of box Box that F, on Way (FallPath, WayStep apart) from now, comes nearest to meeting no sooner than
-		 * Soonest air seconds on: laid in M, and how hard its way must be bent for it (m/s2; 1e9 none). */
-		double EasiestMeeting(const Craft& F, const std::vector<Vec>& Way, int Box, double Soonest, Meeting& M) const;
+		 * Soonest air seconds on: laid in M, and how hard its way must be bent for it (m/s2; 1e9 none).
+		 * bLay: M is to be flown; a fighter's then is laid where it comes at her fuselage before her wing, if one is. */
+		double EasiestMeeting(const Craft& F, const std::vector<Vec>& Way, int Box, double Soonest, Meeting& M, bool bLay = false) const;
 		/** C as it would be were the loss E its own, for EasiestMeeting before anyone is picked to fall. */
 		Craft AsFalling(const Craft& C, const Event& E) const;
 		/** How hard C's way would have to be bent, were it to go down by loss E Lead air seconds on, for it to meet a bomber of
@@ -2420,7 +2447,19 @@ namespace AirShow
 		void BendToMeet(Craft& C, double Dt);
 		/** After each step: the biggest piece of one blown apart bent to its meeting, and whoever touches, met. */
 		void MeetNow(double Dt);
-		void Meet(int Fid, const Vec& Where);
+		/** Two that touch going through one another for Dt: what gives on each, by what they weigh, how fast the one goes past
+		 * the other and how strong the parts are that meet; her loss shown as the first of hers goes. */
+		void Grind(int Fid, Meeting& M, double Dt);
+		/** The biggest piece of one blown apart strikes her: the same sum at once. */
+		void MeetPiece(int Fid, Meeting& M, const Thing& P, const Vec& Where);
+		/** Her loss shown: by which part of her went (a wing, parting at a share At of her span; her fuselage; nothing). */
+		bool LoseHer(int Fid, Meeting& M, int Zone_, double At, const Vec& Where, const Vec& Blow);
+		/** A wing or the tail torn off one that is going down. */
+		void TearOff(Craft& C, int Zone_, double At, const Vec& V, const Vec& Where);
+		void Scraps(const Craft& Of, const Vec& Where, const Vec& Way, int N);
+		/** How one going down moves, with what pushes it about. */
+		Vec FallVelocity(const Craft& C) const;
+		Hulk HulkAs(const Craft& C) const;
 		/** Another bomber of the box found for one whose own is gone; false where there is none. */
 		bool LayAgain(Meeting& M, const Craft& C);
 		static constexpr double WayStep = 0.1, WatchStep = 0.25;
@@ -2620,7 +2659,7 @@ namespace AirShow
 		bool FlyMan(Thing& T, double Dt);
 		void StartFall(Craft& C, const Event& E);
 		/** A falling aircraft blown apart: the flash, the pieces, the model gone (explode, or a burning one's boom). */
-		void BlowApart(Craft& C, bool bFireball);
+		void BlowApart(Craft& C, bool bFireball, int Most = 6);
 		/** A piece of a lost aircraft, falling or fluttering on its own, its trail if it has one. */
 		void Piece(const Craft& C, int Slot, const Vec& At, const Vec& Vel, double Size, double Flutter, const char* Trail, double Life = 400.0);
 		/** A hit survived (air:hit), and a straggler's fire put out (air:fireout). */

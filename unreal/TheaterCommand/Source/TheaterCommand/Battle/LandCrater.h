@@ -549,6 +549,14 @@ namespace LandCrater
 		/** What lies at a strip's points across her, in half widths of her track: its rim, the lip she pushed up, the floor's
 		 * edge. */
 		static constexpr double PrintRim = 2.3, PrintLip = 1.24, PrintFloor = 0.97;
+		/** What her track throws up beside it lies behind her, not beside the track she stands on: a print's lip and its loose
+		 * clods are LipLeast of their width at the newest end, under her, begin to widen LipFrom of the way back to the end of
+		 * her track on the ground, and are whole LipOver metres past it (the Mac's pictures of 25 December: heaped snow, cut
+		 * off square, over the lower half of a tank's own track). A mark's first end and its last keep the narrow one, so it
+		 * runs out where it used to stop at a straight line. */
+		static constexpr double LipLeast = 0.1, LipFrom = 0.6, LipOver = 0.8;
+		/** Where she stops and turns on the spot, how far her mark runs on under her, of half her track's length. */
+		static constexpr double RunOn = 0.6;
 		/** A strip's points across her way at each of its two ends, laid left to right an end at a time (the checks read
 		 * them so): the outer edge (the ground's own colour), the feathered band, the pressed strip's two, the band, the
 		 * edge. */
@@ -608,10 +616,11 @@ namespace LandCrater
 		/**
 		 * Vehicle V now: the middles of her two tracks on the ground (field metres; left, right), each track's width. A
 		 * piece of each track is laid once she has driven Step from the last; the first call only marks where she is.
-		 * HerPrint: whose track it is (PrintOf), drawn with bPrints.
+		 * HerPrint: whose track it is (PrintOf), drawn with bPrints. Behind: how far behind those middles her tracks leave the
+		 * ground, metres (LipFrom).
 		 * Returns whether anything was laid.
 		 */
-		bool Drive(int V, double LX, double LY, double RX, double RY, double Width, int HerPrint = Tyre);
+		bool Drive(int V, double LX, double LY, double RX, double RY, double Width, int HerPrint = Tyre, double Behind = 0.5 * TrackLong);
 		/** Vehicle V's marks start afresh at her next Drive (she was seen to jump: a seek, or she left the field). */
 		void Lift(int V);
 		/** The sections a piece was laid in since the last call (each to be sent to its patch's mesh again, whole). */
@@ -643,6 +652,11 @@ namespace LandCrater
 		static constexpr double OldStep = 2.4;
 		/** Where the ground is cut (Field::InCut): no mark is laid across it. */
 		std::function<bool(double X, double Y)> DugAt;
+		/** The ground as it is drawn (LandField::Ground::DrawnZ): in a hollow its flat triangles, some 4 m wide, lie a few
+		 * centimetres over the smooth height, and a mark laid by that alone was gone under them a stride at a time. Asked
+		 * once for a strip's end. (Farther up than HollowMost it is no hollow: a sunken lane's floor.) None: not asked. */
+		HeightFn Drawn;
+		static constexpr double HollowMost = 0.12;
 		/** The drawn ground's normal, each strip lit by it (none: the slope of the height across the ground's spacing). */
 		UpFn Lit;
 		/** The snow lying on the field (LandField::Ground::SnowLying, 0 to 1). From a half up, a track over white snow is
@@ -665,12 +679,29 @@ namespace LandCrater
 			double Along = 0.0, Link = 1.0;
 		};
 		static constexpr uint8_t NoMark = 255;
+		/** One end of a laid print whose lip still widens (LipFrom): the first of its points in its section, where it lies and
+		 * which way her left is there, how far she had driven when her middle stood on it, which of her strips it is (the
+		 * corn between her tracks, the left track's, the right's), and whether it is that strip's far end. */
+		struct LipEnd
+		{
+			Place In;
+			uint32_t Turns = 0, First = 0;
+			StripInk Ink;
+			double X = 0.0, Y = 0.0, NX = 0.0, NY = 0.0, At = 0.0, Hollow = 0.0;
+			int Which = 0;
+			bool bFar = false;
+		};
 		struct Last
 		{
 			bool bOn = false;
 			double LX = 0.0, LY = 0.0, RX = 0.0, RY = 0.0;
 			/** How many links of her left track, her right one and her middle have gone by, round each Wrap. */
 			double Gone[3] = { 0.0, 0.0, 0.0 };
+			/** With bPrints: how far she has driven, metres, which of her strips ran on her last piece, whether she backed there,
+			 * and the ends whose lip still widens. */
+			double Driven = 0.0;
+			bool bRan[3] = { false, false, false }, bAstern = false;
+			std::vector<LipEnd> Lips;
 			/** Her last piece while it may still be drawn out: where it lies, its strips, what it lies on, its start, and the
 			 * places she has passed on it, with the ground's height there. */
 			bool bOpen = false;
@@ -708,11 +739,24 @@ namespace LandCrater
 		 * feathering to the ground (each end its own, by its place and Salt); Paint at its middle, mottled; Lift metres
 		 * over the ground, lit as the ground is. Rim: the feathered band raised that much more (a trough's heaped rims);
 		 * BandGround: the band that share the ground's colour (less than 0: a share by its place, 0.35 to 0.65). HullA,
-		 * HullB: which way her width lies at each end (x, y; none: straight across the strip). Into the mesh. */
-		void Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, const StripInk& Ink, const double* HullA = nullptr, const double* HullB = nullptr) const;
+		 * HullB: which way her width lies at each end (x, y; none: straight across the strip). LipA, LipB: how much of a
+		 * print's lip lies at each end (LipFrom). Into the mesh. */
+		void Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, const StripInk& Ink, const double* HullA = nullptr, const double* HullB = nullptr, double LipA = 1.0, double LipB = 1.0) const;
 		/** One end of a strip, at (CX, CY), (NX, NY) her left, Along links down her track: its points laid anew, or, given the first of them, laid again
-		 * where they are now to lie. Returns the first of them. */
-		uint32_t StripEnd(LandField::Mesh& Out, double CX, double CY, double NX, double NY, const StripInk& Ink, double Along, bool bAgain) const;
+		 * where they are now to lie; Lip: how much of a print's lip lies there. Returns the first of them. */
+		uint32_t StripEnd(LandField::Mesh& Out, double CX, double CY, double NX, double NY, const StripInk& Ink, double Along, bool bAgain, double Lip = 1.0) const;
+		/** How far a point across a print lies from its middle, left above 0 (K: 0 to StripAcross - 1), with this much of its lip. */
+		static double PrintAcross(const StripInk& Ink, int K, double Lip);
+		/** How high it lies over the ground there. Heaped: how much of the snow a lip can heap lies there (SnowOn). */
+		static double PrintUp(const StripInk& Ink, int K, double X, double Y, double Lip, double Heaped);
+		/** How thick the snow lies on a snowy field's ground of this paint, 0 to 1: LandTrackInk.inl's own reading. */
+		static double SnowOn(const Rgb8& Paint);
+		/** How far the drawn ground lies over the smooth height here (Drawn). */
+		double HollowAt(double X, double Y) const;
+		/** How much of the lip lies at an end that her middle passed this far back. */
+		static double LipAt(double Past, double Behind);
+		/** Her prints' ends widened to what she has now driven, those that are whole let go (bAll: all of them whole). */
+		void Widen(Last& L, double Behind, bool bAll);
 		/** Her last piece drawn out to where she is now, if it may be (Fine): straight on, over ground of the same kind that
 		 * the longer strip still lies on. Whether it was. */
 		bool DrawOut(Last& L, double LX, double LY, double RX, double RY, double LZ, double RZ, Under Mid, const Under Of[2]);

@@ -77,6 +77,14 @@ int main(int Count, char** Words)
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
+		// (the film critic's A7, 25 December 2026: a carrier lost to fire floats upright under her flames to the battle's end,
+		// and the plate said "sunk: 1" over her. She is ablaze; "sunk" is kept for the ends that go under)
+		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1, false, 1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 2, ablaze: 1", "a ship that burns out is not told as sunk");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, false, 1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, ablaze: 1", "the one ship lost is ablaze: no word of a sinking");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, false, 5);
+		Check(At.Why.find("sunk") == std::string::npos && At.Why.find("ablaze: 1") != std::string::npos, "never more ablaze than lost");
 		// (what the bombs did still to be seen: said so, and no more)
 		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 0, "Japanese", false, 0, 0, -1, true);
 		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");

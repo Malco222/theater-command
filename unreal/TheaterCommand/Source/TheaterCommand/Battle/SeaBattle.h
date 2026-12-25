@@ -332,6 +332,7 @@ private:
 	// plume a funnel, 1 one plume) and when they were chosen.
 	TSet<int32> Laid;
 	TMap<int32, double> DrawnLong; // (her model's length as the stage fitted it, metres: her stern for the wake)
+	TMap<int32, double> DrawnRake; // (how far behind the tip of her deck her model's stem meets the water, metres: where her bow wave begins)
 	TMap<int32, FVector> Falling;
 	TSet<int32> FireTrails, FunnelTrails;
 	TMap<int32, uint8> FunnelsChosen;
@@ -569,6 +570,13 @@ private:
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */
 	void TickRealSea();
+	/** The foam that the columns of water left in it and that is still there (the effects kit's SetSeaTakesFoam): the oldest first,
+	 * at most MostSeaScars, and none so small that it would not be seen. TakeSeaScars: what fell since the last frame. */
+	std::vector<FleetWake::Scar> SeaScars;
+	int32 SeaScarsTold = 0; // (how many there have been: each one's own number)
+	static constexpr size_t MostSeaScars = 256;
+	static constexpr double LeastSeaScar = 1.5; // (metres of reach)
+	void TakeSeaScars(bool bPaints);
 	/** What the ships do to the water now, for the real water's pictures of it. */
 	void LayRealSea();
 	/** Of that, the ships' ways through it and the torpedoes' tracks (LayRealSea, LayFoam). */

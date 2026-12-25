@@ -1785,6 +1785,10 @@ private:
 	 * being near costs her draws alone; and the keys of those of them drawn close to this frame, in order, the nearest of
 	 * each lot (AirNearest::Take, before the frame's aircraft are drawn). */
 	bool NearShared(const FPlaneMade& Made) const;
+	/** How far off she is for that: as far as she looks through the eye's lens where her meshes are shared, else as she is
+	 * (AirNearest::Seen); and how much this frame's lens enlarges, 1 with -TheaterAirNoNearLens. */
+	double NearAway(const FPlaneMade& Made, double Away) const;
+	double NearLens = 1.0;
 	void NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt);
 	std::vector<int> NearKeys;
 	bool bNearRoomSaid = false;

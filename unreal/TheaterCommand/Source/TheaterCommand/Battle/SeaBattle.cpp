@@ -82,6 +82,7 @@
 #include "UnrealClient.h"
 #include "Widgets/Layout/SDPIScaler.h"
 
+#include <algorithm>
 #include <cctype>
 #include <map>
 #include <set>
@@ -3489,6 +3490,17 @@ void ASeaBattle::LayAndSteer()
 			if (Stage->ShipLie(Ship.Key, Long, Bow, bHarbour))
 			{
 				DrawnLong.Add(Ship.Key, Long);
+				// (her model tells where her stem meets the water; the tip of her deck stands 2 to 11 metres ahead of that)
+				FVector StemWorld = FVector::ZeroVector, StemWay = FVector::ZeroVector;
+				if (Stage->SocketAt(Ship.Key, TEXT("wake.bow"), StemWorld, StemWay))
+				{
+					const FVector StemAt = BoardOf(StemWorld);
+					const double Rake = 0.5 * Long - FVector2D::DotProduct(FVector2D(StemAt.X, StemAt.Y) - At, SeaParts::Ahead(Ship.Heading));
+					if (Rake > 0.0 && Rake < 0.08 * Long)
+					{
+						DrawnRake.Add(Ship.Key, Rake);
+					}
+				}
 			}
 		}
 		// A boat (ruling 241) drawn as far under as the show has her dived. D1 hook (convoy looks): the submarine scene's
@@ -4930,6 +4942,8 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 {
 	RealSea.Reset();
 	SeaFires.Reset();
+	SeaScars.clear();
+	SeaScarsTold = 0;
 	bMarksPutAway = false;
 	if (!bRealWater || !Stage || !State.IsValid())
 	{
@@ -5036,6 +5050,7 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 			const FVector2D Bow = Ahead(Ship->Heading);
 			Her.Long = FMath::Max(DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long, 10.0);
 			Her.Beam = FMath::Max(Ship->Beam, 3.0);
+			Her.Rake = DrawnRake.Contains(It.Key()) ? DrawnRake[It.Key()] : -1.0;
 			Her.X = Ship->At.X;
 			Her.Y = Ship->At.Y;
 			Her.AheadX = Bow.X;
@@ -5263,6 +5278,42 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	}
 }
 
+void ASeaBattle::TakeSeaScars(bool bPaints)
+{
+	if (!Effects)
+	{
+		return;
+	}
+	const double Now = State->BattleT;
+	SeaScars.erase(std::remove_if(SeaScars.begin(), SeaScars.end(), [Now](const FleetWake::Scar& Is) { return Now >= Is.Ends(); }), SeaScars.end());
+	TArray<FBattleEffects::FFoamLeft> Fell;
+	if (Effects->TakeSeaFoam(Fell))
+	{
+		for (const FBattleEffects::FFoamLeft& Is : Fell)
+		{
+			if (Is.Reach < LeastSeaScar)
+			{
+				continue;
+			}
+			const FVector At = BoardOf(Is.At);
+			FleetWake::Scar& Made = SeaScars.emplace_back();
+			Made.X = At.X;
+			Made.Y = At.Y;
+			Made.T = Is.Born;
+			Made.Reach = Is.Reach;
+			Made.Down = Is.Down;
+			Made.Lasts = Is.Lasts;
+			Made.bBoil = Is.bBoil;
+			Made.Seed = SeaScarsTold++;
+		}
+		if (SeaScars.size() > MostSeaScars)
+		{
+			SeaScars.erase(SeaScars.begin(), SeaScars.end() - static_cast<std::ptrdiff_t>(MostSeaScars));
+		}
+	}
+	Effects->SetSeaTakesFoam(bPaints); // (after the taking: switched off, the kit forgets what it was not asked for)
+}
+
 void ASeaBattle::LayRealSea()
 {
 	using namespace SeaParts;
@@ -5284,17 +5335,12 @@ void ASeaBattle::LayRealSea()
 		Made.Seed = Key;
 		return Made;
 	};
-	// The oil: every slick where a ship went down, down the wind, and a smaller one under the oil that burns round a ship.
-	for (const SeaShow::SlickOut& Oil : S.Show.Slicks())
-	{
-		if (Oil.Dark > 0.01 && Oil.Long >= 1.0)
-		{
-			FleetWake::Patch& Made = Patch(FVector2D(Oil.At.X, Oil.At.Y), FVector2D(FMath::Sin(Oil.Heading), FMath::Cos(Oil.Heading)), 0.5 * Oil.Long, 0.5 * FMath::Max(Oil.Wide, 1.0), Oil.Key * 7 + 1);
-			Made.Oil = FMath::Clamp(Oil.Dark, 0.0, 1.0);
-			Made.Smooth = 0.9 * Made.Oil;
-			Made.Ragged = 0.4;
-		}
-	}
+	// The oil: the trails out of the ships' holes and every slick where one went down, the same net as LayOil draws on the stage's
+	// sea (without its row, "seaoil", the slicks alone), and a smaller patch under the oil that burns round a ship.
+	static const std::vector<SeaShow::OilLeak> NoLeaks;
+	Into.Scars = SeaScars;
+	OilTrails.Take(Into, bSeaOil ? S.Show.OilLeaks() : NoLeaks, OilWind());
+	SeaOil::Lay(OilTrails, S.Show.Slicks(), EyeBoard.X, EyeBoard.Y, Into.Oil);
 	const SeaShow::Vec Blow = S.Show.Wind();
 	const FVector2D Down = S.Show.WindSpeed() > 0.0 ? FVector2D(Blow.X, Blow.Y).GetSafeNormal() : FVector2D(FMath::Sin(S.Show.WindFrom() + UE_DOUBLE_PI), FMath::Cos(S.Show.WindFrom() + UE_DOUBLE_PI));
 	for (const TPair<int32, FSeaFire>& Pair : SeaFires)
@@ -5450,6 +5496,7 @@ void ASeaBattle::TickRealSea()
 	Look.Facing = EyeFacing;
 	Look.LensDegrees = EyeLens;
 	Look.bCut = bCut;
+	TakeSeaScars(!bBelow);
 	if (!bBelow)
 	{
 		if (RealSea->WantsScene(RealT, bCut))

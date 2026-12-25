@@ -6198,20 +6198,20 @@
    "flame_over": 0.35,
    "flame_glow": 0.4,
    "house_wide_m": [
-    38,
-    62
+    24,
+    40
    ],
    "house_glow": 0.1,
-   "house_glow_wide": 2.6,
-   "house_glow_each": 1,
+   "house_glow_wide": 3.4,
+   "house_glow_each": 2,
    "house_glow_young": [
-    0.26,
+    0.13,
     26
    ],
    "house_takes_s": 5,
    "line_tall": [
-    1.3,
-    1.9
+    1.6,
+    2.4
    ],
    "line_foot": 0.35,
    "line_up": 0.15,
@@ -6230,10 +6230,11 @@
    ],
    "film_reach_m": 38,
    "house_flame": [
-    0.25,
-    0.55
+    0.42,
+    0.7
    ],
-   "house_above": 0.15
+   "house_above": 0.15,
+   "house_above_from": 0.8
   },
   "ablaze": {
    "_rule": "fx-air r2 (art director, Midway 06): a ship burning afloat, the scene's OilFire kind 'ablaze' for a ship lost to fire (AirStage's How 'burn'). A burning carrier's smoke stood hundreds of metres to kilometres high and bent over with the wind: from her deck fires (no burning slick and no flames of its own: her deck Burns are the flames), a narrow root about her beam wide, climbing hard to 250 to 300 m and leaning down the wind as the push dies, then on up slowly as it drifts, a long leaning plume. Black and dense low, browner grey and thinner high (pale_up_m, pale_up_most, pale_up_pow, pale_up_colour, thin_up: by its height over the fire a puff goes that share of the way to pale_up_colour and thins), lit on its sun side (sun_side, lit_colour, going toward pale_up_lit as it pales). An older kit without the row draws it as sunk.",

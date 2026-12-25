@@ -569,6 +569,18 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
 - On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
   same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
+- **What the tank stands on** (25 December, the Mac's pictures of that night: heaped snow cut off square over a tank's own track,
+  brown slabs with cut corners where she turned). What her track throws out lies beside the mark only once she has gone by:
+  a strip begins under her with `LipLeast` of its lip, and `Ruts::Widen` lays its ends again as she drives on (`LipFrom`,
+  `LipOver`; `Vehicle::TreadBehind`, half her track's length on the ground). A mark's first end and its last keep the narrow lip.
+  Past `Fine` pieces, far from the eye, every lip is whole at once. Where she stops and turns on the spot her mark runs on under
+  the front of her track (`RunOn`), so its end lies under the torn ground, and the torn ground (`Churned`) runs out as a blunt
+  oval among its clods before its strip's edges.
+- Snow is read point by point from the ground's own paint (`SnowOn`: none under 0.49 of white, all from 0.69), in the shader as
+  in the mesh: a limit for each piece made one mark flip from brown to white and back on a field half blown bare.
+- `Ruts::Drawn`: the ground as it is drawn is flat triangles some 4 m wide, in a hollow up to a few centimetres over
+  `HeightAt`, and a mark was gone under them a stride at a time. Asked once for each end of a strip; more than `HollowMost` is no
+  hollow (a sunken lane's floor).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
@@ -1275,6 +1287,12 @@ the filmed column of its fire. The recipe is `Content/Effects/battle-fx-land-scr
 - **Earth by the lens** (`scraps.lens`): `game.lens_cap` has always had a thrown clod fade out from 8 to 4 m in front of the
   lens, but it asked for a puff, and clods are streaks along their flight. One a hand wide that flew by 1.5 m off was a black
   smear across a fifth of the picture for a tenth of a second. The cap holds for clods and splinters now.
+- **The fire's own light** (`fire.lamp`: `land_up_least_m`, `land_day`, `land_own`, read by `Battle::SteadyLamps`). The Mac's
+  pictures of 25 December had white scraps at a burning tank's hatches: her open lids and her deck. A lamp is a point, the engine
+  lights by the square of the way, and by day the land battle's sun is some 4 lux, so a lamp of 100 candela half a metre over a
+  hatch burnt what stood beside it white and laid a cold white pool on the grass. The light starts 2 m up now, where the flame
+  is; by full day it is a quarter of what it was and keeps three quarters of the fire's orange. At night only the height is new.
+  The cloud's film maker softens lamps near a face, so it showed none of this until told to light as the engine does.
 - The dice fall as they did, each new thing has its own, and without the word or the file every frame is the same to the byte.
 - `Tools/land_scraps/run.sh` checks all of it.
 

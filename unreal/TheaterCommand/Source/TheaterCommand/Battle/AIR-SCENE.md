@@ -2824,6 +2824,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    curve); it draws the peach blobs of 15 December and the red dashes of 16 December much as the Mac did. Not seen on
    the Mac yet. Look for (`-TheaterAirBattle=oahu`, the picture oahu-06b-guns-fire-back; then `midway-fleet`): glowing
    orange points climbing from the ships and burning out, small yellow flickers along their decks, none on the water.
+   **And item 205, aircraft's rounds are sparks too** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of
+   Midway the bullets round a carrier were thick cream bars, square at both ends. They were not the ships' but the Japanese
+   fighters': aircraft's tracers had no `tail_fade`, and by day a streak is drawn straight-sided, so each was one
+   even bar of the round's palest colour. Now every aircraft's round fades to nothing at its tail (`tail_fade` 1.0,
+   `core_tail_fade` 0.9), is a little thinner (`body_px` 5.0 for 5.4, the cannon's `tracer_wide` 1.1 for 1.25), and burns
+   orange with a pale head (body 255,150,58, core 255,214,130; Japan, Germany, Italy and any other nation. America, Britain
+   and the Soviet Union keep their own colours). Only `battle-fx-air-tracers.json` and its twin in tools/battle-fx; no code.
+   To turn it back for a run: `-TheaterFxSet=air_guns.cannon20.tail_fade=0,air_guns.cannon20.core_tail_fade=0`, and the same
+   for `rifle` and `hmg`. Tests: Tools/fx_air_ten and Tools/fx_brisk, air_strike_test. Not seen on the Mac yet. Look for
+   (`-TheaterAirBattle=midway-fleet`): short hot streaks with a bright head and no square end.
 
 106. **Real bombs hanging in the open bay and under her** (release 2, 22 December 2026; Brian's "make the bombs look
    realistic" again). Inside the row `flyBombLook` (item 103): no new row; off, every aircraft is drawn as before, her
@@ -4047,6 +4057,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: in a raid of 48, the bombers beside the one you ride all with guns, glass and rivets, also after many presses of
    AIRCRAFT >; a cut to a B-17 with her letters on her from its first frame. "-TheaterAirB17FineNear=48" doubles the room, if
    the Mac has the time to spare; the frames after a cut into the box are the ones to time.
+   **And item 206, near by how near she looks** (25 December 2026; a repair, no row, no asset). In the Mac's look back at Bremen
+   one of two B-17s beside each other had an empty white triangle on her fin and airscrews that stood still: 320 m off, she
+   was on her far shape, which has the triangle but not her group's letter. The shot's lens is 34 degrees and narrows to 18,
+   so she looked as near as one at 190 m does through the battle's own 55. `AirNearest::Seen` now counts the lens: a B-17 or a
+   painted bomber is drawn close to from 300 m times what the lens enlarges, at most twice as far (`LensMost`), and still only
+   the nearest two dozen at once. Through the battle's own lens, or a wider one, nothing changes; nor for fighters, which are
+   small at that distance. `-TheaterAirNoNearLens` turns it off for a run; the log says "a bomber drawn close to by how near she
+   looks through a long lens". Tests: air_nearest_test N7. Not built by Unreal yet, not on the Mac. Look for: the look back
+   and the parachute shot, every B-17 as big as your thumb with the letter in her triangle and turning airscrews.
 137. **The Wildcat's number stands clear of her star** (release 2, 24 December 2026; two model files' lists of marks, nothing else).
    It stood ahead of the star, 23 cm into its white bar. It is now behind it, on the rear fuselage, tilted as the skin is there.
    The Mustang's moves 5 cm aft: a number of two figures touched her star's edge. Measured on all 41 files that carry a number:
@@ -4423,6 +4442,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    smoke; in the look back glowing blocks by the river, black shells beside them. Wrong: a sharp square with an edge where the coarse town
    begins, the ground flickering as the eye moves (the two sheets fighting), a jerk in the flyover as it is laid, burning houses that are
    white or plain orange paint (turn tc.Battle.TownFire down or up), black squares, or fewer pictures a second than without it.
+   **And item 204, no more orange bricks** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Bremen the burning
+   blocks were flat grids of orange brick with no flame over them, under soft orange balls. Three causes. The beams of a burning roof were
+   painted as every third texel (6 m): even stripes, brick courses from the air; the fire now lies in uneven heaps, a dull red round
+   them, black between, and its walls stand dark against it. The flames faded from a look 33 degrees down on, so the camera that rides down
+   with the bombs saw them half gone: oil_fires.block.house_above_from 0.8 (53 degrees) keeps them whole there, and 8 great and 20 small
+   ones stand over a fire for 5 and 12 (house_wide_m, line_tall, house_flame go with it). And the light over a young fire
+   (house_glow_young) lay in front of the smoke as a disc: half as strong now, wider, over every second house.
+   "-TheaterAirOldBlocks" paints and seats them as before; the flames' own numbers go back with
+   "-TheaterFxSet=oil_fires.block.house_above_from=0.55,oil_fires.block.house_glow_young.0=0.26". The log says "burning houses glow in
+   heaps". Test: air_city_burn_test ("the glow has no rows in it", "and stand whole to a camera that looks down at them aslant"). A crashed
+   aircraft's fire and the ships' keep theirs. Not seen on the Mac yet.
 155. **The words wait for the bombs** (release 2, 24 December 2026; a mend of item 148's row flyShipStruck, ON; no row of its own).
    What was wrong: at Midway the line at the top said "sunk: 3" and gave the staff's odds for a won battle while the torpedoes were still in
    the water (the Mac's film of 24 December). The battle counts all that a raid's bombs will do in the moment they are let go, and the
@@ -5159,12 +5189,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    - the one to strike is one that comes near a bomber of that box by itself (Strikes, StrikesEasily); where none does yet, the loss waits for one, 36 air seconds at the most, a minute for a fighter, whose pilots press in meanwhile;
    - her way down is laid to the bomber and the moment that ask the least of it, clear of all the others (EasiestMeeting), and bent there a little all the way (BendToMeet): 1 to 15 m/s2, 28 for a fighter; a fighter keeps the way it had
      when it was hit (bCarry) and does not drop like a stone;
-   - the two touch, airframe on airframe (MeetNow): she loses the wing or the tail that was struck, or is cut in two or set on fire; the one that struck her loses what it struck with, a fighter breaks up;
+   - the two touch, airframe on airframe (MeetNow), and go through one another step by step (Grind; the owner, the same day, of the first film: "when the bomber hits the other bomber it should have ripped off the wing not the tail", "use the
+     physics to make it realistic", "that german fighter should have ripped through the middle of the bomber in half"). Each is a fuselage and a wing with a weight along them (Hulk). What they meet with is the energy of the two weights at the
+     speed the one goes past the other; it is spent, by the metre, tearing whichever of the two parts is the weaker where they touch, and both are slowed by it. A part torn through goes: a wing cut, or snapped by a blow across it, a fuselage
+     cut in two behind the wing, a tail; a fuselage torn a quarter through does not hold either. So one that comes down on a wing takes that wing off, a fighter diving into a fuselage goes through it, she breaks in two and it blows up a few
+     metres on the other side, and two bombers spring apart instead of going down inside one another. The weights are the aircraft's; what a kilogram of torn metal takes (20 kJ) and how much stronger the wing's middle and weaker the rear
+     fuselage are, are estimates, said so there: no measured figures were found;
+   - so that the blow can be told, a bomber's way down is laid to a wing or the fuselage of the other rather than to her nose or tail, a fighter's across her middle rather than along her;
    - every other bomber's pilots see what comes down at them 3.5 air seconds off, after the time it takes them (WatchFallers, PickDodge, FlyDodge): they bank to 38 degrees at the most and pull away, up to 24 m, and slide back.
    A loss that finds nobody (one in 40, a fighter's where the box is nearly gone) is shown as an ordinary one.
    Off, the show is as it was to the last byte (every aircraft and effect of nine battles compared). The flight core costs about 0.1 ms a frame more in the cloud; the Mac's price is not known. Off: -TheaterAirNoCrashes; for a run:
    -TheaterAirCrashes. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). A recording made without the switch has nobody struck, and only the pilots who get out of the way: to see one,
-   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 358, 379 and 382; the second by a fighter).
+   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 356, 379 and 383, give or take a few seconds by the frame rate; the second by a fighter).
    The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
-   Tests: tests/battle-air-crash.test.ts; air_collide_test; air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
+   Tests: tests/battle-air-crash.test.ts; air_collide_test (also: a hit on a wing takes that wing, a fighter into her middle cuts her in two, two bombers come clear of one another); air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
    folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.

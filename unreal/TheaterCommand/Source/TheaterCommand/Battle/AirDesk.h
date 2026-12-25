@@ -362,6 +362,11 @@ namespace AirDesk
 		 * (none where the raid is not on ships). */
 		int ShipsHit() const { return HitNow; }
 		int ShipsSunk() const { return SunkNow; }
+		/** Those of the lost whose end is to burn out (the rules' "burn": "is ablaze from end to end and cannot be saved").
+		 * The picture leaves such a ship afloat and upright under her fires to the battle's end, so the words count her as
+		 * ablaze and not as sunk (the film critic's A7 on the Mac's pictures of 25 December 2026: "Ships hit: 1, sunk: 1" over
+		 * a carrier that floats). Never more than ShipsSunk. */
+		int ShipsAblaze() const { return AblazeNow; }
 		/** One ship, as the counts above have her: 0 not hit, 1 hit, 2 lost. */
 		int ShipSeen(int Id) const { const auto Her = ShipsNow.find(Id); return Her == ShipsNow.end() ? 0 : Her->second; }
 		/**
@@ -402,7 +407,7 @@ namespace AirDesk
 		std::vector<Dispatch> Said;
 		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
 		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
-		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
+		int HitNow = 0, SunkNow = 0, AblazeNow = 0; // (ShipsHit, ShipsSunk, ShipsAblaze)
 		std::map<int, int> ShipsNow;           // (ShipSeen)
 		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
 		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more

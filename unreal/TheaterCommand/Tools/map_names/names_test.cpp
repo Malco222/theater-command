@@ -1,9 +1,12 @@
 // Lays every province's name with the game's own BuildWords and ArmySpot (cut.py), beside the airfields and shipyards of
 // Campaign/CampaignTrueSeats.cpp and the factories of Campaign/CampaignBigWorks.cpp, and counts what covers a name with
-// tc.Map.NamesUnder off and on. Then cuts letters round flags with Campaign/MapLetters.h.   names_test <places.txt> [-tell]
+// tc.Map.NamesUnder off and on. Then cuts letters round flags with Campaign/MapLetters.h, and counts from high up which armies'
+// flags fly over another province than their own with tc.Map.FlagsHome (Campaign/MapStandard.h) off and on.
+//   names_test <places.txt> [-tell]
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/BigWorks.h"
 #include "Campaign/MapLetters.h"
+#include "Campaign/MapStandard.h"
 
 #include <chrono>
 
@@ -62,6 +65,56 @@ namespace
 		Check(Shown.empty(), "a letter wholly behind a flag is drawn");
 		LeftOf({ 0.0, 0.0, 10.0, 10.0 }, { { 0.5, -1.0, 11.0, 11.0 } }, 0.75, Shown);
 		Check(Shown.empty(), "a sliver is drawn");
+	}
+
+	/** Where on the ground an army's flag is seen, that far north and east of the army's place: its standard as ArmyPiece.cpp builds it (in map units), grown and leaning as ShowFor has it from that distance. */
+	void FlagSeen(double Distance, bool bHome, double& North, double& East)
+	{
+		const double U = 1.4, FlagWidth = 6.6 * 0.75 * U, FlagHeight = FlagWidth / 1.5, PlateHeight = std::fmin(FlagHeight * 0.56, 2.7 * U);
+		const double Middle = 8.4 * U + FlagHeight * 0.5 - 0.3 * U, Hangs = Middle - FlagHeight * 0.5 - 0.35 * U - PlateHeight;
+		const double Growth = std::clamp(Distance / 6000.0, 1.0, 3.0), Rise = std::pow(std::clamp(std::log(Distance / 750.0) / std::log(40.0), 0.0, 1.0), 0.85), LooksDown = 40.0 + 34.0 * Rise;
+		const double Step = std::clamp((Distance - 3000.0) / 5500.0, 0.0, 1.0), Lean = std::clamp((LooksDown - 30.0) * 0.85, 0.0, 48.0) * Step * Step * (3.0 - 2.0 * Step);
+		const double Up = Middle * Growth - (bHome ? TheaterMapStandard::LetDown(Hangs, Growth) : 0.0), Rad = 3.14159265358979 / 180.0;
+		North = 4.1 + Up * std::sin(Lean * Rad) + Up * std::cos(Lean * Rad) / std::tan(LooksDown * Rad);
+		East = -3.8 + (0.2 * U + 0.5 * FlagWidth) * Growth;
+	}
+
+	void Flags(ACampaignMapActor& Table)
+	{
+		// (at life size nothing moves, and as the eye rises the flag goes neither under the ground nor up and down again)
+		double Last = 0.0;
+		bool bSteady = TheaterMapStandard::LetDown(80.0, 1.0) == 0.0;
+		for (double Growth = 1.0; Growth <= 3.0; Growth += 0.01)
+		{
+			const double Down = TheaterMapStandard::LetDown(80.0, Growth), Lowest = 80.0 * Growth - Down;
+			bSteady &= Down >= Last && Lowest > 20.0 && Lowest < 80.001;
+			Last = Down;
+		}
+		Check(bSteady, "a standard is let down by fits and starts, or into the ground");
+		for (const double Distance : { 9000.0, 14000.0, 20000.0 })
+		{
+			int32 Abroad[2] = {}, OverOthers[2] = {}, Missed = 0;
+			double Off[2] = {};
+			for (int32 Way = 0; Way < 2; ++Way)
+			{
+				double North = 0.0, East = 0.0;
+				FlagSeen(Distance, Way > 0, North, East);
+				ACampaignMapActor::bFlagsHome = Way > 0;
+				Off[Way] = North;
+				for (const FCampaignRegion& Region : Table.Data.Regions)
+				{
+					const FVector2D Army = Table.WorldToMap(Table.ArmySpot(Region.Id, 0, 1));
+					const int32 Over = Table.Data.FindRegionAt(Army.X + East, Army.Y - North);
+					Abroad[Way] += Over != Region.Id && Over != INDEX_NONE;
+					OverOthers[Way] += Over != INDEX_NONE && Table.Data.Regions[Over].Home != Region.Home;
+					Missed += Table.Data.FindRegionAt(Army.X, Army.Y) != Region.Id;
+				}
+			}
+			std::printf("flags from %.0f away: %.0f units north of their army before, %.0f now; %d fly over another province before, %d now; over another country %d, now %d\n", Distance, Off[0], Off[1], Abroad[0], Abroad[1], OverOthers[0], OverOthers[1]);
+			Check(Abroad[1] * 4 < Abroad[0] * 3, "nearly as many flags as before fly over another province");
+			Check(OverOthers[1] * 3 < OverOthers[0], "more than one flag in three of those that flew over another country still does");
+			Check(Missed <= 2, "an army stands outside its own province"); // (as many as before, for its two ways)
+		}
 	}
 }
 
@@ -133,6 +186,8 @@ int main(int Count, char** Words)
 					Region.Neighbors.Add(Beside);
 				}
 			}
+			Region.Home = std::string(At + 1, std::strcspn(At + 1, " "));
+			At += 1 + Region.Home.size();
 			Region.Name = std::string(At + 1, std::strcspn(At + 1, "\n"));
 			Region.Owner = "ANY";
 			Table.Data.Regions.Add(Region);
@@ -233,6 +288,7 @@ int main(int Count, char** Words)
 	Check(Under[1] * 5 < Under[0], "an army still covers more than one name in five of those it did");
 	Check(OnWork[1] <= OnWork[0] && Crossed[1] <= Crossed[0] && Roofed[1] <= Roofed[0] && Afloat[1] <= Afloat[0], "more names than before lie on a work, another name, the roofs or a neighbour's land");
 	Letters();
+	Flags(Table);
 	std::printf("%d checks, %d faults\n", Checks, Faults);
 	return Faults ? 1 : 0;
 }

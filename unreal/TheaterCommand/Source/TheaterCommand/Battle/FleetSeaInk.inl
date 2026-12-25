@@ -24,6 +24,9 @@
 //   Fire0 to Fire3  a fire over the water: its foot from the eye (east, north), how high its flames stand, how bright (0: none);
 //           its smoke stands over it as broad as it is, and leans the way the waves run
 //   Fires   half how broad each of the four is as the eye sees it, Deeps half how deep along the eye's way (metres)
+//   Lain    the eye's place on the sea, from a point of it that stays the same: every pattern that rests on the water (the foam's
+//           net, the gusts, the streaks, the tears in the oil) is laid out by it, or it would go along with the camera; and how far oil
+//           has drifted down the wind
 //   Kept    where the old foam that a crest leaves first shows and lies whole (the squeeze kept), that squeeze in the mean, less
 //           one, and how thick the foam is at the most
 //   Lift    1 / the height at which a crest is thin, then a point of window 0 and of window 1 (metres), and 1 / how much
@@ -173,6 +176,36 @@ struct FleetSeaFns
 		return float4((2.75f - 1.25f * Tip) * Much + 1.9f * Cloth, (1.40f - 1.10f * Tip) * Much + 0.92f * Cloth, (0.11f - 0.10f * Tip) * Much + 0.08f * Cloth, Hid);
 	}
 
+	// ---- Ships' oil.
+
+	// What a point of it holds (Battle/SeaOil says where oil lies and how thick; the flat sea's own way to paint it is
+	// Battle/SeaOilInk.inl, and this follows it). Fuel oil is a skin, not a stain: torn down the wind into broad patches, streaks,
+	// rags and threads, all but black where it is thick and brown where it thins or the sea has beaten water into it; round it lies a
+	// silver sheen a thousandth as thick, with a breath of colour at its own rim, close by. Lies: the place on the water; Backs: how
+	// the small waves lean there down the wind, for it gathers on their backs. Out: how much of the water thick oil hides, how much
+	// of the rest its sheen, how deep the oil is there (0 to 1) and how far within its rim the sheen; Curds the brown in it.
+	float4 Torn(float2 Lies, float2 Gx, float2 Gy, float Most, float Thick, float Thin, float Backs, float Drift, float4 Wind, FS_TEXTURE(Lace), FS_OUT(float) Curds)
+	{
+		// (the place along the wind and across it, drifting with the oil. Four sizes, none of which goes into another; the broad
+		// patches pull the next about, and the finest are read near the eye only)
+		float Down = Lies.x * Wind.x + Lies.y * Wind.y - Drift, Over = Lies.y * Wind.x - Lies.x * Wind.y;
+		float2 Dx = Two(Gx.x * Wind.x + Gx.y * Wind.y, Gx.y * Wind.x - Gx.x * Wind.y), Dy = Two(Gy.x * Wind.x + Gy.y * Wind.y, Gy.y * Wind.x - Gy.x * Wind.y);
+		float4 Wide = FS_READ(Lace, Two(Down * 0.0023f + 0.13f, Over * 0.0047f), Two(Dx.x * 0.0023f, Dx.y * 0.0047f), Two(Dy.x * 0.0023f, Dy.y * 0.0047f));
+		float2 Pulled = Two(Down + 60.0f * Wide.w, Over + 26.0f * Wide.w + 9.0f * Wide.x);
+		float4 Drawn = FS_READ(Lace, Two(Pulled.x * 0.0071f, Pulled.y * 0.0193f), Two(Dx.x * 0.0071f, Dx.y * 0.0193f), Two(Dy.x * 0.0071f, Dy.y * 0.0193f));
+		float4 Rags = FS_READ(Lace, Two(Pulled.x * 0.0317f + 0.31f, Pulled.y * 0.0710f), Two(Dx.x * 0.0317f, Dx.y * 0.0710f), Two(Dy.x * 0.0317f, Dy.y * 0.0710f));
+		float Close = saturate(1.5f - Most * 5.0f), Threads = 0.5f;
+		FS_BRANCH if (Close > 0.0f) { Threads = lerp(0.5f, FS_READ(Lace, Two(Down * 0.137f + 0.21f * Rags.w, Over * 0.251f), Two(Dx.x * 0.137f, Dx.y * 0.251f), Two(Dy.x * 0.137f, Dy.y * 0.251f)).x, Close); }
+		float Net = 0.20f * Wide.w + 0.20f * Drawn.w + 0.18f * Drawn.x + 0.25f * Rags.x + 0.17f * Threads;
+		Net = saturate((Net - 0.5f) * 2.2f + 0.5f + 1.2f * Backs);
+		// (its edge is as crisp as the picture can show it)
+		float Edge = 0.022f + 0.10f * saturate(Most * 0.35f), Lay = Thick * 1.16f - 0.06f - 0.90f * Net, Shimmers = Thin * 1.10f - 0.10f - 0.50f * Net;
+		float Black = Ease(-Edge, Edge, Lay), Deep = saturate(Lay * 5.0f);
+		Curds = Ease(0.50f, 0.86f, 0.30f * Drawn.x + 0.40f * Rags.x + 0.30f * Threads + 0.9f * Backs) * 0.45f;
+		float Oil = Black * lerp(0.80f, 0.985f, Deep);
+		return float4(Oil, Ease(-2.0f * Edge, 2.0f * Edge, Shimmers) * lerp(0.35f, 1.0f, saturate(Shimmers * 2.2f)) * (1.0f - Oil), Deep, Shimmers);
+	}
+
 	// ---- A point of the picture.
 
 	// What the water is there. At: its place on the still sea, before the waves pushed it, with how it runs across the
@@ -183,7 +216,7 @@ struct FleetSeaFns
 	// it (clear water takes its sky from Glow, foam from the lamps as every ship does), Said the foam and the haze (for the tests).
 	void Water(float2 At, float2 Stands, float Up, float2 Gx, float2 Gy, float3 ToEye, float Off,
 		float4 Turn0, float4 Turn1, float4 Per0, float4 Per1, float4 Foam, float4 Slope, float4 Wind, float4 Sky, float4 High, float4 Deep, float4 Haze, float4 Sun,
-		float4 Win0, float4 Win1, float4 Lift, float4 Kept, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
+		float4 Win0, float4 Win1, float4 Lift, float4 Kept, float4 Lain, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
 		FS_OUT(float3) Base, FS_OUT(float3) Glow, FS_OUT(float3) Facing, FS_OUT(float3) Finish, FS_OUT(float2) Said)
 	{
 		// How much water the point covers: the longer way (along the line of sight, far off) and the shorter.
@@ -219,21 +252,34 @@ struct FleetSeaFns
 		FS_BRANCH if (KeepC > 0.0f) { C = FS_READ(L2, Two(Turn1.x, Turn1.y) + Laid(At, Per1.x, Per1.y), Laid(Gx, Per1.x, Per1.y), Laid(Gy, Per1.x, Per1.y)); }
 		FS_BRANCH if (KeepD > 0.0f) { D = FS_READ(L3, Two(Turn1.z, Turn1.w) + Laid(At, Per1.z, Per1.w), Laid(Gx, Per1.z, Per1.w), Laid(Gy, Per1.z, Per1.w)); }
 		float Smooth = saturate(Mark.z);
-		float ChopLeft = (1.0f - 0.55f * Smooth) * KeepC, RippleLeft = 1.0f - 0.9f * Smooth, FineLeft = RippleLeft * KeepD;
+		float ChopLeft = (1.0f - 0.55f * Smooth) * KeepC, RippleLeft = 1.0f - 0.9f * Smooth;
+		// (the place on the water itself, by which its patterns are laid)
+		float2 Lies = Two(At.x + Lain.x, At.y + Lain.y);
+		// The oil, thick and thin, and what it leaves of the waves: under thick oil they run on nearly whole, under a sheen the small
+		// ones are a third less.
+		float4 Oily = float4(0.0f, 0.0f, 0.0f, 0.0f);
+		float Curds = 0.0f;
+		FS_BRANCH if (Mark.w + Shape.w > 0.004f)
+		{
+			Oily = Torn(Lies, Gx, Gy, Most, saturate(Mark.w), saturate(Shape.w), (C.x + 1.3f * D.x) * Wind.x + (C.y + 1.3f * D.y) * Wind.y, Lain.z, Wind, FS_GIVEN(Lace), Curds);
+			ChopLeft = ChopLeft * (1.0f - 0.10f * Oily.x);
+			RippleLeft = RippleLeft * (1.0f - (0.36f + 0.12f * (1.0f - Oily.z)) * Oily.x - 0.48f * Oily.y);
+		}
+		float FineLeft = RippleLeft * KeepD;
 		float Sx = A.x + B.x + C.x * ChopLeft + D.x * FineLeft + Shape.x;
 		float Sy = A.y + B.y + C.y * ChopLeft + D.y * FineLeft + Shape.y;
 		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * ChopLeft + (D.z - 1.0f) * (0.35f * FineLeft);
 		float Was = (A.w - 1.0f) + (B.w - 1.0f) + (C.w - 1.0f) * ChopLeft;
 
 		// The wind's slow patches: the ripples lie thicker in one than in the next.
-		float4 Patch = FS_READ(Lace, At * Wind.w, Rx * Wind.w, Ry * Wind.w);
-		float4 Patch2 = FS_READ(Lace, float2(At.y * 0.37f + At.x * 0.11f, At.y * 0.11f - At.x * 0.37f) * Wind.w, float2(Rx.y, -Rx.x) * (0.386f * Wind.w), float2(Ry.y, -Ry.x) * (0.386f * Wind.w));
+		float4 Patch = FS_READ(Lace, Lies * Wind.w, Rx * Wind.w, Ry * Wind.w);
+		float4 Patch2 = FS_READ(Lace, float2(Lies.y * 0.37f + Lies.x * 0.11f, Lies.y * 0.11f - Lies.x * 0.37f) * Wind.w, float2(Rx.y, -Rx.x) * (0.386f * Wind.w), float2(Ry.y, -Ry.x) * (0.386f * Wind.w));
 		float Gust = (Patch.w + Patch2.w) - 1.0f; // -1 to 1, about 0
 		float Rippled = saturate(1.0f + 0.55f * Gust) * RippleLeft;
 
 		// What is too fine to draw here roughens the water instead: the slopes' square is shared evenly over the wave lengths.
 		float Lost = Slope.x * clamp(log(max(Finer, Slope.y) / Slope.y), 0.0f, Slope.z) + Slope.w;
-		Lost = Lost * (0.55f + 0.45f * Rippled);
+		Lost = Lost * (0.55f + 0.45f * Rippled) * (1.0f - 0.45f * Oily.x - 0.40f * Oily.y);
 
 		float Level = max(1.0f / sqrt(1.0f + Sx * Sx + Sy * Sy), 1e-3f);
 		float3 N = float3(-Sx * Level, -Sy * Level, Level);
@@ -249,6 +295,8 @@ struct FleetSeaFns
 		// The mirror: how much of the sky a rough face gives back (Bruneton, Neyret and Holzschuch 2010, off a field of slopes),
 		// and from how high in the sky, the faces too fine to draw leaning the eye's way when it looks low.
 		float Mirror = 0.02f + 0.98f * pow(1.0f - Seen, 5.0f * exp(-2.69f * Rough)) / (1.0f + 22.7f * pow(Rough, 1.5f));
+		// (oil gives back twice as much of the light that falls on it straight, its sheen a little more than water)
+		Mirror = Mirror * (1.0f + 0.32f * Oily.x + 0.12f * Oily.y) + (1.0f - Mirror) * (0.026f * Oily.x + 0.010f * Oily.y);
 		float Back = 2.0f * Seen * N.z - ToEye.z; // (how far up the mirrored way points)
 		float Rise = asin(clamp(Back, -1.0f, 1.0f));
 		Rise = abs(Rise) + 1.15f * Rough * (1.0f - 0.7f * Low);
@@ -259,7 +307,7 @@ struct FleetSeaFns
 		// (the lace comes again every 17 m, which a long wake seen from above would show as rungs: the slow patches pull it about,
 		// and the same lace drawn eleven times as large takes over as the small one gets too fine to see)
 		float2 Along = Two(Wind.x * Wind.z, Wind.y * Wind.z);
-		float4 Large = FS_READ(Lace, Laid(At, Along.x, Along.y), Laid(Rx, Along.x, Along.y), Laid(Ry, Along.x, Along.y));
+		float4 Large = FS_READ(Lace, Laid(Lies, Along.x, Along.y), Laid(Rx, Along.x, Along.y), Laid(Ry, Along.x, Along.y));
 		// (seen from high up the smaller waves are too fine to draw, and what is left of the squeeze would hardly reach where foam
 		// begins, a sea without a crest on it: it is spread round its mean as wide again as the whole sea's, so that as much of
 		// the water breaks as near by, each crest a point or two large. Far enough off too little is left to go by, and it ends)
@@ -280,7 +328,7 @@ struct FleetSeaFns
 		// (most of the sea has no foam on it: the lace is read only where there is some)
 		FS_BRANCH if (Much + Left + Thick > 0.03f)
 		{
-			float2 LaceAt = float2(At.x * Foam.w + 1.7f * Patch.w, At.y * Foam.w - 1.7f * Patch2.w);
+			float2 LaceAt = float2(Lies.x * Foam.w + 1.7f * Patch.w, Lies.y * Foam.w - 1.7f * Patch2.w);
 			float4 Lc = float4(0.0f, 0.0f, 0.0f, 0.0f), Ls = float4(0.0f, 0.0f, 0.0f, 0.0f);
 			FS_BRANCH if (Far < 1.0f)
 			{
@@ -297,6 +345,9 @@ struct FleetSeaFns
 			Bright = lerp(0.24f + 0.28f * Ls.y + 0.52f * Lc.y * (1.0f - 0.45f * Lc.x) + 0.44f * Lc.w, 0.86f, Far) * lerp(0.66f + 0.30f * Patch2.y + 0.36f * Large.w, 0.98f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
 		}
 
+		// (in thick oil little is left of any foam: what a crest breaks there goes at once, and the ships' own shows in its holes)
+		White = White * (1.0f - (0.99f - 0.04f * Thick) * Oily.x) * (1.0f - 0.25f * Oily.y);
+
 		// The water's own light: dark, greener where the air the foam drove down still hangs in it, and where a crest stands
 		// thin between the eye and the light.
 		float Bubbles = saturate(max(max(Much * 0.8f, Left * 0.5f), saturate(Mark.x * 1.2f + Mark.y * 0.7f)));
@@ -304,12 +355,14 @@ struct FleetSeaFns
 		float Against = saturate(-(ToEye.x * Sun.x + ToEye.y * Sun.y) * 0.75f + 0.25f);
 		float Thin = saturate(Up * Lift.x + 0.15f) * saturate(1.0f - N.z + 0.25f) * (0.25f + 0.75f * Against * Against) * Deep.w * (1.0f - White);
 		float3 Through = float3(0.010f, 0.060f, 0.052f) * (Thin * Sun.w);
-		float Oil = saturate(Mark.w);
 		// (looked down on, the light that comes back up out of the deep shows through the mirror: bluer and stronger than along
 		// the water, and not the same everywhere, for clouds and gusts pass over it)
 		float Down = Ease(0.12f, 0.70f, Low);
 		Own = float3(Own.x * (1.0f + 0.45f * Down), Own.y * (1.0f + 1.05f * Down), Own.z * (1.0f + 1.50f * Down)) * (1.0f + 0.45f * Down * Gust);
-		Own = Own * (1.0f - 0.7f * Oil);
+		// (thick oil is black, and brown where it thins and where the sea has beaten water into it; its sheen a grey silver veil)
+		float3 Tar = lerp(float3(0.0250f, 0.0195f, 0.0120f), float3(0.0065f, 0.0074f, 0.0080f), Oily.z * (1.0f - Curds));
+		Own = lerp(Own, Tar, Oily.x) + float3(0.0165f, 0.0190f, 0.0200f) * Oily.y;
+		Through = Through * (1.0f - Oily.x);
 
 		float Hz = Hazed(Off, Haze);
 		float Clear = 1.0f - Hz;
@@ -318,6 +371,13 @@ struct FleetSeaFns
 		// (the sky's soft light in the dark water itself, which the lamps leave out)
 		float3 Soft = float3(Own.x * (High.x + Sky.x) * 0.36f, Own.y * (High.y + Sky.y) * 0.36f, Own.z * (High.z + Sky.z) * 0.36f);
 		float3 Lit = Reflected + Through + Soft;
+		// (at the rim of the sheen, near the eye, the colours of a film so thin, one after another: a breath of them)
+		float Rim = Oily.y * Ease(0.0f, 0.06f, Oily.w) * (1.0f - Ease(0.16f, 0.42f, Oily.w)) * saturate(1.4f - Most * 0.9f);
+		FS_BRANCH if (Rim > 0.0f)
+		{
+			float Film = Oily.w * 20.0f + 2.0f * Curds;
+			Lit = Lit + float3(0.5f + 0.5f * cos(Film), 0.5f + 0.5f * cos(Film - 2.1f), 0.5f + 0.5f * cos(Film - 4.2f)) * (0.034f * Rim * Sky.y);
+		}
 		float3 Flames = float3(0.0f, 0.0f, 0.0f);
 		FS_BRANCH if (Fire0.w + Fire1.w + Fire2.w + Fire3.w > 0.0f)
 		{
@@ -339,7 +399,7 @@ struct FleetSeaFns
 		float Coarse = sqrt(sqrt(Lost));
 		// (the sun's own path on it held to a good third of a clear day's: whole, it burns out half the picture toward the sun.
 		// The engine takes the share of the grazing shine from the specular below 0.25, so this holds both)
-		Finish = float3(saturate(lerp(Coarse, 0.85f, max(White, Hz))), 0.09f * (1.0f - White) * Clear, White);
+		Finish = float3(saturate(lerp(Coarse, 0.85f, max(White, Hz))), (0.09f + 0.07f * Oily.x) * (1.0f - White) * Clear, White);
 		Said = Two(White, Hz);
 	}
 };
