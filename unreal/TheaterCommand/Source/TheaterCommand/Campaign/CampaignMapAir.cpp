@@ -127,6 +127,19 @@ void ACampaignMapActor::HearAround(const FVector& Focus, float CameraDistance, c
 				Ear.Sky = FMath::Max(Ear.Sky, MapAir::Near(Away(WorldToMap(Pair.Value->GetActorLocation())), 4.0, Reach));
 			}
 		}
+		// (On the big map aircraft have no pieces of their own: they stand on their airfields, those he knows of, and
+		// are in the air where a raid is flown.)
+		for (const FParkedField& Field : ParkedFields)
+		{
+			Ear.Sky = FMath::Max(Ear.Sky, MapAir::Near(Away(Field.Spot), 4.0, Reach));
+		}
+		for (const FFlight& Flight : Flights)
+		{
+			if (Flight.Formation && Flight.Formation->IsVisible())
+			{
+				Ear.Sky = FMath::Max(Ear.Sky, MapAir::Near(Away(WorldToMap(Flight.At)), 6.0, Reach));
+			}
+		}
 		break;
 	}
 	Ear.NextLook = (Ear.NextLook + 1) % 4;
@@ -285,7 +298,8 @@ void FCampaignMapAir::Tick(UObject* WorldContext, const ACampaignMapActor& Map, 
 	Lived += Real;
 	if (Lived >= LogAt)
 	{
-		LogAt = Lived + (Lived < 300.0 ? 20.0 : 300.0);
+		// (in a flight that tests it, "-LogCmds=LogTheater Verbose", often enough for every place looked at)
+		LogAt = Lived + (UE_LOG_ACTIVE(LogTheater, Verbose) ? 3.0 : Lived < 300.0 ? 20.0 : 300.0);
 		FString Heard;
 		for (int32 Bed = 0; Bed < MapAir::Beds; ++Bed)
 		{

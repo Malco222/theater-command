@@ -1,4 +1,5 @@
 # (The recordings themselves are large and are not kept in the repository: they come from the shared folder,
-# music/battle-score/pack-background the eleven background loops, pack those and the music. Without them a battle
-# sounds as it did before and the log says so.)
+# music/battle-score/pack-background the eleven background loops, pack those and the music, and
+# sound/map-air-1225/pack-map the campaign map's twelve. Without them a battle or the map sounds as it did before and the
+# log says so.)
 *.ogg

@@ -1,0 +1,276 @@
+# The campaign map's background and the armies' and aircraft's answers (release 2, rows mapair and armyanswers; Brian,
+# 25 December 2026: "Add both sets", on the condition that the map stays smooth on his MacBook Air).
+
+# How to run: the sound ON (no -nosound; the Mac's own volume may be down, the mixer works the same), beside
+# -TheaterShots=<folder> -TheaterSteps=<this file>, with these words:
+#   -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped "-LogCmds=LogTheater Verbose"
+# -TheaterFar lays the whole world: only there is there a Japan. Without the last word the log is silent about the clicks
+# that sounded, and the background tells every 20 seconds what it plays instead of every 3, too seldom for these steps.
+# No save, no month ends: eight fresh starts, ten to fifteen minutes, the last one (January 1942) the slowest.
+
+# How to read it: python3 -I map_sounds.py <this file> <the log> <the folder's steps.jsonl>. It holds the log against the
+# lines before a step:
+#   HEAR a|b      between the line "Steps: ..." of the step before and this step's own the log says once "Sound: a answers
+#                 (a_1), at 0.88" (or b). A step with no HEAR line has no such line. One still heard as the next speaks is
+#                 cut: ", and cuts the last one short".
+#   BACK map_a map_b map_c?   the lines "Map background from <distance>: map_a -14 dB ..." of this step hold each of these
+#                 loops; one with a question mark is only told of. "BACK nothing": no such line, the background is off.
+#   SOFTER Berlin near   the loudest loop of the last such line is at least 6 dB under the loudest heard at that step.
+#   PACE on       this step's pace is compared with the others' ("on" and "off", by turns): its frames stand in steps.jsonl,
+#                 and the reader prints them side by side.
+# The pictures show nothing new: look at them only where a step reads MISSING.
+
+# ---- Germany, September 1939: what is heard where ------------------------------------------------------------------------
+# 001: the German table
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: whatever card the first month opened with put down (DEAD where there was none: that is right)
+close
+# 004: the capital: its works, three corps in camp, the air base
+# BACK map_town map_camp map_sky? map_train?
+look-at	Berlin near
+# 005: the same place from high up: nearly silent
+# SOFTER Berlin near
+look-at	Berlin far
+# 006: the quays
+# BACK map_harbour map_town?
+look-at	Hamburg near
+# 007: open country
+# BACK map_land map_town? map_train?
+look-at	Bavaria near
+# 008: the armies drawn up against Poland; the guns where the front has its fires
+# BACK map_camp map_front? map_town?
+look-at	Upper Silesia near
+
+# ---- Its speed: the same ten seconds of pan and zoom with the background off and on, by turns --------------------------------
+# 009
+# PACE on
+pan-zoom	Berlin near
+# 010
+press	MENU
+# 011
+press	OPTIONS
+# 012: the two rows are on this shelf
+press	SOUND AND FILM
+# 013: OFF. The log: "... switched OFF on OPTIONS (saved)" (the run's own settings, put back after it), "Map background: ended"
+press-option	the map's sea, cities and wind	does
+# 014
+press	BACK TO THE WAR
+# 015
+# BACK nothing
+# PACE off
+pan-zoom	Berlin near
+# 016
+press	MENU
+# 017
+press	OPTIONS
+# 018: ON again
+press-option	the map's sea, cities and wind	does
+# 019
+press	BACK TO THE WAR
+# 020: heard again
+# BACK map_town map_camp
+# PACE on
+pan-zoom	Berlin near
+
+# ---- Armies picked up, one after another quickly ------------------------------------------------------------------------------
+# 021: Panzers
+# HEAR answer_tank_ger
+click-army	XIX Corps	does
+# 022: infantry. From this step to 025 each cuts the last one short
+# HEAR answer_infantry_ger
+click-army	XXIV Corps	does
+# 023: mountain troops
+# HEAR answer_mountain
+click-army	XVIII Corps	does
+# 024: two corps on foot and one on wheels: the wheels speak for them
+# HEAR answer_halftrack
+click-army	X Corps	does
+# 025: the Panzers' second recording
+# HEAR answer_tank_ger
+click-army	XIX Corps	does
+# 026: the army put down
+close
+
+# ---- An airfield with fighters and bombers: they answer by turns ------------------------------------------------------------------
+# 027
+# HEAR answer_bomber_twin|answer_fighter_ger
+click-airfield	Westphalia	does
+# 028: its page put away
+close
+# 029: the others of the two
+# HEAR answer_bomber_twin|answer_fighter_ger
+click-airfield	Westphalia	does
+# 030
+close
+
+# ---- Ordered on the BUILD screen: the stamp, and a third of a second later the unit ---------------------------------------------------
+# 031: 4,420 in the treasury
+open-page	builddoor	does
+# 032: a card is no order: nothing is heard
+press	Paratroopers
+# 033
+# HEAR answer_para
+press	BUILD · 4,400	does
+# 034
+close
+
+# ---- The switch on OPTIONS: off, and at once a tank is the tank of before; on again ------------------------------------------------------
+# 035
+press	MENU
+# 036
+press	OPTIONS
+# 037
+press-option	armies and planes answer by country	does
+# 038
+press	BACK TO THE WAR
+# 039: the old engine, the same for every country
+# HEAR tank_engine
+click-army	XIX Corps	does
+# 040
+close
+# 041: an airfield is a plain click again: no line at all
+click-airfield	Westphalia	does
+# 042
+close
+# 043
+press	MENU
+# 044
+press	OPTIONS
+# 045
+press-option	armies and planes answer by country	does
+# 046
+press	BACK TO THE WAR
+
+# ---- The same table again: artillery ------------------------------------------------------------------------------------------------------
+# 047
+start	GER 1939-09 seed 1
+# 048
+key	space
+# 049: (DEAD where no card was up)
+close
+# 050
+open-page	builddoor	does
+# 051: a brigade of guns, one of the two a full order has (MISSING at 052 where the screen offers the full order alone: 6,600
+# is more than the treasury holds; then the guns are left unheard, and nothing is wrong with them)
+press	Artillery
+# 052
+# HEAR answer_artillery
+press	BUILD · 3,300	does
+# 053
+close
+
+# ---- Britain: the sea, the desert, its own machines -------------------------------------------------------------------------------------------
+# 054
+start	UK 1939-09 seed 1
+# 055
+key	space
+# 056: (DEAD where no card was up)
+close
+# 057: an island: water all round, and its surf
+# BACK map_sea map_shore? map_harbour?
+look-at	Malta near
+# 058: sand
+# BACK map_desert map_camp?
+look-at	Mersa Matruh near
+# 059
+# HEAR answer_tank_uk
+click-army	7th Armoured Division	does
+# 060
+# HEAR answer_infantry_uk
+click-army	Eastern Command	does
+# 061
+close
+# 062: fighters alone
+# HEAR answer_fighter_uk
+click-airfield	Kent	does
+# 063
+close
+# 064: bombers alone, of two engines in 1939
+# HEAR answer_bomber_twin
+click-airfield	Lincolnshire	does
+# 065
+close
+
+# ---- America ------------------------------------------------------------------------------------------------------------------------------------
+# 066
+start	USA 1939-09 seed 1
+# 067
+key	space
+# 068: (DEAD where no card was up)
+close
+# 069
+# HEAR answer_infantry_usa
+click-army	First Army	does
+# 070
+close
+# 071
+# HEAR answer_fighter_usa
+click-airfield	New York	does
+# 072
+close
+# 073: four engines
+# HEAR answer_bomber_heavy
+click-airfield	Norfolk	does
+# 074
+close
+
+# ---- Japan ----------------------------------------------------------------------------------------------------------------------------------------
+# 075
+start	JAP 1939-09 seed 1
+# 076
+key	space
+# 077: (DEAD where no card was up)
+close
+# 078: light tanks
+# HEAR answer_tank_light
+click-army	8th Tank Regiment	does
+# 079
+# HEAR answer_infantry
+click-army	Imperial Guards Division	does
+# 080
+close
+# 081: a radial engine, or the bombers beside them
+# HEAR answer_fighter_radial|answer_bomber_twin
+click-airfield	Tokyo	does
+# 082
+close
+# 083: the others of the two
+# HEAR answer_fighter_radial|answer_bomber_twin
+click-airfield	Tokyo	does
+# 084
+close
+
+# ---- Italy: lorries -----------------------------------------------------------------------------------------------------------------------------------
+# 085
+start	ITA 1939-09 seed 1
+# 086
+key	space
+# 087: (DEAD where no card was up)
+close
+# 088
+# HEAR answer_lorry
+click-army	Army of the Po	does
+
+# ---- The Soviet Union, January 1942: snow ---------------------------------------------------------------------------------------------------------------
+# 089: (28 months are played through first)
+start	SOV 1942-01 seed 1
+# 090
+key	space
+# 091: (DEAD where no card was up)
+close
+# 092: wind over snow, and the capital in it
+# BACK map_snow map_town? map_camp? map_front?
+look-at	Moscow near
+# 093
+# HEAR answer_tank_sov
+click-army	1st Mechanized Corps	does
+# 094
+# HEAR answer_infantry_sov
+click-army	49th Rifle Corps	does
+# 095
+close
+# 096: fighters alone; a country without an engine of its own on tape
+# HEAR answer_fighter
+click-airfield	Moscow	does

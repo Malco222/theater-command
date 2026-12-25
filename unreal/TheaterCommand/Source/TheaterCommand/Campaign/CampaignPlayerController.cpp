@@ -12738,6 +12738,48 @@ const TCHAR* ACampaignPlayerController::WingAnswer(int32 WingId) const
 	return CampaignSounds::OfAircraft(Wing && Wing->Bombers >= Wing->Fighters && Wing->Bombers > 0, Wing ? Wing->Nation : FString(), false);
 }
 
+const TCHAR* ACampaignPlayerController::FieldAnswer(int32 RegionId)
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !CampaignSounds::ArmiesAnswer())
+	{
+		return nullptr;
+	}
+	// The view holds only the groups the player knows of. His own speak first, on an ally's airfield too; else the largest
+	// group's country does. Where fighters and bombers share an airfield, as on most of the big ones, they answer by turns.
+	const FCampaignView& View = Session->GetView();
+	const bool bHis = View.AirFleets.ContainsByPredicate([RegionId, &View](const FViewAirFleet& Each) { return Each.Base == RegionId && Each.Nation == View.Human; });
+	int32 Fighters = 0, Bombers = 0, Largest = 0;
+	FString Nation;
+	for (const FViewAirFleet& Wing : View.AirFleets)
+	{
+		if (Wing.Base != RegionId || (bHis && Wing.Nation != View.Human))
+		{
+			continue;
+		}
+		Fighters += Wing.Fighters;
+		Bombers += Wing.Bombers;
+		if (Wing.Fighters + Wing.Bombers > Largest)
+		{
+			Largest = Wing.Fighters + Wing.Bombers;
+			Nation = Wing.Nation;
+		}
+	}
+	if (Largest == 0)
+	{
+		return nullptr;
+	}
+	if (Fighters > 0 && Bombers > 0)
+	{
+		bBombersAnswered = !bBombersAnswered;
+	}
+	else
+	{
+		bBombersAnswered = Bombers > 0;
+	}
+	return CampaignSounds::OfAircraft(bBombersAnswered, Nation, false);
+}
+
 bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 {
 	FCampaignSession* Session = GetSession();
@@ -12868,6 +12910,28 @@ bool ACampaignPlayerController::ClickOnFleetFigure(int32 FleetId)
 		return false;
 	}
 	ClickOnTable(Figure, INDEX_NONE);
+	return true;
+}
+
+bool ACampaignPlayerController::ClickOnArmyFigure(int32 RegionId)
+{
+	if (IsTableBusy() || !HoldArmyIn(RegionId))
+	{
+		return false;
+	}
+	HeldPiece.Reset(); // (let go where it stands: a click, not a carry)
+	return true;
+}
+
+bool ACampaignPlayerController::ClickOnAirfield(int32 RegionId)
+{
+	const FCampaignSession* Now = GetSession();
+	if (IsTableBusy() || ArmyRegion != INDEX_NONE || !Now || !Now->GetView().Airfields.ContainsByPredicate([RegionId](const FViewAirfield& Each) { return Each.Region == RegionId; }))
+	{
+		return false;
+	}
+	TGuardValue<int32> Pointing(PointedField, RegionId);
+	ClickOnTable(nullptr, RegionId);
 	return true;
 }
 
@@ -13398,7 +13462,9 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 	{
 		SelectRegion(PointedField);
 		OpenPage(TEXT("airfield"));
-		CampaignSounds::Play(this, TEXT("click"), 0.5f);
+		// (release 2, row armyanswers: on the big map aircraft have no figure of their own, so their airfield answers for them)
+		const TCHAR* const Aircraft = FieldAnswer(PointedField);
+		CampaignSounds::Play(this, Aircraft ? Aircraft : TEXT("click"), Aircraft ? 0.35f : 0.5f);
 		return;
 	}
 

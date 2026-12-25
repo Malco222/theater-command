@@ -1664,6 +1664,7 @@ public:
 	const struct FViewFleet* FleetNow(int32 FleetId) const;
 	FString MyCountry() const; // the player's own country, for what its units sound like
 	const TCHAR* WingAnswer(int32 WingId) const; // what an air group on the map answers a click with
+	const TCHAR* FieldAnswer(int32 RegionId); // what the aircraft on an airfield answer: null where none are known, or armies and aircraft are switched to answer as before
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */
@@ -2102,6 +2103,10 @@ public:
 	 * False, and nothing done, where that fleet has no figure or a card lies over the table.
 	 */
 	bool ClickOnFleetFigure(int32 FleetId);
+	/** (Release 2, for the step player.) A left click on the flag of his army there: it is in hand. False where he has none to give orders to, or a card lies over the table. */
+	bool ClickOnArmyFigure(int32 RegionId);
+	/** (Release 2, for the step player.) A left click on a province's airfield, nothing in hand: its page opens. False where there is no airfield, an army is in hand, or a card lies over the table. */
+	bool ClickOnAirfield(int32 RegionId);
 	/** On the approach order's card: another way up is picked. */
 	void PickApproach(int32 Index);
 	/** True while a card, a page or a screen lies over the table and its clicks do not reach the map. */
@@ -2959,6 +2964,7 @@ private:
 	void LayOutFleet();
 	int32 SeaNear(const FVector2D& MapPoint) const;
 	int32 PointedField = INDEX_NONE; // the province whose airfield the pointer is over
+	bool bBombersAnswered = false; // (row armyanswers) the last airfield clicked: its bombers were heard, or its fighters
 	/**
 	 * (Brian, 24 November 2026: "its hard to click on an airfield"; the art director's spec, item 1.) The airfield whose
 	 * ring, 28 of the screen's units across round the middle of its runway, the pointer is in, at any height of the eye;
