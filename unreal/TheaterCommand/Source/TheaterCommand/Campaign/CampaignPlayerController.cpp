@@ -921,6 +921,12 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, secondfront.ts; the computer opponent thread's find of 25 December 2026: no western army landed in Europe before Germany fell.)
 			Add(TEXT("secondfrontrule"), TEXT("The second front comes when the map says so"), TEXT("Computer-run Britain and America may land in France or Italy before history's months, once their staffs see the army that holds that coast tied down elsewhere or a friend hard pressed. A staff that sees it makes a plan and keeps it a year: it gathers a landing force of full-strength corps at its quay, America ships its army across the Atlantic faster, and the allies count each other's forces as one invasion. Their armies overseas sail on too, once no enemy troops are left near them: Britain's army in Egypt down the Red Sea, then for the islands and Italy. Every test of a landing still stands: the crossing, the odds on the beach, the army near it. And computer Britain keeps at home only what covers an invasion force it sees gathering across the water, never more than the fixed share of its army it kept until the end of 1942. Off: no landing of theirs on the Italian mainland before July 1943 or in France before May 1944. Needs Countries take their chance."),
 				Now.bSecondFront ? TEXT("ON") : TEXT("OFF"), Now.bSecondFront);
+			// (Release 2, ownarmy.ts; the allied meetings thread's find of 25 December 2026: the Red Army's staff opened an offensive in the Libyan desert, where it had nobody.)
+			Add(TEXT("ownarmyrule"), TEXT("An offensive needs an army of its own"), TEXT("Where a computer country's only offensive is on a front with no troops of its own, its army is not held to it and fights where it stands. Its plan is named for a front its army is on, and its allies are told of no offensive where it has no troops. Off: a computer country may open its offensive on a front held only by its allies, and while that is its only offensive its own army attacks nowhere."),
+				Now.bOwnArmy ? TEXT("ON") : TEXT("OFF"), Now.bOwnArmy);
+			// (Release 2, hitback.ts; the computer opponent thread's find of 25 December 2026: the Red Army's great counter-offensive began by accident, or never.)
+			Add(TEXT("hitbackrule"), TEXT("Armies under attack hit back"), TEXT("A computer country that has been attacked strikes weak points in the enemy's line at once, up to two a month at good odds, and opens its general offensive when it sees three such places and has the strength to keep one going. Off: on the defensive it waits nine quiet months before it strikes a weak point, and opens a general offensive only on the overall advantage its character asks."),
+				Now.bHitBack ? TEXT("ON") : TEXT("OFF"), Now.bHitBack);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1437,6 +1443,44 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bSecondFront;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("ownarmyrule"))
+	{
+		// (Release 2, ownarmy.ts: an offensive needs an army of its own; the allied meetings thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bOwnArmy;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("hitbackrule"))
+	{
+		// (Release 2, hitback.ts: armies under attack hit back; the computer opponent thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bHitBack;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
