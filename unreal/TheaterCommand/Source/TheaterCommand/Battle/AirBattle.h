@@ -143,7 +143,9 @@ public:
 	 * (Release 2) The switch for a campaign raid of one kind flown by him (the every-kind contract's section 1, each kind
 	 * its own row on the Battle rules card): "bomb" and "superiority" read "Fly raids yourself" (as CampaignLiveOn()),
 	 * "ground", a raid on troops, reads "Fly raids on troops yourself" (FLandLive's rule "flyTroops", off until it passes;
-	 * "-TheaterAirRuleTroops" on for one run, "-TheaterAirNoRuleTroops" off); any other kind false. Battle/AirBattleTroops.cpp.
+	 * "-TheaterAirRuleTroops" on for one run, "-TheaterAirNoRuleTroops" off); "night" reads "Fly night raids yourself"
+	 * (the rule "flyNight", off until Brian has seen it and said yes; "-TheaterAirRuleNight" on for one run,
+	 * "-TheaterAirNoRuleNight" off); any other kind false. Battle/AirBattleTroops.cpp.
 	 */
 	static bool CampaignLiveOn(const FString& Kind);
 	/**

@@ -221,6 +221,33 @@ describe('the raid flown', () => {
     expect(boxes(s)[0].dropped).toBeGreaterThan(0);
   });
 
+  it('a group flies to the flares it bombs on, wherever they fell, and the defenders wait over them', () => {
+    const t = bremen();
+    let widest = 0, waited = 0;
+    for (let k = 0; k < 6; k++) {
+      let at: { x: number; y: number } | null = null;
+      const s = fly(again(t, k), (q) => {
+        const u = boxes(q)[0], M = dark(q).best(dark(q).of(u.id));
+        if (at || !M) return;
+        if (u.dropped) at = { x: u.x - u.lane - M.x, y: M.y - u.y };
+        for (const v of q.units) {
+          if (v.side !== 'def' || v.job.do !== 'patrol' || v.job.x !== SKY.target.x || v.job.y !== SKY.target.y) continue;
+          const [x, y, foe] = (q as unknown as { aimAt(w: typeof v): [number, number, unknown?] }).aimAt(v);
+          if (!foe) { waited++; expect([x, y]).toEqual([M.x, M.y]); }
+        }
+      });
+      const off = dark(s).flares.red.off;
+      widest = Math.max(widest, off);
+      expect(at).not.toBeNull();
+      // (on their line, and as far short of them as the bombs fly on: the ring's edge less the bomb run)
+      expect(Math.abs(at!.x)).toBeLessThan(400);
+      expect(at!.y).toBeGreaterThan(SKY.target.r - SKY.run * SKY.speed.bmr - 600);
+      expect(at!.y).toBeLessThan(SKY.target.r);
+    }
+    expect(waited).toBeGreaterThan(0);
+    expect(widest).toBeGreaterThan(500); // (one of the six fell well off the aiming point, or this shows nothing)
+  }, 60_000);
+
   it('only the raid\'s own side gives the night\'s orders, and only to its bombers', () => {
     const s = airBattle(bremen(), { show: false }) as AirSim, ids = s.units.map((u) => u.id);
     expect(s.command({ do: 'air:corkscrew', units: ids } as never, 'def')).toBe(false);

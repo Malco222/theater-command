@@ -1199,13 +1199,21 @@ export class AirSim implements BattleSim<AirUnit> {
         const s = this.strafing.get(u.id);
         return s ? (s.run ? s.to : s.from) : [u.x, u.y];
       }
-      // (A night raid's group makes for the far side of the ring: one that corkscrews over it flies on, never stands over the target.)
-      case 'route': return u.dropped || u.jettisoned ? [u.x, -5_000] : [T.x + u.lane, this.night ? T.y + T.r : T.y];
+      // (A night raid's group makes for the flares it is to bomb on, and on over them to the far side of the ring: one that
+      // corkscrews there flies on, never stands over the target.)
+      case 'route': {
+        if (u.dropped || u.jettisoned) return [u.x, -5_000];
+        if (!this.night) return [T.x + u.lane, T.y];
+        const M = this.nightMark(u);
+        return [M.x + u.lane, Math.min(T.y + T.r, Math.max(M.y, u.y + 1_000))];
+      }
       case 'home': return [u.homeX, u.homeY];
       case 'wait': return [u.x, u.y];
       case 'patrol': {
-        const e = this.nearest(u, (v) => dist(v.x, v.y, j.x, j.y) <= SKY.escort.reach);
-        return e ? [e.x, e.y, e] : [j.x, j.y];
+        // (By night the defenders wait over the flares, where the bombers will come: the light shows them the way too.)
+        const at = this.night && u.side === 'def' && j.x === T.x && j.y === T.y ? this.lastFlares() : j;
+        const e = this.nearest(u, (v) => dist(v.x, v.y, at.x, at.y) <= SKY.escort.reach);
+        return e ? [e.x, e.y, e] : [at.x, at.y];
       }
       case 'intercept': { const e = this.unit(j.on); return e && this.valid(u, j) ? [e.x, e.y, e] : [u.x, u.y]; }
       case 'hunt': {
@@ -1304,11 +1312,14 @@ export class AirSim implements BattleSim<AirUnit> {
     // box's (the tactics panel's air brief, item 7; the design director, 20 November 03:19Z).
     if (u.air === 'bmr' && u.side === 'att' && u.job.do === 'route' && !u.dropped && !u.jettisoned) {
       const T = SKY.target;
-      if (dist(u.x, u.y, T.x, T.y) <= T.r || (Math.abs(u.lane) > T.r && dist(u.x, u.y, T.x + u.lane, T.y) < 1)) {
+      const M = G ? this.nightMark(u) : null;
+      if (M ? M.y - u.y <= T.r : dist(u.x, u.y, T.x, T.y) <= T.r || (Math.abs(u.lane) > T.r && dist(u.x, u.y, T.x + u.lane, T.y) < 1)) {
         // (By night: a group told to wait for the green goes round once, and one that corkscrews has to fly level again first.)
         if (G && G.wait && !G.been && !G.round) this.goRound(u, G);
         if (!G || (!G.round && G.screw <= 0)) u.run += dt;
-        if (u.run >= SKY.run) {
+        // (By night the bombs go where the target's would, that far short of the flares: a group that comes off its circle
+        // close under them has a shorter run, never less than a quarter.)
+        if (u.run >= SKY.run || (M && u.run >= SKY.run / 4 && M.y - u.y <= T.r - SKY.run * SKY.speed.bmr)) {
           if (G) { G.on = this.night!.best(G)?.colour ?? null; G.aim = this.night!.aimNow(G); }
           u.dropped = u.n;
           // Torpedo bombers attack; dive and level bombers bomb (the UI director, 19 November 14:26Z, ruling 6).
@@ -1378,6 +1389,20 @@ export class AirSim implements BattleSim<AirUnit> {
     u.face = Math.atan2(Math.sin(a), Math.cos(a));
     u.speed = dist(x0, y0, u.x, u.y) / DT;
     if (c.p >= 1) { g.round = null; g.been = true; }
+  }
+
+  /** Where a bomber group makes for by night: the flares it is to bomb on, or the target while it has none (none have fallen, or it waits for the green). */
+  private nightMark(u: AirUnit): { x: number; y: number } {
+    const g = this.night!.of(u.id);
+    return (g.wait && !g.been ? null : this.night!.best(g)) ?? SKY.target;
+  }
+
+  /** The flares a bomber group still coming is making for, else the last that fell; the target while none have. */
+  private lastFlares(): { x: number; y: number } {
+    const N = this.night!, next = this.units.find((u) => u.side === 'att' && u.air === 'bmr' && flying(u) && u.job.do === 'route' && !u.dropped && !u.jettisoned);
+    if (next) return this.nightMark(next);
+    const { red, green } = N.flares;
+    return green.at !== null ? green : red.at !== null ? red : SKY.target;
   }
 
   /** What the 3D game draws and the order bar reads of a bomber group by night. */
