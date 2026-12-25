@@ -4,6 +4,7 @@
 #include "Async/ParallelFor.h"
 
 #include "Battle/AirSky.h"
+#include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/LandArmourInk.h"
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
@@ -12928,6 +12929,7 @@ void ALandBattle::PlaySound(double RealDt)
 	const double Contact = S.Rec.Contact >= 0.0 ? S.Rec.Contact : 0.0;
 	S.Mix.Tick(S.Real, RealDt, Ear, Fighting, Blocks > 0 ? static_cast<double>(Fighting) / Blocks : 0.0, S.Battle >= Contact, Cover, S.Beds);
 	LiftDb = S.Mix.CloseDb(Ear.CameraHeight);
+	PlaySoundtrack(RealDt, Ear.At.X, Ear.At.Y, Ear.CameraHeight, Fighting);
 	StartTakes();
 	if (RealT - SoundLogAt >= 20.0)
 	{
@@ -13355,6 +13357,55 @@ void ALandBattle::FadeVoices()
 bool ALandBattle::StillHeld(int32 Voice, int32 Use) const
 {
 	return Voice < 0 || (State.IsValid() && State->Voices.Holds(Voice, Use));
+}
+
+void ALandBattle::PlaySoundtrack(double RealDt, double EarX, double EarY, double EyeHeight, int32 Fighting)
+{
+	// Release 2, rows "layeredscore" and "battleair" (Battle/BattleSoundtrack.h): the battle's layered music and its
+	// background, told how the battle stands. With both off nothing is made and nothing here is heard.
+	if (!Soundtrack.IsValid())
+	{
+		if (!FBattleSoundtrack::IsWanted())
+		{
+			return;
+		}
+		Soundtrack = MakeShared<FBattleSoundtrack>();
+	}
+	FLandBattleState& S = *State;
+	FBattleSoundtrack::FTold Told;
+	Told.Around.Where = BattleAtmosphere::Scene::Land;
+	Told.Around.bMet = S.Rec.Contact >= 0.0 && S.Battle >= S.Rec.Contact;
+	Told.Around.bOver = S.bOver;
+	Told.Around.Meter = S.Mix.Meter();
+	Told.Around.Far = FMath::Max(0.0, EyeHeight);
+	// (eight companies in the fight round the ear are a whole crowd; six vehicles on the move near it a whole column,
+	// one standing with her engine running a third of one)
+	Told.Around.Crowd = FMath::Min(1.0, Fighting / 8.0);
+	if (S.Armour)
+	{
+		double Column = 0.0;
+		for (const LandKit::Vehicle& V : S.Armour->Vehicles())
+		{
+			if (!V.bDead && V.Fade >= 0.5 && FMath::Square(V.Root.At.X - EarX) + FMath::Square(V.Root.At.Y - EarY) < FMath::Square(900.0))
+			{
+				Column += V.bMoving ? 1.0 : 0.33;
+			}
+		}
+		Told.Around.Column = FMath::Min(1.0, Column / 6.0);
+	}
+	const bool bDefends = S.Rec.Me == 1; // (a film, with no side of his own, is watched from the attacker's)
+	if (const LandFeed::View* V = S.Rec.ViewAt(S.Battle))
+	{
+		Told.OwnBreak = bDefends ? V->BreakingDef : V->BreakingAtt;
+		Told.EnemyBreak = bDefends ? V->BreakingAtt : V->BreakingDef;
+	}
+	if (S.bOver)
+	{
+		const std::string& Winner = S.Rec.Result.Winner;
+		Told.Ended = Winner != "att" && Winner != "def" ? BattleScore::Result::Nobody : (Winner == "def") == bDefends ? BattleScore::Result::Won : BattleScore::Result::Lost;
+	}
+	Told.DipDb = BattleSoundtrack::BlastDipDb(S.Mix, S.Real);
+	Soundtrack->Tick(this, Told, RealDt);
 }
 
 void ALandBattle::PlayEngines()
@@ -13850,12 +13901,14 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 
 double ALandBattle::BusDb(const FString& Bus) const
 {
+	// (the battle's own sounds stand back while Brian's recording plays: row "layeredscore"; 0 otherwise)
+	const double Back = Soundtrack.IsValid() ? Soundtrack->BackDb() : 0.0;
 	// (read from the mix's tree once a bus: it was a path through the tree for every take)
 	if (const double* Known = BusDbs.Find(Bus))
 	{
-		return *Known;
+		return *Known + Back;
 	}
-	return BusDbs.Add(Bus, LandParts::MixNumber(Mix, TEXT("buses.") + Bus + TEXT(".gainDb"), 0.0));
+	return BusDbs.Add(Bus, LandParts::MixNumber(Mix, TEXT("buses.") + Bus + TEXT(".gainDb"), 0.0)) + Back;
 }
 
 // ---- The picture run -------------------------------------------------------------------------------------------
@@ -14077,6 +14130,11 @@ void ALandBattle::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Limiter);
 		Limiter = nullptr;
+	}
+	if (Soundtrack.IsValid())
+	{
+		Soundtrack->Close();
+		Soundtrack.Reset();
 	}
 	for (TPair<FName, TObjectPtr<UAudioComponent>>& Pair : BedPlayers)
 	{

@@ -1152,6 +1152,13 @@ private:
 	bool bScoreBegun = false, bScoreContact = false, bScoreEnded = false;
 	double ScoreWantDb = 0.0, ScoreShownDb = 0.0, ScoreRampDbPerS = 10.0, LullSince = -1.0;
 	void BattleScore(double Real);
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music, in place of the pieces above, and its
+	 * background; null with both off. FlakHeat: how thick the bursts have been these last seconds, FlakTold how many the
+	 * show has made so far; StreamWhole: the most bombers seen in formation. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	double FlakHeat = 0.0;
+	int32 FlakTold = 0, StreamWhole = 0;
+	void PlaySoundtrack(double Real);
 	/** An aircraft's own engine loop by its model (mix.json air.loops), its kind's when its own is not in the game. */
 	FString EngineLoop(const FString& Model);
 	/** The sound director's mix (Content/Data/Sound/mix.json). */

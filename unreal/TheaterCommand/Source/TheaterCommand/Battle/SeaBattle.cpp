@@ -1,6 +1,7 @@
 #include "Battle/SeaBattle.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/DeckCrewCore.h"
 #include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
 #include "Battle/SeaBattleScreen.h"
@@ -8229,6 +8230,10 @@ UAudioComponent* ASeaBattle::Sound(const FName& Name, const FVector& Where, cons
 	const FString Varied = Family == TEXT("ships") ? FString(TEXT("sea")) : Family == TEXT("air_guns") ? FString(TEXT("aircraft")) : Family.ToString();
 	const double Spread = SeaParts::MixNumber(Mix, TEXT("variety.pitchPercent.") + Varied, 0.0) / 100.0;
 	const float Pitch = static_cast<float>(1.0 + (FMath::FRand() * 2.0 - 1.0) * FMath::Clamp(Spread, 0.0, 0.1));
+	if (Soundtrack.IsValid())
+	{
+		Volume *= Soundtrack->BackShare(); // (the battle stands back while Brian's recording plays: row "layeredscore")
+	}
 	UAudioComponent* Heard = UGameplayStatics::SpawnSoundAtLocation(this, Played, Where, FRotator::ZeroRotator, Volume, Pitch, 0.0f, FamilyOf(Family));
 	if (Heard && Eye && SeaParts::TableLpf(Mix, Family, 0.0) > 0.0f)
 	{
@@ -8385,6 +8390,76 @@ void ASeaBattle::Beds()
 		// U1 hook (under water): the beds pressed down under the sea and given back to their own levels, the day's whole
 		// and the battle's at its fade-in's -6 dB above
 		Under->Beds(DayBed.Get(), 1.0f, BattleBed.Get(), SeaParts::FromDb(-6.0), State->Show);
+	}
+}
+
+void ASeaBattle::PlaySoundtrack(double Real)
+{
+	// Release 2, rows "layeredscore" and "battleair" (Battle/BattleSoundtrack.h): the battle's layered music and its
+	// background, told how the battle stands. With both off nothing is made and nothing here is heard. The month's short
+	// scenes keep the map's music; the background they have.
+	if (!Soundtrack.IsValid())
+	{
+		if (!FBattleSoundtrack::IsWanted())
+		{
+			return;
+		}
+		Soundtrack = MakeShared<FBattleSoundtrack>();
+	}
+	FSeaBattleState& S = *State;
+	FBattleSoundtrack::FTold Told;
+	Told.bMusic = !bMonthScene;
+	Told.Around.Where = BattleAtmosphere::Scene::Sea;
+	Told.Around.bMet = S.Show.ContactAt() >= 0.0 && S.BattleT >= S.Show.ContactAt();
+	// How thick the fight is, by the salvos fired; how far the nearest ship is from the eye, and whether one close by burns.
+	const bool bBelow = EyeAt.Z < 0.0;
+	double Nearest = 1e12, Burning = 1e12;
+	SoundHeat *= FMath::Exp(-FMath::Clamp(Real, 0.0, 0.25) / 10.0);
+	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
+	{
+		SoundHeat += Ship.bFiring ? 1.0 : 0.0;
+		if (!Ship.bShown || Ship.Down >= 1.0)
+		{
+			continue;
+		}
+		const double Metres = FVector::Dist(World(Ship.At.X, Ship.At.Y, 0.0), EyeAt) / UnitsPerMetre;
+		Nearest = FMath::Min(Nearest, Metres);
+		Burning = Ship.bBurning ? FMath::Min(Burning, Metres) : Burning;
+	}
+	Told.Around.Meter = 1.0 - FMath::Exp(-SoundHeat / 3.0);
+	Told.Around.Far = Nearest;
+	Told.Around.Crowd = Burning < 600.0 ? 0.7 : 0.0;
+	Told.Ear = bBelow ? 0.15f : 1.0f;
+	if (const size_t Upto = FMath::Min(S.Taken, S.Rec.Views.size()); Upto > 0)
+	{
+		const SeaFeed::Top& Head = S.Rec.Views[Upto - 1].Head;
+		const bool bDefends = SeaFeed::SideOf(S.Rec.Views.front().Head.Me) == 1;
+		Told.OwnBreak = bDefends ? Head.BreakingDef : Head.BreakingAtt;
+		Told.EnemyBreak = bDefends ? Head.BreakingAtt : Head.BreakingDef;
+		if (Head.bOver)
+		{
+			const int32 Winner = SeaFeed::SideOf(Head.Winner);
+			Told.Around.bOver = true;
+			Told.Ended = Winner < 0 ? BattleScore::Result::Nobody : (Winner == 1) == bDefends ? BattleScore::Result::Won : BattleScore::Result::Lost;
+		}
+	}
+	Told.DipDb = BattleSoundtrack::BlastDipDb(S, RealT);
+	Soundtrack->Tick(this, Told, Real);
+	// (the sea's own two beds stand back with the rest, by their faders; a bed under the water is left to that view)
+	if (const double Back = Soundtrack->BackDb(); FMath::Abs(Back - BedsBackDb) >= 0.5 || (Back == 0.0 && BedsBackDb != 0.0))
+	{
+		BedsBackDb = Back;
+		if (!bBelow)
+		{
+			if (DayBed)
+			{
+				DayBed->AdjustVolume(0.1f, SeaParts::FromDb(Back));
+			}
+			if (BattleBed)
+			{
+				BattleBed->AdjustVolume(0.1f, SeaParts::FromDb(-6.0 + Back));
+			}
+		}
 	}
 }
 
@@ -8567,6 +8642,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	}
 	RefilterSounds();
 	Beds();
+	PlaySoundtrack(DeltaSeconds);
 	if (RealT - RoomCheckedAt >= 1.0)
 	{
 		RoomCheckedAt = RealT;
@@ -8918,6 +8994,11 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 	Night.End(); // (step 11: night fighting's lamps out and its mesh cleared before the room is given back)
 	NightDome.Close(); // (step 11(f): the moon and the stars taken down)
 	HideScreen();
+	if (Soundtrack.IsValid())
+	{
+		Soundtrack->Close();
+		Soundtrack.Reset();
+	}
 	for (UAudioComponent* Bed : { DayBed.Get(), BattleBed.Get() })
 	{
 		if (Bed)
