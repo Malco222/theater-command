@@ -2899,7 +2899,8 @@ void AAirBattle::LayLand()
 		const AirLand::Frame& F = Made.Frames[static_cast<size_t>(K)];
 		// (read through the anisotropic filter: the ground is seen at a slant, and plain trilinear smeared it across the
 		// view; build 1782's Mac stills, the aim-point flyover worst, its town at some 8 degrees)
-		UTexture2D* Picture = CampaignTextures::CreateFromLevels(Made.Levels[K], false, MakeUniqueObjectName(this, UTexture2D::StaticClass(), *FString::Printf(TEXT("AirLandPicture_%d"), K)), false, true);
+		// (named where it is kept, and without a number: HomeLay's note in Battle/AirBattleHome.cpp)
+		UTexture2D* Picture = CampaignTextures::CreateFromLevels(Made.Levels[K], false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirLandPicture")), false, true);
 		if (!Picture)
 		{
 			continue;
@@ -2969,7 +2970,7 @@ void AAirBattle::LayLand()
 		auto Colour = [](const double L[3]) { return FColor(static_cast<uint8>(FMath::Clamp(L[0] * 255.0 + 0.5, 0.0, 255.0)), static_cast<uint8>(FMath::Clamp(L[1] * 255.0 + 0.5, 0.0, 255.0)), static_cast<uint8>(FMath::Clamp(L[2] * 255.0 + 0.5, 0.0, 255.0)), 255); };
 		TArray<FColor> White;
 		White.Init(FColor::White, 16);
-		UTexture2D* Plain = CampaignTextures::Create(4, 4, White, true, false, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("AirLandPlain")));
+		UTexture2D* Plain = CampaignTextures::Create(4, 4, White, true, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirLandPlain")));
 		const double Rim = 300000.0;
 		const int32 Steps = 24;
 		TArray<FVector> V;
@@ -9027,7 +9028,7 @@ void AAirBattle::WarmUp()
 		UMaterialInterface* Cloth = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Flag.M_Flag"));
 		TArray<FColor> White;
 		White.Init(FColor::White, 16);
-		UTexture2D* Plain = Cloth ? CampaignTextures::Create(4, 4, White, true, false, MakeUniqueObjectName(this, UTexture2D::StaticClass(), TEXT("AirWarmPicture"))) : nullptr;
+		UTexture2D* Plain = Cloth ? CampaignTextures::Create(4, 4, White, true, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirWarmPicture"))) : nullptr;
 		if (Plain)
 		{
 			// (LayLand's InkOf, as it is)
