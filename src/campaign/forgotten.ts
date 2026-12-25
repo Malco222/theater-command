@@ -242,7 +242,8 @@ export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] 
     return {
       k: `siege:${x.region}`, tone: x.left <= 1 ? 2 : 1, ...(x.left <= 1 ? { sort: 'last' } : {}),
       t: fit(`${corps(x.corps.length)} CUT OFF ${where(r).toUpperCase()}`, `${corps(x.corps.length)} CUT OFF OVERSEAS`),
-      tip: `${upFirst(names(x.corps))} ${where(r)} ${one ? 'is' : 'are'} cut off from supply. ${whose} stores run out ${x.left === 1 ? 'this month' : 'next month'}, and then ${then}.`
+      // (A detachment named for its island says where it is in its own name: "299th Infantry, on Maui", not "on Maui on Maui".)
+      tip: `${upFirst(names(x.corps))}${names(x.corps).endsWith(where(r)) ? '' : ` ${where(r)}`} ${one ? 'is' : 'are'} cut off from supply. ${whose} stores run out ${x.left === 1 ? 'this month' : 'next month'}, and then ${then}.`
         + `${way ? ` ${way}` : ` The way by sea is open again: your supply ships reach ${them} as next month opens.`}`
         + ` ${off.ships ? `Or your ships can take ${off.ships < x.corps.length ? `${numberWord(off.ships)} of them` : them} off to ${placeName(g.regions[off.port].name)} this month: BY SEA on the army's tray.` : `No ship of yours can take ${them} off this month.`} A press takes ${them} in hand.`,
     };

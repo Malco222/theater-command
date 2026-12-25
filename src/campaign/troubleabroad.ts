@@ -11,6 +11,8 @@
 import { turnToDate } from '../core/ticket';
 import { corpsWord, threatTo } from './alarms';
 import { SIZE_FEW, fleetKnown } from './carriers';
+import { armyCard } from './armies';
+import { aAn } from './articles';
 import { enemyWords, helpTo } from './danger';
 import { abroad } from './exile';
 import { allied, atWar, placeName, theName } from './game';
@@ -18,8 +20,9 @@ import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { armyOf } from './joint';
-import { atSea, inPassage, liftLeft, seaReading, surfaceShips, whyNotShip } from './navy';
-import { seaWhere } from './sea-words';
+import { fleetToHold, foesFound, seaHold } from './lanesea';
+import { NAVY, atSea, closedTo, fleetName, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
+import { seaWhat, seaWhere } from './sea-words';
 import { openRoadTo, type OpenRoad } from './seat';
 import { besieged, besiegerOf, fieldCtrl } from './siege';
 import { townName } from './towns';
@@ -122,6 +125,8 @@ export interface GoalThreat {
   goal: string;
   /** From the sea: the enemy fleet seen off it (its id), or -1 where the sign is the island he took, which `from` names. */
   fleet?: number;
+  /** 'beside': the other enemy armies he can see beside it, the heavier first (`by` at `from` is the heaviest of all). */
+  also?: { by: string; from: number }[];
 }
 
 /** An island the enemy took within this many months is a sign that he is coming on over the sea. */
@@ -179,18 +184,27 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
 
 const HOW_ORDER = { siege: 0, beside: 1, road: 2, sea: 3 };
 
-/** How an enemy army he can see threatens a town by land: round it, beside it (the heaviest there), or two marches off with the road open. Null for none. */
-function landThreat(g: Game, nat: string, r: Region, seen: Uint8Array, foe: (u: Corps) => boolean): Pick<GoalThreat, 'how' | 'by' | 'from' | 'road'> | null {
+/**
+ * How an enemy army he can see threatens a town by land: round it, beside it, or two marches off with the road open.
+ * Null for none. Beside it, every army is kept, the heaviest first (the Pacific playtest of 25 December 2026, on this
+ * row: "2 Japanese corps stand at Bataan" with six beside the city, the four at Lingayen unsaid, two months before
+ * Manila fell).
+ */
+function landThreat(g: Game, nat: string, r: Region, seen: Uint8Array, foe: (u: Corps) => boolean): Pick<GoalThreat, 'how' | 'by' | 'from' | 'road' | 'also'> | null {
   const ring = seen[r.id] && besieged(g, r) ? besiegerOf(g, r) : null;
   if (ring) return { how: 'siege', by: ring, from: r.id, road: null };
-  let by = '', from = -1, most = 0;
+  const beside: { by: string; from: number; weight: number }[] = [];
   for (const j of r.nb) {
     if (!seen[j]) continue;
     const w = new Map<string, number>();
     for (const u of g.regions[j].units) if (foe(u)) w.set(armyOf(u), (w.get(armyOf(u)) ?? 0) + u.divs * u.str);
-    for (const [who, weight] of w) if (weight > most) { most = weight; by = who; from = j; }
+    for (const [who, weight] of w) if (weight > 0) beside.push({ by: who, from: j, weight });
   }
-  if (from >= 0) return { how: 'beside', by, from, road: null };
+  if (beside.length) {
+    // (the heaviest first, as the row always named it; a tie as the provinces are listed, as before)
+    const [first, ...rest] = beside.map((x, i) => ({ ...x, i })).sort((a, b) => b.weight - a.weight || a.i - b.i);
+    return { how: 'beside', by: first.by, from: first.from, road: null, ...(rest.length ? { also: rest.map((x) => ({ by: x.by, from: x.from })) } : {}) };
+  }
   const road = openRoadTo(g, nat, r, seen);
   return road ? { how: 'road', by: road.by, from: road.from, road } : null;
 }
@@ -228,13 +242,95 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
   if (x.how === 'sea') return seaThreatWords(g, nat, x, seen);
   const { who, many } = enemyWords(g, x.from, x.by, nat, false, seen), at = g.regions[x.from].name, it = many ? 'they' : 'it';
   const where = x.how === 'siege' ? `${who} ${many ? 'are' : 'is'} round ${x.town}.`
+    : x.how === 'beside' && x.also?.length ? besideAll(g, nat, x, seen)
     : x.how === 'beside' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, beside ${x.town}, and can attack it next month.`
     : `${who} ${many ? 'stand' : 'stands'} at ${at}, two marches from ${x.town}. Next month ${it} can reach the town: ${x.road!.bare ? 'nobody stands in it' : `${it} ${many ? 'are' : 'is'} stronger than all your side has on the road and in the town`}.`;
   const r = g.regions[x.region], there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length;
   // (Never the troops already on that road, whose leaving would open it wider: danger.ts says the same of the capital's.)
   const help = helpTo(g, nat, x.region, x.road ? [x.region, x.road.via] : [x.region], seen);
   const can = !help ? `No ${there ? 'other ' : ''}army of yours can come by road or rail.` : `Nearest ${there ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.`;
-  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'} ${can}`;
+  // (Where no army of his can march or ride there within the month, the sea is said: it is the way to a city overseas.
+  // And his allies next door, who are then all the help at hand.)
+  const lone = !help || help.months > 1;
+  const sea = lone ? seaHelpWords(g, nat, r) : '', friends = lone ? friendsBeside(g, nat, r) : '';
+  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'}${friends ? ` ${friends}` : ''} ${can}${sea ? ` ${sea}` : ''}`;
+}
+
+const listed = (xs: string[], last = 'and'): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`);
+/** "A Japanese corps" as it stands inside a sentence. */
+const inside = (who: string): string => who.replace(/^An? /, (m) => m.toLowerCase());
+
+/**
+ * Every enemy army he can see beside a town, where there is more than one: each as far as the fog shows it (enemyWords),
+ * with the count of them all where each one's is seen.
+ */
+function besideAll(g: Game, nat: string, x: GoalThreat, seen?: Uint8Array): string {
+  const all = [{ by: x.by, from: x.from }, ...(x.also ?? [])];
+  const said = all.map((a) => `${inside(enemyWords(g, a.from, a.by, nat, false, seen).who)} at ${g.regions[a.from].name}`);
+  const counts = all.map((a) => armyCard(g, a.from, a.by, nat, false, seen)?.corpsCount ?? 0), sum = counts.reduce((n, c) => n + c, 0);
+  return `Beside ${x.town} stand ${listed(said)}${counts.every((c) => c > 0) ? `: ${sum} corps in all` : ''}. They can attack it next month.`;
+}
+
+/** His allies' corps in the field of the provinces beside a town, on ground his side holds: "On your side next door: a New Zealand corps at Legaspi." Empty for none. */
+function friendsBeside(g: Game, nat: string, r: Region): string {
+  const said: string[] = [];
+  for (const j of r.nb) {
+    const p = g.regions[j];
+    if (!allied(g, nat, p.ctrl)) continue;
+    const by = new Map<string, number>();
+    for (const c of p.units) { const a = armyOf(c); if (!c.dead && c.kind !== 'fort' && a !== nat && allied(g, nat, a)) by.set(a, (by.get(a) ?? 0) + 1); }
+    for (const [a, n] of by) { const adj = g.nations[a]?.adj; if (adj) said.push(`${n === 1 ? `${aAn(adj)} ${adj} corps` : `${n} ${adj} corps`} at ${p.name}`); }
+  }
+  return said.length ? `On your side next door: ${listed(said)}.` : '';
+}
+
+/**
+ * Whether more of his troops can come to a harbour town by sea this month (the Pacific playtest of 25 December 2026, on
+ * the row of a city overseas: "the sea decides Manila, and the row says only: No other army of yours can come by road
+ * or rail"; by hand, corps shipped from San Francisco and Pearl Harbor held the city). Asked of the ship move's own
+ * rules (navy.ts whyNotQuay, sailWay), so the row and the order agree: how many of his corps that stand ready at a
+ * harbour within a month's sailing his shipping can still bring, and from where; or why none comes. Where the enemy
+ * holds every sea off the town, a fleet of his that could open one is named only if every ship there is identified
+ * (lanesea.ts), as on the OIL page. Empty for a town with no port.
+ */
+export function seaHelpWords(g: Game, nat: string, r: Region): string {
+  if (!r.port || (g.nations[nat]?.sealift ?? 0) <= 0) return '';
+  return seaReading(g, () => {
+    const town = townName(r), lift = liftLeft(g, nat);
+    const shut = r.seas.length > 0 && r.seas.every((z) => closedTo(g, z, nat));
+    if (shut) {
+      // (the sea off it that takes the least to open)
+      const z = [...r.seas].sort((a, b) => seaHold(g, a, nat).foe - seaHold(g, b, nat).foe)[0], sea = seaWhat(g.seas[z].name);
+      const f = foesFound(g, z, nat).whole ? fleetToHold(g, nat, z, seaHold(g, z, nat)) : null;
+      return `The enemy holds ${sea}, off ${town}: no troops reach it by ship until that sea is opened. ${f ? `${fleetName(f).replace(/^t/, 'T')} at ${placeName(f.port)} is strong enough to open it on patrol there` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it: a fleet on patrol in it counts, and will have to fight for it`}.`;
+    }
+    const ports = new Map<number, Corps[]>();
+    for (const c of g.corps) {
+      const p = g.regions[c.reg];
+      if (c.dead || c.nat !== nat || c.kind === 'fort' || c.town !== undefined || c.reg === r.id || !p?.port || !p.units.includes(c)) continue;
+      const cs = ports.get(p.id);
+      if (cs) cs.push(c); else ports.set(p.id, [c]);
+    }
+    let far = false, between = false;
+    const from: { name: string; n: number; seas: number }[] = [];
+    for (const [id, cs] of ports) {
+      const p = g.regions[id], way = sailWay(g, nat, p, r);
+      if (!way) { if (seasBetween(g, nat, p, r)) far = true; else between = true; continue; }
+      // (asked as if shipping were left, which is counted once for them all below)
+      const n = cs.filter((c) => whyNotQuay(g, c, r, true) === null).length;
+      if (n) from.push({ name: placeName(p.name), n, seas: way.length });
+    }
+    const could = from.reduce((n, x) => n + x.n, 0);
+    if (could && lift < 1) return `All your shipping is in use this month, so no more comes by sea.`;
+    if (could) {
+      from.sort((a, b) => a.seas - b.seas || b.n - a.n);
+      const n = Math.min(could, lift), names = from.slice(0, 2).map((x) => x.name);
+      return `By sea, your ships can bring ${corpsWord(n)} more this month, from ${listed(names, 'or')}${from.length > 2 ? ' among others' : ''}.`;
+    }
+    return far ? `No corps of yours stands ready at a harbour within a month's sailing of it.`
+      : between ? `The enemy holds the sea between it and your corps that stand ready at a harbour.`
+      : `No corps of yours stands ready at a harbour to sail for it this month.`;
+  });
 }
 
 /** The same for a town he can come to over the sea: what was seen, which goal asks for the town, who is in it, and how more can get there. */
