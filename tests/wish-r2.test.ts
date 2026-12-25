@@ -516,6 +516,15 @@ describe('who goes first (the second playtest of 25 December 2026)', () => {
     expect(reckon([heavy, { ...guns, road: { ...guns.road, arms: 4 } }], 25, 14, pool).order).toEqual([0, 1]);
   });
 
+  it('men who are there today and gone before the research is through are what it waits for', () => {
+    // Finland, May 1940: 31,000 men, armies short of 20,000, and five turns of research to go.
+    const p = reckon([aim('Heavy tanks', 88, 2, { arms: 5 })], 200, 10, { have: 2.07, month: 0.093, short: 1.33, rate: 0.3 });
+    expect(p.at[0]).toBeGreaterThan(8);
+    expect(p.men[0]).toBe(p.at[0]);
+    expect(p.roads[0].legs.filter((x) => x.k !== 'build').sort((a, b) => b.to - a.to)[0].k).toBe('men');
+    expect(reckon([aim('Heavy tanks', 88, 2, { arms: 5 })], 200, 10, { have: 2.07, month: 0.093, short: 0, rate: 0 }).men).toEqual([0]);
+  });
+
   it('the card says beforehand which unit it goes before, and the press says the same', () => {
     start('GRE');
     press('elite:heavy');
