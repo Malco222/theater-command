@@ -212,6 +212,10 @@ camera comes back to its shot.
   given-back place stayed, shrunk to nothing where it stood, and was still drawn: in the land field test's walk some
   3,300 such places a frame at Normandy (up to 17,000) and 2,400 at Prokhorovka (up to 9,600); now none. The 10 s log
   says the clutter's places against the things laid. `-TheaterLandClutterShrunk` keeps the old way.
+  Lumps of the ground's own earth (`Writer::Clods`: the farmland's and the Mediterranean's) take the ground's paint where
+  they lie (`Region::EarthLumps`), are faced low and lit mostly as the ground is, and lie any way round. Smooth low
+  domes of one flat brown, laid along the furrow, read from the hill as black holes or paw prints in the field; with
+  steep dark sides they read as stones. Under snow they are the soil's colour with snow on top, sunk to its depth.
   The ground's tiles are static meshes (GS8): each tile's near, far and built level is made once at load as a mesh
   of its own, so the engine draws it from its cached draw commands. As procedural meshes, some 450 of them were
   gathered again on the draw thread every frame, in every pass, shadows included. The 170 tiles of the far ring, 1 km
@@ -778,6 +782,39 @@ Round 1's fuller list, each with and without the switch (`falling-weather-r1-rev
 - The steppe under `rain,0.7` with tanks through the mud, and a winter field under `snow,0.8`.
 - The frame rate in a downpour against the 45 fps gate, with `stat gpu`. If it fails, the far streak layer goes first
   (`-TheaterFxSet=fall.rain.far.off=1`).
+
+## Shell bursts as moving pictures (release 2, the row `shellfilm`)
+
+A shell or bomb that hits the ground used to be built of 800 to 900 drawn pieces (a 105 mm): jets, spikes, a foot, a veil and
+round puffs of smoke, which read as a fan of brown blades and then as a stack of balls. With the row its earth, dust and smoke
+are **one piece that shows a film of a simulated burst**, as the sea's columns of water and the fires already do.
+
+- `Tools/land_burst/burst.cpp` throws up some millions of grains (the charge's smoke, dust, grit, clods) in streams, on air
+  reckoned on a grid: the gas pushes it apart, heat lifts it, the earth drags it along. `sheet.py` packs two films of 64
+  pictures into `T_LandBurst.png` (4096 by 2048; how much light comes back from the right, from above, from the left, and how
+  much it hides). `make_sheet.sh` runs both, about a quarter of an hour.
+- `TheaterFx::Battle::SetFilmBursts` lays it: `FilmBurst` where `Shell` threw up crown, veil and cloud, `LayBurst` each
+  frame. Flash, lamp, jolt, crater, two fifths of the clods and three fifths of the skirt of dust stay as pieces. The film runs once,
+  one for one while the earth flies and slower and slower as the smoke hangs; it is as high as the size's `crown_m`, stays as
+  long as its row in `burst.linger`, is painted in the ground's own colours, leans and goes off with the wind, and is eaten
+  from its thin edges in. Only sizes with a `cloud_m`; never on water or armour.
+- `M_LandFilm` (`Tools/build_content.py`, `LAND_FILM_BURST_HLSL`) draws all that `M_LandFire` does, and piece kind 6, the
+  burst. `FBattleEffects::ReadFilmFires` hangs it while `tc.Battle.ShellFilm` is 1 and `M_LandFire` otherwise; without it a
+  log line, once, and the bursts as before.
+- **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
+  eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
+- In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a
+  frame while its earth flies, not 900.
+
+**Traps in making such a film.** On a grid that keeps speed and pressure at the same points, dust gathers along the grid's
+lines: speeds belong on the cells' faces. Much vortex push turns smoke into noise, none leaves it in round heads like ink in
+water: a random stir that dies away and a shake for the eddies smaller than a cell do what neither does. Dust at its true
+weight holds the cloud on the ground. Grains put each into its own slice of depth show a dense ball as a set of rings: throw
+dice between the two nearest slices. The preview (`tools/battle-fx/preview`, `FX_FILM_BURST=` an unpacked sheet) draws it here.
+
+**On the Mac, look at**: the foot (on the crater, no straight cut across the grass); the first tenth of a second under the
+flash; the smoke at 5 and at 20 seconds, which thins from its edges and never pops; a barrage from the general's view; one
+burst close beside a man; snow, sand and a town. A before and after in one fight: `-TheaterSet=tc.Battle.ShellFilm=0`.
 
 ## A burning tank as a film shows it (release 2, off until passed)
 

@@ -369,7 +369,7 @@ namespace LandScape
 				// as grass)
 				if (Under == Look::Farmland)
 				{
-					static const double Farm[6] = { 0.38, 0.14, 0.85, 0.12, 0.12, 1.25 };
+					static const double Farm[6] = { 0.38, 0.14, 0.85, 0.08, 0.12, 1.25 };
 					return Farm[static_cast<int>(K) - static_cast<int>(B::Clut0)];
 				}
 				return 0.35;
@@ -429,8 +429,9 @@ namespace LandScape
 			if (Out < 0.035 || Out < 0.12 * High) return false;
 			// What stands out of it: its foot hidden (drawn only from the snow up), dry and pale, frosted.
 			const double Show = Out / std::max(1e-3, High);
-			// (dead grass and stalks sunk to that depth, not pressed flat: pressed, a tuft was a star of broad spikes)
-			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && (P.Kind == B::Clut0 || P.Kind == B::Clut2))) P.Z = static_cast<float>(P.Z - D);
+			// (dead grass, stalks and clods sunk to that depth, not pressed flat: pressed, a tuft was a star of broad spikes and
+			// a clod a brown shard lying on the snow)
+			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && (P.Kind == B::Clut0 || P.Kind == B::Clut2 || P.Kind == B::Clut3))) P.Z = static_cast<float>(P.Z - D);
 			else P.ScaleZ = static_cast<float>(P.ScaleZ * std::max(0.2, Show));
 			if (P.Kind == B::Sward || P.Kind == B::Rosette)
 			{

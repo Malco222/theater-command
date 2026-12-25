@@ -52,7 +52,7 @@ describe('the effects\' end of a frame is timed in its parts', () => {
   it('takes the worker\'s own time only while the speed log is written, and reads it only once the task has ended', () => {
     expect(header).toMatch(/UE::Tasks::TTask<int32> Drawing;\s*bool bDrawing = false;\n(?:\s*\/\/[^\n]*\n)*\s*uint64 DrawCycles = 0;/);
     // (asked on the game thread as the task is made, not from the worker)
-    expect(begin).toMatch(/bDrawing = true;\s*DrawCycles = 0;\s*Drawing = UE::Tasks::Launch\(TEXT\("Battle effects: the kit's Draw"\), \[this, Now, Sight, Frame = DrawFrame, bFilm = bFilmInk \|\| bFilmFires, bTimed = TheaterSpeed::IsLogging\(\)\]\(\)/);
+    expect(begin).toMatch(/bDrawing = true;\s*DrawCycles = 0;\s*Drawing = UE::Tasks::Launch\(TEXT\("Battle effects: the kit's Draw"\), \[this, Now, Sight, Frame = DrawFrame, bFilm = IsPictured\(\), bTimed = TheaterSpeed::IsLogging\(\)\]\(\)/);
     // (round the Draw and the lean frame's filling, which is the worker's work too)
     expect(begin).toMatch(/const uint64 Began = bTimed \? FPlatformTime::Cycles64\(\) : 0;\s*const int32 Drawn = static_cast<int32>\(Core\.Draw\(Now, Sight\)\);\s*if \(Frame\.IsValid\(\)\)\s*\{\s*FillFrame\(\*Frame, Drawn, bFilm\);\s*\}\s*if \(bTimed\)\s*\{\s*DrawCycles = FPlatformTime::Cycles64\(\) - Began;[^\n]*\n\s*\}\s*return Drawn;/);
     // (read after GetResult, which returns when the task has ended, and told to the speed log as a job of that frame)

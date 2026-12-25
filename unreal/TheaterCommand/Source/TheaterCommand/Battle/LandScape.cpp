@@ -728,4 +728,85 @@ namespace LandScape
 				Tri(A, C, B);
 			}
 	}
+
+	void Writer::Clods(uint64_t ClodSeed, const Tone& Earth, double Lying)
+	{
+		uint64_t Said = 0;
+		const auto U = [ClodSeed, &Said](double From, double To) { return From + (To - From) * Unit(Hash(ClodSeed, ++Said)); };
+		struct P3
+		{
+			double X, Y, Z;
+		};
+		// (one flat face. The sun has dried and paled what lies open and the broken sides are damp, but never by much, nor
+		// does a side turn far from the sky: its normal is mostly the ground's own, so that it takes the light as the soil
+		// round it does. A lump with a dark side is a stone, and from above a hole. Its foot goes into the soil's shade. The mid
+		// grey is a little warm: the ground's own grain warms the soil round it, and a lump has none.)
+		const auto Face = [this, &U, &Earth, Lying](const P3& A, const P3& B, const P3& C, double Grain) {
+			const double UX = B.X - A.X, UY = B.Y - A.Y, UZ = B.Z - A.Z, VX = C.X - A.X, VY = C.Y - A.Y, VZ = C.Z - A.Z;
+			double NX = UY * VZ - UZ * VY, NY = UZ * VX - UX * VZ, NZ = UX * VY - UY * VX;
+			const double L = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+			if (L < 1e-12) return;
+			const double Light = (0.95 + 0.13 * Smooth(0.3, 0.9, NZ / L)) * (Grain + U(-0.04, 0.04));
+			const double White = Lying * Smooth(0.45, 0.85, NZ / L);
+			NX = 0.4 * NX / L;
+			NY = 0.4 * NY / L;
+			NZ = 0.4 * NZ / L + 0.6;
+			const double N = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+			const uint32_t First = static_cast<uint32_t>(M.Points());
+			for (const P3* P : { &A, &B, &C })
+				Vert(P->X, P->Y, P->Z, NX / N, NY / N, NZ / N, Mixed(Varied(Earth, Light * (P->Z < 0.0 ? 0.8 : 1.0), 0.0), Rgb(242, 245, 250), White));
+			Tri(First, First + 1, First + 2);
+		};
+		// a lump: five to seven corners round its foot, sunk in the ground, a smaller broken top, tilted as it rolled
+		const auto Lump = [&U, &Face](double CX, double CY, double Long, double Across, double Tall) {
+			constexpr int Most = 7;
+			const int Round = 5 + static_cast<int>(U(0.0, 2.999));
+			const double Way = U(0.0, 2.0 * Pi), Ca = std::cos(Way), Sa = std::sin(Way), LeanX = U(-0.35, 0.35), LeanY = U(-0.35, 0.35), Grain = U(0.94, 1.06);
+			P3 Foot[Most], Top[Most];
+			for (int K = 0; K < Round; ++K)
+			{
+				const double Th = 2.0 * Pi * (K + U(-0.32, 0.32)) / Round, Out = U(0.72, 1.12), In = Out * U(0.42, 0.8);
+				const double X = std::cos(Th), Y = std::sin(Th), TX = In * Long * X, TY = In * Across * Y;
+				Foot[K] = { CX + Out * (Ca * Long * X - Sa * Across * Y), CY + Out * (Sa * Long * X + Ca * Across * Y), -0.3 * Tall };
+				Top[K] = { CX + Ca * TX - Sa * TY, CY + Sa * TX + Ca * TY, Tall * (U(0.62, 0.95) + LeanX * X + LeanY * Y) };
+			}
+			const P3 Crown = { CX + U(-0.2, 0.2) * Long, CY + U(-0.2, 0.2) * Across, Tall * U(0.9, 1.1) };
+			for (int K = 0; K < Round; ++K)
+			{
+				const int N = (K + 1) % Round;
+				Face(Foot[K], Foot[N], Top[N], Grain);
+				Face(Foot[K], Top[N], Top[K], Grain);
+				Face(Top[K], Top[N], Crown, Grain);
+			}
+		};
+		// a crumb: three faces to a point
+		const auto Crumb = [&U, &Face](double CX, double CY, double R) {
+			const double Way = U(0.0, 2.0 * Pi), Tall = R * U(0.5, 0.9), Grain = U(0.93, 1.08);
+			P3 Foot[3];
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Th = Way + 2.0 * Pi * (K + U(-0.2, 0.2)) / 3.0, Out = R * U(0.8, 1.25);
+				Foot[K] = { CX + Out * std::cos(Th), CY + Out * std::sin(Th), -0.25 * Tall };
+			}
+			const P3 Tip = { CX + U(-0.4, 0.4) * R, CY + U(-0.4, 0.4) * R, Tall };
+			for (int K = 0; K < 3; ++K) Face(Foot[K], Foot[(K + 1) % 3], Tip, Grain);
+		};
+		// (one big lump, two of middling size and two small, thrown about; most of the crumbs lie by a lump they broke from)
+		static constexpr double Longs[5] = { 0.115, 0.08, 0.07, 0.045, 0.04 };
+		double At[5][2];
+		for (int K = 0; K < 5; ++K)
+		{
+			const double Far = 0.52 * std::sqrt(U(0.0, 1.0)), Way = U(0.0, 2.0 * Pi), Long = Longs[K] * U(0.85, 1.2);
+			At[K][0] = Far * std::cos(Way);
+			At[K][1] = Far * std::sin(Way);
+			Lump(At[K][0], At[K][1], Long, Long * U(0.55, 0.85), Long * U(0.28, 0.48));
+		}
+		for (int K = 0; K < 22; ++K)
+		{
+			const bool bBy = K < 14;
+			const double* By = At[K % 5];
+			const double Far = bBy ? Longs[K % 5] + 0.12 * U(0.0, 1.0) : 0.62 * std::sqrt(U(0.0, 1.0)), Way = U(0.0, 2.0 * Pi);
+			Crumb((bBy ? By[0] : 0.0) + Far * std::cos(Way), (bBy ? By[1] : 0.0) + Far * std::sin(Way), U(0.010, 0.026));
+		}
+	}
 }
