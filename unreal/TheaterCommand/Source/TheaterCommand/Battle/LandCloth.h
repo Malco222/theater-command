@@ -105,6 +105,8 @@ private:
 		LandClothPack::Gone Gone;
 		int32 Level = -1;
 		uint32 Seen = 0;
+		/** (Speed, tc.Speed.PlainMen: of the farthest size and wearing his set's plainer body) */
+		bool bPlain = false;
 	};
 
 	/** (a set's part: its body or a face's head at a level, bShade apart at the far one; or a helmet's finish) */
@@ -148,4 +150,8 @@ private:
 	float Rain = 0.0f, Snow = 0.0f;
 	int64 ToldFrames = 0, ToldLines = 0, ToldRuns = 0, ToldAt[LandMen::Cloth::Levels] = {};
 	double DrawnShare = 1.0; // (SetDrawnShare)
+	/** (Speed, tc.Speed.PlainMen, Battle/LandClothPlain.h: the switch as last asked, in Grow and in Send; the sets that
+	 * have a plainer far body; the men placed in one since Told) */
+	int32 PlainNow = 0, PlainSets = 0;
+	int64 ToldPlain = 0;
 };

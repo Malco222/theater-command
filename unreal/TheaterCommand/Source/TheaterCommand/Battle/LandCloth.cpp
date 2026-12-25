@@ -1,5 +1,6 @@
 #include "Battle/LandCloth.h"
 
+#include "Battle/LandClothPlain.h"
 #include "Battle/LandMen.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -364,6 +365,9 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 		return false;
 	}
 	const int32 PartsBefore = Parts.Num();
+	// (Speed, tc.Speed.PlainMen: asked here, where the sets are made, and once a frame in Send; never for a man)
+	PlainNow = LandClothPlain::Asked();
+	const int32 PlainBefore = PlainSets, SetsBefore = SetsMade;
 	for (; SetsMade < Men.ClothSets(); ++SetsMade)
 	{
 		if (!MakeSet(Men, SetsMade))
@@ -371,6 +375,12 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 			SetsLost.Add(SetsMade);
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: the dressed men's set %d could not be made: its men are drawn as before"), SetsMade);
 		}
+	}
+	if (PlainNow > 0 && SetsMade > SetsBefore)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the far dressed men's plainer body (tc.Speed.PlainMen %d): made for %d of the %d sets dressed now, %d of %d in all; %s"),
+			PlainNow, PlainSets - PlainBefore, SetsMade - SetsBefore, PlainSets, SetsMade,
+			PlainNow == 1 ? TEXT("worn under 26 of the window's lines tall") : TEXT("made, worn by no one (2)"));
 	}
 	for (int32 Man = FMath::Clamp(GrownTo, 0, Men.Count()); Man < Men.Count(); ++Man)
 	{
@@ -427,6 +437,32 @@ bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
 			}
 			Keep->Add(HeadMesh);
 			PartOf.Add(PartId(Set, Head, static_cast<int32>(Face), Level, true), AddPart(HeadMesh, PartInk, true, true));
+		}
+	}
+	// (Speed, tc.Speed.PlainMen, 0 as it comes and then none of this: the farthest size's plainer body, Battle/LandClothPlain.h,
+	// made from the level just laid and kept as a size past the last, with and without a shadow as the farthest is. A set
+	// that gets none, a gore twin's or one with too little to gain, has no such part and its men wear the farthest size.)
+	if (PlainNow > 0)
+	{
+		LandMen::ClothLevel Plainer;
+		LandClothPlain::Tally Made;
+		UMaterialInstanceDynamic* FarPartInk = InkFor(*Cloth, Farthest);
+		UStaticMesh* PlainMesh = FarPartInk && LandClothPlain::Make(*Cloth, Cloth->Body[Farthest], Plainer, &Made)
+			? ClothMesh(Owner.Get(), Men, Set, Plainer, true, bThrown, FarPartInk, U) : nullptr;
+		if (PlainMesh)
+		{
+			Keep->Add(PlainMesh);
+			PartOf.Add(PartId(Set, Body, 0, Sizes, true), AddPart(PlainMesh, FarPartInk, true, true));
+			PartOf.Add(PartId(Set, Body, 0, Sizes, false), AddPart(PlainMesh, FarPartInk, false, true));
+			++PlainSets;
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the dressed men's set %d (%s): a plainer far body of %d points for %d, %d triangles for %d (%d pieces, %d in the finer cells, %d left as they were)"),
+				Set, UTF8_TO_TCHAR(File->Name.c_str()), Made.Points, Made.FromPoints, Made.Triangles, Made.FromTriangles, Made.Regions, Made.Halved, Made.Left);
+		}
+		else
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the dressed men's set %d (%s): no plainer far body (%s), its far men as before: %d points, %d triangles"),
+				Set, UTF8_TO_TCHAR(File->Name.c_str()), bThrown ? TEXT("men torn by a shell keep theirs") : TEXT("too little to gain, or it could not be made"),
+				Cloth->Body[Farthest].Points, static_cast<int32>(Cloth->Body[Farthest].Triangles.size() / 3));
 		}
 	}
 	return true;
@@ -542,7 +578,20 @@ bool FLandCloth::Place(const LandMen::Crowd& Men, int32 Man, const FTransform& A
 	FMan& M = Drawn[Man];
 	const int32 Level = LandClothPack::LevelOf(Pixels, M.Level, DrawnShare);
 	const bool bDark = Level < Farthest || bShade;
-	const int32* Part = PartOf.Find(PartId(Set, Body, 0, Level, bDark));
+	// (Speed, tc.Speed.PlainMen 1: a man of the farthest size and small enough wears the set's plainer body where it has
+	// one, the size past the last. One look into the parts for him as before; a second only where bodies were made and his
+	// set has none, a gore twin's.)
+	M.bPlain = PlainNow == 1 && PlainSets > 0 && Level == Farthest && LandClothPlain::Past(Pixels, M.bPlain);
+	const int32* Part = M.bPlain ? PartOf.Find(PartId(Set, Body, 0, Sizes, bDark)) : nullptr;
+	if (Part && *Part >= 0)
+	{
+		++ToldPlain;
+	}
+	else
+	{
+		M.bPlain = false;
+		Part = PartOf.Find(PartId(Set, Body, 0, Level, bDark));
+	}
 	if (!Part || *Part < 0)
 	{
 		return false;
@@ -813,13 +862,21 @@ void FLandCloth::Send()
 	{
 		Frame = 2;
 	}
+	// (Speed, tc.Speed.PlainMen: asked once a frame, here after the men are placed, for the next frame's)
+	PlainNow = LandClothPlain::Asked();
 }
 
 FString FLandCloth::Told()
 {
 	const double Frames = static_cast<double>(FMath::Max<int64>(1, ToldFrames));
-	const FString Said = FString::Printf(TEXT("dressed men a frame, near to far: %.0f, %.0f, %.0f, %.0f; bones sent for %.0f lines in %.0f runs"),
+	FString Said = FString::Printf(TEXT("dressed men a frame, near to far: %.0f, %.0f, %.0f, %.0f; bones sent for %.0f lines in %.0f runs"),
 		ToldAt[0] / Frames, ToldAt[1] / Frames, ToldAt[2] / Frames, ToldAt[3] / Frames, ToldLines / Frames, ToldRuns / Frames);
+	// (Speed, tc.Speed.PlainMen: with 0 the line is as it was to the letter; else how many of the farthest wore the plainer body)
+	if (PlainNow > 0 || ToldPlain > 0)
+	{
+		Said += FString::Printf(TEXT("; of the farthest %.0f a frame in the plainer body (tc.Speed.PlainMen %d)"), ToldPlain / Frames, PlainNow);
+	}
+	ToldPlain = 0;
 	ToldFrames = ToldLines = ToldRuns = 0;
 	for (int64& Each : ToldAt)
 	{
