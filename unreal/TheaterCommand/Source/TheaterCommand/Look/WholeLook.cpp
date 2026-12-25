@@ -337,6 +337,12 @@ namespace
 	TMap<FString, FString> LookTimeKept; // (each setting's value before the first window laid it: the launch's own)
 	FTSTicker::FDelegateHandle LookTimeClock;
 	float LookTimeSettle = 0.5f, LookTimeMeasure = 2.0f, LookTimeWait = 0.0f, LookTimeIn = 0.0f;
+	// (the speed thread, 25 December 2026: "-TheaterLookTimeFrom=<seconds>". An air raid and a sea battle lay no field,
+	// so the turns never began there, and no part of a raid's or a fleet's picture could be priced inside one launch.
+	// With it the turns begin that many seconds after the game's start, field or no field, and go on until the game is
+	// closed: no last report then, the windows' own lines and the report every 24 windows are what is read. Under 0, as
+	// it comes: the turns wait for a field, as before.)
+	float LookTimeFrom = -1.0f, LookTimeSince = 0.0f;
 	int32 LookTimeSlot = -1, LookTimeAt = INDEX_NONE, LookTimeFrames = 0, LookTimeLong = 0;
 	double LookTimeSum = 0.0, LookTimeGame = 0.0, LookTimeDraw = 0.0, LookTimeChip = 0.0;
 	// (the speed thread, 24 December 2026: what the chip was sent in the same frames, a line of its own after each window's
@@ -595,7 +601,16 @@ namespace
 		}
 		if (!bFieldOn)
 		{
-			return true; // (FieldGone ends it; until a field is laid, nothing)
+			// (FieldGone ends it; until a field is laid, nothing, unless -TheaterLookTimeFrom= named the second to begin at)
+			if (LookTimeFrom < 0.0f)
+			{
+				return true;
+			}
+			LookTimeSince += DeltaSeconds;
+			if (LookTimeSince < LookTimeFrom)
+			{
+				return true;
+			}
 		}
 		if (LookTimeHoldAt < 0)
 		{
@@ -727,8 +742,20 @@ namespace
 			}
 			UE_LOG(LogTheater, Display, TEXT("Whole look timing: %d views to hold, their stills into %s"), LookTimeHolds.Num(), *LookTimeStills);
 		}
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLookTimeFrom="), LookTimeFrom))
+		{
+			LookTimeFrom = FMath::Clamp(LookTimeFrom, 0.0f, 3600.0f);
+		}
 		LookTimeClock = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&TickLookTime), 0.0f);
-		UE_LOG(LogTheater, Display, TEXT("Whole look timing: %d settings read; they take turns once a ground battle's field is laid"), LookTimeSets.Num());
+		if (LookTimeFrom < 0.0f)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Whole look timing: %d settings read; they take turns once a ground battle's field is laid"), LookTimeSets.Num());
+		}
+		else
+		{
+			UE_LOG(LogTheater, Display, TEXT("Whole look timing: %d settings read; they take turns from %.0f s after the game's start, field or no field (-TheaterLookTimeFrom=), until the game is closed"),
+				LookTimeSets.Num(), LookTimeFrom);
+		}
 	}
 
 	// ---- The clock -----------------------------------------------------------------------------------------------------

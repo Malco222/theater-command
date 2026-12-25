@@ -89,6 +89,8 @@ class USkyLightComponent;
  * two others, and each other window is read against the mean of the baseline's on either side of it, as the field goes
  * and every 24 windows ("Whole look timing:"): its graphics chip time's difference, the middle and the middle half of
  * them, and their mean give or take its standard error. Frames over a tenth of a second (a still, a bake) are left out.
+ * An air raid and a sea battle lay no field: "-TheaterLookTimeFrom=<seconds>" begins the turns that many seconds after
+ * the game's start instead, field or no field, until the game is closed (no last report; the windows' lines are read).
  * Held views for the art director's pairs: "-TheaterLookTimeHold=20,60,117" (seconds after the field is laid, by the
  * clock, not the battle's own time) pauses the battle at each, lays every setting in turn on the one still view (1.5 s
  * to settle, then a still, full size, no interface, then 1.5 s held for a screen capture on the log's line) into
