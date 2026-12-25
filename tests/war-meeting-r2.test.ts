@@ -147,6 +147,11 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(M.wordOf(g, 'FRA')).toEqual([1, 0]);
     expect(told(g, 'France kept its word to you')).toBe(1);
   }, 60_000);
+  it('France goes back on it when he has not done his own part, and names the place as the map does', () => {
+    const g = war(true, true), v = deal(g, [{ kind: 'favor' }]), mine = openPledges(g, 'UK')[0], place = g.regions[v.at!].name;
+    Object.assign(mine, { kind: 'strike', at: v.at, enemy: 'GER', first: g.turn, last: g.turn, end: 'broken', ended: g.turn });
+    expect(M.secondThoughts(g, v)).toMatch(new RegExp(`^You did not do your own part: attack (the )?${place} in [A-Z]`));
+  });
   it('France goes back on it when the enemy sends his army there, and tells why', () => {
     const g = war(true, true), v = deal(g), at = g.regions[v.at!];
     const spare = g.corps.filter((c) => c.nat === 'GER' && !c.dead && c.kind !== 'fort').slice(0, 14);

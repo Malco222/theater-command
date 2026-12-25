@@ -861,7 +861,7 @@ export function secondThoughts(g: Game, v: Pledge): string | null {
   const me = g.human!, K = M.keep, B = council(g), R = readingOf(g, v.by);
   const mine: Pledge[] = B.pledges.filter((x) => x.deal === v.deal && x.by === me);
   const failed = mine.find((x) => x.end === 'broken');
-  if (failed) return `You did not do your own part: ${pledgeWords(g, failed).toLowerCase()}.`;
+  if (failed) return `You did not do your own part: ${pledgeWords(g, failed).replace(/^./, (c) => c.toLowerCase())}.`;
   // (The fighting has moved away from the place for now: that is no answer yet, the month's end judges it.)
   if ((v.kind === 'strike' && !blowAt(g, v.by, v.at!)) || (v.kind === 'busy' && !blowOn(g, v.by, v.enemy!))) return null;
   // (So is a place lost to the enemy before its troops could stand there.)
