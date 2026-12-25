@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0dc2af883 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b1f74cfef 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -74259,7 +74259,7 @@
     _keep: "Every month an ally weighs its promise again. It drops it once the deal has fallen this far below nothing: 'tol', more for a loyal one, and a hidden part dealt with each handshake. 'sly': the chance that one with little to gain and no loyalty never meant it. 'grateful': what the player's own part, done, is worth.",
     keep: { nudge: 0.6, tol: 1.2, loyal: 3, grit: 3, sly: 0.35, slyUnder: 2, grateful: 1.5 },
     _trust: "How far the player is told he can trust a promise, from what he can know: how much the ally gains by it, its record, and the odds.",
-    trust: { base: 0.5, goods: 0.3, troops: 0.15, landing: 0.12, shore: 0.1, sea: 0.15, gain: 0.07, kept: 0.08, broken: 0.16, thin: 1.1, going: 0.2, likely: 0.68, shaky: 0.42 },
+    trust: { base: 0.5, goods: 0.3, troops: 0.15, landing: 0, shore: 0.05, sea: 0.08, gain: 0.07, kept: 0.08, broken: 0.16, thin: 1.1, going: 0.2, likely: 0.68, shaky: 0.42 },
     busyFrom: 0.12,
     quays: 4,
     grace: 1,
@@ -74601,10 +74601,14 @@
   }
   var byTroops = (s) => s.no === "strength" || s.no === "army near" || s.no === "odds";
   var bySea = (s) => s.no === "reach" || s.no === "sea behind" || s.no === "risk" || s.no === "cannot" || s.no === "ships";
+  var turnedTo = (g2, nat) => [nat, `${nat}:o`].map((k) => g2.council?.sea?.[k]).find((x) => x && x.turn >= g2.turn - 1)?.foe;
   function landingNow(g2, v) {
     const s = landingOf(g2, v.by, v.enemy);
     if (v.met) return v.lost ? `It landed at ${at(g2, v.at)}, and was thrown back.` : `It landed at ${at(g2, v.at)}.`;
-    if (!s) return "Its landing force has gone from the coast.";
+    if (!s) {
+      const e = turnedTo(g2, v.by);
+      return e ? `Its landing force has turned on ${The2(g2, e)}.` : "Its landing force has gone from the coast.";
+    }
     if (s.ashore !== void 0) return `Its men are ashore at ${at(g2, s.ashore)}.`;
     if (!ready(s)) return `${s.have} of ${s.need} corps stand at ${at(g2, s.quay)}.`;
     const why = keepsAshore(g2, s), r = aimOf2(g2, v.by, v.enemy);
@@ -74812,7 +74816,7 @@
     const p = clamp6(T3.base + (w.what === "goods" ? T3.goods : w.what === "troops" ? T3.troops : w.what === "landing" ? T3.landing - (w.sea && byTroops(w.sea) ? T3.shore : w.sea && bySea(w.sea) ? T3.sea : 0) : 0) + T3.gain * w.sum + T3.kept * Math.min(3, k) - T3.broken * Math.min(3, b) - T3.thin * thin + (w.going ? T3.going : 0), 0.05, 0.95);
     const word3 = p >= T3.likely ? "likely" : p >= T3.shaky ? "shaky" : "doubt";
     const R3 = readingOf(g2, nat), record4 = k || b ? `It ${recordWords(k, b)}.` : "";
-    const why = w.what === "landing" && w.sea ? b > k ? record4 : byTroops(w.sea) ? "There are still too many troops behind the beaches. It sails only once there are fewer." : bySea(w.sea) ? "The sea is not safe enough yet. It sails only once it is." : "Its force stands ready. About three such landings in four come within half a year." : w.going ? "It is attacking there already." : word3 === "likely" ? w.sum >= 3 ? "It needs this as badly as you do." : record4 || "It gains by it." : b > k ? record4 : thin > 0.02 ? "The odds are thin. If the enemy sends more troops there, it will not go." : R3.wish && w.gives.some((x) => x.t.startsWith("Gives up")) ? `It would still rather go for ${at(g2, R3.wish.target.id)}.` : w.what === "goods" ? "It has it to spare today. If its own stores run low, nothing comes." : R3.fear > 0.3 ? "The enemy is on its own land. It may need its army at home." : "It gains little by it. A better chance elsewhere could draw it away.";
+    const why = w.what === "landing" && w.sea ? b > k ? record4 : byTroops(w.sea) ? "There are still too many troops behind the beaches. It sails only once there are fewer." : bySea(w.sea) ? "The sea is not safe enough yet. It sails only once it is." : "Its force stands ready. About half of such landings come within half a year." : w.going ? "It is attacking there already." : word3 === "likely" ? w.sum >= 3 ? "It needs this as badly as you do." : record4 || "It gains by it." : b > k ? record4 : thin > 0.02 ? "The odds are thin. If the enemy sends more troops there, it will not go." : R3.wish && w.gives.some((x) => x.t.startsWith("Gives up")) ? `It would still rather go for ${at(g2, R3.wish.target.id)}.` : w.what === "goods" ? "It has it to spare today. If its own stores run low, nothing comes." : R3.fear > 0.3 ? "The enemy is on its own land. It may need its army at home." : "It gains little by it. A better chance elsewhere could draw it away.";
     return { word: word3, p, why };
   }
   function sweeteners(g2, nat, asks2, offers2, every = false) {
@@ -74942,6 +74946,11 @@
       B3.pledges.push(v);
     }
     for (const x of offers2) B3.pledges.push(write(g2, me, nat, deal3, x));
+    const twice = (x) => asks2.some((y) => y.kind === x.kind && (x.kind === "busy" || x.kind === "land" || y.at === x.at));
+    if (B3.letters?.some((l) => l.nat === nat && l.gives.some(twice))) {
+      B3.letters = B3.letters.filter((l) => l.nat !== nat || !l.gives.some(twice));
+      if (!B3.letters.length) delete B3.letters;
+    }
     return deal3;
   }
   var termOf = (v) => ({ kind: v.kind, ...v.enemy ? { enemy: v.enemy } : {}, ...v.at !== void 0 ? { at: v.at } : {}, ...v.n ? { n: v.n } : {}, ...v.good ? { good: v.good, amt: v.amt, months: Math.max(0, (v.months ?? 0) - (v.sent ?? 0)) } : {}, ...v.then ? { then: 1 } : {}, by: v.kind === "land" ? v.last : v.first, ...v.kind === "strike" && v.last - v.first > M.grace ? { next: 1 } : {} });
@@ -75167,9 +75176,12 @@
   }
   function whyNoLanding(g2, v) {
     const s = landingOf(g2, v.by, v.enemy);
-    if (!s) return "It has sent its landing force elsewhere.";
+    if (!s) {
+      const e = turnedTo(g2, v.by);
+      return e ? `It turned its landing force on ${The2(g2, e)} instead.` : "It has sent its landing force elsewhere.";
+    }
     if (s.ashore !== void 0) return `Its men at ${at(g2, s.ashore)} needed every ship.`;
-    if (!ready(s)) return `Only ${s.have} of the ${s.need} corps it takes stood at ${at(g2, s.quay)}.`;
+    if (!ready(s)) return `${s.have ? `Only ${s.have}` : "None"} of the ${s.need} corps it takes stood at ${at(g2, s.quay)}.`;
     return `It says: "${keepsAshore(g2, s) ?? "My staff never found its day."}"`;
   }
   function whyNever(g2, v) {
@@ -108743,7 +108755,7 @@
     const served = !!target.fort && (dN.size ? [...dN].some((d) => worksFor(g2, target, d)) : worksFor(g2, target, target.ctrl));
     const defHasArmor = defenders.some((d) => d.kind === "arm" || lentDiv(g2, d)?.kind === "arm");
     const openDesert = !town && target.terrain === DESERT.terrain && !target.fort && attackers2.some((c) => KIND[c.kind].mobile);
-    let turned = false, turnedTo = 1, fewGuns = false;
+    let turned = false, turnedTo2 = 1, fewGuns = false;
     const tempo = [...dN].some((d) => freshOffensive(g2, attNat, d)) || freshOffensive(g2, attNat, target.ctrl);
     let pAll = 0, pFaced = 0;
     const allRound = served && !town && !opts.sally && fortRows(g2) ? fortShare(g2, defenders) : 0;
@@ -109056,7 +109068,7 @@
           const cut3 = DESERT.open + (1 - DESERT.open) * box;
           p *= cut3;
           turned = true;
-          turnedTo = Math.min(turnedTo, cut3);
+          turnedTo2 = Math.min(turnedTo2, cut3);
         }
       }
       const dl = lineStrength(g2, d).mul;
@@ -109421,7 +109433,7 @@
     if (lineMul < 1) lines2.push(attackers2.some((c) => inDesert(g2.regions[c.reg])) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` } : EASTERN.deepOwners.includes(lineGround) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` } : { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of poor roads and broken railway${g2.nations[lineGround] ? ` in ${g2.nations[lineGround].name}` : ""}`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the roads and railways behind are mended` });
     if (railA < 1) lines2.push({ label: "Railhead", value: `Attackers as far as ${roadA} provinces by road beyond their nearest working railway`, effect: `Attack cut to as little as ${Math.round(railA * 100)}% until engineers bring the line forward` });
     if (railD < 1) lines2.push({ label: "Railhead", value: `Defenders as far as ${roadD} provinces by road beyond their nearest working railway`, effect: `Defence cut to as little as ${Math.round(railD * 100)}% until their line is relaid` });
-    if (turned) lines2.push(fewGuns ? { label: "Open desert", value: "Dug in, but with too few anti-tank guns the position can be driven round", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}% against tanks and lorries` } : turnedTo > DESERT.open ? { label: "Open desert", value: "Infantry on foot whose works are not finished, against tanks and lorried troops", effect: `Foot infantry defends at as little as ${Math.round(turnedTo * 100)}% until the box is dug` } : { label: "Open desert", value: "Infantry on foot with no works to anchor on, against tanks and lorried troops", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}%` });
+    if (turned) lines2.push(fewGuns ? { label: "Open desert", value: "Dug in, but with too few anti-tank guns the position can be driven round", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}% against tanks and lorries` } : turnedTo2 > DESERT.open ? { label: "Open desert", value: "Infantry on foot whose works are not finished, against tanks and lorried troops", effect: `Foot infantry defends at as little as ${Math.round(turnedTo2 * 100)}% until the box is dug` } : { label: "Open desert", value: "Infantry on foot with no works to anchor on, against tanks and lorried troops", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}%` });
     if (cold2) lines2.push({ label: "Winter", value: "Attackers without winter equipment", effect: `Attack cut to ${Math.round(EASTERN.winter.attack * 100)}%` });
     if (thin < 1) lines2.push({ label: "Supply line", value: "Defenders at the end of a long supply line", effect: `Defence cut to as little as ${Math.round(thin * 100)}%` });
     if (coldDef) lines2.push({ label: "Winter", value: "Defenders without winter equipment", effect: `Defence cut to ${Math.round(EASTERN.winter.defence * 100)}%` });
