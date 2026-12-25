@@ -1204,7 +1204,7 @@ namespace LandFieldPicture
 					if (Bm.bRinds) TreeTint(P.X, P.Y, L.Tint);
 					L.Mat = MatLeaves;
 					// (LAND_FIELD_GAME=1: the slabs of grass and corn melting into the field, as M_LandGrass's sink)
-					if (Bm.bGrass && GameLevels())
+					if (Bm.bGrass && Bm.FarFrom < 100.0f && GameLevels()) // (not a haycock's, which stands on into its far level)
 					{
 						const double Own = std::fmod(std::abs(P.X * 7.13 + P.Y * 3.71), 1.0), Up = LandGrass::Stands(std::hypot(P.X - Eye.X, P.Y - Eye.Y), Own);
 						if (Up <= 0.0) return;
