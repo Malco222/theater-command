@@ -164,6 +164,8 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	Told.Wind = FMath::Clamp(Room.Wind, 0.5, 24.0);
 	Told.Toward = Room.Toward;
 	Told.Seed = Room.Seed;
+	Told.Swell = Room.LeastSwell;
+	Told.SwellLong = Room.SwellLong;
 	Swell.Begin(Told);
 	const double Waves = FPlatformTime::Seconds();
 
@@ -680,6 +682,20 @@ double FFleetSeaSheet::HeightAt(double X, double Y, double Least) const
 		Up += Fine.Hands[Fine.Showing]->Drawn.UpAt(X, Y);
 	}
 	return Up;
+}
+
+double FFleetSeaSheet::WavesAt(double X, double Y, double Least) const
+{
+	if (!bOn || Bands[0].Now == INDEX_NONE)
+	{
+		return 0.0;
+	}
+	const FleetSwell::Sheet* Frames[FleetSwell::Bands];
+	for (int32 B = 0; B < FleetSwell::Bands; ++B)
+	{
+		Frames[B] = Bands[B].Now != INDEX_NONE ? &Bands[B].Moments[Bands[B].Now]->Of : nullptr;
+	}
+	return Swell.HeightAt(Frames, X, Y, Least, 2);
 }
 
 void FFleetSeaSheet::SayTimes()

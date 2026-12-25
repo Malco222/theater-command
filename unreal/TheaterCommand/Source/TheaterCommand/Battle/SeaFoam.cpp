@@ -51,7 +51,7 @@ namespace SeaFoam
 		/** The water across one side of a ship, from her side (or the middle of her wake) outward: her own white line, the wash
 		 * beside her, her bow wave's crest, its outer face down to the sea and the thread it leaves; astern her screws' water. Tail:
 		 * how far behind her stem her stern is; Step: how far apart the rows lie, for nothing finer than that is put into them. */
-		void AcrossHer(double L, double B, double Tail, const Row& R, int Hand, double Step, double Life, Place (&Out)[Across])
+		void AcrossHer(double L, double B, double Tail, const Row& R, int Hand, double Step, double Life, const FleetWake::SideWash* Against, Place (&Out)[Across])
 		{
 			const double X = R.Back, V = std::max(R.Speed, 0.5), M = std::clamp(R.Made, 0.0, 1.0), Quick = std::clamp(V / 13.0, 0.0, 1.25);
 			const double White = Quick * (Quick < 1.0 ? 1.7 - 0.7 * Quick : 1.0); // (her bow wave is lower at 20 knots than at 26, but as white)
@@ -116,6 +116,29 @@ namespace SeaFoam
 			Out[9] = { Crest + 1.9 * Wide, 0.22 * Swell, 0.62 * Spills, std::max(0.3 * Left, 0.85 * Streaks), 0.0 };
 			Out[10] = { Crest + (2.7 + 0.8 * Torn) * Wide, 0.03 * Swell, Foot, 0.55 * Streaks, 0.0 };
 			Out[11] = { Crest + (3.6 + 1.8 * Torn) * Wide, 0.0, 0.0, 0.0, 0.0 };
+			// The sea against her side (Battle/HullSea): a wave that runs along her heaped up on her plating, and what it leaves white.
+			// Round about, this sea is drawn level, so only what stands over that is seen.
+			if (Against && Behind < 1.0)
+			{
+				const double P = std::clamp(X / Tail, 0.0, 1.0) * (FleetWake::SidePlaces - 1), Hull = FleetWake::HullHalf(L, B, X), Reach = FleetWake::WashOut(B), Mine = (1.0 - Behind) * Ease(-0.3, 0.5, X);
+				const int I = std::min(static_cast<int>(P), FleetWake::SidePlaces - 2);
+				auto Read = [I, F = P - I](const float (&Of)[FleetWake::SidePlaces]) { return Of[I] + (Of[I + 1] - Of[I]) * F; };
+				const double Up = std::max(Read(Against->Up), 0.0) * Mine, New = Read(Against->Fresh) * Mine, Stays = Read(Against->Old) * Mine;
+				// (the net reaches as far out as the foam does: at her stem and her quarters her own wave leaves it a hand wide)
+				const double Falls = std::max((1.4 + 3.6 * Torn) * (1.0 + 0.6 * New) * Ease(0.03, 0.25, New), (4.0 + 6.0 * Longer) * Ease(0.03, 0.25, Stays));
+				for (int K = 5; K < Across; ++K)
+				{
+					Out[K].Y = std::max(Out[K].Y, Hull + Falls * (K - 4) / static_cast<double>(Across - 5));
+				}
+				for (int K = 0; K < Across; ++K)
+				{
+					Place& P2 = Out[K];
+					const double Off = std::max(P2.Y - Hull, 0.0), Far = Off / Reach;
+					P2.Z += Up * std::exp(-Far * Far);
+					P2.Fresh = std::max(P2.Fresh, 0.95 * New * Ease((1.4 + 3.6 * Torn) * (1.0 + 0.6 * New), 0.4, Off) * (0.60 + 0.6 * Ragged)); // (thrown up, it falls back out here)
+					P2.Old = std::max(P2.Old, 0.85 * Stays * Ease(4.0 + 6.0 * Longer, 0.5, Off) * (0.5 + 0.7 * Broader));
+				}
+			}
 			// (in order outward, none over the one before it, and none past where the lines across a bend meet)
 			const double Most = (Hand & 1 ? 1.0 : -1.0) * R.Bend > 0.0 ? R.Least : 1.0e9;
 			double Held = 0.0;
@@ -402,8 +425,9 @@ namespace SeaFoam
 			{
 				const Row& R = Rows[static_cast<size_t>(K)];
 				const double Step = K > 0 ? R.Back - Rows[static_cast<size_t>(K - 1)].Back : Down > 1 ? Rows[1].Back - R.Back : 5.0;
-				AcrossHer(L, B, Stern, R, (Of.Key * 2) & 62, Step, By.Life, Port);
-				AcrossHer(L, B, Stern, R, ((Of.Key * 2) & 62) + 1, Step, By.Life, Star);
+				const bool bWash = Of.Wash.size() == 2 && Size < 2;
+				AcrossHer(L, B, Stern, R, (Of.Key * 2) & 62, Step, By.Life, bWash ? &Of.Wash[0] : nullptr, Port);
+				AcrossHer(L, B, Stern, R, ((Of.Key * 2) & 62) + 1, Step, By.Life, bWash ? &Of.Wash[1] : nullptr, Star);
 				for (int C = 0; C < Over; ++C)
 				{
 					const Place& P = C < Half ? Port[Which[Half - 1 - C]] : Star[Which[C - Half]];
