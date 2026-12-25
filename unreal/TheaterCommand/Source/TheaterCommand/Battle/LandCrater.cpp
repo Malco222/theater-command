@@ -29,6 +29,10 @@ namespace LandCrater
 			int Whole(int A, int B) { return A + static_cast<int>(std::min(static_cast<double>(B - A), std::floor(U() * (B - A + 1)))); }
 		};
 
+		/** A hedge bank (Field::Bank), metres: how high it has to stand to count, about its foot; and how far it has to have
+		 * fallen from its top, going away from a hole, for the hole's thrown soil to end there. */
+		constexpr double BankFoot = 0.06, BankPast = 0.1;
+
 		uint64_t Mix(uint64_t A, uint64_t B)
 		{
 			uint64_t Z = A ^ (B + 0x9E3779B97F4A7C15ull + (A << 6) + (A >> 2));
@@ -781,6 +785,78 @@ namespace LandCrater
 					Painted = Toned(Painted, 0.82);
 				}
 				Index[static_cast<size_t>(Ring * N + K)] = Put(Out, Px, Py, Pz, Painted);
+			}
+		}
+		if (bVary && S.Bank)
+		{
+			// Beside a hedge bank (Size::Bank): one side's soil ends on the bank's top, the next side's runs on past the bank's
+			// end down on the field, and the face between them spans the air: a pale blade, seen from anywhere. From the crest
+			// outward, a point whose faces stand clear of the ground is drawn in toward its own side's last ring till they lie.
+			// Up on the bank the soil is torn earth to its edge, and the edge goes into the bank's face: thinning out into the
+			// ground's own colour as it does on the field, it would show pale, for the ground's colour there is the field's.
+			const auto At = [&](int Ring, int K) { return static_cast<size_t>(Index[static_cast<size_t>(Ring * N + K)]); };
+			const auto Over = [&](size_t P) { return Out.Positions[P * 3 + 2] - Height(Out.Positions[P * 3], Out.Positions[P * 3 + 1]); };
+			const auto Clear = [&](size_t A, size_t B)
+			{
+				const float* Pa = &Out.Positions[A * 3];
+				const float* Pb = &Out.Positions[B * 3];
+				if (std::hypot(Pb[0] - Pa[0], Pb[1] - Pa[1]) < 0.15f) return false;
+				const double Oa = Over(A), Ob = Over(B);
+				for (const double T : { 0.2, 0.4, 0.6, 0.8 })
+				{
+					const double Z = Pa[2] + (Pb[2] - Pa[2]) * T - (Oa + (Ob - Oa) * T);
+					if (Z > Height(Pa[0] + (Pb[0] - Pa[0]) * T, Pa[1] + (Pb[1] - Pa[1]) * T) + BankPast) return true;
+				}
+				return false;
+			};
+			const auto DrawIn = [&](int Ring, int K)
+			{
+				const size_t P = At(Ring, K), Last = At(Ring - 1, K);
+				const double Lies = Over(P);
+				float* To = &Out.Positions[P * 3];
+				const float* From = &Out.Positions[Last * 3];
+				To[0] = From[0] + 0.7f * (To[0] - From[0]);
+				To[1] = From[1] + 0.7f * (To[1] - From[1]);
+				To[2] = static_cast<float>(Height(To[0], To[1]) + Lies);
+				if (Under && Ring == NRings - 1) Out.Colours[P] = Under(To[0], To[1]); // (its thin edge the ground's own colour)
+			};
+			for (int Ring = CrestRing + 1; Ring < NRings; ++Ring)
+			{
+				bool bMoved = true;
+				for (int Pass = 0; Pass < 16 && bMoved; ++Pass)
+				{
+					bMoved = false;
+					for (int K = 0; K < N; ++K)
+					{
+						const int K1 = (K + 1) % N;
+						const auto Off = [&](int Of) { return std::hypot(Out.Positions[At(Ring, Of) * 3] - X, Out.Positions[At(Ring, Of) * 3 + 1] - Y); };
+						if (Clear(At(Ring - 1, K), At(Ring, K)))
+						{
+							DrawIn(Ring, K);
+							bMoved = true;
+						}
+						if (Clear(At(Ring - 1, K), At(Ring, K1)))
+						{
+							DrawIn(Ring, K1);
+							bMoved = true;
+						}
+						if (Clear(At(Ring, K), At(Ring, K1)))
+						{
+							DrawIn(Ring, Off(K) > Off(K1) ? K : K1);
+							bMoved = true;
+						}
+					}
+				}
+			}
+			for (int Ring = CrestRing + 1; Ring < NRings; ++Ring)
+			{
+				for (int K = 0; K < N; ++K)
+				{
+					const size_t P = At(Ring, K);
+					if (!((*S.Bank)(Out.Positions[P * 3], Out.Positions[P * 3 + 1]) > BankPast)) continue;
+					Out.Colours[P] = Mixed(Out.Colours[P], Toned(Paint.Thrown, 0.85), Rings[Ring].T);
+					if (Ring == NRings - 1) Out.Positions[P * 3 + 2] -= static_cast<float>(BankPast);
+				}
 			}
 		}
 		if (OutCut && Deep > 0.0)
@@ -1641,8 +1717,32 @@ namespace LandCrater
 			OutY = G.Y;
 			OutZ = G.Z;
 		});
+		if (S.Vary && Bank)
+		{
+			// (a hedge bank within its reach: asked in rings a hand's width under a bank's own apart, so none is missed)
+			const double Far = 0.65 * S.Across * std::max(1.2, S.Reach) * std::max(1.0, S.Long) + 1.5;
+			for (double Out = 0.0; Out < Far && !S.Bank; Out += 0.7)
+			{
+				const int Round = std::max(1, static_cast<int>(std::ceil(2.0 * Pi * Out / 0.9)));
+				for (int K = 0; K < Round && !S.Bank; ++K)
+				{
+					const double A = 2.0 * Pi * K / Round;
+					if (Bank(X + std::cos(A) * Out, Y + std::sin(A) * Out) > BankFoot) S.Bank = &Bank;
+				}
+			}
+		}
+		// (where its thrown soil ends: at an older hole's rim, and behind the top of a hedge bank, seen from its middle)
+		const auto Ends = [this, X, Y, bBank = S.Bank != nullptr](double Px, double Py)
+		{
+			if (InCut(Px, Py)) return true;
+			if (!bBank) return false;
+			const double Here = Bank(Px, Py);
+			double Top = 0.0;
+			for (int K = 0; K < 10; ++K) Top = std::max(Top, Bank(X + (Px - X) * K / 10.0, Y + (Py - Y) * K / 10.0));
+			return Top > BankFoot && Here < Top - BankPast;
+		};
 		Lay(X, Y, S, Paint, Own, Surface, 0.004 * (Number % 7), Into, S.Vary && Under ? UnderSoil : Under, S.Deep > 0.0 ? &CutLine : nullptr, S.Vary ? LitSoil : Lit, Thin,
-			S.Vary ? std::function<bool(double, double)>([this](double Px, double Py) { return InCut(Px, Py); }) : std::function<bool(double, double)>(), H.Loose);
+			S.Vary ? Ends : std::function<bool(double, double)>(), H.Loose);
 		H.Deep = CutLine.empty() ? 0.0 : S.Deep;
 		// (an old hole's grass and corn stand round it but over its bowl: on its worn rim they have grown back)
 		H.BareR = bOld ? (H.Deep > 0.0 ? 0.92 : 0.55) * 0.5 * S.Across : 0.0;
