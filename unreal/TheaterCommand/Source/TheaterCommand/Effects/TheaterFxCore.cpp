@@ -16583,6 +16583,9 @@ namespace TheaterFx
 			Held2(R.ShortLife, 1.0, 600.0, 20.0, 35.0);
 			R.ShortR1 = Range(P + "short_r1", 0.2, 0.3);
 			Held2(R.ShortR1, 0.0, 4.0, 0.2, 0.3);
+			R.WindWiden = SafeNum(Num(P + "wind_widen", 0.0), 0.0, 1.0, 0.0);
+			R.WindWhole = SafeNum(Num(P + "wind_whole", 0.09), 0.01, 10.0, 0.09);
+			R.WindMost = SafeNum(Num(P + "wind_most", 2.0), 1.0, 4.0, 2.0);
 			R.FilmGlow = Range(P + "film_glow", 0.35, 0.75);
 			Held2(R.FilmGlow, 0.0, 4.0, 0.35, 0.75);
 			R.FilmReachM = SafeNum(Num(P + "film_reach_m", 0.0), 0.0, 500.0, 0.0);
@@ -19399,6 +19402,17 @@ namespace TheaterFx
 		{
 			B.Life = R.ShortLife.Pick(D); // (the thick smoke close over the fire, worn away before it is high)
 			B.R1 = R.ShortR1.Pick(D) * Across;
+		}
+		if (S.bLine && !bPall && bFilmSmoke && R.WindWiden > 0.0)
+		{
+			// (the faster the wind takes them off her, the farther apart her puffs lie: each swells to fill the room; the few
+			// that go aloft are torn and thin out sooner too, or the end of the streak is single balls that hang in the sky)
+			const double Carried = std::hypot(Wind.X, Wind.Y) * 0.5 * (R.Windage.A + R.Windage.B) / Across;
+			const double Wider = std::clamp(std::pow(Carried / R.WindWhole, R.WindWiden), 1.0, R.WindMost);
+			const bool bAloft = B.Life > R.ShortLife.B;
+			B.R1 *= bAloft ? std::pow(Wider, 0.75) : Wider;
+			B.Life /= bAloft ? Wider : 1.0;
+			B.R0 *= std::sqrt(Wider);
 		}
 		B.Grow = R.Grow;
 		B.From = Head + Vec(D.Bell(), D.Bell(), 0.0) * (R.HeadR.Pick(D) * Across * 0.5) + ZUp * (R.FlameUp + 0.5 * B.R0);

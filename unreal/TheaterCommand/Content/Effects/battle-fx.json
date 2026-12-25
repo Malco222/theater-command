@@ -6396,7 +6396,7 @@
    "_lumps": "As oil_fires.sunk._lumps."
   },
   "wall": {
-   "_rule": "24 December 2026, AIR-SCENE.md item 152 (Brian of a burning carrier: \"looks really bad\", \"Make it look great\"): a ship ablaze from end to end, the kit's ShipFire, which reads the keys from \"line\" on (TheaterFxCore.h, OilRow, says what each is). Her length is what the smoke's and the flames' shares are of (head_r, r0, r1: of the reach, 0.6 of it), so a destroyer's is the smaller fire. Fourteen heads along the line, their puffs by turns, make one wall and not fourteen stalks; short lives in most of them (short_odds) feather its top; line_up low, so that the smoke starts in the flames. lamp is as strong as it is because the engine's lamps shine off the sea a tenth as brightly as they light (FBattleEffects::MakeLamp). Read with the filmed fire on (SetFilm); without it ShipFire is OilFire's round place, drawn by this row's heads.",
+   "_rule": "24 December 2026, AIR-SCENE.md item 152 (Brian of a burning carrier: \"looks really bad\", \"Make it look great\"): a ship ablaze from end to end, the kit's ShipFire, which reads the keys from \"line\" on (TheaterFxCore.h, OilRow, says what each is). Her length is what the smoke's and the flames' shares are of (head_r, r0, r1: of the reach, 0.6 of it), so a destroyer's is the smaller fire. Fourteen heads along the line, their puffs by turns, make one wall and not fourteen stalks; short lives in most of them (short_odds) feather its top; wind_widen lets the smoke swell in a strong wind (as drawn up to 2.6 m/s, twice as wide in 11), which else drew a destroyer's apart into black balls; line_up low, so that the smoke starts in the flames. lamp is as strong as it is because the engine's lamps shine off the sea a tenth as brightly as they light (FBattleEffects::MakeLamp). Read with the filmed fire on (SetFilm); without it ShipFire is OilFire's round place, drawn by this row's heads.",
    "run_s": 3.5,
    "run_grow_s": 3.0,
    "run_ragged_s": 0.9,
@@ -6525,6 +6525,9 @@
     0.17,
     0.26
    ],
+   "wind_widen": 0.5,
+   "wind_whole": 0.092,
+   "wind_most": 2.0,
    "film_glow": [
     0.3,
     0.6
