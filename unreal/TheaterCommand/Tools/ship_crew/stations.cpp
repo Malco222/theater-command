@@ -302,7 +302,7 @@ namespace
 			}
 			Out += (S == 1 ? "\n\"starboard\": [" : "\"port\": [") + Words + (S == 1 ? "]},\n" : "],");
 		}
-		// (the deck men wait on: within some metres of a rail)
+		// (all her decks: where men wait to go over the side, walk their beats and run)
 		const ShipCrew::Floor& F = P.Deck;
 		std::string Runs;
 		size_t Run = 0;
@@ -313,9 +313,8 @@ namespace
 			if (F.Stands(C))
 			{
 				const ShipCrew::Place At = F.Middle(C);
-				const std::vector<ShipCrew::RailPlace>& Rail = P.Rails[At.Y > 0.0 ? 1 : 0];
 				double Z = 0.0;
-				bTight = std::any_of(Rail.begin(), Rail.end(), [&At](const ShipCrew::RailPlace& R) { return R.Row == 0 && std::hypot(R.At.X - At.X, R.At.Y - At.Y) < 7.0 && std::fabs(R.At.Z - At.Z) < 1.5; }) && !Hers.Room(At, At.Y > 0.0 ? 1 : -1, false, Z);
+				bTight = !Hers.Room(At, At.Y > 0.0 ? 1 : -1, false, Z) || Hers.Touches({ At.X, At.Y, Z }, 0.26);
 			}
 			if (bTight != bWas)
 			{
@@ -524,7 +523,7 @@ namespace
 		}
 		std::ostringstream Text;
 		Text << "{\"name\": \"" << Name << "\", \"about\": \"Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; "
-			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; goes, how he goes with her as she turns: with, on her; or on his feet, by the way she has turned, every ten degrees to starboard, how often 15 cm nearer to her he steps to have room, x where he has none; points, the figure's in her near form. Rails: places of the top wire, from forward aft. Aside: places the game lays there where a man has no room, and where he stands instead, if anywhere. Tight: cells of her deck near them without room for a man, by runs: free, not, free. Mounts: a gun that turns: N, what she turns about (ahead, starboard), the degrees she was built pointing up.\", \"near_points\": " << M.Points << ",\n\"mounts\": [" << Turning << "],\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Lines << "\n]}\n";
+			<< "seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); gun, the N of the light gun aa.N he serves, where he serves one; goes, how he goes with her as she turns: with, on her; or on his feet, by the way she has turned, every ten degrees to starboard, how often 15 cm nearer to her he steps to have room, x where he has none; points, the figure's in her near form. Rails: places of the top wire, from forward aft. Aside: places the game lays there where a man has no room, and where he stands instead, if anywhere. Tight: cells of her decks without room for a man, by runs: free, not, free. Mounts: a gun that turns: N, what she turns about (ahead, starboard), the degrees she was built pointing up.\", \"near_points\": " << M.Points << ",\n\"mounts\": [" << Turning << "],\n\"rails\": {\"port\": [" << Rails[0] << "],\n\"starboard\": [" << Rails[1] << "]},\n\"men\": [" << Lines << "\n]}\n";
 		std::printf("%-18s %3zu men, %zu of them at %zu light guns: %zu ride, %zu walk round (%zu not all the way); %zu + %zu places of rail%s\n", Name.c_str(), Men.size(), AtGuns, Guns.size(), Rides, Walks, Shut, static_cast<size_t>(std::count(Rails[0].begin(), Rails[0].end(), '[')), static_cast<size_t>(std::count(Rails[1].begin(), Rails[1].end(), '[')), Broken > 0 ? (", " + std::to_string(Broken) + " figures not whole, left as they are").c_str() : "");
 		std::string Json = Text.str(), Words;
 		if (!Aside(From, Name, Json, Hers, Words)) return false;

@@ -1,0 +1,9 @@
+{"name":"Submarine_FRA","about":"Where her men are before the gong and their ways to their posts, centimetres: Tools/ship_crew/ways.cpp, Battle/ShipCrewStations.h. leaf: a door's width, height, its foot over the deck, how far it stands out. way: x, y, z and how he comes there (0 on foot, 1 by rungs, with ten times the number of the ladder from 1, 2 by stairs, 3 over something, 4 up or down it by his hands).","near_points":34369,"men":9,
+"doors":[],
+"ladders":[],
+"ways":[
+{"post":0,"from":"stand","ring":0,"at":[-270,36,421],"yaw":119,"way":[-210,16,421,0,-190,36,421,0,-170,56,421,0,90,56,421,0,210,16,421,0,230,-44,421,0,250,-44,421,0,270,-44,421,0,300,-56,421,0]},
+{"post":1,"from":"stand","ring":1,"at":[230,-44,421],"yaw":-73,"way":[210,16,421,0,210,56,421,0,230,76,421,0,240,82,421,0]},
+{"post":5,"from":"sit","ring":5,"at":[-470,-44,313],"yaw":-103,"way":[-490,-64,313,0,-510,-64,313,0,-549,-70,339,0]},
+{"post":6,"from":"stand","ring":6,"at":[-390,216,164],"yaw":50,"way":[-390,196,175,0,-390,176,181,0,-390,176,313,4,-390,116,313,3,-549,70,339,0]},
+{"post":8,"from":"sit","ring":8,"at":[830,-4,202],"yaw":-82,"way":[720,60,190,0]}]}

@@ -467,6 +467,7 @@ namespace TheaterFx
 		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
 		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
 		double FilmThins = 0.0;
+		double FilmVeil = 1.0; // (mist, lit as a blast's water is, FilmHotS over 0: how much of it there is at its thickest, for it is seen through)
 	};
 
 	class Battle
@@ -1552,6 +1553,7 @@ namespace TheaterFx
 			bool bSmoke = false; // (steam.<kind>.film: smoke and not steam, a piece of the filmed column where HatchBillow makes it one)
 			double ShadowK = 0.0, SideShade = 0.0, Cap = 0.0, CapWide = 2.0, CapFrom = 0.62; // (SideShade: how far a rag thrown to the plume's side away from the sun goes to the shadow colour all over)
 			Span CapLife{ 3.0, 6.0 };
+			double Film = 0.0; // (over 0, and with the filmed smoke: each rag is a piece of that film, Battle::SteamFilm)
 		};
 		/** The fire.tongues row: a burning thing's flames as ragged tongues at seats of its own (see FireTongues). */
 		struct TongueRow
@@ -2214,6 +2216,9 @@ namespace TheaterFx
 		 * the colour its foot goes up in. bSkirt: low splashes and torn foam round it too, for where it meets a flat sea it
 		 * would end in a ruled edge (a shell's or a bomb's; not a man's or a splinter's). */
 		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt = false);
+		/** The sea boiling over a ship that goes under it, out of filmed pieces, for Spout (a size's spout.film_boil): High metres
+		 * its highest jets, about, and Reach how far out from At it boils; P the row's own numbers. */
+		void FilmBoil(double T0, const Vec& At, double High, double Reach, const std::string& P, const Rgb& Water, const Rgb& Foot, Dice& D);
 		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
 		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
 		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);
@@ -2472,6 +2477,7 @@ namespace TheaterFx
 		SteamRow SteamRowOf(const std::string& Kind) const; // (the row, every dial held to a sane span)
 		CookRow CookRowOf() const;
 		void SteamRag(double T, const Vec& At, const Vec& Way, double Reach, double Across, double Push, const SteamRow& R, Dice& D); // (one rag of steam, born at T: Push 1 at full pressure, down to the row's least)
+		void SteamFilm(double T, const Vec& At, const Vec& Way, double Reach, double Across, double Push, const SteamRow& R, Dice& D); // (the same out of the filmed smoke: a row's film)
 		void CookPop(const Source& S, double T); // (one pop of a cook-off)
 		void CookJet(const Source& S, double T, double Full); // (one step of its hatch jet, Full 0 to 1 of its height)
 		TongueRow TongueRowOf(bool bLand = false, bool bVent = false) const; // (bLand: fire.land_tongues where the recipe has that row, else fire.tongues; bVent: fire.vent_tongues before either)

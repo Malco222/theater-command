@@ -259,6 +259,7 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	// where one shot ends and the next begins)
 	const bool bFilmed = GrandBody && L.Film.Rolling();
 	L.Action.Stroll = bFilmed ? SeaGrand::Stroll : 0.0;
+	L.Action.Holds = bFilmed ? L.Film.Holds() : 0.0; // (-TheaterSeaEpic=1: a ship's end is never run through)
 	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
 	{
 		RunOnTo(L.Action.RunOn(Views));
@@ -271,6 +272,20 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): the rules did not answer: %s"), *SeaLiveParts::Broad(L.Action.LastError));
 	}
 	return true;
+}
+
+void ASeaBattle::WatchEnds()
+{
+	struct FEnds : SeaDirector::Doom
+	{
+		explicit FEnds(const ASeaBattle& In) : Of(In) {}
+		virtual bool Goes(int Key, double BattleT, ShipEnd::Hers& Out, double& OutT, double& OutPace) const override
+		{
+			return Of.Stage && Of.Stage->GoesDown(Key, BattleT, Out, OutT, OutPace);
+		}
+		const ASeaBattle& Of;
+	};
+	FilmDoom = MakeShared<FEnds>(*this);
 }
 
 void ASeaBattle::BoardShips()
@@ -368,7 +383,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
-	In.Pace = L.Action.Pace();
+	In.Pace = L.Action.Asked();
 	In.Aspect = L.Aspect;
 	In.Sea = &FreeFloor;
 	In.BoardSize = Show.Board().Size;
@@ -387,6 +402,8 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		{
 			L.Film.bGrand = true;
 			L.Film.Men = FilmMen.Get();
+			L.Film.bEpic = FilmDoom.IsValid();
+			L.Film.Dying = FilmDoom.Get();
 			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
 		}
 		Filmed = L.Film.Frame(In, BattleT);
@@ -403,6 +420,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		GrandFelt = bFilm ? 1.0 : 0.35;
 		GrandRoll = L.Seen.Roll;
 		GrandKept = bFilm ? L.Film.KeepsColumns() : 0;
+		GrandKeptWithin = L.Film.KeepsWithin();
 	}
 	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;

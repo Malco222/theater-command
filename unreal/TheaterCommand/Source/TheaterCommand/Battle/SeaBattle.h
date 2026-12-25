@@ -48,6 +48,7 @@ namespace SeaAdmiral { class Desk; }
 namespace DeepSound { struct Choice; }
 namespace SeaGrand { class Body; }
 namespace SeaAboard { class Men; }
+namespace SeaDirector { struct Doom; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -498,11 +499,17 @@ private:
 	TSharedPtr<SeaGrand::Body> GrandBody;
 	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
 	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	double GrandKeptWithin = 900.0; // (and its KeptWithin)
 	/** And filmed among her men (-TheaterSeaAboard=1, only with GrandBody and bDeckCrew; Battle/SeaAboard.h): beside a light gun's
 	 * crew while it fires, and off the rail of a ship going down as they go over it. What the film camera asks of the ships as
 	 * they are drawn. Null: no such shots. */
 	TSharedPtr<SeaAboard::Men> FilmMen;
 	void BoardShips();
+	/** And a ship filmed until the sea has closed over her, a magazine seen whole, and the long glasses (-TheaterSeaEpic=1, only
+	 * with GrandBody; Battle/SEA-GRAND.md, "To her very end"): how each ship goes down as the stage lays her. Null: none of
+	 * those shots. */
+	TSharedPtr<SeaDirector::Doom> FilmDoom;
+	void WatchEnds();
 	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
 	 * that no cut comes of it). */
 	FRotator GrandFacing(double BattleT);
@@ -517,6 +524,9 @@ private:
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
 	bool bDeckCrew = false;
+	/** And their battle stations (-TheaterSeaCrewStations=1, only with bDeckCrew; Battle/ShipCrewStations.h): as the battle opens
+	 * only the watch is at its posts, and when the gong rings the others run to theirs. Off: all are there from the start. */
+	bool bCrewStations = false;
 	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
 	TSet<int32> CrewsLeaving;
 	double CrewsToldAt = -1.0;

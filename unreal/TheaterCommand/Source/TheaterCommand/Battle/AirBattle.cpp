@@ -2617,8 +2617,11 @@ void AAirBattle::Raise()
 				// they be jumping off if going down?")
 				if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
 				{
-					Stage->SetCrews(true, true, false, !ShotFolder.IsEmpty());
-					UE_LOG(LogTheater, Display, TEXT("Air battle: a living crew on every finer ship's deck (the Battle rules card's row flyDeckCrew, or -TheaterAirDeckCrew)."));
+					S.bCrewStations = FLandLive::RuleNow(TEXT("flyCrewStations"));
+					S.CrewsRung.Reset();
+					Stage->SetCrews(true, true, false, !ShotFolder.IsEmpty(), S.bCrewStations);
+					UE_LOG(LogTheater, Display, TEXT("Air battle: a living crew on every finer ship's deck (the Battle rules card's row flyDeckCrew, or -TheaterAirDeckCrew); %s."),
+						S.bCrewStations ? TEXT("they run to their posts as the aircraft come (flyCrewStations, or -TheaterAirCrewStations)") : TEXT("all at their posts from the start"));
 				}
 			}
 			// The ships as the battle lays them (the first view that carries them).
@@ -5453,6 +5456,35 @@ FVector AAirBattle::WorldVector(double X, double Y, double Z) const
 	return FVector(Y * UnitsPerMetre, X * UnitsPerMetre, Z * UnitsPerMetre);
 }
 
+void AAirBattle::CrewsToStations()
+{
+	// (the row "flyCrewStations"; Battle/ShipCrewStations.h. A fleet is warned far off, one surprised at anchor, its guns not
+	// manned yet, when they are over it; and the first of her own guns to fire calls them too: ShipCrew::Crew::Call)
+	constexpr double Warned = 7000.0, Surprised = 1500.0;
+	FAirBattleState& S = *State;
+	if (!S.bCrewStations || !Stage)
+	{
+		return;
+	}
+	for (const AirShow::Ship& Ship : S.Show.Ships())
+	{
+		if (S.CrewsRung.Contains(Ship.Id) || !Stage->HasCrew(Ship.Id))
+		{
+			continue;
+		}
+		const double Reach = Ship.Manned < 0.5 ? Surprised : Warned;
+		for (const AirShow::PlaneOut& Plane : S.Show.Planes())
+		{
+			if (Plane.Side != Ship.Side && Plane.bShown && !Plane.bFalling && !Plane.bOnGround && std::hypot(Plane.At.X - Ship.At.X, Plane.At.Y - Ship.At.Y) < Reach)
+			{
+				S.CrewsRung.Add(Ship.Id);
+				Stage->CrewStations(Ship.Id, S.Show.AirNow());
+				break;
+			}
+		}
+	}
+}
+
 void AAirBattle::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -5807,6 +5839,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
 		Stage->LightWakes(WeatherSun, WeatherSky);
+		CrewsToStations();
 		Stage->Advance(S.Show.AirNow());
 	}
 	// (flyDeckCrew: men who jumped off a ship going down go into the sea with a splash, a filmed column like a shell's, as high

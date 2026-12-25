@@ -66,10 +66,19 @@ namespace ShipCrew
 		double Wide = 0.7;        // half the picture's angle from corner to corner, radians
 	};
 
+	/** A man on his way to his post, for whoever films him: in her own frame. */
+	struct Runner
+	{
+		Place Feet;
+		double Facing = 0.0;
+		double Left = 0.0;    // metres of his way still before him
+		bool bLadder = false; // on one now
+	};
+
 	/** What befell a ship, and when. */
 	struct Happening
 	{
-		enum class Is : uint8_t { Strike, Lose, BlowUp, FiresOut };
+		enum class Is : uint8_t { Strike, Lose, BlowUp, FiresOut, Stations }; // (the last: the gong, Crew::Call)
 		Is What = Is::Strike;
 		double At = 0.0;     // the scene's clock, seconds
 		double Along = 0.0;  // as Crew::Strike's
@@ -86,6 +95,7 @@ namespace ShipCrew
 		std::vector<LookRow> Looks;
 		std::vector<int> Wears[6];        // by Job: the looks its men wear, each as often as its share
 		int Swims = 0;                    // the look of a man in the water: his cap, no helmet
+		std::vector<int> Capped;          // by look: the same with his cap in place of his helmet, -1 none (Fleet::bStations)
 	};
 
 	struct Stance
@@ -109,6 +119,14 @@ namespace ShipCrew
 		Place From, To, WasFrom, WasTo;
 		double Thick = 0.02;
 	};
+	/** A door that opens for those who come up from below, or the dark behind it: a flat piece about its middle, the way it faces
+	 * and its own up, now and a frame ago; how deep, wide and high it is. */
+	struct Panel
+	{
+		Place At, Out, Up, WasAt, WasOut, WasUp;
+		double Deep = 0.05, Wide = 0.7, High = 1.7;
+		bool bDark = false;
+	};
 	/** All that is drawn of the crews in a frame. */
 	struct Picture
 	{
@@ -119,7 +137,8 @@ namespace ShipCrew
 			std::vector<Drawn> Men;
 		};
 		std::vector<Row> Rows;  // only those with men
-		std::vector<Rod> Hoses, Ropes, Water;
+		std::vector<Rod> Hoses, Ropes, Water, Ladders;
+		std::vector<Panel> Doors;
 		std::vector<Place> Splashes; // where men of its own (Fleet::bOwnWater) have gone into the sea since the frame before, those
 		                             // near enough for it to show (Fleet::ShowsSplash): the scene's effects kit throws the water up
 		int Men = 0, Ships = 0, InWater = 0;
@@ -136,6 +155,9 @@ namespace ShipCrew
 		double SplashFrom = 7.0;
 		/** Her men jump of themselves and swim, where the scene has nobody else to say who does (the air battles). */
 		bool bOwnWater = false;
+		/** Battle stations (Battle/ShipCrewStations): the ships laid from here on have only the watch at its posts until the gong
+		 * rings (Happening::Is::Stations), where their stations are known. */
+		bool bStations = false;
 
 		/** The number of the kind of men a navy's ship has, made the first time. */
 		int KindOf(const std::string& Nation, bool bCarrier, bool bWhites);
@@ -164,6 +186,8 @@ namespace ShipCrew
 		void GunFires(int Id, int Gun, double Seconds);
 		/** How many living men stand at her light gun Gun: 0 where nobody ever did, or they are hit, at a fire or leaving her. */
 		int Serves(int Id, int Gun) const;
+		/** Her men who are on their way to their posts now, up on deck. False: not known, she has not been seen yet. */
+		bool Running(int Id, std::vector<Runner>& Out) const;
 		/** Where they stand now: only the living who are at their posts there, and those walking round after her. False: not known,
 		 * she has not been seen yet. */
 		bool AtGun(int Id, int Gun, std::vector<GunHand>& Out) const;
@@ -192,6 +216,7 @@ namespace ShipCrew
 			std::vector<Happening> Told; // in the order of their times
 			size_t Played = 0;
 			std::vector<double> Guns;    // until when each light gun fires, by its number; empty: never told
+			bool bCruises = false;       // only the watch at its posts until she is told Stations
 			bool bFires = false, bShown = false, bSeen = false, bLies = false;
 			double Off = 0.0;            // metres from the eye
 			Lying How, Was;
@@ -240,8 +265,10 @@ namespace ShipCrew
 		void Play(Aboard& Her, double Now);
 		void Overboard(Aboard& Her, double Now);
 		void Swim(double Dt);
-		void Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, const Stance& Now, const Stance* Was) const;
+		void Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, bool bCap, const Stance& Now, const Stance* Was) const;
 		void Runs(const Aboard& Her, Picture& Out) const;
+		/** The ladders her model has not, and the doors that stand open. */
+		void Fits(const Aboard& Her, Picture& Out) const;
 		void Drop(const Aboard& Her, const Place& At, const Frame& On, uint32_t Seed, float Tall, const Place& Out, bool bJumps);
 	};
 }
