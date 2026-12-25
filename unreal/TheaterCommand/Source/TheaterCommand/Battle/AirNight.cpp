@@ -97,8 +97,8 @@ namespace AirNight
 		const double Dark = 0.05 + 0.07 * Shine;
 		R.Smoke = Ink{ 0.78 * Dark, 0.90 * Dark, 1.25 * Dark };
 		R.Haze = Ink{ 0.0050 + 0.0060 * Shine, 0.0066 + 0.0086 * Shine, 0.0110 + 0.0150 * Shine };
-		const double Pale = 0.018 + 0.060 * Shine;
-		R.Cloud = Ink{ 0.82 * Pale, 0.92 * Pale, 1.18 * Pale };
+		const double Pale = 0.012 + 0.036 * Shine;
+		R.Cloud = Ink{ 0.84 * Pale, 0.93 * Pale, 1.14 * Pale };
 		R.Stars = 1.0 - 0.45 * Lit;
 		return R;
 	}
@@ -667,8 +667,15 @@ namespace AirNight
 			const double Lights = Whole * Smooth(700.0, 60.0, Mid - Floor);
 			if (Lights > 0.01)
 			{
-				Soft.push_back(Pool(Vec(C.X, C.Y, Floor + 6.0), 330.0, Colour, 0.030 * Lights));
-				Spot Haze = Disc(Vec(C.X, C.Y, Floor), 240.0, Colour, 0.022 * Lights);
+				// (ragged, as the candles lie: one round pool for each case would stand on the streets like a ball)
+				for (uint32_t K = 0; K < 4; ++K)
+				{
+					const uint32_t N = 600u + K * 4u;
+					const double Way = 2.0 * Pi * (K + 0.8 * Own(C.Number, N)) / 4.0, Out = 50.0 + 150.0 * Own(C.Number, N + 1u);
+					const double Wide = 110.0 + 190.0 * Own(C.Number, N + 2u), Bright = 0.007 + 0.013 * Own(C.Number, N + 3u);
+					Soft.push_back(Pool(Vec(C.X + std::sin(Way) * Out, C.Y + std::cos(Way) * Out, Floor + 6.0), Wide, Colour, Bright * Lights));
+				}
+				Spot Haze = Disc(Vec(C.X + 90.0 * (Own(C.Number, 620u) - 0.5), C.Y + 90.0 * (Own(C.Number, 621u) - 0.5), Floor), 150.0 + 90.0 * Own(C.Number, 622u), Colour, 0.015 * Lights);
 				Haze.bStand = true;
 				Soft.push_back(Haze);
 			}
@@ -769,7 +776,7 @@ namespace AirNight
 						Lamp L;
 						L.At = P - Way * 260.0;
 						L.Way = Way;
-						L.Candela = 3.0e6 * B.Light;
+						L.Candela = 4.5e6 * B.Light;
 						L.Reach = 620.0;
 						L.Colour = B.bMaster ? MasterInk : BeamInk;
 						Lit.push_back(L);
@@ -780,6 +787,7 @@ namespace AirNight
 			const double Share = std::min(1.0, Count / 4.0);
 			Spot Halo = Disc(P, 52.0, BeamInk, 0.075 * Share);
 			Halo.Near = 160.0;
+			Halo.Behind = 40.0; // (through her, it would whiten the half of her beyond it)
 			Soft.push_back(Halo);
 			Spot Glint = Point(P, 5.0, BeamInk, 3.2 * Share);
 			Glint.Near = 700.0;
@@ -1026,7 +1034,7 @@ namespace AirNight
 				continue;
 			}
 			const Vec Look = To * (1.0 / Far);
-			Vec At = S.At;
+			Vec At = S.At + Look * S.Behind;
 			if (S.Along.Length() > 0.0)
 			{
 				// (a streak: a kite, bright in the middle)

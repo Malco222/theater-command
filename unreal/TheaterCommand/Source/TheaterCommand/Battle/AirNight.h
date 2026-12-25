@@ -87,6 +87,7 @@ namespace AirNight
 		double Light = 1.0;    // at its middle, linear, before the lens
 		Vec Along;             // a streak: half its length and its way (none: a disc)
 		double Near = 0.0;     // an eye this near sees none of it (whole from twice as far)
+		double Behind = 0.0;   // laid this far beyond At from the eye, so that what stands at At is seen dark against it
 		bool bFlat = false;    // it lies on the ground, else it faces the eye
 		bool bStand = false;   // it stands on the ground at At, turned to the eye, none of it under the ground
 		bool bPoint = false;   // small and never lost: at least a pixel or so wide however far off
