@@ -29,6 +29,8 @@ thread), never under 2 m; no jolt over 900 degrees a second squared; nothing see
 
 Six of the scene's fourteen columns of water are kept for what falls within 900 m of a camera that waits beside a ship under
 fire (`SeaShow::ColumnRoom::Kept`); otherwise far destroyers' small shells used them all up and the great ones fell unseen.
+In every other shot three are kept, room for one salvo: a column stands nine seconds, and the cut to such a ship comes only three
+seconds before her shells do, so by then the fight elsewhere had often taken all fourteen (5 of 74 such shots showed no water; 1 now).
 
 ### The quiet minutes at the ships' own weight
 

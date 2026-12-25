@@ -125,9 +125,14 @@ namespace SeaDirector
 		int With() const { return bRolling ? Now.With : -1; }
 		/** The light gun of hers it stands beside, 0 none. */
 		int AtGun() const { return bRolling && Now.What == Kind::GunCrew ? Now.Stand.Gun : 0; }
-		/** It stands by a ship for the shells that are to fall round her: how many of the scene's columns of water to keep for
-		 * them (SeaShow::ColumnRoom::Kept). */
-		int KeepsColumns() const { return bGrand && bRolling && (Now.What == Kind::UnderFire || Now.What == Kind::NearMiss) ? 6 : 0; }
+		/** How many of the scene's columns of water to keep for what falls near the camera (SeaShow::ColumnRoom::Kept): most of
+		 * them while it stands by a ship for the shells that are to fall round her, and room for one salvo in every other shot,
+		 * since a column stands nine seconds and the cut to such a ship comes three before her shells do. */
+		int KeepsColumns() const
+		{
+			if (!bGrand || !bRolling) return 0;
+			return Now.What == Kind::UnderFire || Now.What == Kind::NearMiss ? 6 : 3;
+		}
 		/** The shot has stood its time by the next frame, and waits for no moment. */
 		bool Ends(double RealDt) const { return bRolling && Now.Due < 0.0 && Now.T + RealDt >= Now.For; }
 		/** Real seconds since the last cut. */
