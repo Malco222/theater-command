@@ -1501,7 +1501,14 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				Write(Figure, ShipsX, CY2 - 1.0, FigureFace, DeskInk, 22);
 				if (Sunk > 0)
 				{
-					Write(FString::Printf(TEXT("%d sunk"), Sunk), ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
+					// (those lost to fire are burnt out, not sunk: the picture behind the card still shows them afloat)
+					const int32 Ablaze = FMath::Clamp(S.Desk.ShipsAblaze(), 0, Sunk), Down = Sunk - Ablaze;
+					FString Lost = Down > 0 ? FString::Printf(TEXT("%d sunk"), Down) : FString();
+					if (Ablaze > 0)
+					{
+						Lost += FString(Lost.IsEmpty() ? TEXT("") : TEXT(", ")) + FString::Printf(TEXT("%d burnt out"), Ablaze);
+					}
+					Write(Lost, ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
 				}
 				CY2 += 24.0;
 			}
@@ -1926,7 +1933,7 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	// (over: who won, by the side the card will name, for the seconds before it)
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling());
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze());
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);

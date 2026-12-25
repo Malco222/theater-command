@@ -42,9 +42,11 @@ namespace AirHudWords
 	};
 	/** Theirs: the enemy's country word. bToFall: the raid's bombs are still aboard. ShipsHit, ShipsSunk: of the fleet under
 	 * attack, as the battle shown has them. Won: the side the end names (0 the raid's, 1 the defence's, -1 not over).
-	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). */
+	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
+	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
+	 * under her fires and never going down. */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false);
+		bool bFalling = false, int ShipsAblaze = 0);
 
 	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
 	std::string ChanceLine(double Card, double Now);

@@ -231,7 +231,7 @@ namespace AirDesk
 		LabelsNow.clear();
 		Said.clear();
 		Heard = AirHudWords::Feed();
-		HitNow = SunkNow = 0;
+		HitNow = SunkNow = AblazeNow = 0;
 		bHeld = false;
 		HeadRead = AirFeed::Top();
 		ShipsRead.clear();
@@ -302,13 +302,14 @@ namespace AirDesk
 		const AirFeed::Top& Is = HeadRead;
 		// The ships, each as she has been shown; at the end as the battle has them.
 		int Counted = 0, Seen = 0;
-		HitNow = SunkNow = 0;
+		HitNow = SunkNow = AblazeNow = 0;
 		for (const AirFeed::ShipRow& Row : ShipsRead)
 		{
 			const bool bSunk = Row.bSunk && (Is.bOver || SunkBefore.count(Row.Id) > 0 || Shown.Sunk.count(Row.Id) > 0);
 			const bool bHit = bSunk || (Row.Hits > 0 && (Is.bOver || HitBefore.count(Row.Id) > 0 || Shown.Hit.count(Row.Id) > 0));
 			HitNow += bHit ? 1 : 0;
 			SunkNow += bSunk ? 1 : 0;
+			AblazeNow += bSunk && Row.SunkHow == "burn" ? 1 : 0;
 			ShipsNow[Row.Id] = bSunk ? 2 : bHit ? 1 : 0;
 			if (!Row.bSunk || SunkBefore.count(Row.Id) > 0) continue;
 			++Counted;
@@ -361,11 +362,12 @@ namespace AirDesk
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
 		if (bTell && !View.ShipRows.empty())
 		{
-			HitNow = SunkNow = 0;
+			HitNow = SunkNow = AblazeNow = 0;
 			for (const AirFeed::ShipRow& Row : View.ShipRows)
 			{
 				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
 				SunkNow += Row.bSunk ? 1 : 0;
+				AblazeNow += Row.bSunk && Row.SunkHow == "burn" ? 1 : 0;
 				ShipsNow[Row.Id] = Row.bSunk ? 2 : Row.Hits > 0 ? 1 : 0;
 			}
 		}

@@ -1,5 +1,6 @@
 #include "Battle/AirHudWords.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 
@@ -208,7 +209,8 @@ namespace AirHudWords
 		return Out;
 	}
 
-	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling)
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
+		int ShipsAblaze)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -245,7 +247,9 @@ namespace AirHudWords
 		if (bSky) return Out;
 		if (ShipsHit > 0)
 		{
-			Add("Ships hit: " + std::to_string(ShipsHit) + (ShipsSunk > 0 ? ", sunk: " + std::to_string(ShipsSunk) : std::string()));
+			// (a ship lost to fire is ablaze and afloat in the picture to the battle's end: she is not told as sunk)
+			const int Ablaze = std::clamp(ShipsAblaze, 0, std::max(ShipsSunk, 0)), Down = ShipsSunk - Ablaze;
+			Add("Ships hit: " + std::to_string(ShipsHit) + (Down > 0 ? ", sunk: " + std::to_string(Down) : std::string()) + (Ablaze > 0 ? ", ablaze: " + std::to_string(Ablaze) : std::string()));
 		}
 		else if (Head.bCut) Add("The rail line is cut");
 		else if (Head.bRuined) Add("A factory is wrecked");
