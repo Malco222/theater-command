@@ -1472,6 +1472,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	NightRead(S.Recording.Views.front().Groups); // (release 2, a raid by night, the row "flyNight": AirBattleNight.cpp; by day, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	BailFilmRead(); // (the row "flyBailFilm", read once as the battle opens; off, nothing of it runs)
@@ -1594,6 +1595,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	NightRead(First.Groups); // (release 2, a raid by night, the row "flyNight": AirBattleNight.cpp; by day, nothing of it runs)
 	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	BailFilmRead(); // (the row "flyBailFilm", read once as the battle opens; off, nothing of it runs)
@@ -2440,7 +2442,14 @@ bool AAirBattle::Open(const FString& Why)
 			Lens.ColorGain = FVector4(FMath::Clamp(Red, 0.5, 1.5), 1.0, FMath::Clamp(Blue, 0.5, 1.5), 1.0);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: over land, the grade's warmth eased to red %.2f, blue %.2f."), Red, Blue);
 		}
-		FilmLook(Eye->GetCameraComponent()->PostProcessSettings); // (the row "flyFilmLook": the dark film look)
+		if (State.IsValid() && State->bNightLit)
+		{
+			NightLens(Eye->GetCameraComponent()->PostProcessSettings); // (a raid by night: its own exposure and grade)
+		}
+		else
+		{
+			FilmLook(Eye->GetCameraComponent()->PostProcessSettings); // (the row "flyFilmLook": the dark film look)
+		}
 	}
 	{
 		// The scene's own drawing size, for timing (build 1734: on Brian's 2881 by 1786 window the scene is drawn at the
@@ -2643,6 +2652,12 @@ FVector AAirBattle::TowardSun() const
 		return FRotator(30.0, 150.0, 0.0).Vector();
 	}
 	const FAirBattleState& S = *State;
+	if (S.bNightLit)
+	{
+		// (a raid by night: the moon's, ahead of the raid and to its right, low)
+		const AirShow::Vec Moon = AirNight::TowardMoon(S.NightInX, S.NightInY);
+		return FVector(Moon.Y, Moon.X, Moon.Z).GetSafeNormal();
+	}
 	if (S.Board.StageKey.empty() && std::isfinite(S.Board.Latitude))
 	{
 		// (a raid over a place with no stage: its sun at half past noon in the middle of the month, never under 4 degrees
@@ -2662,7 +2677,7 @@ FVector AAirBattle::TowardSun() const
 FVector AAirBattle::LandNormal() const
 {
 	// (a stage's land has slopes of its own, and the moon's light is not opened up for)
-	if (!State.IsValid() || State->Board.bNight || (Stage && Stage->IsRaised()) || FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldGroundLight")))
+	if (!State.IsValid() || (State->Board.bNight && !State->bNightLit) || (Stage && Stage->IsRaised()) || FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldGroundLight")))
 	{
 		return FVector::UpVector;
 	}
@@ -3305,6 +3320,7 @@ void AAirBattle::HideTheTable()
 				// (the 3D builder, 19 November 2026: a sky behind the battle, lit by its sun; taken away in ShowTheTable)
 				BattleLook::AirSkyBegin(*this, Key);
 				TheSun(*Key);
+				NightSky(*Key); // (a raid by night: the sky dark, the stars and the moon; by day, nothing)
 			}
 			TArray<USkyLightComponent*> Skies;
 			Environment->GetComponents(Skies);
@@ -3463,6 +3479,10 @@ void AAirBattle::LightTheBattle()
 	// and the others at the fill's, the sky's light the day's; both as the day's weather has them where the eye is. Said again every frame where anything differs: the room
 	// can still light itself for the hour under the battle (a showpiece's picture retaken, a portrait, an answer
 	// changing the season), and the battle's light must stand (the review, 06:50Z).
+	// (a raid by night: the same lamps at the night's shares of the day's, the key the moon's colour; by day all 1)
+	const bool bNightLit = State.IsValid() && State->bNightLit;
+	const AirNight::Rig Rig = bNightLit ? State->NightRig : AirNight::Rig();
+	const float KeyKelvin = bNightLit ? static_cast<float>(Rig.Kelvin) : KeyWarmth;
 	for (const FKeptLamp& Kept : KeptLamps)
 	{
 		UDirectionalLightComponent* Light = Kept.Lamp.Get();
@@ -3472,7 +3492,7 @@ void AAirBattle::LightTheBattle()
 		}
 		const bool bKey = Light == BattleKey.Get();
 		// (the day's weather where the eye is: under a deck the sun's light falls with its cover, WeatherAt)
-		const float Want = bKey ? 7.0f * static_cast<float>(WeatherSun) : 0.75f;
+		const float Want = bKey ? 7.0f * static_cast<float>(WeatherSun) * static_cast<float>(Rig.Key) : 0.75f * static_cast<float>(Rig.Fill);
 		if (!Light->GetLightColor().Equals(FLinearColor::White, 0.002f))
 		{
 			Light->SetLightColor(FLinearColor::White);
@@ -3486,9 +3506,9 @@ void AAirBattle::LightTheBattle()
 		// multiplied to 2.5 and turned Bremen's grey-olive winter fields desert tan (the art director on the film of build
 		// 1786, 23:27Z: sat 0.40, blue under red by 43; the ground thread's trace, 23:22Z). "-TheaterKeyWarmth=6500"
 		// sets the key's temperature for any battle; KeyWarmth, set as the battle opens)
-		if (bKey && !FMath::IsNearlyEqual(Light->Temperature, KeyWarmth, 1.0f))
+		if (bKey && !FMath::IsNearlyEqual(Light->Temperature, KeyKelvin, 1.0f))
 		{
-			Light->SetTemperature(KeyWarmth);
+			Light->SetTemperature(KeyKelvin);
 		}
 	}
 	for (const FKeptSky& Kept : KeptSkies)
@@ -3502,7 +3522,7 @@ void AAirBattle::LightTheBattle()
 		{
 			Sky->SetLightColor(FLinearColor::White);
 		}
-		const float SkyWant = 0.72f * static_cast<float>(WeatherSky);
+		const float SkyWant = 0.72f * static_cast<float>(WeatherSky) * static_cast<float>(Rig.Sky);
 		if (!FMath::IsNearlyEqual(Sky->Intensity, SkyWant, 0.001f))
 		{
 			Sky->SetIntensity(SkyWant);
@@ -3848,7 +3868,8 @@ void AAirBattle::LaySky()
 	SkyLayBytes = 0.0;
 	// The first turn of the puffs, to an eye behind the raid; after that DrawSky turns them as the eye moves.
 	const AirSky::Vec Drift = S.Sky.DriftAt(S.Show.AirNow());
-	const AirSky::Rgb Light = S.Board.bNight ? AirSky::Rgb(0.12f, 0.13f, 0.17f) : AirSky::Rgb(1.0f, 1.0f, 1.0f);
+	const FLinearColor Hour = CloudLight(); // (white by day, dim by night, dimmer yet under the night's own lens)
+	const AirSky::Rgb Light(Hour.R, Hour.G, Hour.B);
 	const AirSky::Vec FirstEye(S.Board.TargetX, S.Board.TargetY - 6000.0, 5000.0);
 
 	// GS6 (the speed gate's clouds on the graphics chip): the same puffs, turned to the eye where the points are placed,
@@ -5076,7 +5097,8 @@ void AAirBattle::DrawSky()
 	// than SkyCut in a frame, and SkyCutJump times its last frame's move (a cut, not a glide), the sky is turned at once,
 	// here, as before, the cut hiding it.
 	// "-TheaterSkyAtOnce" turns it here always.
-	const AirSky::Rgb Light = S.Board.bNight ? AirSky::Rgb(0.12f, 0.13f, 0.17f) : AirSky::Rgb(1.0f, 1.0f, 1.0f);
+	const FLinearColor Hour = CloudLight(); // (white by day, dim by night, dimmer yet under the night's own lens)
+	const AirSky::Rgb Light(Hour.R, Hour.G, Hour.B);
 	const AirSky::Vec Sun = S.SkyPlace.Sun;
 	const FVector EyeNow(Seen.X, Seen.Y, Seen.Z);
 	const double Step = FVector::Dist(EyeNow, SkyEyeWas);
@@ -5590,6 +5612,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
+	NightStep(); // (a raid by night: its searchlights, flares and guns, AirBattleNight.cpp; by day, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -5694,6 +5717,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	HomeStep(); // (the row "flyHomeField": the field under the opening's take-off, AirBattleHome.cpp)
 	TownStep(); // (the row "flySharpTown": the target's quarter painted finer, AirBattleTown.cpp)
 	TrailsBuild(); // (the row "flyGrandTrails": the trails' ribbons for this eye, begun on a worker; off, nothing)
+	NightBuild(); // (a raid by night: the stars, the lamps, and the lights' shapes for this eye, begun on a worker; by day, nothing)
 	Draw(Real);
 	// The effects kits' own frames in two halves (the production lead's FX2, the kit's TickBegin and TickEnd): each
 	// kit's Draw on a worker while the sky is painted, begun once the frame's shells, fires and trails are given and the
@@ -5709,14 +5733,15 @@ void AAirBattle::Tick(float DeltaSeconds)
 		GEngine->GameViewport->GetViewportSize(Size);
 		ViewW = FMath::Max(1, static_cast<int32>(Size.X));
 	}
+	const FLinearColor Hour = NightSmoke(); // (what the hour does to smoke: white by day)
 	FBattleJolt Jolt;
 	if (bFxHalves)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_EffectsBegin);
-		Jolt = Effects->TickBegin(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW);
+		Jolt = Effects->TickBegin(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, Hour);
 		if (GroundFx)
 		{
-			const FBattleJolt Under = GroundFx->TickBegin(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW);
+			const FBattleJolt Under = GroundFx->TickBegin(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, Hour);
 			Jolt.Offset += Under.Offset;
 			Jolt.RollDegrees += Under.RollDegrees;
 		}
@@ -5742,10 +5767,10 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 		else
 		{
-			Jolt = Effects->Tick(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW);
+			Jolt = Effects->Tick(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, Hour);
 			if (GroundFx)
 			{
-				const FBattleJolt Under = GroundFx->Tick(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW);
+				const FBattleJolt Under = GroundFx->Tick(S.Show.AirNow(), Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, Hour);
 				Jolt.Offset += Under.Offset;
 				Jolt.RollDegrees += Under.RollDegrees;
 			}
@@ -5757,6 +5782,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 	}
 	TrailsShow(); // (and sent, in the frame that began them)
+	NightShow();
 	// film critic: the camera as drawn this frame (its jolt on), its shot and the aircraft in frame
 	if (FilmCritic::On() && Eye) { FilmCritic::Air(this, S, *Eye, UnitsPerMetre, DeltaSeconds, ShipsLook >= 0 ? TEXT("overview-ships") : GunsLook >= 0 ? TEXT("overview-guns") : bChutesLook ? TEXT("overview-chutes") : TEXT("overview")); }
 	if (Stage)
@@ -11278,6 +11304,7 @@ void AAirBattle::PlayEffects()
 				Stage->NearMiss(At, E.Size > 0.0 ? E.Size : 250.0, Now); // (one close beside a ship shakes her)
 			}
 			CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck); // (row flyCityBurns; off, nothing)
+			NightBomb(Now, E.At.X, E.At.Y, !E.Text.empty()); // (a raid by night: its fire bombs, and its photograph's flash; by day, nothing)
 			if (Struck != TEXT("water"))
 			{
 				ScarLand(E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0);
@@ -13032,6 +13059,7 @@ void AAirBattle::EndPlay(const EEndPlayReason::Type Reason)
 {
 	SkyFinish(false); // (a turn of the clouds painted aside: done before the stage and the meshes it touches go)
 	HideScreen();
+	NightEnd(); // (a raid by night: its lights being laid aside waited for, the stars taken down)
 	EndTroops(); // (release 2: the column's guns stopped in their kits before the kits end: AirBattleTroops.cpp)
 	if (KeptScreenPercent > 0.0f)
 	{

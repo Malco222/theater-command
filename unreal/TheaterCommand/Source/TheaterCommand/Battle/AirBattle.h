@@ -27,6 +27,7 @@ class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class UDecalComponent;
 class UInstancedStaticMeshComponent;
@@ -40,6 +41,7 @@ namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/Dee
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
+class USpotLightComponent;
 class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
@@ -966,6 +968,18 @@ private:
 	UE::Tasks::FTask TrailsBuilding;
 	bool bTrailsBuilding = false;
 	bool bTrailsDrawn = false; // (the last frame sent had some)
+	/** (Release 2, a raid by night, the row flyNight, AirBattleNight.cpp) Its lights: a mesh each for the beams, the fire
+	 * bombs, and the soft and hard lights under the clouds and over them, laid anew for the eye each frame on a worker
+	 * (begun by NightBuild and sent by NightShow in the same frame), and the few lamps that light what is near them. */
+	UPROPERTY()
+	TArray<TObjectPtr<UTheaterPuffMesh>> NightMeshes;
+	UPROPERTY()
+	TArray<TObjectPtr<USpotLightComponent>> NightSpots;
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> NightPoints;
+	TArray<TSharedPtr<FTheaterPuffFrame, ESPMode::ThreadSafe>> NightFrames;
+	UE::Tasks::FTask NightLaying;
+	bool bNightLaying = false;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
 	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
@@ -1788,6 +1802,22 @@ private:
 	void TrailsFly();
 	void TrailsBuild();
 	void TrailsShow();
+	/** (Release 2, a raid by night he flies himself, the row flyNight, AirBattleNight.cpp) Whether it is one, read as the
+	 * battle opens, with the night's light; its sky and lamps, once the table's are put away, and its lens; each frame after
+	 * the show's own step, what its lights do; at the eye's place, the stars, the lamps and the lights' shapes, begun on a
+	 * worker; at the frame's end, sent; and a bomb on the ground. NightEnd takes it all away. Off, or by day, nothing. */
+	void NightRead(const std::vector<AirShow::Group>& First);
+	void NightSky(UDirectionalLightComponent& Key);
+	void NightLens(struct FPostProcessSettings& Lens) const;
+	void NightStep();
+	void NightBuild();
+	void NightShow();
+	void NightBomb(double Now, double X, double Y, bool bFirst);
+	void NightEnd();
+	bool NightMesh();
+	/** What the hour does to smoke, and the clouds' light. */
+	FLinearColor NightSmoke() const;
+	FLinearColor CloudLight() const;
 	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
 	bool CityPicture() const;
 	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
