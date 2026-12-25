@@ -1949,6 +1949,11 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 				Pen.Fill(X + 5.0, Y + 5.0, 15.0, 15.0, T.bGone ? Leather : DeskInk, 8);
 				Pen.Write(FString::FromInt(K + 1), X + 8.6, Y + 4.0, Typed(9.5f, true), T.bGone ? Muted : BrightBrass, 9);
 			}
+			else
+			{
+				// (no key takes these: the number alone, as its mark on the small map has it)
+				Pen.Write(FString::FromInt(K + 1), X + 5.0, Y + 5.5, Typed(8.0f, true), T.bGone ? Muted : InkSoft, 9);
+			}
 			FSlateFontInfo NameFace = Typed(9.5f, true);
 			const FString Name = CardName(Pen, T.Name, CW - 26.0 - 8.0, NameFace);
 			Pen.Write(Name, X + 26.0, Y + (NameFace.Size < 9.0f ? 5.5 : 4.0), NameFace, T.bGone ? Muted : DeskInk, 8);
@@ -2209,19 +2214,23 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		One.Tag = &T;
 		One.Number = Number;
 		const FVector2D Place = Held(Put(G->X, G->Y), 8.0);
-		One.At = Place;
-		for (int32 K = 1; K <= 9; ++K)
+		auto Free = [&](const FVector2D& At)
 		{
-			bool bFree = true;
-			for (const FMark& Was : Marks)
+			return !Marks.ContainsByPredicate([&At](const FMark& Was) { return FMath::Abs(Was.At.X - At.X) < 15.0 && FMath::Abs(Was.At.Y - At.Y) < 15.0; });
+		};
+		// (its own column first; where that is full from edge to edge, as over a raid of ten squadrons, the next one behind
+		// it, then the next ahead, and so on)
+		One.At = Place;
+		bool bFound = false;
+		for (int32 Column = 0; Column <= 26 && !bFound; ++Column)
+		{
+			const double Aside = (Column % 2 == 1 ? -15.0 : 15.0) * ((Column + 1) / 2);
+			for (int32 K = 0; K <= 8 && !bFound; ++K)
 			{
-				bFree = bFree && (FMath::Abs(Was.At.X - One.At.X) >= 15.0 || FMath::Abs(Was.At.Y - One.At.Y) >= 15.0);
+				const FVector2D Try = Held(FVector2D(Place.X + Aside, Place.Y + (K % 2 == 1 ? 1.0 : -1.0) * 15.0 * ((K + 1) / 2)), 8.0);
+				bFound = Free(Try);
+				One.At = bFound ? Try : One.At;
 			}
-			if (bFree)
-			{
-				break;
-			}
-			One.At = Held(FVector2D(Place.X, Place.Y + (K % 2 == 1 ? 1.0 : -1.0) * 15.0 * ((K + 1) / 2)), 8.0);
 		}
 		One.Nose = FVector2D(FMath::Cos(G->Face), FMath::Sin(G->Face));
 		Marks.Add(One);
@@ -2252,7 +2261,14 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		Pen.Fill(X, Y, 13.0, 13.0, bMine ? BarGold : BarSlate, 14);
 		if (bMine)
 		{
-			Pen.Write(FString::FromInt(One.Number), X + 3.4, Y - 0.5, Typed(8.5f, true), DeskInk, 15);
+			if (One.Number > 9)
+			{
+				Pen.Write(FString::FromInt(One.Number), X + 0.8, Y + 0.6, Typed(6.6f, true), DeskInk, 15);
+			}
+			else
+			{
+				Pen.Write(FString::FromInt(One.Number), X + 3.4, Y - 0.5, Typed(8.5f, true), DeskInk, 15);
+			}
 		}
 		else
 		{
