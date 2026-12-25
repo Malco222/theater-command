@@ -505,7 +505,7 @@ bool FLandCloth::Place(const LandMen::Crowd& Men, int32 Man, const FTransform& A
 		return false;
 	}
 	FMan& M = Drawn[Man];
-	const int32 Level = LandClothPack::LevelOf(Pixels, M.Level);
+	const int32 Level = LandClothPack::LevelOf(Pixels, M.Level, DrawnShare);
 	const bool bDark = Level < Farthest || bShade;
 	const int32* Part = PartOf.Find(PartId(Set, Body, 0, Level, bDark));
 	if (!Part || *Part < 0)

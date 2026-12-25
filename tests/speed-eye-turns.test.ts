@@ -102,10 +102,10 @@ describe('the price of a row\'s parts inside one launch (speed-prints-vin, speed
 
   it('stands last in the night\'s list, the launch with the row first', () => {
     expect(names.slice(-4)).toEqual(['speed-prints-vin', 'speed-marks-vin', 'speed-walls-vin', 'speed-houses-vin']);
-    expect(names).toHaveLength(38);
-    expect(new Set(names).size).toBe(38);
-    expect(night).toContain('thirty-eight pieces');
-    expect(night).toContain('about 184 minutes in all');
+    expect(names).toHaveLength(40);
+    expect(new Set(names).size).toBe(40);
+    expect(night).toContain('forty pieces');
+    expect(night).toContain('about 198 minutes in all');
     expect(night).toMatch(/^#   speed-walls-vin +5 min +WHAT HOUSES AND WALLS COST IN REAL STONE, PLASTER AND WOOD/m);
     expect(night).toMatch(/^#   speed-houses-vin +5 min +the same launch with the game as built/m);
     expect(night).toMatch(/^#   speed-prints-vin +5 min +WHAT THE VEHICLES' MARKS COST AS REAL PRINTS/m);

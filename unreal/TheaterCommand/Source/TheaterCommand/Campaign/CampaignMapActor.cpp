@@ -19275,6 +19275,13 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	{
 		return;
 	}
+	// (Speed: tc.Speed.HoldAway. Put away under an air or a sea battle, the table is hidden and its lettering, standards
+	// and smoke are worked out for nobody, 1.0 to 1.9 ms a frame: left, and done once as it is brought back, SetPutAway.)
+	if (bAwayForBattle && TheaterSpeed::HoldAway())
+	{
+		bLeftAway = true;
+		return;
+	}
 	THEATER_SPEED_SCOPE(MapUpdate);
 	// (lines put off by a press that changed whose ground is whose: see SetHolders)
 	// (Release 2: while an order's result card holds its ink at the start, the front line waits with it, and is drawn in

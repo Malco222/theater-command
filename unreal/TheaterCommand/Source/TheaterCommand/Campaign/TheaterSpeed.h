@@ -243,6 +243,34 @@ class APlayerController;
  *                         the next pause is taken for it whenever the last was; only at two gigabytes over is it asked
  *                         for in the open (mended after capture 3, where half a gigabyte asked in the open and a list
  *                         of loads was cleared out every half minute, in frames of 97 and 138 ms).
+ *   tc.Speed.TidyBattle   (with tc.Speed.TidyAside) 0 (default): in a battle as on the table, as before. 1: once one
+ *                         clear-out has been done behind a battle scene's own load (or 45 s after the scene took the
+ *                         picture) no pause is taken for the clear-out, and in a player's game the engine's own
+ *                         clock is held off (an hour), until the scene is put away: the
+ *                         wait is then put back as it was found, the engine clears out in the next frame, behind the
+ *                         way back to the table, and one is owed besides. Two gigabytes over the least still asks in
+ *                         the open. 2: a test's run ("-unattended") has its clock held off as well, to measure what a
+ *                         player's game does; at 1 a test keeps its minute. Why: the Mac's logs of 24 December 2026.
+ *                         A stop of 266 ms in a Vinnitsa fight was followed at once by a frame of 247 ms, 229 of them
+ *                         the clear-out, and behind a battle's load the clear-out was 170 to 180 ms; in a quiet live
+ *                         battle it is about 21 ms a time. The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.HoldAway     0 (default): the table put away under an air or a sea battle has its per-frame work done all
+ *                         the same (ACampaignMapActor::UpdateForCamera: the lettering, the standards, the smoke; 1.0
+ *                         to 1.9 ms of the game thread a frame by the whole-game thread's reading of 25 December 2026),
+ *                         as before. 1: left while it is put away, and done once with the last view asked as it is
+ *                         brought back, which is what a land battle has asked for itself since November (HoldUpdates).
+ *                         The same picture either way. Off until the Mac has timed it.
+ *   tc.Speed.PictureSizes 0 (default): a land battle's men (ALandBattle::DrawMen) and an air battle's ships
+ *                         (AAirStage::ShowFine) take their forms by how many of the window's pixels they stand, as
+ *                         before. 1: where the window is a fine one filled from a picture of half its lines (Brian's
+ *                         2881 by 1786, drawn at 1441 by 893 and filled out; r.SecondaryScreenPercentage.GameViewport
+ *                         50), the men's two finer sizes and a ship's middle form go by the picture's pixels, so they
+ *                         begin where they do in a plain window of the picture's size, the one every timed flight used
+ *                         (1441 by 878). The art thread's find of 25 December 2026: in his window the finer men stood
+ *                         twice as far out as meant, 270,000 to 330,000 triangles of men in close shots against
+ *                         150,000 to 200,000. A man's farthest size and a ship's nearest form keep the window's
+ *                         measure: those would show. Nothing changes in a window drawn pixel for pixel. Off until the
+ *                         Mac has timed it and its stills have been laid side by side.
  * (Release 2, map run 7, 22 November 2026: the month's turn and the Y key's sides view.)
  *   tc.Speed.MonthSpread  1 (default): the month's turn is spread. The season's masks picture is sent again only when
  *                         the winter's hardness has changed (in summer it had not, and the whole picture and its smaller
@@ -625,6 +653,8 @@ namespace TheaterSpeed
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
 	bool WarmTwins(); // (tc.Speed.WarmTwins, with tc.Speed.WarmField) and a twin of every kind of instanced mesh the battle has made, drawn yet or not: false as before
+	bool HoldAway(); // (tc.Speed.HoldAway) the table's per-frame work left while it is put away under an air or a sea battle: false done all the same, as before
+	double PictureShare(); // (tc.Speed.PictureSizes) the share of the window's lines the picture is drawn in, 0.4 to 1, for a battle's sizes that go by pixels: 1 the window's own measure, as before
 	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();

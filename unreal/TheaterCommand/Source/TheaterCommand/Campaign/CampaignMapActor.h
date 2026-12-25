@@ -586,6 +586,16 @@ public:
 			const bool bWere = bPiecesShown;
 			bPiecesShown = false;
 			SetPiecesShown(bWere);
+			// (Speed: tc.Speed.HoldAway. Its per-frame work was left while it was away: done at once with the last view
+			// asked, so the table comes back as it would have been, as HoldUpdates does for a land battle.)
+			if (bLeftAway)
+			{
+				bLeftAway = false;
+				if (bViewAsked && !bUpdatesHeld)
+				{
+					UpdateForCamera(LastAskedDistance, LastAskedYaw, LastAskedFocus);
+				}
+			}
 		}
 	}
 	bool IsPutAway() const { return bAwayForBattle; }
@@ -1526,6 +1536,7 @@ private:
 	bool bPiecesShown = true;
 	bool bAwayForBattle = false; // (a name of its own: ApplyCrowds has a local bPutAway)
 	bool bUpdatesHeld = false, bViewAsked = false; // (HoldUpdates, and the last view UpdateForCamera was asked)
+	bool bLeftAway = false; // (tc.Speed.HoldAway: UpdateForCamera was left at least once while the table was put away)
 	float LastAskedDistance = 0.0f, LastAskedYaw = 0.0f;
 	FVector LastAskedFocus = FVector::ZeroVector;
 	UPROPERTY()

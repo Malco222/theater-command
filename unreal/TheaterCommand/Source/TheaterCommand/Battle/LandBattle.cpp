@@ -4868,6 +4868,12 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 	// at, so a tall window has the finer sizes from farther; and the men come since they were last looked at, riders or a
 	// live battle's)
 	const double ClothLines = ClothPx * 1.8 * FMath::Clamp(Tall, 600.0, 2200.0) / (2.0 * FMath::Tan(FMath::DegreesToRadians(25.0)));
+	// (Speed: tc.Speed.PictureSizes. In a fine window filled from a picture of half its lines the two finer sizes go by
+	// the picture's pixels: 1, the window's own measure, unless the switch is on and the window is such a one.)
+	if (Cloth.IsValid())
+	{
+		Cloth->SetDrawnShare(TheaterSpeed::PictureShare());
+	}
 	if (Cloth.IsValid() && Cloth->Known() != Crowd.Count())
 	{
 		Cloth->Grow(Crowd);

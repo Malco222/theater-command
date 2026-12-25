@@ -17,6 +17,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/TheaterSpeed.h" // (TheaterSpeed::PictureShare: tc.Speed.PictureSizes)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -3084,7 +3085,18 @@ void AAirStage::ShowFine()
 		}
 		Her.bNearReady = bFineAtOnce || FineShips->InHand(Ship.FineName, ShipFineCore::Form::Near, Pair.Key);
 	}
-	ShipFineCore::Choose(Seen, FineLimits);
+	// (Speed: tc.Speed.PictureSizes. Her pixels above are the window's; in a fine window filled from a picture of half
+	// its lines her middle form begins where it would in a plain window of the picture's size, and never later than a
+	// little before her nearest form is fetched. The nearest form keeps the window's measure, where a change would show
+	// on small ships. At a share of 1, as it comes, the limits are the stage's own.)
+	ShipFineCore::Limits LimitsNow = FineLimits;
+	const double DrawnShare = TheaterSpeed::PictureShare();
+	if (DrawnShare < 1.0 && FineLimits.MidFrom > 0.0)
+	{
+		LimitsNow.MidFrom = FMath::Min(FineLimits.MidFrom / DrawnShare, 0.9 * FineLimits.NearFetch);
+		LimitsNow.MidKeep = LimitsNow.MidFrom * FineLimits.MidKeep / FineLimits.MidFrom;
+	}
+	ShipFineCore::Choose(Seen, LimitsNow);
 	for (const ShipFineCore::Seen& Her : Seen)
 	{
 		FShip& Ship = Ships[Her.Key];
