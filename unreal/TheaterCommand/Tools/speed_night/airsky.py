@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""airsky.py <game log> <gputurns.py's lines, all of them (-v)>: what an air battle's two cloud cuts save the chip.
+"""airsky.py <game log> [<gputurns.py's lines, all of them (-v)>]: what an air battle's two cloud cuts save the chip.
 
 The thread "Improve graphics while cutting waste" (25 December 2026, cc3d4f215, Battle/AirBattleSkyLean.cpp) gave the air
 battles the land's two cures for their clouds: tc.Speed.AirSkyOnce 1 paints every puff once at the strength of two coats
@@ -17,6 +17,11 @@ every puff painted ..."), whether the Mac's M_CloudTurned is too old for the sin
 saved, and which other pass moved by 0.05 ms or more. A GAIN where the saving is 0.05 ms or more and over twice its
 error, A LOSS where it is as far below nothing, else NOT TO BE TOLD. Whether the pictures are the same is not told
 here: the held stills beside the flight are for the eye.
+
+With the log alone: a raid flown with both cuts on from the launch (night-speed.sh's airskywhole(), asked for by the
+graphics thread). That is the one flight in which the lean mesh is laid as the battle opens, and the one long enough
+for the game's own count every 30 s: how many of the 15 pieces were drawn, and in how many frames no cloud at all.
+The battle's first laying must be the lean one, else NO READING.
 
 Run with python3 -I. Standard library only.
 """
@@ -84,11 +89,39 @@ def word(saved, err, windows):
     return "NOT TO BE TOLD" if abs(saved) >= LEAST else "nothing to be seen"
 
 
+def counted(trims):
+    bare, frames = sum(x[4] for x in trims), sum(x[5] for x in trims)
+    return (f"the trim by the game's own count ({len(trims)} lines of 30 s): {min(x[0] for x in trims)} to {max(x[0] for x in trims)} of the mesh's {trims[-1][1]} pieces drawn, "
+            f"{trims[-1][2]} puffs laid of {trims[-1][3]}; no cloud drawn at all in {bare} frames of {frames}" + (f" ({100 * bare / frames:.0f} %)" if frames else ""))
+
+
+def whole(path):
+    """A raid with both cuts on from the launch: how its sky was laid as it opened, and the trim's own count."""
+    name = path.rsplit("/", 1)[-1]
+    laid, old, trims, _ = game(path)
+    if not laid:
+        print(f"== {name}: NO READING: the game has no line \"Air battle sky: every puff painted\" (a game without the two switches, no air battle, or the switches were not on)")
+        return 0
+    once, pieces, n, faces = laid[0]
+    if not (once and pieces):
+        print(f"== {name}: NO READING OF THE OPENING: the battle's first laying is not the lean one (painted {'once' if once else 'twice'}, {n} piece{'s' if n != 1 else ''}, {faces} triangles, the trim {'on' if pieces else 'off'}): the switches did not hold as it opened")
+    else:
+        print(f"== {name}: THE RAID OPENED WITH BOTH CLOUD CUTS: its first laying is the lean one (painted once, {n} pieces, {faces} triangles), laid {len(laid)} time{'s' if len(laid) != 1 else ''} in all"
+              + (" (MORE THAN ONCE: something turned a switch in the raid)" if len(laid) > 1 else ""))
+    if old:
+        print("   THE MAC'S M_CloudTurned IS OLDER THAN THE SINGLE COAT (the game's own Warning): every puff was still painted twice. Make it again (Tools/build_content.sh with TC_REBUILD=M_CloudTurned) and fly once more")
+    print("   " + (counted(trims) if trims else "NO LINE OF THE TRIM'S COUNT (the game writes one every 30 s while the trim is on: a raid under 30 s, or the trim was off)"))
+    print("   The raid's first still must show its clouds: this is the one flight in which the battle itself never made the old mesh")
+    return 0
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) < 2:
+    if not args:
         print(__doc__)
         return 2
+    if len(args) == 1:
+        return whole(args[0])
     name = args[0].rsplit("/", 1)[-1]
     laid, old, trims, held = game(args[0])
     told = turns(args[1])
@@ -126,8 +159,7 @@ def main():
         if moved:
             print("      other passes that moved: " + ", ".join(f"{k[4:]} {v[2]:+.2f}" for k, v in moved[:6]))
     if trims:
-        bare, frames = sum(x[4] for x in trims), sum(x[5] for x in trims)
-        print(f"   the trim by the game's own count ({len(trims)} lines of 30 s): {min(x[0] for x in trims)} to {max(x[0] for x in trims)} of the mesh's {trims[-1][1]} pieces drawn, {trims[-1][2]} puffs laid of {trims[-1][3]}; no cloud drawn at all in {bare} frames of {frames}")
+        print("   " + counted(trims))
     if held:
         print("   held views for the eye: " + "; ".join(f"view {n} under {', '.join(names)}" for n, names in sorted(held.items())) + ". The stills of one view must be the same picture")
     print("== " + (f"A GAIN in the see-through pass: {', '.join(gains)} ms. " if gains else "NO GAIN TOLD in the see-through pass. ") + "Look at the held stills before either switch goes to 1: a cloud a shade thinner, or one missing at the picture's edge, is the graphics thread's to hear")

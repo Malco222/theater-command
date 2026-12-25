@@ -505,6 +505,11 @@
 #                            Mac's M_CloudTurned is too old for the single coat. speed-parts-oahu's "noclouds" is the most either can
 #                            save. The held stills (speed/<night>/skypairs/<piece>) are for the eye: one view's stills must be one picture.
 #   speed-airsky-bremen 9 min BY NAME ONLY (25 Dec)  the same over Bremen, where a cloud deck lies under the bombers (held at 60 and 180 s)
+#   speed-airsky-whole 7 min  BY NAME ONLY (25 Dec)  the raid on Bremen once more, unbilled, with BOTH cuts on from the launch (asked for by the
+#                            graphics thread): the one flight in which the lean cloud mesh is laid as the battle opens (the turns above always
+#                            begin from the old mesh), and the one long enough for the game's own count every 30 s (how many of the 15
+#                            pieces were drawn, in how many frames no cloud at all). Read: airsky.py's lines; the raid's first still must
+#                            show its clouds.
 #   speed-brisk-bremen  8 min  BY NAME ONLY (25 Dec)  WHAT tc.Speed.BriskPuffs SAVES THE PROCESSOR IN AN AIR RAID, unbilled: the raid on Bremen with
 #                            the effects kit's old and new ways of working out a puff's points taking turns, ten seconds each. The kit's own
 #                            ms a frame is read from the speed log's five-second lines by jobturns.py, since the turns' own lines say only
@@ -736,6 +741,15 @@ airsky() { local n="$1" hold="$2" c b s r="" G; shift 2
   else echo "    $n: no gputurns.py or airsky.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with them"; fi
   case "$r" in *"NO READING"*|*"OLDER THAN THE SINGLE COAT"*) c=1;; esac # (a flight that priced nothing, or not the single coat, is not marked as flown)
   return $c; }
+# (25 Dec, asked for by the graphics thread) the raid on Bremen with both cloud cuts on from the launch, unbilled: the battle's first laying must be the
+# lean one, the trim's own count is read from its lines every 30 s, and the photographer's first still shows whether the clouds were there; its name first
+airskywhole() { local n="$1" c s r=""; s="$(dirname "$0")/airsky.py"; [ -e "$s" ] || s="$D/tool/airsky.py"; mkdir -p "$O/gpu"
+  fly "$D/tool/timed.sh" "$n" 470 take -TheaterAirBattle=bremen-b17 "-TheaterAirBattleShots={OUT}" -TheaterFightEveryLook -TheaterSet=tc.Speed.AirSkyOnce=1,tc.Speed.AirSkyTrim=1; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/gpu/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -a -E "Air battle sky: (every puff painted|tc.Speed.AirSkyOnce is on, but)" "$D/logs/$n.log" | clean | awk '!seen[$0]++' | cut -c1-230 | head -4
+  if [ -e "$s" ]; then r="$(python3 -I "$s" "$O/gpu/$n.log" | cut -c1-300 | head -8)"; echo "$r"; else echo "    $n: no airsky.py beside this script or in the night's tools: read $O/gpu/$n.log with it"; fi
+  case "$r" in *"NO READING"*|*"OLDER THAN THE SINGLE COAT"*) c=1;; esac # (a raid that did not open lean, or without the single coat, is not marked as flown)
+  echo "    $n: $(ls "$D/shots/$n" 2>/dev/null | grep -c .) stills (the first must show the raid's clouds), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # (25 Dec) what a setting saves of the processor's named jobs: two settings in turns, each long enough (ten seconds) to hold a whole five-second line of the
 # speed log, read by jobturns.py. Its name first, the limit in seconds second, the setting third, then the launch's words
 jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/jobturns.py"; [ -e "$b" ] || b="$D/tool/jobturns.py"; mkdir -p "$O/jobs"
@@ -1174,9 +1188,10 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS"
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"; fi;;
-  speed-airsky-oahu|speed-airsky-bremen) if ! has "tc.Speed.AirSkyOnce" Battle/AirBattleSkyLean.cpp || ! has "tc.Speed.AirSkyTrim" Battle/AirBattleSkyLean.cpp; then out "$n" "this game has not the air battles' cloud cuts yet (the graphics thread's cc3d4f215 on claude/project-thread-5fwj7q, not built in)"
+  speed-airsky-oahu|speed-airsky-bremen|speed-airsky-whole) if ! has "tc.Speed.AirSkyOnce" Battle/AirBattleSkyLean.cpp || ! has "tc.Speed.AirSkyTrim" Battle/AirBattleSkyLean.cpp; then out "$n" "this game has not the air battles' cloud cuts yet (the graphics thread's cc3d4f215 on claude/project-thread-5fwj7q, not built in)"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
-    elif [ "$n" = speed-airsky-bremen ] && [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
+    elif [ "$n" != speed-airsky-oahu ] && [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
+    elif [ "$n" = speed-airsky-whole ]; then once "$NOW$n" airskywhole "$n"
     elif [ "$n" = speed-airsky-bremen ]; then once "$NOW$n" airsky "$n" 60,180 -TheaterAirBattle=bremen-b17
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" airsky "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;

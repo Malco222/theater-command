@@ -100,7 +100,7 @@ describe('what the air battles\' two cloud cuts save (speed-airsky-oahu, speed-a
     expect(list![1]).not.toContain('speed-airsky');
     expect(night).toMatch(/^#   speed-airsky-oahu  9 min  BY NAME ONLY/m);
     expect(night).toMatch(/^#   speed-airsky-bremen 9 min BY NAME ONLY/m);
-    const asks = night.slice(night.indexOf('  speed-airsky-oahu|speed-airsky-bremen) if'), night.indexOf('  speed-brisk-bremen|speed-brisk-vin) if'));
+    const asks = night.slice(night.indexOf('  speed-airsky-oahu|speed-airsky-bremen|speed-airsky-whole) if'), night.indexOf('  speed-brisk-bremen|speed-brisk-vin) if'));
     expect(asks).toContain('! has "tc.Speed.AirSkyOnce" Battle/AirBattleSkyLean.cpp || ! has "tc.Speed.AirSkyTrim" Battle/AirBattleSkyLean.cpp; then out ');
     expect(asks).toContain('! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out ');
     expect(asks).toContain('[ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out ');
@@ -109,6 +109,24 @@ describe('what the air battles\' two cloud cuts save (speed-airsky-oahu, speed-a
     expect(asks).toContain('once "$NOW$n" airsky "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;');
     expect(night).toContain('partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"');
     expect(asks).toContain('once "$NOW$n" airsky "$n" 60,180 -TheaterAirBattle=bremen-b17');
+    expect(asks.length).toBeGreaterThan(600);
+  });
+
+  it('fly Bremen once more with both cuts on from the launch, the one flight in which the battle opens on the lean mesh', () => {
+    const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
+    expect(list![1]).not.toContain('speed-airsky-whole');
+    expect(night).toMatch(/^#   speed-airsky-whole 7 min  BY NAME ONLY/m);
+    const asks = night.slice(night.indexOf('  speed-airsky-oahu|speed-airsky-bremen|speed-airsky-whole) if'), night.indexOf('  speed-brisk-bremen|speed-brisk-vin) if'));
+    expect(asks).toContain('[ "$n" != speed-airsky-oahu ] && [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out ');
+    expect(asks).toContain('elif [ "$n" = speed-airsky-whole ]; then once "$NOW$n" airskywhole "$n"');
+    const body = night.slice(night.indexOf('airskywhole() {'), night.indexOf("# (25 Dec) what a setting saves of the processor's named jobs"));
+    expect(body.length).toBeGreaterThan(300);
+    // (both switches in the launch's one -TheaterSet= word, no turns, no bill: the raid as it would be played with them)
+    expect(body).toContain('-TheaterAirBattle=bremen-b17 "-TheaterAirBattleShots={OUT}" -TheaterFightEveryLook -TheaterSet=tc.Speed.AirSkyOnce=1,tc.Speed.AirSkyTrim=1; c=$?');
+    expect(body).not.toContain('TheaterLookTime');
+    expect(body).not.toContain('csvGpuStats');
+    expect(body).toContain('case "$r" in *"NO READING"*|*"OLDER THAN THE SINGLE COAT"*) c=1;; esac');
+    expect(body).not.toMatch(/\$\([^)]*\bcase\b/);
   });
 
   it('bill the raid through price() with once, trim and both in turns, the launch\'s own picture first, and two views held', () => {
@@ -166,6 +184,31 @@ describe('what the air battles\' two cloud cuts save (speed-airsky-oahu, speed-a
     expect(dear).toMatch(/other passes that moved: Basepass \+0\.30/);
     const none = read({});
     expect(none).toContain('== NO GAIN TOLD in the see-through pass.');
+  });
+
+  it('reads a whole raid flown with both cuts: the opening\'s laying and the trim\'s own count', () => {
+    const whole = (lines: string[]): string => {
+      const dir = mkdtempSync(join(tmpdir(), 'airsky-whole-'));
+      writeFileSync(join(dir, 'speed-airsky-whole.log'), `${lines.map((l) => `[2026.12.28-04.20.00:000][ 10]LogTheater: ${l}`).join('\n')}\n`);
+      const ran = spawnSync('python3', ['-I', `${tools}/airsky.py`, join(dir, 'speed-airsky-whole.log')], { encoding: 'utf8' });
+      expect(ran.status, ran.stderr).toBe(0);
+      return ran.stdout;
+    };
+    const lean = "Display: Air battle sky: every puff painted once, at the strength of two coats (tc.Speed.AirSkyOnce); the clouds' mesh made in 15 pieces, 288000 triangles (tc.Speed.AirSkyTrim on: only the pieces that hold puffs are drawn).";
+    const old = "Display: Air battle sky: every puff painted twice, as before (tc.Speed.AirSkyOnce); the clouds' mesh made in 1 piece, 576000 triangles (tc.Speed.AirSkyTrim off: the whole of it is drawn, as before).";
+    const count = (pieces: number, bare: number) => `Air battle sky, 30 s (tc.Speed.AirSkyTrim): ${pieces} of the mesh's 15 pieces drawn, 2210 puffs laid of 6000 puffs' room; none drawn in ${bare} frames of 1800 (no cloud in the picture); every puff painted once.`;
+    const good = whole([lean, count(5, 200), count(7, 400), count(6, 300)]);
+    expect(good).toContain('THE RAID OPENED WITH BOTH CLOUD CUTS: its first laying is the lean one (painted once, 15 pieces, 288000 triangles), laid 1 time in all');
+    expect(good).toContain("the trim by the game's own count (3 lines of 30 s): 5 to 7 of the mesh's 15 pieces drawn, 2210 puffs laid of 6000; no cloud drawn at all in 900 frames of 5400 (17 %)");
+    expect(good).not.toContain('NO READING');
+    // (the battle made the old mesh first: the switches did not hold as it opened, whatever came after)
+    const late = whole([old, lean, count(5, 200)]);
+    expect(late).toContain("NO READING OF THE OPENING: the battle's first laying is not the lean one (painted twice, 1 piece, 576000 triangles, the trim off)");
+    expect(whole([lean, lean, count(5, 200)])).toContain('laid 2 times in all (MORE THAN ONCE: something turned a switch in the raid)');
+    expect(whole([lean])).toContain("NO LINE OF THE TRIM'S COUNT");
+    expect(whole(['Display: Air battle: the raid begins'])).toMatch(/NO READING: the game has no line "Air battle sky: every puff painted"/);
+    const paint = whole(['Warning: Air battle sky: tc.Speed.AirSkyOnce is on, but this M_CloudTurned was made before it (run Tools/build_content.sh with TC_REBUILD=M_CloudTurned): every puff is painted twice, as before.', lean, count(5, 200)]);
+    expect(paint).toContain("THE MAC'S M_CloudTurned IS OLDER THAN THE SINGLE COAT");
   });
 
   it('says NO READING where the game has no line of its sky or the bill holds no window', () => {
