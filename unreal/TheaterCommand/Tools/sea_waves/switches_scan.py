@@ -105,6 +105,7 @@ TABLE = [
     # (25 December, the owner's words: a ship that is hit rocks, and wreckage flies off her)
     ("TheaterSeaRock=", "0, 1 (a shell, a bomb, a torpedo or a near miss rolls and shakes the ship it strikes, by its weight and hers, Battle/ShipRock.h)", "0", "own", "struck ships", True),
     ("TheaterSeaWreckage=", "0, 1 (deck planks, plates and splinters fly off a ship that is hit, battle-fx-sea-shipbits.json)", "0", "own", "struck ships", True),
+    ("TheaterSeaGrand=", "0, 1 (the film camera's great shots, a low sun more often than not, a camera the guns shake when their sound arrives, Battle/SEA-GRAND.md)", "0", "own", "grand", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

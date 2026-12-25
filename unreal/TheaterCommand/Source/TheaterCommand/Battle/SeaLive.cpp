@@ -321,13 +321,16 @@ namespace SeaLive
 		}
 	}
 
-	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect)
+	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect, double Roll)
 	{
 		using FreeEye::Vec;
 		const Vec F = (Look - Eye).Length() > 1e-6 ? (Look - Eye).Unit() : Vec{ 0.0, 1.0, 0.0 };
 		const double Flat = std::hypot(F.X, F.Y);
-		const Vec R = Flat > 1e-6 ? Vec{ F.Y / Flat, -F.X / Flat, 0.0 } : Vec{ 1.0, 0.0, 0.0 };
-		const Vec U{ R.Y * F.Z, -R.X * F.Z, R.X * F.Y - R.Y * F.X };
+		const Vec Level = Flat > 1e-6 ? Vec{ F.Y / Flat, -F.X / Flat, 0.0 } : Vec{ 1.0, 0.0, 0.0 };
+		const Vec Upright{ Level.Y * F.Z, -Level.X * F.Z, Level.X * F.Y - Level.Y * F.X };
+		const double Over = Roll * Pi / 180.0;
+		const Vec R = Roll != 0.0 ? Level * std::cos(Over) - Upright * std::sin(Over) : Level;
+		const Vec U = Roll != 0.0 ? Upright * std::cos(Over) + Level * std::sin(Over) : Upright;
 		const double Wide = std::tan(std::clamp(Lens, 1.0, 170.0) * Pi / 360.0), High = Wide / std::max(Aspect, 0.1);
 		SeaAdmiral::Lens L;
 		L.OnScreen = [=](double X, double Y, double Up, double& Uo, double& Vo, double& Deep)
@@ -335,7 +338,7 @@ namespace SeaLive
 			const Vec D{ X - Eye.X, Y - Eye.Y, Up - Eye.Z };
 			Deep = D.X * F.X + D.Y * F.Y + D.Z * F.Z;
 			if (Deep < 1.0) return false;
-			Uo = 0.5 + 0.5 * (D.X * R.X + D.Y * R.Y) / (Deep * Wide);
+			Uo = 0.5 + 0.5 * (D.X * R.X + D.Y * R.Y + D.Z * R.Z) / (Deep * Wide);
 			Vo = 0.5 - 0.5 * (D.X * U.X + D.Y * U.Y + D.Z * U.Z) / (Deep * High);
 			return true;
 		};

@@ -44,6 +44,7 @@ class SWidget;
 struct FSeaBattleState;
 struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
+namespace SeaGrand { class Body; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -473,6 +474,16 @@ private:
 	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
 	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
 	bool bRock = false, bWreckage = false;
+	/** The battle filmed grand (-TheaterSeaGrand=1; Battle/SEA-GRAND.md): the film camera's great shots (SeaDirector), a low sun
+	 * more often than not, and a camera that a broadside or a near shell shakes when its sound arrives. GrandBody stands only
+	 * with it. GrandFelt: how much of the shaking the picture takes (1 in the film, less in his own view); GrandRoll: the
+	 * picture turned over to the right, degrees, by a camera made fast to a rolling ship. Off: as before, all of it. */
+	TSharedPtr<SeaGrand::Body> GrandBody;
+	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0;
+	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
+	 * that no cut comes of it). */
+	FRotator GrandFacing(double BattleT);
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact

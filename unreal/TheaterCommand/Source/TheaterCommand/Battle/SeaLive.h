@@ -96,7 +96,7 @@ namespace SeaLive
 	 * afloat (limping home), or none. */
 	void StandsOf(const SeaShow::Show& Show, const SeaFreeEye::Lengths& Long, std::vector<SeaAdmiral::Stand>& Out);
 
-	/** The picture as a camera at Eye looking at Look sees it: Lens degrees across, Aspect wide to high (board metres). The
-	 * two functions hold everything they need by themselves. */
-	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect);
+	/** The picture as a camera at Eye looking at Look sees it: Lens degrees across, Aspect wide to high (board metres), turned
+	 * over to the right by Roll degrees (SeaLiveEye::Shot's). The two functions hold everything they need by themselves. */
+	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect, double Roll = 0.0);
 }

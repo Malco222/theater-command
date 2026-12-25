@@ -129,6 +129,9 @@ namespace SeaLookSwitches
 		// rolls and shakes the ship it strikes, Battle/ShipRock.h; and her deck, plates and splinters fly off her)
 		{ "TheaterSeaRock=", "0", "own", "struck ships", true },
 		{ "TheaterSeaWreckage=", "0", "own", "struck ships", true },
+		// (the same day, "grand and epic", "realistic and cinimatic": the film camera's great shots, a low sun more often than
+		// not, and a camera shaken by the guns when their sound arrives: Battle/SEA-GRAND.md)
+		{ "TheaterSeaGrand=", "0", "own", "grand", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,
