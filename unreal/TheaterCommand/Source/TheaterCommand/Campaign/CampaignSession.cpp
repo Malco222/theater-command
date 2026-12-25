@@ -1702,6 +1702,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("ownarmy"), Out.bOwnArmy); // (release 2, ownarmy.ts: an offensive needs an army of its own)
 	Object->TryGetBoolField(TEXT("hitback"), Out.bHitBack); // (release 2, hitback.ts: armies under attack hit back)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
+	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
+	Object->TryGetBoolField(TEXT("nextwar"), Out.bNextWar); // (release 2, nextwar.ts: armies sail on to the next war)
+	Object->TryGetBoolField(TEXT("fleetfront"), Out.bFleetFront); // (release 2, fleetfront.ts: fleets go back to the front)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
 	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;

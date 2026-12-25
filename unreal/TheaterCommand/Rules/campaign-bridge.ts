@@ -145,6 +145,9 @@ import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/cam
 import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarmy';
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
+import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
+import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
+import { fleetFrontHelp, fleetFrontOn, setFleetFront } from '../../../src/campaign/fleetfront';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
@@ -1538,6 +1541,9 @@ function drawView(step = false) {
     ownarmy: ownArmyOn(s), // (release 2, ownarmy.ts: an offensive needs an army of its own)
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
+    isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
+    nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
+    fleetfront: fleetFrontOn(s), // (release 2, fleetfront.ts: fleets go back to the front)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
       from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
@@ -14157,6 +14163,30 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = twoOceansHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'fleetfrontrule') {
+    // (Release 2, fleetfront.ts: a fleet that withdrew from a bombed harbour, or that the war has left behind, moves its
+    // base forward again. The Pacific thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFleetFront(s, on);
+    note = fleetFrontHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'nextwarrule') {
+    // (Release 2, nextwar.ts: a computer-run country that works two oceans and has beaten every enemy across one of them
+    // sends the army standing idle there on to the other. The Pacific thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setNextWar(s, on);
+    note = nextWarHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'isleguardrule') {
+    // (Release 2, isleguard.ts: a computer-run country whose home the sea surrounds raises an army for its home islands
+    // and keeps it there, the more the nearer an enemy with troopships stands. The Pacific thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setIsleGuard(s, on);
+    note = isleGuardHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'postsrule') {
     // (Release 2, frontier.ts: the player's frontier posts warn him of an army gathering beside his border in
     // peacetime, by what his own map shows. The campaign playtest's find of 24 December 2026.) In any month.
@@ -15774,6 +15804,12 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hitbackrule: (s) => setHitBack(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
   twooceansrule: (s) => setTwoOceans(s, true),
+  // (Release 2, isleguard.ts: island countries guard their home; switched in any month.)
+  isleguardrule: (s) => setIsleGuard(s, true),
+  // (Release 2, nextwar.ts: armies sail on to the next war; switched in any month.)
+  nextwarrule: (s) => setNextWar(s, true),
+  // (Release 2, fleetfront.ts: fleets go back to the front; switched in any month.)
+  fleetfrontrule: (s) => setFleetFront(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

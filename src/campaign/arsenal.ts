@@ -43,6 +43,8 @@ import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
 import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
+import { homeIsles } from './homeisles';
+import { armyIdle } from './world';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -1372,7 +1374,8 @@ export function aiProgramme(g: Game, nat: string): void {
   if (!P || !budgeted(g) || nat === g.human || !n?.alive || !n.atWar.length || stopOf(g) < P.fromStop) return;
   const wants = programmeWants(g, nat);
   if (!wants.length) return;
-  const men = menSpare(g, nat) >= (specOf(g, 'inf')?.divs ?? 1);
+  // (Release 2, isleguard.ts, behind its switch: an island country's staff that raises no corps this month keeps no corps' price back from its yards.)
+  const men = menSpare(g, nat) >= (specOf(g, 'inf')?.divs ?? 1) && !(homeIsles(g, nat) && armyIdle(g, nat));
   const keep = PRODUCTION.aiReserve + (men ? corpsList(g, nat, 'inf') : 0);
   const inc = income(g, nat);
   let spare = inc - upkeepTotal(g, nat);
