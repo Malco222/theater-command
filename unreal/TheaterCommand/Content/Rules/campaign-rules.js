@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b1f74cfef 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f8f1d9348 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -75009,6 +75009,7 @@
     if (!meetingOn(g2) || g2.human === null || nat === g2.human) return;
     for (const v of openPledges(g2, nat)) {
       if (v.met || g2.turn === v.made) continue;
+      if (v.enemy && !atWar(g2, nat, v.enemy)) continue;
       const why = secondThoughts(g2, v);
       if (why) broke(g2, v, why);
     }
