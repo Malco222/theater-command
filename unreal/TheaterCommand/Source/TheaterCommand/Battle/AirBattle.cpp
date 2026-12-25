@@ -920,6 +920,25 @@ static void BoxApartRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 25 December 2026; Brian: "if a plane is spiring out of of formation and going down it can hit and take down
+// another plane", "have the other planes aware and try to avoid if possible") The Battle rules card's "Falling planes can hit
+// others" (FLandLive's rule "flyCrashes"; -TheaterAirCrashes on, -TheaterAirNoCrashes off), read once as a battle opens: the
+// rules say who is struck (AirRulesArgs), and AirShow::Show::SetCrashes has the two touch and the others get out of the way.
+// Said in the log only when on: off, the log is as it was, line for line.
+static bool CrashesOn()
+{
+	return FLandLive::RuleNow(TEXT("flyCrashes"));
+}
+
+static void CrashesRead(AirShow::Show& Show)
+{
+	Show.SetCrashes(CrashesOn());
+	if (Show.Crashes())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Falling planes can hit others\" (flyCrashes) on: a bomber sees one coming down at her %.1f air seconds ahead and gets %.0f m clear of it."), Show.DodgeLookS, Show.DodgeM);
+	}
+}
+
 // (release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the machine guns didn't look that real") The
 // Battle rules card's "Gunners' fire true to their guns" (FLandLive's rule "flyGunTrue"; -TheaterAirGunTrue on,
 // -TheaterAirNoGunTrue off), read once as a battle opens into AirShow::Show::SetGunTrue: on, every bomber's tracers leave
@@ -1144,10 +1163,12 @@ static void ShowRowsRead(FAirBattleState& S)
 		S.bGunSmoke ? TEXT("on") : TEXT("off"), S.bGunCases ? TEXT("on") : TEXT("off"));
 }
 
-// (Release 2, the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026.) The Battle rules card's three
+// (Release 2, the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026.) The Battle rules card's four
 // air rules rows, which the rules count, not the show: "Fighters fly in their real units" (flyRealUnits; -TheaterAirRealUnits
 // on, -TheaterAirNoRealUnits off), "Every battle has its day" (flyDayLuck; -TheaterAirDayLuck, -TheaterAirNoDayLuck) and
-// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces). Read once as a battle opens and told to the
+// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces); and, of 25 December 2026, "Falling planes can hit
+// others" (flyCrashes; -TheaterAirCrashes, -TheaterAirNoCrashes), which the show has a part in too (CrashesRead). Read once
+// as a battle opens and told to the
 // rules before it starts (TC.airRules, src/battle/air/rules.ts): the battle is fought to its end by the rules it opened
 // with. A rules bundle without TC.airRules answers an error, which is logged, and the battle opens as before.
 static FString AirRulesArgs()
@@ -1155,7 +1176,7 @@ static FString AirRulesArgs()
 	const bool bUnits = FLandLive::RuleNow(TEXT("flyRealUnits"));
 	const bool bDay = FLandLive::RuleNow(TEXT("flyDayLuck"));
 	const bool bAces = FLandLive::RuleNow(TEXT("flyAces"));
-	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"), bAces ? TEXT("true") : TEXT("false"));
+	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s,\"crash\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"), bAces ? TEXT("true") : TEXT("false"), CrashesOn() ? TEXT("true") : TEXT("false"));
 }
 
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
@@ -1454,6 +1475,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	CrashesRead(S.Show); // (one going down that strikes another, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
@@ -1511,8 +1533,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		}
 		else if (RulesArgs.Contains(TEXT("true")))
 		{
-			// (in the log only with a row on, for the Mac's check, so that with all three off the log is as it was)
-			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces): the rules answer %s"), *RulesArgs, *RulesReply);
+			// (in the log only with a row on, for the Mac's check, so that with all of them off the log is as it was)
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces, flyCrashes): the rules answer %s"), *RulesArgs, *RulesReply);
 		}
 	}
 	// (Brian, 25 December 2026, "why is the bomber movie showing only a few bombers?": the row "flyFullRaid", every
@@ -1576,6 +1598,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	CrashesRead(S.Show); // (one going down that strikes another, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
