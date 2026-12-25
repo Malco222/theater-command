@@ -4902,3 +4902,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    Picture 38 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Bremen, a B-17 with a fighter behind her: a flash on her wing, a ball of fire that is smoke before it is past her tail, thin grey smoke out of the hole, bits of metal that glint. At Midway, a bomber in the ships' fire
    struck by the same bursts. Wrong: a star of points, a black spade, a ball of fire that flies along with her, a white chip, sheets of metal as large as a door, or fewer pictures a second than with -TheaterAirOldStrikes.
+193. **Sunlight on an aircraft's smoke** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics"). What was wrong: the filmed smoke of item 179 has light from the side, from above
+   and from behind it, but none from behind the eye, so with the sun at the camera's back, or level with the smoke, a trail was one flat grey from edge to edge. Now every point of a billow is lit by the way it faces, as round
+   as a barrel across the trail and half as round along it: up to half as bright again on the sun's side, down to a third in its own shadow, a little light from the sky on top (`game.smoke_form` in
+   Content/Effects/battle-fx-air-enginesmoke.json; `TheaterFx::Battle::FormGain`). An old length's lumps come in before its billows have thinned (`old_lumps_from`), so that it never shows as a flat bar between them.
+   Only aircraft's smoke: the ships', the city's and the bursts' are as they were.
+   **Mended with it, in every trail**: when the near end of a long old length lay beside the eye, faded to nothing, and its far end was in sight, its strength was shared by nothing and the whole length was one solid dark block
+   from the picture's edge inwards (30 of 6,800 looks beside one bomber over Bremen, 85 of 6,500 at Midway). This part has no switch.
+   Cost: over Bremen and Midway as many pieces on average as before, give or take one, at most 465 against 447 beside a bomber hit hard.
+   Off: -TheaterAirOldEngineSmoke (with all of item 179; the solid block stays mended). New content: none, two keys in that recipe; TC_REBUILD: nothing.
+   Tests: air_engine_smoke_test, part F (the sun's side brighter than the shadow's; a lit top and a dark underside, level beside it; of as many pieces; 160 looks beside an old trail, no solid block).
+   Bremen and Midway with the keys taken out are the same to the byte as at 5293438e6, but for the looks that had the block.
+   Picture 39 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, a B-17 with a dead engine, seen from beside or above: smoke with a lit upper side and a dark lower one, rolling. Wrong: smoke black all over with the sun behind the camera, pale as steam, or a line where
+   light and dark meet along the whole trail.

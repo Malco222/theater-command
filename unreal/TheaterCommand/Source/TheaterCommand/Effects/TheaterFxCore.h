@@ -194,6 +194,9 @@ namespace TheaterFx
 		bool bLumpsAlong = false;
 		bool bCalm = false; // (film_whole and old_film, SetFilmFires alone: a length that hangs on, whose sides are the smoother the more it is seen end on, and which is laid as a soft round there. As a strip it was a dash straight across the smoke, and a row of them a comb)
 		bool bLumpsFilm = false; // (old_film, SetFilmFires alone: each such lump is a piece of the filmed smoke in place of a round fan)
+		double LumpsSince = 1.0; // (old_lumps_from: from what share of ShowBy its lumps come in. Below 1 they are all there by ShowBy, before the billows over them have thinned away; 1: from ShowBy, and as long again)
+		double LumpsFromS() const { return ShowBy * LumpsSince; }
+		double LumpsInS() const { return LumpsSince < 1.0 ? ShowBy - LumpsFromS() : ShowBy; }
 		bool bTongue = false; // (Film 4: its root is a tongue's tip and not the picture's straight edge, TrailRow::bFilmTongue)
 		double TongueLong = 0.0; // (up to 1: a long flame, that comes to its full strength farther back, out of a shorter one from the same root)
 		double LumpsHold() const { return bLumpsAlong && SmearHold >= 0.0 ? SmearHold : HoldOfLooks(); }
@@ -1240,6 +1243,7 @@ namespace TheaterFx
 			// width; OldLumpsOff: how far off its middle line; OldLumpsInner: where a lump's own heart ring sits)
 			// OldFilm: they are pieces of the filmed smoke (Bit::bLumpsFilm), where the air battle has it; Bit::bCalm; and no tip_smoke
 			bool bOldFilm = false;
+			double OldLumpsFrom = 1.0; // (old_lumps_from: Bit::LumpsSince)
 			bool bFilmTongue = false; // (film_tongue, SetFilmFires alone: the filmed flame starts as a tongue out of the engine, LayStream)
 			int OldLumps = 0; double OldLumpsPx = 60.0, OldLumpsAlpha = 0.6, OldLumpsInner = 0.6; Span OldLumpsR{ 0.5, 0.85 }, OldLumpsOff{ 0.1, 0.6 };
 			// (a ribbon, Core over 0: every piece a length of one strip back to the piece before it, sharing its edge,
@@ -1829,6 +1833,11 @@ namespace TheaterFx
 		// All of it while its half width is under TrailWideWhole as a share of its distance from the eye, none of it from
 		// TrailWideGone: the same fade TrailNearK gives by distance, by width in the picture. 0, 0: no such rule)
 		double TrailWideWhole = 0.0, TrailWideGone = 0.0;
+		// (game.smoke_form: how much an aircraft's filmed smoke is lit as the round thing it is, bright where it faces the sun
+		// and dark beneath. The films have no light from behind the eye, so with the sun there a trail was one flat grey. 0,
+		// and without the key: lit by its films alone, as every other smoke is)
+		double SmokeForm = 0.0;
+		double FormGain(const Vec& Facing, double Day, const View& Eye) const;
 		// (SetLensFade: the land battle's fade by depth in front of the lens, and its near plane. 0, 0: none)
 		double LensGone = 0.0, LensWhole = 0.0, LensPlane = 0.0;
 		// (game.lens_cap, read at Setup: thrown clods fade out between CapThrownGone and CapThrownWhole metres in front of the
