@@ -1,5 +1,5 @@
-# What an attack would cost, said on the enemy unit's own card (row odds, 25 December 2026; off in the ship list until it is
-# chosen). In the practice battle, which opens from the front door without a campaign.
+# What an attack would cost, said on the enemy unit's own card (row odds, on in the ship list by Brian's pick of
+# 25 December 2026). In the practice battle, which opens from the front door without a campaign.
 # Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
 # -TheaterLandRuleOdds, in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes (neither
 # -TheaterFieldNotesRun nor -TheaterKeepFieldNotes): their paper would stand over the field.
