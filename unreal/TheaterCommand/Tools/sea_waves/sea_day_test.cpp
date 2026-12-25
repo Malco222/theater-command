@@ -547,9 +547,11 @@ namespace
 		// (step 11: the one Tick line takes HourShade, which is white unless field mode is on, and the day's HourLight in
 		// field mode; seed mode's smoke is today's white, as before the wiring)
 		const std::string ShadeLine = "const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), "
-			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor::White;";
-		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: FLinearColor::White in seed mode, Day.HourLight in field mode)",
-			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, "HourShade") == 2,
+			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);";
+		// (and under a film sky, row "seaclouds", what its clouds leave: one without it)
+		const std::string CloudedLine = "const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;";
+		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: white in seed mode without a film sky, Day.HourLight in field mode)",
+			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, CloudedLine) == 1 && CountOf(Sea, "HourShade") == 2,
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;

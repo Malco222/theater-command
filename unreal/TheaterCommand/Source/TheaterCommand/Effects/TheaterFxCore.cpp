@@ -6396,7 +6396,7 @@ namespace TheaterFx
 		// All lengths are shares of hers. jet: a sheet of fire straight up out of her in its first half second; balls: one ball
 		// of fire after another, FilmBall's (ball its row), each after_s behind the last and step further along her; cloud:
 		// what is left of them, a trunk that is dragged up and a cap that rolls out over it, climb_s slow; surge: the sea
-		// beaten to spray round her and thrown outward)
+		// beaten to spray round her and thrown outward, or, where the columns of water are filmed, up along her sides)
 		const std::string P = "magazine.";
 		const auto Sound = [](const Vec& V) { return std::fabs(V.X) <= 1.0e7 && std::fabs(V.Y) <= 1.0e7 && std::fabs(V.Z) <= 1.0e7; };
 		if (!HasMagazine() || !(std::fabs(Now) <= 1.0e9) || !Sound(AtIn) || !Sound(Ship.Middle) || !(std::fabs(Ship.SeaZ) <= 1.0e7))
@@ -6535,7 +6535,8 @@ namespace TheaterFx
 		}
 
 		// The surge: spray torn off the sea round her and thrown out in a ring, longer along her than across.
-		const int NSurge = static_cast<int>(Of("surge.pieces", 20.0, 0.0, 80.0));
+		const int NWalls = bFilmWater ? static_cast<int>(Of("surge.walls", 0.0, 0.0, 40.0)) : 0;
+		const int NSurge = NWalls > 0 ? 0 : static_cast<int>(Of("surge.pieces", 20.0, 0.0, 80.0));
 		const double Ring = Of("surge.across", 0.75, 0.05, 4.0) * 0.5 * Long, SprayHigh = Of("surge.high", 0.07, 0.005, 1.0) * Long;
 		const Rgb White = Picture(P + "surge.colour", Rgb::FromPicture(214, 220, 222));
 		for (int I = 0; I < NSurge; ++I)
@@ -6565,6 +6566,24 @@ namespace TheaterFx
 			B.FilmPaint = 1.0;
 			B.FilmRollS = 0.9;
 			Bits.push_back(B);
+		}
+		// (surge.walls: the blow that comes out through her sides throws the sea up along them in ragged walls of spray,
+		// highest abreast of the burst, in place of that ring: its flat pieces read as slabs of ice from the next ship. They are
+		// the filmed columns' own pictures, drawn out sideways)
+		const Span WallHigh = Spread("surge.wall_high", 0.05, 0.13, 0.005, 1.0), WallS = Spread("surge.wall_s", 4.0, 6.5, 0.5, 30.0);
+		const double WallWide = Of("surge.wall_wide", 2.4, 0.5, 8.0);
+		const Vec Abeam(-Bow.Y, Bow.X, 0.0);
+		for (int I = 0; I < NWalls; ++I)
+		{
+			const double Side = I % 2 == 0 ? 1.0 : -1.0, T = (I / 2 + D.U(0.2, 0.8)) / std::max(1.0, std::ceil(NWalls / 2.0)) * 2.0 - 1.0;
+			const double Near = 1.0 - std::fabs(T), WallUp = (WallHigh.A + (WallHigh.B - WallHigh.A) * Near * D.U(0.7, 1.0)) * Long;
+			const Vec Foot = Vec(At.X, At.Y, Ship.SeaZ) + Bow * (0.5 * Ring * T) + Abeam * (Side * (std::max(Ship.HalfBeam, 1.0) + WallUp * D.U(0.35, 0.9)));
+			FilmColumn(Now + 0.04 + 0.3 * std::fabs(T) + D.U(0.0, 0.08), Foot, WallUp, WallS.Pick(D), White * D.U(0.9, 1.0), White * 0.8, 1.0, Abeam * Side, D);
+			Bit& Wall = Bits.back();
+			Wall.R0 *= WallWide;
+			Wall.R1 *= WallWide;
+			Wall.FilmTall /= WallWide;
+			Wall.Stretch = std::max(1.0, Wall.FilmTall) * 1.3;
 		}
 		return true;
 	}

@@ -248,6 +248,12 @@ struct FUnderStandIn
 	float LightShare() const { return Share; }
 };
 
+/** A filmed sky's shares of the day's light (SeaFilmSky::Day), all of it. */
+struct FFilmDayStandIn
+{
+	double Sun = 1.0, Above = 1.0, Horizon = 1.0, Unlit = 1.0;
+};
+
 /** A material's parameters, kept by name. */
 struct FMaterialStandIn
 {
