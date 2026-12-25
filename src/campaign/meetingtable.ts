@@ -16,11 +16,10 @@ import data from '../../data/campaign/meeting.json';
 import type { Game, MeetPlan, PledgeTerm, WarMeeting } from './types';
 import { atWar, placeName, theName } from './game';
 import { fieldCtrl } from './siege';
-import { income } from './economy';
 import { hashString } from '../core/rng';
 import {
   alliesOf, amounts, answer, blowAt, brunt, busyFoes, canBring, chanceOf, council, facing, mineTo, monthName, monthsFor, mostAt, offerWorth, placesFor,
-  placesOfMine, readingOf, shake, soonest, sweeteners, termWords, threatsTo, trustIn, weigh, wordOf, worthTo, wouldStrike, type Answer,
+  payOf, placesOfMine, readingOf, shake, soonest, sweeteners, termWords, threatsTo, trustIn, weigh, wordOf, worthTo, wouldStrike, type Answer,
 } from './meeting';
 import { meetingOn, openPledges } from './pledges';
 
@@ -169,7 +168,7 @@ export function argumentsFor(g: Game, nat: string, plan: MeetPlan): Argument[] {
     // (A blow of his own at the same enemy, as a promise: the surest way to take weight off a place.)
     const blow = placesOfMine(g).find((id) => fieldCtrl(g, g.regions[id]) === foe && !g.regions[id].cap);
     if (blow !== undefined && !(m?.offers[nat] ?? []).some((x) => x.kind === 'strike' && x.next)) out.push({ id: 'draw', text: `"I will strike at ${at(g, blow)}, and draw them off."`, why: 'It takes the weight off the place. It becomes a promise of yours.', force: 2, term: { kind: 'strike', at: blow, enemy: foe, next: 1, by: g.turn + M.nextIn } });
-    const we = alliesOf(g).concat(me).reduce((s, x) => s + income(g, x), 0), they = g.nations[me].atWar.filter((e) => g.nations[e]?.alive).reduce((s, e) => s + income(g, e), 0);
+    const we = alliesOf(g).concat(me).reduce((s, x) => s + payOf(g, x), 0), they = g.nations[me].atWar.filter((e) => g.nations[e]?.alive).reduce((s, e) => s + payOf(g, e), 0);
     out.push({ id: 'time', text: '"Time is on our side. Hold, and we grow stronger."', why: we > they * 1.1 ? 'Your side builds more than the enemy does.' : `It sees how much ${F} builds.`, force: we > they * 1.1 ? 1 : 0 });
   }
   if (!plan.hold && main && (deep || face >= T.face)) out.push({ id: 'weight', text: `"An attack at ${P} pulls ${F} off your line."`, why: deep ? `${F1} stands on its own land.` : `A good part of ${F}'s army faces it.`, force: deep ? 2 : 1 });

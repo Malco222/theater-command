@@ -102,8 +102,9 @@ function sweetChips(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm
 function foesAt(g: Game, id: number, enemy = ''): { foe: string; foes: string } {
   // (At a place to be held: those that stand next door.)
   const foe = enemy || fieldCtrl(g, g.regions[id]), rows = armiesSeen(g, g.human).filter((a) => (enemy ? g.regions[id].nb.includes(a.reg) : a.reg === id) && !a.mine && a.nat !== g.human);
-  const his = rows.filter((a) => M.foesWith(g, g.human!).includes(a.nat) || a.nat === foe), n = his.reduce((s, a) => s + (a.divs ?? 0), 0), c = his.reduce((s, a) => s + a.corps, 0);
-  return { foe, foes: his.length === 0 ? 'nobody seen' : his.some((a) => a.divs === null) ? `${c} corps` : `${Math.round(n)} ${Math.round(n) === 1 ? 'division' : 'divisions'}` };
+  // (In corps, as every offer at the table is.)
+  const c = rows.filter((a) => M.foesWith(g, g.human!).includes(a.nat) || a.nat === foe).reduce((s, a) => s + a.corps, 0);
+  return { foe, foes: c === 0 ? 'nobody seen' : `${c} corps${enemy ? ' next door' : ''}` };
 }
 /** The side a place would be attacked from: the ground beside it with the most enemy troops he can see, or -1. */
 function pressFrom(g: Game, id: number): number {
@@ -153,7 +154,7 @@ function debate(g: Game, v: TableView): void {
   });
   const nat = D.who, left = T.pressLeft(g, nat), s = T.stanceOn(g, nat, plan);
   v.caseHead = `MAKE YOUR CASE TO ${nm(g, nat).toUpperCase()}`;
-  v.caseNote = plan.by === nat ? 'It is its own plan. It needs no telling.' : left <= 0 ? 'It has heard enough. It will not listen any more.' : `Pick a reason. You can press ${left === 1 ? 'once more' : 'twice'} before it digs in.`;
+  v.caseNote = plan.by === nat ? 'It is its own plan. It needs no telling.' : left <= 0 ? 'It has heard enough. It will not listen any more.' : s >= 0 ? 'It is for it already. The more it likes the plan, the less it asks for its part.' : `Pick a reason. You can press ${left === 1 ? 'once more' : 'twice'} before it digs in.`;
   if (plan.by !== nat && left > 0) v.cases = T.argumentsFor(g, nat, plan).map((a): TableCase => ({ id: a.id, text: a.text, why: a.why, force: a.force === 2 ? 3 : a.force, moves: a.force === 2 ? `moves ${nm(g, nat)} a lot` : a.force === 1 ? `moves ${nm(g, nat)} a little` : `${nm(g, nat)} shrugs`, act: `table:say:${nat}:${a.id}` }));
   const mine = m.plans.findIndex((p) => p.by === me), his = m.plans.findIndex((p) => p.by === nat);
   v.main = plan.by === me || mine < 0 ? btn(plan.by === me ? 'GO WITH MY PLAN' : `TAKE ${whose(g, plan)}`, `table:settle:${m.on}`, `${plan.hold ? `We hold ${at(g, plan.at)}` : `${cap(at(g, plan.at))} it is`}. Next: who does what.`)
@@ -161,7 +162,7 @@ function debate(g: Game, v: TableView): void {
   if (plan.by === me && his >= 0) v.side.push(btn(`TAKE ${whose(g, m.plans[his])}`, `table:settle:${his}`, `${m.plans[his].hold ? `We hold ${at(g, m.plans[his].at)}` : `${cap(at(g, m.plans[his].at))} it is`}. ${nm(g, nat, true)} is for it from the start.`));
   if (plan.by !== me && mine >= 0) v.side.push(btn('BACK TO MY PLAN', `table:plan:${mine}`, 'Puts your own plan on the table again.'));
   v.side.push(btn('EACH GOES ITS OWN WAY', 'table:end', 'The meeting ends with nothing agreed. Nobody holds it against you.'));
-  v.foot = `Click a place on the map to change your plan: the enemy\'s to take it, your own side\'s to hold it.${s < 0 && left <= 0 && plan.by !== nat ? ` ${nm(g, nat, true)} can still take part, but it will ask a higher price.` : ''}`;
+  v.foot = s < 0 && left <= 0 && plan.by !== nat ? `${nm(g, nat, true)} can still take part, but it will ask a higher price.` : "Click a place on the map to change your plan: the enemy's to take it, your own side's to hold it.";
 }
 
 const JOBS: { job: T.Job; label: string }[] = [{ job: 'main', label: 'Main attack' }, { job: 'help', label: 'Help it' }, { job: 'pin', label: 'Pin them down' }, { job: 'hold', label: 'Hold its line' }, { job: 'none', label: 'Stay out' }];
@@ -382,7 +383,7 @@ export function promises(g: Game, most = 7): TablePromise[] {
   const all = g.council?.pledges ?? [], me = g.human!, open = all.filter((v) => !v.end), done = all.filter((v) => v.end === 'kept' || v.end === 'broken' || (v.end === 'off' && g.turn - (v.ended ?? 0) <= 2)).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
   return [...open, ...done].slice(0, most).map((v): TablePromise => {
     const mine = v.by === me, who = mine ? v.to : v.by, its = open.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
-    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'NO LONGER NEEDED' : v.late && !v.met ? 'LATE' : v.met ? 'IN PLACE' : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `BY ${M.monthName(v.last).toUpperCase()}`;
+    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'NO LONGER NEEDED' : v.late && !v.met ? 'LATE' : v.met ? (v.kind === 'hold' && M.standing(g, v) < v.n! / 2 ? 'LEAVING' : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.last).toUpperCase()}`;
     const tone: Tone = v.end === 'kept' || (v.met && !v.end) ? 'good' : v.end === 'broken' ? 'bad' : v.late && !v.end ? 'fair' : 'dim';
     const buttons: TableButton[] = [];
     if (!v.end && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
@@ -413,7 +414,8 @@ export function tableView(g: Game, note = '', dirty = false, look = -1): TableVi
 }
 
 /** One press on the table. `up` says whether it is the player's month. */
-export function tableAct(g: Game, act: string, up: boolean): TableView {
+export const tableAct = (g: Game, act: string, up: boolean): TableView => M.steady(g, () => pressed(g, act, up));
+function pressed(g: Game, act: string, up: boolean): TableView {
   const p = act.split(':'), me = g.human;
   if (D.seed !== g.seed || D.turn !== g.turn) D = { ...blank(), seed: g.seed, turn: g.turn, open: D.seed === g.seed ? D.open : '' };
   const say = (note: string, dirty = false, look = -1): TableView => tableView(g, note, dirty, look);

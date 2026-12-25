@@ -30,7 +30,7 @@ import { lentOut, staffsOf } from './ai';
 import { friendNeed, tasteOf, tiedRead } from './opening';
 import { armiesSeen } from './intel';
 import { BUDGET, income } from './economy';
-import { keepsStores, needOf, stores, storesOf } from './resources';
+import { keepsStores, needOf, stores, storesOf, type StoresView } from './resources';
 import { tradeRoute } from './trade';
 import { transfer } from './diplomacy';
 import { lendLimit } from './joint';
@@ -105,11 +105,20 @@ function mark(g: Game): number {
   for (const n of Object.values(g.nations)) h = (Math.imul(h, 37) + n.atWar.length) | 0;
   return h;
 }
-const read = new WeakMap<Game, { at: number; of: Map<string, Reading>; ties: Map<string, { here: number; army: number }> }>();
-function bookOf(g: Game): { of: Map<string, Reading>; ties: Map<string, { here: number; army: number }> } {
+interface Read { at: number; of: Map<string, Reading>; ties: Map<string, { here: number; army: number }>; pay: Map<string, number>; ways: Map<string, boolean>; goods: Map<string, StoresView | null> }
+const read = new WeakMap<Game, Read>();
+// (While one press of the player's is answered nothing on the map moves, and it need not be looked over for every question.)
+let held: { g: Game; book: Read } | null = null;
+export function steady<A>(g: Game, answerIt: () => A): A {
+  if (held) return answerIt();
+  held = { g, book: bookOf(g) };
+  try { return answerIt(); } finally { held = null; }
+}
+function bookOf(g: Game): Read {
+  if (held?.g === g) return held.book;
   const now = mark(g);
   let book = read.get(g);
-  if (!book || book.at !== now) read.set(g, (book = { at: now, of: new Map(), ties: new Map() }));
+  if (!book || book.at !== now) read.set(g, (book = { at: now, of: new Map(), ties: new Map(), pay: new Map(), ways: new Map(), goods: new Map() }));
   return book;
 }
 /** What an ally's staff reckons of an enemy's army against it, kept with its reading of the war. */
@@ -118,6 +127,27 @@ function tiesOf(g: Game, nat: string, e: string): { here: number; army: number }
   let t = ties.get(k);
   if (!t) { const { here, army } = tiedRead(g, nat, e); ties.set(k, (t = { here, army })); }
   return t;
+}
+
+/** A country's income and whether a road or a sea lane is open between two of them, reckoned once for a reading of the war: the screens ask them over and over. */
+export function payOf(g: Game, nat: string): number {
+  const { pay } = bookOf(g);
+  let v = pay.get(nat);
+  if (v === undefined) pay.set(nat, (v = income(g, nat)));
+  return v;
+}
+/** Its stores as they stand, reckoned once for what lies in its depots now. */
+function storesNow(g: Game, nat: string): StoresView {
+  const { goods } = bookOf(g), had = storesOf(g, nat)!, k = `${nat}:${had.oil}:${had.sup}`;
+  let v = goods.get(k);
+  if (v === undefined) goods.set(k, (v = stores(g, nat)));
+  return v!;
+}
+function wayOpen(g: Game, from: string, to: string): boolean {
+  const { ways } = bookOf(g), k = `${from}>${to}`;
+  let v = ways.get(k);
+  if (v === undefined) ways.set(k, (v = tradeRoute(g, from, to).way !== 'none'));
+  return v;
 }
 
 export function readingOf(g: Game, nat: string): Reading {
@@ -176,6 +206,8 @@ export function couldStand(g: Game, nat: string, id: number): { there: number; n
   const there = g.regions[id].units.filter(foot).length;
   const d = new Map<number, number>([[id, 0]]), next = [id];
   const near: Corps[] = [];
+  // (A province too full of troops to march through is no road: nobody comes from behind it.)
+  const man = g.corps.find((c) => foot(c) && !KIND[c.kind].mobile), open = (r: Region): boolean => !!man && fits(g, r, nat, [man], { rows: placed(g, r, nat).length });
   while (next.length) {
     const r = g.regions[next.shift()!], k = d.get(r.id)!;
     if (k > 0) {
@@ -183,7 +215,7 @@ export function couldStand(g: Game, nat: string, id: number): { there: number; n
       const exposed = [r, ...r.nb.map((j) => g.regions[j])].some((x) => atWar(g, nat, fieldCtrl(g, x)));
       near.push(...(r.id === g.nations[nat].capital || exposed ? free.slice(1) : free));
     }
-    if (k < 3) for (const j of r.nb) if (!d.has(j) && allied(g, nat, fieldCtrl(g, g.regions[j]))) { d.set(j, k + 1); next.push(j); }
+    if (k < 3 && (k === 0 || open(r))) for (const j of r.nb) if (!d.has(j) && allied(g, nat, fieldCtrl(g, g.regions[j]))) { d.set(j, k + 1); next.push(j); }
   }
   const at = g.regions[id], rows = placed(g, at, nat).length;
   let room = 0;
@@ -251,7 +283,7 @@ export function canBring(g: Game, id: number): number {
   const me = g.human!, c = couldStand(g, me, id), land = c.there + Math.min(c.near, c.room);
   if (land > 0) return Math.min(land, M.stand.bring);
   const r = g.regions[id], spare = g.corps.filter((x) => x.nat === me && !x.dead && x.kind !== 'fort' && !KIND[x.kind].mobile).length;
-  return r.ctrl !== me && g.nations[me].sealift > 0 && spare >= 6 && tradeRoute(g, me, r.ctrl).way !== 'none' ? Math.min(2, M.stand.bring) : 0;
+  return r.ctrl !== me && g.nations[me].sealift > 0 && spare >= 6 && wayOpen(g, me, r.ctrl) ? Math.min(2, M.stand.bring) : 0;
 }
 
 /** The enemies an ally could be asked to keep busy: those a good part of whose army stands against its own. */
@@ -297,9 +329,9 @@ export const goodsWords = (good: Good, amt: number): string => (good === 'pp' ? 
 /** What a country can send a month without going short: a part of its money's income, or what its stores gain and a slice of what they hold. */
 export function canSend(g: Game, nat: string, good: Good): number {
   const n = g.nations[nat];
-  if (good === 'pp') return n.pp <= 0 ? 0 : Math.max(0, Math.min(n.pp, income(g, nat) * 0.35));
+  if (good === 'pp') return n.pp <= 0 ? 0 : Math.max(0, Math.min(n.pp, payOf(g, nat) * 0.35));
   if (!keepsStores(g, nat)) return 0;
-  const b = stores(g, nat)![good];
+  const b = storesNow(g, nat)[good];
   return Math.max(0, Math.min(b.stock, b.net + Math.max(0, b.stock - 3 * needOf(g, nat, good)) / 6));
 }
 /** Up to three round amounts that fit what a country can send, the smallest first: about a quarter of it, half, and nearly all. */
@@ -310,14 +342,14 @@ export function amounts(g: Game, nat: string, good: Good): number[] {
 }
 /** How badly a country wants a good, 0 to 1. */
 function thirst(g: Game, nat: string, good: Good): number {
-  if (good === 'pp') return clamp(1.1 - g.nations[nat].pp / Math.max(1, income(g, nat) * 2), 0.45, 1);
+  if (good === 'pp') return clamp(1.1 - g.nations[nat].pp / Math.max(1, payOf(g, nat) * 2), 0.45, 1);
   if (!keepsStores(g, nat)) return 0;
-  const b = stores(g, nat)![good], need = Math.max(1, needOf(g, nat, good));
+  const b = storesNow(g, nat)[good], need = Math.max(1, needOf(g, nat, good));
   return clamp(1 - (b.stock + Math.min(0, b.net) * 3) / (need * M.goods.safe), M.goods.full, 1);
 }
 /** What goods are worth to a country, a month's amount for so many months. */
 export function goodsWorth(g: Game, nat: string, good: Good, amt: number, months: number): number {
-  if (good === 'pp') return (amt * months / Math.max(4, income(g, nat))) * M.goods.pp * thirst(g, nat, 'pp');
+  if (good === 'pp') return (amt * months / Math.max(4, payOf(g, nat))) * M.goods.pp * thirst(g, nat, 'pp');
   if (!keepsStores(g, nat)) return 0;
   return (amt * months / Math.max(3, needOf(g, nat, good))) * M.goods.stock * thirst(g, nat, good);
 }
@@ -399,9 +431,9 @@ function askedTroops(g: Game, nat: string, x: PledgeTerm, out: Weighed, running:
 
 function askedGoods(g: Game, nat: string, x: PledgeTerm, out: Weighed): void {
   const me = g.human!, good = x.good!, amt = x.amt ?? 0, most = canSend(g, nat, good);
-  if (tradeRoute(g, nat, me).way === 'none') { out.stop = 'No road and no sea lane is open between us.'; return; }
+  if (!wayOpen(g, nat, me)) { out.stop = 'No road and no sea lane is open between us.'; return; }
   if (amt > most + 1e-6) { out.stop = most >= 1 ? `I can spare ${goodsWords(good, most)} a month at the most.` : `I have no ${good === 'pp' ? 'money' : good === 'oil' ? 'oil' : 'supplies'} to spare.`; return; }
-  out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M.goods.least + (amt / Math.max(1, good === 'pp' ? income(g, nat) : needOf(g, nat, good) + 1)) * (x.months ?? M.goods.months) * M.goods.give / 3, say: 'I need my own stores for my own war.' });
+  out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M.goods.least + (amt / Math.max(1, good === 'pp' ? payOf(g, nat) : needOf(g, nat, good) + 1)) * (x.months ?? M.goods.months) * M.goods.give / 3, say: 'I need my own stores for my own war.' });
 }
 
 /** What the player lays on the scale, as the ally weighs it. */
@@ -488,7 +520,7 @@ export interface Answer {
 /** What the player could lay on the scale for an ally besides his own attack, each with what it is worth to that ally. With `every`, in every round amount he could send. */
 export function sweeteners(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], every = false): { term: PledgeTerm; worth: number; cost: number }[] {
   const me = g.human!, out: { term: PledgeTerm; worth: number; cost: number }[] = [];
-  const open = tradeRoute(g, me, nat).way !== 'none';
+  const open = wayOpen(g, me, nat);
   const add = (term: PledgeTerm, cost: number): void => { const worth = offered(g, nat, term).v; if (worth >= 0.15) out.push({ term, worth, cost }); };
   if (open) for (const good of ['pp', 'oil', 'sup'] as Good[]) {
     // (Nobody sends money to be sent money.)
@@ -653,7 +685,7 @@ export function secondThoughts(g: Game, v: Pledge): string | null {
   const was = (v.odds ?? 0) / 100, now = w.odds ?? 0;
   if (attack && was > 0 && now > 0 && now < was * 0.85 && now < (w.need ?? 1) * 1.05) return `The enemy has sent troops ${v.at !== undefined ? `to ${at(g, v.at)}` : 'there'}: its staff now gives the attack ${odds1(now)} to 1, down from ${odds1(was)}.`;
   if (R.fear * 100 > (v.fear ?? 0) + 15) return 'The enemy has broken into its own country, and it needs its army there.';
-  if (w.stop) return attack && now > 0 ? `Its staff now gives the attack ${odds1(now)} to 1${w.need ? `, and wants ${odds1(w.need)}` : ''}.` : `It says: "${w.stop}"`;
+  if (w.stop) return attack && now > 0 && w.need && now < w.need ? `Its staff now gives the attack ${odds1(now)} to 1, and wants ${odds1(w.need)}.` : `It says: "${w.stop}"`;
   const top = heaviest(w.gives);
   if (never && !top?.t.startsWith('Gives up')) return 'There was never much in it for it, and it has kept its army for itself.';
   if (top?.t.startsWith('Gives up') && R.wish) return `It saw a better chance at ${at(g, R.wish.target.id)}, and went for that instead.`;
@@ -715,6 +747,9 @@ function send(g: Game, v: Pledge): string | null {
   return null;
 }
 
+/** The corps of the one who promised that stand at the promised place now. */
+export const standing = (g: Game, v: Pledge): number => (v.at === undefined ? 0 : g.regions[v.at].units.filter((c) => c.nat === v.by && !c.dead && c.kind !== 'fort').length);
+
 /** As a month closes: every open promise is judged, and what changed is told in a line. */
 export function judge(g: Game): void {
   const me = g.human;
@@ -749,7 +784,7 @@ export function judge(g: Game): void {
         headline(g, 'info', `${who} is late: it promised you ${spoken(g, v)} for ${monthName(v.first)}. It says ${monthName(v.last)}.`, ally, v.at, { head: `${who} is late with its promise` });
       }
     } else if (v.kind === 'hold' || v.kind === 'lend') {
-      const r: Region = g.regions[v.at!], n: number = r.units.filter((c) => c.nat === v.by && !c.dead && c.kind !== 'fort').length;
+      const r: Region = g.regions[v.at!], n: number = standing(g, v);
       if (!allied(g, me, fieldCtrl(g, r))) {
         if (n || v.met) close(g, v, 'kept');
         else { close(g, v, 'off'); if (!mine) headline(g, 'info', `${at(g, r.id)[0].toUpperCase()}${at(g, r.id).slice(1)} fell before the troops of ${The(g, ally)} could stand there. Its promise falls away.`, ally, r.id); }
@@ -871,7 +906,7 @@ function wantsOfYou(g: Game, nat: string): PledgeTerm[] {
   const me = g.human!, out: { x: PledgeTerm; v: number }[] = [];
   for (const good of ['pp', 'oil', 'sup'] as Good[]) {
     const most = canSend(g, me, good), amt = [10, 5, 3, 2, 1].find((a) => a <= most);
-    if (!amt || tradeRoute(g, me, nat).way === 'none') continue;
+    if (!amt || !wayOpen(g, me, nat)) continue;
     const x: PledgeTerm = { kind: 'goods', good, amt, months: M.goods.months };
     out.push({ x, v: offered(g, nat, x).v });
   }
