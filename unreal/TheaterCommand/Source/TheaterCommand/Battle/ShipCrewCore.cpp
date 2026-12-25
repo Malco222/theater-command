@@ -150,6 +150,38 @@ namespace ShipCrew
 
 	// ---- The floor.
 
+	namespace
+	{
+		/** The floor nearest to a cell, on its level, with nobody on it (Full), nor right beside it unless bClose, and marks that.
+		 * -1: none near. */
+		int Behind(const Floor& F, int From, bool bClose, std::vector<uint8_t>& Full)
+		{
+			if (!F.Stands(From)) return -1;
+			std::vector<int> Open { From };
+			std::vector<uint8_t> Seen(F.Up.size(), 0);
+			Seen[static_cast<size_t>(From)] = 1;
+			for (size_t K = 0; K < Open.size() && Open.size() < 900; ++K)
+			{
+				const int C = Open[K], Co = C % F.Cols, Ro = C / F.Cols;
+				const int Next[4] = { Co > 0 ? C - 1 : -1, Co + 1 < F.Cols ? C + 1 : -1, Ro > 0 ? C - F.Cols : -1, Ro + 1 < F.Rows ? C + F.Cols : -1 };
+				bool bFree = Full[static_cast<size_t>(C)] == 0;
+				for (const int N : Next) bFree = bFree && (bClose || N < 0 || Full[static_cast<size_t>(N)] == 0);
+				if (bFree && F.Clear(F.Middle(From), F.Middle(C), true))
+				{
+					Full[static_cast<size_t>(C)] = 1;
+					return C;
+				}
+				for (const int N : Next)
+				{
+					if (N < 0 || !F.Stands(N) || Seen[static_cast<size_t>(N)] || std::fabs(F.Up[static_cast<size_t>(N)] - F.Up[static_cast<size_t>(C)]) > Stride) continue;
+					Seen[static_cast<size_t>(N)] = 1;
+					Open.push_back(N);
+				}
+			}
+			return -1;
+		}
+	}
+
 	int Floor::At(double X, double Y) const
 	{
 		const int C = static_cast<int>(std::floor((Ahead0 - X) / Cell + 0.5)), R = static_cast<int>(std::floor((Side0 - Y) / Cell + 0.5));
@@ -159,7 +191,7 @@ namespace ShipCrew
 	{
 		return { Ahead0 - (C % Cols) * Cell, Side0 - (C / Cols) * Cell, static_cast<double>(Up[static_cast<size_t>(C)]) };
 	}
-	bool Floor::Clear(const Place& A, const Place& B) const
+	bool Floor::Clear(const Place& A, const Place& B, bool bNarrow) const
 	{
 		const double Far = Flat(A, B);
 		const int Steps = std::max(1, static_cast<int>(std::ceil(Far / (0.5 * Cell))));
@@ -172,6 +204,7 @@ namespace ShipCrew
 			const int C = At(X, Y);
 			if (!Stands(C) || std::fabs(static_cast<double>(Up[static_cast<size_t>(C)]) - Was) > static_cast<double>(Stride)) return false;
 			Was = static_cast<double>(Up[static_cast<size_t>(C)]);
+			if (bNarrow) continue;
 			for (const double S : { -1.0, 1.0 })
 			{
 				const int E = At(X + S * Sx, Y + S * Sy);
@@ -179,6 +212,36 @@ namespace ShipCrew
 			}
 		}
 		return true;
+	}
+
+	bool Floor::Ledge(int Which, int Side) const
+	{
+		const int In = Which + (Side > 0 ? Cols : -Cols);
+		return In < 0 || In >= Cols * Rows || !Stands(In) || std::fabs(Up[static_cast<size_t>(In)] - Up[static_cast<size_t>(Which)]) > Stride;
+	}
+
+	bool Floor::Falls(const Place& From, int Side, bool* OutSheer) const
+	{
+		// He steps up over the rail and leaps as the slowest of them do (Fleet::Drop, SeaShow's Jump); where a deck lies under his
+		// way out his soles are to be clear of the rail that stands on it (a ledge has none, and a cell is as high as its highest
+		// point). A deck level with his own ends within a metre of him.
+		constexpr double Out = 2.0, Rise = 1.2, Clears = 0.9, Brushes = -0.15, Own0 = 1.0;
+		bool bSheer = true, bFalls = true;
+		for (double Off = 0.5 * Cell; Off < Rows * Cell; Off += 0.5 * Cell)
+		{
+			for (const double Aside : { -0.3, 0.0, 0.3 })
+			{
+				const int C = At(From.X + Aside, From.Y + Side * Off);
+				if (!Stands(C)) continue;
+				const double Z = static_cast<double>(Up[static_cast<size_t>(C)]), T = Off / Out;
+				const bool bHis = std::fabs(Z - From.Z) <= static_cast<double>(Stride);
+				if (bHis && Off <= Own0) continue;
+				bSheer = false;
+				if (bHis || Z > From.Z || From.Z + Rise * T - 0.5 * 9.81 * T * T < Z + (Ledge(C, Side) ? Brushes : Clears)) bFalls = false;
+			}
+		}
+		if (OutSheer) *OutSheer = bSheer && bFalls;
+		return bFalls;
 	}
 
 	// ---- The plan.
@@ -224,10 +287,11 @@ namespace ShipCrew
 		}
 
 		/** A man at her side at X, his chest Y out from her middle, and up to two more behind him, where there is floor for them. */
-		void Stands(const Floor& F, int Side, double X, double Y, double Z, double Edge, std::vector<RailPlace>& Out)
+		void Stands(const Floor& F, int Side, double X, double Y, double Z, double Edge, bool bWire, std::vector<RailPlace>& Out)
 		{
 			const uint32_t Seed = Stir(static_cast<uint32_t>(static_cast<int>(X * 64.0) + 65536) * 2u + (Side > 0 ? 1u : 0u));
 			const int Column = Out.empty() ? 0 : Out.back().Column + 1;
+			bool bSheer = false;
 			for (int Row = 0; Row < 3; ++Row)
 			{
 				RailPlace P;
@@ -237,16 +301,20 @@ namespace ShipCrew
 				if (!F.Stands(C) || std::fabs(static_cast<double>(F.Up[static_cast<size_t>(C)]) - Z) > static_cast<double>(Stride)) C = F.At(P.At.X, P.At.Y - 0.4 * Side);
 				if (!F.Stands(C) || std::fabs(static_cast<double>(F.Up[static_cast<size_t>(C)]) - Z) > static_cast<double>(Stride)) break;
 				P.At.Z = static_cast<double>(F.Up[static_cast<size_t>(C)]);
+				// (a rail with a deck of hers outside it, on a boat deck or a bridge: nobody goes over that)
+				if (Row == 0 && !F.Falls(P.At, Side, &bSheer)) return;
 				P.Row = Row;
 				P.Column = Column;
 				P.Edge = Edge;
+				P.bSheer = bSheer;
+				P.bWire = bWire;
 				Out.push_back(P);
 			}
 		}
 
 		/** The places at her side: along her guard rails (Wire: places of the top wire, from forward aft), their hands on it;
 		 * where a carrier's deck has none, and on a ship without, along the edge of her outermost floor. */
-		void LayRail(const Floor& F, const ShipDecks::Grid& Decks, int Side, double Long, bool bCarrier, const std::vector<Place>& Wire, std::vector<RailPlace>& Out)
+		void LayRail(const Floor& F, const ShipDecks::Grid& Decks, int Side, double Long, const std::vector<Place>& Wire, std::vector<RailPlace>& Out)
 		{
 			Out.clear();
 			// (how far out her side is there, a hand's breadth under the deck)
@@ -283,33 +351,36 @@ namespace ShipCrew
 					if (std::fabs(X) < 0.46 * Long)
 					{
 						const double Y = std::fabs(A.Y + (B.Y - A.Y) * W), Z = A.Z + (B.Z - A.Z) * W - 1.05;
-						if (AtSide(X, Y)) Stands(F, Side, X, Y - 0.34, Z, EdgeAt(X, Z, Y), Out);
+						if (AtSide(X, Y)) Stands(F, Side, X, Y - 0.34, Z, EdgeAt(X, Z, Y), true, Out);
 					}
 					X -= Gap;
 					Last = X;
 				}
 			}
-			if (bRails && !bCarrier) return;
+			// (where no wire runs along her side, by a gun's bay or a boat's, and in a carrier's galleries: the edge itself)
 			std::vector<RailPlace> More;
+			Last = 1e9;
 			for (int C = 0; C < F.Cols; ++C)
 			{
 				const double X = F.Ahead0 - C * F.Cell;
 				if (std::fabs(X) > 0.44 * Long || Last - X < 0.74) continue;
-				if (std::any_of(Out.begin(), Out.end(), [X](const RailPlace& R) { return std::fabs(R.At.X - X) < 0.8; })) continue;
 				// (rows run to port: starboard's outermost is the first)
 				int Edge = -1;
 				for (int K = 0; K < F.Rows; ++K)
 				{
 					const int R = Side > 0 ? K : F.Rows - 1 - K;
 					const int Cell = R * F.Cols + C;
-					if (!F.Stands(Cell)) continue;
-					if (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(Cell)])] >= 24) Edge = Cell;
+					if (!F.Stands(Cell) || F.Ledge(Cell, Side)) continue;
+					if (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(Cell)])] >= 8) Edge = Cell;
 					break;
 				}
 				if (Edge < 0) continue;
-				Last = X;
 				const Place At = F.Middle(Edge);
-				Stands(F, Side, X, At.Y * Side - 0.05, At.Z, At.Y * Side + 0.3, More);
+				const double Y = At.Y * Side - 0.05;
+				if (std::any_of(Out.begin(), Out.end(), [&](const RailPlace& R) { return std::fabs(R.At.X - X) < 0.8 && Y - R.At.Y * Side < 0.9; })) continue;
+				const size_t Were = More.size();
+				Stands(F, Side, X, Y, At.Z, At.Y * Side + 0.3, false, More);
+				if (More.size() > Were) Last = X;
 			}
 			const int From = Out.empty() ? 0 : Out.back().Column + 1;
 			for (RailPlace& R : More) R.Column += From;
@@ -391,7 +462,7 @@ namespace ShipCrew
 			{
 				if (P.Items.size() == 3) Wire.push_back({ P.Items[0].Num(), P.Items[1].Num(), P.Items[2].Num() });
 			}
-			LayRail(F, Decks, S == 1 ? 1 : -1, Out.Long, Out.bCarrier, Wire, Out.Rails[S]);
+			LayRail(F, Decks, S == 1 ? 1 : -1, Out.Long, Wire, Out.Rails[S]);
 		}
 
 		// Where men come up from below: floor with a bulkhead at its side.
@@ -859,6 +930,8 @@ namespace ShipCrew
 		}
 		Field Down;
 		Spread(F, Goals, 1.0e6f, Down);
+		std::vector<uint8_t> Full(F.Up.size(), 0);
+		std::vector<std::pair<double, int>> Near;
 		for (Man& M : All)
 		{
 			if (M.State == Man::Is::Dead || M.State == Man::Is::Away) continue;
@@ -872,30 +945,47 @@ namespace ShipCrew
 			const Place End = W.back();
 			const int S = End.Y > 0.0 ? 1 : 0;
 			// (the nearest free place to where he comes to it, the first row before the second)
-			double Least = 1e9;
 			int Best = -1;
 			const std::vector<RailPlace>& Rail = Her->Rails[S];
+			Near.clear();
 			for (size_t K = 0; K < Rail.size(); ++K)
 			{
-				if (Taken[S][K] || std::fabs(Rail[K].At.Z - End.Z) > 0.5 || Hot(Rail[K].At)) continue;
 				const double D = std::fabs(Rail[K].At.X - End.X) + 2.2 * Rail[K].Row;
-				if (D < Least && D < 18.0 && F.Clear(End, Rail[K].At))
-				{
-					Least = D;
-					Best = static_cast<int>(K);
-				}
+				if (D < 18.0 && !Taken[S][K] && std::fabs(Rail[K].At.Z - End.Z) <= 0.5 && !Hot(Rail[K].At)) Near.push_back({ D, static_cast<int>(K) });
+			}
+			std::sort(Near.begin(), Near.end());
+			for (size_t K = 0; Best < 0 && K < Near.size(); ++K)
+			{
+				if (F.Clear(End, Rail[static_cast<size_t>(Near[K].second)].At, true)) Best = Near[K].second;
 			}
 			if (Best >= 0)
 			{
 				Taken[S][static_cast<size_t>(Best)] = 1;
+				if (const int On = F.At(Rail[static_cast<size_t>(Best)].At.X, Rail[static_cast<size_t>(Best)].At.Y); On >= 0) Full[static_cast<size_t>(On)] = 1;
 				W.push_back(Rail[static_cast<size_t>(Best)].At);
 			}
 			else
 			{
-				// (no place left there: he stops short of the crowd)
-				const Place& From = W[W.size() - 2];
-				const double Far = Flat(From, End), Back = std::min(0.8 * Far, 1.0 + 4.0 * Own(M.Seed, 12));
-				if (Far > 1.0 && std::fabs(From.Z - End.Z) < static_cast<double>(Stride)) W.back() = { End.X + (From.X - End.X) * Back / Far, End.Y + (From.Y - End.Y) * Back / Far, End.Z };
+				// (no place left there: he stops behind the others, where nobody stands)
+				// (all of it full: farther back on his way)
+				int Stood = -1;
+				size_t Upto = W.size() - 1;
+				for (; Upto > 0; --Upto)
+				{
+					const int There = F.At(W[Upto].X, W[Upto].Y);
+					Stood = Behind(F, There, false, Full);
+					if (Stood < 0) Stood = Behind(F, There, true, Full);
+					if (Stood >= 0) break;
+				}
+				if (Stood >= 0)
+				{
+					Place At = F.Middle(Stood);
+					At.X += 0.2 * (Own(M.Seed, 12) - 0.5);
+					At.Y += 0.2 * (Own(M.Seed, 13) - 0.5);
+					W.resize(Upto + 1);
+					if (F.Clear(W[Upto - 1], At, true)) W.back() = At;
+					else W.push_back(At);
+				}
 			}
 			M.Rail = Best;
 			M.Side = S == 1 ? 1 : -1;
@@ -915,7 +1005,7 @@ namespace ShipCrew
 			const RailPlace* Best = nullptr;
 			for (const RailPlace& R : Rail)
 			{
-				if (R.Row != 0) continue;
+				if (R.Row != 0 || !R.bSheer) continue;
 				bool bFree = std::fabs(R.At.X - At * Her->Long) < 0.03 * Her->Long && !Hot(R.At);
 				for (const Rope& O : Over) bFree = bFree && std::fabs(O.Top.X - R.At.X) > 3.0;
 				if (bFree && (!Best || std::fabs(R.At.X - At * Her->Long) < std::fabs(Best->At.X - At * Her->Long))) Best = &R;
@@ -923,6 +1013,33 @@ namespace ShipCrew
 			if (Best) Over.push_back({ { Best->At.X + 0.37, Best->At.Y + GoesTo * 0.34, Best->At.Z + 1.03 }, { Best->At.X + 0.37, GoesTo * (Best->Edge + 0.05), Best->At.Z }, GoesTo });
 		}
 		NextRope = Clock + 14.0;
+	}
+
+	void Crew::MoveUp(Man& M)
+	{
+		const size_t S = M.Side > 0 ? 1 : 0;
+		const std::vector<RailPlace>& Rail = Her->Rails[S];
+		const RailPlace* His = M.Rail >= 0 ? &Rail[static_cast<size_t>(M.Rail)] : nullptr;
+		int Best = -1;
+		if (His && M.Rail >= 1 && !Taken[S][static_cast<size_t>(M.Rail) - 1] && Rail[static_cast<size_t>(M.Rail) - 1].Column == His->Column) Best = M.Rail - 1;
+		// (none straight before him: along the rail a little way, farther where he has no place at all)
+		double Least = Best >= 0 ? 0.0 : His ? 5.0 : 11.0;
+		for (size_t K = 0; K < Rail.size(); ++K)
+		{
+			const RailPlace& R = Rail[K];
+			if (R.Row != 0 || Taken[S][K] || std::fabs(R.At.X - M.At.X) >= Least || std::fabs(R.At.Z - M.At.Z) > 1.2) continue;
+			const double Far = Flat(R.At, M.At);
+			if (Far >= Least || std::any_of(Burns.begin(), Burns.end(), [&R](const Place& B) { return Flat(B, R.At) < 7.0; }) || !Her->Deck.Clear(M.At, R.At, true)) continue;
+			Least = Far;
+			Best = static_cast<int>(K);
+		}
+		if (Best < 0) return;
+		if (M.Rail >= 0) Taken[S][static_cast<size_t>(M.Rail)] = 0;
+		Taken[S][static_cast<size_t>(Best)] = 1;
+		M.Rail = Best;
+		M.Path = { M.At, Rail[static_cast<size_t>(Best)].At };
+		M.Leg = 1;
+		M.State = Man::Is::Leaving;
 	}
 
 	void Crew::Gone(size_t Which)
@@ -942,9 +1059,10 @@ namespace ShipCrew
 		for (size_t K = 0; K < All.size(); ++K)
 		{
 			const Man& M = All[K];
-			const bool bAt = M.State == Man::Is::AtRail || (M.State == Man::Is::Leaving && M.Leg + 1 >= M.Path.size());
-			if (!bAt || M.Side != Side) continue;
-			const double Far = std::fabs(M.At.X - Along) + (M.Rail >= 0 ? 1.5 * Her->Rails[Side > 0 ? 1 : 0][static_cast<size_t>(M.Rail)].Row : 1.5);
+			if (M.Side != Side || M.Rail < 0 || (M.State != Man::Is::AtRail && M.State != Man::Is::Leaving)) continue;
+			const RailPlace& His = Her->Rails[Side > 0 ? 1 : 0][static_cast<size_t>(M.Rail)];
+			if (His.Row != 0 || Flat(M.At, His.At) > 0.5 || std::fabs(M.At.Z - His.At.Z) > 0.3) continue;
+			const double Far = std::fabs(M.At.X - Along);
 			if (Far < Least)
 			{
 				Least = Far;
@@ -981,7 +1099,7 @@ namespace ShipCrew
 			for (size_t K = 0; bFree && K < All.size(); ++K)
 			{
 				const Man& M = All[K];
-				if (M.State != Man::Is::AtRail || M.Side != R.Side || Flat(M.At, R.Edge) >= Least) continue;
+				if (M.State != Man::Is::AtRail || M.Side != R.Side || Flat(M.At, R.Edge) >= Least || std::fabs(M.At.Z - R.Edge.Z) > 0.6) continue;
 				Least = Flat(M.At, R.Edge);
 				Best = static_cast<int>(K);
 			}
@@ -1176,25 +1294,10 @@ namespace ShipCrew
 				if (Clock >= M.Next)
 				{
 					const double R = Roll();
-					Do(M, Row == 0 ? (R < 0.50 ? Move::Rail : R < 0.62 ? Move::Stand : R < 0.74 ? Move::Beckon : R < 0.86 ? Move::Point : Move::Ease) : R < 0.42 ? Move::Stand : R < 0.6 ? Move::Ease : R < 0.8 ? Move::Beckon : Move::Point, -1.0);
+					Do(M, Row == 0 ? (R < 0.50 ? (Her->Rails[M.Side > 0 ? 1 : 0][static_cast<size_t>(M.Rail)].bWire ? Move::Rail : Move::Look) : R < 0.62 ? Move::Stand : R < 0.74 ? Move::Beckon : R < 0.86 ? Move::Point : Move::Ease) : R < 0.42 ? Move::Stand : R < 0.6 ? Move::Ease : R < 0.8 ? Move::Beckon : Move::Point, -1.0);
 					M.Next = Clock + 2.0 + 5.0 * Roll();
 				}
-				// (a place before him has come free)
-				if (Row > 0 && M.Rail >= 1 && Roll() < 0.6 * Dt)
-				{
-					const int S = M.Side > 0 ? 1 : 0;
-					const std::vector<RailPlace>& Rail = Her->Rails[S];
-					const size_t Before = static_cast<size_t>(M.Rail) - 1;
-					if (!Taken[S][Before] && Rail[Before].Column == Rail[static_cast<size_t>(M.Rail)].Column)
-					{
-						Taken[S][static_cast<size_t>(M.Rail)] = 0;
-						Taken[S][Before] = 1;
-						M.Rail = static_cast<int>(Before);
-						M.Path = { M.At, Rail[Before].At };
-						M.Leg = 1;
-						M.State = Man::Is::Leaving;
-					}
-				}
+				if (Row > 0 && Roll() < 0.6 * Dt) MoveUp(M);
 				break;
 			}
 			case Man::Is::OnRope:
