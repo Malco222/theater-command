@@ -505,8 +505,9 @@ namespace LandCrater
 	class Ruts
 	{
 	public:
-		/** What the ground is at a point, for the strips' colour: none where no mark is left (water, a floor, a wall). */
-		enum class Under : uint8_t { None, Grass, Corn, Earth, Sand };
+		/** What the ground is at a point, for the strips' colour: none where no mark is left (water, a floor, a wall). Street:
+		 * a city's setts and flags, that take a mark only under snow, and the dirt a track carries onto them (Carried). */
+		enum class Under : uint8_t { None, Grass, Corn, Earth, Sand, Street };
 		using KindFn = std::function<Under(double X, double Y)>;
 
 		static constexpr double PatchSize = 64.0;
@@ -557,6 +558,9 @@ namespace LandCrater
 		static constexpr double LipLeast = 0.1, LipFrom = 0.6, LipOver = 0.8;
 		/** Where she stops and turns on the spot, how far her mark runs on under her, of half her track's length. */
 		static constexpr double RunOn = 0.6;
+		/** Where a mark comes to a city's street or leaves it, her tracks carry the yard's dirt a little way onto the setts:
+		 * a churned patch this long lies half on each side of the kerb (the mark ended there cut off square). */
+		static constexpr double Carried = 3.0;
 		/** A strip's points across her way at each of its two ends, laid left to right an end at a time (the checks read
 		 * them so): the outer edge (the ground's own colour), the feathered band, the pressed strip's two, the band, the
 		 * edge. */
@@ -582,9 +586,9 @@ namespace LandCrater
 
 		void Begin(HeightFn InHeight, ColourFn InUnder, KindFn InKind);
 		/** What a track leaves on this ground (the game's and the checks' one reading): standing corn laid flat, pasture,
-		 * rough and gardens pressed grass, stubble, plough, woods and marsh torn earth, a desert's plain and bare stone
-		 * sand; nothing on a lane's floor (its own
-		 * ruts), a cobbled place, a bank, a wall's line, a house's floor or water. G must outlive the function. */
+		 * rough and gardens pressed grass, stubble, plough, woods and marsh torn earth, a desert's plain, bare stone and
+		 * the grit of a city's yards sand; nothing on a lane's floor (its own ruts), a cobbled place, a city's street, a
+		 * bank, a wall's line, a house's floor or water. G must outlive the function. */
 		static KindFn KindOn(const LandField::Ground& G)
 		{
 			// (here in the header: a check that never asks it needs no ground of its own)
@@ -593,7 +597,11 @@ namespace LandCrater
 				const LandField::Surface Su = Gp->At(X, Y);
 				const std::string Fx = Su.Fx;
 				if (Fx == "town" || Fx == "water") return Under::None;
-				const Under Bare = Fx == "sand" || Fx == "rock" ? Under::Sand : Under::Earth;
+				// (a city's own streets are stone, and nothing green grows in the grit behind its houses: pressed grass lay
+				// over a ruined block as an olive carpet, Warsaw, 25 December)
+				const LandField::Ground::Town City = Gp->TownAt(X, Y);
+				if (City == LandField::Ground::Town::Setts) return Under::Street;
+				const Under Bare = City == LandField::Ground::Town::Grit || Fx == "sand" || Fx == "rock" ? Under::Sand : Under::Earth;
 				switch (Su.What)
 				{
 				case LandField::Drawn::Crop: return Gp->CornAt(X, Y) ? Under::Corn : Under::Earth;
@@ -601,7 +609,7 @@ namespace LandCrater
 				case LandField::Drawn::Rough:
 				case LandField::Drawn::Village:
 				case LandField::Drawn::Beyond:
-					return Fx == "earth" ? Under::Grass : Bare;
+					return Fx == "earth" && Bare == Under::Earth ? Under::Grass : Bare;
 				case LandField::Drawn::Works:
 				case LandField::Drawn::Woods:
 				case LandField::Drawn::Marsh:
@@ -677,6 +685,11 @@ namespace LandCrater
 			 * the second's is worked out), and one link of it, metres. */
 			uint8_t Mark = NoMark;
 			double Along = 0.0, Link = 1.0;
+			/** With bPrints: how much higher than Lift its first end lies, where her last piece's strip ended (each piece has
+			 * its own height, and a step of a centimetre showed the snow under it as a pale line across her track). */
+			double From = 0.0;
+			/** With bPrints: it is painted Paint and not as the ground it lies on (dirt carried onto a street). */
+			bool bCarried = false;
 		};
 		static constexpr uint8_t NoMark = 255;
 		/** One end of a laid print whose lip still widens (LipFrom): the first of its points in its section, where it lies and
@@ -701,6 +714,9 @@ namespace LandCrater
 			 * and the ends whose lip still widens. */
 			double Driven = 0.0;
 			bool bRan[3] = { false, false, false }, bAstern = false;
+			/** With bPrints: her last piece's own height (Drive's Own), and what each track ran on there. */
+			double Own = 0.0;
+			Under Ran[2] = { Under::None, Under::None };
 			std::vector<LipEnd> Lips;
 			/** Her last piece while it may still be drawn out: where it lies, its strips, what it lies on, its start, and the
 			 * places she has passed on it, with the ground's height there. */
@@ -753,6 +769,15 @@ namespace LandCrater
 		static double SnowOn(const Rgb8& Paint);
 		/** How far the drawn ground lies over the smooth height here (Drawn). */
 		double HollowAt(double X, double Y) const;
+		/** The ground at a strip's end, its normal and its hollow, kept for the few asked last: her next piece begins where her
+		 * last one ended, and asking the drawn ground twice was the dearest thing in Drive. */
+		struct Stand
+		{
+			double X = std::numeric_limits<double>::quiet_NaN(), Y = std::numeric_limits<double>::quiet_NaN(), Hollow = 0.0;
+			float Normal[3] = { 0.0f, 0.0f, 1.0f };
+		};
+		const Stand& StandAt(double X, double Y) const;
+		mutable Stand Stands[128];
 		/** How much of the lip lies at an end that her middle passed this far back. */
 		static double LipAt(double Past, double Behind);
 		/** Her prints' ends widened to what she has now driven, those that are whole let go (bAll: all of them whole). */
