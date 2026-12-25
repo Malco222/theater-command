@@ -372,7 +372,7 @@ namespace
 	}
 
 	// ---- a magazine ----
-	void Magazine(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Sea)
+	void Magazine(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Struck, const FxLamps::JsonRecipe& Sea)
 	{
 		std::printf("a ship whose magazine goes up\n");
 		auto Ship = [](double Longer, const Vec& Goes)
@@ -428,10 +428,11 @@ namespace
 		for (const Seen& S : Great) { Most = std::max(Most, S.Count); }
 		Check(Most < 450, "a share of the kit's room", Say("%.0f pieces at most", Most));
 
-		Battle Has, Bare;
+		Battle Has, Bare, Off;
 		Begin(Has, Sea, Vec());
 		Begin(Bare, Base, Vec());
-		Check(Has.HasMagazine() && !Bare.HasMagazine(), "only where the recipe has one: the air battles' ships go up as they did");
+		Begin(Off, Struck, Vec());
+		Check(Has.HasMagazine() && !Bare.HasMagazine() && !Off.HasMagazine(), "only where the recipe has one: the air battles' ships go up as they did, and so do the sea's without the row seamagazine");
 		const Battle::View Eye = Looking(Vec(0.0, 500.0, 80.0), Vec(0.0, 0.0, 30.0));
 		const std::function<void(Battle&, int, double)> Hit = [](Battle& Kit, int F, double Now) { if (F % 25 == 0 && F < 100) { Kit.Shell(Now, Vec(F, 0.0, Deck), "how150", "town", true); } };
 		const std::function<void(Battle&, int, double)> Both = [&](Battle& Kit, int F, double Now) { if (F == 10) { Check(!Kit.Magazine(Now, Vec(), Ship(Big, Vec())), "without its rows the kit says that it drew nothing"); } Hit(Kit, F, Now); };
@@ -541,6 +542,7 @@ namespace
 		Check(Has(Stage, "Lie.Goes = Ship.Goes;") && Has(Stage, "Effects->ShipFireMove(238000 + Ship.Given.Id,"), "her fire goes with her");
 		Check(Has(Kit, "Core.ShipFireMove(Time(), Id,") && Has(Kit, "ToFx(Goes)"), "and the kit is told");
 		Check(Has(Rows, "TEXT(\"-TheaterSeaStruck=1\")"), "it stands on the release 2 list");
+		Check(Has(Rows, "TEXT(\"-TheaterSeaMagazine=1\")") && Has(Open, "TakeOnOffWhere(SeaLook, \"TheaterSeaMagazine=\", bStruck, &bRefused)") && Has(Open, "\t\tif (bMagazine)\n\t\t{\n\t\t\tEffects->LayOver(TEXT(\"battle-fx-sea-magazine.json\"));"), "and a magazine that goes up has a switch of its own, that counts only with this one");
 		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
 	}
 
@@ -652,8 +654,8 @@ namespace
 int main(int Argc, char** Argv)
 {
 	const std::string Root = Argc > 1 ? Argv[1] : ".", Effects = Root + "/Content/Effects/";
-	LandJson::Json Whole, Over, Fates;
-	if (!Read(Effects + "battle-fx.json", Whole) || !Read(Effects + "battle-fx-sea-struck.json", Over) || !Read(Root + "/Content/Data/Battle/fates.json", Fates))
+	LandJson::Json Whole, Over, Great, Fates;
+	if (!Read(Effects + "battle-fx.json", Whole) || !Read(Effects + "battle-fx-sea-struck.json", Over) || !Read(Effects + "battle-fx-sea-magazine.json", Great) || !Read(Root + "/Content/Data/Battle/fates.json", Fates))
 	{
 		return 1;
 	}
@@ -661,10 +663,12 @@ int main(int Argc, char** Argv)
 	Base.Walk(Whole, "");
 	Sea.Walk(Whole, "");
 	Sea.Walk(Over, "");
+	const FxLamps::JsonRecipe Struck = Sea; // (without the row seamagazine)
+	Sea.Walk(Great, "");
 	Hits(Sea, Fates);
 	Burns(Sea);
 	SmokesOn(Base, Sea);
-	Magazine(Base, Sea);
+	Magazine(Base, Struck, Sea);
 	TornInTwo();
 	AsItWas(Base, Sea);
 	Scene(Root);
