@@ -4031,7 +4031,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       u.hid = true;
       u.lostAt = [u.x, u.y];
       const where = this.inWoods(u) ? 'the woods' : 'the hedges';
-      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : '', x: u.x, y: u.y });
+      // (one on the march through cover is out of sight, not on the ground: its card says ADVANCING beside the news)
+      const how = u.speed > 0.5 ? "is out of the enemy's sight" : 'has gone to ground';
+      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} ${how} in ${where}.` : '', x: u.x, y: u.y });
     }
   }
 
