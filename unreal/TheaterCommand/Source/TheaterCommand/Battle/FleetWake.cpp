@@ -211,6 +211,10 @@ namespace FleetWake
 			Out.FrothIn = Over(In);
 			Out.FrothOut = Over(Wide);
 			Out.Wander = F(0.06 * std::max(X, 0.0));
+			// (and how white its outer side is, how far down that the white runs, and how torn all of it is)
+			Out.Spill = F(1.15 * M * std::min(1.7 * Quick, 1.15) * Comes * std::exp(-std::max(X - 0.12 * L, 0.0) / (0.28 * L)));
+			Out.Falls = F(2.1 + 0.115 * std::max(X, 0.0));
+			Out.Torn = F(Ease(0.02 * L, 0.20 * L, X));
 			Out.Swell = F(Rise * Comes * Lasts);
 			Out.SwellIn = Over(1.3 + 0.08 * std::max(X, 0.0));
 			Out.SwellOut = Over(0.9 + 0.055 * std::max(X, 0.0));
@@ -377,15 +381,25 @@ namespace FleetWake
 					Fresh[J] = Froth * Bell(Away * (Away < 0.0f ? FrothIn : FrothOut));
 					Up[J] = Swell * Bell(Away * (Away < 0.0f ? SwellIn : SwellOut));
 				}
-				if (Her.Wash > 0.01f)
+				if (Her.Wash > 0.01f || Her.Spill > 0.01f)
 				{
-					// (the white water between the wave and her side, drawn out along her)
-					const WanderLine Wide(Along * 0.071f, Hand + 21), Narrow(Along * 0.2f, Hand + 22);
+					// The white water between the wave and her side, drawn out along her; the wave's own white, whole at her stem and torn
+					// ever more behind it; and down its outer side, in streaks to a ragged foot: from beside her that side is all there is
+					// of the wave, and bare it left a chalk line along her dark side.
+					const WanderLine Wide(Along * 0.071f, Hand + 21), Narrow(Along * 0.2f, Hand + 22), Runs(Along * 0.41f, Hand + 23);
 					const float Soft = 0.5f / Her.SwellOut; // (its edge as soft as the wave it lies behind is broad)
-					for (int J = From(Her.Hull - 1.0f), End = std::min(To(Her.Crest + 0.8f + 0.3f * Soft), Last); J < End; ++J)
+					const float Foot = Her.Falls * (0.55f + 0.9f * Quicker), PerFoot = 1.0f / Foot, Whole = Her.Spill * (0.60f + 0.70f * Ragged), Torn = Her.Torn, Edge = Her.Crest + 0.8f + 0.3f * Soft;
+					for (int J = From(Her.Hull - 1.0f), End = std::min(To(std::max(Edge, Crest + Foot)), Last); J < End; ++J)
 					{
-						const float Y = At(J), Threads = Seen(0.55f * Wide.Read(Y * 1.33f) + 0.45f * Narrow.Read(Y * 3.1f));
+						const float Y = At(J), Broad = Wide.Read(Y * 1.33f), Threads = Seen(0.55f * Broad + 0.45f * Narrow.Read(Y * 3.1f)), Holds = 0.26f + 1.05f * Threads;
+						Fresh[J] *= 1.0f + (std::min(Holds, 1.0f) - 1.0f) * Torn;
 						Old[J] = Her.Wash * Slope(-0.8f - 0.3f * Soft, 0.6f + Soft, Her.Crest - Y) * (0.25f + 0.95f * Threads);
+						if (Y > Crest - 0.5f)
+						{
+							const float Down = std::clamp((Y - Crest) * PerFoot, 0.0f, 1.0f), White = Whole * (1.0f - Down * Down) * (0.45f - 0.25f * Torn + 0.62f * Seen(Runs.Read(Y * 0.42f)) + 0.62f * Threads);
+							Fresh[J] = std::max(Fresh[J], White * (0.80f - 0.50f * Down));
+							Old[J] = std::max(Old[J], std::min(White, 0.85f));
+						}
 					}
 				}
 				if (Her.Left > 0.01f)

@@ -4,7 +4,7 @@
 #     (scene_cut.py), played over each recorded battle and held to their rules, and what they lay drawn every 11 seconds;
 #     and the flat sea's torn foam (row "seafoam", Battle/SeaFoam) and the oil on it (row "seaoil", Battle/SeaOil), laid by the
 #     game's own LayFoam and LayOil at the same moments;
-#   - wake_test: a ship's own waves have no steps in them, and the kept pictures of the wakes astern hold through pauses,
+#   - wake_test: a ship's own waves have no steps in them, her bow wave is torn foam down its outer side too, and the kept pictures of the wakes astern hold through pauses,
 #     haste and cuts;
 #   - caps_test: the sea battle's breaking waves (Battle/SeaCaps.h) are torn and of many sizes, not ovals, and are laid as told;
 #   - look: the picture maker built (the waves, the wakes and the shader's own text, compiled as C++, with the effects

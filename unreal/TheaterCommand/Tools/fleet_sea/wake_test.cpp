@@ -531,6 +531,61 @@ int main()
 			bGood ? "ok  " : "FAIL", Fell.bBoil ? "a boil" : "a column", Fell.Reach, bEmpty ? "none" : "SOME", bHere ? "there" : "MISSING", MostAt, Jump, 100.0 * Sheet, Out, 100.0 * Apart);
 	}
 
+	// Her bow wave, from beside her: foam runs down its outer side (bare, all that was seen of it from low down was a chalk line
+	// along her dark side), and from a tenth of her length on it is torn, not a sheet without a hole.
+	for (const std::pair<double, double>& Made : { std::pair<double, double>{ 110.0, 14.0 }, { 110.0, 10.0 }, { 180.0, 13.0 }, { 230.0, 12.0 } })
+	{
+		const double Long = Made.first, Speed = Made.second, Size = 1.3 * Long;
+		const int Side = 1024;
+		Scene Of;
+		Of.Now = 700.0;
+		Of.Ships.push_back(Straight(3, 0.0, 0.0, Of.Now, Long, Speed));
+		Window In(Side);
+		const double Stem = 0.5 * Long - StemAft(Of.Ships[0]), Mid = Stem - 0.3 * Long, Step = Size / Side;
+		In.Draw(Of, Mid, 0.0, Size);
+		auto At = [&](double X, double Y) { return 4 * (static_cast<size_t>((Y / Size + 0.5) * Side) * Side + static_cast<size_t>(((X - Mid) / Size + 0.5) * Side)); };
+		double Lines = 0.0, Bare = 0.0, White = 0.0, Solid = 0.0;
+		for (double Aft = 0.03 * Long; Aft < 0.40 * Long; Aft += Step)
+		{
+			for (const double Hand : { -1.0, 1.0 })
+			{
+				const double X = Stem - Aft, Lies = BowCrest(Long, 0.1 * Long, Aft);
+				double Top = 0.0, Crest = Lies;
+				for (double Y = Lies - 3.0; Y < Lies + 3.0; Y += Step)
+				{
+					const double Up = In.UpAt(X, Hand * Y);
+					if (Up > Top) { Top = Up; Crest = Y; }
+				}
+				double Foam = 0.0, Many = 0.0;
+				for (double Y = Crest; Y < Crest + 12.0 && In.UpAt(X, Hand * Y) > 0.25 * Top; Y += Step)
+				{
+					if (In.UpAt(X, Hand * Y) > 0.70 * Top)
+					{
+						continue; // (the crest itself)
+					}
+					const size_t K = At(X, Hand * Y);
+					Foam += std::max(In.Marks()[K], In.Marks()[K + 1]) / 255.0;
+					Many += 1.0;
+				}
+				if (Aft < 0.22 * Long)
+				{
+					Lines += 1.0;
+					Bare += Foam <= 0.20 * Many ? 1.0 : 0.0;
+				}
+				for (double Y = HullHalf(Long, 0.1 * Long, Aft) + 1.0; Aft > 0.1 * Long && Y < Crest + 6.0; Y += Step)
+				{
+					const size_t K = At(X, Hand * Y);
+					White += std::max(In.Marks()[K], In.Marks()[K + 1]) > 51 ? 1.0 : 0.0;
+					Solid += In.Marks()[K] > 0.80 * 255.0 || In.Marks()[K + 1] > 0.71 * 255.0 ? 1.0 : 0.0;
+				}
+			}
+		}
+		const bool bGood = Bare < 0.20 * Lines && Solid < 0.35 * White && White > 0.0;
+		++Checks;
+		Failed += bGood ? 0 : 1;
+		std::printf("  %s  the bow wave of a ship of %.0f m at %.0f m/s: its outer side bare along %.0f %% of it, %.0f %% of its white a sheet without a hole\n", bGood ? "ok  " : "FAIL", Long, Speed, 100.0 * Bare / std::max(Lines, 1.0), 100.0 * Solid / std::max(White, 1.0));
+	}
+
 	// Oil: as much of it as was laid, no more and no less where its triangles meet, and a trail finer than a point of the broad
 	// window is a thinner line there and not a row of dots.
 	for (const double Size : { 300.0, 2600.0, 14000.0 })
