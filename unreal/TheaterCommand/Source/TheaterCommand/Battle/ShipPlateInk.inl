@@ -129,9 +129,11 @@ struct ShipPlateFns
 			// its laps.
 			float Frame = bHull ? 0.76f : 0.62f;
 			float Worked = Noise(Along * 0.31f, S * 1.7f, 14.0f + Her);
-			float Deep = (bHouse ? 0.0f : (bHull ? 0.066f : 0.036f)) * (0.25f + 1.25f * Worked * Worked) * (1.0f + 0.25f * Welded) * lerp(1.4f, 1.0f, Large);
+			float Bay = Of(floor(Along / Frame), Strake, 15.0f + Her);
+			Bay = 0.08f + 0.92f * Bay * Bay; // (most bays nearly flat, one here and there well dished: evenly dished, she looks corrugated)
+			float Deep = Bay * (bHouse ? 0.0f : (bHull ? 0.062f : 0.036f)) * (0.20f + 1.10f * Worked) * (1.0f + 0.25f * Welded) * lerp(1.4f, 1.0f, Large);
 			float Held = saturate(4.4f * In * (1.0f - In));
-			float FrameSeen = Seen(0.6f * Frame, FootA);
+			float FrameSeen = Seen(0.6f * Frame, FootA) * lerp(1.0f, 0.45f, saturate(FootA / 0.07f)); // (fainter once the rivets are gone: stripes alone look like corrugated iron)
 			LeanA = LeanA + Deep * Held * FrameSeen * sin(6.2832f * Along / Frame);
 			LeanZ = LeanZ + (bHouse ? 0.0f : 0.7f * Deep * Seen(0.5f * High, FootZ) * sin(6.2832f * In));
 			// (seen from too far to tell the dishes apart, they still scatter the light)

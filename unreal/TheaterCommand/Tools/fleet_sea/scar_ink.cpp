@@ -21,4 +21,22 @@ namespace ScarInk
 		Finish[0] = Left.x;
 		Finish[1] = Left.y;
 	}
+
+	void Plate(const float (&At)[3], const float (&Face)[3], const float (&Foot)[3], float (&Paint)[3], float (&Finish)[2], float (&Lean)[3], int Kind, int Piece, const ShipPlateCore::Four& Plates, const ShipPlateCore::Four& Strakes)
+	{
+		using Chip::float3;
+		Chip::ShipPlateFns Ink;
+		float3 Ends, Bends;
+		const float Of = static_cast<float>(Piece);
+		const float3 Out = Ink.Plated(float3(At[0] + 5.3f * Of, At[1], At[2]), float3(Face[0], Face[1], Face[2]), float3(Foot[0], Foot[1], Foot[2]), float3(Paint[0], Paint[1], Paint[2]), static_cast<float>(Kind), Of, 0.37f,
+			Plates.X, Plates.Y, Plates.Z, Plates.W, Strakes.X, Strakes.Y, Strakes.Z, Strakes.W, Ends, Bends);
+		Paint[0] = Out.x;
+		Paint[1] = Out.y;
+		Paint[2] = Out.z;
+		Finish[0] = Ends.x;
+		Finish[1] = Ends.y;
+		Lean[0] = Bends.x;
+		Lean[1] = Bends.y;
+		Lean[2] = Bends.z;
+	}
 }

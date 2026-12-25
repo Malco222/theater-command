@@ -281,7 +281,7 @@ int main(int Argc, char** Argv)
 		Check("every switch has today's value and the step that builds it", bFilled, "32");
 		Check("every switch turned on by a tier, the tier itself, its own, another switch, review pictures, one at a time or nothing", bOnAt, "32");
 		// (a switch counted only with another names that other, a switch of the table; and one that is built counts only
-		// with a switch that is built too: -TheaterSeaDay='s two, the free eye's two; the swell's and the shore's five, unbuilt, with theirs)
+		// with a switch that is built too: -TheaterSeaDay='s two, the free eye's two; the swell's and the shore's five, unbuilt, with theirs; the finer ships' plating the twentieth)
 		int WithWrong = 0, WithRows = 0;
 		std::string WithWhich;
 		for (const Switch& One : All)
@@ -302,7 +302,7 @@ int main(int Argc, char** Argv)
 			WithWrong += bRight ? 0 : 1;
 			WithWhich = !bRight && WithWhich.empty() ? std::string(One.Name) + " " + OnAt : WithWhich;
 		}
-		Check("every switch counted only with another names a switch of the table, built whenever it is built", WithWrong == 0 && WithRows == 19,
+		Check("every switch counted only with another names a switch of the table, built whenever it is built", WithWrong == 0 && WithRows == 20,
 			std::to_string(WithRows) + " such rows" + (WithWhich.empty() ? "" : "; " + WithWhich));
 		int Collide = 0;
 		std::string Which;
