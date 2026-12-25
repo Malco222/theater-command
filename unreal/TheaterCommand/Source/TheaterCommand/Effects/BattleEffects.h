@@ -208,11 +208,12 @@ public:
 	double WoundFor(const FString& Size) const;
 	/** One of a ship's own openings that smoke comes out of (AIR-SCENE.md item 177; which of hers: Battle/ShipOpenings): its
 	 * place and the way it faces in the world, its size in metres; how thickly it smokes (0 to 1), how many seconds from now
-	 * it begins and how long it goes on; how far her side goes on up over it and how far what is above stands out past it. */
+	 * it begins and how long it goes on; how far her side goes on up over it and how far what is above stands out past it;
+	 * how many times as fast as the recipe has it does it climb (a whole ship open, not a room of hers). */
 	struct FHullMouth
 	{
 		FVector At = FVector::ZeroVector, Way = FVector::UpVector;
-		float Wide = 1.0f, High = 1.0f, Share = 1.0f, After = 0.0f, Seconds = 50.0f, Over = 0.0f, Out = 0.0f;
+		float Wide = 1.0f, High = 1.0f, Share = 1.0f, After = 0.0f, Seconds = 50.0f, Over = 0.0f, Out = 0.0f, Climbs = 1.0f;
 		bool bFire = true;
 	};
 	/** The recipe has hull_smoke (battle-fx-hullsmoke.json laid over it) and the smoke is filmed: else none of these draws. */
