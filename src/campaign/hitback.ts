@@ -37,6 +37,15 @@
 // attackAt of its own). The player's own country. Nothing follows the calendar or the record: the test is what
 // stands on the map that month.
 //
+// What it does to a war, measured on 25 December 2026 in whole wars between the computers (History's shape, the same
+// seeds without and with it). The whole world, 84 months, seeds 1 to 8: the Soviet general offensive against Germany
+// begins in month 25, 27, 27, 29, 33, 35, 37 and 46 without it, in 24, 24, 26, 26, 27, 28, 28 and 41 with it; the
+// longest spell in which the Red Army attacks nowhere is twelve months without it and seven with it. Germany falls in
+// all eight wars either way, in month 56.6 and 54.2 on the average, no more than chance; the Soviet Union in none.
+// The old chart of Europe alone, 60 months, seeds 1 to 12: Germany has fallen by month 60 in 3 wars without it and in
+// 11 with it, the Soviet Union in 2 and in none. So it takes back something of the edge Germany's staff had won over
+// Russia's; on the map the 3D game plays on the difference is small.
+//
 // Nothing here is read with the switch off, and nothing is written.
 
 import data from '../../data/campaign/hitback.json';
