@@ -437,6 +437,31 @@ namespace
 		const std::function<void(Battle&, int, double)> Hit = [](Battle& Kit, int F, double Now) { if (F % 25 == 0 && F < 100) { Kit.Shell(Now, Vec(F, 0.0, Deck), "how150", "town", true); } };
 		const std::function<void(Battle&, int, double)> Both = [&](Battle& Kit, int F, double Now) { if (F == 10) { Check(!Kit.Magazine(Now, Vec(), Ship(Big, Vec())), "without its rows the kit says that it drew nothing"); } Hit(Kit, F, Now); };
 		Check(Film(Base, 6.0, Eye, Hit) == Film(Base, 6.0, Eye, Both), "and every other piece is as it was, to the byte");
+
+		// (the sea along her sides: walls of spray where the columns of water are filmed, never inside her; else its ring)
+		auto Water = [&](bool bFilmed)
+		{
+			Battle Kit;
+			Begin(Kit, Sea, Vec(-2.0, 1.0, 0.0));
+			Kit.SetFilmWater(bFilmed);
+			const Battle::View From = Looking(Vec(0.0, 900.0, 60.0), Vec(0.0, 0.0, 30.0));
+			Kit.Draw(0.0, From);
+			Kit.Magazine(0.0, Vec(0.25 * Big, 0.0, 10.0), Ship(Big, Vec()));
+			return Pieces(Kit, 1.6, From);
+		};
+		int Walls = 0, Inside = 0, Low = 0;
+		double Highest = 0.0;
+		for (const Piece& One : Water(true))
+		{
+			if (One.Film != 5) { Low += One.At.Z < 6.0 && One.Film == 2; continue; }
+			++Walls;
+			Inside += std::fabs(One.At.Y) < 0.06 * Big;
+			Highest = std::max(Highest, One.At.Z + One.Tall);
+		}
+		int Columns = 0, Ring = 0;
+		for (const Piece& One : Water(false)) { Columns += One.Film == 5; Ring += One.At.Z < 6.0 && One.Film == 2; }
+		Check(Walls >= 10 && Inside == 0 && Highest > 0.08 * Big && Highest < 0.2 * Big, "the sea goes up along her sides in walls of spray", Say("%.0f of them, %.0f inside her, %.0f m the highest", Walls, Inside, Highest));
+		Check(Columns == 0 && Ring >= Low + 12, "and is the low ring it was where the columns are not filmed", Say("%.0f low pieces against %.0f, %.0f columns", Ring, Low, Columns));
 	}
 
 	// ---- and what is left of her ----
