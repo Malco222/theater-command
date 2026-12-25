@@ -19,7 +19,7 @@ mkdir -p "$OUT/obj"
 UNITS=(Battle/SeaDirector Battle/SeaGrand Battle/SeaDayCore Battle/SeaLive Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
   Battle/SeaFeed Battle/AirFeed Battle/FreeEye Battle/SeaFreeEyeGlue Battle/ConvoyLooksCore Battle/Fates Effects/TheaterFxCore Battle/SeaAboard)
 # (what the ships' models and their crews are read with, built with fewer questions asked: their own tests ask them)
-SHIPS=(Battle/ShipDecks Battle/ShipGunMounts Battle/ShipFineCore Battle/ShipPaintCore Battle/LandJson Battle/ShipCrewCore Battle/ShipCrewMen Battle/SeaSailors Battle/LandMen Battle/LandHands
+SHIPS=(Battle/ShipDecks Battle/ShipGunMounts Battle/ShipFineCore Battle/ShipPaintCore Battle/LandJson Battle/ShipCrewCore Battle/ShipCrewStations Battle/ShipCrewMen Battle/SeaSailors Battle/LandMen Battle/LandHands
   Battle/LandTeamGun Battle/LandKit Battle/LandFeed)
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
 printf '%s\n' "${UNITS[@]}" | xargs -P4 -I{} sh -c "nice -n 10 ${CXX:-g++} $FLAGS -ffunction-sections -I'$SRC' -c '$SRC/{}.cpp' -o '$OUT/obj/'\$(basename {}).o"

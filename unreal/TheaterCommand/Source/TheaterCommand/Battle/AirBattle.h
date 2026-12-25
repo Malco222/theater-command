@@ -1410,6 +1410,8 @@ private:
 	void PlayEffects();
 	void AimEye(double Real);
 	void PlaceTags();
+	/** (The row "flyCrewStations".) The gong rings on each ship the enemy's aircraft have come near. */
+	void CrewsToStations();
 	/** A one-shot at a world point, in a distance family of the mix; After: held that many real seconds; Cut: only the first seconds of the take. */
 	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take. */
 	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f);

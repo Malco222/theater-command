@@ -172,6 +172,8 @@ namespace ShipCrew
 		// (before the gong and on his way to his post: Plan::Gong)
 		int Berth = -1;       // where he is before it
 		size_t Stage = 0;     // how much of the way from there lies behind him
+		double Clears = -1.0;  // how long he has been on his way over what stands in it, seconds (below 0: he is not)
+		Place Took;           // where he began that
 		double Waits = 0.0;   // how long he has stood behind another, seconds
 		double AsideX = 0.0, AsideY = 0.0; // how far he has stepped out of another's way, metres
 		bool bBelow = false;  // (Away) he has not come up yet
@@ -314,6 +316,8 @@ namespace ShipCrew
 		void Rests(Man& M, double Dt);
 		/** On along the way from his berth to his post. True: he has come to it. */
 		bool Runs(Man& M, double Dt, double Slow, Move Gait);
+		/** The same over a wall, up onto a ledge or down off one, Left seconds of it. True: it lies behind him. */
+		bool Clears(Man& M, double& Left, double Slow, Move Gait);
 		/** Whether another who is on his way before him leaves him room: the share of his pace he can go, and what he steps aside. */
 		double Yields(const Man& M, double Heading, double& OutAside) const;
 		/** He is at his post from now on. */

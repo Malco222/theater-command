@@ -43,6 +43,7 @@ namespace
 	constexpr float Knee = 0.42f, Chest = 1.65f, Head = 1.75f; // what has to be free over the floor beside him and over him
 	constexpr float VaultMost = 1.35f; // the highest thing he climbs over without a ladder
 	constexpr float LadderMost = 6.0f;
+	constexpr float HangsMost = 4.4f;  // the longest that has no wall behind it
 	constexpr float Far = 115.f;       // the longest way, in metres run
 
 	std::vector<uint8_t> Whole(const std::string& Path)
@@ -281,6 +282,13 @@ namespace
 		std::vector<uint8_t> Shy; // 1 the last step before an edge, 2 where men are
 		std::vector<uint8_t> Thin; // 1 where he has to turn his shoulders
 		std::vector<std::vector<int>> Links; // by node, into Ways
+		std::vector<uint8_t> Perch;          // by node: too narrow to run on
+		struct Tube
+		{
+			Place At;                         // its mouth
+			double X = 0.0, Y = 0.0;          // which way it looks
+		};
+		std::vector<Tube> Tubes;              // her torpedoes on deck, which nobody runs over
 		std::vector<Link> Ways;
 		std::vector<Rungs> Found;
 		std::vector<Door> Doors;
@@ -331,6 +339,18 @@ namespace
 			return true;
 		}
 
+		/** Whether that is the top of a torpedo tube, or of what stands on it. */
+		bool OnTube(int C, float Height) const
+		{
+			const Place P = All.Middle(C);
+			for (const Tube& T : Tubes)
+			{
+				const double X = P.X - T.At.X, Y = P.Y - T.At.Y, Along = X * T.X + Y * T.Y;
+				if (Along < 0.4 && Along > -9.0 && std::fabs(Y * T.X - X * T.Y) < 0.5 && Height > T.At.Z - 0.3 && Height < T.At.Z + 0.7) return true;
+			}
+			return false;
+		}
+
 		void LayFloor()
 		{
 			const size_t Many = All.Spans.size();
@@ -346,6 +366,7 @@ namespace
 					const float T = Here[K].second;
 					if (!Turns.Free(static_cast<int>(C), T - 0.08f, T + 0.02f)) continue;
 					if (T < 0.8f || (K + 1 < Here.size() && Here[K + 1].first < T + Head)) continue;
+					if (OnTube(static_cast<int>(C), T)) continue;
 					if (All.Firm(static_cast<int>(C), T) < 3.4f) continue;
 					bool bRoom = true;
 					for (const int N : { static_cast<int>(C) - 1, static_cast<int>(C) + 1, static_cast<int>(C) - All.Nx, static_cast<int>(C) + All.Nx }) bRoom = bRoom && All.Free(N, T + Knee, T + Chest);
@@ -368,6 +389,23 @@ namespace
 					if (E.first < 40 || E.second < Most) continue;
 					Most = E.second;
 					FlightAt = static_cast<float>(E.first) / 5.f;
+				}
+			}
+			// (a torpedo tube, a pipe, the top of a wall: no broader than a man's foot is long, and lower on both sides of it)
+			Perch.assign(Z.size(), 0);
+			for (size_t N = 0; N < Z.size(); ++N)
+			{
+				for (const int Way : { 1, All.Nx, All.Nx + 1, All.Nx - 1 })
+				{
+					auto Low = [&](int Side)
+					{
+						for (int K = 1; K <= 2; ++K)
+						{
+							if (NodeAt(Col[N] + Side * Way * K, Z[N], 0.06f) < 0 && All.Free(Col[N] + Side * Way * K, Z[N] - 0.05f, Z[N] + 0.4f)) return true;
+						}
+						return false;
+					};
+					if (Low(1) && Low(-1)) Perch[N] = 1;
 				}
 			}
 			// (an edge without a rail: nobody runs right along it)
@@ -398,9 +436,9 @@ namespace
 				const float Za = Z[static_cast<size_t>(A)];
 				for (int W = 0; W < 4; ++W)
 				{
-					// (floor beside him that way: then this is no place to climb)
-					if (NodeAt(C + Side[W], Za, Steps) >= 0) continue;
-					bool bVault = false, bLadder = false;
+					// (floor beside him that way: then there is nothing to climb but what juts out over it)
+					const bool bFloor = NodeAt(C + Side[W], Za, Steps) >= 0;
+					bool bVault = bFloor, bLadder = false;
 					for (int K = 2; K <= 5; ++K)
 					{
 						const int I2 = I + (W < 2 ? Side[W] * K : 0), J2 = J + (W == 2 ? K : W == 3 ? -K : 0);
@@ -426,12 +464,13 @@ namespace
 								continue;
 							}
 							if (K > 4) continue;
-							// (air over his head all the way up, and a wall before him to fix it to)
+							// (air over his head all the way up, and a wall before him to fix it to; or a short one that stands on the
+							// deck and holds on to the edge above, as they do under a tub that juts out)
 							if (!All.Free(C, Za + 0.1f, Over + Head)) continue;
 							const float Wall = std::max(All.Filled(C + Side[W], Za + 0.3f, Zb), All.Filled(C + Side[W] * 2, Za + 0.3f, Zb)) / (Rise - 0.3f);
-							if (Wall < 0.35f) continue;
+							if (Wall < 0.35f && Rise > HangsMost) continue;
 							bLadder = true;
-							Join(A, B, Over, 3.f + 2.7f * (Over - Za) + 2.f * (Over - Zb) + 8.f * (1.f - std::min(1.f, Wall)), -1, static_cast<int>(Ways.size()));
+							Join(A, B, Over, 3.f + 2.7f * (Over - Za) + 2.f * (Over - Zb) + 8.f * (1.f - std::min(1.f, Wall)) + (Wall < 0.35f ? 6.f : 0.f), -1, static_cast<int>(Ways.size()));
 						}
 					}
 				}
@@ -527,13 +566,14 @@ namespace
 					// goes against the stream)
 					const bool bAgainst = std::fabs(Y) > 1.0 && Di[K] != 0 && (Di[K] < 0) != (Y > 0.0);
 					const float Rise = std::fabs(Z[static_cast<size_t>(N)] - H);
-					const float Step = (K < 4 ? 0.2f : 0.2828f) * Mine * (bAgainst ? 1.7f : 1.f) * (Shy[static_cast<size_t>(N)] == 0 ? 1.f : Shy[static_cast<size_t>(N)] == 1 ? 1.6f : 4.f) * (Thin[static_cast<size_t>(N)] ? 2.6f : 1.f) + 1.5f * (Rise > 0.05f ? Rise : 0.f);
+					const float Step = (K < 4 ? 0.2f : 0.2828f) * Mine * (bAgainst ? 1.7f : 1.f) * (Shy[static_cast<size_t>(N)] == 0 ? 1.f : Shy[static_cast<size_t>(N)] == 1 ? 1.6f : 4.f) * (Thin[static_cast<size_t>(N)] ? 2.6f : 1.f) * (Perch[static_cast<size_t>(N)] ? 12.f : 1.f) + 1.5f * (Rise > 0.05f ? Rise : 0.f);
 					Reach(N, Here, E.first + Step, -1);
 				}
 				for (const int K : Links[static_cast<size_t>(Here)])
 				{
 					const Link& L = Ways[static_cast<size_t>(K)];
-					Reach(L.A == Here ? L.B : L.A, Here, E.first + L.Cost + (L.Thought >= 0 && !Used[static_cast<size_t>(K)] ? 32.f : 0.f), K);
+					const bool bPerch = Perch[static_cast<size_t>(L.A)] || Perch[static_cast<size_t>(L.B)];
+					Reach(L.A == Here ? L.B : L.A, Here, E.first + L.Cost + (L.Thought >= 0 && !Used[static_cast<size_t>(K)] ? 32.f : 0.f) + (bPerch ? 24.f : 0.f), K);
 				}
 			}
 		}
@@ -549,7 +589,7 @@ namespace
 			{
 				const double W = static_cast<double>(K) / Many;
 				const int N = NodeAt(All.At(P.X + (Q.X - P.X) * W, P.Y + (Q.Y - P.Y) * W), static_cast<float>(P.Z + (Q.Z - P.Z) * W), 0.09f);
-				if (N < 0 || (bShy && (Shy[static_cast<size_t>(N)] == 2 || Thin[static_cast<size_t>(N)]))) return false;
+				if (N < 0 || (bShy && (Shy[static_cast<size_t>(N)] == 2 || Thin[static_cast<size_t>(N)] || Perch[static_cast<size_t>(N)]))) return false;
 			}
 			return true;
 		}
@@ -638,6 +678,32 @@ namespace
 		return Most;
 	}
 
+	/** The way a rung or a tread lies: that across which it is narrowest (a tread's longest way is from corner to corner of it). */
+	double Lies(const Piece& P, double& OutX, double& OutY, double& OutAcross)
+	{
+		double Long = 0.0;
+		OutAcross = 1.0e9;
+		for (int A = 0; A < 90; ++A)
+		{
+			const double X = std::cos(A * 0.0349066), Y = std::sin(A * 0.0349066);
+			double Least = 1.0e9, Most = -1.0e9, From = 1.0e9, To = -1.0e9;
+			for (const Place& V : P.At)
+			{
+				const double Along = V.X * X + V.Y * Y, Over = V.Y * X - V.X * Y;
+				Least = std::min(Least, Over);
+				Most = std::max(Most, Over);
+				From = std::min(From, Along);
+				To = std::max(To, Along);
+			}
+			if (Most - Least >= OutAcross) continue;
+			OutAcross = Most - Least;
+			Long = To - From;
+			OutX = X;
+			OutY = Y;
+		}
+		return Long;
+	}
+
 	/** Ladders and stairs: rungs and treads one over another, all as long and as far apart. */
 	void FindLadders(const std::vector<Piece>& Pieces, std::vector<Rungs>& Out)
 	{
@@ -653,12 +719,9 @@ namespace
 		{
 			if (P.Most.Z - P.Least.Z > 0.07 || P.At.size() > 200 || std::hypot(P.Most.X - P.Least.X, P.Most.Y - P.Least.Y) > 0.95) continue;
 			Rung R;
-			R.Long = LongWay(P, R.X, R.Y);
-			if (R.Long < 0.26 || R.Long > 0.85) continue;
-			// (thin across)
-			double Wide = 0.0;
-			for (const Place& V : P.At) Wide = std::max(Wide, std::fabs(-(V.X - P.At[0].X) * R.Y + (V.Y - P.At[0].Y) * R.X));
-			if (Wide > 0.30) continue;
+			double Across = 0.0;
+			R.Long = Lies(P, R.X, R.Y, Across);
+			if (R.Long < 0.26 || R.Long > 0.85 || Across > 0.30 || Across > 0.7 * R.Long) continue;
 			R.Mid = { 0.5 * (P.Least.X + P.Most.X), 0.5 * (P.Least.Y + P.Most.Y), 0.5 * (P.Least.Z + P.Most.Z) };
 			All.push_back(R);
 		}
@@ -753,7 +816,6 @@ namespace
 	void LastSteps(const Ship& S, const ShipCrew::Post& P, std::vector<std::pair<int, float>>& Out)
 	{
 		Out.clear();
-		if (P.Group != 0) return; // (on a turret: she may have trained)
 		for (int Di = -9; Di <= 9; ++Di)
 		{
 			for (int Dj = -9; Dj <= 9; ++Dj)
@@ -764,7 +826,8 @@ namespace
 				{
 					const Place At = S.Of(N);
 					const double Off = std::hypot(At.X - P.At.X, At.Y - P.At.Y), Rise = P.At.Z - At.Z;
-					if (Off > 1.7 || Rise < -0.8 || Rise > 1.4) continue;
+					// (behind an open gun's shield, from the deck round it; up on a turret nobody climbs, she may have trained)
+					if (Off > 1.7 || Rise < -0.8 || Rise > (P.Group != 0 ? 0.6 : 1.4)) continue;
 					// (what of her, but for her guns, he has to get over)
 					float Over = static_cast<float>(std::max(At.Z, P.At.Z));
 					const int Many = std::max(1, static_cast<int>(Off / 0.1));
@@ -846,6 +909,22 @@ namespace
 		return Out;
 	}
 
+	/** Whether the men who walk about on her (Plan::Beats) come by so near: nobody sits in their way. */
+	bool WalkedBy(const ShipCrew::Plan& Her, const Place& P, double Near)
+	{
+		for (const auto& Way : Her.Beats)
+		{
+			for (size_t K = 1; K < Way.size(); ++K)
+			{
+				const Place &A = Way[K - 1], &B = Way[K];
+				const double X = B.X - A.X, Y = B.Y - A.Y, Long = X * X + Y * Y;
+				const double W = Long > 0.0 ? std::clamp(((P.X - A.X) * X + (P.Y - A.Y) * Y) / Long, 0.0, 1.0) : 0.0;
+				if (std::fabs(A.Z + (B.Z - A.Z) * W - P.Z) < 1.5 && std::hypot(A.X + X * W - P.X, A.Y + Y * W - P.Y) < Near) return true;
+			}
+		}
+		return false;
+	}
+
 	std::vector<Ring> RingsOf(const Ship& S)
 	{
 		std::vector<Ring> Out;
@@ -883,7 +962,7 @@ namespace
 			const int Side = Each.second.first;
 			const ShipCrew::RailPlace& R = S.Her.Rails[Side][Each.second.second];
 			const int N = S.NodeAt(S.All.At(R.At.X, R.At.Y), static_cast<float>(R.At.Z), 0.4f);
-			if (N < 0 || S.Flight(N) || !Away(R.At, 1.8, 6.0)) continue;
+			if (N < 0 || S.Flight(N) || !Away(R.At, 1.8, 6.0) || WalkedBy(S.Her, R.At, 0.62)) continue;
 			Ring G;
 			G.bRail = true;
 			const int Many = 1 + static_cast<int>(Own(static_cast<uint32_t>(Each.second.second), 92u) * 2.6);
@@ -891,7 +970,7 @@ namespace
 			{
 				const double Off = std::fabs(Next.At.X - R.At.X);
 				if (static_cast<int>(G.Seats.size()) >= Many) break;
-				if (Next.Row != 0 || !Next.bWire || Off > 1.5 || std::fabs(Next.At.Z - R.At.Z) > 0.3 || (!G.Seats.empty() && std::hypot(Next.At.X - G.Seats.back().At.X, Next.At.Y - G.Seats.back().At.Y) < 0.62) || !Away(Next.At, 1.4, 0.0)) continue;
+				if (Next.Row != 0 || !Next.bWire || Off > 1.5 || std::fabs(Next.At.Z - R.At.Z) > 0.3 || (!G.Seats.empty() && std::hypot(Next.At.X - G.Seats.back().At.X, Next.At.Y - G.Seats.back().At.Y) < 0.62) || !Away(Next.At, 1.4, 0.0) || WalkedBy(S.Her, Next.At, 0.62)) continue;
 				Berth B;
 				B.How = Berth::Is::Rail;
 				B.At = Next.At;
@@ -918,7 +997,7 @@ namespace
 			if (Rings > Wanted / 2 + 4) break;
 			const int N = Each.second;
 			const Place Mid = S.Of(N);
-			if (!S.Open(N, 1.15) || !Away(Mid, 2.4, 3.6)) continue;
+			if (!S.Open(N, 1.15) || !Away(Mid, 2.4, 3.6) || WalkedBy(S.Her, Mid, 1.6)) continue;
 			const uint32_t Seed = static_cast<uint32_t>(N);
 			const int Many = 3 + static_cast<int>(Own(Seed, 94u) * 2.4);
 			const bool bSit = Own(Seed, 95u) < 0.55;
@@ -1040,7 +1119,10 @@ namespace
 			if (L.bStairs)
 			{
 				const Rungs& R = S.Found[static_cast<size_t>(L.Ladder)];
-				const Place Foot { R.Foot.X, R.Foot.Y, Low.Z }, Top { R.Top.X, R.Top.Y, High.Z };
+				// (the line of her treads, on to the floor at either end of it)
+				const double Runs = 1.0 / (R.Top.Z - R.Foot.Z), Fx = (R.Top.X - R.Foot.X) * Runs, Fy = (R.Top.Y - R.Foot.Y) * Runs;
+				const Place Foot { R.Foot.X - Fx * (R.Foot.Z - Low.Z), R.Foot.Y - Fy * (R.Foot.Z - Low.Z), Low.Z };
+				const Place Top { R.Top.X + Fx * (High.Z - R.Top.Z), R.Top.Y + Fy * (High.Z - R.Top.Z), High.Z };
 				Out.push_back({ bUp ? Foot : Top, Stretch::Foot, -1 });
 				Out.push_back({ bUp ? Top : Foot, Stretch::Stairs, -1 });
 				Out.push_back({ B, Stretch::Foot, -1 });
@@ -1240,12 +1322,20 @@ namespace
 		for (const ShipCrew::Post& P : S.Her.Posts) Figures.emplace_back(P.FirstPoint, P.Points);
 		std::sort(Figures.begin(), Figures.end());
 		ShipFineCore::LeaveOut(Near, Figures);
-		std::vector<uint8_t> OfGun(Near.Points, 0);
+		std::vector<uint8_t> OfGun(Near.Points, 0); // (2: the round plate at the bottom of what turns, which is the floor of many a tub)
 		for (const ShipGunMounts::Mount& Of : Mounts.Mounts)
 		{
+			float Least = 1.0e9f;
+			for (const std::pair<uint32_t, uint32_t>& Each : Of.Turns)
+			{
+				for (uint32_t I = Each.first; I < Each.first + Each.second; ++I) Least = std::min(Least, Near.At[I * 3 + 2]);
+			}
 			for (const ShipGunMounts::Runs* R : { &Of.Turns, &Of.Lifts })
 			{
-				for (const std::pair<uint32_t, uint32_t>& Each : *R) std::fill_n(OfGun.begin() + Each.first, Each.second, uint8_t { 1 });
+				for (const std::pair<uint32_t, uint32_t>& Each : *R)
+				{
+					for (uint32_t I = Each.first; I < Each.first + Each.second; ++I) OfGun[I] = Near.At[I * 3 + 2] < Least + 0.25f ? 2 : 1;
+				}
 			}
 		}
 		auto Corner = [&Near](uint32_t I) { return Place { -static_cast<double>(Near.At[I * 3]), -static_cast<double>(Near.At[I * 3 + 1]), static_cast<double>(Near.At[I * 3 + 2]) }; };
@@ -1258,7 +1348,18 @@ namespace
 			if (std::max({ A.Z, B.Z, C.Z }) < 0.3) continue;
 			S.All.Add(A, B, C);
 			if (!OfGun[Near.Index[K]]) S.Fixed.Add(A, B, C);
-			if (OfGun[Near.Index[K]] || !OnHull(Near, K)) S.Turns.Add(A, B, C);
+			const bool bPlate = OfGun[Near.Index[K]] == 2 && OfGun[Near.Index[K + 1]] == 2 && OfGun[Near.Index[K + 2]] == 2;
+			if ((OfGun[Near.Index[K]] && !bPlate) || !OnHull(Near, K)) S.Turns.Add(A, B, C);
+		}
+		for (const LandJson::Json& Each : Told["sockets"].Items)
+		{
+			if (Each["name"].Str().rfind("torpedo.tubes.", 0) != 0) continue;
+			Ship::Tube T;
+			T.At = { Each["at"].At(0).Num(), Each["at"].At(1).Num(), Each["at"].At(2).Num() };
+			const double X = Each["facing"].At(0).Num(), Y = Each["facing"].At(1).Num(), Long = std::max(1.0e-6, std::hypot(X, Y));
+			T.X = X / Long;
+			T.Y = Y / Long;
+			S.Tubes.push_back(T);
 		}
 		S.All.Settle();
 		S.Fixed.Settle();
@@ -1335,6 +1436,8 @@ namespace
 		// Where men sit, stand and lean, and what it costs each to come from there.
 		std::vector<Ring> Rings = RingsOf(S);
 		std::vector<Man> Men(S.Her.Posts.size());
+		std::vector<uint8_t> Walked(S.Z.size(), 0);
+		for (size_t N = 0; N < S.Z.size(); ++N) Walked[N] = WalkedBy(S.Her, S.Of(static_cast<int>(N)), 0.62) ? 1 : 0;
 		for (size_t K = 0; K < S.Her.Posts.size(); ++K)
 		{
 			if (Goals[K].empty()) continue;
@@ -1373,7 +1476,7 @@ namespace
 				for (size_t N = 0; N < S.Z.size(); ++N)
 				{
 					const float Cost = Down.Cost[N];
-					if (Cost < (Pass == 0 ? 3.f : 2.f) || Cost > 18.f || S.Shy[N] > Pass || !S.Open(static_cast<int>(N), Pass == 0 ? 0.45 : 0.2) || S.All.Firm(S.Col[N], S.Z[N]) < 6.f) continue;
+					if (Cost < (Pass == 0 ? 3.f : 2.f) || Cost > 18.f || Walked[N] != 0 || S.Shy[N] > Pass || !S.Open(static_cast<int>(N), Pass == 0 ? 0.45 : 0.2) || S.All.Firm(S.Col[N], S.Z[N]) < 6.f) continue;
 					++Seen;
 					if (Own(Seed + 5u, static_cast<uint32_t>(Seen)) * Seen < 1.0) M.Alone = static_cast<int>(N);
 				}

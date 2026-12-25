@@ -510,6 +510,9 @@ private:
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
 	bool bDeckCrew = false;
+	/** And their battle stations (-TheaterSeaCrewStations=1, only with bDeckCrew; Battle/ShipCrewStations.h): as the battle opens
+	 * only the watch is at its posts, and when the gong rings the others run to theirs. Off: all are there from the start. */
+	bool bCrewStations = false;
 	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
 	TSet<int32> CrewsLeaving;
 	double CrewsToldAt = -1.0;

@@ -393,9 +393,17 @@ public:
 	 * figures, who duck when she is struck, fight her fires, and leave her over her high side when she is lost. Off as it comes.
 	 * Said once SetFineShips has been, before the ships are laid. bAir: an air battle's, where nobody else shows her men in the
 	 * water (they jump and swim of themselves) nor at a merchant's deck gun. bWhites: summer in warm water. bAtOnce: all made
-	 * in the frame that first asks for it (a picture run).
+	 * in the frame that first asks for it (a picture run). bStations: battle stations (the rows "crewstations" and
+	 * "flyCrewStations"; Battle/ShipCrewStations): only the watch is at its posts, the rest are off duty about her decks or below,
+	 * until CrewStations says the gong rings.
 	 */
-	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce);
+	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce, bool bStations = false);
+	/** The gong rings on ship Id: her men run to their posts. INDEX_NONE: on all of them, those laid later too. Said as often as
+	 * one likes, heard once. Without bStations nothing. */
+	void CrewStations(int32 Id, double Now);
+	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
+	 * them. False: not known. */
+	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
 	/** What the film camera needs of a ship to stand among her men (Battle/SeaAboard.h): where her decks stand, her men's posts and
@@ -560,7 +568,7 @@ private:
 		// Where her decks stand (DecksOf), once asked: shared by every ship drawn with her model.
 		mutable TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks;
 		// Her living crew (SetCrews): whether she has one, until when her light guns fire, and whether a fire burns on her.
-		bool bCrew = false, bCrewFire = false;
+		bool bCrew = false, bCrewFire = false, bCrewRung = false;
 		double CrewFiresUntil = -1.0;
 	};
 
@@ -646,6 +654,20 @@ private:
 	/** The living crews (SetCrews; Battle/AirStageCrew.cpp), and what they are drawn with. None by default. */
 	TSharedPtr<FShipCrews> Crews;
 	bool bCrewsOfAir = false;
+	/** (SetCrews with bStations.) When the gong rang on every ship, by the crews' own clock; none yet: below 0. */
+	bool bCrewStations = false;
+	double CrewsRungAt = -1.0;
+	/** The crews' own clock (CrewClock): how far it lies behind the battle's, whether it still falls back, and when it was last
+	 * read. */
+	double CrewsBehind = 0.0, CrewsReadAt = -1.0;
+	bool bCrewsEase = false;
+	uint64 CrewsFrame = 0;
+	/** What time it is for them. A battle's quiet minutes, before anyone has fired, run at many times their pace and leap at a
+	 * film's cuts; ships can be seen so, men running to their guns cannot. So until the first shot no more goes by for them than
+	 * for whoever watches; from then on as much as for the battle. Only with bStations. */
+	double CrewClock(double Now);
+	/** Somebody fires or is struck: the quiet is over. */
+	void CrewsFight() { bCrewsEase = false; }
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> CrewKept;
 	/** (LayFine.) A ship just laid gets her crew, and her model's still figures are left out. */
