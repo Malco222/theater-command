@@ -8,14 +8,14 @@ close
 look-at	London near
 # 005: Kent: its airfield is on dry land, whole; no grey sheet out over the Channel
 look-at	Kent near
-# 006: Rome: no slab of paving or street over the surf; the houses end where the sand does; the airfields north of it lie on top of
+# 006: Rome: no slab of paving or street over the surf; the houses end where the sand does; any course line at sea is a row of fine dashes, not bars; the airfields north of it lie on top of
 # the hills' ground and are not half inside a slope
 look-at	Rome near
 # 007: the same from the height he plays at: the airfields and shipyards easy to find, no name or number tag hidden by one
 look-at	Rome middle
 # 008: the German coast: shipyards at the water, no ship's hull on dry ground
 look-at	Hamburg near
-# 009: Montevideo and Maldonado: no house in the sea
+# 009: Montevideo and Maldonado: no house in the sea, no ship on the sand; the quays lie along their shore
 look-at	Montevideo near
 # 010-011: ten seconds each of moving and zooming, for the frame rate: at working height and close
 pan-zoom	London middle
@@ -32,3 +32,11 @@ look-at	Kent middle
 look-at	Dolores middle
 # 016: the head of the River Plate: the Uruguay runs down the middle of its own estuary, no second blue line on the dry land beside it
 look-at	Gualeguaychu near
+# 017: the Baltic from high up: each flag flies close over its own army: Latvia's over Latvia, not over Tallinn, Lithuania's over Lithuania,
+# not over Riga. The flags are as large as ever and none hides its own army's town entirely
+look-at	Riga far
+# 018: Naples: the quay lies along the shore with its sheds on land behind it, its ships afloat beside it, none across the beach; the course
+# lines off the coast are fine dashes
+look-at	Naples near
+# 019: the same sea from high up: the course lines are as easy to find as before
+look-at	Naples far

@@ -28,6 +28,18 @@ bool ACampaignMapActor::RiverMouthsWanted()
 	return CVarRiverMouths.GetValueOnGameThread() != 0;
 }
 
+void ACampaignMapActor::BoxLands() const
+{
+	if (LandBoxes.Num() != Data.Land.Num())
+	{
+		LandBoxes.Reset(Data.Land.Num());
+		for (const TArray<FVector2D>& Ring : Data.Land)
+		{
+			LandBoxes.Add(BoxOf(Ring));
+		}
+	}
+}
+
 bool ACampaignMapActor::ChartSeaAt(const FVector2D& At) const
 {
 	if (Data.FindRegionAt(At.X, At.Y) != INDEX_NONE)
@@ -37,14 +49,7 @@ bool ACampaignMapActor::ChartSeaAt(const FVector2D& At) const
 	if (Data.IsCharted(At.X, At.Y))
 	{
 		// (a thousand lands: each is asked only where its box holds the place)
-		if (LandBoxes.Num() != Data.Land.Num())
-		{
-			LandBoxes.Reset(Data.Land.Num());
-			for (const TArray<FVector2D>& Ring : Data.Land)
-			{
-				LandBoxes.Add(BoxOf(Ring));
-			}
-		}
+		BoxLands();
 		for (int32 Ring = 0; Ring < Data.Land.Num(); ++Ring)
 		{
 			if (LandBoxes[Ring].IsInside(At) && FCampaignMapData::PointInRing(Data.Land[Ring], At.X, At.Y))

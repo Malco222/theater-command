@@ -27,6 +27,6 @@ with open(sys.argv[2], "w") as out:
     for r in json.load(open(sys.argv[1]))["regions"]:
         flags = r["flags"]
         middle = max((area_middle(poly[0]) for poly in r["polys"]), key=lambda each: each[0])[1]
-        out.write(f"T {r['id']} {r['fac']} {r['vp']} {int(bool(flags.get('port')))} {int(bool(flags.get('oil')))} {int('cap' in flags)} {int(r['terrain'] == 'urban')} {r['x']} {r['y']} {middle[0]} {middle[1]} {reach(r):.2f} {len(r['nb'])} {' '.join(map(str, r['nb']))} {r['name']}\n")
+        out.write(f"T {r['id']} {r['fac']} {r['vp']} {int(bool(flags.get('port')))} {int(bool(flags.get('oil')))} {int('cap' in flags)} {int(r['terrain'] == 'urban')} {r['x']} {r['y']} {middle[0]} {middle[1]} {reach(r):.2f} {len(r['nb'])} {' '.join(map(str, r['nb']))} {r['owner']} {r['name']}\n")
         for poly in r["polys"]:
             out.write(f"R {r['id']} " + " ".join(f"{p[0]} {p[1]}" for p in poly[0]) + "\n")
