@@ -108,8 +108,9 @@ private:
 		void Reset();
 		bool IsEmpty() const { return Triangles.Num() == 0; }
 		int32 Add(const FVector& At, const FColor& Paint);
-		/** A flat piece of added light facing the eye (or the sky): its middle, half across, half along. */
-		void Flat(const FVector& Mid, const FVector& AcrossBy, const FVector& AlongBy, const FColor& Paint);
+		/** A round piece of added light facing the eye (or the sky): its middle, half across, half along; its paint at the
+		 * middle, falling away to nothing at its rim. */
+		void Disc(const FVector& Mid, const FVector& AcrossBy, const FVector& AlongBy, const FColor& Paint);
 	};
 
 	void LayBeams(const FVector& EyeAt);
