@@ -618,7 +618,8 @@ namespace AirFeed
 		Show.TargetR = S.TargetR;
 		Show.Year = S.Year;
 		Show.Month = S.Month + 1; // (the place's month counts from 0, as the rules' calendar does)
-		Show.TrailM = S.TrailM;
+		Show.TrailM = S.High.TrailFrom(S.TrailM);
+		Show.TrailWholeM = S.High.TrailWhole();
 		Show.bNight = S.bNight; // (a bomber stream by night flies no tight box: Show::SetTightBox)
 		for (const auto& Pair : S.Guns)
 		{
@@ -632,10 +633,20 @@ namespace AirFeed
 		if (S.PlaceKind == "ground" && S.Marks.Has()) Show.SetMarks(S.Marks);
 	}
 
-	void RaiseTo(Sky& S, bool bOn)
+	void RaiseTo(Sky& S, bool bOn, AirHeights::Level Asked)
 	{
+		S.High = AirHeights::Raise();
+		if (!bOn) return;
 		const auto Bomber = S.Models.find(S.AttNat + ":bmr");
-		S.High = bOn ? AirHeights::For(S.PlaceKind, S.bNight, Bomber != S.Models.end() ? Bomber->second : std::string()) : AirHeights::Raise();
+		S.High = AirHeights::For(S.PlaceKind, S.bNight, Bomber != S.Models.end() ? Bomber->second : std::string(), S.TrailM,
+			AirHeights::NumberOf(S.Title + "|" + S.Date + "|" + S.PlaceName), Asked);
+	}
+
+	/** A group's height drawn, of the battle's own, and its high squadrons' (a mixed raid's level bombers). */
+	static void Lift(const Sky& S, AirShow::Group& G)
+	{
+		G.Alt = S.High.Of(G.Alt);
+		if (G.Side == 0 && !G.bFighter && G.Strike != "dive" && G.Strike != "torpedo") G.StepUp = S.High.StepUp;
 	}
 
 	void RaiseViews(const Sky& S, std::vector<Frame>& Views)
@@ -645,7 +656,7 @@ namespace AirFeed
 		{
 			// (a group with a height of its own to be drawn at keeps it, as ReadView does)
 			for (AirShow::Group& G : F.Groups)
-				if (G.Alt == G.CountAlt) G.Alt = S.High.Of(G.Alt);
+				if (G.Alt == G.CountAlt) Lift(S, G);
 			for (AirShow::Event& E : F.Events) E.Alt = S.High.Of(E.Alt);
 		}
 	}
@@ -751,7 +762,8 @@ namespace AirFeed
 			G.Y = U["y"].Num();
 			// (the height drawn: the battle's drawAlt where it gives one, else its own band; the band kept as CountAlt)
 			G.CountAlt = X["alt"].Num(X["drawAlt"].Num(0.0));
-			G.Alt = X["drawAlt"].IsNumber() ? X["drawAlt"].Num(G.CountAlt) : S.High.Of(G.CountAlt);
+			G.Alt = X["drawAlt"].Num(G.CountAlt);
+			if (S.High.Is() && !X["drawAlt"].IsNumber()) Lift(S, G);
 			G.Face = U["face"].Num();
 			G.W = U["w"].Num(400.0);
 			G.D = U["d"].Num(300.0);
