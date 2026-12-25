@@ -2,6 +2,7 @@
 
 #include "Battle/FreeEye.h"
 #include "Battle/SeaAdmiral.h"
+#include "Battle/SeaDeckEye.h"
 #include "Battle/SeaFreeEyeGlue.h"
 #include "Battle/SeaShow.h"
 
@@ -16,11 +17,21 @@
  * Like a cameraman on a boat that keeps pace with the ships: left alone he keeps what he looks at in the picture, at every
  * speed of the battle, and he never lets his boat be run down.
  *
+ * The wheel stops ArmNear from what he looks at. Where that is a ship with a living crew, turned on it brings him alongside
+ * her, among her men (Battle/SeaDeckEye), until he turns it back, is sent elsewhere, or she is no place to be beside.
+ *
  * Plain C++, no engine: Tools/sea_live flies it through whole battles. Axes as FreeEye's: X east, Y north, Z up, metres.
  */
 namespace SeaLiveEye
 {
 	using FreeEye::Vec;
+
+	/** The ships he may go alongside: what her model gives by a ship's key, null for one without a living crew. */
+	struct Decks
+	{
+		const SeaDeckEye::Shape* (*Of)(const void* Context, int Key) = nullptr;
+		const void* Context = nullptr;
+	};
 
 	/** What the scene gives it each frame. */
 	struct Seen
@@ -28,6 +39,7 @@ namespace SeaLiveEye
 		/** The ships as drawn this frame, and which leads a piece. */
 		const SeaShow::Show* Show = nullptr;
 		const SeaFreeEye::Lengths* Long = nullptr;
+		Decks Beside;
 		/** His side: 0 the attacker, 1 the defender. */
 		int MySide = 0;
 		double RealDt = 0.0;
@@ -54,13 +66,16 @@ namespace SeaLiveEye
 	struct Hulls : FreeEye::World
 	{
 		const FreeEye::World* Sea = nullptr;
-		double Floor(double X, double Y) const override;
+		double Floor(double X, double Y) const override { return FloorBut(X, Y, -1); }
+		/** The same without one ship (her key). */
+		double FloorBut(double X, double Y, int Key) const;
 		void Take(const Seen& In);
 
 	private:
 		struct Hull
 		{
 			double X, Y, S, C, Half, Side, High;
+			int Key;
 		};
 		std::vector<Hull> All;
 	};
@@ -90,13 +105,21 @@ namespace SeaLiveEye
 		/** It looks (or is on its way to look) from deck height. */
 		bool IsLow() const;
 		const FreeEye::Eye& Core() const { return Free; }
+		/** The ship he is alongside of (her key), -1 none, and how he stands there. */
+		int Alongside() const { return DeckShip; }
+		const SeaDeckEye::View& Deck() const { return Beside; }
+		/** On the way there, or back from there. */
+		bool Swinging() const { return SwayEye.On(); }
 
 		/** The opening's shot: how long it stands low, then how long it takes to rise, real seconds. */
 		static constexpr double CraneHold = 2.6, CraneFor = 8.0;
 		/** The view over the fleet: tilt, degrees, and the boom, metres. */
 		static constexpr double FleetTilt = 13.0, FleetArm = 2100.0;
-		/** The nearest he can bring it to what he looks at, metres: a destroyer's bridge fills the picture from there. */
+		/** The nearest he can bring it to what he looks at, metres: a destroyer's bridge fills the picture from there. From
+		 * there on, where he looks at a ship with a living crew, the wheel brings him alongside her. */
 		static constexpr double ArmNear = 40.0;
+		/** And off her again: how far off he then stands. */
+		static constexpr double ArmOff = 60.0;
 
 	private:
 		/** A way from where the view is to where it is to come to rest, starting as fast as it goes now: smooth in place,
@@ -124,6 +147,26 @@ namespace SeaLiveEye
 		void Follow(const Seen& In, SeaAdmiral::Desk& Desk, FreeEye::Input& Feed);
 		void Low(const Seen& In, int Piece);
 		void Crane(double Dt);
+		/** Her shape, where she is a ship to be alongside of: a living crew, in sight, not listing far, not dived, no haste. */
+		const SeaDeckEye::Shape* ShapeOf(const Seen& In, const SeaShow::ShipOut* Ship) const;
+		/** The ship under what he looks at, or else in the middle of his picture (null: he looks at the sea). */
+		const SeaShow::ShipOut* LookedAt(const Seen& In) const;
+		/** The wheel turned on past the nearest: alongside. */
+		bool TurnsNearer(const Seen& In, const FreeEye::Input& Feed);
+		void GoAlongside(const Seen& In, SeaAdmiral::Desk& Desk, const SeaShow::ShipOut& Ship, const SeaDeckEye::Shape& Shape);
+		/** Off her: his own view again, some way off the place he looked at, by a cut or swung out to it. */
+		void LeaveDeck(const Seen& In, bool bCut);
+		/** One frame alongside. False: he has left her, and his own view goes on. */
+		bool DeckFrame(const Seen& In, const FreeEye::Input& Feed, double Dt, Shot& Out);
+		/** The picture on its way from one of the two views to the other: what it is still off the new one is added, and
+		 * the eye kept out of the ship it swings beside. */
+		void Sway(const Seen& In, double Dt, Shot& Out);
+		/** The picture's way over to the new view's (Eye, Look; Drift, the ship's own speed, which both have), so long in
+		 * seconds: or a cut, as a film would, where that is far or a ship lies in it. */
+		void SwayTo(const SeaDeckEye::Lying& Lies, const SeaDeckEye::Shape& Shape, const Vec& Eye, const Vec& Look, const Vec& Drift, double Over);
+		static constexpr double SwayMost = 170.0;
+		/** The picture as it goes out: the cut that is owed, the sway, the lens (Want, degrees across), and kept as the last. */
+		Shot Taken(const Seen& In, double Want, double Dt, Shot Out);
 		const SeaShow::ShipOut* Lead(const Seen& In, int Piece) const;
 		double LongOf(const Seen& In, const SeaShow::ShipOut& Ship) const;
 		/** The way (radians) from a place to the ships of the other side he has found, the near ones counting most. */
@@ -161,5 +204,18 @@ namespace SeaLiveEye
 		 * between (the tilt and the zoom it comes down to). */
 		double DownTilt = 0.0, DownZoom = 0.0;
 		bool bDown = false;
+		/** Alongside a ship: which (her key, -1 none), and the view there; how far the wheel has been turned on at the nearest. */
+		SeaDeckEye::View Beside;
+		int DeckShip = -1;
+		double TurnedOn = 0.0;
+		/** From the one view to the other: what the picture is still off the new one (its eye, what it looks at), and the ship
+		 * it swings beside. */
+		Curve SwayEye, SwayLook;
+		int SwayShip = -1;
+		/** This frame's step, real seconds. */
+		double FrameDt = 0.0;
+		/** The last picture, and how fast it went (metres a second), good or not (a cut, the first). */
+		Vec LastEye, LastLook, SpeedEye, SpeedLook;
+		bool bLast = false;
 	};
 }

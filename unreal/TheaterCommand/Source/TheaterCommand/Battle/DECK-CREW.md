@@ -19,6 +19,8 @@ The ship modeller stood 8 to 328 figures on every finer ship (4,285 on the 44), 
 
 **Near the eye.** The men who stand tallest in the picture are drawn in real cloth: a draped jumper and trousers, a sewn life jacket of their navy's kind with its tapes, a hat or a helmet, and one of eight faces with skin, brows and hair. It is what the ground battle's soldiers near the camera wear (`LAND-CLOTH.md`'s ink and file), made for six navies by `Tools/battle_units/cloth_men/sailors.py`. From about 25 to 40 m on by the lens a man is under 50 points tall and drawn as before; no difference shows there. Loose sleeves and a life jacket are thicker than the plain body, so in every move but sitting, climbing and swimming the arms stand a little out from the sides (`ShipCrewMen.cpp`, `ArmsOut`), for the plain men too: the one changes to the other without a jump. What a man holds (a clip, a hose's nozzle, glasses) stays the plain body's. While a navy's file is still being read, or if it or its ink is missing, her men stay plain and the log says so.
 
+**His own camera.** In a sea battle he commands, the wheel stopped 40 m from what he looks at, where a man is some 75 points tall and has no face. Turned on there while he looks at a ship with a living crew, it now brings him alongside her (`SeaDeckEye`, `SeaLiveEye::Keeper`): like a cameraman in a boat that keeps station on her, 20 m off to begin with, 7 m at the nearest, where a man is a third to two thirds of the picture tall. He looks along her deck from a slant, not square at her plating, and a wall round everything of hers, smooth enough to slide along, keeps him a metre off her. The page for his hands is `SEA-LIVE.md`.
+
 At sea the men in the water are the show's as before (`SeaShow::Show::Men`). The crew only says which of its men each jumper is, so the one at the rail and the one who falls are the same; for his first 0.6 seconds the jumper is eased from where that man stood. In the air battles nobody else shows them, and the crew's men jump and swim of themselves.
 
 Each man who goes in throws up a splash where he is near enough for it to show (7 points of the picture tall): a filmed column of water as a shell's is, but 1.1 to 1.9 m high, the row `man_over` of `Content/Effects/battle-fx-crew.json`. Only with the filmed columns on (row `splashfilm`); painted in pieces so small they are white ghosts, so without the film there is none. In the wind a column of that height would lie down flat, so the kit reads one more number, `lean`, how much of the wind a filmed column takes (0.12 here; every other row as before).
@@ -38,6 +40,7 @@ All of it is looks. Which ship is struck or lost, and how many men are in the wa
 | `Content/Models/Soldiers/Cloth/soldier_<NAVY>_sailor.json`, `T_Cloth_<NAVY>_sailor_*` | The dressed sailor and his pictures. The pictures come in only when their ink is made again: `TC_REBUILD=M_LandCloth`. |
 | `ShipCrew` | The drawing: one pose picture a body and size, instanced meshes on `M_LandCrowd`, hoses and ropes as rods, a hose's water as many thin ones: threads that part, lumps and drops (`ShipCrew::Stream`). |
 | `AirStageCrew.cpp` | The stage's side: each ship's lie, strikes and loss told to her crew. `Hit`, `Sink`, `Advance` and `LayFine` call it. |
+| `SeaDeckEye` | The camera beside a deck: what a model gives for it (`ShapeOf`: her wall, her rail, where her men stand) and the view (no engine). `AAirStage::BesideShip` hands the shapes to the scene. |
 | `ShipFineCore::LeaveOut` | The still figures taken out of a near form. |
 | `SeaBattle` `TellCrews`, `FromTheRail` | The show's leaving ships told to the crews, its jumpers begun at the rail, and their splashes. |
 
@@ -55,17 +58,20 @@ In the cloud, one frame of some fifteen ships before the eye takes 0.07 to 0.18 
 
 `Tools/ship_crew/run.sh`, both compilers and the address checker: the crew files against the ships, every man of all 44 ships through a battle (on a deck, no leaps, no man stuck), that the loaders at the gun that fires work and the others wait, the picking of who is drawn, every navy's dressed sailor in every pose against the plain one (no farther out than 0.2 m) and who is drawn so in a crowd of 140, and the show's jumpers leaving by the side the crew gathers at. `Tools/ship_fine/run.sh` holds the leaving out of the figures. Not held anywhere in the cloud: `ShipCrew.cpp`, `ShipCrewDress.cpp`, `StraightMesh.cpp`, `AirStageCrew.cpp` and the scenes' calls, which need Unreal.
 
+`deck_eye_test.cpp` (in the same run) flies the camera beside every one of the 44 ships while she rolls and turns and his hands are thrown about: never nearer to her than its wall, no jolt, men in the picture where he begins. `Tools/sea_live/run.sh` plays whole battles with it (the manner `deck`): in and out by the wheel, past other ships, as she is struck.
+
 Drawn in the cloud: `Tools/ship_crew/crew_moment.cpp` writes the men of a moment for `Tools/fleet_sea/look`.
 
 ## On the Mac
 
-`Tools/ship_crew/mac/crew.drive.txt` with `Tools/sea_live/mac/line.json` (`-TheaterSeaLive=`, `-TheaterSeaLiveDrive=`, `-TheaterSeaLivePictures=`) plays a battle by itself and takes 11 pictures from as near a deck as the player's camera goes.
+`Tools/ship_crew/mac/crew.drive.txt` with `Tools/sea_live/mac/line.json` (`-TheaterSeaLive=`, `-TheaterSeaLiveDrive=`, `-TheaterSeaLivePictures=`) plays a battle by itself and takes 16 pictures: 01 as it opens, 02 from 40 m, then alongside a ship (03 to 06, and in the fight 09 to 11), off her again (07), riding her (08), the film (12 to 15) and the end.
 
 Right:
 - the two ships nearest the camera have no man twice: no still figure beside a living one;
 - men stand on the deck, not in it or over it, also as she rolls and as she lists; the ones on a turret's roof turn with it;
 - after a hit two lines of hose run to the fire and water plays on it, a jet that breaks up, not a white tube;
 - on a ship that goes down slowly a crowd stands at the high rail and thins as men go over, and the splashes are under that rail, no higher than a man, upright and gone in a second and a half;
+- pictures 03 to 06 and 09 to 11 stand close beside a deck, 04 and 10 with men a third of the picture tall or more, none of them inside a hull or with the sea racing by;
 - with the camera at a gun, 5 to 15 m off, the men have woven cloth, tied life jackets, hats and faces, no two neighbours the same; going out past 40 m nobody seen to change;
 - one gun of a row fires: the men at it hand it clips, those at the next stand and wait;
 - the log says "a living crew on every finer ship's deck" and, for each navy, "Ships' crews: the ... sailor read and posed".

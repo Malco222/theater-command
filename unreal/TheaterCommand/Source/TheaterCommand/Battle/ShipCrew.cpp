@@ -2,6 +2,7 @@
 
 #include "Battle/LandMen.h"
 #include "Battle/LandVatPack.h"
+#include "Battle/SeaDeckEye.h"
 #include "Battle/SeaSailors.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -238,6 +239,20 @@ bool FShipCrews::Figures(const FString& FineName, std::vector<std::pair<uint32_t
 	OutRuns = File->Runs;
 	OutNearPoints = File->NearPoints;
 	return true;
+}
+
+const SeaDeckEye::Shape* FShipCrews::Beside(const FString& FineName, const ShipDecks::Grid& Decks)
+{
+	FFile* File = Files.Find(FineName);
+	if (!File || !File->Her)
+	{
+		return nullptr;
+	}
+	if (!File->Beside)
+	{
+		File->Beside = std::make_shared<const SeaDeckEye::Shape>(SeaDeckEye::ShapeOf(*File->Her, Decks));
+	}
+	return File->Beside.get();
 }
 
 bool FShipCrews::Lay(int32 Id, const FString& FineName, const ShipDecks::Grid& Decks, const FString& Class, const FString& Nation, const TArray<FVector>& Manned)

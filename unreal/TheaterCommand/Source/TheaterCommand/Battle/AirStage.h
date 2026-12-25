@@ -33,6 +33,10 @@ namespace AirGround
 {
 	struct Drawn;
 }
+namespace SeaDeckEye
+{
+	struct Shape;
+}
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
 struct FStageShip
@@ -353,6 +357,8 @@ public:
 	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce);
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
+	/** What a camera has to know of ship Id to go close beside her deck (Battle/SeaDeckEye). Null: she has no living crew. */
+	const SeaDeckEye::Shape* BesideShip(int32 Id) const;
 	/** Her light guns fire until then (the battle's clock): their crews serve them as in a fight. */
 	void CrewFires(int32 Id, double Until);
 	/** Her light gun Gun (N of her model's "aa.N") fires now (LightGunAt says so of each round): its own men serve it, those at

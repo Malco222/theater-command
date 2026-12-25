@@ -19,6 +19,7 @@ class UObject;
 class USceneComponent;
 class UStaticMesh;
 class UTexture2D;
+namespace SeaDeckEye { struct Shape; }
 namespace StraightMesh { struct FLevel; }
 
 /**
@@ -61,6 +62,10 @@ public:
 	 * and up: nobody of hers serves those. False: she has none, and keeps her still figures. */
 	bool Lay(int32 Id, const FString& FineName, const ShipDecks::Grid& Decks, const FString& Class, const FString& Nation, const TArray<FVector>& Manned);
 
+	/** What a camera beside a ship of that model has to know of her (Battle/SeaDeckEye): made the first time it is asked for, in
+	 * a millisecond or two, and kept. Null before a crew of hers has been laid, and where she has none. */
+	const SeaDeckEye::Shape* Beside(const FString& FineName, const ShipDecks::Grid& Decks);
+
 	/** Who is aboard and what befell them; a frame is Begin, Sees and Lies for each ship, and then Draw here for its End. */
 	ShipCrew::Fleet& Men() { return Fleet; }
 	void Draw();
@@ -77,6 +82,7 @@ private:
 		std::shared_ptr<const ShipCrew::Plan> Her; // (null: no such file, or it does not read)
 		std::vector<std::pair<uint32_t, uint32_t>> Runs;
 		uint32_t NearPoints = 0;
+		std::shared_ptr<const SeaDeckEye::Shape> Beside; // (null: not asked for yet)
 	};
 	/** One look of one kind at one size. */
 	struct FPart

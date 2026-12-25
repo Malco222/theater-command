@@ -287,6 +287,12 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	SeaLiveEye::Seen In;
 	In.Show = &Show;
 	In.Long = &Long;
+	if (Stage)
+	{
+		// (the ships with a living crew: the wheel brings him alongside them)
+		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
+		In.Beside.Context = Stage.Get();
+	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
 	In.Pace = L.Action.Pace();

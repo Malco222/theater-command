@@ -263,7 +263,7 @@ namespace SeaAdmiral
 		std::vector<std::string> Sounds;
 
 		// ---- the pace ----------------------------------------------------------------------------------------------------
-		bool bWaiting = false, bHeld = false, bApproachHand = false, bChaseHand = false;
+		bool bWaiting = false, bHeld = false, bApproachHand = false, bChaseHand = false, bBeside = false;
 		/** A raid going in on either fleet: until when it is watched (Now), and whether he waved it by (x8 all the same). */
 		double RaidUntil = -1e9;
 		bool bRaidWaved = false;

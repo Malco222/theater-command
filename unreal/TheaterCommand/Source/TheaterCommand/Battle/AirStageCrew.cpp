@@ -107,6 +107,13 @@ bool AAirStage::HasCrew(int32 Id) const
 	return Ship && Ship->bCrew && Crews.IsValid();
 }
 
+const SeaDeckEye::Shape* AAirStage::BesideShip(int32 Id) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	const ShipDecks::Grid* Decks = Ship && Ship->bCrew && Crews.IsValid() ? DecksOf(*Ship) : nullptr;
+	return Decks ? Crews->Beside(Ship->FineName, *Decks) : nullptr;
+}
+
 void AAirStage::CrewFires(int32 Id, double Until)
 {
 	if (FShip* Ship = Ships.Find(Id))
