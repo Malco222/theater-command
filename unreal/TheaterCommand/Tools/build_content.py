@@ -3014,7 +3014,7 @@ float2 LrStepY = ddy(LrWhere);
 float LrLongest = sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY)));
 return Lr.Tint(LrNear, LrSaid, LrRead, LrLieA, LrLieB, LrUp, LrHow.x * LrBare, LrHow.y * LrBare, LrHow.z, LrGreen,
 	Lr.Turned(LrWay, LrWhere.y, LrWhere.x).x * 24.0f, (abs(Lr.Turned(LrWay, LrStepX.y, LrStepX.x).x) + abs(Lr.Turned(LrWay, LrStepY.y, LrStepY.x).x)) * 24.0f,
-	LrLongest, LrLongest * LrLongest / max(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x), 0.0000001f), LrDeep, LrWorn, LrFine);
+	LrLongest, LrLongest * LrLongest / max(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x), 0.0000001f), LrDeep, LrWorn, LrFine, LrEven);
 """
 
 
@@ -3386,7 +3386,9 @@ def build_land_surface(rows=False, tracks=False, wet=False):
                 "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 2580), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 2730),
                 # (how far off it is, metres, and where the sward is trodden bare: the rank grass past the standing clumps; and
                 # how light the ground's own grain is there, which breaks the rows into lumps at a man's feet)
-                "LrDeep": depth, "LrWorn": wear, "LrFine": lum}
+                "LrDeep": depth, "LrWorn": wear, "LrFine": lum,
+                # (how much of it is the field's own ground: a beet field's soil tint is not for the soil a shell threw)
+                "LrEven": even}
         base = times(m, base, custom(m, -1500, 2500, "LandFieldRows", _land_rows_text(), pins, ()), -250, 0)
     lit_top = plus(m, times(m, sat(skyward, -500, -200), scalar(m, "TopLight", 0.26, -500, -120), -350, -200), 1.0, -200, -200)
     # The wind's gusts running over the grass and the corn as a sheen (wind_sheen; nothing unless C++ says "Sheen"):

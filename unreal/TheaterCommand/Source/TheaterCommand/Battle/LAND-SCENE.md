@@ -1162,6 +1162,36 @@ The art director's Mac shots, with `-TheaterLandCraterVariety` against without: 
 from a man's height, on the bocage and on snow or sand. A field after tanks have shot high explosive at a hedge line
 should show the long holes pointing back at the guns.
 
+
+## Shell holes of loose earth (release 2, `loosesoil`, ON as a repair, 25 December)
+
+Watched through the film camera, a shell hole near a man's eyes was a black well with a smooth lip of clay round it, like a
+rubber ring. Four causes, each its own cure (`LandCrater::Field::bLoose`, `-TheaterLandTrial=loosesoil`):
+
+- **The bowl was painted black:** its floor and walls were the ground's darkest soil with up to 45% soot over it. They lean
+  60% to the thrown soil's own colour now, with a third of the soot (`Loosened`). The shade in the bowl is the sun's.
+- **The rim was one even roll:** each point of the crest and of the lip outside it has a height of its own dice (0.35 to 1.2
+  of what it was). The wall's ring at 0.86, under which the ground's cut edge hides, is untouched.
+- **Nothing lay on it:** `Size::Lumps` (12 to 84, by the hole's width) small lumps, five points at the foot and three on top, each
+  on the very face it fell on: most on the crest, then the walls, the floor and the near thrown soil. A body or a wheel does not
+  read them (`TopAt`); the highest stands 17 cm.
+- **On a dug-in line's bare ground no hole was dug at all** (`DigOn` said no to `Drawn::Works` unless trenches are drawn there):
+  a flat dark disc in a raised ring. It is flat earth with nothing built on it, so holes are dug there too.
+
+And a fifth, found while drawing it: **a lid of grass over a small hole.** A big hole's thrown soil is laid in sides that stand
+one to two metres apart far out. Each side stops at an older hole's rim (`Lay`'s Avoid), but the face between two sides that
+passed a mortar bomb's hole left and right lay flat across it: up to 80% of the small bowl, painted as grass.
+`Field::ClearOlder` cuts such faces away along the older hole's own cut; `Lids` says which, and `TopAt` leaves the same ones out.
+Where the older bowl reaches under the new crest, the soil that falls into it stays.
+
+Every hole lies where it lay, as wide, as deep and cut the same way, and without the word every hole is the same to the byte
+(4,800 holes on six soils). `Tools/land_crater` checks it (`LooseSheet`). A 105's hole has about 470 triangles more.
+
+In `M_LandFields` (so with `fieldrows`) the thrown soil has clods of its own in the paint: `LandRowsChip.inl`'s `Clod`, three sizes
+at 31, 14 and 6 cm, leaning the light, near the eye only and only where `Laid` says the soil is a shell's. **The wine-red earth in
+Normandy's beet fields** was there too: the tint that turns a beet field's leaf green to hoed soil also multiplied the soil that
+a shell threw on it. `Tint` takes `Ours` now (`Laid`'s Even) and leaves thrown soil alone, and the tint itself is softer.
+
 ## Tracers as thin sparks, tank shots seen on their way (release 2, ON as a repair)
 
 Watched through the film camera in the cloud (Tools/land_film, Prokhorovka, 25 December): bright white streaks lay on the

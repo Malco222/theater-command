@@ -30,7 +30,7 @@ given_back = re.findall(r'\("(Lg\w+)", O\.CMOT_FLOAT(\d)\)', part("land = custom
 wired["waters"] = re.findall(r'"(L[rg]\w+|We\w+)": ', part("waters = {", "water = custom(m, "))
 shone = re.findall(r'\("(We\w+)", O\.CMOT_FLOAT(\d)\)', part("water = custom(m, ", 'to_property(water, "", '))
 assert len(wired["waters"]) == 18 and len(shone) == 3, f"the wet ground's pins are not where this looks for them: {wired['waters']}, {shone}"
-assert len(wired["grounds"]) == 15 and len(wired["pins"]) == 13 and len(given_back) == 6, f"build_land_surface's pins are not where this looks for them: {wired}, {given_back}"
+assert len(wired["grounds"]) == 15 and len(wired["pins"]) == 14 and len(given_back) == 6, f"build_land_surface's pins are not where this looks for them: {wired}, {given_back}"
 width = {"LrWhere": 2, "LgFine": 2, "LgLit": 2, "LgOwn": 3, "LrPlace": 3, "LrSize": 3, "LrHow": 3, "LgUnder": 4, "LgHow": 4, "WePaint": 3, "WeFacing": 3, "WeEye": 3, "WetHow": 4, "WetLow": 4, "WetHigh": 4, **{name: int(n) for name, n in given_back + shone}}
 pictures = {"LrMap", "LrRows", "LrSward", "LgPaint", "LgOver"}
 

@@ -612,6 +612,12 @@ namespace LandFieldPicture
 			LandCrater::Field Holes;
 			LandCrater::Dug Dug;
 		};
+		/** Whether the holes' soil lies loose (the trial word "loosesoil", LandCrater::Field::bLoose). */
+		bool LooseSoil()
+		{
+			const char* T = std::getenv("LAND_FIELD_TRIAL");
+			return T && (std::string(",") + T + ",").find(",loosesoil,") != std::string::npos;
+		}
 		const Torn* TornOf(const LandField::Ground& G)
 		{
 			static std::unique_ptr<Torn> Kept;
@@ -623,10 +629,11 @@ namespace LandFieldPicture
 			Kept->Holes.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 1, [&G](double X, double Y) { return G.ColourAt(X, Y); });
 			Kept->Holes.Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
 			Kept->Holes.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
-			Kept->Holes.Dig = LandCrater::Field::DigOn(G);
+			Kept->Holes.Dig = LandCrater::Field::DigOn(G, LooseSoil());
 			Kept->Holes.SetEarth(EarthOn(G));
 			if (!std::getenv("LAND_FIELD_HOLES_CLEAN")) Kept->Holes.Worn = [&G](const LandField::Rgb8& C) { return G.Worn(C); };
 			Kept->Holes.bVariety = std::getenv("LAND_FIELD_HOLES_VARY") != nullptr;
+			Kept->Holes.bLoose = LooseSoil();
 			Kept->Dug.Begin(&G.Tiles());
 			double X = 0.0, Y = 0.0;
 			char Kind[32];
@@ -1861,6 +1868,8 @@ namespace LandFieldPicture
 					Y1 = (std::floor((V.Eye.Y + Half) / Side) + 1.0) * Side;
 				}
 				G.Clutter(X0, Y0, X1, Y1, Clutter);
+				// (what grew where a shell tore the ground is gone with it, as the game leaves it out: LandBattle's LayClutter)
+				if (const Torn* Holes = TornOf(G)) std::erase_if(Clutter, [Holes](const LandField::Placed& One) { return Holes->Holes.Bare(One.X, One.Y); });
 			}
 			std::vector<Shadow> Maps(FineSize > 0.0 ? 2 : 1);
 			size_t ShadowTris = 0;
