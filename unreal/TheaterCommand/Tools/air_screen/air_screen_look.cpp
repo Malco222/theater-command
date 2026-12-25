@@ -12,7 +12,7 @@
 //   flyFirstOrders: he has given his word in the film), ordered=<hunt> (with the row flyOrderWords: the order he has just
 //   given with a key), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
-//   far out of it again), film (in the opening film's frame)
+//   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -366,8 +366,12 @@ int main(int Argc, char** Argv)
 		Event.Key = It->second;
 		Screen.OnKeyDown(Geometry, Event);
 	}
-	Drawn.All.clear();
-	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	// (paints=<n>: painted n times over, to time a paint: the difference between two runs, by the paints between them)
+	for (int K = static_cast<int>(Num("paints", 1.0)); K > 0; --K)
+	{
+		Drawn.All.clear();
+		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	}
 	for (const std::string& Did : Scene.Done) std::printf("does: %s\n", Did.c_str());
 
 	std::ofstream Out(Argv[3]);
