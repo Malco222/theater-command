@@ -17,6 +17,7 @@ namespace Chip
 	inline float max(float a, float b) { return a > b ? a : b; }
 	inline float min(float a, float b) { return a < b ? a : b; }
 	inline float sin(float x) { return std::sin(x); }
+	inline float cos(float x) { return std::cos(x); }
 	inline float abs(float x) { return std::fabs(x); }
 	inline float floor(float x) { return std::floor(x); }
 	inline float sqrt(float x) { return std::sqrt(x); }
@@ -34,6 +35,7 @@ namespace Chip
 #define SG_OUT(Type) Type&
 #include "Battle/ShipGritInk.inl"
 #include "Battle/ShipPlateInk.inl"
+#include "Battle/ShipSeaInk.inl"
 #undef SG_OUT
 #endif
 }

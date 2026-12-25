@@ -1144,9 +1144,14 @@ private:
 	/** Which kit each running gun and trail is in: chosen where it starts, a trail carried into the other kit as it
 	 * passes the clouds' base (its kind and span kept to start it there). */
 	/** A lit trail: the kit it is in, its kind and span, and when its kind began (on the air clock), so that passing
-	 * from one kit to the other it carries on at its full look. */
-	struct FTrailOn { FBattleEffects* Kit = nullptr; FString Kind; float Span = 0.0f; double KindT = 0.0; };
+	 * from one kit to the other it carries on at its full look. From: the kit it was handed over by, if it was. */
+	struct FTrailOn { FBattleEffects* Kit = nullptr; FString Kind; float Span = 0.0f; double KindT = 0.0; FBattleEffects* From = nullptr; };
 	TMap<int32, FTrailOn> TrailKits;
+	/** Smoke passing the clouds' base goes on in the other kit as one line (FBattleEffects::TrailTake); "-TheaterAirOldTrailEnds":
+	 * stopped in the one and started in the other, as before (false: do that). On.Kit says which has it now. Logged
+	 * once a battle, the first that passes. */
+	bool HandTrail(FTrailOn& On, FBattleEffects& To, double Now, int32 Key, const FVector& At, const FVector& Velocity);
+	int32 TrailsHanded = 0;
 	TMap<int32, FBattleEffects*> GunKits;
 	/** Each aircraft's nation (by its key), for its tracers' colour. */
 	TMap<int32, FString> GunNations;

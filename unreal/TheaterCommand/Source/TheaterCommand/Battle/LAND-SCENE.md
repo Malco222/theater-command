@@ -721,6 +721,27 @@ of the trunk. In `LandTree.cpp`, for the Near trees' wood only (the far levels a
   trunk's, and its lower points are drawn down along it, so the two read as one piece.
 - Bends in limbs of 8 cm and more are rounded (they were from 14 cm). A tree's triangles are as many as before.
 
+### Birches, roots and hedge bushes (a repair, under the row `filmtrees`; 25 December)
+
+What the Mac's pictures of the night of 25 December showed, and what `LandTree.cpp` draws instead (mesh only; with the word
+off every tree is as it was, to the byte):
+
+- A birch was grown as an oak is, out of rounded lumps, and stood on the skyline as a few loose balls round a pole, the
+  whole boughs set in behind them showing through as dark clods. `Weep` grows it as one stem with 30 limbs that climb and
+  bow over, its leaves hung from them tips down; the same limbs bear all three levels.
+- A birch's bark came round at even steps up the stem. Its picture now goes round the stem as it goes up, drawn out here
+  and closed up there (`Tube`); it must stay on its own strip of the picture, which the ground test checks.
+- Every trunk met the ground in one clean ring, like a sawn-off post. `Roots` sets five or six ridges round its foot that
+  run out and dive into the ground, steeply at their ends, so that on a hedge's bank they go down its side. The square block
+  under a fir was its trunk's foot; its lowest boughs hang down over it too.
+- A hedge's bush was rounded in below and stood on bare stems, so over the edge of a bank it was a flat dark cut-out. It
+  stands down to the ground now, its body goes 0.9 m into it, and its low boughs hang out and over.
+- The whole boughs of a bush near the eye lie inside it, under its sprays: one that stood out against the sky was a flat
+  slanting board of leaves. Single shoots make up its height, so a hedge stands as high as it did.
+- Triangles near (wood and leaves), far, crown: a birch about 2,900, 610 (750 bare) and 72, against 2,420, 580 and 64
+  before, its leaves' area 346, 269 and 144 square metres against 339, 195 and 257; another tree has 240 more near, for its
+  roots; a bush as many as before. The ground test holds a tree to 3,100, 800 and 100.
+
 ### Spruce woods with a skyline (a repair, the row `sprucedepth`, ON; written 25 November, switched on 25 December)
 
 Seen from a field or from the hill a spruce wood was a box with a comb on it: every tree of a stand of one height, in
@@ -1830,6 +1851,34 @@ for fall and skin for skin the same as with none).
   to rule, with both figures before her. The half metre is the falls' own, read from their first frames: his limb leaves
   from his pose as struck, a little less or more, and nothing holds it so (in the band's battle 10 of its 1053 limbs
   under half a metre away, none toward).
+
+## Real holes under open hatches (release 2, the row `openhatches`, ON as a repair)
+
+The Mac's close film shots of the night of 24 December 2026 showed a T-34's lids, and a German tank's in the snow, standing
+open over closed armour. The model files (tools/battle-models/land/fittings.py, `well`) show the inside of a hatch as a
+black disc or a 4 mm plate laid two millimetres over the solid roof. That passed while the paint was plain; the worn paint
+(`armourskin`) lays dust on whatever looks up, and the disc turned the colour of the ground.
+
+- **LandKit cuts the plate as it reads the file** (`Dress::bOpenHatches`, `Battle::bOpenHatches`, `OpenHoles` in LandKit.cpp;
+  no model file, sheet or material changes). Under each lid it finds the disc, takes its outline, takes the disc away and
+  clips every face of hers inside the outline, down to the well's floor. A side or back door (the M13's, the Char B1's, the
+  R35's) has no disc: there the outline is the door's own, 0.88 of its size. A door in a spaced plate (the Panzer IV's skirts)
+  and a mesh screen (the Sd.Kfz. 222) get none.
+- **The well**: the armour's thickness in worn steel (3.5 cm), then the inside's pale paint, a third as bright at the lip and
+  black within a forearm, a leather seat where the way in is from above, and a black floor 55 cm down, or less where her own
+  underside is nearer. Its points carry colours of their own (`RawMesh::Own`): no coat, camouflage, dust, mud or snow reaches
+  them, and a burnt-out tank's go to soot. The floor's facing looks down so nothing settles on it.
+- **The inner side of a lid** wears plain paint: her sheet was baked with the lids shut, so there it held the crack's dark and
+  wear, drawn out over the lid like wooden planks.
+- `Model::Holes` says what was cut (depth, middle, way out, size), one for each of `Hatches`.
+- Near the camera only. The far copies (past 140 m) keep closed armour.
+- 64 openings on 28 vehicles. About 2 ms a kind of vehicle at the load, at most 1,700 small triangles a vehicle.
+- Check: `Tools/land_kit/run.sh` (`LAND_KIT_ONLY_HATCHES=1` runs this part alone, 45 s): 54,000 lines dropped on the plates
+  round the openings meet what they met before or go down the well; none slips through a crack. With the row off all models
+  come out the same to the byte. Pictures: `Tools/land_armour/armour_picture.cpp`, the scene's words `holes 1` and the last
+  number of a `car` line (how far her lids stand open).
+- Trap: the wells poke through nothing the camera can see, since M_LandArmour is one-sided. If it is ever made two-sided, look at the
+  turrets from below.
 
 ## The fighters on call over the field (release 2, off until passed)
 

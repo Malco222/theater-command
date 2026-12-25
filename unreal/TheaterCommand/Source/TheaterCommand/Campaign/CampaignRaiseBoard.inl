@@ -88,10 +88,14 @@ static TSharedRef<SWidget> RaiseIcon(int32 Sign, float Size, float Weight, const
  * The studio's model for a unit, in its own country's dress: the tank, the gun and the lorry it has by now, its fighter and
  * its bomber, its ships; and the crews with the country's own machine gun, mortar and anti-tank gun ("Team:GER:HmgMG34").
  * The mountain troops and the paratroopers are its own men too, each at something of his own, so that no two of the foot
- * soldiers' cards show the same picture.
+ * soldiers' cards show the same picture. bOwn: one of the country's own special formations (the Guards, the Marines,
+ * Hungary's rapid corps), which stands on the screen beside its kin and must not be the same picture either (the Mac's
+ * pictures of 25 December 2026): its machine gunner going forward, and half-tracks where its kin ride in lorries.
  */
-static FString RaiseModel(const FString& Tag, const FString& Id)
+static FString RaiseModel(const FString& Tag, const FString& Id, bool bOwn = false)
 {
+	if (bOwn && (Id == TEXT("inf") || Id == TEXT("mtn") || Id == TEXT("para"))) { return FString(TEXT("Chosen:")) + Tag; }
+	if (bOwn && Id == TEXT("mot")) { return FString(TEXT("Hanomag:")) + Tag; }
 	if (Id == TEXT("ftr")) { return FMiniatureMesh::MainFighterOf(Tag); }
 	if (Id == TEXT("bmr")) { return FMiniatureMesh::MainBomberOf(Tag); }
 	if (Id == TEXT("bb")) { return FString(TEXT("Battleship:")) + Tag; }
@@ -103,6 +107,28 @@ static FString RaiseModel(const FString& Tag, const FString& Id)
 	if (Id == TEXT("mtn")) { return FString(TEXT("Alpine:")) + Tag; }
 	if (Id == TEXT("para")) { return FString(TEXT("Airborne:")) + Tag; }
 	return ACampaignMapActor::ModelFor(Tag, Id);
+}
+
+/** Is what stands on order one of the country's own formations? It comes with its kind and its name alone ("inf", "I Guards Corps"; "Marine corps"), so its card's name is looked for in that ("Guards", "Marines"). */
+static bool RaiseIsOwn(const FRaiseScreen& Screen, const FString& Id, const FString& Name)
+{
+	for (const FRaiseUnit& Unit : Screen.Units)
+	{
+		if (!Unit.bOwn || Unit.Id != Id)
+		{
+			continue;
+		}
+		TArray<FString> Words;
+		Unit.Name.ParseIntoArray(Words, TEXT(" "));
+		for (const FString& Word : Words)
+		{
+			if (Word.Len() >= 3 && Word != TEXT("troops") && Word != TEXT("division") && Name.Contains(Word.Left(4)))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 static FString RaiseTurns(int32 Count)
@@ -127,9 +153,9 @@ static constexpr float RaiseShape = 336.0f / 552.0f;
  * Raised: so much more goes off its top, and where that is more than stands over, the place's foot stays bare by the
  * rest: for a place whose foot lies behind a name.
  */
-TSharedRef<SWidget> RaisePicture(const FString& Tag, const FString& Id, float Wide, float High, bool bDim, float Lift = 0.5f, float Raised = 0.0f)
+TSharedRef<SWidget> RaisePicture(const FString& Tag, const FString& Id, float Wide, float High, bool bDim, bool bOwn, float Lift = 0.5f, float Raised = 0.0f)
 {
-	const TSharedPtr<FSlateBrush> Taken = Id.IsEmpty() ? TSharedPtr<FSlateBrush>() : PortraitOf(RaiseModel(Tag, Id), true);
+	const TSharedPtr<FSlateBrush> Taken = Id.IsEmpty() ? TSharedPtr<FSlateBrush>() : PortraitOf(RaiseModel(Tag, Id, bOwn), true);
 	const FVector2D Full(FMath::Max(Wide, High / RaiseShape), FMath::Max(High, Wide * RaiseShape));
 	const float Beside = (static_cast<float>(Full.X) - Wide) * 0.5f, Over = static_cast<float>(Full.Y) - High, Above = Over * Lift + Raised;
 	TSharedRef<SWidget> Drawn = Taken.IsValid()
@@ -359,7 +385,7 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SOverlay)
-						+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, PictureWide, PictureHigh, bLocked)]
+						+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, PictureWide, PictureHigh, bLocked, Unit.bOwn)]
 						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)[RaiseTag(Unit, Plan)]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(Side, 5.0f, Side, 0.0f)[Words]
@@ -478,11 +504,13 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	const float Across = 298.0f;
 	const FString Key = Unit.Key;
 	auto Heading = [](const TCHAR* Words) -> TSharedRef<SWidget> { return SNew(STextBlock).Text(FText::FromString(Words)).Font(SmallCaps()).ColorAndOpacity(Brass); };
-	auto Told = [](const TCHAR* Lead, const FLinearColor& Ink, const FString& Rest) -> TSharedRef<SWidget>
+	// (the longer of the two leads and a gap: 64 was a hair too few on the Mac, "Best forpunching")
+	const float LeadWide = RaiseWide(TEXT("Best for"), Serif(TEXT("Bold"), 11.5f)) + 8.0f;
+	auto Told = [LeadWide](const TCHAR* Lead, const FLinearColor& Ink, const FString& Rest) -> TSharedRef<SWidget>
 	{
 		return SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[SNew(SBox).WidthOverride(64.0f)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Serif(TEXT("Bold"), 11.5f)).ColorAndOpacity(Ink)]]
-			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)[RaiseWords(Rest, Serif(TEXT("Regular"), 11.5f), Cream, RaisePanelWide - 64.0f)];
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[SNew(SBox).WidthOverride(LeadWide)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Serif(TEXT("Bold"), 11.5f)).ColorAndOpacity(Ink)]]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)[RaiseWords(Rest, Serif(TEXT("Regular"), 11.5f), Cream, RaisePanelWide - LeadWide)];
 	};
 
 	// What is missing stands before what is there, and the first step that can be taken now stands as the one brass button
@@ -602,7 +630,7 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	const float Lift = bFoot ? 0.08f : bAloft ? 0.4f : bAfloat ? 0.75f : 0.6f, Raised = bFoot ? 8.0f : bAloft ? 10.0f : bAfloat ? 18.0f : 20.0f;
 
 	TSharedRef<SWidget> Head = SNew(SOverlay)
-		+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, Across, High, false, Lift, Raised)]
+		+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, Across, High, false, Unit.bOwn, Lift, Raised)]
 		// (at the right: every ship's stern lies in the left corner, and half of what the sign covered there was ship; the
 		// right corner is sea, sky or field, but for some aircraft's wing)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.0f, 10.0f, 10.0f, 0.0f)[Step || bReady ? RaiseTag(Unit, Plan, 9.5f) : SNullWidget::NullWidget]
@@ -635,7 +663,7 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 }
 
 /** One place of a city: what is being built on it with the turns it has left, or its sign where it is free. An order of this turn is taken back with a press. */
-TSharedRef<SWidget> RaisePlace(const FRaiseSlot& Place, const FString& Tag)
+TSharedRef<SWidget> RaisePlace(const FRaiseScreen& Screen, const FRaiseSlot& Place, const FString& Tag)
 {
 	const FRaiseLook& Look = RaiseLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
@@ -654,7 +682,7 @@ TSharedRef<SWidget> RaisePlace(const FRaiseSlot& Place, const FString& Tag)
 	const bool bGoing = Place.Slot == TEXT("new"); // (a factory or a shipyard going up: a place to come)
 	TSharedRef<SWidget> Inside = bGoing
 		? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(Across - 2.0f).HeightOverride(High - 2.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[RaiseIcon(Place.Name.Contains(TEXT("yard")) ? 43 : 41, 17.0f, 1.2f, BrightBrass)])
-		: RaisePicture(Tag, Place.Id, Across - 2.0f, High - 2.0f, false);
+		: RaisePicture(Tag, Place.Id, Across - 2.0f, High - 2.0f, false, RaiseIsOwn(Screen, Place.Id, Place.Name));
 	const FString Tip = FString::Printf(TEXT("%s: ready in %s.%s"), *Place.Name, *RaiseTurns(Place.Left), Place.Act.IsEmpty() ? TEXT("") : TEXT(" Press to take the order back; the money is returned."));
 	return SNew(SBox).WidthOverride(Across).HeightOverride(High)
 		[
@@ -687,7 +715,7 @@ TSharedRef<SWidget> RaiseCities(const FRaiseScreen& Screen, const FString& Tag, 
 		TSharedRef<SHorizontalBox> PlaceRow = SNew(SHorizontalBox);
 		for (int32 Index = 0; Index < City.Slots.Num(); ++Index)
 		{
-			PlaceRow->AddSlot().AutoWidth().Padding(Index == 0 ? 0.0f : 4.0f, 0.0f, 0.0f, 0.0f)[RaisePlace(City.Slots[Index], Tag)];
+			PlaceRow->AddSlot().AutoWidth().Padding(Index == 0 ? 0.0f : 4.0f, 0.0f, 0.0f, 0.0f)[RaisePlace(Screen, City.Slots[Index], Tag)];
 		}
 		FString Holds = City.Works > 0 ? (City.Works == 1 ? FString(TEXT("1 factory")) : FString::Printf(TEXT("%d factories"), City.Works)) : FString();
 		if (City.Yard > 0)
@@ -789,7 +817,7 @@ TSharedRef<SWidget> RaiseOrders(const FHomeBoard& Board, const FString& Tag)
 			[
 				Each.Unit.IsEmpty()
 					? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(92.0f).HeightOverride(56.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[RaiseIcon(41, 30.0f, 1.4f, Brass)])
-					: RaisePicture(Tag, Each.Unit, 92.0f, 56.0f, false)
+					: RaisePicture(Tag, Each.Unit, 92.0f, 56.0f, false, RaiseIsOwn(Board.Raising, Each.Unit, Each.Name))
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
 			[

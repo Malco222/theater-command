@@ -1,7 +1,7 @@
 #pragma once
 
-// The engine's stand-ins for Campaign/CampaignBigWorks.cpp, so that works_draw.cpp builds the game's own file with no
-// engine: its vectors, colours, lists and maps, as much of them as that file touches, written to do what the engine's do.
+// The engine's stand-ins for Campaign/CampaignBigWorks.cpp and Campaign/CampaignTrueSeats.cpp, so that works_draw.cpp and
+// Tools/true_seats/seats_draw.cpp build the game's own files with no engine: its vectors, colours, lists and maps, as much of them as that file touches, written to do what the engine's do.
 // (The engine is z up and left-handed; its random stream is the engine's own two numbers.)
 
 #include <algorithm>
@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <set>
@@ -30,6 +31,12 @@ struct FMath
 	static double Cos(double X) { return std::cos(X); }
 	static double Sin(double X) { return std::sin(X); }
 	static double DegreesToRadians(double X) { return X * UE_DOUBLE_TWO_PI / 360.0; }
+	static double RadiansToDegrees(double X) { return X * 360.0 / UE_DOUBLE_TWO_PI; }
+	static double Atan2(double Y, double X) { return std::atan2(Y, X); }
+	static double Sqrt(double X) { return std::sqrt(X); }
+	static double Pow(double X, double Y) { return std::pow(X, Y); }
+	static double Square(double X) { return X * X; }
+	template <class T> static T Abs(T X) { return X < T(0) ? -X : X; }
 	template <class T> static T Max(T A, T B) { return A >= B ? A : B; }
 	template <class T> static T Min(T A, T B) { return A <= B ? A : B; }
 	template <class T, class U> static T Lerp(const T& A, const T& B, U K) { return A + (B - A) * K; }
@@ -50,6 +57,7 @@ struct FVector2D
 	FVector2D operator*(double S) const { return { X * S, Y * S }; }
 	bool operator==(const FVector2D& V) const { return X == V.X && Y == V.Y; }
 	FVector2D GetSafeNormal() const { const double L = std::hypot(X, Y); return L > 1.0e-8 ? FVector2D(X / L, Y / L) : FVector2D(); }
+	static double Distance(const FVector2D& A, const FVector2D& B) { return std::hypot(A.X - B.X, A.Y - B.Y); }
 	static double DistSquared(const FVector2D& A, const FVector2D& B) { return (A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y); }
 };
 inline const FVector2D FVector2D::ZeroVector;
@@ -71,6 +79,13 @@ struct FVector
 };
 inline const FVector FVector::ZeroVector{}, FVector::UpVector{ 0.0, 0.0, 1.0 }, FVector::ForwardVector{ 1.0, 0.0, 0.0 }, FVector::RightVector{ 0.0, 1.0, 0.0 };
 
+struct FBox2D
+{
+	FVector2D Min, Max;
+	FBox2D(const FVector2D& InMin, const FVector2D& InMax) : Min(InMin), Max(InMax) {}
+};
+#define PI 3.1415926535897932
+#define check(X)
 struct FIntPoint
 {
 	int32 X = 0, Y = 0;
@@ -125,6 +140,8 @@ struct TArray : std::vector<T>
 	int32 Num() const { return static_cast<int32>(this->size()); }
 	bool IsValidIndex(int32 K) const { return K >= 0 && K < Num(); }
 	int32 Add(const T& One) { this->push_back(One); return Num() - 1; }
+	template <class... Parts> void Emplace(Parts&&... Each) { this->push_back(T{ std::forward<Parts>(Each)... }); }
+	template <class Test> bool ContainsByPredicate(Test Holds) const { return std::any_of(this->begin(), this->end(), Holds); }
 	T& AddDefaulted_GetRef() { this->emplace_back(); return this->back(); }
 	bool Contains(const T& One) const { return std::find(this->begin(), this->end(), One) != this->end(); }
 	void AddUnique(const T& One) { if (!Contains(One)) { Add(One); } }
@@ -151,6 +168,15 @@ struct TMap
 	void Reset() { Held.clear(); }
 	bool OrderIndependentCompareEqual(const TMap& Other) const { return Held == Other.Held; }
 };
+template <class K, class V>
+struct TPair
+{
+	K Key;
+	V Value;
+};
+template <class T> using TFunctionRef = std::function<T>;
+template <class T> T&& MoveTemp(T& One) { return std::move(One); }
+template <class Do> void ParallelFor(int32 Count, Do Each) { for (int32 I = 0; I < Count; ++I) { Each(I); } }
 template <class T>
 struct TSet
 {
@@ -182,7 +208,11 @@ struct TAutoConsoleVariable
 	T GetValueOnGameThread() const { return Now; }
 };
 struct FCommandLine { static const char* Get() { return ""; } };
-struct FParse { static bool Param(const char*, const char*) { return true; } };
+struct FParse
+{
+	static bool Param(const char*, const char*) { return true; }
+	static bool Value(const char*, const char*, int32&) { return false; }
+};
 struct FPlatformTime { static double Seconds() { return 0.0; } };
 struct FProcMeshTangent {};
 struct UMaterialInterface {};

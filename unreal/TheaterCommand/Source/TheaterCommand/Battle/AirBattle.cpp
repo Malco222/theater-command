@@ -920,6 +920,25 @@ static void BoxApartRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 25 December 2026; Brian: "if a plane is spiring out of of formation and going down it can hit and take down
+// another plane", "have the other planes aware and try to avoid if possible") The Battle rules card's "Falling planes can hit
+// others" (FLandLive's rule "flyCrashes"; -TheaterAirCrashes on, -TheaterAirNoCrashes off), read once as a battle opens: the
+// rules say who is struck (AirRulesArgs), and AirShow::Show::SetCrashes has the two touch and the others get out of the way.
+// Said in the log only when on: off, the log is as it was, line for line.
+static bool CrashesOn()
+{
+	return FLandLive::RuleNow(TEXT("flyCrashes"));
+}
+
+static void CrashesRead(AirShow::Show& Show)
+{
+	Show.SetCrashes(CrashesOn());
+	if (Show.Crashes())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Falling planes can hit others\" (flyCrashes) on: a bomber sees one coming down at her %.1f air seconds ahead and gets %.0f m clear of it."), Show.DodgeLookS, Show.DodgeM);
+	}
+}
+
 // (release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the machine guns didn't look that real") The
 // Battle rules card's "Gunners' fire true to their guns" (FLandLive's rule "flyGunTrue"; -TheaterAirGunTrue on,
 // -TheaterAirNoGunTrue off), read once as a battle opens into AirShow::Show::SetGunTrue: on, every bomber's tracers leave
@@ -1144,10 +1163,12 @@ static void ShowRowsRead(FAirBattleState& S)
 		S.bGunSmoke ? TEXT("on") : TEXT("off"), S.bGunCases ? TEXT("on") : TEXT("off"));
 }
 
-// (Release 2, the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026.) The Battle rules card's three
+// (Release 2, the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026.) The Battle rules card's four
 // air rules rows, which the rules count, not the show: "Fighters fly in their real units" (flyRealUnits; -TheaterAirRealUnits
 // on, -TheaterAirNoRealUnits off), "Every battle has its day" (flyDayLuck; -TheaterAirDayLuck, -TheaterAirNoDayLuck) and
-// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces). Read once as a battle opens and told to the
+// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces); and, of 25 December 2026, "Falling planes can hit
+// others" (flyCrashes; -TheaterAirCrashes, -TheaterAirNoCrashes), which the show has a part in too (CrashesRead). Read once
+// as a battle opens and told to the
 // rules before it starts (TC.airRules, src/battle/air/rules.ts): the battle is fought to its end by the rules it opened
 // with. A rules bundle without TC.airRules answers an error, which is logged, and the battle opens as before.
 static FString AirRulesArgs()
@@ -1155,7 +1176,7 @@ static FString AirRulesArgs()
 	const bool bUnits = FLandLive::RuleNow(TEXT("flyRealUnits"));
 	const bool bDay = FLandLive::RuleNow(TEXT("flyDayLuck"));
 	const bool bAces = FLandLive::RuleNow(TEXT("flyAces"));
-	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"), bAces ? TEXT("true") : TEXT("false"));
+	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s,\"crash\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"), bAces ? TEXT("true") : TEXT("false"), CrashesOn() ? TEXT("true") : TEXT("false"));
 }
 
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
@@ -1454,6 +1475,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	CrashesRead(S.Show); // (one going down that strikes another, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
@@ -1511,8 +1533,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		}
 		else if (RulesArgs.Contains(TEXT("true")))
 		{
-			// (in the log only with a row on, for the Mac's check, so that with all three off the log is as it was)
-			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces): the rules answer %s"), *RulesArgs, *RulesReply);
+			// (in the log only with a row on, for the Mac's check, so that with all of them off the log is as it was)
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces, flyCrashes): the rules answer %s"), *RulesArgs, *RulesReply);
 		}
 	}
 	// (Brian, 25 December 2026, "why is the bomber movie showing only a few bombers?": the row "flyFullRaid", every
@@ -1576,6 +1598,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	CrashesRead(S.Show); // (one going down that strikes another, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
@@ -2575,9 +2598,13 @@ void AAirBattle::Raise()
 				// word as at sea, the row "shipplates")
 				FString Plates;
 				const bool bPlates = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaShipPlates="), Plates, false) && Plates == TEXT("1");
+				// (and the sea's light on it, the same way: the row "shipsealight")
+				FString SeaLit;
+				Stage->SetSeaLight(FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaShipSeaLight="), SeaLit, false) && SeaLit == TEXT("1"));
 				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their steel %s; their hits %s."),
-					Stage->PlatedSteel() ? TEXT("plated, on clean paint (-TheaterSeaShipPlates=1)") : TEXT("plain"), Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their steel %s, %s; their hits %s."),
+					Stage->PlatedSteel() ? TEXT("plated, on clean paint (-TheaterSeaShipPlates=1)") : TEXT("plain"),
+					Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline (-TheaterSeaShipSeaLight=1)") : TEXT("with no light off the waves"), Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 				// (Battle/DECK-CREW.md; the owner, 25 December 2026: "What about soldiers on deck", "Should
 				// they be jumping off if going down?")
 				if (FLandLive::RuleNow(TEXT("flyDeckCrew")))
@@ -5343,6 +5370,26 @@ FBattleEffects* AAirBattle::KitAt(const FVector& WorldAt, const FBattleEffects* 
 	return Z < Base + Margin ? GroundFx.Get() : Air;
 }
 
+bool AAirBattle::HandTrail(FTrailOn& On, FBattleEffects& To, double Now, int32 Key, const FVector& At, const FVector& Velocity)
+{
+	// (the Mac's Midway of 25 December: every aircraft that went down in smoke left a gap in it 510 m up, at the clouds' base,
+	// a square end on either side. The lengths that hang on in the one kit ended at the last of them, up to 100 m short of
+	// where she passed, and the other kit's began anew)
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldTrailEnds"));
+	const TheaterFx::Battle::Handover Is = bOld || !On.Kit ? TheaterFx::Battle::Handover::No : To.TrailTake(*On.Kit, Now, Key, At, Velocity);
+	if (Is != TheaterFx::Battle::Handover::Yes)
+	{
+		return Is == TheaterFx::Battle::Handover::Soon; // (still in the kit it was in, and moved on there)
+	}
+	On.From = On.Kit;
+	On.Kit = &To;
+	if (++TrailsHanded == 1)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: a trail of smoke passes the clouds' base and goes on in the kit under it as one line (-TheaterAirOldTrailEnds: with a gap, as before)."));
+	}
+	return true;
+}
+
 FBattleEffects* AAirBattle::GroundKit() const
 {
 	if (GroundFx && Clouds)
@@ -5764,6 +5811,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StageAdvance);
 		Stage->LightWakes(WeatherSun, WeatherSky);
+		Stage->SeaLitBy(BattleKey.Get());
 		Stage->Advance(S.Show.AirNow());
 	}
 	// (flyDeckCrew: men who jumped off a ship going down go into the sea with a splash, a filmed column like a shell's, as high
@@ -10982,6 +11030,10 @@ void AAirBattle::PlayEffects()
 					if (TrailKits.RemoveAndCopyValue(PutOut, Out) && Out.Kit)
 					{
 						Out.Kit->TrailStop(PutOut);
+						if (Out.From)
+						{
+							Out.Kit->TrailTell(*Out.From, PutOut);
+						}
 					}
 				}
 				FTrailOn On;
@@ -10998,9 +11050,20 @@ void AAirBattle::PlayEffects()
 					{
 						On.KindT = Was->KindT;
 					}
+					On.From = Was->From;
 					if (Was->Kit && Was->Kit != On.Kit)
 					{
-						Was->Kit->TrailStop(E.Key, true);
+						FTrailOn Before = *Was;
+						if (HandTrail(Before, *On.Kit, Now, E.Key, At, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z)))
+						{
+							On.Kit = Before.Kit; // (the start below finds it lit there, and only changes its kind)
+							On.From = Before.From;
+						}
+						else
+						{
+							Was->Kit->TrailStop(E.Key, true);
+							On.From = nullptr;
+						}
 					}
 				}
 				TrailKits.Add(E.Key, On);
@@ -11022,19 +11085,27 @@ void AAirBattle::PlayEffects()
 					if (Kit && Kit != On->Kit)
 					{
 						// (passing the clouds' base: it goes on in the other kit, and what it has left in the air fades
-						// where it is; started there as of when its kind began, so it carries on at its full look and
-						// does not light again, and laid on from here)
-						if (On->Kit)
+						// where it is; joined to it, or else started there as of when its kind began, so it carries on at
+						// its full look and does not light again, and laid on from here)
+						if (!HandTrail(*On, *Kit, Now, E.Key, At, Velocity))
 						{
-							On->Kit->TrailStop(E.Key, true);
+							if (On->Kit)
+							{
+								On->Kit->TrailStop(E.Key, true);
+							}
+							On->Kit = Kit;
+							On->From = nullptr;
+							AirParts::TrailStart(Kit, On->KindT, E.Key, At, Velocity, On->Kind, On->Span);
+							Kit->TrailMove(Now, E.Key, At, Velocity);
 						}
-						On->Kit = Kit;
-						AirParts::TrailStart(Kit, On->KindT, E.Key, At, Velocity, On->Kind, On->Span);
-						Kit->TrailMove(Now, E.Key, At, Velocity);
 					}
 					else if (On->Kit)
 					{
 						On->Kit->TrailMove(Now, E.Key, At, Velocity);
+						if (On->From)
+						{
+							On->Kit->TrailTell(*On->From, E.Key);
+						}
 					}
 				}
 			}
@@ -11046,6 +11117,10 @@ void AAirBattle::PlayEffects()
 			if (S.Trails.Stop(E.Key) && bKept && On.Kit)
 			{
 				On.Kit->TrailStop(E.Key);
+				if (On.From)
+				{
+					On.Kit->TrailTell(*On.From, E.Key);
+				}
 			}
 			break;
 		}
