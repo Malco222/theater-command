@@ -367,11 +367,13 @@ export function keepsAshore(g: Game, s: SeaWord): string | null {
 /** The kind of trouble that is: troops on the shore, or the sea. */
 const byTroops = (s: SeaWord): boolean => s.no === 'strength' || s.no === 'army near' || s.no === 'odds';
 const bySea = (s: SeaWord): boolean => s.no === 'reach' || s.no === 'sea behind' || s.no === 'risk' || s.no === 'cannot' || s.no === 'ships';
+/** Whom an ally's landing force gathers against now, as its staff last noted. */
+const turnedTo = (g: Game, nat: string): string | undefined => [nat, `${nat}:o`].map((k) => g.council?.sea?.[k]).find((x) => x && x.turn >= g.turn - 1)?.foe;
 /** How a landing an ally has promised stands today, in a line for the book of promises. */
 export function landingNow(g: Game, v: Pledge): string {
   const s = landingOf(g, v.by, v.enemy!);
   if (v.met) return v.lost ? `It landed at ${at(g, v.at!)}, and was thrown back.` : `It landed at ${at(g, v.at!)}.`;
-  if (!s) return 'Its landing force has gone from the coast.';
+  if (!s) { const e = turnedTo(g, v.by); return e ? `Its landing force has turned on ${The(g, e)}.` : 'Its landing force has gone from the coast.'; }
   if (s.ashore !== undefined) return `Its men are ashore at ${at(g, s.ashore)}.`;
   if (!ready(s)) return `${s.have} of ${s.need} corps stand at ${at(g, s.quay)}.`;
   const why = keepsAshore(g, s), r = aimOf(g, v.by, v.enemy!);
@@ -574,11 +576,11 @@ export function trustIn(g: Game, nat: string, w: Weighed): { word: Trust; p: num
   const thin = w.odds !== undefined && w.need !== undefined ? Math.max(0, (w.need - w.odds) / w.need) : 0;
   // (Troops that stand still and goods that are in the depot are easier to promise than an attack. Played in whole wars: goods
   // came nearly always, troops in five cases of six.)
-  // (Of the landings of eight whole wars whose force stood at its quay three in four came within the half year: fewer with troops behind the beaches.)
+  // (Landings promised in eight wars of two to three and a half years: about half came within their half year, somewhat fewer where the sea or the beaches stood in the way.)
   const p = clamp(T.base + (w.what === 'goods' ? T.goods : w.what === 'troops' ? T.troops : w.what === 'landing' ? T.landing - (w.sea && byTroops(w.sea) ? T.shore : w.sea && bySea(w.sea) ? T.sea : 0) : 0) + T.gain * w.sum + T.kept * Math.min(3, k) - T.broken * Math.min(3, b) - T.thin * thin + (w.going ? T.going : 0), 0.05, 0.95);
   const word: Trust = p >= T.likely ? 'likely' : p >= T.shaky ? 'shaky' : 'doubt';
   const R = readingOf(g, nat), record = k || b ? `It ${recordWords(k, b)}.` : '';
-  const why = w.what === 'landing' && w.sea ? (b > k ? record : byTroops(w.sea) ? 'There are still too many troops behind the beaches. It sails only once there are fewer.' : bySea(w.sea) ? 'The sea is not safe enough yet. It sails only once it is.' : 'Its force stands ready. About three such landings in four come within half a year.')
+  const why = w.what === 'landing' && w.sea ? (b > k ? record : byTroops(w.sea) ? 'There are still too many troops behind the beaches. It sails only once there are fewer.' : bySea(w.sea) ? 'The sea is not safe enough yet. It sails only once it is.' : 'Its force stands ready. About half of such landings come within half a year.')
     : w.going ? 'It is attacking there already.'
     : word === 'likely' ? (w.sum >= 3 ? 'It needs this as badly as you do.' : record || 'It gains by it.')
       : b > k ? record
@@ -729,6 +731,12 @@ export function shake(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTe
     B.pledges.push(v);
   }
   for (const x of offers) B.pledges.push(write(g, me, nat, deal, x));
+  // (A letter of its own that offers what it has just promised is settled with this: answered yes, it would be paid twice for one thing.)
+  const twice = (x: PledgeTerm): boolean => asks.some((y) => y.kind === x.kind && (x.kind === 'busy' || x.kind === 'land' || y.at === x.at));
+  if (B.letters?.some((l) => l.nat === nat && l.gives.some(twice))) {
+    B.letters = B.letters.filter((l) => l.nat !== nat || !l.gives.some(twice));
+    if (!B.letters.length) delete B.letters;
+  }
   return deal;
 }
 
@@ -969,9 +977,9 @@ export function judge(g: Game): void {
 /** Why a landing never came though the ally stood by its promise: what its staff noted of it last. */
 function whyNoLanding(g: Game, v: Pledge): string {
   const s = landingOf(g, v.by, v.enemy!);
-  if (!s) return 'It has sent its landing force elsewhere.';
+  if (!s) { const e = turnedTo(g, v.by); return e ? `It turned its landing force on ${The(g, e)} instead.` : 'It has sent its landing force elsewhere.'; }
   if (s.ashore !== undefined) return `Its men at ${at(g, s.ashore)} needed every ship.`;
-  if (!ready(s)) return `Only ${s.have} of the ${s.need} corps it takes stood at ${at(g, s.quay)}.`;
+  if (!ready(s)) return `${s.have ? `Only ${s.have}` : 'None'} of the ${s.need} corps it takes stood at ${at(g, s.quay)}.`;
   return `It says: "${keepsAshore(g, s) ?? 'My staff never found its day.'}"`;
 }
 

@@ -32,7 +32,7 @@
   "_keep": "Every month an ally weighs its promise again. It drops it once the deal has fallen this far below nothing: 'tol', more for a loyal one, and a hidden part dealt with each handshake. 'sly': the chance that one with little to gain and no loyalty never meant it. 'grateful': what the player's own part, done, is worth.",
   "keep": { "nudge": 0.6, "tol": 1.2, "loyal": 3, "grit": 3, "sly": 0.35, "slyUnder": 2, "grateful": 1.5 },
   "_trust": "How far the player is told he can trust a promise, from what he can know: how much the ally gains by it, its record, and the odds.",
-  "trust": { "base": 0.5, "goods": 0.3, "troops": 0.15, "landing": 0.12, "shore": 0.1, "sea": 0.15, "gain": 0.07, "kept": 0.08, "broken": 0.16, "thin": 1.1, "going": 0.2, "likely": 0.68, "shaky": 0.42 },
+  "trust": { "base": 0.5, "goods": 0.3, "troops": 0.15, "landing": 0, "shore": 0.05, "sea": 0.08, "gain": 0.07, "kept": 0.08, "broken": 0.16, "thin": 1.1, "going": 0.2, "likely": 0.68, "shaky": 0.42 },
   "busyFrom": 0.12,
   "quays": 4,
   "grace": 1,

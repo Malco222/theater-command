@@ -121,6 +121,14 @@ describe('Promised landings: what an ally says', () => {
 });
 
 describe('Promised landings: what comes of them', () => {
+  it('its own letter with the same offer is settled by the handshake; another offer of its stays', () => {
+    const g = war();
+    force(g);
+    const B = M.council(g), goods: PledgeTerm = { kind: 'goods', good: 'pp', amt: 5, months: 3 };
+    B.letters = [{ id: 70, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [goods], gives: ask(g) }, { id: 71, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [goods], gives: [{ kind: 'goods', good: 'sup', amt: 5, months: 3 }] }];
+    promise(g);
+    expect(B.letters!.map((l) => l.id)).toEqual([71]);
+  });
   it('while the promise stands its staff keeps the plan for it, and not a month longer than a plan stands by itself', () => {
     const g = war();
     force(g);
@@ -153,6 +161,15 @@ describe('Promised landings: what comes of them', () => {
       expect(M.wordOf(g, 'FRA')).toEqual([1, 0]);
       expect(g.headlines.filter((h) => h.head === 'France kept its word to you')).toHaveLength(1);
     }
+  });
+  it('its force turned on another enemy: the book says on whom', () => {
+    const g = war();
+    force(g);
+    const v = promise(g);
+    noteSea(g, 'FRA', 0, null);
+    expect(M.landingNow(g, v)).toMatch(/gone from the coast/);
+    noteSea(g, 'FRA', 1, { foe: 'ITA', quay: quayOf(g).id, have: 3, need: 3 });
+    expect(M.landingNow(g, v)).toMatch(/turned on Italy/);
   });
   it('a disloyal ally may never have meant it, unless its staff was planning that landing anyway', () => {
     const g = war();
