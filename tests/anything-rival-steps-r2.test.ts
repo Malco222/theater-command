@@ -149,7 +149,10 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     expect(p.title).toBe('PEACE TALKS');
     says(`Headline "${p.headline}"`);
     const j = japan(p);
-    says(`Under Japan: "${j.lines[j.lines.length - 2]}" and "${j.lines[j.lines.length - 1]}"`);
+    says(`Under Japan: "${j.lines[j.lines.length - 3]}" and "${j.lines[j.lines.length - 2]}"`);
+    // (what the peace costs in money, said before he signs: warpurse.ts peacePurse)
+    expect(j.lines[j.lines.length - 1]).toMatch(/^It would end your last war: your industry goes back to half speed, about [\d,]+ a month less\.$/);
+    says(`then in amber "${j.lines[j.lines.length - 1]}"`);
     expect(j.buttons.map((b) => [b.label, b.ok])).toEqual([['ACCEPT', true]]);
     says(`it ends "${p.note.slice(p.note.lastIndexOf('And once it holds'))}"`);
   }, 300_000);
@@ -161,7 +164,7 @@ describe('the picture steps of a rival\'s demand say what the rules give', () =>
     expect([todo()[0].t, r.tone, r.k]).toEqual(['JAPAN OFFERS PEACE', 2, 'page:peace']);
     says(`"${r.tip}"`);
     let p = TC().page('peace') as Page;
-    const warns = japan(p).lines[japan(p).lines.length - 2];
+    const warns = japan(p).lines[japan(p).lines.length - 3];
     expect(r.tip).toContain(warns.slice(warns.indexOf('Its army goes no further')));
     says(`"${warns.slice(warns.indexOf('Its army goes no further'))}"`);
     says(`"${press(p, 'ACCEPT')}"`);

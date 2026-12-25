@@ -7396,16 +7396,18 @@ function peacePage(s: Game): Page | null {
   const P = PARLEY.says, up = humanUp(s) && !onEve(s);
   const rows: PageRow[] = v.cards.map((c) => {
     const open = c.signs || c.offer;
+    // (And what it would cost him in money where it ends his last war, parley.ts ParleyCard.price: an amber line, and a
+    // sentence of the button's own words, before the objectives.)
     // (What a peace with this enemy would cost him in objectives, said where the peace can be made today: a line of
     // the row in amber, and the last sentence of the button's own words.)
     const goal = open ? peaceCostsGoal(s, c.nat) : '';
     const costs = goal ? parleyWords(P.goalCost, { goal, name: c.name }) : '';
     // (The ground count laid open, three muted lines under the rows, where the ground row is not met: parley.ts groundLedger.)
-    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), ...c.ledger, `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? c.offered : c.then, ...(c.fall ? [c.fall] : []), ...(open ? c.terms : []), ...(costs ? [costs] : [])];
-    const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), ...c.ledger.map(() => 'muted'), '', open ? 'amber' : '', ...(c.fall ? ['green'] : []), ...(open ? c.terms.map(() => 'muted') : []), ...(costs ? ['amber'] : [])];
+    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), ...c.ledger, `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? c.offered : c.then, ...(c.fall ? [c.fall] : []), ...(open ? c.terms : []), ...(c.price ? [c.price] : []), ...(costs ? [costs] : [])];
+    const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), ...c.ledger.map(() => 'muted'), '', open ? 'amber' : '', ...(c.fall ? ['green'] : []), ...(open ? c.terms.map(() => 'muted') : []), ...(c.price ? ['amber'] : []), ...(costs ? ['amber'] : [])];
     const button: PageButton = c.offer
-      ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${c.tips ? c.tips.accept : parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ''}`, danger: true }
-      : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
+      ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${c.tips ? c.tips.accept : parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${c.price ? ` ${c.price}` : ''}${costs ? ` ${costs}` : ''}`, danger: true }
+      : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && c.price ? ` ${c.price}` : ''}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });

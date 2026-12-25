@@ -23,6 +23,7 @@ import { stopOf } from './history';
 import { farOn } from './world';
 import { ROUSED, rousedOn } from './roused';
 import { SANDBOX, claimKeys, dealtClaim, noScript, rivalOn } from './noscript';
+import { peacePurse } from './warpurse';
 
 interface Rules {
   power: string; stops: number[];
@@ -732,7 +733,7 @@ export interface ParleyRow { text: string; met: boolean; now: string }
 export interface ParleyCard {
   nat: string; name: string;
   label: string; rows: ParleyRow[];
-  /** The ground count laid open under its row, where that row is not met (groundLedger): what counts for him, what against him, and the sum against the lead it takes. Empty where the row is met. */
+  /** The ground count laid open under its row, where that row is not met (groundLedger): what counts for him, what against him, and the sum against the lead it takes. Empty where the row is met, and where the peace can be made today. */
   ledger: string[];
   /** The months counted of the months wanted, and the same in words: "3 of 6 months". */
   n: number; of: number; months: string;
@@ -754,6 +755,8 @@ export interface ParleyCard {
   urgent?: boolean;
   /** What a peace today would do, in plain lines: each side keeps what it holds, and the largest places each would keep. */
   terms: string[];
+  /** What the peace would cost him in money, where it can be made today and would end his last war (warpurse.ts peacePurse): his industry goes back to its peacetime share. '' otherwise. */
+  price: string;
   /** The whole of it in plain lines, for an interface that draws lines. */
   lines: string[];
 }
@@ -905,13 +908,16 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const tips = settle ? { ask: tip, accept: tip, chip: `${fill(settle.kind === 'claim' ? (rival ? S.rivalChipTip : S.claimChipTip) : S.tiredChipTip, words)}${stands ? ` ${stands}` : ''}` } : undefined;
   const off = howFar(g, me.id, y, read);
   const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: fill(parleyOld(g, me.id, y) ? S.groundOld : S.ground, { lead: parleyLead(g, y) }), met: read.ground, now: off.ground }];
-  const ledger = read.ground ? [] : groundLedger(g, me.id, y);
+  // (Not where the peace can be made today: an offer for a claim's settling stands whatever the count says.)
+  const ledger = read.ground || signs || offer ? [] : groundLedger(g, me.id, y);
   const months = fill(S.count, { n, months: need });
   const label = fill(S.label, { Name, months: need });
   // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
   const late = !n && read.all ? S.countLate : '';
   const then = fill(settle ? (settle.kind === 'claim' ? S.claimSign : S.tiredSign) : signs ? S.willSign : S.wontTalk, words);
   const fell = fallRead(g, me.id, y), fall = fell?.line ?? '';
+  // (The Pacific playtest, August 1945: America's income fell by two thirds the instant it accepted, and nothing had said so.)
+  const price = signs || offer ? peacePurse(g, me.id, wars(g, me.id, y).filter(([a]) => a === me.id).map(([, b]) => b)) : '';
   const lines = [
     `${label}:`,
     ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
@@ -920,8 +926,9 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
     offer ? offered : then,
     ...(fall ? [fall] : []),
     ...(signs || offer ? terms : []),
+    ...(price ? [price] : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, price, lines };
 }
 
 /** True where the player has something to read of it: a war the rule reads, a truce he stands in, or an enemy near its end. Cheap, for the list of rooms. */

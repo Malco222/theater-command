@@ -221,9 +221,10 @@ describe('the foreign office and the room', () => {
     expect(p.headline).toBe('China has offered you peace.'); // (one short line: the whole sentence stands in the card below)
     const row = p.sections[0].rows[0];
     expect(row.meter).toBe(1);
-    expect(row.lines.slice(4)).toEqual(['6 of 6 months.', 'China has offered you peace. The offer stands while all three hold.', 'Each side keeps the ground it holds.', 'You would keep Nanking, Shanghai, Canton and 41 more.']);
-    expect(row.tones).toEqual(['muted', 'green', 'green', 'green', '', 'amber', 'muted', 'muted']);
-    expect(row.buttons).toEqual([{ label: 'ACCEPT', act: 'parley:accept:CHN', ok: true, tip: 'Accept China\'s offer. Peace is made at once: each side keeps the ground it holds, and a truce of 24 months follows.', danger: true }]);
+    // (the last line, in amber: what the peace costs in money where it ends his last war, warpurse.ts peacePurse)
+    expect(row.lines.slice(4)).toEqual(['6 of 6 months.', 'China has offered you peace. The offer stands while all three hold.', 'Each side keeps the ground it holds.', 'You would keep Nanking, Shanghai, Canton and 41 more.', 'It would end your last war: your industry goes back to half speed, about 1,626 a month less.']);
+    expect(row.tones).toEqual(['muted', 'green', 'green', 'green', '', 'amber', 'muted', 'muted', 'amber']);
+    expect(row.buttons).toEqual([{ label: 'ACCEPT', act: 'parley:accept:CHN', ok: true, tip: 'Accept China\'s offer. Peace is made at once: each side keeps the ground it holds, and a truce of 24 months follows. It would end your last war: your industry goes back to half speed, about 1,626 a month less.', danger: true }]);
     for (const w of pageWords(p)) plainWords(w);
     const a = TC.act('parley:accept:CHN');
     expect(a).toMatchObject({ ok: true, open: '', note: 'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 41 more.' });

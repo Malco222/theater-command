@@ -67,7 +67,8 @@ load	usa-1940-03-japan-offers-peace.json	does
 # 016: the row pressed: the room PEACE TALKS. Headline "Japan has offered you peace." Under Japan: "Japan has offered
 # you peace. The offer stands while it holds Attu and nothing more of yours. Its army goes no further this month or the
 # next." and "Japan would keep Attu, the ground it claimed. Everything else either side has taken goes back to its
-# owner.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "And once it
+# owner.", then in amber "It would end your last war: your industry goes back to half speed, about 3,069 a month
+# less.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "And once it
 # holds more of yours than it demanded, it no longer signs for that ground alone, nor stops for it again: the war then
 # ends as any other does."
 press	JAPAN OFFERS PEACE

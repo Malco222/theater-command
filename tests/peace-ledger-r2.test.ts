@@ -8,8 +8,10 @@
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
+import { BUDGET, ledger } from '../src/campaign/economy';
 import { atWar, capture, createGame, declareWar, removeCorps } from '../src/campaign/game';
-import { parleyAsk, parleyCard, parleyGround, parleyLead, parleyMonth, parleyRead, setParley } from '../src/campaign/parley';
+import { CLASSES } from '../src/campaign/navy';
+import { parleyAsk, parleyCard, parleyGround, parleyLead, parleyMonth, parleyRead, parleySigns, setParley } from '../src/campaign/parley';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -134,6 +136,62 @@ describe('the refusal', () => {
     expect(a.ok).toBe(false);
     expect(a.said).toContain(`it has not lost more ground to you than it has taken from you by the 5 it takes (you are ${5 - q.lost} short)`);
     plainWords(a.said);
+  });
+});
+
+describe('what the peace costs in money, said before he signs', () => {
+  /** America at war with Japan alone and Japan beaten at sea and in ground for six months: it offers peace, and will sign for the asking. */
+  function won(): Game {
+    const g = war();
+    for (const f of g.fleets) if (f.nat === 'JAP') for (const k of CLASSES) f.ships[k] = Math.floor(f.ships[k] * 0.1);
+    take(g, ['Truk', 'Saipan', 'Kwajalein', 'Palau', 'Iwo Jima', 'Okinawa', 'Taihoku'], 'USA');
+    for (let i = 0; i < 6; i++) { g.turn++; parleyMonth(g); }
+    // (a long war: its industry has climbed to full war work, world.ts warWorkMonth)
+    g.flags['ww:USA'] = 1;
+    return g;
+  }
+  const shown = (pp: number): number => Math.round(pp * BUDGET.scale);
+
+  it('a peace that ends his last war says his industry goes back to its peacetime share and about how much a month that is', () => {
+    const g = won();
+    expect(parleySigns(g, 'JAP')).toBe(true);
+    const card = parleyCard(g, 'JAP')!;
+    expect(card.price).toMatch(/^It would end your last war: your industry goes back to \d+ in 100, about [\d,]+ a month less\. A new war climbs back from there a step each month\.$/);
+    expect(card.lines[card.lines.length - 1]).toBe(card.price);
+    plainWords(card.price);
+    // The figure is the ledger's own: what a month brings today against the month after the signing, within a tenth.
+    const said = Number(/about ([\d,]+) a month less/.exec(card.price)![1].replace(/,/g, ''));
+    const before = shown(ledger(g, 'USA').gross);
+    expect(parleyAsk(g, 'JAP').ok).toBe(true);
+    const after = shown(ledger(g, 'USA').gross);
+    expect(before - after).toBeGreaterThan(0);
+    expect(Math.abs(before - after - said) / (before - after)).toBeLessThan(0.1);
+  });
+
+  it('says nothing while another war goes on, nor while the enemy will not sign', () => {
+    const g = won();
+    declareWar(g, 'GER', 'USA');
+    expect(parleySigns(g, 'JAP')).toBe(true);
+    expect(parleyCard(g, 'JAP')!.price).toBe('');
+    expect(parleyCard(g, 'JAP')!.lines.some((l) => l.startsWith('It would end your last war'))).toBe(false);
+    const h = war();
+    expect(parleySigns(h, 'JAP')).toBe(false);
+    expect(parleyCard(h, 'JAP')!.price).toBe('');
+  });
+
+  it('the 3D game\'s page shows it in amber under the terms, and the button says it before he presses', () => {
+    const g = won();
+    const TC = (globalThis as unknown as { TC: Record<string, (...a: unknown[]) => any> }).TC;
+    TC.load(saveGame(g));
+    const price = parleyCard(loadGame(TC.save().text as string)!, 'JAP')!.price;
+    expect(price).not.toBe('');
+    const row = (TC.page('peace').sections as { rows: { nat: string; lines: string[]; tones: string[]; buttons: { label: string; tip: string }[] }[] }[]).flatMap((s) => s.rows).find((r) => r.nat === 'JAP')!;
+    const at = row.lines.indexOf(price);
+    expect(at).toBeGreaterThan(0);
+    expect(row.tones[at]).toBe('amber');
+    expect(row.lines).toHaveLength(row.tones.length);
+    expect(row.buttons).toHaveLength(1);
+    expect(row.buttons[0].tip).toContain(price);
   });
 });
 
