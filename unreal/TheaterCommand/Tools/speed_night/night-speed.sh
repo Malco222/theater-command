@@ -90,9 +90,10 @@
 #                            judge by eye: the button's words, the hand of its dial and the line under them. Only in a game that has the switch
 #                            and rules that tell
 #   speed-months-jsc  3 min  BY NAME ONLY (25 Dec), NO LAUNCH OF THE GAME: the same four months in the Mac's own JavaScript shell, which is what the
-#                            game's helper is, with the installed version's rules and with the shorter wait (the thread "Shorten the wait
-#                            between months"; its card is still open), in turns: how much shorter on this Mac, and whether both leave the same
-#                            war behind to the letter. Reads the installed rules out of git; two copies (29 MB) lie in speed/months while it
+#                            game's helper is, with the installed version's rules, with the shorter wait (the thread "Shorten the wait
+#                            between months"; its card is still open) and with that thread's third round on top, in turns: how much shorter
+#                            on this Mac, and whether all leave the same war behind to the letter. Reads the installed rules out of git;
+#                            three copies (44 MB) lie in speed/months while it
 #                            runs and are taken away. It ends by itself after 7 minutes at the latest
 #   speed-openwar    10 min  BY NAME ONLY (25 Dec)  QUICKER OPENINGS OF A WAR AND QUICKER BUTTONS, for the night after Saturday 26 December's: five
 #                            switches of the whole-game thread, all 0 as they come (tc.Speed.PiecesTogether, LandQuick, LandOnce, HeightsOnce,
@@ -726,7 +727,7 @@ wired() { local n="$1" bill="$2" c b sb L G=(-csvGpuStats -csvCategories=VSM -cs
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # (25 Dec) A MONTH'S END LATE IN A WAR (month_wait/ beside this script, in the test copy's Tools: the night's folder of tools has files only). monthwait flies the
 # game over two saved wars of the whole world, four months ended; months.py times the same months in the Mac's own JavaScript shell, the game shut, with the
-# installed rules and with the shorter wait, in turns
+# installed rules, with the shorter wait and with its third round, in turns
 MONTHS="$(dirname "$0")/month_wait"; [ -e "$MONTHS/months.py" ] || MONTHS="$T/speed_night/month_wait"
 monthwait() { local n="$1" c b f k kp=""; b="$(dirname "$0")/monthends.py"; [ -e "$b" ] || b="$D/tool/monthends.py"; mkdir -p "$O/months"
   k="$(dirname "$0")/whichcores.py"; [ -e "$k" ] || k="$D/tool/whichcores.py"; [ -e "$k" ] || k="$T/speed_night/whichcores.py" # (which of the Mac's cores the rules work on meanwhile: only read)
