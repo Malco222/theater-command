@@ -5,7 +5,7 @@
 //
 // Why so and by no rule of thumb: in test battles orders given by a simple rule (always the flank, always two on one, all
 // at one enemy) won him FEWER battles than giving none. Orders thought through so, with only what his side could see and
-// time for him to read them, won him 76 of 120 battles instead of 65, with fewer than two orders a battle.
+// time for him to read them, won him 272 of 420 battles instead of 226, with fewer than two orders a battle.
 //
 // Like a chess player's second who whispers only when he sees a strong move, and has played it out in his head first.
 //

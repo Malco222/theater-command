@@ -5078,6 +5078,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and while the attacks on ships are filmed, the row "flyShipFilm")
 	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
 	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
+	S.Clock.bPass = PassGoesOn(); // (the row "flyNextMoment": N where all is quiet; off, never)
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
 	// the last of them: never as they burst; 1 with no bombs ridden down)

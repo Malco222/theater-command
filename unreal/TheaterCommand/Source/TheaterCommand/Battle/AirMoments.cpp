@@ -122,6 +122,39 @@ namespace AirMoments
 		return Out;
 	}
 
+	double CalmFor(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At)
+	{
+		// (metres a battle second, as the views give a group's own speed)
+		const auto Pace = [&At](const AirShow::Group& G) { return std::max(G.Speed, (G.bFighter ? FighterMs : BomberMs) * std::max(0.1, At.Scale)); };
+		double Least = CalmMost;
+		for (const auto& [Id, G] : Groups)
+		{
+			if (!Flies(G)) continue;
+			if (Fights(G) || !G.Firing.empty()) return 0.0;
+			if (G.Side == 0 && !G.bFighter && Presses(G) && !BombsGone(Planes, Id))
+			{
+				if (G.Run > 0.0) return 0.0;
+				const double Away = std::hypot(G.X - At.X, G.Y - At.Y);
+				// (the views tell of the guns up to a kilometre inside their ring; none by then: this target has none)
+				Least = std::min(Least, std::max(0.0, Away - (G.Flak.empty() && Away > At.Guns - 1000.0 ? At.Guns : At.Ring)) / Pace(G));
+			}
+			if (!G.bFighter || !Presses(G)) continue;
+			for (const auto& [FoeId, Foe] : Groups)
+			{
+				// (one on its way home is left alone, but by a squadron that is after it)
+				if (Foe.Side != G.Side && (Presses(Foe) || (Flies(Foe) && G.Quarry == FoeId))) Least = std::min(Least, std::max(0.0, Apart(G, Foe) - MeetM) / (Pace(G) + Pace(Foe)));
+			}
+		}
+		return Least;
+	}
+
+	bool UnderFlak(const std::map<int, AirShow::Group>& Groups)
+	{
+		return std::any_of(Groups.begin(), Groups.end(), [](const auto& P) {
+			return P.second.Side == 0 && !P.second.bFighter && Flies(P.second) && !P.second.Flak.empty();
+		});
+	}
+
 	std::string Says(const Moment& M, const std::string& Name)
 	{
 		const std::string Many = M.Planes < 10 ? std::string() : std::to_string(M.Planes / 10 * 10) + "+ ";
@@ -192,5 +225,18 @@ namespace AirMoments
 		Seen[Went] = { Battle, M.Count };
 		Offer = -1;
 		return M.Group;
+	}
+
+	void Book::Rest(double Calm, bool bFlak, double Battle)
+	{
+		bGuns = bFlak;
+		if (Calm < (bQuiet ? CalmWorth - QuietOut : CalmWorth))
+		{
+			bQuiet = false;
+			QuietFrom = -1.0;
+			return;
+		}
+		if (QuietFrom < 0.0 || Battle < QuietFrom) QuietFrom = Battle;
+		bQuiet = bQuiet || Battle - QuietFrom >= QuietIn;
 	}
 }

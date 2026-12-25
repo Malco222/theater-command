@@ -103,6 +103,44 @@ void AAirBattle::ReadMoments()
 		return;
 	}
 	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
+	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+}
+
+double AAirBattle::CalmNow() const
+{
+	const FAirBattleState& S = *State;
+	const AirFeed::Top& Head = S.Desk.Head();
+	// (before they meet and on the way home the clock is cut by itself; held, or with a question or a shot of the game's own
+	// on, it stands or runs for that)
+	if (!S.bStraightIn || Head.Contact < 0.0 || Head.bWinding || Head.bOver || S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard || S.Clock.bStrike || S.Show.StrikeOn())
+	{
+		return 0.0;
+	}
+	AirMoments::Field At;
+	At.X = S.Board.TargetX;
+	At.Y = S.Board.TargetY;
+	At.Ring = S.Board.TargetR;
+	At.Guns = S.Board.FlakR;
+	At.Scale = S.Board.Scale;
+	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), At);
+}
+
+bool AAirBattle::PassGoesOn()
+{
+	FAirBattleState& S = *State;
+	if (S.bPassing && CalmNow() < AirMoments::CalmLeft)
+	{
+		S.bPassing = false;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: all quiet from battle second %.1f to %.1f, passed over on his word (N)"), S.PassFrom, S.Show.Shown());
+	}
+	return S.bPassing;
+}
+
+void AAirBattle::PassQuiet()
+{
+	FAirBattleState& S = *State;
+	S.bPassing = true;
+	S.PassFrom = S.Show.Shown();
 }
 
 void AAirBattle::NextMoment()
@@ -110,6 +148,11 @@ void AAirBattle::NextMoment()
 	FAirBattleState& S = *State;
 	if (!S.bNextMoment || S.bCard || S.bFlying || S.Question != 0)
 	{
+		return;
+	}
+	if (S.Moments.Quiet())
+	{
+		PassQuiet();
 		return;
 	}
 	const int Id = S.Moments.Take(S.Show.Shown());
@@ -325,9 +368,9 @@ void AAirBattle::StraightOn()
 	{
 		S.Desk.Reach(S.Show.Shown());
 		const AirFeed::Top& Head = S.Desk.Head();
-		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding) || S.Show.StrikeOn() || TickFailures > 0)
+		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding && !PassGoesOn()) || S.Show.StrikeOn() || TickFailures > 0)
 		{
-			break; // (there: they meet, or the bombs are about to fall, or the last are home)
+			break; // (there: they meet, or the bombs are about to fall, or the last are home, or a quiet stretch is over)
 		}
 		const double Was = S.BattleT;
 		S.BattleT = FMath::Min(End, Was + (Head.Contact < 0.0 && S.Desk.MeetsAt() >= 0.0 ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));

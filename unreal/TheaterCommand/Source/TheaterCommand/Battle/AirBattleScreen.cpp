@@ -1914,24 +1914,26 @@ FSlateRect SAirBattleScreen::PaintMoment(const FGeometry& Geometry, FSlateWindow
 	const double Width = Geometry.GetLocalSize().X, Most = 560.0;
 	const FSlateRect Room(FMath::Min(Under.Left, static_cast<float>((Width - Most) * 0.5)), Under.Top, FMath::Max(Under.Right, static_cast<float>((Width + Most) * 0.5)), Under.Bottom + 33.0f);
 	const AirMoments::Moment* M = !S.bFlying && S.Question == 0 ? S.Moments.Offered() : nullptr;
-	if (!M)
+	const bool bQuiet = !M && !S.bFlying && S.Question == 0 && S.Moments.Quiet();
+	if (!M && !bQuiet)
 	{
 		return Room;
 	}
 	const FAirPens Pen(Geometry, Out, LayerId);
 	const FSlateFontInfo Face = Typed(10.0f, true, 20);
-	const FString Key = TEXT("N"), Does = TEXT("GO THERE");
+	const FString Key = TEXT("N"), Does = bQuiet ? TEXT("SKIP AHEAD") : TEXT("GO THERE");
 	const double CapW = Pen.WideOf(Key, FAirPens::KeyFace()) + 11.0, DoesW = Pen.WideOf(Does, Face), Beside = 14.0 + 18.0 + DoesW + 8.0 + CapW + 10.0;
 	FString Name;
-	if (const AirDesk::Tag* Of = S.TagOf(M->Group); Of && Of->bMine)
+	if (const AirDesk::Tag* Of = M ? S.TagOf(M->Group) : nullptr; Of && Of->bMine)
 	{
 		FSlateFontInfo NameFace = Face;
 		Name = CardName(Pen, Of->Name, 190.0, NameFace);
 	}
-	const FString Words = Wide(AirMoments::Says(*M, std::string(TCHAR_TO_UTF8(*Name))));
+	const FString Words = M ? Wide(AirMoments::Says(*M, std::string(TCHAR_TO_UTF8(*Name)))) : Wide(S.Moments.QuietSays());
+	const bool bTrouble = M && M->bTrouble;
 	const double Wd = Pen.WideOf(Words, Face) + Beside, Ht = 28.0, X = (Width - Wd) * 0.5, Y = Under.Bottom + 5.0;
-	Pen.Edged(X, Y, Wd, Ht, M->bTrouble ? Amber : Brass, Leather, 5);
-	if (M->bTrouble)
+	Pen.Edged(X, Y, Wd, Ht, bTrouble ? Amber : Brass, Leather, 5);
+	if (bTrouble)
 	{
 		Pen.Fill(X + 1.0, Y + 1.0, 4.0, Ht - 2.0, Amber, 7);
 	}

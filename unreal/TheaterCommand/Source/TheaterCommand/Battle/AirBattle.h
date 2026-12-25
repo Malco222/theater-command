@@ -204,6 +204,13 @@ public:
 	 * stays as it is. ReadMoments, once a frame after the tags: what there is to go to. */
 	void NextMoment();
 	void ReadMoments();
+	/** The same key where all is quiet: the stretch is flown behind the blink that leads from the opening film into the
+	 * fight (StraightOn; the row flyStraightIn), until something can happen (AirMoments::CalmFor), and no fight is passed
+	 * over. PassGoesOn: whether it still may; asked before each step of it. CalmNow: for how long nothing can happen, 0
+	 * where the clock is not his to move. */
+	void PassQuiet();
+	bool PassGoesOn();
+	double CalmNow() const;
 	static bool NextMomentOn();
 	/** The hand emptied (Esc). */
 	void LetGoOfHand();

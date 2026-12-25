@@ -6,6 +6,7 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirMoments.h"
 
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <set>
@@ -169,6 +170,56 @@ namespace
 		Check(B.Take(34.0) == -1, "nothing there: nowhere to go");
 	}
 
+	void HoldsTheQuiet()
+	{
+		// (the target at 0, its ring at 6 km, its guns at 12; his bombers 30 km out, his escort beside them, beaten enemies)
+		const Field At{ 0.0, 0.0, 6000.0, 12000.0, 2.0 };
+		const auto Near = [](double Is, double Want) { return std::abs(Is - Want) < 0.05; };
+		Sky S = { { 1, One(1, 0, false, 30000.0) }, { 2, One(2, 0, true, 30500.0) }, { 11, One(11, 1, true, 36000.0) } };
+		S[11].Job = "home";
+		Check(Near(CalmFor(S, Nobody, At), 18000.0 / 170.0), "nobody after anybody: quiet as far as the guns: " + std::to_string(CalmFor(S, Nobody, At)));
+		S[2].Quarry = 11;
+		Check(Near(CalmFor(S, Nobody, At), 2500.0 / 480.0), "his escort is after one that flies home: as far as that meeting: " + std::to_string(CalmFor(S, Nobody, At)));
+		S[2].Quarry = -1;
+		S[11].Job = "intercept";
+		Check(Near(CalmFor(S, Nobody, At), 2500.0 / 480.0), "an enemy that presses, both ways at the fighters' fastest: " + std::to_string(CalmFor(S, Nobody, At)));
+		S[11].X = 32000.0;
+		Check(CalmFor(S, Nobody, At) == 0.0, "within reach of each other: none");
+		S[11].X = 90000.0;
+		S[2].Doing = AirShow::Act::Fight;
+		Check(CalmFor(S, Nobody, At) == 0.0, "anybody in a fight: none");
+		S.erase(2);
+		S[11].Job = "home";
+		S[1].X = 11000.0;
+		S[1].Flak = { "heavy" };
+		Check(UnderFlak(S) && Near(CalmFor(S, Nobody, At), 5000.0 / 170.0), "under the guns: as far as the target's ring: " + std::to_string(CalmFor(S, Nobody, At)));
+		S[1].Run = 0.1;
+		Check(CalmFor(S, Nobody, At) == 0.0, "the bomb run: none");
+		S[1].Run = 0.0;
+		S[1].Job = "home";
+		Check(CalmFor(S, Nobody, At) == CalmMost, "all on their way home: nothing to come");
+
+		Book B;
+		B.Read({}, 10.0, -1);
+		B.Rest(50.0, false, 10.0);
+		Check(!B.Quiet(), "not said in the first instant");
+		B.Rest(49.5, false, 10.6);
+		Check(B.Quiet() && std::string(B.QuietSays()) == "ALL QUIET", "then it is");
+		B.Rest(CalmWorth - 1.0, true, 60.0);
+		Check(B.Quiet() && std::string(B.QuietSays()) == "ONLY FLAK UNTIL THE TARGET", "said on a little below what it is worth, and the guns told");
+		Sky W = { { 1, One(1, 0, false, 0.0) }, { 3, One(3, 0, true, 500.0) } };
+		W[3].State = "wavering";
+		B.Read(Now(W, Nobody, 0), 60.5, -1);
+		B.Rest(CalmWorth - 1.0, false, 60.5);
+		Check(B.Offered() && !B.Quiet(), "a squadron that wavers comes before it");
+		B.Read({}, 63.0, -1);
+		B.Rest(CalmWorth - Book::QuietOut - 0.1, false, 63.0);
+		Check(!B.Quiet(), "with little of it left it is not worth a key");
+		B.Rest(CalmWorth - 0.1, false, 64.0);
+		B.Rest(CalmWorth - 0.1, false, 65.0);
+		Check(!B.Quiet(), "nor does it come back for that");
+	}
+
 	/** One recording flown; what the plate would say to one who never presses N, and to one who always does. */
 	void Fly(std::string Path, bool bVerbose)
 	{
@@ -199,6 +250,11 @@ namespace
 		double UpAt = 0.0, Told = 0.0, First = -1.0, Short = 1.0e9;
 		int Watch = -1, Times = 0, Presses = 0;
 		std::set<int> Kinds;
+		const Field At{ R.Board.TargetX, R.Board.TargetY, R.Board.TargetR, R.Board.FlakR, R.Board.Scale };
+		Book Skips;
+		bool bPassing = false;
+		double Met = -1.0, Home = -1.0, Idle = 0.0, Passed = 0.0, CalmAt = -1.0e9;
+		int Skipped = 0;
 		const double Step = 0.1, End = R.Views.back().Head.T;
 		double T = R.Views.front().Head.T;
 		for (; T < End; T += Step)
@@ -207,6 +263,8 @@ namespace
 			{
 				const AirFeed::Frame& View = R.Views[Next++];
 				Show.Take(View.Head.T, View.Groups, View.Events, View.Ships, &View.Marks);
+				if (Met < 0.0 && View.Head.Contact >= 0.0) Met = View.Head.T;
+				if (Home < 0.0 && View.Head.bWinding) Home = View.Head.T;
 			}
 			Show.Advance(T);
 			Show.Effects.clear();
@@ -219,6 +277,25 @@ namespace
 				Watch = Always.Take(T);
 				++Presses;
 			}
+			// (and one who passes every quiet stretch over, as the scene does: AAirBattle::CalmNow, PassGoesOn. It looks a step
+			// of TimeCut::HurryStep, 0.8 battle seconds, ahead: no fight and no bomb run may begin within it)
+			const bool bFlown = Met >= 0.0 && T >= Met && (Home < 0.0 || T < Home) && !Show.StrikeOn();
+			const double Calm = bFlown ? CalmFor(Show.Groups(), Show.Planes(), At) : 0.0;
+			bool bBusy = false;
+			for (const auto& [Id, G] : Show.Groups()) bBusy = bBusy || G.Doing == AirShow::Act::Fight || G.Run > 0.0;
+			if (bBusy) Check(T - CalmAt > 0.8, Path + ": a fight begins where a quiet stretch would be passed over, at " + std::to_string(T));
+			if (Calm >= CalmLeft) CalmAt = T;
+			bPassing = bPassing && Calm >= CalmLeft;
+			Skips.Read(There, T, -1);
+			Skips.Rest(bPassing ? 0.0 : Calm, UnderFlak(Show.Groups()), T);
+			if (Skips.Quiet())
+			{
+				bPassing = true;
+				++Skipped;
+				if (bVerbose) std::printf("  %6.1f            %s: N\n", T, Skips.QuietSays());
+			}
+			Idle += bFlown && !bBusy ? Step : 0.0;
+			Passed += bPassing ? Step : 0.0;
 			std::string Is;
 			if (const Moment* M = Never.Offered())
 			{
@@ -241,7 +318,7 @@ namespace
 			}
 		}
 		if (bVerbose && !Up.empty()) std::printf("  %6.1f to %6.1f  %s\n", UpAt, T, Up.c_str());
-		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses);
+		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped);
 	}
 }
 
@@ -250,6 +327,7 @@ int main(int Argc, char** Argv)
 	HoldsTheKinds();
 	HoldsTheDefender();
 	HoldsTheBook();
+	HoldsTheQuiet();
 	bool bVerbose = false;
 	for (int K = 1; K < Argc; ++K)
 	{

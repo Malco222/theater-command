@@ -60,6 +60,11 @@ bool AAirBattle::NextMomentOn()
 
 void AAirBattle::NextMoment()
 {
+	if (State->Moments.Quiet())
+	{
+		Done.push_back("on to the next thing that happens");
+		return;
+	}
 	const int Id = State->Moments.Take(State->Show.Shown());
 	Done.push_back("the eye to " + std::to_string(Id));
 	if (Id >= 0) State->Watch = Id;
@@ -188,7 +193,15 @@ int main(int Argc, char** Argv)
 		S.Show.Effects.clear();
 		S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut());
 		S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
-		if (S.bNextMoment) S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.Watch);
+		if (S.bNextMoment)
+		{
+			S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.Watch);
+			// (AAirBattle::CalmNow, for a battle that runs)
+			const AirFeed::Top& Head = S.Desk.Head();
+			const bool bFlown = FLandLive::RuleNow(TEXT("flyStraightIn")) && Head.Contact >= 0.0 && !Head.bWinding && !Head.bOver && !S.Show.StrikeOn();
+			const AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale };
+			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+		}
 	}
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);

@@ -38,6 +38,9 @@ namespace AirDesk
 		 * held at the player's own pace, and for StrikeHoldS real seconds after; it then eases into x10 over StrikeEaseS. */
 		bool bStrike = false;
 		double StrikeHoldS = 5.0, StrikeEaseS = 3.0;
+		/** The row "flyNextMoment": he passes a quiet stretch over (N), so the clock runs fast as before the formations meet,
+		 * for as long as this stands (set each frame before Step). False: never, as it was. */
+		bool bPass = false;
 		/** Battle seconds to run for Real seconds; Tag is the field's top-left tag (empty for none). */
 		double Step(double Real, const AirFeed::Top& Head, double Scale, std::string& Tag);
 		/** The last Step ran fast (past half way from the player's pace to x10): a bomb's rush near the eye, timed for

@@ -1,8 +1,9 @@
 #!/bin/bash
 # The cloud test of the key that goes to what matters in an air battle (release 2, row flyNextMoment): builds
 # Battle/AirMoments (the game's own code, no engine) and holds what is told, in what order and how long, then flies recorded
-# raids through the game's own flight core and says what the plate would tell over each (air_moments_test.cpp says each);
-# then that the scene reads the moments once a frame. moments.sh [-v] [att:|def:]<battle.json> ...: other recordings, -v
+# raids through the game's own flight core and says what the plate would tell over each (air_moments_test.cpp says each),
+# and how much of it has nobody fighting and would be passed over with N, no fight ever within it; then that the scene
+# reads the moments once a frame. moments.sh [-v] [att:|def:]<battle.json> ...: other recordings, -v
 # every telling. About half a minute, most of it the flight core's compile.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

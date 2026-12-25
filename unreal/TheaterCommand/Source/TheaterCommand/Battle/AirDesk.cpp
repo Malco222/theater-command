@@ -208,6 +208,11 @@ namespace AirDesk
 			bHomeNow = true;
 			return Fast;
 		}
+		if (bPass)
+		{
+			SinceStrike = 1e9; // (he has asked for it: at once, though a strike was on a moment ago)
+			return RunFast("\xC3\x97" "10 WHILE ALL IS QUIET");
+		}
 		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));

@@ -415,6 +415,9 @@ struct FAirBattleState
 	/** "Go to what matters" (flyNextMoment, 25 December 2026): what there is to go to, and what he has seen of it. */
 	bool bNextMoment = false;
 	AirMoments::Book Moments;
+	/** He passes a quiet stretch over (N; AAirBattle::PassGoesOn), and the battle second he began at. */
+	bool bPassing = false;
+	double PassFrom = 0.0;
 	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
 	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
 	bool bOrderWords = false;
