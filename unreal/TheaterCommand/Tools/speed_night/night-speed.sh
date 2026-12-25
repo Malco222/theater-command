@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: thirty pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin, speed-shells-nor and speed-shells-pro since 25 Dec, for the night of 26 Dec), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 163 minutes in all. What the day changed:
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: thirty-two pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 171 minutes in all. What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
 #     speed-gpu-vin.
@@ -101,19 +101,25 @@
 #                            (vinnitsa-...-warm-shelf.png among its step pictures; the log's line says where): look at it for a speck or a dark
 #                            dot near the middle and the top of the picture; there should be none. (Taken here and not in speed-warm-vin, whose
 #                            opening is timed.) A game without the switch or without tc.Speed.LeanTracks leaves this piece out, unmarked
-#   speed-shells-nor, speed-shells-pro  3 min each  WHAT A BARRAGE COSTS AS MOVING PICTURES: the land thread's row shellfilm (OFF) draws a shell
-#                            that bursts in the ground as ONE piece showing a film of a simulated burst, where the kit drew some 900 pieces
-#                            (in the cloud a barrage of 75 shells has 45% of the pieces and about 37% of the kit's processor time). Not known:
-#                            the chip's side, for the one piece is large and see-through close to the lens. A row cannot be turned inside a
-#                            launch, but its variable can: tc.Battle.ShellFilm acts from the next shell on. So ONE live battle each (Normandy,
-#                            Prokhorovka), one placed eye of 80 s held from 10 m up on the ground the battle shells first (the land thread's
-#                            count: about 40 shells in 75 s round 1050/1370, about 30 round 1690/1385), the switch on and off in turns of 15 s
-#                            (9 s for the older bursts to thin, 6 s measured), with the engine's bill running. gputurns.py prints under
-#                            "film" what the chip's passes (the smoke's is GPU/Translucency) and the game thread's parts take with the
-#                            films against the turns beside it without. Two windows of films against three without, and no two turns have
-#                            the same shells: a difference under half a millisecond says only "no dearer". Stills of the eye every 24 s
-#                            (two under the films, one without). Its frame rate is not a reading (billed). Nothing here judges the row. A
-#                            game without tc.Battle.ShellFilm (the land thread's 7876b38ce) leaves these out, unmarked
+#   speed-shells-nor, speed-spikes-nor, speed-shells-pro, speed-spikes-pro  3.5 min each  WHAT A BARRAGE COSTS AS MOVING PICTURES: the land
+#                            thread's row shellfilm draws a shell that bursts in the ground as ONE piece showing a film of a simulated burst,
+#                            where the kit drew some 900 pieces (in the cloud a barrage of 75 shells has 45% of the pieces and about 37% of
+#                            the kit's processor time). Not known: the chip's side, for the one piece is large and see-through close to the
+#                            lens. The row's variable can be turned inside a launch, but not fairly (the land thread, 25 Dec): a burst's
+#                            smoke stays 15 to 38 s, so after the switch goes on the older bursts are still drawn piece by piece, and after
+#                            it goes off the filmed ones are gone at once. So TWO launches of the same live battle (Normandy, then
+#                            Prokhorovka), no seed named in either: "shells" with -TheaterR2With=shellfilm from the start, "spikes" with
+#                            -TheaterR2Without=shellfilm (the fan of separate spikes, whatever the row is by then), each with the engine's
+#                            bill. Two placed eyes, one straight after the other, on the ground the battle shells first (the land thread's
+#                            count: about 40 shells in 75 s round 1050/1370, about 30 round 1690/1385): from battle second 2 a player's
+#                            view of a barrage, 55 m back and 10 m up; from second 58 the worst case, 25 m back and 3 m up, where one
+#                            piece fills the picture. gpupair.py (beside this script) reads a pair once its second launch has flown: battle
+#                            second for battle second from 30 s on (the older bursts on the field in both), what the chip's passes (the
+#                            smoke's is GPU/Translucency) and the game thread's parts take without the films and with them. Its line "ALL
+#                            PASSES but" is the heat between the two launches; its first lines say whether both saw the same shells and
+#                            how many pieces the kit drew (-TheaterFxRoomLog). Five stills a launch (battle seconds 2.5, 26.5, 50.5, 58.5,
+#                            82.5): the same moments as spikes and as films, on the Mac. Frame rates are no reading (billed). Nothing here
+#                            judges the row. A game without the row (the land thread's 7876b38ce) leaves all four out, unmarked
 #   speed-gear-vin    5 min  WHAT THE BILL'S GEAR COSTS: the engine's bill of Vinnitsa's step run WITHOUT the two rhi.Metal.Sample settings.
 #                            Beside the day's vin-gpu (with them) and speed-hold60-vin's base windows (no bill at all), view by view
 #                            (viewbill.py): if the passes are still priced and the frames are near the unbilled ones, later bills fly so
@@ -362,18 +368,25 @@ straight() { local n=speed-straight-nor c b; mkdir -p "$O/straightpairs"; b="$(d
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"; grep -E "names no console variable|Whole look timing: (no such setting|view [0-9]+ held)" "$D/logs/$n.log" | clean | cut -c1-230
   if [ -e "$b" ]; then python3 -I "$b" "$O/$n.log" | cut -c1-300; else echo "    no settle.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(ls "$O/straightpairs" 2>/dev/null | grep -c '^held-.*-base\.png$') stills of 3 with the switch on, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
-# what a row's own effects cost where no part of them can be hidden by name: the filmed shell bursts (the land thread's row shellfilm; tc.Battle.ShellFilm acts from the next
-# shell on) under one placed eye held on the ground a live battle shells first, the switch on and off in long turns with the engine's bill running (price() reads this G; no
-# ProfileGPU trees, no rhi.Metal.Sample settings). Its name first, the live battle second, the eye third, then any words more. Read by gputurns.py: the chip's passes and the
-# game thread's own parts under "film" against the base turns beside it
-shells() { local n="$1" live="$2" eye="$3" c b G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); shift 3; b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
-  price "$n" "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 "-TheaterLookTime=base|film:tc.Battle.ShellFilm=1" -TheaterLookTimeSettle=9 -TheaterLookTimeMeasure=6 "$@"; c=$?
+# what a row's own effects cost where no part of them can be hidden by name and its variable cannot fairly be turned inside a launch: the filmed shell bursts (the land
+# thread's row shellfilm; a burst's smoke outlasts any turn). Two launches of one live battle under the same placed eyes, no seed named, with the engine's bill running
+# (price() reads this G; no ProfileGPU trees, no rhi.Metal.Sample settings): the row on from the start by its trial word, and off by it. Its name first, the live battle
+# second, the eyes third, the trial word fourth, the pair's other launch fifth. Once both have flown gpupair.py reads them, battle second for battle second from 30 s on
+shellpair() { local n="$1" live="$2" eye="$3" word="$4" other="$5" c b stills with without G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500)
+  b="$(dirname "$0")/gpupair.py"; [ -e "$b" ] || b="$D/tool/gpupair.py"
+  stills=$(echo "$eye" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }') # (a still half a second into each eye and every 24 s after)
+  price "$n" "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 -TheaterFxRoomLog "$word"; c=$?
   [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
-  grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|Battle effects: fires .*, shell bursts " "$O/gpu/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -10
-  grep -a -q "shell bursts from theirs (M_LandFilm)" "$O/gpu/$n.log" || echo "    $n: THE FILMED BURSTS WERE NOT DRAWN (the log has no 'shell bursts from theirs (M_LandFilm)': M_LandFilm not built?): every turn here is of bursts piece by piece"
-  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ Theater/ | cut -c1-140 | head -60; else echo "    $n: no gputurns.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi
-  echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed in the whole run (5 inside the eye), $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye (4), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
-SHELLSNOR="2/80/1050/1315/10/1050/1370/1/55"; SHELLSPRO="2/80/1690/1330/10/1690/1385/1/55"
+  grep -a -E "Land battle: placed eye [0-9]+ (from|done)|Battle effects: (fires .*, shell bursts |M_LandFilm is missing)" "$O/gpu/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+  if [ "$word" = -TheaterR2With=shellfilm ]; then with="$n"; without="$other"
+    grep -a -q "shell bursts from theirs (M_LandFilm)" "$O/gpu/$n.log" || echo "    $n: THE FILMED BURSTS WERE NOT DRAWN (the log has no 'shell bursts from theirs (M_LandFilm)': M_LandFilm not built?): both launches of this pair are of bursts piece by piece"
+  else with="$other"; without="$n"
+    ! grep -a -q "shell bursts from theirs (M_LandFilm)" "$O/gpu/$n.log" || echo "    $n: THE FILMED BURSTS WERE DRAWN in the launch that should have none (-TheaterR2Without=shellfilm did not hold): both launches of this pair are of films"; fi
+  if [ ! -e "$O/gpu/$other.csv" ] || [ ! -e "$O/gpu/$n.csv" ]; then echo "    $n: the pair is read once $other has flown too"
+  elif [ -e "$b" ]; then python3 -I "$b" "$O/gpu/$without.csv" "$O/gpu/$without.log" "$O/gpu/$with.csv" "$O/gpu/$with.log" GPU/ Theater/ from=30 | cut -c1-200 | head -60
+  else echo "    $n: no gpupair.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: $(grep -a -c 'Battle effects room' "$O/gpu/$n.log") lines of the kit's own counts, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+SHELLSNOR="2/56/1050/1315/10/1050/1370/1/55,58/32/1050/1345/3/1050/1370/1/55"; SHELLSPRO="2/56/1690/1330/10/1690/1385/1/55,58/32/1690/1360/3/1690/1385/1/55"
 TICKET="$T/land_fix/scenes/vinnitsa.json" # (the film's fight is the land thread's ticket of Vinnitsa in the built game's own tree)
 # a kind of part priced under ONE placed eye held long, or under several one after another with a comma between them (a row cannot be turned inside a launch; what it
 # draws can be hidden): Vinnitsa's ticket with nobody at a side,
@@ -418,10 +431,13 @@ piece() { local n="$1"; case "$n" in
   speed-twins-vin) if has "tc.Speed.WarmTwins" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,tc.Speed.WarmTwins=1$TELL"
     grep -a -E "Land battle: the opening('s shelf held| hung)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-900 | head -3
     else out "$n" "this game has no tc.Speed.WarmTwins yet (the speed thread's twins not built in)"; fi;;
-  speed-shells-nor|speed-shells-pro) if ! has "tc.Battle.ShellFilm" Effects/BattleEffects.cpp; then out "$n" "this game has no tc.Battle.ShellFilm yet (the land thread's 7876b38ce not built in)"
+  speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro) if ! has '"shellfilm"' Release2Ship.cpp; then out "$n" "this game has no row shellfilm yet (the land thread's 7876b38ce not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
-    elif [ "$n" = speed-shells-nor ]; then once "$NOW$n" shells "$n" normandy-1944 "$SHELLSNOR"
-    else once "$NOW$n" shells "$n" prokhorovka-1943 "$SHELLSPRO"; fi;;
+    else case "$n" in
+      speed-shells-nor) once "$NOW$n" shellpair "$n" normandy-1944 "$SHELLSNOR" -TheaterR2With=shellfilm speed-spikes-nor;;
+      speed-spikes-nor) once "$NOW$n" shellpair "$n" normandy-1944 "$SHELLSNOR" -TheaterR2Without=shellfilm speed-shells-nor;;
+      speed-shells-pro) once "$NOW$n" shellpair "$n" prokhorovka-1943 "$SHELLSPRO" -TheaterR2With=shellfilm speed-spikes-pro;;
+      *) once "$NOW$n" shellpair "$n" prokhorovka-1943 "$SHELLSPRO" -TheaterR2Without=shellfilm speed-shells-pro;; esac; fi;;
   speed-warmlean-vin) if ! has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.WarmField yet"
     elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELLSTILL,$LEANALL"
     grep -a -E "Land battle: (the opening hung|a still of the picture while the opening's shelf hangs)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -3
@@ -464,7 +480,7 @@ piece() { local n="$1"; case "$n" in
       [ ! -e "$O/eyes/$n.log" ] || grep -q 'in stone, limewash, slate and wood ("wallwork")' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN (the log has no 'in stone, limewash, slate and wood (\"wallwork\")': M_LandWall not built?): this reading is of the smooth paint"
     else out "$n" "this game has no row wallwork yet (the land thread's 003c3f670 not built in)"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-shells-pro speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
