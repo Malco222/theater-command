@@ -1,0 +1,20 @@
+{
+	"what": "The smoke of a hit or dead engine, and every aircraft's old smoke, out of the filmed smoke a burning one already has (AIR-SCENE.md item 179, 25 December 2026; Brian: 'Make this the new go forward standard on all graphicw'). Seen from ahead of her, as the chasing camera and the gunners see it, the soft strip was a row of grey spikes; seen from beside, old smoke was a rope of soft balls. Laid over the air battle's kits (FBattleEffects::LayOver) and filmed only where a filmed fire is on; without one the same trails as soft strips; not laid at all with -TheaterAirOldEngineSmoke. film_colour, film_alpha, film_long, film_over_s: as in air_trails.streak, its first seconds laid of filmed billows; spacing_m nearer together than the strip's, so that they are lumps and not threads. film_whole: no soft strip between the engine and the newest billow, whose square ends stood out behind the smoke, and the lengths that hang on have smooth sides seen end on. old_film: the lumps of the lengths that hang on (old_lumps) are filmed too, slowly in from old_lumps_px pixels wide, and the billows over them thin away in the second half of their lives. The lengths themselves are soft rounds seen end on, and a burning engine's flame throws no loose soft balls of smoke off its tips (tip_smoke) beside it. film_tongue: the filmed flame's root is narrow and thins to nothing over a slim yellow heart, where it was the picture's straight first column over a pale disc. thin_keep_one_in: more of the short lengths to a long one, so the long ones are as long as before. A holed radiator's white vapour (glycol) stays soft: filmed, it was a rope.",
+	"air_trails": {
+		"smoke": {
+			"film_colour": [104, 99, 93], "film_alpha": 0.6, "film_long": 1.0, "film_over_s": 1.0, "film_whole": 1,
+			"spacing_m": 5, "r0_m": 0.6, "tail_wide_m": [2.4, 3.4], "tail_m": 16, "thin_keep_one_in": 9,
+			"old_film": 1, "old_lumps_px": 28, "old_lumps_alpha": 0.8, "old_lumps_r": [0.8, 1.0]
+		},
+		"oil": {
+			"film_colour": [70, 69, 68], "film_alpha": 0.8, "film_long": 0.9, "film_over_s": 1.0, "film_whole": 1,
+			"spacing_m": 6, "thin_keep_one_in": 8,
+			"old_film": 1, "old_lumps_px": 28, "old_lumps_alpha": 0.8, "old_lumps_r": [0.8, 1.0]
+		},
+		"streak": { "film_whole": 1 },
+		"spent": { "film_whole": 1 },
+		"doused": { "film_whole": 1 },
+		"fire": { "film_tongue": 1, "old_film": 1, "old_lumps_px": 28, "old_lumps_alpha": 0.8, "old_lumps_r": [0.8, 1.0] },
+		"fuel": { "film_tongue": 1, "old_film": 1, "old_lumps_px": 28, "old_lumps_alpha": 0.8, "old_lumps_r": [0.8, 1.0] }
+	}
+}

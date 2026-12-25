@@ -192,6 +192,9 @@ namespace TheaterFx
 		// billows seen from a few hundred metres and its two sides are never ruled. They stay until the piece draws in
 		// to its own last lump (LumpsHold), and are held by the lumps' cost as any puff's are)
 		bool bLumpsAlong = false;
+		bool bCalm = false; // (film_whole and old_film, SetFilmFires alone: a length that hangs on, whose sides are the smoother the more it is seen end on, and which is laid as a soft round there. As a strip it was a dash straight across the smoke, and a row of them a comb)
+		bool bLumpsFilm = false; // (old_film, SetFilmFires alone: each such lump is a piece of the filmed smoke in place of a round fan)
+		bool bTongue = false; // (Film 4: its root is a tongue's tip and not the picture's straight edge, TrailRow::bFilmTongue)
 		double LumpsHold() const { return bLumpsAlong && SmearHold >= 0.0 ? SmearHold : HoldOfLooks(); }
 		// (a tongue of flame's root, other than 0: its fan is drawn from a point this share of its half length back from
 		// its middle along Along (ahead of it when under 0), so its own colour sits there, at its root, and runs out
@@ -1225,6 +1228,9 @@ namespace TheaterFx
 			// such key: none, every frame as before. OldLumpsPx: only once the piece is that many pixels across;
 			// OldLumpsAlpha: as dense as that share of the strip; OldLumpsR: their size, shares of the strip's half
 			// width; OldLumpsOff: how far off its middle line; OldLumpsInner: where a lump's own heart ring sits)
+			// OldFilm: they are pieces of the filmed smoke (Bit::bLumpsFilm), where the air battle has it; Bit::bCalm; and no tip_smoke
+			bool bOldFilm = false;
+			bool bFilmTongue = false; // (film_tongue, SetFilmFires alone: the filmed flame starts as a tongue out of the engine, LayStream)
 			int OldLumps = 0; double OldLumpsPx = 60.0, OldLumpsAlpha = 0.6, OldLumpsInner = 0.6; Span OldLumpsR{ 0.5, 0.85 }, OldLumpsOff{ 0.1, 0.6 };
 			// (a ribbon, Core over 0: every piece a length of one strip back to the piece before it, sharing its edge,
 			// dense over Core of its half width and thinning to its sides; 0: the trail as it was, each puff a lens. The
@@ -1283,6 +1289,7 @@ namespace TheaterFx
 			bool bFilm = false;
 			Rgb FilmCol{ 0.2f, 0.2f, 0.2f };
 			double FilmAlpha = 0.6, FilmOver = 1.0, FilmLong = 1.0;
+			bool bFilmWhole = false; // (film_whole, SetFilmFires alone: no soft strip between the engine and its newest filmed piece, which reaches her by itself, and Bit::bCalm)
 			// (a funnel's plume, the row's "plume" keys: see Battle::PlumeMove. A look for full power, one for cruising and
 			// one for the black surge as she rings up: a puff's opacity at the lip, the seconds by which it has fallen by e
 			// and the power it falls by (Bit::AgeFade), how long the oldest hang, and its colour at the lip and at OldBy seconds)
@@ -1330,6 +1337,7 @@ namespace TheaterFx
 			double NextGout = 0.0, GoutFrom = 0.0, GoutUntil = 0.0, FadeFor = 0.0, KindFor = 0.0, FlameWas = 0.0, FlameOutBy = 0.0, FlameShrinkS = 0.0;
 			double FlameStartWas = 1.0; // (and where along that flame its smoke started)
 			double FilmLong = 0.0; // (SetFilmFires: how long its filmed flame is now, metres, 0 for none)
+			bool bFilmTongue = false; // (and its kind's film_tongue: Bit::bTongue)
 			double NextStream = 0.0; int LookNo = -1; // (a flamer: its stream's next tongue, and the event's look, 0 to 3)
 			// (the last piece laid, as it was laid; and, while the trail goes over to a new kind in BlendFor seconds, the
 			// piece the old kind laid last, which the new kind's pieces start from)
@@ -1728,9 +1736,10 @@ namespace TheaterFx
 		// near edge and LayFar half its far edge; LayBendFar, LayBendNear: how the strip's line bows off the straight
 		// run to leave each edge along the path there; LayTailAlpha: its far edge's opacity as a share of its near
 		// edge's; LayLump, LayLumpFar: how far its near and far ends have drawn in to a round lump, 0 a link of the
-		// strip and 1 a round puff)
+		// strip and 1 a round puff; LayRound: how much of it, 0 to 1, is laid as one soft round because the eye looks
+		// along it, Bit::bCalm)
 		std::vector<std::pair<uint32_t, unsigned>> RunBars; // (set by Draw: each trail run's Trailing::BarsLaid, by run, for Bit::StandBars)
-		Vec LayLong, LayFar, LayBendFar, LayBendNear; bool bLayLong = false; double LayTailAlpha = 1.0, LayLump = 0.0, LayLumpFar = 0.0, LayWob = 1.0, LayBillow = 0.0; uint32_t LayBillowSeed = 0; bool bLayShowEach = false; double LayShowFrom = 0.0, LayShowBy = 0.0, LayAgeNear = 0.0, LayAgeFar = 0.0; double LayShowFromBy = 0.0, LayShowByBy = 0.0, LayInnerFarBy = 0.0; // (the last three: how far those two clocks, and the share of it that is dense, are off at the strip's far end, Bit::Reach)
+		Vec LayLong, LayFar, LayBendFar, LayBendNear; bool bLayLong = false; double LayTailAlpha = 1.0, LayLump = 0.0, LayLumpFar = 0.0, LayRound = 0.0, LayWob = 1.0, LayBillow = 0.0; uint32_t LayBillowSeed = 0; bool bLayShowEach = false; double LayShowFrom = 0.0, LayShowBy = 0.0, LayAgeNear = 0.0, LayAgeFar = 0.0; double LayShowFromBy = 0.0, LayShowByBy = 0.0, LayInnerFarBy = 0.0; // (the last three: how far those two clocks, and the share of it that is dense, are off at the strip's far end, Bit::Reach)
 		bool bLayFarCol = false; Rgb LayFarBy, LayFarFloor; bool bLayLean = false; double LayLean = 0.0, LayLeanFar = 0.0; // (Bit::bSoft: how its far edge's colour differs from its near edge's, in the hour's light)
 		// (while laying one bit: bLayGlare, its Lift is its burst's flash and not the sun, Bit::GlareK: each point lit by how
 		// far it is round toward LayGlareWay, the way to the flash; LayGlareAll: 1 the eye sees the face the flash lights and
@@ -2140,7 +2149,7 @@ namespace TheaterFx
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
 		double BendAstern(Bit& B, const Source& S, double Across, double Slim, double Drag, Dice& D) const; // (how a piece of the smoke behind a ship under way goes, and the wind over her deck)
 		double TrailAstern(const Source& S, double T, bool bFlames, double After, double Pale, const Rgb& PaleCol); // (a piece of the smoke a fire leaves behind a ship under way, and the seconds to the next)
-		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye);
+		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye, double Veil = 1.0);
 		int LayBlast(int Slot, const Bit& B, double Age, const Vec& At, double Half, double Left, double Come, double Old, double Eaten, const Rgb& Dark, const Rgb& Lit, const View& Eye); // (a piece of a big gun's blast, GunBlast)
 		struct Order
 		{

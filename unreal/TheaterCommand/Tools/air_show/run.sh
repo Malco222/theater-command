@@ -945,6 +945,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The smoke of a hit or dead engine and old smoke out of the filmed smoke, and the filmed flame's root a tongue
+# (battle-fx-air-enginesmoke.json, 25 December 2026; AIR-SCENE.md item 179). air_engine_smoke_test: from ahead no comb of
+# spikes, no soft strip at the engine, no soft balls in old smoke, no straight edge at the flame's root; about as many
+# pieces as today; without filmed fires no filmed piece; vapour to the byte as today; and the Unreal side from its source.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_engine_smoke_test.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_engine_smoke_test"; then echo "FAIL: air_engine_smoke_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_engine_smoke_test" "$ROOT/Content/Effects" > "$OUT/air_engine_smoke_test.txt" \
+    && "$OUT/air_engine_smoke_test" --source "$SRC" >> "$OUT/air_engine_smoke_test.txt"; then
+    echo "pass: hit engines' and old smoke out of the filmed smoke, and the flame's root a tongue ($C)"
+  else
+    echo "FAIL: hit engines' and old smoke out of the filmed smoke ($C; $OUT/air_engine_smoke_test.txt):"
+    grep "FAIL" "$OUT/air_engine_smoke_test.txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/engine-out"
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/engine-out/tight-bremen-b17.txt" || { echo "FAIL: with flyEngineOut on, Bremen's tight box ($OUT/engine-out/tight-bremen-b17.txt)"; STATUS=1; }
 AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/engine-out/tight-oahu.txt" || { echo "FAIL: with flyEngineOut on, Oahu's tight box ($OUT/engine-out/tight-oahu.txt)"; STATUS=1; }

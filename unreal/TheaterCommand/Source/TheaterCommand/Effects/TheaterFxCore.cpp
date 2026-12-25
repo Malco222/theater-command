@@ -9674,6 +9674,8 @@ namespace TheaterFx
 			R.ThinRagged = Clamp01(Num(P + "thin_ragged", 0.0));
 			R.OldLumps = static_cast<int>(SafeNum(Num(P + "old_lumps", 0.0), 0.0, 8.0, 0.0));
 			R.OldLumpsPx = SafeNum(Num(P + "old_lumps_px", 60.0), 1.0, 1.0e5, 60.0);
+			R.bOldFilm = Num(P + "old_film", 0.0) > 0.0;
+			R.bFilmTongue = Num(P + "film_tongue", 0.0) > 0.0;
 			R.OldLumpsAlpha = SafeNum(Num(P + "old_lumps_alpha", 0.6), 0.0, 1.0, 0.6);
 			R.OldLumpsInner = SafeNum(Num(P + "old_lumps_inner", 0.6), 0.0, 0.95, 0.6);
 			R.OldLumpsR = Range(P + "old_lumps_r", 0.5, 0.85);
@@ -9757,6 +9759,7 @@ namespace TheaterFx
 				R.FilmAlpha = SafeNum(Num(P + "film_alpha", 0.6), 0.0, 1.0, 0.6);
 				R.FilmOver = SafeNum(Num(P + "film_over_s", 1.0), 0.01, 60.0, 1.0);
 				R.FilmLong = SafeNum(Num(P + "film_long", 1.0), 0.5, 4.0, 1.0);
+				R.bFilmWhole = Num(P + "film_whole", 0.0) > 0.0;
 			}
 			R.Wisps = SafeNum(Num(P + "wisps", 0.0), 0.0, 1.0, 0.0);
 			R.TailWiden = SafeNum(Num(P + "tail_widen", 0.0), 0.0, 1.0, 0.0);
@@ -10432,7 +10435,9 @@ namespace TheaterFx
 						C.LumpsOut0 = Row.OldLumpsOff.A;
 						C.LumpsOut1 = Row.OldLumpsOff.B;
 						C.bLumpsAlong = true;
+						C.bLumpsFilm = bFilmAir && Row.bOldFilm;
 					}
+					C.bCalm = bFilmAir && (Row.bFilmWhole || Row.bOldFilm);
 					C.FadeIn = 0.0;
 					C.LumpSeed = B.LumpSeed * 2654435761u + 1u;
 					// (each bar lets go a little sooner or later than the next, so the old end tears into lumps of uneven
@@ -10648,6 +10653,10 @@ namespace TheaterFx
 				Tr.Laid.Alpha = Tr.Prev.Alpha = B.Alpha;
 			}
 			SlipBillow(B, Way, Row.bFilm ? Row.FilmLong * Row.Spacing : Row.Spacing, Row.Spacing / Speed, Tr.FilmLong > 0.05 ? std::clamp(0.2 * Tr.FilmLong / Speed, 0.025, 0.12) : 0.0, Sd);
+			if (Row.bOldFilm)
+			{
+				Bits.back().FilmThins = 0.5; // (it thins away over the filmed old smoke, Bit::bLumpsFilm; its last rag by itself was a dark speck)
+			}
 			return;
 		}
 		Bits.push_back(B);
@@ -10876,6 +10885,7 @@ namespace TheaterFx
 		// (SetFilmFires: the flame, and a flamer's stream, are one filmed fire, laid with the aircraft in Draw. Its picture is
 		// longer than the flame in it, which turns to smoke on the way)
 		Tr->FilmLong = bFilmAir ? std::max(StreamPicture * FlameM * (0.45 + 0.55 * Grown), 2.0 * StreamM) : 0.0;
+		Tr->bFilmTongue = Row.bFilmTongue;
 		const Vec TipBack = -Carry.Unit(Vec(1.0, 0.0, 0.0)) * Tr->Tip;
 		// puffs every spacing_m along the path (and at least ten a second, should the point hang nearly still)
 		double Done = Row.Spacing - std::min(Tr->Owed, Row.Spacing); // (the far form's spacing changes with the eye: never a puff laid behind the last)
@@ -11014,7 +11024,7 @@ namespace TheaterFx
 					B.bLight = true;
 					Bits.push_back(B);
 				}
-				if (Row.TipSmoke > 0.0)
+				if (Row.TipSmoke > 0.0 && !(bFilmAir && Row.bOldFilm)) // (old_film: the flame's own filmed smoke begins there. These stood beside it as loose soft balls)
 				{
 					// (art director 04:59Z: the black smoke starts right at the flame's tips, above or below the fuselage as the
 					// tongue is, so there is no gap between flame and smoke. It hangs in the air where the tip was, the aircraft
@@ -11108,6 +11118,17 @@ namespace TheaterFx
 					{
 						B.Heart = 0.55; // (a glow round the tongues' roots, soft at its edge)
 						B.Rim = 0.0;
+					}
+					if (bFilmAir && Row.bFilmTongue)
+					{
+						// (under the filmed flame it was a pale disc behind a strip. Long, slim and the flame's own yellow it is
+						// the root of that flame, which thins out over it: Bit::bTongue)
+						B.R0 = B.R1 = 0.48 * B.R0;
+						B.Stretch = 3.8;
+						B.From = Root + Back * (0.9 * B.Stretch * B.R0);
+						B.Col = B.Col2 = HeartCol.Mix(FlameCol, 0.65);
+						B.Over = 1.35;
+						B.Heart = 0.6;
 					}
 					B.Rough = 0.2;
 					B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
@@ -17336,6 +17357,7 @@ namespace TheaterFx
 					F.Life = 1.0;
 					F.From = Root;
 					F.Along = Back;
+					F.bTongue = Tr.bFilmTongue;
 					F.R0 = F.R1 = 0.5 * Wide * (P == 0 ? D.U(0.9, 1.1) : D.U(0.7, 0.9));
 					F.FilmTall = Long * (P == 0 ? D.U(0.9, 1.1) : D.U(0.5, 0.7)) / (2.0 * F.R1);
 					F.FilmFlip = D.U() < 0.5;
@@ -17384,10 +17406,26 @@ namespace TheaterFx
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
+			// (film_tongue: the picture's fire is as bright at its first column as anywhere, so near by it began at the
+			// engine with a straight edge, like a strip cut from paper. Its first points close in to a narrow end that thins
+			// to nothing over the heart there, a little askew and never still: a tongue out of the engine. The next points
+			// come up after them, so that it is at its full strength as soon as may be)
+			double Behind = U * Long, Wide_ = 1.0, Thick = 1.0;
+			if (B.bTongue && U < 0.01)
+			{
+				const bool bCorner = std::fabs(2.0 * V - 1.0) > 0.7;
+				Behind = Wide * (bCorner ? 0.28 : 0.08 + (V < 0.5 ? 0.1 : -0.1) * std::sin(B.Turn));
+				Wide_ = bCorner ? 0.75 : 0.45;
+				Thick = bCorner ? 0.0 : 0.1;
+			}
+			else if (B.bTongue && U < 0.3)
+			{
+				Behind = std::min(Behind, 0.72 * Wide);
+			}
 			// (fast to the engine, and the farther back the more it wags)
-			Out[O] = B.From + Way * (U * Long) + Side * (1.0 - 2.0 * V + 0.35 * U * U * std::sin(B.Turn - 4.0 * U));
+			Out[O] = B.From + Way * Behind + Side * ((1.0 - 2.0 * V) * Wide_ + 0.35 * U * U * std::sin(B.Turn - 4.0 * U));
 			OutRgba[O * 4 + 0] = OutRgba[O * 4 + 1] = OutRgba[O * 4 + 2] = White;
-			OutRgba[O * 4 + 3] = Seen;
+			OutRgba[O * 4 + 3] = B.bTongue ? Byte(A * Thick) : Seen;
 		}
 		TellFilm(Slot, 4, B.FilmFrom);
 		B.bShown = true;
@@ -17507,7 +17545,7 @@ namespace TheaterFx
 		return std::clamp(0.5 * Across / Blow, 0.07, 0.4) * (bFlames ? 1.0 : 1.6);
 	}
 
-	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye)
+	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye, double Veil)
 	{
 		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
 		// rag: never whole and see-through, for where such a piece hangs out of the column it is a pale flat ghost with an edge)
@@ -17521,7 +17559,7 @@ namespace TheaterFx
 		// it thin)
 		const double Eaten = (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
 		const double Thinned = B.FilmThins > 0.0 ? Clamp01((Old - B.FilmThins) / (1.0 - B.FilmThins)) : 0.0; // (Bit::FilmThins)
-		const double A = Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
+		const double A = Veil * Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0) * std::pow(1.0 - Thinned, 1.5); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
 		{
 			return LayBlast(Slot, B, Age, At, Half, Left * std::pow(1.0 - Thinned, 1.5), Come, Old, Eaten, Dark, Lit, Eye);
@@ -19965,7 +20003,7 @@ namespace TheaterFx
 				const Vec OnStrip = Middle + LayLong * Along + LayBendFar * (((U - 2.0) * U + 1.0) * U - 0.125) + LayBendNear * ((U - 1.0) * U * U + 0.125);
 				const double LumpAt = LayLump + (LayLumpFar - LayLump) * T;
 				const double Let = Clamp01(4.0 * LumpAt), Soft = Let * Let * (3.0 - 2.0 * Let);
-				const double In_ = Clamp01((LumpAt - 0.1) / 0.5), Draw = In_ * In_ * (3.0 - 2.0 * In_);
+				const double In_ = Clamp01((LumpAt - 0.1) / 0.5), Draw = std::max(In_ * In_ * (3.0 - 2.0 * In_), LayRound);
 				// (and it narrows toward that edge as it pales, so its shoulders are round, never a straight cut across)
 				double Swell = 1.0;
 				if (LayBillow > 0.0 && std::fabs(Along) < 0.999)
@@ -20898,7 +20936,7 @@ namespace TheaterFx
 		bLayFarCol = false;
 		bLayLean = false;
 		LayTailAlpha = 1.0;
-		LayLump = LayLumpFar = 0.0;
+		LayLump = LayLumpFar = LayRound = 0.0;
 		LayWob = 1.0;
 		LayBillow = 0.0;
 		bLayShowEach = false;
@@ -21237,10 +21275,34 @@ namespace TheaterFx
 							{
 								LayWob *= 1.0 + B.Torn; // (edge_torn: its two sides in and out by more, a torn outline)
 							}
+							if (B.bCalm)
+							{
+								LayWob *= AlongSeen(B.Along, P - Eye.Eye);
+							}
 						}
 						if (B.SmearHold >= 0.0 && F > B.SmearHold)
 						{
 							LayLump = Clamp01((F - B.SmearHold) / std::max(1.0 - B.SmearHold, 1e-6)); // (its old end: drawing in to a round lump)
+						}
+						if (B.bCalm)
+						{
+							// (film_whole: a length that points at the eye is seen as what it is, the end of a round trail. Laid as
+							// a strip it was a dash as wide as the smoke and a pixel or two long, straight across it, and a row of
+							// them a comb. The rounds of a row lie on one another, so each is the thinner by as many as do.
+							// Whole within three degrees of the eye's line, none from nine on: there a strip is long enough)
+							const Vec OffEye = P - Eye.Eye;
+							const double Slant = Clamp01((B.Along.Cross(OffEye).Length() / std::max(B.Along.Length() * OffEye.Length(), 1e-9) - 0.05) / 0.11);
+							const double EndOn = B.Along.Length() > 0.5 ? 1.0 - Slant * Slant * (3.0 - 2.0 * Slant) : 0.0;
+							if (EndOn > 0.0)
+							{
+								const double RunSeen = (Run - Eye.Forward * Run.Dot(Eye.Forward)).Length();
+								const double Deep = std::clamp(2.0 * Rad / std::max(RunSeen, 1e-6), 1.0, 8.0);
+								const double Thin = 1.0 + EndOn * ((1.0 - std::pow(1.0 - std::min(A, 0.999), 1.0 / Deep)) / std::max(A, 1e-9) - 1.0);
+								A *= Thin;
+								TailA *= Thin;
+								AxA = AxA.Unit(Eye.Right) * (AxA.Length() + EndOn * (Rad + 0.5 * RunSeen - AxA.Length()));
+								LayRound = EndOn;
+							}
 						}
 						LayBillow = B.Billow * Clamp01(Age); // (growing over its first second, never there at once)
 						LayBillowSeed = B.LumpSeed;
@@ -21679,7 +21741,7 @@ namespace TheaterFx
 		}
 		else
 		{
-			Lay(Slot, Middle, AxA, AxB, Col, A, A * Heart, A * RimNow, B.FeatherPx > 0.0 ? std::min(InnerNow, InnerSoft) : InnerNow, PointNow, TailNow, ShadeNow, Eye, B.Rough, B.LumpSeed, Turned, Floor, Through, Outward, Lift, TaperB);
+			Lay(Slot, Middle, AxA, AxB, Col, A, A * Heart, A * RimNow, B.FeatherPx > 0.0 ? std::min(InnerNow, InnerSoft) : InnerNow, PointNow, TailNow, ShadeNow, Eye, B.bCalm ? B.Rough * AlongSeen(B.Along, P - Eye.Eye) : B.Rough, B.LumpSeed, Turned, Floor, Through, Outward, Lift, TaperB);
 		}
 		LayShadowK = 0.0; // (its own only: what is laid next has none)
 		LayHeartRound = 0.0;
@@ -21738,7 +21800,7 @@ namespace TheaterFx
 				bLayLean = false;
 				bLayShowEach = false;
 				LayTailAlpha = 1.0;
-				LayLump = LayLumpFar = 0.0;
+				LayLump = LayLumpFar = LayRound = 0.0;
 				LayWob = 1.0;
 				LayBillow = 0.0;
 			}
@@ -21791,6 +21853,29 @@ namespace TheaterFx
 					// (on the strip's own middle line there, bowed as Lay bows it between its two ends)
 					const double U = 1.0 - S;
 					const Vec OnStrip = Middle + LayLong * (1.0 - 2.0 * S) + LayBendFar * (((U - 2.0) * U + 1.0) * U - 0.125) + LayBendNear * ((U - 1.0) * U * U + 0.125);
+					if (B.bLumpsFilm && HasFilm())
+					{
+						// (old_film: a piece of the filmed smoke there, along the strip and nearly round. A round fan on a strip a
+						// few hundred metres off is a ball)
+						Bit W;
+						W.Life = B.Life;
+						W.Alpha = 1.0;
+						W.FadeIn = 0.001;
+						W.Film = 2;
+						W.FilmWay = B.Along * -1.0;
+						W.FilmTall = 1.25 * LumpR;
+						W.FilmFlip = (Mixed & 0x10000u) != 0;
+						W.FilmFrom = 0.2 * FilmFrames * Spot + ((Mixed & 0x20000u) != 0 ? static_cast<double>(FilmFrames) : 0.0);
+						W.Turn = 0.7 * (Spot - 0.5);
+						const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
+						const Rgb Dark = ColAt * Tone;
+						// (as thin as the strip by its opacity: torn up instead, as young smoke is, old haze was a scatter of rags.
+						// And slowly in by how wide it stands on the screen, or one length of a far trail was filmed and the
+						// next was not)
+						const double Wide = Clamp01((2.0 * LumpR / std::max(MetresAPixel, 1e-9) - 18.0) / 50.0);
+						LaySmokeFilm(Slot + Used + K, W, Age, OnStrip + SideAt * (Lean * OutShare * HalfAt), LumpR, Dark, Dark.Mix(Dark * 1.8, static_cast<float>(Day)), 0.6, Eye, Clamp01(1.3 * AK) * Wide * Wide * (3.0 - 2.0 * Wide));
+						continue;
+					}
 					Lay(Slot + Used + K, OnStrip + SideAt * (Lean * OutShare * HalfAt), RunAt * (LumpR * (1.0 + 0.3 * Spot)), SideAt * LumpR, ColAt * Tone, AK, AK * Heart, 0.0, InnerOf, 0.0, 0.0, ShadeNow, Eye, B.Rough, Mixed, Angle, Floor, Through, Outward, Lift);
 					continue;
 				}
@@ -22103,6 +22188,10 @@ namespace TheaterFx
 			if (Gap + InFlame <= 0.05)
 			{
 				continue;
+			}
+			if (bFilmAir && Row.bFilmWhole && Tr.FarK <= 1.0)
+			{
+				continue; // (its newest billow reaches the engine by itself. This strip's square ends stood out behind the billows)
 			}
 			Bit B;
 			B.Born = Now - 0.001;

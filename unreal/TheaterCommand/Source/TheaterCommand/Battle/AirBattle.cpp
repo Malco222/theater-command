@@ -2130,6 +2130,13 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-flakfilm.json"));
 		}
+		// (AIR-SCENE.md item 179: a hit or dead engine's smoke and every aircraft's old smoke out of the filmed smoke too, wherever
+		// the kit has a filmed fire on. Seen from ahead of her the soft strips were a row of spikes, and near an old trail a rope
+		// of soft balls. And the filmed flame starts as a tongue out of the engine, not with a straight edge)
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldEngineSmoke")))
+		{
+			Kit.LayOver(TEXT("battle-fx-air-enginesmoke.json"));
+		}
 		if (bTorpedoColumn || S.bFilmWater)
 		{
 			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
@@ -2141,6 +2148,8 @@ bool AAirBattle::Open(const FString& Why)
 		}
 	};
 	LayRows(*Effects);
+	UE_LOG(LogTheater, Display, TEXT("Air battle: the smoke of hit engines and old smoke %s (-TheaterAirOldEngineSmoke: soft strips, as before)."),
+		FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldEngineSmoke")) ? TEXT("in soft strips, as before") : TEXT("rolls and hangs as filmed smoke, wherever filmed fires are on"));
 	if (S.OilFilmOn == 1)
 	{
 		Effects->LayOver(TEXT("battle-fx-air-spurt.json")); // (the kit's spray at the hit, air_hit.spurt: the row flyOilFilm)
