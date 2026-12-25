@@ -292,6 +292,9 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SlabInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SlabCornInk;
+	/** The haycocks' hay, on the same picture ("haycocks" with "thickgrass"): it neither sinks into the field nor sways. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SlabHayInk;
 	/** The corn's stalks near a low lens (M_LandStalks: lit as foliage, faded in past the lens and out where the bundles
 	 * take over; build_content.py); none without it, and then the corn keeps its bundles to the lens. */
 	UPROPERTY()

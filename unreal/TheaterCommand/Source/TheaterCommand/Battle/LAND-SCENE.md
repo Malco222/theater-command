@@ -1414,6 +1414,14 @@ past the outline, and strews hay round its foot. Paler and greener than before, 
 - The far level (130 + 30 triangles) carries thirty locks of one triangle each. Without them the change from one level to
   the other showed as a line across the meadow, ragged heaps in front and smooth ones behind.
 - Same places and sizes; 2,798 triangles close by against 2,172.
+- With `thickgrass` its hay is wisps on that row's picture (T_LandGrass.png): through a long lens the 420 locks still read
+  as strips of paper. `HayHeap` lays 8 rows of cards of a hundred blades each down the sides (`LandGrass::Lay`, a 3 by 3
+  grid bent to the heap) and the ninth over the crown, 1,380 triangles in all. `Straw` paints them paler than the heap's
+  own `Paint`, as each blade of the picture lies half in another's shade; the body under them and the far level take it too,
+  or the change at 150 m shows as a line of brighter heaps.
+- In the game they are drawn by `SlabHayInk`, M_LandGrass without the sinking and without wind: with a meadow clump's
+  numbers a haycock's hay would sink into the ground from 34 m on and leave its bare body. Their offset is off altogether
+  (`SetEvaluateWorldPositionOffset`), so their shadows stay cached.
 
 ## The hedged country follows the month (`fieldmonths`, ON as a repair)
 
