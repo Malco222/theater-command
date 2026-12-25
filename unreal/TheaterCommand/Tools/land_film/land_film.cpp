@@ -57,6 +57,8 @@ namespace
 			"  --quick               one spot a pixel, coarse shadows, no near dark: for looking at a camera path\n"
 			"  --no effects,cards,dark,spread   leave one out;  --grain X (0.25)   --haze X (1)\n"
 			"  --clear M  --room M   no corn stalks (6), no small growth at all (0.9) within so many metres of the lens\n"
+			"  --wind X              the wind in the grass and the trees, times the game's (1)\n"
+			"  --sunlit X,Y          this place lies in the sun between the clouds' shadows (else as the game opens: the field's middle)\n"
 			"  --where               print where everybody is at the asked frames, paint nothing\n"
 			"  --what                print the fight's time table (its events, each vehicle's end), paint nothing\n");
 		return 2;
@@ -100,6 +102,12 @@ int main(int Argc, char** Argv)
 		else if (A == "--grain") Is.Grain = std::atof(Next().c_str());
 		else if (A == "--clear") Is.Clear = std::atof(Next().c_str());
 		else if (A == "--room") Is.Room = std::atof(Next().c_str());
+		else if (A == "--wind") Is.Sway = std::atof(Next().c_str());
+		else if (A == "--sunlit")
+		{
+			const std::string S = Next();
+			if (std::sscanf(S.c_str(), "%lf,%lf", &Is.Sunlit[0], &Is.Sunlit[1]) != 2) return Usage();
+		}
 		else if (A == "--haze") HazeBy = std::atof(Next().c_str());
 		else if (A == "--quick") bQuick = true;
 		else if (A == "--where") bWhere = true;

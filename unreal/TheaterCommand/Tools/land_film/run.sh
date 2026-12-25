@@ -51,7 +51,7 @@ if [ ! -f "$EXE" ] || [ $NEW = 1 ]; then g++ $OBJS -pthread -o "$EXE.new"; mv "$
 
 # ---- the looks: the game's own lamps, sky, haze, grade and ground, and the words of the updates of 24 and 26 December
 export LAND_FILM_ROOT="$ROOT" LAND_FILM_UNPACK="$REPO/tools/battle-fx/preview/unpack.py"
-export LAND_FIELD_LAMPS=1 LAND_FIELD_SURFACE=1 LAND_FIELD_GAME=1 LAND_FIELD_HOLES=""
+export LAND_FIELD_LAMPS=1 LAND_FIELD_SURFACE=1 LAND_FIELD_GAME=1 LAND_FIELD_HOLES="" LAND_FIELD_CLOUD_SHADE="${LAND_FIELD_CLOUD_SHADE:-0.2}"
 # (on in the game he plays or in Saturday 26 December's update; then the words of Friday 25 December's card)
 ON=houses,church,walltop,spruce,edge,plain,america,leaftrees,filmtrees,gritty,rollingground,farhills,bankfaces,armourskin,runs,crouch,leave,city,citywalls,ruinash,worndown,openroads,farcrowns,climate,builtcells,rivers,bridgeonly,knockdown,bigtrees,landfire,clothmen,wintercloth
 CARD=fieldrows,longshadows,thickgrass,openshot,filmsky,trenches,riverwater,hours,trackprints,wallwork,shellfilm

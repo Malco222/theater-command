@@ -65,6 +65,8 @@ namespace LandFilm
 		double EffectsLight = 0.55;         // (what a bare colour of the kit's is in the picture's linear light: the game's stop)
 		double Dark = 0.85;                 // (how dark the near dark may go)
 		double Clear = 6.0;                 // (no corn stalks of the lens's own within so far of it: their grains are flat plates close by)
+		double Sway = 1.0;                  // (the wind in the growth: the game's -TheaterLandWind=)
+		double Sunlit[2] = { -1.0, -1.0 };  // (the place that lies in the sun between the clouds' shadows; else as the game opens)
 		double Room = 0.9;                  // (nor any other small growth within this of it)
 	};
 
@@ -94,6 +96,7 @@ namespace LandFilm
 			Sheets[2] = { &PngOf(Tools + "/land_burst/T_LandBurst.png"), 16, 8, 0, 128 };
 			Sheets[3] = { Sheets[1].P, 16, 8, 0, 64 }; // (its upper half, flames twice as high as wide)
 			Gain = static_cast<float>(B.Core.PictureGain());
+			Wind.Begin(*B.G, B.Wind[0], B.Wind[1], Is.Sway);
 			double C = 2000.0, M = 2.0;
 			B.Book.Find("game.lamp_candela_at_full", C);
 			B.Book.Find("game.max_lamps", M);
@@ -128,6 +131,14 @@ namespace LandFilm
 				return S;
 			};
 			L = B.Lamp;
+			Wind.Time = B.Now * Fight::Life;
+			if (Is.Sunlit[0] >= 0.0)
+			{
+				// (the clouds' picture moved so that its clear disc lies over this place)
+				const double Climb = (L.Base - B.G->HeightAt(Is.Sunlit[0], Is.Sunlit[1])) / std::max(L.Sun.Z, 0.15), Ux = (Is.Sunlit[0] + L.Sun.X * Climb) / 4000.0, Uy = (Is.Sunlit[1] + L.Sun.Y * Climb) / 4000.0;
+				L.AnchorU = 0.5 - (Uy - std::floor(Uy));
+				L.AnchorV = 0.5 - (Ux - std::floor(Ux));
+			}
 			const Moment Mo = MomentOf(V, Frame, Seconds);
 			L.Beta *= HazeBy * (Is.bCards ? Haze(Mo) : 1.0);
 
@@ -163,7 +174,7 @@ namespace LandFilm
 					Sc.Draws.push_back(D);
 				}
 			Took.FieldTris = Sc.Tris;
-			LandFilm::Lay(T, V, Sc.Draws, true);
+			LandFilm::Lay(T, V, Sc.Draws, true, &Wind);
 			Took.Field = Lap();
 
 			// ---- the men and the vehicles
@@ -207,6 +218,7 @@ namespace LandFilm
 		float Gain = 1.0f;
 		double Candela = 2000.0;
 		int MostLamps = 2;
+		Breeze Wind;
 		std::vector<LandField::Placed> Looked;
 		double LoX = 1e9, LoY = 1e9;
 
@@ -302,7 +314,7 @@ namespace LandFilm
 				Into.W = Into.H = Suns.Side;
 				Into.bDepthOnly = true;
 				Into.Depth.swap(M.Moving);
-				LandFilm::Lay(Into, M.Still.V, Draws, false);
+				LandFilm::Lay(Into, M.Still.V, Draws, false, &Wind);
 				Into.Depth.swap(M.Moving);
 			}
 		}
@@ -510,16 +522,23 @@ namespace LandFilm
 			if (bBough ? (T.Bough[K] & (Target::FromBehind | Target::Leaning)) == Target::FromBehind : Mat != MatGround && Dot(N, Ray) > 0.0 && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
 			double Lit = Suns.Lit(P, N, Mat == MatLeaves ? 2.0 : 0.0, Mat == MatGround);
 			Lit += (1.0 - Lit) * 0.25 * L.Soft;
-			Lit *= Clouded(P);
+			const double Cloud = Clouded(P);
+			Lit *= Cloud;
+			if (Cloud < 1.0 && (Mat == MatGround || Mat == MatBlades))
+			{
+				// (the game's cloud_tone: a pasture under a cloud a darker green, not blue)
+				const double In = std::min(1.0, (1.0 - Cloud) / std::max(0.05, 1.0 - AirAsked().Dark)), To[3] = { 1.13, 1.08, 0.82 };
+				for (int C = 0; C < 3; ++C) Paint[C] *= static_cast<float>(1.0 + (To[C] - 1.0) * In);
+			}
 			double Swept = 1.0;
-			const Air& Ai = AirAsked();
-			if (Ai.Sheen > 0.0 && (Mat == MatGround || Mat == MatBlades))
+			const double SheenAt = 0.06 * std::min(Wind.Gusty, 1.2);
+			if (SheenAt > 0.0 && (Mat == MatGround || Mat == MatBlades))
 			{
 				const double SR = std::pow(std::max(0.0, static_cast<double>(T.Albedo[K * 3 + 0])), 1.0 / 2.2);
 				const double SG = std::pow(std::max(0.0, static_cast<double>(T.Albedo[K * 3 + 1])), 1.0 / 2.2), SB = std::pow(std::max(0.0, static_cast<double>(T.Albedo[K * 3 + 2])), 1.0 / 2.2);
 				const double Plant = std::clamp((SG - SB) / (SG + 0.02) * 5.0 - 1.5, 0.0, 1.0) * (Mat == MatGround ? std::clamp((N.Z - 0.55) * 4.0, 0.0, 1.0) : 1.0);
 				const double Ripe = std::clamp((SR / (SG + 0.01) - 0.9) * 3.3, 0.0, 1.0);
-				Swept = 1.0 + Plant * Ai.Sheen * (1.0 + Ripe * 5.0 / 6.0) * 2.0 * (AirAt(P.Y / 150.0, P.X / 150.0, 1) - 0.5);
+				Swept = 1.0 + Plant * SheenAt * (1.0 + Ripe * 5.0 / 6.0) * 2.0 * (Wind.Gust(P.X, P.Y) - 0.5);
 			}
 			const double NL = Dot(T.Mat[K] == MatField ? Face : N, L.Sun);
 			const double Diffuse = Mat == MatGround ? std::max(0.0, NL) : std::clamp((NL + 0.45) / 1.45, 0.0, 1.0) * (Mat == MatLeaves ? 0.9 : 0.95);

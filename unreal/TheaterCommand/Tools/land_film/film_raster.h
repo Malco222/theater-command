@@ -71,8 +71,102 @@ namespace LandFilm
 		return Dot(Q, Q);
 	}
 
-	/** The painter's Rasterize, dealt out: the same draws, the same spots. */
-	inline void Lay(Target& T, const View& V, const std::vector<Draw>& Given, bool bCull)
+	/** The wind in the grass, the corn, the shrubs and the trees as the game's materials bend them (Tools/build_content.py's
+	 * wind_sway, with what LandBattle's Blow hands it): a lean from the foot, more in a gust, its own beat, and leaves that
+	 * shake. */
+	struct Breeze
+	{
+		struct Blow
+		{
+			double Bend = 0.0, Curve = 0.0, Tall = 12.0, Spring = 0.25, Hz = 0.55, Flutter = 0.0, FlutterHz = 2.2;
+		};
+		std::unordered_map<const LandField::Mesh*, Blow> Of;
+		double Way[2] = { 0.91, 0.41 }, Travel = 2.6, Gusty = 0.2, Time = 0.0; // (Time: seconds of life)
+
+		/** How hard it blows at a place now, 0 to 1. */
+		double Gust(double X, double Y) const { return AirAt((Y - Way[1] * Travel * Time) / 150.0, (X - Way[0] * Travel * Time) / 150.0, 1); }
+		void Begin(const LandField::Ground& G, double WindX, double WindY, double Asked)
+		{
+			const double Speed = std::hypot(WindX, WindY);
+			if (Speed > 0.1)
+			{
+				Way[0] = WindX / Speed;
+				Way[1] = WindY / Speed;
+			}
+			Travel = std::max(1.8, 0.9 * Speed);
+			Gusty = 0.6 * std::clamp((Speed - 0.5) / 5.0, 0.03, 1.0) * std::clamp(Asked, 0.0, 6.0);
+			const Blow Grass{ 0.14 }, Grain{ 0.11, 1.0, 1.0, 0.45, 0.6 }, Stalk{ 0.06, 1.0, 2.5, 0.45, 0.5 }, Bush{ 0.05, 0.0, 12.0, 0.25, 0.45 }, Wood{ 0.009, 1.0, 12.0, 0.25, 0.3 }, Lively{ 0.015, 1.0, 12.0, 0.4, 0.4 };
+			using LandField::Base;
+			for (int K = 0; K < static_cast<int>(Base::Count); ++K)
+			{
+				const Base Kind = static_cast<Base>(K);
+				const LandField::BaseMesh& Bm = G.BaseOf(Kind);
+				Blow Is;
+				switch (Kind)
+				{
+				case Base::ShrubA: case Base::ShrubB: case Base::ShrubC: case Base::Bramble: Is = Bush; break;
+				case Base::Oak: case Base::Elm: case Base::Ash: case Base::Beech: case Base::Pollard: case Base::Apple: Is = Wood; break;
+				case Base::Birch: Is = Lively; break;
+				case Base::Tuft: case Base::TallGrass: case Base::Poppies: case Base::Flowers: case Base::Fern: case Base::Reed: Is = Grass; break;
+				case Base::Wheat: Is = Grain; break;
+				case Base::Stalks: Is = Stalk; break;
+				default:
+					if (Bm.bTree) Is = Wood;
+					break;
+				}
+				if (Is.Bend <= 0.0) continue;
+				for (const LandField::Mesh* M : { &Bm.Near, &Bm.Far, &Bm.Crown }) Of[M] = Is;
+				if (Bm.bBoughs || Bm.bTree || Is.Bend == Wood.Bend || Is.Bend == Lively.Bend)
+				{
+					Is.Flutter = Is.Bend == Lively.Bend ? 0.05 : 0.025;
+					Is.FlutterHz = Is.Bend == Lively.Bend ? 3.2 : 2.2;
+				}
+				for (const LandField::Mesh* M : { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards, &Bm.Sprigs }) Of[M] = Is;
+			}
+		}
+	};
+
+	/** One draw's lean now. */
+	struct Swayed
+	{
+		double Lean[2] = {}, Curve = 0.0, Tall = 1.0, Shake = 0.0, Hz = 0.0, Time = 0.0;
+		bool bOn = false;
+		Swayed(const Breeze* Wind, const Draw& D)
+		{
+			if (!Wind || !D.bPlaced || Wind->Gusty <= 0.0) return;
+			const auto Found = Wind->Of.find(D.M);
+			if (Found == Wind->Of.end()) return;
+			const Breeze::Blow& B = Found->second;
+			const double Gust = Wind->Gust(D.X, D.Y), Beat = std::fmod(std::fabs(D.X * 12.9898 + D.Y * 78.233) * 43.7585, 1.0);
+			const double Spring = std::sin(2.0 * Pi * (Wind->Time * B.Hz * 0.7 + (D.X * Wind->Way[0] + D.Y * Wind->Way[1]) * 0.04 + Beat));
+			const double Push = 0.45 + 0.55 * Gust + Spring * B.Spring * 0.6 * Gust;
+			for (int K = 0; K < 2; ++K) Lean[K] = Wind->Way[K] * Push * B.Bend * Wind->Gusty;
+			Curve = B.Curve;
+			Tall = B.Tall;
+			Shake = B.Flutter * Wind->Gusty * (0.4 + 0.6 * Gust);
+			Hz = B.FlutterHz * 0.8;
+			Time = Wind->Time;
+			bOn = true;
+		}
+		/** High: over the foot, the mesh's own metres. */
+		void operator()(V3& W, double High) const
+		{
+			High = std::max(0.0, High);
+			const double Reach = High * (1.0 + (High / Tall - 1.0) * Curve);
+			if (Shake > 0.0)
+			{
+				const double Ph[3] = { 1.7 * W.X + 0.9 * W.Y + 2.3 * W.Z, 0.8 * W.X + 2.1 * W.Y + 1.3 * W.Z, 2.6 * W.X + 1.4 * W.Y + 0.7 * W.Z };
+				W.X += Shake * std::sin(2.0 * Pi * (Time * Hz + Ph[0]));
+				W.Y += 0.8 * Shake * std::sin(2.0 * Pi * (Time * Hz * 0.83 + Ph[1]));
+				W.Z += 0.6 * Shake * std::sin(2.0 * Pi * (Time * Hz * 1.21 + Ph[2]));
+			}
+			W.X += Lean[0] * Reach;
+			W.Y += Lean[1] * Reach;
+		}
+	};
+
+	/** The painter's Rasterize, dealt out: the same draws, the same spots; and the wind in them. */
+	inline void Lay(Target& T, const View& V, const std::vector<Draw>& Given, bool bCull, const Breeze* Wind = nullptr)
 	{
 		std::vector<int> Order(Given.size());
 		for (size_t K = 0; K < Order.size(); ++K) Order[K] = static_cast<int>(K);
@@ -149,6 +243,7 @@ namespace LandFilm
 						Mark = 0;
 					}
 					++Mark;
+					const Swayed Sway(Wind, D);
 					auto See = [&](uint32_t K) -> const V3& {
 						if (Seen[K] != Mark)
 						{
@@ -157,7 +252,9 @@ namespace LandFilm
 							if (D.bPlaced)
 							{
 								const double LX = W.X * D.Scale, LY = W.Y * D.Scale;
+								const double High = W.Z;
 								W = { D.X + LX * D.C - LY * D.S, D.Y + LX * D.S + LY * D.C, D.Z + W.Z * D.ScaleZ };
+								if (Sway.bOn) Sway(W, High);
 							}
 							At[K] = V.ToView(W);
 						}
