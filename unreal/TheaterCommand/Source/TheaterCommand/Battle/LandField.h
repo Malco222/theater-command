@@ -751,6 +751,10 @@ namespace LandField
 		 * the eye (some 40 to 80 m): about one thing a square metre in grass, two in standing corn.
 		 */
 		void Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const;
+		/** How high what grows at a place stands over the ground, metres: the tallest of the corn, the tall grass, the
+		 * bracken, the reeds and a region's own maize, millet, rice and kunai within Half metres, from the same clutter
+		 * the picture lays; 0 where nothing does. (The film camera: whether a man lying there can be seen.) */
+		double GrowthAt(double X, double Y, double Half = 0.6) const;
 		/**
 		 * Where the cattle's paths are trodden bare in a box: a place every half metre along them, none where one is
 		 * grassed over, none under snow. The same places whether the clutter lays their earth in pieces or the ground

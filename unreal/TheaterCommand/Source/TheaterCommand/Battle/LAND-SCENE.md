@@ -326,6 +326,23 @@ camera comes back to its shot.
   low shot the camera chooses for itself where the crop stands over 0.45 m becomes a shoulder shot instead. A low shot
   asked for by name keeps its subject and rises over the ears. The cloud test fails if any frame of those shots has its
   lens fewer than 0.05 m over the crop.
+- **The film camera finds the men (a repair, the row `findmen`, ON since 25 December).** Both recorded battles were watched
+  shot by shot in the cloud: 45 of 255 shots never showed the man they were about, because he lay in tall grass or corn and
+  only the strictest of the choice's tries ever asked. With `Settings::bFindMen`:
+  - the lens knows everything that grows and stands high (`World::Growth`, from `LandField::Ground::GrowthAt`: a country's own
+    maize, millet, rice, reeds, bracken and ferns, not only wheat and tall grass) and stands 0.4 m over the ears, not a hand;
+  - a shot is only taken if somebody can be seen in it, now and 1.8 s on: its own man or tank for Watch and Track, anybody for
+    the others, at least 0.055 of the picture's height (`FitsPart`'s last part, `MostShown`, `ShownIn`);
+  - a man down in tall growth counts for a quarter in the choice, and men elsewhere are weighed before the looser tries;
+  - of the tries that failed only for having nobody in them the best is kept, and taken if nothing else is found;
+  - the shot of the whole mass from the air is skipped where its men would be under 0.005 of the picture's height (it hung
+    471 m over empty fields).
+
+  Time with nobody to be seen: Prokhorovka 17.5% to 5.4%, Normandy 13.6% to 3.8%. Without the row every pose is what it was.
+  **`World::Crop` stays the wheat's and the tall grass's**: the general's camera and the grand shots read it too, so a wider
+  list has a function of its own. The ears' last 0.28 m come on the spring, not at once: added to what lifts the lens in a
+  frame, they jolted the picture (1,256 degrees a second a second; the test's limit is 1,200).
+  `LAND_PLAY_FINDMEN=1` runs `Tools/land_play`'s test with it, which then allows one shot in twenty among the men with nobody in it.
 - **Near the lens the corn is stalks, not bundles (the art director's cut 4, fix 4).** While the eye is under 2.5 m
   over the ground (until it rises past 3 m), the wheat's bundles within 3.5 m of it along the ground are taken away
   and each clump is drawn as its own stalks (`LandField`'s `Stalks`: 48 thin stems of two strips, two or three
@@ -912,6 +929,13 @@ are **one piece that shows a film of a simulated burst**, as the sea's columns o
 - `M_LandFilm` (`Tools/build_content.py`, `LAND_FILM_BURST_HLSL`) draws all that `M_LandFire` does, and piece kind 6, the
   burst. `FBattleEffects::ReadFilmFires` hangs it while `tc.Battle.ShellFilm` is 1 and `M_LandFire` otherwise; without it a
   log line, once, and the bursts as before.
+- **Close to the lens** (a repair, the row `nearsmoke`, ON, `tc.Battle.CloseSmoke`; 25 December): a burst or a column of
+  smoke that filled the picture showed its film's own dots, soft squares a hand wide. Where a dot is wider than a pixel
+  `M_LandFire` and `M_LandFilm` (their number `CloseBy`) shake the place they read at with four waves of eddies smaller than a
+  dot. Traps: a shake of half the wave's length looks like melted glass, light that changes by a fifth from eddy to eddy like camouflage cloth; thinning by a power tears holes in solid
+  smoke, so only what is half thick changes; each wave's lattice must be turned, or its squares show in place of the dots;
+  the eddies move round a circle in the film's 128 pictures, or they jump where it starts again. The film maker in the cloud
+  (`Tools/land_film`) shows it, the effects' preview does not.
 - **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
   eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
 - In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a

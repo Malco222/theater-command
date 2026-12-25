@@ -6292,15 +6292,56 @@ def build_sea_film_or_tell():
 # sheet, or a billow of the sea fire's smoke out of the lower half of T_SeaFire (Shows.x 2), lit and worn as M_SeaFire's is
 # (SEA_FIRE_LOOK_HLSL, the same sums), each at the picture it is at blended into the next. Every point of a piece says the
 # same, so plain smoke, dust and flashes skip the reads. (the slopes are taken before the branch, where every pixel has them)
+# CloseBy 1 (FBattleEffects, tc.Battle.CloseSmoke; land battles alone): where smoke or a burst is so near the lens that a dot
+# of its picture (256 across) is wider than a pixel, the place it is read at is shaken by four waves of eddies smaller than a
+# dot, each wave's lattice turned against the last one's (else its squares are seen), and they thicken and thin it a little
+# where it is half thick; a solid part stays solid. Off, or from farther away, it is the same to the last bit.
 BATTLE_FIRE_LOOK_HLSL = """
 float3 Lit = pow(max(Paint, 0.0), 2.2) * Brightness;
 float There = PaintSeen * Opacity;
 float2 SlopeX = ddx(Spot);
 float2 SlopeY = ddy(Spot);
+float2 Place = Spot;
+float Fine = 0.0;
+float Size = 256.0 * sqrt(abs(SlopeX.x * SlopeY.y - SlopeX.y * SlopeY.x));
+float Nearness = Shows.x > 0.5 && abs(Shows.x - 3.0) > 0.5 ? CloseBy * saturate(1.5 - 2.5 * Size) : 0.0;
+[branch]
+if (Nearness > 0.0)
+{
+	float2 Dot = Spot * 256.0;
+	float2 Shake = float2(0.0, 0.0);
+	float2 Turn = 1.2 * float2(cos(Shows.y * 0.0490874), sin(Shows.y * 0.0490874));
+	float Long = 3.5;
+	for (int Wave = 0; Wave < 4; ++Wave)
+	{
+		float Holds = saturate(Long / max(Size, 0.0001) / 3.0 - 1.0);
+		Dot = float2(0.8 * Dot.x - 0.6 * Dot.y, 0.6 * Dot.x + 0.8 * Dot.y);
+		float2 At = Dot / Long + float2(17.3, 9.1) * Wave + Turn * (Wave + 1) + float2(Fine, 0.0);
+		float2 Cell = floor(At);
+		float2 In = At - Cell;
+		In = In * In * (3.0 - 2.0 * In);
+		float4 Cx = Cell.x + float4(0.0, 1.0, 0.0, 1.0);
+		float4 Cy = Cell.y + float4(0.0, 0.0, 1.0, 1.0);
+		float4 Da = frac(Cx * 0.1031);
+		float4 Db = frac(Cy * 0.1030);
+		float4 Dc = frac(Cx * 0.0973);
+		float4 Dd = Da * (Db + 33.33) + Db * (Dc + 33.33) + Dc * (Da + 33.33);
+		Da += Dd;
+		Db += Dd;
+		Dc += Dd;
+		float4 Share = float4((1.0 - In.x) * (1.0 - In.y), In.x * (1.0 - In.y), (1.0 - In.x) * In.y, In.x * In.y);
+		float2 Dice = 2.0 * float2(dot(frac((Da + Db) * Dc), Share), dot(frac((Da + Dc) * Db), Share)) - 1.0;
+		Shake += Dice * (0.26 * Long * Holds);
+		Fine += (Dice.x - Dice.y) * 0.5 * Holds;
+		Long *= 0.47;
+	}
+	Place += Shake * (Nearness / 256.0);
+	Fine *= Nearness;
+}
 [branch]
 if (Shows.x > 0.5)
 {
-	float2 Own = clamp(Spot, 0.004, 0.996);
+	float2 Own = clamp(Place, 0.004, 0.996);
 	float Frame = Shows.y + 0.01;
 	float Part = frac(Frame);
 	[branch]
@@ -6327,8 +6368,9 @@ if (Shows.x > 0.5)
 		float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
 		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
 		float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
-		Lit = Lit * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
-		There *= 1.0 - Thin * Thin * Thin;
+		Lit = Lit * pow(max(Lights, 0.0), 1.4) * (1.0 + 0.11 * Fine) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
+		float Thick = 1.0 - Thin * Thin * Thin;
+		There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
 	}
 }
 Seen = saturate(There);
@@ -6345,7 +6387,7 @@ LAND_FILM_BURST_HLSL = """
 [branch]
 if (Shows.x > 5.5)
 {
-	float2 Own = clamp(Spot, 0.004, 0.996);
+	float2 Own = clamp(Place, 0.004, 0.996);
 	float2 Grid = float2(16.0, 8.0);
 	float Frame = Shows.y + 0.01;
 	float One = fmod(floor(Frame), 128.0);
@@ -6356,13 +6398,14 @@ if (Shows.x > 5.5)
 	float Side = abs(Light.x);
 	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
 	Lights = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
-	Lit *= BurstShade + (1.0 - BurstShade) * Lights;
+	Lit *= (BurstShade + (1.0 - BurstShade) * Lights) * (1.0 + 0.11 * Fine);
 	float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
-	There *= 1.0 - Thin * sqrt(Thin);
+	float Thick = 1.0 - Thin * sqrt(Thin);
+	There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
 }
 else
 """
-LAND_FILM_LOOK_HLSL = BATTLE_FIRE_LOOK_HLSL.replace("[branch]\n", LAND_FILM_BURST_HLSL.lstrip("\n") + "[branch]\n", 1)
+LAND_FILM_LOOK_HLSL = BATTLE_FIRE_LOOK_HLSL.replace("[branch]\nif (Shows.x > 0.5)\n", LAND_FILM_BURST_HLSL.lstrip("\n") + "[branch]\nif (Shows.x > 0.5)\n", 1)
 
 
 def battle_fire_sheet(name, maker="battle_fire", script="make_sheets.sh"):
@@ -6415,6 +6458,7 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
                   own | {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Across": node(m, unreal.MaterialExpressionConstant, -1150, 450, r=float(across)),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
+                   "CloseBy": scalar(m, "CloseBy", 0.0, -1150, 700),
                    "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
                    "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1050)}, (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
