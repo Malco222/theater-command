@@ -850,6 +850,9 @@ export function fortShare(g: Game, defenders: Corps[]): number {
 /** The corps of `nat`'s side in a province that take a place among the five. */
 export const placed = (g: Game, r: Region, nat: string): Corps[] => r.units.filter((u) => allied(g, u.nat, nat) && !roomless(g, u));
 
+/** How quickly a country's depots send out replacements: the player's call-up, his ministers and decrees, its generals, its bases and its towns. */
+export const draftsPace = (g: Game, nat: string): number => draftsMul(g, nat) * traitDrafts(g, nat) * supDrafts(g, nat) * civicDrafts(g, nat) * govMul(g, nat, 'drafts');
+
 /** The army at home and on the Continent, in divisions. Troops in the colonies are not there to defend the homeland, and do not count. */
 export function armySize(g: Game, nat: string): number {
   let s = 0;
@@ -7875,7 +7878,7 @@ export function startPhase(g: Game, nat: string): void {
   // A nation whose supplies have run out cannot equip the drafts it trains (the grand campaign).
   // Training grounds at home turn out replacements faster (the grand campaign).
   // The player's ministers and his decrees on the call-up quicken them, or slow them (the grand campaign).
-  const drafts = draftsMul(g, nat) * traitDrafts(g, nat) * supDrafts(g, nat) * civicDrafts(g, nat) * govMul(g, nat, 'drafts');
+  const drafts = draftsPace(g, nat);
   // A hospital in a resting corps' province, or beside it, sends more of its men back and rests it better.
   // (Release 2, fieldhospitals.ts: under its switch the quicker drafts, which stood in for the wounded, go; the rest stays.)
   const friendlyTo = (h: string): boolean => h === nat || allied(g, h, nat);

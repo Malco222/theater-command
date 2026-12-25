@@ -14,6 +14,9 @@
 // 8. After the playtest of 25 December 2026 (six small countries, 24 months each, three units always asked for): the list
 //    still tells him of money nobody has a use for, a unit without a card gives its place up, a month that moves is told
 //    with its reason, also with the BUILD desk in his staff's hands, and the card says the price in infantry.
+// 9. After its second playtest that evening (34 wars): a unit asked for later goes out as soon as it puts off none before
+//    it; one that has its men goes before one that waits for men, within a limit; what is free is told of when it buys a
+//    corps; and units held up, or short of men, share a row.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -21,8 +24,9 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { putBy, savesFor, unitWords } from '../src/campaign/staffspends';
 import { quietRowClass, quietRowSigns } from '../src/campaign/quiet';
 import { planKeeps } from '../src/campaign/townworth';
-import { LATE, manyOf, noteLate, orderLost, saidName, setWish, wholeName, wishFor, wishMoney, wishesOf, type Wish } from '../src/campaign/wish';
-import type { Game } from '../src/campaign/types';
+import { LATE, manyOf, menPool, noteLate, orderLost, plan, saidName, setWish, wholeName, wishFor, wishMen, wishMoney, wishStep, wishesOf, type Aim, type Plan, type Pool, type Wish, type WishHands } from '../src/campaign/wish';
+import type { BoardUnit } from '../src/campaign/raiseboard';
+import type { Build, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -175,14 +179,23 @@ describe('beside his staff and his own orders', () => {
 
   it('a unit held up by one he asked for before it says so, and that he can have it sooner by his own order', () => {
     start('HUN');
-    const alone = unit('elite').wish!; // (his rapid corps: nothing but the price is missing)
+    const alone = unit('corps:art').wish!; // (nothing but the price is missing)
     expect(alone.under).toMatch(/in all, the price of about \d+ infantry divisions\.$/);
-    press('elite:heavy');
-    const u = unit('elite'), w = u.wish!;
+    press('elite'); // (his rapid corps)
+    const u = unit('corps:art'), w = u.wish!;
     expect(u.state).toBe('poor');
-    expect(w.turns).toBeGreaterThan(alone.turns + 4);
-    expect(w.under).toContain('Your heavy tanks come first: order this unit yourself to have it sooner.');
-    expect(unit('elite:heavy').wish!.under).not.toContain('first');
+    expect(w.turns).toBeGreaterThan(alone.turns);
+    expect(w.under).toContain('Your rapid corps comes first: order this unit yourself to have it sooner.');
+    expect(unit('elite').wish!.under).not.toContain('first');
+    // (Heavy tanks whose research takes a year hold up neither: it stands beside them on its own day.)
+    act('raise:wish:elite'); press('elite:heavy');
+    expect(unit('corps:art').wish!.turns).toBeLessThanOrEqual(w.turns);
+    // The second playtest of 25 December 2026: Japan's artillery came later because "the money comes in more slowly", which it did not.
+    act('raise:wish:elite:heavy'); press('elite'); press('corps:art');
+    const s = JSON.parse(text()) as { wishes: Record<string, Wish[]> };
+    s.wishes.HUN[1].due -= 3;
+    TC().load(JSON.stringify(s)); TC().r2Ship(WITH);
+    expect(unit('corps:art').wish!.under).toMatch(/^Promised for [A-Z][a-z]+ 19\d\d, now [A-Z][a-z]+ 19\d\d: your rapid corps comes first\./);
   });
 
   it('an order of his own says how much later his unit comes for it', () => {
@@ -312,6 +325,8 @@ describe('after the playtest of 25 December 2026', () => {
       const g = game(), put = wishMoney(g, 'GRE'), free = board().money - Math.ceil(put * 100) - 1, r = row(/^NOTHING ELSE IS ON ORDER$|^MONEY LIES IDLE$/);
       expect(row(/^NOTHING IS ON ORDER$/)).toBeUndefined();
       if (r) {
+        // (The second playtest: 1,273 free beside a unit asked for, and the cheapest corps took 1,470.)
+        if (r.t !== 'MONEY LIES IDLE') expect(board().units.some((u) => /^corps:/.test(u.key) && u.state === 'ready' && u.cost <= free), r.tip).toBe(true);
         seen.add(r.t);
         expect(Math.abs(amount(r.tip) - free), r.tip).toBeLessThan(5);
         expect(r.tip.includes(' beside what your staff keeps for your heavy tanks'), r.tip).toBe(put > 0);
@@ -368,7 +383,7 @@ describe('after the playtest of 25 December 2026', () => {
     expect(unit('elite:heavy').wish!.under).toMatch(/^Your staff takes every step by itself\./);
     // (As if both had been promised far sooner than things now stand.)
     changed('GRE', (list) => { list[0].due -= LATE + 2; });
-    expect(unit('elite:heavy').wish!.under).toMatch(/^Promised for [A-Z][a-z]+ 19\d\d, now [A-Z][a-z]+ 19\d\d: (the war is taking your men|your reserve of men is short|rifles are short|your factory is busy|its research takes longer|the factory for it is not up yet|the money comes in more slowly)\./);
+    expect(unit('elite:heavy').wish!.under).toMatch(/^Promised for [A-Z][a-z]+ 19\d\d, now [A-Z][a-z]+ 19\d\d: (the war is taking your men|your reserve of men is short|rifles are short|your factory is busy|your paratroopers come first|its research takes longer|the factory for it is not up yet|the money comes in more slowly)\./);
     month();
     const one = row(/LATER$/)!;
     expect(one.t).toBe('YOUR HEAVY TANKS COME LATER');
@@ -383,8 +398,28 @@ describe('after the playtest of 25 December 2026', () => {
     expect(both.tip).toMatch(/^Two units come later than promised.*: heavy tanks in [A-Z][a-z]+ 19\d\d \(promised for .+\) and paratroopers in /);
   }, 60_000);
 
+  it('units short of men share a row, which stops a run of quiet months once and goes to the standing jobs after three', () => {
+    start('GRE');
+    for (const k of ['elite', 'corps:art']) expect(press(k).ok, k).toBe(true);
+    const spent = (): void => { const s = JSON.parse(text()); s.flags['mp:GRE'] = 0; s.nations.GRE.pp = 5; TC().load(JSON.stringify(s)); TC().r2Ship(WITH); };
+    const news: (number | undefined)[] = [], shown: string[] = [];
+    for (let m = 0; m < 6; m++) {
+      spent(); month();
+      news.push((JSON.parse(text()) as { flags: { todoStood: Record<string, number> } }).flags.todoStood['wishmen:new']);
+      shown.push(todo().map((r) => r.t).find((t) => /^2 UNITS/.test(t)) ?? '');
+      const r = row(/WAIT FOR MEN$/);
+      if (r) expect(r.tip).toBe('Your staff has done what it can for your Evzones and artillery: they take 30,000 men and 15,000 men, and you have 1,900. If you call up more of your people, they come sooner. That is yours to decide.');
+    }
+    // (The month a delay is found it says so in the same place, and the count goes on.)
+    expect(shown).toEqual(['2 UNITS COME LATER', '2 UNITS WAIT FOR MEN', '2 UNITS WAIT FOR MEN', '2 UNITS COME LATER', '', '']);
+    expect(news).toEqual([1, undefined, undefined, undefined, undefined, undefined]);
+    expect(row(/CHORES WAIT$|STANDING JOBS$/)!.tip).toContain('2 units you asked for wait for men');
+    expect(quietRowClass({ k: 'arsenal', t: '2 UNITS WAIT FOR MEN', tip: '', sort: 'wish' }).id).toBe('wish');
+    expect(quietRowClass({ k: 'arsenal', t: '2 UNITS WAIT FOR MEN', tip: '', sort: 'wish-old' }).id).toBe('wish-old');
+  }, 60_000);
+
   it('a day that moves every month is not told of every month, and one back in time is forgotten', () => {
-    const g = { turn: 10 } as Game, w: Wish = { key: 'para', name: 'Paratroopers', since: 1, due: 20, steps: [] }, told: number[] = [];
+    const g = { turn: 10 } as Game, w: Wish = { key: 'para', name: 'Paratroopers', since: 8, due: 20, steps: [] }, told: number[] = [];
     for (let t = 10; t < 20; t++) { g.turn = t; noteLate(g, w, 20 + 4 * (t - 9)); if (w.late === t) told.push(t); }
     expect(told).toEqual([10, 13, 16, 19]);
     noteLate(g, w, 20);
@@ -393,6 +428,10 @@ describe('after the playtest of 25 December 2026', () => {
     expect(w.late).toBeUndefined();
     noteLate(g, w, 23);
     expect([w.told, w.late]).toEqual([23, 20]);
+    // (The second playtest: a battleship 22 turns away was told of for three turns' delay, and was back in time a month after. A long road is late from a sixth of it on.)
+    const far: Wish = { key: 'ship:bb', name: 'Battleships', since: 1, due: 25, steps: [] };
+    noteLate(g, far, 28); expect(far.late).toBeUndefined();
+    noteLate(g, far, 29); expect([far.told, far.late]).toEqual([29, 20]);
   });
 
   it('the card says the price in divisions of infantry too', () => {
@@ -417,6 +456,73 @@ describe('after the playtest of 25 December 2026', () => {
     }
     expect(quiet).toBe(true);
     expect(said).toBe(true);
+  }, 120_000);
+});
+
+// What is spoken for, in the war's own money (a hundredth of what the screens show) and in divisions' worth of men.
+describe('who goes first (the second playtest of 25 December 2026)', () => {
+  let g: Game;
+  beforeEach(() => { start('GRE'); g = game(); });
+  const aim = (name: string, cost: number, men: number, road: Partial<Aim['road']> = {}, more: Partial<Aim> = {}): Aim => ({ name, cost, men, turns: 2, where: '', road: { tech: [], works: null, line: 0, men: 0, arms: 0, stuck: false, called: 100, lines: [], ...road }, ...more });
+  const reckon = (aims: Aim[], money: number, gain: number, pool: Pool | null = null): Plan => plan(g, 'GRE', aims, money, gain, pool);
+
+  it('a unit asked for later goes out at once when the one before it keeps its day', () => {
+    // Greece, March 1940: heavy tanks at 8,800 whose research takes seven turns, 3,719 in hand, 1,315 a turn, artillery at 3,040.
+    const both = reckon([aim('Heavy tanks', 88, 2, { arms: 7 }), aim('Artillery', 30.4, 1)], 37.19, 13.15);
+    expect(both.at).toEqual([7, 0]);
+    expect(both.gives).toEqual([]);
+    // Yugoslavia the month after: at 1,143 a turn it would come two turns later, so the artillery waits its turn.
+    const less = reckon([aim('Heavy tanks', 88, 2, { arms: 6 }), aim('Artillery', 30.4, 1)], 36.74, 11.43);
+    expect(less.at[0]).toBe(6);
+    expect(less.at[1]).toBeGreaterThan(6);
+    expect(less.free.money).toBeLessThan(30.4);
+  });
+
+  it('one that has everything today goes before one that waits for men, and says how much later that one comes', () => {
+    const heavy = aim('Heavy tanks', 88, 2, {}, { day: 9, gives: 2 }), tanks = aim('Tanks', 30.4, 1);
+    // Finland, August 1940: 19,000 men, 1,400 more a month, and armies short of 31,000 that draw 4,500 a month at the most.
+    const pool: Pool = { have: 1.27, month: 0.093, short: 2.07, rate: 0.3 }, alone = reckon([heavy], 200, 10, pool).at[0], p = reckon([heavy, tanks], 200, 10, pool);
+    expect(alone).toBeGreaterThan(24);
+    expect(p.order).toEqual([1, 0]);
+    expect(p.at[1]).toBe(0);
+    expect(p.gives).toEqual([{ ahead: 1, behind: 0, turns: p.at[0] - alone }]);
+    // Never by more than half of what that one still waits.
+    expect(p.at[0] - alone).toBeLessThanOrEqual(alone / 2);
+    expect(reckon([heavy, { ...tanks, men: 1.6 }], 200, 10, { have: 1.7, month: 0.093, short: 0, rate: 0 }).order).toEqual([0, 1]);
+  });
+
+  it('it does not where that one comes soon, nor where the later one could not go out today', () => {
+    const heavy = aim('Heavy tanks', 88, 2, {}, { day: 4, gives: 2 }), tanks = aim('Tanks', 30.4, 1);
+    const pool: Pool = { have: 1.7, month: 0.1, short: 0, rate: 0 };
+    expect(reckon([heavy], 200, 10, pool).at).toEqual([3]);
+    expect(reckon([heavy, tanks], 200, 10, pool).order).toEqual([0, 1]);
+    const far: Pool = { have: 1, month: 1 / 12, short: 0, rate: 0 };
+    expect(reckon([heavy, { ...tanks, first: 0, road: { ...tanks.road, arms: 1 } }], 200, 10, far).order).toEqual([0, 1]);
+  });
+
+  it('at war the whole price lies ready while the men are three turns away, and none for men that never come', () => {
+    // Japan, September 1943: all but 80 of the heavy tanks' 8,800 in hand, and the staff kept 1,271 of it.
+    const card = { key: 'elite:heavy', name: 'Heavy tanks', state: 'poor', cost: 88, men: 2, turns: 3, city: -1, needs: [], road: { tech: [], works: null, line: 0, men: 0, arms: 0, stuck: false, called: 100, lines: [] } } as unknown as BoardUnit;
+    const hands = { board: () => ({ units: [card], cities: [], road: '' }), gain: () => 13, research: () => false, works: () => null, order: () => null, words: () => 'heavy tanks', instead: () => null } as unknown as WishHands;
+    const kept = (war: string[], men: (month: number) => number): number => {
+      const now = loadGame(text())! as Game;
+      setWish(now, true); now.nations.GRE.atWar = war; now.nations.GRE.pp = 87.2;
+      now.flags['mp:GRE'] = men(menPool(now, 'GRE')!.month);
+      now.wishes = { GRE: [{ key: 'elite:heavy', name: 'Heavy tanks', since: 1, due: 9, steps: [] }] };
+      wishStep(now, 'GRE', hands);
+      if (war.length === 0) expect(wishMen(now, 'GRE')).toBeGreaterThan(1.5); // (nor does anything else take the men that are there)
+      return wishMoney(now, 'GRE');
+    };
+    expect(kept(['ITA'], (m) => 2 - 2.5 * m)).toBeCloseTo(88, 6);
+    expect(kept([], (m) => 2 - 2.5 * m)).toBeLessThan(75); // (in peace they come as they were reckoned)
+    expect(kept(['ITA'], () => 0)).toBe(0); // (more than a year away: the money buys something else, and is there again before they are)
+  });
+
+  it('in a whole war: heavy tanks come on the day promised, and artillery asked for after them long before', () => {
+    start('YUG');
+    const { promised, came } = bring(['elite:heavy', 'corps:art'], 18);
+    expect(came).toEqual(promised);
+    expect(promised[1]).toBeLessThan(promised[0] / 2);
   }, 120_000);
 });
 

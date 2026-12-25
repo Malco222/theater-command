@@ -179,6 +179,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (Release 2, wish.ts; the playtest of 25 December 2026.) A unit he has asked for comes later than promised, waits for
   // men only he can call up, or cannot come: the month the row comes, for each unit. And money free beside what is put by for one.
   { id: 'wish', k: '^arsenal$', t: '', key: 'list', by: 'title', why: '{tip}.', sort: ['wish'] },
+  // (Its second playtest: Greece's units waited for men seven months running. That stops a run the month it comes and after a year.)
+  { id: 'wish-old', k: '^arsenal$', t: ' WAITS? FOR MEN$', key: null, by: 'there', why: '' },
   { id: 'order-else', k: '^arsenal$', t: '^NOTHING ELSE IS ON ORDER$', key: 'afford', by: 'there', why: '{tip}.' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
   { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
