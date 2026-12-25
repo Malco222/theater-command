@@ -315,6 +315,16 @@
 #                            as built, smoke at half size, the plainer upscaler, the picture at 85, bias0 and radius03;
 #                            the same six take turns through the whole battle, which prices half-size smoke at its thick end
 #   speed-gpu-tula    5 min  the same bill at Tula
+#   speed-gpu-samar   4 min  BY NAME ONLY (in no night's own list until a night has room for it): the first bill of the graphics chip in a
+#                            SEA battle, pass by pass: Samar launched as the night's own samar flights launch it, in the test window, at the
+#                            game's saved picture levels. Until 25 Dec every bill and every saving was a land battle's. A sea or air flight
+#                            that holds 60 a second says 14.0 ms for the chip whatever its true load (so did every one of 24 Dec), so only
+#                            the bill says how near the sea is to a frame's 16.7 ms and what water, foam, smoke and fires each take.
+#                            Read: gpubill.py's own lines under the flight (the frame's times, then every pass by its mean).
+#   speed-gpu-oahu    9 min  BY NAME ONLY: the same over Pearl Harbor, launched as the air looks' flight of it is (the slowest air battle of
+#                            24 Dec's flights: 55 frames a second in the middle, the slowest tenth 50, the chip 16.0 ms; Bremen, Midway and
+#                            the B-17 raid held 59). The bill's first 16,000 frames, most of the raid. Leaves itself out where the game has
+#                            no Content/Data/AirBattles/oahu.json.
 #   speed-parts-tula  5 min  what Tula's frame is made of: shadows, instanced meshes, the smoke's see-through pass and the soft
 #                            shade left out in turn, each settled 2.5 s (a ShowFlag's change is followed by a storm of 1 to 2 s
 #                            late in a fight on a hot Mac: with a settle of 1 s the night of 24 December read late savings too high)
@@ -370,7 +380,7 @@ fly() { local a c w set=0 n="$2" s0 wp=""; w=(); for a in "$@"; do case "$a" in 
   "${w[@]}"; c=$?
   if [ -n "$wp" ]; then kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null
     echo "    $n: the Mac's memory noted beside it: $(grep -c "$(printf '\tvm\t')" "$O/wired/$n.tsv" 2>/dev/null) readings, $(grep -c "$(printf '\tgpu\t')" "$O/wired/$n.tsv" 2>/dev/null) of the graphics driver ($(grep -m1 '^# sysctl iogpu' "$O/wired/$n.tsv" 2>/dev/null | cut -c3-240))"; fi
-  if undressed "$n"; then echo "    $n: THE MEN WERE DRAWN UNDRESSED: not to be set beside a run that has them dressed"; elif [ -e "$D/logs/$n.log" ]; then echo "    $n: the men dressed in cloth, as they should be"; fi
+  if undressed "$n"; then echo "    $n: THE MEN WERE DRAWN UNDRESSED: not to be set beside a run that has them dressed"; elif grep -q "the men dressed in cloth" "$D/logs/$n.log" 2>/dev/null; then echo "    $n: the men dressed in cloth, as they should be"; fi   # (a sea or air flight has no men on a field: nothing said)
   state "$n" "$s0"; return $c; }
 PARTS="-TheaterLookTime=base|shadows:ShowFlag.DynamicShadows=0|instanced:ShowFlag.InstancedStaticMeshes=0|smoke:ShowFlag.Translucency=0|softshade:ShowFlag.AmbientOcclusion=0"
 LOOKS="-TheaterLookTime=base|size85:r.ScreenPercentage=64"
@@ -490,6 +500,13 @@ size_look() { local c n="speed-size-$1"; size_once "$1"; c=$?; if undressed "$n"
   size_once "$1"; c=$?; fi; return $c; }
 leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undressed "$n"; then echo "    $n: once more"; mv "$D/logs/$n.log" "$D/logs/$NOW$n-undressed.log"; mv "$D/shots/$n" "$D/shots/$NOW$n-undressed"
   leaves_once "$1"; c=$?; fi; return $c; }
+# the first bills at sea and in the air, by name only (speed-gpu-samar, speed-gpu-oahu): price() gives the launch the game's saved picture levels and takes
+# the CSV; billed() prints the head of gpubill.py's reading of it (the whole capture: the frame's own times, then the chip's passes by their mean and by
+# thirds; the rest with: python3 -I gpubill.py <the csv in speed/<prefix>/gpu>)
+billed() { local b; b="$(dirname "$0")/gpubill.py"; [ -e "$b" ] || b="$D/tool/gpubill.py"; [ -e "$O/gpu/$1.csv" ] || return 1
+  if [ -e "$b" ]; then python3 -I "$b" "$O/gpu/$1.csv" -t 10 | cut -c1-150 | head -23; else echo "    $1: no gpubill.py beside this script or in the night's tools: read $O/gpu/$1.csv with it"; fi; }
+seabill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=11000); price samar-gpu -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" || return 1; billed samar-gpu; }
+airbill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=16000); price oahu-gpu -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A || return 1; billed oahu-gpu; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # pipelines made at the moment of drawing: the billed step run (price() reads this G), read by pipes.py; its name first, then any words more for the launch
@@ -741,6 +758,8 @@ piece() { local n="$1"; case "$n" in
   speed-parts-nor) once "$NOW$n" turns "$n" 2.5 -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" "$PARTSN";;
   speed-trim-stills) once "$NOW$n" stills;;
   speed-gpu-tula) once "$NOW$n" price tula-gpu "-TheaterSteps=$S/tula.steps.txt";;
+  speed-gpu-samar) once "$NOW$n" seabill;;
+  speed-gpu-oahu) if [ -e "$P/Content/Data/AirBattles/oahu.json" ]; then once "$NOW$n" airbill; else out "$n" "this game has no Content/Data/AirBattles/oahu.json"; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
@@ -763,5 +782,5 @@ piece() { local n="$1"; case "$n" in
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
-for name in "$@"; do piece "$name"; aside "$name" vin-gpu tula-gpu nor-trims; done
+for name in "$@"; do piece "$name"; aside "$name" vin-gpu tula-gpu samar-gpu oahu-gpu nor-trims; done
 part "night-speed done"; ls -la "$O" "$O/size" "$O/gpu" "$O/pairs" "$O/trimpairs" "$O/farpairs" "$O/filmpairs" "$O/straightpairs" "$O/eyes" 2>/dev/null | cut -c1-160
