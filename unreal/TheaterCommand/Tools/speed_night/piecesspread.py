@@ -18,7 +18,8 @@ and sets each frame beside its twins, from the game's own lines:
 What it tells, each way: (1) the frames over a tenth of a second that fell in the eye's calm travel, how many and how
 long; (2) the frame that lays a month (the one with FinishMonth), on the game thread, and ShowArmies in it; (3) the
 pieces made in that frame (BuildPiece), how many and the longest single one; (4) KeepPieces in the frames after: the
-most it took in any one frame, and the long frames it had a share of. The same for each stop of the tour, and for the
+most it took in any one frame, and the long frames it had a share of (not the frame in which the flight turns the
+switch back to 0 and the game pays every piece still owed at once: that one is said apart). The same for each stop of the tour, and for the
 frame that opens the war.
 
     python3 -I piecesspread.py <the launch's log, .gz or not>
@@ -69,7 +70,7 @@ def number(word):
 
 
 def new_block(way, how):
-    return dict(way=way, how=how, opened=None, months=[], stalls=[], keep_worst=0.0, keep_frames=[], windows=0, named=False)
+    return dict(way=way, how=how, opened=None, months=[], stalls=[], keep_worst=0.0, keep_frames=[], windows=0, named=False, turned_off=False, paid=[])
 
 
 def new_month():
@@ -87,7 +88,11 @@ def read(path):
             continue
         m = SET.search(text)
         if m:
+            before = blocks[-1]['way']
             blocks.append(new_block(number(m[1]), 'set by a step'))
+            # (turned back to 0, the game makes every piece that still owes its model in the next frame: the flight's own
+            # doing between two wars, which no month of play has)
+            blocks[-1]['turned_off'] = bool(before and before > 0.0 and blocks[-1]['way'] is not None and blocks[-1]['way'] <= 0.0)
             month, last, laid_at, wants_month = None, None, None, False
             continue
         b = blocks[-1]
@@ -124,7 +129,9 @@ def read(path):
                     laid_at = t
             elif month is not None and month['laid'] is None and jobs.get('ShowWar', 0.0) >= 20.0:
                 month['stops'].append(frame)
-            if jobs.get('KeepPieces', 0.0) >= SHARE:
+            if jobs.get('KeepPieces', 0.0) >= SHARE and b['turned_off'] and b['opened'] is None:
+                b['paid'].append(dict(keep=jobs['KeepPieces'], game=float(m[2])))
+            elif jobs.get('KeepPieces', 0.0) >= SHARE:
                 b['keep_frames'].append(dict(keep=jobs['KeepPieces'], game=float(m[2]), after=laid_at is not None and 0.0 < t - laid_at <= AFTER))
             continue
         m = OFTEN.search(text)
@@ -227,6 +234,8 @@ def main(argv):
     for b in blocks:
         k = b['n'] - 1
         print('   block %d, the switch at %g (%s): %d months ended' % (k + 1, b['way'], b['how'], len(b['months'])))
+        for f in b['paid']:
+            print('      as the switch was turned back to 0 the pieces still owed were made at once: KeepPieces %.0f ms in a frame of %.0f on the game thread (the flight\'s own doing between two wars, no frame of play: in no figure but this block\'s five seconds\' lines)' % (f['keep'], f['game']))
         print('      the war opened: ' + say_frame(b['opened']))
         for i, month in enumerate(b['months']):
             print('      month %d, %d stop%s of the tour near him%s' % (i + 1, len(month['tour']), '' if len(month['tour']) == 1 else 's', ' (%s)' % ', '.join(month['tour']) if month['tour'] else ''))

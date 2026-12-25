@@ -28,7 +28,7 @@ const night: string = readFileSync(`${tools}/night-speed.sh`, 'utf8');
 const reader: string = readFileSync(`${tools}/piecesspread.py`, 'utf8');
 const steps: string[] = readFileSync(`${tools}/month_wait/pieces-spread.steps.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'));
 
-type How = { set?: boolean; fleet?: boolean; blocks?: number; named?: boolean; other?: boolean; values?: string[] };
+type How = { set?: boolean; fleet?: boolean; blocks?: number; named?: boolean; other?: boolean; values?: string[]; owed?: boolean };
 
 /** A made-up launch of the step file in the game's own words: the same two months in every block. */
 function flown(how: How = {}): string {
@@ -53,6 +53,8 @@ function flown(how: How = {}): string {
       way = Number((how.values ?? [])[sets] ?? target.split('=')[1]);
       sets += 1;
       say(`Speed: tc.Speed.PiecesSpread set to ${way}, was ${was} (a step of the step player)`, 1000);
+      // (turned back to 0, the game makes every piece that still owes its model in the next frame)
+      if (how.owed && was > 0 && way <= 0) long(196, { KeepPieces: 181, BuildPiece: 180.2, PlayerTick: 190 }, [106, 9.8]);
     } else if (verb === 'load') {
       loads += 1;
       month = 0;
@@ -238,6 +240,14 @@ describe("the map's armies and fleets made only where they are seen: the Mac fli
     const other = told({ other: true });
     expect(other).toContain('   THE MONTHS DIFFER FROM BLOCK TO BLOCK (stops of the tour, month by month: block 1 2 1; block 2 2 1; block 3 2 1; block 4 3 1)');
     expect(other).toContain('(another count of laid stops from block to block: 2 and 3 at 0, 2 with the switch; only those every block has are set side by side)');
+    // (the flight turns the switch back to 0 between two wars, and the game then pays every piece still owed in one
+    // frame: that frame is the flight's own doing, said apart and counted neither against the switch nor as a frame at 0)
+    const owed = told({ owed: true });
+    expect(owed).toContain("      as the switch was turned back to 0 the pieces still owed were made at once: KeepPieces 181 ms in a frame of 196 on the game thread (the flight's own doing between two wars, no frame of play: in no figure but this block's five seconds' lines)");
+    expect(owed).toContain('== KeepPieces with the switch (the pieces made after, and those that come into sight): at most 6.2 ms in any one frame; 4 long frames had 5 ms of it or more, the most 6.2 ms in a frame of 36 on the game thread\n');
+    expect(owed).toContain("== SO, the 2 months' laying frames together: 1516 and 1528 ms of the game thread at 0, 1034 and 1038 with the switch: SPARES 486 ms");
+    expect(owed).not.toContain('A FRAME OVER 33 MS');
+    expect(told()).not.toContain('turned back to 0');
     // (the launch ended in its last block: that block is left out and said, the rest still told as a hint)
     const short = told({ blocks: 3 });
     expect(short).toContain('   BLOCK 4 HAS NO MONTH LAID (the launch ran out of time?): left out, so a way has fewer twins');
