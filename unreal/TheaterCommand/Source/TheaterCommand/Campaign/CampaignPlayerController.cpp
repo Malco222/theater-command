@@ -2477,6 +2477,17 @@ void ACampaignPlayerController::EnterCampaign()
 	Opening.bVisible = false;
 	FaceOff = FFaceOff();
 	CloseDocument();
+	// (The Mac's flights of the night of 24 to 25 December 2026: a war begun with the war before's report open kept that
+	// report on top.) No page or screen of the war left, and no card it still owed. (Closed by hand, not by ClosePage,
+	// which would join a split made for a card again: its ids are the war left's. See HeldBackSquadron below.)
+	bPageOpen = false;
+	PageTrail.Reset();
+	bMonthCardDue = false;
+	CloseArsenal();
+	CloseLedger();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
 	bWatching = false;
 	// ---- (release 2, the enemy's month near you; the 3D pre-check's tidy, 24 Nov 18:14Z) nor a watch's arrows
 	ClearStepArrows();
@@ -3724,7 +3735,7 @@ void ACampaignPlayerController::GoCardFix(const FCardFix& Fix)
 void ACampaignPlayerController::OpenTroopsBoard(int32 RegionId)
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || RegionId == INDEX_NONE || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || RegionId == INDEX_NONE || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -4249,7 +4260,7 @@ void ACampaignPlayerController::SetTrayCardsHidden(bool bHide)
 void ACampaignPlayerController::OpenBuildDoor()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return; // (as every door: nobody playing, or the table busy)
 	}
@@ -4734,7 +4745,7 @@ bool ACampaignPlayerController::IsBoardsStyle()
 void ACampaignPlayerController::OpenBuildBoard(int32 RegionId)
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -5084,7 +5095,7 @@ void ACampaignPlayerController::OpenLedger()
 {
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -5111,11 +5122,21 @@ void ACampaignPlayerController::CloseLedger()
 	bLedgerOpen = false;
 }
 
+namespace
+{
+	/** Another page begins at its top; a raid's plan, whose id changes with every group picked on it, keeps its place. */
+	EPagePlace PlaceAfter(const FString& Left, const FString& Into)
+	{
+		const bool bSamePlan = (Left.StartsWith(TEXT("plan:")) && Into.StartsWith(TEXT("plan:"))) || (Left.StartsWith(TEXT("raid:")) && Into.StartsWith(TEXT("raid:")));
+		return Left == Into || bSamePlan ? EPagePlace::Keep : EPagePlace::Top;
+	}
+}
+
 void ACampaignPlayerController::OpenPage(const FString& Id)
 {
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -5139,6 +5160,7 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	const int32 Revision = Page.Revision + 1;
 	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
+	Page.Place = EPagePlace::Top; // (the same page opened again in the same month stands where it was: KeepPagePlace)
 	bPageOpen = Page.bValid;
 	PageTrail.Reset(); // (release 2, tc.UI.Ease: a page opened from outside its rooms begins a new way back)
 	TownFromHomeRegion = INDEX_NONE;
@@ -5198,6 +5220,7 @@ bool ACampaignPlayerController::StepBackPage()
 			}
 			CampaignSounds::Play(this, TEXT("click"), 0.6f);
 			Was.Revision = Page.Revision + 1;
+			Was.Place = EPagePlace::AsLeft;
 			Page = MoveTemp(Was);
 			LessonPageChanged();
 			return true;
@@ -5343,6 +5366,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		const FString Left = Page.Id, Into = Action.Mid(5);
 		Page = Session->Page(Into, PageRegion(Into));
 		Page.Revision = Opened;
+		Page.Place = PlaceAfter(Left, Into);
 		bPageOpen = Page.bValid;
 		if (IsEaseStyle() && bPageOpen && Left != Into)
 		{
@@ -5350,6 +5374,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 			if (PageTrail.Num() > 0 && PageTrail.Last() == Into)
 			{
 				PageTrail.Pop();
+				Page.Place = EPagePlace::AsLeft;
 			}
 			else if (!Left.IsEmpty())
 			{
@@ -5384,6 +5409,10 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		// Whatever it was may have changed the table: the fog lifted, the world at war.
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders();
+	}
+	if (bOk && Action.StartsWith(TEXT("annex:")))
+	{
+		DropAnsweredBanner();
 	}
 	if (!Note.IsEmpty())
 	{
@@ -5494,8 +5523,10 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		const FOfficePage Then = Session->Page(Next, PageRegion(Next));
 		if (Then.bValid)
 		{
+			const FString Left = Page.Id;
 			Page = Then;
 			Page.Revision = Opened;
+			Page.Place = PlaceAfter(Left, Next);
 			return;
 		}
 	}
@@ -5520,7 +5551,7 @@ void ACampaignPlayerController::OpenGenerals()
 {
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -5960,7 +5991,7 @@ void ACampaignPlayerController::OpenResearch()
 {
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -7096,7 +7127,7 @@ void ACampaignPlayerController::OpenDiplomacy()
 {
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -7223,7 +7254,7 @@ void ACampaignPlayerController::OpenArsenal()
 {
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
 	{
 		return;
 	}
@@ -9807,7 +9838,7 @@ void ACampaignPlayerController::OpenGoals()
 		return;
 	}
 	OpenPage(TEXT("goals"));
-	if (!bPageOpen)
+	if (!bPageOpen && !IsPageBarred())
 	{
 		Notify(TEXT("This country has no set objectives: the war is yours to make of what you will."), 5.0);
 	}
@@ -9821,7 +9852,7 @@ void ACampaignPlayerController::OpenReports()
 		return;
 	}
 	OpenPage(TEXT("reports"));
-	if (!bPageOpen)
+	if (!bPageOpen && !IsPageBarred())
 	{
 		Notify(TEXT("There is no report yet: end a month first."), 4.0);
 	}
@@ -10445,7 +10476,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	TickQuietRun();
 	// ---- (end release 2)
 	// (Ruling 64.) The month's card, once nothing else has the screen.
-	if (bMonthCardDue && !bWatching && !Newsreel.bOn && Announcements.Num() == 0 && !FaceOff.bVisible && !WarPrompt.bVisible && !Opening.bVisible)
+	if (bMonthCardDue && !Newsreel.bOn && Announcements.Num() == 0 && !IsPageBarred())
 	{
 		bMonthCardDue = false;
 		// (Release 2, news at the map's edge; ruling 131: merge by hand) A month just resolved lays its rows as seals
@@ -20100,6 +20131,32 @@ void ACampaignPlayerController::ForgetMoments()
 	ResultWhen.Reset();
 	MomentHolders.Reset();
 	MomentAtWar.Reset();
+}
+
+/**
+ * (The Mac's flights of the night of 24 to 25 December 2026: YOUR CABINET ASKS stood on over the map after the question had
+ * been answered.) Once no question of his cabinet's is left on the month's list, its banner goes; the one that has just
+ * left can no longer be opened by K either.
+ */
+void ACampaignPlayerController::DropAnsweredBanner()
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session || Session->GetView().ToDo.ContainsByPredicate([](const FCampaignView::FToDo& Row) { return Row.Screen == TEXT("page:annex"); }))
+	{
+		return; // (another of its questions is still open)
+	}
+	const TCHAR* const Asks = TEXT("YOUR CABINET ASKS"); // (ANNEX_CARD in Rules/campaign-bridge.ts)
+	const bool bInFront = MomentBanners.Num() > 0 && MomentBanners[0].bTold && MomentBanners[0].Told.Title == Asks;
+	MomentBanners.RemoveAll([Asks](const FMomentBanner& Each) { return Each.bTold && Each.Told.Title == Asks; });
+	if (bInFront)
+	{
+		MomentBannerAge = 0.0f;
+	}
+	if (MomentBannerLast.bTold && MomentBannerLast.Told.Title == Asks)
+	{
+		MomentBannerLast = FMomentBanner();
+		MomentBannerLeft = 0.0;
+	}
 }
 
 /** Nothing else has the screen: the map is his, the month's tour, film, cards and questions over. */

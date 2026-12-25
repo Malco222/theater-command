@@ -1177,6 +1177,9 @@ struct FBuildBoard
 	FString Raise; // (release 2, builders or soldiers) the warning about raising corps here this month, or empty
 };
 
+/** Where a page's scrolling box stands as the page is laid out: as it is (an order given on it), at its top, or where it was left. */
+enum class EPagePlace : uint8 { Keep, Top, AsLeft };
+
 struct FOfficePage
 {
 	bool bValid = false;
@@ -1190,6 +1193,7 @@ struct FOfficePage
 	TArray<FPageButton> Top;
 	TArray<FPageSection> Sections;
 	int32 Revision = 0;
+	EPagePlace Place = EPagePlace::Keep; // where the screen's scrolling box stands as it is laid out
 };
 
 /** One of the two stocks a great power keeps in the grand campaign: oil, or supplies. */

@@ -21051,8 +21051,39 @@ namespace
 #include "Campaign/CampaignRaiseBoard.inl"
 		// ---- (end release 2)
 
+		/**
+		 * (The Mac's flights of the night of 24 to 25 December 2026: a second air group's page opened scrolled to where the
+		 * first one's had stood, with MOVE TO ANOTHER AIRFIELD out of sight above.) All pages share one scrolling box. A page
+		 * laid out again after an order keeps its place, and so does one opened again in the same month; another page begins
+		 * at its top, as every page does in a new month; one reached by the way back stands where it was left.
+		 */
+		void KeepPagePlace(const FOfficePage& Page)
+		{
+			const int32 Turn = Controller.IsValid() && Controller->GetSession() ? Controller->GetSession()->GetView().Turn : INDEX_NONE;
+			const bool bNewMonth = Turn != PlacedTurn, bOther = Page.Id != PlacedPage;
+			if (!EdgeMarks.Scroll.IsValid() || !(bNewMonth || bOther))
+			{
+				return;
+			}
+			if (bNewMonth)
+			{
+				PagePlaces.Reset();
+			}
+			else
+			{
+				PagePlaces.Add(PlacedPage, EdgeMarks.Scroll->GetScrollOffset());
+			}
+			PlacedPage = Page.Id;
+			PlacedTurn = Turn;
+			if (bNewMonth || Page.Place != EPagePlace::Keep)
+			{
+				EdgeMarks.Scroll->SetScrollOffset(Page.Place == EPagePlace::AsLeft ? PagePlaces.FindRef(Page.Id) : 0.0f);
+			}
+		}
+
 		void LayOutPage(const FOfficePage& Page)
 		{
+			KeepPagePlace(Page);
 			PageBody->ClearChildren();
 			if (PageFoot.IsValid())
 			{
@@ -27365,6 +27396,9 @@ namespace
 		FEdgeNewsCardMarks EdgeMarks; // (Release 2, news at the map's edge: merge by hand)
 		TSharedPtr<SVerticalBox> PageFoot;
 		int32 ShownRoom = -1;
+		FString PlacedPage; // the page whose place the scrolling box holds, and the month it was laid out in
+		int32 PlacedTurn = INDEX_NONE;
+		TMap<FString, float> PagePlaces; // where the month's other pages were left, for the way back
 
 		/**
 		 * (Release 2, tc.UI.Ease; Brian, 25 November 2026: "lets make the campaign map and playing of that feel less choppy".)

@@ -1921,6 +1921,12 @@ public:
 		double Since = 0.0; // (it takes no press in its first half second, as the SCRAMBLE card)
 	};
 	const FSeaCard& GetSeaCard() const { return SeaCard; }
+	/**
+	 * A battle or a question has the screen, the SCRAMBLE card and his fleet's among them: no page or screen opens until it
+	 * is over or answered. (The Mac's flights of the night of 24 to 25 December 2026: R opened the month's report behind
+	 * "The action in the North Sea", one over the other.)
+	 */
+	bool IsPageBarred() const { return bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Scramble.bVisible || SeaCard.bVisible; }
 	/** COMMAND THE FLEET, or LEAVE IT TO THE STAFF. */
 	void AnswerSea(bool bCommand);
 	void ToggleSeaRest();
@@ -2890,6 +2896,8 @@ private:
 	void GatherMoments();
 	void TickMoments(float DeltaTime);
 	void ForgetMoments();
+	/** An answer given to his cabinet: its banner goes once none of its questions is open. */
+	void DropAnsweredBanner();
 	// ---- (release 2, tc.UI.ResultRibbon)
 	FFaceOff ResultCard; // the card of the result on the ribbon, as it stood when the battle had been fought: K opens it again
 	FString ResultWhen; // the month it was fought in: a result not read before the month's end is not told in the next
