@@ -98,15 +98,16 @@ Rules for the JSON:
 - `box` is four numbers 0-100 with left < right and top < bottom for a FAIL, else `null`;
 - `words` is one sentence, under 30 words, in plain English.
 
-## New in the game, and not faults (since 22 December 2026)
+## New in the game, and not faults (22 to 25 December 2026)
 - An enemy army card that says "N corps seen, 3 more reported, not checked", with a question-mark card under it: the
   enemy's dummy army.
 - A red card AN ARMY ON YOUR FRONTIER a month before a country at peace declares war.
 - The DUMMY ARMY button greyed for six months in a province where the enemy saw through one.
 - Groups grounded and cards that speak of a closed sky: bad weather keeps aircraft on the ground.
 - An air battle's short black frame with the raid's name and words such as THE FORMATIONS CLOSE, THE FLIGHT HOME or
-  7 MINUTES LATER: a long flight cut as a film cuts it. It is meant to be black; answer CANT_TELL to the rules about
-  what the picture shows, and PASS to the one that asks whether it is readable, if the words are there to read.
+  7 MINUTES LATER: a long flight cut as a film cuts it. The owner does not like it and it is being taken out, so do not
+  report it again: answer CANT_TELL to the rules about what the picture shows, and PASS to the one that asks whether it
+  is readable, if the words are there to read.
 - Ships with clean, fresh paint beside muddy tanks and worn aircraft: the owner chose it (24 December 2026). Holes and
   burn marks where a ship was hit are right.
 - Dark, muddy, trodden fields and worn, muddy tanks and lorries: chosen too. They are faults only where a man or a tank
@@ -118,3 +119,19 @@ Rules for the JSON:
 - A small army card with a few plates, a thin ribbon with a battle's result, or a banner across the map for a big
   moment, where earlier pictures had large cards.
 - A country that fights on from its colonies after its homeland has fallen; warships sunk at anchor in harbour.
+- Fields that rise and dip gently, long low hills in the haze on the skyline, rough grassy hedge banks. Roads, rivers and
+  towns lie level on purpose.
+- Winter trees that are bare and brown, and green firs with snow on some branches only.
+- In a land battle: a small map of the field at the bottom right, one row of unit cards along the foot, and what wins the
+  battle with the time left at the top. In an air battle: a small map of the sky, a card for each squadron, and a plate
+  that says who is ahead.
+- A bombed city with many fires and one big column of smoke, and one look back at it as the bombers leave; the camera that
+  goes in behind a torpedo plane or down behind a dive bomber to the ship it strikes.
+- Fire that rolls over into thick black smoke; brown smoke and white water under a battleship's guns as they fire; a ship
+  that leans a little when she fires.
+- On the campaign map: snow in grey, patchy drifts; darker woods of single trees; farmland in small strips; rivers with
+  damp banks; sooty brick towns; a small factory sign by a town's name (gold, red or grey, with a number such as 3/5);
+  brick halls with smoking chimneys beside a town.
+- Smaller countries with tanks and aircraft of their own kind and paint, where they used to share one plain machine.
+- A card that asks whether the player will take the fleet himself where two fleets meet, and cards on which his cabinet
+  asks something.

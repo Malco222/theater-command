@@ -799,7 +799,7 @@ rules:
     owner: ground
     weight: high
     known: open
-    known_note: "the game's end line has no offer to go on yet (offered_continue is always empty); the film critic judges the same over its own scenes"
+    known_note: "PURSUE or END THE BATTLE is built but off in his game: on 25 Dec its two lines printed over the battle's messages when his own army broke; the mended one is due in the update of 26 Dec"
 
   # ---------------------------------------------------------------- crashes, freezes and speed
 
