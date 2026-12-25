@@ -72,6 +72,10 @@ namespace CardGroundCheck
 				{
 					Fit(C, Over, 336.0 / 552.0, 0.9);
 				}
+				else if (bLarge && S.Of == CardGround::Place::Sea)
+				{
+					Fit(C, Quarter, 336.0 / 552.0, 0.9);
+				}
 				else
 				{
 					C.Face(Quarter);
@@ -201,6 +205,7 @@ namespace CardGroundCheck
 			return "ground under an aircraft, or none under what stands on it";
 		}
 		double Worst = 1e9;
+		std::string Cut;
 		for (const Camera& C : CamerasFor(S))
 		{
 			Film F(C.Wide, C.High);
@@ -221,6 +226,14 @@ namespace CardGroundCheck
 			const std::vector<float> Behind = F.Light;
 			Draw(F, C, S.At, S.Colour, S.Corners, 1.0, V{ 0.0, 0.0, 0.0 }, C.Turn, Stops, 2, false);
 			const size_t Hers = static_cast<size_t>(std::count(F.Of.begin(), F.Of.end(), uint8_t(2)));
+			// (a vehicle's aerial may leave her picture; a ship and an aircraft are seen whole)
+			size_t Past = 0;
+			for (size_t P = 0; P < F.Of.size(); ++P)
+			{
+				const int X = static_cast<int>(P) % F.Wide, Y = static_cast<int>(P) / F.Wide;
+				Past += F.Of[P] == 2 && (X == 0 || Y == 0 || X == F.Wide - 1 || Y == F.High - 1) ? 1 : 0;
+			}
+			if (S.Of != CardGround::Place::Field && Past > 0) Cut = "she is cut off at the edge of the " + C.Name + " picture";
 			// (how light the picture is just outside her outline: the black she stood on is what this is for)
 			double Rim = 0.0;
 			size_t Many = 0;
@@ -263,6 +276,6 @@ namespace CardGroundCheck
 		{
 			return "the picture is too dark round her to tell a dark machine by";
 		}
-		return std::string();
+		return Cut;
 	}
 }

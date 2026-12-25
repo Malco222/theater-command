@@ -33,9 +33,12 @@ large picture too. Those grey ones were NOT right, although the report counted t
 - **Paint.** A machine's worn picture is taken only when nothing of her paint is still being made ready. Until then the flat picture stands, before her ground already. After the first launch of a new build that may take
   minutes; later about a second. The log says `Worn cards: ... her paint ready after ... s and ... trial pictures`, and once a stage `Card grounds: the field for the cards made in ... ms`.
 
+- **Ships whole.** On the night's build-hungary picture the carrier ran off both sides of her card, and the cruiser's and the battleship's bows were cut off: the camera left out the outermost hundredth of a ship's points (meant for a
+  tank's aerial), and with aircraft on deck that was both ends of her hull. A ship's large picture is now fitted by all of her, as an aircraft's is. This one mend holds with `cardpaint` off too.
+
 No content step, no new asset, no new row, no change in the rules. Looks only, in `Campaign/CampaignCardGround.cpp`, `Campaign/CampaignWornCards.cpp` and `Battle/CardGround.cpp` (plain C++, tested in the cloud).
 
-Look at, on the BUILD screen: Greece's fighter and tank, China's and Hungary's lorries, guns and aircraft, any country's ships, one machine turning in the panel, and the second still of each screen: nothing pale grey.
+Look at, on the BUILD screen: Greece's fighter and tank, China's and Hungary's lorries, guns and aircraft, any country's ships (carrier, battleship and cruiser whole on their cards, bow and stern), one machine turning in the panel, and the second still of each screen: nothing pale grey.
 **The grounds alone go off** (`tc.UI.CardGround`, its default to 0 in `CampaignCardGround.cpp`; the worn paint can stay) if a card shows black behind a machine, or the edge of a ground; if a machine floats over the mud, sinks
 in it or stands in front of nothing; if the mud, sky or sea flickers as she turns; or if the turning picture makes the open BUILD screen more than 2 frames a second slower than with `-TheaterSet=tc.UI.CardGround=0`.
 
@@ -59,5 +62,5 @@ The new paint has never run in Unreal. What was seen so far are test pictures, w
 003 to 006 and 021 to 025 of the BUILD screen, 029, 033, 038, 047, all stills of run 1 and six of run 2 with the nearest planes (JPEG, 90), and the frame rates with the heat word at each start.
 
 ## Without the engine
-`Tools/unit_card/run.sh` puts together all 149 machines the cards can show, in worn paint. `Tools/air_show/run.sh` flies three raids of small countries with the row off and on (air_own_machines_test): as many fall.
+`Tools/unit_card/run.sh` puts together all 149 machines the cards can show, in worn paint, and the five warships as the game builds them in code, for seven navies (`built_ships/`): no ship or aircraft may be cut off. `Tools/air_show/run.sh` flies three raids of small countries with the row off and on (air_own_machines_test): as many fall.
 `Tools/land_armour/run.sh`, `Tools/land_kit/run.sh` and `Tools/land_hulk/run.sh` check the new tanks as the battles draw them.
