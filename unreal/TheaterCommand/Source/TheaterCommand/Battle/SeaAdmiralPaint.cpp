@@ -633,7 +633,7 @@ namespace SeaAdmiral
 					T.AnchorY = Top;
 					T.A = 0.95;
 					const std::string Adj = bMine ? std::string("YOUR") : I.Sides[1].Adj.empty() ? std::string("ENEMY") : Capitals(I.Sides[1].Adj);
-					std::string Words = Ships * 10 >= Live0 * 8 ? Adj + " FLEET" : Many < 1.5 ? Capitals(Head->Name) : std::to_string(Ships) + (bMine ? std::string(" OF YOUR SHIPS") : " " + Adj + " SHIPS");
+					std::string Words = Ships * 10 >= Live0 * 8 ? Adj + " FLEET" : Many < 1.5 ? Capitals(Hers(*Head, true)) : std::to_string(Ships) + (bMine ? std::string(" OF YOUR SHIPS") : " " + Adj + " SHIPS");
 					T.Words = B.Of(Words + "  " + Far(Deep / Many));
 					T.WordsW = B.Wide(T.Words, 9, true);
 					Put(T, T.WordsW + 22.0, 17.0);
@@ -882,7 +882,7 @@ namespace SeaAdmiral
 			while (Bear > 180.0) Bear -= 360.0;
 			while (Bear < -180.0) Bear += 360.0;
 			I.WarnedFrom = std::abs(Bear) < 30.0 ? "AHEAD" : std::abs(Bear) > 150.0 ? "ASTERN" : Bear < 0.0 ? "TO PORT" : "TO STARBOARD";
-			const std::string Head = std::string("TORPEDOES ") + I.WarnedFrom, Tail = P.Name + (P.CombUntil > I.T ? (P.Ships0 > 1 ? " turn away from them" : " turns away from them") : std::string());
+			const std::string Head = std::string("TORPEDOES ") + I.WarnedFrom, Tail = Hers(P, true) + (P.CombUntil > I.T ? (P.Ships0 > 1 ? " turn away from them" : " turns away from them") : std::string());
 			char Name[24];
 			std::snprintf(Name, sizeof(Name), "look:%d", P.Id);
 			const double Hw = B.Wide(Head, 12, true), Tw = B.Wide(Tail, 10, false), W = 34.0 + Hw + 12.0 + Tw + 14.0, X = (I.W - W) / 2.0, H = 28.0;
@@ -1012,7 +1012,7 @@ namespace SeaAdmiral
 			}
 			const Piece& Lead = *I.Find(I.Hand.front());
 			const int N = static_cast<int>(I.Hand.size());
-			const std::string Who = N == 1 ? Lead.Called : std::to_string(Ships) + " ships in hand", What = N == 1 ? I.Doing(Lead) : std::string();
+			const std::string Who = N == 1 ? "Our " + Lead.Called : std::to_string(Ships) + " ships in hand", What = N == 1 ? I.Doing(Lead) : std::string();
 			struct One { const char* Words; const char* Key; const char* Name; bool bLit; };
 			One All[8];
 			int M = 0;
@@ -1234,7 +1234,8 @@ namespace SeaAdmiral
 							bFree = bFree && (Sx < At.X - 5.0 || Sx > At.X + At.W + 5.0 || Sy < At.Y - 5.0 || Sy > At.Y + At.H + 5.0);
 						}
 						if (!bFree && !(bPoint && Try == 3)) continue;
-						B.Say(L + 4, At.X, At.Y + 7.0, P.Name, 9, bFirst, (P.bMine ? Pale : SlateWord).At(bFirst ? 1.0 : 0.8));
+						// (his in his own gold: both fleets have a Battleship 1)
+						B.Say(L + 4, At.X, At.Y + 7.0, P.Name, 9, bFirst, (P.bMine ? Gold : SlateWord).At(bFirst ? 1.0 : 0.85));
 						Said[Names0++] = At;
 						break;
 					}
@@ -1582,8 +1583,8 @@ namespace SeaAdmiral
 			// Watching: the picture alone, and one thin line on the way back. Following one of them: whom.
 			const Piece* P = Find(Eye == View::Ride ? Riding : Lock);
 			std::string Words;
-			if (Eye != View::Fleet) Words = P ? "Riding with " + P->Name + ".  V or Esc: back to your fleet" : std::string("C or Esc: back to your fleet");
-			else if (P) Words = "Following " + (P->bMine ? P->Name : "their " + P->Name) + ".  Esc lets go";
+			if (Eye != View::Fleet) Words = P ? "Riding with " + Hers(*P, false) + ".  V or Esc: back to your fleet" : std::string("C or Esc: back to your fleet");
+			else if (P) Words = "Following " + Hers(*P, false) + ".  Esc lets go";
 			const double There = Eye == View::Fleet ? 0.8 : 0.8 * std::clamp(1.0 - Shown * 9.0, 0.0, 1.0);
 			if (!Words.empty() && There > 0.0)
 			{

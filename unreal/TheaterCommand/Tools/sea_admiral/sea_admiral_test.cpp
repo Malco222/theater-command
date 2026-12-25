@@ -13,6 +13,7 @@
 
 #include "Battle/SeaAdmiralInner.h"
 
+#include <cctype>
 #include <chrono>
 #include <random>
 #include <set>
@@ -42,9 +43,38 @@ namespace
 		if (Said.size() < 40 && Said.insert(What).second) std::printf("  FAILED %s\n", What.c_str());
 	}
 
+	/** Both fleets have a Battleship 4: a line of words that names a ship says whose she is. (A name by itself, on her tag, her
+	 * card or the plot, has her side's colour and mark.) Nothing where every line does. */
+	std::string Whose(const Sheet& P)
+	{
+		static const char* const Kinds[4] = { "battleship ", "carrier ", "cruiser ", "destroyers " };
+		std::string Before;
+		for (const Item& I : P.Items)
+		{
+			if (I.What != Shape::Words) continue;
+			std::string S = P.WordOf(I);
+			for (char& C : S) C = static_cast<char>(std::tolower(static_cast<unsigned char>(C)));
+			for (const char* Kind : Kinds)
+			{
+				const size_t N = std::char_traits<char>::length(Kind);
+				for (size_t At = S.find(Kind); At != std::string::npos; At = S.find(Kind, At + 1))
+				{
+					if (At + N >= S.size() || !std::isdigit(static_cast<unsigned char>(S[At + N]))) continue;
+					if (At == 0 && S.find_first_not_of("0123456789", N) == std::string::npos) continue;
+					// (a line may be cut just before her name)
+					const std::string Lead = At ? S.substr(0, At) : Before + " ";
+					const auto Ends = [&Lead](const char* With) { const std::string W = With; return Lead.size() >= W.size() && Lead.compare(Lead.size() - W.size(), W.size(), W) == 0; };
+					if (!Ends("our ") && !Ends("enemy ")) return "whose ship: \"" + P.WordOf(I) + "\"";
+				}
+			}
+			Before = S;
+		}
+		return std::string();
+	}
+
 	void Look(const Sheet& P, const std::string& Where, bool bRest = false)
 	{
-		for (const std::string& F : { SheetCheck::Fault(P, bRest), SheetCheck::SlateFault(P, false, bRest), SheetCheck::SlateFault(P, true, bRest) })
+		for (const std::string& F : { SheetCheck::Fault(P, bRest), SheetCheck::SlateFault(P, false, bRest), SheetCheck::SlateFault(P, true, bRest), Whose(P) })
 			if (!F.empty()) Fault(Where + ": " + F);
 	}
 
@@ -72,7 +102,7 @@ namespace
 		const Sheet& P = D.Paint();
 		if (P.Pointer != 1) return false;
 		for (const Item& I : P.Items)
-			if (I.What == Shape::Words && I.Layer >= 34 && P.WordOf(I).compare(0, Called.size() + 2, Called + "  ") == 0) return true;
+			if (I.What == Shape::Words && I.Layer >= 34 && P.WordOf(I).compare(0, Called.size() + 6, "Our " + Called + "  ") == 0) return true;
 		return false;
 	}
 
@@ -476,7 +506,7 @@ namespace
 		A.ClickCard(1);
 		A.Hull(11, X, Y);
 		A.S.D.Move(X, Y);
-		Check(Says(A.Frame(), "ENGAGE: Battleship 1, 4.0 km, in range") && A.S.D.Paint().Pointer == 2, "over an enemy the pointer says what a right click does");
+		Check(Says(A.Frame(), "ENGAGE: enemy Battleship 1, 4.0 km, in range") && A.S.D.Paint().Pointer == 2, "over an enemy the pointer says what a right click does");
 		A.Click(1, X, Y);
 		Check(Engaged(11, { 1 }), "a right click on her hull: engage");
 		A.Clear();
@@ -718,7 +748,7 @@ namespace
 		A.Key("Plus");
 		A.M.Of(1).Str = 0.55;
 		A.Give();
-		Check(A.S.D.Pace() == 2.0 && Says(A.Frame(), "Battleship 1 is badly hit"), "a pace he chose in the last five seconds is left alone, the news said");
+		Check(A.S.D.Pace() == 2.0 && Says(A.Frame(), "Our Battleship 1 is badly hit"), "a pace he chose in the last five seconds is left alone, the news said");
 		A.Rest(6.0);
 		A.M.Of(2).Str = 0.55;
 		A.Give();
@@ -903,6 +933,58 @@ namespace
 		bool bCried = false;
 		for (int I = 0; I < 80 && !bCried; ++I) bCried = Says(A.Give(), "TORPEDOES");
 		Check(bCried, "torpedoes running at his ships are cried out");
+	}
+
+	/** Whose ship every line speaks of, both fleets having a Battleship 1, a Cruiser 1 and Destroyers 1 (Whose, above, holds
+	 * every page of every test to it; here each thing that can be said is said once). */
+	void WhoseShip()
+	{
+		std::printf("Whose ship\n");
+		Table A;
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.Give();
+		const auto Told = [&A](const std::string& What, int Unit, const char* Side, const std::string& Extra, const std::string& Words)
+		{
+			char E[400];
+			std::snprintf(E, sizeof E, "[{\"t\":%.1f,\"what\":\"%s\",\"unit\":%d,\"side\":\"%s\",\"x\":9000,\"y\":9000,\"extra\":{%s}}]", A.M.T + 1.0, What.c_str(), Unit, Side, Extra.c_str());
+			A.M.Events = E;
+			A.Give();
+			A.M.Events = "[]";
+			// (what is weightier may be told first)
+			bool bSaid = false;
+			for (int I = 0; I < 160 && !bSaid; ++I) bSaid = Says(A.Frame(0.1), Words);
+			Check(bSaid, Words);
+			A.Rest(12.0);
+		};
+		Told("sea:sunk", 11, "def", "\"cls\":\"bb\"", "Enemy Battleship 1 is sunk!");
+		Told("sea:sunk", 2, "att", "\"cls\":\"bb\"", "Our Battleship 2 is sunk.");
+		Told("sea:burning", 12, "def", "\"cls\":\"ca\"", "Enemy Cruiser 1 is burning and out of the fight.");
+		Told("sea:burning", 3, "att", "\"cls\":\"ca\"", "Our Cruiser 1 is burning and out of the fight.");
+		Told("sea:sunk", 13, "def", "\"cls\":\"dd\"", "Enemy destroyer sunk!");
+		Told("sea:sunk", 5, "att", "\"cls\":\"dd\"", "We have lost a destroyer.");
+		Told("sea:torpedoHit", 11, "def", "", "Our torpedoes hit enemy Battleship 1!");
+		Told("sea:torpedoHit", 1, "att", "", "Torpedo hit on our Battleship 1!");
+		Told("sea:torpedo", 5, "att", "\"target\":11", "Our Destroyers 1 fire torpedoes at enemy Battleship 1.");
+		Told("sea:strike", 1, "def", "\"landed\":5,\"flown\":6", "Enemy bombers attack our Battleship 1.");
+		Told("sea:strike", 12, "att", "\"landed\":5,\"flown\":6", "Our bombers attack enemy Cruiser 1.");
+		Told("ability", 4, "att", "\"key\":\"strike\",\"target\":11,\"count\":40", "40 bombers fly off to strike enemy Battleship 1.");
+		Told("ability", 11, "def", "\"key\":\"strike\",\"target\":4", "they are after our Carrier 1.");
+		Told("wavering", 5, "att", "", "Our Destroyers 1 are wavering.");
+		Told("routing", 3, "att", "", "Our Cruiser 1 has had enough and breaks off.");
+		Told("sea:comb", 1, "att", "", "Our Battleship 1 turns away from the torpedoes.");
+		double X = 0.0, Y = 0.0;
+		A.ClickCard(1);
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		Check(Says(A.Frame(), "Our Battleship 1") && Says(A.Frame(), "engaging enemy Battleship 1"), "the ship in hand and what she is told, each with its side");
+		A.S.D.Leave();
+		A.Key("J");
+		Check(Says(A.Frame(), "Following our Battleship 1"), "the ship the view follows");
+		A.Key("J");
+		A.Key("Esc");
+		A.S.D.Move(X, Y);
+		Check(Says(A.Frame(), "Enemy Battleship 1  \xC2\xB7  hull"), "and an enemy under the pointer");
 	}
 
 	void Tips()
@@ -1522,6 +1604,7 @@ int main(int N, char** V)
 			Asks();
 			Pursuit();
 			News();
+			WhoseShip();
 			Tips();
 			Ending();
 			Numbers(V[2]);

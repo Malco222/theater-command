@@ -75,9 +75,6 @@ namespace SeaAdmiral
 			const double K = L > 1e-9 ? std::clamp(((Px - Ax) * Dx + (Py - Ay) * Dy) / L, 0.0, 1.0) : 0.0;
 			return std::hypot(Px - Ax - K * Dx, Py - Ay - K * Dy);
 		}
-
-		/** "Battleship 1" at the head of a line, "their Battleship 1" for an enemy. */
-		std::string Hers(const Piece& P, bool bHead) { return P.bMine ? P.Name : (bHead ? "Their " : "their ") + P.Name; }
 	}
 
 	using namespace DeskInside;
@@ -92,6 +89,8 @@ namespace SeaAdmiral
 		default: return bMany ? "destroyers" : "destroyer";
 		}
 	}
+
+	std::string Hers(const Piece& P, bool bHead) { return (P.bMine ? (bHead ? "Our " : "our ") : (bHead ? "Enemy " : "enemy ")) + P.Name; }
 
 	std::string Far(double M)
 	{
@@ -323,14 +322,14 @@ namespace SeaAdmiral
 			{
 				P.bSaidHard = true;
 				News N;
-				N.Text = P.Name + " is badly hit.";
+				N.Text = Hers(P, true) + " is badly hit.";
 				N.Good = -1;
 				N.Weight = 4;
 				N.bPlace = true;
 				N.X = P.PlaceX();
 				N.Y = P.PlaceY();
 				Report(N);
-				SlowDown(P.Name + " is badly hit");
+				SlowDown(Hers(P, true) + " is badly hit");
 			}
 		if (bWasQuiet && !bQuiet && Broken < 0 && !bOver && T > 0.0 && !bSlowedForContact)
 		{
@@ -390,7 +389,8 @@ namespace SeaAdmiral
 			const bool bBurnt = What == "sea:burning", bBig = K == Kind::Battleship || K == Kind::Carrier;
 			const std::string One = KindWord(K, false);
 			std::string Words;
-			if (bHis && P->Ships0 == 1) Words = bBurnt ? P->Name + " is burning and out of the fight." : P->Name + " goes down.";
+			// (a ship by herself by her own name, whose she is said with it: both fleets have a Battleship 4)
+			if (P->Ships0 == 1) Words = Hers(*P, true) + (bBurnt ? " is burning and out of the fight." : bHis ? " is sunk." : " is sunk!");
 			else if (bHis) Words = bBurnt ? "One of our " + std::string(KindWord(K, true)) + " is burning and out of the fight." : "We have lost a " + One + ".";
 			else Words = bBurnt ? "Enemy " + One + " burning and out of the fight." : "Enemy " + One + " sunk!";
 			std::string Key = std::string(bBurnt ? "burnt " : "sunk ") + (bHis ? "h " : "e ") + One;
@@ -400,7 +400,7 @@ namespace SeaAdmiral
 			if (bHis && P->Big())
 			{
 				P->bSaidHard = true;
-				SlowDown(P->Name + (bBurnt ? " is out of the fight" : " is lost"));
+				SlowDown(Hers(*P, true) + (bBurnt ? " is out of the fight" : " is lost"));
 			}
 			if (bBig) Ring("bell");
 		}
@@ -422,11 +422,11 @@ namespace SeaAdmiral
 			// (his own stands in the top line as long as it is so; once a fleet has broken off neither is said)
 			if (!bHis && Broken < 0) Tell(1, 4, "The " + Enemy + " fleet is near breaking off. Press them!", "near");
 		}
-		else if (What == "wavering") { if (P && P->bMine) Tell(-1, 2, P->Name + (P->Ships0 > 1 ? " are wavering." : " is wavering.")); }
-		else if (What == "rallied") { if (P && P->bMine) Tell(1, 1, P->Name + (P->Ships0 > 1 ? " are steady again." : " is steady again.")); }
-		else if (What == "routing") { if (P && P->bMine && Broken != 0) Tell(-1, 3, P->Name + (P->Ships0 > 1 ? " have had enough and break off." : " has had enough and breaks off.")); }
-		else if (What == "gone") { if (P && P->bMine && P->Ships0 > 1) Tell(-1, 4, "All " + std::to_string(P->Ships0) + " ships of " + P->Name + " are lost."); }
-		else if (What == "withdrawn") { if (P && P->bMine && Broken != 0) Tell(-1, 2, P->Name + (P->Ships0 > 1 ? " are out of the fight." : " is out of the fight.")); }
+		else if (What == "wavering") { if (P && P->bMine) Tell(-1, 2, Hers(*P, true) + (P->Ships0 > 1 ? " are wavering." : " is wavering.")); }
+		else if (What == "rallied") { if (P && P->bMine) Tell(1, 1, Hers(*P, true) + (P->Ships0 > 1 ? " are steady again." : " is steady again.")); }
+		else if (What == "routing") { if (P && P->bMine && Broken != 0) Tell(-1, 3, Hers(*P, true) + (P->Ships0 > 1 ? " have had enough and break off." : " has had enough and breaks off.")); }
+		else if (What == "gone") { if (P && P->bMine && P->Ships0 > 1) Tell(-1, 4, "All " + std::to_string(P->Ships0) + " ships of " + Hers(*P, false) + " are lost."); }
+		else if (What == "withdrawn") { if (P && P->bMine && Broken != 0) Tell(-1, 2, Hers(*P, true) + (P->Ships0 > 1 ? " are out of the fight." : " is out of the fight.")); }
 		else if (What == "ability")
 		{
 			if (X["key"].Str("strike") != "strike") return;
@@ -434,7 +434,7 @@ namespace SeaAdmiral
 			const int Many = X["count"].Int(0);
 			if (At) { N.bPlace = true; N.X = At->PlaceX(); N.Y = At->PlaceY(); }
 			if (bHis) Tell(0, 3, (Many > 0 ? std::to_string(Many) + " bombers fly off" : std::string("Bombers fly off")) + (At ? " to strike " + Hers(*At, false) + "." : "."));
-			else Tell(-1, 4, "Enemy bombers in the air" + (At && At->bMine ? ": they are after " + At->Name + "." : std::string(".")));
+			else Tell(-1, 4, "Enemy bombers in the air" + (At && At->bMine ? ": they are after " + Hers(*At, false) + "." : std::string(".")));
 		}
 		else if (What == "sea:strike" || What == "sea:air")
 		{
@@ -444,12 +444,12 @@ namespace SeaAdmiral
 			const double Got = X["landed"].Num(1.0), Flown = X["flown"].Num(1.0);
 			const bool bTurned = Flown > 0.0 && Got < 0.34 * Flown;
 			if (bHis) Tell(bTurned ? 0 : 1, 4, "Our " + Who + " attack " + Hers(*P, false) + (bTurned ? ", but few get through." : "."));
-			else Tell(bTurned ? 1 : -1, 4, "Enemy " + Who + " attack " + P->Name + (bTurned ? ". Few get through." : "."));
+			else Tell(bTurned ? 1 : -1, 4, "Enemy " + Who + " attack " + Hers(*P, false) + (bTurned ? ". Few get through." : "."));
 		}
 		else if (What == "sea:torpedo")
 		{
 			const Piece* At = Find(X["target"].Int(-1));
-			if (P && P->bMine) Tell(0, 2, P->Name + (P->Ships0 > 1 ? " fire" : " fires") + " torpedoes" + (At ? " at " + Hers(*At, false) + "." : "."));
+			if (P && P->bMine) Tell(0, 2, Hers(*P, true) + (P->Ships0 > 1 ? " fire" : " fires") + " torpedoes" + (At ? " at " + Hers(*At, false) + "." : "."));
 			else if (At && At->bMine)
 			{
 				Ring("bell");
@@ -459,9 +459,9 @@ namespace SeaAdmiral
 		}
 		else if (What == "sea:torpedoHit")
 		{
-			if (P) Tell(P->bMine ? -1 : 1, 5, P->bMine ? "Torpedo hit on " + P->Name + "!" : "Our torpedoes hit " + Hers(*P, false) + "!");
+			if (P) Tell(P->bMine ? -1 : 1, 5, P->bMine ? "Torpedo hit on " + Hers(*P, false) + "!" : "Our torpedoes hit " + Hers(*P, false) + "!");
 		}
-		else if (What == "sea:comb") { if (P && P->bMine) Tell(0, 2, P->Name + (P->Ships0 > 1 ? " turn" : " turns") + " away from the torpedoes.", "comb"); }
+		else if (What == "sea:comb") { if (P && P->bMine) Tell(0, 2, Hers(*P, true) + (P->Ships0 > 1 ? " turn" : " turns") + " away from the torpedoes.", "comb"); }
 	}
 
 	void Desk::Inner::Report(News N)
@@ -598,7 +598,7 @@ namespace SeaAdmiral
 		if (!P || !P->bMine) return;
 		if (!P->Heeds())
 		{
-			Say(P->State == Being::Gone ? P->Name + " is lost." : P->State == Being::Withdrawn ? P->Name + " has left the fight." : P->Name + " is breaking off and no longer answers.");
+			Say(Hers(*P, true) + (P->State == Being::Gone ? " is lost." : P->State == Being::Withdrawn ? " has left the fight." : " is breaking off and no longer answers."));
 			return;
 		}
 		if (bAdd && InHand(Id))
@@ -743,7 +743,7 @@ namespace SeaAdmiral
 		Learn(1);
 		if (Us.size() == 1)
 			if (const Piece* P = Find(Us.front()); P->What == Kind::Carrier && P->bStrike && !P->bStrikeReady)
-				Say(P->Name + " strikes as soon as her aircraft are ready.");
+				Say(Hers(*P, true) + " strikes as soon as her aircraft are ready.");
 	}
 
 	/** Whether a point is his own sea while he chases a beaten enemy: an order to steer there ends the battle (sim.ts ownSea). */
@@ -952,7 +952,7 @@ namespace SeaAdmiral
 			const Piece* P = Find(Id);
 			const Told& O = P->bAsked ? P->Asked : P->Order;
 			const int In0 = static_cast<int>(std::ceil(P->StrikeIn / 60.0));
-			if (Slow.empty() || In0 < Soonest) { Soonest = In0; Slow = P->Name; }
+			if (Slow.empty() || In0 < Soonest) { Soonest = In0; Slow = Hers(*P, true); }
 			if (O.What == Deed::Attack && O.Target == Target && !O.bFleet) continue;
 			S.Units = { Id };
 			Send("{\"do\":\"attack\",\"units\":[" + std::to_string(Id) + "],\"target\":" + std::to_string(Target) + "}", S);
@@ -1372,7 +1372,7 @@ namespace SeaAdmiral
 		const char* const Dot = "  \xC2\xB7  ";
 		if (P->bMine)
 		{
-			std::string S = P->Called + Dot + Doing(*P);
+			std::string S = "Our " + P->Called + Dot + Doing(*P);
 			if (!Hull0.empty()) S += Dot + Hull0;
 			if (P->bStrike && P->Heeds())
 			{
@@ -1381,8 +1381,8 @@ namespace SeaAdmiral
 			}
 			return S;
 		}
-		std::string Her = P->Called;
-		if (!P->Live()) return Her + Dot + "out of the fight";
+		const std::string Her = "enemy " + P->Called;
+		if (!P->Live()) return "Enemy " + P->Called + Dot + "out of the fight";
 		const std::vector<int> Us = Heeding(Hand);
 		const Piece* Lead = nullptr;
 		double Metres0 = 0.0;
@@ -1408,7 +1408,7 @@ namespace SeaAdmiral
 			}
 			return S;
 		}
-		if (!Lead) return "Enemy " + Her + Dot + Hull0 + (P->State == Being::Routing ? std::string(Dot) + "breaking off" : std::string());
+		if (!Lead) return "Enemy " + P->Called + Dot + Hull0 + (P->State == Being::Routing ? std::string(Dot) + "breaking off" : std::string());
 		std::string S = "ENGAGE: " + Her + ", " + Far(Metres0);
 		if (Mins == 0) S += ", in range";
 		else if (Mins < 0) S += ", out of range and drawing away";
@@ -1931,7 +1931,7 @@ namespace SeaAdmiral
 		const Piece* E = S.What.What == Deed::Attack ? I.Find(S.What.Target) : nullptr;
 		const Piece* Us = S.Units.empty() ? nullptr : I.Find(S.Units.front());
 		if (E && !E->Live()) I.Say(Hers(*E, true) + " is out of the fight already.");
-		else if (Us && !Us->Heeds()) I.Say(Us->Name + " is breaking off and no longer answers.");
+		else if (Us && !Us->Heeds()) I.Say(Hers(*Us, true) + " is breaking off and no longer answers.");
 		else if (S.bStrike) I.Say("The bombers cannot fly now. They go when they are ready.");
 		else I.Say(I.bOver ? "The battle is over." : "That order could not be carried out.");
 	}

@@ -375,6 +375,9 @@ namespace SeaAdmiral
 
 	/** The words of a kind: "battleship", "battleships". */
 	const char* KindWord(Kind K, bool bMany);
+	/** Whose she is and which: "our Battleship 4", "enemy Battleship 4" (bHead: "Our", "Enemy", at the head of a line). Both
+	 * fleets number their own ships, so in any line of words a bare name could be either's; on her tag her colour and mark say it. */
+	std::string Hers(const Piece& P, bool bHead);
 	/** "3 km", "850 m". */
 	std::string Far(double Metres);
 }
