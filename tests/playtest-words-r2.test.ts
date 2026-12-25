@@ -170,12 +170,12 @@ describe('damaged towns', () => {
     const rows = none.page.sections.flatMap((s) => s.rows);
     expect(rows.map((r) => r.title)).toEqual(['Berlin  \u00B7  UNDER 1% DAMAGED']);
     expect(rows[0].lines[0]).toMatch(/^The damage costs you nothing a month yet\.  \u00B7  Repair [\d,]+, done at once\.$/);
-    expect(rows[0].lines.join(' ')).not.toMatch(/Pays for itself/);
+    expect(rows[0].lines.join(' ')).not.toMatch(/pays? for itself/i);
     expect(none.todo).toBeUndefined();
     // (and a town that costs something says its months as before)
     const some = withDamage(6);
     expect(some.page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  6% DAMAGED');
-    expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/Pays for itself in [\d.]+ months\.$/);
+    expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/It pays for itself in \d+ months\.$/);
     expect(withDamage(45).page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  45% IN RUINS');
   }, 120000);
 });

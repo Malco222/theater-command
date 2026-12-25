@@ -64,6 +64,19 @@ describe('what only offers him something waits while the house burns', () => {
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '2 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
   }, 120000);
 
+  it('its damaged towns: the row names loss, price and pay-back, and the one press leaves the town that pays next to nothing', () => {
+    open('feel3-sov-dec1941');
+    expect(row(/TOWNS DAMAGED/)!.tip).toMatch(/^Moscow \(10%\) and Kharkov \(8%\): they pay [\d,]+ a month less until repaired\. One press on DAMAGED TOWNS repairs them all for ([\d,]+), done at once and earned back in 4 months\./);
+    const page = TC().page('repairs') as { top: { label: string; tip: string }[]; sections: { rows: { title: string; lines: string[] }[] }[] };
+    const price = / for ([\d,]+), done at once/.exec(row(/TOWNS DAMAGED/)!.tip)![1];
+    expect(page.top[0].label).toBe(`REPAIR ALL WORTH ITS PRICE \u00B7 ${price}`);
+    expect(page.top[0].tip).toMatch(/^Repairs 2 towns, .* It leaves one town whose damage costs next to nothing: that repair would cost 50\.$/);
+    const far = page.sections[0].rows.find((x) => x.title.startsWith('Petrozavodsk'))!;
+    expect(far.lines[0]).toMatch(/At that price it takes about 7 years to pay for itself\.$/);
+    expect((TC().act('repair:all') as { note: string }).note).toBe('Repaired: Moscow and Kharkov.');
+    expect(row(/DAMAGED/)).toBeUndefined();
+  }, 120000);
+
   it('Britain in November 1940: a quiet home and no red row leave the order as it was; a corps that starves turns it', () => {
     open('feel3-uk-nov1940');
     const calm = names();
