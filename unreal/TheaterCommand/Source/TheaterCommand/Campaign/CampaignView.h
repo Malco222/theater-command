@@ -696,6 +696,9 @@ struct FRaidCard
 	int32 InReach = 0; // how many targets are in reach
 	TArray<FRaidStop> Strip;
 	TArray<FRaidSeat> Seats;
+	// (Release 2, the Battle rules card's row flySendEscort.) His fighters that could still go with the bombers: what they would
+	// change, in the card's own figures, and the press that adds them all. EscortAct is empty where the rules offer none.
+	FString EscortLabel, EscortHead, EscortWords, EscortTip, EscortAct;
 	TArray<FRaidMeet> Meets;
 	float Success = 0.0f;
 	FString Verdict;

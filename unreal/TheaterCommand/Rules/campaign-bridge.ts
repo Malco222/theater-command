@@ -11976,6 +11976,28 @@ function raidSort(s: Game, kind: string, target: number): string {
  * every air group as a seat with its aircraft and its readiness, and the forecast as numbers for bars. All of it is
  * the rules' own preview of the raid: nothing is reckoned here. (Morale comes when the rules have it.)
  */
+/** What sending every fighter group that can still go along with a raid's bombers would do: the card's own two forecasts, and the press that adds them. */
+function raidEscortOf(s: Game, k: RaidKind, target: number, p: RaidPlan, carry: number[], link: (t: number, list: number[]) => string) {
+  if (p.why || p.bombers < 1 || k === 'night' || k === 'recon' || k === 'superiority') return null;
+  const more = p.seats.filter((x) => x.kind === 'ftr' && !x.why && !x.picked && x.aircraft >= 1);
+  if (!more.length) return null;
+  const q = weighRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
+  if (q.why) return null;
+  const share = (n: number): string => `${Math.round(n * 100)}%`, count = (n: number): string => Math.round(n).toLocaleString('en-US');
+  const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better = Math.round(q.success * 100) - Math.round(p.success * 100);
+  if (better < 0 || (better < 1 && saved < 1)) return null;
+  const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1;
+  const chance = better >= 1 ? `the chance goes from ${share(p.success)} to ${share(q.success)}` : '';
+  const lost = saved >= 1 ? `about ${count(q.bomberLossN)} bombers are lost, not ${count(p.bomberLossN)}` : '';
+  return {
+    label: alone ? 'SEND FIGHTERS TOO' : 'SEND MORE FIGHTERS',
+    head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your bombers.`,
+    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[chance, lost].filter(Boolean).join(', and ')}.`,
+    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the bombers and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
+    act: link(target, [...carry, ...more.map((x) => x.id)]),
+  };
+}
+
 function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
   try {
     const k = kind as RaidKind;
@@ -12073,6 +12095,12 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
           act: stays ? link(target, carry.filter((id) => id !== x.id)) : x.why ? '' : x.picked ? link(target, carry.filter((id) => id !== x.id)) : link(target, [...carry, x.id]),
         };
       }),
+      // (Release 2, for the Battle rules card's row flySendEscort; Brian, 24 December 2026 12:37Z: "making sure the gameplay during
+      // the battles is easy and fun".) The staff's proposal sends the bombers of the nearest airfield and no fighters, unless
+      // a group stands ordered to stick with them: of 63 cards checked not one had any, and most of those raids are lost.
+      // Every fighter group that could still go, as one press, with this card's own two forecasts beside each other. Null
+      // where none could go, or where going would not help. The 3D card draws it with its row on; nothing else reads it.
+      escort: raidEscortOf(s, k, target, p, carry, link),
       ways: dn ? ((): unknown => {
         // (a line that one column has, the other prints too, dim, with its own figure: the rules' own since 82.2)
         const one = (w: RaidWay) => ({

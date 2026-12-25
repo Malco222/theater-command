@@ -4679,7 +4679,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    and the fight on. Wrong: a jerk or a half-built picture as the black lifts, the camera sweeping across the country, a bang of many shells at once, or a black that stands for more than two seconds.
 181. **A first order from the opening film** (release 2, 25 December 2026; the row `flyFirstOrders`, OFF until Brian picks it; it needs `flyClearHud`).
    Item 180 takes the player from the film into the fight, so there was no moment for the one order that decides it: height. Bombing raids flown in the cloud
-   came out well 72 times in 100 with the fighters sent high from the start, 61 without; for the defender 73 against 66. Now the film has one button on the picture's
+   were won 76 times in 100 with the fighters sent high from the start, 66 without; for the defender 50 against 33 (1,176 raids or more for each figure). Now the film has one button on the picture's
    lower edge, SEND YOUR FIGHTERS HIGH (U, or a click on it), and runs on: any other key or click takes command as before. His word is kept
    (`AirFirstOrders::FirstWord`) and carried out after each step of the show, the hidden ones under the blink too (`AAirBattle::FirstWordStep`): each
    fighter squadron is sent up once, as soon as it flies, while it can still be above them in time; one that would be caught on the way up stays as it
@@ -4691,3 +4691,6 @@ with what they send (nothing of it is in any recording today, so every golden st
    opening film", "1 of his fighter squadrons sent up at battle second 1.2, on his word in the film: they climb".
    Look for: the button read at a glance and not in the way of the film; after U the film still running; the fight opening with his fighters above
    and their dive. Wrong: the film ended by U, or the note saying they come from above while they are seen climbing.
+   Before the battle, on the campaign's raid card (row `flySendEscort`, OFF until Brian picks it): the staff proposes the bombers alone, so the raid he flies
+   without looking further is lost nearly always. Above FLY THE RAID the card says what his fighters in reach would change, in its own two forecasts, and
+   SEND FIGHTERS TOO adds them all (Rules/campaign-bridge.ts `raidEscortOf`, tests/raid-escort-offer-r2; CampaignHUD draws it; Tools/air_screen/send-escort.steps.txt).

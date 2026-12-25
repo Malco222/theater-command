@@ -222,6 +222,12 @@ namespace
 		// (release 1.5, 24 November 03:42Z: ON. The playtester passed it on 4351110c, the Mac held 49-60 fps in flight (Part B on
 		// 6c676061) and the art director passed every raid's stills on 8913978d. -TheaterAirNoCampaignLive turns it off for a run.)
 		{ TEXT("flyLive"), TEXT("Fly raids yourself"), TEXT("On a bombing raid by day or a fight for the sky, FLY IT YOURSELF takes you into the battle in the air, where you give your groups their orders. Off: your crews fly every raid."), TEXT("TheaterAirNoCampaignLive"), true, TEXT("TheaterAirCampaignLive") },
+		// (release 2, 25 December 2026; Brian, 24 December 2026 12:37Z: "making sure the gameplay during the battles is easy and
+		// fun": the staff's proposal on a raid's card sends the bombers alone, 63 cards of 63 checked, and a raid flown so is
+		// lost nearly always. The campaign's raid card reads it (CampaignHUD, above FLY THE RAID; the words and the figures are
+		// the rules', campaign-bridge.ts raidEscortOf, tests/raid-escort-offer-r2); no battle does. Off here;
+		// -TheaterAirSendEscort turns it on for a run, -TheaterAirNoSendEscort off.)
+		{ TEXT("flySendEscort"), TEXT("Offer your fighters for a raid"), TEXT("Where a raid is planned without fighters that could go with it, its card says so above FLY THE RAID, with the chance and the bombers lost both ways. One press sends them all along. They leave their patrols at home for the rest of the month. Off: you add fighter groups yourself, one at a time, from those that could join."), TEXT("TheaterAirNoSendEscort"), false, TEXT("TheaterAirSendEscort") },
 		// (release 2, the air battles over an army: Brian, 24 November 2026, "if a bomber group is bombing troops instead of a
 		// factory or town and they get intercepted than i want that playable". FLY IT YOURSELF on the raid card of a raid on
 		// troops: the 3D stands the army's column on its road under the planes (its tanks, lorries, guns and men), and every

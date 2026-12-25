@@ -6092,6 +6092,16 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 				Entry->TryGetBoolField(TEXT("dayOnly"), Seat.bDayOnly);
 			}
 		}
+		// (Release 2, flySendEscort) his fighters that could still go with the bombers, all in one press; null where none could
+		const TSharedPtr<FJsonObject>* EscortObject = nullptr;
+		if (Told->TryGetObjectField(TEXT("escort"), EscortObject) && EscortObject && EscortObject->IsValid())
+		{
+			(*EscortObject)->TryGetStringField(TEXT("label"), Card.EscortLabel);
+			(*EscortObject)->TryGetStringField(TEXT("head"), Card.EscortHead);
+			(*EscortObject)->TryGetStringField(TEXT("words"), Card.EscortWords);
+			(*EscortObject)->TryGetStringField(TEXT("tip"), Card.EscortTip);
+			(*EscortObject)->TryGetStringField(TEXT("act"), Card.EscortAct);
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Meets = nullptr;
 		if (Told->TryGetArrayField(TEXT("meets"), Meets))
 		{

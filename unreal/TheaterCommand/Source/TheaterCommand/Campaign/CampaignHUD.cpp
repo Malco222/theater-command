@@ -20015,6 +20015,42 @@ namespace
 			}
 			Deal(TEXT("COULD JOIN"), Could, TEXT("No other group can reach it this month."));
 
+			// (Release 2, the Battle rules card's row flySendEscort; Brian, 24 December 2026 12:37Z: "making sure the gameplay
+			// during the battles is easy and fun".) The staff proposes the bombers alone. Where his fighters could go too, the
+			// foot says what that would change, in the card's own figures, right above the button that flies the raid, and one
+			// press adds them all; the card is then dealt anew. Every word is the rules' (campaign-bridge.ts raidEscortOf).
+			if (!Card.EscortAct.IsEmpty() && !Card.bBomb && FLandLive::RuleNow(TEXT("flySendEscort")))
+			{
+				(PageFoot.IsValid() ? PageFoot : PageBody)->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 12.0f, 0.0f)
+				[
+					SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(13.0f, 7.0f, 7.0f, 7.0f))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 14.0f, 0.0f)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(STextBlock).Text(FText::FromString(Card.EscortHead)).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(BrightBrass).AutoWrapText(true)
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(Card.EscortWords)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Cream).AutoWrapText(true)
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							Aimed(TEXT("sendescort"), SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
+							.ToolTipText(FText::FromString(Card.EscortTip))
+							.OnClicked_Lambda(Go(Card.EscortAct))
+							[
+								SNew(STextBlock).Text(FText::FromString(Card.EscortLabel)).Font(Font(TEXT("Bold"), 11, 140)).ColorAndOpacity(BrightBrass)
+							])
+						]
+					]
+				];
+			}
+
 			// One brass button flies the raid. (Pinned to the card's foot: it names what he is about to do, and stays on
 			// the screen while he chooses.)
 			(PageFoot.IsValid() ? PageFoot : PageBody)->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 8.0f, 12.0f, 0.0f)
