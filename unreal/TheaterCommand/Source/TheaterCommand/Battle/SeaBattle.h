@@ -44,6 +44,7 @@ class SWidget;
 struct FSeaBattleState;
 struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
+namespace DeepSound { struct Choice; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -220,6 +221,7 @@ private:
 		FVector Where = FVector::ZeroVector;
 		FName Family;
 		float Volume = 1.0f;
+		double BigWithin = 0.0; // (row "deepsound": a big moment when it is heard this near, metres; 0: none)
 	};
 	/** An oil fire lit while the picture run skipped ahead: lit once it lands, as long burning as it should be. */
 	struct FOilLater
@@ -287,6 +289,11 @@ private:
 	TObjectPtr<UAudioComponent> DayBed;
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> BattleBed;
+	/** (Row "deepsound".) Another fight's guns beyond this one, and the loops of the ships that burn, by the ship's key. */
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> FarBed;
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> FireLoops;
 	/** The two flags at the bar's ends, the player's and the enemy's (Campaign/CampaignFlags, the card's own). */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> MyFlag;
@@ -727,7 +734,16 @@ private:
 	/** The torpedo words (Battle/SeaWordsCore) for the moment shown, each tag put on the screen through the eye just aimed. */
 	void PlaceTorpedoWords();
 
-	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true);
+	/** A one-shot at a world point, in a distance family of the mix, heard after its flash. BigWithin: heard this near
+	 * (metres) it is a big moment, and the sea's beds give way to it (row "deepsound"; 0: none). */
+	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true, double BigWithin = 0.0);
+	/** The take itself started now (Sound, once it has crossed the water). */
+	UAudioComponent* SoundNow(const FName& Name, const FVector& Where, const FName& Family, float Volume, double BigWithin);
+	/** (Row "deepsound".) One of a row's takes in place of today's: false where today's is to play. */
+	bool SoundDeep(const DeepSound::Choice* Row, const FVector& Where, const FName& Family);
+	/** (Row "deepsound".) The beds dipped after a big moment, the far fleets' bed; and the loops of the ships that burn. */
+	void DeepBeds(double Dt);
+	void DeepFires();
 	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40), heard
 	 * as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
 	void GunFired(int32 Key, int32 Slot, const FVector& At);
