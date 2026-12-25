@@ -1,7 +1,7 @@
 {
   "_about": "The BUILD screen (release 2; Brian, 24 December 2026: 'I'm still confused on how we build vehicles bombers fighters ships beyond just infantry', 'I want the player to be able to build what they want based on how they want to attack or defend', 'fun and easy to know what is required'). The rules' side is src/campaign/raiseboard.ts; it shows with the switch 'Quick building' on. 'groups': the screen's rows, in order. 'plans': how the player wants to fight, and the units that serve it (a special formation goes with its kind; 'heavy' are the heavy tanks). 'units': each unit's short name, what it is best for and what to beware of, in plain words that hold in the rules (atk and def in types.ts KIND, the gun crews' card in arsenal.json teams, game.ts for ground tanks fight badly on).",
   "groups": [
-    { "id": "foot", "label": "FOOT AND CREWS", "hint": "any town can train them" },
+    { "id": "foot", "label": "FOOT AND CREWS", "hint": "any town at home can train them", "exile": "any port of yours can train them" },
     { "id": "guns", "label": "VEHICLES AND GUNS", "hint": "built in a factory city" },
     { "id": "air", "label": "AIRCRAFT", "hint": "built in a factory city" },
     { "id": "sea", "label": "SHIPS", "hint": "built in a port with a shipyard" }

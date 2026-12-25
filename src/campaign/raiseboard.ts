@@ -14,6 +14,7 @@
 import data from '../../data/campaign/raiseboard.json';
 import { ARSENAL, harbourSite, homePort, isCity, offers, stepsCost, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
 import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
+import { abroad as overThere, inExile } from './exile';
 import { barredKind } from './ground';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
 import { MEN_PER_DIV, type Build, type Game, type Kind, type Region } from './types';
@@ -30,7 +31,8 @@ import { townName } from './towns';
 import { turnToDate } from '../core/ticket';
 
 export const BOARD = data as unknown as {
-  groups: { id: BoardGroup; label: string; hint: string }[];
+  /** `exile`: the hint for a country led from its colonies (exile.ts), whose corps are raised in their ports. */
+  groups: { id: BoardGroup; label: string; hint: string; exile?: string }[];
   plans: { id: string; label: string; hint: string; picks: string[] }[];
   units: Record<string, { name: string; best: string; beware: string }>;
   cities: number;
@@ -199,6 +201,8 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   // The best place to put up the works a unit lacks: where most of it stands already, the capital before others. For
   // tanks never a city on ground too steep for them while another will do (the playtest of 24 December: Nepal was offered
   // a second factory in Kathmandu, which could build it no tanks either), and never a city under siege.
+  // (A country led from its colonies builds there: exile.ts. And a shipyard goes up in a colony's harbour where there is no
+  // place for one at home, for the rules allow it: the playtest of 25 December, Holland on Java, "your country has no coast".)
   const memo = new Map<string, Work | null>();
   const best = (what: 'factory' | 'yard', kind = ''): Work | null => {
     const id = `${what}:${kind}`;
@@ -206,10 +210,11 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const steepToo = !!kind && hillWorks(g, nat, kind);
     let at: Region | null = null, rank = -Infinity;
     for (const r of g.regions) {
-      if (!isHome(g, nat, r) || r.overseas) continue;
+      const far = overThere(g, nat, r);
+      if (!isHome(g, nat, r) || (far && what === 'factory')) continue;
       if (what === 'yard' ? !r.port && !harbourSite(g, nat, r) : !isCity(r) || besieged(g, r) || (!!kind && !steepToo && barredKind(g, kind as Kind, r))) continue;
       const have = what === 'yard' ? yardLevel(g, r) + yardsComing(r.id).length : r.fac + factoriesComing(r.id).length;
-      const k = have * 100 + (r.id === n.capital ? 50 : 0) + r.vp;
+      const k = have * 100 + (r.id === n.capital ? 50 : 0) + r.vp - (far ? 1e6 : 0);
       if (k > rank) { rank = k; at = r; }
     }
     const o = at ? offers(g, nat, at.id).find((x) => x.key === `work:${what}`) : undefined;
@@ -219,7 +224,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   };
   /** Why there is no place at all for such works. */
   const nowhere = (what: 'factory' | 'yard'): string => {
-    const home = g.regions.filter((r) => isHome(g, nat, r) && !r.overseas);
+    const home = g.regions.filter((r) => isHome(g, nat, r) && !overThere(g, nat, r));
     return what === 'yard' ? (home.some((r) => r.seas.length) ? 'you have no harbour to build one in' : 'your country has no coast: take a harbour from another first') : home.some((r) => isCity(r) && besieged(g, r)) ? 'your cities are under siege' : 'you have no city to build one in';
   };
 
@@ -252,7 +257,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       const line = group === 'air' ? o.line ?? -1 : o.at;
       free = places.reduce((sum, r) => sum + freeLines(g, nat, r, slot, busy), 0);
       const seat = g.regions[line] && will(g.regions[line]) ? g.regions[line] : places.find((r) => r.id === n.capital) ?? places.slice().sort((a, b) => b.fac - a.fac)[0];
-      if (slot === 'foot') needs.push({ k: 'town', ok: places.length > 0, text: 'any town of yours', tail: seat ? `${name(seat.id)} trains them` : 'you hold none at home', n: 0, fix: null });
+      if (slot === 'foot') needs.push({ k: 'town', ok: places.length > 0, text: inExile(g, nat) ? 'a port of yours' : 'any town at home', tail: seat ? `${name(seat.id)} trains them` : 'you hold none', n: 0, fix: null });
       else {
         const what = slot === 'slip' ? 'yard' : 'factory';
         const text = slot === 'slip' ? (need > 1 ? `a level ${need} shipyard` : 'a shipyard') : `${plural(need, 'factory', 'factories')} in one city`.replace('1 factory in one city', '1 factory');
