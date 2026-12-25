@@ -38,6 +38,7 @@ namespace Chip
 {
 #include "Battle/SeaOilInk.inl"
 }
+#include "stage_sea.h"
 
 namespace
 {
@@ -743,7 +744,8 @@ int main(int Argc, char** Argv)
 	}
 	// "stage=1": the stage's own sea as the battle has it without the real water, a stand-in for M_StageSea (level, in its
 	// colours of the Mac's pictures of 23 December) with the ships' foam laid on it as the game lays it (Battle/SeaFoam).
-	const bool bStage = Ask.Of("stage", 0.0) > 0.0;
+	// "stage=2": that sea by M_StageSea's own sums, its waves, its sky and its paint (stage_sea.h), as today's battles show it.
+	const bool bStage = Ask.Of("stage", 0.0) > 0.0, bMade = Ask.Of("stage", 0.0) > 1.0;
 	const FleetWake::Scene Foamed = Marks;
 	if (bStage)
 	{
@@ -1010,6 +1012,17 @@ int main(int Argc, char** Argv)
 		const float Keep = Caps == 2 ? 1.0f : 0.3f + 0.7f * Sat((Off - 30.0f) / 60.0f);
 		return Ink.Capped(At, Gx, Gy, Head * Keep, Tail * Keep, Caps == 2 ? Close : 0.0f, Lace);
 	};
+	const float Gleams = static_cast<float>(Ask.Of("gleams", 0.38));
+	const StageSea::Set Made = StageSea::Given(Told.Wind, Told.Toward, float3(Sky.x * Gleams, Sky.y * Gleams, Sky.z * Gleams), std::asin(std::clamp(static_cast<double>(Sun.z), -1.0, 1.0)));
+	Chip::Picture Ripples;
+	if (bStage)
+	{
+		LoadBytes(StageSea::Ripples(), StageSea::Side, true, Ripples);
+	}
+	// (what the Mac's pictures of 24 December, off Samar, still want on those sums: a paint less blue, and the sky on the water at
+	// under half of what the battle says it gives it; the oil has that same sky)
+	const float Tint[3] = { static_cast<float>(Ask.Of("tintred", 1.5)), static_cast<float>(Ask.Of("tintgreen", 1.25)), static_cast<float>(Ask.Of("tintblue", 0.9)) };
+	const float Echo = static_cast<float>(Ask.Of("echo", 0.22)), EchoFalls = static_cast<float>(Ask.Of("echofalls", 5.0));
 	const float Tone[3] = { static_cast<float>(Ask.Of("tonered", 1.0)), static_cast<float>(Ask.Of("tonegreen", 1.35)), static_cast<float>(Ask.Of("toneblue", 1.35)) };
 	std::atomic<long long> White{ 0 }, Count{ 0 };
 	Every(High, [&](int Y)
@@ -1039,6 +1052,14 @@ int main(int Argc, char** Argv)
 				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
 			float3 Seen2 = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
 			if (bStage) { Seen2 = float3(Seen2.x * Tone[0], Seen2.y * Tone[1], Seen2.z * Tone[2]); }
+			if (bMade)
+			{
+				const StageSea::Seen Is = StageSea::Water(Made, float2(At.x + static_cast<float>(EyeX), At.y + static_cast<float>(EyeY)), Gx, Gy, V, Off, Now, Ripples);
+				// (and the engine's own mirror of the sky's lamp, which the oil, unlit, has none of: the sky where each face throws the eye)
+				const float Nv = std::clamp(Is.Up.x * V.x + Is.Up.y * V.y + Is.Up.z * V.z, 0.0f, 1.0f), F0 = 0.08f * Is.Specular;
+				const float Gives = (F0 + (std::max(1.0f - Is.Rough, F0) - F0) * std::pow(1.0f - Nv, 5.0f)) * Echo, High2 = std::max(2.0f * Nv * Is.Up.z - V.z, 0.0f), K2 = std::exp(-High2 * EchoFalls);
+				Seen2 = Lit(float3(Is.Paint.x * Tint[0], Is.Paint.y * Tint[1], Is.Paint.z * Tint[2]), Is.Up, V, Is.Rough, Is.Specular, 1.0f) + Is.Glow + float3(Hi.x + (Sky.x - Hi.x) * K2, Hi.y + (Sky.y - Hi.y) * K2, Hi.z + (Sky.z - Hi.z) * K2) * Gives;
+			}
 			if (Caps > 0)
 			{
 				const float2 Cap = CapsAt(float2(At.x + static_cast<float>(EyeX), At.y + static_cast<float>(EyeY)), Gx, Gy, Off);
@@ -1201,7 +1222,9 @@ int main(int Argc, char** Argv)
 			const SeaOil::Point &Sa = Sheet.Points[Ia], &Sb = Sheet.Points[Ib], &Sd = Sheet.Points[Id];
 			auto Mean = [&](float SeaOil::Point::* What) { return Sa.*What * Qa + Sb.*What * Qb + Sd.*What * Qd; };
 			const float3 ToEye = Chip::normalize(float3(static_cast<float>(EyeX) - Here.x, static_cast<float>(EyeY) - Here.y, static_cast<float>(EyeUp)));
-			return Ink.Lay(Here, Gx, Gy, float4(Mean(&SeaOil::Point::Thick), Mean(&SeaOil::Point::Thin), Mean(&SeaOil::Point::Old), 1.0f), ToEye, Sun, Winds, static_cast<float>(T), float3(Sky.x, Sky.y, Sky.z), float3(1.0f, 0.93f, 0.82f) * Shines, Lace, Hides);
+			const float Off = std::sqrt((static_cast<float>(EyeX) - Here.x) * (static_cast<float>(EyeX) - Here.x) + (static_cast<float>(EyeY) - Here.y) * (static_cast<float>(EyeY) - Here.y) + static_cast<float>(EyeUp * EyeUp));
+			return Ink.Lay(Here, Gx, Gy, float4(Mean(&SeaOil::Point::Thick), Mean(&SeaOil::Point::Thin), Mean(&SeaOil::Point::Old), 1.0f), ToEye, Sun, Winds, static_cast<float>(Now), Made.Sky, Made.High, float3(1.0f, 0.93f, 0.82f) * Shines,
+				float4(Made.Tilts.x, Made.Tilts.y, Made.Tilts.z, StageSea::Keeps(Off)), Made.Waves[0], Made.Waves[1], Made.Waves[2], Made.Waves[3], Made.Waves[4], Made.Waves[5], Lace, Ripples, Hides);
 		});
 	}
 	// The ships' foam on it (Battle/SeaFoam, SeaFoamInk.inl).

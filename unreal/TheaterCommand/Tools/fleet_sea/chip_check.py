@@ -47,15 +47,15 @@ void main(float4 Place : SV_Position, float4 SeaPlaces : TEXCOORD0, float SeaUp 
 """)
 # (the ships' foam, their oil and the torn whitecaps: every pin named in the text's glue is wired, and nothing else)
 for maker, text, pins in (("build_sea_foam", foam, ("FoamPlace", "FoamMark", "FoamMuch", "FoamTold", "FoamWhite", "FoamSky", "FoamDeep", "Lace")),
-                          ("build_sea_oil", oil, ("OilPlace", "OilMark", "OilMuch", "OilEye", "OilSun", "OilWind", "OilNow", "OilSky", "OilGlare", "Lace")), ("build_stage_sea", caps, ("CapPlace", "CapHead", "CapTail", "CapHow", "Lace"))):
+                          ("build_sea_oil", oil, ("OilPlace", "OilMark", "OilMuch", "OilEye", "OilSun", "OilWind", "OilNow", "OilSky", "OilHigh", "OilGlare", "OilUnits", "OilSkyTilt", "OilBend", "OilFar", "OilSwellA", "OilSwellB", "OilChopA", "OilChopB", "OilRippleA", "OilRippleB", "Lace", "Ripples")), ("build_stage_sea", caps, ("CapPlace", "CapHead", "CapTail", "CapHow", "Lace"))):
     for pin in pins:
         assert f'"{pin}": ' in taken[maker] and pin in text, f"{maker} does not wire {pin}"
 foam = shader("ps", foam, [], ["Lace"], [("float2", "FoamPlace"), ("float3", "FoamMark"), ("float", "FoamMuch"), ("float2", "FoamTold"), ("float3", "FoamWhite"), ("float3", "FoamSky"), ("float3", "FoamDeep")], [("float", "FoamHid")], lambda call: f"""
 void main(float4 Place : SV_Position, float2 FoamPlace : TEXCOORD0, float2 FoamTold : TEXCOORD1, float3 FoamWhite : TEXCOORD2, float3 FoamSky : TEXCOORD3, float3 FoamDeep : TEXCOORD4, float3 FoamMark : TEXCOORD5, float FoamMuch : TEXCOORD6, out float4 A : SV_Target0)
 {{ float FoamHid = 0; float3 Light = {call}; A = float4(Light, FoamHid); }}
 """)
-oil = shader("ps", oil, [], ["Lace"], [("float2", "OilPlace"), ("float3", "OilMark"), ("float", "OilMuch"), ("float3", "OilEye"), ("float3", "OilSun"), ("float3", "OilWind"), ("float", "OilNow"), ("float3", "OilSky"), ("float3", "OilGlare")], [("float", "OilHid")], lambda call: f"""
-void main(float4 Place : SV_Position, float2 OilPlace : TEXCOORD0, float3 OilMark : TEXCOORD1, float OilMuch : TEXCOORD2, float3 OilEye : TEXCOORD3, float3 OilSun : TEXCOORD4, float3 OilWind : TEXCOORD5, float OilNow : TEXCOORD6, float3 OilSky : TEXCOORD7, float3 OilGlare : TEXCOORD8, out float4 A : SV_Target0)
+oil = shader("ps", oil, ["OilSwellA", "OilSwellB", "OilChopA", "OilChopB", "OilRippleA", "OilRippleB"], ["Lace", "Ripples"], [("float2", "OilPlace"), ("float3", "OilMark"), ("float", "OilMuch"), ("float3", "OilEye"), ("float3", "OilSun"), ("float3", "OilWind"), ("float", "OilNow"), ("float3", "OilSky"), ("float3", "OilHigh"), ("float3", "OilGlare"), ("float", "OilUnits"), ("float2", "OilSkyTilt"), ("float2", "OilBend"), ("float2", "OilFar")], [("float", "OilHid")], lambda call: f"""
+void main(float4 Place : SV_Position, float2 OilPlace : TEXCOORD0, float3 OilMark : TEXCOORD1, float OilMuch : TEXCOORD2, float3 OilEye : TEXCOORD3, float3 OilSun : TEXCOORD4, float3 OilWind : TEXCOORD5, float OilNow : TEXCOORD6, float3 OilSky : TEXCOORD7, float3 OilHigh : TEXCOORD8, float3 OilGlare : TEXCOORD9, float OilUnits : TEXCOORD10, float2 OilSkyTilt : TEXCOORD11, float2 OilBend : TEXCOORD12, float2 OilFar : TEXCOORD13, out float4 A : SV_Target0)
 {{ float OilHid = 0; float3 Light = {call}; A = float4(Light, OilHid); }}
 """)
 caps = shader("ps", caps, [], ["Lace"], [("float2", "CapPlace"), ("float", "CapHead"), ("float", "CapTail"), ("float", "CapHow")], [], lambda call: f"""

@@ -4,9 +4,16 @@
 // read alike: float, float2 to float4, the plain functions, no loops, one struct; FS_TEXTURE, FS_GIVEN, FS_READ and FS_OUT are
 // each side's own.
 //
-// Fuel oil on the sea is known by three things: it is all but black where it lies thick; round that lies a sheen a thousandth as
-// thick, which has no colour but kills the small waves, so that the water shows smooth and heavy, a dull mirror; and the wind
-// draws it out in streaks. The picture read is FleetSwell::MakeLace's (red: a net whose shares are even; alpha: slow patches).
+// Fuel oil on the sea is a skin, not a stain: the sea's own waves go on under it, the long ones whole and the smallest dulled, and
+// each of them shines, for oil is smooth and gives back twice as much of the sky as water does. Where it lies thick it is all but
+// black, brown where it thins; its edge is torn, crisp, and breaks up into patches and threads down the wind; round it lies a
+// sheen a thousandth as thick, and at the sheen's own rim, close by, a breath of colour. (The first of this ink had a smooth face
+// of a few long waves, and lay on the detailed water like a blurred stroke of paint; the owner, 25 December: "the oil doesnt look
+// nearly as good as the water detail".)
+//
+// The waves are the water's own: the same picture ("Ripples", CampaignTextures::MakeWaterBumps) read by the same six vectors as
+// M_StageSea reads it (AAirStage::SameWaves), so a wave that comes to the oil's edge runs on through it. The other picture is
+// FleetSwell::MakeLace's (red: a net whose shares are even; green: fine bubbles; alpha: slow patches).
 
 struct SeaOilFns
 {
@@ -16,71 +23,97 @@ struct SeaOilFns
 		float T = saturate((X - A) / (B - A));
 		return T * T * (3.0f - 2.0f * T);
 	}
+	float3 Mix(float3 A, float3 B, float K) { return A * (1.0f - K) + B * K; }
 	float Share(float3 A, float3 B) { return A.x * B.x + A.y * B.y + A.z * B.z; }
-	// How the water leans under one long wave: its way, 2 pi over its length, how steep, all of it less where a point of the
-	// picture is too broad to show it.
-	float2 Roll(float2 At, float Wx, float Wy, float K, float Lean, float Phase, float Now, float Most)
+
+	// One of the sea's readings of its ripples, as M_StageSea takes it: which way the water leans under it. Way: its heading over its
+	// length (east, north, one over metres), how many of its lengths it goes a second, how much it leans the water. Second: 0 the
+	// picture's first set of slopes, 1 its second.
+	float2 Wave(float2 At, float2 Gx, float2 Gy, float4 Way, float Second, float Now, FS_TEXTURE(Ripples))
 	{
-		float How = Lean * saturate(1.6f - Most * K * 0.55f) * cos((At.x * Wx + At.y * Wy) * K - Now * sqrt(9.81f * K) + Phase);
-		return Two(Wx * How, Wy * How);
+		float4 Is = FS_READ(Ripples, Two(At.x * Way.x + At.y * Way.y - Now * Way.z, At.x * Way.y - At.y * Way.x), Two(Gx.x * Way.x + Gx.y * Way.y, Gx.x * Way.y - Gx.y * Way.x), Two(Gy.x * Way.x + Gy.y * Way.y, Gy.x * Way.y - Gy.y * Way.x));
+		float On = (lerp(Is.x, Is.z, Second) * 2.0f - 1.0f), Aside = (lerp(Is.y, Is.w, Second) * 2.0f - 1.0f);
+		float Leans = Way.w / max(sqrt(Way.x * Way.x + Way.y * Way.y), 1e-7f);
+		return Two((Way.x * On + Way.y * Aside) * Leans, (Way.y * On - Way.x * Aside) * Leans);
+	}
+
+	// How much of the sky a face gives back (x) and how near the horizon that sky is (y: 1 at it), as M_StageSea reckons it: the
+	// face leans toward the eye by Tilt (radians), which looks down on the sea by Low (the sine); Least: what it gives back straight on.
+	float2 Mirror(float Low, float Tilt, float Bend, float Least)
+	{
+		float Graze = min(max(Low + Tilt, 0.002f), 1.5f), Rise = max(Low + 2.0f * Tilt, 0.0f) / Bend;
+		float Slant = saturate(1.0f - Graze * (1.0f - Graze * Graze / 6.0f));
+		return Two(Least + (1.0f - Least) * Slant * Slant * Slant * Slant * Slant, 1.0f / (1.0f + Rise * Rise));
 	}
 
 	// One point of the oil: the light it sends the eye, and how much of the sea under it that hides. At: metres on the sea, Gx and
 	// Gy how it runs across the picture. Mark: thick oil, thin sheen, how long it has lain, how much of all of it. ToEye and
 	// ToSun: unit ways, east, north and up. Wind: the way it blows (a unit way) and how hard (1: eight metres a second).
-	// Mirrors: the sky the sea mirrors, Glare: the sun's light on it.
-	float3 Lay(float2 At, float2 Gx, float2 Gy, float4 Mark, float3 ToEye, float3 ToSun, float3 Wind, float Now, float3 Mirrors, float3 Glare, FS_TEXTURE(Lace), FS_OUT(float) Hides)
+	// Mirrors: the sky at the horizon, Upper: the sky higher up, Glare: the sun's light. Tilts: how far the sea's rough face leans to
+	// the eye, how much less of that the more one looks down on it, over how many radians the sky darkens, how much of their lean the
+	// waves keep here (they fold far off). SwellA to RippleB: the sea's own six readings.
+	float3 Lay(float2 At, float2 Gx, float2 Gy, float4 Mark, float3 ToEye, float3 ToSun, float3 Wind, float Now, float3 Mirrors, float3 Upper, float3 Glare, float4 Tilts, float4 SwellA, float4 SwellB, float4 ChopA, float4 ChopB, float4 RippleA, float4 RippleB, FS_TEXTURE(Lace), FS_TEXTURE(Ripples), FS_OUT(float) Hides)
 	{
-		float Most = max(max(sqrt(Gx.x * Gx.x + Gx.y * Gx.y), sqrt(Gy.x * Gy.x + Gy.y * Gy.y)), 1e-4f);
-		// (the place along the wind and across it, drifting with the oil)
-		float Down = At.x * Wind.x + At.y * Wind.y - 0.24f * Wind.z * Now, Over = At.y * Wind.x - At.x * Wind.y;
-		float2 Dx = Two(Gx.x * Wind.x + Gx.y * Wind.y, Gx.y * Wind.x - Gx.x * Wind.y), Dy = Two(Gy.x * Wind.x + Gy.y * Wind.y, Gy.y * Wind.x - Gy.x * Wind.y);
-		// (three sizes, none of which goes into another: broad patches, which pull the next two about; streaks down the wind; the tatters of
-		// an edge)
-		float4 Wide = FS_READ(Lace, Two(Down * 0.0019f + 0.13f, Over * 0.0043f), Two(Dx.x * 0.0019f, Dx.y * 0.0043f), Two(Dy.x * 0.0019f, Dy.y * 0.0043f));
-		float2 Pulled = Two(Down + 90.0f * Wide.w, Over + 34.0f * Wide.w + 9.0f * Wide.x);
-		float4 Drawn = FS_READ(Lace, Two(Pulled.x * 0.0047f, Pulled.y * 0.0171f), Two(Dx.x * 0.0047f, Dx.y * 0.0171f), Two(Dy.x * 0.0047f, Dy.y * 0.0171f));
-		float4 Fine = FS_READ(Lace, Two(Pulled.x * 0.0233f + 0.31f, Pulled.y * 0.0790f), Two(Dx.x * 0.0233f, Dx.y * 0.0790f), Two(Dy.x * 0.0233f, Dy.y * 0.0790f));
-		float Net = saturate((0.28f * Wide.w + 0.36f * Drawn.w + 0.18f * Drawn.x + 0.18f * Fine.w - 0.5f) * 1.9f + 0.5f);
-		// (near the eye, clots and holes of a metre or two; no reading farther off, where they are too fine to show)
-		float Close = saturate(1.4f - Most * 9.0f), Clots = 0.0f;
-		FS_BRANCH if (Close > 0.0f)
+		float3 Shows = float3(0.0f, 0.0f, 0.0f);
+		float Much = saturate(Mark.w), Thick = saturate(Mark.x), Thin = saturate(Mark.y);
+		Hides = 0.0f;
+		FS_BRANCH if (max(Thick, Thin) * Much > 0.004f)
 		{
-			float4 Clot = FS_READ(Lace, Two(Down * 0.173f + 0.21f * Fine.w, Over * 0.311f), Two(Dx.x * 0.173f, Dx.y * 0.311f), Two(Dy.x * 0.173f, Dy.y * 0.311f));
-			Clots = (0.65f * Clot.x + 0.35f * Clot.w - 0.5f) * Close;
+			float Most = max(max(sqrt(Gx.x * Gx.x + Gx.y * Gx.y), sqrt(Gy.x * Gy.x + Gy.y * Gy.y)), 1e-4f);
+			// The waves under it, the water's own.
+			float2 Long = Wave(At, Gx, Gy, SwellA, 0.0f, Now, FS_GIVEN(Ripples)) + Wave(At, Gx, Gy, SwellB, 1.0f, Now, FS_GIVEN(Ripples));
+			float2 Chop = Wave(At, Gx, Gy, ChopA, 0.0f, Now, FS_GIVEN(Ripples)) + Wave(At, Gx, Gy, ChopB, 1.0f, Now, FS_GIVEN(Ripples));
+			float2 Small = Wave(At, Gx, Gy, RippleA, 0.0f, Now, FS_GIVEN(Ripples)) + Wave(At, Gx, Gy, RippleB, 1.0f, Now, FS_GIVEN(Ripples));
+			// (the place along the wind and across it, drifting with the oil)
+			float Down = At.x * Wind.x + At.y * Wind.y - 0.24f * Wind.z * Now, Over = At.y * Wind.x - At.x * Wind.y;
+			float2 Dx = Two(Gx.x * Wind.x + Gx.y * Wind.y, Gx.y * Wind.x - Gx.x * Wind.y), Dy = Two(Gy.x * Wind.x + Gy.y * Wind.y, Gy.y * Wind.x - Gy.x * Wind.y);
+			// (four sizes, none of which goes into another: broad patches, which pull the next about; streaks down the wind; rags of some
+			// metres; threads and holes of a hand's breadth to a stride, near the eye only)
+			float4 Wide = FS_READ(Lace, Two(Down * 0.0023f + 0.13f, Over * 0.0047f), Two(Dx.x * 0.0023f, Dx.y * 0.0047f), Two(Dy.x * 0.0023f, Dy.y * 0.0047f));
+			float2 Pulled = Two(Down + 60.0f * Wide.w, Over + 26.0f * Wide.w + 9.0f * Wide.x);
+			float4 Drawn = FS_READ(Lace, Two(Pulled.x * 0.0071f, Pulled.y * 0.0193f), Two(Dx.x * 0.0071f, Dx.y * 0.0193f), Two(Dy.x * 0.0071f, Dy.y * 0.0193f));
+			float4 Rags = FS_READ(Lace, Two(Pulled.x * 0.0317f + 0.31f, Pulled.y * 0.0710f), Two(Dx.x * 0.0317f, Dx.y * 0.0710f), Two(Dy.x * 0.0317f, Dy.y * 0.0710f));
+			float Close = saturate(1.5f - Most * 5.0f);
+			float2 Threads = Two(0.5f, 0.5f);
+			FS_BRANCH if (Close > 0.0f)
+			{
+				float4 Is = FS_READ(Lace, Two(Down * 0.137f + 0.21f * Rags.w, Over * 0.251f), Two(Dx.x * 0.137f, Dx.y * 0.251f), Two(Dy.x * 0.137f, Dy.y * 0.251f));
+				Threads = Two(lerp(0.5f, Is.x, Close), lerp(0.5f, Is.y, Close));
+			}
+			// (the waves have a hand in where it tears: it gathers on their backs, so its edge follows them)
+			float Backs = (Chop.x + 1.6f * Small.x) * Wind.x + (Chop.y + 1.6f * Small.y) * Wind.y;
+			float Net = 0.20f * Wide.w + 0.20f * Drawn.w + 0.18f * Drawn.x + 0.25f * Rags.x + 0.17f * Threads.x;
+			Net = saturate((Net - 0.5f) * 2.2f + 0.5f + 1.2f * Backs);
+			// What lies here. Its edge is as crisp as the picture can show it.
+			float Edge = 0.022f + 0.10f * saturate(Most * 0.35f);
+			float Lies = Thick * 1.16f - 0.06f - 0.90f * Net, Shimmers = Thin * 1.10f - 0.10f - 0.50f * Net;
+			float Black = Ease(-Edge, Edge, Lies) * Much, Deep = saturate(Lies * 5.0f), Sheen = Ease(-2.0f * Edge, 2.0f * Edge, Shimmers) * Much;
+			float Oil = Black * lerp(0.80f, 0.985f, Deep), Skin = Sheen * lerp(0.30f, 0.62f, saturate(Shimmers * 2.2f)) * (1.0f - Oil);
+			// The face it shows: the long waves whole, the short ones less under a sheen and less again under thick oil.
+			float2 Lean = (Long + Chop * lerp(1.0f, 0.90f, Black) + Small * lerp(0.66f, 0.95f, Black * Deep)) * Tilts.w;
+			float Low = max(ToEye.z, 0.0f), Flat = max(sqrt(ToEye.x * ToEye.x + ToEye.y * ToEye.y), 0.2f);
+			float Toward = (Lean.x * ToEye.x + Lean.y * ToEye.y) / Flat, Rough = max(Tilts.x - Low * Tilts.y, 0.0f);
+			float2 OnOil = Mirror(Low, 0.50f * Rough + 0.95f * Toward, Tilts.z, 0.042f), OnSkin = Mirror(Low, 0.72f * Rough + 0.80f * Toward, Tilts.z, 0.026f);
+			float Day = 0.3f * Mirrors.x + 0.6f * Mirrors.y + 0.1f * Mirrors.z;
+			float3 Gloss = Mix(Upper, Mirrors, OnOil.y) * (OnOil.x * (lerp(1.7f, 1.9f, Deep) + 2.2f * Low));
+			float3 Calm = Mix(Upper, Mirrors, OnSkin.y) * (OnSkin.x * (1.9f + 2.4f * Low));
+			// (the sun on it: every wavelet's own glint, sharp near the eye, broader where many share a point)
+			float3 Up = normalize(float3(Lean.x, Lean.y, 1.0f)), Half = normalize(ToEye + ToSun);
+			float Faces = saturate(Share(Up, Half)), Fold = saturate(Most * 0.7f);
+			float Glints = pow(Faces, lerp(1500.0f, 180.0f, Fold)) * lerp(2.6f, 0.36f, Fold) + pow(Faces, 70.0f) * 0.05f;
+			// (thick oil: black, brown where it thins out and in the streaks and curds the sea has beaten into it; a wave's side to the
+			// sun lighter than its other)
+			float Curds = Ease(0.50f, 0.86f, 0.30f * Drawn.x + 0.40f * Rags.x + 0.30f * Threads.x + 0.9f * Backs) * 0.62f;
+			float Lit = saturate(0.55f + 0.35f * Threads.y + 3.2f * (Lean.x * ToSun.x + Lean.y * ToSun.y));
+			float3 Body = Mix(float3(0.0560f, 0.0330f, 0.0140f), float3(0.0125f, 0.0112f, 0.0108f), Deep * (1.0f - Curds)) * (Day * Lit * Lit);
+			float3 Tar = Body + Gloss + Glare * Glints;
+			// (the sheen: the sea's own dark under a smoother face; at its rim, near the eye, the colours of a film so thin, one after another)
+			float Rim = Ease(0.0f, 0.06f, Shimmers) * (1.0f - Ease(0.16f, 0.42f, Shimmers)) * saturate(1.4f - Most * 0.9f), Film = Shimmers * 20.0f + 2.0f * Rags.y;
+			float3 Rainbow = float3(0.5f + 0.5f * cos(Film), 0.5f + 0.5f * cos(Film - 2.1f), 0.5f + 0.5f * cos(Film - 4.2f));
+			float3 Film3 = Calm + float3(0.2100f, 0.2380f, 0.2440f) * (Day * Lit * (0.5f + 0.5f * saturate(6.0f * Low))) + Glare * (0.8f * Glints) + Rainbow * (0.36f * Rim * Day);
+			Hides = Oil + Skin;
+			Shows = (Tar * Oil + Film3 * Skin) * (1.0f / max(Hides, 1e-3f));
 		}
-		Net = saturate(Net + 0.30f * Clots);
-		// What lies here: thick oil whole in its middle, torn to streaks as it goes; the sheen a little further out than it.
-		float Black = Ease(Net - 0.10f, Net + 0.16f, saturate(Mark.x) * 1.12f - 0.06f) * saturate(Mark.w);
-		float Sheen = Ease(0.8f * Net - 0.16f, 0.8f * Net + 0.18f, saturate(Mark.y) * 1.08f - 0.10f) * saturate(Mark.w);
-		// The long waves go on under it; the short ones are gone. (no two alike: the broad patches pull them about)
-		float2 Off = Two(At.x + 9.0f * Wide.w, At.y - 7.0f * Wide.x), Lean = Two(0.0f, 0.0f);
-		float Cx = Wind.x, Cy = Wind.y;
-		Lean = Lean + Roll(Off, Cx * 0.94f - Cy * 0.34f, Cy * 0.94f + Cx * 0.34f, 0.151f, 0.052f, 0.7f, Now, Most);
-		Lean = Lean + Roll(Off, Cx * 0.97f + Cy * 0.24f, Cy * 0.97f - Cx * 0.24f, 0.243f, 0.050f, 2.1f, Now, Most);
-		Lean = Lean + Roll(Off, Cx * 0.81f + Cy * 0.59f, Cy * 0.81f - Cx * 0.59f, 0.391f, 0.040f, 4.0f, Now, Most);
-		Lean = Lean + Roll(Off, Cx * 0.77f - Cy * 0.64f, Cy * 0.77f + Cx * 0.64f, 0.617f, 0.034f, 5.2f, Now, Most);
-		Lean = Lean + Roll(Off, Cx * 0.99f + Cy * 0.10f, Cy * 0.99f - Cx * 0.10f, 1.130f, 0.020f * (1.0f - 0.7f * Black), 1.3f, Now, Most);
-		Lean = Lean * min(Wind.z, 1.5f);
-		float3 Up = normalize(float3(-Lean.x, -Lean.y, 1.0f));
-		float Meets = saturate(Share(Up, ToEye));
-		// (how much of the sky it gives back: a smooth face, more of it the lower one looks over it; thick oil duller)
-		float Low = 1.0f - Meets, Low5 = Low * Low * Low * Low * Low;
-		float3 Back = Up * (2.0f * Share(Up, ToEye)) - ToEye;
-		float High = lerp(1.12f, 0.62f, saturate(Back.z * 1.6f));
-		float3 Above = float3(Mirrors.x * 0.86f, Mirrors.y * 0.98f, Mirrors.z * 1.02f) * High, Murk = float3(Mirrors.x * 0.84f, Mirrors.y * 0.94f, Mirrors.z * 0.90f) * High;
-		float Clear = 0.020f + 0.33f * Low5, Dull = 0.016f + 0.19f * Low5;
-		// (the sun on it: a narrow glint off the sheen, a broad dull one off the oil)
-		float3 Half = normalize(ToEye + ToSun);
-		float Faces = saturate(Share(Up, Half)), Broad = pow(Faces, 90.0f) * 0.15f, Narrow = pow(Faces, 900.0f) * 0.55f;
-		float Day = 0.3f * Mirrors.x + 0.6f * Mirrors.y + 0.1f * Mirrors.z;
-		// (thick oil: black, brown where it thins out; the sheen: the sea's own dark, with a breath of colour in it near the eye)
-		float Thinner = 1.0f - saturate(Black * 1.25f);
-		float3 Tar = (float3(0.0045f, 0.0040f, 0.0038f) + float3(0.0255f, 0.0160f, 0.0072f) * Thinner) * Day + Murk * Dull + Glare * (Broad + 0.25f * Narrow);
-		float Film = (Net + 0.35f * Fine.w) * 17.0f, Tint = 0.10f * saturate(1.0f - Most * 1.5f) * Clear;
-		float3 Calm = Above * Clear + float3(0.007f, 0.014f, 0.017f) * Day + Glare * (0.3f * Broad + Narrow) + float3(Mirrors.x * cos(Film), Mirrors.y * cos(Film - 2.1f), Mirrors.z * cos(Film - 4.2f)) * Tint;
-		float Oil = Black * 0.97f, Under = Sheen * 0.80f * (1.0f - Oil);
-		Hides = Oil + Under;
-		return (Tar * Oil + Calm * Under) * (1.0f / max(Hides, 1e-3f));
+		return Shows;
 	}
 };

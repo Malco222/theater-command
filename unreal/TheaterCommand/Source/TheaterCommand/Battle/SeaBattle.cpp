@@ -4855,7 +4855,13 @@ bool ASeaBattle::OpenOil()
 	OilInk->SetTextureParameterValue(TEXT("Lace"), FoamLace);
 	OilInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright));
 	OilInk->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
-	OilInk->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(Sky.R, Sky.G, Sky.B, 1.0f));
+	// (the sea's own ripples run on through it, under the same sky; on a sea that lies still so does the oil, under a sky as RaiseSea has it)
+	OilInk->SetVectorParameterValue(TEXT("SkyColour"), FLinearColor(Sky.R, Sky.G, Sky.B, 1.0f));
+	OilInk->SetVectorParameterValue(TEXT("SkyHigh"), FLinearColor(Sky.R * 0.17f, Sky.G * 0.20f, Sky.B * 0.23f, 1.0f));
+	if (!Stage || !Stage->SameWaves(OilInk))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: the oil lies smooth: the sea has no moving ripples to lend it."));
+	}
 	// (the board's own ways: its east is the world's Y, its north the world's X)
 	OilInk->SetVectorParameterValue(TEXT("ToSun"), FLinearColor(static_cast<float>(Sun.Y), static_cast<float>(Sun.X), static_cast<float>(Sun.Z), 1.0f));
 	OilInk->SetVectorParameterValue(TEXT("Wind"), Force > 0.1 ? FLinearColor(static_cast<float>(Blow.X / Force), static_cast<float>(Blow.Y / Force), static_cast<float>(FMath::Clamp(Force / 8.0, 0.15, 1.6)), 1.0f) : FLinearColor(1.0f, 0.0f, 0.15f, 1.0f));

@@ -4918,8 +4918,16 @@ def _sea_oil_text():
 // (the glue: one point of the ships' oil; the board's east and north are the world's Y and X)
 SeaOilFns Oils;
 float2 OilAt = float2(OilPlace.y, OilPlace.x);
+// (the sea's six readings, each a way in the world over its length in the world's units: a metre of the board)
+float4 OilWave0 = float4(OilSwellA.y * OilUnits, OilSwellA.x * OilUnits, OilSwellA.z, OilSwellA.w);
+float4 OilWave1 = float4(OilSwellB.y * OilUnits, OilSwellB.x * OilUnits, OilSwellB.z, OilSwellB.w);
+float4 OilWave2 = float4(OilChopA.y * OilUnits, OilChopA.x * OilUnits, OilChopA.z, OilChopA.w);
+float4 OilWave3 = float4(OilChopB.y * OilUnits, OilChopB.x * OilUnits, OilChopB.z, OilChopB.w);
+float4 OilWave4 = float4(OilRippleA.y * OilUnits, OilRippleA.x * OilUnits, OilRippleA.z, OilRippleA.w);
+float4 OilWave5 = float4(OilRippleB.y * OilUnits, OilRippleB.x * OilUnits, OilRippleB.z, OilRippleB.w);
+float4 OilTilts = float4(OilSkyTilt.x, OilSkyTilt.y, max(OilBend.x, 0.001f), lerp(1.0f, OilBend.y, saturate(OilFar.x / max(OilFar.y, 1.0f))));
 float OilHides = 0.0f;
-float3 OilLight = Oils.Lay(OilAt, ddx(OilAt), ddy(OilAt), float4(OilMark.x, OilMark.y, OilMark.z, OilMuch), float3(OilEye.y, OilEye.x, OilEye.z), OilSun, OilWind, OilNow, OilSky, OilGlare, Lace, LaceSampler, OilHides);
+float3 OilLight = Oils.Lay(OilAt, ddx(OilAt), ddy(OilAt), float4(OilMark.x, OilMark.y, OilMark.z, OilMuch), float3(OilEye.y, OilEye.x, OilEye.z), OilSun, OilWind, OilNow, OilSky, OilHigh, OilGlare, OilTilts, OilWave0, OilWave1, OilWave2, OilWave3, OilWave4, OilWave5, Lace, LaceSampler, Ripples, RipplesSampler, OilHides);
 OilHid = OilHides;
 return OilLight;
 """
@@ -4930,10 +4938,11 @@ def build_sea_oil():
     Battle/SeaOil.h).
 
     The sheet's points say how much thick oil lies there (red), how much of the thin sheen round it (green) and how long it
-    has lain (blue), all of it by the alpha. One Custom node draws it out in streaks down the wind by the place on the sea
-    ("Lace", the foam's own picture), and gives it a smooth face that only the long waves lean, with the sky ("SkyLight", the
-    light the stage's sea mirrors) and the sun ("ToSun", the board's east, north and up; "Brightness", the unlit inks' share of
-    the day's light) dull on it. "Wind" is the way it blows (east, north) and how hard (1: eight metres a second)."""
+    has lain (blue), all of it by the alpha. One Custom node tears it down the wind by the place on the sea ("Lace", the foam's
+    own picture) and lets the sea's waves run on through it: "Ripples", the six vectors that read it, the sky they mirror
+    ("SkyColour" at the horizon, "SkyHigh" above) and how they fold far off are M_StageSea's, by its names, and the game copies
+    them over (AAirStage::SameWaves). The sun lies on it by "ToSun" (the board's east, north and up) and "Brightness" (the unlit
+    inks' share of the day's light). "Wind" is the way it blows (east, north) and how hard (1: eight metres a second)."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_SeaOil")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -4941,13 +4950,22 @@ def build_sea_oil():
     m.set_editor_property("two_sided", True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -1500, 200)
     glare = times(m, vector(m, "Glare", (1.0, 0.93, 0.82, 1.0), -1500, 500), scalar(m, "Brightness", 1.0, -1500, 650), -1250, 550)
-    pins = {"OilPlace": sea_metres(m, node(m, unreal.MaterialExpressionWorldPosition, -2700, 0), scalar(m, "UnitsPerMetre", 100.0, -2700, 100), -2500, 0),
+    units = scalar(m, "UnitsPerMetre", 100.0, -2700, 100)
+    # (numbers that draw a quiet sheet in the editor's own preview; the game sets every one)
+    wave = lambda name, y: (vector(m, name, (0.0001, 0.0, 0.0, 0.0), -2100, y), "RGBA")
+    pins = {"OilPlace": sea_metres(m, node(m, unreal.MaterialExpressionWorldPosition, -2700, 0), units, -2500, 0), "OilUnits": units,
             "OilMark": colour, "OilMuch": (colour, "A"),
             "OilEye": node(m, unreal.MaterialExpressionCameraVectorWS, -1500, 350),
             "OilSun": vector(m, "ToSun", (0.5, 0.5, 0.7, 1.0), -1500, 750), "OilWind": vector(m, "Wind", (1.0, 0.0, 1.0, 1.0), -1500, 900),
             "OilNow": node(m, unreal.MaterialExpressionTime, -1500, 1050),
-            "OilSky": vector(m, "SkyLight", (0.57, 0.62, 0.71, 1.0), -1500, 1150), "OilGlare": glare,
-            "Lace": lace_picture(m, -1500, 1300)}
+            "OilSky": vector(m, "SkyColour", (0.57, 0.62, 0.71, 1.0), -1500, 1150), "OilHigh": vector(m, "SkyHigh", (0.10, 0.12, 0.16, 1.0), -1500, 1250), "OilGlare": glare,
+            "OilSkyTilt": pair(m, scalar(m, "SkyTilt", 0.1, -2300, 1500), scalar(m, "SkyTiltFall", 0.1, -2300, 1600), -2100, 1500),
+            "OilBend": pair(m, scalar(m, "SkyBend", 0.105, -2300, 1700), scalar(m, "FarLean", 0.2, -2300, 1800), -2100, 1700),
+            "OilFar": pair(m, node(m, unreal.MaterialExpressionPixelDepth, -2300, 1900), scalar(m, "FarDepth", 350000.0, -2300, 2000), -2100, 1900),
+            "OilSwellA": wave("SwellA", 2100), "OilSwellB": wave("SwellB", 2250), "OilChopA": wave("ChopA", 2400), "OilChopB": wave("ChopB", 2550),
+            "OilRippleA": wave("RippleA", 2700), "OilRippleB": wave("RippleB", 2850),
+            "Lace": lace_picture(m, -1500, 1300),
+            "Ripples": node(m, unreal.MaterialExpressionTextureObjectParameter, -1500, 1450, parameter_name="Ripples", texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))}
     oil = custom(m, -900, 200, "SeaOil", _sea_oil_text(), pins, (("OilHid", O.CMOT_FLOAT1),))
     to_property(oil, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     to_property(oil, "OilHid", unreal.MaterialProperty.MP_OPACITY)

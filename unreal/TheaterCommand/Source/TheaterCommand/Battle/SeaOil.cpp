@@ -86,7 +86,7 @@ namespace SeaOil
 			if (Half[K] > 0.0)
 			{
 				const double Q = std::fabs(Off - Middle[K]) / Half[K];
-				Bare *= 1.0 - Thick[K] * Ease(0.86, 0.12, Q);
+				Bare *= 1.0 - Thick[K] * Ease(0.98, 0.0, Q);
 				Clean *= 1.0 - Thin[K] * Ease(1.0, 0.55, Q);
 			}
 		}
@@ -300,10 +300,13 @@ namespace SeaOil
 				const Row& R = L.Rows[Near];
 				if (Near >= First && Near < End && R.To() > R.From())
 				{
-					const double Aside = (X - R.X) * R.Ox + (Y - R.Y) * R.Oy, Ahead = std::fabs((X - R.X) * R.Oy - (Y - R.Y) * R.Ox);
+					const double Aside = (X - R.X) * R.Ox + (Y - R.Y) * R.Oy, Ahead = (Y - R.Y) * R.Ox - (X - R.X) * R.Oy;
+					// (past the first and the last of them, where no row comes to meet it, the band ends: a ship that lies still turns, and
+					// her last row with her)
+					const bool bMet = Ahead > 0.0 ? Near > 0 : Near + 1 < L.Rows.size();
 					double Thick = 0.0, Thin = 0.0;
 					R.At(Aside, Thick, Thin);
-					Most = std::max(Most, Thick * Ease(60.0, 20.0, Ahead));
+					Most = std::max(Most, Thick * Ease(bMet ? 60.0 : 12.0, bMet ? 20.0 : 2.0, std::fabs(Ahead)));
 				}
 			}
 		}
