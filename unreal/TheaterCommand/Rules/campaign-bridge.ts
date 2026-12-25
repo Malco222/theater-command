@@ -15173,7 +15173,8 @@ function tech() {
       all: n.needs.map((x) => ({ id: x.id, name: x.name, done: x.done })),
       tag: ((raw) => (raw?.unlock?.length ? 'NEW UNIT' : raw?.slots ? `+${raw.slots} TEAM${raw.slots === 1 ? '' : 'S'}` : ''))(TECH_TREE.techs.find((x) => x.id === n.id) as { unlock?: string[]; slots?: number } | undefined),
       can: up && n.state === 'ready' && n.why === null,
-      why: n.state === 'ready' ? (!up ? 'It is not your month.' : n.why ?? '') : '',
+      // (Release 2, wish.ts: its team was taken off for a unit he asked for.)
+      why: n.state === 'ready' ? (!up ? 'It is not your month.' : n.why !== null && n.kept !== undefined ? `Its team was needed for a unit you asked for. ${n.kept > 0 ? `${n.kept === 1 ? 'The month of work' : `The ${n.kept} months of work`} on it ${n.kept === 1 ? 'is' : 'are'} kept, and a` : 'A'} team goes back to it when one is free.` : n.why ?? '') : '',
       stop: up && n.state === 'work',
     })),
   };

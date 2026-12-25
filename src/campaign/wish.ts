@@ -27,7 +27,7 @@ import { FAR, type BoardRoad, type BoardUnit, type RaiseBoard } from './raiseboa
 import { harbourSite, yardLevel } from './arsenal';
 import { armySize, draftsPace, headline } from './game';
 import { classNow, menLeft, menRules, menSpare } from './manpower';
-import { monthsFor, teamsOf, techById, techOf, workOf } from './tech';
+import { asideOf, monthsFor, putAside, stopResearch, takeUp, teamsOf, techById, techOf, workOf } from './tech';
 import { townName } from './towns';
 import type { Build, Game } from './types';
 import { turnToDate } from '../core/ticket';
@@ -52,6 +52,8 @@ export interface Wish {
   told?: number; late?: number;
   /** The turns it has been put off for units that had their men while it waited for its own. */
   gave?: number;
+  /** The teams taken off other work for its research: which work, for which technology, and the turn it was. */
+  lent?: { of: string; tech: string; turn: number }[];
 }
 
 export const wishOn = (g: Game): boolean => g.flags.open === 1 && g.flags['wish:on'] === 1;
@@ -139,7 +141,11 @@ export interface Aim {
   day?: number; gives?: number;
   /** As if more of his people were called up for it. */
   call?: boolean;
+  /** Its research may take a team off work that no unit he asked for needs. Left out, `plan` settles it. */
+  lend?: boolean;
 }
+/** A team taken off its work for a unit's research: which work, for which technology and unit, and the turn it leaves. */
+export interface Lent { of: string; tech: string; by: number; t: number }
 
 const worksText = (g: Game, w: NonNullable<BoardRoad['works']>): string => {
   const r = g.regions[w.region], at = townName(r);
@@ -186,23 +192,39 @@ interface Laid {
   money: number[]; heads: number[];
   /** What no unit needs, of the treasury and of the reserve today. */
   free: { money: number; men: number };
+  lent: Lent[];
+  /** The turn a team goes back to each work put aside. */
+  back: Map<string, number>;
 }
 
 /** The units brought about in this order, the first with the first call on teams, money, men and factories. */
 function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, gain: number, pool: Pool | null): Laid {
   const s = techOf(g, nat), teams = teamsOf(g, nat), turns = Array.from({ length: MOST + 1 }, (_, t) => t);
-  const seen = new Map<string, { from: number; to: number }>(), busy: number[] = []; // (the turn each team at work is free)
-  if (s) for (const w of workOf(s)) { const to = Math.max(1, Math.ceil(w.left - 1e-9)); seen.set(w.id, { from: to - Math.max(to, Math.round(w.of)), to }); if (!w.spy) busy.push(to); }
+  const seen = new Map<string, { from: number; to: number }>(), lent: Lent[] = [], back = new Map<string, number>();
+  let busy: { id: string; to: number }[] = []; // (the turn each team at work is free)
+  if (s) for (const w of workOf(s)) { const to = Math.max(1, Math.ceil(w.left - 1e-9)); seen.set(w.id, { from: to - Math.max(to, Math.round(w.of)), to }); if (!w.spy) busy.push({ id: w.id, to }); }
+  const idle = s?.aside ? asideOf(g, s).map((w) => ({ id: w.id, left: Math.max(1, Math.ceil(w.left - 1e-9)) })) : [], ours = new Set(aims.flatMap((a) => a.road.tech));
   // The research, turn by turn: it takes no money, and a team that is free takes the first step there is.
   const known = (id: string, t: number): boolean => !!s && (s.done.includes(id) || (seen.get(id)?.to ?? Infinity) <= t);
-  for (let t = 0; s && t < MOST && aims.some((a) => !a.road.stuck && a.road.tech.some((id) => !s.done.includes(id) && !seen.has(id))); t++) for (const i of order) {
-    const a = aims[i];
-    if (!a.road.stuck && t >= (a.first ?? 0)) for (const id of a.road.tech) {
-      const x = techById(id);
-      if (!x || seen.has(id) || s.done.includes(id) || x.needs.some((n) => !known(n, t)) || busy.filter((b) => b > t).length >= teams) continue;
-      const to = t + monthsFor(x, g.turn, g);
-      seen.set(id, { from: t, to }); busy.push(to);
+  for (let t = 0; s && t < MOST && (idle.length > 0 || aims.some((a) => !a.road.stuck && a.road.tech.some((id) => !s.done.includes(id) && !seen.has(id)))); t++) {
+    busy = busy.filter((b) => b.to > t);
+    for (const i of order) {
+      const a = aims[i];
+      if (!a.road.stuck && t >= (a.first ?? 0)) for (const id of a.road.tech) {
+        const x = techById(id);
+        if (!x || seen.has(id) || s.done.includes(id) || x.needs.some((n) => !known(n, t))) continue;
+        if (busy.length >= teams) {
+          // (The work that would hold its team longest. One that is through next month is let finish.)
+          const w = a.lend && busy.length === teams ? busy.filter((b) => !ours.has(b.id) && b.to > t + 1).sort((p, q) => q.to - p.to)[0] : undefined;
+          if (!w) continue;
+          busy = busy.filter((b) => b !== w); idle.push({ id: w.id, left: w.to - t }); lent.push({ of: w.id, tech: id, by: i, t });
+        }
+        const kept = idle.findIndex((w) => w.id === id), to = t + (kept >= 0 ? idle.splice(kept, 1)[0].left : monthsFor(x, g.turn, g));
+        seen.set(id, { from: t, to }); busy.push({ id, to });
+      }
     }
+    // (And a team that has nothing more to do for them goes back to what was put aside.)
+    while (idle.length && busy.length < teams) { const w = idle.shift()!; busy.push({ id: w.id, to: t + w.left }); back.set(w.id, t); }
   }
   // The money and the men are spoken for in the order of the units, each at the first turn that puts off none before it.
   // (What his staff's other desks and he himself are told is free leaves a whole turn's income over.)
@@ -210,7 +232,7 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
   const reserve = pool && new Store(turns.map((t) => Math.max(0, pool.have + pool.month * t - Math.min(pool.short, pool.rate * t))));
   const free = new Map<string, number>(), taken = new Map<string, [number, number][]>(); // (each place that builds: the turn it is free, and when it is spoken for)
   for (const a of aims) for (const l of a.road.lines) free.set(l.id, l.free);
-  const n = aims.length, out: Laid = { roads: [], at: Array(n).fill(MOST), men: Array(n).fill(0), else: Array(n).fill(0), room: Array(n).fill(0), city: Array(n).fill(-1), money: Array(n).fill(0), heads: Array(n).fill(0), free: { money: 0, men: 0 } };
+  const n = aims.length, out: Laid = { roads: [], at: Array(n).fill(MOST), men: Array(n).fill(0), else: Array(n).fill(0), room: Array(n).fill(0), city: Array(n).fill(-1), money: Array(n).fill(0), heads: Array(n).fill(0), free: { money: 0, men: 0 }, lent, back };
   out.roads = aims.map(() => ({ legs: [], ready: FAR }));
   for (const i of order) {
     const a = aims[i], W = a.road.works, legs = out.roads[i].legs, first = a.first ?? 0, had = purse.free(aside), stood = reserve?.free() ?? 0;
@@ -280,12 +302,31 @@ export interface Plan extends Laid { order: number[]; gives: Gives[] }
  * How much later: what yieldOf says, or half of what it waits still where that is more, since a unit three years away is
  * no reason to build nothing. No other promise is moved for it.
  *
+ * Its research takes a team that is free. Where none is, a team leaves other work for it if the unit is then here LEND
+ * turns sooner at the least, and no other unit later. What that team has learned is kept, and one goes back to it once
+ * no unit asked for needs it. (25 December 2026: with both teams on work of 28 turns Germany's heavy tanks, twelve turns
+ * away, read forty, and Romania's tanks thirty-three for five.)
+ *
  * At war the men there are today are gone tomorrow, for the armies draw them. So there a unit that can go out within LATE
  * turns goes before any that cannot, whatever that one needs in men, as long as it takes neither its money nor its place.
  * (Finland, February 1940: artillery's 15,000 men were kept eight months for the heavy tanks. The armies had them by
  * September, and neither came.)
  */
 export function plan(g: Game, nat: string, aims: Aim[], money: number, gain: number, pool: Pool | null): Plan {
+  let best = ranked(g, nat, aims, money, gain, pool), now = aims;
+  const s = techOf(g, nat), ours = new Set(aims.flatMap((a) => a.road.tech)), work = s ? workOf(s).filter((w) => !w.spy) : [];
+  // Whose research would be through sooner with a team that is on other work.
+  if (work.some((w) => !ours.has(w.id))) for (const [i, a] of aims.entries()) {
+    if (a.lend !== undefined || a.road.stuck || a.road.tech.every((id) => work.some((w) => w.id === id))) continue;
+    const than = now.map((x, k) => (k === i ? { ...x, lend: true } : x)), p = ranked(g, nat, than, money, gain, pool);
+    if (best.at[i] - p.at[i] < LEND || p.at.some((t, k) => t > best.at[k])) continue;
+    best = p; now = than;
+  }
+  return best;
+}
+/** The turns a unit has to gain by it before a team is taken off other work. */
+const LEND = 2;
+function ranked(g: Game, nat: string, aims: Aim[], money: number, gain: number, pool: Pool | null): Plan {
   let order = aims.map((_, i) => i), now = lay(g, nat, aims, order, money, gain, pool);
   const gives: Gives[] = [], war = g.nations[nat].atWar.length > 0, bare = aims.map((a) => ({ ...a, men: 0, road: { ...a.road, men: 0 } }));
   for (let i = 1; i < aims.length; i++) {
@@ -339,9 +380,20 @@ export interface WishHands {
 }
 /** The bridge lays its month here as it loads: beginHuman (turn.ts) runs it before the desks of the player's staff. Nothing stands here in the browser's rules, and in a war nobody plays. */
 export const WISH_MONTH: { run: ((g: Game) => void) | null } = { run: null };
-export function wishMonth(g: Game): void { if (g.human && (g.wishes?.[g.human]?.length ?? 0) > 0 && wishOn(g)) WISH_MONTH.run?.(g); }
+export function wishMonth(g: Game): void {
+  if (!g.human) return;
+  if ((g.wishes?.[g.human]?.length ?? 0) > 0 && wishOn(g)) WISH_MONTH.run?.(g);
+  // (Where no unit needs them any more, the teams go back to the work they were taken off, also with the rule switched off since.)
+  if (g.nations[g.human]?.tech?.aside) for (const id of takeUp(g, g.human)) {
+    const w = g.nations[g.human].tech!.work.find((x) => x.id === id)!;
+    headline(g, 'info', `A research team is back at work on ${techById(id)!.name}, ready ${label(g, g.turn + Math.max(1, Math.ceil(w.left - 1e-9)))}.`, g.human);
+    notFree(g, g.human);
+  }
+}
 
 const label = (g: Game, turn: number): string => turnToDate(turn).label;
+/** " until June 1940": the turn a team is back at the work it left, counted from now. */
+export const untilWords = (g: Game, back: number | undefined): string => (back === undefined ? ' for a while' : ` until ${label(g, g.turn + back)}`);
 const cash = (pp: number): string => Math.round(pp * BUDGET.scale).toLocaleString('en-US');
 
 /** Why this unit cannot be wished for, or null. `u` is its card. */
@@ -366,6 +418,8 @@ export function dropWish(g: Game, nat: string, key: string): Wish | null {
   const w = wishFor(g, nat, key);
   if (!w) return null;
   keep(g, nat, wishesOf(g, nat).filter((x) => x !== w));
+  // (Pressed and thought better of in one month: the team taken off its work for it is back there as if nothing had been, unless another unit may need what it began.)
+  if (!wishesOf(g, nat).some((x) => x.came === undefined && x.order === undefined)) for (const x of w.lent ?? []) if (x.turn === g.turn && stopResearch(g, nat, x.tech)) takeUp(g, nat);
   return w;
 }
 function placedFor(g: Game, w: Wish, b: Build): void {
@@ -422,8 +476,9 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
   // (What no unit needs may go into a larger corps.)
   const over = { money: by?.free.money ?? 0, men: by?.free.men ?? 0 };
   for (const i of by?.order ?? []) {
-    const { w, aim } = going[i], did: string[] = [];
+    const { w, aim } = going[i], did: string[] = [], lent = by!.lent.filter((x) => x.by === i && x.t === 0);
     let at = -1, room = by!.room[i];
+    for (const x of lent) putAside(g, nat, x.of);
     for (let k = 0; k < 12; k++) {
       const u = cardOf(hands.board()?.units, w);
       if (!u) break;
@@ -452,7 +507,9 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
         if (!hands.research(f.id)) break;
         const t = techById(f.id)!;
         w.steps.push({ k: 'tech', text: t.name, a: g.turn, b: g.turn + f.turns });
-        did.push(`a team begins ${t.name}, ready ${label(g, g.turn + f.turns)}`);
+        const off = lent.find((x) => x.tech === f.id);
+        if (off) (w.lent ??= []).push({ of: off.of, tech: f.id, turn: g.turn });
+        did.push(off ? `a team leaves ${techById(off.of)!.name}${untilWords(g, by!.back.get(off.of))} and begins ${t.name}, ready ${label(g, g.turn + f.turns)}` : `a team begins ${t.name}, ready ${label(g, g.turn + f.turns)}`);
       } else {
         const text = u.road.works ? worksText(g, u.road.works) : '', had = n.pp, b = hands.works(f.do, f.region);
         if (!b) break;
@@ -464,6 +521,8 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
         at = f.region;
       }
     }
+    // (A step the card did not offer after all: its team goes straight back.)
+    if (lent.some((x) => !w.steps.some((y) => y.k === 'tech' && y.a === g.turn && y.text === techById(x.tech)?.name))) takeUp(g, nat);
     if (did.length) out.push({ w, did: did.join('; and '), at });
   }
   // What the next steps take is put by, of the treasury and of the reserve of men.
@@ -519,6 +578,9 @@ export function firstWords(late: { w: Wish; turns: number; men: boolean }[]): st
 
 function tell(g: Game, nat: string, x: { w: Wish; did: string; at: number }, what: string): void {
   headline(g, 'info', x.w.order !== undefined ? `Your staff has done what you asked: ${x.did}.` : `Toward ${what}: ${x.did}.`, nat, x.at >= 0 ? x.at : undefined);
-  // (The laboratories' own line said a team was free: it is not, and which work it went on to is said in its place.)
-  for (const h of g.headlines) if (h.turn === g.turn && h.nat === nat && h.kind === 'info' && x.w.steps.some((s) => s.k === 'tech' && s.a === g.turn)) h.text = h.text.replace(/ A research team is free for new work\.$/, '');
+  if (x.w.steps.some((s) => s.k === 'tech' && s.a === g.turn)) notFree(g, nat);
+}
+/** The laboratories' own line said a team was free: it is not, and which work it went on to is said in its place. */
+function notFree(g: Game, nat: string): void {
+  for (const h of g.headlines) if (h.turn === g.turn && h.nat === nat && h.kind === 'info') h.text = h.text.replace(/ A research team is free for new work\.$/, '');
 }

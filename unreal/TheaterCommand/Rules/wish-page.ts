@@ -7,9 +7,10 @@
 // own "turns away" says.
 
 import { BUDGET } from '../../../src/campaign/economy';
+import { techById } from '../../../src/campaign/tech';
 import { FAR, type BoardUnit, type RaiseBoard } from '../../../src/campaign/raiseboard';
 import { townName } from '../../../src/campaign/towns';
-import { firstWords, aimOf, menPool, saidName, manyOf, plan, roadRows, wholeName, whyNoWish, wishOn, wishesOf, type Aim, type Plan, type Road, type Wish } from '../../../src/campaign/wish';
+import { firstWords, aimOf, menPool, saidName, manyOf, plan, roadRows, untilWords, wholeName, whyNoWish, wishOn, wishesOf, type Aim, type Plan, type Road, type Wish } from '../../../src/campaign/wish';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { cap, listed } from './page-words';
@@ -49,6 +50,9 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
   const going = on.flatMap((w) => { const u = w.order === undefined ? card(w) : undefined; return u ? [{ w, aim: aimHere(s, u, w) }] : []; });
   const lay = (aims: Aim[]): Plan => plan(s, nat, aims, money, gain, pool), begun: Aim[] = going.map((x) => ({ ...x.aim, first: 1 }));
   const list = going.length ? lay(begun) : null;
+  // (Whose research takes a team off other work is settled for these: a unit he looks at settles it for itself alone.)
+  if (list) for (const x of [...begun, ...going.map((y) => y.aim)]) x.lend = false;
+  if (list) for (const x of list.lent) begun[x.by].lend = going[x.by].aim.lend = true;
   const at = (key: string): number => going.findIndex((x) => x.w.key === bare(key));
   const roadOf = (w: Wish): Road | null => list?.roads[going.findIndex((x) => x.w === w)] ?? null;
   /** The turn a wish's unit stands, as things are; FAR turns from now where nothing brings it. */
@@ -62,7 +66,7 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
   const sooner = (u: BoardUnit): number => {
     const i = at(u.key), k = i >= 0 ? i : going.length, now = i >= 0 ? list! : offered(u);
     if (!u.needs.some((x) => x.k === 'men' && x.fix) || u.road.called >= now.men[k]) return 0;
-    const aims = begun.slice(), called = { ...(i >= 0 ? begun[i] : aimHere(s, u)), call: true };
+    const aims = begun.slice(), called = { ...(i >= 0 ? begun[i] : aimHere(s, u)), call: true, lend: undefined };
     aims.splice(k, 1, called);
     const than = lay(aims).roads[k].ready;
     return than >= FAR ? 0 : Math.max(0, now.roads[k].ready - than);
@@ -74,9 +78,15 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
   };
   /** What a division of infantry costs, for a price said in them; 0 where it costs no money (China pays in rifles). */
   const inf = home?.units.find((u) => bare(u.key) === 'corps:inf'), division = inf && inf.men > 0 ? shown(inf.cost) / inf.men : 0;
+  /** The work teams are taken off for a unit he has not pressed, each once; and the work put aside for those he has, with the turn a team is back at it. */
+  const lent = (u: BoardUnit): { name: string; until: string }[] => {
+    const p = offered(u);
+    return [...new Set(p.lent.filter((x) => x.by === going.length).map((x) => x.of))].map((id) => ({ name: techById(id)!.name, until: untilWords(s, p.back.get(id)) }));
+  };
+  const aside = (): { name: string; until: string }[] => (s.nations[nat].tech?.aside ?? []).flatMap((w) => (list?.back.has(w.id) ? [{ name: techById(w.id)!.name, until: untilWords(s, list.back.get(w.id)) }] : []));
   /** The units still to be ordered that go before this one. */
   const before = (w: Wish): Wish[] => list ? list.order.slice(0, Math.max(0, list.order.indexOf(going.findIndex((x) => x.w === w)))).map((i) => going[i].w) : [];
-  return { on, card, roadOf, dueOf, offer, puts, sooner, behind, before, division, going: going.map((x) => x.w) };
+  return { on, card, roadOf, dueOf, offer, puts, lent, aside, sooner, behind, before, division, going: going.map((x) => x.w) };
 }
 export type WishBook = ReturnType<typeof wishBook>;
 
@@ -108,6 +118,13 @@ export function heldWords(s: Game, u: BoardUnit, gain: number): string {
 }
 /** "Your heavy tanks and your paratroopers come first": the units asked for before this one. */
 const comeFirst = (list: Wish[]): string => `${listed(list.map((x, i) => `${i ? 'your' : 'Your'} ${saidName(x.name)}`))} ${list.length > 1 || manyOf(list[0].name) ? 'come' : 'comes'} first`;
+/** "A research team leaves Long-range fighters until June 1940 for them, and nothing it has learned is lost.": what a unit's research takes teams off. */
+function lentWords(list: { name: string; until: string }[], it: string): string {
+  const one = list.length === 1;
+  return list.length ? ` ${one ? 'A research team leaves' : `${COUNT[list.length] ?? list.length} research teams leave their work,`} ${listed(list.map((x) => `${x.name}${x.until}`))}${one ? '' : ','} for ${it}, and nothing ${one ? 'it has' : 'they have'} learned is lost.` : '';
+}
+/** " Work on Long-range fighters waits until June 1940.": of a unit under way whose research has a team that was on that. */
+const awayWords = (list: { name: string; until: string }[]): string => (list.length ? ` Work on ${listed(list.map((x) => `${x.name} waits${x.until}`))}.` : '');
 /** Why a unit comes later than it was promised, by the last thing it still waits on. */
 function lateWords(s: Game, u: BoardUnit, book: WishBook, w: Wish): string {
   const last = (book.roadOf(w)?.legs ?? []).filter((x) => x.k !== 'build').reduce<Road['legs'][number] | null>((x, y) => (x && x.to >= y.to ? x : y), null), first = book.before(w);
@@ -142,7 +159,7 @@ export function wishCard(s: Game, u: BoardUnit, book: WishBook, gain: number, up
   const moved = w && w.order === undefined && due > w.due && left < FAR ? `Promised for ${when(w.due)}, now ${date}: ${lateWords(s, u, book, w)}.` : '';
   if (w) return {
     ...base, on: true, can: up, why: up ? '' : notYet, label: 'Stop working toward it', terms: '',
-    under: held || (w.order !== undefined ? 'Ordered and paid for.' : `${moved || 'Your staff takes every step by itself.'}${call}`),
+    under: held || (w.order !== undefined ? 'Ordered and paid for.' : `${moved || 'Your staff takes every step by itself.'}${road!.legs.some((x) => x.k === 'tech' && x.to > 0) ? awayWords(book.aside()) : ''}${call}`),
     share: Math.max(0.03, Math.min(1, (s.turn - w.since) / Math.max(1, due - w.since))), step: held || stepOf(rows, next, road),
   };
   // (With heavy tanks under way, anti-tank guns a turn of saving away read "here in 10 turns" and nothing said why.)
@@ -152,7 +169,7 @@ export function wishCard(s: Game, u: BoardUnit, book: WishBook, gain: number, up
   const worth = book.division > 0 ? Math.round(total / book.division) : 0, price = `${num(total)} in all${worth > 1 ? `, the price of about ${num(worth)} infantry divisions` : ''}`;
   return {
     ...base, on: false, can: !why, why, label: 'Make it happen', terms: date ? `${manyOf(wholeName(u)) ? 'they are' : 'it is'} here in ${turns(left)}: ${date}` : 'no date yet',
-    under: why || held || `Your staff takes every step${total > 0 ? ` and pays from the treasury: ${price}` : ''}.${first}${call}`, share: 0, step: '',
+    under: why || held || `Your staff takes every step${total > 0 ? ` and pays from the treasury: ${price}` : ''}.${lentWords(up ? book.lent(u) : [], manyOf(wholeName(u)) ? 'them' : 'it')}${first}${call}`, share: 0, step: '',
   };
 }
 
