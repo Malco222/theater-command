@@ -5347,6 +5347,13 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		FleetInHand = Extras.Joined; // the fleet in hand is part of another now: that one is in hand
 	}
 	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	// (row shipanswers: a ship ordered on the BUILD screen, "raise:order:1:-1:ship:dd", answers after the stamp, as one
+	// ordered in the arsenal does after the coins)
+	const int32 ShipOrdered = bOk && Action.StartsWith(TEXT("raise:order:")) ? Action.Find(TEXT(":ship:")) : INDEX_NONE;
+	if (ShipOrdered != INDEX_NONE)
+	{
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Action.Mid(ShipOrdered + 1)), 0.35f, 0.35f);
+	}
 	if (bOk)
 	{
 		// Whatever it was may have changed the table: the fog lifted, the world at war.
@@ -12775,6 +12782,18 @@ bool ACampaignPlayerController::FleetOrderOnFleet(const AArmyPiece* Aimed)
 	}
 	// An enemy's fleet: the attack card (false where fleet attacks are off). Any other country's: FleetOnFleetAtPeace.
 	return IsEnemyFleet(Aimed, Now->GetView()) ? AttackFleetWith(Aimed->GetForceId()) : FleetOnFleetAtPeace(Aimed);
+}
+
+bool ACampaignPlayerController::ClickOnFleetFigure(int32 FleetId)
+{
+	AArmyPiece* const Figure = Map.IsValid() ? Map->FindFleetPiece(FleetId) : nullptr;
+	// (a card over the table takes the click, as for the right button below)
+	if (!Figure || IsTableBusy())
+	{
+		return false;
+	}
+	ClickOnTable(Figure, INDEX_NONE);
+	return true;
 }
 
 bool ACampaignPlayerController::RightClickOnFleetFigure(int32 FleetId)

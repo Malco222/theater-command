@@ -2093,6 +2093,12 @@ public:
 	 * and nothing done, where that fleet has no figure, no other fleet is in hand, or a card already lies over the table.
 	 */
 	bool RightClickOnFleetFigure(int32 FleetId);
+	/**
+	 * (Release 2, for the step player.) A left click on a fleet's figure, as the mouse gives it: one of his own is picked
+	 * up, or put down where it is in hand already; another country's is looked at, or attacked with the fleet in hand.
+	 * False, and nothing done, where that fleet has no figure or a card lies over the table.
+	 */
+	bool ClickOnFleetFigure(int32 FleetId);
 	/** On the approach order's card: another way up is picked. */
 	void PickApproach(int32 Index);
 	/** True while a card, a page or a screen lies over the table and its clicks do not reach the map. */

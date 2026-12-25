@@ -201,13 +201,14 @@ namespace
 				return true;
 			}
 			++Turn[Index];
-			if (Speaking.IsValid() && Speaking->IsPlaying())
+			const bool bCuts = Speaking.IsValid() && Speaking->IsPlaying();
+			if (bCuts)
 			{
 				Speaking->FadeOut(0.25f, 0.0f);
 			}
 			// (and never quite the same note twice)
 			Speaking = UGameplayStatics::SpawnSound2D(World, Sound, Loud, Pitch * FMath::FRandRange(0.97f, 1.03f), 0.0f, nullptr, false, true);
-			UE_LOG(LogTheater, Verbose, TEXT("Sound: %s answers (%s), at %.2f"), Name, Take, Loud);
+			UE_LOG(LogTheater, Verbose, TEXT("Sound: %s answers (%s), at %.2f%s"), Name, Take, Loud, bCuts ? TEXT(", and cuts the last ship short") : TEXT(""));
 			return true;
 		}
 		return false;
