@@ -1,4 +1,4 @@
-// Armies sail on to the next war (release 2, behind g.flags.nextwar, off as shipped).
+// Armies sail on to the next war (release 2, behind g.flags.nextwar, on by the owner's pick of 25 December 2026).
 //
 // The find (the Pacific thread's whole wars of 25 December 2026): in nineteen of twenty-four wars between the
 // computers Germany and Italy were beaten before Japan was, and from that month to the war's end America's army in

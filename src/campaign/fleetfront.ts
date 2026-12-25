@@ -1,4 +1,4 @@
-// Fleets go back to the front (release 2, behind g.flags.fleetfront, off as shipped; not yet offered to the owner).
+// Fleets go back to the front (release 2, behind g.flags.fleetfront, on by the owner's pick of 25 December 2026).
 //
 // The find (the Pacific thread, 25 December 2026: thirty saves of whole wars between the computers, History's shape,
 // the whole world). In twelve of them America's Pacific Fleet, fourteen to twenty battleships, lay at Santa Barbara in

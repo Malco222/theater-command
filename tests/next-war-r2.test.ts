@@ -1,5 +1,5 @@
 // Armies sail on to the next war (release 2; the Pacific thread, 25 December 2026). src/campaign/nextwar.ts, read by
-// ai.ts toTheNextWar in the staff's month of sailings, behind the switch g.flags.nextwar, off as shipped.
+// ai.ts toTheNextWar in the staff's month of sailings, behind the switch g.flags.nextwar, on as shipped (off in these tests until one switches it on).
 //
 // The gate. Off, the army of a war that is won stands where it ended while its country fights on across the other
 // ocean. On, once a computer-run country that works two oceans has no enemy left across one of them, the corps idle
@@ -80,10 +80,10 @@ describe('the switch', () => {
     expect(setNextWar(startOpen(createGame(3, null)), true)).toBe(true);
   });
 
-  it('ships switched off and is not yet offered: the ship list row, the Options row on its shelf, the view', () => {
+  it('ships switched on, by the pick of 25 December: the ship list row, the Options row on its shelf, the view', () => {
     const SRC = '../unreal/TheaterCommand/Source/TheaterCommand/';
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8') as string;
-    expect(read(`${SRC}Release2Ship.cpp`)).toContain('{ TEXT("nextwar"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("nextwarrule"), false, TEXT("OFF, and NOT YET OFFERED to the owner');
+    expect(read(`${SRC}Release2Ship.cpp`)).toContain('{ TEXT("nextwar"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("nextwarrule"), true, TEXT("ON for the update after 26 December, by the owner\'s pick');
     const pc = read(`${SRC}Campaign/CampaignPlayerController.cpp`);
     expect(pc).toContain('Add(TEXT("nextwarrule"), TEXT("Armies sail on to the next war")');
     expect(pc).toContain('else if (Id == TEXT("nextwarrule"))');

@@ -1,5 +1,5 @@
 // Fleets go back to the front (release 2; the Pacific thread, 25 December 2026). src/campaign/fleetfront.ts, read by
-// navy.ts frontHarbour in the admirals' month (navalAI), behind the switch g.flags.fleetfront, off as shipped.
+// navy.ts frontHarbour in the admirals' month (navalAI), behind the switch g.flags.fleetfront, on as shipped (off in these tests until one switches it on).
 //
 // The gate. Off, a fleet that withdrew from a bombed harbour, or that the war has left behind, lies where it went to the
 // end of the war. On, it goes back: to the harbour it was driven from first, else to a harbour with a town or works

@@ -1,6 +1,6 @@
 // Island countries guard their home (release 2; the Pacific thread, 25 December 2026). src/campaign/isleguard.ts and
 // homeisles.ts, read by world.ts armyIdle, manpower.ts menSpare and middleeast.ts mayLeave, behind the switch
-// g.flags.isleguard, off as shipped.
+// g.flags.isleguard, on as shipped (off in these tests until one switches it on).
 //
 // The gate. Off, computer Japan raises nobody: four corps at home are all it has a use for, and its small island
 // garrisons read as an army waiting for 81 divisions of men. On, its staff reckons a guard for the home islands by
@@ -71,10 +71,10 @@ describe('the switch', () => {
     expect(setIsleGuard(startOpen(createGame(3, null)), true)).toBe(true);
   });
 
-  it('ships switched off and is not yet offered: the ship list row, the Options row on its shelf, the view', () => {
+  it('ships switched on, by the pick of 25 December: the ship list row, the Options row on its shelf, the view', () => {
     const SRC = '../unreal/TheaterCommand/Source/TheaterCommand/';
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8') as string;
-    expect(read(`${SRC}Release2Ship.cpp`)).toContain('{ TEXT("isleguard"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("isleguardrule"), false, TEXT("OFF, and NOT YET OFFERED to the owner');
+    expect(read(`${SRC}Release2Ship.cpp`)).toContain('{ TEXT("isleguard"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("isleguardrule"), true, TEXT("ON for the update after 26 December, by the owner\'s pick');
     const pc = read(`${SRC}Campaign/CampaignPlayerController.cpp`);
     expect(pc).toContain('Add(TEXT("isleguardrule"), TEXT("Island countries guard their home")');
     expect(pc).toContain('else if (Id == TEXT("isleguardrule"))');

@@ -1,4 +1,4 @@
-// Island countries guard their home (release 2, behind g.flags.isleguard, off as shipped; not yet offered to the owner).
+// Island countries guard their home (release 2, behind g.flags.isleguard, on by the owner's pick of 25 December 2026).
 //
 // The find (the Pacific thread, 25 December 2026: over thirty saves of whole wars between the computers, History's
 // shape, the whole world). Computer Japan's home islands stood almost empty in every one: six or seven divisions of
