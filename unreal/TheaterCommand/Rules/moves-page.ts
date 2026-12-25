@@ -72,12 +72,12 @@ const WHY: { why: StayWhy; says: (g: Game, n: number, where: string) => string }
   { why: 'sea', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'needs' : 'need'} ships, since no road leads from there to the front: ${where}.` },
   { why: 'cut', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'has' : 'have'} no friendly road to the front: ${where}.` },
 ];
-function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, going: ReadonlySet<Corps>): PageRow | null {
+function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: { going: ReadonlySet<Corps>; none: string }): PageRow | null {
   // (Those with a row of their own under SEND THEM BY SEA do not stay.)
-  const stays = all.map((x) => ({ ...x, corps: x.corps.filter((c) => !going.has(c)) }));
+  const stays = all.map((x) => ({ ...x, corps: x.corps.filter((c) => !sea.going.has(c)) }));
   const lines: string[] = [];
   const regs = (cs: Corps[]): string => places(g, cs.map((c) => c.reg));
-  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps); if (cs.length) lines.push(w.says(g, cs.length, regs(cs))); }
+  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none ? ` ${sea.none}` : ''}`); }
   if (plan.far.length) lines.push(`${corpsN(plan.far.length)} ${plan.far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${plan.far.length === 1 ? 'it' : 'them'}: ${regs(plan.far)}.`);
   if (plan.jam.length) lines.push(`${corpsN(plan.jam.length)} cannot get through to a place with room, because every road there runs through a full province: ${regs(plan.jam)}.`);
   if (plan.lone.length) lines.push(`${plan.lone.length === 1 ? '1 corps would be' : `${corpsN(plan.lone.length)} would each be`} more than ${LONE_FAR} months on the road to an ally's front, and stand there without another of yours: ${regs(plan.lone)}.`);
@@ -166,7 +166,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
         rest.length ? `${corpsN(sum(rest))} more go to ${places(s, rest.map((x) => x.front.region))}.` : '',
         ready ? `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind the front, at ${places(s, p.ready.map((c) => c.reg))}.` : '',
         left ? `${corpsN(left)} ${left === 1 ? 'finds' : 'find'} no place: ${p.now.room.length ? 'where the enemy stands the front is full' : 'the front is full'}${close.length || ready ? ', and so is the ground behind it' : ''}. ${left === 1 ? 'It waits' : 'They wait'} at ${places(s, p.full.map((c) => c.reg))}.` : ''].filter(Boolean).join(' ');
-    const stay = staysRow(s, me, p.now.stays, p, sea.going);
+    const stay = staysRow(s, me, p.now.stays, p, sea);
     out.push({ heading: 'BRING THE RESERVES UP', text, rows: [...goals.slice(0, ROWS).map((x) => goalRow(s, x, up)), ...(stay && !close.length ? [stay] : [])] });
     // (The front full: the rest close up behind it, so that a break in the line finds them a month away and not five.)
     if (close.length) out.push({ heading: 'CLOSE UP BEHIND THE FRONT', text: `The front has no room for ${goals.length ? 'the others' : 'them'} yet. ${more.length ? `${corpsN(sum(more))} more ${sum(more) === 1 ? 'goes' : 'go'} to ${places(s, more.map((x) => x.front.region))}.` : ''}`.trim(), rows: [...close.slice(0, CLOSE_ROWS).map((x) => goalRow(s, x, up)), ...(stay ? [stay] : [])] });

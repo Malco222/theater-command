@@ -14,6 +14,8 @@ import { NOT_UP, listed, type PageButton, type PageRow, type RoomPage } from './
 const ROWS = 5;
 /** Shares of the men caught at sea under this are "safe" in words. */
 const SAFE = 0.01;
+/** From this share on the sea takes so many that the line is a warning. */
+const DEAR = 0.1;
 
 const corpsN = (n: number): string => `${n} corps`;
 const divs = (n: number): string => { const k = Math.max(1, Math.round(n)); return `${k} division${k === 1 ? '' : 's'}`; };
@@ -24,7 +26,7 @@ const names = (s: Game, ids: number[], most = 4): string => listed([...ids.slice
 const chance = (x: GoodShore): string => (!x.foes && x.chance >= 1 ? 'nobody seen there' : pct(x.lo) === pct(x.hi) ? `about ${pct(x.chance)}%` : `${pct(x.lo)} to ${pct(x.hi)}%`);
 
 /** "4 corps from Dover against 2 there. Nobody stays behind at Dover." */
-const whoSails = (s: Game, x: GoodShore): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.foes ? ` against ${x.foes} there` : ''}.${x.bare ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
+const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.foes ? ` against ${x.foes} there` : ''}.${x.bare && !open ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
 /** What the sea takes, and what the fight for the beach is likely to cost. */
 function price(x: GoodShore): string {
   const sea = x.risk >= SAFE ? `About ${Math.round(x.risk * 100)} in 100 of the men would be caught at sea.` : 'The crossing is safe today.';
@@ -39,12 +41,13 @@ function after(x: GoodShore): { text: string; amber: boolean } {
   return { text: `${say}${sea}`, amber: x.after === 'even' || x.sea !== 'open' };
 }
 
-function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string): PageRow {
+/** `open`: what the landing leaves open where it sails from, in the landing card's own words. */
+function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string): PageRow {
   const n = x.corps.length, then = after(x);
   return {
     nat: s.regions[x.to].ctrl, title: `${name(s, x.to)}  \u00B7  ${chance(x)}`,
-    lines: [...(gain ? [gain] : []), whoSails(s, x), price(x), then.text],
-    tones: [...(gain ? [''] : []), '', 'muted', then.amber ? 'amber' : ''],
+    lines: [...(gain ? [gain] : []), whoSails(s, x, open), price(x), then.text, ...(open ? [open] : [])],
+    tones: [...(gain ? [''] : []), '', x.risk >= DEAR ? 'amber' : 'muted', then.amber ? 'amber' : '', ...(open ? ['amber'] : [])],
     buttons: [
       { label: `LAND ${n} CORPS`, act: `strike:l${x.from}.${x.to}`, ok: up, tip: up ? `Sends ${n === 1 ? 'this corps' : `these ${n} corps`} over the sea to ${name(s, x.to)} now. ${x.foes ? 'The fight for the beach is decided at once.' : 'You can see nobody there today.'}` : NOT_UP },
       { label: 'PICK UP THE ARMY', act: `goto:army:${x.from}`, ok: true, tip: `Takes the army at ${name(s, x.from)} in hand. Hold the pointer over ${name(s, x.to)} for the landing's own card, and choose who goes.` },
@@ -66,21 +69,23 @@ export interface ShoreHalf { top: PageButton[]; sections: RoomPage['sections']; 
 const NONE: ShoreHalf = { top: [], sections: [], head: '' };
 
 /** The list as the page reads it, kept until something on the map changes (an order, a report, a war). */
-const kept = new WeakMap<Game, { mark: string; list: Shores | null }>();
-function listNow(s: Game, why: Map<number, string>): Shores | null {
+type Behind = (ids: number[], to: number) => string;
+const kept = new WeakMap<Game, { mark: string; now: { list: Shores | null; open: string[] } }>();
+function listNow(s: Game, why: Map<number, string>, behind: Behind): { list: Shores | null; open: string[] } {
   let sum = 0;
   for (const c of s.corps) if (!c.dead) sum = (Math.imul(sum, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.str * 1000)) | 0;
   const mark = [s.turn, sum, s.reports.length, s.regions.reduce((n, r, i) => (r.ctrl === s.human ? (Math.imul(n, 31) + i) | 0 : n), 7), Object.values(s.nations).map((n) => n.atWar.length).join(''), Object.keys(s.flags).length].join('|'), had = kept.get(s);
-  if (had?.mark === mark) return had.list;
+  if (had?.mark === mark) return had.now;
   const list = shoresNow(s, new Set(why.keys()), ghostsOf(s, s.human));
-  kept.set(s, { mark, list });
-  return list;
+  const now = { list, open: (list?.shores ?? []).slice(0, ROWS).map((x) => behind(x.corps, x.to)) };
+  kept.set(s, { mark, now });
+  return now;
 }
 
 /** What the sea puts on MOVE THE ARMY: nothing for a country at peace or without ships, and for one that has a front on land only the shores worth a landing. */
-export function shoreHalf(s: Game, up: boolean): ShoreHalf {
+export function shoreHalf(s: Game, up: boolean, behind: Behind = () => ''): ShoreHalf {
   if (!up || !s.human) return NONE;
-  const why = reasons(s), p = listNow(s, why);
+  const why = reasons(s), { list: p, open } = listNow(s, why, behind);
   if (!p || !p.quays.length) return NONE;
   const front = (reservesOf(s)?.fronts.length ?? 0) > 0, n = p.shores.length, more = p.shores.slice(ROWS);
   if (!n && (front || !(p.strong.length + p.dark.length))) return NONE;
@@ -91,7 +96,7 @@ export function shoreHalf(s: Game, up: boolean): ShoreHalf {
       heading: `SHORES YOU COULD LAND ON${n ? `  \u00B7  ${n}` : ''}`,
       text: [`${n ? 'Each landing is your own call, so no button orders them all. The chance is your staff\'s estimate, not a promise.' : 'Your staff names no shore it would land on this month.'} ${carry}`, ...unlisted(s, p)].join('\n'),
       rows: [
-        ...p.shores.slice(0, ROWS).map((x) => shoreRow(s, up, x, worth(s, x.to, why))),
+        ...p.shores.slice(0, ROWS).map((x, i) => shoreRow(s, up, x, worth(s, x.to, why), open[i])),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${name(s, x.to)} (${chance(x)})`))}.`], buttons: [] }] : []),
       ],
     }],

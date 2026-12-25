@@ -1,0 +1,113 @@
+// MOVE THE ARMY over the sea (src/campaign/seareserves.ts, src/campaign/goodshores.ts; Rules/moves-sea.ts,
+// Rules/moves-shores.ts; the campaign's seventh round of 25 December 2026). A country behind the sea has no road to the
+// front: its page said "13 corps need ships" and stopped. Now one press ships them to where his own troops fight, no far
+// harbour is emptied by it, and the shores he could land on stand there as the attacks by land do, each his own call.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { addCorps, allied, atWar, computeSupply, fights, hostileUnits, removeCorps } from '../src/campaign/game';
+import { SHORE_RISK, landReady, shoresNow } from '../src/campaign/goodshores';
+import { sightOf } from '../src/campaign/intel';
+import { marchOf } from '../src/campaign/marches';
+import { planLanding } from '../src/campaign/navy';
+import { FAIR } from '../src/campaign/openground';
+import { planReserves } from '../src/campaign/reserves';
+import { SEA_MOST, SEA_SAFE, planSea } from '../src/campaign/seareserves';
+import { loadGame, saveGame } from '../src/campaign/save';
+import type { Corps, Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+interface Button { label: string; act: string; ok: boolean; tip: string }
+interface Row { title: string; lines: string[]; tones?: string[]; buttons: Button[] }
+interface Page { headline: string; top: Button[]; sections: { heading: string; text: string; rows: Row[] }[] }
+interface Did { ok: boolean; note: string }
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const read = (name: string): string => readFileSync(new URL(`../unreal/TheaterCommand/${name}`, import.meta.url), 'utf8') as string;
+const game = (): Game => loadGame((TC().save() as { text: string }).text)!;
+const page = (): Page => TC().page('moves') as Page;
+const act = (what: string): Did => { const d = TC().act(what, -1) as Did; return { ok: d.ok, note: d.note }; };
+const SHIP: string[] = [];
+for (const m of read('Source/TheaterCommand/Release2Ship.cpp').matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+const doors = globalThis as { TC_BUILD_DOOR?: unknown; TC_HOME_FRONT?: unknown; TC_HOLD_ORDER?: unknown };
+beforeEach(() => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; doors.TC_HOLD_ORDER = 1; });
+afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; delete doors.TC_HOLD_ORDER; });
+
+/** Britain, November 1940: a front at El Alamein and the army at home. */
+function open(change: (g: Game) => void = () => {}): Game {
+  TC().load(read('Tools/map_feel/feel3-uk-nov1940.save.json'));
+  TC().r2Ship(SHIP);
+  const g = game(); change(g); computeSupply(g);
+  TC().load(saveGame(g)); TC().r2Ship(SHIP);
+  return game();
+}
+/** The sea his own: no enemy fleet, submarine or aircraft left to close it. */
+function calm(g: Game): void {
+  for (const n of Object.values(g.nations)) if (atWar(g, 'UK', n.id)) {
+    g.fleets = g.fleets.filter((f) => f.nat !== n.id);
+    g.airFleets = g.airFleets.filter((f) => f.nat !== n.id);
+  }
+}
+const row = (p: Page, head: string) => p.sections.find((x) => x.heading.startsWith(head));
+const byId = (g: Game, ids: number[]): Corps[] => ids.map((id) => g.corps.find((c) => c.id === id)!);
+
+describe('corps that only ships can bring to the front', () => {
+  it('go at one press to where his own troops fight', () => {
+    const g = open(calm), sea = planSea(g, planReserves(g))!, own = sea.goals.filter((x) => x.own);
+    expect(own.length).toBeGreaterThan(0);
+    for (const x of sea.goals) {
+      expect(x.send.length).toBeLessThanOrEqual(SEA_MOST);
+      expect(x.risk).toBeLessThan(SEA_SAFE);
+      for (const w of x.send) expect([w.c.nat, sea.all.includes(w.c), w.months >= 0]).toEqual(['UK', true, true]);
+    }
+    const n = own.reduce((k, x) => k + x.send.length, 0), p = page(), top = p.top.find((b) => b.act === 'moves:sea')!;
+    expect(top.label).toBe(n === 1 ? 'SHIP ONE CORPS OUT' : `SHIP ${n} CORPS OUT`);
+    expect(row(p, 'SEND THEM BY SEA')!.rows).toHaveLength(sea.goals.length);
+    const did = act('moves:sea'), after = game();
+    expect([did.ok, did.note]).toEqual([true, expect.stringMatching(new RegExp(`^${n} corps goe?s? by sea to El Alamein`))]);
+    for (const x of own) for (const w of x.send) {
+      const c = after.corps.find((u) => u.id === w.c.id)!;
+      expect(marchOf(after, c) === x.front.region || c.reg === x.front.region || c.reg !== w.c.reg).toBe(true);
+    }
+    // (The same press has nobody left to send there.)
+    expect(page().top.map((b) => b.act)).not.toContain('moves:sea');
+  });
+
+  it('says why nobody goes where no crossing is safe', () => {
+    open();
+    const p = page(), stay = row(p, 'BRING THE RESERVES UP')!.rows.at(-1)!;
+    expect(p.top.map((b) => b.act)).not.toContain('moves:sea');
+    expect(stay.lines.find((l) => l.includes('need ships'))).toMatch(/^\d+ corps need ships, since no road leads from there to the front: .+\. No front that is short of troops can be reached safely by sea today\.$/);
+  });
+
+  it('never empties a far harbour, and says who keeps it', () => {
+    let port = -1;
+    const g = open((x) => {
+      calm(x);
+      const r = x.regions.find((q) => q.port && q.seas.length && q.owner !== 'UK' && allied(x, 'UK', q.ctrl) && !q.units.some((u) => fights(u)) && !(q.garr ?? []).length && !q.nb.some((j) => atWar(x, 'UK', x.regions[j].ctrl)) && q.nb.every((j) => !x.regions[j].units.some((u) => u.nat === 'UK')))!;
+      port = r.id;
+      for (const k of [1, 2]) addCorps(x, 'UK', `Far Corps ${k}`, 'inf', k + 1, port, {});
+    });
+    const now = planReserves(g)!.now, there = now.stays.filter((x) => x.region === port);
+    const kept = there.filter((x) => x.why === 'harbour' || x.why === 'coast').flatMap((x) => x.corps), gone = there.filter((x) => x.why === 'sea').flatMap((x) => x.corps);
+    expect([kept.map((c) => c.name), gone.map((c) => c.name)]).toEqual([['Far Corps 1'], ['Far Corps 2']]);
+    for (const x of planSea(g, planReserves(g))!.goals) for (const w of x.send) expect(w.c.name).not.toBe('Far Corps 1');
+  });
+});
+
+describe('the shores he could land on', () => {
+  /** The enemy gone from one shore that Britain sees, and a force on the quay. */
+  const ready = (g: Game): void => { calm(g); };
+
+  it('are the landing card\'s own figures, the best first, none under a fair chance', () => {
+    const g = open(ready), s = shoresNow(g)!, sight = sightOf(g, 'UK');
+    expect(s.quays.length).toBeGreaterThan(0);
+    expect(s.shores.length + s.strong.length + s.poor.length + s.dark.length).toBeGreaterThan(0);
+    for (const x of [...s.shores, ...s.strong]) {
+      const p = planLanding(g, byId(g, x.corps), g.regions[x.to]);
+      expect([p.why, Math.abs(p.risk - x.risk) < 1e-9, x.chance >= FAIR, x.risk < SHORE_RISK, !!sight[x.to]]).toEqual([null, true, true, true, true]);
+      expect(x.foes).toBe(hostileUnits(g, g.regions[x.to], 'UK').length);
+    }
+    for (const id of s.dark) expect(!!sight[id]).toBe(false);
+  });
+});
