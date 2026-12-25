@@ -34,11 +34,15 @@ namespace ShipLookParts
 	template <typename TKit>
 	constexpr bool HasCookOffMove = requires(TKit* K, const FVector& A, const FVector& U, float C, int32 P, float O, float J, float F, int32 I) { K->CookOff(A, U, C, P, O, J, F, I); K->CookOffMove(I, A, U, A); };
 
-	/** Whether the kit can move what a look lit (0 a fire, 1 a leak, 2 a cook-off) with her as she goes. */
+	// (25 December 2026: the hole a hit leaves smokes on)
+	template <typename TKit>
+	constexpr bool HasWound = requires(TKit* K, int32 I, const FVector& A, const FVector& V, const FString& Kind) { K->Wound(I, A, Kind); K->WoundMove(I, A, V); K->WoundOut(I); K->WoundFor(Kind); };
+
+	/** Whether the kit can move what a look lit (0 a fire, 1 a leak, 2 a cook-off, 3 a hole that smokes) with her as she goes. */
 	template <typename TKit>
 	constexpr bool Rides(uint8 What)
 	{
-		return What == 0 ? HasBurnMove<TKit> : What == 1 ? HasSteamMove<TKit> : HasCookOffMove<TKit>;
+		return What == 0 ? HasBurnMove<TKit> : What == 1 ? HasSteamMove<TKit> : What == 2 ? HasCookOffMove<TKit> : HasWound<TKit>;
 	}
 
 	template <typename TKit>
@@ -60,6 +64,13 @@ namespace ShipLookParts
 			if constexpr (HasSteamMove<TKit>)
 			{
 				Kit->SteamMove(Id, At, Way, Velocity);
+			}
+		}
+		else if (What == 3)
+		{
+			if constexpr (HasWound<TKit>)
+			{
+				Kit->WoundMove(Id, At, Velocity);
 			}
 		}
 		else
@@ -94,6 +105,34 @@ namespace ShipLookParts
 			if (Kit)
 			{
 				Kit->SteamStop(Id);
+			}
+		}
+	}
+
+	/** The hole a hit of Size left smokes on, as long as she carries it; how long at most, seconds (0: not in this kit's recipe). */
+	template <typename TKit>
+	static double Wound(TKit* Kit, int32 Id, const FVector& At, const FString& Size)
+	{
+		if constexpr (HasWound<TKit>)
+		{
+			const double For = Kit ? Kit->WoundFor(Size) : 0.0;
+			if (For > 0.0)
+			{
+				Kit->Wound(Id, At, Size);
+			}
+			return For;
+		}
+		return 0.0;
+	}
+
+	template <typename TKit>
+	static void WoundOut(TKit* Kit, int32 Id)
+	{
+		if constexpr (HasWound<TKit>)
+		{
+			if (Kit)
+			{
+				Kit->WoundOut(Id);
 			}
 		}
 	}
@@ -297,6 +336,7 @@ void FShipLooks::End()
 	Kit = nullptr;
 	NextBurn = 0;
 	NextCook = 0;
+	NextHole = 0;
 }
 
 void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow, double Side)
@@ -630,7 +670,7 @@ void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(
 		}
 		const FVector Velocity = (At - Rider.Last) / Since;
 		const bool bMoves = Velocity.SizeSquared() > FMath::Square(0.05 * Lie.UnitsPerMetre);
-		if (bMoves || Rider.bMoving)
+		if (bMoves || Rider.bMoving || Rider.What == 3) // (a hole smokes only while the kit is told where it is, on a ship lying still too)
 		{
 			ShipLookParts::Move(Effects, Rider.What, Rider.Id, At, Way, bMoves ? Velocity : FVector::ZeroVector);
 		}
@@ -708,6 +748,41 @@ void FShipLooks::Drown(const FRider& Rider, FBattleEffects* Effects)
 	{
 		ShipLookParts::SteamStop(Effects, Rider.Id);
 	}
+	else if (Rider.What == 3)
+	{
+		ShipLookParts::WoundOut(Effects, Rider.Id);
+	}
+}
+
+void FShipLooks::Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const FString& Size, double Now, FBattleEffects* Effects)
+{
+	// (the newest holes smoke: one more than she or the scene has room for puts out the oldest, whose smoke drifts off as it was)
+	const int32 Hole = 320000 + (NextHole++ % 1000);
+	const double For = ShipLookParts::Wound(Effects, Hole, InWorld(Lie, Mine), Size);
+	if (!(For > 0.0))
+	{
+		return;
+	}
+	auto Room = [this, Effects](TFunctionRef<bool(const FRider&)> Counts, int32 Most)
+	{
+		int32 Oldest = INDEX_NONE, Smoking = 0;
+		for (int32 K = 0; K < Riders.Num(); ++K)
+		{
+			if (Riders[K].What == 3 && Counts(Riders[K]))
+			{
+				++Smoking;
+				Oldest = Oldest == INDEX_NONE || Riders[K].Until < Riders[Oldest].Until ? K : Oldest;
+			}
+		}
+		if (Smoking >= Most)
+		{
+			ShipLookParts::WoundOut(Effects, Riders[Oldest].Id);
+			Riders.RemoveAt(Oldest, 1, EAllowShrinking::No);
+		}
+	};
+	Room([Id](const FRider& R) { return R.Ship == Id; }, MostHoles);
+	Room([](const FRider&) { return true; }, MostHolesAll);
+	Ride(Id, 3, Hole, Lie, Mine, FVector::UpVector, Now, Now + For);
 }
 
 void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops)
@@ -771,6 +846,10 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		Effects->ShellOfSize(Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, TEXT("town"), Step.A > 0.5 || bAbove || Lie.bSteel, FVector::ZeroVector, Lie.Goes);
 		// (and what it tears off her: AIR-SCENE.md item 171, where the kit has a row for it)
 		Bits(Lie, Effects, Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, FVector::ZeroVector);
+		if (Under <= 0.0)
+		{
+			Smoke(Item.Ship, Lie, Mine, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, Now, Effects);
+		}
 		Mark(Item, Lie, Mine, Before, Side);
 	}
 	else if (Do == TEXT("column"))
@@ -788,6 +867,8 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 			// (a torpedo's: out of her side with the water, from under the edge of her deck)
 			const FVector Side_ = Beside - Abeam * (2.0 * U * Toward) + FVector(0.0, 0.0, 0.6 * FMath::Max(Mine.Z, 4.0) * U);
 			Bits(Lie, Effects, Lie.World.TransformPosition(Side_), TEXT("torpedo"), Lie.World.TransformVectorNoScale(Abeam * Toward));
+			// (and smoke out of the hole in her side, over her deck's edge)
+			Smoke(Item.Ship, Lie, FVector(Mine.X, 0.42 * Lie.Beam * Toward, FMath::Max(Mine.Z, 1.0)), TEXT("torpedo"), Now, Effects);
 		}
 		Mark(Item, Lie, Mine, Before, Toward);
 	}

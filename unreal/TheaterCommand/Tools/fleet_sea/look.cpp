@@ -1367,6 +1367,12 @@ int main(int Argc, char** Argv)
 				const Vec Way(std::sin(Head), std::cos(Head), 0.0);
 				Kit->Kit.ShipFireMove(Now, 900, Vec(ShipY, ShipX, Ask.Of("deckup", 9.0)) - Way * Left, Way * (0.5 * Her.Long), Way * Fast);
 			}
+			// (the holes smoke on, each where she has it now: FShipLooks::Smoke. A torpedo's over her deck's edge)
+			for (size_t K = 0; K < Struck2; ++K)
+			{
+				const Vec Bow(std::sin(Head), std::cos(Head), 0.0), Abeam(std::cos(Head), -std::sin(Head), 0.0);
+				Kit->Kit.WoundMove(Now, 700 + static_cast<int>(K), Vec(ShipY, ShipX, std::max(Bursts[K].Up, 5.0)) + Bow * (Bursts[K].Along - Behind(Ends - Now)) - Abeam * Bursts[K].Across, Bow * (Go + Slows * (Ends - Now)));
+			}
 			int Id = static_cast<int>(Ask.Of("lit", 1.0));
 			for (const FleetSea::Fire& Burning : Fires)
 			{
@@ -1408,6 +1414,7 @@ int main(int Argc, char** Argv)
 					for (int K = 0; K < 3; ++K) { Kit->Kit.Shell(Ends - B.Age, Burst + Vec(0.0, 0.0, 3.0 * K), "bomb500", "town", true, Vec(), Goes); }
 				}
 				Kit->Kit.ShipBits(Ends - B.Age, Burst, B.Row.c_str(), Hers, bFish ? Abeam * (B.Across > 0.0 ? -1.0 : 1.0) : Vec());
+				if (!bMagazine) { Kit->Kit.Wound(Ends - B.Age, 700 + static_cast<int>(Struck2), Burst, B.Row.c_str()); }
 			}
 			if (!bLit && Ends - Whole < Now + Runs)
 			{

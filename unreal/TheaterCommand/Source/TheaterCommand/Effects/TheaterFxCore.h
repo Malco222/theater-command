@@ -439,6 +439,9 @@ namespace TheaterFx
 		// wide, standing on the moving sea and lit by the ball for as long; bFilmLies: water beaten white, lying on it)
 		double FilmHot = 0.0, FilmHotS = 0.0, FilmPaint = 0.2, FilmFlat = 1.0, FilmRollS = 1.0;
 		bool bFilmLies = false;
+		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
+		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
+		double FilmThins = 0.0;
 	};
 
 	class Battle
@@ -619,6 +622,16 @@ namespace TheaterFx
 		 * length (Ship.HalfLong), Share times. Dice of its own: nothing else drawn changes with it. */
 		bool Magazine(double Now, const Vec& At, const Hulk& Ship, double Share = 1.0);
 		bool HasMagazine() const { return bFilmSmoke && Has("magazine.ball.per_m"); }
+		/** The hole a hit has left in a ship smokes on (sizes.<Size>.wound; without that row, or without the filmed smoke,
+		 * nothing, and false): thick and dark with fire in it at first, thinner and paler as it burns down, for the better part of
+		 * a minute, each puff left to the wind as she goes on from under it. Id: the caller's own, one hole to an Id. It
+		 * smokes only while WoundMove says where it is, once a frame (Goes: her velocity, metres a second). Dice of its own. */
+		bool Wound(double Now, int Id, const Vec& At, const char* Size);
+		void WoundMove(double Now, int Id, const Vec& At, const Vec& Goes);
+		/** No more smoke out of that hole; what has come out of it drifts off as it would have. */
+		void WoundOut(int Id);
+		/** How long such a hole smokes at most, seconds (0: no such row). */
+		double WoundFor(const char* Size) const;
 		/** A flak shell bursting at At, at the bombers' height: a soft flash of about 0.2 s off-centre in five to eight
 		 * see-through lobes of smoke in a crooked chain, longer along the wind, with thin wisps trailing downwind; it
 		 * hangs where it burst, drifts with the wind, greys and stretches, and is gone by about 9 s. Kind is an
@@ -1584,6 +1597,20 @@ namespace TheaterFx
 		uint64_t Seeds = 1;
 		uint64_t WreckSeeds = 0; // (Battle::ShipBits': its own count, so that no other burst's dice change with it)
 		uint64_t MagazineSeeds = 0; // (Battle::Magazine's, likewise)
+		uint64_t HoleSeeds = 0;     // (Battle::Wound's, likewise)
+		/** A hole in a ship that smokes on (Battle::Wound). */
+		struct SmokeHole
+		{
+			int Id = 0;
+			Vec At;             // where it was at Last
+			double Born = 0.0, Ends = 0.0, Next = 0.0, Last = 0.0;
+			double Across = 6.0, Grow = 4.0, Rise = 1.5, Hot = 0.6, Thins = 0.25, Reach = 0.0;
+			Span Every, Lives;
+			Rgb Smoke, Aged;
+			Dice D = Dice(1);
+		};
+		std::vector<SmokeHole> Holes;
+		static constexpr size_t MostHoles = 16;
 		uint32_t RideNo = 0; // (the last number given to a moving fire for the pieces that lie on its ship)
 		int OwnColumns = 0; // (big fires given a column of their own so far: each takes an id above every caller's, for the column's width measure)
 		uint64_t Glances = 0; // (ricochets so far: with the place, the moment and the kit's seed, each one's own dice, so no two fly alike)
