@@ -485,6 +485,32 @@ template <class K, class V> struct TMap
 		O.Reset();
 		for (auto& E : D) O.Add(E.Key);
 	}
+	template <class S> void GetKeys(S& O) const
+	{
+		O.Reset();
+		for (auto& E : D) O.Add(E.Key);
+	}
+	struct TWalk
+	{
+		TMap* Of;
+		size_t P = 0;
+		bool bTaken = false; // (what stood here is out, and the next stands in its place)
+		explicit operator bool() const { return P < Of->D.size(); }
+		const K& Key() const { return Of->D[P].Key; }
+		V& Value() const { return Of->D[P].Value; }
+		TWalk& operator++()
+		{
+			P += bTaken ? 0 : 1;
+			bTaken = false;
+			return *this;
+		}
+		void RemoveCurrent()
+		{
+			Of->Remove(K(Key()));
+			bTaken = true;
+		}
+	};
+	TWalk CreateIterator() { return TWalk{this}; }
 	const V& FindChecked(const K& Key) const { return *Find(Key); }
 	V& FindChecked(const K& Key) { return *Find(Key); }
 	V FindRef(const K& Key) const
@@ -1176,7 +1202,14 @@ inline FIntVector& operator+=(FIntVector& A, const FIntVector& B)
 struct FIntVector4
 {
 	int32 X = 0, Y = 0, Z = 0, W = 0;
+	FIntVector4() {}
+	FIntVector4(int32 A, int32 B, int32 C, int32 E) : X(A), Y(B), Z(C), W(E) {}
+	bool operator==(const FIntVector4&) const = default;
 };
+namespace Algo
+{
+template <class T> void Reverse(T& List) { std::reverse(List.D.begin(), List.D.end()); }
+} // namespace Algo
 struct FCrc
 {
 	static uint32 MemCrc32(const void* A, int64 N, uint32 C = 0)
@@ -1253,6 +1286,7 @@ struct FRotator
 		return A > 180.0 ? A - 360.0 : A;
 	}
 	inline FVector RotateVector(const FVector& V) const;
+	inline FVector Vector() const { return RotateVector(FVector(1, 0, 0)); }
 	inline struct FQuat Quaternion() const;
 };
 inline const FRotator FRotator::ZeroRotator;

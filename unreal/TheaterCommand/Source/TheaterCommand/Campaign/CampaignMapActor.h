@@ -1359,6 +1359,23 @@ private:
 	TArray<TWeakObjectPtr<AArmyPiece>> TroopsSent; // the pieces sent to join an army, while they are on the road
 	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits
 	/**
+	 * (Speed, 25 December 2026: tc.Speed.PiecesSpread, Campaign/CampaignPiecesSpread.cpp.) Whether a piece standing at a
+	 * place is in the picture, or as near its edge as a piece is large. True also where there is no camera to ask.
+	 */
+	bool IsPieceSeen(const FVector& Stands) const;
+	/** Before a piece is told what it stands for: it may wait with its new model where the switch is on and nobody can see it, neither where it stands nor where it goes. */
+	void LetPieceWait(AArmyPiece* Piece, const FVector& Goes);
+	/** Every army, fleet and air fleet on the table, and those on their way to join one that still owe their model (false: they do not stay). */
+	void EachPiece(TFunctionRef<void(AArmyPiece*, bool)> Do) const;
+	/** Each frame, before the table reads its pieces: the models still owed, in sight at once and the others a few ms, the nearest first. */
+	void KeepPieces();
+	/** Last thing in a frame, when everything has moved and the camera stands where the picture is taken from: nothing in sight still owes its model. */
+	void MakePiecesSeen(UWorld* Ticked, ELevelTick Kind, float DeltaSeconds);
+	FDelegateHandle BeforePicture;
+	bool bPiecesOwed = false;
+	double PiecesCredit = 0.0; // the ms the frames so far have left for the pieces nobody sees
+	TArray<TWeakObjectPtr<AArmyPiece>> SentUnmade; // pieces sent to join an army that were out of sight as they set out
+	/**
 	 * (Brian, 16 November 2026: "if the air raid is at night have search lights shown from the cities"; ruling 107
 	 * (f); the art director's brief.) The searchlights of every place under raid by night: lamps on the ground round
 	 * it, by its guns, and their beams, light added over the scene. Some search and some hold a bomber.

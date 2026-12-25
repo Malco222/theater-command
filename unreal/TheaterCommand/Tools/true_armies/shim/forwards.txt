@@ -1,9 +1,11 @@
 AirBattle.generated.h 
 AirStage.generated.h 
+Algo/Reverse.h CoreMinimal.h
 ArmyPiece.generated.h 
 Async/Async.h CoreMinimal.h
 Async/Future.h CoreMinimal.h
 Async/ParallelFor.h CoreMinimal.h
+Camera/PlayerCameraManager.h Actors.h
 CampaignCameraPawn.generated.h 
 CampaignEnvironment.generated.h 
 CampaignGameMode.generated.h 
@@ -21,6 +23,7 @@ Engine/Texture.h Actors.h
 Engine/TextureRenderTarget2D.h Actors.h
 Engine/World.h Actors.h
 GameFramework/Actor.h Actors.h
+GameFramework/PlayerController.h Actors.h
 HAL/CriticalSection.h Actors.h
 HAL/FileManager.h CoreMinimal.h
 HAL/PlatformMisc.h CoreMinimal.h
