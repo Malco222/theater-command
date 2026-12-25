@@ -704,6 +704,83 @@ namespace
 			const FSpot Lies = OnTable(FSpot{ 0.0, 5.0 }, North, 1.0, X, Y);
 			Check(Near(Lies.X, -25.0, 1.0e-6) && Near(Lies.Y, 0.0, 1.0e-6), "her wake: turned where she lay, the old wake stays astern of how she lay");
 		}
+		// Out of a straight onto a circle and off it again: her sterns begin to swing at a point, and the wake must not show it.
+		{
+			std::vector<FSpot> Points, Heads;
+			std::vector<double> Marks;
+			const double Radius = 13.0, Stiff = 9.0, Each = 0.25;
+			FSpot At{ 0.0, 0.0 };
+			double Angle = 0.0;
+			for (int K = 0; K <= 400; ++K)
+			{
+				const FSpot H{ std::cos(Angle), std::sin(Angle) };
+				Points.push_back(At);
+				Heads.push_back(H);
+				Marks.push_back(K * Each);
+				const bool bTurning = K >= 160 && K < 240; // (forty units of straight, twenty of circle, and straight again)
+				const double Next = Angle + (bTurning ? Each / Radius : 0.0);
+				At = At + FSpot{ std::cos(0.5 * (Angle + Next)), std::sin(0.5 * (Angle + Next)) } * Each;
+				Angle = Next;
+			}
+			const int Count = static_cast<int>(Points.size());
+			// The sharpest corner of the wake's middle line, in degrees between one unit of it and the next.
+			auto Sharpest = [&](double Ran, bool bEased, double& OutJoin, double& OutMoved)
+			{
+				FSpot Now, Head;
+				Along(Points.data(), Heads.data(), Marks.data(), Count, Ran, Now, Head);
+				FAstern Astern, Before;
+				LookAstern(Points.data(), Heads.data(), Marks.data(), Count, Ran, 60.0, 128, Before);
+				Astern = Before;
+				if (bEased)
+				{
+					EaseHeads(Astern, 2.0 * Stiff);
+				}
+				std::vector<FSpot> Line;
+				double Most = 0.0;
+				for (double Back = 0.001; Back < 50.0; Back += 1.0)
+				{
+					double X = 0.0, Y = 0.0;
+					Trail(Astern, Head, 1.0, 0.0, Stiff, 0.0, -Stiff - Back, X, Y);
+					Line.push_back(OnTable(Now, Head, 1.0, X, Y));
+				}
+				for (size_t K = 6; K < Line.size(); ++K) // (a third of her length off: right at her sterns it is her sterns that swing, under her own white water)
+				{
+					const FSpot A = Line[K - 1] - Line[K - 2], B = Line[K] - Line[K - 1];
+					Most = std::max(Most, std::fabs(std::atan2(Cross(A, B), Dot(A, B))) * 57.29578);
+				}
+				OutJoin = Size(Line.front() - (Now - Head * Stiff));
+				OutMoved = 0.0;
+				for (size_t K = 0; K < Astern.Head.size(); ++K)
+				{
+					OutMoved = std::max(OutMoved, Size(Astern.Head[K] - Before.Head[K]) * Stiff);
+				}
+				return Most;
+			};
+			double Join = 0.0, Moved = 0.0, Worst = 0.0, WorstBefore = 0.0, FarthestJoin = 0.0, FarthestMoved = 0.0;
+			for (double Ran = 41.0; Ran <= 95.0; Ran += 0.5)
+			{
+				WorstBefore = std::max(WorstBefore, Sharpest(Ran, false, Join, Moved));
+				Worst = std::max(Worst, Sharpest(Ran, true, Join, Moved));
+				FarthestJoin = std::max(FarthestJoin, Join);
+				FarthestMoved = std::max(FarthestMoved, Moved);
+			}
+			std::printf("     (her wake's sharpest corner over a turn: %.1f degrees in a unit, %.1f before; the wake moved %.2f units at most)\n", Worst, WorstBefore, FarthestMoved);
+			Check(WorstBefore > 25.0, "her wake: (as she swung it had a corner of more than 25 degrees)");
+			Check(Worst < 11.0, "her wake: put her helm over and take it off, and it bends without a corner");
+			Check(FarthestJoin < 0.02, "her wake: eased, it still leaves her at her sterns");
+			Check(FarthestMoved < 0.4 * Stiff, "her wake: eased, it lies within a fifth of her own length of where her sterns swung");
+			// (steady on a circle, and on a straight, nothing is moved)
+			FAstern Steady;
+			LookAstern(Points.data(), Heads.data(), Marks.data(), Count, 39.0, 30.0, 64, Steady);
+			const std::vector<FSpot> Was = Steady.Head;
+			EaseHeads(Steady, 2.0 * Stiff);
+			bool bSame = true;
+			for (size_t K = 0; K < Was.size(); ++K)
+			{
+				bSame = bSame && Size(Steady.Head[K] - Was[K]) < 1.0e-9;
+			}
+			Check(bSame, "her wake: on a straight the easing moves nothing");
+		}
 	}
 
 	void Write(const char* Path)

@@ -3293,9 +3293,13 @@ void ACampaignMapActor::LoadMaterials()
 			{
 				WakeInk->SetVectorParameterValue(TEXT("Foam"), TrueSea::WakeFoam);
 				WakeInk->SetVectorParameterValue(TEXT("Band"), TrueSea::WakeBand);
+				WakeInk->SetScalarParameterValue(TEXT("Centre"), TrueSea::WakeCentre);
+				WakeInk->SetScalarParameterValue(TEXT("Contrast"), TrueSea::WakeContrast);
+				WakeInk->SetScalarParameterValue(TEXT("Sharp"), TrueSea::WakeSharp);
 			}
 		}
 	}
+	FMiniatureMesh::bWindSea = bTrueSea; // (and the wakes of the fleets made from here on are laid for it)
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of
@@ -19193,11 +19197,42 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 						// (two funnels' smoke is each a little less than one funnel's alone; run together it is a little more)
 						const double PlumeGirth = TheaterShipSmoke::Girth(PlumeOf.Class) * (FunnelsOn < 2 ? 1.0 : bEachFunnel ? 0.8 : 1.15);
 						const double PlumeLong = PlumeOf.Long;
-						if (PlumeGirth <= 0.0 || PlumeLong <= 0.0 || FleetPuffs + PlumePuffs > TheaterShipSmoke::MostPuffs)
+						const int32 PlumeBillows = bBillows ? TheaterShipSmoke::Billows(SmokeLevel, bSteamsOn) : 0;
+						if (PlumeGirth <= 0.0 || PlumeLong <= 0.0 || (bBillows ? FleetPuffs + PlumeBillows > TheaterShipSmoke::MostBillows : FleetPuffs + PlumePuffs > TheaterShipSmoke::MostPuffs))
 						{
 							continue;
 						}
 						const double PlumeSeed = FMath::Frac(FleetEntry.Key * 0.137 + (FunnelFirst + PlumeIndex) * 0.29);
+						if (bBillows)
+						{
+							// (tc.Map.TrueSmoke: the same plume as a heap of painted billows, ShipSmoke.h, Heap; none where she is a speck)
+							const double PlumePixels = PlumeLong * PixelsAtOne / FMath::Max(FVector::Distance(PlumeTop, EyeAt), 1.0);
+							const float PlumeSeen = static_cast<float>(FMath::SmoothStep(6.0, 12.0, PlumePixels));
+							if (PlumeSeen <= 0.02f)
+							{
+								continue;
+							}
+							FleetPuffs += PlumeBillows;
+							NewHeap(PlumeTop);
+							TheaterShipSmoke::Heap(Steam, PlumeBillows, PlumeGirth, Now, PlumeSeed,
+								[&](double MadeAgo)
+								{
+									if (!bSteamsOn)
+									{
+										return Steam;
+									}
+									double MadePace = 0.0, MadeGather = 0.0;
+									const double MadeKeeps = Steamer->SteamedAt(MadeAgo, MadePace, MadeGather);
+									return TheaterShipSmoke::Carries(Steam, TheaterShipSmoke::Fire(MadePace, MadeGather, FunnelMuch, FunnelLong), MadeKeeps);
+								},
+								[&](const TheaterShipSmoke::FBillow& One)
+								{
+									const FVector BillowAt = PlumeTop + Steamer->AsternBy(PlumeTop, One.Puff.Astern * PlumeLong) + FVector(0.0, 0.0, One.Puff.Rise * PlumeLong)
+										+ LeeWay * (One.Puff.Lee * PlumeLong) + Right * (One.Aside * PlumeLong);
+									Lump(BillowAt, One.Puff.Size * PlumeLong, FLinearColor(static_cast<float>(One.Ink.R), static_cast<float>(One.Ink.G), static_cast<float>(One.Ink.B)), static_cast<float>(One.Puff.Thick) * PlumeSeen, One.Worn, One.Own);
+								});
+							continue;
+						}
 						for (int32 PuffIndex = 0; PuffIndex < PlumePuffs; ++PuffIndex)
 						{
 							const double PuffAge = TheaterShipSmoke::AgeOf(Now, PuffIndex, PlumePuffs, PlumeSeed);

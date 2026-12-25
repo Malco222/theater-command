@@ -9,7 +9,8 @@ Content step, once, with the editor and the game closed: `Tools/build_content.sh
 
 What it does: the campaign map's water looks like the sea from a bomber. Real waves in three sizes lie across the wind that the flags and the smoke show, darker gusts run over them, crests break white here and there, shallow water is paler,
 and surf breaks on the coasts the wind blows in on while the lee sides stay quiet. Before, the sea was one blue with pale blots and an even white line round every coast. From high up the waves lie down and most of the surf goes.
-Ships' wakes are darker under their foam, as the old ones shone on dark water. The paper map, the rings round a fleet, the fog over unseen sea, the storms, the mines and the rivers are as they were.
+Ships' wakes are darker under their foam, as the old ones shone on dark water, and the foam has holes the sea shows through; every ship breaks water at her bows and along her side (numbers of `M_Wake` that the map sets, and the wake's
+own shape: no content step). The paper map, the rings round a fleet, the fog over unseen sea, the storms, the mines and the rivers are as they were.
 
 The switch is read once a launch: `-TheaterTrueSea` for on, `-TheaterTrueSea=0` for off, whatever the row says. Six short launches, about 11 minutes, straight after each other:
 
@@ -30,7 +31,7 @@ The log of 1 must say `The campaign map's sea: dark water with the wind on it, a
 1. In 004, 005, 007 or 008 the sea is black, white, checkered or one flat colour, shows a picture that repeats in squares, or a line where one sheet of water meets the next.
 2. In 004 or 006 a coast, a fleet, a flag, a sea's name, a ring or a trade lane is harder to find than in launch 2.
 3. In 006 or in the film the water crawls like ants, flickers, or runs the other way than the flags fly.
-4. In 009 a wake shines like a beam, or the ships are harder to tell apart than in launch 2.
+4. In 009 a wake shines like a beam or is a solid white stripe, the foam at the bows is a blot broader than the ship, or the ships are harder to tell apart than in launch 2.
 5. By night (launch 5) the sea is brighter than the land beside it, or the surf glows.
 6. On the whole world (launch 6, 005 and 006) a line, a step or a change of the waves runs down the Gulf of Alaska, where the map's two ends meet.
 7. The mean of launches 1 and 4 over 010 to 012 is more than 2 frames a second under the mean of 2 and 3, or any falls under 45. Its paint is longer than the old one's (508 steps for 307) but looks up fewer pictures (13 for 17),

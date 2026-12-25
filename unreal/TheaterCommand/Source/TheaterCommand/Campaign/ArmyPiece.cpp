@@ -1378,7 +1378,11 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 				{
 					HullFaces.Add(Model.Triangles[OneShip.FirstIndex + CornerIndex] - OneShip.FirstVertex);
 				}
-				UProceduralMeshComponent* HullMesh = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Hull")));
+				// (25 December 2026: a still model, as every body without a wake is since tc.Speed.PieceStill. A hull is only
+				// moved and turned, shown and hidden as a whole; none of her points change after she is laid.)
+				UProceduralMeshComponent* HullMesh = TheaterSpeed::PieceStill()
+					? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::Make(this, TEXT("Hull")))
+					: NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Hull")));
 				HullMesh->SetupAttachment(Root);
 				HullMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				HullMesh->SetRelativeLocation(OneShip.Middle);
@@ -1951,6 +1955,7 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 	const double Scale = GetActorScale3D().X;
 	static TheaterShipWay::FAstern Astern; // (the game's thread only)
 	TheaterShipWay::LookAstern(SailAt.GetData(), SailHead.GetData(), SailRan.GetData(), SailAt.Num(), Ran, FMath::Max((WakeReach - WakeStiff) * Scale, 1.0), 128, Astern);
+	TheaterShipWay::EaseHeads(Astern, 2.0 * WakeStiff * Scale); // (no corner in it where she puts her helm over: her own length to either side)
 	const double Settle = TheaterShipWay::Straighten(Progress);
 	const TheaterShipWay::FSpot Head{ Bows.X, Bows.Y };
 	WakeBent.SetNumUninitialized(WakeLaid.Num());

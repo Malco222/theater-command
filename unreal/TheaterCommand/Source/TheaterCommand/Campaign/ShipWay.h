@@ -28,7 +28,7 @@
  *   second, a rounded corner alone is still a snap: it is the helm that makes it a turn.) No voyage keeps the
  *   table waiting: past half as long again as was asked, her helm is made quicker.
  *
- *   Her wake (LookAstern, Trail). Foam stays on the water where she made it. Astern of her it lies along the water
+ *   Her wake (LookAstern, EaseHeads, Trail). Foam stays on the water where she made it. Astern of her it lies along the water
  *   her sterns have crossed, not along her keel: on a turn her sterns swing wide, and the wake lies where they swung.
  *
  * Plain C++, no engine, so that it can be built and checked alone (Tools/ship_way/run.sh). The map
@@ -524,6 +524,35 @@ namespace TheaterShipWay
 		for (size_t K = 0; K < Many; ++K)
 		{
 			Along(Points, Heads, Marks, Count, Ran - static_cast<double>(K) * Out.Each, Out.At[K], Out.Head[K]);
+		}
+	}
+
+	/**
+	 * Her headings along that water made even over Over to either side of each station, or as far as it is from her where
+	 * that is less (so that at her sterns the wake still leaves her as she lies). Her circles are arcs that meet straights:
+	 * her sterns, far aft of her middle, begin to swing at a point, and the wake had a sharp corner on the water at each
+	 * place where she put her helm over or took it off, and a hook where she turned where she lay. Water does not hold a
+	 * corner. On a straight, and well inside a circle, nothing moves.
+	 */
+	inline void EaseHeads(FAstern& Astern, double Over)
+	{
+		const size_t Many = Astern.Head.size(), Most = Over > 0.0 && Astern.Each > 0.0 ? static_cast<size_t>(Over / Astern.Each) : 0;
+		if (Many < 3 || Most < 1)
+		{
+			return;
+		}
+		static thread_local std::vector<FSpot> Sums; // (the sum of the headings before each station)
+		Sums.assign(Many + 1, FSpot{});
+		for (size_t K = 0; K < Many; ++K)
+		{
+			Sums[K + 1] = Sums[K] + Astern.Head[K];
+		}
+		const FSpot Oldest = Astern.Head[Many - 1];
+		for (size_t K = 1; K < Many; ++K)
+		{
+			const size_t Wide = K < Most ? K : Most, To = K + Wide + 1;
+			const FSpot Sum = Sums[To < Many ? To : Many] - Sums[K - Wide] + Oldest * static_cast<double>(To > Many ? To - Many : 0);
+			Astern.Head[K] = Unit(Sum, Astern.Head[K]);
 		}
 	}
 
