@@ -237,8 +237,9 @@ namespace AirFeed
 	/** One TC.battleView() (or one recorded view) read against the sky. */
 	bool ReadView(const Json& J, const Sky& S, Frame& Out);
 	/** (the row "flyHighRaid") The battle's heights drawn as they were flown (AirHeights::For, by its kind and the raider's
-	 * bomber), for every view read from then on. Off: every height the rules' own. */
-	void RaiseTo(Sky& S, bool bOn);
+	 * bomber; which kind of raid it is by its title, date and place, or as Asked says), for every view read from then on,
+	 * and its trails with them (Apply). Off: every height the rules' own, and the day's trail height. */
+	void RaiseTo(Sky& S, bool bOn, AirHeights::Level Asked = AirHeights::Level::Rules);
 	/** The same for views already read (a recording's), once. */
 	void RaiseViews(const Sky& S, std::vector<Frame>& Views);
 

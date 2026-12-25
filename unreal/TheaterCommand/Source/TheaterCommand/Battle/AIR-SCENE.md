@@ -5048,23 +5048,32 @@ with what they send (nothing of it is in any recording today, so every golden st
    To try by eye: tc.Battle.TrailBright and tc.Battle.TrailThick (1 as drawn).
    **Trap for whoever flies the show in a loop of its own** (item 180's StraightOn): the places are taken after each S.Show.Advance, so `TrailsFly();` belongs behind every such call; without it a trail has one
    straight piece over what was flown there.
-   The log: "Air battle: "Vapor trails from every engine" (flyGrandTrails) on: from 4600 m up, each hangs 60 s".
+   Which raids trail at all is item 182's. The log: "Air battle: "Vapor trails from every engine" (flyGrandTrails) on: from 4600 m up, each hangs 60 s"; with nobody to trail that day, from 0 m up.
    Tests: air_vapour_test (made-up aircraft, the sheet, the chip's text, every recording, the scene's side).
    Look for: over Bremen in December, from the opening on, clear air behind every B-17, then soft white lines that join into a pale ribbon and are gone some kilometres back, and faint curls where the fighters turn. Wrong: white so dense that a bomber in front of it is
    lost, a line that starts at the wing itself, a ribbon with a hard edge or one that turns with the camera like a card, a zigzag or a gap in it, trails in front of clouds that lie nearer, black trails, a square pattern in them, or fewer
    pictures a second than with -TheaterAirNoGrandTrails.
-182. **A raid drawn as high as it flew** (release 2, 25 December 2026; the same ask; the row "flyHighRaid", "Bombers at their real height"). The rules start every raid in the middle one of their three bands, 4,500 m, whatever
-   flies it; trails form from 4,600 m up at the lowest: no bomber ever left one, in eleven recordings not for one second. Now a raid by day on a target on land is drawn at the height such bombers flew
-   (Battle/AirHeights.h, with the record it is from): the B-17 at 7,900 m, the Lancaster at 5,900, the He 111 at 5,200, the SM.79 at 5,400, the G4M at 7,300, the G3M at 6,400; the others as they were. A fight
-   for the sky alone is drawn at 7,000.
-   - Everything in the battle goes up by one rising curve: the ground stays the ground, what was above stays above, a climb is a climb. A strike on ships, a raid on troops and a night raid keep the rules' heights.
+182. **A raid drawn as high as it flew, and not every raid high** (release 2, 25 December 2026; the same ask, and of the calmer trails of item 181 "the new vapor trails looks much better", "dont always have them on, only a high level
+   missions or some groups of bombers higher than others"; the row "flyHighRaid", "Bombers at their real height"). The rules start every raid in the middle one of their three bands, 4,500 m, whatever
+   flies it; trails form from 4,600 m up at the lowest: no bomber ever left one, in eleven recordings not for one second. Now a raid by day on a target on land is one of three kinds (Battle/AirHeights.h, Level):
+   - **a high mission**, one in four: at the height such bombers flew (AirHeights::FlownAt, with the record it is from): the B-17 at 7,900 m, the Lancaster at 5,900, the He 111 at 5,200, the SM.79 at 5,400, the G4M at 7,300, the G3M
+     at 6,400. All of it trails, and so do the fighters up there;
+   - **a mixed one**, three in ten: at the same height just under the air that keeps a trail, its high squadrons (the box's three flights stepped up on the lead's right, 9 of 24) flying 300 m, 1,000 feet, over the rest and alone
+     trailing, with the fighters above them (AirShow::Group::StepUp, TightSlotOf; the trails whole within 120 m of that air's floor instead of 600, Show::TrailWholeM);
+   - **an ordinary one**, all others: half as far over the rules' band (the B-17 at 6,200 m) in dry air. Nobody trails, fighters neither.
+   Which one is by the battle's title, date and place (AirHeights::NumberOf), so the same battle is the same kind every time it is opened; no dice of the scene's move. The day's height for trails (AirFeed::TrailHeight) is kept to: where
+   it is over the raid, none is a high one, so nobody trails in a warm sky. A fight for the sky alone is a high one, drawn at 7,000, one time in four, else at 5,750. A raid of light or medium bombers, a strike on ships, a raid on troops
+   and a night raid keep the rules' heights, and nobody trails over them.
+   - Everything in the battle goes up by one rising curve: the ground stays the ground, what was above stays above, a climb is a climb.
    - Looks only: the bands, the odds, every number on the screen and the clouds are the rules' own (Group::CountAlt), and the battle ends the same.
    - With it a bomb falls longer, by the root of the height (a third over Bremen). While only the bombs fall the clock runs so much quicker still (BombEye::SetFar, Raise::FallsLonger; with the row off 1, nothing
      changes): the bombs ridden down over Bremen take 47 real seconds from release to the last look at x1, for 44 from the rules' height; without it 53. At the bursts the clock is the player's own, as before.
    - The city is seen from farther up: the look back at it burning from 8.2 km for 4.7, seven of its eight fires in the picture.
-   Off: -TheaterAirNoHighRaid. TC_REBUILD: nothing. The log: "Air battle: the raid is drawn at 7900 m, as such aircraft flew".
-   Tests: air_vapour_test; air_bomb_ride_test --high (the ride from up there). Look for: B-17s far above the clouds with their trails, the ground hazy and small. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the screen that has changed, bombs
-   that burst in the air.
+   Off: -TheaterAirNoHighRaid. A run of one kind: -TheaterAirRaidLevel=high, mixed or ordinary. By their own number the recordings are: Content/Data/AirBattles/bremen-b17 a mixed one, Tools/air_show/data/bremen-b17-1944 a high mission,
+   lancaster-day and he111-1940 ordinary ones. TC_REBUILD: nothing. The log: "Air battle: the raid is drawn at 7900 m, its high squadrons fly over the rest and trail"; over ships and troops "no high mission".
+   Tests: air_vapour_test (the three kinds over 4,000 raids and every recording); air_bomb_ride_test and air_bail_film_test --high and --mixed; air_box_apart_test with AIR_APART_LEVEL. Look for: on a high mission B-17s far above the clouds
+   with their trails, the ground hazy and small; on a mixed one nine of them up over the rest with white behind them and clean sky behind the others. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the
+   screen that has changed, bombs that burst in the air, trails on every raid, trails that blink.
 183. **The big shots a raid opens with** (release 2, 25 December 2026; "grand and epic", and "why is the bomber movie showing only a few bombers?"; the row "flyGrandOpen", "Grand opening shots"). The opening's
    first shot stood behind the raid's last three aircraft for 5 s. In its place two (Battle/AirGrand, in AirDesk::Flyover::BeginGrand):
    - 7.5 s: from 25 m beside one bomber of the raid's sunny side, her crew in their windows, away ahead and up without a cut until every bomber of the raid is in the picture with its trail behind it. The eye flies with

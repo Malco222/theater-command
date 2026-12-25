@@ -346,11 +346,34 @@ namespace
 	void Heights()
 	{
 		using namespace AirHeights;
-		const auto Of = [](const char* Kind, bool bNight, const char* Bomber) { return For(Kind, bNight, Bomber); };
+		const double Winter = AirFeed::TrailHeight("northwest Europe", 11, 53.0), Summer = AirFeed::TrailHeight("northwest Europe", 6, 53.0), Tropic = AirFeed::TrailHeight("tropical", 6, -5.0);
+		const auto Of = [&](const char* Kind, bool bNight, const char* Bomber) { return For(Kind, bNight, Bomber, Winter, 0.0); };
 		const Raise B17 = Of("bomb", false, "B17"), Lanc = Of("bomb", false, "Lancaster"), None;
-		Check(B17.Is() && std::fabs(B17.Of(RaidBand) - 7900.0) < 1e-9, "a raid of B-17s on a city is drawn at 7,900 m", Said("%.0f", B17.Of(RaidBand)));
-		Check(!None.Is() && None.Of(4500.0) == 4500.0 && None.Of(123.4) == 123.4, "off, every height is the rules' own", "");
+		Check(B17.Is() && std::fabs(B17.Of(RaidBand) - 7900.0) < 1e-9 && B17.Kind == Level::High, "a high mission of B-17s on a city is drawn at 7,900 m", Said("%.0f", B17.Of(RaidBand)));
+		Check(!None.Is() && None.Of(4500.0) == 4500.0 && None.Of(123.4) == 123.4 && None.TrailFrom(4600.0) == 4600.0 && None.TrailWhole() == 600.0 && None.StepUp == 0.0, "off, every height is the rules' own, and the day's for trails", "");
 		Check(!Of("fleet", false, "B17").Is() && !Of("harbour", false, "B17").Is() && !Of("bomb", true, "B17").Is(), "a strike on ships and a night raid keep the rules' heights", "");
+		Check(Of("fleet", false, "B17").TrailFrom(Winter) == 0.0 && Of("ground", false, "B17").TrailFrom(Winter) == 0.0 && Of("bomb", false, "Ju88").TrailFrom(Winter) == 0.0, "and nobody trails over one, nor over a raid of light bombers", "");
+		// The three kinds, over many raids: each battle its own, always the same.
+		int Kinds[4] = {}, Again = 0, Warm = 0, Sweeps[4] = {};
+		const int Raids = 4000;
+		for (int K = 0; K < Raids; ++K)
+		{
+			const std::string Named = "Raid on Bremen|" + std::to_string(1 + K % 28) + " December 194" + std::to_string(K % 6) + "|" + std::to_string(K);
+			const double Number = NumberOf(Named);
+			const Raise R = For("bomb", false, "B17", Winter, Number);
+			++Kinds[static_cast<int>(R.Kind)];
+			Again += For("bomb", false, "B17", Winter, NumberOf(Named)).Kind == R.Kind;
+			Warm += For("bomb", false, "B17", Tropic, Number).Floor > 0.0 || For("bomb", false, "Lancaster", Summer, Number).Floor > 0.0;
+			++Sweeps[static_cast<int>(For("superiority", false, "", Winter, Number).Kind)];
+		}
+		Check(std::fabs(Kinds[3] / double(Raids) - HighShare) < 0.03 && std::fabs(Kinds[2] / double(Raids) - MixedShare) < 0.03 && Kinds[0] == 0,
+			"of B-17 raids in cold air about one in four trails, and in about three of ten the high squadrons only", Said("%.0f, %.0f and %.0f of 4,000 (ordinary the last)", Kinds[3], Kinds[2], Kinds[1]));
+		Check(Again == Raids, "the same battle is the same kind of raid every time", "");
+		Check(Warm == 0, "none in a warm sky, where the day's height for trails is over the raid", "");
+		Check(Sweeps[2] == 0 && Sweeps[3] > 0 && Sweeps[1] > Sweeps[3], "a fight for the sky alone has no high squadrons of bombers", "");
+		const Raise Plain = For("bomb", false, "B17", Winter, 0.99), Mixed = For("bomb", false, "B17", Winter, HighShare + 0.01);
+		Check(Plain.Kind == Level::Ordinary && Plain.Raid > RaidBand && Plain.Raid < 7900.0 && Plain.TrailFrom(Winter) == 0.0, "an ordinary raid flies lower, and nobody trails", Said("%.0f m", Plain.Raid));
+		Check(Mixed.Kind == Level::Mixed && Mixed.Raid == 7900.0 && Mixed.Floor > Mixed.Raid && Mixed.Raid + Mixed.StepUp > Mixed.Floor + Mixed.TrailWhole(), "a mixed raid's lead flies under the air that keeps a trail, its high squadrons well up in it", Said("%.0f m, trails from %.0f, the high ones at %.0f", Mixed.Raid, Mixed.Floor, Mixed.Raid + Mixed.StepUp));
 		bool bRises = true, bGround = B17.Of(0.0) == 0.0 && Lanc.Of(0.0) == 0.0, bRoof = true, bNever = true;
 		double Was = -1.0;
 		for (double Alt = 0.0; Alt <= 9000.0; Alt += 10.0)
@@ -368,14 +391,15 @@ namespace
 	struct Trailed
 	{
 		double Bombers = 0.0, BombersUp = 0.0, Fighters = 0.0, FightersUp = 0.0, Lowest = 1e9, Build = 0.0, BuildMost = 0.0, Dive = 0.0;
+		double Wrong = 0.0; // (a mixed raid: a bomber of a high squadron in her place that does not trail, or another that does)
 		int Quads = 0;
 		std::string Counts, Clouds;
 	};
 
-	Trailed Fly(AirFeed::Recording Rec, bool bHigh, bool bBuild)
+	Trailed Fly(AirFeed::Recording Rec, bool bHigh, bool bBuild, AirHeights::Level Asked = AirHeights::Level::Rules)
 	{
 		Trailed Out;
-		AirFeed::RaiseTo(Rec.Board, bHigh);
+		AirFeed::RaiseTo(Rec.Board, bHigh, Asked);
 		AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		for (const AirFeed::Frame& F : Rec.Views)
 			for (const AirShow::Group& G : F.Groups) Out.Counts += Said("%.0f/%.1f/%.0f;", G.Id, G.CountAlt, G.N);
@@ -411,6 +435,12 @@ namespace
 				if (!P.bShown || P.bFalling || P.bOnGround) continue;
 				(P.bFighter ? Out.FightersUp : Out.BombersUp) += Step;
 				if (!P.bFighter && P.Side == 0) { Mid = Mid + P.At; ++Many; }
+				if (Rec.Board.High.Kind == AirHeights::Level::Mixed && !P.bFighter && P.Side == 0 && Show.Checked().SlotGap.count(P.Key) && Show.Groups().count(P.Group))
+				{
+					const AirShow::Group& G = Show.Groups().at(P.Group);
+					const bool bOver = P.At.Z > G.Alt + 0.5 * G.StepUp;
+					if (bOver != (P.Vapour > 0.5)) Out.Wrong += Step;
+				}
 				if (P.Vapour <= 0.0) continue;
 				(P.bFighter ? Out.Fighters : Out.Bombers) += Step;
 				Out.Lowest = std::min(Out.Lowest, P.At.Z);
@@ -443,14 +473,27 @@ namespace
 			return;
 		}
 		const std::string Name = File.substr(File.find_last_of('/') + 1);
-		const Trailed Low = Fly(Rec, false, false), High = Fly(Rec, true, true);
-		const double Share = 100.0 * High.Bombers / std::max(High.BombersUp, 1e-9), Before = 100.0 * Low.Bombers / std::max(Low.BombersUp, 1e-9);
-		const auto Kind = Rec.Board.Models.find(Rec.Board.AttNat + ":bmr");
-		const bool bB17 = Kind != Rec.Board.Models.end() && Kind->second == "B17" && AirHeights::For(Rec.Board.PlaceKind, Rec.Board.bNight, "B17").Is();
-		Check(Low.Counts == High.Counts, Name + ": every height and count the player reads is the rules' own", "");
-		Check(Low.Clouds == High.Clouds, Name + ": the clouds lie where they lay", "");
-		if (bB17) Check(Share > 90.0 && Before < 1.0, Name + ": B-17s leave trails at their real height, none at the rules'", Said("%.0f%% of their time in the air, %.0f%% before", Share, Before));
-		else Check(Share <= Before + 1e-9 || High.Lowest >= Rec.Board.TrailM - AirVapour::HoldM, Name + ": a trail only at the height where they form", Said("bombers %.0f%% of their time, fighters %.0f%%", Share, 100.0 * High.Fighters / std::max(High.FightersUp, 1e-9)));
+		using AirHeights::Level;
+		const Trailed Low = Fly(Rec, false, false), High = Fly(Rec, true, true, Level::High), Mixed = Fly(Rec, true, true, Level::Mixed), Plain = Fly(Rec, true, false, Level::Ordinary);
+		const auto Of = [](double Part, double All) { return 100.0 * Part / std::max(All, 1e-9); };
+		const double Share = Of(High.Bombers, High.BombersUp), Before = Of(Low.Bombers, Low.BombersUp), Some = Of(Mixed.Bombers, Mixed.BombersUp);
+		AirFeed::Sky Board = Rec.Board;
+		AirFeed::RaiseTo(Board, true, Level::High);
+		const bool bHigh = Board.High.Is(), bBombers = bHigh && Board.PlaceKind == "bomb";
+		for (const Trailed* T : { &High, &Mixed, &Plain })
+		{
+			Check(Low.Counts == T->Counts, Name + ": every height and count the player reads is the rules' own", "");
+			Check(Low.Clouds == T->Clouds, Name + ": the clouds lie where they lay", "");
+		}
+		Check(Plain.Bombers + Plain.Fighters == 0.0, Name + ": as an ordinary raid nobody trails", "");
+		if (bBombers)
+		{
+			Check(Share > 90.0 && Before < 1.0, Name + ": as a high mission its bombers trail, at the rules' height none", Said("%.0f%% of their time in the air, %.0f%% before; its fighters %.0f%%", Share, Before, Of(High.Fighters, High.FightersUp)));
+			Check(Some > 10.0 && Some < 60.0 && Mixed.Wrong < 0.02 * Mixed.BombersUp, Name + ": as a mixed raid only its high squadrons trail", Said("%.0f%% of the bombers' time, %.0f%% of the fighters', %.1f%% of the bombers' time not as it should be", Some, Of(Mixed.Fighters, Mixed.FightersUp), Of(Mixed.Wrong, Mixed.BombersUp)));
+		}
+		else if (!bHigh) Check(High.Bombers + High.Fighters + Mixed.Bombers + Mixed.Fighters == 0.0, Name + ": no high mission, so nobody trails", "");
+		AirFeed::RaiseTo(Board, true);
+		std::printf("       %s: by its own number %s\n", Name.c_str(), Board.High.Kind == Level::High ? "a high mission" : Board.High.Kind == Level::Mixed ? "a mixed raid" : "an ordinary raid");
 		Check(High.Quads <= AirVapour::Look().MostQuads, Name + ": the whole sky's trails in one mesh", Said("%.0f quads at the most, %.2f ms to lay on the average, %.2f at the most", High.Quads, High.Build, High.BuildMost));
 	}
 

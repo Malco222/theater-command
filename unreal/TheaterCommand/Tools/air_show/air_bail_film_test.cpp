@@ -10,10 +10,11 @@
 // - the eye: one cut to begin, one more to the man at the most, no jolt, no fast turn;
 // - his hand: none begun while it was on the camera a moment ago; one ended at once by it, and no more that battle; none
 //   with the bomb run's own eye, nor just before it; none at all where no crew is seen to bail out (Show::SetBail off);
-// - with --high: the raid drawn at its real height (the row flyHighRaid), the same again;
+// - with --high or --mixed: the raid drawn at its real height (the row flyHighRaid), all of it or with its high squadrons
+//   over the rest, the same again;
 // - with --source <Source/TheaterCommand>: the row and the scene's hooks, read from its source (it cannot be built here).
 //
-// Usage: air_bail_film_test [--high] [--least N] <recording.json> ...   (N: a take in so many of them at the least)
+// Usage: air_bail_film_test [--high|--mixed] [--least N] <recording.json> ...   (N: a take in so many of them at the least)
 //        air_bail_film_test --source <Source/TheaterCommand>
 // Exit 1 on a failure.
 
@@ -325,7 +326,7 @@ namespace
 		return Out;
 	}
 
-	void Battle(const std::string& Path, bool bHigh, int& Taken)
+	void Battle(const std::string& Path, AirHeights::Level Asked, int& Taken)
 	{
 		std::string Text, Error;
 		AirFeed::Recording Rec;
@@ -334,9 +335,10 @@ namespace
 			Check(false, "read " + Path, Error);
 			return;
 		}
+		const bool bHigh = Asked != AirHeights::Level::Rules;
 		if (bHigh)
 		{
-			AirFeed::RaiseTo(Rec.Board, true);
+			AirFeed::RaiseTo(Rec.Board, true, Asked);
 			AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		}
 		const Played It = Play(Rec);
@@ -419,13 +421,14 @@ int main(int Argc, char** Argv)
 		return Failed ? 1 : 0;
 	}
 	int Least = 0, Taken = 0;
-	bool bHigh = false;
+	AirHeights::Level Asked = AirHeights::Level::Rules;
 	for (int A = 1; A < Argc; ++A)
 	{
 		const std::string Arg = Argv[A];
-		if (Arg == "--high") bHigh = true;
+		if (Arg == "--high") Asked = AirHeights::Level::High;
+		else if (Arg == "--mixed") Asked = AirHeights::Level::Mixed;
 		else if (Arg == "--least" && A + 1 < Argc) Least = std::atoi(Argv[++A]);
-		else Battle(Arg, bHigh, Taken);
+		else Battle(Arg, Asked, Taken);
 	}
 	Check(Taken >= Least, "filmed in enough of them", Said("%.0f, asked %.0f", Taken, Least));
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

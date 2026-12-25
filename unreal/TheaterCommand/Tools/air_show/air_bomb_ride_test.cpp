@@ -118,7 +118,9 @@ namespace
 		double FallReal = 0.0, ToBurst = 0.0, BurstReal = 0.0, FireReal = 0.0, FallAir = 0.0, EndAfter = 0.0;
 	};
 
-	bool bHigh = false; // ("--high": drawn at the height such bombers flew, the row "flyHighRaid", AIR-SCENE.md item 182)
+	// ("--high", "--mixed": drawn at the height such bombers flew, the row "flyHighRaid", AIR-SCENE.md item 182: as a high
+	// mission, or as a raid whose high squadrons fly over the rest)
+	AirHeights::Level Asked = AirHeights::Level::Rules;
 
 	void Play(const std::string& Path, const std::string& Towns, bool bRide, double Speed, bool bPrint, Played& Out)
 	{
@@ -126,7 +128,7 @@ namespace
 		AirFeed::Recording Rec;
 		if (!ReadText(Path, Text) || !AirFeed::ReadRecording(Text, Rec, Error)) { Check(false, "a recording to read", Path); return; }
 		AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
-		AirFeed::RaiseTo(Rec.Board, bHigh);
+		AirFeed::RaiseTo(Rec.Board, Asked != AirHeights::Level::Rules, Asked);
 		AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		AirFeed::Apply(Rec.Board, Show);
 		Show.SetSmooth(true);
@@ -341,11 +343,11 @@ namespace
 int main(int Argc, char** Argv)
 {
 	if (Argc == 3 && std::string(Argv[1]) == "--source") return Source(Argv[2]);
-	if (Argc < 3) { std::fprintf(stderr, "usage: air_bomb_ride_test <towns.json> [--high] <recording.json> ... | --source <Source/TheaterCommand>\n"); return 2; }
+	if (Argc < 3) { std::fprintf(stderr, "usage: air_bomb_ride_test <towns.json> [--high|--mixed] <recording.json> ... | --source <Source/TheaterCommand>\n"); return 2; }
 	std::string Towns;
 	if (!ReadText(Argv[1], Towns)) { std::fprintf(stderr, "cannot read %s\n", Argv[1]); return 2; }
-	bHigh = std::string(Argv[2]) == "--high";
-	const int From = bHigh ? 3 : 2;
+	Asked = std::string(Argv[2]) == "--high" ? AirHeights::Level::High : std::string(Argv[2]) == "--mixed" ? AirHeights::Level::Mixed : AirHeights::Level::Rules;
+	const int From = Asked != AirHeights::Level::Rules ? 3 : 2;
 	for (int I = From; I < Argc; ++I)
 	{
 		Played Before, Now, Quick;

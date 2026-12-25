@@ -749,15 +749,31 @@ namespace AirParts
 	}
 
 	/** The row "flyHighRaid" (AIR-SCENE.md item 182), read as the battle opens, before its first view is: the raid drawn at
-	 * the height such aircraft flew (Battle/AirHeights). Off, every height is the rules' own and nothing is said. */
+	 * the height such aircraft flew (Battle/AirHeights), as one of its three kinds. Off, every height is the rules' own and
+	 * nothing is said. (Development only, no row: "-TheaterAirRaidLevel=high", "mixed" or "ordinary" flies that kind.) */
 	static void RaiseHeights(AirFeed::Sky& Board)
 	{
-		AirFeed::RaiseTo(Board, FLandLive::RuleNow(TEXT("flyHighRaid")));
-		if (Board.High.Is())
+		using AirHeights::Level;
+		Level Asked = Level::Rules;
+		FString Word;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRaidLevel="), Word))
 		{
-			UE_LOG(LogTheater, Display, TEXT("Air battle: the raid is drawn at %.0f m, as such aircraft flew (\"Bombers at their real height\", flyHighRaid); the rules' own band is %.0f m."),
-				Board.High.Raid, AirHeights::RaidBand);
+			Asked = Word == TEXT("high") ? Level::High : Word == TEXT("mixed") ? Level::Mixed : Word == TEXT("ordinary") ? Level::Ordinary : Level::Rules;
 		}
+		AirFeed::RaiseTo(Board, FLandLive::RuleNow(TEXT("flyHighRaid")), Asked);
+		const AirHeights::Raise& High = Board.High;
+		if (High.Kind == Level::Rules)
+		{
+			return;
+		}
+		if (!High.Is())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: no high mission (\"Bombers at their real height\", flyHighRaid): drawn at the rules' own heights, and nobody trails."));
+			return;
+		}
+		const TCHAR* Kind = High.Kind == Level::High ? TEXT("a high mission, all of it trails") : High.Kind == Level::Mixed ? TEXT("its high squadrons fly over the rest and trail") : TEXT("an ordinary raid, nobody trails");
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the raid is drawn at %.0f m, %s%s (\"Bombers at their real height\", flyHighRaid); trails from %.0f m up; the rules' own band is %.0f m."),
+			High.Raid, Kind, Asked != Level::Rules ? TEXT(", as asked with -TheaterAirRaidLevel") : TEXT(""), High.Floor, AirHeights::RaidBand);
 	}
 
 	// The paint of the small things: a canopy's silk, an airman, torn skin, a bomb's casing.

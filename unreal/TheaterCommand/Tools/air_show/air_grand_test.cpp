@@ -133,7 +133,7 @@ namespace
 			Check(false, File, "cannot be read: " + Error);
 			return;
 		}
-		// As the game shows it with all of the rows of these four on: at the height it flew.
+		// As the game shows it with all of the rows of these four on: at the height it flew, as the kind of raid it is.
 		AirFeed::RaiseTo(Rec.Board, true);
 		AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		const std::string Name = File.substr(File.find_last_of('/') + 1);

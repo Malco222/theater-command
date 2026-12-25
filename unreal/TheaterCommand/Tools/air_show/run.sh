@@ -431,6 +431,7 @@ for C in "$CXX" clang++; do
     -o "$OUT/air_bomb_ride_test" -pthread; then echo "FAIL: air_bomb_ride_test does not build with $C"; STATUS=1; continue; fi
   if "$OUT/air_bomb_ride_test" "$ROOT/Content/Data/AirGround/towns.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE"/data/{bremen-b17-1944,bremen-b17-typical,lancaster-day,lancaster-1944,he111-1940,leo-1940}.json > "$OUT/air_bomb_ride_test.txt" \
     && "$OUT/air_bomb_ride_test" "$ROOT/Content/Data/AirGround/towns.json" --high "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/lancaster-day.json" >> "$OUT/air_bomb_ride_test.txt" \
+    && "$OUT/air_bomb_ride_test" "$ROOT/Content/Data/AirGround/towns.json" --mixed "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/lancaster-day.json" >> "$OUT/air_bomb_ride_test.txt" \
     && "$OUT/air_bomb_ride_test" --source "$SRC" >> "$OUT/air_bomb_ride_test.txt"; then
     echo "the bombs ridden down ($C): passed"
   else
@@ -599,6 +600,18 @@ for R in bremen-b17 oahu midway-fleet; do
       STATUS=1
     fi
   done
+  # (and Bremen's as a raid whose high squadrons fly over the rest, the row flyHighRaid, AIR-SCENE.md item 182)
+  if [ "$R" = bremen-b17 ]; then
+    for P in "mac 0" "mac 1" "30 5"; do
+      BA="$OUT/box-apart/$R-mixed-${P// /-}.txt"
+      if AIR_APART_LEVEL=mixed "$OUT/air_box_apart_test" "$ROOT/Content/Data/AirBattles/$R.json" $P > "$BA"; then
+        echo "pass: the same with its high squadrons over the rest ($P)"
+      else
+        echo "FAIL: with its high squadrons over the rest, two of $R's bombers within 25 ft of each other ($P; $BA)"
+        STATUS=1
+      fi
+    done
+  fi
   BA="$OUT/box-apart/$R-row-off.txt"
   if AIR_APART_ROW=0 "$OUT/air_box_apart_test" "$ROOT/Content/Data/AirBattles/$R.json" mac > "$BA"; then
     echo "FAIL: with flyBoxApart off (AIR_APART_ROW=0), no two of $R's bombers met: the gate no longer sees the Play build's fault ($BA)"
@@ -1246,6 +1259,7 @@ for C in "$CXX" clang++; do
   RAIDS=("$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/grand/bremen-48.json" "$HERE"/data/{bail-soon,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json)
   if "$OUT/air_bail_film_test" --least 6 "${RAIDS[@]}" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_bail_film_test.txt" \
     && "$OUT/air_bail_film_test" --high --least 6 "${RAIDS[@]}" >> "$OUT/air_bail_film_test.txt" \
+    && "$OUT/air_bail_film_test" --mixed --least 6 "${RAIDS[@]}" >> "$OUT/air_bail_film_test.txt" \
     && "$OUT/air_bail_film_test" --source "$SRC" >> "$OUT/air_bail_film_test.txt"; then
     echo "pass: a crew that bails out, filmed ($C)"
   else
@@ -1380,8 +1394,8 @@ for C in "$CXX" clang++; do
 done
 # ---- The high bombers' trails and the height a raid is drawn at (AIR-SCENE.md items 181 and 182, release 2, 25 December 2026;
 # the rows flyGrandTrails and flyHighRaid; Brian: "how about vapor trails for bombers at high levels"). air_vapour_test: what a
-# trail does behind made-up aircraft, its sheet and its chip's text, the heights; every recording flown with the raise and
-# without; the scene's side, read from its source. About 40 seconds. Built and run with clang++ too where it is. ----
+# trail does behind made-up aircraft, its sheet and its chip's text, the heights; every recording flown as each of the three
+# kinds of raid and without; the scene's side, read from its source. About 40 seconds. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$HERE" \

@@ -104,6 +104,9 @@ namespace AirShow
 		/** Alt is the height drawn (the view's extra.drawAlt where it gives one, and the show's own let-down for a
 		 * torpedo group, Show::Heights); CountAlt the battle's own height band (extra.alt), which nothing drawn reads. */
 		double CountAlt = 0.0;
+		/** Metres a level bomber box's high squadrons (TightSlotOf's flights stepped up on the lead's right) fly over their
+		 * places in it: a raid with some of its bombers higher than the rest (AirHeights::Level::Mixed). 0: the box as it is. */
+		double StepUp = 0.0;
 		bool bAbreast = false; // a torpedo group on its approach: low abreast, each on its own line to the ships
 		double Ammo = 1.0, Run = 0.0;
 		/** The pilots' brief (shown, never counted; -1 where an older recording does not say): the enemy group a fighter
@@ -824,6 +827,8 @@ namespace AirShow
 		/** The day's vapour-trail height, metres over the sea (0: none that day); AirFeed::Apply sets it from the place
 		 * and month (AirFeed::TrailHeight), never a draw of its own. */
 		double TrailM = 0.0;
+		/** And how far over it, metres, a trail is whole. */
+		double TrailWholeM = 600.0;
 		/** Torpedo planes: wave-top over the sea (metres), the height they break away at, and that past a ship's masts. */
 		double TorpedoLowM = 18.0, TorpedoAwayM = 30.0, TorpedoHopM = 55.0;
 		/** A fall begun lower than this over the ground or the sea strikes as soon as it can (the loss is the battle's;

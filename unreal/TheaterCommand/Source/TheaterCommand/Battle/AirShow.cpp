@@ -1393,7 +1393,10 @@ namespace AirShow
 		const double Depth = Vic[7][1] * Row + WingBack + S.Long + Clear;
 		const double Across = (Vic[V][0] * Lat + Wing[J][0] * WingAcross) * Wide;
 		const double Back = Vic[V][1] * Row + Wing[J][1] * WingBack + Trail * Depth;
-		const double Upward = (Vic[V][2] - 4.0 * Trail) * TightStepM * High;
+		// (a raid with some of its bombers higher than the rest: the first box's three flights stepped up, its high
+		// squadrons, fly that much farther over it still: Group::StepUp)
+		const double Over = Trail == 0 && Vic[V][2] > 0.0 ? G.StepUp : 0.0;
+		const double Upward = (Vic[V][2] - 4.0 * Trail) * TightStepM * High + Over;
 		Vec P = Vec(G.X, G.Y, G.Alt) + R * Across - F * Back + Up * Upward;
 		if (bBroken)
 		{
@@ -11219,9 +11222,9 @@ namespace AirShow
 			}
 			P.Speed = C.Spd;
 			P.DeadEngines = DeadSeen(C);
-			// (its vapour trail: from the day's trail height, full 600 m over it; none falling or with every engine dead)
+			// (its vapour trail: from the day's trail height, whole TrailWholeM over it; none falling or with every engine dead)
 			const bool bEngines = C.Form.Engines.empty() || P.DeadEngines.size() < C.Form.Engines.size();
-			P.Vapour = TrailM > 0.0 && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground && bEngines ? Clamp((C.P.Z - TrailM) / 600.0, 0.0, 1.0) : 0.0;
+			P.Vapour = TrailM > 0.0 && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground && bEngines ? Clamp((C.P.Z - TrailM) / TrailWholeM, 0.0, 1.0) : 0.0;
 			P.bFeathered = C.bFeathered;
 			// (SetEngineSpent: one that windmilled seizes, dry of oil, and is told as a feathered one is, running down)
 			const double Seizes = SeizesAt(C);
