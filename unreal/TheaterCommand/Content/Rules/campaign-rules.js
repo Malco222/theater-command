@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6fbc3ae32 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17469c2 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48871,7 +48871,28 @@
   }
   function staffEye(g2, nat, character) {
     if (!underFog(g2, nat)) return null;
-    return { nat, sight: sightOf(g2, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g2, nat), typical: /* @__PURE__ */ new Map(), located: null, spread: /* @__PURE__ */ new Map() };
+    const K5 = eyesNow !== null && eyesNow.g === g2 ? eyesNow : null;
+    if (!K5) return freshEye(g2, nat, character);
+    const k = `${nat}|${character}`;
+    let eye = K5.eyes.get(k);
+    if (!eye) K5.eyes.set(k, eye = freshEye(g2, nat, character));
+    return eye;
+  }
+  var freshEye = (g2, nat, character) => ({ nat, sight: sightOf(g2, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g2, nat), typical: /* @__PURE__ */ new Map(), located: null, spread: /* @__PURE__ */ new Map() });
+  var eyesNow = null;
+  var eyesKept = () => ({ g: null, eyes: /* @__PURE__ */ new Map() });
+  function staffEyesKept(g2, kept8, f) {
+    if (eyesNow) return f();
+    if (kept8.g !== g2) {
+      kept8.g = g2;
+      kept8.eyes.clear();
+    }
+    eyesNow = kept8;
+    try {
+      return f();
+    } finally {
+      eyesNow = null;
+    }
   }
   function genericDiv(g2, nat) {
     const A3 = STAFF_FOG.assume;
@@ -67114,6 +67135,12 @@
       const f = cameFor.get(c.id);
       return f === void 0 || f === r.id;
     };
+    const seas = seaKept(), eyes = eyesKept();
+    const ask = (f) => seaReadingKept(g2, seas, () => staffEyesKept(g2, eyes, f));
+    const moved = () => {
+      seas.r = null;
+      eyes.eyes.clear();
+    };
     const pickFor3 = (r, now2) => {
       const defended = fought2(r);
       let pick5 = null;
@@ -67141,10 +67168,11 @@
     for (const r of rank2) {
       if (liftLeft(g2, nat) < 1) break;
       if (!mine6(r, false)) continue;
-      const pick5 = pickFor3(r, true);
+      const pick5 = ask(() => pickFor3(r, true));
       if (!pick5) continue;
       taken3(pick5.w);
       done.add(r.id);
+      moved();
       const res = landCorps(g2, pick5.w, r);
       if (!res.ok) continue;
       for (const c of pick5.w) {
@@ -67161,12 +67189,12 @@
       if (aims >= HOP_AIMS) break;
       const ahead2 = S5.soon.includes(r);
       if (done.has(r.id) || !mine6(r, ahead2) || aside2(r)) continue;
-      const pick5 = pickFor3(r, false);
+      const pick5 = ask(() => pickFor3(r, false));
       if (!pick5) {
         wanting2.push(r);
         continue;
       }
-      const plan = ahead2 ? null : planLanding(g2, pick5.w, r);
+      const plan = ahead2 ? null : ask(() => planLanding(g2, pick5.w, r));
       const cnt = `st:hopStuck:${nat}:${r.id}`, at5 = `st:hopStuckAt:${nat}:${r.id}`;
       if (plan && !plan.why && plan.risk > D4.risk) {
         const k = g2.flags[at5] === g2.turn - 1 ? g2.flags[cnt] ?? 0 : 0;
@@ -67216,7 +67244,7 @@
       const near2 = [], far2 = [];
       for (const [id, cs] of quays) {
         const q = g2.regions[id];
-        const inReach = !!seaPath(g2, nat, q, r, { max: range2, surprise: true });
+        const inReach = !!ask(() => seaPath(g2, nat, q, r, { max: range2, surprise: true }));
         for (const c of cs) {
           if (inReach) {
             if (forShore(c, r)) near2.push(c);
@@ -67226,9 +67254,16 @@
       if (!far2.length) continue;
       near2.sort(byWorth2);
       far2.sort(byWorth2);
-      const havens = g2.regions.filter((p) => p.port && p.seas.length > 0 && pacificGround(g2, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && !hostileUnits(g2, p, nat).length && !hasFront(p) && !lineShut(g2, nat, p) && !p.nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0)).map((p) => ({ p, far: seaPath(g2, nat, p, r, { max: range2, surprise: !twoOceansOn(g2) })?.length ?? Infinity })).filter((x) => x.far < Infinity).sort((a, b) => a.far - b.far || a.p.id - b.p.id);
+      const havens = ask(() => g2.regions.filter((p) => p.port && p.seas.length > 0 && pacificGround(g2, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && !hostileUnits(g2, p, nat).length && !hasFront(p) && !lineShut(g2, nat, p) && !p.nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0)).map((p) => ({ p, far: seaPath(g2, nat, p, r, { max: range2, surprise: !twoOceansOn(g2) })?.length ?? Infinity })).filter((x) => x.far < Infinity).sort((a, b) => a.far - b.far || a.p.id - b.p.id));
       const room2 = (p) => roomLeft(g2, p, nat, friendlyUnits(g2, p, nat).length);
-      let send2 = [...far2].reverse().filter((c) => shipsFor(g2, [c], r) && enough([c], r, defended) && holdsAshore(g2, nat, r, [c])).slice(0, 1);
+      const tried = /* @__PURE__ */ new Map();
+      const will = (w) => {
+        const k = `${g2.supplyDirty ? 0 : 1}:${w.map((c) => c.id).join(",")}`;
+        let v = tried.get(k);
+        if (v === void 0) tried.set(k, v = ask(() => shipsFor(g2, w, r) && enough(w, r, defended) && holdsAshore(g2, nat, r, w)));
+        return v;
+      };
+      let send2 = [...far2].reverse().filter((c) => will([c])).slice(0, 1);
       let at5 = null;
       if (!send2.length) {
         send2 = null;
@@ -67245,7 +67280,7 @@
             }
             if (!lands(g2, r, [...w, ...add, c])) continue;
             add.push(c);
-            if (shipsFor(g2, [...w, ...add], r) && enough([...w, ...add], r, defended) && holdsAshore(g2, nat, r, [...w, ...add])) {
+            if (will([...w, ...add])) {
               send2 = add;
               at5 = p;
               break;
@@ -67259,6 +67294,7 @@
         if (liftLeft(g2, nat) < 1) break;
         const from2 = g2.regions[c.reg];
         const to = at5 ? room2(at5) > 0 && shipMove(g2, c, at5) ? at5 : null : havens.find((x) => room2(x.p) > 0 && shipMove(g2, c, x.p))?.p;
+        moved();
         if (!to) continue;
         c.hold = true;
         g2.flags[`st:hopUp:${c.id}`] = g2.turn;
@@ -77059,9 +77095,9 @@
     const left = farRoad(g2, c, to);
     return { kept: true, moved, months: left ? marchMonths(c, left.cost) : 1, why: "" };
   }
-  var seaKept = (g2, id) => ({ quay: (g2.flags[`marchQuay:${id}`] ?? 0) - 1, port: (g2.flags[`marchPort:${id}`] ?? 0) - 1 });
+  var seaKept2 = (g2, id) => ({ quay: (g2.flags[`marchQuay:${id}`] ?? 0) - 1, port: (g2.flags[`marchPort:${id}`] ?? 0) - 1 });
   function seaNow(g2, c, to, ground) {
-    const kept8 = seaKept(g2, c.id);
+    const kept8 = seaKept2(g2, c.id);
     return (kept8.quay >= 0 && kept8.port >= 0 ? seaMarchTo(g2, c, to, ground, kept8) : null) ?? seaMarchTo(g2, c, to, ground);
   }
   function planSeaMarch(g2, c, to, groundOf7 = () => farGround(g2, c)) {
@@ -77162,7 +77198,7 @@
         continue;
       }
       const ground = farGround(g2, c);
-      const quay = g2.flags[`marchSea:${id}`] === void 0 ? -1 : seaKept(g2, id).quay;
+      const quay = g2.flags[`marchSea:${id}`] === void 0 ? -1 : seaKept2(g2, id).quay;
       if (quay >= 0 && ground.has(to)) for (const f of ["marchSea", "marchQuay", "marchPort"]) delete g2.flags[`${f}:${id}`];
       live7.push({ id, c, to, ground, far: ground.get(to)?.cost ?? ground.get(quay)?.cost ?? 1e9, nth: live7.length });
     }
@@ -77218,7 +77254,7 @@
           ashore2.push({ c, at: c.reg, port, cause });
         };
         if (!sea) {
-          const kept8 = seaKept(g2, id), shut = seaShut(g2, c, kept8.quay, kept8.port);
+          const kept8 = seaKept2(g2, id), shut = seaShut(g2, c, kept8.quay, kept8.port);
           if (shut.room) wait(kept8.port, shut.why, shut.why);
           else halt("closed", shut.why);
           continue;
@@ -96336,6 +96372,16 @@
     }
   }
   var readingOf = (g2) => reading2 !== null && reading2.g === g2 ? reading2 : null;
+  var seaKept = () => ({ r: null });
+  function seaReadingKept(g2, kept8, f) {
+    if (reading2) return f();
+    reading2 = kept8.r !== null && kept8.r.g === g2 ? kept8.r : kept8.r = { g: g2, closed: /* @__PURE__ */ new Map(), risk: /* @__PURE__ */ new Map(), searches: /* @__PURE__ */ new Map(), steps: /* @__PURE__ */ new Map() };
+    try {
+      return f();
+    } finally {
+      reading2 = null;
+    }
+  }
   function closedTo(g2, z, nat) {
     const R3 = readingOf(g2);
     if (!R3) return closedNow(g2, z, nat);
@@ -96389,6 +96435,8 @@
       __publicField(this, "most", null);
       __publicField(this, "harbours", null);
       __publicField(this, "byHolder", null);
+      /** closed()'s answers so far, a row of seas for each nation that asked: -1 until a sea is first asked of. */
+      __publicField(this, "shut", /* @__PURE__ */ new Map());
     }
     /** Every province with a port, in order. */
     ports() {
@@ -96422,8 +96470,23 @@
       if (S5) return { fleets: this.afloat(z), coasts: [], groups: this.groupsOf(z, S5), skies: true, wx: 1 };
       return { fleets: this.afloat(z), coasts: this.coastsOf(z), groups: [], skies: false, wx: this.g.seas[z].coast.length ? seaSkyMul(this.g, z) : 1 };
     }
-    /** closedTo, from the picture. */
+    /**
+     * closedTo, from the picture. (Speed, the month's wait, 25 December 2026: an answer is kept for the picture's life.
+     * The supply picture asks the same sea of the same nation again for every ally whose ships might carry its stores,
+     * and each time both sides of the sea were added up again. The picture is good only while nothing moves, so the
+     * second answer is the first.)
+     */
     closed(z, nat) {
+      let a = this.shut.get(nat);
+      if (!a) this.shut.set(nat, a = new Int8Array(this.g.seas.length).fill(-1));
+      const k = a[z];
+      if (k === 1) return true;
+      if (k === 0) return false;
+      const v = this.closedNow(z, nat);
+      if (k === -1) a[z] = v ? 1 : 0;
+      return v;
+    }
+    closedNow(z, nat) {
       if (this.mostIn(z) < NAVY.closed.min) return false;
       const e = this.side(z, nat, true);
       if (e < NAVY.closed.min) return false;
