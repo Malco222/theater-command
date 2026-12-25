@@ -4862,3 +4862,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    Pictures 34 and 35 in /mnt/project-files/air-raid-looks-1224/, tool bail-out-tool beside them.
    Look for: at Bremen, a B-17 with a dead engine seen from ahead and beside: smoke that rolls off the nacelle and thins out behind her. Wrong: spikes or a comb behind an aircraft that comes toward the camera, a chain of
    discs, a gap between the engine and its smoke, a yellow ball hanging off a burning engine, or fewer pictures a second than with -TheaterAirOldEngineSmoke.
+180. **Each picture of the ground under a name of its own** (release 2, 25 December 2026; found and mended by the Mac update manager on the MacBook Air's own flights). What was wrong: at the take-off the ground between
+   the airfield's fine picture and the woods was black. Its three pictures were all called AirHomePicture_0: a free name was asked of the battle, while the pictures are kept in the transient package, and the engine drops
+   the number a name ends in, so each was made over the one before while its sheet still wore it. The country's own three (AirLandPicture) had the same fault, so craters and scorched ground went into the wrong one, and
+   so had the flags of a stage's ships. The free name is asked for in the package that keeps the picture now. A fault mended: no switch, and nothing to rebuild with TC_REBUILD.
+   Tests: tests/air-picture-names-r2.test.ts (every Battle/Air*.cpp: no picture kept in the transient package with a name asked for elsewhere).
+   Look for: green or snowy fields right up to the woods at the take-off; at Bremen, craters and scorched ground where the bombs fell; each ship's own flag at Midway. Wrong: black ground, or the log's "waiting for resource
+   cleanup" on a picture of the air battle's.
