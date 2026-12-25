@@ -39,6 +39,11 @@ export const RESERVE_WORN = 0.5;
 export const RESERVE_STUCK = 2;
 /** A corps whose road to a place is longer than this many months is not sent there by one press. */
 export const RESERVE_FAR = 6;
+/**
+ * A lone corps is not sent on a longer march than this many months to an ally's front where none of his own troops
+ * stand. (Britain, September 1942, on the whole world: one corps from Colombo to Waichow in China, six months by road.)
+ */
+export const LONE_FAR = 3;
 /** The most corps, those there and on their way counted, that one press brings to a place with nobody seen beside it; and where he cannot see into all the enemy ground beside it. (The Soviet Union, April 1942: the front full, and six corps marched to the Arctic to look at nobody.) */
 export const RESERVE_QUIET = 1, RESERVE_DARK = 2;
 /** The most corps kept in one province just behind a front that has no room for them: the roads through it stay open. */
@@ -66,7 +71,7 @@ export interface FrontPlace {
 }
 
 /** Why a corps stays where it is. */
-export type StayWhy = 'capital' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'air' | 'held' | 'sea' | 'cut';
+export type StayWhy = 'capital' | 'coast' | 'alarm' | 'taken' | 'border' | 'post' | 'worn' | 'plan' | 'air' | 'held' | 'harbour' | 'sea' | 'cut';
 export interface StayPut { why: StayWhy; region: number; corps: Corps[] }
 
 export interface Reserves {
@@ -350,6 +355,9 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       }
       while (edge && go.some(realUnit) && (!left().some(realUnit) || weigh(left()) * YIELD_ODDS < across)) keep('border', go.filter(realUnit).slice(0, 1));
     }
+    // A harbour far from home is not emptied for the front by one press, though no enemy could land there today.
+    // (America's ships, September 1943, on the whole world: the only corps at Muscat, at Colombo, at Reykjavik.)
+    if (go.length && r.port && fronts.length && !road[reg] && (r.overseas || r.owner !== me) && !left().some(realUnit)) keep('harbour', go.filter(realUnit).slice(0, 1));
     // No friendly road from here to any place at the front: over the sea, or cut off. (Where the places it leads to are
     // full they wait, and the page says that: nine corps at Lwow were told they had no road once the front had filled.)
     if (go.length && fronts.length && !road[reg]) keep(r.seas.length ? 'sea' : 'cut', go);
@@ -400,6 +408,8 @@ export interface ReservePlan {
   far: Corps[];
   /** Waiting corps that no road gets to a place with room: every way there runs through a province full of troops that stay (wallsOf). */
   jam: Corps[];
+  /** Waiting corps whose only place is an ally's front more than LONE_FAR months off, where each would stand without another of his. */
+  lone: Corps[];
 }
 
 const monthsOf = (c: Corps, cost: number): number => (cost <= c.ap ? 0 : c.ap <= 0 ? marchMonths(c, cost) : 1 + marchMonths(c, Math.max(1, cost - c.ap)));
@@ -478,12 +488,15 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   const now = reservesOf(g, seen, named);
   if (!now) return null;
   // (Those whose road leads to no place with room find none, however much there is beyond the sea.)
-  const road = joined(g, g.human!, now.room.map((f) => f.region)), plan = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room);
+  const road = joined(g, g.human!, now.room.map((f) => f.region)), all = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room);
+  const ours = (f: FrontPlace): boolean => g.regions[f.region].ctrl === g.human || [...f.held, ...f.coming].some((c) => c.nat === g.human);
+  const alone = all.goals.filter((x) => x.send.length === 1 && x.months > LONE_FAR && !ours(x.front)), lone = alone.map((x) => x.send[0].c);
+  const plan = { ...all, goals: all.goals.filter((x) => !alone.includes(x)) };
   const back = closeUp(g, [...plan.full, ...plan.jam, ...now.waiting.filter((c) => !road[c.reg])], now.behind);
   // (Those the full provinces keep from a place at the front are said so, unless they find one just behind it.)
   const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam])].filter((c) => !placed.has(c));
   const but = (cs: Corps[]): Corps[] => cs.filter((c) => !jam.includes(c));
-  return { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam };
+  return { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam, lone };
 }
 
 /** The corps the front has no room for, brought up close behind it: those that stand there stay, up to what a province keeps, and the rest are shared out as at the front, the most urgent place first and the shortest road to it. */

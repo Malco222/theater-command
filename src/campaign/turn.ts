@@ -695,7 +695,7 @@ export function openingForce(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /** An assessment as the player's staff can report it: exact where every defender is identified, a band where not. */
-function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
+export function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
   // (The intelligence report, release 2; Brian, 10 December 2026: ghosts in the odds.) A plant his agent swallowed is
   // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
   // says so. The battle itself meets only what is there. Nothing with the switch off.

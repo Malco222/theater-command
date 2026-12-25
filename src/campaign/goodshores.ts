@@ -1,0 +1,159 @@
+// The enemy shores he could land on this month, at one look (release 2, the campaign's seventh round). MOVE THE ARMY lists
+// the attacks by land (goodattacks.ts) and the reserves; a country behind the sea has no front to march to, and its page
+// said "13 corps need ships" and stopped there (America, September 1943, played on the whole world). The page of sea
+// crossings gives the danger of the way over and nothing of the fight, and a landing's chance was found by picking up an
+// army and holding the pointer over one beach after another.
+//
+//   shoresNow    each shore in reach of an army that stands on a quay ready to sail: who would go, the chance once the
+//                crossing has taken its share, what it costs, whether the sea stays open behind them, and whether his
+//                staff expects them to be still ashore three months on; the best first;
+//   landReady    one of them read again, just before the bridge gives the game's own order.
+//
+// Every figure is the landing card's own (navy.ts planLanding, afterCrossing; ashore.ts), and the enemy is what his map
+// shows: a shore he cannot see is counted and never judged. A landing is always his own call: no press takes them all.
+// It orders nothing. No rule of the war reads this file and no computer country asks it.
+import { ashoreSays, type Told } from './ashore';
+import { allied, assess, atWar, fights, hostileUnits } from './game';
+import { unbidden } from './goodattacks';
+import { sightOf } from './intel';
+import { harbourShut } from './neutralports';
+import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaPathTo, seaSearch, whyNotLand, type SeaHold } from './navy';
+import { FAIR } from './openground';
+import { prizeOf } from './towns';
+import { outlookOf } from './turn';
+import type { Corps, Game, Region } from './types';
+
+/** The most shores looked at closely: those that lead somewhere and are worth most, by the look at the map alone. */
+export const SHORES_LOOKED = 24;
+/** A crossing on which more than this share of the force would be caught at sea is not offered here (navy.ts, the landing card's "costly crossing"). */
+export const SHORE_RISK = 0.25;
+
+export interface GoodShore {
+  from: number; to: number;
+  corps: number[];
+  /** The chance of taking it, once the crossing has taken its share, and the ends of it where the defence is partly a guess. 1 where nobody is seen there. */
+  chance: number; lo: number; hi: number;
+  /** Enemy corps he can see there. */
+  foes: number;
+  /** The share of the men caught at sea. */
+  risk: number;
+  /** His men lost on the beach if it is won and if it is thrown back (null where that cannot happen). */
+  won: number | null; lost: number | null;
+  /** The sea behind them: his to keep, his today and fought for, or one the enemy can close (on an island they last a while on what they carry). */
+  sea: 'open' | 'contested' | 'island' | 'shut';
+  /** Three months on, as the landing card has it: his staff expects to hold it, calls it even, or does not expect the force to be still ashore. */
+  after: 'holds' | 'even' | 'lost';
+  /** Divisions within those months, his and the enemy's, as his staff reckons them. */
+  mine: number; theirs: number;
+  /** Nobody of his would stay behind in the harbour. */
+  bare: boolean;
+}
+export interface Shores {
+  shores: GoodShore[];
+  /** Shores in reach he cannot see at all. */
+  dark: number[];
+  /** Those he could take and his staff would not expect to hold: the enemy can bring too much against them. And those with a chance under FAIR, or a sea the enemy can close behind them. */
+  strong: GoodShore[]; poor: GoodShore[];
+  /** Corps his ships can still carry this month, and in a whole one. */
+  ships: number; lift: number;
+  /** Corps that stand ready to sail, by harbour, the most first. */
+  quays: { region: number; corps: Corps[] }[];
+}
+
+const strength = (c: Corps): number => c.divs * c.str;
+/** The sea behind a beach as his side knows it (what the landing card says). */
+const seaOf = (h: SeaHold | undefined): GoodShore['sea'] => {
+  if (!h) return 'open';
+  const k = (h as SeaHold & { known?: { open: boolean; contested: boolean } }).known ?? h;
+  return !k.open ? (h.island ? 'island' : 'shut') : k.contested ? 'contested' : 'open';
+};
+
+/** The corps on a quay that could sail, the strongest first. */
+const ready = (g: Game, me: string, r: Region): Corps[] => r.units.filter((c) => !c.dead && c.nat === me && c.joint === undefined && c.town === undefined && fights(c) && !c.airborne && c.ap >= Math.min(4, c.apMax) && unbidden(g, c))
+  .sort((a, b) => strength(b) - strength(a) || a.id - b.id);
+
+/** As many of them as one landing there takes. */
+function wave(g: Game, cs: Corps[], to: Region): Corps[] {
+  const go: Corps[] = [];
+  for (const c of cs) if (whyNotLand(g, [...go, c], to) === null) go.push(c);
+  return go;
+}
+
+/** What a place is worth to him, for the order of the list: a capital, a fallen country brought back, factories, a harbour to supply from, and whether it leads anywhere. */
+function pull(g: Game, to: Region, wanted: ReadonlySet<number>): number {
+  const p = prizeOf(g, to.id), inland = to.nb.some((j) => atWar(g, g.human!, g.regions[j].ctrl));
+  return 1 + (wanted.has(to.id) ? 6 : 0) + (inland ? 2 : 0) + (p ? (p.capitalOf ? 5 : 0) + (p.frees ? 5 : 0) + 2 * p.factories + (p.harbour ? 2 : 0) + (p.yard > 0 ? 1 : 0) + (p.airfield > 0 ? 0.5 : 0) + p.vp / 2 : 0);
+}
+
+/** One landing by these corps, as its card would have it; null where it cannot be made. */
+export function shoreBy(g: Game, cs: Corps[], to: Region, told: Told[] = []): GoodShore | null {
+  const me = g.human;
+  if (!me || !cs.length) return null;
+  const p = planLanding(g, cs, to);
+  if (p.why) return null;
+  const going = p.defended && !p.surprise ? afterCrossing(cs, p.risk) : cs;
+  const a = p.defended ? assess(g, going, to, landingOpts(g, cs, to)) : null, look = a ? outlookOf(g, a, to, going) : null;
+  const said = ashoreSays(g, cs, to, me, told), from = g.regions[cs[0].reg];
+  return {
+    from: from.id, to: to.id, corps: cs.map((c) => c.id), foes: hostileUnits(g, to, me).length, risk: p.risk,
+    chance: look?.chance ?? 1, lo: look ? (look.exact ? look.chance : look.chanceLo) : 1, hi: look ? (look.exact ? look.chance : look.chanceHi) : 1,
+    won: look?.cost.won?.ours ?? null, lost: look?.cost.lost?.ours ?? null,
+    sea: seaOf(p.hold), after: said?.tone === 'lost' ? 'lost' : said?.tone === 'even' ? 'even' : 'holds', mine: said?.divs.ours ?? 0, theirs: said?.divs.theirs ?? 0,
+    bare: !from.units.some((u) => !u.dead && allied(g, u.nat, me) && !cs.includes(u)),
+  };
+}
+
+/** How good a landing is all told, for the order of the list: the chance, what is left of it three months on, the sea behind it, and what is won. */
+const merit = (x: GoodShore, worth: number): number => x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * worth;
+
+/**
+ * The shores he could land on as the month stands, the best first, each from the harbour that serves it best; null outside
+ * the grand campaign, at peace, and with no ships. `wanted`: provinces his campaigns or his aim ask for.
+ */
+export function shoresNow(g: Game, wanted: ReadonlySet<number> = new Set(), told: Told[] = []): Shores | null {
+  const me = g.human;
+  if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length || g.nations[me].sealift <= 0) return null;
+  const ships = liftLeft(g, me), lift = g.nations[me].sealift;
+  const quays = g.regions.filter((r) => r.port && r.seas.length && allied(g, me, r.ctrl)).map((r) => ({ region: r.id, corps: ready(g, me, r) })).filter((q) => q.corps.length).sort((a, b) => b.corps.length - a.corps.length || a.region - b.region);
+  const out: Shores = { shores: [], dark: [], strong: [], poor: [], ships, lift, quays };
+  if (!quays.length || ships <= 0) return out;
+  const on = new Map(quays.map((q) => [q.region, q.corps] as const)), sight = sightOf(g, me);
+  // The harbours his forces stand in, of those on the same seas the one with the strongest, with the ways out from it.
+  const force = (cs: Corps[]): number => cs.slice(0, ships).reduce((n, c) => n + strength(c), 0);
+  const by = new Map<string, { from: Region; corps: Corps[] }>();
+  for (const q of quays) {
+    const from = g.regions[q.region], k = from.seas.join(','), had = by.get(k);
+    if (!harbourShut(g, me, from) && (!had || force(q.corps) > force(had.corps))) by.set(k, { from, corps: q.corps });
+  }
+  const starts = [...by.values()].map((q) => ({ ...q, force: force(q.corps), ways: seaSearch(g, me, q.from, { max: NAVY.landing.range }) }));
+  const seen: { to: Region; worth: number; from: typeof starts }[] = [];
+  for (const to of foeShores(g, me)) {
+    const from = starts.filter((q) => seaPathTo(q.ways, to));
+    if (!from.length) continue;
+    if (!sight[to.id]) out.dark.push(to.id); else seen.push({ to, worth: pull(g, to, wanted), from });
+  }
+  const rows: { x: GoodShore; m: number }[] = [];
+  for (const s of seen.sort((a, b) => b.worth - a.worth || a.to.id - b.to.id).slice(0, SHORES_LOOKED)) {
+    // (The two strongest forces whose crossing is safe enough, and the better landing of the two.)
+    const ways = s.from.map((q) => ({ q, risk: landingRisk(g, me, seaPathTo(q.ways, s.to)!, s.to) })).filter((w) => w.risk < SHORE_RISK).sort((a, b) => b.q.force - a.q.force || a.risk - b.risk || a.q.from.id - b.q.from.id).slice(0, 2);
+    let best: { x: GoodShore; m: number } | null = null;
+    for (const w of ways) {
+      const go = wave(g, w.q.corps, s.to), x = go.length ? shoreBy(g, go, s.to, told) : null;
+      if (x && x.risk < SHORE_RISK && (!best || merit(x, s.worth) > best.m)) best = { x, m: merit(x, s.worth) };
+    }
+    if (!best) continue;
+    if (best.x.chance < FAIR || best.x.sea === 'shut') out.poor.push(best.x);
+    else if (best.x.after === 'lost') out.strong.push(best.x);
+    else rows.push(best);
+  }
+  out.shores = rows.sort((a, b) => b.m - a.m || a.x.to - b.x.to).map((r) => r.x);
+  return out;
+}
+
+/** One row read again just before it is ordered: the corps of it that still stand there ready; null where nobody can sail now. */
+export function landReady(g: Game, from: number, to: number, told: Told[] = []): GoodShore | null {
+  const me = g.human, a = g.regions[from], b = g.regions[to];
+  if (!me || !a || !b) return null;
+  const go = wave(g, ready(g, me, a), b);
+  return go.length ? shoreBy(g, go, b, told) : null;
+}

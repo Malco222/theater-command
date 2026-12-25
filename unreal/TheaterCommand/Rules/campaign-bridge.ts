@@ -215,8 +215,10 @@ import { storesPage } from './stores-page';
 import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
 import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
+import { landNow, shoreHalf } from './moves-shores';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { movesAct, movesPage, movesRow, type PageHalf } from './moves-page';
+import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -8434,7 +8436,8 @@ function todoRows(s: Game): TodoRow[] {
   // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
   // stands only where it has none.
-  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, moves-sea.ts) Else the corps that only ships can bring there, for a country behind the sea.
+  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
@@ -12185,13 +12188,14 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
 
 /**
  * What the front puts on MOVE THE ARMY, before the reserves and after them: the attacks worth making and the open ground
- * first, since the march up follows what they win; the armies with nothing to do last (moves-attacks.ts, moves-open.ts).
+ * first, since the march up follows what they win, then the shores in reach of his ships; the armies with nothing to do
+ * last (moves-attacks.ts, moves-open.ts, moves-shores.ts).
  */
 function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
-  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket), open = openHalf(s, up, holdOrderOn());
+  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket), open = openHalf(s, up, holdOrderOn()), shores = shoreHalf(s, up);
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
-    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...hits.sections, ...open.sections.filter((x) => !idle(x))], head: [hits.head, open.head].filter(Boolean).join('. ') },
+    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...hits.sections, ...open.sections.filter((x) => !idle(x)), ...shores.sections], head: [hits.head, open.head, shores.head].filter(Boolean).join('. ') },
     { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
   ];
 }
@@ -12653,7 +12657,8 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'strike') {
     // (Release 2, MOVE THE ARMY, moves-attacks.ts.) An attack worth making ordered from its row, or every sure one at one press.
-    const did = humanUp(s) && !onEve(s) ? strike(s, part[1], (x) => struckAt(s, x)) : { ok: false, note: 'It is not your month.' };
+    // (`strike:l<from>.<to>`: a landing from its row, moves-shores.ts, by the order a landing on the map gives.)
+    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : strike(s, part[1], (x) => struckAt(s, x));
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'walkin' || part[0] === 'postidle') {

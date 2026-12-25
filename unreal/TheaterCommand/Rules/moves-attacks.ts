@@ -35,7 +35,7 @@ function whoGoes(s: Game, x: GoodAttack): string {
   return `${go}${against}.${x.guard ? ` ${x.guard === 1 ? 'One stays' : `${x.guard} stay`} behind.` : ''}`;
 }
 /** What he plays for on the map: for a province, the sentence that says so. His campaigns' own places first, then his next aim, then the roads there, the shortest first. */
-function reasons(s: Game): Map<number, string> {
+export function reasons(s: Game): Map<number, string> {
   const out = new Map<number, string>(), roads: { marches: number; next: number; say: string }[] = [], me = s.human!;
   for (const k of GOAL_KEYS) {
     const goal = goalState(s, k) === 'open' ? goalOf(s, me, k) : undefined;

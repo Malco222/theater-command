@@ -80,7 +80,7 @@ export interface GoodAttack {
 }
 
 /** True for a corps he has given no order of his own: only these are put into an attack for him. */
-const unbidden = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c)
+export const unbidden = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c)
   && (marchOf(g, c) < 0 || staffMarch(g, c)) && (!holdsLine(g, c) || g.flags[lullKey(c.id)] >> 1 === c.reg + 1);
 
 /** The enemy's field army in a province as his map gives it, in divisions at full strength: the middle of the staff's band where it is not all identified, and what his agents report there. */
