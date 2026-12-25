@@ -791,9 +791,9 @@ namespace
 				// (only on the works, whose brown is grass again, and where the grass about them is trodden)
 				const int I = static_cast<int>(std::floor(P[0] / F.Cell)), J = static_cast<int>(std::floor(P[1] / F.Cell));
 				bool bWorks = W->Off(P[0], P[1]) < LandTrench::Works::Trod + 1.0;
-				// (the drawn works' edge wanders some metres past the rules' squares)
-				for (int V = -2; V <= 2 && !bWorks; ++V)
-					for (int U = -2; U <= 2 && !bWorks; ++U)
+				// (the drawn works' edge wanders past the rules' squares, by up to three of them where two patches of works meet at a corner)
+				for (int V = -3; V <= 3 && !bWorks; ++V)
+					for (int U = -3; U <= 3 && !bWorks; ++U)
 						if (I + U >= 0 && J + V >= 0 && I + U < F.Cols && J + V < F.Rows)
 						{
 							const int Kind = F.Ground[static_cast<size_t>(J + V) * F.Cols + I + U];
