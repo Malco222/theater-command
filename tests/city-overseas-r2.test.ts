@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { cityThreats, goalThreatWords, goalThreats, seaHelpWords } from '../src/campaign/troubleabroad';
 import { addCorps, allied, atWar, createGame, setWar } from '../src/campaign/game';
-import { closedTo, liftLeft, useLift, whyNotShip } from '../src/campaign/navy';
+import { closedTo, fleetReach, liftLeft, surfaceShips, useLift, whyNotShip } from '../src/campaign/navy';
 import { seaWhat } from '../src/campaign/sea-words';
 import { quietRowClass } from '../src/campaign/quiet';
 import { saveGame } from '../src/campaign/save';
@@ -195,6 +195,27 @@ describe('Manila, every army beside it and the way by sea', () => {
     expect(seaHelpWords(g, 'USA', manila)).toBe('');
   });
 
+  it('offers the strongest help first, and never an island harbour\'s last corps', () => {
+    // (Played on 25 December 2026: the row named Guam, whose only corps stood at 5% of its strength, before San
+    // Francisco's armour at 88%: "by strength, and never a harbour's last corps on an island, would be right".)
+    const g = luzon('Lingayen'), manila = at(g, 'Manila');
+    const ready = (name: string): Corps[] => at(g, name).units.filter((c) => !c.dead && c.nat === 'USA' && whyNotShip(g, c, manila) === null);
+    // Guam's garrison and the Hawaiian Division could each be shipped, and each is its island's only corps: neither is offered.
+    expect([ready('Guam').length, ready('Pearl Harbor').length, ready('San Francisco').length]).toEqual([1, 1, 1]);
+    expect(seaHelpWords(g, 'USA', manila)).toBe('By sea, your ships can bring one corps more this month, from San Francisco.');
+    // A second corps on Oahu frees the stronger of the two, and Oahu's is then the strongest help there is.
+    const second = put(g, 'USA', 'Schofield Brigade (test)', 1, at(g, 'Pearl Harbor'));
+    second.str = 0.2;
+    expect(seaHelpWords(g, 'USA', manila)).toBe('By sea, your ships can bring 2 corps more this month, from Pearl Harbor or San Francisco.');
+    // The order goes by the men of the strongest corps a harbour can send, not by the shortest way.
+    const fourth = at(g, 'San Francisco').units.find((c) => c.nat === 'USA')!;
+    fourth.divs = 4; fourth.str = 1;
+    expect(seaHelpWords(g, 'USA', manila)).toBe('By sea, your ships can bring 2 corps more this month, from San Francisco or Pearl Harbor.');
+    // With a second corps on Guam one of the two may go, and Guam is named last: its corps is the weakest help.
+    put(g, 'USA', 'Guam Battalion (test)', 1, at(g, 'Guam')).str = 0.05;
+    expect(seaHelpWords(g, 'USA', manila)).toBe('By sea, your ships can bring 2 corps more this month, from San Francisco or Pearl Harbor among others.');
+  });
+
   it('with the enemy holding the sea off the city, says which sea and what opens it', () => {
     const g = luzon('Lingayen'), manila = at(g, 'Manila'), z = manila.seas[0];
     const f = g.fleets.find((x) => x.nat === 'JAP' && x.ships.bb > 0)!;
@@ -206,6 +227,11 @@ describe('Manila, every army beside it and the way by sea', () => {
     expect(said.startsWith(`The enemy holds ${seaWhat(g.seas[z].name)}, off Manila: no troops reach it by ship until that sea is opened. `)).toBe(true);
     expect(said).toMatch(/(It opens when the enemy there is less than twice as strong as your ships and aircraft over it: a fleet on patrol in it counts, and will have to fight for it|is strong enough to open it on patrol there)\.$/);
     expect(said).not.toMatch(/undefined|NaN/);
+    // (Played on 25 December 2026: "a fleet on patrol in it counts" is true, and no fleet of America's reached that
+    // sea from its base. Where none does, the row says what would: a fleet based at the city itself.)
+    for (const x of g.fleets) if (x.nat === 'USA' && fleetReach(g, x).includes(z)) { x.ships.bb = 0; x.ships.cv = 0; x.ships.ca = 0; x.ships.dd = 0; }
+    expect(g.fleets.some((x) => x.nat === 'USA' && surfaceShips(x) > 0 && fleetReach(g, x).includes(z))).toBe(false);
+    expect(seaHelpWords(g, 'USA', manila)).toBe(`The enemy holds ${seaWhat(g.seas[z].name)}, off Manila: no troops reach it by ship until that sea is opened. It opens when the enemy there is less than twice as strong as your ships and aircraft over it: none of your fleets reaches it from its base, and one based at Manila would.`);
   });
 
   it('names an ally\'s corps next door', () => {

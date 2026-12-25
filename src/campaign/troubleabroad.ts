@@ -15,13 +15,13 @@ import { armyCard } from './armies';
 import { aAn } from './articles';
 import { enemyWords, helpTo } from './danger';
 import { abroad } from './exile';
-import { allied, atWar, placeName, theName } from './game';
+import { allied, atWar, men, placeName, theName } from './game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { armyOf } from './joint';
 import { fleetToHold, foesFound, seaHold } from './lanesea';
-import { NAVY, atSea, closedTo, fleetName, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
+import { NAVY, atSea, closedTo, fleetName, fleetReach, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { openRoadTo, type OpenRoad } from './seat';
 import { besieged, besiegerOf, fieldCtrl } from './siege';
@@ -301,8 +301,12 @@ export function seaHelpWords(g: Game, nat: string, r: Region): string {
     if (shut) {
       // (the sea off it that takes the least to open)
       const z = [...r.seas].sort((a, b) => seaHold(g, a, nat).foe - seaHold(g, b, nat).foe)[0], sea = seaWhat(g.seas[z].name);
-      const f = foesFound(g, z, nat).whole ? fleetToHold(g, nat, z, seaHold(g, z, nat)) : null;
-      return `The enemy holds ${sea}, off ${town}: no troops reach it by ship until that sea is opened. ${f ? `${fleetName(f).replace(/^t/, 'T')} at ${placeName(f.port)} is strong enough to open it on patrol there` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it: a fleet on patrol in it counts, and will have to fight for it`}.`;
+      const f = foesFound(g, z, nat).whole ? fleetToHold(g, nat, z, seaHold(g, z, nat))?.fleet ?? null : null;
+      // (Played on 25 December 2026, America, Manila: "a fleet on patrol in it counts" is true, "but no fleet of
+      // America's reaches the Luzon Sea from Pearl Harbor. What opens it is moving a fleet's base to Manila, which the
+      // game allows while the sea is closed". Where none of his fleets reaches that sea from its base, that is said.)
+      const reaches = g.fleets.some((x) => x.nat === nat && surfaceShips(x) > 0 && !inPassage(x) && fleetReach(g, x).includes(z));
+      return `The enemy holds ${sea}, off ${town}: no troops reach it by ship until that sea is opened. ${f ? `${fleetName(f).replace(/^t/, 'T')} at ${placeName(f.port)} is strong enough to open it on patrol there` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it: ${reaches ? 'a fleet on patrol in it counts, and will have to fight for it' : `none of your fleets reaches it from its base, and one based at ${town} would`}`}.`;
     }
     const ports = new Map<number, Corps[]>();
     for (const c of g.corps) {
@@ -312,18 +316,23 @@ export function seaHelpWords(g: Game, nat: string, r: Region): string {
       if (cs) cs.push(c); else ports.set(p.id, [c]);
     }
     let far = false, between = false;
-    const from: { name: string; n: number; seas: number }[] = [];
+    const from: { name: string; n: number; seas: number; best: number }[] = [];
     for (const [id, cs] of ports) {
       const p = g.regions[id], way = sailWay(g, nat, p, r);
       if (!way) { if (seasBetween(g, nat, p, r)) far = true; else between = true; continue; }
       // (asked as if shipping were left, which is counted once for them all below)
-      const n = cs.filter((c) => whyNotQuay(g, c, r, true) === null).length;
-      if (n) from.push({ name: placeName(p.name), n, seas: way.length });
+      let can = cs.filter((c) => whyNotQuay(g, c, r, true) === null).sort((a, b) => men(b) - men(a) || a.id - b.id);
+      // (Played on 25 December 2026: the row named Guam, whose corps "is the island's only corps, at 5% strength",
+      // before San Francisco's armour at 88%. An island keeps its last corps: the weakest there is not offered.)
+      const holds = islandOf(g, p) ? [...p.units, ...(p.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length : Infinity;
+      if (can.length >= holds) can = can.slice(0, Math.max(0, holds - 1));
+      if (can.length) from.push({ name: placeName(p.name), n: can.length, seas: way.length, best: men(can[0]) });
     }
     const could = from.reduce((n, x) => n + x.n, 0);
     if (could && lift < 1) return `All your shipping is in use this month, so no more comes by sea.`;
     if (could) {
-      from.sort((a, b) => a.seas - b.seas || b.n - a.n);
+      // (the harbours whose strongest corps has the most men first, then the shortest way: the same playtest)
+      from.sort((a, b) => b.best - a.best || a.seas - b.seas || b.n - a.n);
       const n = Math.min(could, lift), names = from.slice(0, 2).map((x) => x.name);
       return `By sea, your ships can bring ${corpsWord(n)} more this month, from ${listed(names, 'or')}${from.length > 2 ? ' among others' : ''}.`;
     }
