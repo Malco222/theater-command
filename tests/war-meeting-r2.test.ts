@@ -167,6 +167,18 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(M.mineTo(g, to)).toEqual([0, 1]);
     expect(told(g, 'You broke your word to France')).toBe(1);
   }, 60_000);
+  it('the amounts on offer fit what a country can send, a small one too', () => {
+    const g = war(true);
+    for (const nat of ['UK', ...M.alliesOf(g)]) for (const good of ['pp', 'oil', 'sup'] as M.Good[]) {
+      const A = M.amounts(g, nat, good), most = M.canSend(g, nat, good);
+      expect(A.length, `${nat} ${good}`).toBeLessThanOrEqual(3);
+      expect([...A].sort((a, b) => a - b)).toEqual(A);
+      if (most >= 1) expect(A.length, `${nat} ${good}`).toBeGreaterThan(0);
+      for (const a of A) expect(a).toBeLessThanOrEqual(most + 1e-6);
+    }
+    // (The first amount the message shows is one it can spare.)
+    for (const nat of M.alliesOf(g)) { const v = (tableAct(g, `table:word:${nat}`, true), tableAct(g, 'table:ask:goods', true)); if (v.much.length) expect(v.much.filter((b) => b.on)).toHaveLength(1); expect(v.wire?.text ?? '').not.toMatch(/I can spare/); }
+  });
   it('goods promised are sent each month, and paid later means once the attack is made', () => {
     const g = war(true, true), B = M.council(g);
     g.nations.UK.pp = 100;

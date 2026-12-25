@@ -250,12 +250,18 @@ function settleDraft(g: Game): void {
   if (!D.ask) D.ask = ASKS.find((a) => canAsk(g, a.id) === null)?.id ?? 'goods';
   if (!M.monthsFor(g, D.nat).includes(D.by)) D.by = M.soonest(g, D.nat);
   if (D.ask === 'busy') { const F = M.busyFoes(g, D.nat); if (!F.includes(D.foe)) D.foe = F[0] ?? ''; }
+  if (D.ask === 'goods') {
+    // (What it has, and about half of what it can spare: a first answer is no refusal for want of it.)
+    if (!M.amounts(g, D.nat, D.good).length) D.good = GOODS.find((x) => M.amounts(g, D.nat, x.good).length)?.good ?? D.good;
+    const A = M.amounts(g, D.nat, D.good);
+    if (A.length && !A.includes(D.amt)) D.amt = A[Math.floor((A.length - 1) / 2)];
+  }
   if ((D.ask === 'strike' || D.ask === 'hold' || D.ask === 'lend') && D.at < 0) D.at = M.placesFor(g, D.nat, D.ask, 1)[0] ?? -1;
   if ((D.ask === 'hold' || D.ask === 'lend') && D.at >= 0) { const most = M.mostAt(g, D.nat, D.at, D.ask); if (most > 0) D.n = Math.max(1, Math.min(D.n, most)); }
 }
 function canAsk(g: Game, ask: Ask): string | null {
   if (ask === 'busy') return M.busyFoes(g, D.nat).length ? null : `No army of ${nm(g, D.nat)} stands against an enemy of yours on a front of its own.`;
-  if (ask === 'goods') return GOODS.some((x) => M.canSend(g, D.nat, x.good) >= 5) ? null : `${nm(g, D.nat, true)} has nothing to spare.`;
+  if (ask === 'goods') return GOODS.some((x) => M.amounts(g, D.nat, x.good).length) ? null : `${nm(g, D.nat, true)} has nothing to spare.`;
   return M.placesFor(g, D.nat, ask, 1).length ? null : ask === 'strike' ? `No enemy place lies within reach of an army of ${nm(g, D.nat)}.` : `No army of ${nm(g, D.nat)} stands near a front of yours.`;
 }
 
@@ -273,8 +279,8 @@ function message(g: Game, v: TableView): void {
   if (D.ask === 'busy') { v.whereHead = 'WHOM'; v.where = M.busyFoes(g, nat).slice(0, 4).map((e) => btn(cap(bare(g, e)), `table:foe:${e}`, `It attacks ${nm(g, e)} where its own staff thinks best.`, true, e === D.foe)); }
   else if (D.ask === 'goods') {
     v.whereHead = 'WHAT';
-    v.where = GOODS.map((x) => { const most = M.canSend(g, nat, x.good); return btn(x.label, `table:good:${x.good}`, most >= 5 ? '' : `${nm(g, nat, true)} has none to spare.`, most >= 5, x.good === D.good); });
-    v.much = [5, 10, 20].map((n) => btn(M.goodsWords(D.good, n), `table:amt:${n}`, `A month, for ${M.MEETING.goods.months} months.`, n <= M.canSend(g, nat, D.good), n === D.amt));
+    v.where = GOODS.map((x) => { const some = M.amounts(g, nat, x.good).length > 0; return btn(x.label, `table:good:${x.good}`, some ? '' : `${nm(g, nat, true)} has none to spare.`, some, x.good === D.good); });
+    v.much = M.amounts(g, nat, D.good).map((n) => btn(M.goodsWords(D.good, n), `table:amt:${n}`, `A month, for ${M.MEETING.goods.months} months.`, true, n === D.amt));
   } else {
     v.whereHead = 'WHERE';
     const near = M.placesFor(g, nat, D.ask as Ask, 4);

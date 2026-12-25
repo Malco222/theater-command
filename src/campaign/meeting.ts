@@ -263,6 +263,11 @@ export function canSend(g: Game, nat: string, good: Good): number {
   const b = stores(g, nat)![good];
   return Math.max(0, Math.min(b.stock, b.net + Math.max(0, b.stock - 3 * needOf(g, nat, good)) / 6));
 }
+/** Up to three round amounts that fit what a country can send, the smallest first: about a quarter of it, half, and nearly all. */
+export function amounts(g: Game, nat: string, good: Good): number[] {
+  const most = canSend(g, nat, good), nice = (x: number): number => [40, 30, 20, 15, 10, 8, 5, 4, 3, 2, 1].find((n) => n <= x + 1e-6) ?? 0;
+  return [...new Set([nice(most / 4), nice(most / 2), nice(most)])].filter((n) => n > 0);
+}
 /** How badly a country wants a good, 0 to 1. */
 function thirst(g: Game, nat: string, good: Good): number {
   if (good === 'pp') return clamp(1.1 - g.nations[nat].pp / Math.max(1, income(g, nat) * 2), 0.45, 1);
@@ -438,7 +443,7 @@ export function sweeteners(g: Game, nat: string, asks: PledgeTerm[], offers: Ple
     // (Nobody sends money to be sent money.)
     if (asks.some((x) => x.good === good)) continue;
     const most = canSend(g, me, good);
-    for (const amt of [5, 10, 20]) if (amt <= most) add({ kind: 'goods', good, amt, months: M.goods.months }, (amt / Math.max(1, most)) * 2 + 0.4);
+    for (const amt of amounts(g, me, good)) add({ kind: 'goods', good, amt, months: M.goods.months }, (amt / Math.max(1, most)) * 2 + 0.4);
   }
   const mine = offers.find((x) => x.kind === 'strike' && !x.next);
   // (Ground of the enemy's, or its own: land of a friend that both of them came to free is not his to give.)
@@ -795,7 +800,7 @@ function put(g: Game, l: AllyLetter): void {
 function wantsOfYou(g: Game, nat: string): PledgeTerm[] {
   const me = g.human!, out: { x: PledgeTerm; v: number }[] = [];
   for (const good of ['pp', 'oil', 'sup'] as Good[]) {
-    const most = canSend(g, me, good), amt = [10, 5].find((a) => a <= most);
+    const most = canSend(g, me, good), amt = [10, 5, 3, 2, 1].find((a) => a <= most);
     if (!amt || tradeRoute(g, me, nat).way === 'none') continue;
     const x: PledgeTerm = { kind: 'goods', good, amt, months: M.goods.months };
     out.push({ x, v: offered(g, nat, x).v });
