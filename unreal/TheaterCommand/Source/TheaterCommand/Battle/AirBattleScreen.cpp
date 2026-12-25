@@ -652,6 +652,8 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 
 	// ---- The field's top left: the clock's tag, the kicker, the aim slip, the near line; each on a plate or slip so
 	// that it reads over any sky. ----
+	// (the plainer screen has the aim, the countdown and how it stands on one plate under the bar instead)
+	const FSlateRect Stands = bClear && !S.bCard ? PaintStanding(Geometry, OutDrawElements, LayerId, S) : FSlateRect();
 	double Y = BarH + 12.0;
 	double PanelRight = 22.0;
 	if (!S.ClockTag.empty() && !(bClear && S.bOver)) // (the last are home: nothing runs fast any more)
@@ -661,8 +663,16 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		{
 			Tag = TEXT("FAST FORWARD ") + Tag.RightChop(4); // (the clock's own fast run: in words, for the pace's button says x1)
 		}
-		PanelRight = FMath::Max(PanelRight, OnPlate(Tag, 22.0, Y, Typed(10.0f, true, 30), BrightBrass, 19.0, 2));
-		Y += 22.0;
+		const FSlateFontInfo TagFace = Typed(10.0f, true, 30);
+		// (beside the plate in the middle: on two lines where it would run into it)
+		const double Beside = Stands.Left - 8.0 - 22.0;
+		const TArray<FString> TagLines = bClear && Beside > 120.0 && WideOf(Tag, TagFace) + 6.0 > Beside ? Wrap(Tag, TagFace, Beside - 6.0) : TArray<FString>{ Tag };
+		for (const FString& Each : TagLines)
+		{
+			PanelRight = FMath::Max(PanelRight, OnPlate(Each, 22.0, Y, TagFace, BrightBrass, 19.0, 2));
+			Y += 19.0;
+		}
+		Y += 3.0;
 	}
 	// (release 2, the Battle rules card's "Countdown to the target", row flyRaidClock: AirDesk::RaidClock's line, "OVER THE
 	// TARGET IN 4:12", "BOMBS AWAY", "LEAVING THE TARGET AREA IN 1:05", a size up from the clock's tag; empty with the
@@ -677,8 +687,6 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		PanelRight = FMath::Max(PanelRight, OnPlate(Wide(W.Kicker), 22.0, Y, SmallCaps(), Muted, 17.0, 2));
 		Y += 20.0;
 	}
-	// (the plainer screen has the aim, the countdown and how it stands on one plate under the bar instead)
-	const FSlateRect Stands = bClear && !S.bCard ? PaintStanding(Geometry, OutDrawElements, LayerId, S) : FSlateRect();
 	if (!bClear)
 	{
 		// THE AIM (b397): what the raid is for, how it stands, the aircraft lost; on a slip of paper as wide as its
@@ -1094,6 +1102,28 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 						Shift(Steps[BestWay][0], Steps[BestWay][1]);
 					}
 				}
+			}
+			auto Covers = [&Kept, Margin](const FTagRect& One) { return Kept.ContainsByPredicate([&One, Margin](const FTagRect& Keep) { return One.Touches(Keep, Margin - 0.5); }); };
+			if (bClear && Covers(Box))
+			{
+				// (pushed from one kept place onto the next: the nearest spot beside any of them that is clear of all)
+				double Nearest = 1e18;
+				FTagRect Best = Box;
+				for (const FTagRect& Keep : Kept)
+				{
+					const double Steps[4][2] = { { 0.0, Keep.B + Margin - Box.T }, { 0.0, Keep.T - Margin - Box.B }, { Keep.R + Margin - Box.L, 0.0 }, { Keep.L - Margin - Box.R, 0.0 } };
+					for (const double (&Step)[2] : Steps)
+					{
+						const FTagRect Tried{ Box.L + Step[0], Box.T + Step[1], Box.R + Step[0], Box.B + Step[1] };
+						const double Far = FMath::Abs(Step[0]) + FMath::Abs(Step[1]);
+						if (Far < Nearest && Tried.L >= 4.0 && Tried.R <= Size.X - 4.0 && Tried.T >= FieldT && Tried.B <= FieldB && !Covers(Tried))
+						{
+							Nearest = Far;
+							Best = Tried;
+						}
+					}
+				}
+				Box = Best;
 			}
 			Block.bMoved = FMath::Abs((Box.L + Box.R) * 0.5 - Head.At.X) > 1.0 || FMath::Abs(Box.B - Head.At.Y) > 1.0;
 			Block.Box = Box;
@@ -2206,12 +2236,6 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		Ring(S.Board.FlakR * M.Scale, Alarm * FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), 1.0f);
 	}
 	Ring(S.Board.TargetR * M.Scale, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.2f);
-	{
-		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
-		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 40.0);
-		const double Wd = Pen.WideOf(Place, PlaceFace);
-		Pen.Write(Place, FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd), M.Y + M.H - 16.0, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
-	}
 	// Where he looks.
 	double EyeX = 0.0, EyeY = 0.0, Way = 0.0;
 	if (Battle.IsValid() && Battle->EyeOnBoard(EyeX, EyeY, Way))
@@ -2306,6 +2330,20 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 			Pen.Aircraft(One.Tag->bFighter, X + 1.0, Y + 1.0, 11.0, Cream, 15);
 		}
 		Buttons.Add({ FSlateRect(static_cast<float>(X - 1.0), static_cast<float>(Y - 1.0), static_cast<float>(X + 14.0), static_cast<float>(Y + 14.0)), FString::Printf(TEXT("group:%d"), One.Tag->Id) });
+	}
+	{
+		// The target's name at the map's foot, or at its top (left of the map's own key) where a squadron's mark stands on it.
+		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
+		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 40.0);
+		const double Wd = Pen.WideOf(Place, PlaceFace);
+		const double X = FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd), Foot = M.Y + M.H - 16.0, Top = M.Y + 4.0;
+		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
+		auto Under = [&Marks, Wd](double From, double Y)
+		{
+			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 6.0 && One.At.Y < Y + 19.0; });
+		};
+		const bool bTop = Under(X, Foot) && !Under(TopX, Top);
+		Pen.Write(Place, bTop ? TopX : X, bTop ? Top : Foot, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
 	}
 	// Folded away with M.
 	const FSlateFontInfo KeyFace = FAirPens::KeyFace();
