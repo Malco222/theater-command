@@ -246,8 +246,27 @@ describe('one row a place and kind in the air and at sea', () => {
   it('a raid on the factories and a raid on the rail yard stay two rows', () => {
     const g = game(), mark = monthMark(g, ME), city = works(g);
     air(g, city, {});
-    air(g, city, { mission: 'line' });
+    air(g, city, { mission: 'bomb', result: `The railway through ${city.name} is cut: no train runs until engineers relay it.` });
     expect(at(card(g, mark), city)).toHaveLength(2);
+  });
+  it('a raid is told as what it went for: the railway, the airfield, the fieldworks (25 December 2026)', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b, c, d] = fields(g).filter((r) => r.name !== 'Ruhr');
+    air(g, a, { attNat: ME, defNat: 'POL', mission: 'bomb', result: `The railway through ${a.name} is cut: no train runs until engineers relay it.` });
+    air(g, b, { attNat: ME, defNat: 'POL', mission: 'bomb', result: `The bombs fell on the rail yards of ${b.name}, but the line still runs.` });
+    air(g, c, { attNat: ME, defNat: 'POL', mission: 'airfield', result: 'The airfield is out of use.' });
+    air(g, d, { mission: 'line', attNat: 'POL', defNat: ME, result: 'The bombing took a month off the fieldworks.' });
+    const month = card(g, mark), say = (r: Region): string[] => order(month).filter((x) => x.region === r.id).map((x) => `${x.picture} | ${x.head} | ${x.line}`);
+    expect(say(a)[0]).toMatch(/^rail-yard \| .+ rail yard is bombed \| [\d,]+ bombers cut the railway there\.$/);
+    expect(say(b)[0]).toMatch(/^rail-yard \| .+ rail yard is bombed \| [\d,]+ bombers bombed the rail yard\. The line still runs\.$/);
+    expect(say(c)[0]).toMatch(new RegExp(`^airfield \\| The airfield at ${c.name} is bombed \\| [\\d,]+ bombers hit the airfield there\\.$`));
+    expect(say(d)).toEqual([`fieldworks | The fieldworks at ${d.name} are bombed | Their bombers broke up the fieldworks there.`]);
+  });
+  it('raids on troops at three places or more are one row too', () => {
+    const g = game(), mark = monthMark(g, ME), [a, ...rest] = fields(g).filter((r) => r.name !== 'Ruhr');
+    land(g, a, { attLost: 40000, defLost: 60000 });
+    rest.slice(0, 3).forEach((r, i) => air(g, r, { mission: 'ground', attLost: 9 - i }));
+    const rows = order(card(g, mark)).filter((r) => r.sign === 'bmr');
+    expect(rows.map((r) => [r.place, r.line])).toEqual([['Three provinces', `Their bombers struck the troops in ${rest[0].name}, ${rest[1].name} and ${rest[2].name}.`]]);
   });
   it('two submarines sunk in one sea by two countries are one row of two', () => {
     const g = game(), mark = monthMark(g, ME);

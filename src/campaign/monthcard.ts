@@ -1348,9 +1348,17 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       // them, one form for a harbour everywhere: "The harbour of the Cotentin", "The raid on the Ruhr fails"; off, as
       // shipped. The UI director, 26 Nov 2026 21:26Z, 4. A town and a rail yard take the article too, "The raid on the
       // Azores fails", "The Canary Islands rail yard" (27 Nov 01:41Z, 7). A fleet and shipping are as they were.
-      // A raid on an airfield has no row of its own: it is drawn as a factories row, so its place is named the same way.)
+      // (A Soviet war of 25 December 2026, read beside what the air staff said of the same month: a raid on the airfield at
+      // Bryansk was told as "250 bombers hit its factories", one that broke up fieldworks as "cut the railway there" at a
+      // rail yard, and a raid on a province with no factory, which goes for its railway, as one on its factories. Each is
+      // now told as what it was: the airfield, the fieldworks, and the rail yard with the line cut or still running.)
+      const field = `airfield at ${placeName(r.place)}`, works = `fieldworks at ${placeName(r.place)}`;
+      const rails = (r.mission === 'bomb' || r.mission === 'night') && (/^The (?:railway through|bombs fell on the rail yards of) /.test(r.result) || (r.region >= 0 && g.regions[r.region]?.fac === 0 && /^No bombers /.test(r.result)));
+      const cut = /^The railway through .+ is cut/.test(r.result);
       const [pic, place, hit, miss]: [CardPicture, string, string, string] =
-        r.mission === 'line' ? ['rail-yard', `${theAt(town)} rail yard`, `${what} cut the railway there.`, 'The bombs fell wide. The line still runs.']
+        rails ? ['rail-yard', `${theAt(town)} rail yard`, cut ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, 'The bombs fell wide. The line still runs.']
+        : r.mission === 'line' ? ['fieldworks', placeName(r.place, true), `${what} broke up the fieldworks there.`, 'The raid on the fieldworks was beaten off.']
+        : r.mission === 'airfield' ? ['airfield', placeName(r.place, true), `${what} hit the airfield there.`, 'The raid on the airfield was beaten off.']
         : r.mission === 'harbour' ? ['harbour', named ? cap(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbour`, `${what} struck the ships in harbour.`, 'The raid on the harbour was beaten off.']
         : r.mission === 'fleet' ? ['fleet', cap(the(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, 'The strike on the fleet was beaten off.']
         : r.mission === 'strike' ? ['fleet', cap(r.place.replace(/^the /, 'The ')), `${what} struck the shipping there.`, 'The strike on the shipping was beaten off.']
@@ -1366,7 +1374,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       if (att && r.won && bombers > 0 && down / bombers > AIRWAR.ai.raids.loss) row.line += ` The price was high: ${num(down)} of them did not come back.`;
       const low = place.replace(/^The /, 'the ');
       // The same place inside a sentence. A name that carries its own "The" keeps it: "The raid on The Pas fails".
-      const said = !named ? place : pic === 'harbour' ? harbourOf(placeName(r.place)) : pic === 'troops' || pic === 'factories' ? placeName(r.place)
+      const said = pic === 'fieldworks' || pic === 'airfield' ? placeName(r.place) : !named ? place : pic === 'harbour' ? harbourOf(placeName(r.place)) : pic === 'troops' || pic === 'factories' ? placeName(r.place)
         : pic === 'rail-yard' ? `${placeName(town)} rail yard` : pic === 'town' ? placeName(town) : place;
       // The verb goes with the place where the place is what was bombed: "The Midlands are bombed". A harbour or a rail
       // yard is one thing, whatever its place: "The harbour of the Midlands is bombed".
@@ -1376,6 +1384,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       const shipAt = g.seas[r.zone] ? seaWhere(g.seas[r.zone].name) : `in ${low}`;
       row.head = r.mission === 'fleet' || r.mission === 'strike'
         ? (r.won ? `${r.mission === 'fleet' ? place : `Shipping ${shipAt}`} is struck from the air` : att ? `The strike on ${r.mission === 'fleet' ? low : `shipping ${shipAt}`} fails` : `The strike on ${r.mission === 'fleet' ? low : `shipping ${shipAt}`} is beaten off`)
+        : pic === 'fieldworks' || pic === 'airfield' ? (r.won ? `The ${pic === 'airfield' ? field : works} ${pic === 'airfield' ? 'is' : 'are'} bombed` : `The raid on the ${pic === 'airfield' ? field : works} ${att ? 'fails' : 'is beaten off'}`)
         : r.won ? `${place} ${is} bombed` : att ? `The raid on ${said} fails` : `${place} ${beats} off the raid`;
       // (The Pacific playtest, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
       if (!r.won && shipsHit && shipCount(shipsHit)) row.head = att ? row.head.replace(/ fails$/, ' falls short') : row.head.replace(/ is beaten off$/, ' is beaten off at a price');
@@ -1387,7 +1396,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : ourLost ? [{ n: num(ourLost), label: ourLost === 1 ? 'fighter lost' : 'fighters lost' }] : [];
     row.facts = [{ n: num(flown), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ourLost), label: 'lost' }, { n: num(theirLost), label: 'of theirs shot down' }];
     // (What his bombers did, or theirs, as the row of several raids says it below: the line's own words without the number that came.)
-    const did = sky ? '' : r.mission === 'line' ? 'cut the railway there' : r.mission === 'harbour' ? 'struck the ships in harbour' : r.mission === 'fleet' ? 'struck the fleet at sea' : r.mission === 'strike' ? 'struck the shipping there'
+    const did = sky ? '' : row.picture === 'rail-yard' ? (/ cut the railway /.test(row.line) ? 'cut the railway there' : 'bombed the rail yard there') : r.mission === 'line' ? 'broke up the fieldworks there' : r.mission === 'airfield' ? 'hit the airfield there' : r.mission === 'harbour' ? 'struck the ships in harbour' : r.mission === 'fleet' ? 'struck the fleet at sea' : r.mission === 'strike' ? 'struck the shipping there'
       : r.mission === 'ground' ? 'struck the troops there' : r.mission === 'town' ? 'broke down its defences' : 'hit its factories';
     raidDated(row, r);
     ranked.push({ row, sub: 0, weight: (flown / 20 + ourLost + theirLost) * PLANE_MEN + (shipsHit ? shipsWeight(shipsHit) : 0), great: !!shipsHit && greatShips(shipsHit),
@@ -2009,17 +2018,21 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // lead. What his own bombers did stays a row a target where he ordered each; where his air staff flies them he ordered
   // none, and they are one row too (another German war of that day: his staff's raids on London, Yorkshire, Lancashire
   // and the Midlands took up to five of the seven rows in eleven months of fifteen).
-  for (const att of [false, true]) {
+  // The raids on troops, airfields and fieldworks go by the same rule: a Soviet card of June 1942 had five rows of each
+  // of the first two, one of December 1941 four of the last.
+  for (const att of [false, true]) for (const [on, did] of [['factories', 'hit factories in'], ['troops', 'struck the troops in'], ['airfield', 'hit the airfields at'], ['fieldworks', 'broke up the fieldworks at']] as const) {
     if (att && !staffRuns(g, me, 'air')) continue;
-    const bombed = ranked.filter((x) => x.flew && x.flew.att === att && x.row.picture === 'factories' && x.row !== card.lead);
+    const bombed = ranked.filter((x) => x.flew?.what && x.flew.att === att && x.row.picture === on && x.row !== card.lead);
     if (bombed.length < RAIDED_ROWS) continue;
     const hit = bombed.filter((x) => x.flew!.hit), off = bombed.filter((x) => !x.flew!.hit), keep = hit[0] ?? bombed[0], row = keep.row;
     const at = (xs: Ranked[], most: number): string => { const names = xs.map((x) => placeName(x.flew!.report.place)); return names.length > most ? `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more` : listOf(names); };
     const sum = (of: (f: NonNullable<Ranked['flew']>) => number): number => bombed.reduce((t, x) => t + of(x.flew!), 0);
     const theirs = sum((f) => f.theirs), ours = sum((f) => f.ours), whose = att ? 'Your' : 'Their', plane = bombed.every((x) => x.flew!.report.att.every((u) => !u.lostFtr)) ? 'bomber' : 'aircraft';
-    row.head = hit.length ? `${att ? 'Your bombers' : 'Bombers'} hit factories in ${at(hit, 4)}` : `${att ? 'Your' : 'The'} bombers are beaten off over ${at(off, 4)}`;
-    row.place = `${count(bombed.length)} ${card.lead?.picture === 'factories' && card.lead.tone === (att ? 'good' : 'bad') ? 'more ' : ''}provinces`;
-    row.line = hit.length ? `${whose} bombers hit factories in ${at(hit, 4)}${hit.every((x) => x.flew!.report.mission === 'night') ? ' by night' : ''}.${off.length ? ` They were beaten off over ${at(off, 3)}.` : ''}` : `${att ? 'Your' : 'The'} bombers were beaten off over ${at(off, 4)}.`;
+    // (Raids that all fell in the new month's first days say so together, as each did on a row of its own.)
+    const months = new Set(hit.map((x) => / as (\w+) opened\.(?: |$)/.exec(x.row.line)?.[1])), opened = months.size === 1 && !months.has(undefined) ? ` as ${[...months][0]} opened` : '';
+    row.head = hit.length ? `${att ? 'Your bombers' : 'Bombers'} ${did} ${at(hit, 4)}` : `${att ? 'Your' : 'The'} bombers are beaten off over ${at(off, 4)}`;
+    row.place = `${count(bombed.length)} ${card.lead?.kind === 'AIR RAID' && card.lead.picture === on && card.lead.tone === (att ? 'good' : 'bad') ? 'more ' : ''}provinces`;
+    row.line = hit.length ? `${whose} bombers ${did} ${at(hit, 4)}${hit.every((x) => x.flew!.report.mission === 'night') ? ' by night' : ''}${opened}.${off.length ? ` They were beaten off over ${at(off, 3)}.` : ''}` : `${att ? 'Your' : 'The'} bombers were beaten off over ${at(off, 4)}.`;
     // (The price of his own raids is said as on a row of one raid, and what they shot down where they lost nobody.)
     const down = sum((f) => f.down), sent = sum((f) => f.bmr), shot = { n: num(theirs), label: 'shot down' };
     if (att && sent > 0 && down / sent > AIRWAR.ai.raids.loss) row.line += ` The price was high: ${num(down)} bombers did not come back.`;
