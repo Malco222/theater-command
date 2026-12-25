@@ -235,6 +235,20 @@ describe('a fleet sent into harbour from the OIL page', () => {
     for (const n of sent) expect(row.tip, n).not.toContain(`the ${n} at`);
   });
 
+  it('a fleet the admirals last sailed in May has waited since June, whatever its log says', () => {
+    const g = game(), f = g.fleets.find((x) => x.name === 'Mobile Fleet')!;
+    // (its voyage log has it in harbour at Guam every month since December 1942; the admirals' last order to it is of May 1943)
+    expect(f.voyage!.filter((v) => v.t >= 40).every((v) => v.s === 'port' && v.p === 'Guam')).toBe(true);
+    expect(f.why![0]).toBe(g.turn - 3);
+    const w = fleetsWaiting(g, 'JAP', () => 9).find((x) => x.fleet.id === f.id)!;
+    expect([w.months, w.since]).toEqual([2, g.turn - 2]);
+    TC().load(scene); TC().r2Ship(SHIP);
+    expect(list().find((r) => /AWAIT YOUR ORDER/.test(r.t))!.tip).not.toContain('since December 1942');
+    // with no word of the admirals' orders kept, the log is all there is, as before
+    delete f.why;
+    expect(fleetsWaiting(g, 'JAP', () => 9).find((x) => x.fleet.id === f.id)!.months).toBe(8);
+  });
+
   it('the page\'s own order marks it', () => {
     TC().load(gunzipSync(readFileSync(new URL('../unreal/TheaterCommand/Tools/pacific_run/saves/jap-1943-04-oil-is-short.json.gz', import.meta.url))).toString());
     TC().r2Ship(SHIP);

@@ -59,8 +59,17 @@ function inHarbourSince(g: Game, f: Fleet): number | null {
   if (log[i]?.t === g.turn) i--;
   if (!voyageOn(g) || log[i]?.t !== t) return null;
   for (; i >= 0 && log[i].t === t && log[i].s === 'port' && log[i].p === f.port; i--, t--) since = t;
-  return Math.max(since ?? g.turn, ...[f.shelled, f.attacked, f.mined].map((x) => (x ?? -1) + 1));
+  return Math.max(since ?? g.turn, handedSince(f), ...[f.shelled, f.attacked, f.mined].map((x) => (x ?? -1) + 1));
 }
+
+/**
+ * The first month a fleet can have waited for him: the month after his admirals last ordered it (fleetwhy.ts writes
+ * the month, where that is switched on; 0 where it is not known). A fleet they sailed and brought in again inside one
+ * month lies in harbour in every line of its voyage log, and it was not waiting for him then (the Pacific playtest of
+ * 25 December 2026: "the Mobile Fleet at Guam (since December 1942, six months)", which the admirals had sailed in
+ * April and brought in during May 1943).
+ */
+const handedSince = (f: Fleet): number => (f.why?.[0] ?? -1) + 1;
 
 /** His idle fleets whose months the voyage log does not tell: the bridge counts those itself, month by month, as it counts the list's standing jobs. */
 export const fleetsUncounted = (g: Game, nat: string): number[] => g.fleets.filter((f) => idles(g, nat, f) && inHarbourSince(g, f) === null).map((f) => f.id);
@@ -75,7 +84,7 @@ export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => num
   const out: FleetWaiting[] = [];
   for (const f of g.fleets) {
     if (!idles(g, nat, f) || spared?.(f)) continue;
-    const since = inHarbourSince(g, f), months = since === null ? counted(f.id) : g.turn - since;
+    const since = inHarbourSince(g, f), months = since === null ? Math.min(counted(f.id), g.turn - handedSince(f)) : g.turn - since;
     if (months < FLEET_WAITS) continue;
     const reach = new Set(fleetReach(g, f));
     const foe = g.fleets.find((x) => reach.has(x.zone) && atSea(x) && surfaceShips(x) > 0 && atWar(g, x.nat, nat) && fleetKnown(g, x, nat) !== 'none');
