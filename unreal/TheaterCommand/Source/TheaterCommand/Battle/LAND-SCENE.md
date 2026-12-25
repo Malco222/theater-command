@@ -1202,6 +1202,41 @@ July's gold whatever the month, so in June they were orange on a green field.
 - Only the small growth round the camera changes, which is laid as the camera moves; the ground itself (the ground test's
   digest at Vinnitsa) is the same with the word and without it. Off, both places take the old path word for word.
 
+## Beet that stands in its rows (`beetrows`, ON as a repair)
+
+Watched through the film camera, Normandy had rows of pale dashes on grass. They were a beet field without a beet: the
+ground's picture (`T_LandRows`, `fieldrows`) drew the rows of a planted crop, and the small growth strewn on it was the
+same tufts of grass as on a meadow. Without `fieldrows` there was only a green field with tufts.
+
+- **The plants stand on the very rows the ground draws.** `Impl::BeetPieces` lays metres of row across a clutter square:
+  37 rows to 24 m, their middles half a row in, turned by the field's angle **as the fields' map keeps it** (256 steps of
+  half a turn, `WayByte`), or the plants would walk off the picture's rows across a wide field. The test asks each plant
+  for its row.
+- `Base::Beet` is a metre of row: three beets, four broad outer leaves lying over and three standing in the heart, 471
+  triangles, no farther level, drawn to 46 m. A leaf's underside is lit from above, as light comes through it; lit as a
+  thing's underside it was black.
+- None within 1.3 m of the field's edge, one in thirty missing, fewer where vehicles, men or a gate's traffic went;
+  between the rows a small weed here and there.
+- **The ground under them** is a lie of its own (`Lies::Beet`, 7): near the camera hoed soil between leaves' shade,
+  from 34 m on the leaves' green closing over it, so that the field keeps its colour where the plants end. From high up
+  the rows stay open.
+- Which fields: the bocage's roots; the farmland's (`LandFarm::IsBeet`, June to September), in strips too (`BeetAt`).
+  Never under snow. A city forwards both to its country.
+- With it came `Lies::Mown` (6), part of `fieldrows`: a meadow cut some weeks ago shows a breath of its swaths, not the
+  stripes of fresh stubble.
+- Off, tiles, ring and instances are the same to the bit (Normandy, Prokhorovka, Vinnitsa).
+
+## Haycocks of loose hay (`haycocks`, ON as a repair)
+
+The bocage's haycocks were lathed in layers of forkfuls with a lip and a shaded step each: from two metres and from the
+hill they read as the ringed clay of a beehive. `HayHeap` (LandField.cpp) builds a lopsided heap without layers, streaked
+down its sides, under 420 locks of hay laid from the foot up, half of them thin strands standing off, their ends loose
+past the outline, and strews hay round its foot. Paler and greener than before, as hay made in June is.
+
+- The far level (130 + 30 triangles) carries thirty locks of one triangle each. Without them the change from one level to
+  the other showed as a line across the meadow, ragged heaps in front and smooth ones behind.
+- Same places and sizes; 2,798 triangles close by against 2,172.
+
 ## Each gun its own flash (release 2, off until passed)
 
 Brian, 23 November: "how does the gun fire look when they shoot? can we make the mussel flash realistic?" Behind

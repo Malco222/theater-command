@@ -217,14 +217,18 @@ namespace LandField
 		None,
 		/** Corn standing in its drill rows. */
 		Standing,
-		/** Stubble or mown hay in the cutter's swaths. */
+		/** Stubble in the cutter's swaths. */
 		Swaths,
 		/** Ploughed land in its furrows. */
 		Ploughed,
 		/** Beet, potatoes, beans, maize: plants in rows a stride apart. */
 		Planted,
 		/** A city's street in its setts, and the flags beside it (Region::PavedAt). */
-		Paved
+		Paved,
+		/** A meadow mown some weeks ago: of its swaths a breath is left. */
+		Mown,
+		/** Beet that stands there itself round the eye (the trial "beetrows"): under it the hoed soil, past it its leaves. */
+		Beet
 	};
 
 	/** What lies over a whole land, drawn over it as seen from above (Ground::MapFields). */
@@ -462,6 +466,7 @@ namespace LandField
 		         // bracken keeps to the banks: the art director's cut 5 note)
 		Reed,    // clutter: a clump of reeds, 1.7 to 2.3 m, a bulrush among them, along a river's edge (the trial
 		         // "riverwater"; no mesh on a field without its water)
+		Beet,    // clutter: a metre of a beet row, three plants (the trial "beetrows"; no mesh without it)
 		// clutter of a region's own (LandScape: the desert's pebbles and camel thorn, the jungle's leaf litter ...), its
 		// mesh the region's (Region::ClutterMesh); none where the ground has no region
 		Clut0,

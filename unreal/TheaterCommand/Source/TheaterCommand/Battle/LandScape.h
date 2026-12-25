@@ -378,6 +378,10 @@ namespace LandScape
 		virtual bool IsCorn(int Crop) const { return Crop < 0; }
 		/** What lies in rows on a parcel of this crop in this month (LandField::Lies), for the ground seen from above. */
 		virtual LandField::Lies LiesOf(int Crop) const { return LiesOfWord(CropWord(Crop)); }
+		/** Whether beet stands in leaf in its rows somewhere in a parcel of this crop, and whether it does at a place: with
+		 * the trial "beetrows" LandField stands it there itself. */
+		virtual bool IsBeet(int /*Crop*/) const { return false; }
+		virtual bool BeetAt(const Spot& S) const { return IsBeet(S.Crop); }
 		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
 		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */

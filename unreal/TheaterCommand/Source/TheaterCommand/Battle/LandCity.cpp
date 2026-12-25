@@ -3920,6 +3920,8 @@ namespace LandScape
 			bool FarRows() const override { return Land && Land->FarRows(); }
 			bool IsCorn(int C) const override { return Land && C != Gardens ? Land->IsCorn(C) : Region::IsCorn(C); }
 			LandField::Lies LiesOf(int C) const override { return !Land ? Region::LiesOf(C) : C == Gardens ? LandField::Lies::Planted : Land->LiesOf(C); }
+			bool IsBeet(int C) const override { return Land && C != Gardens && Land->IsBeet(C); }
+			bool BeetAt(const Spot& S) const override { return Land && S.Crop != Gardens && Land->BeetAt(S); }
 			bool LiesInStrips(int C) const override { return Land && (C == Gardens || Land->LiesInStrips(C)); }
 			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
 			{
