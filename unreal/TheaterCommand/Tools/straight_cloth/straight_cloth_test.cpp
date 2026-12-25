@@ -165,7 +165,8 @@ int main(int Argc, char** Argv)
 	for (const auto& F : std::filesystem::directory_iterator(Folder + "/Cloth"))
 	{
 		const std::string Name = F.path().filename().string();
-		if (Name.rfind("soldier_", 0) == 0 && F.path().extension() == ".json" && Name.find("_gore.") == std::string::npos) Names.push_back(Name.substr(8, Name.size() - 13));
+		// (a "_sailor" is the ships' own man, dressed by ShipCrewDress: no land battle asks for him)
+		if (Name.rfind("soldier_", 0) == 0 && F.path().extension() == ".json" && Name.find("_gore.") == std::string::npos && Name.find("_sailor.") == std::string::npos) Names.push_back(Name.substr(8, Name.size() - 13));
 	}
 	std::sort(Names.begin(), Names.end());
 	for (const std::string& Army : Names)

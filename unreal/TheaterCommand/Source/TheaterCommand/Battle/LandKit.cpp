@@ -7151,6 +7151,19 @@ namespace LandKit
 		std::string Why, SkinBytes;
 		const bool bHasSkin = Skins && Skins(File, SkinBytes);
 		Model& Look = Looks[OutKey];
+		if (Asking)
+		{
+			AskedLook& Its = Asking->emplace_back();
+			Its.Key = OutKey;
+			Its.Called = ModelName;
+			Its.Text = std::move(Text);
+			Its.Skin = std::move(SkinBytes);
+			Its.Wants = D;
+			Its.Into = &Look; // (a map's entries stay where they are)
+			Its.bSkin = bHasSkin;
+			Look.File = File;
+			return true;
+		}
 		if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr))
 		{
 			Looks.erase(OutKey);
@@ -7161,6 +7174,43 @@ namespace LandKit
 		if (Look.bSkin && Skinned)
 		{
 			Skinned(Look);
+		}
+		return true;
+	}
+
+	bool Battle::ReadAsked(std::vector<AskedLook>& Them, std::string& OutError)
+	{
+		const std::function<void(int)> ReadOne = [this, &Them](int K)
+		{
+			AskedLook& Its = Them[static_cast<size_t>(K)];
+			const std::string File = Its.Into->File; // (Model::Load begins her anew)
+			Its.bRead = Its.Into->Load(Its.Text, Its.Wants, Its.Why, Its.bSkin ? &Its.Skin : nullptr);
+			std::string().swap(Its.Text);
+			if (!Its.bRead)
+			{
+				return;
+			}
+			Its.Into->File = File;
+			if (Its.Into->bSkin && Skinned)
+			{
+				Skinned(*Its.Into);
+			}
+		};
+		if (!Them.empty())
+		{
+			Run(static_cast<int>(Them.size()), ReadOne);
+		}
+		for (size_t K = 0; K < Them.size(); ++K)
+		{
+			if (!Them[K].bRead)
+			{
+				OutError = Them[K].Called + ".json: " + Them[K].Why;
+				for (; K < Them.size(); ++K)
+				{
+					Looks.erase(Them[K].Key);
+				}
+				return false;
+			}
 		}
 		return true;
 	}
@@ -7288,6 +7338,59 @@ namespace LandKit
 		return U2 < O.Explodes ? "blow" : "burn";
 	}
 
+	bool Battle::AskLooks(const std::vector<TrackWords>& Tracks, std::string& OutError)
+	{
+		KeyOf.resize(Tracks.size());
+		for (size_t I = 0; I < Tracks.size(); ++I)
+		{
+			const Block* B = BlockOf(Tracks[I].Block);
+			if (!B)
+			{
+				OutError = "a vehicle of block " + std::to_string(Tracks[I].Block) + ", which the recording does not list";
+				return false;
+			}
+			if (!LoadLook(*B, Tracks[I].Role, KeyOf[I], OutError, Tracks[I].Model, Tracks[I].Swaps))
+			{
+				return false;
+			}
+		}
+		if (bLive)
+		{
+			// A live battle's header has no men yet: the models its blocks name are read now (and the lorry of a side
+			// with guns to tow; release 2: the half-tracks, self-propelled guns and tank destroyers its men are drawn
+			// with, "mls"), so its first pieces do not wait on them.
+			for (const Block& B : BlockList)
+			{
+				std::string Key;
+				if (!B.Model.empty() && (!LoadLook(B, "tank", Key, OutError) || (B.Kind == "art" && !LoadLook(B, "lorry", Key, OutError))))
+				{
+					return false;
+				}
+				for (const std::string& Look : B.Extra)
+				{
+					// ("Jeep|mg=off": the model and the swaps the rules pick for her)
+					std::map<std::string, std::string> Choose;
+					size_t Bar = Look.find('|');
+					const std::string Ml = Look.substr(0, Bar);
+					while (Bar != std::string::npos)
+					{
+						const size_t Next = Look.find('|', Bar + 1), Eq = Look.find('=', Bar + 1);
+						if (Eq != std::string::npos && Eq < Next)
+						{
+							Choose[Look.substr(Bar + 1, Eq - Bar - 1)] = Look.substr(Eq + 1, Next == std::string::npos ? std::string::npos : Next - Eq - 1);
+						}
+						Bar = Next;
+					}
+					if (!Ml.empty() && !LoadLook(B, Ml == "Truck" ? "lorry" : "tank", Key, OutError, Ml, Choose))
+					{
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
 	bool Battle::Load(const std::string& RecordingText, const ReadFn& Read, const GroundFn& InGround,
 		const Fates::Table* FatesTable, uint64_t Seed, std::string& OutError)
 	{
@@ -7344,54 +7447,15 @@ namespace LandKit
 			}
 		}
 
-		// The models, each once a nation (the lorry stands in for both sides').
-		KeyOf.resize(Tracks.size());
-		for (size_t I = 0; I < Tracks.size(); ++I)
+		// The models, each once a nation (the lorry stands in for both sides'); with cores to give (SetRun) asked for first and
+		// then read all at once.
+		std::vector<AskedLook> Ahead;
+		Asking = Run ? &Ahead : nullptr;
+		const bool bAsked = AskLooks(Tracks, OutError);
+		Asking = nullptr;
+		if (!ReadAsked(Ahead, OutError) || !bAsked)
 		{
-			const Block* B = BlockOf(Tracks[I].Block);
-			if (!B)
-			{
-				OutError = "a vehicle of block " + std::to_string(Tracks[I].Block) + ", which the recording does not list";
-				return false;
-			}
-			if (!LoadLook(*B, Tracks[I].Role, KeyOf[I], OutError, Tracks[I].Model, Tracks[I].Swaps))
-			{
-				return false;
-			}
-		}
-		if (bLive)
-		{
-			// A live battle's header has no men yet: the models its blocks name are read now (and the lorry of a side
-			// with guns to tow; release 2: the half-tracks, self-propelled guns and tank destroyers its men are drawn
-			// with, "mls"), so its first pieces do not wait on them.
-			for (const Block& B : BlockList)
-			{
-				std::string Key;
-				if (!B.Model.empty() && (!LoadLook(B, "tank", Key, OutError) || (B.Kind == "art" && !LoadLook(B, "lorry", Key, OutError))))
-				{
-					return false;
-				}
-				for (const std::string& Look : B.Extra)
-				{
-					// ("Jeep|mg=off": the model and the swaps the rules pick for her)
-					std::map<std::string, std::string> Choose;
-					size_t Bar = Look.find('|');
-					const std::string Ml = Look.substr(0, Bar);
-					while (Bar != std::string::npos)
-					{
-						const size_t Next = Look.find('|', Bar + 1), Eq = Look.find('=', Bar + 1);
-						if (Eq != std::string::npos && Eq < Next)
-						{
-							Choose[Look.substr(Bar + 1, Eq - Bar - 1)] = Look.substr(Eq + 1, Next == std::string::npos ? std::string::npos : Next - Eq - 1);
-						}
-						Bar = Next;
-					}
-					if (!Ml.empty() && !LoadLook(B, Ml == "Truck" ? "lorry" : "tank", Key, OutError, Ml, Choose))
-					{
-						return false;
-					}
-				}
-			}
+			return false;
 		}
 
 		// How each kill looks, picked in the order they fell (the picker remembers what it has just shown).

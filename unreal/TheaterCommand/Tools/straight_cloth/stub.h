@@ -1,10 +1,12 @@
 #pragma once
 
 // A small stand-in for the pieces of Unreal that Battle/LandCloth.cpp's making of meshes and Battle/StraightMesh.cpp are
-// written with, so that both run in the cloud as they stand and what they fill can be set side by side (run.sh). It copies
+// written with, so that both run in the cloud as they stand and what they fill can be set side by side (run.sh; and
+// Tools/quick_field, for the field's own meshes, over more of the same in its laid_stub.h). It copies
 // no engine code: only the names, and what is known of them. BuildFromMeshDescriptions fills a level as Unreal 5.8's fast
 // build does (eight pairs of coordinates a point, the third way worked out across the other two, colours through linear
-// light and back, triangles in their order, one section a material). Not for the game.
+// light and back, the triangles by their polygon group and in their order there, one section a group that has any). Not for
+// the game.
 
 #include <algorithm>
 #include <atomic>
@@ -51,27 +53,40 @@ struct Stub
 };
 inline bool IsInGameThread() { return std::this_thread::get_id() == Stub::Game; }
 
+/** (Unreal's %s is a wide text) */
+template <class... A> std::wstring StubText(const TCHAR* Format, A... Args)
+{
+	std::wstring Wide(Format);
+	for (size_t At = Wide.find(L"%s"); At != std::wstring::npos; At = Wide.find(L"%s", At + 3)) Wide.insert(At + 1, 1, L'l');
+	wchar_t Out[2048];
+	return std::swprintf(Out, 2048, Wide.c_str(), Args...) >= 0 ? std::wstring(Out) : Wide;
+}
 template <class... A> void StubLog(const TCHAR* Format, A... Args)
 {
-	wchar_t Out[1024];
-	if (Stub::bTell && std::swprintf(Out, 1024, Format, Args...) > 0) std::printf("  %ls\n", Out);
+	if (Stub::bTell) std::printf("  %ls\n", StubText(Format, Args...).c_str());
 }
 
 template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
 template <class T> struct TNumericLimits { static constexpr T Max() { return std::numeric_limits<T>::max(); } };
 
-template <class T> class TArray
+template <int32 N> struct TInlineAllocator {};
+template <class T, class = void> class TArray
 {
 public:
 	TArray() = default;
 	TArray(std::initializer_list<T> Of) : V(Of) {}
 	int32 Num() const { return static_cast<int32>(V.size()); }
 	bool IsValidIndex(int32 At) const { return At >= 0 && At < Num(); }
+	T* GetData() { return V.data(); }
+	const T* GetData() const { return V.data(); }
+	T& Add_GetRef(T&& One) { V.push_back(std::move(One)); return V.back(); }
 	int32 Add(const T& One) { V.push_back(One); return Num() - 1; }
 	int32 Add(T&& One) { V.push_back(std::move(One)); return Num() - 1; }
 	void AddUnique(const T& One) { if (std::find(V.begin(), V.end(), One) == V.end()) V.push_back(One); }
 	T& AddDefaulted_GetRef() { V.emplace_back(); return V.back(); }
 	void Append(std::initializer_list<T> Of) { V.insert(V.end(), Of.begin(), Of.end()); }
+	void Init(const T& One, int32 N) { V.assign(static_cast<size_t>(N), One); }
+	void Reset() { V.clear(); }
 	void Reserve(int32 N) { V.reserve(static_cast<size_t>(N)); }
 	void SetNum(int32 N) { V.resize(static_cast<size_t>(N)); }
 	// (filled with a pattern, so that a number nobody wrote is not nought by luck)
@@ -124,6 +139,9 @@ public:
 	void Add(const T& One, bool* bAlready = nullptr) { const bool bNew = S.insert(One).second; if (bAlready) *bAlready = !bNew; }
 	bool Contains(const T& One) const { return S.count(One) > 0; }
 	int32 Num() const { return static_cast<int32>(S.size()); }
+	TArray<T> Array() const { TArray<T> Out; for (const T& One : S) Out.Add(One); return Out; }
+	auto begin() const { return S.begin(); }
+	auto end() const { return S.end(); }
 
 private:
 	std::set<T> S;
@@ -134,6 +152,9 @@ template <class T> class TUniquePtr
 public:
 	TUniquePtr() = default;
 	explicit TUniquePtr(T* Of) : P(Of) {}
+	TUniquePtr(std::nullptr_t) {}
+	explicit operator bool() const { return P != nullptr; }
+	T& operator*() const { return *P; }
 	bool IsValid() const { return P != nullptr; }
 	T* operator->() const { return P.get(); }
 	T* Get() const { return P.get(); }
@@ -141,13 +162,16 @@ public:
 private:
 	std::unique_ptr<T> P;
 };
-template <class T> TUniquePtr<T> MakeUnique() { return TUniquePtr<T>(new T()); }
-template <class T> class TSharedPtr
+template <class T, class... A> TUniquePtr<T> MakeUnique(A&&... With) { return TUniquePtr<T>(new T(std::forward<A>(With)...)); }
+enum class ESPMode { NotThreadSafe, ThreadSafe };
+template <class T, ESPMode = ESPMode::ThreadSafe> class TSharedPtr
 {
 public:
 	TSharedPtr() = default;
 	TSharedPtr(std::shared_ptr<T> Of) : P(std::move(Of)) {}
 	T* operator->() const { return P.get(); }
+	T& operator*() const { return *P; }
+	T* Get() const { return P.get(); }
 	explicit operator bool() const { return P != nullptr; }
 	bool IsValid() const { return P != nullptr; }
 	void Reset() { P.reset(); }
@@ -164,7 +188,14 @@ struct FMath
 	template <class T> static T Max3(T X, T Y, T Z) { return Max(X, Max(Y, Z)); }
 	template <class T> static T Clamp(T X, T Lo, T Hi) { return X < Lo ? Lo : X > Hi ? Hi : X; }
 	template <class T> static T Abs(T X) { return X < T(0) ? -X : X; }
+	template <class T> static T Lerp(T X, T Y, double By) { return static_cast<T>(X + (Y - X) * By); }
 	static int32 RoundToInt32(float X) { return static_cast<int32>(std::floor(X + 0.5f)); }
+	static int32 RoundToInt32(double X) { return static_cast<int32>(std::floor(X + 0.5)); }
+	template <class T> static int32 RoundToInt(T X) { return RoundToInt32(X); }
+	static int32 FloorToInt32(float X) { return static_cast<int32>(std::floor(X)); }
+	static double Tan(double X) { return std::tan(X); }
+	static double DegreesToRadians(double X) { return X * (3.14159265358979323846 / 180.0); }
+	static double RadiansToDegrees(double X) { return X * (180.0 / 3.14159265358979323846); }
 	static float Pow(float X, float P) { return std::pow(X, P); }
 };
 
@@ -173,8 +204,19 @@ struct FVector3f
 	float X = 0.0f, Y = 0.0f, Z = 0.0f;
 	FVector3f() = default;
 	FVector3f(float InX, float InY, float InZ) : X(InX), Y(InY), Z(InZ) {}
-	static const FVector3f ZeroVector, UpVector, ForwardVector;
+	static const FVector3f ZeroVector, UpVector, ForwardVector, RightVector, OneVector;
 	FVector3f operator*(float K) const { return FVector3f(X * K, Y * K, Z * K); }
+	FVector3f operator/(float K) const { return *this * (1.0f / K); }
+	FVector3f operator-(const FVector3f& O) const { return FVector3f(X - O.X, Y - O.Y, Z - O.Z); }
+	FVector3f& operator+=(const FVector3f& O) { X += O.X; Y += O.Y; Z += O.Z; return *this; }
+	bool Normalize(float Tolerance = 1.e-8f)
+	{
+		const float Sum = SizeSquared();
+		if (Sum <= Tolerance) return false;
+		*this = *this * (1.0f / std::sqrt(Sum));
+		return true;
+	}
+	static float DotProduct(const FVector3f& A, const FVector3f& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 	float SizeSquared() const { return X * X + Y * Y + Z * Z; }
 	FVector3f GetSafeNormal(float Tolerance = 1.e-8f, const FVector3f& IfZero = ZeroVector) const
 	{
@@ -188,6 +230,8 @@ struct FVector3f
 inline const FVector3f FVector3f::ZeroVector(0.0f, 0.0f, 0.0f);
 inline const FVector3f FVector3f::UpVector(0.0f, 0.0f, 1.0f);
 inline const FVector3f FVector3f::ForwardVector(1.0f, 0.0f, 0.0f);
+inline const FVector3f FVector3f::RightVector(0.0f, 1.0f, 0.0f);
+inline const FVector3f FVector3f::OneVector(1.0f, 1.0f, 1.0f);
 struct FVector2f { float X = 0.0f, Y = 0.0f; FVector2f() = default; FVector2f(float InX, float InY) : X(InX), Y(InY) {} static const FVector2f ZeroVector; };
 inline const FVector2f FVector2f::ZeroVector(0.0f, 0.0f);
 struct FVector
@@ -197,7 +241,7 @@ struct FVector
 	explicit FVector(double Of) : X(Of), Y(Of), Z(Of) {}
 	FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {}
 	explicit FVector(const FVector3f& Of) : X(static_cast<double>(Of.X)), Y(static_cast<double>(Of.Y)), Z(static_cast<double>(Of.Z)) {}
-	static const FVector ZeroVector;
+	static const FVector ZeroVector, UpVector;
 	FVector operator+(const FVector& O) const { return FVector(X + O.X, Y + O.Y, Z + O.Z); }
 	FVector operator-(const FVector& O) const { return FVector(X - O.X, Y - O.Y, Z - O.Z); }
 	FVector operator*(double K) const { return FVector(X * K, Y * K, Z * K); }
@@ -207,6 +251,7 @@ struct FVector
 	double Size() const { return std::sqrt(X * X + Y * Y + Z * Z); }
 };
 inline const FVector FVector::ZeroVector(0.0, 0.0, 0.0);
+inline const FVector FVector::UpVector(0.0, 0.0, 1.0);
 struct FColor
 {
 	uint8 R = 0, G = 0, B = 0, A = 0;
@@ -223,8 +268,11 @@ struct FLinearColor
 	explicit FLinearColor(const FColor& C) : R(Of(C.R)), G(Of(C.G)), B(Of(C.B)), A(static_cast<float>(C.A) / 255.0f) {}
 	static float Of(uint8 V) { const double S = V / 255.0; return static_cast<float>(S <= 0.04045 ? S / 12.92 : std::pow((S + 0.055) / 1.055, 2.4)); }
 	static uint8 Back(float V) { const double L = std::clamp(static_cast<double>(V), 0.0, 1.0), S = L <= 0.0031308 ? L * 12.92 : 1.055 * std::pow(L, 1.0 / 2.4) - 0.055; return static_cast<uint8>(std::floor(S * 255.0 + 0.5)); }
+	static const FLinearColor White, Black;
 	FColor ToFColor(bool) const { return FColor(Back(R), Back(G), Back(B), static_cast<uint8>(std::floor(static_cast<double>(A) * 255.0 + 0.5))); }
 };
+inline const FLinearColor FLinearColor::White(1.0f, 1.0f, 1.0f);
+inline const FLinearColor FLinearColor::Black(0.0f, 0.0f, 0.0f);
 struct FVector4f { FLinearColor Of; FVector4f() = default; explicit FVector4f(const FLinearColor& In) : Of(In) {} };
 enum EForceInit { ForceInit };
 struct FBox
@@ -242,7 +290,16 @@ struct FBox
 	void GetCenterAndExtents(FVector& Centre, FVector& Extent) const { Extent = (Max - Min) * 0.5; Centre = Min + Extent; }
 };
 struct FBoxSphereBounds { FVector Origin, BoxExtent; double SphereRadius = 0.0; FBoxSphereBounds() = default; explicit FBoxSphereBounds(EForceInit) {} };
-struct FTransform { static const FTransform Identity; };
+struct FRotator { double Pitch = 0.0, Yaw = 0.0, Roll = 0.0; FRotator() = default; FRotator(double P, double Y, double R) : Pitch(P), Yaw(Y), Roll(R) {} static const FRotator ZeroRotator; };
+inline const FRotator FRotator::ZeroRotator;
+struct FTransform // (what it was made of, kept as given)
+{
+	FRotator Turn;
+	FVector At = FVector(0.0), Size = FVector(1.0);
+	FTransform() = default;
+	FTransform(const FRotator& InTurn, const FVector& InAt, const FVector& InSize) : Turn(InTurn), At(InAt), Size(InSize) {}
+	static const FTransform Identity;
+};
 inline const FTransform FTransform::Identity;
 
 struct FString
@@ -253,24 +310,30 @@ struct FString
 	FString(const std::wstring& Of) : S(Of) {}
 	const TCHAR* operator*() const { return S.c_str(); }
 	friend FString operator+(const FString& A, const TCHAR* B) { return FString(A.S + B); }
+	friend FString operator+(const TCHAR* A, const FString& B) { return FString(A + B.S); }
+	friend FString operator/(const FString& A, const FString& B) { return FString(A.S + L"/" + B.S); }
+	bool EndsWith(const TCHAR* With) const { return S.ends_with(With); }
 	friend bool operator<(const FString& A, const FString& B) { return A.S < B.S; }
-	static FString Printf(const TCHAR*, const TCHAR* A, const TCHAR*) { return FString(A); }
+	template <class... A> static FString Printf(const TCHAR* Format, A... Args) { return FString(StubText(Format, Args...)); }
 };
 inline std::wstring UTF8_TO_TCHAR(const char* Of) { return std::wstring(Of, Of + std::strlen(Of)); }
-struct FName { std::wstring S; FName() = default; FName(const TCHAR* Of) : S(Of) {} };
+struct FName { std::wstring S; FName() = default; FName(const TCHAR* Of) : S(Of) {} explicit FName(const FString& Of) : S(Of.S) {} };
 
 // --- things of the engine's that the men's meshes hang on ---
 class UObject { public: virtual ~UObject() = default; };
-template <class T> struct TObjectPtr { T* P = nullptr; TObjectPtr() = default; TObjectPtr(T* Of) : P(Of) {} operator T*() const { return P; } T* Get() const { return P; } bool operator==(const TObjectPtr& O) const { return P == O.P; } };
+template <class T> struct TObjectPtr { T* P = nullptr; TObjectPtr() = default; TObjectPtr(T* Of) : P(Of) {} operator T*() const { return P; } T* operator->() const { return P; } T* Get() const { return P; } bool operator!=(std::nullptr_t) const { return P != nullptr; } bool operator==(const TObjectPtr& O) const { return P == O.P; } };
 template <class T> struct TWeakObjectPtr { T* P = nullptr; TWeakObjectPtr() = default; TWeakObjectPtr(T* Of) : P(Of) {} T* Get() const { return P; } bool IsValid() const { return P != nullptr; } void Reset() { P = nullptr; } T* operator->() const { return P; } };
 template <class T, class F> T* Cast(F* Of) { return dynamic_cast<T*>(Of); }
 struct UClass {};
 struct StubKept { static inline std::vector<std::unique_ptr<UObject>> All; };
 template <class T> T* StubNew() { T* One = new T(); StubKept::All.emplace_back(One); return One; }
-template <class T> T* NewObject(UObject*, const FName&) { check(IsInGameThread()); return StubNew<T>(); }
+/** Every object made by a name, in the order of the making. */
+struct StubNamed { static inline std::vector<std::pair<std::wstring, UObject*>> All; };
+template <class T> T* NewObject(UObject*, const FName& Name) { check(IsInGameThread()); T* One = StubNew<T>(); StubNamed::All.emplace_back(Name.S, One); return One; }
 inline FName MakeUniqueObjectName(UObject*, UClass*, const FName& Of) { return Of; }
 constexpr int LOAD_NoWarn = 1, LOAD_Quiet = 2;
-class AActor : public UObject {};
+class UWorld;
+class AActor : public UObject { public: UWorld* GetWorld() const { return nullptr; } };
 class USceneComponent : public UObject {};
 class UMaterialInterface : public UObject {};
 class UTexture2D;
@@ -350,16 +413,16 @@ struct FMeshDescription
 	std::vector<FVector4f> Colour;
 	std::vector<std::vector<FVector2f>> Uv; // (a channel, then a corner)
 	std::vector<int32> CornerOf;
-	std::vector<uint32> Triangles;
+	std::vector<std::vector<uint32>> Triangles; // (a group)
 	std::vector<FName> Slots;
 	int32 Vertices = 0;
-	FPolygonGroupID CreatePolygonGroup() { return { { 0 } }; }
+	FPolygonGroupID CreatePolygonGroup() { Triangles.emplace_back(); return { { static_cast<int32>(Triangles.size()) - 1 } }; }
 	void ReserveNewVertices(int32) {}
 	void ReserveNewVertexInstances(int32) {}
 	void ReserveNewTriangles(int32) {}
 	FVertexID CreateVertex() { return { { Vertices++ } }; }
 	FVertexInstanceID CreateVertexInstance(const FVertexID& Of) { CornerOf.push_back(Of.V); return { { static_cast<int32>(CornerOf.size()) - 1 } }; }
-	void CreateTriangle(const FPolygonGroupID&, TArrayView<const FVertexInstanceID> Three) { for (int32 K = 0; K < Three.Count; ++K) Triangles.push_back(static_cast<uint32>(Three.At[K].V)); }
+	void CreateTriangle(const FPolygonGroupID& Group, TArrayView<const FVertexInstanceID> Three) { for (int32 K = 0; K < Three.Count; ++K) Triangles[static_cast<size_t>(Group.V)].push_back(static_cast<uint32>(Three.At[K].V)); }
 };
 struct FStaticMeshAttributes
 {
@@ -408,6 +471,7 @@ public:
 	FStaticMeshRenderData* GetRenderData() const { return Drawn.Get(); }
 	void InitResources() { check(IsInGameThread() && !bInited); bInited = true; }
 	void CalculateExtendedBounds() { bExtended = true; }
+	const FBoxSphereBounds& GetBounds() const { check(bExtended); return Drawn->Bounds; }
 	void CreateBodySetup() {}
 	UBodySetup* GetBodySetup() { return &Body; }
 	FMeshSectionInfoMap& GetSectionInfoMap() { return Infos; }
@@ -416,91 +480,128 @@ public:
 
 	void BuildFromMeshDescriptions(const TArray<const FMeshDescription*>& Levels, const FBuildMeshDescriptionsParams& Params)
 	{
-		check(IsInGameThread() && Params.bFastBuild && Levels.Num() == 1);
-		const FMeshDescription& From = *Levels[0];
+		check(IsInGameThread() && Params.bFastBuild && Levels.Num() > 0 && Levels.Num() <= MAX_STATIC_MESH_LODS);
 		NeverStream = bDoFastBuild = true;
 		Drawn = MakeUnique<FStaticMeshRenderData>();
-		Drawn->AllocateLODResources(1);
-		FStaticMeshLODResources& To = Drawn->LODResources[0];
+		Drawn->AllocateLODResources(Levels.Num());
+		for (int32 L = 0; L < Levels.Num(); ++L)
+		{
+			const bool bAsked = Params.PerLODOverrides.IsValidIndex(L);
+			FillLevel(L, *Levels[L], bAsked && Params.PerLODOverrides[L].bUseFullPrecisionUVs, bAsked && Params.PerLODOverrides[L].bUseHighPrecisionTangentBasis);
+			Drawn->ScreenSize[L].Default = std::pow(0.75f, static_cast<float>(L));
+		}
+		if (bSupportRayTracing) Drawn->InitializeRayTracingRepresentationFromRenderingLODs();
+		InitResources();
+		// (the nearest level's bounds: the box round the points that a triangle uses, and from its middle the sphere)
+		const FMeshDescription& From = *Levels[0];
+		std::vector<bool> Used(From.CornerOf.size(), false);
+		for (const std::vector<uint32>& Group : From.Triangles) for (const uint32 C : Group) Used[C] = true;
+		FPositionVertexBuffer& Places = Drawn->LODResources[0].VertexBuffers.PositionVertexBuffer;
+		FBox Box(ForceInit);
+		for (uint32 I = 0; I < Used.size(); ++I) if (Used[I]) Box += FVector(Places.VertexPosition(I));
+		Box.GetCenterAndExtents(Drawn->Bounds.Origin, Drawn->Bounds.BoxExtent);
+		for (uint32 I = 0; I < Used.size(); ++I)
+		{
+			if (Used[I]) Drawn->Bounds.SphereRadius = std::max((FVector(Places.VertexPosition(I)) - Drawn->Bounds.Origin).Size(), Drawn->Bounds.SphereRadius);
+		}
+		CalculateExtendedBounds();
+	}
+
+	void FillLevel(int32 L, const FMeshDescription& From, bool bFullUvs, bool bHighTangents)
+	{
+		FStaticMeshLODResources& To = Drawn->LODResources[L];
 		const uint32 Count = static_cast<uint32>(From.CornerOf.size());
 		To.IndexBuffer.TrySetAllowCPUAccess(bAllowCPUAccess);
 		To.VertexBuffers.PositionVertexBuffer.Init(Count, true);
 		To.VertexBuffers.ColorVertexBuffer.Init(Count, true);
 		FStaticMeshVertexBuffer& Ways = To.VertexBuffers.StaticMeshVertexBuffer;
-		Ways.SetUseFullPrecisionUVs(Params.PerLODOverrides[0].bUseFullPrecisionUVs);
-		Ways.SetUseHighPrecisionTangentBasis(Params.PerLODOverrides[0].bUseHighPrecisionTangentBasis);
+		Ways.SetUseFullPrecisionUVs(bFullUvs);
+		Ways.SetUseHighPrecisionTangentBasis(bHighTangents);
 		Ways.Init(Count, MAX_STATIC_TEXCOORDS, true);
-		FBox Box(ForceInit);
-		std::vector<bool> Used(Count, false);
-		for (const uint32 C : From.Triangles) Used[C] = true;
 		for (uint32 I = 0; I < Count; ++I)
 		{
 			To.VertexBuffers.PositionVertexBuffer.VertexPosition(I) = From.At[static_cast<size_t>(From.CornerOf[I])];
 			Ways.SetVertexTangents(I, From.Along[I], FVector3f::CrossProduct(From.Normal[I], From.Along[I]).GetSafeNormal() * From.Sign[I], From.Normal[I]);
 			for (uint32 K = 0; K < MAX_STATIC_TEXCOORDS; ++K) Ways.SetVertexUV(I, K, K < From.Uv.size() ? From.Uv[K][I] : FVector2f::ZeroVector);
 			To.VertexBuffers.ColorVertexBuffer.VertexColor(I) = From.Colour[I].Of.ToFColor(true);
-			if (Used[I]) Box += FVector(To.VertexBuffers.PositionVertexBuffer.VertexPosition(I));
 		}
 		To.bHasColorVertexData = true;
 		TArray<uint32> Corners;
-		FStaticMeshSection Section;
-		Section.NumTriangles = static_cast<uint32>(From.Triangles.size() / 3);
-		Section.MinVertexIndex = TNumericLimits<uint32>::Max();
-		for (const uint32 C : From.Triangles)
+		uint32 Highest = 0;
+		for (int32 G = 0; G < static_cast<int32>(From.Triangles.size()); ++G)
 		{
-			Corners.Add(C);
-			Section.MinVertexIndex = std::min(Section.MinVertexIndex, C);
-			Section.MaxVertexIndex = std::max(Section.MaxVertexIndex, C);
+			const std::vector<uint32>& Group = From.Triangles[static_cast<size_t>(G)];
+			if (Group.empty()) continue;
+			FStaticMeshSection Section;
+			Section.MaterialIndex = G; // (each group's slot is the material of its number: LandCloth's one, LandBattle's two)
+			Section.FirstIndex = static_cast<uint32>(Corners.Num());
+			Section.NumTriangles = static_cast<uint32>(Group.size() / 3);
+			Section.MinVertexIndex = TNumericLimits<uint32>::Max();
+			for (const uint32 C : Group)
+			{
+				Corners.Add(C);
+				Section.MinVertexIndex = std::min(Section.MinVertexIndex, C);
+				Section.MaxVertexIndex = std::max(Section.MaxVertexIndex, C);
+			}
+			Section.bEnableCollision = Section.bCastShadow = true;
+			Highest = std::max(Highest, Section.MaxVertexIndex);
+			Infos.Set(L, To.Sections.Num(), { G, true, true });
+			To.Sections.Add(Section);
 		}
-		Section.bEnableCollision = Section.bCastShadow = true;
-		To.Sections.Add(Section);
-		To.IndexBuffer.SetIndices(Corners, Section.MaxVertexIndex > TNumericLimits<uint16>::Max() ? EIndexBufferStride::Force32Bit : EIndexBufferStride::Force16Bit);
-		if (bSupportRayTracing) Drawn->InitializeRayTracingRepresentationFromRenderingLODs();
-		InitResources();
-		Box.GetCenterAndExtents(Drawn->Bounds.Origin, Drawn->Bounds.BoxExtent);
-		for (uint32 I = 0; I < Count; ++I)
-		{
-			if (Used[I]) Drawn->Bounds.SphereRadius = std::max((FVector(To.VertexBuffers.PositionVertexBuffer.VertexPosition(I)) - Drawn->Bounds.Origin).Size(), Drawn->Bounds.SphereRadius);
-		}
-		CalculateExtendedBounds();
-		Drawn->ScreenSize[0].Default = 1.0f;
-		Infos.Set(0, 0, { 0, true, true });
+		To.IndexBuffer.SetIndices(Corners, Highest > TNumericLimits<uint16>::Max() ? EIndexBufferStride::Force32Bit : EIndexBufferStride::Force16Bit);
 	}
 };
 
 enum class ECollisionEnabled { NoCollision };
 namespace EComponentMobility { enum Type { Movable }; }
-class UInstancedStaticMeshComponent : public USceneComponent
+class UMeshComponent : public USceneComponent
 {
 public:
-	UStaticMesh* Mesh = nullptr;
-	UMaterialInterface* Paint = nullptr;
-	bool bShadow = true;
-	int32 Numbers = 0;
-	static UClass* StaticClass() { static UClass One; return &One; }
+	std::map<int32, UMaterialInterface*> Paints;
+	bool bShadow = true, bVisible = true, bRegistered = false;
 	void SetupAttachment(USceneComponent*) {}
-	void SetStaticMesh(UStaticMesh* To) { Mesh = To; }
-	void SetMaterial(int32, UMaterialInterface* To) { Paint = To; }
+	void SetMaterial(int32 At, UMaterialInterface* To) { Paints[At] = To; }
 	void SetCollisionEnabled(ECollisionEnabled) {}
 	void SetCanEverAffectNavigation(bool) {}
 	void SetCastShadow(bool b) { bShadow = b; }
-	void SetNumCustomDataFloats(int32 N) { Numbers = N; }
-	void SetRemoveSwap() {}
 	void SetMobility(EComponentMobility::Type) {}
+	void SetVisibility(bool b) { bVisible = b; }
+	void RegisterComponent() { check(IsInGameThread() && !bRegistered); bRegistered = true; }
+};
+enum class EShadowCacheInvalidationBehavior { Auto, Rigid, Static };
+class UStaticMeshComponent : public UMeshComponent
+{
+public:
+	UStaticMesh* Mesh = nullptr;
+	EShadowCacheInvalidationBehavior ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Auto;
+	int32 WorldPositionOffsetDisableDistance = 0;
+	bool bBends = true;
+	void SetStaticMesh(UStaticMesh* To) { Mesh = To; }
+	void SetEvaluateWorldPositionOffset(bool b) { bBends = b; }
+};
+class UInstancedStaticMeshComponent : public UStaticMeshComponent
+{
+public:
+	int32 Numbers = 0, CulledFrom = 0, CulledTo = 0;
+	bool bSwaps = false;
+	std::vector<FTransform> Places;
+	static UClass* StaticClass() { static UClass One; return &One; }
+	void SetNumCustomDataFloats(int32 N) { Numbers = N; }
+	void SetRemoveSwap() { bSwaps = true; }
 	void SetHasPerInstancePrevTransforms(bool) {}
-	void SetVisibility(bool) {}
-	void RegisterComponent() {}
+	void SetCullDistances(int32 From, int32 To) { CulledFrom = From; CulledTo = To; }
+	void AddInstances(const TArray<FTransform>& Them, bool, bool) { check(IsInGameThread() && bRegistered); Places.insert(Places.end(), Them.begin(), Them.end()); }
 };
 
 struct FPlatformTime { static double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); } };
-enum class EParallelForFlags { None, Unbalanced };
+enum class EParallelForFlags { None, Unbalanced, ForceSingleThread };
 /** Real threads: whoever is free takes the next, the caller among them. */
-template <class F> void ParallelFor(int32 Count, F&& Do, EParallelForFlags = EParallelForFlags::None)
+template <class F> void ParallelFor(int32 Count, F&& Do, EParallelForFlags How = EParallelForFlags::None)
 {
 	std::atomic<int32> Next{ 0 };
 	const auto Work = [&]() { for (int32 K = Next++; K < Count; K = Next++) Do(K); };
 	std::vector<std::thread> Helpers;
-	for (int K = 1; K < Stub::Cores; ++K) Helpers.emplace_back(Work);
+	for (int K = 1; K < (How == EParallelForFlags::ForceSingleThread ? 1 : Stub::Cores); ++K) Helpers.emplace_back(Work);
 	Work();
 	for (std::thread& One : Helpers) One.join();
 }

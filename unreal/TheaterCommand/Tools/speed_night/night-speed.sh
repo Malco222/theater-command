@@ -90,9 +90,10 @@
 #                            judge by eye: the button's words, the hand of its dial and the line under them. Only in a game that has the switch
 #                            and rules that tell
 #   speed-months-jsc  3 min  BY NAME ONLY (25 Dec), NO LAUNCH OF THE GAME: the same four months in the Mac's own JavaScript shell, which is what the
-#                            game's helper is, with the installed version's rules and with the shorter wait (the thread "Shorten the wait
-#                            between months"; its card is still open), in turns: how much shorter on this Mac, and whether both leave the same
-#                            war behind to the letter. Reads the installed rules out of git; two copies (29 MB) lie in speed/months while it
+#                            game's helper is, with the installed version's rules, with the shorter wait (the thread "Shorten the wait
+#                            between months"; its card is still open) and with that thread's third round on top, in turns: how much shorter
+#                            on this Mac, and whether all leave the same war behind to the letter. Reads the installed rules out of git;
+#                            three copies (44 MB) lie in speed/months while it
 #                            runs and are taken away. It ends by itself after 7 minutes at the latest
 #   speed-openwar    10 min  BY NAME ONLY (25 Dec)  QUICKER OPENINGS OF A WAR AND QUICKER BUTTONS, for the night after Saturday 26 December's: five
 #                            switches of the whole-game thread, all 0 as they come (tc.Speed.PiecesTogether, LandQuick, LandOnce, HeightsOnce,
@@ -114,14 +115,17 @@
 #                            sheet), as built again. In a game with ways of its own for it (5) that is flown second. groundstop.py beside this
 #                            script says for each how long the picture stood, where, and how much later the ground came: a way without the
 #                            stops whose ground comes hardly later is the cure. The same ground whichever, so there is nothing to look at
-#   speed-landopen   7 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
+#   speed-landopen   9 min  BY NAME ONLY (25 Dec)  THE WAIT AND THE STOPS AS A LAND BATTLE OPENS, for the night after Saturday 26 December's: from the
 #                            click the map stands still 3 to 8 s, then the field shows for a third of a second and stands still three to seven
-#                            times more (26 openings of 24 December). Normandy's live battle opened four times, nobody in command, one placed eye
+#                            times more (26 openings of 24 December). Normandy's live battle opened five times, nobody in command, one placed eye
 #                            among the men for eight seconds and out: without either switch, with tc.Speed.StraightCloth (the men's meshes made over
 #                            all the cores: the first piece, 1.2 s there, should fall under half), with that and tc.Speed.BattleCard (a title card
-#                            before it all until the picture runs), without either again. The ship list's rows straightcloth and battlecard set both
+#                            before it all until the picture runs), with the first and tc.Speed.QuickField=15 (the field itself laid over all the
+#                            cores: the wait from the click, 7.4 s there, should fall by some three; left out in a game without it), and without
+#                            any again. The ship list's rows straightcloth and battlecard set both
 #                            on (Brian's card of 25 December), so each launch names what it flies. landopen.py beside this script tells it, firstpiece.py the parts of
-#                            it. TO LOOK AT: the stills of speed-landopen-2 beside speed-landopen-1's, every man dressed the same; and in
+#                            it. TO LOOK AT: the stills of speed-landopen-2 and -4 beside speed-landopen-1's, every man dressed the same and in -4
+#                            every field, hedge, tree and house where it stood; and in
 #                            speed-landopen-3's folder normandy-1944-warm-shelf.png, the card itself as Slate draws it (a still taken behind it,
 #                            which costs that launch one stop). Only in a game that has the two
 #   speed-pictures   4 min  BY NAME ONLY (25 Dec), THE LAST STEP OF AN UPDATE MORE THAN A TEST: every picture of the project made ready for this
@@ -726,7 +730,7 @@ wired() { local n="$1" bill="$2" c b sb L G=(-csvGpuStats -csvCategories=VSM -cs
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # (25 Dec) A MONTH'S END LATE IN A WAR (month_wait/ beside this script, in the test copy's Tools: the night's folder of tools has files only). monthwait flies the
 # game over two saved wars of the whole world, four months ended; months.py times the same months in the Mac's own JavaScript shell, the game shut, with the
-# installed rules and with the shorter wait, in turns
+# installed rules, with the shorter wait and with its third round, in turns
 MONTHS="$(dirname "$0")/month_wait"; [ -e "$MONTHS/months.py" ] || MONTHS="$T/speed_night/month_wait"
 monthwait() { local n="$1" c b f k kp=""; b="$(dirname "$0")/monthends.py"; [ -e "$b" ] || b="$D/tool/monthends.py"; mkdir -p "$O/months"
   k="$(dirname "$0")/whichcores.py"; [ -e "$k" ] || k="$D/tool/whichcores.py"; [ -e "$k" ] || k="$T/speed_night/whichcores.py" # (which of the Mac's cores the rules work on meanwhile: only read)
@@ -765,11 +769,11 @@ groundstop() { local n="$1" b way i=0 c=0 r ways="0 3 2 1 0" told=(); b="$(dirna
 groundstop_once() { local n="$1" c; fly "$D/tool/timed.sh" "$n" 240 take "-TheaterSteps=$O/groundstop/ground-stop.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundstop/"; cp "$D/shots/$n/steps.jsonl" "$O/groundstop/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundstop/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
-# a land battle opened and left, four times: the wait from the click, the stops after the field, with and without the two switches that go at them
-landopen() { local n="$1" b f way i=0 c=0 r told=() logs=() bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0; b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
-  for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" "$bare"; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+# a land battle opened and left, five times: the wait from the click, the stops after the field, with and without the three switches that go at them
+landopen() { local n="$1" b f way i=0 c=0 r told=() logs=() quick= bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0; has "tc.Speed.QuickField" Campaign/TheaterSpeed.cpp && quick=tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0,tc.Speed.QuickField=15; b="$(dirname "$0")/landopen.py"; [ -e "$b" ] || b="$D/tool/landopen.py"; [ -e "$b" ] || b="$T/speed_night/landopen.py"; f="$(dirname "$0")/firstpiece.py"; [ -e "$f" ] || f="$D/tool/firstpiece.py"; mkdir -p "$O/landopen"
+  for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" $quick "$bare"; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
     fly "$D/tool/timed.sh" "$n-$i" 240 take -TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none -TheaterLandEyesEvery=2 -TheaterLandEyes=3/8/1106/1018/3/922/1202/7/55 "-TheaterSet=$way"; r=$?; [ $r = 0 ] || c=$r
-    [ -e "$D/logs/$n-$i.log" ] || return 1; cp "$D/logs/$n-$i.log" "$O/landopen/"; case "$way" in "$bare") told+=("$n-$i=without either");; *Card=1*) told+=("$n-$i=both, behind the card");; *) told+=("$n-$i=the cloth over the cores");; esac; logs+=("$O/landopen/$n-$i.log"); echo "    $n-$i: heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+    [ -e "$D/logs/$n-$i.log" ] || return 1; cp "$D/logs/$n-$i.log" "$O/landopen/"; case "$way" in "$bare") told+=("$n-$i=without any");; *Card=1*) told+=("$n-$i=both, behind the card");; *QuickField=15) told+=("$n-$i=the field over the cores");; *) told+=("$n-$i=the cloth over the cores");; esac; logs+=("$O/landopen/$n-$i.log"); echo "    $n-$i: heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
   python3 -I "$b" "$O/landopen" "${told[@]}" | cut -c1-230; [ -e "$f" ] && python3 -I "$f" "${logs[@]}" | cut -c1-260 >"$O/landopen/firstpiece.txt"; return $c; }
 # every picture of the project made ready once, and a second launch that should find them all kept (-TheaterPicturesAhead)
 pictures() { local n="$1" i c=0 r; for i in 1 2; do [ $i = 2 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-2: no time left, not flown"; break; }
