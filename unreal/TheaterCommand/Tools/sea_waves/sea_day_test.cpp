@@ -17,6 +17,7 @@
 // Usage: sea_day_test <Source/TheaterCommand> <out dir> <recording.json ...>
 
 #include "Battle/AirFeed.h"
+#include "Battle/SeaBroadside.h"
 #include "Battle/SeaDayCore.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
@@ -455,10 +456,10 @@ namespace
 				FLampStandIn Lamp;
 				Lamp.Temperature = 6500.0f;
 				const float Warm = Today::KelvinAfter(true, &Lamp);
-				FLampStandIn Kept4900;
-				Kept4900.Temperature = 4900.0f;
-				Today::KelvinAfter(true, &Kept4900);
-				Must("the key's warmth, 4,900 K", SameFloat(L.Kelvin, Warm) && Kept4900.Sets == 0 && !L.bPerPixelTransmittance, Name);
+				FLampStandIn Kept5800;
+				Kept5800.Temperature = 5800.0f;
+				Today::KelvinAfter(true, &Kept5800);
+				Must("the key's warmth, 5,800 K", SameFloat(L.Kelvin, Warm) && Kept5800.Sets == 0 && !L.bPerPixelTransmittance, Name);
 				Must("no exposure, grade or smoke hour of its own", L.Bias == 0.0 && L.Saturation == 1.0 && L.BlueGain == 1.0 &&
 					SameColour(L.HourLight, FLinearColor::White), Name);
 				Must("the unlit and the self-lit pieces at 1, no stars", L.UnlitShare == 1.0 && L.SelfLitShare == 1.0 && L.StarShare == 0.0 && L.Stars.Visible == 0.0, Name);
@@ -483,7 +484,7 @@ namespace
 			}
 		}
 		DayShim::Line.clear();
-		const char* Order[] = { "mode", "the hour", "the stage's sun, untouched", "the key, Want's 7.0", "the fills, Want's 0.75", "the sky light, SkyWant's 0.72", "the key's warmth, 4,900 K",
+		const char* Order[] = { "mode", "the hour", "the stage's sun, untouched", "the key, Want's 7.0", "the fills, Want's 0.75", "the sky light, SkyWant's 0.72", "the key's warmth, 5,800 K",
 			"no exposure, grade or smoke hour of its own", "the unlit and the self-lit pieces at 1, no stars", "SkyOnScreen as SkyColour (221/221/223 bare, -TheaterSeaSky=)", "SeaSkyLight as SeaParts' (229/230/231 under the fit's grade bare; the grade's switches)",
 			"the sea material's sky, MovingSea's SkyColour and SkyHigh", "the sea material's own haze, MovingSea's HazeTop and HazeReach (0.6 and 5 km bare, -TheaterSeaHaze=)",
 			"the haze, TakeTheRoom's then AirHaze's (bare: from 15 km, twice the room's 0.00045, falloff 0.006, wholly opaque at most; -TheaterAirHaze=), in HazeInk", "the day under the water, ReadSun's",
@@ -552,14 +553,14 @@ namespace
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;
-		// or under -TheaterSeaGunSmoke=1, the naval rows' hanging smoke alone; the turrets that turn, -TheaterSeaTurrets=1,
+		// or under -TheaterSeaGunSmoke=1, the naval rows' hanging smoke alone, or -TheaterSeaBroadside=1, their blast; the turrets that turn, -TheaterSeaTurrets=1,
 		// flash at their own barrels by the very same rule, and then her deck has no flash of its own: bOwnFlash)
-		const std::string RowLine = "const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(E.Size, E.What) :\n"
+		const std::string RowLine = "const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke || bBroadside ? SeaParts::NavalRow(E.Size, E.What) :\n"
 			"\t\t\t\t\tE.Size >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");";
-		const std::string TurretLine = "const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :\n"
+		const std::string TurretLine = "const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke || bBroadside ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :\n"
 			"\t\t\t\tHers.Calibre >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");";
 		const std::string AskLine = "if (bFieldDay)\n\t\t{\n\t\t\tSeaParts::AskSeaLamps(Effects.Get());";
-		Check("pins: the turrets' rows are today's (howitzer from 180 mm, tank_gun below) and the kit's lamp rule is not asked, unless field mode (the rows also under -TheaterSeaGunSmoke=1), the same rule along her deck and at a turret's own barrels",
+		Check("pins: the turrets' rows are today's (howitzer from 180 mm, tank_gun below) and the kit's lamp rule is not asked, unless field mode (the rows also under -TheaterSeaGunSmoke=1 and -TheaterSeaBroadside=1), the same rule along her deck and at a turret's own barrels",
 			CountOf(Sea, RowLine) == 1 && CountOf(Sea, TurretLine) == 1 && CountOf(Sea, AskLine) == 1 && CountOf(Sea, "AskSeaLamps(") == 2 && CountOf(Sea, "TEXT(\"howitzer\")") == 2 &&
 				CountOf(Sea, "From && Kit && !bOwnFlash)") == 1,
 			std::to_string(CountOf(Sea, RowLine) + CountOf(Sea, TurretLine)) + " row lines, " + std::to_string(CountOf(Sea, "AskSeaLamps(")) + " AskSeaLamps");
@@ -582,6 +583,19 @@ namespace
 			// (an eye OverviewHeight sets: its least and most must be planned, and Fits sweeps every metre between)
 			double Least = -1.0, Most = -1.0;
 			if (!OverviewRange(Src, Least, Most)) Least = Most = -1.0;
+			Named.insert(Least);
+			Named.insert(Most);
+		}
+		if (Sea.find("OutEye = World(Stands.At.X, Stands.At.Y, Stands.Up);") != std::string::npos)
+		{
+			// (the broadside's eye goes by her length, SeaBroadside::EyeOf: its lowest and its highest, over every length)
+			double Least = 1.0e9, Most = -1.0e9;
+			for (double Long = 20.0; Long <= 400.0; Long += 1.0)
+			{
+				const double Up = SeaBroadside::EyeOf({ { 0.0, 0.0 }, 0.0, Long, { 9000.0, 0.0 }, 0.0 }, 1).Up;
+				Least = std::min(Least, Up);
+				Most = std::max(Most, Up);
+			}
 			Named.insert(Least);
 			Named.insert(Most);
 		}
@@ -1130,7 +1144,7 @@ namespace
 				Last = K;
 			}
 			const Look Six = LookOf(Lit(6.0), StageSun{}, A), Five = LookOf(Lit(2.0), StageSun{}, A);
-			Check("field: the key exactly 4,900 K above 12 degrees, easing to 6,500 K by 6, with the atmosphere's per-pixel transmittance on",
+			Check("field: the key exactly 5,800 K above 12 degrees, easing to 6,500 K by 6, with the atmosphere's per-pixel transmittance on",
 				bExact && bDown && Six.Kelvin == TwilightKelvin && Five.Kelvin == TwilightKelvin && Six.bPerPixelTransmittance, "6 deg " + Num(Six.Kelvin, 0) + " K");
 		}
 		// Overcast and rain.

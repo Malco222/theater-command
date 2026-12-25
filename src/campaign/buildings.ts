@@ -10,6 +10,7 @@ import { byHand } from './depth';
 import data from '../../data/campaign/buildings.json';
 import budgetData from '../../data/campaign/budget.json';
 import { townName, townSize, type TownSize } from './towns';
+import { quickTurns } from './quickbuild';
 import type { Build, Corps, Game, Nation, Region, Terrain } from './types';
 import { keepOf, lastHit } from './citydamage';
 import commandersData from '../../data/campaign/commanders.json';
@@ -186,6 +187,8 @@ export function civicPrice(g: Game, l: CivicLine, region: number, level: number)
   if (r && governorOf(g, r) === 'builder') months = Math.max(1, Math.round(months * CIVIC.governors.builder.time));
   // (Rail towns: materials by train make it cheaper, and sooner at a junction; a cut line makes it slower.)
   ({ cost, months } = railTerms(g, region, cost, months));
+  // (Release 2, quickbuild.ts, behind its switch: no building takes more than three turns.)
+  months = quickTurns(g, 'civic', months);
   return { cost, months, repair };
 }
 
@@ -820,6 +823,29 @@ export function civicReady(g: Game, nat: string): number {
     if (CIVIC.lines.some((l) => { const lv = civicLevel(g, l.id, r.id); return lv < TOP && l.cost[lv] <= n.pp && whyNotCivic(g, nat, r, l.id) === null; })) count++;
   }
   return count;
+}
+
+/**
+ * (Release 2; the Pacific playtest of 24 December 2026, find A2: "231 TOWNS CAN BUILD" stood on America's list while the
+ * treasury paid for one.) `ready` counts every province that could be given a building if it were the only one, at the
+ * price its board shows; `pays` is how many of them the treasury could give one this month, the cheapest building of
+ * each, cheapest first, until the money is spent. It orders nothing and writes nothing.
+ */
+export function civicReach(g: Game, nat: string): { ready: number; pays: number } {
+  const n = g.nations[nat];
+  if (!civicRules(g) || !n?.alive) return { ready: 0, pays: 0 };
+  const least: number[] = [];
+  for (const r of g.regions) {
+    if (r.ctrl !== nat) continue;
+    // (Cheapest first, so that the first line the ground takes is the province's cheapest and the rest are not asked.)
+    const lines = CIVIC.lines.map((l) => { const lv = civicLevel(g, l.id, r.id); return { id: l.id, cost: lv < TOP ? civicPrice(g, l, r.id, lv + 1).cost : Infinity }; }).filter((l) => l.cost <= n.pp).sort((a, b) => a.cost - b.cost);
+    const l = lines.find((x) => whyNotCivic(g, nat, r, x.id) === null);
+    if (l) least.push(l.cost);
+  }
+  least.sort((a, b) => a - b);
+  let left = n.pp, pays = 0;
+  while (pays < least.length && least[pays] <= left + 1e-9) left -= least[pays++];
+  return { ready: least.length, pays };
 }
 
 // ---- The computer's builders --------------------------------------------------------------------------

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Battle/LandField.h"
+#include "Battle/LandTrench.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -259,6 +261,14 @@ namespace LandCrater
 		/** The ground's height as drawn (LandField::Ground::DrawnZ), for the thrown soil to lie on, over Height where
 		 * that is higher and not in an older hole's cut (Lay's Thin; set before the first Add; none: Height). */
 		HeightFn Drawn;
+		/**
+		 * The trenches dug before the battle (release 2, on trial "trenches": LandTrench::Works::StandsAt; none: no such
+		 * thing): whether anything of theirs stands at X, Y, Z the field's height in and theirs out, bIn in a trench, where
+		 * the ground drawn is gone. InCut, TopAt and SurfaceAt answer for them as for the holes, so whoever asks those (the
+		 * men's feet, a wire, a fallen tree, the tracks) finds the trench's floor and its banks; a hole torn there is laid
+		 * over them, the earth fallen in. Set after Begin; it must bear being asked from several threads at once.
+		 */
+		std::function<bool(double X, double Y, double& Z, bool& bIn)> Trench;
 		/** The crater's edge as it was before 23 November: no feather, its lip 0.6 of the floor's lift over the ground,
 		 * a fresh hole's grass cleared to a round 1.2 of its radius (-TheaterLandCraterOldEdge, for the A/B). */
 		bool bOldEdge = false;
@@ -283,8 +293,16 @@ namespace LandCrater
 		{
 			const LandField::Ground* Gp = &G;
 			return [Gp](double X, double Y) {
+				// (on trial "trenches": a dug-in line's ground is a field round its trenches; a hole on their banks is laid over them)
+				const LandTrench::Works* Dug = Gp->Trenches();
+				if (Dug && Dug->Off(X, Y) < LandTrench::Works::Reach + 0.3)
+				{
+					return false;
+				}
 				switch (Gp->At(X, Y).What)
 				{
+				case LandField::Drawn::Works:
+					return Dug != nullptr;
 				case LandField::Drawn::Crop:
 				case LandField::Drawn::Pasture:
 				case LandField::Drawn::Rough:
@@ -371,6 +389,8 @@ namespace LandCrater
 		/** Add and AddOld: Months under 0 a fresh round's hole. */
 		bool AddAged(double X, double Y, const std::string& Name, double CalibreMm, const std::string& Ground, double Months, double WayX = 0.0,
 			double WayY = 0.0);
+		/** Begin's Height, or a trench's bank or floor where one is (Trench). */
+		double LandAt(double X, double Y) const;
 		HeightFn Height;
 		ColourFn Under;
 		uint64_t Seed = 1;
@@ -460,8 +480,41 @@ namespace LandCrater
 		static constexpr int PerChunk = 48;
 		/** How far she drives between one laid piece and the next, metres. */
 		static constexpr double Step = 1.2;
-		/** Beyond this many pieces, no more are laid (a guard: a battle's tanks lay some thousands). */
+		/** In a turn the pieces are shorter: one as soon as she has driven Bend and her hull has turned BendTurn (a tank's
+		 * marks used to be ruled lines a Step long, and a tight turn a kite of them: Vinnitsa's bridge on the Mac, 24
+		 * December). A tracked machine (tracks TrackLeast wide or more) that turns with less than that driven turns on the
+		 * spot: the print of both tracks, TrackLong on the ground, torn into it each PrintTurn. */
+		static constexpr double Bend = 0.4, BendTurn = 0.12, PrintTurn = 0.3, TrackLeast = 0.36, TrackLong = 3.4;
+		/** The most pieces that lie at once: what the marks may cost the picture. A big tank fight drives some 48 km in its
+		 * first two minutes; the marks used to end there, all at once, and the tanks that drove later left none (24
+		 * December). Now they never end: past the first Fine they are laid thriftily, and at the most the oldest far from
+		 * the eye are given up for the new ones (GiveUp). Room is the same number, smaller in the checks. */
 		static constexpr int Most = 40000;
+		int Room = Most;
+		/** The first pieces of a battle are laid one each Step, ragged from piece to piece. Past this many, a machine that
+		 * runs on straight over ground of one kind draws her last piece out instead of laying another: to twice Step, and a
+		 * Step more for each Fine again, at most Longest. Within Near of the eye she still lays them short. */
+		int Fine = 8000;
+		static constexpr double Longest = 6.0;
+		static constexpr double Near = 60.0;
+		/** Where the eye is (field metres), told by the scene as it moves; not a number: nobody looks. */
+		double EyeX = std::numeric_limits<double>::quiet_NaN(), EyeY = std::numeric_limits<double>::quiet_NaN();
+		/** The marks as real prints (the row "trackprints"; Brian, 24 December: "Make it look great"): the strips carry the
+		 * ground's own paint and say what mark lies where (Mesh's Uvs and Marks), and M_LandTracks draws the print on them, its
+		 * torn edges and what she threw up beside it (Battle/LandTrackInk.inl). Off: painted strips, as before. */
+		bool bPrints = false;
+		/** The prints T_LandTracks holds, and the two marks that have none. */
+		enum Print : int { Bars, Waffle, Chevrons, Tyre, Mat, Churned };
+		/** Whose track it is: one bar a plate (the German, and the plain plates like them), the Soviet waffle, the American
+		 * rubber chevrons; a wheel's lugs. */
+		static int PrintOf(const std::string& Name, const std::string& Kind);
+		/** One link of it, metres (a tyre: from one lug to the next). */
+		static double LinkOf(int Of) { return Of == Tyre ? 0.085 : Of == Waffle ? 0.172 : Of == Chevrons ? 0.152 : 0.126; }
+		/** The links are counted round again each so many (T_LandTracks holds 16, its stalks' picture goes round in 12). */
+		static constexpr double Wrap = 48.0;
+		/** What lies at a strip's points across her, in half widths of her track: its rim, the lip she pushed up, the floor's
+		 * edge. */
+		static constexpr double PrintRim = 2.3, PrintLip = 1.24, PrintFloor = 0.97;
 		/** A strip's points across her way at each of its two ends, laid left to right an end at a time (the checks read
 		 * them so): the outer edge (the ground's own colour), the feathered band, the pressed strip's two, the band, the
 		 * edge. */
@@ -471,7 +524,17 @@ namespace LandCrater
 		{
 			int I = 0, J = 0;
 			std::vector<LandField::Mesh> Sections;
+			/** The places taken in them so far (a section given up keeps its number). */
 			int Count = 0;
+			/** A section: the pieces that lie in it, the number of the last one laid there (its age), and how often it was cut
+			 * or given up (a piece laid before that is not drawn out any more: its points are not where they were). */
+			struct Book
+			{
+				int Held = 0;
+				int64_t Newest = 0;
+				uint32_t Turns = 0;
+			};
+			std::vector<Book> Books;
 		};
 		using Place = Field::Place;
 
@@ -509,9 +572,10 @@ namespace LandCrater
 		/**
 		 * Vehicle V now: the middles of her two tracks on the ground (field metres; left, right), each track's width. A
 		 * piece of each track is laid once she has driven Step from the last; the first call only marks where she is.
+		 * HerPrint: whose track it is (PrintOf), drawn with bPrints.
 		 * Returns whether anything was laid.
 		 */
-		bool Drive(int V, double LX, double LY, double RX, double RY, double Width);
+		bool Drive(int V, double LX, double LY, double RX, double RY, double Width, int HerPrint = Tyre);
 		/** Vehicle V's marks start afresh at her next Drive (she was seen to jump: a seek, or she left the field). */
 		void Lift(int V);
 		/** The sections a piece was laid in since the last call (each to be sent to its patch's mesh again, whole). */
@@ -520,6 +584,10 @@ namespace LandCrater
 		const Patch& PatchAt(int P) const { return PatchList[static_cast<size_t>(P)]; }
 		const LandField::Mesh& Section(const Place& Where) const { return PatchAt(Where.Patch).Sections[static_cast<size_t>(Where.Section)]; }
 		int Pieces() const { return Count; }
+		/** How many pieces were laid in all, how many times one was drawn out, and how many were given up for newer ones. */
+		int64_t LaidInAll() const { return Serial; }
+		int64_t DrawnOut() const { return OutCount; }
+		int64_t GivenUp() const { return GoneCount; }
 		/** Whether a point is under a track's mark, or between a tank's tracks where she laid the corn flat. */
 		bool Flat(double X, double Y) const;
 		/** A dug hole's cut (Field::TakeCuts): the marks inside it cut away. */
@@ -547,10 +615,40 @@ namespace LandCrater
 		double Snow = 0.0;
 
 	private:
+		/** How a strip was laid, so that its far end can be laid again farther on: the first of that end's points, its half
+		 * width and edge, its paint, its height over the ground, and the rest as Strip takes them. */
+		struct StripInk
+		{
+			uint32_t End = 0;
+			double Half = 0.0, Edge = 0.0, Lift = 0.0, Rim = 0.0, BandGround = -1.0;
+			Rgb8 Paint;
+			uint64_t Salt = 0;
+			/** With bPrints: what mark it is (Mesh's Marks; None: painted), how far along her track its first end lies (links;
+			 * the second's is worked out), and one link of it, metres. */
+			uint8_t Mark = NoMark;
+			double Along = 0.0, Link = 1.0;
+		};
+		static constexpr uint8_t NoMark = 255;
 		struct Last
 		{
 			bool bOn = false;
 			double LX = 0.0, LY = 0.0, RX = 0.0, RY = 0.0;
+			/** How many links of her left track, her right one and her middle have gone by, round each Wrap. */
+			double Gone[3] = { 0.0, 0.0, 0.0 };
+			/** Her last piece while it may still be drawn out: where it lies, its strips, what it lies on, its start, and the
+			 * places she has passed on it, with the ground's height there. */
+			bool bOpen = false;
+			Place In;
+			uint32_t Turns = 0;
+			int Number = 0, StripCount = 0, PassedCount = 0;
+			StripInk Strips[3];
+			Under Mid = Under::None, Of[2] = { Under::None, Under::None };
+			double FromLX = 0.0, FromLY = 0.0, FromRX = 0.0, FromRY = 0.0, FromLZ = 0.0, FromRZ = 0.0;
+			struct Spot
+			{
+				double LX = 0.0, LY = 0.0, LZ = 0.0, RX = 0.0, RY = 0.0, RZ = 0.0;
+			};
+			Spot Passed[8];
 		};
 		/** A laid piece, for Flat: from A to B the way she drove, her tracks Apart between middles, Width each; Corn:
 		 * the corn between them laid too. */
@@ -569,16 +667,26 @@ namespace LandCrater
 		std::vector<Place> Changed;
 		std::unordered_map<int64_t, std::vector<int>> Squares;
 		int Count = 0;
+		int64_t Serial = 0, OutCount = 0, GoneCount = 0;
 		/** One strip from (AX, AY) to (BX, BY), about Half wide each side of its line, about Edge more at each side
 		 * feathering to the ground (each end its own, by its place and Salt); Paint at its middle, mottled; Lift metres
 		 * over the ground, lit as the ground is. Rim: the feathered band raised that much more (a trough's heaped rims);
-		 * BandGround: the band that share the ground's colour (less than 0: a share by its place, 0.35 to 0.65). Into the
-		 * mesh. */
-		void Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, double Half, double Edge, const Rgb8& Paint, double Lift,
-			uint64_t Salt, double Rim = 0.0, double BandGround = -1.0) const;
+		 * BandGround: the band that share the ground's colour (less than 0: a share by its place, 0.35 to 0.65). HullA,
+		 * HullB: which way her width lies at each end (x, y; none: straight across the strip). Into the mesh. */
+		void Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, const StripInk& Ink, const double* HullA = nullptr, const double* HullB = nullptr) const;
+		/** One end of a strip, at (CX, CY), (NX, NY) her left, Along links down her track: its points laid anew, or, given the first of them, laid again
+		 * where they are now to lie. Returns the first of them. */
+		uint32_t StripEnd(LandField::Mesh& Out, double CX, double CY, double NX, double NY, const StripInk& Ink, double Along, bool bAgain) const;
+		/** Her last piece drawn out to where she is now, if it may be (Fine): straight on, over ground of the same kind that
+		 * the longer strip still lies on. Whether it was. */
+		bool DrawOut(Last& L, double LX, double LY, double RX, double RY, double LZ, double RZ, Under Mid, const Under Of[2]);
+		/** A whole section given up for the pieces to come: the oldest of those far from the eye, else the farthest. */
+		bool GiveUp();
 		Patch& PatchFor(double X, double Y, Place& OutIn);
 		/** A laid piece kept for Flat, in the squares it reaches. */
-		void Keep(const Piece& Pc);
+		int Keep(const Piece& Pc);
+		/** A kept piece in the squares it reaches (those it is not in yet). */
+		void InSquares(int Number);
 		/** A section laid in, listed for TakeChanged once. */
 		void Touched(const Place& In);
 		static int64_t SquareOf(int I, int J) { return (static_cast<int64_t>(I) << 32) ^ static_cast<int64_t>(static_cast<uint32_t>(J)); }

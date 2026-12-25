@@ -141,6 +141,8 @@ bool FCampaignSession::Prepare(FString& OutError)
 	bRunning = false;
 	bNoScrambleMode = false; // (release 2, the scramble offer: the rules about to be loaded are asked afresh)
 	ScrambleModeSent = TEXT("never"); // (and start at "never", as the contract has it, until told otherwise)
+	bNoSeaMode = false; // (release 2, the row seacommand: the same of TC.seaMode)
+	bSeaModeAsks = false;
 	Host = MakeUnique<FRulesHost>();
 	if (!Host->IsAvailable())
 	{
@@ -669,7 +671,8 @@ namespace
 			TEXT("stands"), TEXT("province"), TEXT("railShow"), TEXT("garrisonWhy"), TEXT("gateLeft"),
 			TEXT("bargainsLook"), // R2 bargains hook: the map's look at the bargains (changes nothing; Campaign/BargainCalls.cpp)
 			TEXT("warFleetAttack"), // (release 2) a fleet set down on a fleet at peace: read on a copy, the save as it was
-			TEXT("buildBoard") }; // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
+			TEXT("buildBoard"), // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
+			TEXT("raiseBoard") }; // (release 2, Quick building) the BUILD screen for another city: it reads and never writes
 		return Questions.Contains(Function);
 	}
 
@@ -713,7 +716,7 @@ namespace
 	bool IsOwnBattle(const FString& Function)
 	{
 		static const TSet<FString> Own = {
-			TEXT("customOffer"), TEXT("customArmy"), TEXT("customCheck"), TEXT("customLook"), TEXT("customWhy"), TEXT("customAirStart"),
+			TEXT("customOffer"), TEXT("customArmy"), TEXT("customCheck"), TEXT("customLook"), TEXT("customWhy"), TEXT("customAirStart"), TEXT("customSeaStart"),
 			TEXT("battleTick"), TEXT("battleSpeed"), TEXT("battleOrder"), TEXT("battleView"), TEXT("battleEnd"),
 			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
 			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
@@ -1544,7 +1547,10 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("berths"), Out.bBerths); // (release 2, berths.ts)
 	Object->TryGetBoolField(TEXT("neutralports"), Out.bNeutralPorts); // (release 2, neutralports.ts)
 	Object->TryGetBoolField(TEXT("postRoom"), Out.bPostRoom); // (release 2, postroom.ts)
+	Object->TryGetBoolField(TEXT("cratedAir"), Out.bCratedAir); // (release 2, cratedair.ts)
+	Object->TryGetBoolField(TEXT("secondWave"), Out.bSecondWave); // (release 2, secondwave.ts)
 	Object->TryGetBoolField(TEXT("armclock"), Out.bArmClock); // (release 2, armclock.ts)
+	Object->TryGetBoolField(TEXT("noscript"), Out.bNoScript); // (release 2, noscript.ts)
 	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
 	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
 	// (Release 2, exile.ts) The governments that sit away from their capital: the capital each left, and its seat now.
@@ -1576,11 +1582,14 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("buildersSoldiers"), Out.bBuildersSoldiers);
 	Object->TryGetBoolField(TEXT("pressedTanks"), Out.bPressedTanks); // (release 2, pressed.ts)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
+	Object->TryGetBoolField(TEXT("quickBuild"), Out.bQuickBuild); // (release 2, quickbuild.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
 	Object->TryGetBoolField(TEXT("heldLine"), Out.bHeldLine); // (release 2, heldline.ts)
 	Object->TryGetBoolField(TEXT("armisticeArmy"), Out.bArmisticeArmy); // (release 2, armistice.ts)
 	Object->TryGetBoolField(TEXT("cabinetAlarm"), Out.bCabinetAlarm); // (release 2, government.ts)
 	Object->TryGetBoolField(TEXT("nextAim"), Out.bNextAim); // (release 2, aims.ts)
+	Object->TryGetBoolField(TEXT("annexAsks"), Out.bAnnexAsks); // (release 2, annexasks.ts)
+	Object->TryGetBoolField(TEXT("staffSpends"), Out.bStaffSpends); // (release 2, staffspends.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
 	Object->TryGetBoolField(TEXT("trueReachCan"), Out.bTrueReachCan);
@@ -1684,6 +1693,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
 	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
+	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
 	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;
@@ -3525,6 +3535,41 @@ namespace
 		Object->TryGetStringArrayField(TEXT("groups"), Out.Groups);
 		Object->TryGetBoolField(TEXT("demo"), Out.bDemo);
 	}
+
+	/** (Release 2, the row seacommand) One side of the card where his fleet has met the enemy. */
+	void ReadSeaSide(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, FSeaOfferSide& Out)
+	{
+		const TSharedPtr<FJsonObject>* Side = nullptr;
+		if (Object->TryGetObjectField(Field, Side) && Side && Side->IsValid())
+		{
+			(*Side)->TryGetStringField(TEXT("nat"), Out.Nation);
+			(*Side)->TryGetStringField(TEXT("adj"), Out.Adjective);
+			(*Side)->TryGetStringField(TEXT("name"), Out.Name);
+			(*Side)->TryGetStringField(TEXT("line"), Out.Ships);
+		}
+	}
+
+	/** (Release 2, the row seacommand) The rules' "sea" object (Rules/sea-offer.ts, SeaOffer): the month stopped where his
+	 * fleet has met the enemy. Its key is all that is needed to answer it; the rest is the card's. */
+	void ReadSeaOffer(const TSharedPtr<FJsonObject>& Object, FSeaOffer& Out)
+	{
+		Out = FSeaOffer();
+		if (!Object.IsValid())
+		{
+			return;
+		}
+		Out.bValid = Object->TryGetStringField(TEXT("key"), Out.Key) && !Out.Key.IsEmpty();
+		Object->TryGetStringField(TEXT("title"), Out.Title);
+		Object->TryGetStringField(TEXT("date"), Out.Date);
+		double Number = 0.0;
+		Out.Zone = Object->TryGetNumberField(TEXT("zone"), Number) && Number >= 0.0 ? FMath::RoundToInt32(Number) : INDEX_NONE;
+		Object->TryGetStringField(TEXT("zoneName"), Out.ZoneName);
+		Object->TryGetStringField(TEXT("words"), Out.Words);
+		ReadSeaSide(Object, TEXT("mine"), Out.Mine);
+		ReadSeaSide(Object, TEXT("theirs"), Out.Theirs);
+		Out.Chance = Object->TryGetNumberField(TEXT("chance"), Number) ? FMath::Clamp(static_cast<float>(Number), 0.0f, 1.0f) : 0.5f;
+		Object->TryGetStringField(TEXT("staff"), Out.Staff);
+	}
 }
 
 FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, bool bGameThread)
@@ -3757,6 +3802,12 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			UE_LOG(LogTheater, Warning, TEXT("Scramble: the month stopped on a scramble with no id; it cannot be answered, and the month is shown as it came"));
 		}
 	}
+	// (Release 2, the row seacommand) The month stopped where his fleet meets the enemy: nothing of it is in this answer.
+	const TSharedPtr<FJsonObject>* Met = nullptr;
+	if (Object->TryGetObjectField(TEXT("sea"), Met) && Met)
+	{
+		ReadSeaOffer(*Met, Out.Sea);
+	}
 	return Out;
 }
 
@@ -3853,6 +3904,64 @@ bool FCampaignSession::ReadMonthAnswer(const FString& Json, FMonthResult& Out, F
 }
 
 // ---- (end release 2, the scramble offer) ----
+
+// ---- (Release 2, the row seacommand; Battle/SEA-LIVE.md) The month that stops at sea ----
+
+bool FCampaignSession::TellSeaMode(bool bAsk)
+{
+	// (the rules start at "never" at every load, so with the row off they are asked nothing new)
+	if (bNoSeaMode || !bRunning || bAsk == bSeaModeAsks)
+	{
+		return false;
+	}
+	FString Json, Error;
+	if (!CallBattle(TEXT("seaMode"), bAsk ? TEXT("[\"ask\"]") : TEXT("[\"never\"]"), Json, Error))
+	{
+		bNoSeaMode = true;
+		UE_LOG(LogTheater, Display, TEXT("Sea: these rules have no TC.seaMode (%s); the month goes on as before"), *Error);
+		return false;
+	}
+	bSeaModeAsks = bAsk;
+	return true;
+}
+
+void FCampaignSession::AskAtSeaAgain(bool bAgain)
+{
+	if (bNoSeaMode || !bRunning)
+	{
+		return;
+	}
+	FString Json, Error;
+	if (!CallBattle(TEXT("seaMode"), bAgain ? TEXT("[\"ask\",true]") : TEXT("[\"ask\",false]"), Json, Error))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea: TC.seaMode failed: %s"), *Error);
+		return;
+	}
+	bSeaModeAsks = true;
+}
+
+void FCampaignSession::SeaLeaveAside(const FString& Key, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen)
+{
+	// (read on the rules' thread as EndMonthAside's is: it is a whole month's answer, though it cost them nothing to give)
+	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
+	Order(TEXT("seaLeave"), FString::Printf(TEXT("[%s,{\"rest\":%s}]"), *JsonQuote(Key), bRest ? TEXT("true") : TEXT("false")), bAside && TheaterSpeed::MonthAside(),
+		[Read](const TSharedPtr<FJsonObject>& Answer)
+		{
+			*Read = ReadMonth(Answer, false);
+			return FHandNext();
+		},
+		[Read, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			Then(Answer.IsValid(), Answer.IsValid() ? MoveTemp(*Read) : FMonthResult());
+		});
+}
+
+FString FCampaignSession::SeaArgs(const FString& Key)
+{
+	return FString::Printf(TEXT("[%s]"), *JsonQuote(Key));
+}
+
+// ---- (end release 2, the row seacommand) ----
 
 TArray<FNewsCard> FCampaignSession::Briefing(FString& OutNation, FString& OutDate)
 {
@@ -5278,10 +5387,149 @@ namespace
 		From->TryGetBoolField(TEXT("ok"), Out.bOk);
 	}
 
+	/** (Release 2, Quick building.) A few words under one name each: the BUILD screen's headings and its ways of fighting. */
+	void ReadRaiseChoices(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field, TArray<FRaiseChoice>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Told->TryGetArrayField(Field, Values))
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (Value->TryGetObject(Entry))
+			{
+				FRaiseChoice& Choice = Out.AddDefaulted_GetRef();
+				(*Entry)->TryGetStringField(TEXT("id"), Choice.Id);
+				(*Entry)->TryGetStringField(TEXT("label"), Choice.Label);
+				(*Entry)->TryGetStringField(TEXT("hint"), Choice.Hint);
+			}
+		}
+	}
+
+	/** (Release 2, Quick building.) The BUILD screen: the bridge's raiseScreen, field for field. */
+	void ReadRaiseScreen(const TSharedPtr<FJsonObject>& Told, FRaiseScreen& Out)
+	{
+		Told->TryGetBoolField(TEXT("up"), Out.bUp);
+		Told->TryGetNumberField(TEXT("money"), Out.Money);
+		Told->TryGetNumberField(TEXT("net"), Out.Net);
+		Told->TryGetNumberField(TEXT("orders"), Out.Orders);
+		Told->TryGetNumberField(TEXT("picked"), Out.Picked);
+		Told->TryGetStringField(TEXT("road"), Out.Road);
+		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
+		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
+		const TArray<TSharedPtr<FJsonValue>>* Units = nullptr;
+		if (Told->TryGetArrayField(TEXT("units"), Units))
+		{
+			Out.Units.Reserve(Units->Num());
+			for (const TSharedPtr<FJsonValue>& Value : *Units)
+			{
+				const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+				if (!Value->TryGetObject(EntryPtr))
+				{
+					continue;
+				}
+				const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+				FRaiseUnit& Unit = Out.Units.AddDefaulted_GetRef();
+				Entry->TryGetStringField(TEXT("key"), Unit.Key);
+				Entry->TryGetStringField(TEXT("id"), Unit.Id);
+				Entry->TryGetStringField(TEXT("group"), Unit.Group);
+				Entry->TryGetStringField(TEXT("name"), Unit.Name);
+				Entry->TryGetStringField(TEXT("best"), Unit.Best);
+				Entry->TryGetStringField(TEXT("beware"), Unit.Beware);
+				Entry->TryGetStringField(TEXT("size"), Unit.Size);
+				Entry->TryGetStringField(TEXT("state"), Unit.State);
+				Entry->TryGetStringField(TEXT("why"), Unit.Why);
+				Entry->TryGetStringField(TEXT("where"), Unit.Where);
+				Entry->TryGetStringField(TEXT("note"), Unit.Note);
+				Entry->TryGetStringField(TEXT("ready"), Unit.Ready);
+				Entry->TryGetStringField(TEXT("pays"), Unit.Pays);
+				Entry->TryGetNumberField(TEXT("cost"), Unit.Cost);
+				Entry->TryGetNumberField(TEXT("turns"), Unit.Turns);
+				Entry->TryGetNumberField(TEXT("city"), Unit.City);
+				Entry->TryGetNumberField(TEXT("away"), Unit.Away);
+				Entry->TryGetNumberField(TEXT("most"), Unit.Most);
+				Entry->TryGetNumberField(TEXT("save"), Unit.Save);
+				Entry->TryGetBoolField(TEXT("own"), Unit.bOwn);
+				Entry->TryGetBoolField(TEXT("faster"), Unit.bFaster);
+				Entry->TryGetStringArrayField(TEXT("plans"), Unit.Plans);
+				const TArray<TSharedPtr<FJsonValue>>* Needs = nullptr;
+				if (Entry->TryGetArrayField(TEXT("needs"), Needs))
+				{
+					for (const TSharedPtr<FJsonValue>& NeedValue : *Needs)
+					{
+						const TSharedPtr<FJsonObject>* NeedEntry = nullptr;
+						if (NeedValue->TryGetObject(NeedEntry))
+						{
+							FRaiseNeed& Need = Unit.Needs.AddDefaulted_GetRef();
+							(*NeedEntry)->TryGetStringField(TEXT("k"), Need.Kind);
+							(*NeedEntry)->TryGetStringField(TEXT("text"), Need.Text);
+							(*NeedEntry)->TryGetStringField(TEXT("tail"), Need.Tail);
+							(*NeedEntry)->TryGetStringField(TEXT("fix"), Need.Fix);
+							(*NeedEntry)->TryGetStringField(TEXT("terms"), Need.Terms);
+							(*NeedEntry)->TryGetStringField(TEXT("act"), Need.Act);
+							(*NeedEntry)->TryGetStringField(TEXT("whyNot"), Need.WhyNot);
+							(*NeedEntry)->TryGetNumberField(TEXT("n"), Need.Count);
+							(*NeedEntry)->TryGetBoolField(TEXT("ok"), Need.bOk);
+							(*NeedEntry)->TryGetBoolField(TEXT("can"), Need.bCan);
+						}
+					}
+				}
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Cities = nullptr;
+		if (Told->TryGetArrayField(TEXT("cities"), Cities))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Cities)
+			{
+				const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+				if (!Value->TryGetObject(EntryPtr))
+				{
+					continue;
+				}
+				const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+				FRaiseCity& City = Out.Cities.AddDefaulted_GetRef();
+				Entry->TryGetNumberField(TEXT("region"), City.Region);
+				Entry->TryGetNumberField(TEXT("works"), City.Works);
+				Entry->TryGetNumberField(TEXT("yard"), City.Yard);
+				Entry->TryGetNumberField(TEXT("free"), City.Free);
+				Entry->TryGetStringField(TEXT("name"), City.Name);
+				Entry->TryGetBoolField(TEXT("cap"), City.bCapital);
+				Entry->TryGetBoolField(TEXT("faster"), City.bFaster);
+				Entry->TryGetBoolField(TEXT("captured"), City.bCaptured);
+				const TArray<TSharedPtr<FJsonValue>>* Slots = nullptr;
+				if (Entry->TryGetArrayField(TEXT("slots"), Slots))
+				{
+					for (const TSharedPtr<FJsonValue>& SlotValue : *Slots)
+					{
+						const TSharedPtr<FJsonObject>* SlotEntry = nullptr;
+						if (SlotValue->TryGetObject(SlotEntry))
+						{
+							FRaiseSlot& Line = City.Slots.AddDefaulted_GetRef();
+							(*SlotEntry)->TryGetStringField(TEXT("slot"), Line.Slot);
+							(*SlotEntry)->TryGetStringField(TEXT("id"), Line.Id);
+							(*SlotEntry)->TryGetStringField(TEXT("name"), Line.Name);
+							(*SlotEntry)->TryGetStringField(TEXT("act"), Line.Act);
+							(*SlotEntry)->TryGetNumberField(TEXT("left"), Line.Left);
+						}
+					}
+				}
+			}
+		}
+		Out.bValid = Out.Units.Num() > 0;
+	}
+
 	/** (Release 2.) The home front board: the bridge's homeBoard, field for field. */
 	void ReadHomeBoard(const TSharedPtr<FJsonObject>& Told, FHomeBoard& Board)
 	{
 		Board.bValid = true;
+		// (Release 2, Quick building) The BUILD screen comes with the board while that switch is on.
+		const TSharedPtr<FJsonObject>* Raising = nullptr;
+		if (Told->TryGetObjectField(TEXT("raising"), Raising) && Raising && Raising->IsValid())
+		{
+			ReadRaiseScreen(*Raising, Board.Raising);
+		}
 		Told->TryGetStringField(TEXT("nation"), Board.Nation);
 		Told->TryGetStringField(TEXT("date"), Board.Date);
 		Told->TryGetBoolField(TEXT("up"), Board.bUp);
@@ -5459,6 +5707,7 @@ namespace
 					(*Entry)->TryGetStringField(TEXT("where"), Order.Where);
 					(*Entry)->TryGetStringField(TEXT("due"), Order.Due);
 					(*Entry)->TryGetStringField(TEXT("act"), Order.Act);
+					(*Entry)->TryGetStringField(TEXT("unit"), Order.Unit); // (release 2, Quick building)
 					(*Entry)->TryGetNumberField(TEXT("months"), Order.Months);
 					(*Entry)->TryGetNumberField(TEXT("cost"), Order.Cost);
 					(*Entry)->TryGetBoolField(TEXT("cancel"), Order.bCancel);
@@ -5509,6 +5758,23 @@ namespace
 			}
 		}
 	}
+}
+
+bool FCampaignSession::RaiseBoard(int32 RegionId, FRaiseScreen& Out)
+{
+	TSharedPtr<FJsonObject> Object;
+	if (!CallRules(TEXT("raiseBoard"), FString::Printf(TEXT("[%d]"), RegionId), Object) || !Object.IsValid())
+	{
+		return false;
+	}
+	FRaiseScreen Read;
+	ReadRaiseScreen(Object, Read);
+	if (!Read.bValid)
+	{
+		return false;
+	}
+	Out = MoveTemp(Read);
+	return true;
 }
 
 FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)

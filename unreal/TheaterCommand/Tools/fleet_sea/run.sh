@@ -2,11 +2,14 @@
 # The real water's cloud test (row "realsea"; Battle/FleetSea and its parts). No Unreal and no graphics chip:
 #   - scene_test: the sea battle's own LayRealSea and LightRealSea, cut out of Battle/SeaBattle.cpp as they stand
 #     (scene_cut.py), played over each recorded battle and held to their rules, and what they lay drawn every 11 seconds;
-#   - wake_test: a ship's own waves have no steps in them;
+#     and the flat sea's torn foam (row "seafoam", Battle/SeaFoam), laid by the game's own LayFoam at the same moments;
+#   - wake_test: a ship's own waves have no steps in them, and the kept pictures of the wakes astern hold through pauses,
+#     haste and cuts;
 #   - look: the picture maker built (the waves, the wakes and the shader's own text, compiled as C++, with the effects
 #     kit's flames and smoke), and one moment of Samar drawn with it into OUT/samar.ppm, to be looked at;
-#   - chip_check: the shader's text as the material gets it, through Microsoft's compiler, where DXC names it (a release of
-#     github.com/microsoft/DirectXShaderCompiler; not kept here).
+#   - chip_check: the shaders' texts as the materials get them (the sea's two, the torn foam's and the torn whitecaps'),
+#     through Microsoft's compiler, where DXC names it (a release of github.com/microsoft/DirectXShaderCompiler; not kept
+#     here).
 # Usage: Tools/fleet_sea/run.sh     (FLEET_SEA_OUT: where to build, /tmp/fleet_sea by itself)
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -39,7 +42,7 @@ for AIR_PART in AirShowTroops.cpp AirMarks.cpp; do
 done
 rm -f "$OUT/scene_test" "$OUT/look" "$OUT/wake_test"
 step "scene_cut" python3 -I -B "$HERE/scene_cut.py" "$SRC" "$OUT/cut"
-step "scene_test (build)" build scene_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" -- "$HERE/scene_test.cpp" "${PARTS[@]}" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp"
+step "scene_test (build)" build scene_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" -- "$HERE/scene_test.cpp" "${PARTS[@]}" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/SeaFoam.cpp"
 if [ -x "$OUT/scene_test" ]; then
   # (as many battles at a time as there are cores, each battle's words kept whole)
   BATTLES=("$ROOT"/Content/Data/SeaBattles/*.json "$ROOT"/Tools/sea_show/stand-ins/*.json)
@@ -50,7 +53,7 @@ if [ -x "$OUT/scene_test" ]; then
 fi
 step "wake_test (build)" build wake_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/wake_test.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp"
 if [ -x "$OUT/wake_test" ]; then step "wake_test" "$OUT/wake_test"; fi
-step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
+step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
   "$SRC/Battle/ShipFineCore.cpp" "$SRC/Battle/ShipPaintCore.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp"
 if [ -x "$OUT/look" ] && [ -x "$OUT/scene_test" ]; then
   "$OUT/scene_test" "$ROOT/Content/Data/SeaBattles/samar.json" at=300 ship=1088 away=260 round=130 up=13 out="$OUT/samar.txt" > /dev/null

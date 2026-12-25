@@ -23,6 +23,7 @@ import { MEN_PER_DIV, type Corps, type Game } from './types';
 import { farShare } from './economy';
 import { binds, inWords, levelOf } from './rifles';
 import { FAR_STAGE } from './stage';
+import { SANDBOX, noScript } from './noscript';
 
 export const MANPOWER = data as unknown as {
   /** The reserve a great power opens a campaign of September 1939 with, in divisions' worth. */
@@ -71,7 +72,8 @@ function tablePool(g: Game, nat: string): number {
 export const poolAtStart = (g: Game, nat: string): number => g.flags[ks(nat)] ?? tablePool(g, nat);
 
 /** The month's class with the whole homeland held. */
-export const classFull = (g: Game, nat: string): number => MANPOWER.class[nat] ?? poolAtStart(g, nat) * MANPOWER.minor.classShare;
+// (Anything goes has no script, noscript.ts: one share of the reserve for every country, the great powers' own figures put away.)
+export const classFull = (g: Game, nat: string): number => (noScript(g) ? poolAtStart(g, nat) * SANDBOX.men.class : MANPOWER.class[nat] ?? poolAtStart(g, nat) * MANPOWER.minor.classShare);
 
 /** Fixes the reserve a nation opened with, the first time anything is taken from it or added to it. */
 function ensure(g: Game, nat: string): void {
@@ -130,6 +132,18 @@ export function menSpare(g: Game, nat: string): number {
   for (const c of g.corps) if (c.nat === nat && !c.dead) short += (lvl(c) - c.str) * c.divs;
   for (const v of g.atSea ?? []) if (v.nat === nat) short += (lvl(v.corps) - v.corps.str) * v.corps.divs;
   return menLeft(g, nat) - short;
+}
+
+/**
+ * Runs a routine of a staff's that sees the reserve with so many divisions' worth of men fewer in it, as they are kept for
+ * something else (staffspends.ts, the unit the player saves for): they stand in it again afterwards.
+ */
+export function menAside<T>(g: Game, nat: string, divs: number, run: () => T): T {
+  if (!menRules(g) || divs <= 0) return run();
+  ensure(g, nat);
+  const aside = Math.min(divs, menLeft(g, nat));
+  g.flags[kp(nat)] = menLeft(g, nat) - aside;
+  try { return run(); } finally { g.flags[kp(nat)] = menLeft(g, nat) + aside; }
 }
 
 /** The class that comes of age this month: the nation's own, by the share of the homeland it holds, and what its government's call-up makes of it. */
@@ -269,7 +283,9 @@ export interface MenView {
 }
 
 // (1.5.2, playtest #48: under a thousand men the figure is given whole, so a small nation's 235 a month never reads as 0.)
-const round = (men: number): number => (men >= 100000 ? Math.round(men / 10000) * 10000 : men >= 1000 ? Math.round(men / 1000) * 1000 : Math.round(men));
+// (The campaign playtest of 24 December 2026, third look: a small country's class of 1,512 men read as 2,000 beside a page
+// that counted 1,512. Under ten thousand the figure is given to the hundred.)
+const round = (men: number): number => (men >= 100000 ? Math.round(men / 10000) * 10000 : men >= 10000 ? Math.round(men / 1000) * 1000 : men >= 1000 ? Math.round(men / 100) * 100 : Math.round(men));
 
 /** The nation's own scale, men to one of its divisions' worth, where the rows lay one; else null. */
 export function menScale(nat: string): number | null {

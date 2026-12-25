@@ -26,36 +26,38 @@ open-page	lessons
 # the top bar's BUILD
 guide	again:town
 close
-# 008: BUILD: THE HOME FRONT. Must show the corners on the BUILD button of the first town that can take one, the note
-# still whole and not over that button
+# 008: BUILD, which opens on UNITS (Quick building, row "quickbuildrule", ON since 24 December 2026). Must show the corners
+# on the tab CITIES at the head of the screen, the note still whole and not over it
 open-page	builddoor
-# 009: that town's BUILD pressed (the first BUILD on the screen is the top bar's door; if the step's note says so, it
+# 009: CITIES: the towns' board. Must show the corners on the BUILD button of the first town that can take one
+press	CITIES
+# 010: that town's BUILD pressed (the first BUILD on the screen is the top bar's door; if the step's note says so, it
 # is #1): "... going up" in its row, and the note stamped DONE
 press	BUILD#2
 close
-# 011: the agent's note, by the Guide again: note 3 of 4, "Your agents", corners on one of his agents on the map, the
+# 012: the agent's note, by the Guide again: note 3 of 4, "Your agents", corners on one of his agents on the map, the
 # map moved so that the agent is not under the note
 open-page	lessons
 guide	again:agent
 close
-# 014: LATER: the note away; the Guide's button counts one waiting
+# 015: LATER: the note away; the Guide's button counts one waiting
 note	later
-# 015: the report's note: note 4 of 4, "True or false", corners on SPIES, or on MENU where SPIES stands in it
+# 016: the report's note: note 4 of 4, "True or false", corners on SPIES, or on MENU where SPIES stands in it
 open-page	lessons
 guide	again:report
 close
-# 018: SPIES: the corners on the door to the INTELLIGENCE REPORT
+# 019: SPIES: the corners on the door to the INTELLIGENCE REPORT
 open-page	spies
-# 019: the report: the corners on the first PHOTOGRAPH IT or SEND A PATROL that is lit
+# 020: the report: the corners on the first PHOTOGRAPH IT or SEND A PATROL that is lit
 open-page	spyreport
-# 020: SEND A PATROL on Lorraine: PATROL OUT, and the note stamped DONE
+# 021: SEND A PATROL on Lorraine: PATROL OUT, and the note stamped DONE
 press	SEND A PATROL
 close
-# 022: the Guide: "Thirteen done. One is waiting for you.", the third of the four rows lit as waiting
+# 023: the Guide: "Thirteen done. One is waiting for you.", the third of the four rows lit as waiting
 open-page	lessons
-# 023: its switch: OFF lit, ON unlit
+# 024: its switch: OFF lit, ON unlit
 guide	off
 close
-# 025: "How to play": Must show WHAT WINNING MEANS near its head, and below, in this order, YOUR SPIES, THE FOG OF WAR
+# 026: "How to play": Must show WHAT WINNING MEANS near its head, and below, in this order, YOUR SPIES, THE FOG OF WAR
 # AND THE LAST ACT, YOUR TOWNS (the page scrolls: a second picture with the wheel by hand if they are under its foot)
 open-page	guide

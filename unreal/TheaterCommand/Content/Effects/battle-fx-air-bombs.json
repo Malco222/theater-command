@@ -1,0 +1,35 @@
+{
+	"what": "A level raid's bombs on a town, seen from more than from_m metres (AIR-SCENE.md item 163, 24 December 2026; Brian: 'Make this the new go forward standard on all graphicw'). Each near burst takes some 190 of the kit's 3,000 pieces, so from low over the town only the first fifteen of 108 bombs were drawn; the far burst drew them all as one beige cushion. Here each is a flash and a ragged column of dark dust out of the filmed smoke, for 2 to 12 pieces. Laid over battle-fx.json for the air battle's ground kit alone (FBattleEffects::LayOver), where its filmed fire is on (row flyGroundFire) and not with -TheaterAirOldBombDust. from_m, beyond_m: metres from the eye where it takes over from the near burst, and where it is no longer drawn. most: the pieces all of these together may hold; pieces, least: for one bomb, thinned from the first to the second as the room runs out. across, climb: the column's width and height as shares of the burst's own reach; wide: from one piece to the next; low: how much of it hugs the ground. fire_s, hot, flash_s, lamp: the flash. smoke_s, grow, dark: how long the dust stands, how much it spreads, and how dark it is; light: how light its dust is by the ground it fell on. sizes.river_bomb: one that falls in a river, where the columns of water are filmed (row splashfilm).",
+	"far": {
+		"bombs": {
+			"filmed": {"from_m": 500, "beyond_m": 14000, "most": 1500, "pieces": 12, "least": 2, "across": 0.95, "climb": 0.95, "wide": [0.7, 1.35], "low": 0.42, "fire_s": 0.32, "hot": 0.92, "flash_s": 0.12, "smoke_s": [14, 28], "grow": 2.0, "dark": 0.5, "light": {"town": 0.45}, "lamp": 0.3}
+		}
+	},
+	"sizes": {
+		"river_bomb": {
+			"_what": "any raid's bomb that falls in a river (item 163): the sea battles' 250 kg bomb's row (battle-fx-sea-splashes.json, sea_bomb250), but a river is a few metres deep, so half of what goes up is its bed: the column is brown and grey, its foot dark mud, and it is never held white against a pale sky.",
+			"scale": 3.4,
+			"crown_m": [30.0, 48.0],
+			"spout_m": [30.0, 48.0],
+			"crater_m": 0.0,
+			"linger_s": [45, 90],
+			"shake_within_m": 120,
+			"calibres": ["250 kg", "500 lb"],
+			"cue_size": "bomb",
+			"lens_near_m": 23.0,
+			"spout": {
+				"rise_s": 0.9, "hang_s": [1.5, 2.2], "curtain_s": [3.0, 4.2], "wide": 0.15, "crown_wide": 0.24, "piece_max_m": 2.4, "body": 80, "fingers": [12, 15],
+				"finger_lean_deg": [5, 22], "finger_reach": [0.6, 0.97], "streamers": [1, 2], "streamer_pieces": 3, "streamer_out": [0.18, 0.34], "streamer_thick": 2.2, "side_spray": 6, "foot": 30,
+				"surge": 24, "foam": 14, "foam_reach": 0.5, "foam_alpha": 0.5, "foam_s": [16, 22], "mist": 3, "mist_alpha": [0.18, 0.26], "mist_s": [16, 22],
+				"mist_keep": 0.25, "mist_r": [0.075, 0.095], "mist_up": [0.05, 0.16], "mist_stretch": [4.0, 5.5], "base_to": 0.5, "foot_white": 0.0, "halve_past": 1400, "quarter_past": 1900,
+				"busy_quarter": 0.35, "far_px": 60, "far_foot": 0.5, "hang_spray": 0.14, "hang_droop_deg": [8.0, 15.0], "hang_rise": 0.05, "spray_keep": 0.6, "mist_hold": 0.4,
+				"mist_sink": 0.3, "mist_rest": 1.0, "mist_lumps": 5, "mist_lumps_px": 30, "surge_streak": 1.0, "foam_keep": 0.5, "curtain_hold": 0.5, "base_colour": [62, 54, 43],
+				"foot_keep": 0.8, "foot_break_s": [1.2, 2.6], "full_px": 300, "far_least": 0.2, "far_over": 1.0, "side_shade": 1.0, "side_shade_steep": 3.0, "shadow": [86, 94, 104],
+				"busy_coarse_max": 1.3, "curtain_true": 1, "curtain_streak": [2.2, 0.55], "curtain_spread": 1.2, "finger_fade": [0.12, 0.3], "body_low": 1.45, "dark_soft": 14, "near_piece_px": 36,
+				"near_busy_pieces": 2, "curtain_near": [0.0, 0.8, 100], "crown_haze": [5, 0.32, 0.085], "crown_rain": 22, "hang_skirt": 26, "fall_surge": 9, "ghost": [6, 0.3], "mist_lead": -0.05,
+				"mist_trail": 0.7, "mist_shade": 0.5, "mist_rough": 0.9, "mist_crest": 4, "mist_near_alpha": 0.05, "far_shade": [200, 0.75], "busy_full_past": 2000, "colour": [148, 140, 126],
+				"beyond_m": 14000
+			}
+		}
+	}
+}

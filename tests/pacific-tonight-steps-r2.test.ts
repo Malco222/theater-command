@@ -36,11 +36,17 @@ describe('the Pacific\'s picture steps for the Mac', () => {
     expect(player).toContain('Expect.StartsWith(TEXT("card"))');
   });
 
-  it('loads every saved war of the folder, each by a name the sheet unzips beside the step file', () => {
+  it('loads saved wars that are in the folder, each by a name the sheet unzips beside the step file, and the folder keeps no war that no step file loads', () => {
     const saves = (readdirSync(`${dir}saves/`) as string[]).filter((f) => f.endsWith('.json.gz')).map((f) => f.slice(0, -3)).sort();
     const loaded = steps.filter((s) => s.verb === 'load').map((s) => s.target);
     for (const f of loaded) expect(existsSync(`${dir}saves/${f}.gz`), f).toBe(true);
-    expect([...new Set(loaded)].sort()).toEqual(saves);
+    expect(new Set(loaded).size).toBe(11);
+    // (the folder is shared with the other step files beside this one, since 24 December the neighbour's demand at
+    // Anything goes, anything-demand.steps.txt with four saved games: every war in it is loaded by one of them)
+    const others = (readdirSync(dir) as string[]).filter((f) => f.endsWith('.steps.txt') && f !== 'pacific-tonight.steps.txt');
+    const theirs = others.flatMap((f) => (readFileSync(`${dir}${f}`, 'utf8') as string).split('\n').filter((l) => l.startsWith('load\t')).map((l) => l.split('\t')[1]));
+    for (const f of theirs) expect(existsSync(`${dir}saves/${f}.gz`), f).toBe(true);
+    expect([...new Set([...loaded, ...theirs])].sort()).toEqual(saves);
     expect(sheet).toContain('for f in "$P"/Tools/pacific_run/saves/*.json.gz; do gunzip -kc "$f" > "$W/steps/$(basename "${f%.gz}")"; done');
   });
 

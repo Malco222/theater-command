@@ -4,7 +4,9 @@
 #include "Campaign/CampaignMiniatureParts.h"
 #include "Campaign/StreetLife.h"
 #include "Campaign/GrandCity.h"
+#include "Campaign/MapTowns.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Campaign/OwnMachines.h"
 #include "Battle/AirHullOwn.h"
 #include "Battle/AirLooks.h"
 #include "Battle/AirGrit.h"
@@ -17,9 +19,11 @@
 #include "Async/Async.h"
 #include "Async/Future.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/Crc.h"
 #include "Serialization/JsonSerializer.h"
+#include <array>
 #include <atomic>
 #include <string>
 #include <vector>
@@ -740,6 +744,35 @@ namespace
 		UE_LOG(LogTheater, Display, TEXT("Speed: model %s read aside in %.0f ms"), *Done->Name, Done->Seconds * 1000.0);
 	}
 
+	// (ReadTogether: the files read at once for a scene about to build them, by the model's name and its load, each with the
+	// future its thread fulfils. The map is the game thread's; a thread writes only the job it was given.)
+	struct FTogether
+	{
+		FWarmJob Job;
+		TPromise<void> Promise;
+		TFuture<void> Done;
+	};
+	TMap<FString, TSharedPtr<FTogether, ESPMode::ThreadSafe>> Together;
+
+	FString TogetherKey(const FString& Name, bool bTorpedo)
+	{
+		return Name + (bTorpedo ? TEXT("|torpedo") : TEXT(""));
+	}
+
+	/** Puts one of those in the table, waiting for it where it is still being read; nothing where it is not among them. Game thread. */
+	void AdoptTogether(const FString& Name, bool bTorpedo)
+	{
+		TSharedPtr<FTogether, ESPMode::ThreadSafe> One;
+		if (!Together.RemoveAndCopyValue(TogetherKey(Name, bTorpedo), One) || !One.IsValid())
+		{
+			return;
+		}
+		const double Asked = FPlatformTime::Seconds();
+		One->Done.Wait();
+		InstallRaw(Name, bTorpedo, One->Job);
+		UE_LOG(LogTheater, Display, TEXT("Speed: model %s read aside in %.0f ms, with others; waited for %.0f ms"), *Name, One->Job.Seconds * 1000.0, (FPlatformTime::Seconds() - Asked) * 1000.0);
+	}
+
 	using FPlacing = MiniatureParts::FPlacing;
 }
 
@@ -760,8 +793,115 @@ int32 FMiniatureMesh::Add(const FVector& Position, const FVector& Normal, const 
 	{
 		Colors.Add(FColor(Colour.R, Colour.G, Colour.B, Finish));
 	}
+	if (bTrim)
+	{
+		// (plain stone, until whoever builds the face says better)
+		Trim.Add(FVector2D((Position.X + Position.Y) / (TheaterMapTowns::Spans * TrimUnit), TheaterMapTowns::DownAt(TheaterMapTowns::EStrip::Stone, 0.4)));
+	}
 	return Vertices.Num() - 1;
 }
+
+// ---- (release 2, tc.Map.TrueTowns: Campaign/MapTowns.h)
+void FMiniatureMesh::TrimQuad(int32 First, const FVector& Normal, const FColor& Colour)
+{
+	namespace Sheet = TheaterMapTowns;
+	using Sheet::EStrip;
+	const FVector A = Vertices[First], B = Vertices[First + 1], C = Vertices[First + 2];
+	const double Long = (B - A).Size() / TrimUnit, Deep = (C - B).Size() / TrimUnit; // in house-units
+	const FVector Middle = (A + C) * 0.5;
+	// (which house of the sheet's row this one is: by where it stands, to about a tenth of a house)
+	const uint32 Place = static_cast<uint32>(FMath::FloorToInt32(Middle.X / (0.1 * TrimUnit))) * 73856093u ^ static_cast<uint32>(FMath::FloorToInt32(Middle.Y / (0.1 * TrimUnit))) * 19349663u;
+	const double Start = Sheet::Throw(Place, 3u), Up = FMath::Abs(Normal.Z);
+	EStrip Strip = EStrip::Stone;
+	double Left = Start, Right = Start + Long / Sheet::Spans, Top = 0.0, Foot = 1.0; // along the sheet, and down its strip
+	bool bAlongIsLong = true;
+	if (Up > 0.94)
+	{
+		// Flat: a street, a lawn, or a roof one can walk on. Its longer side lies along the sheet.
+		bAlongIsLong = Long >= Deep;
+		const double Over = FMath::Min(Long, Deep), Run = FMath::Max(Long, Deep);
+		Right = Start + Run / Sheet::Spans;
+		if (TrimAs == ETrim::Paving || TrimAs == ETrim::Garden)
+		{
+			Strip = TrimAs == ETrim::Paving ? EStrip::Paving : EStrip::Garden;
+		}
+		else if (TrimAs == ETrim::Stone)
+		{
+			Foot = FMath::Clamp(Over / 0.4, 0.1, 1.0);
+		}
+		else if (Over > 0.28)
+		{
+			Strip = EStrip::Flat;
+			const double Share = FMath::Min(1.0, Over / 0.75);
+			Top = (1.0 - Share) * Sheet::Throw(Place, 5u);
+			Foot = Top + Share;
+		}
+	}
+	else if (TrimAs == ETrim::Paving || TrimAs == ETrim::Garden || TrimAs == ETrim::Stone)
+	{
+		Foot = FMath::Clamp(Deep / 0.4, 0.1, 1.0);
+	}
+	else if (Up > 0.2)
+	{
+		// Pitched: the ridge at the strip's top, the eaves at its foot. Red is tile, anything else slate.
+		if (Long > 0.24 && Deep > 0.12)
+		{
+			Strip = Colour.R > Colour.B + Colour.B / 4 ? EStrip::Tiles : EStrip::Slates;
+		}
+	}
+	else if (Long > 0.24 && Deep > 0.2)
+	{
+		// A wall: as many whole windows side by side as it has room for, and a row of them for each storey.
+		const int32 Across = FMath::Max(1, FMath::RoundToInt32(Long / (Sheet::Spans / Sheet::Bays)));
+		Left = static_cast<double>(FMath::FloorToInt32(Start * Sheet::Bays)) / Sheet::Bays;
+		Right = Left + static_cast<double>(Across) / Sheet::Bays;
+		if (TrimAs == ETrim::Works)
+		{
+			Strip = EStrip::Works;
+		}
+		else if (Deep > 0.64)
+		{
+			Strip = EStrip::Grand;
+			Top = 1.0 - static_cast<double>(FMath::Clamp(FMath::RoundToInt32(Deep / 0.2), 3, Sheet::GrandStoreys)) / Sheet::GrandStoreys;
+		}
+		else
+		{
+			Strip = EStrip::House;
+			Top = 1.0 - static_cast<double>(FMath::Clamp(FMath::RoundToInt32(Deep / 0.165), 1, Sheet::HouseStoreys)) / Sheet::HouseStoreys;
+		}
+	}
+	else
+	{
+		Foot = FMath::Clamp(Deep / 0.4, 0.1, 1.0);
+	}
+	const double Upper = Sheet::DownAt(Strip, Top), Lower = Sheet::DownAt(Strip, Foot);
+	// (a face's first two points are its lower edge, its last two the upper)
+	Trim[First] = FVector2D(Left, Lower);
+	Trim[First + 1] = bAlongIsLong ? FVector2D(Right, Lower) : FVector2D(Left, Upper);
+	Trim[First + 2] = FVector2D(Right, Upper);
+	Trim[First + 3] = bAlongIsLong ? FVector2D(Left, Upper) : FVector2D(Right, Lower);
+}
+
+FLinearColor FMiniatureMesh::Weathered(const FLinearColor& Colour, const FVector& Where, uint32 Which) const
+{
+	if (!bTrim)
+	{
+		return Colour;
+	}
+	const uint32 Place = static_cast<uint32>(FMath::FloorToInt32(Where.X / (0.1 * TrimUnit))) * 73856093u ^ static_cast<uint32>(FMath::FloorToInt32(Where.Y / (0.1 * TrimUnit))) * 19349663u;
+	const float Soot = TheaterMapTowns::Throw(Place, Which * 4u + 11u), Grey = TheaterMapTowns::Throw(Place, Which * 4u + 12u), Warm = 0.10f * (TheaterMapTowns::Throw(Place, Which * 4u + 13u) - 0.5f);
+	const float Light = 0.3f * Colour.R + 0.59f * Colour.G + 0.11f * Colour.B;
+	// (a pale roof lies open to the sky and takes the dust: the flat white roofs of a hot country would be the brightest things on the map)
+	const float Lain = Which == 1u ? 1.0f / (1.0f + 2.0f * FMath::Max(0.0f, Light - 0.24f)) : 1.0f;
+	const float Much = (Which == 1u ? 0.30f : 0.22f) + 0.30f * Grey, Left = (0.58f + 0.42f * Soot) * Lain;
+	return FLinearColor(FMath::Lerp(Colour.R, Light, Much) * Left * (1.0f + Warm), FMath::Lerp(Colour.G, Light, Much) * Left, FMath::Lerp(Colour.B, Light, Much) * Left * (1.0f - Warm), Colour.A);
+}
+
+FLinearColor FMiniatureMesh::Sooted(const FLinearColor& Clean, float Left) const
+{
+	return bTrim ? FMath::Lerp(Clean, FLinearColor(0.30f, 0.28f, 0.25f), 0.25f) * Left : Clean;
+}
+// ---- (end release 2)
 
 void FMiniatureMesh::Face(int32 A, int32 B, int32 C, const FVector& Outward)
 {
@@ -783,6 +923,10 @@ void FMiniatureMesh::Quad(const FVector& A, const FVector& B, const FVector& C, 
 	const int32 IA = Add(A, Normal, Colour), IB = Add(B, Normal, Colour), IC = Add(C, Normal, Colour), ID = Add(D, Normal, Colour);
 	Face(IA, IB, IC, Normal);
 	Face(IA, IC, ID, Normal);
+	if (bTrim)
+	{
+		TrimQuad(IA, Normal, Colour);
+	}
 }
 
 void FMiniatureMesh::Box(const FVector& Center, const FVector& Size, const FLinearColor& Colour, double Turn, double Tip)
@@ -879,6 +1023,16 @@ void FMiniatureMesh::Pillar(const FVector& Base, double FootRadius, double TopRa
 		Foot.Add(Add(Base + Out * FootRadius, Normal, Paint));
 		Top.Add(Add(Base + Out * TopRadius + FVector(0.0, 0.0, Height), Normal, Paint));
 	}
+	if (bTrim)
+	{
+		// (round it runs the sheet's plain stone, from its foot to its top)
+		const double Start = (Base.X + Base.Y) / (TheaterMapTowns::Spans * TrimUnit), Round = UE_DOUBLE_TWO_PI * FootRadius / (TheaterMapTowns::Spans * TrimUnit);
+		for (int32 K = 0; K <= Sides; ++K)
+		{
+			Trim[Foot[K]] = FVector2D(Start + Round * K / Sides, TheaterMapTowns::DownAt(TheaterMapTowns::EStrip::Stone, 1.0));
+			Trim[Top[K]] = FVector2D(Start + Round * K / Sides, TheaterMapTowns::DownAt(TheaterMapTowns::EStrip::Stone, 0.0));
+		}
+	}
 	for (int32 K = 0; K < Sides; ++K)
 	{
 		Face(Foot[K], Foot[K + 1], Top[K], Normals[Foot[K]]);
@@ -916,6 +1070,11 @@ void FMiniatureMesh::Ball(const FVector& Center, const FVector& Size, const FLin
 			// On an egg the surface leans more where it is squashed.
 			const FVector Normal = FVector(Out.X / Half.X, Out.Y / Half.Y, Out.Z / Half.Z).GetSafeNormal();
 			Add(Center + Out * Half, Normal, Paint);
+			if (bTrim)
+			{
+				const TheaterMapTowns::EStrip Strip = TrimAs == ETrim::Leaf ? TheaterMapTowns::EStrip::Leaf : TheaterMapTowns::EStrip::Stone;
+				Trim.Last() = FVector2D((Center.X + Center.Y + UE_DOUBLE_TWO_PI * Half.X * K / Sides) / (TheaterMapTowns::Spans * TrimUnit), TheaterMapTowns::DownAt(Strip, static_cast<double>(R) / Rings));
+			}
 		}
 	}
 	for (int32 R = 0; R < Rings; ++R)
@@ -1405,6 +1564,26 @@ namespace
 	}
 }
 
+FLinearColor FMiniatureMesh::OwnTint(const FString& Name, const FString& Tag)
+{
+	FLinearColor Country;
+	if (!OwnMachines::On() || !NationKit::ForMany(TCHAR_TO_UTF8(*Name)) || !UnitTable::Paint(Tag, Country))
+	{
+		return FLinearColor::White;
+	}
+	for (const TCHAR* Form : { TEXT("|near"), TEXT("|far") })
+	{
+		const TSharedPtr<FRaw>* Held = Read.Find(Name + Form);
+		if (Held && Held->IsValid() && (*Held)->PaintColours.Num() > 0)
+		{
+			const FLinearColor& Coat = (*Held)->PaintColours[0];
+			const std::array<double, 3> By = NationKit::Tint({ Coat.R, Coat.G, Coat.B }, { Country.R, Country.G, Country.B });
+			return FLinearColor(static_cast<float>(By[0]), static_cast<float>(By[1]), static_cast<float>(By[2]));
+		}
+	}
+	return FLinearColor::White;
+}
+
 bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFar, const TArray<FLinearColor>* Kit)
 {
 	// (A vehicle's paints are its nation's scheme and the same steel, rubber and canvas for everyone. A figure comes
@@ -1419,6 +1598,10 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		if (WarmRunning.IsValid() && WarmRunning->Name == Name)
 		{
 			AdoptWarm(); // (the worker is on this very file: wait for it, never parse it twice)
+		}
+		if (!Read.Contains(Which))
+		{
+			AdoptTogether(Name, bTorpedoLoad); // (and so where ReadTogether is or was on it)
 		}
 		if (!Read.Contains(Which))
 		{
@@ -1455,10 +1638,14 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	GritLaw.Tone = PlaneGritBy[3];
 	GritLaw.Marks = PlaneGritBy[4];
 	GritLaw.Own = PlaneGritOwn; // (her own share of it: the key below is the law's, so each share is kept apart)
+	// (the row ownmachines, Campaign/OwnMachines.h: a nation that flies another's type flies it in its own roundels)
+	const bool bOwnMarks = Raw->bAircraft && OwnMachines::On();
 	// (and by whether it is painted with one look for the whole war: see UnitTable::OneLook)
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
+		// (and by whether an aircraft of another country's make wears its owner's marks: the row ownmachines)
+		+ (bOwnMarks ? TEXT("|own") : TEXT(""))
 		+ (bGroupTriangle && Raw->bAircraft ? TEXT("|triangle") : TEXT("")) + (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
 		// (and by whether it is dirtied as a machine that has flown: an aircraft built for the air battle with the row
 		// flyPlaneGrit on, by the strengths asked; FMiniatureMesh::bPlaneGrit)
@@ -1507,7 +1694,21 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					}
 				}
 			}
-			if (Raw->bNationPaint && PlanePaints.Num() > 15)
+			if (bOwnMarks && Raw->bNationPaint && NationKit::ForMany(TCHAR_TO_UTF8(*Name)))
+			{
+				// (one of the countries' own aircraft, the row ownmachines: her painted coat turned toward the country's paint, as
+				// her sheets are in the battle, so that she is one colour near and far. The upper surfaces, the underside, the nose
+				// and the spinner; never her metal, her glass or her cockpit)
+				const FLinearColor Turned = OwnTint(Name, Tag);
+				for (const int32 Coated : { 0, 1, 2, 3, 4, 15 })
+				{
+					if (PlanePaints.IsValidIndex(Coated))
+					{
+						PlanePaints[Coated] = PlanePaints[Coated] * Turned;
+					}
+				}
+			}
+			else if (Raw->bNationPaint && PlanePaints.Num() > 15)
 			{
 				// (Brian, 18 November 2026: "make the camoflage reflect their terrian". The table's paint is now the colour of
 				// the country's home ground, and where it gives a second colour that one fills the patches.)
@@ -1847,7 +2048,15 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				// (A dominion flying a British machine wears the British marks the model names, until its own wartime
 				// roundel stands: then the roundels on its sides and wings are its own. The fin flash stays.)
 				const bool bOwnNow = Era > 0 && (Mark.Tag == TEXT("UK") || Mark.Tag == TEXT("UK-A1") || Mark.Tag == TEXT("UK-B"));
-				FString What = Mark.Tag == TEXT("*") || bOwnNow ? Tag : Mark.Tag;
+				// (With the row ownmachines a Greek Spitfire wears Greece's roundels, and Greece's stripes or none on its rudder:
+				// NationKit::Borrowed says whose marks give way.)
+				const std::string MakersMark = TCHAR_TO_UTF8(*Mark.Tag);
+				const bool bBorrowed = bOwnMarks && NationKit::Borrowed(MakersMark, TCHAR_TO_UTF8(*Tag));
+				if (bBorrowed && NationKit::OfAUnit(MakersMark))
+				{
+					continue;
+				}
+				FString What = Mark.Tag == TEXT("*") || bOwnNow || bBorrowed ? Tag : Mark.Tag;
 				// (The rudder. "*FIN" on a plain machine is its owner's stripes, where the table gives the country any; a
 				// country with none has a bare rudder. A dominion's British machine keeps the British flash until its own
 				// dated roundel stands, and then wears its own stripes: the art director, 19 November 2026, "the fin flash
@@ -1855,7 +2064,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				bool bFinUpright = true;
 				TArray<FLinearColor> FinBands;
 				const bool bHasFin = UnitTable::Fin(Tag, bFinUpright, FinBands);
-				if (Mark.Tag == TEXT("*FIN"))
+				if (Mark.Tag == TEXT("*FIN") || (bBorrowed && NationKit::OnRudder(MakersMark)))
 				{
 					if (!bHasFin)
 					{
@@ -1887,7 +2096,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					// knows: both wore its plain white disc with a grey middle, standing off the tail (the art director,
 					// 24 November). They fill the rudder's place as the table's stripes do.)
 					const bool bOwnBands = !What.StartsWith(TEXT("FIN:")) && Mark.Bands.Num() > 0;
-					const bool bSavoy = Mark.Tag == TEXT("ITA-CROSS");
+					const bool bSavoy = Mark.Tag == TEXT("ITA-CROSS") && !bBorrowed;
 					if ((What.StartsWith(TEXT("FIN:")) || bOwnBands || bSavoy) && Mark.Quad.Num() == 4)
 					{
 						// (the stripes fill the rudder's own four-cornered place, a hair off the skin on the face the mark
@@ -2293,7 +2502,7 @@ void FMiniatureMesh::PumpWarm(float DeltaSeconds)
 		TArray<FString>& From = WarmQueue.Num() > 0 ? WarmQueue : WarmLate;
 		Name = From[0];
 		From.RemoveAt(0);
-		bFound = !(Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far")));
+		bFound = !(Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far"))) && !Together.Contains(TogetherKey(Name, false));
 	}
 	if (!bFound)
 	{
@@ -2311,6 +2520,40 @@ void FMiniatureMesh::PumpWarm(float DeltaSeconds)
 	});
 }
 
+bool FMiniatureMesh::WarmFile(const FString& Name)
+{
+	if ((Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far"))) || TheaterSpeed::ModelWarm() == 0)
+	{
+		return true;
+	}
+	if (WarmRunning.IsValid() && WarmRunning->Name == Name)
+	{
+		return false; // (being read now)
+	}
+	if (const TSharedPtr<FTogether, ESPMode::ThreadSafe>* One = Together.Find(TogetherKey(Name, false)))
+	{
+		if (!(*One)->Done.IsReady())
+		{
+			return false; // (being read now, with others)
+		}
+		AdoptTogether(Name, false);
+		return true;
+	}
+	if (WarmQueue.Num() > 0 && WarmQueue[0] == Name)
+	{
+		return false; // (the next)
+	}
+	if (!FPaths::FileExists(ModelPath(Name, OldVehiclesFlag())))
+	{
+		return true;
+	}
+	WarmQueue.Remove(Name);
+	WarmLate.Remove(Name);
+	WarmQueue.Insert(Name, 0);
+	WarmAsked.Add(Name);
+	return false;
+}
+
 void FMiniatureMesh::StopWarm()
 {
 	WarmQueue.Reset();
@@ -2325,6 +2568,53 @@ void FMiniatureMesh::StopWarm()
 	}
 	WarmFuture = TFuture<void>();
 	WarmRunning.Reset();
+	for (const TPair<FString, TSharedPtr<FTogether, ESPMode::ThreadSafe>>& Each : Together)
+	{
+		Each.Value->Done.Wait();
+	}
+	Together.Reset();
+}
+
+bool FMiniatureMesh::HasFile(const FString& Name)
+{
+	return FPaths::FileExists(ModelPath(Name, OldVehiclesFlag()));
+}
+
+int32 FMiniatureMesh::ReadTogether(const TArray<FString>& Names, bool bTorpedo)
+{
+	TArray<TSharedPtr<FTogether, ESPMode::ThreadSafe>> Jobs;
+	const FString Load = bTorpedo ? TEXT("|torpedo") : TEXT("");
+	for (const FString& Name : Names)
+	{
+		const FString Key = TogetherKey(Name, bTorpedo);
+		if (Name.IsEmpty() || Together.Contains(Key) || (Read.Contains(Name + TEXT("|near") + Load) && Read.Contains(Name + TEXT("|far") + Load))
+			|| (!bTorpedo && WarmRunning.IsValid() && WarmRunning->Name == Name) || !HasFile(Name))
+		{
+			continue;
+		}
+		const TSharedPtr<FTogether, ESPMode::ThreadSafe> One = MakeShared<FTogether, ESPMode::ThreadSafe>();
+		One->Job.Name = Name;
+		One->Done = One->Promise.GetFuture();
+		Together.Add(Key, One);
+		Jobs.Add(One);
+	}
+	// (a file is 0.1 to 0.3 s of one thread on the Mac: half its cores at most, and four. Under the frame's own threads, and
+	// over the painters of the scene, since the frame that builds the models waits for these)
+	const int32 Hands = FMath::Min(Jobs.Num(), FMath::Clamp(FPlatformMisc::NumberOfCores() / 2, 1, 4));
+	const bool bOld = OldVehiclesFlag(); // (read here, on the game thread, for the workers)
+	const TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Next = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
+	for (int32 Hand = 0; Hand < Hands; ++Hand)
+	{
+		AsyncThread([Jobs, Next, bOld, bTorpedo]()
+		{
+			for (int32 K = Next->fetch_add(1); K < Jobs.Num(); K = Next->fetch_add(1))
+			{
+				ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Jobs[K]->Job);
+				Jobs[K]->Promise.SetValue();
+			}
+		}, 8 * 1024 * 1024, TPri_BelowNormal);
+	}
+	return Jobs.Num();
 }
 
 void FMiniatureMesh::Stamp(const FMiniatureMesh& Model, const FVector& Where, double Scale, double Turn)
@@ -3170,13 +3460,18 @@ void FMiniatureMesh::AirFleet(int32 Fighters, int32 Bombers, double Unit, const 
 
 // ---------------------------------------------------------------------------- scenery
 
-void FMiniatureMesh::House(const FVector& Where, double Length, double Width, double WallHeight, double RoofHeight, const FLinearColor& Wall, const FLinearColor& Roof, double Turn)
+void FMiniatureMesh::House(const FVector& Where, double Length, double Width, double WallHeight, double RoofHeight, const FLinearColor& WallPaint, const FLinearColor& RoofPaint, double Turn)
 {
 	const double Cos = FMath::Cos(FMath::DegreesToRadians(Turn)), Sin = FMath::Sin(FMath::DegreesToRadians(Turn));
 	auto At = [&](double Along, double Across, double Up)
 	{
 		return Where + FVector(Along * Cos - Across * Sin, Along * Sin + Across * Cos, Up);
 	};
+	const FLinearColor Wall = Weathered(WallPaint, Where, 0u), Roof = Weathered(RoofPaint, Where, 1u); // (tc.Map.TrueTowns; or as they are)
+	if (bTrim)
+	{
+		TrimPlots.Add(FVector(Where.X, Where.Y, 0.5 * FMath::Max(Length, Width)));
+	}
 	Box(Where + FVector(0.0, 0.0, WallHeight * 0.5), FVector(Length, Width, WallHeight), Wall, Turn);
 	// The roof overhangs the walls a little.
 	const double L = Length * 0.54, W = Width * 0.58;
@@ -3192,6 +3487,32 @@ void FMiniatureMesh::House(const FVector& Where, double Length, double Width, do
 		const FVector Out = Along * End;
 		const int32 A = Add(At(End * L, W, WallHeight), Out, Gable), B = Add(At(End * L, -W, WallHeight), Out, Gable), C = Add(End < 0.0 ? RidgeA : RidgeB, Out, Gable);
 		Face(A, B, C, Out);
+		if (bTrim)
+		{
+			// (the gable: an attic's worth of the house front, its window under the ridge)
+			namespace Sheet = TheaterMapTowns;
+			const uint32 Place = static_cast<uint32>(FMath::FloorToInt32((Where.X + Where.Y * 3.0 + End) / (0.1 * TrimUnit)));
+			const double Mid = (FMath::FloorToDouble(Sheet::Throw(Place, 7u) * Sheet::Bays) + 0.5) / Sheet::Bays, Half = W / (Sheet::Spans * TrimUnit), Attic = Sheet::DownAt(Sheet::EStrip::House, 1.9 / Sheet::HouseStoreys);
+			Trim[A] = FVector2D(Mid - Half, Attic);
+			Trim[B] = FVector2D(Mid + Half, Attic);
+			Trim[C] = FVector2D(Mid, Sheet::DownAt(Sheet::EStrip::House, 0.9 / Sheet::HouseStoreys));
+		}
+	}
+	if (bTrimStacks && RoofHeight > 0.1 * TrimUnit && Length < 2.0 * TrimUnit)
+	{
+		// (its chimneys, on the ridge near one end or both)
+		const uint32 Place = static_cast<uint32>(FMath::FloorToInt32((Where.X * 3.0 + Where.Y) / (0.1 * TrimUnit)));
+		const ETrim Kept = TrimAs;
+		TrimAs = ETrim::Stone;
+		const FLinearColor Brick = Weathered(FLinearColor(FColor::FromHex(TEXT("6E4636"))), Where, 2u);
+		const int32 Count = TheaterMapTowns::Throw(Place, 1u) < 0.4f ? 2 : 1;
+		for (int32 K = 0; K < Count; ++K)
+		{
+			const double End = (K == 0) == (TheaterMapTowns::Throw(Place, 2u) < 0.5f) ? 1.0 : -1.0, High = (0.13 + 0.07 * TheaterMapTowns::Throw(Place, 3u + static_cast<uint32>(K))) * TrimUnit;
+			const FVector Middle = At(End * Length * 0.36, (TheaterMapTowns::Throw(Place, 5u + static_cast<uint32>(K)) - 0.5) * 0.16 * Width, WallHeight + RoofHeight * 0.8 + High * 0.5);
+			Box(Middle, FVector(0.075 * TrimUnit, 0.11 * TrimUnit, High), Brick, Turn);
+		}
+		TrimAs = Kept;
 	}
 	if (Windows)
 	{
@@ -3219,25 +3540,44 @@ void FMiniatureMesh::Fir(const FVector& Where, double Height, double Radius, con
 
 void FMiniatureMesh::Broadleaf(const FVector& Where, double Height, double Radius, const FLinearColor& Leaf)
 {
-	Ball(Where + FVector(0.0, 0.0, Height * 0.58), FVector(Radius * 2.0, Radius * 2.0, Height * 0.84), Leaf, 4, 6);
+	if (bTrim && bTrimTrees)
+	{
+		TrimTrees.Add({ Where, Height });
+		return;
+	}
+	const ETrim Kept = TrimAs;
+	TrimAs = ETrim::Leaf;
+	Ball(Where + FVector(0.0, 0.0, Height * 0.58), FVector(Radius * 2.0, Radius * 2.0, Height * 0.84), Weathered(Leaf, Where, 3u), 4, 6);
+	TrimAs = Kept;
 }
 
 void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 Level, bool bGoing, const FLinearColor& Nation)
 {
 	const double S = Unit;
 	auto P = [&Where, S](double North, double East, double Up) { return Where + FVector(North, East, Up) * S; };
-	auto Hex = [](const TCHAR* Code) { return FLinearColor(FColor::FromHex(Code)); };
-	const FLinearColor Cream = Hex(TEXT("E6DCC4")), Ashlar = Hex(TEXT("D9D2C0")), White = Hex(TEXT("EFEBE0")), Brick = Hex(TEXT("8E5644")), Tile = Hex(TEXT("A04A31"));
-	const FLinearColor Slate = Hex(TEXT("555A60")), Wood = Hex(TEXT("8A6A45")), Cobble = Hex(TEXT("8F887A")), Copper = Hex(TEXT("6FA08C")), Gilt = Hex(TEXT("C9A227"));
-	const FLinearColor Tenting = Hex(TEXT("C9BE9A")), Wheat = Hex(TEXT("D2B052")), Crop = Hex(TEXT("7C9A52")), Straw = Hex(TEXT("D8C277")), Tin = Hex(TEXT("A9ADB0"));
-	const FLinearColor Red = Hex(TEXT("BE2A26")), Drill = Hex(TEXT("C9B487")), Hut = Hex(TEXT("6B7355")), Lawn = Hex(TEXT("6E8B4C")), Leaf = Hex(TEXT("4F6B3A"));
+	// (release 2, tc.Map.TrueTowns: Left is how much of its light a paint keeps under the town's soot; all of it with the switch off)
+	auto Hex = [this](const TCHAR* Code, float Left = 1.0f) { return Left < 1.0f ? Sooted(FLinearColor(FColor::FromHex(Code)), Left) : FLinearColor(FColor::FromHex(Code)); };
+	const FLinearColor Cream = Hex(TEXT("E6DCC4"), 0.75f), Ashlar = Hex(TEXT("D9D2C0"), 0.7f), White = Hex(TEXT("EFEBE0"), 0.7f), Brick = Hex(TEXT("8E5644")), Tile = Hex(TEXT("A04A31"));
+	const FLinearColor Slate = Hex(TEXT("555A60")), Wood = Hex(TEXT("8A6A45"), 0.8f), Cobble = Hex(TEXT("8F887A")), Copper = Hex(TEXT("6FA08C"), 0.55f), Gilt = Hex(TEXT("C9A227"), 0.7f);
+	const FLinearColor Tenting = Hex(TEXT("C9BE9A"), 0.7f), Wheat = Hex(TEXT("D2B052"), 0.6f), Crop = Hex(TEXT("7C9A52"), 0.6f), Straw = Hex(TEXT("D8C277"), 0.65f), Tin = Hex(TEXT("A9ADB0"), 0.65f);
+	const FLinearColor Red = Hex(TEXT("BE2A26")), Drill = Hex(TEXT("C9B487"), 0.6f), Hut = Hex(TEXT("6B7355")), Lawn = Hex(TEXT("6E8B4C"), 0.6f), Leaf = Hex(TEXT("4F6B3A"));
+	// (and what a thing wears from the towns' sheet, where its shape does not say it: plain stuff for canvas, trodden earth and scaffolding)
+	bTrimStacks = bTrim;
+	TrimAs = ETrim::Own;
+	ON_SCOPE_EXIT { bTrimStacks = false; TrimAs = ETrim::Own; };
+	auto Laid = [this](const FVector& Middle, const FVector& Size, const FLinearColor& Paint, ETrim As)
+	{
+		TrimAs = As;
+		Box(Middle, Size, Paint);
+		TrimAs = ETrim::Own;
+	};
 	TArray<FVector>* const Lit = Windows; // (the scaffolding and the small things have no windows to light)
 
 	// Builders at work: a half-built wall inside a cage of poles, with a derrick over it.
 	auto Scaffold = [&](double North, double East)
 	{
 		Windows = nullptr;
-		Box(P(North, East, 0.17), FVector(0.5, 0.5, 0.34) * S, Brick);
+		Laid(P(North, East, 0.17), FVector(0.5, 0.5, 0.34) * S, Brick, ETrim::Stone);
 		for (const double A : { -1.0, 1.0 })
 		{
 			for (const double B : { -1.0, 1.0 })
@@ -3258,11 +3598,11 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 	auto Flag = [&](double North, double East, double High)
 	{
 		Rod(P(North, East, 0.0), P(North, East, High), 0.016 * S, Ashlar, 5);
-		Box(P(North, East + 0.17, High - 0.1), FVector(0.02, 0.34, 0.2) * S, Nation);
+		Laid(P(North, East + 0.17, High - 0.1), FVector(0.02, 0.34, 0.2) * S, Nation, ETrim::Stone);
 	};
 	if (Level <= 0)
 	{
-		Box(P(0.0, 0.0, 0.015), FVector(1.1, 1.1, 0.03) * S, Cobble);
+		Laid(P(0.0, 0.0, 0.015), FVector(1.1, 1.1, 0.03) * S, Cobble, ETrim::Paving);
 		Scaffold(0.0, 0.0);
 		return;
 	}
@@ -3270,16 +3610,18 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 	{
 	case 0: // commerce: a market hall with its stalls, then a bank, then a domed exchange
 	{
-		Box(P(0.0, 0.0, 0.015), FVector(1.9, 2.4, 0.03) * S, Cobble);
+		Laid(P(0.0, 0.0, 0.015), FVector(1.9, 2.4, 0.03) * S, Cobble, ETrim::Paving);
 		House(P(0.3, 0.0, 0.0), 1.5 * S, 0.66 * S, 0.4 * S, 0.34 * S, Cream, Tile, 90.0);
 		Windows = nullptr;
+		TrimAs = ETrim::Stone; // (canvas and planks)
 		static const TCHAR* Awnings[] = { TEXT("B8342B"), TEXT("ECE3CC"), TEXT("2F6C96"), TEXT("D39B3A") };
 		for (int32 Stall = 0; Stall < 4; ++Stall)
 		{
 			const double East = (Stall - 1.5) * 0.42;
 			Box(P(-0.5, East, 0.07), FVector(0.2, 0.24, 0.14) * S, Wood);
-			Box(P(-0.5, East, 0.2), FVector(0.3, 0.32, 0.03) * S, Hex(Awnings[Stall]), 0.0, 12.0);
+			Box(P(-0.5, East, 0.2), FVector(0.3, 0.32, 0.03) * S, Hex(Awnings[Stall], 0.75f), 0.0, 12.0);
 		}
+		TrimAs = ETrim::Own;
 		Windows = Lit;
 		if (Level >= 2)
 		{
@@ -3304,7 +3646,7 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 		Windows = nullptr;
 		for (int32 Strip = 0; Strip < 6; ++Strip)
 		{
-			Box(P((Strip - 2.5) * 0.34, 0.95, 0.012), FVector(0.3, 1.5, 0.024) * S, Strip % 2 == 0 ? Wheat : Crop);
+			Laid(P((Strip - 2.5) * 0.34, 0.95, 0.012), FVector(0.3, 1.5, 0.024) * S, Strip % 2 == 0 ? Wheat : Crop, ETrim::Garden);
 		}
 		House(P(0.1, -0.5, 0.0), 1.0 * S, 0.58 * S, 0.36 * S, 0.38 * S, Hex(TEXT("8C3B2E")), Hex(TEXT("4B4038")), 0.0);
 		Ball(P(-0.75, -0.2, 0.1), FVector(0.3, 0.3, 0.24) * S, Straw, 4, 8);
@@ -3330,7 +3672,7 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 	}
 	case 2: // learning: a schoolhouse with a bell tower, then wings, then an observatory and a mast
 	{
-		Box(P(0.0, 0.0, 0.012), FVector(1.9, 2.3, 0.024) * S, Lawn);
+		Laid(P(0.0, 0.0, 0.012), FVector(1.9, 2.3, 0.024) * S, Lawn, ETrim::Garden);
 		House(P(0.2, 0.0, 0.0), 1.25 * S, 0.6 * S, 0.5 * S, 0.32 * S, Brick, Slate, 90.0);
 		Box(P(0.2, 0.0, 0.55), FVector(0.3, 0.3, 1.1) * S, Brick);
 		Pillar(P(0.2, 0.0, 1.1), 0.24 * S, 0.0, 0.36 * S, Slate, 4);
@@ -3359,14 +3701,18 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 	case 3: // training: a drill ground with tents and a flag, then barrack huts, then an officers' school
 	{
 		Windows = nullptr;
-		Box(P(0.0, 0.0, 0.012), FVector(2.0, 2.3, 0.024) * S, Drill);
+		Laid(P(0.0, 0.0, 0.012), FVector(2.0, 2.3, 0.024) * S, Drill, ETrim::Garden);
 		Flag(0.75, 0.0, 1.25);
 		if (Level == 1)
 		{
+			TrimAs = ETrim::Stone;
+			bTrimStacks = false;
 			for (int32 Tent = 0; Tent < 4; ++Tent)
 			{
 				House(P(-0.55, (Tent - 1.5) * 0.48, 0.0), 0.5 * S, 0.34 * S, 0.04 * S, 0.24 * S, Tenting, Tenting, 0.0);
 			}
+			TrimAs = ETrim::Own;
+			bTrimStacks = bTrim;
 		}
 		Windows = Lit;
 		if (Level >= 2)
@@ -3389,14 +3735,18 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 	{
 		// A red cross laid out on the ground, as on the roof of every hospital, where it can be read from above.
 		Windows = nullptr;
+		TrimAs = ETrim::Stone;
 		Box(P(-0.75, 0.0, 0.02), FVector(0.66, 0.66, 0.04) * S, White);
 		Box(P(-0.75, 0.0, 0.045), FVector(0.5, 0.15, 0.02) * S, Red);
 		Box(P(-0.75, 0.0, 0.045), FVector(0.15, 0.5, 0.02) * S, Red);
 		if (Level == 1)
 		{
+			bTrimStacks = false; // (canvas)
 			House(P(0.15, 0.0, 0.0), 1.0 * S, 0.62 * S, 0.12 * S, 0.4 * S, White, Tenting, 90.0);
 			House(P(0.15, 0.85, 0.0), 0.5 * S, 0.36 * S, 0.05 * S, 0.26 * S, Tenting, Tenting, 90.0);
+			bTrimStacks = bTrim;
 		}
+		TrimAs = ETrim::Own;
 		Windows = Lit;
 		if (Level >= 2)
 		{
@@ -3420,7 +3770,7 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 		{
 			House(P(0.2, 1.55, 0.0), 0.8 * S, 0.56 * S, 0.42 * S, 0.3 * S, Cream, Tile, 0.0);
 			Windows = nullptr;
-			Box(P(-0.55, 1.5, 0.012), FVector(0.7, 0.9, 0.024) * S, Lawn);
+			Laid(P(-0.55, 1.5, 0.012), FVector(0.7, 0.9, 0.024) * S, Lawn, ETrim::Garden);
 			Broadleaf(P(-0.5, 1.25, 0.0), 0.5 * S, 0.2 * S, Leaf);
 			Broadleaf(P(-0.62, 1.75, 0.0), 0.44 * S, 0.18 * S, Leaf);
 			Windows = Lit;
@@ -3430,10 +3780,10 @@ void FMiniatureMesh::Civic(const FVector& Where, double Unit, int32 Line, int32 
 	}
 	default: // administration: a town hall with a clock tower, then a colonnade and a wing, then the governor's block
 	{
-		Box(P(0.0, 0.0, 0.015), FVector(1.9, 2.2, 0.03) * S, Cobble);
+		Laid(P(0.0, 0.0, 0.015), FVector(1.9, 2.2, 0.03) * S, Cobble, ETrim::Paving);
 		House(P(0.25, 0.0, 0.0), 1.3 * S, 0.7 * S, 0.55 * S, 0.36 * S, Cream, Tile, 90.0);
 		Box(P(0.25, 0.0, 0.75), FVector(0.34, 0.34, 1.5) * S, Cream);
-		Box(P(0.07, 0.0, 1.2), FVector(0.02, 0.2, 0.2) * S, White); // the clock
+		Laid(P(0.07, 0.0, 1.2), FVector(0.02, 0.2, 0.2) * S, White, ETrim::Stone); // the clock
 		Pillar(P(0.25, 0.0, 1.5), 0.27 * S, 0.0, 0.46 * S, Copper, 4);
 		Windows = nullptr;
 		Flag(-0.7, 0.0, Level >= 3 ? 1.5 : 1.1);
@@ -3629,6 +3979,13 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 	const double U = Site.Unit * (Site.bPacked ? 0.85 : 1.0); // a house is under one of these long (a little smaller where the town is packed into a small province)
 	const double PerMap = Site.MapUnit, Reach = Site.Radius; // (the plan is laid out in map units, and built in the table's)
 	const double Um = U / PerMap; // one house-unit, in map units
+	// (release 2, tc.Map.TrueTowns: the paint below is what a thing is made of; what it wears from the towns' sheet is said
+	// by TrimAs where its shape does not say it, and its chimneys are not seen from high up)
+	TrimUnit = U;
+	TrimAs = ETrim::Own;
+	// (chimneys where houses have hearths: middle, western, southern and northern Europe, the New World and Siberia)
+	const bool bStacks = bTrim && !Site.bFar && (Site.Look <= 3 || Site.Look == 5 || Site.Look == 6 || Site.Look == 11);
+	bTrimStacks = bStacks;
 
 	// ---- The paint of the place: walls and roofs by its part of Europe.
 	static const TCHAR* WallsOf[12][5] = {
@@ -3670,18 +4027,19 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 	// (The capital's own piece takes its kit's colours too: north of Mexico stone 192,182,162 with caps and roofs in
 	// the roofs' tar; in the plaza town white, with red tile.)
 	// (and the far side's kits: their stone, their domes and caps, and the roofs of their great buildings, in their own paints)
+	// (and what is one paint in every town, its stone, its copper, its gilding, has stood in the soot as long as the rest: Sooted)
 	static const TCHAR* AshlarOf[12] = { TEXT("D9D2C0"), TEXT("D9D2C0"), TEXT("D9D2C0"), TEXT("D9D2C0"), TEXT("D9D2C0"), TEXT("C0B6A2"), TEXT("E4DCC8"),
 		TEXT("8E8A80"), TEXT("D6D0C2"), TEXT("E8E2D4"), TEXT("E4DCCA"), TEXT("D9D2C0") };
 	static const TCHAR* CapsOf[12] = { TEXT("6FA08C"), TEXT("6FA08C"), TEXT("6FA08C"), TEXT("6FA08C"), TEXT("6FA08C"), TEXT("484644"), TEXT("AC5E40"),
 		TEXT("5C646C"), TEXT("4A525E"), TEXT("9CA2A4"), TEXT("E4DCCA"), TEXT("5E8C80") };
 	static const TCHAR* LeadsOf[12] = { TEXT("5E5A58"), TEXT("5E5A58"), TEXT("5E5A58"), TEXT("5E5A58"), TEXT("5E5A58"), TEXT("484644"), TEXT("AC5E40"),
 		TEXT("5C646C"), TEXT("4A525E"), TEXT("9CA2A4"), TEXT("CEB488"), TEXT("607A60") };
-	const FLinearColor Ashlar(FColor::FromHex(AshlarOf[Look]));
-	const FLinearColor Verdigris(FColor::FromHex(CapsOf[Look])), RedBrick(FColor::FromHex(TEXT("7A5547")));
-	const FLinearColor Sooty(FColor::FromHex(TEXT("3B3532"))), LeadGrey(FColor::FromHex(LeadsOf[Look])), Cobbles(FColor::FromHex(TEXT("8F887A")));
-	const FLinearColor Gilding(FColor::FromHex(TEXT("C9A227"))), Paving(FColor::FromHex(TEXT("7C766A"))), Lawn(FColor::FromHex(TEXT("46553A")));
+	const FLinearColor Ashlar = Sooted(FLinearColor(FColor::FromHex(AshlarOf[Look])), 0.62f);
+	const FLinearColor Verdigris = Sooted(FLinearColor(FColor::FromHex(CapsOf[Look])), 0.55f), RedBrick(FColor::FromHex(TEXT("7A5547")));
+	const FLinearColor Sooty(FColor::FromHex(TEXT("3B3532"))), LeadGrey = Sooted(FLinearColor(FColor::FromHex(LeadsOf[Look])), 0.8f), Cobbles(FColor::FromHex(TEXT("8F887A")));
+	const FLinearColor Gilding = Sooted(FLinearColor(FColor::FromHex(TEXT("C9A227"))), 0.7f), Paving(FColor::FromHex(TEXT("7C766A"))), Lawn(FColor::FromHex(TEXT("46553A")));
 	const FLinearColor LeafDark(FColor::FromHex(TEXT("4F6B3A"))), LeafPale(FColor::FromHex(TEXT("668249"))), Glazing(FColor::FromHex(TEXT("6E7C80")));
-	const FLinearColor TowerWhite(FColor::FromHex(TEXT("EFE9DC"))), Ochre(FColor::FromHex(TEXT("B9A27E"))), Rust(FColor::FromHex(Look >= 5 ? LeadsOf[Look] : TEXT("8A3B2A")));
+	const FLinearColor TowerWhite = Sooted(FLinearColor(FColor::FromHex(TEXT("EFE9DC"))), 0.55f), Ochre = Sooted(FLinearColor(FColor::FromHex(TEXT("B9A27E"))), 0.75f), Rust = Sooted(FLinearColor(FColor::FromHex(Look >= 5 ? LeadsOf[Look] : TEXT("8A3B2A"))), 0.6f);
 
 	// ---- The plan's own frame: its streets run a little off the compass, each town its own way.
 	const double Sway = Site.Tier >= 3 ? 10.0 : 24.0; // (a capital's lie nearer the compass, so that its landmark faces the usual eye)
@@ -3757,7 +4115,9 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			const FVector2D M = MapAt(A, B);
 			if (bAcrossPlots ? (!Site.Dry || Site.Dry(M.X, M.Y)) : CanBuild(A, B))
 			{
+				TrimAs = ETrim::Paving;
 				Box(Stand(A, B, 0.012), FVector(Long / Lengths * PerMap * 1.06, Wide * U, 0.024 * U), Cobbles, Yaw0 + Turn);
+				TrimAs = ETrim::Own;
 			}
 		}
 	};
@@ -3769,12 +4129,15 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 	const int32 Manner = Look == 7 ? 3 : Look == 8 ? 4 : Look == 9 ? 5 : Look == 10 ? 6 : Look == 11 ? 2 : Look == 2 || Look == 4 || Look == 6 ? 1 : Look == 3 ? 2 : 0;
 	// (and in the walled town's and the timber town's capitals that building, raised, stands in place of Europe's palace)
 	const bool bKitLandmark = Look == 7 || Look == 8;
-	const FLinearColor KitWall(FColor::FromHex(WallsOf[Look][0])), KitRoof(FColor::FromHex(RoofsOf[Look][0]));
+	const FLinearColor KitWall = Sooted(FLinearColor(FColor::FromHex(WallsOf[Look][0])), 0.7f), KitRoof = Sooted(FLinearColor(FColor::FromHex(RoofsOf[Look][0])), 0.66f);
 	auto Church = [&](double A, double B, double Size, double Turn, bool bCopper = false)
 	{
 		const FVector At = Stand(A, B);
 		const double R = FMath::DegreesToRadians(Yaw0 + Turn);
 		auto Off = [&](double Along, double Across, double Up) { return At + FVector(FMath::Cos(R) * Along - FMath::Sin(R) * Across, FMath::Sin(R) * Along + FMath::Cos(R) * Across, Up) * (Size * U); };
+		TrimAs = ETrim::Stone; // (no rows of windows, and no chimneys)
+		bTrimStacks = false;
+		ON_SCOPE_EXIT { TrimAs = ETrim::Own; bTrimStacks = bStacks; };
 		if (Manner == 0)
 		{
 			House(At, 0.95 * Size * U, 0.46 * Size * U, 0.44 * Size * U, 0.32 * Size * U, Ashlar, LeadGrey, Yaw0 + Turn);
@@ -3786,9 +4149,9 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		{
 			House(At, 0.9 * Size * U, 0.5 * Size * U, 0.42 * Size * U, 0.16 * Size * U, TowerWhite, FLinearColor(FColor::FromHex(TEXT("B4552F"))), Yaw0 + Turn);
 			Pillar(Off(-0.2, 0.0, 0.5), 0.2 * Size * U, 0.2 * Size * U, 0.16 * Size * U, TowerWhite, 10);
-			Ball(Off(-0.2, 0.0, 0.66), FVector(0.46, 0.46, 0.4) * Size * U, FLinearColor(FColor::FromHex(TEXT("B4552F"))), 4, 10);
+			Ball(Off(-0.2, 0.0, 0.66), FVector(0.46, 0.46, 0.4) * Size * U, Sooted(FLinearColor(FColor::FromHex(TEXT("B4552F"))), 0.6f), 4, 10);
 			Box(Off(0.58, 0.3, 0.95), FVector(0.24, 0.24, 1.9) * Size * U, TowerWhite, Yaw0 + Turn);
-			Pillar(Off(0.58, 0.3, 1.9), 0.2 * Size * U, 0.0, 0.34 * Size * U, FLinearColor(FColor::FromHex(TEXT("B4552F"))), 4);
+			Pillar(Off(0.58, 0.3, 1.9), 0.2 * Size * U, 0.0, 0.34 * Size * U, Sooted(FLinearColor(FColor::FromHex(TEXT("B4552F"))), 0.6f), 4);
 		}
 		else if (Manner == 3)
 		{
@@ -3809,7 +4172,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		{
 			// The timber town's: a keep of three white storeys, each under wide dark eaves, on a stone base, with a red
 			// gate before a grove beside it.
-			const FLinearColor KStone(FColor::FromHex(TEXT("8F8B80"))), KPlaster(FColor::FromHex(TEXT("E0DACC"))), KGate(FColor::FromHex(TEXT("B8452E")));
+			const FLinearColor KStone = Sooted(FLinearColor(FColor::FromHex(TEXT("8F8B80"))), 0.68f), KPlaster = Sooted(FLinearColor(FColor::FromHex(TEXT("E0DACC"))), 0.68f), KGate = Sooted(FLinearColor(FColor::FromHex(TEXT("B8452E"))), 0.68f);
 			Box(Off(0.0, 0.0, 0.15), FVector(0.86, 0.74, 0.3) * Size * U, KStone, Yaw0 + Turn);
 			double KUp = 0.3;
 			for (int32 KStorey = 0; KStorey < 3; ++KStorey)
@@ -3837,7 +4200,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		else if (Manner == 5)
 		{
 			// Thatch and tin's: one white house with a veranda all round under its tin, and a long tin shed beside it.
-			const FLinearColor KWhite(FColor::FromHex(TEXT("E8E2D4"))), KTin(FColor::FromHex(TEXT("9CA2A4")));
+			const FLinearColor KWhite = Sooted(FLinearColor(FColor::FromHex(TEXT("E8E2D4"))), 0.62f), KTin = Sooted(FLinearColor(FColor::FromHex(TEXT("9CA2A4"))), 0.62f);
 			House(At, 0.72 * Size * U, 0.5 * Size * U, 0.34 * Size * U, 0.2 * Size * U, KWhite, KTin, Yaw0 + Turn);
 			Box(Off(0.0, 0.0, 0.3), FVector(0.96, 0.78, 0.025) * Size * U, KTin, Yaw0 + Turn);
 			for (const double KX : { -0.46, 0.46 })
@@ -3853,7 +4216,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		{
 			// The Indian town's: a pavilion of whitewash on a plinth of red stone, its dome swelling above its walls,
 			// a small domed kiosk at each corner and a gilt finial.
-			const FLinearColor KRedStone(FColor::FromHex(TEXT("B26A50"))), KWhite(FColor::FromHex(TEXT("E4DCCA")));
+			const FLinearColor KRedStone = Sooted(FLinearColor(FColor::FromHex(TEXT("B26A50"))), 0.66f), KWhite = Sooted(FLinearColor(FColor::FromHex(TEXT("E4DCCA"))), 0.66f);
 			Box(Off(0.0, 0.0, 0.09), FVector(0.9, 0.9, 0.18) * Size * U, KRedStone, Yaw0 + Turn);
 			Box(Off(0.0, 0.0, 0.38), FVector(0.58, 0.58, 0.4) * Size * U, KWhite, Yaw0 + Turn);
 			Pillar(Off(0.0, 0.0, 0.58), 0.18 * Size * U, 0.18 * Size * U, 0.08 * Size * U, KWhite, 10);
@@ -3958,6 +4321,8 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			}
 			return;
 		}
+		TrimAs = ETrim::Works;
+		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
 		House(At, 1.5 * U, 0.8 * U, 0.5 * U, 0.22 * U, RedBrick, Sooty, Yaw0 + Turn);
 		Box(Off(0.0, 0.95, 0.2), FVector(1.2, 0.7, 0.4) * U, RedBrick, Yaw0 + Turn);
 		for (int32 Tooth = 0; Tooth < 3 && !bFar; ++Tooth)
@@ -4011,6 +4376,10 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 				}
 			}
 		};
+		// (the palaces and the long hall have their rows of windows; a church, a castle, a citadel and an arena are bare stone)
+		TrimAs = Kind == 1 || Kind == 2 || Kind == 6 || Kind == 7 ? ETrim::Stone : ETrim::Own;
+		bTrimStacks = false;
+		ON_SCOPE_EXIT { TrimAs = ETrim::Own; bTrimStacks = bStacks; };
 		switch (Kind)
 		{
 		case 1: // a cathedral with two west towers
@@ -4074,6 +4443,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		}
 		case 5: // a clock tower beside a long hall on the water-front
 			House(Off(-0.2, 0.0, 0.0), 3.2 * LU, 0.85 * LU, 0.9 * LU, 0.3 * LU, Ochre, LeadGrey, LYaw);
+			TrimAs = ETrim::Stone;
 			Box(Off(1.75, 0.0, 1.5), FVector(0.52, 0.52, 3.0) * LU, Ochre, LYaw);
 			Box(Off(1.75, 0.0, 3.1), FVector(0.62, 0.62, 0.36) * LU, Ashlar, LYaw);
 			Pillar(Off(1.75, 0.0, 3.28), 0.44 * LU, 0.0, 0.8 * LU, LeadGrey, 4);
@@ -4083,7 +4453,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			break;
 		case 6: // a walled citadel: red walls, towers with green caps, and gold domes within
 		{
-			const FLinearColor WallRed(FColor::FromHex(TEXT("8E3A30"))), CapGreen(FColor::FromHex(TEXT("3F6A52")));
+			const FLinearColor WallRed = Sooted(FLinearColor(FColor::FromHex(TEXT("8E3A30"))), 0.72f), CapGreen = Sooted(FLinearColor(FColor::FromHex(TEXT("3F6A52"))), 0.72f);
 			for (int32 K = 0; K < 4; ++K)
 			{
 				const double SA = K < 2 ? 1.0 : -1.0, SB = K % 2 == 0 ? 1.0 : -1.0;
@@ -4109,17 +4479,18 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		}
 		case 7: // an arena of the ancients, and a domed temple beside it
 		{
-			const FLinearColor Travertine(FColor::FromHex(TEXT("CDBF9F"))), Sand(FColor::FromHex(TEXT("B79C6C")));
+			const FLinearColor Travertine = Sooted(FLinearColor(FColor::FromHex(TEXT("CDBF9F"))), 0.62f), Sand = Sooted(FLinearColor(FColor::FromHex(TEXT("B79C6C"))), 0.62f);
 			Pillar(Off(0.9, 0.0, 0.0), 1.55 * LU, 1.5 * LU, 0.75 * LU, Travertine, 22);
-			Pillar(Off(0.9, 0.0, 0.752), 1.2 * LU, 1.2 * LU, 0.01 * LU, FLinearColor(FColor::FromHex(TEXT("9A8D74"))), 22);
+			Pillar(Off(0.9, 0.0, 0.752), 1.2 * LU, 1.2 * LU, 0.01 * LU, Sooted(FLinearColor(FColor::FromHex(TEXT("9A8D74"))), 0.66f), 22);
 			Pillar(Off(0.9, 0.0, 0.764), 0.7 * LU, 0.7 * LU, 0.01 * LU, Sand, 22);
 			Pillar(Off(-1.6, 0.0, 0.0), 0.8 * LU, 0.8 * LU, 0.62 * LU, Travertine, 16);
-			Ball(Off(-1.6, 0.0, 0.62), FVector(1.5, 1.5, 0.8) * LU, FLinearColor(FColor::FromHex(TEXT("8E8A7C"))), 4, 14);
+			Ball(Off(-1.6, 0.0, 0.62), FVector(1.5, 1.5, 0.8) * LU, Sooted(FLinearColor(FColor::FromHex(TEXT("8E8A7C"))), 0.66f), 4, 14);
 			House(Off(-0.75, 0.0, 0.0), 0.5 * LU, 1.0 * LU, 0.5 * LU, 0.2 * LU, Travertine, Travertine, LYaw + 90.0);
 			break;
 		}
 		case 8: // a triumphal gate before the palace
 			Palace(-1.0, 0.0);
+			TrimAs = ETrim::Stone;
 			for (const double Side : { -1.0, 1.0 })
 			{
 				Box(Off(2.0, Side * 0.95, 0.6), FVector(0.5, 0.45, 1.2) * LU, Ashlar, LYaw);
@@ -4168,11 +4539,15 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		const FVector Seaward(FMath::Cos(Sea), FMath::Sin(Sea), 0.0), Shoreline(-FMath::Sin(Sea), FMath::Cos(Sea), 0.0); // (on the table: north is +X, east +Y)
 		const FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
 		const double ShoreYaw = Site.SeaBearing + 90.0;
+		TrimAs = ETrim::Paving;
 		Box(Edge - Seaward * (0.25 * U) + FVector(0.0, 0.0, 0.05 * U), FVector(3.4, 0.8, 0.1) * U, Cobbles, ShoreYaw);
+		TrimAs = ETrim::Works;
 		for (const double Along : { -0.9, 0.5 })
 		{
 			House(Edge - Seaward * (0.95 * U) + Shoreline * (Along * U), 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
 		}
+		TrimAs = ETrim::Stone; // (the cranes, the lighthouse and the ships)
+		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
 		for (const double Along : { -1.2, 0.0, 1.2 })
 		{
 			if (bFar)
@@ -4366,6 +4741,8 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 	{
 		// (paved a block at a time, all at the height of its middle, leaving out the corners that are built on)
 		const FVector Mid = Stand(0.0, 0.0, 0.0);
+		TrimAs = ETrim::Paving;
+		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
 		for (int32 J = -SquareWide / 2; J < SquareWide / 2; ++J)
 		{
 			for (int32 I = -SquareDeep / 2; I < SquareDeep / 2; ++I)
@@ -4381,6 +4758,8 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 	}
 	if (bPacked && bCapital)
 	{
+		TrimAs = ETrim::Paving;
+		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
 		Box(Stand(-SquareHalfA - 0.5 * PitchA, 0.0, 0.0), FVector(PitchA * PerMap * 1.02, SquareWide * PitchB * PerMap * 1.02, 0.2 * U), Paving, Yaw0);
 	}
 	if (bCapital)
@@ -4444,7 +4823,9 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		{
 			return false;
 		}
+		TrimAs = ETrim::Garden;
 		Box(Stand(LawnA, LawnB, Lift), FVector(Garden.Long, Garden.Wide, Thick) * U, Lawn, Yaw0);
+		TrimAs = ETrim::Own;
 		if (!bFar)
 		{
 			for (int32 K = 0; K < Garden.Trees; ++K)
@@ -4534,8 +4915,10 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			const double Fade = bPacked ? 0.8 * FMath::SmoothStep(0.66, 1.0, Ring) : FMath::Max(FMath::SmoothStep(Heart * 0.85, Middle, Ring), FMath::SmoothStep(0.6, 0.94, Local));
 			if (Fade < 0.97)
 			{
+				TrimAs = ETrim::Paving;
 				Box(Stand(A, B, 0.0), FVector(FMath::Lerp(PitchA, BlockA, Fade) * PerMap * 1.02, FMath::Lerp(PitchB, BlockB, Fade) * PerMap * 1.02, FMath::Lerp(0.2, 0.06, Fade) * U),
 					FMath::Lerp(CobbleDark, Earth, static_cast<float>(Fade)), Yaw0);
+				TrimAs = ETrim::Own;
 			}
 			// A parish church, its copper spire over the roofs.
 			if (bParish)
@@ -4620,7 +5003,9 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 				if (!bPacked && Dice.FRand() < 0.08f)
 				{
 					// A park: a lawn with trees round it.
+					TrimAs = ETrim::Garden;
 					Box(Stand(A, B, 0.015), FVector(1.6, 1.15, 0.03) * U, Lawn, Yaw0);
+					TrimAs = ETrim::Own;
 					for (int32 K = 0; K < 4; ++K)
 					{
 						Tree(A + (K < 2 ? -0.5 : 0.5) * Um, B + (K % 2 == 0 ? -0.34 : 0.34) * Um);

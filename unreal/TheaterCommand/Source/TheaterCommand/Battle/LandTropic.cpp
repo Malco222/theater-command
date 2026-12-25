@@ -641,6 +641,13 @@ namespace LandScape
 
 			// ------------------------------------------------------------------ the clutter round the eye
 
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == 0 ? Slab::Tall : Slot == 4 ? Slab::Tuft : Slab::None;
+			}
+
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				using B = LandField::Base;
@@ -1250,7 +1257,7 @@ namespace LandScape
 			}
 
 			/** A piece of the forest's edge grown leaf by leaf in place of its lumps, on trial (LandTree). */
-			bool Leafed(LandField::BaseMesh& M, const char* As, uint64_t Key) const { return Fd.LeafTrees() && LandTree::Regrow(M, As, Key, LandTree::Season::Leaf); }
+			bool Leafed(LandField::BaseMesh& M, const char* As, uint64_t Key) const { return Fd.LeafTrees() && LandTree::Regrow(M, As, Key, LandTree::Season::Leaf, Fd.FilmTrees()); }
 
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{

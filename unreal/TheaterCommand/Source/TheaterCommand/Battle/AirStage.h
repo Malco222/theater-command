@@ -118,6 +118,18 @@ public:
 	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
 	 * but for the eye under the water, which sees this one from below. */
 	void ShowSea(bool bShown);
+	/** The whitecaps near the eye torn into bubbles and threads by the ships' foam's own picture (the sea battle's, after
+	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). An air battle comes to it through AirWaves,
+	 * below. Never called, as by Pearl Harbor and Midway, or with a sea made before it: the whitecaps as ever. */
+	void TearCaps(UTexture2D* Lace);
+	/** The breaking waves as an air battle's eye sees them, from the wave tops to a few kilometres up (the air scene's, after Raise;
+	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
+	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */
+	void AirWaves();
+	/** The sun on the sea as an air battle's eye sees it, fine sparkle that thins out softly (the air scene's, after Raise;
+	 * Battle/AirShine.h, AIR-SCENE.md item 167). Never called, as by Pearl Harbor, Midway and the sea battles: the sea as made. Nothing
+	 * where it lies still. */
+	void AirShine();
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }
@@ -152,6 +164,14 @@ public:
 	 * scene, Pearl Harbor and Midway: none.
 	 */
 	void SetFlags(bool bOn);
+	/**
+	 * How a ship lost to fire burns from here on (the air battle's, before SetShips, with the filmed fire on: the row
+	 * "flyGroundFire"; AIR-SCENE.md item 152). On: her whole length burns, along her deck and out of her sides, under one
+	 * wall of black smoke that grows from the first moment, with her fuel and her bombs going up along her as it takes
+	 * hold, and leaves a finer ship's deck burnt. Off, or never called, as by the fleet action: five fires on her deck and
+	 * a grown column over them, as ever.
+	 */
+	void SetWholeFires(bool bOn) { bWholeFires = bOn; }
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
 	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
 	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
@@ -347,6 +367,9 @@ private:
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
+		double BurnsSince = -1.0; // (BurnWhole) the battle's time her fire broke out, to run along her; under 0: it does not run
+		double BurnsFrom = 0.0;   // and where: a share of half her length from the fire's own middle, her bow plus (ShipFireRun)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -441,6 +464,9 @@ private:
 	/** Its whitecaps (SeaFace::MakeFoam), made once. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaFoam;
+	/** What tears the whitecaps under an air battle (FleetSwell::MakeLace), made once, AirWaves. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> SeaLace;
 	/** Its shore: where the water lies calm, in a lee, open to the ocean, and how far from the edge (SeaFace::MakeShore),
 	 * made from this stage's land, reef and works when it is raised. */
 	UPROPERTY()
@@ -483,6 +509,14 @@ private:
 	TMap<int32, FShip> Ships;
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
+	bool bWholeFires = false; // (SetWholeFires)
+	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
+	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
+	 * of her (-TheaterShipFireAtOnce: all of her at once, as it was). */
+	void BurnWhole(FShip& Ship, double Now);
+	static double WholeShift(int32 Id);
+	/** (Advance.) What goes off along a ship as her fire reaches it. */
+	void Explosions(FShip& Ship, double Now);
 	/** The columns of water by strike a scene named (SetColumnRows): none, the table's and the kit's own, as ever. */
 	TMap<FString, FString> ColumnRows;
 	/** The oil columns burning, by ship: how much each matters (StageParts::OilRank). */

@@ -1,0 +1,354 @@
+// Open ground next door, and the armies that have nothing worth doing (release 2; the campaign playtest of 24 December
+// 2026, finds 1 and 10).
+//
+// Germany, June to November 1941: 44 of 150 march orders were walks into enemy ground with nobody on it, each of them two
+// presses. And of the armies the game said were WAITING, most had nothing to do: 27 of 27, 23 of 23, 19 of 30 had no
+// attack of 40% or better and no open ground beside them. So this reads the front once, for the page MOVE THE ARMY
+// (moves-open.ts), for the pill that counts the waiting armies (round.ts, handed `worth`), and for one row of the list:
+//
+//   goals    the enemy provinces nobody is seen in, each with the army that would walk in, who goes and who stays;
+//   left     those the press leaves alone, and why;
+//   armies   his waiting armies at the front, each with what is worth doing there, or nothing;
+//   idle     those with nothing: what one press tells to hold (holdIdle), until something changes (settleLulls).
+//
+// It reads the map as his own side sees it (sightOf, the reports on his map, the attack card's own forecast) and orders
+// nothing but HOLD THIS LINE, which is the player's own book-keeping (round.ts). No rule of the war reads this file and no
+// computer country asks it: only the bridge does. The book-keeping is two flags for each corps, written by his press alone:
+//   lull:ID   where it was told to hold for want of anything to do (beside round.ts held:ID, and written as that is):
+//             the region's id + 1, twice, and 1 more where an enemy he could see already stood next door
+//   back:ID   the month it came back by itself and where, as MONTH * 100000 + the region's id + 1
+//
+// The dear part is the forecast of an attack, about a millisecond each. It is reckoned once for a province, not once for
+// an army, and kept until the corps that could fight there change: so it is paid as the month opens, and an order costs
+// again only for the provinces next to it.
+import type { Corps, Game, Region } from './types';
+import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, roomForAll, storesEnd } from './game';
+import { SIGHT, sightOf } from './intel';
+import { guardFor } from './leftempty';
+import { blocked } from './rivers';
+import { armyRound, atFront, holdArmy, holdsLine, lullKey, wantsOrder } from './round';
+import { seatLeftOpen } from './seat';
+import { ghostAt, ghostsOf } from './spyreport';
+import { heldNow, mustHold, takenOn } from './takenheld';
+import { attackOutlook, candidates, marchOutlook, openingForce, reach, seatHeldBack, stormOutlook, townSiege, whyNotAttack } from './turn';
+
+/** The chance from which an attack is worth asking him about: find 10's own line, a toss-up or better on the attack's card. */
+export const FAIR = 0.4;
+/** Enemy corps beside an army that outweigh it by this much put it in danger; the same beside open ground make walking in his own choice, not the staff's. */
+export const OUTWEIGHED = 2;
+
+/** Why an army is worth his eye: an attack of FAIR or better (`at`, with its chance), open ground it can walk into, or danger. */
+export type Worth = { what: 'attack' | 'storm'; at: number; chance: number } | { what: 'open'; at: number } | { what: 'danger'; at: number };
+
+/** Enemy ground nobody is seen in, and the army that would walk in. */
+export interface OpenGoal {
+  to: number;
+  from: number;
+  /** The corps that go, and how many of the army stay where it stands: as a guard, or for an attack that looks fair. */
+  go: number[];
+  stay: number;
+  keep: 'guard' | 'attack' | '';
+  /** The enemy corps he can see beside that ground (his reports counted), and whether they outweigh those that go two to one. */
+  foes: number;
+  risky: boolean;
+  /** The town there has a guard of its own, which opens its gates to this force. */
+  gates: boolean;
+}
+/** Open ground the press leaves alone: the army beside it is needed where it stands (`guard`, or in the capital), no supplies would follow, the town's own guard would fight, or every corps beside it goes elsewhere. */
+export interface OpenLeft { to: number; from: number; why: 'guard' | 'capital' | 'supplies' | 'town' | 'busy' }
+/** One of his armies beside the enemy that waits for an order. */
+/** `foes`: the enemy corps he can see beside it. */
+export interface FrontArmy { reg: number; corps: number[]; untouched: boolean; foes: number; worth: Worth | null }
+export interface Front { goals: OpenGoal[]; left: OpenLeft[]; armies: FrontArmy[]; worth: Set<number>; idle: number[] }
+
+const NOTHING: Front = { goals: [], left: [], armies: [], worth: new Set(), idle: [] };
+
+/** Divisions at their strength, as leftempty.ts weighs who stands where: guns and engineers hold no ground alone. */
+const weight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum + (gunsRule(g) && !fights(c) ? 0 : c.divs * c.str), 0);
+
+// ---- The forecasts, kept ------------------------------------------------------------------------------------------------
+
+let kept: { g: Game; turn: number; at: Map<string, { sig: string; v: number }> } | null = null;
+/** A forecast, reckoned once and kept until its signature changes, for the month of one campaign. */
+function keep(g: Game, key: string, sig: string, work: () => number): number {
+  if (!kept || kept.g !== g || kept.turn !== g.turn) kept = { g, turn: g.turn, at: new Map() };
+  const was = kept.at.get(key);
+  if (was && was.sig === sig) return was.v;
+  let v = -1;
+  try { v = work(); } catch { v = -1; }
+  kept.at.set(key, { sig, v });
+  return v;
+}
+const mark = (cs: Corps[]): string => cs.map((c) => `${c.id}.${c.reg}.${Math.round(c.str * 1000)}.${Math.round(c.org * 100)}.${c.ap > 0 ? 1 : 0}.${c.dug ? Math.round((c.dugFor ?? 0) * 10) : ''}`).join();
+/** The last reading of the whole front, kept while nothing it reads has changed: a picture drawn again for a click costs the sum below, a tenth of a millisecond. */
+let whole: { g: Game; sum: string; front: Front } | null = null;
+/** One number for all that readFront looks at: who asks for orders, every corps' place, strength and moves, who holds each province, and what he sees of it. */
+function sumOf(g: Game, round: { reg: number; corps: number[]; untouched: boolean }[], seen: Uint8Array): string {
+  let n = 17, m = 5;
+  const add = (v: number): void => { n = (Math.imul(n, 31) + v) | 0; m = (Math.imul(m, 1000003) ^ v) | 0; };
+  for (const a of round) { add(a.reg); add(a.untouched ? 1 : 0); for (const id of a.corps) add(id); }
+  for (const c of g.corps) if (!c.dead) { add(c.id * 1000 + c.reg); add(Math.round(c.str * 1000)); add(Math.round(c.org * 100)); add(Math.round(c.ap * 4) * 8 + (c.supplied ? 4 : 0) + (c.fought ? 2 : 0) + (c.town === undefined ? 0 : 1)); }
+  const who = new Map<string, number>();
+  for (const r of g.regions) { let k = who.get(r.ctrl); if (k === undefined) who.set(r.ctrl, (k = who.size)); add(k * 4 + seen[r.id]); }
+  return `${g.turn}/${n}/${m}/${wings(g)}/${g.nations[g.human!].atWar.join()}/${ghostsOf(g).map((x) => `${x.reg}.${x.corps}`).join()}`;
+}
+/** Where his aircraft are based: a group moved to another field may turn an attack. */
+const wings = (g: Game): string => { let n = 0; for (const f of g.airFleets) if (f.nat === g.human) n = (n * 31 + f.base + 7) % 1000003; return `${n}`; };
+
+/**
+ * The chance the attack's card would open with for this province: everyone the roads will carry, but not the army of his
+ * capital where its going would leave the city open (turn.ts openingForce), or with that army where `seat` asks.
+ */
+function chanceAt(g: Game, r: Region, seat: boolean, air: string, asked: Map<string, number>): number {
+  const key = `${seat ? 'c' : 'f'}${r.id}`, was = asked.get(key);
+  if (was !== undefined) return was; // (two armies beside one province: one attack)
+  const all = candidates(g, r);
+  const v = !all.length ? -1 : keep(g, key, `${mark(all)}/${mark(r.units)}/${r.ctrl}${r.fort?.lv ?? 0}/${air}`, () => {
+    const back = seatHeldBack(g, [], r);
+    if (seat && !back) return -1; // (nobody was held back: the forecast without `seat` is the same one)
+    const force = seat || !back ? all : all.filter((c) => !back.corps.includes(c));
+    return force.length ? attackOutlook(g, openingForce(g, force, r).corps, r)?.chance ?? -1 : -1;
+  });
+  asked.set(key, v);
+  return v;
+}
+
+// ---- What the front looks like -----------------------------------------------------------------------------------------
+
+/** The enemy in the field in a province's neighbours, and with `own` in the province itself, as his map shows them: how many corps, and their weight. */
+function foesBeside(g: Game, me: string, reg: number, seen: Uint8Array, own = false): { n: number; weight: number } {
+  const threat = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, me) && (!gunsRule(g) || fights(u));
+  const out = { n: 0, weight: 0 };
+  for (const j of own ? [reg, ...g.regions[reg].nb] : g.regions[reg].nb) {
+    if (!seen[j]) continue;
+    const there = g.regions[j].units.filter(threat);
+    out.n += there.length;
+    out.weight += weight(g, there);
+    for (const x of ghostAt(g, j, me)?.list ?? []) if (atWar(g, x.nat, me)) { out.n += x.corps; out.weight += x.divs; }
+  }
+  return out;
+}
+
+interface Beside { a: { reg: number; corps: Corps[] }; can: Corps[] }
+
+/** The best an army could do by fighting this month: the first attack, or assault on the town it stands round, that its card gives FAIR or better. */
+function fairFor(g: Game, me: string, a: { reg: number; corps: Corps[] }, air: string, asked: Map<string, number>): Worth | null {
+  const from = g.regions[a.reg], able = a.corps.filter((c) => c.ap > 0 && fights(c));
+  if (!able.length) return null;
+  for (const j of from.nb) {
+    const r = g.regions[j];
+    if (!hostileUnits(g, r, me).length || whyNotAttack(g, r) || !able.some((c) => !blocked(g, c, r))) continue;
+    let chance = chanceAt(g, r, false, air, asked);
+    if (chance < FAIR && from.id === g.nations[me].capital) chance = Math.max(chance, chanceAt(g, r, true, air, asked));
+    if (chance >= FAIR) return { what: 'attack', at: j, chance };
+  }
+  if (atWar(g, me, from.ctrl)) {
+    const chance = keep(g, `s${from.id}`, `${mark(from.units)}/${mark(from.garr ?? [])}/${air}`, () => stormOutlook(g, from.id)?.chance ?? -1);
+    if (chance >= FAIR) return { what: 'storm', at: from.id, chance };
+  }
+  return null;
+}
+
+/** An army is in danger where the enemy he can see beside it outweighs all of his side there two to one, or where a corps of it has no supplies. */
+function inDanger(g: Game, me: string, a: { reg: number; corps: Corps[] }, foes: number): boolean {
+  if (a.corps.some((c) => !c.supplied)) return true;
+  const r = g.regions[a.reg], ours = [...r.units, ...(r.garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, me));
+  return foes > OUTWEIGHED * weight(g, ours);
+}
+
+/** The front as it stands for these armies of his (see the head of this file). */
+function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; untouched: boolean }[], seen: Uint8Array): Front {
+  const out: Front = { goals: [], left: [], armies: [], worth: new Set(), idle: [] };
+  const air = wings(g), asked = new Map<string, number>(), foes = new Map<number, { n: number; weight: number }>();
+  const beside = (reg: number): { n: number; weight: number } => { let v = foes.get(reg); if (!v) foes.set(reg, (v = foesBeside(g, me, reg, seen))); return v; };
+  ensureSupply(g);
+
+  // The enemy provinces beside them that nobody is seen in: in full view, no army and no report of one, nobody inside the
+  // town and nobody at its gates. What stands in the way of the press is noted beside each.
+  const open = new Map<number, Beside[]>(), bar = new Map<number, OpenLeft['why']>(), gates = new Map<number, Beside[]>();
+  for (const a of list) for (const j of g.regions[a.reg].nb) {
+    const r = g.regions[j];
+    if (!atWar(g, me, r.ctrl) || seen[j] !== SIGHT.full || r.units.some((u) => !u.dead) || ghostAt(g, j, me)) continue;
+    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack; });
+    if (!can.some(fights)) continue;
+    const v = townSiege(g, j);
+    if (v && (v.inside !== 0 || v.by)) continue;
+    const one: Beside = { a, can };
+    open.set(j, [...(open.get(j) ?? []), one]);
+    if (storesEnd(g, me, r)) bar.set(j, 'supplies');
+    if (v && v.guard > 0) {
+      // (Only the town's own guard: ground he walks into only where the march's own card says that it opens its gates.)
+      const meets = keep(g, `t${j}.${a.reg}`, `${mark(can)}/${Math.round(v.guard * 100)}`, () => { const m = marchOutlook(g, can, j); return m?.meets === 'gates' ? 1 : 0; });
+      if (meets === 1) gates.set(j, [...(gates.get(j) ?? []), one]);
+      else if (!bar.has(j)) bar.set(j, 'town');
+    }
+  }
+  for (const [j, by] of gates) { open.set(j, by); if (bar.get(j) === 'town') bar.delete(j); }
+
+  // Who of each army may go: everyone but the guard its province needs (leftempty.ts guardFor), nobody where the capital
+  // would lie open, and never the last troops that keep taken ground from its own people (takenheld.ts).
+  const free = new Map<number, { go: Corps[]; why: OpenLeft['why'] }>();
+  const mayGo = (a: { reg: number; corps: Corps[] }): { go: Corps[]; why: OpenLeft['why'] } => {
+    let v = free.get(a.reg);
+    if (v) return v;
+    let most: { to: number; can: Corps[] } | null = null;
+    for (const [j, by] of open) for (const x of by) if (x.a.reg === a.reg && bar.get(j) === undefined && (!most || x.can.length > most.can.length)) most = { to: j, can: x.can };
+    if (!most) v = { go: [], why: 'busy' };
+    else {
+      const target = g.regions[most.to];
+      const plan = guardFor(g, me, most.can, target, undefined, undefined, seen);
+      v = seatLeftOpen(g, me, most.can, target, seen) ? { go: [], why: 'capital' } : { go: plan ? plan.go : most.can, why: 'guard' };
+      if (v.go.length && takenOn(g)) {
+        const here = g.regions[a.reg], near = [here, ...here.nb.map((j) => g.regions[j])].filter((r) => mustHold(g, r));
+        if (near.length && !here.units.some((u) => !u.dead && allied(g, u.nat, me) && !v!.go.includes(u))) {
+          if (v.go.length > 1) { const least = v.go.filter(fights).sort((p, q) => p.divs * p.str - q.divs * q.str)[0]; if (v.go.filter(fights).length > 1) v.go = v.go.filter((c) => c !== least); }
+          else if (near.some((r) => !heldNow(g, r, { id: v!.go[0].id, to: most!.to }))) v.go = [];
+        }
+      }
+      if (!v.go.some(fights)) v.go = [];
+    }
+    free.set(a.reg, v);
+    return v;
+  };
+
+  // One army a goal. Ground where the enemy next door outweighs all that could walk in comes last (the press for all leaves
+  // it alone, so it takes nobody from the rest); then the ground with the fewest armies beside it is given first, his own
+  // before the enemy's, a capital and the works before the rest; each goal gets the strongest fighting corps still free of the army with the most of them.
+  const spare = new Map<number, Corps[]>(), given = new Map<number, Corps[]>(), by = new Map<number, { reg: number; corps: Corps[] }>();
+  const spareOf = (a: { reg: number; corps: Corps[] }): Corps[] => { let v = spare.get(a.reg); if (!v) spare.set(a.reg, (v = [...mayGo(a).go].sort((p, q) => q.divs * q.str - p.divs * p.str || p.id - q.id))); return v; };
+  const heavy = (j: number): boolean => beside(j).weight > OUTWEIGHED * Math.max(...open.get(j)!.map((x) => weight(g, mayGo(x.a).go.filter((c) => x.can.includes(c)))));
+  const order = [...open.keys()].filter((j) => !bar.has(j)).sort((p, q) => {
+    const x = g.regions[p], y = g.regions[q];
+    return Number(heavy(p)) - Number(heavy(q)) || open.get(p)!.length - open.get(q)!.length || Number(y.owner === me) - Number(x.owner === me) || Number(!!y.cap) - Number(!!x.cap) || (y.fac ?? 0) - (x.fac ?? 0) || p - q;
+  });
+  for (const j of order) {
+    const hands = open.get(j)!.map((x) => ({ x, able: spareOf(x.a).filter((c) => fights(c) && x.can.includes(c)) })).filter((h) => h.able.length).sort((p, q) => q.able.length - p.able.length || p.x.a.reg - q.x.a.reg);
+    if (!hands.length) {
+      const near = open.get(j)!.find((x) => !mayGo(x.a).go.length) ?? open.get(j)![0];
+      out.left.push({ to: j, from: near.a.reg, why: mayGo(near.a).go.length ? 'busy' : mayGo(near.a).why });
+      continue;
+    }
+    const { x, able } = hands[0];
+    given.set(j, [able[0]]);
+    by.set(j, x.a);
+    spare.set(x.a.reg, spareOf(x.a).filter((c) => c !== able[0]));
+  }
+  // The rest of an army goes along, to the goal of its own that has the most against it, unless an attack from where it
+  // stands looks fair: then only the corps that take the ground go, and the rest are left for the attack. How many a
+  // place takes is asked where every march asks it (game.ts roomForAll), so an island is never offered more than it holds.
+  const waits = new Set<number>();
+  for (const a of new Set(by.values())) {
+    if (fairFor(g, me, a, air, asked)?.what) { if (spareOf(a).length) waits.add(a.reg); continue; }
+    const mine = [...by].filter(([, x]) => x.reg === a.reg).map(([j]) => j);
+    for (const c of spareOf(a)) {
+      const to = mine.filter((j) => roomForAll(g, g.regions[j], [...given.get(j)!, c]) && open.get(j)!.some((x) => x.a.reg === a.reg && x.can.includes(c))).sort((p, q) => (beside(q).weight - weight(g, given.get(q)!)) - (beside(p).weight - weight(g, given.get(p)!)) || p - q)[0];
+      if (to !== undefined) given.get(to)!.push(c);
+    }
+  }
+  for (const [to, cs] of given) {
+    // (A town that opens its gates to the whole army may shut them on the part of it that would go.)
+    if (gates.has(to) && marchOutlook(g, cs, to)?.meets !== 'gates') { out.left.push({ to, from: by.get(to)!.reg, why: 'town' }); given.delete(to); }
+  }
+  for (const [to, cs] of given) {
+    const from = by.get(to)!.reg, foe = beside(to), leaving = new Set([...given].filter(([j]) => by.get(j)!.reg === from).flatMap(([, x]) => x));
+    const stay = g.regions[from].units.filter((u) => !u.dead && u.kind !== 'fort' && (u.nat === me || u.joint === me) && !leaving.has(u)).length;
+    out.goals.push({ to, from, go: cs.map((c) => c.id), stay, keep: !stay ? '' : waits.has(from) ? 'attack' : 'guard', foes: foe.n, risky: foe.weight > OUTWEIGHED * weight(g, cs), gates: gates.has(to) });
+  }
+  out.goals.sort((p, q) => Number(p.risky) - Number(q.risky) || Number(g.regions[q.to].owner === me) - Number(g.regions[p.to].owner === me) || (g.regions[q.to].fac ?? 0) - (g.regions[p.to].fac ?? 0) || p.to - q.to);
+  for (const [j, why] of bar) out.left.push({ to: j, from: open.get(j)![0].a.reg, why });
+
+  // What is worth doing for each: the cheap answers first, the forecast only where neither is there.
+  for (const a of list) {
+    const at = [...open].find(([j, x]) => !bar.has(j) && x.some((y) => y.a.reg === a.reg && y.can.some((c) => fights(c) && mayGo(a).go.includes(c))))?.[0];
+    const near = foesBeside(g, me, a.reg, seen, true);
+    const worth: Worth | null = at !== undefined ? { what: 'open', at } : inDanger(g, me, a, near.weight) ? { what: 'danger', at: a.reg } : fairFor(g, me, a, air, asked);
+    out.armies.push({ reg: a.reg, corps: a.corps.map((c) => c.id), untouched: a.untouched, foes: near.n, worth });
+    if (worth) out.worth.add(a.reg); else if (a.untouched) out.idle.push(a.reg);
+  }
+  return out;
+}
+
+/**
+ * The front as it stands for the armies of his that wait for an order; nothing when it is not his month, and outside the
+ * grand campaign. `anew` (a press that orders by it): reckoned afresh, whatever was kept.
+ */
+export function frontNow(g: Game, seen: Uint8Array = sightOf(g, g.human), anew = false): Front {
+  if (g.flags.open !== 1 || !g.human || !g.nations[g.human]?.atWar.length) return NOTHING;
+  const round = armyRound(g).filter((a) => a.front);
+  if (!round.length) return NOTHING;
+  const sum = sumOf(g, round, seen);
+  if (anew) kept = whole = null;
+  if (whole && whole.g === g && whole.sum === sum) return whole.front;
+  const all = new Map(g.corps.map((c) => [c.id, c]));
+  const front = readFront(g, g.human, round.map((a) => ({ reg: a.reg, corps: a.corps.map((id) => all.get(id)!), untouched: a.untouched })), seen);
+  whole = { g, sum, front };
+  return front;
+}
+
+// ---- Hold where nothing is worth doing -------------------------------------------------------------------------------
+
+const backKey = (id: number): string => `back:${id}`;
+
+/**
+ * HOLD THIS LINE for every waiting army at the front that has nothing worth doing (find 10), at one press: the provinces
+ * it posted. The order is the army card's own (round.ts holdArmy), with a mark beside it that says why it was given, so
+ * that it ends by itself when that is no longer so (settleLulls). The armies in the rear have a press of their own.
+ */
+export function holdIdle(g: Game): number[] {
+  const front = frontNow(g, undefined, true), idle = new Set(front.idle);
+  return front.armies.filter((a) => {
+    if (!idle.has(a.reg) || !holdArmy(g, a.reg, true)) return false;
+    for (const c of g.regions[a.reg].units) if (holdsLine(g, c)) g.flags[lullKey(c.id)] = (a.reg + 1) * 2 + (a.foes ? 1 : 0);
+    return true;
+  }).map((a) => a.reg);
+}
+
+/** The provinces whose army holds because there was nothing worth doing there. */
+export function lulled(g: Game): number[] {
+  const out: number[] = [];
+  for (const r of g.regions) if (r.units.some((c) => g.flags[lullKey(c.id)] >> 1 === r.id + 1 && holdsLine(g, c))) out.push(r.id);
+  return out;
+}
+
+/**
+ * As his month opens, after round.ts settleStands: an army told to hold because nothing was worth doing there waits for
+ * orders again where that has changed: an attack from there looks fair, ground beside it lies open, it is in danger, or an
+ * enemy he can see has come next door where none stood when he gave the order (as every order to hold ends, round.ts).
+ * And where the front has moved on, so that it no longer stands beside the enemy at all, the order ends without a word.
+ * Asked only of the armies under that order: a war in which he never pressed it pays nothing. Returns the provinces.
+ */
+export function settleLulls(g: Game): number[] {
+  const at = new Map<number, Corps[]>();
+  let byId: Map<number, Corps> | null = null;
+  for (const k of Object.keys(g.flags)) {
+    if (k.startsWith('back:')) { if (Math.floor(g.flags[k] / 100000) !== g.turn) delete g.flags[k]; continue; }
+    if (!k.startsWith('lull:')) continue;
+    byId ??= new Map(g.corps.map((c) => [c.id, c]));
+    const c = byId.get(Number(k.slice(5)));
+    if (!c || c.dead || g.flags[k] >> 1 !== c.reg + 1 || !holdsLine(g, c)) { delete g.flags[k]; continue; }
+    at.set(c.reg, [...(at.get(c.reg) ?? []), c]);
+  }
+  if (!at.size || !g.human || g.flags.open !== 1) return [];
+  // (The playtest of round five, find 1: Lwow fell, the front moved on, and in February five tank corps still held a line in
+  // Bukovina with no enemy beside them. An army the war has gone past has nothing left to wait for there: its order ends
+  // and it counts among those that wait in the rear, for MOVE THE ARMY to send up.)
+  for (const reg of at.keys()) if (!atFront(g, reg)) holdArmy(g, reg, false);
+  const list = [...at].filter(([reg]) => atFront(g, reg)).sort((a, b) => a[0] - b[0]).map(([reg, corps]) => ({ reg, corps, untouched: true }));
+  const back: number[] = [];
+  for (const a of readFront(g, g.human, list, sightOf(g, g.human)).armies) {
+    const cs = at.get(a.reg)!;
+    if (a.worth || (a.foes && cs.some((c) => !(g.flags[lullKey(c.id)] & 1)))) {
+      holdArmy(g, a.reg, false); // (it takes the mark away with the order)
+      for (const c of cs) g.flags[backKey(c.id)] = g.turn * 100000 + a.reg + 1;
+      back.push(a.reg);
+    } else if (!a.foes) for (const c of cs) g.flags[lullKey(c.id)] = (a.reg + 1) * 2; // (they have gone: it wakes when they come again)
+  }
+  return back;
+}
+
+/** The armies that came back this month from holding, and still wait for an order. */
+export function lullsBack(g: Game): number[] {
+  const out: number[] = [];
+  for (const r of g.regions) if (r.units.some((c) => g.flags[backKey(c.id)] === g.turn * 100000 + r.id + 1 && wantsOrder(g, c))) out.push(r.id);
+  return out;
+}

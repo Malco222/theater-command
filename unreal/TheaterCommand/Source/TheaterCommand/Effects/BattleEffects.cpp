@@ -394,8 +394,10 @@ void FBattleEffects::LampsByRule()
 	// (the look review of 25 November: under a scene's rule (the sea's) a lamp is a gun flash of 6,600 to 58,000 cd
 	// reaching 115 to 360 m and lit for 6 to 12 frames. Lumen's surface cache is lit over several frames and cannot
 	// follow it: it would cost GPU time and leave an after-glow on hulls and water. So such lamps light directly
-	// only, and put nothing into the volumetric fog. Lamps made without a rule (ground, air) are never touched: the
-	// engine's defaults, 1 and 1, as ever; a rule taken back to the default puts them back)
+	// only, and put nothing into the volumetric fog. Nor any shine: on the sea's smooth face the point of a lamp that
+	// strong stood as a ruled line of white dashes under a burning ship (the Mac's pictures of 24 December). Lamps made
+	// without a rule (ground, air) are never touched: the engine's defaults, 1 and 1, and MakeLamp's 0.1, as ever; a rule
+	// taken back to the default puts them back)
 	const float Indirect = AskedRule.Asks() ? 0.0f : 1.0f;
 	for (int32 Index = 0; Index < LampsInUse; ++Index)
 	{
@@ -403,6 +405,7 @@ void FBattleEffects::LampsByRule()
 		{
 			LampLights[Index]->SetIndirectLightingIntensity(Indirect);
 			LampLights[Index]->SetVolumetricScatteringIntensity(Indirect);
+			LampLights[Index]->SetSpecularScale(0.1f * Indirect);
 		}
 	}
 }
@@ -732,6 +735,32 @@ void FBattleEffects::OilFire(int32 Id, const FVector& WorldAt, float ReachMetres
 	});
 }
 
+void FBattleEffects::ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds, float SinceSeconds, float From)
+{
+	Do([=, this]()
+	{
+		Core.ShipFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), ToFxWay(Lies), HalfBeamMetres, UntilSeconds, SinceSeconds, From);
+	});
+}
+
+void FBattleEffects::BlockFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const TArray<FBurningHouse>& Houses, double UntilSeconds, float SinceSeconds)
+{
+	Do([=, this]()
+	{
+		std::vector<TheaterFx::Battle::FireSeat> Seats;
+		Seats.reserve(static_cast<size_t>(Houses.Num()));
+		for (const FBurningHouse& House : Houses)
+		{
+			TheaterFx::Battle::FireSeat Seat;
+			Seat.At = ToFx(House.At);
+			Seat.Size = House.Size;
+			Seat.After = House.AfterSeconds;
+			Seats.push_back(Seat);
+		}
+		Core.BlockFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), Seats, UntilSeconds, SinceSeconds);
+	});
+}
+
 void FBattleEffects::OilStop(int32 Id)
 {
 	Do([=, this]()
@@ -963,7 +992,7 @@ void FBattleEffects::SetTracersOver(bool bOn)
 	});
 }
 
-bool FBattleEffects::SetFilm(bool bOn)
+bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 {
 	// (on this thread only, as SetSoftContact)
 	if (!Mesh.IsValid() || !Ink.IsValid())
@@ -974,7 +1003,17 @@ bool FBattleEffects::SetFilm(bool bOn)
 	// (the picture's four corners fall on points of a puff's rings only when these divide by four; and the mesh, made at the
 	// first frame drawn, must be made with room for the pictures' places)
 	const bool bFits = Core.Ring() % 4 == 0 && Sections == 0 && !bSoftInk;
-	UMaterialInterface* Film = bOn && bOwnPuffs && bFits ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFire.M_SeaFire"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	const bool bMay = bOn && bOwnPuffs && bFits;
+	UMaterialInterface* Film = bMay && bWater ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFilm.M_SeaFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	const bool bColumns = Film != nullptr;
+	if (bMay && bWater && !bColumns)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: M_SeaFilm is missing, so columns of water stand as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+	}
+	if (bMay && !Film)
+	{
+		Film = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFire.M_SeaFire"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
 	if (bOn && !Film)
 	{
 		if (bFits)
@@ -1004,8 +1043,9 @@ bool FBattleEffects::SetFilm(bool bOn)
 	Do([=, this]()
 	{
 		Core.SetFilm(true, true);
+		Core.SetFilmWater(bColumns);
 	});
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (M_SeaFire)"));
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s)"), bColumns ? TEXT("M_SeaFilm, and the columns of water from theirs") : TEXT("M_SeaFire"));
 	return true;
 }
 

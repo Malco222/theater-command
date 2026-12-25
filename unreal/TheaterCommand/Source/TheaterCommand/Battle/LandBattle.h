@@ -228,8 +228,19 @@ private:
 	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldRowsMap;
+	/** The ground's paint under the vehicles' marks (release 2, "trackprints": MakeTracksInk); none, and they are painted
+	 * strips on GroundInk. Whatever GroundInk is told once the battle stands, it is told too. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> TracksInk;
+	/** The river's water (release 2, "riverwater": LayRiver): the film sky's clouds are turned in it as they turn. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RiverInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
+	/** What LandField builds itself: sheds and farms, garden walls, bridges, river walls, a trench's timber and sandbags, in
+	 * stone, limewash, slate and wood (release 2, "wallwork": M_LandWall); none, and they are on ThingInk. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> WallInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
 	 * without it, and then the shrubs and trees carry their solid sprigs instead. */
 	UPROPERTY()
@@ -243,6 +254,21 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> LivelyBoughInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmBoughInk;
+	/** The bark on those trees' wood (release 2's trial "filmtrees", M_LandBark), and its copies that sway with the lively
+	 * trees and the palms (in LivelyInk's and PalmInk's place); none without the word, M_LandBark or M_LandBoughsFilm
+	 * (BoughInk's material then), and the wood is then plain paint. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BarkInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> LivelyBarkInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PalmBarkInk;
+	/** The slabs of grass and flowers, and the corn's, which sway each their own way (release 2's trial "thickgrass",
+	 * LandGrass; M_LandGrass); none without the material or the word, and the grass is then the one before. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SlabInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SlabCornInk;
 	/** The corn's stalks near a low lens (M_LandStalks: lit as foliage, faded in past the lens and out where the bundles
 	 * take over; build_content.py); none without it, and then the corn keeps its bundles to the lens. */
 	UPROPERTY()
@@ -285,9 +311,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmLeafInk;
 	/** The clouds' shadows on the field (M_LandCloudShade, the light function on the battle's sun), on with
-	 * "-TheaterLandCloudShadows" (or "=darkness", the sun's share left under a cloud, 0.2) or "-TheaterLandEpic". */
+	 * "-TheaterLandCloudShadows" (or "=darkness", the sun's share left under a cloud: 0.26 where the
+	 * ground's paint answers the shade, 0.42 where it does not) or "-TheaterLandEpic". */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CloudShadeInk;
+	/** Whether the ground's paint knows where the clouds' shadows lie and answers them (build_content.py's cloud_tone). */
+	bool bCloudToned = false;
 	bool bWindOn = false;
 	/** (tc.Speed.StillLeaves) The copies the wind bends, the grass, corn and flowers round the eye apart from what stands
 	 * on the field (trees, hedges, shrubs), and the switch as it was last laid into them: whether they write their
@@ -363,6 +392,9 @@ private:
 	bool bBigTrees = false, bTrunksKnown = false;
 	/** The field's trunks as the rules take them (FLandLive::Field), empty where the look is off; notes that they went. */
 	FString TrunksForTheRules();
+	/** The places for men in the field's trenches (release 2, "-TheaterLandTrial=trenches"), as the rules' drill takes them;
+	 * empty where none are dug. */
+	FString TrenchesForTheRules();
 	/** Where each of the field's things stands drawn, by its kind and its place in Ground::Instances: the copies it is in
 	 * (an index into ToppleStanding, -1: none) and its place there. Filled by LayThings. */
 	struct FToppleSlot
@@ -517,6 +549,8 @@ private:
 	 * StalkClear of it, only then: from above, a clearing would be a bald ring in the corn). */
 	bool bStalksMade = false;
 	bool bStalksShown = false;
+	/** The grass and the corn are this field's slabs (the trial "thickgrass": LandGrass, BaseMesh::bGrass). */
+	bool bSlabsLaid = false;
 	/** The shell holes (LandCrater): torn earth on the ground's own paint, one mesh a patch (a 64 m square of the
 	 * field, by its number), one section for each 24 of its holes. */
 	UPROPERTY()
@@ -733,6 +767,9 @@ private:
 	 * the eye measures it (LandShade::Sunlit, the day's; 1 under a closed sky: none laid). */
 	bool bLongShadows = false;
 	double SunShadeLight = 1.0;
+	/** How much of an evening it is (Battle/LandDay, the row "hours"; 0 by day or without it) and how much of the picture's
+	 * colour the eye's lens keeps then: HideTheTable's, for the lens that is graded after it. */
+	double SunLate = 0.0, SunLateColour = 0.8;
 
 	// ---- The sound (LandSound, the sound director's mix) ----
 	TSharedPtr<FJsonObject> Mix;
@@ -811,7 +848,7 @@ private:
 		// (the wind and the clouds' shadows, 23 November: the sun's light function and shafts as the table had them)
 		TWeakObjectPtr<UMaterialInterface> Function; float FunctionFade = 0.0f, FunctionDisabled = 0.0f; bool bShaftBloom = false, bShaftOcclusion = false; float BloomScale = 0.0f, BloomThreshold = 0.0f, ShaftDark = 0.0f; FColor BloomTint = FColor::White; };
 	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour; bool bLowerBlack = true; FLinearColor Lower = FLinearColor::Black; };
-	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; };
+	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; FLinearColor Toward = FLinearColor::Black; float TowardTight = 4.0f, TowardStart = 10000.0f; };
 	TArray<FKeptLamp> KeptLamps;
 	TArray<FKeptSky> KeptSkies;
 	TArray<FKeptHaze> KeptHazes;
@@ -906,7 +943,12 @@ private:
 	 * Or by a crew at work, wherever it is then ("mg", "mortar", "atgun", "gun", or "lmg" for a rifle section's own gunner,
 	 * and "-att" or "-def" behind it for one side's alone, for the first word: <what>/<battle s>/
 	 * <seconds>[/<metres from her>[/<up>[/<degrees to the right of the way she points>[/<fov>]]]], a 0 for any of the three
-	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one.
+	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one. "drive" and "march" the same way: by a
+	 * vehicle or a rifle section on the move over sloping ground, square off its way, and the eye turns with it.
+	 * One on its spot may ride: three numbers more after the fov, <to x>/<to y>/<to up>, and it glides there in a straight
+	 * line over its seconds, its eye on the same point all the way, for what only shows in motion (a tree changing to its
+	 * nearer shape, bark that crawls). "-TheaterLandEyesEvery=<s>" for another time between two stills, 0 for none (a
+	 * still holds the game up for a moment, so a speed test from standing eyes wants none).
 	 * Which of them holds the eye now (-1 none), the stills' next real time, its stills, and the pace last set. */
 	struct FPlacedEye
 	{
@@ -915,10 +957,15 @@ private:
 		FString By;
 		double Far = 0.0, Turn = 0.0, Waited = 0.0;
 		bool bFound = false;
+		/** The track the eye turns with ("drive", "march"), -1 none. */
+		int32 With = -1;
+		/** One that rides: where it is when its time is up. */
+		bool bRides = false;
+		double ToX = 0.0, ToY = 0.0, ToUp = 2.0;
 	};
 	TArray<FPlacedEye> PlacedEyes;
 	int32 PlacedEyeNow = -1, PlacedStills = 0;
-	double PlacedStillAt = -1.0, PlacedPace = 1.0;
+	double PlacedStillAt = -1.0, PlacedEvery = 1.0, PlacedPace = 1.0;
 	void PlacedEye();
 	/** The dark reading for the camera director's dark rule (LandEye::World::DarkNow; the art director, cut 4 fix 6 and
 	 * cut 5: a shot over 30% darker than L 25 of 255 is left): the drawn frame copied at 64 x 36 four times a real second
@@ -1198,6 +1245,9 @@ private:
 	/** Release 2's "fieldrows": the ground's paint changed for M_LandFields and handed this field's own map, once the
 	 * field is built and before its tiles are laid. Nothing with the word off, the material missing or snow lying. */
 	void LayFieldRows();
+	/** Release 2's "trackprints": the paint the vehicles' marks are drawn on as real prints (M_LandTracks), told all that the
+	 * ground's is. Whether there is one: false with the word off or the material missing. */
+	bool MakeTracksInk();
 	void LayField();
 	/** Scarred ground (release 2): the old holes of the battles fought here before, laid as the battle opens. */
 	void LayScars();
@@ -1286,6 +1336,10 @@ private:
 	void LightTheBattle();
 	/** The day's cumulus or deck, the air battle's own (AirSky), laid once over the field; DrawSky turns them to the eye. */
 	void LaySky();
+	/** The film sky in place of its puffs (the trial "filmsky"); false when it cannot be hung. */
+	bool LayFilmSky();
+	/** The river's water (the trial "riverwater"), once the day's lamps and sky are known. */
+	void LayRiver();
 	void DrawSky();
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */

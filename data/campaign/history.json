@@ -29,7 +29,7 @@
     {
       "stop": 5, "id": "any", "name": "Anything goes", "under": "No script at all",
       "blurb": "Nobody has read the history books. Any country may pick either side, or go for a neighbour on its own account.",
-      "lines": ["Every neutral's leaning is dealt afresh: Spain may side with the Allies, Turkey with the Axis.", "Claims are pressed whenever the odds look good, between neutrals too.", "The great attacks may come months earlier, and any staff may have any character."],
+      "lines": ["Every country starts with factories and an army of its own size, not history's. A superpower is still the strongest, but the smallest can build tanks and aircraft too.", "Two or three wars, picked by chance, are being fought on the first day. No two campaigns open the same way, and your goals are dealt afresh too.", "Nothing comes by the calendar: no attack, army, ship or weapon. Every country grows by what it builds and goes for a neighbour when the odds look good."],
       "mood": 2.5, "lean": 1, "other": 2, "league": 2, "join": 1, "ambitions": true, "bold": true, "early": 6, "deal": 45, "share": 0.75, "wait": 30
     }
   ],

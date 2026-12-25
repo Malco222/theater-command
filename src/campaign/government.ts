@@ -28,7 +28,7 @@ import { KIND, MEN_PER_DIV, STACK, type Corps, type Directive, type Game, type G
 import { COMMAND, corpsOf, popular, rankOf, serving } from './commanders';
 import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
-import { allied, assess, atWar, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
+import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
 import { stationShut, whyStationBars } from './far';
 import { DIPLOMACY, pcIncome } from './diplomacy';
 import { CIVIC, civicLevel, civicOffers, civicSum } from './buildings';
@@ -70,7 +70,7 @@ export const GOV = data as unknown as {
     first: number; every: number; retry: number;
     success: { trust: number };
     missed: { base: number; step: number; most: number; rest: number; restMost: number; aside: number };
-    take: { months: Record<TownSize, number>; capital: Record<TownSize, number>; money: Record<TownSize, number>; odds: number; least: number; reach: number; hard: { months: number; reward: number }; again: number };
+    take: { months: Record<TownSize, number>; capital: Record<TownSize, number>; money: Record<TownSize, number>; odds: number; least: number; reach: number; hard: { months: number; reward: number }; again: number; outgrown: { chance: number; foes: number } };
     hold: { months: number; capital: number; siegeCapital: number; threat: number; lost: number; fresh: number };
     raise: { months: number; grow: number; least: number; capital: number };
     trade: { months: number; capital: number; money: number };
@@ -84,7 +84,7 @@ export const GOV = data as unknown as {
   };
   wings: { top: number; hawks: { won: number; wins: number; lost: number }; doves: { defeats: number; losses: number; spare: number; rest: number } };
   promise: { every: number; months: number[]; reach: number; memory: number; deep: number[]; fullOdds: number; oddsMost: number; perDepth: number; perMonth: number; haste: number; back: number; size: Record<TownSize, number>; bands: Band[] };
-  head: { every: number; answer: number; streak: number; winnable: number; chance: number; sacked: number; refused: number; watch: number; vindicated: number; wrong: number };
+  head: { every: number; answer: number; streak: number; recent: number; winnable: number; chance: number; sacked: number; refused: number; watch: number; vindicated: number; wrong: number };
 };
 
 const MINISTER: Record<string, Minister> = Object.fromEntries(GOV.ministers.map((m) => [m.id, m]));
@@ -500,23 +500,27 @@ function broughtUp(g: Game, nat: string, r: Region, reach: number, deep?: Map<nu
  * of storming the town. Where the defenders are not all identified it is the staff's estimate, as on the card.
  * 0 where nothing of his can reach it.
  */
-function cardOdds(g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): number {
+const cardOdds = (g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): number => cardReads(g, nat, r, reach, deep).odds;
+/** The same with the chance the card gives beside the odds. (One to one is no even fight: the attack needs about 1.2 to 1 for that, more against a town, and at 1 to 1 the card reads 0%.) */
+function cardReads(g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): { odds: number; chance: number } {
+  const NONE = { odds: 0, chance: 0 };
   const force = broughtUp(g, nat, r, reach, deep);
   const foes = hostileUnits(g, r, nat);
   let going: Corps[], town = false;
   if (foes.length) going = limitAttackers(g, force.beside, r);
   else {
-    if (!atWar(g, nat, r.ctrl)) return 0;
+    if (!atWar(g, nat, r.ctrl)) return NONE;
     const line = force.inside.filter((c) => c.kind !== 'eng');
     const most = line.length ? Math.min(STACK, g.nations[line[0].nat].maxAttack || 99) : 0;
     going = [...line.slice(0, most), ...(most ? force.inside.filter((c) => c.kind === 'eng').slice(0, 1) : [])];
     town = true;
-    if (going.length && !townHeld(g, r)) return ODDS_MOST;
+    if (going.length && !townHeld(g, r)) return { odds: ODDS_MOST, chance: 1 };
   }
-  if (!going.length) return 0;
+  if (!going.length) return NONE;
   const a = assess(g, going, r, town ? { town: true } : {});
   const band = oddsBand(g, a.defenders, a.odds, r.id, nat);
-  return Math.min(ODDS_MOST, band.exact ? a.odds : band.mid);
+  const odds = Math.min(ODDS_MOST, band.exact ? a.odds : band.mid);
+  return { odds, chance: chanceOn(odds, a.dice) };
 }
 
 /** The player's odds against a town, as the cabinet reckons them before it asks for it: what the attack card would read with his corps within two provinces brought up. */
@@ -546,10 +550,66 @@ export function threatOdds(g: Game, nat: string, region: number): { odds: number
 interface Target { p: Prize; hard: boolean; again: boolean; odds: number }
 
 /**
+ * (The campaign playtest of 24 December 2026, second look, find 10: seven British corps in France, and a cabinet that
+ * asked for Mersa Matruh; its richest three towns in reach were Tobruk, Derna and Le Mans, with one worn corps before
+ * Derna and seven before Le Mans.) How well each of these enemy towns lies to where his army fights: 0 on his main front,
+ * where the army in reach of the town is at least half of the largest there; 1 elsewhere on that front; 2 on any other.
+ * A front is ground his side holds that hangs together by land, and its army is his corps within reach of these towns
+ * (`take.reach` provinces, by that ground): the corps his own staff would bring up. The main front is the one where he has
+ * fought or taken ground within the last `hold.fresh` months, if at least half as much of his army stands there as on any
+ * other; then the one with the most of it (in May 1941 as many British corps sat idle before Mersa Matruh as stood in
+ * France, newly landed). Read for the choice of the town alone, from where his own corps stand and what they did.
+ */
+function armyRanks(g: Game, nat: string, towns: Region[]): Map<number, 0 | 1 | 2> {
+  const open = (x: Region): boolean => allied(g, nat, x.ctrl) || fieldOf(nat, x).length > 0;
+  const front = new Map<number, number>();
+  const flood = (from: number): void => {
+    const ring = [from];
+    front.set(from, from);
+    for (let i = 0; i < ring.length; i++) for (const j of g.regions[ring[i]].nb) if (!front.has(j) && open(g.regions[j])) { front.set(j, from); ring.push(j); }
+  };
+  const near = towns.map((r) => {
+    // His corps in the town's own country and up to `reach` provinces off, and the front with the most of them.
+    const seen = new Set<number>([r.id]), found = [...fieldOf(nat, r)];
+    let ring = r.nb.filter((j) => open(g.regions[j]));
+    const on = new Map<number, number>();
+    for (const j of ring) { seen.add(j); if (!front.has(j)) flood(j); }
+    for (let d = 1; d <= GOV.directives.take.reach && ring.length; d++) {
+      const next: number[] = [];
+      for (const i of ring) {
+        const here = fieldOf(nat, g.regions[i]), f = front.get(i)!;
+        found.push(...here);
+        on.set(f, (on.get(f) ?? 0) + weight(here));
+        for (const j of g.regions[i].nb) if (!seen.has(j) && open(g.regions[j])) { seen.add(j); if (!front.has(j)) front.set(j, f); next.push(j); }
+      }
+      ring = next;
+    }
+    const at = [...on.keys()].sort((a, b) => on.get(b)! - on.get(a)! || a - b)[0] ?? -1;
+    return { id: r.id, at, corps: found, body: weight(found) };
+  });
+  const armies = new Map<number, Set<Corps>>();
+  for (const x of near) { const a = armies.get(x.at) ?? new Set<Corps>(); for (const c of x.corps) a.add(c); armies.set(x.at, a); }
+  // Of the fronts with at least half as much of his army as the largest, the one that is on the move: where he has fought
+  // of late, or taken ground from an enemy (a landing nobody met is written down as no battle). Then the largest.
+  const mass = new Map([...armies].map(([at, a]) => [at, weight([...a])] as const)), top = Math.max(0, ...mass.values());
+  const late = GOV.directives.hold.fresh, fought = new Set<number>();
+  for (const [i, f] of front) { const r = g.regions[i]; if (r.ctrl === nat && g.turn - r.since <= late && r.prev && atWar(g, nat, r.prev)) fought.add(f); }
+  for (const rep of g.reports) {
+    if (g.turn - rep.turn > late || (rep.attNat !== nat && rep.defNat !== nat)) continue;
+    for (const j of [rep.region, ...(g.regions[rep.region]?.nb ?? [])]) if (front.has(j)) fought.add(front.get(j)!);
+  }
+  const call = (at: number): number => (mass.get(at)! < top / 2 ? 2 : fought.has(at) ? 0 : 1);
+  const main = [...armies.keys()].sort((a, b) => call(a) - call(b) || mass.get(b)! - mass.get(a)! || a - b)[0];
+  const most = Math.max(0, ...near.filter((x) => x.at === main).map((x) => x.body));
+  return new Map(near.map((x) => [x.id, x.at !== main ? 2 : x.body >= most / 2 - 1e-9 ? 0 : 1]));
+}
+
+/**
  * The towns the cabinet could ask for, the best first: enemy towns in reach against which the attack card, with
  * the player's corps in reach brought up, reads fair odds. A town his side already stands round is about to fall,
  * and is not asked for. With no fair one it names a hard one, and only with nothing else one it has asked for and
- * not been given.
+ * not been given. Of each of these the front where his army fights comes first, a hard town there before a
+ * fair one on another front (armyRanks).
  */
 function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
   const T = GOV.directives.take;
@@ -563,10 +623,18 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     const odds = directiveOdds(g, nat, r.id);
     if (odds <= 0 || odds < T.least) continue;
     const asked = st.asked?.[r.id];
-    all.push({ p, hard: odds < T.odds, again: asked !== undefined && g.turn - asked < T.again, odds });
+    const again = asked !== undefined && g.turn - asked < T.again;
+    // (One it has asked for already is not named a second time while the card gives no chance at all.)
+    if (again && hopeless(g, nat, r)) continue;
+    all.push({ p, hard: odds < T.odds, again, odds });
   }
-  const tiers = [all.filter((x) => !x.hard && !x.again), all.filter((x) => x.hard && !x.again), all.filter((x) => !x.hard && x.again), all.filter((x) => x.hard && x.again)];
-  return tiers.find((t) => t.length) ?? [];
+  if (!all.length) return all;
+  const ranks = armyRanks(g, nat, all.map((x) => g.regions[x.p.region])), rank = (x: Target): number => ranks.get(x.p.region) ?? 2;
+  for (const again of [false, true]) for (const [hard, at] of [[false, 0], [false, 1], [true, 0], [true, 1], [false, 2], [true, 2]] as const) {
+    const tier = all.filter((x) => x.again === again && x.hard === hard && rank(x) === at);
+    if (tier.length) return tier;
+  }
+  return [];
 }
 
 /** Who is pressing a country: whoever holds most of its home ground, or failing that stands round its capital. */
@@ -619,18 +687,18 @@ function oddsWords(odds: number): string {
 }
 
 /** The buildings a nation has standing in the provinces it holds, level by level, with those its builders are at work on. */
-function civicCount(g: Game, nat: string): number {
+export function civicCount(g: Game, nat: string): number {
   let s = g.nations[nat].queue.reduce((k, b) => k + (b.what === 'civic' ? 1 : 0), 0);
   if (g.flags['cv:any']) for (const r of g.regions) if (r.ctrl === nat) for (const l of CIVIC.lines) s += civicLevel(g, l.id, r.id);
   return s;
 }
 
 /** The cheapest building the nation could order today, money apart: what, where and the price. */
-function cheapestCivic(g: Game, nat: string): { label: string; town: string; cost: number } | null {
-  let best: { label: string; town: string; cost: number } | null = null;
+export function cheapestCivic(g: Game, nat: string): { label: string; town: string; cost: number; region: number; line: string } | null {
+  let best: ReturnType<typeof cheapestCivic> = null;
   for (const r of g.regions) {
     if (r.ctrl !== nat || r.owner !== nat) continue;
-    for (const o of civicOffers(g, nat, r.id)) if ((o.why === null || o.poor) && (!best || o.cost < best.cost)) best = { label: o.label, town: townName(r), cost: o.cost };
+    for (const o of civicOffers(g, nat, r.id)) if ((o.why === null || o.poor) && (!best || o.cost < best.cost)) best = { label: o.label, town: townName(r), cost: o.cost, region: r.id, line: o.line };
   }
   return best;
 }
@@ -828,7 +896,33 @@ function restOf(st: GovState): number {
   return GOV.trust.rest + calm - Math.min(M.restMost, M.rest * st.missed);
 }
 
-function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void'): void {
+/** Whether the attack card, with every corps in reach brought up, gives next to no chance against a town. */
+const hopeless = (g: Game, nat: string, r: Region): boolean => cardReads(g, nat, r, GOV.directives.take.reach).chance < GOV.directives.take.outgrown.chance;
+/** The enemy's divisions at the town a directive asks for, in the field and in the town, at their strength. */
+const foesAt = (g: Game, d: Directive): number => { const r = g.regions[d.region ?? -1]; return r ? weight(hostileUnits(g, r, d.nat)) + weight(garrisonOf(r)) : 0; };
+/**
+ * (The playtest of 24 December 2026 at "Anything goes", find 4: Bolivia was asked for Tarija at "about 3.5 to 1" while one
+ * Argentine corps held it, five stood there the month after, and the order cost it the cabinet's trust.) Whether the enemy
+ * has brought up so many more troops since the order was written that no attack on the town can win: by the same card that
+ * the order was given on. Troops he has marched away himself never lift an order: the enemy's must have grown.
+ */
+function outgrown(g: Game, d: Directive): boolean {
+  const T = GOV.directives.take.outgrown;
+  if (!takesGround(d) || d.foes === undefined || isHeld(g, d) || standing(g, d) !== 'open') return false;
+  return foesAt(g, d) > Math.max(1, d.foes) * T.foes && hopeless(g, d.nat, g.regions[d.region!]);
+}
+
+/**
+ * (The same playtest's last look: "NEXT AIM: TAKE BACK TARIJA" stood on the list in the very month the cabinet took back
+ * its order for Tarija.) The month his cabinet gave a town up as beyond his army, while the card still says so and the
+ * town would not be asked for again; undefined otherwise. His next aim heeds it (aims.ts).
+ */
+export function gaveUp(g: Game, nat: string, region: number): number | undefined {
+  const at = g.nations[nat]?.gov?.off?.[region];
+  return at !== undefined && g.turn - at < GOV.directives.take.again && hopeless(g, nat, g.regions[region]) ? at : undefined;
+}
+
+function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void', why = "The place is no longer in an enemy's hands"): void {
   const d = st.dir!;
   const swing = GOV.forms[formOf(n.id)].swing;
   delete st.dir;
@@ -841,7 +935,7 @@ function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside
     note(g, st, `Directive withdrawn: ${d.title}.`);
     headline(g, 'info', d.kind === 'hold'
       ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.`
-      : `The directive is withdrawn: ${d.title}. The place is no longer in an enemy's hands, and the war cabinet will think again.`, n.id, d.region);
+      : `The directive is withdrawn: ${d.title}. ${why}, and the war cabinet will think again.`, n.id, d.region);
     return;
   }
   if (how === 'done') {
@@ -893,6 +987,12 @@ export function judgeDirective(g: Game, nat: string, red = false): void {
   }
   judgeVow(g, n, st);
   watchStood(g, n, st);
+}
+
+/** The months left, this one counted, to order the building in a town that his cabinet asks for; 0 where it asks for none, or has it. */
+export function townAsked(g: Game, nat: string): number {
+  const d = seen(g, nat)?.dir;
+  return d?.kind === 'build' && !isHeld(g, d) && standing(g, d) === 'open' ? Math.max(0, d.due - g.turn + 1) : 0;
 }
 
 /** Why the player cannot set his directive aside, or null if he can. */
@@ -1195,20 +1295,26 @@ function lostWords(g: Game, b: LostBattle): string {
   return b.att ? `was thrown back from ${place} in ${date(b.t)}, attacking at ${oddsNum(b.odds)} to 1` : `lost the defence of ${place} in ${date(b.t)} to an attack at ${oddsNum(b.odds)} to 1`;
 }
 
-/** The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the field it has not been proved wrong about. */
+/**
+ * The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the
+ * field it has not been proved wrong about. (The Pacific playtest of 24 December 2026, find J48: in August 1942 it asked
+ * for a man thrown back from Wenchow in September 1939, three years before, his only battle.) Only defeats of the last
+ * `head.recent` months count, for the choice and in the words; with none that recent it asks for nobody this month.
+ */
 function toBlame(g: Game, nat: string, st: GovState): { gen: General; why: string; lost: LostBattle[] } | null {
   const blamed = st.blame !== undefined && g.turn - st.blame <= 1;
   const need = blamed ? 1 : GOV.head.streak;
+  const recent = (gen: General): LostBattle[] => heldAgainst(gen).filter((b) => g.turn - b.t < GOV.head.recent);
   let best: General | null = null, most = 0;
   for (const gen of g.generals) {
     if (gen.nat !== nat || gen.status !== 'active' || gen.corps < 0) continue;
     if (gen.traits.includes('vindicated') || st.stood?.general === gen.id) continue;
-    const k = heldAgainst(gen).length;
+    const k = recent(gen).length;
     if (k < need) continue;
     if (!best || k > most || (k === most && (gen.rec.costly > best.rec.costly || (gen.rec.costly === best.rec.costly && gen.id < best.id)))) { best = gen; most = k; }
   }
   if (!best) return null;
-  const lost = heldAgainst(best).slice(-3), told = lost.map((b) => lostWords(g, b));
+  const lost = recent(best).slice(-3), told = lost.map((b) => lostWords(g, b));
   const said = told.length > 1 ? `${told.slice(0, -1).join(', ')} and ${told[told.length - 1]}` : told[0];
   return { gen: best, lost, why: `He ${said}. The cabinet holds that ${lost.length === 1 ? 'it was a battle' : 'these were battles'} he could have won${blamed ? ', and its directive was not carried out' : ''}.` };
 }
@@ -1304,6 +1410,7 @@ export function govMonth(g: Game, nat: string): void {
   if (!st || !n.alive) return;
   const T = GOV.trust, form = GOV.forms[formOf(nat)];
   const cap = (x: number): number => clamp(x, -T.cap, T.cap);
+  unpraise(g, nat, st);
   // The month's news.
   const held = heldBy(g, nat), home = homeHeld(g, nat), caps = capitalsHeld(g, nat);
   let wins = 0, defeats = 0;
@@ -1371,9 +1478,33 @@ export function govMonth(g: Game, nat: string): void {
   const heeds = cabinetAlarmOn(g), red = heeds && redAlarm(g, nat);
   if (heeds && st.dir && st.dir.held === g.turn - 1) dueBy(st.dir, st.dir.due + 1);
   judgeDirective(g, nat, red);
+  if (st.dir && outgrown(g, st.dir)) {
+    // (Nor does it name the same town again the month after: it counts as asked for, takeable.)
+    (st.asked ??= {})[st.dir.region!] = g.turn;
+    (st.off ??= {})[st.dir.region!] = g.turn;
+    close(g, n, st, 'void', 'The enemy has brought up more troops than your army can drive out, so nothing is won or lost');
+  }
   headMonth(g, n, st);
   noteReach(g, nat, st);
   if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
+}
+
+/**
+ * (The campaign playtest of 24 December 2026, second look, find 10: "Directive carried out: Take Sidi Barrani", in the
+ * month the town was lost again.) A directive is judged as his month closes, before the enemy moves. Where the town was
+ * lost again in what followed, the news of the month says so in place of the praise. What the cabinet voted stands: he
+ * did what it asked.
+ */
+function unpraise(g: Game, nat: string, st: GovState): void {
+  const praise = 'Directive carried out: ';
+  for (const h of g.headlines) {
+    if (h.nat !== nat || h.turn !== g.turn - 1 || h.region === undefined || !h.text.startsWith(praise)) continue;
+    const r = g.regions[h.region], what = /^(Take|Liberate|Hold) /.exec(h.text.slice(praise.length))?.[1];
+    if (!r || !what || allied(g, nat, r.ctrl)) continue;
+    const votes = / it votes (.*)\.$/.exec(h.text)?.[1];
+    h.text = `${townName(r)} was ${what === 'Hold' ? 'held' : 'taken'}, as the war cabinet asked, and lost ${what === 'Hold' ? '' : 'again '}the same month.${votes ? ` The cabinet keeps its word and votes ${votes}, but it has nothing to praise.` : ''}`;
+    for (const l of st.log) if (l.turn === h.turn && l.text.startsWith(praise)) l.text = `${l.text} The town was lost ${what === 'Hold' ? '' : 'again '}the same month.`;
+  }
 }
 
 /** The cabinet, or an ally, sets the player his next directive; or waits, where nothing fits. */
@@ -1381,6 +1512,7 @@ function handDown(g: Game, nat: string, st: GovState, red: boolean): void {
   const d = red ? drawDefence(g, nat, st) : draw(g, nat, st);
   if (d) {
     st.dir = d;
+    if (takesGround(d)) d.foes = Math.round(foesAt(g, d) * 100) / 100;
     note(g, st, `Directive: ${d.title}.`);
     headline(g, 'info', `A directive from ${d.from === nat ? 'the war cabinet' : theName(g.nations[d.from])}: ${d.text} The reward: ${rewardWords(d)}.`, nat, d.region);
   } else {

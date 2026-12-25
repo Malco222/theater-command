@@ -1,0 +1,156 @@
+// MOVE THE ARMY, its second half (release 2; the campaign playtest of 24 December 2026, finds 1 and 10): walk into the
+// enemy ground nobody is seen in, and tell the armies that have nothing worth doing to hold. The reckoning is
+// src/campaign/openground.ts; the orders are the map's own (the bridge's `take`, handed in by its act, and HOLD THIS LINE).
+
+import { frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft } from '../../../src/campaign/openground';
+import type { Game } from '../../../src/campaign/types';
+import { cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
+
+/** Rows of each kind on the page; the rest are counted in one line. */
+const ROWS = 8, LEFT_ROWS = 3;
+
+const corps = (n: number): string => `${n} corps`;
+const armies = (n: number): string => (n === 1 ? 'one army' : `${n} armies`);
+const names = (s: Game, ids: number[], most = 4): string => listed([...ids.slice(0, most).map((id) => s.regions[id].name), ...(ids.length > most ? [`${ids.length - most} more`] : [])]);
+const sure = (f: Front): OpenGoal[] => f.goals.filter((x) => !x.risky);
+
+/** What the last press of MARCH INTO OPEN GROUND came to: shown on the page for the rest of that month. */
+let walked: { s: Game; turn: number; lines: string[] } | null = null;
+
+/** "2 corps from Brest walk in, 1 stays on guard there." */
+function whoGoes(s: Game, x: OpenGoal): string {
+  const n = x.go.length;
+  const stay = !x.stay ? '' : x.keep === 'attack' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, where an attack looks fair` : `, ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} on guard there`;
+  return `${corps(n)} from ${s.regions[x.from].name} ${n === 1 ? 'walks' : 'walk'} in${stay}.`;
+}
+const besideIt = (x: OpenGoal): string => (!x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} beside it${x.risky ? `, more than twice the weight of what would walk in. The press for all of them leaves this one to you` : ''}.`);
+
+function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
+  const r = s.regions[x.to], beside = besideIt(x);
+  return {
+    nat: r.ctrl, title: `${r.name}  \u00B7  nobody seen there`,
+    lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(beside ? [beside] : [])], tones: ['', ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
+    buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'More than twice their weight of the enemy stands next door, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
+  };
+}
+
+function leftRow(s: Game, x: OpenLeft): PageRow {
+  const from = s.regions[x.from].name;
+  const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
+    : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and an enemy army is near the city.`
+      : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
+        : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
+          : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
+  return { nat: s.regions[x.to].ctrl, title: `${s.regions[x.to].name}  \u00B7  nobody seen there`, lines: [why], tones: ['muted'], buttons: [see(x.to)] };
+}
+
+/** The press at the page's head that walks into every open province but the risky ones; nothing where there is none. */
+const takeButton = (s: Game, up: boolean, f: Front): PageButton[] => {
+  const all = sure(f), n = all.length;
+  if (!n) return [];
+  const go = all.reduce((sum, x) => sum + x.go.length, 0);
+  return [{ label: `TAKE ${n} OPEN PROVINCE${n === 1 ? '' : 'S'}`, act: 'walkin:all', ok: up, tip: `${corps(go)} walk${go === 1 ? 's' : ''} into ${names(s, all.map((x) => x.to))}, where nobody is seen. Corps stay behind where an enemy could come into the ground they leave, and armies told to hold their line stay where they are.` }];
+};
+
+/** The press that tells every waiting army at the front with nothing worth doing to hold: for this page and for YOUR FORCES. */
+export function idleButton(s: Game, up: boolean, f: Front = frontNow(s)): PageButton[] {
+  const n = f.idle.length, one = n === 1;
+  if (!n || !up) return [];
+  return [{
+    label: `HOLD ${n} ${one ? 'ARMY' : 'ARMIES'} WITH NOTHING TO DO`, act: 'postidle', ok: true,
+    tip: `${one ? 'One army at the front has' : `${n} armies at the front have`} no attack of 40% or better, no open ground beside ${one ? 'it' : 'them'} and no danger near. ${one ? 'It holds its line and asks' : 'They hold their lines and ask'} for no more orders, until an attack from there looks fair, ground beside ${one ? 'it' : 'them'} lies open, an enemy army comes close or the front has moved on: then ${one ? 'it waits' : 'they wait'} for you again.`,
+  }];
+}
+
+/** The page's buttons for its head: TAKE 6 OPEN PROVINCES and HOLD 19 ARMIES WITH NOTHING TO DO, each only while it would do something. `hold`: whether the game offers HOLD THIS LINE. */
+export function openTop(s: Game, up: boolean, hold = true, f: Front = frontNow(s)): PageButton[] {
+  return [...takeButton(s, up, f), ...(hold ? idleButton(s, up, f) : [])];
+}
+
+/** The page's sections: what the last press came to, the open ground, and the armies with nothing worth doing. */
+export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): RoomPage['sections'] {
+  const out: RoomPage['sections'] = [];
+  const line = (title: string, lines: string[]): PageRow => ({ nat: '', title, lines, buttons: [] });
+  const done = walked && walked.s === s && walked.turn === s.turn ? walked.lines : [];
+  const n = f.goals.length, shown = f.goals.slice(0, ROWS), left = f.left.slice(0, LEFT_ROWS), more = f.left.length - left.length;
+  if (n || f.left.length || done.length) {
+    out.push({
+      heading: `OPEN GROUND${n ? `  \u00B7  ${n} PROVINCE${n === 1 ? '' : 'S'}` : ''}`,
+      text: [...done, n ? 'Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind.' : done.length ? 'No more open ground this month.' : ''].filter(Boolean).join('\n'),
+      rows: [
+        ...shown.map((x) => goalRow(s, up, x)),
+        ...(n > shown.length ? [line(`${n - shown.length} more`, [`${names(s, f.goals.slice(ROWS).map((x) => x.to), 6)}.`])] : []),
+        ...left.map((x) => leftRow(s, x)),
+        ...(more > 0 ? [line(`${more} more left alone`, [`${names(s, f.left.slice(LEFT_ROWS).map((x) => x.to), 6)}.`])] : []),
+      ],
+    });
+  }
+  const held = lulled(s), back = lullsBack(s), idle = f.idle;
+  if (idle.length || held.length || back.length) {
+    out.push({
+      heading: `NOTHING WORTH DOING${idle.length ? `  \u00B7  ${idle.length} ${idle.length === 1 ? 'ARMY' : 'ARMIES'}` : ''}`,
+      text: 'No attack with a chance of 40% or better, no open ground beside them, and no danger near.',
+      rows: [
+        ...(idle.length ? [line(`${cap(armies(idle.length))} still ${idle.length === 1 ? 'asks' : 'ask'} for orders`, [`At ${names(s, idle, 8)}.`])] : []),
+        ...(held.length ? [line(`${cap(armies(held.length))} ${held.length === 1 ? 'holds its line' : 'hold their lines'} until something changes`, [`At ${names(s, held, 8)}.`])] : []),
+        ...(back.length ? [line(`${cap(armies(back.length))} came back this month`, [`At ${names(s, back, 8)}: an attack looks fair there now, ground lies open, or an enemy army has come close.`])] : []),
+      ],
+    });
+  }
+  return out;
+}
+
+/** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
+export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
+  if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
+  const f = frontNow(s), n = f.goals.length;
+  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : '' };
+}
+
+/** What the bridge's `take` answers, as far as this needs it: whether the place fell, what still holds it, how many marched, and its sentence. */
+export interface Walked { fell: boolean; stands: string; marched: number; note: string }
+
+/**
+ * MARCH INTO OPEN GROUND, for every sure goal or for one province: each army sent by `take`, the order a right-click on
+ * the map gives. What came of it is the answer's sentence, and stays on the page for the month.
+ */
+export function walkIn(s: Game, which: string, take: (ids: number[], to: number) => Walked): { ok: boolean; note: string } {
+  const f = frontNow(s, undefined, true), goals = which === 'all' ? sure(f) : f.goals.filter((x) => x.to === Number(which));
+  if (!goals.length) return { ok: false, note: which === 'all' ? 'No ground beside your armies lies open now.' : 'That ground does not lie open to your armies now.' };
+  const won: number[] = [], met: string[] = [], not: number[] = [];
+  for (const x of goals) {
+    const res = take(x.go, x.to);
+    if (res.fell) won.push(x.to); else if (res.marched) met.push(res.note || `Your army has marched up to ${s.regions[x.to].name}.`); else not.push(x.to);
+  }
+  const lines = [
+    won.length ? `${won.length === 1 ? 'One province' : `${won.length} provinces`} taken: ${names(s, won, 8)}.` : '',
+    ...met.map((t) => `Somebody was there after all. ${t}`),
+    not.length ? `Nobody could get into ${names(s, not, 8)} any more.` : '',
+  ].filter(Boolean);
+  const was = walked && walked.s === s && walked.turn === s.turn ? walked.lines : [];
+  walked = { s, turn: s.turn, lines: [...was, ...lines] };
+  return { ok: won.length + met.length > 0, note: lines.join(' ') };
+}
+
+/** HOLD ... WITH NOTHING TO DO: the order given, and what it means. */
+export function holdTheIdle(s: Game): { ok: boolean; note: string } {
+  const n = holdIdle(s).length, one = n === 1;
+  return {
+    ok: n > 0,
+    note: !n ? 'No army at the front is waiting with nothing to do.'
+      : `${cap(armies(n))} ${one ? 'holds its line' : 'hold their lines'} now and ${one ? 'asks' : 'ask'} for no more orders. ${one ? 'It comes' : 'Each comes'} back by itself when an attack from there looks fair, ground beside it lies open, an enemy army comes close or the front has moved on.`,
+  };
+}
+
+/** The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as it was. */
+export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
+  const n = f.goals.length;
+  if (n < 2) return null;
+  const go = sure(f).length;
+  return {
+    k: 'page:moves', t: `${n} PROVINCES LIE OPEN`,
+    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and' : 'a button there walks an army in, and'} leaves a guard where an enemy could come in behind.`,
+    // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
+    offer: !f.goals.some((x) => s.regions[x.to].owner === s.human), said: `${n} provinces lie open (MOVE THE ARMY)`,
+  };
+}

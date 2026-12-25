@@ -2,6 +2,7 @@
 
 #include "Battle/AirMarks.h"
 #include "Battle/AirTurret.h"
+#include "Battle/NationKit.h"
 #include "Battle/ShipGuns.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -476,6 +477,10 @@ namespace AirShow
 		 * PlaneOut::GoneAt. Its aircraft's key is an eighth of its own. For the drawing of it only. */
 		int Part = 0;
 		double PartAt = 0.0;
+		/** (SetShipStruck) A dive bomber's bomb: the ship it was aimed at (-1 none), and whether it is one that strikes her
+		 * (it carries a hit the battle counted) or one that falls beside her. */
+		int Ship = -1;
+		bool bStrikes = false;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -526,6 +531,15 @@ namespace AirShow
 	/** The model file of the eight when bFine: "He111Fine", "StukaFine", "SturmovikFine", "LancasterFine", "DauntlessFine", "KateFine", "ValFine", and "BomberFine" for "Bomber" or a
 	 * nation's stand-in "Bomber:<nation>"; any other name, or bFine false, its own. (Apart from FileOf, which is the B-17's.) */
 	std::string FinePlaneFileOf(const std::string& Kind, bool bFine);
+	/**
+	 * The countries' own machines (Battle/NationKit.h, the row "ownmachines"): whether this battle draws a nation's plain
+	 * fighter or bomber ("Fighter:GRE", "Bomber:GRE") as a type it had, and the years its designers have reached; set once as
+	 * an air battle begins, off unless set. Looks only: the rules go on by the name they gave.
+	 */
+	void SetOwnMachines(bool bOn, const NationKit::Reach& By);
+	/** The type a plain machine is drawn as ("P24" for "Fighter:GRE", or for "Fighter" and "GRE"); empty for any other name,
+	 * and for all of them with the row off. ShapeOf and LayTrueGuns, asked by the plain name, answer with that type's. */
+	std::string OwnMachineOf(const std::string& Model, const std::string& Nation = std::string());
 	/** Whether a shape's name ("He111Fine:GER") is one of the eight finer files' (their close-up copies are counted). */
 	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
@@ -718,6 +732,11 @@ namespace AirShow
 		int LeadToJoiner = 0;              // the box's lead's place given to one still joining it while one of it flew her place
 		long CloseHeldSteps = 0;           // Reconcile's steps a gap waited for a straggler near the box, one joining or a run
 		int Sagging = 0;                   // bombers flying their place with an engine out, sagging back in it (SetStragFall)
+		// (release 2, 24 December 2026: Show::SetShipStruck)
+		int ShipBombs = 0;                 // dive bombs aimed at a ship
+		int BlowsCarried = 0;              // hits on ships shown as the bomb that carries them lands
+		int BlowsLoose = 0;                // and shown with none left to carry them
+		double ShipBombMove = 0.0;         // the farthest a dive bomb was moved from where it would have come down, metres
 		int WingDrops = 0;                 // engines that died with a wing dropped toward them (SetEngineOut)
 		int Staggers = 0;                  // bombers that fell out of a box and lost way at once (SetEngineOut)
 		int StragsOut = 0;                 // stragglers that went out to their dead engine's side behind a tight box before going down
@@ -966,6 +985,65 @@ namespace AirShow
 		 */
 		void SetEngineOut(bool bOn) { bEngineOut = bOn; }
 		bool EngineOut() const { return bEngineOut; }
+		/**
+		 * A ship is struck when the bombs come down (AIR-SCENE.md item 148, 24 December 2026). The battle counts a dive
+		 * strike's hits in the moment its bombers are over the ships, and the show held each a fixed 30 air s; but a dive
+		 * from 4,400 m takes 35 to 50 air s to its bomb, one from 7,100 m up to 80. So at Midway the Haruna blew up 13
+		 * real seconds before the first bomb was let go, over an American fleet of 1944 a minute and a half, and the bombs
+		 * then came down round ships nothing had been wrong with. With this on, which ships are hit, how often and how they
+		 * end stay the battle's, and:
+		 * - the divers are sent at the ships the battle has hit first (DiveMarks), two at each at least where there are
+		 *   enough, the rest at the nearest; one whose ship lies too far for a dive flies on level until she is under her
+		 *   (never more than DiveRunInMost);
+		 * - each aims off for the way her bomb falls behind her line of sight (DiveAim), and her bomb comes down where the
+		 *   battle has it (LayOnShip): on the ship if it carries a hit, else in the sea beside her, clear of every hull. The
+		 *   first at a ship misses where others are still to come;
+		 * - the hit, and the end that goes with it, is shown as its bomb lands (ShowBlow). One that no drawn bomb is left to
+		 *   carry (its diver shot down, or more hits than divers) comes ShipLooseGap after the last, once the strike's first
+		 *   bomb is down; none waits past DiveWaitMost.
+		 * Torpedoes and level bombs keep their fixed waits: they agree with what is drawn. Off here; the air battle sets it
+		 * from the card's "Ships are struck as the bombs land" (FLandLive's rule "flyShipStruck"). Off: as before, to the
+		 * byte.
+		 */
+		void SetShipStruck(bool bOn) { bShipStruck = bOn; }
+		bool ShipStruck() const { return bShipStruck; }
+		/** How far the picture has come with what the raid's bombs do, for the words on the screen (AirDesk::Desk::Landed):
+		 * the battle counts it all as the bombs are let go, 13 to 60 air seconds before one lands. Bombs: of those let go
+		 * so far and those about to be, the share that is down (1 where there are none); the ships whose hit, and whose
+		 * end, has been shown. */
+		struct Fallen
+		{
+			double Bombs = 1.0;
+			std::set<int> Hit, Sunk;
+		};
+		Fallen Landed() const;
+		double DiveRunInMost = 45.0, DiveReachDeg = 62.0, DiveWaitMost = 150.0, ShipLooseGap = 2.0, DiveMissLeast = 14.0, DiveMissMore = 40.0;
+		/** (SetShipStruck) A railway cut or a factory wrecked waits for half the raid's bombs, between these, air seconds. */
+		double FallWaitLeast = 5.0, FallWaitMost = 90.0;
+		/** (For the film of these attacks, Battle/AirShipFilm, AIR-SCENE.md item 149; reading them changes nothing.) The ships
+		 * as the last view that named them has them. */
+		const std::vector<Ship>& Ships() const { return ShipsNow; }
+		/** The hits and the ends of a strike's ships still to be shown, one for each hit (or an end alone), those of the views
+		 * ahead with them: whose they are, when a torpedo's is shown (air time; a dive bomber's as her bomb lands: 0), and
+		 * how many of a dive strike's bombers have still to let go at that ship. A level strike's are left out. */
+		struct ShipBlow
+		{
+			int Group = 0, Ship = 0, Divers = 0;
+			bool bTorpedo = false, bEnds = false, bBig = false;
+			double At = 0.0;
+		};
+		std::vector<ShipBlow> BlowsToCome() const;
+		/** Air seconds from a torpedo group's drop to its hits being shown. */
+		static constexpr double TorpedoWait = 14.0;
+		/** The dive bombers on their way down with their bombs still in them (SetShipStruck): the ship each is after, whether
+		 * hers is a bomb that strikes, and where it is to come down. */
+		struct Diver
+		{
+			int Plane = 0, Group = 0, Ship = 0;
+			bool bStrikes = false;
+			Vec Down;
+		};
+		std::vector<Diver> DiversDown() const;
 		double EngineDropDeg = 8.0, EngineHoldDeg = 2.0, EngineDropIn = 1.4, EngineDropOut = 3.2, EngineLevelS = 3.0;
 		double StaggerLongs = 1.0, StaggerIn = 3.5, StaggerPull = 10.0, StaggerFor = 8.0, StaggerLag = 0.8, SagPull = 6.0;
 		double ScrewRunDown = 3.0, ScrewSeenTurns = 4.0, ScrewSeenUnder = 0.35;
@@ -1415,6 +1493,8 @@ namespace AirShow
 			double StepT = 0.0;      // air seconds into the phase
 			int Slot = 0;
 			int Target = -1;         // a plane's key (a fight) or a ship's id (a dive)
+			double RunIn = 0.0;      // (SetShipStruck) air seconds flown on level for a ship too far off to dive on yet
+			bool bOver = false;      // (and over on a wing at last)
 			int TargetGroup = -1;
 			double Repick = 0.0;     // the air time after which it may pick its quarry again
 			std::string Pass;
@@ -1671,6 +1751,10 @@ namespace AirShow
 			bool bLineHeldOn = false;
 			/** (SetGunLine) A gunner held for a friend in his line with it, or a window was passed over for one. */
 			bool bLineEvent = false;
+			/** (SetShipStruck) A hit on a ship, or her end, held for a dive bomber's bomb to land (ShowBlow). */
+			bool bForBomb = false;
+			/** (SetShipStruck) The railway cut or the factory wrecked, held until half the raid's bombs are down (Landed). */
+			bool bForFall = false;
 		};
 
 		/** A hit the battle counted, being shown: the burst that carries it (see "The gunnery" in AirShow.cpp). */
@@ -1884,6 +1968,15 @@ namespace AirShow
 		bool bBoxClose = false;              // (SetBoxClose)
 		bool bStragFall = false;             // (SetStragFall)
 		bool bEngineOut = false;             // (SetEngineOut)
+		bool bShipStruck = false;            // (SetShipStruck)
+		/** (SetShipStruck) A dive strike on ships, by its group: how many of its bombs have been let go at each ship, the
+		 * air time its first came down (-1: none yet) and that a hit no bomb was left to carry was last shown. */
+		struct DiveStrike
+		{
+			std::map<int, int> Gone;
+			double FirstDown = -1.0, LooseAt = -1e9;
+		};
+		std::map<int, DiveStrike> DiveStrikes;
 		bool bEscortOver = false;            // (SetEscortOver)
 		bool bHitRun = false;                // (SetHitRun)
 		bool bGoHome = false;                // (SetGoHome)
@@ -2285,6 +2378,8 @@ namespace AirShow
 		 * plays as it did. */
 		ShipGuns::Gunnery Gunners;
 		std::set<int> ShipsAfloat, ShipsDown; // ships seen afloat; ships whose sinking has been shown
+		std::set<int> ShipsHit;               // (Landed) ships a hit has been shown on
+		int BombsDown = 0;                    // (Landed) bombs that have come down
 		std::set<std::pair<int, int>> StragsUnshown; // (group, straggler) counted but never shown falling out (AR1)
 		std::vector<ShipGuns::Hull> Hulls() const;
 		ShipGuns::Plane PlaneOf(const Craft& C) const;
@@ -2306,6 +2401,28 @@ namespace AirShow
 		/** (SetEngineOut) Told each time an aircraft's dead engines or their feathering change: when each died, and the
 		 * wing drop the newest gives. Nothing with the row off. */
 		void EnginesNow(Craft& C);
+		/** (SetShipStruck) The ships a dive strike's bombers go at, one for each in the order they go over: those the battle
+		 * has it hit first (its events come in the same view, still queued behind its bombs), then the nearest the aim. */
+		std::vector<int> DiveMarks(const Event& Bombs, const Vec& Aim, const std::vector<int>& Keys) const;
+		/** (SetShipStruck) The held blows of a group on a ship: each hit with the end that follows it, or an end alone. */
+		int BlowsHeld(int Unit, int Ship) const;
+		/** (SetShipStruck) Bombs of a group in the air that will strike a ship, and divers of it still to let go at her. */
+		int BlowsFalling(int Unit, int Ship) const;
+		int DiversAt(int Unit, int Ship) const;
+		/** (SetShipStruck) Where a dive bomber points to have her bomb come down at To, at the angle she is going down at. */
+		Vec DiveAim(const Craft& C, const Vec& To) const;
+		/** (SetShipStruck) The ship a dive bomber is after (none: null); whether hers is one of the bombs that strike her, by
+		 * the hits still held and her place among those diving on the same ship; and where it comes down, on her or in the
+		 * sea beside her. */
+		const Ship* DivesOn(const Craft& C) const;
+		bool WillStrike(const Craft& C) const;
+		Vec ShipPlace(const Craft& C, const Ship& Her, bool bStrikes) const;
+		/** (SetShipStruck) A dive bomber's bomb just let go: laid where it is to come down. */
+		void LayOnShip(Thing& B, const Craft& C);
+		/** (SetShipStruck) The next blow of a group on a ship shown: her hit, and the end that goes with it. */
+		bool ShowBlow(int Unit, int Ship);
+		/** (SetShipStruck) Each frame: the blows no drawn bomb is left to carry. */
+		void LooseBlows();
 		/** Her bank as she is drawn, radians: the bank she flies at and, with SetEngineOut, the wing her dead engine
 		 * has dropped or her pilot holds up (never while she falls: StartFall takes it into her bank). */
 		double BankOf(const Craft& C) const { return BankOf(C, AirT); }

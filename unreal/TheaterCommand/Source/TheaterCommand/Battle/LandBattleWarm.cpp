@@ -400,6 +400,7 @@ void ALandBattle::WarmLook()
 	// ground (the ground's own paint, on a mesh that moves no more than they do), a vehicle that comes late.
 	WarmSheet(ManInk, true, false);
 	WarmSheet(GroundInk, true, false);
+	WarmSheet(TracksInk, bRutsShade, false);
 	WarmSheet(SteelInk, true, false);
 	// What a knock-down makes: a fallen copy of each kind that can go over, and a plate of roots. (The standing copies
 	// are only read: who moves or hides one elsewhere than RaiseFelled leaves its shadow on the ground, tc.Speed.KeepShade.)

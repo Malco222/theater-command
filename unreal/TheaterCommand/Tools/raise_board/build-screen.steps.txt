@@ -1,0 +1,134 @@
+# The new BUILD screen (release 2, row "quickbuildrule", Quick building; Brian, 24 December 2026: "it's fun and easy to
+# know what is required to build these more advanced units"). First seen on the Mac on 24 December 2026.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterWorld (without it the map is Europe alone, and the war as the United States cannot be begun),
+# -TheaterScreenSize=medium and -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png. The before
+# pictures: the same file with -TheaterR2Without=quickbuildrule (BUILD then opens the town's board, and the presses on
+# this screen read MISSING).
+# What to look at in every picture: no word cut off or lying on another, every card with a real picture (none grey or
+# empty, nobody lying in the air), the big picture at the right the same unit as the card with the bright edge, and the
+# whole screen inside the window. The first opening paints some twenty pictures: they may come in over a few frames.
+# Every sentence quoted is what the rules gave in the cloud (tests/raiseboard-r2.test.ts pins most of them).
+# Mended after the first look (24 December 2026), so look for these on every card: the price whole with all its noughts,
+# the turns in words at the right ("2 turns", green in a city with many factories), a clear gap between the two, also on
+# Greece's eight cards in a row; the ticks and crosses big enough to tell apart at a glance; no hourglass anywhere.
+# And in the Greek and the American war: men, tanks and aircraft in their own paint (Greece khaki with olive patches), never
+# bare grey. The studio's models used to read the fog of war over the middle of the map.
+
+# ---- Germany, September 1939 ----------------------------------------------------------------------------------------
+# 001 and 002: the table as it opens, the opening flight skipped
+start	GER 1939-09 seed 1
+key	space
+# 003: the BUILD door. Must show the screen whole: BUILD, GERMANY, the date, the money and what comes in a turn; the
+# tabs UNITS (lit), CITIES and ON ORDER; "How do you want to fight?" with five ways; four rows of cards FOOT AND CREWS,
+# VEHICLES AND GUNS, AIRCRAFT and SHIPS; the big panel at the right; YOUR FACTORY CITIES at the foot, Essen with five
+# little factories and Berlin with four, and "more" at the end of the row
+open-page	builddoor
+# 004: a way to fight. Must show GOOD PICK on mortar crews, engineers, motorised, artillery, tanks and bombers, and the
+# line "Guns and bombers open the hole, tanks run through it."
+press	Break their line
+# 005: the tanks' card. The panel: a big picture of a German tank, "1 division", Best for and Beware, WHAT IT NEEDS with
+# four green ticks (1 factory, Tank arm research, 15,000 men, 3,300 in the treasury), BUILT IN Berlin or Essen, 1 turn,
+# and BUILD · 3,300, whole at the foot of the panel. Its last line: "... has so many factories that it builds one turn faster."
+press	Tanks
+# 006: ordered. The panel still shows the tanks, "1 division", 3,300 (never 6,600). The money falls by 3,300, a tank stands in one of the city's little squares with a 1 on it, ON ORDER
+# reads 1, and the cards that cost more than what is left wear SAVE 1 TURN or SAVE 2 TURNS
+press	BUILD · 3,300
+# 007 to 009: the three gun crews, the pictures made for this screen: men with their hands on a machine gun, a mortar
+# and an anti-tank gun, in field grey, whole, on the ground, nothing cut off by the picture's edge
+# (the card reads "Machine guns", the panel "Machine gun crews")
+press	Machine guns
+press	Mortar crews
+press	Anti-tank guns
+# 010 and 011: mountain troops (kneeling with rifles) and paratroopers (running)
+press	Mountain troops
+press	Paratroopers
+# 012: what is locked. Heavy tanks: the card grey with a lock and how many turns away; the panel with the red
+# cross at "Heavy tanks research" first in the list, and at its foot, whole and without scrolling, "12 TURNS AWAY" and
+# one large brass button, Research Medium tanks, that begins the next step of it
+press	Heavy tanks
+# 013: a city picked: Hamburg's box lit, and the panel's BUILT IN reads for that city or says why not
+press	Hamburg
+# 014: the battleship: a level 3 shipyard, 6 turns
+press	Battleship
+# 015: what is on order: one row, the tanks, the city, "ready October 1939, in 1 turn", and TAKE IT BACK
+press	ON ORDER
+# 016: the old town board under its tab: markets, barracks and the rest, as before
+press	CITIES
+# 017 and 018: the screen put away; the month ended: the news says the tanks have formed up
+close
+end-month
+
+# ---- Greece, September 1939: a small country's road to tanks ----------------------------------------------------------
+# 019 to 021: Greece begun and BUILD opened. One factory city, Athens, with one little factory and one slip. The line at
+# the top reads "Your first tanks are 5 turns away: 3 to research them, 2 to build.", and no way of fighting is lit: the
+# choice made in the German war before it is gone
+start	GRE 1939-09 seed 1
+key	space
+open-page	builddoor
+# 022: the tanks' panel: first a red cross at Tank arm research, then a tick at 1 factory (Athens has 1); at the foot,
+# whole, "5 TURNS AWAY" and the large brass button Research Tank arm with its 3 turns
+press	Tanks
+# 023: the research begun: the need now says how many turns are left, and the button is gone
+press	Research Tank arm
+# 024: tanks bought ready-made from a friend: dearer, no factory and no research
+press	Tanks from Italy
+# 025: the Greek machine gun crew
+press	Machine guns
+
+# ---- The United States, September 1939 ------------------------------------------------------------------------------
+# 026 to 029: the American screen: khaki crews, Detroit among the factory cities, the bomber's and the carrier's cards.
+# America is poor in peace (1,033 in the treasury), so most cards read SAVE 2 TURNS and only destroyers and submarines
+# can be ordered at once: that is right. The line at the top, whole, says why: "At peace only 10 in 100 of your factories work
+# for war, so money is short. More join as the war comes nearer, and all of them once you are in it."
+start	USA 1939-09 seed 1
+key	space
+open-page	builddoor
+press	Aircraft carrier
+
+# ---- Sweden, September 1939: a coast and no harbour (added after the playtest of 65 countries, 24 December 2026) ------------
+# 030 to 032: the Swedish screen. The ships' cards are grey with a lock; none says a ship is on its way
+start	SWE 1939-09 seed 1
+key	space
+open-page	builddoor
+# 033: the destroyers' panel: a red cross at "a shipyard", "you have no harbour yet"; at the foot "5 TURNS AWAY" and the
+# large brass button Build a harbour at Stockholm, 2,000 and 3 turns, whole
+press	Destroyers
+# 034: ordered: the need reads "going up in Stockholm, ready in 3 turns", and the money has fallen by 2,000
+press	Build a harbour at Stockholm
+
+# ---- China, September 1939: soldiers paid for in rifles ------------------------------------------------------------------
+# 035 to 037: the Chinese screen. The infantry's, the machine guns' and the mortars' prices are rifles: the figure 21,300
+# beside a small rifle in place of the coin, clear of the turns at the right
+start	CHN 1939-09 seed 1
+key	space
+open-page	builddoor
+# 038: the infantry's panel: "1 division", a red cross at 21,300 rifles with the little rifle as its sign, "8,300 in store, 8,300 more
+# come in each turn", and 3 TURNS AWAY
+press	Infantry
+
+# ---- Hungary, September 1939, with recruitment and the towns at the staff: Save for it --------------------------------------
+# 039 and 040: a saved war beside this file (hun-1939-09-staff-builds.save.json), and its BUILD screen: 2,277 in the treasury
+load	hun-1939-09-staff-builds.save.json
+open-page	builddoor
+# 041: the artillery's panel: a red cross at "3,300 in the treasury", "you have 2,277, about 2 turns of saving away if your staff
+# leaves it alone"; at the foot "2 TURNS OF SAVING AWAY" and the large brass button Save for it, "your staff leaves the money alone"
+press	Artillery
+# 042: pressed: the same line ends "Your staff leaves it alone", the button reads Stop saving, "your staff spends as before", and
+# the note says the staff leaves the treasury alone until he has 3,300
+press	Save for it
+
+# ---- Romania, October 1939: the money for tanks is there, the research is not begun (added 24 December 2026, evening) ------
+# 043: a saved war beside this file (rom-1939-10-savings-wait.save.json): the map, the tag CHIEF OF STAFF: 4 TIPS on the date strip
+# (should it count otherwise, 044 and 045 read MISSING: say so, and 046 opens the screen all the same)
+load	rom-1939-10-savings-wait.save.json
+# 044: the list unfolded. Its first row, whole: YOUR SAVINGS WAIT FOR RESEARCH
+press	CHIEF OF STAFF: 4 TIPS
+# 045: pressed: the BUILD screen, 3,901 in the treasury
+press	YOUR SAVINGS WAIT FOR RESEARCH
+# 046 and 047: the screen once more, and the tanks' panel: a red cross at "Tank arm research", "3 turns"; a green tick at "3,300 in the treasury", "you have 3,901, and
+# your staff leaves it alone" with the small brass button Stop saving under it; at the foot "5 TURNS AWAY" and Research Tank arm, large
+open-page	builddoor
+press	Tanks
+# 048: begun: the research reads "under way, ready in 3 turns", and the large button is gone from the foot
+press	Research Tank arm

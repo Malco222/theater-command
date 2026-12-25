@@ -1,0 +1,15 @@
+# The same four rows in the depth of winter (with -TheaterSeason=5): bare trees, snow on the firs, ice on the rivers.
+# NOTES-trueland.md.
+
+# 001-003: Germany, September 1939, under January's snow
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Moscow near: bare grey trees and firs with snow on their tops, neither white balls nor black; the river pale ice
+look-at	Moscow near
+# 005: Stockholm at the height he plays at: the woods dark on the snow, their shade a soft blue-grey, no black blots
+look-at	Stockholm middle
+# 006: Bavaria near: brown bare woods with little snow, farmland's strips still to be seen
+look-at	Bavaria near
+# 007: Konigsberg near: the thaw's edge: no line where snow on the trees begins
+look-at	Konigsberg near

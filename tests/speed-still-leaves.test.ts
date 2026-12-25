@@ -57,10 +57,13 @@ describe('what the wind bends left out of the picture\'s map of movement', () =>
     expect(windblown.slice(windOff, kept)).toMatch(/^[^\n]*\n\s*return;\s*\}/);
     expect(kept).toBeGreaterThan(windOff);
     expect(told).toBeGreaterThan(kept);
+    // (a slab of thick grass or corn, row thickgrass, is told with the grass, before the ways out above)
+    const slab = windblown.slice(windblown.indexOf('if (bSlab)'), windblown.indexOf('if (!bSways)'));
+    expect(slab).toMatch(/SwayingClutter\.Add\(Copies\);\s*TellWindMotion\(Copies, \(LeavesStill & 1\) == 0\);\s*return;/);
     // (the same word says how far it sways: a clutter copy to 120 m, a standing thing to SwayTo)
     expect(windblown).toContain('(bClutterCopy ? FMath::Min(SwayTo, 120.0f) : SwayTo)');
     // (its three users, each before the copy is registered: no proxy is made twice as the field is laid)
-    const calls = [...battle.matchAll(/\bWindblown\((\w+), bSways, (\w+)\);/g)];
+    const calls = [...battle.matchAll(/\bWindblown\((\w+), bSways, (\w+), Shape\.bGrass\);/g)];
     expect(calls.map((c) => `${c[1]} ${c[2]}`)).toEqual(['Copies bClutter', 'Shadowed true', 'Own false']);
     for (const call of calls) {
       const made = battle.lastIndexOf('NewObject<', call.index!);
@@ -109,9 +112,9 @@ describe('what the wind bends left out of the picture\'s map of movement', () =>
     // (they need the map of movement: a running man is not where he was a frame ago)
     const users = everySource().filter(([, text]) => /\bTellWindMotion\(/.test(text)).map(([file]) => file);
     expect(users.sort()).toEqual(['Battle/LandBattle.cpp', 'Battle/LandBattle.h']);
-    expect(battle.match(/\bTellWindMotion\(/g)).toHaveLength(3); // (its body, Windblown, the turn)
+    expect(battle.match(/\bTellWindMotion\(/g)).toHaveLength(4); // (its body, Windblown's two ways, the turn)
     const lists = everySource().flatMap(([file, text]) => (text.match(/\bSwaying(?:Clutter|Things)\b[^;\n]*/g) ?? []).map((use) => `${file}: ${use}`));
     const added = lists.filter((use) => /\.Add\(/.test(use));
-    expect(added).toEqual(['Battle/LandBattle.cpp: SwayingClutter : SwayingThings).Add(Copies)']);
+    expect(added).toEqual(['Battle/LandBattle.cpp: SwayingClutter.Add(Copies)', 'Battle/LandBattle.cpp: SwayingClutter : SwayingThings).Add(Copies)']);
   });
 });

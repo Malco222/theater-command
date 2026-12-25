@@ -2,7 +2,8 @@
 Fits the outlines the leaf cards are cut to (release 2, the trial "leaftrees"): Source/TheaterCommand/Battle/LandBoughCuts.h,
 from T_LandBoughs.png. A card is mostly holes, and the graphics chip pays for the holes as for the leaves: in a thick wood
 of spruces it looked through some eighty screens of them. Six corners drawn close round each cell's leaves in place of its
-four take off a third of that, for two triangles more a card.
+four take off a third of that, for two triangles more a card. The cells the trial "filmtrees" draws anew (FILM, from
+T_LandBoughsFilm.png) follow the picture's own 32.
 
     python3 Tools/land_look/make_bough_cuts.py [--check]        (numpy and Pillow; about a minute)
 
@@ -25,9 +26,11 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PICTURE = os.path.join(HERE, "T_LandBoughs.png")
+PICTURE, FILM_PICTURE = os.path.join(HERE, "T_LandBoughs.png"), os.path.join(HERE, "T_LandBoughsFilm.png")
 HEADER = os.path.join(HERE, "..", "..", "Source", "TheaterCommand", "Battle", "LandBoughCuts.h")
 CELLS, ACROSS, CELL = 32, 4, 512
+FILM = [6, 8, 9, 10, 11, 13, 20, 21, 24, 27]  # make_bough_textures.py's own list
+ALL = CELLS + len(FILM)
 CORNERS, HEIGHTS = 6, 9
 LEAF = 70         # alpha from which a pixel counts as leaf (the material cuts at 128)
 OFF = 8           # pixels the outline stands off the leaves
@@ -37,7 +40,8 @@ STARTS, STEPS = 40, 360
 
 def leaves(k, off=OFF):
     """The cell's leaves as a mask, grown by off pixels, its foot at the bottom row."""
-    a = Image.open(PICTURE).convert("RGBA").getchannel("A")
+    a = Image.open(PICTURE if k < CELLS else FILM_PICTURE).convert("RGBA").getchannel("A")
+    k = k if k < CELLS else FILM[k - CELLS]
     a = a.crop(((k % ACROSS) * CELL, (k // ACROSS) * CELL, (k % ACROSS + 1) * CELL, (k // ACROSS + 1) * CELL))
     if off:
         a = a.filter(ImageFilter.MaxFilter(2 * off + 1))
@@ -108,20 +112,23 @@ def names():
 
 def write():
     with Pool() as pool:
-        made = pool.map(fit, range(CELLS))
+        made = pool.map(fit, range(ALL))
     rows = ["#pragma once", "",
             "// Written by Tools/land_look/make_bough_cuts.py from T_LandBoughs.png: not by hand. The outlines the leaf cards are cut",
             "// to, in shares of a cell of the picture (x to the right, y up from the branch's foot), the cells as LandTree::Cell.",
             "", "namespace LandTree", "{",
             f"\tconstexpr int CutCorners = {CORNERS}, CutHeights = {HEIGHTS};", "",
+            '\t/** The cells the trial "filmtrees" draws anew (T_LandBoughsFilm.png): their outlines follow the 32 of the plain picture. */',
+            f"\tconstexpr int FilmCells[{len(FILM)}] = {{ " + ", ".join(str(k) for k in FILM) + " };", "",
             "\t/** The six corners round a cell's leaves, counter-clockwise as the picture is seen. */",
-            f"\tconstexpr float CutAt[{CELLS}][CutCorners][2] = {{"]
+            f"\tconstexpr float CutAt[{ALL}][CutCorners][2] = {{"]
     called = names()
+    called += [f"{called[k]}, the film's" for k in FILM]
     for k, (corners, _, size) in enumerate(made):
         rows.append("\t\t{ " + ", ".join(f"{{ {x:.3f}f, {y:.3f}f }}" for x, y in corners) + f" }}, // {called[k]}: {size * 100:.0f}% of the cell")
     rows += ["\t};", "",
              "\t/** How far left and right a cell's leaves reach, at nine heights from its foot to its tip. */",
-             f"\tconstexpr float CutEdge[{CELLS}][CutHeights][2] = {{"]
+             f"\tconstexpr float CutEdge[{ALL}][CutHeights][2] = {{"]
     for k, (_, edge, _) in enumerate(made):
         rows.append("\t\t{ " + ", ".join(f"{{ {a:.3f}f, {b:.3f}f }}" for a, b in edge) + f" }}, // {called[k]}")
     rows += ["\t};", "}", ""]
@@ -135,10 +142,10 @@ def check():
     def table(name, inner):
         body = text[text.index(name):]
         v = [float(x) for x in re.findall(r"(-?\d+\.\d+)f", body[:body.index("};")])]
-        return np.array(v).reshape(CELLS, inner, 2)
+        return np.array(v).reshape(ALL, inner, 2)
     corners = table("CutAt[", CORNERS)
     bad = 0
-    for k in range(CELLS):
+    for k in range(ALL):
         p, points = corners[k], ends(leaves(k, 2))
         a, b = p, np.roll(p, -1, axis=0)
         side = (b[:, 0] - a[:, 0]) * (points[:, 1:2] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (points[:, 0:1] - a[:, 0])

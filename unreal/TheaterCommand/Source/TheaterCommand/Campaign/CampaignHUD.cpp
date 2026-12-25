@@ -414,6 +414,8 @@ namespace
 	 * short hand stands at the hour it is given. (Release 2) 11 an hourglass (what is on order), 12 a coin (the
 	 * treasury on the date card's strip). (Release 2, tc.UI.MonthCard) 13 a snowflake, 14 rain on mud, 15 the sun (the
 	 * weather); 16 an oil drum, 17 a crate, 18 a helmet (the stores); 19 an officer's case (the staff); 20 a chevron up.
+	 * (Release 2, the BUILD screen) 41 a factory, 42 a flask, 43 an anchor, 44 a cross, 45 a padlock, 46 an aircraft, 47 a
+	 * shield, 48 an arrow through a line, 49 a warship, 50 a shore, 51 a plus.
 	 */
 	class SLineIcon : public SLeafWidget
 	{
@@ -605,6 +607,68 @@ namespace
 				break;
 			case 33: // (release 2, the home front) a chevron pointing down: unfold what lies under the row
 				Line({ { 0.25, 0.38 }, { 0.5, 0.63 }, { 0.75, 0.38 } });
+				break;
+			case 41: // (release 2, the BUILD screen) a factory: its saw-tooth roof, its chimney and two lights
+				Line({ { 0.125, 0.833 }, { 0.875, 0.833 } });
+				Line({ { 0.167, 0.833 }, { 0.167, 0.5 }, { 0.375, 0.625 }, { 0.375, 0.5 }, { 0.583, 0.625 }, { 0.583, 0.208 }, { 0.75, 0.208 }, { 0.75, 0.833 } });
+				Line({ { 0.317, 0.729 }, { 0.358, 0.729 } });
+				Line({ { 0.483, 0.729 }, { 0.525, 0.729 } });
+				break;
+			case 42: // (release 2, the BUILD screen) a chemist's flask: research
+				Line({ { 0.375, 0.125 }, { 0.625, 0.125 } });
+				Line({ { 0.417, 0.125 }, { 0.417, 0.375 }, { 0.208, 0.75 }, { 0.208, 0.833 }, { 0.283, 0.875 }, { 0.717, 0.875 }, { 0.792, 0.833 }, { 0.792, 0.75 }, { 0.583, 0.375 }, { 0.583, 0.125 } });
+				Line({ { 0.312, 0.625 }, { 0.688, 0.625 } });
+				break;
+			case 43: // (release 2, the BUILD screen) an anchor: a shipyard
+				Ring(0.5, 0.19, 0.085);
+				Line({ { 0.5, 0.275 }, { 0.5, 0.875 } });
+				Line({ { 0.354, 0.396 }, { 0.646, 0.396 } });
+				Ring(0.5, 0.5, 0.375, 105.0, 255.0);
+				Line({ { 0.0917, 0.517 }, { 0.137, 0.633 }, { 0.233, 0.558 } });
+				Line({ { 0.908, 0.517 }, { 0.862, 0.633 }, { 0.767, 0.558 } });
+				break;
+			case 44: // (release 2, the BUILD screen) a cross: what is missing
+				Line({ { 0.229, 0.229 }, { 0.771, 0.771 } });
+				Line({ { 0.771, 0.229 }, { 0.229, 0.771 } });
+				break;
+			case 45: // (release 2, the BUILD screen) a padlock
+				Line({ { 0.271, 0.458 }, { 0.729, 0.458 }, { 0.729, 0.833 }, { 0.271, 0.833 }, { 0.271, 0.458 } });
+				Line({ { 0.354, 0.458 }, { 0.354, 0.333 }, { 0.396, 0.233 }, { 0.5, 0.188 }, { 0.604, 0.233 }, { 0.646, 0.333 }, { 0.646, 0.458 } });
+				Line({ { 0.5, 0.604 }, { 0.5, 0.708 } });
+				break;
+			case 46: // (release 2, the BUILD screen) an aircraft from above, climbing
+				Line({ { 0.5, 0.104 }, { 0.55, 0.208 }, { 0.55, 0.396 }, { 0.896, 0.562 }, { 0.896, 0.646 }, { 0.55, 0.567 }, { 0.537, 0.767 }, { 0.65, 0.85 }, { 0.65, 0.9 }, { 0.5, 0.862 }, { 0.35, 0.9 }, { 0.35, 0.85 }, { 0.462, 0.767 }, { 0.45, 0.567 }, { 0.104, 0.646 }, { 0.104, 0.562 }, { 0.45, 0.396 }, { 0.45, 0.208 }, { 0.5, 0.104 } });
+				break;
+			case 47: // (release 2, the BUILD screen) a shield: holding ground
+				Line({ { 0.5, 0.125 }, { 0.792, 0.229 }, { 0.792, 0.458 }, { 0.746, 0.608 }, { 0.65, 0.75 }, { 0.5, 0.875 }, { 0.35, 0.75 }, { 0.254, 0.608 }, { 0.208, 0.458 }, { 0.208, 0.229 }, { 0.5, 0.125 } });
+				break;
+			case 48: // (release 2, the BUILD screen) an arrow driven through a line: breaking it
+				Line({ { 0.208, 0.792 }, { 0.771, 0.229 } });
+				Line({ { 0.521, 0.229 }, { 0.771, 0.229 }, { 0.771, 0.479 } });
+				Line({ { 0.167, 0.292 }, { 0.35, 0.475 } });
+				Line({ { 0.525, 0.65 }, { 0.708, 0.833 } });
+				break;
+			case 49: // (release 2, the BUILD screen) a warship
+				Line({ { 0.125, 0.625 }, { 0.875, 0.625 }, { 0.771, 0.812 }, { 0.229, 0.812 }, { 0.125, 0.625 } });
+				Line({ { 0.292, 0.625 }, { 0.292, 0.458 }, { 0.625, 0.458 }, { 0.708, 0.625 } });
+				Line({ { 0.417, 0.458 }, { 0.417, 0.292 }, { 0.542, 0.292 }, { 0.542, 0.458 } });
+				Line({ { 0.479, 0.292 }, { 0.479, 0.167 } });
+				break;
+			case 50: // (release 2, the BUILD screen) a shore: an arrow over the waves on to the beach
+				Line({ { 0.125, 0.396 }, { 0.583, 0.396 } });
+				Line({ { 0.438, 0.25 }, { 0.583, 0.396 }, { 0.438, 0.542 } });
+				Line({ { 0.75, 0.167 }, { 0.75, 0.542 }, { 0.896, 0.729 } });
+				Line({ { 0.104, 0.729 }, { 0.208, 0.667 }, { 0.312, 0.729 }, { 0.417, 0.667 }, { 0.521, 0.729 }, { 0.625, 0.667 }, { 0.708, 0.717 } });
+				Line({ { 0.188, 0.867 }, { 0.292, 0.804 }, { 0.396, 0.867 }, { 0.5, 0.804 }, { 0.604, 0.867 } });
+				break;
+			case 51: // (release 2, the BUILD screen) a plus: order one
+				Line({ { 0.5, 0.188 }, { 0.5, 0.812 } });
+				Line({ { 0.188, 0.5 }, { 0.812, 0.5 } });
+				break;
+			case 52: // (release 2, the BUILD screen) a rifle, its muzzle up: the store of rifles a corps is paid for from
+				Line({ { 0.95, 0.08 }, { 0.69, 0.33 } });
+				Line({ { 0.63, 0.29 }, { 0.4, 0.5 }, { 0.07, 0.72 }, { 0.19, 0.93 }, { 0.45, 0.63 }, { 0.74, 0.36 }, { 0.63, 0.29 } });
+				Line({ { 0.47, 0.61 }, { 0.57, 0.7 } });
 				break;
 			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
 			{
@@ -9600,6 +9664,12 @@ namespace
 							[
 							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
 							// (the month's card is as tall as what it has to tell: a quiet month is a small card)
+							// (The Mac's night of 24 December 2026, a month of a Pacific war with a long list: with every row of
+							// the month unfolded the card asked for far more than the screen's height, and the fit box drew all
+							// of it small enough to fit, in print too small to read. It still shrinks to fit before it scrolls,
+							// the art director's brief, but to four fifths at the least: the card asks for no more than the
+							// frame's height and a quarter, and what is longer scrolls in the scroll box its body already stands in.)
+							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : FOptionalSize(); })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 22.0f, 26.0f, 22.0f))
 								[
@@ -10368,6 +10438,101 @@ namespace
 										SNew(STextBlock).Font(Font(TEXT("Italic"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
 										.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetScramble().Offer.bDemo ? EVisibility::Visible : EVisibility::Collapsed; })
 										.Text(FText::FromString(TEXT("A demonstration: nothing this battle decides is booked, and the month goes on as it was.")))
+									]
+								]
+							]
+						]
+					]
+
+					// (Release 2, the row seacommand; Battle/SEA-LIVE.md) The month stopped where a fleet of his meets the enemy, and
+					// the eye has gone to that sea: the card low on the screen over a clear veil, as the SCRAMBLE card is. Who has met
+					// whom, the two fleets in a line each under their flags, and what his staff thinks of it. COMMAND THE FLEET is
+					// the brass one and takes a click; Esc is LEAVE IT TO THE STAFF; Enter is neither.
+					+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+					[
+						SNew(SBorder).BorderImage(&ClearBrush).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0.0f, 0.0f, 0.0f, 120.0f))
+						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSeaCard().bVisible ? EVisibility::Visible : EVisibility::Collapsed; })
+						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						[
+							SNew(SBox).WidthOverride(620.0f)
+							[
+								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 24.0f, 30.0f, 22.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("YOUR FLEET HAS MET THE ENEMY"))).Font(Typed(9, true, 200)).ColorAndOpacity(Brass)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Serif(TEXT("Bold"), 22)).ColorAndOpacity(Cream).AutoWrapText(true)
+										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Title : FString()); })
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.2f)
+										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Words : FString()); })
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
+									[
+										SeaCardSide(true)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+									[
+										SeaCardSide(false)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Staff : FString()); })
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 20.0f, 0.0f, 0.0f)
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 12.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&BrassStyle).ContentPadding(FMargin(26.0f, 10.0f)).IsFocusable(false)
+											.ToolTipText(FText::FromString(TEXT("You fight the battle yourself, ship by ship. The month waits for you.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AnswerSea(true); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("COMMAND THE FLEET"))).Font(Font(TEXT("Bold"), 12, 220)).ColorAndOpacity(DeskInk)
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(22.0f, 10.0f)).IsFocusable(false)
+											.ToolTipText(FText::FromString(TEXT("Your staff fights the battle, and the month goes on (Esc).")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AnswerSea(false); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("LEAVE IT TO THE STAFF"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(Muted)
+											]
+										]
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)
+									[
+										SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+										.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ToggleSeaRest(); } return FReply::Handled(); })
+										[
+											SNew(SHorizontalBox)
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+											[
+												SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)
+												[
+													SNew(SBorder).BorderImage(&KeyCapBrush).BorderBackgroundColor(Muted).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+													[
+														SNew(SBox)
+														.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSeaCard().bRest ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+														[
+															SNew(SLineIcon).Kind(7).Size(11.0f).Weight(1.8f).Ink(BrightBrass)
+														]
+													]
+												]
+											]
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("Don't ask again in this war"))).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted)
+											]
+										]
 									]
 								]
 							]
@@ -17054,7 +17219,7 @@ namespace
 				.Visibility_Lambda([QuietRunShown]() { return QuietRunShown() ? EVisibility::Visible : EVisibility::Collapsed; })
 				[
 					SNew(SButton).ButtonStyle(&NoButton).ContentPadding(FMargin(0.0f)).IsFocusable(false)
-					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of yours, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
+					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of your army, a raid or sea fight that cost you dear, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
 					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->RunQuietMonths(); } return FReply::Handled(); })
 					[
 						SNew(SBorder).BorderImage(&RearChipBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
@@ -20306,9 +20471,11 @@ namespace
 			{
 				Words->AddSlot().AutoHeight()
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 1.0f, 0.0f, 0.0f)
+					// (24 December 2026: "Mountain corps, 1 division  1,700, a dot, 5 months" is wider than the card leaves beside its
+					// button, and the months ran in under RAISE. What does not fit beside the name goes under it.)
+					SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10.0f, 0.0f))
+					+ SWrapBox::Slot().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
+					+ SWrapBox::Slot().VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Font(Typed(9.5f)).ColorAndOpacity(Muted)
 						.Text_Lambda([this, HomeKey, Cost = Offer.Cost, Months = Offer.Months]()
@@ -20320,7 +20487,15 @@ namespace
 			}
 			else
 			{
-				Words->AddSlot().AutoHeight()[HomeName(FString(), Offer.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)), Offer.bOk ? Cream : Muted, true)];
+				Words->AddSlot().AutoHeight()
+				[
+					SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10.0f, 0.0f)) // (as above)
+					+ SWrapBox::Slot().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Offer.bOk ? Cream : Muted, true)]
+					+ SWrapBox::Slot().VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)))).Font(Typed(9.5f)).ColorAndOpacity(Muted)
+					]
+				];
 			}
 			// Where it forms, unless the note says so already. (A slim card says it in its tip.)
 			if (!bSlimCard && !Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))
@@ -20444,7 +20619,21 @@ namespace
 			HomeLaidFilter = Filter;
 
 			// The card's head: the board's doors to its neighbours, beside CLOSE.
-			if (HomeHead.IsValid())
+			// ---- (release 2, Quick building) Over the board its three sides: UNITS (every unit there is, what each needs and the
+			// factory cities), CITIES (this board's towns) and ON ORDER. The board's other doors stand on CITIES alone.
+			const bool bUnits = Board.Raising.bValid;
+			const int32 UnitsSide = bUnits ? Controller->GetRaiseDesk().Tab : 1;
+			if (bUnits)
+			{
+				RaiseTabs(Board);
+				if (UnitsSide != 1)
+				{
+					LayOutRaise(Page);
+					return;
+				}
+			}
+			// ---- (end release 2)
+			if (HomeHead.IsValid() && !bUnits)
 			{
 				auto Head = [](const FString& Label, bool bOn, const FString& Tip, TFunction<void()> Do) -> TSharedRef<SWidget>
 				{
@@ -20517,7 +20706,7 @@ namespace
 					Caps->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(bNow ? &Look.SegOn : &Look.Seg).ContentPadding(FMargin(10.0f, 5.0f)).IsFocusable(false)
-						.ToolTipText(FText::FromString(FString::Printf(TEXT("Your staff may spend up to %d%% of the treasury each month on the desks it runs."), Share)))
+						.ToolTipText(FText::FromString(FString::Printf(TEXT("Your staff may spend up to %d%% of your money each month on the desks it runs."), Share)))
 						.OnClicked_Lambda([Do = Go(FString::Printf(TEXT("cap:%d"), Share))]() { Do(); return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), Share))).Font(Font(TEXT("Bold"), 10, 120)).ColorAndOpacity(bNow ? OnBrass : Cream)
@@ -20590,7 +20779,7 @@ namespace
 				];
 			}
 
-			// The towns: the list asked for, the richest first, no more of them than the board is told to list.
+			// The towns: the list asked for, the one whose best building pays back soonest first (townworth.ts), no more of them than the board is told to list.
 			auto Chip = [this, &Look, OnBrass](const TCHAR* Label, int32 Count, int32 Which, const TCHAR* Tip) -> TSharedRef<SWidget>
 			{
 				const bool bOn = Controller->GetHomeFilter() == Which;
@@ -20634,7 +20823,7 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						HomeWords(Fit - Listed == 1 ? FString(TEXT("One more town, poorer than these.")) : FString::Printf(TEXT("%d more towns, poorer than these."), Fit - Listed))
+						HomeWords(Fit - Listed == 1 ? FString(TEXT("One more town, slower to pay back.")) : FString::Printf(TEXT("%d more towns, slower to pay back."), Fit - Listed))
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
@@ -20648,9 +20837,9 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, richest first") : TEXT("Your towns, richest first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
+						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, best value first") : TEXT("Your towns, best value first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("The towns with a plot that can take a building now."))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("Every town with a plot that can take a building now. Those worth its price stand first."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("BUILDING"), Board.Going, 1, TEXT("The towns where something is going up. A town puts up one building at a time."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("ALL"), Board.All, 2, TEXT("Every town you hold that has plots."))]
 				]
@@ -20666,7 +20855,7 @@ namespace
 			// everywhere, how this country gets them, a line each, as the arsenal's head says it. They scroll with the list.
 			bool bOrderAimed = false;
 			const bool bBuilders = bCardWhy && Controller->GetSession() && Controller->GetSession()->GetView().bBuildersSoldiers;
-			if (bCardWhy)
+			if (bCardWhy && !bUnits) // (release 2, Quick building: the units have a side of their own)
 			{
 				for (int32 Family = 0; Family < 2; ++Family)
 				{
@@ -20684,6 +20873,10 @@ namespace
 			static const TCHAR* const Groups[][2] = { { TEXT("army"), TEXT("THE ARMY") }, { TEXT("air"), TEXT("THE AIR FORCE") }, { TEXT("navy"), TEXT("THE NAVY") } };
 			for (const auto& Group : Groups)
 			{
+				if (bUnits)
+				{
+					break; // (release 2, Quick building)
+				}
 				bool bHeaded = false;
 				for (int32 Pass = 0; Pass < 2; ++Pass)
 				{
@@ -20796,6 +20989,53 @@ namespace
 				Orders->AddSlot().AutoHeight()[HomeWords(TEXT("Nothing is being raised."), Faint)];
 			}
 
+			// ---- (release 2, Quick building) On the CITIES side the units have gone to their own side: here stand the way to them,
+			// the board's other doors, and what is on order.
+			if (bUnits)
+			{
+				auto Door = [&Look](const FString& Label, const FString& Words, bool bOn, TFunction<void()> Do) -> TSharedRef<SWidget>
+				{
+					return SNew(SButton).ButtonStyle(&Look.Quiet).ContentPadding(FMargin(14.0f, 8.0f)).IsFocusable(false).IsEnabled(bOn)
+						.OnClicked_Lambda([Do]() { Do(); return FReply::Handled(); })
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Label)).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(bOn ? BrightBrass : Faint)]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[SNew(STextBlock).Text(FText::FromString(Words)).Font(Serif(TEXT("Italic"), 10.5f)).ColorAndOpacity(Muted).AutoWrapText(true)]
+						];
+				};
+				TSharedRef<SVerticalBox> Doors = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Also for your cities"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)
+					[
+						Door(TEXT("FACTORIES, SHIPYARDS AND FORTS"), TEXT("The works a province can take, with anti-aircraft guns and airfields."), true, [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
+					];
+				for (const FPageButton& Button : Page.Top)
+				{
+					Doors->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)[Door(Button.Label, Button.Tip, Button.bOk, Go(Button.Act))];
+				}
+				Doors->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 7.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("On order"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+				];
+				Doors->AddSlot().FillHeight(1.0f)
+				[
+					SAssignNew(HomeOrdersScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Orders]
+				];
+				Whole->AddSlot().FillHeight(1.0f).Padding(0.0f, 14.0f, 0.0f, 0.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[Left]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(12.0f, 0.0f, 0.0f, 0.0f)[SNew(SBox).WidthOverride(400.0f)[Doors]]
+				];
+				HomeBody->SetContent(Whole);
+				HomeTownsScroll->SetScrollOffset(TownsAt);
+				HomeOrdersScroll->SetScrollOffset(OrdersAt);
+				return;
+			}
+			// ---- (end release 2)
 			TSharedRef<SWidget> Right = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
 				[
@@ -20847,6 +21087,10 @@ namespace
 			HomeRaiseScroll->SetScrollOffset(RaiseAt);
 			HomeOrdersScroll->SetScrollOffset(OrdersAt);
 		}
+
+		// ---- (release 2, Quick building; Brian, 24 December 2026) The BUILD screen's UNITS and ON ORDER sides, a file of their own.
+#include "Campaign/CampaignRaiseBoard.inl"
+		// ---- (end release 2)
 
 		void LayOutPage(const FOfficePage& Page)
 		{
@@ -25330,7 +25574,9 @@ namespace
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
 			[
 				Folding(TEXT("Custom.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("One battle, fought in the 3D field or the sky. You lead one side and the computer leads the other. Both armies are bought from the same treasury at the campaign's prices; the kit, the training and the ground decide it, not the flag. Nothing in a campaign changes."))))
+				.Text(FText::FromString(C.bSeaOpen
+					? TEXT("One battle, fought in the 3D field, in the sky or at sea. You lead one side and the computer leads the other. Both sides are bought from the same treasury at the campaign's prices; the kit, the training and the ground decide it, not the flag. Nothing in a campaign changes.")
+					: TEXT("One battle, fought in the 3D field or the sky. You lead one side and the computer leads the other. Both armies are bought from the same treasury at the campaign's prices; the kit, the training and the ground decide it, not the flag. Nothing in a campaign changes."))))
 			];
 			if (!C.Last.IsEmpty())
 			{
@@ -25368,7 +25614,7 @@ namespace
 			}
 
 			// ---- The battlefield, and its ground in a line.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(TEXT("THE BATTLEFIELD"))];
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(C.bSea ? TEXT("THE SEA") : TEXT("THE BATTLEFIELD"))];
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)[Chips(C.Places, TEXT("place"))];
 			if (!C.PlaceBlurb.IsEmpty())
 			{
@@ -25397,7 +25643,8 @@ namespace
 							+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 6.0f, 0.0f)
 							[
 								SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(10.0f, 5.0f)).IsFocusable(false)
-								.ToolTipText(FText::FromString(TEXT("The computer chooses an army for you that fits your treasury and the ground; you can change it after.")))
+								.ToolTipText(FText::FromString(C.bSea ? TEXT("The computer chooses a fleet for you that fits your treasury and your navy; you can change it after.")
+									: TEXT("The computer chooses an army for you that fits your treasury and the ground; you can change it after.")))
 								.OnClicked_Lambda(Press(TEXT("pick:me")))
 								[
 									SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE FOR ME"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(Muted)
@@ -25412,12 +25659,15 @@ namespace
 								]
 							])
 						: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(V.bComputerPicks ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(10.0f, 5.0f)).IsFocusable(false)
-							.ToolTipText(FText::FromString(V.bComputerPicks
+							.ToolTipText(FText::FromString(C.bSea
+								? (V.bComputerPicks ? TEXT("The computer picks its own fleet for its treasury and its navy. Click to choose its fleet yourself.")
+									: TEXT("You are choosing the computer's fleet. Click to let it pick its own again."))
+								: V.bComputerPicks
 								? TEXT("The computer picks its own army for this ground, its treasury and your army. Click to choose its army yourself.")
 								: TEXT("You are choosing the computer's army. Click to let it pick its own again.")))
 							.OnClicked_Lambda(Press(TEXT("pick:them")))
 							[
-								SNew(STextBlock).Text(FText::FromString(V.bComputerPicks ? TEXT("IT PICKS ITS OWN ARMY") : TEXT("YOU PICK ITS ARMY"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(V.bComputerPicks ? BrightBrass : Muted)
+								SNew(STextBlock).Text(FText::FromString(C.bSea ? (V.bComputerPicks ? TEXT("IT PICKS ITS OWN FLEET") : TEXT("YOU PICK ITS FLEET")) : V.bComputerPicks ? TEXT("IT PICKS ITS OWN ARMY") : TEXT("YOU PICK ITS ARMY"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(V.bComputerPicks ? BrightBrass : Muted)
 							]);
 					Cells.Add(
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 10.0f))
@@ -25445,7 +25695,7 @@ namespace
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f)
 							[
-								Stepper(TEXT("Nation"), V.Name, FText::FromString(TEXT("Any nation: its flag gives it no edge here.")), TEXT("nat:") + Who)
+								Stepper(TEXT("Nation"), V.Name, FText::FromString(C.bSea ? TEXT("Any nation with a coast: its flag gives it no edge here.") : TEXT("Any nation: its flag gives it no edge here.")), TEXT("nat:") + Who)
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f)
 							[
@@ -25465,7 +25715,7 @@ namespace
 			}
 
 			// ---- The armies: the price list, with his count and the computer's on each line.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(TEXT("THE ARMIES"))];
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(C.bSea ? TEXT("THE FLEETS") : TEXT("THE ARMIES"))];
 			{
 				auto Cell = [this, &Small](int32 N, const FString& Who, const FString& Kind, bool bLive) -> TSharedRef<SWidget>
 				{
@@ -25525,17 +25775,26 @@ namespace
 				];
 				for (const FCustomBuyRow& Row : C.Buys)
 				{
-					// (the works are the defence's alone: the attacking side's cell is a dash)
-					const bool bMineLive = !Row.bDefenceOnly || !C.Mine.bAttacks;
-					const bool bTheirsLive = !Row.bDefenceOnly || !C.Theirs.bAttacks;
+					// (the works are the defence's alone: the attacking side's cell is a dash; so is a ship's no yard of its country builds)
+					const bool bMineLive = Row.bMineCan && (!Row.bDefenceOnly || !C.Mine.bAttacks);
+					const bool bTheirsLive = Row.bTheirsCan && (!Row.bDefenceOnly || !C.Theirs.bAttacks);
 					const FText Each = Row.bDefenceOnly && Row.Most > 1
 						? FText::Format(FText::FromString(TEXT("{0} next")), Money(Row.Cost))
 						: Money(Row.Cost);
+					// (at sea the ship's own picture, as the fleet's cards show it)
+					const TSharedPtr<FSlateBrush> Ship = Row.Model.IsEmpty() ? TSharedPtr<FSlateBrush>() : PortraitOf(Row.Model);
+					const TSharedRef<SWidget> ShipFace = Ship.IsValid()
+						? StaticCastSharedRef<SWidget>(SNew(SBox).Padding(FMargin(0.0f, 0.0f, 12.0f, 0.0f))[SNew(SPortrait).Picture(Ship).Size(FVector2D(74.0, 45.0))])
+						: StaticCastSharedRef<SWidget>(SNew(SSpacer));
 					Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 6.0f)).ToolTipText(Row.Tip)
 						[
 							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[
+								ShipFace
+							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 							[
 								SNew(SVerticalBox)
@@ -25615,11 +25874,11 @@ namespace
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 14.0f, 0.0f)
 				[
-					Bar(TEXT("YOUR ARMY"), C.Mine)
+					Bar(C.bSea ? TEXT("YOUR FLEET") : TEXT("YOUR ARMY"), C.Mine)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 14.0f, 0.0f)
 				[
-					Bar(TEXT("THE COMPUTER'S ARMY"), C.Theirs)
+					Bar(C.bSea ? TEXT("THE COMPUTER'S FLEET") : TEXT("THE COMPUTER'S ARMY"), C.Theirs)
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
@@ -25903,6 +26162,33 @@ namespace
 				})
 				[
 					Body
+				];
+		}
+
+		/** (Release 2, the row seacommand) One fleet on the card where his fleet has met the enemy: its flag, and its ships in a line. */
+		TSharedRef<SWidget> SeaCardSide(bool bMine)
+		{
+			auto Side = [this, bMine]() -> const FSeaOfferSide*
+			{
+				const ACampaignPlayerController* Player = Controller.Get();
+				return !Player ? nullptr : bMine ? &Player->GetSeaCard().Offer.Mine : &Player->GetSeaCard().Offer.Theirs;
+			};
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)
+				[
+					SNew(SBox).WidthOverride(36.0f).HeightOverride(24.0f)
+					[
+						SNew(SImage).Image_Lambda([this, Side]() { const FSeaOfferSide* Of = Side(); return FlagBrush(Of ? Of->Nation : FString()); })
+					]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+					.Text_Lambda([Side]()
+					{
+						const FSeaOfferSide* Of = Side();
+						return FText::FromString(!Of ? FString() : Of->Adjective.IsEmpty() ? Of->Ships : Of->Adjective + TEXT(": ") + Of->Ships); // ("British: 2 battleships and 8 destroyers")
+					})
 				];
 		}
 
@@ -27232,6 +27518,10 @@ namespace
 		TSharedPtr<SBox> HomeBody;
 		TSharedPtr<SHorizontalBox> HomeHead;
 		TSharedPtr<SScrollBox> HomeTownsScroll, HomeRaiseScroll, HomeOrdersScroll;
+		// (Release 2, Quick building) The BUILD screen's lists, and for which opening of the board and which unit they were last laid out.
+		TSharedPtr<SScrollBox> RaiseUnitScroll, RaiseDetailScroll, RaiseCityScroll;
+		FString RaiseLaidUnit;
+		int32 RaiseLaidOpening = INDEX_NONE;
 		int32 HomeLaidOpening = -1, HomeLaidFilter = -1;
 		TSharedPtr<SVerticalBox> GeneralsList;
 		TSharedPtr<SVerticalBox> GeneralsVacant;

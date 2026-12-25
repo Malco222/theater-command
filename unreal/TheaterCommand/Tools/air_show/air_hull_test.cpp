@@ -1381,7 +1381,9 @@ int main(int Argc, char** Argv)
 		const size_t TornShipped = Ship.find("{ TEXT(\"flyTornOff\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyTornOff\"), true, TEXT(\"ON: Brian's card of 23 Dec 2026, ");
 		Check(Count(Rules, "TEXT(\"TheaterAirNoTornOff\"), false, TEXT(\"TheaterAirTornOff\") }") == 1 && TornShipped != std::string::npos, "torn wings and tails: the row off in the rules card, ON in the ship list by Brian's card");
 		Check(Count(Own, "RuleNow(TEXT(\"flyTornOff\")) ? 1 : 0;") == 1 && Own.find("RuleNow(TEXT(\"flyTornOff\"))") > Own.find("State->B17NewOn = 1;") && Count(Own, "State->TornOffOn = 0;") == 3
-				&& Count(Own, "State->TornOffOn != 1") == 2 && Count(Own, "HullTearReady();") == 1 && Count(Battle, "HullTorn(*Lit, P)") == 1 && Count(Battle, "if (HullPiece(T, At))") == 1,
+				&& Count(Own, "State->TornOffOn != 1") == 3 && Count(Own, "AirHull::TearAside(") == 1 && Count(Battle, "TearAside(") == 0
+				&& Own.find("State->TornOffOn != 1 || State->B17NewOn != 1") < Own.find("AirHull::TearAside(") && Count(Own, "HullTearReady();") == 1 && Count(Battle, "HullTearReady();") == 1 && Count(Battle, "HullTearBegin();") == 1
+				&& Count(Battle, "HullTorn(*Lit, P)") == 1 && Count(Battle, "if (HullPiece(T, At))") == 1,
 			"off: she is not cut, nothing of hers is drawn torn, and every piece is drawn as before");
 	}
 

@@ -39,6 +39,11 @@
  * Instances (Near close, Far beyond FarFrom); each frame ask Clutter for the squares round the eye; and stand men,
  * tanks, guns and shell bursts on At(), which is the surface drawn, banks and lanes included.
  */
+namespace LandTrench
+{
+	class Works;
+}
+
 namespace LandField
 {
 	/** A vertex colour: 8-bit sRGB. */
@@ -126,7 +131,8 @@ namespace LandField
 		 * frame rate: words between commas ("houses": the bocage's farmhouses, barns and byres built to the vehicles' detail, LandHouse, kit
 		 * models drawn by level in place of their plain built boxes; "church": a church in the farmland's villages; "walltop": Italy's walls
 		 * broken along their tops; "spruce": the winter spruce dark from above; "edge": the woods beyond the field held
-		 * back from its edge along a wandering line; "kunai": a plume on one kunai clump in six; "wet": the thaw's wet ground where Weather lays the mud; "worn" and "captured": LandMen's uniforms that age and LandKit's captured kit, set by LandBattle; "runs": LandMen's run styles, each man his own runner; "city": LandScape's ruined city look where the rules laid a town or a city with streets; "ruinash": the steppe's burnt-out cottages on burnt ground laid for each; "worndown": the cattle's paths worn into the ground's own mesh, not laid on it in pieces; "rollingground": gentle rises and dips over the fields), or "all". The game's "-TheaterLandTrial=", the cloud test's LAND_FIELD_TRIAL. Empty:
+		 * back from its edge along a wandering line; "kunai": a plume on one kunai clump in six; "openroads": in open country a road
+		 * runs on through the field works that lie across it, and bends over the steppe in place of jogging from square to square; "wet": the thaw's wet ground where Weather lays the mud; "worn" and "captured": LandMen's uniforms that age and LandKit's captured kit, set by LandBattle; "runs": LandMen's run styles, each man his own runner; "city": LandScape's ruined city look where the rules laid a town or a city with streets; "ruinash": the steppe's burnt-out cottages on burnt ground laid for each; "worndown": the cattle's paths worn into the ground's own mesh, not laid on it in pieces; "rollingground": gentle rises and dips over the fields), or "all". The game's "-TheaterLandTrial=", the cloud test's LAND_FIELD_TRIAL. Empty:
 		 * every ground as passed.
 		 */
 		std::string Trial;
@@ -151,8 +157,25 @@ namespace LandField
 		bool bNoBoughs = false;
 		/** The ground's surface has no rows to draw (M_LandFields is missing): the fields painted as before "fieldrows". */
 		bool bNoRows = false;
+		/** The buildings' surface cannot tell stone from slate (M_LandWall is missing): built and painted as before "wallwork". */
+		bool bNoWalls = false;
+		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
+		 * before the trial "thickgrass", also where it is asked for. */
+		bool bNoGrass = false;
+		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
+		bool bNoTrenches = false;
+		/** The game has no material for the rivers' water (M_LandRiver not built): a river stays painted on the ground, also
+		 * where the trial "riverwater" is asked for. */
+		bool bNoRiver = false;
+		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
+		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
+		/** The game has no material for the barks (M_LandBark not built): the trees' wood in plain paint, as before the trial
+		 * "filmtrees", also where it is asked for. */
+		bool bNoRinds = false;
+		/** Whether those trees wear their bark (LandTree::Rind; the trial "filmtrees"). */
+		bool FilmTrees() const { return LeafTrees() && Tried("filmtrees") && !bNoRinds; }
 
 		/**
 		 * Where men and vehicles go, if known (a recording's men tracks, each man's kept points): a hedge they cross is
@@ -234,6 +257,31 @@ namespace LandField
 		Drawn What = Drawn::Pasture;
 	};
 
+	/** What a point of a building, a wall or a bridge is made of (release 2, "wallwork"): LandWallInk.inl's Code, (8 x what
+	 * + 4), as Mesh's Marks carry it. */
+	enum Stuff : uint8_t
+	{
+		OfDaub = 4,       // daub, plaster or render, limewashed
+		OfFieldstone = 12, // stones as found, in uneven courses
+		OfBlocks = 20,    // squared blocks: a bridge, a church
+		OfBrick = 28,
+		OfSlate = 36,
+		OfTile = 44,
+		OfThatch = 52,
+		OfBoards = 60, // side by side, up the wall or the slope
+		OfChar = 68,
+		OfRubble = 76, // broken stuff: a lump, a broken wall's core
+		OfSetts = 84,
+		OfSlabs = 92, // cut stone in a row: a coping
+		OfWood = 100, // one plank, one beam: its grain and no joints
+		OfSacking = 108,
+		OfHewn = 116, // one cut stone
+		OfRender = 124, // lime render over masonry, or plaster inside
+		OfBeam = 132, // wood that lies level along its wall: a joist, a log, a fascia
+		OfLoose = 140, // ash, dust, dug earth: a few stones in it
+		OfNone = 255
+	};
+
 	/** A mesh as the game's procedural mesh takes it. Triangles wind counter-clockwise seen from their front. */
 	struct Mesh
 	{
@@ -242,6 +290,10 @@ namespace LandField
 		std::vector<Rgb8> Colours;    // a point
 		/** u, v a point, on the leaves' picture (T_LandLeaves): a leaf card mesh's only; empty on every other. */
 		std::vector<float> Uvs;
+		/** What mark lies there, a point (LandTrackInk.inl's Code, 255 none), with its place on it in Uvs: the vehicles' marks'
+		 * (LandCrater's Ruts, with "trackprints"). Or, with no Uvs, what a building's point is made of (Stuff): a tile's Built
+		 * with "wallwork". Empty on every other. */
+		std::vector<uint8_t> Marks;
 		std::vector<uint32_t> Triangles;
 
 		size_t Points() const { return Colours.size(); }
@@ -379,6 +431,8 @@ namespace LandField
 		         // only within a few metres of the lens (the art director's cut 4, fix 4), the Wheat there cleared
 		Rosette, // clutter: a broad-leaved dock and a plantain or two lying close to the ground, in the open grass (the
 		         // bracken keeps to the banks: the art director's cut 5 note)
+		Reed,    // clutter: a clump of reeds, 1.7 to 2.3 m, a bulrush among them, along a river's edge (the trial
+		         // "riverwater"; no mesh on a field without its water)
 		// clutter of a region's own (LandScape: the desert's pebbles and camel thorn, the jungle's leaf litter ...), its
 		// mesh the region's (Region::ClutterMesh); none where the ground has no region
 		Clut0,
@@ -417,6 +471,12 @@ namespace LandField
 		 */
 		Mesh FarCards, Crown, CrownCards;
 		bool bBoughs = false;
+		/** Its wood near the eye wears its bark, and the dark within it dead twigs (release 2, the trial "filmtrees"): Near's
+		 * Uvs are its places on the barks' picture (LandTree::RindStep; T_LandBark, M_LandBark). Set before it is grown. */
+		bool bRinds = false;
+		/** A clump of grass or corn of LandGrass's (release 2, the trial "thickgrass"): its cards carry the grass's picture
+		 * (T_LandGrass, M_LandGrass). */
+		bool bGrass = false;
 		float FarFrom = 100.0f;
 		/** The base's size as built (before an instance's scale): radius round its origin and height. */
 		float Radius = 1.0f, Height = 1.0f;
@@ -695,6 +755,29 @@ namespace LandField
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",
 		 * "lush", "hay cut", "meadow", "rye", "steppe", "fallow"; "" for none), for tests and sheets. */
 		std::string CropOfParcel(int Parcel) const;
+
+		/** The rivers' water (on trial, "riverwater": LandRiver.h): its sheet, level, over the bed dug in the tiles; empty where
+		 * no river runs. */
+		const Mesh& WaterSheet() const;
+		/**
+		 * What the water's paint reads, two pictures of the river's part of the field, W by H pixels of Metre metres, their
+		 * first pixel's outer corner at X0, Y0, four bytes a pixel, row 0 the south edge. Lies: R how far in from the
+		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
+		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
+		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
+		 * bank is. Empty where no river runs.
+		 */
+		struct RiverMap
+		{
+			int W = 0, H = 0;
+			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
+			std::vector<uint8_t> Lies, Looks;
+		};
+		RiverMap MapRiver() const;
+
+		/** The trenches of the dug-in line (on trial, "trenches": LandTrench.h), dug into the tiles' near meshes; null where
+		 * none is dug. */
+		const LandTrench::Works* Trenches() const;
 
 		const Tally& Laid() const;
 		/** The look laid (LandScape::NameOf: "bocage", "steppe", "desert", ...) and the snow lying on it (0 to 1). */

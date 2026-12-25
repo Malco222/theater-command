@@ -28,6 +28,7 @@ struct FGeometry
 	FVector2D Size;
 	float Scale = 2.0f;
 	FVector2D GetLocalSize() const { return Size; }
+	FVector2D GetAbsoluteSize() const { return Size * static_cast<double>(Scale); }
 	FSlateLayoutTransform GetAccumulatedLayoutTransform() const { FSlateLayoutTransform T; T.Scale = Scale; return T; }
 	FPaintGeometry ToPaintGeometry() const { return { 0.0, 0.0, Size.X, Size.Y }; }
 	FPaintGeometry ToPaintGeometry(const FVector2D& Of, const FSlateLayoutTransform& At) const { return { At.By.X, At.By.Y, Of.X, Of.Y }; }
@@ -227,6 +228,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual FReply OnKeyUp(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual void OnFocusLost(const FFocusEvent&) {}
+	virtual void Tick(const FGeometry&, const double, const float) {}
 };
 #define SLATE_BEGIN_ARGS(Name) struct FArguments { using Self = FArguments; FArguments()
 #define SLATE_ARGUMENT(Type, Name) Type _##Name{}; Self& Name(Type Of) { _##Name = Of; return *this; }

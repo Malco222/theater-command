@@ -123,8 +123,11 @@ public:
 	 * as JSON: [{ x, y, yaw, long, deep, wall? }]), for the drawn men only: they stand and walk clear of them; and the
 	 * bridges' decks (LandField::Deck, as JSON: [{ ax, ay, bx, by, half, blown? }]), for the drawn vehicles only: they
 	 * cross the river on them and nowhere else. And its trees' trunks (four numbers each: x, y, the radius at the foot and at
-	 * chest height; empty: none), for the drawn vehicles only: they go round those too thick to push over (the look "bigtrees"). */
-	void Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson = TEXT("[]"), const FString& DecksJson = TEXT("[]"), const FString& TrunksJson = FString());
+	 * chest height; empty: none), for the drawn vehicles only: they go round those too thick to push over (the look "bigtrees").
+	 * And the places in its trenches (four numbers each: x, y, what it is in, which trench; empty: none), for the men of a
+	 * block dug in there: they stand at them and fire over the bank (the look "trenches"). */
+	void Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson = TEXT("[]"), const FString& DecksJson = TEXT("[]"), const FString& TrunksJson = FString(),
+		const FString& DigsJson = FString());
 	/** The rules' answers since the last call, in the order asked. */
 	void Answers(TArray<FAnswer>& Out);
 

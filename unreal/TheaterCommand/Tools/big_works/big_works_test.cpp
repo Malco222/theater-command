@@ -281,7 +281,7 @@ int main(int Count, char** Words)
 		}
 	}
 	std::fclose(In);
-	int Works = 0, Free = 0, OnArmy = 0, OnRiver = 0, OnRail = 0, OverBorder = 0, None = 0, Large = 0, BySize[Lays] = {};
+	int Works = 0, Free = 0, OnArmy = 0, Hidden = 0, OnRiver = 0, OnRail = 0, OverBorder = 0, None = 0, Large = 0, BySize[Lays] = {};
 	for (const FTown& Town : Towns)
 	{
 		if (Town.Factories <= 0)
@@ -294,6 +294,10 @@ int main(int Count, char** Words)
 		for (size_t K = 0; K < Armies.size(); ++K)
 		{
 			Places.push_back(FPlace{ Armies[K].first, Armies[K].second, 7.4, K == 0 ? 300.0 : 110.0 });
+		}
+		if (!Armies.empty())
+		{
+			Places.push_back(BehindFlag(Armies[0].first, Armies[0].second));
 		}
 		// (and the rest that SeatBigWorks keeps a yard off, as far as it is known here: a neighbour's first army, the airfield, the public buildings)
 		for (const FTown& Next : Towns)
@@ -367,17 +371,29 @@ int main(int Count, char** Words)
 				}
 			}
 		}
+		// (how much of the yard its flag hangs before, seen from the south: more than a third of it counts)
+		int Behind = 0;
+		for (double U = -0.9; U <= 0.901 && !Armies.empty(); U += 0.2)
+		{
+			for (double V = -0.9; V <= 0.901; V += 0.2)
+			{
+				const double East = Spot.X + U * Wide - Armies[0].first, North = Armies[0].second - Spot.Y - V * Deep;
+				Behind += East > -3.0 && East < 9.0 && North > 5.0 && North < 19.0;
+			}
+		}
+		const bool bHidden = Behind > 33;
 		OnArmy += bArmy;
+		Hidden += bHidden;
 		OnRiver += bRiver;
 		OnRail += bRail;
 		OverBorder += bOther;
 		if (bTell)
 		{
-			std::printf("%-24s %d  size %.2f rows %d  at %7.1f %7.1f from town  cost %6.1f%s%s%s%s\n", Town.Name.c_str(), Town.Factories, Spot.Lay.Size, Spot.Lay.Rows, Spot.X - Town.X, Spot.Y - Town.Y, Spot.Cost,
-				bArmy ? "  ARMY" : "", bRiver ? "  RIVER" : "", bRail ? "  rail" : "", bOther ? "  border" : "");
+			std::printf("%-24s %d  size %.2f rows %d  at %7.1f %7.1f from town  cost %6.1f%s%s%s%s%s\n", Town.Name.c_str(), Town.Factories, Spot.Lay.Size, Spot.Lay.Rows, Spot.X - Town.X, Spot.Y - Town.Y, Spot.Cost,
+				bArmy ? "  ARMY" : "", bHidden ? "  flag" : "", bRiver ? "  RIVER" : "", bRail ? "  rail" : "", bOther ? "  border" : "");
 		}
 	}
-	std::printf("%d towns with works: %d on clear ground, %d on the first army's base, %d across a river, %d across a railway, %d partly over their border; sizes", Works, Free, OnArmy, OnRiver, OnRail, OverBorder);
+	std::printf("%d towns with works: %d on clear ground, %d on the first army's base, %d behind its flag, %d across a river, %d across a railway, %d partly over their border; sizes", Works, Free, OnArmy, Hidden, OnRiver, OnRail, OverBorder);
 	for (int Which = 0; Which < Lays; ++Which)
 	{
 		std::printf(" %.2fx%d:%d", LayAt(Which).Size, LayAt(Which).Rows, BySize[Which]);
@@ -387,6 +403,7 @@ int main(int Count, char** Words)
 	Check(None * 60 <= Works, "more than one town in sixty has no ground for great works");
 	Check(Large * 50 <= Works, "more than one town in fifty has three factories or more at a small size");
 	Check(OnArmy * 25 <= Works, "more than one town in twenty-five has its works on the first army's base");
+	Check(Hidden * 50 <= Works, "more than one town in fifty has its works behind the first army's flag");
 	Check(OnRiver * 12 <= Works, "more than one town in twelve has its works across a river");
 	Check(Free * 10 >= Works * 7, "fewer than seven towns in ten have clear ground for their works");
 	std::printf("%d checks, %d faults\n", Checks, Faults);

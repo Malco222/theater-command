@@ -83,6 +83,8 @@ namespace LandHouse
 		                  // flat-roofed house round its walled yard (Roof 0 limewashed, 1 its bare mud, 2 limewashed, its main room of
 		                  // two storeys; Storeys, Hurt, Snow unread)
 		double Snow = 0.0; // the snow lying (LandField's cover, 0 to 1): an east house's roof built under its blanket of snow
+		double HeapBelow = 0.9; // how far a rubble heap's rim runs down below its foot (as deep as the plinth where the field rises and dips: "rollingground")
+		bool bWork = false; // (release 2, "wallwork") each point says what it is made of (LandField::Stuff in the mesh's Marks), and its rubble lies as broken stone does
 	};
 
 	struct Levels

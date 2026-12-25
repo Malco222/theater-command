@@ -225,6 +225,16 @@ namespace AirDesk
 		Called.clear();
 		LabelsNow.clear();
 		Said.clear();
+		Heard = AirHudWords::Feed();
+		HitNow = SunkNow = 0;
+		bHeld = false;
+		HeadRead = AirFeed::Top();
+		ShipsRead.clear();
+		HitBefore.clear();
+		SunkBefore.clear();
+		WorthShown = ChanceBefore = 0.0;
+		SunkTold = 0;
+		Turned = AirHudWords::Swing();
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
@@ -281,14 +291,84 @@ namespace AirDesk
 		return MyIndex == 0;
 	}
 
+	void Desk::Landed(const AirShow::Show::Fallen& Shown)
+	{
+		if (!bLanded || !bStarted) return;
+		const AirFeed::Top& Is = HeadRead;
+		// The ships, each as she has been shown; at the end as the battle has them.
+		int Counted = 0, Seen = 0;
+		HitNow = SunkNow = 0;
+		for (const AirFeed::ShipRow& Row : ShipsRead)
+		{
+			const bool bSunk = Row.bSunk && (Is.bOver || SunkBefore.count(Row.Id) > 0 || Shown.Sunk.count(Row.Id) > 0);
+			const bool bHit = bSunk || (Row.Hits > 0 && (Is.bOver || HitBefore.count(Row.Id) > 0 || Shown.Hit.count(Row.Id) > 0));
+			HitNow += bHit ? 1 : 0;
+			SunkNow += bSunk ? 1 : 0;
+			ShipsNow[Row.Id] = bSunk ? 2 : bHit ? 1 : 0;
+			if (!Row.bSunk || SunkBefore.count(Row.Id) > 0) continue;
+			++Counted;
+			Seen += bSunk ? 1 : 0;
+		}
+		// What the bombs count for: on ships, as the ships they sank have been seen to go; elsewhere, as the bombs land.
+		const double Share = Is.bOver ? 1.0 : Counted > 0 ? static_cast<double>(Seen) / Counted : std::clamp(Shown.Bombs, 0.0, 1.0);
+		WorthShown = std::min(Is.Worth, std::max(WorthShown, Is.Worth * Share));
+		bHeld = WorthShown < Is.Worth - 1e-6;
+		HeadNow = Is;
+		if (bHeld)
+		{
+			HeadNow.Worth = WorthShown;
+			// (the battle's own measure: src/battle/air/sim.ts, score())
+			HeadNow.Ratio = (Is.LostDef + WorthShown + 10.0) / (Is.LostAtt + 10.0);
+			HeadNow.Chance = ChanceBefore + (Is.Chance - ChanceBefore) * WorthShown / Is.Worth;
+		}
+		if (Share < 0.5) HeadNow.bCut = HeadNow.bRuined = false;
+		// (who is ahead is told as it turns: with a ship seen to go down, or once the last bomb is down, not at each bomb)
+		if (bHeld && SunkNow == SunkTold) return;
+		SunkTold = SunkNow;
+		const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
+		Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
+	}
+
 	void Desk::Read(const AirFeed::Frame& View)
 	{
-		HeadNow = View.Head;
+		if (bLanded)
+		{
+			// (the staff's chance as it stood before the bombs counted for more)
+			if (!bStarted || (!bHeld && View.Head.Worth > HeadRead.Worth + 1e-6)) ChanceBefore = bStarted ? HeadRead.Chance : View.Head.Chance;
+			if (!View.ShipRows.empty()) ShipsRead = View.ShipRows;
+			if (!bStarted)
+			{
+				WorthShown = View.Head.Worth;
+				for (const AirFeed::ShipRow& Row : ShipsRead)
+				{
+					if (Row.Hits > 0 || Row.bSunk) HitBefore.insert(Row.Id);
+					if (Row.bSunk) SunkBefore.insert(Row.Id);
+				}
+			}
+			HeadRead = View.Head;
+		}
+		const bool bTell = !bLanded || !bStarted; // (else Landed does, this same frame)
+		if (bTell) HeadNow = View.Head;
 		bStarted = true;
 		// (release 2, a raid on troops: the view's marks are not read here, but from the show, as its pieces are drawn
 		// struck: Struck)
 		for (const auto& Pair : View.Head.Called) Called[Pair.first] = Pair.second;
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
+		if (bTell && !View.ShipRows.empty())
+		{
+			HitNow = SunkNow = 0;
+			for (const AirFeed::ShipRow& Row : View.ShipRows)
+			{
+				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
+				SunkNow += Row.bSunk ? 1 : 0;
+				ShipsNow[Row.Id] = Row.bSunk ? 2 : Row.Hits > 0 ? 1 : 0;
+			}
+		}
+		if (bTell)
+		{
+			const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
+			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
+		}
 		if (bRaidClock) Raid.Read(View);
 	}
 
@@ -335,6 +415,7 @@ namespace AirDesk
 			EngagedOnce[Unit] = true;
 		}
 		if (What == "air:near" && Side == MyIndex) return; // (his own side's is the near line that stays, not a dispatch)
+		Heard.Say(What, Text, Side, Unit, Side == MyIndex); // (release 2, the plainer screen's own: gathered)
 		// (a line still on the screen is not said again: Oahu 02 showed one twice, word for word, on the Mac's release 2
 		// check; the screen lets a dispatch go 14 s after it is said)
 		for (const Dispatch& Was : Said)
@@ -490,6 +571,8 @@ namespace AirDesk
 
 		for (Dispatch& D : Said) D.Age += Real;
 		Out.Dispatches = Said;
+		Heard.Step(Real);
+		Out.Heard = Heard.Lines();
 	}
 
 	void Desk::SettleFrom(const AirFeed::After& After)
@@ -538,8 +621,15 @@ namespace AirDesk
 				Row.bMine = bMine;
 				Row.bFighter = R.Kind != "bmr";
 				C.Rows.push_back(Row);
+				Card::Count& Of = (Row.bFighter ? C.Fighters : C.Bombers)[Pass];
+				Of.Flew += R.Flew;
+				Of.Lost += R.Lost;
 			}
 		}
+		const bool bRaider = Me == "att";
+		C.bTally = C.Fighters[0].Flew + C.Bombers[0].Flew > 0 && C.Fighters[1].Flew + C.Bombers[1].Flew > 0
+			&& C.Fighters[bRaider ? 0 : 1].Lost == After.LostAttFtr && C.Bombers[bRaider ? 0 : 1].Lost == After.LostAttBmr
+			&& C.Fighters[bRaider ? 1 : 0].Lost == After.LostDefFtr && C.Bombers[bRaider ? 1 : 0].Lost == After.LostDefBmr;
 		return C;
 	}
 
@@ -638,7 +728,9 @@ namespace AirDesk
 		// the chance the staff give him his own, not the raider's)
 		const bool bDefending = DefendRead();
 		std::string Q = bSky || bDefending ? "Hand the fight to the staff?" : "Hand the raid to the staff?";
-		const double Yours = bDefending ? 1.0 - HeadNow.Chance : HeadNow.Chance;
+		// (SetLanded: the battle's own chance, not the one the bar shows while the bombs fall: he decides by it)
+		const double Raiders = bLanded ? HeadRead.Chance : HeadNow.Chance;
+		const double Yours = bDefending ? 1.0 - Raiders : Raiders;
 		if (!HeadNow.bFired) return Q + " No shot has been fired: they settle the whole raid at once. They give you about " + Percent(Yours) + " to win it.";
 		return Q + " They settle the rest at once, from where it stands now. They give you about " + Percent(Yours) + " to win it.";
 	}
@@ -1927,7 +2019,7 @@ namespace AirDesk
 		const int Now = Show.RunLead(Watched);
 		const AirShow::PlaneOut* L = Now >= 0 ? Find(Now) : nullptr;
 		if (L && (!L->bShown || L->bFalling || L->bOnGround)) L = nullptr;
-		if (L && Now != Lead)
+		if (L && Now != Lead && !(bRide && Out.What == Part::Fall)) // (the bombs ridden down: it goes with them, whoever leads)
 		{
 			// (a new bomber to go with: on the side away from her box's middle, so the box stands beyond her)
 			if (Lead >= 0) Out.bCut = true;
@@ -1977,8 +2069,350 @@ namespace AirDesk
 		Fall(Show, Air);
 	}
 
+	void BombEye::Burning(const std::vector<AirShow::Vec>& Fires)
+	{
+		if (bRide) Alight = Fires;
+	}
+
+	double BombEye::Quicken(double AirS, double Real)
+	{
+		double Want = 0.0; // (the air seconds to a real one asked for; 0 none: the player's own)
+		if (bRide && Out.What == Part::Fall)
+		{
+			const bool bFalls = Bursts.empty() && LastAir - FallFrom > 0.8 && FirstLands > 3.2 && FirstLands < 1e8;
+			const bool bBurns = BurnFrom >= 0.0 && LastAir - LastBurst > 1.2;
+			Want = bFalls ? FallAirS : bBurns ? BurnAirS : 0.0;
+		}
+		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0) : 1.0;
+		// (eased as the ear and the eye take a change of pace, by its ratio)
+		Faster *= std::pow(To / Faster, 1.0 - std::exp(-std::max(0.0, Real) / 0.35));
+		if (To == 1.0 && Faster < 1.01) Faster = 1.0;
+		return Faster;
+	}
+
+	namespace
+	{
+		constexpr double FallDrag = 0.02, FallGee = 9.81; // (AirShow's own flight of a bomb)
+
+		/** The air seconds a bomb has yet to fall to Floor. */
+		double FallsFor(const AirShow::Vec& At, const AirShow::Vec& Vel, double Floor)
+		{
+			if (At.Z <= Floor) return 0.0;
+			auto Z = [&](double T) { return At.Z + (Vel.Z + FallGee / FallDrag) * (1.0 - std::exp(-FallDrag * T)) / FallDrag - FallGee / FallDrag * T; };
+			double Lo = 0.0, Hi = 4.0;
+			while (Z(Hi) > Floor && Hi < 500.0) { Lo = Hi; Hi *= 2.0; }
+			for (int I = 0; I < 24; ++I)
+			{
+				const double Mid = 0.5 * (Lo + Hi);
+				(Z(Mid) > Floor ? Lo : Hi) = Mid;
+			}
+			return 0.5 * (Lo + Hi);
+		}
+
+		/** Where it is T air seconds on. */
+		AirShow::Vec FallsTo(const AirShow::Vec& At, const AirShow::Vec& Vel, double T)
+		{
+			const double F = (1.0 - std::exp(-FallDrag * T)) / FallDrag;
+			return AirShow::Vec(At.X + Vel.X * F, At.Y + Vel.Y * F, At.Z + (Vel.Z + FallGee / FallDrag) * F - FallGee / FallDrag * T);
+		}
+
+		double Smooth(double K)
+		{
+			K = std::clamp(K, 0.0, 1.0);
+			return K * K * (3.0 - 2.0 * K);
+		}
+	}
+
+	double BombEye::Share(double T) const { return std::clamp(T / OffFor, 0.0, 1.0); }
+
+	AirShow::Vec BombEye::DrawnTo(double T) const
+	{
+		// (a curve that leaves with the bombs' own speed and ends still)
+		const double K = Share(T), K2 = K * K, K3 = K2 * K;
+		return OffAt * (2.0 * K3 - 3.0 * K2 + 1.0) + OffVel * (OffFor * (K3 - 2.0 * K2 + K)) + End * (3.0 * K2 - 2.0 * K3);
+	}
+
+	void BombEye::PickEnd(const AirShow::Show& Show, const std::vector<const AirShow::Thing*>& Bombs, double Up, bool bLeaves)
+	{
+		// (back from where they strike along the way the eye has looked all the way down, so that nothing turns; as low as it
+		// must to have the middle of it and the ground about in sight under a deck, or through the hole in one. As it leaves
+		// the stick: turned aside from that way as far as it must to go clear between the other sticks)
+		const double Flat = std::max(1e-6, std::hypot(Behind.X, Behind.Y));
+		AirShow::Vec Best;
+		double Most = -1e18;
+		for (const double Turn : { 0.0, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0, 48.0, -48.0, 60.0, -60.0 })
+		{
+			const double C = std::cos(Turn * 3.14159265358979323846 / 180.0), S = std::sin(Turn * 3.14159265358979323846 / 180.0);
+			const AirShow::Vec Back((Behind.X * C - Behind.Y * S) / Flat, (Behind.X * S + Behind.Y * C) / Flat, 0.0), Side(-Back.Y, Back.X, 0.0);
+			bool bClear = false;
+			for (const double Low : { 1.0, 0.85, 0.7, 0.55, 0.42 })
+			{
+				End = Struck + Back * (EndOffM / EndUpM * Up * Low) + AirShow::Vec(0.0, 0.0, Up * Low);
+				const double Floor = Show.Ground ? Show.Ground(End.X, End.Y) : 0.0;
+				End.Z = std::max(End.Z, Floor + 150.0);
+				bClear = true;
+				for (const AirShow::Vec& Spot : { Struck, Struck + Side * 350.0, Struck - Side * 350.0, Struck - Back * 500.0, Struck + Back * 300.0 })
+					bClear = bClear && (!Seen || Seen(End, Spot));
+				if (bClear) break;
+			}
+			if (!bLeaves) return;
+			double Near = 1e18;
+			for (double T = 0.0; T <= OffFor; T += 0.25)
+			{
+				const AirShow::Vec Eye = DrawnTo(T);
+				for (const AirShow::Thing* B : Bombs)
+				{
+					const AirShow::Vec To = FallsTo(B->At, B->Vel, T) - Eye;
+					Near = std::min(Near, To.Dot(To));
+				}
+			}
+			const double Worth = std::min(std::sqrt(Near), RideClearM * 1.5) - (bClear ? 0.0 : 1000.0);
+			if (Worth > Most + 1e-6) { Most = Worth; Best = End; }
+			if (bClear && std::sqrt(Near) >= RideClearM * 1.5) break;
+		}
+		End = Best;
+	}
+
+	void BombEye::Ride(const AirShow::Show& Show, double Air)
+	{
+		constexpr double Rad = 3.14159265358979323846 / 180.0;
+		std::map<int, int> GroupOf;
+		for (const AirShow::PlaneOut& P : Show.Planes()) GroupOf[P.Key] = P.Group;
+		std::vector<const AirShow::Thing*> Bombs;
+		for (const AirShow::Thing& T : Show.Things())
+		{
+			if (T.Kind != AirShow::ThingKind::Bomb || T.bTorpedo) continue;
+			const auto Of = GroupOf.find(T.Key);
+			if (Of != GroupOf.end() && Of->second == Watched) Bombs.push_back(&T);
+		}
+		const int Falling = static_cast<int>(Bombs.size());
+		const bool bFirst = Out.bCut || !bFallEye;
+		const double Dt = std::clamp(Air - (FallSeen < 0.0 ? Air : FallSeen), 0.0, 1.0);
+		FallSeen = Air;
+		FirstLands = 1e9;
+		AirShow::Vec Mid, Strikes;
+		for (const AirShow::Thing* T : Bombs)
+		{
+			const double Floor = Show.Ground ? Show.Ground(T->At.X, T->At.Y) : 0.0, Left = FallsFor(T->At, T->Vel, Floor);
+			FirstLands = std::min(FirstLands, Left);
+			Mid = Mid + T->At;
+			Strikes = Strikes + FallsTo(T->At, T->Vel, Left);
+		}
+		if (Falling > 0) Mid = Mid * (1.0 / Falling);
+		// (where the box's will strike: kept once some of them have)
+		if (Falling > 0 && Falling >= MostFalling && OffFrom < 0.0)
+		{
+			MostFalling = Falling;
+			Struck = Strikes * (1.0 / Falling);
+			Struck.Z = Show.Ground ? Show.Ground(Struck.X, Struck.Y) : 0.0;
+		}
+		// The stick it goes with: the lead's own, else the one nearest the box's middle; its last bomb, the highest, T air
+		// seconds on, and how many times farther off than at first the eye stands then, as the stick draws out.
+		struct Hanging { AirShow::Vec At, Vel, Next; double Out = 1.0; }; // (Next: from it to the bomb under it)
+		const auto LastOf = [&Bombs](int Key, double T, Hanging& Last)
+		{
+			const AirShow::Thing* Top = nullptr;
+			const AirShow::Thing* Foot = nullptr;
+			int N = 0;
+			for (const AirShow::Thing* B : Bombs)
+			{
+				if (B->Key != Key) continue;
+				if (!Top || B->At.Z > Top->At.Z) Top = B;
+				if (!Foot || B->At.Z < Foot->At.Z) Foot = B;
+				++N;
+			}
+			if (!Top) return false;
+			Last.At = FallsTo(Top->At, Top->Vel, T);
+			Last.Vel = Top->Vel;
+			Last.Next = (FallsTo(Foot->At, Foot->Vel, T) - Last.At) * (1.0 / std::max(N - 1, 1));
+			Last.Out = std::clamp(std::sqrt(Last.Next.Dot(Last.Next)) / RideApartM, 1.0, RideMost);
+			return true;
+		};
+		// (the way that has the last bomb and the third from it as far above the middle of the picture as below it)
+		const auto DownIt = [this](const Hanging& From)
+		{
+			AirShow::Vec A = From.At - FallEye, B = A + From.Next * 2.0;
+			A = A * (1.0 / std::max(1.0, std::sqrt(A.Dot(A))));
+			B = B * (1.0 / std::max(1.0, std::sqrt(B.Dot(B))));
+			const AirShow::Vec Way = A + B;
+			return Way * (1.0 / std::max(1e-6, std::sqrt(Way.Dot(Way))));
+		};
+		Hanging Last;
+		const AirShow::Vec EyeWas = FallEye;
+		if (bFirst && Falling > 0)
+		{
+			Stick = Lead;
+			if (!LastOf(Stick, 0.0, Last))
+			{
+				double Best = 1e18;
+				for (const AirShow::Thing* T : Bombs)
+				{
+					const double D = (T->At - Mid).Dot(T->At - Mid);
+					if (D < Best) { Best = D; Stick = T->Key; }
+				}
+				LastOf(Stick, 0.0, Last);
+			}
+			// (beside it and above, on either hand: the first way that keeps the eye clear of every other stick all the way down,
+			// else the clearest)
+			const double Head = std::atan2(Last.Vel.X, Last.Vel.Y);
+			double Best = -1.0;
+			for (const double Aside : { 100.0, 85.0, 115.0, 70.0, 130.0 })
+				for (const double Side : { Hand, -Hand })
+				{
+					const double Way = Head + Side * Aside * Rad, Flat = std::cos(RideDown * Rad);
+					const AirShow::Vec Back(-std::sin(Way) * Flat, -std::cos(Way) * Flat, std::sin(RideDown * Rad));
+					double Clear = 1e18;
+					for (double T = 0.0; T < FirstLands; T += 2.0)
+					{
+						Hanging Then;
+						LastOf(Stick, T, Then);
+						const AirShow::Vec Stands = Then.At + Back * (RideOffM * Then.Out);
+						for (const AirShow::Thing* B : Bombs)
+						{
+							if (B->Key == Stick) continue;
+							const AirShow::Vec To = FallsTo(B->At, B->Vel, T) - Stands;
+							Clear = std::min(Clear, std::sqrt(To.Dot(To)));
+						}
+					}
+					if (Clear > Best && Best < RideClearM) { Best = Clear; Behind = Back; }
+				}
+			bFallEye = true;
+			FallEye = Last.At + Behind * (RideOffM * Last.Out);
+			bLook = true;
+			LensNow = RideLens;
+		}
+		else if (Falling > 0)
+		{
+			LastOf(Stick, 0.0, Last);
+		}
+		for (const AirShow::Fx& E : Show.Effects)
+		{
+			if (E.Kind != AirShow::FxKind::BombHit || !bFallEye || std::hypot(E.At.X - Struck.X, E.At.Y - Struck.Y) > BurstNearM) continue;
+			Bursts.push_back(E.At);
+			LastBurst = Air;
+			++BurstsSeen;
+		}
+		// (the fires that burn where it looks)
+		AirShow::Vec Fires;
+		double Wide = 0.0;
+		int Near = 0;
+		for (const AirShow::Vec& F : Alight)
+			if (std::hypot(F.X - Struck.X, F.Y - Struck.Y) < BurnNearM) { Fires = Fires + F; ++Near; }
+		if (Near > 0)
+		{
+			Fires = Fires * (1.0 / Near);
+			for (const AirShow::Vec& F : Alight)
+				if (std::hypot(F.X - Struck.X, F.Y - Struck.Y) < BurnNearM) Wide = std::max(Wide, std::hypot(F.X - Fires.X, F.Y - Fires.Y));
+		}
+		if (Falling == 0 && LastBurst >= 0.0 && Near >= 2 && BurnFrom < 0.0) BurnFrom = Air;
+		if (Falling > 0 && BurnFrom >= 0.0 && Air - BurnFrom < 0.5) BurnFrom = -1.0;
+		const double Hold = BurnFrom >= 0.0 ? BurnHoldS : FallHoldS;
+		const bool bDone = (Falling == 0 && LastBurst >= 0.0 && Air - LastBurst > Hold) || Air - FallFrom > FallMostS
+			|| (Falling == 0 && Bursts.empty() && Air - FallFrom > 5.0) || !bFallEye;
+		if (bDone)
+		{
+			bOver = true;
+			EndAt = Air;
+			Out = Shot();
+			return;
+		}
+		// 1. with the bombs, until it must draw off to come to rest by the time the first of them strike.
+		if (OffFrom < 0.0 && Falling > 0)
+		{
+			const AirShow::Vec Eye = Last.At + Behind * (RideOffM * Last.Out);
+			if (High <= 0.0) High = std::max(200.0, Eye.Z - Struck.Z);
+			const double Up = std::min(EndUpM, 0.4 * High);
+			OffFor = RideOffS * std::sqrt(std::clamp(High / 3000.0, 0.25, 1.0));
+			PickEnd(Show, Bombs, Up, false);
+			FallEye = Eye;
+			// (its fall is taken off it evenly over that time: so it begins as high over its end as it falls in half of it)
+			if (Eye.Z - End.Z <= 0.5 * OffFor * std::fabs(Last.Vel.Z) || FirstLands < OffFor + 1.5)
+			{
+				OffFrom = Air;
+				OffAt = Eye;
+				OffVel = Dt > 1e-6 && !bFirst ? (Eye - EyeWas) * (1.0 / Dt) : Last.Vel;
+				PickEnd(Show, Bombs, Up, true);
+			}
+		}
+		// 2. drawn off to where it comes to rest.
+		if (OffFrom >= 0.0 || Falling == 0)
+		{
+			AirShow::Vec Eye = DrawnTo(Air - OffFrom);
+			// 3. and slowly round the fires, once they are all down
+			if (Air - OffFrom >= OffFor && Falling == 0 && LastBurst >= 0.0)
+			{
+				Turned += BurnTurn * Rad * Dt * Smooth((Air - LastBurst) / 3.0);
+				const AirShow::Vec From = End - Struck;
+				const double C = std::cos(Turned), S = std::sin(Turned);
+				Eye = Struck + AirShow::Vec(From.X * C - From.Y * S, From.X * S + From.Y * C, From.Z);
+			}
+			FallEye = Eye;
+		}
+		// The look: on the stick, the town coming in under it; as the eye draws off, on where they strike; on the bursts; on
+		// the fires and the foot of their smoke.
+		const double Drawn = OffFrom >= 0.0 ? Smooth((Air - OffFrom) / OffFor) : 0.0;
+		AirShow::Vec Want = Struck;
+		if (!Bursts.empty())
+		{
+			AirShow::Vec Sum;
+			const size_t From = Bursts.size() > 12 ? Bursts.size() - 12 : 0;
+			for (size_t K = From; K < Bursts.size(); ++K) Sum = Sum + Bursts[K];
+			Want = Struck * 0.65 + Sum * (0.35 / static_cast<double>(Bursts.size() - From));
+		}
+		else if (Falling > 0)
+		{
+			Want = Struck * 0.7 + Mid * 0.3;
+		}
+		if (BurnFrom >= 0.0) Want = Fires + AirShow::Vec(0.0, 0.0, 45.0);
+		if (OffFrom < 0.0)
+		{
+			LookNow = FallEye + DownIt(Last) * RideOffM;
+		}
+		else if (Drawn < 1.0 && Bursts.empty())
+		{
+			// (by directions, not places: the stick is a hundred metres off and the town two thousand. On its own stick as
+			// that goes on ahead, then on the whole of the box's between here and where they strike)
+			const AirShow::Vec ToStick = LastOf(Stick, 0.0, Last) ? DownIt(Last) : Behind * -1.0;
+			const AirShow::Vec ToTown = (Falling > 0 ? Struck * 0.7 + Mid * 0.3 : Struck) - FallEye;
+			const double Far = std::max(1.0, std::sqrt(ToTown.Dot(ToTown))), On = Smooth((Drawn - 0.3) / 0.7);
+			AirShow::Vec Way = ToStick * (1.0 - On) + ToTown * (On / Far);
+			Way = Way * (1.0 / std::max(1e-6, std::sqrt(Way.Dot(Way))));
+			// (never faster than RideTurn: a pan, not a whip)
+			const AirShow::Vec Was = Facing;
+			const double Turn = std::acos(std::clamp(Way.Dot(Was), -1.0, 1.0)), Most = RideTurn * Rad * Dt;
+			if (Turn > Most)
+			{
+				Way = Was + (Way - Was) * (Most / Turn);
+				Way = Way * (1.0 / std::max(1e-6, std::sqrt(Way.Dot(Way))));
+			}
+			LookNow = FallEye + Way * Far;
+		}
+		else
+		{
+			LookNow = LookNow + (Want - LookNow) * (1.0 - std::exp(-Dt / (BurnFrom >= 0.0 ? 2.5 : LookEase * 2.0)));
+		}
+		const AirShow::Vec Away = LookNow - FallEye;
+		const double Dist = std::sqrt(Away.Dot(Away));
+		Facing = Away * (1.0 / std::max(1e-6, Dist));
+		double LensWant = RideLens + (EndLens - RideLens) * Drawn;
+		if (BurnFrom >= 0.0) LensWant = std::clamp(2.0 * std::atan(0.5 * std::max(EndAcrossM, 2.6 * Wide) / std::max(1.0, Dist)) / Rad, 20.0, EndLens);
+		LensNow = OffFrom < 0.0 || BurnFrom < 0.0 ? LensWant : LensNow + (LensWant - LensNow) * (1.0 - std::exp(-Dt / 5.0));
+		Out.Stops = DeckOver > 0.0 ? RideStops * Smooth((DeckOver + RideOpenM - FallEye.Z) / std::max(1.0, DeckOver + RideOpenM - DeckBase)) : 0.0;
+		Out.What = Part::Fall;
+		Out.Lens = LensNow;
+		Out.Look = LookNow;
+		Out.Eye = FallEye;
+		Out.OverGround = 60.0;
+		Out.Plane = -1;
+	}
+
 	void BombEye::Fall(const AirShow::Show& Show, double Air)
 	{
+		if (bRide)
+		{
+			Ride(Show, Air);
+			return;
+		}
 		const std::vector<AirShow::PlaneOut>& Planes = Show.Planes();
 		std::map<int, int> GroupOf;
 		const AirShow::PlaneOut* L = nullptr;

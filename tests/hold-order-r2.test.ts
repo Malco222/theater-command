@@ -17,7 +17,7 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { addCorps, createGame } from '../src/campaign/game';
+import { addCorps, createGame, removeCorps } from '../src/campaign/game';
 import { orderMarch, planMarch } from '../src/campaign/marches';
 import { armyHolds, armyRound, armyStands, atFront, holdArmy, holdsLine, roundCount, settleStands, standArmy, wokenArmies } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -52,6 +52,8 @@ const deepRear = (g: Game): { reg: number; corps: number[] } => armyRound(g).fin
 function enemyBeside(g: Game, reg: number): { back: () => void } {
   const r = g.regions[g.regions[reg].nb.find((j) => g.regions[j].ctrl === ME)!];
   const was = r.ctrl;
+  // (With nobody of his side left in it: a town his own army still stood round would be no enemy next door, round.ts atFront.)
+  for (const u of [...r.units]) removeCorps(g, u);
   r.ctrl = FOE;
   return { back: () => { r.ctrl = was; } };
 }
@@ -301,7 +303,10 @@ describe('through the doorway, as the 3D game asks', () => {
     expect(TC.stands(rear.reg)).toEqual({ stands: 'none', holds: 'all' });
     const b = TC.hold(front.reg, true) as Held;
     expect(b.note).toBe('This army holds its line. It asks for no more orders until you give it one or take this back.');
-    expect(b.view.round.bright).toBe(all.bright - 1);
+    // (Find 10 of the campaign playtest of 24 December 2026: the bright count is of armies with something worth doing. No
+    // attack from France's line looks fair in September 1939, so it was 0 before the order; the round itself loses the army.)
+    expect(all.bright).toBe(0);
+    expect(b.view.round).toMatchObject({ bright: 0, all: all.all - 2 });
     // Pressed where it already holds, nothing is said.
     expect(TC.hold(front.reg, true)).toMatchObject({ changed: 0, holds: 'all', note: '' });
     // The order is in the save the 3D game writes.

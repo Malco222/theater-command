@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/LandField.h"
+#include "Battle/LandGrass.h"
 #include "Battle/LandHouse.h"
 
 #include <cmath>
@@ -311,6 +312,9 @@ namespace LandScape
 		/** How much of the field's gentle rises and dips (LandField's Rise, on trial "rollingground") the region's land takes:
 		 * 1 as farmland does, 0 where it lies level (a city's streets, flooded paddies). */
 		virtual double Rises() const { return 1.0; }
+		/** How high the long low hills on its skyline stand at first, metres (on trial, "farhills"): 0 none, its country flat to
+		 * the sky or with hills of its own. Twice this at the ring's end. */
+		virtual double FarHills() const { return 0.0; }
 		/** The land beyond the field (kilometres out under the haze), about MeanZ. */
 		virtual double Rolling(double X, double Y, double MeanZ) const;
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
@@ -407,6 +411,9 @@ namespace LandScape
 		virtual int DrawStep() const;
 		/** A clutter slot's mesh (Clut0..Clut5), built here. */
 		virtual void ClutterMesh(int Slot, LandField::BaseMesh& M) const { (void)Slot; (void)M; }
+		/** What a clutter slot grows, on trial ("thickgrass"): where it is grass or corn, LandGrass grows its mesh anew as
+		 * slabs of the field, as tall and of the same colours. None keeps the mesh above. */
+		virtual LandGrass::Slab SlabOf(int Slot) const { (void)Slot; return LandGrass::Slab::None; }
 		/** A clutter base of the frame's own (Tuft to Rosette) that this region never lays, made one of the region's here
 		 * (its mesh as ClutterMesh makes them; its things laid by Dress setting Placed::Kind to it): true where it is. The
 		 * jungle's plumed kunai on trial in Poppies' slot. */

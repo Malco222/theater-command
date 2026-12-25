@@ -3,6 +3,7 @@
 #include "Battle/LandTags.h"
 #include "CoreMinimal.h"
 #include "Battle/LandFieldMap.h"
+#include "Battle/LandHudWords.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -79,6 +80,9 @@ private:
 	};
 	mutable TArray<FButton> Buttons;
 	mutable double LastTopShare = 0.0;
+	/** The day in numbers on the after card (release 2, the row "clearhud"), read once as the card comes up. */
+	mutable LandHudWords::Day Today;
+	mutable bool bDayRead = false;
 	/** (Camera specials, release 2) The earned name carded on the picture (the pose's Card, a block id; -1 none) and the
 	 * real second it came up, for its fade. */
 	mutable int32 CardUp = -1;
@@ -95,6 +99,10 @@ private:
 	bool bTagRoom = false;
 	mutable LandTags::Layout Tags;
 	mutable double TagsAt = -1.0;
+	/** The real second his names were first laid since his screen came up (-1 while it is away). */
+	mutable double TagsFrom = -1.0;
+	/** Where his pointer was last painted, and the real second it last moved: its words go when it is left lying. */
+	mutable double PointerWasX = -1.0, PointerWasY = -1.0, PointerMoved = 0.0;
 	mutable TArray<FSlateRect> NewsBoxes;
 	/** The general's mouse button held (-1 none): his drags are his, not the camera's look aside. */
 	int32 GeneralHeld = -1;

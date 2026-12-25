@@ -1,0 +1,192 @@
+#pragma once
+
+#include "Battle/AirFeed.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+/**
+ * The plainer air battle screen's words (release 2, the row `flyClearHud`; Brian, 24 December 2026 12:37Z: "making sure
+ * the gameplay during the battles is easy and fun"), plain C++ (AirBattleScreen draws them), as Battle/LandHudWords is
+ * the land screen's: the one line that says what wins the raid, how it stands in one more, the chance in plain words,
+ * the dispatches gathered so that nine bombers lost in ten seconds are one line and not nine, and what each button does,
+ * for the pointer over it. Words only: nothing in the fight reads them. Tools/air_screen/hud_words.sh is their cloud test.
+ */
+namespace AirHudWords
+{
+	/** What the player has to do to win, one line in capitals. */
+	struct Aim
+	{
+		/** The task ("HIT BREMEN AND BRING THE BOMBERS HOME"). */
+		std::string Task;
+		/** The raid's countdown as the desk has it ("OVER THE TARGET IN 4:12"); empty where there is none. */
+		std::string Time;
+		/** The task and the countdown as the screen writes them, with the kit's dot between. */
+		std::string Line() const;
+	};
+
+	/** The player's aim: MyIndex 0 flies the raid, 1 meets it. bColumnTheirs: a raid on troops, and the column the enemy's. */
+	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine);
+
+	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
+	struct Standing
+	{
+		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; how the battle ended once it is over. */
+		std::string Word;
+		/** "Aircraft lost: yours 16, German 1 · the bombs are still to fall". */
+		std::string Why;
+		/** 1 ahead, -1 behind, 0 neither. */
+		int Way = 0;
+	};
+	/** Theirs: the enemy's country word. bToFall: the raid's bombs are still aboard. ShipsHit, ShipsSunk: of the fleet under
+	 * attack, as the battle shown has them. Won: the side the end names (0 the raid's, 1 the defence's, -1 not over).
+	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). */
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
+		bool bFalling = false);
+
+	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
+	std::string ChanceLine(double Card, double Now);
+
+	/** One dispatch, or several of a kind gathered into one line. */
+	struct Told
+	{
+		std::string What;
+		/** The latest's own words. */
+		std::string Text;
+		int Side = -1, Unit = -1;
+		bool bMine = false;
+		/** How many were said, of how many squadrons, and the parachutes counted in them. */
+		int Count = 1, Chutes = 0;
+		std::vector<int> Units;
+		/** Real seconds since the first and since the latest of them. */
+		double Since = 0.0, Age = 0.0;
+	};
+
+	/**
+	 * The dispatches gathered as they come: a loss, a straggler or a fire out joins the line of the same squadron's, and
+	 * news of a kind from another squadron of the same side the line of that kind, while that line is no older than
+	 * Together. In the header alone, so that the desk (Battle/AirDesk), which keeps one, needs no more than it did.
+	 */
+	class Feed
+	{
+	public:
+		/** Real seconds in which several are told as one, how long a line stays up whole, and how long it then fades. */
+		static constexpr double Together = 7.0, Stays = 10.0, Fades = 3.0;
+
+		static bool OneSquadrons(const std::string& What) { return What == "air:lost" || What == "air:straggle" || What == "air:fireout" || What == "air:limped"; }
+		static bool Gathers(const std::string& What)
+		{
+			return OneSquadrons(What) || What == "contact" || What == "air:scramble" || What == "air:split" || What == "air:climb" || What == "air:bounce" || What == "air:spent"
+				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk";
+		}
+		static int ChutesIn(const std::string& Text)
+		{
+			if (Text.find("one parachute") != std::string::npos) return 1;
+			const size_t At = Text.find(" parachutes");
+			if (At == std::string::npos) return 0;
+			size_t From = At;
+			while (From > 0 && Text[From - 1] >= '0' && Text[From - 1] <= '9') --From;
+			return From == At ? 0 : std::atoi(Text.substr(From, At - From).c_str());
+		}
+
+		void Say(const std::string& What, const std::string& Text, int Side, int Unit, bool bMine)
+		{
+			if (Text.empty()) return;
+			const int Out = What == "air:lost" ? ChutesIn(Text) : 0;
+			for (Told& Was : Kept)
+			{
+				if (Was.What != What || Was.Side != Side || Was.Since > Together) continue;
+				const bool bSame = Gathers(What) ? !OneSquadrons(What) || Was.Unit == Unit : Was.Text == Text;
+				if (!bSame) continue;
+				const bool bKnown = std::find(Was.Units.begin(), Was.Units.end(), Unit) != Was.Units.end();
+				// (the same squadron's same news again, "is in a fight", is no news)
+				if (Gathers(What) && !OneSquadrons(What) && What != "air:ship-sunk" && bKnown) return;
+				if (!Gathers(What)) return;
+				Was.Text = Text;
+				Was.Unit = Unit;
+				Was.Count += 1;
+				Was.Chutes += Out;
+				Was.Age = 0.0;
+				if (!bKnown) Was.Units.push_back(Unit);
+				return;
+			}
+			Told T;
+			T.What = What;
+			T.Text = Text;
+			T.Side = Side;
+			T.Unit = Unit;
+			T.bMine = bMine;
+			T.Chutes = Out;
+			T.Units.push_back(Unit);
+			Kept.push_back(T);
+			if (Kept.size() > 24) Kept.erase(Kept.begin());
+		}
+		/** Real seconds on; the lines that have faded go. */
+		void Step(double Real)
+		{
+			for (Told& T : Kept)
+			{
+				T.Since += Real;
+				T.Age += Real;
+			}
+			Kept.erase(std::remove_if(Kept.begin(), Kept.end(), [](const Told& T) { return T.Age >= Stays + Fades; }), Kept.end());
+		}
+		/** Oldest first. */
+		const std::vector<Told>& Lines() const { return Kept; }
+
+	private:
+		std::vector<Told> Kept;
+	};
+
+	/**
+	 * The raid turning from one side to the other, told once as it turns, for the bar over the field says that it moved and
+	 * not why (at Midway the raiders had lost 25 aircraft for 6 when the bombs on the carriers turned it whole). Way is
+	 * his side's: 1 ahead, -1 behind, 0 while nothing has been decided; it turns only once the rules' ratio is clear of
+	 * level, so that an even fight does not say it over and over. In the header alone, as Feed is.
+	 */
+	class Swing
+	{
+	public:
+		/** The view's ratio (1 level, over it the raid ahead), what the bombs did, all aircraft lost; empty: no news. */
+		std::string Read(double Ratio, double Worth, int Lost, int MyIndex)
+		{
+			const bool bByBombs = Worth > WorthWas + 0.5;
+			WorthWas = Worth;
+			const int Raid = Lost <= 0 && Worth <= 0.0 ? 0 : Ratio >= 1.15 ? 1 : Ratio <= 0.87 ? -1 : 0;
+			const int Now = MyIndex == 0 ? Raid : -Raid;
+			if (Now == 0 || Now == WayNow) return std::string();
+			const bool bNews = WayNow != 0;
+			WayNow = Now;
+			if (!bNews) return std::string();
+			if (bByBombs) return Now > 0 ? "The bombs have struck home: you are ahead now." : "The bombs have struck home: you are behind now.";
+			return Now > 0 ? "The losses have turned your way: you are ahead now." : "The losses have turned against you: you are behind now.";
+		}
+		int Way() const { return WayNow; }
+
+	private:
+		int WayNow = 0;
+		double WorthWas = 0.0;
+	};
+
+	/** A gathered line's words: one alone as the battle said it, several in one sentence of their own. Name: the squadron's
+	 * as its tag has it. */
+	std::string LineOf(const Told& T, const std::string& Name);
+	/** Whether a line gives way first where there are more than the screen has room for (stragglers, fires out). */
+	bool Small(const std::string& What);
+	/** The lines to show, oldest first, Most at the most: the small news goes first, then the oldest. */
+	std::vector<Told> Newest(const std::vector<Told>& All, size_t Most);
+
+	/** What the wide bar and the two thin ones at the top say, for the pointer over them. */
+	std::string BarSays(const AirFeed::Sky& Board);
+
+	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
+	std::string HintOf(const std::string& Action);
+
+	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
+	 * moved: it comes once the pointer rests on something, stays long enough to be read twice, and goes until it moves again.
+	 * (The Mac's film of 24 December: "303rd Bomb Group ... Click to watch it" stood over the picture for as long as the
+	 * mouse lay there, the whole battle long.) */
+	double HintShown(double Rested, size_t Letters);
+}

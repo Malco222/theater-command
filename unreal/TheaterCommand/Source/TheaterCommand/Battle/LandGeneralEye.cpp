@@ -190,12 +190,17 @@ namespace LandGeneralEye
 
 	double Eye::HillZoom() const
 	{
-		// (the zoom whose eye stands HillUp over the look-at at the hill view's tilt)
+		return ZoomFor(Set.HillUp, Set.HillTilt * Rad);
+	}
+
+	double Eye::ZoomFor(double Up, double Cap) const
+	{
+		// (the zoom whose eye stands Up over the look-at with the view tilting no steeper than Cap)
 		double Lo = 0.0, Hi = 1.0;
 		for (int K = 0; K < 40; ++K)
 		{
 			const double Mid = 0.5 * (Lo + Hi);
-			(UpAt(Mid, Set.HillTilt * Rad) < Set.HillUp ? Lo : Hi) = Mid;
+			(UpAt(Mid, Cap) < Up ? Lo : Hi) = Mid;
 		}
 		return 0.5 * (Lo + Hi);
 	}
@@ -291,6 +296,8 @@ namespace LandGeneralEye
 
 	void Eye::FlightLetGo(bool bPanned, bool bPlace, double ZoomIn, double ZoomLeast)
 	{
+		// (the opening shot taken by his hand: the rest of it at his own pace, not the crane's)
+		FlightPace = 1.0;
 		if (bPlace)
 		{
 			// (a critically damped spring wanted at X + swing / rate dies away to it with no overshoot)
@@ -358,6 +365,12 @@ namespace LandGeneralEye
 			KeepView(Number);
 			return;
 		}
+		FlightPace = 1.0;
+		FlyToView(Number);
+	}
+
+	void Eye::FlyToView(int Number)
+	{
 		const View& V = Views[Number];
 		WantX = V.X;
 		WantY = V.Y;
@@ -576,6 +589,32 @@ namespace LandGeneralEye
 		return true;
 	}
 
+	bool Eye::UnitAt(int Block, double Battle, double& OutX, double& OutY) const
+	{
+		return (PlaceOf && PlaceOf(Block, OutX, OutY)) || BlockAt(Block, Battle, OutX, OutY);
+	}
+
+	bool Eye::BlockGoing(int Block, double Battle, double Back, double& OutVx, double& OutVy) const
+	{
+		OutVx = OutVy = 0.0;
+		auto It = std::lower_bound(ByBlock.begin(), ByBlock.end(), Block, [](const std::pair<int, std::vector<int>>& P, int B) { return P.first < B; });
+		if (It == ByBlock.end() || It->first != Block || Back <= 0.0) return false;
+		int N = 0;
+		for (const int I : It->second)
+		{
+			const LandFeed::Track& Tr = Rec->Tracks[static_cast<size_t>(I)];
+			if (Tr.At.empty() || Tr.Start() > Battle - Back || (Tr.Fell >= 0.0 && Tr.Fell <= Battle) || (Tr.Out >= 0.0 && Tr.Out <= Battle)) continue;
+			const LandFeed::Spot P = LandFeed::SpotAt(Tr, Battle), Was = LandFeed::SpotAt(Tr, Battle - Back);
+			OutVx += P.X - Was.X;
+			OutVy += P.Y - Was.Y;
+			++N;
+		}
+		if (N == 0) return false;
+		OutVx /= N * Back;
+		OutVy /= N * Back;
+		return true;
+	}
+
 	void Eye::ClampWanted()
 	{
 		const double M = Set.Margin;
@@ -601,6 +640,8 @@ namespace LandGeneralEye
 		GoS = 1.0;
 		FollowPt = FollowPtLeft = PtWasId = -1;
 		PtVx = PtVy = PtWasX = PtWasY = 0.0;
+		UnitWas = -1;
+		UnitX = UnitY = UnitVx = UnitVy = UnitOffX = UnitOffY = BattleWas = 0.0;
 		bHillBack = bHillWasOwn = bHillSwing = false;
 		HillWasS = 1.0;
 		HillWasTl = 0.0;
@@ -651,6 +692,7 @@ namespace LandGeneralEye
 		for (View& V : Views) V = View();
 		AtView = FlyTo = -1;
 		bFlying = false;
+		FlightPace = 1.0;
 		for (int K = 0; K < HandKinds; ++K)
 		{
 			Quiet[K] = 1.0;
@@ -1425,6 +1467,28 @@ namespace LandGeneralEye
 				In.Tilt != 0.0 };
 			for (int K = 0; K < HandKinds; ++K) Quiet[K] = Moved[K] ? 0.0 : Quiet[K] + Dt;
 		}
+		if (In.bOpen)
+		{
+			// (the opening shot: the hill view over its place, flown to as a kept view is. HILL VIEW pressed again goes
+			// back to the zoom and the tilt he has now, as if his own press had brought it on)
+			const double ZoomWas = bTop ? TopWasS : WantS, TiltWas = bTop ? TopWasTl : WantTl;
+			const bool bOwnWas = bTop ? bTopWasOwn : bOwnTilt && !bToAuto;
+			View& V = Views[OpenSlot];
+			V = View();
+			V.bKept = true;
+			V.X = std::clamp(In.OpenAt.X, -Set.Margin, Rec->Ground.W + Set.Margin);
+			V.Y = std::clamp(In.OpenAt.Y, -Set.Margin, Rec->Ground.H + Set.Margin);
+			V.H = WrapNear(In.OpenHeading, H);
+			V.Hill = (In.OpenTilt > 0.0 ? std::clamp(In.OpenTilt, Set.LowTilt, 45.0) : Set.HillTilt) * Rad;
+			V.S = ZoomFor(In.OpenUp > 0.0 ? In.OpenUp : Set.HillUp, V.Hill);
+			FlightPace = std::clamp(Set.OpenPace, 0.1, 1.0);
+			FlyToView(OpenSlot);
+			bHillBack = true;
+			HillWasS = ZoomWas;
+			bHillWasOwn = bOwnWas;
+			HillWasTl = TiltWas;
+			for (int K = 0; K < HandKinds; ++K) bLeft[K] = bLeft[K] || Quiet[K] < Set.LeftStill;
+		}
 		if (In.KeepView >= 0) KeepView(In.KeepView);
 		if (In.CallView >= 0)
 		{
@@ -1466,7 +1530,7 @@ namespace LandGeneralEye
 				// the follow: the view will follow it, and the zoom's wish is held no nearer than FollowNearest
 				// further down this frame)
 				double CardX = 0.0, CardY = 0.0;
-				const bool bToUnit = In.GoBlock >= 0 && !bPanned && BlockAt(In.GoBlock, Battle, CardX, CardY);
+				const bool bToUnit = In.GoBlock >= 0 && !bPanned && UnitAt(In.GoBlock, Battle, CardX, CardY);
 				FlightLetGo(bPanned, !In.bGoTo && In.GoBlock < 0 && !bPointNew, In.Zoom * Set.ZoomStep, bToUnit || (bPointNew && !bPanned) ? Set.FollowNearest : 0.0);
 			}
 			AtView = FlyTo = -1;
@@ -1526,7 +1590,8 @@ namespace LandGeneralEye
 			// over the trees it must cross (FlyUp); the rest of the way down is the last of the flight, over its place.
 			// With a low look on, now or on the way, the flight climbs to where the eye stands as high over the look-at
 			// at the lower tilt)
-			const bool bOver = Far < 2.0 && Round < 2.0 * Rad;
+			// (the opening shot in one move: from high over the field down to the hill view, over everything all the way)
+			const bool bOver = (Far < 2.0 && Round < 2.0 * Rad) || (FlyTo == OpenSlot && S >= V.S - 0.03);
 			const double Cross = std::max(V.Hill, Set.HillTilt * Rad);
 			WantHill = bOver ? V.Hill : Cross;
 			const double FlyAt = FlyZoom(std::min(Hill, Cross));
@@ -1537,6 +1602,7 @@ namespace LandGeneralEye
 				WantY = V.Y;
 				WantH = V.H;
 				WantS = V.S;
+				if (Far >= 1.0) bGliding = true;
 			}
 			else if (S >= FlyAt - 0.03)
 			{
@@ -1584,13 +1650,55 @@ namespace LandGeneralEye
 		if (Follow >= 0)
 		{
 			double Bx = 0.0, By = 0.0;
-			if (BlockAt(Follow, Battle, Bx, By))
+			const bool bPlaced = PlaceOf && PlaceOf(Follow, Bx, By);
+			if (bPlaced || BlockAt(Follow, Battle, Bx, By))
 			{
 				WantX = Bx;
 				WantY = By;
+				if (Set.bUnitLead)
+				{
+					// (led as a point is, below; its speed read off the battle, of those of it still there, and turned to
+					// real seconds by the clock's pace. The clock held, the lead dies away and the view stands over it)
+					if (UnitWas != Follow) UnitVx = UnitVy = UnitOffX = UnitOffY = 0.0;
+					const double K = Set.PointLearn > 0.0 ? 1.0 - std::exp(-Dt / Set.PointLearn) : 1.0;
+					if (bPlaced)
+					{
+						// (its place on his screen does not leap when one of it is lost: how fast it goes is how far it
+						// went since the last frame, a leap no unit makes left out, as with a point)
+						const double Vx = UnitWas == Follow && Dt > 1e-6 ? (Bx - UnitX) / Dt : 0.0, Vy = UnitWas == Follow && Dt > 1e-6 ? (By - UnitY) / Dt : 0.0;
+						if (std::hypot(Vx, Vy) <= Set.PointLeap)
+						{
+							UnitVx += (Vx - UnitVx) * K;
+							UnitVy += (Vy - UnitVy) * K;
+						}
+						UnitOffX = UnitOffY = 0.0;
+					}
+					else
+					{
+						double Gx = 0.0, Gy = 0.0;
+						const double Pace = UnitWas == Follow && Dt > 1e-6 ? std::clamp((Battle - BattleWas) / Dt, 0.0, 12.0) : 0.0;
+						if (Pace > 0.0) BlockGoing(Follow, Battle, 0.5, Gx, Gy);
+						if (UnitWas == Follow)
+						{
+							// (where its middle is not where its going would have it, one of it was lost: that leap taken in slowly)
+							const double Bled = std::exp(-1.5 * Dt);
+							UnitOffX = (UnitOffX + UnitX + Gx * Pace * Dt - Bx) * Bled;
+							UnitOffY = (UnitOffY + UnitY + Gy * Pace * Dt - By) * Bled;
+						}
+						UnitVx += (Gx * Pace - UnitVx) * K;
+						UnitVy += (Gy * Pace - UnitVy) * K;
+					}
+					UnitX = Bx;
+					UnitY = By;
+					const double Lead = 2.0 / (bGliding ? Set.Glide : Set.Ease);
+					WantX += UnitOffX + UnitVx * Lead;
+					WantY += UnitOffY + UnitVy * Lead;
+				}
 			}
 			else Follow = -1;
 		}
+		UnitWas = Follow;
+		BattleWas = Battle;
 		if (FollowPt >= 0)
 		{
 			// (the point's own speed over the ground by real seconds, learnt over PointLearn, and led by: the look-at's
@@ -1660,7 +1768,7 @@ namespace LandGeneralEye
 		}
 		else
 		{
-			const double Rate = bGliding ? Set.Glide : Set.Ease;
+			const double Rate = bGliding ? Set.Glide * FlightPace : Set.Ease;
 			WantH = WrapNear(WantH, H);
 			if (bBrake)
 			{
@@ -1712,7 +1820,7 @@ namespace LandGeneralEye
 				// (flying to a kept view, the turn held too: a call may ask half a turn about the look-at at once; and
 				// the zoom and the tilt a little slower than by his own hand, as all three may swing together)
 				// (and the hill view's press as a flight: the zoom, the low look and, back to a top view, his tilt)
-				const double Fly = bFlying || bHillSwing ? Set.FlySlower : 1.0;
+				const double Fly = bFlying || bHillSwing ? Set.FlySlower * FlightPace : 1.0;
 				// (With the scene's switch, the zoom is stopped short wherever it is wanted, not at its range's end alone.
 				// Wanted a hair under the end, a top view's zoom, a kept view's, or a flight's over a low look too
 				// flat to lift the eye, found by halving, it came in a frame's travel late as before, ran into the end
@@ -1721,7 +1829,7 @@ namespace LandGeneralEye
 				// his next notch pulls back nearer cannot carry it into the end either.)
 				const bool bZoomEnd = Set.bStopShort;
 				const double SwingHWas = SwingH;
-				if (bFlying) Held(H, SwingH, WantH, Set.TurnEase, Set.TurnFastest * Rad, Set.TurnPush * Rad);
+				if (bFlying) Held(H, SwingH, WantH, Set.TurnEase, Set.TurnFastest * Rad * FlightPace, Set.TurnPush * Rad * FlightPace);
 				else
 				{
 					Spring(H, SwingH, WantH, Set.TurnEase, Dt);
@@ -1891,7 +1999,11 @@ namespace LandGeneralEye
 				Hill = std::min(Set.LowTilt * Rad, WantHill);
 				SwingHill = 0.0;
 			}
-			if (bGliding && std::hypot(WantX - Tx, WantY - Ty) < 1.0 && std::hypot(SwingX, SwingY) < 1.0) bGliding = false;
+			// (gliding to a unit it leads, the view is there once it rides over the unit at the unit's own speed: one on the
+			// move was never come up with, and the glide's slow spring trailed it for as long as it drove)
+			const bool bLed = Set.bUnitLead && Follow >= 0;
+			const double RideX = bLed ? UnitVx : 0.0, RideY = bLed ? UnitVy : 0.0, Ahead = 2.0 / Set.Glide;
+			if (bGliding && std::hypot(WantX - RideX * Ahead - Tx, WantY - RideY * Ahead - Ty) < 1.0 && std::hypot(SwingX - RideX, SwingY - RideY) < 1.0) bGliding = false;
 		}
 		if (Follow >= 0 && !bGliding && !In.bFollow) Follow = -1;
 		H = WrapNear(H, 0.0);
@@ -1983,6 +2095,7 @@ namespace LandGeneralEye
 		{
 			bFlying = false;
 			FlyTo = -1;
+			FlightPace = 1.0;
 			bCallToAuto = false;
 		}
 		// (carried off the kept view by a unit it follows, by a glide begun before it was kept, or stopped short of it
@@ -2037,5 +2150,101 @@ namespace LandGeneralEye
 			Out[K] = Over > 1e-12 ? Vec(P.Eye.X + D.X / Over * Off, P.Eye.Y + D.Y / Over * Off, Level) : Vec(P.Eye.X, P.Eye.Y, Level);
 		}
 		return true;
+	}
+
+	OpenShot FindOpening(const std::vector<OpenUnit>& Mine, double Facing, double FieldW, double FieldH, const LandEye::World& World, const Settings& Set)
+	{
+		OpenShot Best;
+		if (Mine.empty() || !World.Height) return Best;
+		const double HalfWide = 34.0 * Rad;
+		// (how much of a line of sight is open: 1 to its end, less where a thing stands across it nearer. Nothing the scene
+		// draws stands over Tallest, so only its last part is asked)
+		auto OpenTo = [&World, &Set](const Vec& Eye, const Vec& At) {
+			if (!World.Solid) return true;
+			const Vec Way = At - Eye;
+			const double Long = Way.Length();
+			if (Long < 1.0) return true;
+			const double From = Eye.Z - At.Z > 1.0 ? std::clamp(1.0 - Set.Tallest / (Eye.Z - At.Z), 0.0, 1.0) * Long : 0.0;
+			for (double D = std::max(From, 2.0); D < Long - 6.0; D += 4.0)
+				if (World.Solid(Eye + Way * (D / Long), -1) == 2) return false;
+			return true;
+		};
+		double Most = -1e9;
+		// (how far up toward the enemy a unit stands: the share of his others that stand no further up than it, so an
+		// outpost far out in front does not make the rest of his line the rear)
+		auto Up = [Facing](const OpenUnit& U) { return U.X * std::sin(Facing) + U.Y * std::cos(Facing); };
+		std::vector<double> Front(Mine.size(), 1.0);
+		for (size_t K = 0; K < Mine.size() && Mine.size() > 1; ++K)
+		{
+			int Behind = 0;
+			for (size_t J = 0; J < Mine.size(); ++J) Behind += J != K && Up(Mine[J]) <= Up(Mine[K]) + 25.0 ? 1 : 0;
+			Front[K] = static_cast<double>(Behind) / static_cast<double>(Mine.size() - 1);
+		}
+		const Vec Abreast(std::cos(Facing), -std::sin(Facing), 0.0);
+		// (three heights: the hill view's own, and one and two steps up from it, each looking a little further down)
+		struct Height { double Up, Tilt, Cost; };
+		for (const Height& Hi : { Height{ Set.HillUp, Set.HillTilt, 0.0 }, Height{ Set.HillUp * 1.4, Set.HillTilt + 4.0, 0.25 }, Height{ Set.HillUp * 1.9, Set.HillTilt + 9.0, 0.6 } })
+		for (const OpenUnit& U : Mine)
+			for (int Side = -3; Side <= 3; ++Side)
+			{
+				// (the eye stands so far behind its look-at; a unit stands across the lower third of the picture where it is
+				// seen some twelve degrees under the middle)
+				const double Behind = Hi.Up / std::tan(Hi.Tilt * Rad), ToUnit = Hi.Up / std::tan((Hi.Tilt + 12.0) * Rad);
+				const double Heading = Facing + Side * 12.0 * Rad;
+				const Vec Fwd(std::sin(Heading), std::cos(Heading), 0.0), Right(Fwd.Y, -Fwd.X, 0.0);
+				const Vec LookAt(U.X + Fwd.X * (Behind - ToUnit), U.Y + Fwd.Y * (Behind - ToUnit), 0.0);
+				if (LookAt.X < -Set.Margin || LookAt.Y < -Set.Margin || LookAt.X > FieldW + Set.Margin || LookAt.Y > FieldH + Set.Margin) continue;
+				Vec Eye(LookAt.X - Fwd.X * Behind, LookAt.Y - Fwd.Y * Behind, 0.0);
+				Eye.Z = World.Height(LookAt.X, LookAt.Y) + Hi.Up;
+				// (a hill behind his line higher than the eye would stand: another picture)
+				if (Eye.Z - World.Height(Eye.X, Eye.Y) < 0.6 * Hi.Up) continue;
+				double Worth = 0.0;
+				int Units = 0;
+				for (size_t J = 0; J < Mine.size(); ++J)
+				{
+					const OpenUnit& O = Mine[J];
+					// (five places along its front, each in the picture or not: near him they tell most, and one far off still
+					// gives the picture its depth. His foremost tell more than his guns and lorries behind)
+					double Shown = 0.0;
+					int Clear = 0;
+					for (int K = -2; K <= 2; ++K)
+					{
+						const double Px = O.X + Abreast.X * O.Wide * 0.2 * K, Py = O.Y + Abreast.Y * O.Wide * 0.2 * K;
+						const double Dx = Px - Eye.X, Dy = Py - Eye.Y, On = Dx * Fwd.X + Dy * Fwd.Y, Off = Dx * Right.X + Dy * Right.Y;
+						if (On < 1.3 * Hi.Up || On > 700.0 || std::abs(std::atan2(Off, On)) > HalfWide) continue;
+						if (!OpenTo(Eye, Vec(Px, Py, World.Height(Px, Py) + 1.2))) continue;
+						Shown += On < 200.0 ? 1.0 : 200.0 / On;
+						++Clear;
+					}
+					Worth += O.Worth * 0.2 * Shown * (0.4 + 0.6 * Front[J]);
+					Units += Clear >= 2 ? 1 : 0;
+				}
+				if (Units == 0) continue;
+				// (the ground ahead: how many of eighteen places 300 to 900 m on are to be seen)
+				int Seen = 0, Asked = 0;
+				for (const double On : { 300.0, 600.0, 900.0 })
+					for (int K = -5; K <= 5; K += 2)
+					{
+						const double Off = On * std::tan(HalfWide * 0.18 * K);
+						const double X = Eye.X + Fwd.X * On + Right.X * Off, Y = Eye.Y + Fwd.Y * On + Right.Y * Off;
+						if (X < 0.0 || Y < 0.0 || X > FieldW || Y > FieldH) continue;
+						++Asked;
+						Seen += OpenTo(Eye, Vec(X, Y, World.Height(X, Y) + 2.0)) ? 1 : 0;
+					}
+				const double Ahead = Asked > 0 ? static_cast<double>(Seen) / Asked : 0.0;
+				const double Score = Worth * (0.5 + 0.5 * Ahead) + 1.0 * Ahead + 0.35 * std::min(Units, 3) - 0.12 * std::abs(Side) - Hi.Cost;
+				if (Score > Most)
+				{
+					Most = Score;
+					Best.bFound = true;
+					Best.LookAt = LookAt;
+					Best.Heading = Heading;
+					Best.Up = Hi.Up;
+					Best.Tilt = Hi.Tilt;
+					Best.Units = Units;
+					Best.Ahead = Ahead;
+				}
+			}
+		return Best;
 	}
 }

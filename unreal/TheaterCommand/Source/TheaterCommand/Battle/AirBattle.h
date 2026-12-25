@@ -27,9 +27,9 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
-namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
+namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Ship; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
-namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
+namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
@@ -39,6 +39,7 @@ class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
 struct FAirHomeMade;
+struct FAirTownMade;
 class UTexture2D;
 
 /**
@@ -173,6 +174,30 @@ public:
 	void SetSpeed(double Speed);
 	/** The question standing answered: yes (HAND IT OVER, BREAK OFF ALL) or no (KEEP FIGHTING, Esc). */
 	void Answer(bool bYes);
+
+	// ---- What the plainer screen asks besides (release 2, the row "flyClearHud"; Battle/AirBattleHud.cpp). With the row
+	// off none of it is called. ----
+	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
+	static bool ClearHudOn();
+	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
+	 * hand); one of the enemy's is watched, never taken. */
+	void TakeSquadron(int32 Id, bool bAdd);
+	/** The hand emptied (Esc). */
+	void LetGoOfHand();
+	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */
+	void RideSquadron(int32 Id);
+	/** LOCK ON: flying with the leader of the squadron in hand (else the one followed or ridden, else his first); again,
+	 * let go. Needs the row flyLockOn. */
+	void LockSquadron();
+	/** The words under a pointer that rests on a ship: what she is, and that a click stays with her (none: no ship there, or
+	 * the camera is not free to go to her). */
+	FString ShipHint(const FVector2D& Pixel) const;
+	/** A right click on the map of the sky: attack the enemy's squadron Target, or patrol at the board's place. */
+	void OrderOnBoard(double X, double Y, int32 Target);
+	/** Where the eye is over the board (metres) and which way it looks (degrees, 0 north, clockwise). */
+	bool EyeOnBoard(double& OutX, double& OutY, double& OutHeading) const;
+	/** A line said in the orders' own place, as "That order cannot be given now." is. */
+	void Tell(const FString& Words);
 
 private:
 	TSharedPtr<FAirBattleState> State;
@@ -733,7 +758,7 @@ private:
 	TArray<TObjectPtr<UStaticMesh>> HullInkMeshes;
 	TArray<FString> HullNames;
 	bool bHullTried = false;
-	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the pool's threads (HullPaint). */
+	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the painters' threads (HullPaint). */
 	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullLayings;
 	/** What each of her wears of her own, by her key, laid the first time she comes near and kept for the battle. */
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
@@ -771,6 +796,7 @@ private:
 	TArray<TObjectPtr<UStaticMesh>> HullSootMeshes;
 	TMap<int32, TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>> HullSoots;
 	TArray<FVector> HullHearts; // (by the parts in one piece, a bit each)
+	TSharedPtr<AirHull::FTearing, ESPMode::ThreadSafe> HullTearing; // (her cutting under way, from the opening until the meshes are made)
 	uint64 HullSootFrame = 0;
 	/** A wing, her tail or her fuselage falling by itself, drawn in the place of a wreck's piece (AirShow::Thing): what
 	 * hangs on Root, how she stood as it parted, where its weight is on her and how far that was from the piece's own place.
@@ -846,7 +872,7 @@ private:
 	float PaintRoughness = 0.9f;
 	float PaintSpecular = 0.15f;
 	/** The ground's pictures under a battle with no stage (Battle/AirLand: fields, woods, villages, rivers, the town),
-	 * painted on the pool's threads as the battle opens and laid over the plain sheets when done (LayLand). */
+	 * painted on the painters' threads (Battle/AirBands.h) as the battle opens and laid over the plain sheets when done (LayLand). */
 	TSharedPtr<FAirLandMade, ESPMode::ThreadSafe> LandMade;
 	TFuture<void> LandPainting;
 	double LandAsked = 0.0;
@@ -854,7 +880,7 @@ private:
 	TArray<TObjectPtr<UTexture2D>> LandPictures;
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> LandInks;
-	/** The home field under the opening's take-off (AirBattleHome.cpp): painted and built on the pool's threads, laid a
+	/** The home field under the opening's take-off (AirBattleHome.cpp): painted and built on the painters' threads, laid a
 	 * piece a frame (the next one's number; -1 all laid), shown with its shot, done with for the battle. */
 	TSharedPtr<FAirHomeMade, ESPMode::ThreadSafe> HomeMade;
 	TFuture<void> HomePainting;
@@ -871,6 +897,14 @@ private:
 	TObjectPtr<UProceduralMeshComponent> HomeWheels;
 	/** The near picture's texels as laid, kept for the craters. */
 	TArray<FColor> LandNear;
+	/** (Release 2, the row "flySharpTown", AirBattleTown.cpp) The target's own quarter painted four times as fine, 2 m a
+	 * point, once the country is laid; laid just over it, and its fires burn house by house on it. Off, none of it is made. */
+	TSharedPtr<FAirTownMade, ESPMode::ThreadSafe> TownMade;
+	TFuture<void> TownPainting;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TownPicture;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> TownInk;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
 	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
@@ -1196,7 +1230,7 @@ private:
 	bool Open(const FString& Why);
 	void Raise();
 	void LayGround();
-	/** The ground's pictures begun on the pool's threads (LayGround, no stage). */
+	/** The ground's pictures begun on the painters' threads (LayGround, no stage). */
 	void PaintLand();
 	/** The pictures, painted, laid as sheets over the plain ones: the finest round the aim, each coarser one round that,
 	 * the plain colour of the far picture's edge out to the sea sheet's rim. */
@@ -1367,6 +1401,9 @@ private:
 	 * no stage the sun of its place and month at half past noon (AirLand::SunAt; place.lat); with neither, mid-morning
 	 * from the south-east. */
 	FVector TowardSun() const;
+	/** Which way the flat country's sheets face for their light (AirGroundLight, AIR-SCENE.md item 168): up, or by day leaning
+	 * toward a low sun, so that a winter noon's ground is not near black. "-TheaterAirOldGroundLight" leaves them flat. */
+	FVector LandNormal() const;
 	void Feed();
 	void Draw(double Real);
 	void Play(double Real);
@@ -1415,8 +1452,14 @@ private:
 	int32 TagBoxUnder(const FVector2D& Pixel) const;
 	/** The aircraft drawn under the pixel, flying and shown (AirDesk::PlaneAt on each one's spot): its key, -1 none. */
 	int32 PlaneUnder(const FVector2D& Pixel) const;
-	/** The row "flyLockOn": the eye on a boom about aircraft Key (FreeEye), its label made; a second aircraft is a skip. */
+	/** (AIR-SCENE.md item 158) The ship under the pixel, by her lock's key (AirShipStay::KeyOf), -1 none. */
+	int32 ShipUnder(const FVector2D& Pixel) const;
+	/** The row "flyLockOn": the eye on a boom about aircraft Key (FreeEye), its label made; a second aircraft is a skip.
+	 * A ship's key: the eye goes to her and round her (AimShip). */
 	void LockOn(int32 Key);
+	/** AimLock's for a ship: her frame, and the first look at her (heading, height and distance: AirShipStay::ViewOf). */
+	bool AimShip(double Real);
+	void WantShip(const AirShow::Ship& Her);
 	/** Let go of the aircraft flown with: the eye glides back into the strategy view (LockGlide), on its squadron with
 	 * the follow's row on. Why, for the log. */
 	void LockLetGo(const TCHAR* Why);
@@ -1436,6 +1479,13 @@ private:
 	/** The camera's buttons: "unlock" (Esc, flying with an aircraft), "unwatch" (Esc, following a squadron). */
 	void CameraPress(const FString& Button);
 	FString ModelFor(const FString& Model, const FString& Nation, bool bFighter) const;
+	/** The name of the file such a model is drawn from, whether or not there is one. */
+	FString FileFor(const FString& Model) const;
+	/** Whether the row "flyMustangMetal"'s Mustang stands this month: her bare metal file read, and its scheme begun. */
+	bool BareStands() const;
+	/** Every model file WarmShapes will ask for, read at once on other threads from the moment the battle opens
+	 * (FMiniatureMesh::ReadTogether; AIR-SCENE.md item 166). Off: -TheaterAirReadLate, each as it is first asked for. */
+	void ReadModels();
 	/** The Battle rules card's "Finer B-17" (rule "b17Fine"), read once as a battle begins into its state's B17FineOn and
 	 * the flight core's AirShow::SetFineB17; off when the file is not in the build. */
 	void B17FineRead();
@@ -1487,6 +1537,10 @@ private:
 	 * to whatever its distance, as something of it has gone; those parts taken off her (HullFly); the soot behind her dead
 	 * engines; a wreck's piece drawn as her own wing, tail or fuselage (false: not one of hers, drawn as any other); one
 	 * such taken down, and those no longer told of. */
+	/** Whether a B-17 is among the aircraft this battle is known to fly, and she is the new one; has her cut and filled on a
+	 * thread of its own (AirHull::TearAside), as the battle opens; and the meshes made of it, waiting for it where need be. */
+	bool HullFlies() const;
+	void HullTearBegin();
 	void HullTearReady();
 	bool HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const;
 	void HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const FVector& Middle, int32 Key, int32 Gone);
@@ -1531,7 +1585,7 @@ private:
 	void SkinTick();
 	bool SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
-	/** (item 138) Her own number begun on the pool's threads, as Want asks; asked for ahead of need, as HullAhead does; and the
+	/** (item 138) Her own number begun on the painters' threads, as Want asks; asked for ahead of need, as HullAhead does; and the
 	 * inks and the body its mesh is made with (false: hers are not made yet). */
 	void SkinNumber(int32 Key, const FHullWant& Want);
 	void SkinAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away);
@@ -1573,6 +1627,8 @@ private:
 	 * strategy camera (AirDesk::BombEye, in the state): the eye set where it says, true; false where it says nothing or
 	 * the camera is his (given up for the battle). Called in AimEye before the strategy camera. */
 	bool BombEyeAim(double Real);
+	/** The lens opened Stops more than the battle's own, as the bombs ridden down go under a deck; 0: as it was. */
+	void Iris(double Stops);
 	/** (Release 2, the row "flyCityBurns", AirBattleCity.cpp) The fires a raid's bombs light: the row read as the battle
 	 * opens; each bomb that lands; each frame, the fires whose moment has come; and the last look back at them, watched
 	 * each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
@@ -1580,6 +1636,28 @@ private:
 	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
 	void CityFires(double Now);
 	void CityLook(double Real, bool bRunning);
+	/** (Release 2, the row "flySharpTown", AirBattleTown.cpp) Each frame until it is laid: the target's quarter asked for
+	 * once the country lies and the take-off's field is done with, painted on the painters' threads, and laid. */
+	void TownStep();
+	/** Whether it lies there, its points kept. */
+	bool TownLies() const;
+	/** The ink it is worn in: the ground's, and its fourth byte a light of its own; the plain ground's without M_AirTown. */
+	UMaterialInstanceDynamic* TownInkOf(UTexture2D* Picture);
+	/** The points of it that changed, sent with their smaller copies. */
+	void TownSend(const int Box[4]);
+	/** ScarLand's crater on it. */
+	void TownScar(double X, double Y, double Kilograms);
+	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
+	bool CityPicture() const;
+	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
+	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim; what the clock says while it is on;
+	 * the torpedoes' tracks on the sea; and the side of a ship a torpedo struck her on (+1 or -1 as AAirStage::Hit's Side;
+	 * 0: not known, or another strike, or the row off). */
+	void ShipFilmRead();
+	void ShipLook(double Real, bool bRunning);
+	const char* ShipFilmTag() const;
+	void ShipTracks();
+	double ShipStruckSide(int32 Ship, const FString& Strike) const;
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

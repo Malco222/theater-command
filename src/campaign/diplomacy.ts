@@ -33,6 +33,8 @@ import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 import { armMonth } from './armclock';
 import { parleyMonth, truceBars, truceMonth } from './parley';
 import { takenMonth } from './takenheld';
+import { annexGains, annexGone, annexHeld, annexLapsed, annexNews, annexRefused, whyNotAnnex } from './annexasks';
+import { leaderOf, noScript } from './noscript';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -242,8 +244,8 @@ export const freeCourt = (g: Game, by: string, target: string): boolean => {
  */
 function americasMonth(g: Game): void {
   if (!americasOpen(g)) return;
-  const axis = [DIPLOMACY.leaders.axis, ...majorsOf(g)].map((id) => g.nations[id]).find((n) => n?.alive && bloc(n) === 'axis' && n.id !== g.human);
-  if (axis && !(g.human && g.nations[g.human] && bloc(g.nations[g.human]) === 'axis' && g.human === DIPLOMACY.leaders.axis)) {
+  const axis = [leaderOf(g, 'axis', DIPLOMACY.leaders), ...majorsOf(g)].map((id) => g.nations[id]).find((n) => n?.alive && bloc(n) === 'axis' && n.id !== g.human);
+  if (axis && !(g.human && g.nations[g.human] && bloc(g.nations[g.human]) === 'axis' && g.human === leaderOf(g, 'axis', DIPLOMACY.leaders))) {
     let best: Nation | null = null, top = 0;
     for (const id of AMERICAS!.of) {
       const T = g.nations[id];
@@ -425,7 +427,7 @@ function wouldStand(g: Game, n: Nation, opinion: number): Align {
   if (s !== 0 && opinion * s < DIPLOMACY.backAt) return 'independent';
   if (s !== 0 && opinion * s >= DIPLOMACY.joinAt) {
     const b = s > 0 ? 'axis' : 'allies';
-    const leader = g.nations[DIPLOMACY.leaders[b]];
+    const leader = g.nations[leaderOf(g, b, DIPLOMACY.leaders)];
     if (leader?.alive && bloc(leader) === b) return TRACK[3 * s + 3];
   }
   return n.align;
@@ -578,7 +580,7 @@ function settle(g: Game, n: Nation): void {
 
 /** Full membership needs the bloc's leader to still be standing. */
 function joinBloc(g: Game, n: Nation, b: 'allies' | 'axis'): boolean {
-  const leader = g.nations[DIPLOMACY.leaders[b]];
+  const leader = g.nations[leaderOf(g, b, DIPLOMACY.leaders)];
   if (!leader?.alive || bloc(leader) !== b || bloc(n) || n.atWar.length) return false;
   setAlign(g, n, 3 * sideOf(b));
   n.opinion = n.home = 100 * sideOf(b);
@@ -722,6 +724,10 @@ export function transfer(g: Game, r: Region, to: string): void {
 }
 
 function fire(g: Game, e0: DiploEvent): boolean {
+  // (The campaign playtest of 24 December 2026, second look, find 6: Estonia, Latvia, Lithuania, Bessarabia and Bukovina
+  // became a Soviet player's by date, unasked.) Land for the player is his cabinet's question now, never an event's gift
+  // (annexasks.ts): it fires only once he has said yes. Nothing with its switch off, nor for a computer country.
+  if (annexHeld(g, e0)) return false;
   // (The words that fit the day, where the event has more than one telling.)
   // (And where America's patience brought the entry, the words say so: no Pearl Harbor that was never struck.)
   const entry = e0.roused !== undefined && (!!e0.enter?.nations.includes(e0.roused) || !!e0.wake?.nations.includes(e0.roused));
@@ -976,11 +982,34 @@ function fire(g: Game, e0: DiploEvent): boolean {
  * True before an event's day. Its day is its date ('from'), or, for an event that carries 'roused' where America's
  * patience reads (roused.ts), the day that patience is used up, whatever the calendar says.
  */
-const early = (g: Game, e: DiploEvent): boolean => { const due = rousedDue(g, e.roused); return due === null ? g.turn < e.from : !due; };
+// (Anything goes has no script, noscript.ts: history's events have no day there, and none of them comes.)
+const early = (g: Game, e: DiploEvent): boolean => { if (noScript(g)) return true; const due = rousedDue(g, e.roused); return due === null ? g.turn < e.from : !due; };
 
 /** Runs at the start of every month: opinion drifts, neutrals move along the track, and history's events are checked. */
 /** Carries out one of history's events now, whatever the calendar says: for the tests of what an event does. */
 export const fireEvent = (g: Game, id: string): boolean => { const e = DIPLOMACY.events.find((x) => x.id === id); return !!e && fire(g, e); };
+
+/**
+ * The player answers his cabinet's question about land a dated event would give him (annexasks.ts). Yes: the event
+ * happens now, exactly as the data has it, and only its news is his own. No: it never happens in this war. Returns the
+ * line of news, or null where the question is closed.
+ */
+export function answerAnnex(g: Game, id: string, yes: boolean, up: boolean): string | null {
+  const e = DIPLOMACY.events.find((x) => x.id === id);
+  if (!e || whyNotAnnex(g, id, up) !== null) return null;
+  const from = annexGains(g, e);
+  if (!yes) {
+    g.flags[`annexask:no:${id}`] = g.turn;
+    headline(g, 'event', annexRefused(from), g.human ?? undefined);
+    return annexRefused(from);
+  }
+  const text = annexNews(from);
+  g.flags[`annexask:yes:${id}`] = g.turn;
+  if (!fire(g, { ...e, text, says: undefined, band: undefined, past: undefined })) { delete g.flags[`annexask:yes:${id}`]; return null; }
+  g.flags[`event:${id}`] = g.turn;
+  if (e.then) thenRead(g, e, g.flags.open === 1);
+  return text;
+}
 
 export function monthlyDiplomacy(g: Game): void {
   // The last act of the grand campaign: no alliances, no courting, no treaties, and history's calendar is closed.
@@ -1022,6 +1051,8 @@ export function monthlyDiplomacy(g: Game): void {
   // In free play history's calendar only says when an event may first happen: if its conditions come true later
   // than they did, it happens later.
   const open = g.flags.open === 1;
+  // (Release 2, annexasks.ts) A question of his cabinet's that he left open until it could no longer be done is a no.
+  for (const e of annexLapsed(g)) { g.flags[`annexask:no:${e.id}`] = g.turn; headline(g, 'event', annexGone(e, g), g.human ?? undefined); }
   for (const e of DIPLOMACY.events) {
     if (e.when === 'close') continue;
     if (e.mode && (e.mode === 'open') !== open) continue;
@@ -1114,7 +1145,7 @@ const listed = (xs: string[], last = 'and'): string => (xs.length <= 1 ? xs.join
  */
 function romeWavers(g: Game): void {
   const me = g.human, I = g.nations.ITA;
-  if (g.flags.open !== 1 || !me || me === 'ITA' || !I?.alive || !g.nations[me]?.alive || !g.nations[me].atWar.length || !allied(g, me, 'ITA')) return;
+  if (noScript(g) || g.flags.open !== 1 || !me || me === 'ITA' || !I?.alive || !g.nations[me]?.alive || !g.nations[me].atWar.length || !allied(g, me, 'ITA')) return;
   const falls = DIPLOMACY.events.find((e) => e.id === 'mussolini-falls');
   const test = falls?.if?.find((c) => c.startsWith('anyHeld:'));
   if (!falls || !test || g.flags['event:italian-armistice']) return;
@@ -1239,7 +1270,7 @@ export function stakeDue(g: Game, viewer: string | null = g.human): StakeDue | n
  * News only: no rule reads it. The grounds and the dates are read from the two events themselves.
  */
 function romeWaversOwn(g: Game): void {
-  const w = stakeWarning(g);
+  const w = noScript(g) ? null : stakeWarning(g);
   if (w) warning(g, w.title, w.text, w.nat, w.region, w.about);
 }
 

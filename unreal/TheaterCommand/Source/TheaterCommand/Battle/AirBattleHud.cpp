@@ -1,0 +1,164 @@
+// The plainer air battle screen's own asks of the scene (release 2, the row flyClearHud; Brian, 24 December 2026 12:37Z:
+// "making sure the gameplay during the battles is easy and fun"): a squadron taken, ridden or flown with by its number,
+// its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
+// (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
+// (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
+// here is called.
+
+#include "Battle/AirBattle.h"
+
+#include "Battle/AirBattleState.h"
+#include "Battle/AirDesk.h"
+#include "Battle/AirShipFilm.h"
+#include "Battle/AirShipStay.h"
+#include "Battle/AirShow.h"
+#include "Battle/LandLive.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+bool AAirBattle::ClearHudOn()
+{
+	return FLandLive::RuleNow(TEXT("flyClearHud"));
+}
+
+void AAirBattle::TakeSquadron(int32 Id, bool bAdd)
+{
+	FAirBattleState& S = *State;
+	const AirDesk::Tag* Tag = S.TagOf(Id);
+	if (S.bCard || S.bFlying || !Tag || Tag->bGone)
+	{
+		return;
+	}
+	if (S.LockKey >= 0)
+	{
+		LockLetGo(TEXT("a squadron taken"));
+	}
+	if (!bAdd)
+	{
+		S.Hand.clear();
+	}
+	if (Tag->bMine && std::find(S.Hand.begin(), S.Hand.end(), Id) == S.Hand.end())
+	{
+		S.Hand.push_back(Id);
+	}
+	if (S.bFollowKeep)
+	{
+		S.Watch = Id;
+	}
+	if (S.bClose && Id != S.RideGroup)
+	{
+		const int Key = AirDesk::RideStep(S.Show.Planes(), Id, -1, 0);
+		if (Key >= 0)
+		{
+			RideOn(Id, Key);
+		}
+	}
+}
+
+void AAirBattle::LetGoOfHand()
+{
+	State->Hand.clear();
+}
+
+void AAirBattle::RideSquadron(int32 Id)
+{
+	FAirBattleState& S = *State;
+	if (S.bCard || S.bFlying || !S.TagOf(Id))
+	{
+		return;
+	}
+	const int Key = AirDesk::RideStep(S.Show.Planes(), Id, -1, 0);
+	if (Key < 0)
+	{
+		S.Note = "That squadron has no aircraft in the air to ride.";
+		S.NoteAge = 0.0;
+		return;
+	}
+	if (S.bFollowKeep)
+	{
+		S.Watch = Id;
+	}
+	RideOn(Id, Key);
+}
+
+void AAirBattle::LockSquadron()
+{
+	FAirBattleState& S = *State;
+	if (!S.bLockOn || S.bCard || S.bFlying)
+	{
+		return;
+	}
+	if (S.LockKey >= 0)
+	{
+		LockLetGo(TEXT("LOCK ON pressed again"));
+		return;
+	}
+	// (pressed while an attack on a ship is filmed from off her side: the ship in the picture)
+	if (S.ShipFilm.Of() == AirShipFilm::Take::Ship && AirShipStay::ShipOf(S.Show, AirShipStay::KeyOf(S.ShipFilm.Ship())))
+	{
+		LockOn(AirShipStay::KeyOf(S.ShipFilm.Ship()));
+		return;
+	}
+	// The squadron in hand, else the one followed, else the one ridden, else the first of his with an aircraft up.
+	std::vector<int> Asked = S.Hand;
+	Asked.push_back(S.Watch);
+	Asked.push_back(S.bClose ? S.RiddenGroup() : -1);
+	for (const AirDesk::Tag& T : S.Words.Tags)
+	{
+		if (T.bMine && !T.bGone)
+		{
+			Asked.push_back(T.Id);
+		}
+	}
+	for (const int Id : Asked)
+	{
+		const int Key = Id >= 0 ? AirDesk::RideStep(S.Show.Planes(), Id, -1, 0) : -1;
+		if (Key < 0)
+		{
+			continue;
+		}
+		if (S.bClose)
+		{
+			Press(TEXT("ride")); // (out of the close view: the lock is the strategy view's)
+		}
+		LockOn(Key);
+		return;
+	}
+	S.Note = "None of your squadrons has an aircraft in the air to fly with.";
+	S.NoteAge = 0.0;
+}
+
+void AAirBattle::OrderOnBoard(double X, double Y, int32 Target)
+{
+	FAirBattleState& S = *State;
+	if (S.Hand.empty() || S.bCard || S.bFlying)
+	{
+		return;
+	}
+	const AirDesk::Tag* Tag = Target >= 0 ? S.TagOf(Target) : nullptr;
+	const std::string Asked = Tag && !Tag->bMine ? S.Desk.Attack(S.Hand, Target) : S.Desk.Move(S.Hand, X, Y);
+	Order(FString(UTF8_TO_TCHAR(Asked.c_str())));
+}
+
+bool AAirBattle::EyeOnBoard(double& OutX, double& OutY, double& OutHeading) const
+{
+	const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!Controller || !Controller->PlayerCameraManager)
+	{
+		return false;
+	}
+	const FVector At = Controller->PlayerCameraManager->GetCameraLocation();
+	const FVector Way = Controller->PlayerCameraManager->GetCameraRotation().Vector();
+	OutX = At.Y / 100.0; // (World(): the board's metres, X east and Y north, to the engine's centimetres, X north and Y east)
+	OutY = At.X / 100.0;
+	OutHeading = FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X));
+	return FMath::IsFinite(OutX) && FMath::IsFinite(OutY) && FMath::IsFinite(OutHeading);
+}
+
+void AAirBattle::Tell(const FString& Words)
+{
+	State->Note = std::string(TCHAR_TO_UTF8(*Words));
+	State->NoteAge = 0.0;
+}

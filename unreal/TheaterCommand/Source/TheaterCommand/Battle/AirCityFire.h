@@ -37,6 +37,21 @@ namespace AirCityFire
 		double AcrossLeast = 55.0, AcrossMost = 130.0;
 		/** At most this many fires a battle: each keeps some hundred pieces of the kit's room for as long as it burns. */
 		int Most = 16;
+		/** With the filmed fire on, fires that go from house to house (Battle/AirCityBlaze, AIR-SCENE.md item 153): whole
+		 * blocks and wider, closer together, so that a raid's are one burning quarter of the town and its smoke one. Fewer,
+		 * for each has a house's flames for every few houses. */
+		static Tune Blocks()
+		{
+			Tune T;
+			T.Town = 0.42;
+			T.Apart = 110.0;
+			T.AcrossLeast = 130.0;
+			T.AcrossMost = 280.0;
+			T.AfterLeast = 0.2; // (alight while the bombardier still looks down at them)
+			T.AfterMost = 1.8;
+			T.Most = 12;
+			return T;
+		}
 	};
 
 	/**

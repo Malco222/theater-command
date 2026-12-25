@@ -1,0 +1,29 @@
+# Worn, lived-in towns on the campaign map (release 2, row "truetowns"). How to run it, what to time and what keeps the row
+# off: NOTES-truetowns.md beside this. Played with the row on, and with -TheaterR2Without=truetowns for the pictures "before";
+# both times with "-TheaterBombedAt=Berlin:hard;Magdeburg". Each step's picture is step-NNN.png.
+
+# 001-003: Germany, September 1939
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Brandenburg at the height he plays at. Must show: Berlin and the towns round it brown, red and grey and still plain to
+# find on the farmland; names, number tags, factory signs, flags and army pieces as easy to read as "before"
+look-at	Berlin middle
+# 005: the same close to: rows of windows, patched tiles, chimneys, streets of cobble that are not hidden under the dark ground
+# round them; the big works' halls in the same sooty brick, their chimneys banded; no smeared, stretched, mirrored-looking or
+# checkered wall, no white or black house, no thin bright line where a wall meets a roof
+look-at	Berlin near
+# 006: a town on a slope, near: its houses stand on the ground, its streets show whole
+look-at	Prague near
+# 007: slate and brick in the west, under the fog of war: dim as the land round it, not brighter
+look-at	London near
+# 008: the south's low tiles and pale walls: dusty, not white
+look-at	Rome near
+# 009: the Ruhr: many halls beside many roofs; the halls still the first thing the eye finds
+look-at	Ruhr near
+# 010: from high up: the towns are small worn patches, no crawling dots where the windows are
+look-at	Berlin far
+# 011-013: ten seconds each of moving and zooming, for the frame rate: high up, at working height, and close over the towns
+pan-zoom	Berlin far
+pan-zoom	Berlin middle
+pan-zoom	Ruhr near

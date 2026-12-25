@@ -996,6 +996,7 @@ struct FHomeOrder
 {
 	int32 Id = INDEX_NONE, Region = INDEX_NONE;
 	FString What, Name, Where, Due, Act;
+	FString Unit; // (release 2, Quick building) which unit it is, for its picture; empty for a works and with the switch off
 	int32 Months = 0, Cost = 0;
 	bool bCancel = false;
 	float Share = 0.0f; // how far along it is, 0 to 1
@@ -1014,16 +1015,82 @@ struct FHomeDesk
 	FString Act, Tip; // the press on the side that is not lit
 };
 
+// ---- (Release 2, Quick building: the BUILD screen; Brian, 24 December 2026: "I'm still confused on how we build vehicles
+// bombers fighters ships beyond just infantry", "I want the player to be able to build what they want based on how they
+// want to attack or defend", "fun and easy to know what is required to build these more advanced units") ----
+// Everything the UNITS side of the board shows, as the rules hand it over (campaign-bridge.ts, raiseScreen).
+
+/** One thing a unit needs, met or not, and what one press does about it where it is missing. */
+struct FRaiseNeed
+{
+	FString Kind; // its sign: works, yard, town, line, tech, men, money, rifles, friend, field, limit, other
+	FString Text, Tail; // "1 factory", "Berlin has 4"
+	FString Fix, Terms, Act, WhyNot; // "Research Tank arm", "3 turns", the press, and why it cannot be pressed now
+	int32 Count = 0; // how many of them, for the card's short row of ticks: 0 where a tick says it all
+	bool bOk = false, bCan = false;
+};
+
+/** A unit that can be built, or could be once what it needs is there. */
+struct FRaiseUnit
+{
+	FString Key; // the arsenal's own key, "corps:arm", with "@1" behind it for a smaller size
+	FString Id; // what it is, for its picture: "arm", "heavy", "mg", "ftr", "bb"
+	FString Group, Name, Best, Beware, Size;
+	FString State; // ready, wait (not his month), poor (money alone is missing), busy (every line is taken), locked
+	FString Why, Where, Note, Ready; // Where is the city that builds it, Ready the month it would stand
+	int32 Cost = 0, Turns = 0, City = INDEX_NONE;
+	FString Pays; // "21,300 rifles", where that is the price and not money (China's corps); empty everywhere else
+	int32 Away = 0; // turns until the first could stand, with every missing need begun today
+	int32 Most = 0; // how many could be ordered at once now
+	int32 Save = 0; // turns of saving to its price: 0 where the treasury holds it, -1 where the treasury does not grow
+	bool bOwn = false, bFaster = false; // one of the nation's own formations; a big city that builds it a turn sooner
+	TArray<FString> Plans; // the ways of fighting it serves
+	TArray<FRaiseNeed> Needs;
+};
+
+/** One line of a city: a factory, a slip or the drill ground (foot), with what is being built on it. */
+struct FRaiseSlot
+{
+	FString Slot; // foot, works, slip, or new (a factory or a yard going up)
+	FString Id, Name, Act; // empty where the line is free; Act takes this month's order back
+	int32 Left = 0;
+};
+
+struct FRaiseCity
+{
+	int32 Region = INDEX_NONE, Works = 0, Yard = 0, Free = 0;
+	FString Name;
+	bool bCapital = false, bFaster = false, bCaptured = false;
+	TArray<FRaiseSlot> Slots;
+};
+
+/** A heading of the screen (FOOT AND CREWS), or a way of fighting (Break their line), with its words. */
+struct FRaiseChoice
+{
+	FString Id, Label, Hint;
+};
+
+struct FRaiseScreen
+{
+	bool bValid = false, bUp = false;
+	int32 Money = 0, Net = 0, Orders = 0, Picked = INDEX_NONE;
+	FString Road; // how far off the first tanks are, for a country that has none in reach
+	TArray<FRaiseChoice> Groups, Plans;
+	TArray<FRaiseUnit> Units;
+	TArray<FRaiseCity> Cities;
+};
+
 struct FHomeBoard
 {
 	bool bValid = false;
+	FRaiseScreen Raising; // (release 2, Quick building) the BUILD screen's units and cities; not valid with that switch off
 	FString Nation, Date;
 	bool bUp = false; // his month
 	int32 Money = 0, Net = 0;
 	TArray<FHomeTile> Tiles;
 	int32 Ready = 0, Going = 0, All = 0;
 	int32 Waits = 0; // (release 2, a queue for a town) towns whose first queued building waits for money
-	TArray<FHomeTown> Towns; // richest first, as the staff ranks them
+	TArray<FHomeTown> Towns; // the best value first (townworth.ts)
 	TArray<FHomeRaise> Raise;
 	// ORDER AGAIN: his own orders of the last month he ordered in, at today's prices.
 	bool bAgain = false, bAgainOk = false;
@@ -1601,8 +1668,11 @@ struct FCampaignView
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
 	bool bNeutralPorts = false; // (release 2, neutralports.ts) a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set)
 	bool bArmClock = false; // (release 2, armclock.ts) America's new formations, its factories' turn to war work and its fleets' moves follow its patience and its wars, not the calendar (the switch as set)
+	bool bNoScript = false; // (release 2, noscript.ts) at the history dial's last stop nothing comes by the calendar, and a new campaign deals strengths and wars afresh (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
 	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
+	bool bCratedAir = false; // (release 2, cratedair.ts) more air groups than one cross an ocean in a month, each further one in the place of a corps in the troopships (the switch as set)
+	bool bSecondWave = false; // (release 2, secondwave.ts) a coast just taken from the sea takes more troops for some months without a port (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)
 	bool bExile = false; // (release 2, exile.ts) the player's government sails to his colonies and fights on when his home country falls (the switch as set)
 	TArray<FIntPoint> SeatsMoved; // (release 2, exile.ts) a government away from its capital: X the capital it left, Y the town it sits in now (province ids). The map moves the capital's mark by it.
@@ -1614,11 +1684,14 @@ struct FCampaignView
 	bool bRailTowns = false, bEvacWorks = false, bBuildersSoldiers = false; // (release 2, railtowns.ts; Brian 10 December 2026, "yes to all") rail towns, evacuate the works, builders or soldiers
 	bool bPressedTanks = false; // (release 2, pressed.ts; Brian 27 November 2026 05:23Z) captured tanks join the winner's armour
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
+	bool bQuickBuild = false; // (release 2, quickbuild.ts; Brian 24 December 2026) Quick building: one to three turns, a line for every factory
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
 	bool bHeldLine = false; // (release 2, heldline.ts; Brian 27 November 2026 13:40Z) the 'held the line' medal
 	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
 	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
 	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
+	bool bStaffSpends = false; // (release 2, staffspends.ts; the playtest's third round of 24 December 2026, find 2) his staff spends its share of each month's money and lets none pile up
+	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
@@ -1705,6 +1778,8 @@ struct FCampaignView
 	bool bPosts = false;
 	/** (Release 2, coastheld.ts) 'The conquered coast is watched': a computer staff's coast watch covers the harbours it has taken too. */
 	bool bCoastHeld = false;
+	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
+	bool bTwoOceans = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
 	TArray<FOrdersArrow> OrdersArrows;
 	uint32 OrdersStamp = 0;
@@ -2000,6 +2075,36 @@ struct FScrambleOffer
 	bool bDemo = false;
 };
 
+/** One side of the card below: whose ships ("German"), its fleets as said ("the Home Fleet"), and its ships in a line ("2 battleships, 1 aircraft carrier and 8 destroyers"). */
+struct FSeaOfferSide
+{
+	FString Nation;
+	FString Adjective;
+	FString Name;
+	FString Ships;
+};
+
+/**
+ * (Release 2, the row seacommand; Battle/SEA-LIVE.md.) The month stopped where a fleet of his meets the enemy: the rules'
+ * "sea" object (Rules/sea-offer.ts), carried by TC.endMonth's answer in place of the month's. The action's key, which is
+ * all that is needed to answer it; and the card's own words and figures: its title and date, the zone of the sea it is in,
+ * who has met whom and where, the two sides, his staff's chance (0 to 1) and what they say of it.
+ */
+struct FSeaOffer
+{
+	bool bValid = false;
+	FString Key;
+	FString Title;
+	FString Date;
+	int32 Zone = INDEX_NONE;
+	FString ZoneName;
+	FString Words;
+	FSeaOfferSide Mine;
+	FSeaOfferSide Theirs;
+	float Chance = 0.5f;
+	FString Staff;
+};
+
 struct FMonthResult
 {
 	TArray<FMonthStep> Steps;
@@ -2013,6 +2118,7 @@ struct FMonthResult
 	TArray<FNewsCard> Wars; // (release 2, tc.UI.MomentBanner) the month's declarations of war: whose, the line's own title where it has one, and its words
 	TArray<FNewsCard> Events; // (release 2, tc.UI.MomentBanner) the month's other events, the same way: a peace made is told among them
 	FScrambleOffer Scramble; // (release 2) set when the month stopped on an enemy raid he can meet: the rest waits on it
+	FSeaOffer Sea; // (release 2, the row seacommand) set when the month stopped where his fleet meets the enemy: the whole month waits on it
 };
 
 /** One way into a campaign: a nation to lead (or nobody, to watch), with a line about what lies ahead. */

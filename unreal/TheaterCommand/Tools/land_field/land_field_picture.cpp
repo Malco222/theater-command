@@ -7,7 +7,15 @@
 // to the picture. What it paints is the game's meshes and instances only: no texture, no grass the game does not lay.
 
 #include "land_field_picture.h"
+
+#include "Battle/LandTree.h"
+#include "Battle/LandCarpet.h"
+#include "Battle/LandGrass.h"
+#include "Battle/LandRiver.h"
+#include "Battle/LandDay.h"
+#include "Battle/LandDome.h"
 #include "land_surface_picture.h"
+#include "../fleet_sea/chip.h"
 
 #include <algorithm>
 #include <array>
@@ -161,10 +169,142 @@ namespace LandFieldPicture
 			MatGround,
 			MatLeaves,
 			MatBlades,
-			MatField // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
+			MatField, // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
+			MatWater  // (a river's sheet: its own light, M_LandRiver's)
 		};
 
 		/** The game's ground surface over the tiles' colours (LAND_FIELD_SURFACE=1; land_surface_picture.h). */
+		// The river's water as M_LandRiver draws it: the same text (Battle/LandRiverInk.inl), compiled here through the sea's
+		// stand-ins for the chip's types, over the pictures the game hands it.
+		struct RiverPicture
+		{
+			Chip::Picture Over;          // (the ripples: smaller and smaller, repeated)
+			int W = 0, H = 0;            // (or one of the river's own pictures)
+			std::vector<uint8_t> Px;
+			Chip::float4 At(Chip::float2 Uv) const
+			{
+				if (W <= 0) return {};
+				const double U = std::clamp(static_cast<double>(Uv.x) * W - 0.5, 0.0, W - 1.0), V = std::clamp(static_cast<double>(Uv.y) * H - 0.5, 0.0, H - 1.0);
+				const int X = std::min(static_cast<int>(U), W - 1), Y = std::min(static_cast<int>(V), H - 1), X1 = std::min(X + 1, W - 1), Y1 = std::min(Y + 1, H - 1);
+				const double A = U - X, B = V - Y;
+				float Out[4];
+				for (int C = 0; C < 4; ++C)
+				{
+					auto Px1 = [&](int I, int J) { return static_cast<double>(Px[(static_cast<size_t>(J) * static_cast<size_t>(W) + static_cast<size_t>(I)) * 4 + static_cast<size_t>(C)]); };
+					Out[C] = static_cast<float>(((Px1(X, Y) * (1.0 - A) + Px1(X1, Y) * A) * (1.0 - B) + (Px1(X, Y1) * (1.0 - A) + Px1(X1, Y1) * A) * B) / 255.0);
+				}
+				return { Out[0], Out[1], Out[2], Out[3] };
+			}
+		};
+#define LR_TEXTURE(Name) const RiverPicture& Name
+#define LR_PASS(Name) Name
+#define LR_READ(Name, Uv, X, Y) (Name).Over.Grad(Uv, X, Y)
+#define LR_READ_AT(Name, Uv) (Name).At(Uv)
+#define LR_READ_LOD(Name, Uv, L) (Name).Over.Level(Uv, L)
+#define LR_BRANCH
+		namespace RiverInk
+		{
+			using namespace Chip;
+#include "Battle/LandRiverInk.inl"
+		}
+		struct RiverWater
+		{
+			bool bOn = false;
+			float Ice = 0.0f;
+			RiverPicture Ripples, Lies, Looks;
+			Chip::float4 Place;
+			void Load(const LandField::Ground::RiverMap& Map, double Snow)
+			{
+				bOn = !Map.Lies.empty();
+				Ice = static_cast<float>(Snow > 0.0 ? std::clamp(0.4 + Snow, 0.0, 1.0) : 0.0); // (as LandBattle's LayRiver)
+				if (!bOn) return;
+				constexpr int Side = 256;
+				const std::vector<uint8_t> Px = LandRiver::Ripples(Side);
+				Ripples.Over.Shape(Side, 9, true);
+				for (size_t K = 0; K < Px.size(); ++K) Ripples.Over.At[K] = static_cast<float>(Px[K]) / 255.0f;
+				Ripples.Over.Shrink();
+				Lies.W = Looks.W = Map.W;
+				Lies.H = Looks.H = Map.H;
+				Lies.Px = Map.Lies;
+				Looks.Px = Map.Looks;
+				Place = { static_cast<float>(Map.X0), static_cast<float>(Map.Y0), static_cast<float>(1.0 / (Map.W * Map.Metre)), static_cast<float>(1.0 / (Map.H * Map.Metre)) };
+			}
+		};
+		RiverWater& RiverOf()
+		{
+			static RiverWater Of;
+			return Of;
+		}
+
+		// A vehicle's marks as M_LandTracks draws them ("trackprints"): the same text (Battle/LandTrackInk.inl) over the same two
+		// pictures (Tools/land_look/make_track_textures.py). LAND_TRACK_HOW: its four numbers.
+#define LT_TEXTURE(Name) const Picture& Name
+#define LT_READ(Name, Uv, X, Y) (Name).Grad(Uv, X, Y)
+#define LT_READ_LOD(Name, Uv, L) (Name).Level(Uv, L)
+		namespace TrackInk
+		{
+			using namespace Chip;
+#include "Battle/LandTrackInk.inl"
+		}
+		struct TrackPictures
+		{
+			bool bOk = false;
+			Chip::Picture Prints, Torn;
+			Chip::float4 How{ 1.0f, 1.0f, 1.0f, 0.0f };
+			TrackPictures()
+			{
+				const LandSurfacePicture::Tiled P = LandSurfacePicture::Read("T_LandTracks.png"), T = LandSurfacePicture::Read("T_LandTorn.png");
+				bOk = P.Ok() && T.Ok();
+				if (!bOk) return;
+				for (const auto& [From, To] : { std::pair<const LandSurfacePicture::Tiled*, Chip::Picture*>{ &P, &Prints }, { &T, &Torn } })
+				{
+					const std::vector<uint8_t>& Px = From->Sizes[0].Px;
+					To->Shape(From->Sizes[0].N, 11, true);
+					for (size_t K = 0; K < Px.size(); ++K) To->At[K] = static_cast<float>(Px[K]) / 255.0f;
+					To->Shrink();
+				}
+				if (const char* Asked = std::getenv("LAND_TRACK_HOW")) std::sscanf(Asked, "%f %f %f %f", &How.x, &How.y, &How.z, &How.w);
+			}
+		};
+		const TrackPictures& TracksOf()
+		{
+			static const TrackPictures Of;
+			return Of;
+		}
+
+		// What buildings, walls and bridges are made of, as M_LandWall draws it ("wallwork"): Battle/LandWallInk.inl over the two
+		// pictures of Tools/land_look/make_wall_textures.py. LAND_WALL_HOW: its four numbers.
+		namespace WallInk
+		{
+			using namespace Chip;
+#include "Battle/LandWallInk.inl"
+		}
+		struct WallPictures
+		{
+			bool bOk = false;
+			Chip::Picture Stone, Daub;
+			Chip::float4 How{ 1.0f, 1.0f, 1.0f, 0.0f };
+			WallPictures()
+			{
+				const LandSurfacePicture::Tiled S = LandSurfacePicture::Read("T_LandStone.png"), D = LandSurfacePicture::Read("T_LandDaub.png");
+				bOk = S.Ok() && D.Ok();
+				if (!bOk) return;
+				for (const auto& [From, To] : { std::pair<const LandSurfacePicture::Tiled*, Chip::Picture*>{ &S, &Stone }, { &D, &Daub } })
+				{
+					const std::vector<uint8_t>& Px = From->Sizes[0].Px;
+					To->Shape(From->Sizes[0].N, 11, true);
+					for (size_t K = 0; K < Px.size(); ++K) To->At[K] = static_cast<float>(Px[K]) / 255.0f;
+					To->Shrink();
+				}
+				if (const char* Asked = std::getenv("LAND_WALL_HOW")) std::sscanf(Asked, "%f %f %f %f", &How.x, &How.y, &How.z, &How.w);
+			}
+		};
+		const WallPictures& WallsOf()
+		{
+			static const WallPictures Of;
+			return Of;
+		}
+
 		LandSurfacePicture::Surface& GroundSurface()
 		{
 			static LandSurfacePicture::Surface S = [] {
@@ -186,6 +326,9 @@ namespace LandFieldPicture
 			std::vector<uint8_t> Px; // RGBA
 			std::vector<std::vector<uint8_t>> Small; // its smaller pictures, each half the last (Shrink)
 			bool bThinEdges = false; // its cards let go where they are seen edge on (the boughs')
+			bool bBothInMesh = false; // both faces of a card in its mesh, each drawn from its own side (the grass's)
+			const Leaves* Lean = nullptr; // which way each of its leaves looks off the card's face (T_LandBoughsLean), where the game reads it
+			bool bRinds = false;          // not leaves but the barks (T_LandBark), read by LandTree::RindStep's places
 			bool Ok() const { return W > 0 && H > 0; }
 			const uint8_t* At(double U, double V) const
 			{
@@ -201,10 +344,42 @@ namespace LandFieldPicture
 				const int X = std::clamp(static_cast<int>(std::floor(U * SW)), 0, SW - 1), Y = std::clamp(static_cast<int>(std::floor(V * SH)), 0, SH - 1);
 				return &Small[static_cast<size_t>(Level) - 1][(static_cast<size_t>(Y) * SW + X) * 4];
 			}
+			/** The same as the engine reads it: between four pixels of a smaller picture and between that and the next (Level
+			 * 2.3: three tenths of the way from the third to the fourth). A bough of twigs read so from far off is a blur. */
+			std::array<uint8_t, 4> Smooth(double U, double V, double Level) const
+			{
+				const int Low = std::clamp(static_cast<int>(Level), 0, static_cast<int>(Small.size())), High = std::min(Low + 1, static_cast<int>(Small.size()));
+				const double Between = std::clamp(Level - Low, 0.0, 1.0);
+				std::array<double, 4> Sum{};
+				for (const auto& [L, Share] : { std::pair<int, double>{ Low, 1.0 - Between }, { High, Between } })
+				{
+					const int SW = W >> L, SH = H >> L;
+					const std::vector<uint8_t>& From = L ? Small[static_cast<size_t>(L) - 1] : Px;
+					const double X = U * SW - 0.5, Y = V * SH - 0.5, FX = X - std::floor(X), FY = Y - std::floor(Y);
+					for (int J = 0; J < 2; ++J)
+						for (int I = 0; I < 2; ++I)
+						{
+							const int PX = std::clamp(static_cast<int>(std::floor(X)) + I, 0, SW - 1), PY = std::clamp(static_cast<int>(std::floor(Y)) + J, 0, SH - 1);
+							const double Part = Share * (I ? FX : 1.0 - FX) * (J ? FY : 1.0 - FY);
+							for (size_t C = 0; C < 4; ++C) Sum[C] += Part * From[(static_cast<size_t>(PY) * SW + PX) * 4 + C];
+						}
+				}
+				std::array<uint8_t, 4> Out{};
+				for (size_t C = 0; C < 4; ++C) Out[C] = static_cast<uint8_t>(std::lround(Sum[C]));
+				return Out;
+			}
+			/** Whether a place in the boughs' picture is in one of its cells of bare twigs (build_content.py's TWIG_CUT_HLSL). */
+			static bool BareTwig(double U, double V)
+			{
+				const int Row = static_cast<int>(V * 8.0);
+				return Row == 4 || (Row == 7 && U < 0.75);
+			}
+			/** Whether it is in one of its two cells of a fir's boughs under their snow. */
+			static bool SnowyFir(double U, double V) { return static_cast<int>(V * 8.0) == 5 && U < 0.5; }
 			/** Its smaller pictures as the engine makes a cut-out's (build_content.py's land_texture, cut_out): each pixel the
 			 * mean of four, and each picture's alpha raised or lowered until as much of it is over the clip as in the full
 			 * one, so a tree does not thin to twigs with distance. */
-			void Shrink()
+			void Shrink(bool bCutOut = true)
 			{
 				Small.clear();
 				size_t Over = 0;
@@ -222,6 +397,11 @@ namespace LandFieldPicture
 								Next[(static_cast<size_t>(Y) * SW + X) * 4 + C] = static_cast<uint8_t>((Last[A] + Last[A + 4] + Last[A + LW * 4] + Last[A + LW * 4 + 4] + 2) / 4);
 							}
 					Last = Next;
+					if (!bCutOut)
+					{
+						Small.push_back(std::move(Next));
+						continue;
+					}
 					std::array<size_t, 256> Of{};
 					for (size_t K = 3; K < Next.size(); K += 4) ++Of[Next[K]];
 					size_t Sum = 0;
@@ -233,7 +413,7 @@ namespace LandFieldPicture
 			}
 		};
 
-		Leaves ReadLeaves(const char* Asked, const std::string& Name)
+		Leaves ReadLeaves(const char* Asked, const std::string& Name, bool bCutOut = true, bool bWide = false)
 		{
 			{
 				Leaves Out;
@@ -253,9 +433,16 @@ namespace LandFieldPicture
 				size_t Got;
 				while ((Got = std::fread(Chunk, 1, sizeof(Chunk), P)) > 0) Buf.insert(Buf.end(), Chunk, Chunk + Got);
 				pclose(P);
-				// (square, or twice as high as it is wide: the boughs' eight rows of four)
+				// (square, or twice as high as it is wide: the boughs' eight rows of four; the barks' two rows of four, bWide)
+				if (const size_t High = static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(Buf.size() / 8)))); bWide && High > 0 && High * High * 8 == Buf.size())
+				{
+					Out.W = static_cast<int>(2 * High);
+					Out.H = static_cast<int>(High);
+					Out.Px = std::move(Buf);
+				}
 				for (const size_t Tall : { size_t{ 1 }, size_t{ 2 } })
 				{
+					if (bWide) break;
 					const size_t Side = static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(Buf.size() / 4 / Tall))));
 					if (Side == 0 || Side * Side * 4 * Tall != Buf.size()) continue;
 					Out.W = static_cast<int>(Side);
@@ -264,7 +451,7 @@ namespace LandFieldPicture
 					break;
 				}
 				std::printf("  leaves' picture %s: %s\n", Path.c_str(), Out.Ok() ? (std::to_string(Out.W) + " px").c_str() : "not read (the sprigs are drawn)");
-				if (Out.Ok()) Out.Shrink();
+				if (Out.Ok()) Out.Shrink(bCutOut);
 				return Out;
 			}
 		}
@@ -279,6 +466,48 @@ namespace LandFieldPicture
 			static const Leaves L = [] {
 				Leaves Out = ReadLeaves("LAND_BOUGHS", "T_LandBoughs.png");
 				Out.bThinEdges = true;
+				return Out;
+			}();
+			return L;
+		}
+		/** The same with its firs drawn anew and each leaf lit by its own lean (T_LandBoughsFilm.png and T_LandBoughsLean.png:
+		 * the trial "filmtrees"; M_LandBoughsFilm). */
+		const Leaves& FilmBoughPicture()
+		{
+			static const Leaves L = [] {
+				static const Leaves Lean = ReadLeaves("LAND_BOUGHS_LEAN", "T_LandBoughsLean.png", false);
+				Leaves Out = ReadLeaves("LAND_BOUGHS_FILM", "T_LandBoughsFilm.png");
+				Out.bThinEdges = true;
+				if (Lean.Ok() && Lean.W == Out.W && Lean.H == Out.H) Out.Lean = &Lean;
+				return Out;
+			}();
+			return L;
+		}
+		/** The barks' picture (Tools/land_look/T_LandBark.png): the trees' wood near the eye on the same trial (M_LandBark). */
+		const Leaves& RindPicture()
+		{
+			static const Leaves L = [] {
+				Leaves Out = ReadLeaves("LAND_BARK", "T_LandBark.png", false, true);
+				Out.bRinds = true;
+				return Out;
+			}();
+			return L;
+		}
+		/** Each tree's own shade of its kind's green, by where it stands (M_LandBoughsFilm's TREE_TINT_HLSL). */
+		void TreeTint(double X, double Y, float* Tint)
+		{
+			const double A = X * 0.7548777 + Y * 0.5698403, B = X * 0.3819660 + Y * 0.8191725;
+			const double Light = A - std::floor(A) - 0.5, Warm = B - std::floor(B) - 0.5;
+			const double Own[3] = { 1.0 + 0.36 * Light + 0.2 * Warm, 1.0 + 0.36 * Light + 0.02 * Warm, 1.0 + 0.36 * Light - 0.16 * Warm };
+			for (int C = 0; C < 3; ++C) Tint[C] = static_cast<float>(Tint[C] * Own[C]);
+		}
+
+		/** The grass's and the corn's picture (Tools/land_look/T_LandGrass.png): the cards of LandGrass's clumps. */
+		const Leaves& GrassPicture()
+		{
+			static const Leaves L = [] {
+				Leaves Out = ReadLeaves("LAND_GRASS", "T_LandGrass.png");
+				Out.bBothInMesh = true;
 				return Out;
 			}();
 			return L;
@@ -361,6 +590,8 @@ namespace LandFieldPicture
 			bool bDepthOnly = false;
 			std::vector<float> Depth, Albedo, Normal;
 			std::vector<uint8_t> Mat;
+			std::vector<uint8_t> Bough; // a card of boughs: OfBough, which side of it is seen, and whether it is a bare twig or snow
+			static constexpr uint8_t OfBough = 1, FromBehind = 2, Twig = 4, Snowy = 8, Leaning = 16;
 			void Init(int InW, int InH, bool bOnlyDepth)
 			{
 				W = InW;
@@ -373,6 +604,7 @@ namespace LandFieldPicture
 					Albedo.assign(N * 3, 0.0f);
 					Normal.assign(N * 3, 0.0f);
 					Mat.assign(N, 0);
+					Bough.assign(N, 0);
 				}
 			}
 		};
@@ -382,7 +614,16 @@ namespace LandFieldPicture
 			double X, Y, Z; // view space
 			float C[3], N[3];
 			float U = 0.0f, V = 0.0f;
+			int Mark = -1; // (a vehicle's mark on the ground: LandField::Mesh's Marks; -1 none of them)
+			int Wall = -1; // (what a building's point is made of: Marks with no Uvs; -1 not said)
 		};
+
+		/** How far a leaf's own lean turns the light on it (M_LandBoughs' "LeafLean"). */
+		double LeanBy()
+		{
+			static const double By = std::getenv("LAND_FIELD_LEAN") ? std::atof(std::getenv("LAND_FIELD_LEAN")) : 1.0;
+			return By;
+		}
 
 		int Threads() { return std::max(1, static_cast<int>(std::thread::hardware_concurrency())); }
 
@@ -391,7 +632,12 @@ namespace LandFieldPicture
 		/** One triangle into the rows this thread owns (strips of Strip rows dealt round the threads). */
 		void Fill(Target& T, const View& V, const Vtx& A, const Vtx& B, const Vtx& C, uint8_t Mat, bool bCull, int Me, int Of, const Leaves* Cards = nullptr)
 		{
-			if (Cards) bCull = false; // (a card is drawn from both sides)
+			// (a piece of wood on its bark's picture: solid, and seen from outside as ever)
+			const Leaves* Rind = Cards && Cards->bRinds ? Cards : nullptr;
+			if (Rind) Cards = nullptr;
+			if (Cards) bCull = Cards->bBothInMesh && !T.bDepthOnly; // (a card is drawn from both sides)
+			// (a slab of grass right before the lens lets it through, as M_LandGrass does: whole from 1.5 m, gone at 0.7)
+			const bool bNearFade = Cards && Cards->bBothInMesh && !V.bOrtho;
 			double AX, AY, BX, BY, CX, CY;
 			V.ToScreen(A.X, A.Y, A.Z, AX, AY);
 			V.ToScreen(B.X, B.Y, B.Z, BX, BY);
@@ -407,14 +653,22 @@ namespace LandFieldPicture
 			const bool bPersp = !V.bOrtho;
 			// (which of the picture's sizes: as many of its pixels to one of ours as the card's own size on the screen gives)
 			int Level = 0;
+			double Fine = 0.0;
 			if (Cards)
 			{
 				const double Texels = std::fabs(static_cast<double>(B.U - A.U) * (C.V - A.V) - static_cast<double>(B.V - A.V) * (C.U - A.U)) * Cards->W * Cards->H;
-				Level = std::max(0, static_cast<int>(std::lround(0.5 * std::log2(std::max(1e-9, Texels / std::fabs(Area))))));
+				const double Asked = 0.5 * std::log2(std::max(1e-9, Texels / std::fabs(Area)));
+				Level = std::max(0, static_cast<int>(std::lround(Asked)));
+				// (the picture is painted at twice its size and the game's is not: 0.7 of a step smaller, its sharpening counted)
+				Fine = std::max(0.0, Asked + (T.bDepthOnly ? 0.0 : 0.7));
 			}
+			// The boughs are read as the game reads them, blurred: cut out sharply from the one nearest pixel, a tree of bare
+			// twigs is fine here and a heap of paper scraps on the Mac (Orel, 24 December 2026).
+			const bool bBoughs = Cards && Cards->bThinEdges;
+			const uint8_t Side = static_cast<uint8_t>(Target::OfBough | (Area >= 0.0 ? Target::FromBehind : 0));
 			// (a card of boughs seen nearly edge on is let go, as M_LandBoughs does: a thin sliver of smeared leaves else)
 			int Clip = 128;
-			if (Cards && Cards->bThinEdges)
+			if (bBoughs)
 			{
 				const V3 PA{ A.X, A.Y, A.Z }, PB{ B.X, B.Y, B.Z }, PC{ C.X, C.Y, C.Z };
 				const V3 Face = Unit(Cross(PB - PA, PC - PA));
@@ -423,7 +677,46 @@ namespace LandFieldPicture
 				if (Seen <= 0.5) return;
 				Clip = static_cast<int>(std::lround(128.0 / Seen));
 			}
+			// (which way the picture's right and its tip lie in the world on this card, turned round where its back is seen:
+			// M_LandBoughs' LEAF_LIGHT_HLSL)
+			const Leaves* Lean = bBoughs && !T.bDepthOnly ? Cards->Lean : nullptr;
+			V3 OnRight, OnTip;
+			if (Lean)
+			{
+				const V3 E1{ B.X - A.X, B.Y - A.Y, B.Z - A.Z }, E2{ C.X - A.X, C.Y - A.Y, C.Z - A.Z };
+				const double U1 = B.U - A.U, V1 = B.V - A.V, U2 = C.U - A.U, V2 = C.V - A.V, Det = U1 * V2 - U2 * V1;
+				const double Way = (Det < 0.0 ? -1.0 : 1.0) * (Area >= 0.0 ? -1.0 : 1.0);
+				const V3 R = Unit(E1 * V2 - E2 * V1) * Way, D = Unit(E2 * U1 - E1 * U2) * Way;
+				OnRight = V.Right * R.X + V.Up * R.Y + V.Fwd * R.Z;
+				OnTip = (V.Right * D.X + V.Up * D.Y + V.Fwd * D.Z) * -1.0; // (the picture's rows run down)
+			}
+			const int RindOf = Rind && !T.bDepthOnly ? static_cast<int>(A.U / LandTree::RindStep) : 0;
+			if (RindOf > 0)
+			{
+				const V3 E1{ B.X - A.X, B.Y - A.Y, B.Z - A.Z }, E2{ C.X - A.X, C.Y - A.Y, C.Z - A.Z };
+				const double U1 = B.U - A.U, V1 = B.V - A.V, U2 = C.U - A.U, V2 = C.V - A.V, Det = U1 * V2 - U2 * V1, Way = Det < 0.0 ? -1.0 : 1.0;
+				const V3 R = Unit(E1 * V2 - E2 * V1) * Way, D = Unit(E2 * U1 - E1 * U2) * Way;
+				OnRight = V.Right * R.X + V.Up * R.Y + V.Fwd * R.Z;
+				OnTip = V.Right * D.X + V.Up * D.Y + V.Fwd * D.Z;
+				Fine = std::clamp(0.5 * std::log2(std::max(1e-9, std::fabs(Det) * 448.0 * 448.0 / std::fabs(Area))) + 0.7, 0.0, 4.5);
+			}
 			const double IA = bPersp ? 1.0 / A.Z : 1.0, IB = bPersp ? 1.0 / B.Z : 1.0, IC = bPersp ? 1.0 / C.Z : 1.0;
+			// (a vehicle's mark: its place on it and on the ground, a sample to the right and one down, for the chip's own slopes)
+			const bool bMark = A.Mark >= 0 && !T.bDepthOnly && bPersp && TracksOf().bOk;
+			auto OnMark = [&](double PX, double PY, Chip::float2& Uv, Chip::float2& At) {
+				const double M0 = ((BX - PX) * (CY - PY) - (BY - PY) * (CX - PX)) * Inv, M1 = ((CX - PX) * (AY - PY) - (CY - PY) * (AX - PX)) * Inv, M2 = 1.0 - M0 - M1;
+				const double Zm = 1.0 / (M0 * IA + M1 * IB + M2 * IC), G0 = M0 * IA * Zm, G1 = M1 * IB * Zm, G2 = M2 * IC * Zm;
+				const V3 Q = V.FromSample(PX, PY, Zm);
+				Uv = { static_cast<float>(G0 * A.U + G1 * B.U + G2 * C.U), static_cast<float>(G0 * A.V + G1 * B.V + G2 * C.V) };
+				At = { static_cast<float>(Q.X), static_cast<float>(Q.Y) };
+			};
+			// (what a wall is made of: its place in the field, a sample to the right and one down likewise)
+			const bool bWall = A.Wall >= 0 && A.Wall < 255 && !T.bDepthOnly && bPersp && WallsOf().bOk;
+			auto OnWall = [&](double PX, double PY) {
+				const double M0 = ((BX - PX) * (CY - PY) - (BY - PY) * (CX - PX)) * Inv, M1 = ((CX - PX) * (AY - PY) - (CY - PY) * (AX - PX)) * Inv, M2 = 1.0 - M0 - M1;
+				const V3 Q = V.FromSample(PX, PY, 1.0 / (M0 * IA + M1 * IB + M2 * IC));
+				return Chip::float3{ static_cast<float>(Q.X), static_cast<float>(Q.Y), static_cast<float>(Q.Z) };
+			};
 			for (int Y = Y0; Y <= Y1; ++Y)
 			{
 				if ((Y / Strip) % Of != Me)
@@ -452,10 +745,52 @@ namespace LandFieldPicture
 					const size_t K = static_cast<size_t>(Y) * T.W + X;
 					if (Z >= T.Depth[K]) continue;
 					const uint8_t* Leaf = nullptr;
-					if (Cards)
+					std::array<uint8_t, 4> Read;
+					uint8_t Seen = 0;
+					V3 Leans;
+					if (bBoughs)
+					{
+						const double CU = W0 * A.U + W1 * B.U + W2 * C.U, CV = W0 * A.V + W1 * B.V + W2 * C.V;
+						Read = Cards->Smooth(CU, CV, Fine);
+						Leaf = Read.data();
+						const bool bTwig = Leaves::BareTwig(CU, CV);
+						double Need = Clip;
+						if (bTwig && !T.bDepthOnly)
+						{
+							// (TWIG_CUT_HLSL's pattern: a twig by its share of the pixel, a little under it; no frames to lay over each other here,
+							// only the four painted pixels to one of the picture's)
+							const double Row = 0.06711056 * PX + 0.00583715 * PY, Lot = 52.9829189 * (Row - std::floor(Row)) + 0.61803 * Z;
+							// (TwigFar: cut out as a leaf is close by, where a twig is as wide as a pixel of the game's, 1081 to its 1441)
+							const double Far = std::clamp((Fine + 0.87 - 1.0) * 0.4, 0.0, 1.0), Cut = Leaf[3] / (2.0 * Clip);
+							if (Cut + (std::pow(Cut, 1.5) + 0.5 - (0.03 + 0.94 * (Lot - std::floor(Lot))) - Cut) * Far < 0.5) continue;
+							Need = 0.0;
+						}
+						if (Leaf[3] < Need) continue;
+						Seen = static_cast<uint8_t>(Side | (bTwig ? Target::Twig : Leaves::SnowyFir(CU, CV) ? Target::Snowy : 0));
+						if (Lean)
+						{
+							const std::array<uint8_t, 4> Off = Lean->Smooth(CU, CV, Fine);
+							Leans = (OnRight * (Off[0] / 127.5 - 1.0) + OnTip * (Off[1] / 127.5 - 1.0)) * LeanBy();
+							Seen |= Target::Leaning;
+						}
+					}
+					else if (Cards)
 					{
 						Leaf = Cards->At(W0 * A.U + W1 * B.U + W2 * C.U, W0 * A.V + W1 * B.V + W2 * C.V, Level);
 						if (Leaf[3] < Clip) continue; // (between the leaves)
+						if (bNearFade && Z < 1.5 && (Z - 0.7) / 0.8 <= ((X * 7 + Y * 13) % 16 + 0.5) / 16.0) continue;
+					}
+					TrackInk::LandTrackLook Marked;
+					if (bMark)
+					{
+						Chip::float2 Uv, UvX, UvY, At, AtX, AtY;
+						OnMark(PX, PY, Uv, At);
+						OnMark(PX + 1.0, PY, UvX, AtX);
+						OnMark(PX, PY + 1.0, UvY, AtY);
+						float Own[3];
+						for (int Q = 0; Q < 3; ++Q) Own[Q] = static_cast<float>(std::pow(std::max(0.0, W0 * A.C[Q] + W1 * B.C[Q] + W2 * C.C[Q]), 1.0 / 2.2));
+						Marked = TrackInk::LandTrackFns().Look(Uv, UvX - Uv, UvY - Uv, At, AtX - At, AtY - At, static_cast<float>(A.Mark) / 255.0f, { Own[0], Own[1], Own[2] }, TracksOf().How, TracksOf().Prints, TracksOf().Torn);
+						if (Marked.Keep < 0.12f) continue; // (as M_LandTracks' mask: the ground under it shows)
 					}
 					T.Depth[K] = static_cast<float>(Z);
 					if (T.bDepthOnly) continue;
@@ -465,7 +800,50 @@ namespace LandFieldPicture
 						T.Albedo[K * 3 + Q] = static_cast<float>(Leaf ? Paint * (2.0 / 255.0) * Leaf[Q] : Paint);
 						T.Normal[K * 3 + Q] = static_cast<float>(W0 * A.N[Q] + W1 * B.N[Q] + W2 * C.N[Q]);
 					}
+					if (bMark)
+					{
+						const float Paint[3] = { Marked.Paint.x, Marked.Paint.y, Marked.Paint.z };
+						for (int Q = 0; Q < 3; ++Q) T.Albedo[K * 3 + Q] = std::pow(std::max(0.0f, Paint[Q]), 2.2f);
+						T.Normal[K * 3] += Marked.Lean.x;
+						T.Normal[K * 3 + 1] += Marked.Lean.y;
+					}
+					if (bWall)
+					{
+						float Own[3];
+						for (int Q = 0; Q < 3; ++Q) Own[Q] = std::pow(std::max(0.0f, T.Albedo[K * 3 + Q]), 1.0f / 2.2f);
+						const V3 Nw = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] });
+						const Chip::float3 At = OnWall(PX, PY), Fw{ static_cast<float>(Nw.X), static_cast<float>(Nw.Y), static_cast<float>(Nw.Z) };
+						const WallInk::LandWallLook Is = WallInk::LandWallFns().Look(At, Fw, OnWall(PX + 1.0, PY) - At, OnWall(PX, PY + 1.0) - At, static_cast<float>(A.Wall) / 255.0f, { Own[0], Own[1], Own[2] }, WallsOf().How, WallsOf().Stone, WallsOf().Daub);
+						const float Paint[3] = { Is.Paint.x, Is.Paint.y, Is.Paint.z }, Bent[3] = { Is.Lean.x, Is.Lean.y, Is.Lean.z };
+						for (int Q = 0; Q < 3; ++Q)
+						{
+							T.Albedo[K * 3 + Q] = std::pow(std::max(0.0f, Paint[Q]), 2.2f);
+							T.Normal[K * 3 + Q] = (Q == 0 ? Fw.x : Q == 1 ? Fw.y : Fw.z) + Bent[Q];
+						}
+					}
+					if (Lean)
+					{
+						// (LEAF_LEAN_HLSL: its own lean, then "SkyLift")
+						V3 Nw = Unit(Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] }) + Leans);
+						Nw.Z += 0.2 * (1.0 - Nw.Z);
+						T.Normal[K * 3] = static_cast<float>(Nw.X);
+						T.Normal[K * 3 + 1] = static_cast<float>(Nw.Y);
+						T.Normal[K * 3 + 2] = static_cast<float>(Nw.Z);
+					}
+					if (RindOf > 0)
+					{
+						// (M_LandBark's BARK_HLSL: its cell of the picture, round and round within its own edges)
+						const double RU = W0 * A.U + W1 * B.U + W2 * C.U, RV = W0 * A.V + W1 * B.V + W2 * C.V;
+						const double PU = (((RindOf - 1) % 4) * 512.0 + 32.0 + 448.0 * (RU - std::floor(RU))) / 2048.0, PV = (((RindOf - 1) / 4) * 512.0 + 32.0 + 448.0 * (RV - std::floor(RV))) / 1024.0;
+						const std::array<uint8_t, 4> Skin = Rind->Smooth(PU, PV, Fine);
+						const V3 Nw = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] }) + (OnRight * (Skin[0] / 127.5 - 1.0) + OnTip * (Skin[1] / 127.5 - 1.0)) * 1.4;
+						T.Normal[K * 3] = static_cast<float>(Nw.X);
+						T.Normal[K * 3 + 1] = static_cast<float>(Nw.Y);
+						T.Normal[K * 3 + 2] = static_cast<float>(Nw.Z);
+						for (int Q = 0; Q < 3; ++Q) T.Albedo[K * 3 + Q] *= Skin[2] * (2.0f / 255.0f);
+					}
 					T.Mat[K] = Mat;
+					T.Bough[K] = Seen;
 				}
 			}
 		}
@@ -484,6 +862,8 @@ namespace LandFieldPicture
 			}
 			O.U = static_cast<float>(A.U + (B.U - A.U) * T);
 			O.V = static_cast<float>(A.V + (B.V - A.V) * T);
+			O.Mark = A.Mark;
+			O.Wall = A.Wall;
 			return O;
 		}
 
@@ -514,11 +894,13 @@ namespace LandFieldPicture
 						O.X = Q.X;
 						O.Y = Q.Y;
 						O.Z = Q.Z;
-						if (D.Cards && M.Uvs.size() >= 2 * N)
+						if ((D.Cards || !M.Marks.empty()) && M.Uvs.size() >= 2 * N)
 						{
 							O.U = M.Uvs[K * 2];
 							O.V = M.Uvs[K * 2 + 1];
 						}
+						O.Mark = M.Marks.empty() || M.Uvs.empty() ? -1 : M.Marks[K];
+						O.Wall = M.Marks.empty() || !M.Uvs.empty() ? -1 : M.Marks[K];
 						if (!T.bDepthOnly)
 						{
 							const LandField::Rgb8 Cl = M.Colours[K];
@@ -589,7 +971,8 @@ namespace LandFieldPicture
 			case Base::Ash:
 			case Base::Beech:
 			case Base::Pollard:
-			case Base::Apple: return MatLeaves;
+			case Base::Apple:
+			case Base::Stalks: return MatLeaves; // (the corn's stalks near the lens: M_LandStalks, the light through them)
 			case Base::Tuft:
 			case Base::TallGrass:
 			case Base::Wheat:
@@ -598,7 +981,8 @@ namespace LandFieldPicture
 			case Base::Fern:
 			case Base::Rosette:
 			case Base::Stubble:
-			case Base::Sward: return MatBlades;
+			case Base::Sward:
+			case Base::Reed: return MatBlades;
 			default: return M.Paint == 1 ? MatLeaves : M.Paint == 2 ? MatBlades : MatGround; // (a region's kit and clutter: its own)
 			}
 		}
@@ -618,7 +1002,7 @@ namespace LandFieldPicture
 			return &(Made[&Bm] = LandField::CrownOf(Bm.Far.Empty() ? Bm.Near : Bm.Far));
 		}
 
-		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter)
+		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter, bool bShades = false)
 		{
 			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat) {
 				if (M.Empty()) return;
@@ -642,6 +1026,7 @@ namespace LandFieldPicture
 			}
 			for (const LandField::Tile& T : G.Ring())
 				if (Boxed(T)) Add(T.Near, MatField);
+			Add(G.WaterSheet(), MatWater);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
 				const double Dist = bAllNear ? 1e9 : std::hypot(P.X - Eye.X, P.Y - Eye.Y, P.Z - Eye.Z);
@@ -668,7 +1053,7 @@ namespace LandFieldPicture
 				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
 				if ((bNear || Bm.bBoughs) && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
-					const Leaves& Picture = Bm.bBoughs ? BoughPicture() : LeafPicture();
+					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bRinds ? FilmBoughPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();
 					const bool bCards = Picture.Ok() && !OnCards.Empty();
 					Draw L;
 					L.M = bCards ? &OnCards : &Bm.Sprigs;
@@ -684,7 +1069,15 @@ namespace LandFieldPicture
 					L.Tint[0] = P.Tint.R / 128.0f;
 					L.Tint[1] = P.Tint.G / 128.0f;
 					L.Tint[2] = P.Tint.B / 128.0f;
+					if (Bm.bRinds) TreeTint(P.X, P.Y, L.Tint);
 					L.Mat = MatLeaves;
+					// (LAND_FIELD_GAME=1: the slabs of grass and corn melting into the field, as M_LandGrass's sink)
+					if (Bm.bGrass && GameLevels())
+					{
+						const double Own = std::fmod(std::abs(P.X * 7.13 + P.Y * 3.71), 1.0), Up = LandGrass::Stands(std::hypot(P.X - Eye.X, P.Y - Eye.Y), Own);
+						if (Up <= 0.0) return;
+						L.Z -= 1.1 * (1.0 - Up) * Bm.Height * P.ScaleZ;
+					}
 					if (!L.M->Empty())
 					{
 						S.Draws.push_back(L);
@@ -705,12 +1098,21 @@ namespace LandFieldPicture
 				D.Tint[1] = P.Tint.G / 128.0f;
 				D.Tint[2] = P.Tint.B / 128.0f;
 				D.Mat = MatOf(P.Kind, G.BaseOf(P.Kind));
+				if (Bm.bRinds)
+				{
+					// (wood is no leaf: lit as a solid thing, its bark on it near the eye)
+					D.Mat = MatGround;
+					if (&M == &Bm.Near && RindPicture().Ok()) D.Cards = &RindPicture();
+				}
 				S.Draws.push_back(D);
 				S.Tris += M.Tris();
 			};
 			for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
 				for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B))) Place(P);
-			for (const LandField::Placed& P : Clutter) Place(P);
+			// (LAND_FIELD_GAME=1: into the sun's shadows only the clutter that casts one in the game, the corn's bundles within
+			// 25 m of the eye and its stalks: LandBattle's MakeField)
+			for (const LandField::Placed& P : Clutter)
+				if (!bShades || !GameLevels() || ((P.Kind == LandField::Base::Wheat || P.Kind == LandField::Base::Stalks) && std::hypot(P.X - Eye.X, P.Y - Eye.Y) < 25.0)) Place(P);
 		}
 
 		// ------------------------------------------------------------------ light
@@ -732,6 +1134,11 @@ namespace LandFieldPicture
 			// (the clouds' shadows' picture moved so its clear disc lies over the field's middle at the start, as the
 			// game's LandBattle lays M_LandCloudShade's "Anchor": U along the field's y, V along its x, in repeats)
 			double AnchorU = 0.0, AnchorV = 0.0;
+			// (the game's own lamps, haze, clouds and grade: GameDay)
+			bool bGame = false;
+			LandDome::Kind Dome = LandDome::Kind::Fair;
+			bool bDomeTurned = false;
+			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
 		};
 
 		Light Morning(const Sky& Sk)
@@ -794,10 +1201,136 @@ namespace LandFieldPicture
 			return L;
 		}
 
+		/** The engine's colour of a lamp by its warmth (FLinearColor::MakeFromColorTemperature). */
+		void WarmthOf(double T, double Out[3])
+		{
+			T = std::clamp(T, 1000.0, 15000.0);
+			const double U = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T) / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
+			const double W = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T) / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
+			const double X = 3.0 * U / (2.0 * U - 8.0 * W + 4.0), Y = 2.0 * W / (2.0 * U - 8.0 * W + 4.0), Z = 1.0 - X - Y;
+			const double Bx = X / Y, Bz = Z / Y;
+			Out[0] = std::max(0.0, 3.2404542 * Bx - 1.5371385 - 0.4985314 * Bz);
+			Out[1] = std::max(0.0, -0.9692660 * Bx + 1.8760108 + 0.0415560 * Bz);
+			Out[2] = std::max(0.0, 0.0556434 * Bx - 0.2040259 + 1.0572252 * Bz);
+		}
+
+		/** What the picture makes of a light in the game: the lamps' by its half stop down and the engine's own measure (0.707 /
+		 * 1.2; the Mac's stills of 24 December, one meadow at 103 of 255 by day and 17 at seven in the evening, lie on that
+		 * curve), the haze's found from the same stills (the evening's horizon at 175). */
+		constexpr double GameStop = 0.589, GameHaze = 0.39;
+
+		/** LAND_FIELD_LAMPS=1: the picture lit as the game lights the battle, by the same sums (LandDay), its haze, its film sky
+		 * (LandDome's pictures) and its grade, with the words on trial ("lowsun", "hours"). LAND_FIELD_HOUR=19: at another hour
+		 * of sun time; LAND_FIELD_LOWSUN=open,shade,kelvin,colour: other numbers for the low sun. */
+		bool GameDay(Light& L, const LandField::Ground& G, const LandField::Field& F, const Sky& Sk)
+		{
+			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
+			if (!Asked || std::atoi(Asked) == 0) return false;
+			const bool bDeck = Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
+			double Hour = F.Tried("hours") ? LandDay::HourOf(F.Seed, Sk.Lat, F.Month, Sk.Cover, bDeck, Sk.Hour) : Sk.Hour;
+			if (const char* H = std::getenv("LAND_FIELD_HOUR")) Hour = std::atof(H);
+			const LandDay::Way Way = LandDay::SunWay(Sk.Lat, F.Month, Hour);
+			L.Sun = { Way.X, Way.Y, Way.Z };
+			LandDay::Ask Day;
+			Day.Cover = Sk.Cover;
+			const double T = std::clamp((Sk.Cover - 0.55) / 0.3, 0.0, 1.0);
+			Day.Overcast = bDeck ? 1.0 : T * T * (3.0 - 2.0 * T);
+			Day.SunZ = Way.Z;
+			Day.Snow = G.SnowLying();
+			Day.bLow = F.Tried("lowsun") || F.Tried("hours");
+			double Colour = LandDay::ColourLow;
+			if (const char* N = std::getenv("LAND_FIELD_LOWSUN")) std::sscanf(N, "%lf,%lf,%lf,%lf", &Day.Open, &Day.ShadeLow, &Day.KelvinLow, &Colour);
+			const LandDay::Lamps Lit = LandDay::LampsOf(Day);
+			double Warm[3], Cool[3];
+			WarmthOf(Lit.KeyKelvin, Warm);
+			WarmthOf(Lit.FillKelvin, Cool);
+			const double Haze[3] = { 0.62 * Sk.HazeTint[0], 0.66 * Sk.HazeTint[1], 0.70 * Sk.HazeTint[2] };
+			const double Dull[3] = { 0.50, 0.52, 0.54 };
+			double Ink[3];
+			for (int C = 0; C < 3; ++C) Ink[C] = Haze[C] + (Dull[C] - Haze[C]) * Day.Overcast;
+			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
+			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
+			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
+			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up);
+			L.bDomeTurned = (F.Seed & 1) != 0;
+			const LandDome::Ink Clouds = LandDome::InksOf(L.Dome, Up, Day.Overcast);
+			for (int C = 0; C < 3; ++C)
+			{
+				L.SunCol[C] = GameStop * Lit.Key * Warm[C] / Pi;
+				L.Sky[C] = GameStop * Lit.Shade * Lit.Whole * Cool[C] / Pi;
+				L.Bounce[C] = 0.10 * GameStop * Lit.Whole * Warm[C] / Pi;
+				L.HazeCol[C] = GameHaze * Air.Ink[C];
+				L.HazeSun[C] = GameHaze * (Air.Ink[C] + Air.Toward[C]);
+				L.CloudSun[C] = Clouds.Sun[C];
+				L.CloudSky[C] = Clouds.Sky[C];
+			}
+			L.Tight = Air.Tight;
+			L.Glitter = Lit.Glitter;
+			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
+			if (Day.bLow) L.Colour += (Colour - L.Colour) * LandDay::Evening(Day.SunZ, Day.Overcast);
+			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
+			L.Soft = Day.Overcast;
+			L.Cover = Sk.Cover;
+			L.bGame = true;
+			std::printf("  the game's lamps: %s (%.2f h), the sun %.0f degrees up; key %.2f at %.0f K, fill %.2f, the sky light %.2f, shade %.2f of %.2f; the sky %s%s\n", LandDay::NameOf(Sk.Lat, F.Month, Hour), Hour, Up,
+				Lit.Key, Lit.KeyKelvin, Lit.Fill, Lit.SkyLight, Lit.Shade, Lit.Whole, LandDome::NameOf(L.Dome), Day.bLow ? ", lowsun" : "");
+			return true;
+		}
+
+		/** The film sky's picture for a kind of day (Tools/land_look/T_LandSky*.png), read once. */
+		struct DomePicture
+		{
+			int W = 0, H = 0;
+			std::vector<uint8_t> Px;
+			explicit DomePicture(const char* Kind)
+			{
+				std::string Path = __FILE__;
+				const size_t Cut = Path.rfind("land_field/");
+				Path = (Cut == std::string::npos ? std::string("Tools/") : Path.substr(0, Cut)) + "land_look/T_LandSky" + Kind + ".png";
+				FILE* P = popen(("convert '" + Path + "' -resize 4096x512! -depth 8 RGBA:- 2>/dev/null").c_str(), "r");
+				if (!P) return;
+				Px.resize(4096u * 512u * 4u);
+				const size_t Got = std::fread(Px.data(), 1, Px.size(), P);
+				pclose(P);
+				if (Got == Px.size())
+				{
+					W = 4096;
+					H = 512;
+				}
+			}
+			void At(double U, double V, double Out[4]) const
+			{
+				const double X = (U - std::floor(U)) * W - 0.5, Y = std::clamp(V * H - 0.5, 0.0, H - 1.001);
+				const int I = static_cast<int>(std::floor(X)), J = static_cast<int>(Y);
+				const double FX = X - I, FY = Y - J;
+				for (int C = 0; C < 4; ++C)
+				{
+					auto P = [&](int A, int B) { return Px[(static_cast<size_t>(std::min(B, H - 1)) * W + static_cast<size_t>((A + W) % W)) * 4 + static_cast<size_t>(C)] / 255.0; };
+					Out[C] = (P(I, J) * (1.0 - FX) + P(I + 1, J) * FX) * (1.0 - FY) + (P(I, J + 1) * (1.0 - FX) + P(I + 1, J + 1) * FX) * FY;
+				}
+			}
+		};
+		const DomePicture& DomeOf(LandDome::Kind K)
+		{
+			static const DomePicture Fair("Fair"), Towers("Towers"), Low("Low"), Deck("Deck");
+			return K == LandDome::Kind::Fair ? Fair : K == LandDome::Kind::Towers ? Towers : K == LandDome::Kind::Low ? Low : Deck;
+		}
+
+		/** What the game's grade and curve make of a light: colour held back, contrast about middle grey, the filmic curve. */
+		void GameTone(const Light& L, double Out[3])
+		{
+			const double Grey = 0.2126 * Out[0] + 0.7152 * Out[1] + 0.0722 * Out[2];
+			for (int C = 0; C < 3; ++C)
+			{
+				const double Held = std::max(0.0, Grey + (Out[C] - Grey) * L.Colour);
+				Out[C] = Filmic(0.18 * std::pow(Held / 0.18, 1.42));
+			}
+		}
+
 		/** The haze's colour along a ray: bluish away from the sun, warmer and brighter toward it. */
 		void HazeOf(const Light& L, const V3& Ray, double Out[3])
 		{
-			const double Toward = std::pow(std::max(0.0, Dot(Ray, L.Sun)), 3.0);
+			const double Toward = std::pow(std::max(0.0, Dot(Ray, L.Sun)), L.bGame ? L.Tight : 3.0);
 			for (int C = 0; C < 3; ++C) Out[C] = L.HazeCol[C] + (L.HazeSun[C] - L.HazeCol[C]) * Toward;
 		}
 
@@ -805,6 +1338,26 @@ namespace LandFieldPicture
 		{
 			double Haze[3];
 			HazeOf(L, Ray, Haze);
+			if (L.bGame)
+			{
+				// (the film sky, M_LandFilmSky's sum with LandDome's inks, the clear sky behind it as the Mac's stills have it, and
+				// the low haze over both)
+				const double Cos = std::max(0.0, Dot(Ray, L.Sun)), High = std::asin(std::clamp(Ray.Z, 0.0, 1.0)), Fair = 1.0 - L.Soft;
+				const double Round = std::atan2(Ray.X, Ray.Y) - std::atan2(L.Sun.X, L.Sun.Y);
+				double Of[4];
+				DomeOf(L.Dome).At((L.bDomeTurned ? -Round : Round) / (2.0 * Pi), 1.0 - LandDome::UpAt(High * 180.0 / Pi), Of);
+				const double Fog = std::min(0.98, 1.0 - std::pow(2.0, -0.055 / std::max(Ray.Z, 0.004)));
+				const double Blue[3] = { 0.050, 0.060, 0.080 }, Glow[3] = { 1.0, 0.93, 0.8 };
+				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], 0.4);
+				for (int C = 0; C < 3; ++C)
+				{
+					const double Sheer = L.Overhead * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
+					const double Cloud = GameHaze * (std::pow(4.0 * Of[0] * Of[0], 1.5) * L.CloudSun[C] + Of[1] * Of[1] * L.CloudSky[C]);
+					const double Seen = Haze[C] + (Cloud - Haze[C]) * Clear;
+					Out[C] = (GameHaze * Sheer * (1.0 - There) + Seen * There) * (1.0 - Fog) + Haze[C] * Fog;
+				}
+				return;
+			}
 			const double Up = std::max(0.0, Ray.Z);
 			const double Zenith[3] = { 0.14, 0.26, 0.52 };
 			const double T = std::pow(Up, 0.45);
@@ -899,6 +1452,76 @@ namespace LandFieldPicture
 			return Lit / 12.0;
 		}
 
+		/** What a leaf's skin throws back as it is: a share of the sky (from Up, 1 straight above, 0 the ground) and one of
+		 * the sun. */
+		struct Sheen
+		{
+			double Sky = 0.0, Up = 0.0, Sun = 0.0;
+		};
+		/** The engine's own sheen (its GGX lobe, and its sky by EnvBRDFApprox) at the leaves' roughness of 0.75, for a
+		 * material's "Specular" of Gloss. */
+		Sheen SheenOf(const V3& N, const V3& Ray, const V3& Sun, double Gloss, double Rough = 0.75)
+		{
+			const double F0 = 0.08 * Gloss, NV = std::min(1.0, std::fabs(Dot(N, Ray)) + 1e-5), NL = std::max(0.0, Dot(N, Sun));
+			Sheen Out;
+			const double RX = 1.0 - Rough, RY = 0.0425 - 0.0275 * Rough, RZ = 1.04 - 0.572 * Rough, RW = 0.022 * Rough - 0.04;
+			const double A004 = std::min(RX * RX, std::exp2(-9.28 * NV)) * RX + RY;
+			Out.Sky = F0 * (RZ - 1.04 * A004) + std::max(0.0, RW + 1.04 * A004) * std::min(1.0, 50.0 * F0);
+			Out.Up = std::clamp(0.55 + 0.45 * (Ray.Z - 2.0 * Dot(N, Ray) * N.Z), 0.0, 1.0);
+			if (NL > 0.0)
+			{
+				const V3 Half = Unit(Sun - Ray);
+				const double A = Rough * Rough, A2 = A * A, NH = std::clamp(Dot(N, Half), 0.0, 1.0), VH = std::clamp(-Dot(Ray, Half), 0.0, 1.0), Dn = NH * NH * (A2 - 1.0) + 1.0;
+				const double Vis = 0.5 / std::max(1e-4, NL * (NV * (1.0 - A) + A) + NV * (NL * (1.0 - A) + A)), Edge = std::pow(1.0 - VH, 5.0);
+				Out.Sun = A2 / (Dn * Dn) * Vis * NL * (F0 * (1.0 - Edge) + std::min(1.0, 50.0 * F0) * Edge);
+			}
+			return Out;
+		}
+		/** The "Specular" of the boughs' materials (0.3 until 24 December 2026). */
+		double LeafGloss()
+		{
+			static const double Of = std::getenv("LAND_FIELD_GLOSS") ? std::atof(std::getenv("LAND_FIELD_GLOSS")) : 0.08;
+			return Of;
+		}
+
+		/** A river's water at a place, its light before the haze: M_LandRiver's own text and the engine's lamps on it (Paint: the
+		 * sheet's vertex colour, linear as every paint here; Lit: how much of the sun reaches it). */
+		void WaterAt(const Light& L, const View& V, const V3& P, const V3& Ray, double Away, int W, double Lit, const float* Paint, double* Out)
+		{
+			using namespace Chip;
+			const RiverWater& Of = RiverOf();
+			static const RiverInk::LandRiverFns Ink0;
+			RiverInk::LandRiverFns Ink = Ink0;
+			auto F = [](double X) { return static_cast<float>(X); };
+			auto Coded = [](double X) { return X <= 0.0031308 ? 12.92 * X : 1.055 * std::pow(X, 1.0 / 2.4) - 0.055; };
+			const double Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.02, std::fabs(Ray.Z)), Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
+			const float2 At{ F(P.X), F(P.Y) }, Gx{ F(-Ray.Y / Flat * Across), F(Ray.X / Flat * Across) }, Gy{ F(Ray.X / Flat * Across * Slant), F(Ray.Y / Flat * Across * Slant) };
+			const float2 Uv{ (At.x - Of.Place.x) * Of.Place.z, (At.y - Of.Place.y) * Of.Place.w };
+			const float4 Here = Of.Lies.At(Uv);
+			const bool bIn = Uv.x > 0.0f && Uv.y > 0.0f && Uv.x < 1.0f && Uv.y < 1.0f && Of.bOn;
+			const float In = bIn ? (Here.x * 255.0f - 128.0f) / 16.0f : 8.0f, Deep1 = bIn ? Here.w * 2.55f : F(Coded(Paint[2]) * 2.5);
+			const float2 Run{ F(Coded(Paint[0]) * 2.0 - 1.0), F(Coded(Paint[1]) * 2.0 - 1.0) };
+			const float4 Wind{ 0.22f, 0.10f, 0.45f, 40.0f };
+			const float Shelf = Ink.Iced(At, In, Of.Ice, Of.Ripples), Ice = Ink.Ease(-0.12f, 0.12f, Shelf);
+			const float4 Crust = Ink.IceLooks(At, Shelf, Of.Ripples);
+			const float4 Lean = Ink.Lean(At, Gx, Gy, F(Across * std::sqrt(Slant)), Run, In, Wind, Of.Ripples) * (1.0f - Ice);
+			const float3 Eye{ F(Ray.X), F(Ray.Y), F(Ray.Z) }, Turn = Ink.Turned(Eye, Lean);
+			double Above[3];
+			SkyOf(L, P, { Turn.x, Turn.y, Turn.z }, Above);
+			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), F(0.6 * L.Glitter) }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), 0.0f }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
+			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
+			const float Fr = Ink.Mirrors(Eye, Lean) * (1.0f - (0.35f + 0.6f * Crust.w) * Ice);
+			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean), { Crust.x, Crust.y, Crust.z }, Ice);
+			const V3 N = Unit({ -Lean.x, -Lean.y, 1.0 });
+			const Sheen Glint = SheenOf(N, Ray, L.Sun, 0.255, 0.22 + (0.06 + 0.4 * Crust.w) * Ice);
+			const double Mirror[3] = { Stands.x, Stands.y, Stands.z }, Own[3] = { Body.x, Body.y, Body.z };
+			for (int C = 0; C < 3; ++C)
+			{
+				const double Shown = Mirror[C] + Above[C] / L.Exposure * 0.82 * (1.0 - Stands.w);
+				Out[C] = Own[C] * (1.0 - Fr) * (L.SunCol[C] * std::max(0.0, Dot(N, L.Sun)) * Lit + L.Sky[C]) + Shown * Fr + Glint.Sun * L.SunCol[C] * Lit;
+			}
+		}
+
 		/** Lights, hazes and tones the samples, then averages them down two to one into the picture's bytes. */
 		std::vector<uint8_t> Shade(const Target& T, const View& V, const Light& L, const std::vector<const Shadow*>& Shadows, bool bHaze, int Down,
 			const std::vector<float>* OverLight = nullptr, const std::vector<float>* OverCover = nullptr)
@@ -928,14 +1551,19 @@ namespace LandFieldPicture
 								const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
 								const double Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
 								double Lean[3] = { N.X, N.Y, N.Z };
-								GroundSurface().Lay(P.X, P.Y, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Paint, Lean);
+								// (the way the eye looks along the face itself, a pixel's length of it: a steep face is read by it)
+								const V3 Slide = Unit(Ray - N * Dot(N, Ray));
+								const double Slid[3] = { Slide.X * Across * Slant, Slide.Y * Across * Slant, Slide.Z * Across * Slant };
+								GroundSurface().Lay(P.X, P.Y, P.Z, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Slid, Paint, Lean);
 								Face = { Lean[0], Lean[1], Lean[2] };
 							}
 							// A face seen from behind (a blade's back, a leaf turned away) is lit as its front.
 							// (Not a blade or a crop's leaf lit from above, its normal leaning up on both faces: the game draws
 							// whichever face looks at the eye with that normal, so a tall crop's leaf over the eye is lit, not
 							// black; the art director's black squares on the near gaoliang, 23 November.)
-							if (Mat != MatGround && Dot(N, Ray) > 0.0 && !V.bOrtho && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
+							// (A card of boughs is turned round by the card's own face, as the game does it: its normal is the crown's.)
+							const bool bBough = T.Bough[K] != 0 && !V.bOrtho;
+							if (bBough ? (T.Bough[K] & (Target::FromBehind | Target::Leaning)) == Target::FromBehind : Mat != MatGround && Dot(N, Ray) > 0.0 && !V.bOrtho && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
 							double Lit = 1.0;
 							for (const Shadow* S : Shadows)
 							{
@@ -946,7 +1574,7 @@ namespace LandFieldPicture
 									break;
 								}
 							}
-							Lit += (1.0 - Lit) * 0.8 * L.Soft; // (a grey day's shadows soft)
+							Lit += (1.0 - Lit) * (L.bGame ? 0.25 : 0.8) * L.Soft; // (a grey day's shadows soft)
 							// (the game's clouds' shadows: where this point's sun ray meets the clouds' base, as M_LandCloudShade lays
 							// them: how far inside a cloud (red, metres either side of 0.5 over 400), the edge blurred over 30 m,
 							// the clouds the day's cover keeps (blue under four fifths of the cover, at most 0.4, over the 0.41 the
@@ -978,10 +1606,29 @@ namespace LandFieldPicture
 							double Diffuse = Mat == MatGround ? std::max(0.0, NL) : std::clamp((NL + 0.45) / 1.45, 0.0, 1.0) * (Mat == MatLeaves ? 0.9 : 0.95);
 							const double SkyK = Mat == MatGround ? 0.55 + 0.45 * N.Z : 0.7 + 0.3 * N.Z;
 							const double BounceK = 0.5 - 0.5 * N.Z;
+							// A card of boughs is lit as M_LandBoughs is, the engine's two-sided foliage: its lit side, and through it from
+							// behind the sun, strongest toward it, and the sky; nothing through a bare twig, and little through snow.
+							const double Toward = std::clamp(Dot(Ray, L.Sun), 0.0, 1.0), Narrow = (Toward * 0.1296 - Toward) * Toward + 1.0;
+							const double Behind = std::clamp((0.5 - NL) / 2.25, 0.0, 1.0) * 0.1296 / (Narrow * Narrow);
+							const double SkyFront = 0.55 + 0.45 * N.Z, SkyBack = 0.55 - 0.45 * N.Z;
+							// (and the engine's sheen on it, of the sky and of the sun: grey, however green the leaf, and most of what is
+							// seen of a leaf in the shade; without it here, the Mac's pale blue crowns of 24 December 2026 were not seen)
+							const Sheen Gloss = bBough ? SheenOf(N, Ray, L.Sun, LeafGloss()) : Sheen{};
+							double Water[3] = { 0.0, 0.0, 0.0 };
+							if (Mat == MatWater) WaterAt(L, V, P, Ray, T.Depth[K], W, Lit, Paint, Water);
 							for (int C = 0; C < 3; ++C)
 							{
 								const double A = Paint[C] * Swept;
-								Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
+								if (bBough)
+								{
+									const double Shut = (T.Bough[K] & Target::Twig) != 0 ? 1.0 : (T.Bough[K] & Target::Snowy) != 0 ? 0.8 : 0.0;
+									const double Through = (1.0 - Shut) * 0.6 * (C == 0 ? 0.9 : C == 1 ? 1.0 : 0.45);
+									Out[C] = A * (L.SunCol[C] * Lit * (std::max(0.0, NL) + Through * Behind) + L.Sky[C] * (SkyFront + Through * SkyBack)
+										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)))
+										+ Gloss.Sky * (L.Sky[C] * Gloss.Up + L.Bounce[C] * (1.0 - Gloss.Up)) + Gloss.Sun * L.SunCol[C] * Lit;
+								}
+								else if (Mat == MatWater) Out[C] = Water[C];
+								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}
 							if (bHaze)
 							{
@@ -1000,7 +1647,8 @@ namespace LandFieldPicture
 							const double Hide = std::clamp(static_cast<double>((*OverCover)[K]), 0.0, 1.0), Add = (*OverLight)[K];
 							for (int C = 0; C < 3; ++C) Out[C] = Out[C] * (1.0 - Hide) + Haze[C] / L.Exposure * 0.82 * Add;
 						}
-						for (int C = 0; C < 3; ++C) Lin[K * 3 + C] = static_cast<float>(Filmic(Out[C] * L.Exposure));
+						if (L.bGame) GameTone(L, Out);
+						for (int C = 0; C < 3; ++C) Lin[K * 3 + C] = static_cast<float>(L.bGame ? Out[C] : Filmic(Out[C] * L.Exposure));
 					}
 			};
 			const int Of = Threads();
@@ -1043,7 +1691,20 @@ namespace LandFieldPicture
 		{
 			const auto T0 = std::chrono::steady_clock::now();
 			std::vector<LandField::Placed> Clutter;
-			if (ClutterReach > 0.0) G.Clutter(V.Eye.X - ClutterReach, V.Eye.Y - ClutterReach, V.Eye.X + ClutterReach, V.Eye.Y + ClutterReach, Clutter);
+			if (ClutterReach > 0.0)
+			{
+				double X0 = V.Eye.X - ClutterReach, Y0 = V.Eye.Y - ClutterReach, X1 = V.Eye.X + ClutterReach, Y1 = V.Eye.Y + ClutterReach;
+				if (GameLevels())
+				{
+					// (LAND_FIELD_GAME=1: the squares the game holds round the eye, LandCarpet's)
+					const double Half = G.BaseOf(LandField::Base::Wheat).bGrass ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf, Side = LandCarpet::Squares::Side;
+					X0 = std::floor((V.Eye.X - Half) / Side) * Side;
+					Y0 = std::floor((V.Eye.Y - Half) / Side) * Side;
+					X1 = (std::floor((V.Eye.X + Half) / Side) + 1.0) * Side;
+					Y1 = (std::floor((V.Eye.Y + Half) / Side) + 1.0) * Side;
+				}
+				G.Clutter(X0, Y0, X1, Y1, Clutter);
+			}
 			std::vector<Shadow> Maps(FineSize > 0.0 ? 2 : 1);
 			size_t ShadowTris = 0;
 			for (size_t K = 0; K < Maps.size(); ++K)
@@ -1057,7 +1718,7 @@ namespace LandFieldPicture
 				S.Soft = bFine ? 2.5 : 1.3;
 				S.T.Init(N, N, true);
 				Scene Sc;
-				Gather(Sc, G, S.V, V.Eye, V.bOrtho ? 1e9 : 700.0, V.bOrtho, Clutter);
+				Gather(Sc, G, S.V, V.Eye, V.bOrtho ? 1e9 : 700.0, V.bOrtho, Clutter, true);
 				Rasterize(S.T, S.V, Sc.Draws, false);
 				ShadowTris += Sc.Tris;
 			}
@@ -1148,6 +1809,7 @@ namespace LandFieldPicture
 	{
 		for (int K = 0; K < 256; ++K) LinearOf[K] = static_cast<float>(Linear(K));
 		Light Lamp = Morning(Sk);
+		GameDay(Lamp, G, F, Sk);
 		{
 			const double MidX = 0.5 * F.Width(), MidY = 0.5 * F.Depth(), MidZ = G.At(MidX, MidY).Z;
 			const double Climb = (Lamp.Base - MidZ) / std::max(Lamp.Sun.Z, 0.15);
@@ -1157,6 +1819,7 @@ namespace LandFieldPicture
 		}
 		const Light L = Lamp;
 		bool bOk = true;
+		RiverOf().Load(G.MapRiver(), G.SnowLying());
 		if (GroundSurface().bOn)
 		{
 			const auto T0 = std::chrono::steady_clock::now();

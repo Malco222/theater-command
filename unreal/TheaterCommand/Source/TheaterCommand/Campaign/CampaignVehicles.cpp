@@ -1,6 +1,8 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignMiniatureParts.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Campaign/OwnMachines.h"
+#include "Battle/LandTeamGun.h"
 #include "TheaterCommand.h"
 #include "HAL/CriticalSection.h"
 #include "Misc/FileHelper.h"
@@ -1567,6 +1569,13 @@ namespace VehicleParts
 		{ TEXT("7TP"), &SevenTP, TEXT("7TP  -  4.60 m long, 2.30 m high"), TEXT("POL") },
 		{ TEXT("LightTank"), &LightTank, TEXT("Light tank  -  4.60 m long, 2.30 m high"), TEXT("ROM"), true },
 		{ TEXT("MediumTank"), &MediumTank, TEXT("Medium tank  -  5.70 m long, 2.50 m high"), TEXT("ROM"), true },
+		// (the light tanks of the row ownmachines, all from their files; the plain light tank's shape stands in should one be missing)
+		{ TEXT("T26"), &LightTank, TEXT("T-26, from the Vickers six-ton tank  -  4.66 m long, 2.25 m high"), TEXT("SOV"), true },
+		{ TEXT("LT38"), &LightTank, TEXT("Skoda-CKD 38 light tank  -  4.62 m long, 2.31 m high"), TEXT("HUN"), true },
+		{ TEXT("R35"), &LightTank, TEXT("Renault R35  -  4.04 m long, 2.13 m high"), TEXT("FRA"), true },
+		{ TEXT("Stuart"), &LightTank, TEXT("M3 Stuart  -  4.53 m long, 2.64 m high"), TEXT("USA"), true },
+		{ TEXT("BT7"), &LightTank, TEXT("BT-7 fast tank  -  5.66 m long, 2.42 m high"), TEXT("SOV"), true },
+		{ TEXT("HaGo"), &LightTank, TEXT("Type 95 Ha-Go  -  4.38 m long, 2.28 m high"), TEXT("JAP"), true },
 		{ TEXT("Hanomag"), &Hanomag, TEXT("Sd.Kfz. 251 half-track  -  5.80 m long, 1.75 m high"), TEXT("GER") },
 		{ TEXT("M3Halftrack"), &M3Halftrack, TEXT("M3 half-track  -  6.18 m long, 2.26 m high"), TEXT("USA") },
 		{ TEXT("Truck"), &Truck, TEXT("Three-ton lorry  -  6.0 m long, 2.6 m high"), TEXT("GER"), true },
@@ -1920,11 +1929,12 @@ int32 FMiniatureMesh::YearOf(const FString& Tag, int32 Branch)
 FString FMiniatureMesh::MainTankOf(const FString& Tag)
 {
 	const int32 Reached = YearOf(Tag, 0);
+	// (OwnMachines::Named: with the row ownmachines a type the country really had stands for the plain light or medium tank.)
 	// (The art director's unit table after the historian's realism audit, items 6, 7 and 8, 17 November 2026: each army
 	// in the year its line tank came, rounded to a year. Germany's is never the Tiger: a heavy unit keeps that.)
 	if (Tag == TEXT("GER")) return Reached >= 1944 ? TEXT("Panther") : TEXT("PanzerIV");
-	if (Tag == TEXT("SOV")) return Reached >= 1944 ? FString(TEXT("T34-85")) : Reached >= 1941 ? FString(TEXT("T34")) : TEXT("LightTank:") + Tag;
-	if (Tag == TEXT("USA")) return Reached >= 1942 ? FString(TEXT("Sherman")) : TEXT("LightTank:") + Tag;
+	if (Tag == TEXT("SOV")) return Reached >= 1944 ? FString(TEXT("T34-85")) : Reached >= 1941 ? FString(TEXT("T34")) : OwnMachines::Named(TEXT("LightTank:") + Tag);
+	if (Tag == TEXT("USA")) return Reached >= 1942 ? FString(TEXT("Sherman")) : OwnMachines::Named(TEXT("LightTank:") + Tag);
 	if (Tag == TEXT("FRA") || Tag == TEXT("VIC") || Tag == TEXT("FFR")) return TEXT("CharB1");
 	if (Tag == TEXT("ITA")) return TEXT("M13");
 	if (Tag == TEXT("JAP") || Tag == TEXT("JPN")) return TEXT("Type97");
@@ -1936,7 +1946,7 @@ FString FMiniatureMesh::MainTankOf(const FString& Tag)
 	// (The medium tank from the month the country holds the tree's medium tanks, which the rules send as a design
 	// year of 1942; in a history campaign with no tree, from January 1942. Until then the light tank. A country that
 	// goes on to heavy tanks keeps the medium tank.)
-	return (Reached >= 1942 ? TEXT("MediumTank:") : TEXT("LightTank:")) + Tag;
+	return OwnMachines::Named((Reached >= 1942 ? TEXT("MediumTank:") : TEXT("LightTank:")) + Tag);
 }
 
 FString FMiniatureMesh::HeavyTankOf(const FString& Tag)
@@ -1970,6 +1980,26 @@ FString FMiniatureMesh::MainCarrierOf(const FString& Tag)
 	if (Tag == TEXT("GER")) return TEXT("Hanomag");
 	if (Tag == TEXT("USA")) return TEXT("M3Halftrack");
 	return TEXT("Truck:") + Tag;
+}
+
+FString FMiniatureMesh::CrewGunOf(const FString& Tag, const FString& Kind)
+{
+	// (the land battle's own army for a campaign's nation: the Commonwealth fought with British weapons, Vichy and the Free
+	// French with French ones)
+	const TCHAR* Army = *Tag;
+	if (Tag == TEXT("JPN")) { Army = TEXT("JAP"); }
+	else if (Tag == TEXT("CAN") || Tag == TEXT("AUS") || Tag == TEXT("NZL") || Tag == TEXT("SAF") || Tag == TEXT("IND")) { Army = TEXT("UK"); }
+	else if (Tag == TEXT("VIC") || Tag == TEXT("FFR")) { Army = TEXT("FRA"); }
+	if (Kind == TEXT("at"))
+	{
+		// (src/battle/land/armour.ts, atGunOf: the gun the brigade has when it takes the field)
+		if (Year >= 1942 && Tag == TEXT("GER")) { return TEXT("Pak40"); }
+		if (Year >= 1942 && Tag == TEXT("SOV")) { return TEXT("ZiS3"); }
+		return TEXT("AntiTankGun");
+	}
+	// (the battle goes by the month, the cards by the year: a weapon that came during a year is shown from the next)
+	const std::string File = LandTeamGun::FileFor(TCHAR_TO_UTF8(Army), Kind == TEXT("mor") ? "mortar" : "hmg", Year, 1);
+	return FString(UTF8_TO_TCHAR(File.c_str()));
 }
 
 void FMiniatureMesh::AllModelNames(TArray<FString>& Aircraft, TArray<FString>& Others)

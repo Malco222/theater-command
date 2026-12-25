@@ -31,10 +31,17 @@ export interface OpenRoad {
 
 export function openRoad(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat), asIf: { gone?: ReadonlySet<Corps>; notVia?: number } = {}): OpenRoad | null {
   const n = g.nations[nat];
+  return n && n.capital >= 0 ? openRoadTo(g, nat, g.regions[n.capital], seen, asIf) : null;
+}
+
+/**
+ * The same reading of any place his side holds, a town his campaign names as a goal (troubleabroad.ts; the campaign playtest of
+ * 24 December 2026, find 7: Italians two marches from Cairo, and no word): `seat` in place of the capital.
+ */
+export function openRoadTo(g: Game, nat: string, seat: Region, seen: Uint8Array = sightOf(g, nat), asIf: { gone?: ReadonlySet<Corps>; notVia?: number } = {}): OpenRoad | null {
   // (The grand campaign's alone: a scripted campaign opens as history set it, the Polish army at Poznan two marches
   // from Berlin on Germany's first day, and its cards are left as they were.)
-  if (g.flags.open !== 1 || !n || n.capital < 0) return null;
-  const seat = g.regions[n.capital];
+  if (g.flags.open !== 1) return null;
   const ours = (u: Corps): boolean => !u.dead && allied(g, u.nat, nat);
   const weight = (cs: Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0);
   // (`asIf.gone`: troops reckoned as having marched out of the city; `asIf.notVia`: a road through that province is not asked about.)

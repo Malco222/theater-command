@@ -97,6 +97,9 @@ namespace SeaLookSwitches
 		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
 		// (the real water, Battle/FleetSea.h: waves that rise, bow waves and wakes that are part of them, fires mirrored on them)
 		{ "TheaterSeaRealWater=", "0", "own", "real water", true },
+		// (and the flat sea's foam mended, Battle/SeaFoam.h, for as long as that sea is the one drawn: wakes and bow waves with
+		// torn edges and holes the water shows through, and near whitecaps torn the same way)
+		{ "TheaterSeaFoam=", "0", "own", "foam", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
@@ -116,6 +119,10 @@ namespace SeaLookSwitches
 		{ "TheaterSeaFlags=", "0", "own", "flags", true },
 		// (and "the fire in the water doesnt look real": burning oil and burning ships as moving pictures, FBattleEffects::SetFilm)
 		{ "TheaterSeaFire=", "0", "own", "fire", true },
+		// (the big guns' blast at sea, 24 December: its smoke is the filmed fires')
+		{ "TheaterSeaBroadside=", "0", "with Fire", "broadside", true },
+		// (and the columns of water, which stood like white claws on the Mac that day: moving pictures, in the filmed fires' material)
+		{ "TheaterSeaSplashFilm=", "0", "with Fire", "splashes", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

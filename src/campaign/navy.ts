@@ -57,11 +57,13 @@ import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { placesTaken } from './postroom';
 import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
-import { harbourOpen, prizeOut } from './prizes';
+import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
+import { beachFar, beachOpen, beachShut } from './secondwave';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
+import { noScript } from './noscript';
 import {
   MEN_PER_DIV, STACK, type BattleReport, type Corps, type Fleet, type Game, type Gate, type Nation, type Region, type SeaReport, type SeaSide, type SeaZone, type ShipClass, type Ships, type Stance, type FleetStance,
   type SubLook, type SubLookFleet,
@@ -1331,8 +1333,8 @@ export function afterCrossing(cs: Corps[], risk: number): Corps[] {
 export const sailReach = (g: Game, nat?: string): number => (farOn(g) && (nat === undefined || ownShips !== nat) ? NAVY.sail?.reach ?? 0 : 0);
 
 /** The fewest seas a nation's ships cross from a coast to every sea (1 for the coast's own seas; closed seas and shut straits kept out), and the sea before each on the way. */
-interface ConvoySteps { steps: Int16Array; prev: Int16Array }
-function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
+export interface ConvoySteps { steps: Int16Array; prev: Int16Array }
+export function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
   const R = readingOf(g);
   if (!R) return stepsNow(g, nat, from);
   const k = `${nat}|${from.id}`;
@@ -1462,7 +1464,7 @@ export function whyNotShip(g: Game, c: Corps, to: Region, rides = false): string
 }
 
 /** Why a corps cannot be shipped to a friendly port, the sea between left aside (`whyNotShip`). */
-function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null {
+export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null {
   const n = g.nations[c.nat], from = g.regions[c.reg];
   if (n.sealift <= 0) return `${n.name} has no shipping to move an army by sea.`;
   // (1.5.3; the playtest's find 17.) A garrison has not moved: it is told what it is and how it comes out, as the railway
@@ -1476,7 +1478,8 @@ function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null
   if (c.kind === 'fort' || c.ap < Math.min(4, c.apMax)) return c.kind !== 'fort' && g.flags.eve === 1 ? `No ship for ${c.name} before the war opens: the voyage takes a whole month of movement, and it has less.` : 'Only a corps that has not moved this month can embark.';
   // (The place at fault is named, so a refused order by sea says what is wrong with it: the UI director, build 1638.)
   if (to.id === from.id) return `They are in ${placeName(to.name)} already.`;
-  for (const p of [to, from]) if (!p.port) return `${placeName(p.name, true)} has no port: troops are shipped from one port to another.`;
+  // (Release 2, secondwave.ts: a coast its side has just landed on takes ships without a port, from a harbour within a landing's reach. Neither line is read with that switch off.)
+  for (const p of [to, from]) if (!p.port && !(p === to && beachOpen(g, c.nat, to))) return (p === to ? beachShut(g, c.nat, to) : null) ?? `${placeName(p.name, true)} has no port: troops are shipped from one port to another.`;
   if (!allied(g, c.nat, to.ctrl)) return `${to.name} is not in friendly hands.`;
   // (Release 2, neutralports.ts: nor into a harbour whose holder is at peace with an enemy of theirs in reach of it. Null with that switch off.)
   const neutral = shutLine(g, c.nat, to);
@@ -1494,7 +1497,7 @@ function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null
     if (c.kind === 'eng') return `The enemy holds the country round ${to.name}: only fighting troops are run into the town.`;
     if (housed(g, to) >= roomIn(g, to)) return `${to.name} is under siege, and the town has no room for another corps.`;
   }
-  const steep = whyBarred(g, c, to);
+  const steep = whyBarred(g, c, to) ?? beachFar(g, c.nat, from, to);
   if (steep) return steep;
   // (A harbour holds five corps of a side, and an island of the Pacific its own room in men, said in its own words:
   // islands.ts `fits`. On an island the quay counts as a march and a landing count, engineers apart: a ship must not be
@@ -2007,6 +2010,16 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     effect: contestedT ? 'yours today, but he can bring enough to fight you for it' : openT ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
+  // (The campaign playtest of 24 December 2026, the landings: a force starved in its second month ashore because the
+  // harbour it took had been wrecked as it fell, and its card had said only that the supply ships would reach it. The
+  // card now says what the rules hold for any harbour taken from an enemy, prizes.ts burnChance: nothing he cannot know.)
+  else if (hasPrize(g, to, 'harbour') && to.ctrl !== nat && !allied(g, nat, to.ctrl)) {
+    const wait = PRIZES.burn.months.harbour;
+    lines.push({
+      label: `The harbour at ${to.name}`, value: 'may be wrecked',
+      effect: `if its defenders blow up the quays as they go, no ship feeds the force through them for about ${wait === 1 ? 'a month' : `${wait} months`}: tanks or airborne troops in the landing leave them less time for it, and an engineer corps ashore has the quays working in about half the time`,
+    });
+  }
   return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines, ...(fog ? { known: { foe: foeT, need: needT, open: openT, contested: contestedT } } : {}) };
 }
 
@@ -2271,7 +2284,12 @@ function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: Retur
  * too, with the reason: a coast under an enemy sky is offered to no landing force, and this says why. The crossing
  * named as the plan comes first, with a safer way to the same shore after it when there is one.
  */
-export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): CrossingOutlook[] {
+export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: boolean } = {}): CrossingOutlook[] {
+  // (The playtest of 24 December 2026, second look, finding 8: the player's next aim names a shore that leads
+  // somewhere, and the safest beach of a country is often an island with nothing behind it.) Asked for `every`, the
+  // answer is every crossing nothing bars today, to each beach from each port, not the one safest for each stretch
+  // of shore: the same looks, nothing more reckoned. The page and the computer do not ask for it.
+  const every: CrossingOutlook[] = [];
   const n = g.nations[nat];
   if (!seaWar(g) || !n?.alive || !n.atWar.length) return [];
   // One port for each stretch of water: the one with most of this nation's troops on its quays.
@@ -2326,6 +2344,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
           const look = lookAcross(g, nat, p, c, reach);
           if (!look) continue;
           const row: CrossingOutlook = { ...look, foe, owner, home, planned: false };
+          if (o.every && row.bar === null) every.push(row);
           if (better(row, best)) best = row;
           if (won(row) < Infinity && (!hope || won(row) < won(hope) - 1e-9)) hope = row;
           if (o.short && row.barred === 'sea' && (!short || row.path.length < short.path.length)) short = row;
@@ -2350,6 +2369,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
     const listed: CrossingOutlook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
     if (short && listed.length && listed.every((x) => x.barred !== 'sea' && x.path.length > short!.path.length)) out.push({ ...short, short: true });
   }
+  if (o.every) return every;
   // The enemy's own country first, then the safest.
   return out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.home) - Number(a.home) || Number(a.bar !== null) - Number(b.bar !== null) || a.account.risk - b.account.risk || a.to.id - b.to.id);
 }
@@ -3690,7 +3710,10 @@ export function navalUpkeep(g: Game, nat: string): void {
   for (const f of fleetsOf(g, nat)) { anchorMark(g, f); anchorTold(g, f); }
   // (1.5.2) A fleet of his cut off at sea beyond a shut strait: he is told once, since no admiral moves it.
   cutOffNews(g, nat);
-  for (const given of NAVY.fleets) {
+  // (Anything goes has no script, noscript.ts: no fleet forms, no ship is launched and none changes fleets on its date.
+  // A navy has the ships it builds.)
+  const script = !noScript(g);
+  if (script) for (const given of NAVY.fleets) {
     // A row with a book of its own forms by it at the book's stops, for the computer's navy (Force H in June 1940),
     // and for a player's in the start month of a campaign begun later (rider b639).
     const b = given.book;
@@ -3704,10 +3727,10 @@ export function navalUpkeep(g: Game, nat: string): void {
     headline(g, 'info', `${f.name} forms at ${f.port}.`, nat);
   }
   const named = (name: string): Fleet | undefined => g.fleets.find((f) => f.nat === nat && f.name === name);
-  for (const b of NAVY.building) if (b.nat === nat && g.turn >= b.from && g.turn <= b.to) { const f = named(b.fleet); if (f) { mendStars(f, b.cls); f.ships[b.cls] += b.perMonth; } }
+  if (script) for (const b of NAVY.building) if (b.nat === nat && g.turn >= b.from && g.turn <= b.to) { const f = named(b.fleet); if (f) { mendStars(f, b.cls); f.ships[b.cls] += b.perMonth; } }
   // The month's rows, a nation's own, those that wait for a gap after the others: the gap is judged once the month's
   // comings and goings are in (the carriers' rows, ruling 233).
-  const mine = NAVY.arrivals.filter((r) => r[1] === nat);
+  const mine = script ? NAVY.arrivals.filter((r) => r[1] === nat) : [];
   // (One transfer, one line of news: where the fleet the ships go to tells this month where they came from, "the
   // battleships Idaho, Mississippi and New Mexico and the carrier Yorktown, from the Pacific, join the Atlantic Fleet",
   // the lines of the fleets they left are not told as well. 24 December 2026, from a war as America: one event was
@@ -3803,7 +3826,7 @@ export function navalUpkeep(g: Game, nat: string): void {
     if (stopOf(g) <= 2) orderedTo(g, f, b);
   }
   const out = new Map<number, number>();
-  for (const m of NAVY.moves ?? []) {
+  for (const m of script ? NAVY.moves ?? [] : []) {
     if (m.nat !== nat || (m.stops && !m.stops.includes(stopOf(g)))) continue;
     if (m.mark !== undefined) {
       // (A move by cause: the fleet is ordered to its new base the month the flag is up, and sails there as any fleet

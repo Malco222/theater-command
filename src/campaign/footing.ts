@@ -24,6 +24,7 @@
 // ladder), game.ts (political capital each month), diplomacy.ts (the month), staff.ts (the switch, as a campaign
 // opens), turn.ts (the player's orders).
 
+import { claimsList } from './noscript';
 import data from '../../data/campaign/footing.json';
 import { collapseScore, headline, homeLost, theName } from './game';
 import { GOV } from './government';
@@ -126,6 +127,9 @@ export function footShare(g: Game, nat: string, base: number): number {
   const n = g.nations[nat], s = stepIn(n);
   return s && (n.foot!.share ?? 0) > base ? n.foot!.share! : base;
 }
+
+/** The share of a country's industry that is on war work this month, as the ledger counts it. */
+export const warShare = (g: Game, nat: string): number => footShare(g, nat, baseShare(g, nat));
 
 /** Where America's climb to war work starts when its war comes: from where rearmament left it (the hook in world.ts). */
 export function rearmedAt(g: Game, nat: string): number {
@@ -374,7 +378,7 @@ function staffFooting(g: Game, n: Nation, near: Set<string>): void {
   if (!war) {
     if (now === 'rearm') return;
     const want = book ? (bookOf(g, nat)?.rearm ?? Infinity) <= g.turn
-      : FOOTING.judge.rearmStops.includes(stopOf(g)) && !FOOTING.judge.peaceKept.includes(nat) && (near.has(nat) || HISTORY.ambitions.some((a) => a.nat === nat && readable(g, a)));
+      : FOOTING.judge.rearmStops.includes(stopOf(g)) && !FOOTING.judge.peaceKept.includes(nat) && (near.has(nat) || claimsList(g, HISTORY.ambitions).some((a) => a.nat === nat && readable(g, a)));
     if (want && affords(g, nat, 'rearm')) orderFooting(g, nat, 'rearm');
     return;
   }

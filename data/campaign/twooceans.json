@@ -1,0 +1,6 @@
+{
+  "_note": "An army for two oceans (release 2, src/campaign/twooceans.ts, behind its switch). 'whole': a corps whose fullest strength (types.ts 'full') is below this share of a whole one is a remnant: it guards the homeland and is not counted against the army the staff raises to ship abroad. 'shut': a shore named for a landing whose sea stays closed to the staff's troopships this many months running gives its place to the next for as long. 'room': a harbour across the Pacific with room for fewer corps than this (on an island of the table, twice as many divisions' worth of men) is no place to build an army up: the ships go on to the next one on their lane.",
+  "whole": 0.7,
+  "shut": 3,
+  "room": 2
+}

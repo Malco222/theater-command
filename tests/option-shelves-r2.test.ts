@@ -83,7 +83,9 @@ describe('where a row stands', () => {
     // Rows of other threads that the joined version of 23 December 2026 holds and this branch may not: named here so
     // that a slip of the pen in the table (an id no row has) fails, and a row not yet joined does not.
     const elsewhere = ['dummycheckrule', 'enemydummyrule', 'gunsbyresearchrule', 'openingsrule', 'papersrule', 'patrolsrule', 'preparesrule', 'prisonersrule', 'raidfogrule', 'realluckrule', 'retoolsrule', 'rousedrule', 'spystaffrule', 'squeezerule', 'stafffogrule', 'tankstandrule', 'tankworthrule', 'weatherrule', 'wholeworld', 'wxstationsrule'];
-    const known = new Set(ownRows.map((r) => r.id));
+    // (a look of the ship list goes by "r2:" and its key, whether it ships on today or not)
+    const looks = [...ship.matchAll(/^\t\t\{ TEXT\("(\w+)"\), EKind::(?:Launch|TrialWord|Variable),/gm)].map((m) => `r2:${m[1]}`);
+    const known = new Set([...ownRows.map((r) => r.id), ...looks]);
     const strays = places.map(([id]) => id).filter((id) => !known.has(id) && !elsewhere.includes(id));
     expect(strays).toEqual([]);
   });
@@ -102,12 +104,24 @@ describe('where a row stands', () => {
     expect(shelfOf('askend', 'Ask before a month ends with idle armies')).toBe('month');
     expect(shelfOf('armisticearmyrule', 'The Armistice Army')).toBe('armies');
     // (the Pacific's rows, 23 December 2026: three of them were promised him with "you can turn it off in Options")
-    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['neutralportsrule', 'sea'], ['postroomrule', 'armies'], ['roadsrule', 'rivals'], ['armclockrule', 'rivals']]) {
+    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['neutralportsrule', 'sea'], ['postroomrule', 'armies'], ['cratedairrule', 'air'], ['secondwaverule', 'sea'], ['roadsrule', 'rivals'], ['armclockrule', 'rivals'], ['noscriptrule', 'rivals']]) {
       expect(ownRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, ownRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
     expect(shelfOf('r2:holdorder', 'Map: HOLD THIS LINE on an army\'s card')).toBe('map');
     expect(shelfOf('r2:optionshelves', 'Front door: OPTIONS sorted under headings')).toBe('screen');
+    // (BATTLE LOOKS had grown to 42 on 24 December 2026: what is not the look of the field or of its men stands with its like,
+    // and the page keeps its fifteen bars in three lines.)
+    for (const [id, shelf] of [['r2:rollingground', 'battle'], ['r2:farhills', 'battle'], ['r2:bankfaces', 'battle'], ['r2:clothmen', 'battle'], ['r2:wind', 'effects'], ['r2:sunshafts', 'effects'], ['r2:laststand', 'sound'], ['r2:whisper', 'screen'], ['r2:tagroom', 'screen']]) {
+      expect(shipRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
+    // (THE CAMPAIGN MAP had grown to 41 the same evening, with the worn towns: the month's own switches stand with the month.)
+    for (const [id, shelf] of [['r2:monthcard', 'month'], ['r2:smoothmonth', 'month'], ['r2:monthaside', 'month'], ['r2:quietmonths', 'month'], ['r2:truetowns', 'map']]) {
+      expect(shipRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
+    expect([...on.keys()].length).toBeLessThanOrEqual(15);
   });
 
   it('a row nobody has placed still has its shelf: by its subject, by a word in its id, and at last OTHER RULES', () => {

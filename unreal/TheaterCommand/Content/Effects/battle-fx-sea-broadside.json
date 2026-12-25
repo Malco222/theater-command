@@ -1,0 +1,34 @@
+{
+ "what": "A broadside true to life (the sea battle's -TheaterSeaBroadside=1, off as made). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver); figures and their sources in Source/TheaterCommand/Battle/SEA-BROADSIDE.md. It needs the filmed smoke (-TheaterSeaFire=1): without it nothing here is read.",
+ "muzzle": {
+  "blast": {
+   "_how": "Battle::GunBlast. fireball_*: the white heart of its first instant, at the muzzle (bigger, its round edge showed beside the flames), lamp_s how long its light on her and on the water goes down, both in place of the row's own. A turret's guns throw one ball of burning gas (long_m out along the bore, ball_m its radius; guns, gap_s: how many, and how far apart they go off) that turns into its own rolling smoke: puffs pieces of the filmed smoke, born as fire and cooled over hot_s (the outermost, the innermost), wider by grow over smoke_s, colour with paint of it kept, rise_mps, alpha. Under it the sea is beaten white sea_m out in a fan: sea_sheets lie on the water for sheet_s, sea_puffs of mist run out sea_high_m high and fall back within sea_s; sea_colour, sea_alpha. Sizes go by the cube root of a turret's powder: 900 kg in a 16-inch triple, 116 in an 8-inch, 14 in a 5-inch twin. full_px: how wide the ball stands in the picture to have all of its pieces, puffs_far and no water from a quarter of that down. most_a_second: the most pieces all the guns of a battle may lay in one second; past it each blast has fewer and bigger ones.",
+   "full_px": 60,
+   "most_a_second": 150
+  },
+  "naval_heavy": {
+   "blast": {
+    "fireball_m": 15, "fireball_wide": 0.5, "fireball_s": 0.05, "fireball_lobes": 3, "lamp_s": 0.4,
+    "long_m": 62, "ball_m": 24, "guns": 3, "gap_s": 0.06, "puffs": 13, "puffs_far": 4,
+    "hot_s": [0.16, 0.5], "grow": 2.1, "smoke_s": [22, 38], "rise_mps": [0.4, 1.4], "alpha": 0.97, "colour": [112, 93, 72], "paint": 0.8,
+    "sea_m": 78, "sea_puffs": 7, "sea_sheets": 2, "sea_high_m": 6, "sea_s": [1.6, 2.4], "sheet_s": [2.6, 4.0], "sea_alpha": 0.54, "sea_colour": [172, 186, 194]
+   }
+  },
+  "naval_medium": {
+   "blast": {
+    "fireball_m": 7.5, "fireball_wide": 0.5, "fireball_s": 0.04, "fireball_lobes": 3, "lamp_s": 0.3,
+    "long_m": 31, "ball_m": 12, "guns": 2, "gap_s": 0.05, "puffs": 10, "puffs_far": 3,
+    "hot_s": [0.12, 0.36], "grow": 2.2, "smoke_s": [15, 26], "rise_mps": [0.4, 1.2], "alpha": 0.95, "colour": [116, 98, 78], "paint": 0.75,
+    "sea_m": 39, "sea_puffs": 5, "sea_sheets": 1, "sea_high_m": 4.2, "sea_s": [1.2, 1.8], "sheet_s": [2.0, 3.0], "sea_alpha": 0.54, "sea_colour": [172, 186, 194]
+   }
+  },
+  "naval_light": {
+   "blast": {
+    "fireball_m": 3.5, "fireball_wide": 0.5, "fireball_s": 0.03, "fireball_lobes": 2, "lamp_s": 0.18,
+    "long_m": 14, "ball_m": 5.5, "guns": 2, "gap_s": 0.03, "puffs": 7, "puffs_far": 2,
+    "hot_s": [0.08, 0.2], "grow": 2.4, "smoke_s": [8, 14], "rise_mps": [0.3, 1.0], "alpha": 0.9, "colour": [124, 110, 92], "paint": 0.7,
+    "sea_m": 18, "sea_puffs": 3, "sea_sheets": 1, "sea_high_m": 3, "sea_s": [0.8, 1.3], "sheet_s": [1.4, 2.2], "sea_alpha": 0.54, "sea_colour": [172, 186, 194]
+   }
+  }
+ }
+}

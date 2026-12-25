@@ -64,6 +64,24 @@ namespace LandTree
 		Snow
 	};
 
+	/** The barks of T_LandBark (Tools/land_look/make_bark_textures.py; M_LandBark), two rows of four from its top left, one
+	 * after None: what a piece of wood wears near the eye (the trial "filmtrees"). */
+	enum class Rind : int
+	{
+		None = 0,
+		Furrow, // oak, willow, olive, a hedge's stems
+		Net,    // ash, elm, poplar
+		Smooth, // beech, the jungle's trees, bamboo
+		Birch,
+		Plates, // pine
+		Scales, // spruce
+		Rings,  // palms
+		Tangle  // no bark: the dark within a spruce or a hedge, dead twigs one over another
+	};
+	/** How a wood's Uvs tell its bark: the first of the two is eight times its Rind and how many times the picture has gone
+	 * round by there (0 to 7), the second how many times it has gone up. All 0: no bark, the paint alone. */
+	constexpr float RindStep = 8.0f;
+
 	/** A colour as painted (sRGB, 0 to 255). */
 	struct Paint
 	{
@@ -96,6 +114,7 @@ namespace LandTree
 		int Near, NearTwo; // the branch ends' cells (NearTwo for some of them)
 		int Far, FarTwo;   // the boughs' cells
 		double Flat = 1.0, Upright = 0.0;
+		Rind Skin = Rind::Furrow;
 	};
 	/** It grown into Out. When its leaves are down, bare twigs stand in their place (with Dead of them still the brown
 	 * leaves a young oak or beech holds), snow on them and along its limbs where it lies. */
@@ -156,7 +175,8 @@ namespace LandTree
 	/**
 	 * A region's kit tree grown again by its name ("Spruce", "OliveTree", "CoconutPalm" ...), as high and as wide as the
 	 * model it takes the place of; its paint, its class and its sight (LandScape's KitLook) left as they are, but near
-	 * drawn no further than its new levels ask. False, and nothing touched, for a name it does not know.
+	 * drawn no further than its new levels ask. bRinds: its wood wears its bark (BaseMesh::bRinds). False, and nothing
+	 * touched, for a name it does not know.
 	 */
-	bool Regrow(LandField::BaseMesh& M, const char* Name, uint64_t Seed, Season When);
+	bool Regrow(LandField::BaseMesh& M, const char* Name, uint64_t Seed, Season When, bool bRinds = false);
 }

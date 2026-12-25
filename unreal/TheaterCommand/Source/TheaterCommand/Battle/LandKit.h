@@ -8,6 +8,8 @@
 #include <tuple>
 #include <vector>
 
+#include "Battle/NationKit.h"
+
 namespace Fates { class Table; class Director; }
 
 /**
@@ -336,6 +338,12 @@ namespace LandKit
 		 * on a burnt tyre's rim, rust on upright plates and the running gear, in patches some 0.3 to 0.8 m across; never
 		 * ash on an edge. Each point's colour is kept in Mesh::Burnt. Off: one colour, as before. */
 		bool bBurntCoat = false;
+		/** The country's own machines (release 2, the row "ownmachines"; Battle/NationKit.h): the paint and the mark of a
+		 * country that has no coat of the game's own (NationCoat) and no marking among MarkWorn's. The paint goes on a model
+		 * that several armies share, and where bOwnMachine says she was made for another army (Greece's in the file of
+		 * her maker's) on that one too; the mark at her file's mark places, with bMarks. Empty: as before. */
+		NationKit::Coat Own;
+		bool bOwnMachine = false;
 	};
 
 	class Model
@@ -886,6 +894,12 @@ namespace LandKit
 		 * (LandArmour::DirtFar). Unset: every vehicle as before. Set before Load. */
 		std::function<bool(const std::string& ModelFile, std::string& OutBytes)> Skins;
 		std::function<void(Model& Look)> Skinned;
+		/** The country's own machines (release 2, the row "ownmachines"): the file a nation's vehicle of the rules' name is drawn
+		 * from in place of the invented stand-in of that name ("LightTank" and "GRE": "T26"; empty: her own name's), and
+		 * the paint and mark of a country the game has no coat for (Dress::Own). The rules' name stays her name in
+		 * everything but looks. Unset: as before. Set before Load. */
+		std::function<std::string(const std::string& ModelName, const std::string& Nation)> OwnMachine;
+		std::function<NationKit::Coat(const std::string& Nation)> OwnCoat;
 
 	private:
 		std::vector<Vehicle> All;

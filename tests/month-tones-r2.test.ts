@@ -56,10 +56,12 @@ describe('Canada, which follows Britain to war', () => {
     setSide(g, 'ITA', 'axis');
     const british = monthMark(g, 'UK'), italian = monthMark(g, 'ITA');
     // (Two great powers entering the war take the card's two bands, so that Canada's line is a row.)
+    // (Read as the opening card since the fourth round of 24 December 2026: on any other Italy's declaration on him leads,
+    // tests/month-lead-news-r2, which leaves Canada's line a band.)
     declareWar(g, 'ITA', 'UK');
     declareWar(g, 'SOV', 'FIN');
     worldMonth(g);
-    const said = (nat: string, mark: typeof british): CardRow[] => rowsOf(monthCard(g, mark, nat, { whole: true })).filter((r) => / is at war with Italy, beside the United Kingdom\.$/.test(r.line));
+    const said = (nat: string, mark: typeof british): CardRow[] => rowsOf(monthCard(g, mark, nat, { whole: true, opening: true })).filter((r) => / is at war with Italy, beside the United Kingdom\.$/.test(r.line));
     expect(said('UK', british).map((r) => r.tone)).toEqual(said('UK', british).map(() => 'good'));
     expect(said('UK', british).length).toBeGreaterThan(0);
     expect(said('ITA', italian).map((r) => r.tone)).toEqual(said('ITA', italian).map(() => 'bad'));

@@ -2,7 +2,11 @@
 // 2026, the Mac's own pictures of Bremen: the bombs burst, their dust drifted off, and the city lay as it had before.
 //  - CityStruck, for every bomb that lands: Battle/AirCityFire says which light a fire, where and how big.
 //  - CityFires, each frame: a fire whose moment has come is lit in the ground's own kit (drawn under the clouds), of the
-//    kind "city" (oil_fires.city in Content/Effects/battle-fx.json), and burns until the scene closes.
+//    kind "city" (oil_fires.city in Content/Effects/battle-fx.json), and burns until the scene closes. With the filmed fire
+//    on (the row flyGroundFire) it is a "block" (oil_fires.block; AIR-SCENE.md item 153): Battle/AirCityBlaze says which of
+//    the houses painted there burn and when, each has flames of its own, and the picture of the ground shows them glow and
+//    then stand gutted. On the target's close picture (the row flySharpTown, AirBattleTown.cpp) Battle/AirCityHouses says it,
+//    one house at a time.
 //  - CityLook, each frame before the effects are played: Battle/AirLookBack, told how long his hand has been off the camera
 //    and whether anything else has it. Its shot is laid by BombEyeAim, as the bomb run's own eye is, and given up the same
 //    way; while it is on the clock keeps the player's pace (Tick).
@@ -10,11 +14,18 @@
 
 #include "Battle/AirBattle.h"
 
+#include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleState.h"
+#include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
+#include "Battle/AirCityHouses.h"
 #include "Battle/AirLookBack.h"
+#include "Battle/AirSky.h"
+#include "Battle/AirStage.h"
 #include "Battle/LandLive.h"
+#include "Campaign/CampaignTextures.h"
 #include "Effects/BattleEffects.h"
+#include "Engine/Texture2D.h"
 #include "TheaterCommand.h"
 
 #include <string>
@@ -24,11 +35,22 @@ static bool CityBurnsOn()
 	return FLandLive::RuleNow(TEXT("flyCityBurns"));
 }
 
+static uint32 CitySeed(const FAirBattleState& S)
+{
+	return static_cast<uint32>(S.SkyPlace.Seed ^ (S.SkyPlace.Seed >> 32));
+}
+
 void AAirBattle::CityRead()
 {
 	FAirBattleState& S = *State;
 	S.bCityBurns = CityBurnsOn();
-	S.City.Begin(static_cast<uint32>(S.SkyPlace.Seed ^ (S.SkyPlace.Seed >> 32)));
+	S.bCityBlocks = S.bCityBurns && FLandLive::RuleNow(TEXT("flyGroundFire"));
+	S.bCityBlaze = S.bCityHouses = S.bTownGone = false;
+	S.bSharpTown = FLandLive::RuleNow(TEXT("flySharpTown"));
+	S.TownStruck.Empty();
+	S.CityBlaze = AirCityFire::Blaze();
+	S.CityHouses = AirCityFire::Houses();
+	S.City.Begin(CitySeed(S), S.bCityBlocks ? AirCityFire::Tune::Blocks() : AirCityFire::Tune());
 	S.CityLit = 0;
 	S.LookBack = AirLookBack();
 	S.LookQuiet = 0.0;
@@ -58,13 +80,83 @@ void AAirBattle::CityFires(double Now)
 	for (; S.CityLit < Fires.size() && Fires[S.CityLit].LitAt <= Now; ++S.CityLit)
 	{
 		const AirCityFire::Fire& Fire = Fires[S.CityLit];
-		if (FBattleEffects* Kit = GroundKit())
+		FBattleEffects* Kit = GroundKit();
+		if (!Kit)
 		{
-			// (its own numbers, clear of the ships' and stages': 143000 and up)
-			const double Floor = S.Show.Ground ? S.Show.Ground(Fire.X, Fire.Y) : 0.0;
-			Kit->OilFire(143000 + Fire.Number, World(Fire.X, Fire.Y, Floor), static_cast<float>(Fire.Across), TEXT("city"));
+			continue;
+		}
+		// (its own numbers, clear of the ships' and stages': 143000 and up)
+		const int32 Id = 143000 + Fire.Number;
+		const double Floor = S.Show.Ground ? S.Show.Ground(Fire.X, Fire.Y) : 0.0;
+		const FVector At = World(Fire.X, Fire.Y, Floor);
+		if (!S.bCityBlocks)
+		{
+			Kit->OilFire(Id, At, static_cast<float>(Fire.Across), TEXT("city"));
+			continue;
+		}
+		TArray<FBattleEffects::FBurningHouse> Houses;
+		if (CityPicture())
+		{
+			std::vector<AirCityFire::Blaze::Seat> Seats;
+			if (TownLies() && !S.bCityHouses)
+			{
+				S.CityHouses.Begin(AirSky::Wind.X, AirSky::Wind.Y, TownMade->SunX, TownMade->SunY, CitySeed(S));
+				S.bCityHouses = true;
+			}
+			if (TownLies() && S.CityHouses.Holds(TownMade->Picture(), Fire.X, Fire.Y, Fire.Across))
+			{
+				Seats = S.CityHouses.Catch(TownMade->Picture(), Now, Fire.X, Fire.Y, Fire.Across);
+			}
+			else
+			{
+				if (!S.bCityBlaze)
+				{
+					S.CityBlaze.Begin(LandMade->Frames[0], AirSky::Wind.X, AirSky::Wind.Y, CitySeed(S));
+					S.bCityBlaze = true;
+				}
+				Seats = S.CityBlaze.Catch(*LandMade->Painter, Now, Fire.X, Fire.Y, Fire.Across);
+			}
+			if (Seats.empty())
+			{
+				continue; // (all that could burn here burns already)
+			}
+			for (const AirCityFire::Blaze::Seat& Seat : Seats)
+			{
+				FBattleEffects::FBurningHouse& House = Houses.AddDefaulted_GetRef();
+				House.At = World(Seat.X, Seat.Y, Floor);
+				House.Size = static_cast<float>(Seat.Size);
+				House.AfterSeconds = static_cast<float>(Seat.After);
+			}
+		}
+		Kit->BlockFire(Id, At, static_cast<float>(Fire.Across), TEXT("block"), Houses);
+	}
+	if (!CityPicture())
+	{
+		return;
+	}
+	// (what they have burnt so far, on the picture and its smaller copies: twice a second each, a few dozen texels across)
+	for (size_t Which = 0; Which < S.CityHouses.Count() && TownLies(); ++Which)
+	{
+		int Box[4] = { 1, 0, 0, 0 };
+		if (S.CityHouses.Paint(TownMade->Picture(), Which, Now, Box))
+		{
+			TownSend(Box);
 		}
 	}
+	for (size_t Which = 0; Which < S.CityBlaze.Count(); ++Which)
+	{
+		int Box[4] = { 1, 0, 0, 0 };
+		if (S.CityBlaze.Paint(Which, Now, reinterpret_cast<uint8_t*>(LandNear.GetData()), true, Box))
+		{
+			CampaignTextures::UpdateBoxAll(LandPictures[0], LandNear, Box[0], Box[1], Box[2], Box[3], 3);
+		}
+	}
+}
+
+bool AAirBattle::CityPicture() const
+{
+	return LandPictures.Num() > 0 && LandMade.IsValid() && LandMade->Painter && !LandMade->Frames.empty() && !(Stage && Stage->IsRaised())
+		&& LandNear.Num() == LandMade->Frames[0].W * LandMade->Frames[0].H;
 }
 
 void AAirBattle::CityLook(double Real, bool bRunning)
@@ -86,19 +178,10 @@ void AAirBattle::CityLook(double Real, bool bRunning)
 	Told.QuietFor = S.LookQuiet;
 	// (only the strategy camera's: not the close view, one aircraft ridden, the flyover, the bomb run's own eye, a question
 	// asked, a cut's black, a picture run or the timing eye)
-	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None
+	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.ShipFilm.On()
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (bWasOn || !S.Clock.bQuestion);
 	Told.bHomeward = S.Desk.Head().bWinding;
-	Told.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) {
-		// (no deck between them, by where the line crosses the deck's middle)
-		const double Middle = 0.5 * (S.Sky.Base + S.Sky.Top);
-		if (S.Sky.DeckTop <= 0.0 || (From.Z - Middle) * (To.Z - Middle) >= 0.0)
-		{
-			return true;
-		}
-		const AirShow::Vec Cross = From + (To - From) * ((From.Z - Middle) / (From.Z - To.Z));
-		return S.Sky.DeckAt(Cross.X, Cross.Y) <= 0.0;
-	};
+	Told.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)
 	S.LookBack.Watch(S.Show, S.Desk.MySideIndex(), S.City, Told);
 	if (S.LookBack.On() != bWasOn)
 	{

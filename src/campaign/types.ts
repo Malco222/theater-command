@@ -4,8 +4,8 @@ import type { Dump } from './logistics';
 import type { DumpFire } from './dumpfires';
 import type { TicketLine, VictoryLevel } from '../core/ticket';
 
-/** The arms of a corps. 'mg' and 'mor' are the support teams (release 2, src/campaign/teams.ts): off unless switched on. */
-export type Kind = 'inf' | 'mot' | 'arm' | 'cav' | 'mtn' | 'fort' | 'art' | 'eng' | 'mg' | 'mor';
+/** The arms of a corps. 'mg', 'mor' and 'at' are the support teams (release 2, src/campaign/teams.ts): off unless switched on. */
+export type Kind = 'inf' | 'mot' | 'arm' | 'cav' | 'mtn' | 'fort' | 'art' | 'eng' | 'mg' | 'mor' | 'at';
 export type Terrain = 'plains' | 'forest' | 'hills' | 'mountain' | 'marsh' | 'urban' | 'desert';
 export type Align = 'allies' | 'allies_cobelligerent' | 'leaning_allies' | 'independent' | 'leaning_axis' | 'axis_cobelligerent' | 'axis';
 
@@ -188,6 +188,8 @@ export interface Directive {
   hard?: boolean;
   /** A town the cabinet has asked for before in this war. */
   again?: boolean;
+  /** For a town to take: the enemy's divisions at it as the order was written, in the field and in the town (government.ts outgrown). */
+  foes?: number;
   /** For a town to take (release 2, government.ts cabinetAlarmOn): the last month it was set aside in, because his country could fall. */
   held?: number;
   /** For 'hold': true once the place has been attacked or besieged while the order ran, and the last battle report read. */
@@ -255,6 +257,8 @@ export interface GovState {
   since?: number;
   /** Towns the cabinet asked for and did not get, by province: the month the order ended. */
   asked?: Record<string, number>;
+  /** Of those, the ones it gave up because the enemy had grown too strong there, by province: the month it did. */
+  off?: Record<string, number>;
   /** The player's own promise to the cabinet, the month he may make another, and promises kept and broken. */
   vow?: Vow;
   vowNext?: number;
@@ -479,11 +483,18 @@ export interface Build {
   vetXp?: number;
   vetMen?: number;
   vetLost?: [number, number];
+  /** (Release 2, lines.ts, behind the switch 'Quick building') The city whose factory line, drill ground or slip it holds until it is handed over. */
+  line?: number;
+  /** (Release 2, arsenal.ts harbourSite, behind the switch 'Quick building') A shipyard ordered where there was no harbour: one is built with it. */
+  harbour?: boolean;
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;
   /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
   handDown?: number;
+  /** (Release 2, billets.ts) The corps at home, by its id, that these divisions were ordered for: they form none of their own. And the month a corps was ready with no room anywhere to form up. */
+  joins?: number;
+  waits?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
@@ -2605,6 +2616,8 @@ export const KIND: Record<Kind, { label: string; atk: number; def: number; move:
   // attack card. Never raised while the teams are off.
   mg: { label: 'Machine guns', atk: 3, def: 7, move: 2, mobile: false },
   mor: { label: 'Mortars', atk: 6, def: 4, move: 2, mobile: false },
+  // The anti-tank brigade comes with Quick building (quickbuild.ts): its worth is what it does to tanks (support.ts antiTank).
+  at: { label: 'Anti-tank guns', atk: 2, def: 6, move: 2, mobile: false },
 };
 
 export const TERRAIN_DEF: Record<Terrain, number> = { plains: 1, forest: 1.2, hills: 1.25, mountain: 1.6, marsh: 1.3, urban: 1.35, desert: 1 };

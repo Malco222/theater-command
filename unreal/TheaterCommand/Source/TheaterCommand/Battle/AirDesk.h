@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Battle/AirFeed.h"
+#include "Battle/AirHudWords.h"
 #include "Battle/AirShow.h"
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -56,6 +58,8 @@ namespace AirDesk
 		/** The player's pace is real time (an air second a real second): the falling bomb's rush near the eye, timed for
 		 * it, is played only then. Off, at the x1 button; with the slower pace on, at the x2. */
 		bool AtRealTime() const { return Speed * Pace == 1.0; }
+		/** The air seconds to a real one the player's own pace runs (his button's; 0 held). */
+		double AirPace() const { return Speed * Pace; }
 		/** The last Step's fast run, for the row "flyTimeCut" (TimeCut): how far it stood into the clock's own x10 (0 at
 		 * the player's pace, held, in the flyover or in the fight; up to 1 in the run-up or the run home), whether it was
 		 * the run home, and the battle seconds the player's own pace ran in it. Read only: Step runs as it did. */
@@ -153,6 +157,9 @@ namespace AirDesk
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays)
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
+		/** (Release 2, the plainer screen, the row flyClearHud) The same news gathered, several of a kind in one line
+		 * (AirHudWords::Feed). The older screen draws Dispatches. */
+		std::vector<AirHudWords::Told> Heard;
 		bool bOver = false;
 	};
 
@@ -163,6 +170,11 @@ namespace AirDesk
 		std::vector<std::string> Lines;
 		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; };
 		std::vector<Row> Rows;
+		/** What each side sent up and lost, fighters and bombers: [0] his, [1] the enemy's. bTally: the groups' own
+		 * figures add up to the rules' count of the day, so they may be shown side by side (row flyClearHud). */
+		struct Count { int Flew = 0, Lost = 0; };
+		Count Fighters[2], Bombers[2];
+		bool bTally = false;
 	};
 
 	/**
@@ -244,6 +256,18 @@ namespace AirDesk
 		 * troops.
 		 */
 		void Struck(const AirMarks::Column& Shown, double Cut);
+		/**
+		 * (Release 2, 24 December 2026, the row flyShipStruck: at Midway on the Mac the top of the screen said "Ships hit: 4,
+		 * sunk: 3" thirteen seconds before the torpedoes reached the first of them) What the raid's bombs and torpedoes do is
+		 * counted by the battle as they are let go. Set, the words keep to what the picture has shown (AirShow::Show::Landed,
+		 * given each frame after Reach): the ships hit and sunk one by one, what the bombs count for with them (so who is
+		 * ahead, the news that it has turned and the staff's chance), and a line cut or a factory wrecked once half the bombs
+		 * are down. The battle's end tells all. Unset, or never given, every word is as it was.
+		 */
+		void SetLanded(bool bOn) { bLanded = bOn; }
+		void Landed(const AirShow::Show::Fallen& Shown);
+		/** Something the raid's bombs did is still to be seen (SetLanded): what they are to count for is held back. */
+		bool StillFalling() const { return bHeld; }
 		/** A dispatch the show releases (FxKind::Dispatch): kept, at most a few, oldest out. */
 		void Say(const std::string& What, const std::string& Text, int Side, int Unit);
 		/** Ages the dispatches (real seconds) and writes the words for the groups as shown now. */
@@ -300,6 +324,12 @@ namespace AirDesk
 		bool HomeWords() const { return bHomeWords; }
 		const std::map<int, AirFeed::Label>& Labels() const { return LabelsNow; }
 		const AirFeed::Top& Head() const { return HeadNow; }
+		/** The ships under attack that are hit, and those of them lost, in the latest view the battle shown has reached
+		 * (none where the raid is not on ships). */
+		int ShipsHit() const { return HitNow; }
+		int ShipsSunk() const { return SunkNow; }
+		/** One ship, as the counts above have her: 0 not hit, 1 hit, 2 lost. */
+		int ShipSeen(int Id) const { const auto Her = ShipsNow.find(Id); return Her == ShipsNow.end() ? 0 : Her->second; }
 		/**
 		 * (Release 1.5; the playtester's finding 2 on FLY IT YOURSELF, 23 November) The battle's end as its after card
 		 * books it. The view's stamp (over.winner) is the battle's own judgement, but the card is the campaign's: a raid
@@ -336,6 +366,18 @@ namespace AirDesk
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed
 		std::map<int, AirFeed::Label> LabelsNow;
 		std::vector<Dispatch> Said;
+		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
+		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
+		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
+		std::map<int, int> ShipsNow;           // (ShipSeen)
+		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
+		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more
+		bool bLanded = false, bHeld = false;
+		AirFeed::Top HeadRead;
+		std::vector<AirFeed::ShipRow> ShipsRead;
+		std::set<int> HitBefore, SunkBefore;
+		double WorthShown = 0.0, ChanceBefore = 0.0;
+		int SunkTold = 0;
 		std::map<int, bool> EngagedOnce;       // air:engage shown once for each escort group (UI director, 21:19Z)
 		std::vector<AirFeed::Frame> Ahead;     // views taken, not yet reached
 		// (release 2, a raid on troops) the column as the show has drawn it struck (Struck): its vehicles and guns
@@ -751,6 +793,8 @@ namespace AirDesk
 			AirShow::Vec Eye, Look; // board metres
 			double Lens = 55.0;     // degrees across
 			bool bCut = false;      // a new part, or a new bomber to go with: a cut, no ease from the last
+			double OverGround = 60.0; // metres: the scene keeps the eye this high over the ground or the sea
+			double Stops = 0.0;       // how much further the lens opens than the battle's own, in stops
 		};
 		/** The run's eye, in the bomber's spans (at least RunLeastM) ahead of her, out to the side away from her box's
 		 * middle and under her, and its lens. */
@@ -768,6 +812,45 @@ namespace AirDesk
 		/** Each frame once the show has advanced, before its effects are played and cleared (AAirBattle::Tick). */
 		void Watch(const AirShow::Show& Show, int MySide);
 		const Shot& Now() const { return Out; }
+		/**
+		 * The bombs ridden down (24 December 2026, AIR-SCENE.md item 163). On the MacBook Air the fall was seventy real
+		 * seconds of a town 4 km below with not a bomb to be seen in it, and it ended as the houses caught fire. With SetRide
+		 * on, the fall is a shot of its own, in three moves with no cut between them:
+		 *  1. with the bombs: close beside and above the last bomb of the lead's own stick, RideOffM from it, looking past it
+		 *     down the stick (it hangs one bomb under another as it falls, the lower ones lagging) at the town that grows
+		 *     under it. Beside them, not behind: from behind, a bomb is seen end on, a dot a third as long. As the bombs
+		 *     draw apart, RideApartM from one to the next at first, it stands off a little more, to RideMost times;
+		 *  2. they fall on ahead: over its last RideOffS air seconds the eye draws off back and aside and comes to rest
+		 *     EndUpM over the town and EndOffM from the middle of where they will strike (lower as the raid was lower, or
+		 *     to get under a deck that would hide it), and watches them burst;
+		 *  3. the fires (Burning, told by the scene each frame before Watch): while two or more burn there the eye stays
+		 *     until BurnHoldS after the last burst, going slowly round them, and its lens draws in on them. None: it ends
+		 *     FallHoldS after the last burst, as before.
+		 * The clock (Quicken) runs quicker while there is nothing but the fall or the fires to see, never at the bursts.
+		 */
+		void SetRide(bool bOn) { bRide = bOn; }
+		/**
+		 * The day's deck (Over 0: none). A town under a closed deck at noon was near black on the MacBook Air, the bombs
+		 * lost against it; as the eye goes down through the hole over the target, from RideOpenM over the deck's top to its
+		 * base, the lens opens RideStops, as a cameraman's would who leaves the sun for the shade.
+		 */
+		void SetDeck(double Base, double Over) { DeckBase = Base; DeckOver = Over; }
+		static constexpr double RideStops = 0.9, RideOpenM = 1500.0;
+		void Burning(const std::vector<AirShow::Vec>& Fires);
+		/** Whether one point is seen from another, no deck between them (none told: always). */
+		std::function<bool(const AirShow::Vec&, const AirShow::Vec&)> Seen;
+		static constexpr double RideOffM = 12.5, RideDown = 55.0, RideApartM = 8.0, RideMost = 1.2, RideLens = 57.0, RideClearM = 16.0, RideTurn = 16.0; // (RideTurn: degrees an air second)
+		static constexpr double RideOffS = 6.0, EndUpM = 1150.0, EndOffM = 1050.0, EndLens = 44.0, EndAcrossM = 720.0;
+		static constexpr double BurnHoldS = 16.0, BurnNearM = 1100.0, BurnTurn = 0.4; // (BurnTurn: degrees round them an air second)
+		/** The air seconds to a real one the clock runs at while only the bombs fall, and while only the fires burn. */
+		static constexpr double FallAirS = 1.5, BurnAirS = 1.3;
+		/** How many times the player's own pace the clock runs now, at least 1, eased over Real seconds: AirS the air seconds
+		 * to a real one the player's own pace runs (AirDesk::Clock::AirPace). 1 with no ride on. */
+		double Quicken(double AirS, double Real);
+		/** The bombs are down and the eye stays for the fires: the clock is not to run the raid home meanwhile. */
+		bool Stays() const { return bRide && Out.What == Part::Fall && LastBurst >= 0.0; }
+		/** (For the screen's line: only the bombs falling, or the fires, with the clock run on over them.) */
+		bool Quick() const { return Faster > 1.05; }
 		/** His own camera: this watch ends, and none is taken again this battle. */
 		void GiveUp();
 		/** The box watched (-1 none yet), and whether the watch is over (watched or given up). */
@@ -788,6 +871,20 @@ namespace AirDesk
 		std::vector<AirShow::Vec> Bursts;
 		Shot Out;
 		void Fall(const AirShow::Show& Show, double Air);
+		// (the ride)
+		bool bRide = false;
+		double DeckBase = 0.0, DeckOver = 0.0; // (metres; over 0: no deck)
+		int Stick = -1, MostFalling = 0;           // whose stick it rides with; the most of the box's bombs seen in the air
+		double Faster = 1.0, FirstLands = 1e9;     // the clock's quickening now; the air seconds until the first strikes
+		double High = 0.0, OffFrom = -1.0, OffFor = 1.0, BurnFrom = -1.0, Turned = 0.0; // (High: over the town as it began)
+		AirShow::Vec Facing; // (the way it looks, a unit)
+		AirShow::Vec Behind, Struck, End, OffAt, OffVel; // the eye's way from its stick, a unit; the middle of where the box's strike; where it comes to rest; where it drew off, and how fast
+		std::vector<AirShow::Vec> Alight;
+		void Ride(const AirShow::Show& Show, double Air);
+		void PickEnd(const AirShow::Show& Show, const std::vector<const AirShow::Thing*>& Bombs, double Up, bool bLeaves);
+		/** The eye's place T air seconds after it drew off, and the share of that way done. */
+		AirShow::Vec DrawnTo(double T) const;
+		double Share(double T) const;
 	};
 	// ---- The camera (11 December 2026, Brian's items 13, 14 and 25 after his play of a 3D air battle; the camera helper,
 	// branch air/camera). Each behind its own row of the Battle rules card, read by AAirBattle as a battle opens. ----

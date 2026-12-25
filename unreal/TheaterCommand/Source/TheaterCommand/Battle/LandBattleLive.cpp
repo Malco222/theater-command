@@ -21,6 +21,7 @@
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandCloth.h"
+#include "Battle/LandTrench.h"
 #include "Battle/LandVat.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Engine/World.h"
@@ -234,10 +235,13 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
 	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
-	// between two; PlacedEye in LandBattle.cpp; or "mg/<battle s>/<seconds>": by the first such crew at work then)
+	// between two; PlacedEye in LandBattle.cpp; "/<to x>/<to y>/<to up>" after the fov and it rides there; or
+	// "mg/<battle s>/<seconds>": by the first such crew at work then)
 	PlacedEyes.Reset();
 	PlacedEyeNow = -1;
 	PlacedPace = 1.0;
+	PlacedEvery = 1.0;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandEyesEvery="), PlacedEvery);
 	FString EyesAsked;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandEyes="), EyesAsked, false))
 	{
@@ -264,7 +268,7 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			}
 			if (N.Num() < 8)
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine, or twelve to ride: %s"), *One);
 				continue;
 			}
 			FPlacedEye E;
@@ -277,6 +281,13 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			E.LookY = FCString::Atod(*N[6]);
 			E.LookUp = FCString::Atod(*N[7]);
 			E.Fov = N.Num() > 8 ? FMath::Clamp(FCString::Atod(*N[8]), 5.0, 90.0) : 40.0;
+			if (N.Num() > 11)
+			{
+				E.bRides = true;
+				E.ToX = FCString::Atod(*N[9]);
+				E.ToY = FCString::Atod(*N[10]);
+				E.ToUp = FMath::Clamp(FCString::Atod(*N[11]), 0.3, 200.0);
+			}
 			PlacedEyes.Add(E);
 		}
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d placed eyes asked"), PlacedEyes.Num());
@@ -456,10 +467,39 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		// (and its trees' trunks, for the drawn vehicles only: they go round the big ones, and push over the rest; without
 		// the look nothing is sent, and they drive as before: LandBattleTopple.cpp)
 		const FString Trunks = TrunksForTheRules();
-		Live->Field(Hedges, Gates, Solids, Decks, Trunks);
+		// (and the places in its trenches, for the men dug in there; without the look nothing is sent)
+		const FString Digs = TrenchesForTheRules();
+		Live->Field(Hedges, Gates, Solids, Decks, Trunks, Digs);
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways, %d houses' and walls' boxes and %d bridges handed to the rules (%d KB)"), Lines, Ways, Boxes, Spans, (Hedges.Len() + Gates.Len() + Solids.Len() + Decks.Len()) / 1024);
 	}
 	return true;
+}
+
+FString ALandBattle::TrenchesForTheRules()
+{
+	const LandTrench::Works* const Trenches = State.IsValid() && State->Field ? State->Field->Trenches() : nullptr;
+	if (!Trenches)
+	{
+		return FString();
+	}
+	// (x and y in metres from the field's corner, what the place is in and which trench; 8 more on the third where the bank
+	// is open for a machine gun: src/battle/land/digs.ts)
+	const std::vector<LandTrench::Slot> Slots = Trenches->Slots();
+	if (Slots.empty())
+	{
+		return FString();
+	}
+	FString Out = TEXT("[");
+	int32 Guns = 0;
+	for (size_t K = 0; K < Slots.size(); ++K)
+	{
+		const LandTrench::Slot& P = Slots[K];
+		Out += FString::Printf(TEXT("%s%.2f,%.2f,%d,%d"), K ? TEXT(",") : TEXT(""), P.X, P.Y, static_cast<int32>(P.What) + (P.bGun ? 8 : 0), P.Run);
+		Guns += P.bGun ? 1 : 0;
+	}
+	Out += TEXT("]");
+	UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d places in the trenches handed to the rules, %d of them for machine guns"), static_cast<int32>(Slots.size()), Guns);
+	return Out;
 }
 
 void ALandBattle::PumpLive()
@@ -991,9 +1031,20 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	S.AfterUp = bAskUp ? S.AfterUp + FMath::Max(Real, 1e-4) : 0.0;
 	// (a run with nobody at the keys must not stand at the question for ever: "-TheaterLandAfterBreak=pursue" or "=end"
 	// answers it in code once it has stood four seconds; a picture run and the walk pressed in code, -TheaterLandScript,
-	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on)
+	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on.
+	// A run by a step file, -TheaterSteps, ends the battle there where nothing else is given, won or lost, as every file
+	// written before the pursuit expects of it; the question stands ten seconds first, so that a step may answer it)
 	static const FString InCode = [] { FString Given; FParse::Value(FCommandLine::Get(), TEXT("TheaterLandAfterBreak="), Given); return Given; }();
-	if ((!InCode.IsEmpty() || !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty()) && S.Rec.Me >= 0)
+	static const bool bBySteps = [] { FString Given; return FParse::Value(FCommandLine::Get(), TEXT("TheaterSteps="), Given, false); }();
+	const bool bFolder = !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty();
+	if (InCode.IsEmpty() && !bFolder && bBySteps && S.Rec.Me >= 0)
+	{
+		if (S.AfterUp > 10.0 || (S.Rec.After == 2 && S.Rec.AfterWinner != S.Rec.Me && !S.Rec.bOver && !bLiveBroken && To >= S.Rec.AfterAt + 5.0))
+		{
+			GeneralDo(TEXT("endbattle")); // (sent once: GeneralDo keeps what is already on its way)
+		}
+	}
+	else if ((!InCode.IsEmpty() || bFolder) && S.Rec.Me >= 0)
 	{
 		if (S.AfterStills == 0 && S.AfterUp > 2.0)
 		{

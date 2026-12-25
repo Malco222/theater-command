@@ -403,8 +403,8 @@ describe('a row never asks for an attack its own card calls lost', () => {
     expect(sent.help).toBe(at(g, 'Transylvania').id);
     expect(sent.to).toBe(at(g, 'Transylvania').id);
     expect(sent.pick.length).toBe(1);
-    expect(sent.lines[sent.lines.length - 1]).toBe('Nearest help: 4th Army at Transylvania, in reach this month but too weak to win there. Keep it at Transylvania, where the enemy can come next month.');
-    expect(sent.hand).toBe('4th Army is in hand. An attack on Banat would fail: keep it at Transylvania.');
+    expect(sent.lines[sent.lines.length - 1]).toBe('Nearest help: 4th Army at Transylvania, in reach this month but too weak: its attack card gives no chance. Keep it at Transylvania, where the enemy can come next month.');
+    expect(sent.hand).toBe('4th Army is in hand. The attack card gives it no chance at Banat: keep it at Transylvania.');
   });
 });
 

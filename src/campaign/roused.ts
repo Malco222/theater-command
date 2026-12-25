@@ -17,6 +17,7 @@ import { stopOf } from './history';
 import { farOn } from './world';
 import { NAVY, atSea, zoneOf } from './navy';
 import { armHooks } from './armhooks';
+import { noScript } from './noscript';
 
 interface Rules {
   nation: string; stops: number[];
@@ -49,9 +50,14 @@ export function setRoused(g: Game, on: boolean): boolean {
   else delete g.flags.roused;
   return rousedSet(g);
 }
-/** True where the rule reads: the switch on, the grand campaign before its last act, at a stop that keeps no book. */
+/**
+ * True where the rule reads: the switch on, the grand campaign before its last act, at a stop that keeps no book.
+ * (Not where Anything goes has no script, noscript.ts: there nobody is an aggressor by name, no event waits on the
+ * meter, and America's army, industry and fleets go by that campaign's own deal, so the meter stood at nought for
+ * years beside a card that promised an entry into the war which never came. It is neither counted nor shown there.)
+ */
 export const rousedOn = (g: Game): boolean =>
-  g.flags.roused === 1 && g.flags.open === 1 && !((g.flags.dom ?? 0) > 0) && ROUSED.stops.includes(stopOf(g));
+  g.flags.roused === 1 && g.flags.open === 1 && !((g.flags.dom ?? 0) > 0) && ROUSED.stops.includes(stopOf(g)) && !noScript(g);
 
 const nation = (g: Game): Nation | null => g.nations[ROUSED.nation] ?? null;
 /** True once the nation stands in an alliance: its patience has nothing more to say. */

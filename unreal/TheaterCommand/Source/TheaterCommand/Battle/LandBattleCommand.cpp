@@ -17,14 +17,17 @@
 #include "Battle/LandBattleState.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Battle/LandFell.h"
+#include "Battle/LandLens.h"
 #include "Battle/LandScript.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -49,6 +52,19 @@ namespace
 	FString WideOf(const std::string& Text)
 	{
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
+	}
+
+	/** Whether a battle opens on a crane's shot of his line (release 2, the trial word "openshot"). */
+	bool OpenShotOn()
+	{
+		FString Trial;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Trial, false))
+		{
+			return false;
+		}
+		TArray<FString> Words;
+		Trial.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Words, TEXT(","), true);
+		return Words.ContainsByPredicate([](const FString& Word) { return Word.Equals(TEXT("openshot"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
 	}
 
 	/** How high over the ground a block's tag hangs on its stalk, metres. */
@@ -151,6 +167,23 @@ namespace
 		}
 		return FVector2D(FMath::Max(1.0, Size.X), FMath::Max(1.0, Size.Y));
 	}
+
+	/** The share of its angle the battle's lens shows in this window (LandLens.h), by the way the player's view is set. */
+	double LensShare(const UCameraComponent& Lens, const FVector2D& View)
+	{
+		const UWorld* const Around = Lens.GetWorld();
+		const APlayerController* const Controller = Around ? Around->GetFirstPlayerController() : nullptr;
+		const ULocalPlayer* const Player = Controller ? Controller->GetLocalPlayer() : nullptr;
+		const EAspectRatioAxisConstraint Keeps = Player ? Player->AspectRatioAxisConstraint.GetValue() : AspectRatio_MaintainYFOV;
+		const bool bAcross = Keeps == AspectRatio_MaintainXFOV || (Keeps == AspectRatio_MajorAxisFOV && View.X > View.Y);
+		return LandLens::Share(Lens.AspectRatio, View.X, View.Y, bAcross);
+	}
+
+	/** Half the picture's width at one metre from the battle's eye, as it is drawn. */
+	double HalfAcross(const UCameraComponent& Lens, const FVector2D& View)
+	{
+		return LandLens::HalfAcross(Lens.FieldOfView, LensShare(Lens, View));
+	}
 }
 
 // ---- The screen and the ground ---------------------------------------------------------------------------------
@@ -170,7 +203,7 @@ bool ALandBattle::PixelOf(double X, double Y, double Lift, FVector2D& OutPixel) 
 		return false;
 	}
 	const FVector2D View = ViewSize();
-	const double HalfTan = FMath::Tan(FMath::DegreesToRadians(static_cast<double>(Lens->FieldOfView) * 0.5));
+	const double HalfTan = HalfAcross(*Lens, View);
 	const double Across = Local.Y / (Local.X * HalfTan);
 	const double Up = Local.Z / (Local.X * HalfTan) * (View.X / View.Y);
 	OutPixel = FVector2D((Across + 1.0) * 0.5 * View.X, (1.0 - Up) * 0.5 * View.Y);
@@ -185,7 +218,7 @@ bool ALandBattle::GroundUnder(const FVector2D& Pixel, double& OutX, double& OutY
 	}
 	const UCameraComponent* Lens = Eye->GetCameraComponent();
 	const FVector2D View = ViewSize();
-	const double HalfTan = FMath::Tan(FMath::DegreesToRadians(static_cast<double>(Lens->FieldOfView) * 0.5));
+	const double HalfTan = HalfAcross(*Lens, View);
 	const double Across = (Pixel.X / View.X * 2.0 - 1.0) * HalfTan;
 	const double Up = (1.0 - Pixel.Y / View.Y * 2.0) * HalfTan * (View.Y / View.X);
 	const FTransform& Frame = Lens->GetComponentTransform();
@@ -245,8 +278,8 @@ double ALandBattle::ReachAt(const FVector2D& Pixel) const
 		return 20.0;
 	}
 	const double Far = (World(X, Y, GroundZ(X, Y)) - Eye->GetCameraComponent()->GetComponentLocation()).Size() / UnitsPerMetre;
-	const double HalfTan = FMath::Tan(FMath::DegreesToRadians(static_cast<double>(Eye->GetCameraComponent()->FieldOfView) * 0.5));
-	const double PerPixel = 2.0 * Far * HalfTan / ViewSize().X;
+	const FVector2D View = ViewSize();
+	const double PerPixel = 2.0 * Far * HalfAcross(*Eye->GetCameraComponent(), View) / View.X;
 	return FMath::Clamp(PerPixel * 24.0, 3.0, 150.0);
 }
 
@@ -306,7 +339,10 @@ void ALandBattle::ShowGeneral()
 		LandFell::Phase("general: the map's view");
 		const double FarMost = 2.0 * FMath::Sqrt(S.Rec.Ground.W * S.Rec.Ground.W + S.Rec.Ground.H * S.Rec.Ground.H);
 		LandPlay::Vec Corner[4];
-		if (LandGeneralEye::Seen(S.GeneralEye.Current(), View.X / View.Y, FarMost, Corner))
+		// (the pose's lens is the vertical one: as much of it as the picture shows)
+		LandEye::Pose Shown = S.GeneralEye.Current();
+		Shown.Fov = FMath::RadiansToDegrees(2.0 * FMath::Atan(LandLens::HalfAcross(Shown.Fov, LensShare(*Eye->GetCameraComponent(), View))));
+		if (LandGeneralEye::Seen(Shown, View.X / View.Y, FarMost, Corner))
 		{
 			for (const LandPlay::Vec& At : Corner)
 			{
@@ -692,7 +728,7 @@ void ALandBattle::ShowGeneral()
 		LandFell::Phase("general: the neighbours coming");
 		const UCameraComponent* Lens = Eye->GetCameraComponent();
 		const FTransform& Frame = Lens->GetComponentTransform();
-		const double HalfTan = FMath::Tan(FMath::DegreesToRadians(static_cast<double>(Lens->FieldOfView) * 0.5));
+		const double HalfTan = HalfAcross(*Lens, View);
 		// (clear of the bars at the top, the desk and the order bar at the bottom, and wide enough for the chip at the sides)
 		const double Left = 140.0, Right = FMath::Max(Left + 1.0, View.X - 140.0), Top = 112.0, Bottom = FMath::Max(Top + 1.0, View.Y * 0.70);
 		const FVector2D Mid((Left + Right) * 0.5, (Top + Bottom) * 0.5);
@@ -1397,13 +1433,29 @@ void ALandBattle::GeneralView(double Real)
 		}
 		const double Heading = G.Clipboard.Side() == 1 ? UE_DOUBLE_PI : 0.0;
 		LandFell::Phase("general: his eye begun");
-		// (the free view's row, release 2, read as his view begins: the low look by his tilt keys and the zoom's short
-		// stop are LandGeneralEye's own switches, off in it unless set here, so with the row off the view is the one
-		// he had to the last bit. -TheaterLandHillTilt=<degrees> and -TheaterLandHillUp=<metres> try another hill view
-		// on the Mac: its tilt, 15, and the height of the eye one press brings it to, 35.)
+		// (the free view's row, release 2, read as his view begins: the low look by his tilt keys, the zoom's short stop
+		// and the lead on a unit locked on are LandGeneralEye's own switches, off in it unless set here, so with the row
+		// off the view is the one he had to the last bit. -TheaterLandHillTilt=<degrees> and -TheaterLandHillUp=<metres>
+		// try another hill view on the Mac: its tilt, 15, and the height of the eye one press brings it to, 35.)
 		S.bFreeView = FLandLive::RuleNow(TEXT("freeview"));
 		LandGeneralEye::Settings EyeSet;
-		EyeSet.bLowByHand = EyeSet.bStopShort = S.bFreeView;
+		EyeSet.bLowByHand = EyeSet.bStopShort = EyeSet.bUnitLead = S.bFreeView;
+		// (LOCK ON holds a unit where its name and its frame are on his screen, as of the frame before)
+		S.GeneralEye.SetPlaces(nullptr);
+		if (S.bFreeView)
+		{
+			S.GeneralEye.SetPlaces([&Clip = S.General.Clipboard](int Block, double& OutX, double& OutY)
+			{
+				const LandCommand::Tag* const T = Clip.TagOf(Block);
+				if (!T || T->Says == LandCommand::Chip::Gone)
+				{
+					return false;
+				}
+				OutX = T->X;
+				OutY = T->Y;
+				return true;
+			});
+		}
 		double Trial = 0.0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandHillTilt="), Trial))
 		{
@@ -1420,6 +1472,43 @@ void ALandBattle::GeneralView(double Real)
 		}
 	}
 	LandGeneralEye::Input& In = S.GeneralIn;
+	// (BEGIN THE BATTLE pressed, or the setup step skipped: from high over his ground, where he set his army out, the view
+	// comes down as a crane would to behind a part of his line, his men below and the enemy's ground ahead under the sky
+	// (LandGeneralEye::FindOpening). Not where he has gone down to something himself, looks straight down or follows a
+	// unit: that view is his. Any move of his takes it, and HILL VIEW goes back up)
+	if (!S.bOpenShotDone && !G.Clipboard.Deploying() && !G.bFilm && !S.bCard && S.Battle > 0.0)
+	{
+		S.bOpenShotDone = true;
+		const LandEye::Pose& Own = S.GeneralEye.Current();
+		if (OpenShotOn() && !S.GeneralEye.HillView() && !S.GeneralEye.TopView() && S.GeneralEye.Following() < 0 && Own.Eye.Z - Own.Look.Z > 90.0)
+		{
+			std::vector<LandGeneralEye::OpenUnit> Mine;
+			for (const LandCommand::Tag& T : G.Clipboard.Tags())
+			{
+				if (T.bMine && T.Says != LandCommand::Chip::Gone)
+				{
+					Mine.push_back({ T.X, T.Y, LandGeneralEye::OpenWorth(T.Kind, std::max(T.Drawn, T.Figures)), T.W });
+				}
+			}
+			const LandGeneralEye::OpenShot Shot = LandGeneralEye::FindOpening(Mine, G.Clipboard.Side() == 1 ? UE_DOUBLE_PI : 0.0, S.Rec.Ground.W, S.Rec.Ground.H, S.EyeWorld);
+			if (Shot.bFound)
+			{
+				In.bOpen = true;
+				In.OpenAt = Shot.LookAt;
+				In.OpenHeading = Shot.Heading;
+				In.OpenUp = Shot.Up;
+				In.OpenTilt = Shot.Tilt;
+				if (S.bFreeView)
+				{
+					S.Note = "PRESS I TO GO BACK UP OVER THE WHOLE FIELD";
+					S.NoteAge = 0.0;
+				}
+			}
+			UE_LOG(LogTheater, Display, TEXT("Land battle (the opening shot): %s, %d of his %d units in it, %.0f%% of the ground ahead seen, at %.0f, %.0f, %.0f m up, tilt %.0f, heading %.0f"),
+				Shot.bFound ? TEXT("coming down") : TEXT("none found"), Shot.Units, static_cast<int32>(Mine.size()), 100.0 * Shot.Ahead, Shot.LookAt.X, Shot.LookAt.Y, Shot.Up, Shot.Tilt,
+				FMath::RadiansToDegrees(Shot.Heading));
+		}
+	}
 	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
 	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
 	if (S.bCard || G.bFilm)
@@ -1546,6 +1635,15 @@ void ALandBattle::GeneralView(double Real)
 	if (!G.bFilm)
 	{
 		LandFell::Phase("general: his eye moved", In.bGoTo ? 1 : 0);
+		if (Eye && (In.SlideRight != 0.0 || In.SlideAhead != 0.0))
+		{
+			// (the eye reads a slide as a share of a picture 16 to 9 and shown whole: as much of that as this window
+			// shows, so the ground taken hold of stays under his pointer)
+			const FVector2D View = ViewSize();
+			const double Seen = LensShare(*Eye->GetCameraComponent(), View);
+			In.SlideRight *= Seen * View.X / View.Y * 9.0 / 16.0;
+			In.SlideAhead *= Seen;
+		}
 		S.Pose = S.GeneralEye.Update(In, Real, S.Battle);
 	}
 	if (TopLogged >= 0)
@@ -1580,7 +1678,7 @@ void ALandBattle::GeneralView(double Real)
 		const LandEye::Pose& Own = S.GeneralEye.Current();
 		double UnitX = 0.0, UnitY = 0.0;
 		const int32 Locked = S.GeneralEye.Following();
-		const bool bUnit = Locked >= 0 && S.GeneralEye.BlockAt(Locked, S.Battle, UnitX, UnitY);
+		const bool bUnit = Locked >= 0 && S.GeneralEye.UnitAt(Locked, S.Battle, UnitX, UnitY);
 		UE_LOG(LogTheater, Display, TEXT("Land battle (free view check): step %d done at %.1f s of battle: tilt %.1f degrees, hill view %s (the low look %.1f, wanted %.1f; none is %.0f), top view %s, own tilt %s, zoom %.3f, the eye %.0f m over what it looks at and %.0f m back; locked on unit %d, %.1f m from the middle of the view; since the step before %d frames in %.2f real seconds, %.1f a second"),
 			FreeLogged, S.Battle, S.GeneralEye.TiltDegrees(), S.GeneralEye.HillView() ? TEXT("on") : TEXT("off"), S.GeneralEye.HillTiltNow(), S.GeneralEye.HillTiltWanted(), S.GeneralEye.HillNoneDegrees(),
 			S.GeneralEye.TopView() ? TEXT("on") : TEXT("off"), S.GeneralEye.OwnTilt() ? TEXT("on") : TEXT("off"), S.GeneralEye.Zoom(),
@@ -1604,6 +1702,7 @@ void ALandBattle::GeneralView(double Real)
 	In.FollowAtId = -1;
 	In.GoBlock = -1;
 	In.KeepView = In.CallView = -1;
+	In.bOpen = false;
 }
 
 // ---- The film in a corner (release 2) ----------------------------------------------------------------------------

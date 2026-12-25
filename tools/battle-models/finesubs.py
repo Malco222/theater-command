@@ -31,9 +31,10 @@ class Boat:
         return self.y.on(x)
 
 
-def stripped(tag):
-    """The plain model with nothing left on her casing, her periscopes' poles gone and her light gun's socket."""
-    m, yard = ships.submarine(tag, True)
+def stripped(tag, holes=None):
+    """The plain model with nothing left on her casing, her periscopes' poles gone and her light gun's socket (`holes`: other
+    rows of holes along her casing: ships.submarine)."""
+    m, yard = ships.submarine(tag, True, holes=holes)
     h = yard.h
     bare = {m.part_at[p] for p in ("fore", "aft")}
     gone = {m.part_at[p] for p in ("periscope.1", "periscope.2")}

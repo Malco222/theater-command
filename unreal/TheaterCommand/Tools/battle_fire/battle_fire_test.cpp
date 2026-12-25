@@ -6,7 +6,8 @@
 //     and a fighter's tank on fire in the air, seen from four eyes, laid to the byte as the kit laid them before (run.sh
 //     holds the printed sum to golden-film-off.txt), and Films() is empty;
 //   - on land every fire shows flames at every moment from its first seconds to its end, standing on its own seat, none
-//     when it is put out, none that comes or goes at a stroke;
+//     when it is put out, none that comes or goes at a stroke; and their pictures are told how much of the day there is, none
+//     at night, for the sky's light lies in their smoke;
 //   - in the air a burning engine's flame starts at the engine in every frame, however fast she goes and however few frames
 //     there are, points aft, and is gone when the fire is; an aircraft that only smokes has none;
 //   - the smoke of both is pictures too (the owner, the same night: "The smoke needs to be more realistic though", "The way it
@@ -14,6 +15,11 @@
 //     the air it streams aft out of the flame, never forward over the aircraft, and the fire's glow on it is gone within
 //     forty metres;
 //   - both lay fewer pieces than the drawn tongues did;
+//   - an aircraft blowing up is the same smoke, alight (the Mac's pictures of 24 December: "a stack of brown bubbles"): white-
+//     hot at once, black within three seconds, as wide as two or three of her spans, thinning a little at a time until
+//     nothing is left, and never the same shape twice;
+//   - a fire put out goes from black to grey and on into the dead engine's smoke, with nothing white and no glow in it (the
+//     same pictures: "a solid white band"), and no gap in it where one kind gives way to the next;
 //   - switched on, off and on in the middle of a fight, the fires go on burning either way, and nothing is told while off.
 //
 //     Tools/battle_fire/run.sh [out folder]
@@ -239,6 +245,7 @@ namespace
 		float Kind, Picture;
 		Vec Foot, Far;
 		int Seen;
+		float ByDay;
 	};
 
 	/** One laid piece of smoke out of the filmed column: its middle, from there to the middle of its picture's top edge, how much of it is seen, how brightly the fire lights it. */
@@ -292,7 +299,8 @@ namespace
 				}
 				continue;
 			}
-			bSound = bSound && (Film[0] == 3.0f || Film[0] == 4.0f) && Film[1] >= 0.0f && Film[1] < Battle::FilmFrames;
+			bSound = bSound && (Film[0] == 3.0f || Film[0] == 4.0f) && Film[1] >= 0.0f && Film[1] < Battle::FilmFrames
+				&& Film[2] >= 0.0f && Film[2] <= 1.0f && (Film[0] == 3.0f || Film[2] == 1.0f) && Film[3] == 0.0f && Film[4] == 0.0f && Film[5] == 0.0f;
 			// (land: foot to top, v 1 to 0. Air: root to tip, u 0 to 1)
 			Vec Foot, Far;
 			int Feet = 0, Tops = 0;
@@ -312,7 +320,7 @@ namespace
 					++Tops;
 				}
 			}
-			All.push_back({ Film[0], Film[1], Foot * (1.0 / std::max(Feet, 1)), Far * (1.0 / std::max(Tops, 1)), Kit.Colours()[I * Each * 4 + 3] });
+			All.push_back({ Film[0], Film[1], Foot * (1.0 / std::max(Feet, 1)), Far * (1.0 / std::max(Tops, 1)), Kit.Colours()[I * Each * 4 + 3], Film[2] });
 		}
 		return All;
 	}
@@ -338,11 +346,23 @@ namespace
 		double Jump = 0.0, Was = -1.0;
 		std::vector<double> Before(LandEyes().size(), -1.0);
 		std::vector<Billow> Smoke;
+		int ByHour[3] = {0, 0, 0}; // (flames told right by day, at dawn and at night, and -1000 for a wrong one)
 		for (int Frame = 0; Frame < 900; ++Frame)
 		{
 			const double Now = Frame * Step;
 			LandScript(Kit, Was, Now);
 			LandScript(Plain, Was, Now);
+			for (int Hour = 0; Frame == 300 && Hour < 3; ++Hour)
+			{
+				Battle::View Eye = LandEyes()[1];
+				const float Sky[3] = { 1.0f, 0.64f, 0.2f };
+				Eye.SmokeLight = TheaterFx::Rgb(Sky[Hour], Sky[Hour], Sky[Hour]);
+				for (const Flame& Each : FlamesOf(Kit, Kit.Draw(Now, Eye), bSound))
+				{
+					const bool bRight = Hour == 0 ? Each.ByDay == 1.0f : Hour == 1 ? Each.ByDay > 0.3f && Each.ByDay < 0.7f : Each.ByDay == 0.0f;
+					ByHour[Hour] += bRight ? 1 : -1000;
+				}
+			}
 			Was = Now;
 			for (size_t Eye = 0; Eye < LandEyes().size(); ++Eye)
 			{
@@ -406,6 +426,7 @@ namespace
 		Check("and is lit by the fire under it", Fires[0].Lit > 0.2 && Fires[1].Lit > 0.2 && Fires[2].Lit > 0.2);
 		// (of all the flames in sight together, frame to frame: one whole flame put in or taken out would make near 1)
 		Check("no flame comes or goes at a stroke", Jump < 0.6);
+		Check("by day all of the sky's light lies in their smoke, at dawn some, at night none", ByHour[0] > 0 && ByHour[1] > 0 && ByHour[2] > 0);
 		Check("fewer pieces than the drawn tongues", Asked < AskedPlain);
 	}
 
@@ -525,6 +546,219 @@ namespace
 		Check("fewer pieces than the drawn tongues", Asked < AskedPlain);
 	}
 
+	/** One laid piece of any kind: its middle, its reach from there, how much light it shows and of what, how much of it is seen, what its picture is and how brightly the fire in it glows. */
+	struct Laid
+	{
+		Vec Middle;
+		double Reach, Red, Bright, Seen, Glow;
+		int Film;
+	};
+
+	std::vector<Laid> LaidOf(const Battle& Kit, int Puffs)
+	{
+		// (the colours are bytes of the picture's own scale, a gain below the light they stand for)
+		const auto Light = [&Kit](uint8_t Byte)
+		{
+			const double C = Byte / 255.0;
+			return (C <= 0.04045 ? C / 12.92 : std::pow((C + 0.055) / 1.055, 2.4)) * Kit.PictureGain();
+		};
+		std::vector<Laid> All;
+		const size_t Each = static_cast<size_t>(Kit.PerPuff());
+		for (size_t I = 0; I < static_cast<size_t>(Puffs); ++I)
+		{
+			Laid L;
+			for (size_t K = 0; K < Each; ++K)
+			{
+				L.Middle = L.Middle + Kit.Points()[I * Each + K] * (1.0 / static_cast<double>(Each));
+			}
+			L.Reach = 0.0;
+			for (size_t K = 0; K < Each; ++K)
+			{
+				L.Reach = std::max(L.Reach, (Kit.Points()[I * Each + K] - L.Middle).Length());
+			}
+			const auto* C = &Kit.Colours()[I * Each * 4];
+			L.Red = Light(static_cast<uint8_t>(C[0]));
+			L.Bright = 0.2126 * Light(static_cast<uint8_t>(C[0])) + 0.7152 * Light(static_cast<uint8_t>(C[1])) + 0.0722 * Light(static_cast<uint8_t>(C[2]));
+			L.Seen = static_cast<double>(C[3]) / 255.0;
+			L.Film = Kit.Films().empty() ? 0 : static_cast<int>(Kit.Films()[I * Battle::FilmTold] + 0.5f);
+			L.Glow = Kit.Films().empty() ? 0.0 : static_cast<double>(Kit.Films()[I * Battle::FilmTold + 5]);
+			All.push_back(L);
+		}
+		return All;
+	}
+
+	void CheckBlast(const FxLamps::JsonRecipe& Recipe, double Span, bool bBombs)
+	{
+		std::printf("an aircraft of %.0f m blows up%s\n", Span, bBombs ? " with her bombs aboard" : "");
+		const Vec Speed(75.0, 0.0, 0.0);
+		Battle Kit, Plain, Other;
+		for (Battle* Each : { &Kit, &Plain, &Other })
+		{
+			BeginAir(*Each, Recipe);
+		}
+		Kit.SetFilmFires(false, true);
+		Other.SetFilmFires(false, true);
+		const Battle::View Eye = Looking(Vec(40.0, -8.0 * Span, 5010.0), Vec(20.0, 0.0, 5000.0));
+		bool bSound = true, bBlown = false;
+		double Hot = 0.0, HotLate = 0.0, Wide = 0.0, BlackAt3 = 0.0, Thinned = 0.0, SeenWas = -1.0, Most = 0.0, Left = -1.0;
+		int Asked = 0, AskedPlain = 0; // (at the most in one frame)
+		size_t Billows = 0;
+		std::vector<Vec> Shape, OtherShape;
+		for (int Frame = 0; Frame * Step < 45.0; ++Frame)
+		{
+			const double Now = Frame * Step, Since = Now - 1.0;
+			if (!bBlown && Since >= 0.0)
+			{
+				bBlown = true;
+				Kit.AirFall(Now, 21, Vec(0.0, 0.0, 5000.0), Speed, "explode", Span, 0.0, 1, bBombs);
+				Plain.AirFall(Now, 21, Vec(0.0, 0.0, 5000.0), Speed, "explode", Span, 0.0, 1, bBombs);
+				Other.AirFall(Now, 20, Vec(0.0, 9000.0, 5000.0), Speed, "explode", Span, 0.0, 1, bBombs); // (one before her, out of sight)
+				Other.AirFall(Now, 21, Vec(0.0, 0.0, 5000.0), Speed, "explode", Span, 0.0, 1, bBombs);
+			}
+			const std::vector<Laid> All = LaidOf(Kit, Kit.Draw(Now, Eye));
+			Plain.Draw(Now, Eye);
+			const std::vector<Laid> Others = LaidOf(Other, Other.Draw(Now, Eye));
+			Asked = std::max(Asked, Kit.PuffsAsked());
+			AskedPlain = std::max(AskedPlain, Plain.PuffsAsked());
+			double Seen = 0.0;
+			size_t Now2 = 0;
+			Vec Low(1.0e9, 1.0e9, 1.0e9), High(-1.0e9, -1.0e9, -1.0e9);
+			for (const Laid& Each : All)
+			{
+				bSound = bSound && std::isfinite(Each.Reach) && std::isfinite(Each.Glow) && Each.Glow >= 0.0;
+				if (Each.Film != 2)
+				{
+					continue;
+				}
+				++Now2;
+				Seen += Each.Seen;
+				if (Since > 0.02 && Since < 0.15)
+				{
+					Hot = std::max(Hot, Each.Bright + Each.Glow);
+				}
+				HotLate = std::max(HotLate, Since > 4.0 ? Each.Glow : 0.0);
+				BlackAt3 = std::max(BlackAt3, Since > 3.0 && Since < 4.0 ? Each.Bright : 0.0);
+				Low = Vec(std::min(Low.X, Each.Middle.X), std::min(Low.Y, Each.Middle.Y), std::min(Low.Z, Each.Middle.Z));
+				High = Vec(std::max(High.X, Each.Middle.X), std::max(High.Y, Each.Middle.Y), std::max(High.Z, Each.Middle.Z));
+			}
+			if (Since >= 1.0 && Since < 1.0 + Step)
+			{
+				Billows = Now2;
+				Wide = std::max(High.X - Low.X, High.Z - Low.Z) / Span;
+				for (const Laid& Each : All)
+				{
+					Shape.push_back(Each.Middle);
+				}
+				for (const Laid& Each : Others)
+				{
+					OtherShape.push_back(Each.Middle);
+				}
+			}
+			if (Since > 1.0)
+			{
+				Most = std::max(Most, Seen);
+				Thinned = std::max(Thinned, SeenWas < 0.0 ? 0.0 : SeenWas - Seen);
+				SeenWas = Seen;
+				Left = Seen > 0.01 ? Since : Left;
+			}
+		}
+		Check("every point is a number", bSound);
+		Check("it is made of the filmed smoke's billows", Billows >= 15 && Billows <= 60, std::to_string(Billows));
+		Check("white-hot in its first moment", Hot > 3.0, FxText(Hot));
+		Check("black three seconds on", BlackAt3 < 0.2, FxText(BlackAt3));
+		Check("with no fire left in its folds after another", HotLate < 0.05, FxText(HotLate));
+		Check("its middles spread over one to three spans within the second", Wide > 0.8 && Wide < 3.0, FxText(Wide));
+		Check("it thins a little at a time", Thinned < 0.05 * Most, FxText(Thinned / std::max(Most, 1.0e-9)));
+		Check("and is gone between fifteen seconds and forty", Left > 15.0 && Left < 40.0, FxText(Left));
+		Check("another aircraft's is another shape", !Shape.empty() && !OtherShape.empty() && (Shape.front() - OtherShape.front()).Length() > 0.01);
+		Check("hardly more pieces at once than the torn fireball it stands for", Asked <= AskedPlain + 12, std::to_string(Asked) + " of " + std::to_string(AskedPlain));
+	}
+
+	void CheckPutOut(const FxLamps::JsonRecipe& Recipe)
+	{
+		std::printf("a fire put out\n");
+		const Flying A{ 31, Vec(0.0, 0.0, 5000.0), Vec(80.0, 0.0, 0.0), 31.0, 1.0, 1.0e9, "fire", true };
+		Battle Kit, Plain;
+		BeginAir(Kit, Recipe);
+		BeginAir(Plain, Recipe);
+		Kit.SetFilmFires(false, true);
+		double White = 0.0, WhitePlain = 0.0, Lit = 0.0, Gap = 0.0, Step2 = 0.0, DarkFire = 1.0, Was = -1.0;
+		for (int Frame = 0; Frame * Step < 26.0; ++Frame)
+		{
+			const double Now = Frame * Step;
+			const Vec At = PlaceOf(A, Now), Carry = CarryOf(A, Now);
+			for (Battle* Each : { &Kit, &Plain })
+			{
+				const char* Turns = Was < 1.0 && Now >= 1.0 ? "fire" : Was < 10.0 && Now >= 10.0 ? "doused" : Was < 12.0 && Now >= 12.0 ? "streak" : nullptr;
+				if (Turns)
+				{
+					Each->TrailStart(Now, A.Id, At, Carry, Turns, A.Span, 1);
+				}
+				else if (Now >= 1.0)
+				{
+					Each->TrailMove(Now, A.Id, At, Carry);
+				}
+			}
+			Was = Now;
+			const Battle::View Eye = Looking(At + Vec(-40.0, -120.0, 15.0), At + Vec(-40.0, 0.0, 0.0));
+			const std::vector<Laid> All = LaidOf(Kit, Kit.Draw(Now, Eye)), AllPlain = LaidOf(Plain, Plain.Draw(Now, Eye));
+			const Vec Aft = Carry.Unit(Vec(1.0, 0.0, 0.0)) * -1.0;
+			if (Now > 9.0 && Now < 10.0)
+			{
+				for (const Laid& Each : All)
+				{
+					DarkFire = std::min(DarkFire, Each.Film == 2 && Each.Seen > 0.5 ? Each.Bright : 1.0);
+				}
+			}
+			if (Now < 11.3) // (its flame shrinks away over the first second)
+			{
+				continue;
+			}
+			std::vector<std::pair<double, double>> Runs;
+			double Before = -1.0;
+			std::vector<std::pair<double, double>> Shades;
+			for (const Laid& Each : All)
+			{
+				const double Back = (Each.Middle - At).Dot(Aft);
+				if (Each.Seen < 0.1 || Back > 90.0)
+				{
+					continue;
+				}
+				White = std::max(White, Each.Bright);
+				Lit = std::max(Lit, Each.Film == 2 ? Each.Glow : 0.0);
+				Runs.emplace_back(Back - 0.8 * Each.Reach, Back + 0.8 * Each.Reach);
+				if (Each.Film == 2)
+				{
+					Shades.emplace_back(Back, Each.Bright);
+				}
+			}
+			for (const Laid& Each : AllPlain)
+			{
+				WhitePlain = std::max(WhitePlain, Each.Seen > 0.1 && (Each.Middle - At).Dot(Aft) < 90.0 ? Each.Bright : 0.0);
+			}
+			std::sort(Runs.begin(), Runs.end());
+			double To = 2.0;
+			for (const std::pair<double, double>& Each : Runs)
+			{
+				Gap = std::max(Gap, Each.first - To);
+				To = std::max(To, Each.second);
+			}
+			Gap = std::max(Gap, Runs.empty() ? 90.0 : 0.0);
+			std::sort(Shades.begin(), Shades.end());
+			for (const std::pair<double, double>& Each : Shades)
+			{
+				Step2 = std::max(Step2, Before < 0.0 ? 0.0 : std::fabs(Each.second - Before));
+				Before = Each.second;
+			}
+		}
+		Check("the drawn strip was white (what this looks for is there to be found)", WhitePlain > 0.5, FxText(WhitePlain));
+		Check("nothing in the filmed one is paler than a mid grey", White < 0.25, FxText(White));
+		Check("the fire's own smoke was darker", DarkFire < White, FxText(DarkFire));
+		Check("no fire lights it any more", Lit < 0.01, FxText(Lit));
+		Check("no gap in it from the engine to ninety metres back", Gap < 2.0, FxText(Gap));
+		Check("and no step in its shade from one piece to the next", Step2 < 0.08, FxText(Step2));
+	}
+
 	void CheckSwitched(const FxLamps::JsonRecipe& Recipe)
 	{
 		std::printf("switched on, off and on in the middle\n");
@@ -599,6 +833,10 @@ int main(int Args, char** Arg)
 	CheckLand(Recipe);
 	CheckAir(Recipe, Step, "thirty frames a second");
 	CheckAir(Recipe, 0.2, "five frames a second");
+	CheckBlast(Recipe, 31.6, false);
+	CheckBlast(Recipe, 31.6, true);
+	CheckBlast(Recipe, 10.5, false);
+	CheckPutOut(Recipe);
 	CheckSwitched(Recipe);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;

@@ -1,0 +1,363 @@
+// The unit cards' machines in the battles' worn paint (Battle/UnitCard, release 2, the row "cardpaint"), checked for every one the
+// build has the files of: the land vehicles with a worn skin, each in her own army's coat and in a small country's (its emblem
+// and paint, Battle/NationKit); the five vehicles with no battle model, in the same ink; and every aircraft with a painted hull,
+// with one of her own marks laid on her skin and her airscrews found. Asked of each: every surface whole (a facing, a colour and
+// its places on the sheet for every point, no corner past the points, nothing that is no number), its triangles facing out, few
+// enough points for a card, the mark on her skin and as large as it was painted, blades wherever she has engines with screws,
+// and the few points that a picture is framed on reaching as far as all of them do.
+// Usage: unit_card_test <Content folder> [name ...]
+
+#include "Battle/AirHullKinds.h"
+#include "Battle/LandKit.h"
+#include "Battle/NationKit.h"
+#include "Battle/UnitCard.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+using UnitCard::Paint;
+using UnitCard::Picture;
+using UnitCard::Surface;
+using V3 = AirHullPack::V3;
+using Value = LandKit::Json::Value;
+
+namespace
+{
+	bool ReadFile(const std::string& Path, std::string& Out)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		std::ostringstream All;
+		All << In.rdbuf();
+		Out = All.str();
+		return static_cast<bool>(In) && !Out.empty();
+	}
+
+	std::mutex Saying;
+	std::atomic<int> Faults{ 0 };
+
+	struct Line
+	{
+		std::string Name, Said, Why;
+		void Fault(const std::string& What)
+		{
+			if (Why.empty()) Why = What;
+		}
+		void Tell()
+		{
+			const std::lock_guard<std::mutex> Lock(Saying);
+			std::printf("  %-24s %s%s%s\n", Name.c_str(), Said.c_str(), Why.empty() ? "  ok" : "  FAIL: ", Why.c_str());
+			if (!Why.empty()) ++Faults;
+		}
+	};
+
+	V3 At(const std::vector<float>& From, size_t K) { return { From[K * 3], From[K * 3 + 1], From[K * 3 + 2] }; }
+
+	double AreaOf(const Surface& S)
+	{
+		double Sum = 0.0;
+		for (size_t T = 0; T + 2 < S.Corners.size(); T += 3)
+		{
+			const V3 A = At(S.At, S.Corners[T]);
+			Sum += 0.5 * (At(S.At, S.Corners[T + 1]) - A).Cross(At(S.At, S.Corners[T + 2]) - A).Size();
+		}
+		return Sum;
+	}
+
+	void CheckWhole(const Picture& P, Line& L, bool bAircraft)
+	{
+		static const char* const Names[] = { "armour", "sheet A", "sheet B", "glass", "marks A", "marks B", "plain" };
+		double Low[3] = { 1e9, 1e9, 1e9 }, High[3] = { -1e9, -1e9, -1e9 };
+		std::vector<float> All;
+		for (const Surface& S : P.Of)
+		{
+			const std::string Of = Names[static_cast<int>(S.Of)];
+			const size_t Points = S.Points();
+			const bool bSheet = S.Of == Paint::SheetA || S.Of == Paint::SheetB || S.Of == Paint::MarksA || S.Of == Paint::MarksB;
+			if (Points == 0 || S.Corners.empty() || S.Corners.size() % 3 != 0) L.Fault(Of + ": empty");
+			if (S.Out.size() != Points * 3 || S.Colour.size() != Points * 4) L.Fault(Of + ": facings or colours missing");
+			if (bSheet && (S.Uv[0].size() != Points * 2 || S.Along.size() != Points * 3 || S.Mirrored.size() != Points)) L.Fault(Of + ": no place on the sheet");
+			for (const std::vector<float>& Uv : S.Uv)
+			{
+				if (S.Of == Paint::Armour && Uv.size() != Points * 2) L.Fault(Of + ": one of its four pairs is missing");
+			}
+			if (std::any_of(S.Corners.begin(), S.Corners.end(), [Points](uint32_t C) { return C >= Points; })) L.Fault(Of + ": a corner past the points");
+			if (!L.Why.empty()) return;
+			for (const std::vector<float>* Each : { &S.At, &S.Out, &S.Along, &S.Uv[0], &S.Uv[1], &S.Uv[2], &S.Uv[3] })
+			{
+				if (!std::all_of(Each->begin(), Each->end(), [](float V) { return std::isfinite(V) && std::fabs(V) < 1000.0f; })) L.Fault(Of + ": something that is no number");
+			}
+			double Out = 0.0, Area = 0.0;
+			for (size_t T = 0; T < S.Corners.size(); T += 3)
+			{
+				const uint32_t* C = &S.Corners[T];
+				const V3 Face = (At(S.At, C[1]) - At(S.At, C[0])).Cross(At(S.At, C[2]) - At(S.At, C[0]));
+				const V3 Way = At(S.Out, C[0]) + At(S.Out, C[1]) + At(S.Out, C[2]);
+				Area += Face.Size();
+				Out += Face.Dot(Way) > 0.0 ? Face.Size() : 0.0;
+			}
+			if (Out < 0.97 * Area) L.Fault(Of + ": only " + std::to_string(Out / Area) + " of its skin faces out");
+			for (size_t K = 0; K < Points; ++K)
+			{
+				const V3 A = At(S.At, K);
+				const double V[3] = { A.X, A.Y, A.Z };
+				for (int X = 0; X < 3; ++X)
+				{
+					Low[X] = std::min(Low[X], V[X]);
+					High[X] = std::max(High[X], V[X]);
+				}
+			}
+			All.insert(All.end(), S.At.begin(), S.At.end());
+		}
+		// (what a picture is framed on: from any side, within a hundredth of her length of her real outline)
+		const UnitCard::Frame Framed = UnitCard::FrameOf(P, bAircraft);
+		const std::vector<float> Few = UnitCard::Farthest(All);
+		const double Size = std::max({ High[0] - Low[0], High[1] - Low[1], High[2] - Low[2] });
+		double Short = 0.0;
+		for (int W = 0; W < 97; ++W)
+		{
+			const double Up = -1.0 + 2.0 * (W + 0.5) / 97.0, Flat = std::sqrt(1.0 - Up * Up), Turn = W * 1.7;
+			const V3 Way{ Flat * std::cos(Turn), Flat * std::sin(Turn), Up };
+			double Far[2] = { -1e9, -1e9 };
+			for (size_t K = 0; K < All.size() / 3; ++K) Far[0] = std::max(Far[0], At(All, K).Dot(Way));
+			for (size_t K = 0; K < Few.size() / 3; ++K) Far[1] = std::max(Far[1], At(Few, K).Dot(Way));
+			Short = std::max(Short, Far[0] - Far[1]);
+		}
+		if (Few.empty() || Few.size() > 400 * 3 || Short > 0.01 * Size) L.Fault("framed " + std::to_string(Short * 100.0) + " cm short");
+		// (and she stands in the middle of it: her box as she is, a vehicle's without what stands thin over her)
+		for (int X = 0; X < 3; ++X)
+		{
+			const double Half = 0.5 * (High[X] - Low[X]), Off = 0.5 * (High[X] + Low[X]) - Framed.Middle[X];
+			if (Off < -1e-6 || Off > (X == 2 && !bAircraft ? 0.6 * Half : 1e-6) || Framed.Half[X] > Half + Off + 1e-6 || Framed.Half[X] < 0.2 * Half) L.Fault("not in the middle of her picture");
+		}
+		if (Framed.Outermost.size() != Few.size() || Framed.Radius > Size || Framed.Radius < 0.4 * Size) L.Fault("framed at another size");
+		char Said[160];
+		std::snprintf(Said, sizeof(Said), "%zu surfaces %6zu points %6zu triangles  %5.1f x %4.1f x %4.1f m", P.Of.size(), P.Points(), P.Triangles(), High[0] - Low[0], High[1] - Low[1], High[2] - Low[2]);
+		L.Said = Said + L.Said;
+	}
+
+	/** An aircraft or a plain vehicle's near shape out of her own file: the file's colours, no country's. */
+	bool FlatFrom(const Value& Root, UnitCard::Flat& Out, std::vector<bool>* Metal)
+	{
+		const Value Near = Root["near"];
+		const Value Points = Near["points"], Facings = Near["facings"], Paints = Near["paints"], Triangles = Near["triangles"], Colours = Root["colours"];
+		std::vector<int> Paint, Corner;
+		if (!Points.Numbers(Out.At) || !Facings.Numbers(Out.Out) || !Paints.Numbers(Paint) || !Triangles.Numbers(Corner) || Out.Out.size() != Out.At.size() || Paint.size() * 3 != Out.At.size()) return false;
+		for (const int Each : Paint)
+		{
+			const std::string Hex = Each >= 0 ? Colours.At(static_cast<size_t>(Each)).Str() : std::string();
+			const unsigned long Rgb = Hex.size() >= 6 ? std::strtoul(Hex.substr(Hex.size() - 6).c_str(), nullptr, 16) : 0x606860ul;
+			for (const int Shift : { 16, 8, 0 }) Out.Colour.push_back(static_cast<uint8_t>(Rgb >> Shift));
+			Out.Colour.push_back(255);
+			if (Metal) Metal->push_back(Each <= 2);
+		}
+		// (some of the older files wind their triangles inward: the game turns each by its facings, FMiniatureMesh::Face)
+		for (size_t T = 0; T + 2 < Corner.size(); T += 3)
+		{
+			const uint32_t A = static_cast<uint32_t>(Corner[T]), B = static_cast<uint32_t>(Corner[T + 1]), C = static_cast<uint32_t>(Corner[T + 2]);
+			const V3 Face = (At(Out.At, B) - At(Out.At, A)).Cross(At(Out.At, C) - At(Out.At, A));
+			const bool bOut = Face.Dot(At(Out.Out, A) + At(Out.Out, B) + At(Out.Out, C)) >= 0.0;
+			for (const uint32_t Each : { A, bOut ? B : C, bOut ? C : B }) Out.Corners.push_back(Each);
+		}
+		return true;
+	}
+
+	void Vehicle(const std::string& Content, const std::string& Kind, const std::string& Nation)
+	{
+		Line L;
+		std::string Text, Skin, Why;
+		if (!ReadFile(Content + "/Models/Battle/" + Kind + ".json", Text) || !ReadFile(Content + "/Models/Battle/Skin/" + Kind + ".skin", Skin)) L.Fault("a file cannot be read");
+		LandKit::Dress D;
+		D.Nation = Nation;
+		if (Nation.empty())
+		{
+			const size_t From = Text.find("\"nation\":\"");
+			D.Nation = From == std::string::npos ? std::string("USA") : Text.substr(From + 10, Text.find('"', From + 10) - From - 10);
+			if (D.Nation == "any" || D.Nation.empty()) D.Nation = "USA";
+		}
+		D.Year = 1942;
+		D.bMarks = true;
+		if (!NationKit::HasOwnDress(D.Nation))
+		{
+			D.Own.Paint = 0x5B6148;
+			D.Own.bPaint = true;
+			const std::vector<std::string> Lent = NationKit::Tanks();
+			D.bOwnMachine = std::find(Lent.begin(), Lent.end(), Kind) != Lent.end();
+		}
+		L.Name = Kind + ":" + D.Nation;
+		Picture P;
+		const auto Began = std::chrono::steady_clock::now();
+		if (L.Why.empty() && !UnitCard::Vehicle(Text, Skin, D, 7u, true, P, Why)) L.Fault(Why);
+		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+		if (L.Why.empty()) CheckWhole(P, L, false);
+		if (L.Why.empty() && (P.Of.size() != 1 || P.Of[0].Of != Paint::Armour || P.Kind.empty())) L.Fault("not one surface of the vehicles' ink");
+		if (L.Why.empty() && P.Points() > 140000) L.Fault("too many points for a card");
+		L.Said += "  " + std::to_string(static_cast<int>(Ms)) + " ms";
+		L.Tell();
+	}
+
+	void Plain(const std::string& Content, const std::string& Kind)
+	{
+		Line L;
+		L.Name = Kind;
+		std::string Text, Why;
+		LandKit::Json Doc;
+		UnitCard::Flat Shape;
+		std::vector<bool> Metal;
+		Picture P;
+		if (!ReadFile(Content + "/Models/" + Kind + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, &Metal)) L.Fault("her file cannot be read " + Why);
+		if (L.Why.empty() && !UnitCard::Plain(std::move(Shape.At), std::move(Shape.Out), std::move(Shape.Colour), Metal, std::move(Shape.Corners), P, Why)) L.Fault(Why);
+		if (L.Why.empty()) CheckWhole(P, L, false);
+		L.Tell();
+	}
+
+	void Aircraft(const std::string& Content, const std::string& Kind)
+	{
+		Line L;
+		L.Name = Kind;
+		std::string Text, Bytes, Why;
+		LandKit::Json Doc;
+		UnitCard::Flat Shape;
+		const std::string File = Kind == "B17New" ? "Hull/B17New" : Kind;
+		if (!ReadFile(Content + "/Models/" + File + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("her file cannot be read " + Why);
+		if (!ReadFile(Content + "/Models/Hull/" + Kind + ".hull", Bytes)) L.Fault("her pack cannot be read");
+		// (one of her own marks, as her country would paint it: a disc on the wing, or wherever her file has its first)
+		double Radius = 0.0;
+		if (L.Why.empty())
+		{
+			const Value Marks = Doc.Root()["marks"];
+			size_t Which = Marks.Count();
+			for (size_t K = Marks.Count(); K-- > 0;)
+			{
+				// (not one painted to the shape of a fin or a rudder, which is no disc)
+				if (!Marks.At(K)["quad"].IsNull()) continue;
+				if (Which >= Marks.Count() || (Marks.At(K)["place"].Is("wing") && Marks.At(K)["facing"].At(2).Num() > 0.5)) Which = K;
+			}
+			if (Which < Marks.Count())
+			{
+				const Value M = Marks.At(Which);
+				Radius = M["radius"].Num();
+				const V3 Middle{ M["at"].At(0).Num(), M["at"].At(1).Num(), M["at"].At(2).Num() }, Up = V3{ M["facing"].At(0).Num(), M["facing"].At(1).Num(), M["facing"].At(2).Num() }.Unit({});
+				const V3 Side = Up.Cross(std::fabs(Up.X) < 0.9 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }).Unit({}), Other = Up.Cross(Side);
+				const uint32_t First = static_cast<uint32_t>(Shape.At.size() / 3);
+				const auto Add = [&](const V3& P)
+				{
+					for (const double V : { P.X, P.Y, P.Z }) Shape.At.push_back(static_cast<float>(V));
+					for (const double V : { Up.X, Up.Y, Up.Z }) Shape.Out.push_back(static_cast<float>(V));
+					for (const int V : { 200, 30, 30, 255 }) Shape.Colour.push_back(static_cast<uint8_t>(V));
+				};
+				Add(Middle);
+				for (int K = 0; K < 32; ++K) Add(Middle + (Side * std::cos(K * 0.19634954) + Other * std::sin(K * 0.19634954)) * Radius);
+				for (uint32_t K = 0; K < 32; ++K)
+				{
+					for (const uint32_t C : { First, First + 1 + K, First + 1 + (K + 1) % 32 }) Shape.Corners.push_back(C);
+				}
+			}
+		}
+		AirHullPack::Hull Hull;
+		std::vector<AirHullPack::Painted> Marks;
+		Surface Blades;
+		Picture P;
+		if (L.Why.empty() && !AirHullPack::Read(reinterpret_cast<const uint8_t*>(Bytes.data()), Bytes.size(), Hull, Why)) L.Fault(Why);
+		if (L.Why.empty() && !UnitCard::TakeFlat(Text, Shape, Hull.NearPoints, Marks, Blades, Why)) L.Fault(Why);
+		const AirHullPack::Group* Body = Hull.Find("body");
+		if (L.Why.empty() && !Body) L.Fault("no part named body");
+		const size_t BladeCorners = Blades.Corners.size();
+		if (L.Why.empty())
+		{
+			const auto Began = std::chrono::steady_clock::now();
+			AirHullPack::Skin Skin;
+			Skin.Make(Hull);
+			if (!UnitCard::Aircraft(Hull, Skin, Marks, std::move(Blades), 45000, AirHullKinds::HalfOf(Body->Low, Body->High), P, Why)) L.Fault(Why);
+			L.Said = "  " + std::to_string(static_cast<int>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count())) + " ms";
+		}
+		if (L.Why.empty()) CheckWhole(P, L, true);
+		if (L.Why.empty())
+		{
+			double Laid = 0.0;
+			bool bGlass = false;
+			for (const Surface& S : P.Of)
+			{
+				bGlass = bGlass || S.Of == Paint::Glass;
+				Laid += S.Of == Paint::MarksA || S.Of == Paint::MarksB ? AreaOf(S) : 0.0;
+			}
+			const double Share = Radius > 0.0 ? Laid / (3.1214452 * Radius * Radius) : 0.0; // (a disc of 32 sides)
+			char Said[96];
+			std::snprintf(Said, sizeof(Said), "  mark %3.0f%% laid  %4zu blade triangles%s", Share * 100.0, BladeCorners / 3, bGlass ? "" : "  no glass");
+			L.Said += Said;
+			// (a mark over a wing's edge or a hatch loses a little of itself; on a curved side it covers a little more)
+			if (Share < 0.85 || Share > 1.25) L.Fault("her mark is not on her as it was painted");
+			if (Doc.Root()["engines"].Num() > 0.0 && Doc.Root()["jets"].Num() < 1.0 && BladeCorners == 0) L.Fault("no airscrew");
+			if (!bGlass) L.Fault("no glass");
+			if (P.Points() > 100000) L.Fault("too many points for a card");
+		}
+		L.Tell();
+	}
+}
+
+int main(int argc, char** argv)
+{
+	if (argc < 2)
+	{
+		std::printf("usage: unit_card_test <Content folder> [name ...]\n");
+		return 2;
+	}
+	const std::string Content = argv[1];
+	const std::vector<std::string> Only(argv + 2, argv + argc);
+	const auto Wanted = [&Only](const std::string& Name) { return Only.empty() || std::find(Only.begin(), Only.end(), Name) != Only.end(); };
+	const auto Named = [](const std::string& Folder, const std::string& Ending)
+	{
+		std::vector<std::string> Out;
+		for (const auto& Each : std::filesystem::directory_iterator(Folder))
+		{
+			if (Each.path().extension() == Ending) Out.push_back(Each.path().stem().string());
+		}
+		std::sort(Out.begin(), Out.end());
+		return Out;
+	};
+	struct Job
+	{
+		int Sort;
+		std::string Name, Nation;
+	};
+	std::vector<Job> Jobs;
+	for (const std::string& Kind : Named(Content + "/Models/Battle/Skin", ".skin"))
+	{
+		if (!Wanted(Kind)) continue;
+		Jobs.push_back({ 0, Kind, "" });
+		Jobs.push_back({ 0, Kind, "GRE" });
+	}
+	for (const char* Kind : { "25pdr", "KV1", "KV1Cast", "T34-85", "MediumTank" })
+	{
+		if (Wanted(Kind)) Jobs.push_back({ 1, Kind, "" });
+		if (!UnitCard::PlainInInk(Kind)) ++Faults;
+	}
+	for (const std::string& Kind : Named(Content + "/Models/Hull", ".hull"))
+	{
+		if (Wanted(Kind)) Jobs.push_back({ 2, Kind, "" });
+	}
+	std::printf("THE CARDS' MACHINES IN THE BATTLES' PAINT: %zu to put together\n", Jobs.size());
+	std::atomic<size_t> Next{ 0 };
+	const auto Work = [&]()
+	{
+		for (size_t K = Next++; K < Jobs.size(); K = Next++)
+		{
+			const Job& J = Jobs[K];
+			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : Aircraft(Content, J.Name);
+		}
+	};
+	std::vector<std::thread> Hands;
+	for (int K = 0; K < 3; ++K) Hands.emplace_back(Work);
+	for (std::thread& Each : Hands) Each.join();
+	std::printf("%s: %zu machines, %d at fault\n", Faults ? "SOME FAILED" : "all ok", Jobs.size(), Faults.load());
+	return Faults ? 1 : 0;
+}

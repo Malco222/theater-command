@@ -20,6 +20,7 @@
 #include "Battle/LandCloth.h"
 #include "Battle/LandLive.h"
 #include "Campaign/CampaignMiniatures.h"
+#include "Campaign/OwnMachines.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Effects/BattleEffects.h"
@@ -74,13 +75,15 @@ namespace
 		TArray<FColor> Colors;
 	};
 
-	const FAirShape& AirShapeOf(const std::string& Model, const std::string& Nat, double Span, double U)
+	const FAirShape& AirShapeOf(const std::string& Model, const std::string& Nat, double Span, double U, int32 Year)
 	{
 		static TMap<FString, FAirShape> Shapes;
 		// (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine, AIR-SCENE.md item 100: the Stuka
 		// and the Sturmovik, and an He 111 or plain bomber should a strike fly one, from the modeller's newer files, their
 		// far forms; off, the name and the shape are today's)
-		const std::string Drawn = AirShow::FinePlaneFileOf(Model, FLandLive::RuleNow(TEXT("flyPlanesFine")));
+		// (and the row ownmachines, Campaign/OwnMachines.h: a country's plain fighter is a type it had, at its true size)
+		const std::string Own = OwnMachines::On() ? NationKit::KindFor(Model.empty() ? std::string("Fighter") : Model, Nat, OwnMachines::Reached(Year)) : std::string();
+		const std::string Drawn = AirShow::FinePlaneFileOf(Own.empty() ? Model : Own, FLandLive::RuleNow(TEXT("flyPlanesFine")));
 		const FString Key = FString::Printf(TEXT("%s:%s@%.1f"), *AirWide(Drawn), *AirWide(Nat), Span);
 		if (const FAirShape* Have = Shapes.Find(Key))
 		{
@@ -89,7 +92,7 @@ namespace
 		FMiniatureMesh Near;
 		FString Name = AirWide(Drawn) + TEXT(":") + AirWide(Nat);
 		bool bStandIn = false;
-		if (Model.empty() || !Near.Vehicle(Name, FVector::ZeroVector, U, 0.0, true) || Near.Vertices.Num() == 0)
+		if (Drawn.empty() || !Near.Vehicle(Name, FVector::ZeroVector, U, 0.0, true) || Near.Vertices.Num() == 0)
 		{
 			Near = FMiniatureMesh();
 			Name = TEXT("Fighter:") + AirWide(Nat);
@@ -437,7 +440,7 @@ void ALandBattle::FlyOver(const FVector& EyeWorld)
 		UProceduralMeshComponent* Mesh = Have ? Have->Get() : nullptr;
 		if (!Mesh)
 		{
-			const FAirShape& Shape = AirShapeOf(P.Model, P.Nat, P.Span, U);
+			const FAirShape& Shape = AirShapeOf(P.Model, P.Nat, P.Span, U, S.Armour ? S.Armour->Year : 0);
 			if (Shape.Points.Num() == 0)
 			{
 				continue;

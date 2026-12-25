@@ -11,6 +11,7 @@ import type { Game } from './types';
 import { allied, atWar, bloc, newsName, setWar, theName, type Bloc } from './game';
 import { beyondEurope } from './world';
 import { truceBars } from './parley';
+import { noScript } from './noscript';
 
 interface Row { by: string; for: string; against: string[] | 'any' | 'europe'; from: number; to?: number; consult?: boolean; tie: string; keeps: string; yours: string }
 type Stand = 'comes' | 'war' | 'consult' | 'free';
@@ -42,7 +43,8 @@ function covers(g: Game, row: Row, by: string): boolean {
 function rowsFor(g: Game, by: string, on: string, was: Bloc | null): Row[] {
   if (g.flags.open !== 1 || g.flags.dom) return [];
   return GUARANTEES.rows.filter((row) => {
-    if (row.for !== on || row.by === by || g.turn < row.from || (row.to !== undefined && g.turn > row.to)) return false;
+    // (Anything goes has no script, noscript.ts: nobody has given 1939's guarantees.)
+    if (noScript(g) || row.for !== on || row.by === by || g.turn < row.from || (row.to !== undefined && g.turn > row.to)) return false;
     const G = g.nations[row.by];
     // (France's guarantees end at its armistice, and a freed France does not take them up again.)
     if (!G?.alive || G.dormant || G.fellOn) return false;

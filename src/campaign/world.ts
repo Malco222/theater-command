@@ -30,6 +30,9 @@ import { rearmedAt } from './footing';
 import type { Game, Region } from './types';
 import { truceBars } from './parley';
 import { armHooks } from './armhooks';
+import { idleHome, noScript } from './noscript';
+import { armsWanted } from './ownwars';
+import { remnant, shippedOut } from './twooceans';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -403,7 +406,8 @@ export function worldMonth(g: Game): void {
 
 /** The share of a country's industry on war work while it is at peace, where the wider world gives it one of its own, or null where the ordinary rule stands. */
 export function peaceFooting(g: Game, nat: string): number | null {
-  const rows = worldOn(g) ? WORLD.peace[nat] : undefined;
+  // (Anything goes has no script, noscript.ts: at peace every country's industry stands as any other's does.)
+  const rows = worldOn(g) && !noScript(g) ? WORLD.peace[nat] : undefined;
   if (!rows) return null;
   // (America arms as the war comes closer, armclock.ts: where that rule reads, America's table takes its rows as its
   // patience passes that rule's marks, in the place of the rows' months. `armHooks`: null with that switch off.)
@@ -420,7 +424,7 @@ export function peaceFooting(g: Game, nat: string): number | null {
  * Null for a country that works at full stretch from the first day of its war, as every other does.
  */
 export function warFooting(g: Game, nat: string): number | null {
-  if (!worldOn(g) || WORLD.warWork[nat] === undefined) return null;
+  if (!worldOn(g) || WORLD.warWork[nat] === undefined || noScript(g)) return null;
   // (At war before its first month's step is taken, a climb stands where the calendar has it.)
   return Math.min(1, g.flags[`ww:${nat}`] ?? (g.nations[nat]?.atWar.length ? climbStart(g, nat) : peaceFooting(g, nat) ?? 1));
 }
@@ -526,18 +530,24 @@ export function armyIdle(g: Game, nat: string): boolean {
   if (enemyAtTheDoor(g, nat)) return false;
   // Corps on order count as if they had already formed.
   let home = n.queue.reduce((s, b) => s + (b.what === 'corps' && b.kind !== 'eng' ? 1 : 0), 0);
+  // (Release 2, twooceans.ts: a beaten garrison's remnant that came home guards it, and is no part of the army that waits to sail. None with the switch off.)
+  let left = 0;
   for (let i = WORLD_FIRST; i < g.regions.length; i++) {
     const r = g.regions[i];
     // A corps in an overseas possession is that place's garrison and not the army at home (as the ferry reckons it):
     // the Canal's division, infantry since Version 84.2, counts no more than the fortress troops it replaced.
     if (r.overseas) continue;
-    for (const c of r.units) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') home++;
-    for (const c of r.garr ?? []) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') home++;
+    // (Release 2, twooceans.ts: and a corps on somebody else's soil on this side of the world has sailed.)
+    if (shippedOut(g, nat, r)) continue;
+    for (const c of [...r.units, ...(r.garr ?? [])]) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') { if (remnant(g, c)) left++; else home++; }
   }
   // A country that ships its army across the ocean raises corps as far ahead as its sailings will carry, and a guard besides.
   const O = overseasOf(g, nat);
-  if (O) return home >= O.guard + Math.ceil(O.ahead * sailings(g, nat, O));
-  return home >= (WORLD.idle[nat] ?? WORLD.idle._default);
+  // (Anything goes has no script, noscript.ts: how many stand at home goes by the country's factories, not by the record's small armies.
+  // A remnant counts there as it does below.)
+  if (noScript(g)) return home + (O ? Math.min(left, O.guard) : left) >= Math.max(Math.round(idleHome(g, nat) * armsWanted(g, nat)), O ? O.guard + Math.ceil(O.ahead * sailings(g, nat, O)) : 0);
+  if (O) return home + Math.min(left, O.guard) >= O.guard + Math.ceil(O.ahead * sailings(g, nat, O));
+  return home + left >= (WORLD.idle[nat] ?? WORLD.idle._default);
 }
 
 /**
@@ -551,7 +561,7 @@ export function overseasOf(g: Game, nat: string): OverseasRules | null {
   const n = g.nations[nat];
   if (!O || !n?.alive || !n.atWar.length || n.sealift <= 0 || n.capital < 0 || !beyondEurope(n.capital) || g.regions[n.capital].ctrl !== nat) return null;
   // (A small country's expeditionary force sails from history's month and not before: 'from'.)
-  if (O.from !== undefined && g.turn < O.from) return null;
+  if (O.from !== undefined && g.turn < O.from && !noScript(g)) return null;
   return enemyAtTheDoor(g, nat) ? null : O;
 }
 

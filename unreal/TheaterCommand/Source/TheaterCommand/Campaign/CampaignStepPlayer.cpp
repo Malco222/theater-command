@@ -6,10 +6,12 @@
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
 #include "Battle/AirBattle.h"
+#include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
+#include "Battle/LandLive.h"
 #include "InputCoreTypes.h"
 #include "TheaterCommand.h"
 #include "Engine/Engine.h"
@@ -118,6 +120,29 @@ namespace
 		return StaticCastSharedPtr<SLandBattleScreen>(WidgetOfType(Window.ToSharedRef(), FName(TEXT("SLandBattleScreen"))));
 	}
 
+	/** The air battle's screen in the game's window, where one is up. */
+	TSharedPtr<SAirBattleScreen> AirScreenUp()
+	{
+		const TSharedPtr<SWindow> Window = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		if (!Window.IsValid())
+		{
+			return nullptr;
+		}
+		return StaticCastSharedPtr<SAirBattleScreen>(WidgetOfType(Window.ToSharedRef(), FName(TEXT("SAirBattleScreen"))));
+	}
+
+	/** A key of the plainer air screen (release 2, the row "flyClearHud") by its name in the step file. */
+	FKey AirKeyOf(const FString& Low)
+	{
+		static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+		if (Low.Len() == 1 && Low[0] >= TEXT('1') && Low[0] <= TEXT('9')) { return Numbers[Low[0] - TEXT('1')]; }
+		if (Low == TEXT("tab")) { return EKeys::Tab; }
+		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
+		if (Low == TEXT("faster")) { return EKeys::Equals; }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmb")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		return EKeys::Invalid;
+	}
+
 	/** A land step's key by its name in the step file. */
 	FKey LandKeyOf(const FString& Low)
 	{
@@ -128,6 +153,14 @@ namespace
 		if (Low == TEXT("1")) { return EKeys::One; }
 		if (Low == TEXT("2")) { return EKeys::Two; }
 		if (Low == TEXT("3")) { return EKeys::Three; }
+		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
+		if (Low == TEXT("faster")) { return EKeys::Equals; }
+		if (Low.StartsWith(TEXT("group ")) && Low.Len() == 7)
+		{
+			static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+			const int32 Number = Low[6] - TEXT('1');
+			return Number >= 0 && Number < 9 ? Numbers[Number] : EKeys::Invalid;
+		}
 		if (Low == TEXT("up")) { return EKeys::Up; }
 		if (Low == TEXT("down")) { return EKeys::Down; }
 		if (Low == TEXT("left")) { return EKeys::Left; }
@@ -1150,9 +1183,10 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	{
 		// (release 2, the scramble offer: LEAVE IT TO THE STAFF on a SCRAMBLE card runs the month on from there, so its step
 		// waits for the month and answers its screens as END THE MONTH's does; SCRAMBLE opens a battle, an air step below)
-		const bool bScrambleUp = Player.GetScramble().bVisible;
+		// (the row seacommand: the card where his fleet has met the enemy is answered the same way)
+		const bool bOfferUp = Player.GetScramble().bVisible || Player.GetSeaCard().bVisible;
 		Press(Player, Step.Target);
-		bMonth = bMonth || (bScrambleUp && !Player.GetScramble().bVisible && !Player.IsFightingLive());
+		bMonth = bMonth || (bOfferUp && !Player.GetScramble().bVisible && !Player.GetSeaCard().bVisible && !Player.IsFightingLive());
 	}
 	else if (Verb == TEXT("scroll-to"))
 	{
@@ -1413,6 +1447,45 @@ void FStepPlayer::ActAir(ACampaignPlayerController& Player, const FStep& Step)
 			Note = TEXT("the battle runs at x0.5, x1, x2 or x4");
 		}
 	}
+	else if (AAirBattle::ClearHudOn() && What == TEXT("attack"))
+	{
+		// (as a right click on the first of the enemy's squadrons still up, on the small map of the sky)
+		const AirDesk::Tag* Enemy = nullptr;
+		for (const AirDesk::Tag& Tag : S->Words.Tags)
+		{
+			Enemy = !Enemy && !Tag.bMine && !Tag.bGone ? &Tag : Enemy;
+		}
+		if (S->Hand.empty() || !Enemy)
+		{
+			Note = Enemy ? TEXT("no squadron is in hand to send") : TEXT("no squadron of the enemy's is up");
+			return;
+		}
+		Battle->OrderOnBoard(0.0, 0.0, Enemy->Id);
+		bAirDid = true;
+		AirSettle = 0.8f;
+		Note = FString::Printf(TEXT("sent at squadron %d of the enemy's; the screen says: %s"), Enemy->Id, UTF8_TO_TCHAR(S->Note.c_str()));
+	}
+	else if (const FKey Key = AAirBattle::ClearHudOn() ? AirKeyOf(What) : FKey(); Key.IsValid())
+	{
+		// The plainer screen's other keys, sent through Slate so that the screen's own handler takes them.
+		const TSharedPtr<SAirBattleScreen> Screen = AirScreenUp();
+		if (!Screen.IsValid())
+		{
+			Note = TEXT("the battle's screen is not in the window");
+			return;
+		}
+		FSlateApplication& App = FSlateApplication::Get();
+		if (!Screen->HasKeyboardFocus())
+		{
+			App.SetKeyboardFocus(Screen.ToSharedRef(), EFocusCause::SetDirectly);
+		}
+		const FModifierKeysState Mods = App.GetModifierKeys();
+		App.ProcessKeyDownEvent(FKeyEvent(Key, Mods, 0u, false, 0u, 0u));
+		App.ProcessKeyUpEvent(FKeyEvent(Key, Mods, 0u, false, 0u, 0u));
+		bAirDid = true;
+		AirSettle = 0.8f;
+		Note = FString::Printf(TEXT("%d squadrons in hand; the screen says: %s"), static_cast<int32>(S->Hand.size()), UTF8_TO_TCHAR(S->Note.c_str()));
+	}
 	else
 	{
 		bMissing = true;
@@ -1482,14 +1555,14 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 	if (Step.Verb == TEXT("land-wait"))
 	{
 		const bool bReal = Low.EndsWith(TEXT("s")) && Low.LeftChop(1).IsNumeric();
-		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
+		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
 		{
 			LandWait = Low;
 		}
 		else
 		{
 			bMissing = true;
-			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact or card");
+			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, broken or card");
 		}
 		return;
 	}
@@ -1511,11 +1584,28 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 
 void FStepPlayer::LandKey(SLandBattleScreen& Screen, const FString& Low)
 {
+	// With the groups on the number keys (release 2, the battle rule `groups`) 1 to 3 no longer set the pace. In a step
+	// file they still mean it, x1, x2 and x4, as every file written before the groups does, and still begin a battle whose
+	// army is being placed. (A group's own key is "group 1" to "group 9"; over the film the keys set the pace themselves.)
+	const double PaceMeant = Low == TEXT("1") ? 1.0 : Low == TEXT("2") ? 2.0 : Low == TEXT("3") ? 4.0 : 0.0;
+	ALandBattle* Fought = LandOpen.Get();
+	const FLandBattleState* Held = Fought ? Fought->GetState() : nullptr;
+	if (PaceMeant > 0.0 && Held && Held->General.bOn && !Held->General.bFilm && !Held->General.bAllBackAsk && !Held->bCard && !Held->NightNow.bNight
+		&& FLandLive::RuleNow(TEXT("groups")))
+	{
+		if (Held->General.Clipboard.Deploying())
+		{
+			Fought->GeneralDo(TEXT("begin"));
+		}
+		Screen.Do(FString::Printf(TEXT("speed:%g"), PaceMeant));
+		Note = TEXT("the pace set (the number keys hold the groups); ");
+		return;
+	}
 	const FKey Key = LandKeyOf(Low);
 	if (!Key.IsValid())
 	{
 		bMissing = true;
-		Note = TEXT("land-key takes L, Esc, H, G, R, F, X, K, T, B, Tab, C, V, W A S D, Q E, the arrows, Space, Enter, 1 to 3");
+		Note = TEXT("land-key takes L, Esc, H, G, R, F, X, K, T, B, Tab, C, V, W A S D, Q E, the arrows, Space, Enter, 1 to 3 (the pace), slower, faster, any other letter the battle knows, group 1 to group 9");
 		return;
 	}
 	FSlateApplication& App = FSlateApplication::Get();
@@ -1572,12 +1662,14 @@ void FStepPlayer::LandClick(SLandBattleScreen& Screen, const FString& Low)
 	if (Low == TEXT("all fall back")) { Wanted = { TEXT("general:allback:yes"), TEXT("general:allback") }; }
 	else if (Low == TEXT("keep fighting")) { Wanted = { TEXT("general:allback:no") }; }
 	else if (Low == TEXT("film")) { Wanted = { TEXT("general:film") }; }
+	else if (Low == TEXT("pursue")) { Wanted = { TEXT("general:pursue") }; }
+	else if (Low == TEXT("end the battle")) { Wanted = { TEXT("general:endbattle") }; }
 	else if (Low == TEXT("continue")) { Wanted = { TEXT("continue") }; }
 	else if (Low.StartsWith(TEXT("action:"))) { Wanted = { Low.Mid(7).TrimStartAndEnd() }; }
 	else
 	{
 		bMissing = true;
-		Note = TEXT("land-click takes field, field-right, drag, ALL FALL BACK, KEEP FIGHTING, FILM, CONTINUE or action:<what a button does>");
+		Note = TEXT("land-click takes field, field-right, drag, ALL FALL BACK, KEEP FIGHTING, FILM, PURSUE, END THE BATTLE, CONTINUE or action:<what a button does>");
 		return;
 	}
 	for (const FString& Action : Wanted)
@@ -1723,6 +1815,13 @@ bool FStepPlayer::LandWaiting() const
 	if (LandWait == TEXT("contact"))
 	{
 		return !S->bCard && S->Rec.Contact < 0.0;
+	}
+	if (LandWait == TEXT("broken"))
+	{
+		// (release 2, `pursue`: an army has broken, as his screen shows it; where he won, the question PURSUE or END is up
+		// and takes a press, which it does not in its first half second)
+		const bool bShown = S->Rec.After != 0 && S->Battle >= S->Rec.AfterAt - 1e-6;
+		return !S->bCard && !(S->AfterUp > 0.5 || (bShown && S->Rec.After == 2));
 	}
 	if (LandWait.EndsWith(TEXT("s")))
 	{

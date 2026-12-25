@@ -10,6 +10,10 @@
 //   sun <bearing it comes from> <height> <strength>
 //   exposure <times>  show <0 her skin, 1 to 4 her sheet's edges, light, runs, corners, 5 which spots are hers>
 //   ground <r> <g> <b>  (0 to 255)     soil <r> <g> <b>   wet <0-1>   snow <0-1>   desert <0|1>
+//   studio <0|1>     (as on the campaign's unit cards: she stands on nothing, before the card's near black)
+//   own <coat> <second coat, - for none>     (six hex figures: the cars after it belong to a country whose dress the battles do
+//     not know, as Greece's: NationKit::Coat; her mark is NationKit's own drawing of it unless layers follow)
+//   ring <colour> <inner> <outer>   star <colour> <inner> <outer> <points>   bar <colour> <across> <across> <up> <up>
 //   car <Model> <nation> <year> <month> <x> <y> <heading> <turret> <old|new|far> <seed> [hatches]
 
 #include "Battle/LandArmourChip.h"
@@ -150,6 +154,7 @@ namespace
 		float SunFrom = 140.0f, SunUp = 38.0f, Sun = 3.2f;
 		V Ground = V(98, 90, 66), Soil = V(92, 78, 58);
 		float Exposure = 1.0f;
+		bool bStudio = false;
 		int Show = 0; // 1 to 4: her sheet's own numbers in place of her skin; 5: she is white, all else black
 		LandArmour::Field Field;
 	};
@@ -313,10 +318,10 @@ namespace
 			Hit H;
 			const bool bHit = All.Nearest(O, D, 0.0005f, 1e4f, H);
 			const float Tg = D.Z < -1e-5f ? -O.Z / D.Z : FLT_MAX;
-			const bool bGround = Tg < (bHit ? H.T : FLT_MAX) && Tg < 900.0f;
+			const bool bGround = !S.bStudio && Tg < (bHit ? H.T : FLT_MAX) && Tg < 900.0f;
 			if (!bHit && !bGround)
 			{
-				return Sky(D);
+				return S.bStudio && Deep == 0 ? V(0.012f, 0.011f, 0.0095f) : Sky(D);
 			}
 			if (S.Show == 5)
 			{
@@ -487,10 +492,13 @@ int main(int argc, char** argv)
 	{
 		std::string Model, Nation, How;
 		int Year = 1944, Month = 7;
+		NationKit::Coat Own;
 		LandKit::Vehicle::Pin Pin;
 		uint32_t Seed = 1;
 	};
 	std::vector<Want> Wants;
+	NationKit::Coat Own; // (of the cars that follow)
+	const auto Hex = [](const std::string& Text) { return static_cast<unsigned>(std::strtoul(Text.c_str(), nullptr, 16)); };
 	while (std::getline(F, Line))
 	{
 		std::istringstream I(Line);
@@ -511,9 +519,33 @@ int main(int argc, char** argv)
 			else if (Word == "dirt") I >> P.S.Field.Dirt;
 			else if (Word == "snow") I >> P.S.Field.Snow;
 			else if (Word == "desert") I >> P.S.Field.bDesert;
+			else if (Word == "studio") I >> P.S.bStudio;
+			else if (Word == "own")
+			{
+				std::string Coat, Second;
+				I >> Coat >> Second;
+				Own = NationKit::Coat();
+				Own.bPaint = true;
+				Own.Paint = Hex(Coat);
+				Own.bSecond = Second.size() == 6;
+				Own.Second = Own.bSecond ? Hex(Second) : 0;
+			}
+			else if (Word == "ring" || Word == "star" || Word == "bar")
+			{
+				NationKit::Layer L;
+				std::string Colour;
+				I >> Colour;
+				L.Colour = Hex(Colour);
+				L.Of = Word == "ring" ? NationKit::Layer::Shape::Ring : Word == "star" ? NationKit::Layer::Shape::Star : NationKit::Layer::Shape::Bar;
+				if (Word == "bar") I >> L.Across0 >> L.Across1 >> L.Up0 >> L.Up1;
+				else I >> L.Inner >> L.Outer;
+				if (Word == "star") I >> L.Points;
+				Own.Mark.push_back(L);
+			}
 			else if (Word == "car")
 			{
 				Want W;
+				W.Own = Own;
 				I >> W.Model >> W.Nation >> W.Year >> W.Month >> W.Pin.X >> W.Pin.Y >> W.Pin.Heading >> W.Pin.Turret >> W.How >> W.Seed;
 				Wants.push_back(W);
 				I >> Word;
@@ -541,6 +573,12 @@ int main(int argc, char** argv)
 			D.Year = W.Year;
 			D.Month = W.Month;
 			D.bMarks = true;
+			if (W.Own.bPaint && !NationKit::HasOwnDress(W.Nation))
+			{
+				D.Own = W.Own;
+				if (D.Own.Mark.empty()) D.Own.Mark = NationKit::HandDrawn(W.Nation);
+				for (const std::string& Lent : NationKit::Tanks()) D.bOwnMachine = D.bOwnMachine || Lent == W.Model;
+			}
 			if (P.S.Field.bDesert)
 			{
 				D.Terrain = "desert";

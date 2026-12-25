@@ -124,6 +124,9 @@ public:
 
 	/** The side her looks have her flooding on (-1 or 1), or 0 if none yet. */
 	double SideOf(int32 Id) const;
+	/** Where along her the last blow landed that threw up a burst, a column or a fire: a share of her length from amidships,
+	 * minus toward her bow. False: none yet. */
+	bool StruckAt(int32 Id, double& OutShare) const;
 	/** Fires burning on her now, her looks' and the scene's own; AddFire counts one of the scene's own. */
 	int32 FiresOn(int32 Id, double Now) const;
 	void AddFire(int32 Id, double Until);
@@ -164,6 +167,7 @@ private:
 	TArray<FDue> Due;
 	TMap<int32, Fates::Hull> Hulls;
 	TMap<int32, double> Sides;
+	TMap<int32, double> StruckShares; // by ship: StruckAt
 	TMap<int32, TArray<double>> Fires; // by ship: when each fire she has stops
 	TMap<int32, Fates::Fate> Ends;
 	TMap<int32, FString> ReelAt; // by ship: the place her last reel look acts at (Reel)

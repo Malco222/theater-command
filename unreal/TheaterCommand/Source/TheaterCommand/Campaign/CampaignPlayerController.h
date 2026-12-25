@@ -405,6 +405,10 @@ struct FCustomBuyRow
 	int32 Theirs = 0;
 	int32 Most = 0; // works: the most levels (0: no limit but the treasury and the room)
 	bool bDefenceOnly = false;
+	// (At sea) What the game has a picture of, as a fleet's card shows it ("Battleship:UK"), empty for none; and whether each
+	// side's nation can sail this kind at all.
+	FString Model;
+	bool bMineCan = true, bTheirsCan = true;
 };
 
 /** One side of the battle on the page. */
@@ -427,6 +431,8 @@ struct FCustomSideView
 struct FCustomPage
 {
 	bool bReady = false; // the rules' offer is in
+	bool bSeaOpen = false; // the sea can be fought too (the row seacommand)
+	bool bSea = false; // and the battle on the page is one at sea: fleets, not armies
 	TArray<FCustomChip> Domains; // land, air, sea
 	TArray<FCustomChip> Places; // the battlefields of the kind chosen, only those that passed the art director and the Mac
 	TArray<FCustomChip> Sizes; // the treasury
@@ -445,8 +451,9 @@ struct FCustomPage
 struct FCustomState
 {
 	TSharedPtr<FJsonObject> Offer; // TC.customOffer, read once
+	bool bOfferSea = false; // it was asked for with the sea (read again when the row seacommand is turned on or off)
 	FString Domain = TEXT("land");
-	FString Place, AirPlace;
+	FString Place, AirPlace, SeaPlace;
 	FString Size = TEXT("battle");
 	FString Role = TEXT("att");
 	FString Kind = TEXT("bomb");
@@ -1165,6 +1172,27 @@ public:
 	void ShowMoreHomeTowns();
 	/** How many times the board has been opened: its lists start from their heads each time. */
 	int32 GetHomeOpenings() const { return HomeOpenings; }
+	/**
+	 * (Release 2, Quick building; Brian, 24 December 2026: "I want the player to be able to build what they want based on
+	 * how they want to attack or defend".) The BUILD screen that stands on the board while that switch is on: which of its
+	 * three sides is shown (0 the units, 1 the cities' buildings, 2 what is on order), the way of fighting picked, the
+	 * unit whose needs stand beside the cards, and the city that is to build it (none: the rules choose the best one).
+	 */
+	struct FRaiseDesk
+	{
+		int32 Tab = 0, City = INDEX_NONE;
+		FString Plan, Unit;
+	};
+	const FRaiseDesk& GetRaiseDesk() const { return RaiseDesk; }
+	bool IsRaiseScreen() const { return bPageOpen && Page.Home.bValid && Page.Home.Raising.bValid; }
+	void SetRaiseTab(int32 Tab);
+	/** A way of fighting picked, or put away by a second press. */
+	void PickRaisePlan(const FString& Plan);
+	void PickRaiseUnit(const FString& Key);
+	/** The city that builds what is ordered next, or none by a second press on it. */
+	void PickRaiseCity(int32 Region);
+	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
+	void OrderRaise(const FString& Key, int32 Count);
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
@@ -1435,6 +1463,8 @@ public:
 	static bool IsTownStandingStyle();
 	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
 	FString TownStandingLine(int32 RegionId) const;
+	/** A port of the chart, or a harbour opened in this war with its first shipyard (release 2, Quick building: Stockholm, Lisbon). */
+	bool HasHarbour(int32 RegionId) const;
 	// ---- (end release 2)
 	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they
 	// are strategic assets to attack or try to capture")
@@ -1881,6 +1911,23 @@ public:
 	/** The card's title ("A German raid on Kent") and its words: who is coming, about how many, what he has to meet them. */
 	FString ScrambleTitle() const;
 	FString ScrambleBody() const;
+	/**
+	 * (Release 2, the row seacommand; Battle/SEA-LIVE.md; Campaign/CampaignSeaOffer.cpp.) The month stopped where a fleet of
+	 * his meets the enemy: the card that offers COMMAND THE FLEET (he fights the action himself, ASeaBattle) or LEAVE IT TO
+	 * THE STAFF (Esc too), with the tick "Don't ask again in this war". Behind ASeaBattle::CommandOn. While it or its battle
+	 * is up, no order and no END THE MONTH, as on the SCRAMBLE card.
+	 */
+	struct FSeaCard
+	{
+		bool bVisible = false;
+		FSeaOffer Offer;
+		bool bRest = false; // the tick: his staff fights every later action of this war
+		double Since = 0.0; // (it takes no press in its first half second, as the SCRAMBLE card)
+	};
+	const FSeaCard& GetSeaCard() const { return SeaCard; }
+	/** COMMAND THE FLEET, or LEAVE IT TO THE STAFF. */
+	void AnswerSea(bool bCommand);
+	void ToggleSeaRest();
 	/** The list of everything the player commands, each with a way to go to it (L). */
 	void OpenForces();
 	/** The reserve of men as a sum, and the player's say over the call-up (version 62). */
@@ -2116,7 +2163,7 @@ public:
 	 * where the file is missing). -TheaterFightEveryLook offers every look (the Mac's per-theatre runs). */
 	static bool FieldLookPassed(const FString& Look);
 	/** True while his own battle is open: the map takes no order, key or month's end until it is handed back. */
-	bool IsFightingLive() const { return LiveBattle.IsValid() || LiveRaid.IsValid(); }
+	bool IsFightingLive() const { return LiveBattle.IsValid() || LiveRaid.IsValid() || LiveSea.IsValid(); }
 	/** (Rules 84.1.) On the card before a march on a guarded town: SEND THEM IN (the assault as they arrive) or LAY SIEGE FIRST. */
 	void ConfirmMarch(bool bAssault);
 	/** On the attack card: pick every corps that can reach the place, and show the attack again as it would then be. */
@@ -2265,6 +2312,8 @@ private:
 	void AirHandBack(const FString& Kind, int32 Target, const FString& EndJson);
 	/** (Release 1.6) The sky of his own raid while it is open (FlyLive). */
 	TWeakObjectPtr<class AAirBattle> LiveRaid;
+	/** (Release 2, the row seacommand) The sea battle he commands while it is open: a month's action, or a battle of his own. */
+	TWeakObjectPtr<class ASeaBattle> LiveSea;
 	FCustomState Custom;
 	void LoadCustomOffer();
 	/** The spec for the rules (CustomSpec), the computer's army in it if bWithTheirs and it picks its own. */
@@ -2464,6 +2513,7 @@ private:
 	// towns built in since it was opened.
 	int32 HomeFilter = 0, HomeUnfolded = INDEX_NONE, HomeRows = 40, HomeOpenings = 0;
 	TSet<int32> HomeKept;
+	FRaiseDesk RaiseDesk; // (release 2, Quick building) the BUILD screen's own state: the plan and the unit are kept from one opening to the next
 	// (Release 2, tc.UI.Ease: Esc steps back one screen at a time.) The pages this one was reached from by their own
 	// doors, the nearest last; and the town whose card was opened from THE HOME FRONT, whose Esc goes back to the board.
 	TArray<FString> PageTrail;
@@ -2664,6 +2714,28 @@ private:
 	/** The month's next answer after a scramble taken through the same handler as TC.endMonth's (MonthAnswered); where it
 	 * is not a month's (or is empty: the call failed), the month in hand is shown, and the log says so. */
 	void TakeScrambleAnswer(const FString& Json);
+	// ---- (Release 2, the row seacommand; Campaign/CampaignSeaOffer.cpp) The card up; how often this month has stopped at
+	// sea; the action being fought, by its key; and the tick as it stood when he took that fleet.
+	FSeaCard SeaCard;
+	int32 SeaStops = 0;
+	FString SeaFought;
+	bool bSeaFoughtRest = false;
+	/** Whether the rules may stop his months at sea: the row on, and not a run that takes pictures. */
+	bool StopsAtSea() const;
+	/** All of it put away, for a war left or loaded (as ForgetScramble). */
+	void ForgetSea();
+	/** The action in Month offered on its card, or left to the staff at once: true, and the month's next answer comes back to
+	 * MonthAnswered by itself. */
+	bool OfferSea();
+	/** His staff fights it (TC.seaLeave), and the month goes on; where the rules have no month waiting, it is ended again. */
+	void LeaveSea(const FString& Key, bool bRest);
+	/** The battle handed back: TC.battleEnd's answer, or empty where its rules failed (then left to the staff). */
+	void SeaHandBack(const FString& EndJson);
+	/** TC.endMonth once more: the month played from the same moment, with his battles in it. */
+	void EndMonthAgain();
+	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
+	void SeaAnswered();
+	// ---- (end release 2, the row seacommand)
 	int32 WatchIndex = 0;
 	double WatchNext = 0.0;
 	FVector WatchReturnFocus = FVector::ZeroVector;
@@ -3002,7 +3074,12 @@ private:
 	 * the map; for the secret service with none picked, the province of the army in hand (taking up an army does not pick
 	 * its province, and every front province has an army on it, so a dummy army could never be set out there).
 	 */
-	int32 PageRegion(const FString& Id) const { return SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion; }
+	int32 PageRegion(const FString& Id) const
+	{
+		// (Release 2, Quick building: the BUILD screen is read for the city picked on it, and not for the province picked on
+		// the map. Its board asks for no province with that switch off.)
+		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
+	}
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;

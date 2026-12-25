@@ -16,6 +16,7 @@
 #include "CampaignMapActor.generated.h"
 
 class UProceduralMeshComponent;
+struct FStreamableHandle;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UTextRenderComponent;
@@ -28,6 +29,7 @@ class AArmyPiece;
 struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeasonTurn.cpp)
 class UTexture2D;
 struct FCampaignMeshBuffers;
+struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
 
 /**
  * The campaign table: Europe as a relief model set into a table, with the
@@ -488,7 +490,7 @@ public:
 	/**
 	 * A picture of one of the game's own models, for a unit's card: taken once for each model and kept. The name is
 	 * a vehicle's, an aircraft's or a ship's ("PanzerIV", "B17", "Battleship:UK"), or a figure's ("Soldier:GER",
-	 * "Rider:POL", "Pioneer:GER").
+	 * "Rider:POL", "Pioneer:GER"), or a gun's with her crew ("Team:GER:HmgMG34": the nation and the weapon's file).
 	 */
 	UTextureRenderTarget2D* GetPortrait(const FString& Model, bool bLarge = false); // (the large one is for the bigger unit card)
 	/** (Release 2, tc.Speed.PicturesAside) Whether GetPortrait has been asked for this one already (it answers at once). */
@@ -510,6 +512,11 @@ public:
 	 * to be taken again with him in it: a step run's step waits for him before its picture (FStepPlayer), as for the fine
 	 * sheets. Always false with the switch off. */
 	bool AreBattlePortraitsComing() const;
+	/** (Release 2, tc.UI.WornCards or "-TheaterWornCards"; the row cardpaint.) Whether the studio takes tanks, lorries, guns and
+	 * aircraft in the battles' worn paint: Campaign/CampaignWornCards.cpp. Off: in flat colours, as before. */
+	static bool IsWornCardStyle();
+	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures; false with the switch off. */
+	bool AreWornCardsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
 	void SetShowpiece(const FString& Model);
@@ -987,6 +994,40 @@ private:
 	float TreeSquareMs = 0.5f;
 	TArray<TArray<FVector2D>> TreeClearingsKept; // where each province's pieces stand, kept clear of trees: laid at a whole planting
 	void PlantTreesDue(const FVector& CameraFocus);
+	// ---- (release 2, the land as it lies, tc.Map.TrueWoods: Campaign/CampaignTrueWoods.cpp) ----
+	bool bTrueWoods = false; // the switch is on and its material is there: the trees are painted cards on their own shade
+	/** What one square of country holds, worked out on any thread; many at once; and one made a mesh (null for one with no tree). */
+	void LayTrueSquare(const FIntPoint& Of, double Side, const TArray<double>& TownRounds, FTrueSquare& Out) const;
+	void LayTrueSquares(const TArray<FIntPoint>& Of, double Side, TArray<FTrueSquare>& Out);
+	UProceduralMeshComponent* StandTrueSquare(const FTrueSquare& From);
+	/** Owes every square a second planting, now that the rivers and the railways are laid. */
+	void PlantBanks();
+	/** (tc.Map.TrueTowns) What a town of Europe's sheet leaves to the woods to plant and to lay: its trees, each its place on the map and in Z its height on the table; and the plots its houses stand on, each its middle and in Z its reach on the map, for the ground trodden dark. */
+	struct FTownGround
+	{
+		int32 Region = INDEX_NONE;
+		TArray<FVector> Plots, Trees;
+		FBox2D Round = FBox2D(ForceInit); // all of it, on the map
+	};
+	TArray<FTownGround> TownGrounds;
+	/** Takes the towns' grounds as they were last built, and owes a second planting to every square of the woods that one of them has changed in. */
+	void KeepTownGrounds(TArray<FTownGround>&& Now);
+	/** How strongly the woods' shade is drawn from this height, by day and by moonlight. */
+	void FadeTreeShade(float CameraDistance);
+	float TreeShadeShown = -1.0f, RiverShadeShown = -1.0f;
+	/** (tc.Map.TrueRivers: Campaign/CampaignBridges.cpp.) A bridge where a track or a road meets its river as both are drawn; none with the switch off. */
+	struct FDrawnBridge
+	{
+		int32 Crossing = INDEX_NONE; // which of the rules' crossings it is; none for one of a railway's own
+		bool bRail = false; // a railway runs over it
+		FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector; // its two ends, on the banks
+	};
+	TArray<FDrawnBridge> DrawnBridges;
+	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. */
+	void SeatBridges();
+	/** Builds those with a track; one that is blown has lost its middle. */
+	void StandBridges(FMiniatureMesh& Model) const;
+	// ---- (end release 2) ----
 	void RebuildHighlight();
 	void AddRegionOverlay(int32 RegionId, const FLinearColor& Fill, const FLinearColor& Outline, int32 FirstSection, double HalfLine = 0.42, const FLinearColor& Under = FLinearColor::Transparent, double UnderHalf = 0.0);
 	void AppendRegionFill(FCampaignMeshBuffers& Buffers, int32 RegionId, const FLinearColor& Fill) const;
@@ -1021,6 +1062,9 @@ private:
 	/** Rivers; railways; and the bridges and breaks in the line, which change as the war goes. */
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> RiverMesh;
+	/** (Release 2, the land as it lies, tc.Map.TrueRivers.) The damp ground along Europe's rivers; none with the switch off. */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> RiverDampMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> RailMesh;
 	UPROPERTY()
@@ -1069,6 +1113,19 @@ private:
 	void RetakePortrait(const FString& Model);
 	int32 BattlePortraitsWere = -1; // (the switch at the last frame: -1 before the first)
 	TArray<FString> PortraitsToRetake;
+	// (Release 2, tc.UI.WornCards: Campaign/CampaignWornCards.cpp.)
+	/** A tank, lorry, gun or aircraft as the battles paint her, on the stage and framed as StageModel frames her miniature. False
+	 * where she cannot be had, or not yet: she is then being put together aside, and her pictures are taken again as she comes. */
+	bool StageWornMachine(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
+	/** Each frame, before UpdateBattlePortraits: the machines put together aside brought in, and the switch turned. */
+	void UpdateWornCards();
+	int32 WornCardsWere = -1; // (the switch at the last frame: -1 before the first)
+	/** The models last staged, and their inks, UnitCard::PaintSorts a model, which hold their sheets loaded. */
+	TArray<FString> WornCardsHeld;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInterface>> WornCardInks;
+	/** The sheets being loaded for the next machine, held until the one after her is asked for. */
+	TSharedPtr<FStreamableHandle> WornCardSheets;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SortieMesh;
 	struct FFlight
@@ -1678,6 +1735,19 @@ private:
 	TArray<FVector2D> FlakPlaces; // where on the sheet each corner is
 	TArray<FColor> FlakColours;
 	bool bFlakSmokeMade = false;
+	// (Release 2, tc.Map.TrueSmoke; Campaign/MapSmoke.h.) The map's smoke and flames as pictures of a painted sheet that
+	// face the eye, in a mesh of their own; without the switch or the flak's material the table's puffs are drawn.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BillowMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BillowInk;
+	TArray<FVector> BillowPoints;
+	TArray<FVector2D> BillowPlaces;
+	TArray<FColor> BillowColours;
+	int32 BillowRoom = 0, BillowRoomSpare = 0; // how many pictures the mesh has room for, and for how many frames it has had too much
+	bool bBillowsAsked = false;
+	/** Whether smoke is drawn so: makes its material the first time it is asked. */
+	bool TakeBillows();
 	void UpdateSmoke(float CameraDistance, const FVector& CameraFocus);
 	/**
 	 * (The effects thread's battle effects kit, 18 November 2026; Brian wants explosions "very dramatic and life like".)
@@ -1996,8 +2066,20 @@ private:
 	/** Matt paint for the scenery: houses and trees. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SceneryMaterial;
+	/** (Release 2) The same matt paint for the models in the studio, whose pictures stand on the cards: no fog of war and no weather lies on it. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StudioMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TownMaterial; // (release 2, tc.Map.TrueTowns) the towns' own, with their painted sheet; null while they wear plain paint
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StudioTownMaterial; // (the same for the town in the studio's picture of a raid: no fog of war and no weather)
+	/** (Release 2, the land as it lies.) The dark laid on the ground: under the woods, and along the rivers. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TreeShadeInk;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RiverShadeInk;
 	bool bStandsInMist = false; // (tc.Map.SoftFog: the two of them are made from M_MapShroud, which lays the haze over them)
 
 	/** The towns, all in one mesh. */
@@ -2116,6 +2198,12 @@ private:
 	TObjectPtr<UTexture2D> CoverPicture; // farmland, the size of its fields, the rims of the woods, and where they are fir
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> FieldsPicture; // the tones of the fields, one pixel a field
+	/** (Release 2, the land as it lies, tc.Map.TrueFields.) Europe's farmland, and the mean of it; the world beyond keeps the quilt. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> TrueFieldsPicture;
+	FLinearColor TrueFieldsMean = FLinearColor::White;
+	bool bTrueFields = false; // the switch is on and M_Land can lay it
+	float TrueFieldsShown = -1.0f;
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> LiePicture; // how the fields lie in each province: the turn of its grid and the size of its blocks
 
