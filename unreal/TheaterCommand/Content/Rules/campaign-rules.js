@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3c2e8ff67 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of be75665a0 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -150748,25 +150748,28 @@
       } else {
         row2.sign = "bmr";
         row2.tag = att ? r.won ? "HIT" : "MISSED" : r.won ? "HIT" : "HELD";
-        const [pic, place4, hit, miss] = r.mission === "line" ? ["rail-yard", `${theAt(town)} rail yard`, `${what} cut the railway there.`, "The bombs fell wide. The line still runs."] : r.mission === "harbour" ? ["harbour", named8 ? cap24(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbour`, `${what} struck the ships in harbour.`, "The raid on the harbour was beaten off."] : r.mission === "fleet" ? ["fleet", cap24(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap24(r.place.replace(/^the /, "The ")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named8 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town), `${what} broke down its defences.`, "The raid on its defences was beaten off."] : ["factories", named8 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
+        const field5 = `airfield at ${placeName(r.place)}`, works2 = `fieldworks at ${placeName(r.place)}`;
+        const rails = (r.mission === "bomb" || r.mission === "night") && (/^The (?:railway through|bombs fell on the rail yards of) /.test(r.result) || r.region >= 0 && g2.regions[r.region]?.fac === 0 && /^No bombers /.test(r.result));
+        const cut3 = /^The railway through .+ is cut/.test(r.result);
+        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named8 ? cap24(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbour`, `${what} struck the ships in harbour.`, "The raid on the harbour was beaten off."] : r.mission === "fleet" ? ["fleet", cap24(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap24(r.place.replace(/^the /, "The ")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named8 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town), `${what} broke down its defences.`, "The raid on its defences was beaten off."] : ["factories", named8 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
         row2.picture = pic;
         row2.place = place4;
         row2.line = r.won ? att ? hit : hit.replace(/^([\d,]+) (bombers|aircraft)/, "Their $2") : miss;
         const down = r.att.reduce((t, u) => t + u.lostBmr, 0);
         if (att && r.won && bombers > 0 && down / bombers > AIRWAR.ai.raids.loss) row2.line += ` The price was high: ${num12(down)} of them did not come back.`;
         const low3 = place4.replace(/^The /, "the ");
-        const said2 = !named8 ? place4 : pic === "harbour" ? harbourOf(placeName(r.place)) : pic === "troops" || pic === "factories" ? placeName(r.place) : pic === "rail-yard" ? `${placeName(town)} rail yard` : pic === "town" ? placeName(town) : place4;
+        const said2 = pic === "fieldworks" || pic === "airfield" ? placeName(r.place) : !named8 ? place4 : pic === "harbour" ? harbourOf(placeName(r.place)) : pic === "troops" || pic === "factories" ? placeName(r.place) : pic === "rail-yard" ? `${placeName(town)} rail yard` : pic === "town" ? placeName(town) : place4;
         const one2 = pic === "town" ? !isPluralPlace(town) : pic === "troops" || pic === "factories" ? !isPluralPlace(r.place) : true;
         const is = named8 && !one2 ? "are" : "is", beats = named8 && !one2 ? "beat" : "beats";
         const shipAt = g2.seas[r.zone] ? seaWhere(g2.seas[r.zone].name) : `in ${low3}`;
-        row2.head = r.mission === "fleet" || r.mission === "strike" ? r.won ? `${r.mission === "fleet" ? place4 : `Shipping ${shipAt}`} is struck from the air` : att ? `The strike on ${r.mission === "fleet" ? low3 : `shipping ${shipAt}`} fails` : `The strike on ${r.mission === "fleet" ? low3 : `shipping ${shipAt}`} is beaten off` : r.won ? `${place4} ${is} bombed` : att ? `The raid on ${said2} fails` : `${place4} ${beats} off the raid`;
+        row2.head = r.mission === "fleet" || r.mission === "strike" ? r.won ? `${r.mission === "fleet" ? place4 : `Shipping ${shipAt}`} is struck from the air` : att ? `The strike on ${r.mission === "fleet" ? low3 : `shipping ${shipAt}`} fails` : `The strike on ${r.mission === "fleet" ? low3 : `shipping ${shipAt}`} is beaten off` : pic === "fieldworks" || pic === "airfield" ? r.won ? `The ${pic === "airfield" ? field5 : works2} ${pic === "airfield" ? "is" : "are"} bombed` : `The raid on the ${pic === "airfield" ? field5 : works2} ${att ? "fails" : "is beaten off"}` : r.won ? `${place4} ${is} bombed` : att ? `The raid on ${said2} fails` : `${place4} ${beats} off the raid`;
         if (!r.won && shipsHit && shipCount(shipsHit)) row2.head = att ? row2.head.replace(/ fails$/, " falls short") : row2.head.replace(/ is beaten off$/, " is beaten off at a price");
       }
       row2.follows = r.result;
       const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
       row2.figures = sunkHere ? [{ n: String(sunkHere), label: `${classWord(shipsHit)} ${att ? "sunk" : "lost"}` }] : att ? ourLost ? [{ n: num12(ourLost), label: r.att.every((u) => !u.lostFtr) ? ourLost === 1 ? "bomber lost" : "bombers lost" : "aircraft lost" }] : theirLost ? [{ n: num12(theirLost), label: "shot down" }] : [] : theirLost ? [{ n: num12(theirLost), label: "shot down" }] : ourLost ? [{ n: num12(ourLost), label: ourLost === 1 ? "fighter lost" : "fighters lost" }] : [];
       row2.facts = [{ n: num12(flown2), label: att ? "aircraft flew" : "aircraft came" }, { n: num12(ourLost), label: "lost" }, { n: num12(theirLost), label: "of theirs shot down" }];
-      const did = sky2 ? "" : r.mission === "line" ? "cut the railway there" : r.mission === "harbour" ? "struck the ships in harbour" : r.mission === "fleet" ? "struck the fleet at sea" : r.mission === "strike" ? "struck the shipping there" : r.mission === "ground" ? "struck the troops there" : r.mission === "town" ? "broke down its defences" : "hit its factories";
+      const did = sky2 ? "" : row2.picture === "rail-yard" ? / cut the railway /.test(row2.line) ? "cut the railway there" : "bombed the rail yard there" : r.mission === "line" ? "broke up the fieldworks there" : r.mission === "airfield" ? "hit the airfield there" : r.mission === "harbour" ? "struck the ships in harbour" : r.mission === "fleet" ? "struck the fleet at sea" : r.mission === "strike" ? "struck the shipping there" : r.mission === "ground" ? "struck the troops there" : r.mission === "town" ? "broke down its defences" : "hit its factories";
       raidDated(row2, r);
       ranked.push({
         row: row2,
@@ -151347,19 +151350,26 @@
       if (told3.goal) ranked.splice(ranked.indexOf(told3.goal), 1);
       ranked.push({ row: told3.row, sub: -1, weight: 0 });
     }
-    const bombed = ranked.filter((x) => x.flew && !x.flew.att && x.row.picture === "factories" && x.row !== card.lead);
-    if (bombed.length >= RAIDED_ROWS) {
+    for (const att of [false, true]) for (const [on2, did] of [["factories", "hit factories in"], ["troops", "struck the troops in"], ["airfield", "hit the airfields at"], ["fieldworks", "broke up the fieldworks at"]]) {
+      if (att && !staffRuns(g2, me, "air")) continue;
+      const bombed = ranked.filter((x) => x.flew?.what && x.flew.att === att && x.row.picture === on2 && x.row !== card.lead);
+      if (bombed.length < RAIDED_ROWS) continue;
       const hit = bombed.filter((x) => x.flew.hit), off3 = bombed.filter((x) => !x.flew.hit), keep4 = hit[0] ?? bombed[0], row2 = keep4.row;
       const at10 = (xs, most) => {
-        const names5 = xs.map((x) => named8 ? placeName(x.flew.report.place) : x.flew.report.place);
+        const names5 = xs.map((x) => placeName(x.flew.report.place));
         return names5.length > most ? `${names5.slice(0, most - 1).join(", ")} and ${names5.length - most + 1} more` : listOf10(names5);
       };
-      const theirs = bombed.reduce((t, x) => t + x.flew.theirs, 0), ours2 = bombed.reduce((t, x) => t + x.flew.ours, 0);
-      row2.head = hit.length ? `Bombers hit factories in ${at10(hit, 4)}` : `The bombers are beaten off over ${at10(off3, 4)}`;
-      row2.place = `${count5(bombed.length)} ${card.lead?.picture === "factories" && card.lead.tone === "bad" ? "more " : ""}provinces`;
-      row2.line = hit.length ? `Their bombers hit factories in ${at10(hit, 4)}${hit.every((x) => x.flew.report.mission === "night") ? " by night" : ""}.${off3.length ? ` They were beaten off over ${at10(off3, 3)}.` : ""}` : `The bombers were beaten off over ${at10(off3, 4)}.`;
-      row2.figures = theirs ? [{ n: num12(theirs), label: "shot down" }] : ours2 ? [{ n: num12(ours2), label: ours2 === 1 ? "fighter lost" : "fighters lost" }] : [];
-      row2.facts = [{ n: num12(bombed.reduce((t, x) => t + x.flew.flown, 0)), label: "aircraft came" }, { n: num12(ours2), label: "lost" }, { n: num12(theirs), label: "of theirs shot down" }];
+      const sum6 = (of2) => bombed.reduce((t, x) => t + of2(x.flew), 0);
+      const theirs = sum6((f) => f.theirs), ours2 = sum6((f) => f.ours), whose2 = att ? "Your" : "Their", plane = bombed.every((x) => x.flew.report.att.every((u) => !u.lostFtr)) ? "bomber" : "aircraft";
+      const months6 = new Set(hit.map((x) => / as (\w+) opened\.(?: |$)/.exec(x.row.line)?.[1])), opened3 = months6.size === 1 && !months6.has(void 0) ? ` as ${[...months6][0]} opened` : "";
+      row2.head = hit.length ? `${att ? "Your bombers" : "Bombers"} ${did} ${at10(hit, 4)}` : `${att ? "Your" : "The"} bombers are beaten off over ${at10(off3, 4)}`;
+      row2.place = `${count5(bombed.length)} ${card.lead?.kind === "AIR RAID" && card.lead.picture === on2 && card.lead.tone === (att ? "good" : "bad") ? "more " : ""}provinces`;
+      row2.line = hit.length ? `${whose2} bombers ${did} ${at10(hit, 4)}${hit.every((x) => x.flew.report.mission === "night") ? " by night" : ""}${opened3}.${off3.length ? ` They were beaten off over ${at10(off3, 3)}.` : ""}` : `${att ? "Your" : "The"} bombers were beaten off over ${at10(off3, 4)}.`;
+      const down = sum6((f) => f.down), sent = sum6((f) => f.bmr), shot = { n: num12(theirs), label: "shot down" };
+      if (att && sent > 0 && down / sent > AIRWAR.ai.raids.loss) row2.line += ` The price was high: ${num12(down)} bombers did not come back.`;
+      const lostHere = { n: num12(ours2), label: att ? plane === "bomber" ? `bomber${ours2 === 1 ? "" : "s"} lost` : "aircraft lost" : ours2 === 1 ? "fighter lost" : "fighters lost" };
+      row2.figures = att ? ours2 ? [lostHere] : theirs ? [shot] : [] : theirs ? [shot] : ours2 ? [lostHere] : [];
+      row2.facts = [{ n: num12(sum6((f) => f.flown)), label: att ? "aircraft flew" : "aircraft came" }, { n: num12(ours2), label: "lost" }, { n: num12(theirs), label: "of theirs shot down" }];
       for (const x of bombed) if (x !== keep4) ranked.splice(ranked.indexOf(x), 1);
     }
     card.bands = banded.slice(0, 2).map((b) => b.band);
