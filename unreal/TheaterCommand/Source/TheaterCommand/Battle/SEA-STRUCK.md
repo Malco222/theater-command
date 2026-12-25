@@ -38,13 +38,13 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 
 ## Her magazine (`seamagazine`)
 
-`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves. Needs `seastruck`. Off: three bursts, and she goes down whole.
+`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves, the sea boiling white only where it still breaks along each of them (`ShipTorn::Awash`). Needs `seastruck`. Off: three bursts, and she goes down whole.
 
 ## The light guns up close (`seaguns`, `flyShipGuns`)
 
 - `Battle/ShipGunPlaces.h` finds the gun: the ship models have 649 marked light guns on 44 ships, and each stream of tracers now leaves one that can bear on the aircraft and is not firing already, instead of two even rows of points along the deck. `AAirStage::LightGunAt` gives the muzzle as she leans this frame.
 - `Content/Effects/battle-fx-ship-guns.json`, `Battle::DeckRound`: a short tongue of burning gas that is never twice the same and is gone before it turns brown (a flash that cools to brown looks like a puff of dust), thin gun smoke that drifts off along the deck, cases that fall beside the gun, small spurts where low fire meets the sea. Smoke within 320 m of the eye, cases within 60.
-- It costs less than before: eight ships firing seen from 600 m take 392 pieces of the kit's 3,000 against 851.
+- It costs less than before: eight ships firing seen from 600 m take 383 pieces of the kit's 3,000 against 851.
 - Test: `Tools/ship_guns/run.sh`, over all 44 ships.
 
 It needs the filmed fires (row `seafire`) and nothing new is made for it: no material, no picture. Without the filmed fires the word is refused with a line in the log. With the row off, everything is as before; the kit's test holds the old sums.
