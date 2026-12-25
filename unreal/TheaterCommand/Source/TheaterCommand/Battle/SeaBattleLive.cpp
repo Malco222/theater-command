@@ -325,7 +325,10 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect), 0.0, 0.0, 1.0);
 	for (const std::string& Name : Desk.TakeSounds())
 	{
-		CampaignSounds::Play(this, *SeaLiveParts::Broad(Name), 0.6f);
+		// (a ship he picks answers as her kind does on the campaign map, and as loudly; with the row off she clicks)
+		const FString Sound = SeaLiveParts::Broad(Name);
+		const bool bShip = Sound.StartsWith(TEXT("ship:")), bAnswers = bShip && CampaignSounds::ShipsAnswer();
+		CampaignSounds::Play(this, bAnswers ? CampaignSounds::OfOrder(Sound) : bShip ? TEXT("click") : *Sound, bAnswers ? 0.35f : 0.6f);
 	}
 	const std::vector<std::string> Learnt = Desk.TakeLearnt();
 	if (!Learnt.empty() && GConfig)

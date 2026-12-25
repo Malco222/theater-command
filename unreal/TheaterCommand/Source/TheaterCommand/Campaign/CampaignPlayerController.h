@@ -1659,6 +1659,8 @@ public:
 	bool IsMapShown() const;
 	/** A fleet in hand: picked up like an army, sent to a sea with a right-click, its ships shown as cards. */
 	bool PickUpFleet(int32 FleetId);
+	/** A fleet as the war has it now: null when there is no war, or no fleet of that number is known. (Good until the next order.) */
+	const struct FViewFleet* FleetNow(int32 FleetId) const;
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */

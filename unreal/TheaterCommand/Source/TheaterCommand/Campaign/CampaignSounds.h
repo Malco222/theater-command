@@ -3,9 +3,10 @@
 #include "CoreMinimal.h"
 
 class UObject;
+struct FViewFleet;
 
 /**
- * The game's sound effects: an army setting off, a gun, a ship's siren, the stamp of an order given.
+ * The game's sound effects: an army setting off, a gun, a ship under way, the stamp of an order given.
  *
  * The sounds are made by Tools/make_sounds.mjs and brought in by Tools/build_sounds.sh; each is known here by
  * its file's name ("tank_engine", "rifles"). If the sounds have not been made, or one is missing, nothing
@@ -29,4 +30,14 @@ namespace CampaignSounds
 
 	/** What a thing ordered from the arsenal sounds like ("corps:arm", "air:bmr", "ship:bb", "work:factory"). */
 	const TCHAR* OfOrder(const FString& Key);
+
+	/**
+	 * What a fleet answers with when it is clicked or given an order: its first ship in the order the map's piece shows
+	 * them (battleship, carrier, cruiser, destroyer, submarine). A fleet known only from a report, or a null, is a ship
+	 * far off. Play() knows these names: see ShipSounds in CampaignSounds.cpp.
+	 */
+	const TCHAR* OfFleet(const FViewFleet* Fleet);
+
+	/** Whether ships answer a click (release 2, row shipanswers; Brian, 25 December 2026). Off: they are silent, as before. */
+	bool ShipsAnswer();
 }
