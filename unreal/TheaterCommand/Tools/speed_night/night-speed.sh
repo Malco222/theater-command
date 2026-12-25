@@ -325,6 +325,16 @@
 #                            24 Dec's flights: 55 frames a second in the middle, the slowest tenth 50, the chip 16.0 ms; Bremen, Midway and
 #                            the B-17 raid held 59). The bill's first 16,000 frames, most of the raid. Leaves itself out where the game has
 #                            no Content/Data/AirBattles/oahu.json.
+#   speed-parts-oahu  9 min  BY NAME ONLY: WHAT EACH PART OF THE PEARL HARBOR RAID'S PICTURE COSTS THE CHIP, pass by pass, inside one launch:
+#                            the same flight with the engine's bill running while whole kinds of part are left out in turn (the clouds, the
+#                            cloud shadows and haze, the sea, the island, its works, the ships, the aircraft, the smoke and fire) and, last,
+#                            while island, ships and aircraft throw no shadow. Each window 1.5 s settled and 2 s timed, the launch's own
+#                            picture between every two. Kinds as the census of 24 Dec's flight names them; a setting whose probe took no
+#                            part is told (a name changed: the census lines of the same log say the new one). Only in a game whose
+#                            Look/WholeLook.cpp knows -TheaterLookTimeFrom= (an air raid and a sea battle lay no field, so the turns begin
+#                            by the clock, 25 s after the game's start). Read: gputurns.py's lines under the flight.
+#   speed-parts-samar 4 min  BY NAME ONLY: the same off Samar (the sea, the foam, the ships, the aircraft, the smoke and fire, and the
+#                            ships' and aircraft's shadows), each window 1 s settled and 1.5 s timed: the battle is three minutes long.
 #   speed-parts-tula  5 min  what Tula's frame is made of: shadows, instanced meshes, the smoke's see-through pass and the soft
 #                            shade left out in turn, each settled 2.5 s (a ShowFlag's change is followed by a storm of 1 to 2 s
 #                            late in a fight on a hot Mac: with a settle of 1 s the night of 24 December read late savings too high)
@@ -507,6 +517,26 @@ billed() { local b; b="$(dirname "$0")/gpubill.py"; [ -e "$b" ] || b="$D/tool/gp
   if [ -e "$b" ]; then python3 -I "$b" "$O/gpu/$1.csv" -t 10 | cut -c1-150 | head -23; else echo "    $1: no gpubill.py beside this script or in the night's tools: read $O/gpu/$1.csv with it"; fi; }
 seabill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=11000); price samar-gpu -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" || return 1; billed samar-gpu; }
 airbill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=16000); price oahu-gpu -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A || return 1; billed oahu-gpu; }
+# what the parts of a raid's and of a fleet's picture cost the chip, PASS BY PASS, inside one launch (by name only: speed-parts-oahu, speed-parts-samar): the
+# engine's bill running while whole kinds of part are left out in turn (tc.Speed.ProbeHide) or throw no shadow (tc.Speed.ProbeNoShade). An air raid and a sea
+# battle lay no field, so the turns begin by the clock (-TheaterLookTimeFrom=, seconds after the game's start); gputurns.py sets each window's rows of the CSV
+# against the base windows on either side of it. The kinds are the starts of the parts' names as the census of 24 December's flights printed them (a ship of
+# the stage is an unnamed ProceduralMeshComponent or a ShipFineComponent). A flight that holds 60 a second reads 14.0 ms for the chip in every window, so
+# the windows' own lines say nothing there: the bill's passes do.
+OAHUPARTS="-TheaterLookTime=base|noclouds:tc.Speed.ProbeHide=AirClouds|nohaze:tc.Speed.ProbeHide=AirCloudShadows+AirHazeBand|nosea:tc.Speed.ProbeHide=StageSea|noland:tc.Speed.ProbeHide=Stage_land+Stage_shallows+Stage_reef|noworks:tc.Speed.ProbeHide=StageWorks+Stage_works|noships:tc.Speed.ProbeHide=ProceduralMeshComponent+ShipFineComponent|noplanes:tc.Speed.ProbeHide=AirPlane+AirHull+AirScrew+AirWreck+AirSmallThings|nofx:tc.Speed.ProbeHide=BattleEffects|noshade:tc.Speed.ProbeNoShade=Stage+AirPlane+AirHull+AirWreck+ProceduralMeshComponent+ShipFineComponent"
+SAMARPARTS="-TheaterLookTime=base|nosea:tc.Speed.ProbeHide=StageSea|nofoam:tc.Speed.ProbeHide=SeaFoam+SeaMarks|noships:tc.Speed.ProbeHide=ShipFineComponent+ProceduralMeshComponent+SeaWreck|noplanes:tc.Speed.ProbeHide=SeaPlane|nofx:tc.Speed.ProbeHide=BattleEffects|noshade:tc.Speed.ProbeNoShade=ShipFineComponent+ProceduralMeshComponent+SeaPlane+SeaWreck"
+partsbill() { local n="$1" frames="$2" settle="$3" measure="$4" c b took asked G; shift 4
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 "-csvCaptureFrames=$frames" "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
+  price "$n" -TheaterLookTimeFrom=25 "-TheaterLookTimeSettle=$settle" "-TheaterLookTimeMeasure=$measure" "$@"; c=$?
+  [ -e "$O/gpu/$n.log" ] || return 1
+  grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/gpu/$n.log" | clean | cut -c1-230
+  asked=$(grep -a -c 'Speed probe: tc.Speed.Probe' "$O/gpu/$n.log"); took=$(grep -a -c -E 'Speed probe: tc.Speed.ProbeHide "[^"]*" hid [1-9]|Speed probe: .* took the shadow of [1-9]' "$O/gpu/$n.log")
+  echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed; the probe was laid $asked times and took a part in $took of them"
+  grep -a 'Speed probe: tc.Speed.Probe' "$O/gpu/$n.log" | clean | awk '{ h = $0; sub(/^.*ProbeHide "/, "", h); sub(/" hid .*$/, "", h); s = $0; sub(/^.*ProbeNoShade "/, "", s); sub(/" took .*$/, "", s); k = (h == "" ? "no shadow of " s : "hidden " h); n[k]++
+    if ($0 !~ /hid 0 parts \(0 copies\); tc\.Speed\.ProbeNoShade "[^"]*" took the shadow of 0 parts/) t[k]++ }
+    END { for (k in n) if (!t[k]) print "    TOOK NOTHING in any of its " n[k] " windows (a name changed? this log\047s census lines name the parts): " k }' | sort | cut -c1-230 | head -10
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ | cut -c1-140 | head -150; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with it"; fi; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # pipelines made at the moment of drawing: the billed step run (price() reads this G), read by pipes.py; its name first, then any words more for the launch
@@ -760,6 +790,11 @@ piece() { local n="$1"; case "$n" in
   speed-gpu-tula) once "$NOW$n" price tula-gpu "-TheaterSteps=$S/tula.steps.txt";;
   speed-gpu-samar) once "$NOW$n" seabill;;
   speed-gpu-oahu) if [ -e "$P/Content/Data/AirBattles/oahu.json" ]; then once "$NOW$n" airbill; else out "$n" "this game has no Content/Data/AirBattles/oahu.json"; fi;;
+  speed-parts-oahu|speed-parts-samar) if ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbeHide"
+    elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS"
+    elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
+    else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
