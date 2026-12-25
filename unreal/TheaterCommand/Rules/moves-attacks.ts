@@ -21,6 +21,8 @@ const pct = (x: number): number => Math.min(99, Math.max(1, Math.round(x * 100))
 const men = (n: number): string => (Math.round(n / 100) * 100).toLocaleString('en-US');
 /** "about 88%", or "62 to 90%" where the defence is partly a guess: as the attack's card has it. */
 const chance = (x: GoodAttack): string => (pct(x.lo) === pct(x.hi) ? `about ${pct(x.chance)}%` : `${pct(x.lo)} to ${pct(x.hi)}%`);
+/** (Brian, 25 December 2026, with his yes to the list: "I don't want it to be an automatic win if he predicts it". The rows only read the odds; the battle's own dice decide.) */
+const NO_PROMISE = 'The chance is your staff\'s estimate, not a promise: every attack is a battle of its own, and some will be thrown back.';
 const place = (s: Game, x: GoodAttack): string => (x.what === 'storm' ? townSiege(s, x.at)?.town ?? s.regions[x.at].name : s.regions[x.at].name);
 
 /** What the attacks ordered from this page came to: shown on it for the rest of that month. */
@@ -131,7 +133,7 @@ export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boole
     top, head: n ? `${n === 1 ? 'One attack looks' : `${n} attacks look`} worth making` : '',
     sections: [{
       heading: `ATTACKS WORTH MAKING${n ? `  \u00B7  ${n}` : ''}`,
-      text: [...done, n ? `Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all. ${leftOut(s)}` : 'No other attack looks worth making this month.'].join('\n'),
+      text: [...done, n ? `Every place your armies could take this month at 40% or better. ${NO_PROMISE} Each row has corps of its own, so you can order them all. ${leftOut(s)}` : 'No other attack looks worth making this month.'].join('\n'),
       rows: [
         ...all.slice(0, ROWS).map((x) => attackRow(s, up, x, x !== big?.it ? null : big.first ? 'first' : 'next', worth(s, x.at, why))),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${place(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []),

@@ -16,8 +16,9 @@ import { FAIR, weight } from '../src/campaign/openground';
 import { quietArmies } from '../src/campaign/radiosilence';
 import { holdsLine, lullKey } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { attackOutlook, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
+import { attackOutlook, orderAttack, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
+import { Rng } from '../src/core/rng';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { attacksRow, forgetOpened, worth, worthFighting } from '../unreal/TheaterCommand/Rules/moves-attacks';
 
@@ -278,6 +279,26 @@ describe('the page MOVE THE ARMY', () => {
     // The 3D side of that press: the army at the first number in hand, the corps named after the second, and the card without the staff's widening.
     const cpp = read('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp'), way = cpp.slice(cpp.indexOf('Parts[1] == TEXT("attack") && Parts.Num() >= 5 && PickUpArmyIn(Number)'));
     expect(way.slice(0, 1200)).toMatch(/FCString::Atoi\(\*Parts\[3\]\);[\s\S]*Parts\[4\]\.ParseIntoArray\(Named, TEXT\("\."\)\);[\s\S]*bAttack[\s\S]*PickedCorps\.Reset\(\);[\s\S]*OpenFaceOffAside\(Enemy, false\);/);
+  });
+
+  it('no win is automatic: an attack the list calls safe is lost about as often as its chance says', () => {
+    // (Brian, 25 December 2026, with his yes to the list: "I don't want it to be an automatic win if he predicts it".)
+    open(SOV);
+    const text = (TC().save() as { text: string }).text, sure = attacksNow(game()).filter((x) => x.sure && x.what === 'attack').slice(0, 2), N = 30;
+    expect(sure.length).toBeGreaterThan(0);
+    for (const x of sure) {
+      let won = 0;
+      for (let i = 0; i < N; i++) {
+        const g = loadGame(text)!;
+        g.rng = new Rng(1000 + i * 7919);
+        computeSupply(g);
+        if (orderAttack(g, x.corps.map((id) => g.corps.find((c) => c.id === id)!), g.regions[x.at])?.taken) won++;
+      }
+      // (Thirty throws: within a fifth of the chance on the row, and never all of them.)
+      expect(won).toBeLessThan(N);
+      expect(Math.abs(won / N - x.chance)).toBeLessThan(0.2);
+    }
+    expect(attacks(page())!.text).toContain("The chance is your staff's estimate, not a promise: every attack is a battle of its own, and some will be thrown back.");
   });
 
   it('orders one attack from its row, with exactly the corps it names', () => {
