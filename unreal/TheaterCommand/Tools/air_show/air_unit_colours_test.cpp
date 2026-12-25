@@ -79,6 +79,9 @@ namespace
 			// (the silver Mustang, Content/Models/MustangBare.json, the Battle rules card's "Silver Mustang": her bare metal
 			// file, drawn in place of Mustang.json with the row on; one engine, one fin)
 			{ "MustangBare", { true, 1, 1 } },
+			// (the small countries' own machines, row ownmachines, 24 December 2026)
+			{ "P24", { true, 1, 1 } }, { "Gladiator", { true, 1, 1 } }, { "D21", { true, 1, 1 } }, { "MS406", { true, 1, 1 } }, { "I16", { true, 1, 1 } },
+			{ "Hawk75", { true, 1, 1 } }, { "C200", { true, 1, 1 } }, { "Blenheim", { false, 2, 1 } },
 		};
 		return E;
 	}
@@ -588,8 +591,8 @@ int main(int Argc, char** Argv)
 		std::snprintf(Line, sizeof Line, "%s: %d spinner points off its nose, %d band points off the band, %d fin points low or forward", Kind.c_str(), SpinnerAft, RingOut, TailLow);
 		Check(Spinner > 0 && Ring > 0 && Fin + Rudder >= 30 && (Fin + Rudder) * 4 < CoatPoints && SpinnerAft == 0 && RingOut == 0 && TailLow == 0 && bBands,
 			"the spinner at the nose, the band behind it no wider than the spinner is long, the fin aft and above", Line);
-		// (a far shape made without spinners, the finer B-17's alone, laid by its own stand-ins: its "engine" grey for the
-		// spinner and its own cowling lips; every other model's far shape exactly as before)
+		// (a far shape made without spinners, the finer B-17's and the Blenheim's alone, laid by its own stand-ins: its
+		// "engine" grey for the spinner and its own cowling lips; every other model's far shape exactly as before)
 		{
 			int Moved = 0;
 			std::string Which;
@@ -608,8 +611,8 @@ int main(int Argc, char** Argv)
 			}
 			const bool bStandIns = !F.FarPaints.empty() || !F.FarCowlFront.empty();
 			std::snprintf(Line, sizeof Line, "%s: far stand-ins %s;%s far/near lips%s", Kind.c_str(), bStandIns ? "yes" : "none", Which.c_str(), Lips.c_str());
-			Check(Kind == "B17Fine" ? Moved == 1 && Which == " engine" && F.FarCowlFront.size() == F.Engines.size() : !bStandIns,
-				"a far shape without spinners (the finer B-17's alone) laid by its own stand-ins; every other far shape as before", Line);
+			Check(Kind == "B17Fine" || Kind == "Blenheim" ? Moved == 1 && Which == " engine" && F.FarCowlFront.size() == F.Engines.size() : !bStandIns,
+				"a far shape without spinners (the finer B-17's and the Blenheim's alone) laid by its own stand-ins; every other far shape as before", Line);
 		}
 
 		// Its looks: every nation's, every step, day and night, near and far.
