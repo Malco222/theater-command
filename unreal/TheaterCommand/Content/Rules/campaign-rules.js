@@ -154237,7 +154237,8 @@
   function helpRow(g2, h, up3) {
     const n = h.go.length, one2 = n === 1, to = placeName(g2.regions[h.to].name), from2 = placeName(g2.regions[h.from].name);
     const beside2 = h.to === h.x.region ? "" : h.x.shut ? `${one2 ? "It would march" : "They would march"} to ${to}, beside the town, and attack from there${h.ring ? `, with a chance of ${chanceSaid(h.ring)} as things stand` : ""}.` : `${one2 ? "It would march" : "They would march"} to ${to}, beside the town.`;
-    const bare3 = h.bare ? `That leaves nobody at ${from2}${h.bare === "open" ? ", with the enemy near it" : ""}.` : "", stay = h.keep ? `${h.keep.name} stays at ${from2}, with the enemy near it.` : "";
+    const seat5 = g2.human ? g2.nations[g2.human].capital : -1, gate = seat5 >= 0 && g2.regions[seat5].nb.includes(h.from) ? `, on the way to ${placeName(g2.regions[seat5].name)}, your capital` : "";
+    const bare3 = h.bare ? `That leaves nobody at ${from2}${gate}${h.bare === "open" ? ", with the enemy near it" : ""}.` : "", stay = h.keep ? `${h.keep.name} stays at ${from2}, with the enemy near it.` : "";
     return {
       nat: g2.regions[h.x.region].ctrl,
       title: `${h.x.town}  ·  ${h.x.shut ? "besieged" : "threatened"}`,
