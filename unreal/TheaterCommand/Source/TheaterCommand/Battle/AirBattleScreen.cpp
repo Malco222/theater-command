@@ -654,7 +654,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	// that it reads over any sky. ----
 	double Y = BarH + 12.0;
 	double PanelRight = 22.0;
-	if (!S.ClockTag.empty())
+	if (!S.ClockTag.empty() && !(bClear && S.bOver)) // (the last are home: nothing runs fast any more)
 	{
 		FString Tag = Wide(S.ClockTag);
 		if (bClear && Tag.StartsWith(TEXT("\u00D710 ")))
@@ -1805,7 +1805,7 @@ void SAirBattleScreen::PaintTop(const FGeometry& Geometry, FSlateWindowElementLi
 		const FSlateFontInfo SubFace = Typed(9.5f);
 		const FString Full = Wide(AirHudWords::ChanceLine(Card, ChanceNow));
 		const FString Fits = Pen.WideOf(Full, SubFace) <= NameRoom ? Full : Wide(AirHudWords::ChanceLine(-1.0, ChanceNow));
-		Pen.Write(Pen.Cut(Fits, SubFace, NameRoom), 22.0, 37.0, SubFace, Muted, 2);
+		Pen.Write(Pen.Cut(S.bOver ? FString(TEXT("The battle is over")) : Fits, SubFace, NameRoom), 22.0, 37.0, SubFace, Muted, 2);
 	}
 	const FString Clock = Wide(S.Words.Clock);
 	const FSlateFontInfo ClockFace = Typed(16.0f, true);
@@ -1861,23 +1861,25 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Words.RunLine);
 	const AirDesk::RaidClock::Part Now = S.Desk.Countdown().Now();
 	const bool bToFall = Now == AirDesk::RaidClock::Part::ToTarget || Now == AirDesk::RaidClock::Part::OnRun;
+	// (over: who won, by the side the card will name, for the seconds before it)
+	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), -1, S.Desk.StillFalling());
-	const FSlateFontInfo GoalFace = Typed(11.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
-	const FString GoalLine = Wide(Goal.Line()), Word = Wide(Stands.Word);
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling());
+	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
+	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);
 	if (S.Board.PlaceKind == "ground" && !S.Words.AimState.empty())
 	{
 		Why += (Why.IsEmpty() ? TEXT("") : TEXT("  \u00B7  ")) + Wide(S.Words.AimState); // (a raid on troops: what the column has lost)
 	}
-	const double WordW = Pen.WideOf(Word, WordFace), Between = Why.IsEmpty() ? 0.0 : 14.0;
+	const double WordW = Pen.WideOf(Word, WordFace), Between = Why.IsEmpty() || Word.IsEmpty() ? 0.0 : 14.0;
 	const double StandW = WordW + Between + Pen.WideOf(Why, WhyFace);
 	const FString Near = Wide(S.Words.NearLine); // (his raid near breaking off, and why: a line of its own, amber)
 	const double NearW = Pen.WideOf(Near, WordFace);
 	const double Wd = FMath::Max3(Pen.WideOf(GoalLine, GoalFace), StandW, NearW) + 28.0, Ht = Near.IsEmpty() ? 46.0 : 65.0;
 	const double X = (Size.X - Wd) * 0.5, Y = 66.0 + 7.0;
 	Pen.Fill(X, Y, Wd, Ht, Plate, 5);
-	Pen.Write(GoalLine, (Size.X - Pen.WideOf(GoalLine, GoalFace)) * 0.5, Y + 5.0, GoalFace, BrightBrass, 6);
+	Pen.Write(GoalLine, (Size.X - Pen.WideOf(GoalLine, GoalFace)) * 0.5, Y + (Won < 0 ? 5.0 : 3.0), GoalFace, Won < 0 ? BrightBrass : Stands.Way > 0 ? Ahead : Amber, 6);
 	const double WX = (Size.X - StandW) * 0.5;
 	Pen.Write(Word, WX, Y + 25.0, WordFace, Stands.Way > 0 ? Ahead : Stands.Way < 0 ? Amber : Muted, 6);
 	Pen.Write(Why, WX + WordW + Between, Y + 25.0, WhyFace, Cream, 6);

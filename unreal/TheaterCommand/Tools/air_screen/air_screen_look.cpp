@@ -136,6 +136,7 @@ int main(int Argc, char** Argv)
 		S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut());
 		S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
 	}
+	S.bOver = S.Desk.Head().bOver && S.Show.Shown() >= S.Desk.Head().T - 1e-6; // (AAirBattle::Tick; its card four seconds on)
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
 	S.bTimeCut = Asked.count("cut") > 0;

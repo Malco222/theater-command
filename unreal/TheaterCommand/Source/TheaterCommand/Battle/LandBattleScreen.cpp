@@ -539,12 +539,14 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	const double MomentCapW = WideOf(TEXT("N"), TopCapFace) + 11.0, MomentDoesW = WideOf(MomentDoes, MomentFace);
 	const double MomentW = MomentWords.IsEmpty() ? 0.0 : 14.0 + WideOf(MomentWords, MomentFace) + 18.0 + MomentDoesW + 8.0 + MomentCapW + 10.0;
 	const FSlateRect MomentBox(static_cast<float>((Size.X - MomentW) * 0.5), 76.0f, static_cast<float>((Size.X + MomentW) * 0.5), 104.0f);
+	const bool bDecided = S.Rec.bLive && S.Rec.bOver && S.Battle >= S.Rec.End - 1e-6;
 	// (the dispatches' width: half the screen; beside the plate no wider than leaves the widest of its lines clear, whether
 	// one is up or not, so that they never wrap anew as it comes and goes)
 	// (once an army has broken the same middle is the pursuit's line's, whatever the rows: on the Mac of 25 December its line
-	// was written over the messages)
+	// was written over the messages; the battle decided, nothing stands there any more, and the message that says why has
+	// the room to be read whole)
 	const bool bBroken = S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After > 0 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
-	const bool bMiddle = bMoments || bBroken;
+	const bool bMiddle = !bDecided && (bMoments || bBroken);
 	const double NewsHalf = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
 	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - 285.0 - 42.0, 240.0, NewsHalf) : NewsHalf;
 	// (a message's lines; one that would be cut short for want of lines beside the middle says so with three points)
@@ -748,7 +750,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		if (bClear)
 		{
 			const LandHudWords::Aim Now = LandHudWords::AimAt(S.Rec, S.Battle, S.General.bAllBack);
-			Centred(Wide(Now.Line()), Mid, HY + 13.0, Typed(11.5f, true, 20), Now.bLast ? Amber : BrightBrass, 2);
+			// (how it ended a little larger: it is the battle's last word before the card)
+			Centred(Wide(Now.Line()), Mid, HY + (Now.Won != 0 ? 11.0 : 13.0), Typed(Now.Won != 0 ? 13.0f : 11.5f, true, 20), Now.bLast || Now.Won < 0 ? Amber : BrightBrass, 2);
 			// (the pointer on the bars: what they say, in two sentences on paper under the bar)
 			if (bGeneral && GeneralHeld < 0 && !AfterAsking(&S) && !S.General.bAllBackAsk && HoverAt.Y >= 0.0 && HoverAt.Y < BarH && FMath::Abs(HoverAt.X - Mid) <= BW * 0.5 + 38.0)
 			{

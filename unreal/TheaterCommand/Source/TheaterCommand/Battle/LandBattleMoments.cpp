@@ -131,6 +131,10 @@ void ALandBattle::NextMoment()
 		S.Pass.Stop();
 		return;
 	}
+	if (S.Rec.bOver && S.Battle >= S.Rec.End - 1e-6)
+	{
+		return; // (the battle is decided: its card comes in a moment)
+	}
 	++S.FieldMoments; // (field notes: the key used)
 	auto Say = [&S](const std::string& Words)
 	{
