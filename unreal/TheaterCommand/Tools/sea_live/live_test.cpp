@@ -249,13 +249,30 @@ namespace
 		int Watched = -1, FilmLeft = 0;
 		bool bStaff = false, bCardSeen = false, bRode = false, bCraneSeen = false;
 		std::string LastLook = "opening", KickIn;
-		int LookKind = 0;
+		int LookKind = 0, Leaps = 0;
+		double SkipFrom = 0.0, StoppedAt = -1.0, Arrived = -1.0, FirstShot = -1.0;
+		size_t Heard = 0;
+		std::string FirstWhat = "none";
 		while (!S.Live.Closed() && Frames < 60000)
 		{
 			++Frames;
 			const double Step = Manner == "look" && Frames % 997 == 0 ? 0.6 : Dt;
 			His.Real += Step;
-			if (!S.Live.Over()) His.Act();
+			// (N: from three seconds in until the first shot; every raid on the way is passed over with another N)
+			bool bLeaps = false;
+			if (Manner == "skip" && His.Real > 3.0 && SkipFrom >= 0.0 && Arrived < 0.0)
+			{
+				bLeaps = true;
+				if (SkipFrom == 0.0) SkipFrom = His.Real;
+				if (S.Live.Pace() <= 4.0)
+				{
+					His.Key("N");
+					// (it no longer leaves: the guns are at it)
+					if (S.Live.Pace() <= 4.0) Arrived = StoppedAt;
+					else ++Leaps;
+				}
+			}
+			if (!S.Live.Over() && !bLeaps) His.Act();
 			if (Manner == "staff" && !bStaff && S.T > 90.0) { D.Press("staff"); bStaff = true; }
 			else if (bStaff) D.Press("yes");
 			if (Manner == "broken" && S.T > 60.0) bDead = true;
@@ -291,9 +308,15 @@ namespace
 					}
 				}
 			}
+			// (a key still down as the battle ends is let go soon after: flown on over empty water, the card stands there by his own hand)
+			if (Manner == "look" && S.Live.Over() && OverFor > 1.5) S.Hands = SeaFreeEye::Hands();
 
 			const auto Began = std::chrono::steady_clock::now();
 			S.Frame(Step);
+			if (bLeaps && !S.Rec.Views.empty())
+				for (; Heard < S.Rec.Views.size(); ++Heard)
+					for (const SeaShow::Event& E : S.Rec.Views[Heard].Events)
+						if (FirstShot < 0.0 && (E.What == "sea:gun" || E.What == "sea:gunHit" || E.What == "sea:torpedo" || E.What == "sea:torpedoHit" || E.What == "sea:sunk")) { FirstShot = E.T; FirstWhat = E.What; }
 			Longest = std::max(Longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count());
 			if (S.T < LastT - 1e-9) ++Backs;
 			LastT = S.T;
@@ -309,6 +332,16 @@ namespace
 			if (Near && Off < 3.0 && Eye.Z < std::clamp(0.155 * Near->Long, 8.0, 42.0) && Near->Down < 0.3) { ++Inside; if (Inside < 4) std::printf("    inside %d (%s) at %.1f: eye %.0f %.0f %.1f, off %.1f, %s\n", Key, Near->Class.c_str(), S.T, Eye.X, Eye.Y, Eye.Z, Off, LastLook.c_str()); }
 			const bool bCut = S.Seen.bCut;
 			Cuts += bCut ? 1 : 0;
+			if (bLeaps && Leaps > 0 && bCut && S.Live.Pace() <= 1.0)
+			{
+				double X = 0.0, Y = 0.0, NearHis = 1e9;
+				int Foes = 0;
+				for (const SeaShow::ShipOut* Ship : His.Of(true)) if (S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y)) NearHis = std::min(NearHis, std::hypot(Ship->At.X - Eye.X, Ship->At.Y - Eye.Y));
+				for (const SeaShow::ShipOut* Foe : His.Of(false)) Foes += S.OnScreen(Foe->At.X, Foe->At.Y, 8.0, X, Y) ? 1 : 0;
+				Is(NearHis < 260.0 && Foes > 0, Said("N %.0f: it stops beside a ship of his (%.0f m), the enemy past her", Leaps, NearHis));
+				std::printf("    N %d: %.1f s after the first, at battle %.0f s\n", Leaps, His.Real - SkipFrom, S.T);
+				StoppedAt = S.T;
+			}
 			const Vec Speed = (Eye - WasEye) * (1.0 / Step), Turn = (Way - WasWay) * (1.0 / Step);
 			const double Pace = S.Live.Pace();
 			Steady = bCut || Pace != WasPace || Step != Dt ? 0 : Steady + 1;
@@ -410,6 +443,11 @@ namespace
 			Is(AirFeed::Parse(S.Live.Answer(), J, Error) && J["after"].IsObject(), "the hand back is the rules' own answer");
 			Is(Before + Told == Given, Said("every event told is shown once: %.0f told, %.0f given", static_cast<double>(Before + Told), static_cast<double>(Given)));
 			Is(S.Live.OrdersSent > 0 && S.Live.OrdersRefused * 3 <= S.Live.OrdersSent, "the rules take his orders");
+		}
+		if (Manner == "skip")
+		{
+			Is(Arrived > 0.0 && Leaps > 0, Said("N leads to the first gun: %.0f of them, battle second %.0f", Leaps, Arrived));
+			Is(FirstShot < 0.0 || FirstShot > Arrived - 5.0, Said("and no fight is passed over: the first word of one at %.0f s, he is there at %.0f", FirstShot, Arrived) + " (" + FirstWhat + ")");
 		}
 		if (Manner == "look")
 		{

@@ -22,7 +22,7 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell", "with Day", "with Shore", "with FreeEye" or "with FineShips" (only with that switch), "review" (review pictures only),
+		 * Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire" or "with Struck" (only with that switch), "review" (review pictures only),
 		 * "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
@@ -126,10 +126,17 @@ namespace SeaLookSwitches
 		{ "TheaterSeaSplashFilm=", "0", "with Fire", "splashes", true },
 		// (and a hit on a ship, which showed nothing from where the camera watches: a ball of fire that turns into its own smoke)
 		{ "TheaterSeaStruck=", "0", "with Fire", "struck ships", true },
+		// (and a magazine that goes up: the great blast, its cloud, and her hull torn in two)
+		{ "TheaterSeaMagazine=", "0", "with Struck", "struck ships", true },
 		// (25 December, "if a boat gets hit shouldnt it rock a bit or a lot?" and "i also think debris should come off": a blow
 		// rolls and shakes the ship it strikes, Battle/ShipRock.h; and her deck, plates and splinters fly off her)
 		{ "TheaterSeaRock=", "0", "own", "struck ships", true },
 		{ "TheaterSeaWreckage=", "0", "own", "struck ships", true },
+		// (and "how about the machine gun fire from the ships": her light guns fire out of the guns on her model, with burning gas,
+		// gun smoke and brass seen from near, Battle/ShipGunPlaces.h)
+		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },
+		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
+		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

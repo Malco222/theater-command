@@ -174,6 +174,7 @@ namespace TheaterFx
 		double Heart = 0.5, Rim = 0.0; // how thick it is at its heart ring, and at its edge, as shares of its middle
 		double HeartEnd = -1.0; // (when 0 or more: the heart thins or thickens to this by the end of its life, so old smoke loses its dark core)
 		double Inner = 0.5; // (where the heart ring sits, as a share of the radius: further out, a denser body with a thinner soft edge)
+		double Graze = 1.0; // (a flat piece: the share of its thickness it keeps seen edge-on, whole again from 17 degrees up. Foam on the sea: over a low sea it is a ruled white line, where real waves would hide the most of it)
 		double FeatherPx = 0.0; // (over 0: its edge fades over at least this many pixels on the screen however far the eye is, its heart ring brought in to suit)
 		// (lumps on a lump, an oil column's puff: at least LumpsPx pixels across on the screen, it carries Lumps smaller
 		// lumps of its own on its face, their sizes dealt between LumpsR0 and LumpsR1 of its radius, one step of that
@@ -450,6 +451,7 @@ namespace TheaterFx
 		// film in FilmRollS seconds, for it boils as it is thrown. bAfloat: water thrown up, FilmFlat times as high as it is
 		// wide, standing on the moving sea and lit by the ball for as long; bFilmLies: water beaten white, lying on it)
 		double FilmHot = 0.0, FilmHotS = 0.0, FilmPaint = 0.2, FilmFlat = 1.0, FilmRollS = 1.0;
+		double FilmWhite = 1.0; // (how much of a great blast's white first instant it has: a light gun's flash is out before that is over)
 		bool bFilmLies = false;
 		// (smoke that thins into the air, a share of its life over 0: from then on it is seen through more and more, as wide as it
 		// is, until none is left. 0: it is eaten away from its edges in, and shrinks to a rag that is there until its last moment)
@@ -1116,6 +1118,23 @@ namespace TheaterFx
 			// TailFade and CoreTailFade (the core's), see Bit::BurnOut. 0 or off: as before)
 			double Hose = 0.0, HosePx = 0.0, HoseMix = 0.0, HoseS = 0.0, BurnOut = 0.0, DwindleFrom = 0.0, DwindleTo = 1.0, DwindleWide = 1.0, TailFade = 0.0, CoreTailFade = 0.0;
 			bool bShipHue = false;
+			// (a light gun on a ship's deck drawn as such a gun is: air_guns.deck, battle-fx-ship-guns.json; DeckRound)
+			struct DeckLook
+			{
+				bool bOn = false;
+				double BelowMps = 40.0; // (a gun that goes faster than this stands on no ship)
+				double Long = 1.0, Wide = 0.4; // flash_m, how far it reaches out of the muzzle; flash_wide, its half width as a share of that
+				int Gas = 4; // gas: how many billows of burning gas it is, seen from near
+				double GasPx = 14.0, Dim = 0.15, Hot = 0.8; // hot: how hot it is at the muzzle (1: white-yellow); gas_px: as long as this in the picture it has them all; dim: the share of rounds that hardly flash
+				Span HotS{ 0.02, 0.04 };
+				double SmokeWithin = 0.0, SmokeGap = 0.25, SmokeAlpha = 0.35, SmokeOut = 2.0; // smoke_within_m, smoke_every_s, smoke_alpha, smoke_out_m
+				Span SmokeS{ 2.5, 4.0 }, SmokeM{ 0.8, 2.4 };
+				Rgb SmokeCol;
+				double BrassWithin = 0.0, BreechM = 1.6, DeckM = 1.4, LieS = 3.0; // brass_within_m, breech_m, deck_m (from the breech down to the deck), lie_s
+				double FallsWithin = 0.0, FallsUpDeg = 9.0; // falls_within_m, falls_up_deg: rounds laid no higher than this are seen to come down in the sea
+				int FallsOneIn = 6;
+				Span FallsHigh{ 1.4, 2.6 };
+			} Deck;
 		};
 		/** A ground gun's spent case (ground_cases.<gun>): its size and how it is thrown and lies. */
 		struct CaseRow
@@ -1920,6 +1939,7 @@ namespace TheaterFx
 		bool FilmStrike(double Now, const Vec& At, const std::string& Size, const std::string& Ground, Dice& D);
 		double BlastAt = 0.0, BlastRoom = -1.0; // (muzzle.blast.most_a_second: when the last was laid, and what it left; under 0: none yet)
 		Vec LastEye;
+		double FallsAt = -1.0e9, FallsRoom = 0.0; // (DeckRound: so many rounds a second are seen to come down in the sea, all guns together)
 		double LastPpr = 1000.0; // (the last frame's pixels a radian: a water column far off in the picture is fewer pieces)
 		Vec LastSun; // (the way to the sun in the last frame drawn; none before the first: a steam plume's rags on its far side from the sun are born in its shade)
 		bool bEyeKnown = false; // (the eye of the last frame drawn: a hit close to it throws clods past the lens)
@@ -2108,9 +2128,11 @@ namespace TheaterFx
 		bool bFilmWater = false; // (SetFilmWater)
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmWreck = false; // (SetFilmWreck)
+		static constexpr double SkirtFromM = 6.0; // (a column at least this high has low splashes round its foot)
 		/** A standing column of water as one filmed piece, for Spout: High metres, its rise, hang and fall Lasts seconds; Foot
-		 * the colour its foot goes up in. */
-		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D);
+		 * the colour its foot goes up in. bSkirt: low splashes and torn foam round it too, for where it meets a flat sea it
+		 * would end in a ruled edge (a shell's or a bomb's; not a man's or a splinter's). */
+		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt = false);
 		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
 		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
 		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);
@@ -2299,6 +2321,10 @@ namespace TheaterFx
 		void PaleUp(const Bit& B, const Vec& P, const View& Eye, Rgb& Col, Rgb& Floor, Rgb& Lit, double& A) const;
 		void CannonFlash(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, Dice& D);
 		void Spent(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, Dice& D);
+		/** One round of a light gun on a ship's deck (AirRow::Deck): the gas that burns at its muzzle, the smoke that is left of it
+		 * and drifts off along her, its spent case on her deck, and where it comes down in the sea. bSmoke: this one smokes.
+		 * False: too far off for any of it, or no filmed smoke; it is drawn as any other. */
+		bool DeckRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bSmoke);
 		const TrailRow& TrailRowOf(const std::string& Kind);
 		void TrailKind(Trailing& Tr, const std::string& Name, double Now, bool bChange); // (a trail takes a kind: its row's clocks start)
 		const DustRow& DustRowOf(const std::string& Ground);

@@ -51,6 +51,7 @@ for I in "${!JOBS[@]}"; do
 done
 if command -v glslangValidator > /dev/null 2>&1; then
   python3 "$HERE/../battle_fire/chip_check.py" sea || STATUS=1
+  python3 "$HERE/../battle_fire/chip_check.py" touch || STATUS=1
 else
   echo "no glslangValidator here: the shader is not compiled"
 fi

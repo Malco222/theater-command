@@ -37,6 +37,9 @@ namespace SeaLive
 	public:
 		/** The most battle seconds the rules are asked for at once, up to x4 and past it (the approach and the chase). */
 		static constexpr double Stride = 1.0, LongStride = 2.0;
+		/** The approach's own pace; above it (N) at most this many strides a frame. */
+		static constexpr double ApproachPace = 8.0;
+		static constexpr int LeapStrides = 2;
 		/** A frame longer than this, real seconds, moves the battle no further than this: a hitch never skips the fight. */
 		static constexpr double LongestFrame = 0.1;
 		/** Battle seconds the picture runs on after the last blow before the card comes up; none where he handed it over. */

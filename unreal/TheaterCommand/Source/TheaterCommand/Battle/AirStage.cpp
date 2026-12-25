@@ -9,6 +9,7 @@
 #include "Battle/NavyKin.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
+#include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
 #include "Battle/ShipTorn.h"
@@ -232,9 +233,15 @@ namespace StageParts
 	 * A model file's sockets (its "sockets": funnel mouths, periscope heads, gun muzzles, depth-charge racks), each at
 	 * its place in the game's frame (nose toward -X, right hand at -Y, metres), read once a file.
 	 */
-	static const TMap<FString, FVector>& SocketsOf(const FString& File)
+	static const TMap<FString, FVector>& SocketsOf(const FString& File, std::vector<ShipGunPlaces::Place>* OutLightGuns = nullptr)
 	{
 		static TMap<FString, TMap<FString, FVector>> Read;
+		static TMap<FString, std::vector<ShipGunPlaces::Place>> LightGuns; // (her "aa.1" and on, in her own metres, with the way each looks)
+		if (OutLightGuns)
+		{
+			SocketsOf(File);
+			*OutLightGuns = LightGuns.FindRef(File);
+		}
 		if (const TMap<FString, FVector>* Known = Read.Find(File))
 		{
 			return *Known;
@@ -257,6 +264,21 @@ namespace StageParts
 				if (Socket.IsValid() && Socket->TryGetStringField(TEXT("name"), Name) && Socket->TryGetArrayField(TEXT("at"), At) && At->Num() >= 3)
 				{
 					Out.Add(Name, FVector(-(*At)[0]->AsNumber(), -(*At)[1]->AsNumber(), (*At)[2]->AsNumber()));
+					if (Name.StartsWith(TEXT("aa.")))
+					{
+						ShipGunPlaces::Place Gun;
+						Gun.Fore = (*At)[0]->AsNumber();
+						Gun.Right = (*At)[1]->AsNumber();
+						Gun.Up = (*At)[2]->AsNumber();
+						Gun.N = FCString::Atoi(*Name.RightChop(3));
+						const TArray<TSharedPtr<FJsonValue>>* Way = nullptr;
+						if (Socket->TryGetArrayField(TEXT("facing"), Way) && Way->Num() >= 2)
+						{
+							Gun.WayFore = (*Way)[0]->AsNumber();
+							Gun.WayRight = (*Way)[1]->AsNumber();
+						}
+						LightGuns.FindOrAdd(File).push_back(Gun);
+					}
 				}
 			}
 		}
@@ -633,6 +655,7 @@ void AAirStage::EndPlay(const EEndPlayReason::Type Reason)
 		OwnEffects.Reset();
 	}
 	Effects = nullptr;
+	Crews.Reset();     // (waits for a navy's men still being read)
 	FineShips.Reset(); // (waits for a mesh still being read; what is drawn keeps its own until it goes)
 	Super::EndPlay(Reason);
 }
@@ -1023,6 +1046,35 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	return true;
 }
 
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+{
+	FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
+	{
+		return 0;
+	}
+	if (!Ship->LightGuns.IsValid())
+	{
+		std::vector<ShipGunPlaces::Place> Guns;
+		StageParts::SocketsOf(Ship->File, &Guns);
+		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
+	}
+	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
+	const FTransform Frame = Ship->Hull->GetComponentTransform();
+	const FVector Fit = Ship->Stretch * UnitsPerMetre;
+	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
+	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
+	if (Gun < 0)
+	{
+		return 0;
+	}
+	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
+	// (a mount's second stream a barrel's breadth beside the first)
+	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
+	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
+	return At.N;
+}
+
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)
 {
 	FShip* Ship = Ships.Find(Id);
@@ -1281,6 +1333,10 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	TanksAlight.Reset();
 	// (each stage its own run of looks: the same strike on the same stage looks the same each time it is played)
@@ -2311,6 +2367,10 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		Looks.StruckAt(Id, Along);
 		Jolt(*Ship, ShipRock::BlowOf(TCHAR_TO_UTF8(*Strike)),
 			Side != 0.0 ? Side : Looks.SideOf(Id), Along, Now);
+		if (Ship->bCrew)
+		{
+			CrewStruck(*Ship, Strike, Side, Now);
+		}
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2608,6 +2668,10 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		BurnOil(*Ship, Now);
 	}
 	MoveShip(*Ship, Now);
+	if (Ship->bCrew)
+	{
+		CrewSinks(*Ship, Now);
+	}
 }
 
 void AAirStage::LightOil(int32 Id, double Now)
@@ -2968,12 +3032,34 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		Ship.NextChurn = Now + Shown.FRandRange(4.0f, 6.0f);
 		const FRotator Turned(0.0, Ship.Yaw, 0.0);
 		const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
-		const int32 Churns = FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7);
-		for (int32 K = 0; K < Churns; ++K)
+		const auto Boil = [&](double From, double To, int32 Churns)
 		{
-			const double Share = (K + Shown.FRandRange(0.2f, 0.8f)) / Churns - 0.5;
-			const double Off = (Ship.Beam * 0.5 + Shown.FRandRange(0.5f, 3.0f)) * (K % 2 ? 1.0 : -1.0);
-			Effects->ShellOfSize(GetActorTransform().TransformPosition(At + (Along * (Share * Ship.Long) + Abeam * Off) * UnitsPerMetre), TEXT("churn"), TEXT("water"));
+			for (int32 K = 0; K < Churns; ++K)
+			{
+				const double Share = (K + Shown.FRandRange(0.2f, 0.8f)) / Churns;
+				const double Off = (Ship.Beam * 0.5 + Shown.FRandRange(0.5f, 3.0f)) * (K % 2 ? 1.0 : -1.0);
+				Effects->ShellOfSize(GetActorTransform().TransformPosition(At + (Along * FMath::Lerp(From, To, Share) + Abeam * Off) * UnitsPerMetre), TEXT("churn"), TEXT("water"));
+			}
+		};
+		if (Ship.Fore && Ship.bTorn)
+		{
+			// (each part of a ship torn in two only where the sea still breaks along it, closer together and twice as often)
+			Ship.NextChurn = Now + Shown.FRandRange(2.0f, 3.2f);
+			const double CutX = Ship.Cut * Ship.Long;
+			for (const bool bFore : { true, false })
+			{
+				const double Long = bFore ? 0.5 * Ship.Long + CutX : 0.5 * Ship.Long - CutX;
+				double From = 0.0, To = 0.0;
+				ShipTorn::Awash(ShipTorn::Lies(T, Long < 0.5 * Ship.Long, Long, Ship.High), Long, 0.28 * Ship.Beam, 0.25 * Ship.Beam, From, To);
+				if (From < Long - 0.5)
+				{
+					Boil(CutX + (bFore ? -From : From), CutX + (bFore ? -To : To), FMath::Clamp(FMath::RoundToInt((To - From) / 20.0), 1, 5));
+				}
+			}
+		}
+		else
+		{
+			Boil(-0.5 * Ship.Long, 0.5 * Ship.Long, FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7));
 		}
 	}
 	if (Depth >= Ship.High + 25.0)
@@ -3187,6 +3273,10 @@ void AAirStage::Advance(double Now)
 	{
 		ShowFlags();
 	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now);
+	}
 }
 
 void AAirStage::ShowNearOrFar()
@@ -3248,6 +3338,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 		}
 	}
 	FineParts.Reset();
+	DropCrews(); // (they stand on these: SetCrews after this)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -3442,6 +3533,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	StageParts::SocketFunnels(Ship.File, Ship.Given.Class, Ship.Stretch, U, FunnelsOf.FindOrAdd(Ship.Given.Id));
 	UE_LOG(LogTheater, Log, TEXT("Stage: ship %d (%s:%s) drawn as %s, %d funnels, %d turrets."), Ship.Given.Id, *Ship.Given.Class, *Ship.Given.Nation, *Ship.File,
 		FunnelsOf[Ship.Given.Id].Num(), Ship.Guns.Num());
+	if (Crews.IsValid())
+	{
+		LayCrew(Ship); // (before her near form is asked for)
+	}
 	return true;
 }
 
@@ -3782,6 +3877,10 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 	}
 	ShipMeshes.Reset();
 	Ships.Reset();
+	if (Crews.IsValid())
+	{
+		Crews->Clear();
+	}
 	OilLit.Reset();
 	// (the battle's own run of looks: the same action played again looks the same)
 	Looks.Begin(Seed ^ 0x5EAu);

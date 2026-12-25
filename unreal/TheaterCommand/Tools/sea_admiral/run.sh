@@ -58,6 +58,8 @@ if [ -n "${SEA_ADMIRAL_PICTURES:-}" ]; then
 28-torpedo-tip torpedo-few-tips+ 1920 1080 day
 29-film-foot film-foot 1440 900 day
 24-orders-few fight-few+ 1920 1080 day
+30-closing closing 1440 900 day
+31-skip skip 1440 900 day
 25-torpedo-few torpedo-few+ 1920 1080 day
 23-chase-few chase-few 1440 900 day
 MOMENTS

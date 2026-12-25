@@ -1,0 +1,14 @@
+{"name": "Submarine_FRA", "about": "Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); points, the figure's in her near form. Rails: places of the top wire, from forward aft.", "near_points": 34369,
+"rails": {"port": [[-1.20, -1.13, 5.21], [-2.40, -1.07, 5.21], [-4.37, -1.07, 4.11], [-5.38, -1.07, 4.11], [-6.05, -1.08, 4.11]],
+"starboard": [[-1.20, 1.13, 5.22], [-2.40, 1.06, 5.22], [-4.03, 1.07, 4.11], [-4.71, 1.07, 4.11], [-5.71, 1.08, 4.11], [-6.54, 1.01, 4.11]]},
+"men": [
+  {"at": [3.00, -0.56, 4.21], "yaw": -18, "does": "look", "seat": 1.04, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [14823, 398]},
+  {"at": [2.40, 0.82, 4.21], "yaw": 64, "does": "look", "seat": 1.04, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [15221, 398]},
+  {"at": [0.95, 0.86, 4.21], "yaw": 100, "does": "ease", "seat": 1.04, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [15619, 394]},
+  {"at": [-1.80, 0.50, 4.21], "yaw": 160, "does": "look", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [16335, 420]},
+  {"at": [-2.40, -0.50, 4.21], "yaw": -140, "does": "stand", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [16755, 420]},
+  {"at": [-5.49, -0.70, 3.39], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [21740, 386]},
+  {"at": [-5.49, 0.70, 3.39], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [22239, 385]},
+  {"at": [-5.27, 0.19, 3.13], "yaw": -172, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "round", "group": 0, "points": [22624, 394]},
+  {"at": [7.20, 0.60, 1.84], "yaw": -15, "does": "ease", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [31405, 412]}
+]}

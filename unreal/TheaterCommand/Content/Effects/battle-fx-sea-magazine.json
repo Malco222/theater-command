@@ -1,0 +1,17 @@
+{
+	"what": "A ship whose magazine goes up in a sea battle (release 2, row seamagazine, -TheaterSeaMagazine=1; cut out of battle-fx-sea-struck.json on 25 December 2026 to have a switch of its own): a jet of flame over her masts, balls of fire one after another, a cloud that stands over the sea for a minute, and her hull torn in two (AAirStage::Blast, Battle/ShipTorn). Laid over that file, only where it is laid. Without it her end is as it was: three bursts, and she goes down whole.",
+	"sources": "Films and accounts of Hood (24 May 1941), Barham (25 November 1941), Arizona (7 December 1941) and Yamato (7 April 1945).",
+	"magazine": {
+		"beyond_m": 20000,
+		"lamp": 6,
+		"jet": { "high": 0.75, "across": 0.09, "s": 0.9, "pieces": 14, "smoke_s": [9, 16] },
+		"balls": 3,
+		"from_s": 0.2,
+		"after_s": [0.3, 0.8],
+		"step": 0.14,
+		"lessens": 0.72,
+		"ball": { "across": 0.36, "climb": 0.4, "fire_s": 2.0, "per_m": 0.35, "pieces": [18, 30], "hot": [0.5, 1.0], "hot_s": [0.3, 1.0], "tongues": 0, "stem": 8, "smoke_s": [50, 85], "grow": 1.6, "colour": [54, 45, 38], "old": [100, 92, 84], "punch": 0.6 },
+		"cloud": { "high": 1.5, "across": 0.55, "trunk": 14, "trunk_wide": 0.42, "cap": 18, "climb_s": 7, "from_s": 0.5, "hot_s": 2.4, "s": [55, 85], "colour": [62, 52, 43], "old": [112, 104, 95] },
+		"surge": { "across": 0.8, "high": 0.045, "r": 0.1, "alpha": 0.6, "pieces": 24, "s": [3, 6.5], "colour": [206, 214, 217], "walls": 14, "wall_high": [0.05, 0.15], "wall_wide": 2.4, "wall_s": [5, 7.5] }
+	}
+}

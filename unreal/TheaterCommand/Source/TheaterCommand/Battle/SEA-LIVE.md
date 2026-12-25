@@ -44,6 +44,11 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   pace, plot, film. With it three, and only as each matters, for the card has said how a ship is picked and told: B in the last
   two minutes before the guns are in range; F when a battleship, cruiser or carrier of the enemy's in reach is under half her hull (the line names
   her, she is ringed, and F is then for her); T when torpedoes run, which breaks in on the others. Unheeded, each comes twice in a battle at most.
+- N STRAIGHT TO THE FIRST GUN (also a click on the line under the top bar, which offers it). The approach runs at eight times the
+  pace and still lasts 32 to 69 seconds; N lays the dark over the sea, opens the plot and runs the quiet at up to 120 (two strides of the
+  rules a frame at most): two to three seconds. It stops at the first gun, and at aircraft going in on either fleet (N again passes
+  those over), at the battle's own pace, low past his flagship at the enemy as the battle opened. N again, Space or Esc stop it; whoever
+  watched the film or rode with a ship is back there. The Mac's check: `Tools/sea_live/mac/skip.drive.txt`.
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
   (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them). They are tied from the
   start, a number for each kind of ship he brought: battleships, carriers, cruisers, destroyers.

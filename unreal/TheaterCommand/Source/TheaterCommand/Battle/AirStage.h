@@ -6,6 +6,7 @@
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
+#include "Battle/ShipGunPlaces.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
 #include "Battle/ShipRock.h"
 #include "Battle/ShipScarCore.h"
@@ -18,6 +19,7 @@
 
 class ACameraActor;
 class FJsonObject;
+class FShipCrews;
 class FShipFineShape;
 class FShipFineStore;
 class UMeshComponent;
@@ -304,6 +306,12 @@ public:
 	 * False for a ship drawn with the kit's code-built miniature (no model file), a model without the socket, or a ship
 	 * going down, gone or out of the player's sight. */
 	bool SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVector& OutWay) const;
+	/** One of ship Id's light guns fires (ShipGuns' streams; Stream, the key's part under 64: a mount's two are 2 M and 2 M + 1) at
+	 * Aim (world): InOutMuzzle, where ShipGuns' even rows have it, becomes the muzzle of a real gun on her model that looks that
+	 * way (its sockets "aa.1" and on; Battle/ShipGunPlaces says which, and it keeps it through the burst), where she lies this
+	 * frame, leaning, trimmed and on the swell. The gun's number there; 0, and the muzzle left as it was, for a ship drawn with
+	 * the code-built miniature, a model without light guns, or a ship going down, gone or out of sight. */
+	int32 LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle);
 	/**
 	 * A gun of ship Id's model that trains (a boat's deck gun, a merchant's bow or stern gun: Mount, the model's
 	 * "turret.A" or "turret.Y"), laid as the show lays it: Bearing degrees off her bow (clockwise, 0 ahead, 180 astern),
@@ -335,6 +343,34 @@ public:
 	void LightOil(int32 Id, double Now);
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
+	/**
+	 * Her living crew on the deck of every ship drawn with a finer model (Battle/ShipCrew, Battle/DECK-CREW.md; the rows
+	 * "deckcrew" at sea and "flyDeckCrew" in the air battles): her men at her guns and rails in place of the model's still
+	 * figures, who duck when she is struck, fight her fires, and leave her over her high side when she is lost. Off as it comes.
+	 * Said once SetFineShips has been, before the ships are laid. bAir: an air battle's, where nobody else shows her men in the
+	 * water (they jump and swim of themselves) nor at a merchant's deck gun. bWhites: summer in warm water. bAtOnce: all made
+	 * in the frame that first asks for it (a picture run).
+	 */
+	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce);
+	/** Whether ship Id has a living crew. */
+	bool HasCrew(int32 Id) const;
+	/** Her light guns fire until then (the battle's clock): their crews serve them as in a fight. */
+	void CrewFires(int32 Id, double Until);
+	/** Her men leave her from now; bQuick: she has not a minute. Over: how many the scene will send over her side in all; those
+	 * who are more than stand on her deck come up from below. Returns the side they go over, her high one: 1 her starboard,
+	 * -1 her port; 0 where she has no crew. A ship that goes down says it of herself
+	 * (Sink) in an air battle at once, and at sea a second after, if nobody has. */
+	int32 CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over);
+	/** The scene shows a man of hers going over the side at WorldAt: the one of her crew who stands nearest at that rail is his,
+	 * and goes from it. Where he stood (world); false where none stood within a few metres, or her men are not shown. */
+	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld);
+	/** Whether a man who goes into the sea at WorldAt is near enough to the eye, as of the last frame, for his splash to show. */
+	bool ShowsCrewSplash(const FVector& WorldAt) const;
+	/** (An air battle's.) Where men have gone into the sea since this was last asked, those near enough to show: the scene's
+	 * effects throw up the water. */
+	void TakeCrewSplashes(TArray<FVector>& OutWorld);
+	/** Her crew is the scene's own from now (a boat's hands on their casing, DeckCrewCore). */
+	void CrewOff(int32 Id);
 	/** The way toward the sun at the hour of the record's attack, in world axes. */
 	FVector TowardSun() const;
 	/**
@@ -412,6 +448,8 @@ private:
 		FVector Stretch = FVector::OneVector;
 		bool bTwoMeshes = false;
 		bool bNearShown = true;
+		// Which of her model's light guns each of her mounts fires (LightGunAt), from her first round on.
+		TSharedPtr<ShipGunPlaces::Ship> LightGuns;
 		bool bHidden = false; // out of the player's sight (SetShown)
 		// Her guns that train (TrainGun): each mount of her model (its "turret.A", a merchant's "turret.Y" too) and its
 		// barrel cut out of her hull's meshes and drawn on their own, the mount on her hull at its pivot and the barrel on the
@@ -449,6 +487,9 @@ private:
 		FVector FlagWas = FVector::ZeroVector, FlagWay = FVector::ZeroVector;
 		// Where her decks stand (DecksOf), once asked: shared by every ship drawn with her model.
 		mutable TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks;
+		// Her living crew (SetCrews): whether she has one, until when her light guns fire, and whether a fire burns on her.
+		bool bCrew = false, bCrewFire = false;
+		double CrewFiresUntil = -1.0;
 	};
 
 	/** How far from the raid's aim a stage's land may lie and be drawn (metres); past it, land and ground are left out. */
@@ -530,6 +571,21 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	/** The living crews (SetCrews; Battle/AirStageCrew.cpp), and what they are drawn with. None by default. */
+	TSharedPtr<FShipCrews> Crews;
+	bool bCrewsOfAir = false;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> CrewKept;
+	/** (LayFine.) A ship just laid gets her crew, and her model's still figures are left out. */
+	void LayCrew(FShip& Ship);
+	/** (Hit, Sink.) What befell her, told to her crew. Strike as Hit's; Side as Hit's (plus her port side). */
+	void CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now);
+	void CrewSinks(const FShip& Ship, double Now);
+	/** (Advance.) Every crew in sight, as its ship lies now. */
+	void ShowCrews(double Now);
+	/** The side of her that stands high as she goes, or is going to: 1 her starboard, -1 her port. */
+	int32 HighSideOf(const FShip& Ship) const;
+	void DropCrews();
 	/** M_ShipSteel, where the finer ships' steel is worn or scarred (SetFineShips); none by default. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> WornInk = nullptr;

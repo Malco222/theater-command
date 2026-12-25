@@ -55,6 +55,10 @@ namespace ShipFineCore
 	 * points, a group out of its order): never a read past the end. */
 	bool Read(const uint8_t* Raw, size_t Bytes, Mesh& Out);
 
+	/** Leaves out every triangle on the points of Runs (each a first point and how many, in order and apart): the still figures
+	 * of a ship whose living crew is drawn (Battle/ShipCrew). Her points stay as they were. How many triangles went. */
+	uint32_t LeaveOut(Mesh& Of, const std::vector<std::pair<uint32_t, uint32_t>>& Runs);
+
 	/**
 	 * Her triangles' corners as the engine wants them, three a triangle, into Into (as many as Index has). The files' run the
 	 * other way round (their cross points out along the facing; FMiniatureMesh::Face turns the older models' for the same
