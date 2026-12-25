@@ -13,6 +13,7 @@ class UMaterialInterface;
 class UTextRenderComponent;
 class UProceduralMeshComponent;
 struct FMiniatureMesh;
+struct FTheaterTroopWalk;
 
 /**
  * One nation's force in one region, standing on the table as a single piece:
@@ -192,6 +193,52 @@ public:
 	static bool bCampsNear;
 	/** Where its camp fire burns, in the world, for the smoke that rises from it. */
 	FVector GetCampFire() const;
+	// ---- (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp and Campaign/MapArmies.h.) Armies that stand in
+	// the field: no disc under them, but their tanks, lorries and men on the ground round their flag, facing the enemy.
+	/** Whether armies stand so: tc.Map.TrueArmies, or -TheaterTrueArmies. Taken once a run. */
+	static bool InTheField();
+	/** Whether this piece is an army that does. (One he only glimpses is a flag and no more, as ever.) */
+	bool StandsInField() const { return What == 0 && !bGlimpsed && InTheField(); }
+	/** What its troops were laid from, and as what they stand. Fire is where their camp fire burns, from the flag's foot, at their life size. */
+	struct FTroopsLaid
+	{
+		FString Made;
+		FVector Foot = FVector::ZeroVector;
+		FVector Fire = FVector::ZeroVector;
+		double Bearing = 0.0; // the way they face, in degrees from the world's X toward its Y
+		double Most = 1.0; // how much larger than life they are ever drawn, and are laid at
+	};
+	/** Lays its troops: the models, the trodden ground under them and the bright line round them, all counted from Foot and at Most times their size. */
+	void LayTroops(const FTroopsLaid& Laid, const FMiniatureMesh& Standing, const FMiniatureMesh& Ground, const FMiniatureMesh& Ring, UMaterialInterface* Paint, UMaterialInterface* GroundInk, UMaterialInterface* RingGlow);
+	/** The same troops from finer models, at their life size, for an eye that is near; and away with them. */
+	void LayFineTroops(const FMiniatureMesh& Standing, UMaterialInterface* Paint);
+	void DropFineTroops();
+	void DropTroops();
+	bool HasTroops() const { return !TroopsMade.IsEmpty(); }
+	bool HasFineTroops() const { return FineTroops != nullptr; }
+	const FTroopsLaid& GetTroops() const { return TroopsAre; }
+	/** What they are to be laid from (the map says it when the armies are laid out), and whether they stand as something else as yet. */
+	void WantTroops(const FString& Wanted) { TroopsWanted = Wanted; }
+	bool AreTroopsStale() const { return TroopsWanted != TroopsMade; }
+	/** They are left as they stand until this time of the world's clock: others are on their way to join them. */
+	void HoldTroops(double Until) { TroopsHeld = Until; }
+	double TroopsHeldTill() const { return TroopsHeld; }
+	/** Each frame, from the map: shows what an eye at this distance sees of them, at the size it sees it. */
+	void StandTroops(double EyeDistance, bool bInSight);
+	/** They march: a model of his own for each of them (StandInWorld), along the road, and what is laid at its end shown when they are in. */
+	void WalkTroops(const TSharedPtr<FTheaterTroopWalk>& Walk, TArray<TObjectPtr<UProceduralMeshComponent>>&& InWalkers);
+	void CutWalk();
+	bool AreTroopsWalking() const { return TroopWalk.IsValid(); }
+	bool HasWalkers() const { return Walkers.Num() > 0; }
+	/** The dust behind each vehicle on the road: where its tail is, in the world, the way back from there, how fast it goes (0 to 1) and how long one of its metres is drawn. */
+	struct FWalkDust
+	{
+		FVector At = FVector::ZeroVector, Back = FVector::ZeroVector;
+		double Pace = 0.0, Metre = 9.0;
+	};
+	void GetWalkDust(TArray<FWalkDust>& Out) const;
+	/** A still model of this piece's, laid in the world's own frame. Hidden as it is made. */
+	UProceduralMeshComponent* StandInWorld(const TCHAR* Kind, bool bShadow);
 	/** Shows or hides the flock on every base (the map does it as the eye rises and comes down). New pieces take it as they are made. */
 	void SetFlockShown(bool bShown);
 	static bool bFlockNear;
@@ -372,6 +419,29 @@ private:
 	/** The camp round the base (tents, vehicles, works, the trodden ground), laid by the map: see LayCamp. */
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Camp;
+	/** (Release 2, tc.Map.TrueArmies.) Its troops on the ground, their finer models, the ground they have trodden, the line round them, and each of them on the road. */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> Troops;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> FineTroops;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> TroopGround;
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> TroopRing;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProceduralMeshComponent>> Walkers;
+	TSharedPtr<FTheaterTroopWalk> TroopWalk; // the march they are on
+	bool bFlagOnFoot = false; // and the flag with them
+	FTroopsLaid TroopsAre;
+	FString TroopsMade, TroopsWanted;
+	double TroopsHeld = 0.0;
+	double TroopsEye = 6000.0; // how far the eye is, as the map last said
+	FVector4 TroopsAt = FVector4(0.0, 0.0, 0.0, -1.0); // where they are shown, and at how many times their size
+	/** Where their camp fire burns, in the world. */
+	FVector TroopFire() const;
+	/** A frame of their march. False when they are not on one, or are in. */
+	bool StepWalk(double Seconds);
+	void ShadeTroops(bool bCast);
 	/** The months on the spade tag beside the strength plate. */
 	UPROPERTY(Transient)
 	TObjectPtr<UTextRenderComponent> WorksLabel;

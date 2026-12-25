@@ -474,7 +474,8 @@ bool AArmyPiece::GetColours(FVector& OutMiddle, double& OutRadius) const
 FVector AArmyPiece::GetCampFire() const
 {
 	// (as it is placed when the piece is built: forward-left of the tents, on the viewer's right of the base)
-	return GetActorTransform().TransformPosition(CampFireAt);
+	// (an army in the field has its fire on the ground beside its troops, and none until they are laid)
+	return StandsInField() ? TroopFire() : GetActorTransform().TransformPosition(CampFireAt);
 }
 
 void AArmyPiece::SetFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewFleet& InFleet)
@@ -613,8 +614,13 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	LiftHeight = 3.2 * U;
 
 	// The ring that shows when the piece is picked up: a thin bright disc a little wider than the base.
-	SelectionRing = AddPart(Cylinder, FVector(0.0, 0.0, 0.06 * U), FVector(12.6 * U, 12.6 * U, 0.12 * U), Glow); // (a little wider than the base and its rim)
-	SelectionRing->SetCastShadow(false);
+	// (Release 2, tc.Map.TrueArmies: an army in the field has no base. Its ring lies on the ground round its troops, with them.)
+	const bool bField = StandsInField();
+	if (!bField)
+	{
+		SelectionRing = AddPart(Cylinder, FVector(0.0, 0.0, 0.06 * U), FVector(12.6 * U, 12.6 * U, 0.12 * U), Glow); // (a little wider than the base and its rim)
+		SelectionRing->SetCastShadow(false);
+	}
 	ShowRing();
 
 	// Everything solid about the piece goes into one mesh.
@@ -680,6 +686,22 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		CounterWidth = 8.6 * U * Small;
 		Size = 0.62 * FMath::Clamp(0.8 + (Wing.Fighters + Wing.Bombers) / 2500.0, 0.9, 1.3);
 		Figure = FText::AsNumber(Wing.Fighters + Wing.Bombers).ToString();
+	}
+	else if (bField)
+	{
+		// (Release 2, tc.Map.TrueArmies.) An army in the field: its troops stand on the ground, in the world's own frame,
+		// and the map lays them there (Campaign/CampaignTrueArmies.cpp). What is the piece's own is its flag, on a pole
+		// that stands on that same ground, and the barred red board of an army cut off, which turns to the eye with it.
+		CounterWidth *= 1.06; // (what the pointer finds it by, and what its neighbours leave clear, stay as they were)
+		Top = 0.0;
+		if (SupplyState == 2)
+		{
+			const FLinearColor Post(FColor::FromHex(TEXT("3A342C"))), Red(FColor::FromHex(TEXT("B4231B"))), White(FColor::FromHex(TEXT("D8D2C2")));
+			const FVector Foot(-0.4 * U, -1.7 * U, 0.0);
+			Model.Rod(Foot, Foot + FVector(0.0, 0.0, 2.2 * U), 0.07 * U, Post, 5);
+			Model.Box(Foot + FVector(-0.1 * U, 0.0, 2.4 * U), FVector(0.09, 1.6, 1.05) * U, Red);
+			Model.Box(Foot + FVector(-0.16 * U, 0.0, 2.4 * U), FVector(0.05, 1.25, 0.25) * U, White);
+		}
 	}
 	else
 	{
@@ -797,7 +819,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			Model.Box(FVector(-3.0 * U, -(Rim + 1.3 * U), 0.2 * U), FVector(0.6, 0.6, 0.4) * U, Crate, 25.0, 38.0);
 			Model.Box(FVector(-2.3 * U, -(Rim + 2.3 * U), 0.14 * U), FVector(0.6, 0.6, 0.28) * U, Crate, -30.0, 0.0);
 		}
-
+	}
+	if (What == 0)
+	{
 		// The bigger the army, the bigger its flag; and its strength is written, in thousands of men, on a dark
 		// plate under the flag.
 		Size = FMath::Clamp(0.82 + 0.26 * FMath::Sqrt(Men / 30000.0), 0.9, 2.0);
@@ -836,7 +860,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	// (Art fix 8: the flag is three quarters the size it was. The plate under it keeps its lettering.)
 	const double FlagWidth = 6.6 * 0.75 * U * Size, FlagHeight = FlagWidth / 1.5;
 	const double PoleHeight = (What == 2 ? 7.0 : 8.4) * U + FlagHeight; // (an air group's plate hangs clear above its aircraft)
-	const FVector Pole(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece
+	const FVector Pole = bField ? FVector::ZeroVector : FVector(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece (in the field: in the middle of its troops)
 	// (The standard is a thing of its own, standing on the foot of its pole: see the header.)
 	StandardFoot = Pole + FVector(0.0, 0.0, Top);
 	StandardHangs = 0.0;
@@ -857,7 +881,8 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	}
 	else
 	{
-		Staff.Pillar(FVector::ZeroVector, 0.2 * U, 0.2 * U, PoleHeight, IronPaint, 8);
+		const double Thick = bField ? 0.15 * U : 0.2 * U;
+		Staff.Pillar(FVector::ZeroVector, Thick, Thick, PoleHeight, IronPaint, 8);
 	}
 	Staff.Ball(FVector(0.0, 0.0, PoleHeight + 0.4 * U), FVector(1.1 * U), BrassPaint, 6, 10);
 	const double Hoist = 0.2 * U; // where the cloth begins, just clear of the pole
@@ -1264,7 +1289,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			}
 			RideHulls(0.0, 0.0, 0.0); // (set as they stood, with no time gone)
 		}
-		else
+		else if (!bField || Model.Triangles.Num() > 0) // (an army in the field has nothing of its own here but the board of one cut off)
 		{
 			Body->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
 			Body->SetMaterial(0, Map->GetPieceMaterial());
@@ -1512,12 +1537,16 @@ void AArmyPiece::ShowRing()
 	{
 		SelectionRing->SetVisibility(bSelected || bHovered);
 	}
+	if (HasTroops())
+	{
+		StandTroops(TroopsEye, false); // (release 2, tc.Map.TrueArmies: the line round its troops)
+	}
 }
 
 FVector AArmyPiece::HomeLocation() const
 {
-	// A piece in the hand is held a little off the table.
-	return RestLocation + FVector(0.0, 0.0, bSelected ? LiftHeight * 0.3 : 0.0);
+	// A piece in the hand is held a little off the table. (Not a flag that is planted in the ground among its troops.)
+	return RestLocation + FVector(0.0, 0.0, bSelected && !StandsInField() ? LiftHeight * 0.3 : 0.0);
 }
 
 FVector AArmyPiece::Shown(const FVector& Place) const
@@ -1613,10 +1642,14 @@ bool AArmyPiece::ColoursHitByRay(const FVector& Origin, const FVector& Direction
 
 void AArmyPiece::Carry(const FVector& GroundPoint)
 {
+	if (bMarching)
+	{
+		CutWalk(); // (release 2, tc.Map.TrueArmies: taken up while it was on the road: its troops are where they were sent)
+	}
 	bMarching = false;
 	// (Release 2, armies with weight.) In the hand it sways as the hand moves it, so it is ticked there: Sway. Never a fleet.
 	const bool bSwaysInHand = What != 1 && CarriedWithWeight();
-	SetActorTickEnabled(bSwaysInHand);
+	SetActorTickEnabled(bSwaysInHand || TroopWalk.IsValid());
 	if (!bInHand)
 	{
 		bInHand = true;
@@ -1662,6 +1695,7 @@ void AArmyPiece::MarchAlong(const TArray<FVector>& Waypoints, bool bInRemoveOnAr
 		}
 		return;
 	}
+	CutWalk(); // (release 2, tc.Map.TrueArmies: sent on before its troops were in)
 	Route = Waypoints;
 	bInHand = false; // (set down, or sent on her way)
 	// (Release 2, a fleet under way: a march, or a sail corner to corner, is no course of her own. SailCourse sets it after.)
@@ -2005,6 +2039,13 @@ void AArmyPiece::LieHeaded(bool bOn, float TableYaw, float CameYaw, bool bTakeIt
 void AArmyPiece::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// (Release 2, tc.Map.TrueArmies.) An army in the field on the road: each of its men and vehicles a step on. The flag
+	// goes with them, or was put down by hand where they are going and has only its own settling to do, below.
+	const bool bOnFoot = TroopWalk.IsValid() && StepWalk(DeltaSeconds);
+	if (IsActorBeingDestroyed() || (bOnFoot && bFlagOnFoot))
+	{
+		return;
+	}
 	if (!bMarching)
 	{
 		// (Release 2, a fleet under way, second part.) A fleet lying still is ticked only for as long as her ships have
@@ -2012,7 +2053,7 @@ void AArmyPiece::Tick(float DeltaSeconds)
 		// only while it sways in the hand or rocks after a set-down.
 		const bool bRides = RideHulls(DeltaSeconds, 0.0, 0.0);
 		const bool bSways = Sway(DeltaSeconds);
-		if (!bRides && !bSways)
+		if (!bRides && !bSways && !bOnFoot)
 		{
 			SetActorTickEnabled(false);
 		}
@@ -2174,7 +2215,7 @@ void AArmyPiece::Tick(float DeltaSeconds)
 		bMarching = false;
 		// (her ships may have a heel still to lose, or the swell to ride: the next tick says. And a piece set down with
 		// weight has its rock to make.)
-		SetActorTickEnabled((Hulls.Num() > 0 || bWeighty) && !bRemoveOnArrival);
+		SetActorTickEnabled((Hulls.Num() > 0 || bWeighty || bOnFoot) && !bRemoveOnArrival);
 		if (bSailing)
 		{
 			bSailing = false;
@@ -2241,7 +2282,7 @@ void AArmyPiece::StandLeaning(const FVector& Place, bool bOnTable)
 	const float Faces = FacingNow();
 	// (on the table it turns about the low edge of its base, which stays where it is: so its middle rises a little)
 	double Risen = 0.0;
-	const FQuat Leaning = LeaningTurn(HangKept, TheaterArmyCarry::HangsOn * LiftHeight / 3.2, bOnTable ? BaseRadius * GetActorScale3D().X : 0.0, Faces, Risen);
+	const FQuat Leaning = LeaningTurn(HangKept, TheaterArmyCarry::HangsOn * LiftHeight / 3.2, bOnTable && !StandsInField() ? BaseRadius * GetActorScale3D().X : 0.0, Faces, Risen); // (a flag planted in the ground leans about its own foot)
 	SetActorLocationAndRotation(Place + FVector(0.0, 0.0, Risen), Leaning);
 }
 
@@ -2352,6 +2393,7 @@ void AArmyPiece::SetShadows(bool bCast)
 		{
 			Camp->SetCastShadow(bCast); // (its camp with it)
 		}
+		ShadeTroops(bCast); // (release 2, tc.Map.TrueArmies: and its troops on the ground)
 	}
 }
 
