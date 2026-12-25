@@ -1,7 +1,7 @@
 // The cloud's own picture of the fleet sea (Tools/fleet_sea): the waves of Battle/FleetSwell, the sheet's points and the
 // water's light of Battle/FleetSeaInk.inl (the shader's text, compiled as C++), a ship's own model on it, the lamps and
 // the camera's film as the battle has them, drawn without a graphics chip; burning oil and burning decks as the effects kit
-// lays them and M_SeaFire draws them (kit_fires.h). What it leaves out: shadows, the clouds' shade, the engine's own sharpening. Usage: see Say below.
+// lays them and M_SeaFire draws them (kit_fires.h). What it leaves out: shadows (but on one ship and her crew, "shadows=1"), the clouds' shade, the engine's own sharpening. Usage: see Say below.
 #include "Battle/FleetSeaCore.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/FleetWake.h"
@@ -38,7 +38,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Water, Hits, Sky, SkyIs;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Water, Hits, Sky, SkyIs, Men, Swimmers, Without;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -293,6 +293,36 @@ namespace
 		return true;
 	}
 
+	/** Men on her or about her (Tools/ship_crew/crew_moment.cpp writes them): "TCM1", how many points and corners, then nine
+	 * floats a point (ahead, starboard, up; its facing; its paint, linear) and the corners, added to the hull's. */
+	bool ReadMen(const std::string& Path, Hull& Into)
+	{
+		const std::vector<uint8_t> File = Bytes(Path);
+		uint32_t Counts[2] = {};
+		if (File.size() < 12 || std::memcmp(File.data(), "TCM1", 4) != 0) { return false; }
+		std::memcpy(Counts, File.data() + 4, 8);
+		const size_t Points = Counts[0], Corners = Counts[1], First = Into.Corners.size();
+		if (File.size() != 12 + Points * 36 + Corners * 4) { return false; }
+		for (size_t I = 0; I < Points; ++I)
+		{
+			float V[9];
+			std::memcpy(V, File.data() + 12 + I * 36, 36);
+			Hull::Corner C;
+			C.At = float3(V[0], V[1], V[2]);
+			C.Facing = float3(V[3], V[4], V[5]);
+			C.Paint = float3(V[6], V[7], V[8]);
+			Into.Corners.push_back(C);
+		}
+		for (size_t I = 0; I < Corners; ++I)
+		{
+			uint32_t V = 0;
+			std::memcpy(&V, File.data() + 12 + Points * 36 + I * 4, 4);
+			if (V >= Points) { return false; }
+			Into.Index.push_back(static_cast<uint32_t>(First) + V);
+		}
+		return true;
+	}
+
 	/** A ship where she stands (the board's metres; Way the way her bow points, radians from east toward north). */
 	struct Stood
 	{
@@ -400,6 +430,9 @@ int main(int Argc, char** Argv)
 		else if (Name == "hits") { Ask.Hits = Value; }
 		else if (Name == "sky") { Ask.Sky = Value; }
 		else if (Name == "skyis") { Ask.SkyIs = Value; }
+		else if (Name == "men") { Ask.Men = Value; }
+		else if (Name == "swimmers") { Ask.Swimmers = Value; }
+		else if (Name == "without") { Ask.Without = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	constexpr double Deg = FleetSwell::Pi / 180.0;
@@ -465,14 +498,44 @@ int main(int Argc, char** Argv)
 	const double Away = Ask.Of("away", 600.0), Speed = Ask.Of("speed", 15.0), Aside = Ask.Of("aside", 0.0);
 	const double Head = Ask.Of("heading", 0.0) * Deg, Turn = Ask.Of("turn", 0.0) * Deg;
 	Hull Her;
-	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Away < 900.0 ? "near" : "mid", Her);
+	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Ask.Of("mid", Away < 900.0 ? 0.0 : 1.0) > 0.5 ? "mid" : "near", Her);
+	// Her crew: "without=FILE" leaves out of her near form the points the file names (a first and a count a line: the still
+	// figures her modeller stood on her); "men=FILE" stands others on her, who go with her as she rocks and breaks; and
+	// "swimmers=FILE" puts men about her on the sea.
+	if (bShip && !Ask.Without.empty())
+	{
+		std::vector<bool> Out(Her.Corners.size(), false);
+		std::ifstream In(Ask.Without);
+		for (size_t First = 0, Many = 0; In >> First >> Many;) { for (size_t I = First; I < First + Many && I < Out.size(); ++I) { Out[I] = true; } }
+		std::vector<uint32_t> Left;
+		for (size_t K = 0; K + 2 < Her.Index.size(); K += 3)
+		{
+			if (!Out[Her.Index[K]]) { Left.insert(Left.end(), Her.Index.begin() + static_cast<std::ptrdiff_t>(K), Her.Index.begin() + static_cast<std::ptrdiff_t>(K) + 3); }
+		}
+		Her.Index = std::move(Left);
+	}
+	Hull Afloat;
+	if ((!Ask.Men.empty() && !ReadMen(Ask.Men, Her)) || (!Ask.Swimmers.empty() && !ReadMen(Ask.Swimmers, Afloat)))
+	{
+		std::printf("the men cannot be read\n");
+		return 1;
+	}
 	const double ShipX = EyeX + std::cos(Facing) * Away + std::sin(Facing) * Aside, ShipY = EyeY + std::sin(Facing) * Away - std::cos(Facing) * Aside;
+	{
+		// (the men in the water ride the waves that are drawn)
+		const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
+		for (Hull::Corner& C2 : Afloat.Corners)
+		{
+			C2.At.z += static_cast<float>(Sea.HeightAt(All, ShipX + C2.At.x * std::cos(Head) + C2.At.y * std::sin(Head), ShipY + C2.At.x * std::sin(Head) - C2.At.y * std::cos(Head), 3.0));
+		}
+	}
 	FleetWake::Scene Marks = Told0.Marks;
 	std::map<std::string, Hull> Models;
 	std::vector<Stood> Standing;
 	if (bShip)
 	{
 		Standing.push_back({ &Her, ShipX, ShipY, 0.0, Head });
+		if (!Afloat.Index.empty()) { Standing.push_back({ &Afloat, ShipX, ShipY, 0.0, Head }); }
 	}
 	// Her big guns fired ("guns=ROW", a row of the recipe's muzzle table; "over=FILE,...", recipes laid over it): her turrets
 	// trained "aim" degrees off her bow and lifted "lift", one after another "ripple" seconds apart, "since" seconds before
@@ -596,6 +659,21 @@ int main(int Argc, char** Argv)
 			Her.Index = std::move(Order);
 		}
 	}
+	// A ship going down in one piece ("list", degrees, her starboard side down; "trim", her bow down; "sunk", metres).
+	if (bShip && (Ask.Of("list", 0.0) != 0.0 || Ask.Of("trim", 0.0) != 0.0 || Ask.Of("sunk", 0.0) != 0.0))
+	{
+		const double List = -Ask.Of("list", 0.0) * Deg, Trim = -Ask.Of("trim", 0.0) * Deg;
+		auto Turned = [](float& A, float& B, double By2) { const double A0 = A; A = static_cast<float>(A0 * std::cos(By2) - B * std::sin(By2)); B = static_cast<float>(A0 * std::sin(By2) + B * std::cos(By2)); };
+		for (Hull::Corner& C2 : Her.Corners)
+		{
+			for (float3* V : { &C2.At, &C2.Facing })
+			{
+				Turned(V->y, V->z, List);
+				Turned(V->x, V->z, Trim);
+			}
+			C2.At.z -= static_cast<float>(Ask.Of("sunk", 0.0));
+		}
+	}
 	for (const Moment::Ship& One : Told0.Ships)
 	{
 		const double Off = std::hypot(One.X - EyeX, One.Y - EyeY);
@@ -648,6 +726,18 @@ int main(int Argc, char** Argv)
 			F.Bright = 0.8;
 			Fires.push_back(F);
 		}
+	}
+	// ("firewide=": and one fire so many metres wide, "fireat" ahead of her middle and "fireabeam" to starboard)
+	if (bShip && Ask.Of("firewide", 0.0) > 0.0)
+	{
+		const double Ahead = Ask.Of("fireat", 0.0), Star = Ask.Of("fireabeam", 0.0);
+		FleetSea::Fire F;
+		F.X = ShipX + Ahead * std::cos(Head) + Star * std::sin(Head);
+		F.Y = ShipY + Ahead * std::sin(Head) - Star * std::cos(Head);
+		F.High = 16.0;
+		F.Ax = 0.5 * Ask.Of("firewide", 0.0);
+		F.Bright = std::min(0.8, 0.03 * Ask.Of("firewide", 0.0));
+		Fires.push_back(F);
 	}
 	std::sort(Fires.begin(), Fires.end(), [&](const FleetSea::Fire& A, const FleetSea::Fire& B) { return std::hypot(A.X - EyeX, A.Y - EyeY) < std::hypot(B.X - EyeX, B.Y - EyeY); });
 	Fires.resize(std::min<size_t>(Fires.size(), FleetSea::MostFires));
@@ -893,7 +983,7 @@ int main(int Argc, char** Argv)
 	// The lamps (the engine's: a paint's light is its colour over pi times the lamp; the shine is GGX with Schlick's share).
 	const float KeyIs = 7.0f * static_cast<float>(Clouds.Day.Sun), AboveIs = 0.72f * static_cast<float>(Clouds.Day.Above / Clouds.Day.Horizon);
 	const float3 Key(KeyIs * 1.06f, KeyIs * 0.97f, KeyIs * 0.80f); // (4,900 K, as the engine whitens it)
-	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft)
+	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft, float Sunlit = 1.0f)
 	{
 		const float Nl = std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
 		const float3 H = Chip::normalize(Sun + V);
@@ -901,11 +991,11 @@ int main(int Argc, char** Argv)
 		const float A = std::max(Roughness * Roughness, 0.002f), A2 = A * A, Dd = (Nh * Nh * (A2 - 1.0f) + 1.0f);
 		const float Dist = A2 / (3.14159f * Dd * Dd), G = 0.5f / std::max(Nl * (Nv * (1 - A) + A) + Nv * (Nl * (1 - A) + A), 1e-4f);
 		const float F0 = 0.08f * Specular, Fr = F0 + (std::min(50.0f * F0, 1.0f) - F0) * std::pow(1.0f - Vh, 5.0f); // (as the engine's F_Schlick has it)
-		const float Spec = Dist * G * Fr * Nl * (Specular > 0.0f ? 1.0f : 0.0f);
+		const float Spec = Dist * G * Fr * Nl * (Specular > 0.0f ? 1.0f : 0.0f) * Sunlit;
 		// (the sky's own light on a paint: 0.72 of the sky lamp, half the sky at its high colour, half between)
 		const float Up = 0.5f + 0.5f * N.z;
 		const float3 Dome(AboveIs * Soft * (0.55f * Hi.x + 0.45f * Sky.x) * Up, AboveIs * Soft * (0.55f * Hi.y + 0.45f * Sky.y) * Up, AboveIs * Soft * (0.55f * Hi.z + 0.45f * Sky.z) * Up);
-		const float K = Nl / 3.14159f ;
+		const float K = Nl / 3.14159f * Sunlit;
 		return float3(Base.x * (Key.x * K + Dome.x) + Spec * Key.x, Base.y * (Key.y * K + Dome.y) + Spec * Key.y, Base.z * (Key.z * K + Dome.z) + Spec * Key.z);
 	};
 
@@ -1039,9 +1129,100 @@ int main(int Argc, char** Argv)
 		White += static_cast<long long>(Whites * 1000.0);
 		Count += Seen;
 	});
-	// The ship, over the water she stands before (each point's own light; no shadow).
+	// The ship, over the water she stands before (each point's own light). "shadows=1": and the shadows of the ship asked for and
+	// of her men on them both, the sun's own view of them on a square of 4,096 points.
+	constexpr int SunSide = 4096;
+	struct SunsView
+	{
+		std::vector<float> Near;
+		float3 A, B;
+		float X0 = 0.0f, Y0 = 0.0f, Per = 1.0f;
+		bool bOn = false;
+	} Shade;
+	auto Placed0 = [&](const Stood& One, std::vector<Point>& Of)
+	{
+		const double Cx = std::cos(One.Way), Cy = std::sin(One.Way);
+		Of.resize(One.Of->Corners.size());
+		for (size_t I = 0; I < Of.size(); ++I)
+		{
+			const Hull::Corner& C2 = One.Of->Corners[I];
+			Of[I].At = float3(static_cast<float>(One.X - EyeX + C2.At.x * Cx + C2.At.y * Cy), static_cast<float>(One.Y - EyeY + C2.At.x * Cy - C2.At.y * Cx), C2.At.z + static_cast<float>(One.Z));
+		}
+	};
+	if (bShip && Ask.Of("shadows", 0.0) > 0.0)
+	{
+		Shade.A = Chip::normalize(float3(-Sun.y, Sun.x, 0.0f));
+		Shade.B = float3(Sun.y * Shade.A.z - Sun.z * Shade.A.y, Sun.z * Shade.A.x - Sun.x * Shade.A.z, Sun.x * Shade.A.y - Sun.y * Shade.A.x);
+		auto Along = [](const float3& P, const float3& Q) { return P.x * Q.x + P.y * Q.y + P.z * Q.z; };
+		std::vector<std::vector<Point>> All2(Afloat.Index.empty() ? 1 : 2);
+		float Lo[2] = { 1e9f, 1e9f }, Hi2[2] = { -1e9f, -1e9f };
+		for (size_t S = 0; S < All2.size(); ++S)
+		{
+			Placed0(Standing[S], All2[S]);
+			for (Point& P : All2[S])
+			{
+				P.X = Along(P.At, Shade.A);
+				P.Y = Along(P.At, Shade.B);
+				P.W = Along(P.At, Sun);
+				Lo[0] = std::min(Lo[0], P.X); Hi2[0] = std::max(Hi2[0], P.X);
+				Lo[1] = std::min(Lo[1], P.Y); Hi2[1] = std::max(Hi2[1], P.Y);
+			}
+		}
+		Shade.X0 = Lo[0];
+		Shade.Y0 = Lo[1];
+		Shade.Per = static_cast<float>(SunSide - 2) / std::max({ Hi2[0] - Lo[0], Hi2[1] - Lo[1], 1.0f });
+		Shade.Near.assign(static_cast<size_t>(SunSide) * SunSide, -1e9f);
+		Every(32, [&](int Band)
+		{
+			const int From = SunSide * Band / 32, To = SunSide * (Band + 1) / 32;
+			for (size_t S = 0; S < All2.size(); ++S)
+			{
+				const std::vector<uint32_t>& Index = Standing[S].Of->Index;
+				for (size_t K = 0; K + 2 < Index.size(); K += 3)
+				{
+					const Point &P = All2[S][Index[K]], &Q = All2[S][Index[K + 1]], &R = All2[S][Index[K + 2]];
+					const float Px = (P.X - Lo[0]) * Shade.Per, Py = (P.Y - Lo[1]) * Shade.Per, Qx = (Q.X - Lo[0]) * Shade.Per, Qy = (Q.Y - Lo[1]) * Shade.Per, Ox = (R.X - Lo[0]) * Shade.Per, Oy = (R.Y - Lo[1]) * Shade.Per;
+					const int Y0 = std::max(From, static_cast<int>(std::ceil(std::min({ Py, Qy, Oy }) - 0.5f))), Y1 = std::min(To - 1, static_cast<int>(std::floor(std::max({ Py, Qy, Oy }) - 0.5f)));
+					const float Area = (Qx - Px) * (Oy - Py) - (Ox - Px) * (Qy - Py);
+					if (Y0 > Y1 || std::fabs(Area) < 1e-9f) { continue; }
+					const int X0 = std::max(0, static_cast<int>(std::ceil(std::min({ Px, Qx, Ox }) - 0.5f))), X1 = std::min(SunSide - 1, static_cast<int>(std::floor(std::max({ Px, Qx, Ox }) - 0.5f)));
+					for (int Y = Y0; Y <= Y1; ++Y)
+					{
+						for (int X = X0; X <= X1; ++X)
+						{
+							const float Sx = static_cast<float>(X) + 0.5f, Sy = static_cast<float>(Y) + 0.5f;
+							const float Wa = ((Qx - Sx) * (Oy - Sy) - (Ox - Sx) * (Qy - Sy)) / Area, Wb = ((Ox - Sx) * (Py - Sy) - (Px - Sx) * (Oy - Sy)) / Area, Wd = 1.0f - Wa - Wb;
+							if (Wa < 0.0f || Wb < 0.0f || Wd < 0.0f) { continue; }
+							float& Held = Shade.Near[static_cast<size_t>(Y) * SunSide + X];
+							Held = std::max(Held, Wa * P.W + Wb * Q.W + Wd * R.W);
+						}
+					}
+				}
+			}
+		});
+		Shade.bOn = true;
+	}
+	auto Sunlit = [&](const float3& At, const float3& N)
+	{
+		if (!Shade.bOn) { return 1.0f; }
+		// (a little off the plate it lies on, so that a plate does not shade itself)
+		const float3 P = At + N * 0.05f;
+		const float X = (P.x * Shade.A.x + P.y * Shade.A.y + P.z * Shade.A.z - Shade.X0) * Shade.Per, Y = (P.x * Shade.B.x + P.y * Shade.B.y + P.z * Shade.B.z - Shade.Y0) * Shade.Per;
+		const float Deep = P.x * Sun.x + P.y * Sun.y + P.z * Sun.z + 0.06f;
+		float Lit2 = 0.0f;
+		for (int J = -1; J <= 1; ++J)
+		{
+			for (int I = -1; I <= 1; ++I)
+			{
+				const int Xi = static_cast<int>(X) + I, Yi = static_cast<int>(Y) + J;
+				Lit2 += Xi < 0 || Yi < 0 || Xi >= SunSide || Yi >= SunSide || Shade.Near[static_cast<size_t>(Yi) * SunSide + Xi] <= Deep ? 1.0f / 9.0f : 0.0f;
+			}
+		}
+		return Lit2;
+	};
 	for (const Stood& One : Standing)
 	{
+		const bool bShaded = &One - Standing.data() < (Afloat.Index.empty() ? 1 : 2);
 		const double Cx = std::cos(One.Way), Cy = std::sin(One.Way);
 		const Hull& Built = *One.Of;
 		std::vector<Point> Of(Built.Corners.size());
@@ -1068,7 +1249,7 @@ int main(int Argc, char** Argv)
 					V = Chip::normalize(V);
 					float3 N = Chip::normalize(A.Facing * Wa + B.Facing * Wb + D.Facing * Wd);
 					if (N.x * V.x + N.y * V.y + N.z * V.z < 0.0f) { N = N * -1.0f; }
-					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(A.Paint * Wa + B.Paint * Wb + D.Paint * Wd, N, V, 0.6f, 0.4f, 1.0f);
+					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(A.Paint * Wa + B.Paint * Wb + D.Paint * Wd, N, V, 0.6f, 0.4f, 1.0f, bShaded ? Sunlit(At, N) : 1.0f);
 				});
 			}
 		});
