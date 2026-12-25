@@ -96,8 +96,9 @@ namespace ShipSeaCore
 		}
 		return Shares > 0.0 ? std::min(Sum / Shares, 0.30) : 0.0;
 	}
-	/** How much of that is laid on her: more than the sum gives, since a film's light man would lift it too. */
-	inline constexpr double Strength = 1.6;
+	/** How much of that is laid on her: more than the sum gives, since a film's light man would lift it too, but never so much
+	 * that a low sun off the water washes out the paint it falls on. */
+	inline constexpr double Strength = 1.6, Fullest = 0.28;
 	/** What the open sea gives back by itself, as a share of the light that falls on it: blue-green and dim. */
 	inline constexpr double GlowShare[3] = { 0.020, 0.050, 0.062 };
 
@@ -119,7 +120,7 @@ namespace ShipSeaCore
 	 * lux) standing Up; and her deck's height. */
 	inline Four LightOf(const double (&Key)[3], double Up, const std::string& Name)
 	{
-		const double Share = Up > 0.0 ? Strength * ThrownShare(Up) / 3.14159265 : 0.0; // (none from a sun that is down)
+		const double Share = Up > 0.0 ? std::min(Strength * ThrownShare(Up), Fullest) / 3.14159265 : 0.0; // (none from a sun that is down)
 		return { static_cast<float>(Key[0] * Share), static_cast<float>(Key[1] * Share), static_cast<float>(Key[2] * Share), DeckOf(Name) };
 	}
 	/** "SeaGlow": the light a white face turned down at the open sea sends on; and half her beam. */
