@@ -261,8 +261,8 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
 /** The share of a turn's income that stays over beside a price spoken for, when a unit asked for later goes out before it: income is never the same to the coin. */
 const SPARE = 0.25;
 
-/** One unit that goes out before one asked for earlier, and the turns that one comes later for it. */
-export interface Gives { ahead: number; behind: number; turns: number }
+/** One unit that goes out before one asked for earlier, the turns that one comes later for it, and whether it was men it waited for longest. */
+export interface Gives { ahead: number; behind: number; turns: number; men: boolean }
 export interface Plan extends Laid { order: number[]; gives: Gives[] }
 
 /**
@@ -273,24 +273,32 @@ export interface Plan extends Laid { order: number[]; gives: Gives[] }
  * long order is made ready. (The second playtest of 25 December 2026: Greece's artillery was 230 short of what was kept
  * for the heavy tanks in March, and in every month until October, though paying for it in March moved nothing else.)
  * And one that has all it needs today goes before one that waits for men, though that one comes a little later for it.
- * (The same: Finland's heavy tanks waited a year for men, and tanks that had theirs stood three turns away all autumn.
- * At war the men there are today are gone tomorrow.) How much later: what yieldOf says, or half of what it waits still
- * where that is more, since a unit three years away is no reason to build nothing. No other promise is moved for it.
+ * (The same: Finland's heavy tanks waited a year for men, and tanks that had theirs stood three turns away all autumn.)
+ * How much later: what yieldOf says, or half of what it waits still where that is more, since a unit three years away is
+ * no reason to build nothing. No other promise is moved for it.
+ *
+ * At war the men there are today are gone tomorrow, for the armies draw them. So there a unit that can go out within LATE
+ * turns goes before any that cannot, whatever that one needs in men, as long as it takes neither its money nor its place.
+ * (Finland, February 1940: artillery's 15,000 men were kept eight months for the heavy tanks. The armies had them by
+ * September, and neither came.)
  */
 export function plan(g: Game, nat: string, aims: Aim[], money: number, gain: number, pool: Pool | null): Plan {
   let order = aims.map((_, i) => i), now = lay(g, nat, aims, order, money, gain, pool);
-  const gives: Gives[] = [];
+  const gives: Gives[] = [], war = g.nations[nat].atWar.length > 0, bare = aims.map((a) => ({ ...a, men: 0, road: { ...a.road, men: 0 } }));
   for (let i = 1; i < aims.length; i++) {
     const a = aims[i], first = a.first ?? 0;
     if (a.road.stuck || now.at[i] - first < 2) continue;
     const other = [i, ...order.filter((x) => x !== i)], then = lay(g, nat, aims, other, money, gain, pool), sooner = now.at[i] - then.at[i];
-    const moved = order.slice(0, order.indexOf(i)).flatMap((j) => (then.at[j] > now.at[j] ? [{ ahead: i, behind: j, turns: then.at[j] - now.at[j] }] : []));
-    const may = moved.every(({ behind: j, turns }) => {
+    const moved = order.slice(0, order.indexOf(i)).flatMap((j) => (then.at[j] > now.at[j] ? [{ ahead: i, behind: j, turns: then.at[j] - now.at[j], men: now.men[j] > first && now.men[j] >= now.else[j] }] : []));
+    // (What the order alone moves, with nobody short of men.)
+    const paid = war && moved.length ? [order, other].map((o) => lay(g, nat, bare, o, money, gain, null).at) : null;
+    const may = moved.every(({ behind: j, turns, men }) => {
       const b = aims[j];
+      if (paid && then.at[i] <= first + LATE && now.at[j] > first + LATE && paid[1][j] <= paid[0][j]) return true;
       if (then.at[j] >= MOST) return false;
-      return then.at[j] + b.turns <= (b.day ?? -1) || (now.men[j] > first && now.men[j] >= now.else[j] && then.at[i] <= first && turns <= Math.max(b.gives ?? 0, Math.floor((now.at[j] - first) / 2)));
+      return then.at[j] + b.turns <= (b.day ?? -1) || (men && then.at[i] <= first && turns <= Math.max(b.gives ?? 0, Math.floor((now.at[j] - first) / 2)));
     });
-    if (sooner <= moved.reduce((t, x) => t + x.turns, 0) || !may) continue;
+    if (sooner <= (paid ? 0 : moved.reduce((t, x) => t + x.turns, 0)) || !may) continue;
     order = other; now = then; gives.push(...moved);
   }
   return { ...now, order, gives };
@@ -429,7 +437,7 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
         // (A unit asked for earlier that waits for men lets this one go first.)
         const late = by!.gives.filter((x) => x.ahead === i && going[x.behind].w.order === undefined);
         for (const x of late) { const e = going[x.behind].w; e.gave = (e.gave ?? 0) + x.turns; }
-        if (late.length) did.push(firstWords(late.map((x) => ({ w: going[x.behind].w, turns: x.turns })), what));
+        if (late.length) did.push(`${manyOf(what) ? 'they go' : 'it goes'} before ${firstWords(late.map((x) => ({ w: going[x.behind].w, turns: x.turns, men: x.men })))}`);
         at = b.line ?? b.region;
         break;
       }
@@ -500,10 +508,10 @@ function stillHad(g: Game, nat: string, hands: WishHands, list: Wish[]): Wish[] 
   });
 }
 
-/** "it goes before your heavy tanks, which wait for men and come 2 turns later". */
-function firstWords(late: { w: Wish; turns: number }[], what: string): string {
+/** "your heavy tanks, which wait for men and come 2 turns later for it": the units one goes before. */
+export function firstWords(late: { w: Wish; turns: number; men: boolean }[]): string {
   const names = late.map(({ w }) => `your ${saidName(w.name)}`), many = late.length > 1 || manyOf(late[0].w.name), most = Math.max(...late.map((x) => x.turns));
-  return `${manyOf(what) ? 'they go' : 'it goes'} before ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}, which ${many ? 'wait' : 'waits'} for men and ${many ? 'come' : 'comes'} ${most === 1 ? 'a turn' : `${most} turns`} later for it`;
+  return `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}, which ${late.every((x) => x.men) ? `${many ? 'wait' : 'waits'} for men and ` : ''}${many ? 'come' : 'comes'} ${most >= MOST - LATE ? 'much' : most === 1 ? 'a turn' : `${most} turns`} later for it`;
 }
 
 function tell(g: Game, nat: string, x: { w: Wish; did: string; at: number }, what: string): void {

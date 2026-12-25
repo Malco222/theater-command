@@ -485,7 +485,7 @@ describe('who goes first (the second playtest of 25 December 2026)', () => {
     expect(alone).toBeGreaterThan(24);
     expect(p.order).toEqual([1, 0]);
     expect(p.at[1]).toBe(0);
-    expect(p.gives).toEqual([{ ahead: 1, behind: 0, turns: p.at[0] - alone }]);
+    expect(p.gives).toEqual([{ ahead: 1, behind: 0, turns: p.at[0] - alone, men: true }]);
     // Never by more than half of what that one still waits.
     expect(p.at[0] - alone).toBeLessThanOrEqual(alone / 2);
     expect(reckon([heavy, { ...tanks, men: 1.6 }], 200, 10, { have: 1.7, month: 0.093, short: 0, rate: 0 }).order).toEqual([0, 1]);
@@ -499,6 +499,36 @@ describe('who goes first (the second playtest of 25 December 2026)', () => {
     const far: Pool = { have: 1, month: 1 / 12, short: 0, rate: 0 };
     expect(reckon([heavy, { ...tanks, first: 0, road: { ...tanks.road, arms: 1 } }], 200, 10, far).order).toEqual([0, 1]);
   });
+
+  it('at war one that can go out within three turns goes before one that cannot, unless it takes its money or its place', () => {
+    // Finland, February 1940: 15,000 men in hand and a turn short of artillery's price, heavy tanks eight turns of research away. In eight months the armies had those men, and neither unit came.
+    const heavy = aim('Heavy tanks', 88, 2, { arms: 8 }, { day: 9, gives: 2 }), guns = aim('Artillery', 30.4, 1), pool: Pool = { have: 1.2, month: 0.12, short: 0, rate: 0 };
+    expect(reckon([heavy, guns], 25, 14, pool).at[0]).toBeLessThan(9);
+    expect(reckon([heavy, guns], 25, 14, pool).order).toEqual([0, 1]); // (in peace the men are still there in autumn)
+    g.nations.GRE.atWar = ['ITA'];
+    const p = reckon([heavy, guns], 25, 14, pool);
+    expect(p.order).toEqual([1, 0]);
+    expect(p.at[1]).toBe(1);
+    expect(p.gives).toEqual([{ ahead: 1, behind: 0, turns: p.at[0] - 8, men: false }]);
+    // Not where it takes the first one's money, nor where that one is as near, nor where it is as far itself.
+    expect(reckon([heavy, guns], 25, 9, pool).order).toEqual([0, 1]);
+    expect(reckon([{ ...heavy, road: { ...heavy.road, arms: 3 } }, guns], 100, 14, { ...pool, have: 2.1 }).order).toEqual([0, 1]);
+    expect(reckon([heavy, { ...guns, road: { ...guns.road, arms: 4 } }], 25, 14, pool).order).toEqual([0, 1]);
+  });
+
+  it('the card says beforehand which unit it goes before, and the press says the same', () => {
+    start('GRE');
+    press('elite:heavy');
+    const s = JSON.parse(text());
+    s.nations.GRE.atWar.push('ITA'); s.nations.ITA.atWar.push('GRE'); s.flags['mp:GRE'] = 1.2; s.nations.GRE.pp = 28;
+    TC().load(JSON.stringify(s)); TC().r2Ship(WITH);
+    const w = unit('corps:art').wish!;
+    expect(w.turns).toBeLessThanOrEqual(LATE);
+    const m = / It goes before your heavy tanks, which come (a turn|\d+ turns) later for it\.$/.exec(w.under)!;
+    expect(m, w.under).not.toBeNull();
+    expect(act(w.act).note).toMatch(new RegExp(` Your heavy tanks come ${m[1]} later for it: [A-Z][a-z]+ 19\\d\\d\\.$`));
+    expect(unit('elite:heavy').wish!.under).toMatch(/, now [A-Z][a-z]+ 19\d\d: your artillery comes first\./);
+  }, 60_000);
 
   it('at war the whole price lies ready while the men are three turns away, and none for men that never come', () => {
     // Japan, September 1943: all but 80 of the heavy tanks' 8,800 in hand, and the staff kept 1,271 of it.
