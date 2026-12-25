@@ -121,6 +121,8 @@ private:
 	/** What an order would do to the fighters in hand (the rows flyFirstOrders and flyOrderWords); empty: the button's own sentence stands. */
 	FString OrderSays(const FAirBattleState& S, const FString& Action) const;
 	mutable FSlateRect FirstWordAt = FSlateRect(0.0f, 0.0f, 0.0f, 0.0f);
+	/** (The plainer screen) Which page of his squadrons' cards the foot shows, where three rows cannot hold them all. */
+	mutable int32 CardPage = 0;
 	/** The top bar's name, clock and buttons. */
 	void PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
 	/** The line that wins the raid's countdown and how the raid stands, on a plate under the bar: its box. */
