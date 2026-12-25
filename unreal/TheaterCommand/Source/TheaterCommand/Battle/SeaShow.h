@@ -700,6 +700,8 @@ namespace SeaShow
 		Rescue,      // a ship picking up survivors: Key (the rescuer), At (her), Aim (where they are), Until (battle time it ends), Side
 		Surrender,   // a boat striking (sea:surrender): Key (the boat), At, What ("scuttled" or "captured"), Size (the piece she
 		             //   strikes to, -1 none), Aim (that piece's ship nearest her, where there is one), Text (the line), Side
+		GunLay,      // (SetGunLays) a light gun's crew on an aircraft and not firing, or waiting for one: Key (its stream), At (its
+		             //   muzzle), Aim (the aircraft)
 	};
 
 	struct Fx
@@ -909,6 +911,9 @@ namespace SeaShow
 		const std::vector<PlaneOut>& Planes() const { return OutPlanes; }
 		/** The ships' anti-aircraft guns' own count (ShipGuns: the cloud test reads it). */
 		const ShipGuns::Tally& Guns() const { return Gunners.Tallied(); }
+		/** The ships on whose models the scene turns the light guns: it is told whom each of those follows while it does not fire
+		 * (GunLay; ShipGuns::Gunnery::LaysOn). None by default, and nothing else changes with it. */
+		void SetGunLays(const std::vector<int>& Of) { Gunners.LaysOn = Of; }
 		/** Ships whose dodge is not yet judged (the cloud test: still under attack as the battle ends). */
 		int OpenDodges() const;
 		const std::vector<TorpOut>& Torpedoes() const { return OutTorps; }

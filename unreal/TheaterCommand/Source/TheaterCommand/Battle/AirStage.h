@@ -309,8 +309,26 @@ public:
 	 * Aim (world): InOutMuzzle, where ShipGuns' even rows have it, becomes the muzzle of a real gun on her model that looks that
 	 * way (its sockets "aa.1" and on; Battle/ShipGunPlaces says which, and it keeps it through the burst), where she lies this
 	 * frame, leaning, trimmed and on the swell. The gun's number there; 0, and the muzzle left as it was, for a ship drawn with
-	 * the code-built miniature, a model without light guns, or a ship going down, gone or out of sight. */
-	int32 LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle);
+	 * the code-built miniature, a model without light guns, or a ship going down, gone or out of sight. One of those that turn
+	 * (SetGunsTurn) follows Aim from here on: while its barrels are only coming onto it InOutAim becomes where they point, so
+	 * that the stream walks onto the plane, and OutHolds says true while they are too far off to fire at all. */
+	int32 LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds);
+	/** Its crew follows Aim without firing (the shows' GunLay; Muzzle where ShipGuns' rows have it): it is swung round and
+	 * lifted, where it is one of those that turn. */
+	void LightGunFollows(int32 Id, int32 Stream, double Now, const FVector& Aim, const FVector& Muzzle);
+	/**
+	 * "How about the machine gun fire from the ships" (the owner, 25 December 2026; Battle/ShipGunMounts, Battle/
+	 * AirStageGuns.cpp): the light guns nearest the eye on the finer ships' models turn and lift after the aircraft they fire
+	 * at, their shields and their crews' seats with them, and are swung home when there is nothing left to follow. Said after
+	 * SetFineShips and before the ships are laid; off, and on a ship without a measured file, they stand as built.
+	 */
+	void SetGunsTurn(bool bOn);
+	/** The ships whose guns may turn this frame (their numbers), for the show to tell whom those follow (SetGunLays). */
+	void GunsMayTurnOn(std::vector<int>& Out) const;
+	/** How ship Id's light gun N ("aa.N") stands this frame: Turn degrees round to her starboard from the way it was built and
+	 * Raise up from it, about Axis (metres fore of her middle and right of her keel) and its trunnions Trunnions (fore, right,
+	 * up). False for one that stands as built. For whoever serves it (Battle/ShipCrew). */
+	bool LightGunPose(int32 Id, int32 N, double& OutTurn, double& OutRaise, FVector2D& OutAxis, FVector& OutTrunnions) const;
 	/**
 	 * A gun of ship Id's model that trains (a boat's deck gun, a merchant's bow or stern gun: Mount, the model's
 	 * "turret.A" or "turret.Y"), laid as the show lays it: Bearing degrees off her bow (clockwise, 0 ahead, 180 astern),
@@ -399,6 +417,7 @@ private:
 		TArray<int32> Paints;
 		TArray<int32> Triangles;
 	};
+	struct FGunsTurn; // (SetGunsTurn; Battle/AirStageGuns.cpp) a ship's light guns as they are laid
 	struct FShip
 	{
 		FStageShip Given;
@@ -452,6 +471,7 @@ private:
 		bool bNearShown = true;
 		// Which of her model's light guns each of her mounts fires (LightGunAt), from her first round on.
 		TSharedPtr<ShipGunPlaces::Ship> LightGuns;
+		TSharedPtr<FGunsTurn> GunsTurn; // (SetGunsTurn) and those of them that turn; null: none is measured, or none may
 		bool bHidden = false; // out of the player's sight (SetShown)
 		// Her guns that train (TrainGun): each mount of her model (its "turret.A", a merchant's "turret.Y" too) and its
 		// barrel cut out of her hull's meshes and drawn on their own, the mount on her hull at its pivot and the barrel on the
@@ -585,6 +605,26 @@ private:
 	/** The side of her that stands high as she goes, or is going to: 1 her starboard, -1 her port. */
 	int32 HighSideOf(const FShip& Ship) const;
 	void DropCrews();
+	/** (SetGunsTurn; Battle/AirStageGuns.cpp.) Whether they turn, and the pieces they are drawn with, which go from gun to gun
+	 * as the eye does. */
+	bool bGunsTurn = false;
+	double GunsTurnedAt = -1.0, GunsChosenAt = -1.0; // the battle's clock, and the wall's
+	UPROPERTY()
+	TArray<TObjectPtr<UShipFineComponent>> GunPieces;
+	TArray<UShipFineComponent*> GunPiecesFree;
+	/** (LayFine.) A ship just laid: her measured guns, before her near form is asked for. */
+	void LayTurningGuns(FShip& Ship);
+	/** Her light guns' places on her model, read once. */
+	ShipGunPlaces::Ship& LightGunsOf(FShip& Ship) const;
+	/** (Advance.) Which guns may turn, and all that do moved on and laid on their ships. */
+	void TurnGuns(double Now);
+	/** Takes back the pieces a ship's guns are drawn with, and her hull is whole again. */
+	void FoldGuns(FShip& Ship);
+	/** Lets go of every piece there is. */
+	void DropGunPieces();
+	/** The gun of Ship's that Stream fires at Aim or (bFires false) follows it with: its muzzle in the world, where its rounds go,
+	 * and whether it holds its fire (LightGunAt). */
+	int32 PickLightGun(FShip& Ship, int32 Stream, double Now, bool bFires, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds);
 	/** M_ShipSteel, where the finer ships' steel is worn or scarred (SetFineShips); none by default. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> WornInk = nullptr;

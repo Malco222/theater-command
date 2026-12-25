@@ -1044,33 +1044,26 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	return true;
 }
 
-int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds)
 {
 	FShip* Ship = Ships.Find(Id);
+	OutHolds = false;
 	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
 	{
 		return 0;
 	}
-	if (!Ship->LightGuns.IsValid())
+	return PickLightGun(*Ship, Stream, Now, true, InOutAim, InOutMuzzle, OutHolds);
+}
+
+ShipGunPlaces::Ship& AAirStage::LightGunsOf(FShip& Ship) const
+{
+	if (!Ship.LightGuns.IsValid())
 	{
 		std::vector<ShipGunPlaces::Place> Guns;
-		StageParts::SocketsOf(Ship->File, &Guns);
-		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
+		StageParts::SocketsOf(Ship.File, &Guns);
+		Ship.LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
 	}
-	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
-	const FTransform Frame = Ship->Hull->GetComponentTransform();
-	const FVector Fit = Ship->Stretch * UnitsPerMetre;
-	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
-	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
-	if (Gun < 0)
-	{
-		return 0;
-	}
-	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
-	// (a mount's second stream a barrel's breadth beside the first)
-	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
-	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
-	return At.N;
+	return *Ship.LightGuns;
 }
 
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)
@@ -1349,6 +1342,7 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 		}
 	}
 	ShipMeshes.Reset();
+	DropGunPieces();
 	Ships.Reset();
 	if (Crews.IsValid())
 	{
@@ -2550,6 +2544,8 @@ void AAirStage::PartHull(FShip& Ship)
 		Ship.Guns.Reset();
 		if (Ship.FineHull)
 		{
+			FoldGuns(Ship);
+			Ship.GunsTurn.Reset();
 			Ship.FineHull->SetVisibility(false);
 			Ship.FineHull = nullptr;
 		}
@@ -3286,6 +3282,10 @@ void AAirStage::Advance(double Now)
 	{
 		ShowFine();
 	}
+	if (bGunsTurn)
+	{
+		TurnGuns(Now); // (after her form is chosen, which her pieces go by)
+	}
 	if (bFlags)
 	{
 		ShowFlags();
@@ -3356,6 +3356,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	}
 	FineParts.Reset();
 	DropCrews(); // (they stand on these: SetCrews after this)
+	SetGunsTurn(false); // (likewise)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -3553,6 +3554,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	if (Crews.IsValid())
 	{
 		LayCrew(Ship); // (before her near form is asked for)
+	}
+	if (bGunsTurn)
+	{
+		LayTurningGuns(Ship); // (likewise)
 	}
 	return true;
 }
@@ -3882,6 +3887,7 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		}
 	}
 	ShipMeshes.Reset();
+	DropGunPieces();
 	Ships.Reset();
 	if (Crews.IsValid())
 	{
