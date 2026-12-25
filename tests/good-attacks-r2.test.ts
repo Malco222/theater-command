@@ -5,7 +5,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
+import { roadTo } from '../src/campaign/aims';
 import { addCorps, atWar, computeSupply, hostileUnits } from '../src/campaign/game';
+import { goalOf } from '../src/campaign/goals';
 import { DEAR, DEAR_CORPS, SURE, SURE_LOW, attacksNow, readAgain, type GoodAttack } from '../src/campaign/goodattacks';
 import { armiesSeen, sightOf } from '../src/campaign/intel';
 import { followers, leftEmpty } from '../src/campaign/leftempty';
@@ -17,11 +19,11 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { attackOutlook, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { attacksRow, forgetOpened } from '../unreal/TheaterCommand/Rules/moves-attacks';
+import { attacksRow, forgetOpened, worth } from '../unreal/TheaterCommand/Rules/moves-attacks';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
-interface Row { title: string; lines: string[]; buttons: Button[] }
+interface Row { title: string; lines: string[]; tones?: string[]; buttons: Button[] }
 interface Page { headline: string; top: Button[]; sections: { heading: string; text: string; rows: Row[] }[] }
 interface Did { ok: boolean; note: string; view: { todo: { k: string; t: string; tip: string }[] } }
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
@@ -209,15 +211,33 @@ describe('the page MOVE THE ARMY', () => {
       const row = part.rows[i], key = `strike:${x.what === 'storm' ? 's' : 'a'}${x.at}`;
       expect(row.title).toMatch(/ {2}\u00B7 {2}(about \d+%|\d+ to \d+%)$/);
       expect(row.title.startsWith('Storm ')).toBe(x.what === 'storm');
-      expect(row.lines[0]).toContain(`${x.corps.length} corps`);
+      // (Above who goes, what is to be won there: only where there is something.)
+      const from = row.lines.findIndex((l) => l.startsWith(`${x.corps.length} corps`));
+      expect([from === 0 || from === 1, row.tones!.length]).toEqual([true, row.lines.length]);
       expect(row.buttons.map((b) => [b.label, b.act])).toEqual(x.what === 'storm' ? [['STORM IT', key], ['PICK UP THE ARMY', `goto:army:${x.from[0]}`]] : [['ATTACK', key], ['OPEN ITS CARD', `goto:attack:${x.from[0]}:${x.at}:${x.corps.join('.')}`]]);
       expect(row.lines.some((l) => /yours to call\.$/.test(l))).toBe(!x.sure);
       // What it costs if it is won, and what if it is not.
-      if (x.what === 'attack') expect(row.lines[1]).toMatch(/^Likely to cost you about [\d,]+ men if it is won, [\d,]+ if it is thrown back\.$/);
+      if (x.what === 'attack') expect(row.lines[from + 1]).toMatch(/^Likely to cost you about [\d,]+ men if it is won, [\d,]+ if it is thrown back\.$/);
     });
     const bill = Number(/Likely to cost you about ([\d,]+) men in all\./.exec(all(p)!.tip)![1].replace(/,/g, ''));
     expect(Math.abs(bill - sure.reduce((n, x) => n + (x.won ?? 0), 0))).toBeLessThan(60);
     expect(part.text).toContain('Armies you told to hold and corps you sent somewhere yourself are left out.');
+  });
+
+  it('says above who goes what is to be won there, and what he plays for there; nothing for plain ground', () => {
+    const g = open(SOV), list = attacksNow(g), rows = attacks(page())!.rows, row = (name: string): string[] => rows.find((r) => r.title.startsWith(name))!.lines;
+    const factories = g.regions.find((r) => r.name === 'Orel')!.fac;
+    expect(factories).toBe(1);
+    expect(row('Orel')[0]).toBe('To win back: a factory.');
+    // Berlin is what the long campaign asks for, and Uman the first province of the shortest way there.
+    expect(goalOf(g, 'SOV', 'long')!.hold).toContain('Berlin');
+    const way = roadTo(g, 'SOV', g.byName.Berlin)!;
+    expect(way.next.name).toBe('Uman');
+    expect(row('Uman')[0]).toBe(`The first of ${way.marches} marches on the road to Berlin, which your long campaign asks for.`);
+    expect(row('Vologda')[0]).toMatch(/^\d+ corps from /);
+    // A capital says whose it is.
+    expect(worth(g, g.byName.Helsinki.id)).toBe("To win: Finland's capital and a factory.");
+    expect(worth(g, g.byName.Berlin.id)).toMatch(/^To win: Germany's capital(,| and) .*\.$/);
   });
 
   it('names the biggest battle that could go either way, once, and opens its card with the row\'s own corps', () => {

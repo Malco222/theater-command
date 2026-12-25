@@ -301,7 +301,7 @@ const atFront = (x: Region, nat: string): boolean => x.ctrl === nat || x.units.s
  * marches off it lies (1: it is beside his front) and the province to take next on the way, the one of the nearest
  * with most of his divisions beside it. Null where no such road leads there today.
  */
-function roadTo(g: Game, nat: string, to: Region): { marches: number; next: Region } | null {
+export function roadTo(g: Game, nat: string, to: Region): { marches: number; next: Region } | null {
   if (!atWar(g, nat, to.ctrl)) return null;
   const seen = new Uint8Array(g.regions.length);
   let ring = [to.id];
