@@ -629,6 +629,23 @@ void ALandBattle::ShowGeneral()
 			G.Routes.push_back(std::move(R));
 		}
 	}
+	// The way his chief of staff means, while he points an opening out (release 2, `opening`; LandBattleOpening.cpp).
+	if (const LandOpening::Read* const Up = OpeningsShown() ? S.Opening.Up(S.Battle) : nullptr)
+	{
+		const LandCommand::Tag* const Unit = G.Clipboard.TagOf(Up->Unit);
+		const LandCommand::Tag* const Foe = G.Clipboard.TagOf(Up->Target);
+		if (Unit && Foe && FMath::Square(Foe->X - Unit->X) + FMath::Square(Foe->Y - Unit->Y) > 0.25)
+		{
+			FLandGeneralShown::Route R;
+			R.Block = Up->Unit;
+			R.bAttack = R.bOpening = true;
+			Along(R.Points, Unit->X, Unit->Y, Foe->X, Foe->Y, 0.6);
+			if (R.Points.size() >= 2)
+			{
+				G.Routes.push_back(std::move(R));
+			}
+		}
+	}
 	// His ground, while he stands his blocks on it; and the woods on and near it, where a block starts hidden.
 	if (G.Clipboard.Deploying())
 	{
@@ -2020,6 +2037,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 	{
 		// (N, release 2: to what is happening, or on to the next thing that does; LandBattleMoments.cpp)
 		NextMoment();
+	}
+	else if (Word == TEXT("opening") || Word == TEXT("opening:show"))
+	{
+		// (Y, release 2: the order his chief of staff points out, given; a press on his words: the view to the unit first)
+		AnswerOpening(Word == TEXT("opening:show"));
 	}
 	else if (Word == TEXT("next") || Word == TEXT("back"))
 	{

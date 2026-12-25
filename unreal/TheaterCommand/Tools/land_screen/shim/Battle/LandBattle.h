@@ -22,6 +22,8 @@ public:
 	bool ReplayShown() const { return bReplay; }
 	bool bMoments = false;
 	bool MomentsShown() const { return bMoments; }
+	bool bOpenings = false;
+	bool OpeningsShown() const { return bOpenings; }
 	void GeneralMapLook(double, double) { Done.push_back("maplook"); }
 	void GeneralPress(const FVector2D&, int32, bool, int32) { Done.push_back("press"); }
 	void GeneralMove(const FVector2D&, int32) {}

@@ -20,6 +20,7 @@
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
+#include "Battle/LandOpening.h"
 #include "Battle/LandPlay.h"
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
@@ -309,6 +310,10 @@ struct FLandBattleState
 	double QuietFor = 0.0;
 	/** His screen says ALL QUIET from this many real seconds of it on. */
 	static constexpr double QuietSaid = 1.5;
+	/** The opening his chief of staff points out (release 2, the rule row `opening`; LandOpening.h, LandBattleOpening.cpp), and
+	 * the last one the log has told of. */
+	LandOpening::Desk Opening;
+	int OpeningTold = 0;
 	LandReplay::Map PassMap;
 	int PassLaid = 0;
 	size_t PassViews = 0;

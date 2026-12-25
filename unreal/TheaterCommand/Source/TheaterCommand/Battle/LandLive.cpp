@@ -813,6 +813,13 @@ namespace
 		// know) and the pointer says it, LandOdds the words. Words only: no result changes. Off here; -TheaterLandRuleOdds
 		// turns it on for a run, -TheaterLandNoOdds off.)
 		{ TEXT("odds"), TEXT("Say what an attack would cost"), TEXT("With up to three units in hand, point at an enemy unit you have met, and the pointer says whether attacking it is in your favor, about even, costly or a bad trade, how many enemy units stand in your way and how many can fire on you there. It only counts enemies you have met. Off: the pointer says ATTACK. Words only: no result changes."), TEXT("TheaterLandNoOdds"), false, TEXT("TheaterLandRuleOdds") },
+		// (release 2, 25 December 2026, for the same words of Brian's: 2,000 battles fought in the cloud with orders given by a
+		// plain rule (the flank, two on one, only at good odds) were won LESS often than with none given, and those with the one
+		// or two orders thought through on copies of the battle more often. So the staff that thinks is his: the rules' thread
+		// does it in its spare time (TC.landCounsel, src/battle/land/counsel.ts: only what his side knows), LandOpening has the
+		// words, LandBattleOpening.cpp the scene's part. He gives the order or lets it go; until he does the battle is the one
+		// fought without it. Off here; -TheaterLandRuleOpening turns it on for a run, -TheaterLandNoOpening off.)
+		{ TEXT("opening"), TEXT("Your chief of staff points out an opening"), TEXT("Now and then your chief of staff sees an attack that promises much: a sign at the top says which unit to send at which enemy and why, and an arrow on the ground shows the way. Press Y to give the order, press the words to see the unit first, or let it pass. He only counts enemies you have met, and gives no order himself. Off: no such signs."), TEXT("TheaterLandNoOpening"), false, TEXT("TheaterLandRuleOpening") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
@@ -1115,6 +1122,16 @@ void FLandLive::Outlook(const FString& ArgumentsJson)
 	if (Wake) Wake->Trigger();
 }
 
+void FLandLive::Think(bool bOn)
+{
+	bThink.store(bOn);
+}
+
+bool FLandLive::TakeOpening(std::string& OutNote)
+{
+	return Openings.Dequeue(OutNote);
+}
+
 void FLandLive::Place(int32 Id, double X, double Y, double Face)
 {
 	Requests.Enqueue({ TEXT("place"), TEXT("landPlace"), FString::Printf(TEXT("[%d,%.2f,%.2f,%.4f]"), Id, X, Y, Face), FString::FromInt(Id) });
@@ -1265,6 +1282,11 @@ uint32 FLandLive::Run()
 	int32 Scout = 0;
 	double Seen = 0.0;
 	bool bScoutDone = false;
+	// (the chief of staff, release 2 `opening`: his last word, whether he has more to think about at once, whether he may be
+	// asked, the battle time he last was at, and until when he rests)
+	std::string Counsel;
+	bool bThinking = false, bCounsel = true;
+	double CounselAt = -1.0, RestTo = 0.0;
 	const double HeaderAt = FPlatformTime::Seconds();
 	while (!bStopping.load())
 	{
@@ -1407,6 +1429,33 @@ uint32 FLandLive::Run()
 			// (there, or no further to be had: the men stand again in the next piece asked for)
 			if (bUnseen && (T >= Pass - 0.05 || T <= Now || bLast || bAsk)) PassT.store(-1.0);
 			bDidSomething = true;
+		}
+		// (release 2, `opening`: nothing to fight and nothing asked: the chief of staff thinks on, sixty steps of a copy at a
+		// time, so that an order or the next step waits no longer than that, and rests half as long as each piece took, for the
+		// Mac has no fan; with nothing more to think about he is asked again once the battle has gone on)
+		if (!bDidSomething && bMayFight && Out == 0 && bCounsel && bThink.load() && FPlatformTime::Seconds() >= RestTo && (bThinking || FMath::Abs(FoughtT.load() - CounselAt) >= 0.5))
+		{
+			FString Word;
+			const double Began = FPlatformTime::Seconds();
+			CounselAt = FoughtT.load();
+			CallFrom.store(Began);
+			const bool bAnswered = Host->Call(TEXT("landCounsel"), TEXT("[60]"), Word, Error);
+			CallFrom.store(0.0);
+			if (!bAnswered)
+			{
+				// (the battle itself is as it was: it goes on without him)
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): TC.landCounsel failed at %.1f s, and is not asked again: %s"), CounselAt, *Error);
+				bCounsel = false;
+			}
+			bThinking = bAnswered && Word.Contains(TEXT("\"busy\":true"));
+			RestTo = FPlatformTime::Seconds() + 0.5 * (FPlatformTime::Seconds() - Began);
+			const FTCHARToUTF8 Narrow(*FieldText(Word, TEXT("note")));
+			const std::string Said(Narrow.Get(), static_cast<size_t>(Narrow.Length()));
+			if (Said != Counsel)
+			{
+				Counsel = Said;
+				Openings.Enqueue(Said);
+			}
 		}
 		if (!bDidSomething && Wake)
 		{

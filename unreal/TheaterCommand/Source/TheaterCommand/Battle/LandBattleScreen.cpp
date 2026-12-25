@@ -577,12 +577,34 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	const double MomentCapW = WideOf(TEXT("N"), TopCapFace) + 11.0, MomentDoesW = WideOf(MomentDoes, MomentFace);
 	const double MomentW = MomentWords.IsEmpty() ? 0.0 : 14.0 + WideOf(MomentWords, MomentFace) + 18.0 + MomentDoesW + 8.0 + MomentCapW + 10.0;
 	const FSlateRect MomentBox(static_cast<float>((Size.X - MomentW) * 0.5), 76.0f, static_cast<float>((Size.X + MomentW) * 0.5), 104.0f);
+	// (an opening his chief of staff points out, with its key Y; release 2, `opening`: its own plate under that one's place,
+	// where it stays whether that one is up or not, so that it never moves from under his pointer)
+	const LandOpening::Read* const Opening = bGeneral && !bAway && Scene->OpeningsShown() ? S.Opening.Up(S.Battle) : nullptr;
+	const FSlateFontInfo OpeningWhyFace = Serif(TEXT("Regular"), 13.0f), OpeningTagFace = Typed(9.0f, true, 120);
+	const FString OpeningTag = TEXT("CHIEF OF STAFF"), OpeningDoes = TEXT("DO IT");
+	FString OpeningWords, OpeningWhy;
+	if (Opening)
+	{
+		const LandFeed::Block* const Unit = S.Rec.BlockOf(Opening->Unit);
+		const LandFeed::Block* const Target = S.Rec.BlockOf(Opening->Target);
+		const LandFeed::Block* const By = S.Rec.BlockOf(Opening->By);
+		if (Unit && Target)
+		{
+			OpeningWords = Wide(LandOpening::Order(Unit->Short, Target->Short));
+			OpeningWhy = Wide(LandOpening::Reason(*Opening, By ? By->Short : std::string()));
+		}
+	}
+	const double OpeningCapW = WideOf(TEXT("Y"), TopCapFace) + 11.0, OpeningDoesW = WideOf(OpeningDoes, MomentFace);
+	const double OpeningKeyW = 12.0 + OpeningDoesW + 8.0 + OpeningCapW + 12.0;
+	const double OpeningW = OpeningWords.IsEmpty() ? 0.0 : 14.0 + FMath::Max(FMath::Max(WideOf(OpeningWords, MomentFace), WideOf(OpeningWhy, OpeningWhyFace)), WideOf(OpeningTag, OpeningTagFace)) + 14.0 + OpeningKeyW;
+	constexpr double OpeningTop = 110.0, OpeningH = 64.0;
+	const FSlateRect OpeningBox(static_cast<float>((Size.X - OpeningW) * 0.5), static_cast<float>(OpeningTop), static_cast<float>((Size.X + OpeningW) * 0.5), static_cast<float>(OpeningTop + OpeningH));
 	// (the dispatches' width: half the screen; beside the plate no wider than leaves the widest of its lines clear, whether
 	// one is up or not, so that they never wrap anew as it comes and goes)
 	// (once an army has broken the same middle is the pursuit's line's, whatever the rows: on the Mac of 25 December its line
 	// was written over the messages)
 	const bool bBroken = S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After > 0 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
-	const bool bMiddle = bMoments || bBroken;
+	const bool bMiddle = bMoments || bBroken || (bGeneral && Scene->OpeningsShown());
 	const double NewsHalf = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
 	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - 285.0 - 42.0, 240.0, NewsHalf) : NewsHalf;
 	// (a message's lines; one that would be cut short for want of lines beside the middle says so with three points)
@@ -664,6 +686,10 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			if (MomentW > 0.0)
 			{
 				NewsBoxes.Add(MomentBox);
+			}
+			if (OpeningW > 0.0)
+			{
+				NewsBoxes.Add(OpeningBox);
 			}
 			if (bRunning)
 			{
@@ -905,6 +931,27 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		Fill(CapX + 1.0, MomentBox.Top + 6.0, MomentCapW - 2.0, 16.0, Leather, 11);
 		Write(TEXT("N"), CapX + 5.5, MomentBox.Top + 5.0, TopCapFace, Ink, 12);
 		Buttons.Add({ MomentBox, TEXT("general:moment") });
+	}
+
+	// ---- An opening his chief of staff points out (release 2, `opening`): the order, why, and the key that gives it; a line
+	// along its foot runs out with its time. A press on the words shows him the unit first. ----
+	if (OpeningW > 0.0)
+	{
+		const double KeyX = OpeningBox.Right - OpeningKeyW, CapX = OpeningBox.Right - 12.0 - OpeningCapW, CapY = OpeningTop + 23.0;
+		Fill(OpeningBox.Left, OpeningTop, OpeningW, OpeningH, BrightBrass, 8);
+		Fill(OpeningBox.Left + 1.0, OpeningTop + 1.0, OpeningW - 2.0, OpeningH - 2.0, Leather, 9);
+		Fill(KeyX, OpeningTop + 1.0, OpeningKeyW - 1.0, OpeningH - 2.0, Brass * FLinearColor(1.0f, 1.0f, 1.0f, 0.22f), 10);
+		Write(OpeningTag, OpeningBox.Left + 14.0, OpeningTop + 5.0, OpeningTagFace, Brass, 10);
+		Write(OpeningWords, OpeningBox.Left + 14.0, OpeningTop + 19.0, MomentFace, Cream, 10);
+		Write(OpeningWhy, OpeningBox.Left + 14.0, OpeningTop + 38.0, OpeningWhyFace, Paper, 10);
+		Write(OpeningDoes, KeyX + 12.0, CapY, MomentFace, BrightBrass, 11);
+		Fill(CapX, CapY, OpeningCapW, 18.0, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), 11);
+		Fill(CapX + 1.0, CapY + 1.0, OpeningCapW - 2.0, 16.0, Leather, 12);
+		Write(TEXT("Y"), CapX + 5.5, CapY, TopCapFace, Cream, 13);
+		// (never narrower than a pixel: a box of no width is no box)
+		Fill(OpeningBox.Left + 1.0, OpeningTop + OpeningH - 3.0, FMath::Max(1.0, (OpeningW - 2.0) * S.Opening.Left(S.Battle)), 2.0, BrightBrass, 12);
+		Buttons.Add({ FSlateRect(static_cast<float>(KeyX), OpeningBox.Top, OpeningBox.Right, OpeningBox.Bottom), TEXT("general:opening") });
+		Buttons.Add({ FSlateRect(OpeningBox.Left, OpeningBox.Top, static_cast<float>(KeyX), OpeningBox.Bottom), TEXT("general:opening:show") });
 	}
 
 	// ---- A short note in the middle (the shot held, the camera let go). ----
@@ -2098,9 +2145,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// bright once it has landed. ----
 	for (const FLandGeneralShown::Route& R : G.Routes)
 	{
-		const bool bAir = R.Says == LandCommand::Chip::Radio;
-		const FLinearColor Ink = R.bBack ? Muted : bAir ? Brass * FLinearColor(1.0f, 1.0f, 1.0f, 0.5f) : R.bChosen ? BrightBrass : Brass * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f);
-		const float Thick = R.bChosen ? 2.5f : 1.5f;
+		// (no order yet, the way his chief of staff means, release 2 `opening`: dashed as one on the air, and bright, so that
+		// it is seen at once)
+		const bool bAir = R.bOpening || R.Says == LandCommand::Chip::Radio;
+		const FLinearColor Ink = R.bBack ? Muted : R.bOpening ? BrightBrass : bAir ? Brass * FLinearColor(1.0f, 1.0f, 1.0f, 0.5f) : R.bChosen ? BrightBrass : Brass * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f);
+		const float Thick = R.bOpening ? 3.0f : R.bChosen ? 2.5f : 1.5f;
 		TArray<FVector2D> Points;
 		for (const std::pair<double, double>& P : R.Points)
 		{
@@ -4837,6 +4886,15 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 			if (!Event.IsRepeat())
 			{
 				Scene->GeneralDo(TEXT("moment"));
+			}
+			return FReply::Handled();
+		}
+		// (Y, release 2 `opening`: yes to the order his chief of staff points out; with none up it is nobody's key)
+		if (Key == EKeys::Y && Scene->OpeningsShown())
+		{
+			if (!Event.IsRepeat())
+			{
+				Scene->GeneralDo(TEXT("opening"));
 			}
 			return FReply::Handled();
 		}

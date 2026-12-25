@@ -1565,14 +1565,14 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 	if (Step.Verb == TEXT("land-wait"))
 	{
 		const bool bReal = Low.EndsWith(TEXT("s")) && Low.LeftChop(1).IsNumeric();
-		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
+		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || Low == TEXT("opening") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
 		{
 			LandWait = Low;
 		}
 		else
 		{
 			bMissing = true;
-			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, broken or card");
+			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, opening, broken or card");
 		}
 		return;
 	}
@@ -1894,6 +1894,12 @@ bool FStepPlayer::LandWaiting() const
 		// and takes a press, which it does not in its first half second)
 		const bool bShown = S->Rec.After != 0 && S->Battle >= S->Rec.AfterAt - 1e-6;
 		return !S->bCard && !(S->AfterUp > 0.5 || (bShown && S->Rec.After == 2));
+	}
+	if (LandWait == TEXT("opening"))
+	{
+		// (release 2, `opening`: his chief of staff's sign is up; it comes when he has thought one through, so at no set time.
+		// Once an army has broken there is none to come)
+		return !S->bCard && S->Rec.After == 0 && !(Battle->OpeningsShown() && S->Opening.Up(S->Battle));
 	}
 	if (LandWait.EndsWith(TEXT("s")))
 	{

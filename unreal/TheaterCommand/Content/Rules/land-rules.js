@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of e880f3636 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 549437314 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2646,11 +2646,11 @@
   function tanksForTanks(b, side, u, partner, foes) {
     if (!TANKWISE.pin.on || u.kind !== "arm" || u.team) return null;
     const mine = b.units.filter((q) => q.side === side && ok2(q) && q !== u);
-    const free = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
-    if (!free.length) return null;
+    const free2 = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
+    if (!free2.length) return null;
     const foot = partner ? [partner] : mine.filter((q) => ofLine2(q) && LAND.pierce.foot.includes(q.kind));
     const shy = (f) => foot.some((q) => b.pierceShare(q, f, reachOf(q)) < LAND.pierce.shy);
-    const need2 = free.filter(shy);
+    const need2 = free2.filter(shy);
     if (!need2.length) return null;
     return need2.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, need2[0]);
   }
@@ -2950,8 +2950,8 @@
   function teamUp(b, side, u, foes) {
     if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
-    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    const free2 = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
+    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free2(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
     const dir = side === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
     if (b.teamsRule && ownArm(u)) {
@@ -4359,9 +4359,9 @@
      * along the line before across it; 'whim' (0 to 1, by the man and the place) keeps them from filling it like a rank.
      */
     share(id, men, open, whim) {
-      const out = /* @__PURE__ */ new Map(), free = [];
+      const out = /* @__PURE__ */ new Map(), free2 = [];
       this.slots.forEach((s, i) => {
-        if (!this.has[i] && open(s)) free.push(i);
+        if (!this.has[i] && open(s)) free2.push(i);
       });
       const take = (who, i) => {
         out.set(who, i);
@@ -4379,7 +4379,7 @@
       for (const g of men) {
         if (g.as !== "gun") continue;
         let best = -1, bc = Infinity;
-        for (const i of free) {
+        for (const i of free2) {
           if (this.has[i]) continue;
           const c = cost(g, i, "gun");
           if (c < bc && beside(i, g.by.length)) {
@@ -4393,7 +4393,7 @@
         g.by.forEach((w, k) => take(w, by2[k]));
       }
       const pairs2 = [];
-      for (const g of men) if (!out.has(g.who)) for (const i of free) {
+      for (const g of men) if (!out.has(g.who)) for (const i of free2) {
         if (this.has[i]) continue;
         const c = cost(g, i, g.as) + WHIM * whim(g.who, i);
         if (c < Infinity) pairs2.push([c, g, i]);
@@ -7512,13 +7512,13 @@
         const q = [x, y];
         return this.leash(sq, q, more) === q;
       };
-      const free = (m) => this.stands(sq, m) && m.esc === void 0 && !m.astray && !m.pr && !m.aid && !m.scout && m.role === "rifle" && !CARRIED.has(m.pose);
+      const free2 = (m) => this.stands(sq, m) && m.esc === void 0 && !m.astray && !m.pr && !m.aid && !m.scout && m.role === "rifle" && !CARRIED.has(m.pose);
       for (const [v, k] of tanks) {
         const list = this.escorts.get(k) ?? [];
         if (list.length < E.men) {
           const [bx, by2] = fwd(v.face), back = [v.x - bx * E.gap, v.y - by2 * E.gap];
           const ways = sq.speed > E.moving ? [fwd(u.face), fwd(sq.heading)] : [fwd(u.face)], near = within(back[0], back[1], -4);
-          const cand = sq.men.filter((m) => near && free(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach && ways.every(([x, y]) => (back[0] - m.x) * x + (back[1] - m.y) * y > -E.gap)).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
+          const cand = sq.men.filter((m) => near && free2(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach && ways.every(([x, y]) => (back[0] - m.x) * x + (back[1] - m.y) * y > -E.gap)).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
           for (const m of cand.slice(0, E.men - list.length)) {
             m.esc = k;
             list.push(m);
@@ -8167,11 +8167,11 @@
       }
       const carries = sq.carries ?? (sq.carries = []);
       if (sq.lying?.length && fighting(u) && sq.down && sq.boarding === void 0) {
-        const free = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
-        for (let i = 0; i + 1 < free.length && sq.lying.length; i += 2) {
+        const free2 = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
+        for (let i = 0; i + 1 < free2.length && sq.lying.length; i += 2) {
           const man = sq.lying.shift(), [ax, ay] = b.aidOf(u);
           const by2 = this.litterWay([man.x, man.y], [clamp2(ax, 3, f.w - 3), clamp2(ay, 3, f.h - 3)]), to = by2[by2.length - 1];
-          const c = { man, front: free[i], rear: free[i + 1], stage: "fetch", from: [man.x, man.y], to, way: bearing2(man.x, man.y, by2[0][0], by2[0][1]), t0: t, t1: t, by: by2, on: [[], []] };
+          const c = { man, front: free2[i], rear: free2[i + 1], stage: "fetch", from: [man.x, man.y], to, way: bearing2(man.x, man.y, by2[0][0], by2[0][1]), t0: t, t1: t, by: by2, on: [[], []] };
           for (const m of [c.front, c.rear]) {
             m.job = c;
             m.aim = void 0;
@@ -9463,7 +9463,7 @@
      */
     clear(room, sq, m, p) {
       const hulls = !!this.houses && this.clearsHulls(sq, m);
-      const free = (x, y) => {
+      const free2 = (x, y) => {
         if (hulls && this.inHull(x, y)) return false;
         const cx = Math.floor(x / SPACE.cell), cy = Math.floor(y / SPACE.cell);
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
@@ -9472,13 +9472,13 @@
         }
         return true;
       };
-      if (free(p[0], p[1])) return p;
+      if (free2(p[0], p[1])) return p;
       const a0 = roll(this.seed, sq.u.id, m.n, 53) * 2 * Math.PI;
       for (let r = 0.8; r <= 4.01; r += 0.8) {
         const n = Math.max(8, Math.round(r * 6));
         for (let i = 0; i < n; i++) {
           const a = a0 + i * 2 * Math.PI / n, x = p[0] + Math.sin(a) * r, y = p[1] + Math.cos(a) * r;
-          if (free(x, y)) {
+          if (free2(x, y)) {
             const q = [x, y];
             if (this.leash(sq, q, -4) === q) return q;
           }
@@ -17096,6 +17096,22 @@
     known(u) {
       return !this.fog || this.ticket[u.side].human || this.seen.has(u.corps) || !!u.found || this.over !== null;
     }
+    /**
+     * For a copy of the battle alone (ahead.ts), on which one side's staff thinks something through (counsel.ts): what it
+     * does not know leaves the copy. The other side's blocks it has not met or that lie hidden, those still coming up that
+     * it has not been told of, and where the other army will break: that is read as its bar is shown to it (shownLevel).
+     */
+    asKnownTo(me) {
+      const he = me === "att" ? "def" : "att", k = this.ticket.reckoning.spread;
+      this.units = this.units.filter((u) => u.side === me || !live2(u) || !u.hid && this.known(u));
+      this.coming = this.coming.filter((c) => c.u.side === me || this.known(c.u));
+      if (this.led) this.led.draw[he] = 1;
+      if (k) this.ticket = { ...this.ticket, reckoning: { ...this.ticket.reckoning, spread: { ...k, W: { ...k.W, [he]: this.shownLevel(he) } } } };
+    }
+    /** For a copy of the battle alone (counsel.ts): other dice from here on, so that what comes of an order is no one throw's luck. */
+    rollAnew(seed) {
+      this.rng = new Rng(seed);
+    }
     /** A block's name in a dispatch: the side nobody plays carries its country, so it never reads like the player's own (ruling 226(7)). */
     named(u) {
       return this.ticket[u.side].human ? u.name : `${this.ticket[u.side].adj} ${u.name}`;
@@ -21393,90 +21409,6 @@
     }
   }
 
-  // ../../src/battle/land/formation.ts
-  var FORMATIONS = ["line", "two", "wedge", "column"];
-  var ROW = 110;
-  var STEP3 = 60;
-  var widthOf = (us) => us.reduce((a, u) => a + u.w, 0) + GAP * Math.max(0, us.length - 1);
-  var byX = (a, b) => a.x - b.x || a.id - b.id;
-  function wrap2(us, wide) {
-    const rows = [];
-    for (const u of us) {
-      const r = rows[rows.length - 1];
-      if (r && widthOf([...r, u]) <= wide) r.push(u);
-      else rows.push([u]);
-    }
-    return rows;
-  }
-  function drawnUp(kind, blocks, dir, room) {
-    if (!blocks.length) return [];
-    const wide = room[2] - room[0] - 0.1, deep = room[3] - room[1] - 0.1;
-    const ahead2 = (a, b) => dir * (b.y - a.y) || byX(a, b);
-    let front = blocks.filter((u) => !u.rear).sort(byX), rear = blocks.filter((u) => u.rear).sort(byX);
-    if (!front.length) {
-      front = rear;
-      rear = [];
-    }
-    const maxD = Math.max(...blocks.map((u) => u.d)), close = maxD + LAND.placeClear + 1;
-    const rows = [];
-    let pitch = ROW;
-    if (kind === "column") {
-      const file = [...[...front].sort(ahead2), ...[...rear].sort(ahead2)];
-      pitch = maxD + GAP;
-      const perFile = Math.max(1, Math.floor((deep - maxD) / pitch) + 1), files = Math.ceil(file.length / perFile);
-      for (let k = 0; k < file.length; k += files) rows.push({ us: file.slice(k, k + files).sort(byX), back: 0 });
-    } else {
-      if (kind === "wedge" && widthOf(front) <= wide && front.length >= 3) {
-        const mid = Math.floor((front.length - 1) / 2);
-        rows.push({ us: front, back: 0, steps: front.map((_, i) => Math.abs(i - mid)) });
-      } else if (kind === "two" && front.length >= 2) {
-        const order = [...front].sort(ahead2), n = Math.ceil(front.length / 2);
-        for (const r of wrap2(order.slice(0, n).sort(byX), wide)) rows.push({ us: r, back: 0 });
-        for (const r of wrap2(order.slice(n).sort(byX), wide)) rows.push({ us: r, back: 0 });
-      } else {
-        for (const r of wrap2(front, wide)) rows.push({ us: r, back: 0 });
-      }
-      for (const r of wrap2(rear, wide)) rows.push({ us: r, back: 0 });
-    }
-    const wedge = rows.find((r) => r.steps), most = wedge ? Math.max(...wedge.steps) : 0;
-    let step = most > 0 ? STEP3 : 0;
-    const need2 = () => maxD + most * step + pitch * (rows.length - 1);
-    if (need2() > deep && most > 0) step = Math.max(0, (deep - maxD - pitch * (rows.length - 1)) / most);
-    if (need2() > deep && rows.length > 1) pitch = (deep - maxD - most * step) / (rows.length - 1);
-    if (need2() > deep + 1e-6 || rows.length > 1 && pitch < close) return null;
-    const slots = [];
-    let back = 0;
-    for (const r of rows) {
-      let x = -widthOf(r.us) / 2;
-      r.us.forEach((u, i) => {
-        slots.push({ id: u.id, x: x + u.w / 2, y: -dir * (back + (r.steps ? r.steps[i] * step : 0)) });
-        x += u.w + GAP;
-      });
-      back += pitch + (r.steps ? most * step : 0);
-    }
-    const size = new Map(blocks.map((u) => [u.id, u]));
-    const box = () => [
-      Math.min(...slots.map((s) => s.x - size.get(s.id).w / 2)),
-      Math.min(...slots.map((s) => s.y - size.get(s.id).d / 2)),
-      Math.max(...slots.map((s) => s.x + size.get(s.id).w / 2)),
-      Math.max(...slots.map((s) => s.y + size.get(s.id).d / 2))
-    ];
-    const cx = blocks.reduce((a, u) => a + u.x, 0) / blocks.length, cy = blocks.reduce((a, u) => a + u.y, 0) / blocks.length;
-    const b0 = box(), mx = (b0[0] + b0[2]) / 2, my = (b0[1] + b0[3]) / 2;
-    for (const s of slots) {
-      s.x += cx - mx;
-      s.y += cy - my;
-    }
-    const b1 = box(), E = 0.02;
-    const sx = b1[0] < room[0] + E ? room[0] + E - b1[0] : b1[2] > room[2] - E ? room[2] - E - b1[2] : 0;
-    const sy = b1[1] < room[1] + E ? room[1] + E - b1[1] : b1[3] > room[3] - E ? room[3] - E - b1[3] : 0;
-    for (const s of slots) {
-      s.x = Math.round((s.x + sx) * 100) / 100;
-      s.y = Math.round((s.y + sy) * 100) / 100;
-    }
-    return slots;
-  }
-
   // ../../src/battle/land/outlook.ts
   var OUTLOOK = {
     /** Where an attacker stands and fights, as a share of his reach (sim.ts closeTo). */
@@ -21572,6 +21504,263 @@
     const log = R.base + R.ratio * raw * Math.exp(-way / R.fade) + R.many * Math.log(us.length) + R.far * Math.min(way, R.farthest) / 1e3 + R.ahead * Math.min(ahead2, 3);
     const word = log >= W.good ? "good" : log >= W.even ? "even" : log >= W.costly ? "costly" : "dear";
     return { word, price: Math.round(Math.exp(-log) * 10) / 10, near: r.near, ahead: ahead2 };
+  }
+
+  // ../../src/battle/land/counsel.ts
+  var COUNSEL = {
+    /** Battle seconds: the first look, from one look's start to the next, and how long an opening is offered. */
+    from: 20,
+    every: 30,
+    offered: 15,
+    /** An opening found later than this after its look began is let go: the field has moved on. */
+    stale: 12,
+    /** In the thinking the order goes this long after the look (he has to read it), and is fought out for `ahead` in all. */
+    late: 12,
+    ahead: 60,
+    /** The likely orders tried, the nearest first; an enemy that is already on another of his blocks counts as `shared` metres nearer. */
+    tries: 6,
+    reach: 1300,
+    shared: 400,
+    /** Those that did best go again with other dice, this many of them; the first round has one set of dice, the second two
+     * more. (Four of them won no more battles, 74 of the same 120, for half as much work again.) */
+    again: 2,
+    dice: 3,
+    /** Only an attack his pointer would call one of these is thought through: the staff does not send him where his own screen says it is a bad trade. */
+    words: ["good", "even"],
+    /** The least that must be won for it to be told: his lead in how near the armies are to breaking, on average. */
+    least: 0.02,
+    /** Nothing within this of a known enemy: nobody to send. */
+    near: 900,
+    /** What an end counts for, either way, against a lead of 0 to 1.2 while both still stand. */
+    end: 1.5,
+    most: 1.2
+  };
+  var stands = (u) => u.state === "steady" || u.state === "wavering";
+  var foesOf = (b, me) => b.units.filter((e) => e.side !== me && stands(e) && !e.hid && b.known(e) && !b.ring(e));
+  var free = (b, me) => b.units.filter((u) => u.side === me && stands(u) && u.kind !== "art" && u.kind !== "fort" && !u.team && !(u.taken && (u.order || u.orderAt !== void 0)));
+  var Counsel = class {
+    constructor(me) {
+      __publicField(this, "me", me);
+      /** The opening offered now, if any. */
+      __publicField(this, "opening", null);
+      /** The copy the look under way is thought through on, and when it was taken. */
+      __publicField(this, "at", null);
+      __publicField(this, "lookAt", -Infinity);
+      __publicField(this, "tries", []);
+      /** Left alone, by set of dice; and the copies as they stand at the moment the order goes, for up to there nothing differs. */
+      __publicField(this, "base", []);
+      __publicField(this, "alone", []);
+      __publicField(this, "jobs", []);
+      __publicField(this, "again", false);
+      __publicField(this, "run", null);
+      __publicField(this, "told", 0);
+    }
+    /**
+     * Goes on thinking, at most `steps` steps of a copy, and looks after the opening offered. True while there is more to do
+     * at once; false where it waits for the battle to go on.
+     */
+    work(b, steps) {
+      this.keep(b);
+      if (b.over || b.setup || b.aftermath || b.t <= 0) {
+        this.drop();
+        this.opening = null;
+        return false;
+      }
+      if (!this.at) {
+        if (b.t < COUNSEL.from || b.t - this.lookAt < COUNSEL.every || this.opening) return false;
+        if (!this.look(b)) return false;
+      }
+      if (b.t - this.lookAt > COUNSEL.stale) {
+        this.drop();
+        return false;
+      }
+      try {
+        return this.think(b, steps);
+      } catch {
+        this.drop();
+        return false;
+      }
+    }
+    drop() {
+      this.at = null;
+      this.run = null;
+      this.jobs = [];
+      this.tries = [];
+      this.base = [];
+      this.alone = [];
+      this.again = false;
+    }
+    /** An opening is offered while it is one: in time, both blocks standing, the enemy in sight, his block still free. */
+    keep(b) {
+      const o = this.opening;
+      if (o && (b.t > o.until || !this.holds(b, o.unit, o.target))) this.opening = null;
+    }
+    holds(b, unit2, target) {
+      return free(b, this.me).some((u) => u.id === unit2) && foesOf(b, this.me).some((e) => e.id === target);
+    }
+    /** A look begins: the copy, and the likely orders. False where there is nobody to send, or nobody to send him at. */
+    look(b) {
+      const mine = free(b, this.me), foes = foesOf(b, this.me);
+      if (!mine.some((u) => foes.some((e) => dist(u.x, u.y, e.x, e.y) < COUNSEL.near))) return false;
+      const likely = [];
+      for (const u of mine) {
+        const by2 = foes.map((e) => ({ e, d: dist(u.x, u.y, e.x, e.y) })).filter((x) => x.d < COUNSEL.reach).sort((x, y) => x.d - y.d || x.e.id - y.e.id).slice(0, 2);
+        for (const { e, d } of by2) {
+          if (u.order?.kind === "attack" && u.order.target === e.id && u.engaged === e.id) continue;
+          const word = outlook(b, [u.id], e.id, this.me)?.word;
+          if (!word || !COUNSEL.words.includes(word)) continue;
+          likely.push({ unit: u.id, target: e.id, far: d - (e.engaged !== void 0 && e.engaged !== u.id ? COUNSEL.shared : 0) });
+        }
+      }
+      this.lookAt = b.t;
+      if (!likely.length) return false;
+      this.at = aheadOf(b);
+      this.at.asKnownTo(this.me);
+      this.tries = likely.sort((x, y) => x.far - y.far || x.unit - y.unit || x.target - y.target).slice(0, COUNSEL.tries).map(({ unit: unit2, target }) => ({ unit: unit2, target, sum: 0, n: 0 }));
+      this.jobs = [...Array.from({ length: COUNSEL.dice }, (_, die) => ({ t: null, die })), ...this.tries.map((t) => ({ t, die: 0 }))];
+      return true;
+    }
+    /** The copies fought on; the next one begun, the second round, and at the end the opening. */
+    think(b, steps) {
+      for (let left = steps; left > 0; ) {
+        if (!this.run) {
+          const job = this.jobs.shift();
+          if (!job) {
+            if (this.again || !this.tries.length) {
+              this.tell(b);
+              return false;
+            }
+            this.again = true;
+            this.tries = this.tries.sort((x, y) => y.sum - x.sum).slice(0, COUNSEL.again);
+            for (const t of this.tries) for (let die = 1; die < COUNSEL.dice; die++) this.jobs.push({ t, die });
+            continue;
+          }
+          const c2 = aheadOf(job.t ? this.alone[job.die] : this.at);
+          if (!job.t) c2.rollAnew(hashString(`counsel:${b.ticket.seed}:${Math.round(this.lookAt * 10)}:${job.die}`));
+          else if (!c2.over && !c2.aftermath && !c2.command({ do: "attack", units: [job.t.unit], target: job.t.target }, this.me)) {
+            this.tries = this.tries.filter((t) => t !== job.t);
+            this.jobs = this.jobs.filter((j) => j.t !== job.t);
+            continue;
+          }
+          this.run = { b: c2, job, until: this.lookAt + COUNSEL.ahead };
+        }
+        const R = this.run, c = R.b;
+        if (!R.job.t && !this.alone[R.job.die] && (c.t >= this.lookAt + COUNSEL.late - 1e-6 || c.over || c.aftermath)) this.alone[R.job.die] = aheadOf(c);
+        if (!c.over && !c.aftermath && c.t < R.until - 1e-6) {
+          c.step();
+          left--;
+          continue;
+        }
+        const v = this.lead(c);
+        if (R.job.t) {
+          R.job.t.sum += v - this.base[R.job.die];
+          R.job.t.n++;
+        } else this.base[R.job.die] = v;
+        this.run = null;
+      }
+      return true;
+    }
+    /** How the battle stands for him: how much nearer the other army is to breaking than his own. */
+    lead(c) {
+      const winner = c.over?.winner ?? c.aftermath?.winner;
+      if (winner) return winner === this.me ? COUNSEL.end : -COUNSEL.end;
+      return Math.min(COUNSEL.most, c.breaking(this.me === "att" ? "def" : "att")) - Math.min(COUNSEL.most, c.breaking(this.me));
+    }
+    /** The look is over: the best of them is the opening, where it is worth telling and still there. */
+    tell(b) {
+      const best = this.tries.map((t) => ({ ...t, gain: t.sum / t.n })).sort((x, y) => y.gain - x.gain)[0];
+      this.drop();
+      if (!best || best.gain <= COUNSEL.least || !this.holds(b, best.unit, best.target)) return;
+      const u = b.unit(best.unit), e = b.unit(best.target), other2 = b.units.find((x) => x.side === this.me && x !== u && stands(x) && x.kind !== "art" && !x.team && (e.engaged === x.id || x.engaged === e.id));
+      const from = (x) => aspectOf(e.face, e.x, e.y, x.x, x.y), side = !!other2 && from(other2) === "front" && from(u) !== "front";
+      const apart = !b.units.some((x) => x !== e && x.side === e.side && stands(x) && b.known(x) && !x.hid && x.kind !== "art" && dist(x.x, x.y, e.x, e.y) < COUNSEL.near);
+      const why = e.state === "wavering" ? "wavering" : side ? "flank" : other2 ? "held" : apart ? "apart" : "near", word = outlook(b, [u.id], e.id, this.me)?.word;
+      this.opening = { n: ++this.told, t: b.t, until: b.t + COUNSEL.offered, unit: u.id, target: e.id, ...other2 ? { by: other2.id } : {}, why, ...word ? { word } : {} };
+    }
+  };
+
+  // ../../src/battle/land/formation.ts
+  var FORMATIONS = ["line", "two", "wedge", "column"];
+  var ROW = 110;
+  var STEP3 = 60;
+  var widthOf = (us) => us.reduce((a, u) => a + u.w, 0) + GAP * Math.max(0, us.length - 1);
+  var byX = (a, b) => a.x - b.x || a.id - b.id;
+  function wrap2(us, wide) {
+    const rows = [];
+    for (const u of us) {
+      const r = rows[rows.length - 1];
+      if (r && widthOf([...r, u]) <= wide) r.push(u);
+      else rows.push([u]);
+    }
+    return rows;
+  }
+  function drawnUp(kind, blocks, dir, room) {
+    if (!blocks.length) return [];
+    const wide = room[2] - room[0] - 0.1, deep = room[3] - room[1] - 0.1;
+    const ahead2 = (a, b) => dir * (b.y - a.y) || byX(a, b);
+    let front = blocks.filter((u) => !u.rear).sort(byX), rear = blocks.filter((u) => u.rear).sort(byX);
+    if (!front.length) {
+      front = rear;
+      rear = [];
+    }
+    const maxD = Math.max(...blocks.map((u) => u.d)), close = maxD + LAND.placeClear + 1;
+    const rows = [];
+    let pitch = ROW;
+    if (kind === "column") {
+      const file = [...[...front].sort(ahead2), ...[...rear].sort(ahead2)];
+      pitch = maxD + GAP;
+      const perFile = Math.max(1, Math.floor((deep - maxD) / pitch) + 1), files = Math.ceil(file.length / perFile);
+      for (let k = 0; k < file.length; k += files) rows.push({ us: file.slice(k, k + files).sort(byX), back: 0 });
+    } else {
+      if (kind === "wedge" && widthOf(front) <= wide && front.length >= 3) {
+        const mid = Math.floor((front.length - 1) / 2);
+        rows.push({ us: front, back: 0, steps: front.map((_, i) => Math.abs(i - mid)) });
+      } else if (kind === "two" && front.length >= 2) {
+        const order = [...front].sort(ahead2), n = Math.ceil(front.length / 2);
+        for (const r of wrap2(order.slice(0, n).sort(byX), wide)) rows.push({ us: r, back: 0 });
+        for (const r of wrap2(order.slice(n).sort(byX), wide)) rows.push({ us: r, back: 0 });
+      } else {
+        for (const r of wrap2(front, wide)) rows.push({ us: r, back: 0 });
+      }
+      for (const r of wrap2(rear, wide)) rows.push({ us: r, back: 0 });
+    }
+    const wedge = rows.find((r) => r.steps), most = wedge ? Math.max(...wedge.steps) : 0;
+    let step = most > 0 ? STEP3 : 0;
+    const need2 = () => maxD + most * step + pitch * (rows.length - 1);
+    if (need2() > deep && most > 0) step = Math.max(0, (deep - maxD - pitch * (rows.length - 1)) / most);
+    if (need2() > deep && rows.length > 1) pitch = (deep - maxD - most * step) / (rows.length - 1);
+    if (need2() > deep + 1e-6 || rows.length > 1 && pitch < close) return null;
+    const slots = [];
+    let back = 0;
+    for (const r of rows) {
+      let x = -widthOf(r.us) / 2;
+      r.us.forEach((u, i) => {
+        slots.push({ id: u.id, x: x + u.w / 2, y: -dir * (back + (r.steps ? r.steps[i] * step : 0)) });
+        x += u.w + GAP;
+      });
+      back += pitch + (r.steps ? most * step : 0);
+    }
+    const size = new Map(blocks.map((u) => [u.id, u]));
+    const box = () => [
+      Math.min(...slots.map((s) => s.x - size.get(s.id).w / 2)),
+      Math.min(...slots.map((s) => s.y - size.get(s.id).d / 2)),
+      Math.max(...slots.map((s) => s.x + size.get(s.id).w / 2)),
+      Math.max(...slots.map((s) => s.y + size.get(s.id).d / 2))
+    ];
+    const cx = blocks.reduce((a, u) => a + u.x, 0) / blocks.length, cy = blocks.reduce((a, u) => a + u.y, 0) / blocks.length;
+    const b0 = box(), mx = (b0[0] + b0[2]) / 2, my = (b0[1] + b0[3]) / 2;
+    for (const s of slots) {
+      s.x += cx - mx;
+      s.y += cy - my;
+    }
+    const b1 = box(), E = 0.02;
+    const sx = b1[0] < room[0] + E ? room[0] + E - b1[0] : b1[2] > room[2] - E ? room[2] - E - b1[2] : 0;
+    const sy = b1[1] < room[1] + E ? room[1] + E - b1[1] : b1[3] > room[3] - E ? room[3] - E - b1[3] : 0;
+    for (const s of slots) {
+      s.x = Math.round((s.x + sx) * 100) / 100;
+      s.y = Math.round((s.y + sy) * 100) / 100;
+    }
+    return slots;
   }
 
   // ../../src/battle/land/pieces.ts
@@ -22719,6 +22908,8 @@
       __publicField(this, "scouting", null);
       /** Nobody has watched the men since pass: they stand again before the next step that is watched (back). */
       __publicField(this, "unwatched", false);
+      /** The player's chief of staff, who thinks orders through on copies of the fight (counsel); null until he is first asked. */
+      __publicField(this, "staff", null);
       this.me = opts.me ?? null;
       this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: void 0 } : ticket);
       const guns = opts.atguns === true && opts.hide !== false ? withAtGuns(ticket) : ticket;
@@ -23004,6 +23195,16 @@
         }
       }
       return { t: r2(sim.t), ...halted() ? { halt: true } : {}, men: [], tails: [], rounds: [], events, views, phases: [], contact: sim.contactAt };
+    }
+    /**
+     * The player's chief of staff goes on looking for an opening (release 2, row `opening`; counsel.ts), at most `steps`
+     * steps of a copy of the fight; the battle itself has not moved. `busy`: he has more to think about at once; else he
+     * waits for the battle to go on. The opening is the one he offers now, null while there is none.
+     */
+    counsel(steps = 100) {
+      if (!this.me) return { busy: false, opening: null };
+      const staff = this.staff ?? (this.staff = new Counsel(this.me)), busy = staff.work(this.sim, steps);
+      return { busy, opening: staff.opening };
     }
     /**
      * Fights on until battle time `t` with nobody watching the men (release 2, row `quickpass`): the same fight, a fortieth
@@ -23528,6 +23729,10 @@
     },
     landPass(t, maxSteps) {
       return live4 ? live4.pass(t, maxSteps ?? 200) : none;
+    },
+    landCounsel(steps) {
+      const { busy, opening: o } = need().counsel(steps ?? 100);
+      return { busy, note: o ? `${o.n} ${o.t.toFixed(1)} ${o.until.toFixed(1)} ${o.unit} ${o.target} ${o.by ?? -1} ${o.why} ${o.word ?? "none"}` : "" };
     },
     landOrder(c) {
       const ok4 = need().order(c);

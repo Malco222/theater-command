@@ -123,6 +123,14 @@ public:
 	 * "[[ids],target]", as LandOdds::Desk writes them. The answer comes back as kind "outlook" with them, its note the
 	 * rules' reading. It changes nothing in the battle. */
 	void Outlook(const FString& ArgumentsJson);
+	/**
+	 * The player's chief of staff (release 2, row `opening`): while told to, he looks for an opening in the rules' thread's
+	 * spare time, in pieces of some 25 ms with a rest after each, on copies of the fight (TC.landCounsel); the battle itself is
+	 * as it would be without him. TakeOpening: his newest word, as LandOpening::Parse reads it, "" where he takes the last one
+	 * back; false when there is no new one.
+	 */
+	void Think(bool bOn);
+	bool TakeOpening(std::string& OutNote);
 	/** A block placed in the setup step, facing Face (radians, 0 north, clockwise). */
 	void Place(int32 Id, double X, double Y, double Face);
 	/** Several blocks placed as one act in the setup step, all of them or none (release 2, drawing up): TC.landPlaceMany's
@@ -199,6 +207,9 @@ private:
 	std::atomic<double> ScoutAt { -1.0 };
 	/** The battle time the rules are to fight on to with nobody drawn, -1 none. */
 	std::atomic<double> PassT { -1.0 };
+	/** The chief of staff is to look for an opening; his words, each once. */
+	std::atomic<bool> bThink { false };
+	TQueue<std::string, EQueueMode::Spsc> Openings;
 	TQueue<FRequest, EQueueMode::Spsc> Requests;
 	TQueue<FAnswer, EQueueMode::Spsc> Replies;
 

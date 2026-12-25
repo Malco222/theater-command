@@ -9487,6 +9487,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		LandFell::Phase("tick: the general's screen");
 		const double ScreenBegan = LandParts::Seconds();
 		LAND_SCOPE(ShowGeneral);
+		TickOpening();
 		ShowGeneral();
 		TickFieldNotes();
 		GeneralScreenMs += (LandParts::Seconds() - ScreenBegan) * 1000.0;

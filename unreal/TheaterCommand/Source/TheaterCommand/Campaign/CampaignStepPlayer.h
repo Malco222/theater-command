@@ -57,7 +57,8 @@ struct FKey;
  *   and, with a unit in hand and the rule `odds`, what an attack would cost, which the expect word "odds" asks for).
  * - "land-wait WHEN": battle seconds (150), real seconds from the line (20s), "begun" (the night and the placing over),
  *   "contact" (the armies met), "broken" (an army has broken; where he won, the question PURSUE or END is up, release 2's
- *   rule `pursue`) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
+ *   rule `pursue`), "opening" (his chief of staff's sign is up, release 2's rule `opening`; or an army has broken, and none
+ *   is to come) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
  *   itself, ten seconds after the question comes up, unless a step answers it first or -TheaterLandAfterBreak=pursue is
  *   given.
  * Each logs what the screen holds as its picture is taken: the battle second and pace (or paused), whether ALL FALL
