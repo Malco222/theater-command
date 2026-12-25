@@ -4767,7 +4767,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    realistic and cinimatic feeling"; the row "flyGrandTrails", "Vapor trails from every engine"). (Items 174 to 180 are two other threads' and come with their branches.) The kit's contrails (item 64)
    are a strip a piece in a room of 2,000, made for a few fighters: a box of 48 bombers with minutes of trail behind each would want some 40,000. Here a trail is the line of places its aircraft
    has been, and one ribbon is drawn through them (Battle/AirVapour, engine-free; Battle/AirBattleVapour.cpp puts it in the scene).
-   - Each engine draws a thin hard line that begins 20 to 50 m behind it. Within some 500 m the lines of each wing are drawn into that wing's tip vortex, four become two; within two kilometres
+   - Each engine draws a thin hard line that begins 20 to 60 m behind it, no two alike in where they begin and how much is in them. Within some 500 m the lines of each wing are drawn into that wing's tip vortex, four become two; within two kilometres
      the two run together into one lumpy band that spreads, sinks some 80 m and wanders with the air. It hangs 45 air seconds in dry air, 260 in damp (the day's cloud cover).
    - A fighter leaves one line, and it stays where he flew: turns stand in the sky as curls.
    - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls.

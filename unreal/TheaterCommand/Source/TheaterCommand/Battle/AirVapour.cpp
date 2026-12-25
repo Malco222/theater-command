@@ -220,6 +220,9 @@ namespace AirVapour
 		if (Strand < 4) To = std::min(To, bOne ? L.Life : Is.RollEnd + 2.0);
 		else if (Strand < StrandBand) { From = Fine < 1.0 ? 0.0 : Is.RollEnd - 2.0; To = std::min(To, Is.JoinEnd + 4.0); }
 		else From = Is.JoinStart;
+		// (no two engines run alike: each line starts a little nearer or farther behind it, and has more or less in it, so that
+		// a raid's trails are not ruled with one pen)
+		const double Own = std::fmod(L.Seed * 7.31 + 0.377 * Strand, 1.0), Gap = Is.Gap * (0.8 + 0.7 * Own), Full = 0.8 + 0.35 * std::fmod(Own * 5.7, 1.0);
 		struct Knot { Vec At, Way, Right, Up; double Age, Along, Wide, Thick; };
 		static thread_local std::vector<Knot> K;
 		K.clear();
@@ -255,9 +258,9 @@ namespace AirVapour
 			}
 			// (no trail for a wing's length or two behind the engine, then quickly whole; and gone at its life's end)
 			const double Behind = L.Head.Along - P.Along;
-			if (L.bLive) Thick *= Smooth(Is.Gap, Is.Gap + Is.GapFill, Behind);
+			if (L.bLive) Thick *= Smooth(Gap, Gap + Is.GapFill, Behind);
 			Thick *= 1.0 - Smooth(0.55 * L.Life, L.Life, Age);
-			N.Thick = Thick * P.Strength;
+			N.Thick = Thick * Full * P.Strength;
 			K.push_back(N);
 		};
 		// (only the places of these ages, and one to either side of them: the line runs old to new)
@@ -288,8 +291,8 @@ namespace AirVapour
 				if (L.bLive && Strand < 4)
 				{
 					const double Pace = std::max(1.0, (B.Along - A.Along) / std::max(Aa - Ab, 1e-6));
-					Cut(Ab + (Is.Gap - (L.Head.Along - B.Along)) / Pace);
-					Cut(Ab + (Is.Gap + Is.GapFill - (L.Head.Along - B.Along)) / Pace);
+					Cut(Ab + (Gap - (L.Head.Along - B.Along)) / Pace);
+					Cut(Ab + (Gap + Is.GapFill - (L.Head.Along - B.Along)) / Pace);
 				}
 				for (int C = 1; C < N; ++C) // (oldest first)
 					for (int D = C; D > 0 && Cuts[D] > Cuts[D - 1]; --D) std::swap(Cuts[D], Cuts[D - 1]);
