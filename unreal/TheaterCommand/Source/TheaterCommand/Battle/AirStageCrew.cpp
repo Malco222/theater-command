@@ -107,6 +107,32 @@ bool AAirStage::HasCrew(int32 Id) const
 	return Ship && Ship->bCrew && Crews.IsValid();
 }
 
+bool AAirStage::AboardOf(int32 Id, FAboard& Out) const
+{
+	Out = FAboard();
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->bCrew || !Crews.IsValid() || !FineShips.IsValid() || !Ship->Hull || Ship->bGone || Ship->bHidden
+		|| !(bFineAtOnce || FineShips->InHand(Ship->FineName, ShipFineCore::Form::Near, Id)))
+	{
+		return false;
+	}
+	Out.Decks = DecksOf(*Ship);
+	Out.Men = Crews->PlanOf(Ship->FineName);
+	FShipLie Lie;
+	LieOf(*Ship, Lie);
+	if (!Out.Decks || !Out.Men || Lie.bBroken)
+	{
+		return false;
+	}
+	Out.Guns = Ship->LightGuns.IsValid() ? &Ship->LightGuns->Places() : nullptr;
+	Out.Model = Ship->FineName;
+	Out.At = FShipLooks::InWorld(Lie, FVector::ZeroVector);
+	Out.Ahead = FShipLooks::InWorld(Lie, FVector(-1.0, 0.0, 0.0));
+	Out.Starboard = FShipLooks::InWorld(Lie, FVector(0.0, -1.0, 0.0));
+	Out.Up = FShipLooks::InWorld(Lie, FVector(0.0, 0.0, 1.0));
+	return true;
+}
+
 void AAirStage::CrewFires(int32 Id, double Until)
 {
 	if (FShip* Ship = Ships.Find(Id))

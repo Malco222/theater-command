@@ -1,0 +1,21 @@
+# What the tools here are built from (sourced by run.sh and bake.sh): Build <main.cpp> <program>. Only what has changed since the
+# last time is compiled again (make knows by the headers each file read).
+UNITS=(SeaAboard SeaDirector SeaShow SeaLiveEye ShipGuns SeaFeed AirFeed FreeEye SeaFreeEyeGlue ConvoyLooksCore Fates SeaAdmiral SeaAdmiralPaint LandTags SeaLive
+  ShipDecks ShipFineCore ShipPaintCore LandJson ShipCrewCore ShipCrewMen SeaSailors LandMen LandHands LandTeamGun LandKit LandFeed)
+STRICT="-Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
+Build()
+{
+  local O="$OUT/o" ONE MAIN
+  mkdir -p "$O"
+  MAIN="$O/$(basename "$1" .cpp).main.o"
+  {
+    printf 'FLAGS := -std=c++20 -O2 -MMD -MP -ffunction-sections -I%s -I%s\n%s: %s $(patsubst %%,%s/%%.o,%s TheaterFxCore)\n\tg++ $^ -lz -Wl,--gc-sections -o $@\n' \
+      "$SRC" "$HERE" "$2" "$MAIN" "$O" "${UNITS[*]}"
+    printf '%s: %s\n\tnice -n 10 g++ $(FLAGS) %s -c $< -o $@\n' "$MAIN" "$1" "$STRICT"
+    printf '%s/TheaterFxCore.o: %s/Effects/TheaterFxCore.cpp\n\tnice -n 10 g++ $(FLAGS) -c $< -o $@\n' "$O" "$SRC"
+    printf '%s/SeaAboard.o %s/SeaDirector.o: FLAGS += %s\n' "$O" "$O" "$STRICT"
+    printf '%s/%%.o: %s/Battle/%%.cpp\n\tnice -n 10 g++ $(FLAGS) -c $< -o $@\n' "$O" "$SRC"
+    printf -- '-include %s/*.d\n' "$O"
+  } > "$OUT/$(basename "$1" .cpp).mk"
+  make -s -j "$(nproc)" -f "$OUT/$(basename "$1" .cpp).mk" "$2"
+}

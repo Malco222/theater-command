@@ -38,6 +38,10 @@ namespace SeaDirector
 		bool Timed(Kind What) { return Fires(What) || Falls(What) || What == Kind::Torpedo || What == Kind::Strike; }
 		/** Shots from a boat down on the water. */
 		bool Low(Kind What) { return What == Kind::Bow || What == Kind::LowSide || What == Kind::NearMiss; }
+		/** Shots among her men. */
+		bool OnDeck(Kind What) { return What == Kind::GunCrew || What == Kind::OverSide; }
+
+		double Dot(const Vec& A, const Vec& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 
 		/** From down on the water a camera shows no sea nearer than this, metres: closer than that a sea that is one level sheet
 		 * is seen for what it is. */
@@ -67,6 +71,8 @@ namespace SeaDirector
 		case Kind::Bridge: return "from her bridge";
 		case Kind::LowSide: return "low broadside";
 		case Kind::NearMiss: return "near miss";
+		case Kind::GunCrew: return "at a gun";
+		case Kind::OverSide: return "over her side";
 		default: return "";
 		}
 	}
@@ -255,7 +261,103 @@ namespace SeaDirector
 				Out.push_back(B);
 			}
 		}
+		if (bGrand && Men) Crews(In, Out);
 		Idles(In, Film - RoseAt, Out);
+	}
+
+	void Director::Crews(const Seen& In, std::vector<Beat>& Out) const
+	{
+		// (men who run about at twice their pace are a comic film's)
+		if (In.Pace > 1.5) return;
+		const std::vector<ShipOut>& Ships = In.Show->Ships();
+		// The light guns: one crew now and then, while they serve their gun. The first of the battle is worth waiting for.
+		if (Film - CrewAt > 32.0)
+		{
+			for (const ShipOut& Ship : Ships)
+			{
+				if (!Ship.bShown || Ship.Doing != Fate::Line || std::none_of(Guns.begin(), Guns.end(), [&Ship](const auto& G) { return G.first == Ship.Key; })) continue;
+				Beat B;
+				B.What = Kind::GunCrew;
+				B.On = Ship.Key;
+				B.Worth = (CrewAt < -1.0e8 ? 58.0 : 42.0) + (bRolling && Now.On == Ship.Key ? 12.0 : 0.0);
+				Out.push_back(B);
+			}
+		}
+		// A ship going down that her men are leaving: once for each, best when she has just been seen from a way off.
+		for (const ShipOut& Ship : Ships)
+		{
+			if (!Ship.bShown || Ship.Doing != Fate::Sinking || std::find(Left.begin(), Left.end(), Ship.Key) != Left.end()) continue;
+			const double S = std::sin(Ship.Heading * Rad), C = std::cos(Ship.Heading * Rad);
+			int Over = 0, Right = 0;
+			for (const SeaShow::ManOut& Man : In.Show->Men())
+				if (Man.Ship == Ship.Key && Man.Doing == SeaShow::Swim::Jump)
+				{
+					++Over;
+					Right += (Man.At.X - Ship.At.X) * C - (Man.At.Y - Ship.At.Y) * S > 0.0 ? 1 : -1;
+				}
+			if (Over < 2) continue;
+			Beat B;
+			B.What = Kind::OverSide;
+			B.On = Ship.Key;
+			B.SideX = Right >= 0 ? 1.0 : -1.0; // (to starboard or to port)
+			B.Worth = 56.0 + (bRolling && Now.On == Ship.Key && Now.What == Kind::Sinking ? 30.0 : 0.0);
+			Out.push_back(B);
+		}
+	}
+
+	bool Director::Among(const Beat& From, Take& Out)
+	{
+		Aboard::Frame Lies;
+		if (!Men || !Men->Lies(From.On, Lies)) return false;
+		Vec Sun;
+		if (bSun)
+		{
+			const Vec To{ std::sin(SunFrom * Rad) * std::cos(SunUp * Rad), std::cos(SunFrom * Rad) * std::cos(SunUp * Rad), std::sin(SunUp * Rad) };
+			Sun = Vec{ Dot(To, Lies.Ahead), Dot(To, Lies.Starboard), Dot(To, Lies.Up) };
+		}
+		Out = Take();
+		Out.What = From.What;
+		Out.On = From.On;
+		Out.Worth = From.Worth;
+		if (From.What == Kind::GunCrew)
+		{
+			int Tried = 0;
+			// (of the six of hers that began last, and so have the most of their burst before them)
+			for (const auto& [Key, Gun] : Guns)
+			{
+				Aboard::Stand One;
+				if (Key != From.On || Tried >= 6) continue;
+				++Tried;
+				if (!Men->ByGun(Key, Gun, Sun, Turn, One) || One.Good <= Out.Stand.Good) continue;
+				Out.Stand = One;
+				Out.Stand.Gun = Gun;
+			}
+			if (Out.Stand.Good <= 0.0) return false;
+			Out.For = 5.4;
+			Out.Least = 3.2;
+			Out.Most = 5.8;
+			Out.Lens0 = Out.Stand.Lens;
+			Out.Lens1 = 0.95 * Out.Stand.Lens;
+		}
+		else
+		{
+			if (!Men->ByRail(From.On, From.SideX > 0.0 ? 1 : -1, Sun, Turn, Out.Rail)) return false;
+			Out.For = 6.5;
+			Out.Least = 4.0;
+			Out.Most = 8.0;
+			Out.Lens0 = 46.0;
+			Out.Lens1 = 44.0;
+		}
+		// (no other ship within a boat's length or two of it)
+		const Vec Fore = Vec{ Lies.Ahead.X, Lies.Ahead.Y, 0.0 }.Unit(), Right = Vec{ Lies.Starboard.X, Lies.Starboard.Y, 0.0 }.Unit();
+		const Vec Eye = From.What == Kind::GunCrew ? Lies.Point(Out.Stand.Eye0) : Lies.Point(Out.Rail.At) + Fore * Out.Rail.Fore0 + Right * (Out.Rail.Side * Out.Rail.Out0);
+		for (const Mark& M : Marks)
+		{
+			const double Dx = Eye.X - M.X, Dy = Eye.Y - M.Y;
+			if (M.Key != From.On && std::hypot(std::max(std::fabs(Dx * M.S + Dy * M.C) - M.Half, 0.0), std::max(std::fabs(Dx * M.C - Dy * M.S) - M.Side, 0.0)) < 40.0) return false;
+		}
+		Deck = Lies;
+		return true;
 	}
 
 	void Director::Idles(const Seen& In, double Since, std::vector<Beat>& Out) const
@@ -699,7 +801,15 @@ namespace SeaDirector
 		if (!Ship) return false;
 		Take Best;
 		double Good = 0.0;
-		if (From.What == Kind::Torpedo || From.What == Kind::Strike)
+		if (OnDeck(From.What))
+		{
+			++Turn;
+			if (!Among(From, Best)) return false;
+			Good = 1.0;
+			if (From.What == Kind::GunCrew) CrewAt = Film;
+			else Left.push_back(From.On);
+		}
+		else if (From.What == Kind::Torpedo || From.What == Kind::Strike)
 		{
 			Best.What = From.What;
 			Best.On = From.On;
@@ -778,6 +888,36 @@ namespace SeaDirector
 		Out.Look.Z = Out.Eye.Z + Far * std::tan(std::min(Tilt, 1.2));
 	}
 
+	Shot Director::AmongThem(double U, double Dt)
+	{
+		// (where she lies no more, or not whole: as she lay last)
+		if (Men) Men->Lies(Now.On, Deck);
+		Shot Out;
+		if (Now.What == Kind::GunCrew)
+		{
+			// In the hands of a man on her deck: he stands as she does, and it is the horizon that leans.
+			const double K = std::min(U, 1.3);
+			Out.Eye = Deck.Point(Now.Stand.Eye0 + (Now.Stand.Eye1 - Now.Stand.Eye0) * K);
+			Out.Look = Deck.Point(Now.Stand.Look0 + (Now.Stand.Look1 - Now.Stand.Look0) * K);
+			const Vec F = (Out.Look - Out.Eye).Unit(), R = Vec{ F.Y, -F.X, 0.0 }.Unit();
+			const Vec Top{ R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X };
+			Out.Roll = std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
+			return Out;
+		}
+		// Off her rail, in the air as from a boat's davit: level while she leans, and slow to follow as she settles.
+		const Vec Rest = Deck.Point(Now.Rail.At);
+		Anchor = bCut ? Rest : Anchor + (Rest - Anchor) * (1.0 - std::exp(-Dt / 0.35));
+		const Vec Fore = Vec{ Deck.Ahead.X, Deck.Ahead.Y, 0.0 }.Unit(), Side = Vec{ Deck.Starboard.X, Deck.Starboard.Y, 0.0 }.Unit() * static_cast<double>(Now.Rail.Side);
+		const double K = std::min(U, 1.2);
+		Out.Eye = Anchor + Fore * Mix(Now.Rail.Fore0, Now.Rail.Fore1, K) + Side * Mix(Now.Rail.Out0, Now.Rail.Out1, K);
+		Out.Eye.Z += Mix(Now.Rail.Up0, Now.Rail.Up1, K) + 0.12 * std::sin(Film * 0.83);
+		const double Least = Floor.FloorBut(Out.Eye.X, Out.Eye.Y, Now.On) + 2.6;
+		Out.Eye.Z = Least + 0.4 * std::log1p(std::exp(std::min((Out.Eye.Z - Least) / 0.4, 60.0)));
+		Out.Look = Anchor + Fore * Now.Rail.Along + Vec{ 0.0, 0.0, 0.6 };
+		Out.Roll = 0.5 * std::sin(Film * 0.61 + 0.4);
+		return Out;
+	}
+
 	Shot Director::Picture(const Seen& In, double Dt)
 	{
 		const ShipOut* Ship = Afloat(In, Now.On);
@@ -785,6 +925,15 @@ namespace SeaDirector
 		const double U = std::min(Now.T / Now.For, 1.7);
 		Shot Out;
 		Out.Lens = Mix(Now.Lens0, Now.Lens1, std::min(U, 1.0));
+		if (OnDeck(Now.What))
+		{
+			const double Lens = Out.Lens;
+			Out = AmongThem(U, Dt);
+			Out.Lens = Lens;
+			Out.bCut = bCut;
+			bCut = false;
+			return Out;
+		}
 		if (Now.Rides >= 0)
 		{
 			// Behind something that runs at a ship; when it is gone the picture goes on a little the way it went.
@@ -881,6 +1030,13 @@ namespace SeaDirector
 		const ShipOut* Ship = Afloat(In, Now.On);
 		if (!Ship && Now.What != Kind::Sinking) return true;
 		int Key = -1;
+		if (OnDeck(Now.What))
+		{
+			// (she is in two, she is gone from under them, or the sea has come to the rail)
+			Aboard::Frame Lies;
+			if (!Ship || !Men || !Men->Lies(Now.On, Lies)) return true;
+			return Now.What == Kind::GunCrew ? Ship->Doing != Fate::Line : Lies.Point(Now.Rail.At).Z < 0.8;
+		}
 		const double Off = SeaLiveEye::NearestHull(In, Last.Eye.X, Last.Eye.Y, &Key);
 		if (const ShipOut* Close = Afloat(In, Key); Close && Off < 9.0 && Last.Eye.Z < Mast(LongOf(In, *Close)) + 6.0 && !(Now.What == Kind::Bridge && Key == Now.On)) return true;
 		if (Now.What == Kind::Bridge) return !Ship || Ship->Doing == Fate::Sinking;
@@ -914,11 +1070,17 @@ namespace SeaDirector
 			if (Now.Due >= 0.0 && BattleT >= Now.Due) Now.Past += Run;
 		}
 		if (bRolling && bHeld) return Last = Picture(In, 0.0);
+		if (bGrand && Men)
+		{
+			Men->Firing(BattleT, Guns);
+			const bool bFires = std::find(Guns.begin(), Guns.end(), std::make_pair(Now.On, Now.Stand.Gun)) != Guns.end();
+			Silent = bRolling && Now.What == Kind::GunCrew && !bFires ? Silent + Run : 0.0;
+		}
 
 		const bool bLost = bRolling && Lost(In, Dt);
 		const bool bMomentToCome = bRolling && Timed(Now.What) && Now.Past <= 0.0 && (Now.Due - BattleT) / Pace < 3.0;
 		const bool bInIt = bRolling && Timed(Now.What) && Now.Past > 0.0 && Now.Past < Now.After;
-		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Now.Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For));
+		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Now.Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For || Silent > 0.6));
 		if (!bDone && Now.T < Now.Least) return Last = Picture(In, Dt);
 
 		Marks.clear();

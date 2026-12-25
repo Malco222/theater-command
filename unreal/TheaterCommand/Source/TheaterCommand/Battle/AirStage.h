@@ -29,6 +29,7 @@ class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
+namespace ShipCrew { struct Plan; }
 namespace AirGround
 {
 	struct Drawn;
@@ -353,6 +354,20 @@ public:
 	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce);
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
+	/** What the film camera needs of a ship to stand among her men (Battle/SeaAboard.h): where her decks stand, her men's posts and
+	 * rails, her light guns (null until one has fired), the finer model she is drawn with, and how she lies as she is drawn now:
+	 * amidships at her waterline and a metre from there ahead, to starboard and up (world). Good till the stage next moves on. */
+	struct FAboard
+	{
+		const ShipDecks::Grid* Decks = nullptr;
+		const ShipCrew::Plan* Men = nullptr;
+		const std::vector<ShipGunPlaces::Place>* Guns = nullptr;
+		FString Model;
+		FVector At = FVector::ZeroVector, Ahead = FVector::ZeroVector, Starboard = FVector::ZeroVector, Up = FVector::ZeroVector;
+	};
+	/** False where her men cannot be filmed from near: she has no living crew, is not at hand in her finest form, is gone or out
+	 * of sight, or lies in two. */
+	bool AboardOf(int32 Id, FAboard& Out) const;
 	/** Her light guns fire until then (the battle's clock): their crews serve them as in a fight. */
 	void CrewFires(int32 Id, double Until);
 	/** Her men leave her from now; bQuick: she has not a minute. Over: how many the scene will send over her side in all; those

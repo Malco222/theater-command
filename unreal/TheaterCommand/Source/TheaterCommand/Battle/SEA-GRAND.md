@@ -39,6 +39,27 @@ one shot's length. Nothing leaps inside a shot. As soon as he takes the camera h
 N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back
 with a fresh shot. `Tools/sea_director` presses it in the middle of a filmed quiet: 149 battle seconds in 1.4.
 
+### Among her men (row `seaaboard`, `-TheaterSeaAboard=1`, OFF; only with `seagrand` and `deckcrew` ON)
+
+Two more shots, for the living crews in their real clothes (`Battle/DECK-CREW.md`). The camera is made fast to the ship, so it
+rolls with her and the men stand still in the picture while the sea tilts.
+
+| Shot | Where the camera is | When |
+|---|---|---|
+| At a gun | 5 to 8 m off the side of a light gun, at the height of the men's faces, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first, and away again as soon as it falls silent |
+| Over her side | 8 to 12 m off the high rail where the most men stand, looking along it | While men go over that rail from a ship going down |
+
+`SeaDirector` chooses the moment, `Battle/SeaAboard` the place. A gun's shield stands half a metre from the faces behind it, too
+fine a thing for the half-metre heights of her decks (`ShipDecks`), and half of the places those heights allowed looked at steel.
+So `Tools/sea_aboard/bake.sh` tries 192 places at every gun of every ship against her finest model, triangle by triangle, and
+writes how many faces each shows into `Content/Data/SeaAboard.json`; the game reads it. **Run it again after a finest model or a
+crew's file (`Content/Models/Ships/Crew`) has changed** (a minute): a model with other points gets no gun shots until then, a crew
+that has moved gets wrong ones, and `bake.sh check` says which files are old.
+
+There is no such shot while the ship is not yet drawn in her nearest form, is torn in two, or has nobody at the gun; 45 of the
+618 light guns with a crew have no place that shows them. Among her men the camera may stand nearer than elsewhere (4 m and more
+from a face): the sailors' thread found that their clothes hold up from there. Without that row a sailor stays 12 m off.
+
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
 It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of
@@ -64,10 +85,14 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 - `Tools/sea_grand/run.sh`: the shaking, the hour and its light, and the scene's lines (seconds).
 - `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
   pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact.
+- `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute); six of
+  `sea_director`'s battles are filmed with those shots, and it looks whether the gun fires and men go over while they last.
 - `Tools/sea_live/run.sh`, `Tools/sea_admiral/run.sh`: the desk and the clock behind it, unchanged without the row.
 
 ## Owed on the Mac
 
 The light under a sun at 6 to 12 degrees with the stronger sky light (too dark, too orange, too pale?), the hitch at a leap
 between two quiet shots (up to 90 seconds of rules and trails in one picture), the shaking at 60 pictures a second, the shots at the water
-beside a real hull, the tags over ships while the picture leans, and frames a second with and without.
+beside a real hull, the tags over ships while the picture leans, and frames a second with and without. For
+`seaaboard`: the men's faces and clothes from 5 m, the cut to a ship whose nearest form has only just come, and whether the gun's
+flash and smoke hide its crew.

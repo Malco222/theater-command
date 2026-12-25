@@ -54,6 +54,13 @@ public:
 	 * and up: nobody of hers serves those. False: she has none, and keeps her still figures. */
 	bool Lay(int32 Id, const FString& FineName, const ShipDecks::Grid& Decks, const FString& Class, const FString& Nation, const TArray<FVector>& Manned);
 
+	/** What her model gives a crew: every man's post and her rails (kept as long as this is). Null where none of hers is laid. */
+	const ShipCrew::Plan* PlanOf(const FString& FineName) const
+	{
+		const FFile* File = Files.Find(FineName);
+		return File ? File->Her.get() : nullptr;
+	}
+
 	/** Who is aboard and what befell them; a frame is Begin, Sees and Lies for each ship, and then Draw here for its End. */
 	ShipCrew::Fleet& Men() { return Fleet; }
 	void Draw();

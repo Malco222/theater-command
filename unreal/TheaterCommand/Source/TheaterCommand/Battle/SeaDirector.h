@@ -19,6 +19,9 @@
  * ahead of a ship as the salvo comes down round her; and the line, the rise and the end of a ship are filmed from lower and
  * for longer. Without it nothing here differs from what it was.
  *
+ * With Men besides (the row "seaaboard"; Battle/SeaAboard) it goes among the crew: beside a light gun's men while it fires at the
+ * aircraft, and off the rail of a ship going down as her men go over it.
+ *
  * Every shot moves with what it shows and every change of shot is a clean cut. Plain C++, no engine: Tools/sea_director
  * films whole battles with it.
  */
@@ -43,9 +46,49 @@ namespace SeaDirector
 		Bridge,    // from her bridge as her guns fire, over the turrets
 		LowSide,   // her broadside from down on the water, from the side the enemy is not on
 		NearMiss,  // from the water close off her bow as a salvo falls round her
+		// Only with Men:
+		GunCrew,   // on her deck, beside the men who serve a light gun that fires
+		OverSide,  // off the rail of a ship going down, her men going over it
 		Count
 	};
 	const char* NameOf(Kind What);
+
+	/** A ship's living crew, for the two shots among them (Battle/SeaAboard gives it; another may stand in for it in a test). Her
+	 * own frame: x ahead of amidships, y to starboard, z up from her waterline, metres. */
+	struct Aboard
+	{
+		/** How she lies on the board as she is drawn now: amidships at her waterline, and her three ways, each of length 1. */
+		struct Frame
+		{
+			Vec At, Ahead{ 0.0, 1.0, 0.0 }, Starboard{ 1.0, 0.0, 0.0 }, Up{ 0.0, 0.0, 1.0 };
+			Vec Point(const Vec& Hers) const { return At + Ahead * Hers.X + Starboard * Hers.Y + Up * Hers.Z; }
+		};
+		/** A camera a man of hers might hold: where it stands and looks in her own frame, at the shot's beginning and its end. */
+		struct Stand
+		{
+			Vec Eye0, Eye1, Look0, Look1;
+			double Lens = 44.0, Good = 0.0;
+			int Men = 0; // (seen from there)
+			int Gun = 0; // (its number on her)
+		};
+		/** A camera off her rail, level whatever she does: At on her rail in her own frame, and metres from there toward her bow,
+		 * straight out over the sea and up, at the beginning and at the end; it looks Along metres toward her bow from At. */
+		struct Rail
+		{
+			Vec At;
+			int Side = 1;
+			double Fore0 = 8.0, Fore1 = 6.0, Out0 = 9.0, Out1 = 8.0, Up0 = 2.0, Up1 = 2.6, Along = 0.0, Good = 0.0;
+			int Men = 0;
+		};
+		virtual ~Aboard() = default;
+		/** False where her men cannot be filmed from near. */
+		virtual bool Lies(int Key, Frame& Out) const = 0;
+		/** The light guns that fire now, the one that began last first: ship's key, gun's number. */
+		virtual void Firing(double BattleT, std::vector<std::pair<int, int>>& Out) const = 0;
+		/** Sun: the way to it in her own frame (0, 0, 0: not known); Turn: another each time. */
+		virtual bool ByGun(int Key, int Gun, const Vec& Sun, unsigned Turn, Stand& Out) const = 0;
+		virtual bool ByRail(int Key, int Side, const Vec& Sun, unsigned Turn, Rail& Out) const = 0;
+	};
 
 	class Director
 	{
@@ -63,12 +106,16 @@ namespace SeaDirector
 		bool bSun = false;
 		/** The grand shots (the row "seagrand"); set before the first frame. */
 		bool bGrand = false;
+		/** The ships' living crews, for the shots among them (with bGrand; null: none of those). */
+		const Aboard* Men = nullptr;
 
 		bool Rolling() const { return bRolling; }
 		Kind Showing() const { return Now.What; }
 		/** The ship it shows, and the one she fires at or is fired on by (keys, -1 none). */
 		int On() const { return bRolling ? Now.On : -1; }
 		int With() const { return bRolling ? Now.With : -1; }
+		/** The light gun of hers it stands beside, 0 none. */
+		int AtGun() const { return bRolling && Now.What == Kind::GunCrew ? Now.Stand.Gun : 0; }
 		/** It stands by a ship for the shells that are to fall round her: how many of the scene's columns of water to keep for
 		 * them (SeaShow::ColumnRoom::Kept). */
 		int KeepsColumns() const { return bGrand && bRolling && (Now.What == Kind::UnderFire || Now.What == Kind::NearMiss) ? 6 : 0; }
@@ -110,6 +157,9 @@ namespace SeaDirector
 			/** Bridge: metres to starboard of her middle line the camera stands (Ahead of her middle), and how far it looks down
 			 * (degrees); Bear is then off her bow and not from north. */
 			double Abeam = 0.0, Down = 0.0;
+			/** GunCrew, OverSide: the place aboard her. */
+			Aboard::Stand Stand;
+			Aboard::Rail Rail;
 		};
 		/** A ship as a place that moves, for judging a shot before it is taken. */
 		struct Mark
@@ -127,6 +177,10 @@ namespace SeaDirector
 		/** How good a line the ships make in a shot's last picture: each that stands whole in it and clear of the nearer ones. */
 		double Line(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		bool Begin(const SeaLiveEye::Seen& In, const Beat& From);
+		/** What of her crew is worth a shot, and that shot, if there is a place for a camera. */
+		void Crews(const SeaLiveEye::Seen& In, std::vector<Beat>& Out) const;
+		bool Among(const Beat& From, Take& Out);
+		SeaLiveEye::Shot AmongThem(double U, double Dt);
 		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
 		double Try(const SeaLiveEye::Seen& In, const Beat& From, const SeaShow::ShipOut& Ship, double Bear, Take& Out) const;
 		/** Clear water for a shot's camera and nothing between it and her as the ships go on: 2 all the way, 1 all but the end,
@@ -157,6 +211,13 @@ namespace SeaDirector
 		/** The last shots, newest last: what and of whom; and the seconds of film run, and when it last rose over the fleets. */
 		std::vector<std::pair<Kind, int>> Shown;
 		double Film = 0.0, RoseAt = -1.0e9;
+		/** The guns that fire now, when a gun's crew was last shown (seconds of film), the ships whose men have been
+		 * shown leaving them, and how the ship they are on lay last. */
+		std::vector<std::pair<int, int>> Guns;
+		double CrewAt = -1.0e9;
+		double Silent = 0.0; // (for so long the gun filmed has not fired)
+		std::vector<int> Left;
+		Aboard::Frame Deck;
 		unsigned Turn = 0;
 	};
 }
