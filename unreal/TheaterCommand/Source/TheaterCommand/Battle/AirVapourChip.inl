@@ -57,15 +57,19 @@ struct FVapourChip
 		// (the round face's lean at this dot, and the lumps' own)
 		float Across = clamp(Ribbon.x / max(Reach, 0.05f), -1.0f, 1.0f);
 		float Out = sqrt(max(0.0f, 1.0f - Across * Across));
-		float Rough = 0.5f + 1.5f * Torn;
+		float Rough = 0.9f + 1.2f * Torn;
 		float LeanU = ((Big.z - 0.5f) * 1.2f + (Small.z - 0.5f) * 0.8f) * Rough;
 		float LeanV = ((Big.w - 0.5f) * 1.2f + (Small.w - 0.5f) * 0.8f) * Rough;
 		float Face = Light.x * (Across + LeanU) + Light.y * Out + Light.z * LeanV;
 		// (light goes in and comes out all round: never black on the far side, softer still where it is thin)
-		float Lit = Clamp01(0.42f + 0.58f * Face);
-		Lit = Lit + (0.66f - Lit) * 0.5f * (1.0f - Alpha);
+		// (but its shaded side is the sky's blue, so that a field of them close to the eye is ropes and not a sheet)
+		float Lit = Clamp01(0.20f + 0.80f * Face);
+		Lit = Lit + (0.55f - Lit) * 0.5f * (1.0f - Alpha);
 		float Through = Light.w * (1.0f - 0.65f * Alpha);
-		float3 Colour = Sun * (0.10f + 0.90f * Lit + Through) + Sky * (0.55f + 0.45f * Lumps);
+		// (and where two ropes meet each keeps the light from the other)
+		float Crease = 0.66f + 0.34f * Out;
+		float3 Colour = Sun * ((0.06f + 0.94f * Lit) * (0.80f + 0.30f * Lumps) + Through) + Sky * (0.75f + 0.55f * Lumps);
+		Colour = Colour * (Crease + (1.0f - Crease) * (1.0f - Alpha));
 		FVapourLook Shown;
 		Shown.Colour = Colour;
 		Shown.Alpha = Alpha;

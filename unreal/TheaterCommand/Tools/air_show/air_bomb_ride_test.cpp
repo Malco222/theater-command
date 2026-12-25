@@ -118,12 +118,16 @@ namespace
 		double FallReal = 0.0, ToBurst = 0.0, BurstReal = 0.0, FireReal = 0.0, FallAir = 0.0, EndAfter = 0.0;
 	};
 
+	bool bHigh = false; // ("--high": drawn at the height such bombers flew, the row "flyHighRaid", AIR-SCENE.md item 182)
+
 	void Play(const std::string& Path, const std::string& Towns, bool bRide, double Speed, bool bPrint, Played& Out)
 	{
 		std::string Text, Error;
 		AirFeed::Recording Rec;
 		if (!ReadText(Path, Text) || !AirFeed::ReadRecording(Text, Rec, Error)) { Check(false, "a recording to read", Path); return; }
 		AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
+		AirFeed::RaiseTo(Rec.Board, bHigh);
+		AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		AirFeed::Apply(Rec.Board, Show);
 		Show.SetSmooth(true);
 		Show.SetBombRun(true);
@@ -173,6 +177,7 @@ namespace
 		Clock.SetRealPace(true);
 		AirDesk::BombEye Eye;
 		Eye.SetRide(bRide);
+		Eye.SetFar(Rec.Board.High.FallsLonger());
 		Eye.Seen = Seen;
 		AirCityFire::City City;
 		City.Begin(Rec.Seed, AirCityFire::Tune::Blocks());
@@ -329,23 +334,25 @@ namespace
 		}
 		Check(Lens[0] == 0.0 && std::fabs(Lens[1] - AirDesk::BombEye::RideStops) < 1e-9, "the lens opened as it goes down under a deck, and only there", Said("%.2f stops over it at most, %.2f under it at least", Lens[0], Lens[1]));
 		if (Speed == 1.0) Check(Out.FallReal <= 48.0, "all of it in less than fifty real seconds", Said("%.0f", Out.FallReal));
-		Check(MostFast <= 3.001, "never more than three times his pace", Said("%.2f", MostFast));
+		Check(MostFast <= 3.0 * Rec.Board.High.FallsLonger() + 0.001, "never more than three times his pace, and from higher up by so much more as the fall is longer", Said("%.2f", MostFast));
 	}
 }
 
 int main(int Argc, char** Argv)
 {
 	if (Argc == 3 && std::string(Argv[1]) == "--source") return Source(Argv[2]);
-	if (Argc < 3) { std::fprintf(stderr, "usage: air_bomb_ride_test <towns.json> <recording.json> ... | --source <Source/TheaterCommand>\n"); return 2; }
+	if (Argc < 3) { std::fprintf(stderr, "usage: air_bomb_ride_test <towns.json> [--high] <recording.json> ... | --source <Source/TheaterCommand>\n"); return 2; }
 	std::string Towns;
 	if (!ReadText(Argv[1], Towns)) { std::fprintf(stderr, "cannot read %s\n", Argv[1]); return 2; }
-	for (int I = 2; I < Argc; ++I)
+	bHigh = std::string(Argv[2]) == "--high";
+	const int From = bHigh ? 3 : 2;
+	for (int I = From; I < Argc; ++I)
 	{
 		Played Before, Now, Quick;
 		Play(Argv[I], Towns, false, 1.0, false, Before);
 		Play(Argv[I], Towns, true, 1.0, true, Now);
 		Check(Now.FallReal < Before.FallReal, "shorter than it was, and more of it to see", Said("%.0f real s, it was %.0f", Now.FallReal, Before.FallReal));
-		if (I == 2) Play(Argv[I], Towns, true, 4.0, true, Quick);
+		if (I == From) Play(Argv[I], Towns, true, 4.0, true, Quick);
 	}
 	std::printf("%s\n", Failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 	return Failures ? 1 : 0;

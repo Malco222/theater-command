@@ -873,6 +873,9 @@ namespace AirDesk
 		 * The clock (Quicken) runs quicker while there is nothing but the fall or the fires to see, never at the bursts.
 		 */
 		void SetRide(bool bOn) { bRide = bOn; }
+		/** (AIR-SCENE.md item 182, bombs let go higher than the rules' own height: AirHeights::Raise::FallsLonger) While only
+		 * they fall the clock runs so many times quicker still; 1: as it was. */
+		void SetFar(double Times) { FarFall = std::max(1.0, Times); }
 		/**
 		 * The day's deck (Over 0: none). A town under a closed deck at noon was near black on the MacBook Air, the bombs
 		 * lost against it; as the eye goes down through the hole over the target, from RideOpenM over the deck's top to its
@@ -921,6 +924,7 @@ namespace AirDesk
 		void Fall(const AirShow::Show& Show, double Air);
 		// (the ride)
 		bool bRide = false;
+		double FarFall = 1.0;                      // (SetFar)
 		double DeckBase = 0.0, DeckOver = 0.0; // (metres; over 0: no deck)
 		int Stick = -1, MostFalling = 0;           // whose stick it rides with; the most of the box's bombs seen in the air
 		double Faster = 1.0, FirstLands = 1e9;     // the clock's quickening now; the air seconds until the first strikes

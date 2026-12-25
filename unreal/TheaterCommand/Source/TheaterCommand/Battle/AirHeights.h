@@ -52,6 +52,9 @@ namespace AirHeights
 			if (!Is() || !(Alt > 0.0)) return Alt;
 			return Alt <= RaidBand ? Alt * (Raid / RaidBand) : std::min(Roof, Raid + (Alt - RaidBand) * Above);
 		}
+		/** How many times as long a bomb falls from there, near enough: the clock over the fall runs so much quicker
+		 * (AirDesk::BombEye::SetFar), so that the fall is watched as long as it was from the rules' height. */
+		double FallsLonger() const { return Is() ? std::sqrt(Raid / RaidBand) : 1.0; }
 	};
 
 	/** For a battle: its place's kind (AirFeed::Sky::PlaceKind), by day, and the raider's bomber. A strike on ships and a

@@ -2201,9 +2201,9 @@ namespace AirDesk
 		{
 			const bool bFalls = Bursts.empty() && LastAir - FallFrom > 0.8 && FirstLands > 3.2 && FirstLands < 1e8;
 			const bool bBurns = BurnFrom >= 0.0 && LastAir - LastBurst > 1.2;
-			Want = bFalls ? FallAirS : bBurns ? BurnAirS : 0.0;
+			Want = bFalls ? FallAirS * FarFall : bBurns ? BurnAirS : 0.0;
 		}
-		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0) : 1.0;
+		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0 * (Bursts.empty() ? FarFall : 1.0)) : 1.0;
 		// (eased as the ear and the eye take a change of pace, by its ratio)
 		Faster *= std::pow(To / Faster, 1.0 - std::exp(-std::max(0.0, Real) / 0.35));
 		if (To == 1.0 && Faster < 1.01) Faster = 1.0;

@@ -4772,7 +4772,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    - A fighter leaves one line, and it stays where he flew: turns stand in the sky as curls.
    - A raid met on its way has its trail behind it from the first picture. A trail ends where its aircraft falls.
    - It is lit as a round thing, in its material alone (M_AirVapour, unlit, two-sided; Battle/AirVapourChip.inl is its text, and the cloud's test runs the same): bright toward the sun, blue in the shade,
-     burning white where the eye looks toward the sun through it. Its lumps are a sheet made by arithmetic at the first battle that needs it (256 by 1,024): no picture in the repository.
+     burning white where the eye looks toward the sun through it. Near the eye, where it is dense, its lumps stand out as on a rope, the side away from the sun is dark and the seam between
+     two lines darker still; far off, where it is thin, that evens out. Its lumps are a sheet made by arithmetic at the first battle that needs it (256 by 1,024): no picture in the repository.
    - The whole sky's trails are one mesh of one section, at most 9,000 quads (1,000 to 3,300 over Bremen), laid each frame on a worker thread between Draw and the frame's end: 0.4 to 1.4 ms a frame there
      in the cloud, 0.04 ms on the game's own thread. The Mac's price is not known yet.
    - Near the eye it fades (from 55 m), so that no trail is ever a sheet over the lens (item 150).
@@ -4793,9 +4794,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    for the sky alone is drawn at 7,000.
    - Everything in the battle goes up by one rising curve: the ground stays the ground, what was above stays above, a climb is a climb. A strike on ships, a raid on troops and a night raid keep the rules' heights.
    - Looks only: the bands, the odds, every number on the screen and the clouds are the rules' own (Group::CountAlt), and the battle ends the same.
-   - With it a bomb falls longer (over Bremen the run's last part 98 s of the clock for 74), and the city is seen from farther up.
+   - With it a bomb falls longer, by the root of the height (a third over Bremen). While only the bombs fall the clock runs so much quicker still (BombEye::SetFar, Raise::FallsLonger; with the row off 1, nothing
+     changes): the bombs ridden down over Bremen take 47 real seconds from release to the last look at x1, for 44 from the rules' height; without it 53. At the bursts the clock is the player's own, as before.
+   - The city is seen from farther up: the look back at it burning from 8.2 km for 4.7, seven of its eight fires in the picture.
    Off: -TheaterAirNoHighRaid. TC_REBUILD: nothing. The log: "Air battle: the raid is drawn at 7900 m, as such aircraft flew".
-   Tests: air_vapour_test. Look for: B-17s far above the clouds with their trails, the ground hazy and small. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the screen that has changed, bombs
+   Tests: air_vapour_test; air_bomb_ride_test --high (the ride from up there). Look for: B-17s far above the clouds with their trails, the ground hazy and small. Wrong: escorts or fighters that hang below the bombers they fly with, a height on the screen that has changed, bombs
    that burst in the air.
 183. **The big shots a raid opens with** (release 2, 25 December 2026; "grand and epic", and "why is the bomber movie showing only a few bombers?"; the row "flyGrandOpen", "Grand opening shots"). The opening's
    first shot stood behind the raid's last three aircraft for 5 s. In its place two (Battle/AirGrand, in AirDesk::Flyover::BeginGrand):

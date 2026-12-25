@@ -1317,6 +1317,7 @@ static void RideRead(FAirBattleState& S)
 {
 	const bool bRide = S.bBombEye && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombFall"));
 	S.BombEye.SetRide(bRide);
+	S.BombEye.SetFar(S.Board.High.FallsLonger()); // (the row "flyHighRaid": a longer fall, watched as long; off, 1)
 	// (and the run before it from the side that shows the most of her box behind her, AIR-SCENE.md item 169)
 	S.BombEye.SetCrowd(S.bBombEye && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombRun")));
 	S.BombEye.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)
