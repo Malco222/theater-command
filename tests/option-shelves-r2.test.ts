@@ -47,7 +47,7 @@ const shipRows = [...between(ship, 'const FFeature ShipList[] = {', '\n\t};').ma
 
 describe('the shelves', () => {
   it('are sixteen, each with its own key, its own words and a tip, and OTHER RULES is the last', () => {
-    expect(shelves.map((s) => s.key)).toEqual(['war', 'screen', 'map', 'month', 'sound', 'armies', 'supply', 'towns', 'sea', 'air', 'spies', 'rivals', 'battle', 'effects', 'speed', 'other']);
+    expect(shelves.map((s) => s.key)).toEqual(['war', 'screen', 'map', 'month', 'sound', 'armies', 'towns', 'sea', 'air', 'spies', 'rivals', 'battle', 'fields', 'effects', 'speed', 'other']);
     expect(new Set(shelves.map((s) => s.name)).size).toBe(16);
     expect(shelves.every((s) => s.tip.length > 20)).toBe(true);
     expect(shelves[15].name).toBe('OTHER RULES');
@@ -111,8 +111,9 @@ describe('where a row stands', () => {
     expect(shelfOf('r2:holdorder', 'Map: HOLD THIS LINE on an army\'s card')).toBe('map');
     expect(shelfOf('r2:optionshelves', 'Front door: OPTIONS sorted under headings')).toBe('screen');
     // (BATTLE LOOKS had grown to 42 on 24 December 2026: what is not the look of the field or of its men stands with its like,
-    // and the page keeps its fifteen bars in three lines.)
-    for (const [id, shelf] of [['r2:rollingground', 'battle'], ['r2:farhills', 'battle'], ['r2:bankfaces', 'battle'], ['r2:clothmen', 'battle'], ['r2:wind', 'effects'], ['r2:sunshafts', 'effects'], ['r2:laststand', 'sound'], ['r2:whisper', 'screen'], ['r2:tagroom', 'screen']]) {
+    // and the page keeps its fifteen bars in three lines. 25 December 2026: 42 again, and 58 with the looks that wait for a yes: the
+    // country, its fields and trees, has a heading of its own now; SUPPLY's six rows stand with the armies, a battle's sounds with SOUND.)
+    for (const [id, shelf] of [['r2:rollingground', 'fields'], ['r2:farhills', 'fields'], ['r2:bankfaces', 'fields'], ['r2:fullcorn', 'fields'], ['r2:clothmen', 'battle'], ['r2:citywrecks', 'battle'], ['r2:shipplates', 'sea'], ['r2:deepsound', 'sound'], ['r2:wind', 'effects'], ['r2:sunshafts', 'effects'], ['r2:laststand', 'sound'], ['r2:whisper', 'screen'], ['r2:tagroom', 'screen']]) {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
@@ -211,11 +212,11 @@ describe('the picture steps', () => {
   it('open OPTIONS inside a Swedish war and press bars that the shelves really carry', () => {
     expect(steps).toEqual([
       'start\tSWE 1939-09 seed 1', 'key\tspace', 'close', 'press\tMENU', 'press\tOPTIONS',
-      'press\tTHE SECRET WAR', 'press\tCOMPUTER COUNTRIES', 'press\tTHE SCREEN', 'press\tARMIES', 'press\tMORE',
+      'press\tTHE SECRET WAR', 'press\tCOMPUTER COUNTRIES', 'press\tTHE SCREEN', 'press\tARMIES AND SUPPLY', 'press\tMORE',
       'press\tMORE', 'press\tBATTLE LOOKS', 'press\tBACK TO THE WAR', 'press\tMENU', 'press\tOPTIONS', 'press\tBACK TO THE WAR',
     ]);
     const names = shelves.map((s) => s.name);
-    for (const bar of ['THE SECRET WAR', 'COMPUTER COUNTRIES', 'THE SCREEN', 'ARMIES', 'BATTLE LOOKS']) expect(names).toContain(bar);
+    for (const bar of ['THE SECRET WAR', 'COMPUTER COUNTRIES', 'THE SCREEN', 'ARMIES AND SUPPLY', 'BATTLE LOOKS']) expect(names).toContain(bar);
     // No month ends in it (Sweden at peace has no army waiting, but the page needs none).
     expect(steps.some((s) => s.startsWith('end-month'))).toBe(false);
   });

@@ -150,7 +150,7 @@ describe('the picture steps', () => {
     expect(steps).toContain('tc.UI.OptionBrief');
     expect(steps).toContain('-TheaterR2Without=optionbrief');
     // A shelf with more rows than a page still has its plate, so the steps that press it stand.
-    expect(steps).toContain('press\tARMIES\n');
+    expect(steps).toContain('press\tARMIES AND SUPPLY\n');
     expect(count(steps, 'press\tMORE\n')).toBe(2);
   });
 });
