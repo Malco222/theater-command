@@ -124,6 +124,12 @@ namespace LandCrater
 	/** By the effects kit's ground word: "earth" (the bocage's brown loam), "woods" (darker, with leaf mould), "mud",
 	 * "town" (grey with stone and plaster), "sand", "snow" (brown-black earth thrown on the white). Any other: earth. */
 	Soil SoilOf(const std::string& Ground);
+	/** The soil a shell throws out of a battlefield's open ground (LandField::Ground::MapFields' and UnpaintLaid's); bSteppe:
+	 * its black earth. */
+	inline Rgb8 ThrownOn(const LandField::Ground& G, bool bSteppe)
+	{
+		return G.Worn(SoilOf(G.SnowLying() >= 0.5 ? "snow" : bSteppe ? "blackearth" : *G.EarthWord() ? G.EarthWord() : "earth").Thrown);
+	}
 
 	/** The drawn ground's height at a place (the field's x and y, metres). */
 	using HeightFn = std::function<double(double X, double Y)>;
@@ -256,6 +262,9 @@ namespace LandCrater
 		bool BreachFloor(double X, double Y, double& OutZ) const;
 		/** Where a hole may be dug (set before the first Add; none: anywhere). */
 		std::function<bool(double X, double Y)> Dig;
+		/** How the whole land's colours are worn (LandField::Ground::Worn: "gritty", rain), for the soil to be of the ground
+		 * it came from: on ground laid darker the bare soil shone like chalk (set before the first Add; none: as it is). */
+		std::function<Rgb8(const Rgb8& C)> Worn;
 		/** The drawn ground's normal, to light the thrown soil by (Lay's Lit; set before the first Add). */
 		UpFn Lit;
 		/** The ground's height as drawn (LandField::Ground::DrawnZ), for the thrown soil to lie on, over Height where
@@ -396,6 +405,8 @@ namespace LandCrater
 		uint64_t Seed = 1;
 		uint64_t EditNo = 0;
 		std::string Earth;
+		/** SoilOf's paint for a ground word, worn as the land is. */
+		Soil WornSoil(const std::string& Ground) const;
 		std::vector<Hole> Holes;
 		/** The breaches among them (Holes' indexes, in the order laid): BreachFloor looks only at these, never the
 		 * squares' lists, since the ground under every eye ray and every tank's footprint asks it. */

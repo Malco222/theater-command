@@ -10,6 +10,7 @@
 
 #include "Battle/LandTree.h"
 #include "Battle/LandCarpet.h"
+#include "Battle/LandCrater.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandRiver.h"
 #include "Battle/LandDay.h"
@@ -24,11 +25,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
+#include <memory>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace LandFieldPicture
@@ -574,6 +578,64 @@ namespace LandFieldPicture
 			return A;
 		}
 
+		/** The shell holes' earth here (LandBattle's Holes.SetEarth), and the soil a shell throws out of it. */
+		bool bSteppeDrawn = false;
+		std::string EarthOn(const LandField::Ground& G) { return bSteppeDrawn ? "blackearth" : G.EarthWord(); }
+		LandField::Rgb8 ThrownOn(const LandField::Ground& G) { return LandCrater::ThrownOn(G, bSteppeDrawn); }
+
+		/** A tile's colours as M_LandFields takes them (LandField::Ground::Unpaint), once for each mesh drawn. */
+		using Unpainted = LandField::ThinPaint;
+		std::unordered_map<const LandField::Mesh*, Unpainted>& UnpaintedTiles()
+		{
+			static std::unordered_map<const LandField::Mesh*, Unpainted> Kept;
+			return Kept;
+		}
+		const Unpainted* UnpaintedOf(const LandField::Ground& G, const LandField::Mesh& M, double Apart)
+		{
+			if (GroundSurface().Map.Paint.empty()) return nullptr;
+			const auto Put = UnpaintedTiles().try_emplace(&M);
+			if (Put.second)
+			{
+				if (Apart < 0.0) G.UnpaintLaid(M, ThrownOn(G), Put.first->second); // (what lies on the ground: a shell hole)
+				else G.Unpaint(M, Apart, Put.first->second.Colours, Put.first->second.Whole);
+			}
+			return &Put.first->second;
+		}
+
+		/** Shell holes in the pictured ground, as the fight tears them (LandBattle's DrawCraters): "LAND_FIELD_HOLES=x,y,kind;..."
+		 * (LandCrater::SizeOf's names: mortar, gun75, howitzer, heavy). None without. */
+		struct Torn
+		{
+			const LandField::Ground* Of = nullptr;
+			LandCrater::Field Holes;
+			LandCrater::Dug Dug;
+		};
+		const Torn* TornOf(const LandField::Ground& G)
+		{
+			static std::unique_ptr<Torn> Kept;
+			const char* Asked = std::getenv("LAND_FIELD_HOLES");
+			if (!Asked) return nullptr;
+			if (Kept && Kept->Of == &G) return Kept.get();
+			Kept = std::make_unique<Torn>();
+			Kept->Of = &G;
+			Kept->Holes.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 1, [&G](double X, double Y) { return G.ColourAt(X, Y); });
+			Kept->Holes.Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
+			Kept->Holes.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
+			Kept->Holes.Dig = LandCrater::Field::DigOn(G);
+			Kept->Holes.SetEarth(EarthOn(G));
+			if (!std::getenv("LAND_FIELD_HOLES_CLEAN")) Kept->Holes.Worn = [&G](const LandField::Rgb8& C) { return G.Worn(C); };
+			Kept->Holes.bVariety = std::getenv("LAND_FIELD_HOLES_VARY") != nullptr;
+			Kept->Dug.Begin(&G.Tiles());
+			double X = 0.0, Y = 0.0;
+			char Kind[32];
+			for (const char* At = Asked; At && *At; At = std::strchr(At, ';') ? std::strchr(At, ';') + 1 : nullptr)
+				if (std::sscanf(At, "%lf,%lf,%31[a-z0-9]", &X, &Y, Kind) != 3) continue;
+				else if (std::strcmp(Kind, "scorch") == 0) Kept->Holes.AddScorch(static_cast<int>(Kept->Holes.All().size()), X, Y, 0.6, 0.8, 6.0, 3.0, 1.0, 0.3, 1.0, std::string(G.At(X, Y).Fx));
+				else Kept->Holes.Add(X, Y, Kind, 0.0, std::string(G.At(X, Y).Fx));
+			for (const std::vector<double>& Cut : Kept->Holes.TakeCuts()) Kept->Dug.Cut(Cut);
+			return Kept.get();
+		}
+
 		struct Draw
 		{
 			const LandField::Mesh* M = nullptr;
@@ -582,6 +644,7 @@ namespace LandFieldPicture
 			double X = 0.0, Y = 0.0, Z = 0.0, C = 1.0, S = 0.0, Scale = 1.0, ScaleZ = 1.0;
 			float Tint[3] = { 1.0f, 1.0f, 1.0f };
 			uint8_t Mat = MatGround;
+			const Unpainted* Thin = nullptr; // a tile's colours for the painted surface ("fieldrows"), in place of its own
 		};
 
 		struct Target
@@ -590,6 +653,8 @@ namespace LandFieldPicture
 			bool bDepthOnly = false;
 			std::vector<float> Depth, Albedo, Normal;
 			std::vector<uint8_t> Mat;
+			std::vector<uint8_t> Whole; // (255 where Albedo is the ground's own colour: LandField::Ground::Unpaint)
+			std::vector<uint8_t> Lit;   // (two a pixel: Ground::ThinPaint's, 0 on what is no shell's hole)
 			std::vector<uint8_t> Bough; // a card of boughs: OfBough, which side of it is seen, and whether it is a bare twig or snow
 			static constexpr uint8_t OfBough = 1, FromBehind = 2, Twig = 4, Snowy = 8, Leaning = 16;
 			void Init(int InW, int InH, bool bOnlyDepth)
@@ -604,6 +669,8 @@ namespace LandFieldPicture
 					Albedo.assign(N * 3, 0.0f);
 					Normal.assign(N * 3, 0.0f);
 					Mat.assign(N, 0);
+					Whole.assign(N, 255);
+					Lit.assign(N * 2, 0);
 					Bough.assign(N, 0);
 				}
 			}
@@ -614,6 +681,8 @@ namespace LandFieldPicture
 			double X, Y, Z; // view space
 			float C[3], N[3];
 			float U = 0.0f, V = 0.0f;
+			float Whole = 1.0f; // (LandField::Ground::Unpaint's)
+			float Lit[2] = { 0.0f, 0.0f }; // (ThinPaint's)
 			int Mark = -1; // (a vehicle's mark on the ground: LandField::Mesh's Marks; -1 none of them)
 			int Wall = -1; // (what a building's point is made of: Marks with no Uvs; -1 not said)
 		};
@@ -800,6 +869,8 @@ namespace LandFieldPicture
 						T.Albedo[K * 3 + Q] = static_cast<float>(Leaf ? Paint * (2.0 / 255.0) * Leaf[Q] : Paint);
 						T.Normal[K * 3 + Q] = static_cast<float>(W0 * A.N[Q] + W1 * B.N[Q] + W2 * C.N[Q]);
 					}
+					T.Whole[K] = static_cast<uint8_t>(std::lround(255.0 * std::clamp(W0 * A.Whole + W1 * B.Whole + W2 * C.Whole, 0.0, 1.0)));
+					for (int Q = 0; Q < 2; ++Q) T.Lit[K * 2 + Q] = static_cast<uint8_t>(std::lround(255.0 * std::clamp(W0 * A.Lit[Q] + W1 * B.Lit[Q] + W2 * C.Lit[Q], 0.0, 1.0)));
 					if (bMark)
 					{
 						const float Paint[3] = { Marked.Paint.x, Marked.Paint.y, Marked.Paint.z };
@@ -862,6 +933,8 @@ namespace LandFieldPicture
 			}
 			O.U = static_cast<float>(A.U + (B.U - A.U) * T);
 			O.V = static_cast<float>(A.V + (B.V - A.V) * T);
+			O.Whole = static_cast<float>(A.Whole + (B.Whole - A.Whole) * T);
+			for (int Q = 0; Q < 2; ++Q) O.Lit[Q] = static_cast<float>(A.Lit[Q] + (B.Lit[Q] - A.Lit[Q]) * T);
 			O.Mark = A.Mark;
 			O.Wall = A.Wall;
 			return O;
@@ -903,7 +976,9 @@ namespace LandFieldPicture
 						O.Wall = M.Marks.empty() || !M.Uvs.empty() ? -1 : M.Marks[K];
 						if (!T.bDepthOnly)
 						{
-							const LandField::Rgb8 Cl = M.Colours[K];
+							const LandField::Rgb8 Cl = D.Thin && !V.bOrtho ? D.Thin->Colours[K] : M.Colours[K];
+							O.Whole = D.Thin && !V.bOrtho ? static_cast<float>(D.Thin->Whole[K]) / 255.0f : 1.0f;
+							for (size_t Pin = 0; Pin < 2 && D.Thin && !V.bOrtho && !D.Thin->Lit.empty(); ++Pin) O.Lit[Pin] = D.Thin->Lit[2 * K + Pin];
 							O.C[0] = LinearOf[Cl.R] * D.Tint[0];
 							O.C[1] = LinearOf[Cl.G] * D.Tint[1];
 							O.C[2] = LinearOf[Cl.B] * D.Tint[2];
@@ -993,6 +1068,30 @@ namespace LandFieldPicture
 			static const bool bOn = std::getenv("LAND_FIELD_GAME") && std::atoi(std::getenv("LAND_FIELD_GAME")) > 0;
 			return bOn;
 		}
+		/** The trial "farcrowns", with LAND_FIELD_TRIAL: trees past a kilometre stand there still. */
+		bool TreesBeyond()
+		{
+			static const bool bOn = [] {
+				LandField::Field F;
+				if (const char* T = std::getenv("LAND_FIELD_TRIAL")) F.Trial = T;
+				return F.FarCrowns();
+			}();
+			return bOn;
+		}
+		/** Where a tree's crown gives way to FarCrown or to nothing (LAND_FIELD_CROWNS=600: nearer, to hold the two side by side). */
+		double CrownsTo()
+		{
+			static const double To = std::getenv("LAND_FIELD_CROWNS") ? std::atof(std::getenv("LAND_FIELD_CROWNS")) : 1000.0;
+			return To;
+		}
+		/** A tree of LandTree's past the reach of its crown (LandTree::FarCrown), made once a kind. */
+		const LandField::Mesh* FarCrownFor(const LandField::BaseMesh& Bm)
+		{
+			static std::map<const LandField::BaseMesh*, LandField::Mesh> Made;
+			const auto Got = Made.find(&Bm);
+			if (Got != Made.end()) return &Got->second;
+			return &(Made[&Bm] = LandTree::FarCrown(Bm));
+		}
 		/** The game's crown for a tree without one of its own (LandField::CrownOf), made once a kind. */
 		const LandField::Mesh* CrownFor(const LandField::BaseMesh& Bm)
 		{
@@ -1004,11 +1103,12 @@ namespace LandFieldPicture
 
 		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter, bool bShades = false)
 		{
-			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat) {
+			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat, const Unpainted* Thin = nullptr) {
 				if (M.Empty()) return;
 				Draw D;
 				D.M = &M;
 				D.Mat = Mat;
+				D.Thin = Thin;
 				S.Draws.push_back(D);
 				S.Tris += M.Tris();
 			};
@@ -1017,15 +1117,28 @@ namespace LandFieldPicture
 				const double R = 0.5 * std::sqrt((T.X1 - T.X0) * (T.X1 - T.X0) + (T.Y1 - T.Y0) * (T.Y1 - T.Y0) + (T.ZMax - T.ZMin) * (T.ZMax - T.ZMin));
 				return Cull.Sees(C, R + 30.0);
 			};
+			const Torn* Holes = TornOf(G);
 			for (const LandField::Tile& T : G.Tiles())
 			{
 				if (!Boxed(T)) continue;
 				const double DX = std::max({ 0.0, T.X0 - Eye.X, Eye.X - T.X1 }), DY = std::max({ 0.0, T.Y0 - Eye.Y, Eye.Y - T.Y1 });
-				Add(bAllNear || std::hypot(DX, DY) < NearTiles ? T.Near : T.Far, MatField);
+				const bool bNear = bAllNear || std::hypot(DX, DY) < NearTiles;
+				const LandField::Mesh& M = bNear ? T.Near : T.Far;
+				const int Number = static_cast<int>(&T - G.Tiles().data());
+				if (Holes && bNear && Holes->Dug.IsSplit(Number))
+					for (int Part = 0; Part < LandCrater::Dug::Split * LandCrater::Dug::Split; ++Part)
+					{
+						const LandField::Mesh& Of = Holes->Dug.PartOf({ Number, Part });
+						Add(Of, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, Of, 0.0));
+					}
+				else Add(M, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, M, bNear ? 0.0 : G.FarApart(T)));
 				Add(T.Built, MatGround);
 			}
 			for (const LandField::Tile& T : G.Ring())
 				if (Boxed(T)) Add(T.Near, MatField);
+			if (Holes)
+				for (int P = 0; P < Holes->Holes.Patches(); ++P)
+					for (const LandField::Mesh& Of : Holes->Holes.PatchAt(P).Sections) Add(Of, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, Of, -1.0));
 			Add(G.WaterSheet(), MatWater);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
@@ -1034,14 +1147,17 @@ namespace LandFieldPicture
 				// trees plain from 150 m, a crown from 250, none past 1,000; shrubs plain from 80, none past 300)
 				bool bNear = Dist < Bm.FarFrom;
 				const LandField::Mesh* Round = nullptr;
+				bool bBare = false; // (no boughs over it)
 				if (GameLevels() && !bAllNear)
 				{
 					using LandField::Base;
 					const bool bTree = Bm.bTree || (P.Kind >= Base::Oak && P.Kind <= Base::Apple) || P.Kind == Base::Birch;
 					const bool bShrub = P.Kind == Base::ShrubA || P.Kind == Base::ShrubB || P.Kind == Base::ShrubC;
-					if ((bTree && Dist > 1000.0) || (bShrub && Dist > 300.0)) return;
+					const bool bBeyond = bTree && Dist > CrownsTo(); // (the row "farcrowns": there still, with some 20 triangles)
+					if ((bBeyond && !TreesBeyond()) || (bShrub && Dist > 300.0)) return;
 					bNear = Dist < (bTree && Bm.bBoughs ? std::min(150.0, static_cast<double>(Bm.FarFrom)) : bTree ? 150.0 : bShrub ? 80.0 : static_cast<double>(Bm.FarFrom));
-					if (bTree && Dist > 250.0) Round = Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
+					if (bTree && Dist > 250.0) Round = bBeyond && Bm.bBoughs ? FarCrownFor(Bm) : Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
+					bBare = bBeyond;
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
 				const LandField::Mesh& M = Round ? *Round : bNear ? Bm.Near : Bm.Far;
@@ -1051,7 +1167,7 @@ namespace LandFieldPicture
 				// (near, its leaves: on cards where the picture was read, else the sprigs, as the game draws them; a tree or
 				// a hedge of LandTree's, its boughs at every level)
 				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
-				if ((bNear || Bm.bBoughs) && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
+				if ((bNear || Bm.bBoughs) && !bBare && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
 					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bRinds ? FilmBoughPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();
 					const bool bCards = Picture.Ok() && !OnCards.Empty();
@@ -1554,7 +1670,7 @@ namespace LandFieldPicture
 								// (the way the eye looks along the face itself, a pixel's length of it: a steep face is read by it)
 								const V3 Slide = Unit(Ray - N * Dot(N, Ray));
 								const double Slid[3] = { Slide.X * Across * Slant, Slide.Y * Across * Slant, Slide.Z * Across * Slant };
-								GroundSurface().Lay(P.X, P.Y, P.Z, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Slid, Paint, Lean);
+								GroundSurface().Lay(P.X, P.Y, P.Z, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Slid, Paint, Lean, static_cast<float>(T.Whole[K]) / 255.0f, static_cast<float>(T.Lit[2 * K]) / 255.0f, static_cast<float>(T.Lit[2 * K + 1]) / 255.0f);
 								Face = { Lean[0], Lean[1], Lean[2] };
 							}
 							// A face seen from behind (a blade's back, a leaf turned away) is lit as its front.
@@ -1819,12 +1935,14 @@ namespace LandFieldPicture
 		}
 		const Light L = Lamp;
 		bool bOk = true;
+		bSteppeDrawn = F.Steppe.bOn;
 		RiverOf().Load(G.MapRiver(), G.SnowLying());
 		if (GroundSurface().bOn)
 		{
 			const auto T0 = std::chrono::steady_clock::now();
 			LandField::Ground::FieldMap Fields = G.MapFields();
 			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+			UnpaintedTiles().clear();
 			if (!Fields.Px.empty()) std::printf("  the fields' map: %d x %d in %.0f ms\n", Fields.W, Fields.H, Took);
 			GroundSurface().LayRows(std::move(Fields));
 		}

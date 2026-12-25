@@ -56,6 +56,11 @@ namespace LandKit
 	class Model;
 	struct Mesh;
 }
+namespace LandField
+{
+	struct Mesh;
+	struct ThinPaint;
+}
 struct FLandSky;
 
 /**
@@ -233,6 +238,9 @@ private:
 	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldRowsMap;
+	/** With it, each field's plain tone (FieldMap::Paint). */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> FieldPaintMap;
 	/** The ground's paint under the vehicles' marks (release 2, "trackprints": MakeTracksInk); none, and they are painted
 	 * strips on GroundInk. Whatever GroundInk is told once the battle stands, it is told too. */
 	UPROPERTY()
@@ -1491,6 +1499,10 @@ private:
 	int32 TeamGunKind(const std::string& File);
 	/** This frame's tracks on the ground: each moving tank's and lorry's marks, the corn laid flat behind her. */
 	void MakeRuts();
+	/** A piece laid on the ground (Kind as TornChanged's: 0 a patch's shell holes, 1 the vehicles' painted marks, 2 a dug
+	 * tile's part; 3 an old wreck's scorched patch, its points told from At) in M_LandFields' colours, or null where the
+	 * ground is drawn without the fields' map ("fieldrows"). Kept: only what changed is worked out again. */
+	const LandField::ThinPaint* ThinOf(int32 Kind, int32 A, int32 B, const LandField::Mesh& M, const FVector& At = FVector::ZeroVector);
 	/** The dug ground's parts (LandCrater::Dug): made when a tile is first dug in, sent again when cut. */
 	void SendDug();
 	/** GS8: a torn piece just sent into its procedural section (its baked mesh, if any, let go). */

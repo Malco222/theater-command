@@ -2849,10 +2849,17 @@ def wind_sheen(m, x, y, ripe=None):
 
 
 
-def _land_rows_text():
-    """What M_LandFields' Custom node runs for each pixel: Battle/LandRowsChip.inl as it stands and its glue, the same
-    steps as the cloud painter's (Tools/land_field/land_surface_picture.h, Lay): keep the two alike.
-    Tools/land_field/rows_chip_check.py compiles it."""
+def _land_ground_text(tracks=False):
+    """What M_LandFields' first Custom node runs for each pixel: Battle/LandRowsChip.inl as it stands (its Laid: the field's own
+    tone, and the snow, sand, grass or scrub that lies over the land) and its glue, the same steps as the cloud painter's
+    (Tools/land_field/land_surface_picture.h, Lay): keep the two alike. It hands on what it read of the fields' map, for the
+    second (_land_rows_text). tracks: under a vehicle's marks, whose own points say nothing of where men had made the ground
+    (a lane's floor), so that is asked of the map. Tools/land_field/rows_chip_check.py compiles both."""
+    lane = """
+// (nothing grows or drifts on a lane's floor)
+float LgHalf = Lr.LaneHalf(LrNear);
+if (LgHalf > 0.1f)
+	LgOpen = LgOpen * saturate((abs(LgSaid.z * 255.0f - 128.0f) / 16.0f - LgHalf) / 0.5f);""" if tracks else ""
     return _battle_text("LandRowsChip.inl") + """
 // (the glue: one pixel of the ground, LrWhere its metres north and east)
 FLandRows Lr;
@@ -2870,18 +2877,59 @@ float4 LrD = LrMap.Load(int3(clamp(LrOne + int2(1, 1), int2(0, 0), LrMost), 0));
 float4 LrLow = LrPart.x < 0.5f ? LrA : LrB;
 float4 LrHigh = LrPart.x < 0.5f ? LrC : LrD;
 float4 LrNear = LrPart.y < 0.5f ? LrLow : LrHigh;
+LgNear = LrNear;
+LgSaid = Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y);
 float LrWay = Lr.Way(LrNear);
 float LrSharp = exp2(View.MaterialTextureMipBias);
 float2 LrStepX = ddx(LrWhere);
 float2 LrStepY = ddy(LrWhere);
-float4 LrRead;
 if (Lr.Grown(LrNear) > 0.5f)
-	LrRead = LrSward.SampleGrad(LrSwardSampler, LrWhere.yx / 32.0f, LrStepX.yx * (LrSharp / 32.0f), LrStepY.yx * (LrSharp / 32.0f));
+	LgRead = LrSward.SampleGrad(LrSwardSampler, LrWhere.yx / 32.0f, LrStepX.yx * (LrSharp / 32.0f), LrStepY.yx * (LrSharp / 32.0f));
 else
-	LrRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
+	LgRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
 		Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
+// (the fields' plain tones there; and how far inside the map it is, metres: LandField::Ground's RimFrom and RimOver)
+float2 LgSize = max(LrSize.xy, float2(1.0f, 1.0f));
+float2 LgOnMap = (float2(LrWhere.y, LrWhere.x) - LrPlace.xy) * LrPlace.z;
+float2 LgPer = float2(LrPlace.z, LrPlace.z) / LgSize;
+float4 LgTone = LgPaint.SampleGrad(LgPaintSampler, LgOnMap / LgSize, LrStepX.yx * LgPer * LrSharp, LrStepY.yx * LgPer * LrSharp);
+float2 LgRim = min(LgOnMap, LrSize.xy - LgOnMap) / max(LrPlace.z, 0.0001f);
+float LgIn = saturate((min(LgRim.x, LgRim.y) - 4.0f) / 60.0f);
+float LgOpen = LgNatural;""" + lane + """
+// (what lies over the land, read as the wind blows, and once more wider where the wind drew it)
+float4 LgOwnRead = float4(0.5f, 0.5f, 0.5f, 0.5f);
+float4 LgWideRead = float4(0.5f, 0.5f, 0.5f, 0.5f);
+if (LgHow.x > 0.5f && LgOpen * LgIn > 0.0f)
+{
+	float2 LgDrawn = Lr.Downwind(LrWhere.y, LrWhere.x);
+	float2 LgDrawnX = Lr.Downwind(LrStepX.y, LrStepX.x) * LrSharp;
+	float2 LgDrawnY = Lr.Downwind(LrStepY.y, LrStepY.x) * LrSharp;
+	LgOwnRead = LgOver.SampleGrad(LgOverSampler, LgDrawn, LgDrawnX, LgDrawnY);
+	if (LgHow.x < 5.5f && (LgHow.x < 2.5f || LgHow.x > 3.5f))
+		LgWideRead = LgOver.SampleGrad(LgOverSampler, LgDrawn * 0.37f + float2(0.31f, 0.57f), LgDrawnX * 0.37f, LgDrawnY * 0.37f);
+}
+FLandLaid LgLaid = Lr.Laid(float4(LgOwn, LgWhole), LgOpen, LrNear, LgRead, LgTone, LgOwnRead, LgWideRead, LgUnder, LgHow, LgIn,
+	sqrt(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x)), LgLit, LrWhere.yx);
+LgLean = LgLaid.Lean;
+LgCover = LgLaid.Cover;
+LgEven = LgLaid.Even;
+return LgLaid.Paint;
+"""
+
+
+def _land_rows_text():
+    """What M_LandFields' second Custom node runs for each pixel: Battle/LandRowsChip.inl as it stands (its Tint: the rows, the
+    field's rank edge, a lane's tracks, the grass) and its glue, on what the first read of the fields' map (_land_ground_text).
+    The same steps as the cloud painter's (Tools/land_field/land_surface_picture.h, Lay): keep the two alike."""
+    return _battle_text("LandRowsChip.inl") + """
+// (the glue: one pixel of the ground, LrWhere its metres north and east; what lies over the land hides its rows)
+FLandRows Lr;
+Lr.Pad = 0.0f;
+float LrWay = Lr.Way(LrNear);
+float2 LrStepX = ddx(LrWhere);
+float2 LrStepY = ddy(LrWhere);
 float LrLongest = sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY)));
-return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRead, LrLieA, LrLieB, LrUp, LrHow.x, LrHow.y, LrHow.z, LrGreen,
+return Lr.Tint(LrNear, LrSaid, LrRead, LrLieA, LrLieB, LrUp, LrHow.x * LrBare, LrHow.y * LrBare, LrHow.z, LrGreen,
 	Lr.Turned(LrWay, LrWhere.y, LrWhere.x).x * 24.0f, (abs(Lr.Turned(LrWay, LrStepX.y, LrStepX.x).x) + abs(Lr.Turned(LrWay, LrStepY.y, LrStepY.x).x)) * 24.0f,
 	LrLongest, LrLongest * LrLongest / max(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x), 0.0000001f), LrDeep, LrWorn);
 """
@@ -2988,11 +3036,15 @@ def build_land_surface(rows=False, tracks=False):
     mesh's alpha is not read (the ground is painted at 255, which M_MapSurface takes as "not metal").
 
     rows (M_LandFields, the row "fieldrows"; Brian, 24 December 2026: "improving the graphics", "like I'm watching a World
-    War II movie"): from the general's height the fields were a blur, for the tiles' points lie four metres apart and
-    T_LandPatch holds nothing finer than a metre. The same ground with a finer picture of the lie (T_LandLie), and over it
-    what each field was worked into, turned its own way: drill rows, swaths, furrows, plants in rows (T_LandRows), the
-    rank edge of a field, a lane's two wheel tracks. C++ hands in the fields' map ("FieldMap", "FieldPlace", "FieldSize":
-    LandField's Ground::MapFields); Battle/LandRowsChip.inl works it out in a Custom node.
+    War II movie"): from the general's height the fields were a blur, for the tiles' points lie four metres apart (far off
+    seventeen) and T_LandPatch holds nothing finer than a metre. The same ground with a finer picture of the lie (T_LandLie),
+    each field's own tone out of a picture with a point every two metres ("FieldPaint"; the mesh then keeps only what a place's
+    colour differs from it, and says so in its alpha, which this one does read: 255 the colour itself, 0 open land), and over
+    it what lies on the land (snow, sand, the steppe's grass, scrub, a meadow's tussocks: "FieldOver", one of T_LandDrift,
+    T_LandSand, T_LandScrub, T_LandTall) and what each field was worked into, turned its own way: drill rows, swaths, furrows,
+    plants in rows (T_LandRows), the rank edge of a field, a lane's two wheel tracks. C++ hands in the fields' map and all
+    that goes with it (LandBattle's LayFieldRows, from LandField's Ground::MapFields); Battle/LandRowsChip.inl works it out in
+    two Custom nodes: what the ground is, before its grain, and the rows, after it.
 
     tracks (M_LandTracks and, with rows, M_LandFieldTracks; the row "trackprints"; Brian, 24 December 2026, of all graphics:
     "Make it look great"): the marks of tanks and lorries (Battle/LandCrater, Ruts) were smooth brown bands. The same ground,
@@ -3011,6 +3063,8 @@ def build_land_surface(rows=False, tracks=False):
     patch_picture = land_texture("T_LandLie" if rows else "T_LandPatch")
     rows_picture = land_texture("T_LandRows") if rows else None
     sward_picture = land_texture("T_LandSward") if rows else None
+    if rows:  # (what lies over the land: C++ picks the one, by its name, so all of each is always there)
+        over_picture = [land_texture(name_of, whole=True) for name_of in ("T_LandDrift", "T_LandSand", "T_LandScrub", "T_LandTall")][0]
 
     def sample(texture, uv, x, y):
         n = node(m, unreal.MaterialExpressionTextureSample, x, y, texture=texture, sampler_type=sampler_for(texture))
@@ -3037,12 +3091,37 @@ def build_land_surface(rows=False, tracks=False):
     colour = node(m, unreal.MaterialExpressionVertexColor, -2600, 0)
     # The mesh stores its colours the way a picture file does (sRGB); the renderer wants them linear.
     to_linear = node(m, unreal.MaterialExpressionPower, -2400, 0, const_exponent=2.2)
-    if not tracks:
-        connect(colour, "", to_linear, "Base")
 
     # Where a point is on the ground, in metres, both ways round: (north, east) and, turned, (east, north).
     where = node(m, unreal.MaterialExpressionWorldPosition, -3600, 600)
     metres = times(m, node_from(m, unreal.MaterialExpressionComponentMask, where, -3400, 600, r=True, g=True, b=False, a=False), 0.01, -3250, 600)
+    # The ground itself (rows): its field's own tone by the metre, and what lies over the land. Stands for the mesh's paint
+    # from here on.
+    land = plain = None
+    if rows:
+        O = unreal.CustomMaterialOutputType
+        plain = plain_metres(m, metres, -6400, -2000)
+        nothing = stand_in(True)
+        # (a mark's points say in their alpha what mark they are of; its paint is the ground's own colour, on open land)
+        whole = node(m, unreal.MaterialExpressionConstant, -5600, -2100, r=1.0) if tracks else (colour, "A")
+        natural = node(m, unreal.MaterialExpressionConstant, -5600, -2000, r=1.0) if tracks else one_in(m, unreal.MaterialExpressionOneMinus, (colour, "A"), -5600, -2000)
+        grounds = {"LrWhere": plain, "LgOwn": colour, "LgWhole": whole, "LgNatural": natural,
+                   "LrMap": node(m, unreal.MaterialExpressionTextureObjectParameter, -5600, -1900, parameter_name="FieldMap", texture=nothing, sampler_type=sampler_for(nothing)),
+                   "LrRows": node(m, unreal.MaterialExpressionTextureObject, -5600, -1650, texture=rows_picture, sampler_type=sampler_for(rows_picture)),
+                   "LrSward": node(m, unreal.MaterialExpressionTextureObject, -5600, -1400, texture=sward_picture, sampler_type=sampler_for(sward_picture)),
+                   "LgPaint": node(m, unreal.MaterialExpressionTextureObjectParameter, -6000, -1900, parameter_name="FieldPaint", texture=nothing, sampler_type=sampler_for(nothing)),
+                   "LgOver": node(m, unreal.MaterialExpressionTextureObjectParameter, -6000, -1650, parameter_name="FieldOver", texture=over_picture, sampler_type=sampler_for(over_picture)),
+                   # (its corner's metres east and north, how many of its points go to a metre; how wide and high it is)
+                   "LrPlace": vector(m, "FieldPlace", (0.0, 0.0, 0.5, 0.0), -6000, -1400), "LrSize": vector(m, "FieldSize", (0.0, 0.0, 0.0, 0.0), -6000, -1250),
+                   # (under a shell's hole, what the ground's own colour is over its field's tone: LandField's ThinPaint)
+                   "LgLit": node(m, unreal.MaterialExpressionConstant2Vector, -5600, -1150, r=0.0, g=0.0) if tracks else node(m, unreal.MaterialExpressionTextureCoordinate, -5600, -1150, coordinate_index=0),
+                   # (the second ground's colour, and what lies over the land: LandField's FieldMap, Under and How)
+                   "LgUnder": (vector(m, "FieldUnder", (0.0, 0.0, 0.0, 0.0), -6000, -1100), "RGBA"), "LgHow": (vector(m, "FieldHow", (0.0, 0.0, 0.0, 0.0), -6000, -950), "RGBA")}
+        land = custom(m, -5000, -1900, "LandFieldGround", _land_ground_text(tracks), grounds,
+                      (("LgNear", O.CMOT_FLOAT4), ("LgSaid", O.CMOT_FLOAT4), ("LgRead", O.CMOT_FLOAT4), ("LgLean", O.CMOT_FLOAT2), ("LgCover", O.CMOT_FLOAT1), ("LgEven", O.CMOT_FLOAT1)))
+    paint = land if rows else colour
+    if not tracks:
+        connect(paint, "", to_linear, "Base")
     mark = None
     if tracks:
         # (the mark's own paint stands for the mesh's from here on)
@@ -3051,7 +3130,7 @@ def build_land_surface(rows=False, tracks=False):
         O = unreal.CustomMaterialOutputType
         pictures = {k: land_texture(k_name) for k, k_name in (("Prints", "T_LandTracks"), ("Torn", "T_LandTorn"))}
         wires = {"LtWhere": plain_metres(m, metres, -5200, -1000, near=True), "LtEye": eye_relative(m, -5200, -1150), "LtUv": node(m, unreal.MaterialExpressionTextureCoordinate, -4600, -800, coordinate_index=0),
-                 "LtCode": (colour, "A"), "LtGround": colour,
+                 "LtCode": (colour, "A"), "LtGround": paint,
                  # (how strong the relief is, how much soil shows, how dark damp earth is)
                  "TrackHow": (vector(m, "TrackHow", (1.0, 1.0, 1.0, 0.0), -4600, -650), "RGBA")}
         for k, (pin, picture) in enumerate(pictures.items()):
@@ -3059,11 +3138,28 @@ def build_land_surface(rows=False, tracks=False):
         mark = custom(m, -4200, -800, "LandTrackPicture", _land_track_text(), wires, (("LtLean", O.CMOT_FLOAT2), ("LtKeep", O.CMOT_FLOAT1)))
         to_property(mark, "LtKeep", unreal.MaterialProperty.MP_OPACITY_MASK)
         connect(mark, "", to_linear, "Base")
+    if tracks or rows:
         # (its red, green and blue, each to be had by its letter as the mesh's own colour's are)
-        inks = {each: node_from(m, unreal.MaterialExpressionComponentMask, mark, -3900, -900 + 80 * k, r=each == "R", g=each == "G", b=each == "B", a=False) for k, each in enumerate("RGB")}
+        inks = {each: node_from(m, unreal.MaterialExpressionComponentMask, mark if tracks else land, -3900, -900 + 80 * k, r=each == "R", g=each == "G", b=each == "B", a=False) for k, each in enumerate("RGB")}
 
     def ink(letter):
-        return inks[letter] if tracks else (colour, letter)
+        return inks[letter] if tracks or rows else (colour, letter)
+
+    cover = even = still = None
+    if rows:
+        # (how much of the ground lies hidden under snow, sand or scrub, and how even it is; none of it where a track tore it)
+        still = 1.0
+        if tracks:
+            apart = node(m, unreal.MaterialExpressionDistance, -3700, -1250)
+            connect(mark, "", apart, "A")
+            connect(land, "", apart, "B")
+            still = sat(plus(m, times(m, apart, -8.0, -3550, -1250), 1.0, -3400, -1250), -3250, -1250)
+        cover = times(m, (land, "LgCover"), still, -3100, -1350)
+        even = times(m, (land, "LgEven"), still, -3100, -1200)
+
+    def bared(value, by, x, y):
+        """A number of the ground's grain where what lies over the land hides so much of it."""
+        return times(m, value, plus(m, times(m, cover, -by, x - 300, y + 50), 1.0, x - 150, y + 50), x, y) if rows else value
 
     # A steep face is read by its own side instead ("Faces": 0 none, 1 all of them): how high up it, and how far along it,
     # by the north or the east, whichever it does not look to. face: how much of a face it is; steep: 1 where it is read so.
@@ -3076,7 +3172,6 @@ def build_land_surface(rows=False, tracks=False):
                                 times(m, one_in(m, unreal.MaterialExpressionAbs, mask(outward, "R", -4400, 400), -4250, 400), -1.0, -4100, 400), -3950, 350), 10000.0, -3800, 400), -3650, 400)
     along = lerp(m, mask(metres, "G", -3100, 380), mask(metres, "R", -3100, 460), to_east, -2950, 400)
     height = times(m, mask(where, "B", -3400, 500), 0.01, -3250, 500)
-    flat_metres = metres
     metres = lerp(m, metres, pair(m, height, along, -2950, 480), steep, -2900, 520)
     turned = pair(m, mask(metres, "G", -3100, 700), mask(metres, "R", -3100, 780), -2950, 740)
     uv_a = times(m, metres, scalar(m, "GrainTiling", 0.5, -2950, 560), -2800, 600)
@@ -3115,12 +3210,14 @@ def build_land_surface(rows=False, tracks=False):
     fade = sat(over(plus(m, depth, times(m, fade_start, -1.0, -2300, -320), -2150, -400), fade_span, -2000, -400), -1850, -400)
     strength = times(m, times(m, scalar(m, "DetailGrain", 1.0, -1700, -500), lerp(m, 1.0, scalar(m, "DetailFar", 0.9 if rows else 0.35, -1850, -300), fade, -1700, -400), -1550, -450),
                      laid, -1400, -450)
+    strength = bared(strength, 0.75, -1250, -450)
 
     # Grass or soil, from the vertex colour itself: green over red is a sward (a pasture, a meadow, a lane's grass),
     # red over green is ground (bare earth, a lane's dust, the floor of a cornfield, a stubble).
     green = sat(plus(m, times(m, plus(m, ink("G"), times(m, ink("R"), -1.0, -2400, -800), -2250, -800), 12.0, -2100, -800), 0.6, -1950, -800), -1800, -800)
     # The trodden places of a pasture, where the soil shows: only on grass, only facing up.
     wear = times(m, times(m, sat(times(m, (patch_a, "B"), scalar(m, "Wear", 1.0, -2100, -1000), -1950, -1000), -1800, -1000), green, -1650, -950), laid, -1500, -950)
+    wear = bared(wear, 1.0, -1400, -1050)
     grassy = times(m, green, one_in(m, unreal.MaterialExpressionOneMinus, wear, -1500, -850), -1350, -850)
 
     # The broad lie: value and warmth from the two readings of the patch picture.
@@ -3138,6 +3235,8 @@ def build_land_surface(rows=False, tracks=False):
     snowy = sat(times(m, plus(m, ink("B"), -0.7, -1700, 1480), 8.0, -1550, 1480), -1400, 1480)
     unsnowed = plus(m, times(m, snowy, times(m, scalar(m, "PatchSnow", 0.85, -1550, 1560), -1.0, -1400, 1560), -1250, 1500), 1.0, -1100, 1500)
     patch_on = times(m, times(m, scalar(m, "PatchStrength", 1.0, -1400, 1400), laid, -1250, 1400), unsnowed, -1100, 1420)
+    if rows:  # (a worked field stands more even than a meadow, and what lies over the land has its own lie)
+        patch_on = bared(times(m, patch_on, plus(m, times(m, even, -0.6, -1250, 1560), 1.0, -1100, 1560), -1000, 1480), 0.8, -900, 1420)
     # Tussocks: the 40 m reading's, and fewer from the turned reading (larger there, a rank patch rather than a clump),
     # thick where the turned reading is lush (its warmth low), none where it is dry; on grass only.
     lush = sat(plus(m, times(m, (patch_b, "G"), -4.0, -1700, 1500), 3.0, -1550, 1500), -1400, 1500)
@@ -3165,21 +3264,16 @@ def build_land_surface(rows=False, tracks=False):
     base = lerp(m, to_linear, vector(m, "WornColour", (0.17, 0.14, 0.085, 1.0), -2200, -150), worn, -1900, 0)
     base = times(m, times(m, times(m, base, broad, -650, 0), tinted_by, -500, 0), factor, -350, 0)
     if rows:
-        plain = plain_metres(m, flat_metres, -2950, 2300)
         # (no rows up a steep face)
         level = times(m, up, one_in(m, unreal.MaterialExpressionOneMinus, face, -2150, 2200), -2000, 2200)
-        nothing = stand_in(True)
         pins = {"LrWhere": plain, "LrLieA": mask((patch_a, "RGB"), "R", -2000, 2300), "LrLieB": mask((patch_b, "RGB"), "R", -2000, 2380),
-                "LrUp": level,
-                "LrMap": node(m, unreal.MaterialExpressionTextureObjectParameter, -2000, 2500, parameter_name="FieldMap", texture=nothing, sampler_type=sampler_for(nothing)),
-                "LrRows": node(m, unreal.MaterialExpressionTextureObject, -2000, 2750, texture=rows_picture, sampler_type=sampler_for(rows_picture)),
-                # (its corner's metres east and north, how many of its points go to a metre; how wide and high it is)
-                "LrPlace": vector(m, "FieldPlace", (0.0, 0.0, 0.5, 0.0), -2000, 3000), "LrSize": vector(m, "FieldSize", (0.0, 0.0, 0.0, 0.0), -2000, 3150),
+                "LrUp": level, "LrNear": (land, "LgNear"), "LrSaid": (land, "LgSaid"), "LrRead": (land, "LgRead"),
+                # (how much of the ground lies bare of snow, sand or scrub; and no rows on soil that a shell or a track tore)
+                "LrBare": times(m, one_in(m, unreal.MaterialExpressionOneMinus, cover, -2300, 2480), still if tracks else sat(times(m, natural, 4.0, -2450, 2560), -2300, 2560), -2000, 2480),
                 # (how strong the rows are, the rank edge of a field, a lane's tracks; how green a lane's verge grows)
-                "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 3300), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 3450),
+                "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 2580), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 2730),
                 # (how far off it is, metres, and where the sward is trodden bare: the rank grass past the standing clumps)
-                "LrDeep": depth, "LrWorn": wear,
-                "LrSward": node(m, unreal.MaterialExpressionTextureObject, -2000, 3550, texture=sward_picture, sampler_type=sampler_for(sward_picture))}
+                "LrDeep": depth, "LrWorn": wear}
         base = times(m, base, custom(m, -1500, 2500, "LandFieldRows", _land_rows_text(), pins, ()), -250, 0)
     lit_top = plus(m, times(m, sat(skyward, -500, -200), scalar(m, "TopLight", 0.26, -500, -120), -350, -200), 1.0, -200, -200)
     # The wind's gusts running over the grass and the corn as a sheen (wind_sheen; nothing unless C++ says "Sheen"):
@@ -3204,6 +3298,7 @@ def build_land_surface(rows=False, tracks=False):
     lean = times(m, lerp(m, lean_a, lean_b, lead, -1250, 1650), restore, -1100, 1650)
     lean = times(m, times(m, lean, scalar(m, "DetailBump", 0.8, -1100, 1750), -950, 1650),
                  times(m, lerp(m, 1.0, scalar(m, "DetailBumpFar", 0.15, -1100, 1900), fade, -950, 1850), laid, -800, 1850), -650, 1700)
+    lean = bared(lean, 0.75, -580, 1700)
     flat_lean = pair(m, lean, node(m, unreal.MaterialExpressionConstant, -650, 1850, r=0.0), -500, 1750)
     # (a steep face's lean lies in its own plane: its first part up it, its second along it, to the north or to the east)
     lean_along = mask(lean, "G", -650, 1950)
@@ -3211,10 +3306,16 @@ def build_land_surface(rows=False, tracks=False):
                              times(m, lean_along, one_in(m, unreal.MaterialExpressionOneMinus, to_east, -650, 2050), -500, 2050), -350, 1950),
                      mask(lean, "R", -500, 2150), -200, 2000)
     flat_lean = lerp(m, flat_lean, face_lean, steep, -100, 1800)
-    if tracks:  # (the print's own lean, given as the field's east and north)
-        leans = node_from(m, unreal.MaterialExpressionComponentMask, (mark, "LtLean"), -300, 2150, r=False, g=True, b=False, a=False)
-        leans = pair(m, leans, node_from(m, unreal.MaterialExpressionComponentMask, (mark, "LtLean"), -300, 2230, r=True, g=False, b=False, a=False), -150, 2150)
-        flat_lean = plus(m, flat_lean, pair(m, leans, node(m, unreal.MaterialExpressionConstant, -150, 2250, r=0.0), 0, 2150), 100, 1900)
+    def of_field(leans, x, y):
+        """A lean given as the field's east and north, as the world has it: north, east, and none of it up."""
+        both = pair(m, node_from(m, unreal.MaterialExpressionComponentMask, leans, x, y, r=False, g=True, b=False, a=False),
+                    node_from(m, unreal.MaterialExpressionComponentMask, leans, x, y + 80, r=True, g=False, b=False, a=False), x + 150, y)
+        return pair(m, both, node(m, unreal.MaterialExpressionConstant, x + 150, y + 100, r=0.0), x + 300, y)
+
+    if rows:  # (the shapes of what lies over the land: a drift's crest, a bush)
+        flat_lean = plus(m, flat_lean, times(m, times(m, of_field((land, "LgLean"), -900, 2350), laid, -450, 2350), still, -300, 2350), 0, 1850)
+    if tracks:  # (the print's own lean)
+        flat_lean = plus(m, flat_lean, of_field((mark, "LtLean"), -300, 2150), 100, 1900)
     normal = one_in(m, unreal.MaterialExpressionNormalize, plus(m, node(m, unreal.MaterialExpressionVertexNormalWS, -500, 1600), flat_lean, -350, 1700), -200, 1700)
     to_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
 
@@ -5600,8 +5701,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # TC_REBUILD=M_SeaFoam,M_StageSea after a change to Battle/SeaFoamInk.inl, whose text both hold, or to build_sea_foam. The
 # row needs M_StageSea made again once for its whitecaps; without that they stay as they were, and the game says so.)
 # (Release 2, 24 December: M_LandFields, M_LandSurface with the fields' rows and the lanes' tracks (the row "fieldrows"), the
-# same: built once when missing; TC_REBUILD=M_LandFields after a change to Battle/LandRowsChip.inl, whose text its Custom
-# node holds, to build_land_surface, or to Tools/land_look's pictures (make_field_textures.py). It reads T_LandCloudWind too.)
+# same: built once when missing; TC_REBUILD=M_LandFields,M_LandFieldTracks after a change to Battle/LandRowsChip.inl,
+# whose text their Custom nodes hold, to build_land_surface, or to Tools/land_look's pictures (make_field_textures.py's three,
+# make_cover_textures.py's four: T_LandDrift, T_LandSand, T_LandScrub, T_LandTall). It reads T_LandCloudWind too.)
 # (Release 2, 24 December: M_LandGrass, the grass and the corn as slabs of the field (the row "thickgrass"), the same: built
 # once when missing; TC_REBUILD=M_LandGrass after a change to build_land_grass, to make_grass_textures.py's T_LandGrass, or
 # to the wind's part, which it shares with M_LandBlades.)

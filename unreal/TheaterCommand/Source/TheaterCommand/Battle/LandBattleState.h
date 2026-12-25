@@ -31,6 +31,7 @@
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
 
+#include <array>
 #include <map>
 #include <memory>
 #include <set>
@@ -85,6 +86,11 @@ struct FLandBattleState
 	std::vector<LandTopple::Thud> TreesDown;
 	/** The ground drawn, cut over the dug holes' bowls (a tile's near ground split into parts once dug in). */
 	LandCrater::Dug Dug;
+	/** What is torn or laid on the ground, in the colours M_LandFields takes ("fieldrows": ALandBattle::ThinOf), by its kind
+	 * and place as TornPieces has them. */
+	std::map<std::array<int32, 3>, LandField::ThinPaint> Thinned;
+	/** The soil a shell throws out here (LandCrater::ThrownOn). */
+	LandField::Rgb8 Thrown;
 	std::unique_ptr<LandMen::Crowd> Men;
 	std::unique_ptr<LandKit::Battle> Armour;
 	/** Release 2, the look bible's G10: the battle's weather (LandWeather::Pick: what falls, how hard, and the day's
