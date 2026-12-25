@@ -22,9 +22,6 @@ class UStaticMesh;
  * texture coordinates a point whatever it is given, seven of them nought, and here it is the one pair that the ground's,
  * the leaves' and the things' materials read (28 bytes a point for 56), or as many as a level is given (MoreUvs). The mesh
  * is drawn the same; it has no collision and no editing copy, as before.
- *
- * (25 December 2026, tc.Speed.StraightCloth: the filling, which is all but a tenth of a millisecond of it, may be done
- * ahead on any thread: Prepare there, Finish on the game thread. Build is the two in one.)
  */
 namespace StraightMesh
 {
@@ -60,7 +57,9 @@ namespace StraightMesh
 		void Begin(int32 Ink);
 	};
 
-	/** A mesh's buffers filled, not yet a mesh's: made by Prepare on any thread, taken by Finish. */
+	/** A mesh's buffers filled, not yet a mesh's (25 December 2026, tc.Speed.StraightCloth): the filling is all but a tenth
+	 * of a millisecond of a mesh's making, and may be done ahead on any thread. Made by Prepare there, taken by Finish on
+	 * the game thread. */
 	class FFilled
 	{
 	public:
