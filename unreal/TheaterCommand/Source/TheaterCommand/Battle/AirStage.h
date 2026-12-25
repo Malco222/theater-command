@@ -179,7 +179,8 @@ public:
 	 * The sea's light on the finer ships' steel (before SetFineShips, under -TheaterSeaShipSeaLight=1; Battle/ShipSeaInk.inl in
 	 * M_ShipSteel): the sun off the waves wandering over their sides, and those sides wet along the waterline. SeaLitBy, each
 	 * frame before Advance: the lamp that is the battle's sun, by which that light goes, brighter and duller with the day's
-	 * clouds. Off, or never called, as at Pearl Harbor and Midway: none.
+	 * clouds. Off, or never called, as at Pearl Harbor and Midway: none. With it, for a side that is lit is looked at closely,
+	 * the near forms' baked shade is kept in their corners (ShipFineCore::EvenShade).
 	 */
 	void SetSeaLight(bool bOn) { bSeaLitSteel = bOn; }
 	bool SeaLitSteel() const { return bSeaLitSteel && WornInk != nullptr; }
