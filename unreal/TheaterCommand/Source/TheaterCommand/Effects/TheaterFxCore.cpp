@@ -46,7 +46,7 @@ namespace TheaterFx
 		}
 
 		// (SetSrgbBytes: the byte that a material raising it to 2.2 reads as V, from a table made once of 65,536 steps)
-		uint8_t ByteGamma(double V)
+		const std::vector<uint8_t>& GammaBytes()
 		{
 			static const std::vector<uint8_t> Table = []()
 			{
@@ -57,11 +57,30 @@ namespace TheaterFx
 				}
 				return Made;
 			}();
+			return Table;
+		}
+
+		uint8_t ByteGamma(double V)
+		{
 			if (!(V > 0.0))
 			{
 				return 0; // (and a colour that is no number is black, as Byte gives: the pre-check on 8b88db15)
 			}
-			return V >= 1.0 ? 255 : Table[static_cast<size_t>(std::lround(V * 65535.0))];
+			return V >= 1.0 ? 255 : GammaBytes()[static_cast<size_t>(std::lround(V * 65535.0))];
+		}
+
+		// (what std::lround gives for a number that is not under nought and fits, without asking the library: a whole ring
+		// of them can then be worked out in one go, Battle::LayBrisk)
+		inline int32_t Nearest(double V)
+		{
+			const int32_t Whole = static_cast<int32_t>(V);
+			return Whole + (V - static_cast<double>(Whole) >= 0.5 ? 1 : 0);
+		}
+
+		// (ByteGamma's answer by it)
+		inline uint8_t ByteGammaNear(double V)
+		{
+			return GammaBytes()[static_cast<size_t>(Nearest((V > 0.0 ? (V < 1.0 ? V : 1.0) : 0.0) * 65535.0))];
 		}
 
 		uint64_t Mix64(uint64_t V)
@@ -564,6 +583,12 @@ namespace TheaterFx
 				}
 			}
 			SixOf[static_cast<size_t>(K)] = Best;
+		}
+		RowsKept.bRead = false;
+		if (bBrisk)
+		{
+			bBrisk = false; // (told before Setup, or a second Setup: its rings are laid out anew, by this recipe's sides)
+			SetBrisk(true);
 		}
 		Out.assign(static_cast<size_t>(MaxPuffs) * PointsPerPuff, Vec());
 		OutRgba.assign(static_cast<size_t>(MaxPuffs) * PointsPerPuff * 4, 0);
@@ -14409,6 +14434,26 @@ namespace TheaterFx
 		return R;
 	}
 
+	const Battle::RunRows& Battle::RowsNow()
+	{
+		// (SetBrisk: kept from the first frame on. They hang on the recipe alone, which is Setup's, and on SetLandGrade,
+		// whose colours are other lines of it; about a hundred lines are looked up by name for them, in every frame of
+		// every battle, a fire in it or not)
+		if (!bBrisk || !RowsKept.bRead || RowsKept.bGrade != bLandGrade)
+		{
+			RowsKept.Tongues = TongueRowOf();
+			RowsKept.bLandTongues = Has("fire.land_tongues.every_s");
+			RowsKept.LandTongues = RowsKept.bLandTongues ? TongueRowOf(true) : TongueRow();
+			RowsKept.bVentTongues = Has("fire.vent_tongues.every_s");
+			RowsKept.VentTongues = RowsKept.bVentTongues ? TongueRowOf(true, true) : TongueRow();
+			RowsKept.Glow = GlowRowOf();
+			RowsKept.Late = LateRowOf();
+			RowsKept.bGrade = bLandGrade;
+			RowsKept.bRead = true;
+		}
+		return RowsKept;
+	}
+
 	double Battle::LateShare(const LateRow& R, uint64_t Seed, double Start, double T)
 	{
 		// (its own moment, by its seed, so a field of wrecks lit together never burn down together; smoothly over by_s)
@@ -18724,13 +18769,14 @@ namespace TheaterFx
 		const Rgb SmokeFoot = bSmokeFoot ? Picture("fire.smoke_foot", Rgb::FromPicture(50, 46, 42)) : Rgb();
 		const double FootClearIs = bSmokeFoot ? Num("fire.smoke_foot_clear", 1.0) : 0.0, FootFromA = Num("fire.smoke_foot_from_m.0", 8.0), FootFromB = Num("fire.smoke_foot_from_m.1", 20.0);
 		const double FootClear = FootClearIs == FootClearIs ? std::min(10.0, std::max(0.0, FootClearIs)) : 0.0;
-		const TongueRow Tongues = TongueRowOf();
-		const bool bLandTongues = Has("fire.land_tongues.every_s");
-		const TongueRow LandTongues = bLandTongues ? TongueRowOf(true) : TongueRow();
-		const bool bVentTongues = Has("fire.vent_tongues.every_s");
-		const TongueRow VentTongues = bVentTongues ? TongueRowOf(true, true) : TongueRow();
-		const GlowRow Glow = GlowRowOf();
-		const LateRow Late = LateRowOf();
+		const RunRows& Rows = RowsNow();
+		const TongueRow& Tongues = Rows.Tongues;
+		const bool bLandTongues = Rows.bLandTongues;
+		const TongueRow& LandTongues = Rows.LandTongues;
+		const bool bVentTongues = Rows.bVentTongues;
+		const TongueRow& VentTongues = Rows.VentTongues;
+		const GlowRow& Glow = Rows.Glow;
+		const LateRow& Late = Rows.Late;
 		// (fire.land_column: a burning vehicle's plain smoke under its own column is only its foot, base_r1 as wide and
 		// base_life as long as it was; the column above carries the rest)
 		const bool bLandBase = Has("fire.land_column.base_r1");
@@ -20631,6 +20677,8 @@ namespace TheaterFx
 	// ---------------------------------------------------------------------------------------------------------------
 	// Drawing
 
+#include "Effects/TheaterFxBrisk.inl"
+
 	void Battle::Lay(int Slot, const Vec& Middle, const Vec& AxisA, const Vec& AxisB, const Rgb& Col, double Alpha, double HeartAlpha, double RimAlpha, double Inner, double Point, double Tail, double Shade, const View& Eye, double Rough, uint32_t LumpSeed, double Turn, const Rgb& Floor, const Rgb& Through, const Vec& Outward, const Rgb& Lift, const Vec& TaperB)
 	{
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
@@ -20638,7 +20686,13 @@ namespace TheaterFx
 		auto Put = [this, &Middle, &AxisA, FadeLen2](size_t I, const Vec& At, const Rgb& C, double A)
 		{
 			Out[I] = LayNear < 1.0 ? LayEye + (At - LayEye) * LayNear : At; // (a lying piece, nearer and smaller: the same picture; SetSoftContact)
-			if (bSrgbBytes)
+			if (bSrgbBytes && bBrisk)
+			{
+				OutRgba[I * 4 + 0] = ByteGammaNear(C.R * PutK);
+				OutRgba[I * 4 + 1] = ByteGammaNear(C.G * PutK);
+				OutRgba[I * 4 + 2] = ByteGammaNear(C.B * PutK);
+			}
+			else if (bSrgbBytes)
 			{
 				OutRgba[I * 4 + 0] = ByteGamma(C.R * PutK);
 				OutRgba[I * 4 + 1] = ByteGamma(C.G * PutK);
@@ -20713,7 +20767,18 @@ namespace TheaterFx
 		// (a clod's lumpy outline: a few waves round it, its own, turning as it tumbles. Each wave is
 		// cos(n * (Angle - Turn) + Pn), worked out from the ring's own table, so a puff costs six cosines, not three a side)
 		double C2 = 1.0, S2 = 0.0, C3 = 1.0, S3 = 0.0, C5 = 1.0, S5 = 0.0;
-		if (Rough > 0.0)
+		if (Rough > 0.0 && bBrisk && Turn == 0.0)
+		{
+			// (one that does not tumble: its waves start at one of 1,024 places each, all worked out once, SetBrisk)
+			const size_t A2 = LumpSeed & 1023u, A3 = (LumpSeed >> 10) & 1023u, A5 = (LumpSeed >> 20) & 1023u;
+			C2 = WaveCos[A2];
+			S2 = WaveSin[A2];
+			C3 = WaveCos[A3];
+			S3 = WaveSin[A3];
+			C5 = WaveCos[A5];
+			S5 = WaveSin[A5];
+		}
+		else if (Rough > 0.0)
 		{
 			const double P2 = (LumpSeed & 1023u) * (2.0 * Pi / 1024.0);
 			const double P3 = ((LumpSeed >> 10) & 1023u) * (2.0 * Pi / 1024.0);
@@ -20737,7 +20802,25 @@ namespace TheaterFx
 		// Not a strip's piece, a tapered or squared one, a hub's, a tube's or a round column's, whose points each have
 		// their own place)
 		const bool bSix = LaySix && !bLayLong && !bTaper && LaySquare <= 0.0 && LayInnerAlong <= 0.0 && !bHub && !Tube.bOn && !Round.bOn;
-		const int RingLaid = bSix ? 6 : Sides;
+		// (SetBrisk: the common kinds of piece, all their points at once. Its answers are the loop's below, to the byte)
+		const bool bBriskly = bBrisk && bSrgbBytes && !bLift && !bTaper && LaySquare <= 0.0 && LayInnerAlong <= 0.0 && !Tube.bOn && !Round.bOn && !(FadeLen2 > 1e-18);
+		if (bBriskly)
+		{
+			const BriskAsk Ask = { First, &Middle, &AxisA, &AxisB, &Outward, &Col, &Floor, &Through, HeartAlpha, RimAlpha, In, Point, Tail, Shade, Rough, C2, S2, C3, S3, C5, S5, AA, BB, AB, SunA, SunB, SunUp, SunAcross, bThrough, bHub };
+			if (bSix)
+			{
+				LayBrisk<6>(Ask, BriskSix);
+			}
+			else if (Sides == 12)
+			{
+				LayBrisk<12>(Ask, BriskWhole);
+			}
+			else
+			{
+				LayBrisk<BriskMost>(Ask, BriskWhole);
+			}
+		}
+		const int RingLaid = bBriskly ? 0 : bSix ? 6 : Sides;
 		for (int Kn = 0; Kn < RingLaid; ++Kn)
 		{
 			const int K = bSix ? SixSlot[Kn] : Kn;
@@ -23206,12 +23289,13 @@ namespace TheaterFx
 					}
 				}
 			}
-			if (SkipPxLo > 0.0 && Smoky(B) && 2.0 * MostRad(B, Now) * std::max(Eye.PixelsPerRadian, 1.0) < SkipPxLo * (At - Eye.Eye).Length())
+			if (SkipPxLo > 0.0 && Smoky(B) && !(bBrisk && 2.0 * B.R0 * std::max(Eye.PixelsPerRadian, 1.0) >= SkipPxLo * (At - Eye.Eye).Length()) && 2.0 * MostRad(B, Now) * std::max(Eye.PixelsPerRadian, 1.0) < SkipPxLo * (At - Eye.Eye).Length())
 			{
 				// (FX9, game.smoke_budget.skip_px: a piece of smoke under skip_px.0 across at its biggest takes no place and
 				// is not laid, near or far. At the wide shot of a barrage 518 of the 3,000 places went to smoke under 2 px
 				// across, specks no one reads, and the battle in front of the eye was cut for them. It comes in over
-				// skip_px.1, in LayBit, so none appears at a stroke)
+				// skip_px.1, in LayBit, so none appears at a stroke. SetBrisk: one that was as wide as that when it was
+				// made is never under it, as MostRad is never under R0, so it need not be asked)
 				continue;
 			}
 			const bool bCase = B.bThrown && B.Form == Bit::Shape::Plate;
@@ -23660,6 +23744,10 @@ namespace TheaterFx
 		// metre, and the view a tenth wider, for the eye's own shake)
 		const Vec D = At - Eye.Eye;
 		const double Z = D.Dot(Eye.Forward), X = std::fabs(D.Dot(Eye.Right)), Y = std::fabs(D.Dot(Eye.Up));
+		if (bBrisk && Z >= 0.0 && X <= Eye.HalfAcross * 1.1 * Z && Y <= (Eye.HalfUp > 0.0 ? Eye.HalfUp : Eye.HalfAcross * 1.25) * 1.1 * Z)
+		{
+			return false; // (SetBrisk: its middle stands in the view, so however small it is, it is on the screen)
+		}
 		const double Ends = 1.0 + std::max({ B.Point, B.Tail, 0.0 });
 		const double Big = std::max(std::max(B.R0, B.R1), B.WakeBy > 0.0 ? (B.WakeOn > 0.0 ? WakeWide(B.R0, B.WakeR, B.WakeBy, B.WakeOn, std::max(B.Life, B.WakeBy)) : B.WakeR) : 0.0);
 		// (one that lingers is by its tail's end TailWide wider again)
