@@ -4926,3 +4926,12 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_noon_ground_test (the scraps; the small ones over 20 skies), air_sky_chip_test (the graphics chip draws what the painter draws), air_show_test.
    Picture 40 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Bremen, over the city, thin torn wisps with the streets showing through; at Midway, small round clouds between the big ones. Wrong: a white column or plate over the city, a flat dark lens under a small cloud.
+195. **Bomb craters** (release 2, 25 December 2026; the Mac's own pictures of that night, the square at Bremen). What was wrong: every bomb left the same round dark spot in a round ring, so a stick of bombs was a row of like
+   ovals, and where several fell together the ground went black. Now each hole is torn its own way (`Painter::Crater`, asked for by `AirLand::Place::bCraters`): of another size and outline, some longer than wide, a few metres off its
+   stick's line; earth thrown out in tongues and clods, or, among houses, the pale rubble of the walls it brought down; the low sun on the heap's near side and on the pit's far wall. The near picture and the finer one over the
+   town have the same hole. Where the bombs fall, their bursts and fires are the battle's, as before.
+   Cost: 0.17 ms a bomb on the finer picture here.
+   Off: -TheaterAirOldCraters (as before, to the byte). TC_REBUILD: nothing; new content: none.
+   Tests: air_crater_test (Tools/air_ground/run.sh): the older one to the byte; 200 bombs, 200 craters; its light; many on one spot; in two pictures; its box; its cost; the scene's side.
+   Picture 41 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, after the bombs: torn holes with pale rubble round them, no two alike. Wrong: rows of like ovals, a black patch, a crater on the river.
