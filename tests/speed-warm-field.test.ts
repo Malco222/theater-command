@@ -41,7 +41,9 @@ const between = (text: string, from: string, to: string): string => {
 };
 const begin = between(warm, 'void ALandBattle::BeginWarmField()', 'bool ALandBattle::WarmSheet(');
 const sheet = between(warm, 'bool ALandBattle::WarmSheet(', 'bool ALandBattle::WarmCopy(');
-const copy = between(warm, 'bool ALandBattle::WarmCopy(', 'void ALandBattle::WarmLook()');
+const copy = between(warm, 'bool ALandBattle::WarmCopy(', 'bool ALandBattle::WarmTwin(');
+// (tc.Speed.WarmTwins' maker, held by speed-warm-twins.test.ts)
+const twin = between(warm, 'bool ALandBattle::WarmTwin(', 'void ALandBattle::WarmLook()');
 const look = between(warm, 'void ALandBattle::WarmLook()', 'void ALandBattle::WarmField(');
 const field = between(warm, 'void ALandBattle::WarmField(', 'void ALandBattle::WarmFieldDone(');
 const done = warm.slice(warm.indexOf('void ALandBattle::WarmFieldDone('));
@@ -62,7 +64,7 @@ describe('the paints of a land battle\'s own meshes drawn once as the field come
     expect(speed).toMatch(/CVarWarmField\(\s*TEXT\("tc\.Speed\.WarmField"\), 0,/);
     expect(speed).toMatch(/bool WarmField\(\)\s*\{\s*return CVarWarmField\.GetValueOnGameThread\(\) != 0;\s*\}/);
     expect(head).toContain('tc.Speed.WarmField    0 (default)');
-    expect(between(head, 'tc.Speed.WarmField    0 (default)', 'tc.Speed.WarmTell ')).toContain('the ship list\'s row "warmfield" sets it on');
+    expect(between(head, 'tc.Speed.WarmField    0 (default)', 'tc.Speed.WarmTwins ')).toContain('the ship list\'s row "warmfield" sets it on');
     expect(head).toMatch(/bool WarmField\(\); \/\/ \(tc\.Speed\.WarmField\)/);
     // (Brian's card of 24 December 2026, "Add the fix on Saturday": on only while the Mac's night shows the freeze gone)
     const rows = readFileSync(`${source}/Release2Ship.cpp`, 'utf8').split('\n').filter((line: string) => line.includes('tc.Speed.WarmField'));
@@ -93,14 +95,15 @@ describe('the paints of a land battle\'s own meshes drawn once as the field come
       expect(field.indexOf(later), later).toBeGreaterThan(out);
     }
     expect(field.indexOf('if (bWarmDone)')).toBeLessThan(out);
-    // (and components are made in the two makers alone, both reached only through WarmLook)
+    // (and components are made in the makers alone, all reached only through WarmLook)
     expect(begin + look + field + done).not.toContain('NewObject<');
     expect(warm.match(/\bWarmSheet\(/g)!.length).toBe(1 + (look.match(/\bWarmSheet\(/g) ?? []).length);
     expect(warm.match(/\bWarmCopy\(/g)!.length).toBe(1 + (look.match(/\bWarmCopy\(/g) ?? []).length);
+    expect(warm.match(/\bWarmTwin\(/g)!.length).toBe(1 + (look.match(/\bWarmTwin\(/g) ?? []).length);
     expect(warm.match(/\bWarmLook\(\);/g)).toHaveLength(1);
-    // (no log line of it either: the one line is the taking down's)
-    expect(warm.match(/UE_LOG\(/g)).toHaveLength(1);
-    expect(done).toContain('UE_LOG(');
+    // (no log line of it either: the lines are the taking down's, the shelf's and, with tc.Speed.WarmTwins, the twins')
+    expect(warm.match(/UE_LOG\(/g)).toHaveLength(2);
+    expect(done.match(/UE_LOG\(/g)).toHaveLength(2);
   });
 
   it('hangs a sheet where no picture holds it, with the eye inside its bounds', () => {
@@ -122,8 +125,10 @@ describe('the paints of a land battle\'s own meshes drawn once as the field come
     // (both triangles of a sheet and both copies of a fallen thing stand at those two places and no third)
     expect(sheet).toContain('for (const FVector& Where : { LandWarm::Behind, LandWarm::Over })');
     expect(copy).toContain('for (const FVector& Where : { LandWarm::Behind, LandWarm::Over })');
-    expect(field).toContain('for (const FVector& Where : { LandWarm::Behind, LandWarm::Over })');
-    expect(warm.match(/LandWarm::(Behind|Over)\b/g)).toHaveLength(6);
+    expect(twin).toContain('for (const FVector& Where : { LandWarm::Behind, LandWarm::Over })');
+    // (moved to them again in two ways: with the place a frame before for a twin that keeps one, without for the rest)
+    expect(field.split('for (const FVector& Where : { LandWarm::Behind, LandWarm::Over })')).toHaveLength(3);
+    expect(warm.match(/LandWarm::(Behind|Over)\b/g)).toHaveLength(10);
   });
 
   it('hangs a sheet as the mesh it stands for is drawn: its paint, its shadow, its custom depth, once each', () => {
@@ -172,7 +177,8 @@ describe('the paints of a land battle\'s own meshes drawn once as the field come
 
   it('goes with the eye, steps for its first frames, and is taken down once the frames are quick again or at its longest', () => {
     // (placed whenever the eye has moved or turned, so that what hangs behind the lens stays behind it)
-    expect(field).toContain('if (bStep || bHungNew || !At.Equals(WarmAt, 0.5) || !Turned.Equals(WarmTurned, 0.01))');
+    expect(field).toContain('const bool bMoved = bStep || bHungNew || !At.Equals(WarmAt, 0.5) || !Turned.Equals(WarmTurned, 0.01);');
+    expect(field).toContain('if (bMoved || bWarmTwinsMoving)');
     expect(field).toContain('Mesh->SetWorldLocationAndRotation(At, Turned);');
     // (the step is 4 cm: the bounds hold the eye by metres)
     expect(field).toMatch(/\(\(WarmFrames & 1\) \? 0\.04 : -0\.04\) \* UnitsPerMetre/);
@@ -180,12 +186,18 @@ describe('the paints of a land battle\'s own meshes drawn once as the field come
     // (the air battle's own bar for an opening's end)
     expect([number('Least'), number('Most'), number('QuickWanted'), number('QuickMs')]).toEqual([1, 8, 8, 80]);
     expect(field).toContain('if (Hung >= LandWarm::Most)');
-    expect(field).toContain('WarmFrames > LandWarm::Moves + 2 && WarmQuick >= LandWarm::QuickWanted && Hung >= LandWarm::Least');
+    // (it steps to its twelfth frame: WarmStepTo is Moves from the battle's opening and the shelf's first frame, and only a
+    // twin hung late, with tc.Speed.WarmTwins, sets it further on)
+    expect(field).toContain('const bool bStep = WarmFrames <= WarmStepTo;');
+    expect(field).toContain('WarmFrames > WarmStepTo + 2 && WarmQuick >= LandWarm::QuickWanted && Hung >= LandWarm::Least');
+    expect(begin).toContain('WarmStepTo = LandWarm::Moves;');
+    expect(warm.match(/\bWarmStepTo = [^;]+;/g)).toEqual(['WarmStepTo = LandWarm::Moves;', 'WarmStepTo = LandWarm::Moves;', 'WarmStepTo = WarmFrames + LandWarm::Moves;']);
     // (taken down whole, here and before a new battle on the same actor)
     for (const part of [done, begin]) {
-      expect(part.match(/->DestroyComponent\(\);/g)).toHaveLength(2);
+      expect(part.match(/->DestroyComponent\(\);/g)).toHaveLength(3);
       expect(part).toContain('WarmSheets.Reset();');
       expect(part).toContain('WarmCopies.Reset();');
+      expect(part).toContain('WarmTwins.Reset();');
     }
     // (the lists are the collector's to see while they hang)
     expect(battleHead).toMatch(/UPROPERTY\(\)\s*TArray<TObjectPtr<UProceduralMeshComponent>> WarmSheets;/);
@@ -305,8 +317,8 @@ describe('the Mac\'s list times the cure beside the run without it', () => {
     expect(names[names.indexOf('speed-pipes-vin') + 1]).toBe('speed-warm-vin');
     // (and says in its head what the piece is for)
     expect(night).toMatch(/^#   speed-warm-vin +5 min +DOES THE CURE WORK/m);
-    expect(names).toHaveLength(27);
-    expect(night).toContain('twenty-seven pieces');
+    expect(names).toHaveLength(30);
+    expect(night).toContain('thirty pieces');
   });
 
   it('flies it once more with the lean ways on, whose own proxies a plain sheet may not cover', () => {

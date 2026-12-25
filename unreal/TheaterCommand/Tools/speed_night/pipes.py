@@ -22,7 +22,9 @@ is a kind of thing first seen, one with shaders alone a known material on a new 
 A game with tc.Speed.WarmField on hangs a small sheet in each paint of its own meshes round the eye as the field
 comes up (Battle/LandBattleWarm.cpp) and says so in the log as it takes them down; the bursts up to that line are
 then the opening's, and the line is printed. The same step run with and without it, side by side, is the reading:
-the battle's sum should fall to nothing.
+the battle's sum should fall to nothing. With tc.Speed.WarmTwins beside it the shelf also holds a twin of every kind
+of instanced mesh the battle has made, drawn yet or not (the men's nearer cloth, what is laid only near the eye); the
+game's second line names them and is printed under the first.
 
 The names of what was drawn before its pipeline was ready are what a cure has to ask for ahead of time. The
 engine's own account of them (r.PSOPrecache.Validation=2, "PSO PRECACHING MISS" entries) is not in the editor's
@@ -45,6 +47,8 @@ STEP = re.compile(r"Steps: (\d+) \(line \d+\) (.*?): (\w+)")
 CUT = re.compile(r"Land battle: the film cuts at ([\d.]+) s of battle: a (\w+) shot of (-?\d+)")
 FELLED = re.compile(r"Land battle: driven through so far, battle (\d+) s: (\d+) trees and poles, (\d+) hedge shrubs and bushes")
 HUNG = re.compile(r"Land battle: the opening hung (\d+) sheets and (\d+) fallen copies round the eye for ([\d.]+) s \((\d+) frames, the slowest (\d+) ms; ([^)]*)\), so that the fight finds their paints ready: (.*)\. \(tc\.Speed\.WarmField")
+# (tc.Speed.WarmTwins' line, written right after the shelf's: the instanced kinds twinned at the opening)
+TWINS = re.compile(r"Land battle: the opening's shelf held (\d+) twins of the battle's instanced kinds beside them, drawn yet or not: (.*)\. \(tc\.Speed\.WarmTwins")
 # (tc.Speed.WarmTell's lines, Battle/LandBattleTell.cpp: a kind first drawn after the opening, the opening's count, the shelf's still)
 DRAWN = re.compile(r"Land battle: first drawn at ([\d.]+) s of battle: (\S+) \((\w+)\) wears (.+?), (in the picture|outside the picture \(a shadow, or past its edge\)); a kind (on the field|made) since the opening \(\d+ of at most (\d+) lines\)")
 COUNTED = re.compile(r"Land battle: as it opened, (\d+) kinds of mesh and paint were on the field, (\d+) of them drawn and (\d+) in the picture \((\d+) frames, ([\d.]+) s\)")
@@ -97,7 +101,7 @@ def read_log(path):
     opening's shelf as the game says it took it down (tc.Speed.WarmField), if it did, and what the game told of
     kinds first drawn (tc.Speed.WarmTell): each line by its frame, the opening's count, the shelf's still."""
     events, cvars, misses, blocks, hung = [], [], Counter(), 0, None
-    told = {"drawn": [], "counted": None, "still": None}
+    told = {"drawn": [], "counted": None, "still": None, "twins": None}
     frame, last_tag, offset = 0, None, None
     lines = open(path, errors="replace").read().split("\n")
     for n, line in enumerate(lines):
@@ -125,6 +129,7 @@ def read_log(path):
             told["drawn"].append((at, d))
         told["counted"] = told["counted"] or COUNTED.search(text)
         told["still"] = told["still"] or STILL.search(text)
+        told["twins"] = told["twins"] or TWINS.search(text)
         v = CVAR.match(text)
         if v:
             cvars.append("%s = %s%s" % (v[1], v[2], ", last set by %s" % v[3] if v[3] else ""))
@@ -175,7 +180,7 @@ def main(argv):
     if "PSO/PSOMisses" not in col:
         print("pipes.py: %s has no PSO/PSOMisses column: this engine's profile does not count pipelines made late" % argv[1])
         return 1
-    events, offset, cvars, misses, blocks, hung, told = read_log(argv[2]) if len(argv) > 2 else ([], 0, [], Counter(), 0, None, {"drawn": [], "counted": None, "still": None})
+    events, offset, cvars, misses, blocks, hung, told = read_log(argv[2]) if len(argv) > 2 else ([], 0, [], Counter(), 0, None, {"drawn": [], "counted": None, "still": None, "twins": None})
     seconds, t = [], 0.0
     for r in rows:
         seconds.append(t)
@@ -251,6 +256,10 @@ def main(argv):
         if hung:
             print("  The opening's shelf (tc.Speed.WarmField): %s sheets and %s fallen copies hung %s s, %s frames, the slowest %s ms (%s): %s"
                   % (hung[1], hung[2], hung[3], hung[4], hung[5], hung[6], hung[7]))
+            if told["twins"]:
+                print("  And twins of the battle's instanced kinds on it (tc.Speed.WarmTwins): %s: %s" % (told["twins"][1], told["twins"][2]))
+            else:
+                print("  (no twins of instanced kinds on it: tc.Speed.WarmTwins off, or a game without it)")
         else:
             print("  (no shelf hung at the opening: tc.Speed.WarmField off, or a game without it)")
     elif len(argv) > 2:
