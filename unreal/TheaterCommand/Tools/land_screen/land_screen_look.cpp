@@ -34,6 +34,13 @@ double FPlatformTime::Now = 100.0;
 std::set<std::wstring> FLandLive::On;
 std::map<std::string, std::map<std::uint32_t, double>> FSlateFontMeasure::Advances;
 
+// (Where the battle's state can hold the soldiers' files read ahead, Battle/LandSoldiers.h of 25 December 2026: the
+// screen never asks for them, and here there are none; the state only has to be able to let go of what it does not hold.)
+#if __has_include("Battle/LandSoldiers.h")
+struct LandSoldiers::FAhead::FOne {};
+LandSoldiers::FAhead::~FAhead() = default;
+#endif
+
 void ALandBattle::GeneralDo(const FString& Word)
 {
 	Done.push_back(ShimNarrow(Word.S));

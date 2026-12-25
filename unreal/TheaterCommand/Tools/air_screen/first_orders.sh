@@ -23,7 +23,9 @@ python3 - "$SRC/Battle" <<'PY'
 import re, sys
 tick, hud = (re.sub(r'//[^\n]*', '', open(f'{sys.argv[1]}/{n}').read()) for n in ('AirBattle.cpp', 'AirBattleHud.cpp'))
 flat = lambda s: re.sub(r'\s+', ' ', s)
-ok = flat(tick).count('StraightOn(); FirstWordStep();') == 1 and flat(hud).count('S.Show.Advance(S.BattleT); FirstWordStep();') == 1
+# (other rows' own steps may stand between the two, as flyGrandTrails' TrailsFly does once the trees are joined: calls
+# without arguments only, so that nothing which moves the show on can slip in between)
+ok = len(re.findall(r'StraightOn\(\);(?: \w+\(\);)* FirstWordStep\(\);', flat(tick))) == 1 and flat(tick).count('FirstWordStep();') == 1 and flat(hud).count('S.Show.Advance(S.BattleT); FirstWordStep();') == 1
 print('the word is carried out after every step of the show' if ok else 'FAIL: a step of the show without the word')
 sys.exit(0 if ok else 1)
 PY
