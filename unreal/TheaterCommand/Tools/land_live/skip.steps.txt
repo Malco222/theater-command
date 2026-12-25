@@ -1,0 +1,87 @@
+# The skip key N (row nextmoment, on in the ship list by Brian's pick of 25 December 2026) and the chase after a won battle
+# (row pursue, his pick of the 24th), in the practice battle, which opens from the front door without a campaign.
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with the rows
+# as shipped (or -TheaterLandRuleNextMoment -TheaterLandRulePursue), in the player's window (1441 by 878), and never with
+# -TheaterOpeningScroll. No staff notes (neither -TheaterFieldNotesRun nor -TheaterKeepFieldNotes). About four minutes from
+# the front door; the longest time without a new picture is a minute. Every word used is in the step player already.
+#
+# No step gives an order, so with the same rules it is the same battle every time. Played in the cloud on 25 December with
+# every row of the ship list, seconds of the battle's own clock: quiet till 47 (4TH ARMORED DIVISION IS IN ACTION), 3RD ARMORED
+# DIVISION wavers from 156 to 179 and then runs, the enemy's army breaks at 248. Where the rules have changed since, go by the
+# words in the log ("note: ..." in each step, and "Land moments: from 21 s to 45 s passed over ..."), and move the 159 of
+# step 017 to two or three seconds after a unit of his begins to waver: help offered must still be on the screen then.
+#
+# THE FRAME RATE counts in three steps, each step's own fps_mid and fps_low: 009 (under the map alone), 012 (the map, then the
+# two seconds right after it lifts: its fps_low is the hitch, if there is one, as the field comes back) and 013 (the same view
+# in the fight, to hold the other two against). 009 must be no lower than 013: nothing of the field shows under the map.
+#
+# WRONG in any picture: words over words (the plate under the top band against the reports at the left and the names of the
+# units), a plate cut at the window's edge, the field showing through the map, a map with no units on it.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: KEY: nothing happens yet: one plate under the middle of the top band, ALL QUIET, SKIP AHEAD and the key N. Wrong: no
+# plate, or a plate that names a unit
+land-wait	6
+# 008: N, the picture as the map has just come up: a staff map over the whole window, THE ARMIES CLOSE IN above it, his units in
+# one color and the enemy's that he can see in another, the day's line at its foot, ANY KEY STOPS HERE at the right
+land-key	n
+# 009: KEY, FRAME RATE (under the map): some seconds later: his units further up the field, each with its way behind it from where
+# it stood. Wrong: they stand still, or the battle's second in the log is still that of step 008
+land-wait	20
+# 010: Esc stops it: the field again where he had left it, the battle at the second the map had come to (21 to 25), pace x1. Wrong:
+# the map still up, a pause, the menu, or the question of ALL FALL BACK
+land-key	esc	closed
+# 011: N again: the map once more
+land-key	n
+# 012: KEY, FRAME RATE (right after it lifts): the skip has run out to the moment itself, the map is gone, and the view has moved to
+# 4TH ARMORED DIVISION, which is in his hand and whose first shots fall about now. The log: "... passed over ...; 4TH ARMORED
+# DIVISION IS IN ACTION". Wrong: the map still up, the view where it was, men standing in heaps or sliding over the ground
+land-wait	47
+# 013: FRAME RATE (to compare): ten seconds on, the same view in the fight
+land-wait	10s
+# 014: KEY: N where nothing is new and nothing is quiet: his other unit in the fight, 3RD ARMORED DIVISION, in his hand and in
+# view, and the note says that it IS IN THE FIGHT. Wrong: the same unit again, the map, or no answer at all. (The words
+# NOTHING NEW FOR NOW come only when none of his units fights and the field is not quiet: that does not happen in this battle)
+land-key	n	does
+# 015: N once more: back to 4TH ARMORED DIVISION. (It has to be another unit than the one that wavers next: a unit in his hand and
+# in view gets no plate, for he sees it)
+land-key	n	does
+# 016: x4, till one of his units is in trouble
+land-key	3	running
+# 017: KEY: the plate in the warning's color: 3RD ARMORED DIVISION IS WAVERING, GO THERE, N. The view is still where he left it
+land-wait	159
+# 018: KEY: N takes him there: that unit in his hand, the pace back at x1, the plate gone, the note saying the same words. Wrong: x4
+# still, another unit, or the plate still up for this one
+land-key	n	does
+# 019: two seconds on, the view come to rest: its men and tanks in the picture, not the ground beside them
+land-wait	2s
+# 020: N once more: nothing newer, so another of his units in the fight
+land-key	n	does
+# 021: x4, to the end of the enemy's army
+land-key	3	running
+# 022: KEY: the question: that the enemy's army has broken, with PURSUE and END THE BATTLE, whole, and nothing of the reports or the
+# names over it. No plate of the key N beside it. (Unanswered it ends the battle after ten seconds, so nothing may stand
+# between this step and the next)
+land-wait	broken
+# 023: PURSUE
+land-click	PURSUE	does
+# 024: KEY: the pursuit's one line in the middle at the top, with the minutes it lasts at the most and its button under it; the
+# reports keep to the left of it. Wrong: any word over another (the fault of 25 December)
+land-wait	5s
+# 025: KEY: half a minute on: the enemy running, his units after them, the line still clear of the reports
+land-wait	30s
+# 026: N in the pursuit: one of his units in the fight. Wrong: the map, or the pursuit's line gone
+land-key	n
+# 027: the pursuit ended by its button
+land-click	END THE BATTLE
+# 028: KEY: the after card, whole
+land-wait	card	card
