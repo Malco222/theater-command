@@ -45,6 +45,16 @@ for CXX in g++ clang++; do
     step "night_sky_test ($CXX)" "$OUT/night_sky_test_$CXX"
   fi
 done
+# The film's night (the row "seanights"; Battle/SeaDayCore's FilmNight): dark enough for a night, light enough to play
+for CXX in g++ clang++; do
+  FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror"
+  [ "$CXX" = clang++ ] && FLAGS="$FLAGS -Wshadow-all"
+  rm -f "$OUT/sea_film_night_test_$CXX"
+  step "sea_film_night_test (build, $CXX)" $CXX $FLAGS -I"$SRC" "$HERE/sea_film_night_test.cpp" "$SRC/Battle/SeaDayCore.cpp" "$SRC/Battle/SeaFilmSky.cpp" "$SRC/Battle/LandDome.cpp" -o "$OUT/sea_film_night_test_$CXX"
+  if [ -x "$OUT/sea_film_night_test_$CXX" ]; then
+    step "sea_film_night_test ($CXX)" "$OUT/sea_film_night_test_$CXX"
+  fi
+done
 echo "written in $OUT"
 if [ "$STATUS" -eq 0 ]; then
   echo "NIGHT SKY: ALL PASSED"

@@ -763,7 +763,7 @@ void FConvoyLooks::LightStars()
 			Lamp->SetWorldLocation(Lit[I].At);
 			Lamp->SetLightColor(StarColour);
 			Lamp->SetAttenuationRadius(static_cast<float>(StarReach * UnitsPerMetre));
-			Lamp->SetIntensity(static_cast<float>(Lit[I].Light * Candela));
+			Lamp->SetIntensity(static_cast<float>(Lit[I].Light * Candela * LampShare));
 			Lamp->SetVisibility(true);
 		}
 	}

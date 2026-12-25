@@ -248,7 +248,7 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 			Lamp->SetLightColor(BeamInk);
 			Lamp->SetAttenuationRadius(static_cast<float>(PastHer * B.Long * U));
 			// (candelas as the kit's lamps are said, at 100 units a metre)
-			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * B.Light * FMath::Square(U / 100.0)));
+			Lamp->SetIntensity(static_cast<float>(B.Candela * LampShare * LensShare * B.Light * FMath::Square(U / 100.0)));
 			Lamp->SetVisibility(true);
 		}
 		// The shaft: as much of it as the night's haze and smoke carry (the core's Shaft), facing the eye, narrow at the
@@ -341,7 +341,7 @@ void FSeaNight::LightStars(double Now)
 			Lamp->SetWorldLocation(Burning[I].At);
 			Lamp->SetLightColor(StarInk);
 			Lamp->SetAttenuationRadius(static_cast<float>(StarReach * U));
-			Lamp->SetIntensity(static_cast<float>(Burning[I].Light * StarCandela * FMath::Square(U / 100.0)));
+			Lamp->SetIntensity(static_cast<float>(Burning[I].Light * StarCandela * LensShare * FMath::Square(U / 100.0)));
 			Lamp->SetVisibility(true);
 		}
 	}

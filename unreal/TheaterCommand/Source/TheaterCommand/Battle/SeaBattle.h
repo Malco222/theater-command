@@ -698,6 +698,12 @@ private:
 	SeaDay::StageSun DaySun;
 	SeaDay::Asked DayAsked;
 	bool bFieldDay = false;
+	/** A night battle by the rules (the row "seanights"): field mode by itself, lit as a film lights a night (SeaDay::FilmNight)
+	 * under the film sky's clouds; "-TheaterSeaDay=field" asks for the true, nearly black night instead. */
+	bool bFilmNight = false;
+	SeaDay::NightFilm NightLight;
+	/** The night's own lamps (star shells, searchlights) under a lens opened by its stops: a little more than the stops take. */
+	static constexpr double NightLamps = 0.4;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;
@@ -716,7 +722,7 @@ private:
 	void DressTheDay();
 	/** The film sky over this battle (-TheaterSeaClouds=film; Battle/SeaFilmSky), chosen in OpenOn before the sea is raised,
 	 * since the lamps, the haze and what the sea mirrors take their shares of light from it. None at night, in field mode, or
-	 * without its paint and picture. */
+	 * without its paint and picture; but a film night (bFilmNight) has its clouds too, with the moon in the sun's place. */
 	SeaFilmSky::Day FilmDay;
 	bool bFilmDay = false;
 	void ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation);

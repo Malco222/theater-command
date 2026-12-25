@@ -326,6 +326,10 @@ namespace SeaDay
 		bool bPerPixelTransmittance = false;
 		double Bias = 0.0;                     // stops over BattleLook's own
 		double Saturation = 1.0, BlueGain = 1.0; // the night grade
+		double Contrast = 0.0;                 // the lens's own contrast (0: the battle grade's, as it is)
+		/** The key's own colour beside its warmth, the fills' and the sky's lamp's, and the air behind everything as a share of
+		 * what the key would light in it (the engine's sky; below 0: as the scene has it). Only a film night sets them. */
+		Rgb KeyTint{ 1.0, 1.0, 1.0 }, FillTint{ 1.0, 1.0, 1.0 }, Behind{ -1.0, -1.0, -1.0 };
 		Rgb HourLight{ 1.0, 1.0, 1.0 };         // what the hour does to smoke (the kit's Tick)
 		/** The light on the level sea (the key's lamp times the sine of its height, the sky light, FillsOnSea fills), and
 		 * every unlit piece's factor: that against a clear day's at the same sun (at UnlitDayLowest for a lower one), at
@@ -348,6 +352,41 @@ namespace SeaDay
 	};
 
 	// ---------------------------------------------------------------------------------------------------------------
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// The film's night (the row "seanights": a night battle by the rules)
+
+	/** A night as the pictures film one. Field mode's own night (LookOf) is a true one: nearly black, and blacker still under
+	 * the battle's grade. A war film's night is another thing: a deep blue sky with stars in it, ships black against the
+	 * moon's path, a lens so far open that a gun's flash, a fire or a star shell burns through the dark. So the lamps are a
+	 * little above what the moon gives and the lens is opened by more stops, which costs the moonlight nothing (it is made as
+	 * much weaker) and gives every flame two or three times its light by day. Worked out on the cloud's own film of the night
+	 * battles, moon full, half and none. */
+	struct NightFilm
+	{
+		/** How much of a full moon well up lights the battle, 0 (none) to 1. */
+		double Moon = 0.0;
+		/** The key and the sky over the horizon, as shares of a clear day's; the sky's lamp over the latter's share (the
+		 * shadow sides of the ships would be holes without it). */
+		double Key = 0.10, Sky = 0.062, Fill = 1.8;
+		Rgb KeyTint{ 0.66, 0.86, 1.14 }, SkyTint{ 0.54, 0.80, 1.14 }, FillTint{ 0.72, 0.91, 1.15 };
+		/** How much of the key the film sky's clouds take on their lit edges: the pictures were made for a sun. */
+		double CloudEdge = 0.12;
+		double Stops = 1.5, Contrast = 1.15;
+		/** Where the key stands: the moon, never lower than her light still reaches a deck; without one, the sky's glow from
+		 * the side, for from straight above every deck is white and every side black. */
+		double KeyUp = 50.0, KeyFrom = 0.0;
+	};
+	/** The night of a field: its moon, or none. */
+	NightFilm FilmNightOf(const Field& F);
+	/** What a film sky's clouds leave of the light: the shares of the key, the sky's lamp and the horizon. */
+	struct CloudsLeave
+	{
+		double Key = 1.0, Above = 1.0, Horizon = 1.0;
+	};
+	/** A look worked out by LookOf in field mode, lit as the film's night. The clouds' shares of the key and of the sky's lamp
+	 * are the scene's to take (it does by day too); what is no lamp, the sky's colours and the haze, has them in it here. */
+	Look FilmNight(const Look& Worked, const NightFilm& N, const TodayScene& Given, const CloudsLeave& Under, double UnitsPerMetre);
 
 	/** A smooth step from 0 at From to 1 at To, either way round (From above To: falling as X rises). */
 	double Ease(double From, double To, double X);
