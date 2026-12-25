@@ -146,6 +146,20 @@
 #                            this script tells it: each look in each view with its error, the dearest first, and the fewest to take off so that
 #                            the rest stays within 2 frames a second. It judges no row; it names the row to try. Not told: openshot, hours,
 #                            trenches, longshadows (laid only in the general's own view), shell bursts, rain, snow, city, desert, rice
+#   speed-cornwith-pro, speed-cornbare-pro  4 min each  BY NAME ONLY (25 Dec)  THE THICK GRASS WHERE IT WEIGHS MOST: A LOW EYE IN STANDING CORN. The
+#                            graphics thread counted Saturday's tree in the cloud (25 December, /mnt/project-files/art-waste/reports/
+#                            saturday-looks.md part 4): the row thickgrass is lighter in triangles than the grass before it everywhere, and from
+#                            70 m up it sends nothing, but its cards are see-through-tested: at man height in Prokhorovka's corn the cards alone
+#                            send 9.3 pictures of such dots where the old solid corn's whole view sent 2.7 (Vinnitsa, where the pair above
+#                            stands in the corn, 2.6 to 3.8; Normandy 1.2). So the pair above does not price the row's dear place. These two
+#                            launches, the one WITH first, straight after one another: Prokhorovka's live battle (seed 17, wheat round both
+#                            eyes), nobody in command, under the count's two film shots at man height, 60 s each in the quiet first two minutes
+#                            (1500/960 looking at 1500/1000, a 45 degree lens; 1530/1010 looking at 1480/1030, a 40 degree lens; both 2.2 m
+#                            up), the grass and corn hidden in turns with the launch's own picture between every two (2 s a window, settled
+#                            1 s): about fifteen pairs an eye. The second launch does the same with the row off, so what the grass costs with
+#                            the row less what it costs without is the row's own price there; lookprice.py tells it with its give or take and
+#                            says what 2 frames a second are in that view. Each launch is stopped at 240 s. It judges no row. A launch that
+#                            hid nothing under an eye (no grass there) ends unmarked
 #   speed-grandwar-pro  5 min  BY NAME ONLY (25 Dec)  WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER A LONG FIGHT COST, for the night after Saturday
 #                            26 December's and only once Brian has said yes to the grand land battles: the rows farfront (smoke columns, far
 #                            barrages and gun flashes beyond the field's edge, one mesh LandFarWar) and battlesmoke (the smoke of shells, guns
@@ -1134,6 +1148,22 @@ looksturns() { local n="$1" rows="$2" c b first=""; b="$(dirname "$0")/lookprice
   [ "$n" = speed-lookswith-vin ] || { [ -e "$O/eyes/speed-lookswith-vin.log" ] && first="$O/eyes/speed-lookswith-vin.log"; }
   if [ -e "$b" ]; then python3 -I "$b" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -40; else echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the thick grass where it weighs most (the graphics thread's count of 25 December: a low eye in Prokhorovka's standing corn sends 9.3 pictures of see-through-tested
+# dots for the corn's cards alone): Prokhorovka's live battle with nobody in command under the count's two film shots at man height, in the quiet first two minutes,
+# the grass and corn hidden in turns. Its name first, -TheaterR2With=thickgrass or -TheaterR2Without=thickgrass second; lookprice.py reads the pair as it reads the six
+CORNEYES="4/60/1500/960/2.2/1500/1000/1.2/45,68/60/1530/1010/2.2/1480/1030/1.2/40"; CORNVIEWS="at man height in the corn, looking up the field|at man height in the corn, looking along it"
+cornturns() { local n="$1" rows="$2" c b r first=""; b="$(dirname "$0")/lookprice.py"; [ -e "$b" ] || b="$D/tool/lookprice.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 240 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$CORNEYES" -TheaterLandEyesEvery=30 "$rows" "-TheaterLookTime=base|grass:tc.Speed.ProbeHide=$LOOKSGRASS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: placed eye [0-9]+ (from|done)|M_LandGrass is missing" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-200 | head -8
+  [ "$n" = speed-cornwith-pro ] || { [ -e "$O/eyes/speed-cornwith-pro.log" ] && first="$O/eyes/speed-cornwith-pro.log"; }
+  if [ ! -e "$b" ]; then echo "    $n: no lookprice.py beside this script or in $D/tool: read the log in the speed thread"
+  elif ! grep -q -- "--views=" "$b"; then echo "    $n: the lookprice.py at $b is an older one (no --views): take this script's own beside it"; c=1
+  else r=$(python3 -I "$b" "--views=$CORNVIEWS" ${first:+"$first"} "$O/eyes/$n.log" | cut -c1-260 | head -24); echo "$r"
+    case "$r" in *"NO READING"*|*"NOT TOLD"*|*"CUT SHORT"*|*"no such eye"*) echo "    $n: a launch that told nothing of the grass under an eye: not marked, to be flown again"; c=1;; esac; fi
+  if [ "$n" = speed-cornwith-pro ]; then echo "    $n: this launch alone says what all the grass and corn cost there, the most the row can cost; its price is told after speed-cornbare-pro, which is to fly straight after it"
+  else echo "    $n: these two eyes are the row's dearest place by the graphics thread's count (a low eye inside standing corn), not a battle's usual view: from the general's height the row sends nothing. A figure for the land thread and the Mac update manager beside the looks pair's (this script judges no row)"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # what the far dressed men's plainer body saves the chip (the thread "Improve graphics while cutting waste": tc.Speed.PlainMen, 0 as it comes; 1 a plainer body is
 # made as each set of men is first dressed, 0.63 of the points and 0.83 of the triangles of the farthest size, and worn by men under 26 of the window's lines tall;
 # 2 made, worn by no one; live between 1 and 2). Its guess is 0.2 to 0.35 ms of the 1.32 ms all the men cost at Vinnitsa, which no pair of flights can tell. So ONE
@@ -1350,6 +1380,9 @@ piece() { local n="$1"; case "$n" in
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp || ! has 'TEXT("LandBuilt")' Battle/LandBattle.cpp; then out "$n" "this game has not the probe, the thinned stills and the buildings' name together yet"
     elif ! has '"fieldrows"' Release2Ship.cpp || ! has '"riverwater"' Release2Ship.cpp || ! has '"trackprints"' Release2Ship.cpp; then out "$n" "this game has not the six looks yet (the land thread's rows of 24 December)"
     elif [ "$n" = speed-looksbare-vin ]; then once "$NOW$n" looksturns "$n" "-TheaterR2Without=$LOOKSROWS"; else once "$NOW$n" looksturns "$n" "-TheaterR2With=$LOOKSROWS"; fi;;
+  speed-cornwith-pro|speed-cornbare-pro) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
+    elif ! has '"thickgrass"' Release2Ship.cpp; then out "$n" "this game has no row thickgrass yet (the land thread's thick grass and standing corn)"
+    elif [ "$n" = speed-cornbare-pro ]; then once "$NOW$n" cornturns "$n" "-TheaterR2Without=thickgrass"; else once "$NOW$n" cornturns "$n" "-TheaterR2With=thickgrass"; fi;;
   speed-plainmen-vin|speed-plainmen-nor|speed-plainmen-ride) if ! has "tc.Speed.PlainMen" Battle/LandClothPlain.cpp; then out "$n" "this game has no tc.Speed.PlainMen yet (the thread Improve graphics while cutting waste, aadd76e7c on claude/project-thread-5fwj7q, not built in)"
     elif [ "$n" = speed-plainmen-ride ]; then once "$NOW$n" plainride "$n"
     elif [ "$n" = speed-plainmen-nor ]; then once "$NOW$n" plainmen "$n" "$PLAINNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
