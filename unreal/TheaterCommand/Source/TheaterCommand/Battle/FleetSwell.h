@@ -48,6 +48,8 @@ namespace FleetSwell
 		uint64_t Seed = 1;
 		double Choppy = 1.05; // how sharp the crests are drawn (1: as water is) [EST]
 		double Foam = 2.4;    // times Monahan's cover [EST]
+		double Swell = 0.0;   // the least height of its swell, for ships to ride (metres; 0: as the wind has it)
+		double SwellLong = 0.0; // and the least length of that swell
 	};
 
 	/** One band's frame. */
@@ -90,8 +92,8 @@ namespace FleetSwell
 
 		/** The sea's face at a place of the board from four bands' frames: how high the water stands there now (metres over the
 		 * still sea), the push of the waves undone. Frames: Bands of them. Least: waves shorter than this are left out (a
-		 * long hull does not feel a ripple). */
-		double HeightAt(const Sheet* const* Frames, double X, double Y, double Least = 0.0) const;
+		 * long hull does not feel a ripple). Tries: how often the push is looked for (two do for a ship's ride). */
+		double HeightAt(const Sheet* const* Frames, double X, double Y, double Least = 0.0, int Tries = 4) const;
 
 		/** The height from trough to crest of the highest third of the waves (metres). */
 		double Significant() const { return Hs; }

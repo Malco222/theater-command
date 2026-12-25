@@ -82,8 +82,8 @@ void FHeavyWeather::Step(FBattleEffects* Kit, const SeaShow::Show& Show, double 
 		H.Speed = S.Speed;
 		H.Heave = S.Heave - S.Dived;
 		H.Pitch = S.SeaPitch;
-		H.WaterAtStem = 0.0;
-		H.bTableRide = true;
+		H.WaterAtStem = S.StemSea;
+		H.bTableRide = !Show.Ridden() || S.Class == "ss"; // (carried by the waves, the row hullsea: how often she meets them is in her pitch)
 		H.bThrows = S.bShown && (S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping) && (S.Class != "ss" || S.Dive.empty() || S.Dive == "surfaced");
 	}
 	FleetSpray::Wind W;
