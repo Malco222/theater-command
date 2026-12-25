@@ -149,6 +149,16 @@
 #                            CALM TOUR IS CUT, THE EYE GLIDES or NOTHING TO CURE HERE for each launch. It also gives the first figures
 #                            of the stops' own long frames. Unmarked where a launch has NO READING (no tour, or none calm). Nothing
 #                            is judged by eye: a still shows no glide
+#   speed-quickstart  1 min  BY NAME ONLY (25 Dec)  THE SECONDS BEFORE THE ENGINE IS STARTED AT ALL, for a night after Saturday 26 December's, in a tree
+#                            that has the whole-game thread's Tools/quick_start (its 4bd265d1c on claude/project-thread-9ilk9l: a kit, and a patch to
+#                            the Play icon that is NOT laid on). NO LAUNCH, and both of the kit's scripts only read. The Play icon does four things at
+#                            every double-click before Unreal is started (the build tool, the rules' bundle, the music's and the sounds' stamps), some
+#                            4 to 5 s where nothing changed, by one Mac figure and the cloud's. fresh.sh key says whether the quick look that would
+#                            take their place can write its note on this tree, or what stands in the way; time.sh prices the four and the quick look
+#                            three times (the rules bundled into a temporary file). The build tool is asked only with QSBUILD=1: on a tree that is not
+#                            built it would COMPILE. QSTREE=<a game's folder> looks at another tree with the kit in it, for one the tree the Play icon
+#                            starts. Marked where time.sh gave a run's line. The patch goes on the Play icon only with Brian's yes, which is not asked
+#                            here.
 #   speed-launchtrim 11 min  BY NAME ONLY (25 Dec)  THE GAME STARTED WITHOUT THE ENGINE ADD-ONS IT NEVER TOUCHES, for a night after Saturday 26
 #                            December's: the whole-game thread's launch trim (8cd7f0c8b on claude/project-thread-9ilk9l, Tools/launch_trim),
 #                            a TRIAL and no game code. A launch mounts 263 of Unreal's plugins and loads 250 libraries out of them, 2.5 s
@@ -990,6 +1000,20 @@ groundahead_once() { local n="$1" c wp=""; case " ${*:2} " in *tc.Speed.AssetsAh
   [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/groundahead/"; cp "$D/shots/$n/steps.jsonl" "$O/groundahead/$n.steps.jsonl" 2>/dev/null
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/groundahead/$n.log" | clean | cut -c1-200 | head -8; echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the seconds before the engine is started at all: the whole-game thread's quick start (Tools/quick_start of the tree looked at: a kit, and a patch to the Play
+# icon that is not laid on). No launch; fresh.sh key and time.sh only read. QSTREE: another game's folder than the built game's; QSBUILD=1: the build tool too
+quickstart() { local n="$1" g="${QSTREE:-$P}" q o c w=(); q="$g/Tools/quick_start"; mkdir -p "$O/quickstart"; o="$O/quickstart/$n"
+  [ -e "$q/fresh.sh" ] && [ -e "$q/time.sh" ] || { echo "    $n: no Tools/quick_start in $g"; return 1; }
+  if [ "${QSBUILD:-0}" = 1 ]; then w=(--with-build); echo "    $n: the tree looked at: $g; the build tool is asked too (QSBUILD=1)"
+  else echo "    $n: the tree looked at: $g; the build tool is not asked (QSBUILD=1 asks it, and on a tree that is not built it would compile)"; fi
+  bash "$q/fresh.sh" key > "$o.key.txt" 2>&1; c=$?
+  if [ $c = 0 ]; then echo "    $n: the quick look can write its note on this tree ($(grep -c . "$o.key.txt") lines, kept in $o.key.txt)"
+  else echo "    $n: THE QUICK LOOK CAN WRITE NO NOTE ON THIS TREE (exit $c). What stands in the way, for the whole-game thread:"; clean < "$o.key.txt" | cut -c1-300 | head -12 | sed 's/^/      /'; fi
+  bash "$q/time.sh" "${w[@]}" > "$o.time.txt" 2>&1; c=$?
+  clean < "$o.time.txt" | cut -c1-300 | head -14 | sed 's/^/      /'
+  grep -q "^run 1:" "$o.time.txt" || { echo "    $n: time.sh gave no line of a run (exit $c): not marked"; return 1; }
+  grep -q "IT FAILED" "$o.time.txt" && echo "    $n: ONE OF THE FOUR FAILED IN A RUN: its seconds are no price"
+  echo "    $n: nothing of the game was changed and nothing is on the Play icon. The patch goes on only with Brian's yes; heat at the end $("$TC/heat/heat" 2>/dev/null)"; return 0; }
 # the game started without the engine add-ons it never touches: the whole-game thread's launch trim (Tools/launch_trim of the built game's own tree), a word on the
 # launch line and no game code. The ways: - as built, B and A the kit's two lists, t a first launch with a list, thrown away (it may make shaders anew)
 TRIM="$T/launch_trim"; ENGSRC="/Users/Shared/Epic Games/UE_5.8/Engine/Source/Runtime/Projects/Private/PluginManager.cpp"
@@ -1399,6 +1423,7 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-quickstart) if [ ! -e "${QSTREE:-$P}/Tools/quick_start/fresh.sh" ]; then out "$n" "no Tools/quick_start in ${QSTREE:-$P} (the whole-game thread's 4bd265d1c on claude/project-thread-9ilk9l)"; else once "$NOW$n" quickstart "$n"; fi;;
   speed-calmtour) if ! has "tc.Speed.SteadyGlide" Campaign/TheaterSpeed.cpp || ! has '"watched"' Campaign/CampaignStepPlayer.cpp; then out "$n" "this game has no tc.Speed.SteadyGlide, or its step player no watched month"
     elif [ ! -e "$MONTHS/calm-tour.steps.txt" ] || [ ! -e "$MONTHS/ger-1943-09-late-war.json.gz" ]; then out "$n" "no calm-tour.steps.txt or saved war in the month_wait folder beside this script or in $T/speed_night"; else once "$NOW$n" calmtour "$n"; fi;;
   speed-launchtrim) if [ ! -e "$TRIM/trimwords.py" ] || [ ! -e "$TRIM/trimread.py" ]; then out "$n" "this game's tree has no Tools/launch_trim yet (the whole-game thread's 8cd7f0c8b on claude/project-thread-9ilk9l)"
