@@ -139,7 +139,7 @@ public:
 	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
 	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing || bTroopsComing; }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bTroopsComing || bParkedComing; }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
 	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
