@@ -1,0 +1,213 @@
+#pragma once
+
+#include "Battle/ShipCrewMen.h"
+#include "Battle/ShipDecks.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+/**
+ * A ship's crew at work (the row "deckcrew", Battle/DECK-CREW.md; Brian, 25 December 2026: "What about soldiers on deck",
+ * "Should they be jumping off if going down?").
+ *
+ *   Plan    what one ship's model gives: every man's post, read off the figures her modeller stood on her
+ *           (Content/Models/Ships/Crew/<Name>.json, Tools/ship_crew/stations.cpp), the floor her men walk on (her decks'
+ *           heights, Battle/ShipDecks), the beats her deck hands walk and the places at her rails.
+ *   Crew    one ship's men from frame to frame: at their posts, on their beats, down as something strikes her, off with a
+ *           hose to the fire, and, once she is lost, from wherever they are to the rail and over it.
+ *
+ * All of it is looks: whether she is struck, how badly, and how many men go into the water are the battle's and SeaShow's.
+ * SeaShow keeps the men who go over the side (its Jump) and those in the water; a crew only says which of its men that was
+ * (TakeOver), so that the man at the rail and the man who falls are one.
+ *
+ * Her own frame here is the model files': x ahead of amidships, y to starboard, z up from her waterline, metres; a facing
+ * is radians from her bow toward starboard. Plain C++, no Unreal types, the same on every machine from the same seed.
+ */
+namespace ShipCrew
+{
+	struct Place
+	{
+		double X = 0.0, Y = 0.0, Z = 0.0;
+	};
+
+	/** A man's post. */
+	struct Post
+	{
+		Place At;            // under the soles of his feet
+		double Facing = 0.0;
+		Move Does = Move::Stand;
+		Job For = Job::Hand;
+		int Group = 0;       // the part of her he stands on: 0 her hull, 1 + 2K a turret's house (ShipFineCore::Mesh::Groups)
+		uint32_t FirstPoint = 0, Points = 0; // the figure's, in her near form: left out while he is there himself
+	};
+
+	/** The floor: half-metre cells of a deck or a roof to stand on. */
+	struct Floor
+	{
+		int Cols = 0, Rows = 0;
+		double Cell = 0.5, Ahead0 = 0.0, Side0 = 0.0; // the middle of cell (0, 0): columns run aft, rows to port
+		std::vector<float> Up;   // Nothing where there is none
+		std::vector<int> Room;   // the level stretch a cell belongs to, -1 none; Rooms[k] its cells
+		std::vector<int> Rooms;
+		static constexpr float Nothing = -1.0e6f;
+
+		bool Good() const { return Cols > 0 && Rows > 0; }
+		int At(double X, double Y) const;         // the cell, -1 off her
+		Place Middle(int Which) const;
+		bool Stands(int Which) const { return Which >= 0 && Up[static_cast<size_t>(Which)] > Nothing; }
+		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre. */
+		bool Clear(const Place& A, const Place& B) const;
+	};
+	/** A way from here to there: corners to walk between, or, where one is far over the next, a ladder. */
+	using Way = std::vector<Place>;
+
+	/** One place at a rail: in the first row his hands are on it. */
+	struct RailPlace
+	{
+		Place At;
+		int Row = 0;
+		int Column = 0; // those behind one another have the same
+		double Edge = 0.0; // how far out from her middle her side is there
+	};
+
+	struct Plan
+	{
+		std::string Name;
+		uint32_t NearPoints = 0;
+		double Long = 100.0, Beam = 12.0;
+		bool bCarrier = false;
+		std::vector<Post> Posts;
+		Floor Deck;
+		std::vector<Way> Beats;
+		std::vector<RailPlace> Rails[2]; // port, starboard, from forward aft
+		std::vector<int> Doors;          // cells by a bulkhead, where men come up from below
+	};
+	/** From her crew file's text and her decks (ShipDecks::Of her model). False, with the reason, where the file does not read. */
+	bool ReadPlan(const std::string& Json, const ShipDecks::Grid& Decks, Plan& Out, std::string& OutError);
+
+	/** A man as he is to be drawn. */
+	struct Man
+	{
+		enum class Is : uint8_t { AtPost, OnBeat, Down, Going, AtFire, Coming, Leaving, AtRail, OnRope, Dead, Away };
+		Is State = Is::AtPost;
+		Place At;
+		double Facing = 0.0;
+		int Group = 0;       // as Post::Group while he stands on that part of her; else 0
+		Job For = Job::Hand;
+		uint32_t Seed = 0;
+		float Tall = 1.f;    // his size, about 1
+		Move Now = Move::Stand, Was = Move::Stand;
+		double Time = 0.0, WasTime = 0.0; // seconds into each
+		double Over = 1.0;   // 0 to 1: how far he has gone over from the one to the other
+		bool bLadder = false;
+
+		// (his own reckoning)
+		int Post = -1, Beat = -1;
+		double Until = 0.0, Next = 0.0, Pace = 1.0;
+		Way Path;
+		size_t Leg = 0;
+		int Rail = -1, Side = 0, Team = -1, InTeam = 0;
+		Is After = Is::AtPost;
+		bool bBusy = false;
+	};
+
+	/** The two poses he is between and the second's share, for the bank (Body::At). */
+	void Shown(const Man& Of, int& OutA, int& OutB, float& OutShare);
+
+	/** A hose run out: from where it is screwed on, by the men who hold it, to its nozzle, and the water from there. */
+	struct Hose
+	{
+		std::vector<Place> Line;
+		Place Nozzle, Onto;
+		double Water = 0.0;  // 0 to 1
+	};
+	/** A rope over the side: from the rail down to the water (Hangs). */
+	struct Rope
+	{
+		Place Top, Edge;     // where it is made fast on the rail, and where it goes over her side
+		int Side = 1;
+	};
+
+	class Crew
+	{
+	public:
+		/** Her men at their posts at clock Now (seconds). */
+		void Begin(const Plan& Of, uint32_t Seed, double Now);
+		bool Begun() const { return Her != nullptr; }
+		/** On to clock Now. bFights: her light guns are firing. Up: the world's vertical in her own frame (she lists);
+		 * SeaAt: how high the sea stands on her at a place there (her own z), for a man on a rope and one the sea reaches. */
+		void Step(double Now, bool bFights, const Place& Up, double (*SeaAt)(const void*, const Place&) = nullptr, const void* With = nullptr);
+
+		/** Something struck her Along (a share of her length, plus ahead of amidships) on Side (+1 starboard, -1 port, 0
+		 * neither), as hard as Hard (1 a destroyer's shell, 2 a cruiser's, 3 a battleship's or a bomb, 4 a torpedo). */
+		void Strike(double Along, int Side, double Hard);
+		/** The fire her men fight is out. */
+		void FiresOut();
+		/** She is lost: her men leave her over Side. bQuick: she goes in under a minute; they go over where they are. */
+		void Lose(int Side, bool bQuick);
+		/** Her magazine: everyone near Along is gone with it, and most of the rest are down. */
+		void BlowUp(double Along);
+		bool Leaving() const { return bLost; }
+		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest at that rail is taken off
+		 * her and where he stood given. False: nobody stands within Reach metres of there. */
+		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
+		/** Her man of that number in Men is off her. */
+		void Gone(size_t Which);
+		/** So many men still come up from below, once she is lost. */
+		void FromBelow(int Many) { Below = Many; }
+
+		const std::vector<Man>& Men() const { return All; }
+		const std::vector<Hose>& Hoses() const { return Lines; }
+		const std::vector<Rope>& Ropes() const { return Over; }
+
+	private:
+		struct Party
+		{
+			Place Fire;
+			std::vector<int> Members; // the nozzle's man first
+			std::vector<Place> Stand;
+			Place Tap;
+			double Since = 0.0, Until = 0.0;
+			bool bAt = false;
+		};
+		const Plan* Her = nullptr;
+		std::vector<Man> All;
+		std::vector<Party> Parties;
+		std::vector<Hose> Lines;
+		std::vector<Rope> Over;
+		std::vector<Place> Burns; // where she was struck hard
+		std::vector<uint8_t> Taken[2];
+		double Clock = 0.0;
+		uint32_t Dice = 1;
+		bool bLost = false, bHurry = false;
+		int GoesTo = 1, Below = 0;
+		double LostAt = 0.0, NextUp = 0.0, NextRope = 0.0;
+
+		double Roll();
+		void Do(Man& M, Move What, double From = 0.0);
+		void Fall(Man& M);
+		void Leave(Man& M);
+		bool Walk(Man& M, double Dt, double Speed, Move Gait);
+		void Works(Man& M, double Dt, bool bFights);
+		void Muster(const Place& Fire, int Many);
+	};
+
+	/** The way a rope hangs from the rail on Side when the world's vertical is Up in her own frame, a unit long: straight
+	 * down, or down her plates where she has leaned over from under it. */
+	Place Hangs(const Place& Up, int Side);
+	/** The way up a man's body stands, in her own frame, when the world's vertical there is Up: he keeps his feet on the deck
+	 * and his head over them as she leans, as far as his ankles go. A man lying down lies on the deck. */
+	Place Upright(const Man& Of, const Place& Up);
+
+	/** A piece of water in the air: a thread of a stream, a lump it has broken into, a drop. */
+	struct Jet
+	{
+		Place From, To;
+		double Thick = 0.01; // from its middle
+		Place Goes;          // metres a second
+	};
+	/** The water from a hose's nozzle at a moment, in her own frame: whole for a third of its way, then threads that part, then
+	 * lumps, and what is thrown up where it lands. No piece thinner than Least. Adds to Out. */
+	void Stream(const Hose& From, double Clock, double Least, std::vector<Jet>& Out);
+}
