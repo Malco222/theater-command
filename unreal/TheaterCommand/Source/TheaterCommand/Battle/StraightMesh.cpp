@@ -18,14 +18,29 @@ namespace
 		FStaticMeshVertexBuffer& Ways = To.VertexBuffers.StaticMeshVertexBuffer;
 		FColorVertexBuffer& Paints = To.VertexBuffers.ColorVertexBuffer;
 		Places.Init(Count, true);
-		Ways.Init(Count, 1, true);
+		// (its own pairs and a nought one after them, or FPoint's one)
+		const uint32 Own = static_cast<uint32>(From.Pairs);
+		Ways.SetUseFullPrecisionUVs(From.bFine);
+		Ways.SetUseHighPrecisionTangentBasis(From.bFine);
+		Ways.Init(Count, Own > 0 ? Own + 1 : 1, true);
 		Paints.Init(Count, true);
 		for (uint32 I = 0; I < Count; ++I)
 		{
 			const StraightMesh::FPoint& P = From.Points[static_cast<int32>(I)];
 			Places.VertexPosition(I) = P.At;
 			Ways.SetVertexTangents(I, P.Along, FVector3f::CrossProduct(P.Normal, P.Along).GetSafeNormal(), P.Normal);
-			Ways.SetVertexUV(I, 0, P.Uv);
+			if (Own == 0)
+			{
+				Ways.SetVertexUV(I, 0, P.Uv);
+			}
+			else
+			{
+				for (uint32 K = 0; K < Own; ++K)
+				{
+					Ways.SetVertexUV(I, K, From.Uvs[static_cast<int32>(I * Own + K)]);
+				}
+				Ways.SetVertexUV(I, Own, FVector2f::ZeroVector);
+			}
 			Paints.VertexColor(I) = P.Colour;
 		}
 		To.bHasColorVertexData = true;
@@ -94,33 +109,60 @@ void StraightMesh::FLevel::Begin(int32 Ink)
 	Section.First = Corners.Num();
 }
 
-bool StraightMesh::Build(UStaticMesh& Made, const TArray<FLevel>& Levels)
+StraightMesh::FFilled::FFilled() : Bounds(ForceInit) {}
+StraightMesh::FFilled::~FFilled() = default;
+StraightMesh::FFilled::FFilled(FFilled&& Other) = default;
+StraightMesh::FFilled& StraightMesh::FFilled::operator=(FFilled&& Other) = default;
+
+StraightMesh::FFilled StraightMesh::Prepare(const TArray<FLevel>& Levels, bool bCpuAccess)
 {
-	TRACE_CPUPROFILER_EVENT_SCOPE(StraightMesh::Build);
-	check(IsInGameThread() && !Made.AreRenderingResourcesInitialized());
+	TRACE_CPUPROFILER_EVENT_SCOPE(StraightMesh::Prepare);
+	FFilled Out;
 	if (Levels.Num() == 0 || Levels.Num() > MAX_STATIC_MESH_LODS)
 	{
-		return false;
+		return Out;
 	}
 	for (const FLevel& Level : Levels)
 	{
-		if (Level.Points.Num() == 0 || Level.Corners.Num() < 3 || Level.Corners.Num() % 3 != 0 || Level.Sections.Num() == 0)
+		if (Level.Points.Num() == 0 || Level.Corners.Num() < 3 || Level.Corners.Num() % 3 != 0 || Level.Sections.Num() == 0
+			|| Level.Pairs < 0 || Level.Pairs >= MAX_STATIC_TEXCOORDS || Level.Uvs.Num() != Level.Points.Num() * Level.Pairs)
 		{
-			return false;
+			return Out;
 		}
 	}
-	// (from here on as UStaticMesh::BuildFromMeshDescriptions does with bFastBuild, no commit and no simple collision, step
-	// by step, Unreal 5.8's: were one of its steps to change with a new Unreal, this is where it would be followed)
-	Made.NeverStream = true;
-	Made.bDoFastBuild = true;
-	Made.SetRenderData(MakeUnique<FStaticMeshRenderData>());
-	FStaticMeshRenderData& Drawn = *Made.GetRenderData();
-	Drawn.AllocateLODResources(Levels.Num());
+	// (a mesh's drawing data is made off the game thread by the engine's own loader too: nothing here is the card's yet)
+	Out.Drawn = MakeUnique<FStaticMeshRenderData>();
+	Out.Drawn->AllocateLODResources(Levels.Num());
 	for (int32 L = 0; L < Levels.Num(); ++L)
 	{
-		Drawn.LODResources[L].IndexBuffer.TrySetAllowCPUAccess(Made.bAllowCPUAccess);
-		Fill(Drawn.LODResources[L], Levels[L]);
+		Out.Drawn->LODResources[L].IndexBuffer.TrySetAllowCPUAccess(bCpuAccess);
+		Fill(Out.Drawn->LODResources[L], Levels[L]);
 	}
+	Out.Bounds = BoundsOf(Levels[0]);
+	return Out;
+}
+
+bool StraightMesh::Build(UStaticMesh& Made, const TArray<FLevel>& Levels)
+{
+	return Finish(Made, Prepare(Levels, Made.bAllowCPUAccess));
+}
+
+bool StraightMesh::Finish(UStaticMesh& Made, FFilled&& Filled)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(StraightMesh::Finish);
+	check(IsInGameThread() && !Made.AreRenderingResourcesInitialized());
+	if (!Filled.IsValid())
+	{
+		return false;
+	}
+	// (this and Prepare as UStaticMesh::BuildFromMeshDescriptions does with bFastBuild, no commit and no simple collision,
+	// step by step, Unreal 5.8's: were one of its steps to change with a new Unreal, this is where it would be followed)
+	const FBoxSphereBounds Round = Filled.Bounds;
+	Made.NeverStream = true;
+	Made.bDoFastBuild = true;
+	Made.SetRenderData(MoveTemp(Filled.Drawn));
+	FStaticMeshRenderData& Drawn = *Made.GetRenderData();
+	const int32 Count = Drawn.LODResources.Num();
 	bool bRays = Made.bSupportRayTracing;
 #if !WITH_EDITOR
 	bRays = bRays && IsRayTracingAllowed();
@@ -130,9 +172,9 @@ bool StraightMesh::Build(UStaticMesh& Made, const TArray<FLevel>& Levels)
 		Drawn.InitializeRayTracingRepresentationFromRenderingLODs();
 	}
 	Made.InitResources();
-	Drawn.Bounds = BoundsOf(Levels[0]);
+	Drawn.Bounds = Round;
 	Made.CalculateExtendedBounds();
-	for (int32 L = 0; L < Levels.Num(); ++L)
+	for (int32 L = 0; L < Count; ++L)
 	{
 		Drawn.ScreenSize[L].Default = FMath::Pow(0.75f, static_cast<float>(L));
 	}
@@ -142,7 +184,7 @@ bool StraightMesh::Build(UStaticMesh& Made, const TArray<FLevel>& Levels)
 		Body->InvalidatePhysicsData();
 	}
 #if WITH_EDITOR
-	for (int32 L = 0; L < Levels.Num(); ++L)
+	for (int32 L = 0; L < Count; ++L)
 	{
 		const FStaticMeshLODResources& Level = Drawn.LODResources[L];
 		for (int32 S = 0; S < Level.Sections.Num(); ++S)

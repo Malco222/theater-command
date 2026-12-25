@@ -618,6 +618,17 @@ class APlayerController;
  *                         still is taken while that shelf hangs, into the run's picture folder, to show that
  *                         nothing of it is in the picture. Read once, as a land battle's first frame is drawn.
  *                         LandBattleTell.cpp.
+ *   tc.Speed.StraightCloth 0 (default). 1: the meshes of a land battle's dressed men, their bodies, heads and helmets at
+ *                         every size, are worked out and laid in the form the graphics chip reads over all the cores at
+ *                         once, and the game thread only finishes them (Battle/LandCloth.cpp's MakeReady,
+ *                         Battle/StraightMesh.h's Prepare and Finish). Before, the game thread made them one after
+ *                         another through Unreal's editing format, some 4 ms a mesh: that is what the picture stands for
+ *                         as a battle's first men come, a third of a second for 92 meshes at Vinnitsa and a whole one for
+ *                         266 at Normandy, and a sixth again in the middle of that fight as men of two new kinds arrive
+ *                         (the Mac, 24 December 2026). Read as men come. The same points, triangles, colours and
+ *                         settings in the same order, held to the old way's by Tools/straight_cloth, so the same
+ *                         picture, on less memory a point (four or five pairs of coordinates for eight). STILL FOR
+ *                         MEASURING.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -698,6 +709,7 @@ namespace TheaterSpeed
 	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
+	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
 	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before

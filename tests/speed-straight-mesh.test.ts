@@ -42,9 +42,13 @@ describe('a land battle\'s still meshes handed straight to the drawing buffers',
     expect(thing).toMatch(/if \(!bStraight\)\s*\{\s*Made->BuildFromMeshDescriptions\(Levelled, Params\);/);
     expect(ground).toMatch(/if \(StraightMesh::Build\(\*Made, Straight\)\)\s*\{\s*return Made;/);
     expect(ground).toContain('Made->BuildFromMeshDescriptions(Levels, Params);');
-    const refuse = between(straight, 'bool StraightMesh::Build(', 'Made.NeverStream = true;');
+    // (Prepare hands back nothing filled, Finish then lays nothing and says so: Build is the two of them)
+    const refuse = between(straight, 'StraightMesh::FFilled StraightMesh::Prepare(', 'Out.Drawn = MakeUnique<FStaticMeshRenderData>();');
     expect(refuse).toContain('Level.Corners.Num() < 3');
-    expect(refuse.match(/return false;/g)).toHaveLength(2);
+    expect(refuse.match(/return Out;/g)).toHaveLength(2);
+    const nothing = between(straight, 'bool StraightMesh::Finish(', 'Made.NeverStream = true;');
+    expect(nothing).toMatch(/if \(!Filled\.IsValid\(\)\)\s*\{\s*return false;/);
+    expect(straight).toMatch(/bool StraightMesh::Build\([^)]*\)\s*\{\s*return Finish\(Made, Prepare\(Levels, Made\.bAllowCPUAccess\)\);\s*\}/);
   });
 
   it('chooses the levels by distance and drops their shadows as before, whichever way the mesh was made', () => {
@@ -54,14 +58,25 @@ describe('a land battle\'s still meshes handed straight to the drawing buffers',
   });
 
   it('takes the engine\'s own steps in the engine\'s own order', () => {
-    const build = straight.slice(straight.indexOf('Made.NeverStream = true;'));
-    let at = -1;
-    for (const step of ['Made.bDoFastBuild = true;', 'Made.SetRenderData(', 'Drawn.AllocateLODResources(', 'IndexBuffer.TrySetAllowCPUAccess(', 'Fill(',
+    const inOrder = (text: string, steps: string[]): void => {
+      let at = -1;
+      for (const step of steps) {
+        const next = text.indexOf(step);
+        expect(next, step).toBeGreaterThan(at);
+        at = next;
+      }
+    };
+    // (filled first, on whatever thread, since 25 December 2026; then the mesh itself, on the game thread)
+    inOrder(between(straight, 'StraightMesh::FFilled StraightMesh::Prepare(', 'bool StraightMesh::Build('),
+      ['MakeUnique<FStaticMeshRenderData>()', 'AllocateLODResources(', 'IndexBuffer.TrySetAllowCPUAccess(', 'Fill(', 'Out.Bounds = BoundsOf(Levels[0]);']);
+    const finish = straight.slice(straight.indexOf('bool StraightMesh::Finish('));
+    inOrder(finish, ['check(IsInGameThread()', 'Made.NeverStream = true;', 'Made.bDoFastBuild = true;', 'Made.SetRenderData(MoveTemp(Filled.Drawn));',
       'InitializeRayTracingRepresentationFromRenderingLODs()', 'Made.InitResources();', 'Drawn.Bounds = ', 'Made.CalculateExtendedBounds();',
-      'Drawn.ScreenSize[L].Default', 'Made.CreateBodySetup();', 'InvalidatePhysicsData();', 'GetSectionInfoMap().Set(']) {
-      const next = build.indexOf(step);
-      expect(next, step).toBeGreaterThan(at);
-      at = next;
-    }
+      'Drawn.ScreenSize[L].Default', 'Made.CreateBodySetup();', 'InvalidatePhysicsData();', 'GetSectionInfoMap().Set(']);
+  });
+
+  it('touches nothing of the game thread\'s while it fills: no mesh, no object, no switch read', () => {
+    const fills = straight.slice(straight.indexOf('void Fill('), straight.indexOf('bool StraightMesh::Build('));
+    for (const word of ['UStaticMesh&', 'NewObject', 'CVar', 'TheaterSpeed::', 'Made.', 'InitResources']) expect(fills, word).not.toContain(word);
   });
 });

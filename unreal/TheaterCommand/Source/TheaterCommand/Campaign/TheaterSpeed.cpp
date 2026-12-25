@@ -141,6 +141,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarStraightCloth(
+		TEXT("tc.Speed.StraightCloth"), 0,
+		TEXT("(for measuring first) 1 works out the meshes of a land battle's dressed men over all the cores and hands them straight to the buffers Unreal draws from, as new kinds of men come; 0 makes them one after another through Unreal's slow editing format, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarLeanPuffs(
 		TEXT("tc.Speed.LeanPuffs"), 0,
 		TEXT("(for measuring first) 1 writes the points of a battle's smoke, fire, dust and tracers once, by the worker that draws them, just as the graphics chip holds them; 0 sends them through Unreal's procedural mesh, copied four times over, as before. The same picture either way."));
@@ -891,6 +894,11 @@ namespace TheaterSpeed
 	bool StraightMesh()
 	{
 		return CVarStraightMesh.GetValueOnGameThread() != 0;
+	}
+
+	bool StraightCloth()
+	{
+		return CVarStraightCloth.GetValueOnGameThread() != 0;
 	}
 
 	bool TornShade()
