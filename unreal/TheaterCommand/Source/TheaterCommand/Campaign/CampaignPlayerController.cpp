@@ -13,6 +13,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignMapAir.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
@@ -2789,6 +2790,7 @@ void ACampaignPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 		Fingers.Reset();
 	}
 	HushNarrator();
+	MapHeard.Reset(); // (release 2, row mapair)
 	// Leaving the game keeps the campaign.
 	if (ACampaignGameMode* Mode = GetMode())
 	{
@@ -3029,7 +3031,8 @@ void ACampaignPlayerController::ProvinceAction(const FString& Action)
 			if (bGiven)
 			{
 				CampaignSounds::Play(this, TEXT("stamp"), 0.7f);
-				CampaignSounds::PlayLater(this, Action.StartsWith(TEXT("fleet:")) ? TEXT("ship_guns") : (Action.Contains(TEXT(":bomb:")) || Action.Contains(TEXT(":night:")) ? TEXT("bomber_drone") : TEXT("fighter_pass")), 0.3f, 0.3f);
+				const bool bRaid = Action.Contains(TEXT(":bomb:")) || Action.Contains(TEXT(":night:"));
+				CampaignSounds::PlayLater(this, Action.StartsWith(TEXT("fleet:")) ? TEXT("ship_guns") : CampaignSounds::OfAircraft(bRaid, MyCountry(), bRaid), 0.3f, 0.3f);
 			}
 		}
 		return;
@@ -4018,7 +4021,7 @@ void ACampaignPlayerController::OrderFromArsenalTimes(const FString& Key, int32 
 			? FString::Printf(TEXT("Only %d of %d could be ordered: %s."), Names.Num(), Count, *FString::Join(Names, TEXT(", ")))
 			: FString::Printf(TEXT("Ordered, to form side by side: %s."), *FString::Join(Names, TEXT(", "))), 6.0);
 		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
-		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key, MyCountry()), 0.35f, 0.35f);
 	}
 	const int32 Revision = Arsenal.Revision + 1;
 	Arsenal = Session->Arsenal(bMine ? SelectedRegion : INDEX_NONE);
@@ -5171,7 +5174,7 @@ void ACampaignPlayerController::RingRaise(const FString& Action) const
 	{
 		if (Action.EndsWith(TEXT(":") + Unit.Key))
 		{
-			if (const TCHAR* const Sound = CampaignSounds::OfUnit(Unit.Id))
+			if (const TCHAR* const Sound = CampaignSounds::OfUnit(Unit.Id, MyCountry()))
 			{
 				CampaignSounds::PlayLater(this, Sound, 0.35f, 0.35f);
 			}
@@ -5799,7 +5802,7 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 			Middle += Map->SortieStart(Sortie);
 		}
 		Middle = (Middle / Sorties.Num() + Sorties[0].To) * 0.5;
-		CampaignSounds::Play(this, bBombers ? TEXT("bomber_drone") : TEXT("fighter_pass"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfAircraft(bBombers, Sorties[0].Nation, bBombers), 0.45f);
 		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 		{
 			// Far enough back to hold the airfields and the target in one look.
@@ -7612,7 +7615,7 @@ void ACampaignPlayerController::OrderFromArsenal(const FString& Key)
 	{
 		Notify(FString::Printf(TEXT("Ordered: %s."), *Name), 5.0);
 		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
-		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key, MyCountry()), 0.35f, 0.35f);
 	}
 	else
 	{
@@ -7644,7 +7647,7 @@ void ACampaignPlayerController::OrderHere(const FString& Key)
 	{
 		Notify(FString::Printf(TEXT("Ordered: %s."), *Name), 5.0);
 		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
-		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key, MyCountry()), 0.35f, 0.35f);
 	}
 	else
 	{
@@ -10766,6 +10769,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		// (Release 2, weather.ts) The zones' plates over the map while the sky is what he is reading: THE WEATHER, an airfield, a raid.
 		Map->SetSkyView(bPageOpen && (Page.Id == TEXT("weather") || Page.Id == TEXT("airfield") || Page.Id == TEXT("raids")
 			|| Page.Id.StartsWith(TEXT("raid:")) || Page.Id.StartsWith(TEXT("plan:"))));
+		// ---- (Release 2, row mapair) What is heard of the ground the camera looks at, while the map is what he sees.
+		if (const ACampaignCameraPawn* const Ear = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			if (!MapHeard.IsValid())
+			{
+				MapHeard = MakeShared<FCampaignMapAir>();
+			}
+			const bool bMapSeen = IsMapShown() && !IsFightingLive() && GetViewTarget() == Ear && !Map->IsPutAway();
+			MapHeard->Tick(this, *Map, Ear->GetFocus(), Ear->GetDistance(), bMapSeen && CampaignSounds::IsOn(), DeltaTime);
+		}
+		// ---- (end release 2)
 	}
 	// (Speed, b414 mark 1.) An order the rules answered on their own thread: its answer is taken once it is in, and what
 	// follows it is laid on the table a step a frame.
@@ -12777,14 +12791,8 @@ bool ACampaignPlayerController::Hold(AArmyPiece* Piece)
 		}
 		FrameReachSoon(); // (the UI director's 84.3 check, item 3: a press that becomes a carry never moves the map; see PlayerTick)
 		// The army answers: boots, hooves, lorries or tracks.
-		TArray<FString> Kinds;
-		for (const FViewCorps& Unit : Piece->GetCorps())
-		{
-			Kinds.Add(Unit.Kind);
-		}
-		const FCampaignSession* Session = GetSession();
-		const TCHAR* Stir = CampaignSounds::OfArmy(Kinds, Session ? Session->GetView().Human : FString());
-		CampaignSounds::Play(this, Stir, FCString::Strcmp(Stir, TEXT("marching")) == 0 || FCString::Strcmp(Stir, TEXT("horses")) == 0 ? 0.6f : 0.3f);
+		const TCHAR* Stir = CampaignSounds::OfArmy(Piece->GetCorps(), MyCountry());
+		CampaignSounds::Play(this, Stir, CampaignSounds::ArmiesAnswer() ? 0.35f : FCString::Strcmp(Stir, TEXT("marching")) == 0 || FCString::Strcmp(Stir, TEXT("horses")) == 0 ? 0.6f : 0.3f);
 	}
 	HeldPiece = RingedPiece.IsValid() ? RingedPiece.Get() : Piece;
 	return true;
@@ -13061,6 +13069,62 @@ const FViewFleet* ACampaignPlayerController::FleetNow(int32 FleetId) const
 	return Session ? Session->GetView().Fleets.FindByPredicate([FleetId](const FViewFleet& Each) { return Each.Id == FleetId; }) : nullptr;
 }
 
+FString ACampaignPlayerController::MyCountry() const
+{
+	const FCampaignSession* Session = GetSession();
+	return Session ? Session->GetView().Human : FString();
+}
+
+const TCHAR* ACampaignPlayerController::WingAnswer(int32 WingId) const
+{
+	const FCampaignSession* Session = GetSession();
+	const FViewAirFleet* const Wing = Session ? Session->GetView().AirFleets.FindByPredicate([WingId](const FViewAirFleet& Each) { return Each.Id == WingId; }) : nullptr;
+	// (before the row armyanswers every one of them was a fighter)
+	return CampaignSounds::OfAircraft(Wing && Wing->Bombers >= Wing->Fighters && Wing->Bombers > 0, Wing ? Wing->Nation : FString(), false);
+}
+
+const TCHAR* ACampaignPlayerController::FieldAnswer(int32 RegionId)
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !CampaignSounds::ArmiesAnswer())
+	{
+		return nullptr;
+	}
+	// The view holds only the groups the player knows of. His own speak first, on an ally's airfield too; else the largest
+	// group's country does. Where fighters and bombers share an airfield, as on most of the big ones, they answer by turns.
+	const FCampaignView& View = Session->GetView();
+	const bool bHis = View.AirFleets.ContainsByPredicate([RegionId, &View](const FViewAirFleet& Each) { return Each.Base == RegionId && Each.Nation == View.Human; });
+	int32 Fighters = 0, Bombers = 0, Largest = 0;
+	FString Nation;
+	for (const FViewAirFleet& Wing : View.AirFleets)
+	{
+		if (Wing.Base != RegionId || (bHis && Wing.Nation != View.Human))
+		{
+			continue;
+		}
+		Fighters += Wing.Fighters;
+		Bombers += Wing.Bombers;
+		if (Wing.Fighters + Wing.Bombers > Largest)
+		{
+			Largest = Wing.Fighters + Wing.Bombers;
+			Nation = Wing.Nation;
+		}
+	}
+	if (Largest == 0)
+	{
+		return nullptr;
+	}
+	if (Fighters > 0 && Bombers > 0)
+	{
+		bBombersAnswered = !bBombersAnswered;
+	}
+	else
+	{
+		bBombersAnswered = Bombers > 0;
+	}
+	return CampaignSounds::OfAircraft(bBombersAnswered, Nation, false);
+}
+
 bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 {
 	FCampaignSession* Session = GetSession();
@@ -13191,6 +13255,28 @@ bool ACampaignPlayerController::ClickOnFleetFigure(int32 FleetId)
 		return false;
 	}
 	ClickOnTable(Figure, INDEX_NONE);
+	return true;
+}
+
+bool ACampaignPlayerController::ClickOnArmyFigure(int32 RegionId)
+{
+	if (IsTableBusy() || !HoldArmyIn(RegionId))
+	{
+		return false;
+	}
+	HeldPiece.Reset(); // (let go where it stands: a click, not a carry)
+	return true;
+}
+
+bool ACampaignPlayerController::ClickOnAirfield(int32 RegionId)
+{
+	const FCampaignSession* Now = GetSession();
+	if (IsTableBusy() || ArmyRegion != INDEX_NONE || !Now || !Now->GetView().Airfields.ContainsByPredicate([RegionId](const FViewAirfield& Each) { return Each.Region == RegionId; }))
+	{
+		return false;
+	}
+	TGuardValue<int32> Pointing(PointedField, RegionId);
+	ClickOnTable(nullptr, RegionId);
 	return true;
 }
 
@@ -13663,7 +13749,7 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 			PutDownArmy();
 			SelectRegion(Piece->GetBaseRegion());
 			OpenPage(TEXT("airfield"));
-			CampaignSounds::Play(this, TEXT("fighter_pass"), 0.35f);
+			CampaignSounds::Play(this, WingAnswer(Piece->GetForceId()), 0.35f);
 			return;
 		}
 		if (Piece->IsFleet())
@@ -13694,7 +13780,7 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 			PutDownFleet();
 		}
 		ShowForce(Piece->IsFleet(), Piece->GetForceId());
-		CampaignSounds::Play(this, Piece->IsFleet() ? CampaignSounds::OfFleet(FleetNow(Piece->GetForceId())) : TEXT("fighter_pass"), 0.35f);
+		CampaignSounds::Play(this, Piece->IsFleet() ? CampaignSounds::OfFleet(FleetNow(Piece->GetForceId())) : WingAnswer(Piece->GetForceId()), 0.35f);
 		return;
 	}
 	if (FleetInHand != INDEX_NONE && !Piece)
@@ -13721,7 +13807,9 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 	{
 		SelectRegion(PointedField);
 		OpenPage(TEXT("airfield"));
-		CampaignSounds::Play(this, TEXT("click"), 0.5f);
+		// (release 2, row armyanswers: on the big map aircraft have no figure of their own, so their airfield answers for them)
+		const TCHAR* const Aircraft = FieldAnswer(PointedField);
+		CampaignSounds::Play(this, Aircraft ? Aircraft : TEXT("click"), Aircraft ? 0.35f : 0.5f);
 		return;
 	}
 
