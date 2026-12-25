@@ -11,6 +11,7 @@
 #include "Battle/SeaAdmiralScreen.h"
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaDirector.h"
+#include "Battle/SeaGrand.h"
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveDrive.h"
 #include "Battle/SeaLiveEye.h"
@@ -249,6 +250,15 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 		return false;
 	}
 	L.Action.Orders();
+	// (-TheaterSeaGrand=1, while the film is on: the ships at their own weight in the quiet minutes too, and the time made good
+	// where one shot ends and the next begins)
+	const bool bFilmed = GrandBody && L.Film.Rolling();
+	L.Action.Stroll = bFilmed ? SeaGrand::Stroll : 0.0;
+	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
+	{
+		RunOnTo(L.Action.RunOn(Views));
+		L.Film.Leave(); // (a fresh shot from where they have come to)
+	}
 	OutT = L.Action.Step(FreeDt, Views);
 	if (L.Action.Failures > 0 && !L.bSaidFailure)
 	{
@@ -304,6 +314,11 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		const double East = FVector::DotProduct(Sun, World(1.0, 0.0, 0.0) - Origin), North = FVector::DotProduct(Sun, World(0.0, 1.0, 0.0) - Origin);
 		L.Film.bSun = East * East + North * North > 1.0e-6;
 		L.Film.SunFrom = L.Film.bSun ? FMath::RadiansToDegrees(FMath::Atan2(East, North)) : 0.0;
+		if (GrandBody)
+		{
+			L.Film.bGrand = true;
+			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
+		}
 		Filmed = L.Film.Frame(In, BattleT);
 	}
 	else
@@ -311,6 +326,14 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		L.Film.Leave();
 	}
 	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
+	if (GrandBody)
+	{
+		// (his own view is a commander's, from high up: it trembles, where the man with the film camera is thrown about; and a
+		// camera waiting beside a ship for the shells keeps some of the columns of water for them, SeaShow::ColumnRoom)
+		GrandFelt = bFilm ? 1.0 : 0.35;
+		GrandRoll = L.Seen.Roll;
+		GrandKept = bFilm ? L.Film.KeepsColumns() : 0;
+	}
 	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;
 	From = World(L.Seen.Eye.X, L.Seen.Eye.Y, L.Seen.Eye.Z);
@@ -322,7 +345,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	{
 		SeaLive::SidesOf(Show, L.Stands, L.Sides);
 	}
-	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect), 0.0, 0.0, 1.0);
+	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect, L.Seen.Roll), 0.0, 0.0, 1.0);
 	for (const std::string& Name : Desk.TakeSounds())
 	{
 		// (a ship he picks answers as her kind does on the campaign map, and as loudly; with the row off she clicks)
@@ -364,7 +387,7 @@ void ASeaBattle::DriveLive(double BattleT)
 	Hand.Stands = &L.Stands;
 	Hand.Sides = &L.Sides;
 	Hand.MySide = FreeSide;
-	Hand.Glass = SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect);
+	Hand.Glass = SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect, L.Seen.Roll);
 	Hand.Wide = Room.X;
 	Hand.High = Room.Y;
 	// (one step a frame: the desk paints between a question and its answer, and the engine keeps only the last picture asked)

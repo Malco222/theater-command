@@ -2398,6 +2398,8 @@ namespace SeaAdmiral
 	}
 
 	double Desk::Pace() const { return In->PaceNow(); }
+
+	bool Desk::Hurries() const { return In->Rushing() && In->Broken < 0 && In->PaceNow() > 0.0; }
 	View Desk::Looking() const { return In->Eye; }
 	int Desk::RideOn() const { return In->Riding; }
 	int Desk::Locked() const { return In->Lock; }

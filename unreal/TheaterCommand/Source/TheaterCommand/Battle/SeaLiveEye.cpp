@@ -49,15 +49,16 @@ namespace SeaLiveEye
 			if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || (Ship.Doing == SeaShow::Fate::Sinking && Ship.Down > 0.6)) continue;
 			const double Long = In.Long ? In.Long->DrawnLong(Ship) : Ship.Long, H = Ship.Heading * Rad;
 			// (her masthead, near enough: 40 m on a battleship, 17 m on a destroyer)
-			All.push_back({ Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0) });
+			All.push_back({ Ship.Key, Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0) });
 		}
 	}
 
-	double Hulls::Floor(double X, double Y) const
+	double Hulls::FloorBut(double X, double Y, int Key) const
 	{
 		double Up = Sea ? Sea->Floor(X, Y) : 0.0;
 		for (const Hull& H : All)
 		{
+			if (Key >= 0 && H.Key == Key) continue;
 			const double Dx = X - H.X, Dy = Y - H.Y;
 			if (std::fabs(Dx) > H.Half + H.Side + Skirt || std::fabs(Dy) > H.Half + H.Side + Skirt) continue;
 			const double Off = std::hypot(std::max(std::fabs(Dx * H.S + Dy * H.C) - H.Half, 0.0), std::max(std::fabs(Dx * H.C - Dy * H.S) - H.Side, 0.0));

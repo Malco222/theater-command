@@ -132,6 +132,9 @@ namespace SeaLookSwitches
 		// rolls and shakes the ship it strikes, Battle/ShipRock.h; and her deck, plates and splinters fly off her)
 		{ "TheaterSeaRock=", "0", "own", "struck ships", true },
 		{ "TheaterSeaWreckage=", "0", "own", "struck ships", true },
+		// (the same day, "grand and epic", "realistic and cinimatic": the film camera's great shots, a low sun more often than
+		// not, and a camera shaken by the guns when their sound arrives: Battle/SEA-GRAND.md)
+		{ "TheaterSeaGrand=", "0", "own", "grand", true },
 		// (and "how about the machine gun fire from the ships": her light guns fire out of the guns on her model, with burning gas,
 		// gun smoke and brass seen from near, Battle/ShipGunPlaces.h)
 		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },

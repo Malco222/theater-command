@@ -1,0 +1,73 @@
+# The sea battle filmed grand (row `seagrand`, `-TheaterSeaGrand=1`)
+
+The owner, 25 December 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
+battles", "make it realistic and cinimatic feeling".
+
+OFF until he has seen a clip and says yes. Off, every picture is the one of before, bit for bit (the film's eight test battles
+were compared). No new material, nothing more to draw: it only stands, moves and lights the camera's picture differently.
+
+## 1. The film camera's great shots (`SeaDirector`, `Director::bGrand`)
+
+Only in the film view of a battle he commands (row `seacommand`), and in the film after its last blow.
+
+| Shot | Where the camera is | When |
+|---|---|---|
+| Under her bow | In a small boat 3 m over the water, 14 m and a little off her side: she comes on and goes by like a wall | In place of the older passing shot |
+| From her bridge | Made fast to her bridge wing on the side away from the blast, looking over her forward guns; it is the horizon that leans | As her guns are about to fire forward |
+| Low broadside | 3 m over the water, a ship's length off, against a low sun where there is one | As her guns are about to fire |
+| Near miss | 60 m and more off her bow, down on the water, off the shells' line | As a salvo is about to fall beside her |
+| Down the line | 11 m up, 700 to 1,500 m off, a long lens (11 to 15.5 degrees, creeping in): of three lenses and five places to aim at, the one with the most ships whole and clear of each other, near ones large and the rest along the horizon, which stands in the lower third under the sky | In the quiet minutes |
+| Rising | From 6 m up to over the masts, so that it ends with both fleets in the picture | In the quiet minutes |
+| Sinking | Begins 4.5 m up, as the men in the water see her | A ship going down |
+
+A battleship's first broadside of the battle is worth more to the camera than anything beside it, until one has been filmed.
+
+Limits: no water nearer than about 25 m in the picture's lower edge (nearer, today's flat sea looks like paint: the water's
+thread), never under 2 m; no jolt over 900 degrees a second squared; nothing seen from inside a ship.
+
+Six of the scene's fourteen columns of water are kept for what falls within 900 m of a camera that waits beside a ship under
+fire (`SeaShow::ColumnRoom::Kept`); otherwise far destroyers' small shells used them all up and the great ones fell unseen.
+
+### The quiet minutes at the ships' own weight
+
+Before the first shot the battle hurries at eight times its pace (`SeaAdmiral::Desk`, `Rush`), and at eight times a
+battleship close by goes past like a speedboat. So while the film camera is rolling there, the ships move at their true pace
+(`SeaLive::Action::Stroll`), and the time owed is made good all at once at the cut from one shot to the next
+(`Action::RunOn`, `ASeaBattle::RunOnTo`; 90 battle seconds a leap at most). First contact comes no later than before, within
+one shot's length. Nothing leaps inside a shot. As soon as he takes the camera himself the hurry is the old one.
+
+N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back
+with a fresh shot. `Tools/sea_director` presses it in the middle of a filmed quiet: 149 battle seconds in 1.4.
+
+## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
+
+It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of
+the charge over the distance, to the power 0.62. A battleship's broadside shakes the picture by about 0.6 degrees at 60 m, 0.13
+at 1,000 m and next to nothing on the horizon; never by more than a fiftieth of what the lens sees. A knock of 8 to 10 swings a
+second that is over at once, and a slower sway that dies in one or two seconds. Between, the hands that hold the camera are
+barely alive (0.05 degrees). In the eight test battles it is seen in 12 of 260 seconds.
+
+Only the camera turns, never its place, and never `EyeFacing` (no cut comes of it). In his own view, high up, a third of it. None
+under the water (it has its own), on picture runs, while the battle is held, or with `FBattleEffects::bShake` off.
+
+## 3. The hour (`SeaGrand::HourOf`)
+
+About six battles in ten are fought under a sun 7 to 16 degrees up, mornings and evenings alike; the others between 8 and 16
+hours as before. By the battle's seed, latitude and month, never by its year. `-TheaterSeaHour=` still wins. The lowest sun is 6
+degrees (12 without this row), and under 12 the sun's lamp is up to 1.35 times as strong, about half of what the engine's air
+takes from it. The sky's own light on the ships is up to 1.6 times as strong under a sun of 10 degrees and less (`FillOf`; 1
+from 24 degrees up): without it ships against the light were black cut-outs, and with 2 the foam and the sea went pale.
+The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
+
+## Tests, without the engine
+
+- `Tools/sea_grand/run.sh`: the shaking, the hour and its light, and the scene's lines (seconds).
+- `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
+  pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact.
+- `Tools/sea_live/run.sh`, `Tools/sea_admiral/run.sh`: the desk and the clock behind it, unchanged without the row.
+
+## Owed on the Mac
+
+The light under a sun at 6 to 12 degrees with the stronger sky light (too dark, too orange, too pale?), the hitch at a leap
+between two quiet shots (up to 90 seconds of rules and trails in one picture), the shaking at 60 pictures a second, the shots at the water
+beside a real hull, the tags over ships while the picture leans, and frames a second with and without.
