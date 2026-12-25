@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9c8e7969f 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 039765bef 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -65665,7 +65665,7 @@
     return sum4;
   }
   function waveFeared(g2, nat, r, eye) {
-    const range2 = NAVY.landing.range, room2 = islandOf(g2, r)?.room ?? Infinity;
+    const range2 = NAVY.landing.range, room2 = wholeRoom(g2, r);
     let most = 0;
     for (const e of [...g2.nations[nat].atWar].sort()) {
       const x = g2.nations[e];
@@ -91836,6 +91836,7 @@
     const row2 = ROWS3[r.name];
     return row2 ? { room: row2[0], floor: row2[1] === "quarter" ? 0.25 : 0.5, islet: row2[2] === 1 } : null;
   }
+  var wholeRoom = (g2, r) => islandOf(g2, r)?.room ?? Infinity;
   var menOfCorps = (c) => men(c);
   function menOn(g2, r, nat, going2) {
     let n = 0;
