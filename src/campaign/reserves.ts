@@ -151,7 +151,7 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
 /** How many more corps a province behind the front keeps: up to RESERVE_BEHIND of them, and a guard behind a place with nobody seen beside it. */
 const spareBehind = (f: FrontPlace): number => Math.max(0, (f.weight > 0 ? RESERVE_BEHIND : RESERVE_QUIET) - f.held.filter(fights).length - f.coming.length);
 /** Whether a place has room for this corps beside those there, those on their way and these; a quiet place is asked for a guard only. */
-const roomAt = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
+const takesOneMore = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
   && roomForAll(g, g.regions[f.region], [...f.coming, ...more, c]);
 
 /** The friendly provinces a road joins to any of these places. */
@@ -245,7 +245,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   let fronts = frontsOf(g, me, seen, bound, null);
   let pool = pools(new Set(fronts.map((f) => f.region)));
   const probe = [...pool.values()][0]?.[0];
-  const open = (fs: FrontPlace[]): FrontPlace[] => (probe ? fs.filter((f) => roomAt(g, f, [], probe)) : fs);
+  const open = (fs: FrontPlace[]): FrontPlace[] => (probe ? fs.filter((f) => takesOneMore(g, f, [], probe)) : fs);
   let room = open(fronts), road = joined(g, me, fronts.map((f) => f.region));
   // (No enemy beside any ground his corps can march to: Germany in May 1941, at war with Britain across the sea, 62 corps
   // to bring from France to the Bug. The places are then the border of the country his campaign asks him to fight.)
@@ -257,7 +257,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   // stood there, and the page sent nobody.) A coast so named asks for a corps while nobody of his side holds it.
   const coasts = coastsNamed(g, me).filter((id) => !fronts.some((f) => f.region === id)), guard = (id: number): boolean => [...g.regions[id].units, ...(g.regions[id].garr ?? [])].some((u) => u.kind !== 'fort' && allied(g, u.nat, me) && realUnit(u));
   for (const id of coasts) if (probe && !guard(id)) room.push({ region: id, war: true, foes: 0, weight: 0, dark: false, held: [], coming: bound.get(id) ?? [], coast: true });
-  room = room.filter((f) => !f.coast || roomAt(g, f, [], probe!));
+  room = room.filter((f) => !f.coast || takesOneMore(g, f, [], probe!));
   const leaving = new Set<Corps>(), waiting: Corps[] = [];
   // (Who is asked to stay first: the lightest, and tanks and motorized troops last.)
   const quick = (c: Corps): number => (c.kind === 'arm' || c.kind === 'mot' ? 1 : 0);
@@ -334,7 +334,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const near = waiting.length ? joined(g, me, [...new Set(waiting.map((c) => c.reg))]) : null;
   if (near) room = room.filter((f) => near[f.region]);
   let places = 0;
-  if (probe) for (const f of room) { const more: Corps[] = []; while (more.length < 5 && roomAt(g, f, more, probe)) more.push(probe); places += more.length; }
+  if (probe) for (const f of room) { const more: Corps[] = []; while (more.length < 5 && takesOneMore(g, f, more, probe)) more.push(probe); places += more.length; }
   fronts.sort(thin);
   const behind = near && places < waiting.length ? behindOf(g, me, fronts, bound, waiting).filter((b) => near[b.region]) : [];
   let close = 0, at = 0;
@@ -408,7 +408,7 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
         for (const c of left) {
           const w = way(c, f.region);
           if (!w || (best && (w.months > best.months || (w.months === best.months && w.cost >= best.cost)))) continue;
-          if (roomAt(g, f, had, c)) best = w;
+          if (takesOneMore(g, f, had, c)) best = w;
         }
         if (!best) continue;
         there.push(best);
@@ -429,7 +429,7 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
       const x = rows[a][i], y = rows[b][k], fa = fronts[a], fb = fronts[b];
       const p = way(y.c, fa.region), q = way(x.c, fb.region);
       if (!p || !q || p.cost + q.cost >= x.cost + y.cost || Math.max(p.months, q.months) > Math.max(x.months, y.months)) continue;
-      if (!roomAt(g, fa, rows[a].filter((z) => z !== x).map((z) => z.c), y.c) || !roomAt(g, fb, rows[b].filter((z) => z !== y).map((z) => z.c), x.c)) continue;
+      if (!takesOneMore(g, fa, rows[a].filter((z) => z !== x).map((z) => z.c), y.c) || !takesOneMore(g, fb, rows[b].filter((z) => z !== y).map((z) => z.c), x.c)) continue;
       rows[a][i] = p; rows[b][k] = q; moved = true;
     }
   }
