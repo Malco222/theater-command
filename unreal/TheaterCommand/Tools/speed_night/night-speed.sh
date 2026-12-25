@@ -114,6 +114,9 @@
 #                            draws for the first time after the battle's opening (Battle/LandBattleTell.cpp). Printed (pipes.py beside this
 #                            script): each burst, when it came and what had just happened, and under it the names the game gave there: what a
 #                            cure has to ask for ahead of time. Its frame rate is not a reading. Needs nothing in the game
+#                            (25 Dec) Under it the plain verdict of fightstart.py beside this script, from the log's long frames alone: A FREEZE,
+#                            A HITCH or SMOOTH as the fight begins, at the first thing knocked down and at the film's first close cut. The
+#                            same reader takes any land battle's log, a sitting Brian played himself too: python3 -I fightstart.py <logs>
 #   speed-warm-vin    5 min  DOES THE CURE WORK: the same billed step run as speed-pipes-vin with tc.Speed.WarmField=1: as the field comes up the game
 #                            hangs a sheet of 2 mm in each paint its own meshes wear round the eye, outside the picture, with a fallen copy of each
 #                            kind of tree (Battle/LandBattleWarm.cpp), so that the Mac makes those shaders and pipelines at the opening. Read beside
@@ -466,10 +469,12 @@ leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undresse
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # pipelines made at the moment of drawing: the billed step run (price() reads this G), read by pipes.py; its name first, then any words more for the launch
 # (speed-pipes-vin: tc.Speed.WarmField off by name; speed-warm-vin: on; speed-warmlean-vin: on with the lean ways; each with tc.Speed.WarmTell where the game has it)
-pipes() { local c b n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
-  shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
+pipes() { local c b f n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
+  shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; f="$(dirname "$0")/fightstart.py"; [ -e "$f" ] || f="$D/tool/fightstart.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
   echo "    $n: $(grep -a -c 'Land battle: first drawn at' "$O/gpu/$n.log" 2>/dev/null) kinds of mesh and paint first drawn after the opening, named by the game (tc.Speed.WarmTell: none where the game has none or the launch did not ask)"
-  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi; return $c; }
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi
+  # (25 Dec) the plain verdict beside the pipelines' count: did the picture stand as the fight began, at the first thing knocked down, at the film's first close cut
+  if [ -e "$f" ] && [ -e "$O/gpu/$n.log" ]; then python3 -I "$f" "$O/gpu/$n.log" | grep -E "the cure (ON|off)|THE (FIGHT BEGINS|FIRST THING|FILM'S FIRST)" | cut -c1-250; else echo "    $n: no fightstart.py beside this script or in $D/tool: read in the speed thread"; fi; return $c; }
 # what the Mac does with the game's graphics memory under Normandy's stutters: the live battle as built with the watcher beside it (fly() starts and stops it), then
 # wiredstorm.py sets its readings under the log's stutters. A word after the name makes it the billed flight (the engine's bill of the first 12,000 frames).
 wired() { local n="$1" bill="$2" c b sb L G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=12000); mkdir -p "$O/wired"
