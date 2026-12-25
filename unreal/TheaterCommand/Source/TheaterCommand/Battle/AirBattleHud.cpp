@@ -14,6 +14,7 @@
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
+#include "TheaterCommand.h"
 
 #include <algorithm>
 #include <cmath>
