@@ -281,8 +281,8 @@ void ASeaBattle::BoardShips()
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaAboard.json does not read (%s): nobody aboard is filmed from near."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
 	}
-	Aboard = MakeShared<SeaAboard::Men>();
-	Aboard->Of = [this, Faces](int Key, SeaAboard::Her& Out)
+	FilmMen = MakeShared<SeaAboard::Men>();
+	FilmMen->Of = [this, Faces](int Key, SeaAboard::Her& Out)
 	{
 		AAirStage::FAboard Hers;
 		if (!Stage || !Stage->AboardOf(Key, Hers))
@@ -294,6 +294,7 @@ void ASeaBattle::BoardShips()
 		Out.Men = Hers.Men;
 		Out.Guns = Hers.Guns;
 		Out.Burns = Hers.Burns;
+		Out.Serve = [this, Key](int Gun) { return Stage ? static_cast<int>(Stage->CrewAtGun(Key, Gun)) : 0; };
 		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
 		const FVector At = BoardOf(Hers.At);
 		const auto Way = [this, &At](const FVector& Metre)
@@ -339,6 +340,12 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	SeaLiveEye::Seen In;
 	In.Show = &Show;
 	In.Long = &Long;
+	if (Stage)
+	{
+		// (the ships with a living crew: the wheel brings him alongside them)
+		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
+		In.Beside.Context = Stage.Get();
+	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
 	In.Pace = L.Action.Pace();
@@ -359,7 +366,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		if (GrandBody)
 		{
 			L.Film.bGrand = true;
-			L.Film.Men = Aboard.Get();
+			L.Film.Men = FilmMen.Get();
 			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
 		}
 		Filmed = L.Film.Frame(In, BattleT);

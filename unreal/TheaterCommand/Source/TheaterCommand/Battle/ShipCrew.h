@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/ShipCrewCloth.h"
 #include "Battle/ShipCrewFleet.h"
 #include "Battle/ShipDecks.h"
 #include "CoreMinimal.h"
@@ -17,6 +18,9 @@ class UMaterialInterface;
 class UObject;
 class USceneComponent;
 class UStaticMesh;
+class UTexture2D;
+namespace SeaDeckEye { struct Shape; }
+namespace StraightMesh { struct FLevel; }
 
 /**
  * The living crews of a stage's ships, drawn (the row "deckcrew", Battle/DECK-CREW.md; Brian, 25 December 2026: "What about
@@ -28,6 +32,10 @@ class UStaticMesh;
  * a place and nine numbers. A navy's body is read and posed on a thread beside the game the first time a ship of hers is
  * laid; its pictures and its meshes are then handed over one a frame, so that no frame waits for them. Until a look has its
  * mesh at the size asked its men are drawn at another size it has, and until then not at all.
+ *
+ * The men nearest the eye wear real cloth ("lets make the sailors look more detailed when up close"; Battle/ShipCrewCloth says
+ * which and how they stand, Battle/ShipCrewDress.cpp draws them): the ground battle's ink for its dressed soldiers, a navy's
+ * own meshes and pictures. A navy without those, or a man whose mesh is not made yet, is drawn as above.
  *
  * Everything lies in the frame of the component it hangs on (the stage's root), in Unreal's units there.
  */
@@ -61,6 +69,10 @@ public:
 		return File ? File->Her.get() : nullptr;
 	}
 
+	/** What a camera beside a ship of that model has to know of her (Battle/SeaDeckEye): made the first time it is asked for, in
+	 * a millisecond or two, and kept. Null before a crew of hers has been laid, and where she has none. */
+	const SeaDeckEye::Shape* Beside(const FString& FineName, const ShipDecks::Grid& Decks);
+
 	/** Who is aboard and what befell them; a frame is Begin, Sees and Lies for each ship, and then Draw here for its End. */
 	ShipCrew::Fleet& Men() { return Fleet; }
 	void Draw();
@@ -71,11 +83,13 @@ public:
 
 private:
 	struct FBody;
+	struct FCloth;
 	struct FFile
 	{
 		std::shared_ptr<const ShipCrew::Plan> Her; // (null: no such file, or it does not read)
 		std::vector<std::pair<uint32_t, uint32_t>> Runs;
 		uint32_t NearPoints = 0;
+		std::shared_ptr<const SeaDeckEye::Shape> Beside; // (null: not asked for yet)
 	};
 	/** One look of one kind at one size. */
 	struct FPart
@@ -84,6 +98,16 @@ private:
 		bool bTried = false;
 		TArray<const ShipCrew::Drawn*> Now; // (this frame's men)
 	};
+
+	/** One look's body in cloth at one level, or one face at one level. */
+	struct FClothPart
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Copies;
+		bool bTried = false;
+		TArray<const ShipCrew::InCloth*> Now;
+	};
+	/** In place of a look: what the men in cloth of a kind hold, drawn by the plain body's points. */
+	static constexpr int32 HeldAlone = 63;
 
 	static int32 PartKey(int32 Of, int32 Look, int32 Size) { return (Of * 64 + Look) * 4 + Size; }
 	FBody* BodyOf(int32 Kind);
@@ -99,6 +123,24 @@ private:
 	void DrawRods(int32 Which, const std::vector<ShipCrew::Rod>& Rods);
 	FTransform TransformOf(const ShipCrew::Stance& Man) const;
 
+	// (Battle/ShipCrewDress.cpp)
+	/** The ink and the bones' picture of the men in cloth; none where the ink is not built. */
+	void ReadyCloth();
+	/** A navy's, asked for the first time: its pictures loaded and inks made now, its file to be read by ReadCloth. Null where
+	 * it has none, or was asked for before. */
+	std::shared_ptr<FCloth> StartCloth(const std::string& File);
+	/** Any thread. Plain: the navy's plain sailor file, read. */
+	static void ReadCloth(FCloth& Of, const LandMen::Soldier& Plain);
+	/** A navy's, once it is read and whole. */
+	const FCloth* ClothOf(const std::string& File);
+	/** Marks which of Shown's men are drawn in cloth and poses them, and makes what is wanting for them, Most meshes at the most. */
+	void ChooseCloth(int32 Most);
+	/** What a man of that look and face is drawn with at a level, his body first; false: nothing to be made. */
+	bool MakeCloth(int32 Kind, int32 Look, int32 Level, int32 Face, int32& Most);
+	bool MakeClothPart(int32 Key, const StraightMesh::FLevel& From, UMaterialInterface* Ink);
+	void DrawCloth();
+	void SendBones();
+
 	TWeakObjectPtr<AActor> Owner;
 	TWeakObjectPtr<USceneComponent> Parent;
 	double U = 100.0;
@@ -112,6 +154,16 @@ private:
 	TMap<FString, TUniquePtr<FBody>> Bodies;
 	TMap<int32, FPart> Parts;
 	TWeakObjectPtr<UInstancedStaticMeshComponent> Rods[3]; // hoses, ropes, water
+	UMaterialInterface* ClothInk = nullptr; // (held by Kept)
+	UTexture2D* Bones = nullptr;            // (held by Kept)
+	ShipCrew::Wardrobe Wardrobe;
+	TMap<FString, std::shared_ptr<FCloth>> Cloths; // by their files' names (null: that navy has none)
+	std::vector<const FCloth*> ClothBy;            // by kind, this frame (null: none, or not read yet)
+	std::vector<const ShipCrew::Clothed*> Navies;  // (the same)
+	std::vector<ShipCrew::InCloth> Dressed;
+	std::vector<ShipCrew::Wardrobe::Want> ClothWanted;
+	TMap<int32, FClothPart> ClothParts;
+	bool bClothTold = false;
 	/** One component's places and numbers on their way to it (kept: no array made a frame). */
 	TArray<FTransform> At, Before;
 	TArray<float> Carried;

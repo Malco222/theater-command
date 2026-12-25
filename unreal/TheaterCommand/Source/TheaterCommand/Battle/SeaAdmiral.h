@@ -132,6 +132,9 @@ namespace SeaAdmiral
 		int Locked() const;
 		/** The scene could not hold it (she was lost to sight, or his hands moved the view off her): the desk lets go too. */
 		void LetGo();
+		/** His camera is close beside a ship's deck, among her men (or no more): the quiet runs at his own pace meanwhile, for
+		 * at eight times it her sea would race past them. */
+		void Beside(bool bIs);
 		/** Once: he asked to be taken to a place on the board. */
 		bool TakeLook(double& X, double& Y);
 		/** Once: the quiet water has been passed over (N), and his own view stands where it stood: the scene shows him his

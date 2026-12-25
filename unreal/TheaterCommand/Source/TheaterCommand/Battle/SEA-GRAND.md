@@ -67,8 +67,9 @@ within 10 m of where she was struck hard, since her men keep away from there too
 changed** (a minute and a half): a model with other points gets no shots aboard until then, a crew that has moved gets wrong
 ones. `bake.sh check` says whether the file is old.
 
-There is no such shot while the ship is not yet drawn in her nearest form, is torn in two, or has nobody at the gun; 53 of the
-612 light guns with a crew have no place that is worth it, nor has the American submarine's rail. Among her men the camera may
+Which men are a gun's own, her crew's file says (`ShipCrew::Post::Gun`). There is no such shot while the ship is not yet drawn
+in her nearest form, is torn in two, or has fewer than two of a gun's men left at it (`AAirStage::CrewAtGun`); 53 of the 613
+light guns with a crew have no place that is worth it, nor has the American submarine's rail. Among her men the camera may
 stand nearer than elsewhere (4 m and more from a face): the sailors' thread found that their clothes hold up from there. Without
 that row a sailor stays 12 m off.
 

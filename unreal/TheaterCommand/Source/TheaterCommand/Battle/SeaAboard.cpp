@@ -104,16 +104,6 @@ namespace SeaAboard
 			const Vec Way{ Gun.WayFore, Gun.WayRight, 0.0 };
 			return Way.Length() < 1.0e-6 ? Vec{ 0.0, Gun.Right >= 0.0 ? 1.0 : -1.0, 0.0 } : Way.Unit();
 		}
-		/** How far a man stands from where a light gun's crew stands, metres: behind her muzzle and under it, looking more or less
-		 * where it does. Far more than there are where he is not of her crew (on the bridge over it, or walking by). */
-		double FromGun(const ShipGunPlaces::Place& Gun, const Post& Man)
-		{
-			const Vec Way = LevelOf(Gun);
-			const double X = Man.At.X - Gun.Fore, Y = Man.At.Y - Gun.Right, Under = Gun.Up - Man.At.Z;
-			const double Behind = -(X * Way.X + Y * Way.Y), Beside = X * Way.Y - Y * Way.X;
-			if (Behind < 0.4 || Behind > 5.2 || std::fabs(Beside) > 2.2 || Under < 0.4 || Under > 4.0 || std::cos(Man.Facing) * Way.X + std::sin(Man.Facing) * Way.Y < 0.26) return 1.0e9;
-			return std::hypot(Behind - 3.0, Beside);
-		}
 	}
 
 	bool CrewOf(const Her& Ship, int Gun, Crew& Out)
@@ -127,10 +117,7 @@ namespace SeaAboard
 		Out.Breech = Out.Muzzle - Out.Way * 2.0;
 		for (const Post& Man : Ship.Men->Posts)
 		{
-			const double Off = FromGun(*Found, Man);
-			if (Man.Group != 0 || Man.For != ShipCrew::Job::Gunner || Off > 9.0) continue;
-			// (another gun's man, where two stand side by side)
-			if (std::any_of(Ship.Guns->begin(), Ship.Guns->end(), [&](const ShipGunPlaces::Place& P) { return P.N != Gun && FromGun(P, Man) < Off; })) continue;
+			if (Man.Group != 0 || Man.Gun != Gun) continue;
 			Out.Heads.push_back(Of(Man.At) + Vec{ 0.0, 0.0, Head(Man) });
 			Out.Middle += Out.Heads.back();
 		}
@@ -358,7 +345,10 @@ namespace SeaAboard
 	bool Men::ByGun(int Key, int Gun, const Vec& Sun, unsigned Turn, Stand& Out) const
 	{
 		Her Ship;
-		return Of && Of(Key, Ship) && SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out);
+		if (!Of || !Of(Key, Ship)) return false;
+		// (its men are down, or at a fire: a gun with one man left is no picture, but where one man is all it ever had)
+		if (Ship.Serve && Ship.Serve(Gun) < (Ship.Men && static_cast<size_t>(Gun) < Ship.Men->AtGuns.size() ? std::min(2, Ship.Men->AtGuns[static_cast<size_t>(Gun)]) : 1)) return false;
+		return SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out);
 	}
 
 	bool Men::ByRail(int Key, int Side, const Vec& Sun, unsigned Turn, Rail& Out) const

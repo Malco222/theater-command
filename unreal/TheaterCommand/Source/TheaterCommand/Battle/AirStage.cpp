@@ -1056,6 +1056,7 @@ int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& A
 		std::vector<ShipGunPlaces::Place> Guns;
 		StageParts::SocketsOf(Ship->File, &Guns);
 		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
+		Ship->LightGuns->Served = [this, Id](int N) { return CrewAtGun(Id, N); };
 	}
 	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
 	const FTransform Frame = Ship->Hull->GetComponentTransform();
@@ -1067,6 +1068,7 @@ int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& A
 		return 0;
 	}
 	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
+	CrewGunFires(Id, At.N);
 	// (a mount's second stream a barrel's breadth beside the first)
 	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
 	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);

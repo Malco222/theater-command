@@ -34,6 +34,10 @@ namespace AirGround
 {
 	struct Drawn;
 }
+namespace SeaDeckEye
+{
+	struct Shape;
+}
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
 struct FStageShip
@@ -369,8 +373,15 @@ public:
 	/** False where her men cannot be filmed from near: she has no living crew, is not at hand in her finest form, is gone or out
 	 * of sight, or lies in two. */
 	bool AboardOf(int32 Id, FAboard& Out) const;
+	/** What a camera has to know of ship Id to go close beside her deck (Battle/SeaDeckEye). Null: she has no living crew. */
+	const SeaDeckEye::Shape* BesideShip(int32 Id) const;
 	/** Her light guns fire until then (the battle's clock): their crews serve them as in a fight. */
 	void CrewFires(int32 Id, double Until);
+	/** Her light gun Gun (N of her model's "aa.N") fires now (LightGunAt says so of each round): its own men serve it, those at
+	 * her other guns stand ready. */
+	void CrewGunFires(int32 Id, int32 Gun);
+	/** How many living men stand at it: 0 where they are hit, at a fire or leaving her. 1 on a ship without a living crew. */
+	int32 CrewAtGun(int32 Id, int32 Gun) const;
 	/** Her men leave her from now; bQuick: she has not a minute. Over: how many the scene will send over her side in all; those
 	 * who are more than stand on her deck come up from below. Returns the side they go over, her high one: 1 her starboard,
 	 * -1 her port; 0 where she has no crew. A ship that goes down says it of herself

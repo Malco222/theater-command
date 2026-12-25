@@ -494,7 +494,7 @@ private:
 	/** And filmed among her men (-TheaterSeaAboard=1, only with GrandBody and bDeckCrew; Battle/SeaAboard.h): beside a light gun's
 	 * crew while it fires, and off the rail of a ship going down as they go over it. What the film camera asks of the ships as
 	 * they are drawn. Null: no such shots. */
-	TSharedPtr<SeaAboard::Men> Aboard;
+	TSharedPtr<SeaAboard::Men> FilmMen;
 	void BoardShips();
 	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
 	 * that no cut comes of it). */

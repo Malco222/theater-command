@@ -61,6 +61,7 @@ namespace SeaAboard
 		const std::vector<ShipGunPlaces::Place>* Guns = nullptr;
 		const Faces* Seen = nullptr;
 		std::vector<double> Burns; // where she was struck hard, metres ahead of amidships: nobody stands at the rail there
+		std::function<int(int Gun)> Serve; // how many men stand at a gun of hers now (AAirStage::CrewAtGun); empty: all of them
 		SeaDirector::Aboard::Frame Lies;
 	};
 

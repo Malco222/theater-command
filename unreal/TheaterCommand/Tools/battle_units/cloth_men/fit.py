@@ -34,6 +34,7 @@ DENS = dict(
     board=1.3,
     skin=1.0,
     face=1.55,
+    kapok=0.9,
     helmet=0.85,
     flat=0.5,
 )
@@ -282,7 +283,7 @@ class Fit:
             if e['kind'] in ('cloth', 'canvas', 'wool'):
                 ao[m], cav[m] = calm(ao[m], xs[m], ys[m], N, 0.10), calm(cav[m], xs[m], ys[m], N, 0.10)
             h[m], c[m], r[m], w[m] = cloths.detail(e['kind'], e['name'].split('#')[0], c0, n[m], s.man, s.o.cut)
-            fade[m], dirt[m] = cloths.wear(e['kind'], e['name'].split('#')[0], q[m], hn[m], ao[m], cav[m])
+            fade[m], dirt[m] = cloths.wear(e['kind'], e['name'].split('#')[0], q[m], hn[m], ao[m], cav[m], s.o.cut)
         print('detail', round(time.time() - t0, 1))
         # slope of the small heights, along the picture, inside each piece of it
         img = np.zeros((N, N), 'f4')

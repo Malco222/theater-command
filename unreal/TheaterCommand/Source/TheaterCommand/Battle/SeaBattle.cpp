@@ -1999,7 +1999,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// up close")
 	{
 		bool bRefused = false;
-		Aboard.Reset();
+		FilmMen.Reset();
 		if (SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaAboard=", GrandBody.IsValid() && bDeckCrew, &bRefused))
 		{
 			BoardShips();
@@ -3862,9 +3862,9 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				{
 					const int32 Whose = (E.Key - ShipGuns::StreamBase) / 64;
 					const int32 Gun = Stage->LightGunAt(Whose, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
-					if (Aboard)
+					if (FilmMen)
 					{
-						Aboard->Fires(Whose, Gun, S.BattleT);
+						FilmMen->Fires(Whose, Gun, S.BattleT);
 					}
 				}
 				AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),

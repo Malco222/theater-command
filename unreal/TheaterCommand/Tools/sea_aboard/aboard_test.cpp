@@ -70,6 +70,17 @@ int main(int Argc, char** Argv)
 			Most = std::max(Most, Took);
 			if (!bIs) continue;
 			++Placed;
+			// (a gun whose men are down, but for one of several, is not gone to)
+			{
+				SeaAboard::Men Scene;
+				int At = static_cast<int>(Men.Heads.size());
+				Scene.Of = [&](int, SeaAboard::Her& Out) { Out = Ship; Out.Serve = [&](int N) { return N == Gun.N ? At : 0; }; return true; };
+				Aboard::Stand Then;
+				bool bRight = Scene.ByGun(1, Gun.N, Vec{ 0.0, 0.94, 0.34 }, static_cast<unsigned>(Guns), Then) && Then.Men == One.Men;
+				if (At > 1) At = 1, bRight = bRight && !Scene.ByGun(1, Gun.N, Vec{ 0.0, 0.94, 0.34 }, static_cast<unsigned>(Guns), Then);
+				At = 0;
+				Is(bRight && !Scene.ByGun(1, Gun.N, Vec{ 0.0, 0.94, 0.34 }, static_cast<unsigned>(Guns), Then), Her.Name + " gun " + std::to_string(Gun.N) + ": gone to only while its men are there");
+			}
 			++Has;
 			Seen += One.Men;
 			for (const Vec& Eye : { One.Eye0, One.Eye1 })

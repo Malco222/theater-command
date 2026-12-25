@@ -364,6 +364,7 @@ namespace ShipCrew
 			P.At = { M["at"].Items[0].Num(), M["at"].Items[1].Num(), M["at"].Items[2].Num() };
 			P.Facing = M["yaw"].Num() * Pi / 180.0;
 			P.Group = static_cast<int>(M["group"].Num());
+			P.Gun = static_cast<int>(M["gun"].Num());
 			P.FirstPoint = static_cast<uint32_t>(M["points"].Items[0].Num());
 			P.Points = static_cast<uint32_t>(M["points"].Items[1].Num());
 			const std::string Does = M["does"].Str(), Holds = M["holds"].Str(), Wears = M["wears"].Str();
@@ -374,6 +375,12 @@ namespace ShipCrew
 			P.For = bGun ? Job::Gunner : P.Does == Move::Look ? Job::Lookout : Wears != "helmet" ? Job::Officer : P.Does == Move::Point ? (Own(Seed, 1) < 0.5 ? Job::Officer : Job::Gunner)
 				: Own(Seed, 2) < 0.45 ? Job::Gunner : Job::Hand;
 			if (Out.bCarrier && !bGun && std::fabs(P.At.Z - static_cast<double>(Flight)) < 0.6) P.For = Job::Deck;
+			if (P.Gun > 0 && P.Gun <= 512)
+			{
+				if (Out.AtGuns.size() <= static_cast<size_t>(P.Gun)) Out.AtGuns.resize(static_cast<size_t>(P.Gun) + 1, 0);
+				++Out.AtGuns[static_cast<size_t>(P.Gun)];
+			}
+			else P.Gun = 0;
 			Out.Posts.push_back(P);
 		}
 
@@ -493,6 +500,7 @@ namespace ShipCrew
 		Her = &Of;
 		Clock = Now;
 		Dice = Stir(Seed | 1u);
+		AtGuns = Of.AtGuns;
 		Taken[0].assign(Of.Rails[0].size(), 0);
 		Taken[1].assign(Of.Rails[1].size(), 0);
 		uint32_t N = 0;
@@ -585,9 +593,10 @@ namespace ShipCrew
 		return M.Leg >= M.Path.size();
 	}
 
-	void Crew::Works(Man& M, double Dt, bool bFights)
+	void Crew::Works(Man& M, double Dt, bool bFights, const std::vector<double>* Guns)
 	{
 		const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
+		if (Guns && P.Gun > 0) bFights = !bLost && static_cast<size_t>(P.Gun) < Guns->size() && (*Guns)[static_cast<size_t>(P.Gun)] > Clock;
 		const double Off = Turned(P.Facing - M.Facing);
 		M.Facing += std::clamp(Off, -4.0 * Dt, 4.0 * Dt);
 		M.Group = P.Group;
@@ -608,6 +617,8 @@ namespace ShipCrew
 			// (one clip after another while she fires; else he stands with it ready, and now and then goes through the motions)
 			Do(M, P.Does);
 			const double Whole = ShipCrew::LongOf(P.Does), Ready = 0.28 * Whole;
+			// (his gun has opened fire: at it within a second or so)
+			if (bFights) M.Next = std::min(M.Next, Clock + 0.3 + 1.2 * Own(M.Seed, 12));
 			if (M.bBusy)
 			{
 				if (M.Time >= Whole)
@@ -949,7 +960,7 @@ namespace ShipCrew
 		return true;
 	}
 
-	void Crew::Step(double Now, bool bFights, const Place& Up, double (*SeaAt)(const void*, const Place&), const void* With)
+	void Crew::Step(double Now, bool bFights, const Place& Up, double (*SeaAt)(const void*, const Place&), const void* With, const std::vector<double>* Guns)
 	{
 		if (!Her) return;
 		const double Dt = std::clamp(Now - Clock, 0.0, 0.25);
@@ -1062,7 +1073,7 @@ namespace ShipCrew
 					Leave(M);
 					break;
 				}
-				if (M.Post >= 0) Works(M, Dt, bFights && !bLost);
+				if (M.Post >= 0) Works(M, Dt, bFights && !bLost, Guns);
 				break;
 			case Man::Is::OnBeat:
 				if (bLost && Clock >= M.Until)
@@ -1196,7 +1207,7 @@ namespace ShipCrew
 				if (M.Next < Takes)
 				{
 					const double W = std::min(1.0, M.Next / Takes);
-					M.At = { M.Path[0].X + (Top.X - M.Path[0].X) * W, M.Path[0].Y + (Top.Y + 0.14 * M.Side - M.Path[0].Y) * W, M.Path[0].Z + (Top.Z - M.Path[0].Z) * W + 0.9 * std::sin(Pi * W) - 0.5 * W };
+					M.At = { M.Path[0].X + (Top.X - M.Path[0].X) * W, M.Path[0].Y + (Top.Y + 0.19 * M.Side - M.Path[0].Y) * W, M.Path[0].Z + (Top.Z - M.Path[0].Z) * W + 0.9 * std::sin(Pi * W) - 0.5 * W };
 					break;
 				}
 				const double Speed = 2.6 * M.Pace;
@@ -1207,6 +1218,14 @@ namespace ShipCrew
 			}
 			default: break;
 			}
+		}
+
+		// Who is at each light gun now.
+		std::fill(AtGuns.begin(), AtGuns.end(), 0);
+		for (const Man& M : All)
+		{
+			const int Gun = !bLost && M.State == Man::Is::AtPost && M.Post >= 0 ? Her->Posts[static_cast<size_t>(M.Post)].Gun : 0;
+			if (Gun > 0) ++AtGuns[static_cast<size_t>(Gun)];
 		}
 
 		// The hoses: from the hydrant by the men who hold them to the nozzle, and the water once its man stands to it.

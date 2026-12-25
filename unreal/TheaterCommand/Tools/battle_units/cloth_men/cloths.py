@@ -112,7 +112,7 @@ def tunic(p, man, cut=None):
         on, 0.0016 * np.exp(-np.clip(cu - 0.056, 0, 1) / 0.03) * (cu > 0.056) * np.cos(th * 16 + 2 * noise(p, 0.05, 7)), 0
     )
     if cut is not None:
-        return jacket(p, z, y, x, ay, h, c, cut)
+        return (jumper if cut['loose'] else jacket)(p, z, y, x, ay, h, c, cut)
     # elbow patches
     e = (el - sh) @ a
     ea = np.hypot((s - e) / 0.085, (np.angle(np.exp(1j * (th - np.pi * 1.0)))) / 1.0)
@@ -291,6 +291,41 @@ def jacket(p, z, y, x, ay, h, c, cut):
     return h, c, np.full(len(p), 0.93), np.ones(len(p))
 
 
+def jumper(p, z, y, x, ay, h, c, cut):
+    """the rest of what goes on over his head: knitted, with a rib round its hem, or woven, with a hem"""
+    round_him = np.arctan2(y, x) * 0.17
+    e = z - cut['hem']
+    if cut['knit']:
+        rib = st(0.056, 0.052, e)
+        h += rib * 0.0009 * np.cos(round_him * 2 * np.pi / 0.0065) + 0.0006 * groove(e - 0.055, 0.002)
+        c *= 1 - 0.10 * rib * (0.5 - 0.5 * np.cos(round_him * 2 * np.pi / 0.0065))
+        # its rows of stitches, and the balls that rubbing leaves
+        h += 0.00016 * np.cos(z * 2 * np.pi / 0.0042) * (1 - rib) + 0.00030 * np.clip(noise(p, 0.005, 14) - 0.35, 0, 1)
+    else:
+        h += stitch(e - 0.022, round_him) + 0.0007 * st(0.0235, 0.022, e)
+        c *= 1 - 0.14 * np.exp(-(((e - 0.0235) / 0.0014) ** 2))
+    cr = crumple(p, 0.042 if cut['knit'] else 0.034, 1)
+    h += (0.0005 if cut['knit'] else 0.00085) * cr * (0.55 + 0.45 * noise(p, 0.13, 9))
+    c *= 1 + 0.05 * noise(p, 0.09, 11) + 0.045 * noise(p, 0.02, 12) + 0.03 * (cr - 0.3)
+    return h, c, np.full(len(p), 0.96 if cut['knit'] else 0.93), np.full(len(p), 0.45 if cut['knit'] else 1.0)
+
+
+def life_jacket(p, man, cut):
+    """its cotton cover: drawn together in small pleats along every seam, slack over the filling, taped round the edge"""
+    import sailors
+
+    e, _, seam = sailors.jacket_of(cut['vest'], p)
+    near = st(0.0, 0.9, seam)
+    pleat = noise(p, 0.0075, 131) + 0.5 * noise(p, 0.004, 132)
+    cr = crumple(p, 0.026, 133)
+    h = 0.0011 * near * pleat + 0.0008 * cr * (1 - 0.5 * near) - 0.0010 * st(0.80, 0.98, seam)
+    edge = np.abs(e - 0.007)
+    h += 0.0008 * st(0.0070, 0.0062, edge) + stitch(edge - 0.0055, p[:, 2] + p[:, 1])
+    c = 1 - 0.20 * st(0.55, 1.0, seam) - 0.10 * np.exp(-(((edge - 0.0070) / 0.0012) ** 2))
+    c *= 1 + 0.06 * noise(p, 0.07, 134) + 0.05 * noise(p, 0.018, 135) + 0.04 * (cr - 0.3)
+    return h, c, np.full(len(p), 0.93), np.full(len(p), 0.95)
+
+
 def pocket(p, flap):
     """a sewn-on pocket or its flap: p in its own measures (across, down, 0), its half width and length at x, y, z of the last column"""
     u, v, k = p.T
@@ -433,6 +468,16 @@ def trousers(p, man, cut=None):
         cr = crumple(p, 0.036, 31)
         h += 0.0009 * cr * (0.55 + 0.45 * noise(p, 0.14, 39))
         c *= 1 + 0.05 * noise(p, 0.1, 41) + 0.045 * noise(p, 0.02, 42) + 0.03 * (cr - 0.3)
+        if cut['sea']:  # pockets sewn on before and behind, and a deep hem
+            front = v > -0.01
+            wide, deep = np.abs(th * r - 0.020) - 0.075, np.abs(z - 0.900) - 0.088
+            wide = np.where(front, wide, np.abs(np.angle(np.exp(1j * (th - np.pi))) * r + 0.005) - 0.070)
+            q = np.maximum(wide, np.where(front, deep, np.abs(z - 0.895) - 0.075))
+            h += 0.0008 * st(0.0008, -0.0008, q) + stitch(q + 0.004, z + th * r) + stitch(q + 0.009, z + th * r)
+            c *= 1 - 0.18 * np.exp(-(((q - 0.0006) / 0.0014) ** 2))
+            e = z - cut['leg_top'] - 0.030
+            h += stitch(e, th * r) + 0.0007 * st(0.0015, 0.0, e)
+            c *= 1 - 0.12 * np.exp(-(((e - 0.0015) / 0.0014) ** 2))
         return h, c, np.full(len(p), 0.94), np.ones(len(p))
     d = th * r
     w = 0.062 * (1 - 0.0 * z)
@@ -595,6 +640,8 @@ def detail(kind, name, p, n, man, cut=None):
         return globals()[name](p, man, cut)
     if name == 'gaiters':
         return gaiters(p, man, cut)
+    if name == 'vest':
+        return life_jacket(p, man, cut)
     if name.startswith(('pocket', 'map_pocket')):
         return pocket(p, False)
     if name.startswith(('flap', 'map_flap')):
@@ -624,7 +671,7 @@ def detail(kind, name, p, n, man, cut=None):
 
 
 # ---- what the war leaves on him
-def wear(kind, name, p, n, ao, cav):
+def wear(kind, name, p, n, ao, cav, cut=None):
     """(bleach, dirt) a place: how far sun and rubbing have paled him, and how much soil lies on him"""
     x, y, z = p.T
     up = np.clip(n[:, 2], 0, 1)
@@ -634,7 +681,7 @@ def wear(kind, name, p, n, ao, cav):
     b = b * (0.55 if kind == 'kirza' else 1.0)
     f = np.zeros(len(p))
     mu = np.zeros(len(p))
-    if kind in ('cloth', 'board', 'canvas', 'felt', 'wool', 'fur'):
+    if kind in ('cloth', 'board', 'canvas', 'felt', 'wool', 'fur', 'kapok'):
         f = np.clip(0.40 + 0.55 * up * st(1.15, 1.45, z) + 0.22 * a + 0.9 * (cav - 0.82), 0, 1)
     if kind in ('kirza', 'leather'):
         f = np.clip(0.10 + 0.5 * st(0.80, 0.97, cav) * (0.6 + b), 0, 1) * 0.6
@@ -653,6 +700,10 @@ def wear(kind, name, p, n, ao, cav):
             * (0.80 + 0.9 * b + 0.35 * a + 0.25 * c)
             * (st(0.97, 0.6, cav) * 0.5 + 0.65)
         )
+        if cut is not None and cut['sea']:  # grease where he wipes his hands and leans, salt and damp at his feet
+            wiped = np.exp(-(((z - 0.80) / 0.13) ** 2)) * st(-0.02, 0.06, x) * 0.75 * (name == 'trousers')
+            leant = np.exp(-(((z - 1.20) / 0.12) ** 2)) * st(0.02, 0.10, x) * 0.45
+            mu = (wiped + leant + knee * 0.8 + st(0.22, 0.02, z) * 0.30 + 0.10) * np.clip(0.45 + 1.7 * b + 0.8 * a, 0, 1.6)
         if kind in ('wood', 'steel'):
             mu = np.clip(0.07 + 0.10 * b + 0.25 * st(0.95, 0.7, cav), 0, 0.4)
         if kind == 'helmet':

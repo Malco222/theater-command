@@ -89,6 +89,9 @@ namespace ShipCrew
 	{
 		Stance Now, Before;
 		float Tone[3] = { 1.f, 1.f, 1.f }; // his face's
+		uint32_t Seed = 0;    // who he is, from one frame to the next
+		float Points = 0.f;   // how tall he stands in the picture
+		bool bInCloth = false; // drawn by Battle/ShipCrewCloth instead
 	};
 	/** A straight piece of a hose, a rope or a stream, as thick as Thick from its middle. */
 	struct Rod
@@ -142,6 +145,12 @@ namespace ShipCrew
 		void Burns(int Id, std::vector<double>& Out) const;
 		/** Her light guns fire, or not. */
 		void Fights(int Id, bool bFires);
+		/** Her light gun Gun (N of her model's socket "aa.N") fires for the next Seconds. From the first such word on only the men
+		 * at a gun that fires serve it, and the others stand ready with a round in hand; of a ship never told so, all of them
+		 * work while she Fights. */
+		void GunFires(int Id, int Gun, double Seconds);
+		/** How many living men stand at her light gun Gun: 0 where nobody ever did, or they are hit, at a fire or leaving her. */
+		int Serves(int Id, int Gun) const;
 
 		/** A frame: its clock and where it is seen from; then, for each ship Sees answers true to, how she lies; then what of it
 		 * all is drawn. */
@@ -166,6 +175,7 @@ namespace ShipCrew
 			double Clock = 0.0;
 			std::vector<Happening> Told; // in the order of their times
 			size_t Played = 0;
+			std::vector<double> Guns;    // until when each light gun fires, by its number; empty: never told
 			bool bFires = false, bShown = false, bSeen = false, bLies = false;
 			double Off = 0.0;            // metres from the eye
 			Lying How, Was;

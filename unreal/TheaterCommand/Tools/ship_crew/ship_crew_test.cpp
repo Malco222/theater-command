@@ -49,6 +49,9 @@ namespace
 		return uncompress(Raw.data(), &Got, reinterpret_cast<const uint8_t*>(Packed.data()) + Head, Packed.size() - Head) == Z_OK && ShipFineCore::Read(Raw.data(), Raw.size(), Out);
 	}
 
+	/** A loader at a light gun. */
+	bool Loads(const Post& P) { return P.Gun > 0 && (P.Does == Move::Load || P.Does == Move::Reach || P.Does == Move::Drum || P.Does == Move::Pass); }
+
 	/** She lists to starboard and settles: the world's up in her own frame, and the sea on her. */
 	struct Lie
 	{
@@ -153,6 +156,7 @@ int main(int Argc, char** Argv)
 	}
 	double Worst = 0.0, All = 0.0;
 	long Steps = 0;
+	int Told1 = 0; // ships with a loader at a light gun
 	for (const std::string& Name : Ships)
 	{
 		ShipFineCore::Mesh Her;
@@ -171,11 +175,13 @@ int main(int Argc, char** Argv)
 		Hold(P.NearPoints == Her.Points, Name, "her crew file is another model's: run stations again");
 		Hold(P.Posts.size() >= (bBoat ? 6u : 30u), Name, "too few men");
 		uint32_t Last = 0;
+		int AtGuns = 0;
 		for (const Post& M : P.Posts)
 		{
 			Hold(M.FirstPoint >= Last && M.Points > 60 && M.FirstPoint + M.Points <= Her.Points, Name, "a figure's points are not hers");
 			Last = M.FirstPoint + M.Points;
 			Hold(std::fabs(M.At.X) < 0.56 * P.Long && std::fabs(M.At.Y) < 0.60 * P.Beam && M.At.Z > 0.5 && M.At.Z < 60.0, Name, "a post off her");
+			AtGuns += M.Gun > 0 ? 1 : 0;
 			Hold(M.Group >= 0 && static_cast<size_t>(M.Group) < std::max<size_t>(1, Her.Groups.size()), Name, "a post on a part she has not");
 		}
 		if (!bBoat)
@@ -190,6 +196,41 @@ int main(int Argc, char** Argv)
 
 		const double Dt = 1.0 / 30.0;
 		std::string Told;
+		{
+			// One light gun fires, and the scene says which: its own men serve it, those at the others stand ready.
+			Crew C;
+			C.Begin(P, 5u, 0.0);
+			int Gun = 0;
+			for (const Post& M : P.Posts) Gun = Gun == 0 && Loads(M) ? M.Gun : Gun;
+			const int Crewed = static_cast<int>(P.AtGuns.size()) - 1;
+			Hold(AtGuns > 0 && Crewed > 0, Name, "nobody at a light gun");
+			for (int N = 1; N <= Crewed; ++N) Hold(C.At(N) == P.AtGuns[static_cast<size_t>(N)], Name, "a gun's crew miscounted at the start");
+			std::vector<double> Guns(P.AtGuns.size(), -1.0);
+			double Busy[2] = { 0.0, 0.0 }, Whole[2] = { 0.0, 0.0 };
+			const Lie Level;
+			for (int K = 1; K <= 480; ++K)
+			{
+				const double T = K * Dt;
+				if (Gun > 0 && T > 2.0 && T < 14.0) Guns[static_cast<size_t>(Gun)] = T + 0.5;
+				C.Step(T, true, Level.Up(), &SeaAt, &Level, &Guns);
+				for (const Man& M : C.Men())
+				{
+					if (T < 4.0 || T > 14.0 || M.Post < 0 || !Loads(P.Posts[static_cast<size_t>(M.Post)])) continue;
+					const int Which = P.Posts[static_cast<size_t>(M.Post)].Gun == Gun ? 0 : 1;
+					Whole[Which] += 1.0;
+					Busy[Which] += M.bBusy ? 1.0 : 0.0;
+				}
+			}
+			if (Gun > 0)
+			{
+				Hold(Busy[0] > 0.6 * Whole[0], Name, "the firing gun's loaders work only " + std::to_string(Busy[0] / std::max(1.0, Whole[0])) + " of the time");
+				Hold(Busy[1] < 0.5 * Whole[1] + 1.0, Name, "the other guns' loaders work " + std::to_string(Busy[1] / std::max(1.0, Whole[1])) + " of the time");
+				++Told1;
+			}
+			C.Lose(1, true);
+			C.Step(16.1, true, Level.Up(), &SeaAt, &Level, &Guns);
+			for (int N = 1; N <= Crewed; ++N) Hold(C.At(N) == 0, Name, "a gun still served as she is left");
+		}
 		for (int Run = 0; Run < 3; ++Run)
 		{
 			// Run 0: struck twice, then lost and left in good order; run 1: lost quickly; run 2: her magazine.
@@ -246,6 +287,7 @@ int main(int Argc, char** Argv)
 		}
 		std::printf("%-18s %3zu posts, %2zu beats, %3zu + %3zu at the rails, %3zu doors; %s\n", Name.c_str(), P.Posts.size(), P.Beats.size(), P.Rails[0].size(), P.Rails[1].size(), P.Doors.size(), Told.c_str());
 	}
+	std::printf("%d ships whose loaders serve the gun that fires\n", Told1);
 	std::printf("a step of a ship's crew: %.3f ms, the longest %.2f ms\n", All / std::max(1L, Steps), Worst);
 	std::printf("%d of %d held\n", Asked - Wrong, Asked);
 	return Wrong == 0 && Asked > 0 ? 0 : 1;
