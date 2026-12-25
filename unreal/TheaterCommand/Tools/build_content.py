@@ -5847,6 +5847,10 @@ def build_sea_fire_or_tell():
 # reaches each spot from the right (red), from above (green) and from the left (blue), and what none reaches is not black but
 # the grey-blue of the sky's own light in it, WaterShade; its alpha is what it hides, eaten from its thin edges in by Wear.x, and
 # Wear.y is how far its foot is lost in the white water round it, from high up.
+# Where Shows.x is 6 it is what a blast throws off a ship, and where it is 7 one great piece of it turning over, both out of a
+# third sheet (TheaterFx::Battle::SetFilmWreck; Tools/ship_debris): the blast's 56 pictures eight to a row, and under them the
+# four pieces' 32 each, a row to a piece. A picture holds how pale each spot is under the light from the right, from above and
+# from the left, sky and all, so the light is only weighed and laid on the piece's colour.
 # Every point of a piece says the same, so plain smoke, foam and flashes skip the reads. (the slopes are taken before the
 # branch, where every pixel has them)
 SEA_FILM_LOOK_HLSL = """
@@ -5861,7 +5865,22 @@ if (Shows.x > 0.5)
 	float Frame = Shows.y + 0.01;
 	float Part = frac(Frame);
 	[branch]
-	if (Shows.x > 4.5)
+	if (Shows.x > 5.5)
+	{
+		bool bPiece = Shows.x > 6.5;
+		float Across = bPiece ? 32.0 : 8.0;
+		float Down = bPiece ? 28.0 : 0.0;
+		float One = floor(Frame);
+		float Row = bPiece ? floor(One / 32.0) * 32.0 : 0.0;
+		float Two = bPiece ? Row + fmod(One - Row + 1.0, 32.0) : min(One + 1.0, 55.0);
+		float4 Is = Texture2DSampleGrad(Wreck, WreckSampler, (float2(fmod(One, Across), floor(One / Across) + Down) + Own) / Across, SlopeX / Across, SlopeY / Across);
+		float4 Next = Texture2DSampleGrad(Wreck, WreckSampler, (float2(fmod(Two, Across), floor(Two / Across) + Down) + Own) / Across, SlopeX / Across, SlopeY / Across);
+		float4 Film = lerp(Is, Next, Part);
+		float Side = abs(Light.x);
+		Lit *= WreckGain * (Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b));
+		There *= Film.a;
+	}
+	else if (Shows.x > 4.5)
 	{
 		float2 Grid = float2(16.0, 8.0);
 		float One = fmod(floor(Frame), 128.0);
@@ -5913,22 +5932,26 @@ return max(Lit, 0.0) * Tint;
 def build_sea_film():
     """M_SeaFilm, the sea battle's fires and its columns of water as moving pictures (release 2, the row "splashfilm"; the
     owner, 24 December 2026, on all graphics: "Make it look great", "Make this the new go forward standard"). M_SeaFire, and
-    besides it a shell's or a bomb's column of water out of T_SeaSplash. What each piece shows comes with its points, as
-    M_SeaFire's."""
+    besides it a shell's or a bomb's column of water out of T_SeaSplash and what a blast throws off a ship out of T_ShipDebris
+    ("The debris doesn't look good", 25 December). What each piece shows comes with its points, as M_SeaFire's. The game takes
+    the debris for filmed where this has a texture named Wreck (FBattleEffects::SetFilm), so one built before it still serves."""
     m = new_material("M_SeaFilm")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     fires, columns = sea_fire_sheet(), sea_film_sheet("T_SeaSplash", "sea_splash", "make_sheet.sh")
+    debris = sea_film_sheet("T_ShipDebris", "ship_debris", "make_sheet.sh")
     fire = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Fire", texture=fires, sampler_type=sampler_for(fires))
     water = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -250, parameter_name="Water", texture=columns, sampler_type=sampler_for(columns))
+    wreck = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Wreck", texture=debris, sampler_type=sampler_for(debris))
     spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
     paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
     rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
     look = custom(m, -600, 0, "SeaFilmLook", SEA_FILM_LOOK_HLSL,
-                  {"Fire": fire, "Water": water, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                  {"Fire": fire, "Water": water, "Wreck": wreck, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
                    "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
-                   "WaterShade": rgb("WaterShade", (0.15, 0.20, 0.25, 1.0), 1050), "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1200)},
+                   "WaterShade": rgb("WaterShade", (0.15, 0.20, 0.25, 1.0), 1050), "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1200),
+                   "WreckGain": scalar(m, "WreckGain", 1.6, -1150, 1350)},
                   (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
@@ -6162,7 +6185,7 @@ if REBUILD == "all" or "M_SeaFire" in REBUILD.split(",") or not eal.does_asset_e
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaFire already exists, left alone")
 # (M_SeaFilm, M_SeaFire with the shells' columns of water as moving pictures too (FBattleEffects::SetFilm): built when missing,
-# or with TC_REBUILD=M_SeaFilm or all, which also brings both its sheets in again)
+# or with TC_REBUILD=M_SeaFilm or all, which also brings its three sheets in again)
 if REBUILD == "all" or "M_SeaFilm" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_SeaFilm"):
     build_sea_film_or_tell()
 else:

@@ -811,6 +811,7 @@ namespace
 			P.Rivers = Rec.Board.Rivers;
 			P.Latitude = Rec.Board.Latitude;
 			P.Longitude = Rec.Board.Longitude;
+			P.bStreets = true; // (as AAirBattle::PaintLand asks: AIR-SCENE.md item 172)
 			AirLand::SunAt(Rec.Board.Latitude, P.Month, 12.5, P.NorthX, P.NorthY, P.SunX, P.SunY, P.SunZ);
 			Sunny = Vec(P.SunX, P.SunY, P.SunZ);
 			Painter = std::make_unique<AirLand::Painter>(P, Towns);
@@ -1036,6 +1037,19 @@ namespace
 		}
 		std::printf("  the look back: air %.0f to %.0f s, %.1f real s; %s; %d bombers in the picture\n", Back.From, Back.Till, ShotReal, Where.c_str(), Company);
 		Check(City.Fires().size() >= std::min<size_t>(static_cast<size_t>(Built) / 25, 8), "the city burns", Said("%.0f fires for %.0f bombs on houses", static_cast<double>(City.Fires().size()), Built));
+		// (What says river of a bridge too, and soot may lie on a bridge's end: water is what is bluer than it is red)
+		const auto Watery = [&](double AtX, double AtY)
+		{
+			AirLand::Frame One;
+			One.W = One.H = 1;
+			One.Step = 2.0;
+			One.X0 = AtX - 1.0;
+			One.Y0 = AtY - 1.0;
+			uint8_t Ink[4] = { 0, 0, 0, 0 };
+			float High = 0.0f;
+			Painter->PaintRows(One, 0, 1, Ink, &High);
+			return Ink[2] > Ink[0] + 4;
+		};
 		int Black = 0, Wet = 0;
 		for (size_t I = 0; I < Picture.size(); I += 4)
 		{
@@ -1050,7 +1064,7 @@ namespace
 				bRiver = bRiver && (On == 0 || On == 3);
 			}
 			++Black;
-			Wet += bRiver ? 1 : 0;
+			Wet += bRiver && Watery(Ground.X0 + (K + 0.5) * Ground.Step, Ground.Y1() - (J + 0.5) * Ground.Step) ? 1 : 0;
 		}
 		Check(Black > 100 * Alight && Wet == 0 && Alight * 10 >= static_cast<int>(City.Fires().size()) * 8, "whole blocks of it, and none of the river", Said("%.1f hectares by the end, %.0f fires, %.0f texels of %.0f on water", Black * Ground.Step * Ground.Step / 10000.0, Alight, Wet, Black));
 		if (OnQuarter > 0)
@@ -1068,7 +1082,7 @@ namespace
 					const int On = Painter->What(Quarter.Frame.X0 + (K + 2 * By[0] + 0.5) * Quarter.Frame.Step, Quarter.Frame.Y1() - (J + 2 * By[1] + 0.5) * Quarter.Frame.Step);
 					bRiver = bRiver && (On == 0 || On == 3);
 				}
-				InWater += bRiver ? 1 : 0;
+				InWater += bRiver && Watery(Quarter.Frame.X0 + (K + 0.5) * Quarter.Frame.Step, Quarter.Frame.Y1() - (J + 0.5) * Quarter.Frame.Step) ? 1 : 0;
 			}
 			Check(OnQuarter * 10 >= Alight * 7 && Burnt > 1500 * OnQuarter && InWater == 0, "seen close, most fires are on the target's own picture, whole streets of it burnt and none of the river", Said("%.0f fires of %.0f, %.1f hectares by the end, %.0f texels on water", OnQuarter, Alight, Burnt * 4.0 / 10000.0, InWater));
 			Check(Glowed > 60 * OnQuarter, "its houses glow while the camera looks back", Said("%.0f texels brightly, %.0f a fire", Glowed, static_cast<double>(Glowed) / OnQuarter));

@@ -25,12 +25,12 @@ glue = next(ast.get_source_segment(source, n) for n in tree if isinstance(n, ast
 # (what its builder wires to it, read from its own text, so that a pin forgotten there fails here)
 pins = re.search(look + r",\s*\{(.*?)\},\s*\(\(\"Seen\"", glue, re.S).group(1)
 names = re.findall(r'"(\w+)": (?:\(|\w)', pins)
-kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Fire": "Texture2D", "Water": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
+kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Fire": "Texture2D", "Water": "Texture2D", "Wreck": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
          "Paint": "float3", "Tint": "float3", "UnderGlow": "float3", "WaterShade": "float3"}
 kind = {n: kinds.get(n, "float") for n in names}
 images = [n for n in names if kind[n] == "Texture2D"]
 numbers = [n for n in names if n not in images]
-assert len(images) == 2 and len(set(names)) == len(names), names
+assert len(images) == (3 if sea else 2) and len(set(names)) == len(names), names
 
 body = "#define Texture2DSampleGrad(Tex, How, UV, DDX, DDY) Tex.SampleGrad(How, UV, DDX, DDY)\n"
 body += "".join(f"Texture2D T{n} : register(t{k}); SamplerState S{n} : register(s{k});\n" for k, n in enumerate(images))

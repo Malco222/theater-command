@@ -403,7 +403,10 @@ public:
 	 * flames burn, for review pictures.
 	 * bWater: the columns of water that shells, bombs and torpedoes throw up are moving pictures too, of a simulated column of
 	 * drops (TheaterFx::Battle::SetFilmWater): the mesh takes M_SeaFilm, which draws all that M_SeaFire does, and reads a sheet
-	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before. */
+	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before.
+	 * A recipe whose ship_bits have film_m rows has M_SeaFilm too, whatever bWater says: what a blow throws off a ship is then
+	 * a film of a simulated blast and a few great pieces turning over (TheaterFx::Battle::SetFilmWreck), out of the material's
+	 * sheet Wreck. An M_SeaFilm made before it had that sheet: a log line, and the flat pieces as before. */
 	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
