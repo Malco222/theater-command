@@ -15,6 +15,7 @@
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
 #include "TheaterCommand.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include <algorithm>
 #include <cmath>
