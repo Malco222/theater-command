@@ -205,15 +205,19 @@ namespace SeaShow
 	bool ColumnRoom::Take(double T, double FromEye)
 	{
 		Lots.erase(std::remove_if(Lots.begin(), Lots.end(), [T](const Lot& L) { return L.Until <= T; }), Lots.end());
-		const bool bFar = FromEye > Far;
-		int FarNow = 0;
-		for (const Lot& L : Lots) if (L.bFar) ++FarNow;
-		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost))
+		const bool bFar = FromEye > Far, bClose = FromEye < Close;
+		int FarNow = 0, CloseNow = 0;
+		for (const Lot& L : Lots)
+		{
+			FarNow += L.bFar ? 1 : 0;
+			CloseNow += L.bClose ? 1 : 0;
+		}
+		if (static_cast<int>(Lots.size()) >= (FromEye > KeptWithin ? Most - Kept : Most) || (bFar && FarNow >= FarMost) || (bClose && CloseMost > 0 && CloseNow >= CloseMost + Kept))
 		{
 			++Refused;
 			return false;
 		}
-		Lots.push_back({ T + Life, bFar });
+		Lots.push_back({ T + Life, bFar, bClose });
 		++Given;
 		Peak = std::max(Peak, static_cast<int>(Lots.size()));
 		return true;

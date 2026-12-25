@@ -14,6 +14,8 @@ was one straight column (`splashfilm`, 24 December): it climbed, hung and fell w
 
 Off, and where `M_SeaFilm` has no picture of it, every column is laid as before, to the last corner.
 
+Nearly every shell that misses now throws up its water. The show has room for so many columns at once (`SeaShow::ColumnRoom`): 14, and 6 of them more than 3.5 km off, was right while a column took 300 to 450 of the kit's 3,000 pieces. A filmed one takes 34, so with the fling's film there the room is 48 and 36 (`Filmed`): 590 to 820 pieces at once in the great recorded battles. Within 400 m of the eye no more than 7 stand (and the 6 the film camera keeps when it waits for a salvo): each paints much of the picture, and without that limit the worst moment beside Samar's ships painted it ten times over, against seven before. Before, near half of the shells of a big battle found it full and fell with nothing to see, some 160 m from the film camera, which had gone there for them. Of the splashes farther than 900 m no more are heard than before (`Heard`).
+
 ## Where it is
 
 - The film: `Tools/sea_splash/splash.cpp` simulates a hit's drops one by one (kind `fling`: 36 fans of jets, one in six far greater, 80
