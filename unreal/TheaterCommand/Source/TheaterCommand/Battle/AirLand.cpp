@@ -2,6 +2,7 @@
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirLandClimate.h"
+#include "Battle/AirTownPlan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1516,6 +1517,7 @@ namespace AirLand
 				Sea4 = SeasonOf(G.S);
 				Ly = G.L;
 				Count.Climate = AirLandClimate::Line(G);
+				bAbroad = G.C != AirLandClimate::Climate::North;
 			}
 			Character();
 			// (the climate's country over the terrain's: every scale 1 in northern Europe's, so its blocks are as before)
@@ -1583,6 +1585,10 @@ namespace AirLand
 					Tn.CoreSide = AtCore.Side[0] > 0.0 ? 1 : -1;
 					Tn.CoreLine = AtCore.S[0]->Line;
 				}
+			}
+			if (P.bStreets && !Towns.empty())
+			{
+				LayStreets(Towns.front());
 			}
 			// Bridges: the roads and railways that cross a river.
 			{
@@ -2600,6 +2606,10 @@ namespace AirLand
 			{
 				return false;
 			}
+			if (P.bStreets && !Towns.empty())
+			{
+				return TownOnStreets(X, Y, T, Nr, Out, Kept);
+			}
 			if (!Towns.empty())
 			{
 				const Town& Tn = Towns.front();
@@ -2731,6 +2741,8 @@ namespace AirLand
 			return false;
 		}
 
+#include "Battle/AirLandTown.inl"
+
 		/** The old town's ramparts: a ring of park on the old walls and the zig-zag star of the bastions' moat round it,
 		 * dark water, on the side away from the river. */
 		bool Rampart(double X, double Y, double T, const Near& Nr, const Ink& Under, Ink& Out) const
@@ -2768,7 +2780,7 @@ namespace AirLand
 				const double InPark = Clamp01((R - WallIn) / std::max(1.0, T) + 0.5) * Clamp01((Moat - Half - R) / std::max(1.0, T) + 0.5);
 				// (the walls' park: old trees close together over its paths, bare and dark)
 				const double Old = SmoothStep(-0.25, 0.15, Noise(E / 35.0, N / 35.0, Seed ^ 0xF6));
-				const Ink Walls = Over(ParkAt(E, N, T, false), Tall(Bright(Sea4.Broadleaf, 0.95 + 0.12 * Shows(9.0, T) * Noise(E / 8.0, N / 8.0, Seed ^ 0xEA)
+				const Ink Walls = P.bStreets ? Trees(GardensAt(E, N, T, false), E, N, T, 0.75 * Old, 9.0, 17.0, 0x1F8) : Over(ParkAt(E, N, T, false), Tall(Bright(Sea4.Broadleaf, 0.95 + 0.12 * Shows(9.0, T) * Noise(E / 8.0, N / 8.0, Seed ^ 0xEA)
 					+ 0.1 * Shows(20.0, T) * Noise(E / 20.0, N / 20.0, Seed ^ 0xEC)), TreeHigh(17.0)), 0.75 * Old);
 				Out = Over(Under, Walls, InPark);
 				const double Water = Cover(std::fabs(R - Moat), Half, T);
@@ -2780,6 +2792,13 @@ namespace AirLand
 				return true;
 			}
 			return false;
+		}
+
+		bool InOldTown(double X, double Y) const
+		{
+			double E = 0.0, N = 0.0;
+			ToCompass(X, Y, E, N);
+			return !Towns.empty() && Towns.front().CoreReach(E, N) < Towns.front().CoreR;
 		}
 
 		int What(double X, double Y) const
@@ -2912,18 +2931,21 @@ namespace AirLand
 				}
 				Out = Over(Out, Tall(Water, 0.0), Cover(D, Half, T));
 			}
-			// Railways and roads over everything; bridges over the water.
+			// Railways and roads over everything; bridges over the water. (A town on its own streets has them low: a fire reads
+			// whatever stands 3 m high as a house, and burnt its way out over the river on a bridge: AirCityHouses)
+			const double Bridge = P.bStreets ? 2.4 : 8.0;
 			if (Nr.S[2])
 			{
 				const double D = Nr.D[2];
 				Out = Over(Out, Rgb(102, 94, 86), Cover(D, Nr.Half[2] + 2.0, T) * 0.7);
-				Out = Over(Out, Tall(Rgb(64, 60, 58), Nr.D[0] < Nr.Half[0] ? 8.0 : 0.0), Cover(D, 4.5, T) * 0.75);
+				Out = Over(Out, Tall(Rgb(64, 60, 58), Nr.D[0] < Nr.Half[0] ? Bridge : 0.0), Cover(D, 4.5, T) * 0.75);
 			}
 			// (an avenue's crowns reach 8.5 m past the road)
 			if (Nr.S[1] && Nr.D[1] < Nr.Half[1] + 8.6 + 0.5 * std::max(1.0, T))
 			{
 				const Seg& S = *Nr.S[1];
 				const double D = Nr.D[1], Half = Nr.Half[1];
+				const bool bInOld = P.bStreets && InOldTown(X, Y); // (there it is one of the old town's streets: OnStreets)
 				const bool bOverWater = Nr.D[0] < Nr.Half[0];
 				const bool bInTown = S.Kind != LineKind::Road && TownReach(X, Y) < 0.85;
 				if (S.Flags & Avenue && !bOverWater && !bInTown)
@@ -2940,7 +2962,7 @@ namespace AirLand
 					// two carriageways of pale concrete, a strip of grass between
 					Road = Over(Road, Sea4.Grass, Cover(D, 2.5, T));
 				}
-				Out = Over(Out, Tall(Road, bOverWater ? 8.0 : Out.H * 0.0), Cover(D, Half, T) * (bOverWater && !(S.Flags & Bridged) ? 0.0 : 0.95));
+				Out = Over(Out, Tall(Road, bOverWater ? Bridge : Out.H * 0.0), Cover(D, Half, T) * (bInOld || (bOverWater && !(S.Flags & Bridged)) ? 0.0 : 0.95));
 			}
 			// Spires and chimneys.
 			{

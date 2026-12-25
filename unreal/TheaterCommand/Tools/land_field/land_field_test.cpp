@@ -303,7 +303,7 @@ namespace
 			for (const uint8_t Of : M.Marks)
 			{
 				if (Of == LandField::OfNone) ++Unsaid;
-				else if (Of % 8 != 4 || Of > LandField::OfLoose) ++Odd;
+				else if (Of % 8 != 4 || Of > LandField::OfWattle) ++Odd;
 			}
 		}
 		if (F.Tried("wallwork") && !F.bNoWalls)
@@ -328,7 +328,7 @@ namespace
 				Near += One == &M.Near && bHouse ? One->Tris() * G.Instances(B).size() : 0;
 				if (One->Marks.empty()) continue;
 				if (One->Marks.size() != One->Points()) ++Broken;
-				for (const uint8_t Of : One->Marks) Broken += Of != LandField::OfNone && (Of % 8 != 4 || Of > LandField::OfLoose) ? 1 : 0;
+				for (const uint8_t Of : One->Marks) Broken += Of != LandField::OfNone && (Of % 8 != 4 || Of > LandField::OfWattle) ? 1 : 0;
 			}
 		}
 		if (F.Tried("wallwork") && !F.bNoWalls)

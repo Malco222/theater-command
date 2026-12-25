@@ -37,7 +37,7 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `../../../Tools/land_play/` | The cloud test of the fire, sound, camera (over the laid field), words and shell holes: `run.sh` builds it with both compilers' strict flags and plays the recording at 60 frames a second. |
 | `../../../Tools/land_look/` | The ground's own detail pictures, made by `make_ground_textures.py` from numbers with a fixed seed (nothing fetched or copied): `T_LandGrain.png` (a grazed sward and a loam's clods, about 2 m a repeat), `T_LandBump.png` (which way each leans) and `T_LandPatch.png` (the broad lie of a field, about 40 m: value, warmth, trodden places, and where the tussocks gather, which the material lays on grass only, never on soil). |
 | `M_LandSurface` (`Tools/build_content.py`, `build_land_surface`) | The ground tiles' material (near, far and the ring): M_MapSurface's vertex colours with that grain over them, strong close by and calm far off, only where the ground faces up. The hedges, trees, grass, houses, tanks and men stay on M_MapSurface, and the campaign map never uses it. Without it the ground falls back to M_MapSurface and the log says so once. |
-| `M_LandFields` (the same function, `rows=True`; `LandRowsChip.inl`, `LandRowsChip.h`) | The same ground with what each field was worked into (release 2, the row `fieldrows`): drill rows, swaths, furrows and plants in rows, turned the field's own way, the rough edge of a field, a lane's two wheel tracks and the grass between them; a finer picture of the lie (`T_LandLie.png`) and the rows' own (`T_LandRows.png`, 24 by 64 m), both by `make_field_textures.py`. Where what lies comes from `Ground::MapFields`, a map of the field at 2 m a point that `ALandBattle::LayFieldRows` hands in as the battle opens; each region says what its crops lie like (`LandScape::Region::LiesOf`, `LiesAt`, `LaneRutted`, `LaneGreen`). The arithmetic is one text for the Custom node and the cloud's painter (`Tools/land_field/land_surface_picture.h`, `LAND_FIELD_SURFACE=1`); `Tools/land_field/rows_chip_check.py` compiles it as a shader. Without the material, or under snow, the ground is on M_LandSurface as before. |
+| `M_LandFields` (the same function, `rows=True`; `LandRowsChip.inl`, `LandRowsChip.h`) | The same ground with what each field was worked into (release 2, the row `fieldrows`): drill rows, swaths, furrows and plants in rows, turned the field's own way, the rough edge of a field, a lane's two wheel tracks and the grass between them; a finer picture of the lie (`T_LandLie.png`) and the rows' own (`T_LandRows.png`, 24 by 64 m), both by `make_field_textures.py`. Where grass grows and nothing lies in rows, past where it stands as clumps (34 to 62 m), the same Custom node reads `T_LandSward.png` in the rows' place (32 m square: feather grass, a hay meadow, a grazed pasture, each blade by blade from above, and where the pale tops are), so no pixel reads more; how rank the grass is comes with the map (`FieldMap`). Where what lies comes from `Ground::MapFields`, a map of the field at 2 m a point that `ALandBattle::LayFieldRows` hands in as the battle opens; each region says what its crops lie like (`LandScape::Region::LiesOf`, `LiesAt`, `LaneRutted`, `LaneGreen`). The arithmetic is one text for the Custom node and the cloud's painter (`Tools/land_field/land_surface_picture.h`, `LAND_FIELD_SURFACE=1`); `Tools/land_field/rows_chip_check.py` compiles it as a shader. Without the material, or under snow, the ground is on M_LandSurface as before. |
 | `LandGrass.h/.cpp`, `M_LandGrass`, `T_LandGrass.png` (`make_grass_textures.py`) | Grass and corn as slabs of the field (release 2, the row `thickgrass`): a clump is a few standing cards a metre across, each a picture of a hundred blades or forty stalks with ears, and a few solid blades over them. Laid to 62 m and sunk into the field from 34 m on. With snow lying a tuft is a bunch of thirty dead blades, no cards. A region says which of its clutter is grass (`LandScape::Region::SlabOf`). |
 | `Content/Data/LandBattles/normandy-1944.json` | The dry run: Le Mesnil, July 1944, a 3 by 2 km field; 113 tracks, 3,725 rounds; American infantry, Shermans and 105 mm howitzers against German infantry dug in, a Tiger platoon beside Panzer IVs, and leFH 18s. (Tigers in Normandy mostly faced the British; the platoon is kept small for that reason.) |
 | `Sounds/Real/*.wav` (95 new) | The ground recordings of the approved battle pack: each army's rifles, machine guns and sub-machine guns, tank guns and engines, artillery and mortars, shells landing, the men's falls, orders and kit. Credits are in `credits.json` and `CREDITS.md`. |
@@ -54,7 +54,7 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
    before from an earlier commit (the tussocks moved to `T_LandPatch`'s alpha after the first one), run it as
    `TC_REBUILD=M_LandSurface Tools/build_content.sh` to bring them in again. Should anything in it fail, the log says
    so and the rest of `build_content.py` goes on; the battle then draws its ground on M_MapSurface. `M_LandFields` with
-   `T_LandLie` and `T_LandRows` is made the same way when it is missing; `TC_REBUILD=M_LandFields` after a change to it.
+   `T_LandLie`, `T_LandRows` and `T_LandSward` is made the same way when it is missing; `TC_REBUILD=M_LandFields` after a change to it.
 3. `-TheaterLandBattle=normandy-1944` on the command line plays the recorded battle once the table is up. The table is
    hidden while it plays. The clock runs at twice life until the armies are about to meet, then at life.
 4. Adding `-TheaterLandBattleShots=<folder>` takes the art director's pictures and then quits: `01-opening`,
@@ -212,6 +212,10 @@ camera comes back to its shot.
   given-back place stayed, shrunk to nothing where it stood, and was still drawn: in the land field test's walk some
   3,300 such places a frame at Normandy (up to 17,000) and 2,400 at Prokhorovka (up to 9,600); now none. The 10 s log
   says the clutter's places against the things laid. `-TheaterLandClutterShrunk` keeps the old way.
+  Lumps of the ground's own earth (`Writer::Clods`: the farmland's and the Mediterranean's) take the ground's paint where
+  they lie (`Region::EarthLumps`), are faced low and lit mostly as the ground is, and lie any way round. Smooth low
+  domes of one flat brown, laid along the furrow, read from the hill as black holes or paw prints in the field; with
+  steep dark sides they read as stones. Under snow they are the soil's colour with snow on top, sunk to its depth.
   The ground's tiles are static meshes (GS8): each tile's near, far and built level is made once at load as a mesh
   of its own, so the engine draws it from its cached draw commands. As procedural meshes, some 450 of them were
   gathered again on the draw thread every frame, in every pass, shadows included. The 170 tiles of the far ring, 1 km
@@ -481,6 +485,8 @@ hangs a painted sky behind its set; so does this.
   behind. `make.sh` draws the four skies (two to three minutes each) and `pack.py` packs them into `Tools/land_look`:
   `T_LandSkyFair`, `T_LandSkyTowers`, `T_LandSkyLow` (a sun 15 degrees up; the others 40) and `T_LandSkyDeck`.
   `make.sh check` checks them, and `Battle/LandDome` against the tool.
+- A cloud's flat base sags in soft lumps and is lit from the bright low sky and the ground under it, not only from overhead: with one
+  grey for the whole underside a big cloud read as a flat plate, and most of what a man on the ground sees of it is underside.
 - The pictures hold no colours: the sun's share of the light, the sky's share, how far off, how much cloud. `LandDome`
   picks one by the day (`KindOf`: a deck when the day is closed, Low under 26 degrees of sun, Fair under 0.3 of cover)
   and lights it (`InksOf`); `M_LandFilmSky` hazes it by the day's haze, and the engine's low haze lies over that.
@@ -560,6 +566,11 @@ every face one smooth paint. With the word:
   loose stones, slates, plates of render and the roof's timbers on it. Its surface is not a picture but reckoned in the .inl
   (`Stone1`: broken stones of three sizes, straight-edged, each tipped its own way, dust between), only where the code says broken
   stuff: any picture of masonry turned askew read as paving. Code 17 is the same with few stones: ash, dug earth, dust.
+- The east's garden fence is woven (`LandSteppe::Wattle`, code 18): 21 rods in and out of eight stakes, each a bar turned on its edge
+  so that its grain runs along it. The kit's fence was a plain box from 60 m on and read as a brown board. Past 45 m it is a thin
+  wall with a ragged top and its stakes' ends, and the .inl draws the rods on it: 1,600 triangles near, 110 far.
+- A thatched roof's courses wander and jag bundle by bundle, and their butts stand proud in one stretch and lie flat in the next
+  (`Proud`): as straight steps all the way round they read as rows ruled with a pencil.
 - With the word a cottage's porch, bench, barrel and wood pile go down to the ground where it falls away from the house.
 - A wall's direction is snapped to eight, so that a face that turns a little from point to point counts its stones on from one place.
 - A shelled house's walls end in long falls and broken edges, higher at the corners; a roof's hole shows board ends; rubble lies in
@@ -771,6 +782,39 @@ Round 1's fuller list, each with and without the switch (`falling-weather-r1-rev
 - The steppe under `rain,0.7` with tanks through the mud, and a winter field under `snow,0.8`.
 - The frame rate in a downpour against the 45 fps gate, with `stat gpu`. If it fails, the far streak layer goes first
   (`-TheaterFxSet=fall.rain.far.off=1`).
+
+## Shell bursts as moving pictures (release 2, the row `shellfilm`)
+
+A shell or bomb that hits the ground used to be built of 800 to 900 drawn pieces (a 105 mm): jets, spikes, a foot, a veil and
+round puffs of smoke, which read as a fan of brown blades and then as a stack of balls. With the row its earth, dust and smoke
+are **one piece that shows a film of a simulated burst**, as the sea's columns of water and the fires already do.
+
+- `Tools/land_burst/burst.cpp` throws up some millions of grains (the charge's smoke, dust, grit, clods) in streams, on air
+  reckoned on a grid: the gas pushes it apart, heat lifts it, the earth drags it along. `sheet.py` packs two films of 64
+  pictures into `T_LandBurst.png` (4096 by 2048; how much light comes back from the right, from above, from the left, and how
+  much it hides). `make_sheet.sh` runs both, about a quarter of an hour.
+- `TheaterFx::Battle::SetFilmBursts` lays it: `FilmBurst` where `Shell` threw up crown, veil and cloud, `LayBurst` each
+  frame. Flash, lamp, jolt, crater, two fifths of the clods and three fifths of the skirt of dust stay as pieces. The film runs once,
+  one for one while the earth flies and slower and slower as the smoke hangs; it is as high as the size's `crown_m`, stays as
+  long as its row in `burst.linger`, is painted in the ground's own colours, leans and goes off with the wind, and is eaten
+  from its thin edges in. Only sizes with a `cloud_m`; never on water or armour.
+- `M_LandFilm` (`Tools/build_content.py`, `LAND_FILM_BURST_HLSL`) draws all that `M_LandFire` does, and piece kind 6, the
+  burst. `FBattleEffects::ReadFilmFires` hangs it while `tc.Battle.ShellFilm` is 1 and `M_LandFire` otherwise; without it a
+  log line, once, and the bursts as before.
+- **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
+  eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
+- In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a
+  frame while its earth flies, not 900.
+
+**Traps in making such a film.** On a grid that keeps speed and pressure at the same points, dust gathers along the grid's
+lines: speeds belong on the cells' faces. Much vortex push turns smoke into noise, none leaves it in round heads like ink in
+water: a random stir that dies away and a shake for the eddies smaller than a cell do what neither does. Dust at its true
+weight holds the cloud on the ground. Grains put each into its own slice of depth show a dense ball as a set of rings: throw
+dice between the two nearest slices. The preview (`tools/battle-fx/preview`, `FX_FILM_BURST=` an unpacked sheet) draws it here.
+
+**On the Mac, look at**: the foot (on the crater, no straight cut across the grass); the first tenth of a second under the
+flash; the smoke at 5 and at 20 seconds, which thins from its edges and never pops; a barrage from the general's view; one
+burst close beside a man; snow, sand and a town. A before and after in one fight: `-TheaterSet=tc.Battle.ShellFilm=0`.
 
 ## A burning tank as a film shows it (release 2, off until passed)
 

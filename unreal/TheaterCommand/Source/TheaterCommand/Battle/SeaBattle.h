@@ -5,6 +5,7 @@
 #include "Battle/ConvoyLooks.h" // D1 hook (convoy looks)
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
 #include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
+#include "Battle/SeaOil.h" // (oil on the stage's sea, row "seaoil")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
 #include "Battle/SeaWeather.h" // the clouds and the weather (step 13)
 #include "Battle/SeaFrames.h" // (the release 2 ocean, step 0: the frames by thread)
@@ -264,9 +265,14 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> MarkInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> FoamInk;
-	/** The picture that tears the foam (FleetSwell::MakeLace), made once, under bTornFoam. */
+	/** The picture that tears the foam and the oil (FleetSwell::MakeLace), made once, under bTornFoam or bSeaOil. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FoamLace;
+	/** Ships' oil on the water (M_SeaOil, bSeaOil), under the foam and the smoke. */
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> OilSheet;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> OilInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PlaneInk;
 	/** Where ships went down (DrawWrecks): their rafts, boats and wreckage and their men in the water, solid and lit on
@@ -536,9 +542,25 @@ private:
 	SeaFoam::Sheet FoamSheet;
 	/** OpenOn: that ink and its picture; false where the build has none. */
 	bool OpenFoam();
+	/** The lace, made if it is not there yet (OpenFoam, OpenOil). */
+	void MakeLacePicture();
 	/** DrawMarks: the ships' foam put into its lists, in the ink's own words (red fresh foam, green old, blue the wave's own
 	 * water; the texture place the sky in that water and the sun on the foam). */
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+	/** -TheaterSeaOil=1 (row "seaoil"; the owner, 25 December 2026, of ships going down: "Or oil slicks"), where the stage's own sea
+	 * is drawn: the trails out of ships' holed sides (SeaShow's OilLeaks) and the slicks where they went down, as Battle/SeaOil
+	 * lays them, with their own ink (M_SeaOil, Battle/SeaOilInk.inl). By default, or where that ink is missing, DrawMarks' brown
+	 * ovals where ships went down and no trail, as before. */
+	bool bSeaOil = false;
+	SeaOil::Sheet OilNet;
+	SeaOil::Trails OilTrails;
+	SeaMarksPool::Shape OilShape;
+	/** OpenOn: that ink and its mesh; false where the build has none. */
+	bool OpenOil();
+	/** DrawMarks, before the foam, which is thin in thick oil: the oil's net laid and sent. */
+	void LayOil();
+	/** The wind over the board as the oil takes it: the way it blows times metres a second. */
+	SeaOil::Wind OilWind() const;
 	/** The fires it mirrors. */
 	void LightRealSea();
 	/** The men who have jumped, and when each reached the water (MenJumping, MenLanded). */

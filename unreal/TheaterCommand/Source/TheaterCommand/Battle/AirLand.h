@@ -65,6 +65,9 @@ namespace AirLand
 		std::vector<std::vector<Pt>> Land;
 		/** The board's great rivers (place.ground.rivers), lines. */
 		std::vector<std::vector<Pt>> Rivers;
+		/** The town on streets of its own, every block of it another (Battle/AirTownPlan; AIR-SCENE.md item 172). Off: as
+		 * before, patterns of like houses that run on across each quarter. */
+		bool bStreets = false;
 	};
 
 	/** One picture: W by H texels Step metres apart over x from X0 and y from Y0. Row 0 is the north edge (y = Y0 + H * Step). */
@@ -118,6 +121,8 @@ namespace AirLand
 		int Segments = 0;      // pieces of the lines (rivers, roads, railways)
 		bool bCoast = false;   // the board has sea
 		std::string Climate;   // the country it is painted as (AirLandClimate::Line)
+		int Blocks = 0;        // of the town on its own streets (Place::bStreets), without the country's; 0: the older town
+		int Squares = 0, Schools = 0, Factories = 0; // of those
 	};
 
 	/**

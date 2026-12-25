@@ -154,6 +154,7 @@ namespace
 			P.Rivers = Rec.Board.Rivers;
 			P.Latitude = Rec.Board.Latitude;
 			P.Longitude = Rec.Board.Longitude;
+			P.bStreets = true; // (as AAirBattle::PaintLand asks: AIR-SCENE.md item 172)
 			AirLand::SunAt(Rec.Board.Latitude, P.Month, 12.5, P.NorthX, P.NorthY, P.SunX, P.SunY, P.SunZ);
 			Painter = std::make_unique<AirLand::Painter>(P, Towns);
 		}

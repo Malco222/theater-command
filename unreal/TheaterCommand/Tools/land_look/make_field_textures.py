@@ -1,5 +1,5 @@
 """
-Paints the two pictures of how a field lies (release 2, the row "fieldrows"), which M_LandFields (Tools/build_content.py,
+Paints the three pictures of how a field lies (release 2, the row "fieldrows"), which M_LandFields (Tools/build_content.py,
 build_land_surface) lays over the fields' vertex colours. Everything here is made from numbers with a fixed seed: nothing
 is fetched and nothing copied.
 
@@ -19,11 +19,17 @@ T_LandRows.png     1024 px, 24 m across the rows (u) by 64 m along them (v): a b
                    G  stubble or mown hay: the cutter's swaths (1.6 m), straw along their middles, the wheels' lines
                    B  ploughed land: the slices' lit crests and dark furrows (28 cm), clods, an open furrow every 8 m
                    A  beet, potatoes, beans, maize: plants in rows (65 cm), here and there one missing
+T_LandSward.png    1024 px, 32 m square: rank grass seen from above, blade by blade, a brightness, 0.5 "as painted".
+                   R  the steppe in summer: feather grass laid over by the wind, bare ground between
+                   G  a hay meadow: tall mixed grass, closer and finer
+                   B  a grazed pasture: a short nap, and the darker clumps the cattle leave
+                   A  how much of what is seen there is pale tops (0 none)
 
 Every picture repeats without a seam. Alpha is never 0, because Unreal's PNG import fills the colour of fully clear pixels.
 """
 import os
 import numpy as np
+from PIL import Image, ImageDraw
 from make_ground_textures import coarse, save
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -189,11 +195,90 @@ def rows(rng):
     return centred(corn, 0.16), centred(swath, 0.17), centred(plough, 0.18), centred(plant, 0.2)
 
 
+# ------------------------------------------------------------------------------------------------ rank grass from above
+
+SWARD = 2048      # (painted at twice its size and made smaller at the end)
+SWARD_METRES = 32.0
+
+
+def sward(rng):
+    """T_LandSward's four numbers. Each clump is drawn as it grows: the dark of its foot, then its blades from the root to
+    the tip, the older ones under the younger, the tips paler and laid over by the wind (toward +u)."""
+    pixel = SWARD / SWARD_METRES
+
+    def drift(size, power=1.0, stretch=1.0):
+        """Noise that repeats, no wave of it shorter than so many metres (stretch times that along the wind)."""
+        fx, fy = np.fft.rfftfreq(SWARD) * pixel, np.fft.fftfreq(SWARD) * pixel
+        r = np.hypot(fy[:, None], fx[None, :] * stretch) * size
+        strength = np.where((r <= 1.0) & (r > 0.0), np.maximum(r, 1e-3) ** -power, 0.0)
+        return normalised(np.fft.irfft2(np.fft.rfft2(rng.standard_normal((SWARD, SWARD))) * strength, s=(SWARD, SWARD)))
+
+    def clumps(per_metre, gather, low, high):
+        """Where clumps stand (pixels) and how wide they are (metres): thicker on the ground in some places than in others."""
+        many = int(per_metre * SWARD_METRES ** 2)
+        thick = drift(2.2, 1.2)
+        at = rng.uniform(0, SWARD, (many * 6, 2))
+        odds = 1.0 / (1.0 + np.exp(-gather * (thick[at[:, 1].astype(int), at[:, 0].astype(int)] - 0.3)))
+        at = at[rng.random(len(at)) < odds][:many]
+        return at, low + (high - low) * rng.random(len(at)) ** 2.2
+
+    def grow(ground, pale, at, wide, blades, wind, foot, root, tip, awns):
+        """The clumps drawn on the ground (a brightness) and on the picture of the pale tops."""
+        shade, light, tops = Image.new("L", (SWARD, SWARD), 0), Image.fromarray(np.uint8(np.clip(ground, 0, 1) * 255)), Image.fromarray(np.uint8(np.clip(pale, 0, 1) * 255))
+        dark = ImageDraw.Draw(shade)
+
+        def wraps(x, y, reach):
+            for dx in ((0, SWARD) if x < reach else (0, -SWARD) if x > SWARD - reach else (0,)):
+                for dy in ((0, SWARD) if y < reach else (0, -SWARD) if y > SWARD - reach else (0,)):
+                    yield dx, dy
+
+        for (x, y), w in zip(at, wide):
+            r = w * pixel
+            for dx, dy in wraps(x, y, 3 * r):
+                dark.ellipse((x + dx - 0.95 * r, y + dy - 0.8 * r, x + dx + 1.15 * r, y + dy + 0.9 * r), fill=int(255 * foot))
+        soft = np.asarray(shade, np.float32) / 255.0
+        for _ in range(3):
+            for axis in (0, 1):
+                soft = sum(np.roll(soft, k, axis) for k in range(-4, 5)) / 9.0
+        light = Image.fromarray(np.uint8(np.asarray(light) * (1.0 - soft)))
+        on, over = ImageDraw.Draw(light), ImageDraw.Draw(tops)
+        for (x, y), w in zip(at, wide):
+            r, own = w * pixel, rng.normal(0.0, 0.05)
+            count = max(8, int(blades * w * w / 0.12))
+            turn, out = rng.uniform(0, 2 * np.pi, count), np.sqrt(rng.random(count))
+            rx, ry = x + 0.55 * r * out * np.cos(turn), y + 0.55 * r * out * np.sin(turn)
+            long = r * rng.uniform(0.5, 1.15, count)
+            tx = rx + long * (0.55 * np.cos(turn) * out + wind * rng.uniform(0.6, 1.2, count))
+            ty = ry + long * (0.55 * np.sin(turn) * out + 0.30 * rng.normal(0, 1, count))
+            lit = np.linspace(-0.09, 0.07, count) + rng.normal(0.0, 0.05, count) + own
+            for k in range(count):
+                mx, my = 0.5 * (rx[k] + tx[k]), 0.5 * (ry[k] + ty[k]) + 0.12 * (ry[k] - ty[k])
+                a, b, c = root + lit[k], 0.5 * (root + tip) + lit[k], tip + 1.6 * lit[k]
+                for dx, dy in wraps(x, y, 3 * r):
+                    for x0, y0, x1, y1, v, thick in ((rx[k], ry[k], mx, my, 0.5 * (a + b), 2), (mx, my, tx[k], ty[k], 0.5 * (b + c), 1)):
+                        on.line((x0 + dx, y0 + dy, x1 + dx, y1 + dy), fill=int(255 * min(1.0, max(0.0, v))), width=thick)
+                    over.line((mx + dx, my + dy, tx[k] + dx, ty[k] + dy), fill=int(255 * awns), width=2)
+        return np.asarray(light, np.float32) / 255.0, np.asarray(tops, np.float32) / 255.0
+
+    fine, nap = drift(0.035, 0.2, 2.0), drift(0.10, 0.6, 1.6)
+    nothing = np.zeros((SWARD, SWARD), np.float32)
+
+    # the steppe: litter and short grass, then the feather grass
+    steppe, pale = grow(0.40 + 0.035 * fine + 0.03 * nap + 0.02 * drift(0.8), nothing, *clumps(2.6, 1.2, 0.15, 0.55), 44, 0.6, 0.24, 0.36, 0.64, 0.9)
+    # a hay meadow: two growths, one over the other
+    meadow, _ = grow(0.38 + 0.04 * fine + 0.03 * nap, nothing, *clumps(3.6, 0.9, 0.15, 0.42), 30, 0.35, 0.30, 0.32, 0.54, 0.0)
+    meadow, some = grow(meadow, nothing, *clumps(1.5, 1.4, 0.2, 0.5), 34, 0.6, 0.25, 0.36, 0.66, 0.7)
+    # a pasture: the short nap, the clumps dark in it
+    pasture, _ = grow(0.50 + 0.045 * fine + 0.045 * nap + 0.03 * drift(0.9), nothing, *clumps(0.75, 2.2, 0.16, 0.55), 52, 0.25, 0.36, 0.24, 0.47, 0.0)
+    return [halved(x) for x in (centred(steppe, 0.155), centred(meadow, 0.13), centred(pasture, 0.105), np.clip(np.maximum(pale, 0.7 * some), 0.02, 1.0))]
+
+
 def main():
     value, warmth, wear, clump = (halved(x) for x in lie(np.random.default_rng(SEED)))
     save(os.path.join(HERE, "T_LandLie.png"), [coarse(value, 6), coarse(warmth, 5), coarse(wear, 5), coarse(clump, 5, 1)])
     corn, swath, plough, plant = rows(np.random.default_rng(SEED + 4))
     save(os.path.join(HERE, "T_LandRows.png"), [coarse(corn, 6), coarse(swath, 6), coarse(plough, 6), coarse(plant, 6, 1)])
+    save(os.path.join(HERE, "T_LandSward.png"), [coarse(x, 6, 1 if k == 3 else 0) for k, x in enumerate(sward(np.random.default_rng(SEED + 9)))])
 
 
 if __name__ == "__main__":

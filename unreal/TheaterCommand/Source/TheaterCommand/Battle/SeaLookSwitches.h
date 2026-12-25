@@ -89,9 +89,7 @@ namespace SeaLookSwitches
 		{ "TheaterSeaFreeEyeDrive=", "off", "with FreeEye", "FE1", true },
 		// (the dramatic moments, items 10 and 11, the sea's part: each off until the Mac's frame check and the art director
 		// pass it. The side a hit lists her to, the side it struck (M10.1); a salvo's muzzle smoke the kit's naval rows,
-		// where the kit has its sea lamps (M11.2); a ship leaving the line, the looks for a ship out of the fight (M10.7). The oil
-		// lane's -TheaterSeaOilLane= has no row yet: SeaShow records its leaks (OilLeak), and the row comes with the lane that
-		// lays them, the next round, when the scene first reads it)
+		// where the kit has its sea lamps (M11.2); a ship leaving the line, the looks for a ship out of the fight (M10.7))
 		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
 		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
 		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
@@ -100,6 +98,9 @@ namespace SeaLookSwitches
 		// (and the flat sea's foam mended, Battle/SeaFoam.h, for as long as that sea is the one drawn: wakes and bow waves with
 		// torn edges and holes the water shows through, and near whitecaps torn the same way)
 		{ "TheaterSeaFoam=", "0", "own", "foam", true },
+		// (and oil on that sea, Battle/SeaOil.h: the trails out of holed ships' sides, SeaShow's OilLeaks, and the slicks where
+		// ships went down, drawn out in streaks down the wind)
+		{ "TheaterSeaOil=", "0", "own", "oil", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },

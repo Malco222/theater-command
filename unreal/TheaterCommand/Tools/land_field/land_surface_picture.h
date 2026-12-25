@@ -121,7 +121,7 @@ namespace LandSurfacePicture
 	struct Surface
 	{
 		bool bOn = false;
-		Tiled Grain, Bump, Patch, Rows;
+		Tiled Grain, Bump, Patch, Rows, Sward;
 		LandField::Ground::FieldMap Map; // (how the fields lie: empty without "fieldrows")
 		double RowsHow = 0.9, HeadlandHow = 0.6, LaneHow = 1.0;
 		double GrainTiling = 0.5, GrainTilingTurned = 0.365, PatchTiling = 0.025, PatchTilingTurned = 0.0103;
@@ -160,7 +160,8 @@ namespace LandSurfacePicture
 			if (!bOn || Fields.Px.empty()) return;
 			Tiled Lie = Read("T_LandLie.png");
 			Rows = Read("T_LandRows.png");
-			if (!Lie.Ok() || !Rows.Ok()) return;
+			Sward = Read("T_LandSward.png");
+			if (!Lie.Ok() || !Rows.Ok() || !Sward.Ok()) return;
 			Patch = std::move(Lie);
 			Map = std::move(Fields);
 			PatchValue = 1.7;
@@ -250,10 +251,10 @@ namespace LandSurfacePicture
 				const Chip::float4 Near = P[(FY < 0.5f ? 0 : 2) + (FX < 0.5f ? 0 : 1)];
 				const float Way = Fn.Way(Near);
 				const Chip::float2 At = Fn.Turned(Way, static_cast<float>(OwnE), static_cast<float>(OwnN)), Step = Fn.Turned(Way, static_cast<float>(StepE), static_cast<float>(StepN));
-				const Tiled::Four R = Rows.At(At.x, At.y, Across / 24.0, Step.x, Step.y);
+				const Tiled::Four R = Fn.Grown(Near) > 0.5f ? Sward.At(OwnE / 32.0, OwnN / 32.0, Across / 32.0, StepE / 32.0, StepN / 32.0) : Rows.At(At.x, At.y, Across / 24.0, Step.x, Step.y);
 				const Chip::float3 T = Fn.Tint(Near, Fn.Between(P[0], P[1], P[2], P[3], FX, FY), Chip::float4(static_cast<float>(R[0]), static_cast<float>(R[1]), static_cast<float>(R[2]), static_cast<float>(R[3])),
 					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up * (1.0 - Face)), static_cast<float>(RowsHow), static_cast<float>(HeadlandHow), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
-					static_cast<float>(std::max(Across, std::hypot(StepE, StepN))));
+					static_cast<float>(std::max(Across, std::hypot(StepE, StepN))), static_cast<float>(std::max(1.0, std::hypot(StepE, StepN) / std::max(1e-6, Across))), static_cast<float>(Depth), static_cast<float>(Worn));
 				Lies[0] = T.x;
 				Lies[1] = T.y;
 				Lies[2] = T.z;

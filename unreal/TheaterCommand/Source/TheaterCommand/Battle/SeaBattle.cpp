@@ -1939,8 +1939,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// director pass it. -TheaterSeaTrueSide=1: a hit lists her toward the side it struck, not the side her look rolled.
 	// -TheaterSeaGunSmoke=1: a salvo's muzzle smoke the kit's naval rows, which hang 15 to 45 s, in place of the land guns'
 	// (only on a kit with its sea lamps; on another, refused and taken as off). -TheaterSeaLimpLooks=1: a ship leaving the
-	// line plays a look for a ship out of the fight. The oil lane's switch is not read yet: the show keeps its leaks (SeaShow
-	// OilLeaks) for the next round, when the effects thread's sea_leak strip comes.)
+	// line plays a look for a ship out of the fight. The oil out of the holes hits leave has its own word, -TheaterSeaOil=.)
 	bTrueSide = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTrueSide=");
 	{
 		bool bRefused = false;
@@ -1953,6 +1952,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	bLimpLooks = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaLimpLooks=");
 	bRealWater = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRealWater="); // (the real water: OpenRealSea)
 	bTornFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFoam="); // (the ships' foam on the stage's sea: OpenFoam)
+	bSeaOil = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaOil="); // (their oil on it: OpenOil)
 	LastStrike.Reset();
 	// (the finer ships of 22 December, each off by default until the Mac's frame check and the art director pass it.
 	// -TheaterSeaFineShips=1: each ship drawn with the battle modeller's finished model where the game has one for her, set on
@@ -2313,6 +2313,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	Foam->SetCastShadow(false);
 	Foam->bUseAsyncCooking = false;
 	Foam->RegisterComponent();
+	bSeaOil = bSeaOil && OpenOil();
+	if (bSeaOil)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: oil trails behind holed ships, and slicks drawn out down the wind (-TheaterSeaOil=1, release 2)."));
+	}
 	for (TObjectPtr<UProceduralMeshComponent>* Made : { &WreckNear, &WreckFar })
 	{
 		*Made = NewObject<UProceduralMeshComponent>(this, Made == &WreckNear ? TEXT("SeaWreckNear") : TEXT("SeaWreckFar"));
@@ -3096,6 +3101,10 @@ void ASeaBattle::DressTheDay()
 		if (FoamInk)
 		{
 			FoamInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * 1.15 * Share));
+		}
+		if (OilInk) // (the sky it mirrors is dimmed already, SeaSkyNow: this is the sun on it)
+		{
+			OilInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * Share));
 		}
 	};
 	if (!bFieldDay)
@@ -3952,11 +3961,19 @@ void ASeaBattle::DrawMarks()
 			{
 				Marks->ClearMeshSection(0);
 			}
-			FoamShape.bHeld = MarksShape.bHeld = false;
+			if (OilSheet)
+			{
+				OilSheet->ClearMeshSection(0);
+			}
+			FoamShape.bHeld = MarksShape.bHeld = OilShape.bHeld = false;
 		}
 		return;
 	}
 	bMarksPutAway = false;
+	if (bSeaOil)
+	{
+		LayOil();
+	}
 	// The foam, on the wake ink where the build has it (each point's paint: red how white, green how whole, the material
 	// breaking up the rest with its noise, blue 1 for the churned band under the foam, alpha how much; its texture place
 	// in the ship's beams, along the water and across), else on the marks' ink, whole, as much as is whole.
@@ -4531,10 +4548,10 @@ void ASeaBattle::DrawMarks()
 	// dark on the water and a little see-through, thickest in the middle, a brown sheen where it thins at its ragged
 	// edge, the edge in broad lobes and smaller tatters that change slowly, and drawn out in streaks down the wind. A
 	// hand's breadth over the sea, so a swimmer's head and a raft stand out of it and a jacket is half in it. Where it
-	// burns, the kit's oil fire is over it (the show's OilFire).
+	// burns, the kit's oil fire is over it (the show's OilFire). Under bSeaOil, row "seaoil", LayOil has laid it.
 	for (const SeaShow::SlickOut& Oil : S.Show.Slicks())
 	{
-		if (Oil.Dark <= 0.01 || Oil.Long < 1.0)
+		if (bSeaOil || Oil.Dark <= 0.01 || Oil.Long < 1.0)
 		{
 			continue;
 		}
@@ -4810,6 +4827,24 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 	}
 }
 
+void ASeaBattle::MakeLacePicture()
+{
+	if (FoamLace)
+	{
+		return;
+	}
+	static constexpr int32 Side = 512;
+	std::vector<uint8_t> Lace;
+	FleetSwell::MakeLace(Side, Lace);
+	TArray<FColor> Pixels;
+	Pixels.SetNumUninitialized(Side * Side);
+	for (int32 K = 0; K < Pixels.Num(); ++K)
+	{
+		Pixels[K] = FColor(Lace[K * 4], Lace[K * 4 + 1], Lace[K * 4 + 2], Lace[K * 4 + 3]);
+	}
+	FoamLace = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("SeaFoamLace")));
+}
+
 bool ASeaBattle::OpenFoam()
 {
 	UMaterialInterface* Torn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFoam.M_SeaFoam"));
@@ -4818,19 +4853,7 @@ bool ASeaBattle::OpenFoam()
 		UE_LOG(LogTheater, Warning, TEXT("Sea battle: M_SeaFoam is missing (run Tools/build_content.sh once to make it): the wakes stay on M_Wake."));
 		return false;
 	}
-	if (!FoamLace)
-	{
-		static constexpr int32 Side = 512;
-		std::vector<uint8_t> Lace;
-		FleetSwell::MakeLace(Side, Lace);
-		TArray<FColor> Pixels;
-		Pixels.SetNumUninitialized(Side * Side);
-		for (int32 K = 0; K < Pixels.Num(); ++K)
-		{
-			Pixels[K] = FColor(Lace[K * 4], Lace[K * 4 + 1], Lace[K * 4 + 2], Lace[K * 4 + 3]);
-		}
-		FoamLace = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("SeaFoamLace")));
-	}
+	MakeLacePicture();
 	const FLinearColor Sky = SeaSkyNow();
 	FoamInk = UMaterialInstanceDynamic::Create(Torn, this);
 	FoamInk->SetTextureParameterValue(TEXT("Lace"), FoamLace);
@@ -4846,9 +4869,84 @@ bool ASeaBattle::OpenFoam()
 	return true;
 }
 
+bool ASeaBattle::OpenOil()
+{
+	UMaterialInterface* Drawn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaOil.M_SeaOil"));
+	if (!Drawn)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: M_SeaOil is missing (run Tools/build_content.sh once to make it): oil lies only where ships went down, as brown ovals."));
+		return false;
+	}
+	MakeLacePicture();
+	const FLinearColor Sky = SeaSkyNow();
+	const FVector Sun = bFieldDay ? DayKeyWay() : Stage ? Stage->TowardSun() : FVector(0.5, 0.5, 0.7);
+	const SeaOil::Wind Blow = OilWind();
+	const double Force = FMath::Sqrt(Blow.X * Blow.X + Blow.Y * Blow.Y);
+	OilInk = UMaterialInstanceDynamic::Create(Drawn, this);
+	OilInk->SetTextureParameterValue(TEXT("Lace"), FoamLace);
+	OilInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright));
+	OilInk->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
+	// (the sea's own ripples run on through it, under the same sky; on a sea that lies still so does the oil, under a sky as RaiseSea has it)
+	OilInk->SetVectorParameterValue(TEXT("SkyColour"), FLinearColor(Sky.R, Sky.G, Sky.B, 1.0f));
+	OilInk->SetVectorParameterValue(TEXT("SkyHigh"), FLinearColor(Sky.R * 0.17f, Sky.G * 0.20f, Sky.B * 0.23f, 1.0f));
+	if (!Stage || !Stage->SameWaves(OilInk))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: the oil lies smooth: the sea has no moving ripples to lend it."));
+	}
+	// (the board's own ways: its east is the world's Y, its north the world's X)
+	OilInk->SetVectorParameterValue(TEXT("ToSun"), FLinearColor(static_cast<float>(Sun.Y), static_cast<float>(Sun.X), static_cast<float>(Sun.Z), 1.0f));
+	OilInk->SetVectorParameterValue(TEXT("Wind"), Force > 0.1 ? FLinearColor(static_cast<float>(Blow.X / Force), static_cast<float>(Blow.Y / Force), static_cast<float>(FMath::Clamp(Force / 8.0, 0.15, 1.6)), 1.0f) : FLinearColor(1.0f, 0.0f, 0.15f, 1.0f));
+	OilSheet = NewObject<UProceduralMeshComponent>(this, TEXT("SeaOil"));
+	OilSheet->SetupAttachment(Root);
+	OilSheet->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	OilSheet->SetCastShadow(false);
+	OilSheet->bUseAsyncCooking = false;
+	OilSheet->SetTranslucentSortPriority(-1); // (under the foam, the spray and the smoke, wherever its middle lies)
+	OilSheet->RegisterComponent();
+	return true;
+}
+
+SeaOil::Wind ASeaBattle::OilWind() const
+{
+	const SeaShow::Vec Blow = State->Show.Wind();
+	const FVector2D Way = FVector2D(Blow.X, Blow.Y).GetSafeNormal() * State->Show.WindSpeed();
+	return SeaOil::Wind{ Way.X, Way.Y };
+}
+
+void ASeaBattle::LayOil()
+{
+	FSeaBattleState& S = *State;
+	GatherWakes(FoamScene); // (LayFoam lays the foam from the same)
+	OilTrails.Take(FoamScene, S.Show.OilLeaks(), OilWind());
+	const FVector EyeBoard = BoardOf(EyeAt);
+	SeaOil::Lay(OilTrails, S.Show.Slicks(), EyeBoard.X, EyeBoard.Y, OilNet);
+	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
+	TArray<FVector> V, N;
+	TArray<FColor> C;
+	TArray<int32> T;
+	V.Reserve(static_cast<int32>(OilNet.Points.size()));
+	N.Reserve(static_cast<int32>(OilNet.Points.size()));
+	C.Reserve(static_cast<int32>(OilNet.Points.size()));
+	for (const SeaOil::Point& P : OilNet.Points)
+	{
+		V.Add(World(P.X, P.Y, SeaOil::Level));
+		N.Add(FVector::UpVector);
+		C.Add(FColor(Byte(P.Thick), Byte(P.Thin), Byte(P.Old), 255));
+	}
+	T.Reserve(static_cast<int32>(OilNet.Index.size()));
+	for (const int32 K : OilNet.Index)
+	{
+		T.Add(K);
+	}
+	PoolMarks(OilShape, OilSheet, V, T, N, TArray<FVector2D>(), C, OilInk);
+}
+
 void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T)
 {
-	GatherWakes(FoamScene);
+	if (!bSeaOil) // (LayOil has just gathered them)
+	{
+		GatherWakes(FoamScene);
+	}
 	const FVector EyeBoard = BoardOf(EyeAt);
 	const FVector Sun = bFieldDay ? DayKeyWay() : Stage ? Stage->TowardSun() : FVector(0.5, 0.5, 0.7);
 	SeaFoam::Look By;
@@ -4870,12 +4968,15 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	N.Reserve(First + Count);
 	U.Reserve(First + Count);
 	C.Reserve(First + Count);
+	const bool bOiled = bSeaOil && OilTrails.Any();
 	for (const SeaFoam::Point& P : FoamSheet.Points)
 	{
+		// (in thick oil little of a wake's foam is left, and none of a wave's clear water)
+		const float Left = bOiled ? static_cast<float>(1.0 - 0.9 * OilTrails.ThickAt(P.X, P.Y)) : 1.0f;
 		V.Add(World(P.X, P.Y, P.Z));
 		N.Add(FVector::UpVector);
 		U.Add(FVector2D(P.Sky, P.Lit));
-		C.Add(FColor(Byte(P.Fresh), Byte(P.Old), Byte(P.Water), 255));
+		C.Add(FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255));
 	}
 	T.Reserve(T.Num() + static_cast<int32>(FoamSheet.Index.size()));
 	for (const int32 K : FoamSheet.Index)

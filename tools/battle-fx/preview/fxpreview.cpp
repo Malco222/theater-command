@@ -95,6 +95,8 @@
 // camera: the guns firing seen from FX_DIST metres (1400) high abeam, where flashes are held at their pixel floor.
 //
 // FX_COUNT=1 prints how much of the picture each frame's pieces cover, all of them added up.
+// FX_FILM_BURST=<sheet>: the land battle's shell bursts as moving pictures (SetFilmBursts), out of Tools/land_burst's
+// T_LandBurst.png, unpacked as the next.
 // FX_FILM_LAND=<sheet>, FX_FILM_AIR=<sheet>: the filmed fires of the land and air battles (SetFilmFires), out of
 // Tools/battle_fire's sheets as unpack.py lays them down. FX_MODEL=<file.tri>: one of the game's own models in place of
 // the box hull or the plain fighter (model.py makes it out of the .glb; FX_MODEL_SOOT times its paint's light: under 1 sooty, over 1 paler).
@@ -488,6 +490,11 @@ namespace
 		static const FilmSheet Sheet("FX_FILM_SMOKE", 16, 8);
 		return Sheet;
 	}
+	const FilmSheet& BurstFilm() // (FX_FILM_BURST: the land battle's shell bursts, Tools/land_burst: two films of 64)
+	{
+		static const FilmSheet Sheet("FX_FILM_BURST", 16, 8);
+		return Sheet;
+	}
 	/** What a triangle of a filmed piece shows: the sheet, the picture (its part after the point how far on to the next) and
 	 * where on it each corner lies. */
 	struct FilmOf
@@ -497,8 +504,10 @@ namespace
 		double U[3] = {}, V[3] = {};
 		double Day = 1.0; // (how much of the daylight in a flame picture's smoke is left, Battle::Films 2)
 		const float* Smoke = nullptr; // (a piece of a column of smoke: the light on it and how worn it is, Battle::Films 2 to 5)
+		bool bBurst = false; // (and of a shell burst, Battle::SetFilmBursts: lit as M_LandFilm's branch for it does)
 	};
 	constexpr double FlameGain = 3.0, UnderGlow[3] = { 0.55, 0.15, 0.022 }; // (the material's, BATTLE_FIRE_LOOK_HLSL)
+	constexpr double BurstShade[3] = { 0.14, 0.15, 0.17 }, BurstLit[2] = { 1.5, 1.2 }; // (and LAND_FILM_BURST_HLSL's)
 
 	long FilledPlain = 0, FilledFilm = 0; // (FX_COUNT: dots the pieces of a frame cover, each piece by itself, and those that show a picture)
 
@@ -561,7 +570,18 @@ namespace
 					{
 						Shows[K] += (Two[K] - Shows[K]) * (Film->Picture - std::floor(Film->Picture));
 					}
-					if (const float* Is = Film->Smoke)
+					if (const float* Is = Film->Smoke; Is && Film->bBurst)
+					{
+						const double Side = std::fabs(Is[0]), Lights = Side * (Is[0] >= 0.0f ? Shows[0] : Shows[2]) + Is[1] * Shows[1] + (1.0 - Side - Is[1]) * 0.5 * (Shows[0] + Shows[2]);
+						const double Lit = std::clamp(BurstLit[0] * std::pow(std::max(Lights, 0.0), BurstLit[1]), 0.0, 1.0);
+						const double Thin = 1.0 - std::clamp((Shows[3] - Is[2]) / std::max(1.0 - Is[2], 0.02), 0.0, 1.0);
+						for (int K = 0; K < 3; ++K)
+						{
+							Shows[K] = BurstShade[K] + (1.0 - BurstShade[K]) * Lit;
+						}
+						Shows[3] = 1.0 - Thin * std::sqrt(Thin);
+					}
+					else if (Is)
 					{
 						const double Aside = Is[0] >= 0.0f ? Shows[0] : std::clamp(Shows[1] + Shows[2] - Shows[0], 0.0, 1.0);
 						const double Thin = 1.0 - std::clamp((Shows[3] - Is[2]) / (1.0 - 0.4 * Is[2]), 0.0, 1.0);
@@ -733,7 +753,7 @@ namespace
 			// (a piece that shows a picture, SetFilmFires)
 			const size_t Tell = static_cast<size_t>(Each) * Battle::FilmTold;
 			const int Shown = Fx.Films().size() >= Tell + Battle::FilmTold ? static_cast<int>(Fx.Films()[Tell]) : 0;
-			const FilmSheet* Sheet = Shown == 3 && LandFilm().Is() ? &LandFilm() : Shown == 4 && AirFilm().Is() ? &AirFilm() : Shown == 2 && SmokeFilm().Is() ? &SmokeFilm() : nullptr;
+			const FilmSheet* Sheet = Shown == 3 && LandFilm().Is() ? &LandFilm() : Shown == 4 && AirFilm().Is() ? &AirFilm() : Shown == 2 && SmokeFilm().Is() ? &SmokeFilm() : Shown == 6 && BurstFilm().Is() ? &BurstFilm() : nullptr;
 			auto Tri = [&](int A, int B, int Cc)
 			{
 				const Vec Pts[3] = { P[static_cast<size_t>(A)], P[static_cast<size_t>(B)], P[static_cast<size_t>(Cc)] };
@@ -744,7 +764,8 @@ namespace
 					Film.Sheet = Sheet;
 					Film.Picture = Fx.Films()[Tell + 1];
 					Film.Day = Fx.Films()[Tell + 2];
-					Film.Smoke = Shown == 2 ? &Fx.Films()[Tell + 2] : nullptr;
+					Film.Smoke = Shown == 2 || Shown == 6 ? &Fx.Films()[Tell + 2] : nullptr;
+					Film.bBurst = Shown == 6;
 					const int At[3] = { A - First, B - First, Cc - First };
 					for (int K = 0; K < 3; ++K)
 					{
@@ -785,6 +806,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetWind(Vec(EnvNum("FX_WIND_X", 3.0), EnvNum("FX_WIND_Y", 0.8), 0.0));
@@ -920,6 +942,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetGroundColour(&GroundPaint, nullptr);
@@ -1141,6 +1164,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		if (ShotName != "above")
@@ -1865,6 +1889,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetGroundColour(&GroundPaint, nullptr);
@@ -2166,6 +2191,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetWind(Vec(EnvNum("FX_WIND_X", 3.0), EnvNum("FX_WIND_Y", 0.8), 0.0));
@@ -2359,6 +2385,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		const bool bScreen = Shot.compare(0, 6, "screen") == 0;
@@ -2580,6 +2607,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetGroundColour(&GroundPaint, nullptr);
@@ -2797,6 +2825,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetWind(Vec(EnvNum("FX_WIND_X", 1.6), EnvNum("FX_WIND_Y", 0.4), 0.0)); // (the game's own wind until a scene sets one)
@@ -2938,6 +2967,7 @@ namespace
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetDrawBeyond(Fx.AirBeyond()); // (as the air scene: UseAirDistance)
@@ -3310,6 +3340,7 @@ int main(int Argc, char** Argv)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
 		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
+		Fx.SetFilmBursts(BurstFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 	SkyFromEnv(Fx);
 	Fx.SetGroundColour(&GroundPaint, nullptr);
