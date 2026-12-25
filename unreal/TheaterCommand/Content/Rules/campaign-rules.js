@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 31816b673 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 611191bd2 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -75099,7 +75099,7 @@
     const me = g2.human, K5 = M.keep, B3 = council(g2), R3 = readingOf(g2, v.by);
     const mine6 = B3.pledges.filter((x) => x.deal === v.deal && x.by === me);
     const failed = mine6.find((x) => x.end === "broken");
-    if (failed) return `You did not do your own part: ${pledgeWords(g2, failed).toLowerCase()}.`;
+    if (failed) return `You did not do your own part: ${pledgeWords(g2, failed).replace(/^./, (c) => c.toLowerCase())}.`;
     if (v.kind === "strike" && !blowAt(g2, v.by, v.at) || v.kind === "busy" && !blowOn(g2, v.by, v.enemy)) return null;
     if ((v.kind === "hold" || v.kind === "lend") && !allied(g2, v.by, fieldCtrl(g2, g2.regions[v.at]))) return null;
     if (v.named && allied(g2, v.by, fieldCtrl(g2, g2.regions[v.at]))) return null;
