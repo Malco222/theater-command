@@ -257,6 +257,8 @@ export interface GovState {
   since?: number;
   /** Towns the cabinet asked for and did not get, by province: the month the order ended. */
   asked?: Record<string, number>;
+  /** Of those, the ones it gave up because the enemy had grown too strong there, by province: the month it did. */
+  off?: Record<string, number>;
   /** The player's own promise to the cabinet, the month he may make another, and promises kept and broken. */
   vow?: Vow;
   vowNext?: number;
@@ -483,6 +485,8 @@ export interface Build {
   vetLost?: [number, number];
   /** (Release 2, lines.ts, behind the switch 'Quick building') The city whose factory line, drill ground or slip it holds until it is handed over. */
   line?: number;
+  /** (Release 2, arsenal.ts harbourSite, behind the switch 'Quick building') A shipyard ordered where there was no harbour: one is built with it. */
+  harbour?: boolean;
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;

@@ -1459,6 +1459,8 @@ public:
 	static bool IsTownStandingStyle();
 	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
 	FString TownStandingLine(int32 RegionId) const;
+	/** A port of the chart, or a harbour opened in this war with its first shipyard (release 2, Quick building: Stockholm, Lisbon). */
+	bool HasHarbour(int32 RegionId) const;
 	// ---- (end release 2)
 	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they
 	// are strategic assets to attack or try to capture")

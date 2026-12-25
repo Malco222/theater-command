@@ -228,6 +228,7 @@ void ALandBattle::WarmLook()
 	// ground (the ground's own paint, on a mesh that moves no more than they do), a vehicle that comes late.
 	WarmSheet(ManInk, true, false);
 	WarmSheet(GroundInk, true, false);
+	WarmSheet(TracksInk, bRutsShade, false);
 	WarmSheet(SteelInk, true, false);
 	// What a knock-down makes: a fallen copy of each kind that can go over, and a plate of roots. (The standing copies
 	// are only read: who moves or hides one elsewhere than RaiseFelled leaves its shadow on the ground, tc.Speed.KeepShade.)
@@ -320,6 +321,12 @@ void ALandBattle::WarmField(float DeltaSeconds)
 	else if (WarmFrames > LandWarm::Moves + 2 && WarmQuick >= LandWarm::QuickWanted && Hung >= LandWarm::Least)
 	{
 		WarmFieldDone(TEXT("the frames quick again"));
+	}
+	// (tc.Speed.WarmTell 2, a measurement's tool: one still of the picture with every sheet hung and the stepping over,
+	// LandBattleTell.cpp)
+	if (!bWarmDone && WarmFrames == LandWarm::Moves + 1)
+	{
+		WarmStill();
 	}
 }
 

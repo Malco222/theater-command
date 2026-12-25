@@ -84,7 +84,7 @@ namespace LandDome
 		const double Noon = Soft(6.0, 40.0, SunUp), Dull = std::clamp(Overcast, 0.0, 1.0);
 		const double Strong = K == Kind::Deck ? 0.40 : 0.38 * (1.0 - 0.3 * Dull);
 		const double Grey = K == Kind::Deck ? 1.0 : 0.6 * Dull;
-		const double Low[3] = { 1.0, 0.76, 0.52 }, High[3] = { 1.0, 0.97, 0.92 }, Blue[3] = { 0.46, 0.53, 0.64 }, Plain[3] = { 0.52, 0.545, 0.575 };
+		const double Low[3] = { 1.15, 0.72, 0.38 }, High[3] = { 1.0, 0.97, 0.92 }, Blue[3] = { 0.46, 0.53, 0.64 }, Plain[3] = { 0.52, 0.545, 0.575 };
 		Ink Out{};
 		for (int C = 0; C < 3; ++C)
 		{

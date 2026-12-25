@@ -4578,3 +4578,83 @@ with what they send (nothing of it is in any recording today, so every golden st
    Picture: 23 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Midway torn, billowing clouds with sunlit tops and flat grey undersides. Wrong: a dark or bright line round a cloud, the same cloud
    seen twice side by side, a green or lilac shade, crawling edges far off, or fewer pictures a second than with -TheaterAirOldClouds.
+165. **The painters out of the picture's way** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's raids of
+   23 and 24 December: the flyover stuck, up to 374 ms at a time, and the ground changed under the eye 1.2 to 1.4 s after the black had
+   lifted. Item 131 cut the ground's painting into small strokes; but the thread that begins such a loop keeps to it to its end, and the
+   laying of an aircraft type's paint has no strokes at all (0.2 to 6.9 s). One of each took both of the engine's two background threads, and
+   the draw thread's own small jobs waited behind them. In ten logs, the first 15 s of the flyover: 11 stands, 5.0 s in all, in the 47 s with
+   such a job running; 7, 0.6 s in all, in the 103 s without. (Read off the logs' times, not seen in a trace.) Now:
+   - **threads of their own** (`Battle/AirHands.h`, `AirBands::Aside`): the ground, the take-off's field, the target town, the aircraft's
+     paint, their own marks, a dead engine's soot and the sheet of cloud shapes are painted on two threads at the lowest priority that
+     nobody else's work stands behind. A thread that is free helps with a loop already begun before it takes up a new job, so the ground
+     comes first. They end when there is nothing left to paint;
+   - **four of them under the black** (`AirBands::Hurry`, from Open to WarmDone), when nothing moves yet: the ground, and the paint of the
+     aircraft in the first shots, are meant to be there as it lifts;
+   - the game's closing waits for the job at hand and lets go of the rest (`AirBands::GoHome`), as the engine's pool did.
+   Not a byte of any picture changes. The clouds' own turns stay in the engine's pool: they are short, and the frame waits for them at a cut.
+   Off: -TheaterAirPoolPaint (all of it: in the engine's pool, as before). -TheaterAirHands=N: N threads in place of two (1 to 6).
+   TC_REBUILD: nothing. The log: "its ground, towns and aircraft are painted on 2 threads of their own, 4 under the opening's black", and the
+   ground's line ends "(on threads of its own)".
+   Tests: Tools/air_hands/run.sh (each job and each step of a loop once, never more hands than allowed, no hand waited for, closing, and a
+   stand-in for the pool with the opening's jobs in it: a frame's small job waits 501 ms there, 1 to 3 ms with the painters apart; with the
+   thread and the address sanitizer too). Tools/air_hands/opening_stands.py reads the game's logs.
+   Look for: "the ground: laid" at or below nought in opening_stands.py, was +1.2 to +1.4 s; no stand marked P; the ground whole as the black
+   lifts. Wrong: the black held longer than with -TheaterAirPoolPaint, fewer frames a second in the first 15 s, or the bombers in their
+   old paint for longer.
+166. **A shorter black before the battle** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's raids of 24
+   December: the first air battle of a run stood 5.1 to 6.5 s behind its black, of which one frame of 4.4 to 4.8 s. In that frame the raid's
+   model files were read one after another on the game's thread (0.1 to 0.27 s each, and each twice, once for its far form and once
+   for its near one: 1.3 s at Bremen, 1.9 s at Midway), and the new B-17 was cut into the parts she may lose and those filled
+   (up to 1.0 s). Now:
+   - **the files read at once** (`AAirBattle::ReadModels`, `FMiniatureMesh::ReadTogether`): as the battle opens, on up to four threads of their
+     own, each file parsed once for both forms. The names are the groups' and the board's, as WarmShapes goes by them (`FileFor`,
+     which ModelFor asks too). The frame that builds a shape takes what is there and waits for what is not; a file nobody
+     thought of is read when it is asked for, as before;
+   - **the new B-17 cut on a thread** (`AirHull::TearAside`, begun in Open where the row flyTornOff is on), all her pieces filled there too; only
+     the engine's own part of each mesh is left for the game's thread, last of all under the black (`HullTearReady`);
+   - **no new B-17 made where none flies** (`HullFlies`): Midway's black held 1.1 s for her three meshes and her torn parts. Should one turn up
+     that no group and no board named, she is made as she first comes close, as with the opening's black switched off.
+   Not a point of any shape changes. Painting the shapes stays on the game's thread: it keeps tables of its own.
+   Off: -TheaterAirReadLate (the files as before; the cutting stays on its thread). TC_REBUILD: nothing. The log: "4 aircraft model files read at
+   once on other threads while the battle opens", for each "Speed: model Mustang read aside in 190 ms, with others; waited for 0 ms", and
+   "cut and filled in 900 ms on a thread, waited for 0 ms, their meshes made in 60 ms" (the numbers here are examples).
+   Tests: air_metal_test, air_planes_fine_test and air_hull_test hold the source to it. Run over the three recordings with stand-ins for the engine,
+   ReadModels names just the files the Mac's logs of 24 December had read late: four at Bremen, five and one torpedo load at Midway.
+   Look for: "made ready under the opening's black ... in N ms" well under the 3,300 to 3,600 of 24 December, "the opening held" under its
+   5.1 to 6.5 s, and no "was read late" with an aircraft's name. Wrong: an aircraft that is missing or is a plain stand-in, or a
+   longer black than with -TheaterAirReadLate.
+167. **The sun on the sea** (release 2, 24 December 2026; Battle/AirShine.h, `AAirStage::AirShine`). What was wrong, on the Mac's Midway of 24
+   December: over the diving bombers' shoulders the sun lay on the sea as a patch of hard white lumps some metres across, with dead dark
+   water round it, and from a bomber's height as a white disc. M_StageSea's drawn waves lean a sixth as much as a fresh breeze's (mean square
+   slope 0.006, against Cox and Munk's 0.041), the water between them was as smooth as glass, and it gave back three times what
+   water does. Now, for an air battle's sea only:
+   - the drawn chop leans 1.6 times as much and the ripples three times: the patch is wider, made of fine points, and thins out into
+     single sparks;
+   - the water between them is rougher, and more so the farther off (from 2.5 km on), so that the gleam is soft where the waves are too
+     fine to draw; a slick is no longer a mirror;
+   - looked at straight down it gives back a fiftieth of the light, as water does.
+   Pearl Harbor, Midway's set piece and the sea battles keep theirs. Off: -TheaterAirOldShine. TC_REBUILD: nothing (all of it numbers the
+   material has had since November). The log: "Stage: the sun on the sea in fine sparkle".
+   Tests: air_shine_test (the water's slopes at five distances against a real sea's; how much of the sun's patch is burnt white; the
+   names of its numbers against Tools/build_content.py). Picture: 24 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   Look for: at Midway, in the dive bombers' shot from above and in any view toward the sun, a silver field of small points, brightest in its
+   middle and fading outward, the ships and aircraft dark and easy to see against it. Wrong: white lumps, a milky grey sheet, points that
+   crawl or flicker so that the eye tires, or a sea that looks like crumpled foil from low down.
+168. **A target on land at noon** (release 2, 24 December 2026; for every raid by day on a target with no stage of its own). What was wrong, on
+   the Mac's raid on Bremen of 24 December (2:13 to 2:27 pm), with the break in the clouds and all of the sun let through (item 139):
+   - **the city near black at midday** (its old town 32 of 255 under bright cloud). The country is flat sheets, and flat ground gets no more
+     of the sun than its height gives: 13 degrees up, a fifth. Now its sheets are lit as if they leaned toward the sun until they get
+     four fifths of its light (`Battle/AirGroundLight.h`, `AAirBattle::LandNormal`): the country and its rim, the target seen close and the take-off's
+     field alike, so that no edge shows between them. The clouds' shade falls on them as before, a sun over 53 degrees up changes
+     nothing, and neither the sky, the clouds, the aircraft nor the exposure is touched. Not by night, and not on Oahu, whose land has slopes of its own.
+     By the picture's own numbers Bremen gets 0.82 of the light it is painted for, where it got 0.31; the old town lands near 55 of 255.
+   - **balls of cotton over the city**: the scraps of cloud left in the break were two or three round lumps each, and from 5 km off only the
+     first was drawn. With the real-looking clouds' sheet (item 164) each is a torn rag of the deck's own make: four thin sheets
+     strung along the wind, all of them drawn from any distance. They hang where they did. Without that sheet they are as they were.
+   Off: -TheaterAirOldGroundLight (the ground's light); the rags go with item 164's -TheaterAirOldClouds. -TheaterGroundLight=0.6 tries another share.
+   TC_REBUILD: nothing. The log: "Air battle ground: the country gets 0.80 of the sun's light, 0.22 lying flat under a sun 13 degrees up".
+   Tests: air_noon_ground_test (every sun from 4 to 90 degrees; the rags over 40 skies; the scene's side), air_sky_chip_test (the rags on the graphics
+   chip as the painter has them). Picture: 25 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: from the bomb sight and in the look back, streets, roofs, river and fields told apart at a glance, still a grey winter's
+   day; the fires and the smoke still the brightest and the darkest things in it. Wrong: a town as bright as the clouds, a square of other brightness
+   round the target or the take-off's field, hangars that look dark on pale grass, or white balls over the city.

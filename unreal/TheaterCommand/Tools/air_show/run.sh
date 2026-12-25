@@ -702,6 +702,14 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 20 us-500 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/oahu.json" 20 jp-800 jp-250 jp-91 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" 20 us-1000 us-mk13 | tail -1 || STATUS=1
+# ---- The countries' own machines (release 2, 24 December 2026; Brian of the Greek fighter: "They look old compared to our
+# new onee"; the row ownmachines, Battle/NationKit.h). air_own_machines_test: every country's fighter, bomber and tank in
+# every year, each with all its files; no country's paint lilac; and one raid flown by three pairs of small countries with
+# the row off and on: as many fall, each bomber lets go her own type's load. About twenty seconds. ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_own_machines_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_own_machines_test"
+"$OUT/air_own_machines_test" "$ROOT/Content" "$HERE/data/he111-1940.json" > "$OUT/air_own_machines_test.txt" && tail -1 "$OUT/air_own_machines_test.txt" || { grep "FAIL" "$OUT/air_own_machines_test.txt" || true; STATUS=1; }
 # ---- A man at every gun (release 2 pass 4, 22 December 2026; Brian: every gun position manned; AIR-SCENE.md item 109).
 # Tools/plane_crew.py --check: the finer B-17 is the file she was (sha256 pinned there) with that tool's navigator
 # after her near shape's last point and triangle and nothing else changed, and her finish file is hers with him. His
@@ -1142,6 +1150,38 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: the breaking waves under an air battle ($C; $OUT/air_caps_test.txt):"
     grep "FAIL" "$OUT/air_caps_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- The sun on the sea under an air battle (AIR-SCENE.md item 167, release 2, 24 December 2026). air_shine_test: how much
+# M_StageSea's water leans and how rough it is, as the sea was made and as an air battle has it, against a real sea's slopes
+# (Cox and Munk); how much of the sun's patch is burnt white; and the scene's side, read from its source and the material's
+# (Tools/build_content.py). Under a second. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_shine_test.cpp" \
+    -o "$OUT/air_shine_test"; then echo "FAIL: air_shine_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_shine_test" --source "$SRC" > "$OUT/air_shine_test.txt"; then
+    echo "pass: the sun on the sea under an air battle ($C)"
+  else
+    echo "FAIL: the sun on the sea under an air battle ($C; $OUT/air_shine_test.txt):"
+    grep "FAIL" "$OUT/air_shine_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- A target on land at a winter noon (AIR-SCENE.md item 168, release 2, 24 December 2026). air_noon_ground_test: the light the
+# flat country gets from a sun 4 to 90 degrees up; the scraps of cloud in the break over the target, rags and no longer balls of
+# cotton, over 40 skies; and the scene's side, read from its source. A few seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_noon_ground_test.cpp" \
+    "$SRC/Battle/AirSky.cpp" "$SRC/Effects/TheaterFxCore.cpp" -o "$OUT/air_noon_ground_test"; then
+    echo "FAIL: air_noon_ground_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_noon_ground_test" --source "$SRC" > "$OUT/air_noon_ground_test.txt"; then
+    echo "pass: a target on land at a winter noon ($C)"
+  else
+    echo "FAIL: a target on land at a winter noon ($C; $OUT/air_noon_ground_test.txt):"
+    grep "FAIL" "$OUT/air_noon_ground_test.txt" || true
     STATUS=1
   fi
 done

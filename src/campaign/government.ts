@@ -912,6 +912,16 @@ function outgrown(g: Game, d: Directive): boolean {
   return foesAt(g, d) > Math.max(1, d.foes) * T.foes && hopeless(g, d.nat, g.regions[d.region!]);
 }
 
+/**
+ * (The same playtest's last look: "NEXT AIM: TAKE BACK TARIJA" stood on the list in the very month the cabinet took back
+ * its order for Tarija.) The month his cabinet gave a town up as beyond his army, while the card still says so and the
+ * town would not be asked for again; undefined otherwise. His next aim heeds it (aims.ts).
+ */
+export function gaveUp(g: Game, nat: string, region: number): number | undefined {
+  const at = g.nations[nat]?.gov?.off?.[region];
+  return at !== undefined && g.turn - at < GOV.directives.take.again && hopeless(g, nat, g.regions[region]) ? at : undefined;
+}
+
 function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void', why = "The place is no longer in an enemy's hands"): void {
   const d = st.dir!;
   const swing = GOV.forms[formOf(n.id)].swing;
@@ -1471,6 +1481,7 @@ export function govMonth(g: Game, nat: string): void {
   if (st.dir && outgrown(g, st.dir)) {
     // (Nor does it name the same town again the month after: it counts as asked for, takeable.)
     (st.asked ??= {})[st.dir.region!] = g.turn;
+    (st.off ??= {})[st.dir.region!] = g.turn;
     close(g, n, st, 'void', 'The enemy has brought up more troops than your army can drive out, so nothing is won or lost');
   }
   headMonth(g, n, st);

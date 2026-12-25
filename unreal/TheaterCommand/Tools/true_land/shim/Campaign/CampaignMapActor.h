@@ -88,6 +88,7 @@ struct ACampaignMapActor
 	TArray<FVector2D> GunClearings;
 	TArray<FIntPoint> TreeSquareOf;
 	TArray<int32> TreesDue;
+	double TreeSquare = 0.0;
 	TArray<TArray<FVector2D>> TreeClearingsKept, RiverPaths;
 	TArray<TArray<double>> RiverHalf;
 	TArray<double> RiverBroad;

@@ -3,7 +3,7 @@
 // for every 8 m of it, a blur with flames on it. Its middle, 4 km square round the aim, is painted once more at 2 m a point,
 // where each house has its roof, its yard and its shadow (AirLand::TownFrame), and laid over the rest.
 //  - TownStep, each frame until it lies: asked for once the country is laid and the take-off's field is done with, so that
-//    neither waits for it; painted on the pool's threads in small bands at the background's priority; laid.
+//    neither waits for it; painted on the painters' own threads (Battle/AirBands.h); laid.
 //  - TownScar: the bombs' craters. CityFires (AirBattleCity.cpp) burns its houses one by one (Battle/AirCityHouses).
 // Its fourth byte is a light of its own, for the fires in the houses: the material M_AirTown (Tools/build_content.py) shows it.
 // Looks only: nothing the rules count reads any of it. Off (-TheaterAirNoSharpTown), nothing here runs.
@@ -91,7 +91,7 @@ void AAirBattle::TownStep()
 		TownMade->SunX = Sun.Y;
 		TownMade->SunY = Sun.X;
 		TownMade->Asked = FPlatformTime::Seconds();
-		TownPainting = Async(EAsyncExecution::ThreadPool, [Made = TownMade, Land = LandMade]()
+		TownPainting = AirBands::Aside([Made = TownMade, Land = LandMade]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			const AirLand::Painter& Painter = *Land->Painter;
@@ -110,7 +110,7 @@ void AAirBattle::TownStep()
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 				Made->High[I] = static_cast<uint8>(FMath::Clamp(Heights[static_cast<size_t>(I)], 0.0f, 255.0f));
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels, true);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels, true, AirBands::Spread());
 			Made->Seconds = FPlatformTime::Seconds() - Began;
 		});
 	}
@@ -148,6 +148,7 @@ void AAirBattle::TownStep()
 	TArray<FVector2D> Uv;
 	TArray<FColor> Colours;
 	TArray<int32> Triangles;
+	const FVector Faces = LandNormal(); // (lit as the country it lies on)
 	for (int32 J = 0; J <= NY; ++J)
 	{
 		for (int32 I = 0; I <= NX; ++I)
@@ -155,7 +156,7 @@ void AAirBattle::TownStep()
 			const double X = F.X0 + (F.X1() - F.X0) * I / NX, Y = F.Y0 + (F.Y1() - F.Y0) * J / NY;
 			Points.Add(World(X, Y, (Heights.IsEmpty() ? AirGround::BoardLand::LandHigh : Heights.At(X, Y)) + TownOver));
 			Uv.Add(FVector2D((X - F.X0) / (F.X1() - F.X0), (F.Y1() - Y) / (F.Y1() - F.Y0)));
-			Normals.Add(FVector::UpVector);
+			Normals.Add(Faces);
 			Colours.Add(FColor::White);
 		}
 	}

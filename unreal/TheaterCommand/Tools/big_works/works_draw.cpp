@@ -1,6 +1,6 @@
 // Stands the great works with the game's own file (Campaign/CampaignBigWorks.cpp, no engine: see shim/) over a map's
 // towns and checks what comes out; with a name and a file it also writes that town's model down, for a picture.
-// works_draw towns.txt [Town out.json [wrecked]]   (towns.txt: towns.py's; for the town "all" they are every town's)
+// works_draw towns.txt [Town out.json [wrecked [painted]]]   (towns.txt: towns.py's; for the town "all" they are every town's)
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/BigWorks.h"
 
@@ -164,6 +164,29 @@ int main(int Count, char** Words)
 	Table.ShowFactories(Told);
 	Check(Table.bBigWorksStale && !Table.TendBigWorks() && Table.BigWorksStacks.Num() == Halls - 1, "a town whose factories went by train");
 	Whole("after the train");
+	// ---- In the towns' paint (tc.Map.TrueTowns): the same halls, every point of them on the sheet.
+	{
+		const FMiniatureMesh Plain = Table.WorksStand.Laid;
+		UMaterialInterface Painted;
+		Table.TownMaterial = &Painted;
+		Table.BigWorksStood = 0;
+		Table.WreckedIn.Add(First, 1);
+		Table.TendBigWorks();
+		Whole("painted");
+		Table.WreckedIn.Reset();
+		Table.TendBigWorks();
+		Whole("painted, the wreck mended");
+		const FMiniatureMesh& Laid = Table.WorksStand.Laid;
+		bool bSame = Laid.Vertices.Num() == Plain.Vertices.Num() && Laid.Triangles.Num() == Plain.Triangles.Num(), bOnSheet = Laid.Trim.Num() == Laid.Vertices.Num();
+		for (int32 K = 0; bSame && K < Laid.Vertices.Num(); ++K) { bSame = (Laid.Vertices[K] - Plain.Vertices[K]).Size() < 1.0e-9; }
+		for (int32 K = 0; bOnSheet && K < Laid.Trim.Num(); ++K) { bOnSheet = std::isfinite(Laid.Trim[K].X) && Laid.Trim[K].Y >= 0.0 && Laid.Trim[K].Y <= 1.0; }
+		Check(Plain.Trim.Num() == 0, "plain halls wear paint");
+		Check(bSame, "painted halls are not the plain ones");
+		Check(bOnSheet, "a point of a painted hall is off the sheet");
+		Table.TownMaterial = nullptr;
+		Table.BigWorksStood = 0;
+		Table.TendBigWorks();
+	}
 	if (Count > 3)
 	{
 		const bool bAll = std::strcmp(Words[2], "all") == 0;
@@ -185,6 +208,8 @@ int main(int Count, char** Words)
 		}
 		Alone.WreckedIn.Add(Id, Count > 4 ? std::atoi(Words[4]) : 0);
 		Alone.bBigWorksStale = true;
+		UMaterialInterface Painted;
+		Alone.TownMaterial = Count > 5 ? &Painted : nullptr; // (in the towns' paint: "on" then says where on their sheet each point lies)
 		Alone.TendBigWorks();
 		const FMiniatureMesh& Laid = Alone.WorksStand.Laid;
 		const FVector2D Town = Alone.Data.Regions[Id].Center;
@@ -203,6 +228,11 @@ int main(int Count, char** Words)
 		for (int32 K = 0; K < Laid.Colors.Num(); ++K)
 		{
 			std::fprintf(Out, "%s%d,%d,%d", K ? "," : "", Laid.Colors[K].R, Laid.Colors[K].G, Laid.Colors[K].B);
+		}
+		std::fprintf(Out, "],\"on\":[");
+		for (int32 K = 0; K < Laid.Trim.Num(); ++K)
+		{
+			std::fprintf(Out, "%s%.5f,%.5f", K ? "," : "", Laid.Trim[K].X, Laid.Trim[K].Y);
 		}
 		std::fprintf(Out, "],\"corners\":[");
 		for (int32 K = 0; K < Laid.Triangles.Num(); ++K)

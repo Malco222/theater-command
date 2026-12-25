@@ -1,5 +1,6 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignMiniatureParts.h"
+#include "Campaign/OwnMachines.h"
 #include "TheaterCommand.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -977,19 +978,20 @@ namespace
 FString FMiniatureMesh::MainFighterOf(const FString& Tag)
 {
 	// Each air force flies what its designers have brought into service: history's year, moved by research.
+	// (OwnMachines::Named: with the row ownmachines a type the country really had stands for the plain machine.)
 	const int32 Reached = YearOf(Tag, 1);
 	if (Tag == TEXT("GER")) return Reached >= 1942 ? TEXT("Fw190") : TEXT("Bf109");
 	// (The art director's unit table after the historian's realism audit, items 3 and 18, 17 November 2026: the Spitfire
 	// from 1940, beside the Hurricane in the Battle of Britain; the Mustang from 1944; the Yak from 1942.)
 	if (Tag == TEXT("UK") || Tag == TEXT("CAN") || Tag == TEXT("AUS") || Tag == TEXT("NZL") || Tag == TEXT("SAF") || Tag == TEXT("IND")) return Reached >= 1940 ? TEXT("Spitfire") : TEXT("Hurricane");
 	if (Tag == TEXT("USA")) return Reached >= 1944 ? TEXT("Mustang") : TEXT("Warhawk");
-	if (Tag == TEXT("SOV")) return Reached >= 1942 ? FString(TEXT("Yak")) : TEXT("Fighter:") + Tag;
+	if (Tag == TEXT("SOV")) return Reached >= 1942 ? FString(TEXT("Yak")) : OwnMachines::Named(TEXT("Fighter:") + Tag);
 	// (France's D.520 from 1940, the MS.406 (the plain fighter) before it, as the rules' fighterOf; the modeller's, 23 Nov)
-	if (Tag == TEXT("FRA")) return Reached >= 1940 && !OldVehicles() ? FString(TEXT("D520")) : TEXT("Fighter:") + Tag;
+	if (Tag == TEXT("FRA")) return Reached >= 1940 && !OldVehicles() ? FString(TEXT("D520")) : OwnMachines::Named(TEXT("Fighter:") + Tag);
 	// Italy's C.202 from 1942, as the rules' fighterOf (doctrine.ts; Brian 23 Nov: every nation's own aircraft).
-	if (Tag == TEXT("ITA")) return Reached >= 1942 && !OldVehicles() ? FString(TEXT("C202")) : TEXT("Fighter:") + Tag;
+	if (Tag == TEXT("ITA")) return Reached >= 1942 && !OldVehicles() ? FString(TEXT("C202")) : OwnMachines::Named(TEXT("Fighter:") + Tag);
 	if (Tag == TEXT("JAP") || Tag == TEXT("JPN")) return TEXT("Zero");
-	return TEXT("Fighter:") + Tag;
+	return OwnMachines::Named(TEXT("Fighter:") + Tag);
 }
 
 FString FMiniatureMesh::MainBomberOf(const FString& Tag)
@@ -1012,5 +1014,5 @@ FString FMiniatureMesh::MainBomberOf(const FString& Tag)
 	if (Tag == TEXT("FRA") && Reached >= 1940 && !OldVehicles()) return TEXT("LeO451");
 	// (Italy's SM.79 from the first, her rebuilt file in: the rules' bomberOf, the air rules thread's 78e334bf, 08:58Z)
 	if (Tag == TEXT("ITA") && !OldVehicles()) return TEXT("SM79");
-	return TEXT("Bomber:") + Tag;
+	return OwnMachines::Named(TEXT("Bomber:") + Tag);
 }

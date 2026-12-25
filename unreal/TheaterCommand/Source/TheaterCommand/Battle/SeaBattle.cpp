@@ -31,6 +31,7 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/OwnMachines.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -411,14 +412,16 @@ namespace SeaParts
 	 * The miniature kit's model for a strike's aircraft: a sculpted one of the name where Content/Models has it, else the
 	 * kit's plain fighter or bomber in its navy's paint (as the air battle's ModelFor).
 	 */
-	static FString ModelName(const FString& Model, const FString& Nation, bool bFighter)
+	static FString ModelName(const FString& Model, const FString& Nation, bool bFighter, int32 Year)
 	{
 		static const TMap<FString, FString> Known = {
 			{ TEXT("B5N"), TEXT("Kate") }, { TEXT("D3A"), TEXT("Val") }, { TEXT("SBD"), TEXT("Dauntless") }, { TEXT("TBD"), TEXT("Devastator") },
 			{ TEXT("TBF"), TEXT("Avenger") }, { TEXT("F4F"), TEXT("Wildcat") }, { TEXT("A6M"), TEXT("Zero") },
 		};
 		static TMap<FString, FString> Found;
-		const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b"));
+		// (the row ownmachines, Campaign/OwnMachines.h: a navy with no carrier aircraft among the models flies a type its country
+		// had, by the battle's year, and the names are kept apart by that)
+		const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (OwnMachines::On() ? FString::Printf(TEXT("|own%d"), Year) : FString());
 		if (const FString* Answered = Found.Find(Asked))
 		{
 			return *Answered;
@@ -427,7 +430,7 @@ namespace SeaParts
 		const FString Name = Named ? *Named : Model;
 		FMiniatureMesh Probe;
 		const FString Out = !Name.IsEmpty() && !Name.Contains(TEXT(":")) && Probe.Vehicle(Name + TEXT(":") + Nation, FVector::ZeroVector, 1.0, 0.0, false)
-			? Name + TEXT(":") + Nation : (bFighter ? TEXT("Fighter:") : TEXT("Bomber:")) + Nation;
+			? Name + TEXT(":") + Nation : OwnMachines::Named((bFighter ? TEXT("Fighter:") : TEXT("Bomber:")) + Nation, Year);
 		Found.Add(Asked, Out);
 		return Out;
 	}
@@ -3757,7 +3760,7 @@ void ASeaBattle::DrawPlanes()
 		UProceduralMeshComponent* Mesh = Planes.FindRef(P.Key);
 		if (!Mesh)
 		{
-			const FString Name = SeaParts::ModelName(SeaParts::Wide(P.Model), SeaParts::Wide(P.Nation), P.Role == "cover");
+			const FString Name = SeaParts::ModelName(SeaParts::Wide(P.Model), SeaParts::Wide(P.Nation), P.Role == "cover", S.Rec.Board.Year);
 			const int32* Index = ShapeOf.Find(Name);
 			if (!Index)
 			{

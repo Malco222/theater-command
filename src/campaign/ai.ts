@@ -266,7 +266,7 @@ const wornOut = (g: Game, c: Corps): boolean => {
 const spared = (g: Game, c: Corps): boolean => relieves(g, c.nat) && wornOut(g, c);
 
 /** True for ground in a side theatre where this nation has a plan of its own: the army there looks after it, not the main plan. */
-const aside = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
+export const aside = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
 /** An army run by a theatre's plan stays on that theatre's ground: it neither marches out of it nor takes a short cut round it. */
 const within = (r: Region): boolean => !scope || scope.has(r.id);
 /**

@@ -196,6 +196,12 @@ TSharedPtr<AAirBattle::FSkinSet> AAirBattle::SkinFor(const FString& Name)
 		// (what is laid over it is paint, whatever is under it: as flat as paint where the skin is bare metal, and worn by the
 		// sheet's dirt and not by its colours, whose camouflage would show through a star: M_AirHullInk's "InkPlain")
 		HullFinish(*Ink, K < AirParts::HullPainted, K < AirParts::HullPainted ? Of->Look : Laid);
+		// (one of the small countries' aircraft, the row ownmachines: her type's one coat turned toward her country's paint, and
+		// the marks laid over it left as they are. White, and nothing changed, for every other)
+		if (K < AirParts::HullPainted && !bOwnColours)
+		{
+			Ink->SetVectorParameterValue(TEXT("HullTint"), FMiniatureMesh::OwnTint(Kind, Whose));
+		}
 		if (K >= AirParts::HullPainted)
 		{
 			Ink->SetScalarParameterValue(TEXT("InkPlain"), 1.0f);

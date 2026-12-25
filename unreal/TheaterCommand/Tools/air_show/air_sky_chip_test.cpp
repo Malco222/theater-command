@@ -439,6 +439,15 @@ int main(int Argc, char** Argv)
 		const double TX = Rec.Board.TargetX, TY = Rec.Board.TargetY;
 		C.Eyes = { Vec(TX, TY - 6000.0, 5000.0), Vec(TX + 3000.0, TY, 1200.0), Vec(TX - 9000.0, TY + 4000.0, 300.0), Vec(TX, TY, 9000.0) };
 		Cases.push_back(C);
+		// (and with the real-looking clouds' sheet and a break over its target, its scraps torn rags: AIR-SCENE.md item 168)
+		if (Rec.Board.Cloud.bDeck && AirFeed::BreakOver(Rec.Board, Rec.Views.front().Groups))
+		{
+			P.bFilm = P.bBreak = true;
+			C.Name += ", a break over the target";
+			C.F = AirSky::Lay(Rec.Board.Cloud, P);
+			C.Eyes = { Vec(TX, TY - 1500.0, 4800.0), Vec(TX - 1200.0, TY + 1300.0, 3000.0), Vec(TX + 2000.0, TY + 500.0, 900.0) };
+			Cases.push_back(C);
+		}
 	}
 
 	std::vector<Limit> Limits;

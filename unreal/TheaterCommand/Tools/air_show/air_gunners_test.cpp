@@ -223,6 +223,7 @@ namespace
 			{ "Wellington", "Wellington", { { "nose", { "turret.1", "turret.2" } }, { "tail", { "turret.3", "turret.4" } }, { "waistR", { "turret.5" } }, { "waistL", { "turret.6" } } } },
 			{ "Pe2", "Pe2", { { "radio", { "turret.1" } }, { "ball", { "turret.2" } } } },
 			{ "LeO451", "LeO451", { { "radio", { "turret.1" } }, { "ball", { "turret.2" } } } },
+			{ "Blenheim", "Blenheim", { { "top", { "turret.1", "turret.2" } } } },
 			{ "SM79", "SM79", { { "radio", { "turret.2" } }, { "ball", { "turret.3" } }, { "waistR", { "turret.4" } }, { "waistL", { "turret.5" } } } },
 			{ "B5N", "Kate", { { "top", { "turret.1" } } } },
 			{ "D3A", "Val", { { "top", { "turret.1" } } } },

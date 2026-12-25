@@ -5,7 +5,7 @@
 //    broken deck has, and the sun comes down on the field and nowhere else;
 //  - the country out there is a picture of 24 or 96 m a point: three finer ones are painted round where the shot looks;
 //  - nothing was ever built there: Battle/AirField lays the runway and all that stands on the field and round it.
-// Painted and built on the pool's threads once the battle's own ground is laid (some 9 s into the opening on the Mac;
+// Painted and built on the painters' threads once the battle's own ground is laid (some 9 s into the opening on the Mac;
 // the shot begins some 17 s in), then laid a piece a frame, out of sight; shown with the shot and gone once the eye has
 // glided off to the battle. Not ready when the shot is due, the shot before it stands on its last picture up to 3 s for it
 // (AirDesk::Flyover::Clock); not ready then, it is left out whole: the shot is then as it was, and the log says so.
@@ -224,9 +224,9 @@ void AAirBattle::HomeAsk()
 		HomeMade->Site.bUntouched = true;
 		HomeMade->Site.bPalms = true;
 	}
-	// (at the background's priority, as the battle's own ground is painted: never before the frame's own jobs. The
+	// (on the painters' own threads, as the battle's ground is painted: never in the way of the frame's own jobs. The
 	// country's painter is only read: nothing it holds is changed by painting; nor is a stage's land)
-	HomePainting = Async(EAsyncExecution::ThreadPool, [Made = HomeMade, Land = LandMade, Units = UnitsPerMetre]()
+	HomePainting = AirBands::Aside([Made = HomeMade, Land = LandMade, Units = UnitsPerMetre]()
 	{
 		const double Began = FPlatformTime::Seconds();
 		const AirField::Site& Site = Made->Site;
@@ -280,7 +280,7 @@ void AAirBattle::HomeAsk()
 				const uint8_t* C = &Rgba[static_cast<size_t>(I) * 4];
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true, AirBands::Spread());
 			if (Made->Sheets.IsValidIndex(K))
 			{
 				Made->Sheets[K] = SheetOf(Made->StageLand->Under(F), F, HomeLifts[FMath::Min(K, 2)], Units);
@@ -381,7 +381,7 @@ bool AAirBattle::HomeLay(int32 Piece)
 				Up(A, A + Cells + 2, A + Cells + 1);
 			}
 		}
-		Normals.Init(FVector::UpVector, V.Num());
+		Normals.Init(LandNormal(), V.Num()); // (lit as the country it lies on)
 		Colours.Init(FColor::White, V.Num());
 		UProceduralMeshComponent* Mesh = Hang(FString::Printf(TEXT("AirHomeSheet_%d"), Piece));
 		Mesh->CreateMeshSection(0, V, T, Normals, Uv, Colours, TArray<FProcMeshTangent>(), false);

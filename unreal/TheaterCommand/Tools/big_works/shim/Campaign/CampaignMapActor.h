@@ -11,18 +11,22 @@ struct FMiniatureMesh
 	TArray<int32> Triangles;
 	TArray<FVector> Normals;
 	TArray<FColor> Colors;
+	bool bTrim = false;
+	TArray<FVector2D> Trim;
+	FLinearColor Sooted(const FLinearColor& Clean, float Left) const { return bTrim ? FMath::Lerp(Clean, FLinearColor(0.30f, 0.28f, 0.25f), 0.25f) * Left : Clean; }
 };
 struct UProceduralMeshComponent
 {
 	FMiniatureMesh Laid;
 	int32 Sections = 0, Stood = 0;
 	void ClearAllMeshSections() { Laid = FMiniatureMesh(); Sections = 0; }
-	void CreateMeshSection(int32, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>&, const TArray<FColor>& C, const TArray<FProcMeshTangent>&, bool)
+	void CreateMeshSection(int32, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<FProcMeshTangent>&, bool)
 	{
 		Laid.Vertices = V;
 		Laid.Triangles = T;
 		Laid.Normals = N;
 		Laid.Colors = C;
+		Laid.Trim = U;
 		++Sections;
 		++Stood;
 	}
@@ -74,7 +78,7 @@ struct ACampaignMapActor
 	UProceduralMeshComponent TownsStand, WorksStand;
 	UProceduralMeshComponent* TownMesh = &TownsStand;
 	UProceduralMeshComponent* BigWorksMesh = &WorksStand;
-	UMaterialInterface* SceneryMaterial = nullptr;
+	UMaterialInterface *SceneryMaterial = nullptr, *TownMaterial = nullptr;
 	float ShownNight = 0.0f, NightNow = 0.0f;
 	bool bLamplightNow = false;
 	double Roll = 0.0; // how far the ground rises and falls, for a look at the footings
