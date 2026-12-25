@@ -3,7 +3,9 @@
 The owner, 25 December 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
 battles", "make it realistic and cinimatic feeling".
 
-OFF until he has seen a clip and says yes. Off, every picture is the one of before, bit for bit (the film's eight test battles
+ON for the update of Saturday 26 December, the owner's choice of 25 December, 13:49Z: "Use the new movie camera" on the card
+"Film the sea battles in your WW2 game like a movie?". It stays only if it looks right and battles stay smooth on his MacBook Air;
+else it goes OFF and he is told. Off, every picture is the one of before, bit for bit (the film's eight test battles
 were compared). No new material, nothing more to draw: it only stands, moves and lights the camera's picture differently.
 
 ## 1. The film camera's great shots (`SeaDirector`, `Director::bGrand`)
