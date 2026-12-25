@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 71e9c1f8a 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 85c4acc4a 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -74294,7 +74294,7 @@
     _keep: "Every month an ally weighs its promise again. It drops it once the deal has fallen this far below nothing: 'tol', more for a loyal one, and a hidden part dealt with each handshake. 'sly': the chance that one with little to gain and no loyalty never meant it. 'grateful': what the player's own part, done, is worth.",
     keep: { nudge: 0.6, tol: 1.2, loyal: 3, grit: 3, sly: 0.35, slyUnder: 2, grateful: 1.5 },
     _trust: "How far the player is told he can trust a promise, from what he can know: how much the ally gains by it, its record, and the odds.",
-    trust: { base: 0.5, goods: 0.3, troops: 0.15, war: 0.2, landing: 0, shore: 0.05, sea: 0.08, isle: { lift: 0, sea: 0.4, air: 0.4, risk: 0.05, wild: 0.3, cut: 0.3, other: 0.05 }, wild: 60, gain: 0.07, kept: 0.08, broken: 0.16, thin: 1.1, going: 0.2, soon: 0.3, likely: 0.68, shaky: 0.42 },
+    trust: { base: 0.5, goods: 0.3, troops: 0.15, war: 0.2, landing: 0, shore: 0.05, sea: 0.08, isle: { lift: 0, sea: 0.4, air: 0.4, risk: 0.05, wild: 0.3, cut: 0.3, guard: 0.3, other: 0.05 }, wild: 60, gain: 0.07, kept: 0.08, broken: 0.16, thin: 1.1, going: 0.2, soon: 0.3, likely: 0.68, shaky: 0.42 },
     busyFrom: 0.12,
     quays: 4,
     grace: 1,
@@ -74932,6 +74932,8 @@
         return `The crossing is too dangerous yet${sea ? `, above all ${seaWhere(sea)}` : ""}: ${s.risk ?? 0} in 100 that my ships are caught.`;
       case "cut":
         return "They could close the sea behind my men, and starve them out.";
+      case "guard":
+        return "My men there guard an island we took. They stay until others relieve them.";
       default:
         return "My staff has not found its day yet.";
     }
@@ -74971,7 +74973,7 @@
     if (v.met) return v.lost ? `It landed at ${at(g2, v.at)}, and was thrown back.` : `It landed at ${at(g2, v.at)}.`;
     if (v.named) {
       const w = shoreNow(g2, v.by, v.at);
-      return w ? `${w.n} corps ${w.n === 1 ? "stands" : "stand"} ready at ${at(g2, w.quay)}. It says: "${keepsFrom(g2, w)}"` : "It has no force within reach of it just now.";
+      return w ? `${w.n} corps ${w.no === "guard" ? "could sail for it from" : w.n === 1 ? "stands ready at" : "stand ready at"} ${at(g2, w.quay)}. It says: "${keepsFrom(g2, w)}"` : "It has no force within reach of it just now.";
     }
     const s = landingOf(g2, v.by, v.enemy);
     if (!s) {
@@ -75084,12 +75086,16 @@
     if (hopAims(g2, nat).some((a) => a.to.id === r.id)) out.gets.push({ t: "Its staff means to land there anyway", v: M2.land.plan, say: "My staff has been planning it." });
     if (push > 0.1) out.gets.push({ t: `Pushes ${The2(g2, foe)} back from its own line`, v: push * 1.5, say: `It draws ${The2(g2, foe)} off my own line.` });
     out.gives.push({ t: "Men lost on the beaches", v: S5.blood + S5.share * Math.min(1, (s?.n ?? 1) / Math.max(1, R3.corps)), say: "A landing costs more men than any battle on land." });
-    if (s && !running && s.no !== "lift" && s.no !== "other") out.gives.push({ t: s.no === "air" ? "Enemy fighters over the beach" : s.no === "cut" ? "It could be cut off there" : "A dangerous crossing", v: S5.trouble, say: keepsFrom(g2, s) });
+    if (s && !running && s.no !== "lift" && s.no !== "guard" && s.no !== "other") out.gives.push({ t: s.no === "air" ? "Enemy fighters over the beach" : s.no === "cut" ? "It could be cut off there" : "A dangerous crossing", v: S5.trouble, say: keepsFrom(g2, s) });
     if (R3.fear > 0.05) out.gives.push({ t: "Fewer troops to guard its own land", v: R3.fear * M2.cost.fear, say: "The enemy stands on my own land. I need my men there." });
     const W3 = running ? void 0 : shoresFor(g2, nat, 1)[0];
     if (W3 !== void 0 && W3 !== r.id) {
       const miss = (worthTo(g2, nat, g2.regions[W3]) * S5.worth - v) * S5.wish;
       if (miss > 0.2) out.gives.push({ t: `Gives up ${at(g2, W3)}, which it wants more`, v: miss, say: `I would sooner go for ${at(g2, W3)}.` });
+    }
+    if (s && !running && s.no === "guard") {
+      out.later = 1;
+      out.stop = `My men at ${at(g2, s.quay)} guard an island we took. Ask me again once others have relieved them.`;
     }
     if (s && !running && shutOff(s)) {
       out.later = 1;
@@ -75230,6 +75236,8 @@
         return `The crossing is too dangerous yet${sea ? `, above all ${seaWhere(sea)}` : ""}. It sails once it is safer.`;
       case "cut":
         return "The enemy could cut its men off there. It sails once the sea behind them is safe.";
+      case "guard":
+        return `Its men at ${at(g2, s.quay)} guard an island they took. It sails once others relieve them.`;
       default:
         return "Its force stands ready, but its staff has not found its day.";
     }
@@ -75631,7 +75639,7 @@
   function whyNoLanding(g2, v) {
     if (v.named) {
       const w = shoreNow(g2, v.by, v.at);
-      return w ? `Its force lay ready at ${at(g2, w.quay)}. It says: "${keepsFrom(g2, w)}"` : `It had no force left within reach of ${at(g2, v.at)}.`;
+      return w ? `Its ${w.no === "guard" ? "men stayed" : "force lay ready"} at ${at(g2, w.quay)}. It says: "${keepsFrom(g2, w)}"` : `It had no force left within reach of ${at(g2, v.at)}.`;
     }
     const s = landingOf(g2, v.by, v.enemy);
     if (!s) {
