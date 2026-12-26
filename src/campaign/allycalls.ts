@@ -91,6 +91,10 @@ function lastBlow(g: Game, me: string, foes: string[]): number {
   return Math.max(t, g.goodname?.blow ?? -99);
 }
 
+/** Whether the enemy stands in a country's own land: its mainland, or a large island of its own (see `home` in partsOf). */
+export const homeInvaded = (g: Game, me: string): boolean =>
+  g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+
 /** The part each member of the player's alliance carries, or null where he has no ally in the field beside him. */
 export function partsOf(g: Game): Parts | null {
   const me = g.human;
@@ -109,7 +113,7 @@ export function partsOf(g: Game): Parts | null {
   // (His own country: its mainland, and a large island that counts for its will to fight. A pretend Japan was excused from every
   // call for thirty months because New Zealand held Marcus Island, and another for two years, with 150 corps in the field,
   // because Australia held Iwo Jima: an outpost of one point is not his country. Okinawa is.)
-  const home = g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+  const home = homeInvaded(g, me);
   // (A circle of his own dominions does not count its mother country's part: a pretend Britain at the head of the League, with
   // four fifths of its army, was told that Canada did not mind.)
   const led = allies.every((a) => patronOf(a) === me);
@@ -258,11 +262,14 @@ export function callWords(g: Game, l: AllyLetter): string {
   const lead = foes.map((e) => ({ e, h: tiedRead(g, l.nat, e).here })).sort((a, b) => b.h - a.h)[0];
   const front = faced >= 5 ? `I have ${faced} ${foes.length === 1 || (lead && lead.h > faced * 0.8) ? `of ${called(g, lead.e)}'s divisions`.replace("s's ", "s' ") : 'enemy divisions'} in front of me` : 'I am hard pressed';
   let last = -1;
-  for (let i = g.reports.length - 1; i >= 0; i--) if (g.reports[i].attNat === me && foes.includes(g.reports[i].defNat)) { last = g.reports[i].turn; break; }
+  // (Only the fights a saved war would keep, before it is saved as after: a pretend Britain of September 1943 that had never
+  // attacked Japan read "not attacked at all", and "in more than a year" once the war had been opened again.)
+  const fights = g.reports.slice(-KEEP_REPORTS);
+  for (let i = fights.length - 1; i >= 0; i--) if (fights[i].attNat === me && foes.includes(fights[i].defNat)) { last = fights[i].turn; break; }
   // (A saved war keeps its last two hundred fights, about a year of a busy one: the third letter of a pretend Britain's war read
   // "has not attacked at all" where the first two had read "since August". Where his last attack lies before what is kept, the
   // letter speaks of the months it knows; "at all" is for a war that began inside them, or a list nothing was cut from.)
-  const reach = g.reports.length >= KEEP_REPORTS ? g.reports[0].turn : -99;
+  const reach = fights.length >= KEEP_REPORTS ? fights[0].turn : -99;
   // (Where his last blow lies before them, the book remembers its month: the same letter read "in more than a year" in the
   // sitting it came in and "in 9 months" once the war had been saved and opened again.)
   const book = g.goodname?.blow ?? -1;
@@ -289,13 +296,13 @@ export function answerCall(g: Game, l: AllyLetter, yes: boolean): string {
  * A call the war overtook, and the ally took back (meeting.ts askGone): it is no call made. The ally writes again as soon
  * as it needs him, without the months that lie between two calls, and what was shrugged off before it counts no more.
  */
-export function callBack(g: Game): void {
+export function callBack(g: Game, overtaken = true): void {
   const B = nameBook(g);
   if (B.called !== undefined) B.called = g.turn - NAME.calls.gap;
   delete B.shrugged;
   // (And its next call asks for goods where he has any to send: a pretend Hungary's second call, for troops at Leningrad, was
-  // overtaken like its first before Hungary had read it.)
-  B.back = 1;
+  // overtaken like its first before Hungary had read it. Not where the caller itself is gone, meeting.ts letterStands.)
+  if (overtaken) B.back = 1;
 }
 /** A call he left unanswered. */
 export function callLapsed(g: Game, l: AllyLetter): void {
