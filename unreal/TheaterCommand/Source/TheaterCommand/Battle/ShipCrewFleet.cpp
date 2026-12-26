@@ -73,8 +73,10 @@ namespace ShipCrew
 			return At;
 		}
 		/** How he stands in the scene, at that place on the part of her that is On. */
-		Stance StandsAt(const Man& M, const Place& Mine, double Facing, const Frame& On)
+		Stance StandsAt(const Man& M, const Place& Is, double Faces, const Frame& On)
 		{
+			double Facing = Faces;
+			const Place Mine = Tucked(M, Is, Facing);
 			const Place Up = Upright(M, On.Vertical());
 			Place Ahead { std::cos(Facing), std::sin(Facing), 0.0 };
 			// (with his seat on her side his feet point down it, each man's a little his own way)

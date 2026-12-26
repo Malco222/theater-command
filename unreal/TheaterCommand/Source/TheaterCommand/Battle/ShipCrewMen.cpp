@@ -72,6 +72,7 @@ namespace ShipCrew
 			{ "crest", "idle", 0.f, 1.15f, false, 24, 0.f },
 			{ "board", "idle", 0.f, 1.45f, false, 28, 0.f },
 			{ "slip", "sit_raft", 0.f, 1.3f, true, 12, 0.f },
+			{ "hunch", "idle", 0.f, 2.8f, true, 12, 0.f },
 		};
 		const MoveRow& RowOf(Move What) { return Rows[static_cast<size_t>(What)]; }
 
@@ -283,14 +284,16 @@ namespace ShipCrew
 				LookAt(0.55f * std::sin(Round), -0.28f + 0.2f * std::sin(2.f * Round));
 				break;
 			case Move::Duck:
+			case Move::Hunch:
 			{
 				// (his arms over his head and his face to the deck, and once a round he looks out from under them)
 				const float Peeps = Ease((U - 0.50f) / 0.10f) * (1.f - Ease((U - 0.72f) / 0.10f));
 				D.bHands = true;
 				D.Do.Left = { { -0.03f, -0.080f, 0.185f - 0.015f * Peeps }, { 0.f, 0.35f, -1.f }, 1.f, Work::Helmet };
 				D.Do.Right = { { 0.05f - 0.02f * Peeps, 0.090f, 0.175f - 0.015f * Peeps }, { 0.f, -0.35f, -1.f }, 1.f, Work::Helmet };
-				D.Do.Bow = 0.62f - 0.10f * Peeps;
-				LookAt(0.3f * Peeps, -0.75f + 0.65f * Peeps);
+				const bool bDown = What == Move::Duck;
+				D.Do.Bow = bDown ? 0.62f - 0.10f * Peeps : 0.24f - 0.08f * Peeps;
+				LookAt(0.3f * Peeps, bDown ? -0.75f + 0.65f * Peeps : -0.60f + 0.50f * Peeps);
 				break;
 			}
 			case Move::Hose:
@@ -573,17 +576,18 @@ namespace ShipCrew
 			}
 			Sinks(S, Bones, Down);
 		}
-		/** Down on bent knees, one foot a little before the other, his hips back over his heels; he gives a little all the while. */
-		void Crouches(const LandMen::Soldier& S, Xform* Bones, float U)
+		/** Down on bent knees, one foot a little before the other, his hips so far back over his heels; he gives a little all the
+		 * while. */
+		void Crouches(const LandMen::Soldier& S, Xform* Bones, float U, float Low, float Back)
 		{
 			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
-			const float Down = 0.36f + 0.015f * std::sin(2.f * Tau * U), Back = 0.13f;
+			const float Down = Low + 0.015f * std::sin(2.f * Tau * U), Apart = 0.085f * Low / 0.36f + 0.025f;
 			for (const int Side : { 0, 1 })
 			{
 				const int Foot = Leg(S, Side).Foot;
 				const Vec3 Ankle = Bones[Foot].Point(S.Bones[static_cast<size_t>(Foot)].Head);
 				// (the leg is laid from hips that have gone back already: its ankle so much farther ahead)
-				Reaches(S, Bones, Side, { Ankle.X + Back + (Side ? -0.10f : 0.12f), Ankle.Y + (Side ? 0.03f : -0.03f), Ankle.Z }, Down, -0.10f);
+				Reaches(S, Bones, Side, { Ankle.X + Back + (Side ? -Apart + 0.01f : Apart + 0.01f), Ankle.Y + (Side ? 0.03f : -0.03f), Ankle.Z }, Down, -0.10f);
 			}
 			Sinks(S, Bones, Down);
 			for (size_t B = 0; B < S.Bones.size(); ++B) Bones[B].T[0] -= Back;
@@ -730,7 +734,8 @@ namespace ShipCrew
 			if (bHangs) ArmsOut(S, Out.Bones, What == Move::Hop ? 0.12f + 0.55f * std::sin(0.5f * Tau * U) : 0.12f);
 			if (What == Move::Sidle) Sidles(S, Out.Bones, U, 0.06f, 0.f);
 			else if (What == Move::SidleLow) Sidles(S, Out.Bones, U, 0.36f, 0.07f);
-			else if (What == Move::Duck) Crouches(S, Out.Bones, U);
+			else if (What == Move::Duck) Crouches(S, Out.Bones, U, 0.36f, 0.13f);
+			else if (What == Move::Hunch) Crouches(S, Out.Bones, U, 0.09f, -0.06f);
 			else if (What == Move::Slip) Slips(S, Out.Bones, U);
 			else if (What == Move::Mount || What == Move::Descend) Treads(S, Out.Bones, U, What == Move::Mount);
 			else if (What == Move::Vault) Vaults(S, Out.Bones, U);

@@ -607,6 +607,13 @@ namespace ShipCrew
 				OutError = "a man's way round his gun";
 				return false;
 			}
+			if (const std::vector<LandJson::Json>& Ducks = M["ducks"].Items; Ducks.size() >= 3)
+			{
+				P.bDucks = Ducks.size() == 3;
+				P.DuckX = Ducks[0].Num();
+				P.DuckY = Ducks[1].Num();
+				P.DuckTurn = Ducks[2].Num() * Pi / 180.0;
+			}
 			for (size_t K = 0; K < Goes.size() && Goes.size() == P.Room.size(); ++K) P.Room[K] = static_cast<int8_t>(Goes[K] >= '0' && Goes[K] <= '9' ? Goes[K] - '0' : -1);
 			Out.Posts.push_back(P);
 		}
@@ -746,6 +753,14 @@ namespace ShipCrew
 		if (Her.Gong.Good()) Her.Gong.Keep(Stays);
 	}
 
+	Place Tucked(const Man& Of, const Place& At, double& Facing)
+	{
+		if (Of.Tuck <= 0.0) return At;
+		const double Share = Of.Tuck * Of.Tuck * (3.0 - 2.0 * Of.Tuck), C = Share * std::cos(Facing), S = Share * std::sin(Facing);
+		Facing += Share * Of.TuckTurn;
+		return { At.X + Of.TuckX * C - Of.TuckY * S, At.Y + Of.TuckX * S + Of.TuckY * C, At.Z };
+	}
+
 	void Shown(const Man& Of, int& OutA, int& OutB, float& OutShare)
 	{
 		// (at a gun that turns: between standing and crouched, at the same moment of his step)
@@ -793,6 +808,36 @@ namespace ShipCrew
 		M.Now = What;
 		M.Time = From >= 0.0 ? From : Roll() * ShipCrew::LongOf(What);
 		M.Over = 0.0;
+		if (What == Move::Duck || What == Move::Hunch) Shelters(M);
+	}
+
+	void Crew::Shelters(Man& M) const
+	{
+		// (down again before he had come back from it: there once more)
+		if (M.Tuck > 0.0) return;
+		M.TuckX = M.TuckY = M.TuckTurn = 0.0;
+		const Post* P = StandsAt(M);
+		if (!P) return;
+		// (it is told from how he faces at his post, and he may be looking elsewhere)
+		const double Off = Turned(P->Facing + M.Round * Degree - M.Facing), C = std::cos(Off), S = std::sin(Off);
+		M.TuckX = P->DuckX * C - P->DuckY * S;
+		M.TuckY = P->DuckX * S + P->DuckY * C;
+		M.TuckTurn = Turned(P->DuckTurn + Off);
+	}
+
+	const Post* Crew::StandsAt(const Man& M) const
+	{
+		if (M.Post < 0 || M.bCalled || M.bLadder) return nullptr;
+		const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
+		const Place At = P.Turns >= 0 ? Stood(P, M.Round, M.Low) : P.At;
+		return Flat(M.At, At) < 0.3 && std::fabs(M.At.Z - At.Z) < 0.5 ? &P : nullptr;
+	}
+
+	void Crew::Ducks(Man& M, double From)
+	{
+		const Post* P = StandsAt(M);
+		if (P && !P->bDucks) Do(M, P->Does == Move::Sit ? Move::Sit : Move::Hunch, -1.0);
+		else Do(M, Move::Duck, From);
 	}
 
 	void Crew::Fall(Man& M)
@@ -1773,7 +1818,7 @@ namespace ShipCrew
 			if (M.State != Man::Is::Down)
 			{
 				M.State = Man::Is::Down;
-				Do(M, Move::Duck);
+				Ducks(M);
 			}
 			P.Members.push_back(N.second);
 		}
@@ -2353,7 +2398,9 @@ namespace ShipCrew
 			if (M.State == Man::Is::Away) continue;
 			M.Time += Dt;
 			if (M.Was != Move::Sidle) M.WasTime += Dt;
-			if (M.Over < 1.0) M.Over = std::min(1.0, M.Over + Dt / (M.Now == Move::FallBack || M.Now == Move::FallAhead ? 0.14 : M.Now == Move::Duck ? 0.22 : 0.28));
+			// (a step to where he has room to go down, the longer the farther round he turns, and back)
+			M.Tuck = std::clamp(M.Tuck + (M.Now == Move::Duck || M.Now == Move::Hunch ? Dt : -Dt) / (0.22 + 0.10 * std::fabs(M.TuckTurn)), 0.0, 1.0);
+			if (M.Over < 1.0) M.Over = std::min(1.0, M.Over + Dt / (M.Now == Move::FallBack || M.Now == Move::FallAhead ? 0.14 : M.Now == Move::Duck || M.Now == Move::Hunch ? 0.22 : 0.28));
 			const Move Gait = Own(M.Seed, 8) < 0.4 ? Move::Run : Own(M.Seed, 8) < 0.6 ? Move::RunB : Own(M.Seed, 8) < 0.8 ? Move::RunC : Move::RunD;
 			// (the sea has reached him: SeaShow's from here on)
 			if (SeaAt && M.State != Man::Is::OnRope && M.State != Man::Is::OnSide && M.At.Z < SeaAt(With, M.At) - 0.9)
@@ -2420,7 +2467,7 @@ namespace ShipCrew
 				}
 				break;
 			case Man::Is::Down:
-				if (Clock >= M.Next) Do(M, Move::Duck, -1.0);
+				if (Clock >= M.Next) Ducks(M, -1.0);
 				// (whoever is on his feet at a gun has let go of her)
 				M.bRounds = true;
 				M.Kick = 0.0;

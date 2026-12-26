@@ -42,6 +42,9 @@ namespace ShipCrew
 		bool bOn = false;    // he sits on her, or stands on her own platform: she carries him round
 		std::array<int8_t, 36> Room{}; // else, by how far round from his post he stands, every ten degrees to starboard: how many
 		                               // times 15 cm nearer to her he has to step to have room; -1 where he has none
+		double DuckX = 0.0, DuckY = 0.0, DuckTurn = 0.0; // where he has room to duck: metres ahead of his post and to its right,
+		                               // and how far round to the right he turns there, radians
+		bool bDucks = true;  // he has it: else he only hunches there (Move::Hunch), or stays in his seat, unless he is struck down
 		uint32_t FirstPoint = 0, Points = 0; // the figure's, in her near form: left out while he is there himself
 	};
 
@@ -177,6 +180,8 @@ namespace ShipCrew
 		double Owes = 0.0;   // how far she has taken him that his feet have not followed yet, metres to his right
 		double Low = 0.0;    // how far down he has gone under her as she points up, 0 to 1
 		double Kick = 0.0;   // how far she throws him back as she fires, metres
+		double Tuck = 0.0, TuckX = 0.0, TuckY = 0.0, TuckTurn = 0.0; // how far he has gone, 0 to 1, to where he has room to duck: as
+		                     // Post::DuckX, but from how he stood as he did (Tucked)
 		bool bRounds = false; // he is on his way round to her
 		bool bAboard = false; // he is on her (Post::bOn), alive or dead
 
@@ -197,6 +202,8 @@ namespace ShipCrew
 		bool bScenes = false; // whoever took him over (TakeOver) has a man of his own come up where he goes into the sea
 	};
 
+	/** Where he is to be drawn, his place and the way he faces being At and Facing: beside them while he ducks at his post. */
+	Place Tucked(const Man& Of, const Place& At, double& Facing);
 	/** The two poses he is between and the second's share, for the bank (Body::At). */
 	void Shown(const Man& Of, int& OutA, int& OutB, float& OutShare);
 
@@ -337,6 +344,12 @@ namespace ShipCrew
 
 		double Roll();
 		void Do(Man& M, Move What, double From = 0.0);
+		/** Down on bent knees with his arms over his head; where he has no room for it, on his feet, or as he sits. */
+		void Ducks(Man& M, double From = 0.0);
+		/** Where he has room to duck, if he is at his post. */
+		void Shelters(Man& M) const;
+		/** His post, where he stands at it now. */
+		const Post* StandsAt(const Man& M) const;
 		void Fall(Man& M);
 		void Leave(Man& M);
 		/** Her plates on that side at X and Z: how far out of her middle, and which way out they face. False: not known there. */

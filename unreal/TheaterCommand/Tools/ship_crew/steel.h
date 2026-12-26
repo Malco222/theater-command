@@ -6,15 +6,21 @@
 #include "Battle/ShipFineCore.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
 namespace ShipCrewSteel
 {
 	using ShipCrew::Place;
+	using Piece = std::array<Place, 3>; // a triangle of plating
+	inline Place Less(const Place& A, const Place& B) { return { A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
+	inline Place Cross(const Place& A, const Place& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
+	inline double Dot(const Place& A, const Place& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 
 	struct Steel
 	{
@@ -110,6 +116,45 @@ namespace ShipCrewSteel
 			}
 			return false;
 		}
+		/** Whether nothing of hers but a wire or a thin bar stands between two men, at the height of a man's knees, his belt and
+		 * his chest. */
+		bool Open(const Place& A, const Place& B) const
+		{
+			const double Far = std::hypot(B.X - A.X, B.Y - A.Y);
+			if (Far < 1e-6) return true;
+			const Place Way { (B.X - A.X) / Far, (B.Y - A.Y) / Far, 0.0 };
+			int Shut = 0;
+			for (const double Up : { 0.45, 0.75, 1.05 }) Shut += Hit({ A.X, A.Y, A.Z + Up }, Way, Far, 0) < Far ? 1 : 0;
+			return Shut < 2;
+		}
+		/** Adds what of her comes nearer than Far to a man with his soles at P, between Low and High over them, in his own frame: x
+		 * ahead of him, y to his right, z over his soles. Without, Only: the gun mount whose steel does not count, or alone
+		 * does; 0 none. */
+		void By(const Place& P, double Facing, double Far, double Low, double High, int Without, int Only, std::vector<Piece>& Out) const
+		{
+			std::set<int> Taken;
+			const double C = std::cos(Facing), S = std::sin(Facing);
+			for (int X = Of(P.X - Far); X <= Of(P.X + Far); ++X)
+			{
+				for (int Y = Of(P.Y - Far); Y <= Of(P.Y + Far); ++Y)
+				{
+					const auto Found = Squares.find({ X, Y });
+					if (Found == Squares.end()) continue;
+					for (const int K : Found->second)
+					{
+						const Tri& T = All[static_cast<size_t>(K)];
+						if ((Without != 0 && T.Of == Without) || (Only != 0 && T.Of != Only)) continue;
+						const Place A = Less(T.A, P);
+						Piece Own { A, Place { A.X + T.U.X, A.Y + T.U.Y, A.Z + T.U.Z }, Place { A.X + T.V.X, A.Y + T.V.Y, A.Z + T.V.Z } };
+						if (std::max({ Own[0].Z, Own[1].Z, Own[2].Z }) < Low || std::min({ Own[0].Z, Own[1].Z, Own[2].Z }) > High) continue;
+						for (Place& Q : Own) Q = { Q.X * C + Q.Y * S, Q.Y * C - Q.X * S, Q.Z };
+						if (std::max({ Own[0].X, Own[1].X, Own[2].X }) < -Far || std::min({ Own[0].X, Own[1].X, Own[2].X }) > Far) continue;
+						if (std::max({ Own[0].Y, Own[1].Y, Own[2].Y }) < -Far || std::min({ Own[0].Y, Own[1].Y, Own[2].Y }) > Far) continue;
+						if (Taken.insert(K).second) Out.push_back(Own);
+					}
+				}
+			}
+		}
 
 	private:
 		struct Tri
@@ -120,9 +165,6 @@ namespace ShipCrewSteel
 		std::vector<Tri> All;
 		std::map<std::pair<int, int>, std::vector<int>> Squares; // by square metres of her plan
 		static int Of(double X) { return static_cast<int>(std::floor(X)); }
-		static Place Less(const Place& A, const Place& B) { return { A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
-		static Place Cross(const Place& A, const Place& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
-		static double Dot(const Place& A, const Place& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 
 		/** How far aside of P a triangle comes between 0.45 and 1.25 m over it; a great way where it does not reach there. */
 		static double Aside(const Tri& T, const Place& P)
