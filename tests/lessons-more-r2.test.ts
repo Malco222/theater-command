@@ -49,7 +49,11 @@ describe('the four notes after the ten', () => {
     const g = game(), all = () => true;
     const book = (done: string[]) => readNotebook({ on: true, done });
     expect(currentMore(g, book(TEN), all)).toBeNull();
-    expect(currentMore(g, book([...TEN.slice(1), CLOSING.id]), all)).toBeNull();
+    // (With one of the ten still open they wait for their months alone: lessons-newcomer-r2.test.ts.)
+    g.turn -= 1;
+    expect(currentMore(g, book(TEN.slice(1)), all)).toBeNull();
+    g.turn += 1;
+    expect(currentMore(g, book(TEN.slice(1)), all)?.id).toBe('goals');
     const b = book([...TEN, CLOSING.id]);
     expect(currentMore(g, b, all)?.id).toBe('goals');
     expect(currentMore(g, b, (due) => due === 'town')).toBeNull(); // (its months have not gone by)
