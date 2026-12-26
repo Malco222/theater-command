@@ -50,10 +50,10 @@ close
 end-month
 # 009: the second ends the month with no strike planned. July 1943, and the month's card says who flew it: among your
 # staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no strike
-# for them this month", and the card leads with the strike itself, stamped HIT: "The 4th Fleet is struck from the air again",
-# with the line "One cruiser and 2 destroyers of the 4th Fleet are sunk." and the figures "235 aircraft flew", "6 lost"
-# and "0 of theirs shot down". (Until 25 December a British landing at Zamboanga led this card and the strike was an
-# entry below it; with the island rows on in the ship list the strike leads.)
+# for them this month", and in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea."
+# with "3 ships sunk". The card leads with a British landing at Zamboanga, stamped WON. (Which story leads has moved
+# with the ship list: the landing until 25 December, the strike while only the island rows were on, and the landing
+# again since "Grounded aircraft burn less" is on with them, 26 December.)
 end-month		does
 # 010: Esc: the map. The 4th Fleet is still off Wake Island, so the list again shows, in amber, YOUR CARRIERS CAN
 # STRIKE A FLEET
@@ -81,15 +81,17 @@ end-month
 # 017: the second ends the month. August 1943, and no line of your staff says the admirals flew the Pacific Carrier
 # Fleet's aircraft: the strike was his own
 end-month		does
-# 018: Esc: the map. No row of the list speaks of the carriers now: only the enemy's shipping is in their reach, and
-# that has no row (his admirals fly it as the month ends, and say so)
+# 018: Esc: the map. No row of the list speaks of the carriers now: no enemy fleet is in their reach, and shipping
+# has no row (with "Grounded aircraft burn less" on, his admirals would not fly at the shipping in the Marshalls this
+# month either: Japan's fighters there are stood down, and a strike that meets none weighs under the admirals' bar)
 close
 
 # ---- August 1943: he holds them back ----
 # 019: the strike wing's own page, PACIFIC CARRIER FLEET STRIKE WING, headed "368 bombers aboard the Pacific Carrier
 # Fleet". Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in
 # place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in
-# harbour." with the button GIVE THIS ORDER
+# harbour. Stood down it burns a quarter of its oil, and it is not counted over a battle." with the button GIVE THIS
+# ORDER
 open-page	group:113
 # 020: the order given. The note says: "Pacific Carrier Fleet strike wing has its new orders." The page is read
 # again: "Rest and refit" is now marked ITS ORDERS NOW, and the line under the headline ends "Resting and refitting."
