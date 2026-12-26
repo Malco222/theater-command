@@ -5,6 +5,8 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { attacksNow, type GoodAttack } from '../src/campaign/goodattacks';
+import { looking } from '../src/campaign/look';
 import { frontNow } from '../src/campaign/openground';
 import { quietRowClass } from '../src/campaign/quiet';
 import { armyRound, holdArmy } from '../src/campaign/round';
@@ -139,6 +141,23 @@ describe('a front that has stood still for months', () => {
     const small = { ...ways[0], great: undefined } as Way, great = { ...ways[0], nat: 'SOV', great: 113 } as Way;
     expect(stillRow(g, 3, [small, great])!.tip).not.toContain('Soviet Union');
     expect(stillRow(g, 3, [great])!.tip).toContain("through the Soviet Union. It is at peace with you and lies beside your enemy's ground. It is a great power, with 113 divisions in the field. At war with it, ");
+  }, 60000);
+
+  // (Speed, 26 December 2026: each neighbour is asked about by itself, on a copy of the war, and the rest of a long front was
+  // read each time. An army that could go either way still chooses as it does on the whole list.)
+  it('reads of one country what the whole list says of it', () => {
+    const save = (name: string): Game => loadGame(readFileSync(new URL(`../unreal/TheaterCommand/Tools/map_feel/${name}.save.json`, import.meta.url), 'utf8') as string)!;
+    let rows = 0, spared = 0;
+    for (const g of [save('feel4-ger-dec1941'), save('feel7-ger-sep1940'), save('feel3-sov-dec1941')]) {
+      const whole = attacksNow(g), of = (l: GoodAttack[], nat: string): GoodAttack[] => l.filter((x) => g.regions[x.at].ctrl === nat);
+      for (const nat of g.nations[g.human!].atWar) {
+        const some = looking(g, () => attacksNow(g, undefined, nat));
+        expect(of(some, nat)).toEqual(of(whole, nat));
+        rows += of(some, nat).length; spared += whole.length - some.length;
+      }
+    }
+    expect(rows).toBeGreaterThan(8);
+    expect(spared).toBeGreaterThan(0);
   }, 60000);
 
   it('is told once, and again after half a year while nothing has changed', () => {

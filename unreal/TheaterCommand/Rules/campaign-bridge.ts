@@ -7882,8 +7882,9 @@ function knownHolders(s: Game, id: number, seen: Uint8Array): Corps[] | null {
 /**
  * What declaring war on a country would mean, in the words the question is asked in: where it stands, who its
  * friends are, and what follows from saying yes. Nothing is changed. With a region, the army in hand is on its way there.
+ * `short`: without the lines read from the declaration made on a copy (dryWar).
  */
-function warPlan(on: string, target = -1) {
+function warPlan(on: string, target = -1, short = false) {
   const s = game();
   const f = previewDeclare(s, on);
   const n = s.nations[on];
@@ -7914,7 +7915,7 @@ function warPlan(on: string, target = -1) {
   // with it already and follows it the same day, and whom he then stands beside: read from the declaration made on
   // a copy. (Only those bound to it today are named: what a mother country may do stays the odds below.)
   {
-    const dry = dryWar(s, [on]);
+    const dry = short ? null : dryWar(s, [on]);
     const follow = dry ? dry.enemies.filter((x) => !word.includes(x) && !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
     if (follow.length) lines.push(`${upFirst(listOf(follow.map((x) => theName(s, x))))} ${follow.length === 1 ? 'stands' : 'stand'} with ${theName(s, on)} already and ${follow.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(follow.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
     // (Those bound to it, or to a country that comes to its help, that follow with the month's end: read by the same terms.)
@@ -14029,7 +14030,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
 let waysKept: { s: Game; mark: string; list: Way[] } | null = null;
 function waysNow(s: Game): Way[] {
   const mark = `${s.turn}|${s.nations[s.human!].atWar.join()}`;
-  if (waysKept?.s !== s || waysKept.mark !== mark) waysKept = { s, mark, list: waysRound(s, (on) => warWith(s, on)) };
+  if (waysKept?.s !== s || waysKept.mark !== mark) waysKept = { s, mark, list: waysRound(s, (on, of) => warWith(s, on, of)) };
   return waysKept.list;
 }
 /** His own best attack once the front has stood still for STILL.from months (moves-around.ts boldest). */
@@ -14043,10 +14044,10 @@ function boldNow(s: Game): ReturnType<typeof boldest> {
   if (boldKept?.s !== s || boldKept.mark !== mark) boldKept = { s, mark, best: boldest(s) };
   return boldKept.best;
 }
-const warWith = (s: Game, on: string): Game | null => { const f = previewDeclare(s, on); return f ? ifAtWar(s, s.human!, on, f) : null; };
-/** What the question of that war says first of its price: who comes to the country's help, whose side it joins and with how many, and how the neutral world takes it. */
+const warWith = (s: Game, on: string, of: Game): Game | null => { const f = previewDeclare(s, on); return f ? ifAtWar(of, s.human!, on, f) : null; };
+/** What the question of that war says first of its price: who comes to the country's help, whose side it joins and with how many, and how the neutral world takes it. (Neither is read from the declaration made on a copy, which takes a moment for each country: warPlan `short`.) */
 function warPrice(on: string): string[] {
-  const lines = warPlan(on).lines, joins = lines.findIndex((x) => / (joins|are at war with you from today)/.test(x));
+  const lines = warPlan(on, -1, true).lines, joins = lines.findIndex((x) => / (joins|are at war with you from today)/.test(x));
   return [lines.slice(0, joins + 1).join(' '), lines.find((x) => x.startsWith('Its friends turn')) ?? ''].filter(Boolean);
 }
 
@@ -14061,7 +14062,7 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   // (Release 2, wayover.ts: the crossing his staff would take to an enemy his army cannot march to, before the shores.)
   // (The landings his southern army was gathered for, moves-plan.ts, before both.)
   const plan = planHalf(s, up), way = wayHalf(s, up), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to), way.beaches, plan.beaches);
-  const around = aroundHalf(s, up, todoStood.still ?? 0, (on) => warWith(s, on), warPrice);
+  const around = aroundHalf(s, up, todoStood.still ?? 0, (on, of) => warWith(s, on, of), warPrice);
   // (The corps that hunger takes this month or next, and the way back to supplies.)
   const hungry = fedHalf(s, up);
   // (The sieges that never bite, and who can close the ring.)

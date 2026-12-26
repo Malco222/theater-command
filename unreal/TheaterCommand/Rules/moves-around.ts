@@ -30,6 +30,7 @@ import { greatPower } from '../../../src/campaign/arsenal';
 import { atWar, fieldArmy, theName } from '../../../src/campaign/game';
 import { SURE, attacksNow, type GoodAttack } from '../../../src/campaign/goodattacks';
 import { frontNow } from '../../../src/campaign/openground';
+import { looking } from '../../../src/campaign/look';
 import { truceBars } from '../../../src/campaign/parley';
 import { armyRound, unheld } from '../../../src/campaign/round';
 import { declarable } from '../../../src/campaign/turn';
@@ -64,20 +65,21 @@ export function boldest(s: Game): GoodAttack | null {
 export const stillTold = (months: number, last: number, ways: () => { length: number }): boolean =>
   months >= STILL.from && (!last || months >= last + STILL.again) && ways().length > 0;
 
-/** `ifWar`: the war as it would stand with that country in it (the bridge's ifAtWar), or null where it cannot be declared. The small countries first, then the best chance. */
-export function waysRound(s: Game, ifWar: (on: string) => Game | null): Way[] {
+/** `ifWar`: the war `of` as it would stand with that country in it (the bridge's ifAtWar), or null where it cannot be declared. The small countries first, then the best chance. */
+export function waysRound(s: Game, ifWar: (on: string, of: Game) => Game | null): Way[] {
   const me = s.human;
   if (!me) return [];
   const mine = new Set(s.corps.filter((c) => !c.dead && c.nat === me && c.kind !== 'fort').map((c) => c.reg)), out: Way[] = [];
   // What his front stands before today: the enemies it faces, and the ground of theirs it needs no way round to.
-  const before = new Set<number>(), faced = new Set<string>();
-  for (const a of armyRound(unheld(s))) if (a.front) for (const j of s.regions[a.reg].nb) if (atWar(s, me, s.regions[j].ctrl)) { before.add(j); faced.add(s.regions[j].ctrl); }
+  const before = new Set<number>(), faced = new Set<string>(), today = unheld(s);
+  for (const a of armyRound(today)) if (a.front) for (const j of s.regions[a.reg].nb) if (atWar(s, me, s.regions[j].ctrl)) { before.add(j); faced.add(s.regions[j].ctrl); }
   for (const nat of declarable(s)) {
     if (truceBars(s, me, nat)) continue; // (his word holds him)
     const own = s.regions.filter((r) => r.ctrl === nat);
     if (!own.some((r) => r.nb.some((j) => mine.has(j))) || !own.some((r) => r.nb.some((j) => faced.has(s.regions[j].ctrl) && !before.has(j)))) continue;
-    const war = ifWar(nat);
-    const best = war && attacksNow(unheld(war)).find((x) => x.what === 'attack' && x.sure && s.regions[x.at].ctrl === nat);
+    const war = ifWar(nat, today), free = war && unheld(war);
+    // (One look at that war, as the page has one at his own: look.ts.)
+    const best = free && looking(free, () => attacksNow(free, undefined, nat)).find((x) => x.what === 'attack' && x.sure && s.regions[x.at].ctrl === nat);
     if (!best) continue;
     // (By land from the place it takes, over that country's own ground: the Dutch in Guiana are beside France, those in Brabant are not.)
     const over = new Set([best.at]), beyond = new Set<number>();
@@ -92,7 +94,7 @@ const names = (s: Game, ids: number[], most = 3): string => listed([...ids.slice
 const monthsSaid = (n: number): string => `${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? n} months`;
 
 /** The section of the page: `months` the front has stood still, `price` the first things the question of war would tell of that country. */
-export function aroundHalf(s: Game, up: boolean, months: number, ifWar: (on: string) => Game | null, price: (on: string) => string[]): RoomPage['sections'] {
+export function aroundHalf(s: Game, up: boolean, months: number, ifWar: (on: string, of: Game) => Game | null, price: (on: string) => string[]): RoomPage['sections'] {
   if (!up || months < STILL.from) return [];
   const ways = waysRound(s, ifWar);
   if (!ways.length) return [];
