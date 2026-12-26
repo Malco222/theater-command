@@ -8496,7 +8496,11 @@ function gatherRows(s: Game): TodoRow[] {
     const press = G.at.length ? ` Click to see ${places[0]}.` : '';
     if (G.on !== me) {
       const ally = theName(s, G.on);
-      return { k: 'diplomacy', tone, t, tip: `${Name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
+      // (The Soviet Union by hand, 26 December 2026: "SPAIN MAY ATTACK NEXT MONTH", red and first for four months, over the
+      // German army coming for Rzhev, while Spain was after Britain.) The title says whose danger it is, and it is red only
+      // where that country has a frontier with him.
+      const near = s.regions.some((r) => r.ctrl === me && r.nb.some((j) => s.regions[j].ctrl === G.nat));
+      return { k: 'diplomacy', tone: near ? tone : 1, t: fit(`${NAME} MAY ATTACK YOUR ALLY`, 'AN ALLY OF YOURS MAY BE ATTACKED'), tip: `${Name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}${near ? '' : ' It has no frontier with you.'}` };
     }
     if (G.sea) {
       const lead = `${Name} is gathering ships and troops in its harbours${why}`;
@@ -8766,6 +8770,8 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   }];
 }
 
+/** So many corps about to lay down their arms stand before what else is due (the Soviet Union by hand, 26 December 2026: "A DIRECTIVE IS DUE NEXT MONTH" over 19 corps cut off on the Baltic). */
+const POCKET = 3;
 /** How many rows of the chief's list the 3D game draws (CampaignHUD.cpp, MakeToDo and UpdateFold). */
 const TODO_SHOWN = 5;
 
@@ -9620,7 +9626,7 @@ function todoRows(s: Game): TodoRow[] {
     if (n) {
       const who = listNames(named.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`)), back = humanUp(s) && !onEve(s) ? fedPlan(s) : [];
       out.push({
-        k: back.length ? 'page:moves' : `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
+        k: back.length ? 'page:moves' : `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, ...(n >= POCKET ? { first: true as const } : {}), t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
         // (The Pacific playtest, 24 December 2026.) The month is named, as the landing card now names it: "this month"
         // a month after a card that said "about two months" read as a month taken away, when both count the same
         // month-ends (game.ts monthsUnfed). And the way out is the map's own: by sea where the corps' ground ends at
@@ -9672,7 +9678,7 @@ function todoRows(s: Game): TodoRow[] {
     // (Bombers over a town are no word of an army coming for it.)
     const warned = pictureGoalWarned(s).map((x) => x.region), named = (rows: TodoRow[]): number[] => rows.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1]));
     const row = arrivedRow(s, new Set([...warned, ...named(out)]), new Set([...warned, ...named(out.filter((r) => !/^BOMBERS /.test(r.t)))]));
-    if (row) out.push(row);
+    if (row) { if (row.first) out.unshift(row); else out.push(row); } // (his capital before the corps cut off, POCKET)
   } catch { /* the list stands without the row */ }
   // (Release 2, frontier.ts) An army beside his ground that his frontier posts have warned him of, though nobody can say what it is for.
   try { out.push(...borderRows(s, out)); } catch { /* rules without the posts */ }
