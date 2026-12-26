@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9aec0a46c 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of dc624ec97 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -61345,7 +61345,7 @@
     deeds.length = had;
     if (!was) delete g2.goodname;
     const what = d.kind === "truceBroke" ? `You signed a peace with ${who2}, and the world will remember that you broke it.` : d.kind === "turned" ? `${called(g2, on2, true)} was your ally. The world does not forget that.` : `You have no quarrel with ${who2}, and its friends will remember it longest.`;
-    return `Your name: ${what}${turned.length ? ` ${turned.length > 3 ? `${turned.slice(0, 3).join(", ")} and ${turned.length - 3} more` : list2(turned)} would see you as an enemy.` : ""}`;
+    return `Your name: ${what}${turned.length ? ` ${turned.length > 4 ? `${turned.slice(0, 3).join(", ")} and ${turned.length - 3} more` : list2(turned)} would see you as an enemy.` : ""}`;
   }
   var list2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   function trucesNow(g2) {
@@ -87249,7 +87249,7 @@
   }
   function askOf(g2, nat, need, sure3 = false) {
     const out = [], me = g2.human, wants6 = wantsOfYou(g2, nat);
-    const goods = sure3 ? wants6.find((x) => x.kind === "goods") : void 0;
+    const goods = sure3 ? wants6.find((x) => x.kind === "goods") ?? wantsOfYou(g2, nat, true).find((x) => x.kind === "goods") : void 0;
     if (goods) return goods;
     for (const x of wants6) out.push({ x, v: offerWorth(g2, nat, x) + (x.kind === "strike" ? 1.5 : 0) });
     for (const T3 of threatsTo(g2, nat).slice(0, 3)) {
@@ -87557,7 +87557,7 @@
       return [...best].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, most).map((x) => x[0]);
     }
     if (kind === "hold") {
-      return g2.regions.filter((r) => r.ctrl === nat && r.nb.some((j) => foesWith(g2, nat).includes(fieldCtrl(g2, g2.regions[j])))).map((r) => ({ r, v: worthTo(g2, nat, r) + r.nb.filter((j) => g2.regions[j].units.some((u) => atWar(g2, me, u.nat))).length })).sort((a, b) => b.v - a.v || a.r.id - b.r.id).slice(0, most).map((x) => x.r.id);
+      return g2.regions.filter((r) => r.ctrl === nat && allied(g2, nat, fieldCtrl(g2, r)) && r.nb.some((j) => foesWith(g2, nat).includes(fieldCtrl(g2, g2.regions[j])))).map((r) => ({ r, v: worthTo(g2, nat, r) + r.nb.filter((j) => g2.regions[j].units.some((u) => atWar(g2, me, u.nat))).length })).sort((a, b) => b.v - a.v || a.r.id - b.r.id).slice(0, most).map((x) => x.r.id);
     }
     if (kind === "lend") {
       const seen2 = /* @__PURE__ */ new Map();
@@ -87773,6 +87773,7 @@
     const b = storesNow(g2, nat)[good];
     return Math.max(0, Math.min(b.stock, b.net + Math.max(0, b.stock - 3 * needOf2(g2, nat, good)) / 6));
   }
+  var usesGood = (g2, nat, good) => good === "pp" || keepsStores(g2, nat);
   var ROUND2 = [40, 30, 20, 15, 10, 8, 5, 4, 3, 2, 1];
   function amounts(g2, nat, good) {
     const most = canSend2(g2, nat, good), nice = (x) => ROUND2.find((n) => n <= x + 1e-6) ?? 0;
@@ -87919,7 +87920,7 @@
   function askedTroops(g2, nat, x, out, running) {
     const R3 = readingOf(g2, nat), S6 = M2.stand, r = g2.regions[x.at], n = x.n ?? 1, where3 = at(g2, r.id), lend = x.kind === "lend";
     if (!allied(g2, nat, fieldCtrl(g2, r))) {
-      out.stop = `The enemy holds ${where3}.`;
+      out.stop = allied(g2, nat, r.ctrl) ? `The enemy has closed in on ${where3}. No more troops can get in.` : `The enemy holds ${where3}.`;
       return;
     }
     const c = couldStand2(g2, nat, r.id), most = mostAt(g2, nat, r.id, lend ? "lend" : "hold");
@@ -87939,11 +87940,15 @@
       out.stop = "No road and no sea lane is open between us.";
       return;
     }
+    if (!usesGood(g2, me, good)) {
+      out.stop = `Your country keeps no stocks of ${good === "oil" ? "oil" : "supplies"}, so mine would be of no use to you. Ask me for money.`;
+      return;
+    }
     if (amt > most + 1e-6) {
       out.stop = most >= 1 ? `I can spare ${goodsWords(good, most)} a month at the most.` : `I have no ${good === "pp" ? "money" : good === "oil" ? "oil" : "supplies"} to spare.`;
       return;
     }
-    out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M2.goods.least + amt / Math.max(1, good === "pp" ? payOf(g2, nat) : needOf2(g2, nat, good) + 1) * (x.months ?? M2.goods.months) * M2.goods.give / 3, say: "I need my own stores for my own war." });
+    out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M2.goods.least + amt / Math.max(1, good === "pp" ? payOf(g2, nat) : needOf2(g2, nat, good) + 1) * (x.months ?? M2.goods.months) * M2.goods.give / 3, say: `I need my own ${good === "pp" ? "money" : good === "oil" ? "oil" : "supplies"} for my own war.` });
   }
   var offerWorth = (g2, nat, x, asks2 = []) => offered(g2, nat, x, asks2).v;
   var leavingIn = (g2) => nameOn(g2) && g2.human !== null ? g2.goodname?.notice?.due ?? null : null;
@@ -88917,7 +88922,7 @@
   }
   var some3 = (g2, xs, cap28 = false) => {
     const ns = xs.map((x, k) => called(g2, x, cap28 && k === 0));
-    return ns.length > 3 ? `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more` : list2(ns);
+    return ns.length > 4 ? `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more` : list2(ns);
   };
   var broughtIn = (g2, ally, e) => g2.goodname?.brought?.[`${ally}:${e}`] !== void 0;
   function peaceName(g2, e) {
@@ -130201,8 +130206,8 @@
   var btn = (label2, act2, tip = "", ok4 = true, on2 = false) => ({ label: label2, act: act2, ok: ok4, tip, ...on2 ? { on: on2 } : {} });
   var pct15 = (x) => `${Math.round(x * 100)}%`;
   var some4 = (g2, xs, n, start2 = false, more = "more") => {
-    const by2 = [...xs].sort((a, b) => (g2.nations[b].armyPeak ?? 0) - (g2.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names8 = by2.slice(0, n).map((x, k) => nm(g2, x, start2 && k === 0));
-    return by2.length > n ? `${names8.join(", ")} and ${by2.length - n} ${more}` : listed19(names8);
+    const by2 = [...xs].sort((a, b) => (g2.nations[b].armyPeak ?? 0) - (g2.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names8 = by2.slice(0, by2.length === n + 1 ? n + 1 : n).map((x, k) => nm(g2, x, start2 && k === 0));
+    return by2.length > n + 1 ? `${names8.join(", ")} and ${by2.length - n} ${more}` : listed19(names8);
   };
   var DEEDS = "deeds";
   var TABS = [
@@ -130477,13 +130482,15 @@
   ];
   var asksOf2 = (g2) => {
     const land2 = landingsOn(g2) || alliesOf(g2).some((n) => shoresFor(g2, n, 1).length), war = joinersOf(g2).length > 0;
-    return ASKS.filter((a) => a.id === "land" ? land2 : a.id === "war" ? war : true);
+    const money12 = g2.human !== null && !usesGood(g2, g2.human, "sup");
+    return ASKS.filter((a) => a.id === "land" ? land2 : a.id === "war" ? war : true).map((a) => a.id === "goods" && money12 ? { ...a, label: "Send money", tip: "It sends you money for three months." } : a);
   };
   function writeTo(g2, most = 99) {
     const near4 = alliesOf(g2), aside2 = joinersOf(g2).filter((n) => !near4.includes(n));
     return [...near4.slice(0, Math.max(0, most - Math.min(2, aside2.length))), ...aside2].slice(0, most);
   }
   var GOODS2 = [{ good: "pp", label: "Money" }, { good: "oil", label: "Oil" }, { good: "sup", label: "Supplies" }];
+  var spares = (g2, nat, good) => usesGood(g2, g2.human, good) && amounts(g2, nat, good).length > 0;
   var ups = (worth11) => worth11 >= 1.8 ? 3 : worth11 >= 0.9 ? 2 : 1;
   var btn2 = (label2, act2, tip = "", ok4 = true, on2 = false, up4 = 0) => ({ label: label2, act: act2, ok: ok4, tip, ...on2 ? { on: on2 } : {}, ...up4 ? { up: up4 } : {} });
   var code = (x) => [x.kind, x.at ?? -1, x.good ?? "", x.amt ?? 0, x.next ?? 0].join(",");
@@ -130753,7 +130760,7 @@
       if (!F2.includes(D4.foe)) D4.foe = F2[0] ?? "";
     }
     if (D4.ask === "goods") {
-      if (!amounts(g2, D4.nat, D4.good).length) D4.good = GOODS2.find((x) => amounts(g2, D4.nat, x.good).length)?.good ?? D4.good;
+      if (!spares(g2, D4.nat, D4.good)) D4.good = GOODS2.find((x) => spares(g2, D4.nat, x.good))?.good ?? D4.good;
       const A3 = amounts(g2, D4.nat, D4.good);
       if (A3.length && !A3.includes(D4.amt)) D4.amt = A3[Math.floor((A3.length - 1) / 2)];
     }
@@ -130771,7 +130778,7 @@
     if (!alliesOf(g2).includes(D4.nat)) return `${nm2(g2, D4.nat, true)} is at war with none of your enemies. Ask it into the war first.`;
     if (ask === "busy") return busyFoes(g2, D4.nat).length ? null : `No army of ${nm2(g2, D4.nat)} stands against an enemy of yours on a front of its own.`;
     if (ask === "land") return landFoes(g2, D4.nat).length || shoresFor(g2, D4.nat, 1).length ? null : `${nm2(g2, D4.nat, true)} has no landing force that could sail against an enemy of yours.`;
-    if (ask === "goods") return GOODS2.some((x) => amounts(g2, D4.nat, x.good).length) ? null : `${nm2(g2, D4.nat, true)} has nothing to spare.`;
+    if (ask === "goods") return GOODS2.some((x) => spares(g2, D4.nat, x.good)) ? null : GOODS2.some((x) => amounts(g2, D4.nat, x.good).length) ? `${nm2(g2, D4.nat, true)} has only oil or supplies to spare, and your country keeps no stocks of them.` : `${nm2(g2, D4.nat, true)} has nothing to spare.`;
     return placesFor(g2, D4.nat, ask, 1).length ? null : ask === "strike" ? `No enemy place lies within reach of an army of ${nm2(g2, D4.nat)}.` : `No army of ${nm2(g2, D4.nat)} stands near a front of yours.`;
   }
   function shoreTip(g2, nat, id) {
@@ -130817,8 +130824,8 @@
     } else if (D4.ask === "goods") {
       v.whereHead = "WHAT";
       v.where = GOODS2.map((x2) => {
-        const some6 = amounts(g2, nat, x2.good).length > 0;
-        return btn2(x2.label, `table:good:${x2.good}`, some6 ? "" : `${nm2(g2, nat, true)} has none to spare.`, some6, x2.good === D4.good);
+        const some6 = amounts(g2, nat, x2.good).length > 0, use = usesGood(g2, g2.human, x2.good);
+        return btn2(x2.label, `table:good:${x2.good}`, !use ? `Your country keeps no stocks of ${x2.label.toLowerCase()}: it would be of no use to you.` : some6 ? "" : `${nm2(g2, nat, true)} has none to spare.`, some6 && use, x2.good === D4.good);
       });
       v.much = amounts(g2, nat, D4.good).map((n) => btn2(goodsWords(D4.good, n), `table:amt:${n}`, `A month, for ${MEETING.goods.months} months.`, true, n === D4.amt));
     } else {
