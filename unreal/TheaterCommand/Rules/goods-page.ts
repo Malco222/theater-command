@@ -4,7 +4,7 @@
 // his, what it pays and whom it angers, with a button for each; and the row on the chief's list that opens it. The
 // choice is the one the trade card at his capital gives (bargains.ts chooseBuyer), by the same order.
 
-import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, titleOf, yours, type BargainRow } from '../../../src/campaign/bargains';
+import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, titleOf, yourGoods, yours, type BargainRow } from '../../../src/campaign/bargains';
 import { theName } from '../../../src/campaign/game';
 import { angers, saleCosts, staffSells } from '../../../src/campaign/staffsells';
 import { TRADE, type TradeCtx } from '../../../src/campaign/trade';
@@ -90,12 +90,13 @@ export const theirsWords = (g: Game, rows: BargainRow[]): string => `Your minist
 export function bidsRow(g: Game): { k: string; t: string; tip: string; tone?: number; chore?: 1; sort: 'unsold' | 'waits' | 'runs' } | null {
   const all = bidsFor(g);
   if (!all.length) return null;
-  const one = `BIDS WAIT FOR ${yours(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].comes, 0), unsold = all.some((x) => !x.runs);
+  // (Romania, January 1943: "BIDS WAIT FOR 2 OF YOUR GOODS", and both were shares of its oil.)
+  const kinds = new Set(all.map((x) => yourGoods(x.row))), one = `BIDS WAIT FOR ${yourGoods(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].comes, 0), unsold = all.some((x) => !x.runs);
   // (Where his ministers answer the bids for him, staffsells.ts, the row tells him so and is no alarm.)
   const theirs = all.filter((x) => staffSells(g, x.row)), desk = theirs.length === all.length;
   const top = all.length === 1 ? `the best is ${theName(g.nations[all[0].bids[0].nat])}'s, ${money(best)} a month` : `the best of them come to ${money(best)} a month together`;
   return {
-    k: 'page:goods', t: all.length > 1 ? `BIDS WAIT FOR ${all.length} OF YOUR GOODS` : one.length <= 34 ? one : 'BIDS WAIT FOR YOUR GOODS',
+    k: 'page:goods', t: kinds.size > 1 ? `BIDS WAIT FOR ${kinds.size} OF YOUR GOODS` : one.length <= 34 ? one : 'BIDS WAIT FOR YOUR GOODS',
     tip: `Countries at war bid for ${listed(all.map((x) => yours(x.row)))}: ${top}. ${unsold ? 'Nothing is sold until you choose' : 'The contract that runs now is ending'}. ${desk ? `${theirsWords(g, theirs.map((x) => x.row))} ` : ''}Open YOUR GOODS FOR SALE to choose a buyer with one press, or to sell to nobody this year.`,
     ...(unsold && !desk ? { tone: 1 } : { chore: 1 as const }), sort: desk ? 'runs' : bidsSort(all),
   };

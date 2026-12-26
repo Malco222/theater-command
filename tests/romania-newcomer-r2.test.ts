@@ -29,6 +29,7 @@ import { frontNow } from '../src/campaign/openground';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { seatKeepers, seatLeftOpen } from '../src/campaign/seat';
 import type { Corps, Game } from '../src/campaign/types';
+import { bidsRow } from '../unreal/TheaterCommand/Rules/goods-page';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -109,6 +110,8 @@ describe('oil sold in two contracts', () => {
     const said = g.headlines.filter((h) => h.warn === 'Bids are waiting');
     expect(said.length).toBe(1);
     expect(said[0].text).toMatch(/for your Romanian oil, and .+ for the second share of your Romanian oil\. Nothing is sold until you choose a buyer, or nobody, for each\./);
+    // (And the list counts goods, not shares: "bids wait for 2 of your goods".)
+    expect(bidsRow(g)?.t).toBe('BIDS WAIT FOR YOUR ROMANIAN OIL');
   });
 });
 
