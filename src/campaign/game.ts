@@ -2398,6 +2398,25 @@ function splitWeights(cs: Corps[], split: Record<number, number> | undefined): n
 }
 
 
+/** The most of a corps a battle fought on the field can kill (somebody always walks back), and the share of its size under which it is struck off. */
+const FIELD_ALL = 0.98, NOBODY = 0.05;
+
+/**
+ * After a battle fought on the field: a corps with nearly nobody left is no corps, and leaves the map with its men. A
+ * side that carried the day (`kept`) keeps its last corps on the ground, however few they are. The men who went with them.
+ */
+function fallenOnField(g: Game, cs: Corps[], us: ReportUnit[], kept: boolean, by: string, at: number): number {
+  let left = cs.filter((c) => !c.dead && men(c) > 0).length, went = 0;
+  cs.forEach((c, i) => {
+    if (c.dead || c.kind === 'fort' || c.str >= NOBODY * (c.full ?? 1) || (kept && left <= 1)) return;
+    const last = men(c);
+    us[i].lost += last; us[i].fate = 'destroyed'; went += last; left--;
+    storyFallen(g, c, 'destroyed', by, at);
+    removeCorps(g, c);
+  });
+  return went;
+}
+
 /** Works out both sides' strength for an attack. Auto-resolve and the odds preview share it. */
 export function assess(g: Game, attackers: Corps[], target: Region, opts: AttackOpts = {}): Assessment {
   ensureSupply(g);
@@ -3789,9 +3808,14 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     : opts.field.broke === 'att' && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att)
       : attOut !== null && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att, attOut)
       : fieldScale(attackers, attackers.map((c, i) => Math.min(0.6, attFrac * attW[i] * tollFor(a.faced?.toll, c) * cmdLoss(g, c))), opts.field.att, opts.field.whole, R < 1.2 ? own.att : 1);
+  // (The land battles' playtest of 26 December 2026, ODD3-3: 7,291 of 7,500 men fell at Tungkun and the campaign booked
+  // 4,500; a corps lost to the last man came back with four men in ten.) The most a day may cost a corps is what the
+  // staff's own reckoning is held to. Where the field cost it more than that, the dead are the field's: its card and the
+  // campaign's agree, and a corps with nearly nobody left is struck off (fallenOnField, below).
+  const fellThere = (c: Corps, most: number): number => { const f = opts.field?.corps[c.id] ?? 0; return f > most ? Math.min(FIELD_ALL, f) : 0; };
   attackers.forEach((c, i) => {
     const before = men(c), had = c.str;
-    c.str *= 1 - Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c));
+    c.str *= 1 - Math.max(fellThere(c, 0.6), Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c)));
     // (Release 2, fieldhospitals.ts, behind its switch) Of what the fight took, the wounded who can come back.
     woundedBook(g, c, had - c.str);
     c.org = clamp(c.org - (0.1 + 0.08 / RL) * cmdSteady(g, c) * nerve(c) * met, 0, 1);
@@ -3819,7 +3843,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   defenders.forEach((c, i) => {
     const before = men(c), had = c.str;
     // (The grand campaign: a light blow costs the defence in proportion to its weight. Everywhere else the weight is 1.)
-    c.str *= 1 - Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready)) * a.weight;
+    c.str *= 1 - Math.max(fellThere(c, 0.8), Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready)) * a.weight);
     woundedBook(g, c, had - c.str);
     c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g, c) * nerve(c) * a.weight * met, 0, 1);
     c.xp = Math.min(1, c.xp + 0.04 * met);
@@ -3991,6 +4015,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
       defU.push({ name: `Town guard of ${townName(target)}`, nat: target.ctrl, kind: 'inf', divs: inField ? Math.max(0.1, Math.round(watch * 10) / 10) : Math.round(watch * 10) / 10, men: watchMen, lost, fate: '', guard: true });
     }
   }
+  if (opts.field) { attLost += fallenOnField(g, attackers, attU, win, defNat, target.id); if (!win) defLost += fallenOnField(g, defenders, defU, true, attNat, target.id); }
   // Battles are numbered through the whole war, so a saved game carries the count on.
   g.flags.battles = Math.max(g.flags.battles ?? 0, g.reports.length) + 1;
   const rep: BattleReport = {
