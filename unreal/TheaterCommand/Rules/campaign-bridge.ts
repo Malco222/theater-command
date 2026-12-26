@@ -339,6 +339,7 @@ import { WISH_MONTH, addWish, askedNames, dropWish, manyOf, noteLate, saidName, 
 import { wishBook, wishCard, wishHere, wishOrders, wishWaits } from './wish-page';
 import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceOrders, setCount, swapUnit } from './force-page';
+import { leagueCards, warBefore, warComesCard } from './war-comes';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -5940,6 +5941,7 @@ function endMonth() {
   aimsWon = []; // (release 2, aims.ts: the aims won from here on are this month's to tell)
   const held00 = s.human ? [] : s.regions.map((r) => r.ctrl);
   const asked0 = new Set(annexQuestions(s).map((q) => q.id)); // (release 2, annexasks.ts: the questions already put to him)
+  const war0 = warBefore(s, me0); // (release 2, war-comes.ts: whom he is at war with, and who stands in his League)
   if (!s.human) {
     // Nobody at the controls (the player's country has fallen): one whole month of the war, every nation on the computer.
     const month = s.turn;
@@ -6109,6 +6111,13 @@ function endMonth() {
       more: 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.',
       kicker: `Your next aim \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
     });
+  }
+  // (Release 2, war-comes.ts; the second night of whole campaigns, 26 December 2026.) Another country went to war with him
+  // this month, or joined his League: a card each, the war's first.
+  if (me0 && s.human === me0 && !fallen) {
+    announce.unshift(...leagueCards(s, me0, war0, month0));
+    const comes = warComesCard(s, me0, war0, s.headlines.slice(h0), month0);
+    if (comes) announce.unshift(comes);
   }
   // (Release 2, wish.ts) A unit he asked for is here.
   if (me0 && s.human === me0 && !fallen) {
