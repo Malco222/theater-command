@@ -39,6 +39,9 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   of bright knobs along a ruled line. `sea.column.foot_goes` (`battle-fx-sea-splashes.json`, 0.85) is how much of the foot is gone by then.
 - The material: `M_SeaFilm`'s texture `Fling` (`Tools/build_content.py`, `build_sea_film`): **made again with TC_REBUILD=M_SeaFilm**. An older one
   says in the log "no sheet of flung water in this material" and the columns stand as before.
+- Where it meets a ship: spray is as deep as it is wide, so it fades over up to 22 m before a ship's side (`TouchWaterShare`, `TouchWaterMost` in
+  `sea_touch`), less the more the eye looks down on it. Over 6 m, as smoke and fire do, a near miss seen along the deck was cut by the plates at an
+  upright line and hid the men at the rail whole. **Made again with TC_REBUILD=M_SeaFilm**; an older one cuts it as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
 - A column a few metres off a ship: its picture turns to the eye, so to an eye that looks along her half of it stood inside her, cut by her
   plates at a ruled line. `SeaDeluge::Beside` says off which side it stands and how far; `FHeavyWeather::Beside` tells the kit right before the
