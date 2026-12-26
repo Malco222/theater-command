@@ -13,9 +13,9 @@ const map = campaign('CampaignMapActor.cpp');
 const paint = at('Tools', 'build_content.py');
 
 describe('the switch', () => {
-  it('is off, in the game by itself and on the ship list, which names it, until he has picked it', () => {
+  it('is off in the game by itself, and on by his pick on the ship list, which names it', () => {
     expect(sea).toMatch(/TEXT\("tc\.Map\.TrueSea"\), 0,/);
-    expect(at('Source', 'TheaterCommand', 'Release2Ship.cpp')).toMatch(/\{ TEXT\("truesea"\), EKind::Variable, TEXT\("Map: a sea like the real one"\), TEXT\("(?:[^"\\]|\\.)+"\), TEXT\("tc\.Map\.TrueSea"\), false, /);
+    expect(at('Source', 'TheaterCommand', 'Release2Ship.cpp')).toMatch(/\{ TEXT\("truesea"\), EKind::Variable, TEXT\("Map: a sea like the real one"\), TEXT\("(?:[^"\\]|\\.)+"\), TEXT\("tc\.Map\.TrueSea"\), true, TEXT\("[^"]*ON by Brian's pick of 25 December 2026/);
   });
 
   it('can be tried for one launch, on or off', () => {

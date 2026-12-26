@@ -3293,13 +3293,17 @@ void ACampaignMapActor::LoadMaterials()
 			{
 				WakeInk->SetVectorParameterValue(TEXT("Foam"), TrueSea::WakeFoam);
 				WakeInk->SetVectorParameterValue(TEXT("Band"), TrueSea::WakeBand);
-				WakeInk->SetScalarParameterValue(TEXT("Centre"), TrueSea::WakeCentre);
-				WakeInk->SetScalarParameterValue(TEXT("Contrast"), TrueSea::WakeContrast);
-				WakeInk->SetScalarParameterValue(TEXT("Sharp"), TrueSea::WakeSharp);
+				if (AArmyPiece::ShipsRide())
+				{
+					// (tc.Map.ShipRide: the foam goes into holes from her stern on, and LayWake breaks the water at her bows)
+					WakeInk->SetScalarParameterValue(TEXT("Centre"), TrueSea::WakeCentre);
+					WakeInk->SetScalarParameterValue(TEXT("Contrast"), TrueSea::WakeContrast);
+					WakeInk->SetScalarParameterValue(TEXT("Sharp"), TrueSea::WakeSharp);
+				}
 			}
 		}
 	}
-	FMiniatureMesh::bWindSea = bTrueSea; // (and the wakes of the fleets made from here on are laid for it)
+	FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide(); // (and the wakes of the fleets made from here on are laid for it)
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of

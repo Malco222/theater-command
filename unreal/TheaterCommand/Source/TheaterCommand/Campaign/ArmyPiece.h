@@ -95,6 +95,8 @@ public:
 	 * or -TheaterArmyWeight on the command line. The map asks, for the dust a set-down raises.
 	 */
 	static bool CarriedWithWeight();
+	/** (Release 2, tc.Map.ShipRide, or -TheaterShipRide on the command line.) Whether a fleet's ships heel and ride. The map asks, for the water they break on the sea of tc.Map.TrueSea. */
+	static bool ShipsRide();
 	/** Whether snow lies where it stands (see SetOnSnow). */
 	bool IsOnSnow() const { return bOnSnow; }
 	/**
@@ -517,6 +519,13 @@ private:
 	FVector2D BentBows = FVector2D(0.0, 1.0);
 	void BendWake(double Ran, const FVector2D& Bows, double Progress);
 	void StraightenWake();
+	// Come to rest off a course of her own, the wake she came in on stays where it lies and breaks up, while the one she
+	// lies with grows out from her: both as they were built, and the seconds since she stopped (less than nothing: none
+	// is left on the water). LingerWake goes on with it, and is false once it is gone.
+	TArray<FVector> WakeAtRest;
+	TArray<FColor> WakeInks[2];
+	double WakeLingers = -1.0, WakeGoneShown = -1.0;
+	bool LingerWake(double Seconds);
 	/**
 	 * (Release 2, a fleet under way, second part.) Each ship of a fleet in a small mesh of her own, about her own middle
 	 * on the water, so that she can heel in her turn and ride the swell while her wake stays flat in the body. Empty

@@ -16,7 +16,7 @@ look-at	Bergen middle
 select-unit	Home Fleet
 # 007: a second after the order: she gathers way, dark smoke pours from the funnels and lies down astern, the old smoke still pale
 order-sea	Norwegian Sea	does
-# 008: come to rest in the Norwegian Sea: her wake straight behind her, the smoke thin and pale again
+# 008: come to rest in the Norwegian Sea: one short wake straight behind her, the smoke thin and pale again
 look-at	Trondheim far
 # 009: the water between Crete and Derna
 look-at	Derna middle

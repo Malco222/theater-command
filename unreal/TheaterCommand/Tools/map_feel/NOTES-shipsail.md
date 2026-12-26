@@ -5,11 +5,10 @@ Not for the update of Saturday 26 December. They were built in November and neve
 
 No content step of their own, no new material, no rules bundle.
 
-- `shipway`: a fleet that is sent somewhere gathers way, turns in a curve no tighter than a ship can, and lays her wake along the water she has crossed. Before, she slid along straight lines with a straight wake pinned to her stern. A voyage takes about twice as long to watch (2.8 to 6.5 seconds for 1.4 to 3.6).
-- `shipride`: each of her ships leans in the turn and rises and dips in the swell, while the eye is near (`tc.Map.ShipRideReach`, 3,000).
+- `shipway`: a fleet that is sent somewhere gathers way, turns in a curve no tighter than a ship can, and lays her wake along the water she has crossed; come to rest, that foam stays where it lies and is gone in two and a half seconds, while the shorter wake she lies with grows out from her. Before, she slid along straight lines with a straight wake pinned to her stern. A voyage takes about twice as long to watch (2.8 to 6.5 seconds for 1.4 to 3.6).
+- `shipride`: each of her ships leans in the turn and rises and dips in the swell, while the eye is near (`tc.Map.ShipRideReach`, 3,000). On the sea of the row `truesea` (on by Brian's pick) every ship also breaks water at her bows and along her
+  side, and the foam astern has holes the sea shows through: three numbers of `M_Wake` that the map sets at its start, and the wake's own shape. The material itself is unchanged, and without `shipride`, or on the old sea, all wakes are as they were.
 - `shipsmoke`: smoke from her funnels, dark as she works up to speed, thin and pale as she lies still. With `truesmoke` on (as it comes) it is painted billows like the towns'; without, the soft grey plume of November.
-
-And one change that belongs to the row `truesea`, which this look is meant to be seen with: on that sea every ship breaks water at her bows and along her side, and the foam astern has holes the sea shows through (three numbers of `M_Wake`, set by the map while that sea is on; the material itself is unchanged). With `truesea` off all wakes are as they were.
 
 `-TheaterShipWay`, `-TheaterShipRide` and `-TheaterShipSmoke` put them on for one launch, whatever the rows say. Four launches, about 9 minutes, straight after each other:
 
@@ -24,10 +23,10 @@ If `truesea` has been turned down or taken off by then: the same four with `-The
 Beside the release 2 ship list, `-TheaterShots=<a folder for each>`, `-TheaterScreenSize=medium`, `-TheaterSpeedLog`, Brian's window (1441 by 878), charger in, screen lit and unlocked.
 
 ## They go off when
-1. `shipway`: in 007 or 011 the fleet stands on land, sails backwards or sideways, or her wake lies beside her instead of behind her; in 008 or 012 she is not where she was sent, or her wake has a kink at the stern.
+1. `shipway`: in 007 or 011 the fleet stands on land, sails backwards or sideways, or her wake lies beside her instead of behind her; in 008 or 012 she is not where she was sent, or two wakes still lie behind her.
 2. `shipride`: in 004 a ship stands clear of the water, lies under it, or leans while she lies still; or she has no shadow while the ships of launch 2 have one.
 3. `shipsmoke`: in 004, 007 or 011 the smoke is grey discs or squares, starts beside the funnels, blows against the flags, or hides the ship under it so that her class cannot be told.
-4. In 004 (launches 1 and 2, the row `truesea`) the foam at the bows is a white blot broader than the ship, or the wake is a solid white stripe.
+4. `shipride`: in 004 the foam at the bows is a white blot broader than the ship, or the wake is a solid white stripe.
 5. The mean of launches 1 and 4 over 013 to 015 is more than 2 frames a second under the mean of 2 and 3, or any falls under 45. Then take `shipride` out first and fly 4 again: it gives every ship near the eye a model of her own to move.
 Any one of the three can stay without the others.
 

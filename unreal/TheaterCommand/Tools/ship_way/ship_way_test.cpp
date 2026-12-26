@@ -601,7 +601,7 @@ namespace
 		}
 		Check(bLonger && bRising, "her time: at least a quarter longer than she took before, and longer for a longer way");
 		Check(Seconds(0.0) >= 2.8 && Seconds(1.0e6) <= 6.5, "her time: from under three seconds to six and a half");
-		Check(Straighten(0.86) == 0.0 && Straighten(1.0) == 1.0 && Straighten(0.5) == 0.0, "her wake: straightened astern only as she comes to rest");
+		Check(Lingered(0.0) == 0.0 && Lingered(Lingers) == 1.0 && Lingered(Lingers * 0.1) < 0.05 && Near(Lingered(Lingers * 0.5), 0.5, 1.0e-9), "her wake: come to rest, the one she came in on goes slowly at first and is gone in its time");
 	}
 
 	/** Where a point of the wake lies on the table, from where it is in her frame. */
@@ -622,16 +622,16 @@ namespace
 			for (const FSpot& At : { FSpot{ 0.0, -10.0 }, FSpot{ 3.5, -44.0 }, FSpot{ -6.0, -89.9 }, FSpot{ 2.0, 5.0 } })
 			{
 				double X = 0.0, Y = 0.0;
-				Trail(Astern, North, 1.0, 0.0, 0.0, At.X, At.Y, X, Y);
+				Trail(Astern, North, 1.0, 0.0, At.X, At.Y, X, Y);
 				bSame = bSame && Near(X, At.X, 1.0e-9) && Near(Y, At.Y, 1.0e-9);
-				Trail(Astern, North, 2.0, 0.0, 0.0, At.X * 0.5, At.Y * 0.5, X, Y);
+				Trail(Astern, North, 2.0, 0.0, At.X * 0.5, At.Y * 0.5, X, Y);
 				bSame = bSame && Near(X, At.X * 0.5, 1.0e-9) && Near(Y, At.Y * 0.5, 1.0e-9);
 			}
 			Check(bSame, "her wake: on a straight course it lies straight astern, at any size of piece");
 			// (before she has run its length, the rest of it lies astern of where she lay)
 			LookAstern(Points.data(), Heads.data(), Marks.data(), 2, 5.0, 90.0, 48, Astern);
 			double X = 0.0, Y = 0.0;
-			Trail(Astern, North, 1.0, 0.0, 0.0, 0.0, -30.0, X, Y);
+			Trail(Astern, North, 1.0, 0.0, 0.0, -30.0, X, Y);
 			Check(Near(X, 0.0, 1.0e-9) && Near(Y, -30.0, 1.0e-9), "her wake: just under way, it still lies astern of where she lay");
 		}
 		// On a circle: the wake lies round the circle, not along her keel.
@@ -657,40 +657,38 @@ namespace
 			for (double Back = 2.0; Back < 44.0; Back += 3.0)
 			{
 				double X = 0.0, Y = 0.0;
-				Trail(Astern, Head, 1.0, 0.0, 0.0, 0.0, -Back, X, Y);
+				Trail(Astern, Head, 1.0, 0.0, 0.0, -Back, X, Y);
 				bRound = bRound && Near(Size(OnTable(Now, Head, 1.0, X, Y)), Radius, 0.05);
-				Trail(Astern, Head, 1.0, 0.0, 0.0, 3.0, -Back, X, Y);
+				Trail(Astern, Head, 1.0, 0.0, 3.0, -Back, X, Y);
 				bAbeam = bAbeam && Near(std::fabs(Size(OnTable(Now, Head, 1.0, X, Y)) - Radius), 3.0, 0.05);
 			}
 			Check(bRound, "her wake: on a circle it lies round the circle she has sailed");
 			Check(bAbeam, "her wake: and a point abeam of her keel stays as far abeam of her course");
 			Check(!Near(Size(OnTable(Now, Head, 1.0, 0.0, -30.0)), Radius, 5.0), "her wake: (straight astern it would lie well off the circle)");
 			double X = 0.0, Y = 0.0;
-			Trail(Astern, Head, 1.0, 1.0, 0.0, 1.5, -30.0, X, Y);
-			Check(Near(X, 1.5, 1.0e-12) && Near(Y, -30.0, 1.0e-12), "her wake: come to rest, it lies straight astern again");
-			double HalfX = 0.0, HalfY = 0.0, BentX = 0.0, BentY = 0.0;
-			Trail(Astern, Head, 1.0, 0.0, 0.0, 1.5, -30.0, BentX, BentY);
-			Trail(Astern, Head, 1.0, 0.5, 0.0, 1.5, -30.0, HalfX, HalfY);
-			Check(Near(HalfX, (BentX + 1.5) * 0.5, 1.0e-12) && Near(HalfY, (BentY - 30.0) * 0.5, 1.0e-12), "her wake: and half way to rest, half way back");
-			Trail(Astern, Head, 1.0, 0.0, 0.0, 2.0, 6.0, X, Y);
+			Trail(Astern, Head, 1.0, 0.0, 2.0, 6.0, X, Y);
 			Check(Near(X, 2.0, 1.0e-12) && Near(Y, 6.0, 1.0e-12), "her wake: what is forward of her middle is hers and stays");
 			// A piece is a formation that turns as one: her sterns, eight units astern of her middle, swing wide of the
-			// circle her middle sails, and the wake lies where they swung (a wider circle), joined to them.
-			const double Stiff = 8.0, Wide = std::sqrt(Radius * Radius + Stiff * Stiff);
-			bool bStern = true, bHers = true;
-			for (double Back = 0.5; Back < 30.0; Back += 2.5)
+			// circle her middle sails, and the wake lies where they swung (a wider circle), joined to them: straight astern
+			// of them at first, and coming away from that line little by little.
+			const double Stiff = 8.0, Wide = std::sqrt(Radius * Radius + Stiff * Stiff), Comes = WakeComesAway * Stiff;
+			bool bStern = true, bHers = true, bBetween = true;
+			for (double Back = 0.5; Back < 40.0; Back += 2.5)
 			{
-				Trail(Astern, Head, 1.0, 0.0, Stiff, 0.0, -Stiff - Back, X, Y);
-				bStern = bStern && Near(Size(OnTable(Now, Head, 1.0, X, Y)), Wide, 0.05);
-				Trail(Astern, Head, 1.0, 0.0, Stiff, 1.5, -Stiff + Back * 0.25, X, Y);
+				Trail(Astern, Head, 1.0, Stiff, 0.0, -Stiff - Back, X, Y);
+				const double Off = Size(OnTable(Now, Head, 1.0, X, Y));
+				bStern = bStern && (Back < Comes || Near(Off, Wide, 0.05));
+				bBetween = bBetween && (Back >= Comes || (Off > Wide - 0.05 && Off < Size(OnTable(Now, Head, 1.0, 0.0, -Stiff - Back)) + 0.05));
+				Trail(Astern, Head, 1.0, Stiff, 1.5, -Stiff + Back * 0.25, X, Y);
 				bHers = bHers && Near(X, 1.5, 1.0e-12) && Near(Y, -Stiff + Back * 0.25, 1.0e-12);
 			}
 			Check(bStern, "her wake: it lies round the wider circle her sterns have swung");
+			Check(bBetween, "her wake: and nearer her between that circle and straight astern of her");
 			Check(bHers, "her wake: and from her sterns forward she is herself, and stays");
-			Trail(Astern, Head, 1.0, 0.0, Stiff, 1.5, -Stiff - 1.0e-9, X, Y);
+			Trail(Astern, Head, 1.0, Stiff, 1.5, -Stiff - 1.0e-9, X, Y);
 			Check(Near(X, 1.5, 1.0e-6) && Near(Y, -Stiff, 1.0e-6), "her wake: it joins her sterns with no step");
 			// (and at half the piece's size: the same water, in her own smaller units)
-			Trail(Astern, Head, 2.0, 0.0, Stiff * 0.5, 0.0, (-Stiff - 12.0) * 0.5, X, Y);
+			Trail(Astern, Head, 2.0, Stiff * 0.5, 0.0, (-Stiff - Comes - 2.0) * 0.5, X, Y);
 			Check(Near(Size(OnTable(Now, Head, 2.0, X, Y)), Wide, 0.05), "her wake: the same at any size of piece");
 		}
 		// A turn made where she lay (no room for her circle): the wake before the start lies astern of how she lay.
@@ -700,7 +698,7 @@ namespace
 			FAstern Astern;
 			LookAstern(Points.data(), Heads.data(), Marks.data(), 3, 5.0, 60.0, 61, Astern);
 			double X = 0.0, Y = 0.0;
-			Trail(Astern, North, 1.0, 0.0, 0.0, 0.0, -30.0, X, Y);
+			Trail(Astern, North, 1.0, 0.0, 0.0, -30.0, X, Y);
 			const FSpot Lies = OnTable(FSpot{ 0.0, 5.0 }, North, 1.0, X, Y);
 			Check(Near(Lies.X, -25.0, 1.0e-6) && Near(Lies.Y, 0.0, 1.0e-6), "her wake: turned where she lay, the old wake stays astern of how she lay");
 		}
@@ -723,7 +721,7 @@ namespace
 				Angle = Next;
 			}
 			const int Count = static_cast<int>(Points.size());
-			// The sharpest corner of the wake's middle line, in degrees between one unit of it and the next.
+			// The sharpest corner of the wakes of three ships abreast, from their sterns on, in degrees between one unit of it and the next.
 			auto Sharpest = [&](double Ran, bool bEased, double& OutJoin, double& OutMoved)
 			{
 				FSpot Now, Head;
@@ -735,20 +733,24 @@ namespace
 				{
 					EaseHeads(Astern, 2.0 * Stiff);
 				}
-				std::vector<FSpot> Line;
 				double Most = 0.0;
-				for (double Back = 0.001; Back < 50.0; Back += 1.0)
+				OutJoin = 0.0;
+				for (const double Abeam : { 0.0, -8.0, 8.0 }) // (of the ship in the middle, and of those that sail on either side of her)
 				{
-					double X = 0.0, Y = 0.0;
-					Trail(Astern, Head, 1.0, 0.0, Stiff, 0.0, -Stiff - Back, X, Y);
-					Line.push_back(OnTable(Now, Head, 1.0, X, Y));
+					std::vector<FSpot> Line;
+					for (double Back = 0.001; Back < 50.0; Back += 1.0)
+					{
+						double X = 0.0, Y = 0.0;
+						Trail(Astern, Head, 1.0, Stiff, Abeam, -Stiff - Back, X, Y);
+						Line.push_back(OnTable(Now, Head, 1.0, X, Y));
+					}
+					for (size_t K = 2; K < Line.size(); ++K)
+					{
+						const FSpot A = Line[K - 1] - Line[K - 2], B = Line[K] - Line[K - 1];
+						Most = std::max(Most, std::fabs(std::atan2(Cross(A, B), Dot(A, B))) * 57.29578);
+					}
+					OutJoin = std::max(OutJoin, Size(Line.front() - OnTable(Now, Head, 1.0, Abeam, -Stiff)));
 				}
-				for (size_t K = 6; K < Line.size(); ++K) // (a third of her length off: right at her sterns it is her sterns that swing, under her own white water)
-				{
-					const FSpot A = Line[K - 1] - Line[K - 2], B = Line[K] - Line[K - 1];
-					Most = std::max(Most, std::fabs(std::atan2(Cross(A, B), Dot(A, B))) * 57.29578);
-				}
-				OutJoin = Size(Line.front() - (Now - Head * Stiff));
 				OutMoved = 0.0;
 				for (size_t K = 0; K < Astern.Head.size(); ++K)
 				{
@@ -765,8 +767,8 @@ namespace
 				FarthestMoved = std::max(FarthestMoved, Moved);
 			}
 			std::printf("     (her wake's sharpest corner over a turn: %.1f degrees in a unit, %.1f before; the wake moved %.2f units at most)\n", Worst, WorstBefore, FarthestMoved);
-			Check(WorstBefore > 25.0, "her wake: (as she swung it had a corner of more than 25 degrees)");
-			Check(Worst < 11.0, "her wake: put her helm over and take it off, and it bends without a corner");
+			Check(WorstBefore > 50.0, "her wake: (as she swung it had a corner of more than 50 degrees)");
+			Check(Worst < 18.0, "her wake: put her helm over and take it off, and it bends without a corner"); // (the ship inside the turn goes round a circle of five units, eleven degrees a unit)
 			Check(FarthestJoin < 0.02, "her wake: eased, it still leaves her at her sterns");
 			Check(FarthestMoved < 0.4 * Stiff, "her wake: eased, it lies within a fifth of her own length of where her sterns swung");
 			// (steady on a circle, and on a straight, nothing is moved)

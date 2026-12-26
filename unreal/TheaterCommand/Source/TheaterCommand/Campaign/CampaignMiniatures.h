@@ -312,7 +312,7 @@ struct FMiniatureMesh
 	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false, bool bShips = true);
 	/** (Speed, 25 December 2026: tc.Speed.KeepShips.) All that decides which ships Fleet shows and how they are built and painted: two fleets of which it says the same have the same ships to the point, however many they are of each class. */
 	static FString FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
-	/** (Release 2, tc.Map.TrueSea.) Wakes are laid for the dark sea with a wind on it: more broken water at the bows and along the hull. The map says so as it takes the sea's paint, before any fleet is made. */
+	/** (Release 2, tc.Map.TrueSea and tc.Map.ShipRide, both.) Wakes are laid for the dark sea with a wind on it: more broken water at the bows and along the hull. The map says so as it takes the sea's paint, before any fleet is made. */
 	static inline bool bWindSea = false;
 	/** One ship's wake laid on the water: the ribbon astern, the V from her bow and the curl at her stem. Reach is 1 on patrol and 1.5 on passage; the two rooms are how far the V may spread on each side (less than nothing: the open sea). */
 	static void LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus);

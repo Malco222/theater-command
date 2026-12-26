@@ -1413,6 +1413,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		}
 	}
 	// (a fleet at sea: its wake, foam lying on the water. Two of them, on patrol and on passage: the one that is not wanted is hidden.)
+	const double Lingered = WakeLingers; // (she came in a moment ago and the foam she came in on is still on the water: it stays there, below)
 	if (bWakeStands)
 	{
 		StraightenWake(); // (tc.Speed.KeepShips: as it was built)
@@ -1422,6 +1423,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		bHasWake = false;
 		WakeLaid.Reset();
 		bWakeBent = false; // (a new mesh: its wake is as it was built)
+		WakeLingers = -1.0;
 	}
 	if (bWakeToCome && WakeBody)
 	{
@@ -1435,6 +1437,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		// ships lie in echelon about her middle, the sternmost stern nine of the piece's units astern of it (the
 		// battleship's: FMiniatureMesh::Fleet): from there forward the piece turns as one.
 		WakeLaid = Model.Wake[1].Vertices;
+		WakeAtRest = Model.Wake[0].Vertices;
+		WakeInks[0] = Model.Wake[0].Colors;
+		WakeInks[1] = Model.Wake[1].Colors;
 		WakeStiff = 9.0 * U;
 		WakeReach = WakeStiff;
 		for (const FVector& Point : WakeLaid)
@@ -1447,6 +1452,13 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	{
 		WakeBody->SetMeshSectionVisible(1, !bMarching);
 		WakeBody->SetMeshSectionVisible(2, bMarching);
+	}
+	if (Lingered >= 0.0 && !bMarching)
+	{
+		WakeLingers = Lingered;
+		WakeGoneShown = -1.0;
+		BendWake(BentRan, BentBows, -1.0);
+		LingerWake(0.0);
 	}
 	if (Turf.Vertices.Num() > 0 && !bGlimpsed)
 	{
@@ -1592,6 +1604,10 @@ void AArmyPiece::SetSize(float Size)
 	{
 		SetActorScale3D(FVector(Size));
 		ApplyStandard();
+		if (WakeLingers >= 0.0)
+		{
+			BendWake(BentRan, BentBows, -1.0); // (the foam she came in on lies on the water, whatever size she is shown at)
+		}
 	}
 }
 
@@ -1777,6 +1793,10 @@ void AArmyPiece::Carry(const FVector& GroundPoint)
 		CutWalk(); // (release 2, tc.Map.TrueArmies: taken up while it was on the road: its troops are where they were sent)
 	}
 	bMarching = false;
+	if (WakeLingers >= 0.0)
+	{
+		StraightenWake(); // (a fleet taken up as she came to rest: the water does not come with her)
+	}
 	// (Release 2, armies with weight.) In the hand it sways as the hand moves it, so it is ticked there: Sway. Never a fleet.
 	const bool bSwaysInHand = What != 1 && CarriedWithWeight();
 	SetActorTickEnabled(bSwaysInHand || TroopWalk.IsValid());
@@ -1956,13 +1976,12 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 	static TheaterShipWay::FAstern Astern; // (the game's thread only)
 	TheaterShipWay::LookAstern(SailAt.GetData(), SailHead.GetData(), SailRan.GetData(), SailAt.Num(), Ran, FMath::Max((WakeReach - WakeStiff) * Scale, 1.0), 128, Astern);
 	TheaterShipWay::EaseHeads(Astern, 2.0 * WakeStiff * Scale); // (no corner in it where she puts her helm over: her own length to either side)
-	const double Settle = TheaterShipWay::Straighten(Progress);
 	const TheaterShipWay::FSpot Head{ Bows.X, Bows.Y };
 	WakeBent.SetNumUninitialized(WakeLaid.Num());
 	for (int32 K = 0; K < WakeLaid.Num(); ++K)
 	{
 		double X = 0.0, Y = 0.0;
-		TheaterShipWay::Trail(Astern, Head, Scale, Settle, WakeStiff, WakeLaid[K].X, WakeLaid[K].Y, X, Y);
+		TheaterShipWay::Trail(Astern, Head, Scale, WakeStiff, WakeLaid[K].X, WakeLaid[K].Y, X, Y);
 		WakeBent[K] = FVector(X, Y, WakeLaid[K].Z);
 	}
 	WakeBody->UpdateMeshSection(2, WakeBent, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
@@ -1971,12 +1990,58 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 
 void AArmyPiece::StraightenWake()
 {
-	if (bWakeBent && WakeBody && WakeLaid.Num() > 0)
+	const bool bLingered = WakeLingers >= 0.0;
+	if ((bWakeBent || bLingered) && WakeBody && WakeLaid.Num() > 0)
 	{
-		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), bLingered ? WakeInks[1] : TArray<FColor>(), TArray<FProcMeshTangent>());
+		if (bLingered)
+		{
+			WakeBody->UpdateMeshSection(1, WakeAtRest, TArray<FVector>(), TArray<FVector2D>(), WakeInks[0], TArray<FProcMeshTangent>());
+			WakeBody->SetMeshSectionVisible(1, true);
+			WakeBody->SetMeshSectionVisible(2, false);
+		}
 	}
 	bWakeBent = false;
 	BentProgress = -1.0;
+	WakeLingers = -1.0;
+	WakeGoneShown = -1.0;
+}
+
+bool AArmyPiece::LingerWake(double Seconds)
+{
+	if (WakeLingers < 0.0)
+	{
+		return false;
+	}
+	WakeLingers += Seconds;
+	const double Share = TheaterShipWay::Lingered(WakeLingers);
+	if (Share >= 1.0)
+	{
+		StraightenWake();
+		return false;
+	}
+	// (forty steps in all, whatever the frame rate, and the same step for a fleet whose model was made meanwhile)
+	const double Gone = FMath::FloorToDouble(Share * 40.0) / 40.0;
+	if (!bHasWake || !WakeBody || !bWakeBent || Gone == WakeGoneShown)
+	{
+		return true; // (a fleet that throws no wake, as one in harbour, only counts the time: she may be given one)
+	}
+	WakeGoneShown = Gone;
+	WakeBody->SetMeshSectionVisible(1, true);
+	WakeBody->SetMeshSectionVisible(2, true);
+	for (int32 Passage = 0; Passage < 2; ++Passage)
+	{
+		// (the old foam goes into holes as it thins, as foam does)
+		const double Left = Passage == 0 ? Gone : 1.0 - Gone, Whole = Passage == 0 ? 1.0 : 1.0 - 0.35 * Gone;
+		TArray<FColor> Inks = WakeInks[Passage];
+		for (FColor& Ink : Inks)
+		{
+			Ink.A = static_cast<uint8>(FMath::RoundToInt32(Ink.A * Left));
+			Ink.G = static_cast<uint8>(FMath::RoundToInt32(Ink.G * Whole));
+		}
+		WakeBody->UpdateMeshSection(1 + Passage, Passage == 0 ? WakeAtRest : WakeBent, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
+	}
+	return true;
 }
 
 void AArmyPiece::SetEye(double EyeDistance, bool bByFocus)
@@ -2188,7 +2253,8 @@ void AArmyPiece::Tick(float DeltaSeconds)
 		// only while it sways in the hand or rocks after a set-down.
 		const bool bRides = RideHulls(DeltaSeconds, 0.0, 0.0);
 		const bool bSways = Sway(DeltaSeconds);
-		if (!bRides && !bSways && !bOnFoot)
+		const bool bFoams = LingerWake(DeltaSeconds); // (and while the wake she came in on is still on the water)
+		if (!bRides && !bSways && !bOnFoot && !bFoams)
 		{
 			SetActorTickEnabled(false);
 		}
@@ -2356,18 +2422,30 @@ void AArmyPiece::Tick(float DeltaSeconds)
 			bSailing = false;
 			if (bHeaded)
 			{
-				TurnStandard(); // (she lies as she came in: her wake, straight again, trails back the way she came)
+				TurnStandard(); // (she lies as she came in: her wake trails back the way she came)
 			}
 			else
 			{
 				SetActorRotation(FRotator(0.0f, SailEndYaw, 0.0f));
 			}
 		}
-		StraightenWake();
-		if (bHasWake && WakeBody)
+		if (bCourse && BentProgress >= 0.0 && !bRemoveOnArrival)
 		{
-			WakeBody->SetMeshSectionVisible(1, true);
-			WakeBody->SetMeshSectionVisible(2, false);
+			// (off a course of her own: the foam she came in on stays where it lies, and goes while the other comes)
+			WakeLingers = 0.0;
+			WakeGoneShown = -1.0;
+			BentProgress = -1.0; // (she is on no course now)
+			LingerWake(0.0);
+			SetActorTickEnabled(true);
+		}
+		else
+		{
+			StraightenWake();
+			if (bHasWake && WakeBody)
+			{
+				WakeBody->SetMeshSectionVisible(1, true);
+				WakeBody->SetMeshSectionVisible(2, false);
+			}
 		}
 		if (bRemoveOnArrival)
 		{
@@ -2391,6 +2469,11 @@ void AArmyPiece::Tick(float DeltaSeconds)
 			SetActorLocation(Shown(HomeLocation()));
 		}
 	}
+}
+
+bool AArmyPiece::ShipsRide()
+{
+	return ShipRideWanted();
 }
 
 bool AArmyPiece::CarriedWithWeight()

@@ -3561,7 +3561,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 				}
 				const FVector At = Bow + Line * Out_;
 				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance);
-				// (on the sea of tc.Map.TrueSea three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
+				// (on the sea of tc.Map.TrueSea, with tc.Map.ShipRide, three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
 				const double Fat = Beam * (bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share);
 				// (a crest is brightest along its middle and fades to nothing at both ends and both sides)
 				static const double Along[5] = { -1.0, -0.45, 0.0, 0.45, 1.0 };
@@ -3593,7 +3593,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 	if (bWindSea)
 	{
 		// (Brian, 25 December 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding".) On
-		// the sea of tc.Map.TrueSea she breaks the water all along her side: thrown up and out from the stem to a third of her
+		// the sea of tc.Map.TrueSea, where her ships ride (tc.Map.ShipRide), she breaks the water all along her side: thrown up and out from the stem to a third of her
 		// length, then a wash of broken foam that hugs her to the stern, where the wake takes it up.
 		const int32 Stations = 26;
 		const double Fuller = Reach > 1.0 ? 1.0 : 0.7;

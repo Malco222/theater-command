@@ -451,10 +451,16 @@ namespace TheaterShipWay
 		return Time;
 	}
 
-	/** How far her wake has come back to lie straight astern of her, a share P of the way through her time: nought until the last seventh of it. */
-	inline double Straighten(double P)
+	/**
+	 * Come to rest, the wake she came in on stays on the water where it lies and breaks up, while the one she lies with
+	 * grows out from her: how much of the first is gone, and of the second is come, so many seconds after she stopped.
+	 * (Until 25 December 2026 her wake was brought back to lie straight astern in the last seventh of her time: a long
+	 * curve of foam that whipped straight in under half a second.)
+	 */
+	inline constexpr double Lingers = 2.4;
+	inline double Lingered(double Since)
 	{
-		const double X = Clamp((P - 0.86) / 0.14, 0.0, 1.0);
+		const double X = Clamp(Since / Lingers, 0.0, 1.0);
 		return X * X * (3.0 - 2.0 * X);
 	}
 
@@ -562,15 +568,19 @@ namespace TheaterShipWay
 	 * astern of her middle is hers and stays (her ships, and the water at their sterns: a piece is a formation, and
 	 * turns as one). One further astern is water left by the point of her that far abeam and Stiff astern, as she lay
 	 * when she was as far back along her course as it is astern of that: so on a turn, where her sterns swing wide of
-	 * her middle, the wake lies where they swung. Head is the way her bows point now. Settle brings it back toward
-	 * straight astern (1: where it was).
+	 * her middle, the wake lies where they swung. Head is the way her bows point now.
+	 *
+	 * Near her sterns it comes away from her smoothly: straight astern of her at first, and wholly along that water from
+	 * WakeComesAway times Stiff on. The ships inside a turn all but stand while the piece swings round, and the last of
+	 * their wake was a straight piece with a corner at its end, plain to see once she had come to rest.
 	 */
-	inline void Trail(const FAstern& Astern, FSpot Head, double Scale, double Settle, double Stiff, double LocalX, double LocalY, double& OutX, double& OutY)
+	inline constexpr double WakeComesAway = 3.0;
+	inline void Trail(const FAstern& Astern, FSpot Head, double Scale, double Stiff, double LocalX, double LocalY, double& OutX, double& OutY)
 	{
 		OutX = LocalX;
 		OutY = LocalY;
 		Stiff = Stiff > 0.0 ? Stiff : 0.0;
-		if (LocalY >= -Stiff || Scale <= 0.0 || Astern.At.size() < 2 || Settle >= 1.0)
+		if (LocalY >= -Stiff || Scale <= 0.0 || Astern.At.size() < 2)
 		{
 			return;
 		}
@@ -582,10 +592,9 @@ namespace TheaterShipWay
 		const FSpot Then = Unit(Astern.Head[K] + (Astern.Head[K + 1] - Astern.Head[K]) * F, Head);
 		// (her frame's +X, abeam, lies a quarter turn from her bows the other way from Left)
 		const FSpot Lies = There - Left(Then) * (LocalX * Scale) - Then * (Stiff * Scale) - Astern.At[0];
-		const double BentX = -Dot(Lies, Left(Head)) / Scale, BentY = Dot(Lies, Head) / Scale;
-		const double Keep = Clamp(Settle, 0.0, 1.0);
-		OutX = BentX + (LocalX - BentX) * Keep;
-		OutY = BentY + (LocalY - BentY) * Keep;
+		const double Off = Stiff > 0.0 ? Clamp((-LocalY - Stiff) / (WakeComesAway * Stiff), 0.0, 1.0) : 1.0, Away = Off * Off * (3.0 - 2.0 * Off);
+		OutX += (-Dot(Lies, Left(Head)) / Scale - OutX) * Away;
+		OutY += (Dot(Lies, Head) / Scale - OutY) * Away;
 	}
 
 	// ---- Her way, laid out in time.

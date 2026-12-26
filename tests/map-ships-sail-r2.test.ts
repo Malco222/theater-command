@@ -43,6 +43,24 @@ describe('the wake of a turn', () => {
     expect(eased).toBeGreaterThan(seen);
     expect(laid).toBeGreaterThan(eased);
   });
+
+  it('stays on the water where it lies as she comes to rest, and goes while the one she lies with comes', () => {
+    const came = piece.slice(piece.indexOf('if (Progress >= 1.0)'), piece.indexOf('bool AArmyPiece::CarriedWithWeight()'));
+    expect(came).toContain('if (bCourse && BentProgress >= 0.0 && !bRemoveOnArrival)');
+    expect(came.indexOf('WakeLingers = 0.0;')).toBeLessThan(came.indexOf('StraightenWake();'));
+    expect(piece).toContain('if (!bRides && !bSways && !bOnFoot && !bFoams)'); // (she is ticked until it is gone)
+    const back = piece.slice(piece.indexOf('void AArmyPiece::StraightenWake()'), piece.indexOf('bool AArmyPiece::LingerWake('));
+    // (sent on or taken up before it has gone: both wakes are again as they were built)
+    for (const kept of ['WakeInks[0]', 'WakeInks[1]', 'WakeAtRest', 'WakeLingers = -1.0;']) expect(back).toContain(kept);
+    // (made again or shown at another size before it has gone: it lies where it lay, and as much of it is left)
+    const made = piece.slice(piece.indexOf('void AArmyPiece::Rebuild('), piece.indexOf('void AArmyPiece::ApplyStandard()'));
+    expect(made).toMatch(/if \(Lingered >= 0\.0 && !bMarching\)\s*\{\s*WakeLingers = Lingered;\s*WakeGoneShown = -1\.0;\s*BendWake\(BentRan, BentBows, -1\.0\);\s*LingerWake\(0\.0\);/);
+    expect(made).toMatch(/SetActorScale3D\(FVector\(Size\)\);\s*ApplyStandard\(\);\s*if \(WakeLingers >= 0\.0\)\s*\{\s*BendWake\(BentRan, BentBows, -1\.0\);/);
+  });
+
+  it('leaves the sterns straight and bends away from there, so that the ships inside a turn have no corner behind them', () => {
+    expect(campaign('ShipWay.h')).toContain('inline constexpr double WakeComesAway = 3.0;'); // (Tools/ship_way/run.sh holds the sharpest corner under 18 degrees a unit)
+  });
 });
 
 describe('funnel smoke', () => {
@@ -66,12 +84,15 @@ describe('funnel smoke', () => {
 });
 
 describe('broken water at the bows', () => {
-  it('belongs to the new sea: the map says so as it takes that sea\'s paint, and every wake is as it was without it', () => {
+  it('needs the new sea and ships that ride: the map says so as it takes that sea\'s paint, and without both every wake is as it was', () => {
     expect(campaign('CampaignMiniatures.h')).toContain('static inline bool bWindSea = false;');
     expect(map.split('bWindSea')).toHaveLength(2);
-    const sea = map.indexOf('bTrueSea = true;'), said = map.indexOf('FMiniatureMesh::bWindSea = bTrueSea;');
+    const sea = map.indexOf('bTrueSea = true;'), said = map.indexOf('FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide();');
     expect(said).toBeGreaterThan(sea);
     expect(map.slice(sea, said)).not.toContain('SeaMaterial = ');
+    const asked = map.indexOf('if (AArmyPiece::ShipsRide())', sea);
+    expect(asked).toBeGreaterThan(sea);
+    for (const name of ['Centre', 'Contrast', 'Sharp']) expect(map.slice(asked, said)).toContain(`TrueSea::Wake${name}`);
     const wake = models.slice(models.indexOf('void FMiniatureMesh::LayWake('), models.indexOf('void FMiniatureMesh::AirFleet('));
     expect(wake).toContain('bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share');
     expect(wake).toContain('0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0');
