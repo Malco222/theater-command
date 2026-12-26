@@ -10,6 +10,8 @@ namespace ShipCrew
 		constexpr double Pi = 3.14159265358979, Gravity = 9.81;
 		/** How far back a crew is played on from (seconds), and in what steps. */
 		constexpr double Longest = 240.0, Slice = 0.2;
+		/** Whoever goes into the sea sitting, or on his feet, is out of sight with his seat or his soles so deep (metres). */
+		constexpr double SatUnder = 1.0, StoodUnder = 1.85;
 		/** So long after the gong everyone has been at his post for a while. */
 		constexpr double Settled = 50.0;
 		/** A man's height in the picture is reckoned from this (metres). */
@@ -34,6 +36,15 @@ namespace ShipCrew
 		{
 			const double L = std::hypot(W.X, W.Y);
 			return L > 1e-3 ? Place { W.X / L, W.Y / L, 0.0 } : Else;
+		}
+
+		/** A place on main turret House as she lies, with that turret at rest (MineOf's other way). */
+		Place AtRest(const Place& At, int House, const Lying& L)
+		{
+			if (House < 0 || static_cast<size_t>(House) >= L.Houses.size()) return At;
+			const ShipCrew::House& H = L.Houses[static_cast<size_t>(House)];
+			const double C = std::cos(H.Turn), S = std::sin(H.Turn), X = At.X - H.Pivot.X, Y = At.Y - H.Pivot.Y;
+			return { H.Pivot.X + X * C + Y * S, H.Pivot.Y + Y * C - X * S, At.Z };
 		}
 
 		/** How high the sea stands on her at a place of hers, in her own frame. */
@@ -416,6 +427,14 @@ namespace ShipCrew
 		L.Goes = { Her.How.Goes.X * 0.8 + Out.X * Speed, Her.How.Goes.Y * 0.8 + Out.Y * Speed, Rise };
 		L.Facing = std::atan2(Out.Y, Out.X) + 0.5 * (Own(Seed, 21) - 0.5);
 		L.Bearing = L.Facing + 0.9 * (Own(Seed, 22) - 0.5);
+		// (dressed as he was aboard)
+		for (const Man& M : Her.Men.Men())
+		{
+			if (M.Seed != Seed) continue;
+			L.For = M.For;
+			L.bCap = M.bCap;
+			break;
+		}
 		Water.push_back(L);
 	}
 
@@ -467,7 +486,10 @@ namespace ShipCrew
 				const Happening& H = Her.Told[Her.Played];
 				switch (H.What)
 				{
-				case Happening::Is::Strike: Her.Men.Strike(H.Along, H.Side, H.Hard); break;
+				case Happening::Is::Strike:
+					if (H.Roof >= 0) Her.Men.StrikeRoof(H.Roof, H.Foot, AtRest(H.Foot, H.Roof, Her.How), H.Hard);
+					else Her.Men.Strike(H.Along, H.Side, H.Hard);
+					break;
 				case Happening::Is::BlowUp: Her.Men.BlowUp(H.Along); break;
 				case Happening::Is::FiresOut: Her.Men.FiresOut(); break;
 				case Happening::Is::Stations: Her.Men.Call(); break;
@@ -523,12 +545,12 @@ namespace ShipCrew
 			}
 			while (Left > 1e-9)
 			{
-				const double Step = std::min(Left, L.Does == Move::Drop ? 0.05 : 0.25);
+				const double Step = std::min(Left, L.Does == Move::Drop || L.bGoes ? 0.05 : 0.25);
 				Left -= Step;
 				L.Since += Step;
 				L.DidSince += Step;
 				if (L.Over < 1.0) L.Over = std::min(1.0, L.Over + Step / 0.3);
-				L.Rights = std::max(0.0, L.Rights - Step / 0.45);
+				if (L.Does != Move::Slip) L.Rights = std::max(0.0, L.Rights - Step / 0.45);
 				auto Do = [&L](Move What)
 				{
 					L.Did = L.Does;
@@ -537,36 +559,50 @@ namespace ShipCrew
 					L.Since = 0.0;
 					L.Over = 0.0;
 				};
-				if (L.Does == Move::Drop)
+				if (L.bGoes)
+				{
+					// (the sea takes the way off him, and his own weight and clothes take him down till his head is under)
+					const double Kept = std::exp(-3.0 * Step);
+					L.Goes = { L.Goes.X * Kept, L.Goes.Y * Kept, -1.9 + (L.Goes.Z + 1.9) * Kept };
+					L.At = Plus(L.At, L.Goes, Step);
+					if (L.At.Z > L.SeaZ - (L.Does == Move::Slip ? SatUnder : StoodUnder)) continue;
+					if (L.bScenes || !bOwnWater)
+					{
+						L.Until = -1.0; // (the scene's own man comes up for him)
+						break;
+					}
+					L.bGoes = false;
+					L.bUnder = true;
+					L.Rights = 0.0;
+					Do(Move::Tread);
+					L.Over = 1.0;
+					L.Until = 60.0;
+				}
+				else if (L.Does == Move::Drop)
 				{
 					L.At = Plus(L.At, L.Goes, Step);
 					L.Goes.Z -= Gravity * Step;
 					if (L.At.Z > L.SeaZ) continue;
 					L.At.Z = L.SeaZ;
+					// (he goes under as he fell, or as he sat if he has only just come off her side. Until 26 December he stood
+					// upright on the sea's face for a moment, his hands at his chest, and sank from there: Move::Plunge)
+					const bool bSits = L.Rights > 0.55;
+					L.bGoes = true;
 					if (L.Scene >= 0)
 					{
 						const auto Hers = Ships.find(L.Scene);
 						if (Hers != Ships.end()) Hers->second.InSea.push_back({ L.Seed, L.At });
-						L.Until = -1.0;
-						break;
+						L.Scene = -1;
+						L.bScenes = true;
 					}
-					if (Left < 0.5 && ShowsSplash(L.At)) Splashes.push_back(L.At); // (not one the clock has jumped past)
-					Do(Move::Plunge);
-					L.Over = 0.6;
-				}
-				else if (L.Does == Move::Plunge)
-				{
-					// (the way he had on is soon off him)
-					L.At.X += L.Goes.X * 0.25 * Step;
-					L.At.Y += L.Goes.Y * 0.25 * Step;
-					if (L.Since < LongOf(Move::Plunge)) continue;
-					if (!bOwnWater)
+					else if (Left < 0.5 && ShowsSplash(L.At)) Splashes.push_back(L.At); // (not one the clock has jumped past)
+					if (bSits)
 					{
-						L.Until = -1.0;
-						break;
+						const double Sat = L.DidSince, Rose = L.Over;
+						Do(Move::Slip);
+						L.Since = Sat;
+						L.Over = 1.0 - Rose;
 					}
-					Do(Move::Swim);
-					L.Until = 12.0 + 30.0 * Own(L.Seed, 23);
 				}
 				else if (L.Does == Move::Swim)
 				{
@@ -581,6 +617,17 @@ namespace ShipCrew
 				else
 				{
 					L.Facing += 0.10 * std::sin(0.3 * L.Since + 6.0 * Own(L.Seed, 26)) * Step;
+					if (L.bUnder)
+					{
+						L.At.Z = L.SeaZ - SeaSailors::StillUnder(L.Since);
+						if (L.Since < 3.0) continue;
+						// (up and his breath back: away from her)
+						L.bUnder = false;
+						L.At.Z = L.SeaZ;
+						Do(Move::Swim);
+						L.Until = 12.0 + 30.0 * Own(L.Seed, 23);
+						continue;
+					}
 					if (L.Since > L.Until) L.At.Z -= 0.3 * Step;
 					if (L.Since > L.Until + 6.0)
 					{
@@ -860,7 +907,8 @@ namespace ShipCrew
 			}
 			S.Tall = L.Tall;
 			Shown(M, S.A, S.B, S.Share);
-			Put(Out, Count, L.Of, Job::Hand, L.Seed, true, false, S, L.bLast ? &L.Last : nullptr);
+			const bool bSwims = L.Does == Move::Swim || L.Does == Move::Tread; // (his helmet and coat are gone when he comes up)
+			Put(Out, Count, L.Of, bSwims ? Job::Hand : L.For, L.Seed, bSwims, !bSwims && L.bCap, S, L.bLast ? &L.Last : nullptr);
 			L.Last = S;
 			L.bLast = true;
 			++Out.InWater;

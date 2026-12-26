@@ -6753,9 +6753,14 @@ namespace TheaterFx
 		const double FlameShare = Of("flame_share", 0.55, 1.0), FlameFrom = Of("flame_from_m", 0.9, 60.0), Glow = Of("glow", 0.8, 4.0);
 		M.Next = std::max(M.Next, Now - 1.0); // (after a long pause only the last second is made up)
 		M.NextFlame = std::max(M.NextFlame, Now - 1.0);
-		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 500.0) / 700.0, 0.0, 2.0) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 400.0, 0.0, 3.0);
+		// (with the kit's room running out, what burns beside the eye keeps its smoke longest: most of a big battle's pieces hang
+		// over ships two miles off, and the wreck in the picture paid for them)
+		const double Held = static_cast<double>(Bits.size()), Away = (At - LastEye).Length(), Near = Clamp01((600.0 - Away) / 300.0);
+		const double Far = 1.0 + std::clamp((Away - 500.0) / 700.0, 0.0, 2.0) + std::clamp((Held - (1500.0 + 800.0 * Near)) / 400.0, 0.0, 3.0);
 		// (off a ship at speed the air pulls it out into a string of balls: her side drags it along the longer, and it comes closer)
 		const double Leaves = (Goes - Vec(Wind.X, Wind.Y, 0.0) * Blown).Length(), Rush = std::clamp(Leaves / 7.0, 1.0, 1.9);
+		// (beside the eye closer still while there is room: a small puff straight off a gun has not grown into the next yet)
+		const double Often = std::clamp(Leaves / 7.0, 1.0, Held < 2500.0 ? 1.9 + 1.3 * Near : 1.9);
 		// (how strongly it smokes: it comes on, comes in gusts, and burns down)
 		auto StrongAt = [&](double T)
 		{
@@ -6774,7 +6779,14 @@ namespace TheaterFx
 				}
 			}
 		}
-		auto PlaceAt = [&](double T) { return Was + (At - Was) * (Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0); };
+		// (a cut of the film from far off to right beside her found the smoke as it was laid for the far eye, a few big puffs with
+		// clear air between: the last seconds' are laid once more, as close as this eye wants them, from where she was then)
+		if (M.Thin > 1.5 * Far && Away < 700.0 && Held < 2500.0)
+		{
+			M.Next = std::min(M.Next, std::max(M.Born, Now - 0.8 * Lives));
+		}
+		M.Thin = Far;
+		auto PlaceAt = [&](double T) { return T < Since ? Was - Goes * (Since - T) : Was + (At - Was) * (Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0); };
 		for (; M.Next <= Now && M.Next < M.Ends;)
 		{
 			const double T = M.Next, Strong = StrongAt(T), Size = std::max(LeastM, Least * M.D.U(0.8, 1.15)) * (0.65 + 0.35 * Strong);
@@ -6782,7 +6794,7 @@ namespace TheaterFx
 			// (as wide as what comes out of it rolls up to once it is outside; under a low edge only what fits there)
 			const bool bUnder = !bUp && M.Is.Over > 0.0 && M.Is.Out > 1.0;
 			double Rolls = (0.5 * Billow * std::max(LeastM, std::sqrt(Wide * High)) + 0.4 * Spread * Rise) * (0.75 + 0.25 * Strong) * M.D.U(0.85, 1.2);
-			double Apart = Far * Every * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Rush);
+			double Apart = Far * Every * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Often);
 			if (bUnder)
 			{
 				Rolls = std::min(Rolls, std::max(0.75 * M.Is.Over, 0.5 * Size));
@@ -6878,27 +6890,45 @@ namespace TheaterFx
 			B.LeastPx = 2.0;
 			B.LeastKeep = 0.35;
 			B.OwnBeyond = Reach;
+			// (off a fast ship, more so against the wind, each stood a whole puff's width behind the last and some clear of it, a
+			// row of black balls: there each is drawn out along her smoke as far as it is short of half covering the next, and
+			// they come away from her as evenly. A ship that lay sinking in a fresh wind had the same row over each of her guns
+			// until 26 December, for the wind alone can take them off as fast)
 			double Even = 1.0;
+			const double Short = std::min(Apart * Leaves * (1.0 + 0.7 * Near) / std::max(B.RMid, 0.1), DrawnMost);
+			if (Short > 1.0)
+			{
+				Even = 1.0 / (Short * Short);
+				B.FilmDrawn = Short;
+				B.StretchBy = B.GrowBy * (1.0 - 0.55 * Near); // (beside the eye the young ones show, each clear of the next)
+				B.FilmAstern = Goes;
+				B.Turn *= 0.12;
+			}
 			if (Goes.Length() > 0.5)
 			{
 				B.bCarried = true;
 				B.Carry = Goes;
-				// (off a fast ship, more so against the wind, each stood a whole puff's width behind the last and some clear of it, a
-				// row of black balls: there each is drawn out along her smoke as far as it is short of half covering the next, and
-				// they come away from her as evenly)
-				const double Short = std::min(Apart * Leaves / std::max(B.RMid, 0.1), DrawnMost);
-				if (Short > 1.0)
-				{
-					Even = 1.0 / (Short * Short);
-					B.FilmDrawn = Short;
-					B.StretchBy = B.GrowBy;
-					B.FilmAstern = Goes;
-					B.Turn *= 0.12;
-				}
 				B.CarryFades = 0.9 * Rush * (1.0 + (M.D.U(0.7, 1.3) - 1.0) * Even);
 			}
 			Bits.push_back(B);
-			M.Next = T + Apart * (1.0 + (M.D.U(0.75, 1.25) - 1.0) * Even);
+			const double Gap = Apart * (1.0 + (M.D.U(0.75, 1.25) - 1.0) * Even);
+			// (and straight off the gun, where even so each stood clear of the next like a ball: short-lived ones between the two,
+			// gone when their neighbours have grown together)
+			const int Between = Near > 0.0 && Held < 2500.0 ? std::clamp(static_cast<int>(Gap * Leaves / (2.0 * B.R0)), 0, 2) : 0;
+			for (int K = 1; K <= Between; ++K)
+			{
+				Bit Fill = B;
+				Fill.Born = T + Gap * K / (Between + 1.0);
+				Fill.From = B.From + PlaceAt(Fill.Born) - PlaceAt(T) + Goes * std::max(0.0, Fill.Born - Now);
+				Fill.FilmSeat = Fill.From;
+				Fill.Life = std::min(B.Life, B.GrowBy + 0.9);
+				Fill.R1 = Fill.RMid;
+				Fill.Hold = 0.4;
+				Fill.FilmFlip = !B.FilmFlip;
+				Fill.FilmFrom = std::fmod(B.FilmFrom + 0.11 * FilmFrames * K, 2.0 * FilmFrames);
+				Bits.push_back(Fill);
+			}
+			M.Next = T + Gap;
 		}
 		// Flames that lick out of it while the fire behind it is strong, and the light of that fire in the opening.
 		for (; M.NextFlame <= Now && M.NextFlame < M.Ends;)

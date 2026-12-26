@@ -588,6 +588,20 @@ namespace ShipCrew
 			Sinks(S, Bones, Down);
 			for (size_t B = 0; B < S.Bones.size(); ++B) Bones[B].T[0] -= Back;
 		}
+		/** On his seat down a ship's side: his legs lie out along her plates before him, first the one knee and then the other coming up as
+		 * he feels for a hold with his heels. (His seat clip has him on a raft's tube, his shins hanging down from it: on her side
+		 * he sat on a chair that was not there.) */
+		void Slips(const LandMen::Soldier& S, Xform* Bones, float U)
+		{
+			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
+			for (const int Side : { 0, 1 })
+			{
+				const int Thigh = Leg(S, Side).Thigh;
+				const Vec3 Hip = Bones[Thigh].Point(S.Bones[static_cast<size_t>(Thigh)].Head);
+				const float Drawn = std::max(0.f, std::sin(Tau * U + (Side ? 0.5f * Tau : 0.f) + 0.6f)), Out = Side ? 1.f : -1.f;
+				ReachesBy(S, Bones, Side, { Hip.X + 0.80f - 0.27f * Drawn, Hip.Y + Out * (0.10f + 0.05f * Drawn), 0.09f }, 0.f, { 0.25f, 0.30f * Out, 1.f }, 0.9f);
+			}
+		}
 		/** Two treads of a flight, U of the way over them, his root on the line of the treads: each foot stands on every other one, from
 		 * a little before he comes over it to a little after. */
 		void Treads(const LandMen::Soldier& S, Xform* Bones, float U, bool bUp)
@@ -717,6 +731,7 @@ namespace ShipCrew
 			if (What == Move::Sidle) Sidles(S, Out.Bones, U, 0.06f, 0.f);
 			else if (What == Move::SidleLow) Sidles(S, Out.Bones, U, 0.36f, 0.07f);
 			else if (What == Move::Duck) Crouches(S, Out.Bones, U);
+			else if (What == Move::Slip) Slips(S, Out.Bones, U);
 			else if (What == Move::Mount || What == Move::Descend) Treads(S, Out.Bones, U, What == Move::Mount);
 			else if (What == Move::Vault) Vaults(S, Out.Bones, U);
 			else if (What == Move::Mantle || What == Move::Hop) Clambers(S, Out.Bones, What, U);

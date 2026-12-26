@@ -1780,36 +1780,52 @@ namespace ShipCrew
 		if (!P.Members.empty()) Parties.push_back(P);
 	}
 
+	Place Crew::FloorBy(const Place& At) const
+	{
+		const Floor& F = Her->Deck;
+		int Best = -1;
+		double Least = 1e9;
+		for (int C = 0; C < F.Cols * F.Rows; ++C)
+		{
+			if (!F.Stands(C) || F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 40) continue;
+			const Place M = F.Middle(C);
+			if (std::fabs(M.X - At.X) > Least) continue;
+			const double D = Flat(M, At) + (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 160 ? 6.0 : 0.0);
+			if (D < Least)
+			{
+				Least = D;
+				Best = C;
+			}
+		}
+		return Best >= 0 ? F.Middle(Best) : At;
+	}
+
 	void Crew::Strike(double Along, int Side, double Hard)
 	{
 		if (!Her) return;
 		Call();
-		const Floor& F = Her->Deck;
 		// Where it burst: on the floor nearest to where it struck.
-		Place At { Along * Her->Long, Side * 0.22 * Her->Beam, 0.0 };
-		{
-			int Best = -1;
-			double Least = 1e9;
-			for (int C = 0; C < F.Cols * F.Rows; ++C)
-			{
-				if (!F.Stands(C) || F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 40) continue;
-				const Place M = F.Middle(C);
-				if (std::fabs(M.X - At.X) > Least) continue;
-				const double D = Flat(M, At) + (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 160 ? 6.0 : 0.0);
-				if (D < Least)
-				{
-					Least = D;
-					Best = C;
-				}
-			}
-			if (Best >= 0) At = F.Middle(Best);
-		}
+		const Place At = FloorBy({ Along * Her->Long, Side * 0.22 * Her->Beam, 0.0 });
+		Bursts(At, At, -1, At, Hard);
+	}
+
+	void Crew::StrikeRoof(int House, const Place& On, const Place& Own, double Hard)
+	{
+		if (!Her) return;
+		Call();
+		Bursts(On, Own, House, FloorBy(On), Hard);
+	}
+
+	void Crew::Bursts(const Place& At, const Place& Own, int House, const Place& Deck, double Hard)
+	{
 		const double Kills = Hard >= 4.0 ? 2.0 : 1.4 + 1.1 * Hard, Shakes = 14.0 + 16.0 * Hard;
 		for (Man& M : All)
 		{
 			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope || M.State == Man::Is::OnSide) continue;
-			const double Far = std::hypot(Flat(M.At, At), 1.5 * (M.At.Z - At.Z));
-			if (Far < Kills && Roll() < 0.8)
+			const Place& By = House >= 0 && M.Group > 0 && (M.Group - 1) / 2 == House ? Own : At;
+			const double Far = std::hypot(Flat(M.At, By), 1.5 * (M.At.Z - By.Z));
+			// (who stands beside a shell that bursts on a turret's roof has nothing between him and it)
+			if (Far < Kills && ((House >= 0 && Far < 0.5 * Kills) || Roll() < 0.8))
 			{
 				Fall(M);
 				continue;
@@ -1827,11 +1843,11 @@ namespace ShipCrew
 			M.Until = Clock + 1.4 + 2.6 * Roll();
 			M.Next = Clock + 0.15 + 0.25 * Roll() + Far / 340.0;
 		}
-		if (Hard >= 2.0 && Burns.size() < 8) Burns.push_back(At);
+		if (Hard >= 2.0 && Burns.size() < 8) Burns.push_back(Deck);
 		if (!bLost && Hard < 4.0 && Parties.size() < 3)
 		{
-			Muster(At, Hard >= 3.0 ? 4 : 3);
-			if (Hard >= 3.0) Muster(At, 3);
+			Muster(Deck, Hard >= 3.0 ? 4 : 3);
+			if (Hard >= 3.0) Muster(Deck, 3);
 		}
 	}
 
