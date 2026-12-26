@@ -195,7 +195,7 @@ namespace
 
 	bool InRange(const Shown& B, int PerPuff)
 	{
-		bool bIs = B.Film[1] >= 0.0f && B.Film[1] <= 2.0f * Battle::BurstFrames - 1.0f && std::fabs(B.Film[2]) + B.Film[3] <= 1.0f && B.Film[3] >= 0.0f && B.Film[4] >= 0.0f && B.Film[4] < 1.0f && B.Film[5] == 0.0f;
+		bool bIs = B.Film[1] >= 0.0f && B.Film[1] <= 2.0f * Battle::BurstFrames - 1.0f && std::fabs(B.Film[2]) + B.Film[3] <= 1.0f && B.Film[3] >= 0.0f && B.Film[4] >= 0.0f && B.Film[4] < 1.0f && B.Film[5] >= 0.0f && B.Film[5] <= 0.5f;
 		for (int I = 0; I < PerPuff; ++I)
 		{
 			bIs = bIs && std::isfinite(B.Points[I].X) && std::isfinite(B.Points[I].Y) && std::isfinite(B.Points[I].Z);
@@ -425,6 +425,95 @@ namespace
 		Check("a burst is never a sheet across the lens that comes into it", Closest <= 0.0 && Jump < 0.12, Said("%.2f of it there, %.3f a frame at most", Closest, Jump));
 	}
 
+	/** From the general's height: the film's foot worn away where the ground would cut it, and the haze round it whole. */
+	void CheckFromAbove(const FxLamps::JsonRecipe& Recipe)
+	{
+		// (the eye 80 m from it, this many degrees above the ground)
+		const auto From = [](double Degrees) {
+			const double A = Degrees * 3.14159265358979 / 180.0;
+			return Looking(Vec(0.0, -80.0 * std::cos(A), 80.0 * std::sin(A)) + On(0.0, 0.0), On(0.0, 0.0));
+		};
+		double Foot[4] = {}, Head[4] = {};
+		const double Degrees[4] = { 3.0, 10.0, 40.0, 65.0 };
+		for (int K = 0; K < 4; ++K)
+		{
+			Battle Kit;
+			Begin(Kit, Recipe);
+			Kit.SetFilmBursts(true);
+			Kit.SetWind(Vec());
+			Kit.Shell(0.0, On(0.0, 0.0), "how105", "earth");
+			const std::vector<Shown> All = Bursts(Kit, Kit.Draw(1.5, From(Degrees[K])));
+			if (All.size() != 1)
+			{
+				Check("one burst seen from " + std::to_string(static_cast<int>(Degrees[K])) + " degrees", false);
+				return;
+			}
+			// (as the material wears it, LAND_FILM_BURST_HLSL: V is 1 at the picture's foot)
+			const auto Worn = [&](double V) { return std::clamp((All[0].Film[5] - (1.0 - V)) / 0.2, 0.0, 1.0); };
+			Foot[K] = Worn(1.0);
+			Head[K] = Worn(0.4);
+		}
+		Check("a burst stands thick on the ground from the side, its foot worn away from above, its head never",
+			Foot[0] <= 0.0 && Foot[1] <= 0.02 && Foot[2] >= 1.0 && Foot[3] >= 1.0 && Head[0] + Head[1] + Head[2] + Head[3] <= 0.0, Said("%.2f at 10 degrees, %.2f at 40", Foot[1], Foot[2]));
+
+		// (the same shell's plain pieces, on a house's ground: dust in a skirt round it)
+		const auto Lay = [&](bool bWhole, double Angle, std::vector<Vec>& Points, int& Rim) {
+			Battle Kit;
+			Begin(Kit, Recipe);
+			Kit.SetWholeHaze(bWhole);
+			Kit.SetFilmBursts(true);
+			Kit.SetWind(Vec());
+			Kit.Shell(0.0, On(0.0, 0.0), "how105", "town");
+			const int Puffs = Kit.Draw(2.5, From(Angle));
+			Rim = Kit.PerPuff();
+			Points.clear();
+			for (int I = 0; I < Puffs; ++I)
+			{
+				// (the film's own piece aside: its foot is worn, not lifted)
+				if (Kit.Films()[static_cast<size_t>(I) * Battle::FilmTold] != 6.0f)
+				{
+					Points.insert(Points.end(), Kit.Points().begin() + static_cast<std::ptrdiff_t>(I) * Rim, Kit.Points().begin() + static_cast<std::ptrdiff_t>(I + 1) * Rim);
+				}
+			}
+			return Puffs;
+		};
+		for (const double Angle : { 6.0, 55.0 })
+		{
+			std::vector<Vec> Was, Is;
+			int Rim = 0;
+			const int Before = Lay(false, Angle, Was, Rim), After = Lay(true, Angle, Is, Rim);
+			const Battle::View Eye = From(Angle);
+			long Moved = 0;
+			double CutWas = 0.0, CutIs = 0.0, Aside = 0.0, Wide = 0.0; // (metres that points of it lie under the ground, all told)
+			for (size_t I = 0; Before == After && I < Is.size(); ++I)
+			{
+				const auto Under = [](const Vec& P) { return std::max(0.0, Ground(nullptr, P.X, P.Y) - P.Z); };
+				if (I % static_cast<size_t>(Rim) == 0)
+				{
+					Wide = 0.0;
+					for (size_t K = 1; K < static_cast<size_t>(Rim); ++K) Wide = std::max(Wide, (Was[I + K] - Was[I]).Length());
+				}
+				if (Wide < 0.6)
+				{
+					continue; // (a clod or a stone that lies there)
+				}
+				CutWas += Under(Was[I]);
+				CutIs += Under(Is[I]);
+				Moved += (Was[I] - Is[I]).Length() > 1e-9;
+				Aside = std::max(Aside, 1.0 - (Was[I] - Eye.Eye).Unit(Eye.Forward).Dot((Is[I] - Eye.Eye).Unit(Eye.Forward)));
+			}
+			const std::string Say = Said("%.0f m under the ground, then %.0f", CutWas, CutIs);
+			if (Angle < 10.0)
+			{
+				Check("from a man's height the haze lies as it did", Before == After && Before > 0 && Moved == 0, Say);
+			}
+			else
+			{
+				Check("from above the haze is whole, the same picture nearer the eye", Before == After && CutWas > 100.0 && CutIs * 20.0 < CutWas && Aside < 1e-9, Say);
+			}
+		}
+	}
+
 	void CheckSwitch(const FxLamps::JsonRecipe& Recipe)
 	{
 		Battle Kit;
@@ -471,6 +560,7 @@ int main(int Count, char** Words)
 	CheckBarrage(Recipe);
 	CheckAlike(Recipe);
 	CheckLens(Recipe);
+	CheckFromAbove(Recipe);
 	CheckSwitch(Recipe);
 	std::printf("land_burst_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;

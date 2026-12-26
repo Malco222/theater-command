@@ -2316,6 +2316,8 @@ private:
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
 	/** His own battle handed back (FightLive): its result booked by the campaign, then shown on the attack card. */
 	void LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
+	/** The same battle told to the rules as it ends, before its after card is read, so a game closed on that card keeps it. */
+	void LiveBook(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
 	/** The field of his own battle while it is open (FightLive). */
 	TWeakObjectPtr<class ALandBattle> LiveBattle;
 	/** (Release 1.6) His own raid handed back (FlyLive): TC.battleEnd's answer taken as the raid's act, the map brought up to date. */

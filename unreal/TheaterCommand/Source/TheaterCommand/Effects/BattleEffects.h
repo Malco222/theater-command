@@ -462,6 +462,8 @@ public:
 	 * pay nothing. False, with a log line, without M_BattlePuffs and M_BattlePuffsSoft (Tools/build_content.sh with
 	 * TC_REBUILD=M_BattlePuffsSoft), and the kit draws as before. */
 	bool SetSoftContact(float Metres = 0.1f);
+	/** With SetSoftContact: smoke and dust near the ground are whole seen from above (TheaterFx::Battle::SetWholeHaze). */
+	void SetWholeHaze(bool bOn) { Core.SetWholeHaze(bOn); }
 	/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look real").
 	 * The kit's mesh takes M_SeaFire: every piece as M_BattlePuffs draws it, but burning oil and burning ships carry
 	 * standing flames from a sheet of 64 pictures of a simulated oil fire, and their smoke is rolling billows from another

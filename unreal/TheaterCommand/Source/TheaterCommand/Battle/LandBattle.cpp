@@ -3403,6 +3403,10 @@ bool ALandBattle::Open()
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandSoftContact="), SoftContact);
 		const bool bSpread = FireSpread != 0 && Effects->SetFireSpread(Eye->GetCameraComponent()->PostProcessSettings);
 		const bool bSoft = SoftContact != 0 && Effects->SetSoftContact(0.1f);
+		// (low smoke and dust whole from the general's height, not cut off along the ground; "-TheaterLandWholeHaze=0" as before)
+		int32 WholeHaze = 1;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandWholeHaze="), WholeHaze);
+		Effects->SetWholeHaze(bSoft && WholeHaze != 0);
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the effects kit's land grade on; fire spread %s; soft contact %s"),
 			bSpread ? TEXT("on") : FireSpread == 0 ? TEXT("off (-TheaterLandFireSpread=0)") : TEXT("off (no M_FireSpread: rebuild TC_REBUILD=M_BattlePuffs,M_FireSpread)"),
 			bSoft ? TEXT("on, 0.1 m") : SoftContact == 0 ? TEXT("off (-TheaterLandSoftContact=0)") : TEXT("off (no M_BattlePuffsSoft: rebuild TC_REBUILD=M_BattlePuffsSoft)"));
