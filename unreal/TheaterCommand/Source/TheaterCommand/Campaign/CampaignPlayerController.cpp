@@ -9891,7 +9891,6 @@ void ACampaignPlayerController::AimLesson()
 		else if (bLessonNote && !IsLessonStamped() && LessonNote.Kind == TEXT("lesson"))
 		{
 			const FString& Id = LessonNote.Id;
-			const FViewDesk* Air = FindDesk(TEXT("air"));
 			const FViewDesk* Build = FindDesk(TEXT("build"));
 			const bool bInHand = PickedCorps.Num() > 0 && ArmyRegion != INDEX_NONE;
 			if (IsLessonBesideCard())
@@ -9913,12 +9912,11 @@ void ACampaignPlayerController::AimLesson()
 				{
 					OnScreen(IsBombingRaid(Page.Card.Kind) ? TEXT("fly") : TEXT("otherraid")); // (trap 8: back to a bombing raid)
 				}
-				else if ((Id == TEXT("raid") || Id == TEXT("build")) && bPageOpen && Page.Id == TEXT("staff"))
+				else if (Id == TEXT("build") && bPageOpen && Page.Id == TEXT("staff"))
 				{
-					const FViewDesk* Desk = Id == TEXT("raid") ? Air : Build;
-					if (Desk && Desk->bStaff && !Desk->Act.IsEmpty())
+					if (Build && Build->bStaff && !Build->Act.IsEmpty())
 					{
-						OnScreen(FName(*(TEXT("act:") + Desk->Act)));
+						OnScreen(FName(*(TEXT("act:") + Build->Act)));
 					}
 				}
 				else if (Id == TEXT("build") && bArsenalOpen)
@@ -9981,14 +9979,24 @@ void ACampaignPlayerController::AimLesson()
 						Lit.Add(Step.Region);
 					}
 				}
+				// (The ground the note names, once an army that can attack it is in hand; until then the flag of the army it names.
+				// The newcomer's playtest of 26 December 2026: it framed whatever enemy ground lay nearest, on the Saar the French line.)
+				if (LessonNote.Target != INDEX_NONE)
+				{
+					Lit.RemoveAll([this](int32 Region) { return Region != LessonNote.Target; });
+				}
 				if (!FrameGround(Lit))
 				{
 					FrameFlag(LessonNote.Region);
 				}
 			}
-			else if (Id == TEXT("rail") && bInHand)
+			else if (Id == TEXT("rail"))
 			{
-				FrameGround(RailBeyond.Array());
+				// (With an army in hand that can ride, the lit ground; with none, the flag of the army of the rear the note names.)
+				if (!bInHand || LessonNote.Region != INDEX_NONE || !FrameGround(RailBeyond.Array()))
+				{
+					FrameFlag(LessonNote.Region);
+				}
 			}
 			else if (Id == TEXT("end"))
 			{
@@ -9996,17 +10004,17 @@ void ACampaignPlayerController::AimLesson()
 			}
 			else if (Id == TEXT("raid"))
 			{
-				if (Air && Air->bStaff)
+				// "Click your bombers at Berlin on the map": the airfield the note names, else the first of his with bombers that he
+				// can see, else any aircraft of his. (Until 26 December 2026 the pointer stood on YOUR STAFF while the staff had the
+				// air war. A raid he orders by hand flies all the same, so nothing has to be taken from it.)
+				bool bFramed = false;
+				for (int32 Pass = 0; Pass < 3 && !bFramed; ++Pass)
 				{
-					OnScreen(TEXT("depth")); // (ruling b425: YOUR STAFF opens from the red line under the date)
-				}
-				else
-				{
-					// "Click your aircraft on the map": the first group of his that he can see.
 					for (const FViewAirFleet& Wing : Session->GetView().AirFleets)
 					{
-						if (Wing.Nation == Human && FramePiece(Map->FindAirPiece(Wing.Id)))
+						if (Wing.Nation == Human && (Pass == 0 ? Wing.Base == LessonNote.Region : Pass == 2 || Wing.Bombers > 0) && FramePiece(Map->FindAirPiece(Wing.Id)))
 						{
+							bFramed = true;
 							break;
 						}
 					}
@@ -10040,6 +10048,10 @@ void ACampaignPlayerController::AimLesson()
 				OnScreen(IsSlimBarStyle() && !bSlimMenuOpen ? TEXT("slimmenu") : TEXT("spies"));
 			}
 			// ---- (end release 2)
+		}
+		else if (bLessonNote && LessonNote.Kind == TEXT("tip") && LessonNote.Region != INDEX_NONE && !IsLessonBesideCard())
+		{
+			FrameGround({ LessonNote.Region }); // (the tip on a line that was cut: the province it names)
 		}
 	}
 	LessonAim = Aim;
