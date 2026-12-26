@@ -844,11 +844,12 @@ bool ACampaignMapActor::MakeEscort(FTheaterFight& Now)
 	}
 	FMiniatureMesh Model;
 	Hers->Train(Now.Plan.Escort.Bears, Model, Ship.Muzzles);
-	TArray<FString> Turrets[2];
+	TArray<int32> Turrets[2];
 	for (const FMiniatureMesh::FTrueShip::FMuzzle& Muzzle : Hers->Muzzles)
 	{
-		Ship.Lags.Add(0.09 * Turrets[Muzzle.bAft ? 1 : 0].AddUnique(Muzzle.Turret));
-		Ship.Astern.Add(Muzzle.bAft);
+		const bool bAft = Hers->Turrets[Muzzle.Turret].bAft;
+		Ship.Lags.Add(0.09 * Turrets[bAft ? 1 : 0].AddUnique(Muzzle.Turret));
+		Ship.Astern.Add(bAft);
 	}
 	Ship.Funnels = Model.FunnelTops;
 	Ship.Long = Hers->Long;

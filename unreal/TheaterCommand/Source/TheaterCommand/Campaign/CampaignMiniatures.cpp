@@ -106,6 +106,11 @@ namespace
 		TArray<int32> Salt;
 		TArray<bool> ShipMetal, ShipPainted; // (by the file's paint_names: which paints are steel, and which painted steel that rusts and salts)
 		TArray<bool> ShipPlanks; // (and which is a wooden deck's planks, for Battle/ShipPaintCore's deck under the sea battle's skin)
+		// (The campaign map's ships, tc.Map.TrueFightSea: which of her parts each point of her plain form belongs to, and what the
+		// file calls each part and where it is hung, so that her turrets can be turned. Not in RawHash.)
+		TArray<uint8> ShipPart;
+		TArray<FString> ShipPartNames;
+		TArray<FVector> ShipPartPivots;
 		TArray<uint8> ShipCoats; // (and which are the grey of her hull, 1, of her upper works, 2, her planks, 3, and her steel decks, 4: see FMiniatureMesh::bShipCoat)
 		FLinearColor Rust = FLinearColor(FColor::FromHex(TEXT("8A4E28")));
 		// (A piece of the table that is nobody's vehicle and nobody's soldier, such as the agent: the file gives the
@@ -500,6 +505,25 @@ namespace
 				Numbers(TEXT("wear"), Raw->Wear);
 				Numbers(TEXT("soot"), Raw->Soot);
 				Numbers(TEXT("salt"), Raw->Salt);
+				const TArray<TSharedPtr<FJsonValue>>* HungList = nullptr;
+				FNumberList OfPart;
+				if (bFar && File->TryGetArrayField(TEXT("parts"), HungList) && HungList->Num() < 256 && NumbersOf(*Part, Lifted, TEXT("part"), OfPart) && OfPart.Num() == PaintList.Num())
+				{
+					for (const TSharedPtr<FJsonValue>& Value : *HungList)
+					{
+						const TSharedPtr<FJsonObject> Hung = Value.IsValid() ? Value->AsObject() : nullptr;
+						const TArray<TSharedPtr<FJsonValue>>* Pivot = nullptr;
+						const bool bHung = Hung.IsValid() && Hung->TryGetArrayField(TEXT("pivot"), Pivot) && Pivot->Num() >= 3;
+						Raw->ShipPartNames.AddDefaulted();
+						if (Hung.IsValid()) { Hung->TryGetStringField(TEXT("name"), Raw->ShipPartNames.Last()); }
+						Raw->ShipPartPivots.Add(bHung ? FVector(-(*Pivot)[0]->AsNumber(), -(*Pivot)[1]->AsNumber(), (*Pivot)[2]->AsNumber()) : FVector::ZeroVector);
+					}
+					Raw->ShipPart.Reserve(OfPart.Num());
+					for (int32 At = 0; At < OfPart.Num(); ++At)
+					{
+						Raw->ShipPart.Add(static_cast<uint8>(FMath::Clamp(static_cast<int32>(OfPart[At]), 0, 255)));
+					}
+				}
 				// (each file names its own paints: a sub's 24 and 25 are upper.on and hull.on, a merchant's tarp and crate;
 				// the pre-check's list, 23 November)
 				static const TSet<FString> Metal = { TEXT("hull"), TEXT("upper"), TEXT("deck"), TEXT("flight"), TEXT("boot"), TEXT("antifoul"), TEXT("steel"),
@@ -1801,6 +1825,19 @@ FLinearColor FMiniatureMesh::OwnTint(const FString& Name, const FString& Tag)
 		}
 	}
 	return FLinearColor::White;
+}
+
+bool FMiniatureMesh::ShipParts(const FString& Name, TArray<uint8>& OutOf, TArray<FString>& OutNames, TArray<FVector>& OutPivots)
+{
+	const TSharedPtr<FRaw>* Held = Read.Find(Name + TEXT("|far"));
+	if (!Held || !Held->IsValid() || (*Held)->ShipPart.Num() != (*Held)->Points.Num() || (*Held)->ShipPart.Num() == 0)
+	{
+		return false;
+	}
+	OutOf = (*Held)->ShipPart;
+	OutNames = (*Held)->ShipPartNames;
+	OutPivots = (*Held)->ShipPartPivots;
+	return true;
 }
 
 bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFar, const TArray<FLinearColor>* Kit)
