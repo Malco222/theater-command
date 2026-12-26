@@ -11,6 +11,7 @@ import { NAVY, canPass } from './navy';
 import { stopOf } from './history';
 import { noScript } from './noscript';
 import { secondFrontOn } from './secondfront';
+import { homeIsles, islesSpare } from './homeisles';
 
 interface Floor { from: number; to: number; share: number }
 interface Reinforce { theatre: string; to: string[]; stop: number; risk: number; cover: number; waves: number; by: string[]; cape: number }
@@ -64,13 +65,14 @@ export function homeFloor(g: Game, nat: string): number {
 
 /** How many more field corps may leave the homeland by sea this month: Infinity where no floor binds. */
 export function mayLeave(g: Game, nat: string): number {
-  if (floorShare(g, nat) === null) return Infinity;
+  // (Release 2, isleguard.ts, behind its switch: a country whose home the sea surrounds keeps its islands' guard. Infinity with it off.)
+  if (floorShare(g, nat) === null) return islesSpare(g, nat);
   const home = g.corps.filter((c) => field(c, nat) && homeland(g.regions[c.reg], nat)).length;
   return Math.max(0, home - homeFloor(g, nat));
 }
 
 /** True where a corps standing here would be leaving the homeland if it sailed. */
-export const leavesHome = (g: Game, nat: string, from: Region): boolean => homeland(from, nat) && floorShare(g, nat) !== null;
+export const leavesHome = (g: Game, nat: string, from: Region): boolean => homeland(from, nat) && (floorShare(g, nat) !== null || !!homeIsles(g, nat)?.has(from.id));
 
 /** The strength of a force, in divisions at full strength. */
 const weight = (us: Corps[]): number => us.reduce((s, u) => s + u.divs * u.str, 0);

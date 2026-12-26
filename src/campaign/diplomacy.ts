@@ -35,6 +35,8 @@ import { parleyMonth, truceBars, truceMonth } from './parley';
 import { takenMonth } from './takenheld';
 import { annexGains, annexGone, annexHeld, annexLapsed, annexNews, annexRefused, whyNotAnnex } from './annexasks';
 import { leaderOf, noScript } from './noscript';
+import { courtMul, nameDrift, nameMonth, nameOn, regardOf, shutsDoor } from './goodname';
+import { roadMonth } from './ownroad';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -179,9 +181,13 @@ export function momentum(g: Game): number {
 /** Neutrals that lean toward this nation's bloc and trade with it. Only the major powers of a bloc benefit. */
 export function tradePartners(g: Game, nat: string): Nation[] {
   const b = bloc(g.nations[nat]);
+  // (Where countries remember what the player did, release 2: one that sees an enemy in him trades with him no more; and a
+  // great power that goes its own way, or leads its own circle, trades with neutrals of both leanings. goodname.ts.)
+  const mine = nat === g.human && nameOn(g), ok = (n: Nation): boolean => !mine || regardOf(g, n.id) !== 'enemy';
+  if (mine && g.flags.ownroad === 1 && (!b || b === 'league') && majorsOf(g).includes(nat)) return Object.values(g.nations).filter((n) => n.id !== nat && n.alive && !n.dormant && Math.abs(step(n)) === 1 && !atWar(g, nat, n.id) && ok(n));
   if (!b || b === 'league' || !majorsOf(g).includes(nat)) return [];
   const want = sideOf(b);
-  return Object.values(g.nations).filter((n) => n.alive && !n.dormant && step(n) === want);
+  return Object.values(g.nations).filter((n) => n.alive && !n.dormant && step(n) === want && ok(n));
 }
 
 /** A neutral that can still be courted: alive, at peace and not yet a member of either bloc. */
@@ -273,6 +279,8 @@ export function canCourt(g: Game, by: string, target: string): { ok: boolean; wh
   if (!B || !T || !B.alive || (!b && !freeCourt(g, by, target)) || b === 'league') return { ok: false, why: 'Only a member of the Axis or the Allies can court neutrals.' };
   // A small country in the player's hands chooses its own path: nobody talks it round.
   if (by === target || !courtable(T) || ownPath(g, target)) return { ok: false, why: 'Not open to courting.' };
+  const shut = shutsDoor(g, by, target);
+  if (shut) return { ok: false, why: shut };
   if (g.flags[`court:${by}:${target}`] === g.turn) return { ok: false, why: 'Already courted this month.' };
   if (B.pc < DIPLOMACY.court.cost && !freeCourt(g, by, target)) return { ok: false, why: `Needs ${DIPLOMACY.court.cost} political capital.` };
   return { ok: true, why: '' };
@@ -284,7 +292,7 @@ export function court(g: Game, by: string, target: string): boolean {
   const B = g.nations[by], T = g.nations[target];
   // (The United States courting back before it has joined the Allies pulls toward them: ruling 223(d).)
   const b = (bloc(B) ?? 'allies') as 'allies' | 'axis';
-  const k = receptive(T, b) * sideOf(b);
+  const k = receptive(T, b) * sideOf(b) * courtMul(g, by, target);
   if (!freeCourt(g, by, target)) B.pc -= DIPLOMACY.court.cost;
   T.opinion = clamp(T.opinion + DIPLOMACY.court.opinion * k, -100, 100);
   T.home = clamp(T.home + DIPLOMACY.court.home * k, -100, 100);
@@ -1017,6 +1025,10 @@ export function monthlyDiplomacy(g: Game): void {
   // Peace by asking (release 2, parley.ts): a truce that has run its months is over as the month opens, and told
   // before any staff is free to act on it. Nothing with its switch off.
   truceMonth(g);
+  // How other countries see the player (release 2, goodname.ts, ownroad.ts): his notice to an alliance runs out, and the
+  // month's deeds are heard abroad. Nothing with that switch off.
+  roadMonth(g);
+  nameMonth(g);
   const m = momentum(g);
   // A gate its holder has shut: the neutrals whose trade it turned back move a point a month away from his side (ruling 177(a)).
   const sore = soreMonth(g);
@@ -1024,7 +1036,7 @@ export function monthlyDiplomacy(g: Game): void {
     // A small country in the player's hands stays where its player puts it.
     if (!courtable(n) || ownPath(g, n.id)) continue;
     const bw = DIPLOMACY.bandwagon[n.id] ?? DIPLOMACY.bandwagon._default;
-    n.opinion = clamp(n.opinion + (n.home - n.opinion) * DIPLOMACY.pull + m * bw + (sore.get(n.id) ?? 0), -100, 100);
+    n.opinion = clamp(n.opinion + (n.home - n.opinion) * DIPLOMACY.pull + m * bw + (sore.get(n.id) ?? 0) + nameDrift(g, n.id), -100, 100);
     settle(g, n);
   }
   // The Axis courts the Americas, and the United States courts back (ruling 223).
@@ -1074,9 +1086,10 @@ export function monthlyDiplomacy(g: Game): void {
   // Taken ground must be held (release 2, takenheld.ts): what nobody has held for long enough goes back to its people,
   // before the peace talks read who has lost what. Nothing with its switch off.
   takenMonth(g);
-  // Peace by asking (release 2, parley.ts): the month's count for each war the player fights that the rule reads, an
-  // offer made or withdrawn, a truce run out. Nothing with its switch off, and nothing with nobody at the table.
-  parleyMonth(g);
+  // Peace by asking (release 2, parley.ts): a truce run out, and the month left to be counted for each war the player
+  // fights that the rule reads: counted as his own month opens (turn.ts beginHuman), an offer made or withdrawn with
+  // it. Nothing with its switch off, and nothing with nobody at the table.
+  parleyMonth(g, true);
 }
 
 /** The events read as a month closes. None while the far side's switch is off. */

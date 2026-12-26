@@ -84,7 +84,7 @@ import { characterOf, monthly } from './staff';
 import { neverHis } from './line';
 import { ownPath } from './league';
 import openData from '../../data/campaign/open.json';
-import { truceBars } from './parley';
+import { truceBars, truceRanOut } from './parley';
 import { noScript } from './noscript';
 
 /** A country's shipping in the Pacific (ruling 190; the Pacific planner's paper 05; pacific.json, 'runs'). */
@@ -426,7 +426,11 @@ export function pacificOpening(g: Game): void {
     && g.turn >= G.fellOn.turn + N.months && (!stopDef(g).book || g.turn >= N.book)
     && N.while.some((e) => live(g, e) && atWar(g, J.id, e)) && !N.while.some((e) => atWar(g, N.nat, e))
     && !truceBars(g, N.nat, J.id)) { // (Peace by asking, parley.ts: not while a truce stands between the two)
-    headline(g, 'event', fill(P.says.north, { fallen: theName(G), nat: theName(S), power: theName(J) }), N.nat);
+    // (The playtest of 25 December 2026: "Three months after Germany's defeat", said twenty-one months after it, the
+    // month a truce ran out.) The line says what is true this month: a truce that has just run its months, or, where
+    // the war comes later than its three months for any other cause, no count of months at all.
+    const line = truceRanOut(g, N.nat, J.id) ? P.says.northTruce : g.turn > G.fellOn.turn + N.months ? P.says.northLate : P.says.north;
+    headline(g, 'event', fill(line, { fallen: theName(G), nat: theName(S), Nat: theName(S, true), power: theName(J) }), N.nat);
     declareWar(g, N.nat, J.id);
   }
 }

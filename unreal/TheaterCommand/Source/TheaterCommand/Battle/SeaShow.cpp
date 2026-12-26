@@ -1092,6 +1092,7 @@ namespace SeaShow
 				R.Nation = H->Nation;
 				R.bBoat = bBoat;
 				R.bWakeless = E.bWakeless;
+				R.bHidden = E.bUnseen && MySide >= 0 && H->Side != MySide;
 				R.Aim = Aim;
 				R.Told = ShownT;
 				R.Arrive = ShownT + Running;
@@ -1180,7 +1181,7 @@ namespace SeaShow
 			{
 				Best->bRunning = false;
 				Best->P = Hit;
-				Emit(FxKind::TrackStop, Hit, std::string(), Best->Key);
+				if (!Best->bHidden) Emit(FxKind::TrackStop, Hit, std::string(), Best->Key);
 			}
 			Fx& X = Emit(FxKind::TorpedoHit, Hit, "torpedo", Struck->Key);
 			X.Side = Struck->Side;
@@ -1636,7 +1637,9 @@ namespace SeaShow
 			const Vec Over = E.bAim ? Vec(E.AimX, E.AimY, 0.0) : E.bAt ? Vec(E.X, E.Y, 0.0) : At;
 			const int Key = NextKey++;
 			Fx& S = Emit(FxKind::Starshell, Vec(Over.X, Over.Y, 420.0 + 60.0 * Mix(static_cast<uint64_t>(Key) * 41 + F.Seed)), std::string(), Key);
-			S.Until = E.T + 40.0;
+			// (a fleet action's flies to its burst first, Size seconds on: the rules' own times)
+			S.Size = E.In;
+			S.Until = E.T + E.In + (E.Burn > 0.0 ? E.Burn : 40.0);
 			S.Side = E.Side;
 			++Check.Starshells;
 			return;
@@ -2119,7 +2122,13 @@ namespace SeaShow
 	{
 		// (every ship but an enemy boat still in the fight: his own, the escorts, the merchants, and a boat going down,
 		// limping away or given up are all drawn)
-		if (MySide < 0 || H.Class != "ss" || H.Side == MySide || H.Doing != Fate::Line || H.bAbandoned) return true;
+		if (MySide < 0 || H.Side == MySide || H.Doing != Fate::Line || H.bAbandoned) return true;
+		if (H.Class != "ss")
+		{
+			// (a fleet action by night: an enemy ship nobody of his has made out, as the rules say with every view)
+			const Piece* Her = PieceNow(H.Piece);
+			return !Her || !Her->bUnseen;
+		}
 		const auto It = Hunts.find(H.Key);
 		if (It == Hunts.end()) return false;
 		const Hunted& W = It->second;
@@ -2876,6 +2885,9 @@ namespace SeaShow
 			}
 			case ShipGuns::ShotKind::StreamStop:
 				Emit(FxKind::GunStop, Vec(), std::string(), S.Key);
+				break;
+			case ShipGuns::ShotKind::Lay:
+				Emit(FxKind::GunLay, S.At, std::string(), S.Key).Aim = S.Aim;
 				break;
 			case ShipGuns::ShotKind::Round:
 			{
@@ -4179,6 +4191,18 @@ namespace SeaShow
 		return bClear;
 	}
 
+	void Show::StartTrack(const Torp& T)
+	{
+		Fx& S = Emit(FxKind::TrackStart, T.P, std::string(), T.Key);
+		S.Vel = T.Way * T.Speed;
+		S.Side = T.Side;
+		S.Text = T.Nation; // (whose torpedo: the scene draws the Japanese ships' oxygen torpedoes' tracks faint)
+		if (T.bWakeless) S.What = "wakeless";
+		S.Aim = T.End;
+		S.Until = T.Ends;
+		S.Size = static_cast<double>(T.Ship);
+	}
+
 	void Show::LaunchTube(Held& R, size_t Tube, const FirePlace& From, const TubeWay& W)
 	{
 		Torp T;
@@ -4199,15 +4223,11 @@ namespace SeaShow
 		T.AimAt = W.AimAt;
 		T.Arrive = R.Arrive;
 		T.Running = R.Running;
+		T.bHidden = R.bHidden;
+		T.bWakeless = R.bWakeless;
+		T.Nation = R.Nation;
 		Torps.push_back(T);
-		Fx& S = Emit(FxKind::TrackStart, T.P, std::string(), T.Key);
-		S.Vel = T.Way * T.Speed;
-		S.Side = T.Side;
-		S.Text = R.Nation; // (whose torpedo: the scene draws the Japanese ships' oxygen torpedoes' tracks faint)
-		if (R.bWakeless) S.What = "wakeless";
-		S.Aim = T.End;
-		S.Until = T.Ends;
-		S.Size = static_cast<double>(T.Ship);
+		if (!T.bHidden) StartTrack(T);
 		++Check.TracksRun;
 		if (R.Salvo >= 1 && R.Salvo <= static_cast<int>(Check.SalvoTracks.size())) ++Check.SalvoTracks[static_cast<size_t>(R.Salvo - 1)];
 		if (ShownT > R.Told + 1e-9)
@@ -4571,8 +4591,15 @@ namespace SeaShow
 			if (bStop)
 			{
 				T.bRunning = false;
-				Emit(FxKind::TrackStop, T.P, std::string(), T.Key);
+				if (!T.bHidden) Emit(FxKind::TrackStop, T.P, std::string(), T.Key);
 				continue;
+			}
+			if (T.bHidden)
+			{
+				// (his lookouts sight the tracks: they show from where they are now)
+				if (ShownT < T.Arrive - LateSight) continue;
+				T.bHidden = false;
+				StartTrack(T);
 			}
 			Emit(FxKind::TrackMove, T.P, std::string(), T.Key).Vel = T.Way * T.Speed;
 		}
@@ -7097,6 +7124,7 @@ namespace SeaShow
 		OutTorps.clear();
 		for (const Torp& T : Torps)
 		{
+			if (T.bHidden) continue;
 			TorpOut O;
 			O.Key = T.Key;
 			O.Side = T.Side;

@@ -104,7 +104,7 @@ describe('where a row stands', () => {
     expect(shelfOf('askend', 'Ask before a month ends with idle armies')).toBe('month');
     expect(shelfOf('armisticearmyrule', 'The Armistice Army')).toBe('armies');
     // (the Pacific's rows, 23 December 2026: three of them were promised him with "you can turn it off in Options")
-    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['neutralportsrule', 'sea'], ['postroomrule', 'armies'], ['cratedairrule', 'air'], ['secondwaverule', 'sea'], ['roadsrule', 'rivals'], ['armclockrule', 'rivals'], ['noscriptrule', 'rivals']]) {
+    for (const [id, shelf] of [['parleyrule', 'war'], ['cederule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['neutralportsrule', 'sea'], ['postroomrule', 'armies'], ['cratedairrule', 'air'], ['secondwaverule', 'armies'], ['cityshorerule', 'armies'], ['truewatchrule', 'month'], ['deckswaitrule', 'sea'], ['groundedrule', 'air'], ['roadsrule', 'rivals'], ['armclockrule', 'rivals'], ['noscriptrule', 'rivals']]) {
       expect(ownRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, ownRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
@@ -119,6 +119,11 @@ describe('where a row stands', () => {
     }
     // (THE CAMPAIGN MAP had grown to 41 the same evening, with the worn towns: the month's own switches stand with the month.)
     for (const [id, shelf] of [['r2:monthcard', 'month'], ['r2:smoothmonth', 'month'], ['r2:monthaside', 'month'], ['r2:quietmonths', 'month'], ['r2:truetowns', 'map']]) {
+      expect(shipRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
+    // (and to 42 on 26 December 2026, with the ships that sail like ships: the map's bars, boards and gestures stand with the screen.)
+    for (const [id, shelf] of [['r2:trackpad', 'screen'], ['r2:onepanel', 'screen'], ['r2:slimbar', 'screen'], ['r2:boards', 'screen'], ['r2:builddoor', 'screen'], ['r2:shipway', 'map'], ['r2:shipride', 'map'], ['r2:shipsmoke', 'map'], ['r2:truesea', 'map']]) {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }

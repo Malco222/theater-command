@@ -1576,6 +1576,10 @@ namespace VehicleParts
 		{ TEXT("Stuart"), &LightTank, TEXT("M3 Stuart  -  4.53 m long, 2.64 m high"), TEXT("USA"), true },
 		{ TEXT("BT7"), &LightTank, TEXT("BT-7 fast tank  -  5.66 m long, 2.42 m high"), TEXT("SOV"), true },
 		{ TEXT("HaGo"), &LightTank, TEXT("Type 95 Ha-Go  -  4.38 m long, 2.28 m high"), TEXT("JAP"), true },
+		// (the heavy tanks of the row ownmachines, 25 December 2026, from their files; their country's line tank stands in should one be missing)
+		{ TEXT("Pershing"), &Sherman, TEXT("M26 Pershing  -  6.33 m long, 2.78 m high"), TEXT("USA") },
+		{ TEXT("Churchill"), &Matilda, TEXT("Churchill IV  -  7.44 m long, 2.49 m high"), TEXT("UK") },
+		{ TEXT("ARL44"), &CharB1, TEXT("ARL 44  -  7.1 m long, 3.20 m high"), TEXT("FRA") },
 		{ TEXT("Hanomag"), &Hanomag, TEXT("Sd.Kfz. 251 half-track  -  5.80 m long, 1.75 m high"), TEXT("GER") },
 		{ TEXT("M3Halftrack"), &M3Halftrack, TEXT("M3 half-track  -  6.18 m long, 2.26 m high"), TEXT("USA") },
 		{ TEXT("Truck"), &Truck, TEXT("Three-ton lorry  -  6.0 m long, 2.6 m high"), TEXT("GER"), true },
@@ -1782,6 +1786,11 @@ bool FMiniatureMesh::Vehicle(const FString& Name, const FVector& Where, double M
 		{
 			BuiltKey += TEXT("|one");
 		}
+		// (and by which form of the aircraft stands on a ship's deck: tc.Speed.DeckPlanes)
+		if (bDecksPlain)
+		{
+			BuiltKey += TEXT("|decks");
+		}
 	}
 	FMiniatureMesh* Model = Built.Find(BuiltKey);
 	if (!Model)
@@ -1965,7 +1974,7 @@ FString FMiniatureMesh::HeavyTankOf(const FString& Tag)
 	}
 	// (Release 2, 25 December 2026, with the row ownmachines: every country can raise heavy tanks since Quick building, and the
 	// Mac's pictures showed Romania's and Hungary's on the BUILD screen as the very tank on the card beside them. NationKit has
-	// each country's; the Soviet Union's stays the KV-1 past 1943 there, for the line tank would be the same picture again.)
+	// each country's, America's Pershing, Britain's Churchill and France's ARL 44 among them; the Soviet Union's stays the KV-1 past 1943 there, for the line tank would be the same picture again.)
 	const FString Plain = TEXT("HeavyTank:") + Tag, Own = OwnMachines::Named(Plain);
 	return Own == Plain ? FString() : Own;
 }

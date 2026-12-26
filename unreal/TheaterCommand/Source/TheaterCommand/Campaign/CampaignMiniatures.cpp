@@ -214,6 +214,18 @@ namespace
 		return CVarModelFlat.GetValueOnGameThread();
 	}
 
+	/**
+	 * tc.Speed.DeckPlanes (26 December 2026). A battleship or a cruiser on the campaign map has one aircraft on her
+	 * catapult and a carrier four on her deck, and each was asked for as the cards ask for one: in its finest form, some
+	 * 28,000 to 45,000 triangles, for a thing at most 50 dots long on the Mac's whole screen from the lowest the eye goes.
+	 * They were 28,000 to 32,000 of a battleship's 36,000 to 44,000 triangles and nine in ten of a carrier's 129,000 to
+	 * 157,000, and most of what a fleet costs to make and to keep.
+	 */
+	TAutoConsoleVariable<int32> CVarDeckPlanes(
+		TEXT("tc.Speed.DeckPlanes"), 0,
+		TEXT("0 (as it comes): the aircraft on the decks of the campaign map's ships are built in the cards' fine form, as before. 1: in the form of the map's own air fleets and airfields, about a seventh of the triangles; a fleet is then about a quarter as heavy to draw, to make and to keep. The ships themselves are the same. Read as a fleet's ships are made, and as a ship is lost at sea: give it before the war is opened. Off until the Mac has timed and pictured it."),
+		ECVF_Default);
+
 	/** The lists of a form that tc.Speed.ModelFlat lifts out of the text. BuildRaw reads each of these through
 	 * NumbersOf and never from the tree itself, where with the switch on it would find them empty
 	 * (tests/waste-model-flat.test.ts holds it to that). A list not named here is read from the tree as ever. */
@@ -1652,6 +1664,7 @@ bool FMiniatureMesh::bTrialTank = false;
 bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
+bool FMiniatureMesh::bDecksPlain = false;
 bool FMiniatureMesh::bMarkFit = false;
 bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
@@ -1660,6 +1673,11 @@ ShipPaintCore::Options FMiniatureMesh::ShipPaint;
 bool FMiniatureMesh::bPlaneGrit = false;
 double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
 int32 FMiniatureMesh::PlaneGritOwn = 0;
+
+bool FMiniatureMesh::DecksWanted()
+{
+	return CVarDeckPlanes.GetValueOnGameThread() != 0;
+}
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -3319,25 +3337,47 @@ void FMiniatureMesh::Aeroplane(const FVector& Where, double Span, bool bBomber, 
 	}
 }
 
-void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay)
+namespace
+{
+	/** The three kinds of ship most worth showing of a fleet: the big ships first. */
+	TArray<const TCHAR*> FleetShown(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines)
+	{
+		TArray<const TCHAR*> Show;
+		if (Battleships > 0) Show.Add(TEXT("Battleship:"));
+		if (Carriers > 0) Show.Add(TEXT("Carrier:"));
+		if (Cruisers > 0) Show.Add(TEXT("Cruiser:"));
+		if (Destroyers > 0) Show.Add(TEXT("Destroyer:"));
+		if (Submarines > 0) Show.Add(TEXT("Submarine:"));
+		Show.SetNum(FMath::Min(Show.Num(), 3));
+		if (Show.Num() == 1 && Submarines > 0)
+		{
+			Show.Add(TEXT("Submarine:")); // a submarine arm is a pack of boats
+		}
+		return Show;
+	}
+}
+
+FString FMiniatureMesh::FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag)
+{
+	FString Look;
+	for (const TCHAR* Kind : FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines))
+	{
+		Look += Kind;
+	}
+	// (whose ships, and all that Vehicle and Sculpted keep a ship's model by, so that ships painted anew are never taken for the old ones)
+	return Look + FString::Printf(TEXT("%s|%d|%d%d%d%d%d"), *Tag, UnitTable::MarkEra(Tag), UnitTable::OneLook() ? 1 : 0, UnitTable::CloseMarks() ? 1 : 0,
+		bOldPieces ? 1 : 0, bCodeBuilt ? 1 : 0, bTorpedoLoad ? 1 : 0) + FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str()));
+}
+
+void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay, bool bShips)
 {
 	TGuardValue<uint8> Painted(Finish, 128); // (ships are painted metal)
-	// The three kinds of ship most worth showing: the big ships first.
-	TArray<const TCHAR*> Show;
-	if (Battleships > 0) Show.Add(TEXT("Battleship:"));
-	if (Carriers > 0) Show.Add(TEXT("Carrier:"));
-	if (Cruisers > 0) Show.Add(TEXT("Cruiser:"));
-	if (Destroyers > 0) Show.Add(TEXT("Destroyer:"));
-	if (Submarines > 0) Show.Add(TEXT("Submarine:"));
-	Show.SetNum(FMath::Min(Show.Num(), 3));
-	if (Show.Num() == 1 && Submarines > 0)
-	{
-		Show.Add(TEXT("Submarine:")); // a submarine arm is a pack of boats
-	}
+	const TArray<const TCHAR*> Show = FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines);
 	// The ships are in scale with one another: a real metre of ship is this much of the map, which makes a
 	// battleship about as long as two army pieces side by side. They lie in echelon, bows to the right as the
 	// eye sees them, the biggest nearest.
 	const double Metre = 0.066 * Unit;
+	TGuardValue<bool> Decks(bDecksPlain, DecksWanted()); // (speed: the aircraft on their decks, tc.Speed.DeckPlanes)
 	for (int32 K = 0; K < Show.Num(); ++K)
 	{
 		const FVector Where((K - (Show.Num() - 1) * 0.5) * 4.2 * Unit, (K % 2 ? 2.4 : -1.8) * Unit, 0.02 * Unit);
@@ -3349,7 +3389,10 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 		// (a model's front is toward -X before it is turned: Ahead is the way her bows point on the table)
 		const FVector Ahead(-FMath::Cos(R), -FMath::Sin(R), 0.0), Abeam(-Ahead.Y, Ahead.X, 0.0);
 		const int32 FirstVertex = Vertices.Num(), FirstIndex = Triangles.Num(), FirstFunnel = FunnelTops.Num();
-		Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
+		if (bShips)
+		{
+			Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
+		}
 		if (Vertices.Num() > FirstVertex && Triangles.Num() > FirstIndex)
 		{
 			// (Release 2, a fleet under way: which part of the mesh is this ship, for the piece that gives her a mesh of her own.)
@@ -3536,7 +3579,9 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					Fade *= FMath::Clamp((Space - Beam * 0.2 - Lateral) / (Space * 0.45), 0.0, 1.0);
 				}
 				const FVector At = Bow + Line * Out_;
-				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance), Fat = Beam * (0.09 + 0.07 * Share);
+				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance);
+				// (on the sea of tc.Map.TrueSea, with tc.Map.ShipRide, three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
+				const double Fat = Beam * (bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share);
 				// (a crest is brightest along its middle and fades to nothing at both ends and both sides)
 				static const double Along[5] = { -1.0, -0.45, 0.0, 0.45, 1.0 };
 				static const double Peak[5] = { 0.0, 0.75, 1.0, 0.75, 0.0 };
@@ -3549,7 +3594,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					{
 						const FVector Point = On + Thick * (Fat * (Row - 1));
 						Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, FVector::DotProduct(Point - Sea, Abeam) / Beam),
-							0.92, 1.0, Row == 1 ? Strength * Fade * Peak[Column] : 0.0);
+							0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0);
 					}
 					if (Column > 0)
 					{
@@ -3564,6 +3609,46 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 	// 3. The bow wave: a small white curl each side of the stem, hugging the first quarter of the hull. It is
 	// laid from under the hull outward, so that it meets her side whatever her lines, widens as it goes aft, and
 	// peels away from her and thins out at its end.
+	if (bWindSea)
+	{
+		// (Brian, 25 December 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding".) On
+		// the sea of tc.Map.TrueSea, where her ships ride (tc.Map.ShipRide), she breaks the water all along her side: thrown up and out from the stem to a third of her
+		// length, then a wash of broken foam that hugs her to the stern, where the wake takes it up.
+		const int32 Stations = 26;
+		const double Fuller = Reach > 1.0 ? 1.0 : 0.7;
+		for (const double Side : { 1.0, -1.0 })
+		{
+			int32 Before[4] = { 0, 0, 0, 0 };
+			for (int32 Station = 0; Station <= Stations; ++Station)
+			{
+				const double Aft = FMath::Pow(static_cast<double>(Station) / Stations, 1.4); // 0 at the stem, 1 at the stern (the stations are close where the water changes fastest)
+				const FVector On = Sea + Ahead * (Long * (0.497 - 0.977 * Aft));
+				// (her side at this station: a fine entrance to the quarter length, full amidships, drawn in again to the stern the wake begins at)
+				const double Hull = Beam * 0.5 * (0.82 * (1.0 - FMath::Pow(1.0 - FMath::Min(Aft / 0.25, 1.0), 1.8)) + 0.14 * FMath::SmoothStep(0.2, 0.45, Aft) - 0.24 * FMath::SmoothStep(0.7, 1.0, Aft));
+				const double Thrown = Beam * Fuller * (0.1 + 0.5 * FMath::SmoothStep(0.0, 0.2, Aft)) * (1.0 - 0.72 * FMath::SmoothStep(0.22, 0.6, Aft));
+				const double Left = FMath::SmoothStep(0.0, 0.02, Aft) * FMath::Lerp(1.0, 0.5, FMath::SmoothStep(0.15, 0.6, Aft)) * (0.65 + 0.35 * Fuller);
+				const double Whole = FMath::Lerp(0.95, 0.6, FMath::SmoothStep(0.05, 0.45, Aft));
+				const double Offsets[4] = { Hull * 0.5, Hull + Thrown * 0.35, Hull + Thrown * 0.75, Hull + Thrown };
+				const double Muches[4] = { Left, Left, Left * 0.7, 0.0 };
+				const double Wholes[4] = { Whole, Whole, Whole * 0.85, Whole * 0.5 };
+				int32 Now[4];
+				for (int32 Row = 0; Row < 4; ++Row)
+				{
+					const FVector Point = On + Abeam * (Side * Offsets[Row]);
+					Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, Side * Offsets[Row] / Beam), 1.0, Wholes[Row], Muches[Row]);
+				}
+				if (Station > 0)
+				{
+					for (int32 Row = 0; Row < 3; ++Row)
+					{
+						Out.Quad(Before[Row], Before[Row + 1], Now[Row + 1], Now[Row]);
+					}
+				}
+				FMemory::Memcpy(Before, Now, sizeof(Now));
+			}
+		}
+		return;
+	}
 	{
 		const int32 Stations = 12;
 		const double Fuller = Reach > 1.0 ? 1.25 : 1.0;

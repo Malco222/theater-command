@@ -51,12 +51,17 @@ namespace LandHudWords
 	/** Seconds one dispatch stays up, as the desk's; and how near in time several of a kind are told as one. */
 	constexpr double Stays = 9.0, Together = 5.0;
 
+	/** A unit hit from the side is told of again only after this (battle seconds). */
+	constexpr double SideAgain = 45.0;
+
 	/**
 	 * The dispatches up at a battle time, oldest first, Most of them at the most: those of one kind and one side that came
 	 * within Together of the first of them are one line with their number ("5 of your units are in action."). Where there
 	 * are more than Most, the small news goes first (stretcher bearers, smoke, telephone lines), then the oldest.
+	 * Told: one that stands elsewhere on the screen already, word for word, left out here. After the break no unit is told of
+	 * as hit from the side any more.
 	 */
-	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most);
+	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most, const std::string& Told = std::string());
 
 	/** One of his units on the after card: what is left of it (0 to 1) and how it ended the day. */
 	struct DayUnit
@@ -64,8 +69,8 @@ namespace LandHudWords
 		int Block = -1;
 		std::string Name;
 		double Left = 1.0;
-		/** STEADY, SHAKEN, BROKE, FELL BACK, HARDEST HIT, NEVER FIRED, and of a corps from next door CAME TOO LATE or NEVER
-		 * CAME UP. */
+		/** STEADY (on a lost field FELL BACK), SHAKEN, HARDEST HIT, below half its strength HARD HIT, below a quarter ALMOST
+		 * GONE, FLED, NEVER FIRED, and of a corps from next door CAME TOO LATE or NEVER CAME UP. */
 		std::string Word;
 		/** It ended the day badly or took no part: the screen writes its word in the darker ink. */
 		bool bMarked = false;
@@ -88,9 +93,17 @@ namespace LandHudWords
 	/**
 	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
 	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
-	 * rules' own. Nothing is guessed: a tip names only what the recording shows.
+	 * rules' own. Nothing is guessed: a tip names only what the recording shows, or what he ordered: Attacks he sent in,
+	 * Against of them where his pointer said COSTLY or A BAD TRADE (0 and 0 without the row `nexttime`).
 	 */
-	Day DayOf(const LandFeed::Recording& Rec);
+	Day DayOf(const LandFeed::Recording& Rec, int Attacks = 0, int Against = 0);
+
+	/**
+	 * The result's stamp in capitals, from the campaign's word for the day as he reads it (LandDesk::LevelFor): "A DECISIVE
+	 * VICTORY". Its "Close" is everything below two to one, so it is NARROW only where the losses on the card say so too:
+	 * where the loser lost twice the winner's men or more it is "A VICTORY" or "A DEFEAT".
+	 */
+	std::string Verdict(const std::string& Level, const Day& Of);
 
 	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
 	bool TellsLossesOnly(const std::string& Line);

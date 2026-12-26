@@ -334,6 +334,7 @@ namespace
 		case SeaShow::FxKind::Dispatch: return "dispatch";
 		case SeaShow::FxKind::Gun: return "gun";
 		case SeaShow::FxKind::GunStop: return "gunstop";
+		case SeaShow::FxKind::GunLay: return "gunlay";
 		case SeaShow::FxKind::ShipGun: return "shipgun";
 		case SeaShow::FxKind::PlaneHit: return "planehit";
 		case SeaShow::FxKind::ChargeDrop: return "chargedrop";

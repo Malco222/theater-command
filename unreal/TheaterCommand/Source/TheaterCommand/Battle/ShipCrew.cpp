@@ -2,6 +2,7 @@
 
 #include "Battle/LandMen.h"
 #include "Battle/LandVatPack.h"
+#include "Battle/SeaDeckEye.h"
 #include "Battle/SeaSailors.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -240,6 +241,20 @@ bool FShipCrews::Figures(const FString& FineName, std::vector<std::pair<uint32_t
 	return true;
 }
 
+const SeaDeckEye::Shape* FShipCrews::Beside(const FString& FineName, const ShipDecks::Grid& Decks)
+{
+	FFile* File = Files.Find(FineName);
+	if (!File || !File->Her)
+	{
+		return nullptr;
+	}
+	if (!File->Beside)
+	{
+		File->Beside = std::make_shared<const SeaDeckEye::Shape>(SeaDeckEye::ShapeOf(*File->Her, Decks));
+	}
+	return File->Beside.get();
+}
+
 bool FShipCrews::Lay(int32 Id, const FString& FineName, const ShipDecks::Grid& Decks, const FString& Class, const FString& Nation, const TArray<FVector>& Manned)
 {
 	if (!IsReady())
@@ -267,14 +282,23 @@ bool FShipCrews::Lay(int32 Id, const FString& FineName, const ShipDecks::Grid& D
 			}
 		}
 		File->NearPoints = Read.NearPoints;
-		// (every ship of a name is of a class, so what the scene mans on one it mans on all)
-		Read.Posts.erase(std::remove_if(Read.Posts.begin(), Read.Posts.end(), [&Manned](const ShipCrew::Post& Post)
+		if (Fleet.bStations && (!ShipCrewParts::ReadText(FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Ships") / TEXT("Stations") / (FineName + TEXT(".json")), Text)
+			|| !ShipCrew::ReadStations(Text, Read.NearPoints, Read.Posts.size(), Read.Gong, Error)))
 		{
-			return Post.For == ShipCrew::Job::Gunner && Manned.ContainsByPredicate([&Post](const FVector& Gun)
+			UE_LOG(LogTheater, Warning, TEXT("Ships' crews: no stations for %s (%s): all of hers are at their posts from the start."), *FineName,
+				Error.empty() ? TEXT("no file") : UTF8_TO_TCHAR(Error.c_str()));
+		}
+		// (every ship of a name is of a class, so what the scene mans on one it mans on all)
+		std::vector<uint8_t> Stays;
+		Stays.reserve(Read.Posts.size());
+		for (const ShipCrew::Post& Post : Read.Posts)
+		{
+			Stays.push_back(Post.For != ShipCrew::Job::Gunner || !Manned.ContainsByPredicate([&Post](const FVector& Gun)
 			{
 				return FVector2D(Post.At.X - Gun.X, Post.At.Y - Gun.Y).Size() < 6.5 && FMath::Abs(Post.At.Z - Gun.Z) < 3.0;
-			});
-		}), Read.Posts.end());
+			}));
+		}
+		ShipCrew::Keep(Read, Stays);
 		File->Her = std::make_shared<const ShipCrew::Plan>(std::move(Read));
 	}
 	if (!File->Her)
@@ -566,7 +590,7 @@ void FShipCrews::DrawRods(int32 Which, const std::vector<ShipCrew::Rod>& Lines)
 		}
 		// A round bar a metre long along x and a metre thick from its middle, shrunk and turned to each piece.
 		constexpr uint32 Sides = 6;
-		constexpr uint8 Paints[3][3] = { { 0x9C, 0x96, 0x84 }, { 0xA8, 0x9B, 0x78 }, { 0xD4, 0xDC, 0xDE } };
+		constexpr uint8 Paints[4][3] = { { 0x9C, 0x96, 0x84 }, { 0xA8, 0x9B, 0x78 }, { 0xD4, 0xDC, 0xDE }, { 0x7C, 0x82, 0x88 } };
 		std::vector<float> Points, Facing;
 		std::vector<uint8_t> Rgb;
 		std::vector<uint32_t> Triangles;
@@ -601,6 +625,73 @@ void FShipCrews::DrawRods(int32 Which, const std::vector<ShipCrew::Rod>& Lines)
 	{
 		At.Add(Laid(Line.From, Line.To, Line.Thick));
 		Before.Add(Laid(Line.WasFrom, Line.WasTo, Line.Thick));
+	}
+	Send(Copies, 0);
+}
+
+void FShipCrews::DrawPanels(bool bDark)
+{
+	const int32 Which = bDark ? 1 : 0;
+	UInstancedStaticMeshComponent* Copies = Panels[Which].Get();
+	At.Reset();
+	Before.Reset();
+	auto Laid = [this](const ShipCrew::Panel& Door, const ShipCrew::Place& Middle, const ShipCrew::Place& Out, const ShipCrew::Place& Up)
+	{
+		return FTransform(FRotationMatrix::MakeFromZX(FVector(Up.X, Up.Y, Up.Z), FVector(Out.X, Out.Y, Out.Z)).ToQuat(), FVector(Middle.X, Middle.Y, Middle.Z) * U,
+			FVector(Door.Deep, Door.Wide, Door.High));
+	};
+	for (const ShipCrew::Panel& Door : Shown.Doors)
+	{
+		if (Door.bDark == bDark)
+		{
+			At.Add(Laid(Door, Door.At, Door.Out, Door.Up));
+			Before.Add(Laid(Door, Door.WasAt, Door.WasOut, Door.WasUp));
+		}
+	}
+	if (!Copies)
+	{
+		if (At.IsEmpty())
+		{
+			return;
+		}
+		// A box a metre each way about its middle, shrunk to each.
+		const uint8 Grey[3] = { static_cast<uint8>(bDark ? 0x0B : 0x5D), static_cast<uint8>(bDark ? 0x0C : 0x63), static_cast<uint8>(bDark ? 0x0D : 0x67) };
+		std::vector<float> Points, Facing;
+		std::vector<uint8_t> Rgb;
+		std::vector<uint32_t> Triangles;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			for (const float Side : { -0.5f, 0.5f })
+			{
+				const uint32 First = static_cast<uint32>(Points.size() / 3);
+				for (int32 Corner = 0; Corner < 4; ++Corner)
+				{
+					float P[3] = {}, N[3] = {};
+					P[Axis] = Side;
+					N[Axis] = Side * 2.0f;
+					P[(Axis + 1) % 3] = (Corner == 1 || Corner == 2) ? 0.5f : -0.5f;
+					P[(Axis + 2) % 3] = Corner >= 2 ? 0.5f : -0.5f;
+					Points.insert(Points.end(), P, P + 3);
+					Facing.insert(Facing.end(), N, N + 3);
+					Rgb.insert(Rgb.end(), Grey, Grey + 3);
+				}
+				// (their cross points out, as the rods')
+				if (Side > 0.0f)
+				{
+					Triangles.insert(Triangles.end(), { First, First + 1, First + 2, First, First + 2, First + 3 });
+				}
+				else
+				{
+					Triangles.insert(Triangles.end(), { First, First + 2, First + 1, First, First + 3, First + 2 });
+				}
+			}
+		}
+		Copies = AddCopies(ShipCrewParts::MeshOf(Owner.Get(), Points, Facing, Rgb, Triangles, nullptr, PlainInk, U), PlainInk, false, 0);
+		Panels[Which] = Copies;
+		if (!Copies)
+		{
+			return;
+		}
 	}
 	Send(Copies, 0);
 }
@@ -688,6 +779,9 @@ void FShipCrews::Draw()
 	DrawRods(0, Shown.Hoses);
 	DrawRods(1, Shown.Ropes);
 	DrawRods(2, Shown.Water);
+	DrawRods(3, Shown.Ladders);
+	DrawPanels(false);
+	DrawPanels(true);
 }
 
 void FShipCrews::TakeSplashes(std::vector<ShipCrew::Place>& Out)
@@ -719,6 +813,13 @@ void FShipCrews::Clear()
 		}
 	}
 	for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Each : Rods)
+	{
+		if (UInstancedStaticMeshComponent* Copies = Each.Get())
+		{
+			Send(Copies, 0);
+		}
+	}
+	for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& Each : Panels)
 	{
 		if (UInstancedStaticMeshComponent* Copies = Each.Get())
 		{

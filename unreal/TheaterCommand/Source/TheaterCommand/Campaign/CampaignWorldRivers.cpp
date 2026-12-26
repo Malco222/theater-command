@@ -6,13 +6,13 @@
 
 const FCampaignWorldRivers& FCampaignWorldRivers::Get()
 {
-	static FCampaignWorldRivers Kept;
-	static bool bLooked = false;
-	if (!bLooked)
+	// (read by the first thread to ask, and every other waits for it: two sheets may be painted at once, GroundAhead.h)
+	static const FCampaignWorldRivers Kept = []()
 	{
-		bLooked = true;
-		Kept.Load();
-	}
+		FCampaignWorldRivers Read;
+		Read.Load();
+		return Read;
+	}();
 	return Kept;
 }
 

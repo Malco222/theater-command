@@ -286,7 +286,9 @@ describe('the 3D game is wired for all three', () => {
     const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${f}`, import.meta.url), 'utf8');
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp');
     // (The Mac's pictures: taking up the army on a front province must give the secret service that province.)
-    expect(src('Campaign/CampaignPlayerController.h')).toContain('Id == TEXT("spies") ? ArmyRegion : SelectedRegion');
+    // (PageRegion's rule stands in RegionOfPage since 25 December 2026, so that the rules' own thread can ask it too)
+    expect(src('Campaign/CampaignPlayerController.h')).toContain('Id == TEXT("spies") ? Army : Selected;');
+    expect(src('Campaign/CampaignPlayerController.h')).toContain('return RegionOfPage(Id, RaiseDesk.City, SelectedRegion, ArmyRegion);');
     expect(pc).toContain('Session->Act(Action, PageRegion(Page.Id)');
     // (The Mac: what a button on an open room did is said over the room, not under its card.)
     const hud = src('Campaign/CampaignHUD.cpp');

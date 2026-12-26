@@ -472,6 +472,15 @@ namespace AirFeed
 		}
 		Out.bRadar = Place["radar"].Truth(false);
 
+		// (Release 2) A night raid flown by the player (place.dark): the searchlights round the target, and the moon.
+		const Json& Dark = Place["dark"];
+		if (Dark.IsObject())
+		{
+			Out.Dark.bGiven = true;
+			Out.Dark.Lamps = std::clamp(Dark["lamps"].Int(0), 0, 64);
+			Out.Dark.Moon = std::clamp(Dark["moon"].Num(0.0), 0.0, 1.0);
+		}
+
 		// The day's sky (sky.ts): kept as given; a bundle from before it has none, and cumulus stands in.
 		const Json& Cloud = Place["cloud"];
 		if (Cloud.IsObject())
@@ -732,6 +741,27 @@ namespace AirFeed
 			}
 		}
 
+		// (Release 2) A night raid flown by the player: view.night, the lamps, the moon and the flares that have fallen.
+		const Json& Night = J["night"];
+		if (Night.IsObject())
+		{
+			Out.Night.bGiven = true;
+			Out.Night.Lamps = std::clamp(Night["lamps"].Int(0), 0, 64);
+			Out.Night.Moon = std::clamp(Night["moon"].Num(0.0), 0.0, 1.0);
+			for (const Json& F : Night["flares"].Items)
+			{
+				NightNow::Flares Row;
+				Row.bGreen = F["colour"].Str("red") == "green";
+				Row.X = F["x"].Num(S.TargetX);
+				Row.Y = F["y"].Num(S.TargetY);
+				Row.Off = F["off"].Num(0.0);
+				Row.How = F["how"].Str("fair");
+				Row.At = F["at"].Num(H.T);
+				Out.Night.Fallen.push_back(std::move(Row));
+			}
+			H.Night = Out.Night;
+		}
+
 		for (const Json& U : J["units"].Items)
 		{
 			const Json& X = U["extra"];
@@ -823,6 +853,17 @@ namespace AirFeed
 				for (const Json& Nm : Sq["names"].Items) if (Nm.IsString()) G.SquadNames.push_back(Nm.Text);
 			}
 			G.Vets = std::max(0, X["vets"].Int(0));
+			// (a night raid flown by the player: which flares it bombs on, its circle, its corkscrew, the lights on it)
+			if (const std::string Flares = X["flares"].Str(""); !Flares.empty())
+			{
+				G.Dark.bTold = true;
+				G.Dark.bGreen = Flares == "green";
+				G.Dark.bBeen = X["been"].Truth(false);
+				G.Dark.Round = X["round"].Num(-1.0);
+				G.Dark.Screw = std::clamp(X["screw"].Num(0.0), 0.0, 1.0);
+				G.Dark.Rest = std::clamp(X["rest"].Num(0.0), 0.0, 1.0);
+				G.Dark.Lit = X["lit"].Int(-1);
+			}
 
 			Label L;
 			L.Id = G.Id;
@@ -927,6 +968,11 @@ namespace AirFeed
 				Ev.ToY = To.At(1).Num();
 			}
 			Ev.Width = X["width"].Num(0.0);
+			// (a night raid flown by the player: the flares as they fall, the searchlights' hold on a group)
+			Ev.Colour = X["colour"].Str("");
+			Ev.Off = X["off"].Num(0.0);
+			Ev.Left = X["left"].Num(0.0);
+			Ev.Light = Ev.What == "air:lit" || Ev.What == "air:unlit" ? X["id"].Int(-1) : -1;
 			Out.Events.push_back(std::move(Ev));
 		}
 
@@ -976,6 +1022,7 @@ namespace AirFeed
 		Out = After();
 		for (const Json& L : J["lines"].Items) if (L.IsString()) Out.Lines.push_back(L.Text);
 		Out.Level = J["level"].Str("");
+		Out.Stamp = J["stamp"].Str("");
 		Out.Reckoning = J["reckoning"].Str("");
 		for (const Json& G : J["groups"].Items)
 		{

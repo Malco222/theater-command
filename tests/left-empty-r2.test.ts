@@ -22,6 +22,7 @@ import { describe, expect, it } from 'vitest';
 import { fights } from '../src/campaign/game';
 import { followers, guardFor, leftEmpty } from '../src/campaign/leftempty';
 import { loadGame } from '../src/campaign/save';
+import { placesSaid } from '../src/campaign/towns';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -164,7 +165,7 @@ describe('the guard', () => {
     expect(card.chanceWords).toBe('about 50%');
     const row = card.empties!;
     expect(row.red).toBe(false);
-    expect(row.text).toBe('If this attack wins, it empties Ardennes: 3 enemy corps stand beside it, at Namur.');
+    expect(row.text).toBe('If this attack wins, it empties the Ardennes: 3 enemy corps stand beside it, at Namur.');
     expect(row.label).toBe('LEAVE A GUARD AT ARDENNES');
     // The corps the button opens the card with are the card's own, less the guard.
     const stay = ids.filter((id) => !row.ids.includes(id));
@@ -172,7 +173,7 @@ describe('the guard', () => {
     expect(stay.length).toBe(2);
     const names = mine(ARDENNES).filter((c) => stay.includes(c.id)).map((c) => c.name);
     for (const n of names) expect(row.guard).toContain(n);
-    expect(row.guard).toMatch(/ would stay at Ardennes, enough not to be outweighed by the enemy beside it\. The card then shows the attack without them\.$/);
+    expect(row.guard).toMatch(/ would stay in the Ardennes, enough not to be outweighed by the enemy beside it\. The card then shows the attack without them\.$/);
   });
 
   it('is the fewest that hold, and not the corps he picked up first, whichever that was', () => {
@@ -212,11 +213,11 @@ describe('played to the end of the month', () => {
   it('Flanders as the playtest ordered it: Antwerp is lost and the ring closes on the four corps', () => {
     fresh();
     const ids = idsAt(ANTWERP);
-    expect(TC.attack(ids, FLANDERS).note).toMatch(/victory at Flanders/);
+    expect(TC.attack(ids, FLANDERS).note).toMatch(/victory in Flanders/);
     expect([holder(ANTWERP), named(ANTWERP), named(FLANDERS).length]).toEqual(['GER', [], 4]);
     const month = TC.endMonth();
     expect(holder(ANTWERP)).not.toBe('GER');
-    expect(ring(month.headlines).some((t) => /^The ring closes at Flanders: 4 German corps, [\d,]+ men, are cut off from all supply\./.test(t))).toBe(true);
+    expect(ring(month.headlines).some((t) => /^The ring closes in Flanders: 4 German corps, [\d,]+ men, are cut off from all supply\./.test(t))).toBe(true);
   }, 300000);
 
   it('and no guard would have saved it, as the card says: with a corps left in Antwerp it falls the same month', () => {
@@ -267,7 +268,8 @@ describe('a month on, round a town he has not taken', () => {
     const where = place.from.map((j) => g.regions[j].name);
     const row = TC.previewAttack(idsAt(SEDAN), NAMUR, true)!.empties!;
     expect(row.red).toBe(true);
-    expect(row.text).toBe(`If this attack wins, it takes the last of your army from the lines round Sedan: the siege is raised, and ${place.foes} enemy corps stand beside it, at ${where.slice(0, -1).join(', ')} and ${where[where.length - 1]}, ${place.reported} of them by reports nobody has confirmed. With that ground lost, the troops that take Namur have no road back.`);
+    // (the places as English says them, "in the Ardennes", as every page does: src/campaign/towns.ts, placesSaid)
+    expect(row.text).toBe(placesSaid(g, `If this attack wins, it takes the last of your army from the lines round Sedan: the siege is raised, and ${place.foes} enemy corps stand beside it, at ${where.slice(0, -1).join(', ')} and ${where[where.length - 1]}, ${place.reported} of them by reports nobody has confirmed. With that ground lost, the troops that take Namur have no road back.`).replace(', Ardennes', ', the Ardennes'));
     expect([row.label, row.ids]).toEqual(['', []]);
     expect(row.guard).toBe('No guard you could leave would hold the lines round Sedan: the enemy beside them outweighs everything you have there together.');
   }, 300000);
@@ -316,7 +318,7 @@ describe('the picture steps for the Mac', () => {
     expect(told).toContain(`"${sedan.chanceWords}"`);
     expect(told).toContain(`"${sedan.empties!.text}"`);
     // (Which two corps stay depends on which he has first in hand; the notes ask for two names and the sentence after them.)
-    expect(told).toContain(`"...${sedan.empties!.guard.slice(sedan.empties!.guard.indexOf(' would stay at Ardennes'))}"`);
+    expect(told).toContain(`"...${sedan.empties!.guard.slice(sedan.empties!.guard.indexOf(' would stay in the Ardennes'))}"`);
     expect(steps).toContain(`press\t${sedan.empties!.label}`);
     expect(told).toContain(`"${TC.previewAttack(sedan.empties!.ids, SEDAN, false)!.chanceWords}"`);
     // Both armies are taken up by a corps that stands there, and the save beside the steps is the war this file reads.

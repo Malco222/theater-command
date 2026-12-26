@@ -98,7 +98,8 @@ public:
 	 * falls to night, over about a second and a half, whatever the hour was and however the player keeps time; when
 	 * it is over the hour goes back to where it was.
 	 */
-	void SetRaidNight(bool bOn) { bRaidNight = bOn; }
+	// (Left: what is left of the moon's light and the sky's while it is played; a raid that is drawn with lights of its own wants less of them.)
+	void SetRaidNight(bool bOn, float Left = 1.0f) { bRaidNight = bOn; RaidLeft = bOn ? Left : 1.0f; }
 	/** The night as it was first made: the room's warm lamp alone. Otherwise the night is moonlight. */
 	void SetLamplight(bool bLamp) { if (bLamp != bLamplight) { bLamplight = bLamp; ApplyLight(); } }
 	bool IsLamplight() const { return bLamplight; }
@@ -136,6 +137,7 @@ private:
 	int32 TimeKeeping = 0; // 0 the day runs, 1 held at day, 2 held at night
 	bool bMonthsEnd = false; // the month has ended and the others are moving: it is evening
 	bool bRaidNight = false; // a raid by night is playing: it is night until it is over
+	float RaidLeft = 1.0f, RaidLeftNow = 1.0f; // (what is left of the moon's light meanwhile, and what of it now: it goes there in about a second)
 	float HeldNight = -1.0f; // (for pictures, "-TheaterDusk=0.5": the hour is held this far into the night)
 	bool bLamplight = false;
 	void ApplyLight();

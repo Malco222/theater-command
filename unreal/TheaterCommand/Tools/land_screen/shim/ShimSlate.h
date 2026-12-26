@@ -158,7 +158,7 @@ struct FSlateDrawElement
 	}
 };
 
-struct FKey { int32 K = 0; bool operator==(const FKey& O) const { return K == O.K; } bool operator!=(const FKey& O) const { return K != O.K; } };
+struct FKey { int32 K = 0; bool bModifier = false; bool operator==(const FKey& O) const { return K == O.K; } bool operator!=(const FKey& O) const { return K != O.K; } bool IsModifierKey() const { return bModifier; } };
 struct EKeys
 {
 #define SHIM_KEY(Name) inline static const FKey Name{ __COUNTER__ + 1 }
@@ -168,6 +168,7 @@ struct EKeys
 	SHIM_KEY(N); SHIM_KEY(O); SHIM_KEY(P); SHIM_KEY(Q); SHIM_KEY(R); SHIM_KEY(S); SHIM_KEY(T); SHIM_KEY(U); SHIM_KEY(V); SHIM_KEY(W); SHIM_KEY(X); SHIM_KEY(Y); SHIM_KEY(Z);
 	SHIM_KEY(F1); SHIM_KEY(F2); SHIM_KEY(F3); SHIM_KEY(F4); SHIM_KEY(Up); SHIM_KEY(Down); SHIM_KEY(Left); SHIM_KEY(Right); SHIM_KEY(Enter); SHIM_KEY(Escape); SHIM_KEY(SpaceBar);
 	SHIM_KEY(Tab); SHIM_KEY(Hyphen); SHIM_KEY(Equals); SHIM_KEY(Add); SHIM_KEY(Subtract); SHIM_KEY(Slash); SHIM_KEY(BackSpace);
+	inline static const FKey LeftShift{ __COUNTER__ + 1, true };
 #undef SHIM_KEY
 };
 enum class EFocusCause : uint8 { SetDirectly, Mouse };
@@ -181,6 +182,13 @@ public:
 	template <class T> FReply& SetUserFocus(const T&, EFocusCause = EFocusCause::SetDirectly) { return *this; }
 	FReply& ReleaseMouseCapture() { return *this; }
 	bool IsEventHandled() const { return bTaken; }
+};
+struct EMouseCursor { enum Type { None, Default }; };
+struct FCursorReply
+{
+	bool bNone = false;
+	static FCursorReply Cursor(EMouseCursor::Type Of) { return { Of == EMouseCursor::None }; }
+	static FCursorReply Unhandled() { return {}; }
 };
 enum class EGestureEvent : uint8 { None, Scroll, Magnify, Swipe, Rotate };
 struct FInputEvent { bool bShift = false, bCtrl = false, bCmd = false, bAlt = false, bRepeat = false; bool IsShiftDown() const { return bShift; } bool IsControlDown() const { return bCtrl; } bool IsCommandDown() const { return bCmd; } bool IsAltDown() const { return bAlt; } bool IsRepeat() const { return bRepeat; } };
@@ -228,6 +236,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual FReply OnKeyUp(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual void OnFocusLost(const FFocusEvent&) {}
+	virtual FCursorReply OnCursorQuery(const FGeometry&, const FPointerEvent&) const { return {}; }
 	virtual void Tick(const FGeometry&, const double, const float) {}
 };
 #define SLATE_BEGIN_ARGS(Name) struct FArguments { using Self = FArguments; FArguments()

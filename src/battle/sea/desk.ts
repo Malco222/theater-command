@@ -7,7 +7,7 @@ import { diceChance } from '../core/parity';
 import type { FieldResult, Side } from '../core/types';
 import { SEA } from './numbers';
 import type { SeaLosses, SeaSim } from './sim';
-import { SEA_CLASSES, type SeaClass, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
+import { SEA_CLASSES, type SeaClass, type SeaNight, type SeaNightState, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
 import { andList, kindsOf, repairLines } from './words';
 
 export const live = (u: SeaUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn';
@@ -72,7 +72,8 @@ export function minutesToRange(sim: SeaSim, me: Side): number {
   for (const a of us) for (const b of us) {
     if (a.side !== me || b.side === a.side) continue;
     const A = SEA.classes[a.extra.cls as SeaClass], B = SEA.classes[b.extra.cls as SeaClass];
-    const reach = Math.max(a.extra.cls === 'cv' ? 0 : A.reach, b.extra.cls === 'cv' ? 0 : B.reach);
+    // (By night no gun fires before somebody has made somebody out.)
+    const reach = Math.min(sim.ticket.place.night ? SEA.night.see.bb : Infinity, Math.max(a.extra.cls === 'cv' ? 0 : A.reach, b.extra.cls === 'cv' ? 0 : B.reach));
     const close = way.get(a.id)! + way.get(b.id)!;
     if (close > 0) best = Math.min(best, (Math.hypot(a.x - b.x, a.y - b.y) - reach) / close);
   }
@@ -140,6 +141,17 @@ export function afterLines(t: SeaTicket, r: FieldResult, me: Side, headline = fa
 /** Where and when an action is dressed for: its month (0 = January) and its latitude and longitude. Looks only. */
 export interface FieldLook { when: { year: number; month: number }; latLon: [number, number] }
 
+/** A night action's moon and whose radar finds the range, with how far a star shell reaches, how long it flies and burns and how far
+ *  it lights, and the range at which silent ships open fire by themselves: for the scene's dark and the desk's words (place.night). */
+export const nightField = (night: SeaNight) => {
+  const { reach, flight, burn, r } = SEA.night.star;
+  return { ...night, star: { reach, flight, burn, r }, point: SEA.night.point };
+};
+
+/** The same night as the scene's light reads it (SeaFeed.cpp, the form a convoy's night has: degrees, bearings from north): the sun
+ *  well under the horizon and the moon where the rules have her. No 'vis': how far a ship is seen stays the rules' own. */
+const nightLight = ({ moon }: SeaNight) => ({ sun: { up: -18 }, moon: { lit: moon.lit, up: moon.up, from: Math.round((((moon.from * 180) / Math.PI) % 360 + 360) % 360) } });
+
 /**
  * The whole field as the 3D scene reads it (SeaFeed.cpp ReadField): TC.seaStart's field, and what that leaves to the
  * ticket. The recorder (tools/sea-record) writes it at the head of a recording, and a live battle's start hands it as
@@ -161,6 +173,7 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
     // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
     ...(t.place.admiral ? { admiral: true as const } : {}),
+    ...(t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}),
   };
 }
 
@@ -183,6 +196,8 @@ export interface SeaDesk {
    *  one's guns bear on her target. */
   fish?: Record<string, { in: number; evading: boolean }>;
   bears?: Record<string, number>;
+  /** By night only: what his side knows of the enemy, who holds his fire, and when a star shell can be fired (sim.ts nightOf). */
+  night?: SeaNightState;
 }
 
 /** Why a carrier cannot strike now, or null where it can. */
@@ -218,13 +233,13 @@ export function seaDesk(sim: SeaSim, me: Side, last?: SeaDesk | null): SeaDesk {
       : o.kind === 'attack' ? { kind: 'attack', target: o.target, ...(o.fleet ? { fleet: true } : {}) }
         : o.kind === 'rescue' ? { kind: 'rescue', target: o.unit, ship: o.ship } : { kind: o.kind };
   }
-  const held = sim.over && last ? last : null;
+  const held = sim.over && last ? last : null, night = sim.nightOf(me);
   return {
     quiet: sim.quiet && !sim.over, broken: sim.brokenSide,
     near: held ? held.near : { att: round(sim.nearBreak('att'), 1000), def: round(sim.nearBreak('def'), 1000) },
     odds: held ? held.odds : round(oddsNow(sim), 1000), chance: held ? held.chance : round(handFor(sim, me), 1000),
     minutes: sim.quiet && !sim.over ? minutesToRange(sim, me) : 0,
-    orders, called, strike, ...(sim.ticket.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}),
+    orders, called, strike, ...(sim.ticket.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}), ...(night ? { night } : {}),
   };
 }
 

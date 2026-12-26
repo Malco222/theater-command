@@ -154,3 +154,43 @@ describe('one rule for everybody', () => {
     expect(told).toEqual([]);
   });
 });
+
+describe('a guard of more than a division', () => {
+  /** Wake lost to Japan and taken back, with nine divisions' men the most that ever landed there. */
+  const nine = (): { g: Game; at: Region } => {
+    const { g, wake } = twice();
+    g.flags[`isleForce:${wake.id}`] = 9;
+    // (Room and men enough: the island's own room is not what is asked here.)
+    for (const c of [...wake.units]) removeCorps(g, c);
+    return { g, at: wake };
+  };
+
+  it('is as many divisions as its men fill, none above its full strength', () => {
+    const { g, at } = nine();
+    const w = againGuard(g, at);
+    expect(w).toBe(3.15);
+    listen();
+    rearMonth(g, 'USA');
+    const c = at.units.find((u) => u.name === 'Wake base command')!;
+    expect(told.filter((t) => t.at === 'Wake').map((t) => t.worth)).toEqual([w]);
+    expect([c.divs, r3(c.str), r3(c.full!)]).toEqual([4, r3(w / 4), r3(w / 4)]);
+  });
+
+  it('one that an older save holds as a single division far over its strength is put right, man for man', () => {
+    const g = war();
+    const kauai = g.byName.Kauai, old = addCorps(g, 'USA', 'Kauai base command', 'inf', 1, 'Kauai', { xp: 0.1, hold: 1, stay: 1 });
+    old.str = 3.15;
+    const other = addCorps(g, 'USA', 'Test guard', 'inf', 1, 'Kauai', { xp: 0.1, est: 0.4, hold: 1, stay: 1 });
+    other.str = 0.4;
+    const men = menLeft(g, 'USA');
+    rearMonth(g, 'USA');
+    expect(kauai.units).toContain(old);
+    expect([old.divs, r3(old.str * old.divs)]).toEqual([4, 3.15]);
+    expect(old.str).toBeLessThan(1);
+    expect([other.divs, other.str]).toEqual([1, 0.4]);
+    // (The month's own guards apart, nobody is drawn for it.)
+    expect(men - menLeft(g, 'USA')).toBeLessThan(1);
+    rearMonth(g, 'USA');
+    expect(old.divs).toBe(4);
+  });
+});

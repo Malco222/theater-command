@@ -172,7 +172,7 @@ namespace AirDesk
 		if (Head.bOver) return 0.0;
 		if (bQuestion)
 		{
-			Tag = "HELD WHILE THE QUESTION STANDS";
+			Tag = "PAUSED WHILE YOU DECIDE";
 			return 0.0;
 		}
 		if (bFlyover)
@@ -183,7 +183,7 @@ namespace AirDesk
 		}
 		if (Speed <= 0.0)
 		{
-			Tag = "HELD";
+			Tag = "PAUSED";
 			return 0.0;
 		}
 		// (the player's pace: his button's, the share of it SetRealPace runs, 1 unless the slower pace is on; multiplied
@@ -200,7 +200,7 @@ namespace AirDesk
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
 			return Run + (Real * 10.0 - Run) * Share;
 		};
-		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
+		if (Head.Contact < 0.0 && !bLights) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
 		SinceMet += Real;
 		if (Head.bWinding)
@@ -209,7 +209,12 @@ namespace AirDesk
 			bHomeNow = true;
 			return Fast;
 		}
-		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
+		if (bPass)
+		{
+			SinceStrike = 1e9; // (he has asked for it: at once, though a strike was on a moment ago)
+			return RunFast("\xC3\x97" "10 WHILE ALL IS QUIET");
+		}
+		if (SinceMet < 3.0) Tag = std::string(Head.Contact < 0.0 ? "THE TARGET AHEAD" : "THE FORMATIONS MEET") + " \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
 		return Run;
@@ -221,6 +226,7 @@ namespace AirDesk
 		Me = InMe == "def" ? "def" : "att";
 		MyIndex = Me == "att" ? 0 : 1;
 		bStarted = false;
+		bLightsNear = false;
 		KnotShown = 0.5;
 		Settled.clear();
 		Called.clear();
@@ -373,6 +379,14 @@ namespace AirDesk
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
 		}
 		if (bRaidClock) Raid.Read(View);
+		if (Sky.Dark.bGiven && !bLightsNear)
+		{
+			bLightsNear = !View.Head.Night.Fallen.empty();
+			for (const AirShow::Group& G : View.Groups)
+			{
+				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= LightsM);
+			}
+		}
 	}
 
 	void Desk::Say(const std::string& What, const std::string& Text, int Side, int Unit)
@@ -541,7 +555,18 @@ namespace AirDesk
 			Out.AimState = H.Ratio >= 1.0 ? "So far its bombs have done more than the raid has cost" : "So far the raid has cost more than its bombs have done";
 		}
 		Out.AimLost = "Aircraft lost: yours " + std::to_string(Lost) + ", " + Out.TheirSide + " " + std::to_string(TheirLost);
-		if (Mine.At >= 0.75)
+		// (every squadron of his out of the fight: nothing is left to break off, and no warning of it either. It stood for
+		// minutes over a raid that had bombed and was flying home, and under YOU WON)
+		int Pressing = 0, His = 0;
+		for (const auto& Pair : Shown)
+		{
+			const AirShow::Group& G = Pair.second;
+			if (G.Side != MyIndex) continue;
+			++His;
+			Pressing += G.Doing != AirShow::Act::Down && G.State != "withdrawn" && G.State != "routing" && G.Job != "home" ? 1 : 0;
+		}
+		Out.bAllHome = His > 0 && Pressing == 0;
+		if (Mine.At >= 0.75 && !H.bOver && !Out.bAllHome)
 		{
 			Out.NearLine = MyIndex == 0 ? "Your raid is near breaking off" : "Your fighters are near breaking off";
 			if (Mine.Why == "ammo") Out.NearLine += ": short of ammunition";
@@ -596,6 +621,7 @@ namespace AirDesk
 		C.Kicker = std::string(bSky ? "BATTLE RESULT" : "RAID RESULT") + (Sky.Date.empty() ? std::string() : " \xC2\xB7 " + Sky.Date);
 		C.Title = Sky.Title;
 		C.Level = Upper(After.Level);
+		C.Stamp = Upper(After.Stamp);
 		C.Reckoning = After.Reckoning;
 		C.Lines = After.Lines;
 		if (OnTroops())
@@ -695,22 +721,48 @@ namespace AirDesk
 		return Ids.empty() ? std::string() : "{\"do\":\"air:hunt\",\"units\":" + Units(Ids) + "}";
 	}
 
-	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	/** His own groups of a kind among these, still in the battle. */
+	static std::vector<int> OfKind(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bFighter)
 	{
-		if (!CanStrafe()) return std::string();
-		std::vector<int> Fighters;
+		std::vector<int> Out;
 		for (const int Id : Ids)
 		{
 			for (const Tag& T : Tags)
 			{
-				if (T.Id == Id && T.bMine && T.bFighter && !T.bGone)
+				if (T.Id == Id && T.bMine && T.bFighter == bFighter && !T.bGone)
 				{
-					Fighters.push_back(Id);
+					Out.push_back(Id);
 					break;
 				}
 			}
 		}
+		return Out;
+	}
+
+	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		if (!CanStrafe()) return std::string();
+		const std::vector<int> Fighters = OfKind(Ids, Tags, true);
 		return Fighters.empty() ? std::string() : "{\"do\":\"air:strafe\",\"units\":" + Units(Fighters) + "}";
+	}
+
+	std::string Desk::Flares(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bWait) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:flares\",\"units\":" + Units(Bombers) + ",\"wait\":" + (bWait ? "true" : "false") + "}";
+	}
+
+	std::string Desk::Corkscrew(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:corkscrew\",\"units\":" + Units(Bombers) + "}";
+	}
+
+	std::string Desk::CorkscrewNotNow(const AirShow::Group& G)
+	{
+		if (G.Dark.Screw > 0.0) return "They are corkscrewing already.";
+		if (G.Dark.Rest > 0.0) return "The pilots need to catch their breath before they corkscrew again.";
+		return std::string();
 	}
 
 	std::string Desk::ColumnName() const
@@ -751,12 +803,14 @@ namespace AirDesk
 		// (release 2, the scramble offer: read for the defender, the raid is the enemy's to hand over, the fight his, and
 		// the chance the staff give him his own, not the raider's)
 		const bool bDefending = DefendRead();
-		std::string Q = bSky || bDefending ? "Hand the fight to the staff?" : "Hand the raid to the staff?";
+		std::string Q = bSky || bDefending ? "Hand the fight to your staff?" : "Hand the raid to your staff?";
 		// (SetLanded: the battle's own chance, not the one the bar shows while the bombs fall: he decides by it)
 		const double Raiders = bLanded ? HeadRead.Chance : HeadNow.Chance;
 		const double Yours = bDefending ? 1.0 - Raiders : Raiders;
-		if (!HeadNow.bFired) return Q + " No shot has been fired: they settle the whole raid at once. They give you about " + Percent(Yours) + " to win it.";
-		return Q + " They settle the rest at once, from where it stands now. They give you about " + Percent(Yours) + " to win it.";
+		const long Of = std::lround(100.0 * std::clamp(Yours, 0.0, 1.0));
+		const std::string Gives = Of <= 1 ? " Your staff sees almost no chance of winning it." : Of >= 99 ? " Your staff is almost certain to win it." : " Your staff gives you about " + Percent(Yours) + " to win it.";
+		if (!HeadNow.bFired) return Q + " No shot has been fired: the whole raid is settled at once." + Gives;
+		return Q + " The rest is settled at once, from where it stands now." + Gives;
 	}
 
 	Subject Choose(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Firing, const AirShow::Vec& Near, int Avoid)

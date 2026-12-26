@@ -90,6 +90,21 @@ namespace AirShow
 		double Go = -1.0, Wait = -1.0;
 	};
 
+	/**
+	 * What a bomber group does in the dark, on a night raid the player flies himself (release 2, the row flyNight; the
+	 * view's extra.flares, been, round, screw, rest and lit, src/battle/air/night.ts). bTold false: any other battle.
+	 */
+	struct InDark
+	{
+		bool bTold = false;
+		bool bGreen = false;  // told to go round again for the green flares, or it has been; else it bombs on the red
+		bool bBeen = false;   // it has been round
+		double Round = -1.0;  // how much of its circle is flown, 0 to 1; -1: it is on none
+		double Screw = 0.0;   // what is left of its corkscrew, 1 to 0
+		double Rest = 0.0;    // how long until it can be ordered again, 1 to 0
+		int Lit = -1;         // the searchlights' hold on it, a number that rises with each; -1: none
+	};
+
 	/** One air group as a view gives it. */
 	struct Group
 	{
@@ -146,6 +161,7 @@ namespace AirShow
 		int SquadOf = 0;
 		std::vector<std::string> SquadNames;
 		int Vets = 0;
+		InDark Dark; // (a bomber group of a night raid he flies himself)
 	};
 
 	/** One event of a view, with what the show needs of its extra. */
@@ -217,6 +233,11 @@ namespace AirShow
 		int StrikesBox = -1;
 		double StrikesAt = 0.0;
 		bool bFoe = false;
+		/** (Release 2, a night raid) air:flares: which flares fell (red, green) at (X, Y), metres from the aiming point, and
+		 * How well (good, fair, poor). air:lit, air:unlit: the searchlights' hold, its number, and the air seconds of it left. */
+		std::string Colour;
+		double Off = 0.0, Left = 0.0;
+		int Light = -1;
 	};
 
 	/** A ship under attack, as the view's ships give it. */
@@ -284,6 +305,11 @@ namespace AirShow
 		            //   (MarkGunBase plus the piece's id), At (its muzzle), Aim (where it is laid: short of the lead), Vel
 		            //   (none: it stands), What (the kit's air_guns row, cannon20), Rate (rounds a minute), Mv; a GunStop with
 		            //   its Key when the burst ends
+		GunLay,     // (SetGunLays) a ship's light gun's crew on an aircraft and not firing, or waiting for one: Key (its stream),
+		            //   At (its muzzle), Aim (the aircraft)
+		Tear,       // (Show::SetCrashes) two aircraft tearing at one another, some times a second while they do: Key (the one
+		            //   struck), At (where they touch), Normal (off her, toward the one that struck her), Vel (the two of them
+		            //   in the mean), Size (metres across, what is torn there), Text "wing" or "body" (what of hers it is)
 	};
 	/** The column's light flak streams' keys (MarkGun): above every aircraft's guns' (a craft's key times 64) and below
 	 * the ships' streams (ShipGuns::StreamBase, 1 << 27), so a MarkGun key is never a ship's (ShipGuns::IsStream). */
@@ -562,6 +588,15 @@ namespace AirShow
 	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);
+	/**
+	 * A bomber's place in the stream, on a night raid the player flies himself (SlotOf gives it to any group the night has
+	 * told of, Group::Dark). By night no box was flown: each crew flew its own course and hardly saw another. StreamWide
+	 * abreast and as deep as it takes, StreamAcross and StreamDeep metres apart and no two neighbours at one height, each off
+	 * its even place by a throw of its own that is the same every time: room for each to corkscrew in (Show::Corkscrew).
+	 */
+	constexpr int StreamWide = 5;
+	constexpr double StreamAcross = 340.0, StreamDeep = 320.0, StreamHigh = 130.0;
+	Vec StreamSlotOf(const Group& G, int Slot);
 	/**
 	 * Where a slot of a day bomber box lies at the real spacing of the 8th Air Force's combat box (Show::SetTightBox;
 	 * Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid: "why are all the bombers skattered like
@@ -1168,6 +1203,36 @@ namespace AirShow
 		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
 		bool bNight = false;
 		/**
+		 * A night raid the player flies himself (release 2, the row flyNight; a group the night has told of, Group::Dark):
+		 * its bombers fly as a stream (StreamSlotOf), corkscrew when it is ordered (Corkscrew), and each lets her bombs go
+		 * for herself, on the flares (NightDrop). The rules have the odds of all three; this is how they look.
+		 *
+		 * The corkscrew: a swing of ScrewWide metres to each side and ScrewHigh up and down, once round in ScrewRound air
+		 * seconds, brought in and taken out over ScrewEase; banked ScrewBankMost degrees at the most, rolled ScrewRollMost a
+		 * second. Each aircraft at a moment of her own, a little after the one beside her.
+		 */
+		double ScrewWide = 125.0, ScrewHigh = 55.0, ScrewRound = 26.0, ScrewEase = 5.0, ScrewBankMost = 48.0, ScrewRollMost = 24.0;
+		/** Going round again: the rules' circle (src/battle/air/night.ts, NIGHT.round.r), metres, each crew her own. */
+		double CircleM = 1200.0;
+		/** Two of the stream that would pass within StreamClearM metres of each other in the next StreamClearT air seconds:
+		 * the higher goes over, the lower under, by up to StreamClearGam (radians of climb). */
+		double StreamClearM = 90.0, StreamClearT = 6.0, StreamClearGam = 0.13;
+		/** The bombs: round the flares, scattered FlareScatterM (one sigma, metres) by each crew's own throw. Along her way
+		 * she waits for her moment, at most StreamDropMost air seconds after her group's; across it a bomb is given at most
+		 * FlareDriftMost metres a second, as a wind would. */
+		double FlareScatterM = 380.0, StreamDropMost = 35.0, FlareDriftMost = 14.0;
+		/** The target flares that have fallen (air:flares): where, and which. */
+		struct Marker
+		{
+			double X = 0.0, Y = 0.0, Off = 0.0, At = 0.0; // At: air seconds
+			bool bGreen = false;
+			std::string How; // good, fair or poor
+		};
+		const std::vector<Marker>& Markers() const { return FlaresDown; }
+		/** The flares a group bombs on now, as the rules have it (night.ts best): the red, or for one that has been round the
+		 * nearer of the two. Null before any has fallen. */
+		const Marker* MarkerOf(const Group& G) const;
+		/**
 		 * Hit and run (Brian, 11 December 2026: "the fighters fly around aimlessly and don't have direct aggressive
 		 * strafing runs at the bombers, and then peel off. They seem to just go around in circles"). A fighter's passes
 		 * at a bomber box in the air are flown as the record has them (AirShowHitRun.inl, FlyHitRun): from a perch out
@@ -1319,6 +1384,22 @@ namespace AirShow
 		 */
 		void SetCrashes(bool bOn) { bCrashes = bOn; }
 		bool Crashes() const { return bCrashes; }
+		/** (For the film of one, Battle/AirCrashFilm, AIR-SCENE.md item 202; reading them changes nothing.) The meetings laid
+		 * and not yet seen to: who comes down on whom, and when they are to meet (air time, a little either way). */
+		struct Collision
+		{
+			int Faller = 0, Victim = 0;
+			double At = 0.0, In = 0.0; // (In: how long before that it was laid)
+		};
+		std::vector<Collision> CrashesToCome() const;
+		/** (For the films of the air battle, AIR-SCENE.md items 185 and 201; reading them changes nothing.) The bombers going
+		 * down whose crews have yet to leave them: whose, how many men get out, and air seconds until the first of them goes. */
+		struct Leaving
+		{
+			int Plane = 0, Men = 0;
+			double In = 0.0;
+		};
+		std::vector<Leaving> CrewsToLeave() const;
 		/**
 		 * "Ships throw up a wall of anti-aircraft fire" (release 2, pass 3 of 15 December 2026; Brian: "when the torpedo or
 		 * dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). On, while a dive bomber or
@@ -1573,6 +1654,9 @@ namespace AirShow
 		double DropDueOf(int Key) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
+		/** The ships on whose models the scene turns the light guns: it is told whom each of those follows while it does not fire
+		 * (GunLay; ShipGuns::Gunnery::LaysOn). None by default, and nothing else changes with it. */
+		void SetGunLays(const std::vector<int>& Of) { Gunners.LaysOn = Of; }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud
 		 * test's trace); and a last line, "# strike on" or "# strike off", with what holds it. */
 		std::string Describe() const;
@@ -1762,6 +1846,9 @@ namespace AirShow
 			bool bStooping = false;
 			const char* Task = "";
 			double Weave = 0.0;      // its own phase in an escort's weave
+			double Screw = 0.0, ScrewRate = 0.0; // a night raid's bomber: how much of a corkscrew she flies now, 0 to 1, and how fast that grows (DarkEased)
+			double Circle = 0.0;     // and how much of her circle's turn she is let bank for, 0 to 1 (going round again)
+			bool bHomeward = false;  // and she has bombed and turned for home by herself (NightHome)
 			bool bDropped = false;   // its bombs gone
 			/** Its stick: bombs still in the bay to go, when the next leaves, and whether it is a torpedo. Its bay doors:
 			 * 0 shut to 1 open, as they stand; when the last bomb of the stick left (-1: none yet). */
@@ -1858,6 +1945,7 @@ namespace AirShow
 			Vec Blow, NearWhere, First; // (First: where, about her middle, her own axes)
 			double Hard = 0.0, Has = 0.0; // (as they touched: how fast, m/s, and with how much, joules)
 			double Nearest = 1e9, NearAt = 0.25;
+			double Told = -1e9; // (how long touching when its tearing was last told, FxKind::Tear)
 			int NearZone = 4;
 			// (a piece: how far it has been moved over from the way it was laid on, and how fast it goes over)
 			Vec Over, OverVel;
@@ -2243,6 +2331,15 @@ namespace AirShow
 		void Reconcile(const Group& G, Band& B);
 		Craft& Make(const Group& G, const Vec& At, double Hdg, double Spd, Role Doing);
 		Vec SlotPlace(const Group& G, int Slot) const;
+		// (a night raid: AirShowNight.inl)
+		void DarkEased(Craft& C, const Group* G, double Dt);
+		void NightPlace(const Craft& C, const Group& G, Cmd& K) const;
+		double NightClear(const Craft& C) const;
+		void Corkscrew(const Craft& C, const Group& G, Vec& To, Vec& ToVel) const;
+		void NightDrop(const Group& G, const std::vector<int>& Keys);
+		bool NightHome(Craft& C, const Group& G, Band& B, double Dt);
+		void DriftToFlares(Thing& Bomb, const Craft& C) const;
+		std::vector<Marker> FlaresDown;
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */
 		bool TightKept(const Group& G) const;

@@ -23,7 +23,7 @@ select-unit	4th Army
 # 004: a right-click on Aube: the attack card. Must show, where it says what was brought in, "The staff has brought in
 # every corps the roads will carry." and how many go in, with NO "except your army in Paris" (he picked that army
 # himself). On the ticket: "The front" with "6 of 7 corps go in", and "Your capital" with "part of its army goes" and
-# "If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands at Champagne,
+# "If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands in Champagne,
 # beside the city." Both buttons under it: ONLY THE CORPS I PICKED lit
 order-province	Aube
 # 005: ONLY THE CORPS I PICKED. Must show his five corps alone: "The front" with "4 of 5 corps go in", the same "Your
@@ -37,11 +37,11 @@ select-unit	9th Army
 # 008: a right-click on Aube. Must show the two corps alone (the staff brings nobody in: the only others in reach hold
 # Paris), no "Your capital" line on the ticket, and the offer "4 more corps stand within reach. Send everyone the
 # roads will carry, 6 corps in all, ..." ending "That would take your army out of Paris, your capital, while an enemy
-# army stands at Champagne, beside the city."
+# army stands in Champagne, beside the city."
 order-province	Aube
 # 009: SEND EVERYONE WHO CAN REACH: his own order. Must show the card with them all (seven corps, of which the front
 # takes six) and, on the ticket, "Your capital" with "part of its army goes" and "If this attack wins, the troops you
-# send from Paris follow up into Aube, while an enemy army stands at Champagne, beside the city."
+# send from Paris follow up into Aube, while an enemy army stands in Champagne, beside the city."
 press	SEND EVERYONE WHO CAN REACH
 # 010: Esc: called off
 close
@@ -49,8 +49,8 @@ close
 select-unit	9th Army
 # 012: a right-click on Champagne. Must show a card in the alarm red (an attack that will fail) whose staff's sentence
 # reads "The staff has brought in every corps the roads will carry, except your army in Paris: it holds your capital,
-# and an enemy army stands at Aube, beside the city. 4 corps go in ...", and an offer to send everyone that ends
-# "That would take your army out of Paris, your capital, while an enemy army stands at Aube, beside the city."
+# and an enemy army stands in Aube, beside the city. 4 corps go in ...", and an offer to send everyone that ends
+# "That would take your army out of Paris, your capital, while an enemy army stands in Aube, beside the city."
 order-province	Champagne
 # 013: Esc: called off. Must show the table as in 002: nothing was sent, and it is still June 1940
 close

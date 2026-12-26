@@ -170,7 +170,7 @@ describe('the card says so', () => {
     const g = staged([['Oltenia', 3], ['Moldavia', 5]], [['3rd Army', 'Bucharest', 6], ['4th Army', 'Transylvania', 2]]);
     const c = card(g, ['4th Army'], 'Oltenia');
     expect(c.ids).toEqual([army(g, '4th Army').id]);
-    expect(c.mass.endsWith(' That would take your army out of Bucharest, your capital, while an enemy army at Moldavia is two marches from the city.')).toBe(true);
+    expect(c.mass.endsWith(' That would take your army out of Bucharest, your capital, while an enemy army in Moldavia is two marches from the city.')).toBe(true);
   });
 
   it('"send everyone" is his own order: the card then carries them all, and its ticket says what a win would do', () => {
@@ -193,7 +193,7 @@ describe('the card says so', () => {
     expect(seatLine(glance)).toBeUndefined();
     // The open road two marches off, in its own words.
     const far = staged([['Oltenia', 3], ['Moldavia', 5]], [['3rd Army', 'Bucharest', 6], ['4th Army', 'Transylvania', 2]]);
-    expect(seatLine(card(far, ['3rd Army'], 'Oltenia'))?.effect).toBe('If this attack wins, the troops you send from Bucharest follow up into Oltenia, while an enemy army at Moldavia is two marches from the city.');
+    expect(seatLine(card(far, ['3rd Army'], 'Oltenia'))?.effect).toBe('If this attack wins, the troops you send from Bucharest follow up into Oltenia, while an enemy army in Moldavia is two marches from the city.');
     // Nobody else near the city: the ticket is as it was.
     const calm = staged([['Oltenia', 3]], [['3rd Army', 'Bucharest', 6], ['4th Army', 'Transylvania', 2]]);
     expect(seatLine(card(calm, ['3rd Army'], 'Oltenia'))).toBeUndefined();

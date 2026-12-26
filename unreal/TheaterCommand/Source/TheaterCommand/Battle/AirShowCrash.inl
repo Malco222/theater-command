@@ -78,9 +78,13 @@
 		/** A fuselage torn this far through does not hold in the air. */
 		constexpr double WeakShare = 0.25;
 		/** Two bombers that have broken one another: slower than SlideBy past each other (m/s) their torn metal no longer holds
-		 * them, and it springs them apart at SpringTo (m/s), SpringPull (m/s2) at the most. By eye: neither may stay inside the
-		 * other as they go down. */
-		constexpr double SlideBy = 16.0, SpringTo = 14.0, SpringPull = 28.0;
+		 * them, and it springs them apart at SpringTo (m/s), SpringPull (m/s2) at the most. From there the air has them, each
+		 * broken her own way, and takes them from one another, no slower than PartBy (m/s), until they are ApartTo apart skin to
+		 * skin. By eye: neither may stay inside the other as they go down, nor the two fall as one (26 December: they had, at
+		 * 3 m/s from one another, one before the other in the picture for three seconds). */
+		constexpr double SlideBy = 16.0, SpringTo = 19.0, SpringPull = 75.0, PartBy = 9.0, ApartTo = 16.0, PartS = 3.0;
+		/** Their tearing is told so often (air seconds), for the metal, the dust and the petrol it throws out. */
+		constexpr double TellTear = 0.045;
 		enum Zone : int { ZoneStar, ZonePort, ZoneRear, ZoneHeart, ZoneNose };
 
 	}
@@ -261,6 +265,20 @@
 	{
 		for (const auto& Pair : Meetings) if (!Pair.second.bOver && Pair.second.Victim == Key) return &Pair.second;
 		return nullptr;
+	}
+
+	std::vector<Show::Collision> Show::CrashesToCome() const
+	{
+		std::vector<Collision> Them;
+		for (const auto& Pair : Meetings)
+		{
+			const Meeting& M = Pair.second;
+			if (!M.bOver && !M.bIn && M.Piece == 0)
+			{
+				Them.push_back({ M.Faller, M.Victim, M.At, M.In });
+			}
+		}
+		return Them;
 	}
 
 	std::vector<Vec> Show::FallPath(const Craft& F, double Step, int N) const
@@ -889,6 +907,7 @@
 		const double Went = Len(StepF - StepV);
 		const int Subs = std::clamp(static_cast<int>(std::ceil(Went / 0.35)), 1, 24);
 		bool bTouched = false;
+		int Tears = 0;
 		double Least = 1e9;
 		Vec Vf = FallVelocity(*C), Vv = M.bOver ? FallVelocity(*V) : Velocity(*V) + M.Blow;
 		for (int S = 1; S <= Subs && There(); ++S)
@@ -909,6 +928,16 @@
 				}
 				if (Each.Gap > 0.0 || !There()) continue;
 				bTouched = true;
+				if (Tears < 2 && M.InT - M.Told >= TellTear)
+				{
+					// (what of hers gives, and how wide: a wing as deep as it is there, a fuselage as thick)
+					Fx& Torn = Emit(FxKind::Tear, Each.At, std::string(), V->Key);
+					Torn.Normal = Len(Each.Apart) > 0.05 ? Each.Apart * (1.0 / Len(Each.Apart)) : B.U;
+					Torn.Vel = (Vf + Vv) * 0.5;
+					Torn.Size = Each.bWing[1] ? B.Chord : 2.0 * B.Thick;
+					Torn.Text = Each.bWing[1] ? "wing" : "body";
+					++Tears;
+				}
 				const Vec W = Vf - Vv;
 				const double Speed = Len(W);
 				// (two bombers, once she has given way, are torn metal that lets the one slide on past the other)
@@ -956,18 +985,20 @@
 				}
 			}
 		}
+		if (Tears) M.Told = M.InT;
 		M.WasF = C->P;
 		M.WasV = V->P;
 		// (one with its wing torn off by her comes on, nearer and nearer, till its fuselage is there)
 		if (bTouched || (There() && Least < M.Gap)) M.Out = 0.0;
 		else M.Out += Dt;
 		M.Gap = Least;
-		if (M.bOver && !C->bFighter && Least < 0.5 && V->Doing == Role::Fall)
+		if (M.bOver && !C->bFighter && Least < ApartTo && V->Doing == Role::Fall)
 		{
-			// (and what was pressed together springs apart: neither stays inside the other)
+			// (and what was pressed together springs apart: neither stays inside the other, nor goes down beside it as one)
 			Vec Off = C->P - V->P;
 			Off = Off * (1.0 / std::max(0.5, Len(Off)));
-			const double More = std::clamp(SpringTo - (Vf - Vv).Dot(Off), 0.0, SpringPull * Dt), Ma = HulkAs(*C).Mass, Mb = HulkAs(*V).Mass;
+			const double Free = Clamp(Least / ApartTo, 0.0, 1.0), To = Least < 0.5 ? SpringTo : SpringTo + (PartBy - SpringTo) * Free;
+			const double More = std::clamp(To - (Vf - Vv).Dot(Off), 0.0, SpringPull * (Least < 0.5 ? 1.0 : 0.4) * Dt), Ma = HulkAs(*C).Mass, Mb = HulkAs(*V).Mass;
 			C->Shove += Off * (More * Mb / (Ma + Mb));
 			V->Shove += Off * (-More * Ma / (Ma + Mb));
 		}
@@ -991,7 +1022,7 @@
 			if (!C) return Done(false);
 		}
 		if (!M.bOver) return;
-		if (C->bFighter ? M.Out * Speed > 9.0 || M.Out > 0.3 || bSpent : M.Out > 0.4 || M.InT > 2.5) Done(true);
+		if (C->bFighter ? M.Out * Speed > 9.0 || M.Out > 0.3 || bSpent : Least > ApartTo || M.InT > PartS) Done(true);
 	}
 
 	void Show::TearOff(Craft& C, int Zone_, double At, const Vec& V, const Vec& Where)

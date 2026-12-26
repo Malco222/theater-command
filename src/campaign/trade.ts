@@ -11,7 +11,8 @@ import { civicHouses, civicSum } from './buildings';
 import { govMul } from './government';
 import { provinceYield } from './economy';
 import { atWar, bloc, headline } from './game';
-import { canPass, seaOdds, zoneOf } from './navy';
+import { lookAt } from './look';
+import { canPass, seaOdds, seaReading, zoneOf } from './navy';
 import { WORLD, worldOn } from './world';
 import type { Game, Nation, Region, TradeDeal } from './types';
 import { chartDist } from './wrap';
@@ -102,7 +103,8 @@ function seaView(g: Game, nat: string, ctx: TradeCtx): SeaView {
   const n = g.nations[nat];
   const war = n.atWar.length > 0;
   // (Each sea's closing and risk from one count of its sides: navy.ts seaOdds. The playtest's finding 41.)
-  const odds = war ? g.seas.map((z) => seaOdds(g, z.id, nat)) : null;
+  // (And all of them in one sea reading, so that what each sea holds is looked at once: navy.ts seasStanding.)
+  const odds = war ? seaReading(g, () => g.seas.map((z) => seaOdds(g, z.id, nat))) : null;
   v = {
     shut: g.seas.map((_, i) => !!odds && odds[i].shut),
     risk: g.seas.map((_, i) => (odds ? odds[i].risk : 0)),
@@ -166,6 +168,20 @@ function landWay(g: Game, a: string, b: string, ctx: TradeCtx): string[] | null 
  * overland across countries at peace with both.
  */
 export function tradeRoute(g: Game, a: string, b: string, ctx: TradeCtx = new Map()): TradeRoute {
+  const kept = ROUTES.get(ctx);
+  if (!kept) return routeNow(g, a, b, ctx);
+  const k = `${a}|${b}`;
+  let r = kept.get(k);
+  if (!r) kept.set(k, (r = routeNow(g, a, b, ctx)));
+  return r;
+}
+/**
+ * The ways found so far for a set of routes that asks the same pair more than once: the trade book, which asks whether a
+ * country would sign (and why not, twice) and then what it would pay. Only a set entered here keeps them, and only while
+ * the book is read: nobody writes into one, and nothing it rests on changes meanwhile.
+ */
+const ROUTES = new WeakMap<TradeCtx, Map<string, TradeRoute>>();
+function routeNow(g: Game, a: string, b: string, ctx: TradeCtx): TradeRoute {
   let colony = -1;
   for (const r of g.regions) {
     if (r.ctrl !== a) continue;
@@ -284,9 +300,9 @@ function cold(a: Nation, b: Nation): boolean {
   return false;
 }
 
-/** What an agreement between two countries would be worth to each a month, before either's own commerce is counted. 'keeps' is the share the way the goods go leaves of it (a route's 'keeps'). */
-export function dealWorth(g: Game, a: string, b: string, keeps = 1): number {
-  return (TRADE.base + TRADE.scale * Math.sqrt(Math.max(0, wealthOf(g, a)) * Math.max(0, wealthOf(g, b)))) * keeps;
+/** What an agreement between two countries would be worth to each a month, before either's own commerce is counted. 'keeps' is the share the way the goods go leaves of it (a route's 'keeps'), 'wealth' what each is worth to trade with, where the caller has it. */
+export function dealWorth(g: Game, a: string, b: string, keeps = 1, wealth: (nat: string) => number = (nat) => wealthOf(g, nat)): number {
+  return (TRADE.base + TRADE.scale * Math.sqrt(Math.max(0, wealth(a)) * Math.max(0, wealth(b)))) * keeps;
 }
 
 const barred = (a: string, b: string): boolean => TRADE.never.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
@@ -348,6 +364,10 @@ export function endTrade(g: Game, a: string, b: string): boolean {
 
 /** What a nation's agreements pay it this month, with its own commerce counted. */
 export function tradeIncome(g: Game, nat: string): number {
+  const L = lookAt(g);
+  return L ? L.once(`trade:${nat}`, () => tradeNow(g, nat)) : tradeNow(g, nat);
+}
+function tradeNow(g: Game, nat: string): number {
   if (!tradeRules(g) || !g.trade.length) return 0;
   let sum = 0;
   for (const d of g.trade) if ((d.a === nat || d.b === nat) && d.state !== 'cut') sum += d.worth * (1 - d.lost);
@@ -518,11 +538,23 @@ const routeWords = (g: Game, r: { way: 'land' | 'sea' | 'none'; seas: number[]; 
   return `By sea through ${seaWhatList(r.seas.map((z) => g.seas[z].name))}`;
 };
 
-/** A nation's trade: its agreements, and every country it could sign with, the richest prospect first. */
+/** Whether a nation has a trade book at all (tradeBook gives one): for a button that leads to it. */
+export const hasTradeBook = (g: Game, nat: string): boolean => tradeRules(g) && !!g.nations[nat];
+
+/**
+ * A nation's trade: its agreements, and every country it could sign with, the richest prospect first. (Speed, 25 December
+ * 2026: read as one sea reading, each way found once and each country's wealth summed once; the nation's own was summed
+ * again for every country on the map.)
+ */
 export function tradeBook(g: Game, nat: string): TradeBook | null {
+  return hasTradeBook(g, nat) ? seaReading(g, () => bookNow(g, nat)) : null;
+}
+function bookNow(g: Game, nat: string): TradeBook {
   const n = g.nations[nat];
-  if (!tradeRules(g) || !n) return null;
   const ctx: TradeCtx = new Map();
+  ROUTES.set(ctx, new Map());
+  const purses = new Map<string, number>();
+  const wealth = (x: string): number => { let w = purses.get(x); if (w === undefined) purses.set(x, (w = wealthOf(g, x))); return w; };
   const boost = civicSum(g, nat).trade;
   const deals: TradeRow[] = dealsOf(g, nat).map((d) => {
     const o = other(d, nat);
@@ -539,7 +571,7 @@ export function tradeBook(g: Game, nat: string): TradeBook | null {
     const r = atWar(g, nat, B.id) ? NONE : tradeRoute(g, nat, B.id, ctx);
     const poor = why === null && n.pc < TRADE.sign.pc;
     if (poor) why = `Needs ${TRADE.sign.pc} political capital.`;
-    offers.push({ nat: B.id, name: B.name, pays: dealWorth(g, nat, B.id, r.way === 'none' ? 1 : r.keeps) * (1 - r.lost) * (1 + boost), way: r.way, route: routeWords(g, r), why, poor, full });
+    offers.push({ nat: B.id, name: B.name, pays: dealWorth(g, nat, B.id, r.way === 'none' ? 1 : r.keeps, wealth) * (1 - r.lost) * (1 + boost), way: r.way, route: routeWords(g, r), why, poor, full });
   }
   const near = (o: TradeOffer): number => (o.why === null || o.poor || o.full ? 0 : 1);
   offers.sort((x, y) => near(x) - near(y) || y.pays - x.pays || (x.nat < y.nat ? -1 : 1));

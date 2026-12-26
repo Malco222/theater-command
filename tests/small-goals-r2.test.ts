@@ -271,7 +271,14 @@ describe('what the player is shown', () => {
     start('SWE');
     const first = view().todo[0];
     expect(first).toMatchObject({ k: 'page:goals', t: '3 DIVISIONS SHORT OF YOUR GOAL' });
-    expect(first.tip).toBe(`The short campaign, Ore for whoever pays: An ore contract is running and 8 divisions are under arms when 1942 opens. You have 5 of the 8. Open ${orderDoor()} to raise more.`);
+    // (The playtest of the monthly orders, 25 December 2026, find 3: Spain stood "4 DIVISIONS SHORT" for 24 months beside the
+    // money his staff keeps back for the armies. So the row says when the treasury can spare the price of a corps.)
+    const lacks = 'The short campaign, Ore for whoever pays: An ore contract is running and 8 divisions are under arms when 1942 opens. You have 5 of the 8.';
+    expect(first.tip).toBe(`${lacks} The treasury can spare the price of an infantry corps of one division now: open ${orderDoor()} to raise it.`);
+    const purse = (pp: number): string => { const x = game(); x.nations.SWE.pp = pp; expect(TC().load(saveGame(x))).toBeTruthy(); return view().todo[0].tip; };
+    expect(purse(80)).toBe(`${lacks} The treasury can spare the price of an infantry corps now: open ${orderDoor()} to raise it.`);
+    expect(purse(2)).toBe(`${lacks} Open ${orderDoor()} to raise more.`);
+    start('SWE');
     const p = page();
     // (the fourth entry is the next aim, release 2: the playtest of 24 December 2026, finding 1)
     expect(p.sections.map((s) => s.heading)).toEqual(['THE SHORT CAMPAIGN  \u00B7  ORE FOR WHOEVER PAYS', 'THE LONG CAMPAIGN  \u00B7  THE NORTHERN FORTRESS', 'THE BOLD CAMPAIGN  \u00B7  A NORDIC HOUSE', 'NEXT AIM  \u00B7  NEW RESEARCH']);

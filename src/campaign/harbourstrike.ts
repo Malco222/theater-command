@@ -22,6 +22,7 @@
 import { carrierRules, harbourInReach, setMission, whyNotMission } from './air';
 import { fleetKnown, wingsOf } from './carriers';
 import { allied, atWar, theName } from './game';
+import { whatIf } from './look';
 import { CLASSES, atSea, baseTargets, fleetName, fleetReach, passageWhy, sail, shipCount, shipList, surfaceShips } from './navy';
 import type { AirFleet, Fleet, Game, Region, Ships } from './types';
 
@@ -48,7 +49,7 @@ function placed<T>(c: Fleet, at: { zone?: number; base?: Region }, test: () => T
   const keep = { zone: c.zone, stance: c.stance, base: c.base, home: c.home };
   if (at.base) { c.base = at.base.id; c.home = at.base.seas[0]; c.zone = c.home; c.stance = 'port'; }
   if (at.zone !== undefined) { c.zone = at.zone; c.stance = 'patrol'; }
-  try { return test(); } finally { c.zone = keep.zone; c.stance = keep.stance; c.base = keep.base; c.home = keep.home; }
+  try { return whatIf(test); } finally { c.zone = keep.zone; c.stance = keep.stance; c.base = keep.base; c.home = keep.home; }
 }
 
 /** The nearest sea in the fleet's reach from which its strike aircraft reach the harbour (the sea it is in first), or -1. */

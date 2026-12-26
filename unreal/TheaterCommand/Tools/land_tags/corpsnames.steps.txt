@@ -1,0 +1,62 @@
+# One name for each corps in a big battle (row corpsnames, ON in the ship list for the update after 26 December's by
+# Brian's pick "One tag per corps", 25 December 2026 23:26Z: only if it looks right and battles stay smooth on the Mac).
+# In the practice battle, which opens from the front door without a campaign: there the enemy has 14 units and folds, the
+# player's own 11 are too few and keep every name (a side folds from 13 units up).
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
+# -TheaterLandRuleCorpsNames, in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes
+# (neither -TheaterFieldNotesRun nor -TheaterKeepFieldNotes): their paper would stand over the field.
+# About four minutes from the front door; the longest time without a new picture is a minute.
+#
+# To judge:
+# - 004 and 005, the armies drawn up, the enemy far off beyond the upper edge of the view: instead of fourteen blue names
+#   in a row under the top band there are a few blue plates, each a formation's name with a number in a dark chip after it
+#   (GUARDS TANK ARMY 3 once toward each flank, GUARDS RIFLE CORPS 4, ARMY ARTILLERY 2). The numbers of one side add up
+#   to its units less those that still stand under their own names. Every one of the player's own units has its own name.
+# - 008, the first shots, and 010 to 012: an enemy unit on the field shown, with room for its name, stands under its own
+#   name again, over its own men; one that fights, runs or is shaken always has its own name, never a corps' plate.
+# - 013, TOP VIEW: the whole field from above. Where two names of one corps would touch they stand under one plate, with a
+#   thin line from the plate to each of its units; no name lies on another, on a plate or on a report.
+# - 014, back in the general's view: as before 013.
+# - No plate changes back and forth between a corps' name and its units' names while the view stands still.
+# The frame rate over 010 to 012 beside a run with -TheaterLandNoCorpsNames: it must cost nothing (in the cloud the screen's
+# own work fell with it, since fewer names look for a place).
+#
+# WRONG in any picture: words over words, a plate with the number 1, a unit's name and its corps' plate both shown for the
+# same unit, a corps' plate on one of the player's units here (he has too few), a plate left on the screen once the
+# result's card is up.
+#
+# What these steps cannot do: rest the pointer on a plate (it then lists the units under it, each with its men) and click
+# one of the player's own (one click takes them all in hand, a second goes there). Those are drawn and checked in the
+# cloud (Tools/land_screen with x= y= and click=, Tools/land_tags/fold.sh); on the Mac they need a campaign battle in
+# which the player brings 13 units or more, by hand.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: x4 up to the first shots
+land-key	3	running
+# 008: the first shots
+land-wait	contact
+# 009: x1
+land-key	1	running
+# 010 to 012: KEY, FRAME RATE: the fight as it goes
+land-wait	20
+land-wait	20
+land-wait	20
+# 013: the whole field from above
+land-key	o
+# 014: the general's view again
+land-key	o
+# 015: paused: the plates stand still
+land-key	space	paused
+# 016: on again
+land-key	space	running
+# 017: an army breaks
+land-wait	broken

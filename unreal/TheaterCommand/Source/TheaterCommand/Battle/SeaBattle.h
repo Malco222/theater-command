@@ -48,6 +48,9 @@ struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
 namespace DeepSound { struct Choice; }
 namespace SeaGrand { class Body; }
+namespace SeaAboard { class Men; }
+namespace SeaDirector { struct Doom; }
+namespace SeaLiveEye { struct Shot; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -503,6 +506,17 @@ private:
 	TSharedPtr<SeaGrand::Body> GrandBody;
 	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
 	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	double GrandKeptWithin = 900.0; // (and its KeptWithin)
+	/** And filmed among her men (-TheaterSeaAboard=1, only with GrandBody and bDeckCrew; Battle/SeaAboard.h): beside a light gun's
+	 * crew while it fires, and off the rail of a ship going down as they go over it. What the film camera asks of the ships as
+	 * they are drawn. Null: no such shots. */
+	TSharedPtr<SeaAboard::Men> FilmMen;
+	void BoardShips();
+	/** And a ship filmed until the sea has closed over her, a magazine seen whole, and the long glasses (-TheaterSeaEpic=1, only
+	 * with GrandBody; Battle/SEA-GRAND.md, "To her very end"): how each ship goes down as the stage lays her. Null: none of
+	 * those shots. */
+	TSharedPtr<SeaDirector::Doom> FilmDoom;
+	void WatchEnds();
 	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
 	 * that no cut comes of it). */
 	FRotator GrandFacing(double BattleT);
@@ -510,10 +524,28 @@ private:
 	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
 	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
 	bool bLightGuns = false;
+	/** And those guns turn and lift after the aircraft they fire at (the same words; -TheaterSeaGunsTurn=1, only with bLightGuns and
+	 * the finer ships: AAirStage::SetGunsTurn, Battle/ShipGunMounts.h). Off: they lie as the model was built. */
+	bool bGunsTurn = false;
 	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
 	bool bDeckCrew = false;
+	/** And their battle stations (-TheaterSeaCrewStations=1, only with bDeckCrew; Battle/ShipCrewStations.h): as the battle opens
+	 * only the watch is at its posts, and when the gong rings the others run to theirs. Off: all are there from the start. */
+	bool bCrewStations = false;
+	/** And a battle he commands opens among them (-TheaterSeaOpening=1, only with FilmMen and bCrewStations; Battle/SeaOpening.h,
+	 * Battle/SEA-GRAND.md, "The alarm"): the gong waits for his BEGIN (BeganAt, by RealT; below 0: the card stands), and the film
+	 * camera is aboard his flagship as her men run to their guns. Off: it rings a second after the battle opened, behind the card. */
+	bool bSeaOpening = false;
+	double BeganAt = -1.0;
+	/** Whether the gong that calls the crews to their stations is due. */
+	bool GongDue() const { return bSeaOpening ? BeganAt >= 0.0 && RealT >= BeganAt + 1.0 : RealT >= 1.0; }
+	/** And the sea itself filmed (25 December: "Make the water missed shots dramatic", "Make the waves dynamic hitting the hull";
+	 * -TheaterSeaDrench=1, only with GrandBody; Battle/SEA-GRAND.md, "Water over the bow"): low off a bow as it goes into a sea
+	 * (with -TheaterSeaSpray=1), and on a deck as the water of a near miss comes down on it (with -TheaterSeaFling=1 and
+	 * FilmMen). Off: neither shot. */
+	bool bSeaDrench = false;
 	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
 	TSet<int32> CrewsLeaving;
 	double CrewsToldAt = -1.0;
@@ -718,6 +750,15 @@ private:
 	SeaDay::StageSun DaySun;
 	SeaDay::Asked DayAsked;
 	bool bFieldDay = false;
+	/** A night battle by the rules (the row "seanights"): field mode by itself, lit as a film lights a night (SeaDay::FilmNight)
+	 * under the film sky's clouds; "-TheaterSeaDay=field" asks for the true, nearly black night instead. */
+	bool bFilmNight = false;
+	SeaDay::NightFilm NightLight;
+	/** The night's own lamps (star shells, searchlights) under a lens opened by its stops: a little more than the stops take. */
+	static constexpr double NightLamps = 0.4;
+	/** The fires' under the same lens: those burn a few metres off the steel, so less of them is left (at 0.4 a burning bridge
+	 * was a white patch; at 0.2 its paint and windows stand). A gun's flash keeps all of its light: it should fill the deck. */
+	static constexpr float NightFires = 0.2f;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;
@@ -736,7 +777,7 @@ private:
 	void DressTheDay();
 	/** The film sky over this battle (-TheaterSeaClouds=film; Battle/SeaFilmSky), chosen in OpenOn before the sea is raised,
 	 * since the lamps, the haze and what the sea mirrors take their shares of light from it. None at night, in field mode, or
-	 * without its paint and picture. */
+	 * without its paint and picture; but a film night (bFilmNight) has its clouds too, with the moon in the sun's place. */
 	SeaFilmSky::Day FilmDay;
 	bool bFilmDay = false;
 	void ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation);
@@ -763,6 +804,15 @@ private:
 	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
 	void LiveNote(const SeaShow::Show& Show, double BattleT);
 	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
+	/** (bSeaOpening.) The film of his men running to their guns, while the desk leaves it the picture: this frame's. False: his own
+	 * view's, or the ordinary film's. */
+	bool OpensOn(const SeaShow::Show& Show, double Dt, SeaLiveEye::Shot& Out);
+	/** Where the sun stands for the film cameras: from there on the board, degrees from north toward east, and so high. False: straight
+	 * above, or not known. */
+	bool FilmSun(double& OutFrom, double& OutUp) const;
+	/** The camera has just cut (only with GrandBody): the ships, their guns and their men as they are to be seen from there, in
+	 * this same picture; and a gun it goes to is on its plane already. */
+	void LiveCut(double BattleT);
 	void DriveLive(double BattleT);
 	void ShowLiveScreen();
 	void TakeLiveHands();
@@ -801,6 +851,9 @@ private:
 	void PlayEffects(bool bSkip);
 	/** (bDeckCrew.) Each ship whose men leave her has her crew told, once, and the show which side they gather at. */
 	void TellCrews();
+	/** (bSeaDrench and bDeckCrew.) The column of a shell that missed goes up on the board at (X, Y), a row of SeaSplashRows: the men
+	 * of the ships its water comes down on hunch under it. */
+	void SplashCrews(const char* Row, double X, double Y);
 	/** (bDeckCrew.) The show's men who go over the side now begin where one of her crew stood: MenJoined is filled with them
 	 * all, and those moved, only while there are any on their way (as DrawWrecks joins a struck boat's hands to them). And each
 	 * who goes into the water throws up a splash (with the filmed columns: the row man_over of battle-fx-crew.json). */
@@ -858,6 +911,9 @@ private:
 	/** (Row "shipalarm", Battle/ShipAlarm.h.) Each frame: the alarms and shouts due now begun on their ships, those that
 	 * sound moved with them, and one cut short whose ship is lost. */
 	void ShipAlarms();
+	/** (Row "seaclose", Battle/SeaClose.h.) Each frame: the waves on the ships' sides, the water of the misses coming down, the
+	 * ships that fill and go under and the men who run, heard from where the eye is. */
+	void SeaFromClose();
 	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40, its rounds'
 	 * metres a second), heard as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
 	void GunFired(int32 Key, int32 Slot, const FVector& At, double Mv);

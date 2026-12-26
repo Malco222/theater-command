@@ -23,6 +23,8 @@ import { DT } from '../core/types';
 import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
+import { aheadOf } from './ahead';
+import { Counsel, type Opening } from './counsel';
 import { drawnUp, type Formation } from './formation';
 import { outlook, type Outlook } from './outlook';
 import { LAND, MOTION, type Kind } from './rules';
@@ -95,6 +97,8 @@ export interface LiveDelta {
    * the game reads it off the delta's head and stops asking for more. Never with the switch off.
    */
   ask?: true;
+  /** A scout's word (LiveBattle.scout): he can see no further, for the battle ends there or asks the player something. */
+  halt?: true;
   /** The setup step: the men were placed again (the player moved a block): drop every track and take these. */
   reset?: true;
   men: TrackDelta[];
@@ -277,7 +281,7 @@ export class LiveKeeper {
     }
   }
 
-  /** Ends every track: its last point kept (the recorder's close, at the battle's end). */
+  /** Ends every track where its man stands: its last point kept (the recorder's close, at the battle's end; and as nobody watches for a while, LiveBattle.pass). */
   close(): void {
     for (const k of this.order) if (k.pend.length) { const q = k.pend[k.pend.length - 1]; k.last = q; k.newAt.push(q); k.pend.length = 0; }
   }
@@ -842,6 +846,12 @@ export class LiveBattle {
   private lastPhase = '';
   private placed = false;
   private sentOver = false;
+  /** The copy of the fight sent ahead (scout), the last second and phase told of it; null while none is out. */
+  private scouting: { sim: LandBattle; second: number; phase: string } | null = null;
+  /** Nobody has watched the men since pass: they stand again before the next step that is watched (back). */
+  private unwatched = false;
+  /** The player's chief of staff, who thinks orders through on copies of the fight (counsel); null until he is first asked. */
+  private staff: Counsel | null = null;
 
   constructor(readonly ticket: FieldTicket<LandPlace>, readonly piece: SetPiece | null, opts: LiveOpts = {}) {
     this.me = opts.me ?? null;
@@ -1024,6 +1034,11 @@ export class LiveBattle {
     this.keeper.gone(t);
     // The drill keeps its rounds a short while only (data/battle/drill.json rounds.keep): taken every step, as the recorder does.
     for (const r of this.drill.rounds() as (Round & { n: number })[]) if (!this.seen.has(r.n)) { this.seen.add(r.n); this.roundsNew.push(r); }
+    this.lookOn(t);
+  }
+
+  /** The step's events, and the view of its second where that is new. */
+  private lookOn(t: number): void {
     const v = this.sim.view();
     for (const e of v.events) this.events.push(e);
     // (after the break, pursue: a view the moment the winner is asked, and the moment the pursuit begins)
@@ -1036,12 +1051,12 @@ export class LiveBattle {
   }
 
   /** One view as the recording keeps it: the blocks as the player may know them, and what the release 2 rows add. */
-  private row(v: ReturnType<LandBattle['view']>, t: number): Record<string, unknown> {
+  private row(v: ReturnType<LandBattle['view']>, t: number, sim = this.sim): Record<string, unknown> {
     return {
-      t: r2(t), units: v.units.map((u) => landUnitOut(u as LandUnit, v.t, !this.me || this.sim.known(u as LandUnit), !!this.me && u.side === this.me, this.sim)), balance: v.balance, zones: v.zones,
+      t: r2(t), units: v.units.map((u) => landUnitOut(u as LandUnit, v.t, !this.me || sim.known(u as LandUnit), !!this.me && u.side === this.me, sim)), balance: v.balance, zones: v.zones,
       // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
       // nobody playing, or no spread, the true ones, as the view above read them)
-      ...(v.breaking ? { breaking: { att: r3(this.sim.shownBar('att', this.me)), def: r3(this.sim.shownBar('def', this.me)) } } : {}),
+      ...(v.breaking ? { breaking: { att: r3(sim.shownBar('att', this.me)), def: r3(sim.shownBar('def', this.me)) } } : {}),
       ...(v.contact !== undefined ? { contact: v.contact } : {}),
       ...(v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p!.phase, main: p!.main ?? [], startY: p!.startY ?? null }])) } : {}),
       ...(v.setup ? { setup: v.setup } : {}),
@@ -1051,12 +1066,12 @@ export class LiveBattle {
       ...(v.riders?.length ? { riders: v.riders } : {}),
       // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
       // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
-      ...this.sim.screenView(this.me ?? undefined),
+      ...sim.screenView(this.me ?? undefined),
       // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
       // by its t and unit; the night patrol: the attack's own route, and where it was caught)
-      ...this.sim.phonesView(this.me ?? undefined),
-      ...this.sim.bearerView(this.me ?? undefined),
-      ...this.sim.patrolView(this.me ?? undefined),
+      ...sim.phonesView(this.me ?? undefined),
+      ...sim.bearerView(this.me ?? undefined),
+      ...sim.patrolView(this.me ?? undefined),
       // (after the break, pursue: who broke, who chooses or pursues, and the phase)
       ...(v.after ? { after: v.after } : {}),
       ...(v.over ? { over: v.over } : {}),
@@ -1069,9 +1084,68 @@ export class LiveBattle {
    */
   tick(seconds: number, maxSteps = 50): LiveDelta {
     const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
+    if (this.unwatched) this.back();
+    if (steps) this.scouting = null;
     // (after the break, pursue: no step while the player who won has not chosen)
     for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== 'ask'; i++) { this.sim.step(); this.look(); }
     return this.delta();
+  }
+
+  /**
+   * What lies ahead, up to battle time `t` (release 2, row `quickpass`): a copy of the fight is fought on by itself, with
+   * no men drawn, and told in a delta's shapes, its events and views and nothing of the men; the battle itself has not
+   * moved. The next call goes on from there, at most maxSteps steps each. `halt` where the copy ends or would ask the
+   * player: he is taken no further unseen. An order, or the battle going on, calls the scout home: his word no longer holds.
+   */
+  scout(t: number, maxSteps = 100): LiveDelta {
+    const S = (this.scouting ??= { sim: aheadOf(this.sim), second: this.lastView, phase: this.lastPhase }), sim = S.sim;
+    const events: FieldEvent[] = [], views: Record<string, unknown>[] = [];
+    const halted = (): boolean => !!sim.over || !!sim.setup || sim.aftermath?.phase === 'ask';
+    for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !halted(); i++) {
+      sim.step();
+      if (sim.over) break;
+      const v = sim.view(), phase = v.after?.phase ?? '';
+      for (const e of v.events) events.push(e);
+      if (Math.floor(sim.t) !== S.second || phase !== S.phase) { S.second = Math.floor(sim.t); S.phase = phase; views.push(this.row(v, sim.t, sim)); }
+    }
+    return { t: r2(sim.t), ...(halted() ? { halt: true as const } : {}), men: [], tails: [], rounds: [], events, views, phases: [], contact: sim.contactAt };
+  }
+
+  /**
+   * The player's chief of staff goes on looking for an opening (release 2, row `opening`; counsel.ts), at most `steps`
+   * steps of a copy of the fight; the battle itself has not moved. `busy`: he has more to think about at once; else he
+   * waits for the battle to go on. The opening is the one he offers now, null while there is none.
+   */
+  counsel(steps = 100): { busy: boolean; opening: Opening | null } {
+    if (!this.me) return { busy: false, opening: null };
+    const staff = (this.staff ??= new Counsel(this.me)), busy = staff.work(this.sim, steps);
+    return { busy, opening: staff.opening };
+  }
+
+  /**
+   * Fights on until battle time `t` with nobody watching the men (release 2, row `quickpass`): the same fight, a fortieth
+   * of the work. They stay where they are, and stand again where their blocks have got to as soon as anything is watched
+   * (back). At most maxSteps steps; never past the battle's end, nor where the player is asked.
+   */
+  pass(t: number, maxSteps = 200): LiveDelta {
+    this.scouting = null;
+    const sim = this.sim;
+    if (!this.unwatched) { this.unwatched = true; this.keeper.close(); }
+    for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !sim.over && !sim.setup && sim.aftermath?.phase !== 'ask'; i++) {
+      sim.drill = null;
+      try { sim.step(); } finally { sim.drill = this.drill; }
+      this.drill.unseen();
+      if (sim.over) { this.unwatched = false; this.drill.back(); this.drill.step(); this.look(); break; }
+      this.lookOn(sim.t);
+    }
+    return this.delta();
+  }
+
+  /** The men stand again after a pass, where their blocks have got to. */
+  private back(): void {
+    this.unwatched = false;
+    this.drill.back();
+    if (!this.sim.over) this.look();
   }
 
   /** Fights on until battle time `t` (or the end), at most maxSteps steps. */
@@ -1105,6 +1179,7 @@ export class LiveBattle {
   /** One of the player's orders, in the rules' own shapes. False where the rules refuse it. */
   order(c: Command): boolean {
     if (!this.me) return false;
+    this.scouting = null;
     const was = this.sim.aftermath?.phase, ok = this.sim.command(c, this.me);
     // After the break (pursue): END, or the pursuit called off, ends the battle between two steps, so its last words and
     // its result are looked at here, as a step's look would have.

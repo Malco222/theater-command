@@ -419,7 +419,7 @@ namespace
 			else if (Roll() < 0.3) One.bSinking = true;
 			Wild.Run(Wild.Now + 1.0);
 		}
-		const std::map<std::string, double> Long = { { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
+		const std::map<std::string, double> Long = { { "ship_alarm_general", 7.8 }, { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
 		const std::vector<Heard> W = Wild.Alarms();
 		std::set<std::string> Kinds;
 		double Rang = 0.0;
@@ -601,24 +601,39 @@ namespace
 		std::printf("%d of its %d takes are not in Sounds/Real%s\n", Missing, static_cast<int>(Watch.Names().size()), Missing && !bTakes ? " (--takes lists them)" : "");
 	}
 
-	/** What the player dropped on the listening page (26 December) is not heard, and what he kept is. */
+	/** What the player dropped on the listening page (26 December) is not heard, what he kept is, and a battle opens with
+	 * the alarm he picked there. */
 	void Marks()
 	{
 		Fight F;
 		F.Add(1, "USA", "ca", 100.0);
 		F.Add(2, "UK", "dd", 150.0);
 		F.Run(20.0);
-		Check(F.Began.empty(), "no gong and no shouts as a battle opens");
+		Check(F.Began.size() == 2 && F.Began[0].What.Take == "ship_alarm_general" && F.Began[0].What.bAlarm && F.Began[0].What.Ship == 1 && Near(F.Began[0].At, 1.0), "a battle opens with the alarm he picked");
+		Check(F.Began.size() == 2 && F.Began[1].What.Take == "ship_call_stations_us" && F.Began[1].What.Family == "sea_alarm" && F.Began[1].What.Ship == 1 && Near(F.Began[1].At, 7.55), "then the Navy's call over the same loudspeakers, once the alarm has rung");
+		// (the row "seaopening": BEGIN rings it over 15 s of men running to their guns, and both are over by its end)
+		Check(!F.Began.empty() && F.Began.back().At + 4.6 < 15.0, "all of it inside the opening's 15 seconds");
+		for (const char* Nation : { "UK", "GER", "JAP", "ITA", "SOV", "FRA" })
+		{
+			Fight G;
+			G.Add(1, Nation, "ca", 100.0);
+			G.Run(20.0);
+			Check(!G.Began.empty() && G.Began[0].What.Take == "ship_alarm_general" && G.Alarms().size() == 1, std::string("the same alarm on every nation's ships: ") + Nation);
+			for (const Heard& One : G.Began) Check(One.What.Take != "ship_call_stations_us", std::string("the American call on American ships alone: ") + Nation);
+			const std::string Tongue = std::string(Nation) == "UK" ? "order_" : std::string(Nation) == "GER" ? "german_" : "";
+			Check(G.Began.size() == (Tongue.empty() ? 1u : 3u), std::string("her own men's shouts, or none: ") + Nation);
+			for (size_t K = 1; K < G.Began.size(); ++K) Check(G.Began[K].What.Take.rfind(Tongue, 0) == 0, "in her own tongue: " + G.Began[K].What.Take);
+		}
 		F.Watch.Struck(1, true, F.Now);
 		F.Watch.Found(2, F.Now);
 		F.Run(60.0);
-		Check(F.Began.empty() && F.Hushed.empty() && !F.Watch.Busy(), "no siren after a heavy hit, no sonar");
+		Check(F.Began.size() == 2 && F.Hushed.empty() && !F.Watch.Busy(), "no siren after a heavy hit, no sonar");
 		for (const std::string& Name : F.Watch.Names())
-			Check(Name.find("ship_alarm") == std::string::npos && Name != "alert_submarine" && Name.rfind("order_", 0) != 0 && Name.rfind("crew_", 0) != 0, "not even loaded: " + Name);
+			Check(Name != "ship_alarm_gong" && Name != "ship_alarm_siren" && Name != "alert_submarine" && Name != "order_english_11" && Name.rfind("crew_", 0) != 0, "not even loaded: " + Name);
 		for (const char* Kept : { "torpedo", "fire", "abandon", "hull", "planes" }) Check(F.Watch.Has(Kept), std::string("he kept: ") + Kept);
 		F.Ships[0].Torpedo = 20.0;
 		F.Run(62.0);
-		Check(F.Alarms().size() == 1 && F.Alarms()[0].What.Take == "alert_torpedo", "a torpedo's klaxon rings");
+		Check(F.Alarms().size() == 2 && F.Alarms()[1].What.Take == "alert_torpedo", "a torpedo's klaxon rings");
 	}
 }
 

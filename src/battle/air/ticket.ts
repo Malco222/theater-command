@@ -9,7 +9,7 @@ import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, f
 import { unitsDecide } from '../../campaign/units';
 import { planRaid, type RaidKind } from '../../campaign/airwar';
 import { armedAt } from '../../campaign/atom';
-import { cityDefences } from '../../campaign/citydefences';
+import { cityDefences, lightsAt } from '../../campaign/citydefences';
 import { placeName } from '../../campaign/game';
 import { seatsOf } from '../../campaign/bombers';
 import { orderRaid } from '../../campaign/turn';
@@ -25,6 +25,7 @@ import { bomberOf, designYear, fighterOf, type Role } from './doctrine';
 import { bomberGuns, fighterGuns } from './guns';
 import { groundOf, type AirGround } from './ground';
 import { shipPlace } from './ships';
+import { lampsAt } from './night';
 import { cloudOf } from './sky';
 import { troopPlace } from './troops';
 import { acesOf, type AirAce } from './aces';
@@ -37,7 +38,8 @@ import type { AirOutcome, AirPlace } from './types';
  * The raids that can be fought out in the first slice (ruling of 2026-11-17 17:51Z): the player's day raids and fights
  * for the sky. A night raid is not (the design director, b384(c)): its bombers' only choices on the field were their
  * height and whether to jettison, so the staff settles it, as it settles any raid. The sim keeps what it knows of the
- * night for the day it has choices worth giving the player.
+ * night for the day it has choices worth giving the player: since 25 December that day is behind a switch, MORE_KINDS'
+ * 'night' (night.ts: which target flares to bomb on, and the corkscrew).
  */
 export const FOUGHT_KINDS: RaidKind[] = ['bomb', 'superiority'];
 
@@ -54,10 +56,10 @@ export const SHIP_KINDS: RaidKind[] = ['harbour', 'fleet'];
  * The raids release 2 can fight out beside those, each behind a switch that is off until the kind has passed its gate
  * (Brian, 24 November 2026: "i want every air battle playable"; "if a bomber group is bombing troops instead of a
  * factory or town and they get intercepted than i want that playable"; the design director's rulings of 22:28Z,
- * design-director/air-every-battle-1124.md). A raid on troops is the first. With none switched on, a raid is ticketed
- * exactly as before.
+ * design-director/air-every-battle-1124.md). A raid on troops is the first; a night raid the second (the owner, 25
+ * December 2026, night.ts). With none switched on, a raid is ticketed exactly as before.
  */
-export const MORE_KINDS: RaidKind[] = ['ground'];
+export const MORE_KINDS: RaidKind[] = ['ground', 'night'];
 let asked: RaidKind[] = [];
 /**
  * The switch: the kinds of MORE_KINDS that are offered. The battle bridge sets them (TC.airKinds), a cloud run or a
@@ -99,7 +101,11 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
   // A kind of release 2 is offered only where it can be opposed (the design director, 22:28Z, rule 2): enemy fighters
   // may rise, or the guns round the target are more than light. Otherwise the staff flies it, and the card says why.
   // (Until the raid card's band is built, by the fighters the assessment has rising: the 22:10Z fog ruling's to do.)
-  if (more && a.D <= 0 && a.aa <= 0) return { ticket: null, why: 'No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it.' };
+  // (By night the searchlights and the light guns every target has are opposition enough: the flares still give a choice.)
+  if (more && a.D <= 0 && a.aa <= 0 && !(m === 'night' && a.gunLoss > 0)) return { ticket: null, why: 'No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it.' };
+  // (The air battle tester, 26 December 2026: 65 of 130 targets for a fight for the sky have nobody to come up; flown, it
+  // was an opening film, a black and the card, or sixteen minutes of empty sky.) The same rule for a fight for the sky.
+  if (m === 'superiority' && a.D <= 0) return { ticket: null, why: 'No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it.' };
   const fc = forecastAir(g, a, m, target);
   const C = AIR.combat;
   const night = m === 'night';
@@ -157,11 +163,11 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
       // (A group that carries bombers of its own starts with them: its top cover climbs from there.)
       const top = !!H && !sweep && udRole(k++) === 'top' && bmr <= 0;
       starts[x.f.id] = { x: sx, y: 1_000, band: top ? 2 : attBand, fuel: SKY.fuel.full * x.esc, wait: false };
-      att.push(force(g, x.f, 'ftr', ftr, share(x.f.ftr * x.esc * x.crowd * (a.E > 0 ? a.Epow / a.E : 1), Atot)));
+      att.push(force(g, x.f, 'ftr', ftr, share(x.f.ftr * x.esc * x.crowd * (a.E > 0 ? a.Epow / a.E : 1), Atot), nat));
     }
     if (bmr > 0) {
       starts[x.f.id] = starts[x.f.id] ?? { x: sx, y: 1_000, band: 1, fuel: SKY.fuel.home, wait: false };
-      att.push(force(g, x.f, 'bmr', bmr, share(bmr * C.bomberDefence, Atot)));
+      att.push(force(g, x.f, 'bmr', bmr, share(bmr * C.bomberDefence, Atot), nat));
     }
   });
   // Where the raid comes on from, for a fleet's own cover: the bearing from the target to the raid's start.
@@ -176,7 +182,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     if (kind === 'fleet' && x.f.ship !== undefined && x.d <= 0 && raidAt.length) {
       const ahead = STYLES.cap.ahead;
       starts[x.f.id] = { x: SKY.target.x + (rax / rad) * ahead, y: SKY.target.y + (ray / rad) * ahead, band: 1, fuel: SKY.fuel.home, wait: false, over: true };
-      def.push(force(g, x.f, 'ftr', n, share(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot)));
+      def.push(force(g, x.f, 'ftr', n, share(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot), defNat));
       continue;
     }
     // The campaign has already weighed how far each field is (cover) and whether radar warned it: on the board every
@@ -188,8 +194,11 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     const ux = real > 0 ? rx / real : 0, uy = real > 0 ? ry / real : 1;
     const [bx, by] = clampBoard(SKY.target.x + ux * d, SKY.target.y + uy * d);
     starts[x.f.id] = H ? { x: bx, y: by, band: defBand, fuel: SKY.fuel.home, wait: false } : { x: bx, y: by, band: (a.radar ? 1 : 0) as Band, fuel: SKY.fuel.home, wait: !a.radar };
-    def.push(force(g, x.f, 'ftr', n, share(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot)));
+    def.push(force(g, x.f, 'ftr', n, share(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot), defNat));
   }
+
+  // (And where the few the assessment has rising come to no whole aircraft, nobody would come up either: the same answer.)
+  if (m === 'superiority' && !def.length) return { ticket: null, why: 'No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it.' };
 
   // Warned defenders meet a sweep together, as the card counts every warned fighter up in time (Units decide): each
   // starts as far from the raid's way in as the farthest of them, along its own line from there. Otherwise a group
@@ -249,6 +258,8 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? (a.Dpow / a.D) * hx : 1 },
     forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...(marks ? { fire } : {}) },
     chance: fc.success,
+    // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
+    ...(Math.abs(plan.success - fc.success) > 0.005 ? { told: plan.success } : {}),
     reckon: { k: AIRWAR.success.k, value: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)), rail: fc.rail ?? 0, ruin: fc.ruin ?? 0 },
     bombs: bombLaw(g, a, m, target),
     starts,
@@ -256,6 +267,9 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     saved: { att: AIR.pilots.away, def: AIR.pilots.home },
     ...(ships ? { ships } : {}),
     ...(marks ? { marks } : {}),
+    // A night raid flown by the player (release 2, night.ts): the searchlights round the target, by the guns and the
+    // levels of lights built there, and the moon, drawn from the battle's own seed.
+    ...(more && night ? { dark: { lamps: lampsAt(lightsAt(g, target), a.guns.heavy), moon: Math.round((hashString(`moon:${seed}`) % 1000) / 10) / 100 } } : {}),
     // When it is fought, the aircraft each side's groups are, as the 3D game draws them (doctrine.ts), and their guns
     // that month (guns.ts).
     when,
@@ -283,7 +297,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),
@@ -371,12 +385,14 @@ function fromOf(decks: boolean[]): 'land' | 'sea' | 'both' {
   return decks.length && decks.every(Boolean) ? 'sea' : decks.some(Boolean) ? 'both' : 'land';
 }
 
-function force(g: Game, f: AirFleet, kind: 'ftr' | 'bmr', n: number, share: number): ForceTicket {
+function force(g: Game, f: AirFleet, kind: 'ftr' | 'bmr', n: number, share: number, lead: string): ForceTicket {
   // Experience: the leader's level, or under Units decide the group's own, read as a level (#2 form Part 2 section 1).
   const level = unitsDecide(g) ? levelOf(fxpOf(g, f)) : f.leader ? f.leader.level : 0;
   return {
     corps: f.id, name: f.name, nat: f.nat, kind, divs: 0, men: n,
     str: 1, org: f.ready, xp: level / 3, share,
+    // (An ally's group, for the words alone: its own country's, not its side's.)
+    ...(f.nat !== lead && g.nations[f.nat]?.adj ? { adj: g.nations[f.nat].adj } : {}),
   };
 }
 
@@ -399,12 +415,13 @@ export function foughtAir(o: AirOutcome): FoughtAir {
     if (gr.guns) guns[gr.id] = (guns[gr.id] ?? 0) + gr.guns;
   }
   return {
-    lost, dropped: o.dropped, jettisoned: o.jettisoned, lostBefore: o.lostBefore, lostAfter: o.lostAfter, flew, chance: o.chance,
+    lost, dropped: o.dropped, jettisoned: o.jettisoned, lostBefore: o.lostBefore, lostAfter: o.lostAfter, flew, chance: o.chance, ...(o.told !== undefined ? { told: o.told } : {}),
     ...(o.strafed !== undefined ? { strafed: o.strafed } : {}),
     ...(o.strafers ? { strafers: [...o.strafers], strafeFire: o.strafeFire ?? 0, ...(o.strafedBy ? { strafedBy: { ...o.strafedBy } } : {}), ...(o.strafeEnd ? { strafeEnd: { ...o.strafeEnd } } : {}) } : {}),
     ...(o.gaveUp ? { gaveUp: o.gaveUp } : {}), ...(o.sunk ? { sunk: o.sunk } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.staff ? { staff: o.staff } : {}), ...(o.rolls ? { rolls: o.rolls } : {}),
     ...(Object.keys(fell).length ? { fell, shot } : {}), ...(Object.keys(guns).length ? { guns } : {}),
     ...(o.day ? { day: { aim: o.day.aim, told: [...o.day.told] } } : {}),
+    ...(o.night ? { night: { aim: o.night.aim, told: [...o.night.told] } } : {}),
     ...(o.aces ? { aces: { seen: o.aces.seen.map((a) => ({ ...a })), told: [...o.aces.told] } } : {}),
   };
 }

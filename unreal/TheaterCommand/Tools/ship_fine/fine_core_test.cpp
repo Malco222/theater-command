@@ -474,9 +474,9 @@ namespace
 			return Met;
 		};
 		Check(Times("ShipFineCore::Turned(Mesh, ") == 2, "her buffers and her halves both take their corners turned");
-		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 
+		Check(Times("Mesh.Index[") == 2 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 && Times("ApartBoxes[Piece] += ShipFineParts::At(Mesh, static_cast<int32>(Mesh.Index[I]))") == 1
 			&& Times("Mesh.Index.data()") == 1 && Times("ShipDecks::Of(Mesh.At.data(), Mesh.At.size() / 3, Mesh.Index.data(), Mesh.Index.size())") == 1,
-			"and nothing else hands them on as the file has them (but to the reading of her decks' heights, which has no sides)");
+			"and nothing else hands them on as the file has them (but to the reading of her decks' heights and to the boxes of the guns that turn, which have no sides)");
 		Check(Face.find("(Vertices[B] - Vertices[C]) ^ (Vertices[A] - Vertices[C])") != std::string::npos, "the older models' rule is the one this test holds her to");
 	}
 

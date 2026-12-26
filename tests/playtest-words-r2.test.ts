@@ -158,6 +158,8 @@ describe('damaged towns', () => {
     const light = withDamage(6);
     expect(light.todo?.t).toMatch(/ IS DAMAGED$/);
     expect(light.page.headline).toMatch(/^1 town damaged, costing /);
+    // (the row names what the damage costs, what one press repairs and the price, as the page has them; 25 December 2026)
+    expect(light.todo?.tip).toMatch(/^Berlin \(6%\): it pays [\d,]+ a month less until repaired\. One press on DAMAGED TOWNS repairs it for [\d,]+, done at once and earned back in \d+ months?\. Your staff can see to this every month: REPAIR THEM EVERY MONTH, on the same page\.$/);
     const heavy = withDamage(45);
     expect(heavy.todo?.t).toMatch(/ IS IN RUINS$/);
     expect(heavy.page.headline).toMatch(/^1 town in ruins, costing /);
@@ -168,12 +170,12 @@ describe('damaged towns', () => {
     const rows = none.page.sections.flatMap((s) => s.rows);
     expect(rows.map((r) => r.title)).toEqual(['Berlin  \u00B7  UNDER 1% DAMAGED']);
     expect(rows[0].lines[0]).toMatch(/^The damage costs you nothing a month yet\.  \u00B7  Repair [\d,]+, done at once\.$/);
-    expect(rows[0].lines.join(' ')).not.toMatch(/Pays for itself/);
+    expect(rows[0].lines.join(' ')).not.toMatch(/pays? for itself/i);
     expect(none.todo).toBeUndefined();
     // (and a town that costs something says its months as before)
     const some = withDamage(6);
     expect(some.page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  6% DAMAGED');
-    expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/Pays for itself in [\d.]+ months\.$/);
+    expect(some.page.sections.flatMap((s) => s.rows)[0].lines[0]).toMatch(/It pays for itself in \d+ months\.$/);
     expect(withDamage(45).page.sections.flatMap((s) => s.rows)[0].title).toBe('Berlin  \u00B7  45% IN RUINS');
   }, 120000);
 });
@@ -216,7 +218,7 @@ describe('a reserve with the men for one division', () => {
     const inf = p.raise.find((x) => x.kind === 'inf')!;
     // (the arm's own three divisions are beyond the reserve, and its card says so)
     expect(inf.ok).toBe(false);
-    expect(inf.why).toMatch(/^The reserve has not the men: this takes 45,000 /);
+    expect(inf.why).toMatch(/^The reserve is short of men: this takes 45,000 /);
     const size = (d: number): Size => inf.sizes.find((x) => x.divs === d)!;
     expect(size(1).ok, size(1).why).toBe(true);
     expect(size(2).ok).toBe(false);

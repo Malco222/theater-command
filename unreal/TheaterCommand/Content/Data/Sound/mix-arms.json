@@ -137,6 +137,18 @@
 			},
 			"cannon": {"take": ["arms_cannon_01", "arms_cannon_02", "arms_cannon_03"], "part": [0, 0.7]}
 		},
+		"gunEnds": {
+			"within": 700,
+			"most": 4,
+			"lasts": 1.0,
+			"_how": "A gun that stops: its last rounds and what the air gives back, begun as the burst is let go (Battle/ArmsSound.h, Rings). Brian, 26 December 2026: \"i like i tbut the gun ends abruptly sometimes\". The ridden aircraft's own always; another's within `within` metres, at most `most` begun in any `lasts` seconds",
+			"wing": {"takes": ["arms_wing50_end_01", "arms_wing50_end_02", "arms_wing50_end_03"]},
+			"turret": {"takes": ["arms_turret50_end_01", "arms_turret50_end_02", "arms_turret50_end_03"]},
+			"handHeld": {"takes": ["arms_turret50_end_01", "arms_turret50_end_02", "arms_turret50_end_03"]},
+			"rifle": {"takes": ["arms_wing303_end_01", "arms_wing303_end_02", "arms_wing303_end_03"]},
+			"handHeldRifle": {"takes": ["arms_hand303_end_01", "arms_hand303_end_02", "arms_hand303_end_03"]},
+			"cannon": {"takes": ["arms_cannon_end_01", "arms_cannon_end_02", "arms_cannon_end_03"]}
+		},
 		"roundsPassing": {"takes": ["bullet_crack", "arms_crack_01", "arms_crack_02", "arms_crack_03", "arms_crack_04", "arms_crack_05"]},
 		"roundsHit": {
 			"takes": ["arms_plane_hit_01", "arms_plane_hit_02", "arms_plane_hit_03", "arms_plane_hit_04", "arms_plane_hit_05", "arms_plane_hit_06", "arms_plane_hit_07", "arms_plane_hit_08", "arms_plane_hit_09", "arms_plane_hit_10"],

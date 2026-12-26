@@ -16,6 +16,10 @@ price under twice its error is none. The two launches must fly one after the oth
 Not told: the looks that no part of the picture carries by itself or that this place has not (openshot, hours, trenches,
 longshadows, which are laid only in the general's own view, shell bursts, rain and snow, city, desert and rice).
 
+--views="first eye's name|second eye's name" names the eyes of another flight than Vinnitsa's three (night-speed.sh's
+cornturns(): the thick grass alone, low in Prokhorovka's standing corn, where the graphics thread's count of 25 December
+found its see-through cards heaviest).
+
 Run with python3 -I. Standard library only; reads the placed eyes with eyeturns.py, which lies beside it.
 """
 import importlib.util
@@ -104,6 +108,10 @@ def main():
     if not logs:
         print(__doc__)
         return 2
+    for a in sys.argv[1:]:
+        if a.startswith("--views="):
+            VIEWS.clear()
+            VIEWS.update(enumerate(v.strip() for v in a.split("=", 1)[1].split("|") if v.strip()))
     read = eyeturns().read
     runs = [read(p) for p in logs[:2]]
     for r in runs:
@@ -113,7 +121,7 @@ def main():
     pair = len(runs) == 2
     told = [prices(r) for r in runs]
     print("== WHAT EACH NEW LOOK COSTS A LAND BATTLE, ms of the graphics chip a frame" + ("" if pair else " (ONE LAUNCH ALONE: what each part costs at all, today's ground, grass and sky counted in: the most its look can cost)"))
-    worst, saved = {}, {}
+    worst, saved, read = {}, {}, 0
     for eye in runs[0]["eyes"]:
         other = next((e for e in runs[1]["eyes"] if e["n"] == eye["n"]), None) if pair else None
         chip, fps, n = base(eye)
@@ -135,6 +143,7 @@ def main():
                 why = "its parts are not in this view's world with the looks on (the row off, or nothing of it here)" if p["none"] else "no window of it between two of the launch's own"
                 print(f"      {name:<7} {row:<11} NOT TOLD: {why}")
                 continue
+            read += 1
             mean = p["mean"] - (q["mean"] if q else 0.0)
             err = (p["err"] ** 2 + (q["err"] if q else 0.0) ** 2) ** 0.5
             sure = err == err and mean > 2 * err
@@ -160,8 +169,11 @@ def main():
             total -= mean
         print(f"== {VIEWS.get(n, 'eye %02d' % n).upper()}, DEAREST FIRST: " + ", ".join(f"{row} {mean:.1f} ms ({plain})" for mean, row, plain in found))
         print(f"   2 frames a second are {bar:.1f} ms at this view's {chip:.1f}. " + (f"The looks priced here stay within that together ({max(total, 0.0):.1f} ms{', what a cheaper one saves taken off' if n in saved else ''})." if not off else f"The fewest to take off so that the rest stays within it: {', '.join(off)} (leaves {max(total, 0.0):.1f} ms)."))
-    if not worst:
-        print("== NO LOOK HAS A PRICE TO BE SEEN in any of the views: a slow pair of flights was not slow for one of these six")
+    if not read:
+        print("== NOTHING TOLD: no look's parts were found under any eye of these flights, so there is no price, dear or cheap")
+    elif not worst:
+        asked = len(hides(runs[0]["asked"]))
+        print("== NO LOOK HAS A PRICE TO BE SEEN in any of the views: " + ("a slow pair of flights was not slow for one of these six" if asked == 6 else "this look costs nothing that these flights can tell from what it takes the place of" if asked == 1 else f"a slow pair of flights was not slow for one of these {asked}"))
     return 0
 
 

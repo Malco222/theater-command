@@ -97,6 +97,17 @@ namespace LandPlay
 		{
 			return !bTube ? "grenade" : Army == "USA" ? "rocket60" : Army == "GER" ? "rocket88" : Army == "UK" ? "spring" : "atrifle";
 		}
+
+		/** The calibre in millimetres of the gun on wheels or in a tank that fired, for its flash and smoke
+		 * (Effect::GunMm): a tank's by her model, a towed gun's too where the model is a gun's of its own (the ZiS-3's 76,
+		 * the anti-tank gun's 57, the Pak 40's 75); any other field gun 105. */
+		double GunMmOf(const std::string& Weapon, const std::string& Model)
+		{
+			if (Weapon == "tank") return TankGunOf(Model);
+			if (Weapon == "at") return Model == "AntiTankGun" ? 57.0 : Model == "ZiS3" ? 76.0 : 75.0;
+			if (Weapon == "gun") return Model == "ZiS3" || Model == "SU76" ? 76.0 : Model == "Gun75" ? 75.0 : Model == "Sexton" ? 88.0 : Model == "Hummel" ? 150.0 : 105.0;
+			return 0.0;
+		}
 	}
 
 	Burst BurstOf(const std::string& Weapon, const std::string& Army, const std::string& Role)
@@ -580,7 +591,8 @@ namespace LandPlay
 		{
 			M.Name = R.W == "tank" ? "tank_gun" : R.W == "at" ? "at_gun" : R.W == "gun" ? "howitzer" : R.W == "mortar" || R.W == "smoke" ? "mortar" : "rifle";
 			if (!Look.empty()) M.Name += ":" + Look; // (Effects (R2): a muzzle brake's side jets, "tank_gun:brake")
-			if (Here.bLaunchers && S >= 0 && Rec->Tracks[static_cast<size_t>(S)].IsMan() && R.W == "at" && Look.empty())
+			if (S >= 0 && !Rec->Tracks[static_cast<size_t>(S)].IsMan()) M.GunMm = GunMmOf(R.W, By ? By->Model : std::string());
+			else if (Here.bLaunchers && S >= 0 && R.W == "at" && Look.empty())
 			{
 				M.Name += std::string(":") + LauncherOf(Army, Here.HoldsTube && Here.HoldsTube(S));
 				if ((To - At).Length() > 1.0) M.Way = (To - At).Unit(); // (along his aim: his arms may still be on their way up, and the fire behind him would go into the ground)

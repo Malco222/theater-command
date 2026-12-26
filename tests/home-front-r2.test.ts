@@ -238,18 +238,20 @@ describe('the home front board', () => {
     expect(on.pages.some((p) => p.id === 'home' && p.label === 'THE HOME FRONT')).toBe(true);
     // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month. That
     // makes six, so the towns share one row with the other chores, which names them and their room; with research at the
-    // staff there is room again, and the row stands by itself.)
+    // staff there is room again, and the row stands by itself. Since the seventh round so few corps in the rear as the three
+    // here have a row only where there is room for one, so three chores share it.)
     expect(on.todo).toHaveLength(5);
-    expect(on.todo.at(-1)!.t).toBe('4 CHORES WAIT');
-    expect(on.todo.at(-1)!.tip).toContain('4 towns are worth building in (THE HOME FRONT)');
+    expect(on.todo.at(-1)!.t).toBe('3 CHORES WAIT');
+    expect(on.todo.at(-1)!.tip).toContain('3 towns are worth building in (THE HOME FRONT)');
     const chip = act('desk:research:staff').view.todo.find((t) => t.k === 'page:home')!;
     expect(chip).toBeDefined();
     const g = loadGame(text())!;
     const can = civicReady(g, 'GER');
     // (36 towns have free builders, and the opening treasury pays for 7: find A2 of the playtest of 24 December 2026)
     expect([can, civicReach(g, 'GER')]).toEqual([36, { ready: 36, pays: 7 }]);
-    // (and find 5 of the campaign playtest of the same day: 25 of them have a building worth its price, and it pays for 4)
-    expect(chip.t).toBe('4 TOWNS ARE WORTH BUILDING IN');
+    // (and find 5 of the campaign playtest of the same day: 25 of them have a building worth its price. It pays for 4, and for 3
+    // with what the staff keeps in hand left alone: find 48 of 25 December)
+    expect(chip.t).toBe('3 TOWNS ARE WORTH BUILDING IN');
     expect(can).toBe(board().towns.filter((t) => t.state === 'ready').length);
     const handed = act('desk:towns:staff');
     expect(handed.ok).toBe(true);

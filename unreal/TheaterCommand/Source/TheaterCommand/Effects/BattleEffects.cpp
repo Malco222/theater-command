@@ -225,10 +225,11 @@ void FBattleEffects::End()
 	bSoftInk = false;
 	SoftMetres = 0.0f;
 	FilmFires = EFilmFires::None;
-	bFilmFires = bNoFilmFires = bFilmBursts = bNoFilmBursts = false;
+	bFilmFires = bNoFilmFires = bFilmBursts = bNoFilmBursts = bGunFilm = bFilmShots = bNoFilmShots = false;
 	Holder.Reset();
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
 	LampShine = UsualLampShine;
+	FireLampShare = 1.0f;
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
@@ -412,6 +413,11 @@ void FBattleEffects::LampsByRule()
 	}
 }
 
+void FBattleEffects::SetFireLampShare(float Share)
+{
+	FireLampShare = FMath::Clamp(Share, 0.0f, 1.0f); // (the next frame's lamps have it: each is lit afresh every frame)
+}
+
 void FBattleEffects::SetLampShine(float Share)
 {
 	LampShine = FMath::Clamp(Share, 0.0f, 1.0f);
@@ -536,11 +542,11 @@ void FBattleEffects::WaterAboard(const FVector& WorldAt, const FVector& Goes, fl
 	});
 }
 
-void FBattleEffects::Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground)
+void FBattleEffects::Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground, float CalibreMm)
 {
 	Do([=, this]()
 	{
-		Core.Muzzle(Time(), ToFx(WorldAt), ToFxWay(Facing), Named(Gun).c_str(), Named(Ground).c_str());
+		Core.Muzzle(Time(), ToFx(WorldAt), ToFxWay(Facing), Named(Gun).c_str(), Named(Ground).c_str(), CalibreMm);
 	});
 }
 
@@ -1154,9 +1160,9 @@ bool FBattleEffects::SetSoftContact(float Metres)
 		UE_LOG(LogTheater, Warning, TEXT("Battle effects: soft contact asked before Begin; none"));
 		return false;
 	}
-	if (bFilmFires || bFilmBursts)
+	if (bFilmFires || bFilmBursts || bFilmShots)
 	{
-		bFilmFires = bFilmBursts = false; // (its material goes with the change; the next Tick hangs the pictures' again)
+		bFilmFires = bFilmBursts = bFilmShots = false; // (its material goes with the change; the next Tick hangs the pictures' again)
 		HangInk(PlainInk());
 	}
 	const bool bWanted = Metres > 0.0f && Metres < 100.0f;
@@ -1356,20 +1362,29 @@ void FBattleEffects::ReadFilmFires()
 	}
 	const bool bFires = !bNoFilmFires && (bLand ? LandFireSwitch : AirFireSwitch).GetValueOnGameThread() != 0;
 	const bool bBursts = bLand && !bNoFilmBursts && ShellFilmSwitch.GetValueOnGameThread() != 0;
-	if (bFires == bFilmFires && bBursts == bFilmBursts)
+	const bool bShots = bLand && !bNoFilmShots && bGunFilm;
+	if (bFires == bFilmFires && bBursts == bFilmBursts && bShots == bFilmShots)
 	{
 		return;
 	}
-	// (M_LandFilm draws all that M_LandFire does, and the bursts besides. A material that is missing is told of once, and the
-	// next Tick asks again for what is left)
-	const TCHAR* Name = bBursts ? TEXT("M_LandFilm") : bLand ? TEXT("M_LandFire") : TEXT("M_AirFire");
-	UMaterialInterface* Base = bFires || bBursts ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet) : PlainInk();
+	// (M_LandFilm draws all that M_LandFire does, and the bursts and the guns' smoke besides. A material that is missing is told
+	// of once, and the next Tick asks again for what is left)
+	const bool bFilm = bBursts || bShots;
+	const TCHAR* Name = bFilm ? TEXT("M_LandFilm") : bLand ? TEXT("M_LandFire") : TEXT("M_AirFire");
+	UMaterialInterface* Base = bFires || bFilm ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet) : PlainInk();
+	if (UTexture* ItsShot = nullptr; bShots && Base && !Base->GetTextureParameterValue(FMaterialParameterInfo(TEXT("Shot")), ItsShot))
+	{
+		// (one built before the guns' sheet was in it: it still has the bursts)
+		bNoFilmShots = true;
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: %s has no Shot sheet, so guns fire as before (run Tools/build_content.sh with TC_REBUILD=%s)"), Name, Name);
+		return;
+	}
 	if (!HangInk(Base))
 	{
-		if (bBursts)
+		if (bFilm)
 		{
-			bNoFilmBursts = true;
-			UE_LOG(LogTheater, Warning, TEXT("Battle effects: %s is missing, so shells burst as before (run Tools/build_content.sh with TC_REBUILD=%s)"), Name, Name);
+			bNoFilmBursts = bNoFilmShots = true;
+			UE_LOG(LogTheater, Warning, TEXT("Battle effects: %s is missing, so shells burst and guns fire as before (run Tools/build_content.sh with TC_REBUILD=%s)"), Name, Name);
 		}
 		else if (bFires)
 		{
@@ -1380,10 +1395,12 @@ void FBattleEffects::ReadFilmFires()
 	}
 	bFilmFires = bFires;
 	bFilmBursts = bBursts;
+	bFilmShots = bShots;
 	Core.SetFilmFires(bFires && bLand, bFires && !bLand);
 	Core.SetFilmBursts(bBursts);
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires %s, shell bursts %s"), bFires ? *FString::Printf(TEXT("from the filmed sheet (%s)"), Name) : TEXT("as drawn tongues"),
-		bBursts ? TEXT("from theirs (M_LandFilm)") : TEXT("piece by piece"));
+	Core.SetFilmShots(bShots);
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires %s, shell bursts %s, big guns' smoke %s"), bFires ? *FString::Printf(TEXT("from the filmed sheet (%s)"), Name) : TEXT("as drawn tongues"),
+		bBursts ? TEXT("from theirs (M_LandFilm)") : TEXT("piece by piece"), bShots ? TEXT("from its own") : TEXT("puff by puff"));
 }
 
 bool FBattleEffects::FillFilm(int32 FirstPuff, int32 Puffs)
@@ -1541,11 +1558,18 @@ FBattleJolt FBattleEffects::Tick(double Now, const FVector& Eye, const FRotator&
 	if (Ahead(Now, Eye, Facing, FieldOfViewDegrees, ViewWidth, HourLight, ViewHeight, Jolt, Sight, Day))
 	{
 		const FPuffFrameRef Frame = LeanFrame();
-		const int32 Drawn = Core.Draw(Now, Sight);
-		if (Frame.IsValid())
+		int32 Drawn = 0;
 		{
-			FillFrame(*Frame, Drawn, IsPictured());
+			// (timed under a name of its own: until 26 December 2026 the speed log had no word for the kit where the game
+			// thread draws it itself, so a sea battle's largest job stood in no line)
+			THEATER_SPEED_SCOPE(EffectsKitHere);
+			Drawn = Core.Draw(Now, Sight);
+			if (Frame.IsValid())
+			{
+				FillFrame(*Frame, Drawn, IsPictured());
+			}
 		}
+		THEATER_SPEED_SCOPE(EffectsSend);
 		Lay(Now, Eye, Drawn, Day, Frame);
 	}
 	return Jolt;
@@ -1909,7 +1933,7 @@ void FBattleEffects::LayRest(double Now, int32 Drawn, double Day)
 		Lamp->SetWorldLocation(FVector(L.At.X, L.At.Y, L.At.Z) * UnitsPerMetre);
 		Lamp->SetLightColor(FLinearColor(L.Col.R, L.Col.G, L.Col.B));
 		Lamp->SetAttenuationRadius(static_cast<float>(L.Radius * UnitsPerMetre));
-		Lamp->SetIntensity(static_cast<float>(L.Strength * LampCandela));
+		Lamp->SetIntensity(static_cast<float>(L.Strength * LampCandela * (L.bFlash ? 1.0f : FireLampShare)));
 		Lamp->SetVisibility(true);
 	}
 }

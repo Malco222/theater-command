@@ -10,7 +10,7 @@
  "shipAlarm": {
   "family": "sea_alarm",
   "voices": "sea_voices",
-  "stations": { "on": false, "after": 1.0, "by": 45, "within": 900, "rings": 9, "_note": "OFF: the player dropped the gong on the listening page (26 December, 00:44Z: the American cruiser's clip \"Drop it\", the gong \"doesnt sound as realistic as a real world war 2 general quarters\"); a real general quarters alarm takes its place once he has heard one: its takes go in each navy's \"stations\", shouts in \"stationsShouts\". once, from the warship nearest the ear, within `by` seconds of the battle's opening and before the first hit; on: false leaves only the alarm after a hit" },
+  "stations": { "after": 1.0, "by": 45, "within": 900, "rings": 11, "_note": "once, from the ship nearest the ear, within `by` seconds of the battle's opening and before the first hit; on: false leaves the opening quiet. The alarm is the player's own pick on the listening page (26 December 2026, 01:13Z: the old general alarm of a surface ship, \"That's the one\", \"love this one\"), 89 strokes a minute for 6.8 s; then a Navy voice calls all hands, or the navy's own men shout. The gong it replaces he had dropped: \"doesnt sound as realistic as a real world war 2 general quarters\"" },
   "hit": { "after": 1.7, "within": 0, "rings": 6, "again": 90, "apart": 35, "_note": "within 0 and no takes: OFF, he dropped the siren (\"Drop it\", 26 December, 00:44Z); it was within 1200, each navy's \"hit\" its takes, \"hitShouts\" the shouts. after a torpedo or a blow heavy for her class; the same ship not again within `again` seconds, no two ships within `apart`" },
   "alerts": {
    "_note": "a sound of its own for each danger, the first the most urgent; on: false, or no take, leaves one out. within: metres from the ear; rings: seconds; again: the same ship not again within these seconds; apart: no ship within these; quiet: seconds of quiet after another alarm; after: seconds the danger has lasted; cuts: it cuts any other alarm short; shouts as the navies'",
@@ -25,10 +25,21 @@
   "others": "other",
   "of": { "USA": "us", "US": "us", "UK": "gb", "GBR": "gb", "GB": "gb", "ENG": "gb", "AUS": "gb", "NZL": "gb", "CAN": "gb", "GER": "de", "DE": "de" },
   "navies": {
-   "us": {},
-   "gb": {},
-   "de": {},
-   "other": {}
+   "us": {
+    "stations": { "takes": ["ship_alarm_general"], "db": 0 },
+    "stationsShouts": [ { "at": 6.55, "along": 0, "takes": ["ship_call_stations_us"], "family": "sea_alarm", "db": 0, "_note": "\"General quarters, general quarters, all hands man your battle stations\", over the same loudspeakers (USS Lockwood)" } ]
+   },
+   "gb": {
+    "stations": { "takes": ["ship_alarm_general"], "db": 0 },
+    "stationsShouts": [ { "at": 3.0, "along": 40, "takes": ["order_go", "order_move"], "db": 0 }, { "at": 7.0, "along": -25, "takes": ["order_go", "order_move"], "db": 2 } ]
+   },
+   "de": {
+    "stations": { "takes": ["ship_alarm_general"], "db": 0 },
+    "stationsShouts": [ { "at": 3.0, "along": 40, "takes": ["german_schnell", "german_los"], "db": 0 }, { "at": 7.0, "along": -25, "takes": ["german_schnell", "german_los"], "db": 2 } ]
+   },
+   "other": {
+    "stations": { "takes": ["ship_alarm_general"], "db": 0 }
+   }
   }
  }
 }

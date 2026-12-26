@@ -18,7 +18,7 @@ import { partisansAt } from './columns';
 import { courtable, majorsOf, receptive, step } from './diplomacy';
 import { allied, bloc, headline, placeName, theName } from './game';
 import { ownPath } from './league';
-import { seaOdds, zoneOf } from './navy';
+import { seaOdds, seaReading, zoneOf } from './navy';
 import { RES, keepsStores, resRules, stores, storesOf } from './resources';
 import { angerOf, easeLand, occupiedLand, occupies, squeezed } from './squeeze';
 import { tradeRoute, type TradeCtx } from './trade';
@@ -61,11 +61,12 @@ function end(g: Game, run: BreadRun): void {
 /** What of the usual cargoes passes each sea for a country at peace: less where one side's war fleets shut it to the other. */
 function seasOpen(g: Game): number[] {
   const at = majorsOf(g).filter((m) => g.nations[m]?.alive && g.nations[m].atWar.length);
-  return g.seas.map((_, z) => {
+  // (One sea reading for them all: each sea is looked at once for the seven of them.)
+  return seaReading(g, () => g.seas.map((_, z) => {
     let worst = 0;
     for (const m of at) { const o = seaOdds(g, z, m); worst = Math.max(worst, o.shut ? 1 : o.risk); }
     return 1 - BREAD.search * worst;
-  });
+  }));
 }
 
 /** The best road from the open ocean to every sea, as the share of the cargoes that come through. */

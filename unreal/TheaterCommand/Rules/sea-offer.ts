@@ -27,7 +27,7 @@
 
 import { chanceFor } from '../../../src/battle/sea/desk';
 import { meetingKey, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
-import { fieldFights, seaTicket } from '../../../src/battle/sea/ticket';
+import { fieldFights, nightWords, seaTicket } from '../../../src/battle/sea/ticket';
 import { SEA_CLASSES, type SeaShips, type SeaTicket } from '../../../src/battle/sea/types';
 import { andList, kindsOf, theFleet } from '../../../src/battle/sea/words';
 import type { Side } from '../../../src/battle/core/types';
@@ -63,6 +63,8 @@ export interface SeaOffer {
   words: string;
   mine: OfferSide;
   theirs: OfferSide;
+  /** By night only: "A night action, with a half moon." and whose radar finds the range. */
+  light?: string;
   /** His staff's chance, 0 to 1, and what they say of it. */
   chance: number;
   staff: string;
@@ -98,7 +100,7 @@ export function offerOf(a: SeaAhead): SeaOffer {
   const words = me === 'att' ? `${cap1(mine.name)} ${one(mine) ? 'has' : 'have'} met ${theirs.name} ${where}.`
     : `${cap1(theirs.name)} ${one(theirs) ? 'has' : 'have'} found ${mine.name} ${where}.`;
   const chance = chanceFor(t, me);
-  return { key: a.key, title: t.title, date: t.date, zone: t.place.zone, zoneName: t.place.zoneName, words, mine, theirs, chance: Math.round(chance * 1000) / 1000, staff: staffSays(chance) };
+  return { key: a.key, title: t.title, date: t.date, zone: t.place.zone, zoneName: t.place.zoneName, words, mine, theirs, ...(t.place.night ? { light: nightWords(t.place.night, { att: t.att.adj, def: t.def.adj }) } : {}), chance: Math.round(chance * 1000) / 1000, staff: staffSays(chance) };
 }
 
 /** A month under way that has stopped for him: from which war and turn, what it has asked, and what he has fought. */

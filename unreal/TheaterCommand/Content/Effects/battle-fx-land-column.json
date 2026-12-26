@@ -1,0 +1,42 @@
+{
+  "what": "The black smoke of a burnt-out tank or lorry as it stands over a land battle (release 2, behind the land battle's row tanksmoke). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it every piece of the column went the same way for the same time: a straight ribbed cone with a flat top. The keys are read by Battle::OilRowAt and used by Battle::RollColumn. It needs the filmed fires (landfire).",
+  "fire": {
+    "land_column": {
+      "column_every_s": 0.38,
+      "roll": {
+        "_how": "RollColumn. The whole column swings to its sides by sway_least_mps and sway of the wind's speed more, is taken along by the wind up to gust more or less, and sent up by the fire up to puff more or less, the gusts and the swing dying away as it ages, each as a slow wave of the time the smoke left the fire. A piece rolls out from the column's middle by eddy of the column's own width; size: its width, a share of what the plain column's was at its age. long_odds of the pieces live long_life_s, drawn out drawn times as long as wide along their way, the rest life_s. thins: from that share of its life a piece thins away. shear: how much further the stronger wind aloft carries it, a share of the wind's way. turn: how far its picture is turned, radians either way. thin_up, pale_up: shares of the plain column's own thinning and paling with height. ink, lit_ink: its colour and its sunlit side's, shares of the plain column's. beyond_m: seen from so far off",
+        "on": 1,
+        "sway_least_mps": 0.9,
+        "sway": 0.25,
+        "gust": 0.35,
+        "puff": 0.15,
+        "eddy": 0.45,
+        "size": [
+          0.6,
+          1.15
+        ],
+        "life_s": [
+          20,
+          36
+        ],
+        "long_odds": 0.5,
+        "long_life_s": [
+          55,
+          95
+        ],
+        "drawn": [1.4, 2.0],
+        "thins": [
+          0.3,
+          0.65
+        ],
+        "shear": 0.6,
+        "turn": 1.2,
+        "thin_up": 0.3,
+        "pale_up": 0.2,
+        "ink": 0.6,
+        "lit_ink": 0.25,
+        "beyond_m": 5000
+      }
+    }
+  }
+}

@@ -89,8 +89,12 @@ namespace FieldNotes
 	{
 		/** His general's screen is up (a live battle of his own, the film not holding the camera). */
 		bool bGeneral = false;
-		/** Something that a note never covers is up: the after card, ALL FALL BACK's question, the night's shots. */
+		/** Something that a note never covers is up: the after card, ALL FALL BACK's question, the night's shots, the
+		 * battle's first shot while his screen stands aside for it. */
 		bool bBusy = false;
+		/** The battle moves his view by itself (its first shot, the rows `grandopen` and `openshot`): what it moves is no
+		 * deed of his. */
+		bool bLed = false;
 		/** He is setting out his army (the setup step, the clock still). */
 		bool bDeploying = false;
 		/** Units he has set down in the setup step, and orders he has given, so far this battle. */

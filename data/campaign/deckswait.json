@@ -1,0 +1,21 @@
+{
+  "says": {
+    "on": "Your own carriers wait for you is on: a carrier fleet you keep under your own orders flies no strike as the month opens. Its aircraft wait for you to plan one (CARRIER AIRCRAFT, PLAN A STRIKE); end the month without one and your admirals fly it then.",
+    "off": "Your own carriers wait for you is off: your admirals fly the aircraft of every carrier fleet as each month opens, those of a fleet you keep under your own orders too.",
+    "who": "Under your own orders: your admirals leave it where you send it, and its aircraft wait for you. End a month with no strike planned for them and your admirals fly them at ships in reach. Aircraft you order to rest and refit stay on deck until you change that order.",
+    "rowFleet": "YOUR CARRIERS CAN STRIKE A FLEET",
+    "rowCarriers": "ENEMY CARRIERS IN REACH",
+    "rowHarbour": "YOUR CARRIERS CAN STRIKE A HARBOUR",
+    "rowMany": "{n} CARRIER FLEETS CAN STRIKE",
+    "rowTip": "{what} You keep {that} under your own orders, so {its} aircraft wait for you: a press opens the strike's card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.",
+    "whatFleet": "{Target} {is} {where}, in reach of {fleet}.",
+    "whatCarriers": "{Target}, with {carriers}, is {where}, in reach of {fleet}.",
+    "whatHarbour": "Enemy ships lie in harbour at {place}, in reach of {fleet}.",
+    "found": "{name}",
+    "reported": "ships reported",
+    "late": "flew {fleet's} aircraft at {what}, as you had planned no strike for them this month",
+    "atFleet": "ships {where}",
+    "atHarbour": "the ships in harbour at {place}",
+    "atTrade": "shipping {where}"
+  }
+}

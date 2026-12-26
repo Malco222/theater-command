@@ -358,12 +358,78 @@ namespace
 		for (Real = 0.0; Real < 8.0; Real += 0.02) Battle = Stuck.Step(0.02, Battle, Rec, Book).Battle;
 		Check(!Stuck.IsOn(), "rules that stop coming do not hold him under it");
 	}
+
+	/** The quick way (the row quickpass), its rules by hand; land_quickpass_test.cpp plays it against the real ones. */
+	void Quick()
+	{
+		constexpr double Frame = 1.0 / 30.0;
+		// Goal: what the scout brings, after ScoutBack real seconds (below 0 he never comes). Comes: whether the rules fight on
+		// as they are told. Asks: they stop at that battle time with a question to him.
+		struct Way { double Took = 0.0, From = 0.0, To = 0.0, PassTo = -1.0; bool bJumped = false, bCouldStop = false, bMapBack = false; int Which = -1; };
+		const auto Go = [&](double Goal, double ScoutBack, bool bComes, double Asks, double Key) {
+			LandFeed::Recording Rec = Field();
+			LandMoments::Book Book;
+			for (double T = 0.0; T <= 12.0; T += 1.0) View(Rec, T, { Unit(1, 0) });
+			Rec.Fought = 12.5;
+			Book.Read(Rec);
+			LandMoments::Skip Skip;
+			Skip.Start(10.0, true);
+			Way Out;
+			Out.From = 10.0;
+			double Battle = 10.0, Told = 0.0, Map = 10.0;
+			for (; Skip.IsOn() && Out.Took < 60.0; Out.Took += Frame)
+			{
+				if (Skip.WantsScout() && ScoutBack >= 0.0 && Out.Took >= ScoutBack) Skip.Goal(Goal);
+				if (Key > 0.0 && Out.Took >= Key && Out.Took < Key + Frame)
+				{
+					Out.bCouldStop = Skip.CanStop();
+					Skip.Stop();
+				}
+				const LandMoments::Skip::Frame F = Skip.Step(Frame, Battle, Rec, Book);
+				if (F.PassTo >= 0.0) Out.PassTo = Told = F.PassTo;
+				Out.bJumped = Out.bJumped || F.bJumped;
+				if (F.bArrived) Out.Which = F.Which;
+				Battle = F.Battle;
+				Out.bMapBack = Out.bMapBack || Skip.MapAt(Battle) < Map - 1e-6;
+				Map = Skip.MapAt(Battle);
+				// (the rules: sixty battle seconds a real one unseen, five with the men drawn)
+				const double Want = std::max(Told, Battle + Skip.AheadOf(Battle));
+				if (bComes || Told <= 0.0) Rec.Fought = std::max(Rec.Fought, std::min(Want, Rec.Fought + Frame * (Rec.Fought < Told ? 60.0 : 5.0)));
+				if (Asks > 0.0 && Rec.Fought >= Asks)
+				{
+					Rec.Fought = Asks;
+					Rec.After = 1;
+				}
+				while (Rec.Views.back().T + 1.0 <= Rec.Fought) View(Rec, Rec.Views.back().T + 1.0, { Rec.Views.back().T + 1.0 >= 100.0 ? Unit(1, 0, "steady", 11) : Unit(1, 0) });
+				Book.Read(Rec);
+			}
+			Out.To = Battle;
+			return Out;
+		};
+		const Way All = Go(100.0, 0.3, true, 0.0, 0.0);
+		Check(All.bJumped && All.Which >= 0 && All.Took > 3.5 && All.Took < 5.0, "ninety battle seconds in four to five real ones");
+		Check(std::fabs(All.PassTo - (100.0 - LandMoments::Skip::Before - LandMoments::Skip::Settle)) < 1e-9 && All.To < 100.0, "the men are drawn again a little before it, and he is back before it");
+		Check(!All.bMapBack, "the map's clock never runs back");
+		const Way Late = Go(100.0, 0.3, true, 0.0, 1.0);
+		Check(!Late.bCouldStop && Late.Which >= 0 && std::fabs(Late.To - All.To) < 0.7, "a key once the rules are on their way: it goes there all the same");
+		const Way Early = Go(100.0, 2.0, true, 0.0, 1.0);
+		Check(Early.bCouldStop && !Early.bJumped && Early.PassTo < 0.0 && Early.Which == -1 && Early.To < 11.5, "a key while the scout is out: back where the battle stands");
+		const Way Near = Go(18.0, 0.3, true, 0.0, 0.0);
+		Check(Near.PassTo < 0.0 && !Near.bJumped && Near.Took < 60.0, "a moment close by: run fast, as without the quick way");
+		const Way None = Go(100.0, -1.0, true, 0.0, 0.0);
+		Check(None.PassTo < 0.0 && !None.bJumped && None.Which >= 0 && None.Took < 60.0, "a scout who never comes: run fast after a while, to the same moment");
+		const Way Asked = Go(90.0, 0.3, true, 90.0, 0.0);
+		Check(Asked.bJumped && Asked.Took < 5.0 && Asked.To < 90.0, "a question put to him on the way: he is brought to it without a wait");
+		const Way Dead = Go(100.0, 0.3, false, 0.0, 0.0);
+		Check(Dead.Took > LandMoments::Skip::RulesS && Dead.Took < LandMoments::Skip::RulesS + 3.0 && Dead.To < 14.0, "rules that never come do not hold him under the map");
+	}
 }
 
 int main(int Argc, char** Argv)
 {
 	ByHand();
 	Stopped();
+	Quick();
 	for (int K = 1; K < Argc; ++K)
 	{
 		Play(Argv[K], 20.0);

@@ -4,26 +4,36 @@
 // his, what it pays and whom it angers, with a button for each; and the row on the chief's list that opens it. The
 // choice is the one the trade card at his capital gives (bargains.ts chooseBuyer), by the same order.
 
-import { BARGAINS, SPLIT, bargainRules, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
+import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
 import { theName } from '../../../src/campaign/game';
 import { angers, saleCosts, staffSells } from '../../../src/campaign/staffsells';
+import { TRADE, type TradeCtx } from '../../../src/campaign/trade';
 import { orderSellTo } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { NOT_UP, cap, listed, money, type PageButton, type PageRow, type RoomPage } from './page-words';
 
-/** Goods of his that countries at war bid for: the bids that can be taken, the highest first, whether an old contract still runs, and the months the bids have stood. */
-export interface GoodsBids { row: BargainRow; bids: { nat: string; pp: number }[]; runs: boolean; since: number }
+/**
+ * Goods of his that countries at war bid for: the bids that can be taken, the one that pays most first, whether an old
+ * contract still runs, and the months the bids have stood. `comes`: what a bid pays a month once what is sunk on the way
+ * today is taken off (a war as Thailand, 25 December 2026: the best bid for its goods was Germany's, next to nothing
+ * got through, and the contract was struck off after two months).
+ */
+export interface GoodsBids { row: BargainRow; bids: { nat: string; pp: number; comes: number; way: 'land' | 'sea' | 'none' | 'base'; lost: number }[]; runs: boolean; since: number }
+
+/** From so much sunk on the way a trade counts as raided (trade.json); less is not worth a word. */
+const RAIDED = TRADE.sea.raided;
 
 /** Every sale of his that waits for a choice. */
 export function bidsFor(g: Game): GoodsBids[] {
   const me = g.human;
   if (!me || !g.nations[me]?.alive || !bargainRules(g) || !sells(g, me)) return [];
-  const out: GoodsBids[] = [];
+  const out: GoodsBids[] = [], ctx: TradeCtx = new Map();
   for (const row of rowsOf(g)) {
     const h = row.seller === me ? heldOf(g, row.id) : undefined;
     if (!h?.round) continue;
-    const bids = Object.entries(standing(g, row, h.round.bids)).map(([nat, pp]) => ({ nat, pp })).sort((a, b) => b.pp - a.pp || (a.nat < b.nat ? -1 : 1));
+    const bids = Object.entries(standing(g, row, h.round.bids, ctx)).map(([nat, pp]) => { const r = bidWay(g, row, nat, ctx); return { nat, pp, comes: r.lost < RAIDED ? pp : pp * (1 - r.lost), ...r }; })
+      .sort((a, b) => b.comes - a.comes || b.pp - a.pp || (a.nat < b.nat ? -1 : 1));
     if (bids.length) out.push({ row, bids, runs: !!h.buyer, since: Math.max(0, g.turn - h.round.opened) });
   }
   return out;
@@ -45,6 +55,15 @@ function soldNow(g: Game): { said: string[]; pp: number } {
 
 /** "your Romanian oil is", "your exports are": whether goods take a verb in the plural (bargains.ts goodsGo). */
 const many = (row: BargainRow): boolean => /s$| and /.test(yours(row));
+
+/** What a bid comes to over its term, and what of it the sea takes today. */
+export function termWords(b: GoodsBids['bids'][number]): string {
+  const all = `${money(b.pp * BARGAINS.term)} in all over ${term()}`;
+  return b.way === 'none' ? `${all}, but no way is open for the goods today, and it pays nothing until one opens.`
+    : b.way === 'base' ? `${all}.` : b.way === 'land' ? `${all}. The goods go by land, and nothing is sunk on the way.`
+    : b.lost < RAIDED ? `${all}, less what is sunk on the way: next to nothing today.`
+    : `${all} if everything arrived. Today ${Math.round(b.lost * 100)}% is sunk on the way, which leaves ${money(b.comes)} a month.`;
+}
 
 const term = (): string => (BARGAINS.term === 12 ? 'a year' : `${BARGAINS.term} months`);
 
@@ -69,7 +88,7 @@ export const theirsWords = (g: Game, rows: BargainRow[]): string => `Your minist
 export function bidsRow(g: Game): { k: string; t: string; tip: string; tone?: number; chore?: 1; sort: 'unsold' | 'waits' | 'runs' } | null {
   const all = bidsFor(g);
   if (!all.length) return null;
-  const one = `BIDS WAIT FOR ${yours(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].pp, 0), unsold = all.some((x) => !x.runs);
+  const one = `BIDS WAIT FOR ${yours(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].comes, 0), unsold = all.some((x) => !x.runs);
   // (Where his ministers answer the bids for him, staffsells.ts, the row tells him so and is no alarm.)
   const theirs = all.filter((x) => staffSells(g, x.row)), desk = theirs.length === all.length;
   const top = all.length === 1 ? `the best is ${theName(g.nations[all[0].bids[0].nat])}'s, ${money(best)} a month` : `the best of them come to ${money(best)} a month together`;
@@ -90,14 +109,14 @@ export function goodsPage(g: Game, up: boolean): RoomPage | null {
       const foes = angers(g, nat), n = theName(g.nations[nat]);
       return {
         nat, title: `${g.nations[nat].name}  \u00B7  ${money(pp)} a month`,
-        lines: [`${bids.length > 1 && i === 0 ? 'The best bid. ' : ''}${money(pp * BARGAINS.term)} in all over ${term()}, less what is sunk on the way.`,
+        lines: [`${bids.length > 1 && i === 0 ? 'The best bid. ' : ''}${termWords(bids[i])}`,
           foes.length ? `${cap(listed(foes))} ${foes.length === 1 ? 'loses' : 'lose'} patience with you month by month while ${n} gets the goods.` : 'It angers no great power.'],
         buttons: [button(`SELL FOR ${money(pp)} A MONTH`, `goods:sell:${row.id}:${nat}`, `Sells ${yours(row)} to ${n} for ${term()}, beginning next month. The other bids fall away.`)],
       };
     });
     const h = splitSaleOn(g) ? splitBids(g, row, Object.fromEntries(bids.map((b) => [b.nat, b.pp]))) : null;
     if (h) {
-      const pp = (nat: string): number => (bids.find((b) => b.nat === nat)?.pp ?? 0) * SPLIT.part;
+      const pp = (nat: string): number => (bids.find((b) => b.nat === nat)?.comes ?? 0) * SPLIT.part;
       rows.push({
         nat: me, title: `Half to each side  \u00B7  ${money(pp(h.axis) + pp(h.allies))} a month`, lines: [`Half to ${theName(g.nations[h.axis])} and half to ${theName(g.nations[h.allies])}, each at half its bid. Neither side loses patience with you.`],
         buttons: [button('SELL HALF TO EACH', `goods:sell:${row.id}:split`, `Sells half of ${yours(row)} to each for ${term()}, beginning next month.`)],
@@ -109,7 +128,7 @@ export function goodsPage(g: Game, up: boolean): RoomPage | null {
     });
     return { heading: row.name.toUpperCase(), text: runs ? 'An old contract still runs this month; the one you choose follows it.' : 'Nothing is sold today.', rows };
   });
-  const sum = all.reduce((n, x) => n + x.bids[0].pp, 0), sold = soldNow(g), running = sold.said.length ? `Sold: ${listed(sold.said)}. ` : '';
+  const sum = all.reduce((n, x) => n + x.bids[0].comes, 0), sold = soldNow(g), running = sold.said.length ? `Sold: ${listed(sold.said)}. ` : '';
   return {
     id: 'goods', title: 'YOUR GOODS FOR SALE',
     headline: all.length ? `${all.length === 1 ? 'One of your goods waits' : `${all.length} of your goods wait`} for a buyer: ${money(sum)} a month at the best bids` : running ? `Your goods are sold for ${money(sold.pp)} a month` : 'Nobody bids for your goods this month',
@@ -124,7 +143,7 @@ export function goodsAct(g: Game, part: string[]): { ok: boolean; note: string }
   const all = bidsFor(g);
   if (part[1] === 'best') {
     const sold = all.filter((x) => orderSellTo(g, x.row.id, x.bids[0].nat) === null);
-    return { ok: sold.length > 0, note: sold.length ? `Sold for ${term()}: ${listed(sold.map((x) => `${yours(x.row)} to ${theName(g.nations[x.bids[0].nat])}`))}. ${money(sold.reduce((n, x) => n + x.bids[0].pp, 0))} a month together, from next month.` : 'No bid stands any more.' };
+    return { ok: sold.length > 0, note: sold.length ? `Sold for ${term()}: ${listed(sold.map((x) => `${yours(x.row)} to ${theName(g.nations[x.bids[0].nat])}`))}. ${money(sold.reduce((n, x) => n + x.bids[0].comes, 0))} a month together, from next month.` : 'No bid stands any more.' };
   }
   const row = rowById(g, part[2] ?? ''), to = part[3] ?? '', bid = all.find((x) => x.row.id === row?.id)?.bids.find((b) => b.nat === to);
   if (!row || part[1] !== 'sell' || (to !== 'none' && to !== 'split' && !bid)) return { ok: false, note: 'That bid no longer stands.' };
@@ -132,5 +151,5 @@ export function goodsAct(g: Game, part: string[]): { ok: boolean; note: string }
   if (why) return { ok: false, note: why };
   const what = cap(yours(row)), go = many(row) ? 'go' : 'goes';
   return { ok: true, note: to === 'none' ? `${what} ${go} to nobody for ${term()}.` : to === 'split' ? `${what} ${go} half to each side for ${term()}, from next month.`
-    : `${what} ${go} to ${theName(g.nations[to])} for ${term()}: ${money(bid!.pp)} a month from next month.` };
+    : `${what} ${go} to ${theName(g.nations[to])} for ${term()}: ${money(bid!.pp)} a month from next month${bid!.comes < bid!.pp ? `, about ${money(bid!.comes)} of it after what is sunk on the way` : ''}.` };
 }

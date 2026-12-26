@@ -138,6 +138,15 @@ namespace AirFeed
 		};
 		std::vector<Start> Starts;
 		bool bRadar = false;
+		/** (Release 2, a night raid the player flies himself, the row flyNight) place.dark: how many searchlights stand
+		 * round the target, and the moon (0 none, 1 full). Not given for any other battle. */
+		struct Darkness
+		{
+			bool bGiven = false;
+			int Lamps = 0;
+			double Moon = 0.0;
+		};
+		Darkness Dark;
 	};
 	bool ReadSky(const Json& J, Sky& Out);
 	/** The day's vapour-trail height, metres, by the weather zone (place.cloud.zone), the month (from 0) and the
@@ -159,6 +168,28 @@ namespace AirFeed
 	{
 		double At = 0.0;
 		std::string Why;
+	};
+
+	/** (Release 2) A night raid flown by the player, as it stands (view.night): the searchlights that can reach the raid
+	 * (none through a closed deck), the moon, and the target flares that have fallen: where, how far from the aiming point,
+	 * how well (good, fair, poor) and when (battle seconds). */
+	struct NightNow
+	{
+		struct Flares
+		{
+			bool bGreen = false;
+			double X = 0.0, Y = 0.0, Off = 0.0, At = 0.0;
+			std::string How;
+		};
+		bool bGiven = false;
+		int Lamps = 0;
+		double Moon = 0.0;
+		std::vector<Flares> Fallen;
+		const Flares* Of(bool bGreen) const
+		{
+			for (const Flares& F : Fallen) if (F.bGreen == bGreen) return &F;
+			return nullptr;
+		}
 	};
 
 	/** The top of a view: the clock, the bars, the aim slip, the names. */
@@ -184,6 +215,7 @@ namespace AirFeed
 		double MarksCut = -1.0, MarksFire = -1.0;
 		/** sim.called(u): only names new or changed since the last view (the screen keeps them). */
 		std::map<int, std::string> Called;
+		NightNow Night; // (a night raid; bGiven false in any other)
 	};
 
 	/** A ship on the board as the view gives it (its name and class for a label; the show gets AirShow::Ship). */
@@ -233,6 +265,7 @@ namespace AirFeed
 		std::vector<Label> Labels;
 		/** (A raid on troops) view.marks: the pieces changed since the last view, the guns firing back, the cut. */
 		AirMarks::View Marks;
+		NightNow Night;
 	};
 	/** One TC.battleView() (or one recorded view) read against the sky. */
 	bool ReadView(const Json& J, const Sky& S, Frame& Out);
@@ -252,7 +285,9 @@ namespace AirFeed
 	struct After
 	{
 		std::vector<std::string> Lines;
-		std::string Level, Reckoning;
+		/** Stamp: what stands in the level's place where the level would say something else than what happened (a raid that
+		 * came through and gained little, airfought.ts LITTLE); empty, the level. */
+		std::string Level, Stamp, Reckoning;
 		std::vector<AfterRow> Groups;
 		int LostAttFtr = 0, LostAttBmr = 0, LostDefFtr = 0, LostDefBmr = 0;
 	};

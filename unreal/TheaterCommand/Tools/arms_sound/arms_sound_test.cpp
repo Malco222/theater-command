@@ -88,6 +88,61 @@ namespace
 			}
 	}
 
+	/** How an aircraft's gun ends (air.gunEnds; Brian, 26 December 2026: "the gun ends abruptly sometimes"). */
+	void TheEnds(const Json& Today, const Json& With)
+	{
+		using Air = ArmsSound::Air;
+		Air::Burst Out;
+		Air Off;
+		Off.Read(Today);
+		Off.Fires(5, "hmg", "turret", 1.4, false);
+		Check(!Off.EndOf("hmg", "turret") && !Off.Rings(5, true, 20.0, 1.0, Out), "off: a burst is cut off, as today");
+
+		Air On;
+		On.Read(With);
+		const std::set<std::string> Fetched(On.Takes.begin(), On.Takes.end());
+		// (what the flight core calls its guns, and the list each is heard from: AirBattle.cpp, Gun)
+		const Json& Ends = With["air"]["gunEnds"];
+		for (const auto& Gun : std::vector<std::vector<std::string>>{ { "hmg", "fixed", "wing" }, { "hmg", "turret", "turret" }, { "hmg", "hand", "handHeld" }, { "cannon20", "fixed", "cannon" }, { "cannon20", "turret", "cannon" },
+		         { "rifle", "fixed", "rifle" }, { "rifle", "turret", "rifle" }, { "rifle", "hand", "handHeldRifle" } })
+		{
+			const DeepSound::Choice* End = On.EndOf(Gun[0], Gun[1]);
+			const std::string Name = Gun[0] + " " + Gun[1];
+			Check(End && End->Takes.size() >= 3 && End->Takes == DeepSound::NamesOf(Ends[Gun[2].c_str()]["takes"]), "an end of its own list, three takes or more: " + Name);
+			if (!End) continue;
+			for (const std::string& Take : End->Takes) Check(Ours(Take) && Fetched.count(Take), "fetched as the battle opens: " + Take);
+		}
+		const double Within = Ends["within"].Num(), Lasts = Ends["lasts"].Num();
+		const int Most = Ends["most"].Int();
+		Check(Within >= 200.0 && Within <= With["distance"]["air_guns"]["silent"].Num() && Most >= 1 && Most <= 8 && Lasts > 0.0, "the row says how near, how many and for how long");
+
+		On.Fires(5, "hmg", "turret", 1.4, false);
+		Check(On.Rings(5, true, 20.0, 1.0, Out) && Out.End == On.EndOf("hmg", "turret") && Out.Power == 1.4 && !Out.bOwn, "a gun that stops rings out as loud as it fired");
+		Check(!On.Rings(5, true, 20.0, 9.0, Out), "and once");
+		Check(!On.Rings(6, true, 20.0, 9.0, Out), "one that was never heard rings nothing");
+		On.Fires(5, "hmg", "turret", 1.0, false);
+		Check(!On.Rings(5, false, 20.0, 9.0, Out) && !On.Rings(5, true, 20.0, 9.0, Out), "nor one whose take had ended; it is forgotten");
+		On.Fires(5, "hmg", "turret", 1.0, false);
+		On.Fires(5, "cannon20", "fixed", 2.0, true);
+		Check(On.Rings(5, true, 20.0, 9.0, Out) && Out.bOwn && Out.Power == 2.0 && Out.End == On.EndOf("cannon20", "fixed"), "the last take laid says how");
+		On.Fires(5, "hmg", "fixed", 1.0, false);
+		Check(!On.Rings(5, true, Within + 1.0, 20.0, Out), "none farther off than the row says");
+		// (a formation that stops together: the first few ring, and the last to stop, with no other firing on over them, as
+		// many again; the ridden aircraft's own always, and room again later)
+		std::vector<int> Rang;
+		for (int Gun = 100; Gun < 130; ++Gun) On.Fires(Gun, "hmg", "turret", 1.0, false);
+		for (int Gun = 100; Gun < 130; ++Gun)
+			if (On.Rings(Gun, true, 50.0, 30.0 + 0.001 * (Gun - 100), Out)) Rang.push_back(Gun);
+		Check(static_cast<int>(Rang.size()) == 2 * Most && Rang[static_cast<size_t>(Most) - 1] == 99 + Most && Rang.back() == 129, "of thirty that stop together the first and the last few: " + std::to_string(Rang.size()));
+		On.Fires(7, "hmg", "fixed", 2.0, true);
+		Check(On.Rings(7, true, 0.0, 30.1, Out) && Out.bOwn, "the ridden aircraft's own always");
+		On.Fires(8, "hmg", "fixed", 1.0, false);
+		Check(On.Rings(8, true, 50.0, 30.1 + Lasts, Out), "and another's again once they have rung out");
+		On.Fires(9, "hmg", "fixed", 1.0, false);
+		On.Read(With);
+		Check(!On.Rings(9, true, 50.0, 90.0, Out), "a battle opened anew remembers no gun of the last");
+	}
+
 	struct Burst
 	{
 		const char* Army;
@@ -186,7 +241,7 @@ namespace
 	void TheFile(const std::string& Root, const Json& Today, const Json& Arms, bool bSayTakes)
 	{
 		// Every field of the file is one mix.json has too, but for the few this row brings (Battle/ArmsSound.h reads them).
-		const std::set<std::string> New{ "air.collide", "air.gunsByCalibre.inTurn", "air.gunsByCalibre.cannon.take", "byNation.mg.USA", "byNation.mg.CAN", "byNation.mg.AUS" };
+		const std::set<std::string> New{ "air.collide", "air.gunEnds", "air.gunsByCalibre.inTurn", "air.gunsByCalibre.cannon.take", "byNation.mg.USA", "byNation.mg.CAN", "byNation.mg.AUS" };
 		std::function<void(const Json&, const Json&, const std::string&)> Walk = [&](const Json& Mine, const Json& Theirs, const std::string& At)
 		{
 			for (size_t K = 0; K < Mine.Keys.size(); ++K)
@@ -237,6 +292,8 @@ int main(int Count, char** Words)
 	Check(DeepSound::LayOver(Mix, Deep, WithDeep, Error) && DeepSound::LayOver(WithDeep, Arms, WithAll, Error) && DeepSound::LayOver(WithAll, Alarm, WithAll, Error), "all four, as the game lays them: " + Error);
 	TheAir(Read(Mix), Read(WithArms));
 	TheAir(Read(WithDeep), Read(WithAll));
+	TheEnds(Read(Mix), Read(WithArms));
+	TheEnds(Read(WithDeep), Read(WithAll));
 	OnTheGround(WithArms, "over today's mix");
 	OnTheGround(WithAll, "over the deep mix, the alarms on top");
 	TheFile(Root, Read(Mix), Read(Arms), bSayTakes);

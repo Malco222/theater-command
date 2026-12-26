@@ -147,6 +147,19 @@ bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX,
 	return bHis ? bHisNear : bNear;
 }
 
+bool AirBailFilm::Waits(const AirShow::Show& Show) const
+{
+	if (bOver || static_cast<int>(All.size()) >= TakesMost)
+	{
+		return false;
+	}
+	const std::vector<AirShow::Show::Leaving> Crews = Show.CrewsToLeave();
+	return std::any_of(Crews.begin(), Crews.end(), [&Show](const AirShow::Show::Leaving& C) {
+		const AirShow::PlaneOut* P = C.Men >= MenLeast && C.In < CrewSoonS ? FallingBy(Show, C.Plane) : nullptr;
+		return P && P->At.Z - GroundAt(Show, P->At) >= HighM;
+	});
+}
+
 AirShow::Vec AirBailFilm::Beside() const
 {
 	const Vec Right(Fore.Y, -Fore.X, 0.0);

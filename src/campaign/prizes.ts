@@ -18,6 +18,7 @@
 
 import data from '../../data/campaign/prizes.json';
 import { Rng, hashString } from '../core/rng';
+import { lookAt } from './look';
 import { KIND, type Corps, type Game, type Region } from './types';
 import { airWar, airfieldsHold } from './air';
 import { damageField, fieldRepairing, fieldRules, fieldShut } from './fieldstate';
@@ -158,6 +159,10 @@ export interface PrizeIncome { works: number; oil: number; harbour: number; tota
 
 /** What a nation earns from the prizes its armies hold outside towns they have not yet taken. */
 export function prizeIncome(g: Game, nat: string): PrizeIncome {
+  const L = lookAt(g);
+  return L ? L.once(`prizes:${nat}`, () => prizesNow(g, nat)) : prizesNow(g, nat);
+}
+function prizesNow(g: Game, nat: string): PrizeIncome {
   const out: PrizeIncome = { works: 0, oil: 0, harbour: 0, total: 0, count: 0 };
   if (!prizeRules(g)) return out;
   for (const r of g.regions) {

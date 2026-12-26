@@ -3,6 +3,7 @@
 #include "Battle/AirFeed.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -33,7 +34,7 @@ namespace AirHudWords
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
 	struct Standing
 	{
-		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; how the battle ended once it is over. */
+		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; how the battle ended once it is over. */
 		std::string Word;
 		/** "Aircraft lost: yours 16, German 1 · the bombs are still to fall". */
 		std::string Why;
@@ -44,20 +45,72 @@ namespace AirHudWords
 	 * attack, as the battle shown has them. Won: the side the end names (0 the raid's, 1 the defence's, -1 not over).
 	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
 	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
-	 * under her fires and never going down. */
+	 * under her fires and never going down. MyChance: the rules' forecast for him as the screen shows it (under 0: none), which
+	 * the word never goes against. */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false, int ShipsAblaze = 0);
+		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0);
 
 	/**
 	 * A line of the after card with its long lists of squadrons cut short: "the A, the B, the C and 8 more came late to the
 	 * rendezvous". Names: the squadrons as the battle calls them; a list is told by them, for a name may hold a comma of its
 	 * own ("10th Guards Fighter Aviation Division, 4th Regiment"). A list of up to Most + 1 stays whole. (A Soviet raid of 2,450
 	 * aircraft on Berlin wrote seventeen lines of names, and the card ran off the screen with its CONTINUE button.)
+	 * In the header, for AirDesk.cpp calls it, and the many tests that link AirDesk.cpp leave AirHudWords.cpp out.
 	 */
-	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most = 3);
+	inline std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most = 3)
+	{
+		struct Span
+		{
+			size_t From = 0, To = 0;
+		};
+		// (each squadron named in the line, "the" with it: at each place the longest name that stands there)
+		std::vector<Span> Named;
+		const auto Letter = [&Line](size_t At) { return At < Line.size() && std::isalnum(static_cast<unsigned char>(Line[At])) != 0; };
+		for (size_t At = 0; At < Line.size();)
+		{
+			size_t Long = 0;
+			if (At == 0 || !Letter(At - 1))
+			{
+				const size_t Word = Line.compare(At, 4, "the ") == 0 ? 4 : 0;
+				for (const std::string& Name : Names)
+				{
+					if (Name.size() + Word > Long && !Name.empty() && Line.compare(At + Word, Name.size(), Name) == 0 && !Letter(At + Word + Name.size())) Long = Name.size() + Word;
+				}
+			}
+			if (Long > 0) Named.push_back({ At, At + Long });
+			At += std::max<size_t>(1, Long);
+		}
+		// (and each run of them with nothing but a comma or an "and" between)
+		std::string Out;
+		size_t Told = 0;
+		for (size_t K = 0; K < Named.size();)
+		{
+			size_t End = K + 1;
+			while (End < Named.size())
+			{
+				const std::string Between = Line.substr(Named[End - 1].To, Named[End].From - Named[End - 1].To);
+				if (Between != ", " && Between != " and ") break;
+				++End;
+			}
+			const size_t Run = End - K, Kept = static_cast<size_t>(std::max(1, Most));
+			if (Run > Kept + 1)
+			{
+				Out += Line.substr(Told, Named[K + Kept - 1].To - Told) + " and " + std::to_string(Run - Kept) + " more";
+				Told = Named[End - 1].To;
+			}
+			K = End;
+		}
+		return Out + Line.substr(Told);
+	}
 
-	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
+	/** "Your chance now: about 27% (56% at the start)", "Your chance now: almost none"; Card under 0 where the raid had no card. */
 	std::string ChanceLine(double Card, double Now);
+	/** The clock's own fast run as a notice, no button: "Running fast until the fighters meet" for its tag "×10 UNTIL THE
+	 * FORMATIONS MEET"; any other tag as it is. */
+	std::string FastSays(const std::string& Tag);
+	/** The result card's verdict in the land battle's words: "A NARROW VICTORY", "A VICTORY", "A DECISIVE DEFEAT". Level in
+	 * capitals ("CLOSE VICTORY"); Ratio, the rules' own measure at the end (AirFeed::Top::Ratio). */
+	std::string Verdict(const std::string& Level, double Ratio);
 
 	/** One dispatch, or several of a kind gathered into one line. */
 	struct Told
@@ -89,7 +142,7 @@ namespace AirHudWords
 		static bool Gathers(const std::string& What)
 		{
 			return OneSquadrons(What) || What == "contact" || What == "air:scramble" || What == "air:split" || What == "air:climb" || What == "air:bounce" || What == "air:spent"
-				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk";
+				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:back" || What == "air:next";
 		}
 		static int ChutesIn(const std::string& Text)
 		{
@@ -209,6 +262,12 @@ namespace AirHudWords
 
 	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
+
+	/** (the row flyOrderWords) What an order does to his fighters and the battle, on his side of it: what it brings and what
+	 * it costs, as 392 test raids for each order had it (25 December 2026); empty where HintOf's sentence says it. */
+	std::string OrderSays(const std::string& Action, bool bDefends);
+	/** Real seconds the sentence of an order just given stands over the orders. */
+	constexpr double OrderStands = 7.0;
 
 	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
 	 * moved: it comes once the pointer rests on something, stays long enough to be read twice, and goes until it moves again.

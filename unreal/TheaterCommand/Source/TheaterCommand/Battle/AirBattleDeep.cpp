@@ -64,6 +64,30 @@ void AAirBattle::ArmsOpen(const FString& MixText)
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the aircraft's guns, the rounds that strike and two aircraft colliding have takes of their own: %d of %d found."), There, static_cast<int32>(Arms.Takes.size()));
 }
 
+void AAirBattle::GunRings(int32 Gun, const UAudioComponent* Burst)
+{
+	const FVector At = Burst ? Burst->GetComponentLocation() : FVector::ZeroVector;
+	const double Metres = Burst && Eye ? FVector::Dist(At, Eye->GetActorLocation()) / UnitsPerMetre : 0.0;
+	ArmsSound::Air::Burst Last;
+	if (!State->Arms.Rings(Gun, Burst != nullptr, Metres, RealT, Last))
+	{
+		return;
+	}
+	const std::string Picked = State->Deep.Dice.Pick(*Last.End, Metres);
+	if (Picked.empty())
+	{
+		return;
+	}
+	const FString Take = UTF8_TO_TCHAR(Picked.c_str());
+	const float Volume = static_cast<float>(Last.Power) * AirDeepGain(Last.End->Db);
+	if (Last.bOwn)
+	{
+		SoundAtEye(*Take, Volume, 0.0f, false, 4.0f);
+		return;
+	}
+	SoundNow(*Take, *Take, At, TEXT("air_guns"), Volume, 0.0f, 0.0f, Metres < 300.0 ? 3.0f : 1.0f, 0.0);
+}
+
 void AAirBattle::LightGunsHeard()
 {
 	ShipGunSound::Guns& LightGuns = State->LightGuns;

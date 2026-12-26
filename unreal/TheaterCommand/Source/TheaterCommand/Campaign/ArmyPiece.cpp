@@ -355,11 +355,72 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 	NewSignature += FString::Printf(TEXT("|%dk"), FMath::RoundToInt32(Men / 1000.0f));
 	NewSignature += bGlimpsed ? TEXT("|glimpsed") : TEXT(""); // (how much of it is drawn is part of how it looks)
 	NewSignature += bOnSnow && UnitTable::WinterWash(Nation.Tag) ? TEXT("|snow") : TEXT(""); // (and whether its vehicles are whitewashed)
-	if (NewSignature != Signature)
+	StandFor(Map, Nation, NewSignature);
+}
+
+double AArmyPiece::HalfAcross(int32 Sort, double Unit)
+{
+	// (an army's base with its rim; the water a fleet lies on; the patch of airfield under an air fleet: as Rebuild makes them)
+	return 0.5 * (Sort == 1 ? 9.5 * Unit : Sort == 2 ? 8.6 * Unit * 0.46 : 8.6 * Unit * 1.06);
+}
+
+FVector AArmyPiece::FireBeside(double HalfWide, double Unit)
+{
+	return FVector(-4.4 * Unit, HalfWide + 2.0 * Unit, 0.6 * Unit);
+}
+
+void AArmyPiece::StandFor(ACampaignMapActor* Map, const FCampaignNation& Nation, const FString& Wanted)
+{
+	if (Wanted == Signature && !bOwed)
 	{
-		Signature = NewSignature;
-		Rebuild(Map, Nation);
+		return;
 	}
+	Signature = Wanted;
+	if (Signature == BuiltOf)
+	{
+		bOwed = false; // (it changed and changed back while it waited: what stands there is right)
+		ApplyStandard(); // (but for its flag's shadow, if it was only glimpsed in between)
+		return;
+	}
+	if (!bMayWait)
+	{
+		Rebuild(Map, Nation);
+		return;
+	}
+	bOwed = true;
+	// (What the map asks of a piece whether or not it has been built: how wide it stands and how high it is lifted, and
+	// where the smoke of its fire rises.)
+	const double U = Map->UnitScale * 1.4;
+	LiftHeight = 3.2 * U;
+	if (BuiltOf.IsEmpty())
+	{
+		BaseRadius = HalfAcross(What, U);
+	}
+	if (bCamp && !StandsInField())
+	{
+		CampFireAt = FireBeside(BaseRadius, U);
+	}
+}
+
+void AArmyPiece::MakeOwed(ACampaignMapActor* Map)
+{
+	const FCampaignNation* Nation = bOwed && Map ? Map->GetData().FindNation(NationTag) : nullptr;
+	if (!Nation)
+	{
+		return;
+	}
+	const double Ran = BentRan, Progress = BentProgress;
+	const FVector2D Bows = BentBows;
+	Rebuild(Map, *Nation);
+	if (Progress >= 0.0)
+	{
+		BendWake(Ran, Bows, Progress); // (a fleet on her way: her new wake lies as her tick laid the old one in this frame)
+	}
+	if (What == 1 && Standard)
+	{
+		Standard->SetVisibility(!bAtAnchor, true); // (as SetAtAnchor left the old one: a fleet in harbour flies none)
+	}
+	ShowRing(); // (and its ring as the pointer and the hand have left it since)
 }
 
 void AArmyPiece::DressAs(ACampaignMapActor* Map, const FCampaignNation& Nation, int32 Works, bool bInCamp, int32 Supply, int32 Stage)
@@ -474,7 +535,8 @@ bool AArmyPiece::GetColours(FVector& OutMiddle, double& OutRadius) const
 FVector AArmyPiece::GetCampFire() const
 {
 	// (as it is placed when the piece is built: forward-left of the tents, on the viewer's right of the base)
-	return GetActorTransform().TransformPosition(CampFireAt);
+	// (an army in the field has its fire on the ground beside its troops, and none until they are laid)
+	return StandsInField() ? TroopFire() : GetActorTransform().TransformPosition(CampFireAt);
 }
 
 void AArmyPiece::SetFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewFleet& InFleet)
@@ -488,11 +550,7 @@ void AArmyPiece::SetFleet(ACampaignMapActor* Map, const FCampaignNation& Nation,
 	const FString NewSignature = FString::Printf(TEXT("%s|fleet|%d|%d|%d|%d|%d|%d|%s|%d|%s%s"), *Nation.Tag, InFleet.Id,
 		InFleet.Battleships, InFleet.Carriers, InFleet.Cruisers, InFleet.Destroyers, InFleet.Submarines, *InFleet.Stance, InFleet.bReport ? 1 : 0, *InFleet.SizeWord,
 		ShipRideWanted() ? TEXT("|ride") : TEXT(""));
-	if (NewSignature != Signature)
-	{
-		Signature = NewSignature;
-		Rebuild(Map, Nation);
-	}
+	StandFor(Map, Nation, NewSignature);
 }
 
 void AArmyPiece::SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nation, const FViewAirFleet& InWing)
@@ -502,16 +560,24 @@ void AArmyPiece::SetAirFleet(ACampaignMapActor* Map, const FCampaignNation& Nati
 	NationTag = Nation.Tag;
 	Wing = InWing;
 	// Rebuilt when its strength changes by a round fifty, not for every machine lost.
-	const FString NewSignature = FString::Printf(TEXT("%s|air|%d|%d|%d"), *Nation.Tag, InWing.Id, InWing.Fighters / 50, InWing.Bombers / 50);
-	if (NewSignature != Signature)
+	StandFor(Map, Nation, FString::Printf(TEXT("%s|air|%d|%d|%d"), *Nation.Tag, InWing.Id, InWing.Fighters / 50, InWing.Bombers / 50));
+}
+
+FString AArmyPiece::ShipsAsked(const ACampaignMapActor* Map) const
+{
+	if (!TheaterSpeed::KeepShips() || What != 1 || Fleet.bReport || bGlimpsed)
 	{
-		Signature = NewSignature;
-		Rebuild(Map, Nation);
+		return FString();
 	}
+	return FString::Printf(TEXT("%s|%.4f|%d%d"), *FMiniatureMesh::FleetLook(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, NationTag),
+		Map->UnitScale, ShipRideWanted() ? 1 : 0, TheaterSpeed::PieceStill() ? 1 : 0);
 }
 
 void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 {
+	THEATER_SPEED_SCOPE(BuildPiece);
+	BuiltOf = Signature;
+	bOwed = false;
 	// (An army standing on snow, of a country that whitewashes its vehicles: the painter is told for as long as this
 	// piece is built, and told again that it is over whichever way the building ends.)
 	UnitTable::SetWash(What == 0 && bOnSnow && UnitTable::WinterWash(Nation.Tag));
@@ -525,26 +591,46 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	}
 	Parts.Reset();
 	SelectionRing = nullptr;
-	if (Body)
+	// (Speed, 25 December 2026: tc.Speed.KeepShips.) A fleet shows three ships at the most, whatever her numbers, and
+	// they are most of what a piece costs to make. Where the same three stand here already they stay, and so does her
+	// wake unless she puts to sea or comes into harbour.
+	const bool bAtSea = What == 1 && !Fleet.bReport && Fleet.Stance != TEXT("port");
+	const FString ShipsWanted = ShipsAsked(Map);
+	const bool bWakeApart = !ShipsWanted.IsEmpty();
+	const bool bShipsStand = bWakeApart && Body && ShipsWanted == ShipsOf;
+	const bool bWakeStands = bShipsStand && WakeBody && bAtSea;
+	ShipsOf = ShipsWanted;
+	if (WakeBody && WakeBody != Body && !bWakeStands)
 	{
-		Body->DestroyComponent();
-		Body = nullptr;
+		WakeBody->DestroyComponent(); // (a wake of its own beside the ships)
 	}
-	WakeBody = nullptr; // (the same mesh, where the body carried a wake)
-	// (Release 2, a fleet under way, second part.) Her ships' own meshes go with the body. How each stood is kept, so
-	// that a fleet remade in the middle of her turn does not snap upright.
-	const TArray<FHullRide> HullsWere = MoveTemp(HullRides);
-	HullRides.Reset();
-	Funnels.Reset(); // (release 2, funnel smoke: they are her model's, and go with it)
-	for (UProceduralMeshComponent* HullMesh : Hulls)
+	TArray<FHullRide> HullsWere;
+	if (!bShipsStand)
 	{
-		if (HullMesh)
+		if (Body)
 		{
-			HullMesh->DestroyComponent();
+			Body->DestroyComponent();
+			Body = nullptr;
 		}
+		// (Release 2, a fleet under way, second part.) Her ships' own meshes go with the body. How each stood is kept, so
+		// that a fleet remade in the middle of her turn does not snap upright.
+		HullsWere = MoveTemp(HullRides);
+		HullRides.Reset();
+		Funnels.Reset(); // (release 2, funnel smoke: they are her model's, and go with it)
+		for (UProceduralMeshComponent* HullMesh : Hulls)
+		{
+			if (HullMesh)
+			{
+				HullMesh->DestroyComponent();
+			}
+		}
+		Hulls.Reset();
+		bHullsLevel = true;
 	}
-	Hulls.Reset();
-	bHullsLevel = true;
+	if (!bWakeStands)
+	{
+		WakeBody = nullptr; // (the same mesh as the body, where that carried a wake)
+	}
 	if (Flock)
 	{
 		Flock->DestroyComponent();
@@ -613,8 +699,13 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	LiftHeight = 3.2 * U;
 
 	// The ring that shows when the piece is picked up: a thin bright disc a little wider than the base.
-	SelectionRing = AddPart(Cylinder, FVector(0.0, 0.0, 0.06 * U), FVector(12.6 * U, 12.6 * U, 0.12 * U), Glow); // (a little wider than the base and its rim)
-	SelectionRing->SetCastShadow(false);
+	// (Release 2, tc.Map.TrueArmies: an army in the field has no base. Its ring lies on the ground round its troops, with them.)
+	const bool bField = StandsInField();
+	if (!bField)
+	{
+		SelectionRing = AddPart(Cylinder, FVector(0.0, 0.0, 0.06 * U), FVector(12.6 * U, 12.6 * U, 0.12 * U), Glow); // (a little wider than the base and its rim)
+		SelectionRing->SetCastShadow(false);
+	}
 	ShowRing();
 
 	// Everything solid about the piece goes into one mesh.
@@ -639,9 +730,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			Model.Pillar(FVector(0.0, 0.0, Top), 1.5 * U, 1.25 * U, 0.34 * U, Marker, 6);
 			Model.Pillar(FVector(0.0, 0.0, Top + 0.34 * U), 0.9 * U, 0.0, 0.5 * U, Colour, 6);
 		}
-		else
+		else if (!bShipsStand || (bAtSea && !bWakeStands)) // (tc.Speed.KeepShips: nothing where all of her stands, and her wake alone where her ships do)
 		{
-			Model.Fleet(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, U, Colour, NationTag, Fleet.Stance != TEXT("port"));
+			Model.Fleet(Fleet.Battleships, Fleet.Carriers, Fleet.Cruisers, Fleet.Destroyers, Fleet.Submarines, U, Colour, NationTag, bAtSea, !bShipsStand);
 			// (Release 2, funnel smoke: where each of her ships' funnels ends, for the smoke the map draws from it.)
 			for (int32 SmokerIndex = 0; SmokerIndex < Model.Ships.Num(); ++SmokerIndex)
 			{
@@ -680,6 +771,22 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		CounterWidth = 8.6 * U * Small;
 		Size = 0.62 * FMath::Clamp(0.8 + (Wing.Fighters + Wing.Bombers) / 2500.0, 0.9, 1.3);
 		Figure = FText::AsNumber(Wing.Fighters + Wing.Bombers).ToString();
+	}
+	else if (bField)
+	{
+		// (Release 2, tc.Map.TrueArmies.) An army in the field: its troops stand on the ground, in the world's own frame,
+		// and the map lays them there (Campaign/CampaignTrueArmies.cpp). What is the piece's own is its flag, on a pole
+		// that stands on that same ground, and the barred red board of an army cut off, which turns to the eye with it.
+		CounterWidth *= 1.06; // (what the pointer finds it by, and what its neighbours leave clear, stay as they were)
+		Top = 0.0;
+		if (SupplyState == 2)
+		{
+			const FLinearColor Post(FColor::FromHex(TEXT("3A342C"))), Red(FColor::FromHex(TEXT("B4231B"))), White(FColor::FromHex(TEXT("D8D2C2")));
+			const FVector Foot(-0.4 * U, -1.7 * U, 0.0);
+			Model.Rod(Foot, Foot + FVector(0.0, 0.0, 2.2 * U), 0.07 * U, Post, 5);
+			Model.Box(Foot + FVector(-0.1 * U, 0.0, 2.4 * U), FVector(0.09, 1.6, 1.05) * U, Red);
+			Model.Box(Foot + FVector(-0.16 * U, 0.0, 2.4 * U), FVector(0.05, 1.25, 0.25) * U, White);
+		}
 	}
 	else
 	{
@@ -767,7 +874,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 				Model.House(FVector((-2.4 + K * 2.1) * U, Rim + (2.3 + 0.3 * (K % 2)) * U, 0.0), 1.9 * U, 1.5 * U, 0.06 * U, 1.1 * U, K % 2 == 0 ? Tent : TentShade, K % 2 == 0 ? TentShade : Tent, 0.0);
 			}
 			const FVector Fire(-4.4 * U, Rim + 2.0 * U, 0.0);
-			CampFireAt = Fire + FVector(0.0, 0.0, 0.6 * U);
+			CampFireAt = FireBeside(Rim, U);
 			for (int32 K = 0; K < 3; ++K)
 			{
 				const double A = K * 2.094;
@@ -797,7 +904,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			Model.Box(FVector(-3.0 * U, -(Rim + 1.3 * U), 0.2 * U), FVector(0.6, 0.6, 0.4) * U, Crate, 25.0, 38.0);
 			Model.Box(FVector(-2.3 * U, -(Rim + 2.3 * U), 0.14 * U), FVector(0.6, 0.6, 0.28) * U, Crate, -30.0, 0.0);
 		}
-
+	}
+	if (What == 0)
+	{
 		// The bigger the army, the bigger its flag; and its strength is written, in thousands of men, on a dark
 		// plate under the flag.
 		Size = FMath::Clamp(0.82 + 0.26 * FMath::Sqrt(Men / 30000.0), 0.9, 2.0);
@@ -836,7 +945,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	// (Art fix 8: the flag is three quarters the size it was. The plate under it keeps its lettering.)
 	const double FlagWidth = 6.6 * 0.75 * U * Size, FlagHeight = FlagWidth / 1.5;
 	const double PoleHeight = (What == 2 ? 7.0 : 8.4) * U + FlagHeight; // (an air group's plate hangs clear above its aircraft)
-	const FVector Pole(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece
+	const FVector Pole = bField ? FVector::ZeroVector : FVector(CounterWidth * 0.32, -CounterWidth * 0.3, 0.0); // behind the figures, and to the left, so the flag flies over the piece (in the field that is said by the size of its troops: StandTroops)
 	// (The standard is a thing of its own, standing on the foot of its pole: see the header.)
 	StandardFoot = Pole + FVector(0.0, 0.0, Top);
 	StandardHangs = 0.0;
@@ -857,7 +966,15 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	}
 	else
 	{
-		Staff.Pillar(FVector::ZeroVector, 0.2 * U, 0.2 * U, PoleHeight, IronPaint, 8);
+		const double Thick = bField ? 0.15 * U : 0.2 * U;
+		const double Under = bField ? 1.6 * U : 0.0; // (it stands in the ground, which falls away under it on a slope)
+		Staff.Pillar(FVector(0.0, 0.0, -Under), Thick, Thick, PoleHeight + Under, IronPaint, 8);
+		for (int32 K = 0; bField && K < 7; ++K)
+		{
+			// (bags round its foot)
+			const double Round = K * UE_DOUBLE_TWO_PI / 7.0;
+			Staff.Pillar(FVector(0.42 * U * FMath::Cos(Round), 0.42 * U * FMath::Sin(Round), -0.25 * U), 0.21 * U, 0.15 * U, 0.47 * U, FLinearColor(FColor::FromHex(K % 2 == 0 ? TEXT("6A5F45") : TEXT("544B36"))), 6);
+		}
 	}
 	Staff.Ball(FVector(0.0, 0.0, PoleHeight + 0.4 * U), FVector(1.1 * U), BrassPaint, 6, 10);
 	const double Hoist = 0.2 * U; // where the cloth begins, just clear of the pole
@@ -1175,28 +1292,49 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	// and left alone until it is made again, so it is a still model: drawn like a stored one, and its shadow kept while
 	// it stands (TheaterStillMesh.h). Before, every body was procedural for the sake of the fleets' wakes.
 	const bool bWakeToCome = Model.Wake[0].Vertices.Num() > 0 && Map->GetWakeMaterial();
-	if (bWakeToCome || !TheaterSpeed::PieceStill())
+	if (bWakeApart && bWakeToCome)
 	{
-		UProceduralMeshComponent* Plain = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body")));
-		WakeBody = bWakeToCome ? Plain : nullptr;
-		Body = Plain;
+		// (tc.Speed.KeepShips: the wake lies in a mesh of its own, so that it can come and go while her ships stay, and
+		// her ships, at sea too, are a still model.)
+		UProceduralMeshComponent* Foam = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Wake")));
+		Foam->SetupAttachment(Root);
+		Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Foam->SetCastShadow(false); // (see-through foam throws none)
+		Foam->RegisterComponent();
+		WakeBody = Foam;
 	}
-	else
+	if (!bShipsStand)
 	{
-		Body = UTheaterStillMesh::Make(this, TEXT("Body"));
+		if ((bWakeToCome && !bWakeApart) || !TheaterSpeed::PieceStill())
+		{
+			UProceduralMeshComponent* Plain = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body")));
+			if (bWakeToCome && !bWakeApart)
+			{
+				WakeBody = Plain;
+			}
+			Body = Plain;
+		}
+		else
+		{
+			Body = UTheaterStillMesh::Make(this, TEXT("Body"));
+		}
+		Body->SetupAttachment(Root);
+		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (TheaterSpeed::PieceShade())
+		{
+			// (Speed, 24 December 2026: tc.Speed.PieceShade.) A model made again throws the shadow the table last gave this
+			// piece, as its camp and a fleet's own ships do. Left to itself a new body throws one, and SetShadows, asked
+			// for what the piece already remembers, changes nothing: so every piece made again away from the eye went on
+			// throwing a shadow from any height, its whole model drawn into the shadow maps every frame.
+			Body->SetCastShadow(bCastsShadows);
+		}
+		Body->RegisterComponent();
 	}
-	Body->SetupAttachment(Root);
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (TheaterSpeed::PieceShade())
+	if (bShipsStand)
 	{
-		// (Speed, 24 December 2026: tc.Speed.PieceShade.) A model made again throws the shadow the table last gave this
-		// piece, as its camp and a fleet's own ships do. Left to itself a new body throws one, and SetShadows, asked
-		// for what the piece already remembers, changes nothing: so every piece made again away from the eye went on
-		// throwing a shadow from any height, its whole model drawn into the shadow maps every frame.
-		Body->SetCastShadow(bCastsShadows);
+		RideHulls(0.0, 0.0, 0.0); // (they lie as they lay, or level where nobody is near enough to see them ride)
 	}
-	Body->RegisterComponent();
-	if (!bGlimpsed) // (ruling 154: an army he only glimpses has no base and no pieces)
+	else if (!bGlimpsed) // (ruling 154: an army he only glimpses has no base and no pieces)
 	{
 		// (Release 2, a fleet under way, second part: tc.Map.ShipRide.) Each ship of a fleet in a small mesh of her own,
 		// about her own middle on the water, so that she can heel in her turn and ride the swell (Campaign/ShipRide.h);
@@ -1240,7 +1378,11 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 				{
 					HullFaces.Add(Model.Triangles[OneShip.FirstIndex + CornerIndex] - OneShip.FirstVertex);
 				}
-				UProceduralMeshComponent* HullMesh = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Hull")));
+				// (25 December 2026: a still model, as every body without a wake is since tc.Speed.PieceStill. A hull is only
+				// moved and turned, shown and hidden as a whole; none of her points change after she is laid.)
+				UProceduralMeshComponent* HullMesh = TheaterSpeed::PieceStill()
+					? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::Make(this, TEXT("Hull")))
+					: NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Hull")));
 				HullMesh->SetupAttachment(Root);
 				HullMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				HullMesh->SetRelativeLocation(OneShip.Middle);
@@ -1264,16 +1406,25 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			}
 			RideHulls(0.0, 0.0, 0.0); // (set as they stood, with no time gone)
 		}
-		else
+		else if (!bField || Model.Triangles.Num() > 0) // (an army in the field has nothing of its own here but the board of one cut off)
 		{
 			Body->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
 			Body->SetMaterial(0, Map->GetPieceMaterial());
 		}
 	}
 	// (a fleet at sea: its wake, foam lying on the water. Two of them, on patrol and on passage: the one that is not wanted is hidden.)
-	bHasWake = false;
-	WakeLaid.Reset();
-	bWakeBent = false; // (a new mesh: its wake is as it was built)
+	const double Lingered = WakeLingers; // (she came in a moment ago and the foam she came in on is still on the water: it stays there, below)
+	if (bWakeStands)
+	{
+		StraightenWake(); // (tc.Speed.KeepShips: as it was built)
+	}
+	else
+	{
+		bHasWake = false;
+		WakeLaid.Reset();
+		bWakeBent = false; // (a new mesh: its wake is as it was built)
+		WakeLingers = -1.0;
+	}
 	if (bWakeToCome && WakeBody)
 	{
 		for (int32 Passage = 0; Passage < 2; ++Passage)
@@ -1286,6 +1437,9 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		// ships lie in echelon about her middle, the sternmost stern nine of the piece's units astern of it (the
 		// battleship's: FMiniatureMesh::Fleet): from there forward the piece turns as one.
 		WakeLaid = Model.Wake[1].Vertices;
+		WakeAtRest = Model.Wake[0].Vertices;
+		WakeInks[0] = Model.Wake[0].Colors;
+		WakeInks[1] = Model.Wake[1].Colors;
 		WakeStiff = 9.0 * U;
 		WakeReach = WakeStiff;
 		for (const FVector& Point : WakeLaid)
@@ -1293,8 +1447,18 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			WakeReach = FMath::Max(WakeReach, -Point.Y);
 		}
 		bHasWake = true;
+	}
+	if (bHasWake && WakeBody)
+	{
 		WakeBody->SetMeshSectionVisible(1, !bMarching);
 		WakeBody->SetMeshSectionVisible(2, bMarching);
+	}
+	if (Lingered >= 0.0 && !bMarching)
+	{
+		WakeLingers = Lingered;
+		WakeGoneShown = -1.0;
+		BendWake(BentRan, BentBows, -1.0);
+		LingerWake(0.0);
 	}
 	if (Turf.Vertices.Num() > 0 && !bGlimpsed)
 	{
@@ -1440,6 +1604,10 @@ void AArmyPiece::SetSize(float Size)
 	{
 		SetActorScale3D(FVector(Size));
 		ApplyStandard();
+		if (WakeLingers >= 0.0)
+		{
+			BendWake(BentRan, BentBows, -1.0); // (the foam she came in on lies on the water, whatever size she is shown at)
+		}
 	}
 }
 
@@ -1491,12 +1659,15 @@ void AArmyPiece::TurnStandard()
 
 FVector AArmyPiece::StandardStands() const
 {
+	const double Own = FMath::Max(GetActorScale3D().X, 0.1);
+	// (Release 2, tc.Map.TrueArmies: the flag of an army in the field is planted behind its troops and a little to the
+	// left, as it stood at the back of the disc, whichever way the map is turned. PoleBehind is nothing for all others.)
+	const FVector Planted = PoleBehind > 0.0 ? StandardFoot + FVector(PoleBehind, -0.3 * PoleBehind, 0.0) / Own : StandardFoot;
 	if (StandardScale <= 1.0f || !ACampaignMapActor::FlagsHomeWanted())
 	{
-		return StandardFoot;
+		return Planted;
 	}
-	const double Own = FMath::Max(GetActorScale3D().X, 0.1);
-	return StandardFoot - FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector(FVector(0.0, 0.0, TheaterMapStandard::LetDown(StandardHangs, StandardScale) / Own));
+	return Planted - FRotator(-StandardTilt, 0.0f, 0.0f).RotateVector(FVector(0.0, 0.0, TheaterMapStandard::LetDown(StandardHangs, StandardScale) / Own));
 }
 
 FVector AArmyPiece::OnStandard(const FVector& Point) const
@@ -1512,12 +1683,16 @@ void AArmyPiece::ShowRing()
 	{
 		SelectionRing->SetVisibility(bSelected || bHovered);
 	}
+	if (HasTroops())
+	{
+		StandTroops(TroopsEye, false); // (release 2, tc.Map.TrueArmies: the line round its troops)
+	}
 }
 
 FVector AArmyPiece::HomeLocation() const
 {
-	// A piece in the hand is held a little off the table.
-	return RestLocation + FVector(0.0, 0.0, bSelected ? LiftHeight * 0.3 : 0.0);
+	// A piece in the hand is held a little off the table. (Not a flag that is planted in the ground among its troops.)
+	return RestLocation + FVector(0.0, 0.0, bSelected && !StandsInField() ? LiftHeight * 0.3 : 0.0);
 }
 
 FVector AArmyPiece::Shown(const FVector& Place) const
@@ -1597,7 +1772,7 @@ bool AArmyPiece::HitByRay(const FVector& Origin, const FVector& Direction, doubl
 	const FVector Flag = Place.TransformPosition(OnStandard(FlagCenter));
 	return Near(Flag, Flag, FlagRadius * StandardScale)
 		|| Near(Place.TransformPosition(bHeaded ? FRotator(0.0f, StandardTurnNow(), 0.0f).RotateVector(PoleFoot) : PoleFoot), Place.TransformPosition(OnStandard(PoleFoot + FVector(0.0, 0.0, PoleTop))), BaseRadius * 0.3)
-		|| Near(Place.TransformPosition(FVector::ZeroVector), Place.TransformPosition(FVector(0.0, 0.0, BodyTop)), BaseRadius);
+		|| Near(Place.TransformPosition(FVector::ZeroVector), Place.TransformPosition(FVector(0.0, 0.0, BodyTop)), StandsInField() ? TroopsRoom() : BaseRadius); // (release 2, tc.Map.TrueArmies: on any of its troops)
 }
 
 bool AArmyPiece::ColoursHitByRay(const FVector& Origin, const FVector& Direction) const
@@ -1613,10 +1788,18 @@ bool AArmyPiece::ColoursHitByRay(const FVector& Origin, const FVector& Direction
 
 void AArmyPiece::Carry(const FVector& GroundPoint)
 {
+	if (bMarching)
+	{
+		CutWalk(); // (release 2, tc.Map.TrueArmies: taken up while it was on the road: its troops are where they were sent)
+	}
 	bMarching = false;
+	if (WakeLingers >= 0.0)
+	{
+		StraightenWake(); // (a fleet taken up as she came to rest: the water does not come with her)
+	}
 	// (Release 2, armies with weight.) In the hand it sways as the hand moves it, so it is ticked there: Sway. Never a fleet.
 	const bool bSwaysInHand = What != 1 && CarriedWithWeight();
-	SetActorTickEnabled(bSwaysInHand);
+	SetActorTickEnabled(bSwaysInHand || TroopWalk.IsValid());
 	if (!bInHand)
 	{
 		bInHand = true;
@@ -1662,6 +1845,7 @@ void AArmyPiece::MarchAlong(const TArray<FVector>& Waypoints, bool bInRemoveOnAr
 		}
 		return;
 	}
+	CutWalk(); // (release 2, tc.Map.TrueArmies: sent on before its troops were in)
 	Route = Waypoints;
 	bInHand = false; // (set down, or sent on her way)
 	// (Release 2, a fleet under way: a march, or a sail corner to corner, is no course of her own. SailCourse sets it after.)
@@ -1780,6 +1964,9 @@ void AArmyPiece::SailCourse(const TArray<FVector>& At, const TArray<FVector2D>& 
 
 void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 {
+	BentRan = Ran;
+	BentBows = Bows;
+	BentProgress = Progress;
 	if (!bHasWake || !WakeBody || WakeLaid.Num() == 0 || SailAt.Num() < 2)
 	{
 		return;
@@ -1788,13 +1975,13 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 	const double Scale = GetActorScale3D().X;
 	static TheaterShipWay::FAstern Astern; // (the game's thread only)
 	TheaterShipWay::LookAstern(SailAt.GetData(), SailHead.GetData(), SailRan.GetData(), SailAt.Num(), Ran, FMath::Max((WakeReach - WakeStiff) * Scale, 1.0), 128, Astern);
-	const double Settle = TheaterShipWay::Straighten(Progress);
+	TheaterShipWay::EaseHeads(Astern, 2.0 * WakeStiff * Scale); // (no corner in it where she puts her helm over: her own length to either side)
 	const TheaterShipWay::FSpot Head{ Bows.X, Bows.Y };
 	WakeBent.SetNumUninitialized(WakeLaid.Num());
 	for (int32 K = 0; K < WakeLaid.Num(); ++K)
 	{
 		double X = 0.0, Y = 0.0;
-		TheaterShipWay::Trail(Astern, Head, Scale, Settle, WakeStiff, WakeLaid[K].X, WakeLaid[K].Y, X, Y);
+		TheaterShipWay::Trail(Astern, Head, Scale, WakeStiff, WakeLaid[K].X, WakeLaid[K].Y, X, Y);
 		WakeBent[K] = FVector(X, Y, WakeLaid[K].Z);
 	}
 	WakeBody->UpdateMeshSection(2, WakeBent, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
@@ -1803,11 +1990,58 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 
 void AArmyPiece::StraightenWake()
 {
-	if (bWakeBent && WakeBody && WakeLaid.Num() > 0)
+	const bool bLingered = WakeLingers >= 0.0;
+	if ((bWakeBent || bLingered) && WakeBody && WakeLaid.Num() > 0)
 	{
-		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), bLingered ? WakeInks[1] : TArray<FColor>(), TArray<FProcMeshTangent>());
+		if (bLingered)
+		{
+			WakeBody->UpdateMeshSection(1, WakeAtRest, TArray<FVector>(), TArray<FVector2D>(), WakeInks[0], TArray<FProcMeshTangent>());
+			WakeBody->SetMeshSectionVisible(1, true);
+			WakeBody->SetMeshSectionVisible(2, false);
+		}
 	}
 	bWakeBent = false;
+	BentProgress = -1.0;
+	WakeLingers = -1.0;
+	WakeGoneShown = -1.0;
+}
+
+bool AArmyPiece::LingerWake(double Seconds)
+{
+	if (WakeLingers < 0.0)
+	{
+		return false;
+	}
+	WakeLingers += Seconds;
+	const double Share = TheaterShipWay::Lingered(WakeLingers);
+	if (Share >= 1.0)
+	{
+		StraightenWake();
+		return false;
+	}
+	// (forty steps in all, whatever the frame rate, and the same step for a fleet whose model was made meanwhile)
+	const double Gone = FMath::FloorToDouble(Share * 40.0) / 40.0;
+	if (!bHasWake || !WakeBody || !bWakeBent || Gone == WakeGoneShown)
+	{
+		return true; // (a fleet that throws no wake, as one in harbour, only counts the time: she may be given one)
+	}
+	WakeGoneShown = Gone;
+	WakeBody->SetMeshSectionVisible(1, true);
+	WakeBody->SetMeshSectionVisible(2, true);
+	for (int32 Passage = 0; Passage < 2; ++Passage)
+	{
+		// (the old foam goes into holes as it thins, as foam does)
+		const double Left = Passage == 0 ? Gone : 1.0 - Gone, Whole = Passage == 0 ? 1.0 : 1.0 - 0.35 * Gone;
+		TArray<FColor> Inks = WakeInks[Passage];
+		for (FColor& Ink : Inks)
+		{
+			Ink.A = static_cast<uint8>(FMath::RoundToInt32(Ink.A * Left));
+			Ink.G = static_cast<uint8>(FMath::RoundToInt32(Ink.G * Whole));
+		}
+		WakeBody->UpdateMeshSection(1 + Passage, Passage == 0 ? WakeAtRest : WakeBent, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
+	}
+	return true;
 }
 
 void AArmyPiece::SetEye(double EyeDistance, bool bByFocus)
@@ -2005,6 +2239,13 @@ void AArmyPiece::LieHeaded(bool bOn, float TableYaw, float CameYaw, bool bTakeIt
 void AArmyPiece::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// (Release 2, tc.Map.TrueArmies.) An army in the field on the road: each of its men and vehicles a step on. The flag
+	// goes with them, or was put down by hand where they are going and has only its own settling to do, below.
+	const bool bOnFoot = TroopWalk.IsValid() && StepWalk(DeltaSeconds);
+	if (IsActorBeingDestroyed() || (bOnFoot && bFlagOnFoot))
+	{
+		return;
+	}
 	if (!bMarching)
 	{
 		// (Release 2, a fleet under way, second part.) A fleet lying still is ticked only for as long as her ships have
@@ -2012,7 +2253,8 @@ void AArmyPiece::Tick(float DeltaSeconds)
 		// only while it sways in the hand or rocks after a set-down.
 		const bool bRides = RideHulls(DeltaSeconds, 0.0, 0.0);
 		const bool bSways = Sway(DeltaSeconds);
-		if (!bRides && !bSways)
+		const bool bFoams = LingerWake(DeltaSeconds); // (and while the wake she came in on is still on the water)
+		if (!bRides && !bSways && !bOnFoot && !bFoams)
 		{
 			SetActorTickEnabled(false);
 		}
@@ -2174,24 +2416,36 @@ void AArmyPiece::Tick(float DeltaSeconds)
 		bMarching = false;
 		// (her ships may have a heel still to lose, or the swell to ride: the next tick says. And a piece set down with
 		// weight has its rock to make.)
-		SetActorTickEnabled((Hulls.Num() > 0 || bWeighty) && !bRemoveOnArrival);
+		SetActorTickEnabled((Hulls.Num() > 0 || bWeighty || bOnFoot) && !bRemoveOnArrival);
 		if (bSailing)
 		{
 			bSailing = false;
 			if (bHeaded)
 			{
-				TurnStandard(); // (she lies as she came in: her wake, straight again, trails back the way she came)
+				TurnStandard(); // (she lies as she came in: her wake trails back the way she came)
 			}
 			else
 			{
 				SetActorRotation(FRotator(0.0f, SailEndYaw, 0.0f));
 			}
 		}
-		StraightenWake();
-		if (bHasWake && WakeBody)
+		if (bCourse && BentProgress >= 0.0 && !bRemoveOnArrival)
 		{
-			WakeBody->SetMeshSectionVisible(1, true);
-			WakeBody->SetMeshSectionVisible(2, false);
+			// (off a course of her own: the foam she came in on stays where it lies, and goes while the other comes)
+			WakeLingers = 0.0;
+			WakeGoneShown = -1.0;
+			BentProgress = -1.0; // (she is on no course now)
+			LingerWake(0.0);
+			SetActorTickEnabled(true);
+		}
+		else
+		{
+			StraightenWake();
+			if (bHasWake && WakeBody)
+			{
+				WakeBody->SetMeshSectionVisible(1, true);
+				WakeBody->SetMeshSectionVisible(2, false);
+			}
 		}
 		if (bRemoveOnArrival)
 		{
@@ -2215,6 +2469,11 @@ void AArmyPiece::Tick(float DeltaSeconds)
 			SetActorLocation(Shown(HomeLocation()));
 		}
 	}
+}
+
+bool AArmyPiece::ShipsRide()
+{
+	return ShipRideWanted();
 }
 
 bool AArmyPiece::CarriedWithWeight()
@@ -2241,7 +2500,7 @@ void AArmyPiece::StandLeaning(const FVector& Place, bool bOnTable)
 	const float Faces = FacingNow();
 	// (on the table it turns about the low edge of its base, which stays where it is: so its middle rises a little)
 	double Risen = 0.0;
-	const FQuat Leaning = LeaningTurn(HangKept, TheaterArmyCarry::HangsOn * LiftHeight / 3.2, bOnTable ? BaseRadius * GetActorScale3D().X : 0.0, Faces, Risen);
+	const FQuat Leaning = LeaningTurn(HangKept, TheaterArmyCarry::HangsOn * LiftHeight / 3.2, bOnTable && !StandsInField() ? BaseRadius * GetActorScale3D().X : 0.0, Faces, Risen); // (a flag planted in the ground leans about its own foot)
 	SetActorLocationAndRotation(Place + FVector(0.0, 0.0, Risen), Leaning);
 }
 
@@ -2352,6 +2611,7 @@ void AArmyPiece::SetShadows(bool bCast)
 		{
 			Camp->SetCastShadow(bCast); // (its camp with it)
 		}
+		ShadeTroops(bCast); // (release 2, tc.Map.TrueArmies: and its troops on the ground)
 	}
 }
 
@@ -2365,8 +2625,8 @@ bool AArmyPiece::FilmFleet(FString& OutName, int32& OutWake, double& OutProgress
 	OutName = Fleet.Name;
 	const int32 Sections = Body->GetNumSections();
 	const FProcMeshSection* HullSection = Sections > 0 ? Body->GetProcMeshSection(0) : nullptr;
-	const FProcMeshSection* PatrolSection = bHasWake && Sections > 1 ? Body->GetProcMeshSection(1) : nullptr;
-	const FProcMeshSection* PassageSection = bHasWake && Sections > 2 ? Body->GetProcMeshSection(2) : nullptr;
+	const FProcMeshSection* PatrolSection = bHasWake && WakeBody && WakeBody->GetNumSections() > 1 ? WakeBody->GetProcMeshSection(1) : nullptr;
+	const FProcMeshSection* PassageSection = bHasWake && WakeBody && WakeBody->GetNumSections() > 2 ? WakeBody->GetProcMeshSection(2) : nullptr;
 	const FProcMeshSection* WakeSection = nullptr;
 	OutWake = 0;
 	if (PassageSection && PassageSection->bSectionVisible && PassageSection->ProcVertexBuffer.Num() > 0)
@@ -2399,7 +2659,7 @@ bool AArmyPiece::FilmFleet(FString& OutName, int32& OutWake, double& OutProgress
 	const FTransform BodyFrame = Body->GetComponentTransform();
 	OutBow = BodyFrame.TransformVectorNoScale(FVector(0.0, 1.0, 0.0));
 	OutBowAt = GetActorLocation();
-	if (HullSection && HullSection->ProcVertexBuffer.Num() > 0)
+	if (HullSection && UTheaterStillMesh::PointsOf(Body, 0) > 0) // (asked of the model: it may have given its editing copy back, tc.Speed.LeanStill)
 	{
 		const FVector Middle = HullSection->SectionLocalBox.GetCenter();
 		OutBowAt = BodyFrame.TransformPosition(FVector(Middle.X, HullSection->SectionLocalBox.Max.Y, Middle.Z));

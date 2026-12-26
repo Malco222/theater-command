@@ -5,6 +5,7 @@
 // Usage: ship_crew_test Content/Models/Ships/Fine [NAME ...]
 #include "Battle/ShipCrewCore.h"
 #include "Battle/ShipFineCore.h"
+#include "Battle/ShipGunMounts.h"
 #include "steel.h"
 
 #include <zlib.h>
@@ -170,6 +171,117 @@ namespace
 		return Out;
 	}
 
+	/** Her light guns that turn, all at once: round and back as fast as the heavier ones can, up and down. */
+	std::vector<Laid> LaidAt(const Plan& P, double T)
+	{
+		std::vector<Laid> Out;
+		for (const Turner& Gun : P.Turning)
+		{
+			// (48 degrees a second there and back between -160 and 130, and nothing for a while at either end)
+			const double Own = std::fmod(Gun.N * 0.618, 1.0) * 6.0, At = std::max(0.0, T - 2.0 - Own);
+			double Turn = 0.0;
+			if (At < 2.7) Turn = 48.0 * At;
+			else if (At < 10.7) Turn = 129.6;
+			else if (At < 16.7) Turn = 129.6 - 48.0 * (At - 10.7);
+			else Turn = -158.4;
+			Out.push_back({ Gun.N, Turn, std::clamp(4.0 * At, 0.0, 60.0 - std::min(50.0, Gun.Lift)) });
+		}
+		return Out;
+	}
+	/** Her crew at guns that turn: whoever is on one turns with it to the hand, the man at the shoulder rests keeps behind it,
+	 * and the rest come after it on their feet, in nobody's steel. */
+	void AtGunsThatTurn(const std::string& Ship, const Plan& P, const ShipCrewSteel::Steel& Hers)
+	{
+		constexpr double Deg = 3.14159265358979 / 180.0, Dt = 1.0 / 30.0;
+		Crew C;
+		C.Begin(P, 21u, 0.0);
+		std::vector<Watch> Seen;
+		const Lie Level;
+		std::map<int, double> Counted;
+		int Rides = 0, Rests = 0, Walks = 0, Shut = 0, Barred = 0, Stood = 0, Late = 0;
+		auto Turned = [&P](const Post& Of, const Place& At, double By)
+		{
+			const Turner& Gun = P.Turning[static_cast<size_t>(Of.Turns)];
+			const double X = At.X - Gun.X, Y = At.Y - Gun.Y, Co = std::cos(By * Deg), Si = std::sin(By * Deg);
+			return Place { Gun.X + X * Co - Y * Si, Gun.Y + X * Si + Y * Co, At.Z };
+		};
+		auto Check = [&](double T, const std::vector<Laid>& Guns, bool bStill)
+		{
+			for (const Man& M : C.Men())
+			{
+				if (M.Post < 0 || M.State != Man::Is::AtPost) continue;
+				const Post& Of = P.Posts[static_cast<size_t>(M.Post)];
+				if (Of.Turns < 0) continue;
+				const double Turn = Guns[static_cast<size_t>(Of.Turns)].Turn;
+				const bool bFree = std::find(Of.Room.begin(), Of.Room.end(), static_cast<int8_t>(-1)) == Of.Room.end();
+				char Where[96];
+				std::snprintf(Where, sizeof(Where), " (gun %d turned %.0f, he %.0f, %.1f s)", Of.Gun, Turn, M.Round, T);
+				if (Of.Does == Move::Aim && !Of.bOn)
+				{
+					// (a gun whose gunner has not come with her is told of as one that nobody serves)
+					const double Behind = std::fabs(std::remainder(Turn - M.Round, 360.0));
+					Hold(Behind > 12.0 ? C.At(Of.Gun) == 0 : C.At(Of.Gun) > 0, Ship, "a gun fires without her gunner, or not with him" + std::string(Where));
+				}
+				if (Of.bOn && !M.bRounds)
+				{
+					const Place To = Turned(Of, Of.At, Turn);
+					++Rides;
+					Hold(std::hypot(M.At.X - To.X, M.At.Y - To.Y) < 0.03, Ship, "a man on a gun is not where it has taken him" + std::string(Where));
+				}
+				else if (Of.Does == Move::Aim && bFree && !M.bRounds)
+				{
+					const Turner& Gun = P.Turning[static_cast<size_t>(Of.Turns)];
+					const Place To = Turned(Of, Of.At, Turn);
+					const double Off = std::hypot(Of.At.X - Gun.X, Of.At.Y - Gun.Y), Now = std::hypot(M.At.X - Gun.X, M.At.Y - Gun.Y);
+					++Rests;
+					Hold(std::fabs(std::remainder(std::atan2(M.At.Y - Gun.Y, M.At.X - Gun.X) - std::atan2(To.Y - Gun.Y, To.X - Gun.X), 360.0 * Deg)) < 1.5 * Deg && Now < Off + 0.02 && Now > std::min(Off, 0.62) - 0.02, Ship, "a gunner is not at his rests" + std::string(Where));
+					Hold(std::fabs(std::remainder(M.Facing - (Of.Facing + Turn * Deg), 360.0 * Deg)) < 6.0 * Deg, Ship, "a gunner looks away from his gun" + std::string(Where));
+				}
+				else if (!Of.bOn && bStill)
+				{
+					++Walks;
+					const double Arc = std::fabs(std::remainder(Turn - M.Round, 360.0)) * Deg * std::hypot(Of.At.X - P.Turning[static_cast<size_t>(Of.Turns)].X, Of.At.Y - P.Turning[static_cast<size_t>(Of.Turns)].Y);
+					Late += bFree && (Arc > 1.15 || M.bRounds) ? 1 : 0;
+				}
+				// (some posts of her modeller's are in her steel themselves)
+				double& Was = Counted[M.Post];
+				if (!Of.bOn && std::fabs(M.Round) > 5.0 && std::fabs(M.Round - Was) > 0.5)
+				{
+					// (each place once, however long he stands there)
+					double Z = 0.0;
+					Was = M.Round;
+					++Stood;
+					Shut += Hers.Room(M.At, 1, false, Z, Of.Gun) ? 0 : 1;
+					Barred += Hers.Touches(M.At, 0.12, Of.Gun) ? 1 : 0;
+				}
+			}
+		};
+		for (int K = 1; K <= 40 * 30; ++K)
+		{
+			const double T = K * Dt;
+			const std::vector<Laid> Guns = LaidAt(P, T);
+			if (K == 29 * 30) C.Strike(0.1, 1, 3.0);
+			C.Lay(Guns);
+			C.Step(T, T > 1.0, Level.Up(), &SeaAt, &Level);
+			Look(Ship, P, C, Level, T, Dt, Seen);
+			if (T < 29.0 && K % 6 == 0) Check(T, Guns, T > 28.5);
+		}
+		// (she is laid anew at a film's cut: no step of time, and they are about her)
+		Crew At;
+		At.Begin(P, 22u, 0.0);
+		std::vector<Laid> Guns = LaidAt(P, 40.0);
+		At.Lay(Guns);
+		Check(40.0, Guns, true);
+		At.Step(0.0, true, Level.Up(), &SeaAt, &Level);
+		for (Laid& G : Guns) G.Turn += 170.0;
+		At.Lay(Guns);
+		for (const Man& M : At.Men()) Hold(!M.bRounds, Ship, "a man walks after a gun that has leapt");
+		Hold(Rides + Rests + Walks > 0, Ship, "nobody at her guns that turn");
+		Hold(Late <= Walks / 12, Ship, std::to_string(Late) + " of " + std::to_string(Walks) + " loaders have not come after their gun");
+		Hold(Shut <= 2 + Stood / 25, Ship, std::to_string(Shut) + " of " + std::to_string(Stood) + " places beside a turned gun where a man stood are in her steel");
+		Hold(Barred <= 2 + Stood / 25, Ship, std::to_string(Barred) + " of " + std::to_string(Stood) + " places beside a turned gun where a man stood are in a guard rail or outside it");
+	}
+
 	std::map<Man::Is, int> Count(const Crew& C)
 	{
 		std::map<Man::Is, int> Out;
@@ -246,7 +358,23 @@ int main(int Argc, char** Argv)
 			std::vector<std::pair<uint32_t, uint32_t>> Figures;
 			for (const Post& M : P.Posts) Figures.emplace_back(M.FirstPoint, M.Points);
 			ShipFineCore::LeaveOut(Her, Figures);
-			const ShipCrewSteel::Steel Hers(Her);
+			ShipGunMounts::File Mounts;
+			const bool bMounts = ShipGunMounts::Read(Text(Folder + "/../Mounts/" + Name + ".json"), Mounts) && Mounts.Near == Her.Points;
+			std::vector<int> Owner(Her.Points, 0);
+			for (const ShipGunMounts::Mount& Of : Mounts.Mounts)
+			{
+				for (const ShipGunMounts::Runs* R : { &Of.Turns, &Of.Lifts })
+				{
+					for (const std::pair<uint32_t, uint32_t>& Each : *R) std::fill_n(Owner.begin() + Each.first, Each.second, Of.N);
+				}
+			}
+			const ShipCrewSteel::Steel Hers(Her, Owner);
+			Hold(bMounts, Name, "her light guns' file is another model's (Ships/Mounts)");
+			for (const Turner& Gun : P.Turning)
+			{
+				Hold(std::any_of(Mounts.Mounts.begin(), Mounts.Mounts.end(), [&Gun](const ShipGunMounts::Mount& Of) { return Of.N == Gun.N && std::hypot(Of.AxisFore - Gun.X, Of.AxisRight - Gun.Y) < 0.01 && std::fabs(Of.Lift - Gun.Lift) < 0.6; }), Name, "a gun that turns about another place: run stations again");
+			}
+			if (!P.Turning.empty()) AtGunsThatTurn(Name, P, Hers);
 			double Z = 0.0;
 			for (const int S : { 0, 1 })
 			{
