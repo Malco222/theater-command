@@ -10683,6 +10683,8 @@ function divsPress(s: Game, me: string, goal: Goal, c: GoalCheck): boolean {
 
 /** True where a goal's town is in the hands of a country of no alliance: a war of his own is a way to it too (the newcomer's playtest of 26 December 2026, A2). Never said of a country that stands in one, which may be his friend by tomorrow. */
 const takeable = (s: Game, r: Region): boolean => { const x = s.nations[r.ctrl]; return !!x?.alive && !bloc(x); };
+/** True where the other alliance holds a goal's town: a war is the way to it, never a friendship (Italy, beside Germany and still at peace, read that Cairo "counts the day the United Kingdom is your ally": the same playtest's night round). */
+const rivals = (s: Game, me: string, r: Region): boolean => { const x = s.nations[r.ctrl], own = s.nations[me], his = own ? bloc(own) : null; return !!x?.alive && !!his && !!bloc(x) && bloc(x) !== his; };
 
 /**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
@@ -10697,6 +10699,7 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
     // (24 December 2026, from a war as America: Paris "in the hands of France: it must be yours or an ally's" read as an
     // order to take it from a friend. A holder he is not at war with is said to be no enemy, with what makes it count.)
     case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.`
+      : !atWar(s, me, r.ctrl) && rivals(s, me, r) ? `Held by ${theName(s, r.ctrl)}, of the other alliance: it counts the day you take it. That war is yours to start, in DIPLOMACY.`
       : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ''}.`
       : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
@@ -11213,7 +11216,7 @@ function briefing() {
     const beginAt = (r: Region, kind: GoalCheck['kind']): string => {
       const them = theName(s, r.ctrl);
       return atWar(s, me.id, r.ctrl) || !s.nations[r.ctrl]?.alive ? ` Begin with ${r.name}, which ${them} holds.`
-        : kind === 'hold' ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ', and should an enemy take it, it is yours to win back'}.`
+        : kind === 'hold' && !rivals(s, me.id, r) ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ', and should an enemy take it, it is yours to win back'}.`
         : allied(s, me.id, r.ctrl) ? ` It begins at ${r.name}: your ally ${them} keeps it, and it must be under your own flag.`
         : ` It begins at ${r.name}: ${them} holds it, and you are at peace with ${them}. That war is yours to start, in DIPLOMACY.`;
     };
