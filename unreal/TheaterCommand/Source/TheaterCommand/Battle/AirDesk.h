@@ -258,8 +258,9 @@ namespace AirDesk
 		void Read(const AirFeed::Frame& View);
 		/** The line now: "" for none. Second: the real seconds a battle second lasts, in which it is told; Since: the battle
 		 * seconds shown since the last view, so that it runs down between two views too. (1 and 0: battle seconds, a step a
-		 * view.) */
-		std::string Line(double Second = 1.0, double Since = 0.0) const;
+		 * view.) bFalling: what the last box let go is still on its way (Desk::StillFalling), so "BOMBS AWAY" stays until it is
+		 * down: "LEAVING THE TARGET AREA IN 1:13" ran over dive bombers still in their dives. */
+		std::string Line(double Second = 1.0, double Since = 0.0, bool bFalling = false) const;
 		/** The defender's words for a clock begun on the raiders' side (Begin with bSeen): "" once their bombs are gone. */
 		std::string TheirLine(double Second = 1.0, double Since = 0.0) const;
 		Part Now() const { return What; }

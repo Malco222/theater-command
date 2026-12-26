@@ -179,6 +179,9 @@ int main(int Argc, char** Argv)
 	S.Show = AirShow::Show(S.Recording.Seed ? S.Recording.Seed : 238);
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(true);
+	S.Show.SetBombRun(FLandLive::RuleNow(TEXT("flyBombRun")));
+	S.Show.SetShipStruck(FLandLive::RuleNow(TEXT("flyShipStruck")));
+	S.Desk.SetLanded(S.Show.ShipStruck()); // (the words wait for what has been seen to come down, as the scene has it)
 	S.Desk.SetRaidClock(FLandLive::RuleNow(TEXT("flyRaidClock")));
 	S.Clock.SetRealPace(FLandLive::RuleNow(TEXT("airRealPace")));
 	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));
@@ -227,6 +230,7 @@ int main(int Argc, char** Argv)
 		}
 		S.Show.Effects.clear();
 		S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut());
+		S.Desk.Landed(S.Show.Landed());
 		S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
 		if (S.bNextMoment)
 		{
